@@ -2,7 +2,10 @@
  * The subscription notices ur.io shows beside the plan (owner, 2026-11-30):
  * the payment failed notice, while a store retries a payment that did not go
  * through, and the free trial's status line, while the network is in a
- * store's free trial. The web shows no trial reminder; the apps do.
+ * store's free trial. The web shows no trial reminder; the apps do. And the
+ * Pro-ending notice (owner, 2026-12-15, the monetize spec D4): a year of Pro
+ * that will not renew on its own, from 14 days before it ends
+ * (`proEndingBannerShows`, `proEndingNotificationDue`).
  *
  * This is the TypeScript twin of `sdk/subscription_state.go`:
  * `subscriptionStateFor` is Go's `SubscriptionStateFor`. The Go version is
@@ -11,6 +14,7 @@
  * replay. The strings are the localizations keys named here.
  */
 
+import { cryptoPaidAsset } from "./crypto_pay";
 import { parseRfc3339 } from "./rfc3339";
 
 /** The payment failed notice's localizations keys. */
@@ -25,6 +29,10 @@ export const TrialStatusMessageThenYearly = "trial_status_then_yearly";
 export const TrialStatusMessageThenMonthly = "trial_status_then_monthly";
 export const TrialStatusMessageRenews = "trial_status_renews";
 export const TrialStatusMessageNoRenew = "trial_status_no_renew";
+
+/** The Pro-ending banner's and notification's localizations keys: the title with {date}, the body. */
+export const ProEndingTitle = "pro_ending_title";
+export const ProEndingBody = "pro_ending_body";
 
 export interface PaymentFailedNotice {
   /** the store retrying the payment: "stripe" */
@@ -60,11 +68,27 @@ export interface TrialStatus {
   messageKey: string;
 }
 
+/** A year of Pro that will not renew on its own (Go's ProEndingStatus). */
+export interface ProEndingStatus {
+  /** the store (market) of the window whose end it is, as the server names it: "gift", "manual", "solana", "stripe", "gamma", ... */
+  store: string;
+  /** when Pro ends, unix milliseconds: the window's end_time, which for a year paid in a coin is the end of its grace */
+  endTimeMillis: number;
+  /** when the banner and the notification may start: 14 days before the end, and for a coin's year never before its paid term ends */
+  noticeTimeMillis: number;
+  /** a year paid in a coin */
+  crypto: boolean;
+  /** the end may post the one local notification: a gift, manual, google, apple, stripe or gamma window; never a coin's or x402's */
+  notificationAllowed: boolean;
+}
+
 export interface SubscriptionState {
   paymentFailed: PaymentFailedNotice | null;
   trial: TrialStatus | null;
   /** the trial is known: the balance is read, and it shows no plan or the details are read too */
   trialKnown: boolean;
+  /** a year of Pro that will not renew on its own; null while Pro renews, is in a trial or is not a year, and while the details are not read */
+  proEnding: ProEndingStatus | null;
 }
 
 type Loose = Record<string, any> | null | undefined;
@@ -95,6 +119,9 @@ function millis(value: unknown): number {
  * - The trial is the first details entry in a free trial that ends after
  *   nowMillis, while the balance shows a plan (current_subscription). It
  *   renews unless the store said renewal is off.
+ * - The Pro-ending notice is the year of Pro that will not renew, from the
+ *   details while the balance shows a plan, and the balance's crypto_term for
+ *   a year paid in a coin (proEndingFor).
  */
 export function subscriptionStateFor(
   balance: Loose,
@@ -102,7 +129,7 @@ export function subscriptionStateFor(
   cryptoPaySupported: boolean,
   nowMillis: number,
 ): SubscriptionState {
-  const state: SubscriptionState = { paymentFailed: null, trial: null, trialKnown: false };
+  const state: SubscriptionState = { paymentFailed: null, trial: null, trialKnown: false, proEnding: null };
   if (!balance) return state;
 
   const pastDue = field(balance, "payment_past_due");
@@ -122,6 +149,7 @@ export function subscriptionStateFor(
 
   const subscriptions = field(details, "subscriptions");
   state.trialKnown = !field(balance, "current_subscription") || details != null;
+  state.proEnding = proEndingFor(balance, details, nowMillis);
   if (!field(balance, "current_subscription") || !Array.isArray(subscriptions)) return state;
   for (const detail of subscriptions) {
     const trialObject = field(detail, "trial");
@@ -156,4 +184,134 @@ export function subscriptionStateFor(
     break;
   }
   return state;
+}
+
+// ----- the Pro-ending notice -----
+//
+// Go's subscription_state_pro_ending.go, rule for rule (its file comment has
+// the rules and where each was decided): unknown renews for every store, and
+// apple_family renews; only the windows that end after now count, and if any
+// renews or is in a store's free trial Pro does not end; else Pro ends at the
+// latest end, if that window is a year (a store subscription only when its
+// cadence is yearly, any other window unless it is monthly; on a tie the
+// year, then the one not paid in a coin, decides); a coin's year ends at its
+// window's end (the grace end), needs the balance's crypto_term for that
+// window, and is never prompted before term_end_time; the notification only
+// for gift, manual, google, apple, stripe and gamma.
+
+const PRO_ENDING_LEAD_MS = 14 * 24 * 60 * 60 * 1000;
+const PRO_ENDING_CRYPTO_TERM_MATCH_MS = 60 * 1000;
+const PRO_ENDING_STORE_APPLE_FAMILY = "apple_family";
+const PRO_ENDING_STORE_SUBSCRIPTIONS: ReadonlySet<string> = new Set(["stripe", "apple", "google", "gamma"]);
+const PRO_ENDING_STORE_NOTIFIES: ReadonlySet<string> = new Set(["gift", "manual", "google", "apple", "stripe", "gamma"]);
+
+function storeKey(store: unknown): string {
+  return typeof store === "string" ? store.trim().toLowerCase() : "";
+}
+
+function storeCoin(store: string): boolean {
+  return store !== "" && cryptoPaidAsset(store, "") !== "";
+}
+
+/** The milliseconds of an RFC 3339 time, null when it does not parse. */
+function knownMillis(value: unknown): number | null {
+  return typeof value === "string" ? parseRfc3339(value.trim()) : null;
+}
+
+/**
+ * The window renews: unknown renews. Go reads `auto_renew_known` when it is
+ * sent (the c abi's json of a detail), else whether `auto_renew` is a boolean.
+ */
+function windowRenews(detail: Loose): boolean {
+  if (storeKey(field(detail, "store")) === PRO_ENDING_STORE_APPLE_FAMILY) return true;
+  if (field(detail, "cancel_at_period_end") === true) return false;
+  const autoRenew = field(detail, "auto_renew");
+  const knownField = field(detail, "auto_renew_known");
+  const known = typeof knownField === "boolean" ? knownField : typeof autoRenew === "boolean";
+  return !known || autoRenew === true;
+}
+
+function windowIsYear(detail: Loose): boolean {
+  const cadence = String(field(detail, "cadence") ?? "").trim().toLowerCase();
+  if (PRO_ENDING_STORE_SUBSCRIPTIONS.has(storeKey(field(detail, "store")))) return cadence === "yearly";
+  return cadence !== "monthly";
+}
+
+/** The Pro-ending notice the balance and the details call for at nowMillis, null for none. */
+function proEndingFor(balance: Loose, details: Loose, nowMillis: number): ProEndingStatus | null {
+  const subscriptions = field(details, "subscriptions");
+  if (!balance || !field(balance, "current_subscription") || !details || !Array.isArray(subscriptions)) return null;
+  let last: Loose = null;
+  let lastEndMillis = 0;
+  let lastYear = false;
+  for (const detail of subscriptions) {
+    if (!detail) continue;
+    const endMillis = knownMillis(field(detail, "end_time"));
+    // a window whose end is not known: neither is the end of Pro
+    if (endMillis === null) return null;
+    // ended: it holds nothing back, renewing or not
+    if (endMillis <= nowMillis) continue;
+    if (windowRenews(detail) || field(detail, "trial")) return null;
+    const year = windowIsYear(detail);
+    const replaces =
+      last === null ||
+      lastEndMillis < endMillis ||
+      (lastEndMillis === endMillis && year && !lastYear) ||
+      (lastEndMillis === endMillis &&
+        year &&
+        storeCoin(storeKey(field(last, "store"))) &&
+        !storeCoin(storeKey(field(detail, "store"))));
+    if (!replaces) continue;
+    last = detail;
+    lastEndMillis = endMillis;
+    lastYear = year;
+  }
+  if (last === null || !lastYear) return null;
+
+  const store = storeKey(field(last, "store"));
+  const ending: ProEndingStatus = {
+    store: String(field(last, "store") ?? ""),
+    endTimeMillis: lastEndMillis,
+    noticeTimeMillis: lastEndMillis - PRO_ENDING_LEAD_MS,
+    crypto: false,
+    notificationAllowed: false,
+  };
+  if (storeCoin(store)) {
+    ending.crypto = true;
+    // the window's crypto term, from the balance; without it there is no crypto prompt
+    const term = field(balance, "crypto_term");
+    const graceEndMillis = knownMillis(field(term, "grace_end_time"));
+    const termEndMillis = knownMillis(field(term, "term_end_time"));
+    if (graceEndMillis === null || termEndMillis === null) return null;
+    // a term of another window
+    if (PRO_ENDING_CRYPTO_TERM_MATCH_MS <= Math.abs(graceEndMillis - lastEndMillis)) return null;
+    ending.noticeTimeMillis = Math.max(ending.noticeTimeMillis, termEndMillis);
+  }
+  ending.notificationAllowed = !ending.crypto && PRO_ENDING_STORE_NOTIFIES.has(store);
+  return ending;
+}
+
+/**
+ * Whether the Pro-ending banner shows now: from the notice time until the end.
+ * cryptoTermNoticeOnScreen: the crypto term's own renewal notice is visible on
+ * the screen the banner would be on, which then shows that one alone. Go's
+ * ProEndingBannerShows.
+ */
+export function proEndingBannerShows(
+  ending: ProEndingStatus | null | undefined,
+  cryptoTermNoticeOnScreen: boolean,
+  nowMillis: number,
+): boolean {
+  if (!ending || cryptoTermNoticeOnScreen) return false;
+  return ending.noticeTimeMillis <= nowMillis && nowMillis < ending.endTimeMillis;
+}
+
+/**
+ * Whether the Pro-ending notice's one local notification is due now: allowed,
+ * from the notice time until the end, once per end. Go's
+ * ProEndingNotificationDue.
+ */
+export function proEndingNotificationDue(ending: ProEndingStatus | null | undefined, nowMillis: number): boolean {
+  if (!ending || !ending.notificationAllowed) return false;
+  return ending.noticeTimeMillis <= nowMillis && nowMillis < ending.endTimeMillis;
 }

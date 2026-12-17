@@ -27,6 +27,14 @@ func PublicIdentityKeyHash(publicKey []byte) string {
 type ProviderIdentity struct {
 	ClientId  *Id
 	PublicKey []byte
+	// the session also checked the provider's post-quantum (ML-DSA-87)
+	// identity key against the hash the platform lists for it
+	// (connect/PQ-IDENTITY.md); false when it checked Ed25519 alone
+	PostQuantumVerified bool
+	// the platform-listed hash of that post-quantum key
+	// (connect/protocol `ClientPostQuantumKeyHash`, 32 bytes); empty unless
+	// PostQuantumVerified
+	PostQuantumKeyHash []byte
 }
 
 // GetPublicKeyHash returns the canonical display hash of the provider's

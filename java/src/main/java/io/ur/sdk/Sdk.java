@@ -25,7 +25,9 @@ public final class Sdk {
         } catch (IOException e) {
             throw new IllegalStateException("No URnetwork runtime for " + system + "-" + arch, e);
         }
-        Raw result = Native.load(path, Raw.class, Map.of(Library.OPTION_STRING_ENCODING, "UTF-8"));
+        // in parts, each its own proxy: one proxy of every function outgrows the
+        // JVM's limit on a static initializer (RawImpl)
+        Raw result = RawImpl.load(path, Map.of(Library.OPTION_STRING_ENCODING, "UTF-8"));
         if (result.urnet_abi_version() != 2) throw new IllegalStateException("Incompatible URnetwork native ABI");
         return result;
     }

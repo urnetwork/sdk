@@ -923,6 +923,7 @@ func TestStripePrices(t *testing.T) {
 			"yearly_usd": 4,
 			"monthly_usd": 0.5,
 			"publishable_key": "pk_test",
+			"yearly_trial_days": 14,
 			"onboarding_coupon_id": "onboarding25",
 			"offer_eligible": true
 		}`)
@@ -954,9 +955,14 @@ func TestStripePrices(t *testing.T) {
 		result.YearlyUsd != 4 ||
 		result.MonthlyUsd != 0.5 ||
 		result.PublishableKey != "pk_test" ||
+		result.YearlyTrialDays != 14 ||
 		result.OnboardingCouponId != "onboarding25" ||
 		!result.OfferEligible {
 		t.Errorf("result = %+v", result)
+	}
+	// the plan card's trial is the server's
+	if got := StripeYearlyTrialDays(result); got != 14 {
+		t.Errorf("StripeYearlyTrialDays = %d, want the server's 14", got)
 	}
 }
 
@@ -966,7 +972,7 @@ func TestStripePricesWithoutStorefront(t *testing.T) {
 		rawQuery.Store(r.URL.RawQuery)
 		w.Header().Set("Content-Type", "application/json")
 		// the server's exact payload when prices are not configured
-		fmt.Fprint(w, `{"tier":"","currency":"","yearly_price_id":"","monthly_price_id":"","yearly_usd":0,"monthly_usd":0,"publishable_key":"","offer_eligible":false,"error":{"message":"Prices are not configured."}}`)
+		fmt.Fprint(w, `{"tier":"","currency":"","yearly_price_id":"","monthly_price_id":"","yearly_usd":0,"monthly_usd":0,"publishable_key":"","yearly_trial_days":0,"offer_eligible":false,"error":{"message":"Prices are not configured."}}`)
 	})
 
 	callback, c := connect.NewBlockingApiCallback[*StripePricesResult](context.Background())
@@ -984,6 +990,45 @@ func TestStripePricesWithoutStorefront(t *testing.T) {
 	}
 	if r.Result.OfferEligible || r.Result.YearlyPriceId != "" {
 		t.Errorf("error result carried prices: %+v", r.Result)
+	}
+	// refused prices promise no trial
+	if got := StripeYearlyTrialDays(r.Result); got != 0 {
+		t.Errorf("StripeYearlyTrialDays = %d, want 0", got)
+	}
+}
+
+// TestStripeYearlyTrialDays pins the trial a Stripe-billed plan card
+// promises: the server's yearly_trial_days, and 0 (no trial words) whenever
+// the server did not state one. Before, Windows, Linux and the Android Stripe
+// builds printed a 14 of their own and Apple's direct download printed none,
+// so one of them was wrong for any account.
+func TestStripeYearlyTrialDays(t *testing.T) {
+	decode := func(body string) *StripePricesResult {
+		var result StripePricesResult
+		if err := json.Unmarshal([]byte(body), &result); err != nil {
+			t.Fatal(err)
+		}
+		return &result
+	}
+	cases := []struct {
+		name   string
+		prices *StripePricesResult
+		want   int
+	}{
+		// not asked yet, or the call failed in transport
+		{"unknown", nil, 0},
+		{"the server's trial", decode(`{"yearly_price_id":"price_y","yearly_trial_days":14}`), 14},
+		{"another length", decode(`{"yearly_price_id":"price_y","yearly_trial_days":7}`), 7},
+		{"no trial", decode(`{"yearly_price_id":"price_y","yearly_trial_days":0}`), 0},
+		// a server before 2026-12-08 states no trial
+		{"older server", decode(`{"yearly_price_id":"price_y"}`), 0},
+		{"refused", decode(`{"yearly_trial_days":14,"error":{"message":"Prices are not configured."}}`), 0},
+		{"negative", decode(`{"yearly_price_id":"price_y","yearly_trial_days":-1}`), 0},
+	}
+	for _, c := range cases {
+		if got := StripeYearlyTrialDays(c.prices); got != c.want {
+			t.Errorf("%s: StripeYearlyTrialDays = %d, want %d", c.name, got, c.want)
+		}
 	}
 }
 

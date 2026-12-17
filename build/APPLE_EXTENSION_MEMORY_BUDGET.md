@@ -43,6 +43,8 @@ added at most 6 MiB of stripped executable; on 2026-11-16 that leg's budget rose
 to 7.5 MiB (7,864,320 bytes, owner decision 491) with this ceiling unchanged.
 The sidecar module's `make size` holds the leg; no signed extension with the
 leg has been measured against this ceiling yet.
+On 2026-12-16 the operator temporarily raised the signed extension ceiling
+to 54 MiB (56,623,104 bytes).
 These compiled-artifact ceilings do not change the runtime-memory limits or
 the FIPS build-metadata gate. The release builder uses this shared check.
 

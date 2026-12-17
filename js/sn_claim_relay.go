@@ -14,10 +14,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"syscall/js"
+	"time"
 	"unicode"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sdk"
 )
 
@@ -123,8 +126,9 @@ func SnClaimNow(this js.Value, args []js.Value) any {
 }
 
 // jsInvokeAwait calls a page's function and waits for its answer, which may be a
-// Promise. A throw or a rejection is an error with the page's message. Call it off
-// the event loop's goroutine, as jsPromise's work runs.
+// Promise. A throw or a rejection is an error with the page's message, of the
+// kind the page read (jsRejectionError). Call it off the event loop's goroutine,
+// as jsPromise's work runs.
 func jsInvokeAwait(fn js.Value, args ...any) (value js.Value, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -145,7 +149,7 @@ func jsInvokeAwait(fn js.Value, args ...any) (value js.Value, err error) {
 		return nil
 	})
 	onReject := js.FuncOf(func(_ js.Value, a []js.Value) any {
-		done <- settled{value: js.Undefined(), err: errors.New(jsMessageOf(firstJsArg(a)))}
+		done <- settled{value: js.Undefined(), err: jsRejectionError(firstJsArg(a))}
 		return nil
 	})
 	defer onResolve.Release()
@@ -162,9 +166,53 @@ func firstJsArg(args []js.Value) js.Value {
 	return js.Undefined()
 }
 
+// The Go error of a page's rejection or throw: its message, typed by the kind
+// the page read, so the sdk's classifier (sdk.ApiErrorKindFor) reads that kind
+// again (SDK-W5). The sdk's TypeScript client sets `apiErrorKind` and
+// `retryAfterMillis` on every error it rejects with (src/api_error_kind.ts), and
+// a page may set them on its own. Each kind is made of the types the
+// classifier reads: an unknown outcome is connect.ErrIdempotentOperationFailed,
+// in progress the same over the server's in-progress answer with its wait, not
+// sent a connect.RequestNotSentError, and retry shortly a 503 with its wait. A
+// rejection without a kind is a failure of no kind, as before, with the page's
+// message as its text.
+func jsRejectionError(v js.Value) error {
+	message := jsMessageOf(v)
+	if v.Type() != js.TypeObject || v.Get("apiErrorKind").Type() != js.TypeString {
+		return errors.New(message)
+	}
+	var retryAfter time.Duration
+	if millis := v.Get("retryAfterMillis"); millis.Type() == js.TypeNumber && 0 < millis.Float() {
+		retryAfter = time.Duration(millis.Int()) * time.Millisecond
+	}
+	switch v.Get("apiErrorKind").String() {
+	case sdk.ApiErrorKindOutcomeUnknown:
+		return fmt.Errorf("%w: %w", connect.ErrIdempotentOperationFailed, errors.New(message))
+	case sdk.ApiErrorKindInProgress:
+		body, _ := json.Marshal(map[string]string{"error": message, "code": "idempotency_in_progress"})
+		return fmt.Errorf("%w: %w", connect.ErrIdempotentOperationFailed, &connect.HttpStatusError{
+			StatusCode: http.StatusConflict,
+			Status:     "409 Conflict",
+			Body:       body,
+			RetryAfter: retryAfter,
+		})
+	case sdk.ApiErrorKindNotSent:
+		return &connect.RequestNotSentError{Err: errors.New(message)}
+	case sdk.ApiErrorKindRetryShortly:
+		return &connect.HttpStatusError{
+			StatusCode: http.StatusServiceUnavailable,
+			Status:     "503 Service Unavailable",
+			Body:       []byte(message),
+			RetryAfter: retryAfter,
+		}
+	default:
+		return errors.New(message)
+	}
+}
+
 func jsThrownError(r any) error {
 	if thrown, ok := r.(js.Error); ok {
-		return errors.New(jsMessageOf(thrown.Value))
+		return jsRejectionError(thrown.Value)
 	}
 	return fmt.Errorf("%v", r)
 }

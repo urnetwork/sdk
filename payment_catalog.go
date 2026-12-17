@@ -307,22 +307,22 @@ func ParseCheckoutRedirect(uri string) (*CheckoutRedirect, error) {
 const BalanceCodeLength = 26
 
 // IsBalanceCodeFormatValid reports whether the secret, read as the server
-// reads a typed code (normalizeBalanceCodeSecret: in groups, with dashes or
+// reads a typed code (NormalizeBalanceCodeSecret: in groups, with dashes or
 // dots, in any case), has the exact balance-code length. It is a cheap
 // pre-submit gate only; the server is the authority on whether the code
 // exists. Send the code as typed.
 func IsBalanceCodeFormatValid(secret string) bool {
-	return len(normalizeBalanceCodeSecret(secret)) == BalanceCodeLength
+	return len(NormalizeBalanceCodeSecret(secret)) == BalanceCodeLength
 }
 
-// normalizeBalanceCodeSecret is a typed code as the server's fallback lookup
-// reads it (server model balanceCodeSecretCandidates): without whitespace,
-// dashes or dots, in upper case, and with the digits base32 (A-Z, 2-7) never
-// has read as the letters they pass for on a card: 0 as O, 1 as I, 8 as B.
-// Gift cards print a code in groups. It is for comparing and classifying
-// only: a client sends the code exactly as typed, which the server tries
-// first.
-func normalizeBalanceCodeSecret(secret string) string {
+// A typed code as the server's fallback lookup reads it (server model
+// balanceCodeSecretCandidates): without whitespace, dashes or dots, in upper
+// case, and with the digits base32 (A-Z, 2-7) never has read as the letters
+// they pass for on a card: 0 as O, 1 as I, 8 as B. Gift cards print a code in
+// groups. It is for comparing and classifying only: a client sends the code
+// exactly as typed, which the server tries first. Exported so no app keeps a
+// port of it (Windows and Linux carried Go's unicode tables for it).
+func NormalizeBalanceCodeSecret(secret string) string {
 	var normalized strings.Builder
 	for _, r := range secret {
 		if unicode.IsSpace(r) || unicode.Is(unicode.Pd, r) || r == '.' {
@@ -349,8 +349,17 @@ const (
 	// important case is a network failure AFTER the server committed: the
 	// redeem call fails on the client, but the data was credited. The UI must
 	// say "already redeemed" -- never "invalid code" -- because the user has
-	// the data.
+	// the data (balance_code_already_redeemed_message). Also a code the server
+	// says is redeemed when the network's list could not be read, so who holds
+	// it is not known.
 	BalanceCodeRedeemOutcomeAlreadyRedeemed = "already_redeemed"
+	// BalanceCodeRedeemOutcomeRedeemedElsewhere: the server says the code is
+	// redeemed, and it is not on the network's list: another network redeemed
+	// it. In practice a gift code, since the server reads a data code another
+	// network redeemed as unknown (invalid). Nothing changed on this network;
+	// the UI says so (balance_code_redeemed_elsewhere_message), never that the
+	// data is on the balance.
+	BalanceCodeRedeemOutcomeRedeemedElsewhere = "redeemed_elsewhere"
 	// BalanceCodeRedeemOutcomeInvalid: the server rejected the code. The
 	// server's payload for this is {"error":{"message":"Unknown balance
 	// code."}} -- and it sends that SAME payload for a code redeemed by a
@@ -383,10 +392,21 @@ const (
 	BalanceCodeRedeemErrorCodeOwnGift = "gift_own_gift"
 	// an account that got the welcome offer redeeming a discounted pack's year
 	BalanceCodeRedeemErrorCodeWelcomeOffer = "gift_welcome_offer"
+	// a code already redeemed, by this network or another (server
+	// RedeemErrorCodeAlreadyRedeemed). A server before it says so in words
+	// only ("Balance code already redeemed.").
+	BalanceCodeRedeemErrorCodeAlreadyRedeemed = "already_redeemed"
 )
 
 // ClassifyBalanceCodeRedeem classifies the outcome of a RedeemBalanceCode
-// call into one of the BalanceCodeRedeemOutcome* values.
+// call into one of the BalanceCodeRedeemOutcome* values. The apps and the web
+// read a redeem through Api.RedeemBalanceCodeAndClassify and
+// BalanceCodeRedeemClassificationFor instead, which also confirm a gift on
+// the network's list as redeemed and tell another network's code
+// (redeemed_elsewhere) from this network's; this older rule is kept for
+// callers outside them.
+//
+// Deprecated: use BalanceCodeRedeemClassificationFor.
 //
 //   - result is the callback's result; nil when the call failed in transport.
 //   - redeemedCodes is the network's own redeemed-code list
@@ -394,7 +414,7 @@ const (
 //     redeemed by this network" from "invalid". Pass nil if unavailable; the
 //     classification then cannot detect already_redeemed.
 //   - secret is the code the user submitted. It is compared with the list
-//     as the server reads a typed code (normalizeBalanceCodeSecret), so a
+//     as the server reads a typed code (NormalizeBalanceCodeSecret), so a
 //     code typed in groups, with dashes, in lower case or with 0, 1 or 8 for
 //     O, I or B still finds its own earlier redeem.
 //
@@ -410,10 +430,10 @@ func ClassifyBalanceCodeRedeem(
 	if result != nil && result.TransferBalance != nil {
 		return BalanceCodeRedeemOutcomeRedeemed
 	}
-	if typed := normalizeBalanceCodeSecret(secret); redeemedCodes != nil && typed != "" {
+	if typed := NormalizeBalanceCodeSecret(secret); redeemedCodes != nil && typed != "" {
 		for i := 0; i < redeemedCodes.Len(); i += 1 {
 			code := redeemedCodes.Get(i)
-			if code != nil && normalizeBalanceCodeSecret(code.Secret) == typed {
+			if code != nil && NormalizeBalanceCodeSecret(code.Secret) == typed {
 				return BalanceCodeRedeemOutcomeAlreadyRedeemed
 			}
 		}

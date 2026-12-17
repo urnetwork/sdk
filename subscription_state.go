@@ -19,6 +19,9 @@ package sdk
 //     renews and the app's switch (on by default) is on. It is moved when the
 //     trial's end or price changes, and canceled when the trial ends without
 //     one: converted, cancelled or refunded.
+//   - The Pro-ending notice (owner 2026-12-15, monetize spec D4): a year of
+//     Pro that will not renew on its own, a banner from 14 days before it
+//     ends and at most one local notification (subscription_state_pro_ending.go).
 //
 // The apps hold a SubscriptionStateTracker (subscription_state_tracker.go),
 // which keeps the state from the balance they already read and the details it
@@ -127,6 +130,10 @@ type SubscriptionState struct {
 	// (TrialReminderPlanFor): canceled and scheduled again it would show
 	// twice.
 	TrialKnown bool
+	// a year of Pro that will not renew on its own, from the details and the
+	// balance's crypto term; nil while Pro renews, is in a trial, or is not a
+	// year, and while the details are not read (proEndingFor)
+	ProEnding *ProEndingStatus
 }
 
 // Whether a url is one an app may open: https only.
@@ -158,6 +165,9 @@ func subscriptionStateMillis(value string) int64 {
 //     balance with no plan means the trial ended without being paid or was
 //     refunded, whatever older details say. It renews unless the store said
 //     renewal is off (auto_renew false, or cancel_at_period_end).
+//   - The Pro-ending notice is the year of Pro that will not renew, from the
+//     details while the balance shows a plan, and the balance's crypto term
+//     for a year paid in a coin (subscription_state_pro_ending.go).
 func SubscriptionStateFor(
 	balance *SubscriptionBalanceResult,
 	details *SubscriptionDetailsResult,
@@ -184,6 +194,7 @@ func SubscriptionStateFor(
 		state.PaymentFailed = notice
 	}
 	state.TrialKnown = balance.CurrentSubscription == nil || details != nil
+	state.ProEnding = proEndingFor(balance, details, nowMillis)
 	if balance.CurrentSubscription == nil || details == nil || details.Subscriptions == nil {
 		return state
 	}

@@ -92,3 +92,43 @@ func TestCloneSimMultiClientSettingsOwnsWindowMap(t *testing.T) {
 		t.Fatal("cloned simulator settings lost scalar fields")
 	}
 }
+
+// A simulated device builds its multi client with the window carrier capacity
+// its own budget holds, as a device does (device_local_window_carriers.go):
+// the h1 claims of its windows' transports within the budget's slots, with no
+// provider control carrier beside them, since its provider has a budget of
+// its own. A capacity the simulation sets stands. Before, the simulator's
+// windows were unbounded by carriers while devices' were bounded.
+func TestSimClientTakesTheWindowCarrierCapacity(t *testing.T) {
+	budget := newSimPlatformTransportBudget()
+	stats := budget.Stats()
+	claim := connect.DefaultPlatformTransportSettings().H1MemoryReservationByteCount()
+	want := min(int(stats.TotalByteCount/claim), stats.MaxTransportCount)
+	if got := simWindowCarrierCapacity(budget); got != want || got <= 0 {
+		t.Fatalf("simulated window carriers %d, want %d: the budget's %d bytes in %d-byte claims within %d slots",
+			got, want, stats.TotalByteCount, claim, stats.MaxTransportCount)
+	}
+
+	newClient := func(settings *connect.MultiClientSettings) *SimClient {
+		client, err := NewSimClient(t.Context(), &SimClientConfig{
+			// nothing listens: discovery fails in the background
+			ApiUrl:              "http://127.0.0.1:1",
+			PlatformUrl:         "ws://127.0.0.1:1",
+			ClientId:            connect.NewId(),
+			MultiClientSettings: settings,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(client.Close)
+		return client
+	}
+	if got := newClient(nil).MultiClient().WindowCarrierCapacity(); got != want {
+		t.Fatalf("the simulated multi client's window carrier capacity is %d, want %d", got, want)
+	}
+	settings := connect.DefaultMultiClientSettings()
+	settings.WindowCarrierCapacity = 5
+	if got := newClient(settings).MultiClient().WindowCarrierCapacity(); got != 5 {
+		t.Fatalf("a simulation's own capacity became %d, want its 5", got)
+	}
+}

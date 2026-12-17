@@ -4,8 +4,9 @@ package sdk
 
 // SubscriptionStateTracker keeps the subscription state (subscription_state.go)
 // for an app: the payment failed notice from the balance the app already
-// reads, and the free trial from GET /subscription/details, which it reads
-// itself when due. The app feeds it every balance it reads (UpdateBalance),
+// reads, and the free trial and the Pro-ending notice from GET
+// /subscription/details, which it reads itself when due, so an app needs no
+// details read of its own for them. The app feeds it every balance it reads (UpdateBalance),
 // asks it to read the details again when a screen that shows the plan opens
 // (Refresh), shows GetState, and applies TrialReminderPlan to its local
 // notification after each change (SubscriptionStateListener).
@@ -44,7 +45,8 @@ type SubscriptionStateListener interface {
 type subscriptionStateTrackerSettings struct {
 	// How long details stay current while the balance does not move: 6
 	// hours, so a renewal switch turned off in a store, which moves nothing on
-	// the balance, reaches the status line and the reminder within hours.
+	// the balance, reaches the status line, the reminder and the Pro-ending
+	// notice within hours.
 	// Non-positive reads them only when something else is due.
 	DetailsRefreshInterval time.Duration
 	// How long after a failed read the details are read again: 5 minutes.
@@ -144,7 +146,7 @@ func subscriptionStateBalanceKey(balance *SubscriptionBalanceResult) string {
 }
 
 // Whether the details can say anything for the balance: only a plan has a
-// trial.
+// trial or a Pro ending.
 func subscriptionStateNeedsDetails(balance *SubscriptionBalanceResult) bool {
 	return balance != nil && balance.CurrentSubscription != nil
 }
@@ -294,6 +296,12 @@ func (self *SubscriptionStateTracker) GetPaymentFailedNotice() *PaymentFailedNot
 // The free trial's status now, nil for none.
 func (self *SubscriptionStateTracker) GetTrialStatus() *TrialStatus {
 	return self.GetState().Trial
+}
+
+// The Pro-ending notice now, nil for none: whether its banner and its
+// notification are due is ProEndingBannerShows and ProEndingNotificationDue.
+func (self *SubscriptionStateTracker) GetProEnding() *ProEndingStatus {
+	return self.GetState().ProEnding
 }
 
 // TrialReminderPlan is what the app does with its trial reminder now (see

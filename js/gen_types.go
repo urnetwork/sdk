@@ -61,6 +61,7 @@ func generateTypes() ([]byte, error) {
 		sdk.ProxyConfigResult{},
 		sdk.ProxyExit{},
 		sdk.WgConfig{},
+		sdk.OpenVpnProfile{},
 
 		/**
 		 * Api types
@@ -79,6 +80,8 @@ func generateTypes() ([]byte, error) {
 		sdk.RevokeNetworkSessionArgs{},
 		sdk.RevokeOtherNetworkSessionsArgs{},
 		sdk.ClientInfo{},
+		sdk.ReferralSnapshot{},
+		sdk.ReferralCodeEntrySnapshot{},
 
 		sdk.GetPointsLeaderboardArgs{},
 		sdk.PointsLeaderboardRow{},
@@ -151,6 +154,7 @@ func generateTypes() ([]byte, error) {
 		sdk.ConnectLocation{},
 		sdk.ProxyDeviceState{},
 		sdk.PerformanceProfile{},
+		sdk.FixedIpBackupSpec{},
 		sdk.WindowSizeSettings{},
 		sdk.RemoveNetworkClientArgs{},
 		sdk.RemoveNetworkClientResult{},

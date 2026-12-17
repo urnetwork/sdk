@@ -407,7 +407,7 @@ func ExportDiagnosticBundle(destPath string, opts *ExportOptions) (*ExportResult
 				entryTransform = redactor.maskLogLine
 			}
 		}
-		err = zipWriteEntry(zipWriter, "logs/"+info.Source+"/"+info.Name, entryReader, fi, entryTransform)
+		err = zipWriteLogFileEntry(zipWriter, "logs/"+info.Source+"/"+info.Name, entryReader, fi, entryTransform)
 		f.Close()
 		if err != nil {
 			// Reading one log file is not allowed to end the export. An i/o

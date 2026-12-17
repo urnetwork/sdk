@@ -30,7 +30,7 @@ func TestRefreshedLegacyGuestIsStillAGuest(t *testing.T) {
 	generation := vc.generation
 	vc.stateLock.Unlock()
 
-	vc.fetchDone(generation, decodeTestBalance(t, `{
+	vc.fetchDone(generation, 0, decodeTestBalance(t, `{
 		"start_balance_byte_count": 0,
 		"balance_byte_count": 0,
 		"open_transfer_byte_count": 0,
@@ -48,7 +48,7 @@ func TestRefreshedLegacyGuestIsStillAGuest(t *testing.T) {
 	}
 
 	// a login method was added: the server stops reporting a guest
-	vc.fetchDone(generation, decodeTestBalance(t, `{"guest": false}`), nil)
+	vc.fetchDone(generation, 0, decodeTestBalance(t, `{"guest": false}`), nil)
 	if vc.GetIsGuest() {
 		t.Fatal("still a guest after the server reported a login method")
 	}
@@ -65,7 +65,7 @@ func TestGuestClaimStillCountsWithoutServerGuest(t *testing.T) {
 	generation := vc.generation
 	vc.stateLock.Unlock()
 
-	vc.fetchDone(generation, decodeTestBalance(t, `{"balance_byte_count": 0}`), nil)
+	vc.fetchDone(generation, 0, decodeTestBalance(t, `{"balance_byte_count": 0}`), nil)
 	if !vc.GetIsGuest() {
 		t.Fatal("guest_mode claim ignored once a snapshot without `guest` loaded")
 	}

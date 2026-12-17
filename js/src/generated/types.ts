@@ -95,6 +95,7 @@ export interface ProxyConfigResult {
   api_port?: number;
   auth_token?: string;
   wg_config?: WgConfig | null;
+  openvpn_profile?: OpenVpnProfile | null;
   exit?: ProxyExit | null;
   http_proxy_auth: ProxyAuthResult | null;
   socks_proxy_auth: ProxyAuthResult | null;
@@ -109,6 +110,7 @@ export interface ProxyExit {
   state: string;
   state_reason?: string;
   replace_mode: string;
+  exit_class?: string;
 }
 
 export interface WgConfig {
@@ -118,6 +120,26 @@ export interface WgConfig {
   proxy_public_key: string;
   client_ipv4: string;
   config: string;
+  preshared_key?: string;
+  has_preshared_key?: boolean;
+  previous_expire_time?: string | null;
+}
+
+export interface OpenVpnProfile {
+  profile_id: string | null;
+  server_name: string;
+  port: number;
+  transport: string;
+  create_time: string | null;
+  expire_time?: string | null;
+  ovpn?: string;
+  ca_cert?: string;
+  client_cert?: string;
+  client_key?: string;
+  tls_crypt_v2_key?: string;
+  verify_x509_name?: string;
+  data_cipher?: string;
+  tls_version_min?: string;
 }
 
 export interface ApiError {
@@ -245,6 +267,28 @@ export interface ClientInfo {
   app_version: string;
   sdk_version?: string;
   distribution?: string;
+}
+
+export interface ReferralSnapshot {
+  load_state: string;
+  referral_code: string;
+  total_referrals: number;
+  paid_referrals: number;
+  earned_gib_per_day: number;
+  max_referrals: number;
+  bonus_gib_per_day: number;
+  referred_bonus_gib_per_day: number;
+  capped: boolean;
+  has_referral_network: boolean;
+  referral_network_state: string;
+  referral_network_name: string;
+  referral_network_updating: boolean;
+}
+
+export interface ReferralCodeEntrySnapshot {
+  code: string;
+  verdict: string;
+  create_code: string;
 }
 
 export interface GetPointsLeaderboardArgs {
@@ -524,6 +568,7 @@ export interface StripePricesResult {
   yearly_usd: number;
   monthly_usd: number;
   publishable_key: string;
+  yearly_trial_days: number;
   onboarding_coupon_id?: string;
   offer_eligible: boolean;
   error?: OnboardingError | null;
@@ -531,6 +576,7 @@ export interface StripePricesResult {
 
 export interface OnboardingClickArgs {
   token: string;
+  click_id?: string;
 }
 
 export interface OnboardingClickResult {
@@ -587,6 +633,7 @@ export interface StringList {
 
 export interface AuthLoginResult {
   user_name?: string;
+  network_name?: string;
   user_auth?: string;
   auth_allowed?: string[] | null;
   error?: AuthLoginResultError | null;
@@ -656,6 +703,9 @@ export interface AuthNetworkClientError {
   client_limit_exceeded: boolean;
   upgrade_required?: boolean;
   no_unique_supply?: boolean;
+  no_residential_supply?: boolean;
+  wg_preshared_key_unavailable?: boolean;
+  openvpn_unavailable?: boolean;
   code?: string;
   message: string;
   client_limit_prompt?: string;
@@ -685,8 +735,13 @@ export interface ProxyConfig {
   http_require_auth: boolean;
   https_require_auth: boolean;
   enable_wg: boolean;
+  wg_preshared_key?: boolean;
+  enable_openvpn?: boolean;
+  openvpn_transport?: string;
   unique_exit?: boolean;
   unique_exit_replace?: string;
+  exit_class?: string;
+  exit_location_ids?: string[] | null;
   initial_device_state: ProxyDeviceState | null;
 }
 
@@ -793,6 +848,17 @@ export interface PerformanceProfile {
   window_size: WindowSizeSettings | null;
   allow_direct: boolean;
   post_quantum_encryption: boolean;
+  auto_window_size_limit?: number;
+  residential_only?: boolean;
+  carrier_id?: string;
+  fixed_ip_backup?: FixedIpBackupSpec | null;
+  unique_ip?: boolean;
+}
+
+export interface FixedIpBackupSpec {
+  client_id?: string;
+  location_id?: string;
+  location_group_id?: string;
 }
 
 export interface WindowSizeSettings {

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -361,6 +363,40 @@ func (self *cryptoInvoiceHarness) savedFile(name string) *cryptoInvoiceRecord {
 	return record
 }
 
+// ---- refund code -------------------------------------------------------------
+
+const cryptoInvoiceTestRefundCode = "REFUND-K7Q4-M2XD-3PLF-Z6WN-5RTB-2HJV-YC4A-QE5G"
+
+// An app that shows the refund code says so before it starts an invoice: the
+// start carries the flag, the state shows the invoice's code, and the saved
+// invoice keeps it for a relaunch, since the server cannot show it again once
+// the payment is credited. An app that does not never asks for one.
+func TestCryptoInvoiceRefundCodeIsAskedForOnlyWhenShown(t *testing.T) {
+	hidden := newCryptoInvoiceHarness(t, t.TempDir())
+	hidden.startOpenInvoice()
+	connect.AssertEqual(t, hidden.api.intentCalls[0].ShowsRefundCode, false)
+	connect.AssertEqual(t, hidden.vc.GetState().RefundCode, "")
+
+	shown := newCryptoInvoiceHarness(t, t.TempDir())
+	shown.vc.SetShowsRefundCode(true)
+	intent := cryptoInvoiceTestIntent(shown.clock.now)
+	intent.RefundCode = cryptoInvoiceTestRefundCode
+	shown.api.intentResult = intent
+	shown.api.statusResult = cryptoInvoiceTestStatus(CryptoPaymentStatusPending, shown.clock.now.Add(cryptoInvoiceTestQuoteTtl))
+	shown.vc.Start()
+	shown.vc.step()
+	shown.vc.StartInvoice(CryptoAssetXmr, PlanYearly, "", "US")
+	shown.vc.step()
+	connect.AssertEqual(t, shown.api.intentCalls[0].ShowsRefundCode, true)
+	connect.AssertEqual(t, shown.vc.GetState().RefundCode, cryptoInvoiceTestRefundCode)
+	connect.AssertEqual(t, shown.saved().RefundCode, cryptoInvoiceTestRefundCode)
+
+	// a relaunch shows it from the saved invoice
+	relaunched := shown.newController()
+	connect.AssertEqual(t, relaunched.Resume(), true)
+	connect.AssertEqual(t, relaunched.GetState().RefundCode, cryptoInvoiceTestRefundCode)
+}
+
 // ---- start -------------------------------------------------------------------
 
 func TestCryptoInvoiceStartShowsTheQuoteAndSavesIt(t *testing.T) {
@@ -470,7 +506,8 @@ func TestCryptoInvoiceStartFailures(t *testing.T) {
 		harness.vc.StartInvoice(CryptoAssetZec, "", StripeItemData1Tib, "")
 		state := harness.vc.GetState()
 		connect.AssertEqual(t, state.Phase, CryptoInvoicePhaseFailed)
-		connect.AssertEqual(t, state.ErrorCode, "")
+		// the failure's kind, which the apps word (api_error_kind.go)
+		connect.AssertEqual(t, state.ErrorCode, ApiErrorKindFailed)
 		connect.AssertEqual(t, state.ErrorMessage, "synthetic network down")
 	})
 	t.Run("no token", func(t *testing.T) {
@@ -1194,10 +1231,56 @@ func TestCryptoInvoiceRequoteFailureKeepsTheInvoice(t *testing.T) {
 		harness.vc.Requote()
 		state := harness.vc.GetState()
 		connect.AssertEqual(t, state.Refreshing, false)
-		connect.AssertEqual(t, state.ErrorCode, "")
+		// the failure's kind, which the apps word (api_error_kind.go)
+		connect.AssertEqual(t, state.ErrorCode, ApiErrorKindFailed)
 		connect.AssertEqual(t, state.ErrorMessage, "synthetic network down")
 		connect.AssertEqual(t, state.Amount, "0.072387")
 	})
+}
+
+// The root cause of SDK-4 in the crypto invoice: a start or a requote whose
+// keyed call ended with its outcome unknown, or that the server could not
+// take now, was stored with no code and the call's text, so an app could
+// tell neither from a refusal it must show nor from each other. Each now
+// carries its kind: the invoice may have opened, and starting again returns
+// it; or nothing ran, and a try in a moment can.
+func TestCryptoInvoiceCallFailuresCarryTheirKind(t *testing.T) {
+	unknown := fmt.Errorf("%w: %w", connect.ErrIdempotentOperationFailed, &connect.HttpStatusError{
+		StatusCode: http.StatusConflict,
+		Status:     "409 Conflict",
+		Body:       []byte(`{"error":"synthetic","code":"idempotency_outcome_unknown"}`),
+	})
+	busy := &connect.HttpStatusError{
+		StatusCode: http.StatusServiceUnavailable,
+		Status:     "503 Service Unavailable",
+		Body:       []byte(`{"error":"synthetic","code":"idempotency_unavailable"}`),
+		RetryAfter: time.Second,
+	}
+	cases := []struct {
+		err  error
+		kind string
+	}{
+		{err: unknown, kind: ApiErrorKindOutcomeUnknown},
+		{err: busy, kind: ApiErrorKindRetryShortly},
+	}
+	for _, c := range cases {
+		harness := newCryptoInvoiceHarness(t, t.TempDir())
+		harness.api.intentErr = c.err
+		harness.vc.StartInvoice(CryptoAssetXmr, PlanYearly, "", "")
+		state := harness.vc.GetState()
+		if state.Phase != CryptoInvoicePhaseFailed || state.ErrorCode != c.kind {
+			t.Errorf("a start that ended with %v is %s with code %q, want failed with %q", c.err, state.Phase, state.ErrorCode, c.kind)
+		}
+
+		harness = newCryptoInvoiceHarness(t, t.TempDir())
+		harness.startOpenInvoice()
+		harness.api.requoteErr = c.err
+		harness.vc.Requote()
+		state = harness.vc.GetState()
+		if state.Phase != CryptoInvoicePhaseOpen || state.ErrorCode != c.kind {
+			t.Errorf("a requote that ended with %v left %s with code %q, want open with %q", c.err, state.Phase, state.ErrorCode, c.kind)
+		}
+	}
 }
 
 // A poll sent for the old quote cannot undo the new one.

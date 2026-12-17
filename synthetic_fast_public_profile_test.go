@@ -38,6 +38,11 @@ func assertSyntheticFastPublicClientFactoryParity(t *testing.T, target ByteCount
 	if connect.MemoryBudget() != 0 {
 		t.Fatal("profile parity requires an unscaled host process")
 	}
+	// the windows' targets below read the process-wide backend gate, which
+	// an earlier test's unreachable platform can leave degraded, so it starts
+	// clear, and these devices' providers hold their dials so they cannot
+	// trip it (testingClearBackendOutage, testingHeldProviderDial)
+	testingClearBackendOutage(t)
 	publicSettings := DefaultLowMemoryDeviceLocalSettings()
 	if target != LowMemoryDeviceTargetByteCount {
 		publicSettings = DefaultDeviceLocalSettings()
@@ -45,6 +50,12 @@ func assertSyntheticFastPublicClientFactoryParity(t *testing.T, target ByteCount
 		publicSettings.LowMemoryProfile = true
 		publicSettings.ClientSettings = *connect.DefaultClientSettingsWithBufferSizeAndMemoryTarget(publicSettings.SequenceBufferSize, target)
 		publicSettings.WebRtcSettings.UseEgressOnlyIceInterfaces = true
+	}
+	if platform == "ios" {
+		// the shared low profile is iOS's with iOS's own policy on top (the
+		// dial ledger and runtime reserve): the external Fast fixture models
+		// iOS only with that policy applied
+		applyIosDeviceLocalSettings(publicSettings)
 	}
 	platformSettings := defaultDeviceLocalSettingsWithMemoryTargetForPlatform(target, platform)
 	publicDevice := newSyntheticFastParityDevice(t, publicSettings)
@@ -143,6 +154,7 @@ func newSyntheticFastParityDevice(t *testing.T, settings *DeviceLocalSettings) *
 	settings.DefaultTunnelStarted = true
 	settings.DisableLogging = true
 	settings.ProviderDiscovery = &heldH3PolicyDiscovery{}
+	settings.ProviderDialContextSettings = testingHeldProviderDial()
 	device, err := NewDeviceLocal(fixture.networkSpace, fixture.initialJwt, "fast-profile-parity", "test", "0", fixture.instanceId, settings)
 	if err != nil {
 		t.Fatal(err)
@@ -309,7 +321,14 @@ func assertSyntheticFastProviderOwnershipEqual(t *testing.T, actual, expected *D
 		if nat.UsedByteCount <= 0 || nat.ReservedByteCount < nat.UsedByteCount {
 			t.Fatal("constructed fallback NAT has no retained ownership charge")
 		}
-		return []int64{memory.root.TotalByteCount(), memory.client.TotalByteCount(), memory.provider.TotalByteCount(),
+		// the iOS platform device splits a dial ledger off its root, which the
+		// public low-memory profile, the hosted proxies' too, does not: the
+		// whole transfer memory is the same
+		transferByteCount := memory.root.TotalByteCount()
+		if dial := memory.dialBudget(); dial != nil {
+			transferByteCount += dial.TotalByteCount()
+		}
+		return []int64{transferByteCount, memory.client.TotalByteCount(), memory.provider.TotalByteCount(),
 			send.TotalByteCount(), receive.TotalByteCount(), memory.providerHeadRecovery.TotalByteCount(),
 			nat.TotalByteCount, nat.UsedByteCount, int64(carrier.TransportBufferSize), int64(carrier.H1AckPriorityBufferSize),
 			carrier.H1BudgetByteCount, carrier.H3BudgetByteCount, carrier.H3MaxStreamReceiveWindowByteCount,

@@ -68,7 +68,14 @@ func TestNetworkSpaceApiAltPolicyRestoresBeforeFirstSpace(t *testing.T) {
 	if err != nil || string(after) != string(before) {
 		t.Fatalf("constructor persisted its launch-only choice: read error=%v", err)
 	}
-	replacement := off.UpdateNetworkSpaceValues(key, nil)
+	// an unchanged update keeps the restored space, and its policy
+	if kept := off.UpdateNetworkSpaceValues(key, nil); kept != restored || kept.GetApiAltEnabled() {
+		t.Fatal("an unchanged update replaced the restored space")
+	}
+	replacement := off.UpdateNetworkSpaceValues(key, &NetworkSpaceValues{
+		AltUrl:       "https://alt.restored.example",
+		LinkHostName: "link.restored.example",
+	})
 	if replacement == restored || restored.ctx.Err() == nil || replacement.GetApiAltEnabled() {
 		t.Fatal("replacement did not retain the manager's immutable policy")
 	}

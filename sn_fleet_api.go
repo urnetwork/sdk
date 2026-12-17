@@ -289,7 +289,7 @@ func (self *Api) snFleetHotkeySignatures(ctx context.Context, args *snFleetHotke
 func (self *Api) snFleetTopUp(ctx context.Context) (*snFleetTopUpResult, error) {
 	return connect.HttpPostWithRawFunction(
 		ctx,
-		self.getHttpPostRaw(),
+		connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 		fmt.Sprintf("%s/sn/fleet/top-up", self.apiUrl),
 		nil,
 		self.GetByJwt(),

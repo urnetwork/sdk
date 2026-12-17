@@ -326,3 +326,33 @@ func TestSnClaimNowAsksTheRelay(t *testing.T) {
 		t.Fatalf("no wallet: calls %q", calls)
 	}
 }
+
+// The root cause of SDK-W5: the page's own post failure was flattened to a
+// plain error with its message, so a Claim now whose call may have gone
+// through, or was refused before sending, or met a busy server, always read
+// server_error with the page's text. The kind the page read (apiErrorKind,
+// which the sdk's TypeScript client sets on its errors) now crosses, and
+// Claim now answers its code.
+func TestSnClaimNowReadsTheKindOfThePagesFailure(t *testing.T) {
+	for _, c := range []struct {
+		kind string
+		code string
+	}{
+		{kind: sdk.ApiErrorKindOutcomeUnknown, code: sdk.SnErrorCodeOutcomeUnknown},
+		{kind: sdk.ApiErrorKindInProgress, code: sdk.SnErrorCodeInProgress},
+		{kind: sdk.ApiErrorKindNotSent, code: sdk.SnErrorCodeNotSent},
+		{kind: sdk.ApiErrorKindRetryShortly, code: sdk.SnErrorCodeRetryShortly},
+		{kind: sdk.ApiErrorKindFailed, code: sdk.SnErrorCodeServer},
+	} {
+		result, _ := claimNow(t, testClaimColdkey, "", func(string) js.Value {
+			rejection := js.Global().Get("Error").New("synthetic page failure")
+			rejection.Set("apiErrorKind", c.kind)
+			rejection.Set("retryAfterMillis", 1000)
+			return js.Global().Get("Promise").Call("reject", rejection)
+		})
+		errorOf, ok := result["error"].(map[string]any)
+		if !ok || errorOf["code"] != c.code || result["requested"] != false {
+			t.Errorf("a rejection of kind %s: %v, want the code %s", c.kind, result, c.code)
+		}
+	}
+}

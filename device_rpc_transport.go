@@ -740,7 +740,8 @@ func clientTlsConfig(log connect.Logger, serverCertPem string, clientPem string)
 		// server pinning is enforced by VerifyPeerCertificate
 		InsecureSkipVerify:    true,
 		VerifyPeerCertificate: pinVerifier(pinned),
-		MinVersion:            tls.VersionTLS12,
+		// both ends are this sdk, which has spoken TLS 1.3 since Go 1.13
+		MinVersion: tls.VersionTLS13,
 	}
 	if len(clientPem) != 0 {
 		cert, err := tls.X509KeyPair([]byte(clientPem), []byte(clientPem))
@@ -763,7 +764,8 @@ func serverTlsConfig(log connect.Logger, serverPem string, clientCertPem string)
 	}
 	config := &tls.Config{
 		Certificates: []tls.Certificate{cert},
-		MinVersion:   tls.VersionTLS12,
+		// both ends are this sdk, which has spoken TLS 1.3 since Go 1.13
+		MinVersion: tls.VersionTLS13,
 	}
 	if len(clientCertPem) != 0 {
 		pinned, err := parsePinnedCert([]byte(clientCertPem))

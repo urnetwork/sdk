@@ -4,6 +4,9 @@
 // Stores a time window of the most recent routing decisions (block actions),
 // gated by an adjustable window duration, along with the latest block stats
 // and the local-override app ids derived from the block action overrides.
+// Each action it returns is a row: its own copy of the device's action, with
+// the row's reading set (BlockAction.SafetyRule, BlockAction.OffersRouteLocal),
+// so every app draws one rule instead of deriving it.
 // All methods are safe for concurrent use.
 package sdk
 
@@ -147,11 +150,40 @@ func (self *BlockActionViewController) BlockActionWindowChanged(blockActionWindo
 		defer self.stateLock.Unlock()
 		blockActions := []*BlockAction{}
 		if blockActionWindow != nil && blockActionWindow.BlockActions != nil {
-			blockActions = blockActionWindow.BlockActions.getAll()
+			for _, blockAction := range blockActionWindow.BlockActions.getAll() {
+				if blockAction != nil {
+					blockActions = append(blockActions, blockActionRow(blockAction))
+				}
+			}
 		}
 		self.blockActions = self.trimBlockActionsWithLock(blockActions)
 	}()
 	self.blockActionsChanged()
+}
+
+// The split rules activity row for a device's action: a copy, since the
+// device's action is shared, with the row's reading set. The offer is for
+// traffic the safety rules blocked (the kill switch on); with the kill switch
+// off the same traffic is routed locally already. An action an override
+// decided, or whose hosts an override matched, edits that rule from its row
+// instead, and an action with no host value has nothing to put in a rule.
+func blockActionRow(blockAction *BlockAction) *BlockAction {
+	row := *blockAction
+	row.SafetyRule = blockAction.IsSecurity()
+	listEmpty := func(list *StringList) bool {
+		return list == nil || list.Len() == 0
+	}
+	row.OffersRouteLocal = row.SafetyRule &&
+		blockAction.Block &&
+		!blockAction.Local &&
+		blockAction.RouteLocalOverridable() &&
+		blockAction.OverrideId == nil &&
+		blockAction.BlockOverride == nil &&
+		blockAction.RouteOverride == nil &&
+		listEmpty(blockAction.MatchedHosts) &&
+		listEmpty(blockAction.MatchedIps) &&
+		!(listEmpty(blockAction.Hosts) && listEmpty(blockAction.Ips))
+	return &row
 }
 
 // BlockStatsChangeListener

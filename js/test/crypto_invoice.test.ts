@@ -6,10 +6,12 @@ import type {
   CreateCryptoPaymentIntentArgs,
   CreateDataCryptoPaymentIntentArgs,
   CryptoPaymentIntentResult,
+  CryptoPaymentRequoteArgs,
   CryptoPaymentStatusArgs,
   CryptoPaymentStatusResult,
 } from "../src/generated/openapi.ts";
 import type { CryptoInvoiceClient, CryptoInvoiceClock, CryptoInvoiceStorage } from "../src/utils/crypto_invoice.ts";
+import type { RequestOptions } from "../src/api_client.ts";
 
 // The invoice state machine on a fake clock and a fake api: the same cases as
 // sdk/crypto_invoice_view_controller_test.go, against the TypeScript twin.
@@ -293,7 +295,7 @@ class FakeClient implements CryptoInvoiceClient {
   intentCalls: CreateCryptoPaymentIntentArgs[] = [];
   dataIntentCalls: CreateDataCryptoPaymentIntentArgs[] = [];
   statusCalls: CryptoPaymentStatusArgs[] = [];
-  requoteCalls: CryptoPaymentStatusArgs[] = [];
+  requoteCalls: CryptoPaymentRequoteArgs[] = [];
 
   intent: Answer<CryptoPaymentIntentResult> = {};
   status: Answer<CryptoPaymentStatusResult> = {};
@@ -306,8 +308,12 @@ class FakeClient implements CryptoInvoiceClient {
   heldStatus: Held<CryptoPaymentStatusResult>[] = [];
   heldRequote: Held<CryptoPaymentIntentResult>[] = [];
 
-  cryptoPaymentIntent(body: CreateCryptoPaymentIntentArgs): Promise<CryptoPaymentIntentResult> {
+  // the options of each start and requote, as the invoice passed them
+  callOptions: (RequestOptions | undefined)[] = [];
+
+  cryptoPaymentIntent(body: CreateCryptoPaymentIntentArgs, options?: RequestOptions): Promise<CryptoPaymentIntentResult> {
     this.intentCalls.push(body);
+    this.callOptions.push(options);
     return this.answer(this.intent, this.holdIntent, this.heldIntent);
   }
 
@@ -321,8 +327,9 @@ class FakeClient implements CryptoInvoiceClient {
     return this.answer(this.status, this.holdStatus, this.heldStatus);
   }
 
-  cryptoPaymentRequote(body: CryptoPaymentStatusArgs): Promise<CryptoPaymentIntentResult> {
+  cryptoPaymentRequote(body: CryptoPaymentRequoteArgs, options?: RequestOptions): Promise<CryptoPaymentIntentResult> {
     this.requoteCalls.push(body);
+    this.callOptions.push(options);
     return this.answer(this.requote, this.holdRequote, this.heldRequote);
   }
 
@@ -369,8 +376,14 @@ class Harness {
   changes = 0;
   readonly invoice: InstanceType<typeof CryptoInvoice>;
 
-  constructor(storage: MemoryStorage | null = new MemoryStorage()) {
+  readonly showsRefundCode: boolean;
+
+  readonly keyed: boolean;
+
+  constructor(storage: MemoryStorage | null = new MemoryStorage(), showsRefundCode = false, keyed = false) {
     this.storage = storage;
+    this.showsRefundCode = showsRefundCode;
+    this.keyed = keyed;
     this.invoice = this.newInvoice();
   }
 
@@ -381,6 +394,8 @@ class Harness {
       storage: this.storage,
       clock: this.clock,
       networkId: () => this.networkId,
+      showsRefundCode: this.showsRefundCode,
+      keyed: this.keyed,
     });
     invoice.subscribe(() => {
       this.changes += 1;
@@ -503,7 +518,66 @@ test("start shows the quote and saves it", async () => {
     confirmation_grace_seconds: 0,
     status: "",
     balance_code: "",
+    refund_code: "",
     hidden: false,
+  });
+});
+
+// ---- refund code --------------------------------------------------------------
+
+const REFUND_CODE = "REFUND-K7Q4-M2XD-3PLF-Z6WN-5RTB-2HJV-YC4A-QE5G";
+
+test("refund code", async (t) => {
+  await t.test("a panel that does not show it never asks for one", async () => {
+    const harness = new Harness();
+    await harness.startOpenInvoice();
+    assert.equal(harness.client.intentCalls[0].shows_refund_code, undefined);
+    assert.equal(harness.invoice.getState().refundCode, "");
+    assert.equal(harness.saved()!.refund_code, "");
+  });
+
+  await t.test("a panel that shows it asks, shows and keeps it", async () => {
+    const harness = new Harness(new MemoryStorage(), true);
+    const intent = testIntent(harness.clock.now());
+    intent.refund_code = REFUND_CODE;
+    harness.client.intent = { result: intent };
+    harness.client.status = { result: testStatus("pending", harness.clock.now() + QUOTE_TTL) };
+    harness.invoice.setActive(true);
+    await harness.invoice.startInvoice({ asset: "xmr", plan: "yearly", storefrontCountry: "US" });
+    assert.deepEqual(harness.client.intentCalls, [{ asset: "xmr", plan: "yearly", storefront_country: "US", shows_refund_code: true }]);
+    assert.equal(harness.invoice.getState().refundCode, REFUND_CODE);
+    assert.equal(harness.saved()!.refund_code, REFUND_CODE);
+
+    // a status that does not repeat it keeps it
+    await harness.clock.advance(MINUTE);
+    assert.equal(harness.invoice.getState().refundCode, REFUND_CODE);
+
+    // a requote asks as the invoice was made, and its answer keeps the code
+    await harness.clock.advance(31 * MINUTE);
+    const requote = testRequote(harness.clock.now());
+    harness.client.requote = { result: requote };
+    harness.client.status = { result: requote.status! };
+    await harness.invoice.requote();
+    assert.deepEqual(harness.client.requoteCalls, [{ intent_id: INTENT_ID, status_token: STATUS_TOKEN, shows_refund_code: true }]);
+    assert.equal(harness.invoice.getState().refundCode, REFUND_CODE);
+
+    // and a reloaded page shows it from the saved invoice
+    const reloaded = harness.newInvoice();
+    assert.equal(reloaded.resume(), true);
+    assert.equal(reloaded.getState().refundCode, REFUND_CODE);
+  });
+
+  await t.test("the status fills in a code the start did not answer", async () => {
+    const harness = new Harness(new MemoryStorage(), true);
+    harness.client.intent = { result: testIntent(harness.clock.now()) };
+    const status = testStatus("pending", harness.clock.now() + QUOTE_TTL);
+    status.refund_code = REFUND_CODE;
+    harness.client.status = { result: status };
+    harness.invoice.setActive(true);
+    await harness.invoice.startInvoice({ asset: "xmr", plan: "yearly" });
+    await harness.clock.advance(MINUTE);
+    assert.equal(harness.invoice.getState().refundCode, REFUND_CODE);
+    assert.equal(harness.saved()!.refund_code, REFUND_CODE);
   });
 });
 
@@ -527,7 +601,8 @@ test("start failures", async (t) => {
     await harness.invoice.startInvoice({ asset: "zec", itemId: "data_1tib" });
     const state = harness.invoice.getState();
     assert.equal(state.phase, CRYPTO_INVOICE_PHASE_FAILED);
-    assert.equal(state.errorCode, "");
+    // the failure's kind, which the pages word (src/api_error_kind.ts)
+    assert.equal(state.errorCode, "failed");
     assert.equal(state.errorMessage, "synthetic network down");
   });
   await t.test("no token", async () => {
@@ -1191,7 +1266,8 @@ test("a requote failure keeps the invoice", async (t) => {
     await harness.invoice.requote();
     const state = harness.invoice.getState();
     assert.equal(state.refreshing, false);
-    assert.equal(state.errorCode, "");
+    // the failure's kind, which the pages word (src/api_error_kind.ts)
+    assert.equal(state.errorCode, "failed");
     assert.equal(state.errorMessage, "synthetic network down");
     assert.equal(state.amount, "0.072387");
   });
@@ -2055,4 +2131,48 @@ test("a coin without a grace never awaits", async () => {
   harness.client.holdRequote = true;
   void harness.invoice.requote();
   assert.equal(harness.client.requoteCalls.length, 1);
+});
+
+// The root cause of SDK-W9 in the TypeScript twin (the web's invoices): a start
+// or a requote whose call ended with its outcome unknown, or that the server
+// could not take, set no code and the call's text, so a page read it as
+// "offline". Each now carries its kind, as the Go controller's does; and a
+// keyed invoice sends its starts and requotes as one operation each.
+test("crypto invoice call failures carry their kind", async () => {
+  const { IdempotentOperationFailedError, URNetworkApiError } = await import("../src/client.ts");
+  const unknown = new IdempotentOperationFailedError({ status: 409, code: "idempotency_outcome_unknown" });
+  const busy = new URNetworkApiError({
+    kind: "http",
+    message: "synthetic",
+    status: 503,
+    operationId: "cryptoPaymentIntent",
+    method: "POST",
+    url: "https://api.example/pay/crypto/intent",
+    retryAfterMillis: 1000,
+  });
+  for (const [error, kind] of [
+    [unknown, "outcome_unknown"],
+    [busy, "retry_shortly"],
+  ] as const) {
+    const started = new Harness();
+    started.client.intent = { error };
+    await started.invoice.startInvoice({ asset: "xmr", plan: "yearly" });
+    assert.equal(started.invoice.getState().phase, CRYPTO_INVOICE_PHASE_FAILED);
+    assert.equal(started.invoice.getState().errorCode, kind);
+
+    const requoted = new Harness();
+    await requoted.startOpenInvoice();
+    requoted.client.requote = { error };
+    await requoted.invoice.requote();
+    assert.equal(requoted.invoice.getState().phase, CRYPTO_INVOICE_PHASE_OPEN);
+    assert.equal(requoted.invoice.getState().errorCode, kind);
+  }
+
+  const keyed = new Harness(new MemoryStorage(), false, true);
+  await keyed.startOpenInvoice();
+  await keyed.invoice.requote();
+  assert.deepEqual(keyed.client.callOptions, [{ idempotent: true }, { idempotent: true }]);
+  const plain = new Harness();
+  await plain.startOpenInvoice();
+  assert.deepEqual(plain.client.callOptions, [undefined]);
 });

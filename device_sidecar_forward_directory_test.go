@@ -385,7 +385,7 @@ func TestForwardDirectoryStartsReplacementAfterBridgeClose(t *testing.T) {
 	secondSettings.forwardingSettings = defaultDeviceForwardingSettings()
 	secondSettings.forwardingSettings.StateDirCloseWait = testingScaled(25 * time.Millisecond)
 	safeAddress := netip.MustParseAddr("10.250.2.17")
-	secondSettings.testingRandomLocalIpv4 = func(avoid []netip.Prefix) netip.Addr {
+	secondSettings.testingTunnelLocalIpv4 = func(avoid []netip.Prefix) netip.Addr {
 		if slices.Contains(avoid, testingExitBlock) {
 			return safeAddress
 		}
@@ -630,7 +630,7 @@ func TestForwardDirectoryKeepsLateTunnelConflictPending(t *testing.T) {
 	address := netip.MustParseAddr("10.1.0.20")
 	peerRoute := netip.MustParsePrefix("10.1.0.30/32")
 	second := forward.device(t, func(settings *DeviceLocalSettings) {
-		settings.testingRandomLocalIpv4 = func([]netip.Prefix) netip.Addr { return address }
+		settings.testingTunnelLocalIpv4 = func([]netip.Prefix) netip.Addr { return address }
 	})
 	if second.TunnelLocalAddress() != address.String() || peerRoute.Contains(address) {
 		t.Fatal("the fixture did not allocate the neighboring address")

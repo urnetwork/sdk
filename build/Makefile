@@ -4,9 +4,22 @@
 # private diagnostic artifact. Preserve any compatibility defaults selected by
 # the module's Go version when adding the mobile-specific setting.
 MOBILE_MEMORY_PROFILE_RATE ?= 0
+# A private surrogate artifact may add one reviewed runtime setting at link
+# time, after the profile rate: adaptivestackstart=0 starts every goroutine at
+# the minimum stack (the Android iOS surrogate's debug ios-memory-audit-v5,
+# whose app build passes it). A Go runtime reads it only at its own start, and
+# an app process is forked from zygote with no launch environment of its own,
+# so a link-time default is the only way to set it for the app. Empty for every
+# release library; any other value stops the build.
+MOBILE_RUNTIME_GODEBUG_EXTRA ?=
+ifneq ($(filter-out adaptivestackstart=0,$(MOBILE_RUNTIME_GODEBUG_EXTRA)),)
+$(error MOBILE_RUNTIME_GODEBUG_EXTRA may only be adaptivestackstart=0, not "$(MOBILE_RUNTIME_GODEBUG_EXTRA)")
+endif
+MOBILE_RUNTIME_GODEBUG_COMMA := ,
+MOBILE_RUNTIME_GODEBUG_SUFFIX := $(if $(strip $(MOBILE_RUNTIME_GODEBUG_EXTRA)),$(MOBILE_RUNTIME_GODEBUG_COMMA)$(strip $(MOBILE_RUNTIME_GODEBUG_EXTRA)))
 MOBILE_RUNTIME_GODEBUG_COMMAND = mobile_default_godebug="$$(go list -f '{{.DefaultGODEBUG}}' .)" && \
-	printf '%smemprofilerate=%s' "$${mobile_default_godebug:+$$mobile_default_godebug,}" "$(MOBILE_MEMORY_PROFILE_RATE)"
-MOBILE_RUNTIME_GODEBUG = $(shell $(MOBILE_RUNTIME_GODEBUG_COMMAND) || printf 'memprofilerate=%s' "$(MOBILE_MEMORY_PROFILE_RATE)")
+	printf '%smemprofilerate=%s%s' "$${mobile_default_godebug:+$$mobile_default_godebug,}" "$(MOBILE_MEMORY_PROFILE_RATE)" "$(MOBILE_RUNTIME_GODEBUG_SUFFIX)"
+MOBILE_RUNTIME_GODEBUG = $(shell $(MOBILE_RUNTIME_GODEBUG_COMMAND) || printf 'memprofilerate=%s%s' "$(MOBILE_MEMORY_PROFILE_RATE)" "$(MOBILE_RUNTIME_GODEBUG_SUFFIX)")
 MOBILE_RUNTIME_LDFLAG = -X=runtime.godebugDefault=$(MOBILE_RUNTIME_GODEBUG)
 SDK_BUILD_MAKEFILE := $(abspath $(lastword $(MAKEFILE_LIST)))
 ANDROID_OUTPUT_GATE := $(dir $(SDK_BUILD_MAKEFILE))sdk-android-output-lock.sh
@@ -117,6 +130,11 @@ _build_android:
 	# note the android binding also binds the hotspot proxy (../hotspot, java package
 	# com.bringyour.hotspot), the only package that links the proxy repo; on apple only the
 	# packet tunnel extension's binding carries it (build_apple), as does the desktop c abi (../cgo)
+	# note gomobile runs the first gobind on PATH, so cmd/gobind goes first: it runs the installed one and fixes
+	# the binding's handling of a java exception a callback throws
+	# note cmd/linkcheck fails the build when a library links one module under two paths (with and without
+	# a release's /vNNNN): the two copies' inits collide as the library loads (2026.12.5 and 2026.12.6 linked
+	# two glogs, and every launch panicked with "flag redefined: log_dir")
 	set -e; \
 	BUILD_OWNER="$${URNETWORK_ANDROID_SDK_BUILD_OWNER:-unattributed}"; \
 	case "$$BUILD_OWNER" in ''|*[!A-Za-z0-9._:-]*) \
@@ -127,6 +145,8 @@ _build_android:
 	BUILD_DIR=android.`date +%s`; \
 	test ! -e "$$BUILD_DIR"; \
 	mkdir "$$BUILD_DIR"; \
+	go build -C "$(dir $(SDK_BUILD_MAKEFILE))" -o "$$PWD/$$BUILD_DIR/bin/gobind" ./cmd/gobind; \
+	export PATH="$$PWD/$$BUILD_DIR/bin:$$PATH"; \
 	"$(GOMOBILE_BIND_RETRY)" gomobile bind \
 		-target android/arm64,android/arm,android/amd64 -androidapi 24 \
 		-tags sdk_mobile_bind \
@@ -137,6 +157,7 @@ _build_android:
 	test -s "$$BUILD_DIR/URnetworkSdk.aar"; \
 	test -s "$$BUILD_DIR/URnetworkSdk-sources.jar"; \
 	unzip "$$BUILD_DIR/URnetworkSdk.aar" -d "$$BUILD_DIR/edit"; \
+	go run -C "$(dir $(SDK_BUILD_MAKEFILE))" ./cmd/linkcheck "$$PWD/$$BUILD_DIR/edit"; \
 	find "$$BUILD_DIR/edit" -iname '*.so' -exec sh -c \
 		'objcopy="$$1"; shift; for so in "$$@"; do "$$objcopy" --remove-section .comment "$$so" || exit; done' \
 		sh "$$OBJCOPY" {} +; \
@@ -153,6 +174,7 @@ _build_android:
 	go run ./cmd/mobileexports "$$BUILD_DIR/validate"; \
 	rm -rf "$$BUILD_DIR/edit"; \
 	rm -rf "$$BUILD_DIR/validate"; \
+	rm -rf "$$BUILD_DIR/bin"; \
 	printf '%s\n' "$$BUILD_OWNER" >"$$BUILD_DIR/.build-owner"; \
 	chmod 600 "$$BUILD_DIR/.build-owner"; \
 	if [ -e "android" ]; then mv android android.old.`date +%s`; fi; \
@@ -171,6 +193,10 @@ build_apple:
 	# binding does not link the proxy repo
 	# gomobile sets CGO_CFLAGS and CGO_CXXFLAGS to Apple platform flags.
 	# Pass -Oz through CGO_CPPFLAGS to optimize the generated bindings for size.
+	# Build the pinned Apple binder without the obsolete LLVM bitcode flag.
+	# Disable inlining within the SDK package for the tunnel binding to limit
+	# duplicated Go code and metadata in the signed extension. Its transport
+	# dependencies and the full app binding use their usual optimization.
 	set -e; \
 	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
 	export GOEXPERIMENT=greenteagc; \
@@ -181,6 +207,8 @@ build_apple:
 	BUILD_DIR=apple.`date +%s`; \
 	test ! -e "$$BUILD_DIR"; \
 	mkdir "$$BUILD_DIR"; \
+	go run ./cmd/applegomobile "$$PWD/$$BUILD_DIR/bin/gomobile"; \
+	export PATH="$$PWD/$$BUILD_DIR/bin:$$PATH"; \
 	"$(GOMOBILE_BIND_RETRY)" gomobile bind \
 		-target ios/arm64,iossimulator/arm64,macos/arm64,macos/amd64 -iosversion 16.0 \
 		-tags sdk_mobile_bind \
@@ -191,20 +219,22 @@ build_apple:
 		-o "$$BUILD_DIR/URnetworkSdk.xcframework" \
 		"github.com/urnetwork/sdk"; \
 	test -d "$$BUILD_DIR/URnetworkSdk.xcframework"; \
+	sdk_package="github.com/urnetwork/sdk"; \
 	"$(GOMOBILE_BIND_RETRY)" gomobile bind \
 		-target ios/arm64,iossimulator/arm64,macos/arm64,macos/amd64 -iosversion 16.0 \
 		-bundleid network.ur \
 		-tags sdk_mobile_bind,ios_extension \
 		-trimpath \
-		-gcflags "-dwarf=false" \
+		-gcflags "$$sdk_package=-l -dwarf=false" \
 		-ldflags "-s -w -X github.com/urnetwork/sdk.Version=$${WARP_VERSION} $(MOBILE_RUNTIME_LDFLAG) -compressdwarf=false -buildid=" \
 		-o "$$BUILD_DIR/URnetworkExtensionSdk.xcframework" \
-		"github.com/urnetwork/sdk" \
+		"$$sdk_package" \
 		"github.com/urnetwork/sdk/hotspot"; \
 	test -d "$$BUILD_DIR/URnetworkExtensionSdk.xcframework"; \
 	./check_apple_size.sh \
 		--sdk "$$BUILD_DIR/URnetworkSdk.xcframework" \
 		--extension-sdk "$$BUILD_DIR/URnetworkExtensionSdk.xcframework"; \
+	rm -rf "$$BUILD_DIR/bin"; \
 	(cd "$$BUILD_DIR" && zip -r URnetworkSdk.xcframework.zip URnetworkSdk.xcframework); \
 	test -s "$$BUILD_DIR/URnetworkSdk.xcframework.zip"; \
 	if [ -e "ios" ]; then mv ios ios.old.`date +%s`; fi; \
@@ -215,9 +245,10 @@ build_apple:
 .PHONY: check_mobile_runtime_policy
 check_mobile_runtime_policy:
 	SDK_EXPECT_MEMORY_PROFILE_RATE="$(MOBILE_MEMORY_PROFILE_RATE)" \
+	SDK_EXPECT_ADAPTIVE_STACK_START="$(if $(strip $(MOBILE_RUNTIME_GODEBUG_EXTRA)),0,1)" \
 	go test \
 		-ldflags "$(MOBILE_RUNTIME_LDFLAG)" \
-		-run '^TestMobileBuildMemoryProfileRate$$' \
+		-run '^TestMobileBuild(MemoryProfileRate|AdaptiveStackStart)$$' \
 		..
 
 .PHONY: check_apple_size

@@ -434,9 +434,9 @@ type testingExitAvoids struct {
 	addrs     []netip.Addr
 }
 
-// DeviceLocalSettings.testingRandomLocalIpv4: the real choice, recorded.
+// DeviceLocalSettings.testingTunnelLocalIpv4: the real choice, recorded.
 func (self *testingExitAvoids) choose(avoid []netip.Prefix) netip.Addr {
-	addr := connect.RandomLocalIpv4(avoid)
+	addr := connect.TunnelLocalIpv4(avoid)
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.avoids = append(self.avoids, slices.Clone(avoid))
@@ -756,10 +756,10 @@ func TestExitNatProviderFlowsUnderTheSdkTable(t *testing.T) {
 
 // The block in force, the block it replaced and the routes the bridge routes join the local networks the tunnel
 // address avoids, read while the device is built from the restored bridge: a block chosen in 10/8, where
-// RandomLocalIpv4 draws, never holds the tunnel's own address. A live device's address never moves; the next device
+// TunnelLocalIpv4 draws, never holds the tunnel's own address. A live device's address never moves; the next device
 // takes the change.
 func TestTunnelAddressAvoidsTheBlock(t *testing.T) {
-	if !testingExitBlock.Contains(connect.RandomLocalIpv4(nil)) {
+	if !testingExitBlock.Contains(connect.TunnelLocalIpv4(nil)) {
 		t.Fatal("CONTROL FAILED: with nothing to avoid, the tunnel address would not fall in the test's block")
 	}
 	role := newTestingDeviceRole(t)
@@ -771,7 +771,7 @@ func TestTunnelAddressAvoidsTheBlock(t *testing.T) {
 	adjust := func(settings *DeviceLocalSettings) {
 		bridges.adjust(settings)
 		settings.UseExperimentalTunnelAddress = true
-		settings.testingRandomLocalIpv4 = avoids.choose
+		settings.testingTunnelLocalIpv4 = avoids.choose
 	}
 
 	first := role.device(t, adjust)
@@ -831,7 +831,7 @@ func TestProxyDeviceBuildsNoBridge(t *testing.T) {
 		return &testingDnsOwnerGenerator{}
 	}
 	settings.UseExperimentalTunnelAddress = true
-	settings.testingRandomLocalIpv4 = avoids.choose
+	settings.testingTunnelLocalIpv4 = avoids.choose
 	proxy, err := NewDeviceLocal(role.space, role.clientJwt, "device-role-proxy", "test", "0", role.instanceId, settings)
 	if err != nil {
 		t.Fatal(err)
