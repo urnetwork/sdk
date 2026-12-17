@@ -30,10 +30,11 @@ import (
 // SidecarSearchHandle (SDK-M10-01), the desktop apps' SidecarDiscovery
 // (§17.7.1, owner decision 778), which the macOS app reaches through these
 // bindings, and DESIGN-COMPUTE §15.3's wrappers (CSURF-M11-01) with the support
-// conversation's (§28.4), Burner's book and inbox, and the Account and Team
-// screens' team. Several wrappers are shells whose methods their areas add in
-// their own files; each method is held bound once it lands. A handle the sdk
-// adds fails TestMobileSidecarHandleListIsTheSdks until it is named here.
+// conversation's (§28.4), Burner's book and inbox, the Account and Team
+// screens' team, and Settings' other-device review. Several wrappers are
+// shells whose methods their areas add in their own files; each method is held
+// bound once it lands. A handle the sdk adds fails
+// TestMobileSidecarHandleListIsTheSdks until it is named here.
 var mobileSidecarHandleTypes = []string{
 	"Sidecar",
 	"SidecarEvs",
@@ -80,6 +81,11 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarPairings",
 	// The cloud setup wizard's calls (§18.5's CloudSetup(), D-SDK-38; DESIGN-UI CL1 to CL10).
 	"SidecarCloudSetup",
+	// Account › Settings' other devices (ANDROID-UI L18): the reader an app opening holds, the member's device
+	// inventory it read and a revocation's review of one device.
+	"SidecarOtherDeviceReader",
+	"SidecarOtherDeviceInventory",
+	"SidecarOtherDeviceReview",
 }
 
 // The sdk's package functions that open a Sidecar.
@@ -1005,7 +1011,7 @@ func TestMobileSidecarNamesAvoidTheBroadRules(t *testing.T) {
 // its answer, the setter on DeviceLocalSettings, and
 // NewDeviceLocalWithForwardKeyStore on the package facade, in Java and in
 // Objective-C. Apps can set a memory target through the settings constructor.
-// The SDK's bridge release gates stay private.
+// The sdk's bridge release gates and internal memory budgets stay private.
 func TestMobileForwardKeyStoreIsBound(t *testing.T) {
 	outputDirectory := mobileSidecarGenerate(t, "java", "objc")
 	javaPath := func(name string) string {
@@ -1031,6 +1037,9 @@ func TestMobileForwardKeyStoreIsBound(t *testing.T) {
 				"public final native void setForwardStateDir(String v);",
 			},
 			forbidden: []string{
+				"getDialMemoryByteCount(", "setDialMemoryByteCount(",
+				"getRuntimeReserveByteCount(", "setRuntimeReserveByteCount(",
+				"getRuntimeSoftLimitByteCount(", "setRuntimeSoftLimitByteCount(",
 				"getEnableBridge(", "setEnableBridge(",
 				"getEnableBridgeHosting(", "setEnableBridgeHosting(",
 				"getEnableBridgeEgress(", "setEnableBridgeEgress(",
@@ -1063,6 +1072,9 @@ func TestMobileForwardKeyStoreIsBound(t *testing.T) {
 				"@protocol SdkSidecarForwardKeyStore <NSObject>",
 			},
 			forbidden: []string{
+				" dialMemoryByteCount;", "setDialMemoryByteCount:",
+				" runtimeReserveByteCount;", "setRuntimeReserveByteCount:",
+				" runtimeSoftLimitByteCount;", "setRuntimeSoftLimitByteCount:",
 				"BOOL enableBridge;", "setEnableBridge:",
 				"BOOL enableBridgeHosting;", "setEnableBridgeHosting:",
 				"BOOL enableBridgeEgress;", "setEnableBridgeEgress:",
@@ -1082,7 +1094,7 @@ func TestMobileForwardKeyStoreIsBound(t *testing.T) {
 		}
 		for _, text := range file.forbidden {
 			if strings.Contains(string(contents), text) {
-				t.Errorf("%s exposes the SDK release gate through %s", filepath.Base(file.path), text)
+				t.Errorf("%s exposes a private setting through %s", filepath.Base(file.path), text)
 			}
 		}
 	}
