@@ -55,7 +55,7 @@ func newProviderRotationTestFixture(t *testing.T) *providerRotationTestFixture {
 		device.provideMode = ProvideModeNone
 		device.closeRemoteUserNatProviderWithLock()
 		device.stateLock.Unlock()
-		device.lifecycleWorkers.Wait()
+		device.waitLifecycleWorkers()
 		cancel()
 		closeCtx, closeCancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer closeCancel()
@@ -128,7 +128,7 @@ func TestDeviceLocalProviderSaturationRotatesGenerationWithoutBlocking(t *testin
 	device.remoteUserNatProviderSourceLifecycleSaturated(oldGeneration)
 
 	releaseOnce.Do(func() { close(joinRelease) })
-	device.lifecycleWorkers.Wait()
+	device.waitLifecycleWorkers()
 	device.stateLock.Lock()
 	newProvider := device.remoteUserNatProvider
 	newLocalUserNat := device.remoteUserNatProviderLocalUserNat
@@ -195,7 +195,7 @@ func TestDeviceLocalProviderRotationUsesCurrentClient(t *testing.T) {
 	device.provider = &deviceLocalProvider{client: newClient}
 	device.stateLock.Unlock()
 	releaseOnce.Do(func() { close(joinRelease) })
-	device.lifecycleWorkers.Wait()
+	device.waitLifecycleWorkers()
 
 	device.stateLock.Lock()
 	activeProvider := device.remoteUserNatProvider
@@ -235,7 +235,7 @@ func TestDeviceLocalProviderRotationPreservesDisabledIntent(t *testing.T) {
 	device.provideMode = ProvideModeNone
 	device.stateLock.Unlock()
 	releaseOnce.Do(func() { close(joinRelease) })
-	device.lifecycleWorkers.Wait()
+	device.waitLifecycleWorkers()
 
 	device.stateLock.Lock()
 	defer device.stateLock.Unlock()
@@ -270,7 +270,7 @@ func TestDeviceLocalProviderRotationIgnoresDelayedOldPacketStats(t *testing.T) {
 		return finalOldStats
 	}
 	device.remoteUserNatProviderSourceLifecycleSaturated(oldGeneration)
-	device.lifecycleWorkers.Wait()
+	device.waitLifecycleWorkers()
 
 	device.stateLock.Lock()
 	newProvider := device.remoteUserNatProvider
@@ -328,7 +328,7 @@ func TestDeviceLocalProviderRotationDoesNotRaceClose(t *testing.T) {
 	device.closed = true
 	device.stateLock.Unlock()
 	releaseOnce.Do(func() { close(joinRelease) })
-	device.lifecycleWorkers.Wait()
+	device.waitLifecycleWorkers()
 
 	device.stateLock.Lock()
 	defer device.stateLock.Unlock()

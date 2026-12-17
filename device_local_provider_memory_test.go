@@ -47,7 +47,7 @@ func providerMemoryTestDevice(t *testing.T, target ByteCount) (*DeviceLocal, *co
 		device.closeRemoteUserNatProviderWithLock()
 		device.stateLock.Unlock()
 		cancel()
-		device.lifecycleWorkers.Wait()
+		device.waitLifecycleWorkers()
 		_ = client.CloseAndWait(context.Background())
 	})
 	return device, client
@@ -70,7 +70,7 @@ func TestDeviceLocalProviderMemoryPermanentPolicyRefusal(t *testing.T) {
 			if !errors.As(err, &policyError) || !refused || factoryCalls.Load() != 0 {
 				t.Fatalf("permanent refusal installed an owner/retry or invoked opaque factory: %v", err)
 			}
-			device.lifecycleWorkers.Wait()
+			device.waitLifecycleWorkers()
 			if stats := device.transferMemory.nat.Stats(); stats.UsedByteCount != 0 || stats.ReservedByteCount != stats.ReleasedByteCount {
 				t.Fatalf("permanent refusal stranded admitted NAT: %+v", stats)
 			}
@@ -152,7 +152,7 @@ func TestDeviceLocalProviderMemoryPendingAdmissionClose(t *testing.T) {
 	device.stateLock.Unlock()
 	device.cancel()
 	waitProviderRotationBarrier(t, admissionDone, "closed subscription retry")
-	device.lifecycleWorkers.Wait()
+	device.waitLifecycleWorkers()
 
 	device.stateLock.Lock()
 	retired := device.remoteUserNatProvider == nil && device.remoteUserNatProviderLocalUserNat == nil && device.remoteUserNatProviderMemoryWaitDone == nil
@@ -199,7 +199,7 @@ func TestDeviceLocalProviderMemoryCapturedStatsCloseAndFinalSnapshot(t *testing.
 	finalCount.Store(19) // A final admitted return completes while Close drains.
 	unblock()
 	joined := make(chan struct{})
-	go func() { device.lifecycleWorkers.Wait(); close(joined) }()
+	go func() { device.waitLifecycleWorkers(); close(joined) }()
 	waitProviderRotationBarrier(t, joined, "captured callback close join")
 	device.stateLock.Lock()
 	final := device.providerPacketStatsBase.RemoteIngressPacketCount
