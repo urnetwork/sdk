@@ -167,16 +167,17 @@ func memoryBoundFillDeviceLedgers(t *testing.T, device *DeviceLocal, requestFact
 	return fill
 }
 
-// The iOS policy at the packet tunnel's 28-MiB target and at 32, as the
-// Android surrogate takes it: with every ledger filled by four times its
-// capacity in requests, the ledgers hold at most the soft limit less the
-// 14-MiB runtime reserve (18 MiB), whatever the number of requests, and the
-// documented split holds: carriers a quarter of the target, the dial ledger
-// 1 MiB out of the root.
+// The iOS policy at the packet tunnel's 32-MiB target and at 28 MiB, the floor
+// of the receive-backed tier (deviceLocalReceiveBackingEnabled) and a target
+// below the 32-MiB soft limit, as the Android surrogate takes it: with every
+// ledger filled by four times its capacity in requests, the ledgers hold at
+// most the soft limit less the 14-MiB runtime reserve (18 MiB), whatever the
+// number of requests, and the documented split holds: carriers a quarter of
+// the target, the dial ledger 1 MiB out of the root.
 func TestMemoryBoundDeviceLedgerIosPolicyFilledLedgersFitTheAdmissionTarget(t *testing.T) {
 	fixture := testingAuthClientShapeSpace(t)
-	for _, targetMib := range []ByteCount{28, 32} {
-		target := targetMib * memoryBoundLedgerMib
+	for _, target := range []ByteCount{28 * memoryBoundLedgerMib, iosPacketTunnelMemoryTargetByteCount} {
+		targetMib := target / memoryBoundLedgerMib
 		settings := defaultDeviceLocalSettingsWithMemoryTargetForPlatformPolicy(target, "android", true)
 		settings.DisableLogging = true
 		device := newSettingsOwnershipDevice(t, fixture, settings, true)

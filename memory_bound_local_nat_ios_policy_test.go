@@ -1,12 +1,13 @@
 package sdk
 
 // Memory bounds of the local user nats of a device on the iOS packet tunnel's
-// memory policy (applyIosDeviceLocalSettings at the tunnel's 28-MiB target
-// and at 32, under the 32-MiB process sizing target the extension sets with
-// SdkSetMemoryLimit). The extension is killed near a 50-MB footprint and runs
-// for days, so a nat's flows must stay inside a bound the device's admission
-// ledgers hold (dns, transfer root, dial, carriers: the soft limit less the
-// runtime reserve, 18 MiB), however many flows its apps open.
+// memory policy (applyIosDeviceLocalSettings at the tunnel's 32-MiB target,
+// iosPacketTunnelMemoryTargetByteCount, under the 32-MiB process sizing target
+// the extension sets with SdkSetMemoryLimit). The extension is killed near a
+// 50-MB footprint and runs for days, so a nat's flows must stay inside a
+// bound the device's admission ledgers hold (dns, transfer root, dial,
+// carriers: the soft limit less the runtime reserve, 18 MiB), however many
+// flows its apps open.
 //
 // A device on that policy holds up to three local user nats:
 //
@@ -226,8 +227,10 @@ func memoryBoundIosNatTcpPacket(sourceIp net.IP, sourcePort int, destinationIp n
 }
 
 // The fallback nat and the provider exit nat, built as the device builds them
-// on the iOS policy at 28 and 32 MiB, share the device's nat ledger. Flows of
-// each protocol go to once and four times each nat's global cap, alternating
+// on the iOS policy at the tunnel's 32-MiB target and at 28 MiB, the floor of
+// the receive-backed tier (deviceLocalReceiveBackingEnabled) and a target
+// below the 32-MiB soft limit, share the device's nat ledger. Flows of each
+// protocol go to once and four times each nat's global cap, alternating
 // between the two nats, the fallback nat's from the device and the exit nat's
 // from four remote sources. After every packet the nat ledger, and the
 // transfer root above it, are within their totals, and those totals within
@@ -247,8 +250,8 @@ func memoryBoundIosNatTcpPacket(sourceIp net.IP, sourcePort int, destinationIp n
 func TestMemoryBoundIosDeviceLocalNatEgressNatsStayInTheDeviceNatLedger(t *testing.T) {
 	memoryBoundIosNatSetProcessTarget(t)
 	fixture := testingAuthClientShapeSpace(t)
-	for _, targetMib := range []ByteCount{28, 32} {
-		target := targetMib * memoryBoundIosNatMib
+	for _, target := range []ByteCount{28 * memoryBoundIosNatMib, iosPacketTunnelMemoryTargetByteCount} {
+		targetMib := target / memoryBoundIosNatMib
 		settings := defaultDeviceLocalSettingsWithMemoryTargetForPlatformPolicy(target, "android", true)
 		settings.DisableLogging = true
 		device := newSettingsOwnershipDevice(t, fixture, settings, true)
@@ -535,7 +538,7 @@ func memoryBoundIosNatMultiClientProfileOf(t *testing.T) memoryBoundIosNatMultiC
 }
 
 // The multi client's local nat of a connected device on the iOS policy at the
-// tunnel's 28-MiB target, the local route of everything a route-local rule
+// tunnel's 32-MiB target, the local route of everything a route-local rule
 // matches. Through the real device and the multi client it builds, with an
 // empty generator (nothing egresses to a provider) and a route-local rule for
 // every IPv4 destination, new flows go to that nat: udp to a quarter past its
@@ -565,8 +568,8 @@ func memoryBoundIosNatMultiClientProfileOf(t *testing.T) memoryBoundIosNatMultiC
 // field for one. Every flow was admitted and it plateaued at its caps, 1,024
 // udp and 256 tcp flows (icmp 256), 42.6 MiB at connect's claims (about 49
 // with icmp's), while the transfer root was charged nothing for them. With
-// the device's nat ledger the nat holds what that ledger admits, about 33 udp
-// flows at 28 MiB beside the fallback nat, and refuses the rest.
+// the device's nat ledger the nat holds what that ledger admits, about 28 udp
+// flows at 32 MiB beside the fallback nat, and refuses the rest.
 func TestMemoryBoundIosDeviceLocalNatMultiClientLocalRouteStaysInTheDeviceLedger(t *testing.T) {
 	memoryBoundIosNatSetProcessTarget(t)
 	profile := memoryBoundIosNatMultiClientProfileOf(t)
@@ -580,7 +583,7 @@ func TestMemoryBoundIosDeviceLocalNatMultiClientLocalRouteStaysInTheDeviceLedger
 
 	fixture := testingPairedAuthSpace(t)
 	fixture.seedDistinctLogin(t)
-	settings := defaultDeviceLocalSettingsWithMemoryTargetForPlatformPolicy(28*memoryBoundIosNatMib, "android", true)
+	settings := defaultDeviceLocalSettingsWithMemoryTargetForPlatformPolicy(iosPacketTunnelMemoryTargetByteCount, "android", true)
 	settings.DisableLogging = true
 	settings.GeneratorFunc = func([]*connect.ProviderSpec) connect.MultiClientGenerator {
 		return &testingDnsOwnerGenerator{}

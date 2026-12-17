@@ -9,13 +9,14 @@ package sdk
 //
 // Each test builds a client with the settings the iOS device gives it
 // (defaultDeviceLocalSettingsWithMemoryTargetForPlatformPolicy at the packet
-// tunnel's 28-MiB target, then the device's own factory steps), grows the input
-// in rounds, each in its own synctest bubble, and reads two measures at the
-// bubble's quiescence: the owners' counts (Client.MemoryOwnerCensus and the
-// bubble's goroutines), which show the cap is what bounds them, and the bytes
-// they retain (the live heap after two collections plus the goroutine stacks,
-// in a process of the test's own), which give the bound the settings allow:
-// the cap times what one owner retains.
+// tunnel's 32-MiB target, iosPacketTunnelMemoryTargetByteCount, then the
+// device's own factory steps), grows the input in rounds, each in its own
+// synctest bubble, and reads two measures at the bubble's quiescence: the
+// owners' counts (Client.MemoryOwnerCensus and the bubble's goroutines),
+// which show the cap is what bounds them, and the bytes they retain (the live
+// heap after two collections plus the goroutine stacks, in a process of the
+// test's own), which give the bound the settings allow: the cap times what
+// one owner retains.
 
 import (
 	"context"
@@ -29,9 +30,6 @@ import (
 	"github.com/urnetwork/connect/protocol"
 )
 
-// The packet tunnel's device target (apple TunnelDeviceMemoryTarget.iosByteCount).
-const memoryBoundIosTargetByteCount = 28 * 1024 * 1024
-
 // The most one count that no ledger charges may retain on the iOS policy: a
 // seventh of the 14-MiB runtime reserve, which also carries the goroutine
 // stacks (4.9 MiB connected, 7.5 at a storm's peak) and the runtime's
@@ -39,9 +37,11 @@ const memoryBoundIosTargetByteCount = 28 * 1024 * 1024
 const memoryBoundIosUnledgeredByteCount = 2 * 1024 * 1024
 
 // The iOS packet tunnel's device settings, as its public constructor selects
-// them on iOS.
+// them on iOS for the target the tunnel passes it
+// (iosPacketTunnelMemoryTargetByteCount, apple
+// TunnelDeviceMemoryTarget.iosByteCount).
 func memoryBoundIosDeviceSettings() *DeviceLocalSettings {
-	return defaultDeviceLocalSettingsWithMemoryTargetForPlatformPolicy(memoryBoundIosTargetByteCount, "ios", false)
+	return defaultDeviceLocalSettingsWithMemoryTargetForPlatformPolicy(iosPacketTunnelMemoryTargetByteCount, "ios", false)
 }
 
 // The provider client's settings as newDeviceLocalProviderWithOverrides builds
@@ -252,7 +252,7 @@ func judgeMemoryBoundIosRounds(t *testing.T, owner string, setting string, round
 // routes to it, and opens one receive sequence (two goroutines, its channels
 // and ack state) for each peer's head, before anything else is paid for. Only
 // ReceiveBufferSettings.MaxPeerSequenceCount bounds how many, which connect
-// derives for the device's 28-MiB target (40; its default is 4096): rounds of
+// derives for the device's 32-MiB target (40; its default is 4096): rounds of
 // 64, 512 and 5120 peers hold exactly min(peers, MaxPeerSequenceCount)
 // sequences, and what they retain must fit memoryBoundIosUnledgeredByteCount,
 // as must the cap times what one sequence retains. Encryption is off here so
@@ -290,7 +290,7 @@ func TestMemoryBoundIosProviderReceiveSequencesFitTheUnledgeredAllowance(t *test
 // receive sequence (newReceiveSequence's Acquire, before any handshake), and
 // the session outlives the sequence by EncryptionSettings.IdleTimeout. Only
 // EncryptionSettings.MaxSessionCount bounds how many, which connect derives
-// for the device's 28-MiB target (32; its default is 4096), a new peer's
+// for the device's 32-MiB target (32; its default is 4096), a new peer's
 // session retiring an idle one at the limit. Rounds of 64, 512 and 5120 peers,
 // in batches no larger than MaxPeerSequenceCount with each batch's sequences
 // retired at their idle timeout: exactly min(peers, MaxSessionCount) sessions
