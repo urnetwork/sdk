@@ -57,6 +57,13 @@ const (
 	// no page could be made: the Stripe billing portal did not open, or the
 	// store has no subscription the sheet warns about. Tapping again retries.
 	AccountDeletionCancelPageErrorFailed = "failed"
+	// no page could be made, and none can until the person signs in again: the
+	// Stripe billing portal needs the network credential, and the server
+	// rejected it (a 401, which drops it from the api), or the api no longer
+	// holds it, so the portal was refused before it was sent (not_sent, for
+	// example after a renewal the server rejected). The sheet says to sign in
+	// again, the line every app shows for not_sent (owner 2026-12-17).
+	AccountDeletionCancelPageErrorSignInAgain = "sign_in_again"
 )
 
 // The stores' subscription pages, for an App Store or Google Play entry the
@@ -348,7 +355,9 @@ func (self *AccountDeletionViewController) requestContext() (context.Context, co
 // once, and for Stripe a billing portal session made now. A portal link
 // expires minutes after it is made, so the sheet opens the url as soon as it
 // has it. A store the snapshot does not list, or a portal that did not open,
-// answers AccountDeletionCancelPageErrorFailed.
+// answers AccountDeletionCancelPageErrorFailed; a portal whose network
+// credential the server rejected, or that was refused before it was sent for
+// want of one, AccountDeletionCancelPageErrorSignInAgain.
 func (self *AccountDeletionViewController) CancelPage(store string, callback AccountDeletionCancelPageCallback) {
 	subscription := func() *AccountDeletionSubscription {
 		self.stateLock.Lock()
@@ -390,6 +399,9 @@ func (self *AccountDeletionViewController) cancelPage(subscription *AccountDelet
 			&StripeCreateCustomerPortalResult{},
 			connect.NewNoopApiCallback[*StripeCreateCustomerPortalResult](),
 		)
+		if accountDeletionCancelPageNeedsSignIn(err) {
+			return "", AccountDeletionCancelPageErrorSignInAgain
+		}
 		if err != nil || result == nil || result.Error != nil {
 			return "", AccountDeletionCancelPageErrorFailed
 		}
@@ -400,6 +412,17 @@ func (self *AccountDeletionViewController) cancelPage(subscription *AccountDelet
 	default:
 		return "", AccountDeletionCancelPageErrorFailed
 	}
+}
+
+// Whether the portal call's error means no portal opens until the person
+// signs in again: the server rejected the network credential it carried (a
+// confirmed 401, after which the api no longer holds it), or the call was
+// refused before it was sent for want of one (ApiErrorKindNotSent).
+func accountDeletionCancelPageNeedsSignIn(err error) bool {
+	if err == nil {
+		return false
+	}
+	return ApiErrorKindFor(err) == ApiErrorKindNotSent || ConfirmedClientRefreshRejection(err)
 }
 
 // Picks the subscriptions the delete-account sheet warns about from GET

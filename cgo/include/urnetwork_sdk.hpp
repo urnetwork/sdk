@@ -154,6 +154,7 @@ inline constexpr const char* ErrorIdInternal = URNET_ERROR_ID_INTERNAL;
 
 inline constexpr const char* AccountDeletionCancelPageErrorFailed = "failed";
 inline constexpr const char* AccountDeletionCancelPageErrorNone = "";
+inline constexpr const char* AccountDeletionCancelPageErrorSignInAgain = "sign_in_again";
 inline constexpr const char* AccountPointEventPayout = "payout";
 inline constexpr const char* AccountPointEventPayoutLinkedAccount = "payout_linked_account";
 inline constexpr const char* AccountPointEventPayoutMultiplier = "payout_multiplier";

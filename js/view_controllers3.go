@@ -507,7 +507,8 @@ func jsAccountDeletionViewController(
 	// (store) => Promise<{url, error_id}>: the page that cancels the store's
 	// subscription. Stripe's is a billing portal link made now, which expires
 	// minutes later, so the page opens it at once; error_id "failed" when none
-	// could be made.
+	// could be made, "sign_in_again" when none can until the person signs in
+	// again (sdk.AccountDeletionCancelPageErrorSignInAgain).
 	m["cancelPage"] = promiseMethod(func(args []js.Value) js.Value {
 		store := stringArg(args, 0)
 		return jsPromise(func(resolve func(any), reject func(error)) {
