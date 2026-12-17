@@ -458,12 +458,109 @@ func TestApiCredentialCasesCoverEverySdkRoute(t *testing.T) {
 
 // Pay with Gamma's automatic charge switches administer the network's
 // spending: the server classes them Network only and refuses a client token
-// there, so they carry the network credential. A payment intent keeps the
-// current credential. Needs no server checkout.
+// there, so they carry the network credential. Needs no server checkout.
 func TestGammaSettingsRoutesTakeTheNetworkCredential(t *testing.T) {
 	connect.AssertEqual(t, apiRouteAccessFor("GET", "/pay/gamma/settings"), apiRouteAccessNetwork)
 	connect.AssertEqual(t, apiRouteAccessFor("POST", "/pay/gamma/settings"), apiRouteAccessNetwork)
-	connect.AssertEqual(t, apiRouteAccessFor("POST", "/pay/gamma/intent"), apiRouteAccessClient)
+}
+
+// A purchase paid with the network's own money is the network's to start: an
+// ephemeral key of the network's Stripe customer, which uses its saved payment
+// methods, and a spend of its Gamma deposit. The server moved these routes
+// from Client to App admin on 2026-12-15 (server AUTHZ1.md section 12), and
+// the sdk kept sending the device's client token there. They carry the network
+// credential. A purchase the caller pays for itself keeps the current
+// credential. Needs no server checkout.
+func TestPurchasesPaidByTheNetworkTakeTheNetworkCredential(t *testing.T) {
+	networkPaid := []string{
+		"POST /stripe/payment-intent",
+		"POST /subscription/stripe/payment-sheet",
+		"POST /pay/gamma/intent",
+		"POST /pay/gift/gamma-intent",
+		"GET /pay/gift/gamma-orders",
+	}
+	for _, route := range networkPaid {
+		method, path, _ := strings.Cut(route, " ")
+		if access := apiRouteAccessFor(method, path); access != apiRouteAccessAppAdmin {
+			t.Errorf("%s: access %d, want App admin (%d)", route, access, apiRouteAccessAppAdmin)
+		}
+	}
+	callerPaid := []string{
+		"POST /stripe/create-checkout-session",
+		"POST /solana/payment-intent",
+		"POST /pay/crypto/intent",
+		"POST /pay/gamma/claim",
+	}
+	for _, route := range callerPaid {
+		method, path, _ := strings.Cut(route, " ")
+		if access := apiRouteAccessFor(method, path); access != apiRouteAccessClient {
+			t.Errorf("%s: access %d, want the current credential (%d)", route, access, apiRouteAccessClient)
+		}
+	}
+}
+
+// the sdk's calls that start a Stripe purchase paid with the network's saved
+// payment methods
+func stripeNetworkPaidPurchaseCalls() []apiCredentialCase {
+	return []apiCredentialCase{
+		{"CreateStripePaymentIntent", "POST /stripe/payment-intent", "/stripe/payment-intent", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*StripeCreatePaymentIntentResult]) {
+				api.CreateStripePaymentIntent(&StripeCreatePaymentIntentArgs{}, cb)
+			})
+		}},
+		{"StripePaymentSheet", "POST /subscription/stripe/payment-sheet", "/subscription/stripe/payment-sheet", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*StripePaymentSheetResult]) {
+				api.StripePaymentSheet(&StripePaymentSheetArgs{Plan: PlanMonthly}, cb)
+			})
+		}},
+	}
+}
+
+// An app's API holds the device's client token as its current credential and
+// the network credential beside it. The Stripe pay sheet and payment intent
+// carry the network credential, never the client token.
+func TestStripePurchaseStartsCarryTheNetworkCredential(t *testing.T) {
+	ctx, api, requests := newCredentialRecordingApi(t)
+	networkJwt := credentialTestNetworkJwt(t, credentialTestNetworkId)
+	clientJwt := credentialTestClientJwt(t, credentialTestNetworkId, "device")
+	api.SetByJwt(networkJwt)
+	installTestDeviceByJwt(t, api, nil, clientJwt, nil)
+	connect.AssertEqual(t, api.GetByJwt(), clientJwt)
+
+	for _, c := range stripeNetworkPaidPurchaseCalls() {
+		if err := c.call(ctx, api); errors.Is(err, ErrNetworkCredentialRequired) {
+			t.Fatalf("%s: refused while the network credential is held: %v", c.name, err)
+		}
+		request, ok := takeRecordedRequest(t, requests)
+		if !ok {
+			t.Fatalf("%s: no request was sent", c.name)
+		}
+		connect.AssertEqual(t, request.path, c.path)
+		if request.byJwt != networkJwt {
+			t.Errorf("%s: sent the client token=%t, want the network credential", c.name, request.byJwt == clientJwt)
+		}
+	}
+}
+
+// A device that an Embed backend provisioned holds only its client token,
+// which its operator hands to every user of its app. The Stripe pay sheet and
+// payment intent are not sent with it: each fails with
+// ErrNetworkCredentialRequired before any request.
+func TestStripePurchaseStartsAreNotSentWithOnlyAClientToken(t *testing.T) {
+	ctx, api, requests := newCredentialRecordingApi(t)
+	clientJwt := credentialTestClientJwt(t, credentialTestNetworkId, "embed")
+	installTestDeviceByJwt(t, api, nil, clientJwt, nil)
+	connect.AssertEqual(t, api.HasNetworkCredential(), false)
+
+	for _, c := range stripeNetworkPaidPurchaseCalls() {
+		err := c.call(ctx, api)
+		if !errors.Is(err, ErrNetworkCredentialRequired) {
+			t.Errorf("%s: err = %v, want ErrNetworkCredentialRequired", c.name, err)
+		}
+		if request, sent := takeRecordedRequest(t, requests); sent {
+			t.Errorf("%s: sent with the client token=%t", c.name, request.byJwt == clientJwt)
+		}
+	}
 }
 
 // The SDK's admin route table is the server's App admin and Network only

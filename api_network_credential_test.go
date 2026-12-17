@@ -300,7 +300,7 @@ func apiCredentialCases() []apiCredentialCase {
 				api.RequoteCryptoPayment(&CryptoPaymentStatusArgs{}, cb)
 			})
 		}},
-		{"CreateStripePaymentIntent", "POST /stripe/payment-intent", "/stripe/payment-intent", sendsCurrent, func(ctx context.Context, api *Api) error {
+		{"CreateStripePaymentIntent", "POST /stripe/payment-intent", "/stripe/payment-intent", sendsNetwork, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*StripeCreatePaymentIntentResult]) {
 				api.CreateStripePaymentIntent(&StripeCreatePaymentIntentArgs{}, cb)
 			})
@@ -352,7 +352,7 @@ func apiCredentialCases() []apiCredentialCase {
 				api.OnboardingOfferIssue(&OnboardingOfferIssueArgs{}, cb)
 			})
 		}},
-		{"StripePaymentSheet", "POST /subscription/stripe/payment-sheet", "/subscription/stripe/payment-sheet", sendsCurrent, func(ctx context.Context, api *Api) error {
+		{"StripePaymentSheet", "POST /subscription/stripe/payment-sheet", "/subscription/stripe/payment-sheet", sendsNetwork, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*StripePaymentSheetResult]) {
 				api.StripePaymentSheet(&StripePaymentSheetArgs{}, cb)
 			})
