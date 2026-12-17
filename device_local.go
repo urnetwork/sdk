@@ -811,6 +811,14 @@ type DeviceLocalSettings struct {
 	// packet tunnel's (applyIosDeviceLocalSettings). Go-only for now.
 	//gomobile:noexport Go-only runtime soft limit.
 	RuntimeSoftLimitByteCount int64 `json:"-"`
+	// The memory envelope each live send sequence of the device's clients
+	// (its provider and every window client) is charged to its transfer node
+	// (connect SendBufferSettings.SequenceMemoryByteCount). Non-positive:
+	// connect's default, 96 KiB, a sequence's heap and its goroutine's grown
+	// stack. The iOS defaults set the heap alone, since their runtime reserve
+	// already holds the stacks (applyIosDeviceLocalSettings). Go-only for now.
+	//gomobile:noexport Go-only send sequence envelope.
+	SendSequenceMemoryByteCount int64 `json:"-"`
 	// The memory brake (memory_brake.go), a backstop on the process's
 	// footprint: past a threshold the transfer root shrinks until the
 	// footprint falls again. Off by default; the iOS defaults engage it
@@ -6266,6 +6274,9 @@ func (self *DeviceLocal) applyDestination(
 						clientSettings.ReceiveBufferSettings.ReceiveQueueBudget = self.settings.ReceiveBufferSettings.ReceiveQueueBudget
 						clientSettings.ReceiveBufferSettings.ReceiveHeadRecoveryBudget = self.settings.ReceiveBufferSettings.ReceiveHeadRecoveryBudget
 						clientSettings.ReceiveBufferSettings.PackQueueBudget = self.settings.ReceiveBufferSettings.PackQueueBudget
+						// and the device's send sequence envelope with them
+						// (configureDeviceLocalClientMemoryForPlatform)
+						clientSettings.SendBufferSettings.SequenceMemoryByteCount = self.settings.SendBufferSettings.SequenceMemoryByteCount
 						applyMobileLowMemoryClientSettingsForPlatform(
 							clientSettings,
 							self.settings.MemoryTargetByteCount,
