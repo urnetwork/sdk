@@ -30674,6 +30674,13 @@ func urnet_verify_refusal_kind_for(callError *C.char, hasResult C.bool, refusalC
 	return cString(string(r0))
 }
 
+//export urnet_verify_refusal_kind_for_error
+func urnet_verify_refusal_kind_for_error(callError *C.char, hasResult C.bool, refusalCode *C.char, refusalMessage *C.char) *C.char {
+	defer cgoGuard("urnet_verify_refusal_kind_for_error")
+	r0 := sdk.VerifyRefusalKindForError(goError(callError), bool(hasResult), goString(refusalCode), goString(refusalMessage))
+	return cString(string(r0))
+}
+
 //export urnet_vless_fingerprints
 func urnet_vless_fingerprints() *C.char {
 	defer cgoGuard("urnet_vless_fingerprints")

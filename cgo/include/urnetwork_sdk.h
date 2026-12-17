@@ -1199,9 +1199,12 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_USER_AUTH_KIND_INVALID "invalid"
 #define URNET_USER_AUTH_KIND_INVALID_PHONE "invalid_phone"
 #define URNET_USER_AUTH_KIND_PHONE "phone"
+#define URNET_VERIFY_REFUSAL_KIND_BUSY "busy"
 #define URNET_VERIFY_REFUSAL_KIND_CODE "code"
 #define URNET_VERIFY_REFUSAL_KIND_FAILED "failed"
 #define URNET_VERIFY_REFUSAL_KIND_SESSION_LIMIT "session_limit"
+#define URNET_VERIFY_REFUSAL_KIND_TOO_MANY_TRIES "too_many_tries"
+#define URNET_VERIFY_REFUSAL_KIND_UNREACHABLE "unreachable"
 #define URNET_VERIFY_SEEKER_NFT_HOLDER_ERROR_CODE_INVALID_SIGNATURE "seeker_invalid_signature"
 #define URNET_VERIFY_SEEKER_NFT_HOLDER_ERROR_CODE_LOOKUP_FAILED "seeker_lookup_failed"
 #define URNET_VERIFY_SEEKER_NFT_HOLDER_ERROR_CODE_TOKEN_NOT_FOUND "seeker_token_not_found"
@@ -4091,6 +4094,7 @@ bool urnet_validate_ss58(const char* address);
 char* urnet_validate_vless_settings(const char* settings_json);
 bool urnet_verify_payout_proof_hex(const char* root_hex, const char* leaf_hex, const char* proof_hex_json);
 char* urnet_verify_refusal_kind_for(const char* call_error, bool has_result, const char* refusal_code, const char* refusal_message);
+char* urnet_verify_refusal_kind_for_error(const char* call_error, bool has_result, const char* refusal_code, const char* refusal_message);
 char* urnet_vless_fingerprints(void);
 char* urnet_vless_flows(void);
 char* urnet_vless_networks(void);
