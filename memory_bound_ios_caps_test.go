@@ -23,6 +23,7 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/connect/protocol"
@@ -284,4 +285,54 @@ func TestMemoryBoundIosProviderReceiveSequencesFitTheUnledgeredAllowance(t *test
 		})
 	}
 	judgeMemoryBoundIosRounds(t, "receive sequences", "MaxPeerSequenceCount", rounds)
+}
+
+// The same provider client opens an encryption session for each peer's
+// receive sequence (newReceiveSequence's Acquire, before any handshake), and
+// the session outlives the sequence by EncryptionSettings.IdleTimeout. Only
+// EncryptionSettings.MaxSessionCount bounds how many, and the iOS policy
+// leaves it at connect's 4096. Rounds of 64, 512 and 5120 peers, in batches no
+// larger than MaxPeerSequenceCount with each batch's sequences retired at
+// their idle timeout: exactly min(peers, MaxSessionCount) sessions remain,
+// and what they retain must fit memoryBoundIosUnledgeredByteCount, as must the
+// cap times what one session retains. These are the cheapest sessions, with no
+// handshake; an established one retains more.
+func TestMemoryBoundIosProviderEncryptionSessionsFitTheUnledgeredAllowance(t *testing.T) {
+	t.Skip("UNBOUNDED on main: the iOS policy leaves EncryptionSettings.MaxSessionCount at connect's 4096 " +
+		"and no ledger charges a session: 5120 peers hold 4096 idle sessions, 4096 goroutines and about 33 MB")
+	if runIsolatedLoadTest(t) {
+		return
+	}
+	connect.GetMessagePoolAggregateStats()
+	rounds := []memoryBoundIosRound{}
+	for _, peerCount := range []int{64, 512, 5120} {
+		synctest.Test(t, func(t *testing.T) {
+			settings := memoryBoundIosProviderClientSettings()
+			batchCount := settings.ReceiveBufferSettings.MaxPeerSequenceCount
+			fixture := newMemoryBoundIosPeerFixture(t, settings)
+			peers := fixture.addPeers(peerCount)
+			goroutineCount := memoryBoundIosBubbleGoroutineCount(t)
+			before := readMemoryBoundIosRetained()
+			for start := 0; start < peerCount; start += batchCount {
+				fixture.offerHeads(peers[start:min(peerCount, start+batchCount)])
+				// the batch's sequences retire; their sessions stay
+				time.Sleep(settings.ReceiveBufferSettings.IdleTimeout + time.Second)
+				synctest.Wait()
+				fixture.drain()
+			}
+			after := readMemoryBoundIosRetained()
+			census := fixture.client.MemoryOwnerCensus()
+			if census.ReceiveWorkers != 0 {
+				t.Fatalf("%d receive sequences outlived their idle timeout", census.ReceiveWorkers)
+			}
+			rounds = append(rounds, memoryBoundIosRound{
+				peerCount:      peerCount,
+				limit:          settings.EncryptionSettings.MaxSessionCount,
+				ownerCount:     census.EncryptionSessions,
+				goroutineCount: memoryBoundIosBubbleGoroutineCount(t) - goroutineCount,
+				retained:       after.since(before),
+			})
+		})
+	}
+	judgeMemoryBoundIosRounds(t, "encryption sessions", "MaxSessionCount", rounds)
 }
