@@ -473,7 +473,9 @@ type StripePaymentSheetCallback connect.ApiCallback[*StripePaymentSheetResult]
 
 // StripePaymentSheet prepares an inline Stripe PaymentSheet purchase of Pro
 // (the Stripe-billed apps only: the non-Play Android flavors, Windows, Linux
-// and the direct-download macOS build).
+// and the direct-download macOS build). It answers an ephemeral key of the
+// network's Stripe customer, which uses its saved payment methods, so it is
+// sent with the network credential (apiAdminRouteAccess).
 func (self *Api) StripePaymentSheet(args *StripePaymentSheetArgs, callback StripePaymentSheetCallback) {
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
