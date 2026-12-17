@@ -493,7 +493,7 @@ func TestSidecarHarnessPromptEmitsJsonEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := json.Unmarshal([]byte(answer), &state); err != nil || len(state) != 1 || state[0].Agent != agentId || state[0].Name != "helper" ||
-		state[0].Model != sidecarHarnessTestModel || state[0].Tainted {
+		state[0].Model != sidecarHarnessTestModel || state[0].Strength != sidecar.HarnessStrengthStrong || state[0].Tainted {
 		t.Fatalf("the agents: %s", answer)
 	}
 }
