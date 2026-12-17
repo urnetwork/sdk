@@ -57,8 +57,8 @@ func TestSidecarRemoteHarnessesListForMemberReadsTheEnrolledRoster(t *testing.T)
 			t.Errorf("ListForMember(%q) = %q, %v", malformed, answer, err)
 		}
 	}
-	if output, err := controller.List(); output != "" || !errors.Is(err, ErrSidecarComputeNotBuilt) {
-		t.Errorf("List = %q, %v", output, err)
+	if output, err := controller.List(); err != nil || output != testRemoteHarnessesEmptyList {
+		t.Errorf("current member's native List = %q, %v", output, err)
 	}
 
 	owner.local.Close()
