@@ -797,6 +797,77 @@ func TestRejectedNetworkCredentialIsDroppedOnly(t *testing.T) {
 	r.clock.requireArmed(t, 15*day)
 }
 
+// The purchase starts the network pays for, and its billing portal, after the
+// server rejected the network credential at a renewal (a 401): the sdk dropped
+// the credential, so each is refused before anything is sent, and its kind is
+// not_sent (ApiErrorKindFor), the kind every app words "Sign in again, then
+// try once more." (owner 2026-12-17, the follow-up of 3a33d062). Nothing ran,
+// and a retry is refused the same way until the person signs in again. A
+// checkout session, which the caller pays for itself, still goes out with the
+// device's client token, so an app whose purchase falls through to one still
+// sells.
+func TestNetworkPaidPurchaseAfterARejectedNetworkCredentialIsNotSent(t *testing.T) {
+	r := newRenewalTestApi(t)
+	day := 24 * time.Hour
+	networkJwt := renewalTestNetworkJwt(t, renewalTestBaseTime.Add(-40*day), renewalTestBaseTime.Add(-10*day), "sign-in")
+	clientJwt := credentialTestClientJwt(t, credentialTestNetworkId, "device")
+	localState := newRenewalTestLocalState(t, t.TempDir(), networkJwt, clientJwt)
+	r.startDevice(t, localState, clientJwt)
+
+	r.transport.takeRenewal(t, networkJwt).fail(&connect.HttpStatusError{StatusCode: http.StatusUnauthorized, Status: "401 Unauthorized"})
+	r.requireRenewed(t)
+	connect.AssertEqual(t, r.api.HasNetworkCredential(), false)
+	connect.AssertEqual(t, r.api.GetByJwt(), clientJwt)
+
+	networkPaid := []struct {
+		name string
+		call func() error
+	}{
+		{"StripePaymentSheet", func() error {
+			return awaitApiCall(func(cb connect.ApiCallback[*StripePaymentSheetResult]) {
+				r.api.StripePaymentSheet(&StripePaymentSheetArgs{Plan: PlanYearly}, cb)
+			})
+		}},
+		{"CreateStripePaymentIntent", func() error {
+			return awaitApiCall(func(cb connect.ApiCallback[*StripeCreatePaymentIntentResult]) {
+				r.api.CreateStripePaymentIntent(&StripeCreatePaymentIntentArgs{}, cb)
+			})
+		}},
+		{"StripeCreateCustomerPortal", func() error {
+			return awaitApiCall(func(cb connect.ApiCallback[*StripeCreateCustomerPortalResult]) {
+				r.api.StripeCreateCustomerPortal(&StripeCreateCustomerPortalArgs{}, cb)
+			})
+		}},
+	}
+	for _, c := range networkPaid {
+		for attempt := 1; attempt <= 2; attempt += 1 {
+			err := c.call()
+			if kind := ApiErrorKindFor(err); kind != ApiErrorKindNotSent {
+				t.Errorf("%s attempt %d: ended with %v, kind %q, want %q (sign in again)", c.name, attempt, err, kind, ApiErrorKindNotSent)
+			}
+			r.transport.requireNone(t)
+		}
+	}
+
+	// the caller's own purchase goes out with the client token
+	done := make(chan error, 1)
+	go func() {
+		done <- awaitApiCall(func(cb connect.ApiCallback[*StripeCreateCheckoutSessionResult]) {
+			r.api.CreateStripeCheckoutSession(&StripeCreateCheckoutSessionArgs{}, cb)
+		})
+	}()
+	request := r.transport.take(t)
+	connect.AssertEqual(t, request.path, "/stripe/create-checkout-session")
+	if request.byJwt != clientJwt {
+		t.Errorf("the checkout session was not sent with the client token")
+	}
+	request.answer(`{"session_id":"cs_test_synthetic"}`)
+	if err := <-done; err != nil {
+		t.Errorf("the checkout session failed: %v", err)
+	}
+	r.requireNoLogout(t)
+}
+
 // A refusal in the result is one the server repeats for this token: renewal
 // stops and the token stays, in the API and in LocalState. A device restart
 // with the same token does not start it again; a new sign-in does.
