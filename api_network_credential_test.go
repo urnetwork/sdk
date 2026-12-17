@@ -1234,6 +1234,8 @@ func TestServerNetworkRoutesWithoutAnSdkCallCarryTheNetworkCredential(t *testing
 	networkRoutes := []string{
 		"POST /oauth/device_consent",
 		"POST /oauth/device_approve",
+		"POST /network/dns/connect",
+		"POST /network/dns/dmarc-manage",
 		"POST /network/dns/records",
 		"POST /network/dns/label-reclaim",
 		"POST /network/dns/alias-claim",
@@ -1247,6 +1249,9 @@ func TestServerNetworkRoutesWithoutAnSdkCallCarryTheNetworkCredential(t *testing
 		"POST /abuse/appeal",
 	}
 	deviceRoutes := []string{
+		"GET /mail/records",
+		"POST /mail/records/check",
+		"POST /mail/records/repair",
 		"POST /mail/enable",
 		"GET /mail/status",
 		"GET /smtp/status",
