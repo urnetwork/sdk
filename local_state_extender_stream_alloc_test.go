@@ -18,7 +18,8 @@ import (
 // A directory over the sdk's store saves a counter change by streaming, so the
 // save allocates what it streams through -- the addresses and one write
 // buffer -- and not the envelope, which a save through Save holds whole. The
-// records are sized by their post-quantum proofs, about 5 KB each on a phone;
+// records are sized by their post-quantum proofs, about 5 KB each in a
+// directory that keeps them, an extender's (connect KeepPostQuantumProofs);
 // here 64 KB each, so an envelope held whole could not stay under the margin.
 func TestExtenderStoreCounterSaveAllocatesWhatItStreams(t *testing.T) {
 	const recordCount = 16
@@ -45,6 +46,9 @@ func TestExtenderStoreCounterSaveAllocatesWhatItStreams(t *testing.T) {
 		settings := connect.DefaultExtenderDirectorySettings()
 		settings.NetworkHosts = []string{networkHost}
 		settings.Store = newLocalStateExtenderStore(localState)
+		// an extender's directory, which holds and stores the proofs its feed
+		// serves
+		settings.KeepPostQuantumProofs = true
 		ctx, cancel := context.WithCancel(context.Background())
 		directory := connect.NewExtenderDirectory(ctx, settings)
 		t.Cleanup(func() {
