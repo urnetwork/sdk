@@ -135,7 +135,7 @@ func TestMemoryBoundScratchDeviceMemoryReportWriteIos(t *testing.T) {
 	// the next process's start reads this report
 	before = scratchDeviceReadAllocProfile()
 	for range count {
-		previous, found := readMemoryReportPrevious(filepath.Join(dir, memoryReportFileName), settings.PreviousMaxByteCount)
+		previous, found := readMemoryReportPrevious(filepath.Join(dir, memoryReportFileName), settings.PreviousMaxByteCount, settings.QuickDeathWindow)
 		if !found || !previous.Readable {
 			t.Fatal("the previous report did not read")
 		}
