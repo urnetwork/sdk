@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -183,10 +182,20 @@ func TestAppleSizeRetainsFIPSMetadataGuard(t *testing.T) {
 }
 
 // The gate reads for this method by name, so a toolchain that renames it would turn
-// the gate off in silence.
+// the gate off in silence. The toolchain is the go on PATH, which the builds and
+// the gate run, and its root is what go env reports: runtime.GOROOT is deprecated
+// since go1.24 and empty in a test binary built with -trimpath.
 func TestAppleSizeReadsForAMethodTheToolchainHas(t *testing.T) {
 	t.Parallel()
-	source, err := os.ReadFile(filepath.Join(runtime.GOROOT(), "src", "reflect", "type.go"))
+	output, err := exec.Command("go", "env", "GOROOT").Output()
+	if err != nil {
+		t.Fatalf("go env GOROOT: %v", err)
+	}
+	goroot := strings.TrimSpace(string(output))
+	if goroot == "" {
+		t.Fatal("go env GOROOT is empty")
+	}
+	source, err := os.ReadFile(filepath.Join(goroot, "src", "reflect", "type.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
