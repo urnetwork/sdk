@@ -16081,6 +16081,17 @@ func urnet_device_local_get_sn_wallet(self C.uint64_t) *C.char {
 	return cJson(r0, "urnet_device_local_get_sn_wallet")
 }
 
+//export urnet_device_local_get_tunnel_dns_claimed
+func urnet_device_local_get_tunnel_dns_claimed(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_device_local_get_tunnel_dns_claimed")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_get_tunnel_dns_claimed")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetTunnelDnsClaimed()
+	return C.bool(r0)
+}
+
 //export urnet_device_local_get_tunnel_dns_interceptor_active
 func urnet_device_local_get_tunnel_dns_interceptor_active(self C.uint64_t) C.bool {
 	defer cgoGuard("urnet_device_local_get_tunnel_dns_interceptor_active")
