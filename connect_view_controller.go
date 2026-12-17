@@ -194,6 +194,14 @@ type ConnectViewController struct {
 	routeLocalChangedSub            Sub
 	killSwitchNoticeListeners       *connect.CallbackList[KillSwitchNoticeListener]
 
+	// The app's system stop (vpn_system_stop.go), for the system stop notice
+	// (connect_view_controller_system_stop.go), which also hides the kill
+	// switch notice: the value the app last set, and the notice the listeners
+	// last heard.
+	systemStopped                   bool
+	notifiedSystemStopNoticeVisible bool
+	systemStopNoticeListeners       *connect.CallbackList[SystemStopNoticeListener]
+
 	// The connect screen's snapshot (connect_view_controller_snapshot.go):
 	// the tunables, the degrade hold's clock (time.Now, a manual clock in
 	// tests), the active providers of the last status write, the degrade
@@ -255,6 +263,7 @@ func newConnectViewControllerWithSettings(
 
 		postQuantumUnavailableListeners: connect.NewCallbackList[PostQuantumUnavailableListener](),
 		killSwitchNoticeListeners:       connect.NewCallbackList[KillSwitchNoticeListener](),
+		systemStopNoticeListeners:       connect.NewCallbackList[SystemStopNoticeListener](),
 
 		settings:          settings,
 		nowFunc:           nowFunc,
@@ -404,7 +413,7 @@ func (self *ConnectViewController) setConnectionStatus(status ConnectionStatus) 
 }
 
 // Every change of connectionStatus calls this once the change is made, so the
-// kill switch notice follows each one.
+// kill switch and system stop notices follow each one.
 func (self *ConnectViewController) connectionStatusChanged() {
 	for _, listener := range self.connectionStatusListeners.Get() {
 		connect.HandleError(func() {
@@ -412,6 +421,7 @@ func (self *ConnectViewController) connectionStatusChanged() {
 		})
 	}
 	self.killSwitchNoticeUpdated()
+	self.systemStopNoticeUpdated()
 }
 
 func (self *ConnectViewController) AddConnectionStatusListener(listener ConnectionStatusListener) Sub {

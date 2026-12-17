@@ -481,6 +481,7 @@ EXPORTS
 	urnet_connect_view_controller_add_post_quantum_unavailable_listener
 	urnet_connect_view_controller_add_selected_location_listener
 	urnet_connect_view_controller_add_snapshot_listener
+	urnet_connect_view_controller_add_system_stop_notice_listener
 	urnet_connect_view_controller_admit_connect
 	urnet_connect_view_controller_close
 	urnet_connect_view_controller_connect
@@ -496,6 +497,8 @@ EXPORTS
 	urnet_connect_view_controller_get_post_quantum_unavailable
 	urnet_connect_view_controller_get_selected_location
 	urnet_connect_view_controller_get_snapshot
+	urnet_connect_view_controller_get_system_stop_notice_visible
+	urnet_connect_view_controller_set_vpn_system_stopped
 	urnet_connect_view_controller_start
 	urnet_connect_view_controller_stop
 	urnet_connection_region_order
@@ -1582,6 +1585,7 @@ EXPORTS
 	urnet_new_upsell_out_of_data_tapped_event
 	urnet_new_urls_network_space
 	urnet_new_vless_settings
+	urnet_new_vpn_system_stop
 	urnet_new_wallet_circle_transfer_out_args
 	urnet_new_widget_added_event
 	urnet_new_x_sign_in_attempt
@@ -1976,6 +1980,7 @@ EXPORTS
 	urnet_subscription_state_tracker_trial_reminder_plan
 	urnet_subscription_state_tracker_update_balance
 	urnet_suggest_emoji_tag
+	urnet_system_stop_notice_visible
 	urnet_transport_settings_auto_modes
 	urnet_transport_settings_enabled_transport_types
 	urnet_transport_settings_equal
@@ -2015,6 +2020,10 @@ EXPORTS
 	urnet_vless_networks
 	urnet_vless_securities
 	urnet_vless_settings_link
+	urnet_vpn_service_required
+	urnet_vpn_system_stop_connect_changed
+	urnet_vpn_system_stop_stop
+	urnet_vpn_system_stop_stopped
 	urnet_wallet_view_controller_add_account_wallets_listener
 	urnet_wallet_view_controller_add_is_removing_wallet_listener
 	urnet_wallet_view_controller_add_payments_listener

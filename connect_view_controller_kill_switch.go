@@ -68,8 +68,11 @@ func (self *ConnectViewController) GetKillSwitchNoticeVisible() bool {
 	return self.killSwitchNoticeVisibleWithLock()
 }
 
+// A system stop hides it: the kill switch holds nothing until the user
+// connects again, and the system stop notice says why the VPN is off
+// (connect_view_controller_system_stop.go).
 func (self *ConnectViewController) killSwitchNoticeVisibleWithLock() bool {
-	return KillSwitchNoticeVisible(self.killSwitch, self.connectionStatus)
+	return KillSwitchNoticeVisible(self.killSwitch && !self.systemStopped, self.connectionStatus)
 }
 
 func (self *ConnectViewController) AddKillSwitchNoticeListener(listener KillSwitchNoticeListener) Sub {
