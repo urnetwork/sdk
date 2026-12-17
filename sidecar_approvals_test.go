@@ -411,20 +411,6 @@ func (self *testPresenceSigner) verifies(evidenceBytes []byte, message []byte) b
 	return ecdsa.VerifyASN1(&self.key.PublicKey, digest[:], evidence.GetSignature())
 }
 
-// One call of a callback, answered.
-func awaitTestApprovalsResult(t *testing.T, call func(callback SidecarResultCallback)) *SidecarResult {
-	t.Helper()
-	callback, results := testSidecarResultCallback()
-	call(callback)
-	select {
-	case result := <-results:
-		return result
-	case <-time.After(testSidecarTimeout):
-		t.Fatal("the call never answered")
-		return nil
-	}
-}
-
 // One preview, answered.
 func awaitTestRevokePlan(t *testing.T, approvals *SidecarApprovals, sidecarId *Id, reason string, lostAtMillis int64, sinceN int64) *SidecarRevokePlan {
 	t.Helper()
@@ -736,56 +722,6 @@ func TestEveryPendingKindMaps(t *testing.T) {
 		sidecar.Id(cleanup.Workers.Get(0).MemberId.id) != memberId {
 		t.Errorf("a cleanup list: %+v", cleanup)
 	}
-}
-
-// A test's backend: the items it holds, and the decisions it took.
-type testApprovalsBackend struct {
-	stateLock sync.Mutex
-	items     []*SidecarApprovalItem
-	decided   []string
-	// each decision's selection, nil for none
-	selections [][]uint32
-	// the previews each read asked for
-	previews []bool
-}
-
-func (self *testApprovalsBackend) set(items ...*SidecarApprovalItem) {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	self.items = items
-}
-
-func (self *testApprovalsBackend) pending(ctx context.Context, preview bool) ([]*SidecarApprovalItem, error) {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	self.previews = append(self.previews, preview)
-	items := []*SidecarApprovalItem{}
-	for _, item := range self.items {
-		copied := *item
-		items = append(items, &copied)
-	}
-	return items, nil
-}
-
-func (self *testApprovalsBackend) decide(ctx context.Context, item *SidecarApprovalItem, decision string, selected []uint32, signer SidecarPresenceSigner) (string, error) {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	self.decided = append(self.decided, item.ApprovalId.String()+" "+decision)
-	self.selections = append(self.selections, selected)
-	self.items = slices.DeleteFunc(self.items, func(each *SidecarApprovalItem) bool { return each.ApprovalId.Cmp(item.ApprovalId) == 0 })
-	return "", nil
-}
-
-func (self *testApprovalsBackend) devices(ctx context.Context) ([]*SidecarDevice, error) {
-	return nil, sidecar.ErrSidecarDevicesPrecondition
-}
-
-func (self *testApprovalsBackend) previewRevoke(ctx context.Context, sidecarId sidecar.Id, reason string, lostAt time.Time, sinceN uint64) (*SidecarRevokePlan, error) {
-	return nil, sidecar.ErrSidecarDevicesPrecondition
-}
-
-func (self *testApprovalsBackend) revoke(ctx context.Context, planId sidecar.Id, revokeKeyIds [][]byte, signer SidecarPresenceSigner) (*sidecarRevokeOutcome, error) {
-	return nil, sidecar.ErrSidecarDevicesPrecondition
 }
 
 // A listener's deliveries, in order.

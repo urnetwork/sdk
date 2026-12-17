@@ -162,6 +162,96 @@ components:
   assert.match(client, /path: "\/cards\.pdf", auth: "none", response: "blob"/);
 });
 
+function schemeSpec(security: string, schemes: string) {
+  return `openapi: "3.1.0"
+info:
+  title: fixture
+  version: "1.0.0"
+paths:
+  /mine:
+    get:
+      operationId: getMine
+      security:
+${security}
+      responses:
+        "200":
+          description: OK.
+components:
+  securitySchemes:
+${schemes}
+  schemas: {}
+`;
+}
+
+const networkJwtScheme = `    NetworkJwtAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT`;
+
+// A NetworkJwtAuth route (GET /account/networks, AN-12) takes the network
+// sign-in alone: the same Authorization: Bearer header the configured token
+// fills, which the server refuses when it holds an API key or a client JWT.
+test("a NetworkJwtAuth operation attaches the configured bearer", t => {
+  const run = generate(t, schemeSpec(`        - NetworkJwtAuth: []`, networkJwtScheme));
+  if (!run) return;
+  assert.equal(run.result.status, 0, run.result.stderr);
+  const client = readFileSync(join(run.dir, "src/generated/client.ts"), "utf8");
+  assert.match(client, /path: "\/mine", auth: "bearer", response: "none"/);
+});
+
+// A scheme the generator does not know is refused, never read as public.
+test("an unknown security scheme is refused", t => {
+  const run = generate(t, schemeSpec(`        - MysteryAuth: []`, `    MysteryAuth:
+      type: http
+      scheme: bearer`));
+  if (!run) return;
+  assert.notEqual(run.result.status, 0);
+  assert.match(run.result.stderr + run.result.stdout, /GET \/mine: unknown security scheme "MysteryAuth"/);
+});
+
+// A team IdP's SCIM resources (/scim/v2/{networkId}/Users) are JSON declared as
+// application/scim+json: the body is typed from its schema like a JSON body,
+// and the runtime sends it with that media type (body "scim").
+test("an application/scim+json body is a typed JSON body sent as SCIM", t => {
+  const run = generate(t, `openapi: "3.1.0"
+info:
+  title: fixture
+  version: "1.0.0"
+paths:
+  /scim/v2/{networkId}/Users:
+    post:
+      operationId: scimUserCreate
+      security: []
+      parameters:
+        - name: networkId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/scim+json:
+            schema:
+              type: object
+              properties:
+                userName:
+                  type: string
+      responses:
+        "201":
+          description: Created.
+components:
+  schemas: {}
+`);
+  if (!run) return;
+  assert.equal(run.result.status, 0, run.result.stderr);
+  const client = readFileSync(join(run.dir, "src/generated/client.ts"), "utf8");
+  const types = readFileSync(join(run.dir, "src/generated/openapi.ts"), "utf8");
+  assert.match(client, /scimUserCreate\(params: T\.Operations\["scimUserCreate"\]\["params"\], body: T\.Operations\["scimUserCreate"\]\["requestBody"\], options\?: RequestOptions\): Promise<void>/);
+  assert.match(client, /path: "\/scim\/v2\/\{networkId\}\/Users", auth: "none", body: "scim", response: "none"/);
+  assert.match(types, /^\s+userName\?: string;$/m);
+});
+
 // The client is the public api, as ur.io publishes the spec: an operation
 // marked x-internal (on itself or on its path item) is left out, and so is
 // every schema nothing published reaches. A schema a published operation

@@ -79,7 +79,7 @@ func TestIosLedgerLeavesTheRuntimeReserveInsideTheSoftLimit(t *testing.T) {
 func TestRuntimeReserveIsOnByDefaultOnlyOnIos(t *testing.T) {
 	for _, c := range []struct {
 		goos string
-		want int64
+		want deviceMemoryByteCount
 	}{
 		{goos: "ios", want: 14 * runtimeReserveTestMib},
 		{goos: "android", want: 0},
@@ -107,7 +107,7 @@ func TestRuntimeReserveIsOnByDefaultOnlyOnIos(t *testing.T) {
 	}
 	for _, c := range []struct {
 		goos string
-		want int64
+		want deviceMemoryByteCount
 	}{
 		{goos: "ios", want: 32 * runtimeReserveTestMib},
 		{goos: "android", want: 0},

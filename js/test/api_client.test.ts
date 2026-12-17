@@ -253,6 +253,47 @@ test("form bodies are url-encoded; binary responses are blobs", async () => {
   assert.equal(calls[1].url, "https://api.bringyour.com/device/share-code/abc/qr.png");
 });
 
+// A team IdP's SCIM resources are JSON sent as application/scim+json, the
+// media type connect/api/bringyour.yml declares for them (RFC 7644 section
+// 3.1), on the configured bearer.
+test("SCIM bodies are JSON sent as application/scim+json", async () => {
+  const { calls, fetchImpl } = recorder([new Response(null, { status: 201 })]);
+  const client = createURNetworkApiClient({ baseURL: "https://api.example", token: "scim-bearer", fetch: fetchImpl });
+  await client.scimUserCreate({ networkId: "n 1" }, { userName: "a@example.com" });
+  assert.equal(calls[0].method, "POST");
+  assert.equal(calls[0].url, "https://api.example/scim/v2/n%201/Users");
+  assert.equal(calls[0].headers["content-type"], "application/scim+json");
+  assert.equal(calls[0].headers["authorization"], "Bearer scim-bearer");
+  assert.deepEqual(JSON.parse(String(calls[0].body)), { userName: "a@example.com" });
+});
+
+// NetworkJwtAuth routes take the configured network JWT, as BearerAuth does.
+test("a NetworkJwtAuth operation sends the configured token", async () => {
+  const { calls, fetchImpl } = recorder([json(200, { networks: [] })]);
+  const client = createURNetworkApiClient({ baseURL: "https://api.example", token: "network-jwt", fetch: fetchImpl });
+  await client.accountNetworks();
+  assert.equal(calls[0].url, "https://api.example/account/networks");
+  assert.equal(calls[0].headers["authorization"], "Bearer network-jwt");
+});
+
+// Both the shared header and the token endpoint's inline declaration must
+// leave the generated method's arguments unchanged.
+test("the proof header belongs to one call and keeps JSON and form bodies intact", async () => {
+  const { calls, fetchImpl } = recorder([json(200, {}), json(200, {}), json(200, {}), json(200, {})]);
+  const client = createURNetworkApiClient({ baseURL: "https://api.example", fetch: fetchImpl });
+  await client.authRefreshToken({ headers: { DPoP: "refresh-proof" } });
+  await client.authNetworkClient({ client_id: "synthetic-client" }, { headers: { DPoP: "client-proof" } });
+  await client.oauthToken(
+    { grant_type: "urn:ietf:params:oauth:grant-type:token-exchange", subject_token: "synthetic-subject" },
+    { headers: { DPoP: "exchange-proof" } },
+  );
+  await client.authRefreshToken();
+  assert.deepEqual(calls.map(call => call.headers.dpop), ["refresh-proof", "client-proof", "exchange-proof", undefined]);
+  assert.deepEqual(JSON.parse(String(calls[1].body)), { client_id: "synthetic-client" });
+  assert.ok(calls[2].body instanceof URLSearchParams);
+  assert.equal(calls[2].body.get("subject_token"), "synthetic-subject");
+});
+
 test("request() reaches a route by hand with the same behavior", async () => {
   const { calls, fetchImpl } = recorder([json(200, { ok: 1 })]);
   const client = createURNetworkApiClient({ token: "t", fetch: fetchImpl });

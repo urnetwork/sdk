@@ -20,7 +20,9 @@ export const DEFAULT_API_BASE_URL = "https://api.bringyour.com";
 
 /**
  * How an operation authenticates, from its OpenAPI `security`:
- * - `bearer`: the network JWT (BearerAuth) — the configured token is attached
+ * - `bearer`: the network JWT (BearerAuth) — the configured token is attached;
+ *   NetworkJwtAuth routes take it too, and the server refuses an API key or a
+ *   client JWT there
  * - `admin`: an admin bearer (AdminBearerAuth), never the network JWT — pass
  *   it per call as `options.token`
  * - `operator`: the probe fleet's shared secret — pass
@@ -32,7 +34,9 @@ export const DEFAULT_API_BASE_URL = "https://api.bringyour.com";
 // works without it (e.g. /stats/points-leaderboard adds the caller's own row)
 export type ApiAuthScheme = "bearer" | "optional" | "admin" | "operator" | "basic" | "none";
 
-export type ApiBodyType = "json" | "form" | "ndjson" | "binary";
+// "scim": a team IdP's SCIM 2.0 resource, JSON sent as application/scim+json
+// (RFC 7644 section 3.1)
+export type ApiBodyType = "json" | "scim" | "form" | "ndjson" | "binary";
 export type ApiResponseType = "json" | "text" | "blob" | "none";
 
 /** An operation as the generated client describes it to the runtime. */
@@ -412,6 +416,10 @@ export class URNetworkApiClientBase {
       switch (op.body) {
         case "json":
           headers["Content-Type"] = "application/json";
+          requestBody = JSON.stringify(body);
+          break;
+        case "scim":
+          headers["Content-Type"] = "application/scim+json";
           requestBody = JSON.stringify(body);
           break;
         case "form": {
