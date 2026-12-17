@@ -126,6 +126,9 @@ var behavioralTypes = map[string]bool{
 	// the tunnel and service restart pace: lock-guarded private run state and
 	// methods (tunnel_start_backoff.go)
 	"TunnelStartBackoff": true,
+	// the system stop the app keeps: lock-guarded private state and methods
+	// (vpn_system_stop.go)
+	"VpnSystemStop": true,
 
 	"AccountDeletionViewController":       true,
 	"AccountPointsViewController":         true,

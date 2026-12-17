@@ -1097,6 +1097,10 @@ void urnet_invoke_subscription_state(urnet_subscription_state_cb cb, void* user_
 	cb(user_data);
 }
 
+void urnet_invoke_system_stop_notice(urnet_system_stop_notice_cb cb, void* user_data) {
+	cb(user_data);
+}
+
 void urnet_invoke_throughput(urnet_throughput_cb cb, void* user_data) {
 	cb(user_data);
 }

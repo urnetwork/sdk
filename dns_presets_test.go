@@ -227,7 +227,8 @@ func TestDnsPresetMuxSettingsFailoverByGroup(t *testing.T) {
 // Fast DNS on connect with a preset races URnetwork's default resolver over
 // the host network, never the preset or its pins, and only until the tunnel
 // is ready. Without a preset the fallback is the host projection of the lists,
-// racing as before (decision 5, C7).
+// also only until the tunnel is ready (decision 5, C7;
+// TestFastDnsOnConnectRacesOnlyDuringTheConnectWindow).
 func TestDnsPresetMuxSettingsFastDns(t *testing.T) {
 	testingWithDnsPresetCatalog(t)
 	base := connect.DefaultUpgradeMuxSettings()
@@ -258,7 +259,7 @@ func TestDnsPresetMuxSettingsFastDns(t *testing.T) {
 		settings = DnsResolverSettingsWithFallback(settings, true)
 		dns := upgradeMuxSettingsWithDnsResolverSettings(base, settings).Dns
 		connect.AssertEqual(t, dns.Fallback, hostFallbackDnsResolverSettings(settings.toConnect()))
-		connect.AssertEqual(t, dns.FallbackUntilTunnelReady, false)
+		connect.AssertEqual(t, dns.FallbackUntilTunnelReady, true)
 	}
 }
 
@@ -339,7 +340,7 @@ func TestDnsPresetUnavailableSelectionsApplyDefault(t *testing.T) {
 		}
 		connect.AssertEqual(t, []any{selection.unavailableName, selection.unavailableProviderName}, []any{name, providerName})
 		dns := upgradeMuxSettingsWithDnsResolverSettings(base, settings).Dns
-		if dns.Failover != nil || dns.FallbackUntilTunnelReady {
+		if dns.Failover != nil {
 			t.Errorf("%q applies preset rules", presetId)
 		}
 		connect.AssertEqual(t, dns.Fallback, hostFallbackDnsResolverSettings(defaults))
@@ -358,8 +359,9 @@ func TestDnsPresetUnavailableSelectionsApplyDefault(t *testing.T) {
 
 // With no preset, nothing changes: default and custom settings, those an
 // editor saved before the presets among them, resolve with exactly the lists
-// they converted to before, with no pins, no failover, the fallback as the
-// host projection and no connect window limit.
+// they converted to before, with no pins, no failover and the fallback as the
+// host projection. Its connect window limit is every selection's
+// (TestFastDnsOnConnectRacesOnlyDuringTheConnectWindow).
 func TestDnsPresetNoPresetNoChange(t *testing.T) {
 	testingWithDnsPresetCatalog(t)
 	base := connect.DefaultUpgradeMuxSettings()
@@ -389,7 +391,7 @@ func TestDnsPresetNoPresetNoChange(t *testing.T) {
 			resolver := settings.toConnect()
 			connect.AssertEqual(t, resolver, before)
 			dns := upgradeMuxSettingsWithDnsResolverSettings(base, settings).Dns
-			if dns.Failover != nil || dns.FallbackUntilTunnelReady {
+			if dns.Failover != nil {
 				t.Errorf("%+v applies preset rules", settings)
 			}
 			if enableFallback {
