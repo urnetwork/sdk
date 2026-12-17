@@ -235,7 +235,7 @@ func TestDeviceLocalBlockerUpdaterGate(t *testing.T) {
 		cancel()
 		done := make(chan struct{})
 		go func() {
-			device.lifecycleWorkers.Wait()
+			device.waitLifecycleWorkers()
 			close(done)
 		}()
 		select {

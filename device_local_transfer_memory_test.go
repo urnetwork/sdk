@@ -302,7 +302,7 @@ func TestDeviceLocalTransferHierarchyDeferredNatAdmissionAndCancel(t *testing.T)
 		device.provideMode = ProvideModeNone
 		device.closeRemoteUserNatProviderWithLock()
 		device.stateLock.Unlock()
-		device.lifecycleWorkers.Wait()
+		device.waitLifecycleWorkers()
 		connect.AssertEqual(t, memory.nat.UsedByteCount(), ByteCount(0))
 		connect.AssertEqual(t, memory.root.UsedByteCount(), held)
 	}

@@ -1494,6 +1494,8 @@ type DeviceLocal struct {
 	// admitted under stateLock before close() releases it with closed=true;
 	// Close starts its join only after closeOnce.Do returns. Destination setters
 	// check closed under that same lock, so their Add cannot race a zero Wait.
+	// The memory sampler and the blocker updater are joined on their own done
+	// channels instead (waitLifecycleWorkers).
 	lifecycleWorkers  sync.WaitGroup
 	lifecycleJoinOnce sync.Once
 	lifecycleDone     chan struct{}
@@ -1543,8 +1545,10 @@ type DeviceLocal struct {
 	// stateLock with performanceProfile.
 	postQuantumEncryption atomic.Bool
 	// Fixed-ring primitive telemetry for memory-targeted mobile devices. Nil
-	// outside the mobile policy; its goroutine follows self.ctx.
+	// outside the mobile policy; its goroutine follows self.ctx, and
+	// memorySamplerDone closes when it has ended (waitLifecycleWorkers).
 	memorySampler                 *mobileMemorySampler
+	memorySamplerDone             <-chan struct{}
 	platformTransportReceiveStats *connect.PlatformTransportReceiveStats
 	// Shared by every outbound window/generation, separate from provider H1.
 	h1ConnectionStats connect.H1ConnectionStats
@@ -2944,12 +2948,7 @@ func newDeviceLocalWithOverridesForPlatform(
 		deviceLocal.platformTransportReceiveStats =
 			&connect.PlatformTransportReceiveStats{}
 		deviceLocal.memorySampler = &mobileMemorySampler{}
-		memorySamplerDone := deviceLocal.memorySampler.start(deviceLocal.ctx, deviceLocal.memorySample)
-		deviceLocal.lifecycleWorkers.Add(1)
-		go func() {
-			defer deviceLocal.lifecycleWorkers.Done()
-			<-memorySamplerDone
-		}()
+		deviceLocal.memorySamplerDone = deviceLocal.memorySampler.start(deviceLocal.ctx, deviceLocal.memorySample)
 	}
 	deviceLocal.startTransferDiag()
 
@@ -7325,7 +7324,7 @@ func (self *DeviceLocal) Close() {
 			if self.authPublication != nil {
 				<-self.authPublication.Done()
 			}
-			self.lifecycleWorkers.Wait()
+			self.waitLifecycleWorkers()
 			// Every provider/window encryption worker has joined before the
 			// pin array and serialization owner surrender their root claim.
 			self.peerKeyPinStore.Close()
@@ -7338,6 +7337,20 @@ func (self *DeviceLocal) Close() {
 			close(self.lifecycleDone)
 		}()
 	})
+}
+
+// Joins the device's lifecycle workers: those of lifecycleWorkers, then the
+// memory sampler and the blocker updater, which end with the device's context
+// and are joined on their own done channels, at the join, rather than through
+// a goroutine each that waited on them for the device's life.
+func (self *DeviceLocal) waitLifecycleWorkers() {
+	self.lifecycleWorkers.Wait()
+	if self.memorySamplerDone != nil {
+		<-self.memorySamplerDone
+	}
+	if self.blockerUpdater != nil {
+		<-self.blockerUpdater.Done()
+	}
 }
 
 // WaitForClose gives mobile owners a bounded join after Close. A timeout is a

@@ -283,7 +283,7 @@ func newTestProxiedSpaceExitDevice(t *testing.T, networkSpace *NetworkSpace) *De
 		device.provideMode = ProvideModeNone
 		device.closeRemoteUserNatProviderWithLock()
 		device.stateLock.Unlock()
-		device.lifecycleWorkers.Wait()
+		device.waitLifecycleWorkers()
 		cancel()
 		closeCtx, closeCancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer closeCancel()

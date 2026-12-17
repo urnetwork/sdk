@@ -67,6 +67,7 @@ package sdk
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"slices"
 	"sync"
 	"time"
@@ -176,7 +177,16 @@ type transportConnectWindow struct {
 	// the ended stalls longer than the good stall, oldest first
 	endedStalls []transportConnectStall
 
-	// the transport watchers, joined by wait
+	// the transports the window's watcher observes: those track took for the
+	// current generation and that have not closed. One watcher observes them
+	// all (watchCarriers), running while there is one, as a watcher per
+	// transport ran while its transport did
+	watchedCarriers map[transportConnectCarrier]struct{}
+	watcherRunning  bool
+	// wakes the watcher to take a transport track added
+	watchWake chan struct{}
+
+	// the watcher, joined by wait
 	watchers sync.WaitGroup
 }
 
@@ -201,6 +211,8 @@ func newTransportConnectWindow(ctx context.Context, settings *DeviceLocalSetting
 		timeout:              timeout,
 		changed:              changed,
 		carrierStates:        map[transportConnectCarrier]*transportConnectCarrierState{},
+		watchedCarriers:      map[transportConnectCarrier]struct{}{},
+		watchWake:            make(chan struct{}, 1),
 	}
 }
 
@@ -214,7 +226,8 @@ func transportConnectStallQuality(stall time.Duration, goodStall time.Duration, 
 }
 
 // Starts the window over for a generation: every transport, the stall and the
-// evidence are dropped, and the retired generation's watchers end.
+// evidence are dropped, and the watcher stops watching the retired
+// generation's transports.
 func (self *transportConnectWindow) reset(generation int64) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -224,6 +237,7 @@ func (self *transportConnectWindow) reset(generation int64) {
 	self.generation = generation
 	self.generationCtx, self.generationCancel = context.WithCancel(self.ctx)
 	self.carrierStates = map[transportConnectCarrier]*transportConnectCarrierState{}
+	self.watchedCarriers = map[transportConnectCarrier]struct{}{}
 	self.stalled = false
 	self.stallLongest = 0
 	self.dnsCarried = false
@@ -249,8 +263,8 @@ func (self *transportConnectWindow) restartStalls(now time.Time) {
 	self.updateWithLock(now)
 }
 
-// Ends the window with the device: no transport is taken from here on and
-// every watcher ends. wait joins them.
+// Ends the window with the device: no transport is taken from here on and the
+// watcher ends. wait joins it.
 func (self *transportConnectWindow) close() {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -259,11 +273,12 @@ func (self *transportConnectWindow) close() {
 		self.generationCancel()
 	}
 	self.carrierStates = map[transportConnectCarrier]*transportConnectCarrierState{}
+	self.watchedCarriers = map[transportConnectCarrier]struct{}{}
 	self.stalled = false
 	self.endedStalls = nil
 }
 
-// Joins every watcher. Call after close.
+// Joins the watcher. Call after close.
 func (self *transportConnectWindow) wait() {
 	self.watchers.Wait()
 }
@@ -272,48 +287,130 @@ func (self *transportConnectWindow) wait() {
 // it until it closes or the generation retires. A transport of any other
 // generation is dropped: a retired generator can still be building. Called on
 // the generator's setup path, so it only takes the window's lock and starts
-// the watcher.
+// or wakes the watcher.
 func (self *transportConnectWindow) track(generation int64, carrier transportConnectCarrier) {
-	var watchCtx context.Context
-	func() {
+	start := false
+	tracked := func() bool {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		if self.closed || !self.addWithLock(generation, carrier, time.Now()) {
-			return
+			return false
 		}
-		watchCtx = self.generationCtx
-		// under the lock with closed false, so the add cannot race wait
-		self.watchers.Add(1)
+		self.watchedCarriers[carrier] = struct{}{}
+		if !self.watcherRunning {
+			self.watcherRunning = true
+			// under the lock with closed false, so the add cannot race wait
+			self.watchers.Add(1)
+			start = true
+		}
+		return true
 	}()
-	if watchCtx == nil {
+	if !tracked {
 		return
 	}
-	go connect.HandleError(func() {
-		defer self.watchers.Done()
-		self.watchCarrier(watchCtx, generation, carrier)
-	})
+	if start {
+		go connect.HandleError(self.watchCarriers)
+	} else {
+		select {
+		case self.watchWake <- struct{}{}:
+		default:
+		}
+	}
 	self.changed()
 }
 
-// Observes the transport on each connect change until it closes or the
-// generation retires. Each round subscribes before it reads, so a change after
-// the read wakes the next round, and every wake is a change of the
-// transport's registered connections, so the loop never spins.
-func (self *transportConnectWindow) watchCarrier(ctx context.Context, generation int64, carrier transportConnectCarrier) {
+// Observes every watched transport on each of its connect changes until it
+// closes or its generation retires, and ends once none is watched. For each
+// transport it subscribes before it reads, first when it takes the transport
+// and then after each change, so a change after a read wakes the next round,
+// as a watcher of the transport's own did; every wake is a change of a
+// transport's registered connections, a transport's close, a retired
+// generation or a transport to take, so the loop never spins. One goroutine
+// for the window, not one per transport.
+func (self *transportConnectWindow) watchCarriers() {
+	defer self.watchers.Done()
+	// the connect notification of each transport, taken before its last read
+	notifies := map[transportConnectCarrier]<-chan struct{}{}
+	notifiesGeneration := int64(0)
 	for {
-		connectedNotify := carrier.ConnectedNotify()
-		if self.observe(generation, carrier, time.Now()) {
-			self.changed()
-		}
-		select {
-		case <-ctx.Done():
+		var generation int64
+		var generationCtx context.Context
+		carriers := []transportConnectCarrier{}
+		watching := func() bool {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			if self.closed || len(self.watchedCarriers) == 0 {
+				self.watcherRunning = false
+				return false
+			}
+			generation = self.generation
+			generationCtx = self.generationCtx
+			for carrier := range self.watchedCarriers {
+				carriers = append(carriers, carrier)
+			}
+			return true
+		}()
+		if !watching {
 			return
-		case <-carrier.Done():
+		}
+		if generation != notifiesGeneration {
+			// a transport of the new generation is taken afresh, as a new
+			// watcher took it
+			clear(notifies)
+			notifiesGeneration = generation
+		}
+		for carrier := range notifies {
+			if !slices.Contains(carriers, carrier) {
+				delete(notifies, carrier)
+			}
+		}
+		for _, carrier := range carriers {
+			if _, ok := notifies[carrier]; !ok {
+				notifies[carrier] = carrier.ConnectedNotify()
+				if self.observe(generation, carrier, time.Now()) {
+					self.changed()
+				}
+			}
+		}
+
+		cases := make([]reflect.SelectCase, 0, 2+2*len(carriers))
+		cases = append(
+			cases,
+			reflect.SelectCase{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(generationCtx.Done())},
+			reflect.SelectCase{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(self.watchWake)},
+		)
+		for _, carrier := range carriers {
+			cases = append(
+				cases,
+				reflect.SelectCase{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(carrier.Done())},
+				reflect.SelectCase{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(notifies[carrier])},
+			)
+		}
+		chosen, _, _ := reflect.Select(cases)
+		if chosen < 2 {
+			// the generation retired, or a transport to take: read the
+			// watched transports again
+			continue
+		}
+		carrier := carriers[(chosen-2)/2]
+		if (chosen-2)%2 == 0 {
+			// the transport closed
+			delete(notifies, carrier)
+			func() {
+				self.stateLock.Lock()
+				defer self.stateLock.Unlock()
+				if generation == self.generation {
+					delete(self.watchedCarriers, carrier)
+				}
+			}()
 			if self.remove(generation, carrier, time.Now()) {
 				self.changed()
 			}
-			return
-		case <-connectedNotify:
+			continue
+		}
+		notifies[carrier] = carrier.ConnectedNotify()
+		if self.observe(generation, carrier, time.Now()) {
+			self.changed()
 		}
 	}
 }

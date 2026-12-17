@@ -356,6 +356,11 @@ type HotspotProxy struct {
 	systemInterfacesUpdate chan struct{}
 
 	runDone chan struct{}
+	// What runs once run has ended, after runDone closes: a device's proxy
+	// detaches itself (armAfterRun). Guarded by afterRunLock.
+	afterRunLock sync.Mutex
+	afterRun     func()
+	runEnded     bool
 }
 
 // The hotspot proxy of a device, which lives as long as the device: closing
@@ -396,11 +401,24 @@ func newDeviceHotspotProxy(device *sdk.DeviceLocal, settings *hotspotProxySettin
 	}
 	hotspotProxy := newHotspotProxy(device.Ctx(), settings, device.DialTunnelOnlyContext, device, store, connect.DefaultLogger())
 	device.SetHotspotProxy(hotspotProxy)
-	go connect.HandleError(func() {
-		<-hotspotProxy.runDone
+	hotspotProxy.armAfterRun(func() {
 		device.RemoveHotspotProxy(hotspotProxy)
 	})
 	return hotspotProxy
+}
+
+// Runs afterRun once run has ended: on run's goroutine, after runDone closes,
+// rather than on a goroutine that waits for runDone for the proxy's life. When
+// run has already ended, on a goroutine of its own, as the waiting goroutine
+// would have run it, so it never runs on the caller's.
+func (self *HotspotProxy) armAfterRun(afterRun func()) {
+	self.afterRunLock.Lock()
+	defer self.afterRunLock.Unlock()
+	if self.runEnded {
+		go connect.HandleError(afterRun)
+		return
+	}
+	self.afterRun = afterRun
 }
 
 func notConnectedDial(ctx context.Context, network string, address string) (net.Conn, error) {
@@ -453,18 +471,33 @@ func newHotspotProxy(
 	self.socksProxy.ConnectDialWithRequest = self.dialSocks
 
 	self.publishStatus()
-	go connect.HandleError(self.run)
+	// run starts when the context ends, rather than a goroutine parked on the
+	// context for the proxy's life
+	context.AfterFunc(cancelCtx, func() {
+		connect.HandleError(self.run)
+	})
 	if settings.systemInterfaces != nil {
 		go connect.HandleError(self.watchSystemInterfaces)
 	}
 	return self
 }
 
-// Closes every listener when the device or Close ends the context, and waits
-// for the devices to tell that every device left.
+// Closes every listener once the device or Close has ended the context, and
+// waits for the devices to tell that every device left. Then runDone closes,
+// and what was armed to run after it runs (armAfterRun).
 func (self *HotspotProxy) run() {
-	defer close(self.runDone)
-	<-self.ctx.Done()
+	defer func() {
+		close(self.runDone)
+		afterRun := func() func() {
+			self.afterRunLock.Lock()
+			defer self.afterRunLock.Unlock()
+			self.runEnded = true
+			return self.afterRun
+		}()
+		if afterRun != nil {
+			connect.HandleError(afterRun)
+		}
+	}()
 	func() {
 		self.operationLock.Lock()
 		defer self.operationLock.Unlock()
