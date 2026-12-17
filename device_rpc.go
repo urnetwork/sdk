@@ -197,10 +197,12 @@ var deviceRpcH1PlusDisabled atomic.Bool
 // for all sessions.
 func SetDeviceRpcH1PlusEnabled(enabled bool) { deviceRpcH1PlusDisabled.Store(!enabled) }
 
-// deviceRpcDefaultAddress is the default localhost rpc address, used by both
-// the DeviceLocal listener and the DeviceRemote dialer when no explicit
-// transport is set. A var so the test harness can point an entire test process
-// at a per-process ephemeral port (see TestMain).
+// deviceRpcDefaultAddress is the default localhost rpc address, used by the
+// DeviceLocal listener when no explicit transport is set (EnableRpc) and by
+// the test harness's dialers. NewDeviceRemoteWithDefaults never dials it: a
+// remote dials only the listener SetRpcServer pins. A var so the test harness
+// can point an entire test process at a per-process ephemeral port (see
+// TestMain).
 var deviceRpcDefaultAddress = "127.0.0.1:12025"
 
 func (self *deviceRpcSettings) maxFrameBytes() int64 {
@@ -576,14 +578,18 @@ func (self *DeviceRemote) logger() connect.Logger {
 	return self.log
 }
 
+// NewDeviceRemoteWithDefaults creates a DeviceRemote that dials nothing until
+// SetRpcServer names the device's listener and pins it with the session's
+// mTLS keys: a remote talks only to the listener it can authenticate. Until
+// then it keeps its state pending, as it does while its device is
+// unreachable.
 func NewDeviceRemoteWithDefaults(
 	networkSpace *NetworkSpace,
 	byJwt string,
 	instanceId *Id,
 ) (*DeviceRemote, error) {
 	settings := defaultDeviceRpcSettings()
-	dialer := NewWebsocketDeviceRpcDialer(settings.Address, "", "", settings)
-	return newDeviceRemote(networkSpace, byJwt, instanceId, settings, dialer)
+	return newDeviceRemote(networkSpace, byJwt, instanceId, settings, nil)
 }
 
 // NewPlatformDeviceRemote creates a DeviceRemote that reaches a hosted
