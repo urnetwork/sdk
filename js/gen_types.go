@@ -225,6 +225,11 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarDropLineage{},
 		sdk.SidecarDrop{},
 		sdk.SidecarDrops{},
+		// Storage() (sidecar §18.5; owner decision 816): a migration with its repos and clashes, and a pairing
+		sdk.SidecarMigration{},
+		sdk.SidecarMigrationRepo{},
+		sdk.SidecarMigrationClash{},
+		sdk.SidecarPairing{},
 	}
 
 	for _, t := range types {
@@ -405,6 +410,10 @@ func goTypeToTypeScript(t reflect.Type) string {
 			return "SidecarDropLineage[]"
 		case "sdk.SidecarDropList":
 			return "SidecarDrop[]"
+		case "sdk.SidecarMigrationRepoList":
+			return "SidecarMigrationRepo[]"
+		case "sdk.SidecarMigrationClashList":
+			return "SidecarMigrationClash[]"
 		case "sdk.ExperimentAssignmentList":
 			// custom json: an object keyed by surface
 			return "Record<string, ExperimentAssignment>"

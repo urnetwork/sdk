@@ -1,0 +1,71 @@
+{
+  "threads": [
+    {
+      "thread": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2004",
+      "repo": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2001",
+      "messages": [
+        {
+          "thread": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2004",
+          "repo": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2001",
+          "id": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2101",
+          "seq": 1,
+          "kind": "message",
+          "from": "person",
+          "trust": "person",
+          "from_verified": true,
+          "to": "fix",
+          "subject": "status?",
+          "body": "How close is the upload fix?",
+          "created": "2026-12-15T09:10:00Z",
+          "taints": false
+        },
+        {
+          "thread": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2004",
+          "repo": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2001",
+          "id": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2102",
+          "seq": 2,
+          "kind": "reply",
+          "from": "fix",
+          "trust": "member_run",
+          "from_verified": true,
+          "to": "dana",
+          "body": "The retry loop races its own timer; a fix is up.",
+          "refs": [
+            {
+              "repo": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2001",
+              "path": "notes/upload-race.md",
+              "version": 3
+            }
+          ],
+          "created": "2026-12-15T09:12:00Z",
+          "taints": false
+        }
+      ],
+      "latest": "2026-12-15T09:12:00Z"
+    },
+    {
+      "thread": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2005",
+      "repo": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2002",
+      "closed": true,
+      "to_all": true,
+      "messages": [
+        {
+          "thread": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2005",
+          "repo": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2002",
+          "id": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2103",
+          "seq": 1,
+          "kind": "message",
+          "from": "person",
+          "trust": "person",
+          "from_verified": true,
+          "to": "*",
+          "subject": "Today",
+          "body": "Upload first, then the docs.",
+          "created": "2026-12-15T08:31:00Z",
+          "taints": false
+        }
+      ],
+      "latest": "2026-12-15T08:31:00Z"
+    }
+  ]
+}

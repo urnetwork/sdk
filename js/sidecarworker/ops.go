@@ -29,9 +29,8 @@
 //	enroll            code                                          bind the marked top-level client and report its admission
 //	admission_status  nothing                                       this browser's verified admission
 //
-// directory_view, config_view and drop_states are RS2's team console (§18.8's pages row, §23.4's M6): views only. There
-// is no operation that files a request, decides one, announces, withdraws or revokes, or dry-runs, signs or cancels a
-// drop, since a page Worker is read_only and admin_refused (§16.11's console row, D-SDK-29).
+// The console's directory_view, config_view and drop_states remain reads. The protected member
+// page also accepts the typed approval and browser-admission operations.
 //
 // A field an operation does not take must be empty. ids are uuid strings, versions decimal strings, names UTF-8 text
 // or, for bytes that are not UTF-8, base64 (plan-EVS1-ref-name-bytes). Each field's bound is WorkerSettings'.
@@ -41,7 +40,9 @@ package sidecarworker
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"strconv"
@@ -52,14 +53,24 @@ import (
 
 // The operations, as requests name them.
 const (
-	OperationList            = "list"
-	OperationReadView        = "read_view"
-	OperationRecordView      = "record_view"
-	OperationDirectoryView   = "directory_view"
-	OperationConfigView      = "config_view"
-	OperationSignOut         = "sign_out"
-	OperationEnroll          = "enroll"
-	OperationAdmissionStatus = "admission_status"
+	OperationList                    = "list"
+	OperationReadView                = "read_view"
+	OperationRecordView              = "record_view"
+	OperationDirectoryView           = "directory_view"
+	OperationConfigView              = "config_view"
+	OperationSignOut                 = "sign_out"
+	OperationEnroll                  = "enroll"
+	OperationAdmissionStatus         = "admission_status"
+	OperationApprovalsPending        = "approvals_pending"
+	OperationApprovalDecide          = "approval_decide"
+	OperationBrowserAdmissionPreview = "browser_admission_preview"
+	OperationBrowserAdmissionConfirm = "browser_admission_confirm"
+	// The browser's presence (sidecar's page_member_presence.go): its state, an enrollment on the person's
+	// confirmation, the browser's answer to a session's ceremony, and a session's cancel.
+	OperationPresenceStatus = "presence_status"
+	OperationPresenceEnroll = "presence_enroll"
+	OperationPresenceAnswer = "presence_answer"
+	OperationPresenceCancel = "presence_cancel"
 )
 
 // One request, as the frame passes it: an operation, the page's correlation id, and the operation's fields.
@@ -107,7 +118,23 @@ type Request struct {
 	// search_more's and search_cancel's search, as search's reply named it.
 	SearchId string `json:"search_id,omitempty"`
 	// search_policy's mode for all: background, wifi_charging, on_demand or never; empty restores the default.
-	Policy string `json:"policy,omitempty"`
+	Policy           string    `json:"policy,omitempty"`
+	ApprovalRevision string    `json:"approval_revision,omitempty"`
+	ApprovalId       string    `json:"approval_id,omitempty"`
+	Decision         string    `json:"decision,omitempty"`
+	Selected         []*uint32 `json:"selected,omitempty"`
+	Confirmation     string    `json:"confirmation,omitempty"`
+	SafetyNumber     string    `json:"safety_number,omitempty"`
+	TargetSidecarId  string    `json:"target_sidecar_id,omitempty"`
+	MemberDevice     *bool     `json:"member_device,omitempty"`
+	// presence_answer's and presence_cancel's session, as a step named it, and presence_answer's browser fields as
+	// base64, each bounded again by sidecar's PagePresenceSettings.
+	PresenceSessionId string `json:"presence_session_id,omitempty"`
+	CredentialId      []byte `json:"credential_id,omitempty"`
+	PublicKeySpki     []byte `json:"public_key_spki,omitempty"`
+	ClientDataJson    []byte `json:"client_data_json,omitempty"`
+	AuthenticatorData []byte `json:"authenticator_data,omitempty"`
+	Signature         []byte `json:"signature,omitempty"`
 }
 
 // A request from its JSON, refusing a field this package does not know.
@@ -176,7 +203,12 @@ type requestFields struct {
 	announcementId  *sidecar.Id
 	writerSidecarId *sidecar.Id
 	// search's (ops_search.go)
-	search *searchFields
+	search          *searchFields
+	approvalId      *sidecar.Id
+	selected        []uint32
+	targetSidecarId *sidecar.Id
+	// presence_answer's and presence_cancel's session id, in its canonical text
+	presenceSessionId string
 }
 
 // Which fields an operation takes, beyond Id and Operation.
@@ -200,10 +232,18 @@ type requestShape struct {
 	announcementId  bool
 	writerSidecarId bool
 	// search's (ops_search.go): its query fields, its page size, its search id and its policy
-	searchQuery    bool
-	searchPageSize bool
-	searchId       bool
-	searchPolicy   bool
+	searchQuery      bool
+	searchPageSize   bool
+	searchId         bool
+	searchPolicy     bool
+	approvalRevision bool
+	approvalDecision bool
+	browserAdmission bool
+	confirmation     bool
+	// presence_enroll's confirmation alone; presence_answer's and presence_cancel's session; presence_answer's fields
+	presenceConfirmation bool
+	presenceSession      bool
+	presenceAnswer       bool
 }
 
 // An optional id field: nil when empty, else the id it parses to.
@@ -233,7 +273,13 @@ func (self requestShape) fields(request *Request, settings *WorkerSettings) (*re
 		refuse(request.AnnouncementId != "", self.announcementId) || refuse(request.WriterSidecarId != "", self.writerSidecarId) ||
 		refuse(request.Scope != "" || request.SinceMs != "" || request.UntilMs != "" || request.Fuzzy || request.AllowMetered, self.searchQuery) ||
 		refuse(request.PageSize != "", self.searchPageSize) || refuse(request.SearchId != "", self.searchId) ||
-		refuse(request.Policy != "", self.searchPolicy) {
+		refuse(request.Policy != "", self.searchPolicy) || refuse(request.ApprovalRevision != "", self.approvalRevision) ||
+		refuse(request.ApprovalId != "" || request.Decision != "" || request.Selected != nil, self.approvalDecision) ||
+		refuse(request.TargetSidecarId != "" || request.MemberDevice != nil, self.browserAdmission) ||
+		refuse(request.Confirmation != "", self.confirmation || self.presenceConfirmation) ||
+		refuse(request.SafetyNumber != "", self.confirmation) || refuse(request.PresenceSessionId != "", self.presenceSession) ||
+		refuse(request.CredentialId != nil || request.PublicKeySpki != nil || request.ClientDataJson != nil ||
+			request.AuthenticatorData != nil || request.Signature != nil, self.presenceAnswer) {
 		return nil, errors.New("a field this operation does not take")
 	}
 	if self.repoId {
@@ -325,7 +371,60 @@ func (self requestShape) fields(request *Request, settings *WorkerSettings) (*re
 			return nil, err
 		}
 	}
+	if request.ApprovalRevision != "" && !pageApprovalDigestValid(request.ApprovalRevision) {
+		return nil, errors.New("invalid approval revision")
+	}
+	if self.confirmation && (!pageApprovalDigestValid(request.Confirmation) || len(request.SafetyNumber) > settings.RequestCodeMaxByteCount) {
+		return nil, errors.New("invalid approval confirmation")
+	}
+	if self.approvalDecision {
+		fields.approvalId, err = optionalRequestId(request.ApprovalId)
+		if err != nil || fields.approvalId == nil || *fields.approvalId == (sidecar.Id{}) {
+			return nil, errors.New("invalid approval id")
+		}
+		switch request.Decision {
+		case sidecar.SidecarDecisionApprove, sidecar.SidecarDecisionDeny, sidecar.SidecarDecisionRevoke:
+		default:
+			return nil, errors.New("invalid approval decision")
+		}
+		if request.Selected != nil {
+			fields.selected = make([]uint32, len(request.Selected))
+			for i, index := range request.Selected {
+				if index == nil {
+					return nil, errors.New("a selected event needs an explicit index")
+				}
+				fields.selected[i] = *index
+			}
+		}
+	}
+	if self.browserAdmission {
+		fields.targetSidecarId, err = optionalRequestId(request.TargetSidecarId)
+		if err != nil || fields.targetSidecarId == nil || *fields.targetSidecarId == (sidecar.Id{}) || request.MemberDevice == nil {
+			return nil, errors.New("invalid browser admission target")
+		}
+	}
+	if self.presenceConfirmation && !pageApprovalDigestValid(request.Confirmation) {
+		return nil, errors.New("invalid presence confirmation")
+	}
+	if self.presenceSession {
+		sessionId, err := sidecar.ParseId(request.PresenceSessionId)
+		if err != nil || sessionId == (sidecar.Id{}) || sessionId.String() != request.PresenceSessionId {
+			return nil, errors.New("invalid presence session")
+		}
+		fields.presenceSessionId = request.PresenceSessionId
+	}
+	if self.presenceAnswer && (len(request.CredentialId) == 0 || len(request.ClientDataJson) == 0) {
+		return nil, errors.New("a presence answer names its credential and client data")
+	}
 	return fields, nil
+}
+
+func pageApprovalDigestValid(value string) bool {
+	if len(value) != hex.EncodedLen(sha256.Size) {
+		return false
+	}
+	_, err := hex.DecodeString(value)
+	return err == nil
 }
 
 // Whether s is printable ASCII, with no space.
@@ -365,7 +464,7 @@ func (self *workerOperation) fields(request *Request, settings *WorkerSettings) 
 	return fields, nil
 }
 
-// Every operation by name. Nothing here signs but sign_out, through Logout.
+// The browser's original operations by name, including those used by the read-only console.
 var workerOperations = map[string]*workerOperation{
 	OperationList: {
 		shape: requestShape{repoId: true, ref: true, path: true},
@@ -427,6 +526,101 @@ var workerOperations = map[string]*workerOperation{
 		shape: requestShape{repoId: true, ref: true},
 		run:   runDropStates,
 	},
+}
+
+// The protected member page uses the core's typed approval channel.
+var pageApprovalOperations = map[string]*workerOperation{
+	OperationApprovalsPending: {
+		shape: requestShape{approvalRevision: true},
+		run:   runPageApprovalOperation,
+	},
+	OperationApprovalDecide: {
+		shape: requestShape{approvalDecision: true, confirmation: true},
+		run:   runPageApprovalOperation,
+	},
+	OperationBrowserAdmissionPreview: {
+		shape: requestShape{browserAdmission: true},
+		run:   runPageApprovalOperation,
+	},
+	OperationBrowserAdmissionConfirm: {
+		shape: requestShape{browserAdmission: true, confirmation: true},
+		run:   runPageApprovalOperation,
+	},
+	OperationPresenceStatus: {
+		run: runPageApprovalOperation,
+	},
+	OperationPresenceEnroll: {
+		shape: requestShape{presenceConfirmation: true},
+		run:   runPageApprovalOperation,
+	},
+	OperationPresenceAnswer: {
+		shape: requestShape{presenceSession: true, presenceAnswer: true},
+		run:   runPageApprovalOperation,
+	},
+	OperationPresenceCancel: {
+		shape: requestShape{presenceSession: true},
+		run:   runPageApprovalOperation,
+	},
+}
+
+func runPageApprovalOperation(worker *Worker, ctx context.Context, request *Request, fields *requestFields, _ *workerStep) *Reply {
+	if worker.args.PageApprovals == nil || worker.args.Ephemeral {
+		return refusalReply(request.Id, CodeUnavailable)
+	}
+	channel, err := worker.args.PageApprovals()
+	if err != nil {
+		return pageApprovalRefusal(request.Id, err)
+	}
+	reply := &Reply{Id: request.Id, Ok: true}
+	switch request.Operation {
+	case OperationApprovalsPending:
+		reply.Approvals, err = channel.Pending(ctx, request.ApprovalRevision)
+	case OperationApprovalDecide:
+		// a card that takes this device's presence answers its session's first ceremony
+		reply.PresenceStep, err = channel.DecideWithPresence(ctx, sidecar.PageApprovalDecision{ApprovalId: *fields.approvalId,
+			Decision: request.Decision, Confirmation: request.Confirmation, SafetyNumber: request.SafetyNumber, Selected: fields.selected})
+	case OperationBrowserAdmissionPreview:
+		reply.BrowserAdmission, err = channel.PreviewBrowserAdmission(ctx, *fields.targetSidecarId, *request.MemberDevice)
+	case OperationBrowserAdmissionConfirm:
+		reply.PresenceStep, err = channel.ConfirmBrowserAdmissionWithPresence(ctx, *fields.targetSidecarId, *request.MemberDevice,
+			request.SafetyNumber, request.Confirmation)
+	case OperationPresenceStatus:
+		reply.Presence, err = channel.PresenceStatus(ctx)
+	case OperationPresenceEnroll:
+		reply.PresenceStep, err = channel.EnrollPresence(ctx, request.Confirmation)
+	case OperationPresenceAnswer:
+		reply.PresenceStep, err = channel.AnswerPresence(ctx, fields.presenceSessionId, sidecar.PagePresenceAnswer{
+			CredentialId: request.CredentialId, PublicKeySpki: request.PublicKeySpki, ClientDataJson: request.ClientDataJson,
+			AuthenticatorData: request.AuthenticatorData, Signature: request.Signature})
+	case OperationPresenceCancel:
+		err = channel.CancelPresence(ctx, fields.presenceSessionId)
+	}
+	if errors.Is(err, sidecar.ErrSidecarActPending) {
+		reply.DecisionPending = true
+	} else if err != nil {
+		return pageApprovalRefusal(request.Id, err)
+	}
+	return reply
+}
+
+func pageApprovalRefusal(id string, err error) *Reply {
+	switch {
+	case errors.Is(err, sidecar.ErrSidecarApprovalUnknown), errors.Is(err, sidecar.ErrPagePresenceSession):
+		return refusalReply(id, CodeNotFound)
+	case errors.Is(err, sidecar.ErrPagePresenceBusy), errors.Is(err, sidecar.ErrPagePresenceAnswer),
+		errors.Is(err, sidecar.ErrApprovalOwnRequest):
+		return refusalReply(id, CodeRefused)
+	case errors.Is(err, sidecar.ErrSidecarApprovalDecision), errors.Is(err, sidecar.ErrBrowserAdmissionConfirmation),
+		errors.Is(err, sidecar.ErrApprovalSelected):
+		return refusalReply(id, CodeInvalid)
+	case errors.Is(err, sidecar.ErrSidecarApprovalNotEligible), errors.Is(err, sidecar.ErrSidecarApprovalAuthority),
+		errors.Is(err, sidecar.ErrSidecarActPresence):
+		return refusalReply(id, CodeRefused)
+	case errors.Is(err, sidecar.ErrSidecarActNoAuthority), errors.Is(err, sidecar.ErrEvsNoConfig):
+		return refusalReply(id, CodeUnavailable)
+	default:
+		return refusalReply(id, codeOf(err))
+	}
 }
 
 // A directory's children (§11.7's name row), each name checked against its token by List.

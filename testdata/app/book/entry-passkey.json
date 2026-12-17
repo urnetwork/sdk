@@ -1,0 +1,24 @@
+{
+  "ok": true,
+  "entry": {
+    "entry_id": "21000000-0000-0000-0000-000000000000",
+    "address": "shop@otter-4821.net.example",
+    "title": "shop.example",
+    "username": "shop@otter-4821.net.example",
+    "password": "a synthetic password",
+    "urls": [
+      "https://shop.example/login"
+    ],
+    "notes": "a synthetic note",
+    "has_totp": true,
+    "created_millis": 1100,
+    "state": "live",
+    "passkey": {
+      "credential_id": "YQAAAAAAAAAAAAAAAAAAAA",
+      "rp_id": "shop.example",
+      "user_handle": "c3ludGhldGljIHVzZXIgaGFuZGxl",
+      "user_name": "shopper",
+      "created_millis": 1794312000000
+    }
+  }
+}

@@ -22,6 +22,10 @@ func newPageSettings() *sidecar.SidecarSettings {
 	return sidecar.DefaultSidecarSettings()
 }
 
+// Nothing: this leg runs no compute (the root's sidecar_compute_leg.go), so it reaches no broker.
+func applyPageComputeUrl(settings *sidecar.SidecarSettings, computeUrl string) {
+}
+
 // The network's Sidecar on host, this leg's, behind no TLS group gate: ur.io's page Worker reads the browser's TLS
 // group on the sidecar_page leg (leg_page_js.go), and the extension's Worker, Later, reads none yet.
 func newPageSidecar(ctx context.Context, host sidecar.SidecarHost, settings *sidecar.SidecarSettings) (*sidecar.Sidecar, *sidecarworker.TlsGroupGate, error) {

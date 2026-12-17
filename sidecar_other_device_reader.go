@@ -1,0 +1,345 @@
+//go:build !ios_extension && !sidecar_http && !js
+
+package sdk
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"math"
+	"time"
+
+	"github.com/urnetwork/sidecar"
+)
+
+var errSidecarOtherDeviceUnavailable = errors.New("the opening member's device review is unavailable")
+
+// SidecarOtherDeviceReader owns one local app opening and Core enrollment.
+// Closing it retires its inventory and every preview from that opening.
+type SidecarOtherDeviceReader struct {
+	signIn      *sidecarDisclosureSignIn
+	getEpoch    uint64
+	post        apiHttpPostInstallation
+	scope       *sidecar.MemberDeviceScope
+	ctx         context.Context
+	stop        context.CancelFunc
+	readTimeout time.Duration
+	// how often watch samples for a permanent change (sidecarApprovalsSettings.OtherDeviceWatchInterval)
+	watchInterval time.Duration
+}
+
+// OpenOtherDeviceReader opens a local Settings reader on the app's opening Api
+// and the exact network, member and sidecar the app expects.
+func (self *Sidecar) OpenOtherDeviceReader(api *Api, expectedNetworkId, expectedMemberId, expectedSidecarId string) (*SidecarOtherDeviceReader, error) {
+	return traceWithReturnError(func() (*SidecarOtherDeviceReader, error) {
+		networkId, networkErr := sidecar.ParseId(expectedNetworkId)
+		memberId, memberErr := sidecar.ParseId(expectedMemberId)
+		sidecarId, sidecarErr := sidecar.ParseId(expectedSidecarId)
+		if networkErr != nil || memberErr != nil || sidecarErr != nil ||
+			networkId == (sidecar.Id{}) || memberId == (sidecar.Id{}) || sidecarId == (sidecar.Id{}) ||
+			!self.stateLock.TryLock() {
+			return nil, errSidecarOtherDeviceUnavailable
+		}
+		local, settings, closed := self.local, self.approvalsSettings, self.closed
+		self.stateLock.Unlock()
+		if closed || local == nil {
+			return nil, errSidecarOtherDeviceUnavailable
+		}
+		signIn := captureSidecarDisclosureSignIn(self, local, api, networkId, memberId)
+		if signIn == nil {
+			return nil, errSidecarOtherDeviceUnavailable
+		}
+		if settings == nil {
+			settings = defaultSidecarApprovalsSettings()
+		}
+		// an unwatched reader could not end while its review is idle
+		if settings.OtherDeviceWatchInterval <= 0 {
+			return nil, errSidecarOtherDeviceUnavailable
+		}
+		reader := &SidecarOtherDeviceReader{signIn: signIn, readTimeout: settings.ReadTimeout, watchInterval: settings.OtherDeviceWatchInterval}
+		if err := signIn.withCurrent(func() error {
+			reader.getEpoch = api.httpGetRawGeneration
+			reader.post = api.captureHttpPostInstallationWithLock()
+			return nil
+		}); err != nil {
+			return nil, errSidecarOtherDeviceUnavailable
+		}
+		reader.start()
+		ctx, cancel := context.WithTimeout(reader.ctx, reader.readTimeout)
+		defer cancel()
+		scope, err := local.CaptureMemberDeviceScope(ctx, networkId, memberId, sidecarId)
+		if err != nil || ctx.Err() != nil || !reader.publish(func() bool { return !scope.Retired() }) {
+			reader.Close()
+			return nil, errSidecarOtherDeviceUnavailable
+		}
+		reader.scope = scope
+		go reader.watch()
+		return reader, nil
+	})
+}
+
+func (self *SidecarOtherDeviceReader) start() {
+	ctx, stopSignIn := self.signIn.callContext()
+	self.ctx = ctx
+	stopStore := func() bool { return false }
+	if store := self.signIn.store; store != nil {
+		stopStore = context.AfterFunc(store.ctx, stopSignIn)
+		if store.ctx.Err() != nil {
+			stopSignIn()
+		}
+	}
+	self.stop = func() {
+		stopStore()
+		stopSignIn()
+	}
+}
+
+// Close ends this opening. A new review needs a fresh reader.
+func (self *SidecarOtherDeviceReader) Close() {
+	if self != nil && self.stop != nil {
+		self.stop()
+	}
+}
+
+// SidecarOtherDeviceInvalidationListener observes the permanent end of a reader.
+// The notification can arrive on a Go thread.
+type SidecarOtherDeviceInvalidationListener interface {
+	OtherDeviceReaderInvalidated()
+}
+
+// AddInvalidationListener fires once, including for an already ended reader.
+func (self *SidecarOtherDeviceReader) AddInvalidationListener(listener SidecarOtherDeviceInvalidationListener) Sub {
+	if listener == nil {
+		return newSub(func() {})
+	}
+	var ctx context.Context
+	if self == nil || self.ctx == nil {
+		ended, cancel := context.WithCancel(context.Background())
+		cancel()
+		ctx = ended
+	} else {
+		ctx = self.ctx
+	}
+	stop := context.AfterFunc(ctx, func() { trace(listener.OtherDeviceReaderInvalidated) })
+	return newSub(func() { stop() })
+}
+
+func (self *SidecarOtherDeviceReader) watch() {
+	defer self.Close()
+	tick := time.NewTicker(self.watchInterval)
+	defer tick.Stop()
+	for {
+		select {
+		case <-self.ctx.Done():
+			return
+		case <-tick.C:
+			if !self.IsActive() {
+				return
+			}
+		}
+	}
+}
+
+// IsActive checks for a permanent change of the app or enrolled actor. A reader
+// can remain active while its verified source is temporarily unavailable.
+func (self *SidecarOtherDeviceReader) IsActive() bool {
+	if self == nil || self.ctx == nil || self.ctx.Err() != nil {
+		return false
+	}
+	if self.signInEnded() || self.scope.Retired() {
+		self.Close()
+		return false
+	}
+	return self.ctx.Err() == nil
+}
+
+// Samples permanent sign-in and installation changes. The publication guard
+// separately refuses any read that overlaps an occupied proof lock.
+func (self *SidecarOtherDeviceReader) signInEnded() bool {
+	signIn := self.signIn
+	api := signIn.api
+	if !api.authMutationLock.TryLock() {
+		return false
+	}
+	defer api.authMutationLock.Unlock()
+	if store := signIn.store; store != nil && store.authStateLock.TryLock() {
+		ended := !store.networkCredentialStampCurrentWithLock(signIn.storeStamp)
+		store.authStateLock.Unlock()
+		if ended {
+			return true
+		}
+	}
+	if api.mutex.TryLock() {
+		ended := api.networkByJwtGeneration != signIn.networkEpoch || api.deviceAuthGeneration != signIn.deviceEpoch ||
+			api.networkByJwtStore != signIn.store || sha256.Sum256([]byte(api.networkByJwt)) != signIn.credentialHash ||
+			!self.transportCurrentWithLock()
+		api.mutex.Unlock()
+		if ended {
+			return true
+		}
+	}
+	owner := signIn.owner
+	if !owner.stateLock.TryLock() {
+		return false
+	}
+	defer owner.stateLock.Unlock()
+	return !signIn.sidecarCurrentWithLock()
+}
+
+func (self *SidecarOtherDeviceReader) transportCurrentWithLock() bool {
+	api := self.signIn.api
+	return api.httpGetRawGeneration == self.getEpoch && api.httpPostInstallationCurrentWithLock(self.post)
+}
+
+// Checks the opening sign-in and transports through the Core publication barrier.
+func (self *SidecarOtherDeviceReader) publish(coreCurrent func() bool) bool {
+	return self.signIn.withCurrent(func() error {
+		if self.ctx.Err() != nil || !self.transportCurrentWithLock() || !coreCurrent() {
+			return errSidecarOtherDeviceUnavailable
+		}
+		return self.ctx.Err()
+	}) == nil
+}
+
+// GetActingSidecarId identifies the current-device marker in this opening.
+func (self *SidecarOtherDeviceReader) GetActingSidecarId() *Id {
+	if self == nil || self.scope == nil {
+		return nil
+	}
+	return sidecarIdOfValue(self.scope.ActingSidecarId())
+}
+
+// SidecarOtherDeviceInventory is the opaque provenance of this opening's device
+// list, including when only the current device is present.
+type SidecarOtherDeviceInventory struct {
+	reader    *SidecarOtherDeviceReader
+	inventory *sidecar.MemberDeviceInventory
+}
+
+// GetDevices reads the current member's verified inventory on the caller's thread.
+func (self *SidecarOtherDeviceReader) GetDevices() (*SidecarOtherDeviceInventory, error) {
+	return traceWithReturnError(func() (*SidecarOtherDeviceInventory, error) {
+		if !self.IsActive() || !self.publish(func() bool { return true }) {
+			return nil, errSidecarOtherDeviceUnavailable
+		}
+		ctx, cancel := context.WithTimeout(self.ctx, self.readTimeout)
+		defer cancel()
+		inventory, err := self.scope.Devices(ctx)
+		if err != nil || ctx.Err() != nil || !self.publish(inventory.Current) {
+			return nil, errSidecarOtherDeviceUnavailable
+		}
+		return &SidecarOtherDeviceInventory{reader: self, inventory: inventory}, nil
+	})
+}
+
+// GetDevices projects the captured inventory if its source is still current.
+func (self *SidecarOtherDeviceInventory) GetDevices() (*SidecarDeviceList, error) {
+	return traceWithReturnError(func() (*SidecarDeviceList, error) {
+		if self == nil || self.inventory == nil {
+			return nil, errSidecarOtherDeviceUnavailable
+		}
+		list := NewSidecarDeviceList()
+		for _, row := range self.inventory.Devices() {
+			list.Add(&SidecarDevice{
+				SidecarId:        sidecarIdOfValue(row.SidecarId),
+				Name:             row.Name,
+				This:             row.This,
+				ReadOnly:         row.ReadOnly,
+				Ephemeral:        row.Ephemeral,
+				State:            row.State,
+				AdmittedMillis:   sidecarMillisOf(row.AdmittedAt),
+				LastChangeMillis: sidecarMillisOf(row.LastChange),
+			})
+		}
+		if !self.reader.publish(self.inventory.Current) {
+			return nil, errSidecarOtherDeviceUnavailable
+		}
+		return list, nil
+	})
+}
+
+// SidecarOtherDeviceReview owns the exact native preview, its acting enrollment
+// and the target admission. Keep this handle with the plan displayed to the user.
+type SidecarOtherDeviceReview struct {
+	reader *SidecarOtherDeviceReader
+	review *sidecar.MemberDeviceReview
+}
+
+// PreviewRevokeDevice reads a plan or a typed refusal for the selected offer.
+func (self *SidecarOtherDeviceReader) PreviewRevokeDevice(inventory *SidecarOtherDeviceInventory, targetId *Id,
+	reason string, lostAtMillis, sinceN int64) (*SidecarOtherDeviceReview, error) {
+	return traceWithReturnError(func() (*SidecarOtherDeviceReview, error) {
+		if inventory == nil || inventory.reader != self || targetId == nil || targetId.id == ([16]byte{}) ||
+			lostAtMillis < 0 || sinceN < 0 {
+			return nil, errSidecarApprovalsArgument
+		}
+		if !self.IsActive() || !self.publish(func() bool { return true }) {
+			return nil, errSidecarOtherDeviceUnavailable
+		}
+		ctx, cancel := context.WithTimeout(self.ctx, self.readTimeout)
+		defer cancel()
+		lostAt := time.Time{}
+		if lostAtMillis != 0 {
+			lostAt = time.UnixMilli(lostAtMillis)
+		}
+		review, err := inventory.inventory.PreviewRevoke(ctx, sidecar.Id(targetId.id), reason, lostAt, uint64(sinceN))
+		if err != nil || ctx.Err() != nil || !self.publish(review.Current) {
+			return nil, errSidecarOtherDeviceUnavailable
+		}
+		return &SidecarOtherDeviceReview{reader: self, review: review}, nil
+	})
+}
+
+// GetPlan returns the exact plan or typed refusal when its read can still be
+// published. Its fields are copies of the original native review.
+func (self *SidecarOtherDeviceReview) GetPlan() (*SidecarRevokePlan, error) {
+	return traceWithReturnError(func() (*SidecarRevokePlan, error) {
+		if self == nil || self.review == nil {
+			return nil, errSidecarOtherDeviceUnavailable
+		}
+		plan, err := self.review.Plan()
+		if errors.Is(err, sidecar.ErrMemberDeviceScopeUnavailable) {
+			return nil, errSidecarOtherDeviceUnavailable
+		}
+		var answer *SidecarRevokePlan
+		if err != nil {
+			answer = sidecarRevokeRefusalOf(err)
+			if answer.ParksSelfPosition < 0 {
+				return nil, errSidecarOtherDeviceUnavailable
+			}
+		} else {
+			answer = sidecarOtherDevicePlanOf(plan)
+		}
+		if answer == nil || !self.reader.publish(self.review.Current) {
+			return nil, errSidecarOtherDeviceUnavailable
+		}
+		return answer, nil
+	})
+}
+
+func sidecarOtherDevicePlanOf(plan *sidecar.DeviceRevokePlan) *SidecarRevokePlan {
+	if plan.SinceN > math.MaxInt64 || plan.Signatures > math.MaxInt32 {
+		return nil
+	}
+	bound := &SidecarRevokePlan{
+		PlanId:      sidecarIdOfValue(plan.PlanId),
+		SidecarId:   sidecarIdOfValue(plan.SidecarId),
+		Name:        plan.Name,
+		Reason:      plan.Reason,
+		SinceN:      int64(plan.SinceN),
+		SinceMillis: sidecarMillisOf(plan.SinceTime),
+		Items:       NewSidecarRevokeItemList(),
+		Signatures:  int32(plan.Signatures),
+		Presence:    plan.Presence,
+	}
+	for _, item := range plan.Items {
+		if item.Position > math.MaxInt64 {
+			return nil
+		}
+		bound.Items.Add(&SidecarRevokeItem{
+			Effect: item.Effect, Kind: item.Kind, Name: item.Name,
+			Id: item.Id, Position: int64(item.Position),
+		})
+	}
+	return bound
+}

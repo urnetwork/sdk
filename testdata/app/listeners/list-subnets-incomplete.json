@@ -1,0 +1,111 @@
+{
+  "v": 1,
+  "disclosure": "acknowledged",
+  "disclosure_version": 2,
+  "lists": "all",
+  "devices": [
+    {
+      "sidecar": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b3001",
+      "name": "phone",
+      "private_name": "phone.acme.example",
+      "address": "100.64.0.2",
+      "whose": "this_device",
+      "online": true,
+      "updated": "",
+      "withheld": null,
+      "badge": "waiting",
+      "truncated": false,
+      "entries": []
+    },
+    {
+      "sidecar": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b3002",
+      "name": "laptop",
+      "private_name": "laptop.acme.example",
+      "address": "100.64.0.3",
+      "whose": "own",
+      "online": true,
+      "updated": "2026-12-15T09:25Z",
+      "withheld": null,
+      "badge": "not_from_here",
+      "truncated": false,
+      "entries": [
+        {
+          "kind": "socket",
+          "proto": "tcp",
+          "port": 3000,
+          "address": "100.64.0.3:3000",
+          "private_name": "laptop.acme.example:3000",
+          "desc": "Vite dev server",
+          "desc_by": "program",
+          "badge": "not_from_here",
+          "openable": true,
+          "open_url": "http://100.64.0.3:3000"
+        },
+        {
+          "kind": "forward",
+          "proto": "tcp",
+          "port": 8443,
+          "to": "nas:443",
+          "until": "2026-12-15T15:30Z",
+          "badge": "not_from_here",
+          "openable": true
+        },
+        {
+          "kind": "tls",
+          "proto": "tcp",
+          "port": 443,
+          "address": "docs.acme.example:443",
+          "name": "docs",
+          "desc": "Team docs",
+          "desc_by": "label",
+          "audience": "members",
+          "badge": "blocked",
+          "openable": true,
+          "open_url": "https://docs.acme.example:443"
+        }
+      ]
+    },
+    {
+      "sidecar": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b3005",
+      "name": "tablet",
+      "private_name": "tablet.acme.example",
+      "address": "100.64.0.6",
+      "whose": "own",
+      "online": false,
+      "updated": "",
+      "withheld": null,
+      "badge": "",
+      "truncated": false,
+      "suspended": true,
+      "entries": []
+    },
+    {
+      "sidecar": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b3003",
+      "name": "priya-desktop",
+      "private_name": "priya-desktop.acme.example",
+      "address": "100.64.0.4",
+      "whose": "member",
+      "online": true,
+      "updated": "2026-12-15T09:20Z",
+      "withheld": "disclosure",
+      "badge": "waiting",
+      "waiting": "disclosure",
+      "truncated": false,
+      "entries": []
+    },
+    {
+      "sidecar": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b3004",
+      "name": "build-box",
+      "private_name": "build-box.acme.example",
+      "address": "100.64.0.5",
+      "whose": "tagged",
+      "online": false,
+      "updated": "",
+      "withheld": null,
+      "badge": "waiting",
+      "truncated": false,
+      "entries": []
+    }
+  ],
+  "subnets_incomplete": true
+}

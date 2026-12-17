@@ -46,7 +46,9 @@
 // The screens that bind it are the calendar settings and the add sheet (DESIGN-UI.md's B18, events added to the linked
 // calendar).
 //
-// Connect is MAILCAL-M13-12's, not built yet; List, the person's events, is sidecar_calendar_list.go's (MAILCAL-M13-10).
+// Connect, a google or microsoft calendar's connection made or given the calendar feature by CONN's flow, is
+// sidecar_calendar_connect.go's (MAILCAL-M13-12); List, the person's events, is sidecar_calendar_list.go's
+// (MAILCAL-M13-10).
 // Calendar writes ship with no Undo (the owner's S-REACH-9, QD-1662): the person fixes a mistake in their calendar app.
 // Nothing here runs in the VPN extension. Safe for concurrent use.
 
@@ -98,11 +100,13 @@ type SidecarCalendar struct {
 	args *sidecarComputeArgs
 	// the native refresh for the member and generation its listeners admitted
 	linkListeners *sidecarCalendarLinksListeners
+	// the Sidecar, whose Connections Connect runs CONN's flow through; nil in a test's wrapper
+	owner *Sidecar
 }
 
-// The wrapper over args. It runs under the Sidecar's stateLock, so it only builds.
-func newSidecarCalendar(args *sidecarComputeArgs) *SidecarCalendar {
-	return &SidecarCalendar{args: args, linkListeners: newSidecarCalendarLinksListeners()}
+// The wrapper over args, for owner. It runs under the Sidecar's stateLock, so it only builds.
+func newSidecarCalendar(args *sidecarComputeArgs, owner *Sidecar) *SidecarCalendar {
+	return &SidecarCalendar{args: args, linkListeners: newSidecarCalendarLinksListeners(), owner: owner}
 }
 
 // A refusal answered with a code, for the methods that answer no JSON: its text names the code alone.

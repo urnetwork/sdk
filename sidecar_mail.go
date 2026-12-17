@@ -113,7 +113,8 @@ const (
 	sidecarMailCodeNotConsented = "MAIL_NOT_CONSENTED"
 	// This device's member has no mailbox, or the network has no mailcfg: mail is not enabled.
 	sidecarMailCodeNoMailbox = "MAIL_NO_MAILBOX"
-	// The address is another's already, or a burner's use made and burned its burner since.
+	// The address is another's already, a burner's use made and burned its burner since, or a category's address was
+	// rotated already, so only its current one rotates (§15.9's Rotation).
 	sidecarMailCodeTaken = "MAIL_TAKEN"
 	// The selected group no longer stands at the address.
 	sidecarMailCodeGroupChanged = "group_changed"
@@ -246,6 +247,12 @@ type sidecarMailBackend interface {
 	// the send a send_id names, each per recipient domain.
 	checkSend(ctx context.Context, draft *SidecarDraft) (*sidecar.SmtpSendCheck, error)
 	sendResult(ctx context.Context, sendId sidecar.Id) (*sidecar.SmtpSendResult, error)
+}
+
+// A backend that rotates a category's address (§15.9's Rotation; sidecar_mail_burner.go): both of this sdk's do, and a
+// test's that does not answers the book's RotateAddress as not landed.
+type sidecarMailRotateBackend interface {
+	rotateBurner(ctx context.Context, address string, stopNow bool) (*sidecarMailBurnerRotated, error)
 }
 
 // The book's private inbox preferences on backends that provide them.
@@ -387,7 +394,8 @@ func sidecarMailCodeOf(err error) string {
 		return sidecarMailCodeNotConsented
 	case errors.Is(err, sidecar.ErrMailNoMailbox), errors.Is(err, sidecar.ErrMailNoConfig):
 		return sidecarMailCodeNoMailbox
-	case errors.Is(err, sidecar.ErrMailConfigAddressTaken), errors.Is(err, sidecar.ErrMailConfigBurned):
+	case errors.Is(err, sidecar.ErrMailConfigAddressTaken), errors.Is(err, sidecar.ErrMailConfigBurned),
+		errors.Is(err, sidecar.ErrMailConfigRotated):
 		return sidecarMailCodeTaken
 	case errors.Is(err, sidecar.ErrMailClientInvalid), errors.Is(err, sidecar.ErrMailVaultEntryInvalid),
 		errors.Is(err, sidecar.ErrMailVaultEntryAbsent), errors.Is(err, sidecar.ErrMailVaultEntryDeleted),
@@ -443,6 +451,7 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 		{sidecar.ErrMailNoConfig, sidecarMailCodeNoMailbox},
 		{sidecar.ErrMailConfigAddressTaken, sidecarMailCodeTaken},
 		{sidecar.ErrMailConfigBurned, sidecarMailCodeTaken},
+		{sidecar.ErrMailConfigRotated, sidecarMailCodeTaken},
 		{sidecar.ErrMailSendUnknown, sidecarMailCodeInvalid},
 		{sidecar.ErrMailSendInvalid, sidecarMailCodeInvalid},
 		{sidecar.ErrMailClientInvalid, sidecarMailCodeInvalid},

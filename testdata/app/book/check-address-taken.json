@@ -1,0 +1,6 @@
+{
+  "ok": true,
+  "address": "sam@net.example",
+  "available": false,
+  "reason": "taken"
+}

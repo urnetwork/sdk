@@ -1,0 +1,15 @@
+{
+  "state": {
+    "v": 1,
+    "open": true,
+    "reason": "",
+    "reached": true,
+    "reached_at_ms": 1794312000000
+  },
+  "settings": {
+    "agents": true,
+    "agent_logs": false,
+    "network_agents": true,
+    "network_logs": false
+  }
+}

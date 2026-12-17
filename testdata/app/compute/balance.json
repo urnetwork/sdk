@@ -1,0 +1,32 @@
+{
+  "available_nano_usd": 4500000000,
+  "held_nano_usd": 500000000,
+  "balance_nano_usd": 5000000000,
+  "promo_nano_usd": 0,
+  "state": "active",
+  "version": 7,
+  "auto_renew": {
+    "threshold": {
+      "on": true,
+      "below_nano_usd": 1000000000,
+      "pack_credits": 10,
+      "month_limit_nano_usd": 50000000000,
+      "off_reason": "",
+      "payer_member_id": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1e02",
+      "top_ups_today": 1,
+      "failures_today": 0,
+      "month_nano_usd": 10000000000
+    },
+    "monthly": {
+      "on": false,
+      "credits": 0,
+      "market": 3,
+      "payer_member_id": null
+    }
+  },
+  "may_buy": false,
+  "sales_open": true,
+  "at_risk_enclave_ids": [],
+  "indexer_days_left": 12,
+  "update_time": "2026-11-25T12:00:00Z"
+}

@@ -1,0 +1,5 @@
+{
+  "ok": false,
+  "code": "MAIL_TAKEN",
+  "message": "mail config: the address is taken"
+}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/urnetwork/sdk/js/sidecarworker"
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
 // Unlocking a fresh instance wakes the core's asynchronous lifecycle. Wait for that
@@ -71,6 +72,11 @@ func (self *pageNetwork) enroll(ctx context.Context, code string) error {
 func (self *pageNetwork) admission() *sidecarworker.AdmissionView {
 	status := self.local.Status()
 	view := &sidecarworker.AdmissionView{State: "unenrolled"}
+	if self.memberDevice {
+		view.RequestedMode = sidecar.BrowserAdmissionMemberPage
+	} else if !self.ephemeral {
+		view.RequestedMode = sidecar.BrowserAdmissionPage
+	}
 	switch {
 	case status.State == sidecar.SidecarStateRevoked, status.State == sidecar.SidecarStateLocked:
 		view.State = string(status.State)
@@ -89,6 +95,11 @@ func (self *pageNetwork) admission() *sidecarworker.AdmissionView {
 			state := client.State()
 			if own := self.admittedMember(state); own != nil && !self.ephemeral {
 				view.State = "admitted"
+				if own.Row.GetCapabilities()&uint32(bridge.SidecarCapability_SIDECAR_CAPABILITY_READ_ONLY) != 0 {
+					view.Mode = sidecar.BrowserAdmissionPage
+				} else {
+					view.Mode = sidecar.BrowserAdmissionMemberPage
+				}
 				auth := sidecar.NewRecordAuthView(state)
 				if vault, found := auth.Vault(own.MemberId); found && auth.Consented(vault, identity.SidecarId) && auth.Reads(vault, identity.SidecarId) {
 					view.VaultId = vault.String()

@@ -1,0 +1,21 @@
+{
+  "ok": true,
+  "codes": [
+    {
+      "code": "418207",
+      "source": "vault",
+      "entry_id": "21000000-0000-0000-0000-000000000000",
+      "time_millis": 1794312000000,
+      "expires_millis": 1794312030000
+    },
+    {
+      "code": "482913",
+      "source": "mail",
+      "address": "sam@net.example",
+      "message_id": "4d010000-0000-0000-0000-000000000000",
+      "month": 202611,
+      "time_millis": 1794312000010,
+      "expires_millis": 1794312600010
+    }
+  ]
+}

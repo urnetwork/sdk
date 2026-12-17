@@ -90,15 +90,19 @@ type sidecarApprovalsSettings struct {
 	// How many decided approval ids a SidecarApprovals remembers, to refuse a second Decide while the core may still
 	// list the item: 1,024, the oldest forgotten first.
 	DecidedMaxCount int
+	// How often an open other-device reader samples its sign-in and enrolled actor for a permanent change, so its
+	// invalidation reaches an idle review: 250 ms.
+	OtherDeviceWatchInterval time.Duration
 }
 
 // The defaults, a fresh value each call.
 func defaultSidecarApprovalsSettings() *sidecarApprovalsSettings {
 	return &sidecarApprovalsSettings{
-		CallTimeout:            2 * time.Minute,
-		ReadTimeout:            10 * time.Second,
-		PendingRefreshInterval: 60 * time.Second,
-		DecidedMaxCount:        1024,
+		CallTimeout:              2 * time.Minute,
+		ReadTimeout:              10 * time.Second,
+		PendingRefreshInterval:   60 * time.Second,
+		DecidedMaxCount:          1024,
+		OtherDeviceWatchInterval: 250 * time.Millisecond,
 	}
 }
 

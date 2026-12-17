@@ -1,0 +1,26 @@
+{
+  "result": {
+    "outcome": "queued",
+    "client_ref": "03030303030303030303030303030303",
+    "entry": "100171",
+    "manifest": {
+      "events": 2,
+      "first": 1794311990000,
+      "last": 1794312000000,
+      "bytes": 512,
+      "sha256": "WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo=",
+      "codes": [
+        {
+          "component": "app",
+          "code": "started",
+          "count": 1
+        },
+        {
+          "component": "vpn",
+          "code": "tunnel_down",
+          "count": 1
+        }
+      ]
+    }
+  }
+}

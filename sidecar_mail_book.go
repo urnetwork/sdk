@@ -16,7 +16,11 @@
 //	                         members and whether this device manages it; the member's preferences on addresses
 //	                         and groups; the categories, this member's burners each
 //	                         with its state and the vault entries under its label; the vault entries of no burner; the
-//	                         network's people; and the parts that could not be read, each with its MAIL_ code. It
+//	                         network's people; and the parts that could not be read, each with its MAIL_ code. A
+//	                         rotated category is one category under its current label, with current_address and
+//	                         address_history, each address it has had oldest first with its label, state, when it
+//	                         was rotated and when it stops receiving (ends_at_ms), and the sites of every one of
+//	                         them, so a site still at an earlier address is one to update (B13). It
 //	                         carries no password, note, TOTP secret or code: Entry and Codes answer those on request.
 //	                         A selection change during a remote read leaves the book unavailable
 //	AddListener(listener)    OnBookChanged once an action through the book changed something, and once a refresh,
@@ -37,7 +41,15 @@
 //	CreateCategory(json)     {"site"}: a burner and its site's vault entry (B8's new category), an outward action
 //	PauseCategory(json)      {"address", "paused"}: a burner, by address or label, paused or resumed (B6)
 //	BurnCategory(json)       {"address"}: a burner burned for good (B6)
-//	Entry(entryId)           one vault entry with its password and notes, never its TOTP secret (B6's site card)
+//	RotateAddress(json)      {"address", "stop_now"}: a category's address rotated (B13; §15.9's Rotation, AN-10): a
+//	                         new label drawn as a new burner's is, the name before the @ kept, an outward action as
+//	                         CreateCategory is. The old address keeps receiving into the category's inbox for 30 days
+//	                         (the core's MailBurnerSettings.RotationKeep), or stops now, and then burns, its mail
+//	                         kept; answers the new address and label, previous_address and ends_at_ms. The same
+//	                         rotation asked again answers the one that stands
+//	Entry(entryId)           one vault entry with its password and notes, never its TOTP secret (B6's site card),
+//	                         and its passkey's public parts, {"credential_id", "rp_id", "user_handle", "user_name",
+//	                         "created_millis"}, never its private key
 //	PutEntry(json)           {"entry_id", "address", "title", "username", "password", "urls", "notes", "totp",
 //	                         "clear_totp"}: only the fields given change, an empty one included; no entry_id makes an
 //	                         entry (B6's edits, B8's login for an existing category). totp is {"secret_base32",
@@ -46,6 +58,14 @@
 //	Codes(sinceMillis)       the one-time codes, newest first (B1's and B6's live code); the app reads them again at
 //	                         each one's expires_millis, since State does not change with them
 //	UsedAt(entryId)          the domains the entry's address got mail from
+//	GeneratePassword(json)   {"policy": {"length", "classes"}}: {"password"}, a fresh draw from the system generator
+//	                         (B7's preview and redraw; AN-9), the classes from lowercase, uppercase, digits and
+//	                         symbols, each covered, within the core's MailSettings' Password bounds; the owner's
+//	                         consented device's alone, on the local backend only: the remote one answers
+//	                         unavailable until ur daemon has its method (sidecar_mail_book_password.go). It writes
+//	                         nothing, so no listener hears of it
+//	CreatePasskey(json)      a site's passkey and its WebAuthn registration, and GetPasskeyAssertion(json) its
+//	                         signature: sidecar_mail_passkeys.go (AN-8); State's sites say has_passkey
 //
 // A supplied expected_repo_id must match the selected group's repo. Omission keeps the address-only call.
 // An action answers {"ok": true, ...} with what it made; {"ok": false, "code", "message"} for a refusal, using
@@ -55,10 +75,12 @@
 // preferences are the owner's consented devices' alone. The remote backend confirms each of these calls.
 //
 // What the screens still lack (sdk-mail-wiring's report): unread counts and every message list (sdk-mail-read);
-// people's names and invitations (the server's member routes, sdk-team-surface); and DESIGN-UI.md's newer Burner rules, per-site cards
-// with passkeys, address rotation and the password generator, which wait for dr27-design-ui-fold: State's categories
-// and sites keep room for them. Nothing here logs an address, a password, a code or a secret (I-7, I-13). Safe for
-// concurrent use.
+// people's names and invitations (the server's member routes, sdk-team-surface); and DESIGN-UI.md's newer Burner rules:
+// per-site cards with their notes and category notes, Rotate's password history and dated notes line
+// (sdk-ui-mail-cards), the dated line with the old address that B13 puts in a category's notes among them, which no
+// core record holds yet (address_history carries the address and its date meanwhile): State's categories and sites
+// keep room for them. Passkeys are sidecar_mail_passkeys.go's. Nothing here logs an address, a password, a code or a
+// secret (I-7, I-13). Safe for concurrent use.
 
 package sdk
 
@@ -221,17 +243,37 @@ type sidecarMailBookMember struct {
 	Addresses []string `json:"addresses"`
 }
 
-// One category: one of this member's burners, with the vault entries under its label.
+// One category: one of this member's burners, with the vault entries under its label, or a rotated category's chain
+// of burners under its current label.
 type sidecarMailBookCategory struct {
 	Label string `json:"label"`
 	// <label>.<net>.<root>, where the network's zone is known.
 	Domain string `json:"domain,omitempty"`
-	// Its sites' entries' addresses, each <name>@<label>.<net>.<root>.
+	// Its sites' entries' addresses, each <name>@<label>.<net>.<root>, an earlier label's included.
 	Addresses     []string               `json:"addresses"`
 	State         string                 `json:"state"`
 	Replying      bool                   `json:"replying,omitempty"`
 	CreatedMillis int64                  `json:"created_millis,omitempty"`
 	Sites         []*sidecarMailBookSite `json:"sites"`
+	// <name>@<label>.<net>.<root>, where the core keeps the name and the zone is known (§15.9's Rotation).
+	CurrentAddress string `json:"current_address,omitempty"`
+	// Each address the category has had, oldest first, the current one last (B6, B13, B14).
+	AddressHistory []*sidecarMailBookCategoryAddress `json:"address_history"`
+	// every label of the chain, for the sites' and the inbox's joins
+	labels []string
+}
+
+// One address a category has had (AN-10).
+type sidecarMailBookCategoryAddress struct {
+	// <name>@<label>.<net>.<root>, where the name and the zone are known.
+	Address string `json:"address,omitempty"`
+	Label   string `json:"label"`
+	Current bool   `json:"current"`
+	// live, paused or burned.
+	State string `json:"state"`
+	// When it was rotated, and when it stops receiving and burns, ms since the epoch; neither for the current one.
+	RotatedMillis int64 `json:"rotated_millis,omitempty"`
+	EndsAtMs      int64 `json:"ends_at_ms,omitempty"`
 }
 
 // One vault entry without its secrets: which of a password, notes and a TOTP it holds, never their values.
@@ -244,6 +286,7 @@ type sidecarMailBookSite struct {
 	HasPassword   bool     `json:"has_password"`
 	HasNotes      bool     `json:"has_notes"`
 	HasTotp       bool     `json:"has_totp"`
+	HasPasskey    bool     `json:"has_passkey"`
 	CreatedMillis int64    `json:"created_millis,omitempty"`
 	UpdatedMillis int64    `json:"updated_millis,omitempty"`
 	State         string   `json:"state"`
@@ -279,6 +322,18 @@ type sidecarMailBookEntry struct {
 	CreatedMillis int64    `json:"created_millis,omitempty"`
 	UpdatedMillis int64    `json:"updated_millis,omitempty"`
 	State         string   `json:"state"`
+	// The site's passkey's public parts; none where the entry holds none.
+	Passkey *sidecarMailBookEntryPasskey `json:"passkey,omitempty"`
+}
+
+// An entry's passkey without its private key, which stays in the core: the credential id and user handle in
+// base64url without padding.
+type sidecarMailBookEntryPasskey struct {
+	CredentialId  string `json:"credential_id"`
+	RpId          string `json:"rp_id"`
+	UserHandle    string `json:"user_handle"`
+	UserName      string `json:"user_name,omitempty"`
+	CreatedMillis int64  `json:"created_millis,omitempty"`
 }
 
 // What an action answers (the file's comment); each action fills the fields it names.
@@ -295,11 +350,14 @@ type sidecarMailBookAnswer struct {
 	RepoId *Id `json:"repo_id,omitempty"`
 	// taken, reserved or invalid, for an address that is not available.
 	Reason string `json:"reason,omitempty"`
-	// CreateCategory's burner.
-	Label        string `json:"label,omitempty"`
-	EntryId      *Id    `json:"entry_id,omitempty"`
-	CoverageCopy string `json:"coverage_copy,omitempty"`
-	NoVaultEntry bool   `json:"no_vault_entry,omitempty"`
+	// CreateCategory's burner, and RotateAddress's new label.
+	Label string `json:"label,omitempty"`
+	// RotateAddress's: the address replaced, and when it stops receiving and burns, ms since the epoch.
+	PreviousAddress string `json:"previous_address,omitempty"`
+	EndsAtMs        int64  `json:"ends_at_ms,omitempty"`
+	EntryId         *Id    `json:"entry_id,omitempty"`
+	CoverageCopy    string `json:"coverage_copy,omitempty"`
+	NoVaultEntry    bool   `json:"no_vault_entry,omitempty"`
 	// Entry's and PutEntry's entry.
 	Entry *sidecarMailBookEntry `json:"entry,omitempty"`
 	// CreateGroup's and AddGroupMembers' members, each added or refused.
@@ -518,16 +576,7 @@ func (self *SidecarMailBook) read(ctx context.Context) *sidecarMailBookState {
 	if err != nil {
 		unavailable("categories", err)
 	}
-	for _, burner := range burners {
-		category := &sidecarMailBookCategory{
-			Label: burner.label, Addresses: []string{}, State: burner.state, Replying: burner.replying, CreatedMillis: burner.createdMillis,
-			Sites: []*sidecarMailBookSite{},
-		}
-		if zone != "" {
-			category.Domain = burner.label + "." + zone
-		}
-		state.Categories = append(state.Categories, category)
-	}
+	state.Categories = sidecarMailBookCategoriesOf(burners, zone)
 
 	entries, err := backend.vaultEntries(ctx)
 	if err != nil {
@@ -601,26 +650,111 @@ func sidecarMailBookCategoryOf(categories []*sidecarMailBookCategory, address st
 	if !ok {
 		return nil
 	}
+	labelsOf := func(category *sidecarMailBookCategory) []string {
+		if len(category.labels) == 0 {
+			return []string{category.Label}
+		}
+		return category.labels
+	}
 	if zone != "" {
 		for _, category := range categories {
-			if domain == category.Label+"."+zone {
-				return category
+			for _, label := range labelsOf(category) {
+				if domain == label+"."+zone {
+					return category
+				}
 			}
 		}
 	}
 	for _, category := range categories {
-		if strings.HasPrefix(domain, category.Label+".") {
-			return category
+		for _, label := range labelsOf(category) {
+			if strings.HasPrefix(domain, label+".") {
+				return category
+			}
 		}
 	}
 	return nil
+}
+
+// The categories of burners (§15.9's Rotation, AN-10): one per chain of labels, under the label with no successor its
+// chain reaches, its address history oldest first. A label whose chain leaves burners or loops stands alone.
+func sidecarMailBookCategoriesOf(burners []*sidecarMailBurnerInfo, zone string) []*sidecarMailBookCategory {
+	byLabel := map[string]*sidecarMailBurnerInfo{}
+	for _, burner := range burners {
+		byLabel[burner.label] = burner
+	}
+	// the chain a current label heads, walked back through each predecessor that names it as its successor
+	chainOf := func(current *sidecarMailBurnerInfo) []*sidecarMailBurnerInfo {
+		chain := []*sidecarMailBurnerInfo{current}
+		for step := 0; step < len(burners); step += 1 {
+			previous := byLabel[chain[0].predecessor]
+			if previous == nil || previous.successor != chain[0].label || slices.Contains(chain, previous) {
+				break
+			}
+			chain = append([]*sidecarMailBurnerInfo{previous}, chain...)
+		}
+		return chain
+	}
+	addressOf := func(name string, label string) string {
+		if name == "" || zone == "" {
+			return ""
+		}
+		return name + "@" + label + "." + zone
+	}
+	categories := []*sidecarMailBookCategory{}
+	inChain := map[string]bool{}
+	for _, burner := range burners {
+		if next := byLabel[burner.successor]; next != nil && next.predecessor == burner.label {
+			// an earlier address of a category, shown under its current label
+			continue
+		}
+		chain := chainOf(burner)
+		category := &sidecarMailBookCategory{
+			Label: burner.label, Addresses: []string{}, State: burner.state, Replying: burner.replying, CreatedMillis: burner.createdMillis,
+			Sites: []*sidecarMailBookSite{}, AddressHistory: []*sidecarMailBookCategoryAddress{},
+		}
+		if zone != "" {
+			category.Domain = burner.label + "." + zone
+		}
+		name := ""
+		for index := len(chain) - 1; 0 <= index && name == ""; index -= 1 {
+			name = chain[index].name
+		}
+		category.CurrentAddress = addressOf(name, burner.label)
+		for _, link := range chain {
+			inChain[link.label] = true
+			category.labels = append(category.labels, link.label)
+			linkName := link.name
+			if linkName == "" {
+				linkName = name
+			}
+			category.AddressHistory = append(category.AddressHistory, &sidecarMailBookCategoryAddress{
+				Address: addressOf(linkName, link.label), Label: link.label, Current: link == burner, State: link.state,
+				RotatedMillis: link.rotatedMillis, EndsAtMs: link.endsMillis,
+			})
+		}
+		categories = append(categories, category)
+	}
+	for _, burner := range burners {
+		if !inChain[burner.label] {
+			// a predecessor whose successor's chain did not reach back to it: a category of its own
+			categories = append(categories, &sidecarMailBookCategory{
+				Label: burner.label, Addresses: []string{}, State: burner.state, Replying: burner.replying, CreatedMillis: burner.createdMillis,
+				Sites: []*sidecarMailBookSite{}, AddressHistory: []*sidecarMailBookCategoryAddress{{
+					Address: addressOf(burner.name, burner.label), Label: burner.label, Current: true, State: burner.state,
+					RotatedMillis: burner.rotatedMillis, EndsAtMs: burner.endsMillis,
+				}},
+				labels: []string{burner.label},
+			})
+		}
+	}
+	return categories
 }
 
 // An entry without its secrets.
 func sidecarMailBookSiteOf(entry *SidecarVaultEntry) *sidecarMailBookSite {
 	site := &sidecarMailBookSite{
 		EntryId: entry.EntryId, Address: entry.Address, Title: entry.Title, Username: entry.Username, Urls: []string{},
-		HasPassword: entry.Password != "", HasNotes: entry.Notes != "", HasTotp: entry.HasTotp,
+		HasPassword: entry.Password != "", HasNotes: entry.Notes != "", HasTotp: entry.HasTotp, HasPasskey: entry.HasPasskey,
 		CreatedMillis: entry.CreatedMillis, UpdatedMillis: entry.UpdatedMillis, State: entry.State,
 	}
 	if entry.Urls != nil {
@@ -638,6 +772,12 @@ func sidecarMailBookEntryOf(entry *SidecarVaultEntry) *sidecarMailBookEntry {
 	}
 	if entry.Urls != nil {
 		bound.Urls = append(bound.Urls, entry.Urls.getAll()...)
+	}
+	if entry.HasPasskey {
+		bound.Passkey = &sidecarMailBookEntryPasskey{
+			CredentialId: entry.PasskeyCredentialId, RpId: entry.PasskeyRpId, UserHandle: entry.PasskeyUserHandle,
+			UserName: entry.PasskeyUserName, CreatedMillis: entry.PasskeyCreatedMillis,
+		}
 	}
 	return bound
 }
@@ -952,6 +1092,36 @@ func (self *SidecarMailBook) CreateCategory(requestJson string) (string, error) 
 				}
 			}
 			return answer
+		})
+	})
+}
+
+// RotateAddress's request.
+type sidecarMailBookRotateRequest struct {
+	// The category's current address, or its label.
+	Address string `json:"address"`
+	StopNow bool   `json:"stop_now,omitempty"`
+}
+
+// A category's address rotated (the file's comment): an outward action, which may answer approval_id.
+func (self *SidecarMailBook) RotateAddress(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &sidecarMailBookRotateRequest{}
+		if err := sidecarMailBookDecode(requestJson, request); err != nil || request.Address == "" {
+			return "", errSidecarMailBookRequest
+		}
+		return self.act(func(ctx context.Context) *sidecarMailBookAnswer {
+			backend, ok := self.mail.backend.(sidecarMailRotateBackend)
+			if !ok {
+				return sidecarMailBookAnswerOf(errSidecarMailNotLanded("rotate a category's address"))
+			}
+			rotated, err := backend.rotateBurner(ctx, request.Address, request.StopNow)
+			if err != nil {
+				return sidecarMailBookAnswerOf(err)
+			}
+			return &sidecarMailBookAnswer{
+				Ok: true, Address: rotated.address, Label: rotated.label, PreviousAddress: rotated.previousAddress, EndsAtMs: rotated.endsMillis,
+			}
 		})
 	})
 }

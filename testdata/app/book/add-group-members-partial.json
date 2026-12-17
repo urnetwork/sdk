@@ -1,0 +1,13 @@
+{
+  "ok": false,
+  "added": [
+    "01000000-0000-0000-0000-000000000000"
+  ],
+  "failed": [
+    {
+      "member_id": "02000000-0000-0000-0000-000000000000",
+      "code": "MAIL_REFUSED",
+      "message": "mail config: not a device that may change the record"
+    }
+  ]
+}

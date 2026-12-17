@@ -1,0 +1,20 @@
+{
+  "ok": true,
+  "registration": {
+    "id": "YQAAAAAAAAAAAAAAAAAAAA",
+    "rawId": "YQAAAAAAAAAAAAAAAAAAAA",
+    "type": "public-key",
+    "authenticatorAttachment": "platform",
+    "response": {
+      "clientDataJSON": "c3ludGhldGljIGNsaWVudCBkYXRh",
+      "authenticatorData": "c3ludGhldGljIGF1dGhlbnRpY2F0b3IgZGF0YQ",
+      "attestationObject": "c3ludGhldGljIGF0dGVzdGF0aW9uIG9iamVjdA",
+      "transports": [
+        "internal"
+      ],
+      "publicKey": "c3ludGhldGljIHB1YmxpYyBrZXk",
+      "publicKeyAlgorithm": -7
+    },
+    "clientExtensionResults": {}
+  }
+}

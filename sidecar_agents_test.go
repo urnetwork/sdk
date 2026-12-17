@@ -243,6 +243,405 @@ func TestSidecarAgentsListenerDelivery(t *testing.T) {
 	}
 }
 
+type testAgentsListenerAuthority struct {
+	sidecar.AgentsAuthority
+	memberId sidecar.Id
+	repoId   sidecar.Id
+}
+
+func (self testAgentsListenerAuthority) AgentReposOn() bool { return true }
+
+func (self testAgentsListenerAuthority) MemberOf(sidecar.Id) (sidecar.Id, bool) {
+	return self.memberId, true
+}
+
+func (self testAgentsListenerAuthority) AgentsRepo(sidecar.Id) (sidecar.Id, bool) {
+	return self.repoId, true
+}
+
+func (self testAgentsListenerAuthority) TeamInbox() (sidecar.Id, bool) { return sidecar.Id{}, false }
+
+type testAgentsListenerStartupRepo struct {
+	sidecar.AgentsRepoAccess
+	beforeList func(context.Context) error
+}
+
+func (self testAgentsListenerStartupRepo) List(ctx context.Context, args *sidecar.EvsReadArgs) (*sidecar.EvsListing, error) {
+	return nil, self.beforeList(ctx)
+}
+
+func newTestAgentsListenerClient(t *testing.T, repo sidecar.AgentsRepoAccess) *sidecar.AgentsClient {
+	t.Helper()
+	sidecarId, memberId, repoId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
+	client, err := sidecar.NewAgentsClient(&sidecar.AgentsClientArgs{
+		Self: func() (sidecar.Id, error) { return sidecarId, nil },
+		Authority: func() (sidecar.AgentsAuthority, error) {
+			return testAgentsListenerAuthority{memberId: memberId, repoId: repoId}, nil
+		},
+		Repo: func(sidecar.Id) sidecar.AgentsRepoAccess { return repo },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return client
+}
+
+func TestSidecarAgentsCloseCancelsNativeListenerStartup(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), testingScaled(30*time.Second))
+	defer cancel()
+	started := make(chan struct{})
+	enter := sync.OnceFunc(func() { close(started) })
+	repo := testAgentsListenerStartupRepo{beforeList: func(readCtx context.Context) error {
+		enter()
+		select {
+		case <-readCtx.Done():
+			return readCtx.Err()
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}}
+	client := newTestAgentsListenerClient(t, repo)
+	agents := newSidecarAgents(&sidecarComputeArgs{ctx: ctx})
+	t.Cleanup(agents.close)
+	listener := &testAgentsListener{heard: make(chan string, 1)}
+	type result struct {
+		sub Sub
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		sub, err := agents.addLocalListener(client, listener)
+		done <- result{sub, err}
+	}()
+	select {
+	case <-started:
+	case <-ctx.Done():
+		t.Fatal("the native watch did not enter its snapshot")
+	}
+	agents.close()
+	select {
+	case got := <-done:
+		if got.sub != nil || !errors.Is(got.err, context.Canceled) {
+			t.Fatalf("listener startup after Close: %+v, %v", got.sub, got.err)
+		}
+	case <-ctx.Done():
+		t.Fatal("the owner Close left listener startup blocked")
+	}
+	agents.stateLock.Lock()
+	n := len(agents.watches)
+	agents.stateLock.Unlock()
+	if n != 0 {
+		t.Fatalf("the closed wrapper held %d watches", n)
+	}
+	select {
+	case event := <-listener.heard:
+		t.Fatalf("an unadmitted listener heard %s", event)
+	default:
+	}
+}
+
+func TestSidecarAgentsListenerRefusesCanceledOwner(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	daemon := newTestComputeDaemon(map[string]any{})
+	agents := newSidecarAgents(&sidecarComputeArgs{ctx: ctx, remote: daemon})
+	defer agents.close()
+	sub, err := agents.AddListener(&testAgentsListener{heard: make(chan string, 1)})
+	if sub != nil || !errors.Is(err, context.Canceled) {
+		t.Fatalf("listener from canceled owner: %+v, %v", sub, err)
+	}
+	if calls := daemon.taken(); len(calls) != 0 {
+		t.Fatalf("the canceled owner sent %d control calls", len(calls))
+	}
+}
+
+// A wrapper first made after Close took the Sidecar's wrappers admits no listener while the owner's ctx still runs,
+// as it does until the core's teardown ends.
+func TestSidecarAgentsMadeAfterCloseRefusesListeners(t *testing.T) {
+	daemon := newTestComputeDaemon(map[string]any{})
+	owner := &Sidecar{ctx: t.Context(), remote: daemon, closed: true}
+	sub, err := owner.Agents().AddListener(&testAgentsListener{heard: make(chan string, 1)})
+	if sub != nil || !errors.Is(err, context.Canceled) {
+		t.Fatalf("listener after Close: %+v, %v", sub, err)
+	}
+	if calls := daemon.taken(); len(calls) != 0 {
+		t.Fatalf("the closed owner sent %d control calls", len(calls))
+	}
+	if owner.Agents() != owner.agents {
+		t.Fatal("the closed owner made a second Agents wrapper")
+	}
+}
+
+type testAgentsListenerLiveRepo struct {
+	testAgentsListenerStartupRepo
+	leased chan sidecar.EvsRepoChangeFunction
+}
+
+func (self testAgentsListenerLiveRepo) Subscribe(ctx context.Context, args *sidecar.EvsSubscribeArgs) (*sidecar.EvsSubscription, error) {
+	select {
+	case self.leased <- args.Changes:
+		return &sidecar.EvsSubscription{}, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func newTestAgentsListenerLiveRepo() testAgentsListenerLiveRepo {
+	return testAgentsListenerLiveRepo{
+		testAgentsListenerStartupRepo: testAgentsListenerStartupRepo{
+			beforeList: func(context.Context) error { return sidecar.ErrEvsPathAbsent },
+		},
+		leased: make(chan sidecar.EvsRepoChangeFunction, 2),
+	}
+}
+
+type testAgentsCloseOnChange struct {
+	*testAgentsListener
+	closeOnChange func()
+}
+
+func (self testAgentsCloseOnChange) OnAgentsChanged() { self.closeOnChange() }
+
+func TestSidecarAgentsNativeListenerCanCloseItsOwnSub(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), testingScaled(30*time.Second))
+	defer cancel()
+	repo := newTestAgentsListenerLiveRepo()
+	client := newTestAgentsListenerClient(t, repo)
+	agents := newSidecarAgents(&sidecarComputeArgs{ctx: ctx})
+	closeReturned := make(chan struct{})
+	release := make(chan struct{})
+	resume := sync.OnceFunc(func() { close(release) })
+	defer resume()
+	var first Sub
+	var err error
+	first, err = agents.addLocalListener(client, testAgentsCloseOnChange{
+		testAgentsListener: &testAgentsListener{heard: make(chan string, 1)},
+		closeOnChange: func() {
+			first.Close()
+			close(closeReturned)
+			<-release
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var firstChanges sidecar.EvsRepoChangeFunction
+	select {
+	case firstChanges = <-repo.leased:
+	case <-ctx.Done():
+		t.Fatal("the first watch never leased the repo")
+	}
+	other := &testAgentsListener{heard: make(chan string, 4)}
+	second, err := agents.addLocalListener(client, other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
+	var secondChanges sidecar.EvsRepoChangeFunction
+	select {
+	case secondChanges = <-repo.leased:
+	case <-ctx.Done():
+		t.Fatal("the second watch never leased the repo")
+	}
+	change := &sidecar.EvsRepoChange{Paths: []string{"status"}}
+	firstChanges(change)
+	select {
+	case <-closeReturned:
+	case <-ctx.Done():
+		t.Fatal("the native callback blocked closing its own Sub")
+	}
+	secondChanges(change)
+	select {
+	case got := <-other.heard:
+		if got != "changed" {
+			t.Fatalf("the other watch heard %q", got)
+		}
+	case <-ctx.Done():
+		t.Fatal("closing the first Sub blocked the other listener")
+	}
+	resume()
+	agents.close()
+}
+
+func TestSidecarAgentsNativeListenerCanCloseOwner(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		closeSub bool
+	}{
+		{name: "owner"},
+		{name: "sub then owner", closeSub: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			owner := newTestSidecarWorld(t).open(t)
+			ctx, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+			defer cancel()
+			repo := newTestAgentsListenerLiveRepo()
+			agents := owner.Agents()
+			returned, finished, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
+			resume := sync.OnceFunc(func() { close(release) })
+			defer resume()
+			var sub Sub
+			var err error
+			sub, err = agents.addLocalListener(newTestAgentsListenerClient(t, repo), testAgentsCloseOnChange{
+				testAgentsListener: &testAgentsListener{heard: make(chan string, 1)},
+				closeOnChange: func() {
+					defer close(finished)
+					if test.closeSub {
+						sub.Close()
+					}
+					owner.Close()
+					close(returned)
+					<-release
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case changed := <-repo.leased:
+				changed(&sidecar.EvsRepoChange{Paths: []string{"status"}})
+			case <-ctx.Done():
+				t.Fatal("the native watch did not lease the repo")
+			}
+			select {
+			case <-returned:
+			case <-ctx.Done():
+				t.Fatal("the listener blocked closing its SDK Sidecar")
+			}
+			if err := owner.CloseAndWait(ctx); err != nil {
+				t.Fatal(err)
+			}
+			resume()
+			select {
+			case <-finished:
+			case <-ctx.Done():
+				t.Fatal("the admitted callback did not finish")
+			}
+		})
+	}
+}
+
+type testAgentsGatedMessage struct {
+	entered chan<- struct{}
+	release <-chan struct{}
+}
+
+func (self testAgentsGatedMessage) MarshalJSON() ([]byte, error) {
+	close(self.entered)
+	<-self.release
+	return []byte(`{"id":"unread"}`), nil
+}
+
+func TestSidecarAgentsCloseWinsBeforeNativeMessageAdmission(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+	defer cancel()
+	agents := newSidecarAgents(&sidecarComputeArgs{ctx: ctx})
+	defer agents.close()
+	entered, release := make(chan struct{}), make(chan struct{})
+	resume := sync.OnceFunc(func() { close(release) })
+	defer resume()
+	listener := &testAgentsListener{heard: make(chan string, 2)}
+	delivery := make(chan error, 1)
+	go func() {
+		message := testAgentsGatedMessage{entered: entered, release: release}
+		delivery <- sidecarAgentsTell(agents.listenerCtx, listener, message, &sidecar.AgentNotification{Sender: "builder"})
+	}()
+	select {
+	case <-entered:
+	case <-ctx.Done():
+		t.Fatal("the message did not start serializing")
+	}
+	agents.close()
+	resume()
+	select {
+	case err := <-delivery:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("serialization that outlasted close acknowledged delivery: %v", err)
+		}
+	case <-ctx.Done():
+		t.Fatal("the canceled message did not leave dispatch")
+	}
+	select {
+	case got := <-listener.heard:
+		t.Fatalf("the closed listener heard %q", got)
+	default:
+	}
+}
+
+type testAgentsWatchOwnSession struct {
+	*testAgentsWatchDaemon
+	closed chan struct{}
+}
+
+func (self testAgentsWatchOwnSession) close() { close(self.closed) }
+
+type testAgentsWatchWithOwnSession struct {
+	*testAgentsWatchDaemon
+	sessionClosed chan struct{}
+}
+
+func (self testAgentsWatchWithOwnSession) dialOwn(context.Context) (sidecarControlChannel, error) {
+	return testAgentsWatchOwnSession{self.testAgentsWatchDaemon, self.sessionClosed}, nil
+}
+
+type testAgentsCloseOnThreadMessage struct {
+	*testAgentsListener
+	closeOnMessage func()
+}
+
+func (self testAgentsCloseOnThreadMessage) OnThreadMessage(message string) {
+	self.closeOnMessage()
+	self.testAgentsListener.OnThreadMessage(message)
+}
+
+func TestSidecarAgentsRemoteListenerSelfCloseSkipsNotification(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), testingScaled(30*time.Second))
+	defer cancel()
+	daemon := testAgentsWatchWithOwnSession{
+		testAgentsWatchDaemon: &testAgentsWatchDaemon{
+			testComputeDaemon: newTestComputeDaemon(map[string]any{}), replies: make(chan *sidecarControlAgentsWatchReply, 1),
+		},
+		sessionClosed: make(chan struct{}),
+	}
+	agents := newSidecarAgents(&sidecarComputeArgs{ctx: ctx, remote: daemon})
+	defer agents.close()
+	listener := &testAgentsListener{heard: make(chan string, 4)}
+	var sub Sub
+	var err error
+	sub, err = agents.AddListener(testAgentsCloseOnThreadMessage{
+		testAgentsListener: listener,
+		closeOnMessage:     func() { sub.Close() },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sub.Close()
+	daemon.replies <- &sidecarControlAgentsWatchReply{
+		Cursor: "8", Changed: true,
+		Messages: []*sidecarControlAgentsWatchMessage{{
+			Message: json.RawMessage(`{"id":"first"}`), Notification: json.RawMessage(`{"sender":"builder"}`),
+		}},
+	}
+	select {
+	case <-daemon.sessionClosed:
+	case <-ctx.Done():
+		t.Fatal("self-close did not end the remote poll")
+	}
+	select {
+	case got := <-listener.heard:
+		if got != `message {"id":"first"}` {
+			t.Fatalf("the closing listener heard %q", got)
+		}
+	default:
+		t.Fatal("the closing listener missed its message")
+	}
+	select {
+	case got := <-listener.heard:
+		t.Fatalf("the closing listener heard an extra callback %q", got)
+	default:
+	}
+}
+
 // Every exported method of SidecarAgents takes and answers only what gomobile binds: strings, errors, the listener and
 // Sub; and the listener's methods take strings alone.
 func TestSidecarAgentsGomobileSignatures(t *testing.T) {
