@@ -55,10 +55,16 @@ func (self *DeviceLocal) publicH3WindowSizeLimitWithLock() int {
 	return max(1, limit)
 }
 
-// The bytes and slots of the provider's control carriers: its standby and
-// each configured family path. Providing none folds transfer capacity, not
-// the provider's control carriers. None without a provider. lowMemoryProfile
-// is the profile the provider's transports were built with.
+// The bytes and slots of the provider's control carriers as the family group:
+// its standby and each configured family path. The windows are sized beside
+// the whole group whether or not the provider runs it: while it runs one
+// carrier, the device withholds the pinned carriers' claims from its carrier
+// budget instead (deviceLocalProvider.setFamilyCarriersWithheld), so the
+// windows keep what they have and what the provider frees is taken by
+// nothing (owner 2026-12-17, "one carrier, keep windows"). Providing none
+// folds transfer capacity, not the provider's control carriers. None without
+// a provider. lowMemoryProfile is the profile the provider's transports were
+// built with.
 func deviceProviderControlCarriers(
 	settings *DeviceLocalSettings,
 	providerTransportSettings *TransportSettings,
@@ -71,30 +77,45 @@ func deviceProviderControlCarriers(
 		return 0, 0
 	}
 	// Preserve its standby and every configured family path.
-	controlSlots = 1
+	familyPaths := 0
 	if provider.platformUrlV4 != "" {
-		controlSlots++
+		familyPaths++
 	}
 	if provider.platformUrlV6 != "" {
-		controlSlots++
+		familyPaths++
 	}
 	providerMode, preferences := toConnectTransportPolicy(providerTransportSettings, true)
 	providerTransport := newDeviceLocalPlatformTransportSettingsForProfile(
 		settings.MemoryTargetByteCount, owner,
 		settings.ProviderDialContextSettings, altUrl,
 		settings.DnsPumpHost, lowMemoryProfile, nil)
-	providerTransport.ModePreferences = preferences
+	return providerControlCarrierClaims(
+		providerTransport, providerMode, preferences, familyPaths, provider.clientStrategy)
+}
+
+// The bytes and slots the provider's control carriers claim under its carrier
+// policy: familyPaths pinned carriers beside its standby. Under h1, or Auto
+// that ranks h1, each claims its h1 claim: Auto h3 is revocable, its required
+// h1 control paths are not. Under an h3 policy each pinned carrier claims its
+// h3 claim without an extender, and the standby, which may use one, its
+// complete configured graph with standbyStrategy.
+func providerControlCarrierClaims(
+	providerTransport *connect.PlatformTransportSettings,
+	providerMode connect.TransportMode,
+	preferences map[connect.TransportMode]int,
+	familyPaths int,
+	standbyStrategy *connect.ClientStrategy,
+) (controlBytes connect.ByteCount, controlSlots int) {
+	controlSlots = 1 + max(0, familyPaths)
+	settings := *providerTransport
+	settings.ModePreferences = preferences
 	if providerMode == connect.TransportModeH1 ||
 		(providerMode == connect.TransportModeAuto && preferences[connect.TransportModeH1] > 0) {
-		// Auto H3 is revocable; its required H1 control paths are not.
-		controlBytes = connect.ByteCount(controlSlots) * providerTransport.H1MemoryReservationByteCount()
+		controlBytes = connect.ByteCount(controlSlots) * settings.H1MemoryReservationByteCount()
 	} else {
-		// Pinned family paths do not use an extender. The standby may,
-		// and therefore retains its own complete configured graph.
 		controlBytes = connect.ByteCount(controlSlots-1) *
-			providerTransport.H3MemoryReservationByteCount(providerMode, nil)
-		controlBytes += providerTransport.H3MemoryReservationByteCount(
-			providerMode, provider.clientStrategy)
+			settings.H3MemoryReservationByteCount(providerMode, nil)
+		controlBytes += settings.H3MemoryReservationByteCount(providerMode, standbyStrategy)
 	}
 	return controlBytes, controlSlots
 }

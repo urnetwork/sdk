@@ -22,6 +22,15 @@ package sdk
 // it and whenever the count changes (SetWindowCarrierCapacity), and the multi
 // client shares them: speed and quality first, two kept free for candidates,
 // the limited window the rest, and a candidate built only with a carrier.
+//
+// The windows' share is counted beside the provider's whole family group,
+// its v4, v6 and standby carriers, whether or not the provider runs the group.
+// A device that does not provide runs one provider carrier, and the device
+// withholds the other two carriers' claims from its carrier budget
+// (deviceLocalProvider.setFamilyCarriersWithheld): the windows keep the
+// carriers above on every tier, and what the provider frees is memory no
+// carrier takes, not two more window carriers (owner 2026-12-17, "one
+// carrier, keep windows"; TestDeviceWindowCarriersKeepTheirShareWithOneProviderCarrier).
 
 import (
 	"github.com/urnetwork/connect"
