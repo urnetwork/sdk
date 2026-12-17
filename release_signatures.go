@@ -1,7 +1,14 @@
+//go:build !ios_extension
+
 // release signatures: the check the macOS and Linux apps run on an update
 // before they install it. The rules, the built-in keys and the built-in
 // policy are connect/releasesig's, the same as the provider program's, so
 // every Go updater demands the same thing.
+//
+// The ios and macos network extensions' binding (ios_extension) leaves it
+// out: only the apps update, and they link the app binding. Leaving it out
+// keeps connect/releasesig, and its built-in ML-DSA-87 keys parsed at init
+// (about 12 KiB), out of the extension.
 package sdk
 
 import (
