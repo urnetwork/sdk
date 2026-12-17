@@ -1552,6 +1552,11 @@ type DeviceLocal struct {
 	platformTransportReceiveStats *connect.PlatformTransportReceiveStats
 	// Shared by every outbound window/generation, separate from provider H1.
 	h1ConnectionStats connect.H1ConnectionStats
+	// the app's rpc connections open now, and accepted for the device's
+	// life, whichever rpc manager served them (deviceLocalRpcManager.run);
+	// the startup trace reads them (startup_trace.go)
+	appRpcConnectionCount atomic.Int64
+	appRpcAcceptedCount   atomic.Int64
 	// transferDiagStats is the shared p2p data-plane counter set of the
 	// build-time transfer diagnostic seam (transfer_diag.go); nil unless on.
 	transferDiagStats *connect.P2pDataPlaneStats
@@ -3001,6 +3006,13 @@ func newDeviceLocalWithOverridesForPlatform(
 		}
 	} else {
 		deviceLocal.securityPolicyMonitor = newSecurityPolicyMonitor(ctx, deviceLocal, settings.Verbose)
+	}
+
+	// the startup trace reads this device's ledgers and counters, and a
+	// device's creation starts a trace when none runs (startup_trace.go). A
+	// hosted device runs on a server for a user elsewhere, and starts none.
+	if !settings.HostedIncompatible {
+		noteStartupTraceDevice(deviceLocal)
 	}
 
 	ownedClientStrategyTransferred = true

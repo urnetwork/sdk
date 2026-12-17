@@ -261,6 +261,9 @@ func (self *memoryReport) summary(settings *memoryReportSettings) string {
 		} else {
 			line("     it recorded no stop after its last report: it ended while running, killed by the system (the memory limit among the causes) or crashed")
 		}
+		if previous.QuickDeath {
+			line("     it ended within %s of its start: this process is a repeat start, and its startup census is unconditional (the startup-census lines of its log)", seconds(int64(settings.QuickDeathWindow/time.Second)))
+		}
 		if previous.AppVersion != "" && previous.AppVersion != host.AppVersion {
 			line("     it ran app %s", previous.AppVersion)
 		}

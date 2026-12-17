@@ -10745,8 +10745,12 @@ func (self *deviceLocalRpcManager) run() {
 			self.settings,
 		)
 		self.sessions.Add(1)
+		// the app's connections, for the startup trace (startup_trace.go)
+		self.deviceLocal.appRpcAcceptedCount.Add(1)
+		self.deviceLocal.appRpcConnectionCount.Add(1)
 		go func() {
 			defer self.sessions.Done()
+			defer self.deviceLocal.appRpcConnectionCount.Add(-1)
 			<-deviceLocalRpc.done
 		}()
 	}
