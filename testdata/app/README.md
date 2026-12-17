@@ -82,6 +82,7 @@
 | `team/state-no-credential.json` | `Sidecar.Team().State()` | No network credential: nothing read, the network part named unavailable with the credential code. |
 | `team/invite-refused-credential.json` | `Sidecar.Team().Invite({"email":"priya@team-test.example"})` | An action without a network credential: ok false with the credential code, no error. |
 | `models/catalog.json` | `Sidecar.Models().Catalog()` | A local model, a TEE model and one web search row, from the daemon's listing. |
+| `models/picker.json` | `Sidecar.Models().Picker("files", true)` | The local worker selected for Files and data, with its task tag and a remote row disabled by team policy. |
 | `models/recommended.json` | `Sidecar.Models().Recommended()` | The local model recommended, with its catalog entry. |
 | `models/recommended-none-fits.json` | `Sidecar.Models().Recommended()` | No local model recommended, and the reason none fits. |
 | `models/settings.json` | `Sidecar.Models().Settings()` | The person's models key: a default, an allow list, TEE only, the mail sign-in mode, a harness's tiers and an agent label's model. |
