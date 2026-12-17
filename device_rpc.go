@@ -197,10 +197,12 @@ var deviceRpcH1PlusDisabled atomic.Bool
 // for all sessions.
 func SetDeviceRpcH1PlusEnabled(enabled bool) { deviceRpcH1PlusDisabled.Store(!enabled) }
 
-// deviceRpcDefaultAddress is the default localhost rpc address, used by both
-// the DeviceLocal listener and the DeviceRemote dialer when no explicit
-// transport is set. A var so the test harness can point an entire test process
-// at a per-process ephemeral port (see TestMain).
+// deviceRpcDefaultAddress is the default localhost rpc address, used by the
+// DeviceLocal listener when no explicit transport is set (EnableRpc) and by
+// the test harness's dialers. NewDeviceRemoteWithDefaults never dials it: a
+// remote dials only the listener SetRpcServer pins. A var so the test harness
+// can point an entire test process at a per-process ephemeral port (see
+// TestMain).
 var deviceRpcDefaultAddress = "127.0.0.1:12025"
 
 func (self *deviceRpcSettings) maxFrameBytes() int64 {
@@ -576,14 +578,18 @@ func (self *DeviceRemote) logger() connect.Logger {
 	return self.log
 }
 
+// NewDeviceRemoteWithDefaults creates a DeviceRemote that dials nothing until
+// SetRpcServer names the device's listener and pins it with the session's
+// mTLS keys: a remote talks only to the listener it can authenticate. Until
+// then it keeps its state pending, as it does while its device is
+// unreachable.
 func NewDeviceRemoteWithDefaults(
 	networkSpace *NetworkSpace,
 	byJwt string,
 	instanceId *Id,
 ) (*DeviceRemote, error) {
 	settings := defaultDeviceRpcSettings()
-	dialer := NewWebsocketDeviceRpcDialer(settings.Address, "", "", settings)
-	return newDeviceRemote(networkSpace, byJwt, instanceId, settings, dialer)
+	return newDeviceRemote(networkSpace, byJwt, instanceId, settings, nil)
 }
 
 // NewPlatformDeviceRemote creates a DeviceRemote that reaches a hosted
@@ -9121,20 +9127,22 @@ func removeBlockActionOverrideRpc(overridesRpc []*BlockActionOverrideRpc, overri
 
 //gomobile:noexport
 type BlockActionRpc struct {
-	BlockActionId connect.Id
-	Time          int64
-	Ips           []string
-	Hosts         []string
-	MatchedIps    []string
-	MatchedHosts  []string
-	Block         bool
-	Local         bool
-	OverrideId    *connect.Id
-	BlockOverride *BlockOverride
-	RouteOverride *RouteOverride
-	PacketCount   int
-	ByteCount     int64
-	Reason        string
+	BlockActionId    connect.Id
+	Time             int64
+	Ips              []string
+	Hosts            []string
+	MatchedIps       []string
+	MatchedHosts     []string
+	OmittedIpCount   int
+	OmittedHostCount int
+	Block            bool
+	Local            bool
+	OverrideId       *connect.Id
+	BlockOverride    *BlockOverride
+	RouteOverride    *RouteOverride
+	PacketCount      int
+	ByteCount        int64
+	Reason           string
 }
 
 func newBlockActionRpc(blockAction *BlockAction) *BlockActionRpc {
@@ -9142,18 +9150,20 @@ func newBlockActionRpc(blockAction *BlockAction) *BlockActionRpc {
 		return nil
 	}
 	blockActionRpc := &BlockActionRpc{
-		Time:          blockAction.Time,
-		Ips:           stringsFromStringList(blockAction.Ips),
-		Hosts:         stringsFromStringList(blockAction.Hosts),
-		MatchedIps:    stringsFromStringList(blockAction.MatchedIps),
-		MatchedHosts:  stringsFromStringList(blockAction.MatchedHosts),
-		Block:         blockAction.Block,
-		Local:         blockAction.Local,
-		BlockOverride: copyBlockOverride(blockAction.BlockOverride),
-		RouteOverride: copyRouteOverride(blockAction.RouteOverride),
-		PacketCount:   blockAction.PacketCount,
-		ByteCount:     blockAction.ByteCount,
-		Reason:        blockAction.Reason,
+		Time:             blockAction.Time,
+		Ips:              stringsFromStringList(blockAction.Ips),
+		Hosts:            stringsFromStringList(blockAction.Hosts),
+		MatchedIps:       stringsFromStringList(blockAction.MatchedIps),
+		MatchedHosts:     stringsFromStringList(blockAction.MatchedHosts),
+		OmittedIpCount:   blockAction.OmittedIpCount,
+		OmittedHostCount: blockAction.OmittedHostCount,
+		Block:            blockAction.Block,
+		Local:            blockAction.Local,
+		BlockOverride:    copyBlockOverride(blockAction.BlockOverride),
+		RouteOverride:    copyRouteOverride(blockAction.RouteOverride),
+		PacketCount:      blockAction.PacketCount,
+		ByteCount:        blockAction.ByteCount,
+		Reason:           blockAction.Reason,
 	}
 	if blockAction.BlockActionId != nil {
 		blockActionRpc.BlockActionId = blockAction.BlockActionId.toConnectId()
@@ -9170,19 +9180,21 @@ func (self *BlockActionRpc) toBlockAction() *BlockAction {
 		return nil
 	}
 	blockAction := &BlockAction{
-		BlockActionId: newId(self.BlockActionId),
-		Time:          self.Time,
-		Ips:           stringListFromStrings(self.Ips),
-		Hosts:         stringListFromStrings(self.Hosts),
-		MatchedIps:    stringListFromStrings(self.MatchedIps),
-		MatchedHosts:  stringListFromStrings(self.MatchedHosts),
-		Block:         self.Block,
-		Local:         self.Local,
-		BlockOverride: copyBlockOverride(self.BlockOverride),
-		RouteOverride: copyRouteOverride(self.RouteOverride),
-		PacketCount:   self.PacketCount,
-		ByteCount:     self.ByteCount,
-		Reason:        self.Reason,
+		BlockActionId:    newId(self.BlockActionId),
+		Time:             self.Time,
+		Ips:              stringListFromStrings(self.Ips),
+		Hosts:            stringListFromStrings(self.Hosts),
+		MatchedIps:       stringListFromStrings(self.MatchedIps),
+		MatchedHosts:     stringListFromStrings(self.MatchedHosts),
+		OmittedIpCount:   self.OmittedIpCount,
+		OmittedHostCount: self.OmittedHostCount,
+		Block:            self.Block,
+		Local:            self.Local,
+		BlockOverride:    copyBlockOverride(self.BlockOverride),
+		RouteOverride:    copyRouteOverride(self.RouteOverride),
+		PacketCount:      self.PacketCount,
+		ByteCount:        self.ByteCount,
+		Reason:           self.Reason,
 	}
 	if self.OverrideId != nil {
 		blockAction.OverrideId = newId(*self.OverrideId)

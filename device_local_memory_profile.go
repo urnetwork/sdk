@@ -145,11 +145,28 @@ func defaultDeviceLocalSettingsForPlatformPolicy(goos string, iosMemoryPolicyTes
 // 7.0). The receive backing stays on, its physical leaf 7 MiB at 2/7 beside a
 // logical credit of 2 MiB, and the H1 depth 256.
 //
+// Each live send sequence of its clients is charged 50 KiB to the transfer
+// root (connect SendBufferSettings.SequenceMemoryByteCount), its heap alone,
+// not connect's 96 KiB, which adds the goroutine's grown stack: the runtime
+// reserve above already holds goroutine stacks, so charging them again would
+// count them twice (owner 2026-12-16). The host measured 50.7 to 51.3 kB of
+// heap per live sequence, 256 sequences at an iOS client's queue depths (16
+// packs, 64 acknowledgements) in each of six runs; their 49.6-KiB mean
+// rounds up to 50 KiB. The phone's 21 steady and 36 peak sequences then hold
+// 1.0 and 1.8 MiB of the 8.53-MiB root.
+//
 // Its memory brake engages at a 42-MiB phys_footprint and releases after 10 s
 // at or below 38 MiB (memory_brake.go). 42 leaves 8 MiB below the kill for the
 // burst in flight when it engages; the field's extensions ran at 34-39 MiB
 // and peaked at 42-50 before they were killed (2026.12.13 jetsam reports), so
 // 38 releases inside the running range, 4 MiB under the threshold.
+//
+// Its traffic windows, which no ledger charges and which fill whether or not
+// a screen listens, keep 256 block actions and 256 dns lookups (the screens
+// show the newest 200), an action at most 16 addresses and 16 names of its
+// destination's cluster and a lookup at most 8 addresses of its answer: about
+// 0.3 MB a window at worst, where 1024 entries of large clusters held 14.5 MB
+// and of full udp answers 3.9 MB (owner 2026-12-17).
 //
 // The Android iOS surrogate takes the same policy on Android under the
 // testing switch (SetIosMemoryPolicyForTesting).
@@ -158,11 +175,16 @@ func applyIosDeviceLocalSettings(settings *DeviceLocalSettings) {
 	settings.RuntimeReserveByteCount = 14 * 1024 * 1024
 	// the packet tunnel's Go soft limit (apple TunnelDeviceMemoryTarget)
 	settings.RuntimeSoftLimitByteCount = 32 * 1024 * 1024
+	settings.SendSequenceMemoryByteCount = 50 * 1024
 	if settings.memoryBrake == nil {
 		settings.memoryBrake = defaultMemoryBrakeSettings()
 	}
 	settings.memoryBrake.EngageByteCount = 42 * 1024 * 1024
 	settings.memoryBrake.ReleaseByteCount = 38 * 1024 * 1024
+	settings.BlockActionWindowMaxCount = 256
+	settings.blockActionMaxIpCount = 16
+	settings.blockActionMaxHostCount = 16
+	settings.dnsLookupMaxAddrCount = 8
 }
 
 // The explicit host-facing constructor chooses its final low-profile target
