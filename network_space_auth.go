@@ -175,6 +175,10 @@ func (self *NetworkSpace) ResetLocalStateIfCurrent(snapshot *LocalAuthStateSnaps
 	if authCleared {
 		api.networkRenewer.credentialChanged()
 	}
+	if result != nil && result.reset {
+		// the account's settings went with the account
+		localState.accountSettingsRemoved()
+	}
 	return result, err
 }
 

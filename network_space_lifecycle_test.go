@@ -184,6 +184,8 @@ func TestNetworkSpaceManagerReplacementDoesNotHoldStateLockDuringClose(t *testin
 		replacementResult <- manager.updateNetworkSpace(&key, func(values *NetworkSpaceValues) {
 			values.ApiUrl = server.URL
 			values.PlatformUrl = "ws://unused.invalid"
+			// a change, so the update replaces the space
+			values.LinkHostName = "link.replacement.test"
 		})
 	}()
 	testCtx, testCancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -222,7 +224,9 @@ func TestNetworkSpaceManagerStaleRemovePreservesReplacement(t *testing.T) {
 	t.Cleanup(manager.Close)
 	key := NewNetworkSpaceKey("stale-remove.test", "test")
 	previous := manager.updateNetworkSpace(key, func(values *NetworkSpaceValues) {})
-	replacement := manager.updateNetworkSpace(key, func(values *NetworkSpaceValues) {})
+	replacement := manager.updateNetworkSpace(key, func(values *NetworkSpaceValues) {
+		values.LinkHostName = "link.stale-remove.test"
+	})
 	if previous == nil || replacement == nil || previous == replacement {
 		t.Fatalf("network-space generations previous=%p replacement=%p", previous, replacement)
 	}
@@ -246,7 +250,9 @@ func TestNetworkSpaceManagerStaleActiveSelectionPreservesReplacement(t *testing.
 	key := NewNetworkSpaceKey("stale-active.test", "test")
 	previous := manager.updateNetworkSpace(key, func(values *NetworkSpaceValues) {})
 	manager.SetActiveNetworkSpace(previous)
-	replacement := manager.updateNetworkSpace(key, func(values *NetworkSpaceValues) {})
+	replacement := manager.updateNetworkSpace(key, func(values *NetworkSpaceValues) {
+		values.LinkHostName = "link.stale-active.test"
+	})
 	if previous == nil || replacement == nil || previous == replacement {
 		t.Fatalf("network-space generations previous=%p replacement=%p", previous, replacement)
 	}

@@ -5,6 +5,8 @@ import (
 	"cmp"
 	"math"
 	"slices"
+	"sync"
+	"time"
 
 	"github.com/urnetwork/connect"
 )
@@ -167,4 +169,114 @@ func (self *ConnectedProviderLocation) ColorHex() string {
 		return GetColorHex(self.ClientId.String())
 	}
 	return ""
+}
+
+// The providers the user removed from the window (Device.RemoveConnectedProvider),
+// kept out of the connected provider locations until the window reports them
+// gone (support inbox 10222). The window drops a removed client asynchronously,
+// and the removal tells the provider location listeners at once, so the screen
+// re-read the list while the provider was still active and the row it had just
+// removed came back for a second or two, until the provider's Removed event.
+//
+// A held provider is released when the window's events no longer report it
+// active, so a provider the same connection dials again later (a fixed
+// destination redials its peer) shows again, and after MaxHoldDuration in any
+// case, so a Removed event that never arrives cannot hide a provider for good.
+// A new connection releases them all. Safe for concurrent use.
+type removedProviderHold struct {
+	settings *removedProviderHoldSettings
+
+	stateLock sync.Mutex
+	// egress client id -> when it was held
+	heldTimes map[connect.Id]time.Time
+}
+
+type removedProviderHoldSettings struct {
+	// The longest a removed provider is hidden while the window still reports
+	// it active. A window reaps a removed client within a second or two; a
+	// minute leaves room for a slow window and the device rpc. Non-positive
+	// holds until the window reports the provider gone.
+	MaxHoldDuration time.Duration
+}
+
+func defaultRemovedProviderHoldSettings() *removedProviderHoldSettings {
+	return &removedProviderHoldSettings{
+		MaxHoldDuration: 60 * time.Second,
+	}
+}
+
+func newRemovedProviderHold(settings *removedProviderHoldSettings) *removedProviderHold {
+	return &removedProviderHold{
+		settings:  settings,
+		heldTimes: map[connect.Id]time.Time{},
+	}
+}
+
+func (self *removedProviderHold) hold(clientId connect.Id, now time.Time) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.heldTimes[clientId] = now
+}
+
+func (self *removedProviderHold) release(clientId connect.Id) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	delete(self.heldTimes, clientId)
+}
+
+func (self *removedProviderHold) releaseAll() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	clear(self.heldTimes)
+}
+
+// Releases the held providers the events no longer report active, and the
+// ones held past MaxHoldDuration.
+func (self *removedProviderHold) observe(providerEvents map[connect.Id]*connect.ProviderEvent, now time.Time) {
+	active := map[connect.Id]bool{}
+	for _, providerEvent := range providerEvents {
+		if providerEvent == nil || !providerEvent.State.IsActive() {
+			continue
+		}
+		active[providerEvent.ClientId] = true
+		if providerEvent.EgressClientId != (connect.Id{}) {
+			active[providerEvent.EgressClientId] = true
+		}
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	for clientId, heldTime := range self.heldTimes {
+		expired := 0 < self.settings.MaxHoldDuration && self.settings.MaxHoldDuration <= now.Sub(heldTime)
+		if !active[clientId] || expired {
+			delete(self.heldTimes, clientId)
+		}
+	}
+}
+
+// The locations without the held providers, as a new list.
+func (self *removedProviderHold) visible(locations []*ConnectedProviderLocation, now time.Time) *ConnectedProviderLocationList {
+	visible := NewConnectedProviderLocationList()
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	for _, location := range locations {
+		if location != nil && location.ClientId != nil {
+			if heldTime, held := self.heldTimes[location.ClientId.toConnectId()]; held {
+				if self.settings.MaxHoldDuration <= 0 || now.Sub(heldTime) < self.settings.MaxHoldDuration {
+					continue
+				}
+			}
+		}
+		visible.Add(location)
+	}
+	return visible
+}
+
+// The window's connected provider locations as the screen shows them: the
+// held providers left out, once the events released the ones that are gone.
+func (self *removedProviderHold) connectedProviderLocations(
+	providerEvents map[connect.Id]*connect.ProviderEvent,
+	now time.Time,
+) *ConnectedProviderLocationList {
+	self.observe(providerEvents, now)
+	return self.visible(deriveConnectedProviderLocations(providerEvents).getAll(), now)
 }

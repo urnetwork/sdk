@@ -2,6 +2,7 @@ package sdk
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -89,66 +91,134 @@ func initGlog() {
 	redirectStderrForPlatform()
 }
 
-func clearOldLogs(logDir string) {
+// Bounds what a process's log directory keeps when a process starts
+// (clearOldLogs).
+//
+// Retention counts processes, not files. A process that writes a warning or an
+// error leaves three glog files (INFO, WARNING, ERROR), so a count of files
+// lets a few short lives erase everything before them: on 2026-12-15 an iOS
+// packet tunnel that was killed and restarted about 25 times in 18 minutes kept
+// only its last two lives, and the logs of every earlier exit were gone from
+// the user's export.
+type logRetentionSettings struct {
+	// The most processes whose files are kept, the newest first; the process
+	// that starts is one of them. Non-positive keeps every process the byte
+	// count allows.
+	MaxProcessCount int
+	// The most bytes the kept files take. The newest process is kept whatever
+	// its size; an older one is kept only while the total stays within this.
+	// Two directories (an ios app and its packet tunnel) together stay under
+	// the 96 MiB one upload carries (uploadLogsMaxByteCount). Non-positive
+	// keeps every process the count allows.
+	MaxByteCount int64
+}
 
-	// get all files that contain .log.INFO in the string
+func defaultLogRetentionSettings() *logRetentionSettings {
+	return &logRetentionSettings{
+		// a restart loop leaves a few small files a life; 12 lives keep the
+		// minutes before the newest, and at most 36 files, under the 64 the
+		// upload opens from another process (uploadLogsMaxOpenFileCount)
+		MaxProcessCount: 12,
+		// two 16 MiB glog files (setLogDirWithRoot) of a long life, beside the
+		// newest
+		MaxByteCount: 32 * 1024 * 1024,
+	}
+}
+
+func clearOldLogs(logDir string) {
+	clearOldLogsWithSettings(logDir, defaultLogRetentionSettings())
+}
+
+// Keeps the glog files of the newest processes of logDir, as settings bound
+// them, and removes the rest. A glog file's name ends in the pid of the
+// process that wrote it (<program>.<host>.<user>.log.<severity>.<time>.<pid>),
+// so the files of one life share that suffix; a process is as new as its
+// newest file. Other files in the directory (the go crash file, the exit
+// diagnostics) are never touched.
+func clearOldLogsWithSettings(logDir string, settings *logRetentionSettings) {
 	files, err := os.ReadDir(logDir)
 	if err != nil {
 		glog.Errorf("Failed to read log directory %q: %v", logDir, err)
 		return
 	}
 
-	logPaths := []string{}
-
+	type logProcess struct {
+		paths     []string
+		byteCount int64
+		modTime   time.Time
+	}
+	processes := map[string]*logProcess{}
+	fileCount := 0
 	for _, file := range files {
 		name := file.Name()
-		if !file.IsDir() && (bytes.Contains([]byte(name), []byte(".log.INFO")) || bytes.Contains([]byte(name), []byte(".log.WARNING")) || bytes.Contains([]byte(name), []byte(".log.ERROR")) || bytes.Contains([]byte(name), []byte(".log.FATAL"))) {
-			fullPath := logDir + "/" + name
-			logPaths = append(logPaths, fullPath)
+		if file.IsDir() || !(bytes.Contains([]byte(name), []byte(".log.INFO")) || bytes.Contains([]byte(name), []byte(".log.WARNING")) || bytes.Contains([]byte(name), []byte(".log.ERROR")) || bytes.Contains([]byte(name), []byte(".log.FATAL"))) {
+			continue
 		}
-	}
-
-	// order by modification time, oldest first
-	type fileInfo struct {
-		path    string
-		modTime int64
-	}
-
-	fileInfos := []fileInfo{}
-
-	for _, path := range logPaths {
+		path := filepath.Join(logDir, name)
 		info, err := os.Stat(path)
 		if err != nil {
 			glog.Errorf("Failed to stat log file %q: %v", path, err)
 			continue
 		}
-		fileInfos = append(fileInfos, fileInfo{path: path, modTime: info.ModTime().Unix()})
-	}
-
-	// sort by modTime
-	for i := 0; i < len(fileInfos)-1; i++ {
-		for j := i + 1; j < len(fileInfos); j++ {
-			if fileInfos[i].modTime > fileInfos[j].modTime {
-				fileInfos[i], fileInfos[j] = fileInfos[j], fileInfos[i]
+		fileCount += 1
+		// the pid suffix; a name without one is a process of its own
+		processKey := path
+		if i := bytes.LastIndexByte([]byte(name), '.'); 0 <= i {
+			if _, err := strconv.Atoi(name[i+1:]); err == nil {
+				processKey = name[i+1:]
 			}
+		}
+		process, ok := processes[processKey]
+		if !ok {
+			process = &logProcess{}
+			processes[processKey] = process
+		}
+		process.paths = append(process.paths, path)
+		process.byteCount += info.Size()
+		if process.modTime.Before(info.ModTime()) {
+			process.modTime = info.ModTime()
 		}
 	}
 
-	glog.Infof("Found %d log files in %q", len(fileInfos), logDir)
+	glog.Infof("Found %d log files of %d processes in %q", fileCount, len(processes), logDir)
 
-	// keep only the 4 most recent logs
-	if len(fileInfos) > 4 {
-		toDelete := fileInfos[:len(fileInfos)-4]
-		for _, fi := range toDelete {
-			err := os.Remove(fi.path)
-			if err != nil {
-				glog.Errorf("Failed to remove old log file %q: %v", fi.path, err)
+	// newest first
+	orderedProcesses := []*logProcess{}
+	for _, process := range processes {
+		orderedProcesses = append(orderedProcesses, process)
+	}
+	slices.SortStableFunc(orderedProcesses, func(a *logProcess, b *logProcess) int {
+		if c := b.modTime.Compare(a.modTime); c != 0 {
+			return c
+		}
+		// a stable order for files written in the same instant
+		return cmp.Compare(b.paths[0], a.paths[0])
+	})
+
+	// the kept processes are the newest, without a gap: once one is dropped,
+	// every older one is too
+	keptProcessCount := 0
+	keptByteCount := int64(0)
+	full := false
+	for _, process := range orderedProcesses {
+		if !full {
+			full = 0 < keptProcessCount &&
+				((0 < settings.MaxProcessCount && settings.MaxProcessCount <= keptProcessCount) ||
+					(0 < settings.MaxByteCount && settings.MaxByteCount < keptByteCount+process.byteCount))
+		}
+		if !full {
+			keptProcessCount += 1
+			keptByteCount += process.byteCount
+			continue
+		}
+		for _, path := range process.paths {
+			if err := os.Remove(path); err != nil {
+				glog.Errorf("Failed to remove old log file %q: %v", path, err)
 			} else {
-				glog.Infof("Removed old log file %q", fi.path)
+				glog.Infof("Removed old log file %q", path)
 			}
 		}
 	}
-
 }
 
 // currentLogDir is the directory glog was last pointed at, guarded by
@@ -232,8 +302,8 @@ var currentLogRoot string
 
 // SetLogDirForProcess points glog at <root>/<processName> and records root.
 //
-// Each process gets its own subdirectory because clearOldLogs keeps the 4
-// newest files in whatever directory it is handed: processes sharing one
+// Each process gets its own subdirectory because clearOldLogs keeps the files
+// of the newest processes in whatever directory it is handed: processes sharing one
 // directory delete each other's history. On ios that is the app and the
 // network extension, which both log. The subdirectory name is also a reliable
 // label for which process wrote a file, rather than parsing it back out of
@@ -952,6 +1022,14 @@ func parseUuid(src string) (dst [16]byte, err error) {
 // its buffer and the string.
 func encodeUuid(src [16]byte) string {
 	var dst [36]byte
+	encodeUuidTo(&dst, src)
+	return string(dst[:])
+}
+
+// The canonical text form (encodeUuid) written into dst, allocating nothing:
+// for a caller that hashes the text rather than keeping it
+// (logRedactor.idToken).
+func encodeUuidTo(dst *[36]byte, src [16]byte) {
 	hex.Encode(dst[0:8], src[0:4])
 	dst[8] = '-'
 	hex.Encode(dst[9:13], src[4:6])
@@ -961,7 +1039,6 @@ func encodeUuid(src [16]byte) string {
 	hex.Encode(dst[19:23], src[8:10])
 	dst[23] = '-'
 	hex.Encode(dst[24:36], src[10:16])
-	return string(dst[:])
 }
 
 type TransferPath struct {
@@ -1254,8 +1331,9 @@ type WindowType = string
 
 const (
 	// no fixed window type: traffic balances across the window types and the
-	// window size settings are ignored. The default profile's window type
-	// (DefaultPerformanceProfile).
+	// window size settings are ignored, but for Fixed IP, a window of exactly
+	// one exit (IsFixedIpPerformanceProfile). The default profile's window
+	// type (DefaultPerformanceProfile).
 	WindowTypeAuto    string = "auto"
 	WindowTypeQuality string = "quality"
 	WindowTypeSpeed   string = "speed"
@@ -1278,6 +1356,44 @@ type PerformanceProfile struct {
 	// unset, no session is opened to the provider. A hosted device always
 	// runs it unset (DeviceLocal.hostedSafePerformanceProfile).
 	PostQuantumEncryption bool `json:"post_quantum_encryption"`
+
+	// The user's advanced provider settings (advanced_provider_settings.go),
+	// as LocalState.BuildPerformanceProfile puts them on the profile it builds.
+	// Each zero value is the behavior before the settings existed.
+
+	// Auto only: the most providers its windows keep, the user's chosen most
+	// (LocalState.SetMaxProviders). The device applies the smaller of it and
+	// its carrier capacity (publicH3WindowSizeLimitWithLock) as the window
+	// size limit. 0 keeps Auto's own sizes. Web and Streaming carry their
+	// counts in WindowSize and ignore it.
+	AutoWindowSizeLimit int `json:"auto_window_size_limit,omitempty"`
+	// Every exit must be a home internet connection: discovery asks
+	// find-providers2 for exit class "residential" (UR Pro). There is no
+	// fallback to other exits (server HOSTED-PROXY-RESIDENTIAL-LOCK.md §3.5).
+	ResidentialOnly bool `json:"residential_only,omitempty"`
+	// One mobile carrier's id, as the carrier list gives it: discovery asks
+	// find-providers2 for exits on that carrier. "" is any carrier.
+	CarrierId string `json:"carrier_id,omitempty"`
+	// Fixed IP only: the exit or place the window falls back to while its
+	// fixed exit is offline. nil is none. Unique IP has no backup: the device
+	// keeps its unique exit (device_local_unique_exit.go).
+	FixedIpBackup *FixedIpBackupSpec `json:"fixed_ip_backup,omitempty"`
+	// The device exits through a unique exit: one provider whose exit IP no
+	// other device of the network holds (POST /network/client-exit, UR Pro),
+	// for a destination that is a place. ResidentialOnly is its exit class;
+	// the carrier does not apply (device_local_unique_exit.go).
+	UniqueIp bool `json:"unique_ip,omitempty"`
+}
+
+// Fixed IP's backup as a profile carries it to the device: one of its ids, in
+// the uuid string form, so the profile crosses the device rpc as it is.
+type FixedIpBackupSpec struct {
+	// an exit: one member's device
+	ClientId string `json:"client_id,omitempty"`
+	// a country, region or city
+	LocationId string `json:"location_id,omitempty"`
+	// a collection
+	LocationGroupId string `json:"location_group_id,omitempty"`
 }
 
 // Post-quantum encryption in the default profile (DefaultPerformanceProfile):

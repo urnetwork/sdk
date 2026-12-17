@@ -1,0 +1,42 @@
+// go_seq_take_callback_exception ends a call from Go into Java: an exception it
+// left pending is logged and cleared on a thread of Go's, which has no Java
+// caller to throw it to. On a thread of Java's it stays, and is thrown where
+// Java called Go.
+static void go_seq_take_callback_exception(JNIEnv *env) {
+	if (!(*env)->ExceptionCheck(env) || pthread_getspecific(jnienvs) == NULL) {
+		return;
+	}
+	jthrowable exc = (*env)->ExceptionOccurred(env);
+	(*env)->ExceptionClear(env);
+	if ((*env)->PushLocalFrame(env, 8) < 0) {
+		(*env)->ExceptionClear(env);
+		(*env)->DeleteLocalRef(env, exc);
+		return;
+	}
+	// android.util.Log.getStackTraceString(exc); whatever this throws in turn
+	// (out of memory) is cleared too
+	const char *chars = NULL;
+	jstring trace = NULL;
+	jclass log_class = (*env)->FindClass(env, "android/util/Log");
+	if (log_class != NULL) {
+		jmethodID get_trace = (*env)->GetStaticMethodID(env, log_class, "getStackTraceString", "(Ljava/lang/Throwable;)Ljava/lang/String;");
+		if (get_trace != NULL) {
+			trace = (jstring)(*env)->CallStaticObjectMethod(env, log_class, get_trace, exc);
+		}
+	}
+	if ((*env)->ExceptionCheck(env)) {
+		(*env)->ExceptionClear(env);
+		trace = NULL;
+	}
+	if (trace != NULL) {
+		chars = (*env)->GetStringUTFChars(env, trace, NULL);
+		(*env)->ExceptionClear(env);
+	}
+	__android_log_print(ANDROID_LOG_ERROR, "go/Seq", "a callback threw: %s", chars != NULL ? chars : "(no stack)");
+	callbackExceptionThrown((char *)(chars != NULL ? chars : "(no stack)"));
+	if (chars != NULL) {
+		(*env)->ReleaseStringUTFChars(env, trace, chars);
+	}
+	(*env)->PopLocalFrame(env, NULL);
+	(*env)->DeleteLocalRef(env, exc);
+}

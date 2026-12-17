@@ -1,0 +1,458 @@
+//go:build !ios_extension
+
+package sdk
+
+// account_deletion_view_controller.go -- the delete-account sheet's warning
+// about store subscriptions (owner 2026-12-08: "Restore re-links + warn on
+// delete"). A subscription keeps billing after its account is deleted: each
+// App Store or Google Play renewal names the deleted network, which nothing
+// can use any more. So before the delete confirmation the sheet lists every
+// subscription that will bill the network again, when its current period
+// ends, and a "Cancel subscription" link to the page that stops it. The
+// deletion itself is not blocked: the owner chose to warn.
+//
+// The subscriptions are GET /subscription/details, the stores' own answers
+// (the server asks the App Store, Google Play and Stripe). One is warned about
+// when the App Store, Google Play or Stripe bills it and it may bill again:
+// its store renews it, or the store could not be asked (an unknown renewal is
+// warned about, as SubscriptionStateFor reads a trial's). One the customer
+// already set not to renew (auto-renew off, cancel at period end) is not, nor
+// is a payment that never renews (crypto, a gift, a manual grant).
+//
+// Each entry says whether deleting the account stops it: the server cancels
+// the Stripe and Google Play subscriptions when it deletes the account (server
+// controller/network_remove_providers.go). Only its customer can cancel an App
+// Store subscription, and the server refuses the deletion until the App Store
+// reports that it will not renew.
+//
+// The cancel page is the App Store's or Google Play's page for the
+// subscription (the details' manage_url; Play's names the subscription), and
+// for Stripe a billing portal session made on tap (CancelPage): a portal link
+// expires minutes after it is made.
+//
+// Opened over an api (Api.OpenAccountDeletionViewController, and
+// NewAccountDeletionViewControllerWithApi for the web's account host), the way
+// every app deletes the account (Api.NetworkDelete), with or without a device.
+// The requests carry the network credential the api keeps
+// (api_network_credential.go); without one the check fails, and the sheet
+// shows its general caution.
+//
+// Safe for concurrent use. Listeners and callbacks are called on a goroutine
+// of the controller's, never with its lock held.
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/urnetwork/connect"
+)
+
+const (
+	// Keep these untyped so gomobile exports them on every app platform.
+
+	AccountDeletionCancelPageErrorNone = ""
+	// no page could be made: the Stripe billing portal did not open, or the
+	// store has no subscription the sheet warns about. Tapping again retries.
+	AccountDeletionCancelPageErrorFailed = "failed"
+)
+
+// The stores' subscription pages, for an App Store or Google Play entry the
+// server sent without its manage_url.
+const (
+	accountDeletionAppStoreSubscriptionsUrl   = "https://apps.apple.com/account/subscriptions"
+	accountDeletionGooglePlaySubscriptionsUrl = "https://play.google.com/store/account/subscriptions"
+)
+
+// A subscription the delete-account sheet warns about
+// (AccountDeletionSnapshot.Subscriptions).
+type AccountDeletionSubscription struct {
+	// SubscriptionStoreApple, SubscriptionStoreGoogle or SubscriptionStoreStripe
+	Store string `json:"store"`
+	// when its current period ends, in unix epoch milliseconds: the store
+	// bills again then, a free trial's first charge included; 0 when unknown
+	PeriodEndTime int64 `json:"period_end_time"`
+	// deleting the account stops it: the server cancels Stripe and Google
+	// Play subscriptions when it deletes the account. False for the App
+	// Store, which only its customer can cancel: the sheet says to cancel it
+	// first, and the server refuses the deletion until it will not renew.
+	DeletionCancels bool `json:"deletion_cancels"`
+	// the page where the customer cancels it: the App Store's or Google
+	// Play's page for it. Empty for Stripe, whose billing portal link is made
+	// on tap: CancelPage answers for every store.
+	CancelUrl string `json:"cancel_url"`
+}
+
+type AccountDeletionSubscriptionList struct {
+	exportedList[*AccountDeletionSubscription]
+}
+
+func NewAccountDeletionSubscriptionList() *AccountDeletionSubscriptionList {
+	return &AccountDeletionSubscriptionList{
+		exportedList: *newExportedList[*AccountDeletionSubscription](),
+	}
+}
+
+// One readout of the delete-account sheet's warning. At most one of
+// Checking, CheckFailed and ShowWarning is true.
+type AccountDeletionSnapshot struct {
+	// no check of the network's subscriptions has ended yet (the first runs
+	// from Start, within the request timeout): the sheet says it is checking
+	// and keeps its delete button disabled, so the warning comes before the
+	// confirmation
+	Checking bool `json:"checking"`
+	// the check failed and none has answered (no network credential, or the
+	// server did not answer): the sheet shows its general caution, that
+	// deleting the account may not cancel a store subscription, and does not
+	// hold its delete button. Refresh checks again.
+	CheckFailed bool `json:"check_failed"`
+	// the sheet shows the warning before the delete confirmation, one entry
+	// for each of Subscriptions
+	ShowWarning bool `json:"show_warning"`
+	// the subscriptions to warn about from the latest check that answered:
+	// the App Store's first (deleting the account does not stop it), then
+	// Google Play's, then Stripe's. Never nil; empty while no check answered.
+	Subscriptions *AccountDeletionSubscriptionList `json:"subscriptions"`
+	// later whenever the snapshot changes, its subscriptions alone included
+	// (snapshot_versions.go). For the bindings that compare the snapshot by
+	// its generated equals; the json the web reads stays as it was.
+	Version int64 `json:"-"`
+}
+
+// Hears every change of the delete-account sheet's warning, coalesced: the
+// latest snapshot, on a goroutine of the controller's.
+type AccountDeletionListener interface {
+	AccountDeletionChanged(snapshot *AccountDeletionSnapshot)
+}
+
+// Gets the page that cancels one subscription, once, on a goroutine of the
+// controller's (AccountDeletionViewController.CancelPage): its url, or "" with
+// an AccountDeletionCancelPageError* id.
+type AccountDeletionCancelPageCallback interface {
+	Result(url string, errorId string)
+}
+
+// Tunables of the delete-account sheet's controller (connect/CODESTYLE.md,
+// tunables live in settings).
+type accountDeletionSettings struct {
+	// bounds the subscription check and the Stripe billing portal request.
+	// The server asks each store within its own budget (5 s a store, up to
+	// three stores in turn), so this leaves room for the slowest answer; past
+	// it the check fails and the sheet shows its general caution.
+	// Non-positive does not bound them, and Close still ends them.
+	RequestTimeout time.Duration
+}
+
+func defaultAccountDeletionSettings() *accountDeletionSettings {
+	return &accountDeletionSettings{
+		RequestTimeout: 20 * time.Second,
+	}
+}
+
+type AccountDeletionViewController struct {
+	ctx    context.Context
+	cancel context.CancelFunc
+
+	api       *Api
+	settings  *accountDeletionSettings
+	listeners *connect.CallbackList[AccountDeletionListener]
+	// wakes the publisher (run); a full buffer already carries the wake
+	updates chan struct{}
+
+	stateLock sync.Mutex
+	// a check answered: subscriptions is its list
+	answered bool
+	// the latest check that ended failed
+	failed        bool
+	subscriptions []*AccountDeletionSubscription
+	// the check whose end the state takes; a later Refresh replaces it
+	checkGeneration uint64
+	// the snapshots' versions
+	snapshotVersions snapshotVersions
+
+	// called after each check's end is applied (or dropped); set only by
+	// tests, before Start
+	testingCheckEnded func()
+}
+
+// Opens the delete-account sheet's warning over an api with no device (the
+// web's account host); the caller owns Close.
+func NewAccountDeletionViewControllerWithApi(ctx context.Context, api *Api) *AccountDeletionViewController {
+	return newAccountDeletionViewController(ctx, api, defaultAccountDeletionSettings())
+}
+
+// Opens the delete-account sheet's warning on this api, with or without a
+// device: the api the sheet deletes the account with (NetworkDelete). Start
+// checks. The caller closes it; it ends with the api.
+func (self *Api) OpenAccountDeletionViewController() *AccountDeletionViewController {
+	return newAccountDeletionViewController(self.ctx, self, defaultAccountDeletionSettings())
+}
+
+func newAccountDeletionViewController(ctx context.Context, api *Api, settings *accountDeletionSettings) *AccountDeletionViewController {
+	cancelCtx, cancel := context.WithCancel(ctx)
+	vc := &AccountDeletionViewController{
+		ctx:       cancelCtx,
+		cancel:    cancel,
+		api:       api,
+		settings:  settings,
+		listeners: connect.NewCallbackList[AccountDeletionListener](),
+		updates:   make(chan struct{}, 1),
+	}
+	go connect.HandleError(vc.run)
+	return vc
+}
+
+// Checks the network's subscriptions.
+func (self *AccountDeletionViewController) Start() {
+	self.Refresh()
+}
+
+func (self *AccountDeletionViewController) Stop() {}
+
+// Ends a check in flight and stops the listener calls; one already under way
+// finishes.
+func (self *AccountDeletionViewController) Close() {
+	self.cancel()
+}
+
+func (self *AccountDeletionViewController) AddAccountDeletionListener(listener AccountDeletionListener) Sub {
+	callbackId := self.listeners.Add(listener)
+	return newSub(func() {
+		self.listeners.Remove(callbackId)
+	})
+}
+
+// The current readout. Never nil.
+func (self *AccountDeletionViewController) GetSnapshot() *AccountDeletionSnapshot {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	subscriptions := NewAccountDeletionSubscriptionList()
+	if self.answered {
+		for _, subscription := range self.subscriptions {
+			copied := *subscription
+			subscriptions.Add(&copied)
+		}
+	}
+	snapshot := &AccountDeletionSnapshot{
+		Checking:      !self.answered && !self.failed,
+		CheckFailed:   !self.answered && self.failed,
+		ShowWarning:   0 < subscriptions.Len(),
+		Subscriptions: subscriptions,
+	}
+	snapshot.Version = self.snapshotVersions.of(snapshot)
+	return snapshot
+}
+
+// Calls the listeners with the latest snapshot after each change. A burst of
+// changes is one call, since the snapshot is read when the call is made.
+func (self *AccountDeletionViewController) run() {
+	for {
+		select {
+		case <-self.ctx.Done():
+			return
+		case <-self.updates:
+		}
+		snapshot := self.GetSnapshot()
+		for _, listener := range self.listeners.Get() {
+			if self.ctx.Err() != nil {
+				return
+			}
+			connect.HandleError(func() {
+				listener.AccountDeletionChanged(snapshot)
+			})
+		}
+	}
+}
+
+func (self *AccountDeletionViewController) changed() {
+	select {
+	case self.updates <- struct{}{}:
+	default:
+	}
+}
+
+// Checks the network's subscriptions again, as when the sheet shows again
+// after the person was at a store's page; it replaces a check in flight. Once
+// a check answered, a later one changes the warning only when it answers too.
+// The server keeps the stores' answers for a minute, so a cancel made at the
+// App Store or Google Play just before may not show yet.
+func (self *AccountDeletionViewController) Refresh() {
+	generation, ok := func() (uint64, bool) {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.ctx.Err() != nil {
+			return 0, false
+		}
+		self.checkGeneration += 1
+		self.failed = false
+		return self.checkGeneration, true
+	}()
+	if !ok {
+		return
+	}
+	self.changed()
+	go connect.HandleError(func() {
+		subscriptions, err := self.check()
+		applied := func() bool {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			if generation != self.checkGeneration || self.ctx.Err() != nil {
+				return false
+			}
+			if err != nil {
+				self.failed = true
+			} else {
+				self.answered = true
+				self.subscriptions = subscriptions
+			}
+			return true
+		}()
+		if applied {
+			self.changed()
+		}
+		if self.testingCheckEnded != nil {
+			self.testingCheckEnded()
+		}
+	})
+}
+
+// Reads the network's subscriptions and picks those to warn about.
+func (self *AccountDeletionViewController) check() ([]*AccountDeletionSubscription, error) {
+	ctx, cancel := self.requestContext()
+	defer cancel()
+	details, err := connect.HttpGetWithRawFunction(
+		ctx,
+		self.api.getHttpGetRaw(),
+		fmt.Sprintf("%s/subscription/details", self.api.apiUrl),
+		self.api.GetByJwt(),
+		&SubscriptionDetailsResult{},
+		connect.NewNoopApiCallback[*SubscriptionDetailsResult](),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return accountDeletionSubscriptionsFor(details), nil
+}
+
+func (self *AccountDeletionViewController) requestContext() (context.Context, context.CancelFunc) {
+	if 0 < self.settings.RequestTimeout {
+		return context.WithTimeout(self.ctx, self.settings.RequestTimeout)
+	}
+	return context.WithCancel(self.ctx)
+}
+
+// Answers, once, with the page that cancels the store's subscription
+// (AccountDeletionSubscription.Store): the App Store's or Google Play's page at
+// once, and for Stripe a billing portal session made now. A portal link
+// expires minutes after it is made, so the sheet opens the url as soon as it
+// has it. A store the snapshot does not list, or a portal that did not open,
+// answers AccountDeletionCancelPageErrorFailed.
+func (self *AccountDeletionViewController) CancelPage(store string, callback AccountDeletionCancelPageCallback) {
+	subscription := func() *AccountDeletionSubscription {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if !self.answered {
+			return nil
+		}
+		for _, subscription := range self.subscriptions {
+			if subscription.Store == store {
+				copied := *subscription
+				return &copied
+			}
+		}
+		return nil
+	}()
+	go connect.HandleError(func() {
+		url, errorId := self.cancelPage(subscription)
+		if callback != nil {
+			callback.Result(url, errorId)
+		}
+	})
+}
+
+func (self *AccountDeletionViewController) cancelPage(subscription *AccountDeletionSubscription) (string, string) {
+	switch {
+	case subscription == nil:
+		return "", AccountDeletionCancelPageErrorFailed
+	case subscription.CancelUrl != "":
+		return subscription.CancelUrl, AccountDeletionCancelPageErrorNone
+	case subscription.Store == SubscriptionStoreStripe:
+		ctx, cancel := self.requestContext()
+		defer cancel()
+		result, err := connect.HttpPostWithRawFunction(
+			ctx,
+			self.api.getHttpPostRaw(),
+			fmt.Sprintf("%s/stripe/customer-portal", self.api.apiUrl),
+			&StripeCreateCustomerPortalArgs{},
+			self.api.GetByJwt(),
+			&StripeCreateCustomerPortalResult{},
+			connect.NewNoopApiCallback[*StripeCreateCustomerPortalResult](),
+		)
+		if err != nil || result == nil || result.Error != nil {
+			return "", AccountDeletionCancelPageErrorFailed
+		}
+		if url := subscriptionStateUrl(result.Url); url != "" {
+			return url, AccountDeletionCancelPageErrorNone
+		}
+		return "", AccountDeletionCancelPageErrorFailed
+	default:
+		return "", AccountDeletionCancelPageErrorFailed
+	}
+}
+
+// Picks the subscriptions the delete-account sheet warns about from GET
+// /subscription/details (the file header): one per store, the one whose
+// period ends last, the App Store's first, then Google Play's, then Stripe's.
+func accountDeletionSubscriptionsFor(details *SubscriptionDetailsResult) []*AccountDeletionSubscription {
+	storeSubscriptions := map[string]*AccountDeletionSubscription{}
+	if details != nil && details.Subscriptions != nil {
+		for i := 0; i < details.Subscriptions.Len(); i += 1 {
+			detail := details.Subscriptions.Get(i)
+			if detail == nil {
+				continue
+			}
+			// the customer set it not to renew, or the store said it will not
+			if detail.CancelAtPeriodEnd || (detail.AutoRenewKnown && !detail.AutoRenew) {
+				continue
+			}
+			subscription := &AccountDeletionSubscription{
+				Store:         ClassifySubscriptionStore(detail.Store),
+				PeriodEndTime: subscriptionStateMillis(detail.EndTime),
+			}
+			switch subscription.Store {
+			case SubscriptionStoreApple:
+				subscription.CancelUrl = accountDeletionStoreUrl(detail.ManageUrl, accountDeletionAppStoreSubscriptionsUrl)
+			case SubscriptionStoreGoogle:
+				subscription.DeletionCancels = true
+				subscription.CancelUrl = accountDeletionStoreUrl(detail.ManageUrl, accountDeletionGooglePlaySubscriptionsUrl)
+			case SubscriptionStoreStripe:
+				subscription.DeletionCancels = true
+			default:
+				// nothing that renews: a one-time crypto payment, a gift, a
+				// manual grant, or a store this sdk does not know
+				continue
+			}
+			if current, ok := storeSubscriptions[subscription.Store]; !ok || current.PeriodEndTime < subscription.PeriodEndTime {
+				storeSubscriptions[subscription.Store] = subscription
+			}
+		}
+	}
+	subscriptions := []*AccountDeletionSubscription{}
+	for _, store := range []string{SubscriptionStoreApple, SubscriptionStoreGoogle, SubscriptionStoreStripe} {
+		if subscription, ok := storeSubscriptions[store]; ok {
+			subscriptions = append(subscriptions, subscription)
+		}
+	}
+	return slices.Clip(subscriptions)
+}
+
+// The store's page from the details when it is an https url, else the
+// store's subscriptions page.
+func accountDeletionStoreUrl(manageUrl string, storeUrl string) string {
+	if url := subscriptionStateUrl(manageUrl); url != "" {
+		return url
+	}
+	return storeUrl
+}

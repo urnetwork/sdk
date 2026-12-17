@@ -191,7 +191,7 @@ func newTestHotspotProxy(
 		adjust(settings)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	hotspotProxy := newHotspotProxy(ctx, settings, tunnel.dial, store, connect.NewNoopLogger())
+	hotspotProxy := newHotspotProxy(ctx, settings, tunnel.dial, nil, store, connect.NewNoopLogger())
 	t.Cleanup(func() {
 		hotspotProxy.Close()
 		cancel()
@@ -796,7 +796,7 @@ func TestHotspotProxyClosesWithItsDevice(t *testing.T) {
 	settings.listen = recorder.listen
 	deviceCtx, deviceCancel := context.WithCancel(context.Background())
 	defer deviceCancel()
-	hotspotProxy := newHotspotProxy(deviceCtx, settings, (&testTunnel{}).dial, store, connect.NewNoopLogger())
+	hotspotProxy := newHotspotProxy(deviceCtx, settings, (&testTunnel{}).dial, nil, store, connect.NewNoopLogger())
 	defer hotspotProxy.Close()
 
 	changes := make(chan struct{}, 16)
@@ -1000,7 +1000,7 @@ func TestHotspotProxyDoesNotListenOnceItsDeviceClosed(t *testing.T) {
 	settings := defaultHotspotProxySettings()
 	settings.listen = recorder.listen
 	deviceCtx, deviceCancel := context.WithCancel(context.Background())
-	hotspotProxy := newHotspotProxy(deviceCtx, settings, (&testTunnel{}).dial, &memoryHotspotProxyStore{}, connect.NewNoopLogger())
+	hotspotProxy := newHotspotProxy(deviceCtx, settings, (&testTunnel{}).dial, nil, &memoryHotspotProxyStore{}, connect.NewNoopLogger())
 	defer hotspotProxy.Close()
 
 	deviceCancel()

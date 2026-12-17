@@ -47,8 +47,11 @@ func TestAndroidH1MemoryExperimentPolicy(t *testing.T) {
 			}
 			device, _ := transferMemoryTestDevice(t, 28<<20)
 			receive := device.settings.ReceiveBufferSettings
-			if receive.ReceiveQueueBudget.TotalByteCount() != 1908408 ||
-				min(receive.ReceiveQueueMaxByteCount, receive.ReceiveQueueBudget.TotalByteCount()) != 1908408 {
+			// 28 MiB is backed: 7/2 retained bytes for the same wire credit
+			wire := receive.ReceiveQueueBudget.TotalByteCount() * ByteCount(receive.AdvertisedReceiveWindowBudgetScaleNumerator) /
+				max(1, ByteCount(receive.AdvertisedReceiveWindowBudgetScaleDenominator))
+			if receive.ReceiveQueueBudget.TotalByteCount() != 6679428 || receive.ReceiveHeadRecoveryBudget.TotalByteCount() != 1908408 ||
+				min(receive.ReceiveQueueMaxByteCount, wire) != 1908408 {
 				t.Fatal("process setting changed explicit Android receive admission")
 			}
 			if got := connect.NewPlatformTransportBudgetForMemoryTarget(28 << 20).Stats().TotalByteCount; got != 7<<20 {

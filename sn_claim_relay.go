@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // sn_claim_relay.go — everything the apps draw about a network's settlement v2
@@ -227,7 +229,7 @@ func (self *Api) SnClaimRelayClaimNow(args *SnClaimRelayClaimNowArgs, callback S
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/sn/claim-relay/claim-now", self.apiUrl),
 			args,
 			self.GetByJwt(),
@@ -241,7 +243,7 @@ func (self *Api) SnClaimRelayClaimNow(args *SnClaimRelayClaimNowArgs, callback S
 func (self *Api) SnClaimRelayClaimNowSyncWithContext(ctx context.Context, args *SnClaimRelayClaimNowArgs) (*SnClaimRelayClaimNowResult, error) {
 	return connect.HttpPostWithRawFunction(
 		ctx,
-		self.getHttpPostRaw(),
+		connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 		fmt.Sprintf("%s/sn/claim-relay/claim-now", self.apiUrl),
 		args,
 		self.GetByJwt(),
@@ -787,7 +789,8 @@ func (self *snDevice) snClaimNow(ctx context.Context, coldkeySs58 string) *SnCla
 // snClaimNowOf is a Claim now tap on a device and on a page with no device
 // (sn_claim_relay_js.go). connected names the connected wallet's coldkey, false
 // without a wallet. post sends the tap to the server, and is not called for an
-// address that is not one.
+// address that is not one. A post that fails is reported by its kind
+// (snClaimNowCallError).
 func snClaimNowOf(
 	coldkeySs58 string,
 	connected func() (string, bool),
@@ -809,12 +812,41 @@ func snClaimNowOf(
 		err = errors.New("the claim relay did not answer")
 	}
 	if err != nil {
-		return &SnClaimNowResult{Error: newSnError(SnErrorCodeServer, err.Error())}
+		return &SnClaimNowResult{Error: snClaimNowCallError(err)}
 	}
 	if answer.Error != nil {
 		return &SnClaimNowResult{Error: newSnError(SnErrorCodeLedgerUnavailable, answer.Error.Message)}
 	}
 	return &SnClaimNowResult{Requested: answer.Requested, Reason: answer.Reason, NextAtMillis: answer.NextAtMillis}
+}
+
+// The error of a Claim now whose call failed with err, by the failure's kind
+// (ApiErrorKindFor), so an app words each kind rather than the call's text:
+// SnErrorCodeOutcomeUnknown or SnErrorCodeInProgress when the claim may have
+// been asked for (read SnClaimStatus again before saying it failed; the
+// server keeps one claim of a repeat, so another tap is safe),
+// SnErrorCodeNotSent, SnErrorCodeRetryShortly, and SnErrorCodeServer with
+// the call's text for any other failure, as before. A claim that timed out
+// may have been asked for too: a device bounds the call with its own
+// deadline (snClaimStatusTimeout), which ends the call's operation first, so
+// its timeout reaches here as it is rather than as the operation's failure.
+func snClaimNowCallError(err error) *SnError {
+	kind := ApiErrorKindFor(err)
+	if kind == ApiErrorKindFailed && !apiErrorHoldsNilPointer(err) && apiErrorTimedOut(err) {
+		kind = ApiErrorKindInProgress
+	}
+	switch kind {
+	case ApiErrorKindOutcomeUnknown:
+		return newSnError(SnErrorCodeOutcomeUnknown, "the claim may or may not have been asked for; check its status")
+	case ApiErrorKindInProgress:
+		return newSnError(SnErrorCodeInProgress, "the claim is still being asked for; check its status in a moment")
+	case ApiErrorKindNotSent:
+		return newSnError(SnErrorCodeNotSent, "the claim was not sent; sign in again")
+	case ApiErrorKindRetryShortly:
+		return newSnError(SnErrorCodeRetryShortly, "URnetwork is busy; try again in a moment")
+	default:
+		return newSnError(SnErrorCodeServer, err.Error())
+	}
 }
 
 // SnClaimNow asks URnetwork to claim a coldkey's balance now, the connected

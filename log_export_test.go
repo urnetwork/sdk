@@ -145,7 +145,9 @@ func TestExportUploadLogsFlushThisProcessFirst(t *testing.T) {
 	destPath := filepath.Join(t.TempDir(), "urnetwork-logs.zip")
 
 	for round := 0; round < 2; round += 1 {
-		marker := "app line buffered before the export " + NewId().String()
+		// unique per round, and not an id's shape: the export is the upload's
+		// zip, which masks ids
+		marker := "app line buffered before the export " + strings.ReplaceAll(NewId().String(), "-", "")
 		glog.Info(marker)
 
 		if _, err := ExportUploadLogs(destPath); err != nil {

@@ -10,9 +10,12 @@ declare global {
     URnetworkNewSidecarLocal: any;
     URnetworkNewLocationsViewController: any;
     URnetworkNewAccountHost: any;
+    URnetworkNewReferralCodeEntry: any;
     URnetworkColorHex: any;
     URnetworkFilteredLocationsFromResult: any;
     URnetworkGetLicenses: any;
+    URnetworkApiErrorKindFor: any;
+    URnetworkApiErrorRetryAfterMillisFor: any;
     URnetworkClose: any;
   }
 }
@@ -191,9 +194,14 @@ export function getWasmGlobals() {
     URnetworkNewSidecarLocal: runtimeGlobal.URnetworkNewSidecarLocal,
     URnetworkNewLocationsViewController: runtimeGlobal.URnetworkNewLocationsViewController,
     URnetworkNewAccountHost: runtimeGlobal.URnetworkNewAccountHost,
+    // the sign-up form's referral code field (sdk/js/referral_code_entry.go)
+    URnetworkNewReferralCodeEntry: runtimeGlobal.URnetworkNewReferralCodeEntry,
     URnetworkColorHex: runtimeGlobal.URnetworkColorHex,
     URnetworkFilteredLocationsFromResult: runtimeGlobal.URnetworkFilteredLocationsFromResult,
     URnetworkGetLicenses: runtimeGlobal.URnetworkGetLicenses,
+    // the sdk's reading of a failure it rejected with (sdk/js/api_error.go)
+    URnetworkApiErrorKindFor: runtimeGlobal.URnetworkApiErrorKindFor,
+    URnetworkApiErrorRetryAfterMillisFor: runtimeGlobal.URnetworkApiErrorRetryAfterMillisFor,
     URnetworkClose: runtimeGlobal.URnetworkClose,
   };
 }

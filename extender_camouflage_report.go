@@ -19,11 +19,14 @@ import (
 // hosted space runs none, since it is shared by unrelated customers, and a process
 // whose extender store is read-only binds no identity, so it sends nothing.
 //
-// The cohort control is the gated preference's, NetworkSpaceValues.ExtenderGatedPreference,
-// off by default and applied in place: every cohort enabled for gated selection
-// reports what its camouflage dials came to from the first hour, nothing outside a
-// cohort is sent, and no new value reaches the exported surface. The operator's own
-// switch is `camouflage_report` in `extender.yml`.
+// The cohort control is the space's own value of the gated preference,
+// NetworkSpaceValues.ExtenderGatedPreference, off by default and applied in place:
+// every cohort its owner enabled reports what its camouflage dials came to from the
+// first hour, nothing outside one is sent, and no new value reaches the exported
+// surface. The official main space's default preference (extender_release_space.go)
+// turns the gated selection on and never this sender (owner 2026-12-12), so the
+// default adds no hourly post. The operator's own switch is `camouflage_report` in
+// `extender.yml`.
 //
 // A device's extender role adds its server as the sender's source while it runs
 // (device_local_extender_native.go), so the role's own numbers and verdict go in the

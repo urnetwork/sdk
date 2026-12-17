@@ -138,12 +138,23 @@ type CryptoInvoiceState struct {
 	Steps *CryptoPaymentStepList `json:"steps"`
 	// the balance code a paid invoice bought, for delivery "code"
 	BalanceCode string `json:"balance_code"`
+	// the invoice's refund code ("REFUND-XXXX-..."), the value its buyer
+	// presents to claim a refund once it is paid, for an invoice started after
+	// SetShowsRefundCode(true): show it with the invoice, and on the paid
+	// screen, and ask the buyer to keep it with the receipt. The server does
+	// not show it again once the payment is credited, and keeps only its keyed
+	// hash once it is final. "" for an invoice made without, and for an open
+	// invoice the server hands out again: only the status token the invoice
+	// was made with is shown its code
+	RefundCode string `json:"refund_code"`
 	// a requote is in flight
 	Refreshing bool `json:"refreshing"`
 	// the last start or requote failure: a PurchaseErrorCode* value (for
-	// example PurchaseErrorCodeAssetUnavailable), "" for a transport failure
-	// or an answer that could not be read, with the server's or the
-	// transport's message
+	// example PurchaseErrorCodeAssetUnavailable) when the server refused, the
+	// kind of a call that failed (ApiErrorKind*: "outcome_unknown" and
+	// "in_progress" when it may have taken effect, so starting again returns
+	// the open invoice), or "" for an answer that could not be read. The
+	// message is the server's, or the call's for a log, never for display
 	ErrorCode    string `json:"error_code"`
 	ErrorMessage string `json:"error_message"`
 }
@@ -187,6 +198,9 @@ type cryptoInvoiceRecord struct {
 	// balance-code invoices only: the last status and the code once paid
 	Status      string `json:"status,omitempty"`
 	BalanceCode string `json:"balance_code,omitempty"`
+	// the invoice's refund code, kept on the device: the server cannot show
+	// it again once the payment is credited
+	RefundCode string `json:"refund_code,omitempty"`
 	// invoices bought without a sign-in only: a Dismiss hid it while it might
 	// still pay
 	Hidden bool `json:"hidden,omitempty"`
@@ -482,6 +496,8 @@ type CryptoInvoiceViewController struct {
 	generation int
 
 	state CryptoInvoiceState
+	// the app shows the buyer the refund code (SetShowsRefundCode)
+	showsRefundCode bool
 	// the network StartInvoice was called on, while its answer is awaited
 	startNetworkId string
 	// the invoice's saved form; nil while there is none on screen
@@ -626,13 +642,31 @@ func (self *CryptoInvoiceViewController) closedLocked() bool {
 
 // ---- actions -----------------------------------------------------------------
 
+// Says whether the app shows the buyer an invoice's refund code
+// (CryptoInvoiceState.RefundCode) and asks them to keep it. Set it true only
+// from a screen that displays the code, before StartInvoice: the server then
+// makes a refund code for the invoices this controller starts from then on,
+// and unlinks each payment from the account it paid for once it is credited
+// and final on its chain, after which only that code claims a refund. False,
+// the default, keeps a payment linked for 30 days, as before refund codes, so
+// support refunds it by its invoice. An invoice keeps the choice it was made
+// with, and its code is shown only to the start that made it: an open invoice
+// the server hands out again comes without it.
+func (self *CryptoInvoiceViewController) SetShowsRefundCode(showsRefundCode bool) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.showsRefundCode = showsRefundCode
+}
+
 // Starts an invoice for the signed-in network: one of CryptoAsset*, and either
 // a plan (PlanYearly, PlanYearlyOnboarding) or a data pack's item id. The
 // server returns the network's open invoice for the same asset and item, if
-// there is one. A failure ends in CryptoInvoicePhaseFailed with ErrorCode.
+// there is one, without its refund code. A failure ends in
+// CryptoInvoicePhaseFailed with ErrorCode.
 func (self *CryptoInvoiceViewController) StartInvoice(asset string, plan string, itemId string, storefrontCountry string) {
 	var generation int
 	var networkId string
+	var showsRefundCode bool
 	started := false
 	func() {
 		self.stateLock.Lock()
@@ -640,6 +674,7 @@ func (self *CryptoInvoiceViewController) StartInvoice(asset string, plan string,
 		if self.closedLocked() {
 			return
 		}
+		showsRefundCode = self.showsRefundCode
 		self.resetLocked()
 		self.state = CryptoInvoiceState{
 			Phase:  CryptoInvoicePhaseStarting,
@@ -663,6 +698,7 @@ func (self *CryptoInvoiceViewController) StartInvoice(asset string, plan string,
 		Plan:              plan,
 		ItemId:            itemId,
 		StorefrontCountry: storefrontCountry,
+		ShowsRefundCode:   showsRefundCode,
 	}
 	self.createIntentFunc(args, connect.NewApiCallback[*CryptoPaymentIntentResult](
 		func(result *CryptoPaymentIntentResult, err error) {
@@ -828,6 +864,8 @@ func (self *CryptoInvoiceViewController) Requote() {
 		args = &CryptoPaymentStatusArgs{
 			IntentId:    self.record.IntentId,
 			StatusToken: self.record.StatusToken,
+			// changes nothing: the invoice keeps the choice it was made with
+			ShowsRefundCode: self.showsRefundCode,
 		}
 	}()
 	if args == nil {
@@ -977,7 +1015,9 @@ func (self *CryptoInvoiceViewController) intentStarted(generation int, networkId
 		applied = true
 		switch {
 		case err != nil:
-			self.failLocked("", err.Error())
+			// the failure's kind, which an app words; an unknown outcome may
+			// have opened the invoice, and starting again returns it
+			self.failLocked(ApiErrorKindFor(err), err.Error())
 		case result == nil:
 			self.failLocked("", "no invoice")
 		case result.Error != nil:
@@ -1013,7 +1053,8 @@ func (self *CryptoInvoiceViewController) requoteDone(generation int, result *Cry
 		self.state.Refreshing = false
 		switch {
 		case err != nil:
-			self.state.ErrorCode = ""
+			// the failure's kind, which an app words
+			self.state.ErrorCode = ApiErrorKindFor(err)
 			self.state.ErrorMessage = err.Error()
 		case result == nil:
 			self.state.ErrorCode = ""
@@ -1162,6 +1203,7 @@ func (self *CryptoInvoiceViewController) showRecordLocked(record *cryptoInvoiceR
 		Memo:         record.Memo,
 		PriceUsd:     record.PriceUsd,
 		RateUsd:      record.RateUsd,
+		RefundCode:   record.RefundCode,
 		// a resumed Bitcoin invoice knows its grace before its first poll
 		ConfirmationGraceSeconds: record.ConfirmationGraceSeconds,
 	}
@@ -1218,6 +1260,8 @@ func (self *CryptoInvoiceViewController) applyQuoteLocked(result *CryptoPaymentI
 	self.state.Memo = result.Memo
 	self.state.PriceUsd = result.PriceUsd
 	self.state.RateUsd = result.RateUsd
+	// a requote's answer repeats the invoice's code; an empty one keeps it
+	self.state.RefundCode = keep(result.RefundCode, self.state.RefundCode)
 	if 0 < result.ConfirmationsRequired {
 		self.state.ConfirmationsRequired = result.ConfirmationsRequired
 	}
@@ -1295,6 +1339,12 @@ func (self *CryptoInvoiceViewController) applyStatusLocked(status *CryptoPayment
 		self.state.ConfirmationGraceSeconds = status.ConfirmationGraceSeconds
 	}
 	self.state.BalanceCode = status.BalanceCode
+	// the status repeats the refund code only while the invoice is open, and
+	// only to the status token the invoice was made with; the device keeps it
+	// after
+	if status.RefundCode != "" {
+		self.state.RefundCode = status.RefundCode
+	}
 	if status.Delivery != "" && self.state.Delivery == "" {
 		self.state.Delivery = status.Delivery
 		self.record.Delivery = status.Delivery
@@ -1354,6 +1404,7 @@ func (self *CryptoInvoiceViewController) saveRecordLocked() {
 	record.RateUsd = self.state.RateUsd
 	record.ExpiresAt = self.state.ExpiresAt
 	record.ConfirmationGraceSeconds = self.state.ConfirmationGraceSeconds
+	record.RefundCode = self.state.RefundCode
 	if record.isCode() {
 		record.Status = self.state.Status
 		record.BalanceCode = self.state.BalanceCode

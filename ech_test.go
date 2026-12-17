@@ -2,7 +2,8 @@ package sdk
 
 // ech_test.go — a space's ECH state (ech.go): the names its list is for, a
 // space with nothing stored and nothing bundled, persistence across a
-// restart, and the bundled lists' precedence.
+// restart, and the bundled lists' precedence. The lists are of the hybrid
+// kem MLKEM768-X25519, as the edge's are, about 1.2 KiB each.
 
 import (
 	"context"
@@ -12,12 +13,20 @@ import (
 	"github.com/urnetwork/connect"
 )
 
-// A test config list for a synthetic public name.
+// A test config list for a synthetic public name, of the hybrid kem
+// MLKEM768-X25519 (0x647a), as the edge's keys are generated.
 func testEchConfigList(t *testing.T, configId uint8) []byte {
 	t.Helper()
 	config, _, err := connect.GenerateEchKey(configId, "public.ech-test.example", 32)
 	if err != nil {
 		t.Fatal(err)
+	}
+	parsed, err := connect.ParseEchConfig(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsed.KemId != 0x647a || len(parsed.PublicKey) != 1216 {
+		t.Fatalf("the edge's config is of kem %#04x with a %d byte public key, want MLKEM768-X25519 (0x647a) with 1216 bytes", parsed.KemId, len(parsed.PublicKey))
 	}
 	configList, err := connect.MarshalEchConfigList([][]byte{config})
 	if err != nil {

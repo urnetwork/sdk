@@ -583,18 +583,21 @@ func (self *syntheticMemoryEnvironment) runWorkloadCycle(cycle int) error {
 		)
 	}
 
-	// Exercise forward RPC reads every cycle. Reverse RPC is exercised by the
-	// registered packet listener and asserted after the soak.
+	// Exercise forward RPC reads every cycle: each getter call starts its read
+	// in the background, and answers what the reads learned
+	// (device_remote_getter_read.go), so the stats are there once the first
+	// cycle's reads land. Reverse RPC is exercised by the registered packet
+	// listener and asserted after the soak.
 	if !self.remote.GetRemoteConnected() {
 		return fmt.Errorf("DeviceRemote disconnected")
 	}
 	if status := self.remote.GetWindowStatus(); status == nil || status.ProviderStateAdded == 0 {
 		return fmt.Errorf("DeviceRemote window lost provider: %+v", status)
 	}
-	if stats := self.remote.GetPacketStats(); stats == nil {
+	if !testing_waitFor(10*time.Second, func() bool { return self.remote.GetPacketStats() != nil }) {
 		return fmt.Errorf("DeviceRemote packet stats unavailable")
 	}
-	if stats := self.remote.GetProviderPacketStats(); stats == nil {
+	if !testing_waitFor(10*time.Second, func() bool { return self.remote.GetProviderPacketStats() != nil }) {
 		return fmt.Errorf("DeviceRemote provider packet stats unavailable")
 	}
 	_ = self.remote.GetBlockStats()
@@ -635,19 +638,30 @@ func (self *syntheticMemoryEnvironment) assertTraffic(t *testing.T) {
 	collapsed := int64(multi.TcpCollapseDropCount())
 	generation := int64(multi.FlowGenerationDropCount())
 	nativeRefused := int64(multi.NativeAdmissionRefusalCount())
+	// the device's tunnel nat drops a segment of a connection it no longer
+	// holds, a new flow with no room or port, an unrewritable packet, and a
+	// packet from an address it does not hold
+	unheldIpv4, unheldIpv6, unheldOther := self.device.tunnelNat.UnheldSourceDropCounts()
+	mapped := self.device.tunnelNat.MappedSourceDropCount()
+	natDropped := int64(mapped + unheldIpv4 + unheldIpv6 + unheldOther)
 	t.Logf(
-		"compact packet route refusals: rejected=%d blocked=%d collapsed=%d generation=%d native-refused=%d",
+		"compact packet route refusals: rejected=%d blocked=%d collapsed=%d generation=%d native-refused=%d nat-dropped=%d (mapped=%d unheld ipv4=%d ipv6=%d other=%d)",
 		rejected,
 		blocked,
 		collapsed,
 		generation,
 		nativeRefused,
+		natDropped,
+		mapped,
+		unheldIpv4,
+		unheldIpv6,
+		unheldOther,
 	)
 	// The refusal counters belong to one multi client; a destination change
 	// rebuilds it, and the retired one's counts would be lost to the sum.
 	if multi != self.multi {
 		t.Error("the compact route's multi client was replaced during the soak, so its refusals cannot be reconciled")
-	} else if err := syntheticPacketRejectionError(rejected, blocked, collapsed, generation, nativeRefused); err != nil {
+	} else if err := syntheticPacketRejectionError(rejected, blocked, collapsed, generation, nativeRefused, natDropped); err != nil {
 		t.Error(err)
 	}
 	for _, port := range []int{80, 443, 465, 587} {
@@ -704,16 +718,17 @@ func (self *syntheticMemoryEnvironment) assertTraffic(t *testing.T) {
 
 // Reconciles the compact ABI's refusal count against intentional route
 // outcomes: policy blocks, TCP collapse, packets whose tuple could take no
-// flow generation, and native admission refusals.
-func syntheticPacketRejectionError(rejected int64, blocked int64, collapsed int64, generation int64, nativeRefused int64) error {
-	if rejected != blocked+collapsed+generation+nativeRefused {
+// flow generation, native admission refusals and the tunnel nat's drops.
+func syntheticPacketRejectionError(rejected int64, blocked int64, collapsed int64, generation int64, nativeRefused int64, natDropped int64) error {
+	if rejected != blocked+collapsed+generation+nativeRefused+natDropped {
 		return fmt.Errorf(
-			"compact packet route rejections are unexplained: rejected=%d blocked=%d collapsed=%d generation=%d native-refused=%d",
+			"compact packet route rejections are unexplained: rejected=%d blocked=%d collapsed=%d generation=%d native-refused=%d nat-dropped=%d",
 			rejected,
 			blocked,
 			collapsed,
 			generation,
 			nativeRefused,
+			natDropped,
 		)
 	}
 	return nil

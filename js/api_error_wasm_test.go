@@ -90,6 +90,55 @@ func TestApiPromiseRejectsOtherFailuresByKind(t *testing.T) {
 	}
 }
 
+// The sdk's reading of a failure crosses with the Error a promise rejects
+// with, since the Error's text cannot give it back (sdk api_error_kind.go):
+// an operation whose last answer was in progress, the server's 503 with its
+// wait, and a failure of no kind; and a page's own Error, and none.
+func TestApiPromiseRejectionsCarryTheSdkErrorKind(t *testing.T) {
+	inProgress := fmt.Errorf("%w: %w", connect.ErrIdempotentOperationFailed, &connect.HttpStatusError{
+		StatusCode: 409,
+		Status:     "409 Conflict",
+		Body:       []byte(`{"error":"synthetic","code":"idempotency_in_progress"}`),
+		RetryAfter: time.Second,
+	})
+	busy := &connect.HttpStatusError{
+		StatusCode: 503,
+		Status:     "503 Service Unavailable",
+		Body:       []byte(`{"error":"synthetic","code":"idempotency_unavailable"}`),
+		RetryAfter: 2 * time.Second,
+	}
+	for _, c := range []struct {
+		err              error
+		kind             string
+		retryAfterMillis int
+	}{
+		{err: inProgress, kind: sdk.ApiErrorKindInProgress, retryAfterMillis: 1000},
+		{err: busy, kind: sdk.ApiErrorKindRetryShortly, retryAfterMillis: 2000},
+		{err: errors.New("synthetic"), kind: sdk.ApiErrorKindFailed, retryAfterMillis: 0},
+	} {
+		_, rejected := awaitApiPromise(t, rejectedApiPromise(c.err))
+		kind := jsApiErrorKindFor(js.Undefined(), []js.Value{rejected}).(js.Value)
+		millis := jsApiErrorRetryAfterMillisFor(js.Undefined(), []js.Value{rejected}).(js.Value)
+		if kind.String() != c.kind || millis.Int() != c.retryAfterMillis {
+			t.Errorf("%v: kind %v and wait %v, want %s and %d", c.err, kind, millis, c.kind, c.retryAfterMillis)
+		}
+		if rejected.Get("apiErrorKind").String() != c.kind {
+			t.Errorf("%v: the Error carries kind %v, want %s", c.err, rejected.Get("apiErrorKind"), c.kind)
+		}
+	}
+
+	if kind := jsApiErrorKindFor(js.Undefined(), []js.Value{js.Null()}).(js.Value); kind.String() != "" {
+		t.Errorf("no failure is kind %v, want none", kind)
+	}
+	pageError := js.Global().Get("Error").New("synthetic page failure")
+	if kind := jsApiErrorKindFor(js.Undefined(), []js.Value{pageError}).(js.Value); kind.String() != sdk.ApiErrorKindFailed {
+		t.Errorf("a page's own Error is kind %v, want %s", kind, sdk.ApiErrorKindFailed)
+	}
+	if millis := jsApiErrorRetryAfterMillisFor(js.Undefined(), []js.Value{pageError}).(js.Value); millis.Int() != 0 {
+		t.Errorf("a page's own Error asks a wait of %v, want none", millis)
+	}
+}
+
 const testBalanceCodeSecret = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 func redeemedList(secrets ...string) *sdk.RedeemedBalanceCodeList {
@@ -233,5 +282,71 @@ func TestRedeemBalanceCodeOutcomeTypedInGroups(t *testing.T) {
 		if sent != typed {
 			t.Fatalf("sent %q, want the code as typed, %q", sent, typed)
 		}
+	}
+}
+
+// The outcome is the sdk's classification, the rule every app reads
+// (sdk.BalanceCodeRedeemClassificationFor), so the web words what the apps
+// word: another network's code is redeemed_elsewhere, by the refusal's code
+// or, from a server before it, its words (before: "invalid"); a gift this
+// network holds whose answer was lost is redeemed, with the year its list
+// gives (before: "already redeemed", whose line speaks of data); and a data
+// code's bytes come with the outcome.
+func TestRedeemBalanceCodeOutcomeReadsTheSdkClassification(t *testing.T) {
+	lost := errors.New("http request failed")
+	redeemedByCode := &sdk.RedeemBalanceCodeResult{Error: &sdk.RedeemBalanceCodeError{Code: sdk.BalanceCodeRedeemErrorCodeAlreadyRedeemed, Message: "Balance code already redeemed."}}
+	redeemedInWords := &sdk.RedeemBalanceCodeResult{Error: &sdk.RedeemBalanceCodeError{Message: "Balance code already redeemed."}}
+	notListed := &sdk.GetNetworkRedeemedBalanceCodesResult{BalanceCodes: redeemedList("ZYXWVUTSRQPONMLKJIHGFEDCBA")}
+	// a network with no codes, as a server may send them
+	noCodes := &sdk.GetNetworkRedeemedBalanceCodesResult{}
+
+	for _, c := range []struct {
+		name    string
+		result  *sdk.RedeemBalanceCodeResult
+		list    *sdk.GetNetworkRedeemedBalanceCodesResult
+		listErr error
+		want    string
+	}{
+		{"another network's gift", redeemedByCode, notListed, nil, sdk.BalanceCodeRedeemOutcomeRedeemedElsewhere},
+		{"another network's gift, in words", redeemedInWords, notListed, nil, sdk.BalanceCodeRedeemOutcomeRedeemedElsewhere},
+		{"another network's gift, no codes here", redeemedByCode, noCodes, nil, sdk.BalanceCodeRedeemOutcomeRedeemedElsewhere},
+		// the list did not load: who holds the code is not known
+		{"a redeemed code, list unreachable", redeemedByCode, nil, lost, sdk.BalanceCodeRedeemOutcomeAlreadyRedeemed},
+	} {
+		listCalls := 0
+		outcome := redeemBalanceCodeOutcome(testBalanceCodeSecret, fakeRedeem(c.result, nil), fakeRedeemedCodes(c.list, c.listErr, &listCalls))
+		if outcome.Outcome != c.want || listCalls != 1 {
+			t.Fatalf("%s: outcome %q after %d list reads, want %q", c.name, outcome.Outcome, listCalls, c.want)
+		}
+		if outcome.Error == nil || outcome.Error.Message != c.result.Error.Message {
+			t.Fatalf("%s: the refusal is not passed on: %+v", c.name, outcome.Error)
+		}
+	}
+
+	// a gift this network holds, its answer lost: the year from the list
+	end := time.Now().UTC().Add(400 * 24 * time.Hour).Truncate(time.Second)
+	gifts := sdk.NewRedeemedBalanceCodeList()
+	gifts.Add(&sdk.RedeemedBalanceCode{Secret: testBalanceCodeSecret, Kind: sdk.BalanceCodeKindProGift, ProDays: 365, EndTime: sdk.NewTimeUnixMilli(end.UnixMilli())})
+	listCalls := 0
+	outcome := redeemBalanceCodeOutcome(testBalanceCodeSecret, fakeRedeem(nil, lost), fakeRedeemedCodes(&sdk.GetNetworkRedeemedBalanceCodesResult{BalanceCodes: gifts}, nil, &listCalls))
+	if outcome.Outcome != sdk.BalanceCodeRedeemOutcomeRedeemed || outcome.TransportError == nil {
+		t.Fatalf("held gift: outcome %q, transport error %v", outcome.Outcome, outcome.TransportError)
+	}
+	pro := jsJson(outcome).Get("pro")
+	if pro.IsUndefined() || !pro.Get("queued").Truthy() {
+		t.Fatalf("held gift: pro on the page = %v, want a queued year", pro)
+	}
+	for name, want := range map[string]time.Time{"start_time": end.Add(-365 * 24 * time.Hour), "end_time": end} {
+		got, err := time.Parse(time.RFC3339, pro.Get(name).String())
+		if err != nil || !got.Equal(want) {
+			t.Fatalf("held gift: pro.%s = %q, want %s", name, pro.Get(name).String(), want.Format(time.RFC3339))
+		}
+	}
+
+	// a data code's bytes come with the outcome
+	data := &sdk.RedeemBalanceCodeResult{TransferBalance: &sdk.RedeemBalanceCodeTransferBalance{BalanceByteCount: 1 << 30}}
+	page := jsJson(redeemBalanceCodeOutcome(testBalanceCodeSecret, fakeRedeem(data, nil), fakeRedeemedCodes(notListed, nil, &listCalls)))
+	if page.Get("added_byte_count").Int() != 1<<30 {
+		t.Fatalf("data code: added_byte_count = %v", page.Get("added_byte_count"))
 	}
 }

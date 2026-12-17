@@ -212,3 +212,27 @@ func TestNetworkClientRegistrationRejectsCompletedContradictions(t *testing.T) {
 		}
 	}
 }
+
+// A provider's registration carries provide_intent: true, encoded last, the
+// canonical bytes the server hashes. Without it a request keeps exactly the
+// bytes it had before the field, so an operation retained by an earlier
+// release replays with its original hash.
+func TestNetworkClientRegistrationProvideIntentEncoding(t *testing.T) {
+	args := networkClientRegistrationTestArgs()
+	raw, err := EncodeNetworkClientRegistration(args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := `{"schema":"` + NetworkClientRegistrationSchema + `","registration_id":"` + strings.Repeat("12", 32) + `","scope_sha256":"` + strings.Repeat("34", 32) + `","description":"synthetic validator","device_spec":"synthetic headless"}`
+	if string(raw) != base {
+		t.Fatalf("a request without provide intent changed its bytes: %s", raw)
+	}
+	args.ProvideIntent = true
+	raw, err = EncodeNetworkClientRegistration(args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(raw) != strings.TrimSuffix(base, "}")+`,"provide_intent":true}` {
+		t.Fatalf("a provider's request is not its canonical bytes: %s", raw)
+	}
+}

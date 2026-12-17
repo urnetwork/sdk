@@ -20,7 +20,7 @@ pub fn native() -> io::Result<&'static raw::Raw> {
             let (compressed, hash, filename) = runtime::packaged().ok_or("No packaged runtime for this platform; run make -C rust native in a source checkout")?;
             let mut bytes = Vec::new();
             flate2::read::GzDecoder::new(compressed).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
-            if format!("{:x}", Sha256::digest(&bytes)) != hash { return Err("Native runtime checksum mismatch".into()); }
+            if hex(&Sha256::digest(&bytes)) != hash { return Err("Native runtime checksum mismatch".into()); }
             let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
             let path = dir.path().join(filename);
             std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
@@ -39,6 +39,11 @@ pub fn native() -> io::Result<&'static raw::Raw> {
         Ok(runtime) => Ok(&runtime.raw),
         Err(message) => Err(io::Error::other(message.clone())),
     }
+}
+
+// Lower-case hex, as the packaged runtime's digest is recorded.
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// # Safety
@@ -160,4 +165,19 @@ impl Write for Conn {
         Ok(result.count)
     }
     fn flush(&mut self) -> io::Result<()> { Ok(()) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The packaged runtime is refused unless its digest, in this form, is the recorded one
+    // (FIPS 180-4's "abc" vector, whose digest has bytes below 0x10).
+    #[test]
+    fn digest_hex() {
+        assert_eq!(
+            hex(&Sha256::digest(b"abc")),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        );
+    }
 }

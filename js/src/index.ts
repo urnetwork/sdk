@@ -15,6 +15,8 @@ import type {
   SidecarRemoteOptions,
   LocationsViewControllerOptions,
   LocationsViewController,
+  ReferralCodeEntryOptions,
+  ReferralCodeEntry,
   AccountHostOptions,
   AccountHost,
   LicenseApp,
@@ -22,6 +24,7 @@ import type {
   Device,
   FilteredLocations,
 } from "./types";
+import type { ApiErrorKind } from "./api_error_kind";
 import type { FindLocationsResult } from "./generated";
 import type * as OpenAPI from "./generated/openapi";
 import type { SocketDevice } from "./socket";
@@ -166,6 +169,29 @@ export class URNetwork {
   }
 
   /**
+   * Open the sign-up form's referral code field (the sdk ReferralCodeEntry)
+   * over the network space api with no session, as each app's create forms
+   * open it: the code as the server reads it, its check's verdict and the code
+   * network create carries. close() releases it.
+   */
+  createReferralCodeEntry(options: ReferralCodeEntryOptions): ReferralCodeEntry {
+    const { URnetworkNewReferralCodeEntry } = getWasmGlobals();
+    if (typeof URnetworkNewReferralCodeEntry !== "function") {
+      throw new Error(
+        "URnetworkNewReferralCodeEntry is not exported by the loaded wasm. Rebuild the sdk wasm.",
+      );
+    }
+    const entry = URnetworkNewReferralCodeEntry(options.apiUrl, options.platformUrl);
+    if (!entry) {
+      throw new Error("Could not open the referral code entry.");
+    }
+    if (entry.error) {
+      throw new Error(String(entry.error));
+    }
+    return entry as ReferralCodeEntry;
+  }
+
+  /**
    * Open the account host: the network space api plus the api-only view
    * controllers (locations, devices, preferences, profile, feedback, referral
    * code, subscription balance) for a signed-in page with no device, so the
@@ -247,6 +273,37 @@ export class URNetwork {
       );
     }
     return (URnetworkGetLicenses(app) || []) as LicenseInfo[];
+  }
+
+  /**
+   * The kind of a failure the sdk rejected with, as the sdk read it from its
+   * Go error (sdk ApiErrorKindFor): "" for null or undefined, else one of the
+   * `ApiErrorKind` values. "outcome_unknown" and "in_progress" may have taken
+   * effect: re-check before saying it failed. A page's own Error is "failed".
+   */
+  apiErrorKindFor(error: unknown): ApiErrorKind | "" {
+    const { URnetworkApiErrorKindFor } = getWasmGlobals();
+    if (typeof URnetworkApiErrorKindFor !== "function") {
+      throw new Error(
+        "URnetworkApiErrorKindFor is not exported by the loaded wasm. Rebuild the sdk wasm.",
+      );
+    }
+    return String(URnetworkApiErrorKindFor(error) ?? "") as ApiErrorKind | "";
+  }
+
+  /**
+   * The wait the server asked for before another attempt, in milliseconds,
+   * for a failure the sdk rejected with (sdk ApiErrorRetryAfterMillisFor); 0
+   * for none.
+   */
+  apiErrorRetryAfterMillisFor(error: unknown): number {
+    const { URnetworkApiErrorRetryAfterMillisFor } = getWasmGlobals();
+    if (typeof URnetworkApiErrorRetryAfterMillisFor !== "function") {
+      throw new Error(
+        "URnetworkApiErrorRetryAfterMillisFor is not exported by the loaded wasm. Rebuild the sdk wasm.",
+      );
+    }
+    return Number(URnetworkApiErrorRetryAfterMillisFor(error) ?? 0);
   }
 
   /**

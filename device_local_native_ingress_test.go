@@ -32,6 +32,11 @@ type nativeIngressDeviceFixture struct {
 	workerDone <-chan struct{}
 }
 
+// The custody check reconciles the process-wide pool counters, so it can
+// charge a delta to the native adapter only while the test owns its process.
+// An earlier package test's teardown returns pooled roots after its Close (its
+// rpc mux reader, its transfer send sequences), inside this window. Each caller
+// starts with runIsolatedLoadTest; the comparison stays exact.
 func newNativeIngressDeviceFixture(t *testing.T, observePolicies ...func(connect.SecurityPolicy) connect.SecurityPolicy) *nativeIngressDeviceFixture {
 	t.Helper()
 	if !runningIsolated(t) {

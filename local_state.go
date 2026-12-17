@@ -11,6 +11,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sync"
 
@@ -70,6 +71,18 @@ type LocalState struct {
 	// Tests hold a non-mutating preparation before final API publication.
 	// Installed before constructors start; invoked without either auth lock.
 	testingAfterDeviceAuthPrepare func(*deviceAuthPublicationGate)
+	// Told the account's always use extenders setting, as saved now, each time
+	// a write in this process may have changed it -- its setter, a sign-out --
+	// with no lock held (device_local_extender_always.go). The space's strategy
+	// and a device running in this process follow it. Never nil once built.
+	alwaysUseExtendersListeners *connect.CallbackList[func(bool)]
+	// Told of each change of the appearance made in this process
+	// (local_state_appearance.go), with no lock held. Never nil once built.
+	appearanceListeners *connect.CallbackList[AppearanceChangeListener]
+	// Told of each change of the advanced provider settings or their summary
+	// made in this process, and of a sign-out (advanced_provider_settings.go),
+	// with no lock held. Never nil once built.
+	advancedProviderSettingsListeners *connect.CallbackList[AdvancedProviderSettingsChangeListener]
 	// Test-only storage barriers, installed before concurrent work. They run
 	// under authStateLock; production never installs callbacks here.
 	testingAfterAuthSnapshotRead  func()
@@ -86,6 +99,12 @@ type LocalState struct {
 	// providerPriorsStaleAfter; 0 means unlimited. Unexported field, not a
 	// gomobile boundary -- there is no exported setter for it in this task.
 	providerPriorsRetention time.Duration
+
+	// Whether this platform's apps saved the old auto default without a
+	// choice, so an unversioned auto reads as never
+	// (provideControlModeAutoCarriedOnPlatform). Immutable after construction;
+	// a test sets the platform it pins before any use.
+	provideControlModeAutoCarried bool
 
 	// The provider extender setting, read from `.provide_extender` once and
 	// cached after (EXTENDER.md N4), and whether the space stores one at all.
@@ -244,6 +263,12 @@ func newLocalStateWithAuthSettings(ctx context.Context, localStorageHome string,
 		localStorageDir:         localStorageDir,
 		authSettings:            authSettings,
 		providerPriorsRetention: providerPriorsStaleAfter,
+
+		provideControlModeAutoCarried: provideControlModeAutoCarriedOnPlatform(runtime.GOOS),
+
+		alwaysUseExtendersListeners:       connect.NewCallbackList[func(bool)](),
+		appearanceListeners:               connect.NewCallbackList[AppearanceChangeListener](),
+		advancedProviderSettingsListeners: connect.NewCallbackList[AdvancedProviderSettingsChangeListener](),
 	}
 	// Best-effort eager migration. Reads remain compatible with legacy state if
 	// the first write cannot complete (for example, a temporarily read-only
@@ -1631,24 +1656,30 @@ func (self *LocalState) GetVpnInterfaceWhileOffline() bool {
 
 // Dropped while the space is signed out (local_state_sign_in.go): the apps
 // save it after the device call, which can hold past a sign-out, and a late
-// write would become the next sign-in's provide control mode.
+// write would become the next sign-in's provide control mode. The record is
+// saved with its default version (provideControlModeDefaultVersion), so the
+// choice saved here is kept.
 func (self *LocalState) SetProvideControlMode(mode ProvideControlMode) error {
-	path := filepath.Join(self.localStorageDir, ".provide_control_mode")
-	provideControlModeBytes, err := json.Marshal(mode)
+	provideControlModeBytes, err := encodeProvideControlModeRecord(mode)
 	if err != nil {
 		return err
 	}
 	return self.writeSignedIn(func() error {
-		return os.WriteFile(path, provideControlModeBytes, LocalStorageFilePermissions)
+		return saveProvideControlModeRecord(provideControlModeBytes, func(name string, data []byte) error {
+			return os.WriteFile(filepath.Join(self.localStorageDir, name), data, LocalStorageFilePermissions)
+		})
 	})
 }
 
+// On the apple platforms an auto saved before the default version, which may
+// be the old default carried along rather than a choice, reads as never
+// (provideControlModeDefaultVersion).
 func (self *LocalState) GetProvideControlMode() ProvideControlMode {
-	path := filepath.Join(self.localStorageDir, ".provide_control_mode")
+	path := filepath.Join(self.localStorageDir, provideControlModeFileName)
 	if provideControlModeBytes, err := os.ReadFile(path); err == nil {
 		var provideControlMode ProvideControlMode
 		if err := json.Unmarshal(provideControlModeBytes, &provideControlMode); err == nil {
-			return provideControlMode
+			return provideControlModeAsSaved(provideControlMode, self.provideControlModeDefaultVersion(), self.provideControlModeAutoCarried)
 		}
 	}
 	// providing is opt-in: a user with no stored choice defaults to never
@@ -1760,9 +1791,21 @@ func (self *LocalState) GetAllowForeground() bool {
 // persisted routing memory along with everything else per-space -- no
 // separate deletion needed here.
 func (self *LocalState) Logout() error {
-	self.authStateLock.Lock()
-	defer self.authStateLock.Unlock()
-	return self.logoutWithLock()
+	err := func() error {
+		self.authStateLock.Lock()
+		defer self.authStateLock.Unlock()
+		return self.logoutWithLock()
+	}()
+	// the account's settings went with the account
+	self.accountSettingsRemoved()
+	return err
+}
+
+// Tells this process's listeners of the account's settings that a sign-out
+// removed them. Called with no lock held, after the removal.
+func (self *LocalState) accountSettingsRemoved() {
+	self.alwaysUseExtendersStored()
+	self.advancedProviderSettingsChanged()
 }
 
 // Preserves explicit logout's deliberately destructive whole-store semantics,
@@ -1798,9 +1841,14 @@ const extenderMeasurementKeyFileName = "extender-measurement-key.pem"
 // hosts and the private extender live in the space's values, which a sign-out
 // never touches. The accepted seed bundles and their sequence floors
 // (.extender_seeds, extender_seed_store.go) are extender state too.
+//
+// Also the app's appearance (.appearance, local_state_appearance.go): a
+// device-level display preference that identifies nobody, which the sign-in
+// screens draw with.
 func keptAcrossSignOut(name string) bool {
 	switch name {
-	case extenderStoreFileName,
+	case appearanceFileName,
+		extenderStoreFileName,
 		extenderSeedStoreFileName,
 		extenderGossipModeFileName,
 		extenderKeyFileName,

@@ -1,0 +1,17 @@
+{
+  "_comment": "Shared vectors for the quiet time of the out of data notice (the apps' insufficient balance notice). sdk/insufficient_balance_notice_test.go (Go) and js/test/insufficient_balance_notice.test.ts (TypeScript) replay every vector here, so the two cannot drift. quiet_time_ms is the default quiet time. Each vector is a notice that goes up at now (ms since the epoch, UTC), the last one having gone away at remove_time (null: none went away yet), and whether it alerts (false: it shows without alerting). Each time is on one wall clock; the Go tests cover a monotonic clock that stops in sleep on their own.",
+  "quiet_time_ms": 600000,
+  "vectors": [
+    { "name": "none went away yet: alerts", "remove_time": null, "now": 1796385600000, "alerts": true },
+    { "name": "back at once: quiet", "remove_time": 1796385600000, "now": 1796385600000, "alerts": false },
+    { "name": "back a minute later: quiet", "remove_time": 1796385600000, "now": 1796385660000, "alerts": false },
+    { "name": "back just under 10 minutes later: quiet", "remove_time": 1796385600000, "now": 1796386199999, "alerts": false },
+    { "name": "back 10 minutes later: alerts", "remove_time": 1796385600000, "now": 1796386200000, "alerts": true },
+    { "name": "back an hour later: alerts", "remove_time": 1796385600000, "now": 1796389200000, "alerts": true },
+    { "name": "back a day later: alerts", "remove_time": 1796385600000, "now": 1796472000000, "alerts": true },
+    { "name": "the clock was set back since it went away: alerts", "remove_time": 1796385600000, "now": 1796385540000, "alerts": true },
+    { "name": "gone at 23:55 UTC, back at 00:02 UTC, after the free data refreshed: alerts", "remove_time": 1796428500000, "now": 1796428920000, "alerts": true },
+    { "name": "gone at 23:59:59.999 UTC, back at 00:00 UTC: alerts", "remove_time": 1796428799999, "now": 1796428800000, "alerts": true },
+    { "name": "gone at 00:00 UTC, back at 00:05 UTC, the same day: quiet", "remove_time": 1796428800000, "now": 1796429100000, "alerts": false }
+  ]
+}

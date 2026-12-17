@@ -14,7 +14,7 @@
 //	              ProvideMode_Network, which are no provider source, so it never holds a hook: a pending posture would
 //	              deny them and cut the device off from its own local route (plan-BRIDGE-small-readings #21).
 //	avoid list    the block in force, the block it replaced and the prefixes the bridge routes join the local networks
-//	              RandomLocalIpv4 avoids, so a block chosen in 10/8 or a granted 10/8 route never holds the tunnel's
+//	              TunnelLocalIpv4 avoids, so a block chosen in 10/8 or a granted 10/8 route never holds the tunnel's
 //	              own address. The tunnel address is chosen once, while the device is built, from the bridge the
 //	              restore built: a later change applies to the next tunnel address and never moves a live one. A
 //	              subnet route a local network wins is no route of the bridge's (Bridge.Routes, §17.7's sender
@@ -132,7 +132,7 @@ func appendBridgeTunnelExclusions(prefixes []netip.Prefix, bridge deviceBridgeOw
 	return append(prefixes, bridge.Routes()...)
 }
 
-// RandomLocalIpv4 excludes its whole /24. TakeLocalIpv4Address reserves one address.
+// TunnelLocalIpv4 excludes its whole /24. TakeLocalIpv4Address reserves one address.
 func deviceLocalTunnelAllocation(address netip.Addr, experimental bool) netip.Prefix {
 	bits := address.BitLen()
 	if experimental && address.Is4() {
@@ -141,12 +141,16 @@ func deviceLocalTunnelAllocation(address netip.Addr, experimental bool) netip.Pr
 	return netip.PrefixFrom(address, bits).Masked()
 }
 
-// The tunnel's address in 10/8 (UseExperimentalTunnelAddress): connect.RandomLocalIpv4 over this device's local
+// The tunnel's address in 10/8 (UseExperimentalTunnelAddress): connect.TunnelLocalIpv4 over this device's local
 // networks and what its device role avoids, read once, now.
 func deviceLocalTunnelAddress(settings *DeviceLocalSettings, bridgeOwner *deviceLocalBridgeOwner) netip.Addr {
-	avoid := slices.Concat(connect.LocalIpv4Networks(), bridgeOwner.tunnelAvoidPrefixes())
-	if settings.testingRandomLocalIpv4 != nil {
-		return settings.testingRandomLocalIpv4(avoid)
+	localIpv4Networks := connect.LocalIpv4Networks
+	if settings.testingLocalIpv4Networks != nil {
+		localIpv4Networks = settings.testingLocalIpv4Networks
 	}
-	return connect.RandomLocalIpv4(avoid)
+	avoid := slices.Concat(localIpv4Networks(), bridgeOwner.tunnelAvoidPrefixes())
+	if settings.testingTunnelLocalIpv4 != nil {
+		return settings.testingTunnelLocalIpv4(avoid)
+	}
+	return connect.TunnelLocalIpv4(avoid)
 }

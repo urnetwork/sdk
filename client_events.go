@@ -24,7 +24,9 @@ import (
 // fills platform / app version / locale / session, batches every 30 s or on
 // Flush (at most 200 per call), retries a failed call three times, then drops
 // the events, and persists the pending events to the local state dir so a
-// killed app loses nothing.
+// killed app loses nothing. It names each event it takes with an id that every
+// send of the event carries, so a call whose answer was lost, sent again in
+// the same batch or in a later one, stores each event once.
 //
 // Events belong to the network signed in when they were added (owner decision
 // 2026-10-05: logout must not cross contaminate other networks). An event
@@ -66,6 +68,15 @@ const (
 	EventReengageAutoConnectShown       = "reengage.auto_connect.shown"
 	EventReengageAutoConnectAccepted    = "reengage.auto_connect.accepted"
 	EventReengageAutoConnectDismissed   = "reengage.auto_connect.dismissed"
+)
+
+// The product-updates email prompt's events (ReengageInApp's
+// ProductUpdatesPrompt*): it showed, its "Open Settings" tap, its dismissal.
+// The opt-in itself is the server's consent record.
+const (
+	EventProductUpdatesPromptShown     = "product_updates.prompt.shown"
+	EventProductUpdatesPromptOpened    = "product_updates.prompt.opened"
+	EventProductUpdatesPromptDismissed = "product_updates.prompt.dismissed"
 )
 
 // Where a "why did you stop" answer was given (reengage.reason.submitted surface).
@@ -142,6 +153,17 @@ var clientEventPropKeys = map[string][]string{
 	EventReengageAutoConnectShown:       {"kind"},
 	EventReengageAutoConnectAccepted:    {"kind"},
 	EventReengageAutoConnectDismissed:   {"kind"},
+
+	EventProductUpdatesPromptShown:     {"connected_days"},
+	EventProductUpdatesPromptOpened:    {"connected_days"},
+	EventProductUpdatesPromptDismissed: {"connected_days"},
+
+	// the out-of-data upsell and the data and plan alerts
+	// (client_events_out_of_data.go)
+	EventAlertDataLowShown:     {},
+	EventAlertProEndingShown:   {},
+	EventUpsellOutOfDataShown:  {"plan", "offer"},
+	EventUpsellOutOfDataTapped: {"plan", "offer"},
 }
 
 // ClientEventNames lists the event names a client may send, sorted.
@@ -169,6 +191,13 @@ type ClientEvent struct {
 	Session    string `json:"session,omitempty"`
 
 	props map[string]any
+	// this occurrence's id, sent as event_id: the server stores an event once
+	// by it, so a batch the queue sends again (its answer lost, after a
+	// restart, or joined by new events) adds no event twice. The queue names
+	// each event it takes (ClientEventQueue.Add); a page names its own in
+	// the json it sends (ParseClientEventsJson), and keeps them for its
+	// retries.
+	eventId string
 }
 
 // PropsJson is the props as json, for logging and tests.
@@ -185,6 +214,7 @@ func (self *ClientEvent) PropsJson() string {
 
 func (self *ClientEvent) MarshalJSON() ([]byte, error) {
 	type wire struct {
+		EventId    string         `json:"event_id,omitempty"`
 		Name       string         `json:"name"`
 		At         string         `json:"at,omitempty"`
 		Platform   string         `json:"platform,omitempty"`
@@ -194,6 +224,7 @@ func (self *ClientEvent) MarshalJSON() ([]byte, error) {
 		Props      map[string]any `json:"props,omitempty"`
 	}
 	return json.Marshal(&wire{
+		EventId:    self.eventId,
 		Name:       self.Name,
 		At:         self.At,
 		Platform:   self.Platform,
@@ -206,6 +237,7 @@ func (self *ClientEvent) MarshalJSON() ([]byte, error) {
 
 func (self *ClientEvent) UnmarshalJSON(b []byte) error {
 	var wire struct {
+		EventId    string         `json:"event_id,omitempty"`
 		Name       string         `json:"name"`
 		At         string         `json:"at,omitempty"`
 		Platform   string         `json:"platform,omitempty"`
@@ -217,6 +249,7 @@ func (self *ClientEvent) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &wire); err != nil {
 		return err
 	}
+	self.eventId = wire.EventId
 	self.Name = wire.Name
 	self.At = wire.At
 	self.Platform = wire.Platform
@@ -432,6 +465,12 @@ func newReengageReasonSubmittedEvent(reason string, surface string) *ClientEvent
 // accepted or was dismissed.
 func newReengageAutoConnectEvent(name string, kind string) *ClientEvent {
 	return newClientEvent(name).setString("kind", kind)
+}
+
+// newProductUpdatesPromptEvent: the product-updates email prompt showed, was
+// opened or was dismissed, after connections on connected_days distinct days.
+func newProductUpdatesPromptEvent(name string, connectedDays int) *ClientEvent {
+	return newClientEvent(name).setInt("connected_days", int64(connectedDays))
 }
 
 // ClientEventList is a gomobile-safe list of events.
@@ -782,6 +821,10 @@ func (self *ClientEventQueue) Add(event *ClientEvent) {
 	if event.At == "" {
 		event.At = time.Now().UTC().Format(time.RFC3339Nano)
 	}
+	if event.eventId == "" {
+		// kept with the event, on disk too, for every send of it
+		event.eventId = NewId().String()
+	}
 	if event.props == nil {
 		event.props = map[string]any{}
 	}
@@ -976,11 +1019,18 @@ func (self *ClientEventQueue) load() {
 	}
 	self.mutex.Lock()
 	defer self.mutex.Unlock()
+	named := false
 	for _, q := range pending {
 		if q != nil && q.Event != nil && q.Event.Name != "" {
 			// an older sdk saved what the platform gave it (a language list)
 			q.Event.AppVersion = clientEventAppVersion(q.Event.AppVersion)
 			q.Event.Locale = clientEventLocale(q.Event.Locale)
+			if q.Event.eventId == "" {
+				// an older sdk saved no id: the event gets one now, and keeps
+				// it on disk before any send of it
+				q.Event.eventId = NewId().String()
+				named = true
+			}
 			self.pending = append(self.pending, q)
 		}
 	}
@@ -988,6 +1038,9 @@ func (self *ClientEventQueue) load() {
 		dropCount := len(self.pending) - clientEventQueueCapacity
 		clear(self.pending[:dropCount])
 		self.pending = self.pending[dropCount:]
+	}
+	if named {
+		self.saveLocked()
 	}
 }
 

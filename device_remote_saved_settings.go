@@ -1,7 +1,7 @@
 // The settings an app sets through its DeviceRemote that the device does not
 // keep: the kill switch (route local), the split rules, the dns resolver
-// settings and the ad blocker. The remote keeps them in the app's own local
-// state and queues them for every device it syncs with.
+// settings, the ad blocker and always use extenders. The remote keeps them in
+// the app's own local state and queues them for every device it syncs with.
 //
 // The windows service and the linux daemon build a new DeviceLocal for each
 // tunnel session, and again after a restart, and neither loads or auto saves
@@ -90,6 +90,7 @@ type deviceRemoteSavedSettings struct {
 	blockActionOverrides deviceRemoteSavedSetting
 	dnsResolverSettings  deviceRemoteSavedSetting
 	blockerEnabled       deviceRemoteSavedSetting
+	alwaysUseExtenders   deviceRemoteSavedSetting
 }
 
 // The app's local state, when this remote keeps the app's settings in it.
@@ -117,6 +118,11 @@ func (self *DeviceRemote) queueSavedSettings() {
 		self.state.BlockerEnabled.Set(blockerEnabled)
 		self.lastKnownState.BlockerEnabled.Set(blockerEnabled)
 		self.savedSettings.blockerEnabled.known = true
+	}
+	if alwaysUseExtenders, ok := localState.alwaysUseExtendersIfSet(); ok {
+		self.state.AlwaysUseExtenders.Set(alwaysUseExtenders)
+		self.lastKnownState.AlwaysUseExtenders.Set(alwaysUseExtenders)
+		self.savedSettings.alwaysUseExtenders.known = true
 	}
 	// nil is never saved or unreadable, which leaves the device's rules alone.
 	// An empty list is a real value, the last rule removed, and clears them
@@ -159,6 +165,12 @@ func (self *DeviceRemote) learnSavedSettingWithLock(
 		if !setting.known {
 			return nil, 0, false
 		}
+	}
+	if self.closed {
+		// a remote closed, as by a sign-out, saves nothing more: a write its
+		// writer ends after the close (device_remote_write_queue.go) would
+		// save into whichever sign-in is current by then
+		return nil, 0, false
 	}
 	asyncLocalState := self.savedSettingsLocalState()
 	if asyncLocalState == nil {

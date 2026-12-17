@@ -741,9 +741,9 @@ func (self *deviceLocalExtender) serverSettings(nodeRuns bool) *extender.Extende
 		}
 	}
 	settings.AdmissionUnlimitedSources = slices.Clone(self.settings.AdmissionUnlimitedSources)
-	if self.settings.DnsTld != "" {
-		settings.DnsTlds = []string{self.settings.DnsTld}
-	}
+	// the advertised tld first, then both well-known ones, so a client with a
+	// record from before the change, or with none, reaches this extender too
+	settings.DnsTlds = connect.ExtenderDnsTlds(self.settings.DnsTld)
 	if nodeRuns {
 		settings.GossipConnHandler = func(conn net.Conn) {
 			if !self.gossipNodeRuns() {

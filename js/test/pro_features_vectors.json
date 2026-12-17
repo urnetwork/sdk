@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared vectors for the Pro features in use notice: a network without Pro whose hosted proxies hold SOCKS or WireGuard (pro.yml puts both in Pro). sdk/pro_features_status_test.go (Go) and js/test/pro_features.test.ts (TypeScript) replay every vector here, so the two implementations cannot drift. status: result is the GET /network/proxies answer as the server sends it (plan: the network holds Pro now, read live, and whether enforce_features is on; each proxy's pro_features: the Pro-only features it holds credentials for), null for no answer, and want is ProFeaturesStatus. A server before the plan sends none, and has no prompt. tracker: each step is update (with the status's prompt), dismiss (the user closed the main screen's notice) or reset (sign out), with the action the tracker returns (post: show and alert; update: show or replace without alerting; remove: withdraw; empty: leave it) and the prompt it shows after the step (empty: none). Client ids are synthetic.",
+  "_comment": "Shared vectors for the Pro features in use notice: a network without Pro whose hosted proxies hold SOCKS or WireGuard, or connected over OpenVPN in the last 14 days (pro.yml puts all three in Pro). sdk/pro_features_status_test.go (Go) and js/test/pro_features.test.ts (TypeScript) replay every vector here, so the two implementations cannot drift. status: result is the GET /network/proxies answer as the server sends it (plan: the network holds Pro now, read live, and whether enforce_features is on; each proxy's pro_features: the Pro-only features it holds credentials for, and openvpn_proxy when it connected over OpenVPN in the last 14 days), null for no answer, and want is ProFeaturesStatus. A server before the plan sends none, and has no prompt. tracker: each step is update (with the status's prompt), dismiss (the user closed the main screen's notice) or reset (sign out), with the action the tracker returns (post: show and alert; update: show or replace without alerting; remove: withdraw; empty: leave it) and the prompt it shows after the step (empty: none). Client ids are synthetic.",
   "status": [
     {
       "name": "free, enforcement off, a proxy holding SOCKS: the upgrade",
@@ -9,7 +9,7 @@
         ],
         "plan": { "pro": false, "pro_features_enforced": false }
       },
-      "want": { "prompt": "upgrade", "socks_proxy_count": 1, "wireguard_proxy_count": 0, "plan_known": true, "pro": false, "pro_features_enforced": false }
+      "want": { "prompt": "upgrade", "socks_proxy_count": 1, "wireguard_proxy_count": 0, "openvpn_proxy_count": 0, "plan_known": true, "pro": false, "pro_features_enforced": false }
     },
     {
       "name": "free, enforcement off, a SOCKS and WireGuard proxy and one with neither",
@@ -20,7 +20,7 @@
         ],
         "plan": { "pro": false, "pro_features_enforced": false }
       },
-      "want": { "prompt": "upgrade", "socks_proxy_count": 1, "wireguard_proxy_count": 1, "plan_known": true, "pro": false, "pro_features_enforced": false }
+      "want": { "prompt": "upgrade", "socks_proxy_count": 1, "wireguard_proxy_count": 1, "openvpn_proxy_count": 0, "plan_known": true, "pro": false, "pro_features_enforced": false }
     },
     {
       "name": "free, enforcement off, WireGuard alone",
@@ -30,7 +30,49 @@
         ],
         "plan": { "pro": false, "pro_features_enforced": false }
       },
-      "want": { "prompt": "upgrade", "socks_proxy_count": 0, "wireguard_proxy_count": 1, "plan_known": true, "pro": false, "pro_features_enforced": false }
+      "want": { "prompt": "upgrade", "socks_proxy_count": 0, "wireguard_proxy_count": 1, "openvpn_proxy_count": 0, "plan_known": true, "pro": false, "pro_features_enforced": false }
+    },
+    {
+      "name": "free, enforcement off, OpenVPN alone: the upgrade",
+      "result": {
+        "clients": [
+          { "client_id": "0194b1c0-0000-7000-8000-000000000001", "pro_features": ["openvpn_proxy"] }
+        ],
+        "plan": { "pro": false, "pro_features_enforced": false }
+      },
+      "want": { "prompt": "upgrade", "socks_proxy_count": 0, "wireguard_proxy_count": 0, "openvpn_proxy_count": 1, "plan_known": true, "pro": false, "pro_features_enforced": false }
+    },
+    {
+      "name": "free, enforcement on, OpenVPN alone: what stopped",
+      "result": {
+        "clients": [
+          { "client_id": "0194b1c0-0000-7000-8000-000000000001", "pro_features": ["openvpn_proxy"] },
+          { "client_id": "0194b1c0-0000-7000-8000-000000000002" }
+        ],
+        "plan": { "pro": false, "pro_features_enforced": true }
+      },
+      "want": { "prompt": "stopped", "socks_proxy_count": 0, "wireguard_proxy_count": 0, "openvpn_proxy_count": 1, "plan_known": true, "pro": false, "pro_features_enforced": true }
+    },
+    {
+      "name": "free, enforcement on, a proxy with SOCKS and OpenVPN counts in both",
+      "result": {
+        "clients": [
+          { "client_id": "0194b1c0-0000-7000-8000-000000000001", "pro_features": ["socks_proxy", "openvpn_proxy"] },
+          { "client_id": "0194b1c0-0000-7000-8000-000000000002", "pro_features": ["openvpn_proxy"] }
+        ],
+        "plan": { "pro": false, "pro_features_enforced": true }
+      },
+      "want": { "prompt": "stopped", "socks_proxy_count": 1, "wireguard_proxy_count": 0, "openvpn_proxy_count": 2, "plan_known": true, "pro": false, "pro_features_enforced": true }
+    },
+    {
+      "name": "Pro, enforcement on, OpenVPN: nothing to say",
+      "result": {
+        "clients": [
+          { "client_id": "0194b1c0-0000-7000-8000-000000000001", "pro_features": ["openvpn_proxy"] }
+        ],
+        "plan": { "pro": true, "pro_features_enforced": true }
+      },
+      "want": { "prompt": "", "socks_proxy_count": 0, "wireguard_proxy_count": 0, "openvpn_proxy_count": 1, "plan_known": true, "pro": true, "pro_features_enforced": true }
     },
     {
       "name": "free, enforcement on: what stopped",
@@ -41,7 +83,7 @@
         ],
         "plan": { "pro": false, "pro_features_enforced": true }
       },
-      "want": { "prompt": "stopped", "socks_proxy_count": 2, "wireguard_proxy_count": 1, "plan_known": true, "pro": false, "pro_features_enforced": true }
+      "want": { "prompt": "stopped", "socks_proxy_count": 2, "wireguard_proxy_count": 1, "openvpn_proxy_count": 0, "plan_known": true, "pro": false, "pro_features_enforced": true }
     },
     {
       "name": "Pro, enforcement off: nothing to say",
@@ -51,7 +93,7 @@
         ],
         "plan": { "pro": true, "pro_features_enforced": false }
       },
-      "want": { "prompt": "", "socks_proxy_count": 1, "wireguard_proxy_count": 1, "plan_known": true, "pro": true, "pro_features_enforced": false }
+      "want": { "prompt": "", "socks_proxy_count": 1, "wireguard_proxy_count": 1, "openvpn_proxy_count": 0, "plan_known": true, "pro": true, "pro_features_enforced": false }
     },
     {
       "name": "Pro, enforcement on: nothing to say",
@@ -61,7 +103,7 @@
         ],
         "plan": { "pro": true, "pro_features_enforced": true }
       },
-      "want": { "prompt": "", "socks_proxy_count": 1, "wireguard_proxy_count": 0, "plan_known": true, "pro": true, "pro_features_enforced": true }
+      "want": { "prompt": "", "socks_proxy_count": 1, "wireguard_proxy_count": 0, "openvpn_proxy_count": 0, "plan_known": true, "pro": true, "pro_features_enforced": true }
     },
     {
       "name": "free with no proxies",
@@ -69,7 +111,7 @@
         "clients": [],
         "plan": { "pro": false, "pro_features_enforced": false }
       },
-      "want": { "prompt": "", "socks_proxy_count": 0, "wireguard_proxy_count": 0, "plan_known": true, "pro": false, "pro_features_enforced": false }
+      "want": { "prompt": "", "socks_proxy_count": 0, "wireguard_proxy_count": 0, "openvpn_proxy_count": 0, "plan_known": true, "pro": false, "pro_features_enforced": false }
     },
     {
       "name": "free, enforcement on, proxies issued under it hold neither",
@@ -80,7 +122,7 @@
         ],
         "plan": { "pro": false, "pro_features_enforced": true }
       },
-      "want": { "prompt": "", "socks_proxy_count": 0, "wireguard_proxy_count": 0, "plan_known": true, "pro": false, "pro_features_enforced": true }
+      "want": { "prompt": "", "socks_proxy_count": 0, "wireguard_proxy_count": 0, "openvpn_proxy_count": 0, "plan_known": true, "pro": false, "pro_features_enforced": true }
     },
     {
       "name": "a server before the plan: no prompt, whatever the proxies hold",
@@ -89,29 +131,29 @@
           { "client_id": "0194b1c0-0000-7000-8000-000000000001", "pro_features": ["socks_proxy"] }
         ]
       },
-      "want": { "prompt": "", "socks_proxy_count": 1, "wireguard_proxy_count": 0, "plan_known": false, "pro": false, "pro_features_enforced": false }
+      "want": { "prompt": "", "socks_proxy_count": 1, "wireguard_proxy_count": 0, "openvpn_proxy_count": 0, "plan_known": false, "pro": false, "pro_features_enforced": false }
     },
     {
-      "name": "a feature that is not SOCKS or WireGuard counts for neither",
+      "name": "a feature that is not SOCKS, WireGuard or OpenVPN counts for none",
       "result": {
         "clients": [
           { "client_id": "0194b1c0-0000-7000-8000-000000000001", "pro_features": ["unique_exit"] }
         ],
         "plan": { "pro": false, "pro_features_enforced": false }
       },
-      "want": { "prompt": "", "socks_proxy_count": 0, "wireguard_proxy_count": 0, "plan_known": true, "pro": false, "pro_features_enforced": false }
+      "want": { "prompt": "", "socks_proxy_count": 0, "wireguard_proxy_count": 0, "openvpn_proxy_count": 0, "plan_known": true, "pro": false, "pro_features_enforced": false }
     },
     {
       "name": "a list with no clients field",
       "result": {
         "plan": { "pro": false, "pro_features_enforced": true }
       },
-      "want": { "prompt": "", "socks_proxy_count": 0, "wireguard_proxy_count": 0, "plan_known": true, "pro": false, "pro_features_enforced": true }
+      "want": { "prompt": "", "socks_proxy_count": 0, "wireguard_proxy_count": 0, "openvpn_proxy_count": 0, "plan_known": true, "pro": false, "pro_features_enforced": true }
     },
     {
       "name": "no answer",
       "result": null,
-      "want": { "prompt": "", "socks_proxy_count": 0, "wireguard_proxy_count": 0, "plan_known": false, "pro": false, "pro_features_enforced": false }
+      "want": { "prompt": "", "socks_proxy_count": 0, "wireguard_proxy_count": 0, "openvpn_proxy_count": 0, "plan_known": false, "pro": false, "pro_features_enforced": false }
     }
   ],
   "tracker": [

@@ -89,7 +89,9 @@ func TestDeviceLocalTransferHierarchyProfilesAndOwnership(t *testing.T) {
 			connect.AssertEqual(t, client.SendBufferSettings.ResendQueueBudget.TotalByteCount(), max(clientShare*3/7, 1024*1024))
 			logicalReceive := mobileReceiveQueueBudgetForPlatform(device.settings.MemoryTargetByteCount, clientShare, true)
 			physicalReceive := logicalReceive
-			if targetMiB == 32 {
+			if targetMiB == 28 {
+				physicalReceive = 6422528
+			} else if targetMiB == 32 {
 				physicalReceive = 7340032
 			} else if targetMiB == 64 {
 				physicalReceive = 14680064

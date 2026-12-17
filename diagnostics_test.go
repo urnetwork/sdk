@@ -988,3 +988,77 @@ func TestExportDiagnosticBundleRedactsByteSliceAddresses(t *testing.T) {
 		t.Errorf("redacted entry\n got %q\nwant %q", got, want)
 	}
 }
+
+// A redacted export of a live log leaves out its last line when that line has
+// no newline: the process was writing it when the export read the file, and
+// what is left of an id or an email in it matches no mask, so it went out as
+// written. The whole lines before it go masked, and the entries the export
+// writes itself keep their last lines (manifest.json still parses).
+func TestExportDiagnosticBundleLeavesOutACutOffLastLine(t *testing.T) {
+	restoreTestingLogDir(t)
+
+	root := t.TempDir()
+	appDir := filepath.Join(root, "app")
+	if err := os.MkdirAll(appDir, 0700); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	wholeLine := "I1208 12:00:00.000000 1 x.go:1] peer 203.0.113.7:443\n"
+	nameCutOffLines := map[string]string{
+		"urnetwork.host.user.log.INFO.20261208-120000.4243": "I1208 12:00:01.000000 1 x.go:2] client 01234567-89ab-cdef-0123-4567",
+		"urnetwork.host.user.log.INFO.20261208-120000.4244": "I1208 12:00:01.000000 1 x.go:3] mail to synthetic.owner@exam",
+	}
+	for name, cutOffLine := range nameCutOffLines {
+		if err := os.WriteFile(filepath.Join(appDir, name), []byte(wholeLine+cutOffLine), 0600); err != nil {
+			t.Fatalf("WriteFile: %v", err)
+		}
+	}
+	if err := SetLogDirForProcess(root, "app"); err != nil {
+		t.Fatalf("SetLogDirForProcess: %v", err)
+	}
+
+	destPath := filepath.Join(t.TempDir(), "redacted.zip")
+	opts := NewExportOptions()
+	opts.Redact = true
+	opts.IncludeManifest = true
+	if _, err := ExportDiagnosticBundle(destPath, opts); err != nil {
+		t.Fatalf("ExportDiagnosticBundle = %v", err)
+	}
+
+	reader, err := zip.OpenReader(destPath)
+	if err != nil {
+		t.Fatalf("zip.OpenReader: %v", err)
+	}
+	defer reader.Close()
+	entryNameContents := map[string]string{}
+	for _, f := range reader.File {
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatalf("open %q: %v", f.Name, err)
+		}
+		content, err := io.ReadAll(rc)
+		rc.Close()
+		if err != nil {
+			t.Fatalf("read %q: %v", f.Name, err)
+		}
+		entryNameContents[f.Name] = string(content)
+	}
+
+	for name := range nameCutOffLines {
+		content, ok := entryNameContents["logs/app/"+name]
+		if !ok {
+			t.Fatalf("the export has no entry for %q", name)
+		}
+		for _, part := range []string{"01234567", "4567", "synthetic.owner", "@exam"} {
+			if strings.Contains(content, part) {
+				t.Errorf("%q carries %q of its cut-off last line: %q", name, part, content)
+			}
+		}
+		if !strings.HasPrefix(content, "I1208 12:00:00.000000 1 x.go:1] peer ") || strings.Count(content, "\n") != 1 || strings.Contains(content, "203.0.113.7") {
+			t.Errorf("%q lost its whole line, or carries it unmasked: %q", name, content)
+		}
+	}
+	var manifest map[string]any
+	if err := json.Unmarshal([]byte(entryNameContents["manifest.json"]), &manifest); err != nil {
+		t.Errorf("manifest.json lost its last line: %v: %q", err, entryNameContents["manifest.json"])
+	}
+}

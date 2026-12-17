@@ -64,10 +64,10 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /network/revoke-other-sessions":     apiRouteAccessNetwork,
 	"GET /network/session-operations/([^/]+)": apiRouteAccessNetwork,
 	"GET /sidecar/availability":               apiRouteAccessNetwork,
-	// §7.4's stage 2: the server's table holds these six as Network, and its
-	// gate keeps them app admin until stage 2 is live. The sdk sends the
-	// network credential on both classes, so a device's client token never
-	// reaches them from here either way.
+	// account deletion and the sign-in method routes: network only on the
+	// server since decision 1, step 1 (AUTHZ-CLIENT.md, Transition). The sdk
+	// sends the network credential on both classes, so a device's client token
+	// never reaches them from here either way.
 	"POST /auth/network-delete":               apiRouteAccessNetwork,
 	"POST /auth/code-create":                  apiRouteAccessNetwork,
 	"POST /auth/add-auth":                     apiRouteAccessNetwork,
@@ -83,6 +83,8 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /network/unblock-location":          apiRouteAccessAppAdmin,
 	"POST /preferences/set-preferences":       apiRouteAccessAppAdmin,
 	"POST /stripe/customer-portal":            apiRouteAccessAppAdmin,
+	// the epoch earnings email setting (api.go EpochEarningsEmailUpdate)
+	"POST /preferences/set-epoch-earnings-email": apiRouteAccessAppAdmin,
 	// the server's class for the USDC payout wallet routes, which the sdk no
 	// longer calls since USDC payouts ended (2026-11-12); drop these with the
 	// server's routes
@@ -110,11 +112,14 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /network/remove-clients":          apiRouteAccessNetwork,
 	"GET /network/proxies":                  apiRouteAccessNetwork,
 	"POST /network/proxy/rotate-exit":       apiRouteAccessNetwork,
+	"POST /network/proxy/wg-config":         apiRouteAccessNetwork,
 	"POST /network/user/update":             apiRouteAccessNetwork,
 	"POST /network/client-data-cap":         apiRouteAccessNetwork,
 	"GET /network/client-data-caps":         apiRouteAccessNetwork,
 	"POST /network/client-acl-group":        apiRouteAccessNetwork,
 	"GET /network/embed":                    apiRouteAccessNetwork,
+	"POST /network/embed/request":           apiRouteAccessNetwork,
+	"POST /network/embed/accept":            apiRouteAccessNetwork,
 	"GET /wallet/balance":                   apiRouteAccessNetwork,
 	"POST /wallet/circle-init":              apiRouteAccessNetwork,
 	"POST /wallet/circle-transfer-out":      apiRouteAccessNetwork,
@@ -132,6 +137,10 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /device/remove-association":       apiRouteAccessNetwork,
 	"POST /device/set-association-name":     apiRouteAccessNetwork,
 	"POST /sn/wallet/network-consent":       apiRouteAccessNetwork,
+	// a proxy's OpenVPN profiles, as its WireGuard config above (api.go
+	// CreateProxyOpenVpnProfile, RevokeProxyOpenVpnProfiles)
+	"POST /network/proxy/openvpn-profile":        apiRouteAccessNetwork,
+	"POST /network/proxy/openvpn-profile/revoke": apiRouteAccessNetwork,
 	// the payout wallet disconnect and the account email change, network
 	// credential only (api_sn_wallet_disconnect.go, api_email_change.go)
 	"POST /sn/wallet/disconnect-code":   apiRouteAccessNetwork,
@@ -446,7 +455,10 @@ func (self *Api) apiRequestPath(requestUrl string) (string, bool) {
 // the network carries the network credential, even when the caller read the
 // device's client token; a session-renewing route (apiSessionRenewingRoutes)
 // carries the network credential or none; every other request carries byJwt
-// unchanged.
+// unchanged. Without the network credential an admin request is refused
+// before anything is sent, so the refusal is marked as one
+// (connect.RequestNotSentError): a keyed call's operation ends with it at
+// once, rather than retrying it as an unknown outcome until its deadline.
 func (self *Api) requestByJwt(method string, requestUrl string, byJwt string) (string, error) {
 	path, ok := self.apiRequestPath(requestUrl)
 	if ok && apiSessionRenewingRoutes[method+" "+path] {
@@ -464,7 +476,7 @@ func (self *Api) requestByJwt(method string, requestUrl string, byJwt string) (s
 	if networkByJwt := self.networkCredential(); networkByJwt != "" {
 		return networkByJwt, nil
 	}
-	return "", fmt.Errorf("%w: %s %s", ErrNetworkCredentialRequired, method, path)
+	return "", &connect.RequestNotSentError{Err: fmt.Errorf("%w: %s %s", ErrNetworkCredentialRequired, method, path)}
 }
 
 // The request seams every API call goes through. Each sends the credential

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -67,6 +68,9 @@ type deviceSockets struct {
 	closed bool
 	conns  map[*deviceSocketConn]struct{}
 	done   chan struct{}
+	// stops the close at the device's end, so an owner closed before the
+	// device (the speed check's, each pass) is not kept until then
+	stopCloseWithDevice func() bool
 }
 
 func (s *deviceSockets) close() {
@@ -81,7 +85,12 @@ func (s *deviceSockets) close() {
 	for c := range s.conns {
 		conns = append(conns, c)
 	}
+	stopCloseWithDevice := s.stopCloseWithDevice
+	s.stopCloseWithDevice = nil
 	s.mu.Unlock()
+	if stopCloseWithDevice != nil {
+		stopCloseWithDevice()
+	}
 	for _, c := range conns {
 		_ = c.Close()
 	}
@@ -91,14 +100,23 @@ func (s *deviceSockets) close() {
 }
 
 func (d *DeviceLocal) socketTun() (*connect.Tun, error) {
-	return d.privateSocketTun(&d.sockets, d.sendPacketsNoCopy)
+	return d.privateSocketTun(&d.sockets, d.sendPacketsNoCopy, func() *connect.TunSettings {
+		settings := connect.DefaultTunSettings()
+		settings.DialRace = 1 // address-family racing already happens inside the TUN
+		return settings
+	})
 }
 
-// One private TUN per socket owner, created on first use. Its outbound pump
-// hands each burst to send, which takes the pooled packets. The developer
-// sockets send with the device's route; the tunnel-only sockets
-// (socket_tunnel_only.go) send through the remote route alone.
-func (d *DeviceLocal) privateSocketTun(s *deviceSockets, send func(packets [][]byte) int) (*connect.Tun, error) {
+// One private TUN per socket owner, created on first use with the owner's
+// tunSettings. Its outbound pump hands each burst to send, which takes the
+// pooled packets. The developer sockets send with the device's route; the
+// tunnel-only sockets (socket_tunnel_only.go) send through the remote route
+// alone.
+func (d *DeviceLocal) privateSocketTun(
+	s *deviceSockets,
+	send func(packets [][]byte) int,
+	tunSettings func() *connect.TunSettings,
+) (*connect.Tun, error) {
 	// Use the same lock order as live resolver updates: device, then sockets.
 	d.stateLock.Lock()
 	defer d.stateLock.Unlock()
@@ -110,9 +128,14 @@ func (d *DeviceLocal) privateSocketTun(s *deviceSockets, send func(packets [][]b
 	if s.tun != nil {
 		return s.tun, nil
 	}
-	settings := connect.DefaultTunSettings()
-	settings.DialRace = 1 // address-family racing already happens inside the TUN
+	settings := tunSettings()
 	settings.Log = d.logger()
+	// the sockets' lookups hold to the device's post quantum setting, read
+	// at each lookup (connect DohSettings.PostQuantumRequired)
+	if settings.DohSettings == nil {
+		settings.DohSettings = connect.DefaultDohSettings()
+	}
+	settings.DohSettings.PostQuantumRequired = d.postQuantumEncryption.Load
 	// All resolver traffic uses this same device. In particular, never use
 	// the host resolver fallback while a provider is unavailable.
 	resolver := socketResolverSettings(d.dnsResolverSettingsWithLock())
@@ -120,23 +143,25 @@ func (d *DeviceLocal) privateSocketTun(s *deviceSockets, send func(packets [][]b
 	if err != nil {
 		return nil, err
 	}
+	// the tunnel nat holds the tun's addresses from its first packet until
+	// its pump stops, and each connection leaves from an entry of its own
+	unmapTunnelNat, err := d.tunnelNat.Map(tun.LocalAddresses())
+	if err != nil {
+		_ = tun.Close()
+		return nil, err
+	}
 	s.tun, s.conns = tun, make(map[*deviceSocketConn]struct{})
 	local := tun.LocalAddresses()
-	unsub := d.AddReceivePacketCallback(func(_ connect.TransferPath, _ protocol.ProvideMode, path *connect.IpPath, packet []byte) {
-		// Fragments have no transport ports and ParseIpPath can reject them.
-		// Demultiplex on the IP header so gVisor can reassemble large datagrams.
-		destination := socketPacketDestination(packet)
-		for _, address := range local {
-			if destination == address {
-				_, _ = tun.Write(packet)
-				break
-			}
-		}
+	unsub := d.AddReceivePacketsCallback(func(_ connect.TransferPath, _ protocol.ProvideMode, _ *connect.IpPath, packets [][]byte) {
+		receiveSocketTunPackets(tun, local, packets)
 	})
-	context.AfterFunc(d.ctx, s.close)
+	s.stopCloseWithDevice = context.AfterFunc(d.ctx, s.close)
 	s.done = make(chan struct{})
 	go func() {
 		defer close(s.done)
+		// after the last send, though a packet sent after the release would
+		// not leave: the tunnel nat drops a source it does not hold
+		defer unmapTunnelNat()
 		defer unsub()
 		defer s.close()
 		packets := make([][]byte, 32)
@@ -183,6 +208,60 @@ func (s *deviceSockets) closeAndWait() {
 	if done != nil {
 		<-done
 	}
+}
+
+const socketTunReceiveScratchPacketCount = 8
+
+// Routes borrowed packets synchronously and leaves the observer slice intact.
+// The IP header identifies fragments so gVisor can reassemble their datagrams.
+func receiveSocketTunPackets(tun *connect.Tun, local []netip.Addr, packets [][]byte) {
+	start, end, count := 0, 0, 0
+	for index, packet := range packets {
+		if slices.Contains(local, socketPacketDestination(packet)) {
+			if count == 0 {
+				start = index
+			}
+			end = index + 1
+			count++
+		}
+	}
+	if count == 0 {
+		return
+	}
+	matching := packets[start:end]
+	if len(matching) != count {
+		if socketTunReceiveScratchPacketCount < count {
+			// Preserve the original run boundaries on larger gapped inputs.
+			runStart := 0
+			for index, packet := range matching {
+				if !slices.Contains(local, socketPacketDestination(packet)) {
+					if runStart < index {
+						_, _ = tun.WriteBatch(matching[runStart:index])
+					}
+					runStart = index + 1
+				}
+			}
+			_, _ = tun.WriteBatch(matching[runStart:])
+			return
+		}
+		var scratch [socketTunReceiveScratchPacketCount][]byte
+		selected := 0
+		for _, packet := range matching {
+			if slices.Contains(local, socketPacketDestination(packet)) {
+				scratch[selected] = packet
+				selected++
+			}
+		}
+		matching = scratch[:selected]
+	}
+	// Small writes avoid the TCP batch's extra finite-tail scheduler yield.
+	if count <= 2 {
+		for _, packet := range matching {
+			_, _ = tun.Write(packet)
+		}
+		return
+	}
+	_, _ = tun.WriteBatch(matching)
 }
 
 func socketPacketDestination(packet []byte) netip.Addr {

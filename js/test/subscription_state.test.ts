@@ -5,17 +5,20 @@ import { registerTsResolve } from "./ts-resolve.ts";
 
 // subscriptionStateFor replays test/subscription_state_vectors.json, the
 // vectors sdk/subscription_state_test.go replays against the Go twin, so the
-// apps and ur.io show the same payment failed notice and trial status.
+// apps and ur.io show the same payment failed notice, trial status and
+// Pro-ending notice.
 
 registerTsResolve();
-const { subscriptionStateFor } = await import("../src/utils/subscription_state.ts");
+const { subscriptionStateFor, proEndingBannerShows, proEndingNotificationDue } = await import(
+  "../src/utils/subscription_state.ts"
+);
 const utils = await import("../src/utils/index.ts");
 
 const vectors = JSON.parse(readFileSync(new URL("./subscription_state_vectors.json", import.meta.url), "utf8"));
 
 // The vector's want, in the twin's camelCase.
 function camel(want: any): any {
-  const out: any = { paymentFailed: null, trial: null, trialKnown: want.trial_known };
+  const out: any = { paymentFailed: null, trial: null, trialKnown: want.trial_known, proEnding: null };
   if (want.payment_failed) {
     const p = want.payment_failed;
     out.paymentFailed = {
@@ -41,6 +44,16 @@ function camel(want: any): any {
       messageKey: t.message_key,
     };
   }
+  if (want.pro_ending) {
+    const p = want.pro_ending;
+    out.proEnding = {
+      store: p.store,
+      endTimeMillis: p.end_time_millis,
+      noticeTimeMillis: p.notice_time_millis,
+      crypto: p.crypto,
+      notificationAllowed: p.notification_allowed,
+    };
+  }
   return out;
 }
 
@@ -50,7 +63,26 @@ test("subscription state vectors", () => {
     const now = Date.parse(vector.now);
     const got = subscriptionStateFor(vector.balance, vector.details, vector.crypto_pay_supported, now);
     assert.deepEqual(got, camel(vector.want), vector.name);
+    assert.equal(
+      proEndingBannerShows(got.proEnding, vector.crypto_term_notice_on_screen === true, now),
+      vector.want.pro_ending_banner_shows,
+      `${vector.name}: banner`,
+    );
+    assert.equal(
+      proEndingNotificationDue(got.proEnding, now),
+      vector.want.pro_ending_notification_due,
+      `${vector.name}: notification`,
+    );
   }
+});
+
+// The Pro-ending vectors cover every decided rule (the monetize spec, 2026-12-15).
+test("subscription state vectors cover the Pro-ending rules", () => {
+  const proEnding = vectors.filter((vector: any) => vector.name.startsWith("pro ending: "));
+  assert.ok(proEnding.length >= 20);
+  assert.ok(proEnding.some((vector: any) => vector.want.pro_ending?.crypto && vector.want.pro_ending_banner_shows));
+  assert.ok(proEnding.some((vector: any) => vector.want.pro_ending?.crypto && !vector.want.pro_ending_banner_shows));
+  assert.ok(proEnding.some((vector: any) => vector.want.pro_ending_notification_due));
 });
 
 // ur.io's sdk objects name the balance's top-level fields in camelCase
@@ -70,4 +102,8 @@ test("subscription state reads camelCase balance fields", () => {
 
 test("subscription state is exported from utils", () => {
   assert.equal(utils.subscriptionStateFor, subscriptionStateFor);
+  assert.equal(utils.proEndingBannerShows, proEndingBannerShows);
+  assert.equal(utils.proEndingNotificationDue, proEndingNotificationDue);
+  assert.equal(utils.ProEndingTitle, "pro_ending_title");
+  assert.equal(utils.ProEndingBody, "pro_ending_body");
 });

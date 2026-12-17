@@ -49,7 +49,8 @@ func (self *testingNetworkMenuServer) install(t *testing.T, api *Api) {
 			self.credentials = append(self.credentials, byJwt)
 			return self.gate
 		}()
-		if !strings.HasSuffix(requestUrl, "/network/clients") {
+		// a server before pages: the query is not read
+		if requestPath, _, _ := strings.Cut(requestUrl, "?"); !strings.HasSuffix(requestPath, "/network/clients") {
 			t.Errorf("unexpected get %s", requestUrl)
 		}
 		if gate != nil {
