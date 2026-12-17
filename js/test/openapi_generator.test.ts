@@ -351,3 +351,78 @@ for (const [where, marker, pathMarker, message] of [
     assert.match(run.result.stderr + run.result.stdout, message);
   });
 }
+
+// A header the spec marks `x-request-option` (the idempotency key) is a
+// per-call header, not an input of the operation: the method keeps the
+// arguments it had without it, and its doc comment says to send it in
+// options.headers. The marker is refused anywhere but on an optional header.
+const keyOption = ({ location = "header", required = "false", marker = "true" } = {}) => `      in: ${location}
+      name: Idempotency-Key
+      required: ${required}
+      x-request-option: ${marker}
+      description: A synthetic key, sent per call.
+      schema:
+        type: string`;
+
+function optionSpec(option: string) {
+  return `openapi: "3.1.0"
+info:
+  title: fixture
+  version: "1.0.0"
+paths:
+  /things:
+    post:
+      operationId: createThing
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Key"
+      requestBody:
+        required: true
+${jsonContent("ThingArgs").replace(/^ {2}/gm, "")}
+      responses:
+        "200":
+          description: OK.
+${jsonContent("ThingResult")}
+components:
+  parameters:
+    Key:
+${option}
+  schemas:
+    ThingArgs:
+      type: object
+      properties:
+        name:
+          type: string
+    ThingResult:
+      type: object
+      properties:
+        id:
+          type: string
+`;
+}
+
+test("an x-request-option header leaves the method's arguments as they were, and its doc says to send it in options.headers", t => {
+  const run = generate(t, optionSpec(keyOption()));
+  if (!run) return;
+  assert.equal(run.result.status, 0, run.result.stderr);
+  const client = readFileSync(join(run.dir, "src/generated/client.ts"), "utf8");
+  assert.match(client, /^ {2}createThing\(body: T\.ThingArgs, options\?: RequestOptions\): Promise<T\.ThingResult> \{$/m);
+  assert.match(client, /path: "\/things", auth: "none", body: "json", response: "json" \},$/m);
+  assert.doesNotMatch(client, /header: \[/);
+  assert.match(client, /Optional header `Idempotency-Key`, sent per call in `options\.headers`\.\n {3}\*\n {3}\* A synthetic key, sent per call\./);
+  const types = readFileSync(join(run.dir, "src/generated/openapi.ts"), "utf8");
+  assert.match(types, /^ {2}createThing: \{\n {4}params: never;$/m);
+});
+
+for (const [name, option, message] of [
+  ["on a required header", keyOption({ required: "true" }), /POST \/things: parameter "Idempotency-Key": x-request-option marks an optional header only/],
+  ["on a query parameter", keyOption({ location: "query" }), /POST \/things: parameter "Idempotency-Key": x-request-option marks an optional header only/],
+  ["that is not a boolean", keyOption({ marker: `"true"` }), /POST \/things: parameter "Idempotency-Key": x-request-option at line \d+ is not a boolean/],
+] as const) {
+  test(`an x-request-option ${name} is refused`, t => {
+    const run = generate(t, optionSpec(option));
+    if (!run) return;
+    assert.notEqual(run.result.status, 0, "a marker the generator cannot honor must not change a signature");
+    assert.match(run.result.stderr + run.result.stdout, message);
+  });
+}

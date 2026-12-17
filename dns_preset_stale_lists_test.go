@@ -107,6 +107,7 @@ func TestStaleSelectionSeedsDeviceRemoteAsTheSelection(t *testing.T) {
 	defer cancel()
 	deviceLocal, deviceRemote := testing_newSyncedDeviceLocalRemote(t, ctx)
 	deviceRemote.SetDnsResolverSettings(testingOlderReleaseDefaultSelection())
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	today := testingDnsResolverSettingsValue(testingTodaysDefaultSelection(true))
 	connect.AssertEqual(t, testingDnsResolverSettingsValue(deviceLocal.GetDnsResolverSettings()), today)
 	connect.AssertEqual(t, testingDnsResolverSettingsValue(deviceRemote.GetDnsResolverSettings()), today)
@@ -138,6 +139,7 @@ func TestEditedDefaultListsStillLoadAsCustom(t *testing.T) {
 	defer cancel()
 	deviceLocal, deviceRemote := testing_newSyncedDeviceLocalRemote(t, ctx)
 	deviceRemote.SetDnsResolverSettings(edited)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	connect.AssertEqual(t, deviceLocal.GetDnsResolverSettings().PresetId, "")
 	connect.AssertEqual(t, testingDnsResolverSettingsValue(deviceLocal.GetDnsResolverSettings()).Lists, wantLists)
 }

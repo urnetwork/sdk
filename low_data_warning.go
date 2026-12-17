@@ -26,6 +26,13 @@ package sdk
 // falls around a threshold warns once. The balances a threshold warned with
 // are stored in the space's local state, so this holds across app restarts,
 // and a sign-out clears it with the rest of the account's state.
+//
+// A warning that shows is over as soon as new data arrives: any balance the
+// network did not have when it showed, however small (owner, 2026-12-04). Every
+// app asks LowDataWarningEndedForBalance with each balance it loads and takes
+// its warning away then, in the app and as a notification. Before, the warning
+// stayed until the user closed it, and could still say "only 2% left" after a
+// refill or a purchase.
 
 import (
 	"encoding/json"
@@ -90,6 +97,11 @@ type lowDataWarningState struct {
 	NetworkId string `json:"network_id,omitempty"`
 	// threshold kind -> the balance ids the warning showed with, sorted
 	ShownBalanceIds map[string][]string `json:"shown_balance_ids,omitempty"`
+	// a warning has shown, and the balance ids active when the last one did,
+	// sorted. Kept until the next warning, so LowDataWarningEndedForBalance can
+	// tell new data after the thresholds have been armed again.
+	Warned           bool     `json:"warned,omitempty"`
+	WarnedBalanceIds []string `json:"warned_balance_ids,omitempty"`
 }
 
 // LowDataWarningForBalance takes a subscription balance the app just loaded
@@ -140,6 +152,62 @@ func lowDataWarningForBalanceWithSettings(
 	return warning
 }
 
+// LowDataWarningEndedForBalance takes a subscription balance the app just
+// loaded and returns whether the low-data warning that showed last is over: new
+// data has arrived, a balance that was not active when it showed (the next
+// daily grant, a new Pro cycle, a purchase or a code, or another network's).
+// The app then takes its warning away, in the app and as a notification. It
+// stays true until the next warning shows, so an app with nothing showing
+// ignores it. Ask it after LowDataWarningForBalance with the same balance: a
+// warning that balance just returned is not over. False without a local state,
+// while the space is signed out, and before any warning has shown.
+//
+// Safe for concurrent use.
+func LowDataWarningEndedForBalance(localState *LocalState, result *SubscriptionBalanceResult) bool {
+	if localState == nil || result == nil {
+		return false
+	}
+	ended := false
+	// read under the lock the warning is stored under
+	localState.writeSignedIn(func() error {
+		ended = lowDataWarningEnded(localState.loadLowDataWarningStateWithLock(), result)
+		return nil
+	})
+	return ended
+}
+
+// Whether the last warning in `state` is over at `result`. Pure.
+func lowDataWarningEnded(state *lowDataWarningState, result *SubscriptionBalanceResult) bool {
+	if !state.Warned {
+		return false
+	}
+	_, balanceIdStartByteCounts := lowDataWarningBalances(result)
+	for balanceId := range balanceIdStartByteCounts {
+		if !slices.Contains(state.WarnedBalanceIds, balanceId) {
+			return true
+		}
+	}
+	return false
+}
+
+// The active balances of a reading, by id with their start, and the network
+// they are of ("" when none says).
+func lowDataWarningBalances(result *SubscriptionBalanceResult) (networkId string, balanceIdStartByteCounts map[string]ByteCount) {
+	balanceIdStartByteCounts = map[string]ByteCount{}
+	if result.ActiveTransferBalances != nil {
+		for _, balance := range result.ActiveTransferBalances.getAll() {
+			if balance == nil || balance.BalanceId == nil {
+				continue
+			}
+			balanceIdStartByteCounts[balance.BalanceId.String()] += balance.StartBalanceByteCount
+			if networkId == "" && balance.NetworkId != nil {
+				networkId = balance.NetworkId.String()
+			}
+		}
+	}
+	return networkId, balanceIdStartByteCounts
+}
+
 // Reads the stored state. A missing, unreadable or malformed record reads as
 // nothing warned yet. The caller holds authStateLock.
 func (self *LocalState) loadLowDataWarningStateWithLock() *lowDataWarningState {
@@ -166,19 +234,7 @@ func nextLowDataWarning(
 	result *SubscriptionBalanceResult,
 	settings *lowDataWarningSettings,
 ) (warning *LowDataWarning, changed bool) {
-	balanceIdStartByteCounts := map[string]ByteCount{}
-	networkId := ""
-	if result.ActiveTransferBalances != nil {
-		for _, balance := range result.ActiveTransferBalances.getAll() {
-			if balance == nil || balance.BalanceId == nil {
-				continue
-			}
-			balanceIdStartByteCounts[balance.BalanceId.String()] += balance.StartBalanceByteCount
-			if networkId == "" && balance.NetworkId != nil {
-				networkId = balance.NetworkId.String()
-			}
-		}
-	}
+	networkId, balanceIdStartByteCounts := lowDataWarningBalances(result)
 	balanceIds := make([]string, 0, len(balanceIdStartByteCounts))
 	for balanceId := range balanceIdStartByteCounts {
 		balanceIds = append(balanceIds, balanceId)
@@ -261,6 +317,9 @@ func nextLowDataWarning(
 	if warned == nil {
 		return nil, changed
 	}
+	// what it showed with, for LowDataWarningEndedForBalance
+	state.Warned = true
+	state.WarnedBalanceIds = slices.Clone(balanceIds)
 
 	availablePercent := (availableByteCount*100 + startByteCount - 1) / startByteCount
 	availablePercent = min(max(availablePercent, 1), 100)

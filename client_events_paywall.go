@@ -50,7 +50,8 @@ const (
 	// the network's client limit: a device held at the limit, or a proxy
 	// over it
 	PaywallFeatureClientLimit = "client_limit"
-	// a SOCKS or WireGuard proxy (pro.yml socks_proxy and wireguard_proxy)
+	// a SOCKS, WireGuard or OpenVPN proxy (pro.yml socks_proxy,
+	// wireguard_proxy and openvpn_proxy)
 	PaywallFeatureProxyProtocol = "proxy_protocol"
 	// a proxy whose exit no other proxy of the network uses
 	PaywallFeatureUniqueExit = "unique_exit"

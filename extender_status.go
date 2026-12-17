@@ -168,6 +168,17 @@ type ExtenderStatus struct {
 	GatedUsableCount      int
 	GatedReleaseOutcome   string
 	GatedRecordExpireTime int64
+
+	// The always use extenders setting in force on the space's strategy
+	// (EXTENDER-ALWAYS.md; connect EXTENDER.md E9): every dial to the platform
+	// goes through an extender, never directly.
+	AlwaysUseExtenders bool
+	// With the setting on, no extender carries a live connection right now and
+	// the last complete attempt to reach the platform through extenders
+	// reached none (connect ClientStrategy.ExtenderUnreachableMonitor). The
+	// drawer shows "No extender reachable" while it is true. False whenever
+	// the setting is off.
+	NoExtenderReachable bool
 }
 
 type ExtenderStatusChangeListener interface {
@@ -182,6 +193,12 @@ func (self *NetworkSpace) GetExtenderStatus() *ExtenderStatus {
 	status := &ExtenderStatus{
 		Role:      role,
 		Extenders: NewExtenderInfoList(),
+	}
+	// read before the counts, and decided once the live count is known
+	extenderUnreachable := false
+	if self.clientStrategy != nil {
+		status.AlwaysUseExtenders = self.clientStrategy.AlwaysUseExtenders()
+		extenderUnreachable = status.AlwaysUseExtenders && self.clientStrategy.ExtenderUnreachableMonitor().Value()
 	}
 	var networkStatus *connect.ExtenderNetworkClientStatus
 	if networkClient := self.getExtenderNetworkClient(); networkClient != nil {
@@ -204,6 +221,8 @@ func (self *NetworkSpace) GetExtenderStatus() *ExtenderStatus {
 		extenderNode.gossipConnecting(),
 	)
 	if self.extenderDirectory == nil {
+		// no directory, no extender to carry a connection
+		status.NoExtenderReachable = extenderUnreachable
 		return status
 	}
 	status.EventCountLastMinute = self.extenderDirectory.EventCountLastMinute()
@@ -214,6 +233,9 @@ func (self *NetworkSpace) GetExtenderStatus() *ExtenderStatus {
 	// which is what the strategy would dial.
 	status.ActiveCount = snapshot.InUseCount
 	status.ReserveCount = self.extenderDirectory.UsableCount(0)
+	// a live connection through an extender is one reachable, whatever the
+	// last round of a request came to
+	status.NoExtenderReachable = extenderUnreachable && status.ActiveCount == 0
 	status.WarningCount = snapshot.WarningCount
 	status.HoldCount = snapshot.HoldCount
 	gated := self.extenderDirectory.GatedPreference()
@@ -372,6 +394,9 @@ type extenderStatusWake struct {
 	networkUpdate   chan struct{}
 	nodeChange      chan struct{}
 	nodeUpdate      chan struct{}
+	// the strategy's report of whether an extender was reached, which the
+	// status's NoExtenderReachable reads; nil for a space without a strategy
+	extenderReachUpdate chan struct{}
 }
 
 // Arms one round of the watch, the first before its goroutine starts and every
@@ -389,6 +414,9 @@ func (self *NetworkSpace) armExtenderStatusWake() extenderStatusWake {
 	// waits on (G2)
 	wake.nodeChange = self.extenderNodeMonitor.NotifyChannel()
 	wake.nodeUpdate = self.getExtenderNode().statusUpdate()
+	if self.clientStrategy != nil {
+		_, wake.extenderReachUpdate = self.clientStrategy.ExtenderUnreachableMonitor().Get()
+	}
 	return wake
 }
 
@@ -412,6 +440,7 @@ func (self *NetworkSpace) watchExtenderStatus(wake extenderStatusWake) {
 		case <-wake.networkUpdate:
 		case <-wake.nodeChange:
 		case <-wake.nodeUpdate:
+		case <-wake.extenderReachUpdate:
 		}
 		select {
 		case <-self.ctx.Done():

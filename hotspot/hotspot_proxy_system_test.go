@@ -96,7 +96,7 @@ func TestHotspotProxyReadsTheSystemInterfacesOnlyWhileOn(t *testing.T) {
 	settings.systemInterfacePollInterval = 0
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	hotspotProxy := newHotspotProxy(ctx, settings, (&testTunnel{}).dial, &memoryHotspotProxyStore{}, connect.NewNoopLogger())
+	hotspotProxy := newHotspotProxy(ctx, settings, (&testTunnel{}).dial, nil, &memoryHotspotProxyStore{}, connect.NewNoopLogger())
 	defer hotspotProxy.Close()
 	system.setHotspotProxy(hotspotProxy)
 

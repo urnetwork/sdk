@@ -152,9 +152,8 @@ func TestExtenderHostsReachTheNetworkClientAndRestartIt(t *testing.T) {
 	}
 
 	// The one write path a settings screen uses stops at an edit that resolves
-	// to nothing. `updateNetworkSpace` produces a new space generation
-	// whatever it is handed -- the manager's stale-generation rules depend on
-	// that -- so saving an unchanged form has to stop before it, not inside it.
+	// to nothing, before the manager: a whitespace-only edit is a different
+	// value set to the manager, which would rebuild the space for it.
 	previousNetworkClient = networkSpace.getExtenderNetworkClient()
 	previousCount = recorder.count()
 	if networkSpace.updateInPlaceValues(func(values *NetworkSpaceValues) {

@@ -46,3 +46,57 @@ func TestMobileBindRecipesExportNoGodebug(t *testing.T) {
 		}
 	}
 }
+
+// The Android bind links one reviewed runtime setting beside the profile rate
+// when MOBILE_RUNTIME_GODEBUG_EXTRA asks for it: adaptivestackstart=0, for the
+// Android iOS surrogate's ios-memory-audit-v5. Without it the linked default
+// is unchanged, and any other value stops the build before a recipe runs.
+func TestMobileRuntimeGodebugExtraIsReviewed(t *testing.T) {
+	makefile, err := filepath.Abs("Makefile")
+	testingBuildNoError(t, err)
+	stubDirectory := t.TempDir()
+	testingBuildNoError(t, os.WriteFile(filepath.Join(stubDirectory, "go"), []byte("#!/bin/sh\n"), 0o755))
+	recipes := func(extra string) (string, error) {
+		arguments := []string{"-n", "-f", makefile, "_build_android"}
+		if extra != "" {
+			arguments = append(arguments, "MOBILE_RUNTIME_GODEBUG_EXTRA="+extra)
+		}
+		command := exec.CommandContext(t.Context(), "make", arguments...)
+		command.Dir = t.TempDir()
+		command.Env = append(
+			testingBuildEnvironmentWithoutAndroidLock(),
+			"PATH="+stubDirectory+string(os.PathListSeparator)+os.Getenv("PATH"),
+		)
+		output, err := command.CombinedOutput()
+		return string(output), err
+	}
+	linked := regexp.MustCompile(`-X=runtime\.godebugDefault=([^ "]*)`)
+	linkedDefault := func(output string) string {
+		match := linked.FindStringSubmatch(output)
+		if match == nil {
+			t.Fatalf("the android bind links no runtime default:\n%s", output)
+		}
+		return match[1]
+	}
+
+	output, err := recipes("")
+	if err != nil {
+		t.Fatalf("make -n failed: %v\n%s", err, output)
+	}
+	if got := linkedDefault(output); got != "memprofilerate=0" {
+		t.Fatalf("without an extra the android bind links %q, want memprofilerate=0", got)
+	}
+	output, err = recipes("adaptivestackstart=0")
+	if err != nil {
+		t.Fatalf("make -n failed: %v\n%s", err, output)
+	}
+	if got := linkedDefault(output); got != "memprofilerate=0,adaptivestackstart=0" {
+		t.Fatalf("with adaptivestackstart=0 the android bind links %q", got)
+	}
+	for _, extra := range []string{"gctrace=1", "adaptivestackstart=1", "adaptivestackstart=0,gctrace=1"} {
+		output, err := recipes(extra)
+		if err == nil || !strings.Contains(output, "may only be adaptivestackstart=0") {
+			t.Errorf("an unreviewed runtime setting %q was not refused: %v\n%s", extra, err, output)
+		}
+	}
+}

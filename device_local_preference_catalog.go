@@ -31,6 +31,7 @@ var localPreferenceCatalog = []struct {
 	{name: "control-ip-family-policy", file: controlIpFamilyPolicyFileName},
 	{name: "transport-settings", file: ".transport_settings"},
 	{name: "provider-transport-settings", file: ".provider_transport_settings"},
+	{name: alwaysUseExtendersPreference, file: alwaysUseExtendersFileName},
 	{name: "performance-profile", file: ".performance_profile"},
 	{name: "route-local", file: ".route_local-2"},
 	{name: "blocker-enabled", file: ".blocker_enabled"},
@@ -44,7 +45,7 @@ var localPreferenceCatalog = []struct {
 	{name: "can-refer", file: ".can_refer", optional: true},
 	{name: "provide-network-mode", file: ".provide_network_mode"},
 	{name: "provide-mode", file: ".provide_mode"},
-	{name: "provide-control-mode", file: ".provide_control_mode"},
+	{name: "provide-control-mode", file: provideControlModeFileName},
 }
 
 // Unknown input never becomes a filesystem name or a successful absence.
@@ -157,6 +158,13 @@ func (self *LocalState) loadPreferenceCatalogWithLock(result *DeviceLocalLoadRes
 		if err == nil && present {
 			value, err = decodeLocalPreference(preference.name, data)
 		}
+		if err == nil && present && preference.name == "provide-control-mode" {
+			// on the apple platforms an auto saved before the default version
+			// reads as never (provideControlModeDefaultVersion)
+			versionData, versionPresent, versionErr := self.readPreferenceBytesWithLock(provideControlModeDefaultVersionFileName)
+			defaultVersion := decodeProvideControlModeDefaultVersion(versionData, versionPresent && versionErr == nil)
+			value = provideControlModeAsSaved(value.(string), defaultVersion, self.provideControlModeAutoCarried)
+		}
 		if err != nil {
 			stage := "load " + preference.name
 			if !preference.optional {
@@ -243,7 +251,7 @@ func decodeLocalPreference(name string, data []byte) (any, error) {
 		default:
 			return nil, errors.New("invalid saved boolean preference")
 		}
-	case "can-show-rating-dialog", "can-refer", "vpn-interface-while-offline", "allow-foreground":
+	case "can-show-rating-dialog", "can-refer", "vpn-interface-while-offline", "allow-foreground", alwaysUseExtendersPreference:
 		var value bool
 		err := json.Unmarshal(data, &value)
 		return value, err
@@ -353,11 +361,18 @@ func (self *LocalState) saveCatalogPreferenceWithLock(name string, value any) er
 		}
 	case "dns-resolver-settings":
 		data, err = encodeDnsResolverSettingsRecord(value.(*DnsResolverSettings))
+	case "provide-control-mode":
+		data, err = encodeProvideControlModeRecord(value.(string))
 	default:
 		data, err = json.Marshal(value)
 	}
 	if err != nil {
 		return errors.New("encode saved preference")
+	}
+	if name == "provide-control-mode" {
+		// with its default version, so the choice saved here is kept
+		// (provideControlModeDefaultVersion)
+		return saveProvideControlModeRecord(data, self.writePreferenceBytesWithLock)
 	}
 	return self.writePreferenceBytesWithLock(file, data)
 }
@@ -467,6 +482,8 @@ func (self *DeviceLocal) applyLocalCatalogPreferenceWithLock(name string, value 
 		return self.applyVpnInterfaceWhileOfflineWithLock(value.(bool))
 	case "allow-foreground":
 		return self.applyAllowForegroundWithLock(value.(bool))
+	case alwaysUseExtendersPreference:
+		return self.applyAlwaysUseExtendersWithLock(value.(bool))
 	case "can-show-rating-dialog":
 		return self.applyCanShowRatingDialogWithLock(value.(bool))
 	case "can-prompt-intro-funnel":

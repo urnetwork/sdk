@@ -7,8 +7,9 @@
 //
 // For each DoH url and, for a hostname url, each of its pins, of the families
 // asked: an RFC 8484 GET over HTTP/2, offering ALPN as connect's DoH clients
-// do (http2.ConfigureTransports puts h2 ahead of http/1.1), with the
-// certificate verified against the url's host (an ip SAN for an ip literal);
+// do (http2.ConfigureTransports puts h2 ahead of http/1.1), under the server
+// name they send, the certificate verified against it (the url's host, or for
+// an ip literal its operator's DoH name, connect.DohTlsServerName);
 // a normal name resolving; the canary answered as the catalog says; and the
 // HTTPS record of the canary carrying no address hints that would let a
 // browser connect past the block (B4). Then each preset resolves through
@@ -223,19 +224,22 @@ func checkEndpoint(target *sdk.DnsPresetCheckTarget, u *url.URL, dialAddr netip.
 	return failures
 }
 
-// An HTTP client that dials only dialAddr, verifies the certificate against
-// the url's host, and offers ALPN as connect's DoH clients do.
+// An HTTP client that dials only dialAddr, sends the server name connect's DoH
+// clients send and verifies the certificate against it (for an ip literal,
+// its operator's DoH name, connect.DohTlsServerName), and offers ALPN as
+// connect's DoH clients do.
 func newCheckClient(u *url.URL, dialAddr netip.Addr, timeout time.Duration) *http.Client {
 	port := u.Port()
 	if port == "" {
 		port = "443"
 	}
+	serverName, _ := connect.DohTlsServerName(u.Hostname())
 	dialer := &net.Dialer{Timeout: timeout}
 	transport := &http.Transport{
 		DialContext: func(ctx context.Context, network string, address string) (net.Conn, error) {
 			return dialer.DialContext(ctx, "tcp", net.JoinHostPort(dialAddr.String(), port))
 		},
-		TLSClientConfig:     &tls.Config{ServerName: u.Hostname()},
+		TLSClientConfig:     &tls.Config{ServerName: serverName},
 		TLSHandshakeTimeout: timeout,
 	}
 	if _, err := http2.ConfigureTransports(transport); err != nil {

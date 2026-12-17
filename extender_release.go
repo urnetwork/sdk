@@ -64,13 +64,30 @@ import (
 // is the cohort control (NetworkSpaceValues.ExtenderGatedPreference), so a
 // client outside the cohort spends no disclosure. A hosted space never binds.
 // Nothing here logs an address, a token or an id.
+//
+// The operator keeps no link from the device to the records it was released
+// (owner, 2026-12-12; connect net_extender_directory_receipt.go). Each answer
+// hands the device receipts, sealed by the operator to this device, which it
+// cannot read: the fetcher keeps them with the schedule, sends them all with
+// each request (`keeps_receipts`), and keeps in their place the ones the next
+// answer that names them returns. A refusal, a request with no answer, or an
+// answer of an operator that predates receipts leaves them as they are. A
+// directory reset keeps them, since they are the operator's ledger and not
+// what the space learned; another identity's binding drops them with the
+// gated records, since they open for no other device.
 
 const extenderReleasePath = "/network/extender-release"
 
-// The persisted schedule and the identity it belongs to, beside the directory.
+// The persisted schedule, the receipts, and the identity they belong to,
+// beside the directory.
 const extenderReleaseStateFileName = ".extender_release"
 
 const extenderReleaseStateVersion = 1
+
+// How long receipts are kept with no answer that names them: past the client
+// window and the day its counts last (connect.ExtenderReleaseClientWindow), a
+// receipt opens for no epoch the device could still be in.
+const extenderReleaseReceiptLifetime = 32 * 24 * time.Hour
 
 // The schedule numbers, all seams so a test pins each transition.
 type extenderReleaseSettings struct {
@@ -155,6 +172,9 @@ func extenderReleaseCapabilities(connectSettings *connect.ConnectSettings, count
 type extenderReleaseArgs struct {
 	IpVersions   []int    `json:"ip_versions"`
 	Capabilities []string `json:"capabilities,omitempty"`
+	// the client keeps the receipts the answers return, and sends them all
+	KeepsReceipts bool     `json:"keeps_receipts"`
+	Receipts      []string `json:"receipts,omitempty"`
 }
 
 // One answer as the fetcher reads it.
@@ -165,6 +185,9 @@ type extenderReleaseAnswer struct {
 	outcome string
 	// the operator's retry time, clamped; zero for none
 	retryAfter time.Duration
+	// the receipts to keep in place of those sent, when the answer names them
+	receipts        []string
+	receiptsPresent bool
 }
 
 // The kinds of request that got no answer to read, a fixed label set.
@@ -228,6 +251,16 @@ func parseExtenderReleaseAnswer(body []byte, settings *extenderReleaseSettings) 
 		answer.outcome = connect.ExtenderReleaseOutcomeUnavailable
 	default:
 		answer.outcome = connect.ExtenderReleaseOutcomeOk
+	}
+	if raw, ok := fields["receipts"]; ok && string(raw) != "null" {
+		receipts := []string{}
+		if json.Unmarshal(raw, &receipts) == nil {
+			if connect.ExtenderReleaseReceiptMaxCount < len(receipts) {
+				receipts = receipts[:connect.ExtenderReleaseReceiptMaxCount]
+			}
+			answer.receipts = receipts
+			answer.receiptsPresent = true
+		}
 	}
 	if raw, ok := fields["retry_after_seconds"]; ok {
 		var seconds float64
@@ -508,6 +541,9 @@ type extenderReleaseStats struct {
 	// triggers that asked for a request out of schedule, by what asked;
 	// several may share one request
 	TriggerCounts map[string]uint64
+	// requests that sent receipts, and the receipts kept now
+	ReceiptRequestCount uint64
+	ReceiptCount        int
 }
 
 func (self *extenderReleaseStats) clone() extenderReleaseStats {
@@ -590,6 +626,10 @@ type extenderReleaseStoredState struct {
 	RequestTimesMs   []int64 `json:"request_times_ms,omitempty"`
 	IpVersions       []int   `json:"ip_versions,omitempty"`
 	OwnsGatedRecord  bool    `json:"owns_gated_records,omitempty"`
+	// the identity's receipts, as the last answer that named them returned
+	// them, and when; a reader that predates them skips both
+	Receipts       []string `json:"receipts,omitempty"`
+	ReceiptsTimeMs int64    `json:"receipts_time_ms,omitempty"`
 }
 
 // The fetcher of one space.
@@ -624,6 +664,12 @@ type extenderReleaseFetcher struct {
 	credential func() string
 	bindToken  uint64
 	identity   extenderReleaseIdentity
+	// the identity the space's other parts are offered (boundCredential): the
+	// one the account monitor has announced. It changes with the account
+	// generation in one step, after `identity` and after the records the last
+	// identity owned are forgotten, so a part that reads a new identity's token
+	// reads the generation that announced it too.
+	offeredIdentity extenderReleaseIdentity
 	// advances with every account change; a request carries the one it
 	// started in
 	identityGeneration uint64
@@ -637,6 +683,9 @@ type extenderReleaseFetcher struct {
 	requestCancel context.CancelFunc
 	schedule      extenderReleaseSchedule
 	stats         extenderReleaseStats
+	// the bound identity's receipts, and when an answer last named them
+	receipts     []string
+	receiptsTime time.Time
 }
 
 func newExtenderReleaseFetcher(
@@ -767,14 +816,8 @@ func (self *extenderReleaseFetcher) credentialChanged() {
 		previous := self.identity
 		self.identity = identity
 		self.identityGeneration += 1
-		// announced in the same scope as the change, so nothing that reads the
-		// binding (boundCredential, boundByJwt) sees an identity the account
-		// monitor has not announced: a sender that reads the monitor and then
-		// the token, and finds the monitor where it was, knows the token is the
-		// identity it looked under (connect's camouflage report sender)
-		self.accountMonitor.Update(func(generation uint64) uint64 {
-			return generation + 1
-		})
+		// the binding's readers (boundCredential, boundByJwt) keep the identity
+		// offered until the account monitor announces the new one, below
 		if self.requestCancel != nil {
 			self.requestCancel()
 		}
@@ -788,6 +831,9 @@ func (self *extenderReleaseFetcher) credentialChanged() {
 			// rebind: its schedule and its records carry on
 			self.schedule = restoreExtenderReleaseSchedule(storedState)
 			self.ownsGatedRecords = storedState.OwnsGatedRecord
+			self.receipts = slices.Clone(storedState.Receipts)
+			self.receiptsTime = extenderReleaseTimeFromMs(storedState.ReceiptsTimeMs)
+			self.stats.ReceiptCount = len(self.receipts)
 			return true
 		}
 		// another identity: a fresh schedule, due now, and the gated records
@@ -796,6 +842,9 @@ func (self *extenderReleaseFetcher) credentialChanged() {
 			(storedState != nil && storedState.OwnsGatedRecord)
 		self.schedule = extenderReleaseSchedule{}
 		self.ownsGatedRecords = false
+		self.receipts = nil
+		self.receiptsTime = time.Time{}
+		self.stats.ReceiptCount = 0
 		return true
 	}()
 	if !changed {
@@ -806,6 +855,19 @@ func (self *extenderReleaseFetcher) credentialChanged() {
 			self.log.Infof("[extender]release account changed; %d gated records forgotten\n", count)
 		}
 	}
+	// offered with the generation that announces it, in one step: until now a
+	// token of the new identity is offered to no one, and from now the
+	// generation is out, so nothing goes out under an identity the account
+	// monitor has not announced (the camouflage report compares the generation
+	// it looked with against the token it reads)
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.offeredIdentity = identity
+		self.accountMonitor.Update(func(generation uint64) uint64 {
+			return generation + 1
+		})
+	}()
 	self.saveState()
 	self.wake.NotifyAll()
 }
@@ -856,16 +918,38 @@ func (self *extenderReleaseFetcher) networkChanged() {
 }
 
 // The bound credential and identity, which the block report sender reads.
+// The bound token source and the identity offered with it: the one the account
+// monitor has announced. A token of another identity, the next one before its
+// generation is out included, is not this identity's.
 func (self *extenderReleaseFetcher) boundCredential() (func() string, extenderReleaseIdentity) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	return self.credential, self.identity
+	return self.credential, self.offeredIdentity
 }
 
 func (self *extenderReleaseFetcher) statsValue() extenderReleaseStats {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return self.stats.clone()
+}
+
+// Drops receipts that no answer has named for their lifetime: every one of
+// them is past its window. Called with the state lock.
+func (self *extenderReleaseFetcher) expireReceiptsWithLock(now time.Time) {
+	if 0 < len(self.receipts) && !self.receiptsTime.IsZero() && extenderReleaseReceiptLifetime < now.Sub(self.receiptsTime) {
+		self.receipts = nil
+		self.receiptsTime = time.Time{}
+		self.stats.ReceiptCount = 0
+	}
+}
+
+// The bound identity's receipts and the identity offered with them, which the
+// block report sender sends with a report (extender_block_report.go).
+func (self *extenderReleaseFetcher) boundReceipts() ([]string, extenderReleaseIdentity) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.expireReceiptsWithLock(self.settings.Now())
+	return slices.Clone(self.receipts), self.offeredIdentity
 }
 
 // The loop: look whether a request is due, make it, or wait for the earliest
@@ -922,10 +1006,11 @@ func (self *extenderReleaseFetcher) fetch() {
 	capabilities := self.settings.Capabilities()
 	resetGeneration := self.directory.ResetGeneration()
 
-	credential, identity := func() (func() string, extenderReleaseIdentity) {
+	credential, identity, receipts := func() (func() string, extenderReleaseIdentity, []string) {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		return self.credential, self.identity
+		self.expireReceiptsWithLock(self.settings.Now())
+		return self.credential, self.identity, slices.Clone(self.receipts)
 	}()
 	if credential == nil || identity.empty() {
 		return
@@ -939,8 +1024,10 @@ func (self *extenderReleaseFetcher) fetch() {
 		return
 	}
 	argsBytes, err := json.Marshal(&extenderReleaseArgs{
-		IpVersions:   ipVersions,
-		Capabilities: capabilities,
+		IpVersions:    ipVersions,
+		Capabilities:  capabilities,
+		KeepsReceipts: true,
+		Receipts:      receipts,
 	})
 	if err != nil {
 		return
@@ -957,6 +1044,9 @@ func (self *extenderReleaseFetcher) fetch() {
 		self.requestCancel = requestCancel
 		self.schedule.requested(self.settings.Now(), ipVersions)
 		self.stats.RequestCount += 1
+		if 0 < len(receipts) {
+			self.stats.ReceiptRequestCount += 1
+		}
 		return self.identityGeneration, true
 	}()
 	if !ok {
@@ -1056,6 +1146,17 @@ func (self *extenderReleaseFetcher) land(
 		return reach
 	}
 
+	if answer.receiptsPresent {
+		// the identity's receipts, whatever becomes of the records: the
+		// operator counted what they name
+		func() {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			self.receipts = slices.Clone(answer.receipts)
+			self.receiptsTime = now
+			self.stats.ReceiptCount = len(self.receipts)
+		}()
+	}
 	applied := 0
 	invalid := 0
 	discarded := false
@@ -1082,6 +1183,9 @@ func (self *extenderReleaseFetcher) land(
 	}
 	if discarded {
 		self.discarded()
+		if answer.receiptsPresent {
+			self.saveState()
+		}
 		return false
 	}
 	summary := self.directory.GatedRecordSummary()
@@ -1193,6 +1297,8 @@ func (self *extenderReleaseFetcher) saveState() {
 		storedState := storedExtenderReleaseSchedule(&self.schedule)
 		storedState.IdentityDigest = self.identity.digest()
 		storedState.OwnsGatedRecord = self.ownsGatedRecords
+		storedState.Receipts = slices.Clone(self.receipts)
+		storedState.ReceiptsTimeMs = extenderReleaseTimeMs(self.receiptsTime)
 		self.storedState = storedState
 		self.storedLoaded = true
 		stateBytes, err := json.Marshal(storedState)

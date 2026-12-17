@@ -27,6 +27,26 @@ type ProxyConfig struct {
 	HttpsRequireAuth bool `json:"https_require_auth"`
 	// EnableWg asks for a WireGuard leg (issued only when the plan allows it)
 	EnableWg bool `json:"enable_wg"`
+	// WgPresharedKey, with EnableWg, asks for a WireGuard config with a shared
+	// secret. The create is refused when none can be set
+	// (AuthNetworkClientError.WgPresharedKeyUnavailable), and the config is
+	// shown only in its answer.
+	WgPresharedKey bool `json:"wg_preshared_key,omitempty"`
+
+	// EnableOpenVpn asks for an OpenVPN leg (UR Pro): the proxy is created
+	// with an OpenVPN profile, shown only in the create's answer
+	// (ProxyConfigResult.OpenVpnProfile). A proxy carries WireGuard or
+	// OpenVPN, not both: with EnableWg the create is refused. Without Pro the
+	// create is refused with AuthNetworkClientError.UpgradeRequired, and when
+	// no proxy host serves OpenVPN with
+	// AuthNetworkClientError.OpenVpnUnavailable; neither spends the proxy cap
+	// or the creation rate. Sent only when set, so an older server is sent
+	// what it was sent before.
+	EnableOpenVpn bool `json:"enable_openvpn,omitempty"`
+	// OpenVpnTransport, with EnableOpenVpn, is the one transport the profile
+	// carries (OpenVpnTransport*): "udp", the server's default when empty, or
+	// "tcp", for networks that block UDP
+	OpenVpnTransport string `json:"openvpn_transport,omitempty"`
 
 	// UniqueExit pins the proxy to one exit whose egress IP no other active
 	// unique-exit proxy of the network uses (server
@@ -34,18 +54,52 @@ type ProxyConfig struct {
 	// network's hosted proxy cap and creation rate like any proxy. The
 	// initial device state's location, if any, limits where the exit is drawn.
 	UniqueExit bool `json:"unique_exit,omitempty"`
-	// UniqueExitReplace is what happens when a unique exit fails: "auto" (the
-	// server's default when empty) assigns a new unique exit; "manual" keeps
-	// the proxy on its exit until the customer rotates it.
+	// What happens when a unique exit fails (ProxyUniqueExitReplace*): "auto"
+	// (the server's default when empty) assigns a new unique exit after a
+	// short grace; "manual" keeps the proxy on its exit until the customer
+	// rotates it, and doesn't block traffic; "strict" is manual that also
+	// stops traffic. A strict proxy checks through its own tunnel that its
+	// exit still answers from the address it was pinned to, every 15 to 20 s
+	// while it carries traffic and once a minute after 10 minutes without.
+	// Once a check finds the exit failing or on another address, the proxy
+	// refuses new connections and ends open ones, until the reason clears and
+	// a check finds the pinned address again, or until the proxy is rotated.
+	// A new strict exit carries nothing until its first check
+	// (ProxyExitStatePending).
 	UniqueExitReplace string `json:"unique_exit_replace,omitempty"`
+
+	// "residential" (ProxyExitClassResidential) limits every exit the proxy
+	// picks to providers whose exit address and connection address the
+	// platform classifies as a consumer ISP (home broadband or mobile), with
+	// or without UniqueExit. Pro only. There is no fallback: without supply
+	// the create is refused (AuthNetworkClientError.NoResidentialSupply, or
+	// NoUniqueSupply with UniqueExit). Empty allows any exit.
+	ExitClass string `json:"exit_class,omitempty"`
+	// With UniqueExit only: the exit is drawn from any of up to 64 country,
+	// region or city location ids, such as a set of US states, in place of
+	// the initial device state's location, which is still required.
+	ExitLocationIds *IdList `json:"exit_location_ids,omitempty"`
 
 	InitialDeviceState *ProxyDeviceState `json:"initial_device_state"`
 }
 
-// The values of ProxyConfig.UniqueExitReplace.
+// The values of ProxyConfig.UniqueExitReplace and ProxyExit.ReplaceMode.
 const (
 	ProxyUniqueExitReplaceAuto   = "auto"
 	ProxyUniqueExitReplaceManual = "manual"
+	ProxyUniqueExitReplaceStrict = "strict"
+)
+
+// The values of ProxyConfig.ExitClass and ProxyExit.ExitClass.
+const (
+	ProxyExitClassResidential = "residential"
+)
+
+// The values of ProxyConfig.OpenVpnTransport,
+// CreateProxyOpenVpnProfileArgs.Transport and OpenVpnProfile.Transport.
+const (
+	OpenVpnTransportUdp = "udp"
+	OpenVpnTransportTcp = "tcp"
 )
 
 // The values of ProxyExit.State.
@@ -53,9 +107,13 @@ const (
 	ProxyExitStateAssigned  = "assigned"
 	ProxyExitStateReplacing = "replacing"
 	ProxyExitStateNoSupply  = "no_supply"
+	// a strict proxy's new exit, after a create or a rotate, that is not
+	// confirmed yet; the proxy carries nothing on it until it is
+	ProxyExitStatePending = "pending"
 )
 
-// The values of ProxyExit.StateReason, set with "replacing" or "no_supply".
+// The values of ProxyExit.StateReason, set with "replacing" or "no_supply". A
+// strict proxy reports the failure itself, never "manual".
 const (
 	ProxyExitStateReasonOffline     = "offline"
 	ProxyExitStateReasonUnreachable = "unreachable"
@@ -64,6 +122,11 @@ const (
 	ProxyExitStateReasonCap         = "cap"
 	ProxyExitStateReasonManual      = "manual"
 	ProxyExitStateReasonNoSupply    = "no_supply"
+	// the exit no longer counts as the proxy's ExitClass
+	ProxyExitStateReasonExitClass = "exit_class"
+	// a strict proxy's exit answered from another address than the one it
+	// was pinned to
+	ProxyExitStateReasonIpChanged = "ip_changed"
 )
 
 // `model.ProxyExit`: the current exit of a unique-exit proxy, reported in
@@ -77,14 +140,17 @@ type ProxyExit struct {
 	Region      string `json:"region,omitempty"`
 	City        string `json:"city,omitempty"`
 	ExitSince   *Time  `json:"exit_since,omitempty"`
-	// State is "assigned", "replacing" or "no_supply" (ProxyExitState*)
+	// "assigned", "replacing" or "no_supply", and for a strict proxy also
+	// "pending" (ProxyExitState*)
 	State string `json:"state"`
 	// StateReason says why, with "replacing" or "no_supply"
 	// (ProxyExitStateReason*)
 	StateReason string `json:"state_reason,omitempty"`
-	// ReplaceMode is the proxy's ProxyConfig.UniqueExitReplace, "auto" or
-	// "manual"
+	// the proxy's ProxyConfig.UniqueExitReplace: "auto", "manual" or
+	// "strict"
 	ReplaceMode string `json:"replace_mode"`
+	// the proxy's ProxyConfig.ExitClass, absent for a proxy without one
+	ExitClass string `json:"exit_class,omitempty"`
 }
 
 // `model.ExtendedProxyDeviceState`. The server's
@@ -125,6 +191,10 @@ type ProxyConfigResult struct {
 	AuthToken      string `json:"auth_token,omitempty"`
 	// WgConfig is the WireGuard leg, nil when the plan does not include it
 	WgConfig *WgConfig `json:"wg_config,omitempty"`
+	// OpenVpnProfile is the OpenVPN leg of a proxy created with
+	// ProxyConfig.EnableOpenVpn, its profile with every field; nil otherwise.
+	// Only this answer holds it: save it now.
+	OpenVpnProfile *OpenVpnProfile `json:"openvpn_profile,omitempty"`
 	// Exit is the proxy's current exit when it was created with
 	// ProxyConfig.UniqueExit, nil otherwise
 	Exit *ProxyExit `json:"exit,omitempty"`

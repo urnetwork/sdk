@@ -581,10 +581,10 @@ func applyMobileLowMemoryMultiClientSettingsForPlatform(
 // Sizes the limited window of a memory-targeted mobile device (server
 // FP2-PROTOCOL.md §7.4, D8, D11.5). Connect's fraction of the largest normal
 // window's target is 1, the same size (D8), which is 10 beside the quality
-// window's 10 at Android's 64 MiB. At or below the 32-MiB target of iOS and
-// the hosted proxies, the device's own fraction replaces it
-// (lowMemoryLimitedWindowSizeFraction, 0.5): 2 beside the quality window's 5,
-// held there until the owner decides. The steady-memory gate decides before
+// window's 10 at Android's 64 MiB. At or below the hosted proxies' 32-MiB
+// target, iOS's 28 MiB included, the device's own fraction replaces it
+// (lowMemoryLimitedWindowSizeFraction, 0.5): 2 beside the quality window's 5
+// at 32 MiB or 4 at 28 MiB, held there until the owner decides. The steady-memory gate decides before
 // each client release whether the window fits; when it does not, the device
 // settings carry the bound (lowMemoryLimitedWindowSizeMax), 1 for D11.5, and
 // this installs it. Non-positive values leave connect's, and desktop and

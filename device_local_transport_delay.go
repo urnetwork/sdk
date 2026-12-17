@@ -25,9 +25,12 @@ import (
 )
 
 // GetTransportDelay is the transport quality of the device's window transports
-// (Device.GetTransportDelay), as the watch last evaluated it. Never nil.
+// (Device.GetTransportDelay), as the watch last evaluated it, with NoNetwork as
+// the host last reported it. Never nil.
 func (self *DeviceLocal) GetTransportDelay() *TransportDelay {
-	return self.transportDelay.get()
+	delay := self.transportDelay.get()
+	delay.NoNetwork = self.noNetwork()
+	return delay
 }
 
 // AddTransportDelayChangeListener subscribes to each change of either
@@ -90,9 +93,10 @@ func (self *DeviceLocal) notifyTransportDelay() {
 // watchTransportDelay evaluates both windows on each new sample, each connect
 // change, each reset, and once a second while any sample is live or the
 // connect window reads a stall, so the level follows a growing stall and a
-// direction returns to 0 without new traffic (D4). It calls the listeners when
-// either direction's level or Fallback changed since the last call (D7),
-// outside every lock and never on a transport goroutine: the DeviceLocalRpc
+// direction returns to 0 without new traffic (D4). It also evaluates when the
+// host reports the network coming or going (SetOffline). It calls the
+// listeners when either direction's level, Fallback or NoNetwork changed since
+// the last call (D7), outside every lock and never on a transport goroutine: the DeviceLocalRpc
 // listener can wait on the reverse rpc's back pressure.
 func (self *DeviceLocal) watchTransportDelay() {
 	// the listeners start from normal operation, which is what the getter
@@ -111,12 +115,18 @@ func (self *DeviceLocal) watchTransportDelay() {
 		now := time.Now()
 		connectScore, connectLive := self.transportConnect.evaluate(now)
 		delay, live := self.transportDelay.evaluateWithConnect(now, connectScore)
+		// SetOffline wakes the watch, so the listeners hear the network come
+		// and go along with the levels
+		delay.NoNetwork = self.noNetwork()
 		if live || connectLive {
 			evaluateTimer.Reset(transportDelayEvaluateInterval)
 		} else {
 			evaluateTimer.Stop()
 		}
 		if transportDelayLevelChanged(notified, delay) {
+			if transportDelayLogged(notified, delay) {
+				self.logTransportDelay(delay, connectScore)
+			}
 			notified = delay
 			// contain a panic to the emit: a failed emit must never end the watch
 			connect.HandleError(func() {
@@ -124,4 +134,28 @@ func (self *DeviceLocal) watchTransportDelay() {
 			})
 		}
 	}
+}
+
+// Logs one line for a reading as it leaves or returns to normal operation and
+// as the fallback comes and goes, with the carriers the window transports are
+// on: which carrier the device was on when an app said that its connection was
+// slow is otherwise in no log (owner report, 2026-12-03). Only levels, rates,
+// delays and counts appear.
+func (self *DeviceLocal) logTransportDelay(delay *TransportDelay, connectScore transportConnectScore) {
+	if self.log == nil {
+		return
+	}
+	self.log.Infof(
+		"[device]transport delay up=%.2f down=%.2f fallback=%t up=%dbit/s,%dms down=%dbit/s,%dms stall=%dms dns=%t transports %s\n",
+		delay.UpQuality,
+		delay.DownQuality,
+		delay.Fallback,
+		delay.UpBitsPerSecond,
+		delay.UpQueueDelayMillis,
+		delay.DownBitsPerSecond,
+		delay.DownQueueDelayMillis,
+		connectScore.stall.Milliseconds(),
+		connectScore.dnsCarried,
+		self.transportConnect.logText(),
+	)
 }

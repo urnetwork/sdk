@@ -936,9 +936,12 @@ func sanitizeExitDiagnosticsReason(reason string, settings *exitDiagnosticsSetti
 	patterns := exitDiagnosticsReasonPatternsOnce()
 	reason = redactUUIDPattern.ReplaceAllString(reason, "<uuid>")
 	reason = patterns.mac.ReplaceAllString(reason, "<mac>")
-	reason = redactAddrBytesPattern.ReplaceAllStringFunc(reason, maskExitDiagnosticsNetworkAddress)
-	reason = redactIPv6Pattern.ReplaceAllStringFunc(reason, maskExitDiagnosticsNetworkAddress)
-	reason = redactIPv4Pattern.ReplaceAllStringFunc(reason, maskExitDiagnosticsNetworkAddress)
+	// as the log redactor finds them (diagnostics_redact.go), glued onto the
+	// word before them too
+	reason = replaceAddrs(reason, logAddrPatterns{byteList: true, ipv6: true, ipv4: true}, maskExitDiagnosticsNetworkAddress)
+	// an id glued to an address, as in <uuid>192.0.2.1, is one only once the
+	// address is gone
+	reason = redactUUIDPattern.ReplaceAllString(reason, "<uuid>")
 	reason = patterns.memoryAddress.ReplaceAllString(reason, "<address>")
 	reason = patterns.hexRun.ReplaceAllStringFunc(reason, func(run string) string {
 		decimal := strings.Trim(run, "0123456789") == ""

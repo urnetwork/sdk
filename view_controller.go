@@ -19,6 +19,13 @@ type ViewControllerManager interface {
 
 	OpenProviderLocationsViewController() *ProviderLocationsViewController
 
+	// the Advanced editor's speed check (provider_speed_check.go)
+	OpenProviderSpeedCheckViewController() *ProviderSpeedCheckViewController
+
+	// the connect drawer's Advanced panel, its settings, carriers, exit filter
+	// status and speed check in one (advanced_settings_view_controller.go)
+	OpenAdvancedSettingsViewController() *AdvancedSettingsViewController
+
 	OpenConnectViewController() *ConnectViewController
 
 	OpenWalletViewController() *WalletViewController
@@ -45,6 +52,9 @@ type ViewControllerManager interface {
 
 	OpenPointsLeaderboardViewController() *PointsLeaderboardViewController
 
+	// the leaderboard's Data tab (data_leaderboard_view_controller.go)
+	OpenDataLeaderboardViewController() *DataLeaderboardViewController
+
 	OpenBlockActionViewController() *BlockActionViewController
 
 	// the dns screen's live lookup list (dns_lookup_view_controller.go)
@@ -53,6 +63,10 @@ type ViewControllerManager interface {
 	OpenPostQuantumIdentityViewController() *PostQuantumIdentityViewController
 
 	OpenExtenderViewController() *ExtenderViewController
+
+	// the hotspot proxy screen: its devices, their usage and the blocked
+	// addresses (proxy_view_controller.go)
+	OpenProxyViewController() *ProxyViewController
 
 	OpenContractViewController() *ContractViewController
 
@@ -116,6 +130,18 @@ func (self *viewControllerManager) OpenLocationsViewController() *LocationsViewC
 
 func (self *viewControllerManager) OpenProviderLocationsViewController() *ProviderLocationsViewController {
 	vc := newProviderLocationsViewController(self.ctx, self.device)
+	self.openViewController(vc)
+	return vc
+}
+
+func (self *viewControllerManager) OpenProviderSpeedCheckViewController() *ProviderSpeedCheckViewController {
+	vc := newProviderSpeedCheckViewController(self.ctx, self.device, defaultProviderSpeedCheckSettings())
+	self.openViewController(vc)
+	return vc
+}
+
+func (self *viewControllerManager) OpenAdvancedSettingsViewController() *AdvancedSettingsViewController {
+	vc := newAdvancedSettingsViewController(self.ctx, self.device)
 	self.openViewController(vc)
 	return vc
 }
@@ -192,6 +218,12 @@ func (self *viewControllerManager) OpenPointsLeaderboardViewController() *Points
 	return vc
 }
 
+func (self *viewControllerManager) OpenDataLeaderboardViewController() *DataLeaderboardViewController {
+	vc := newDataLeaderboardViewController(self.ctx, self.device)
+	self.openViewController(vc)
+	return vc
+}
+
 func (self *viewControllerManager) OpenBlockActionViewController() *BlockActionViewController {
 	vc := newBlockActionViewController(self.ctx, self.device)
 	self.openViewController(vc)
@@ -212,6 +244,14 @@ func (self *viewControllerManager) OpenPostQuantumIdentityViewController() *Post
 
 func (self *viewControllerManager) OpenExtenderViewController() *ExtenderViewController {
 	vc := newExtenderViewController(self.ctx, self.device)
+	self.openViewController(vc)
+	return vc
+}
+
+// Opens the hotspot proxy screen's controller, owned by this manager until
+// closed.
+func (self *viewControllerManager) OpenProxyViewController() *ProxyViewController {
+	vc := newProxyViewController(self.ctx, self.device)
 	self.openViewController(vc)
 	return vc
 }

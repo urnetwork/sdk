@@ -108,6 +108,21 @@ type PurchaseConfirmationListener interface {
 	PurchaseConfirmationStateChanged(state string)
 }
 
+// SubscriptionBalanceRefreshCallback is told once that a fetch RefreshThen
+// asked for has settled.
+type SubscriptionBalanceRefreshCallback interface {
+	// ok is whether the fetch succeeded: the Get* accessors then read its
+	// answer, else the last snapshot (Stop settles with false too)
+	BalanceRefreshed(ok bool)
+}
+
+// A RefreshThen caller, settled by the first fetch launched after the call.
+type subscriptionBalanceRefreshWaiter struct {
+	// the fetches launched before the call (launchedFetches then)
+	launchedBefore int
+	callback       SubscriptionBalanceRefreshCallback
+}
+
 // confirmationBudgetTracker meters how much running time a confirmation has
 // consumed against its budget. The clock advances ONLY between resume and
 // pause -- pausing (app backgrounded) freezes both the poll timer and the
@@ -207,6 +222,10 @@ type SubscriptionBalanceViewController struct {
 	generation int
 
 	fetchInFlight bool
+	// fetches launched since the controller was made, numbering each fetch,
+	// and the RefreshThen callers waiting on one launched after their call
+	launchedFetches int
+	refreshWaiters  []subscriptionBalanceRefreshWaiter
 	// next scheduled poll; the zero time means "due now"
 	nextPollAt time.Time
 	// force one poll regardless of the background stop rule (Refresh, Start,
@@ -356,8 +375,14 @@ func (self *SubscriptionBalanceViewController) Stop() {
 	self.subscriptions = NewSubscriptionList()
 	self.proTracker.Reset()
 	self.jwtGuest = false
+	// no session left to read: every waiter settles without an answer
+	refreshWaiters := self.refreshWaiters
+	self.refreshWaiters = nil
 	self.stateLock.Unlock()
 
+	for _, waiter := range refreshWaiters {
+		waiter.callback.BalanceRefreshed(false)
+	}
 	if confirmationChanged {
 		self.confirmationStateChanged(PurchaseConfirmationStateIdle)
 	}
@@ -410,6 +435,32 @@ func (self *SubscriptionBalanceViewController) Refresh() {
 	self.scheduleWake()
 }
 
+// RefreshThen fetches the balance now, as Refresh does, and tells the
+// callback once a fetch launched after this call has settled: for a screen
+// that waits on a fresh read (pull to refresh, the plan after a sign-in
+// method was added, a start connect's gate). A fetch already in flight does
+// not count, since it may have been sent before what the caller waits for.
+// Without a session (before Start, after Stop) the callback is told at once
+// with false. While paused (SetForeground(false)) the fetch waits for the
+// resume, so a caller that cannot wait bounds its own wait.
+func (self *SubscriptionBalanceViewController) RefreshThen(callback SubscriptionBalanceRefreshCallback) {
+	self.stateLock.Lock()
+	if !self.started {
+		self.stateLock.Unlock()
+		callback.BalanceRefreshed(false)
+		return
+	}
+	self.refreshWaiters = append(self.refreshWaiters, subscriptionBalanceRefreshWaiter{
+		launchedBefore: self.launchedFetches,
+		callback:       callback,
+	})
+	self.forcePoll = true
+	self.nextPollAt = time.Time{}
+	self.stateLock.Unlock()
+
+	self.scheduleWake()
+}
+
 // SetStorefrontCountry sets the store's storefront country (StoreKit
 // Storefront.countryCode, Play billing region) sent with every fetch, so the
 // plan fields of GetSubscriptionBalanceResult (price tier, welcome offer) are
@@ -452,6 +503,26 @@ func (self *SubscriptionBalanceViewController) SetStorefrontCountry(storefrontCo
 // budget, fresh baseline): each hand-back of a new purchase deserves a full
 // window. Terminal states arrive via PurchaseConfirmationListener.
 func (self *SubscriptionBalanceViewController) StartPurchaseConfirmation() {
+	self.startPurchaseConfirmation(true)
+}
+
+// StartPlanPurchaseConfirmation is StartPurchaseConfirmation for a purchase
+// that can only give the plan (Pro), never data: it waits for the server's
+// Pro with data left, whatever the snapshot said before (the rule with no
+// baseline). A network that is already Pro (a store's renewal, a restore, a
+// purchase made on another device) confirms at the next read instead of
+// polling out its budget against a baseline that can never move, and then
+// hearing the purchase could not be confirmed. This is the rule the mobile
+// apps' confirmation had while the controller ran only for it, with no
+// snapshot (owner 2026-12-08: every app onto this controller).
+func (self *SubscriptionBalanceViewController) StartPlanPurchaseConfirmation() {
+	self.startPurchaseConfirmation(false)
+}
+
+// withBaseline: compare with the snapshot when one is loaded
+// (StartPurchaseConfirmation); without, the rule with no baseline
+// (StartPlanPurchaseConfirmation).
+func (self *SubscriptionBalanceViewController) startPurchaseConfirmation(withBaseline bool) {
 	self.stateLock.Lock()
 	now := self.nowFunc()
 	self.confirming = true
@@ -459,7 +530,7 @@ func (self *SubscriptionBalanceViewController) StartPurchaseConfirmation() {
 	if self.started && self.foreground {
 		self.budget.resume(now)
 	}
-	self.baselineLoaded = self.loaded
+	self.baselineLoaded = withBaseline && self.loaded
 	self.baselineIsPro = self.serverIsPro
 	self.baselineAvailable = self.available
 	self.confirmationFetchSucceeded = false
@@ -471,6 +542,28 @@ func (self *SubscriptionBalanceViewController) StartPurchaseConfirmation() {
 	self.stateLock.Unlock()
 
 	self.confirmationStateChanged(PurchaseConfirmationStateWaitingForConfirmation)
+	self.scheduleWake()
+}
+
+// CancelPurchaseConfirmation ends a confirmation whose purchase will not land
+// (the store refused the card): its poll stops at once, without the give-up's
+// terminal state, and the state is Idle again. The background poll goes on
+// as before the purchase.
+func (self *SubscriptionBalanceViewController) CancelPurchaseConfirmation() {
+	self.stateLock.Lock()
+	if !self.confirming && self.confirmationState == PurchaseConfirmationStateIdle {
+		self.stateLock.Unlock()
+		return
+	}
+	self.confirming = false
+	self.budget = confirmationBudgetTracker{}
+	self.giveUpReason = ""
+	self.confirmationState = PurchaseConfirmationStateIdle
+	// the next poll at the background interval, not the confirmation's
+	self.nextPollAt = self.nowFunc().Add(self.settings.BackgroundPollInterval)
+	self.stateLock.Unlock()
+
+	self.confirmationStateChanged(PurchaseConfirmationStateIdle)
 	self.scheduleWake()
 }
 
@@ -640,15 +733,12 @@ func (self *SubscriptionBalanceViewController) GetPendingByteCount() ByteCount {
 
 // GetUsedBalanceByteCount is the derived used balance:
 // start - available - pending, clamped at 0 (the server values are sampled
-// independently, so the raw difference can transiently go negative).
+// independently, so the raw difference can transiently go negative; the
+// rule is UsedBalanceByteCount's).
 func (self *SubscriptionBalanceViewController) GetUsedBalanceByteCount() ByteCount {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	used := self.startBalance - self.available - self.pending
-	if used < 0 {
-		used = 0
-	}
-	return used
+	return usedBalanceByteCount(self.startBalance, self.available, self.pending)
 }
 
 // GetCurrentSubscription is ONE of the active subscriptions, or nil (the
@@ -862,6 +952,7 @@ func (self *SubscriptionBalanceViewController) run() {
 func (self *SubscriptionBalanceViewController) step() (delay time.Duration, arm bool) {
 	var launchFetch bool
 	var generation int
+	var fetchNumber int
 	var storefrontCountry string
 	var gaveUp bool
 
@@ -901,6 +992,8 @@ func (self *SubscriptionBalanceViewController) step() (delay time.Duration, arm 
 			interval = self.settings.ConfirmationPollInterval
 		}
 		self.nextPollAt = now.Add(interval)
+		self.launchedFetches += 1
+		fetchNumber = self.launchedFetches
 		generation = self.generation
 		storefrontCountry = self.storefrontCountry
 		launchFetch = true
@@ -926,7 +1019,7 @@ func (self *SubscriptionBalanceViewController) step() (delay time.Duration, arm 
 	if launchFetch {
 		callback := connect.NewApiCallback[*SubscriptionBalanceResult](
 			func(result *SubscriptionBalanceResult, err error) {
-				self.fetchDone(generation, result, err)
+				self.fetchDone(generation, fetchNumber, result, err)
 			},
 		)
 		self.fetchFunc(storefrontCountry, callback)
@@ -939,7 +1032,9 @@ func (self *SubscriptionBalanceViewController) supporterWithBalanceLocked() bool
 	return self.loaded && self.serverIsPro && self.available > 0 && self.pending == 0
 }
 
-func (self *SubscriptionBalanceViewController) fetchDone(generation int, result *SubscriptionBalanceResult, err error) {
+// fetchNumber is the fetch's place in launchedFetches: it settles the
+// RefreshThen callers that asked before it was launched.
+func (self *SubscriptionBalanceViewController) fetchDone(generation int, fetchNumber int, result *SubscriptionBalanceResult, err error) {
 	var confirmed bool
 	var jwtDisagrees bool
 	var serverIsPro bool
@@ -951,6 +1046,7 @@ func (self *SubscriptionBalanceViewController) fetchDone(generation int, result 
 		return
 	}
 	self.fetchInFlight = false
+	settledWaiters := self.takeRefreshWaitersLocked(fetchNumber)
 	if err != nil || result == nil {
 		// keep the last snapshot; the poll retries. Report the failure: with
 		// no snapshot yet a client otherwise loads until a poll succeeds.
@@ -967,6 +1063,9 @@ func (self *SubscriptionBalanceViewController) fetchDone(generation int, result 
 		self.proTracker.BalanceFailed()
 		self.stateLock.Unlock()
 		self.balanceFetchFailed(message)
+		for _, waiter := range settledWaiters {
+			waiter.callback.BalanceRefreshed(false)
+		}
 		self.scheduleWake()
 		return
 	}
@@ -1012,9 +1111,29 @@ func (self *SubscriptionBalanceViewController) fetchDone(generation int, result 
 		self.confirmationStateChanged(PurchaseConfirmationStateConfirmed)
 	}
 	self.balanceChanged()
+	// after the change listeners, so a waiter reads the new snapshot
+	for _, waiter := range settledWaiters {
+		waiter.callback.BalanceRefreshed(true)
+	}
 	// re-arm: the mode may have changed (confirmation ended, or supporter
 	// pending transfers cleared and the background poll can stop)
 	self.scheduleWake()
+}
+
+// The RefreshThen callers a fetch settles: those that asked before it was
+// launched. Caller must hold stateLock.
+func (self *SubscriptionBalanceViewController) takeRefreshWaitersLocked(fetchNumber int) []subscriptionBalanceRefreshWaiter {
+	var settled []subscriptionBalanceRefreshWaiter
+	waiting := self.refreshWaiters[:0]
+	for _, waiter := range self.refreshWaiters {
+		if waiter.launchedBefore < fetchNumber {
+			settled = append(settled, waiter)
+		} else {
+			waiting = append(waiting, waiter)
+		}
+	}
+	self.refreshWaiters = waiting
+	return settled
 }
 
 // caller must hold stateLock; see StartPurchaseConfirmation for the rule

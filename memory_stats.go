@@ -81,13 +81,19 @@ type MemoryStats struct {
 	// retained after a burst. HeapIdleByteCount-HeapReleasedByteCount is heap
 	// memory the runtime could return to the OS; HeapInuseByteCount-
 	// HeapAllocByteCount is an upper bound on size-class fragmentation.
-	HeapAllocByteCount         int64
-	HeapSystemByteCount        int64
-	HeapInuseByteCount         int64
-	HeapIdleByteCount          int64
-	HeapReleasedByteCount      int64
-	HeapObjectCount            int64
-	StackInuseByteCount        int64
+	HeapAllocByteCount    int64
+	HeapSystemByteCount   int64
+	HeapInuseByteCount    int64
+	HeapIdleByteCount     int64
+	HeapReleasedByteCount int64
+	HeapObjectCount       int64
+	StackInuseByteCount   int64
+	// The stack a new goroutine starts with (/gc/stack/starting-size:bytes).
+	// The runtime minimum, 2048 on Android and iOS, unless the runtime's
+	// adaptive stack start (the default) raised it at a GC to the average
+	// stack it scanned; a library linked with adaptivestackstart=0 stays at
+	// the minimum.
+	StackStartingByteCount     int64
 	MSpanInuseByteCount        int64
 	MCacheInuseByteCount       int64
 	GCSystemByteCount          int64
@@ -166,6 +172,7 @@ func readMemoryStats(stats *MemoryStats) {
 		{Name: "/memory/classes/total:bytes"},
 		{Name: "/memory/classes/heap/released:bytes"},
 		{Name: "/sched/goroutines:goroutines"},
+		{Name: "/gc/stack/starting-size:bytes"},
 	}
 	metrics.Read(samples[:])
 	sampleInt64 := func(i int) int64 {
@@ -236,6 +243,7 @@ func readMemoryStats(stats *MemoryStats) {
 		HeapReleasedByteCount:             uint64ToInt64(mem.HeapReleased),
 		HeapObjectCount:                   uint64ToInt64(mem.HeapObjects),
 		StackInuseByteCount:               uint64ToInt64(mem.StackInuse),
+		StackStartingByteCount:            sampleInt64(5),
 		MSpanInuseByteCount:               uint64ToInt64(mem.MSpanInuse),
 		MCacheInuseByteCount:              uint64ToInt64(mem.MCacheInuse),
 		GCSystemByteCount:                 uint64ToInt64(mem.GCSys),
@@ -264,6 +272,16 @@ func SetMemoryProfileRate(byteCount int) {
 // WriteHeapProfile lives in memory_stats_pprof.go, behind `!ios`: linking
 // runtime/pprof costs compiled size in the iOS extension slice, which has
 // the tightest budget in build/check_apple_size.sh.
+
+// GetTotalRuntimeByteCount reads MemoryStats.TotalRuntimeByteCount alone: the
+// memory the Go runtime has mapped, less the heap it has released to the
+// system. It reads runtime/metrics only, without GetMemoryStats's stop of the
+// world (runtime.ReadMemStats), so a host may call it several times a second:
+// the Android iOS surrogate's footprint source for the memory brake does,
+// four times a second.
+func GetTotalRuntimeByteCount() int64 {
+	return runtimeTotalByteCount()
+}
 
 // runtimeTotalByteCount samples the memory counted against the Go soft
 // memory limit (runtime total mapped minus released heap pages).

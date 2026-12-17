@@ -3,6 +3,11 @@ package sdk
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -89,88 +94,119 @@ func TestWindowClientsPublishTheirKeysWithoutTheOptIn(t *testing.T) {
 	}
 }
 
-// The ClientKey control one routed transfer frame carries, if any. Returns the
-// frame's pooled bytes.
-func testingRoutedClientKey(t *testing.T, transferFrameBytes []byte) *protocol.ClientKey {
-	t.Helper()
-	if transferFrameBytes == nil {
-		return nil
-	}
-	defer connect.MessagePoolReturn(transferFrameBytes)
-	var transferFrame protocol.TransferFrame
-	if err := connect.ProtoUnmarshal(transferFrameBytes, &transferFrame); err != nil {
-		t.Fatalf("decode TransferFrame: %v", err)
-	}
-	pack := transferFrame.Pack
-	if pack == nil {
-		frame := transferFrame.GetFrame()
-		if frame == nil || frame.GetMessageType() != protocol.MessageType_TransferPack {
-			return nil
-		}
-		pack = &protocol.Pack{}
-		if err := connect.ProtoUnmarshal(frame.MessageBytes, pack); err != nil {
-			t.Fatalf("decode Pack: %v", err)
-		}
-	}
-	for _, frame := range pack.Frames {
-		if frame.GetMessageType() != protocol.MessageType_TransferClientKey {
-			continue
-		}
-		message, err := connect.FromFrame(frame)
-		if err != nil {
-			t.Fatalf("decode ClientKey: %v", err)
-		}
-		if clientKey, ok := message.(*protocol.ClientKey); ok {
-			return clientKey
-		}
-	}
-	return nil
-}
-
 // The opt-in reaches window clients only. A provider's key has readers, so a
 // device's provider client publishes it whatever the host chose for its windows.
+//
+// The provider client's out-of-band control is the platform api, so connect
+// sends its key there, where the response is the registration's outcome, and
+// the key reads published only once the api accepted it; the platform
+// acknowledges an in-band control when it queues it, before the registration
+// runs. This api holds each registration until the test has read the key
+// unpublished, then accepts it.
 func TestProviderClientPublishesWhenTheHostKeepsWindowKeysLocal(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	route := make(connect.Route, 64)
-	t.Cleanup(func() {
-		for {
+	type registration struct {
+		publicKeys [][]byte
+		accept     chan struct{}
+	}
+	// the public keys of the ClientKey controls one control request carries
+	controlClientKeys := func(r *http.Request) ([][]byte, error) {
+		var args connect.ConnectControlArgs
+		if err := json.NewDecoder(r.Body).Decode(&args); err != nil {
+			return nil, err
+		}
+		packBytes, err := base64.StdEncoding.DecodeString(args.Pack)
+		if err != nil {
+			return nil, err
+		}
+		var pack protocol.Pack
+		if err := connect.ProtoUnmarshal(packBytes, &pack); err != nil {
+			return nil, err
+		}
+		publicKeys := [][]byte{}
+		for _, frame := range pack.Frames {
+			if frame.GetMessageType() != protocol.MessageType_TransferClientKey {
+				continue
+			}
+			message, err := connect.FromFrame(frame)
+			if err != nil {
+				return nil, err
+			}
+			if clientKey, ok := message.(*protocol.ClientKey); ok {
+				publicKeys = append(publicKeys, bytes.Clone(clientKey.PublicKey))
+			}
+		}
+		return publicKeys, nil
+	}
+	registrations := make(chan registration)
+	stop := make(chan struct{})
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/hello" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		if r.Method != http.MethodPost || r.URL.Path != "/connect/control" {
+			http.NotFound(w, r)
+			return
+		}
+		publicKeys, err := controlClientKeys(r)
+		if err != nil {
+			t.Errorf("decode the control request: %v", err)
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if 0 < len(publicKeys) {
+			accept := make(chan struct{})
 			select {
-			case message := <-route:
-				if message != nil {
-					connect.MessagePoolReturn(message)
-				}
-			default:
+			case registrations <- registration{publicKeys: publicKeys, accept: accept}:
+			case <-r.Context().Done():
+				return
+			case <-stop:
+				return
+			}
+			select {
+			case <-accept:
+			case <-r.Context().Done():
+				return
+			case <-stop:
 				return
 			}
 		}
-	})
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"pack":"","error":null}`))
+	}))
+	t.Cleanup(api.Close)
+	// runs before the api closes, which waits for every held request
+	t.Cleanup(func() { close(stop) })
 	settings := DefaultDeviceLocalSettings()
 	settings.DisableLogging = true
 	settings.KeepWindowClientKeysLocal = true
-	device := newSettingsOwnershipDevice(t, testingAuthClientShapeSpace(t), settings, false)
+	device := newSettingsOwnershipDevice(t, testingAuthClientShapeSpaceWithApiUrl(t, api.URL), settings, false)
 	if device.provider == nil {
 		t.Fatal("the device built no provider")
 	}
-	platformTransport := func() migratablePlatformTransport {
-		device.provider.stateLock.Lock()
-		defer device.provider.stateLock.Unlock()
-		return device.provider.platformTransport
-	}()
-	platformTransport.Close()
 	client := device.provider.Client()
-	client.RouteManager().UpdateTransport(connect.NewSendGatewayTransport(), []connect.Route{route})
-	// the constructor's publisher sends the key on this route whenever it ran:
-	// a control nothing acked is sent again
 	publicKey := client.ClientKeyManager().PublicKey()
-	for {
+	for registered := false; !registered; {
+		var held registration
 		select {
-		case message := <-route:
-			if clientKey := testingRoutedClientKey(t, message); clientKey != nil && bytes.Equal(clientKey.PublicKey, publicKey) {
-				return
-			}
+		case held = <-registrations:
 		case <-ctx.Done():
-			t.Fatal("the provider client of a device that opted in never published its key")
+			t.Fatal("the provider client of a device that opted in never sent its key to the api")
 		}
+		registered = slices.ContainsFunc(held.publicKeys, func(key []byte) bool {
+			return bytes.Equal(key, publicKey)
+		})
+		if registered && device.GetProviderClientKeyPublished() {
+			t.Fatal("the provider's key reads published before the api accepted it")
+		}
+		close(held.accept)
+	}
+	if err := client.ClientKeyManager().WaitForPublication(ctx); err != nil {
+		t.Fatal("the provider's key the api accepted never read published:", err)
+	}
+	if !device.GetProviderClientKeyPublished() {
+		t.Fatal("the device does not read its provider's accepted key published")
 	}
 }

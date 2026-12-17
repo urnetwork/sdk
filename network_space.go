@@ -326,6 +326,10 @@ type NetworkSpace struct {
 	// at construction.
 	stateLock sync.Mutex
 	closed    bool
+	// The post quantum setting of each device of the space, by the device,
+	// which the space's key exchange policy follows (key_exchange.go,
+	// setDevicePostQuantumEncryption). Guarded by stateLock.
+	devicePostQuantumEncryptions map[any]bool
 	// The latest extender reset this space has applied (E7), which a values
 	// `ExtenderResetId` is compared with: what its storage recorded at
 	// construction, empty without one, and every reset applied since.
@@ -387,6 +391,9 @@ type NetworkSpace struct {
 	// -- reaches the persisted value set, and it is a back reference only: the
 	// space never closes the manager.
 	networkSpaceManager *NetworkSpaceManager
+	// The start gate of the space's sign-ins (connect_start_gate.go), made
+	// with the first ask for it. The extension build has none.
+	connectStartGate networkSpaceConnectStartGate
 }
 
 // Called by the manager on the space it just built, before the space is
@@ -425,10 +432,8 @@ func (self *NetworkSpace) hostedIncompatibleGuarded(name string) bool {
 //
 // Returns whether anything changed.
 func (self *NetworkSpace) updateInPlaceValues(apply func(values *NetworkSpaceValues)) bool {
-	// A change that resolves to nothing stops here. `updateNetworkSpace`
-	// produces a new space generation whatever it is handed -- the manager's
-	// stale-generation rules depend on it -- and a settings screen saving an
-	// unchanged form must not be what tears this space down.
+	// A change that resolves to nothing stops here, before the manager (which
+	// would keep the space for it too), so it writes and reports nothing.
 	previousValues := self.valuesCopy()
 	values := previousValues
 	apply(&values)
@@ -809,6 +814,16 @@ func newNetworkSpaceWithConnectSettingsAndApiAlt(
 		asyncLocalState,
 		clientStrategySettings.Log,
 	)
+	// the dials to the platform's own names use a post-quantum key exchange
+	// (key_exchange.go), with no fallback to a plain one while post quantum
+	// is on: the default's setting until a device of the space has one
+	clientStrategySettings.KeyExchangePolicy = newSpaceKeyExchangePolicy(&key, &values, apiUrl, platformUrl)
+	clientStrategySettings.KeyExchangePolicy.SetPostQuantumRequired(spaceDefaultPostQuantumEncryption(hostedIncompatible))
+	// a PQ-on app checks that they end at a server key the pinned post-quantum
+	// roots certified (platform_auth.go), as post quantum is on for the space:
+	// the default's setting until a device of the space has one
+	clientStrategySettings.PlatformAuthPolicy = newSpacePlatformAuthPolicy(&key, &values, apiUrl, platformUrl, clientStrategySettings.Log)
+	clientStrategySettings.PlatformAuthPolicy.SetPostQuantum(spaceDefaultPostQuantumEncryption(hostedIncompatible))
 
 	clientStrategy := connect.NewClientStrategy(cancelCtx, clientStrategySettings)
 
@@ -821,6 +836,9 @@ func newNetworkSpaceWithConnectSettingsAndApiAlt(
 	}
 
 	api := newApi(cancelCtx, clientStrategy, apiUrl)
+	// the EnvSecret is in the derived service urls' paths, and an explicit url
+	// carries its secret where its caller put it: no masked log carries either
+	registerLogSecretLiteralsOfUrls(values.EnvSecret, apiUrl, platformUrl, altUrl)
 
 	networkSpace := &NetworkSpace{
 		ctx:    cancelCtx,
@@ -883,7 +901,14 @@ func newNetworkSpaceWithConnectSettingsAndApiAlt(
 	// restart, reported from the space's start, device or not
 	if asyncLocalState != nil {
 		api.adoptStoredAccountSignInRequired(asyncLocalState.localState)
+		// a seedphrase sign-up whose answer was lost resumes after a restart
+		// (api_sign_up_resume.go)
+		api.setSignUpStore(asyncLocalState.localState)
 	}
+	// the account's always use extenders setting is in force on the space's
+	// strategy from its start, for the app's own api calls as much as for a
+	// device's, and follows the account's writes and sign-out
+	networkSpace.followAlwaysUseExtenders()
 	return networkSpace
 }
 
@@ -1622,6 +1647,9 @@ func newNetworkSpaceWithUrls(
 
 	clientStrategy := connect.NewClientStrategy(cancelCtx, clientStrategySettings)
 	api := newApi(cancelCtx, clientStrategy, values.ApiUrl)
+	// an explicit url carries its secret where its caller put it, in the path
+	// or the query: no masked log carries it
+	registerLogSecretLiteralsOfUrls(values.EnvSecret, values.ApiUrl, values.PlatformUrl, altUrl)
 
 	networkSpace := &NetworkSpace{
 		ctx:    cancelCtx,
@@ -2029,6 +2057,8 @@ func (self *NetworkSpace) restoreControlIpFamilyPolicy() bool {
 func (self *NetworkSpace) close() {
 	self.closeOnce.Do(func() {
 		self.cancel()
+		// a connect waiting on the balance ends before the api its read uses
+		self.connectStartGate.close()
 		_ = self.api.CloseAndWait(context.Background())
 		// the network client is joined before the directory it writes into,
 		// and both before the local state the directory saves through. It is
@@ -2172,9 +2202,9 @@ type NetworkSpaceManager struct {
 //     per-construction restore hands the process whichever space came last in
 //     the stored slice. With a second api host configured alongside the
 //     production one that is routinely the wrong space.
-//   - a runtime set is not undone. `updateNetworkSpace` rebuilds a space on
-//     every launch and on every space import, so a per-construction
-//     restore re-imposes the persisted value over one an embedder had just set
+//   - a runtime set is not undone. `updateNetworkSpace` runs on every launch
+//     and every space import, and builds a space for any change, so a
+//     per-construction restore re-imposes the persisted value over one an embedder had just set
 //     through `SetControlIpFamilyPolicy`, with nothing in the logs to say why.
 //
 // Called with the space this manager is bound to: the active one wherever
@@ -2191,8 +2221,8 @@ type NetworkSpaceManager struct {
 // does have one unable to restore it for the rest of the session.
 //
 // Once a policy IS applied the guard is closed for good, which is the half
-// this must not lose: `updateNetworkSpace` rebuilds a space on every launch
-// and every space import, and a second apply there would re-impose the
+// this must not lose: `updateNetworkSpace` runs on every launch and every
+// space import, and a second apply there would re-impose the
 // persisted value over one an embedder had just set through
 // `SetControlIpFamilyPolicy`.
 func (self *NetworkSpaceManager) restoreControlIpFamilyPolicyOnce(networkSpace *NetworkSpace) {
@@ -2524,10 +2554,7 @@ func (self *NetworkSpaceManager) UpdateNetworkSpaceValues(key *NetworkSpaceKey, 
 // covered by the rebuild until it is deliberately named here.
 //
 // A change that alters nothing at all is NOT this case: `updateNetworkSpace`
-// produces a new space generation whatever it is handed, and the manager's
-// stale-generation rules are pinned on that. The one caller that must never
-// see a rebuild -- a settings screen saving an unchanged form -- does not
-// reach the manager at all (see `updateInPlaceValues`).
+// keeps the space for it before it asks (`networkSpaceValuesEqual`).
 func onlyInPlaceValuesChanged(
 	key *NetworkSpaceKey,
 	previous *NetworkSpaceValues,
@@ -2567,9 +2594,59 @@ func inPlaceValuesChanged(
 		extenderGatedPreferenceValuesChanged(previous, next)
 }
 
+// A copy of values that shares nothing with them: the pointer values and the
+// slices are copied too. A value added to `NetworkSpaceValues` that holds a
+// pointer, slice or map is added here (TestNetworkSpaceValuesDeepCopySharesNothing).
+func networkSpaceValuesDeepCopy(values *NetworkSpaceValues) NetworkSpaceValues {
+	c := *values
+	c.SnChain = values.SnChain.Copy()
+	if values.NetExtender != nil {
+		netExtender := *values.NetExtender
+		c.NetExtender = &netExtender
+	}
+	c.ExtenderRootPublicKeys = slices.Clone(values.ExtenderRootPublicKeys)
+	c.ExtenderHosts = slices.Clone(values.ExtenderHosts)
+	c.ExtenderSeedMirrors = slices.Clone(values.ExtenderSeedMirrors)
+	if values.Vless != nil {
+		vless := *values.Vless
+		c.Vless = &vless
+	}
+	c.ControlDohUrlsIpv4 = slices.Clone(values.ControlDohUrlsIpv4)
+	c.ControlDohUrlsIpv6 = slices.Clone(values.ControlDohUrlsIpv6)
+	return c
+}
+
+// Whether two value sets are the same document as the manager stores them
+// (`store`). The space the manager holds was built from that document, so a
+// value set equal to its own builds the same space again. Two sets that store
+// differently, or that fail to encode, are not equal.
+func networkSpaceValuesEqual(a *NetworkSpaceValues, b *NetworkSpaceValues) bool {
+	aBytes, aErr := json.Marshal(a)
+	bBytes, bErr := json.Marshal(b)
+	return aErr == nil && bErr == nil && bytes.Equal(aBytes, bBytes)
+}
+
+// Sets the values of the space under key through callback, and returns the
+// space that holds them.
+//
+// An update that leaves the stored values as they are returns the space the
+// manager holds, untouched. Each app refreshes its bundled space at launch with
+// its build's values, which rarely change (Android's and Apple's
+// `UpdateNetworkSpace`, Windows' and Linux's `UpdateNetworkSpaceValues`), on
+// the thread that starts it; on Android a boot broadcast waits for that
+// thread. The update rebuilt the space whatever the values, so every launch
+// built a second space beside the one the manager had just loaded -- its
+// strategy, directory, local state and extender workers -- and closed the
+// first. Play Android vitals (12-10 to 12-16, crash cause A20) had that thread
+// inside updateNetworkSpace, parked while the Go collector and the new space's
+// key work ran, when the boot broadcast was declared not responding.
+//
+// A change confined to the in-place values is applied to the running space;
+// any other change builds a new space generation, which replaces the one the
+// manager holds.
 func (self *NetworkSpaceManager) updateNetworkSpace(key *NetworkSpaceKey, callback func(values *NetworkSpaceValues)) *NetworkSpace {
 	var existingNetworkSpace *NetworkSpace
-	var copyValues NetworkSpaceValues
+	var previousValues NetworkSpaceValues
 
 	func() {
 		self.stateLock.Lock()
@@ -2577,12 +2654,48 @@ func (self *NetworkSpaceManager) updateNetworkSpace(key *NetworkSpaceKey, callba
 
 		if networkSpace, ok := self.networkSpaces[*key]; ok {
 			existingNetworkSpace = networkSpace
-			copyValues = networkSpace.valuesCopy()
+			previousValues = networkSpace.valuesCopy()
 		}
 	}()
 
-	previousValues := copyValues
+	// the callback writes to its own copy: a write through one of its pointers
+	// or into one of its slices must not reach the running space's values, and
+	// must read as a change below
+	copyValues := networkSpaceValuesDeepCopy(&previousValues)
 	callback(&copyValues)
+
+	if existingNetworkSpace != nil && networkSpaceValuesEqual(&previousValues, &copyValues) {
+		kept := false
+		closed := false
+		func() {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+
+			if self.closed {
+				closed = true
+				return
+			}
+			// replaced since it was read: the values are written over the
+			// replacement below, as any update is
+			if self.networkSpaces[*key] != existingNetworkSpace {
+				return
+			}
+			kept = true
+			// the same guard a rebuild spends, for the same reason: a manager
+			// with no active space -- the ios packet tunnel extension, which
+			// imports its space -- restores its policy from the space it is
+			// given
+			if self.activeNetworkSpace == nil {
+				self.restoreControlIpFamilyPolicyOnce(existingNetworkSpace)
+			}
+		}()
+		if closed {
+			return nil
+		}
+		if kept {
+			return existingNetworkSpace
+		}
+	}
 
 	// A change confined to the in-place values -- the extender values, which
 	// restart the space's network client and node (K6), the VLESS server,
