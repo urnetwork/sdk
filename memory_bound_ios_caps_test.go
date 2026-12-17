@@ -251,15 +251,14 @@ func judgeMemoryBoundIosRounds(t *testing.T, owner string, setting string, round
 // The provider client of an iOS device receives from every client the platform
 // routes to it, and opens one receive sequence (two goroutines, its channels
 // and ack state) for each peer's head, before anything else is paid for. Only
-// ReceiveBufferSettings.MaxPeerSequenceCount bounds how many, and the iOS
-// policy leaves it at connect's 4096: rounds of 64, 512 and 5120 peers hold
-// exactly min(peers, MaxPeerSequenceCount) sequences, and what they retain
-// must fit memoryBoundIosUnledgeredByteCount, as must the cap times what one
-// sequence retains. Encryption is off here so the sessions each peer would
-// also open stay out of the bytes; they have their own test.
+// ReceiveBufferSettings.MaxPeerSequenceCount bounds how many, which connect
+// derives for the device's 28-MiB target (40; its default is 4096): rounds of
+// 64, 512 and 5120 peers hold exactly min(peers, MaxPeerSequenceCount)
+// sequences, and what they retain must fit memoryBoundIosUnledgeredByteCount,
+// as must the cap times what one sequence retains. Encryption is off here so
+// the sessions each peer would also open stay out of the bytes; they have
+// their own test.
 func TestMemoryBoundIosProviderReceiveSequencesFitTheUnledgeredAllowance(t *testing.T) {
-	t.Skip("UNBOUNDED on main: the iOS policy leaves ReceiveBufferSettings.MaxPeerSequenceCount at connect's 4096 " +
-		"and no ledger charges a sequence: 5120 peers hold 4096 sequences, 8192 goroutines and about 160 MB")
 	if runIsolatedLoadTest(t) {
 		return
 	}
@@ -290,16 +289,15 @@ func TestMemoryBoundIosProviderReceiveSequencesFitTheUnledgeredAllowance(t *test
 // The same provider client opens an encryption session for each peer's
 // receive sequence (newReceiveSequence's Acquire, before any handshake), and
 // the session outlives the sequence by EncryptionSettings.IdleTimeout. Only
-// EncryptionSettings.MaxSessionCount bounds how many, and the iOS policy
-// leaves it at connect's 4096. Rounds of 64, 512 and 5120 peers, in batches no
-// larger than MaxPeerSequenceCount with each batch's sequences retired at
-// their idle timeout: exactly min(peers, MaxSessionCount) sessions remain,
-// and what they retain must fit memoryBoundIosUnledgeredByteCount, as must the
-// cap times what one session retains. These are the cheapest sessions, with no
-// handshake; an established one retains more.
+// EncryptionSettings.MaxSessionCount bounds how many, which connect derives
+// for the device's 28-MiB target (32; its default is 4096), a new peer's
+// session retiring an idle one at the limit. Rounds of 64, 512 and 5120 peers,
+// in batches no larger than MaxPeerSequenceCount with each batch's sequences
+// retired at their idle timeout: exactly min(peers, MaxSessionCount) sessions
+// remain, and what they retain must fit memoryBoundIosUnledgeredByteCount, as
+// must the cap times what one session retains. These are the cheapest
+// sessions, with no handshake; an established one retains more.
 func TestMemoryBoundIosProviderEncryptionSessionsFitTheUnledgeredAllowance(t *testing.T) {
-	t.Skip("UNBOUNDED on main: the iOS policy leaves EncryptionSettings.MaxSessionCount at connect's 4096 " +
-		"and no ledger charges a session: 5120 peers hold 4096 idle sessions, 4096 goroutines and about 33 MB")
 	if runIsolatedLoadTest(t) {
 		return
 	}
