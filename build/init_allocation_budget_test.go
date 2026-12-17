@@ -26,12 +26,12 @@ var iosExtensionInitByteBudgets = map[string]int64{
 	"github.com/urnetwork/sdk": 21 * 1024,
 	// 31,528 to 32,032 bytes; 155,520 before
 	"github.com/urnetwork/connect": 33 * 1024,
-	// 11,776 bytes, most of it the built-in ml-dsa-87 keys; 64,400 before
-	"github.com/urnetwork/connect/releasesig": 12 * 1024,
 }
 
-// The budget of all the urnetwork packages' inits together, the three above
-// included: 200,752 to 204,816 bytes; 775,232 before. Most of the spread is
+// The budget of all the urnetwork packages' inits together, the two above
+// included: 200,752 to 204,816 bytes when it was set, with connect/releasesig's
+// 11,776, which the extension no longer links (release_signatures.go builds
+// only without ios_extension); 775,232 before. Most of the spread is
 // connect/protocol's descriptor registration, 114,472 bytes in most runs and up
 // to 121,432 as the registry's maps happen to grow, which the budget leaves
 // room for.

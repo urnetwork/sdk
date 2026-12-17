@@ -2853,6 +2853,8 @@ struct BlockAction {
 	std::optional<StringList> Hosts;
 	std::optional<StringList> MatchedIps;
 	std::optional<StringList> MatchedHosts;
+	int64_t OmittedIpCount{};
+	int64_t OmittedHostCount{};
 	bool Block{};
 	bool Local{};
 	std::optional<std::string> OverrideId;
@@ -12015,6 +12017,8 @@ inline void to_json(nlohmann::json& j, const BlockAction& v) {
 	if (v.MatchedHosts) {
 		j["MatchedHosts"] = *v.MatchedHosts;
 	}
+	j["OmittedIpCount"] = v.OmittedIpCount;
+	j["OmittedHostCount"] = v.OmittedHostCount;
 	j["Block"] = v.Block;
 	j["Local"] = v.Local;
 	if (v.OverrideId) {
@@ -12063,6 +12067,12 @@ inline void from_json(const nlohmann::json& j, BlockAction& v) {
 		StringList tmp{};
 		it->get_to(tmp);
 		v.MatchedHosts = std::move(tmp);
+	}
+	if (auto it = j.find("OmittedIpCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.OmittedIpCount);
+	}
+	if (auto it = j.find("OmittedHostCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.OmittedHostCount);
 	}
 	if (auto it = j.find("Block"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Block);
