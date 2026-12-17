@@ -3471,6 +3471,9 @@ struct DeviceLocalSettings {
 	bool DefaultVpnInterfaceWhileOffline{};
 	bool DefaultTunnelStarted{};
 	bool AllowProvider{};
+	bool ProviderFamilyTransportsWhileNotProviding{};
+	int64_t ProviderCarrierRebuildRetryTimeout{};
+	int64_t ProviderCarrierRebuildRetryMaxTimeout{};
 	bool ProvideExtenderEnabled{};
 	bool DefaultProvideExtender{};
 	bool ProvideExtenderDnsPrivilegedPort{};
@@ -14734,6 +14737,9 @@ inline void to_json(nlohmann::json& j, const DeviceLocalSettings& v) {
 	j["DefaultVpnInterfaceWhileOffline"] = v.DefaultVpnInterfaceWhileOffline;
 	j["DefaultTunnelStarted"] = v.DefaultTunnelStarted;
 	j["AllowProvider"] = v.AllowProvider;
+	j["ProviderFamilyTransportsWhileNotProviding"] = v.ProviderFamilyTransportsWhileNotProviding;
+	j["ProviderCarrierRebuildRetryTimeout"] = v.ProviderCarrierRebuildRetryTimeout;
+	j["ProviderCarrierRebuildRetryMaxTimeout"] = v.ProviderCarrierRebuildRetryMaxTimeout;
 	j["ProvideExtenderEnabled"] = v.ProvideExtenderEnabled;
 	j["DefaultProvideExtender"] = v.DefaultProvideExtender;
 	j["ProvideExtenderDnsPrivilegedPort"] = v.ProvideExtenderDnsPrivilegedPort;
@@ -14839,6 +14845,15 @@ inline void from_json(const nlohmann::json& j, DeviceLocalSettings& v) {
 	}
 	if (auto it = j.find("AllowProvider"); it != j.end() && !it->is_null()) {
 		it->get_to(v.AllowProvider);
+	}
+	if (auto it = j.find("ProviderFamilyTransportsWhileNotProviding"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ProviderFamilyTransportsWhileNotProviding);
+	}
+	if (auto it = j.find("ProviderCarrierRebuildRetryTimeout"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ProviderCarrierRebuildRetryTimeout);
+	}
+	if (auto it = j.find("ProviderCarrierRebuildRetryMaxTimeout"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ProviderCarrierRebuildRetryMaxTimeout);
 	}
 	if (auto it = j.find("ProvideExtenderEnabled"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ProvideExtenderEnabled);

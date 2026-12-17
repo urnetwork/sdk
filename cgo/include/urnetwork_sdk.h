@@ -5513,6 +5513,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   DefaultVpnInterfaceWhileOffline: boolean
  *   DefaultTunnelStarted: boolean
  *   AllowProvider: boolean
+ *   ProviderFamilyTransportsWhileNotProviding: boolean
+ *   ProviderCarrierRebuildRetryTimeout: number (ns)
+ *   ProviderCarrierRebuildRetryMaxTimeout: number (ns)
  *   ProvideExtenderEnabled: boolean
  *   DefaultProvideExtender: boolean
  *   ProvideExtenderDnsPrivilegedPort: boolean
