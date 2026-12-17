@@ -135,6 +135,11 @@ func configureDeviceLocalClientMemoryForPlatform(settings *DeviceLocalSettings, 
 		parent = memory.client
 	}
 	client := &settings.ClientSettings
+	if 0 < settings.SendSequenceMemoryByteCount {
+		// The provider's client settings are cloned from these, and every
+		// window client copies it beside the device's budgets.
+		client.SendBufferSettings.SequenceMemoryByteCount = ByteCount(settings.SendSequenceMemoryByteCount)
+	}
 	configuredH1Count := client.ReceiveBufferSettings.H1SequenceBufferSize
 	client.SendBufferSettings.ResendQueueBudget, client.ReceiveBufferSettings.ReceiveQueueBudget =
 		deviceLocalTransferBudgets(clientShare, parent)

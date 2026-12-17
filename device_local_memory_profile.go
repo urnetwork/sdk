@@ -134,6 +134,16 @@ func defaultDeviceLocalSettingsForPlatformPolicy(goos string, iosMemoryPolicyTes
 // dial ledger, carriers 7.0. The receive backing stays on, its physical leaf
 // 6.1 MiB at 2/7 beside a logical credit of 1.75 MiB, and the H1 depth 224.
 //
+// Each live send sequence of its clients is charged 50 KiB to the transfer
+// root (connect SendBufferSettings.SequenceMemoryByteCount), its heap alone,
+// not connect's 96 KiB, which adds the goroutine's grown stack: the runtime
+// reserve above already holds goroutine stacks, so charging them again would
+// count them twice (owner 2026-12-16). The host measured 50.7 to 51.3 kB of
+// heap per live sequence, 256 sequences at an iOS client's queue depths (16
+// packs, 64 acknowledgements) in each of six runs; their 49.6-KiB mean
+// rounds up to 50 KiB. The phone's 21 steady and 36 peak sequences then hold
+// 1.0 and 1.8 MiB of the 8.53-MiB root.
+//
 // Its memory brake engages at a 42-MiB phys_footprint and releases after 10 s
 // at or below 38 MiB (memory_brake.go). 42 leaves 8 MiB below the kill for the
 // burst in flight when it engages; the field's extensions ran at 34-39 MiB
@@ -147,6 +157,7 @@ func applyIosDeviceLocalSettings(settings *DeviceLocalSettings) {
 	settings.RuntimeReserveByteCount = 14 * 1024 * 1024
 	// the packet tunnel's Go soft limit (apple TunnelDeviceMemoryTarget)
 	settings.RuntimeSoftLimitByteCount = 32 * 1024 * 1024
+	settings.SendSequenceMemoryByteCount = 50 * 1024
 	if settings.memoryBrake == nil {
 		settings.memoryBrake = defaultMemoryBrakeSettings()
 	}
