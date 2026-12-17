@@ -1,5 +1,8 @@
 //go:build !ios_extension && !js
 
+// Bridge status and tunnel reports may arrive during the remote getter’s
+// first read. The app must retain the newer state without blocking the UI.
+
 package sdk
 
 import (
@@ -132,16 +135,19 @@ func TestSidecarListenersAppHostKeepsAReportDuringItsFirstRead(t *testing.T) {
 	}
 }
 
+// Simulate a synchronous notification while the first snapshot is in flight.
 type testingBridgeReportDuringRead struct {
 	*testingListenersDevice
 	listener BridgeStatusChangeListener
 }
 
+// Keep the listener only for the subscription's lifetime.
 func (self *testingBridgeReportDuringRead) AddBridgeStatusChangeListener(listener BridgeStatusChangeListener) Sub {
 	self.listener = listener
 	return newSub(func() { self.listener = nil })
 }
 
+// Deliver a newer address before returning the old snapshot.
 func (self *testingBridgeReportDuringRead) GetBridgeStatus() *BridgeStatus {
 	if self.listener != nil {
 		self.listener.BridgeStatusChanged(&BridgeStatus{
@@ -150,4 +156,49 @@ func (self *testingBridgeReportDuringRead) GetBridgeStatus() *BridgeStatus {
 		})
 	}
 	return self.testingListenersDevice.GetBridgeStatus()
+}
+
+// Starting and stopping the tunnel during the initial read must both win
+// over the older value returned to the host.
+func TestSidecarListenersAppHostKeepsTunnelChangesDuringItsFirstRead(t *testing.T) {
+	for _, started := range []bool{true, false} {
+		device := &testingTunnelChangeDuringRead{testingListenersDevice: newTestingListenersDevice()}
+		device.setStatus(&BridgeStatus{State: "pending"})
+		device.tunnel = !started
+		host := newSidecarListenersAppHost(device, func() {}, nil)
+		if host.overlay() != started {
+			host.close()
+			t.Errorf("lost the tunnel change to %t during startup", started)
+			continue
+		}
+		device.listener.TunnelChanged(!started)
+		if host.overlay() == started {
+			t.Error("failed to observe the next tunnel change")
+		}
+		host.close()
+		if device.listener != nil {
+			t.Error("the closing host left its tunnel listener subscribed")
+		}
+	}
+}
+
+// The getter returns the state from before a refresh delivered a notification.
+type testingTunnelChangeDuringRead struct {
+	*testingListenersDevice
+	listener TunnelChangeListener
+}
+
+// Keep the subscription observable through host shutdown.
+func (self *testingTunnelChangeDuringRead) AddTunnelChangeListener(listener TunnelChangeListener) Sub {
+	self.listener = listener
+	return newSub(func() { self.listener = nil })
+}
+
+// The notification can only be observed if the host subscribed before reading.
+func (self *testingTunnelChangeDuringRead) GetTunnelStarted() bool {
+	started := self.testingListenersDevice.GetTunnelStarted()
+	if self.listener != nil {
+		self.listener.TunnelChanged(!started)
+	}
+	return started
 }

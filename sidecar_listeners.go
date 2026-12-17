@@ -888,7 +888,8 @@ type sidecarListenersAppHost struct {
 	resend func()
 
 	report atomic.Pointer[sidecarListenersAppReport]
-	tunnel atomic.Bool
+	// A nil value distinguishes an unread tunnel from a reported stop.
+	tunnel atomic.Pointer[bool]
 	// the newest set's generation handed to the hook, kept before the call so a hook rebuilt while it runs reads below
 	// it in its next status; and the generation a resend was last asked for, so a lost set asks once
 	listedGeneration atomic.Uint64
@@ -905,8 +906,9 @@ func newSidecarListenersAppHost(device sidecarListenersDevice, changed func(), r
 	// A refresh may reach the listener before the first read returns.
 	statusSub := device.AddBridgeStatusChangeListener(host)
 	host.report.CompareAndSwap(nil, sidecarListenersAppReportOf(device.GetBridgeStatus()))
-	host.tunnel.Store(device.GetTunnelStarted())
 	tunnelSub := device.AddTunnelChangeListener(host)
+	tunnelStarted := device.GetTunnelStarted()
+	host.tunnel.CompareAndSwap(nil, &tunnelStarted)
 	func() {
 		host.stateLock.Lock()
 		defer host.stateLock.Unlock()
@@ -946,7 +948,7 @@ func (self *sidecarListenersAppHost) resendIfLost(status *BridgeStatus) {
 
 // TunnelChangeListener: the VPN state kept, and the list built again, since its badges read it.
 func (self *sidecarListenersAppHost) TunnelChanged(tunnelStarted bool) {
-	self.tunnel.Store(tunnelStarted)
+	self.tunnel.Store(&tunnelStarted)
 	self.changed()
 }
 
@@ -961,7 +963,8 @@ func (self *sidecarListenersAppHost) listenersStatus() *sidecar.ListenersAppStat
 // Whether the app's VPN carries the network: its tunnel runs and its device role has left legacy.
 func (self *sidecarListenersAppHost) overlay() bool {
 	report := self.report.Load()
-	return self.tunnel.Load() && report != nil && report.state != "" && report.state != sidecardevice.PostureLegacy.String()
+	started := self.tunnel.Load()
+	return started != nil && *started && report != nil && report.state != "" && report.state != sidecardevice.PostureLegacy.String()
 }
 
 // See sidecar.ListenersHookSink: the device role's listed set, its generation kept first (the type's comment).
