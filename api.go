@@ -4118,6 +4118,9 @@ type StripeCreatePaymentIntentResult struct {
 
 type StripePaymentIntentCallback connect.ApiCallback[*StripeCreatePaymentIntentResult]
 
+// CreateStripePaymentIntent answers an ephemeral key of the network's Stripe
+// customer, which uses its saved payment methods, so it is sent with the
+// network credential (apiAdminRouteAccess).
 func (self *Api) CreateStripePaymentIntent(args *StripeCreatePaymentIntentArgs, callback StripePaymentIntentCallback) {
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(

@@ -96,6 +96,15 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /account/change-name":            apiRouteAccessAppAdmin,
 	"POST /account/claim-name":             apiRouteAccessAppAdmin,
 	"GET /account/balance-codes":           apiRouteAccessAppAdmin,
+	// purchases paid with the network's own money: an ephemeral key of the
+	// network's Stripe customer, which uses its saved payment methods, and the
+	// network's Gamma deposit. App admin on the server since 2026-12-15
+	// (server AUTHZ1.md section 12)
+	"POST /stripe/payment-intent":             apiRouteAccessAppAdmin,
+	"POST /subscription/stripe/payment-sheet": apiRouteAccessAppAdmin,
+	"POST /pay/gamma/intent":                  apiRouteAccessAppAdmin,
+	"POST /pay/gift/gamma-intent":             apiRouteAccessAppAdmin,
+	"GET /pay/gift/gamma-orders":              apiRouteAccessAppAdmin,
 
 	"POST /auth/network-refresh":            apiRouteAccessNetwork,
 	"GET /stats/providers":                  apiRouteAccessNetwork,
