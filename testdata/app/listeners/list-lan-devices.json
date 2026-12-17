@@ -31,7 +31,7 @@
       "lan_devices": [
         {
           "name": "iphone",
-          "address": "100.64.200.7"
+          "address": "192.0.2.7"
         },
         {
           "name": "printer",

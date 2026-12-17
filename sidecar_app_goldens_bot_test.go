@@ -368,7 +368,7 @@ func TestAppListenersLanDevicesGolden(t *testing.T) {
 		t.Fatalf("the phone's local list carries lan_devices: %s", localJson)
 	}
 	tabletId := teamTestSidecarId(t, "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b3005")
-	shared := []*sidecar.ListenersAppLanDevice{{Name: "iphone", Address: "100.64.200.7"}, {Name: "printer", Address: "198.51.100.20"}}
+	shared := []*sidecar.ListenersAppLanDevice{{Name: "iphone", Address: "192.0.2.7"}, {Name: "printer", Address: "198.51.100.20"}}
 	unbind, err := world.component.Bind(&sidecar.ListenersHost{
 		LanDevices: func() map[sidecar.Id][]*sidecar.ListenersAppLanDevice {
 			return map[sidecar.Id][]*sidecar.ListenersAppLanDevice{
