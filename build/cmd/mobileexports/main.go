@@ -158,7 +158,8 @@ func allowedMobileOmission(identifier string) bool {
 	if typeName == "DeviceLocalSettings" || strings.Contains(identifier, "SetUpgradeMuxSettings") {
 		return true
 	}
-	if identifier == "Testing_NewNetworkSpaceWithUrls" || identifier == "CollapseHostNames" {
+	if identifier == "Testing_NewNetworkSpaceWithUrls" || identifier == "CollapseHostNames" ||
+		identifier == "HostWildcardChoices" {
 		return true
 	}
 	if strings.Contains(identifier, "SyncWithContext") || memberName == "NewApi" ||

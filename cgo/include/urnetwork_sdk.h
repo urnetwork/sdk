@@ -3852,6 +3852,8 @@ char* urnet_google_sign_in_failure_message(const char* source, const char* domai
 char* urnet_gossip_url(const char* key_json, const char* values_json);
 bool urnet_has_regional_dns_recommendation(const char* country_code);
 char* urnet_host_base_name(const char* host);
+char* urnet_host_wildcard_choices(const char* hosts_json);
+char* urnet_host_wildcard_choices_list(const char* hosts_json);
 char* urnet_hotspot_proxy_device_link(const char* device_id);
 char* urnet_hotspot_proxy_device_notification_tag(const char* device_id);
 char* urnet_id_from_bytes(const uint8_t* id_bytes, int32_t id_bytes_len, char** out_error);
