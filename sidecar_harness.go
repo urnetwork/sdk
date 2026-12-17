@@ -443,6 +443,7 @@ func (self *SidecarHarness) Close(agentId string) error {
 
 // One agent as Agents names it: what the bot tab's pills, feed and agent card show of it.
 type sidecarHarnessAgentState struct {
+	Task            string                        `json:"task,omitempty"`
 	HarnessSettings *sidecar.HarnessModelSettings `json:"harness_settings,omitempty"`
 	Agent           string                        `json:"agent"`
 	Name            string                        `json:"name"`
@@ -466,14 +467,14 @@ func (self *SidecarHarness) Agents() (string, error) {
 				self.stateLock.Lock()
 				defer self.stateLock.Unlock()
 				for _, reply := range self.remoteAgents {
-					states = append(states, &sidecarHarnessAgentState{Agent: reply.Agent, Name: reply.Name, Model: reply.Model, Strength: reply.Strength, HarnessSettings: reply.HarnessSettings,
+					states = append(states, &sidecarHarnessAgentState{Agent: reply.Agent, Task: reply.Task, Name: reply.Name, Model: reply.Model, Strength: reply.Strength, HarnessSettings: reply.HarnessSettings,
 						Run: reply.Run, Running: reply.Running})
 				}
 			}()
 		} else {
 			for _, agent := range self.harness.Agents() {
 				tokens, window := sidecar.HarnessAgentContext(self.ctx(), agent)
-				states = append(states, &sidecarHarnessAgentState{Agent: agent.Id().String(), Name: agent.Name(),
+				states = append(states, &sidecarHarnessAgentState{Agent: agent.Id().String(), Task: sidecar.HarnessAgentTask(agent), Name: agent.Name(),
 					Model: sidecar.HarnessAgentModel(agent), Strength: sidecar.HarnessAgentStrength(agent), HarnessSettings: sidecar.HarnessAgentSettings(agent), Run: agent.Run().Id().String(), Running: agent.Running(),
 					Tainted: agent.Run().Tainted(), ContextTokens: tokens, ContextWindow: window})
 			}
@@ -1074,6 +1075,7 @@ type sidecarControlHarnessAgentParams struct {
 
 // What harness.agent answers.
 type sidecarControlHarnessAgentReply struct {
+	Task            string                        `json:"task,omitempty"`
 	HarnessSettings *sidecar.HarnessModelSettings `json:"harness_settings,omitempty"`
 	Agent           string                        `json:"agent"`
 	Name            string                        `json:"name"`
