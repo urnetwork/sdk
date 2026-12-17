@@ -98,7 +98,8 @@ func TestDialLedgerIsSizedFromTheTargetOnEveryPlatform(t *testing.T) {
 		target ByteCount
 		want   ByteCount
 	}{
-		{goos: "ios", target: 0, want: 2 * dialLedgerTestMib},
+		// an explicit zero target is no target, and no ledger
+		{goos: "ios", target: 0, want: 0},
 		{goos: "ios", target: 32 * dialLedgerTestMib, want: 2 * dialLedgerTestMib},
 		{goos: "ios", target: 24 * dialLedgerTestMib, want: 3 * dialLedgerTestMib / 2},
 		{goos: "android", target: 64 * dialLedgerTestMib, want: 4 * dialLedgerTestMib},

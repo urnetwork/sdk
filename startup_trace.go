@@ -177,6 +177,11 @@ type startupTraceDeviceSample struct {
 	appRpcCount         int64
 	appRpcAcceptedCount int64
 	brake               string
+	// the measured memory backstop (memory_backstop.go): the new flows and
+	// DNS questions it dropped, and the dials and API requests that waited
+	// their turn over its line (cumulative, for the device's life)
+	backstopRefusedCount int64
+	backstopWaitedCount  int64
 }
 
 // What one step of a trace asks of its run.
@@ -261,7 +266,7 @@ func startupTraceLine(sequence int, elapsed time.Duration, trigger string, hostE
 	if device := &sample.device; device.known {
 		fmt.Fprintf(
 			&builder,
-			" ledger_kib=%d dns_kib=%d root_kib=%d dial_kib=%d carrier_kib=%d carriers=%d h1_live=%d h1_pending=%d exits=%d flows=%d flows_opened=%d dns_questions=%d dns_doh=%d app_rpc=%d app_rpc_accepted=%d brake=%s",
+			" ledger_kib=%d dns_kib=%d root_kib=%d dial_kib=%d carrier_kib=%d carriers=%d h1_live=%d h1_pending=%d exits=%d flows=%d flows_opened=%d dns_questions=%d dns_doh=%d app_rpc=%d app_rpc_accepted=%d brake=%s backstop_refused=%d backstop_waited=%d",
 			startupTraceKib(device.ledgerByteCount),
 			startupTraceKib(device.dnsByteCount),
 			startupTraceKib(device.rootByteCount),
@@ -278,6 +283,8 @@ func startupTraceLine(sequence int, elapsed time.Duration, trigger string, hostE
 			device.appRpcCount,
 			device.appRpcAcceptedCount,
 			device.brake,
+			device.backstopRefusedCount,
+			device.backstopWaitedCount,
 		)
 	} else {
 		builder.WriteString(" device=none")
