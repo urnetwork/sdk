@@ -5,6 +5,7 @@ package sdk
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/picker"
@@ -83,10 +84,15 @@ func (self *SidecarModels) SetPick(task string, id string, acknowledged bool) er
 }
 
 // ResetPicks applies the reviewed recommendations in one authenticated write.
-// A missing recommendation leaves that task without a saved choice.
-func (self *SidecarModels) ResetPicks(confirmed bool) error {
+// The confirmation includes every displayed task and its combination id, or an
+// empty id for a task with no recommendation. Never adopt a changed choice.
+func (self *SidecarModels) ResetPicks(reviewedJson string, confirmed bool) error {
 	if !confirmed {
 		return sidecar.ErrHarnessPersonOnly
+	}
+	var reviewed map[string]string
+	if err := json.Unmarshal([]byte(reviewedJson), &reviewed); err != nil || len(reviewed) != len(picker.Tasks()) {
+		return errSidecarModelsRequest
 	}
 	_, remote, err := self.backend()
 	if err != nil {
@@ -116,6 +122,9 @@ func (self *SidecarModels) ResetPicks(confirmed bool) error {
 			}
 			changes[string(task)] = row.Id
 		}
+	}
+	if !maps.Equal(reviewed, changes) {
+		return errSidecarModelsRequest
 	}
 	change := &sidecar.InferModelsChange{Picks: changes, AcknowledgePair: true}
 	if remote != nil {

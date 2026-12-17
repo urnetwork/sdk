@@ -37,7 +37,7 @@ func TestModelsPicker(t *testing.T) {
 	if err := models.SetPick("chat", "a+review:b", true); err == nil {
 		t.Fatal("chat pair accepted")
 	}
-	if err := models.ResetPicks(false); !errors.Is(err, sidecar.ErrHarnessPersonOnly) {
+	if err := models.ResetPicks("", false); !errors.Is(err, sidecar.ErrHarnessPersonOnly) {
 		t.Fatalf("unconfirmed reset %v", err)
 	}
 	if err := models.SetPick("files", view.Rows[0].Id, false); err != nil {
@@ -68,6 +68,7 @@ func (self *pickerRebound) call(ctx context.Context, method string, params any, 
 // Seven host-provided choices become one confirmed write. A host change in
 // the middle invalidates every row and sends no partially rebuilt key.
 func TestModelsPickerReset(t *testing.T) {
+	reviewed := map[string]string{}
 	script := []any{}
 	for _, task := range picker.Tasks() {
 		listing := testModelsListing()
@@ -75,7 +76,9 @@ func TestModelsPickerReset(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		reviewed[string(task)] = ""
 		if task != picker.Ops {
+			reviewed[string(task)] = view.Rows[0].Id
 			view.Recommendations = []string{view.Rows[0].Id}
 			view.Rows[0].Tag.Recommended = true
 		}
@@ -84,7 +87,17 @@ func TestModelsPickerReset(t *testing.T) {
 	}
 	daemon := newTestModelsDaemon(map[string][]any{sidecarControlMethodModelsList: script})
 	models := testModelsRemote(t, daemon)
-	if err := models.ResetPicks(true); err != nil {
+	snapshot := func() string {
+		data, err := json.Marshal(reviewed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	if err := models.ResetPicks("{}", true); err == nil {
+		t.Fatal("reset accepted a partial review")
+	}
+	if err := models.ResetPicks(snapshot(), true); err != nil {
 		t.Fatal(err)
 	}
 	calls := daemon.taken(sidecarControlMethodModelsSet)
@@ -95,7 +108,13 @@ func TestModelsPickerReset(t *testing.T) {
 	changed := &pickerRebound{testModelsDaemon: newTestModelsDaemon(map[string][]any{sidecarControlMethodModelsList: script})}
 	other := newSidecarModels(&sidecarComputeArgs{remote: changed})
 	t.Cleanup(other.close)
-	if err := other.ResetPicks(true); err == nil || len(changed.taken(sidecarControlMethodModelsSet)) != 0 {
+	if err := other.ResetPicks(snapshot(), true); err == nil || len(changed.taken(sidecarControlMethodModelsSet)) != 0 {
 		t.Fatal("reset crossed a host reconnection")
+	}
+	revised := newTestModelsDaemon(map[string][]any{sidecarControlMethodModelsList: script})
+	fresh := testModelsRemote(t, revised)
+	reviewed["files"] = "earlier-worker"
+	if err := fresh.ResetPicks(snapshot(), true); err == nil || len(revised.taken(sidecarControlMethodModelsSet)) != 0 {
+		t.Fatal("a revised choice replaced a reviewed one")
 	}
 }
