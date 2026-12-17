@@ -890,6 +890,10 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_KEY_STORE_FAILED 0
 #define URNET_SIDECAR_KEY_STORE_LOCKED 4
 #define URNET_SIDECAR_KEY_STORE_OK 1
+#define URNET_SIDECAR_MAIL_PLACE_ELSEWHERE "elsewhere"
+#define URNET_SIDECAR_MAIL_PLACE_OFF "off"
+#define URNET_SIDECAR_MAIL_PLACE_PAIRED "paired"
+#define URNET_SIDECAR_MAIL_PLACE_STORE "store"
 #define URNET_SIDECAR_MIGRATION_KEEP_BOTH "keep-both"
 #define URNET_SIDECAR_MIGRATION_MERGE "merge"
 #define URNET_SIDECAR_MIGRATION_RETRY "retry"
@@ -1645,6 +1649,8 @@ typedef void (*urnet_sidecar_listeners_on_ui_request_cb)(void* user_data, const 
 typedef void (*urnet_sidecar_mail_book_cb)(void* user_data);
 /* SidecarMailInboxListener */
 typedef void (*urnet_sidecar_mail_inbox_cb)(void* user_data);
+/* SidecarMailPlaceCallback */
+typedef void (*urnet_sidecar_mail_place_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarMigrationListCallback */
 typedef void (*urnet_sidecar_migration_list_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarModelsListener */
@@ -3601,6 +3607,7 @@ void urnet_sidecar_mail_burn(uint64_t self, const char* address, urnet_sidecar_r
 void urnet_sidecar_mail_check_send(uint64_t self, const char* draft_json, urnet_sidecar_send_check_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_create_burner(uint64_t self, const char* site, urnet_sidecar_burner_cb callback_result, void* callback_user_data);
 char* urnet_sidecar_mail_get_aliases(uint64_t self);
+void urnet_sidecar_mail_get_mail_place(uint64_t self, urnet_sidecar_mail_place_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_get_one_time_codes(uint64_t self, int64_t since_millis, urnet_sidecar_one_time_codes_cb callback_result, void* callback_user_data);
 char* urnet_sidecar_mail_get_receiver_coverage(uint64_t self);
 void urnet_sidecar_mail_get_send_result(uint64_t self, const char* send_id, urnet_sidecar_send_result_cb callback_result, void* callback_user_data);
@@ -8143,6 +8150,18 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* SidecarIndexerList (json):
  *   = SidecarIndexer | null[]
+ */
+
+/* SidecarMailPlace (json):
+ *   ok: boolean
+ *   mode?: string
+ *   receiver_id?: string (uuid) | null
+ *   receiver_client_id?: string (uuid) | null
+ *   receiver?: string
+ *   receiver_online: boolean
+ *   offline_since_millis?: number
+ *   code?: string
+ *   message?: string
  */
 
 /* SidecarMigration (json):

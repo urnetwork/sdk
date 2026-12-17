@@ -1753,6 +1753,7 @@ urnet_sidecar_mail_burn <- SidecarMail.Burn
 urnet_sidecar_mail_check_send <- SidecarMail.CheckSend
 urnet_sidecar_mail_create_burner <- SidecarMail.CreateBurner
 urnet_sidecar_mail_get_aliases <- SidecarMail.GetAliases
+urnet_sidecar_mail_get_mail_place <- SidecarMail.GetMailPlace
 urnet_sidecar_mail_get_one_time_codes <- SidecarMail.GetOneTimeCodes
 urnet_sidecar_mail_get_receiver_coverage <- SidecarMail.GetReceiverCoverage
 urnet_sidecar_mail_get_send_result <- SidecarMail.GetSendResult
@@ -2085,7 +2086,7 @@ urnet_widget_unpaid_data_provided_for_provider_status <- WidgetUnpaidDataProvide
 urnet_write_heap_profile <- WriteHeapProfile
 urnet_write_heap_profile_for_diag <- WriteHeapProfileForDiag
 
-== skipped (1780) ==
+== skipped (1782) ==
 AccountCurrentBlock: data: crosses as json
 AccountCurrentEpoch: data: crosses as json
 AccountEpoch: data: crosses as json
@@ -3522,6 +3523,8 @@ SidecarLocalInferenceHost: skipped: an app's compute host; see Sidecar.SetLocalI
 SidecarLocalInferenceListener: skipped: the local inference host's listener; see Sidecar.SetLocalInferenceHost
 SidecarMailBookListener: callback interface: crosses as c function pointer
 SidecarMailInboxListener: callback interface: crosses as c function pointer
+SidecarMailPlace: data: crosses as json
+SidecarMailPlaceCallback: callback interface: crosses as c function pointer
 SidecarMigration: data: crosses as json
 SidecarMigrationClash: data: crosses as json
 SidecarMigrationClashList: data: crosses as json
