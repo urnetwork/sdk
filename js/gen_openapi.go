@@ -811,7 +811,7 @@ type operation struct {
 	// the headers marked x-request-option: documented, sent in options.headers
 	optionHeaders []param
 
-	bodyType     string // "", json, form, ndjson, binary
+	bodyType     string // "", json, scim, form, ndjson, binary
 	bodyTS       string
 	bodyRequired bool
 	bodyInline   bool
