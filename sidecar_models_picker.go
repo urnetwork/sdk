@@ -10,6 +10,13 @@ import (
 	"github.com/urnetwork/sidecar/picker"
 )
 
+// The daemon accepts the catalog's filters inline on the desktop.
+// Mobile clients send those same fields without depending on a daemon build.
+type sidecarControlPickerParams struct {
+	Network string `json:"network,omitempty"`
+	sidecar.InferModelsFilter
+}
+
 // Picker returns the task-specific groups, member disclosures, score details and
 // recommendations. The host evaluates both its own hardware and its policy.
 func (self *SidecarModels) Picker(task string, showAll bool) (string, error) {
@@ -28,7 +35,7 @@ func (self *SidecarModels) Picker(task string, showAll bool) (string, error) {
 		var listing *sidecar.InferModelsListing
 		if remote != nil {
 			network := sidecarSupportNetwork(remote)
-			params := &sidecar.DaemonModelsListParams{Network: network, InferModelsFilter: filter}
+			params := &sidecarControlPickerParams{Network: network, InferModelsFilter: filter}
 			data, err := self.remoteJson(remote, sidecarControlMethodModelsList, params, false)
 			if err != nil {
 				return "", err

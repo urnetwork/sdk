@@ -43,7 +43,7 @@ func TestModelsPicker(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := daemon.taken(sidecarControlMethodModelsSet)
-	var request sidecar.DaemonModelsSetParams
+	var request sidecarControlModelsSetParams
 	if len(calls) != 1 || !calls[0].confirmed || json.Unmarshal(calls[0].params, &request) != nil ||
 		request.Picks["files"] != view.Rows[0].Id || len(request.Picks) != 1 {
 		t.Fatalf("unexpected settings writes %+v", calls)
