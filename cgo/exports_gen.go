@@ -33229,6 +33229,21 @@ func urnet_sidecar_harness_follow_up(self C.uint64_t, agentId *C.char, text *C.c
 	return C.bool(true)
 }
 
+//export urnet_sidecar_harness_model_switch_cost
+func urnet_sidecar_harness_model_switch_cost(self C.uint64_t, agentId *C.char, model *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_harness_model_switch_cost")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_model_switch_cost")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.ModelSwitchCost(goString(agentId), goString(model))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_harness_new_agent
 func urnet_sidecar_harness_new_agent(self C.uint64_t, specJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_harness_new_agent")

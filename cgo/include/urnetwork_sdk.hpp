@@ -39330,6 +39330,7 @@ public:
 	std::string continuePlan(const std::string& spec_json) const;
 	std::string expireOldestBlobs(const std::string& cap_name) const;
 	void followUp(const std::string& agent_id, const std::string& text) const;
+	std::string modelSwitchCost(const std::string& agent_id, const std::string& model) const;
 	std::string newAgent(const std::string& spec_json) const;
 	void prompt(const std::string& agent_id, const std::string& text) const;
 	std::string prune(const std::string& spec_json) const;
@@ -60798,6 +60799,14 @@ inline void SidecarHarness::followUp(const std::string& agent_id, const std::str
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_harness_follow_up failed");
 	}
+}
+inline std::string SidecarHarness::modelSwitchCost(const std::string& agent_id, const std::string& model) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_model_switch_cost(handle(), agent_id.c_str(), model.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
 }
 inline std::string SidecarHarness::newAgent(const std::string& spec_json) const {
 	char* err_c = nullptr;

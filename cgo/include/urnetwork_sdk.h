@@ -4138,6 +4138,7 @@ char* urnet_sidecar_harness_continue(uint64_t self, const char* spec_json, char*
 char* urnet_sidecar_harness_continue_plan(uint64_t self, const char* spec_json, char** out_error);
 char* urnet_sidecar_harness_expire_oldest_blobs(uint64_t self, const char* cap_name, char** out_error);
 bool urnet_sidecar_harness_follow_up(uint64_t self, const char* agent_id, const char* text, char** out_error);
+char* urnet_sidecar_harness_model_switch_cost(uint64_t self, const char* agent_id, const char* model, char** out_error);
 char* urnet_sidecar_harness_new_agent(uint64_t self, const char* spec_json, char** out_error);
 bool urnet_sidecar_harness_prompt(uint64_t self, const char* agent_id, const char* text, char** out_error);
 char* urnet_sidecar_harness_prune(uint64_t self, const char* spec_json, char** out_error);

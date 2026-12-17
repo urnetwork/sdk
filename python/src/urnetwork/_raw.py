@@ -3846,6 +3846,8 @@ def bind(lib):
     lib.urnet_sidecar_harness_expire_oldest_blobs.restype = c_void_p
     lib.urnet_sidecar_harness_follow_up.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_harness_follow_up.restype = c_bool
+    lib.urnet_sidecar_harness_model_switch_cost.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_harness_model_switch_cost.restype = c_void_p
     lib.urnet_sidecar_harness_new_agent.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_harness_new_agent.restype = c_void_p
     lib.urnet_sidecar_harness_prompt.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]

@@ -2052,6 +2052,7 @@ EXPORTS
 	urnet_sidecar_harness_continue_plan
 	urnet_sidecar_harness_expire_oldest_blobs
 	urnet_sidecar_harness_follow_up
+	urnet_sidecar_harness_model_switch_cost
 	urnet_sidecar_harness_new_agent
 	urnet_sidecar_harness_prompt
 	urnet_sidecar_harness_prune
