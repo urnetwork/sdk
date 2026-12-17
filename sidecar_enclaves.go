@@ -18,9 +18,11 @@ import (
 // The network's enclaves for the apps. Made once per Sidecar and safe for
 // concurrent use. Mailbox confirmation consumes the one displayed review.
 type SidecarEnclaves struct {
-	args      *sidecarComputeArgs
-	stateLock sync.Mutex
-	mailbox   *sidecar.EnclaveMailboxPlan
+	args            *sidecarComputeArgs
+	stateLock       sync.Mutex
+	mailbox         *sidecar.EnclaveMailboxPlan
+	mailboxPlanning bool
+	mailboxConflict bool
 }
 
 // The wrapper over args. It runs under the Sidecar's stateLock, so it only builds.
@@ -273,41 +275,75 @@ func (self *SidecarEnclaves) change(reviewJson string, remove bool) error {
 // preview invalidates both sheets. Neither may confirm the other's terms.
 func (self *SidecarEnclaves) MailboxPlan(on bool) (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		ctx, err := self.context()
-		if err != nil {
-			return "", err
-		}
-		review := &sidecar.EnclaveMailboxPlan{}
-		if self.args.local != nil {
-			grant, err := self.args.local.EnclaveIndexerGrant()
-			if err != nil {
-				return "", err
-			}
-			review, err = grant.Plan(ctx, !on, false)
-			if err != nil {
-				return "", err
-			}
-		} else {
-			if err := self.args.remote.call(ctx, "mail.indexer_plan", &sidecarEnclaveMailbox{Network: sidecarSupportNetwork(self.args.remote), Revoke: !on}, false, review); err != nil {
-				return "", err
-			}
-		}
-		if review == nil || review.Revoke == on || review.MemberId == (sidecar.Id{}) || review.NetworkId == (sidecar.Id{}) {
+		self.stateLock.Lock()
+		if self.mailboxPlanning {
+			self.mailboxConflict = true
+			self.stateLock.Unlock()
 			return "", sidecar.ErrEnclaveSettingsConflict
 		}
-		result, err := sidecarEnclaveJson(review)
+		previous := self.mailbox
+		self.mailbox = nil
+		self.mailboxPlanning = true
+		self.stateLock.Unlock()
+
+		review, err := self.mailboxReview(on)
+		var result string
+		if err == nil {
+			result, err = sidecarEnclaveJson(review)
+		}
+
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.mailboxPlanning = false
+		conflict := self.mailboxConflict
+		self.mailboxConflict = false
 		if err != nil {
 			return "", err
 		}
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		if self.mailbox != nil && *self.mailbox != *review {
-			self.mailbox = nil
+		if conflict || previous != nil && *previous != *review {
 			return "", sidecar.ErrEnclaveSettingsConflict
 		}
 		self.mailbox = review
 		return result, nil
 	})
+}
+
+// A fresh review must identify the network, member and reader. A retry
+// after clearing a grant identifies the mailbox instead of the provider.
+func (self *SidecarEnclaves) mailboxReview(on bool) (*sidecar.EnclaveMailboxPlan, error) {
+	ctx, err := self.context()
+	if err != nil {
+		return nil, err
+	}
+	review := &sidecar.EnclaveMailboxPlan{}
+	if self.args.local != nil {
+		grant, err := self.args.local.EnclaveIndexerGrant()
+		if err != nil {
+			return nil, err
+		}
+		review, err = grant.Plan(ctx, !on, false)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		if err := self.args.remote.call(ctx, "mail.indexer_plan", &sidecarEnclaveMailbox{Network: sidecarSupportNetwork(self.args.remote), Revoke: !on}, false, review); err != nil {
+			return nil, err
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if review == nil || review.Revoke == on || review.MemberId == (sidecar.Id{}) || review.NetworkId == (sidecar.Id{}) || review.Consent.EnclaveId == (sidecar.Id{}) {
+		return nil, sidecar.ErrEnclaveSettingsConflict
+	}
+	if on {
+		if review.Consent.Provider == "" || review.MailboxId == (sidecar.Id{}) || review.SidecarId == (sidecar.Id{}) || review.DisclosureVersion == 0 {
+			return nil, sidecar.ErrEnclaveSettingsConflict
+		}
+	} else if review.Consent.Provider == "" && review.MailboxId == (sidecar.Id{}) {
+		return nil, sidecar.ErrEnclaveSettingsConflict
+	}
+	return review, nil
 }
 
 // The member's own confirmation of the displayed grant or withdrawal.
@@ -319,6 +355,9 @@ func (self *SidecarEnclaves) GrantMailbox(on bool) error {
 			return err
 		}
 		self.stateLock.Lock()
+		if self.mailboxPlanning {
+			self.mailboxConflict = true
+		}
 		review := self.mailbox
 		self.mailbox = nil
 		self.stateLock.Unlock()
