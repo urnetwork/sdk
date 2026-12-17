@@ -18,6 +18,16 @@
 //   - programExport(requestJson): {op: program_export, review}: exactly what that review's sheet showed, written to
 //     memory, answering {reply, blob}, the reply's JSON and, where it is ok, the archive as a Blob of the .agentx media
 //     type for the page to hand the browser as a download; nothing of it is kept here.
+//   - Live status (program-progress-page-leg; DESIGN-UI.md "Program progress and activity", UI-27, UI-28):
+//     program_status answers the member's own programs' v1 status objects, the JSON the sdk's Programs().Status
+//     answers natively, and program_subscribe follows them, coalesced to at most twice a second, each change posted as
+//     a message of kind program_status (sidecar.ProgramPageStatusMessage) through the Worker's event function, the
+//     one the Harness's events take (harness_js.go), which worker.js passes to the frame and on to the page at its
+//     exact origin. Each read and each post waits on programsAuthorized: this network must be a page opened as one of
+//     the member's devices (not a quick burner, an ephemeral visitor or a read-only page's enrollment), its identity
+//     standing in its config replica, admitted, online or offline, and reading the member's own vault under its
+//     consent, as recordReadable reads a log. Sign-out ends the replica, so the next check refuses and a subscription
+//     is retired, its last message saying so; nothing is posted after.
 //
 // ur.io serves no share and runs no schedule (§29.10, §29.11): the page host refuses ur.io as a schedule's runner and
 // has no operation that serves a share, and this leg builds no share server. It registers from this file, so main.go
@@ -84,10 +94,35 @@ type pagePrograms struct {
 
 var _ pageRequestHandler = (*pagePrograms)(nil)
 
-// The page host over the network's Sidecar: its program list, runs in its Harness, export, import, standing approvals
-// and config, each read at the request that needs it.
+// The page host over the network's Sidecar: its program list, runs in its Harness, export, import, standing approvals,
+// config and status feed, each read at the request that needs it, its status behind the network's authorization and
+// posted through the Worker's event function.
 func startPagePrograms(network *pageNetwork) (pageComponent, error) {
-	return newPagePrograms(network.local.ProgramPageHostArgs())
+	args := network.local.ProgramPageHostArgs()
+	args.Authorized = network.programsAuthorized
+	args.Port = pageHarnessEventPort{}
+	return newPagePrograms(args)
+}
+
+// Nil while this network may read its member's own programs' status (see the file header); the refusal otherwise.
+func (self *pageNetwork) programsAuthorized() error {
+	if self.ephemeral || !self.memberDevice {
+		return sidecar.ErrEvsUnauthorized
+	}
+	config, _, err := self.standingReplica()
+	if err != nil {
+		return err
+	}
+	state := config.State()
+	own := self.admittedMember(state)
+	if own == nil {
+		return sidecar.ErrEvsUnauthorized
+	}
+	vault, ok := sidecar.NewRecordAuthView(state).Vault(own.MemberId)
+	if !ok || !self.recordReadable(vault) {
+		return sidecar.ErrEvsUnauthorized
+	}
+	return nil
 }
 
 // The page host over args.
