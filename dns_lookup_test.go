@@ -306,7 +306,7 @@ func TestDnsLookupFromTheMuxRecord(t *testing.T) {
 		record.Name = "case.example"
 		record.Type = dnsmessage.TypeA
 		record.Latency = 1500 * time.Microsecond
-		lookup := newDnsLookup(&record, c.presetId)
+		lookup := newDnsLookup(&record, c.presetId, 0)
 		if lookup.Result != c.result || lookup.Rcode != c.rcode || !slices.Equal(lookup.Addrs.getAll(), c.addrs) {
 			t.Errorf("%s: result %q rcode %q addrs %v, expected %q %q %v", c.label, lookup.Result, lookup.Rcode, lookup.Addrs.getAll(), c.result, c.rcode, c.addrs)
 		}
