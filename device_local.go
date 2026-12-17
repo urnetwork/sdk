@@ -873,11 +873,32 @@ type DeviceLocalSettings struct {
 
 	// the time window and max count of retained block actions, and of the
 	// retained dns lookups (dns_lookup.go): the owner asked for the dns lookup
-	// window to keep exactly the local traffic window's bounds (2026-12-01)
+	// window to keep exactly the local traffic window's bounds (2026-12-01).
+	// Both windows fill whether or not a screen listens, and no ledger charges
+	// them; the iOS defaults keep 256 of each (applyIosDeviceLocalSettings),
+	// above the 200 the screens show
 	//
 	//gomobile:noexport time.Duration — bound as GetBlockActionWindowMillis/SetBlockActionWindowMillis
 	BlockActionWindowDuration time.Duration
 	BlockActionWindowMaxCount int
+	// The most addresses a block action keeps of its destination's cluster,
+	// the addresses an override matched first (BlockAction.MatchedIps, then
+	// Ips), and likewise the most names (MatchedHosts, then Hosts). A cluster
+	// can hold the ip association's MaxComponentNodeCount (256) members, each
+	// copied into a string of the action's own, so a window of large clusters
+	// held 14.5 MB at 1024 actions. The action counts the rest
+	// (BlockAction.OmittedIpCount, OmittedHostCount). Non-positive keeps
+	// every one, the default; the iOS defaults keep 16 of each. Unexported, so
+	// the bound settings and the c abi json do not change.
+	blockActionMaxIpCount   int
+	blockActionMaxHostCount int
+	// The most addresses a dns lookup keeps of its answer (DnsLookup.Addrs),
+	// the first in the answer's order, each copied into a string of the
+	// lookup's own; AnswerCount still counts every record. A full udp answer
+	// carries 73 A records and a tcp answer about ten times as many.
+	// Non-positive keeps every one, the default; the iOS defaults keep 8.
+	// Unexported, so the bound settings and the c abi json do not change.
+	dnsLookupMaxAddrCount int
 
 	// the contract stats/details listeners emit at most once per epoch across
 	// all window clients (a close event always emits)
@@ -8459,31 +8480,35 @@ func (self *DeviceLocal) updateBlockActions(blockActions []*connect.BlockAction)
 
 // must be called with `stateLock`
 func (self *DeviceLocal) blockActionFromConnectWithLock(blockAction *connect.BlockAction) *BlockAction {
-	ips := NewStringList()
-	for _, ip := range blockAction.Ips {
-		ips.Add(ip.String())
-	}
-	hosts := NewStringList()
-	hosts.addAll(blockAction.Hosts...)
-	// the exact ips/hosts an override matched, disjoint from ips/hosts above
-	matchedIps := NewStringList()
-	for _, ip := range blockAction.MatchedIps {
-		matchedIps.Add(ip.String())
-	}
-	matchedHosts := NewStringList()
-	matchedHosts.addAll(blockAction.MatchedHosts...)
+	// the exact ips/hosts an override matched, disjoint from the others, and
+	// kept first: at most blockActionMaxIpCount addresses and
+	// blockActionMaxHostCount names in all, the rest counted
+	matchedIps, ips, omittedIpCount := boundedBlockActionValues(
+		blockAction.MatchedIps,
+		blockAction.Ips,
+		self.settings.blockActionMaxIpCount,
+		netip.Addr.String,
+	)
+	matchedHosts, hosts, omittedHostCount := boundedBlockActionValues(
+		blockAction.MatchedHosts,
+		blockAction.Hosts,
+		self.settings.blockActionMaxHostCount,
+		func(host string) string { return host },
+	)
 	out := &BlockAction{
-		BlockActionId: NewId(),
-		Time:          blockAction.Time.UnixMilli(),
-		Ips:           ips,
-		Hosts:         hosts,
-		MatchedIps:    matchedIps,
-		MatchedHosts:  matchedHosts,
-		Block:         blockAction.Block,
-		Local:         blockAction.Local,
-		PacketCount:   blockAction.PacketCount,
-		ByteCount:     blockAction.ByteCount,
-		Reason:        blockAction.Reason,
+		BlockActionId:    NewId(),
+		Time:             blockAction.Time.UnixMilli(),
+		Ips:              ips,
+		Hosts:            hosts,
+		MatchedIps:       matchedIps,
+		MatchedHosts:     matchedHosts,
+		OmittedIpCount:   omittedIpCount,
+		OmittedHostCount: omittedHostCount,
+		Block:            blockAction.Block,
+		Local:            blockAction.Local,
+		PacketCount:      blockAction.PacketCount,
+		ByteCount:        blockAction.ByteCount,
+		Reason:           blockAction.Reason,
 	}
 	// resolve the applied overrides. when an override was removed since the
 	// decision, reflect the decision itself
@@ -8508,6 +8533,31 @@ func (self *DeviceLocal) blockActionFromConnectWithLock(blockAction *connect.Blo
 		}
 	}
 	return out
+}
+
+// The string lists of a block action's matched and other values, at most
+// maxCount values in the two together, the matched first, each in the
+// cluster's order, and how many values neither keeps. Non-positive keeps every
+// one.
+func boundedBlockActionValues[T any](matched []T, others []T, maxCount int, format func(T) string) (*StringList, *StringList, int) {
+	keep := func(values []T, keptCount int) []T {
+		if maxCount <= 0 {
+			return values
+		}
+		return values[:min(len(values), max(0, maxCount-keptCount))]
+	}
+	keptMatched := keep(matched, 0)
+	keptOthers := keep(others, len(keptMatched))
+	matchedList := NewStringList()
+	for _, value := range keptMatched {
+		matchedList.Add(format(value))
+	}
+	othersList := NewStringList()
+	for _, value := range keptOthers {
+		othersList.Add(format(value))
+	}
+	omittedCount := len(matched) - len(keptMatched) + len(others) - len(keptOthers)
+	return matchedList, othersList, omittedCount
 }
 
 // must be called with `stateLock`

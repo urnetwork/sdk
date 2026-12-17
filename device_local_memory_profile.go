@@ -140,6 +140,13 @@ func defaultDeviceLocalSettingsForPlatformPolicy(goos string, iosMemoryPolicyTes
 // and peaked at 42-50 before they were killed (2026.12.13 jetsam reports), so
 // 38 releases inside the running range, 4 MiB under the threshold.
 //
+// Its traffic windows, which no ledger charges and which fill whether or not
+// a screen listens, keep 256 block actions and 256 dns lookups (the screens
+// show the newest 200), an action at most 16 addresses and 16 names of its
+// destination's cluster and a lookup at most 8 addresses of its answer: about
+// 0.3 MB a window at worst, where 1024 entries of large clusters held 14.5 MB
+// and of full udp answers 3.9 MB (owner 2026-12-17).
+//
 // The Android iOS surrogate takes the same policy on Android under the
 // testing switch (SetIosMemoryPolicyForTesting).
 func applyIosDeviceLocalSettings(settings *DeviceLocalSettings) {
@@ -152,6 +159,10 @@ func applyIosDeviceLocalSettings(settings *DeviceLocalSettings) {
 	}
 	settings.memoryBrake.EngageByteCount = 42 * 1024 * 1024
 	settings.memoryBrake.ReleaseByteCount = 38 * 1024 * 1024
+	settings.BlockActionWindowMaxCount = 256
+	settings.blockActionMaxIpCount = 16
+	settings.blockActionMaxHostCount = 16
+	settings.dnsLookupMaxAddrCount = 8
 }
 
 // The explicit host-facing constructor chooses its final low-profile target
