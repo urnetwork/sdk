@@ -3800,6 +3800,8 @@ def bind(lib):
     lib.urnet_describe_dns_resolver_status.restype = c_void_p
     lib.urnet_dns_resolver_settings_as_custom.argtypes = [c_char_p]
     lib.urnet_dns_resolver_settings_as_custom.restype = c_void_p
+    lib.urnet_dns_resolver_settings_has_resolver.argtypes = [c_char_p]
+    lib.urnet_dns_resolver_settings_has_resolver.restype = c_bool
     lib.urnet_dns_resolver_settings_with_fallback.argtypes = [c_char_p, c_bool]
     lib.urnet_dns_resolver_settings_with_fallback.restype = c_void_p
     lib.urnet_dns_resolver_settings_with_preset.argtypes = [c_char_p, c_char_p, c_char_p]

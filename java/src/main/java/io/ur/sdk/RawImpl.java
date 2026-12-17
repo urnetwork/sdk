@@ -1768,6 +1768,7 @@ public final class RawImpl implements Raw {
     Pointer urnet_describe_dns_resolver_settings(String a0, String a1);
     Pointer urnet_describe_dns_resolver_status(String a0, String a1);
     Pointer urnet_dns_resolver_settings_as_custom(String a0);
+    byte urnet_dns_resolver_settings_has_resolver(String a0);
     Pointer urnet_dns_resolver_settings_with_fallback(String a0, byte a1);
     Pointer urnet_dns_resolver_settings_with_preset(String a0, String a1, String a2);
     Pointer urnet_earnings_email_set_result_error(String a0);
@@ -1819,9 +1820,9 @@ public final class RawImpl implements Raw {
     Pointer urnet_get_log_root();
     long urnet_get_log_verbosity();
     Pointer urnet_get_memory_stats();
-    Pointer urnet_get_recommended_dns_resolver_settings(String a0);
   }
   public interface Part6 extends Library {
+    Pointer urnet_get_recommended_dns_resolver_settings(String a0);
     Pointer urnet_get_regional_dns_servers();
     long urnet_get_total_runtime_byte_count();
     Pointer urnet_get_tunnel_capture_routes_ipv4();
@@ -3849,6 +3850,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_describe_dns_resolver_settings(String a0, String a1) { return part5.urnet_describe_dns_resolver_settings(a0, a1); }
   public Pointer urnet_describe_dns_resolver_status(String a0, String a1) { return part5.urnet_describe_dns_resolver_status(a0, a1); }
   public Pointer urnet_dns_resolver_settings_as_custom(String a0) { return part5.urnet_dns_resolver_settings_as_custom(a0); }
+  public byte urnet_dns_resolver_settings_has_resolver(String a0) { return part5.urnet_dns_resolver_settings_has_resolver(a0); }
   public Pointer urnet_dns_resolver_settings_with_fallback(String a0, byte a1) { return part5.urnet_dns_resolver_settings_with_fallback(a0, a1); }
   public Pointer urnet_dns_resolver_settings_with_preset(String a0, String a1, String a2) { return part5.urnet_dns_resolver_settings_with_preset(a0, a1, a2); }
   public Pointer urnet_earnings_email_set_result_error(String a0) { return part5.urnet_earnings_email_set_result_error(a0); }
@@ -3900,7 +3902,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_get_log_root() { return part5.urnet_get_log_root(); }
   public long urnet_get_log_verbosity() { return part5.urnet_get_log_verbosity(); }
   public Pointer urnet_get_memory_stats() { return part5.urnet_get_memory_stats(); }
-  public Pointer urnet_get_recommended_dns_resolver_settings(String a0) { return part5.urnet_get_recommended_dns_resolver_settings(a0); }
+  public Pointer urnet_get_recommended_dns_resolver_settings(String a0) { return part6.urnet_get_recommended_dns_resolver_settings(a0); }
   public Pointer urnet_get_regional_dns_servers() { return part6.urnet_get_regional_dns_servers(); }
   public long urnet_get_total_runtime_byte_count() { return part6.urnet_get_total_runtime_byte_count(); }
   public Pointer urnet_get_tunnel_capture_routes_ipv4() { return part6.urnet_get_tunnel_capture_routes_ipv4(); }

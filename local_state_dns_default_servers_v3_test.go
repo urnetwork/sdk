@@ -221,6 +221,8 @@ func TestVersion2DefaultListsGainDnsSbInTheirSavedOrder(t *testing.T) {
 			want:  []string{"9.9.9.10", "1.1.1.1", "1.0.0.1", "185.222.222.222", "45.11.45.11"}},
 	}
 	for _, c := range cases {
+		// a plain list's own toggle on: with no server under any toggle that
+		// is on, the record names no resolver and loads as URnetwork's default
 		settings := &DnsResolverSettings{EnableRemoteDoh: true}
 		switch c.list {
 		case "RemoteDohUrlsIpv4":
@@ -228,10 +230,13 @@ func TestVersion2DefaultListsGainDnsSbInTheirSavedOrder(t *testing.T) {
 		case "RemoteDohUrlsIpv6":
 			settings.RemoteDohUrlsIpv6 = testing_stringList(c.saved...)
 		case "RemoteDnsIpv4":
+			settings.EnableRemoteDns = true
 			settings.RemoteDnsIpv4 = testing_stringList(c.saved...)
 		case "RemoteDnsIpv6":
+			settings.EnableRemoteDns = true
 			settings.RemoteDnsIpv6 = testing_stringList(c.saved...)
 		case "LocalDnsIpv4":
+			settings.EnableLocalDns = true
 			settings.LocalDnsIpv4 = testing_stringList(c.saved...)
 		}
 		localState := &LocalState{localStorageDir: t.TempDir()}

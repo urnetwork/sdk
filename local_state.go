@@ -730,7 +730,7 @@ func encodeDnsResolverSettingsRecord(dnsResolverSettings *DnsResolverSettings) (
 }
 
 // Applies the fallback opt-in, default server list and selection migrations to records written
-// by older sdks.
+// by older sdks, and loads custom settings that name no resolver as URnetwork's default.
 func decodeDnsResolverSettingsRecord(data []byte) (*DnsResolverSettings, error) {
 	var record dnsResolverSettingsRecord
 	if err := json.Unmarshal(data, &record); err != nil {
@@ -764,7 +764,9 @@ func decodeDnsResolverSettingsRecord(data []byte) (*DnsResolverSettings, error) 
 		// the release that wrote it derived these lists; derive them again
 		return ownDnsResolverSettings(&dnsResolverSettings), nil
 	}
-	return &dnsResolverSettings, nil
+	// custom settings an editor saved with no resolver load as URnetwork's
+	// default (dnsResolverSettingsWithResolver)
+	return dnsResolverSettingsWithResolver(&dnsResolverSettings), nil
 }
 
 // A record from before the presets selects URnetwork's default (DnsPresetIdDefault) when its

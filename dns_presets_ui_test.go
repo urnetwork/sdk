@@ -23,9 +23,26 @@ func testingFilledCustomDnsResolverSettings(t *testing.T) *DnsResolverSettings {
 	seed := 0
 	settings := &DnsResolverSettings{}
 	fillNonZero(t, reflect.ValueOf(settings), &seed)
+	testingFillDnsResolverLists(settings, &seed)
 	settings.PresetId = ""
 	settings.PresetPersonalId = ""
 	return settings
+}
+
+// Each of the settings' lists holds a distinct value of its own. fillNonZero
+// leaves a StringList empty (its values are unexported), and custom settings
+// with no server in any list name no resolver, which apply as URnetwork's
+// default (dnsResolverSettingsWithResolver).
+func testingFillDnsResolverLists(settings *DnsResolverSettings, seed *int) {
+	for _, list := range []**StringList{
+		&settings.RemoteDohUrlsIpv4, &settings.RemoteDohUrlsIpv6,
+		&settings.LocalDohUrlsIpv4, &settings.LocalDohUrlsIpv6,
+		&settings.RemoteDnsIpv4, &settings.RemoteDnsIpv6,
+		&settings.LocalDnsIpv4, &settings.LocalDnsIpv6,
+	} {
+		*seed += 1
+		*list = testing_stringList("v" + strconv.Itoa(*seed))
+	}
 }
 
 // Each helper keeps every field it does not set, and copies deeply (A5, E3).

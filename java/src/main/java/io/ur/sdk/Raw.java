@@ -2051,6 +2051,7 @@ public interface Raw extends Library {
   Pointer urnet_describe_dns_resolver_settings(String a0, String a1);
   Pointer urnet_describe_dns_resolver_status(String a0, String a1);
   Pointer urnet_dns_resolver_settings_as_custom(String a0);
+  byte urnet_dns_resolver_settings_has_resolver(String a0);
   Pointer urnet_dns_resolver_settings_with_fallback(String a0, byte a1);
   Pointer urnet_dns_resolver_settings_with_preset(String a0, String a1, String a2);
   Pointer urnet_earnings_email_set_result_error(String a0);

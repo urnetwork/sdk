@@ -51408,6 +51408,16 @@ inline std::optional<DnsResolverSettings> dnsResolverSettingsAsCustom(const std:
 	}
 	return detail::parseJson<DnsResolverSettings>(r_s->c_str());
 }
+inline bool dnsResolverSettingsHasResolver(const std::optional<DnsResolverSettings>& settings) {
+	std::string settings_json;
+	const char* settings_c = nullptr;
+	if (settings) {
+		settings_json = nlohmann::json(*settings).dump();
+		settings_c = settings_json.c_str();
+	}
+	bool r = urnet_dns_resolver_settings_has_resolver(settings_c);
+	return r;
+}
 inline std::optional<DnsResolverSettings> dnsResolverSettingsWithFallback(const std::optional<DnsResolverSettings>& base, bool enable_fallback) {
 	std::string base_json;
 	const char* base_c = nullptr;
