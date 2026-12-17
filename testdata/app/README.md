@@ -94,6 +94,10 @@
 | `compute/balance.json` | `Sidecar.Compute().Balance()` | An active account's balance, held credit apart, its separate storage and enclave reserves and the date credits expire, the indexer's days left, where the person may not buy and sales are open. |
 | `compute/balance-refused.json` | `Sidecar.Compute().Balance()` | The api refused with a code: the refusal with its code and wait, no error. |
 | `compute/tiers-member.json` | `Sidecar.Compute().Tiers()` | All six plans and credit ranges for a member who can request a plan and cannot buy one. |
+| `compute/tiers-owner.json` | `Sidecar.Compute().Tiers()` | Active Compute Mini with a monthly Play subscription, verified cpu-1 sellers and pay as you go at its monthly cap. |
+| `compute/upgrade-cap.json` | `Sidecar.Compute().Upsell({"action":"enclave","reason":"balance","can_link":true})` | The next plan for an enclave that cannot reserve its month and a link to raise the monthly cap. |
+| `compute/storage-estimate.json` | `Sidecar.Compute().StorageEstimate(40000000000)` | The retention reserve and monthly cost before adding 40 GB. |
+| `compute/ask-admin.json` | `Sidecar.Compute().Upsell("model")` | A member who needs a remote model can request Compute Pro. |
 | `compute/terms.json` | `Sidecar.Compute().Terms()` | The web search clause published at version 3 and accepted at version 2 by one member. |
 | `compute/spend-by-member.json` | `Sidecar.Compute().Spend({"by":"member"})` | The spend view by member over a three-day window: an inference line with its member's row named and a search line with a refund, the holds apart, the window's bounds and the services without charge. |
 | `compute/charges.json` | `Sidecar.Compute().Charges({"cursor":"page-2"})` | A page of an agent's inference charge and a search charge, each id named, and the next page's cursor. |
