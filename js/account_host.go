@@ -319,6 +319,25 @@ func NewAccountHost(this js.Value, args []js.Value) any {
 	m["clientEventNames"] = js.FuncOf(func(this js.Value, args []js.Value) any {
 		return jsJson(sdk.ClientEventNames())
 	})
+
+	// ----- the beta's early access (sdk early_access.go) -----
+
+	// earlyAccessRequest(program): put the network on the program's waitlist;
+	// resolves `{error?: {code?, message}}`, code "guest" for a guest
+	// account. The state shows at the next plan read
+	m["earlyAccessRequest"] = promiseMethod(func(args []js.Value) js.Value {
+		program := stringArg(args, 0)
+		return apiPromise(func(cb connect.ApiCallback[*sdk.EarlyAccessResult]) {
+			api.EarlyAccessRequest(&sdk.EarlyAccessArgs{Program: program}, sdk.EarlyAccessCallback(cb))
+		})
+	})
+	// earlyAccessLeave(program): leave the program's waitlist or beta
+	m["earlyAccessLeave"] = promiseMethod(func(args []js.Value) js.Value {
+		program := stringArg(args, 0)
+		return apiPromise(func(cb connect.ApiCallback[*sdk.EarlyAccessResult]) {
+			api.EarlyAccessLeave(&sdk.EarlyAccessArgs{Program: program}, sdk.EarlyAccessCallback(cb))
+		})
+	})
 	// stripePaymentSheet(plan, storefrontCountry?, stripeVersion?)
 	m["stripePaymentSheet"] = promiseMethod(func(args []js.Value) js.Value {
 		plan := stringArg(args, 0)
