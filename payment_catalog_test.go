@@ -109,10 +109,10 @@ func TestClassifySubscriptionStore(t *testing.T) {
 // matches it, so the exact check that comes first takes no store from them.
 func TestClassifySubscriptionStoreGiftIsNoOtherFamilys(t *testing.T) {
 	families := map[string]*regexp.Regexp{
-		SubscriptionStoreStripe: subscriptionStoreStripeRe,
-		SubscriptionStoreApple:  subscriptionStoreAppleRe,
-		SubscriptionStoreGoogle: subscriptionStoreGoogleRe,
-		SubscriptionStoreCrypto: subscriptionStoreCryptoRe,
+		SubscriptionStoreStripe: subscriptionStoreStripeRe(),
+		SubscriptionStoreApple:  subscriptionStoreAppleRe(),
+		SubscriptionStoreGoogle: subscriptionStoreGoogleRe(),
+		SubscriptionStoreCrypto: subscriptionStoreCryptoRe(),
 	}
 	for family, re := range families {
 		if re.MatchString(SubscriptionStoreGift) {

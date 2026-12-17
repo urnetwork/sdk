@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 )
 
@@ -99,12 +100,20 @@ const (
 
 // ported from mmm/ur.io react/src/app/screens/Subscription.jsx normStore. The
 // web copy has a family for solana alone; here every one-time crypto market is
-// one family, the market of every coin this sdk knows (crypto_pay.go).
+// one family, the market of every coin this sdk knows (crypto_pay.go). Each
+// compiles on first use, so none is carried from init (the ios network
+// extension's memory budget).
 var (
-	subscriptionStoreStripeRe = regexp.MustCompile(`stripe`)
-	subscriptionStoreAppleRe  = regexp.MustCompile(`apple|itunes|ios|app.?store`)
-	subscriptionStoreGoogleRe = regexp.MustCompile(`google|play|android`)
-	subscriptionStoreCryptoRe = func() *regexp.Regexp {
+	subscriptionStoreStripeRe = sync.OnceValue(func() *regexp.Regexp {
+		return regexp.MustCompile(`stripe`)
+	})
+	subscriptionStoreAppleRe = sync.OnceValue(func() *regexp.Regexp {
+		return regexp.MustCompile(`apple|itunes|ios|app.?store`)
+	})
+	subscriptionStoreGoogleRe = sync.OnceValue(func() *regexp.Regexp {
+		return regexp.MustCompile(`google|play|android`)
+	})
+	subscriptionStoreCryptoRe = sync.OnceValue(func() *regexp.Regexp {
 		markets := []string{}
 		for _, coin := range cryptoAssetCoins {
 			if market := regexp.QuoteMeta(coin.market); !slices.Contains(markets, market) {
@@ -113,7 +122,7 @@ var (
 		}
 		slices.Sort(markets)
 		return regexp.MustCompile(strings.Join(markets, "|"))
-	}()
+	})
 )
 
 // ClassifySubscriptionStore maps a raw Subscription.Store id to one of the
@@ -132,13 +141,13 @@ func ClassifySubscriptionStore(store string) string {
 		return ""
 	case s == SubscriptionStoreGift:
 		return SubscriptionStoreGift
-	case subscriptionStoreStripeRe.MatchString(s):
+	case subscriptionStoreStripeRe().MatchString(s):
 		return SubscriptionStoreStripe
-	case subscriptionStoreAppleRe.MatchString(s):
+	case subscriptionStoreAppleRe().MatchString(s):
 		return SubscriptionStoreApple
-	case subscriptionStoreGoogleRe.MatchString(s):
+	case subscriptionStoreGoogleRe().MatchString(s):
 		return SubscriptionStoreGoogle
-	case subscriptionStoreCryptoRe.MatchString(s):
+	case subscriptionStoreCryptoRe().MatchString(s):
 		return SubscriptionStoreCrypto
 	default:
 		return SubscriptionStoreOther
