@@ -184,10 +184,10 @@ type dnsPresetPersonalId struct {
 	dohUrlNameSegment bool
 	// the DoT (Android Private DNS) hostname with one capture group for the
 	// id, matched in lower case; a device name in it is dropped (D3, D6)
-	dotHostnamePattern *regexp.Regexp
+	dotHostnamePattern *dnsPresetPattern
 	// anchored patterns an id must match after normalization, one of them
 	// (D4). Each admits only [A-Za-z0-9-].
-	idPatterns []*regexp.Regexp
+	idPatterns []*dnsPresetPattern
 	// substrings an id must never contain (D4)
 	forbiddenSubstrings []string
 	// the provider's case rule (D4)
@@ -207,6 +207,36 @@ type dnsPresetPersonalId struct {
 	// the localization key of the free-tier note under the field, or empty
 	// (D3, G1)
 	quotaNoteKey string
+}
+
+// A personal id pattern, compiled on first use. The catalog is built in the
+// ios packet tunnel extension, which resolves the stored selection when it
+// applies it: the patterns of a personal preset compile when its id is
+// validated, and the other presets' never do. Compiled at catalog build they
+// held about 48 KiB the extension never matched. Safe for concurrent use.
+type dnsPresetPattern struct {
+	expr     string
+	once     sync.Once
+	compiled *regexp.Regexp
+}
+
+// A pattern of expr, not compiled yet.
+func newDnsPresetPattern(expr string) *dnsPresetPattern {
+	return &dnsPresetPattern{expr: expr}
+}
+
+// The compiled pattern. A pattern that does not compile panics on its first
+// use, as regexp.MustCompile at init panicked; the catalog test compiles each.
+func (self *dnsPresetPattern) compiledRegexp() *regexp.Regexp {
+	self.once.Do(func() {
+		self.compiled = regexp.MustCompile(self.expr)
+	})
+	return self.compiled
+}
+
+// The source text, as regexp.Regexp.String gives it, without compiling.
+func (self *dnsPresetPattern) String() string {
+	return self.expr
 }
 
 // A preset's name as the screens show it (owner, 2026-11-09): the key of its
@@ -406,7 +436,10 @@ func dnsPresetHostIsIp(host string) bool {
 // no HTTPS address hints, and resolution through connect's pinned client),
 // from a host with no IPv6 route, so the IPv6 urls and pins wait for a run
 // from a dual-stack host (ADBLOCK3RD section 10).
-var builtInDnsPresetCatalog = sync.OnceValue(func() *dnsPresetCatalog {
+var builtInDnsPresetCatalog = sync.OnceValue(newBuiltInDnsPresetCatalog)
+
+// Builds the catalog above; builtInDnsPresetCatalog builds it once.
+func newBuiltInDnsPresetCatalog() *dnsPresetCatalog {
 	lowerCase := strings.ToLower
 	return newDnsPresetCatalog(
 		[]*dnsPresetProvider{
@@ -692,12 +725,12 @@ var builtInDnsPresetCatalog = sync.OnceValue(func() *dnsPresetCatalog {
 				dohPinIpv6s: []string{"2a10:50c0::ded:ff"},
 				personalId: &dnsPresetPersonalId{
 					dohUrlTemplate:     "https://d.adguard-dns.com/dns-query/{id}",
-					dotHostnamePattern: regexp.MustCompile(`^([a-z0-9-]{1,63})\.d\.adguard-dns\.com\.?$`),
-					idPatterns: []*regexp.Regexp{
+					dotHostnamePattern: newDnsPresetPattern(`^([a-z0-9-]{1,63})\.d\.adguard-dns\.com\.?$`),
+					idPatterns: []*dnsPresetPattern{
 						// a DeviceID
-						regexp.MustCompile(`^[0-9a-f]{8}$`),
+						newDnsPresetPattern(`^[0-9a-f]{8}$`),
 						// an automatic-device id: type, server id and device name
-						regexp.MustCompile(`^(adr|gam|ios|lnx|mac|rtr|stv|win|otr)-[0-9a-f]{8}-[A-Za-z0-9](?:[A-Za-z0-9-]{0,48}[A-Za-z0-9])?$`),
+						newDnsPresetPattern(`^(adr|gam|ios|lnx|mac|rtr|stv|win|otr)-[0-9a-f]{8}-[A-Za-z0-9](?:[A-Za-z0-9-]{0,48}[A-Za-z0-9])?$`),
 					},
 					forbiddenSubstrings: []string{"---"},
 					// a DeviceID is lower case; an automatic-device id lowers its
@@ -731,10 +764,10 @@ var builtInDnsPresetCatalog = sync.OnceValue(func() *dnsPresetCatalog {
 				personalId: &dnsPresetPersonalId{
 					dohUrlTemplate:     "https://dns.controld.com/{id}",
 					dohUrlNameSegment:  true,
-					dotHostnamePattern: regexp.MustCompile(`^([a-z0-9]+)(?:-[a-z0-9-]+)?\.dns\.controld\.com\.?$`),
+					dotHostnamePattern: newDnsPresetPattern(`^([a-z0-9]+)(?:-[a-z0-9-]+)?\.dns\.controld\.com\.?$`),
 					// provisional: Control D publishes neither the alphabet nor
 					// the length, and the id works as a dns label (D4)
-					idPatterns:      []*regexp.Regexp{regexp.MustCompile(`^[a-z0-9]{4,32}$`)},
+					idPatterns:      []*dnsPresetPattern{newDnsPresetPattern(`^[a-z0-9]{4,32}$`)},
 					normalizeCase:   lowerCase,
 					example:         "abcd1234",
 					unknownIdAnswer: dnsPresetUnknownIdRefused,
@@ -757,9 +790,9 @@ var builtInDnsPresetCatalog = sync.OnceValue(func() *dnsPresetCatalog {
 				personalId: &dnsPresetPersonalId{
 					dohUrlTemplate:     "https://dns.nextdns.io/{id}",
 					dohUrlNameSegment:  true,
-					dotHostnamePattern: regexp.MustCompile(`^(?:.+-)?([0-9a-f]{6})\.dns\.nextdns\.io\.?$`),
+					dotHostnamePattern: newDnsPresetPattern(`^(?:.+-)?([0-9a-f]{6})\.dns\.nextdns\.io\.?$`),
 					// the official installers' check
-					idPatterns:      []*regexp.Regexp{regexp.MustCompile(`^[0-9a-f]{6}$`)},
+					idPatterns:      []*dnsPresetPattern{newDnsPresetPattern(`^[0-9a-f]{6}$`)},
 					normalizeCase:   lowerCase,
 					example:         "abc123",
 					unknownIdAnswer: dnsPresetUnknownIdUnfiltered,
@@ -774,7 +807,7 @@ var builtInDnsPresetCatalog = sync.OnceValue(func() *dnsPresetCatalog {
 		// no release has dropped a preset yet
 		map[string]dnsPresetReserved{},
 	)
-})
+}
 
 // A selection resolved against the catalog in force: what the device applies.
 type dnsResolverSelection struct {
@@ -1029,7 +1062,7 @@ func (self *dnsPresetPersonalId) idFromDotHostname(input string) (string, bool) 
 	if self.dotHostnamePattern == nil {
 		return "", false
 	}
-	groups := self.dotHostnamePattern.FindStringSubmatch(strings.ToLower(strings.TrimSpace(input)))
+	groups := self.dotHostnamePattern.compiledRegexp().FindStringSubmatch(strings.ToLower(strings.TrimSpace(input)))
 	if len(groups) != 2 || groups[1] == "" {
 		return "", false
 	}
@@ -1099,7 +1132,7 @@ func (self *dnsPresetPersonalId) idValid(id string) bool {
 		}
 	}
 	for _, pattern := range self.idPatterns {
-		if pattern.MatchString(id) {
+		if pattern.compiledRegexp().MatchString(id) {
 			return true
 		}
 	}
