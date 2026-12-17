@@ -253,6 +253,29 @@ test("form bodies are url-encoded; binary responses are blobs", async () => {
   assert.equal(calls[1].url, "https://api.bringyour.com/device/share-code/abc/qr.png");
 });
 
+// A team IdP's SCIM resources are JSON sent as application/scim+json, the
+// media type connect/api/bringyour.yml declares for them (RFC 7644 section
+// 3.1), on the configured bearer.
+test("SCIM bodies are JSON sent as application/scim+json", async () => {
+  const { calls, fetchImpl } = recorder([new Response(null, { status: 201 })]);
+  const client = createURNetworkApiClient({ token: "scim-bearer", fetch: fetchImpl });
+  await client.scimUserCreate({ networkId: "n 1" }, { userName: "a@example.com" });
+  assert.equal(calls[0].method, "POST");
+  assert.equal(calls[0].url, "https://api.bringyour.com/scim/v2/n%201/Users");
+  assert.equal(calls[0].headers["content-type"], "application/scim+json");
+  assert.equal(calls[0].headers["authorization"], "Bearer scim-bearer");
+  assert.deepEqual(JSON.parse(String(calls[0].body)), { userName: "a@example.com" });
+});
+
+// NetworkJwtAuth routes take the configured network JWT, as BearerAuth does.
+test("a NetworkJwtAuth operation sends the configured token", async () => {
+  const { calls, fetchImpl } = recorder([json(200, { networks: [] })]);
+  const client = createURNetworkApiClient({ token: "network-jwt", fetch: fetchImpl });
+  await client.accountNetworks();
+  assert.equal(calls[0].url, "https://api.bringyour.com/account/networks");
+  assert.equal(calls[0].headers["authorization"], "Bearer network-jwt");
+});
+
 test("request() reaches a route by hand with the same behavior", async () => {
   const { calls, fetchImpl } = recorder([json(200, { ok: 1 })]);
   const client = createURNetworkApiClient({ token: "t", fetch: fetchImpl });
