@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"go/build"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -440,6 +441,21 @@ func TestApiCredentialCasesCoverEverySdkRoute(t *testing.T) {
 		}
 		if !strings.Contains(string(source), "func (self *Api) ") {
 			continue
+		}
+		// Native tests check every source file. Browser and extension tests
+		// can exercise only the calls provided on their own platform.
+		if !apiTestsIncludeNativeCalls {
+			leg := build.Default
+			if leg.GOOS != "js" {
+				leg.BuildTags = append(leg.BuildTags, "ios_extension")
+			}
+			included, err := leg.MatchFile(".", file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !included {
+				continue
+			}
 		}
 		for i, line := range strings.Split(string(source), "\n") {
 			if strings.HasPrefix(strings.TrimSpace(line), "//") || !strings.Contains(line, "self.apiUrl") {
