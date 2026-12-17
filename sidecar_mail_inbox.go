@@ -42,6 +42,9 @@
 //	                     person's act: the remote backend sends it confirmed
 //	Status()             {"ok": true, "status": {...}}: mail on, this device's receiver, whether a mail indexer stands
 //	                     and §15.6's prompt while none does
+//	Wake(callback)       the app's vendor wake of class evs, which a paired receiver's new mail sends while the app is
+//	                     closed: the receiver asked for changes once, then State in the result's Value
+//	                     (sidecar_mail_remote_wake.go)
 //
 // An action answers {"ok": false, "code", "message"} for a refusal, the code one of SidecarMail's MAIL_ codes:
 // MAIL_INVALID for an id, folder or cursor out of shape or a message this device's view does not hold. An action's
