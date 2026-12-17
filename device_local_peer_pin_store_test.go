@@ -101,7 +101,7 @@ func TestDeviceLocalPeerPinStoreProfilesPropagationAndJoinedRelease(t *testing.T
 				t.Fatal("bounded evidence lost the named pin child")
 			}
 			_, clientShare, _, providerShare := deviceMemoryShares(device.settings)
-			if usage.TransferRootBudgetByteCount != clientShare+providerShare {
+			if usage.TransferRootBudgetByteCount != clientShare+providerShare-deviceConnectLedgerByteCount(device.settings) {
 				t.Fatal("pin envelope increased the existing root")
 			}
 			release := make(chan struct{})

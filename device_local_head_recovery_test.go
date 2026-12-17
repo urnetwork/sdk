@@ -27,7 +27,7 @@ func TestDeviceLocalConsumerHeadRecoveryProfilesAndGenerationOverlap(t *testing.
 		_, clientShare, _, providerShare := deviceMemoryShares(device.settings)
 		if recovery == nil || recovery != memory.headRecovery || recovery.Parent() != rx.Parent() || recovery.Parent() != memory.client ||
 			recovery == rx || recovery.TotalByteCount() != row.logicalOff || rx.TotalByteCount() != row.rxOff ||
-			memory.root.TotalByteCount() != clientShare+providerShare ||
+			memory.root.TotalByteCount() != clientShare+providerShare-deviceConnectLedgerByteCountForPlatform(device.settings, true) ||
 			recovery.UsedByteCount() != 0 || memory.root.UsedByteCount() != 0 || provider.ReceiveBufferSettings.ReceiveHeadRecoveryBudget != nil ||
 			pack == nil || pack == rx || pack == recovery || pack.Parent() != memory.client || provider.ReceiveBufferSettings.PackQueueBudget != pack {
 			t.Fatalf("%d profile did not create one empty consumer-only child under the unchanged hierarchy: recovery=%d rx=%d",

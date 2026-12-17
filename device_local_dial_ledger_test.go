@@ -14,8 +14,9 @@ import (
 
 const dialLedgerTestMib = 1024 * 1024
 
-// A device at the iOS 32-MiB target whose settings give it a dial ledger. A
-// device that provides is an app's own, not a hosted one, as on iOS.
+// A device at the iOS 32-MiB target whose settings give it a dial ledger of
+// dialMemoryByteCount, or none for 0. A device that provides is an app's own,
+// not a hosted one, as on iOS.
 func dialLedgerTestSettings(dialMemoryByteCount int64, allowProvider bool) *DeviceLocalSettings {
 	settings := DefaultLowMemoryDeviceLocalSettings()
 	settings.MemoryTargetByteCount = 32 * dialLedgerTestMib
@@ -23,6 +24,9 @@ func dialLedgerTestSettings(dialMemoryByteCount int64, allowProvider bool) *Devi
 	settings.AllowProvider = allowProvider
 	settings.DisableLogging = true
 	settings.DialMemoryByteCount = dialMemoryByteCount
+	if dialMemoryByteCount <= 0 {
+		settings.connectLedgerTargetFraction = 0
+	}
 	return settings
 }
 
@@ -83,31 +87,32 @@ func TestDeviceLocalCarrierDialsShareTheDevicesDialLedger(t *testing.T) {
 	}
 }
 
-// Only the iOS defaults give the device a dial ledger, 1 MiB, with or without
-// an explicit target. Android, macOS, the desktops and the hosted proxies'
-// low-memory devices dial as before unless their settings opt in.
-func TestDialLedgerIsOnByDefaultOnlyOnIos(t *testing.T) {
+// Every platform with a ledger gives the device a connect ledger of a
+// sixteenth of its target (connectLedgerTargetFraction): 2 MiB at the iOS
+// packet tunnel's and the hosted proxies' 32 MiB, 4 MiB at Android's 64.
+// A device with no ledger (no target, or not the low-memory profile) has
+// none.
+func TestDialLedgerIsSizedFromTheTargetOnEveryPlatform(t *testing.T) {
 	for _, c := range []struct {
 		goos   string
 		target ByteCount
-		want   int64
+		want   ByteCount
 	}{
-		{goos: "ios", target: 0, want: dialLedgerTestMib},
-		{goos: "ios", target: 32 * dialLedgerTestMib, want: dialLedgerTestMib},
-		{goos: "ios", target: 24 * dialLedgerTestMib, want: dialLedgerTestMib},
-		{goos: "android", target: 64 * dialLedgerTestMib, want: 0},
-		{goos: "android", target: 0, want: 0},
+		{goos: "ios", target: 0, want: 2 * dialLedgerTestMib},
+		{goos: "ios", target: 32 * dialLedgerTestMib, want: 2 * dialLedgerTestMib},
+		{goos: "ios", target: 24 * dialLedgerTestMib, want: 3 * dialLedgerTestMib / 2},
+		{goos: "android", target: 64 * dialLedgerTestMib, want: 4 * dialLedgerTestMib},
 		{goos: "darwin", target: 128 * dialLedgerTestMib, want: 0},
 		{goos: "windows", target: 0, want: 0},
 		{goos: "linux", target: 0, want: 0},
 	} {
 		settings := defaultDeviceLocalSettingsWithMemoryTargetForPlatform(c.target, c.goos)
-		if settings.DialMemoryByteCount != c.want {
-			t.Errorf("%s at %d: dial ledger %d, want %d", c.goos, c.target, settings.DialMemoryByteCount, c.want)
+		if got := deviceConnectLedgerByteCount(settings); got != c.want {
+			t.Errorf("%s at %d: connect ledger %d, want %d", c.goos, c.target, got, c.want)
 		}
 	}
-	if got := DefaultLowMemoryDeviceLocalSettings().DialMemoryByteCount; got != 0 {
-		t.Errorf("the hosted proxies' low-memory settings have a dial ledger of %d", got)
+	if got := deviceConnectLedgerByteCount(DefaultLowMemoryDeviceLocalSettings()); got != 2*dialLedgerTestMib {
+		t.Errorf("the hosted proxies' low-memory settings have a connect ledger of %d, want %d", got, 2*dialLedgerTestMib)
 	}
 }
 

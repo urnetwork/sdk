@@ -86,13 +86,9 @@ func newDeviceLocalTransferMemoryForPlatform(settings *DeviceLocalSettings, mobi
 		return nil
 	}
 	_, clientShare, _, providerShare := deviceMemoryShares(settings)
-	// the dial ledger comes out of the root, at most a quarter of it; the
-	// root's children keep their ceilings, which overlap under the root
-	dialShare := ByteCount(settings.DialMemoryByteCount)
-	if dialShare <= 0 {
-		dialShare = deviceMemoryTargetShareByteCount(settings.MemoryTargetByteCount, settings.connectLedgerTargetFraction)
-	}
-	dialShare = min(max(0, dialShare), (clientShare+providerShare)/4)
+	// the dial ledger comes out of the root; the root's children keep their
+	// ceilings, which overlap under the root
+	dialShare := deviceConnectLedgerByteCountForPlatform(settings, mobile)
 	root := connect.NewTransferMemoryBudget(clientShare + providerShare - dialShare)
 	memory := &deviceLocalTransferMemory{
 		root:          root,
@@ -117,6 +113,27 @@ func newDeviceLocalTransferMemoryForPlatform(settings *DeviceLocalSettings, mobi
 		memory.tunnelNat = connect.NewTransferMemoryBudgetWithParent(natShare, root)
 	}
 	return memory
+}
+
+// The device's connect ledger, out of its transfer root: DialMemoryByteCount
+// when it is set, else connectLedgerTargetFraction of the target, at most a
+// quarter of the client and provider shares. Zero for none.
+func deviceConnectLedgerByteCount(settings *DeviceLocalSettings) ByteCount {
+	return deviceConnectLedgerByteCountForPlatform(settings, settings.LowMemoryProfile)
+}
+
+// deviceConnectLedgerByteCount for a device whose ledgers the mobile policy
+// selects or not (newDeviceLocalTransferMemoryForPlatform).
+func deviceConnectLedgerByteCountForPlatform(settings *DeviceLocalSettings, mobile bool) ByteCount {
+	if !mobileMemoryPolicyEnabledForPlatform(settings.MemoryTargetByteCount, mobile) {
+		return 0
+	}
+	_, clientShare, _, providerShare := deviceMemoryShares(settings)
+	dialShare := ByteCount(settings.DialMemoryByteCount)
+	if dialShare <= 0 {
+		dialShare = deviceMemoryTargetShareByteCount(settings.MemoryTargetByteCount, settings.connectLedgerTargetFraction)
+	}
+	return min(max(0, dialShare), (clientShare+providerShare)/4)
 }
 
 // The fraction of the memory target, rounded down; zero for no target or a

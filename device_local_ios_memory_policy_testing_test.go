@@ -13,12 +13,12 @@ const iosPolicyTestingMib = 1024 * 1024
 // measures the iOS memory budget on the phones. With the testing switch on,
 // an Android device at the surrogate's 32-MiB target is built with the iOS
 // tunnel's policy on top of Android's own profile: the connect ledger taken
-// out of the transfer root, the runtime reserve inside the target, and the
-// footprint brake, which halves the root once the host's footprint source
-// passes its threshold. Each is the iOS policy's own value, whatever it is
-// tuned to, and the ledger is the iOS device's at the same target, number for
-// number. Before the switch existed, only GOOS ios had the policy, so the
-// surrogate could not run it.
+// out of the transfer root (every platform's, a sixteenth of the target), the
+// runtime reserve inside the target, and the footprint brake, which halves the
+// root once the host's footprint source passes its threshold. Each is the iOS
+// policy's own value, whatever it is tuned to, and the ledger is the iOS
+// device's at the same target, number for number. Before the switch existed,
+// only GOOS ios had the policy, so the surrogate could not run it.
 func TestIosMemoryPolicyForTestingGivesAnAndroidDeviceTheLedgerReserveAndBrake(t *testing.T) {
 	fixture := testingAuthClientShapeSpace(t)
 	target := ByteCount(32 * iosPolicyTestingMib)
@@ -28,20 +28,20 @@ func TestIosMemoryPolicyForTestingGivesAnAndroidDeviceTheLedgerReserveAndBrake(t
 	iosSettings.DisableLogging = true
 	settings := defaultDeviceLocalSettingsWithMemoryTargetForPlatformPolicy(target, "android", true)
 	settings.DisableLogging = true
-	if settings.DialMemoryByteCount <= 0 || settings.RuntimeReserveByteCount <= 0 || !settings.memoryBrake.enabled() ||
-		settings.DialMemoryByteCount != iosSettings.DialMemoryByteCount ||
+	if deviceConnectLedgerByteCount(settings) <= 0 || settings.RuntimeReserveByteCount <= 0 || !settings.memoryBrake.enabled() ||
+		deviceConnectLedgerByteCount(settings) != deviceConnectLedgerByteCount(iosSettings) ||
 		settings.RuntimeReserveByteCount != iosSettings.RuntimeReserveByteCount ||
 		settings.memoryBrake.EngageByteCount != iosSettings.memoryBrake.EngageByteCount ||
 		settings.memoryBrake.ReleaseByteCount != iosSettings.memoryBrake.ReleaseByteCount {
 		t.Fatalf("android with the testing switch: dial ledger %d, runtime reserve %d, brake %+v; want the iOS policy's %d, %d and %+v",
-			settings.DialMemoryByteCount, settings.RuntimeReserveByteCount, settings.memoryBrake,
-			iosSettings.DialMemoryByteCount, iosSettings.RuntimeReserveByteCount, iosSettings.memoryBrake)
+			deviceConnectLedgerByteCount(settings), settings.RuntimeReserveByteCount, settings.memoryBrake,
+			deviceConnectLedgerByteCount(iosSettings), iosSettings.RuntimeReserveByteCount, iosSettings.memoryBrake)
 	}
 	device := newSettingsOwnershipDevice(t, fixture, settings, true)
 
 	dial := device.transferMemory.dialBudget()
-	if dial == nil || dial.TotalByteCount() != ByteCount(iosSettings.DialMemoryByteCount) {
-		t.Fatalf("the android device built no connect ledger of the iOS policy's %d (%v)", iosSettings.DialMemoryByteCount, dial)
+	if dial == nil || dial.TotalByteCount() != deviceConnectLedgerByteCount(iosSettings) {
+		t.Fatalf("the android device built no connect ledger of the iOS policy's %d (%v)", deviceConnectLedgerByteCount(iosSettings), dial)
 	}
 	reserve := deviceRuntimeReserveByteCount(device.settings)
 	ledger := runtimeReserveTestLedgerByteCount(device)
@@ -95,9 +95,10 @@ func TestIosMemoryPolicyForTestingGivesAnAndroidDeviceTheLedgerReserveAndBrake(t
 	}
 }
 
-// Without the switch an Android device keeps Android's policy: no connect
-// ledger, no runtime reserve, no brake, at the surrogate's 32 MiB, Android's
-// 64 MiB and the default. The switch changes no other platform: iOS has the
+// Without the switch an Android device keeps Android's policy: no runtime
+// reserve and no steady brake, at the surrogate's 32 MiB, Android's 64 MiB and
+// the default; its connect ledger is every platform's, a sixteenth of its
+// target out of the root. The switch changes no other platform: iOS has the
 // policy either way, and the desktops never take it, so on this host the
 // public constructors' defaults are the same with the switch on.
 func TestIosMemoryPolicyForTestingIsOffByDefaultAndOnlyForAndroid(t *testing.T) {
@@ -105,7 +106,7 @@ func TestIosMemoryPolicyForTestingIsOffByDefaultAndOnlyForAndroid(t *testing.T) 
 	for _, target := range []ByteCount{0, 32 * iosPolicyTestingMib, 64 * iosPolicyTestingMib} {
 		settings := defaultDeviceLocalSettingsWithMemoryTargetForPlatformPolicy(target, "android", false)
 		if settings.DialMemoryByteCount != 0 || settings.RuntimeReserveByteCount != 0 || settings.memoryBrake.enabled() {
-			t.Errorf("android at %d without the switch: dial ledger %d, runtime reserve %d, brake enabled %t",
+			t.Errorf("android at %d without the switch: dial ledger setting %d, runtime reserve %d, brake enabled %t",
 				target, settings.DialMemoryByteCount, settings.RuntimeReserveByteCount, settings.memoryBrake.enabled())
 		}
 		if !reflect.DeepEqual(lowMemorySettingsSnapshot(settings), lowMemorySettingsSnapshot(defaultDeviceLocalSettingsWithMemoryTargetForPlatform(target, "android"))) {
@@ -118,10 +119,12 @@ func TestIosMemoryPolicyForTestingIsOffByDefaultAndOnlyForAndroid(t *testing.T) 
 	_, clientShare, _, providerShare := deviceMemoryShares(device.settings)
 	// every platform's brake has its startup window (memory_brake.go); the
 	// switch adds the steady footprint threshold
-	if device.transferMemory.dialBudget() != nil || device.memoryBrake == nil || device.memoryBrake.settings.enabled() ||
+	dial := device.transferMemory.dialBudget()
+	if dial == nil || dial.TotalByteCount() != deviceConnectLedgerByteCount(device.settings) ||
+		device.memoryBrake == nil || device.memoryBrake.settings.enabled() ||
 		deviceRuntimeReserveByteCount(device.settings) != 0 ||
-		device.transferMemory.root.TotalByteCount() != clientShare+providerShare {
-		t.Fatal("an android device without the switch built a connect ledger, a steady brake or a runtime reserve")
+		device.transferMemory.root.TotalByteCount() != clientShare+providerShare-dial.TotalByteCount() {
+		t.Fatal("an android device without the switch built a steady brake or a runtime reserve, or not every platform's connect ledger")
 	}
 
 	for _, goos := range []string{"ios", "darwin", "windows", "linux"} {

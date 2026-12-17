@@ -51,7 +51,8 @@ func TestH1ReceiveBudgetExperimentSettings(t *testing.T) {
 				min(receive.ReceiveQueueMaxByteCount, receive.ReceiveQueueBudget.TotalByteCount()) != arm.want {
 				t.Fatal("receive permission did not follow the one aggregate experimental leaf")
 			}
-			if memory.root.TotalByteCount() != client+provider || memory.client.TotalByteCount() != client+provider ||
+			// the connect ledger comes out of the root
+			if memory.root.TotalByteCount() != client+provider-memory.dialBudget().TotalByteCount() || memory.client.TotalByteCount() != client+provider ||
 				receive.ReceiveQueueBudget.Parent() != memory.client {
 				t.Fatal("receive experiment changed or escaped the shared hierarchy")
 			}

@@ -452,7 +452,7 @@ func (self *DeviceLocal) memoryReportView() memoryReportDeviceView {
 			DeviceTargetByteCount:     settings.MemoryTargetByteCount,
 			RuntimeReserveByteCount:   settings.RuntimeReserveByteCount,
 			RuntimeSoftLimitByteCount: settings.RuntimeSoftLimitByteCount,
-			DialLedgerByteCount:       settings.DialMemoryByteCount,
+			DialLedgerByteCount:       int64(deviceConnectLedgerByteCount(settings)),
 			SendSequenceByteCount:     settings.SendSequenceMemoryByteCount,
 		}
 	}

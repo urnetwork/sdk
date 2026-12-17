@@ -103,8 +103,9 @@ func TestLowMemoryProfileDefaultsAndAndroid64RemainDistinct(t *testing.T) {
 // The iOS packet tunnel's device at the 32 MiB target its extension passes
 // NewDeviceLocalWithMemoryTarget (apple TunnelDeviceMemoryTarget.iosByteCount)
 // inside the same 32 MiB Go soft limit: 32/32 (owner 2026-12-17, back from
-// 28/32), with the iOS memory policy kept (the 1-MiB dial ledger, the 14-MiB
-// runtime reserve, the footprint brake), providing off as in the MEMSTEADY
+// 28/32), with the iOS memory policy kept (the 14-MiB runtime reserve, the
+// footprint brake) and every platform's 2-MiB connect ledger (a sixteenth of
+// the target), providing off as in the MEMSTEADY
 // sessions. Every share, budget and depth the target sizes, as literal
 // receipts. The ledger is the soft limit less the reserve, 18 MiB; the
 // windows, the receive backing and its depth are the 32 MiB profile's.
@@ -117,8 +118,9 @@ func TestLowMemoryProfileIos32PacketTunnelSizing(t *testing.T) {
 		// carriers), the runtime reserve taken out of the first three: all
 		// 14 MiB of it, the target meeting the 32-MiB soft limit
 		{"dns share", 1398101},
-		// the iOS dial ledger, 1 MiB, comes out of the root
-		{"transfer root", 8039081},
+		// the connect ledger, 2 MiB, a sixteenth of the target, comes out of
+		// the root
+		{"transfer root", 6990505},
 		{"client parent, providing off", 9087657},
 		{"carrier budget", 8388608},
 		// the receive leaf: logical credit, its retained-byte backing, and the wire units
@@ -155,8 +157,9 @@ func TestLowMemoryProfileIos28PacketTunnelSizing(t *testing.T) {
 		// carriers), the runtime reserve taken out of the first three: 14 MiB
 		// against the 32-MiB soft limit, 10 of them from the 28-MiB target
 		{"dns share", 1537910},
-		// the iOS dial ledger, 1 MiB, comes out of the root
-		{"transfer root", 8947846},
+		// the connect ledger, 1.75 MiB, a sixteenth of the target, comes out
+		// of the root
+		{"transfer root", 8161414},
 		{"client parent, providing off", 9996422},
 		{"carrier budget", 7340032},
 		// the receive leaf: logical credit, its retained-byte backing, and the wire units

@@ -44,8 +44,8 @@ func TestMemoryBoundScratchTransportIosCarrierProfileIsTheMeasuredOne(t *testing
 	// the values connect's memoryBoundScratchTransportIosSettings builds and
 	// checks
 	const kib = 1024
-	if total := carrier.DialMemoryBudget.TotalByteCount(); total != 1024*kib {
-		t.Errorf("dial ledger %d, the scratch bounds measure 1 MiB", total)
+	if total := carrier.DialMemoryBudget.TotalByteCount(); total != 2048*kib {
+		t.Errorf("dial ledger %d, the scratch bounds measure 2 MiB", total)
 	}
 	if stats := carrier.PlatformTransportBudget.Stats(); stats.TotalByteCount != 8*1024*kib {
 		t.Errorf("carrier budget %+v, the scratch bounds measure 8 MiB", stats)
