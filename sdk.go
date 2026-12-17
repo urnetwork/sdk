@@ -583,51 +583,10 @@ func applyPersistedControlIpFamilyPolicy(localState *LocalState, log connect.Log
 	return clampIpFamilyPolicy(policy), true
 }
 
-// memory target ratio: how SetMemoryLimit divides the process budget into
-// the global message pool bounds, in parts of `memoryTargetRatioParts`. at
-// the reference 34 MB budget this lands on 12 MB packet pool / 2 MB large
-// object pools. Pool retention is live heap against the go soft memory
-// limit, so oversized pool caps squeeze the collector into assist mode near
-// the limit (measured as an ios throughput regression at 22 MB of caps) —
-// the caps only need to cover the in-flight high-water. The remaining 20
-// parts are the reference per-device 20 MB memory target: DNS 2, one shared
-// 13-part transfer/topology root with overlapping client/provider/NAT
-// children, and platform carriers 5. Each device's target is set
-// explicitly where the device is created (see
-// DeviceLocalSettings.MemoryTargetByteCount and
-// NewDeviceLocalWithMemoryTarget), not by this call.
-const (
-	memoryTargetRatioPacketPool      = 12
-	memoryTargetRatioLargeObjectPool = 2
-	memoryTargetRatioParts           = 34
-)
-
-// Derives free-list capacities from the process limit while applying the
-// tighter mobile returned-buffer ceiling. Servers retain the historical
-// proportional sizing; live/in-flight allocations are not governed here.
-func messagePoolMemoryTargetsForPlatform(
-	limit int64,
-	mobile bool,
-) (packetPoolByteCount int64, largeObjectPoolByteCount int64) {
-	packetPoolByteCount = limit * memoryTargetRatioPacketPool / memoryTargetRatioParts
-	largeObjectPoolByteCount = limit * memoryTargetRatioLargeObjectPool / memoryTargetRatioParts
-	if mobile {
-		packetPoolByteCount = min(
-			packetPoolByteCount,
-			int64(mobilePacketPoolCapacityByteCount),
-		)
-		largeObjectPoolByteCount = min(
-			largeObjectPoolByteCount,
-			int64(mobileLargeObjectPoolCapacityByteCount),
-		)
-	}
-	return
-}
-
 // SetMemoryLimit tunes the sdk to a process memory budget. the app-facing
 // process-level knob:
-//   - bounds the global message pool free lists by ratio (packet pool 12 :
-//     large object pools 2, of 34 parts) via SetMessagePoolMemoryTargets
+//   - bounds the global message pool free lists to a sixteenth of the budget,
+//     the same rule on every platform (setMessagePoolsForMemoryLimit)
 //   - scales the remaining memory-dominant connect defaults (receive
 //     windows, socket buffers, cache bounds) for objects constructed after
 //     this call
@@ -637,11 +596,9 @@ func messagePoolMemoryTargetsForPlatform(
 // memory: each DeviceLocal's target is passed explicitly where the device
 // is created, so a multi-device process bounds every device independently.
 func SetMemoryLimit(limit int64) {
-	packetPoolByteCount, largeObjectPoolByteCount :=
-		messagePoolMemoryTargetsForPlatform(limit, mobileRuntime())
-	SetMessagePoolMemoryTargets(packetPoolByteCount, largeObjectPoolByteCount)
+	setMessagePoolsForMemoryLimit(limit)
 	// Pre-warm a bounded part of the packet class so the first traffic burst
-	// skips the cold allocation storm. Mobile retains 512 KiB; desktop/server
+	// skips the cold allocation storm. Mobile retains 256 KiB; desktop/server
 	// preserve the historical 1 MiB.
 	// Startup only — the pressure path (FreeMemory) deliberately leaves pools
 	// cold.
@@ -653,6 +610,33 @@ func SetMemoryLimit(limit int64) {
 	connect.SetMemoryBudget(limit)
 	debug.SetMemoryLimit(limit)
 	startMobileIdleMemoryTrimmer()
+}
+
+// The message pools' part of the process budget, and what SetMemoryLimit
+// sizes them to: their free lists together retain at most a sixteenth of the
+// limit (connect ResizeMessagePoolsForMemoryBudget), 2 MiB at the iOS packet
+// tunnel's 32 MiB, 4 MiB at Android's 64 MiB and 24 MiB at the macOS
+// tunnel's 384 MiB, split among the size classes by what the transfer path
+// takes in a start's burst. The same rule on every platform: the budget is the
+// only difference.
+//
+// Pool retention is live heap the go soft limit counts, and no device ledger
+// charges it: the startup brake counts it as untracked memory against its
+// headroom (memory_brake_headroom.go), and the rest of the limit backs the
+// device targets, each set where its device is created (see
+// DeviceLocalSettings.MemoryTargetByteCount and NewDeviceLocalWithMemoryTarget).
+// The caps only need to cover the in-flight high-water: oversized caps squeeze
+// the collector into assist mode near the limit (measured as an ios throughput
+// regression at 22 MB of caps), and undersized ones drop every root a burst
+// returns past them. Until 2026-12-17 the generic split gave the pools 14 of 34
+// parts of the limit (41%) and mobile capped them at 256 KiB of packet classes
+// and 512 KiB of large classes, which the 4- and 8-KiB floors took whole: at
+// 32/32 the 12-KiB class kept no free list, so each coalesced 8-frame Pack
+// received dropped a fresh 12-KiB root (sdk memory_bound_scratch_transfer_test.go).
+//
+// Returns the bytes the pools may retain.
+func setMessagePoolsForMemoryLimit(limit int64) ByteCount {
+	return connect.ResizeMessagePoolsForMemoryBudget(ByteCount(limit))
 }
 
 // SetMessagePoolMemoryTargets bounds the global message pool free lists:

@@ -9,12 +9,12 @@ package sdk
 // The pools cap what their free lists retain, never what consumers hold
 // ("there is no in-flight cap here", connect message_pool.go): the device
 // ledgers bound live owners (memory_bound_device_ledger_test.go). So the bound
-// here is the retained bytes, against the capacity the limit derives, and the
-// outstanding count returning to where it was once every buffer is back.
+// here is the retained bytes, against the share of the limit the pools may
+// retain (setMessagePoolsForMemoryLimit, a sixteenth), and the outstanding
+// count returning to where it was once every buffer is back.
 //
-// TestMessagePoolMemoryTargetsCapOnlyMobileReturnedBuffers pins the mobile
-// and desktop targets themselves; connect's TestResizeMessagePoolsSplitsBudget
-// and TestTrimMessagePoolsToWarmPreservesCapacity pin the split and the trim.
+// connect's TestResizeMessagePoolsForMemoryBudgetSplitsTheShare pins the
+// split, and TestTrimMessagePoolsToWarmPreservesCapacity the trim.
 
 import (
 	"runtime/debug"
@@ -24,11 +24,6 @@ import (
 )
 
 const memoryBoundPoolMib = 1024 * 1024
-
-// The bytes every class may retain whatever the targets: the packet classes'
-// 256-KiB floor and the 256-KiB floors of the 4- and 8-KiB classes (connect
-// packetPoolFloorByteCount, largeObjectPoolFloorByteCount).
-const memoryBoundPoolFloorByteCount = ByteCount(3 * 256 * 1024)
 
 // Puts back what SetMemoryLimit changed for the process.
 func memoryBoundPoolRestore(t *testing.T) {
@@ -57,7 +52,8 @@ func memoryBoundPoolClasses(t *testing.T) (capacityByteCount ByteCount, retained
 // SetMemoryLimit warms the packet classes once: on this host the historical
 // 1-MiB reuse set, which a repeated call (an app that sets its limit on every
 // start of its tunnel) tops up to and never past. 64 calls retain what one
-// does. The mobile branch warms its 256-KiB set the same way.
+// does, inside the limit's share. The mobile branch warms its 256-KiB set the
+// same way.
 func TestMemoryBoundMessagePoolSetMemoryLimitWarmsOnce(t *testing.T) {
 	if runIsolatedLoadTest(t) {
 		return
@@ -91,19 +87,15 @@ func TestMemoryBoundMessagePoolSetMemoryLimitWarmsOnce(t *testing.T) {
 				calls, stats.PacketRetainedByteCount, stats.LargeObjectRetainedByteCount, first.PacketRetainedByteCount)
 		}
 		capacityByteCount, _ := memoryBoundPoolClasses(t)
-		packetTarget, largeTarget := messagePoolMemoryTargetsForPlatform(limit, mobileRuntime())
-		if ByteCount(packetTarget+largeTarget)+memoryBoundPoolFloorByteCount < capacityByteCount {
-			t.Fatalf("after %d calls the classes may retain %d, past the limit's targets %d + %d and the floors",
-				calls, capacityByteCount, packetTarget, largeTarget)
+		if share := connect.MessagePoolMemoryBudgetShareByteCount(limit); share < capacityByteCount {
+			t.Fatalf("after %d calls the classes may retain %d, past the limit's %d share", calls, capacityByteCount, share)
 		}
 	}
 	t.Logf("%d SetMemoryLimit(%d) calls: %d packet bytes warm, the classes capped at %d",
 		calls, limit, first.PacketRetainedByteCount, first.CapacityByteCount)
 
-	// the mobile branch's warm, on the mobile targets it selects first: the
-	// 256-KiB reuse set inside the 256-KiB packet cap, however often
-	packetTarget, largeTarget := messagePoolMemoryTargetsForPlatform(limit, true)
-	SetMessagePoolMemoryTargets(packetTarget, largeTarget)
+	// the mobile branch's warm, in the classes the same limit sizes on every
+	// platform: the 256-KiB reuse set, however often
 	connect.ClearMessagePools()
 	for range 64 {
 		connect.WarmMessagePoolsTo(mobilePacketPoolWarmByteCount)
@@ -116,42 +108,49 @@ func TestMemoryBoundMessagePoolSetMemoryLimitWarmsOnce(t *testing.T) {
 }
 
 // A burst far past the free lists' capacity leaves at most that capacity
-// retained once every buffer is back, at the mobile targets the iOS
-// extension's 32-MiB limit selects (256 KiB of packets, 512 KiB of large
-// objects) and at the desktop targets of an 8-MiB limit. Each burst holds 1, 2
-// and 4 times every class's capacity at once (64 buffers at least, for a class
-// that may retain none); what is retained after each is the same, every
-// class's capacity, and the outstanding count returns to where it was.
+// retained once every buffer is back, and the capacity is inside the limit's
+// share, a sixteenth: at the iOS packet tunnel's 32-MiB limit (2 MiB), at 8
+// MiB and at Android's 64 MiB, the same rule on every platform. Each class's
+// capacity follows the limit: 64 MiB gives each twice 32 MiB's and 8 MiB a
+// quarter (a buffer of rounding either way, and the one buffer a shard every
+// class keeps). Each burst holds 1, 2 and 4 times every class's capacity at
+// once (rounded up to whole rounds of its four shards); what is retained after
+// each is the same, every class's capacity, the rest of the burst is dropped
+// for the collector, and the outstanding count returns to where it was.
 func TestMemoryBoundMessagePoolBurstRetainsAtMostTheCapacity(t *testing.T) {
 	if runIsolatedLoadTest(t) {
 		return
 	}
 	memoryBoundPoolRestore(t)
-	for _, c := range []struct {
-		mobile bool
-		limit  int64
-	}{
-		{mobile: true, limit: 32 * memoryBoundPoolMib},
-		{mobile: false, limit: 8 * memoryBoundPoolMib},
-	} {
-		packetTarget, largeTarget := messagePoolMemoryTargetsForPlatform(c.limit, c.mobile)
-		SetMessagePoolMemoryTargets(packetTarget, largeTarget)
+	classCapacities := map[int64]map[int]int{}
+	for _, limit := range []int64{32 * memoryBoundPoolMib, 8 * memoryBoundPoolMib, 64 * memoryBoundPoolMib} {
+		sizedByteCount := setMessagePoolsForMemoryLimit(limit)
 		connect.ClearMessagePools()
 		capacityByteCount, _ := memoryBoundPoolClasses(t)
-		if ByteCount(packetTarget+largeTarget)+memoryBoundPoolFloorByteCount < capacityByteCount {
-			t.Fatalf("mobile %t at %d: the classes may retain %d, past the targets %d + %d and the floors",
-				c.mobile, c.limit, capacityByteCount, packetTarget, largeTarget)
+		share := connect.MessagePoolMemoryBudgetShareByteCount(limit)
+		if capacityByteCount != sizedByteCount || share < capacityByteCount {
+			t.Fatalf("at %d the classes may retain %d (sized %d), past the limit's %d share", limit, capacityByteCount, sizedByteCount, share)
 		}
 		classes := connect.GetMessagePoolClassStats()
+		classCapacities[limit] = map[int]int{}
+		for _, class := range classes {
+			if class.Capacity < 4 {
+				t.Fatalf("at %d the %d-byte class keeps %d buffers, fewer than one a shard", limit, class.Size, class.Capacity)
+			}
+			classCapacities[limit][class.Size] = class.Capacity
+		}
 
 		var retainedAfter []ByteCount
 		heldMax := 0
 		for _, factor := range []int{1, 2, 4} {
 			takenBefore, returnedBefore, _ := connect.MessagePoolCounts()
+			droppedBefore := connect.GetMessagePoolAggregateStats().Dropped
 			outstandingBefore := connect.MessagePoolPacketOutstandingCount()
+			// a whole number of rounds over the four shards, so each shard
+			// is filled whatever shard the takes start on
 			held := [][]byte{}
 			for _, class := range classes {
-				for range factor * max(class.Capacity, 64) {
+				for range factor * ((class.Capacity + 3) / 4 * 4) {
 					held = append(held, connect.MessagePoolGet(class.Size))
 				}
 			}
@@ -159,25 +158,39 @@ func TestMemoryBoundMessagePoolBurstRetainsAtMostTheCapacity(t *testing.T) {
 			for _, buffer := range held {
 				connect.MessagePoolReturn(buffer)
 			}
-			held = nil
 			takenAfter, returnedAfter, _ := connect.MessagePoolCounts()
 			if takenAfter-takenBefore != returnedAfter-returnedBefore ||
 				connect.MessagePoolPacketOutstandingCount() != outstandingBefore {
-				t.Fatalf("mobile %t, %dx burst: %d taken, %d returned, %d packets outstanding (before %d)", c.mobile, factor,
+				t.Fatalf("at %d, %dx burst: %d taken, %d returned, %d packets outstanding (before %d)", limit, factor,
 					takenAfter-takenBefore, returnedAfter-returnedBefore, connect.MessagePoolPacketOutstandingCount(), outstandingBefore)
 			}
 			capacityAfter, retained := memoryBoundPoolClasses(t)
 			if capacityAfter != capacityByteCount || capacityByteCount < retained {
-				t.Fatalf("mobile %t, %dx burst: %d retained in a capacity of %d (was %d)", c.mobile, factor, retained, capacityAfter, capacityByteCount)
+				t.Fatalf("at %d, %dx burst: %d retained in a capacity of %d (was %d)", limit, factor, retained, capacityAfter, capacityByteCount)
+			}
+			heldCapacityCount := 0
+			for _, class := range classes {
+				heldCapacityCount += class.Capacity
+			}
+			if dropped := connect.GetMessagePoolAggregateStats().Dropped - droppedBefore; dropped != uint64(len(held)-heldCapacityCount) {
+				t.Fatalf("at %d, %dx burst of %d buffers into %d of capacity dropped %d", limit, factor, len(held), heldCapacityCount, dropped)
 			}
 			retainedAfter = append(retainedAfter, retained)
 		}
 		for _, retained := range retainedAfter {
 			if retained != capacityByteCount {
-				t.Fatalf("mobile %t: the bursts retained %v, want each to leave exactly the %d capacity", c.mobile, retainedAfter, capacityByteCount)
+				t.Fatalf("at %d: the bursts retained %v, want each to leave exactly the %d capacity", limit, retainedAfter, capacityByteCount)
 			}
 		}
-		t.Logf("mobile %t at %d: bursts of up to %d buffers at once retain %v of a %d capacity",
-			c.mobile, c.limit, heldMax, retainedAfter, capacityByteCount)
+		t.Logf("at %d: bursts of up to %d buffers at once retain %v of a %d capacity (share %d), classes %v",
+			limit, heldMax, retainedAfter, capacityByteCount, share, classCapacities[limit])
+	}
+	for size, capacity := range classCapacities[32*memoryBoundPoolMib] {
+		if double := classCapacities[64*memoryBoundPoolMib][size]; double < 2*capacity-1 || 2*capacity+1 < double {
+			t.Errorf("the %d-byte class keeps %d at 32 MiB and %d at 64 MiB, not twice", size, capacity, double)
+		}
+		if quarter := classCapacities[8*memoryBoundPoolMib][size]; quarter < capacity/4-1 || max(4, capacity/4+1) < quarter {
+			t.Errorf("the %d-byte class keeps %d at 32 MiB and %d at 8 MiB, not a quarter", size, capacity, quarter)
+		}
 	}
 }

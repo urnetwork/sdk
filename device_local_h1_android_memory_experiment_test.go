@@ -41,9 +41,9 @@ func TestAndroidH1MemoryExperimentPolicy(t *testing.T) {
 				t.Fatal("invalid declared arm")
 			}
 			connect.SetMemoryBudget(arm.SizingMiB << 20)
-			packet, large := messagePoolMemoryTargetsForPlatform(arm.SizingMiB<<20, true)
-			if packet != 256<<10 || large != 512<<10 || gcPercentForPlatform("android") != 25 {
-				t.Fatal("experiment changed the fixed mobile returned-pool or GC policy")
+			if connect.MessagePoolMemoryBudgetShareByteCount(arm.SizingMiB<<20) != arm.SizingMiB<<20/16 ||
+				gcPercentForPlatform("android") != 25 {
+				t.Fatal("experiment changed the budget's returned-pool share or the GC policy")
 			}
 			device, _ := transferMemoryTestDevice(t, 28<<20)
 			receive := device.settings.ReceiveBufferSettings
