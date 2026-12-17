@@ -35,12 +35,13 @@ func (self *SidecarModels) Picker(task string, showAll bool) (string, error) {
 		var listing *sidecar.InferModelsListing
 		if remote != nil {
 			network := sidecarSupportNetwork(remote)
+			generation := remote.generation()
 			params := &sidecarControlPickerParams{Network: network, InferModelsFilter: filter}
 			data, err := self.remoteJson(remote, sidecarControlMethodModelsList, params, false)
 			if err != nil {
 				return "", err
 			}
-			if network != sidecarSupportNetwork(remote) {
+			if network != sidecarSupportNetwork(remote) || generation != remote.generation() {
 				return "", errors.New("the model host changed")
 			}
 			listing = &sidecar.InferModelsListing{}
@@ -87,6 +88,16 @@ func (self *SidecarModels) ResetPicks(confirmed bool) error {
 	if !confirmed {
 		return sidecar.ErrHarnessPersonOnly
 	}
+	_, remote, err := self.backend()
+	if err != nil {
+		return err
+	}
+	var network string
+	var generation int64
+	if remote != nil {
+		network = sidecarSupportNetwork(remote)
+		generation = remote.generation()
+	}
 	changes := map[string]string{}
 	for _, task := range picker.Tasks() {
 		data, err := self.Picker(string(task), false)
@@ -99,10 +110,27 @@ func (self *SidecarModels) ResetPicks(confirmed bool) error {
 		}
 		changes[string(task)] = ""
 		if len(view.Recommendations) > 0 {
-			changes[string(task)] = view.Recommendations[0]
+			row := view.Entry(view.Recommendations[0])
+			if row == nil || row.Disabled != "" || !row.Tag.Recommended {
+				return errSidecarModelsRequest
+			}
+			changes[string(task)] = row.Id
 		}
 	}
-	data, err := json.Marshal(&sidecar.InferModelsChange{Picks: changes, AcknowledgePair: true})
+	change := &sidecar.InferModelsChange{Picks: changes, AcknowledgePair: true}
+	if remote != nil {
+		if network != sidecarSupportNetwork(remote) || generation != remote.generation() {
+			return errSidecarModelsRequest
+		}
+		// Bind the whole reset to the host that furnished all seven views.
+		params := &sidecarControlModelsSetParams{Network: network, InferModelsChange: change}
+		if _, err := self.remoteJson(remote, sidecarControlMethodModelsSet, params, true); err != nil {
+			return err
+		}
+		self.changed()
+		return nil
+	}
+	data, err := json.Marshal(change)
 	if err != nil {
 		return err
 	}

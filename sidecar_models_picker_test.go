@@ -3,6 +3,7 @@
 package sdk
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -47,5 +48,54 @@ func TestModelsPicker(t *testing.T) {
 	if len(calls) != 1 || !calls[0].confirmed || json.Unmarshal(calls[0].params, &request) != nil ||
 		request.Picks["files"] != view.Rows[0].Id || len(request.Picks) != 1 {
 		t.Fatalf("unexpected settings writes %+v", calls)
+	}
+}
+
+// The same paired network can reconnect during a read. Its old answer
+// must never become one of a later connection's saved task choices.
+type pickerRebound struct {
+	*testModelsDaemon
+	version int64
+}
+
+func (self *pickerRebound) generation() int64 { return self.version }
+
+func (self *pickerRebound) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	self.version++
+	return self.testModelsDaemon.call(ctx, method, params, confirmed, result)
+}
+
+// Seven host-provided choices become one confirmed write. A host change in
+// the middle invalidates every row and sends no partially rebuilt key.
+func TestModelsPickerReset(t *testing.T) {
+	script := []any{}
+	for _, task := range picker.Tasks() {
+		listing := testModelsListing()
+		view, err := sidecar.BuildInferPicker(listing, nil, task, false, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if task != picker.Ops {
+			view.Recommendations = []string{view.Rows[0].Id}
+			view.Rows[0].Tag.Recommended = true
+		}
+		listing.Picker = view
+		script = append(script, listing)
+	}
+	daemon := newTestModelsDaemon(map[string][]any{sidecarControlMethodModelsList: script})
+	models := testModelsRemote(t, daemon)
+	if err := models.ResetPicks(true); err != nil {
+		t.Fatal(err)
+	}
+	calls := daemon.taken(sidecarControlMethodModelsSet)
+	var sent sidecarControlModelsSetParams
+	if len(calls) != 1 || !calls[0].confirmed || json.Unmarshal(calls[0].params, &sent) != nil || sent.Network != daemon.network() || sent.InferModelsChange == nil || len(sent.Picks) != len(picker.Tasks()) || sent.Picks["ops"] != "" || sent.Picks["files"] != "local-gemma-4-e2b-off" {
+		t.Fatalf("wrong reset %+v", calls)
+	}
+	changed := &pickerRebound{testModelsDaemon: newTestModelsDaemon(map[string][]any{sidecarControlMethodModelsList: script})}
+	other := newSidecarModels(&sidecarComputeArgs{remote: changed})
+	t.Cleanup(other.close)
+	if err := other.ResetPicks(true); err == nil || len(changed.taken(sidecarControlMethodModelsSet)) != 0 {
+		t.Fatal("reset crossed a host reconnection")
 	}
 }
