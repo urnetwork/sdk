@@ -25,7 +25,8 @@ func TestSidecarComputeTierPurchaseRights(t *testing.T) {
 		{buy: true, open: true, store: "google_play", reason: "manage_in_store"},
 		{buy: true, open: true},
 	} {
-		tiers := &sidecar.ComputeTiers{SalesOpen: test.open, MayBuy: test.buy, PriceList: json.RawMessage(`{}`)}
+		network := sidecar.NewId()
+		tiers := &sidecar.ComputeTiers{NetworkId: &network, NetworkPlan: "community", Plans: []*sidecar.ComputePlan{{Plan: "pro", Tier: "pro", MonthNanoUsd: 29_990_000_000}}, SalesOpen: test.open, MayBuy: test.buy, PriceList: json.RawMessage(`{}`)}
 		if test.store != "" {
 			tiers.Period = &sidecar.ComputePeriod{Market: test.store, Tier: "mini"}
 		}
@@ -34,13 +35,27 @@ func TestSidecarComputeTierPurchaseRights(t *testing.T) {
 			sidecarControlMethodComputeCheckout: &sidecar.ComputeCheckout{Url: "https://checkout.example/plan"},
 		})
 		client := newSidecarCompute(&sidecarComputeArgs{remote: daemon})
+		if _, err := client.Tiers(); err != nil {
+			t.Fatal(err)
+		}
 		url, err := client.Subscribe("pro")
 		if test.reason != "" {
-			if err == nil || !strings.Contains(err.Error(), test.reason) || len(daemon.taken()) != 1 {
+			if err == nil || !strings.Contains(err.Error(), test.reason) || len(daemon.taken()) != 2 {
 				t.Fatalf("incorrect purchase decision %+v %v", test, err)
 			}
 		} else if err != nil || url != "https://checkout.example/plan" {
 			t.Fatalf("checkout %q %v", url, err)
+		} else {
+			calls := daemon.taken()
+			var sent struct {
+				Review *sidecar.ComputeTierReview `json:"review"`
+			}
+			if len(calls) != 3 || !calls[2].confirmed || json.Unmarshal(calls[2].params, &sent) != nil || sent.Review == nil || sent.Review.NetworkId != network || sent.Review.Tier != sidecar.ComputeTierPro || sent.Review.MonthNanoUsd != 29_990_000_000 {
+				t.Fatal("subscription did not send the confirmed display price on this network")
+			}
+			if _, err := client.Checkout(`{"tier":2}`); err == nil || len(daemon.taken()) != 3 {
+				t.Fatal("unreviewed tier bypassed Subscribe")
+			}
 		}
 	}
 }
@@ -88,5 +103,65 @@ func TestSidecarComputeStorageEstimate(t *testing.T) {
 	estimate := &sidecar.ComputeStorageEstimate{}
 	if err != nil || json.Unmarshal([]byte(word), estimate) != nil || estimate.ByteCount != 40_000_000_000 || estimate.RetentionNanoUsd != 1_972_602_740 || estimate.MonthNanoUsd != 2_000_000_000 {
 		t.Fatalf("40 GB: %q, %v", word, err)
+	}
+}
+
+// QD-1983. A confirmed subscription cannot move to another network,
+// use a changed price or run twice on a repeated Continue.
+func TestSidecarComputeTierReviewRequired(t *testing.T) {
+	network := sidecar.NewId()
+	plan := &sidecar.ComputePlan{Plan: "mini", Tier: "mini", MonthNanoUsd: 14_990_000_000}
+	tiers := &sidecar.ComputeTiers{
+		NetworkId: &network, SalesOpen: true, MayBuy: true, NetworkPlan: "community",
+		PriceList: json.RawMessage(`{}`), Plans: []*sidecar.ComputePlan{plan},
+	}
+	daemon := newTestComputeDaemon(map[string]any{
+		sidecarControlMethodComputeTiers:    tiers,
+		sidecarControlMethodComputeCheckout: &sidecar.ComputeCheckout{Changed: true},
+	})
+	client := newSidecarCompute(&sidecarComputeArgs{remote: daemon})
+	read := func() {
+		t.Helper()
+		if _, err := client.Tiers(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refuse := func() {
+		t.Helper()
+		if _, err := client.Subscribe(plan.Tier); err == nil {
+			t.Fatal("unreviewed subscription went through")
+		}
+	}
+	refuse()
+	read()
+	plan.MonthNanoUsd++
+	refuse()
+	read()
+	network = sidecar.NewId()
+	refuse()
+	read()
+	tiers.Period = &sidecar.ComputePeriod{Market: "stripe", Tier: "pro", State: "active"}
+	refuse()
+	read()
+	results := make(chan error, 2)
+	for range 2 {
+		go func() {
+			_, err := client.Subscribe(plan.Tier)
+			results <- err
+		}()
+	}
+	first, second := <-results, <-results
+	if (first == nil) == (second == nil) {
+		t.Fatalf("wanted one subscription, got %v, %v", first, second)
+	}
+	refuse()
+	checkouts := 0
+	for _, call := range daemon.taken() {
+		if call.method == sidecarControlMethodComputeCheckout {
+			checkouts++
+		}
+	}
+	if checkouts != 1 {
+		t.Fatalf("subscription sent %d times", checkouts)
 	}
 }
