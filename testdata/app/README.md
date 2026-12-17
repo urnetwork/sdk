@@ -91,9 +91,9 @@
 | `calendar/links-for-member-refused.json` | `Sidecar.Calendar().LinksForMember("<member>")` | The native member-bound read without an admission: the refusal with its code, no error. |
 | `calendar/list.json` | `Sidecar.Calendar().List({"start":"2026-12-15","end":"2026-12-22","calendar":"personal"})` | A week of one calendar with one event. |
 | `calendar/list-refused-no-link.json` | `Sidecar.Calendar().List({"start":"2026-12-15","end":"2026-12-22"})` | No calendar linked: the refusal with its code, no error. |
-| `compute/balance.json` | `Sidecar.Compute().Balance()` | An active account's balance, held credit apart, a threshold top-up on and the monthly plan off, the indexer's days left, where the person may not buy and sales are open. |
+| `compute/balance.json` | `Sidecar.Compute().Balance()` | An active account's balance, held credit apart, its separate storage and enclave reserves and the date credits expire, the indexer's days left, where the person may not buy and sales are open. |
 | `compute/balance-refused.json` | `Sidecar.Compute().Balance()` | The api refused with a code: the refusal with its code and wait, no error. |
-| `compute/packs-not-buyable.json` | `Sidecar.Compute().Packs("google_play")` | No products, with may_buy and sales_open saying why. |
+| `compute/tiers-member.json` | `Sidecar.Compute().Tiers()` | All six plans and credit ranges for a member who can request a plan and cannot buy one. |
 | `compute/terms.json` | `Sidecar.Compute().Terms()` | The web search clause published at version 3 and accepted at version 2 by one member. |
 | `compute/spend-by-member.json` | `Sidecar.Compute().Spend({"by":"member"})` | The spend view by member over a three-day window: an inference line with its member's row named and a search line with a refund, the holds apart, the window's bounds and the services without charge. |
 | `compute/charges.json` | `Sidecar.Compute().Charges({"cursor":"page-2"})` | A page of an agent's inference charge and a search charge, each id named, and the next page's cursor. |
