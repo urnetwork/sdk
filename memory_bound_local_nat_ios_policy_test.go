@@ -589,6 +589,10 @@ func TestMemoryBoundIosDeviceLocalNatMultiClientLocalRouteStaysInTheDeviceLedger
 		return &testingDnsOwnerGenerator{}
 	}
 	settings.LocalDialContextSettings = &connect.DialContextSettings{DialContext: upstreams.dial}
+	// the flows go past the nat's caps one barrier at a time, faster than the
+	// flow opener rate admits them (device_local_flow_opener.go); this test is
+	// of the ledger the nat charges, not of the admission before it
+	settings.flowOpenerRate = nil
 	device, err := newDeviceLocalWithOverridesForPlatform(
 		fixture.networkSpace, fixture.initialJwt, "ios-local-nat", "test", "0",
 		fixture.instanceId, settings, connect.NewId(), true,
