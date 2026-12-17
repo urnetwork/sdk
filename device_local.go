@@ -827,11 +827,11 @@ type DeviceLocalSettings struct {
 	// settings and the c abi json do not change.
 	lowMemoryLimitedWindowSizeMax int
 	// The limited window's fraction of the largest normal window under the
-	// low-memory policy at or below LowMemoryDeviceTargetByteCount: iOS's
-	// 28-MiB packet tunnel and the hosted proxies' 32-MiB target. Connect's
+	// low-memory policy at or below LowMemoryDeviceTargetByteCount: the iOS
+	// packet tunnel's and the hosted proxies' 32-MiB target. Connect's
 	// default is 1, the normal window's size (server FP2-PROTOCOL.md D8,
 	// 2026-11-13); this tier keeps 0.5, 2 limited clients beside a quality
-	// window of 4 at 28 MiB or 5 at 32 MiB, until the owner decides (hold of
+	// window of 5 at 32 MiB, until the owner decides (hold of
 	// 2026-11-13). At 32/32 MiB its iOS extension ran its Go heap at the
 	// soft limit and 35-40 MiB of phys_footprint with 8 window clients, under
 	// frequent memory-pressure frees, and the full size would have made 11. A

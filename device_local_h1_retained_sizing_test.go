@@ -26,8 +26,9 @@ func privateH1RetainedSizingRows() []privateH1RetainedSizingRow {
 		{target: 64 << 20, root: 43620760, client: 30198988, provider: 13421772,
 			rxOff: 15267266, rxOn: 14680064, logicalOff: 4362076, logicalOn: 4194304, providerRxOn: 3834792,
 			h1Count: 512, genericCount: 42, providerH1Count: 170, h1Bytes: 262144, genericBytes: 262144, logicalMax: 5592405},
-		// the iOS packet tunnel's target (owner, 2026-12-15): the 32 MiB
-		// geometry at 7/8 scale, where it had been unbacked at depth 74
+		// the iOS packet tunnel's target from 2026-12-15 to 2026-12-17 (28/32;
+		// it is 32 again, the row above): the 32 MiB geometry at 7/8 scale,
+		// where it had been unbacked at depth 74
 		{target: 28 << 20, root: 19084082, client: 13212057, provider: 5872025,
 			rxOff: 6679428, rxOn: 6422528, logicalOff: 1908408, logicalOn: 1835008, providerRxOn: 1677721,
 			h1Count: 224, genericCount: 18, providerH1Count: 74, h1Bytes: 152917, genericBytes: 152917, logicalMax: 2446677},
@@ -386,7 +387,7 @@ func TestPrivateH1RetainedSizingLowerAndLegacyProfilesRemainUnchanged(t *testing
 		count  int
 	}{
 		{name: "low24", target: 24 << 20, low: true, rx: 1635778, count: 64},
-		// one byte below the iOS packet tunnel's backed 28 MiB
+		// one byte below the backed 28 MiB
 		{name: "low28-1", target: 28<<20 - 1, low: true, rx: 1908408, count: 74},
 		{name: "desktop32", target: 32 << 20, rx: 12463074, count: 256},
 		{name: "desktop64", target: 64 << 20, rx: 24926148, count: 256},

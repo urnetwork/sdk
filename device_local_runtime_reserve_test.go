@@ -119,16 +119,17 @@ func TestRuntimeReserveIsOnByDefaultOnlyOnIos(t *testing.T) {
 	}
 }
 
-// The iOS packet tunnel's ledger and its 14-MiB runtime reserve fit the
-// 32-MiB Go soft limit at the tunnel's 28-MiB target (owner 2026-12-15,
-// 28/32): the 4 MiB between the target and the limit are the runtime's, so
-// only 10 MiB of the reserve come out of the target, and the ledger is 18 MiB:
-// dns 1.47, transfer root 8.53 beside the 1-MiB dial ledger, carriers 7 (a
-// quarter of the target). The receive backing stays on at 28, with the H1
-// depth the target sizes. At a 32-MiB target all 14 come out, for the same
-// 18-MiB ledger. Before, the reserve was 12 MiB taken whole from the target
-// and held to half the shares: at 28 a 17.5-MiB ledger, at 32 a 20-MiB one
-// that with the runtime's 14 passed the soft limit.
+// The iOS packet tunnel's ledger and its 14-MiB runtime reserve fit the 32-MiB
+// Go soft limit at the tunnel's 32-MiB target (32/32, owner 2026-12-17) and at
+// the 28-MiB target it had from 2026-12-15 (28/32). At 32 all 14 MiB of the
+// reserve come out of the target, and the ledger is 18 MiB: dns 1.33, transfer
+// root 7.67 beside the 1-MiB dial ledger, carriers 8 (a quarter of the
+// target). At 28 the 4 MiB between the target and the limit are the runtime's,
+// so only 10 come out, for the same 18-MiB ledger: dns 1.47, root 8.53,
+// carriers 7. The receive backing stays on at both, with the H1 depth the
+// target sizes. Before, the reserve was 12 MiB taken whole from the target and
+// held to half the shares: at 28 a 17.5-MiB ledger, at 32 a 20-MiB one that
+// with the runtime's 14 passed the soft limit.
 func TestIosLedgerAndRuntimeReserveFitTheSoftLimitAt28And32(t *testing.T) {
 	fixture := testingAuthClientShapeSpace(t)
 	// a byte or two of rounding in each share
