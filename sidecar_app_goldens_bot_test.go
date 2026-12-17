@@ -351,6 +351,78 @@ func TestAppListenersRuleAndSubnetGoldens(t *testing.T) {
 	}
 }
 
+// Bridge's lan_devices (QD-1863) on both backends: the phone's local backend binds no DNS-SD view, so no row carries
+// the column; a desktop's remote backend reads ur daemon's own listeners.view over a component whose host binds
+// discovery's view, here a fixed source (the root's listeners_lan_devices_test.go holds the watch itself), and the
+// laptop's row gains the LAN devices it shares while neither this device's row nor the suspended tablet's takes any.
+// The golden is the other devices' list with the laptop's LAN devices, from the core's own types, as the subnet
+// column's is.
+func TestAppListenersLanDevicesGolden(t *testing.T) {
+	const request = `{"include_own_view":false}`
+	world := newAppGoldenListenersWorld(t)
+	localJson, err := world.wrapper().List(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(localJson, "lan_devices") {
+		t.Fatalf("the phone's local list carries lan_devices: %s", localJson)
+	}
+	tabletId := teamTestSidecarId(t, "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b3005")
+	shared := []*sidecar.ListenersAppLanDevice{{Name: "iphone", Address: "100.64.200.7"}, {Name: "printer", Address: "198.51.100.20"}}
+	unbind, err := world.component.Bind(&sidecar.ListenersHost{
+		LanDevices: func() map[sidecar.Id][]*sidecar.ListenersAppLanDevice {
+			return map[sidecar.Id][]*sidecar.ListenersAppLanDevice{
+				world.laptopId:  shared,
+				world.sidecarId: {{Name: "own-camera", Address: "198.51.100.30"}},
+				tabletId:        {{Name: "tablet-camera", Address: "198.51.100.40"}},
+			}
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(unbind)
+	remote := newSidecarListeners(&sidecarComputeArgs{ctx: t.Context(), remote: appGoldenListenersDaemon(world.component)})
+	remoteJson, err := remote.List(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	desktop := &sidecar.ListenersAppList{}
+	if err := json.Unmarshal([]byte(remoteJson), desktop); err != nil {
+		t.Fatal(err)
+	}
+	laptopSeen := false
+	for _, device := range desktop.Devices {
+		if device.Sidecar != world.laptopId.String() {
+			if len(device.LanDevices) != 0 {
+				t.Fatalf("the %s row took lan_devices: %s", device.Whose, remoteJson)
+			}
+			continue
+		}
+		laptopSeen = true
+		if !slices.EqualFunc(device.LanDevices, shared, func(a *sidecar.ListenersAppLanDevice, b *sidecar.ListenersAppLanDevice) bool {
+			return *a == *b
+		}) {
+			t.Fatalf("the laptop's lan_devices through the daemon: %s", remoteJson)
+		}
+	}
+	if !laptopSeen {
+		t.Fatalf("no laptop row: %s", remoteJson)
+	}
+
+	withLan := &sidecar.ListenersAppList{}
+	if err := json.Unmarshal([]byte(localJson), withLan); err != nil {
+		t.Fatal(err)
+	}
+	withLan.Devices[1].LanDevices = shared
+	daemon := newTestingListenersDaemon(map[string]any{sidecarControlMethodListenersView: withLan})
+	answer, err := newSidecarListeners(&sidecarComputeArgs{ctx: t.Context(), remote: daemon}).List(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkAppGolden(t, "Listeners list with LAN devices", appBotGoldenFile(t, "list-lan-devices.json"), answer)
+}
+
 // Agents' answers on the remote backend from the core's own types, as ur daemon's agents methods write them: the
 // member's agents in the person's view with the person's me among them, the person's threads, the agent graph with one
 // agent's view, and the person's own message; and State, the bot's active-agent count, which only the local backend
@@ -485,6 +557,7 @@ func appBotGoldens() []*appBotGolden {
 		{file: "testdata/app/listeners/list-other-devices.json", call: `Sidecar.Listeners().List({"include_own_view":false})`},
 		{file: "testdata/app/listeners/list-subnets.json", call: `Sidecar.Listeners().List({"include_own_view":false})`},
 		{file: "testdata/app/listeners/list-subnets-incomplete.json", call: `Sidecar.Listeners().List({"include_own_view":false})`},
+		{file: "testdata/app/listeners/list-lan-devices.json", call: `Sidecar.Listeners().List({"include_own_view":false})`},
 		{file: "testdata/app/listeners/plan-rule.json", call: `Sidecar.Listeners().PlanRule({"sidecar":"<laptop>","kind":"socket","proto":"tcp","port":3000})`},
 		{file: "testdata/app/listeners/plan-rule-unplanned.json", call: `Sidecar.Listeners().PlanRule({"sidecar":"<laptop>","kind":"socket","proto":"tcp","port":3000})`},
 		{file: "testdata/app/listeners/add-rule-stale.json", call: `Sidecar.Listeners().AddRule("<plan>")`},
