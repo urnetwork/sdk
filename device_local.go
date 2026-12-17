@@ -3179,6 +3179,11 @@ func (self *DeviceLocal) setUpgradeMuxSettingsWithSelection(
 func (self *DeviceLocal) GetTunnelDnsInterceptorActive() bool {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	return self.tunnelDnsInterceptorActiveWithLock()
+}
+
+// must be called with `stateLock`
+func (self *DeviceLocal) tunnelDnsInterceptorActiveWithLock() bool {
 	if self.closed || self.ctx.Err() != nil || self.upgradeMux == nil {
 		return false
 	}
@@ -3187,6 +3192,34 @@ func (self *DeviceLocal) GetTunnelDnsInterceptorActive() bool {
 	return route != nil && route.upgradeMux == self.upgradeMux &&
 		route.remoteUserNatClient != nil && settings != nil &&
 		settings.Dns != nil && settings.Dns.Resolver != nil
+}
+
+// Whether a platform tunnel that captures traffic (TunnelCapturesTraffic)
+// claims the device's DNS with its resolver stand-ins for every domain: while
+// the interceptor is active (GetTunnelDnsInterceptorActive), and while the
+// kill switch holds traffic with no window (route local off, no remote
+// client), when the device drops every captured packet and a query to a
+// stand-in is held in the tunnel like the rest. Not while the device routes
+// locally with no window (the kill switch off): its packets leave through the
+// local nat, which cannot answer a stand-in, so the platform's own resolvers
+// keep answering.
+//
+// The root cause it closes (the support inbox 10136 sweep, apple): a tunnel
+// that claimed DNS only while the interceptor was active installed the default
+// routes with no DNS while the kill switch held traffic. The system kept the
+// local network's resolver, which the local destinations leave outside the
+// tunnel, so every lookup went to the local network in the clear while the
+// kill switch blocked everything else.
+func (self *DeviceLocal) GetTunnelDnsClaimed() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.tunnelDnsInterceptorActiveWithLock() {
+		return true
+	}
+	if self.closed || self.ctx.Err() != nil {
+		return false
+	}
+	return !self.routeLocal && self.remoteUserNatClient == nil
 }
 
 // Whether the platform's packet tunnel takes the device's own traffic: its
@@ -9596,17 +9629,26 @@ func dnsUpgradeMaskAddress(value string) string {
 // with the resolver and the derived fallback applied, copy on write.
 // returns nil when the mux is disabled (base nil)
 //
+// Fast DNS on connect races its fallback over the host network only during
+// the connect window, while the window has no exit (FallbackUntilTunnelReady),
+// for every selection: the setting says it answers "while the tunnel's DNS
+// starts", and once connected every lookup resolves through the tunnel. Before,
+// "default", custom and regional selections raced the host network for every
+// query of the session, so a connected device sent a lookup the tunnel answered
+// in more than a second (250 ms while cold) to the local network from the
+// user's own address too: a DNS leak while connected (support inbox 10136,
+// monitor alert 223).
+//
 // While a catalog preset is selected (ADBLOCK3RD decisions 3 and 5):
 //   - an ad-blocking or no-filtering preset fails over to URnetwork's default
 //     resolver through the tunnel; a family, malware or personal preset has
 //     no failover and fails closed.
 //   - Fast DNS on connect races URnetwork's default resolver over the host
-//     network, never the preset, and only until the tunnel is ready, so the
-//     provider never sees the user's own address and no unfiltered answer
-//     races the preset once connected.
+//     network, never the preset, so the provider never sees the user's own
+//     address and no unfiltered answer races the preset once connected.
 //
-// "default", custom and regional selections keep the settings as before: no
-// failover, and the fallback as the host projection of the lists.
+// "default", custom and regional selections keep no failover, and their
+// fallback is the host projection of the lists.
 func upgradeMuxSettingsWithDnsResolverSettings(base *connect.UpgradeMuxSettings, dnsResolverSettings *DnsResolverSettings) *connect.UpgradeMuxSettings {
 	if base == nil {
 		return nil
@@ -9627,7 +9669,6 @@ func upgradeMuxSettingsWithDnsResolverSettings(base *connect.UpgradeMuxSettings,
 		} else {
 			nextDns.Fallback = nil
 		}
-		nextDns.FallbackUntilTunnelReady = true
 		if preset.failover {
 			nextDns.Failover = defaultDnsResolver()
 		} else {
@@ -9640,9 +9681,10 @@ func upgradeMuxSettingsWithDnsResolverSettings(base *connect.UpgradeMuxSettings,
 			// nil disables the fallback (see `connect.DnsUpgradeSettings`)
 			nextDns.Fallback = nil
 		}
-		nextDns.FallbackUntilTunnelReady = false
 		nextDns.Failover = nil
 	}
+	// the connect window only, for every selection (see above)
+	nextDns.FallbackUntilTunnelReady = true
 	nextSettings.Dns = &nextDns
 	return &nextSettings
 }

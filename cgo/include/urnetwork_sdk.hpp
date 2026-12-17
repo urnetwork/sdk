@@ -1363,6 +1363,7 @@ class SubscriptionProTracker;
 class SubscriptionStateTracker;
 class Tunnel;
 class TunnelStartBackoff;
+class VpnSystemStop;
 class WalletViewController;
 class WebsocketDeviceRpcDialer;
 class WebsocketDeviceRpcListener;
@@ -30085,6 +30086,7 @@ using SubscriptionCreatePaymentIdCallback = std::function<void(std::optional<Sub
 using SubscriptionDetailsCallback = std::function<void(std::optional<SubscriptionDetailsResult> result, std::optional<std::string> err_param)>;
 using SubscriptionJwtOutOfSyncListener = std::function<void(bool server_is_pro)>;
 using SubscriptionStateListener = std::function<void()>;
+using SystemStopNoticeListener = std::function<void()>;
 using ThroughputListener = std::function<void()>;
 using TransportDelayChangeListener = std::function<void(std::optional<TransportDelay> delay)>;
 using TransportSettingsChangeListener = std::function<void(std::optional<TransportSettings> transport_settings)>;
@@ -30892,6 +30894,7 @@ public:
 	Sub addPostQuantumUnavailableListener(PostQuantumUnavailableListener listener) const;
 	Sub addSelectedLocationListener(SelectedLocationListener listener) const;
 	Sub addSnapshotListener(ConnectSnapshotListener listener) const;
+	Sub addSystemStopNoticeListener(SystemStopNoticeListener listener) const;
 	std::string admitConnect(const std::string& gesture, ConnectAdmissionCallback callback) const;
 	void close() const;
 	void connect(const std::optional<ConnectLocation>& location) const;
@@ -30907,6 +30910,8 @@ public:
 	std::optional<PostQuantumUnavailable> getPostQuantumUnavailable() const;
 	std::optional<ConnectLocation> getSelectedLocation() const;
 	std::optional<ConnectSnapshot> getSnapshot() const;
+	bool getSystemStopNoticeVisible() const;
+	void setVpnSystemStopped(bool system_stopped) const;
 	void start() const;
 	void stop() const;
 };
@@ -31056,6 +31061,7 @@ public:
 	std::string getSnClientKey() const;
 	std::optional<SnGasKey> getSnGasKey() const;
 	std::optional<SnWallet> getSnWallet() const;
+	bool getTunnelDnsClaimed() const;
 	bool getTunnelDnsInterceptorActive() const;
 	DeviceLocalLoadResult load() const;
 	std::optional<DeviceLocalMemoryUsage> memoryUsed() const;
@@ -32282,6 +32288,15 @@ public:
 	int64_t startDelayMillis(int64_t now_unix_milli) const;
 	void started(int64_t now_unix_milli) const;
 	void stopped(int64_t now_unix_milli) const;
+};
+
+class VpnSystemStop final : public detail::Handle {
+public:
+	VpnSystemStop() = default;
+	explicit VpnSystemStop(uint64_t h) : detail::Handle(h) {}
+	bool connectChanged(bool connect_enabled) const;
+	bool stop() const;
+	bool stopped() const;
 };
 
 class WalletViewController final : public detail::Handle {
@@ -39958,6 +39973,26 @@ inline void oneshot_subscription_state(void* user_data) {
 	delete f;
 }
 
+inline void retained_system_stop_notice(void* user_data) {
+	auto* f = static_cast<SystemStopNoticeListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_system_stop_notice(void* user_data) {
+	auto* f = static_cast<SystemStopNoticeListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_throughput(void* user_data) {
 	auto* f = static_cast<ThroughputListener*>(user_data);
 	try {
@@ -44721,6 +44756,17 @@ inline Sub ConnectViewController::addSnapshotListener(ConnectSnapshotListener li
 	}
 	return r;
 }
+inline Sub ConnectViewController::addSystemStopNoticeListener(SystemStopNoticeListener listener) const {
+	std::shared_ptr<SystemStopNoticeListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SystemStopNoticeListener>(std::move(listener));
+	}
+	Sub r(urnet_connect_view_controller_add_system_stop_notice_listener(handle(), listener_fn ? &detail::retained_system_stop_notice : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
 inline std::string ConnectViewController::admitConnect(const std::string& gesture, ConnectAdmissionCallback callback) const {
 	std::shared_ptr<ConnectAdmissionCallback> callback_fn;
 	if (callback) {
@@ -44809,6 +44855,13 @@ inline std::optional<ConnectSnapshot> ConnectViewController::getSnapshot() const
 		return std::nullopt;
 	}
 	return detail::parseJson<ConnectSnapshot>(r_s->c_str());
+}
+inline bool ConnectViewController::getSystemStopNoticeVisible() const {
+	bool r = urnet_connect_view_controller_get_system_stop_notice_visible(handle());
+	return r;
+}
+inline void ConnectViewController::setVpnSystemStopped(bool system_stopped) const {
+	urnet_connect_view_controller_set_vpn_system_stopped(handle(), system_stopped);
 }
 inline void ConnectViewController::start() const {
 	urnet_connect_view_controller_start(handle());
@@ -45393,6 +45446,10 @@ inline std::optional<SnWallet> DeviceLocal::getSnWallet() const {
 		return std::nullopt;
 	}
 	return detail::parseJson<SnWallet>(r_s->c_str());
+}
+inline bool DeviceLocal::getTunnelDnsClaimed() const {
+	bool r = urnet_device_local_get_tunnel_dns_claimed(handle());
+	return r;
 }
 inline bool DeviceLocal::getTunnelDnsInterceptorActive() const {
 	bool r = urnet_device_local_get_tunnel_dns_interceptor_active(handle());
@@ -50357,6 +50414,18 @@ inline void TunnelStartBackoff::started(int64_t now_unix_milli) const {
 inline void TunnelStartBackoff::stopped(int64_t now_unix_milli) const {
 	urnet_tunnel_start_backoff_stopped(handle(), now_unix_milli);
 }
+inline bool VpnSystemStop::connectChanged(bool connect_enabled) const {
+	bool r = urnet_vpn_system_stop_connect_changed(handle(), connect_enabled);
+	return r;
+}
+inline bool VpnSystemStop::stop() const {
+	bool r = urnet_vpn_system_stop_stop(handle());
+	return r;
+}
+inline bool VpnSystemStop::stopped() const {
+	bool r = urnet_vpn_system_stop_stopped(handle());
+	return r;
+}
 inline Sub WalletViewController::addAccountWalletsListener(AccountWalletsListener listener) const {
 	std::shared_ptr<AccountWalletsListener> listener_fn;
 	if (listener) {
@@ -52568,6 +52637,10 @@ inline std::optional<VlessSettings> newVlessSettings() {
 	}
 	return detail::parseJson<VlessSettings>(r_s->c_str());
 }
+inline VpnSystemStop newVpnSystemStop(bool stopped) {
+	VpnSystemStop r(urnet_new_vpn_system_stop(stopped));
+	return r;
+}
 inline std::optional<WalletCircleTransferOutArgs> newWalletCircleTransferOutArgs(const std::string& to_address, int64_t amount_usdc_nano_cents, bool terms) {
 	char* r_c = urnet_new_wallet_circle_transfer_out_args(to_address.c_str(), amount_usdc_nano_cents, terms);
 	auto r_s = detail::takeStringOpt(r_c);
@@ -53396,6 +53469,10 @@ inline std::string suggestEmojiTag(int64_t count) {
 	char* r_c = urnet_suggest_emoji_tag(count);
 	return detail::takeString(r_c);
 }
+inline bool systemStopNoticeVisible(bool system_stopped, const std::string& connection_status) {
+	bool r = urnet_system_stop_notice_visible(system_stopped, connection_status.c_str());
+	return r;
+}
 inline std::optional<StringList> transportSettingsAutoModes(const std::optional<TransportSettings>& settings) {
 	std::string settings_json;
 	const char* settings_c = nullptr;
@@ -53625,6 +53702,10 @@ inline std::string vlessSettingsLink(const std::optional<VlessSettings>& setting
 	}
 	char* r_c = urnet_vless_settings_link(settings_c);
 	return detail::takeString(r_c);
+}
+inline bool vpnServiceRequired(bool provide_enabled, bool connect_enabled, bool route_local, bool system_stopped) {
+	bool r = urnet_vpn_service_required(provide_enabled, connect_enabled, route_local, system_stopped);
+	return r;
 }
 inline std::string welcomeOfferAppleRedeemCode(const std::string& apple_offer_code, int64_t expires_at_unix_millis, int64_t now_unix_millis) {
 	char* r_c = urnet_welcome_offer_apple_redeem_code(apple_offer_code.c_str(), expires_at_unix_millis, now_unix_millis);

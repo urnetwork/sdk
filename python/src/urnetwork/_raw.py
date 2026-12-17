@@ -275,6 +275,7 @@ urnet_subscription_create_payment_id_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_
 urnet_subscription_details_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_subscription_jwt_out_of_sync_cb = CFUNCTYPE(None, c_void_p, c_bool)
 urnet_subscription_state_cb = CFUNCTYPE(None, c_void_p)
+urnet_system_stop_notice_cb = CFUNCTYPE(None, c_void_p)
 urnet_throughput_cb = CFUNCTYPE(None, c_void_p)
 urnet_transport_delay_change_cb = CFUNCTYPE(None, c_void_p, c_char_p)
 urnet_transport_settings_change_cb = CFUNCTYPE(None, c_void_p, c_char_p)
@@ -1211,6 +1212,8 @@ def bind(lib):
     lib.urnet_connect_view_controller_add_selected_location_listener.restype = c_uint64
     lib.urnet_connect_view_controller_add_snapshot_listener.argtypes = [c_uint64, urnet_connect_snapshot_cb, c_void_p]
     lib.urnet_connect_view_controller_add_snapshot_listener.restype = c_uint64
+    lib.urnet_connect_view_controller_add_system_stop_notice_listener.argtypes = [c_uint64, urnet_system_stop_notice_cb, c_void_p]
+    lib.urnet_connect_view_controller_add_system_stop_notice_listener.restype = c_uint64
     lib.urnet_connect_view_controller_admit_connect.argtypes = [c_uint64, c_char_p, urnet_connect_admission_cb, c_void_p]
     lib.urnet_connect_view_controller_admit_connect.restype = c_void_p
     lib.urnet_connect_view_controller_close.argtypes = [c_uint64]
@@ -1241,6 +1244,10 @@ def bind(lib):
     lib.urnet_connect_view_controller_get_selected_location.restype = c_void_p
     lib.urnet_connect_view_controller_get_snapshot.argtypes = [c_uint64]
     lib.urnet_connect_view_controller_get_snapshot.restype = c_void_p
+    lib.urnet_connect_view_controller_get_system_stop_notice_visible.argtypes = [c_uint64]
+    lib.urnet_connect_view_controller_get_system_stop_notice_visible.restype = c_bool
+    lib.urnet_connect_view_controller_set_vpn_system_stopped.argtypes = [c_uint64, c_bool]
+    lib.urnet_connect_view_controller_set_vpn_system_stopped.restype = None
     lib.urnet_connect_view_controller_start.argtypes = [c_uint64]
     lib.urnet_connect_view_controller_start.restype = None
     lib.urnet_connect_view_controller_stop.argtypes = [c_uint64]
@@ -1829,6 +1836,8 @@ def bind(lib):
     lib.urnet_device_local_get_sn_gas_key.restype = c_void_p
     lib.urnet_device_local_get_sn_wallet.argtypes = [c_uint64]
     lib.urnet_device_local_get_sn_wallet.restype = c_void_p
+    lib.urnet_device_local_get_tunnel_dns_claimed.argtypes = [c_uint64]
+    lib.urnet_device_local_get_tunnel_dns_claimed.restype = c_bool
     lib.urnet_device_local_get_tunnel_dns_interceptor_active.argtypes = [c_uint64]
     lib.urnet_device_local_get_tunnel_dns_interceptor_active.restype = c_bool
     lib.urnet_device_local_load.argtypes = [c_uint64, POINTER(c_void_p)]
@@ -3545,6 +3554,12 @@ def bind(lib):
     lib.urnet_tunnel_start_backoff_started.restype = None
     lib.urnet_tunnel_start_backoff_stopped.argtypes = [c_uint64, c_int64]
     lib.urnet_tunnel_start_backoff_stopped.restype = None
+    lib.urnet_vpn_system_stop_connect_changed.argtypes = [c_uint64, c_bool]
+    lib.urnet_vpn_system_stop_connect_changed.restype = c_bool
+    lib.urnet_vpn_system_stop_stop.argtypes = [c_uint64]
+    lib.urnet_vpn_system_stop_stop.restype = c_bool
+    lib.urnet_vpn_system_stop_stopped.argtypes = [c_uint64]
+    lib.urnet_vpn_system_stop_stopped.restype = c_bool
     lib.urnet_wallet_view_controller_add_account_wallets_listener.argtypes = [c_uint64, urnet_account_wallets_cb, c_void_p]
     lib.urnet_wallet_view_controller_add_account_wallets_listener.restype = c_uint64
     lib.urnet_wallet_view_controller_add_is_removing_wallet_listener.argtypes = [c_uint64, urnet_is_removing_wallet_cb, c_void_p]
@@ -4131,6 +4146,8 @@ def bind(lib):
     lib.urnet_new_urls_network_space.restype = c_uint64
     lib.urnet_new_vless_settings.argtypes = []
     lib.urnet_new_vless_settings.restype = c_void_p
+    lib.urnet_new_vpn_system_stop.argtypes = [c_bool]
+    lib.urnet_new_vpn_system_stop.restype = c_uint64
     lib.urnet_new_wallet_circle_transfer_out_args.argtypes = [c_char_p, c_int64, c_bool]
     lib.urnet_new_wallet_circle_transfer_out_args.restype = c_void_p
     lib.urnet_new_widget_added_event.argtypes = [c_char_p]
@@ -4331,6 +4348,8 @@ def bind(lib):
     lib.urnet_subscription_state_for.restype = c_void_p
     lib.urnet_suggest_emoji_tag.argtypes = [c_int64]
     lib.urnet_suggest_emoji_tag.restype = c_void_p
+    lib.urnet_system_stop_notice_visible.argtypes = [c_bool, c_char_p]
+    lib.urnet_system_stop_notice_visible.restype = c_bool
     lib.urnet_transport_settings_auto_modes.argtypes = [c_char_p]
     lib.urnet_transport_settings_auto_modes.restype = c_void_p
     lib.urnet_transport_settings_enabled_transport_types.argtypes = [c_char_p]
@@ -4383,6 +4402,8 @@ def bind(lib):
     lib.urnet_vless_securities.restype = c_void_p
     lib.urnet_vless_settings_link.argtypes = [c_char_p]
     lib.urnet_vless_settings_link.restype = c_void_p
+    lib.urnet_vpn_service_required.argtypes = [c_bool, c_bool, c_bool, c_bool]
+    lib.urnet_vpn_service_required.restype = c_bool
     lib.urnet_welcome_offer_apple_redeem_code.argtypes = [c_char_p, c_int64, c_int64]
     lib.urnet_welcome_offer_apple_redeem_code.restype = c_void_p
     lib.urnet_welcome_offer_shows.argtypes = [c_char_p, c_bool]

@@ -4337,6 +4337,16 @@ func (self *cAdapterSubscriptionStateListener) SubscriptionStateChanged() {
 	C.urnet_invoke_subscription_state(self.cbSubscriptionStateChanged, self.userData)
 }
 
+type cAdapterSystemStopNoticeListener struct {
+	cbSystemStopNoticeChanged C.urnet_system_stop_notice_cb
+	userData                  unsafe.Pointer
+}
+
+func (self *cAdapterSystemStopNoticeListener) SystemStopNoticeChanged() {
+	defer cgoGuard("urnet_system_stop_notice_cb")
+	C.urnet_invoke_system_stop_notice(self.cbSystemStopNoticeChanged, self.userData)
+}
+
 type cAdapterThroughputListener struct {
 	cbThroughputChanged C.urnet_throughput_cb
 	userData            unsafe.Pointer
@@ -11482,6 +11492,21 @@ func urnet_connect_view_controller_add_snapshot_listener(self C.uint64_t, listen
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_connect_view_controller_add_system_stop_notice_listener
+func urnet_connect_view_controller_add_system_stop_notice_listener(self C.uint64_t, listener_system_stop_notice_changed C.urnet_system_stop_notice_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_connect_view_controller_add_system_stop_notice_listener")
+	self_, ok := resolveHandle[*sdk.ConnectViewController](uint64(self), "urnet_connect_view_controller_add_system_stop_notice_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SystemStopNoticeListener
+	if listener_system_stop_notice_changed != nil {
+		listener_ = &cAdapterSystemStopNoticeListener{cbSystemStopNoticeChanged: listener_system_stop_notice_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddSystemStopNoticeListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_connect_view_controller_admit_connect
 func urnet_connect_view_controller_admit_connect(self C.uint64_t, gesture *C.char, callback_connect_admission_answered C.urnet_connect_admission_cb, callback_user_data unsafe.Pointer) *C.char {
 	defer cgoGuard("urnet_connect_view_controller_admit_connect")
@@ -11672,6 +11697,27 @@ func urnet_connect_view_controller_get_snapshot(self C.uint64_t) *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_connect_view_controller_get_snapshot")
+}
+
+//export urnet_connect_view_controller_get_system_stop_notice_visible
+func urnet_connect_view_controller_get_system_stop_notice_visible(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_connect_view_controller_get_system_stop_notice_visible")
+	self_, ok := resolveHandle[*sdk.ConnectViewController](uint64(self), "urnet_connect_view_controller_get_system_stop_notice_visible")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetSystemStopNoticeVisible()
+	return C.bool(r0)
+}
+
+//export urnet_connect_view_controller_set_vpn_system_stopped
+func urnet_connect_view_controller_set_vpn_system_stopped(self C.uint64_t, systemStopped C.bool) {
+	defer cgoGuard("urnet_connect_view_controller_set_vpn_system_stopped")
+	self_, ok := resolveHandle[*sdk.ConnectViewController](uint64(self), "urnet_connect_view_controller_set_vpn_system_stopped")
+	if !ok {
+		return
+	}
+	self_.SetVpnSystemStopped(bool(systemStopped))
 }
 
 //export urnet_connect_view_controller_start
@@ -16079,6 +16125,17 @@ func urnet_device_local_get_sn_wallet(self C.uint64_t) *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_device_local_get_sn_wallet")
+}
+
+//export urnet_device_local_get_tunnel_dns_claimed
+func urnet_device_local_get_tunnel_dns_claimed(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_device_local_get_tunnel_dns_claimed")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_get_tunnel_dns_claimed")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetTunnelDnsClaimed()
+	return C.bool(r0)
 }
 
 //export urnet_device_local_get_tunnel_dns_interceptor_active
@@ -25736,6 +25793,16 @@ func urnet_new_vless_settings() *C.char {
 	return cJson(r0, "urnet_new_vless_settings")
 }
 
+//export urnet_new_vpn_system_stop
+func urnet_new_vpn_system_stop(stopped C.bool) C.uint64_t {
+	defer cgoGuard("urnet_new_vpn_system_stop")
+	r0 := sdk.NewVpnSystemStop(bool(stopped))
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_new_wallet_circle_transfer_out_args
 func urnet_new_wallet_circle_transfer_out_args(toAddress *C.char, amountUsdcNanoCents C.int64_t, terms C.bool) *C.char {
 	defer cgoGuard("urnet_new_wallet_circle_transfer_out_args")
@@ -30280,6 +30347,13 @@ func urnet_suggest_emoji_tag(count C.int64_t) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_system_stop_notice_visible
+func urnet_system_stop_notice_visible(systemStopped C.bool, connectionStatus *C.char) C.bool {
+	defer cgoGuard("urnet_system_stop_notice_visible")
+	r0 := sdk.SystemStopNoticeVisible(bool(systemStopped), goString(connectionStatus))
+	return C.bool(r0)
+}
+
 //export urnet_transport_settings_auto_modes
 func urnet_transport_settings_auto_modes(settings *C.char) *C.char {
 	defer cgoGuard("urnet_transport_settings_auto_modes")
@@ -30733,6 +30807,46 @@ func urnet_vless_settings_link(settings *C.char) *C.char {
 	}
 	r0 := sdk.VlessSettingsLink(settings_)
 	return cString(string(r0))
+}
+
+//export urnet_vpn_service_required
+func urnet_vpn_service_required(provideEnabled C.bool, connectEnabled C.bool, routeLocal C.bool, systemStopped C.bool) C.bool {
+	defer cgoGuard("urnet_vpn_service_required")
+	r0 := sdk.VpnServiceRequired(bool(provideEnabled), bool(connectEnabled), bool(routeLocal), bool(systemStopped))
+	return C.bool(r0)
+}
+
+//export urnet_vpn_system_stop_connect_changed
+func urnet_vpn_system_stop_connect_changed(self C.uint64_t, connectEnabled C.bool) C.bool {
+	defer cgoGuard("urnet_vpn_system_stop_connect_changed")
+	self_, ok := resolveHandle[*sdk.VpnSystemStop](uint64(self), "urnet_vpn_system_stop_connect_changed")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.ConnectChanged(bool(connectEnabled))
+	return C.bool(r0)
+}
+
+//export urnet_vpn_system_stop_stop
+func urnet_vpn_system_stop_stop(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_vpn_system_stop_stop")
+	self_, ok := resolveHandle[*sdk.VpnSystemStop](uint64(self), "urnet_vpn_system_stop_stop")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.Stop()
+	return C.bool(r0)
+}
+
+//export urnet_vpn_system_stop_stopped
+func urnet_vpn_system_stop_stopped(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_vpn_system_stop_stopped")
+	self_, ok := resolveHandle[*sdk.VpnSystemStop](uint64(self), "urnet_vpn_system_stop_stopped")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.Stopped()
+	return C.bool(r0)
 }
 
 //export urnet_wallet_view_controller_add_account_wallets_listener

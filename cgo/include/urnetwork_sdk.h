@@ -1765,6 +1765,8 @@ typedef void (*urnet_subscription_details_cb)(void* user_data, const char* resul
 typedef void (*urnet_subscription_jwt_out_of_sync_cb)(void* user_data, bool server_is_pro);
 /* SubscriptionStateListener */
 typedef void (*urnet_subscription_state_cb)(void* user_data);
+/* SystemStopNoticeListener */
+typedef void (*urnet_system_stop_notice_cb)(void* user_data);
 /* ThroughputListener */
 typedef void (*urnet_throughput_cb)(void* user_data);
 /* TransportDelayChangeListener */
@@ -2305,6 +2307,7 @@ uint64_t urnet_connect_view_controller_add_location_match_listener(uint64_t self
 uint64_t urnet_connect_view_controller_add_post_quantum_unavailable_listener(uint64_t self, urnet_post_quantum_unavailable_cb listener_post_quantum_unavailable_changed, void* listener_user_data);
 uint64_t urnet_connect_view_controller_add_selected_location_listener(uint64_t self, urnet_selected_location_cb listener_selected_location_changed, void* listener_user_data);
 uint64_t urnet_connect_view_controller_add_snapshot_listener(uint64_t self, urnet_connect_snapshot_cb listener_connect_snapshot_changed, void* listener_user_data);
+uint64_t urnet_connect_view_controller_add_system_stop_notice_listener(uint64_t self, urnet_system_stop_notice_cb listener_system_stop_notice_changed, void* listener_user_data);
 char* urnet_connect_view_controller_admit_connect(uint64_t self, const char* gesture, urnet_connect_admission_cb callback_connect_admission_answered, void* callback_user_data);
 void urnet_connect_view_controller_close(uint64_t self);
 void urnet_connect_view_controller_connect(uint64_t self, const char* location_json);
@@ -2320,6 +2323,8 @@ char* urnet_connect_view_controller_get_location_match(uint64_t self);
 char* urnet_connect_view_controller_get_post_quantum_unavailable(uint64_t self);
 char* urnet_connect_view_controller_get_selected_location(uint64_t self);
 char* urnet_connect_view_controller_get_snapshot(uint64_t self);
+bool urnet_connect_view_controller_get_system_stop_notice_visible(uint64_t self);
+void urnet_connect_view_controller_set_vpn_system_stopped(uint64_t self, bool system_stopped);
 void urnet_connect_view_controller_start(uint64_t self);
 void urnet_connect_view_controller_stop(uint64_t self);
 
@@ -2635,6 +2640,7 @@ char* urnet_device_local_get_sn_chain_settings(uint64_t self);
 char* urnet_device_local_get_sn_client_key(uint64_t self);
 char* urnet_device_local_get_sn_gas_key(uint64_t self);
 char* urnet_device_local_get_sn_wallet(uint64_t self);
+bool urnet_device_local_get_tunnel_dns_claimed(uint64_t self);
 bool urnet_device_local_get_tunnel_dns_interceptor_active(uint64_t self);
 uint64_t urnet_device_local_load(uint64_t self, char** out_error);
 char* urnet_device_local_memory_used(uint64_t self);
@@ -3667,6 +3673,12 @@ int64_t urnet_tunnel_start_backoff_start_delay_millis(uint64_t self, int64_t now
 void urnet_tunnel_start_backoff_started(uint64_t self, int64_t now_unix_milli);
 void urnet_tunnel_start_backoff_stopped(uint64_t self, int64_t now_unix_milli);
 
+/* ----- VpnSystemStop ----- */
+
+bool urnet_vpn_system_stop_connect_changed(uint64_t self, bool connect_enabled);
+bool urnet_vpn_system_stop_stop(uint64_t self);
+bool urnet_vpn_system_stop_stopped(uint64_t self);
+
 /* ----- WalletViewController ----- */
 
 uint64_t urnet_wallet_view_controller_add_account_wallets_listener(uint64_t self, urnet_account_wallets_cb listener_account_wallets_changed, void* listener_user_data);
@@ -3971,6 +3983,7 @@ char* urnet_new_upsell_out_of_data_shown_event(const char* plan, const char* off
 char* urnet_new_upsell_out_of_data_tapped_event(const char* plan, const char* offer);
 uint64_t urnet_new_urls_network_space(const char* api_url, const char* platform_url);
 char* urnet_new_vless_settings(void);
+uint64_t urnet_new_vpn_system_stop(bool stopped);
 char* urnet_new_wallet_circle_transfer_out_args(const char* to_address, int64_t amount_usdc_nano_cents, bool terms);
 char* urnet_new_widget_added_event(const char* kind);
 uint64_t urnet_new_x_sign_in_attempt(const char* platform, char** out_error);
@@ -4071,6 +4084,7 @@ char* urnet_store_paywall_for(bool billing_unavailable, bool product_unavailable
 int64_t urnet_stripe_yearly_trial_days(const char* prices_json);
 char* urnet_subscription_state_for(const char* balance_json, const char* details_json, bool crypto_pay_supported, int64_t now_millis);
 char* urnet_suggest_emoji_tag(int64_t count);
+bool urnet_system_stop_notice_visible(bool system_stopped, const char* connection_status);
 char* urnet_transport_settings_auto_modes(const char* settings_json);
 char* urnet_transport_settings_enabled_transport_types(const char* settings_json);
 bool urnet_transport_settings_equal(const char* a_json, const char* b_json);
@@ -4100,6 +4114,7 @@ char* urnet_vless_flows(void);
 char* urnet_vless_networks(void);
 char* urnet_vless_securities(void);
 char* urnet_vless_settings_link(const char* settings_json);
+bool urnet_vpn_service_required(bool provide_enabled, bool connect_enabled, bool route_local, bool system_stopped);
 char* urnet_welcome_offer_apple_redeem_code(const char* apple_offer_code, int64_t expires_at_unix_millis, int64_t now_unix_millis);
 bool urnet_welcome_offer_shows(const char* variant, bool available);
 char* urnet_widget_unpaid_data_provided_for_provider_status(const char* result_json);
