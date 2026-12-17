@@ -6,7 +6,6 @@ package sdk
 // network: the tests read the resolver settings the device would apply.
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -82,8 +81,8 @@ func testingDnsPresetCatalog() *dnsPresetCatalog {
 				personalId: &dnsPresetPersonalId{
 					dohUrlTemplate:     "https://id.gamma.example/{id}",
 					dohUrlNameSegment:  true,
-					dotHostnamePattern: regexp.MustCompile(`^(?:.+-)?([0-9a-f]{6})\.dot\.gamma\.example\.?$`),
-					idPatterns:         []*regexp.Regexp{regexp.MustCompile(`^[0-9a-f]{6}$`)},
+					dotHostnamePattern: newDnsPresetPattern(`^(?:.+-)?([0-9a-f]{6})\.dot\.gamma\.example\.?$`),
+					idPatterns:         []*dnsPresetPattern{newDnsPresetPattern(`^[0-9a-f]{6}$`)},
 					normalizeCase:      lowerCase,
 					example:            "abc123",
 					unknownIdAnswer:    dnsPresetUnknownIdRefused,
@@ -102,8 +101,8 @@ func testingDnsPresetCatalog() *dnsPresetCatalog {
 				dohPinIpv4s: []string{"203.0.113.2"}, dohPinIpv6s: []string{"2001:db8:2::2"},
 				personalId: &dnsPresetPersonalId{
 					dohUrlTemplate:     "https://d.alpha.example/dns-query/{id}",
-					dotHostnamePattern: regexp.MustCompile(`^([a-z0-9-]{1,63})\.d\.alpha\.example\.?$`),
-					idPatterns:         []*regexp.Regexp{regexp.MustCompile(`^[0-9a-f]{8}$`)},
+					dotHostnamePattern: newDnsPresetPattern(`^([a-z0-9-]{1,63})\.d\.alpha\.example\.?$`),
+					idPatterns:         []*dnsPresetPattern{newDnsPresetPattern(`^[0-9a-f]{8}$`)},
 					normalizeCase:      lowerCase,
 					example:            "1a2b3c4d",
 					unknownIdAnswer:    dnsPresetUnknownIdUnfilteredOrServfail,
