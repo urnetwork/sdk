@@ -778,7 +778,7 @@ func (self *SidecarListeners) runAppHost(ctx context.Context, local *sidecar.Sid
 	host := newSidecarListenersAppHost(device, func() {
 		component.Changed()
 		self.tellChanged()
-	}, component.ResendListed)
+	}, component.ResendListed, self.args.support)
 	defer host.close()
 	// a desktop app's tables where its platform lets the app read them; none on a phone, which lists as one (§26.4)
 	discoverer, err := sidecar.NewListenersDiscoverer(nil)
@@ -882,8 +882,10 @@ func (self *SidecarListeners) close() {
 // or a VPN component that restarted, both of which hold none, shows in a status as a generation below the newest set
 // handed to it, and resend asks the core to hand it the set again, once a set. Safe for concurrent use.
 type sidecarListenersAppHost struct {
-	device  sidecarListenersDevice
-	changed func()
+	support      *sidecarSupportLog
+	supportState sidecarSupportForwarding
+	device       sidecarListenersDevice
+	changed      func()
 	// asks the core for the set in force again (ListenersComponent.ResendListed)
 	resend func()
 
@@ -902,10 +904,10 @@ type sidecarListenersAppHost struct {
 }
 
 // A host over device, its status and VPN state read once, then kept from the device's listeners.
-func newSidecarListenersAppHost(device sidecarListenersDevice, changed func(), resend func()) *sidecarListenersAppHost {
-	host := &sidecarListenersAppHost{device: device, changed: changed, resend: resend}
-	host.takeStatus(device.GetBridgeStatus())
+func newSidecarListenersAppHost(device sidecarListenersDevice, changed func(), resend func(), support *sidecarSupportLog) *sidecarListenersAppHost {
+	host := &sidecarListenersAppHost{device: device, changed: changed, resend: resend, support: support}
 	host.tunnel.Store(device.GetTunnelStarted())
+	host.takeStatus(device.GetBridgeStatus())
 	statusSub := device.AddBridgeStatusChangeListener(host)
 	tunnelSub := device.AddTunnelChangeListener(host)
 	func() {
@@ -921,6 +923,7 @@ func (self *sidecarListenersAppHost) takeStatus(status *BridgeStatus) {
 	listenersStatus, state := sidecarListenersAppStatusOf(status)
 	self.status.Store(listenersStatus)
 	self.state.Store(&state)
+	self.supportState.observe(self.support, status, self.overlay())
 }
 
 // BridgeStatusChangeListener: the status kept, a hook that lost its set handed it again, and the list built again.
@@ -949,6 +952,7 @@ func (self *sidecarListenersAppHost) resendIfLost(status *BridgeStatus) {
 // TunnelChangeListener: the VPN state kept, and the list built again, since its badges read it.
 func (self *sidecarListenersAppHost) TunnelChanged(tunnelStarted bool) {
 	self.tunnel.Store(tunnelStarted)
+	self.supportState.observe(self.support, nil, self.overlay())
 	self.changed()
 }
 

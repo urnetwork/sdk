@@ -5,7 +5,8 @@
 // starting and stopping. The app's support conversation, Support() (§15.3, §28.4), is sidecar_support_conversation.go's.
 //
 // The ring is the app process's own, as ur daemon's is the daemon's: the VPN component, which runs only forwarding
-// (owner decision 197), keeps none, and a remote Sidecar writes through its daemon's. It opens deferred and writes
+// (owner decision 197), keeps none. Its public status feeds the app's forwarding counters. A remote Sidecar
+// reports connection edges to its daemon's ring on the next status read. A local ring opens deferred and writes
 // nothing into the state directory until the instance has opened, so a sidecar whose key store is locked or failed
 // creates nothing there, as the key store's rule asks (sidecar_keystore_test.go); what it held meanwhile, the app's
 // start among it, goes to disk with its times once the instance opens, and a sidecar closed before that writes none.
@@ -24,11 +25,18 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// A local Sidecar's ring and when it opened.
+// A local Sidecar's ring, counters and opening time. Safe for concurrent use.
 type sidecarSupportLog struct {
-	log     *sidecar.SupportLog
-	clock   sidecar.Clock
-	started time.Time
+	// Counts shared by the app and the forwarding status observer. The writer drains them each flush interval.
+	// Serialize the interval drain with the final drain so Close cannot overtake a detached batch.
+	flushLock                        sync.Mutex
+	stateLock                        sync.Mutex
+	taken, dropped, changed, refused int64
+	flushInterval                    time.Duration
+	closed                           bool
+	log                              *sidecar.SupportLog
+	clock                            sidecar.Clock
+	started                          time.Time
 	// closed once the ring writes to disk: what a test waits on
 	writing     chan struct{}
 	writingOnce sync.Once
@@ -53,7 +61,7 @@ func openSidecarSupportLog(stateDir string, coreSettings *sidecar.SidecarSetting
 	}
 	coreSettings.SupportLog = log
 	log.Event(sidecar.SupportLogCodeAppStarted, sidecar.SupportLogFieldRelease(Version))
-	return &sidecarSupportLog{log: log, clock: clock, started: clock.Now(), writing: make(chan struct{})}
+	return &sidecarSupportLog{log: log, clock: clock, flushInterval: coreSettings.Support.FlushInterval, started: clock.Now(), writing: make(chan struct{})}
 }
 
 // Starts the ring's writes once instance is open: at once where it is, else when it opens, until ctx ends. A no-op on
@@ -63,21 +71,22 @@ func (self *sidecarSupportLog) startWhenOpen(ctx context.Context, instance *side
 		return
 	}
 	state, changed := instance.State()
-	if state == sidecar.SidecarInstanceOpen {
-		self.start()
-		return
-	}
+	self.instanceState(state)
 	go connect.HandleError(func() {
+		flush := self.clock.After(self.flushInterval)
 		for {
 			select {
 			case <-ctx.Done():
 				return
+			case <-flush:
+				self.flushCounts()
+				flush = self.clock.After(self.flushInterval)
 			case <-changed:
-			}
-			state, changed = instance.State()
-			if state == sidecar.SidecarInstanceOpen {
-				self.start()
-				return
+				previous := state
+				state, changed = instance.State()
+				if state != previous {
+					self.instanceState(state)
+				}
 			}
 		}
 	})
@@ -96,6 +105,159 @@ func (self *sidecarSupportLog) close() {
 	if self == nil {
 		return
 	}
+	alreadyClosed := func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.closed {
+			return true
+		}
+		self.closed = true
+		return false
+	}()
+	if alreadyClosed {
+		return
+	}
+	self.flushCounts()
 	self.log.Event(sidecar.SupportLogCodeAppStopped, sidecar.SupportLogFieldUptime(self.clock.Now().Sub(self.started)))
 	self.log.Close()
+}
+
+// A startup refusal has no provider details in the ring.
+func (self *sidecarSupportLog) failedStartup() {
+	if self != nil {
+		self.log.Event(sidecar.SupportLogCodeAppFailed, sidecar.SupportLogFieldAppFailure(sidecar.SupportLogAppFailureStartup))
+	}
+}
+
+// Events before the first unlock stay in the deferred buffer.
+func (self *sidecarSupportLog) instanceState(state sidecar.SidecarInstanceState) {
+	switch state {
+	case sidecar.SidecarInstanceOpen:
+		self.log.Event(sidecar.SupportLogCodeAppOpened)
+		self.log.Event(sidecar.SupportLogCodeAppKeyUnlocked)
+		self.start()
+	case sidecar.SidecarInstanceLocked:
+		self.log.Event(sidecar.SupportLogCodeAppLocked)
+	case sidecar.SidecarInstanceLost:
+		self.log.Event(sidecar.SupportLogCodeAppFailed, sidecar.SupportLogFieldAppFailure(sidecar.SupportLogAppFailureKeyLost))
+	case sidecar.SidecarInstanceFailed:
+		self.log.Event(sidecar.SupportLogCodeAppFailed, sidecar.SupportLogFieldAppFailure(sidecar.SupportLogAppFailureInstance))
+	}
+}
+
+// Neither a secret name nor its value goes to the support log.
+func (self *sidecarSupportLog) keyStoreResult(status sidecar.SidecarKeyStoreStatus) {
+	if self == nil {
+		return
+	}
+	switch status {
+	case sidecar.SidecarKeyStoreLocked:
+		self.log.Event(sidecar.SupportLogCodeAppKeyRefused, sidecar.SupportLogFieldAppFailure(sidecar.SupportLogAppFailureLocked))
+	case sidecar.SidecarKeyStoreFailed:
+		self.log.Event(sidecar.SupportLogCodeAppKeyRefused, sidecar.SupportLogFieldAppFailure(sidecar.SupportLogAppFailureKeyStore))
+	}
+}
+
+// The result of a push wake, without a vendor token or conversation details.
+func (self *sidecarSupportLog) countWake(taken bool) {
+	if self == nil {
+		return
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.closed {
+		return
+	}
+	if taken {
+		self.taken++
+	} else {
+		self.dropped++
+	}
+}
+
+// Each nonempty counter yields one bucket per interval, including the last on close.
+func (self *sidecarSupportLog) flushCounts() {
+	self.flushLock.Lock()
+	defer self.flushLock.Unlock()
+	taken, dropped, changed, refused := func() (int64, int64, int64, int64) {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		taken, dropped, changed, refused := self.taken, self.dropped, self.changed, self.refused
+		self.taken, self.dropped, self.changed, self.refused = 0, 0, 0, 0
+		return taken, dropped, changed, refused
+	}()
+	if taken > 0 {
+		self.log.Event(sidecar.SupportLogCodeAppWakeTaken, sidecar.SupportLogFieldCount(taken))
+	}
+	if dropped > 0 {
+		self.log.Event(sidecar.SupportLogCodeAppWakeDropped, sidecar.SupportLogFieldCount(dropped))
+	}
+	if changed > 0 {
+		self.log.Event(sidecar.SupportLogCodeVpnRulesChanged, sidecar.SupportLogFieldCount(changed))
+	}
+	if refused > 0 {
+		self.log.Event(sidecar.SupportLogCodeVpnRulesRefused, sidecar.SupportLogFieldCount(refused))
+	}
+}
+
+// A device binding's previous aggregate counters. Guarded by the app support log's state lock.
+// The forwarding extension already reports these to the host. It owns no support ring or compute code.
+type sidecarSupportForwarding struct {
+	sampled  bool
+	on       bool
+	known    bool
+	compiled int64
+	refused  int64
+}
+
+// Ignore repeated status snapshots and link activity. A restarted component begins counting from zero.
+func (self *sidecarSupportForwarding) observe(log *sidecarSupportLog, status *BridgeStatus, on bool) {
+	if log == nil {
+		return
+	}
+	var compiled, refused int64
+	var hosting bool
+	if status != nil && status.Networks != nil {
+		for i := 0; i < status.Networks.Len(); i++ {
+			if row := status.Networks.Get(i); row != nil && row.Hosting {
+				hosting = true
+				compiled = max(row.CompileCount, 0)
+				refused = max(row.CompileRefusedCount, 0)
+				break
+			}
+		}
+	}
+	transition := func() bool {
+		log.stateLock.Lock()
+		defer log.stateLock.Unlock()
+		if log.closed {
+			return false
+		}
+		transition := !self.sampled || self.on != on
+		self.sampled = true
+		self.on = on
+		// A snapshot with no hosting row says nothing about the previous counters.
+		if hosting {
+			if self.known {
+				if compiled < self.compiled {
+					self.compiled = 0
+				}
+				if refused < self.refused {
+					self.refused = 0
+				}
+				log.changed += compiled - self.compiled
+				log.refused += refused - self.refused
+			}
+			self.known = true
+			self.compiled, self.refused = compiled, refused
+		}
+		return transition
+	}()
+	if transition {
+		if on {
+			log.log.Event(sidecar.SupportLogCodeVpnForwardingOn)
+		} else {
+			log.log.Event(sidecar.SupportLogCodeVpnForwardingOff)
+		}
+	}
 }
