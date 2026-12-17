@@ -453,6 +453,8 @@ func defaultDeviceLocalSettingsWithProfile(memoryTargetByteCount ByteCount, lowM
 		LowMemoryProfile:      lowMemoryProfile,
 		// off until a platform's defaults engage it
 		memoryBrake: defaultMemoryBrakeSettings(),
+		// every platform, sized from the target
+		flowOpenerRate: defaultFlowOpenerRateSettings(),
 		// the steady-memory gate has not failed: the limited window follows
 		// connect's fraction (D11.5; set 1 here if it fails)
 		lowMemoryLimitedWindowSizeMax: 0,
@@ -830,6 +832,13 @@ type DeviceLocalSettings struct {
 	// ABI nor the mobile bindings carry it (the brake settings are Go-only,
 	// owner 2026-12-15).
 	memoryBrake *memoryBrakeSettings
+	// The flow opener rate (device_local_flow_opener.go): the first packet of
+	// each new flow is admitted at a rate taken from MemoryTargetByteCount,
+	// and dropped over it for its sender to retry. On by default on every
+	// platform; nil, or a non-positive rate, admits every opener. The sdk's
+	// own, like the brake's: neither the C ABI nor the mobile bindings carry
+	// it.
+	flowOpenerRate *flowOpenerRateSettings
 	// The most clients the limited window holds under the low-memory policy
 	// (server FP2-PROTOCOL.md §7.4, D11.5). The steady-memory gate decides it
 	// before each client release, with every window filled against the
@@ -1574,6 +1583,9 @@ type DeviceLocal struct {
 	mobilePacketPressureAckAdmits  atomic.Int64
 	mobilePacketPressureAckDrops   atomic.Int64
 	mobilePacketPressureOtherDrops atomic.Int64
+	// The flow opener rate at the packet entry (device_local_flow_opener.go),
+	// sized from the memory target. nil with no target: every opener passes.
+	flowOpenerLimiter *flowOpenerLimiter
 
 	// when nil, packets get routed to the local user nat
 	remoteUserNatClient connect.UserNatClient
@@ -2244,6 +2256,10 @@ func newDeviceLocalWithOverridesForPlatform(
 	if settings.memoryBrake != nil {
 		brakeSettings := *settings.memoryBrake
 		settings.memoryBrake = &brakeSettings
+	}
+	if settings.flowOpenerRate != nil {
+		openerRateSettings := *settings.flowOpenerRate
+		settings.flowOpenerRate = &openerRateSettings
 	}
 	if settings.postQuantumSupply == nil {
 		settings.postQuantumSupply = defaultPostQuantumSupplySettings()
@@ -2942,6 +2958,10 @@ func newDeviceLocalWithOverridesForPlatform(
 	deviceLocal.mobilePacketPressure = newMobilePacketPressureGateForPlatform(
 		settings.MemoryTargetByteCount,
 		mobile,
+	)
+	deviceLocal.flowOpenerLimiter = newFlowOpenerLimiter(
+		settings.flowOpenerRate,
+		settings.MemoryTargetByteCount,
 	)
 	deviceLocal.updateMobilePacketPerformanceModeWithLock()
 	if deviceLocal.mobilePacketPressure != nil {
@@ -7042,6 +7062,10 @@ func (self *DeviceLocal) sendPacket(packet []byte) bool {
 		}
 		return false
 	}
+	// a new flow's first packet over the rate drops; its sender retries
+	if !self.flowOpenerLimiter.admitPacket(packet) {
+		return false
+	}
 	source := connect.SourceId(self.clientId)
 
 	// read the routing snapshot lock-free; it is rebuilt under `stateLock`
@@ -7155,6 +7179,12 @@ func (self *DeviceLocal) sendPacketsWithRoutePolicy(packets [][]byte, nativeIngr
 			connect.MessagePoolReturn(packet)
 		}
 		self.tunnelOnlyDropPacketCount.Add(int64(len(packets)))
+		return 0
+	}
+	// new flows' first packets over the rate are returned to the pool, before
+	// any route sets up work for them; their senders retry
+	packets = self.flowOpenerLimiter.admitOwnedPacketBatch(packets)
+	if len(packets) == 0 {
 		return 0
 	}
 	packetByteCount := 0

@@ -59,6 +59,11 @@ type mobileMemorySample struct {
 	PackQueueUsedByteCount              int64 `json:"pack_queue_used_bytes"`
 	PackQueueCapacityByteCount          int64 `json:"pack_queue_capacity_bytes"`
 
+	// new flows' first packets the flow opener rate dropped, and admitted
+	// (device_local_flow_opener.go)
+	FlowOpenerDropCount  int64 `json:"flow_opener_drops"`
+	FlowOpenerAdmitCount int64 `json:"flow_opener_admits"`
+
 	QualityClientCount int64 `json:"quality_clients"`
 	SpeedClientCount   int64 `json:"speed_clients"`
 	// the limited window's clients (server FP2-PROTOCOL.md §7.4), which the
@@ -424,6 +429,7 @@ func (self *DeviceLocal) memorySample() mobileMemorySample {
 			providerRecovery = providerClient.SendRecoveryStats()
 		}
 	}
+	flowOpenerAdmitCount, flowOpenerDropCount := self.flowOpenerLimiter.stats()
 	return mobileMemorySample{
 		UnixMillis:                             time.Now().UnixMilli(),
 		GoTotalByteCount:                       runtimeSnapshot.totalByteCount,
@@ -450,6 +456,8 @@ func (self *DeviceLocal) memorySample() mobileMemorySample {
 		PacketPressureH1AckAdmitCount:          self.mobilePacketPressureAckAdmits.Load(),
 		PacketPressureAckDropCount:             self.mobilePacketPressureAckDrops.Load(),
 		PacketPressureOtherDropCount:           self.mobilePacketPressureOtherDrops.Load(),
+		FlowOpenerDropCount:                    flowOpenerDropCount,
+		FlowOpenerAdmitCount:                   flowOpenerAdmitCount,
 		DeviceTrackedByteCount:                 int64(trackedByteCount),
 		ResendQueueUsedByteCount:               int64(resendQueueUsedByteCount),
 		ResendQueueCapacityByteCount:           int64(resendQueueCapacityByteCount),
