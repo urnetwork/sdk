@@ -265,6 +265,7 @@ urnet_sidecar_listeners_on_listeners_changed_cb = CFUNCTYPE(None, c_void_p)
 urnet_sidecar_listeners_on_ui_request_cb = CFUNCTYPE(None, c_void_p, c_char_p)
 urnet_sidecar_mail_book_cb = CFUNCTYPE(None, c_void_p)
 urnet_sidecar_mail_inbox_cb = CFUNCTYPE(None, c_void_p)
+urnet_sidecar_mail_place_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_sidecar_migration_list_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_sidecar_models_cb = CFUNCTYPE(None, c_void_p)
 urnet_sidecar_models_pull_cb = CFUNCTYPE(None, c_void_p, c_char_p)
@@ -3910,6 +3911,8 @@ def bind(lib):
     lib.urnet_sidecar_mail_create_burner.restype = None
     lib.urnet_sidecar_mail_get_aliases.argtypes = [c_uint64]
     lib.urnet_sidecar_mail_get_aliases.restype = c_void_p
+    lib.urnet_sidecar_mail_get_mail_place.argtypes = [c_uint64, urnet_sidecar_mail_place_cb, c_void_p]
+    lib.urnet_sidecar_mail_get_mail_place.restype = None
     lib.urnet_sidecar_mail_get_one_time_codes.argtypes = [c_uint64, c_int64, urnet_sidecar_one_time_codes_cb, c_void_p]
     lib.urnet_sidecar_mail_get_one_time_codes.restype = None
     lib.urnet_sidecar_mail_get_receiver_coverage.argtypes = [c_uint64]
