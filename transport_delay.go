@@ -74,6 +74,7 @@ import (
 	"math"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -409,6 +410,11 @@ type transportDelayWindow struct {
 	// the last evaluation, whose qualities are the levels the next one moves
 	// from
 	delay TransportDelay
+	// a copy of delay, published at each change of it, for get. A host reads
+	// the transport delay from its ui thread (Android's VPN notification)
+	// while an evaluation holds stateLock to sort and score the samples, and
+	// the transport goroutines take it for each sample: get never waits on it
+	published atomic.Pointer[TransportDelay]
 
 	// reused by each evaluation
 	sortedSamples []transportDelaySample
@@ -465,7 +471,7 @@ func (self *transportDelayWindow) reset(generation int64, multi *connect.RemoteU
 	defer self.stateLock.Unlock()
 	self.generation = generation
 	self.multi = multi
-	self.delay = TransportDelay{}
+	self.setDelayWithLock(TransportDelay{})
 	// the buffers grow with the connections of a generation; let them go
 	self.samples = nil
 	self.sortedSamples = nil
@@ -481,7 +487,7 @@ func (self *transportDelayWindow) reset(generation int64, multi *connect.RemoteU
 func (self *transportDelayWindow) restart() {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.delay = TransportDelay{}
+	self.setDelayWithLock(TransportDelay{})
 	self.samples = nil
 	self.sortedSamples = nil
 	self.upSeconds = nil
@@ -586,7 +592,7 @@ func (self *transportDelayWindow) evaluateWithConnect(now time.Time, connectScor
 	default:
 		fallback = up.fallback && down.fallback
 	}
-	self.delay = TransportDelay{
+	self.setDelayWithLock(TransportDelay{
 		UpQuality:            upLevel,
 		DownQuality:          downLevel,
 		UpBitsPerSecond:      up.bitsPerSecond,
@@ -594,7 +600,7 @@ func (self *transportDelayWindow) evaluateWithConnect(now time.Time, connectScor
 		UpQueueDelayMillis:   up.queueDelay.Milliseconds(),
 		DownQueueDelayMillis: down.queueDelay.Milliseconds(),
 		Fallback:             fallback,
-	}
+	})
 	delay := self.delay
 	return &delay, 0 < len(self.samples)
 }
@@ -614,11 +620,21 @@ func transportDelayWithConnect(score transportDelayScore, connectScore transport
 }
 
 // The last evaluation, normal operation before the first and after a reset.
+// Never waits on stateLock: it reads the copy the last change published.
 func (self *transportDelayWindow) get() *TransportDelay {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	delay := self.delay
+	delay := TransportDelay{}
+	if published := self.published.Load(); published != nil {
+		delay = *published
+	}
 	return &delay
+}
+
+// Sets the last evaluation and publishes a copy of it for get. Must be called
+// with stateLock.
+func (self *transportDelayWindow) setDelayWithLock(delay TransportDelay) {
+	self.delay = delay
+	published := delay
+	self.published.Store(&published)
 }
 
 // Reads the live samples into upSeconds and downSeconds, newest second first.
