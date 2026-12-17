@@ -175,6 +175,8 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	// calls
 	"GET /oauth/charge-grants":        apiRouteAccessNetwork,
 	"POST /oauth/charge-grant-revoke": apiRouteAccessNetwork,
+	// BR5's Off cutover (QD-1868): TlsSignIn sends it with the person's network credential
+	"POST /oauth/endpoint-charges-end": apiRouteAccessNetwork,
 
 	// §7.5-§7.11's team routes (§7.17), sent by a person signed in to the
 	// team through the Account and Team screens' SidecarTeam (sidecar_team.go,
