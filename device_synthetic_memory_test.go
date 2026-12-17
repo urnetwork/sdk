@@ -31,6 +31,14 @@ import (
 // and endpoint routing; packet, policy, NAT, TLS, SMTP, window, and RPC code are
 // production code.
 //
+// The device, and its provider for each client, refuse a mail connection past
+// the mail connection limit (connect SmtpGuardSettings.MaxOwnerConnectionCount
+// in OwnerConnectionWindow, docs/IP_SECURITY.md "Mail connection limit"), as
+// they must. A cycle submits mail only while its 465 and 587 connections fit
+// under that limit (syntheticMailPacer), so the first cycles carry mail and a
+// soak longer than the limit's worth of cycles goes on without it until its
+// first connections leave the window.
+//
 // The default one-minute soak is intentionally useful in ordinary regression
 // runs. Set URNETWORK_DEVICE_LOCAL_MEMORY_SOAK_DURATION=30m (or longer) for a
 // long-horizon run. Set URNETWORK_DEVICE_LOCAL_SYNTHETIC_PROFILE_DIR to capture
@@ -183,8 +191,9 @@ func TestDeviceLocalSyntheticDeviceRemoteMemorySoak(t *testing.T) {
 	finalFds := openFdCount()
 	poolStats := connect.GetMessagePoolAggregateStats()
 	t.Logf(
-		"[synthetic-device-mem] post-teardown cycles=%d heap=%s runtime=%s goroutines=%d fds=%d pool=%d device-tun-egress=%d/%d",
+		"[synthetic-device-mem] post-teardown cycles=%d mail-cycles=%d heap=%s runtime=%s goroutines=%d fds=%d pool=%d device-tun-egress=%d/%d",
 		cycle,
+		env.mailCycleCount,
 		humanBytes(finalHeap),
 		humanBytes(uint64(finalRuntime)),
 		finalGoroutines,
@@ -252,6 +261,11 @@ type syntheticMemoryEnvironment struct {
 	providerUdpAddr string
 	packetEvents    atomic.Int64
 
+	// keeps the cycles' mail within the mail connection limit
+	mail *syntheticMailPacer
+	// the cycles that submitted mail
+	mailCycleCount int
+
 	closeOnce sync.Once
 }
 
@@ -278,6 +292,7 @@ func newSyntheticMemoryEnvironment(
 		endpoints:       endpoints,
 		providerTcpAddr: providerTcpAddr,
 		providerUdpAddr: providerUdpAddr,
+		mail:            newSyntheticMailPacer(),
 	}
 
 	networkSpace, byJwt, err := testing_newNetworkSpace(ctx)
@@ -499,18 +514,6 @@ func (self *syntheticMemoryEnvironment) runWorkloadCycle(cycle int) error {
 			},
 		},
 		{
-			name: "smtp-465",
-			run: func() error {
-				return runSyntheticSubmission(cycleCtx, self.bridge.tun, 465, false, body)
-			},
-		},
-		{
-			name: "smtp-587",
-			run: func() error {
-				return runSyntheticSubmission(cycleCtx, self.bridge.tun, 587, true, body)
-			},
-		},
-		{
 			name: "blocked-dht",
 			run: func() error {
 				return runSyntheticBlockedTraffic(cycleCtx, self.bridge.tun, 4)
@@ -529,6 +532,26 @@ func (self *syntheticMemoryEnvironment) runWorkloadCycle(cycle int) error {
 			},
 		},
 	}
+	// one connection to 465 and one to 587, while the limit has room for both
+	const mailConnectionCount = 2
+	mail := self.mail.allows(mailConnectionCount, time.Now())
+	if mail {
+		jobs = append(
+			jobs,
+			namedJob{
+				name: "smtp-465",
+				run: func() error {
+					return runSyntheticSubmission(cycleCtx, self.bridge.tun, 465, false, body)
+				},
+			},
+			namedJob{
+				name: "smtp-587",
+				run: func() error {
+					return runSyntheticSubmission(cycleCtx, self.bridge.tun, 587, true, body)
+				},
+			},
+		)
+	}
 
 	errs := make(chan error, len(jobs))
 	var wg sync.WaitGroup
@@ -544,6 +567,12 @@ func (self *syntheticMemoryEnvironment) runWorkloadCycle(cycle int) error {
 	}
 	wg.Wait()
 	close(errs)
+	if mail {
+		// counted once both connections are done, after the device and the
+		// provider counted them, so the pacer keeps them at least as long
+		self.mail.record(mailConnectionCount, time.Now())
+		self.mailCycleCount += 1
+	}
 	var result error
 	for err := range errs {
 		result = errors.Join(result, err)
@@ -682,6 +711,65 @@ func (self *syntheticMemoryEnvironment) assertTraffic(t *testing.T) {
 		51415,
 		"synthetic blocked DHT",
 	)
+}
+
+// syntheticMailPacer keeps a soak's mail connections within the mail connection
+// limit: at most MaxOwnerConnectionCount connections to TCP 465 and 587 in any
+// OwnerConnectionWindow, which the device's multi client keeps for the device
+// and its provider for each client (connect SmtpGuardSettings). The pacer takes
+// the tighter of their default settings. It is not safe for concurrent use: the
+// soak's cycles run one at a time.
+type syntheticMailPacer struct {
+	// zero when the limit is off
+	maxConnectionCount int
+	window             time.Duration
+	// when the counted connections ended, oldest first
+	connectionTimes []time.Time
+}
+
+func newSyntheticMailPacer() *syntheticMailPacer {
+	pacer := &syntheticMailPacer{}
+	for _, settings := range []*connect.SmtpGuardSettings{
+		connect.DefaultMultiClientSettings().SmtpGuardSettings,
+		connect.DefaultRemoteUserNatProviderSettings().SmtpGuardSettings,
+	} {
+		if settings == nil {
+			// a guard without settings takes the defaults
+			settings = connect.DefaultSmtpGuardSettings()
+		}
+		if settings.OwnerConnectionWindow <= 0 || settings.MaxOwnerConnectionCount <= 0 {
+			continue
+		}
+		if pacer.maxConnectionCount == 0 || settings.MaxOwnerConnectionCount < pacer.maxConnectionCount {
+			pacer.maxConnectionCount = settings.MaxOwnerConnectionCount
+		}
+		pacer.window = max(pacer.window, settings.OwnerConnectionWindow)
+	}
+	return pacer
+}
+
+// allows reports whether connectionCount more mail connections at now stay
+// within the limit.
+func (self *syntheticMailPacer) allows(connectionCount int, now time.Time) bool {
+	if self.maxConnectionCount == 0 {
+		return true
+	}
+	expiredCount := 0
+	for expiredCount < len(self.connectionTimes) && self.window <= now.Sub(self.connectionTimes[expiredCount]) {
+		expiredCount += 1
+	}
+	self.connectionTimes = self.connectionTimes[expiredCount:]
+	return len(self.connectionTimes)+connectionCount <= self.maxConnectionCount
+}
+
+// record counts connectionCount mail connections that ended by now.
+func (self *syntheticMailPacer) record(connectionCount int, now time.Time) {
+	if self.maxConnectionCount == 0 {
+		return
+	}
+	for range connectionCount {
+		self.connectionTimes = append(self.connectionTimes, now)
+	}
 }
 
 // Reconciles the compact ABI's refusal count against intentional route outcomes.
