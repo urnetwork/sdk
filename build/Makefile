@@ -4,19 +4,25 @@
 # private diagnostic artifact. Preserve any compatibility defaults selected by
 # the module's Go version when adding the mobile-specific setting.
 MOBILE_MEMORY_PROFILE_RATE ?= 0
-# A private surrogate artifact may add one reviewed runtime setting at link
-# time, after the profile rate: adaptivestackstart=0 starts every goroutine at
-# the minimum stack (the Android iOS surrogate's debug ios-memory-audit-v5,
-# whose app build passes it). A Go runtime reads it only at its own start, and
-# an app process is forked from zygote with no launch environment of its own,
-# so a link-time default is the only way to set it for the app. Empty for every
-# release library; any other value stops the build.
+# Every mobile library (Android, the iOS app and the iOS packet tunnel
+# extension) starts each goroutine at the minimum stack, adaptivestackstart=0
+# (owner 2026-12-17). Go's default sizes a new goroutine's first stack from the
+# average it has seen, up to 32 KiB, and the extension, killed by iOS at 50 MB,
+# starts a few hundred goroutines in the second after its tunnel starts (about
+# 19 KiB of stack each on the owner's phone). A goroutine that needs more grows
+# its stack by copying. A Go runtime reads the setting only at its own start,
+# and an app process is forked from zygote with no launch environment of its
+# own, so a link-time default is the only way to set it.
+MOBILE_RUNTIME_STACK_START := adaptivestackstart=0
+# The Android app's build still passes adaptivestackstart=0 for its debug
+# ios-memory-audit-v5 profile (empty for the others); every library links it
+# now, so the extra adds nothing. Any other value stops the build.
 MOBILE_RUNTIME_GODEBUG_EXTRA ?=
 ifneq ($(filter-out adaptivestackstart=0,$(MOBILE_RUNTIME_GODEBUG_EXTRA)),)
 $(error MOBILE_RUNTIME_GODEBUG_EXTRA may only be adaptivestackstart=0, not "$(MOBILE_RUNTIME_GODEBUG_EXTRA)")
 endif
 MOBILE_RUNTIME_GODEBUG_COMMA := ,
-MOBILE_RUNTIME_GODEBUG_SUFFIX := $(if $(strip $(MOBILE_RUNTIME_GODEBUG_EXTRA)),$(MOBILE_RUNTIME_GODEBUG_COMMA)$(strip $(MOBILE_RUNTIME_GODEBUG_EXTRA)))
+MOBILE_RUNTIME_GODEBUG_SUFFIX := $(MOBILE_RUNTIME_GODEBUG_COMMA)$(MOBILE_RUNTIME_STACK_START)
 MOBILE_RUNTIME_GODEBUG := $(shell mobile_default_godebug="$$(go list -f '{{.DefaultGODEBUG}}' .)"; if [ -n "$$mobile_default_godebug" ]; then printf '%s,memprofilerate=%s%s' "$$mobile_default_godebug" "$(MOBILE_MEMORY_PROFILE_RATE)" "$(MOBILE_RUNTIME_GODEBUG_SUFFIX)"; else printf 'memprofilerate=%s%s' "$(MOBILE_MEMORY_PROFILE_RATE)" "$(MOBILE_RUNTIME_GODEBUG_SUFFIX)"; fi)
 MOBILE_RUNTIME_LDFLAG := -X=runtime.godebugDefault=$(MOBILE_RUNTIME_GODEBUG)
 SDK_BUILD_MAKEFILE := $(abspath $(lastword $(MAKEFILE_LIST)))
@@ -214,7 +220,7 @@ build_apple:
 .PHONY: check_mobile_runtime_policy
 check_mobile_runtime_policy:
 	SDK_EXPECT_MEMORY_PROFILE_RATE="$(MOBILE_MEMORY_PROFILE_RATE)" \
-	SDK_EXPECT_ADAPTIVE_STACK_START="$(if $(strip $(MOBILE_RUNTIME_GODEBUG_EXTRA)),0,1)" \
+	SDK_EXPECT_ADAPTIVE_STACK_START=0 \
 	go test \
 		-ldflags "$(MOBILE_RUNTIME_LDFLAG)" \
 		-run '^TestMobileBuild(MemoryProfileRate|AdaptiveStackStart)$$' \
