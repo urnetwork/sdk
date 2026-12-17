@@ -21,6 +21,7 @@ type testEnclaveBackend struct {
 	guest   sidecar.Id
 	member  sidecar.Id
 	changes int
+	preview func() error
 }
 
 // A fixed synthetic network on the paired backend.
@@ -72,8 +73,13 @@ func (self *testEnclaveBackend) call(ctx context.Context, method string, params 
 			Name:   "studio", Remove: request.Remove,
 		}
 	case "mail.indexer_plan":
+		if self.preview != nil {
+			if err := self.preview(); err != nil {
+				return err
+			}
+		}
 		answer = &sidecar.EnclaveMailboxPlan{
-			NetworkId: self.id, MemberId: self.member, MailboxId: self.id, SidecarId: self.guest, Revoke: request.Revoke,
+			NetworkId: self.id, MemberId: self.member, MailboxId: self.id, SidecarId: self.guest, Revoke: request.Revoke, DisclosureVersion: 1,
 			Consent: sidecar.EnclaveIndexerConsent{EnclaveId: self.id, Provider: "cathedral"},
 		}
 	case "mail.indexer_confirm", "enclave.change":
@@ -190,5 +196,45 @@ func TestSidecarEnclavesNoHost(t *testing.T) {
 	cancel()
 	if _, err := controller.List(); !errors.Is(err, context.Canceled) || backend.changes != 0 {
 		t.Fatal("closed owner", err)
+	}
+}
+
+// A failed replacement preview must leave no earlier confirmation armed.
+func TestSidecarEnclavesGrantMailboxAfterFailedPreview(t *testing.T) {
+	controller, backend := testEnclaveController(t)
+	if _, err := controller.MailboxPlan(true); err != nil {
+		t.Fatal(err)
+	}
+	backend.preview = func() error { return context.Canceled }
+	if _, err := controller.MailboxPlan(true); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	if err := controller.GrantMailbox(true); !errors.Is(err, sidecar.ErrEnclaveSettingsConflict) || backend.changes != 0 {
+		t.Fatal("confirmed a saved plan after a failed preview", backend.changes, err)
+	}
+}
+
+// Simulate a second app sheet opening while the first backend call is in
+// flight. No goroutine scheduling or real provider is needed.
+func TestSidecarEnclavesGrantMailboxOverlappingPreviews(t *testing.T) {
+	controller, backend := testEnclaveController(t)
+	var innerErr error
+	backend.preview = func() error {
+		backend.preview = nil
+		_, innerErr = controller.MailboxPlan(false)
+		return nil
+	}
+	_, outerErr := controller.MailboxPlan(true)
+	if !errors.Is(innerErr, sidecar.ErrEnclaveSettingsConflict) || !errors.Is(outerErr, sidecar.ErrEnclaveSettingsConflict) {
+		t.Fatal("overlapping reviews were not both refused", innerErr, outerErr)
+	}
+	if err := controller.GrantMailbox(false); !errors.Is(err, sidecar.ErrEnclaveSettingsConflict) || backend.changes != 0 {
+		t.Fatal(backend.changes, err)
+	}
+	if _, err := controller.MailboxPlan(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := controller.GrantMailbox(true); err != nil || backend.changes != 1 {
+		t.Fatal(backend.changes, err)
 	}
 }
