@@ -6,12 +6,13 @@ import (
 	"github.com/urnetwork/connect"
 )
 
-// The 28 MiB iOS packet tunnel (owner, 2026-12-15) and the measured 32/64 MiB
-// profiles back the same encoded credit with retained decode ownership. Every
-// backed quantity is proportional to the target, so 28 MiB keeps the 32 MiB
-// geometry at 7/8 scale. The smaller Android default (24 MiB) and targetless
-// profiles keep their existing calibration. These remain overlapping ceilings
-// under the same root.
+// The measured 32/64 MiB profiles, the iOS packet tunnel's 32 MiB among them
+// (32/32, owner 2026-12-17), back the same encoded credit with retained decode
+// ownership. Backing begins at 28 MiB, the tunnel's target from 2026-12-15
+// (28/32): every backed quantity is proportional to the target, so 28 MiB
+// keeps the 32 MiB geometry at 7/8 scale. The smaller Android default
+// (24 MiB) and targetless profiles keep their existing calibration. These
+// remain overlapping ceilings under the same root.
 func deviceLocalReceiveBackingEnabled(target ByteCount, mobile bool) bool {
 	return mobileMemoryPolicyEnabledForPlatform(target, mobile) && 28*1024*1024 <= target
 }
