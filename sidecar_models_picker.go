@@ -1,0 +1,103 @@
+//go:build !ios_extension && !js
+
+package sdk
+
+import (
+	"encoding/json"
+	"errors"
+
+	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/picker"
+)
+
+// Picker returns the task-specific groups, member disclosures, score details and
+// recommendations. The host evaluates both its own hardware and its policy.
+func (self *SidecarModels) Picker(task string, showAll bool) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		if task == "" {
+			task = string(picker.Chat)
+		}
+		if picker.Task(task).Label() == "" {
+			return "", errSidecarModelsRequest
+		}
+		local, remote, err := self.backend()
+		if err != nil {
+			return "", err
+		}
+		filter := sidecar.InferModelsFilter{Task: task, All: showAll}
+		var listing *sidecar.InferModelsListing
+		if remote != nil {
+			network := sidecarSupportNetwork(remote)
+			params := &sidecar.DaemonModelsListParams{Network: network, InferModelsFilter: filter}
+			data, err := self.remoteJson(remote, sidecarControlMethodModelsList, params, false)
+			if err != nil {
+				return "", err
+			}
+			if network != sidecarSupportNetwork(remote) {
+				return "", errors.New("the model host changed")
+			}
+			listing = &sidecar.InferModelsListing{}
+			if err := json.Unmarshal([]byte(data), listing); err != nil {
+				return "", err
+			}
+		} else {
+			pull, _ := local.InferPull()
+			listing, err = local.InferModels(self.ctx, &filter, pull)
+			if err != nil {
+				return "", err
+			}
+		}
+		if listing == nil || listing.Picker == nil || listing.Picker.Task != picker.Task(task) {
+			return "", errSidecarModelsRequest
+		}
+		data, err := json.Marshal(listing.Picker)
+		return string(data), err
+	})
+}
+
+// SetPick is a single confirmed UI action, after the member disclosures.
+// An empty id removes a previously saved choice without changing other tasks.
+func (self *SidecarModels) SetPick(task string, id string, acknowledged bool) error {
+	if picker.Task(task).Label() == "" {
+		return errSidecarModelsRequest
+	}
+	if id != "" {
+		pair, ok := picker.ParseCombination(id)
+		if !ok || (pair.Mentor != "" && task == string(picker.Chat)) {
+			return errSidecarModelsRequest
+		}
+	}
+	data, err := json.Marshal(&sidecar.InferModelsChange{Picks: map[string]string{task: id}, AcknowledgePair: acknowledged})
+	if err != nil {
+		return err
+	}
+	return self.SetSettings(string(data))
+}
+
+// ResetPicks applies the reviewed recommendations in one authenticated write.
+// A missing recommendation leaves that task without a saved choice.
+func (self *SidecarModels) ResetPicks(confirmed bool) error {
+	if !confirmed {
+		return sidecar.ErrHarnessPersonOnly
+	}
+	changes := map[string]string{}
+	for _, task := range picker.Tasks() {
+		data, err := self.Picker(string(task), false)
+		if err != nil {
+			return err
+		}
+		var view sidecar.InferPicker
+		if err := json.Unmarshal([]byte(data), &view); err != nil {
+			return err
+		}
+		changes[string(task)] = ""
+		if len(view.Recommendations) > 0 {
+			changes[string(task)] = view.Recommendations[0]
+		}
+	}
+	data, err := json.Marshal(&sidecar.InferModelsChange{Picks: changes, AcknowledgePair: true})
+	if err != nil {
+		return err
+	}
+	return self.SetSettings(string(data))
+}
