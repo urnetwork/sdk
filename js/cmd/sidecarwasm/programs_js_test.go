@@ -4,8 +4,11 @@
 // the page's program_* requests reach the root's programs page host through the Worker's routing, a program's run
 // starts in the page's own Harness (harness_js_test.go's scripted one) and its agent's events reach the page; a dropped
 // file streams from its Blob into the page host, refused unread past the reader's limit; and an export comes back to
-// the page as a Blob of the .agentx media type. The real reader's in-memory staging, the leg's runner refusal and the
-// absent share server are the root's tests (sidecar's program_page_leg_test.go). test/sidecarwasm_go_tests.ts and
+// the page as a Blob of the .agentx media type. The page's live status (program-progress-page-leg): program_status as
+// the root's object, program_subscribe's posts through the Worker's event function, retired once the page's
+// authorization fails, and the opened network's own check refusing an unenrolled page and a page opened without member
+// operations. The real reader's in-memory staging, the leg's runner refusal, the absent share server and the status's
+// coalescing in full are the root's tests (sidecar's program_page_leg_test.go). test/sidecarwasm_go_tests.ts and
 // `go test -c` with the harness script run them.
 
 package main
@@ -20,6 +23,7 @@ import (
 	"sync"
 	"syscall/js"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -390,5 +394,257 @@ func TestProgramsPageExportAsBlob(t *testing.T) {
 	encoded, blob = smallWorker.programExport(context.Background(), []byte(`{"id":"e5","op":"program_export","review":"export-1"}`))
 	if reply := pageProgramsTestDecode(t, encoded, nil); reply["ok"] != false || reply["code"] != "too_large" || !blob.IsNull() {
 		t.Fatalf("an archive past the limit: %v %v", reply, blob)
+	}
+}
+
+// The cards of the member's agents as the list reads them, changed by the test under its lock.
+type pageProgramsTestCards struct {
+	stateLock sync.Mutex
+	cards     []*sidecar.ProgramListAgent
+}
+
+// A copy of every card, so the list never reads one the test is changing.
+func (self *pageProgramsTestCards) agents(ctx context.Context) ([]*sidecar.ProgramListAgent, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	agents := []*sidecar.ProgramListAgent{}
+	for _, card := range self.cards {
+		copied := *card
+		agents = append(agents, &copied)
+	}
+	return agents, nil
+}
+
+// Sets every card's state.
+func (self *pageProgramsTestCards) setState(state sidecar.AgentState) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	for _, card := range self.cards {
+		card.State = state
+	}
+}
+
+// A subscription's waits and clock, driven by the test: each wait is heard with its length and ends when fired.
+type pageProgramsTestClock struct {
+	waits chan pageProgramsTestWait
+
+	stateLock sync.Mutex
+	now       time.Time
+}
+
+// One wait a subscription began.
+type pageProgramsTestWait struct {
+	d    time.Duration
+	fire chan time.Time
+}
+
+func (self *pageProgramsTestClock) Now() time.Time {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.now
+}
+
+func (self *pageProgramsTestClock) After(d time.Duration) <-chan time.Time {
+	fire := make(chan time.Time, 1)
+	self.waits <- pageProgramsTestWait{d: d, fire: fire}
+	return fire
+}
+
+// The next wait the subscription began, failing where it is not d long.
+func (self *pageProgramsTestClock) next(t *testing.T, d time.Duration) pageProgramsTestWait {
+	t.Helper()
+	select {
+	case wait := <-self.waits:
+		if wait.d != d {
+			t.Fatalf("the subscription waited %v, want %v", wait.d, d)
+		}
+		return wait
+	case <-time.After(2 * time.Minute):
+		t.Fatal("the subscription never waited")
+		return pageProgramsTestWait{}
+	}
+}
+
+// The next program_status message the page heard through the Worker's event function, with its status's own JSON.
+func pageProgramsTestStatus(t *testing.T, messages chan string) (*sidecar.ProgramPageStatusMessage, json.RawMessage) {
+	t.Helper()
+	select {
+	case heard := <-messages:
+		message := &sidecar.ProgramPageStatusMessage{}
+		raw := &struct {
+			Status json.RawMessage `json:"status"`
+		}{}
+		if err := json.Unmarshal([]byte(heard), message); err != nil || json.Unmarshal([]byte(heard), raw) != nil ||
+			message.Kind != sidecar.ProgramPageStatusMessageKind {
+			t.Fatalf("the page heard %s: %v", heard, err)
+		}
+		return message, raw.Status
+	case <-time.After(2 * time.Minute):
+		t.Fatal("the page heard no status")
+		return nil, nil
+	}
+}
+
+// The page's live status on this leg (program-progress-page-leg), entry to result: program_status through the Worker's
+// routing answers the root's v1 object byte for byte as the list gives it natively; program_subscribe posts it through
+// the Worker's event function, the change after a wake within the least interval coalesced into one post; and once
+// the page's authorization fails the subscription is retired with a last message saying so and nothing more is heard.
+func TestProgramsPageLegStatusAndSubscribe(t *testing.T) {
+	messages := pageHarnessTestEvents(t)
+	program := pageProgramsTestProgram("Weekly summary", true)
+	store := newPageProgramsTestStore(program)
+	now := time.Date(2026, time.December, 16, 9, 0, 0, 0, time.UTC)
+	cards := &pageProgramsTestCards{cards: []*sidecar.ProgramListAgent{{Name: "lead", AgentId: sidecar.NewId(),
+		SidecarId: sidecar.NewId(), Host: "desk2", Model: pageHarnessTestModel, Program: program.Id, Started: now.Add(-time.Hour),
+		State: sidecar.AgentStateWorking, StatusTime: now.Add(-time.Minute), RunId: sidecar.NewId(), Activity: "running go test"}}}
+	list, err := sidecar.NewProgramList(&sidecar.ProgramListSources{Definitions: store.definitions, Agents: cards.agents,
+		Tagged: func() bool { return false }, SidecarId: sidecar.NewId(), Now: func() time.Time { return now }}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var authorizedLock sync.Mutex
+	var authorizedErr error
+	authorized := func() error {
+		authorizedLock.Lock()
+		defer authorizedLock.Unlock()
+		return authorizedErr
+	}
+	var feedLock sync.Mutex
+	var feed func()
+	feedEnded := make(chan struct{}, 1)
+	clock := &pageProgramsTestClock{waits: make(chan pageProgramsTestWait, 16), now: now}
+	settings := sidecar.DefaultProgramSettings()
+	part, err := newPagePrograms(&sidecar.ProgramPageHostArgs{
+		List:       func() (*sidecar.ProgramList, error) { return list, nil },
+		Authorized: authorized,
+		Watch: func(changed func()) (func(), error) {
+			feedLock.Lock()
+			defer feedLock.Unlock()
+			feed = changed
+			return func() { feedEnded <- struct{}{} }, nil
+		},
+		Port:  pageHarnessEventPort{},
+		Now:   clock.Now,
+		After: clock.After,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(part.Close)
+	entries := pageProgramsTestEntries(map[string]pageComponent{pageProgramsComponentName: part})
+	nativeJson := func() []byte {
+		t.Helper()
+		status, err := list.Status(context.Background(), program.Id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := json.Marshal(status)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+
+	encoded, ok := handlePageComponentRequest(context.Background(), entries, pageComponentRegistrations,
+		[]byte(`{"id":"p1","op":"program_status","program":"`+program.Id.String()+`"}`))
+	reply := &struct {
+		Id       string          `json:"id"`
+		Ok       bool            `json:"ok"`
+		Programs json.RawMessage `json:"programs"`
+	}{}
+	if !ok || json.Unmarshal(encoded, reply) != nil || !reply.Ok || reply.Id != "p1" || !bytes.Equal(reply.Programs, nativeJson()) {
+		t.Fatalf("program_status on the page: %s\nwant %s", encoded, nativeJson())
+	}
+
+	subscribed := &sidecar.ProgramPageSubscribed{}
+	if reply := pageProgramsTestCall(t, entries, `{"id":"s1","op":"program_subscribe","subscription":"follow-1","program":"`+
+		program.Id.String()+`"}`, subscribed); reply["ok"] != true || subscribed.Subscription != "follow-1" {
+		t.Fatalf("program_subscribe: %v %+v", reply, subscribed)
+	}
+	message, status := pageProgramsTestStatus(t, messages)
+	if message.Subscription != "follow-1" || message.Status == nil || message.Status.Busy != sidecar.AgentStateWorking ||
+		!bytes.Equal(status, nativeJson()) {
+		t.Fatalf("the first post %+v %s", message, status)
+	}
+	clock.next(t, settings.PageStatusCheckInterval)
+
+	// a change and its wake within the least interval: the read waits it out, then posts once
+	cards.setState(sidecar.AgentStateWaiting)
+	feedLock.Lock()
+	wake := feed
+	feedLock.Unlock()
+	wake()
+	clock.next(t, settings.PageStatusMinInterval).fire <- time.Time{}
+	message, status = pageProgramsTestStatus(t, messages)
+	if message.Status == nil || message.Status.Busy != sidecar.AgentStateWaiting || !bytes.Equal(status, nativeJson()) {
+		t.Fatalf("after the change %+v %s", message, status)
+	}
+	clock.next(t, settings.PageStatusCheckInterval)
+
+	// sign-out: the page's authorization fails, the subscription is retired and its feed ends
+	authorizedLock.Lock()
+	authorizedErr = sidecar.ErrSidecarClosed
+	authorizedLock.Unlock()
+	wake()
+	clock.next(t, settings.PageStatusMinInterval).fire <- time.Time{}
+	message, status = pageProgramsTestStatus(t, messages)
+	if !message.Ended || message.Code != "refused" || message.Reason != sidecar.ProgramPageReasonNotAuthorized || len(status) != 0 {
+		t.Fatalf("the retired subscription's last message: %+v", message)
+	}
+	select {
+	case <-feedEnded:
+	case <-time.After(2 * time.Minute):
+		t.Fatal("the retired subscription's feed never ended")
+	}
+	if reply := pageProgramsTestCall(t, entries, `{"id":"p2","op":"program_status"}`, nil); reply["ok"] != false ||
+		reply["reason"] != sidecar.ProgramPageReasonNotAuthorized {
+		t.Fatalf("program_status after sign-out: %v", reply)
+	}
+	select {
+	case heard := <-messages:
+		t.Fatalf("the page heard %s after the retirement", heard)
+	default:
+	}
+}
+
+// The network's own check: a page opened as one of the member's devices but not enrolled, and a page opened without
+// member operations, read no program's status and follow none, refused not_authorized through the opened network's
+// route; a quick burner has no programs part, so its route never reaches one.
+func TestProgramsPageStatusRefusedUnlessAdmittedMember(t *testing.T) {
+	for _, memberDevice := range []bool{true, false} {
+		worker := testPageWorker(t)
+		networkId := sidecar.NewId()
+		if _, err := worker.open(&pageOpenConfig{NetworkId: networkId.String(), Urls: testPageServiceUrls(), MemberDevice: memberDevice}); err != nil {
+			t.Fatal(err)
+		}
+		if worker.current().programsAuthorized() == nil {
+			t.Fatalf("an unenrolled page (member device %v) stands authorized", memberDevice)
+		}
+		if worker.programs() == nil {
+			t.Fatalf("the opened network (member device %v) has no programs part", memberDevice)
+		}
+		for _, request := range []string{`{"id":"p1","op":"program_status"}`,
+			`{"id":"p1","op":"program_subscribe","subscription":"follow-1"}`} {
+			reply := map[string]any{}
+			if err := json.Unmarshal(worker.handle(context.Background(), []byte(request)), &reply); err != nil {
+				t.Fatal(err)
+			}
+			if reply["ok"] != false || reply["code"] != "refused" || reply["reason"] != sidecar.ProgramPageReasonNotAuthorized ||
+				reply["programs"] != nil {
+				t.Fatalf("member device %v, %s: %v", memberDevice, request, reply)
+			}
+		}
+	}
+	burner := testPageWorker(t)
+	if _, err := burner.open(&pageOpenConfig{NetworkId: sidecar.NewId().String(), Urls: testPageServiceUrls(), Burner: true}); err != nil {
+		t.Fatal(err)
+	}
+	if burner.programs() != nil {
+		t.Fatal("a quick burner has a programs part")
+	}
+	reply := map[string]any{}
+	if err := json.Unmarshal(burner.handle(context.Background(), []byte(`{"id":"b1","op":"program_status"}`)), &reply); err != nil ||
+		reply["ok"] != false || reply["programs"] != nil {
+		t.Fatalf("a quick burner's program_status: %v, %v", reply, err)
 	}
 }
