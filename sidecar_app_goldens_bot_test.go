@@ -606,8 +606,11 @@ func TestAppModelsGoldens(t *testing.T) {
 		Agents:  map[string]string{"planner": "chutes-qwen3.8-27b-tee-high"},
 	}
 	forFiles := testModelsListing()
-	forFiles.Entries[0].HarnessStrength = sidecar.HarnessStrengthWeak
-	forFiles.Entries[1].HarnessStrength = sidecar.HarnessStrengthStrong
+	for i, member := range forFiles.Entries {
+		member.HarnessStrength = listing.Entries[i].HarnessStrength
+		member.Measured = listing.Entries[i].Measured
+		member.MeasuredOn = listing.Entries[i].MeasuredOn
+	}
 	forFiles.Entries[1].Unavailable = "Unavailable under the current team policy"
 	var err error
 	forFiles.Picker, err = sidecar.BuildInferPicker(forFiles, nil, "files", true, forFiles.Recommended)
