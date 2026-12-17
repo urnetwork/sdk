@@ -8,6 +8,7 @@ package sdk
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -25,7 +26,13 @@ const testRemoteHarnessesRefused = `{"refusal":{"code":"refused"}}`
 func readTestRemoteHarnesses(t *testing.T, ctx context.Context, controller *SidecarRemoteHarnesses, expectedMemberId string) (string, error) {
 	t.Helper()
 	for attempt := 1; ; attempt++ {
-		answer, err := controller.ListForMember(expectedMemberId)
+		var answer string
+		var err error
+		if expectedMemberId == "" {
+			answer, err = controller.List()
+		} else {
+			answer, err = controller.ListForMember(expectedMemberId)
+		}
 		if err != nil || answer != testRemoteHarnessesRefused || attempt == testTeamEnrolledReadAttempts {
 			return answer, err
 		}
@@ -57,7 +64,7 @@ func TestSidecarRemoteHarnessesListForMemberReadsTheEnrolledRoster(t *testing.T)
 			t.Errorf("ListForMember(%q) = %q, %v", malformed, answer, err)
 		}
 	}
-	if output, err := controller.List(); err != nil || output != testRemoteHarnessesEmptyList {
+	if output, err := readTestRemoteHarnesses(t, ctx, controller, ""); err != nil || output != testRemoteHarnessesEmptyList {
 		t.Errorf("current member's native List = %q, %v", output, err)
 	}
 
@@ -85,5 +92,51 @@ func TestSidecarRemoteHarnessesListForMemberRefusesWithoutACore(t *testing.T) {
 	}
 	if answer, err := (&Sidecar{}).RemoteHarnesses().ListForMember(memberId); answer != "" || !errors.Is(err, errSidecarRemoteHarnessesNoCore) {
 		t.Errorf("coreless list = %q, %v", answer, err)
+	}
+}
+
+// A live subscription refreshes from this member's native list. Once
+// closed, even an already queued notification no longer publishes data.
+func TestRemoteHarnessesListenerOnChange(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
+	defer cancel()
+	owner := newTestTeamEnrolledOwner(t, ctx, nil)
+	controller := owner.local.RemoteHarnesses()
+	if answer, err := readTestRemoteHarnesses(t, ctx, controller, ""); err != nil || answer != testRemoteHarnessesEmptyList {
+		t.Fatal(answer, err)
+	}
+	var notify func()
+	var removals atomic.Int32
+	detach, err := controller.args.local.InstallRemoteHarnessHost(sidecar.RemoteHarnessHost{
+		Watch: func(changed func()) func() {
+			notify = changed
+			return func() { removals.Add(1) }
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer detach()
+	listener := &testRemoteHarnessesListener{}
+	sub := controller.AddListener(listener)
+	if notify == nil {
+		t.Fatal("missing native listener")
+	}
+	notify()
+	if listener.changes.Load() != 1 {
+		t.Fatal("missing change")
+	}
+	sub.Close()
+	sub.Close()
+	notify()
+	if listener.changes.Load() != 1 || removals.Load() != 1 {
+		t.Fatal("subscription did not close once")
+	}
+	sub = controller.AddListener(listener)
+	owner.local.Close()
+	sub.Close()
+	notify()
+	if listener.changes.Load() != 1 || removals.Load() != 2 {
+		t.Fatal("owner close left an active listener")
 	}
 }
