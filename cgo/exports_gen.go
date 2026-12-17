@@ -19896,6 +19896,20 @@ func urnet_feedback_email_reason_after_send(emailReason *C.char, sentEmailReason
 	return cString(string(r0))
 }
 
+//export urnet_feedback_log_upload_outcome_for
+func urnet_feedback_log_upload_outcome_for(result *C.char, errorMessage *C.char) *C.char {
+	defer cgoGuard("urnet_feedback_log_upload_outcome_for")
+	var result_ *sdk.UploadLogsResult
+	if result != nil {
+		result_ = &sdk.UploadLogsResult{}
+		if !goJson(result, result_, "urnet_feedback_log_upload_outcome_for") {
+			return nil
+		}
+	}
+	r0 := sdk.FeedbackLogUploadOutcomeFor(result_, goString(errorMessage))
+	return cString(string(r0))
+}
+
 //export urnet_feedback_send_args_for_form
 func urnet_feedback_send_args_for_form(message *C.char, rating C.int64_t, emailReason *C.char) *C.char {
 	defer cgoGuard("urnet_feedback_send_args_for_form")

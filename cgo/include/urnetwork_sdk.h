@@ -593,6 +593,10 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_EXTENDER_SEED_SOURCE_IMPORT "import"
 #define URNET_EXTENDER_SEED_SOURCE_MIRROR "mirror"
 #define URNET_EXTENDER_SEED_SOURCE_STORE "store"
+#define URNET_FEEDBACK_LOG_UPLOAD_OUTCOME_FAILED "failed"
+#define URNET_FEEDBACK_LOG_UPLOAD_OUTCOME_RATE_LIMITED "rate_limited"
+#define URNET_FEEDBACK_LOG_UPLOAD_OUTCOME_UNCONFIRMED "unconfirmed"
+#define URNET_FEEDBACK_LOG_UPLOAD_OUTCOME_UPLOADED "uploaded"
 #define URNET_FEEDBACK_SEND_ERROR_KIND_FAILED "failed"
 #define URNET_GOOGLE_SIGN_IN_CREDENTIAL_PARSING_TYPE "TYPE_GOOGLE_ID_TOKEN_PARSING"
 #define URNET_GOOGLE_SIGN_IN_FAILURE_SOURCE_ANDROID "android"
@@ -3802,6 +3806,7 @@ char* urnet_extender_dns_name(const char* key_json, const char* values_json);
 char* urnet_extender_hosts(const char* values_json);
 char* urnet_extender_root_public_keys(const char* key_json, const char* values_json);
 char* urnet_feedback_email_reason_after_send(const char* email_reason, const char* sent_email_reason);
+char* urnet_feedback_log_upload_outcome_for(const char* result_json, const char* error_message);
 char* urnet_feedback_send_args_for_form(const char* message, int64_t rating, const char* email_reason);
 bool urnet_feedback_send_enabled(const char* message, int64_t rating);
 char* urnet_feedback_send_error_kind_for(const char* result_json, const char* error_message);

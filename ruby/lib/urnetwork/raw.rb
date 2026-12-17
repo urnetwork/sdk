@@ -2054,6 +2054,7 @@ module URnetwork
       attach_function :urnet_extender_hosts, [:string], :pointer, blocking: true
       attach_function :urnet_extender_root_public_keys, [:string, :string], :pointer, blocking: true
       attach_function :urnet_feedback_email_reason_after_send, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_feedback_log_upload_outcome_for, [:string, :string], :pointer, blocking: true
       attach_function :urnet_feedback_send_args_for_form, [:string, :int64, :string], :pointer, blocking: true
       attach_function :urnet_feedback_send_enabled, [:string, :int64], :bool, blocking: true
       attach_function :urnet_feedback_send_error_kind_for, [:string, :string], :pointer, blocking: true

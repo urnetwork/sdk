@@ -1773,6 +1773,7 @@ public final class RawImpl implements Raw {
     Pointer urnet_extender_hosts(String a0);
     Pointer urnet_extender_root_public_keys(String a0, String a1);
     Pointer urnet_feedback_email_reason_after_send(String a0, String a1);
+    Pointer urnet_feedback_log_upload_outcome_for(String a0, String a1);
     Pointer urnet_feedback_send_args_for_form(String a0, long a1, String a2);
     byte urnet_feedback_send_enabled(String a0, long a1);
     Pointer urnet_feedback_send_error_kind_for(String a0, String a1);
@@ -1819,9 +1820,9 @@ public final class RawImpl implements Raw {
     Pointer urnet_get_tunnel_excluded_routes_ipv4();
     Pointer urnet_get_tunnel_excluded_routes_ipv6();
     long urnet_get_tunnel_local_prefix_length_ipv6();
-    Pointer urnet_google_sign_in_failure_message(String a0, String a1, long a2, String a3);
   }
   public interface Part6 extends Library {
+    Pointer urnet_google_sign_in_failure_message(String a0, String a1, long a2, String a3);
     Pointer urnet_gossip_url(String a0, String a1);
     byte urnet_has_regional_dns_recommendation(String a0);
     Pointer urnet_host_base_name(String a0);
@@ -3837,6 +3838,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_extender_hosts(String a0) { return part5.urnet_extender_hosts(a0); }
   public Pointer urnet_extender_root_public_keys(String a0, String a1) { return part5.urnet_extender_root_public_keys(a0, a1); }
   public Pointer urnet_feedback_email_reason_after_send(String a0, String a1) { return part5.urnet_feedback_email_reason_after_send(a0, a1); }
+  public Pointer urnet_feedback_log_upload_outcome_for(String a0, String a1) { return part5.urnet_feedback_log_upload_outcome_for(a0, a1); }
   public Pointer urnet_feedback_send_args_for_form(String a0, long a1, String a2) { return part5.urnet_feedback_send_args_for_form(a0, a1, a2); }
   public byte urnet_feedback_send_enabled(String a0, long a1) { return part5.urnet_feedback_send_enabled(a0, a1); }
   public Pointer urnet_feedback_send_error_kind_for(String a0, String a1) { return part5.urnet_feedback_send_error_kind_for(a0, a1); }
@@ -3883,7 +3885,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_get_tunnel_excluded_routes_ipv4() { return part5.urnet_get_tunnel_excluded_routes_ipv4(); }
   public Pointer urnet_get_tunnel_excluded_routes_ipv6() { return part5.urnet_get_tunnel_excluded_routes_ipv6(); }
   public long urnet_get_tunnel_local_prefix_length_ipv6() { return part5.urnet_get_tunnel_local_prefix_length_ipv6(); }
-  public Pointer urnet_google_sign_in_failure_message(String a0, String a1, long a2, String a3) { return part5.urnet_google_sign_in_failure_message(a0, a1, a2, a3); }
+  public Pointer urnet_google_sign_in_failure_message(String a0, String a1, long a2, String a3) { return part6.urnet_google_sign_in_failure_message(a0, a1, a2, a3); }
   public Pointer urnet_gossip_url(String a0, String a1) { return part6.urnet_gossip_url(a0, a1); }
   public byte urnet_has_regional_dns_recommendation(String a0) { return part6.urnet_has_regional_dns_recommendation(a0); }
   public Pointer urnet_host_base_name(String a0) { return part6.urnet_host_base_name(a0); }
