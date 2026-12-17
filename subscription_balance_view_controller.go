@@ -4,6 +4,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"time"
@@ -28,6 +29,12 @@ type subscriptionBalanceSettings struct {
 	// not count, so a user who spends minutes in their browser typing card
 	// details resumes with the budget intact.
 	ConfirmationBudget time.Duration
+	// FetchDeadline is how long a balance fetch may go unanswered before it
+	// counts as failed: the apps' 20 s and then a verdict. Without it a fetch
+	// whose answer never came back kept every later fetch out, the poll and
+	// Refresh included, and a client with no snapshot loaded for the session
+	// (monitor alert 213).
+	FetchDeadline time.Duration
 }
 
 func defaultSubscriptionBalanceSettings() *subscriptionBalanceSettings {
@@ -35,6 +42,7 @@ func defaultSubscriptionBalanceSettings() *subscriptionBalanceSettings {
 		BackgroundPollInterval:   30 * time.Second,
 		ConfirmationPollInterval: 5 * time.Second,
 		ConfirmationBudget:       120 * time.Second,
+		FetchDeadline:            20 * time.Second,
 	}
 }
 
@@ -60,7 +68,8 @@ type SubscriptionJwtOutOfSyncListener interface {
 }
 
 // SubscriptionBalanceFetchErrorListener fires when a balance fetch fails; the
-// message is the api error. The last snapshot stays published and the poll
+// message is the api error, or errSubscriptionBalanceFetchTimeout's for a fetch
+// with no answer by its deadline. The last snapshot stays published and the poll
 // retries, so a client that has no snapshot yet (GetIsLoaded false) can show
 // the error with a retry (Refresh) instead of loading until a poll succeeds.
 type SubscriptionBalanceFetchErrorListener interface {
@@ -221,7 +230,16 @@ type SubscriptionBalanceViewController struct {
 	// invalidates in-flight fetches across Stop/Start (logout/login)
 	generation int
 
-	fetchInFlight bool
+	// the fetch in flight, by its number in launchedFetches (0 for none), and
+	// when it counts as failed without an answer (settings.FetchDeadline). A
+	// fetch is in flight until it answers or its deadline passes, never only
+	// until it answers: an answer that never came back once kept every later
+	// fetch out for the session (monitor alert 213).
+	inFlightFetch   int
+	fetchDeadlineAt time.Time
+	// the number of the fetch whose balance is the snapshot: a late answer of
+	// a fetch given up at its deadline loads only when it is newer
+	lastAppliedFetch int
 	// fetches launched since the controller was made, numbering each fetch,
 	// and the RefreshThen callers waiting on one launched after their call
 	launchedFetches int
@@ -353,7 +371,8 @@ func (self *SubscriptionBalanceViewController) Stop() {
 	}
 	self.started = false
 	self.generation += 1
-	self.fetchInFlight = false
+	self.inFlightFetch = 0
+	self.fetchDeadlineAt = time.Time{}
 	self.forcePoll = false
 	self.nextPollAt = time.Time{}
 	self.confirming = false
@@ -955,6 +974,8 @@ func (self *SubscriptionBalanceViewController) step() (delay time.Duration, arm 
 	var fetchNumber int
 	var storefrontCountry string
 	var gaveUp bool
+	var expired bool
+	var expiredWaiters []subscriptionBalanceRefreshWaiter
 
 	self.stateLock.Lock()
 	now := self.nowFunc()
@@ -963,6 +984,17 @@ func (self *SubscriptionBalanceViewController) step() (delay time.Duration, arm 
 		// fully paused: no polls, and the confirmation budget is frozen too
 		self.stateLock.Unlock()
 		return 0, false
+	}
+
+	// a fetch still unanswered at its deadline fails, as an error answer does,
+	// and the next fetch may launch. Its answer may still come: a balance
+	// loads when it is newer than the snapshot, a failure is dropped
+	// (fetchDone).
+	if self.inFlightFetch != 0 && !now.Before(self.fetchDeadlineAt) {
+		expiredWaiters = self.fetchFailedLocked(self.inFlightFetch, errSubscriptionBalanceFetchTimeout.Error())
+		self.inFlightFetch = 0
+		self.fetchDeadlineAt = time.Time{}
+		expired = true
 	}
 
 	// retire an exhausted confirmation budget
@@ -984,8 +1016,7 @@ func (self *SubscriptionBalanceViewController) step() (delay time.Duration, arm 
 	pollEligible := self.confirming || self.forcePoll || !self.supporterWithBalanceLocked()
 
 	pollDue := self.forcePoll || !now.Before(self.nextPollAt)
-	if pollEligible && pollDue && !self.fetchInFlight {
-		self.fetchInFlight = true
+	if pollEligible && pollDue && self.inFlightFetch == 0 {
 		self.forcePoll = false
 		interval := self.settings.BackgroundPollInterval
 		if self.confirming {
@@ -994,14 +1025,23 @@ func (self *SubscriptionBalanceViewController) step() (delay time.Duration, arm 
 		self.nextPollAt = now.Add(interval)
 		self.launchedFetches += 1
 		fetchNumber = self.launchedFetches
+		self.inFlightFetch = fetchNumber
+		self.fetchDeadlineAt = now.Add(self.settings.FetchDeadline)
 		generation = self.generation
 		storefrontCountry = self.storefrontCountry
 		launchFetch = true
 	}
 
 	// earliest next deadline
-	if pollEligible && !self.fetchInFlight {
+	if pollEligible && self.inFlightFetch == 0 {
 		delay = self.nextPollAt.Sub(now)
+		arm = true
+	}
+	if self.inFlightFetch != 0 {
+		fetchDelay := self.fetchDeadlineAt.Sub(now)
+		if !arm || fetchDelay < delay {
+			delay = fetchDelay
+		}
 		arm = true
 	}
 	if self.confirming && self.budget.running() {
@@ -1013,6 +1053,12 @@ func (self *SubscriptionBalanceViewController) step() (delay time.Duration, arm 
 	}
 	self.stateLock.Unlock()
 
+	if expired {
+		self.balanceFetchFailed(errSubscriptionBalanceFetchTimeout.Error())
+		for _, waiter := range expiredWaiters {
+			waiter.callback.BalanceRefreshed(false)
+		}
+	}
 	if gaveUp {
 		self.confirmationStateChanged(PurchaseConfirmationStateConfirmationGaveUp)
 	}
@@ -1045,22 +1091,27 @@ func (self *SubscriptionBalanceViewController) fetchDone(generation int, fetchNu
 		self.stateLock.Unlock()
 		return
 	}
-	self.fetchInFlight = false
-	settledWaiters := self.takeRefreshWaitersLocked(fetchNumber)
-	if err != nil || result == nil {
+	// false for a fetch given up at its deadline (step), whose answer came late
+	inFlight := fetchNumber == self.inFlightFetch
+	if inFlight {
+		self.inFlightFetch = 0
+		self.fetchDeadlineAt = time.Time{}
+	}
+	failed := err != nil || result == nil
+	if !inFlight && (failed || fetchNumber <= self.lastAppliedFetch) {
+		// the deadline reported this fetch failed already, or a newer
+		// balance is the snapshot: the figures never go back
+		self.stateLock.Unlock()
+		return
+	}
+	if failed {
 		// keep the last snapshot; the poll retries. Report the failure: with
 		// no snapshot yet a client otherwise loads until a poll succeeds.
 		message := "no balance"
 		if err != nil {
 			message = err.Error()
 		}
-		self.lastFetchError = message
-		if self.confirming {
-			self.confirmationLastFetchFailed = true
-		}
-		// the plan stays the server's last answer, or before one Pro by the
-		// claim or unknown: never Free (GetShownPlan)
-		self.proTracker.BalanceFailed()
+		settledWaiters := self.fetchFailedLocked(fetchNumber, message)
 		self.stateLock.Unlock()
 		self.balanceFetchFailed(message)
 		for _, waiter := range settledWaiters {
@@ -1070,6 +1121,8 @@ func (self *SubscriptionBalanceViewController) fetchDone(generation int, fetchNu
 		return
 	}
 
+	settledWaiters := self.takeRefreshWaitersLocked(fetchNumber)
+	self.lastAppliedFetch = fetchNumber
 	self.loaded = true
 	self.lastResult = result
 	self.lastFetchError = ""
@@ -1118,6 +1171,25 @@ func (self *SubscriptionBalanceViewController) fetchDone(generation int, fetchNu
 	// re-arm: the mode may have changed (confirmation ended, or supporter
 	// pending transfers cleared and the background poll can stop)
 	self.scheduleWake()
+}
+
+// errSubscriptionBalanceFetchTimeout is the failure of a fetch with no answer
+// by its deadline (settings.FetchDeadline).
+var errSubscriptionBalanceFetchTimeout = errors.New("balance read timed out")
+
+// Fetch fetchNumber failed, with an error answer or at its deadline: the last
+// snapshot stays, the error is the last fetch's, and the plan stays the
+// server's last answer, or before one Pro by the claim or unknown, never Free
+// (GetShownPlan). Returns the RefreshThen callers it settles, to be told false
+// once the lock is released, after the fetch error listeners. Caller must hold
+// stateLock.
+func (self *SubscriptionBalanceViewController) fetchFailedLocked(fetchNumber int, message string) []subscriptionBalanceRefreshWaiter {
+	self.lastFetchError = message
+	if self.confirming {
+		self.confirmationLastFetchFailed = true
+	}
+	self.proTracker.BalanceFailed()
+	return self.takeRefreshWaitersLocked(fetchNumber)
 }
 
 // The RefreshThen callers a fetch settles: those that asked before it was
