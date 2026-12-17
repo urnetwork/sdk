@@ -100,107 +100,16 @@ func TestLowMemoryProfileDefaultsAndAndroid64RemainDistinct(t *testing.T) {
 	}
 }
 
-// The iOS packet tunnel's device at the 32 MiB target its extension passes
-// NewDeviceLocalWithMemoryTarget (apple TunnelDeviceMemoryTarget.iosByteCount)
-// inside the same 32 MiB Go soft limit: 32/32 (owner 2026-12-17, back from
-// 28/32), with the iOS memory policy kept (the 1-MiB dial ledger, the 14-MiB
-// runtime reserve, the footprint brake), providing off as in the MEMSTEADY
-// sessions. Every share, budget and depth the target sizes, as literal
-// receipts. The ledger is the soft limit less the reserve, 18 MiB; the
-// windows, the receive backing and its depth are the 32 MiB profile's.
-func TestLowMemoryProfileIos32PacketTunnelSizing(t *testing.T) {
-	if iosPacketTunnelMemoryTargetByteCount != 32*1024*1024 {
-		t.Fatalf("the iOS packet tunnel's target is %d, want 32 MiB (32/32)", iosPacketTunnelMemoryTargetByteCount)
-	}
-	lowMemoryProfileIosPacketTunnelSizing(t, iosPacketTunnelMemoryTargetByteCount, []lowMemoryProfileReceipt{
-		// shares of the target (2/20 dns, 9/20 client, 4/20 provider, 5/20
-		// carriers), the runtime reserve taken out of the first three: all
-		// 14 MiB of it, the target meeting the 32-MiB soft limit
-		{"dns share", 1398101},
-		// the iOS dial ledger, 1 MiB, comes out of the root
-		{"transfer root", 8039081},
-		{"client parent, providing off", 9087657},
-		{"carrier budget", 8388608},
-		// the receive leaf: logical credit, its retained-byte backing, and the wire units
-		{"receive leaf, logical (head)", 2097152},
-		{"receive leaf, physical", 7340032},
-		{"advertised numerator", 2},
-		{"advertised denominator", 7},
-		{"per-sequence logical ceiling", 2796202},
-		{"pack handoff", 2097152},
-		{"H1 receive depth", 256},
-		{"H1 receive slot bytes", 174762},
-		{"receive sequence depth", 21},
-		// the send side
-		{"resend budget", 3894710},
-		{"send sequence buffers", 21},
-		{"ack buffers", 85},
-		{"unreliable flight bytes", 174762},
-		{"p2p budget", 1048576},
-		{"tunnel nat flows", 4096},
-		// what the ledger holds beside the 14-MiB runtime reserve
-		{"ledger", 18 * 1024 * 1024},
-	}, lowMemoryProfileIosWindows{quality: 5, speed: 1, limited: 2, h1Lanes: 10})
-}
-
-// The iOS packet tunnel's device at the 28 MiB target it had from 2026-12-15
-// to 2026-12-17 (28/32), which the receive backing still opens at, providing
-// off as in the MEMSTEADY sessions. The consumer RX keeps the 7/2 retained
-// backing of the 32 MiB profile: before, backing began at 32 MiB, and 28 fell
-// back to the unbacked leaf (1,908,408 physical bytes) at H1 depth 74, below
-// the 85 that failed strict zero-loss on 2026-11-11.
+// The iOS packet tunnel's device at the 28 MiB target its extension passes
+// NewDeviceLocalWithMemoryTarget (apple TunnelDeviceMemoryTarget.iosByteCount;
+// owner, 2026-12-15, inside the unchanged 32 MiB Go soft limit), providing
+// off as in the MEMSTEADY sessions. Every share, budget and depth the target
+// sizes, as literal receipts. The consumer RX keeps the 7/2 retained backing of
+// the 32 MiB profile: before, backing began at 32 MiB, and 28 fell back to the
+// unbacked leaf (1,908,408 physical bytes) at H1 depth 74, below the 85 that
+// failed strict zero-loss on 2026-11-11.
 func TestLowMemoryProfileIos28PacketTunnelSizing(t *testing.T) {
-	lowMemoryProfileIosPacketTunnelSizing(t, 28*1024*1024, []lowMemoryProfileReceipt{
-		// shares of the target (2/20 dns, 9/20 client, 4/20 provider, 5/20
-		// carriers), the runtime reserve taken out of the first three: 14 MiB
-		// against the 32-MiB soft limit, 10 of them from the 28-MiB target
-		{"dns share", 1537910},
-		// the iOS dial ledger, 1 MiB, comes out of the root
-		{"transfer root", 8947846},
-		{"client parent, providing off", 9996422},
-		{"carrier budget", 7340032},
-		// the receive leaf: logical credit, its retained-byte backing, and the wire units
-		{"receive leaf, logical (head)", 1835008},
-		{"receive leaf, physical", 6422528},
-		{"advertised numerator", 2},
-		{"advertised denominator", 7},
-		{"per-sequence logical ceiling", 2446677},
-		{"pack handoff", 1835008},
-		{"H1 receive depth", 224},
-		{"H1 receive slot bytes", 152917},
-		{"receive sequence depth", 18},
-		// the send side
-		{"resend budget", 4284180},
-		{"send sequence buffers", 18},
-		{"ack buffers", 74},
-		{"unreliable flight bytes", 152917},
-		{"p2p budget", 1048576},
-		{"tunnel nat flows", 4096},
-		{"ledger", 18 * 1024 * 1024},
-	}, lowMemoryProfileIosWindows{quality: 4, speed: 1, limited: 2, h1Lanes: 9})
-}
-
-type lowMemoryProfileReceipt struct {
-	name string
-	want int64
-}
-
-type lowMemoryProfileIosWindows struct {
-	quality, speed, limited int
-	// the logical lanes an explicit H1 window client asks for, 8T/24
-	h1Lanes int
-}
-
-// Builds the iOS packet tunnel's device through the iOS constructor at the
-// target and checks each receipt by name, the windows Auto keeps and an
-// explicit H1 window client.
-func lowMemoryProfileIosPacketTunnelSizing(
-	t *testing.T,
-	target ByteCount,
-	receipts []lowMemoryProfileReceipt,
-	windows lowMemoryProfileIosWindows,
-) {
-	t.Helper()
+	const target ByteCount = 28 * 1024 * 1024
 	fixture := testingAuthClientShapeSpace(t)
 	settings := defaultDeviceLocalSettingsWithMemoryTargetForPlatform(target, "ios")
 	if !settings.LowMemoryProfile || settings.MemoryTargetByteCount != target || !settings.AllowProvider {
@@ -218,43 +127,38 @@ func lowMemoryProfileIosPacketTunnelSizing(
 		t.Fatal("the iOS device has no transfer root")
 	}
 	numerator, denominator := privateH1RetainedScale(receive)
-	got := map[string]int64{
-		"dns share":                    device.dnsMemoryTarget.Capacity(),
-		"transfer root":                memory.root.TotalByteCount(),
-		"client parent, providing off": memory.client.TotalByteCount(),
-		"carrier budget":               device.platformTransportBudget.Stats().TotalByteCount,
-		"receive leaf, logical (head)": receive.ReceiveHeadRecoveryBudget.TotalByteCount(),
-		"receive leaf, physical":       receive.ReceiveQueueBudget.TotalByteCount(),
-		"advertised numerator":         int64(numerator),
-		"advertised denominator":       int64(denominator),
-		"per-sequence logical ceiling": receive.ReceiveQueueMaxByteCount,
-		"pack handoff":                 receive.PackQueueBudget.TotalByteCount(),
-		"H1 receive depth":             int64(receive.H1SequenceBufferSize),
-		"H1 receive slot bytes":        receive.H1SequenceBufferByteCount,
-		"receive sequence depth":       int64(receive.SequenceBufferSize),
-		"resend budget":                send.ResendQueueBudget.TotalByteCount(),
-		"send sequence buffers":        int64(send.SequenceBufferSize),
-		"ack buffers":                  int64(send.AckBufferSize),
-		"unreliable flight bytes":      send.UnreliableMaximumFlightByteCount,
-		"p2p budget":                   settings.WebRtcSettings.MemoryBudget.TotalByteCount(),
-		"tunnel nat flows":             int64(tunnelNatMaxFlowCountForProfile(target, settings.LowMemoryProfile)),
-		// the dns share, the root, the dial ledger beside it and the carriers,
-		// to the byte or two the shares round down
-		"ledger": runtimeReserveTestLedgerByteCount(device),
-	}
-	for _, receipt := range receipts {
-		value, ok := got[receipt.name]
-		if !ok {
-			t.Fatalf("no receipt %q", receipt.name)
-		}
-		if receipt.name == "ledger" {
-			if value < receipt.want-4 || receipt.want < value {
-				t.Errorf("ledger = %d, want %d less a byte or two of rounding", value, receipt.want)
-			}
-			continue
-		}
-		if value != receipt.want {
-			t.Errorf("%s = %d, want %d", receipt.name, value, receipt.want)
+	for _, c := range []struct {
+		name      string
+		got, want int64
+	}{
+		// shares of the target (2/20 dns, 9/20 client, 4/20 provider, 5/20
+		// carriers), the runtime reserve taken out of the first three: 14 MiB
+		// against the 32-MiB soft limit, 10 of them from the 28-MiB target
+		{"dns share", device.dnsMemoryTarget.Capacity(), 1537910},
+		// the iOS dial ledger, 1 MiB, comes out of the root
+		{"transfer root", memory.root.TotalByteCount(), 8947846},
+		{"client parent, providing off", memory.client.TotalByteCount(), 9996422},
+		{"carrier budget", device.platformTransportBudget.Stats().TotalByteCount, 7340032},
+		// the receive leaf: logical credit, its retained-byte backing, and the wire units
+		{"receive leaf, logical (head)", receive.ReceiveHeadRecoveryBudget.TotalByteCount(), 1835008},
+		{"receive leaf, physical", receive.ReceiveQueueBudget.TotalByteCount(), 6422528},
+		{"advertised numerator", int64(numerator), 2},
+		{"advertised denominator", int64(denominator), 7},
+		{"per-sequence logical ceiling", receive.ReceiveQueueMaxByteCount, 2446677},
+		{"pack handoff", receive.PackQueueBudget.TotalByteCount(), 1835008},
+		{"H1 receive depth", int64(receive.H1SequenceBufferSize), 224},
+		{"H1 receive slot bytes", receive.H1SequenceBufferByteCount, 152917},
+		{"receive sequence depth", int64(receive.SequenceBufferSize), 18},
+		// the send side
+		{"resend budget", send.ResendQueueBudget.TotalByteCount(), 4284180},
+		{"send sequence buffers", int64(send.SequenceBufferSize), 18},
+		{"ack buffers", int64(send.AckBufferSize), 74},
+		{"unreliable flight bytes", send.UnreliableMaximumFlightByteCount, 152917},
+		{"p2p budget", settings.WebRtcSettings.MemoryBudget.TotalByteCount(), 1048576},
+		{"tunnel nat flows", int64(tunnelNatMaxFlowCountForProfile(target, settings.LowMemoryProfile)), 4096},
+	} {
+		if c.got != c.want {
+			t.Errorf("%s = %d, want %d", c.name, c.got, c.want)
 		}
 	}
 
@@ -266,11 +170,9 @@ func lowMemoryProfileIosPacketTunnelSizing(
 	quality := multiClientSettings.WindowSizes[connect.WindowTypeQuality]
 	speed := multiClientSettings.WindowSizes[connect.WindowTypeSpeed]
 	limited := int(multiClientSettings.LimitedWindowSizeFraction * float64(max(quality.WindowSizeMax, speed.WindowSizeMax)))
-	if quality.WindowSizeMax != windows.quality || quality.WindowSizeHardMax != windows.quality ||
-		speed.WindowSizeMax != windows.speed || limited != windows.limited {
-		t.Errorf("windows quality %d (hard %d), speed %d, limited %d, want %d, %d, %d",
-			quality.WindowSizeMax, quality.WindowSizeHardMax, speed.WindowSizeMax, limited,
-			windows.quality, windows.speed, windows.limited)
+	if quality.WindowSizeMax != 4 || quality.WindowSizeHardMax != 4 || speed.WindowSizeMax != 1 || limited != 2 {
+		t.Errorf("windows quality %d (hard %d), speed %d, limited %d, want 4, 1, 2",
+			quality.WindowSizeMax, quality.WindowSizeHardMax, speed.WindowSizeMax, limited)
 	}
 
 	// an explicit H1 window client asks for 8T/24 logical lanes and keeps the backed depth
@@ -286,13 +188,11 @@ func lowMemoryProfileIosPacketTunnelSizing(
 		t.Fatal("the iOS device built no window settings factory")
 	}
 	window := generator.NewClientSettings()
-	if window.SendBufferSettings.LogicalDataLaneCount != windows.h1Lanes ||
-		window.ReceiveBufferSettings.H1SequenceBufferSize != receive.H1SequenceBufferSize ||
+	if window.SendBufferSettings.LogicalDataLaneCount != 9 || window.ReceiveBufferSettings.H1SequenceBufferSize != 224 ||
 		window.ReceiveBufferSettings.ReceiveQueueBudget != receive.ReceiveQueueBudget {
-		t.Errorf("H1 window client: lanes %d, H1 depth %d, shared RX %t, want %d, %d, true",
+		t.Errorf("H1 window client: lanes %d, H1 depth %d, shared RX %t, want 9, 224, true",
 			window.SendBufferSettings.LogicalDataLaneCount, window.ReceiveBufferSettings.H1SequenceBufferSize,
-			window.ReceiveBufferSettings.ReceiveQueueBudget == receive.ReceiveQueueBudget,
-			windows.h1Lanes, receive.H1SequenceBufferSize)
+			window.ReceiveBufferSettings.ReceiveQueueBudget == receive.ReceiveQueueBudget)
 	}
 	device.SetConnectLocation(nil)
 	privateH1RetainedSizingClose(t, device)

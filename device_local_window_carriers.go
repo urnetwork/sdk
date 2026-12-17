@@ -10,9 +10,9 @@ package sdk
 // than the budget leaves them: a 64 MiB phone's 16 carriers leave 13 beside
 // the provider's 3 for quality 10, speed 2 and limited 10, a desktop's 16
 // slots leave 13 for quality 6, speed 1 and limited 6 and no candidate, a
-// 32 MiB low-profile device's (an iPhone's, 32/32) 12 leave 9 for 5, 1 and 2
-// and one candidate, and a 28 MiB device's 10 leave 7 for 4, 1 and 2 and no
-// candidate (TestDeviceWindowCarrierCapacityAtEachTier). Past the budget a new
+// 32 MiB low-profile device's 12 leave 9 for 5, 1 and 2 and one candidate, and a
+// 28 MiB iPhone's 10 leave 7 for 4, 1 and 2 and no candidate
+// (TestDeviceWindowCarrierCapacityAtEachTier). Past the budget a new
 // candidate's transport waited for a carrier while its evaluation clock ran
 // out, and the windows that decide Connected could not replace an exit (device
 // stall 2026-12-08 07:04-07:08Z).
