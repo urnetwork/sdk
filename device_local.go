@@ -1596,6 +1596,9 @@ type DeviceLocal struct {
 	// limit (memory_brake.go). Nil when the settings leave it off.
 	// Immutable after construction.
 	memoryBrake *memoryBrake
+	// The window sizes the multi client was last built with, for the
+	// extension's memory report (memory_report.go). Guarded by stateLock.
+	memoryReportWindowSizes memoryReportWindowSizes
 	// At most one deferred constructor waits for shared root space. Its channel
 	// joins that admission worker without waiting on unrelated device work.
 	// Guarded by stateLock; nil means no admission worker is pending.
@@ -6464,6 +6467,8 @@ func (self *DeviceLocal) applyDestination(
 			}
 			settings.SchedulerPauseDetector = self.settings.SchedulerPauseDetector
 			applyDeviceLocalWindowClientSettings(settings, self.settings)
+			// the sizes the memory report names beside the exits each holds
+			self.memoryReportWindowSizes = memoryReportWindowSizesOf(settings)
 			settings.TunnelNat = self.tunnelNat
 			if self.clientSecurityPolicyGenerator != nil {
 				settings.SecurityPolicyGenerator = self.clientSecurityPolicyGenerator
@@ -10040,6 +10045,9 @@ func (self *DeviceLocal) UploadLogs(feedbackId string, callback UploadLogsCallba
 	if self.testingBeforeUploadLogs != nil {
 		self.testingBeforeUploadLogs()
 	}
+	// the network extension's memory report as of now goes in the zip
+	// (memory_report.go)
+	writeExtensionMemoryReport("upload-logs")
 	return uploadLogs(self.GetApi(), self.log, feedbackId, nil, callback)
 }
 
@@ -10057,6 +10065,7 @@ func (self *DeviceLocal) UploadLogsWithFiles(feedbackId string, uploadLogsFiles 
 	if self.testingBeforeUploadLogs != nil {
 		self.testingBeforeUploadLogs()
 	}
+	writeExtensionMemoryReport("upload-logs")
 	var uploadLogsFileValues []*UploadLogsFile
 	if uploadLogsFiles != nil {
 		uploadLogsFileValues = uploadLogsFiles.getAll()

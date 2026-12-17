@@ -3824,6 +3824,8 @@ def bind(lib):
     lib.urnet_extender_root_public_keys.restype = c_void_p
     lib.urnet_feedback_email_reason_after_send.argtypes = [c_char_p, c_char_p]
     lib.urnet_feedback_email_reason_after_send.restype = c_void_p
+    lib.urnet_feedback_log_upload_outcome_for.argtypes = [c_char_p, c_char_p]
+    lib.urnet_feedback_log_upload_outcome_for.restype = c_void_p
     lib.urnet_feedback_send_args_for_form.argtypes = [c_char_p, c_int64, c_char_p]
     lib.urnet_feedback_send_args_for_form.restype = c_void_p
     lib.urnet_feedback_send_enabled.argtypes = [c_char_p, c_int64]

@@ -78,6 +78,9 @@ func recordExtensionMemorySample(event string, physicalFootprintByteCount int64,
 		suffix,
 	)
 	glog.Info(line)
+	// the memory report counts the event, and writes itself at a lifecycle
+	// edge (memory_report.go)
+	noteExtensionMemoryReportEvent(event, physicalFootprintByteCount)
 	return line
 }
 

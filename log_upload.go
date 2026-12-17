@@ -313,14 +313,26 @@ func isUploadLogsFileName(name string) bool {
 // (exitDiagnosticsSettings, goCrashSettings, javaCrashSettings) and rarely
 // written, so it is the oldest file of its directory, and the glog files of the
 // app and the extension can fill the cap on their own: newest first, it would
-// be the file left out, while it is the one that says why the app closed.
+// be the file left out, while it is the one that says why the app closed. A
+// lead file (logSpecialFile.Lead: the network extension's memory summary)
+// goes before even those, so it is the zip's first entry.
 func selectUploadLogFiles(logFileInfos []*LogFileInfo, maxByteCount int64, entryByteCount int64) []*LogFileInfo {
 	isExitDiagnostics := func(logFileInfo *LogFileInfo) bool {
 		specialFile, special := logSpecialFileOf(logFileInfo.Name)
 		return special && specialFile.First
 	}
+	isLead := func(logFileInfo *LogFileInfo) bool {
+		specialFile, special := logSpecialFileOf(logFileInfo.Name)
+		return special && specialFile.Lead
+	}
 	newestLogFileInfos := slices.Clone(logFileInfos)
 	slices.SortStableFunc(newestLogFileInfos, func(a *LogFileInfo, b *LogFileInfo) int {
+		if aLead, bLead := isLead(a), isLead(b); aLead != bLead {
+			if aLead {
+				return -1
+			}
+			return 1
+		}
 		if aExit, bExit := isExitDiagnostics(a), isExitDiagnostics(b); aExit != bExit {
 			if aExit {
 				return -1

@@ -138,6 +138,9 @@ func recordMobilePhysicalFootprint(byteCount int64) int64 {
 		}
 	}
 	noteMobilePhysicalFootprint(byteCount)
+	// the extension's memory report keeps its peaks with their times
+	// (memory_report.go)
+	noteExtensionMemoryReportFootprint(byteCount)
 	return peak
 }
 

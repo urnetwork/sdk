@@ -45,6 +45,50 @@ const (
 	FeedbackSendErrorKindFailed = "failed"
 )
 
+// How a feedback's log upload ended (FeedbackLogUploadOutcomeFor), each worded
+// by the app with its own line beside the feedback's id (owner 2026-12-17).
+const (
+	// The server took the logs.
+	FeedbackLogUploadOutcomeUploaded = "uploaded"
+	// The server takes one log upload per network per 5 minutes and refused
+	// this one (server log_file_controller.go). The feedback itself was sent;
+	// a later feedback's logs can go.
+	FeedbackLogUploadOutcomeRateLimited = "rate_limited"
+	// The upload did not reach the server, or the server refused it for
+	// another reason, such as its size. An app words a kind it does not know
+	// as this one.
+	FeedbackLogUploadOutcomeFailed = "failed"
+	// The device's process started the upload, but its answer could not come
+	// back over the device rpc: the upload may still have finished.
+	FeedbackLogUploadOutcomeUnconfirmed = "unconfirmed"
+)
+
+// The server's answer to a log upload it refused for its rate limit begins
+// with this (server log_file_controller.go: "Rate limited. One log upload per
+// network per 5m0s.").
+const feedbackLogUploadRateLimitedMessagePrefix = "Rate limited"
+
+// The outcome of a feedback's log upload (FeedbackLogUploadOutcome*) from the
+// answer its callback got (Api.UploadLogs, Device.UploadLogs): the result, and
+// the error's text, "" for none. The server answers a refusal in the result
+// rather than as an error, so an error is a failure to reach it, but for the
+// device rpc's two errors that say the upload started and its answer was lost.
+// Exported to gomobile and the c abi.
+func FeedbackLogUploadOutcomeFor(result *UploadLogsResult, errorMessage string) string {
+	switch {
+	case errorMessage == errUploadLogsRpcClosed.Error() || errorMessage == errUploadLogsUnreported.Error():
+		return FeedbackLogUploadOutcomeUnconfirmed
+	case errorMessage != "" || result == nil:
+		return FeedbackLogUploadOutcomeFailed
+	case result.Error == nil:
+		return FeedbackLogUploadOutcomeUploaded
+	case strings.HasPrefix(result.Error.Message, feedbackLogUploadRateLimitedMessagePrefix):
+		return FeedbackLogUploadOutcomeRateLimited
+	default:
+		return FeedbackLogUploadOutcomeFailed
+	}
+}
+
 // The star_count a feedback carries for the form's rating: 1 to 5 stars as
 // they are, and anything else, such as a cleared rating control's -1, as 0.
 // The server stores star_count as sent, and 0 is its no rating: the column's

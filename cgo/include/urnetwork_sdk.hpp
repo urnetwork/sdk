@@ -634,6 +634,10 @@ inline constexpr const char* ExtenderSeedSourceEmbedded = "embedded";
 inline constexpr const char* ExtenderSeedSourceImport = "import";
 inline constexpr const char* ExtenderSeedSourceMirror = "mirror";
 inline constexpr const char* ExtenderSeedSourceStore = "store";
+inline constexpr const char* FeedbackLogUploadOutcomeFailed = "failed";
+inline constexpr const char* FeedbackLogUploadOutcomeRateLimited = "rate_limited";
+inline constexpr const char* FeedbackLogUploadOutcomeUnconfirmed = "unconfirmed";
+inline constexpr const char* FeedbackLogUploadOutcomeUploaded = "uploaded";
 inline constexpr const char* FeedbackSendErrorKindFailed = "failed";
 inline constexpr const char* GoogleSignInCredentialParsingType = "TYPE_GOOGLE_ID_TOKEN_PARSING";
 inline constexpr const char* GoogleSignInFailureSourceAndroid = "android";
@@ -51540,6 +51544,16 @@ inline std::vector<std::string> extenderRootPublicKeys(const std::optional<Netwo
 }
 inline std::string feedbackEmailReasonAfterSend(const std::string& email_reason, const std::string& sent_email_reason) {
 	char* r_c = urnet_feedback_email_reason_after_send(email_reason.c_str(), sent_email_reason.c_str());
+	return detail::takeString(r_c);
+}
+inline std::string feedbackLogUploadOutcomeFor(const std::optional<UploadLogsResult>& result, const std::string& error_message) {
+	std::string result_json;
+	const char* result_c = nullptr;
+	if (result) {
+		result_json = nlohmann::json(*result).dump();
+		result_c = result_json.c_str();
+	}
+	char* r_c = urnet_feedback_log_upload_outcome_for(result_c, error_message.c_str());
 	return detail::takeString(r_c);
 }
 inline std::optional<FeedbackSendArgs> feedbackSendArgsForForm(const std::string& message, int64_t rating, const std::string& email_reason) {

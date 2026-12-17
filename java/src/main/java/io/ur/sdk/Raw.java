@@ -2063,6 +2063,7 @@ public interface Raw extends Library {
   Pointer urnet_extender_hosts(String a0);
   Pointer urnet_extender_root_public_keys(String a0, String a1);
   Pointer urnet_feedback_email_reason_after_send(String a0, String a1);
+  Pointer urnet_feedback_log_upload_outcome_for(String a0, String a1);
   Pointer urnet_feedback_send_args_for_form(String a0, long a1, String a2);
   byte urnet_feedback_send_enabled(String a0, long a1);
   Pointer urnet_feedback_send_error_kind_for(String a0, String a1);
