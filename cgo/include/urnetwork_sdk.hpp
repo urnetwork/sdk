@@ -765,6 +765,11 @@ inline constexpr const char* PaySheetDisclosureNone = "";
 inline constexpr const char* PaySheetDisclosureTrial = "trial";
 inline constexpr const char* PaySheetReturnLink = "urnetwork://pay/done";
 inline constexpr const char* PaySheetUrl = "https://ur.io/app/pay-sheet";
+inline constexpr const char* PayWebViewNavigationHandBack = "hand_back";
+inline constexpr const char* PayWebViewNavigationLoad = "load";
+inline constexpr const char* PayWebViewNavigationRefuse = "refuse";
+inline constexpr const char* PayWebViewNavigationSystemBrowser = "system_browser";
+inline constexpr const char* PayWebViewOrigin = "https://ur.io";
 inline constexpr const char* PaymentFailedActionPayWithCrypto = "payment_failed_pay_with_crypto";
 inline constexpr const char* PaymentFailedActionRetry = "payment_failed_retry";
 inline constexpr const char* PaymentFailedActionUpdatePayment = "payment_past_due_update_payment";
@@ -51855,6 +51860,14 @@ inline bool isMicrosoftSignInReturnUrl(const std::string& return_url) {
 	bool r = urnet_is_microsoft_sign_in_return_url(return_url.c_str());
 	return r;
 }
+inline bool isPayWebViewMessageSource(const std::string& document_uri) {
+	bool r = urnet_is_pay_web_view_message_source(document_uri.c_str());
+	return r;
+}
+inline bool isPayWebViewSystemBrowserUri(const std::string& uri) {
+	bool r = urnet_is_pay_web_view_system_browser_uri(uri.c_str());
+	return r;
+}
 inline bool isPointsLeaderboardSort(const std::string& sort) {
 	bool r = urnet_is_points_leaderboard_sort(sort.c_str());
 	return r;
@@ -52696,6 +52709,10 @@ inline std::optional<PaySheetDisclosure> paySheetDisclosureFor(const std::option
 		return std::nullopt;
 	}
 	return detail::parseJson<PaySheetDisclosure>(r_s->c_str());
+}
+inline std::string payWebViewNavigationFor(const std::string& uri, const std::string& document_uri, bool user_link) {
+	char* r_c = urnet_pay_web_view_navigation_for(uri.c_str(), document_uri.c_str(), user_link);
+	return detail::takeString(r_c);
 }
 inline bool paymentMethodAllowsPlan(const std::string& method, const std::string& plan) {
 	bool r = urnet_payment_method_allows_plan(method.c_str(), plan.c_str());

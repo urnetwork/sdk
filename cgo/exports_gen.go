@@ -20582,6 +20582,20 @@ func urnet_is_microsoft_sign_in_return_url(returnUrl *C.char) C.bool {
 	return C.bool(r0)
 }
 
+//export urnet_is_pay_web_view_message_source
+func urnet_is_pay_web_view_message_source(documentUri *C.char) C.bool {
+	defer cgoGuard("urnet_is_pay_web_view_message_source")
+	r0 := sdk.IsPayWebViewMessageSource(goString(documentUri))
+	return C.bool(r0)
+}
+
+//export urnet_is_pay_web_view_system_browser_uri
+func urnet_is_pay_web_view_system_browser_uri(uri *C.char) C.bool {
+	defer cgoGuard("urnet_is_pay_web_view_system_browser_uri")
+	r0 := sdk.IsPayWebViewSystemBrowserUri(goString(uri))
+	return C.bool(r0)
+}
+
 //export urnet_is_points_leaderboard_sort
 func urnet_is_points_leaderboard_sort(sort *C.char) C.bool {
 	defer cgoGuard("urnet_is_points_leaderboard_sort")
@@ -25953,6 +25967,13 @@ func urnet_pay_sheet_disclosure_for(result *C.char) *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_pay_sheet_disclosure_for")
+}
+
+//export urnet_pay_web_view_navigation_for
+func urnet_pay_web_view_navigation_for(uri *C.char, documentUri *C.char, userLink C.bool) *C.char {
+	defer cgoGuard("urnet_pay_web_view_navigation_for")
+	r0 := sdk.PayWebViewNavigationFor(goString(uri), goString(documentUri), bool(userLink))
+	return cString(string(r0))
 }
 
 //export urnet_payment_method_allows_plan
