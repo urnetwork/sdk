@@ -42,7 +42,7 @@ func (self *SidecarRemoteHarnesses) ListForMember(expectedMemberId string) (stri
 		switch {
 		case self.args.local != nil:
 		case self.args.remote != nil:
-			return "", ErrSidecarComputeNotBuilt
+			return self.pairedList(expectedMemberId)
 		default:
 			return "", errSidecarRemoteHarnessesNoCore
 		}

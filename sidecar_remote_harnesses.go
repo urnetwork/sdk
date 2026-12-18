@@ -1,7 +1,7 @@
 //go:build !ios_extension && !js
 
 // The member's native remote harness controller (§7.10 and §15.3).
-// The app owns its current sessions. The daemon backend remains unavailable.
+// The app owns its current sessions. A paired list stays on its original control.
 package sdk
 
 import (
