@@ -56,21 +56,28 @@ func newSidecarThreads(args *sidecarComputeArgs) *SidecarThreads {
 // Cancel active reads and refuse subsequent choices through old handles.
 func (self *SidecarThreads) close() { self.cancel() }
 
-// Strict JSON at the native boundary. A duplicate key must never be interpreted differently in the
-// displayed choice and the request applied by the core. Only objects and arrays of bounded depth occur.
-func sidecarThreadObject(raw string, value any) error {
+// Require each mandatory count and flag in its wire spelling, even for an empty review.
+// Choices remain shallow and reject null anywhere. Reviews include nested options and
+// paths. Both reject duplicate keys, including in untrusted row content.
+func sidecarThreadFields(raw string, review bool) error {
+	required := map[string]bool{}
+	if review {
+		for _, key := range []string{"cursor", "questions", "work", "problems", "amber", "groups"} {
+			required[key] = true
+		}
+	}
 	raw = strings.TrimSpace(raw)
 	if !strings.HasPrefix(raw, "{") || !utf8.ValidString(raw) {
 		return errSidecarThreadsRequest
 	}
 	reader := json.NewDecoder(strings.NewReader(raw))
-	var check func(depth int) bool
-	check = func(depth int) bool {
-		if depth > 4 {
+	var check func(depth int, mustExist bool) bool
+	check = func(depth int, mustExist bool) bool {
+		if !review && depth > 4 {
 			return false
 		}
 		token, err := reader.Token()
-		if err != nil || token == nil {
+		if err != nil || token == nil && (!review || mustExist) {
 			return false
 		}
 		opening, ok := token.(json.Delim)
@@ -82,6 +89,7 @@ func sidecarThreadObject(raw string, value any) error {
 		}
 		seen := map[string]bool{}
 		for reader.More() {
+			mandatory := false
 			if opening == '{' {
 				name, err := reader.Token()
 				text, ok := name.(string)
@@ -89,19 +97,32 @@ func sidecarThreadObject(raw string, value any) error {
 					return false
 				}
 				seen[strings.ToLower(text)] = true
+				if depth == 0 && required[text] {
+					mandatory = true
+					delete(required, text)
+				}
 			}
-			if !check(depth + 1) {
+			if !check(depth+1, mandatory) {
 				return false
 			}
 		}
 		end, err := reader.Token()
 		return err == nil && (opening == '{' && end == json.Delim('}') || opening == '[' && end == json.Delim(']'))
 	}
-	if !check(0) {
+	if !check(0, true) || len(required) != 0 {
 		return errSidecarThreadsRequest
 	}
 	if _, err := reader.Token(); err != io.EOF {
 		return errSidecarThreadsRequest
+	}
+	return nil
+}
+
+// Strict JSON at the native boundary. A duplicate key must never be interpreted differently in the
+// displayed choice and the request applied by the core. Only objects and arrays of bounded depth occur.
+func sidecarThreadObject(raw string, value any) error {
+	if err := sidecarThreadFields(raw, false); err != nil {
+		return err
 	}
 	decoder := json.NewDecoder(strings.NewReader(raw))
 	decoder.DisallowUnknownFields()
@@ -196,7 +217,7 @@ func sidecarThreadsEncode(value any, err error) (string, error) {
 // including the non-amber reviewer group, without relying on any row labels.
 func sidecarThreadCursor(raw string) string {
 	var review sidecar.ThreadReview
-	if json.Unmarshal([]byte(raw), &review) != nil || review.Groups == nil {
+	if sidecarThreadFields(raw, true) != nil || json.Unmarshal([]byte(raw), &review) != nil || review.Groups == nil {
 		return ""
 	}
 	hash, notice, hasNotice := strings.Cut(review.Cursor, ".")
@@ -209,6 +230,9 @@ func sidecarThreadCursor(raw string) string {
 	seen := map[string]bool{}
 	amber := false
 	for _, group := range review.Groups {
+		if len(group.Rows) == 0 {
+			return ""
+		}
 		for _, row := range group.Rows {
 			if row == nil || row.Id == "" || row.Revision == "" || seen[row.Id] {
 				return ""

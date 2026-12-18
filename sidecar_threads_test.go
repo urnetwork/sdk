@@ -273,3 +273,43 @@ func TestSidecarThreadsGroupedReviewGolden(t *testing.T) {
 		t.Fatalf("new activity %s, %v", got, err)
 	}
 }
+
+// An incomplete read must never silence the desktop or phone warning. Both
+// duplicate spellings and a missing explicit zero make the snapshot unusable.
+func TestSidecarThreadsMalformedReviewCannotEraseAWarning(t *testing.T) {
+	cursor := strings.Repeat("2", 64)
+	const counts = `"questions":0,"work":0,"problems":0,"amber":false`
+	envelope := func(fields string) string {
+		return `{"cursor":"` + cursor + `","groups":[],` + fields + `}`
+	}
+	if got := sidecarThreadCursor(envelope(counts)); got != cursor {
+		t.Fatal("verified zero lost")
+	}
+	for _, group := range []string{
+		`{"kind":"waiting","rows":[]}`,
+		`{"kind":"waiting","rows":null}`,
+		`{"kind":"waiting","rows":[{"id":"item","revision":"first","state":"open","state":"finished"}]}`,
+	} {
+		if got := sidecarThreadCursor(strings.Replace(envelope(counts), `"groups":[]`, `"groups":[`+group+`]`, 1)); got != "" {
+			t.Fatal("incomplete group or duplicate state delivered")
+		}
+	}
+	for name, fields := range map[string]string{
+		"missing questions": `"work":0,"problems":0,"amber":false`,
+		"missing work":      `"questions":0,"problems":0,"amber":false`,
+		"missing problems":  `"questions":0,"work":0,"amber":false`,
+		"missing warning":   `"questions":0,"work":0,"problems":0`,
+		"missing all":       `"weekly":null`,
+		"case variant":      `"Questions":0,"work":0,"problems":0,"amber":false`,
+		"duplicate":         `"amber":true,` + counts,
+		"duplicate case":    `"Work":5,` + counts,
+		"null":              `"questions":null,"work":0,"problems":0,"amber":false`,
+		"duplicate groups":  `"groups":[],` + counts,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := sidecarThreadCursor(envelope(fields)); got != "" {
+				t.Fatal("malformed review would be displayed as verified zero")
+			}
+		})
+	}
+}
