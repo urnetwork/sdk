@@ -97,3 +97,26 @@ func (self *SidecarHarnessPreferences) EditMemory(editJson string, confirmed boo
 		return view.EditMemory(editJson, confirmed)
 	})
 }
+
+// Read the selected member's default mentor and named agent exceptions.
+func (self *SidecarHarnessPreferences) Mentors() (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		view, err := self.current()
+		if err != nil {
+			return "", err
+		}
+		return view.Mentors()
+	})
+}
+
+// A confirmed empty-agent choice changes the default. Only a named
+// exception may carry the person's separate disclosure acknowledgment.
+func (self *SidecarHarnessPreferences) SetMentor(agent string, model string, acknowledged bool, confirmed bool) error {
+	return traceWithError(func() error {
+		view, err := self.current()
+		if err != nil {
+			return err
+		}
+		return view.SetMentor(agent, model, acknowledged, confirmed)
+	})
+}

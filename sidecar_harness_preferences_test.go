@@ -95,3 +95,44 @@ func TestSidecarHarnessPreferencesMemory(t *testing.T) {
 		t.Fatal("previous network's memory crossed the account change")
 	}
 }
+
+// The default and named exception preserve distinct disclosure rules.
+// Neither reading nor changing settings may start an agent or attach a host.
+func TestSidecarHarnessPreferencesMentors(t *testing.T) {
+	daemon := &testHarnessMentorDaemon{t: t, selected: "member"}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	core := &Sidecar{ctx: ctx, remote: daemon}
+	view := core.HarnessPreferences()
+	raw, err := view.Mentors()
+	var settings sidecar.HarnessMentors
+	if err != nil || json.Unmarshal([]byte(raw), &settings) != nil || settings.Default != "reviewer" || settings.Agents["lead"] != "none" {
+		t.Fatalf("mentor settings %s, %v", raw, err)
+	}
+	if !errors.Is(view.SetMentor("", "reviewer", true, true), errSidecarHarnessRequest) ||
+		!errors.Is(view.SetMentor("", "reviewer", false, false), sidecar.ErrHarnessPersonOnly) || len(daemon.edits) != 0 {
+		t.Fatal("unconfirmed or cross-label default reached the backend")
+	}
+	if err := view.SetMentor("", "none", false, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := view.SetMentor("lead", "reviewer", true, true); err != nil {
+		t.Fatal(err)
+	}
+	if len(daemon.edits) != 2 || core.foregroundHarness != nil {
+		t.Fatal("the settings write changed the foreground host or repeated an edit")
+	}
+	member, agent := daemon.edits[0], daemon.edits[1]
+	if member.Agent != "" || member.Model != "none" || member.AcknowledgeLabel || agent.Agent != "lead" ||
+		agent.Model != "reviewer" || !agent.AcknowledgeLabel {
+		t.Fatal("mentor choice and its disclosure scope changed")
+	}
+	daemon.change = true
+	if raw, err := view.Mentors(); !errors.Is(err, errSidecarHarnessSearchNetworkChanged) || raw != "" {
+		t.Fatal("mentor settings crossed a network change")
+	}
+	cancel()
+	if !errors.Is(view.SetMentor("", "none", false, true), context.Canceled) || len(daemon.edits) != 2 {
+		t.Fatal("closed member accepted a mentor edit")
+	}
+}
