@@ -25,7 +25,7 @@ import (
 
 	"github.com/urnetwork/connect"
 	connectprotocol "github.com/urnetwork/connect/protocol"
-	"github.com/urnetwork/sdk/internal/harnesslink"
+	"github.com/urnetwork/sidecar/harnesslink"
 
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/device"

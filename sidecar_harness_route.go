@@ -9,9 +9,9 @@ import (
 	"crypto/ed25519"
 
 	"github.com/urnetwork/connect"
-	"github.com/urnetwork/sdk/internal/harnesslink"
 	"github.com/urnetwork/sidecar"
 	sidecardevice "github.com/urnetwork/sidecar/device"
+	"github.com/urnetwork/sidecar/harnesslink"
 	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
