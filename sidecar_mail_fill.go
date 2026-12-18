@@ -22,7 +22,7 @@ type sidecarMailFillBackend interface {
 }
 
 // Only a successful selection carries any secret. An error is its stable code alone.
-type sidecarMailFillAnswer struct {
+type sidecarMailFillReply struct {
 	Ok         bool                       `json:"ok"`
 	Code       string                     `json:"code,omitempty"`
 	Categories *sidecarMailFillCategories `json:"categories,omitempty"`
@@ -42,9 +42,9 @@ type sidecarMailFillValue struct {
 
 // Open a scoped read, construct the answer, then revalidate the same grant just before release. The caller's
 // cancellation and a grant ending during serialization both discard a result.
-func (self *SidecarMailBook) fillRead(action func(context.Context, sidecarMailFillBackend) (*sidecarMailFillAnswer, error)) (string, error) {
+func (self *SidecarMailBook) fillRead(action func(context.Context, sidecarMailFillBackend) (*sidecarMailFillReply, error)) (string, error) {
 	refuse := func(err error) (string, error) {
-		return sidecarMailBookJson(&sidecarMailFillAnswer{Code: sidecarMailCodeOf(err)})
+		return sidecarMailBookJson(&sidecarMailFillReply{Code: sidecarMailCodeOf(err)})
 	}
 	ctx, cancel, err := self.callCtx()
 	if err != nil {
@@ -85,7 +85,7 @@ func (self *SidecarMailBook) FillLogins(requestJson string) (string, error) {
 		if !json.Valid([]byte(requestJson)) || sidecarMailBookDecode(requestJson, query) != nil || query.Max <= 0 {
 			return "", errSidecarMailBookRequest
 		}
-		return self.fillRead(func(ctx context.Context, backend sidecarMailFillBackend) (*sidecarMailFillAnswer, error) {
+		return self.fillRead(func(ctx context.Context, backend sidecarMailFillBackend) (*sidecarMailFillReply, error) {
 			logins, err := backend.fillLogins(ctx, query)
 			if err != nil {
 				return nil, err
@@ -93,7 +93,7 @@ func (self *SidecarMailBook) FillLogins(requestJson string) (string, error) {
 			if logins == nil || logins.Logins == nil {
 				return nil, sidecar.ErrMailClientInvalid
 			}
-			return &sidecarMailFillAnswer{Ok: true, Accounts: logins}, nil
+			return &sidecarMailFillReply{Ok: true, Accounts: logins}, nil
 		})
 	})
 }
@@ -105,7 +105,7 @@ func (self *SidecarMailBook) FillCredential(requestJson string) (string, error) 
 		if !json.Valid([]byte(requestJson)) || sidecarMailBookDecode(requestJson, selected) != nil || selected.EntryId == (sidecar.Id{}) || selected.Origin == "" {
 			return "", errSidecarMailBookRequest
 		}
-		return self.fillRead(func(ctx context.Context, backend sidecarMailFillBackend) (*sidecarMailFillAnswer, error) {
+		return self.fillRead(func(ctx context.Context, backend sidecarMailFillBackend) (*sidecarMailFillReply, error) {
 			credential, err := backend.fillCredential(ctx, selected)
 			if err != nil {
 				return nil, err
@@ -121,7 +121,7 @@ func (self *SidecarMailBook) FillCredential(requestJson string) (string, error) 
 				value.Username = credential.Username
 				value.Password = credential.Password
 			}
-			return &sidecarMailFillAnswer{Ok: true, Credential: value}, nil
+			return &sidecarMailFillReply{Ok: true, Credential: value}, nil
 		})
 	})
 }
@@ -162,13 +162,13 @@ func (self *SidecarMailBook) FillCategories(requestJson string) (string, error) 
 		if !json.Valid([]byte(requestJson)) || sidecarMailBookDecode(requestJson, request) != nil || request.Max <= 0 {
 			return "", errSidecarMailBookRequest
 		}
-		return self.fillRead(func(ctx context.Context, _ sidecarMailFillBackend) (*sidecarMailFillAnswer, error) {
+		return self.fillRead(func(ctx context.Context, _ sidecarMailFillBackend) (*sidecarMailFillReply, error) {
 			place, err := self.mail.mailPlace(ctx)
 			if err != nil {
 				return nil, err
 			}
 			categories := &sidecarMailFillCategories{Addresses: []string{}}
-			answer := &sidecarMailFillAnswer{Ok: true, Categories: categories}
+			answer := &sidecarMailFillReply{Ok: true, Categories: categories}
 			switch place.Mode {
 			case SidecarMailPlaceStore:
 				categories.Ready = true

@@ -56,13 +56,13 @@ func (self *testMailFillBackend) fillCredential(ctx context.Context, selection *
 func TestMailBookFillRechecksEachScopedReply(t *testing.T) {
 	backend := &testMailFillBackend{testMailBackend: newTestMailBookBackend(), entryId: sidecar.NewId()}
 	book := newTestSidecarMail(t, backend).Book()
-	call := func(method func(string) (string, error), request string) (*sidecarMailFillAnswer, string) {
+	call := func(method func(string) (string, error), request string) (*sidecarMailFillReply, string) {
 		t.Helper()
 		raw, err := method(request)
 		if err != nil {
 			t.Fatal(err)
 		}
-		answer := &sidecarMailFillAnswer{}
+		answer := &sidecarMailFillReply{}
 		if err := json.Unmarshal([]byte(raw), answer); err != nil {
 			t.Fatal(err)
 		}
@@ -98,9 +98,18 @@ func TestMailBookFillRechecksEachScopedReply(t *testing.T) {
 		t.Fatal("a malformed request opened the fill window")
 	}
 	unavailable := newTestSidecarMail(t, newTestMailBookBackend()).Book()
-	refused, _ = call(unavailable.FillCredential, request+`}`)
-	if refused.Ok || refused.Credential != nil {
-		t.Fatal("fell back to a whole-vault backend")
+	for _, scope := range []struct {
+		read    func(string) (string, error)
+		request string
+	}{
+		{read: unavailable.FillCredential, request: request + `}`},
+		{read: unavailable.FillLogins, request: `{"origin":"https://shop.example","max":4}`},
+		{read: unavailable.FillCategories, request: `{"max":4}`},
+	} {
+		refused, _ = call(scope.read, scope.request)
+		if refused.Ok || refused.Code == "" || refused.Credential != nil || refused.Accounts != nil || refused.Categories != nil {
+			t.Fatal("fell back to a whole-vault backend")
+		}
 	}
 }
 
@@ -132,7 +141,7 @@ func TestMailBookFillCategoriesNeedsReceiver(t *testing.T) {
 	read := func() *sidecarMailFillCategories {
 		t.Helper()
 		raw, err := book.FillCategories(`{"max":1}`)
-		answer := &sidecarMailFillAnswer{}
+		answer := &sidecarMailFillReply{}
 		if err != nil || json.Unmarshal([]byte(raw), answer) != nil || !answer.Ok || answer.Categories == nil {
 			t.Fatal("category request failed")
 		}
