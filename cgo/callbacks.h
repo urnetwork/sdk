@@ -505,6 +505,8 @@ typedef void (*urnet_sidecar_erasures_cb)(void* user_data, const char* result_js
 void urnet_invoke_sidecar_erasures(urnet_sidecar_erasures_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sidecar_event_cb)(void* user_data, const char* event_json);
 void urnet_invoke_sidecar_event(urnet_sidecar_event_cb cb, void* user_data, const char* event_json);
+typedef void (*urnet_sidecar_files_cb)(void* user_data, const char* event_json);
+void urnet_invoke_sidecar_files(urnet_sidecar_files_cb cb, void* user_data, const char* event_json);
 typedef int64_t (*urnet_sidecar_forward_key_store_delete_secret_cb)(void* user_data, const char* name);
 int64_t urnet_invoke_sidecar_forward_key_store_delete_secret(urnet_sidecar_forward_key_store_delete_secret_cb cb, void* user_data, const char* name);
 typedef char* (*urnet_sidecar_forward_key_store_get_secret_cb)(void* user_data, const char* name);

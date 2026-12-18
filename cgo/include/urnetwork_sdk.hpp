@@ -36955,6 +36955,7 @@ using SidecarDropPreviewCallback = std::function<void(std::optional<SidecarDropP
 using SidecarDropsCallback = std::function<void(std::optional<SidecarDrops> result, std::optional<std::string> err_param)>;
 using SidecarErasuresCallback = std::function<void(std::optional<SidecarErasures> result, std::optional<std::string> err_param)>;
 using SidecarEventListener = std::function<void(std::optional<SidecarEvent> event)>;
+using SidecarFilesListener = std::function<void(std::string event_json)>;
 struct SidecarForwardKeyStore {
 	std::function<int64_t(std::string name)> delete_secret;
 	std::function<std::optional<SidecarForwardSecret>(std::string name)> get_secret;
@@ -39416,7 +39417,16 @@ class SidecarFiles final : public detail::Handle {
 public:
 	SidecarFiles() = default;
 	explicit SidecarFiles(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(SidecarFilesListener listener) const;
+	std::string card(const std::string& request_json) const;
+	void discard(const std::string& session_id) const;
+	void draft(const std::string& session_id, const std::string& text) const;
+	std::string export_(const std::string& session_id, const std::string& action) const;
 	std::string find(const std::string& request_json) const;
+	void leave(const std::string& session_id) const;
+	std::string open(const std::string& request_json) const;
+	std::string save(const std::string& session_id, const std::string& text, const std::string& choice) const;
+	std::string status(const std::string& session_id) const;
 };
 
 class SidecarHarness final : public detail::Handle {
@@ -46855,6 +46865,26 @@ inline void oneshot_sidecar_event(void* user_data, const char* event_json) {
 			event_v = parseJson<SidecarEvent>(event_json);
 		}
 		(*f)(std::move(event_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_sidecar_files(void* user_data, const char* event_json) {
+	auto* f = static_cast<SidecarFilesListener*>(user_data);
+	try {
+		(*f)(std::string(event_json ? event_json : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_files(void* user_data, const char* event_json) {
+	auto* f = static_cast<SidecarFilesListener*>(user_data);
+	try {
+		(*f)(std::string(event_json ? event_json : ""));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -60867,9 +60897,90 @@ inline void SidecarEvs::write(const std::string& repo_id, const std::string& pat
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_evs_write(handle(), repo_id.c_str(), path.c_str(), data, data_len, versioning.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
+inline Sub SidecarFiles::addListener(SidecarFilesListener listener) const {
+	std::shared_ptr<SidecarFilesListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarFilesListener>(std::move(listener));
+	}
+	Sub r(urnet_sidecar_files_add_listener(handle(), listener_fn ? &detail::retained_sidecar_files : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline std::string SidecarFiles::card(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_files_card(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline void SidecarFiles::discard(const std::string& session_id) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_files_discard(handle(), session_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_files_discard failed");
+	}
+}
+inline void SidecarFiles::draft(const std::string& session_id, const std::string& text) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_files_draft(handle(), session_id.c_str(), text.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_files_draft failed");
+	}
+}
+inline std::string SidecarFiles::export_(const std::string& session_id, const std::string& action) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_files_export(handle(), session_id.c_str(), action.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarFiles::find(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_files_find(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline void SidecarFiles::leave(const std::string& session_id) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_files_leave(handle(), session_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_files_leave failed");
+	}
+}
+inline std::string SidecarFiles::open(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_files_open(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarFiles::save(const std::string& session_id, const std::string& text, const std::string& choice) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_files_save(handle(), session_id.c_str(), text.c_str(), choice.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarFiles::status(const std::string& session_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_files_status(handle(), session_id.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}

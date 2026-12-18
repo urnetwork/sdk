@@ -1925,6 +1925,8 @@ typedef void (*urnet_sidecar_drops_cb)(void* user_data, const char* result_json,
 typedef void (*urnet_sidecar_erasures_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarEventListener */
 typedef void (*urnet_sidecar_event_cb)(void* user_data, const char* event_json);
+/* SidecarFilesListener */
+typedef void (*urnet_sidecar_files_cb)(void* user_data, const char* event_json);
 /* SidecarForwardKeyStore */
 typedef int64_t (*urnet_sidecar_forward_key_store_delete_secret_cb)(void* user_data, const char* name);
 typedef char* (*urnet_sidecar_forward_key_store_get_secret_cb)(void* user_data, const char* name);
@@ -4136,7 +4138,16 @@ void urnet_sidecar_evs_write(uint64_t self, const char* repo_id, const char* pat
 
 /* ----- SidecarFiles ----- */
 
+uint64_t urnet_sidecar_files_add_listener(uint64_t self, urnet_sidecar_files_cb listener_on_file_event, void* listener_user_data);
+char* urnet_sidecar_files_card(uint64_t self, const char* request_json, char** out_error);
+bool urnet_sidecar_files_discard(uint64_t self, const char* session_id, char** out_error);
+bool urnet_sidecar_files_draft(uint64_t self, const char* session_id, const char* text, char** out_error);
+char* urnet_sidecar_files_export(uint64_t self, const char* session_id, const char* action, char** out_error);
 char* urnet_sidecar_files_find(uint64_t self, const char* request_json, char** out_error);
+bool urnet_sidecar_files_leave(uint64_t self, const char* session_id, char** out_error);
+char* urnet_sidecar_files_open(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_files_save(uint64_t self, const char* session_id, const char* text, const char* choice, char** out_error);
+char* urnet_sidecar_files_status(uint64_t self, const char* session_id, char** out_error);
 
 /* ----- SidecarHarness ----- */
 
