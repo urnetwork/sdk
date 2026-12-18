@@ -1973,6 +1973,7 @@ module URnetwork
       attach_function :urnet_sidecar_disclosures, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_enclaves, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_enroll_with_device, [:uint64, :uint64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_files, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_get_approvals, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_get_auth_features, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_get_carried_config_records, [:uint64, :pointer], :pointer, blocking: true
@@ -2106,6 +2107,7 @@ module URnetwork
       attach_function :urnet_sidecar_evs_read_head, [:uint64, :string, :string, :urnet_sidecar_bytes_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_evs_read_version, [:uint64, :string, :string, :int64, :urnet_sidecar_bytes_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_evs_write, [:uint64, :string, :string, :pointer, :int32, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_files_find, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_abort, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_harness_add_listener, [:uint64, :urnet_sidecar_harness_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_harness_agents, [:uint64, :pointer], :pointer, blocking: true
