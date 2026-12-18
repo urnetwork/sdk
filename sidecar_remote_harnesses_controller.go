@@ -42,30 +42,46 @@ func (self *SidecarRemoteHarnesses) List() (string, error) {
 // Notify from a fresh verified list. Closing either the owner or the
 // subscription unregisters the callback once, outside any controller lock.
 func (self *SidecarRemoteHarnesses) AddListener(listener SidecarRemoteHarnessesListener) Sub {
+	sub, _ := traceWithReturn(func() Sub { return self.watchList(listener, self.List) })
+	return sub
+}
+
+// Read with the original member id on every notification. A refusal
+// contains no rows, including when the app changed accounts.
+func (self *SidecarRemoteHarnesses) AddListenerForMember(expectedMemberId string, listener SidecarRemoteHarnessesListener) Sub {
 	sub, _ := traceWithReturn(func() Sub {
-		if self.args.local == nil || listener == nil || self.isClosed() {
+		member, err := sidecar.ParseId(expectedMemberId)
+		if err != nil || member == (sidecar.Id{}) {
 			return newSub(func() {})
 		}
-		var closed atomic.Bool
-		detach := self.args.local.WatchRemoteHarnesses(func() {
-			if closed.Load() || self.isClosed() {
-				return
-			}
-			snapshot, err := self.List()
-			if err == nil && !closed.Load() && !self.isClosed() {
-				listener.OnChange(snapshot)
-			}
-		})
-		closeOnce := sync.OnceFunc(func() {
-			closed.Store(true)
-			if detach != nil {
-				detach()
-			}
-		})
-		stop := context.AfterFunc(self.ctx(), closeOnce)
-		return newSub(func() { stop(); closeOnce() })
+		return self.watchList(listener, func() (string, error) { return self.ListForMember(expectedMemberId) })
 	})
 	return sub
+}
+
+// Neither termination nor publication runs while a controller lock is held.
+func (self *SidecarRemoteHarnesses) watchList(listener SidecarRemoteHarnessesListener, read func() (string, error)) Sub {
+	if self.args.local == nil || listener == nil || self.isClosed() {
+		return newSub(func() {})
+	}
+	var closed atomic.Bool
+	detach := self.args.local.WatchRemoteHarnesses(func() {
+		if closed.Load() || self.isClosed() {
+			return
+		}
+		snapshot, err := read()
+		if err == nil && !closed.Load() && !self.isClosed() {
+			listener.OnChange(snapshot)
+		}
+	})
+	closeOnce := sync.OnceFunc(func() {
+		closed.Store(true)
+		if detach != nil {
+			detach()
+		}
+	})
+	stop := context.AfterFunc(self.ctx(), closeOnce)
+	return newSub(func() { stop(); closeOnce() })
 }
 
 // Keep the admitted session until its replacement or owner teardown.
