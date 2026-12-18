@@ -1786,6 +1786,13 @@ void urnet_invoke_sidecar_history(urnet_sidecar_history_cb cb, void* user_data, 
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_sidecar_human_input(urnet_sidecar_human_input_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 int64_t urnet_invoke_sidecar_key_store_delete_secret(urnet_sidecar_key_store_delete_secret_cb cb, void* user_data, const char* name) {
 	if (cb == 0) {
 		return 0;
@@ -1903,6 +1910,13 @@ char* urnet_invoke_sidecar_presence_signer_sign_with_presence(urnet_sidecar_pres
 		return 0;
 	}
 	return cb(user_data, message_base64);
+}
+
+void urnet_invoke_sidecar_privacy(urnet_sidecar_privacy_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
 }
 
 void urnet_invoke_sidecar_program_status(urnet_sidecar_program_status_cb cb, void* user_data, const char* status_json) {

@@ -517,6 +517,8 @@ typedef void (*urnet_sidecar_harness_work_cb)(void* user_data, const char* state
 typedef void (*urnet_sidecar_harness_work_release_cb)(void* user_data);
 typedef void (*urnet_sidecar_history_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_sidecar_history(urnet_sidecar_history_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_sidecar_human_input_cb)(void* user_data);
+void urnet_invoke_sidecar_human_input(urnet_sidecar_human_input_cb cb, void* user_data);
 typedef int64_t (*urnet_sidecar_key_store_delete_secret_cb)(void* user_data, const char* name);
 int64_t urnet_invoke_sidecar_key_store_delete_secret(urnet_sidecar_key_store_delete_secret_cb cb, void* user_data, const char* name);
 typedef char* (*urnet_sidecar_key_store_get_secret_cb)(void* user_data, const char* name);
@@ -551,6 +553,8 @@ typedef char* (*urnet_sidecar_presence_signer_get_attestation_cb)(void* user_dat
 char* urnet_invoke_sidecar_presence_signer_get_attestation(urnet_sidecar_presence_signer_get_attestation_cb cb, void* user_data);
 typedef char* (*urnet_sidecar_presence_signer_sign_with_presence_cb)(void* user_data, const char* message_base64);
 char* urnet_invoke_sidecar_presence_signer_sign_with_presence(urnet_sidecar_presence_signer_sign_with_presence_cb cb, void* user_data, const char* message_base64);
+typedef void (*urnet_sidecar_privacy_cb)(void* user_data);
+void urnet_invoke_sidecar_privacy(urnet_sidecar_privacy_cb cb, void* user_data);
 typedef void (*urnet_sidecar_program_status_cb)(void* user_data, const char* status_json);
 void urnet_invoke_sidecar_program_status(urnet_sidecar_program_status_cb cb, void* user_data, const char* status_json);
 typedef void (*urnet_sidecar_programs_cb)(void* user_data, const char* change_json);
