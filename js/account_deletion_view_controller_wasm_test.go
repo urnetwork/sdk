@@ -18,10 +18,13 @@ func TestAccountDeletionWasmBindsTheSnapshotAndActions(t *testing.T) {
 	defer awaitApiPromise(t, host.Call("close"))
 	vc := host.Call("openAccountDeletionViewController")
 	defer vc.Call("close")
-	for _, method := range []string{"start", "stop", "close", "getSnapshot", "addAccountDeletionListener", "refresh", "cancelPage"} {
+	for _, method := range []string{"start", "stop", "close", "current", "getSnapshot", "addAccountDeletionListener", "refresh", "cancelPage"} {
 		if vc.Get(method).Type() != js.TypeFunction {
 			t.Fatalf("the account deletion controller has no %s", method)
 		}
+	}
+	if vc.Call("current").Bool() {
+		t.Fatal("an unsigned warning could confirm deletion")
 	}
 
 	// before its first check: checking, with nothing to warn about, and the

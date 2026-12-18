@@ -1270,6 +1270,8 @@ export interface AccountDeletionViewController {
   start(): void;
   stop(): void;
 
+  /** True while this controller belongs to the opening sign-in. */
+  current(): boolean;
   getSnapshot(): AccountDeletionSnapshot;
   addAccountDeletionListener(cb: (snapshot: AccountDeletionSnapshot) => void): Unsubscribe;
   /** checks again: when the sheet shows again, and the caution's Try again */
