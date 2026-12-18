@@ -6,6 +6,7 @@ package sdk
 
 import (
 	"context"
+	"net/http"
 	"testing"
 
 	gojwt "github.com/golang-jwt/jwt/v5"
@@ -56,5 +57,23 @@ func TestAccountDeletionWarningIgnoresPriorSignIn(t *testing.T) {
 	fixture.waitCheckEnded(t)
 	if snapshot := fixture.vc.GetSnapshot(); snapshot.ShowWarning || !snapshot.CheckFailed || snapshot.Subscriptions.Len() != 0 {
 		t.Fatal("an earlier login supplied the account's subscription warning")
+	}
+}
+
+// After conversion the same personal bearer can authenticate as a Team
+// member. The server's refusal must invalidate the old cancellation link.
+func TestAccountDeletionConversionClearsTheOldStoreLink(t *testing.T) {
+	fixture := checkedAccountDeletion(t, testingAccountDeletionDetails(
+		testingAccountDeletionDetail("apple", testingAccountDeletionPeriodEnd(4), "true", false, testingAccountDeletionAppStoreUrl),
+	))
+	onlyAccountDeletionSubscription(t, fixture.vc.GetSnapshot())
+	fixture.server.setDetails("", http.StatusForbidden)
+	fixture.vc.Refresh()
+	fixture.waitCheckEnded(t)
+	if snapshot := fixture.vc.GetSnapshot(); snapshot.ShowWarning || !snapshot.CheckFailed || snapshot.Subscriptions.Len() != 0 {
+		t.Fatal("a forbidden warning refresh retained the old store link")
+	}
+	if url, code := cancelPageFor(t, fixture.vc, SubscriptionStoreApple); url != "" || code != AccountDeletionCancelPageErrorFailed {
+		t.Fatal("a converted Team exposed a previous cancellation link")
 	}
 }

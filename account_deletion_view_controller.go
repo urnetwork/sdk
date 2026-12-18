@@ -43,8 +43,11 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -300,13 +303,19 @@ func (self *AccountDeletionViewController) Refresh() {
 	go connect.HandleError(func() {
 		subscriptions, err := self.check()
 		current := self.api.networkTargetCurrent(self.target)
+		// A pre-conversion credential can retain the same bytes while the
+		// service adopts its Owner membership. A refusal invalidates the
+		// prior links. A temporary outage can still keep the last warning.
+		var status *connect.HttpStatusError
+		refused := errors.Is(err, ErrNetworkCredentialRequired) || (errors.As(err, &status) &&
+			(status.StatusCode == http.StatusForbidden || status.StatusCode == http.StatusUnauthorized))
 		applied := func() bool {
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()
 			if generation != self.checkGeneration || self.ctx.Err() != nil {
 				return false
 			}
-			if !current {
+			if !current || refused {
 				self.failed = true
 				self.answered = false
 				self.subscriptions = nil
@@ -330,11 +339,11 @@ func (self *AccountDeletionViewController) Refresh() {
 // The same person's original sign-in, excluding Team subscriptions.
 func (self *AccountDeletionViewController) personalTarget() (networkRenewalTarget, bool) {
 	target, current := self.api.currentNetworkTarget(self.target)
-	if !current {
+	if !current || strings.HasPrefix(target.byJwt, apiKeyPrefix) {
 		return target, false
 	}
 	claims, _ := unverifiedCredentialClaims(target.byJwt)
-	return target, claims["member_id"] == nil
+	return target, claims["member_id"] == nil && claims["api_key_id"] == nil
 }
 
 // Reads the network's subscriptions and picks those to warn about.
