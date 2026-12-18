@@ -44,7 +44,7 @@ func (self *sidecarStorageLocalBackend) designateMailStoreReceiver(ctx context.C
 	}))
 }
 
-// Check the current Owner's eligibility for the Community setup entry without contacting a peer.
+// Check the current Owner's eligibility for the local store setup entry without contacting a peer.
 func (self *SidecarStorage) CanSetUpMailStore(callback SidecarResultCallback) {
 	self.run1(func(ctx context.Context) error {
 		backend, ok := self.backend.(sidecarStorageMailSetup)
