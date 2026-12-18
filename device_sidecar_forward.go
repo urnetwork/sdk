@@ -1373,6 +1373,21 @@ func (self *deviceForwardRaises) once(decision sidecardevice.PostureDecision, si
 
 var _ sidecar.ForwarderSink = (*deviceForwardSink)(nil)
 
+// Only the primary VPN host can witness a private app connection.
+// A generic forwarding role, a wrapper or an older reader cannot opt in.
+func (self *deviceForwardSink) SupportsDedicatedHarness() bool {
+	if self == nil || self.role == nil || !self.role.hosting || self.role.host == nil || self.role.host.owner == nil || self.role.host.owner.networkId != self.role.networkId {
+		return false
+	}
+	allowed := false
+	err := self.onRole(false, func(role deviceBridgeOwned) error {
+		current, ok := role.(*sidecardevice.Bridge)
+		allowed = ok && current.SupportsDedicatedHarness()
+		return nil
+	})
+	return err == nil && allowed
+}
+
 // The owner's role call for the network.
 func (self *deviceForwardSink) onRole(build bool, call func(bridge deviceBridgeOwned) error) error {
 	owner := self.role.host.owner

@@ -68,7 +68,7 @@ func (self *sidecarHarnessLocalHistory) Continue(ctx context.Context, spec *side
 	if err != nil {
 		return nil, err
 	}
-	return continues.Continue(ctx, spec)
+	return continues.ContinueConfirmed(ctx, spec, sidecar.SidecarActConfirmed)
 }
 
 // The daemon's methods, for a desktop app in remote mode.
@@ -93,6 +93,10 @@ func (self *sidecarHarnessRemoteHistory) Continue(ctx context.Context, spec *sid
 	// the app calls it from the person's Switch: their confirmed act (D-CORE-13)
 	if err := self.harness.remote().call(ctx, sidecarControlMethodHarnessContinue, params, true, continued); err != nil {
 		return nil, err
+	}
+	if spec.Enclave != "" {
+		// Its agent belongs to that Harness. Do not give it a local daemon event feed.
+		return continued, nil
 	}
 	model := ""
 	if continued.Plan != nil {
@@ -159,8 +163,9 @@ func (self *SidecarHarness) ContinuePlan(specJson string) (string, error) {
 	})
 }
 
-// Continues or forks specJson's run here (§24.7): the new run's id. Its agent takes Prompt, and AddListener's events
-// name it.
+// The person's switch (§24.7). For an enclave show ContinuePlan's destination,
+// egress, context counts and marks first. On confirmation include that exact
+// plan as confirmed_plan with the same spec. The result is the new run id.
 func (self *SidecarHarness) Continue(specJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		spec, err := sidecarHarnessContinueSpec(specJson)
@@ -171,11 +176,20 @@ func (self *SidecarHarness) Continue(specJson string) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		if spec.Enclave != "" {
+			review := spec.Confirmed
+			if review == nil || review.RunId != spec.RunId || review.Enclave == nil ||
+				review.Enclave.Target.Name != spec.Enclave || review.Enclave.ConfirmationId == (sidecar.Id{}) {
+				return "", sidecar.ErrSessionContinueEnclave
+			}
+		} else if spec.Confirmed != nil {
+			return "", sidecar.ErrSessionEnclaveConfirm
+		}
 		continued, err := history.Continue(self.ctx(), spec)
 		if err != nil {
 			return "", err
 		}
-		if self.harness != nil {
+		if spec.Enclave == "" && self.harness != nil {
 			if agent, ok := self.harness.Agent(continued.AgentId); ok {
 				// the person is attached to its run while a listener is added, as to an agent NewAgent starts
 				self.attachWhileListened(agent)

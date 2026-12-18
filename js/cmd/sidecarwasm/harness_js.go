@@ -60,13 +60,26 @@ func startPageHarness(network *pageNetwork) (pageComponent, error) {
 	if err != nil {
 		return nil, err
 	}
-	return newPageHarness(harness, network.local.SessionContinue, pageHarnessEventPort{})
+	return newPageHarnessWithRoster(&sidecar.HarnessPageHostArgs{
+		Harness: harness, Continue: network.local.SessionContinue, Port: pageHarnessEventPort{},
+		Remote:     network.local.NewPageHarnessRemote(),
+		RemoteList: network.local.RemoteHarnessList, WatchRemote: network.local.WatchRemoteHarnesses,
+	})
 }
 
 // The page host over harness, posting to port, continuing runs through continues where it is not nil.
 func newPageHarness(harness *sidecar.Harness, continues func() (*sidecar.SessionContinue, error), port sidecar.HarnessPagePort) (*pageHarness, error) {
-	host, err := sidecar.NewHarnessPageHost(&sidecar.HarnessPageHostArgs{Harness: harness, Port: port, Continue: continues})
+	return newPageHarnessWithRoster(&sidecar.HarnessPageHostArgs{Harness: harness, Port: port, Continue: continues})
+}
+
+// The network owns the roster reader. No page-supplied identity or
+// session opener can replace it.
+func newPageHarnessWithRoster(args *sidecar.HarnessPageHostArgs) (*pageHarness, error) {
+	host, err := sidecar.NewHarnessPageHost(args)
 	if err != nil {
+		if args != nil && args.Remote != nil {
+			args.Remote.Close()
+		}
 		return nil, err
 	}
 	return &pageHarness{host: host}, nil

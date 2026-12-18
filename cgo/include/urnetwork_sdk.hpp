@@ -39327,16 +39327,26 @@ public:
 	explicit SidecarCompute(uint64_t h) : detail::Handle(h) {}
 	void acceptTerms(const std::string& version) const;
 	Sub addListener(SidecarComputeListener listener) const;
-	void autoRenew(const std::string& change_json) const;
 	std::string balance() const;
+	std::string buyCredits(int64_t usd, const std::string& method) const;
 	std::string charges(const std::string& request_json) const;
 	std::string checkout(const std::string& request_json) const;
-	std::string packs(const std::string& market) const;
+	void notNow(const std::string& action) const;
+	std::string paygo() const;
 	std::string raiseBudget(const std::string& request_json) const;
 	std::string redeem(const std::string& code) const;
+	void request(const std::string& action) const;
+	std::string reserve(const std::string& enclave, bool on) const;
 	std::string spend(const std::string& request_json) const;
+	std::string storageEstimate(int64_t added_bytes) const;
 	std::string storePurchase(const Api& api, const std::string& market, const std::string& purchase_json) const;
+	std::string subscribe(const std::string& tier) const;
 	std::string terms() const;
+	std::string tiers() const;
+	std::string upsell(const std::string& action) const;
+	/* Read-only compatibility for earlier native clients. */
+	void autoRenew(const std::string& change_json) const;
+	std::string packs(const std::string& market) const;
 };
 
 class SidecarConnectedApps final : public detail::Handle {
@@ -60520,19 +60530,17 @@ inline Sub SidecarCompute::addListener(SidecarComputeListener listener) const {
 	}
 	return r;
 }
-inline void SidecarCompute::autoRenew(const std::string& change_json) const {
-	char* err_c = nullptr;
-	bool ok = urnet_sidecar_compute_auto_renew(handle(), change_json.c_str(), &err_c);
-	if (err_c) {
-		detail::throwError(err_c);
-	}
-	if (!ok) {
-		throw Error("urnet: urnet_sidecar_compute_auto_renew failed");
-	}
-}
 inline std::string SidecarCompute::balance() const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_compute_balance(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarCompute::buyCredits(int64_t usd, const std::string& method) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_compute_buy_credits(handle(), usd, method.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -60554,9 +60562,19 @@ inline std::string SidecarCompute::checkout(const std::string& request_json) con
 	}
 	return detail::takeString(r_c);
 }
-inline std::string SidecarCompute::packs(const std::string& market) const {
+inline void SidecarCompute::notNow(const std::string& action) const {
 	char* err_c = nullptr;
-	char* r_c = urnet_sidecar_compute_packs(handle(), market.c_str(), &err_c);
+	bool ok = urnet_sidecar_compute_not_now(handle(), action.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_compute_not_now failed");
+	}
+}
+inline std::string SidecarCompute::paygo() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_compute_paygo(handle(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -60578,9 +60596,35 @@ inline std::string SidecarCompute::redeem(const std::string& code) const {
 	}
 	return detail::takeString(r_c);
 }
+inline void SidecarCompute::request(const std::string& action) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_compute_request(handle(), action.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_compute_request failed");
+	}
+}
+inline std::string SidecarCompute::reserve(const std::string& enclave, bool on) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_compute_reserve(handle(), enclave.c_str(), on, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarCompute::spend(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_compute_spend(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarCompute::storageEstimate(int64_t added_bytes) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_compute_storage_estimate(handle(), added_bytes, &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -60594,9 +60638,33 @@ inline std::string SidecarCompute::storePurchase(const Api& api, const std::stri
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarCompute::subscribe(const std::string& tier) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_compute_subscribe(handle(), tier.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarCompute::terms() const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_compute_terms(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarCompute::tiers() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_compute_tiers(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarCompute::upsell(const std::string& action) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_compute_upsell(handle(), action.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -66471,6 +66539,24 @@ inline std::vector<uint8_t> bufferOut(F f) {
 }
 } // namespace detail
 
+inline void SidecarCompute::autoRenew(const std::string& change_json) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_compute_auto_renew(handle(), change_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_compute_auto_renew failed");
+	}
+}
+inline std::string SidecarCompute::packs(const std::string& market) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_compute_packs(handle(), market.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::vector<uint8_t> DeviceLocal::getClientKeySeed() const {
 	return detail::bufferOut([h = handle()](uint8_t* out, int32_t* len) { return urnet_device_local_get_client_key_seed(h, out, len); });
 }

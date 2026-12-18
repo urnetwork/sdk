@@ -83,6 +83,10 @@ bool urnet_decode_base58(const char* s, uint8_t* out, int32_t* inout_len);
 bool urnet_decrypt_data(const char* encrypted_data_base58, const char* nonce_base58, const char* shared_secret_base58, uint8_t* out, int32_t* inout_len, char** out_error);
 bool urnet_generate_shared_secret(const uint8_t* private_key, int32_t private_key_len, const uint8_t* public_key, int32_t public_key_len, uint8_t* out, int32_t* inout_len, char** out_error);
 
+/* Read-only compute compatibility. Auto renew can only verify an already disabled mode. */
+char* urnet_sidecar_compute_packs(uint64_t self, const char* market, char** out_error);
+bool urnet_sidecar_compute_auto_renew(uint64_t self, const char* change_json, char** out_error);
+
 /* device local key material (stable provider identity across process starts) */
 bool urnet_device_local_get_client_key_seed(uint64_t self, uint8_t* out, int32_t* inout_len);
 bool urnet_device_local_get_provide_tls_certificate_pem(uint64_t self, uint8_t* out, int32_t* inout_len);
@@ -4068,16 +4072,23 @@ void urnet_sidecar_cloud_setup_stop(uint64_t self, const char* resource_id, urne
 
 bool urnet_sidecar_compute_accept_terms(uint64_t self, const char* version, char** out_error);
 uint64_t urnet_sidecar_compute_add_listener(uint64_t self, urnet_sidecar_compute_cb listener_on_compute_changed, void* listener_user_data);
-bool urnet_sidecar_compute_auto_renew(uint64_t self, const char* change_json, char** out_error);
 char* urnet_sidecar_compute_balance(uint64_t self, char** out_error);
+char* urnet_sidecar_compute_buy_credits(uint64_t self, int64_t usd, const char* method, char** out_error);
 char* urnet_sidecar_compute_charges(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_compute_checkout(uint64_t self, const char* request_json, char** out_error);
-char* urnet_sidecar_compute_packs(uint64_t self, const char* market, char** out_error);
+bool urnet_sidecar_compute_not_now(uint64_t self, const char* action, char** out_error);
+char* urnet_sidecar_compute_paygo(uint64_t self, char** out_error);
 char* urnet_sidecar_compute_raise_budget(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_compute_redeem(uint64_t self, const char* code, char** out_error);
+bool urnet_sidecar_compute_request(uint64_t self, const char* action, char** out_error);
+char* urnet_sidecar_compute_reserve(uint64_t self, const char* enclave, bool on, char** out_error);
 char* urnet_sidecar_compute_spend(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_compute_storage_estimate(uint64_t self, int64_t added_bytes, char** out_error);
 char* urnet_sidecar_compute_store_purchase(uint64_t self, uint64_t api, const char* market, const char* purchase_json, char** out_error);
+char* urnet_sidecar_compute_subscribe(uint64_t self, const char* tier, char** out_error);
 char* urnet_sidecar_compute_terms(uint64_t self, char** out_error);
+char* urnet_sidecar_compute_tiers(uint64_t self, char** out_error);
+char* urnet_sidecar_compute_upsell(uint64_t self, const char* action, char** out_error);
 
 /* ----- SidecarConnectedApps ----- */
 
