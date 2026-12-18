@@ -234,6 +234,8 @@ public interface Raw extends Library {
   interface urnet_sidecar_approval_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_areas_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_badges_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_sidecar_block_batch_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_sidecar_block_history_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_burner_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_bytes_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_calendar_cb extends Callback { void invoke(Pointer a0); }
@@ -2140,21 +2142,31 @@ public interface Raw extends Library {
   byte urnet_sidecar_listeners_map(long a0, String a1, long a2, String a3, PointerByReference a4);
   Pointer urnet_sidecar_listeners_plan_rule(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_listeners_refresh(long a0, String a1, PointerByReference a2);
+  void urnet_sidecar_mail_block_sender(long a0, String a1, urnet_sidecar_block_batch_cb a2, Pointer a3);
   long urnet_sidecar_mail_book(long a0);
   void urnet_sidecar_mail_burn(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_mail_check_send(long a0, String a1, urnet_sidecar_send_check_cb a2, Pointer a3);
   void urnet_sidecar_mail_create_burner(long a0, String a1, urnet_sidecar_burner_cb a2, Pointer a3);
+  void urnet_sidecar_mail_decide_block(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
+  void urnet_sidecar_mail_finish_block_batch(long a0, urnet_sidecar_block_batch_cb a1, Pointer a2);
+  void urnet_sidecar_mail_finish_reviewed_block_batch(long a0, String a1, urnet_sidecar_block_batch_cb a2, Pointer a3);
   Pointer urnet_sidecar_mail_get_aliases(long a0);
+  void urnet_sidecar_mail_get_block_batch(long a0, urnet_sidecar_block_batch_cb a1, Pointer a2);
+  void urnet_sidecar_mail_get_block_history(long a0, urnet_sidecar_block_history_cb a1, Pointer a2);
+  void urnet_sidecar_mail_get_block_preview_count(long a0, urnet_sidecar_result_cb a1, Pointer a2);
   void urnet_sidecar_mail_get_mail_place(long a0, urnet_sidecar_mail_place_cb a1, Pointer a2);
   void urnet_sidecar_mail_get_one_time_codes(long a0, long a1, urnet_sidecar_one_time_codes_cb a2, Pointer a3);
   Pointer urnet_sidecar_mail_get_receiver_coverage(long a0);
   void urnet_sidecar_mail_get_send_result(long a0, String a1, urnet_sidecar_send_result_cb a2, Pointer a3);
+  void urnet_sidecar_mail_get_spam_block_batch(long a0, urnet_sidecar_block_batch_cb a1, Pointer a2);
   void urnet_sidecar_mail_get_used_at(long a0, String a1, urnet_sidecar_used_at_cb a2, Pointer a3);
   void urnet_sidecar_mail_get_vault_entries(long a0, urnet_sidecar_vault_entries_cb a1, Pointer a2);
   long urnet_sidecar_mail_inbox(long a0);
   void urnet_sidecar_mail_mark_seen(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
+  void urnet_sidecar_mail_preview_block_sender(long a0, String a1, urnet_sidecar_block_batch_cb a2, Pointer a3);
   void urnet_sidecar_mail_send(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_mail_set_receiver_enabled(long a0, byte a1, urnet_sidecar_result_cb a2, Pointer a3);
+  void urnet_sidecar_mail_unblock(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   Pointer urnet_sidecar_mail_book_add_group_members(long a0, String a1, PointerByReference a2);
   long urnet_sidecar_mail_book_add_listener(long a0, urnet_sidecar_mail_book_cb a1, Pointer a2);
   Pointer urnet_sidecar_mail_book_burn_category(long a0, String a1, PointerByReference a2);

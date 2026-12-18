@@ -2081,6 +2081,7 @@ EXPORTS
 	urnet_sidecar_listeners_map
 	urnet_sidecar_listeners_plan_rule
 	urnet_sidecar_listeners_refresh
+	urnet_sidecar_mail_block_sender
 	urnet_sidecar_mail_book
 	urnet_sidecar_mail_book_add_group_members
 	urnet_sidecar_mail_book_add_listener
@@ -2106,11 +2107,18 @@ EXPORTS
 	urnet_sidecar_mail_burn
 	urnet_sidecar_mail_check_send
 	urnet_sidecar_mail_create_burner
+	urnet_sidecar_mail_decide_block
+	urnet_sidecar_mail_finish_block_batch
+	urnet_sidecar_mail_finish_reviewed_block_batch
 	urnet_sidecar_mail_get_aliases
+	urnet_sidecar_mail_get_block_batch
+	urnet_sidecar_mail_get_block_history
+	urnet_sidecar_mail_get_block_preview_count
 	urnet_sidecar_mail_get_mail_place
 	urnet_sidecar_mail_get_one_time_codes
 	urnet_sidecar_mail_get_receiver_coverage
 	urnet_sidecar_mail_get_send_result
+	urnet_sidecar_mail_get_spam_block_batch
 	urnet_sidecar_mail_get_used_at
 	urnet_sidecar_mail_get_vault_entries
 	urnet_sidecar_mail_inbox
@@ -2122,8 +2130,10 @@ EXPORTS
 	urnet_sidecar_mail_inbox_status
 	urnet_sidecar_mail_inbox_unsubscribe
 	urnet_sidecar_mail_mark_seen
+	urnet_sidecar_mail_preview_block_sender
 	urnet_sidecar_mail_send
 	urnet_sidecar_mail_set_receiver_enabled
+	urnet_sidecar_mail_unblock
 	urnet_sidecar_migrations_list
 	urnet_sidecar_migrations_pause
 	urnet_sidecar_migrations_resolve

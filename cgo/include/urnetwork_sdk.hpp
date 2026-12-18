@@ -2034,6 +2034,10 @@ struct SidecarCleanupList;
 struct SidecarApprovalItem;
 struct SidecarAuthFeature;
 struct SidecarAvailabilityResult;
+struct SidecarBlockBatch;
+struct SidecarBlockCard;
+struct SidecarBlockEntry;
+struct SidecarBlockHistory;
 struct SidecarBurner;
 struct SidecarBytes;
 struct SidecarCalendarApprovalBefore;
@@ -2330,6 +2334,8 @@ using SidecarAliasList = std::vector<SidecarAlias>;
 using SidecarAnnouncementList = std::vector<SidecarAnnouncement>;
 using SidecarApprovalList = std::vector<SidecarApprovalItem>;
 using SidecarAuthFeatures = std::vector<SidecarAuthFeature>;
+using SidecarBlockCardList = std::vector<SidecarBlockCard>;
+using SidecarBlockEntryList = std::vector<SidecarBlockEntry>;
 using SidecarCalendarApprovalCardList = std::vector<SidecarCalendarApprovalCard>;
 using SidecarCarriedConfigRecordList = std::vector<SidecarCarriedConfigRecord>;
 using SidecarCleanupWorkerList = std::vector<SidecarCleanupWorker>;
@@ -6185,6 +6191,55 @@ struct SidecarAvailabilityResult {
 	std::optional<StringList> components;
 };
 
+struct SidecarBlockBatch {
+	std::optional<std::string> review;
+	int64_t version{};
+	int32_t blocked{};
+	int32_t kept{};
+	int32_t later{};
+	int32_t unsubscribing{};
+	bool ok{};
+	std::optional<std::string> code;
+	std::optional<std::string> message;
+	std::optional<SidecarBlockCardList> cards;
+	int32_t left{};
+	bool resumed{};
+	bool done{};
+};
+
+struct SidecarBlockCard {
+	std::string key{};
+	std::string name{};
+	std::string kind{};
+	bool verified{};
+	int32_t messages{};
+	int32_t opened{};
+	std::optional<StringList> subjects;
+	std::optional<StringList> reasons;
+	std::string unsubscribe{};
+	std::string why{};
+	std::string decision{};
+};
+
+struct SidecarBlockEntry {
+	std::optional<SidecarBlockCard> card;
+	std::string state{};
+	int64_t time{};
+	std::optional<std::string> failure;
+	std::optional<std::string> unsubscribe_url;
+	std::optional<std::string> subscribe_url;
+};
+
+struct SidecarBlockHistory {
+	int64_t version{};
+	std::optional<SidecarBlockCardList> oldest;
+	bool ok{};
+	std::optional<std::string> code;
+	std::optional<std::string> message;
+	std::optional<SidecarBlockEntryList> entries;
+	int32_t count{};
+};
+
 struct SidecarBurner {
 	bool ok{};
 	std::optional<std::string> address;
@@ -8898,6 +8953,14 @@ inline void to_json(nlohmann::json& j, const SidecarAuthFeature& v);
 inline void from_json(const nlohmann::json& j, SidecarAuthFeature& v);
 inline void to_json(nlohmann::json& j, const SidecarAvailabilityResult& v);
 inline void from_json(const nlohmann::json& j, SidecarAvailabilityResult& v);
+inline void to_json(nlohmann::json& j, const SidecarBlockBatch& v);
+inline void from_json(const nlohmann::json& j, SidecarBlockBatch& v);
+inline void to_json(nlohmann::json& j, const SidecarBlockCard& v);
+inline void from_json(const nlohmann::json& j, SidecarBlockCard& v);
+inline void to_json(nlohmann::json& j, const SidecarBlockEntry& v);
+inline void from_json(const nlohmann::json& j, SidecarBlockEntry& v);
+inline void to_json(nlohmann::json& j, const SidecarBlockHistory& v);
+inline void from_json(const nlohmann::json& j, SidecarBlockHistory& v);
 inline void to_json(nlohmann::json& j, const SidecarBurner& v);
 inline void from_json(const nlohmann::json& j, SidecarBurner& v);
 inline void to_json(nlohmann::json& j, const SidecarBytes& v);
@@ -27052,6 +27115,246 @@ inline void from_json(const nlohmann::json& j, SidecarAvailabilityResult& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const SidecarBlockBatch& v) {
+	j = nlohmann::json::object();
+	if (v.review) {
+		j["review"] = *v.review;
+	}
+	j["version"] = v.version;
+	j["blocked"] = v.blocked;
+	j["kept"] = v.kept;
+	j["later"] = v.later;
+	j["unsubscribing"] = v.unsubscribing;
+	j["ok"] = v.ok;
+	if (v.code) {
+		j["code"] = *v.code;
+	}
+	if (v.message) {
+		j["message"] = *v.message;
+	}
+	if (v.cards) {
+		j["cards"] = *v.cards;
+	}
+	j["left"] = v.left;
+	j["resumed"] = v.resumed;
+	j["done"] = v.done;
+}
+inline void from_json(const nlohmann::json& j, SidecarBlockBatch& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("review"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.review = std::move(tmp);
+	}
+	if (auto it = j.find("version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.version);
+	}
+	if (auto it = j.find("blocked"); it != j.end() && !it->is_null()) {
+		it->get_to(v.blocked);
+	}
+	if (auto it = j.find("kept"); it != j.end() && !it->is_null()) {
+		it->get_to(v.kept);
+	}
+	if (auto it = j.find("later"); it != j.end() && !it->is_null()) {
+		it->get_to(v.later);
+	}
+	if (auto it = j.find("unsubscribing"); it != j.end() && !it->is_null()) {
+		it->get_to(v.unsubscribing);
+	}
+	if (auto it = j.find("ok"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ok);
+	}
+	if (auto it = j.find("code"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.code = std::move(tmp);
+	}
+	if (auto it = j.find("message"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.message = std::move(tmp);
+	}
+	if (auto it = j.find("cards"); it != j.end() && !it->is_null()) {
+		SidecarBlockCardList tmp{};
+		it->get_to(tmp);
+		v.cards = std::move(tmp);
+	}
+	if (auto it = j.find("left"); it != j.end() && !it->is_null()) {
+		it->get_to(v.left);
+	}
+	if (auto it = j.find("resumed"); it != j.end() && !it->is_null()) {
+		it->get_to(v.resumed);
+	}
+	if (auto it = j.find("done"); it != j.end() && !it->is_null()) {
+		it->get_to(v.done);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SidecarBlockCard& v) {
+	j = nlohmann::json::object();
+	j["key"] = v.key;
+	j["name"] = v.name;
+	j["kind"] = v.kind;
+	j["verified"] = v.verified;
+	j["messages"] = v.messages;
+	j["opened"] = v.opened;
+	if (v.subjects) {
+		j["subjects"] = *v.subjects;
+	}
+	if (v.reasons) {
+		j["reasons"] = *v.reasons;
+	}
+	j["unsubscribe"] = v.unsubscribe;
+	j["why"] = v.why;
+	j["decision"] = v.decision;
+}
+inline void from_json(const nlohmann::json& j, SidecarBlockCard& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("key"); it != j.end() && !it->is_null()) {
+		it->get_to(v.key);
+	}
+	if (auto it = j.find("name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.name);
+	}
+	if (auto it = j.find("kind"); it != j.end() && !it->is_null()) {
+		it->get_to(v.kind);
+	}
+	if (auto it = j.find("verified"); it != j.end() && !it->is_null()) {
+		it->get_to(v.verified);
+	}
+	if (auto it = j.find("messages"); it != j.end() && !it->is_null()) {
+		it->get_to(v.messages);
+	}
+	if (auto it = j.find("opened"); it != j.end() && !it->is_null()) {
+		it->get_to(v.opened);
+	}
+	if (auto it = j.find("subjects"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.subjects = std::move(tmp);
+	}
+	if (auto it = j.find("reasons"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.reasons = std::move(tmp);
+	}
+	if (auto it = j.find("unsubscribe"); it != j.end() && !it->is_null()) {
+		it->get_to(v.unsubscribe);
+	}
+	if (auto it = j.find("why"); it != j.end() && !it->is_null()) {
+		it->get_to(v.why);
+	}
+	if (auto it = j.find("decision"); it != j.end() && !it->is_null()) {
+		it->get_to(v.decision);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SidecarBlockEntry& v) {
+	j = nlohmann::json::object();
+	if (v.card) {
+		j["card"] = *v.card;
+	}
+	j["state"] = v.state;
+	j["time"] = v.time;
+	if (v.failure) {
+		j["failure"] = *v.failure;
+	}
+	if (v.unsubscribe_url) {
+		j["unsubscribe_url"] = *v.unsubscribe_url;
+	}
+	if (v.subscribe_url) {
+		j["subscribe_url"] = *v.subscribe_url;
+	}
+}
+inline void from_json(const nlohmann::json& j, SidecarBlockEntry& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("card"); it != j.end() && !it->is_null()) {
+		SidecarBlockCard tmp{};
+		it->get_to(tmp);
+		v.card = std::move(tmp);
+	}
+	if (auto it = j.find("state"); it != j.end() && !it->is_null()) {
+		it->get_to(v.state);
+	}
+	if (auto it = j.find("time"); it != j.end() && !it->is_null()) {
+		it->get_to(v.time);
+	}
+	if (auto it = j.find("failure"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.failure = std::move(tmp);
+	}
+	if (auto it = j.find("unsubscribe_url"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.unsubscribe_url = std::move(tmp);
+	}
+	if (auto it = j.find("subscribe_url"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.subscribe_url = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SidecarBlockHistory& v) {
+	j = nlohmann::json::object();
+	j["version"] = v.version;
+	if (v.oldest) {
+		j["oldest"] = *v.oldest;
+	}
+	j["ok"] = v.ok;
+	if (v.code) {
+		j["code"] = *v.code;
+	}
+	if (v.message) {
+		j["message"] = *v.message;
+	}
+	if (v.entries) {
+		j["entries"] = *v.entries;
+	}
+	j["count"] = v.count;
+}
+inline void from_json(const nlohmann::json& j, SidecarBlockHistory& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.version);
+	}
+	if (auto it = j.find("oldest"); it != j.end() && !it->is_null()) {
+		SidecarBlockCardList tmp{};
+		it->get_to(tmp);
+		v.oldest = std::move(tmp);
+	}
+	if (auto it = j.find("ok"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ok);
+	}
+	if (auto it = j.find("code"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.code = std::move(tmp);
+	}
+	if (auto it = j.find("message"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.message = std::move(tmp);
+	}
+	if (auto it = j.find("entries"); it != j.end() && !it->is_null()) {
+		SidecarBlockEntryList tmp{};
+		it->get_to(tmp);
+		v.entries = std::move(tmp);
+	}
+	if (auto it = j.find("count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.count);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const SidecarBurner& v) {
 	j = nlohmann::json::object();
 	j["ok"] = v.ok;
@@ -36936,6 +37239,8 @@ struct SidecarAgentsListener {
 using SidecarApprovalListener = std::function<void(std::optional<SidecarApprovalList> pending)>;
 using SidecarAreasListener = std::function<void(std::string areas_json)>;
 using SidecarBadgesListener = std::function<void(std::string badges_json)>;
+using SidecarBlockBatchCallback = std::function<void(std::optional<SidecarBlockBatch> result, std::optional<std::string> err_param)>;
+using SidecarBlockHistoryCallback = std::function<void(std::optional<SidecarBlockHistory> result, std::optional<std::string> err_param)>;
 using SidecarBurnerCallback = std::function<void(std::optional<SidecarBurner> result, std::optional<std::string> err_param)>;
 using SidecarBytesCallback = std::function<void(std::optional<SidecarBytes> result, std::optional<std::string> err_param)>;
 using SidecarCalendarListener = std::function<void()>;
@@ -39468,21 +39773,31 @@ class SidecarMail final : public detail::Handle {
 public:
 	SidecarMail() = default;
 	explicit SidecarMail(uint64_t h) : detail::Handle(h) {}
+	void blockSender(const std::string& message_id, SidecarBlockBatchCallback callback) const;
 	SidecarMailBook book() const;
 	void burn(const std::string& address, SidecarResultCallback callback) const;
 	void checkSend(const std::optional<SidecarDraft>& draft, SidecarSendCheckCallback callback) const;
 	void createBurner(const std::string& site, SidecarBurnerCallback callback) const;
+	void decideBlock(const std::string& key, const std::string& decision, SidecarResultCallback callback) const;
+	void finishBlockBatch(SidecarBlockBatchCallback callback) const;
+	void finishReviewedBlockBatch(const std::string& review, SidecarBlockBatchCallback callback) const;
 	std::optional<SidecarAliasList> getAliases() const;
+	void getBlockBatch(SidecarBlockBatchCallback callback) const;
+	void getBlockHistory(SidecarBlockHistoryCallback callback) const;
+	void getBlockPreviewCount(SidecarResultCallback callback) const;
 	void getMailPlace(SidecarMailPlaceCallback callback) const;
 	void getOneTimeCodes(int64_t since_millis, SidecarOneTimeCodesCallback callback) const;
 	std::string getReceiverCoverage() const;
 	void getSendResult(const std::string& send_id, SidecarSendResultCallback callback) const;
+	void getSpamBlockBatch(SidecarBlockBatchCallback callback) const;
 	void getUsedAt(const std::string& entry_id, SidecarUsedAtCallback callback) const;
 	void getVaultEntries(SidecarVaultEntriesCallback callback) const;
 	SidecarMailInbox inbox() const;
 	void markSeen(const std::optional<StringList>& message_ids, SidecarResultCallback callback) const;
+	void previewBlockSender(const std::string& message_id, SidecarBlockBatchCallback callback) const;
 	void send(const std::optional<SidecarDraft>& draft, SidecarResultCallback callback) const;
 	void setReceiverEnabled(bool enabled, SidecarResultCallback callback) const;
+	void unblock(const std::string& key, SidecarResultCallback callback) const;
 };
 
 class SidecarMailBook final : public detail::Handle {
@@ -46318,6 +46633,78 @@ inline void oneshot_sidecar_badges(void* user_data, const char* badges_json) {
 	auto* f = static_cast<SidecarBadgesListener*>(user_data);
 	try {
 		(*f)(std::string(badges_json ? badges_json : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_sidecar_block_batch(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<SidecarBlockBatchCallback*>(user_data);
+	try {
+		std::optional<SidecarBlockBatch> result_v;
+		if (result_json) {
+			result_v = parseJson<SidecarBlockBatch>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_block_batch(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<SidecarBlockBatchCallback*>(user_data);
+	try {
+		std::optional<SidecarBlockBatch> result_v;
+		if (result_json) {
+			result_v = parseJson<SidecarBlockBatch>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_sidecar_block_history(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<SidecarBlockHistoryCallback*>(user_data);
+	try {
+		std::optional<SidecarBlockHistory> result_v;
+		if (result_json) {
+			result_v = parseJson<SidecarBlockHistory>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_block_history(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<SidecarBlockHistoryCallback*>(user_data);
+	try {
+		std::optional<SidecarBlockHistory> result_v;
+		if (result_json) {
+			result_v = parseJson<SidecarBlockHistory>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -61179,6 +61566,10 @@ inline void SidecarListeners::refresh(const std::string& sidecar_id) const {
 		throw Error("urnet: urnet_sidecar_listeners_refresh failed");
 	}
 }
+inline void SidecarMail::blockSender(const std::string& message_id, SidecarBlockBatchCallback callback) const {
+	auto* callback_fn = callback ? new SidecarBlockBatchCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_mail_block_sender(handle(), message_id.c_str(), callback_fn ? &detail::oneshot_sidecar_block_batch : nullptr, callback_fn);
+}
 inline SidecarMailBook SidecarMail::book() const {
 	SidecarMailBook r(urnet_sidecar_mail_book(handle()));
 	return r;
@@ -61201,6 +61592,18 @@ inline void SidecarMail::createBurner(const std::string& site, SidecarBurnerCall
 	auto* callback_fn = callback ? new SidecarBurnerCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_mail_create_burner(handle(), site.c_str(), callback_fn ? &detail::oneshot_sidecar_burner : nullptr, callback_fn);
 }
+inline void SidecarMail::decideBlock(const std::string& key, const std::string& decision, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_mail_decide_block(handle(), key.c_str(), decision.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void SidecarMail::finishBlockBatch(SidecarBlockBatchCallback callback) const {
+	auto* callback_fn = callback ? new SidecarBlockBatchCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_mail_finish_block_batch(handle(), callback_fn ? &detail::oneshot_sidecar_block_batch : nullptr, callback_fn);
+}
+inline void SidecarMail::finishReviewedBlockBatch(const std::string& review, SidecarBlockBatchCallback callback) const {
+	auto* callback_fn = callback ? new SidecarBlockBatchCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_mail_finish_reviewed_block_batch(handle(), review.c_str(), callback_fn ? &detail::oneshot_sidecar_block_batch : nullptr, callback_fn);
+}
 inline std::optional<SidecarAliasList> SidecarMail::getAliases() const {
 	char* r_c = urnet_sidecar_mail_get_aliases(handle());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -61208,6 +61611,18 @@ inline std::optional<SidecarAliasList> SidecarMail::getAliases() const {
 		return std::nullopt;
 	}
 	return detail::parseJson<SidecarAliasList>(r_s->c_str());
+}
+inline void SidecarMail::getBlockBatch(SidecarBlockBatchCallback callback) const {
+	auto* callback_fn = callback ? new SidecarBlockBatchCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_mail_get_block_batch(handle(), callback_fn ? &detail::oneshot_sidecar_block_batch : nullptr, callback_fn);
+}
+inline void SidecarMail::getBlockHistory(SidecarBlockHistoryCallback callback) const {
+	auto* callback_fn = callback ? new SidecarBlockHistoryCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_mail_get_block_history(handle(), callback_fn ? &detail::oneshot_sidecar_block_history : nullptr, callback_fn);
+}
+inline void SidecarMail::getBlockPreviewCount(SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_mail_get_block_preview_count(handle(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
 inline void SidecarMail::getMailPlace(SidecarMailPlaceCallback callback) const {
 	auto* callback_fn = callback ? new SidecarMailPlaceCallback(std::move(callback)) : nullptr;
@@ -61224,6 +61639,10 @@ inline std::string SidecarMail::getReceiverCoverage() const {
 inline void SidecarMail::getSendResult(const std::string& send_id, SidecarSendResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarSendResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_mail_get_send_result(handle(), send_id.c_str(), callback_fn ? &detail::oneshot_sidecar_send_result : nullptr, callback_fn);
+}
+inline void SidecarMail::getSpamBlockBatch(SidecarBlockBatchCallback callback) const {
+	auto* callback_fn = callback ? new SidecarBlockBatchCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_mail_get_spam_block_batch(handle(), callback_fn ? &detail::oneshot_sidecar_block_batch : nullptr, callback_fn);
 }
 inline void SidecarMail::getUsedAt(const std::string& entry_id, SidecarUsedAtCallback callback) const {
 	auto* callback_fn = callback ? new SidecarUsedAtCallback(std::move(callback)) : nullptr;
@@ -61247,6 +61666,10 @@ inline void SidecarMail::markSeen(const std::optional<StringList>& message_ids, 
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_mail_mark_seen(handle(), message_ids_c, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
+inline void SidecarMail::previewBlockSender(const std::string& message_id, SidecarBlockBatchCallback callback) const {
+	auto* callback_fn = callback ? new SidecarBlockBatchCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_mail_preview_block_sender(handle(), message_id.c_str(), callback_fn ? &detail::oneshot_sidecar_block_batch : nullptr, callback_fn);
+}
 inline void SidecarMail::send(const std::optional<SidecarDraft>& draft, SidecarResultCallback callback) const {
 	std::string draft_json;
 	const char* draft_c = nullptr;
@@ -61260,6 +61683,10 @@ inline void SidecarMail::send(const std::optional<SidecarDraft>& draft, SidecarR
 inline void SidecarMail::setReceiverEnabled(bool enabled, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_mail_set_receiver_enabled(handle(), enabled, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void SidecarMail::unblock(const std::string& key, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_mail_unblock(handle(), key.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
 inline std::string SidecarMailBook::addGroupMembers(const std::string& request_json) const {
 	char* err_c = nullptr;

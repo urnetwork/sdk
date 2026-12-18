@@ -1625,6 +1625,20 @@ void urnet_invoke_sidecar_badges(urnet_sidecar_badges_cb cb, void* user_data, co
 	cb(user_data, badges_json);
 }
 
+void urnet_invoke_sidecar_block_batch(urnet_sidecar_block_batch_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_sidecar_block_history(urnet_sidecar_block_history_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_sidecar_burner(urnet_sidecar_burner_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	if (cb == 0) {
 		return;

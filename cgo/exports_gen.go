@@ -3582,6 +3582,48 @@ func (self *cAdapterSidecarBadgesListener) OnBadgesChanged(badgesJson string) {
 	cStringFree(badgesJson_)
 }
 
+type cAdapterSidecarBlockBatchCallback struct {
+	cbResult C.urnet_sidecar_block_batch_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterSidecarBlockBatchCallback) Result(result *sdk.SidecarBlockBatch, errParam error) {
+	defer cgoGuard("urnet_sidecar_block_batch_cb")
+	result_ := cJson(result, "urnet_sidecar_block_batch_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cError(errParam)
+	}
+	C.urnet_invoke_sidecar_block_batch(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
+type cAdapterSidecarBlockHistoryCallback struct {
+	cbResult C.urnet_sidecar_block_history_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterSidecarBlockHistoryCallback) Result(result *sdk.SidecarBlockHistory, errParam error) {
+	defer cgoGuard("urnet_sidecar_block_history_cb")
+	result_ := cJson(result, "urnet_sidecar_block_history_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cError(errParam)
+	}
+	C.urnet_invoke_sidecar_block_history(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
 type cAdapterSidecarBurnerCallback struct {
 	cbResult C.urnet_sidecar_burner_cb
 	userData unsafe.Pointer
@@ -33655,6 +33697,20 @@ func urnet_sidecar_listeners_refresh(self C.uint64_t, sidecarId *C.char, outErro
 	return C.bool(true)
 }
 
+//export urnet_sidecar_mail_block_sender
+func urnet_sidecar_mail_block_sender(self C.uint64_t, messageId *C.char, callback_result C.urnet_sidecar_block_batch_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_mail_block_sender")
+	self_, ok := resolveHandle[*sdk.SidecarMail](uint64(self), "urnet_sidecar_mail_block_sender")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarBlockBatchCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarBlockBatchCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.BlockSender(goId(messageId, "urnet_sidecar_mail_block_sender"), callback_)
+}
+
 //export urnet_sidecar_mail_book
 func urnet_sidecar_mail_book(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_mail_book")
@@ -33718,6 +33774,48 @@ func urnet_sidecar_mail_create_burner(self C.uint64_t, site *C.char, callback_re
 	self_.CreateBurner(goString(site), callback_)
 }
 
+//export urnet_sidecar_mail_decide_block
+func urnet_sidecar_mail_decide_block(self C.uint64_t, key *C.char, decision *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_mail_decide_block")
+	self_, ok := resolveHandle[*sdk.SidecarMail](uint64(self), "urnet_sidecar_mail_decide_block")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.DecideBlock(goString(key), goString(decision), callback_)
+}
+
+//export urnet_sidecar_mail_finish_block_batch
+func urnet_sidecar_mail_finish_block_batch(self C.uint64_t, callback_result C.urnet_sidecar_block_batch_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_mail_finish_block_batch")
+	self_, ok := resolveHandle[*sdk.SidecarMail](uint64(self), "urnet_sidecar_mail_finish_block_batch")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarBlockBatchCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarBlockBatchCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.FinishBlockBatch(callback_)
+}
+
+//export urnet_sidecar_mail_finish_reviewed_block_batch
+func urnet_sidecar_mail_finish_reviewed_block_batch(self C.uint64_t, review *C.char, callback_result C.urnet_sidecar_block_batch_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_mail_finish_reviewed_block_batch")
+	self_, ok := resolveHandle[*sdk.SidecarMail](uint64(self), "urnet_sidecar_mail_finish_reviewed_block_batch")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarBlockBatchCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarBlockBatchCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.FinishReviewedBlockBatch(goString(review), callback_)
+}
+
 //export urnet_sidecar_mail_get_aliases
 func urnet_sidecar_mail_get_aliases(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_sidecar_mail_get_aliases")
@@ -33730,6 +33828,48 @@ func urnet_sidecar_mail_get_aliases(self C.uint64_t) *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_sidecar_mail_get_aliases")
+}
+
+//export urnet_sidecar_mail_get_block_batch
+func urnet_sidecar_mail_get_block_batch(self C.uint64_t, callback_result C.urnet_sidecar_block_batch_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_mail_get_block_batch")
+	self_, ok := resolveHandle[*sdk.SidecarMail](uint64(self), "urnet_sidecar_mail_get_block_batch")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarBlockBatchCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarBlockBatchCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.GetBlockBatch(callback_)
+}
+
+//export urnet_sidecar_mail_get_block_history
+func urnet_sidecar_mail_get_block_history(self C.uint64_t, callback_result C.urnet_sidecar_block_history_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_mail_get_block_history")
+	self_, ok := resolveHandle[*sdk.SidecarMail](uint64(self), "urnet_sidecar_mail_get_block_history")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarBlockHistoryCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarBlockHistoryCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.GetBlockHistory(callback_)
+}
+
+//export urnet_sidecar_mail_get_block_preview_count
+func urnet_sidecar_mail_get_block_preview_count(self C.uint64_t, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_mail_get_block_preview_count")
+	self_, ok := resolveHandle[*sdk.SidecarMail](uint64(self), "urnet_sidecar_mail_get_block_preview_count")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.GetBlockPreviewCount(callback_)
 }
 
 //export urnet_sidecar_mail_get_mail_place
@@ -33783,6 +33923,20 @@ func urnet_sidecar_mail_get_send_result(self C.uint64_t, sendId *C.char, callbac
 		callback_ = &cAdapterSidecarSendResultCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.GetSendResult(goId(sendId, "urnet_sidecar_mail_get_send_result"), callback_)
+}
+
+//export urnet_sidecar_mail_get_spam_block_batch
+func urnet_sidecar_mail_get_spam_block_batch(self C.uint64_t, callback_result C.urnet_sidecar_block_batch_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_mail_get_spam_block_batch")
+	self_, ok := resolveHandle[*sdk.SidecarMail](uint64(self), "urnet_sidecar_mail_get_spam_block_batch")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarBlockBatchCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarBlockBatchCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.GetSpamBlockBatch(callback_)
 }
 
 //export urnet_sidecar_mail_get_used_at
@@ -33848,6 +34002,20 @@ func urnet_sidecar_mail_mark_seen(self C.uint64_t, messageIds *C.char, callback_
 	self_.MarkSeen(messageIds_, callback_)
 }
 
+//export urnet_sidecar_mail_preview_block_sender
+func urnet_sidecar_mail_preview_block_sender(self C.uint64_t, messageId *C.char, callback_result C.urnet_sidecar_block_batch_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_mail_preview_block_sender")
+	self_, ok := resolveHandle[*sdk.SidecarMail](uint64(self), "urnet_sidecar_mail_preview_block_sender")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarBlockBatchCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarBlockBatchCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.PreviewBlockSender(goId(messageId, "urnet_sidecar_mail_preview_block_sender"), callback_)
+}
+
 //export urnet_sidecar_mail_send
 func urnet_sidecar_mail_send(self C.uint64_t, draft *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_sidecar_mail_send")
@@ -33881,6 +34049,20 @@ func urnet_sidecar_mail_set_receiver_enabled(self C.uint64_t, enabled C.bool, ca
 		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.SetReceiverEnabled(bool(enabled), callback_)
+}
+
+//export urnet_sidecar_mail_unblock
+func urnet_sidecar_mail_unblock(self C.uint64_t, key *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_mail_unblock")
+	self_, ok := resolveHandle[*sdk.SidecarMail](uint64(self), "urnet_sidecar_mail_unblock")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.Unblock(goString(key), callback_)
 }
 
 //export urnet_sidecar_mail_book_add_group_members
