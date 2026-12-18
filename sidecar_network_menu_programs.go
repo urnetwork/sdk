@@ -572,20 +572,16 @@ func networkMenuProgramGroupId(group networkMenuProgramGroup) string {
 	}
 }
 
-// Opens the menu's view of the network on this api, as
-// OpenNetworkMenuViewController does, with D4's Programs section over
-// sidecarInstance's Programs(): the person's running programs and those that
-// wait on them, read only while the menu is open. Closing the Sidecar, as the
-// app does at sign-out, ends the section signed out. A nil Sidecar opens the
-// menu with no Programs section. The listeners section stays unavailable
-// until a listeners source is wired (M13a). The caller closes the controller;
-// it ends with the api.
+// Shows the network over an existing Sidecar. A nil handle shows only
+// devices. The caller closes the controller and retains the Sidecar.
 func (self *Api) OpenNetworkMenuViewControllerWithSidecar(sidecarInstance *Sidecar) *NetworkMenuViewController {
-	var programs networkMenuProgramsSection
-	if sidecarInstance != nil {
-		programs = newNetworkMenuPrograms(newSidecarNetworkMenuProgramsSource(sidecarInstance.Programs()))
+	if sidecarInstance == nil {
+		return self.OpenNetworkMenuViewController()
 	}
-	return newNetworkMenuViewController(self.ctx, self, nil, programs, defaultNetworkMenuSettings())
+	sections := networkMenuSectionsOf(sidecarInstance)
+	settings := defaultNetworkMenuSettings()
+	settings.followStorage = sections.followStorage
+	return newNetworkMenuViewController(self.ctx, self, sections.listeners, sections.programs, settings)
 }
 
 // A list read the menu cannot show: a program without its status object, a

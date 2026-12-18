@@ -2,7 +2,8 @@
 
 // Connected apps (DESIGN-UI A5, DESIGN §7.8): reads the person's remembered TLS sign-ins and charge grants,
 // and stops a grant or forgets a site on the person's request. A state and its listener callbacks carry no
-// credential. An action uses the API and account selected when it began. Safe for concurrent use.
+// credential. Actions use one captured API session. A confirmation from a displayed
+// account must supply its expected member id and confirmation scope. Safe for concurrent use.
 
 package sdk
 
@@ -49,15 +50,16 @@ type SidecarConnectedApps struct {
 
 	closeOnce sync.Once
 
-	stateLock    sync.Mutex
-	owner        *Sidecar
-	api          *Api
-	apiRevision  uint64
-	stopApiWatch context.CancelFunc
-	readRevision uint64
-	stateScope   sidecarConnectedAppsScope
-	stateJson    string
-	listeners    map[*sidecarConnectedAppsListen]struct{}
+	stateLock         sync.Mutex
+	owner             *Sidecar
+	api               *Api
+	apiRevision       uint64
+	stopApiWatch      context.CancelFunc
+	readRevision      uint64
+	stateScope        sidecarConnectedAppsScope
+	stateJson         string
+	confirmationScope string
+	listeners         map[*sidecarConnectedAppsListen]struct{}
 
 	removeLocalWatch func()
 }
@@ -90,16 +92,18 @@ type sidecarConnectedAppsScope struct {
 
 // The captured API session and revision of a sites read.
 type sidecarConnectedAppsCall struct {
-	scope        sidecarConnectedAppsScope
-	session      *apiTeamMemberSession
-	readRevision uint64
+	scope             sidecarConnectedAppsScope
+	session           *apiTeamMemberSession
+	readRevision      uint64
+	confirmationScope string
 }
 
 // State as the app reads it.
 type sidecarConnectedAppsState struct {
-	SignedIn    bool                              `json:"signed_in"`
-	Sites       []sidecarConnectedAppsSite        `json:"sites"`
-	Unavailable []sidecarConnectedAppsUnavailable `json:"unavailable,omitempty"`
+	ConfirmationScope string                            `json:"confirmation_scope,omitempty"`
+	SignedIn          bool                              `json:"signed_in"`
+	Sites             []sidecarConnectedAppsSite        `json:"sites"`
+	Unavailable       []sidecarConnectedAppsUnavailable `json:"unavailable,omitempty"`
 }
 
 // Why one named part of the state is absent.
@@ -263,6 +267,7 @@ func (self *SidecarConnectedApps) close() {
 		self.network = nil
 		self.stateScope = sidecarConnectedAppsScope{}
 		self.stateJson = sidecarConnectedAppsEmptyState
+		self.confirmationScope = ""
 		for listen := range self.listeners {
 			listeners = append(listeners, listen)
 		}
@@ -338,6 +343,55 @@ func (self *SidecarConnectedApps) State() (string, error) {
 		return sidecarConnectedAppsEmptyState, nil
 	}
 	return self.stateJson, nil
+}
+
+// Returns the displayed member's sites and an opaque confirmation_scope for
+// actions on this snapshot. Discard an open confirmation when its scope changes.
+func (self *SidecarConnectedApps) StateForMember(expectedMemberId string) (string, error) {
+	call, live := self.capture()
+	if !live {
+		return sidecarConnectedAppsEmptyState, nil
+	}
+	if refusal := call.credentialRefusal(&expectedMemberId); refusal != nil {
+		encoded, err := json.Marshal(sidecarConnectedAppsState{
+			Sites:       []sidecarConnectedAppsSite{},
+			Unavailable: []sidecarConnectedAppsUnavailable{{Part: "sites", Code: refusal.Code, Message: refusal.Message}},
+		})
+		return string(encoded), err
+	}
+	state, scope := self.memberState(call.scope)
+	if scope == "" {
+		return sidecarConnectedAppsEmptyState, nil
+	}
+	if state.SignedIn && len(state.Sites) != 0 && len(state.Unavailable) == 0 {
+		state.ConfirmationScope = scope
+	}
+	encoded, err := json.Marshal(state)
+	call.confirmationScope = scope
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if !self.currentCallWithLock(call) {
+		return sidecarConnectedAppsEmptyState, nil
+	}
+	return string(encoded), err
+}
+
+// Samples the sites and scope together. Decode without the lock. The caller
+// checks the scope again before returning the state or sending a request.
+func (self *SidecarConnectedApps) memberState(scope sidecarConnectedAppsScope) (sidecarConnectedAppsState, string) {
+	encoded, confirmationScope := func() (string, string) {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.stateScope != scope {
+			return "", ""
+		}
+		return self.stateJson, self.confirmationScope
+	}()
+	var state sidecarConnectedAppsState
+	if confirmationScope == "" || json.Unmarshal([]byte(encoded), &state) != nil {
+		return sidecarConnectedAppsState{}, ""
+	}
+	return state, confirmationScope
 }
 
 // Reconciles the selected Sidecar network, then asks the worker for a fresh list.
@@ -483,8 +537,9 @@ func (self *SidecarConnectedApps) currentWithLock(scope sidecarConnectedAppsScop
 	return false
 }
 
-// Refuses a claim of another network or anything other than a person. The server verifies the captured credential.
-func (self *sidecarConnectedAppsCall) credentialRefusal() *SidecarResult {
+// Checks the captured sign-in against the network and any member who confirmed an action.
+// The server verifies the credential.
+func (self *sidecarConnectedAppsCall) credentialRefusal(expectedMemberId *string) *SidecarResult {
 	if self.scope.apiClosed {
 		return &SidecarResult{Code: "closed", Message: "The API closed."}
 	}
@@ -506,6 +561,22 @@ func (self *sidecarConnectedAppsCall) credentialRefusal() *SidecarResult {
 	if self.scope.networkId != networkId.String() {
 		return &SidecarResult{Code: "wrong_network", Message: "The sign-in is for another network."}
 	}
+	if expectedMemberId != nil {
+		expectedId := parseConnectedAppsId(*expectedMemberId)
+		if expectedId == nil {
+			return &SidecarResult{Code: "request", Message: "Name the member who confirmed this action."}
+		}
+		// A personal network's member is its owner. A team membership has
+		// its own id and never falls back to the user on a malformed claim.
+		memberText := userText
+		if claim, present := claims["member_id"]; present {
+			memberText, _ = claim.(string)
+		}
+		memberId := parseConnectedAppsId(memberText)
+		if memberId == nil || memberId.Cmp(expectedId) != 0 {
+			return &SidecarResult{Code: "wrong_member", Message: "The sign-in does not match the member who confirmed this action."}
+		}
+	}
 	return nil
 }
 
@@ -514,10 +585,16 @@ func sidecarConnectedAppsNeedSignIn() *SidecarResult {
 	return &SidecarResult{Code: "credential", Message: "Sign in to manage your connected apps."}
 }
 
+// A confirmed action also belongs to the displayed snapshot. Ordinary reads
+// and older actions have no confirmation scope.
+func (self *SidecarConnectedApps) currentCallWithLock(call sidecarConnectedAppsCall) bool {
+	return (call.confirmationScope == "" || call.confirmationScope == self.confirmationScope) && self.currentWithLock(call.scope)
+}
+
 // A request uses the captured transport and checks its scope again before returning data to the caller.
 func (self *SidecarConnectedApps) request(call sidecarConnectedAppsCall, path string, args *apiChargeGrantRevokeArgs, result any) *SidecarResult {
 	self.stateLock.Lock()
-	current := self.currentWithLock(call.scope)
+	current := self.currentCallWithLock(call)
 	self.stateLock.Unlock()
 	if !current {
 		return self.staleCall(call.scope)
@@ -534,7 +611,7 @@ func (self *SidecarConnectedApps) request(call sidecarConnectedAppsCall, path st
 		err = ctx.Err()
 	}
 	self.stateLock.Lock()
-	current = self.currentWithLock(call.scope)
+	current = self.currentCallWithLock(call)
 	self.stateLock.Unlock()
 	if !current {
 		return self.staleCall(call.scope)
@@ -579,7 +656,7 @@ func (self *SidecarConnectedApps) refresh() {
 		return
 	}
 	state := sidecarConnectedAppsState{Sites: []sidecarConnectedAppsSite{}}
-	refusal := call.credentialRefusal()
+	refusal := call.credentialRefusal(nil)
 	if refusal == nil {
 		state.SignedIn = true
 		var reply apiChargeGrantsResult
@@ -611,7 +688,7 @@ func (self *SidecarConnectedApps) refresh() {
 func (self *SidecarConnectedApps) publish(call sidecarConnectedAppsCall, encoded string) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	if self.currentWithLock(call.scope) && self.readRevision == call.readRevision {
+	if self.currentCallWithLock(call) && self.readRevision == call.readRevision {
 		self.setStateWithLock(call.scope, encoded)
 	}
 }
@@ -622,6 +699,8 @@ func (self *SidecarConnectedApps) setStateWithLock(scope sidecarConnectedAppsSco
 		return
 	}
 	self.stateScope, self.stateJson = scope, encoded
+	// Identical reads in the same selection return above without retiring an open dialog.
+	self.confirmationScope = NewId().String()
 	select {
 	case self.changed <- struct{}{}:
 	default:
@@ -680,29 +759,65 @@ func sidecarConnectedAppsSiteOf(site *apiChargeGrantSite) sidecarConnectedAppsSi
 
 // Stops this charge grant and refreshes the site's state.
 func (self *SidecarConnectedApps) Revoke(grantId string) (string, error) {
-	id := parseApiChargeGrantId(grantId)
+	return self.revokeGrant(nil, "", grantId)
+}
+
+// Stops the grant confirmed on the member's StateForMember snapshot.
+func (self *SidecarConnectedApps) RevokeForMember(expectedMemberId string, confirmationScope string, grantId string) (string, error) {
+	return self.revokeGrant(&expectedMemberId, confirmationScope, grantId)
+}
+
+// A grant action names exactly one valid grant.
+func (self *SidecarConnectedApps) revokeGrant(expectedMemberId *string, confirmationScope string, grantId string) (string, error) {
+	id := parseConnectedAppsId(grantId)
 	if id == nil {
 		return sidecarConnectedAppsJson(&SidecarResult{Code: "request", Message: "Name a charge grant to revoke."})
 	}
-	return self.revoke(&apiChargeGrantRevokeArgs{GrantId: id})
+	return self.revoke(expectedMemberId, confirmationScope, &apiChargeGrantRevokeArgs{GrantId: id})
 }
 
 // Forgets this site's sign-in, revokes its charge grants and refreshes.
 func (self *SidecarConnectedApps) Forget(origin string) (string, error) {
+	return self.forget(nil, "", origin)
+}
+
+// Forgets the site confirmed on the member's StateForMember snapshot.
+func (self *SidecarConnectedApps) ForgetForMember(expectedMemberId string, confirmationScope string, origin string) (string, error) {
+	return self.forget(&expectedMemberId, confirmationScope, origin)
+}
+
+// A forgotten site is identified by its origin in the captured account.
+func (self *SidecarConnectedApps) forget(expectedMemberId *string, confirmationScope string, origin string) (string, error) {
 	if origin == "" {
 		return sidecarConnectedAppsJson(&SidecarResult{Code: "request", Message: "Name a site to forget."})
 	}
-	return self.revoke(&apiChargeGrantRevokeArgs{Origin: origin})
+	return self.revoke(expectedMemberId, confirmationScope, &apiChargeGrantRevokeArgs{Origin: origin})
 }
 
 // Sends the person's action with the scope taken for that invocation.
-func (self *SidecarConnectedApps) revoke(args *apiChargeGrantRevokeArgs) (string, error) {
+func (self *SidecarConnectedApps) revoke(expectedMemberId *string, confirmationScope string, args *apiChargeGrantRevokeArgs) (string, error) {
 	call, live := self.capture()
 	if !live {
 		return sidecarConnectedAppsJson(self.staleCall(call.scope))
 	}
-	if refusal := call.credentialRefusal(); refusal != nil {
+	if refusal := call.credentialRefusal(expectedMemberId); refusal != nil {
 		return sidecarConnectedAppsJson(refusal)
+	}
+	if expectedMemberId != nil {
+		if confirmationScope == "" {
+			return sidecarConnectedAppsJson(&SidecarResult{Code: "request", Message: "Confirm the action on the displayed site."})
+		}
+		state, scope := self.memberState(call.scope)
+		shown := func(site sidecarConnectedAppsSite) bool {
+			if args.GrantId == nil {
+				return site.Origin == args.Origin
+			}
+			return site.Charge != nil && !site.Charge.Revoked && site.Charge.GrantId.Cmp(args.GrantId) == 0
+		}
+		if scope != confirmationScope || !state.SignedIn || len(state.Unavailable) > 0 || !slices.ContainsFunc(state.Sites, shown) {
+			return sidecarConnectedAppsJson(&SidecarResult{Code: "session_changed", Message: "The displayed sites changed. Review the site again."})
+		}
+		call.confirmationScope = scope
 	}
 	var reply apiChargeGrantRevokeResult
 	if refusal := self.request(call, apiChargeGrantRevokePath, args, &reply); refusal != nil {
@@ -718,7 +833,7 @@ func (self *SidecarConnectedApps) revoke(args *apiChargeGrantRevokeArgs) (string
 		return sidecarConnectedAppsJson(sidecarConnectedAppsInvalidAnswer())
 	}
 	self.stateLock.Lock()
-	if !self.currentWithLock(call.scope) {
+	if !self.currentCallWithLock(call) {
 		self.stateLock.Unlock()
 		return sidecarConnectedAppsJson(self.staleCall(call.scope))
 	}

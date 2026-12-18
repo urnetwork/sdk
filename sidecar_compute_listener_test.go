@@ -78,7 +78,7 @@ func TestSidecarComputeListenerSeesCheckoutSettlementAndBookedRunCharge(t *testi
 	sub := compute.AddListener(testComputeListenerFunc(func() { calls.Add(1) }))
 	defer sub.Close()
 	tick := clock.timer(t)
-	if _, err := compute.Checkout(`{"pack_credits":10}`); err != nil {
+	if _, err := compute.Checkout(`{"credits":10}`); err != nil {
 		t.Fatal(err)
 	}
 	if count := calls.Load(); count != 0 {

@@ -504,6 +504,69 @@ func TestDeviceRemoteGetterReadsOneAtATimeAndOnceMoreAfterACallDuringIt(t *testi
 	}
 }
 
+// A call after the decision to finish must start its own read, even before
+// the old worker returns. A call during a read instead gets one more run of
+// that worker. Exercise both sides of that boundary directly.
+func TestDeviceRemoteBackgroundReadHandoff(t *testing.T) {
+	const key = "DeviceLocalRpc.GetRouteLocal"
+	remote := &DeviceRemote{backgroundKeyAgains: map[string]bool{key: false}}
+	queue := func(work func()) {
+		remote.stateLock.Lock()
+		defer remote.stateLock.Unlock()
+		deviceRemoteBackgroundWithLock(remote, key, work)
+	}
+
+	if !remote.runBackgroundRead(key, func() {
+		for range 2 {
+			queue(func() { t.Error("a second worker started during the read") })
+		}
+	}) {
+		t.Fatal("the worker dropped a call made during the read")
+	}
+	if remote.runBackgroundRead(key, func() {}) {
+		t.Fatal("the coalesced calls started more than one additional read")
+	}
+
+	// The retiring worker has no further run. A caller already holding
+	// the next turn must be able to start its own worker.
+	reads := 0
+	queue(func() { reads += 1 })
+	remote.backgroundWorkers.Wait()
+	if reads != 1 {
+		t.Fatalf("the next caller started %d reads, want one", reads)
+	}
+}
+
+// Neither a close nor a panic leaves a pending request or an occupied key.
+// A failed worker still reports completion once.
+func TestDeviceRemoteBackgroundReadInterrupted(t *testing.T) {
+	const key = "DeviceLocalRpc.GetRouteLocal"
+	for _, closed := range []bool{true, false} {
+		remote := &DeviceRemote{backgroundKeyAgains: map[string]bool{key: true}, closed: closed}
+		ended := deviceRemoteBackgroundRuns(remote, key)
+		if closed {
+			if remote.runBackgroundRead(key, func() {}) {
+				t.Fatal("a closed remote scheduled another run")
+			}
+		} else {
+			func() {
+				defer func() {
+					if failure := recover(); failure != "interrupted" {
+						t.Fatalf("unexpected read failure %v", failure)
+					}
+				}()
+				remote.runBackgroundRead(key, func() { panic("interrupted") })
+			}()
+		}
+		if _, running := remote.backgroundKeyAgains[key]; running {
+			t.Fatal("the interrupted worker kept its key")
+		}
+		if len(ended) != 1 {
+			t.Fatalf("an interrupted worker reported %d completions, want one", len(ended))
+		}
+	}
+}
+
 // Answers `get` once the background reads it starts have landed: what the
 // getter answers after its read, as the device answers it. For the tests that
 // check a value the device holds, which a getter answers once its read in the

@@ -110,12 +110,18 @@ func newTestTeamInviteWire(t *testing.T, ctx context.Context, owner *testTeamEnr
 		wire.gets.Add(1)
 		return nil, errors.New("the invite attempted a Team read")
 	})
-	// Standing can wake the fixture while the enrolled replica is still busy.
-	// Wait for its signed member scope before issuing the one invitation.
+	return wire
+}
+
+// Standing can wake the fixture while the enrolled replica is still busy.
+// Check readiness after the API, store and listeners have been installed.
+// Only this local read may repeat. Each invitation is dispatched once.
+func awaitTestTeamInviteScope(t *testing.T, ctx context.Context, owner *testTeamEnrolledOwner) {
+	t.Helper()
 	for attempt := 1; ; attempt++ {
 		_, err := owner.local.Core().CaptureMemberTeamScope(ctx, owner.memberId)
 		if err == nil {
-			return wire
+			return
 		}
 		if !errors.Is(err, sidecar.ErrMemberTeamScopeRefused) || attempt == testTeamEnrolledReadAttempts {
 			t.Fatal("the fixture could not capture the enrolled Owner's signed member scope")
@@ -281,6 +287,7 @@ func TestSidecarTeamMemberInvitePublishesOneVerifiedReceipt(t *testing.T) {
 	}
 
 	before, _ := team.State()
+	awaitTestTeamInviteScope(t, ctx, owner)
 	data, err := owner.local.Team().InviteForMemberWithApi(wire.api, owner.memberId.String(), testTeamInviteRequest)
 	answer := testTeamInviteAnswer(t, data, err, wire.jwt, owner.wire.clientJwt)
 	if !answer.Ok || answer.InviteId == nil || answer.InviteId.String() != inviteId.String() || answer.Invite != bearer || answer.ExpireMillis <= 0 {
@@ -306,6 +313,7 @@ func TestSidecarTeamMemberInviteRefusesForeignOrOpaqueScope(t *testing.T) {
 		t.Error("an ineligible scope reached the invite route")
 	})
 	team := owner.local.Team()
+	awaitTestTeamInviteScope(t, ctx, owner)
 	foreignMember, foreignNetwork := sidecar.NewId().String(), sidecar.NewId().String()
 	for _, row := range []struct{ jwt, member, code string }{
 		{jwt: wire.jwt, member: foreignMember, code: sidecarTeamCodeWrongMember},
@@ -348,6 +356,7 @@ func TestSidecarTeamMemberInviteFencesTheSelectedConnection(t *testing.T) {
 		}
 	}, func(http.ResponseWriter, string) { t.Error("the superseded POST reached the invite route") })
 	team := owner.local.Team()
+	awaitTestTeamInviteScope(t, ctx, owner)
 	done := startTestTeamInvite(team, wire.api, owner.memberId.String())
 	select {
 	case <-entered:
@@ -387,6 +396,7 @@ func TestSidecarTeamMemberInviteFencesHeldResults(t *testing.T) {
 				writer.Write(response)
 			})
 			store := backTestTeamEnrolledApi(t, wire.api, wire.jwt)
+			awaitTestTeamInviteScope(t, ctx, owner)
 			done := startTestTeamInvite(owner.local.Team(), wire.api, owner.memberId.String())
 			select {
 			case <-entered:
@@ -465,6 +475,7 @@ func TestSidecarTeamMemberInviteClassifiesCurrentVerdicts(t *testing.T) {
 		if test.replace {
 			wire.api.AddAuthLogoutListener(authLogoutListenerFunc(func() { wire.api.setHttpPostRaw(nil) }))
 		}
+		awaitTestTeamInviteScope(t, ctx, owner)
 		data, err := owner.local.Team().InviteForMemberWithApi(wire.api, owner.memberId.String(), testTeamInviteRequest)
 		if answer := testTeamInviteAnswer(t, data, err, wire.jwt, bearer); answer.Ok || answer.Code != test.code ||
 			wire.posts.Load() != 1 || wire.gets.Load() != 0 || wire.api.HasNetworkCredential() == test.ends || (store.GetByJwt() == "") != test.ends {

@@ -280,6 +280,7 @@ func newSidecarLocal(
 	keyStoreAdapter := newSidecarKeyStoreAdapter(keyStore)
 	// §28.7's support log, which the core writes through (sidecar_support.go)
 	supportLog := openSidecarSupportLog(settings.StateDir, coreSettings)
+	keyStoreAdapter.support = supportLog
 	cancelCtx, cancel := context.WithCancel(ctx)
 	instance, err := sidecar.NewSidecarInstance(cancelCtx, &sidecar.SidecarInstanceArgs{
 		Backend:   backend,
@@ -288,6 +289,7 @@ func newSidecarLocal(
 		Settings:  coreSettings,
 	})
 	if err != nil {
+		supportLog.failedStartup()
 		supportLog.close()
 		cancel()
 		return nil, err
@@ -305,6 +307,7 @@ func newSidecarLocal(
 	local, err := sidecar.NewSidecar(cancelCtx, coreHost, nil, coreSettings)
 	if err != nil {
 		instance.Close()
+		supportLog.failedStartup()
 		supportLog.close()
 		cancel()
 		return nil, err
@@ -738,9 +741,10 @@ var ErrSidecarComputeNotBuilt = errors.New("not built in this sdk yet")
 // area's (sidecarBackend.call). Read before stateLock is taken, since a wrapper's constructor runs under it and must
 // neither block nor take it.
 type sidecarComputeArgs struct {
-	ctx    context.Context
-	local  *sidecar.Sidecar
-	remote sidecarBackend
+	support *sidecarSupportLog
+	ctx     context.Context
+	local   *sidecar.Sidecar
+	remote  sidecarBackend
 	// The most recent app-wide report, when a new local Harness joins after that report.
 	foreground *bool
 	// The local app's events context retires Work before core teardown.
@@ -752,7 +756,7 @@ type sidecarComputeArgs struct {
 // This Sidecar's args, read under stateLock.
 func (self *Sidecar) computeArgs() *sidecarComputeArgs {
 	local, remote := self.backends()
-	return &sidecarComputeArgs{ctx: self.ctx, local: local, remote: remote}
+	return &sidecarComputeArgs{ctx: self.ctx, local: local, remote: remote, support: self.supportLog}
 }
 
 // What a compute wrapper implements, in its area's file, to end what it holds at the Sidecar's Close.

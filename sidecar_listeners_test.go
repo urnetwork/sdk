@@ -201,7 +201,7 @@ func TestSidecarListenersRuleCallsAndTheirConfirmations(t *testing.T) {
 func TestSidecarListenersAppDeviceListsItsVpnComponentsForwards(t *testing.T) {
 	device := newTestingListenersDevice()
 	device.setStatus(testingListenersStatus("enforcing_doc"))
-	host := newSidecarListenersAppHost(device, func() {}, func() {})
+	host := newSidecarListenersAppHost(device, func() {}, func() {}, nil)
 	t.Cleanup(host.close)
 	inputs := sidecar.ListenersAppInputsOf(host.listenersStatus())
 	inputs.SidecarId, inputs.Now = sidecar.NewId(), time.UnixMilli(1_800_000_000_000)
@@ -254,7 +254,7 @@ func TestSidecarListenersAppHostAsksAgainForALostSet(t *testing.T) {
 	device := newTestingListenersDevice()
 	device.setStatus(testingListenersStatus("enforcing_doc"))
 	var resends atomic.Int32
-	host := newSidecarListenersAppHost(device, func() {}, func() { resends.Add(1) })
+	host := newSidecarListenersAppHost(device, func() {}, func() { resends.Add(1) }, nil)
 	t.Cleanup(host.close)
 	statusAt := func(state string, generation uint64) *BridgeStatus {
 		status := testingListenersStatus(state)
@@ -317,7 +317,7 @@ func TestSidecarListenersAppHostHandsARebuiltHookItsSet(t *testing.T) {
 	t.Cleanup(component.Close)
 	device := newTestingListenersDevice()
 	device.setStatus(testingListenersStatus("enforcing_doc"))
-	host := newSidecarListenersAppHost(device, component.Changed, component.ResendListed)
+	host := newSidecarListenersAppHost(device, component.Changed, component.ResendListed, nil)
 	t.Cleanup(host.close)
 	unbind, err := component.Bind(&sidecar.ListenersHost{
 		Inputs: func() *sidecar.ListenersInputs { return sidecar.ListenersAppInputsOf(host.listenersStatus()) },

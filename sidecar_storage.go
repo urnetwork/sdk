@@ -6,8 +6,7 @@
 // shaped as Team()'s view controller, beside §18.5's calls:
 //
 //	State()            the storage as last read, as JSON, at once and never waiting: the status, the migrations, the
-//	                   pairings and their candidates, an export in flight, and each part that could not be read with
-//	                   its code
+//	                   pairings, candidates and app controls, an export in flight, and each unread part with its code
 //	Refresh()          reads every part again in the background; the listeners hear a change
 //	AddListener        OnStorageChanged once a read differs from the one before: after Refresh, an act, and each
 //	                   storage event, whose status takes the state's place at once
@@ -164,11 +163,12 @@ type sidecarStorageState struct {
 	Status     *SidecarStorageStatus `json:"status"`
 	Migrations []*SidecarMigration   `json:"migrations"`
 	// Pairing is open on this device until OpenUntilMillis.
-	PairingOpen            bool                  `json:"pairing_open,omitempty"`
-	PairingOpenUntilMillis int64                 `json:"pairing_open_until_millis,omitempty"`
-	Pairings               []*SidecarPairing     `json:"pairings"`
-	Candidates             []*SidecarDevice      `json:"candidates"`
-	Export                 *sidecarStorageExport `json:"export,omitempty"`
+	PairingControls        *sidecarStoragePairingControls `json:"pairing_controls,omitempty"`
+	PairingOpen            bool                           `json:"pairing_open,omitempty"`
+	PairingOpenUntilMillis int64                          `json:"pairing_open_until_millis,omitempty"`
+	Pairings               []*SidecarPairing              `json:"pairings"`
+	Candidates             []*SidecarDevice               `json:"candidates"`
+	Export                 *sidecarStorageExport          `json:"export,omitempty"`
 	// A phone's backup seam has applied the switch the status names.
 	BackupApplied bool                         `json:"backup_applied,omitempty"`
 	Unavailable   []*sidecarStorageUnavailable `json:"unavailable,omitempty"`
@@ -563,6 +563,7 @@ func (self *SidecarStorage) updateAt(floorMillis int64, change func(state *sidec
 // The state as JSON. Called with stateLock held.
 func (self *SidecarStorage) encodeWithLock() string {
 	state := self.state
+	state.PairingControls = state.pairingControls(self.now().UnixMilli())
 	if self.export != nil {
 		export := *self.export
 		state.Export = &export
@@ -580,6 +581,10 @@ func (self *SidecarStorage) State() string {
 	state, _ := traceWithReturn(func() string {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
+		// A click can land after expiry and before the next daemon event.
+		if self.state.PairingOpen && self.state.PairingOpenUntilMillis <= self.now().UnixMilli() {
+			return self.encodeWithLock()
+		}
 		return self.stateJson
 	})
 	return state

@@ -1038,3 +1038,286 @@ func TestSidecarConnectedAppsResamplesCredentialAfterOwnerWait(t *testing.T) {
 		t.Fatal("the cached-state read did not complete after releasing the owner")
 	}
 }
+
+// Both people can remember this site. Only the sign-in and its grant change.
+const testConnectedAppsOrigin = "https://shared.example"
+
+// Represents a remembered site with a current or revoked grant.
+func testConnectedAppsMemberSite(grantId *Id, revoked bool) []byte {
+	return fmt.Appendf(nil, `{"sites":[{"origin":"https://shared.example","host":"shared.example","port":443,"accept_charge":true,
+        "first_sign_in_time":"2026-12-01T02:03:04Z","last_sign_in_time":"2026-12-01T02:03:04Z",
+        "charge":{"grant_id":"%s","visitor_pays":"ask","issue_time":"2026-12-01T02:03:04Z",
+        "renew_time":"2026-12-01T02:03:04Z","expire_time":"2027-01-01T02:03:04Z","revoked":%t,
+        "month_start":"2026-12-01","month_byte_count":42}}]}`, grantId.String(), revoked)
+}
+
+// Reads exactly the snapshot the app could use to open a dialog.
+func testConnectedAppsConfirmation(t *testing.T, apps *SidecarConnectedApps, memberId string) string {
+	t.Helper()
+	encoded, err := apps.StateForMember(memberId)
+	var state sidecarConnectedAppsState
+	if err != nil || json.Unmarshal([]byte(encoded), &state) != nil || !state.SignedIn ||
+		len(state.Sites) != 1 || state.Sites[0].Origin != testConnectedAppsOrigin ||
+		state.ConfirmationScope == "" || strings.Contains(encoded, memberId) {
+		t.Fatal("missing member snapshot or unexpected identity in the displayed sites")
+	}
+	return state.ConfirmationScope
+}
+
+// A new sign-in can see the same site in the same network. A confirmation
+// from the old page cannot revoke or forget anything for that new member.
+func TestSidecarConnectedAppsActsForDisplayedMember(t *testing.T) {
+	t.Run("team", func(t *testing.T) {
+		second := teamTestNetworkJwt(t, credentialTestNetworkId, teamTestOtherMemberId)
+		testConnectedAppsReplacement(t, second, teamTestOtherMemberId)
+	})
+	t.Run("personal", func(t *testing.T) {
+		second := credentialTestNetworkJwt(t, credentialTestNetworkId)
+		testConnectedAppsReplacement(t, second, credentialTestUserId)
+	})
+}
+
+// Uses the new member's own id in a team and the owner's user id in a personal network.
+func testConnectedAppsReplacement(t *testing.T, second string, secondMemberId string) {
+	t.Helper()
+	ctx, api := newTestApi(t, http.NotFoundHandler())
+	first := teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId)
+	firstGrant, secondGrant := NewId(), NewId()
+	var revoked atomic.Bool
+	api.setHttpGetRaw(func(_ context.Context, _ string, credential string) ([]byte, error) {
+		if credential == first {
+			return testConnectedAppsMemberSite(firstGrant, false), nil
+		}
+		return testConnectedAppsMemberSite(secondGrant, revoked.Load()), nil
+	})
+	var writes []apiChargeGrantRevokeArgs
+	api.setHttpPostRaw(func(_ context.Context, url string, body []byte, credential string) ([]byte, error) {
+		if url != api.apiUrl+apiChargeGrantRevokePath || credential != second {
+			t.Error("unexpected route or member")
+		}
+		var args apiChargeGrantRevokeArgs
+		if err := json.Unmarshal(body, &args); err != nil {
+			return nil, err
+		}
+		if string(body) != fmt.Sprintf(`{"grant_id":"%s"}`, secondGrant.String()) && string(body) != `{"origin":"https://shared.example"}` {
+			t.Error("the submitted request should contain only the grant or site")
+		}
+		writes = append(writes, args)
+		if args.GrantId != nil {
+			revoked.Store(true)
+		}
+		return []byte(`{"grant_ids":[],"forgotten":false}`), nil
+	})
+	api.SetByJwt(first)
+	apps, states := testConnectedApps(t, ctx, credentialTestNetworkId)
+	apps.SetApi(api)
+	legacy := testAwaitConnectedApps(t, states, func(state string) bool { return strings.Contains(state, firstGrant.String()) })
+	if strings.Contains(legacy, "confirmation_scope") {
+		t.Fatal("legacy read changed")
+	}
+	oldScope := testConnectedAppsConfirmation(t, apps, teamTestMemberId)
+	api.SetByJwt(second)
+	testAwaitConnectedApps(t, states, func(state string) bool { return strings.Contains(state, secondGrant.String()) })
+	oldPage, err := apps.StateForMember(teamTestMemberId)
+	if err != nil || !strings.Contains(oldPage, `"code":"wrong_member"`) || strings.Contains(oldPage, testConnectedAppsOrigin) || strings.Contains(oldPage, "confirmation_scope") {
+		t.Fatal("the old member could see the replacement account")
+	}
+	testConnectedAppsAction(t, func() (string, error) {
+		return apps.RevokeForMember(teamTestMemberId, oldScope, firstGrant.String())
+	}, false, "wrong_member")
+	testConnectedAppsAction(t, func() (string, error) {
+		return apps.ForgetForMember(teamTestMemberId, oldScope, testConnectedAppsOrigin)
+	}, false, "wrong_member")
+	testConnectedAppsAction(t, func() (string, error) {
+		return apps.ForgetForMember(secondMemberId, oldScope, testConnectedAppsOrigin)
+	}, false, "session_changed")
+
+	scope := testConnectedAppsConfirmation(t, apps, secondMemberId)
+	testConnectedAppsAction(t, func() (string, error) {
+		return apps.RevokeForMember(secondMemberId, scope, firstGrant.String())
+	}, false, "session_changed")
+	testConnectedAppsAction(t, func() (string, error) {
+		return apps.ForgetForMember(secondMemberId, scope, "https://unlisted.example")
+	}, false, "session_changed")
+	if len(writes) != 0 {
+		t.Fatal("a stale confirmation reached the replacement account")
+	}
+	testConnectedAppsAction(t, func() (string, error) {
+		return apps.RevokeForMember(secondMemberId, scope, secondGrant.String())
+	}, true, "")
+	testAwaitConnectedApps(t, states, func(state string) bool {
+		return strings.Contains(state, `"revoked":true`) && !strings.Contains(state, "charge_refreshing")
+	})
+	testConnectedAppsAction(t, func() (string, error) {
+		return apps.ForgetForMember(secondMemberId, scope, testConnectedAppsOrigin)
+	}, false, "session_changed")
+	refreshed := testConnectedAppsConfirmation(t, apps, secondMemberId)
+	testConnectedAppsAction(t, func() (string, error) {
+		return apps.RevokeForMember(secondMemberId, refreshed, secondGrant.String())
+	}, false, "session_changed")
+	testConnectedAppsAction(t, func() (string, error) {
+		return apps.ForgetForMember(secondMemberId, refreshed, testConnectedAppsOrigin)
+	}, true, "")
+	if len(writes) != 2 || writes[0].GrantId == nil || writes[0].GrantId.Cmp(secondGrant) != 0 ||
+		writes[0].Origin != "" || writes[1].GrantId != nil || writes[1].Origin != testConnectedAppsOrigin {
+		t.Fatal("the confirmed actions did not send their original grant and site")
+	}
+}
+
+// A fresh reading of an unchanged list leaves a dialog open. Changing a
+// selection invalidates it even when all the displayed bytes are identical.
+func TestSidecarConnectedAppsConfirmationScope(t *testing.T) {
+	ctx, api := newTestApi(t, http.NotFoundHandler())
+	_, another := newTestApi(t, http.NotFoundHandler())
+	token := teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId)
+	grant := NewId()
+	var revoked atomic.Bool
+	for _, client := range []*Api{api, another} {
+		client.SetByJwt(token)
+		client.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) {
+			return testConnectedAppsMemberSite(grant, revoked.Load()), nil
+		})
+		client.setHttpPostRaw(func(context.Context, string, []byte, string) ([]byte, error) {
+			t.Error("stale confirmation submitted")
+			return nil, context.Canceled
+		})
+	}
+	var enrollment atomic.Uint64
+	enrollment.Store(1)
+	apps, states := testConnectedAppsWithNetwork(t, ctx, func() (string, uint64) { return credentialTestNetworkId, enrollment.Load() })
+	apps.SetApi(api)
+	testAwaitConnectedApps(t, states, func(state string) bool { return strings.Contains(state, grant.String()) })
+	scope := testConnectedAppsConfirmation(t, apps, teamTestMemberId)
+	apps.refresh()
+	if testConnectedAppsConfirmation(t, apps, teamTestMemberId) != scope {
+		t.Fatal("unchanged refresh invalidated a confirmation")
+	}
+	replaced := func() {
+		t.Helper()
+		apps.refresh()
+		next := testConnectedAppsConfirmation(t, apps, teamTestMemberId)
+		if scope == next {
+			t.Fatal("replacement selection retained confirmation scope")
+		}
+		testConnectedAppsAction(t, func() (string, error) {
+			return apps.RevokeForMember(teamTestMemberId, scope, grant.String())
+		}, false, "session_changed")
+		testConnectedAppsAction(t, func() (string, error) {
+			return apps.ForgetForMember(teamTestMemberId, scope, testConnectedAppsOrigin)
+		}, false, "session_changed")
+		scope = next
+	}
+	api.SetByJwt("")
+	api.SetByJwt(token)
+	replaced()
+	enrollment.Add(1)
+	replaced()
+	apps.SetApi(another)
+	replaced()
+
+	revoked.Store(true)
+	apps.Refresh()
+	testAwaitConnectedApps(t, states, func(state string) bool { return strings.Contains(state, `"revoked":true`) })
+	if testConnectedAppsConfirmation(t, apps, teamTestMemberId) == scope {
+		t.Fatal("a changed site retained the old confirmation scope")
+	}
+	testConnectedAppsAction(t, func() (string, error) {
+		return apps.ForgetForMember(teamTestMemberId, scope, testConnectedAppsOrigin)
+	}, false, "session_changed")
+}
+
+// Empty confirmations must not select the compatibility path. A user claim
+// cannot stand in for an explicit team membership, even in the same network.
+func TestSidecarConnectedAppsRequiresExpectedMember(t *testing.T) {
+	ctx, api := newTestApi(t, http.NotFoundHandler())
+	api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) {
+		return []byte(`{"sites":[]}`), nil
+	})
+	api.setHttpPostRaw(func(context.Context, string, []byte, string) ([]byte, error) {
+		t.Error("refused action reached the server")
+		return nil, context.Canceled
+	})
+	api.SetByJwt(teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	apps := newSidecarConnectedApps(ctx, nil, func() (string, uint64) { return credentialTestNetworkId, 1 }, defaultSidecarConnectedAppsSettings())
+	t.Cleanup(apps.close)
+	apps.SetApi(api)
+	grantId := NewId().String()
+	const origin = "https://shared.example"
+	refused := func(expectedMemberId string, code string) {
+		t.Helper()
+		page, err := apps.StateForMember(expectedMemberId)
+		var state sidecarConnectedAppsState
+		if err != nil || json.Unmarshal([]byte(page), &state) != nil || state.SignedIn || state.ConfirmationScope != "" || len(state.Sites) != 0 ||
+			len(state.Unavailable) != 1 || state.Unavailable[0].Code != code {
+			t.Fatalf("the displayed sites did not refuse with %s", code)
+		}
+		testConnectedAppsAction(t, func() (string, error) {
+			return apps.RevokeForMember(expectedMemberId, "scope", grantId)
+		}, false, code)
+		testConnectedAppsAction(t, func() (string, error) {
+			return apps.ForgetForMember(expectedMemberId, "scope", origin)
+		}, false, code)
+	}
+	badSeparators := strings.ReplaceAll(teamTestMemberId, "-", "_")
+	for _, invalid := range []string{"", "bad-id", badSeparators, "00000000-0000-0000-0000-000000000000"} {
+		refused(invalid, "request")
+	}
+	testConnectedAppsAction(t, func() (string, error) {
+		return apps.RevokeForMember(teamTestMemberId, "scope", "bad-id")
+	}, false, "request")
+	testConnectedAppsAction(t, func() (string, error) {
+		return apps.ForgetForMember(teamTestMemberId, "scope", "")
+	}, false, "request")
+	testConnectedAppsAction(t, func() (string, error) {
+		return apps.RevokeForMember(teamTestMemberId, "", grantId)
+	}, false, "request")
+	testConnectedAppsAction(t, func() (string, error) {
+		return apps.ForgetForMember(teamTestMemberId, "", origin)
+	}, false, "request")
+	refused(credentialTestUserId, "wrong_member")
+	api.SetByJwt(credentialTestNetworkJwt(t, credentialTestNetworkId))
+	refused(teamTestMemberId, "wrong_member")
+	for _, invalid := range []any{"bad-id", badSeparators, "", "00000000-0000-0000-0000-000000000000", nil, false} {
+		api.SetByJwt(credentialTestJwt(t, gojwt.MapClaims{
+			"network_id": credentialTestNetworkId, "user_id": credentialTestUserId, "member_id": invalid,
+		}))
+		refused(teamTestMemberId, "wrong_member")
+		refused(credentialTestUserId, "wrong_member")
+	}
+	api.SetByJwt(teamTestNetworkJwt(t, credentialTestOtherNetworkId, teamTestMemberId))
+	refused(teamTestMemberId, "wrong_network")
+	apps.SetApi(nil)
+	refused(teamTestMemberId, "credential")
+}
+
+// A replacement sign-in during dispatch must not receive the old receipt or
+// cause a retry under the new credential.
+func TestSidecarConnectedAppsMemberChangesDuringDispatch(t *testing.T) {
+	ctx, api := newTestApi(t, http.NotFoundHandler())
+	first := teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId)
+	second := teamTestNetworkJwt(t, credentialTestNetworkId, teamTestOtherMemberId)
+	api.SetByJwt(first)
+	grant := NewId()
+	api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) {
+		return testConnectedAppsMemberSite(grant, false), nil
+	})
+	writes := 0
+	api.setHttpPostRaw(func(_ context.Context, _ string, _ []byte, credential string) ([]byte, error) {
+		writes++
+		if credential != first {
+			t.Error("dispatched the old decision as the new member")
+		}
+		api.SetByJwt(second)
+		return []byte(`{"grant_ids":[],"forgotten":true}`), nil
+	})
+	apps, states := testConnectedApps(t, ctx, credentialTestNetworkId)
+	apps.SetApi(api)
+	testAwaitConnectedApps(t, states, func(state string) bool { return strings.Contains(state, grant.String()) })
+	scope := testConnectedAppsConfirmation(t, apps, teamTestMemberId)
+	testConnectedAppsAction(t, func() (string, error) {
+		return apps.ForgetForMember(teamTestMemberId, scope, testConnectedAppsOrigin)
+	}, false, "session_changed")
+	if writes != 1 {
+		t.Fatalf("got %d posts, want one", writes)
+	}
+}
