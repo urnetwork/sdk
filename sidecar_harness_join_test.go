@@ -35,7 +35,7 @@ func (self *testJoinedHarness) call(ctx context.Context, method string, params a
 	defer self.stateLock.Unlock()
 	p, ok := params.(*sidecar.HarnessRemoteParams)
 	refuse := func() error { self.wrong = true; return sidecar.ErrHarnessRpcRefused }
-	if !ok || method != sidecar.HarnessDaemonMethodRemote || !confirmed || p.Network != "example" || p.Harness != "device:desktop" || p.View != "" && p.View != self.handle {
+	if !ok || method != sidecar.HarnessDaemonMethodRemote || !confirmed || p.Network != "example" || p.Harness != "device:e9fdc6f6-4d5a-49b4-b24c-3aa26b879a2c" || p.View != "" && p.View != self.handle {
 		return refuse()
 	}
 	reply := result.(*sidecar.HarnessRemoteReply)
@@ -73,8 +73,13 @@ func (self *testJoinedHarness) call(ctx context.Context, method string, params a
 func TestSidecarHarnessJoinConfirmed(t *testing.T) {
 	backend := &testJoinedHarness{agent: sidecar.HarnessManageAgent{Id: sidecar.NewId(), Run: sidecar.NewId()}, handle: sidecar.NewId().String(), unverified: true}
 	view := newSidecarHarnessOver(&sidecarComputeArgs{ctx: t.Context(), remote: backend}, nil, &sidecarHarnessHost{}, nil)
-	const name = "device:desktop"
+	const name = "device:e9fdc6f6-4d5a-49b4-b24c-3aa26b879a2c"
 	run, agent := backend.agent.Run.String(), backend.agent.Id.String()
+	for _, alias := range []string{"device:desktop", "enclave:shell", name[7:], "device:00000000-0000-0000-0000-000000000000"} {
+		if _, err := view.Join(alias, run); err == nil {
+			t.Fatal("admitted unbound holder selector")
+		}
+	}
 	if _, err := view.Join(name, ""); err == nil {
 		t.Fatal("empty session")
 	}
@@ -87,6 +92,15 @@ func TestSidecarHarnessJoinConfirmed(t *testing.T) {
 		if err != nil || id != agent {
 			t.Fatal("join", err)
 		}
+	}
+	if view.Manage(name) == nil {
+		t.Fatal("replaced join with management")
+	}
+	if _, err := view.Join(name, sidecar.NewId().String()); err == nil {
+		t.Fatal("replaced held run on same view")
+	}
+	if _, err := view.Attach(name, run); err == nil {
+		t.Fatal("promoted join to a full attachment")
 	}
 	if view.Steer(agent, "steer") == nil || view.FollowUp(agent, "follow") == nil || view.Prompt(agent, "") == nil || view.Close(agent) == nil || view.SetModel(agent, "other") == nil {
 		t.Fatal("joined view obtained ordinary controls")
@@ -123,7 +137,7 @@ func TestSidecarHarnessJoinConfirmed(t *testing.T) {
 // The local UI without an installed verified transport cannot substitute
 // an ordinary agent or a session-id-shaped local record for the holder.
 func TestSidecarHarnessJoinLocalWithoutHolder(t *testing.T) {
-	view := &SidecarHarness{args: &sidecarComputeArgs{ctx: t.Context(), local: &sidecar.Sidecar{}}}
+	view := newSidecarHarnessOver(&sidecarComputeArgs{ctx: t.Context(), local: &sidecar.Sidecar{}}, nil, &sidecarHarnessHost{}, nil)
 	run := sidecar.NewId().String()
 	if _, err := view.Join("device:"+sidecar.NewId().String(), run); err == nil {
 		t.Fatal("unverified local substitute")

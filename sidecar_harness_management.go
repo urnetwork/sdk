@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"io"
 	"math"
+	"strings"
 	"sync"
 
 	"github.com/urnetwork/sidecar"
@@ -164,6 +165,11 @@ func (self *SidecarHarness) openManagedMode(harness, session string, joined bool
 	state.lock.Lock()
 	prior := state.hosts[harness]
 	state.lock.Unlock()
+	// Separate the restricted listener and the full management route.
+	// Never replace either view under the other caller's controls.
+	if prior != nil && (prior.joined || joined) && (prior.joined != joined || prior.session != session || prior.life.Err() != nil) {
+		return "", errSidecarHarnessAgent
+	}
 	mode := "manage"
 	var body any
 	if session != "" {
@@ -262,6 +268,11 @@ func (self *SidecarHarness) Join(harness string, sessionId string) (string, erro
 	return traceWithReturnError(func() (string, error) {
 		id, err := sidecar.ParseId(sessionId)
 		if err != nil || id == (sidecar.Id{}) || id.String() != sessionId {
+			return "", errSidecarHarnessRequest
+		}
+		name, ok := strings.CutPrefix(harness, "device:")
+		holder, err := sidecar.ParseId(name)
+		if !ok || err != nil || holder == (sidecar.Id{}) || holder.String() != name {
 			return "", errSidecarHarnessRequest
 		}
 		return self.openManagedMode(harness, sessionId, true)
@@ -463,6 +474,9 @@ func (self *SidecarHarness) watchManaged(state *sidecarManagedHarnesses, view *s
 		for _, raw := range response.Events {
 			var event sidecar.HarnessEvent
 			if json.Unmarshal(raw, &event) != nil || event.Enclave != view.name || event.Seq == 0 || view.joined && event.UiRequest() != nil || !self.bindManagedAgent(state, view, event.Agent) {
+				if view.joined && view.life.Err() == nil {
+					self.managedStatus(view, "detached")
+				}
 				view.stop()
 				return
 			}
