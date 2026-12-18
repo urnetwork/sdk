@@ -72,14 +72,14 @@ func TestProgramsPackPersonalCalls(t *testing.T) {
 			t.Fatalf("call %d %s %v", calls, value, err)
 		}
 	}
-	check(programs.FeaturedSkills("coding"))
-	check(programs.DetectPack(`{"input":"sample"}`))
-	check(programs.GetPack(`{"name":"sample","task":"build","values":{}}`))
+	check(programs.Featured("coding"))
+	check(programs.Detect(`{"input":"sample"}`))
+	check(programs.Get(`{"name":"sample","task":"build","values":{}}`))
 	check(programs.InstalledPacks(name))
 	check(programs.ReviewPackUpdate(`{"input":"sample","keep":["notes"]}`))
-	check(programs.UpdatePack(reviewed + `,"keep":["notes"],"licence_reviewed":true}`))
+	check(programs.Update(reviewed + `,"keep":["notes"],"licence_reviewed":true}`))
 	check(programs.ReviewPackRemoval(name))
-	if err := programs.RemovePack(reviewed + "}"); err != nil {
+	if err := programs.Remove(reviewed + "}"); err != nil {
 		t.Fatal(err)
 	}
 	check(programs.PackWarning(name))
@@ -107,27 +107,27 @@ func TestProgramsPackPersonalRefusals(t *testing.T) {
 		}
 	}
 	for _, input := range []string{`{}`, `{"input":"sample","network":"other"}`, `{"input":"sample"} {}`, `{"input":"sample","confirmed":true}`} {
-		_, err := programs.DetectPack(input)
+		_, err := programs.Detect(input)
 		declined(err)
 	}
 	for _, input := range []string{`{}`, `{"name":"sample"}`, `{"name":"sample","values":{},"removed":true}`, `{"name":"sample","values":{},"enclave":"other"}`} {
-		_, err := programs.GetPack(input)
+		_, err := programs.Get(input)
 		declined(err)
 	}
 	_, err := programs.ReviewPackUpdate(reviewed)
 	declined(err)
-	_, err = programs.UpdatePack(`{"input":"sample"}`)
+	_, err = programs.Update(`{"input":"sample"}`)
 	declined(err)
 	_, err = programs.ReviewPackRemoval("")
 	declined(err)
-	declined(programs.RemovePack(`{"input":"sample"}`))
+	declined(programs.Remove(`{"input":"sample"}`))
 	declined(programs.KeepPack(reviewed))
 	_, err = programs.PackWarning("")
 	declined(err)
 	if calls != 0 {
 		t.Fatal("sent invalid request")
 	}
-	declined(programs.RemovePack(reviewed))
+	declined(programs.Remove(reviewed))
 	if calls != 1 {
 		t.Fatal("missing negative acknowledgement")
 	}

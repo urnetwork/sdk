@@ -11,14 +11,14 @@ import (
 )
 
 // Featured cards for this category on the enrolled network. Empty means all.
-func (self *SidecarPrograms) FeaturedSkills(category string) (string, error) {
+func (self *SidecarPrograms) Featured(category string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		return self.packChange(sidecar.DaemonMethodPackFeatured, &sidecar.ProgramPackChange{Category: category})
 	})
 }
 
 // Resolve a link or a featured name with the selected options and show the review.
-func (self *SidecarPrograms) DetectPack(requestJson string) (string, error) {
+func (self *SidecarPrograms) Detect(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request := &sidecar.ProgramPackRequest{}
 		if !json.Valid([]byte(requestJson)) || sidecarComputeDecode(requestJson, request) != nil ||
@@ -30,7 +30,7 @@ func (self *SidecarPrograms) DetectPack(requestJson string) (string, error) {
 }
 
 // Request approval for the pinned reference from a review, on a person's tap.
-func (self *SidecarPrograms) GetPack(referenceJson string) (string, error) {
+func (self *SidecarPrograms) Get(referenceJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		reference := &sidecar.ProgramImportReference{}
 		if !json.Valid([]byte(referenceJson)) || sidecarComputeDecode(referenceJson, reference) != nil ||
@@ -78,7 +78,7 @@ func (self *SidecarPrograms) ReviewPackUpdate(requestJson string) (string, error
 }
 
 // Apply only the reviewed change, including any required licence decision.
-func (self *SidecarPrograms) UpdatePack(requestJson string) (string, error) {
+func (self *SidecarPrograms) Update(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		return self.packDecision(sidecar.DaemonMethodPackUpdate, requestJson)
 	})
@@ -92,7 +92,7 @@ func (self *SidecarPrograms) ReviewPackRemoval(name string) (string, error) {
 }
 
 // Remove the reviewed installation only.
-func (self *SidecarPrograms) RemovePack(requestJson string) error {
+func (self *SidecarPrograms) Remove(requestJson string) error {
 	return traceWithError(func() error {
 		_, err := self.packDecision(sidecar.DaemonMethodPackRemove, requestJson)
 		return err
