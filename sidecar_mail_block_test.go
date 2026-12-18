@@ -1,5 +1,6 @@
 //go:build !ios_extension && !js && !ios && !android
 
+// Check how the mobile binding delivers ordered mail previews and records a reviewed choice.
 package sdk
 
 import (
@@ -11,12 +12,14 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
+// Keep the offered card and the order of actions sent to the local mail reader.
 type testMailBlockBackend struct {
 	*testMailReadBackend
 	calls []string
 	card  sidecar.MailBlockCard
 }
 
+// Return fixed results for the requested operation and reject an unknown review.
 func (self *testMailBlockBackend) blockRequest(ctx context.Context, request *sidecar.MailBlockRequest) (*sidecar.MailBlockResult, error) {
 	self.calls = append(self.calls, request.Action)
 	switch request.Action {
@@ -43,6 +46,7 @@ func (self *testMailBlockBackend) blockRequest(ctx context.Context, request *sid
 	return &sidecar.MailBlockResult{Batch: &sidecar.MailBlockBatch{Review: "offered", Cards: []*sidecar.MailBlockCard{&self.card}, Done: request.Action == "finish"}}, nil
 }
 
+// Check the order of callbacks and the subject and reason lists on the reviewed card.
 func TestMailBlockWizardCallbackOrderAndLists(t *testing.T) {
 	backend := &testMailBlockBackend{testMailReadBackend: newTestMailReadBackend(), card: sidecar.MailBlockCard{Key: "list:weekly.example", Subjects: []string{"Three", "Two", "One"}, Reasons: []string{"mailing_list", "never_opened"}}}
 	mail := newTestSidecarMail(t, backend)
@@ -95,6 +99,7 @@ func TestMailBlockWizardCallbackOrderAndLists(t *testing.T) {
 	}
 }
 
+// Exercise a single sender preview and the spam action through the mobile callbacks.
 func TestMailBlockPreviewAndSpamCallbacks(t *testing.T) {
 	backend := &testMailBlockBackend{testMailReadBackend: newTestMailReadBackend(), card: sidecar.MailBlockCard{Key: "address:sender@example.com", Kind: "spam"}}
 	mail := newTestSidecarMail(t, backend)
