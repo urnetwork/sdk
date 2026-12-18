@@ -29,6 +29,7 @@ type SidecarPrivacyRow struct {
 	Destination   string
 	FirstSeenMs   int64
 	LastUsedMs    int64
+	Kept          bool
 	CanRedact     bool
 	CanKeep       bool
 	CanRedactAll  bool
@@ -82,6 +83,8 @@ type SidecarPrivacySnapshot struct {
 	ListUnavailable  bool
 	SavedUnavailable bool
 	RewritePending   bool
+	Questions        int
+	Run              string
 	Entries          *SidecarPrivacyRowList
 	Saved            *SidecarPrivacyRowList
 	Preview          *SidecarPrivacyPreview
@@ -115,6 +118,7 @@ type SidecarPrivacyViewController struct {
 	ctx        context.Context
 	cancel     context.CancelFunc
 	redactions *SidecarRedactions
+	run        string
 	stateLock  sync.Mutex
 	state      sidecarPrivacyState
 	active     bool
@@ -148,6 +152,19 @@ func (self *Sidecar) OpenPrivacyViewController() *SidecarPrivacyViewController {
 		context.AfterFunc(ctx, controller.Stop)
 		return controller
 	})
+	return view
+}
+
+// Limit an inline card to questions on precisely this run. It must
+// never fetch saved inputs or show a different run's questions.
+func (self *Sidecar) OpenRunPrivacyViewController(run string) *SidecarPrivacyViewController {
+	if run == "" {
+		return nil
+	}
+	view := self.OpenPrivacyViewController()
+	if view != nil {
+		view.run = run
+	}
 	return view
 }
 
@@ -309,21 +326,33 @@ func (self *SidecarPrivacyViewController) read(operation *SidecarRedactions, sta
 	state.records = nil
 	state.saved = nil
 	version := state.snapshot.Version + 2
-	view := SidecarPrivacySnapshot{DeviceOnly: true, Entries: &SidecarPrivacyRowList{}, Saved: &SidecarPrivacyRowList{}, RewritePending: state.snapshot.RewritePending}
+	view := SidecarPrivacySnapshot{Run: self.run, DeviceOnly: true, Entries: &SidecarPrivacyRowList{}, Saved: &SidecarPrivacyRowList{}, RewritePending: state.snapshot.RewritePending}
 	raw, err := operation.List()
 	var list sidecar.RedactionListView
 	view.ListUnavailable = err != nil || json.Unmarshal([]byte(raw), &list) != nil
 	if !view.ListUnavailable {
 		view.DeviceOnly = list.DeviceOnly
+		runs := map[string]string{}
+		for _, ask := range list.Asks {
+			if ask != nil && ask.RunId != nil && ask.Open() {
+				runs[ask.Id] = ask.RunId.String()
+			}
+		}
 		for _, pending := range []bool{true, false} {
 			for _, entry := range list.Entries {
 				if entry == nil || entry.Id == "" || (entry.State == sidecar.RedactionStateAsked) != pending {
 					continue
 				}
+				if self.run != "" && (!pending || runs[entry.AskId] != self.run) {
+					continue
+				}
+				if pending {
+					view.Questions++
+				}
 				row := &SidecarPrivacyRow{
 					Kind: entry.Rule, State: string(entry.State), MaskedContext: entry.Surroundings,
 					Tail: entry.LastCharacters, FirstSeenMs: entry.FirstSeenMs, Place: entry.FirstSeenPlace, DecidedBy: entry.DecidedBy,
-					CanRedact: pending || entry.State == sidecar.RedactionStateKept, CanKeep: pending,
+					Kept: entry.State == sidecar.RedactionStateKept, CanRedact: pending || entry.State == sidecar.RedactionStateKept, CanKeep: pending,
 					CanRedactAll: pending && entry.AskId != "", Recommended: pending && entry.RedactRecommended(),
 					Caveats: sidecarPrivacyCaveats(entry.Caveats()), Version: version,
 				}
@@ -334,6 +363,10 @@ func (self *SidecarPrivacyViewController) read(operation *SidecarRedactions, sta
 				state.records = append(state.records, sidecarPrivacyRecord{id: entry.Id, ask: entry.AskId, canKeep: row.CanKeep, canRedact: row.CanRedact})
 			}
 		}
+	}
+	if self.run != "" {
+		state.snapshot = view
+		return nil
 	}
 	state.saved, err = operation.savedSecrets(nil)
 	view.SavedUnavailable = err != nil
@@ -431,7 +464,7 @@ func (self *SidecarPrivacyViewController) Preview(version int64, value []byte) e
 		for _, place := range preview.Places {
 			view.Places.Add(&SidecarPrivacyRow{Kind: place.Kind, FirstSeenMs: place.AtMs, Version: version})
 		}
-		state.snapshot = SidecarPrivacySnapshot{Preview: view, DeviceOnly: state.snapshot.DeviceOnly}
+		state.snapshot = SidecarPrivacySnapshot{Run: self.run, Preview: view, DeviceOnly: state.snapshot.DeviceOnly}
 		state.records = nil
 		state.saved = nil
 		return nil

@@ -223,3 +223,48 @@ func TestSidecarPrivacySwitchDuringAction(t *testing.T) {
 		t.Fatal("sent a decision across an owner change")
 	}
 }
+
+// A run card reads no saved secrets and cannot decide another run's
+// pending group, even if the two first sightings came from one run.
+func TestSidecarPrivacyRunCard(t *testing.T) {
+	run, another := sidecar.NewId(), sidecar.NewId()
+	daemon := newTestComputeDaemon(map[string]any{
+		sidecar.RedactionsDaemonMethodList: &sidecar.RedactionListView{
+			Entries: []*sidecar.RedactionEntry{
+				{Id: "one", AskId: "a", FirstSeenRunId: &run, State: sidecar.RedactionStateAsked},
+				{Id: "two", AskId: "b", FirstSeenRunId: &run, State: sidecar.RedactionStateAsked},
+				{Id: "three", AskId: "c", FirstSeenRunId: &run, State: sidecar.RedactionStateKept},
+			},
+			Asks: []*sidecar.RedactionAsk{
+				{Id: "a", RunId: &run}, {Id: "b", RunId: &another}, {Id: "c", RunId: &run, ClosedMs: 7},
+			},
+		},
+	})
+	owner := &Sidecar{remote: daemon}
+	view := owner.OpenRunPrivacyViewController(run.String())
+	defer owner.Redactions().close()
+	defer view.Close()
+	if owner.OpenRunPrivacyViewController("") != nil {
+		t.Fatal("missing scope accepted")
+	}
+	ready := make(chan struct{}, 1)
+	sub := view.AddListener(testPrivacyChanged(func() {
+		if !view.GetSnapshot().Busy {
+			select {
+			case ready <- struct{}{}:
+			default:
+			}
+		}
+	}))
+	defer sub.Close()
+	view.Start()
+	select {
+	case <-ready:
+	case <-t.Context().Done():
+		t.Fatal("run did not load")
+	}
+	snapshot := view.GetSnapshot()
+	if snapshot.Questions != 1 || snapshot.Entries.Len() != 1 || snapshot.Run != run.String() || snapshot.Saved.Len() != 0 || len(daemon.taken()) != 1 {
+		t.Fatal("run fetched information from another scope")
+	}
+}
