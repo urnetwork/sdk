@@ -2211,14 +2211,19 @@ public interface Raw extends Library {
   void urnet_sidecar_pairings_start(long a0, String a1, urnet_sidecar_pairing_cb a2, Pointer a3);
   void urnet_sidecar_pairings_unpair(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   long urnet_sidecar_programs_add_listener(long a0, urnet_sidecar_programs_cb a1, Pointer a2);
+  Pointer urnet_sidecar_programs_decide_export(long a0, String a1, String a2, String a3, PointerByReference a4);
+  Pointer urnet_sidecar_programs_decide_export_with_plans(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_programs_export(long a0, String a1, String a2, PointerByReference a3);
   byte urnet_sidecar_programs_favorite(long a0, String a1, byte a2, PointerByReference a3);
   Pointer urnet_sidecar_programs_import(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_programs_items(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_programs_list(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_programs_propose_export(long a0, String a1, String a2, PointerByReference a3);
+  Pointer urnet_sidecar_programs_review_editor(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_programs_review_export(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_programs_review_import(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_programs_review_share(long a0, String a1, String a2, PointerByReference a3);
+  Pointer urnet_sidecar_programs_review_trust(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_programs_run(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_programs_share(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_programs_show(long a0, String a1, PointerByReference a2);
@@ -2226,6 +2231,7 @@ public interface Raw extends Library {
   byte urnet_sidecar_programs_stop(long a0, String a1, PointerByReference a2);
   long urnet_sidecar_programs_subscribe(long a0, String a1, urnet_sidecar_program_status_cb a2, Pointer a3, PointerByReference a4);
   byte urnet_sidecar_programs_trust(long a0, String a1, PointerByReference a2);
+  byte urnet_sidecar_programs_trust_version(long a0, String a1, String a2, PointerByReference a3);
   byte urnet_sidecar_programs_unshare(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_programs_unshare_all(long a0, String a1, PointerByReference a2);
   long urnet_sidecar_remote_harnesses_add_listener(long a0, urnet_sidecar_remote_harnesses_cb a1, Pointer a2);
