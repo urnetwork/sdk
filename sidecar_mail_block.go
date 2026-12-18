@@ -39,6 +39,7 @@ func NewSidecarBlockCardList() *SidecarBlockCardList {
 
 // Open choices or the confirmed summary, with counts for the summary screen.
 type SidecarBlockBatch struct {
+	Review        string                `json:"review,omitempty"`
 	Version       int64                 `json:"version"`
 	Blocked       int32                 `json:"blocked"`
 	Kept          int32                 `json:"kept"`
@@ -168,7 +169,7 @@ func (self *SidecarMail) blockBatch(request *sidecar.MailBlockRequest, callback 
 			result := sidecarMailResultOf("", err)
 			return &SidecarBlockBatch{Code: result.Code, Message: result.Message}
 		}
-		answer := &SidecarBlockBatch{Ok: true, Version: self.nextBlockVersion(), Cards: NewSidecarBlockCardList(), Left: reply.Batch.Left, Resumed: reply.Batch.Resumed, Done: reply.Batch.Done}
+		answer := &SidecarBlockBatch{Ok: true, Review: reply.Batch.Review, Version: self.nextBlockVersion(), Cards: NewSidecarBlockCardList(), Left: reply.Batch.Left, Resumed: reply.Batch.Resumed, Done: reply.Batch.Done}
 		for _, card := range reply.Batch.Cards {
 			answer.Cards.Add(sidecarBlockCardOf(card))
 			switch card.Decision {
@@ -216,6 +217,13 @@ func (self *SidecarMail) GetBlockBatch(callback SidecarBlockBatchCallback) {
 // Show one sender without staging anything. Cancel needs no cleanup.
 func (self *SidecarMail) PreviewBlockSender(messageId *Id, callback SidecarBlockBatchCallback) {
 	trace(func() { self.senderCard("preview_sender", messageId, callback) })
+}
+
+// Commit only the revisions in the reviewed summary. A stale review requires another explicit confirmation.
+func (self *SidecarMail) FinishReviewedBlockBatch(review string, callback SidecarBlockBatchCallback) {
+	trace(func() {
+		self.blockBatch(&sidecar.MailBlockRequest{Action: "finish_reviewed", Review: review}, callback)
+	})
 }
 
 // Start a batch for the sender of this message alone.
