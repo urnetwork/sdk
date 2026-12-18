@@ -1,3 +1,4 @@
+// The native privacy controllers expose actions and opaque handles through the C bindings.
 package main
 
 import "testing"
@@ -19,7 +20,9 @@ func TestSidecarRedactionsBindings(t *testing.T) {
 		"Sidecar.OpenHumanInputViewController", "NewSidecarPrivateInputs",
 		"SidecarHumanInputViewController.GetSnapshot", "SidecarHumanInputViewController.Submit", "SidecarHumanInputViewController.Decline",
 		"SidecarPrivateInputs.Add", "SidecarPrivateInputs.Close",
-		"Sidecar.Redactions", "Sidecar.OpenPrivacyViewController",
+		"Sidecar.Redactions", "Sidecar.OpenPrivacyViewController", "Sidecar.OpenRunPrivacyViewController",
+		"PresenceCreationFromWebAuthn", "PresenceRegistrationOriginAllowed",
+		"Sidecar.RegisterPresenceKey", "Sidecar.RegisteredPresenceKeyIds",
 		"SidecarRedactions.List", "SidecarRedactions.Preview", "SidecarRedactions.Redact",
 		"SidecarRedactions.Decide", "SidecarRedactions.Drop", "SidecarRedactions.SavedSecrets", "SidecarRedactions.EraseSavedSecret",
 		"SidecarPrivacyViewController.Start", "SidecarPrivacyViewController.Stop", "SidecarPrivacyViewController.Close",
