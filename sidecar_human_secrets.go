@@ -57,7 +57,7 @@ func (self *SidecarRedactions) EraseSavedSecret(shownJson string) error {
 // Check the lifetime on both sides of a call. A paired network switch
 // invalidates even a successful list reply.
 func (self *SidecarRedactions) savedSecrets(shown *sidecar.HumanSecret) ([]sidecar.HumanSecret, error) {
-	if self.ctx.Err() != nil {
+	if !self.available() {
 		return nil, sidecar.ErrSidecarClosed
 	}
 	var entries []sidecar.HumanSecret
@@ -72,6 +72,9 @@ func (self *SidecarRedactions) savedSecrets(shown *sidecar.HumanSecret) ([]sidec
 	case self.args.remote != nil:
 		remote := self.args.remote
 		scope := sidecarAutoApprovalsRemoteScopeOf(remote)
+		if !self.available() || scope.closed {
+			return nil, sidecar.ErrSidecarClosed
+		}
 		if scope.network == "" {
 			return nil, sidecar.ErrHumanInputUnavailable
 		}
@@ -87,7 +90,7 @@ func (self *SidecarRedactions) savedSecrets(shown *sidecar.HumanSecret) ([]sidec
 	default:
 		return nil, ErrSidecarComputeNotBuilt
 	}
-	if self.ctx.Err() != nil {
+	if !self.available() {
 		return nil, sidecar.ErrSidecarClosed
 	}
 	return entries, err

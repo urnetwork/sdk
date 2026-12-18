@@ -1,0 +1,225 @@
+//go:build !ios_extension && !sidecar_http && !js
+
+// One paired owner, one confirmation. Synthetic fixtures only.
+package sdk
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// Reconnect independently of the network name.
+type testPrivacyDaemon struct {
+	*testComputeDaemon
+	revision atomic.Int64
+}
+
+// A new session invalidates both a displayed row and a pending selection.
+func (self *testPrivacyDaemon) generation() int64 {
+	return self.revision.Load()
+}
+
+// Synchronous hooks let the tests cancel at the exact point the SDK
+// publishes a busy view, before it dispatches anything to the daemon.
+type testPrivacyChanged func()
+
+// The same call shape the mobile bindings receive.
+func (self testPrivacyChanged) PrivacyChanged() { self() }
+
+// Newly introduced fields, even in nested records, and internal match
+// information must not silently cross the app bridge.
+func TestSidecarRedactionsProjection(t *testing.T) {
+	const extra = "synthetic-private-field"
+	daemon := newTestComputeDaemon(map[string]any{
+		sidecar.RedactionsDaemonMethodList:    map[string]any{"entries": []map[string]any{{"id": "fixture", "fingerprint": extra, "length": 31, "extra": extra}}},
+		sidecar.RedactionsDaemonMethodPreview: map[string]any{"length": 7, "extra": extra},
+		sidecar.RedactionsDaemonMethodRedact:  map[string]any{"entry_ids": []string{"fixture"}, "extra": extra},
+	})
+	api := (&Sidecar{remote: daemon}).Redactions()
+	defer api.close()
+	if text, err := api.List(); err != nil || !strings.Contains(text, "fixture") || strings.Contains(text, extra) || strings.Contains(text, "length") {
+		t.Fatal("list was not projected")
+	}
+	if text, err := api.Preview([]byte("fixture")); err != nil || !strings.Contains(text, "length") || strings.Contains(text, extra) {
+		t.Fatal("preview was not projected")
+	}
+	if text, err := api.Redact([]byte("fixture")); err != nil || !strings.Contains(text, "fixture") || strings.Contains(text, extra) {
+		t.Fatal("decision was not projected")
+	}
+}
+
+// The synthetic daemon contains two questions and a previously kept row.
+func newTestPrivacyView(t *testing.T) (*SidecarPrivacyViewController, *testPrivacyDaemon) {
+	t.Helper()
+	fixture := &sidecar.RedactionListView{DeviceOnly: true, Entries: []*sidecar.RedactionEntry{
+		{Id: "old", Rule: "demo", State: sidecar.RedactionStateKept},
+		{Id: "first", Rule: "vendor", Class: sidecar.ScrubClassVendor, State: sidecar.RedactionStateAsked, AskId: "same", Surroundings: "masked", LastCharacters: "1234"},
+		{Id: "second", Rule: "demo", State: sidecar.RedactionStateAsked, AskId: "same"},
+		{Id: "third", Rule: "other", State: sidecar.RedactionStateAsked, AskId: "other"},
+	}}
+	destination := sidecar.HumanDestination{Origin: "https://demo.example:443", ConnectionId: sidecar.NewId()}
+	daemon := &testPrivacyDaemon{testComputeDaemon: newTestComputeDaemon(map[string]any{
+		sidecar.RedactionsDaemonMethodList:    fixture,
+		sidecar.RedactionsDaemonMethodPreview: &sidecar.RedactionPreview{Length: len("selection-only"), PlacesCounted: true, PlaceCount: 7},
+		sidecar.RedactionsDaemonMethodDecide:  &sidecar.RedactionDecided{HistoryRewritePending: true},
+		sidecar.RedactionsDaemonMethodRedact:  &sidecar.RedactionDecided{HistoryRewritePending: true},
+		sidecarControlMethodSecretsList:       []sidecar.HumanSecret{{Name: "sample", Kind: "text", Destination: destination, SavedAtMs: 11}},
+		sidecarControlMethodSecretsRemove:     struct{}{},
+	})}
+	manager := newViewControllerManager(context.Background(), nil)
+	owner := &Sidecar{remote: daemon}
+	view := manager.OpenSidecarPrivacyViewController(owner)
+	t.Cleanup(func() {
+		manager.Close()
+		owner.Redactions().close()
+	})
+	if view == nil {
+		t.Fatal("manager returned no privacy controller")
+	}
+	ready := make(chan struct{}, 1)
+	sub := view.AddListener(testPrivacyChanged(func() {
+		if !view.GetSnapshot().Busy {
+			select {
+			case ready <- struct{}{}:
+			default:
+			}
+		}
+	}))
+	defer sub.Close()
+	view.Start()
+	select {
+	case <-ready:
+	case <-t.Context().Done():
+		t.Fatal("privacy view did not start")
+	}
+	return view, daemon
+}
+
+// Mutating the displayed snapshot cannot change the set approved by the
+// person. All includes only values from that one question.
+func TestSidecarPrivacyQuestionsAndSaved(t *testing.T) {
+	view, daemon := newTestPrivacyView(t)
+	first := view.GetSnapshot()
+	if first.Version <= 0 || !first.DeviceOnly || first.ListUnavailable || first.SavedUnavailable ||
+		first.Entries.Len() != 4 || first.Saved.Len() != 1 {
+		t.Fatal("incomplete initial state")
+	}
+	row := first.Entries.Get(0)
+	if !row.Recommended || !row.CanKeep || !row.CanRedactAll || row.Version != first.Version || row.Tail != "1234" || first.Entries.Get(3).CanKeep {
+		t.Fatal("wrong order, recommendation or actions")
+	}
+	row.Tail = "changed"
+	if view.GetSnapshot().Entries.Get(0).Tail != "1234" {
+		t.Fatal("borrowed a mutable row")
+	}
+	if err := view.Decide(first.Version, 0, false, true); err != nil {
+		t.Fatal(err)
+	}
+	second := view.GetSnapshot()
+	calls := daemon.taken()
+	var decision sidecar.RedactionsDecideParams
+	if !second.RewritePending || second.Version <= first.Version || len(calls) != 5 || !calls[2].confirmed ||
+		json.Unmarshal(calls[2].params, &decision) != nil || len(decision.Decisions) != 2 ||
+		decision.Decisions[0].EntryId != "first" || decision.Decisions[1].EntryId != "second" ||
+		decision.Decisions[1].Answer != sidecar.RedactionAnswerRedact {
+		t.Fatal("wrong group, confirmation or result")
+	}
+	if view.Erase(first.Version, 0) == nil || len(daemon.taken()) != len(calls) {
+		t.Fatal("a stale view erased a secret")
+	}
+	second.Saved.Get(0).Label = "different"
+	if err := view.Erase(second.Version, 0); err != nil {
+		t.Fatal(err)
+	}
+	calls = daemon.taken()
+	var erase sidecarControlSecretsParams
+	if len(calls) != 8 || !calls[5].confirmed || json.Unmarshal(calls[5].params, &erase) != nil ||
+		erase.Shown == nil || erase.Shown.Name != "sample" || erase.Shown.SavedAtMs != 11 {
+		t.Fatal("erase lost its destination or approved metadata")
+	}
+}
+
+// A selection never enters the snapshot. Canceled, stale and switched
+// sessions cannot later confirm it, and the owned bytes are cleared.
+func TestSidecarPrivacySelection(t *testing.T) {
+	view, daemon := newTestPrivacyView(t)
+	for _, action := range []string{"decline", "confirm", "reconnect", "stop"} {
+		value := []byte("selection-only")
+		if err := view.Preview(view.GetSnapshot().Version, value); err != nil {
+			t.Fatal(err)
+		}
+		clear(value)
+		snapshot := view.GetSnapshot()
+		text, err := json.Marshal(snapshot)
+		if err != nil || bytes.Contains(text, []byte("selection-only")) || snapshot.Preview == nil ||
+			snapshot.Preview.PlaceCount != 7 || snapshot.Preview.Version != snapshot.Version || !snapshot.Preview.Complete {
+			t.Fatal("invalid or disclosing preview")
+		}
+		view.stateLock.Lock()
+		owned := view.state.selection
+		view.stateLock.Unlock()
+		count := len(daemon.taken())
+		switch action {
+		case "decline", "confirm":
+			if err := view.ConfirmPreview(snapshot.Version, action == "confirm"); err != nil {
+				t.Fatal(err)
+			}
+			calls := daemon.taken()
+			if action == "decline" && len(calls) != count+2 {
+				t.Fatal("declining wrote a decision")
+			}
+			var params sidecar.RedactionsValueParams
+			if action == "confirm" && (len(calls) != count+3 || !calls[count].confirmed ||
+				json.Unmarshal(calls[count].params, &params) != nil || string(params.Value) != "selection-only" || !view.GetSnapshot().RewritePending) {
+				t.Fatal("did not confirm exactly the displayed selection")
+			}
+		case "reconnect":
+			daemon.revision.Add(1)
+			if view.GetSnapshot().Preview != nil || !errors.Is(view.ConfirmPreview(snapshot.Version, true), sidecar.ErrSidecarClosed) ||
+				len(daemon.taken()) != count || view.Refresh() != nil {
+				t.Fatal("reconnected session retained a selection")
+			}
+		case "stop":
+			view.Stop()
+			if view.GetSnapshot().Preview != nil || view.ConfirmPreview(snapshot.Version, true) == nil || len(daemon.taken()) != count {
+				t.Fatal("retired confirmation remained available")
+			}
+		}
+		if len(owned) == 0 || !bytes.Equal(owned, make([]byte, len(owned))) {
+			t.Fatal("retained selection bytes")
+		}
+	}
+}
+
+// The owner can change synchronously in a callback. Also check that an
+// unavailable vault does not disable the independent decision list.
+func TestSidecarPrivacySwitchDuringAction(t *testing.T) {
+	view, daemon := newTestPrivacyView(t)
+	daemon.stateLock.Lock()
+	delete(daemon.replies, sidecarControlMethodSecretsList)
+	daemon.stateLock.Unlock()
+	if err := view.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	before := view.GetSnapshot()
+	if before.ListUnavailable || !before.SavedUnavailable {
+		t.Fatal("the two lists must be independent")
+	}
+	n := len(daemon.taken())
+	sub := view.AddListener(testPrivacyChanged(func() {
+		if view.GetSnapshot().Busy {
+			daemon.revision.Add(1)
+		}
+	}))
+	defer sub.Close()
+	if view.Decide(before.Version, 0, true, false) == nil || n != len(daemon.taken()) {
+		t.Fatal("sent a decision across an owner change")
+	}
+}

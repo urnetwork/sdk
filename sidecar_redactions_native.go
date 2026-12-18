@@ -51,13 +51,14 @@ func (self *SidecarRedactions) Drop(askId string) (string, error) {
 // Performs a single read or confirmed change. No value enters the reply.
 func (self *SidecarRedactions) call(method string, value []byte, decisions []*sidecar.RedactionDecision, ask string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		if self.ctx.Err() != nil {
+		if !self.available() {
 			return "", sidecar.ErrSidecarClosed
 		}
 		if (method == sidecar.RedactionsDaemonMethodPreview || method == sidecar.RedactionsDaemonMethodRedact) && len(value) == 0 {
 			return "", sidecar.ErrRedactionAnswer
 		}
-		var data []byte
+		var result any
+		var err error
 		switch {
 		case self.args.local != nil:
 			if !self.args.local.RedactionsPersonal() {
@@ -67,7 +68,6 @@ func (self *SidecarRedactions) call(method string, value []byte, decisions []*si
 			if err != nil {
 				return "", err
 			}
-			var result any
 			switch method {
 			case sidecar.RedactionsDaemonMethodList:
 				result, err = list.List()
@@ -85,13 +85,12 @@ func (self *SidecarRedactions) call(method string, value []byte, decisions []*si
 			if err != nil {
 				return "", err
 			}
-			data, err = json.Marshal(result)
-			if err != nil {
-				return "", err
-			}
 		case self.args.remote != nil:
 			remote := self.args.remote
 			scope := sidecarAutoApprovalsRemoteScopeOf(remote)
+			if !self.available() || scope.closed {
+				return "", sidecar.ErrSidecarClosed
+			}
 			if scope.network == "" {
 				return "", errors.New("redactions require a paired network")
 			}
@@ -111,20 +110,37 @@ func (self *SidecarRedactions) call(method string, value []byte, decisions []*si
 				return "", sidecar.ErrRedactionAnswer
 			}
 			confirmed := method != sidecar.RedactionsDaemonMethodList && method != sidecar.RedactionsDaemonMethodPreview
-			var reply json.RawMessage
-			if err := remote.call(self.ctx, method, params, confirmed, &reply); err != nil {
+			switch method {
+			case sidecar.RedactionsDaemonMethodList:
+				result = &sidecar.RedactionListView{}
+			case sidecar.RedactionsDaemonMethodPreview:
+				result = &sidecar.RedactionPreview{}
+			default:
+				result = &sidecar.RedactionDecided{}
+			}
+			if err := remote.call(self.ctx, method, params, confirmed, result); err != nil {
 				return "", err
 			}
 			if scope != sidecarAutoApprovalsRemoteScopeOf(remote) {
 				return "", sidecar.ErrSidecarClosed
 			}
-			data = reply
 		default:
 			return "", ErrSidecarComputeNotBuilt
 		}
-		if self.ctx.Err() != nil {
+		if !self.available() {
 			return "", sidecar.ErrSidecarClosed
 		}
-		return string(data), nil
+		// Only the displayed metadata and decision ids belong in the app.
+		// A newer daemon may add fields. Never relay untyped reply bytes.
+		if list, ok := result.(*sidecar.RedactionListView); ok {
+			for _, entry := range list.Entries {
+				if entry != nil {
+					entry.Fingerprint = ""
+					entry.Length = 0
+				}
+			}
+		}
+		data, err := json.Marshal(result)
+		return string(data), err
 	})
 }

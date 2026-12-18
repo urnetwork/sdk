@@ -15,6 +15,9 @@ type ViewController interface {
 }
 
 type ViewControllerManager interface {
+	// The local or paired Sidecar's privacy settings and run review.
+	OpenSidecarPrivacyViewController(owner *Sidecar) *SidecarPrivacyViewController
+
 	OpenLocationsViewController() *LocationsViewController
 
 	OpenProviderLocationsViewController() *ProviderLocationsViewController
