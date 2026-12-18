@@ -1520,6 +1520,7 @@ class DevicesViewController;
 class DnsLookupViewController;
 class ExtenderViewController;
 class FeedbackViewController;
+class FileEditorViewController;
 class InsufficientBalanceNoticeQuietTime;
 class LocalAuthStateSnapshot;
 class LocalState;
@@ -1822,6 +1823,7 @@ struct FeedbackSendNeeds;
 struct FeedbackSendUses;
 struct FeedbackSendArgs;
 struct FeedbackSendResult;
+struct FileEditorSnapshot;
 struct FilteredLocations;
 struct FindLocationsArgs;
 struct FindLocationsResult;
@@ -4379,6 +4381,11 @@ struct FeedbackSendArgs {
 
 struct FeedbackSendResult {
 	std::optional<std::string> feedback_id;
+};
+
+struct FileEditorSnapshot {
+	int64_t Version{};
+	std::string Json{};
 };
 
 struct FilteredLocations {
@@ -8473,6 +8480,8 @@ inline void to_json(nlohmann::json& j, const FeedbackSendArgs& v);
 inline void from_json(const nlohmann::json& j, FeedbackSendArgs& v);
 inline void to_json(nlohmann::json& j, const FeedbackSendResult& v);
 inline void from_json(const nlohmann::json& j, FeedbackSendResult& v);
+inline void to_json(nlohmann::json& j, const FileEditorSnapshot& v);
+inline void from_json(const nlohmann::json& j, FileEditorSnapshot& v);
 inline void to_json(nlohmann::json& j, const FilteredLocations& v);
 inline void from_json(const nlohmann::json& j, FilteredLocations& v);
 inline void to_json(nlohmann::json& j, const FindLocationsArgs& v);
@@ -18617,6 +18626,23 @@ inline void from_json(const nlohmann::json& j, FeedbackSendResult& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.feedback_id = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const FileEditorSnapshot& v) {
+	j = nlohmann::json::object();
+	j["Version"] = v.Version;
+	j["Json"] = v.Json;
+}
+inline void from_json(const nlohmann::json& j, FileEditorSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Version);
+	}
+	if (auto it = j.find("Json"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Json);
 	}
 }
 
@@ -36804,6 +36830,8 @@ using ExtenderStatusChangeListener = std::function<void(std::optional<ExtenderSt
 using ExtenderViewControllerListener = std::function<void(std::optional<ExtenderStatus> status)>;
 using FeedbackSendErrorListener = std::function<void(std::string p0)>;
 using FeedbackSendSuccessListener = std::function<void()>;
+using FileEditorGuard = std::function<bool()>;
+using FileEditorListener = std::function<void()>;
 using FilteredLocationsListener = std::function<void(std::optional<FilteredLocations> locations, std::string state)>;
 using FindLocationsCallback = std::function<void(std::optional<FindLocationsResult> result, std::optional<std::string> err_param)>;
 using FindProviderCarriersCallback = std::function<void(std::optional<FindProviderCarriersResult> result, std::optional<std::string> err_param)>;
@@ -38035,6 +38063,7 @@ public:
 	void closeDataLeaderboardViewController(const DataLeaderboardViewController& vc) const;
 	void closeDevicesViewController(const DevicesViewController& vc) const;
 	void closeDnsLookupViewController(const DnsLookupViewController& vc) const;
+	void closeFileEditorViewController(const FileEditorViewController& view) const;
 	void closeLocationsViewController(const LocationsViewController& vc) const;
 	void closeManageDevicesViewController(const ManageDevicesViewController& vc) const;
 	void closePeerViewController(const PeerViewController& vc) const;
@@ -38096,6 +38125,7 @@ public:
 	DnsLookupViewController openDnsLookupViewController() const;
 	ExtenderViewController openExtenderViewController() const;
 	FeedbackViewController openFeedbackViewController() const;
+	FileEditorViewController openFileEditorViewController() const;
 	LocationsViewController openLocationsViewController() const;
 	ManageDevicesViewController openManageDevicesViewController() const;
 	NetworkUserViewController openNetworkUserViewController() const;
@@ -38246,6 +38276,7 @@ public:
 	void closeDataLeaderboardViewController(const DataLeaderboardViewController& vc) const;
 	void closeDevicesViewController(const DevicesViewController& vc) const;
 	void closeDnsLookupViewController(const DnsLookupViewController& vc) const;
+	void closeFileEditorViewController(const FileEditorViewController& view) const;
 	void closeLocationsViewController(const LocationsViewController& vc) const;
 	void closeManageDevicesViewController(const ManageDevicesViewController& vc) const;
 	void closePeerViewController(const PeerViewController& vc) const;
@@ -38288,6 +38319,7 @@ public:
 	DnsLookupViewController openDnsLookupViewController() const;
 	ExtenderViewController openExtenderViewController() const;
 	FeedbackViewController openFeedbackViewController() const;
+	FileEditorViewController openFileEditorViewController() const;
 	LocationsViewController openLocationsViewController() const;
 	ManageDevicesViewController openManageDevicesViewController() const;
 	NetworkUserViewController openNetworkUserViewController() const;
@@ -38425,6 +38457,27 @@ public:
 	void close() const;
 	void sendFeedback(const std::string& msg, int64_t star_count) const;
 	void setEmailReason(const std::string& why) const;
+	void start() const;
+	void stop() const;
+};
+
+class FileEditorViewController final : public detail::Handle {
+public:
+	FileEditorViewController() = default;
+	explicit FileEditorViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(FileEditorListener listener) const;
+	void back(bool discard) const;
+	void checkpoint() const;
+	void choose(const std::string& path, const std::string& draft_id) const;
+	void close() const;
+	void edit(const std::string& text, int64_t cursor) const;
+	void export_(bool share) const;
+	void find(const std::string& query, bool advance) const;
+	std::optional<FileEditorSnapshot> getSnapshot() const;
+	void history(bool forward) const;
+	void save(const std::string& choice) const;
+	void search(const std::string& words, bool names_only) const;
+	void show(const std::string& words, const std::string& agent, bool exact) const;
 	void start() const;
 	void stop() const;
 };
@@ -39418,6 +39471,7 @@ public:
 	SidecarFiles() = default;
 	explicit SidecarFiles(uint64_t h) : detail::Handle(h) {}
 	Sub addListener(SidecarFilesListener listener) const;
+	bool attachEditor(const FileEditorViewController& view, FileEditorGuard guard) const;
 	std::string card(const std::string& request_json) const;
 	void discard(const std::string& session_id) const;
 	void draft(const std::string& session_id, const std::string& text) const;
@@ -42781,6 +42835,50 @@ inline void retained_feedback_send_success(void* user_data) {
 }
 inline void oneshot_feedback_send_success(void* user_data) {
 	auto* f = static_cast<FeedbackSendSuccessListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline bool retained_file_editor_guard(void* user_data) {
+	auto* f = static_cast<FileEditorGuard*>(user_data);
+	bool r{};
+	try {
+		r = (*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	return r;
+}
+inline bool oneshot_file_editor_guard(void* user_data) {
+	auto* f = static_cast<FileEditorGuard*>(user_data);
+	bool r{};
+	try {
+		r = (*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+	return r;
+}
+
+inline void retained_file_editor(void* user_data) {
+	auto* f = static_cast<FileEditorListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_file_editor(void* user_data) {
+	auto* f = static_cast<FileEditorListener*>(user_data);
 	try {
 		(*f)();
 	} catch (const std::exception& e) {
@@ -55064,6 +55162,9 @@ inline void DeviceLocal::closeDevicesViewController(const DevicesViewController&
 inline void DeviceLocal::closeDnsLookupViewController(const DnsLookupViewController& vc) const {
 	urnet_device_local_close_dns_lookup_view_controller(handle(), vc.handle());
 }
+inline void DeviceLocal::closeFileEditorViewController(const FileEditorViewController& view) const {
+	urnet_device_local_close_file_editor_view_controller(handle(), view.handle());
+}
 inline void DeviceLocal::closeLocationsViewController(const LocationsViewController& vc) const {
 	urnet_device_local_close_locations_view_controller(handle(), vc.handle());
 }
@@ -55369,6 +55470,10 @@ inline ExtenderViewController DeviceLocal::openExtenderViewController() const {
 }
 inline FeedbackViewController DeviceLocal::openFeedbackViewController() const {
 	FeedbackViewController r(urnet_device_local_open_feedback_view_controller(handle()));
+	return r;
+}
+inline FileEditorViewController DeviceLocal::openFileEditorViewController() const {
+	FileEditorViewController r(urnet_device_local_open_file_editor_view_controller(handle()));
 	return r;
 }
 inline LocationsViewController DeviceLocal::openLocationsViewController() const {
@@ -56019,6 +56124,9 @@ inline void DeviceRemote::closeDevicesViewController(const DevicesViewController
 inline void DeviceRemote::closeDnsLookupViewController(const DnsLookupViewController& vc) const {
 	urnet_device_remote_close_dns_lookup_view_controller(handle(), vc.handle());
 }
+inline void DeviceRemote::closeFileEditorViewController(const FileEditorViewController& view) const {
+	urnet_device_remote_close_file_editor_view_controller(handle(), view.handle());
+}
 inline void DeviceRemote::closeLocationsViewController(const LocationsViewController& vc) const {
 	urnet_device_remote_close_locations_view_controller(handle(), vc.handle());
 }
@@ -56222,6 +56330,10 @@ inline ExtenderViewController DeviceRemote::openExtenderViewController() const {
 }
 inline FeedbackViewController DeviceRemote::openFeedbackViewController() const {
 	FeedbackViewController r(urnet_device_remote_open_feedback_view_controller(handle()));
+	return r;
+}
+inline FileEditorViewController DeviceRemote::openFileEditorViewController() const {
+	FileEditorViewController r(urnet_device_remote_open_file_editor_view_controller(handle()));
 	return r;
 }
 inline LocationsViewController DeviceRemote::openLocationsViewController() const {
@@ -56796,6 +56908,64 @@ inline void FeedbackViewController::start() const {
 }
 inline void FeedbackViewController::stop() const {
 	urnet_feedback_view_controller_stop(handle());
+}
+inline Sub FileEditorViewController::addListener(FileEditorListener listener) const {
+	std::shared_ptr<FileEditorListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<FileEditorListener>(std::move(listener));
+	}
+	Sub r(urnet_file_editor_view_controller_add_listener(handle(), listener_fn ? &detail::retained_file_editor : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void FileEditorViewController::back(bool discard) const {
+	urnet_file_editor_view_controller_back(handle(), discard);
+}
+inline void FileEditorViewController::checkpoint() const {
+	urnet_file_editor_view_controller_checkpoint(handle());
+}
+inline void FileEditorViewController::choose(const std::string& path, const std::string& draft_id) const {
+	urnet_file_editor_view_controller_choose(handle(), path.c_str(), draft_id.c_str());
+}
+inline void FileEditorViewController::close() const {
+	urnet_file_editor_view_controller_close(handle());
+}
+inline void FileEditorViewController::edit(const std::string& text, int64_t cursor) const {
+	urnet_file_editor_view_controller_edit(handle(), text.c_str(), cursor);
+}
+inline void FileEditorViewController::export_(bool share) const {
+	urnet_file_editor_view_controller_export(handle(), share);
+}
+inline void FileEditorViewController::find(const std::string& query, bool advance) const {
+	urnet_file_editor_view_controller_find(handle(), query.c_str(), advance);
+}
+inline std::optional<FileEditorSnapshot> FileEditorViewController::getSnapshot() const {
+	char* r_c = urnet_file_editor_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<FileEditorSnapshot>(r_s->c_str());
+}
+inline void FileEditorViewController::history(bool forward) const {
+	urnet_file_editor_view_controller_history(handle(), forward);
+}
+inline void FileEditorViewController::save(const std::string& choice) const {
+	urnet_file_editor_view_controller_save(handle(), choice.c_str());
+}
+inline void FileEditorViewController::search(const std::string& words, bool names_only) const {
+	urnet_file_editor_view_controller_search(handle(), words.c_str(), names_only);
+}
+inline void FileEditorViewController::show(const std::string& words, const std::string& agent, bool exact) const {
+	urnet_file_editor_view_controller_show(handle(), words.c_str(), agent.c_str(), exact);
+}
+inline void FileEditorViewController::start() const {
+	urnet_file_editor_view_controller_start(handle());
+}
+inline void FileEditorViewController::stop() const {
+	urnet_file_editor_view_controller_stop(handle());
 }
 inline bool InsufficientBalanceNoticeQuietTime::post() const {
 	bool r = urnet_insufficient_balance_notice_quiet_time_post(handle());
@@ -60906,6 +61076,17 @@ inline Sub SidecarFiles::addListener(SidecarFilesListener listener) const {
 	if (listener_fn) {
 		r.retain(listener_fn);
 	}
+	return r;
+}
+inline bool SidecarFiles::attachEditor(const FileEditorViewController& view, FileEditorGuard guard) const {
+	std::shared_ptr<FileEditorGuard> guard_fn;
+	if (guard) {
+		guard_fn = std::make_shared<FileEditorGuard>(std::move(guard));
+	}
+	if (guard_fn) {
+		retain(guard_fn);
+	}
+	bool r = urnet_sidecar_files_attach_editor(handle(), view.handle(), guard_fn ? &detail::retained_file_editor_guard : nullptr, guard_fn.get());
 	return r;
 }
 inline std::string SidecarFiles::card(const std::string& request_json) const {

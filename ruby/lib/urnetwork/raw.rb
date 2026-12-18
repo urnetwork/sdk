@@ -104,6 +104,8 @@ module URnetwork
       callback :urnet_extender_view_controller_cb, [:pointer, :string], :void
       callback :urnet_feedback_send_error_cb, [:pointer, :string], :void
       callback :urnet_feedback_send_success_cb, [:pointer], :void
+      callback :urnet_file_editor_guard_cb, [:pointer], :bool
+      callback :urnet_file_editor_cb, [:pointer], :void
       callback :urnet_filtered_locations_cb, [:pointer, :string, :string], :void
       callback :urnet_find_locations_cb, [:pointer, :string, :string], :void
       callback :urnet_find_provider_carriers_cb, [:pointer, :string, :string], :void
@@ -1134,6 +1136,7 @@ module URnetwork
       attach_function :urnet_device_local_close_data_leaderboard_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_local_close_devices_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_local_close_dns_lookup_view_controller, [:uint64, :uint64], :void, blocking: true
+      attach_function :urnet_device_local_close_file_editor_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_local_close_locations_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_local_close_manage_devices_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_local_close_peer_view_controller, [:uint64, :uint64], :void, blocking: true
@@ -1195,6 +1198,7 @@ module URnetwork
       attach_function :urnet_device_local_open_dns_lookup_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_extender_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_feedback_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_device_local_open_file_editor_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_locations_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_manage_devices_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_network_user_view_controller, [:uint64], :uint64, blocking: true
@@ -1307,6 +1311,7 @@ module URnetwork
       attach_function :urnet_device_remote_close_data_leaderboard_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_remote_close_devices_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_remote_close_dns_lookup_view_controller, [:uint64, :uint64], :void, blocking: true
+      attach_function :urnet_device_remote_close_file_editor_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_remote_close_locations_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_remote_close_manage_devices_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_remote_close_peer_view_controller, [:uint64, :uint64], :void, blocking: true
@@ -1349,6 +1354,7 @@ module URnetwork
       attach_function :urnet_device_remote_open_dns_lookup_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_extender_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_feedback_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_device_remote_open_file_editor_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_locations_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_manage_devices_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_network_user_view_controller, [:uint64], :uint64, blocking: true
@@ -1450,6 +1456,21 @@ module URnetwork
       attach_function :urnet_feedback_view_controller_set_email_reason, [:uint64, :string], :void, blocking: true
       attach_function :urnet_feedback_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_feedback_view_controller_stop, [:uint64], :void, blocking: true
+      attach_function :urnet_file_editor_view_controller_add_listener, [:uint64, :urnet_file_editor_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_file_editor_view_controller_back, [:uint64, :bool], :void, blocking: true
+      attach_function :urnet_file_editor_view_controller_checkpoint, [:uint64], :void, blocking: true
+      attach_function :urnet_file_editor_view_controller_choose, [:uint64, :string, :string], :void, blocking: true
+      attach_function :urnet_file_editor_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_file_editor_view_controller_edit, [:uint64, :string, :int64], :void, blocking: true
+      attach_function :urnet_file_editor_view_controller_export, [:uint64, :bool], :void, blocking: true
+      attach_function :urnet_file_editor_view_controller_find, [:uint64, :string, :bool], :void, blocking: true
+      attach_function :urnet_file_editor_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
+      attach_function :urnet_file_editor_view_controller_history, [:uint64, :bool], :void, blocking: true
+      attach_function :urnet_file_editor_view_controller_save, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_file_editor_view_controller_search, [:uint64, :string, :bool], :void, blocking: true
+      attach_function :urnet_file_editor_view_controller_show, [:uint64, :string, :string, :bool], :void, blocking: true
+      attach_function :urnet_file_editor_view_controller_start, [:uint64], :void, blocking: true
+      attach_function :urnet_file_editor_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_insufficient_balance_notice_quiet_time_post, [:uint64], :bool, blocking: true
       attach_function :urnet_insufficient_balance_notice_quiet_time_remove, [:uint64], :void, blocking: true
       attach_function :urnet_local_auth_state_snapshot_get_account_sign_in_required, [:uint64], :bool, blocking: true
@@ -2106,6 +2127,7 @@ module URnetwork
       attach_function :urnet_sidecar_evs_read_version, [:uint64, :string, :string, :int64, :urnet_sidecar_bytes_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_evs_write, [:uint64, :string, :string, :pointer, :int32, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_files_add_listener, [:uint64, :urnet_sidecar_files_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_files_attach_editor, [:uint64, :uint64, :urnet_file_editor_guard_cb, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_files_card, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_files_discard, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_files_draft, [:uint64, :string, :string, :pointer], :bool, blocking: true

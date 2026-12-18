@@ -1595,6 +1595,27 @@ func (self *cAdapterFeedbackSendSuccessListener) Success() {
 	C.urnet_invoke_feedback_send_success(self.cbSuccess, self.userData)
 }
 
+type cAdapterFileEditorGuard struct {
+	cbVerifyFileMember C.urnet_file_editor_guard_cb
+	userData           unsafe.Pointer
+}
+
+func (self *cAdapterFileEditorGuard) VerifyFileMember() bool {
+	defer cgoGuard("urnet_file_editor_guard_cb")
+	r0_ := C.urnet_invoke_file_editor_guard(self.cbVerifyFileMember, self.userData)
+	return bool(r0_)
+}
+
+type cAdapterFileEditorListener struct {
+	cbOnFileEditorChanged C.urnet_file_editor_cb
+	userData              unsafe.Pointer
+}
+
+func (self *cAdapterFileEditorListener) OnFileEditorChanged() {
+	defer cgoGuard("urnet_file_editor_cb")
+	C.urnet_invoke_file_editor(self.cbOnFileEditorChanged, self.userData)
+}
+
 type cAdapterFilteredLocationsListener struct {
 	cbFilteredLocationsChanged C.urnet_filtered_locations_cb
 	userData                   unsafe.Pointer
@@ -17266,6 +17287,24 @@ func urnet_device_local_close_dns_lookup_view_controller(self C.uint64_t, vc C.u
 	self_.CloseDnsLookupViewController(vc_)
 }
 
+//export urnet_device_local_close_file_editor_view_controller
+func urnet_device_local_close_file_editor_view_controller(self C.uint64_t, view C.uint64_t) {
+	defer cgoGuard("urnet_device_local_close_file_editor_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_close_file_editor_view_controller")
+	if !ok {
+		return
+	}
+	var view_ *sdk.FileEditorViewController
+	if view != 0 {
+		var ok bool
+		view_, ok = resolveHandle[*sdk.FileEditorViewController](uint64(view), "urnet_device_local_close_file_editor_view_controller")
+		if !ok {
+			return
+		}
+	}
+	self_.CloseFileEditorViewController(view_)
+}
+
 //export urnet_device_local_close_locations_view_controller
 func urnet_device_local_close_locations_view_controller(self C.uint64_t, vc C.uint64_t) {
 	defer cgoGuard("urnet_device_local_close_locations_view_controller")
@@ -18103,6 +18142,20 @@ func urnet_device_local_open_feedback_view_controller(self C.uint64_t) C.uint64_
 		return 0
 	}
 	r0 := self_.OpenFeedbackViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_device_local_open_file_editor_view_controller
+func urnet_device_local_open_file_editor_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_device_local_open_file_editor_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_open_file_editor_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenFileEditorViewController()
 	if r0 == nil {
 		return 0
 	}
@@ -19659,6 +19712,24 @@ func urnet_device_remote_close_dns_lookup_view_controller(self C.uint64_t, vc C.
 	self_.CloseDnsLookupViewController(vc_)
 }
 
+//export urnet_device_remote_close_file_editor_view_controller
+func urnet_device_remote_close_file_editor_view_controller(self C.uint64_t, view C.uint64_t) {
+	defer cgoGuard("urnet_device_remote_close_file_editor_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceRemote](uint64(self), "urnet_device_remote_close_file_editor_view_controller")
+	if !ok {
+		return
+	}
+	var view_ *sdk.FileEditorViewController
+	if view != 0 {
+		var ok bool
+		view_, ok = resolveHandle[*sdk.FileEditorViewController](uint64(view), "urnet_device_remote_close_file_editor_view_controller")
+		if !ok {
+			return
+		}
+	}
+	self_.CloseFileEditorViewController(view_)
+}
+
 //export urnet_device_remote_close_locations_view_controller
 func urnet_device_remote_close_locations_view_controller(self C.uint64_t, vc C.uint64_t) {
 	defer cgoGuard("urnet_device_remote_close_locations_view_controller")
@@ -20260,6 +20331,20 @@ func urnet_device_remote_open_feedback_view_controller(self C.uint64_t) C.uint64
 		return 0
 	}
 	r0 := self_.OpenFeedbackViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_device_remote_open_file_editor_view_controller
+func urnet_device_remote_open_file_editor_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_device_remote_open_file_editor_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceRemote](uint64(self), "urnet_device_remote_open_file_editor_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenFileEditorViewController()
 	if r0 == nil {
 		return 0
 	}
@@ -21795,6 +21880,165 @@ func urnet_feedback_view_controller_start(self C.uint64_t) {
 func urnet_feedback_view_controller_stop(self C.uint64_t) {
 	defer cgoGuard("urnet_feedback_view_controller_stop")
 	self_, ok := resolveHandle[*sdk.FeedbackViewController](uint64(self), "urnet_feedback_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_file_editor_view_controller_add_listener
+func urnet_file_editor_view_controller_add_listener(self C.uint64_t, listener_on_file_editor_changed C.urnet_file_editor_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_file_editor_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.FileEditorViewController](uint64(self), "urnet_file_editor_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.FileEditorListener
+	if listener_on_file_editor_changed != nil {
+		listener_ = &cAdapterFileEditorListener{cbOnFileEditorChanged: listener_on_file_editor_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_file_editor_view_controller_back
+func urnet_file_editor_view_controller_back(self C.uint64_t, discard C.bool) {
+	defer cgoGuard("urnet_file_editor_view_controller_back")
+	self_, ok := resolveHandle[*sdk.FileEditorViewController](uint64(self), "urnet_file_editor_view_controller_back")
+	if !ok {
+		return
+	}
+	self_.Back(bool(discard))
+}
+
+//export urnet_file_editor_view_controller_checkpoint
+func urnet_file_editor_view_controller_checkpoint(self C.uint64_t) {
+	defer cgoGuard("urnet_file_editor_view_controller_checkpoint")
+	self_, ok := resolveHandle[*sdk.FileEditorViewController](uint64(self), "urnet_file_editor_view_controller_checkpoint")
+	if !ok {
+		return
+	}
+	self_.Checkpoint()
+}
+
+//export urnet_file_editor_view_controller_choose
+func urnet_file_editor_view_controller_choose(self C.uint64_t, path *C.char, draftId *C.char) {
+	defer cgoGuard("urnet_file_editor_view_controller_choose")
+	self_, ok := resolveHandle[*sdk.FileEditorViewController](uint64(self), "urnet_file_editor_view_controller_choose")
+	if !ok {
+		return
+	}
+	self_.Choose(goString(path), goString(draftId))
+}
+
+//export urnet_file_editor_view_controller_close
+func urnet_file_editor_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_file_editor_view_controller_close")
+	self_, ok := resolveHandle[*sdk.FileEditorViewController](uint64(self), "urnet_file_editor_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_file_editor_view_controller_edit
+func urnet_file_editor_view_controller_edit(self C.uint64_t, text *C.char, cursor C.int64_t) {
+	defer cgoGuard("urnet_file_editor_view_controller_edit")
+	self_, ok := resolveHandle[*sdk.FileEditorViewController](uint64(self), "urnet_file_editor_view_controller_edit")
+	if !ok {
+		return
+	}
+	self_.Edit(goString(text), int(int64(cursor)))
+}
+
+//export urnet_file_editor_view_controller_export
+func urnet_file_editor_view_controller_export(self C.uint64_t, share C.bool) {
+	defer cgoGuard("urnet_file_editor_view_controller_export")
+	self_, ok := resolveHandle[*sdk.FileEditorViewController](uint64(self), "urnet_file_editor_view_controller_export")
+	if !ok {
+		return
+	}
+	self_.Export(bool(share))
+}
+
+//export urnet_file_editor_view_controller_find
+func urnet_file_editor_view_controller_find(self C.uint64_t, query *C.char, advance C.bool) {
+	defer cgoGuard("urnet_file_editor_view_controller_find")
+	self_, ok := resolveHandle[*sdk.FileEditorViewController](uint64(self), "urnet_file_editor_view_controller_find")
+	if !ok {
+		return
+	}
+	self_.Find(goString(query), bool(advance))
+}
+
+//export urnet_file_editor_view_controller_get_snapshot
+func urnet_file_editor_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_file_editor_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.FileEditorViewController](uint64(self), "urnet_file_editor_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_file_editor_view_controller_get_snapshot")
+}
+
+//export urnet_file_editor_view_controller_history
+func urnet_file_editor_view_controller_history(self C.uint64_t, forward C.bool) {
+	defer cgoGuard("urnet_file_editor_view_controller_history")
+	self_, ok := resolveHandle[*sdk.FileEditorViewController](uint64(self), "urnet_file_editor_view_controller_history")
+	if !ok {
+		return
+	}
+	self_.History(bool(forward))
+}
+
+//export urnet_file_editor_view_controller_save
+func urnet_file_editor_view_controller_save(self C.uint64_t, choice *C.char) {
+	defer cgoGuard("urnet_file_editor_view_controller_save")
+	self_, ok := resolveHandle[*sdk.FileEditorViewController](uint64(self), "urnet_file_editor_view_controller_save")
+	if !ok {
+		return
+	}
+	self_.Save(goString(choice))
+}
+
+//export urnet_file_editor_view_controller_search
+func urnet_file_editor_view_controller_search(self C.uint64_t, words *C.char, namesOnly C.bool) {
+	defer cgoGuard("urnet_file_editor_view_controller_search")
+	self_, ok := resolveHandle[*sdk.FileEditorViewController](uint64(self), "urnet_file_editor_view_controller_search")
+	if !ok {
+		return
+	}
+	self_.Search(goString(words), bool(namesOnly))
+}
+
+//export urnet_file_editor_view_controller_show
+func urnet_file_editor_view_controller_show(self C.uint64_t, words *C.char, agent *C.char, exact C.bool) {
+	defer cgoGuard("urnet_file_editor_view_controller_show")
+	self_, ok := resolveHandle[*sdk.FileEditorViewController](uint64(self), "urnet_file_editor_view_controller_show")
+	if !ok {
+		return
+	}
+	self_.Show(goString(words), goString(agent), bool(exact))
+}
+
+//export urnet_file_editor_view_controller_start
+func urnet_file_editor_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_file_editor_view_controller_start")
+	self_, ok := resolveHandle[*sdk.FileEditorViewController](uint64(self), "urnet_file_editor_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_file_editor_view_controller_stop
+func urnet_file_editor_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_file_editor_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.FileEditorViewController](uint64(self), "urnet_file_editor_view_controller_stop")
 	if !ok {
 		return
 	}
@@ -33159,6 +33403,29 @@ func urnet_sidecar_files_add_listener(self C.uint64_t, listener_on_file_event C.
 	}
 	r0 := self_.AddListener(listener_)
 	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_files_attach_editor
+func urnet_sidecar_files_attach_editor(self C.uint64_t, view C.uint64_t, guard_verify_file_member C.urnet_file_editor_guard_cb, guard_user_data unsafe.Pointer) C.bool {
+	defer cgoGuard("urnet_sidecar_files_attach_editor")
+	self_, ok := resolveHandle[*sdk.SidecarFiles](uint64(self), "urnet_sidecar_files_attach_editor")
+	if !ok {
+		return C.bool(false)
+	}
+	var view_ *sdk.FileEditorViewController
+	if view != 0 {
+		var ok bool
+		view_, ok = resolveHandle[*sdk.FileEditorViewController](uint64(view), "urnet_sidecar_files_attach_editor")
+		if !ok {
+			return C.bool(false)
+		}
+	}
+	var guard_ sdk.FileEditorGuard
+	if guard_verify_file_member != nil {
+		guard_ = &cAdapterFileEditorGuard{cbVerifyFileMember: guard_verify_file_member, userData: guard_user_data}
+	}
+	r0 := self_.AttachEditor(view_, guard_)
+	return C.bool(r0)
 }
 
 //export urnet_sidecar_files_card

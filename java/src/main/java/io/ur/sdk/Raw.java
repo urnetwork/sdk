@@ -105,6 +105,8 @@ public interface Raw extends Library {
   interface urnet_extender_view_controller_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_feedback_send_error_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_feedback_send_success_cb extends Callback { void invoke(Pointer a0); }
+  interface urnet_file_editor_guard_cb extends Callback { byte invoke(Pointer a0); }
+  interface urnet_file_editor_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_filtered_locations_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_find_locations_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_find_provider_carriers_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
@@ -1135,6 +1137,7 @@ public interface Raw extends Library {
   void urnet_device_local_close_data_leaderboard_view_controller(long a0, long a1);
   void urnet_device_local_close_devices_view_controller(long a0, long a1);
   void urnet_device_local_close_dns_lookup_view_controller(long a0, long a1);
+  void urnet_device_local_close_file_editor_view_controller(long a0, long a1);
   void urnet_device_local_close_locations_view_controller(long a0, long a1);
   void urnet_device_local_close_manage_devices_view_controller(long a0, long a1);
   void urnet_device_local_close_peer_view_controller(long a0, long a1);
@@ -1196,6 +1199,7 @@ public interface Raw extends Library {
   long urnet_device_local_open_dns_lookup_view_controller(long a0);
   long urnet_device_local_open_extender_view_controller(long a0);
   long urnet_device_local_open_feedback_view_controller(long a0);
+  long urnet_device_local_open_file_editor_view_controller(long a0);
   long urnet_device_local_open_locations_view_controller(long a0);
   long urnet_device_local_open_manage_devices_view_controller(long a0);
   long urnet_device_local_open_network_user_view_controller(long a0);
@@ -1308,6 +1312,7 @@ public interface Raw extends Library {
   void urnet_device_remote_close_data_leaderboard_view_controller(long a0, long a1);
   void urnet_device_remote_close_devices_view_controller(long a0, long a1);
   void urnet_device_remote_close_dns_lookup_view_controller(long a0, long a1);
+  void urnet_device_remote_close_file_editor_view_controller(long a0, long a1);
   void urnet_device_remote_close_locations_view_controller(long a0, long a1);
   void urnet_device_remote_close_manage_devices_view_controller(long a0, long a1);
   void urnet_device_remote_close_peer_view_controller(long a0, long a1);
@@ -1350,6 +1355,7 @@ public interface Raw extends Library {
   long urnet_device_remote_open_dns_lookup_view_controller(long a0);
   long urnet_device_remote_open_extender_view_controller(long a0);
   long urnet_device_remote_open_feedback_view_controller(long a0);
+  long urnet_device_remote_open_file_editor_view_controller(long a0);
   long urnet_device_remote_open_locations_view_controller(long a0);
   long urnet_device_remote_open_manage_devices_view_controller(long a0);
   long urnet_device_remote_open_network_user_view_controller(long a0);
@@ -1451,6 +1457,21 @@ public interface Raw extends Library {
   void urnet_feedback_view_controller_set_email_reason(long a0, String a1);
   void urnet_feedback_view_controller_start(long a0);
   void urnet_feedback_view_controller_stop(long a0);
+  long urnet_file_editor_view_controller_add_listener(long a0, urnet_file_editor_cb a1, Pointer a2);
+  void urnet_file_editor_view_controller_back(long a0, byte a1);
+  void urnet_file_editor_view_controller_checkpoint(long a0);
+  void urnet_file_editor_view_controller_choose(long a0, String a1, String a2);
+  void urnet_file_editor_view_controller_close(long a0);
+  void urnet_file_editor_view_controller_edit(long a0, String a1, long a2);
+  void urnet_file_editor_view_controller_export(long a0, byte a1);
+  void urnet_file_editor_view_controller_find(long a0, String a1, byte a2);
+  Pointer urnet_file_editor_view_controller_get_snapshot(long a0);
+  void urnet_file_editor_view_controller_history(long a0, byte a1);
+  void urnet_file_editor_view_controller_save(long a0, String a1);
+  void urnet_file_editor_view_controller_search(long a0, String a1, byte a2);
+  void urnet_file_editor_view_controller_show(long a0, String a1, String a2, byte a3);
+  void urnet_file_editor_view_controller_start(long a0);
+  void urnet_file_editor_view_controller_stop(long a0);
   byte urnet_insufficient_balance_notice_quiet_time_post(long a0);
   void urnet_insufficient_balance_notice_quiet_time_remove(long a0);
   byte urnet_local_auth_state_snapshot_get_account_sign_in_required(long a0);
@@ -2107,6 +2128,7 @@ public interface Raw extends Library {
   void urnet_sidecar_evs_read_version(long a0, String a1, String a2, long a3, urnet_sidecar_bytes_cb a4, Pointer a5);
   void urnet_sidecar_evs_write(long a0, String a1, String a2, Pointer a3, int a4, String a5, urnet_sidecar_result_cb a6, Pointer a7);
   long urnet_sidecar_files_add_listener(long a0, urnet_sidecar_files_cb a1, Pointer a2);
+  byte urnet_sidecar_files_attach_editor(long a0, long a1, urnet_file_editor_guard_cb a2, Pointer a3);
   Pointer urnet_sidecar_files_card(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_files_discard(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_files_draft(long a0, String a1, String a2, PointerByReference a3);

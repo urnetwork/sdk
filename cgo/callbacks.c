@@ -715,6 +715,20 @@ void urnet_invoke_feedback_send_success(urnet_feedback_send_success_cb cb, void*
 	cb(user_data);
 }
 
+bool urnet_invoke_file_editor_guard(urnet_file_editor_guard_cb cb, void* user_data) {
+	if (cb == 0) {
+		return 0;
+	}
+	return cb(user_data);
+}
+
+void urnet_invoke_file_editor(urnet_file_editor_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_filtered_locations(urnet_filtered_locations_cb cb, void* user_data, const char* locations_json, const char* state) {
 	if (cb == 0) {
 		return;

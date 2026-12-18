@@ -1635,6 +1635,10 @@ typedef void (*urnet_extender_view_controller_cb)(void* user_data, const char* s
 typedef void (*urnet_feedback_send_error_cb)(void* user_data, const char* p0);
 /* FeedbackSendSuccessListener */
 typedef void (*urnet_feedback_send_success_cb)(void* user_data);
+/* FileEditorGuard */
+typedef bool (*urnet_file_editor_guard_cb)(void* user_data);
+/* FileEditorListener */
+typedef void (*urnet_file_editor_cb)(void* user_data);
 /* FilteredLocationsListener */
 typedef void (*urnet_filtered_locations_cb)(void* user_data, const char* locations_json, const char* state);
 /* FindLocationsCallback */
@@ -2976,6 +2980,7 @@ void urnet_device_local_close_crypto_invoice_view_controller(uint64_t self, uint
 void urnet_device_local_close_data_leaderboard_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_devices_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_dns_lookup_view_controller(uint64_t self, uint64_t vc);
+void urnet_device_local_close_file_editor_view_controller(uint64_t self, uint64_t view);
 void urnet_device_local_close_locations_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_manage_devices_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_peer_view_controller(uint64_t self, uint64_t vc);
@@ -3037,6 +3042,7 @@ uint64_t urnet_device_local_open_devices_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_dns_lookup_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_extender_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_feedback_view_controller(uint64_t self);
+uint64_t urnet_device_local_open_file_editor_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_locations_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_manage_devices_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_network_user_view_controller(uint64_t self);
@@ -3161,6 +3167,7 @@ void urnet_device_remote_close_crypto_invoice_view_controller(uint64_t self, uin
 void urnet_device_remote_close_data_leaderboard_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_devices_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_dns_lookup_view_controller(uint64_t self, uint64_t vc);
+void urnet_device_remote_close_file_editor_view_controller(uint64_t self, uint64_t view);
 void urnet_device_remote_close_locations_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_manage_devices_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_peer_view_controller(uint64_t self, uint64_t vc);
@@ -3203,6 +3210,7 @@ uint64_t urnet_device_remote_open_devices_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_dns_lookup_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_extender_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_feedback_view_controller(uint64_t self);
+uint64_t urnet_device_remote_open_file_editor_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_locations_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_manage_devices_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_network_user_view_controller(uint64_t self);
@@ -3322,6 +3330,24 @@ void urnet_feedback_view_controller_send_feedback(uint64_t self, const char* msg
 void urnet_feedback_view_controller_set_email_reason(uint64_t self, const char* why);
 void urnet_feedback_view_controller_start(uint64_t self);
 void urnet_feedback_view_controller_stop(uint64_t self);
+
+/* ----- FileEditorViewController ----- */
+
+uint64_t urnet_file_editor_view_controller_add_listener(uint64_t self, urnet_file_editor_cb listener_on_file_editor_changed, void* listener_user_data);
+void urnet_file_editor_view_controller_back(uint64_t self, bool discard);
+void urnet_file_editor_view_controller_checkpoint(uint64_t self);
+void urnet_file_editor_view_controller_choose(uint64_t self, const char* path, const char* draft_id);
+void urnet_file_editor_view_controller_close(uint64_t self);
+void urnet_file_editor_view_controller_edit(uint64_t self, const char* text, int64_t cursor);
+void urnet_file_editor_view_controller_export(uint64_t self, bool share);
+void urnet_file_editor_view_controller_find(uint64_t self, const char* query, bool advance);
+char* urnet_file_editor_view_controller_get_snapshot(uint64_t self);
+void urnet_file_editor_view_controller_history(uint64_t self, bool forward);
+void urnet_file_editor_view_controller_save(uint64_t self, const char* choice);
+void urnet_file_editor_view_controller_search(uint64_t self, const char* words, bool names_only);
+void urnet_file_editor_view_controller_show(uint64_t self, const char* words, const char* agent, bool exact);
+void urnet_file_editor_view_controller_start(uint64_t self);
+void urnet_file_editor_view_controller_stop(uint64_t self);
 
 /* ----- InsufficientBalanceNoticeQuietTime ----- */
 
@@ -4139,6 +4165,7 @@ void urnet_sidecar_evs_write(uint64_t self, const char* repo_id, const char* pat
 /* ----- SidecarFiles ----- */
 
 uint64_t urnet_sidecar_files_add_listener(uint64_t self, urnet_sidecar_files_cb listener_on_file_event, void* listener_user_data);
+bool urnet_sidecar_files_attach_editor(uint64_t self, uint64_t view, urnet_file_editor_guard_cb guard_verify_file_member, void* guard_user_data);
 char* urnet_sidecar_files_card(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_files_discard(uint64_t self, const char* session_id, char** out_error);
 bool urnet_sidecar_files_draft(uint64_t self, const char* session_id, const char* text, char** out_error);
@@ -7016,6 +7043,11 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* FeedbackSendUses (json):
  *   personal: boolean
  *   business: boolean
+ */
+
+/* FileEditorSnapshot (json):
+ *   Version: number
+ *   Json: string
  */
 
 /* FilteredLocations (json):
