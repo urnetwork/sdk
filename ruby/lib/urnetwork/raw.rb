@@ -2215,6 +2215,7 @@ module URnetwork
       attach_function :urnet_sidecar_pairings_unpair, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_plans_accept_grok_notice, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_plans_add_listener, [:uint64, :urnet_sidecar_plans_plan_limit_cb, :urnet_sidecar_plans_plans_changed_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_plans_cancel_sign_in, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_plans_connect, [:uint64, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_plans_disconnect, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_plans_gateway_warning, [:uint64, :string, :string], :pointer, blocking: true
