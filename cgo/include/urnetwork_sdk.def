@@ -1711,7 +1711,9 @@ EXPORTS
 	urnet_post_quantum_identity_view_controller_provider_identities_changed
 	urnet_post_quantum_identity_view_controller_start
 	urnet_post_quantum_identity_view_controller_stop
+	urnet_presence_creation_from_web_authn
 	urnet_presence_evidence_from_web_authn_assertion
+	urnet_presence_registration_origin_allowed
 	urnet_pro_ending_banner_shows
 	urnet_pro_ending_notification_due
 	urnet_pro_features_notice_tracker_dismiss
@@ -2034,6 +2036,8 @@ EXPORTS
 	urnet_sidecar_evs_read_head
 	urnet_sidecar_evs_read_version
 	urnet_sidecar_evs_write
+	urnet_sidecar_files
+	urnet_sidecar_files_find
 	urnet_sidecar_get_approvals
 	urnet_sidecar_get_auth_features
 	urnet_sidecar_get_carried_config_records
@@ -2214,6 +2218,8 @@ EXPORTS
 	urnet_sidecar_redactions_preview
 	urnet_sidecar_redactions_redact
 	urnet_sidecar_redactions_saved_secrets
+	urnet_sidecar_register_presence_key
+	urnet_sidecar_registered_presence_key_ids
 	urnet_sidecar_remote_harnesses
 	urnet_sidecar_remote_harnesses_add_listener
 	urnet_sidecar_remote_harnesses_attach

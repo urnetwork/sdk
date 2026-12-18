@@ -1898,6 +1898,27 @@ void urnet_invoke_sidecar_pairing_list(urnet_sidecar_pairing_list_cb cb, void* u
 	cb(user_data, result_json, err_param);
 }
 
+char* urnet_invoke_sidecar_presence_registration_create_credential(urnet_sidecar_presence_registration_create_credential_cb cb, void* user_data, const uint8_t* challenge, int32_t challenge_len, const uint8_t* user_handle, int32_t user_handle_len) {
+	if (cb == 0) {
+		return 0;
+	}
+	return cb(user_data, challenge, challenge_len, user_handle, user_handle_len);
+}
+
+bool urnet_invoke_sidecar_presence_registration_current(urnet_sidecar_presence_registration_current_cb cb, void* user_data) {
+	if (cb == 0) {
+		return 0;
+	}
+	return cb(user_data);
+}
+
+char* urnet_invoke_sidecar_presence_registration_prove_credential(urnet_sidecar_presence_registration_prove_credential_cb cb, void* user_data, const uint8_t* key_id, int32_t key_id_len, const char* message_base64) {
+	if (cb == 0) {
+		return 0;
+	}
+	return cb(user_data, key_id, key_id_len, message_base64);
+}
+
 char* urnet_invoke_sidecar_presence_signer_get_attestation(urnet_sidecar_presence_signer_get_attestation_cb cb, void* user_data) {
 	if (cb == 0) {
 		return 0;

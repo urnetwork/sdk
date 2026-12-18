@@ -1572,6 +1572,7 @@ class SidecarDirectory;
 class SidecarDiscovery;
 class SidecarEnclaves;
 class SidecarEvs;
+class SidecarFiles;
 class SidecarHarness;
 class SidecarHarnessWork;
 class SidecarHumanInputViewController;
@@ -6710,6 +6711,7 @@ struct SidecarPrivacyPreview {
 	int64_t PlaceCount{};
 	int64_t RunCount{};
 	int64_t ExportCount{};
+	std::optional<StringList> FileRepositories;
 	bool Complete{};
 	bool Standalone{};
 	bool Sample{};
@@ -6747,6 +6749,8 @@ struct SidecarPrivacySnapshot {
 	bool ListUnavailable{};
 	bool SavedUnavailable{};
 	bool RewritePending{};
+	bool RescanPending{};
+	bool TeamDeliveryPending{};
 	int64_t Questions{};
 	std::string Run{};
 	std::optional<SidecarPrivacyRowList> Entries;
@@ -30245,6 +30249,9 @@ inline void to_json(nlohmann::json& j, const SidecarPrivacyPreview& v) {
 	j["PlaceCount"] = v.PlaceCount;
 	j["RunCount"] = v.RunCount;
 	j["ExportCount"] = v.ExportCount;
+	if (v.FileRepositories) {
+		j["FileRepositories"] = *v.FileRepositories;
+	}
 	j["Complete"] = v.Complete;
 	j["Standalone"] = v.Standalone;
 	j["Sample"] = v.Sample;
@@ -30268,6 +30275,11 @@ inline void from_json(const nlohmann::json& j, SidecarPrivacyPreview& v) {
 	}
 	if (auto it = j.find("ExportCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ExportCount);
+	}
+	if (auto it = j.find("FileRepositories"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.FileRepositories = std::move(tmp);
 	}
 	if (auto it = j.find("Complete"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Complete);
@@ -30390,6 +30402,8 @@ inline void to_json(nlohmann::json& j, const SidecarPrivacySnapshot& v) {
 	j["ListUnavailable"] = v.ListUnavailable;
 	j["SavedUnavailable"] = v.SavedUnavailable;
 	j["RewritePending"] = v.RewritePending;
+	j["RescanPending"] = v.RescanPending;
+	j["TeamDeliveryPending"] = v.TeamDeliveryPending;
 	j["Questions"] = v.Questions;
 	j["Run"] = v.Run;
 	if (v.Entries) {
@@ -30423,6 +30437,12 @@ inline void from_json(const nlohmann::json& j, SidecarPrivacySnapshot& v) {
 	}
 	if (auto it = j.find("RewritePending"); it != j.end() && !it->is_null()) {
 		it->get_to(v.RewritePending);
+	}
+	if (auto it = j.find("RescanPending"); it != j.end() && !it->is_null()) {
+		it->get_to(v.RescanPending);
+	}
+	if (auto it = j.find("TeamDeliveryPending"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TeamDeliveryPending);
 	}
 	if (auto it = j.find("Questions"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Questions);
@@ -37437,6 +37457,11 @@ using SidecarOneTimeCodesCallback = std::function<void(std::optional<SidecarOneT
 using SidecarOtherDeviceInvalidationListener = std::function<void()>;
 using SidecarPairingCallback = std::function<void(std::optional<SidecarPairing> result, std::optional<std::string> err_param)>;
 using SidecarPairingListCallback = std::function<void(std::optional<SidecarPairingList> result, std::optional<std::string> err_param)>;
+struct SidecarPresenceRegistration {
+	std::function<std::string(const uint8_t* challenge, int32_t challenge_len, const uint8_t* user_handle, int32_t user_handle_len)> create_credential;
+	std::function<bool()> current;
+	std::function<std::string(const uint8_t* key_id, int32_t key_id_len, std::string message_base64)> prove_credential;
+};
 struct SidecarPresenceSigner {
 	std::function<std::string()> get_attestation;
 	std::function<std::string(std::string message_base64)> sign_with_presence;
@@ -39668,6 +39693,7 @@ public:
 	std::string enclaveBash(const std::string& enclave, const std::string& command) const;
 	SidecarEnclaves enclaves() const;
 	void enrollWithDevice(const Device& device, SidecarResultCallback callback) const;
+	SidecarFiles files() const;
 	SidecarApprovals getApprovals() const;
 	std::optional<SidecarAuthFeatures> getAuthFeatures() const;
 	std::optional<SidecarCarriedConfigRecordList> getCarriedConfigRecords() const;
@@ -39697,6 +39723,8 @@ public:
 	SidecarPrograms programs() const;
 	void recoverWithCode(const uint8_t* words, int32_t words_len, SidecarRecoveryResultCallback callback) const;
 	SidecarRedactions redactions() const;
+	void registerPresenceKey(const std::string& network_id, const std::string& member_id, int64_t generation, const std::string& origin, bool confirmed, SidecarPresenceRegistration host) const;
+	std::optional<StringList> registeredPresenceKeyIds(const std::string& network_id, const std::string& member_id, int64_t generation) const;
 	SidecarRemoteHarnesses remoteHarnesses() const;
 	void removeNetworkDisclosure(const std::string& id) const;
 	void runWindow(const std::string& kind, int64_t budget_millis, SidecarResultCallback callback) const;
@@ -39874,6 +39902,13 @@ public:
 	void readHead(const std::string& repo_id, const std::string& path, SidecarBytesCallback callback) const;
 	void readVersion(const std::string& repo_id, const std::string& path, int64_t version, SidecarBytesCallback callback) const;
 	void write(const std::string& repo_id, const std::string& path, const uint8_t* data, int32_t data_len, const std::string& versioning, SidecarResultCallback callback) const;
+};
+
+class SidecarFiles final : public detail::Handle {
+public:
+	SidecarFiles() = default;
+	explicit SidecarFiles(uint64_t h) : detail::Handle(h) {}
+	std::string find(const std::string& request_json) const;
 };
 
 class SidecarHarness final : public detail::Handle {
@@ -47846,6 +47881,46 @@ inline void oneshot_sidecar_pairing_list(void* user_data, const char* result_jso
 	} catch (...) {
 	}
 	delete f;
+}
+
+inline char* retained_sidecar_presence_registration_create_credential(void* user_data, const uint8_t* challenge, int32_t challenge_len, const uint8_t* user_handle, int32_t user_handle_len) {
+	auto* f = static_cast<SidecarPresenceRegistration*>(user_data);
+	std::string r{};
+	try {
+		if (f->create_credential) {
+			r = f->create_credential(challenge, challenge_len, user_handle, user_handle_len);
+		}
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	return dupCString(r);
+}
+inline bool retained_sidecar_presence_registration_current(void* user_data) {
+	auto* f = static_cast<SidecarPresenceRegistration*>(user_data);
+	bool r{};
+	try {
+		if (f->current) {
+			r = f->current();
+		}
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	return r;
+}
+inline char* retained_sidecar_presence_registration_prove_credential(void* user_data, const uint8_t* key_id, int32_t key_id_len, const char* message_base64) {
+	auto* f = static_cast<SidecarPresenceRegistration*>(user_data);
+	std::string r{};
+	try {
+		if (f->prove_credential) {
+			r = f->prove_credential(key_id, key_id_len, std::string(message_base64 ? message_base64 : ""));
+		}
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	return dupCString(r);
 }
 
 inline char* retained_sidecar_presence_signer_get_attestation(void* user_data) {
@@ -60513,6 +60588,10 @@ inline void Sidecar::enrollWithDevice(const Device& device, SidecarResultCallbac
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_enroll_with_device(handle(), device.handle(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
+inline SidecarFiles Sidecar::files() const {
+	SidecarFiles r(urnet_sidecar_files(handle()));
+	return r;
+}
 inline SidecarApprovals Sidecar::getApprovals() const {
 	SidecarApprovals r(urnet_sidecar_get_approvals(handle()));
 	return r;
@@ -60687,6 +60766,35 @@ inline void Sidecar::recoverWithCode(const uint8_t* words, int32_t words_len, Si
 inline SidecarRedactions Sidecar::redactions() const {
 	SidecarRedactions r(urnet_sidecar_redactions(handle()));
 	return r;
+}
+inline void Sidecar::registerPresenceKey(const std::string& network_id, const std::string& member_id, int64_t generation, const std::string& origin, bool confirmed, SidecarPresenceRegistration host) const {
+	std::shared_ptr<SidecarPresenceRegistration> host_fn;
+	if ((static_cast<bool>(host.create_credential) || static_cast<bool>(host.current) || static_cast<bool>(host.prove_credential))) {
+		host_fn = std::make_shared<SidecarPresenceRegistration>(std::move(host));
+	}
+	if (host_fn) {
+		retain(host_fn);
+	}
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_register_presence_key(handle(), network_id.c_str(), member_id.c_str(), generation, origin.c_str(), confirmed, host_fn ? &detail::retained_sidecar_presence_registration_create_credential : nullptr, host_fn ? &detail::retained_sidecar_presence_registration_current : nullptr, host_fn ? &detail::retained_sidecar_presence_registration_prove_credential : nullptr, host_fn.get(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_register_presence_key failed");
+	}
+}
+inline std::optional<StringList> Sidecar::registeredPresenceKeyIds(const std::string& network_id, const std::string& member_id, int64_t generation) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_registered_presence_key_ids(handle(), network_id.c_str(), member_id.c_str(), generation, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<StringList>(r_s->c_str());
 }
 inline SidecarRemoteHarnesses Sidecar::remoteHarnesses() const {
 	SidecarRemoteHarnesses r(urnet_sidecar_remote_harnesses(handle()));
@@ -61449,6 +61557,14 @@ inline void SidecarEvs::readVersion(const std::string& repo_id, const std::strin
 inline void SidecarEvs::write(const std::string& repo_id, const std::string& path, const uint8_t* data, int32_t data_len, const std::string& versioning, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_evs_write(handle(), repo_id.c_str(), path.c_str(), data, data_len, versioning.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline std::string SidecarFiles::find(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_files_find(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
 }
 inline void SidecarHarness::abort(const std::string& agent_id) const {
 	urnet_sidecar_harness_abort(handle(), agent_id.c_str());
@@ -66355,9 +66471,17 @@ inline int64_t pointsToNanoPoints(double points) {
 	int64_t r = urnet_points_to_nano_points(points);
 	return r;
 }
+inline std::string presenceCreationFromWebAuthn(const uint8_t* key_id, int32_t key_id_len, const uint8_t* client_data_json, int32_t client_data_json_len, const uint8_t* attestation_object, int32_t attestation_object_len) {
+	char* r_c = urnet_presence_creation_from_web_authn(key_id, key_id_len, client_data_json, client_data_json_len, attestation_object, attestation_object_len);
+	return detail::takeString(r_c);
+}
 inline std::string presenceEvidenceFromWebAuthnAssertion(const std::string& key_id_base64, const std::string& authenticator_data_base64, const std::string& client_data_json_base64, const std::string& signature_base64) {
 	char* r_c = urnet_presence_evidence_from_web_authn_assertion(key_id_base64.c_str(), authenticator_data_base64.c_str(), client_data_json_base64.c_str(), signature_base64.c_str());
 	return detail::takeString(r_c);
+}
+inline bool presenceRegistrationOriginAllowed(const std::string& origin) {
+	bool r = urnet_presence_registration_origin_allowed(origin.c_str());
+	return r;
 }
 inline bool proEndingBannerShows(const std::optional<ProEndingStatus>& ending, bool crypto_term_notice_on_screen, int64_t now_millis) {
 	std::string ending_json;

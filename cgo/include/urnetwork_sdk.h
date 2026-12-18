@@ -1965,6 +1965,10 @@ typedef void (*urnet_sidecar_other_device_invalidation_cb)(void* user_data);
 typedef void (*urnet_sidecar_pairing_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarPairingListCallback */
 typedef void (*urnet_sidecar_pairing_list_cb)(void* user_data, const char* result_json, const char* err_param);
+/* SidecarPresenceRegistration */
+typedef char* (*urnet_sidecar_presence_registration_create_credential_cb)(void* user_data, const uint8_t* challenge, int32_t challenge_len, const uint8_t* user_handle, int32_t user_handle_len);
+typedef bool (*urnet_sidecar_presence_registration_current_cb)(void* user_data);
+typedef char* (*urnet_sidecar_presence_registration_prove_credential_cb)(void* user_data, const uint8_t* key_id, int32_t key_id_len, const char* message_base64);
 /* SidecarPresenceSigner */
 typedef char* (*urnet_sidecar_presence_signer_get_attestation_cb)(void* user_data);
 typedef char* (*urnet_sidecar_presence_signer_sign_with_presence_cb)(void* user_data, const char* message_base64);
@@ -3975,6 +3979,7 @@ char* urnet_sidecar_disclosures(uint64_t self, char** out_error);
 char* urnet_sidecar_enclave_bash(uint64_t self, const char* enclave, const char* command, char** out_error);
 uint64_t urnet_sidecar_enclaves(uint64_t self);
 void urnet_sidecar_enroll_with_device(uint64_t self, uint64_t device, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+uint64_t urnet_sidecar_files(uint64_t self);
 uint64_t urnet_sidecar_get_approvals(uint64_t self);
 char* urnet_sidecar_get_auth_features(uint64_t self, char** out_error);
 char* urnet_sidecar_get_carried_config_records(uint64_t self, char** out_error);
@@ -4004,6 +4009,8 @@ uint64_t urnet_sidecar_open_ssh(uint64_t self, const char* host, const char* use
 uint64_t urnet_sidecar_programs(uint64_t self);
 void urnet_sidecar_recover_with_code(uint64_t self, const uint8_t* words, int32_t words_len, urnet_sidecar_recovery_result_cb callback_result, void* callback_user_data);
 uint64_t urnet_sidecar_redactions(uint64_t self);
+bool urnet_sidecar_register_presence_key(uint64_t self, const char* network_id, const char* member_id, int64_t generation, const char* origin, bool confirmed, urnet_sidecar_presence_registration_create_credential_cb host_create_credential, urnet_sidecar_presence_registration_current_cb host_current, urnet_sidecar_presence_registration_prove_credential_cb host_prove_credential, void* host_user_data, char** out_error);
+char* urnet_sidecar_registered_presence_key_ids(uint64_t self, const char* network_id, const char* member_id, int64_t generation, char** out_error);
 uint64_t urnet_sidecar_remote_harnesses(uint64_t self);
 bool urnet_sidecar_remove_network_disclosure(uint64_t self, const char* id, char** out_error);
 void urnet_sidecar_run_window(uint64_t self, const char* kind, int64_t budget_millis, urnet_sidecar_result_cb callback_result, void* callback_user_data);
@@ -4145,6 +4152,10 @@ void urnet_sidecar_evs_history(uint64_t self, const char* repo_id, const char* p
 void urnet_sidecar_evs_read_head(uint64_t self, const char* repo_id, const char* path, urnet_sidecar_bytes_cb callback_result, void* callback_user_data);
 void urnet_sidecar_evs_read_version(uint64_t self, const char* repo_id, const char* path, int64_t version, urnet_sidecar_bytes_cb callback_result, void* callback_user_data);
 void urnet_sidecar_evs_write(uint64_t self, const char* repo_id, const char* path, const uint8_t* data, int32_t data_len, const char* versioning, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+
+/* ----- SidecarFiles ----- */
+
+char* urnet_sidecar_files_find(uint64_t self, const char* request_json, char** out_error);
 
 /* ----- SidecarHarness ----- */
 
@@ -4950,7 +4961,9 @@ char* urnet_play_purchase_report_outcome(const char* status, bool linked_to_acco
 char* urnet_points_leaderboard_key_of(const char* row_json);
 char* urnet_points_leaderboard_scroll_label(int64_t rank, int64_t total);
 int64_t urnet_points_to_nano_points(double points);
+char* urnet_presence_creation_from_web_authn(const uint8_t* key_id, int32_t key_id_len, const uint8_t* client_data_json, int32_t client_data_json_len, const uint8_t* attestation_object, int32_t attestation_object_len);
 char* urnet_presence_evidence_from_web_authn_assertion(const char* key_id_base64, const char* authenticator_data_base64, const char* client_data_json_base64, const char* signature_base64);
+bool urnet_presence_registration_origin_allowed(const char* origin);
 bool urnet_pro_ending_banner_shows(const char* ending_json, bool crypto_term_notice_on_screen, int64_t now_millis);
 bool urnet_pro_ending_notification_due(const char* ending_json, int64_t now_millis);
 char* urnet_pro_features_status_for(const char* result_json);
@@ -9716,6 +9729,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   PlaceCount: number
  *   RunCount: number
  *   ExportCount: number
+ *   FileRepositories: StringList | null
  *   Complete: boolean
  *   Standalone: boolean
  *   Sample: boolean
@@ -9757,6 +9771,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   ListUnavailable: boolean
  *   SavedUnavailable: boolean
  *   RewritePending: boolean
+ *   RescanPending: boolean
+ *   TeamDeliveryPending: boolean
  *   Questions: number
  *   Run: string
  *   Entries: SidecarPrivacyRowList | null

@@ -549,6 +549,12 @@ typedef void (*urnet_sidecar_pairing_cb)(void* user_data, const char* result_jso
 void urnet_invoke_sidecar_pairing(urnet_sidecar_pairing_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sidecar_pairing_list_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_sidecar_pairing_list(urnet_sidecar_pairing_list_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef char* (*urnet_sidecar_presence_registration_create_credential_cb)(void* user_data, const uint8_t* challenge, int32_t challenge_len, const uint8_t* user_handle, int32_t user_handle_len);
+char* urnet_invoke_sidecar_presence_registration_create_credential(urnet_sidecar_presence_registration_create_credential_cb cb, void* user_data, const uint8_t* challenge, int32_t challenge_len, const uint8_t* user_handle, int32_t user_handle_len);
+typedef bool (*urnet_sidecar_presence_registration_current_cb)(void* user_data);
+bool urnet_invoke_sidecar_presence_registration_current(urnet_sidecar_presence_registration_current_cb cb, void* user_data);
+typedef char* (*urnet_sidecar_presence_registration_prove_credential_cb)(void* user_data, const uint8_t* key_id, int32_t key_id_len, const char* message_base64);
+char* urnet_invoke_sidecar_presence_registration_prove_credential(urnet_sidecar_presence_registration_prove_credential_cb cb, void* user_data, const uint8_t* key_id, int32_t key_id_len, const char* message_base64);
 typedef char* (*urnet_sidecar_presence_signer_get_attestation_cb)(void* user_data);
 char* urnet_invoke_sidecar_presence_signer_get_attestation(urnet_sidecar_presence_signer_get_attestation_cb cb, void* user_data);
 typedef char* (*urnet_sidecar_presence_signer_sign_with_presence_cb)(void* user_data, const char* message_base64);

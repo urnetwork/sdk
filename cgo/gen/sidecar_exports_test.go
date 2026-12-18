@@ -31,6 +31,7 @@ var sidecarHandleTypes = []string{
 	"SidecarApprovals",
 	"SidecarDirectory",
 	"SidecarSearch",
+	"SidecarFiles",
 	"SidecarSearchHandle",
 	// a desktop app's view of service discovery (§17.7.1, owner decision 778)
 	"SidecarDiscovery",
@@ -446,7 +447,7 @@ func TestSidecarDataCrossesAsJson(t *testing.T) {
 func TestSidecarInterfacesCrossAsFunctionPointers(t *testing.T) {
 	g := testingPreferenceGenerator(t)
 	for _, name := range []string{
-		"SidecarKeyStore", "SidecarPresenceSigner", "SidecarEventListener", "SidecarApprovalListener",
+		"SidecarKeyStore", "SidecarPresenceSigner", "SidecarPresenceRegistration", "SidecarEventListener", "SidecarApprovalListener",
 		"SidecarResultCallback", "SidecarRevokePlanCallback", "SidecarForwardKeyStore", "SidecarDirectoryListener",
 		"SidecarSendCheckCallback", "SidecarSendResultCallback", "SidecarSearchListener",
 		// SidecarEvs's reads and drops (SDK-M10-05)

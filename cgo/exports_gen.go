@@ -4177,6 +4177,53 @@ func (self *cAdapterSidecarPairingListCallback) Result(result *sdk.SidecarPairin
 	}
 }
 
+type cAdapterSidecarPresenceRegistration struct {
+	cbCreateCredential C.urnet_sidecar_presence_registration_create_credential_cb
+	cbCurrent          C.urnet_sidecar_presence_registration_current_cb
+	cbProveCredential  C.urnet_sidecar_presence_registration_prove_credential_cb
+	userData           unsafe.Pointer
+}
+
+func (self *cAdapterSidecarPresenceRegistration) CreateCredential(challenge []byte, userHandle []byte) string {
+	defer cgoGuard("urnet_sidecar_presence_registration_create_credential_cb")
+	var challenge_ *C.uint8_t
+	if 0 < len(challenge) {
+		challenge_ = (*C.uint8_t)(unsafe.Pointer(&challenge[0]))
+	}
+	var userHandle_ *C.uint8_t
+	if 0 < len(userHandle) {
+		userHandle_ = (*C.uint8_t)(unsafe.Pointer(&userHandle[0]))
+	}
+	r0_ := C.urnet_invoke_sidecar_presence_registration_create_credential(self.cbCreateCredential, self.userData, challenge_, C.int32_t(len(challenge)), userHandle_, C.int32_t(len(userHandle)))
+	r0 := goString(r0_)
+	if r0_ != nil {
+		urnet_free_string(r0_)
+	}
+	return r0
+}
+
+func (self *cAdapterSidecarPresenceRegistration) Current() bool {
+	defer cgoGuard("urnet_sidecar_presence_registration_current_cb")
+	r0_ := C.urnet_invoke_sidecar_presence_registration_current(self.cbCurrent, self.userData)
+	return bool(r0_)
+}
+
+func (self *cAdapterSidecarPresenceRegistration) ProveCredential(keyId []byte, messageBase64 string) string {
+	defer cgoGuard("urnet_sidecar_presence_registration_prove_credential_cb")
+	var keyId_ *C.uint8_t
+	if 0 < len(keyId) {
+		keyId_ = (*C.uint8_t)(unsafe.Pointer(&keyId[0]))
+	}
+	messageBase64_ := cString(string(messageBase64))
+	r0_ := C.urnet_invoke_sidecar_presence_registration_prove_credential(self.cbProveCredential, self.userData, keyId_, C.int32_t(len(keyId)), messageBase64_)
+	cStringFree(messageBase64_)
+	r0 := goString(r0_)
+	if r0_ != nil {
+		urnet_free_string(r0_)
+	}
+	return r0
+}
+
 type cAdapterSidecarPresenceSigner struct {
 	cbGetAttestation   C.urnet_sidecar_presence_signer_get_attestation_cb
 	cbSignWithPresence C.urnet_sidecar_presence_signer_sign_with_presence_cb
@@ -28612,11 +28659,25 @@ func urnet_post_quantum_identity_view_controller_stop(self C.uint64_t) {
 	self_.Stop()
 }
 
+//export urnet_presence_creation_from_web_authn
+func urnet_presence_creation_from_web_authn(keyId *C.uint8_t, keyId_len C.int32_t, clientDataJson *C.uint8_t, clientDataJson_len C.int32_t, attestationObject *C.uint8_t, attestationObject_len C.int32_t) *C.char {
+	defer cgoGuard("urnet_presence_creation_from_web_authn")
+	r0 := sdk.PresenceCreationFromWebAuthn(goBytes(keyId, keyId_len), goBytes(clientDataJson, clientDataJson_len), goBytes(attestationObject, attestationObject_len))
+	return cString(string(r0))
+}
+
 //export urnet_presence_evidence_from_web_authn_assertion
 func urnet_presence_evidence_from_web_authn_assertion(keyIdBase64 *C.char, authenticatorDataBase64 *C.char, clientDataJsonBase64 *C.char, signatureBase64 *C.char) *C.char {
 	defer cgoGuard("urnet_presence_evidence_from_web_authn_assertion")
 	r0 := sdk.PresenceEvidenceFromWebAuthnAssertion(goString(keyIdBase64), goString(authenticatorDataBase64), goString(clientDataJsonBase64), goString(signatureBase64))
 	return cString(string(r0))
+}
+
+//export urnet_presence_registration_origin_allowed
+func urnet_presence_registration_origin_allowed(origin *C.char) C.bool {
+	defer cgoGuard("urnet_presence_registration_origin_allowed")
+	r0 := sdk.PresenceRegistrationOriginAllowed(goString(origin))
+	return C.bool(r0)
 }
 
 //export urnet_pro_ending_banner_shows
@@ -31298,6 +31359,20 @@ func urnet_sidecar_enroll_with_device(self C.uint64_t, device C.uint64_t, callba
 	self_.EnrollWithDevice(device_, callback_)
 }
 
+//export urnet_sidecar_files
+func urnet_sidecar_files(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_files")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_files")
+	if !ok {
+		return 0
+	}
+	r0 := self_.Files()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_sidecar_get_approvals
 func urnet_sidecar_get_approvals(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_get_approvals")
@@ -31726,6 +31801,43 @@ func urnet_sidecar_redactions(self C.uint64_t) C.uint64_t {
 		return 0
 	}
 	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_register_presence_key
+func urnet_sidecar_register_presence_key(self C.uint64_t, networkId *C.char, memberId *C.char, generation C.int64_t, origin *C.char, confirmed C.bool, host_create_credential C.urnet_sidecar_presence_registration_create_credential_cb, host_current C.urnet_sidecar_presence_registration_current_cb, host_prove_credential C.urnet_sidecar_presence_registration_prove_credential_cb, host_user_data unsafe.Pointer, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_register_presence_key")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_register_presence_key")
+	if !ok {
+		return C.bool(false)
+	}
+	var host_ sdk.SidecarPresenceRegistration
+	if host_create_credential != nil {
+		host_ = &cAdapterSidecarPresenceRegistration{cbCreateCredential: host_create_credential, cbCurrent: host_current, cbProveCredential: host_prove_credential, userData: host_user_data}
+	}
+	err := self_.RegisterPresenceKey(goString(networkId), goString(memberId), int64(generation), goString(origin), bool(confirmed), host_)
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_registered_presence_key_ids
+func urnet_sidecar_registered_presence_key_ids(self C.uint64_t, networkId *C.char, memberId *C.char, generation C.int64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_registered_presence_key_ids")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_registered_presence_key_ids")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.RegisteredPresenceKeyIds(goString(networkId), goString(memberId), int64(generation))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_registered_presence_key_ids")
 }
 
 //export urnet_sidecar_remote_harnesses
@@ -33307,6 +33419,21 @@ func urnet_sidecar_evs_write(self C.uint64_t, repoId *C.char, path *C.char, data
 		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.Write(goId(repoId, "urnet_sidecar_evs_write"), goString(path), goBytes(data, data_len), goString(versioning), callback_)
+}
+
+//export urnet_sidecar_files_find
+func urnet_sidecar_files_find(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_files_find")
+	self_, ok := resolveHandle[*sdk.SidecarFiles](uint64(self), "urnet_sidecar_files_find")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Find(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
 }
 
 //export urnet_sidecar_harness_abort

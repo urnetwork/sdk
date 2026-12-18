@@ -192,6 +192,7 @@ var behavioralTypes = map[string]bool{
 	"SidecarApprovals":      true,
 	"SidecarDirectory":      true,
 	"SidecarSearch":         true,
+	"SidecarFiles":          true,
 	"SidecarSearchHandle":   true,
 	// A desktop app's view of service discovery (sidecar §18.5, §17.7.1): the Sidecar's ctx and its daemon session.
 	"SidecarDiscovery": true,

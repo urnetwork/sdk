@@ -66,28 +66,32 @@ type SidecarPrivacyPreview struct {
 	PlaceCount  int
 	RunCount    int
 	ExportCount int
-	Complete    bool
-	Standalone  bool
-	Sample      bool
-	Places      *SidecarPrivacyRowList
-	Caveats     *SidecarPrivacyCaveatList
-	Version     int64
+	// Only verified repository URLs, with no file paths.
+	FileRepositories *StringList
+	Complete         bool
+	Standalone       bool
+	Sample           bool
+	Places           *SidecarPrivacyRowList
+	Caveats          *SidecarPrivacyCaveatList
+	Version          int64
 }
 
 // A single application snapshot. A missing vault is independent of an
 // unreadable list. Never imply that an earlier copy has been removed.
 type SidecarPrivacySnapshot struct {
-	Version          int64
-	Busy             bool
-	DeviceOnly       bool
-	ListUnavailable  bool
-	SavedUnavailable bool
-	RewritePending   bool
-	Questions        int
-	Run              string
-	Entries          *SidecarPrivacyRowList
-	Saved            *SidecarPrivacyRowList
-	Preview          *SidecarPrivacyPreview
+	Version             int64
+	Busy                bool
+	DeviceOnly          bool
+	ListUnavailable     bool
+	SavedUnavailable    bool
+	RewritePending      bool
+	RescanPending       bool
+	TeamDeliveryPending bool
+	Questions           int
+	Run                 string
+	Entries             *SidecarPrivacyRowList
+	Saved               *SidecarPrivacyRowList
+	Preview             *SidecarPrivacyPreview
 }
 
 // A new version can be read. Several field changes produce one callback.
@@ -332,6 +336,9 @@ func (self *SidecarPrivacyViewController) read(operation *SidecarRedactions, sta
 	view.ListUnavailable = err != nil || json.Unmarshal([]byte(raw), &list) != nil
 	if !view.ListUnavailable {
 		view.DeviceOnly = list.DeviceOnly
+		view.RewritePending = view.RewritePending || list.HistoryRewritePending
+		view.RescanPending = list.RescanPending
+		view.TeamDeliveryPending = list.TeamDeliveryPending
 		runs := map[string]string{}
 		for _, ask := range list.Asks {
 			if ask != nil && ask.RunId != nil && ask.Open() {
@@ -460,7 +467,10 @@ func (self *SidecarPrivacyViewController) Preview(version int64, value []byte) e
 		version = state.snapshot.Version + 2
 		view := &SidecarPrivacyPreview{PlaceCount: preview.PlaceCount, RunCount: preview.RunCount, ExportCount: len(preview.Exports),
 			Sample: preview.Sample, Complete: preview.PlacesCounted, Standalone: preview.Standalone,
-			Places: &SidecarPrivacyRowList{}, Caveats: sidecarPrivacyCaveats(preview.Caveats), Version: version}
+			FileRepositories: NewStringList(), Places: &SidecarPrivacyRowList{}, Caveats: sidecarPrivacyCaveats(preview.Caveats), Version: version}
+		for _, repo := range preview.FileRepositories {
+			view.FileRepositories.Add(repo)
+		}
 		for _, place := range preview.Places {
 			view.Places.Add(&SidecarPrivacyRow{Kind: place.Kind, FirstSeenMs: place.AtMs, Version: version})
 		}
