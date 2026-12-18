@@ -1,4 +1,4 @@
-//go:build js && wasm && sidecar_page
+//go:build js && wasm && sidecar_page && !ios_extension && !sidecar_http
 
 // The signed-in web app's views over the enrolled member device. No
 // operation takes a network, repo, device, credential, proof or recipient
@@ -54,7 +54,7 @@ type pageViews struct {
 	member   func(write bool) (sidecar.Id, error)
 	storage  func() *sidecar.SidecarStorageState
 	mail     func() (pageViewMail, error)
-	sessions func(context.Context, sidecar.Id, string) (*sidecar.SessionSizes, error)
+	sessions func(context.Context, sidecar.Id, string) (*pageSessionList, error)
 }
 
 func startPageViews(network *pageNetwork) (pageComponent, error) {
@@ -80,13 +80,24 @@ func startPageViews(network *pageNetwork) (pageComponent, error) {
 		mail: func() (pageViewMail, error) {
 			return network.local.StartMail()
 		},
-		sessions: func(ctx context.Context, member sidecar.Id, query string) (*sidecar.SessionSizes, error) {
+		sessions: func(ctx context.Context, member sidecar.Id, query string) (*pageSessionList, error) {
+			if query != "" {
+				harness, err := network.local.Harness()
+				if err != nil || harness == nil {
+					return nil, errPageView
+				}
+				reply, err := network.local.SearchSessionsForMember(ctx, network.networkId, member, harness, query)
+				if err != nil {
+					return nil, errPageView
+				}
+				return decodePageSessions(reply)
+			}
 			storage, err := network.local.SessionStorage()
 			if err != nil {
 				return nil, err
 			}
 			// T9 lists the member's own run headers, never session bodies.
-			view, err := storage.Sizes(ctx, &sidecar.SessionSizesFilter{AgentLabel: query})
+			view, err := storage.Sizes(ctx, &sidecar.SessionSizesFilter{})
 			if err != nil || view == nil {
 				return nil, errPageView
 			}
@@ -98,9 +109,46 @@ func startPageViews(network *pageNetwork) (pageComponent, error) {
 			if !ok || vault != view.LogId || !network.recordReadable(vault) {
 				return nil, errPageView
 			}
-			return view, nil
+			rows := &pageSessionList{Runs: make([]pageSessionRow, 0, len(view.Runs))}
+			for _, entry := range view.Runs {
+				if entry == nil || entry.RunId == (sidecar.Id{}) {
+					return nil, errPageView
+				}
+				rows.Runs = append(rows.Runs, pageSessionRow{Run: entry.RunId, Label: entry.AgentLabel, Model: entry.Model, Last: entry.LastMillis, Open: entry.Open})
+			}
+			return rows, nil
 		},
 	}, nil
+}
+
+// The only T9 fields the enrolled frame can receive. Reject a raw native
+// result, even one with empty trees or unsearched identifiers.
+type pageSessionRow struct {
+	Run   sidecar.Id `json:"run"`
+	Label string     `json:"agent_label,omitempty"`
+	Model string     `json:"model,omitempty"`
+	Last  int64      `json:"last_millis"`
+	Open  bool       `json:"open,omitempty"`
+}
+
+type pageSessionList struct {
+	Runs       []pageSessionRow `json:"runs"`
+	Incomplete bool             `json:"incomplete"`
+}
+
+func decodePageSessions(raw string) (*pageSessionList, error) {
+	var rows pageSessionList
+	decoder := json.NewDecoder(strings.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&rows) != nil || rows.Runs == nil || decoder.Decode(new(any)) != io.EOF {
+		return nil, errPageView
+	}
+	for _, entry := range rows.Runs {
+		if entry.Run == (sidecar.Id{}) {
+			return nil, errPageView
+		}
+	}
+	return &rows, nil
 }
 
 // The network owns the underlying components and closes them once.
@@ -202,11 +250,15 @@ func (self *pageViews) view(ctx context.Context, member sidecar.Id, args map[str
 			"full": status.Full, "clearable": status.Clearable, "backup": status.Backup, "migration": status.Migration,
 			"migrations": status.Migrations, "migration_bytes": status.MigrationBytes}, nil
 	case "app_sessions":
-		result, err := self.sessions(ctx, member, args["query"])
+		query := strings.TrimSpace(args["query"])
+		if _, explicit := args["query"]; explicit && query == "" {
+			return nil, errPageView
+		}
+		result, err := self.sessions(ctx, member, query)
 		if err != nil || result == nil {
 			return nil, errPageView
 		}
-		return map[string]any{"runs": result.Runs}, nil
+		return result, nil
 	}
 	mail, err := self.mail()
 	if err != nil || mail == nil {

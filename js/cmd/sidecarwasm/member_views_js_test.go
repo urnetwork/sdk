@@ -1,4 +1,4 @@
-//go:build js && wasm && sidecar_page
+//go:build js && wasm && sidecar_page && !ios_extension && !sidecar_http
 
 package main
 
@@ -68,11 +68,13 @@ func TestPageMemberViews(t *testing.T) {
 		storage: func() *sidecar.SidecarStorageState {
 			return &sidecar.SidecarStorageState{HolderAccount: "not shared", Migrations: 2, Queued: 1}
 		},
-		sessions: func(_ context.Context, member sidecar.Id, query string) (*sidecar.SessionSizes, error) {
-			if member != (sidecar.Id{1}) || query != "label" {
+		sessions: func(_ context.Context, member sidecar.Id, query string) (*pageSessionList, error) {
+			if query == "move" {
+				fixture.current = sidecar.Id{2}
+			} else if member != (sidecar.Id{1}) || query != "held words" {
 				return nil, errors.New("not shared")
 			}
-			return &sidecar.SessionSizes{Runs: []*sidecar.SessionRunSize{{AgentLabel: "research"}}}, nil
+			return &pageSessionList{Runs: []pageSessionRow{{Run: sidecar.Id{8}, Label: "research"}}, Incomplete: true}, nil
 		},
 	}
 	call := func(fields string, want string) {
@@ -86,7 +88,13 @@ func TestPageMemberViews(t *testing.T) {
 		}
 	}
 	call(`"op":"app_storage"`, `"migrations":2`)
-	call(`"op":"app_sessions","query":"label"`, "research")
+	call(`"op":"app_sessions","query":"held words"`, "research")
+	call(`"op":"app_sessions","query":"held words"`, `"incomplete":true`)
+	call(`"op":"app_sessions","query":"move"`, "")
+	fixture.current = sidecar.Id{1}
+	for _, extra := range []string{`"user":"x"`, `"network_id":"x"`, `"harness":"x"`, `"tree":"x"`, `"remote":"x"`, `"member":"x"`, `"expected_member":"x"`} {
+		call(`"op":"app_sessions","query":"held words",`+extra, "")
+	}
 	call(`"op":"app_inboxes"`, `"unread":4`)
 	call(`"op":"app_messages","category":"orange-23"`, "Selected")
 	call(`"op":"app_search","query":"test"`, `"incomplete":true`)
@@ -117,6 +125,49 @@ func TestPageMemberViewsNoBurner(t *testing.T) {
 	for _, network := range []*pageNetwork{nil, {}, {ephemeral: true, local: &sidecar.Sidecar{}, memberDevice: true}, {local: &sidecar.Sidecar{}}} {
 		if _, err := startPageViews(network); err == nil {
 			t.Fatal("opened unadmitted page")
+		}
+	}
+}
+
+func TestPageMemberViewsSessionProjection(t *testing.T) {
+	const row = `{"run":"10000000-0000-0000-0000-000000000001","agent_label":"Research","model":"Local","open":true,"last_millis":6}`
+	raw := `{"runs":[` + row + `],"incomplete":true}`
+	result, err := decodePageSessions(raw)
+	if err != nil || !result.Incomplete || len(result.Runs) != 1 || result.Runs[0].Label != "Research" {
+		t.Fatal("refused valid current projection")
+	}
+	for _, invalid := range []string{raw + `{}`, `{"runs":null}`, `{"runs":[null]}`, `{"runs":[],"incomplete":{"not_searched":[]}}`, `{"runs":[],"tree":[]}`, strings.Replace(raw, `"model"`, `"text"`, 1), strings.Replace(raw, `"model"`, `"device"`, 1)} {
+		if rows, err := decodePageSessions(invalid); err == nil || rows != nil {
+			t.Fatal("exposed an unauthorized result")
+		}
+	}
+}
+
+// The ordinary native APIs must not become a fallback for a failed admission.
+func TestPageMemberViewsNoGenericSessionSearch(t *testing.T) {
+	type genericStorage interface {
+		Search(context.Context, *sidecar.SessionSearchFilter) (*sidecar.SessionSearchResult, error)
+	}
+	type genericSidecar interface {
+		SearchSessions(context.Context, *sidecar.SessionSearchFilter) (*sidecar.SessionSearchResult, error)
+	}
+	if _, linked := any(&sidecar.SessionStorage{}).(genericStorage); linked {
+		t.Fatal("page included unscoped storage search")
+	}
+	core := &sidecar.Sidecar{}
+	if _, linked := any(core).(genericSidecar); linked {
+		t.Fatal("page included generic session search")
+	}
+	for _, input := range []struct {
+		network, member sidecar.Id
+		harness         *sidecar.Harness
+	}{
+		{network: sidecar.Id{1}, member: sidecar.Id{2}},
+		{network: sidecar.Id{1}, harness: &sidecar.Harness{}},
+		{member: sidecar.Id{2}, harness: &sidecar.Harness{}},
+	} {
+		if value, err := core.SearchSessionsForMember(t.Context(), input.network, input.member, input.harness, "query"); err == nil || value != "" {
+			t.Fatal("search returned data without member binding")
 		}
 	}
 }
