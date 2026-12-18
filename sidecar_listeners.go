@@ -6,7 +6,11 @@
 // daemon's listeners methods (the root's listeners_daemon.go). Both answer the JSON the root's listeners_app.go builds,
 // so every surface shows the same (D-LSTN-14).
 //
-//	List(optionsJson)       §26.8's answer, {"include_own_view": bool} its options; remote: listeners.view
+//	List(optionsJson)       §26.8's answer, {"include_own_view": bool} its options; remote: listeners.view, whose
+//	                        device rows also carry lan_devices, [{name, address}], the LAN devices each host shares that
+//	                        this desktop may reach, from ur daemon's discovery while it views (QD-1863); the local
+//	                        backend, a phone's, holds no DNS-SD view, so its rows carry none and a shared device's /32
+//	                        shows in subnets alone (DESIGN §17.7.1's Later)
 //	Refresh(sidecarId)      a live ask of one device; "" asks as the Listeners section's opening does, this device's
 //	                        tables at once and the person's other devices, and raises listeners:publish's request at
 //	                        the section's first open (§26.6); remote: listeners.refresh, then listeners.prompt
@@ -64,9 +68,10 @@
 // (§26.4).
 //
 // The screens it serves (DESIGN-UI.md): BR1 by device and BR2 a device (List's devices and entries with their badges,
-// Copy by an entry's address, Open by its open_url, Label, Hide, Hide device and Unhide), BR3 by endpoint (each entry's
-// kind and badge), BR4 a blocked endpoint (its blocked badge and the fix List names, then PlanRule's rule and who else
-// it opens the entry to, and AddRule), and D3, the desktop menu (List with include_own_view false, AddListener's changes,
+// their subnets and, on a desktop, their lan_devices, Copy by an entry's address, Open by its open_url, Label, Hide,
+// Hide device and Unhide), BR3 by endpoint (each entry's kind and badge, and the LAN devices kind from lan_devices),
+// BR4 a blocked endpoint (its blocked badge and the fix List names, then PlanRule's rule and who else it opens the
+// entry to, and AddRule), and D3, the desktop menu (List with include_own_view false, AddListener's changes,
 // Refresh). Label, an unhide and Confirm are the app's UI's alone, never a tool's or a run's: no MCP tool or Harness
 // reaches them. Nothing here runs in the VPN extension. Safe for concurrent use.
 
@@ -889,10 +894,9 @@ type sidecarListenersAppHost struct {
 	// asks the core for the set in force again (ListenersComponent.ResendListed)
 	resend func()
 
-	status atomic.Pointer[sidecar.ListenersAppStatus]
-	// the device role's posture's word, legacy before any
-	state  atomic.Pointer[string]
-	tunnel atomic.Bool
+	report atomic.Pointer[sidecarListenersAppReport]
+	// A nil value distinguishes an unread tunnel from a reported stop.
+	tunnel atomic.Pointer[bool]
 	// the newest set's generation handed to the hook, kept before the call so a hook rebuilt while it runs reads below
 	// it in its next status; and the generation a resend was last asked for, so a lost set asks once
 	listedGeneration atomic.Uint64
@@ -906,10 +910,13 @@ type sidecarListenersAppHost struct {
 // A host over device, its status and VPN state read once, then kept from the device's listeners.
 func newSidecarListenersAppHost(device sidecarListenersDevice, changed func(), resend func(), support *sidecarSupportLog) *sidecarListenersAppHost {
 	host := &sidecarListenersAppHost{device: device, changed: changed, resend: resend, support: support}
-	host.tunnel.Store(device.GetTunnelStarted())
-	host.takeStatus(device.GetBridgeStatus())
+	// A refresh may reach the listener before the first read returns.
 	statusSub := device.AddBridgeStatusChangeListener(host)
+	host.report.CompareAndSwap(nil, sidecarListenersAppReportOf(device.GetBridgeStatus()))
 	tunnelSub := device.AddTunnelChangeListener(host)
+	tunnelStarted := device.GetTunnelStarted()
+	host.tunnel.CompareAndSwap(nil, &tunnelStarted)
+	host.observeForwarding()
 	func() {
 		host.stateLock.Lock()
 		defer host.stateLock.Unlock()
@@ -918,17 +925,19 @@ func newSidecarListenersAppHost(device sidecarListenersDevice, changed func(), r
 	return host
 }
 
-// Keeps status's maps, forwards and addresses (§26.5's own state).
-func (self *sidecarListenersAppHost) takeStatus(status *BridgeStatus) {
-	listenersStatus, state := sidecarListenersAppStatusOf(status)
-	self.status.Store(listenersStatus)
-	self.state.Store(&state)
-	self.supportState.observe(self.support, status, self.overlay())
+// Keep the posture, forwarding counters and status from the same report together.
+type sidecarListenersAppReport struct {
+	status   *sidecar.ListenersAppStatus
+	state    string
+	hosting  bool
+	compiled int64
+	refused  int64
 }
 
 // BridgeStatusChangeListener: the status kept, a hook that lost its set handed it again, and the list built again.
 func (self *sidecarListenersAppHost) BridgeStatusChanged(status *BridgeStatus) {
-	self.takeStatus(status)
+	self.report.Store(sidecarListenersAppReportOf(status))
+	self.observeForwarding()
 	self.resendIfLost(status)
 	self.changed()
 }
@@ -951,20 +960,29 @@ func (self *sidecarListenersAppHost) resendIfLost(status *BridgeStatus) {
 
 // TunnelChangeListener: the VPN state kept, and the list built again, since its badges read it.
 func (self *sidecarListenersAppHost) TunnelChanged(tunnelStarted bool) {
-	self.tunnel.Store(tunnelStarted)
-	self.supportState.observe(self.support, nil, self.overlay())
+	self.tunnel.Store(&tunnelStarted)
+	self.observeForwarding()
 	self.changed()
 }
 
 // The kept status (sidecar.ListenersAppHostArgs.Status): no I/O.
 func (self *sidecarListenersAppHost) listenersStatus() *sidecar.ListenersAppStatus {
-	return self.status.Load()
+	if report := self.report.Load(); report != nil {
+		return report.status
+	}
+	return nil
 }
 
 // Whether the app's VPN carries the network: its tunnel runs and its device role has left legacy.
 func (self *sidecarListenersAppHost) overlay() bool {
-	state := self.state.Load()
-	return self.tunnel.Load() && state != nil && *state != "" && *state != sidecardevice.PostureLegacy.String()
+	report := self.report.Load()
+	started := self.tunnel.Load()
+	return started != nil && report != nil && report.overlay(*started)
+}
+
+// Keep the observed forwarding transitions aligned with the host's routing decision.
+func (self *sidecarListenersAppReport) overlay(started bool) bool {
+	return started && self.state != "" && self.state != sidecardevice.PostureLegacy.String()
 }
 
 // See sidecar.ListenersHookSink: the device role's listed set, its generation kept first (the type's comment).
@@ -1038,10 +1056,10 @@ func sidecarListenersReach(query *sidecar.ListenersReachQuery) sidecar.Listeners
 
 // What the list reads of a VPN component's status (§26.5's own state), with its posture's word: its overlay addresses,
 // each map range and each forward. An entry whose words do not read is left out.
-func sidecarListenersAppStatusOf(status *BridgeStatus) (*sidecar.ListenersAppStatus, string) {
+func sidecarListenersAppReportOf(status *BridgeStatus) *sidecarListenersAppReport {
 	listenersStatus := &sidecar.ListenersAppStatus{}
 	if status == nil {
-		return listenersStatus, ""
+		return &sidecarListenersAppReport{status: listenersStatus}
 	}
 	if status.Addresses != nil {
 		for _, text := range status.Addresses.getAll() {
@@ -1096,5 +1114,16 @@ func sidecarListenersAppStatusOf(status *BridgeStatus) (*sidecar.ListenersAppSta
 			listenersStatus.Forwards = append(listenersStatus.Forwards, listed)
 		}
 	}
-	return listenersStatus, status.State
+	report := &sidecarListenersAppReport{status: listenersStatus, state: status.State}
+	if status.Networks != nil {
+		for i := 0; i < status.Networks.Len(); i++ {
+			if row := status.Networks.Get(i); row != nil && row.Hosting {
+				report.hosting = true
+				report.compiled = max(row.CompileCount, 0)
+				report.refused = max(row.CompileRefusedCount, 0)
+				break
+			}
+		}
+	}
+	return report
 }

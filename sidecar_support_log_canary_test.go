@@ -165,14 +165,29 @@ func TestSidecarSupportLogAppCanaries(t *testing.T) {
 	}
 }
 
+// A callback during startup wins before the app learns the tunnel is already running.
+func TestSidecarSupportLogVpnInitialReadRace(t *testing.T) {
+	events := testAppSupportRing(t, func(log *sidecarSupportLog) {
+		device := &testingBridgeReportDuringRead{testingListenersDevice: newTestingListenersDevice()}
+		device.tunnel = true
+		host := newSidecarListenersAppHost(device, func() {}, nil, log)
+		host.close()
+	})
+	if len(events["vpn.forwarding_on"]) != 1 || len(events["vpn.forwarding_off"]) != 0 {
+		t.Fatal("a stale startup read entered the forwarding history")
+	}
+}
+
 // Forwarding status can contain addresses and paths. Only edges and aggregate changes enter the app ring.
 func TestSidecarSupportLogVpnCanaries(t *testing.T) {
 	events := testAppSupportRing(t, func(log *sidecarSupportLog) {
-		host := &sidecarListenersAppHost{support: log, changed: func() {}}
+		device := newTestingListenersDevice()
 		status := &BridgeStatus{State: "enforcing_doc", Networks: NewBridgeNetworkStatusList(), Addresses: NewStringList()}
 		role := &BridgeNetworkStatus{Hosting: true}
 		status.Networks.Add(role)
-		host.takeStatus(status)
+		device.setStatus(status)
+		host := newSidecarListenersAppHost(device, func() {}, nil, log)
+		defer host.close()
 		host.TunnelChanged(true)
 		for i, text := range testAppSupportCanaries {
 			role.NetworkId = RequireIdFromBytes(testAppSupportIds[i%len(testAppSupportIds)])

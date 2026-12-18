@@ -211,45 +211,40 @@ type sidecarSupportForwarding struct {
 }
 
 // Ignore repeated status snapshots and link activity. A restarted component begins counting from zero.
-func (self *sidecarSupportForwarding) observe(log *sidecarSupportLog, status *BridgeStatus, on bool) {
+func (self *sidecarListenersAppHost) observeForwarding() {
+	log := self.support
 	if log == nil {
 		return
 	}
-	var compiled, refused int64
-	var hosting bool
-	if status != nil && status.Networks != nil {
-		for i := 0; i < status.Networks.Len(); i++ {
-			if row := status.Networks.Get(i); row != nil && row.Hosting {
-				hosting = true
-				compiled = max(row.CompileCount, 0)
-				refused = max(row.CompileRefusedCount, 0)
-				break
-			}
-		}
-	}
+	var on bool
 	transition := func() bool {
 		log.stateLock.Lock()
 		defer log.stateLock.Unlock()
-		if log.closed {
+		// Read the winning snapshots here. The initial reads may have lost to a refresh.
+		report, started := self.report.Load(), self.tunnel.Load()
+		if log.closed || report == nil || started == nil {
 			return false
 		}
-		transition := !self.sampled || self.on != on
-		self.sampled = true
-		self.on = on
+		on = report.overlay(*started)
+		compiled, refused := report.compiled, report.refused
+		previous := &self.supportState
+		transition := !previous.sampled || previous.on != on
+		previous.sampled = true
+		previous.on = on
 		// A snapshot with no hosting row says nothing about the previous counters.
-		if hosting {
-			if self.known {
-				if compiled < self.compiled {
-					self.compiled = 0
+		if report.hosting {
+			if previous.known {
+				if compiled < previous.compiled {
+					previous.compiled = 0
 				}
-				if refused < self.refused {
-					self.refused = 0
+				if refused < previous.refused {
+					previous.refused = 0
 				}
-				log.changed += compiled - self.compiled
-				log.refused += refused - self.refused
+				log.changed += compiled - previous.compiled
+				log.refused += refused - previous.refused
 			}
-			self.known = true
-			self.compiled, self.refused = compiled, refused
+			previous.known = true
+			previous.compiled, previous.refused = compiled, refused
 		}
 		return transition
 	}()
