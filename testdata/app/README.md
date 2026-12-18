@@ -75,6 +75,7 @@
 | `listeners/list-other-devices.json` | `Sidecar.Listeners().List({"include_own_view":false})` | Five devices: this phone; the person's laptop listing a socket, a forward with its end and a tls entry with its audience, the first two not from here (this phone's VPN is not up) and the tls entry blocked; the person's suspended tablet; a member's desktop withholding its list until the disclosure; and a tagged build box with no list yet. |
 | `listeners/list-subnets.json` | `Sidecar.Listeners().List({"include_own_view":false})` | The same list with the laptop's subnet routes. |
 | `listeners/list-subnets-incomplete.json` | `Sidecar.Listeners().List({"include_own_view":false})` | The same list with the subnet column left out whole as incomplete. |
+| `listeners/list-lan-devices.json` | `Sidecar.Listeners().List({"include_own_view":false})` | The same list as ur daemon answers a desktop whose discovery views, with the LAN devices the laptop shares (QD-1863): its iPhone at an exposed address and a printer on its subnet. |
 | `listeners/plan-rule.json` | `Sidecar.Listeners().PlanRule({"sidecar":"<laptop>","kind":"socket","proto":"tcp","port":3000})` | A planned listeners rule for a blocked socket, who else it opens the socket to, its plan id and end, and that this device may add it. |
 | `listeners/plan-rule-unplanned.json` | `Sidecar.Listeners().PlanRule({"sidecar":"<laptop>","kind":"socket","proto":"tcp","port":3000})` | No rule planned, and why: the network has no document. |
 | `listeners/add-rule-stale.json` | `Sidecar.Listeners().AddRule("<plan>")` | An add of a plan never made, or one lapsed: stale, an answer and not an error. |
@@ -170,7 +171,10 @@ phone's VPN is not up and the viewer installs no reach function, so the laptop's
 here and its tls entry blocked, the closed direction. `TestAppListenersRuleAndSubnetGoldens` takes the subnet column
 and PlanRule's answers from a daemon answering the core's own types: the column needs a Sidecar's config follower and
 its compiled hosts, and a plan a verified config state, neither of which the SDK's tests build. The root's listeners
-tests hold those paths.
+tests hold those paths. `TestAppListenersLanDevicesGolden` checks that the phone's local list carries no `lan_devices`,
+that ur daemon's registered `listeners.view` joins a bound discovery source into the laptop's row alone (never this
+device's or a suspended device's), and takes the golden from the core's own types, since discovery's watch needs two
+daemons' components, which the root's `listeners_lan_devices_test.go` builds.
 
 `TestAppBotGoldensListed` checks that every case of the bot half exists and is named here with its call, that the bot
 surfaces' folders hold nothing else, and that every file this table names exists. `TestAppBotGoldensFailPlantedChanges`
@@ -192,8 +196,8 @@ lists. They stay unversioned until an app needs a versioned list, which then com
 
 ## Not here yet
 
-- Listeners' `lan_devices` and device roles: no SDK call answers them yet (lan_devices waits on a discovery track,
-  QD-1863; roles on DESIGN-UI TM5 to TM7).
+- Listeners' device roles: no SDK call answers them yet (they wait on DESIGN-UI TM5 to TM7). `lan_devices` comes only
+  from ur daemon's discovery (QD-1863), so the local backend, a phone's, never carries it.
 - Storage and Enclaves: no SDK call answers them yet, so no golden is made up for them. Programs' List with status
   and Status have goldens (above); its Show, Items and the sheets' pairs do not yet.
 - Calls whose answers have no golden yet: Team's other actions, Harness's Work, Items, PrunePlan and history,
