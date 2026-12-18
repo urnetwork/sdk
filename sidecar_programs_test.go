@@ -654,3 +654,21 @@ func TestSidecarProgramsRunBy(t *testing.T) {
 		t.Fatalf("program call: %+v", calls)
 	}
 }
+
+// Preserve the distinction between a finite run and an older daemon
+// without that property. A page read never confirms a run.
+func TestSidecarProgramsRunByPageScope(t *testing.T) {
+	id := sidecar.NewId()
+	for _, page := range []string{`{}`, `{"open_ended":false}`, `{"open_ended":true}`} {
+		daemon := newTestComputeDaemon(map[string]any{sidecarControlMethodProgramShow: json.RawMessage(page)})
+		programs := newSidecarPrograms(&sidecarComputeArgs{ctx: t.Context(), remote: daemon})
+		body, err := programs.Show(id.String())
+		if err != nil || body != page {
+			t.Fatalf("scope of %q changed to %q: %v", page, body, err)
+		}
+		calls := daemon.taken()
+		if len(calls) != 1 || calls[0].confirmed || calls[0].method != sidecarControlMethodProgramShow {
+			t.Fatal("unexpected control action")
+		}
+	}
+}
