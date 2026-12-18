@@ -159,10 +159,11 @@ func testCloudPlan(t *testing.T, setup *SidecarCloudSetup, spec *SidecarCloudSpe
 	return plan
 }
 
-// The plan's price is the cloud's for a month, and Create on it goes to cloud.create confirmed, then, while the person's
+// The plan keeps the choices and monthly estimate despite later edits. Create goes confirmed, then, while the person's
 // admission card is open, resumes the stack it began every CreatePendingInterval, telling the listener of the open card
 // once, and ends running; the plan is taken, so a second Create of it fails, telling the listener why.
 func TestSidecarCloudSetupCreateWaitsForTheAdmission(t *testing.T) {
+	spec := testCloudSpec()
 	stackId := sidecar.NewId()
 	vmId := sidecar.NewId()
 	record := func(step string) *sidecar.CloudStackRecord {
@@ -180,6 +181,10 @@ func TestSidecarCloudSetupCreateWaitsForTheAdmission(t *testing.T) {
 			if err := json.Unmarshal(params, args); err != nil {
 				return nil, err
 			}
+			// The app edits the next request while this one is with the daemon.
+			spec.Store = true
+			spec.Size = "cpu-4"
+			spec.Services.Add("mirror")
 			return testCloudPlanReply(args), nil
 		case sidecarControlMethodCloudCreate:
 			createCount += 1
@@ -197,21 +202,27 @@ func TestSidecarCloudSetupCreateWaitsForTheAdmission(t *testing.T) {
 		waits <- wake
 		return wake
 	}
-	plan := testCloudPlan(t, setup, testCloudSpec())
+	plan := testCloudPlan(t, setup, spec)
 	// (50_000_000 + 20 GiB's 1_000_000) nano-USD an hour, 730 hours
 	if plan.MachineType != "fake-cpu-2" || plan.ShapeMicros != 36_500_000 || plan.DiskMicros != 730_000 ||
 		plan.MonthlyMicros != 37_230_000 || plan.Currency != "USD" || plan.PricedMillis == 0 || plan.PlanId == nil {
 		t.Fatalf("the plan: %+v", plan)
 	}
-	if plan.Spec.DiskByteCount != 20<<30 || plan.Spec.Services.Len() != 2 {
-		t.Fatalf("the plan's spec: %+v", plan.Spec)
+	if plan.Spec.Store || plan.Spec.Size != "cpu-2" || plan.Spec.DiskByteCount != 20<<30 || plan.Spec.Services.Len() != 2 {
+		t.Errorf("the plan's spec: %+v", plan.Spec)
 	}
 
+	// Changes to the callback's copy cannot change what Create does or reports.
+	monthlyMicros := plan.MonthlyMicros
+	plan.MonthlyMicros = 0
+	plan.Spec.Store = true
+	plan.Spec.Services.Add("mirror")
 	listener := newTestCloudListener()
 	setup.Create(plan.PlanId, listener)
 	first := listener.next(t)
-	if first.State != sidecarCloudStateCreating || first.Step != sidecar.CloudStepInvite || first.ResourceId != nil || first.MonthlyMicros != plan.MonthlyMicros {
-		t.Fatalf("the first step: %+v", first)
+	if first.State != sidecarCloudStateCreating || first.Step != sidecar.CloudStepInvite || first.ResourceId != nil ||
+		first.HoldsStore || first.MonthlyMicros != monthlyMicros {
+		t.Errorf("the first step: %+v", first)
 	}
 	waiting := listener.next(t)
 	if waiting.State != sidecarCloudStateCreating || waiting.Step != sidecar.CloudStepAdmit || waiting.ResourceId == nil ||
@@ -222,8 +233,8 @@ func TestSidecarCloudSetupCreateWaitsForTheAdmission(t *testing.T) {
 	(<-waits) <- time.Time{}
 	(<-waits) <- time.Time{}
 	done := listener.next(t)
-	if done.State != sidecarCloudStateRunning || done.Step != "" || done.Code != "" || done.DiskByteCount != 20<<30 {
-		t.Fatalf("the last step: %+v", done)
+	if done.State != sidecarCloudStateRunning || done.Step != "" || done.Code != "" || done.DiskByteCount != 20<<30 || done.MonthlyMicros != monthlyMicros {
+		t.Errorf("the last step: %+v", done)
 	}
 	setup.running.Wait()
 	select {
@@ -243,7 +254,8 @@ func TestSidecarCloudSetupCreateWaitsForTheAdmission(t *testing.T) {
 		if err := json.Unmarshal(call.params, params); err != nil {
 			t.Fatal(err)
 		}
-		if params.Plan.Cloud != sidecar.CloudGcp || params.Plan.DataDiskGiB != 20 || len(params.Services) != 2 {
+		if params.Plan.Cloud != sidecar.CloudGcp || params.Plan.Shape != "cpu-2" || params.Plan.DataDiskGiB != 20 ||
+			params.Store || len(params.Services) != 2 {
 			t.Fatalf("create call %d's params: %s", i, call.params)
 		}
 		if (i == 0) != (params.StackId == nil) || (params.StackId != nil && *params.StackId != stackId) {
@@ -298,10 +310,15 @@ func TestSidecarCloudSetupCreateFailsWithItsCode(t *testing.T) {
 	listener := newTestCloudListener()
 	setup.Create(testCloudPlan(t, setup, testCloudSpec()).PlanId, listener)
 	listener.next(t)
-	listener.next(t)
+	waiting := listener.next(t)
 	(<-waits) <- time.Time{}
 	failed := listener.next(t)
-	if failed.State != sidecarCloudStateFailed || failed.Code != sidecar.CloudCodeDenied || failed.ResourceId == nil ||
+	if waiting.State != sidecarCloudStateCreating || waiting.Step != sidecar.CloudStepAdmit || waiting.Code != "" ||
+		waiting.Message != "" || waiting.ResourceId == nil || *waiting.ResourceId != *sidecarIdOfValue(stackId) {
+		t.Fatalf("the refusal changed the admission step: %+v", waiting)
+	}
+	if failed.State != sidecarCloudStateFailed || failed.Step != sidecar.CloudStepAdmit || failed.Code != sidecar.CloudCodeDenied ||
+		failed.ResourceId == nil || failed.ResourceId == waiting.ResourceId ||
 		*failed.ResourceId != *sidecarIdOfValue(stackId) || !strings.Contains(failed.Message, "denied") {
 		t.Fatalf("a denied create: %+v", failed)
 	}
