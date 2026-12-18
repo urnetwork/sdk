@@ -83,6 +83,12 @@ func (self *SidecarCompute) AnswerOverrun(provider string, answer string) error 
 			return err
 		}
 		decision := sidecar.ComputeProviderDecision{Provider: provider, Answer: answer, Revision: displayed.Revision}
+		if answer == "stop" {
+			if !displayed.StopPreview.Complete(provider) {
+				return sidecar.ErrComputeProviderChoice
+			}
+			decision.PolicyRevision = displayed.StopPreview.PolicyRevision
+		}
 		finish := self.beginChange()
 		changed := false
 		defer func() { finish(changed) }()
