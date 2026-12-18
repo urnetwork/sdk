@@ -99,15 +99,19 @@ func (self *sidecarMailRemoteBackend) mailRecords(ctx context.Context, request *
 
 // A preview can be spent only by this handle. A stale one also fails
 // against the mailbox's current DNS observations at the time of approval.
-func (self *SidecarMail) records(action, approval string, callback SidecarMailRecordsCallback) {
+func (self *SidecarMail) records(action, approval string, reviewed int64, callback SidecarMailRecordsCallback) {
 	sidecarMailAnswer(self, func(ctx context.Context) *SidecarMailRecords {
 		request := &sidecar.MailRecordsRequest{Action: action, Preview: approval}
 		if action == "apply" || action == "preview" {
 			self.stateLock.Lock()
-			if action == "apply" {
+			if action == "preview" {
+				self.recordsPreview = ""
+				self.recordsPreviewVersion = 0
+			} else if reviewed == 0 || reviewed > 0 && reviewed == self.recordsPreviewVersion {
 				request.Preview = self.recordsPreview
+				self.recordsPreview = ""
+				self.recordsPreviewVersion = 0
 			}
-			self.recordsPreview = ""
 			self.stateLock.Unlock()
 		}
 		backend, ok := self.backend.(sidecarMailRecordsBackend)
@@ -130,6 +134,7 @@ func (self *SidecarMail) records(action, approval string, callback SidecarMailRe
 		version := self.recordsVersion
 		if err == nil && action == "preview" {
 			self.recordsPreview = result.Preview
+			self.recordsPreviewVersion = version
 		}
 		self.stateLock.Unlock()
 		answer := &SidecarMailRecords{Version: version, Domains: NewSidecarMailDomainList(), Fixes: NewStringList()}
@@ -161,12 +166,12 @@ func (self *SidecarMail) GetMailRecords(check bool, callback SidecarMailRecordsC
 	if check {
 		action = "refresh"
 	}
-	self.records(action, "", callback)
+	self.records(action, "", 0, callback)
 }
 
 // Explicit Check now. The server throttles duplicate requests.
 func (self *SidecarMail) CheckMailRecords(callback SidecarMailRecordsCallback) {
-	self.records("check", "", callback)
+	self.records("check", "", 0, callback)
 }
 
 // Preview changes first. Apply only after this device's explicit approval.
@@ -175,10 +180,18 @@ func (self *SidecarMail) FixMailRecords(preview bool, callback SidecarMailRecord
 	if preview {
 		action = "preview"
 	}
-	self.records(action, "", callback)
+	self.records(action, "", 0, callback)
 }
 
 // A separate approval for the exact before/after key pair shown to its owner.
 func (self *SidecarMail) ReplaceMailRecordKey(replacement string, callback SidecarMailRecordsCallback) {
-	self.records("replace", replacement, callback)
+	self.records("replace", replacement, 0, callback)
+}
+
+// Apply the fixes reviewed on this screen. A different preview on the same handle retires the older offer.
+func (self *SidecarMail) ApplyReviewedMailRecords(version int64, callback SidecarMailRecordsCallback) {
+	if version <= 0 {
+		version = -1
+	}
+	self.records("apply", "", version, callback)
 }

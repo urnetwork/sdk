@@ -87,3 +87,33 @@ func TestMailRecordsTeamDomainConsent(t *testing.T) {
 		t.Fatal("unexpected request count or credential")
 	}
 }
+
+// Two open screens cannot spend one another's preview, even when the backend still has the same public data.
+func TestMailRecordsReviewedScreenCannotSpendAnotherPreview(t *testing.T) {
+	backend := &testMailRecordsBackend{testMailReadBackend: newTestMailReadBackend()}
+	mail := newTestSidecarMail(t, backend)
+	preview := func() int64 {
+		callback := newTestEvsCallback[*SidecarMailRecords]()
+		mail.FixMailRecords(true, callback)
+		result, err := callback.await(t)
+		if err != nil || !result.CanApply || result.Version <= 0 {
+			t.Fatal("missing preview", err)
+		}
+		return result.Version
+	}
+	first, second := preview(), preview()
+	for _, step := range []struct {
+		version int64
+		valid   bool
+	}{{0, false}, {-1, false}, {first, false}, {second, true}, {second, false}} {
+		callback := newTestEvsCallback[*SidecarMailRecords]()
+		mail.ApplyReviewedMailRecords(step.version, callback)
+		result, err := callback.await(t)
+		if err != nil || result.Ok != step.valid {
+			t.Fatal("reviewed version", step.version, err)
+		}
+	}
+	if !slices.Equal(backend.actions, []string{"preview", "preview", "apply"}) {
+		t.Fatalf("unreviewed call %v", backend.actions)
+	}
+}
