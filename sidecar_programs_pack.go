@@ -125,7 +125,8 @@ func (self *SidecarPrograms) packDecision(method, requestJson string) (string, e
 	request := &sidecar.ProgramPackChange{}
 	if !json.Valid([]byte(requestJson)) || sidecarComputeDecode(requestJson, request) != nil ||
 		request.Network != "" || request.Category != "" ||
-		(method == sidecar.DaemonMethodPackChanges) != (request.Reviewed == sidecar.ProgramSha256{}) ||
+		method != sidecar.DaemonMethodPackChanges && request.Path != "" ||
+		(method == sidecar.DaemonMethodPackChanges && request.Path == "") != (request.Reviewed == sidecar.ProgramSha256{}) ||
 		(method == sidecar.DaemonMethodPackKeep) != (request.Reason != "") ||
 		method != sidecar.DaemonMethodPackUpdate && request.LicenceReviewed ||
 		method != sidecar.DaemonMethodPackChanges && method != sidecar.DaemonMethodPackUpdate && len(request.Keep) != 0 {
@@ -148,7 +149,7 @@ func (self *SidecarPrograms) packChange(method string, request *sidecar.ProgramP
 		case sidecar.DaemonMethodPackFeatured:
 			return sidecarProgramsJson(settings.FeaturedCards(self.ctx(), request.Category))
 		case sidecar.DaemonMethodPackChanges:
-			return sidecarProgramsJson(settings.ReviewPackUpdate(self.ctx(), request.Input, request.Keep))
+			return sidecarProgramsJson(settings.PackChanges(self.ctx(), request))
 		case sidecar.DaemonMethodPackUpdate:
 			return sidecarProgramsJson(settings.UpdatePack(self.ctx(), request.Input, request.Keep, request.Reviewed, request.LicenceReviewed, true))
 		case sidecar.DaemonMethodPackRemoval:
