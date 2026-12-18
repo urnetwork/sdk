@@ -39424,17 +39424,23 @@ public:
 	std::string editMemory(const std::string& edit_json, bool confirmed) const;
 	std::string expireOldestBlobs(const std::string& cap_name) const;
 	void followUp(const std::string& agent_id, const std::string& text) const;
+	std::string instructions() const;
 	std::string memory() const;
+	std::string mentors() const;
 	std::string modelSwitchCost(const std::string& agent_id, const std::string& model) const;
 	std::string newAgent(const std::string& spec_json) const;
+	std::string pendingQuestions(const std::string& agent, const std::string& run) const;
 	void prompt(const std::string& agent_id, const std::string& text) const;
 	std::string prune(const std::string& spec_json) const;
 	std::string prunePlan(const std::string& spec_json) const;
+	void respondQuestion(const std::string& agent, const std::string& run, const std::string& response_json) const;
 	void respondUi(const std::string& request_id, const std::string& response_json) const;
 	std::string runs(const std::string& filter_json) const;
 	std::string searchRunsForMember(const std::string& expected_network_id, const std::string& expected_member_id, const std::string& query_json) const;
 	void setAutoExpire(bool on) const;
 	void setForeground(bool foreground) const;
+	void setInstructions(const std::string& vault, const std::string& before, const std::string& text, bool confirmed) const;
+	void setMentor(const std::string& agent, const std::string& model, bool acknowledged, bool confirmed) const;
 	void setModel(const std::string& agent_id, const std::string& model) const;
 	void steer(const std::string& agent_id, const std::string& text) const;
 	SidecarHarnessWork work(const std::string& agent_id, const std::string& run_id) const;
@@ -60940,9 +60946,25 @@ inline void SidecarHarness::followUp(const std::string& agent_id, const std::str
 		throw Error("urnet: urnet_sidecar_harness_follow_up failed");
 	}
 }
+inline std::string SidecarHarness::instructions() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_instructions(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarHarness::memory() const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_harness_memory(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarHarness::mentors() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_mentors(handle(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -60959,6 +60981,14 @@ inline std::string SidecarHarness::modelSwitchCost(const std::string& agent_id, 
 inline std::string SidecarHarness::newAgent(const std::string& spec_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_harness_new_agent(handle(), spec_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarHarness::pendingQuestions(const std::string& agent, const std::string& run) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_pending_questions(handle(), agent.c_str(), run.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -60989,6 +61019,16 @@ inline std::string SidecarHarness::prunePlan(const std::string& spec_json) const
 		detail::throwError(err_c);
 	}
 	return detail::takeString(r_c);
+}
+inline void SidecarHarness::respondQuestion(const std::string& agent, const std::string& run, const std::string& response_json) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_harness_respond_question(handle(), agent.c_str(), run.c_str(), response_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_harness_respond_question failed");
+	}
 }
 inline void SidecarHarness::respondUi(const std::string& request_id, const std::string& response_json) const {
 	char* err_c = nullptr;
@@ -61028,6 +61068,26 @@ inline void SidecarHarness::setAutoExpire(bool on) const {
 }
 inline void SidecarHarness::setForeground(bool foreground) const {
 	urnet_sidecar_harness_set_foreground(handle(), foreground);
+}
+inline void SidecarHarness::setInstructions(const std::string& vault, const std::string& before, const std::string& text, bool confirmed) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_harness_set_instructions(handle(), vault.c_str(), before.c_str(), text.c_str(), confirmed, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_harness_set_instructions failed");
+	}
+}
+inline void SidecarHarness::setMentor(const std::string& agent, const std::string& model, bool acknowledged, bool confirmed) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_harness_set_mentor(handle(), agent.c_str(), model.c_str(), acknowledged, confirmed, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_harness_set_mentor failed");
+	}
 }
 inline void SidecarHarness::setModel(const std::string& agent_id, const std::string& model) const {
 	char* err_c = nullptr;

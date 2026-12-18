@@ -33265,6 +33265,21 @@ func urnet_sidecar_harness_follow_up(self C.uint64_t, agentId *C.char, text *C.c
 	return C.bool(true)
 }
 
+//export urnet_sidecar_harness_instructions
+func urnet_sidecar_harness_instructions(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_harness_instructions")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_instructions")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Instructions()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_harness_memory
 func urnet_sidecar_harness_memory(self C.uint64_t, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_harness_memory")
@@ -33273,6 +33288,21 @@ func urnet_sidecar_harness_memory(self C.uint64_t, outError **C.char) *C.char {
 		return nil
 	}
 	r0, err := self_.Memory()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_harness_mentors
+func urnet_sidecar_harness_mentors(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_harness_mentors")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_mentors")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Mentors()
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil
@@ -33303,6 +33333,21 @@ func urnet_sidecar_harness_new_agent(self C.uint64_t, specJson *C.char, outError
 		return nil
 	}
 	r0, err := self_.NewAgent(goString(specJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_harness_pending_questions
+func urnet_sidecar_harness_pending_questions(self C.uint64_t, agent *C.char, run *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_harness_pending_questions")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_pending_questions")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.PendingQuestions(goString(agent), goString(run))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil
@@ -33353,6 +33398,21 @@ func urnet_sidecar_harness_prune_plan(self C.uint64_t, specJson *C.char, outErro
 		return nil
 	}
 	return cString(string(r0))
+}
+
+//export urnet_sidecar_harness_respond_question
+func urnet_sidecar_harness_respond_question(self C.uint64_t, agent *C.char, run *C.char, responseJson *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_harness_respond_question")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_respond_question")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.RespondQuestion(goString(agent), goString(run), goString(responseJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
 }
 
 //export urnet_sidecar_harness_respond_ui
@@ -33423,6 +33483,36 @@ func urnet_sidecar_harness_set_foreground(self C.uint64_t, foreground C.bool) {
 		return
 	}
 	self_.SetForeground(bool(foreground))
+}
+
+//export urnet_sidecar_harness_set_instructions
+func urnet_sidecar_harness_set_instructions(self C.uint64_t, vault *C.char, before *C.char, text *C.char, confirmed C.bool, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_harness_set_instructions")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_set_instructions")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.SetInstructions(goString(vault), goString(before), goString(text), bool(confirmed))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_harness_set_mentor
+func urnet_sidecar_harness_set_mentor(self C.uint64_t, agent *C.char, model *C.char, acknowledged C.bool, confirmed C.bool, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_harness_set_mentor")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_set_mentor")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.SetMentor(goString(agent), goString(model), bool(acknowledged), bool(confirmed))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
 }
 
 //export urnet_sidecar_harness_set_model
