@@ -23,8 +23,8 @@ package sdk
 //
 // The listeners are sidecar's (DESIGN-COMPUTE §26): every device's published
 // entries with this device's badges, from sidecar's Listeners().List, read at
-// each opening and at each change while open. Sidecar builds them at its
-// M13a; until a listeners source is set, ListenersState is
+// each opening and at each change while open. Without a Sidecar or an
+// enrolled local daemon, ListenersState is
 // NetworkMenuListenersUnavailable and the menu has no listeners section. The
 // menu keeps §26's rules. Until the person has acknowledged listeners:publish
 // it shows "review in app" in the list's place, never an empty list. This
@@ -39,7 +39,7 @@ package sdk
 // The programs are D4's (sidecar_network_menu_programs.go): the person's running
 // programs, and any that wait on them, from this device's Programs(), read at
 // each opening and at each change while open, and never while closed.
-// OpenNetworkMenuViewControllerWithSidecar sets the section from a Sidecar;
+// The app can supply its own Sidecar or use the enrolled local daemon;
 // without one, ProgramsState is NetworkMenuProgramsUnavailable and the menu
 // has no Programs section. A row opens its program in the app (T14) and
 // "N more" opens the program list (T13); the menu acts on no program.
@@ -54,6 +54,7 @@ import (
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -146,6 +147,8 @@ const (
 	networkMenuListsAll               = "all"
 	networkMenuListsOwn               = "own"
 
+	networkMenuBadgeListed = "listed"
+
 	networkMenuWhoseThisDevice = "this_device"
 	networkMenuWhoseOwn        = "own"
 	networkMenuWhoseMember     = "member"
@@ -202,6 +205,8 @@ var (
 
 // One device of the network in the menu (DESIGN-UI D1, D2).
 type NetworkMenuDevice struct {
+	// A standing pairing with this device's island, never inferred from a name.
+	Paired   bool
 	ClientId *Id
 	// the name the user gave the device, else its description, else its spec,
 	// else its client id: never empty
@@ -344,6 +349,13 @@ func NewNetworkMenuProgramList() *NetworkMenuProgramList {
 
 // One readout of the menu.
 type NetworkMenuSnapshot struct {
+	// Opens Paired devices in the app. Only a Community island can pair.
+	ShowPairDevice bool
+	// The Community status link to Storage. Absent while caught up.
+	ShowSyncStatus   bool
+	SyncHolder       string
+	SyncOffline      bool
+	SyncWaitingCount int32
 	// this device; nil before the devices are read, or when the api's
 	// credential names no client of the list
 	ThisDevice *NetworkMenuDevice
@@ -391,10 +403,8 @@ type NetworkMenuChangeListener interface {
 
 // What the menu reads of sidecar's listeners (DESIGN-COMPUTE §15.3's
 // SidecarListeners): List's JSON (networkMenuListenersJson), the live ask, and
-// its changes, never its acts. Sidecar's SidecarListeners fills it once List,
-// Refresh and AddListener are built (M13a), and
-// OpenNetworkMenuViewControllerWithSidecar then sets it from the Sidecar
-// beside its Programs section. Until then none is set.
+// its changes, never its acts. Only the app asks for private entries or
+// the publication disclosure. The tray opens the review in the app.
 type networkMenuListenersSource interface {
 	// every device's entries, as networkMenuListenersJson
 	List(optionsJson string) (string, error)
@@ -459,6 +469,24 @@ type networkMenuListenersEntryJson struct {
 	Hidden      bool   `json:"hidden"`
 }
 
+// The read-only sections for a single desktop opening. Device-only builds
+// leave them empty. The daemon's handle lives only for this opening.
+type networkMenuSections struct {
+	listeners     networkMenuListenersSource
+	programs      networkMenuProgramsSection
+	followStorage func(context.Context, func(networkMenuStorage))
+}
+
+// Only display data crosses from storage. No pairing numbers or credentials.
+type networkMenuStorage struct {
+	showPair         bool
+	pairedSidecarIds map[connect.Id]bool
+	showSync         bool
+	holder           string
+	offline          bool
+	waitingCount     int32
+}
+
 // Tunes the menu.
 type networkMenuSettings struct {
 	// The least time from the start of one read of the devices to the start of
@@ -489,6 +517,11 @@ type networkMenuSettings struct {
 	ListenersRefreshMinInterval time.Duration
 	// The most devices one opening asks live. Non-positive asks none.
 	ListenersRefreshMaxCount int
+
+	// Optional desktop sources. Opening a daemon connection runs off the ui thread.
+	localState    *LocalState
+	openSections  func(context.Context) *networkMenuSections
+	followStorage func(context.Context, func(networkMenuStorage))
 
 	// the clock and the wait: time.Now and time.After, replaced only by tests
 	now   func() time.Time
@@ -524,6 +557,10 @@ type networkMenuOpening struct {
 	cancel   context.CancelFunc
 	deadline time.Time
 	now      func() time.Time
+
+	// These sections belong to this opening even if an old read finishes late.
+	sections networkMenuSections
+	storage  networkMenuStorage
 
 	// The controller's stateLock guards List order and the opening's live asks.
 	listenersReadGeneration    uint64
@@ -564,13 +601,15 @@ type NetworkMenuViewController struct {
 	stateMonitor *connect.Monitor
 	stateVersion uint64
 
-	thisDevice        *NetworkMenuDevice
-	peers             []*NetworkMenuDevice
-	onlinePeerCount   int
-	peerOverflowCount int
-	loaded            bool
-	loading           bool
-	errorId           string
+	// Only ids with exactly one visible device across all pages, before the menu cap.
+	sidecarIdClientIds map[connect.Id]connect.Id
+	thisDevice         *NetworkMenuDevice
+	peers              []*NetworkMenuDevice
+	onlinePeerCount    int
+	peerOverflowCount  int
+	loaded             bool
+	loading            bool
+	errorId            string
 	// the earliest a read of the devices may start
 	nextReadTime time.Time
 	// failed reads in a row
@@ -652,14 +691,60 @@ func (self *NetworkMenuViewController) MenuOpened() {
 		return
 	}
 	self.readDevicesIfDue(opening)
-	if self.listenersSource != nil {
+	if open := self.settings.openSections; open != nil {
 		go connect.HandleError(func() {
-			self.followListeners(opening)
+			if sections := open(opening.ctx); sections != nil {
+				self.startSections(opening, *sections)
+			}
+		})
+		return
+	}
+	self.startSections(opening, networkMenuSections{
+		listeners: self.listenersSource, programs: self.programs, followStorage: self.settings.followStorage,
+	})
+}
+
+// A slow daemon cannot attach to a later opening. The sources are immutable
+// after publication and their callbacks never run under the menu's lock.
+func (self *NetworkMenuViewController) startSections(opening *networkMenuOpening, sections networkMenuSections) {
+	self.stateLock.Lock()
+	if !opening.active() {
+		self.stateLock.Unlock()
+		return
+	}
+	opening.sections = sections
+	if self.settings.openSections != nil {
+		if sections.listeners != nil {
+			self.listenersState = NetworkMenuListenersLoading
+		}
+		self.changedWithLock()
+	}
+	self.stateLock.Unlock()
+	if sections.listeners != nil {
+		go connect.HandleError(func() { self.followListeners(opening) })
+	}
+	if sections.programs != nil {
+		sections.programs.opened(opening, self.programsChanged)
+	}
+	if sections.followStorage != nil {
+		go connect.HandleError(func() {
+			sections.followStorage(opening.ctx, func(storage networkMenuStorage) {
+				self.stateLock.Lock()
+				defer self.stateLock.Unlock()
+				if opening.active() && !opening.storage.equal(storage) {
+					opening.storage = storage
+					self.changedWithLock()
+				}
+			})
 		})
 	}
-	if self.programs != nil {
-		self.programs.opened(opening, self.programsChanged)
-	}
+}
+
+// Coalesce storage changes that did not affect this readout.
+func (self networkMenuStorage) equal(other networkMenuStorage) bool {
+	return self.showPair == other.showPair && self.showSync == other.showSync &&
+		self.holder == other.holder && self.offline == other.offline && self.waitingCount == other.waitingCount &&
+		maps.Equal(self.pairedSidecarIds, other.pairedSidecarIds)
 }
 
 // Marks a readout the programs section applied, for the publish loop.
@@ -685,6 +770,14 @@ func (self *NetworkMenuViewController) closeOpening(expected *networkMenuOpening
 	}
 	opening.cancel()
 	self.open.Set(nil)
+	if self.settings.openSections != nil {
+		self.listenersState = NetworkMenuListenersUnavailable
+		self.listenerGroups = nil
+		self.listenerOverflowCount = 0
+	}
+	if self.settings.openSections != nil || opening.sections.followStorage != nil {
+		self.changedWithLock()
+	}
 }
 
 func (self *NetworkMenuViewController) AddNetworkMenuChangeListener(listener NetworkMenuChangeListener) Sub {
@@ -721,9 +814,27 @@ func (self *NetworkMenuViewController) snapshotWithLock() *NetworkMenuSnapshot {
 	if self.thisDevice != nil {
 		thisDevice = copyDevice(self.thisDevice)
 	}
+	var storage networkMenuStorage
+	programSection := self.programs
+	if opening := self.open.Value(); opening != nil {
+		storage = opening.storage
+		if self.settings.openSections != nil {
+			programSection = opening.sections.programs
+		}
+	}
+	pairedClientIds := map[connect.Id]bool{}
+	if storage.showPair && self.errorId == NetworkMenuErrorNone {
+		for sidecarId := range storage.pairedSidecarIds {
+			if clientId, ok := self.sidecarIdClientIds[sidecarId]; ok {
+				pairedClientIds[clientId] = true
+			}
+		}
+	}
 	peers := NewNetworkMenuDeviceList()
 	for _, peer := range self.peers {
-		peers.Add(copyDevice(peer))
+		device := copyDevice(peer)
+		device.Paired = device.ClientId != nil && pairedClientIds[device.ClientId.id]
+		peers.Add(device)
 	}
 	listenerGroups := NewNetworkMenuListenerGroupList()
 	for _, group := range self.listenerGroups {
@@ -738,13 +849,18 @@ func (self *NetworkMenuViewController) snapshotWithLock() *NetworkMenuSnapshot {
 	programsState := NetworkMenuProgramsUnavailable
 	programs := NewNetworkMenuProgramList()
 	programOverflowCount := 0
-	if self.programs != nil {
+	if programSection != nil {
 		var rows []*NetworkMenuProgram
 		// the section's rows are new for each readout
-		programsState, rows, programOverflowCount = self.programs.readout()
+		programsState, rows, programOverflowCount = programSection.readout()
 		programs.addAll(rows...)
 	}
 	return &NetworkMenuSnapshot{
+		ShowPairDevice:        storage.showPair,
+		ShowSyncStatus:        storage.showSync,
+		SyncHolder:            storage.holder,
+		SyncOffline:           storage.offline,
+		SyncWaitingCount:      storage.waitingCount,
 		ThisDevice:            thisDevice,
 		Peers:                 peers,
 		OnlinePeerCount:       self.onlinePeerCount,
@@ -875,7 +991,7 @@ func (self *NetworkMenuViewController) readDevices(readStartTime time.Time) {
 		self.log.Infof("[nm]devices read failed: %s", err)
 	}
 	var thisClientId *Id
-	if clientId, err := parseByJwtClientId(self.api.GetByJwt()); err == nil {
+	if clientId, ok := desktopClientId(self.api.GetByJwt(), self.settings.localState); ok {
 		thisClientId = newId(clientId)
 	}
 	self.stateLock.Lock()
@@ -892,11 +1008,57 @@ func (self *NetworkMenuViewController) readDevices(readStartTime time.Time) {
 	self.failureCount = 0
 	self.nextReadTime = readStartTime.Add(self.settings.RefreshMinInterval)
 	self.loaded = true
+	self.sidecarIdClientIds = networkMenuBindings(result)
 	self.thisDevice, self.peers, self.onlinePeerCount, self.peerOverflowCount = networkMenuDevicesFrom(
 		result,
 		thisClientId,
 		self.settings.PeerMaxCount,
 	)
+}
+
+// A signed-in desktop may restore the network credential first, before
+// opening a tunnel. Only a client on that same network names this device.
+func desktopClientId(byJwt string, localState *LocalState) (connect.Id, bool) {
+	if id, err := parseByJwtClientId(byJwt); err == nil {
+		return id, id != (connect.Id{})
+	}
+	network, ok := credentialNetworkId(byJwt)
+	if !ok || localState == nil {
+		return connect.Id{}, false
+	}
+	clientJwt := localState.GetByClientJwt()
+	if clientNetwork, ok := credentialNetworkId(clientJwt); !ok || network != clientNetwork {
+		return connect.Id{}, false
+	}
+	id, err := parseByJwtClientId(clientJwt)
+	return id, err == nil && id != (connect.Id{})
+}
+
+// A binding can move between pages. Refuse every ambiguous id, including
+// one also claimed by a row beyond the menu cap. Old servers send no ids.
+func networkMenuBindings(result *NetworkClientsResult) map[connect.Id]connect.Id {
+	ids := map[connect.Id]connect.Id{}
+	if result == nil || result.Clients == nil {
+		return ids
+	}
+	for _, client := range result.Clients.getAll() {
+		if client == nil || client.ClientId == nil || client.SourceClientId != nil ||
+			client.ProxyClient != nil || client.SidecarIds == nil {
+			continue
+		}
+		for _, id := range client.SidecarIds.getAll() {
+			if id == nil || id.id == (connect.Id{}) {
+				continue
+			}
+			if other, ok := ids[id.id]; ok && other != client.ClientId.id {
+				ids[id.id] = connect.Id{}
+			} else {
+				ids[id.id] = client.ClientId.id
+			}
+		}
+	}
+	maps.DeleteFunc(ids, func(_ connect.Id, clientId connect.Id) bool { return clientId == (connect.Id{}) })
+	return ids
 }
 
 // The wait after failureCount failed reads in a row: FailureBackoff, doubling
@@ -1029,7 +1191,7 @@ func networkMenuPlatformOf(spec string) string {
 // Subscribes before the opening's initial list so a change at admission is
 // visible either in that read or in a change callback.
 func (self *NetworkMenuViewController) followListeners(opening *networkMenuOpening) {
-	source := self.listenersSource
+	source := opening.sections.listeners
 	if !opening.active() {
 		return
 	}
@@ -1052,7 +1214,7 @@ func (self *NetworkMenuViewController) followListeners(opening *networkMenuOpeni
 // Reads and applies a list for the current opening. A newer read suspends
 // live asks until their device list is current.
 func (self *NetworkMenuViewController) readListeners(opening *networkMenuOpening) {
-	source := self.listenersSource
+	source := opening.sections.listeners
 	generation := func() uint64 {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
@@ -1140,7 +1302,7 @@ func (self *NetworkMenuViewController) refreshListenerSidecars(opening *networkM
 			break
 		}
 		sidecarIds = append(sidecarIds, sidecarId)
-		if err := self.listenersSource.Refresh(sidecarId); err != nil && opening.ctx.Err() == nil {
+		if err := opening.sections.listeners.Refresh(sidecarId); err != nil && opening.ctx.Err() == nil {
 			self.log.Infof("[nm]listeners ask %s failed: %s", sidecarId, err)
 		}
 	}
@@ -1309,7 +1471,10 @@ func networkMenuListenersFrom(
 				continue
 			}
 			badge := badgeOf(entry.Badge)
-			if entry.Badge != "" && badge == NetworkMenuBadgeNone {
+			// The desktop's own published entries read "listed". This badge
+			// belongs only to this device, with no reachability suffix.
+			listed := group.ThisDevice && entry.Badge == networkMenuBadgeListed
+			if !listed && entry.Badge != "" && badge == NetworkMenuBadgeNone {
 				// an own-view badge, or one this build does not know
 				continue
 			}

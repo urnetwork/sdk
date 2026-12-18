@@ -26,6 +26,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"strings"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -506,4 +507,65 @@ func (self *sidecarStorageRemoteBackend) unpair(ctx context.Context, peerId *Id,
 	params := &sidecarControlStorageUnpairParams{Network: self.network(), Peer: peerId}
 	_, err := self.presenceAct(ctx, sidecarControlMethodStorageUnpairBegin, params, sidecarControlMethodStorageUnpairFinish, signer)
 	return err
+}
+
+// ST18's controls for the app, omitted on an unread island. Each candidate
+// is a sidecar id and each other action names one exact pairing id. These
+// are display choices only. The person's click still calls Pairings().
+type sidecarStoragePairingControls struct {
+	Open       bool              `json:"open"`
+	Candidates []*Id             `json:"candidates"`
+	Actions    map[string]string `json:"actions"`
+}
+
+// A failed read can retain old rows for display. Never act on one. A
+// revoked peer may still need a local unpair, and an expired filing a retry.
+func (self *sidecarStorageState) pairingControls(nowMillis int64) *sidecarStoragePairingControls {
+	if self.Status == nil || self.Status.Mode != SidecarStorageStoreIsland || !self.Status.HolderThis {
+		return nil
+	}
+	for _, part := range self.Unavailable {
+		if part != nil && (part.Part == sidecarStoragePartStatus || part.Part == sidecarStoragePartPairings) {
+			return nil
+		}
+	}
+	controls := &sidecarStoragePairingControls{
+		Open:       self.PairingOpen && nowMillis < self.PairingOpenUntilMillis,
+		Candidates: []*Id{},
+		Actions:    map[string]string{},
+	}
+	if controls.Open {
+		for _, device := range self.Candidates {
+			if device != nil && device.SidecarId != nil && device.State == sidecarStorageDeviceLive {
+				controls.Candidates = append(controls.Candidates, device.SidecarId)
+			}
+		}
+	}
+	for _, pair := range self.Pairings {
+		if pair == nil || pair.PeerId == nil || pair.PairingId == nil {
+			continue
+		}
+		id := pair.PairingId.String()
+		switch pair.State {
+		case sidecar.IslandPairingPaired:
+			controls.Actions[id] = "unpair"
+		case sidecar.IslandPairingEnded:
+			if !pair.HandOffPending && (pair.UnpairNeedsConfirmation || pair.UnpairedByPeer) {
+				controls.Actions[id] = "unpair"
+			}
+		case sidecar.IslandPairingIncoming:
+			if controls.Open {
+				controls.Actions[id] = "start"
+			}
+		case sidecar.IslandPairingConfirming:
+			if controls.Open && !pair.Confirmed {
+				digits := strings.Join(strings.Fields(pair.Number), "")
+				// The core leaves a wrong-length input unchanged.
+				if digits != pair.Number && strings.Trim(digits, "0123456789") == "" && sidecar.FormatSafetyNumber(digits) == pair.Number {
+					controls.Actions[id] = "compare"
+				}
+			}
+		}
+	}
+	return controls
 }
