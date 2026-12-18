@@ -133,3 +133,16 @@ func (self *SidecarHarness) SetDeadlineDefaults(vault, beforeJson, nextJson stri
 		return self.remote().call(self.ctx(), sidecar.HarnessDaemonMethodInstructionsSet, request, true, &json.RawMessage{})
 	})
 }
+
+// Reorders a pending later item on the currently displayed plan. An empty
+// destination means last. A cut can instead move back to the first pass.
+func (self *SidecarHarness) MovePlanStep(agentId, runId string, revision, workRevision int64, step, before string, moveBack bool) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		run, err := sidecar.ParseId(runId)
+		if err != nil || run == (sidecar.Id{}) || revision <= 0 || workRevision <= 0 || step == "" || step == before || moveBack && before != "" {
+			return "", errSidecarHarnessRequest
+		}
+		move := &sidecar.HarnessPlanMove{Revision: uint64(revision), WorkRevision: uint64(workRevision), Step: step, Before: before, MoveBack: moveBack}
+		return self.runCard(&sidecar.HarnessDeadlineParams{Agent: agentId, Run: run, Card: true, Move: move})
+	})
+}

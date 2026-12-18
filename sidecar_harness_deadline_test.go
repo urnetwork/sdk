@@ -78,3 +78,29 @@ func TestSidecarHarnessRunCardGolden(t *testing.T) {
 		t.Fatalf("change %s, %v", data, err)
 	}
 }
+
+// Reordering an active plan is a confirmed act on both current revisions.
+func TestSidecarHarnessMovePlanStep(t *testing.T) {
+	agent, run := sidecar.NewId(), sidecar.NewId()
+	daemon := newTestComputeDaemon(map[string]any{"harness.deadline": &sidecar.HarnessRunCard{Agent: agent, WorkRevision: 12, Clock: sidecar.HarnessDeadline{Run: run, Revision: 8}}})
+	view := &SidecarHarness{args: &sidecarComputeArgs{ctx: t.Context(), remote: daemon}}
+	move := func(work int64, before string, restore bool) error {
+		_, err := view.MovePlanStep(agent.String(), run.String(), 8, work, "extras", before, restore)
+		return err
+	}
+	if move(0, "notes", false) == nil || move(11, "notes", true) == nil || move(11, "extras", false) == nil {
+		t.Fatal("accepted ambiguous or unbound move")
+	}
+	if err := move(11, "notes", false); err != nil {
+		t.Fatal(err)
+	}
+	calls := daemon.taken()
+	if len(calls) != 1 || !calls[0].confirmed || calls[0].method != "harness.deadline" {
+		t.Fatalf("requests %+v", calls)
+	}
+	var params sidecar.HarnessDeadlineParams
+	if err := json.Unmarshal(calls[0].params, &params); err != nil || params.Agent != agent.String() || params.Run != run || params.Network != "the paired network" ||
+		!params.Card || params.Move == nil || *params.Move != (sidecar.HarnessPlanMove{Revision: 8, WorkRevision: 11, Step: "extras", Before: "notes"}) {
+		t.Fatalf("move lost its owner or revision: %+v, %v", params, err)
+	}
+}
