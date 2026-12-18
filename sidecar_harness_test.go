@@ -713,3 +713,34 @@ func TestSidecarHarnessRemoteMeasurements(t *testing.T) {
 		t.Fatalf("remote settings %s %v", encoded, err)
 	}
 }
+
+// The app changes exactly the clock shown to the person, once per revision.
+func TestSidecarHarnessDeadline(t *testing.T) {
+	world := newSidecarHarnessTestWorld(t, nil, true)
+	listener := newSidecarHarnessTestListener()
+	sub := world.view.AddListener(listener)
+	defer sub.Close()
+	id, err := world.view.NewAgent(`{"name":"helper","model":"` + sidecarHarnessTestModel + `"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	world.router.script(sidecarHarnessTestText("Ready"))
+	if err := world.view.Prompt(id, "Please finish in 20 minutes"); err != nil {
+		t.Fatal(err)
+	}
+	listener.until(t, sidecar.HarnessEventAgentSettled)
+	text, err := world.view.Deadline(id)
+	var clock sidecar.HarnessDeadline
+	if err != nil || json.Unmarshal([]byte(text), &clock) != nil || clock.Due.IsZero() {
+		t.Fatalf("clock %q, %v", text, err)
+	}
+	change, _ := json.Marshal(sidecar.HarnessDeadlineChange{Revision: clock.Revision, Remove: true})
+	updated, err := world.view.ChangeDeadline(id, clock.Run.String(), string(change))
+	var changed sidecar.HarnessDeadline
+	if err != nil || json.Unmarshal([]byte(updated), &changed) != nil || !changed.Due.IsZero() {
+		t.Fatalf("deadline removal %q, %v", updated, err)
+	}
+	if _, err := world.view.ChangeDeadline(id, clock.Run.String(), string(change)); err == nil {
+		t.Fatal("a stale removal was accepted")
+	}
+}
