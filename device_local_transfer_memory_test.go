@@ -41,10 +41,10 @@ func TestDeviceLocalTransferHierarchyProfilesAndOwnership(t *testing.T) {
 			device, provider := transferMemoryTestDevice(t, targetMiB*1024*1024)
 			memory := device.transferMemory
 			_, clientShare, _, providerShare := deviceMemoryShares(device.settings)
-			// the connect ledger, a sixteenth of the target, comes out of the
-			// root; the client ceiling overlaps it
-			connect.AssertEqual(t, memory.dialBudget().TotalByteCount(), targetMiB*1024*1024/16)
-			connect.AssertEqual(t, memory.root.TotalByteCount(), clientShare+providerShare-targetMiB*1024*1024/16)
+			// the connect ledger, a thirty-second of the target, comes out of
+			// the root; the client ceiling overlaps it
+			connect.AssertEqual(t, memory.dialBudget().TotalByteCount(), targetMiB*1024*1024/32)
+			connect.AssertEqual(t, memory.root.TotalByteCount(), clientShare+providerShare-targetMiB*1024*1024/32)
 			connect.AssertEqual(t, memory.client.TotalByteCount(), clientShare+providerShare)
 			connect.AssertEqual(t, memory.provider.TotalByteCount(), deviceLocalProviderIdleTransferByteCount)
 			connect.AssertEqual(t, memory.nat.TotalByteCount(), providerShare/2)
@@ -242,8 +242,8 @@ func TestDeviceLocalTransferHierarchyNatGenerationsAndTelemetry(t *testing.T) {
 	pack := device.settings.ClientSettings.ReceiveBufferSettings.PackQueueBudget
 	connect.AssertEqual(t, pack.TryReserve(1024), true)
 	usage := device.MemoryUsed()
-	// 13 of the 20 MiB, less the connect ledger's sixteenth of the target
-	connect.AssertEqual(t, usage.TransferRootBudgetByteCount, ByteCount(13*1024*1024-20*1024*1024/16))
+	// 13 of the 20 MiB, less the connect ledger's thirty-second of the target
+	connect.AssertEqual(t, usage.TransferRootBudgetByteCount, ByteCount(13*1024*1024-20*1024*1024/32))
 	connect.AssertEqual(t, usage.TransferRootUsedByteCount, natBytes+1024)
 	connect.AssertEqual(t, usage.NatUsedByteCount, natBytes)
 	connect.AssertEqual(t, usage.PackQueueUsedByteCount, ByteCount(1024))

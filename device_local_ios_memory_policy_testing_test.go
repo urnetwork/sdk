@@ -13,9 +13,9 @@ const iosPolicyTestingMib = 1024 * 1024
 // measures the iOS memory budget on the phones. With the testing switch on,
 // an Android device at the surrogate's 32-MiB target is built with the iOS
 // tunnel's policy on top of Android's own profile: the connect ledger taken
-// out of the transfer root (every platform's, a sixteenth of the target), the
-// runtime reserve inside the target, and the footprint brake, which halves the
-// root once the host's footprint source passes its threshold. Each is the iOS
+// out of the transfer root (every platform's, a thirty-second of the target),
+// the runtime reserve inside the target, and the footprint brake, which halves
+// the root once the host's footprint source passes its threshold. Each is the iOS
 // policy's own value, whatever it is tuned to, and the ledger is the iOS
 // device's at the same target, number for number. Before the switch existed,
 // only GOOS ios had the policy, so the surrogate could not run it.
@@ -97,7 +97,7 @@ func TestIosMemoryPolicyForTestingGivesAnAndroidDeviceTheLedgerReserveAndBrake(t
 
 // Without the switch an Android device keeps Android's policy: no runtime
 // reserve and no steady brake, at the surrogate's 32 MiB, Android's 64 MiB and
-// the default; its connect ledger is every platform's, a sixteenth of its
+// the default; its connect ledger is every platform's, a thirty-second of its
 // target out of the root. The switch changes no other platform: iOS has the
 // policy either way, and the desktops never take it, so on this host the
 // public constructors' defaults are the same with the switch on.

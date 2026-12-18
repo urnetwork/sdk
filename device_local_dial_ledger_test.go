@@ -88,8 +88,8 @@ func TestDeviceLocalCarrierDialsShareTheDevicesDialLedger(t *testing.T) {
 }
 
 // Every platform with a ledger gives the device a connect ledger of a
-// sixteenth of its target (connectLedgerTargetFraction): 2 MiB at the iOS
-// packet tunnel's and the hosted proxies' 32 MiB, 4 MiB at Android's 64.
+// thirty-second of its target (connectLedgerTargetFraction): 1 MiB at the iOS
+// packet tunnel's and the hosted proxies' 32 MiB, 2 MiB at Android's 64.
 // A device with no ledger (no target, or not the low-memory profile) has
 // none.
 func TestDialLedgerIsSizedFromTheTargetOnEveryPlatform(t *testing.T) {
@@ -100,9 +100,9 @@ func TestDialLedgerIsSizedFromTheTargetOnEveryPlatform(t *testing.T) {
 	}{
 		// an explicit zero target is no target, and no ledger
 		{goos: "ios", target: 0, want: 0},
-		{goos: "ios", target: 32 * dialLedgerTestMib, want: 2 * dialLedgerTestMib},
-		{goos: "ios", target: 24 * dialLedgerTestMib, want: 3 * dialLedgerTestMib / 2},
-		{goos: "android", target: 64 * dialLedgerTestMib, want: 4 * dialLedgerTestMib},
+		{goos: "ios", target: 32 * dialLedgerTestMib, want: dialLedgerTestMib},
+		{goos: "ios", target: 24 * dialLedgerTestMib, want: 3 * dialLedgerTestMib / 4},
+		{goos: "android", target: 64 * dialLedgerTestMib, want: 2 * dialLedgerTestMib},
 		{goos: "darwin", target: 128 * dialLedgerTestMib, want: 0},
 		{goos: "windows", target: 0, want: 0},
 		{goos: "linux", target: 0, want: 0},
@@ -112,8 +112,8 @@ func TestDialLedgerIsSizedFromTheTargetOnEveryPlatform(t *testing.T) {
 			t.Errorf("%s at %d: connect ledger %d, want %d", c.goos, c.target, got, c.want)
 		}
 	}
-	if got := deviceConnectLedgerByteCount(DefaultLowMemoryDeviceLocalSettings()); got != 2*dialLedgerTestMib {
-		t.Errorf("the hosted proxies' low-memory settings have a connect ledger of %d, want %d", got, 2*dialLedgerTestMib)
+	if got := deviceConnectLedgerByteCount(DefaultLowMemoryDeviceLocalSettings()); got != dialLedgerTestMib {
+		t.Errorf("the hosted proxies' low-memory settings have a connect ledger of %d, want %d", got, dialLedgerTestMib)
 	}
 }
 

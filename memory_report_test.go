@@ -129,12 +129,12 @@ func TestMemoryReportAnswersTheProfileChecksForTheSessionDevice(t *testing.T) {
 	profile := report.Profile
 	if profile.DeviceTargetByteCount != 32*memoryReportTestMib || profile.GoSoftLimitByteCount != 32*memoryReportTestMib ||
 		profile.RuntimeReserveByteCount != 14*memoryReportTestMib || profile.RuntimeSoftLimitByteCount != 32*memoryReportTestMib ||
-		profile.DialLedgerByteCount != 2*memoryReportTestMib || profile.BrakeEngageByteCount != 42*memoryReportTestMib ||
+		profile.DialLedgerByteCount != memoryReportTestMib || profile.BrakeEngageByteCount != 42*memoryReportTestMib ||
 		profile.BrakeReleaseByteCount != 38*memoryReportTestMib || profile.FootprintLimitByteCount != 50*memoryReportTestMib {
 		t.Fatalf("the profile is %+v", profile)
 	}
 	if !report.Ledger.Known || report.Ledger.TargetByteCount != 32*memoryReportTestMib || report.Ledger.TransferRootBudgetByteCount <= 0 ||
-		report.Ledger.DialLedgerBudgetByteCount != 2*memoryReportTestMib {
+		report.Ledger.DialLedgerBudgetByteCount != memoryReportTestMib {
 		t.Fatalf("the ledger is %+v", report.Ledger)
 	}
 	if !report.Brake.Enabled || report.Brake.State != "released" || report.Brake.RootFullByteCount <= 0 {

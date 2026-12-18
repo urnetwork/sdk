@@ -459,7 +459,7 @@ func defaultDeviceLocalSettingsWithProfile(memoryTargetByteCount ByteCount, lowM
 		// every platform, sized from the target
 		flowOpenerRate: defaultFlowOpenerRateSettings(),
 		// every platform, sized from the target (see the fields)
-		connectLedgerTargetFraction:   1.0 / 16,
+		connectLedgerTargetFraction:   1.0 / 32,
 		flowMemoryTargetFraction:      1.0 / 64,
 		tunnelNatMemoryTargetFraction: 1.0 / 64,
 		// every platform with a soft limit, sized from it
@@ -819,11 +819,18 @@ type DeviceLocalSettings struct {
 	// DialMemoryByteCount does not size it, at most a quarter of the transfer
 	// root (newDeviceLocalTransferMemoryForPlatform). Every operation of the
 	// control plane is charged there at its measured cost while it runs: a
-	// carrier dial (an h1 dial at a tunnel start 384 KiB, an h3 dial 352
-	// KiB), and an API request, an exit's setup among them (connect
-	// ClientStrategy). A sixteenth: 2 MiB at the iOS packet tunnel's and the
-	// hosted proxies' 32 MiB, so at a tunnel start two h1 dials and three exit
-	// setups run at once; 4 MiB at Android's 64. Non-positive: no ledger.
+	// carrier dial (connect PlatformTransportSettings: an h1 dial 400 KiB, an
+	// h3 dial 448 KiB, and 224 KiB more for an h1 dial's second handshake
+	// after an ECH rejection), and the API work (connect ClientStrategy), in
+	// at most half of it, the API share: a request 64 KiB, an exit's setup
+	// 320 KiB. A thirty-second: 1 MiB at the iOS packet tunnel's and the
+	// hosted proxies' 32 MiB, which holds two h1 or two h3 dials at once, or
+	// an h1 dial retried after an ECH rejection beside another h1 dial; its
+	// API share, 512 KiB, one exit setup or 8 requests at once, and the dials
+	// keep the other 512 KiB, one dial. 2 MiB at Android's 64. A sixteenth,
+	// 2 MiB at 32 MiB, took another MiB out of the transfer root, and the
+	// host's startup throughput fell (owner 2026-12-18: back to a
+	// thirty-second, still out of the root). Non-positive: no ledger.
 	connectLedgerTargetFraction float64
 	// The share of the memory target the window multi client's flows hold, a
 	// ledger of its own taken out of the transfer root as the connect ledger
