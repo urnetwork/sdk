@@ -3835,6 +3835,8 @@ def bind(lib):
     lib.urnet_sidecar_harness_add_listener.restype = c_uint64
     lib.urnet_sidecar_harness_agents.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_harness_agents.restype = c_void_p
+    lib.urnet_sidecar_harness_change_deadline.argtypes = [c_uint64, c_char_p, c_char_p, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_harness_change_deadline.restype = c_void_p
     lib.urnet_sidecar_harness_close.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_harness_close.restype = c_bool
     lib.urnet_sidecar_harness_compact.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
@@ -3843,6 +3845,8 @@ def bind(lib):
     lib.urnet_sidecar_harness_continue.restype = c_void_p
     lib.urnet_sidecar_harness_continue_plan.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_harness_continue_plan.restype = c_void_p
+    lib.urnet_sidecar_harness_deadline.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_harness_deadline.restype = c_void_p
     lib.urnet_sidecar_harness_edit_memory.argtypes = [c_uint64, c_char_p, c_bool, POINTER(c_void_p)]
     lib.urnet_sidecar_harness_edit_memory.restype = c_void_p
     lib.urnet_sidecar_harness_expire_oldest_blobs.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
@@ -3877,6 +3881,8 @@ def bind(lib):
     lib.urnet_sidecar_harness_search_runs_for_member.restype = c_void_p
     lib.urnet_sidecar_harness_set_auto_expire.argtypes = [c_uint64, c_bool, POINTER(c_void_p)]
     lib.urnet_sidecar_harness_set_auto_expire.restype = c_bool
+    lib.urnet_sidecar_harness_set_deadline_defaults.argtypes = [c_uint64, c_char_p, c_char_p, c_char_p, c_bool, POINTER(c_void_p)]
+    lib.urnet_sidecar_harness_set_deadline_defaults.restype = c_bool
     lib.urnet_sidecar_harness_set_foreground.argtypes = [c_uint64, c_bool]
     lib.urnet_sidecar_harness_set_foreground.restype = None
     lib.urnet_sidecar_harness_set_instructions.argtypes = [c_uint64, c_char_p, c_char_p, c_char_p, c_bool, POINTER(c_void_p)]
@@ -4077,6 +4083,8 @@ def bind(lib):
     lib.urnet_sidecar_programs_review_share.restype = c_void_p
     lib.urnet_sidecar_programs_run.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_programs_run.restype = c_void_p
+    lib.urnet_sidecar_programs_run_by.argtypes = [c_uint64, c_char_p, c_char_p, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_programs_run_by.restype = c_void_p
     lib.urnet_sidecar_programs_share.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_programs_share.restype = c_void_p
     lib.urnet_sidecar_programs_show.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]

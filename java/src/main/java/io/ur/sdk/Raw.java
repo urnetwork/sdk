@@ -2107,10 +2107,12 @@ public interface Raw extends Library {
   void urnet_sidecar_harness_abort(long a0, String a1);
   long urnet_sidecar_harness_add_listener(long a0, urnet_sidecar_harness_cb a1, Pointer a2);
   Pointer urnet_sidecar_harness_agents(long a0, PointerByReference a1);
+  Pointer urnet_sidecar_harness_change_deadline(long a0, String a1, String a2, String a3, PointerByReference a4);
   byte urnet_sidecar_harness_close(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_harness_compact(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_harness_continue(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_harness_continue_plan(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_harness_deadline(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_harness_edit_memory(long a0, String a1, byte a2, PointerByReference a3);
   Pointer urnet_sidecar_harness_expire_oldest_blobs(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_harness_follow_up(long a0, String a1, String a2, PointerByReference a3);
@@ -2128,6 +2130,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_harness_runs(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_harness_search_runs_for_member(long a0, String a1, String a2, String a3, PointerByReference a4);
   byte urnet_sidecar_harness_set_auto_expire(long a0, byte a1, PointerByReference a2);
+  byte urnet_sidecar_harness_set_deadline_defaults(long a0, String a1, String a2, String a3, byte a4, PointerByReference a5);
   void urnet_sidecar_harness_set_foreground(long a0, byte a1);
   byte urnet_sidecar_harness_set_instructions(long a0, String a1, String a2, String a3, byte a4, PointerByReference a5);
   byte urnet_sidecar_harness_set_mentor(long a0, String a1, String a2, byte a3, byte a4, PointerByReference a5);
@@ -2228,6 +2231,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_programs_review_import(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_programs_review_share(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_programs_run(long a0, String a1, String a2, PointerByReference a3);
+  Pointer urnet_sidecar_programs_run_by(long a0, String a1, String a2, String a3, PointerByReference a4);
   Pointer urnet_sidecar_programs_share(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_programs_show(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_programs_status(long a0, String a1, PointerByReference a2);
