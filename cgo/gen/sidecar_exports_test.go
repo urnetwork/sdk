@@ -445,7 +445,7 @@ func TestSidecarInterfacesCrossAsFunctionPointers(t *testing.T) {
 	for _, name := range []string{
 		"SidecarKeyStore", "SidecarPresenceSigner", "SidecarEventListener", "SidecarApprovalListener",
 		"SidecarResultCallback", "SidecarRevokePlanCallback", "SidecarForwardKeyStore", "SidecarDirectoryListener",
-		"SidecarSendCheckCallback", "SidecarSendResultCallback", "SidecarSearchListener",
+		"SidecarSendCheckCallback", "SidecarSendResultCallback", "SidecarMailApprovalListener", "SidecarSearchListener",
 		// SidecarEvs's reads and drops (SDK-M10-05)
 		"SidecarBytesCallback", "SidecarHistoryCallback", "SidecarDropPreviewCallback", "SidecarDropsCallback",
 		// DESIGN-COMPUTE §15.3's listeners: a Harness's events, a terminal session's and the support conversation's
@@ -597,6 +597,7 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 		"SidecarApprovals.RevokeDevice", "SidecarApprovals.PreviewRevokeDevice", "SidecarApprovals.Decide",
 		"SidecarApprovals.CreateRecoveryCode",
 		"SidecarMail.CheckSend", "SidecarMail.GetSendResult",
+		"SidecarMail.SendOnApproval", "SidecarMail.CreateAddressOnApproval", "SidecarMail.WithdrawApproval",
 		"Sidecar.GetSearch", "SidecarSearch.Search", "SidecarSearch.GetStatus", "SidecarSearch.DropCache", "SidecarSearch.SetPolicy",
 		"SidecarSearch.SetConditions", "SidecarSearch.SetForeground", "SidecarSearch.RunBackgroundSync", "SidecarSearchHandle.More",
 		"SidecarSearchHandle.Cancel",
@@ -673,4 +674,26 @@ func TestRecoveryCodeCppCallbackDoesNotLogExceptionContents(t *testing.T) {
 		!strings.Contains(method, "nullptr") {
 		t.Fatal("the recovery method must use the private trampoline only for a non-null callback")
 	}
+}
+
+// The approval notice can be omitted on a legacy device. A waiting listener therefore needs
+// the same lifetime as the single terminal answer, even if the caller drops the mail handle.
+func TestSidecarMailApprovalBindings(t *testing.T) {
+	g := testingPreferenceGenerator(t)
+	g.emitType(testingPreferenceType(t, g, "SidecarMail"))
+	for _, name := range []string{"SendOnApproval", "CreateAddressOnApproval"} {
+		method := testingPreferenceExport(t, g, "SidecarMail", name)
+		var output strings.Builder
+		g.hppCallable(&output, method, "SidecarMail")
+		wrapper := output.String()
+		guard := strings.Index(wrapper, "if (!handle() || !callback)")
+		listener := strings.Index(wrapper, "std::make_shared<SidecarMailApprovalListener>")
+		terminal := strings.Index(wrapper, "[listener_fn, result = std::move(callback)]")
+		dispatch := strings.Index(wrapper, method.cName+"(handle()")
+		if guard < 0 || listener <= guard || terminal <= listener || dispatch <= terminal ||
+			strings.Contains(wrapper, "retain(listener_fn)") || !strings.Contains(wrapper, "&detail::private_oneshot_sidecar_result") {
+			t.Fatalf("unsafe listener lifetime or private callback in %s", wrapper)
+		}
+	}
+	_ = testingPreferenceExport(t, g, "SidecarMail", "WithdrawApproval")
 }
