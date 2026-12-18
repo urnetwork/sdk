@@ -537,3 +537,32 @@ func (self *SidecarHarness) managedId(agent string) bool {
 	_, known := state.agents[agent]
 	return known
 }
+
+// Return JSON containing reference, network, device, purpose and
+// fingerprint for this device's SSH key. The UI must present the public
+// details to the person before confirming. No registration is filed.
+func (self *SidecarHarness) PreviewRemoteKey() (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		reply, err := self.managedCall(self.ctx(), nil, "register_key_preview", nil)
+		if err != nil {
+			return "", err
+		}
+		if reply.Key == nil || reply.Key.Reference == "" || reply.Key.Device == "" || reply.Key.Network == "" || reply.Key.Fingerprint == "" || reply.Key.Purpose != "ssh" {
+			return "", errSidecarHarnessRequest
+		}
+		raw, err := json.Marshal(reply.Key)
+		return string(raw), err
+	})
+}
+
+// Confirm one reference on its original control. A decline invalidates
+// the reference. After any error a fresh review is required.
+func (self *SidecarHarness) RegisterRemoteKey(reference string, confirmed bool) error {
+	return traceWithError(func() error {
+		if reference == "" {
+			return errSidecarHarnessRequest
+		}
+		_, err := self.managedCall(self.ctx(), nil, "register_key", &sidecar.HarnessRemoteKeyConfirmation{Reference: reference, Confirmed: confirmed})
+		return err
+	})
+}

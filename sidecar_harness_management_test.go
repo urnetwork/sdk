@@ -145,3 +145,52 @@ func TestSidecarHarnessManagementLease(t *testing.T) {
 		t.Fatalf("commands=%v launched=%d fallback=%v", backend.commands, backend.mutations, backend.wrong)
 	}
 }
+
+// A device-key opt-in has neither an agent target nor a view id.
+type testManagedHarnessKey struct {
+	sidecarBackend
+	t     *testing.T
+	calls int
+	allow bool
+}
+
+// The selected hosted network is fixed before the action.
+func (self *testManagedHarnessKey) network() string { return "example" }
+
+// Preserve the exact reference, selected network and decision.
+func (self *testManagedHarnessKey) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	p := params.(*sidecar.HarnessRemoteParams)
+	if method != sidecar.HarnessDaemonMethodRemote || !confirmed || p.Network != "example" || p.Harness != "" || p.View != "" {
+		self.t.Fatal("device action left the person's control")
+	}
+	self.calls++
+	if self.calls == 1 && p.Operation == "register_key_preview" && len(p.Body) == 0 {
+		result.(*sidecar.HarnessRemoteReply).Key = &sidecar.HarnessRemoteKeyPreview{Reference: "one-use", Network: "verified-network", Device: "this-device", Purpose: "ssh", Fingerprint: "SHA256:example"}
+		return nil
+	}
+	var confirmation sidecar.HarnessRemoteKeyConfirmation
+	if self.calls != 2 || p.Operation != "register_key" || json.Unmarshal(p.Body, &confirmation) != nil || confirmation.Reference != "one-use" || confirmation.Confirmed != self.allow {
+		self.t.Fatal("changed or replayed confirmation")
+	}
+	if !self.allow {
+		return sidecar.ErrHarnessRpcRefused
+	}
+	return nil
+}
+
+// Both decisions consume a reference. Neither path retries a failed
+// request or changes the opaque identity returned by the daemon.
+func TestSidecarHarnessDeviceKey(t *testing.T) {
+	for _, allow := range []bool{true, false} {
+		backend := &testManagedHarnessKey{t: t, allow: allow}
+		view := newSidecarHarnessOver(&sidecarComputeArgs{ctx: t.Context(), remote: backend}, nil, &sidecarHarnessHost{}, nil)
+		raw, err := view.PreviewRemoteKey()
+		var key sidecar.HarnessRemoteKeyPreview
+		if err != nil || json.Unmarshal([]byte(raw), &key) != nil || key.Device != "this-device" || key.Network != "verified-network" || key.Purpose != "ssh" || key.Fingerprint != "SHA256:example" || key.Reference != "one-use" {
+			t.Fatalf("preview: %q %v", raw, err)
+		}
+		if err := view.RegisterRemoteKey(key.Reference, allow); (err == nil) != allow || backend.calls != 2 {
+			t.Fatalf("decision: %v", err)
+		}
+	}
+}
