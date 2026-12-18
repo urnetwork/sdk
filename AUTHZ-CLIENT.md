@@ -142,7 +142,15 @@ any SDK route without a row. `TestApiAdminRoutesMatchTheServer` compares the
 SDK's table with `../server/api/route_authz.go`, class by class, and fails on
 a server class that the SDK has not decided on.
 
-## What the apps must change
+## Deleting an account or a Team
+
+`Api.NetworkDelete` and the web host's `networkDelete()` always target the signed-in person's account. An active Team member can close their own account. The Team survives. Show a `last_team_owner` refusal with the affected Team name and help assigning another Owner. Keep the account signed in on refusal. The self-account warning controller shows a general subscription caution on a Team sign-in and never offers that Team's billing portal.
+
+Expose `Api.TeamDelete` and the web host's `teamDelete` only in a separate Team confirmation for an Owner. Pass the Team ID, exact name and member ID captured for that confirmation. Cancel the prompt on any identity, network or membership change. After success refresh the surviving networks. A refusal of one operation must never trigger the other.
+
+Both operations require the network sign-in. They reject a stale login and use a distinct idempotency key for each invocation. Automatic transport retries share the key. A completed deletion retires the sign-in and can prevent the service from replaying the answer. Check account state after a lost result before soliciting fresh confirmation.
+
+## Existing app admin credential selection
 
 **Nothing is required.** None of the App admin call sites in AUTHZ1 §7 builds
 its own request. They all call SDK `Api` methods or SDK view controllers, so
