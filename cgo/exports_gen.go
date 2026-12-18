@@ -34853,6 +34853,21 @@ func urnet_sidecar_programs_review_import(self C.uint64_t, path *C.char, outErro
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_programs_review_schedule
+func urnet_sidecar_programs_review_schedule(self C.uint64_t, programId *C.char, scheduleJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_programs_review_schedule")
+	self_, ok := resolveHandle[*sdk.SidecarPrograms](uint64(self), "urnet_sidecar_programs_review_schedule")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.ReviewSchedule(goString(programId), goString(scheduleJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_programs_review_share
 func urnet_sidecar_programs_review_share(self C.uint64_t, programId *C.char, optionsJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_programs_review_share")
@@ -34876,6 +34891,21 @@ func urnet_sidecar_programs_run(self C.uint64_t, programId *C.char, inputsJson *
 		return nil
 	}
 	r0, err := self_.Run(goString(programId), goString(inputsJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_programs_schedule
+func urnet_sidecar_programs_schedule(self C.uint64_t, reviewId *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_programs_schedule")
+	self_, ok := resolveHandle[*sdk.SidecarPrograms](uint64(self), "urnet_sidecar_programs_schedule")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Schedule(goString(reviewId))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil
@@ -34970,6 +35000,21 @@ func urnet_sidecar_programs_trust(self C.uint64_t, programId *C.char, outError *
 		return C.bool(false)
 	}
 	err := self_.Trust(goString(programId))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_programs_unschedule
+func urnet_sidecar_programs_unschedule(self C.uint64_t, programId *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_programs_unschedule")
+	self_, ok := resolveHandle[*sdk.SidecarPrograms](uint64(self), "urnet_sidecar_programs_unschedule")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.Unschedule(goString(programId))
 	if err != nil {
 		setErrorOut(outError, err)
 		return C.bool(false)

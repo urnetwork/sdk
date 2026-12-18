@@ -2219,14 +2219,17 @@ module URnetwork
       attach_function :urnet_sidecar_programs_list, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_review_export, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_review_import, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_programs_review_schedule, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_review_share, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_run, [:uint64, :string, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_programs_schedule, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_share, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_show, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_status, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_stop, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_programs_subscribe, [:uint64, :string, :urnet_sidecar_program_status_cb, :pointer, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_programs_trust, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_programs_unschedule, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_programs_unshare, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_programs_unshare_all, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_remote_harnesses_add_listener, [:uint64, :urnet_sidecar_remote_harnesses_cb, :pointer], :uint64, blocking: true

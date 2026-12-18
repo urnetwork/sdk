@@ -2169,14 +2169,17 @@ EXPORTS
 	urnet_sidecar_programs_list
 	urnet_sidecar_programs_review_export
 	urnet_sidecar_programs_review_import
+	urnet_sidecar_programs_review_schedule
 	urnet_sidecar_programs_review_share
 	urnet_sidecar_programs_run
+	urnet_sidecar_programs_schedule
 	urnet_sidecar_programs_share
 	urnet_sidecar_programs_show
 	urnet_sidecar_programs_status
 	urnet_sidecar_programs_stop
 	urnet_sidecar_programs_subscribe
 	urnet_sidecar_programs_trust
+	urnet_sidecar_programs_unschedule
 	urnet_sidecar_programs_unshare
 	urnet_sidecar_programs_unshare_all
 	urnet_sidecar_recover_with_code

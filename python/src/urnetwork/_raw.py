@@ -4061,10 +4061,14 @@ def bind(lib):
     lib.urnet_sidecar_programs_review_export.restype = c_void_p
     lib.urnet_sidecar_programs_review_import.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_programs_review_import.restype = c_void_p
+    lib.urnet_sidecar_programs_review_schedule.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_programs_review_schedule.restype = c_void_p
     lib.urnet_sidecar_programs_review_share.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_programs_review_share.restype = c_void_p
     lib.urnet_sidecar_programs_run.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_programs_run.restype = c_void_p
+    lib.urnet_sidecar_programs_schedule.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_programs_schedule.restype = c_void_p
     lib.urnet_sidecar_programs_share.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_programs_share.restype = c_void_p
     lib.urnet_sidecar_programs_show.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
@@ -4077,6 +4081,8 @@ def bind(lib):
     lib.urnet_sidecar_programs_subscribe.restype = c_uint64
     lib.urnet_sidecar_programs_trust.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_programs_trust.restype = c_bool
+    lib.urnet_sidecar_programs_unschedule.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_programs_unschedule.restype = c_bool
     lib.urnet_sidecar_programs_unshare.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_programs_unshare.restype = c_bool
     lib.urnet_sidecar_programs_unshare_all.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
