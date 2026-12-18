@@ -31285,6 +31285,20 @@ func urnet_sidecar_enroll_with_device(self C.uint64_t, device C.uint64_t, callba
 	self_.EnrollWithDevice(device_, callback_)
 }
 
+//export urnet_sidecar_files
+func urnet_sidecar_files(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_files")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_files")
+	if !ok {
+		return 0
+	}
+	r0 := self_.Files()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_sidecar_get_approvals
 func urnet_sidecar_get_approvals(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_get_approvals")
@@ -33238,6 +33252,21 @@ func urnet_sidecar_evs_write(self C.uint64_t, repoId *C.char, path *C.char, data
 		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.Write(goId(repoId, "urnet_sidecar_evs_write"), goString(path), goBytes(data, data_len), goString(versioning), callback_)
+}
+
+//export urnet_sidecar_files_find
+func urnet_sidecar_files_find(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_files_find")
+	self_, ok := resolveHandle[*sdk.SidecarFiles](uint64(self), "urnet_sidecar_files_find")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Find(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
 }
 
 //export urnet_sidecar_harness_abort
