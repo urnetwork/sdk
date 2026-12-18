@@ -85,6 +85,7 @@ var (
 
 // One Harness and its agents. Safe for concurrent use.
 type SidecarHarness struct {
+	managed *sidecarManagedHarnesses
 	// the Sidecar's ctx and backends, which its methods call
 	args     *sidecarComputeArgs
 	settings *sidecar.HarnessSettings
@@ -323,6 +324,9 @@ func (self *SidecarHarness) FollowUp(agentId string, text string) error {
 
 // Prompt, Steer and FollowUp: the person's origin, the app's UI being the person's input (§7.10's origins).
 func (self *SidecarHarness) send(agentId string, text string, mode string) error {
+	if known, err := self.sendManaged(agentId, mode, text); known {
+		return err
+	}
 	if self.harness == nil {
 		params := &sidecarControlHarnessPromptParams{Network: self.network(), Agent: agentId, Text: text, Mode: mode}
 		return self.remote().call(self.ctx(), sidecarControlMethodHarnessPrompt, params, true, &json.RawMessage{})
@@ -344,6 +348,9 @@ func (self *SidecarHarness) send(agentId string, text string, mode string) error
 // Ends agentId's turn: its run settles aborted.
 func (self *SidecarHarness) Abort(agentId string) {
 	trace(func() {
+		if known, _ := self.sendManaged(agentId, sidecarHarnessModeAbort, ""); known {
+			return
+		}
 		if self.harness == nil {
 			params := &sidecarControlHarnessPromptParams{Network: self.network(), Agent: agentId, Mode: sidecarHarnessModeAbort}
 			self.remote().call(self.ctx(), sidecarControlMethodHarnessPrompt, params, true, &json.RawMessage{})
@@ -358,6 +365,9 @@ func (self *SidecarHarness) Abort(agentId string) {
 // Takes model at agentId's next call, which passes §6.4's checks, a none model's disclosure among them.
 func (self *SidecarHarness) SetModel(agentId string, model string) error {
 	return traceWithError(func() error {
+		if self.managedId(agentId) {
+			return errSidecarHarnessAgent
+		}
 		if self.harness == nil {
 			publication := self.beginRemoteAgentPublication()
 			defer self.endRemoteAgentPublication(publication)
@@ -386,6 +396,9 @@ func (self *SidecarHarness) SetModel(agentId string, model string) error {
 // model the catalog does not name.
 func (self *SidecarHarness) ModelSwitchCost(agentId string, model string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
+		if self.managedId(agentId) {
+			return "", errSidecarHarnessAgent
+		}
 		var cost *sidecar.HarnessModelSwitchCost
 		if self.harness == nil {
 			reply := &sidecarControlHarnessModelSwitchReply{}
@@ -417,6 +430,9 @@ func (self *SidecarHarness) ModelSwitchCost(agentId string, model string) (strin
 // Closes agentId's run and its leases for good; its card stays (§20.7).
 func (self *SidecarHarness) Close(agentId string) error {
 	return traceWithError(func() error {
+		if self.managedId(agentId) {
+			return errSidecarHarnessAgent
+		}
 		if self.harness == nil {
 			params := &sidecarControlHarnessCloseParams{Network: self.network(), Agent: agentId}
 			if err := self.remote().call(self.ctx(), sidecarControlMethodHarnessClose, params, true, &json.RawMessage{}); err != nil {
@@ -482,6 +498,9 @@ func (self *SidecarHarness) Agents() (string, error) {
 // the remote backend's daemon takes no compaction yet.
 func (self *SidecarHarness) Compact(agentId string, instructions string) error {
 	return traceWithError(func() error {
+		if self.managedId(agentId) {
+			return errSidecarHarnessAgent
+		}
 		if self.harness == nil {
 			return errSidecarHarnessRemoteUnbuilt
 		}
@@ -514,6 +533,9 @@ func (self *SidecarHarness) RespondUi(requestId string, responseJson string) err
 			return errSidecarHarnessAcknowledge
 		}
 		response := &sidecar.HarnessUiResponse{Id: requestId, Value: answer.Value, Confirmed: answer.Confirmed, Cancelled: answer.Cancelled}
+		if known, err := self.respondManaged(response); known {
+			return err
+		}
 		if self.harness == nil {
 			agentId := func() string {
 				self.stateLock.Lock()
@@ -810,13 +832,13 @@ func (self *SidecarHarness) deliver(generation *sidecarHarnessListening, event *
 		return
 	}
 	var requestId string
-	if event.Type == sidecar.HarnessEventUiRequest && self.harness == nil {
+	if event.Enclave == "" && event.Type == sidecar.HarnessEventUiRequest && self.harness == nil {
 		if request := event.UiRequest(); request != nil {
 			requestId = request.Id
 		}
 	}
 	var spawned sidecar.HarnessAgent
-	if self.harness != nil && event.Type == sidecar.HarnessEventAgentSpawned {
+	if event.Enclave == "" && self.harness != nil && event.Type == sidecar.HarnessEventAgentSpawned {
 		childId := ""
 		event.Decode("child", &childId)
 		if id, err := sidecar.ParseId(childId); err == nil {

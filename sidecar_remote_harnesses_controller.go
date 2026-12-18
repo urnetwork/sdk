@@ -69,7 +69,7 @@ func (self *SidecarRemoteHarnesses) AddListener(listener SidecarRemoteHarnessesL
 }
 
 // Keep the admitted session until its replacement or owner teardown.
-func (self *SidecarRemoteHarnesses) hold(key string, link *sidecar.HarnessRemoteSession) error {
+func (self *SidecarRemoteHarnesses) hold(key string, link io.Closer) error {
 	self.stateLock.Lock()
 	if self.closed {
 		self.stateLock.Unlock()
@@ -105,10 +105,15 @@ func (self *SidecarRemoteHarnesses) Attach(harness string, sessionId string) (st
 		if err != nil {
 			return "", err
 		}
+		row, err := link.SessionAgent(self.ctx())
+		if err != nil || row.Run != id {
+			link.Close()
+			return "", errSidecarRemoteHarnessesRequest
+		}
 		if err := self.hold("session:"+harness, link); err != nil {
 			return "", err
 		}
-		return id.String(), nil
+		return row.Id.String(), nil
 	})
 }
 
@@ -121,7 +126,7 @@ func (self *SidecarRemoteHarnesses) Manage(harness string) error {
 		if self.isClosed() {
 			return sidecar.ErrSidecarClosed
 		}
-		link, err := self.args.local.ManageRemoteHarness(self.ctx(), harness)
+		link, err := self.args.local.OpenHarnessManagement(self.ctx(), harness)
 		if err != nil {
 			return err
 		}
