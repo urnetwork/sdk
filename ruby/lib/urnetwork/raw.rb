@@ -400,6 +400,8 @@ module URnetwork
       attach_function :urnet_decode_base58, [:string, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_decrypt_data, [:string, :string, :string, :pointer, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_generate_shared_secret, [:pointer, :int32, :pointer, :int32, :pointer, :pointer, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_compute_packs, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_compute_auto_renew, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_device_local_get_client_key_seed, [:uint64, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_device_local_get_provide_tls_certificate_pem, [:uint64, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_device_local_get_provide_tls_private_key_pem, [:uint64, :pointer, :pointer], :bool, blocking: true
@@ -2056,16 +2058,23 @@ module URnetwork
       attach_function :urnet_sidecar_cloud_setup_stop, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_compute_accept_terms, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_compute_add_listener, [:uint64, :urnet_sidecar_compute_cb, :pointer], :uint64, blocking: true
-      attach_function :urnet_sidecar_compute_auto_renew, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_compute_balance, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_compute_buy_credits, [:uint64, :int64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_charges, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_checkout, [:uint64, :string, :pointer], :pointer, blocking: true
-      attach_function :urnet_sidecar_compute_packs, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_compute_not_now, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_compute_paygo, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_raise_budget, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_redeem, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_compute_request, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_compute_reserve, [:uint64, :string, :bool, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_spend, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_compute_storage_estimate, [:uint64, :int64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_store_purchase, [:uint64, :uint64, :string, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_compute_subscribe, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_terms, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_compute_tiers, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_compute_upsell, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_connected_apps_add_listener, [:uint64, :urnet_sidecar_connected_apps_cb, :pointer, :urnet_sidecar_connected_apps_cb], :uint64, blocking: true
       attach_function :urnet_sidecar_connected_apps_forget, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_connected_apps_refresh, [:uint64], :void, blocking: true

@@ -78,7 +78,7 @@ func TestSidecarComputeListenerSeesCheckoutSettlementAndBookedRunCharge(t *testi
 	sub := compute.AddListener(testComputeListenerFunc(func() { calls.Add(1) }))
 	defer sub.Close()
 	tick := clock.timer(t)
-	if _, err := compute.Checkout(`{"pack_credits":10}`); err != nil {
+	if _, err := compute.Checkout(`{"credits":10}`); err != nil {
 		t.Fatal(err)
 	}
 	if count := calls.Load(); count != 0 {
@@ -145,9 +145,9 @@ func TestSidecarComputeListenerRefreshesWhileUnavailableAndAfterRecovery(t *test
 func TestSidecarComputeListenerReportsSuccessfulMutationsOnce(t *testing.T) {
 	baseline := testComputeBalance(true, true)
 	daemon := newTestComputeDaemon(map[string]any{
-		sidecarControlMethodComputeBalance:      baseline,
-		sidecarControlMethodComputeRedeem:       &sidecar.ComputeRedemption{CreditNanoUsd: 10_000_000_000},
-		sidecarControlMethodComputeAutoRenewSet: &sidecar.ComputeAutoRenew{},
+		sidecarControlMethodComputeBalance: baseline,
+		sidecarControlMethodComputeRedeem:  &sidecar.ComputeRedemption{CreditNanoUsd: 10_000_000_000},
+		sidecarControlMethodComputeRequest: &struct{}{},
 	})
 	var purchaseStatus atomic.Value
 	purchaseStatus.Store(PurchaseReportStatusPending)
@@ -199,7 +199,7 @@ func TestSidecarComputeListenerReportsSuccessfulMutationsOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkRefresh(true)
-	if err := compute.AutoRenew(`{"mode":"threshold","on":false}`); err != nil {
+	if err := compute.Request("model"); err != nil {
 		t.Fatal(err)
 	}
 	checkRefresh(true)
@@ -305,9 +305,9 @@ func (self *testComputeListenerBlockedRedeem) call(ctx context.Context, method s
 func TestSidecarComputeListenerKeepsRefreshingDuringPendingActions(t *testing.T) {
 	daemon := &testComputeListenerBlockedRedeem{
 		testComputeDaemon: newTestComputeDaemon(map[string]any{
-			sidecarControlMethodComputeBalance:      testComputeBalance(true, true),
-			sidecarControlMethodComputeRedeem:       &sidecar.ComputeRedemption{CreditNanoUsd: 10_000_000_000},
-			sidecarControlMethodComputeAutoRenewSet: &sidecar.ComputeAutoRenew{},
+			sidecarControlMethodComputeBalance: testComputeBalance(true, true),
+			sidecarControlMethodComputeRedeem:  &sidecar.ComputeRedemption{CreditNanoUsd: 10_000_000_000},
+			sidecarControlMethodComputeRequest: &struct{}{},
 		}),
 		entered: make(chan struct{}),
 		release: make(chan struct{}),
@@ -333,7 +333,7 @@ func TestSidecarComputeListenerKeepsRefreshingDuringPendingActions(t *testing.T)
 	case <-time.After(testSidecarTimeout):
 		t.Fatal("the redemption did not reach the barrier")
 	}
-	if err := compute.AutoRenew(`{"mode":"threshold","on":false}`); err != nil {
+	if err := compute.Request("model"); err != nil {
 		t.Fatal(err)
 	}
 	awaitNotification := func(want int) {

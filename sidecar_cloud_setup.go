@@ -118,7 +118,7 @@ type SidecarCloudPlan struct {
 	Account string `json:"account,omitempty"`
 	// The cloud's name for the shape.
 	MachineType string `json:"machine_type"`
-	// "" | sev-snp | tdx; "" until the adapters say (incomplete).
+	// The selected family uses sev-snp or tdx. Empty for a plain indexer or an unknown family.
 	Confidential string `json:"confidential,omitempty"`
 	// The published image or AMI and its version; "" until cloud-images publishes them (incomplete).
 	Image string `json:"image,omitempty"`
@@ -500,12 +500,15 @@ func (self *SidecarCloudSetup) clouds() ([]byte, error) {
 		return nil, err
 	}
 	if remote != nil {
-		var offers json.RawMessage
+		var offers []*sidecar.CloudOffer
 		params := &sidecarControlCloudStackParams{Network: sidecarSupportNetwork(remote)}
 		if err := remote.call(self.ctx(), sidecarControlMethodCloudClouds, params, false, &offers); err != nil {
 			return nil, err
 		}
-		return offers, nil
+		for _, offer := range offers {
+			offer.OrderEnclaveShapes()
+		}
+		return json.Marshal(offers)
 	}
 	return json.Marshal(wizard.Clouds())
 }
@@ -651,6 +654,9 @@ func (self *SidecarCloudSetup) plan(spec *SidecarCloudSpec) (*SidecarCloudPlan, 
 	planId := sidecar.NewId()
 	spec.DiskByteCount = answered.DataDiskGiB << 30
 	plan := &SidecarCloudPlan{PlanId: sidecarIdOfValue(planId), Spec: spec, MachineType: answered.MachineType}
+	if spec.Kind == sidecar.CloudKindIndexerEnclave || spec.Kind == sidecar.CloudKindAgentsEnclave {
+		plan.Confidential = sidecar.CloudEnclaveMachine(spec.Cloud, answered.MachineType)
+	}
 	if price := answered.Price; price != nil {
 		hours := self.settings.MonthHours
 		// nano-USD an hour to micro-USD a month

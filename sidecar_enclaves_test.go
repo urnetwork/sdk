@@ -22,6 +22,7 @@ type testEnclaveBackend struct {
 	member  sidecar.Id
 	changes int
 	preview func() error
+	shape   string
 }
 
 // A fixed synthetic network on the paired backend.
@@ -58,6 +59,8 @@ func (self *testEnclaveBackend) call(ctx context.Context, method string, params 
 	}
 	var answer any
 	switch method {
+	case "enclave.indexer_shape":
+		answer = map[string]string{"indexer_shape": self.shape}
 	case "enclave.list":
 		answer = &sidecarEnclaveList{Cards: []*sidecar.EnclaveSummary{{EnclaveId: self.id, Name: "studio", Role: "indexer"}}}
 	case "enclave.launch_plan":
@@ -99,6 +102,25 @@ func testEnclaveController(t *testing.T) (*SidecarEnclaves, *testEnclaveBackend)
 	t.Helper()
 	backend := &testEnclaveBackend{t: t, id: sidecar.NewId(), guest: sidecar.NewId(), member: sidecar.NewId()}
 	return newSidecarEnclaves(&sidecarComputeArgs{ctx: t.Context(), remote: backend}), backend
+}
+
+// A missing or unknown daemon answer never presents an app-selected default.
+func TestSidecarEnclavesIndexerShape(t *testing.T) {
+	controller, backend := testEnclaveController(t)
+	for _, shape := range []string{"cpu-1", "cpu-2s", "", "cpu-2"} {
+		backend.shape = shape
+		actual, err := controller.IndexerShape()
+		if shape == "cpu-1" || shape == "cpu-2s" {
+			if err != nil || actual != shape {
+				t.Fatal("wrong verified shape", actual, err)
+			}
+		} else if !errors.Is(err, sidecar.ErrEnclaveIndexerUnavailable) || actual != "" {
+			t.Fatal("unverified room", actual, err)
+		}
+	}
+	if backend.changes != 0 {
+		t.Fatal("a preview performed a launch")
+	}
 }
 
 // An indexer's 30-day quote survives the JSON trip. Neither action can
