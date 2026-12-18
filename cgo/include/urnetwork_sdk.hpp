@@ -39600,14 +39600,17 @@ public:
 	std::string list(const std::string& filter_json) const;
 	std::string reviewExport(const std::string& program_id, const std::string& options_json) const;
 	std::string reviewImport(const std::string& path) const;
+	std::string reviewSchedule(const std::string& program_id, const std::string& schedule_json) const;
 	std::string reviewShare(const std::string& program_id, const std::string& options_json) const;
 	std::string run(const std::string& program_id, const std::string& inputs_json) const;
+	std::string schedule(const std::string& review_id) const;
 	std::string share(const std::string& review_id) const;
 	std::string show(const std::string& program_id) const;
 	std::string status(const std::string& program_id) const;
 	void stop(const std::string& program_id) const;
 	Sub subscribe(const std::string& program_id, SidecarProgramStatusListener listener) const;
 	void trust(const std::string& program_id) const;
+	void unschedule(const std::string& program_id) const;
 	void unshare(const std::string& share_id) const;
 	void unshareAll(const std::string& program_id) const;
 };
@@ -61742,6 +61745,14 @@ inline std::string SidecarPrograms::reviewImport(const std::string& path) const 
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarPrograms::reviewSchedule(const std::string& program_id, const std::string& schedule_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_review_schedule(handle(), program_id.c_str(), schedule_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarPrograms::reviewShare(const std::string& program_id, const std::string& options_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_programs_review_share(handle(), program_id.c_str(), options_json.c_str(), &err_c);
@@ -61753,6 +61764,14 @@ inline std::string SidecarPrograms::reviewShare(const std::string& program_id, c
 inline std::string SidecarPrograms::run(const std::string& program_id, const std::string& inputs_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_programs_run(handle(), program_id.c_str(), inputs_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarPrograms::schedule(const std::string& review_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_schedule(handle(), review_id.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -61815,6 +61834,16 @@ inline void SidecarPrograms::trust(const std::string& program_id) const {
 	}
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_programs_trust failed");
+	}
+}
+inline void SidecarPrograms::unschedule(const std::string& program_id) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_programs_unschedule(handle(), program_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_programs_unschedule failed");
 	}
 }
 inline void SidecarPrograms::unshare(const std::string& share_id) const {
