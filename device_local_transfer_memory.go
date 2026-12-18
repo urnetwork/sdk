@@ -247,7 +247,7 @@ func configureDeviceLocalClientMemoryForPlatform(settings *DeviceLocalSettings, 
 	}
 	configuredH1Count := client.ReceiveBufferSettings.H1SequenceBufferSize
 	client.SendBufferSettings.ResendQueueBudget, client.ReceiveBufferSettings.ReceiveQueueBudget =
-		deviceLocalTransferBudgets(clientShare, parent)
+		deviceLocalTransferBudgets(client.SendBufferSettings, clientShare, parent)
 	// The provider settings deliberately copy this same Pack pointer. The
 	// shared handoff is one client-group owner, never a second provider pool.
 	client.ReceiveBufferSettings.PackQueueBudget = parentDeviceLocalTransferBudget(
