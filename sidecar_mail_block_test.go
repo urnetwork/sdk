@@ -1,0 +1,88 @@
+//go:build !ios_extension && !js && !ios && !android
+
+package sdk
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"testing"
+
+	"github.com/urnetwork/sidecar"
+)
+
+type testMailBlockBackend struct {
+	*testMailReadBackend
+	calls []string
+	card  sidecar.MailBlockCard
+}
+
+func (self *testMailBlockBackend) blockRequest(ctx context.Context, request *sidecar.MailBlockRequest) (*sidecar.MailBlockResult, error) {
+	self.calls = append(self.calls, request.Action)
+	switch request.Action {
+	case "sender":
+		if request.MessageId == nil {
+			return nil, sidecar.ErrMailBlockChoice
+		}
+	case "decide":
+		if request.Key != self.card.Key || request.Choice != "block" {
+			return nil, sidecar.ErrMailBlockChoice
+		}
+		self.card.Decision = request.Choice
+	case "history":
+		return &sidecar.MailBlockResult{History: &sidecar.MailBlockHistory{Count: 1, Entries: []*sidecar.MailBlockEntry{{Card: &self.card, State: "blocked", Time: 1710000000000}}}}, nil
+	}
+	return &sidecar.MailBlockResult{Batch: &sidecar.MailBlockBatch{Cards: []*sidecar.MailBlockCard{&self.card}, Done: request.Action == "finish"}}, nil
+}
+
+func TestMailBlockWizardCallbackOrderAndLists(t *testing.T) {
+	backend := &testMailBlockBackend{testMailReadBackend: newTestMailReadBackend(), card: sidecar.MailBlockCard{Key: "list:weekly.example", Subjects: []string{"Three", "Two", "One"}, Reasons: []string{"mailing_list", "never_opened"}}}
+	mail := newTestSidecarMail(t, backend)
+	first := newTestEvsCallback[*SidecarBlockBatch]()
+	mail.GetBlockBatch(first)
+	batch, err := first.await(t)
+	if err != nil || !batch.Ok || batch.Done || batch.Cards.Len() != 1 || batch.Cards.Get(0).Subjects.Get(0) != "Three" {
+		t.Fatalf("batch %+v %v", batch, err)
+	}
+	decision := newTestEvsCallback[*SidecarResult]()
+	mail.DecideBlock(batch.Cards.Get(0).Key, "block", decision)
+	if saved, err := decision.await(t); err != nil || !saved.Ok {
+		t.Fatalf("save %+v %v", saved, err)
+	}
+	finish := newTestEvsCallback[*SidecarBlockBatch]()
+	mail.FinishBlockBatch(finish)
+	terminal, err := finish.await(t)
+	if err != nil || !terminal.Ok || !terminal.Done || terminal.Blocked != 1 || terminal.Version <= batch.Version || terminal.Cards.Get(0).Decision != "block" || batch.Cards.Get(0).Decision != "" {
+		t.Fatalf("done %+v %v", terminal, err)
+	}
+	read := newTestEvsCallback[*SidecarBlockHistory]()
+	mail.GetBlockHistory(read)
+	history, err := read.await(t)
+	if err != nil || !history.Ok || history.Count != 1 || history.Version <= terminal.Version || history.Oldest.Len() != 1 || history.Entries.Len() != 1 || history.Entries.Get(0).State != "blocked" {
+		t.Fatalf("history %+v %v", history, err)
+	}
+	encoded, err := json.Marshal(history)
+	var decoded sidecar.MailBlockHistory
+	if err != nil || json.Unmarshal(encoded, &decoded) != nil || decoded.Count != 1 || !slices.Equal(decoded.Entries[0].Card.Reasons, backend.card.Reasons) {
+		t.Fatalf("wire %s %v", encoded, err)
+	}
+	unblock := newTestEvsCallback[*SidecarResult]()
+	mail.Unblock(backend.card.Key, unblock)
+	if result, err := unblock.await(t); err != nil || !result.Ok {
+		t.Fatalf("unblock %+v %v", result, err)
+	}
+	one := newTestEvsCallback[*SidecarBlockBatch]()
+	mail.BlockSender(NewId(), one)
+	if result, err := one.await(t); err != nil || !result.Ok {
+		t.Fatalf("sender %+v %v", result, err)
+	}
+	if !slices.Equal(backend.calls, []string{"batch", "decide", "finish", "history", "unblock", "sender"}) {
+		t.Fatalf("calls %v", backend.calls)
+	}
+	mail.close()
+	closed := newTestEvsCallback[*SidecarBlockBatch]()
+	mail.GetBlockBatch(closed)
+	if result, err := closed.await(t); err != nil || result.Ok || result.Code != sidecarMailCodeUnavailable || len(backend.calls) != 6 {
+		t.Fatalf("closed %+v %v", result, err)
+	}
+}
