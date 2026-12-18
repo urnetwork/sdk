@@ -150,8 +150,8 @@ func TestMemoryBoundScratchProviderLocalRouteUdpFlowsInFlight(t *testing.T) {
 
 // A new TCP flow on the local route: its SYN, the dial, the flow's workers,
 // the SYN-ACK and the ACK that establishes it. Every flow opened stays open,
-// ten in all, within the ten the nat ledger holds at a flow's claim with its
-// goroutines' stacks (connect TcpBufferSettings.FlowStackByteCount).
+// ten in all, within the 17 the nat ledger holds at a flow's lifetime claim
+// with its goroutines' stacks (connect TcpBufferSettings.FlowStackByteCount).
 func TestMemoryBoundScratchProviderLocalRouteTcpFlowOpenAllocation(t *testing.T) {
 	if runIsolatedLoadTest(t) {
 		return
