@@ -1,5 +1,6 @@
 //go:build !ios_extension && !js
 
+// A device switch while reviewing picks must invalidate the earlier recommendations.
 package sdk
 
 import (
@@ -9,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/urnetwork/sidecar"
-	"github.com/urnetwork/sidecar/picker"
 )
 
 // The host's own model is first even when the app runs on a different device.
@@ -17,7 +17,7 @@ import (
 func TestModelsPicker(t *testing.T) {
 	listing := testModelsListing()
 	var err error
-	listing.Picker, err = sidecar.BuildInferPicker(listing, nil, picker.Files, false, "")
+	listing.Picker, err = sidecar.BuildInferPicker(listing, nil, sidecar.PickerFiles, false, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func TestModelsPicker(t *testing.T) {
 		t.Fatal(err)
 	}
 	var view sidecar.InferPicker
-	if err := json.Unmarshal([]byte(data), &view); err != nil || len(view.Rows) == 0 || !view.Rows[0].Own || !view.Rows[0].Local || !view.Rows[0].Free || view.Task != picker.Files {
+	if err := json.Unmarshal([]byte(data), &view); err != nil || len(view.Rows) == 0 || !view.Rows[0].Own || !view.Rows[0].Local || !view.Rows[0].Free || view.Task != sidecar.PickerFiles {
 		t.Fatalf("picker %s, %v", data, err)
 	}
 	if _, err := models.Picker("guess", false); err == nil {
@@ -58,8 +58,10 @@ type pickerRebound struct {
 	version int64
 }
 
+// Identify the host originally reviewed by this device.
 func (self *pickerRebound) generation() int64 { return self.version }
 
+// Simulate the active host changing while the request is in flight.
 func (self *pickerRebound) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
 	self.version++
 	return self.testModelsDaemon.call(ctx, method, params, confirmed, result)
@@ -70,14 +72,14 @@ func (self *pickerRebound) call(ctx context.Context, method string, params any, 
 func TestModelsPickerReset(t *testing.T) {
 	reviewed := map[string]string{}
 	script := []any{}
-	for _, task := range picker.Tasks() {
+	for _, task := range sidecar.PickerTasks() {
 		listing := testModelsListing()
 		view, err := sidecar.BuildInferPicker(listing, nil, task, false, "")
 		if err != nil {
 			t.Fatal(err)
 		}
 		reviewed[string(task)] = ""
-		if task != picker.Ops {
+		if task != sidecar.PickerOps {
 			reviewed[string(task)] = view.Rows[0].Id
 			view.Recommendations = []string{view.Rows[0].Id}
 			view.Rows[0].Tag.Recommended = true
@@ -102,7 +104,7 @@ func TestModelsPickerReset(t *testing.T) {
 	}
 	calls := daemon.taken(sidecarControlMethodModelsSet)
 	var sent sidecarControlModelsSetParams
-	if len(calls) != 1 || !calls[0].confirmed || json.Unmarshal(calls[0].params, &sent) != nil || sent.Network != daemon.network() || sent.InferModelsChange == nil || len(sent.Picks) != len(picker.Tasks()) || sent.Picks["ops"] != "" || sent.Picks["files"] != "local-gemma-4-e2b-off" {
+	if len(calls) != 1 || !calls[0].confirmed || json.Unmarshal(calls[0].params, &sent) != nil || sent.Network != daemon.network() || sent.InferModelsChange == nil || len(sent.Picks) != len(sidecar.PickerTasks()) || sent.Picks["ops"] != "" || sent.Picks["files"] != "local-gemma-4-e2b-off" {
 		t.Fatalf("wrong reset %+v", calls)
 	}
 	changed := &pickerRebound{testModelsDaemon: newTestModelsDaemon(map[string][]any{sidecarControlMethodModelsList: script})}

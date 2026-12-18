@@ -1,5 +1,6 @@
 //go:build !ios_extension && !js
 
+// Read recommendations from the active model host and commit only a reviewed selection.
 package sdk
 
 import (
@@ -8,7 +9,6 @@ import (
 	"maps"
 
 	"github.com/urnetwork/sidecar"
-	"github.com/urnetwork/sidecar/picker"
 )
 
 // The daemon accepts the catalog's filters inline on the desktop.
@@ -18,14 +18,14 @@ type sidecarControlPickerParams struct {
 	sidecar.InferModelsFilter
 }
 
-// Picker returns the task-specific groups, member disclosures, score details and
+// Return the task-specific groups, member disclosures, score details and
 // recommendations. The host evaluates both its own hardware and its policy.
 func (self *SidecarModels) Picker(task string, showAll bool) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		if task == "" {
-			task = string(picker.Chat)
+			task = string(sidecar.PickerChat)
 		}
-		if picker.Task(task).Label() == "" {
+		if sidecar.PickerTask(task).Label() == "" {
 			return "", errSidecarModelsRequest
 		}
 		local, remote, err := self.backend()
@@ -56,7 +56,7 @@ func (self *SidecarModels) Picker(task string, showAll bool) (string, error) {
 				return "", err
 			}
 		}
-		if listing == nil || listing.Picker == nil || listing.Picker.Task != picker.Task(task) {
+		if listing == nil || listing.Picker == nil || listing.Picker.Task != sidecar.PickerTask(task) {
 			return "", errSidecarModelsRequest
 		}
 		data, err := json.Marshal(listing.Picker)
@@ -64,15 +64,15 @@ func (self *SidecarModels) Picker(task string, showAll bool) (string, error) {
 	})
 }
 
-// SetPick is a single confirmed UI action, after the member disclosures.
+// Save one confirmed choice after both members have been disclosed.
 // An empty id removes a previously saved choice without changing other tasks.
 func (self *SidecarModels) SetPick(task string, id string, acknowledged bool) error {
-	if picker.Task(task).Label() == "" {
+	if sidecar.PickerTask(task).Label() == "" {
 		return errSidecarModelsRequest
 	}
 	if id != "" {
-		pair, ok := picker.ParseCombination(id)
-		if !ok || (pair.Mentor != "" && task == string(picker.Chat)) {
+		pair, ok := sidecar.ParsePickerCombination(id)
+		if !ok || (pair.Mentor != "" && task == string(sidecar.PickerChat)) {
 			return errSidecarModelsRequest
 		}
 	}
@@ -83,7 +83,7 @@ func (self *SidecarModels) SetPick(task string, id string, acknowledged bool) er
 	return self.SetSettings(string(data))
 }
 
-// ResetPicks applies the reviewed recommendations in one authenticated write.
+// Apply the reviewed recommendations in one authenticated write.
 // The confirmation includes every displayed task and its combination id, or an
 // empty id for a task with no recommendation. Never adopt a changed choice.
 func (self *SidecarModels) ResetPicks(reviewedJson string, confirmed bool) error {
@@ -91,7 +91,7 @@ func (self *SidecarModels) ResetPicks(reviewedJson string, confirmed bool) error
 		return sidecar.ErrHarnessPersonOnly
 	}
 	var reviewed map[string]string
-	if err := json.Unmarshal([]byte(reviewedJson), &reviewed); err != nil || len(reviewed) != len(picker.Tasks()) {
+	if err := json.Unmarshal([]byte(reviewedJson), &reviewed); err != nil || len(reviewed) != len(sidecar.PickerTasks()) {
 		return errSidecarModelsRequest
 	}
 	_, remote, err := self.backend()
@@ -105,7 +105,7 @@ func (self *SidecarModels) ResetPicks(reviewedJson string, confirmed bool) error
 		generation = remote.generation()
 	}
 	changes := map[string]string{}
-	for _, task := range picker.Tasks() {
+	for _, task := range sidecar.PickerTasks() {
 		data, err := self.Picker(string(task), false)
 		if err != nil {
 			return err
