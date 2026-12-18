@@ -39417,10 +39417,12 @@ public:
 	void abort(const std::string& agent_id) const;
 	Sub addListener(SidecarHarnessListener listener) const;
 	std::string agents() const;
+	std::string changeDeadline(const std::string& agent_id, const std::string& run_id, const std::string& change_json) const;
 	void close(const std::string& agent_id) const;
 	void compact(const std::string& agent_id, const std::string& instructions) const;
 	std::string continue_(const std::string& spec_json) const;
 	std::string continuePlan(const std::string& spec_json) const;
+	std::string deadline(const std::string& agent_id) const;
 	std::string editMemory(const std::string& edit_json, bool confirmed) const;
 	std::string expireOldestBlobs(const std::string& cap_name) const;
 	void followUp(const std::string& agent_id, const std::string& text) const;
@@ -39438,6 +39440,7 @@ public:
 	std::string runs(const std::string& filter_json) const;
 	std::string searchRunsForMember(const std::string& expected_network_id, const std::string& expected_member_id, const std::string& query_json) const;
 	void setAutoExpire(bool on) const;
+	void setDeadlineDefaults(const std::string& vault, const std::string& before_json, const std::string& next_json, bool confirmed) const;
 	void setForeground(bool foreground) const;
 	void setInstructions(const std::string& vault, const std::string& before, const std::string& text, bool confirmed) const;
 	void setMentor(const std::string& agent, const std::string& model, bool acknowledged, bool confirmed) const;
@@ -39610,6 +39613,7 @@ public:
 	std::string reviewImport(const std::string& path) const;
 	std::string reviewShare(const std::string& program_id, const std::string& options_json) const;
 	std::string run(const std::string& program_id, const std::string& inputs_json) const;
+	std::string runBy(const std::string& program_id, const std::string& inputs_json, const std::string& due) const;
 	std::string share(const std::string& review_id) const;
 	std::string show(const std::string& program_id) const;
 	std::string status(const std::string& program_id) const;
@@ -60884,6 +60888,14 @@ inline std::string SidecarHarness::agents() const {
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarHarness::changeDeadline(const std::string& agent_id, const std::string& run_id, const std::string& change_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_change_deadline(handle(), agent_id.c_str(), run_id.c_str(), change_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline void SidecarHarness::close(const std::string& agent_id) const {
 	char* err_c = nullptr;
 	bool ok = urnet_sidecar_harness_close(handle(), agent_id.c_str(), &err_c);
@@ -60915,6 +60927,14 @@ inline std::string SidecarHarness::continue_(const std::string& spec_json) const
 inline std::string SidecarHarness::continuePlan(const std::string& spec_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_harness_continue_plan(handle(), spec_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarHarness::deadline(const std::string& agent_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_deadline(handle(), agent_id.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -61064,6 +61084,16 @@ inline void SidecarHarness::setAutoExpire(bool on) const {
 	}
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_harness_set_auto_expire failed");
+	}
+}
+inline void SidecarHarness::setDeadlineDefaults(const std::string& vault, const std::string& before_json, const std::string& next_json, bool confirmed) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_harness_set_deadline_defaults(handle(), vault.c_str(), before_json.c_str(), next_json.c_str(), confirmed, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_harness_set_deadline_defaults failed");
 	}
 }
 inline void SidecarHarness::setForeground(bool foreground) const {
@@ -61831,6 +61861,14 @@ inline std::string SidecarPrograms::reviewShare(const std::string& program_id, c
 inline std::string SidecarPrograms::run(const std::string& program_id, const std::string& inputs_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_programs_run(handle(), program_id.c_str(), inputs_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarPrograms::runBy(const std::string& program_id, const std::string& inputs_json, const std::string& due) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_run_by(handle(), program_id.c_str(), inputs_json.c_str(), due.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}

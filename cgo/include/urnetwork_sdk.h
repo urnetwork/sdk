@@ -4138,10 +4138,12 @@ void urnet_sidecar_evs_write(uint64_t self, const char* repo_id, const char* pat
 void urnet_sidecar_harness_abort(uint64_t self, const char* agent_id);
 uint64_t urnet_sidecar_harness_add_listener(uint64_t self, urnet_sidecar_harness_cb listener_on_event, void* listener_user_data);
 char* urnet_sidecar_harness_agents(uint64_t self, char** out_error);
+char* urnet_sidecar_harness_change_deadline(uint64_t self, const char* agent_id, const char* run_id, const char* change_json, char** out_error);
 bool urnet_sidecar_harness_close(uint64_t self, const char* agent_id, char** out_error);
 bool urnet_sidecar_harness_compact(uint64_t self, const char* agent_id, const char* instructions, char** out_error);
 char* urnet_sidecar_harness_continue(uint64_t self, const char* spec_json, char** out_error);
 char* urnet_sidecar_harness_continue_plan(uint64_t self, const char* spec_json, char** out_error);
+char* urnet_sidecar_harness_deadline(uint64_t self, const char* agent_id, char** out_error);
 char* urnet_sidecar_harness_edit_memory(uint64_t self, const char* edit_json, bool confirmed, char** out_error);
 char* urnet_sidecar_harness_expire_oldest_blobs(uint64_t self, const char* cap_name, char** out_error);
 bool urnet_sidecar_harness_follow_up(uint64_t self, const char* agent_id, const char* text, char** out_error);
@@ -4159,6 +4161,7 @@ bool urnet_sidecar_harness_respond_ui(uint64_t self, const char* request_id, con
 char* urnet_sidecar_harness_runs(uint64_t self, const char* filter_json, char** out_error);
 char* urnet_sidecar_harness_search_runs_for_member(uint64_t self, const char* expected_network_id, const char* expected_member_id, const char* query_json, char** out_error);
 bool urnet_sidecar_harness_set_auto_expire(uint64_t self, bool on, char** out_error);
+bool urnet_sidecar_harness_set_deadline_defaults(uint64_t self, const char* vault, const char* before_json, const char* next_json, bool confirmed, char** out_error);
 void urnet_sidecar_harness_set_foreground(uint64_t self, bool foreground);
 bool urnet_sidecar_harness_set_instructions(uint64_t self, const char* vault, const char* before, const char* text, bool confirmed, char** out_error);
 bool urnet_sidecar_harness_set_mentor(uint64_t self, const char* agent, const char* model, bool acknowledged, bool confirmed, char** out_error);
@@ -4298,6 +4301,7 @@ char* urnet_sidecar_programs_review_export(uint64_t self, const char* program_id
 char* urnet_sidecar_programs_review_import(uint64_t self, const char* path, char** out_error);
 char* urnet_sidecar_programs_review_share(uint64_t self, const char* program_id, const char* options_json, char** out_error);
 char* urnet_sidecar_programs_run(uint64_t self, const char* program_id, const char* inputs_json, char** out_error);
+char* urnet_sidecar_programs_run_by(uint64_t self, const char* program_id, const char* inputs_json, const char* due, char** out_error);
 char* urnet_sidecar_programs_share(uint64_t self, const char* review_id, char** out_error);
 char* urnet_sidecar_programs_show(uint64_t self, const char* program_id, char** out_error);
 char* urnet_sidecar_programs_status(uint64_t self, const char* program_id, char** out_error);

@@ -33160,6 +33160,21 @@ func urnet_sidecar_harness_agents(self C.uint64_t, outError **C.char) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_harness_change_deadline
+func urnet_sidecar_harness_change_deadline(self C.uint64_t, agentId *C.char, runId *C.char, changeJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_harness_change_deadline")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_change_deadline")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.ChangeDeadline(goString(agentId), goString(runId), goString(changeJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_harness_close
 func urnet_sidecar_harness_close(self C.uint64_t, agentId *C.char, outError **C.char) C.bool {
 	defer cgoGuard("urnet_sidecar_harness_close")
@@ -33213,6 +33228,21 @@ func urnet_sidecar_harness_continue_plan(self C.uint64_t, specJson *C.char, outE
 		return nil
 	}
 	r0, err := self_.ContinuePlan(goString(specJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_harness_deadline
+func urnet_sidecar_harness_deadline(self C.uint64_t, agentId *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_harness_deadline")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_deadline")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Deadline(goString(agentId))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil
@@ -33468,6 +33498,21 @@ func urnet_sidecar_harness_set_auto_expire(self C.uint64_t, on C.bool, outError 
 		return C.bool(false)
 	}
 	err := self_.SetAutoExpire(bool(on))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_harness_set_deadline_defaults
+func urnet_sidecar_harness_set_deadline_defaults(self C.uint64_t, vault *C.char, beforeJson *C.char, nextJson *C.char, confirmed C.bool, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_harness_set_deadline_defaults")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_set_deadline_defaults")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.SetDeadlineDefaults(goString(vault), goString(beforeJson), goString(nextJson), bool(confirmed))
 	if err != nil {
 		setErrorOut(outError, err)
 		return C.bool(false)
@@ -34967,6 +35012,21 @@ func urnet_sidecar_programs_run(self C.uint64_t, programId *C.char, inputsJson *
 		return nil
 	}
 	r0, err := self_.Run(goString(programId), goString(inputsJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_programs_run_by
+func urnet_sidecar_programs_run_by(self C.uint64_t, programId *C.char, inputsJson *C.char, due *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_programs_run_by")
+	self_, ok := resolveHandle[*sdk.SidecarPrograms](uint64(self), "urnet_sidecar_programs_run_by")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.RunBy(goString(programId), goString(inputsJson), goString(due))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil

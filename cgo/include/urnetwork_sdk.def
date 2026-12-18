@@ -2046,10 +2046,12 @@ EXPORTS
 	urnet_sidecar_harness_abort
 	urnet_sidecar_harness_add_listener
 	urnet_sidecar_harness_agents
+	urnet_sidecar_harness_change_deadline
 	urnet_sidecar_harness_close
 	urnet_sidecar_harness_compact
 	urnet_sidecar_harness_continue
 	urnet_sidecar_harness_continue_plan
+	urnet_sidecar_harness_deadline
 	urnet_sidecar_harness_edit_memory
 	urnet_sidecar_harness_expire_oldest_blobs
 	urnet_sidecar_harness_follow_up
@@ -2067,6 +2069,7 @@ EXPORTS
 	urnet_sidecar_harness_runs
 	urnet_sidecar_harness_search_runs_for_member
 	urnet_sidecar_harness_set_auto_expire
+	urnet_sidecar_harness_set_deadline_defaults
 	urnet_sidecar_harness_set_foreground
 	urnet_sidecar_harness_set_instructions
 	urnet_sidecar_harness_set_mentor
@@ -2177,6 +2180,7 @@ EXPORTS
 	urnet_sidecar_programs_review_import
 	urnet_sidecar_programs_review_share
 	urnet_sidecar_programs_run
+	urnet_sidecar_programs_run_by
 	urnet_sidecar_programs_share
 	urnet_sidecar_programs_show
 	urnet_sidecar_programs_status
