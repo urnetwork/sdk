@@ -892,10 +892,9 @@ type sidecarListenersAppHost struct {
 	// asks the core for the set in force again (ListenersComponent.ResendListed)
 	resend func()
 
-	status atomic.Pointer[sidecar.ListenersAppStatus]
-	// the device role's posture's word, legacy before any
-	state  atomic.Pointer[string]
-	tunnel atomic.Bool
+	report atomic.Pointer[sidecarListenersAppReport]
+	// A nil value distinguishes an unread tunnel from a reported stop.
+	tunnel atomic.Pointer[bool]
 	// the newest set's generation handed to the hook, kept before the call so a hook rebuilt while it runs reads below
 	// it in its next status; and the generation a resend was last asked for, so a lost set asks once
 	listedGeneration atomic.Uint64
@@ -909,10 +908,12 @@ type sidecarListenersAppHost struct {
 // A host over device, its status and VPN state read once, then kept from the device's listeners.
 func newSidecarListenersAppHost(device sidecarListenersDevice, changed func(), resend func()) *sidecarListenersAppHost {
 	host := &sidecarListenersAppHost{device: device, changed: changed, resend: resend}
-	host.takeStatus(device.GetBridgeStatus())
-	host.tunnel.Store(device.GetTunnelStarted())
+	// A refresh may reach the listener before the first read returns.
 	statusSub := device.AddBridgeStatusChangeListener(host)
+	host.report.CompareAndSwap(nil, sidecarListenersAppReportOf(device.GetBridgeStatus()))
 	tunnelSub := device.AddTunnelChangeListener(host)
+	tunnelStarted := device.GetTunnelStarted()
+	host.tunnel.CompareAndSwap(nil, &tunnelStarted)
 	func() {
 		host.stateLock.Lock()
 		defer host.stateLock.Unlock()
@@ -921,16 +922,15 @@ func newSidecarListenersAppHost(device sidecarListenersDevice, changed func(), r
 	return host
 }
 
-// Keeps status's maps, forwards and addresses (§26.5's own state).
-func (self *sidecarListenersAppHost) takeStatus(status *BridgeStatus) {
-	listenersStatus, state := sidecarListenersAppStatusOf(status)
-	self.status.Store(listenersStatus)
-	self.state.Store(&state)
+// Keep the posture and the status from the same report together.
+type sidecarListenersAppReport struct {
+	status *sidecar.ListenersAppStatus
+	state  string
 }
 
 // BridgeStatusChangeListener: the status kept, a hook that lost its set handed it again, and the list built again.
 func (self *sidecarListenersAppHost) BridgeStatusChanged(status *BridgeStatus) {
-	self.takeStatus(status)
+	self.report.Store(sidecarListenersAppReportOf(status))
 	self.resendIfLost(status)
 	self.changed()
 }
@@ -953,19 +953,23 @@ func (self *sidecarListenersAppHost) resendIfLost(status *BridgeStatus) {
 
 // TunnelChangeListener: the VPN state kept, and the list built again, since its badges read it.
 func (self *sidecarListenersAppHost) TunnelChanged(tunnelStarted bool) {
-	self.tunnel.Store(tunnelStarted)
+	self.tunnel.Store(&tunnelStarted)
 	self.changed()
 }
 
 // The kept status (sidecar.ListenersAppHostArgs.Status): no I/O.
 func (self *sidecarListenersAppHost) listenersStatus() *sidecar.ListenersAppStatus {
-	return self.status.Load()
+	if report := self.report.Load(); report != nil {
+		return report.status
+	}
+	return nil
 }
 
 // Whether the app's VPN carries the network: its tunnel runs and its device role has left legacy.
 func (self *sidecarListenersAppHost) overlay() bool {
-	state := self.state.Load()
-	return self.tunnel.Load() && state != nil && *state != "" && *state != sidecardevice.PostureLegacy.String()
+	report := self.report.Load()
+	started := self.tunnel.Load()
+	return started != nil && *started && report != nil && report.state != "" && report.state != sidecardevice.PostureLegacy.String()
 }
 
 // See sidecar.ListenersHookSink: the device role's listed set, its generation kept first (the type's comment).
@@ -1039,10 +1043,10 @@ func sidecarListenersReach(query *sidecar.ListenersReachQuery) sidecar.Listeners
 
 // What the list reads of a VPN component's status (§26.5's own state), with its posture's word: its overlay addresses,
 // each map range and each forward. An entry whose words do not read is left out.
-func sidecarListenersAppStatusOf(status *BridgeStatus) (*sidecar.ListenersAppStatus, string) {
+func sidecarListenersAppReportOf(status *BridgeStatus) *sidecarListenersAppReport {
 	listenersStatus := &sidecar.ListenersAppStatus{}
 	if status == nil {
-		return listenersStatus, ""
+		return &sidecarListenersAppReport{status: listenersStatus}
 	}
 	if status.Addresses != nil {
 		for _, text := range status.Addresses.getAll() {
@@ -1097,5 +1101,5 @@ func sidecarListenersAppStatusOf(status *BridgeStatus) (*sidecar.ListenersAppSta
 			listenersStatus.Forwards = append(listenersStatus.Forwards, listed)
 		}
 	}
-	return listenersStatus, status.State
+	return &sidecarListenersAppReport{status: listenersStatus, state: status.State}
 }
