@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -188,8 +189,9 @@ func TestStartupTraceSamplesOnlyInItsWindow(t *testing.T) {
 	fixture := newStartupTraceTestFixture(t, settings)
 	tracer := fixture.tracer
 	fixture.onSample = func(index int) {
-		if index == 3 {
-			tracer.noteHostEvent("tunnel-started")
+		// the trace's third sample: the start event's mark read the first
+		if index == 4 {
+			tracer.noteHostEvent("network-changed")
 		}
 	}
 	start := fixture.clock.Now()
@@ -220,7 +222,7 @@ func TestStartupTraceSamplesOnlyInItsWindow(t *testing.T) {
 			t.Fatalf("line %d lacks its trigger or footprint: %q", i+1, line)
 		}
 		hostEvent := startupTraceTestField(line, "host_event")
-		if (i+1 == 4) != (hostEvent == "tunnel-started") {
+		if (i+1 == 4) != (hostEvent == "network-changed") {
 			t.Fatalf("line %d carries host_event %q; the event came during sample 3", i+1, hostEvent)
 		}
 	}
@@ -691,8 +693,10 @@ func TestStartupTraceLinesSurviveTheUploadMask(t *testing.T) {
 		},
 	}
 	lines := []string{
-		startupTraceLine(7, 350*time.Millisecond, "start-requested", "tunnel-started", sample),
-		startupTraceLine(1, 0, "device-created", "", &startupTraceSample{physByteCount: -1}),
+		startupTraceLine(1, 7, 350*time.Millisecond, "start-requested", "tunnel-started", sample),
+		startupTraceLine(2, 1, 0, "device-created", "", &startupTraceSample{physByteCount: -1}),
+		startupMarkLine("tunnel-started", 1500*time.Millisecond, sample),
+		startupTraceEndLine(1, 260, 5*time.Second, "window"),
 		memoryReportRepeatStartLine(&memoryReportPrevious{
 			Readable:               true,
 			ProcessSequence:        41,
@@ -809,6 +813,62 @@ func TestStartupTraceRunsOnARealDevice(t *testing.T) {
 	}
 }
 
+// A trace line says what Go's total is made of, so a phone's line names the
+// part that holds more than the host's: the parts (objects, free and unused
+// heap, stacks, mspans, mcaches, the collector's metadata, other) add up to
+// go_total_kib, each rounded up to a KiB. Beside them are the threads, and all
+// the Ms, at least as many.
+func TestStartupTraceLineSplitsTheGoTotal(t *testing.T) {
+	tracer := newStartupTracer(defaultStartupTraceSettings())
+	lines := make(chan string, 1)
+	tracer.logGlog = func(line string) {
+		select {
+		case lines <- line:
+		default:
+		}
+	}
+	tracer.settings.MaxLineCount = 1
+	trace := tracer.start("start-requested")
+	<-trace.done
+	line := <-lines
+
+	field := func(key string) int64 {
+		value := startupTraceTestField(line, key)
+		count, err := strconv.ParseInt(value, 10, 64)
+		if err != nil {
+			t.Fatalf("the trace line's %s is %q: %q", key, value, line)
+		}
+		return count
+	}
+	partKeys := []string{
+		"heap_objects_kib",
+		"heap_free_kib",
+		"heap_unused_kib",
+		"stacks_kib",
+		"mspan_kib",
+		"mcache_kib",
+		"gc_meta_kib",
+		"other_kib",
+	}
+	var partKib int64
+	for _, key := range partKeys {
+		partKib += field(key)
+	}
+	// each part and the total round up by less than a KiB
+	goTotalKib := field("go_total_kib")
+	if partKib < goTotalKib || goTotalKib+int64(len(partKeys)) < partKib {
+		t.Errorf("the parts add up to %d KiB, the Go total is %d KiB: %q", partKib, goTotalKib, line)
+	}
+	for _, key := range []string{"heap_objects_kib", "stacks_kib", "mspan_kib", "mcache_kib", "gc_meta_kib", "heap_goal_kib", "allocated_kib", "goroutines", "stack_start_kib", "threads"} {
+		if field(key) <= 0 {
+			t.Errorf("the trace line's %s is %d: %q", key, field(key), line)
+		}
+	}
+	if field("ms") < field("threads") {
+		t.Errorf("the trace line has fewer Ms than threads: %q", line)
+	}
+}
+
 // The trace's runtime read allocates nothing.
 func TestStartupTraceRuntimeReadAllocatesNothing(t *testing.T) {
 	reader := &startupTraceRuntimeReader{}
@@ -852,8 +912,8 @@ func TestStartupTraceCountsTheAppsRpcConnections(t *testing.T) {
 }
 
 // The trace's own cost, measured on demand (SDK_STARTUP_TRACE_COST=1): one
-// sample (the runtime read, a device's ledgers and counters, and its line) and
-// one census at 300 goroutines, about the host reproduction's peak.
+// sample (the runtime read, a device's ledgers and counters, its line and the
+// line's write to the trace file) and one census at 300 goroutines, about the host reproduction's peak.
 func TestStartupTraceCost(t *testing.T) {
 	if os.Getenv("SDK_STARTUP_TRACE_COST") == "" {
 		t.Skip("set SDK_STARTUP_TRACE_COST=1 to measure the trace's cost")
@@ -863,12 +923,22 @@ func TestStartupTraceCost(t *testing.T) {
 	reader := &startupTraceRuntimeReader{}
 	var sample startupTraceSample
 	lineByteCount := 0
+	dir := t.TempDir()
+	traceFile := &startupTraceFile{
+		maxByteCount: 1024 * 1024 * 1024,
+		dir:          func() string { return dir },
+		now:          time.Now,
+	}
 	sampleResult := testing.Benchmark(func(b *testing.B) {
 		b.ReportAllocs()
 		for i := 0; b.Loop(); i++ {
 			reader.read(&sample)
 			device.startupTraceDeviceSample(&sample.device)
-			lineByteCount = len(startupTraceLine(i, 50*time.Millisecond, "start-requested", "", &sample))
+			line := startupTraceLine(1, i, 50*time.Millisecond, "start-requested", "", &sample)
+			lineByteCount = len(line)
+			if err := traceFile.write(line); err != nil {
+				b.Fatal(err)
+			}
 		}
 	})
 	t.Logf("one sample: %s, %d B/op, %d allocs/op; its line %d bytes", time.Duration(sampleResult.NsPerOp()), sampleResult.AllocedBytesPerOp(), sampleResult.AllocsPerOp(), lineByteCount)
