@@ -101,9 +101,10 @@ type flowOpenerRateSettings struct {
 	FlowIdleTimeout time.Duration
 	// The memory target behind each flow a generation remembers: a
 	// generation holds MemoryTargetByteCount / KnownFlowByteCount flows, at
-	// least one, before it is retired early. 8 KiB: 4,096 at 32 MiB, the
-	// low-memory tunnel nat's flow cap (lowMemoryTunnelNatMaxFlowCount), and
-	// 16,384 at 128 MiB, connect's. A remembered flow is a 64-bit key, about
+	// least one, before it is retired early. 8 KiB: 4,096 at 32 MiB, three
+	// and a half times the tunnel nat's flow cap there (1,169, its share over
+	// a flow's charge, deviceTunnelNatSettings), and 16,384 at 128 MiB,
+	// connect's count cap. A remembered flow is a 64-bit key, about
 	// 20 bytes of map, so the two generations hold at most about 160 KiB at
 	// 32 MiB. Only more flows than that in one generation, new ones (about
 	// 30 s of them at the rate) and ones in use together, retire a

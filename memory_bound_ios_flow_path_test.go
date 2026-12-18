@@ -306,9 +306,9 @@ func memoryBoundIosFlowPathMultiClient(t *testing.T, device *DeviceLocal) *conne
 }
 
 // The multi client's flow table cap: its MaxFlowCount, lowered to the tunnel
-// nat's (4,096 in the low-memory tier).
+// nat's (what its share holds, deviceTunnelNatSettings).
 func memoryBoundIosFlowPathFlowCap(device *DeviceLocal) int {
-	return min(connect.DefaultMultiClientSettings().MaxFlowCount, tunnelNatMaxFlowCountForProfile(device.settings.MemoryTargetByteCount, device.settings.LowMemoryProfile))
+	return min(connect.DefaultMultiClientSettings().MaxFlowCount, device.tunnelNat.MaxFlowCount())
 }
 
 // A tcp syn of a fresh connection as an iOS app's stack sends it (mss, window
