@@ -26,7 +26,7 @@ func TestProgramsPackPersonalCalls(t *testing.T) {
 		sidecar.DaemonMethodPackRemove: true, sidecar.DaemonMethodPackKeep: true,
 	}
 	expected := []string{
-		"import.featured", "import.detect", "import.get", "import.list", "import.changes",
+		"import.featured", "import.detect", "import.get", "import.list", "import.changes", "import.changes",
 		"import.update", "import.removal", "import.remove", "import.warning", "import.keep",
 	}
 	var calls int
@@ -58,6 +58,9 @@ func TestProgramsPackPersonalCalls(t *testing.T) {
 				(method == sidecar.DaemonMethodPackUpdate) != request.LicenceReviewed {
 				t.Fatalf("change parameters %s", params)
 			}
+			if calls == 6 && (request.Path != "LICENSE" || request.Reviewed != digest || confirmed) {
+				t.Fatal("unbound file read")
+			}
 			if method == sidecar.DaemonMethodPackUpdate || method == sidecar.DaemonMethodPackChanges {
 				if len(request.Keep) != 1 || request.Keep[0] != "notes" {
 					t.Fatalf("lost choices %s", params)
@@ -77,6 +80,7 @@ func TestProgramsPackPersonalCalls(t *testing.T) {
 	check(programs.Get(`{"reference":{"name":"sample","task":"build","values":{}},"offer":{"provider":"hippius","label":"AP","price_per_hour":120000000}}`))
 	check(programs.InstalledPacks(name))
 	check(programs.ReviewPackUpdate(`{"input":"sample","keep":["notes"]}`))
+	check(programs.ReviewPackUpdate(reviewed + `,"keep":["notes"],"path":"LICENSE"}`))
 	check(programs.Update(reviewed + `,"keep":["notes"],"licence_reviewed":true}`))
 	check(programs.ReviewPackRemoval(name))
 	if err := programs.Remove(reviewed + "}"); err != nil {
@@ -115,6 +119,10 @@ func TestProgramsPackPersonalRefusals(t *testing.T) {
 		declined(err)
 	}
 	_, err := programs.ReviewPackUpdate(reviewed)
+	declined(err)
+	_, err = programs.ReviewPackUpdate(`{"input":"sample","path":"LICENSE"}`)
+	declined(err)
+	_, err = programs.Update(`{"input":"sample","path":"LICENSE","reviewed":"` + strings.Repeat("a", 64) + `"}`)
 	declined(err)
 	_, err = programs.Update(`{"input":"sample"}`)
 	declined(err)
