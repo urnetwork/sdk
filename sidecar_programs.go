@@ -61,6 +61,7 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"sync"
 	"time"
@@ -336,8 +337,19 @@ func (self *SidecarPrograms) runWithDeadline(programId, inputsJson string, deadl
 			return "", err
 		}
 		inputs := map[string]string{}
-		if err := sidecarComputeDecode(inputsJson, &inputs); err != nil {
-			return "", errSidecarProgramsRequest
+		if inputsJson != "" {
+			// A manual start accepts a single string map. A structured
+			// enclave target cannot carry this override.
+			var values map[string]*string
+			if !jsontext.Value(inputsJson).IsValid() || json.Unmarshal([]byte(inputsJson), &values) != nil || values == nil {
+				return "", errSidecarProgramsRequest
+			}
+			for name, value := range values {
+				if value == nil {
+					return "", errSidecarProgramsRequest
+				}
+				inputs[name] = *value
+			}
 		}
 		if self.localRun != nil {
 			run, err := self.localRun()
