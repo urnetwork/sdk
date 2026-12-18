@@ -1,6 +1,9 @@
 //go:build !ios_extension && !js
 
 // The run view and its storage for the apps (DESIGN-COMPUTE §24.10, §15.3, §15.4, R-CTXH-8, D-CTXH-8; CTXH-M11-06):
+// A fresh list answers claim_known with at most one verified harness id in
+// claimed_by. A missing claim_known (including an old backend or a local
+// search alone) means unknown. The joining caller must use a fresh list.
 // SidecarHarness's Runs, ExpireOldestBlobs, SetAutoExpire, PrunePlan and Prune, the common view controller of
 // DESIGN-UI.md's T9 (Sessions: every session newest first, each naming its agent, Join or Switch, Compact) and of
 // §15.4's history warning, over the Sidecar's storage view in process (the root's session_storage.go), or on the remote
@@ -138,6 +141,9 @@ func (self *sidecarHarnessRemoteHistory) Runs(ctx context.Context, filter *sidec
 	if err := self.harness.remote().call(ctx, sidecarControlMethodHarnessRuns, params, false, sizes); err != nil {
 		return nil, err
 	}
+	if self.harness.network() != params.Network {
+		return nil, errSidecarHarnessSearchNetworkChanged
+	}
 	return sizes, nil
 }
 
@@ -193,6 +199,28 @@ func (self *SidecarHarness) storageOf() (sidecarHarnessStorage, error) {
 	return storage, nil
 }
 
+// A malformed or ambiguous claim must never be interpreted as free, or
+// as a route to a device suggested by untrusted display text.
+func sidecarSessionClaimsValid(rows []*sidecar.SessionRunSize) bool {
+	for _, row := range rows {
+		if row == nil {
+			return false
+		}
+		if len(row.ClaimedBy) == 0 {
+			continue
+		}
+		if !row.ClaimKnown || len(row.ClaimedBy) != 1 {
+			return false
+		}
+		device, found := strings.CutPrefix(row.ClaimedBy[0], "device:")
+		id, err := sidecar.ParseId(device)
+		if !found || err != nil || id == (sidecar.Id{}) || id.String() != device {
+			return false
+		}
+	}
+	return true
+}
+
 // The run view as JSON (see the file header's Runs row).
 func (self *SidecarHarness) Runs(filterJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
@@ -214,6 +242,9 @@ func (self *SidecarHarness) Runs(filterJson string) (string, error) {
 		sizes, err := storage.Runs(self.ctx(), &filter.SessionSizesFilter)
 		if err != nil {
 			return "", err
+		}
+		if sizes == nil || !sidecarSessionClaimsValid(sizes.Runs) || !sidecarSessionClaimsValid(sizes.Largest) {
+			return "", errSidecarHarnessRequest
 		}
 		return sidecarHarnessJson(sizes)
 	})
