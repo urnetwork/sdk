@@ -208,6 +208,15 @@ func (self *SidecarMailBook) passkeyAct(changes bool, action func(ctx context.Co
 		return sidecarMailBookJson(sidecarMailPasskeyRefusal(err))
 	}
 	defer cancel()
+	var check func() error
+	if fill, ok := self.mail.backend.(sidecarMailFillBackend); ok {
+		var finish context.CancelFunc
+		ctx, finish, check, err = fill.fillReadContext(ctx)
+		if err != nil {
+			return sidecarMailBookJson(sidecarMailPasskeyRefusal(err))
+		}
+		defer finish()
+	}
 	passkeys, err := self.passkeys()
 	if err != nil {
 		return sidecarMailBookJson(sidecarMailPasskeyRefusal(err))
@@ -216,7 +225,16 @@ func (self *SidecarMailBook) passkeyAct(changes bool, action func(ctx context.Co
 	if answer.Ok && changes {
 		self.change()
 	}
-	return sidecarMailBookJson(answer)
+	encoded, err := sidecarMailBookJson(answer)
+	if check != nil {
+		if canceled := ctx.Err(); canceled != nil {
+			return sidecarMailBookJson(sidecarMailPasskeyRefusal(canceled))
+		}
+		if refused := check(); refused != nil {
+			return sidecarMailBookJson(sidecarMailPasskeyRefusal(refused))
+		}
+	}
+	return encoded, err
 }
 
 // Makes the entry's passkey and answers its registration (the file's comment).
