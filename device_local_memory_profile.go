@@ -110,19 +110,22 @@ func defaultDeviceLocalSettingsForPlatformPolicy(goos string, iosMemoryPolicyTes
 // its connect storms (a tunnel start's restored windows, a network change's
 // kick of every carrier) were memory no ledger held (owner 2026-12-15).
 //
-// Its dial ledger is 1 MiB: four h1 dials (256 KiB each) or three h3 dials
-// (320 KiB) in flight at their measured worst case, the hybrid post-quantum
-// key share, a rejected ECH config's second handshake and the ML-DSA-87
-// platform check included. Twelve carriers kicked at once dial four at a
-// time; a burst of 20 unledgered h1 dials measured 1006 KiB at its peak. The
-// API answers the device reads reserve their bodies in the same ledger (64 KiB
-// each without a Content-Length, exactly the length with one), together at
-// most half of it (connect ClientStrategySettings.ResponseBodyLedgerFraction),
-// so the dials always keep 512 KiB, two h1 dials. Past the half one answer at
-// a time reads on (connect's overflow turn, net_http_body_ledger.go) while
-// the others wait, so the answers being read hold at most the half and one
-// answer of up to 2 MiB (MaxHttpResponseBodyBytes) beside it, 2.5 MiB. The
-// ledger comes out of the transfer root.
+// Its connect ledger is every platform's, a sixteenth of the target out of
+// the transfer root (DeviceLocalSettings.connectLedgerTargetFraction): 2 MiB
+// at 32/32, where the iOS defaults had a fixed 1 MiB until 2026-12-17. Every
+// operation of the control plane is charged there at its measured cost while
+// it runs (owner 2026-12-17: "the budget can't work if it doesn't count the
+// real memory usage"): a carrier dial its handshake's allocation and stacks,
+// 400 KiB for h1 and 448 KiB for h3, and 224 KiB more for a second h1
+// handshake after an ECH rejection (connect PlatformTransportSettings), so the
+// ledger holds five h1 or four h3 dials at once; and the API work the
+// device's strategy runs, its answers and requests, together at most half of
+// it (connect ClientStrategySettings.ResponseBodyLedgerFraction), so the dials
+// always keep 1 MiB, two h1 dials. Past the half one answer at a time reads on
+// (connect's overflow turn, net_http_body_ledger.go) while the others wait.
+// Over the measured memory backstop's line (memory_backstop.go, 25 MiB of
+// heap objects and stacks at 32/32) the ledger's dials and API requests go one
+// at a time.
 //
 // Its runtime reserve is 14 MiB, counted against the tunnel's 32-MiB Go soft
 // limit (owner 2026-12-15): the ledger and the runtime together fit the soft
@@ -140,10 +143,14 @@ func defaultDeviceLocalSettingsForPlatformPolicy(goos string, iosMemoryPolicyTes
 // so on iOS about 14.4 MiB when connected, 14 rounded. The carriers keep their
 // quarter of the target, which sizes the windows' exits (cut with the rest,
 // the quality window fell from 6 exits to 2). At 32/32 the ledger is then 18
-// MiB: dns 1.33, transfer root 7.67 (3.83 with the brake engaged) beside the
-// 1-MiB dial ledger, carriers 8.0 (at 28/32 dns 1.47, root 8.53, carriers
-// 7.0). The receive backing stays on, its physical leaf 7 MiB at 2/7 beside a
-// logical credit of 2 MiB, and the H1 depth 256.
+// MiB: dns 1.33 (with each DNS flight and DoH request charged its measured
+// cost there), transfer root 6.67 (3.33 with the brake engaged) beside the
+// 2-MiB connect ledger, carriers 8.0 (at 28/32 dns 1.47, root 7.78 beside a
+// 1.75-MiB connect ledger, carriers 7.0). Inside the root the window multi
+// client's flows may hold 1.5 MiB (flowMemoryTargetFraction) and the tunnel
+// nat's 512 KiB (tunnelNatMemoryTargetFraction), ceilings over it. The
+// receive backing stays on, its physical leaf 7 MiB at 2/7 beside a logical
+// credit of 2 MiB, and the H1 depth 256.
 // While the device does not provide, its provider runs one carrier and the
 // carriers' 8 MiB withhold the other two family carriers' h1 claims, 1.32
 // MiB (owner 2026-12-17): the windows keep their 9 carriers, and the ledger
@@ -157,7 +164,7 @@ func defaultDeviceLocalSettingsForPlatformPolicy(goos string, iosMemoryPolicyTes
 // heap per live sequence, 256 sequences at an iOS client's queue depths (16
 // packs, 64 acknowledgements) in each of six runs; their 49.6-KiB mean
 // rounds up to 50 KiB. The phone's 21 steady and 36 peak sequences then hold
-// 1.0 and 1.8 MiB of the 8.53-MiB root.
+// 1.0 and 1.8 MiB of the 6.67-MiB root.
 //
 // Its memory brake engages at a 42-MiB phys_footprint and releases after 10 s
 // at or below 38 MiB (memory_brake.go). 42 leaves 8 MiB below the kill for the
