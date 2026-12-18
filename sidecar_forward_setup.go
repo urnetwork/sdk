@@ -310,11 +310,15 @@ func (self *Sidecar) runRemoteForwardingSetup(ctx context.Context, device device
 // The component's sealed state survives the app. A generated set still needs its hand-off after an app crash,
 // and a client that lapsed while the app was closed needs a fresh one. Neither state confirms a revocation.
 func forwardingDeviceNeedsHandOff(device deviceForwardingChannel, networkId sidecar.Id) bool {
-	reporter, ok := device.(interface{ GetBridgeStatus() *BridgeStatus })
-	if !ok {
+	var status *BridgeStatus
+	switch reporter := device.(type) {
+	case *DeviceRemote:
+		status = reporter.bridgeStatusForHandOff()
+	case interface{ GetBridgeStatus() *BridgeStatus }:
+		status = reporter.GetBridgeStatus()
+	default:
 		return false
 	}
-	status := reporter.GetBridgeStatus()
 	if status == nil || status.Networks == nil {
 		return false
 	}
