@@ -527,6 +527,8 @@ typedef void (*urnet_sidecar_listeners_on_listeners_changed_cb)(void* user_data)
 void urnet_invoke_sidecar_listeners_on_listeners_changed(urnet_sidecar_listeners_on_listeners_changed_cb cb, void* user_data);
 typedef void (*urnet_sidecar_listeners_on_ui_request_cb)(void* user_data, const char* request_json);
 void urnet_invoke_sidecar_listeners_on_ui_request(urnet_sidecar_listeners_on_ui_request_cb cb, void* user_data, const char* request_json);
+typedef void (*urnet_sidecar_mail_approval_cb)(void* user_data, const char* approval_id);
+void urnet_invoke_sidecar_mail_approval(urnet_sidecar_mail_approval_cb cb, void* user_data, const char* approval_id);
 typedef void (*urnet_sidecar_mail_book_cb)(void* user_data);
 void urnet_invoke_sidecar_mail_book(urnet_sidecar_mail_book_cb cb, void* user_data);
 typedef void (*urnet_sidecar_mail_inbox_cb)(void* user_data);

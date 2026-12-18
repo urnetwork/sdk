@@ -2105,6 +2105,7 @@ EXPORTS
 	urnet_sidecar_mail_book_used_at
 	urnet_sidecar_mail_burn
 	urnet_sidecar_mail_check_send
+	urnet_sidecar_mail_create_address_on_approval
 	urnet_sidecar_mail_create_burner
 	urnet_sidecar_mail_get_aliases
 	urnet_sidecar_mail_get_mail_place
@@ -2123,7 +2124,9 @@ EXPORTS
 	urnet_sidecar_mail_inbox_unsubscribe
 	urnet_sidecar_mail_mark_seen
 	urnet_sidecar_mail_send
+	urnet_sidecar_mail_send_on_approval
 	urnet_sidecar_mail_set_receiver_enabled
+	urnet_sidecar_mail_withdraw_approval
 	urnet_sidecar_migrations_list
 	urnet_sidecar_migrations_pause
 	urnet_sidecar_migrations_resolve

@@ -262,6 +262,7 @@ pub type urnet_sidecar_key_store_get_secret_cb = Option<unsafe extern "C" fn(*mu
 pub type urnet_sidecar_key_store_put_secret_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> i64>;
 pub type urnet_sidecar_listeners_on_listeners_changed_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_listeners_on_ui_request_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
+pub type urnet_sidecar_mail_approval_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_sidecar_mail_book_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_mail_inbox_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_mail_place_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
@@ -2143,6 +2144,7 @@ pub struct Raw {
     pub urnet_sidecar_mail_book: unsafe extern "C" fn(u64) -> u64,
     pub urnet_sidecar_mail_burn: unsafe extern "C" fn(u64, *const c_char, urnet_sidecar_result_cb, *mut c_void) -> (),
     pub urnet_sidecar_mail_check_send: unsafe extern "C" fn(u64, *const c_char, urnet_sidecar_send_check_cb, *mut c_void) -> (),
+    pub urnet_sidecar_mail_create_address_on_approval: unsafe extern "C" fn(u64, *const c_char, urnet_sidecar_mail_approval_cb, *mut c_void, urnet_sidecar_result_cb, *mut c_void) -> (),
     pub urnet_sidecar_mail_create_burner: unsafe extern "C" fn(u64, *const c_char, urnet_sidecar_burner_cb, *mut c_void) -> (),
     pub urnet_sidecar_mail_get_aliases: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_sidecar_mail_get_mail_place: unsafe extern "C" fn(u64, urnet_sidecar_mail_place_cb, *mut c_void) -> (),
@@ -2154,7 +2156,9 @@ pub struct Raw {
     pub urnet_sidecar_mail_inbox: unsafe extern "C" fn(u64) -> u64,
     pub urnet_sidecar_mail_mark_seen: unsafe extern "C" fn(u64, *const c_char, urnet_sidecar_result_cb, *mut c_void) -> (),
     pub urnet_sidecar_mail_send: unsafe extern "C" fn(u64, *const c_char, urnet_sidecar_result_cb, *mut c_void) -> (),
+    pub urnet_sidecar_mail_send_on_approval: unsafe extern "C" fn(u64, *const c_char, urnet_sidecar_mail_approval_cb, *mut c_void, urnet_sidecar_result_cb, *mut c_void) -> (),
     pub urnet_sidecar_mail_set_receiver_enabled: unsafe extern "C" fn(u64, bool, urnet_sidecar_result_cb, *mut c_void) -> (),
+    pub urnet_sidecar_mail_withdraw_approval: unsafe extern "C" fn(u64, *const c_char) -> bool,
     pub urnet_sidecar_mail_book_add_group_members: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_mail_book_add_listener: unsafe extern "C" fn(u64, urnet_sidecar_mail_book_cb, *mut c_void) -> u64,
     pub urnet_sidecar_mail_book_burn_category: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
@@ -4626,6 +4630,7 @@ impl Raw {
             urnet_sidecar_mail_book: unsafe { *library.get(b"urnet_sidecar_mail_book\0")? },
             urnet_sidecar_mail_burn: unsafe { *library.get(b"urnet_sidecar_mail_burn\0")? },
             urnet_sidecar_mail_check_send: unsafe { *library.get(b"urnet_sidecar_mail_check_send\0")? },
+            urnet_sidecar_mail_create_address_on_approval: unsafe { *library.get(b"urnet_sidecar_mail_create_address_on_approval\0")? },
             urnet_sidecar_mail_create_burner: unsafe { *library.get(b"urnet_sidecar_mail_create_burner\0")? },
             urnet_sidecar_mail_get_aliases: unsafe { *library.get(b"urnet_sidecar_mail_get_aliases\0")? },
             urnet_sidecar_mail_get_mail_place: unsafe { *library.get(b"urnet_sidecar_mail_get_mail_place\0")? },
@@ -4637,7 +4642,9 @@ impl Raw {
             urnet_sidecar_mail_inbox: unsafe { *library.get(b"urnet_sidecar_mail_inbox\0")? },
             urnet_sidecar_mail_mark_seen: unsafe { *library.get(b"urnet_sidecar_mail_mark_seen\0")? },
             urnet_sidecar_mail_send: unsafe { *library.get(b"urnet_sidecar_mail_send\0")? },
+            urnet_sidecar_mail_send_on_approval: unsafe { *library.get(b"urnet_sidecar_mail_send_on_approval\0")? },
             urnet_sidecar_mail_set_receiver_enabled: unsafe { *library.get(b"urnet_sidecar_mail_set_receiver_enabled\0")? },
+            urnet_sidecar_mail_withdraw_approval: unsafe { *library.get(b"urnet_sidecar_mail_withdraw_approval\0")? },
             urnet_sidecar_mail_book_add_group_members: unsafe { *library.get(b"urnet_sidecar_mail_book_add_group_members\0")? },
             urnet_sidecar_mail_book_add_listener: unsafe { *library.get(b"urnet_sidecar_mail_book_add_listener\0")? },
             urnet_sidecar_mail_book_burn_category: unsafe { *library.get(b"urnet_sidecar_mail_book_burn_category\0")? },

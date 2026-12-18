@@ -1943,6 +1943,8 @@ typedef int64_t (*urnet_sidecar_key_store_put_secret_cb)(void* user_data, const 
 /* SidecarListenersListener */
 typedef void (*urnet_sidecar_listeners_on_listeners_changed_cb)(void* user_data);
 typedef void (*urnet_sidecar_listeners_on_ui_request_cb)(void* user_data, const char* request_json);
+/* SidecarMailApprovalListener */
+typedef void (*urnet_sidecar_mail_approval_cb)(void* user_data, const char* approval_id);
 /* SidecarMailBookListener */
 typedef void (*urnet_sidecar_mail_book_cb)(void* user_data);
 /* SidecarMailInboxListener */
@@ -4186,6 +4188,7 @@ bool urnet_sidecar_listeners_refresh(uint64_t self, const char* sidecar_id, char
 uint64_t urnet_sidecar_mail_book(uint64_t self);
 void urnet_sidecar_mail_burn(uint64_t self, const char* address, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_check_send(uint64_t self, const char* draft_json, urnet_sidecar_send_check_cb callback_result, void* callback_user_data);
+void urnet_sidecar_mail_create_address_on_approval(uint64_t self, const char* local_part, urnet_sidecar_mail_approval_cb listener_on_mail_approval, void* listener_user_data, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_create_burner(uint64_t self, const char* site, urnet_sidecar_burner_cb callback_result, void* callback_user_data);
 char* urnet_sidecar_mail_get_aliases(uint64_t self);
 void urnet_sidecar_mail_get_mail_place(uint64_t self, urnet_sidecar_mail_place_cb callback_result, void* callback_user_data);
@@ -4197,7 +4200,9 @@ void urnet_sidecar_mail_get_vault_entries(uint64_t self, urnet_sidecar_vault_ent
 uint64_t urnet_sidecar_mail_inbox(uint64_t self);
 void urnet_sidecar_mail_mark_seen(uint64_t self, const char* message_ids_json, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_send(uint64_t self, const char* draft_json, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+void urnet_sidecar_mail_send_on_approval(uint64_t self, const char* draft_json, urnet_sidecar_mail_approval_cb listener_on_mail_approval, void* listener_user_data, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_set_receiver_enabled(uint64_t self, bool enabled, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+bool urnet_sidecar_mail_withdraw_approval(uint64_t self, const char* approval_id);
 
 /* ----- SidecarMailBook ----- */
 

@@ -36971,6 +36971,7 @@ struct SidecarListenersListener {
 	std::function<void()> on_listeners_changed;
 	std::function<void(std::string request_json)> on_ui_request;
 };
+using SidecarMailApprovalListener = std::function<void(std::string approval_id)>;
 using SidecarMailBookListener = std::function<void()>;
 using SidecarMailInboxListener = std::function<void()>;
 using SidecarMailPlaceCallback = std::function<void(std::optional<SidecarMailPlace> result, std::optional<std::string> err_param)>;
@@ -39471,6 +39472,7 @@ public:
 	SidecarMailBook book() const;
 	void burn(const std::string& address, SidecarResultCallback callback) const;
 	void checkSend(const std::optional<SidecarDraft>& draft, SidecarSendCheckCallback callback) const;
+	void createAddressOnApproval(const std::string& local_part, SidecarMailApprovalListener listener, SidecarResultCallback callback) const;
 	void createBurner(const std::string& site, SidecarBurnerCallback callback) const;
 	std::optional<SidecarAliasList> getAliases() const;
 	void getMailPlace(SidecarMailPlaceCallback callback) const;
@@ -39482,7 +39484,9 @@ public:
 	SidecarMailInbox inbox() const;
 	void markSeen(const std::optional<StringList>& message_ids, SidecarResultCallback callback) const;
 	void send(const std::optional<SidecarDraft>& draft, SidecarResultCallback callback) const;
+	void sendOnApproval(const std::optional<SidecarDraft>& draft, SidecarMailApprovalListener listener, SidecarResultCallback callback) const;
 	void setReceiverEnabled(bool enabled, SidecarResultCallback callback) const;
+	bool withdrawApproval(const std::string& approval_id) const;
 };
 
 class SidecarMailBook final : public detail::Handle {
@@ -47030,6 +47034,25 @@ inline void retained_sidecar_listeners_on_ui_request(void* user_data, const char
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
 	}
+}
+
+inline void retained_sidecar_mail_approval(void* user_data, const char* approval_id) {
+	auto* f = static_cast<SidecarMailApprovalListener*>(user_data);
+	try {
+		(*f)(std::string(approval_id ? approval_id : ""));
+	} catch (...) {
+		std::fputs("urnet callback failed\n", stderr);
+	}
+}
+inline void oneshot_sidecar_mail_approval(void* user_data, const char* approval_id) {
+	auto* f = static_cast<SidecarMailApprovalListener*>(user_data);
+	try {
+		(*f)(std::string(approval_id ? approval_id : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
 }
 
 inline void retained_sidecar_mail_book(void* user_data) {
@@ -61197,6 +61220,21 @@ inline void SidecarMail::checkSend(const std::optional<SidecarDraft>& draft, Sid
 	auto* callback_fn = callback ? new SidecarSendCheckCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_mail_check_send(handle(), draft_c, callback_fn ? &detail::oneshot_sidecar_send_check : nullptr, callback_fn);
 }
+inline void SidecarMail::createAddressOnApproval(const std::string& local_part, SidecarMailApprovalListener listener, SidecarResultCallback callback) const {
+	if (!handle() || !callback) {
+		return;
+	}
+	std::shared_ptr<SidecarMailApprovalListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarMailApprovalListener>(std::move(listener));
+	}
+	auto* callback_fn = new SidecarResultCallback(
+		[listener_fn, result = std::move(callback)](auto value, auto error) {
+			(void)listener_fn;
+			result(std::move(value), std::move(error));
+		});
+	urnet_sidecar_mail_create_address_on_approval(handle(), local_part.c_str(), listener_fn ? &detail::retained_sidecar_mail_approval : nullptr, listener_fn.get(), callback_fn ? &detail::private_oneshot_sidecar_result : nullptr, callback_fn);
+}
 inline void SidecarMail::createBurner(const std::string& site, SidecarBurnerCallback callback) const {
 	auto* callback_fn = callback ? new SidecarBurnerCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_mail_create_burner(handle(), site.c_str(), callback_fn ? &detail::oneshot_sidecar_burner : nullptr, callback_fn);
@@ -61257,9 +61295,34 @@ inline void SidecarMail::send(const std::optional<SidecarDraft>& draft, SidecarR
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_mail_send(handle(), draft_c, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
+inline void SidecarMail::sendOnApproval(const std::optional<SidecarDraft>& draft, SidecarMailApprovalListener listener, SidecarResultCallback callback) const {
+	if (!handle() || !callback) {
+		return;
+	}
+	std::string draft_json;
+	const char* draft_c = nullptr;
+	if (draft) {
+		draft_json = nlohmann::json(*draft).dump();
+		draft_c = draft_json.c_str();
+	}
+	std::shared_ptr<SidecarMailApprovalListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarMailApprovalListener>(std::move(listener));
+	}
+	auto* callback_fn = new SidecarResultCallback(
+		[listener_fn, result = std::move(callback)](auto value, auto error) {
+			(void)listener_fn;
+			result(std::move(value), std::move(error));
+		});
+	urnet_sidecar_mail_send_on_approval(handle(), draft_c, listener_fn ? &detail::retained_sidecar_mail_approval : nullptr, listener_fn.get(), callback_fn ? &detail::private_oneshot_sidecar_result : nullptr, callback_fn);
+}
 inline void SidecarMail::setReceiverEnabled(bool enabled, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_mail_set_receiver_enabled(handle(), enabled, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline bool SidecarMail::withdrawApproval(const std::string& approval_id) const {
+	bool r = urnet_sidecar_mail_withdraw_approval(handle(), approval_id.c_str());
+	return r;
 }
 inline std::string SidecarMailBook::addGroupMembers(const std::string& request_json) const {
 	char* err_c = nullptr;

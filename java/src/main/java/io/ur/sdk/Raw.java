@@ -264,6 +264,7 @@ public interface Raw extends Library {
   interface urnet_sidecar_key_store_put_secret_cb extends Callback { long invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_listeners_on_listeners_changed_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_listeners_on_ui_request_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_sidecar_mail_approval_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_mail_book_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_mail_inbox_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_mail_place_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
@@ -2143,6 +2144,7 @@ public interface Raw extends Library {
   long urnet_sidecar_mail_book(long a0);
   void urnet_sidecar_mail_burn(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_mail_check_send(long a0, String a1, urnet_sidecar_send_check_cb a2, Pointer a3);
+  void urnet_sidecar_mail_create_address_on_approval(long a0, String a1, urnet_sidecar_mail_approval_cb a2, Pointer a3, urnet_sidecar_result_cb a4, Pointer a5);
   void urnet_sidecar_mail_create_burner(long a0, String a1, urnet_sidecar_burner_cb a2, Pointer a3);
   Pointer urnet_sidecar_mail_get_aliases(long a0);
   void urnet_sidecar_mail_get_mail_place(long a0, urnet_sidecar_mail_place_cb a1, Pointer a2);
@@ -2154,7 +2156,9 @@ public interface Raw extends Library {
   long urnet_sidecar_mail_inbox(long a0);
   void urnet_sidecar_mail_mark_seen(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_mail_send(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
+  void urnet_sidecar_mail_send_on_approval(long a0, String a1, urnet_sidecar_mail_approval_cb a2, Pointer a3, urnet_sidecar_result_cb a4, Pointer a5);
   void urnet_sidecar_mail_set_receiver_enabled(long a0, byte a1, urnet_sidecar_result_cb a2, Pointer a3);
+  byte urnet_sidecar_mail_withdraw_approval(long a0, String a1);
   Pointer urnet_sidecar_mail_book_add_group_members(long a0, String a1, PointerByReference a2);
   long urnet_sidecar_mail_book_add_listener(long a0, urnet_sidecar_mail_book_cb a1, Pointer a2);
   Pointer urnet_sidecar_mail_book_burn_category(long a0, String a1, PointerByReference a2);

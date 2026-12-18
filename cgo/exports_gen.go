@@ -4010,6 +4010,18 @@ func (self *cAdapterSidecarListenersListener) OnUiRequest(requestJson string) {
 	cStringFree(requestJson_)
 }
 
+type cAdapterSidecarMailApprovalListener struct {
+	cbOnMailApproval C.urnet_sidecar_mail_approval_cb
+	userData         unsafe.Pointer
+}
+
+func (self *cAdapterSidecarMailApprovalListener) OnMailApproval(approvalId string) {
+	defer cgoGuard("urnet_sidecar_mail_approval_cb")
+	approvalId_ := cString(string(approvalId))
+	C.urnet_invoke_sidecar_mail_approval(self.cbOnMailApproval, self.userData, approvalId_)
+	cStringFree(approvalId_)
+}
+
 type cAdapterSidecarMailBookListener struct {
 	cbOnBookChanged C.urnet_sidecar_mail_book_cb
 	userData        unsafe.Pointer
@@ -33704,6 +33716,24 @@ func urnet_sidecar_mail_check_send(self C.uint64_t, draft *C.char, callback_resu
 	self_.CheckSend(draft_, callback_)
 }
 
+//export urnet_sidecar_mail_create_address_on_approval
+func urnet_sidecar_mail_create_address_on_approval(self C.uint64_t, localPart *C.char, listener_on_mail_approval C.urnet_sidecar_mail_approval_cb, listener_user_data unsafe.Pointer, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_mail_create_address_on_approval")
+	self_, ok := resolveHandle[*sdk.SidecarMail](uint64(self), "urnet_sidecar_mail_create_address_on_approval")
+	if !ok {
+		return
+	}
+	var listener_ sdk.SidecarMailApprovalListener
+	if listener_on_mail_approval != nil {
+		listener_ = &cAdapterSidecarMailApprovalListener{cbOnMailApproval: listener_on_mail_approval, userData: listener_user_data}
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.CreateAddressOnApproval(goString(localPart), listener_, callback_)
+}
+
 //export urnet_sidecar_mail_create_burner
 func urnet_sidecar_mail_create_burner(self C.uint64_t, site *C.char, callback_result C.urnet_sidecar_burner_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_sidecar_mail_create_burner")
@@ -33869,6 +33899,31 @@ func urnet_sidecar_mail_send(self C.uint64_t, draft *C.char, callback_result C.u
 	self_.Send(draft_, callback_)
 }
 
+//export urnet_sidecar_mail_send_on_approval
+func urnet_sidecar_mail_send_on_approval(self C.uint64_t, draft *C.char, listener_on_mail_approval C.urnet_sidecar_mail_approval_cb, listener_user_data unsafe.Pointer, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_mail_send_on_approval")
+	self_, ok := resolveHandle[*sdk.SidecarMail](uint64(self), "urnet_sidecar_mail_send_on_approval")
+	if !ok {
+		return
+	}
+	var draft_ *sdk.SidecarDraft
+	if draft != nil {
+		draft_ = &sdk.SidecarDraft{}
+		if !goJson(draft, draft_, "urnet_sidecar_mail_send_on_approval") {
+			return
+		}
+	}
+	var listener_ sdk.SidecarMailApprovalListener
+	if listener_on_mail_approval != nil {
+		listener_ = &cAdapterSidecarMailApprovalListener{cbOnMailApproval: listener_on_mail_approval, userData: listener_user_data}
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.SendOnApproval(draft_, listener_, callback_)
+}
+
 //export urnet_sidecar_mail_set_receiver_enabled
 func urnet_sidecar_mail_set_receiver_enabled(self C.uint64_t, enabled C.bool, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_sidecar_mail_set_receiver_enabled")
@@ -33881,6 +33936,17 @@ func urnet_sidecar_mail_set_receiver_enabled(self C.uint64_t, enabled C.bool, ca
 		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.SetReceiverEnabled(bool(enabled), callback_)
+}
+
+//export urnet_sidecar_mail_withdraw_approval
+func urnet_sidecar_mail_withdraw_approval(self C.uint64_t, approvalId *C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_mail_withdraw_approval")
+	self_, ok := resolveHandle[*sdk.SidecarMail](uint64(self), "urnet_sidecar_mail_withdraw_approval")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.WithdrawApproval(goString(approvalId))
+	return C.bool(r0)
 }
 
 //export urnet_sidecar_mail_book_add_group_members

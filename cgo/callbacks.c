@@ -1821,6 +1821,13 @@ void urnet_invoke_sidecar_listeners_on_ui_request(urnet_sidecar_listeners_on_ui_
 	cb(user_data, request_json);
 }
 
+void urnet_invoke_sidecar_mail_approval(urnet_sidecar_mail_approval_cb cb, void* user_data, const char* approval_id) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, approval_id);
+}
+
 void urnet_invoke_sidecar_mail_book(urnet_sidecar_mail_book_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;
