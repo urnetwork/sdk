@@ -33369,6 +33369,36 @@ func urnet_sidecar_harness_respond_ui(self C.uint64_t, requestId *C.char, respon
 	return C.bool(true)
 }
 
+//export urnet_sidecar_harness_reviewer_preview
+func urnet_sidecar_harness_reviewer_preview(self C.uint64_t, agent *C.char, program *C.char, model *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_harness_reviewer_preview")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_reviewer_preview")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.ReviewerPreview(goString(agent), goString(program), goString(model))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_harness_reviewers
+func urnet_sidecar_harness_reviewers(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_harness_reviewers")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_reviewers")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Reviewers()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_harness_runs
 func urnet_sidecar_harness_runs(self C.uint64_t, filterJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_harness_runs")
@@ -33432,6 +33462,21 @@ func urnet_sidecar_harness_set_model(self C.uint64_t, agentId *C.char, model *C.
 		return C.bool(false)
 	}
 	err := self_.SetModel(goString(agentId), goString(model))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_harness_set_reviewer
+func urnet_sidecar_harness_set_reviewer(self C.uint64_t, agent *C.char, program *C.char, model *C.char, quote *C.char, confirmed C.bool, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_harness_set_reviewer")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_set_reviewer")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.SetReviewer(goString(agent), goString(program), goString(model), goString(quote), bool(confirmed))
 	if err != nil {
 		setErrorOut(outError, err)
 		return C.bool(false)

@@ -39438,11 +39438,14 @@ public:
 	std::string prune(const std::string& spec_json) const;
 	std::string prunePlan(const std::string& spec_json) const;
 	void respondUi(const std::string& request_id, const std::string& response_json) const;
+	std::string reviewerPreview(const std::string& agent, const std::string& program, const std::string& model) const;
+	std::string reviewers() const;
 	std::string runs(const std::string& filter_json) const;
 	std::string searchRunsForMember(const std::string& expected_network_id, const std::string& expected_member_id, const std::string& query_json) const;
 	void setAutoExpire(bool on) const;
 	void setForeground(bool foreground) const;
 	void setModel(const std::string& agent_id, const std::string& model) const;
+	void setReviewer(const std::string& agent, const std::string& program, const std::string& model, const std::string& quote, bool confirmed) const;
 	void steer(const std::string& agent_id, const std::string& text) const;
 	SidecarHarnessWork work(const std::string& agent_id, const std::string& run_id) const;
 };
@@ -61003,6 +61006,22 @@ inline void SidecarHarness::respondUi(const std::string& request_id, const std::
 		throw Error("urnet: urnet_sidecar_harness_respond_ui failed");
 	}
 }
+inline std::string SidecarHarness::reviewerPreview(const std::string& agent, const std::string& program, const std::string& model) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_reviewer_preview(handle(), agent.c_str(), program.c_str(), model.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarHarness::reviewers() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_reviewers(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarHarness::runs(const std::string& filter_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_harness_runs(handle(), filter_json.c_str(), &err_c);
@@ -61040,6 +61059,16 @@ inline void SidecarHarness::setModel(const std::string& agent_id, const std::str
 	}
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_harness_set_model failed");
+	}
+}
+inline void SidecarHarness::setReviewer(const std::string& agent, const std::string& program, const std::string& model, const std::string& quote, bool confirmed) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_harness_set_reviewer(handle(), agent.c_str(), program.c_str(), model.c_str(), quote.c_str(), confirmed, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_harness_set_reviewer failed");
 	}
 }
 inline void SidecarHarness::steer(const std::string& agent_id, const std::string& text) const {

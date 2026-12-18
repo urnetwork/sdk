@@ -2060,11 +2060,14 @@ EXPORTS
 	urnet_sidecar_harness_prune
 	urnet_sidecar_harness_prune_plan
 	urnet_sidecar_harness_respond_ui
+	urnet_sidecar_harness_reviewer_preview
+	urnet_sidecar_harness_reviewers
 	urnet_sidecar_harness_runs
 	urnet_sidecar_harness_search_runs_for_member
 	urnet_sidecar_harness_set_auto_expire
 	urnet_sidecar_harness_set_foreground
 	urnet_sidecar_harness_set_model
+	urnet_sidecar_harness_set_reviewer
 	urnet_sidecar_harness_steer
 	urnet_sidecar_harness_work
 	urnet_sidecar_harness_work_earlier_goals

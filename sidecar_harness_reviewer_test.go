@@ -1,0 +1,84 @@
+//go:build !ios_extension && !js
+
+package sdk
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// A paired native account. It can change the current network before a
+// response or simulate a daemon without support for a quoted edit.
+type testHarnessReviewerDaemon struct {
+	sidecarBackend
+	t        *testing.T
+	selected string
+	change   bool
+	old      bool
+	edits    []sidecar.HarnessReviewerParams
+}
+
+func (self *testHarnessReviewerDaemon) network() string { return self.selected }
+
+func (self *testHarnessReviewerDaemon) call(ctx context.Context, method string, params any, confirmed bool, reply any) error {
+	self.t.Helper()
+	request, ok := params.(*sidecar.HarnessReviewerParams)
+	if !ok || method != sidecar.HarnessDaemonMethodReviewer || !confirmed || request.Network != self.selected || request.Network == "" {
+		self.t.Fatal("lost host binding or confirmation")
+	}
+	if self.old {
+		return nil
+	}
+	if self.change {
+		self.selected = "switched"
+	}
+	switch {
+	case request.Read:
+		*reply.(*sidecar.HarnessReviewers) = sidecar.HarnessReviewers{Default: sidecar.HarnessReviewer{Model: "auto", On: true}}
+	case request.Inspect:
+		if request.Quote != "" || request.Model != "auto" || request.Agent != "" || request.Program != "notes" {
+			self.t.Fatalf("bad preview %+v", request)
+		}
+		*reply.(*sidecar.HarnessReviewerPreview) = sidecar.HarnessReviewerPreview{Summary: "Review?", Quote: "reviewed"}
+	default:
+		self.edits = append(self.edits, *request)
+	}
+	return nil
+}
+
+func TestSidecarHarnessReviewerSettings(t *testing.T) {
+	daemon := &testHarnessReviewerDaemon{t: t, selected: "private"}
+	view := &SidecarHarness{args: &sidecarComputeArgs{ctx: t.Context(), remote: daemon}}
+	raw, err := view.Reviewers()
+	var current sidecar.HarnessReviewers
+	if err != nil || json.Unmarshal([]byte(raw), &current) != nil || !current.Default.On || current.Default.Model != "auto" {
+		t.Fatalf("read %q: %v", raw, err)
+	}
+	raw, err = view.ReviewerPreview("", "notes", "auto")
+	var preview sidecar.HarnessReviewerPreview
+	if err != nil || json.Unmarshal([]byte(raw), &preview) != nil || preview.Quote != "reviewed" || preview.Summary != "Review?" {
+		t.Fatalf("quote %q: %v", raw, err)
+	}
+	if !errors.Is(view.SetReviewer("", "notes", "auto", preview.Quote, false), sidecar.ErrHarnessReviewPersonOnly) || !errors.Is(view.SetReviewer("", "notes", "auto", "", true), errSidecarHarnessRequest) || !errors.Is(view.SetReviewer("lead", "notes", "auto", preview.Quote, true), errSidecarHarnessRequest) || len(daemon.edits) != 0 {
+		t.Fatal("invalid or unconfirmed request reached the daemon")
+	}
+	if err := view.SetReviewer("", "notes", "auto", preview.Quote, true); err != nil {
+		t.Fatal(err)
+	}
+	if len(daemon.edits) != 1 || daemon.edits[0].Program != "notes" || daemon.edits[0].Model != "auto" || daemon.edits[0].Quote != preview.Quote {
+		t.Fatalf("wrong edit %+v", daemon.edits)
+	}
+	daemon.old = true
+	if raw, err := view.ReviewerPreview("", "notes", "auto"); raw != "" || !errors.Is(err, errSidecarHarnessRequest) {
+		t.Fatalf("missing quote %q: %v", raw, err)
+	}
+	daemon.old = false
+	daemon.change = true
+	if raw, err := view.ReviewerPreview("", "notes", "auto"); raw != "" || !errors.Is(err, errSidecarHarnessSearchNetworkChanged) {
+		t.Fatalf("rebound quote %q: %v", raw, err)
+	}
+}
