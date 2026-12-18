@@ -28,6 +28,7 @@ type testMailWakeBackend struct {
 	wakeCount int
 }
 
+// Counts the request even when the receiver refuses it.
 func (self *testMailWakeBackend) wakeRemote(ctx context.Context) (*sidecar.MailRemoteWakeRead, error) {
 	self.wakeLock.Lock()
 	defer self.wakeLock.Unlock()
@@ -46,6 +47,7 @@ func (self *testMailWakeBackend) setWake(read *sidecar.MailRemoteWakeRead, err e
 	self.wakeRead, self.wakeErr = read, err
 }
 
+// The number of completed requests.
 func (self *testMailWakeBackend) wakes() int {
 	self.wakeLock.Lock()
 	defer self.wakeLock.Unlock()
@@ -81,6 +83,7 @@ func testMailInboxWakeState(t *testing.T, result *SidecarResult) *sidecarMailInb
 	return state
 }
 
+// Each wake asks once and a changed revision tells the view to refresh.
 func TestMailInboxWakeAsksThePairedReceiverOnce(t *testing.T) {
 	backend := &testMailWakeBackend{testMailReadBackend: newTestMailReadBackend(), wakeRead: &sidecar.MailRemoteWakeRead{Remote: true, Moved: true}}
 	mail := newTestSidecarMail(t, backend)
@@ -107,9 +110,9 @@ func TestMailInboxWakeAsksThePairedReceiverOnce(t *testing.T) {
 		err  error
 		code string
 	}{
-		{&sidecar.MailOnReceiverError{}, sidecarMailCodeOnReceiver},
-		{&sidecar.EvsHolderOfflineError{Err: sidecar.ErrEvsHolderOffline}, sidecarMailCodeHolderOffline},
-		{sidecar.ErrMailUnbound, sidecarMailCodeUnavailable},
+		{err: &sidecar.MailOnReceiverError{}, code: sidecarMailCodeOnReceiver},
+		{err: &sidecar.EvsHolderOfflineError{Err: sidecar.ErrEvsHolderOffline}, code: sidecarMailCodeHolderOffline},
+		{err: sidecar.ErrMailUnbound, code: sidecarMailCodeUnavailable},
 	} {
 		backend.setWake(nil, refusal.err)
 		backend.setRead(func() { backend.unreadRead = 0 })
@@ -122,6 +125,7 @@ func TestMailInboxWakeAsksThePairedReceiverOnce(t *testing.T) {
 	}
 }
 
+// A backend without a change poll can still report a fresh count.
 func TestMailInboxWakeWithNoPairedAskReadsTheState(t *testing.T) {
 	backend := newTestMailReadBackend()
 	mail := newTestSidecarMail(t, backend)
@@ -213,6 +217,7 @@ func (self *testMailWakeOfflineBackend) mailPlace(context.Context) (*sidecar.Mai
 	return &sidecar.MailPlace{Kind: sidecar.MailPlaceRemote, Online: false}, nil
 }
 
+// An offline place after the read prevents publication even when the earlier poll succeeded.
 func TestMailInboxWakeRejectsCachedCountsAfterThePoll(t *testing.T) {
 	backend := &testMailWakeOfflineBackend{testMailWakeBackend: &testMailWakeBackend{
 		testMailReadBackend: newTestMailReadBackend(),
@@ -223,5 +228,60 @@ func TestMailInboxWakeRejectsCachedCountsAfterThePoll(t *testing.T) {
 	if result.Ok || result.Code != sidecarMailCodeHolderOffline || result.Value != "" ||
 		backend.unreadRead != 1 || inbox.stateSha256 != [32]byte{} || backend.wakes() != 1 {
 		t.Fatalf("offline wake: %+v, %d reads", result, backend.unreadRead)
+	}
+}
+
+// A different call can restore the daemon's online state after this read fell back to the
+// sealed cache. A wake needs a positive freshness answer from its own read.
+func TestMailInboxWakeChecksEachDaemonCountAfterReconnect(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	daemon.set("online", "", 2)
+	daemon.statusExtra = map[string]any{"networks": testMailSettingsNetworks(daemon.networkId, sidecar.Id{2})}
+	counts := make(chan map[string]any, 5)
+	counts <- map[string]any{"inboxes": 1, "fresh": false}
+	counts <- map[string]any{"inboxes": 2}
+	counts <- map[string]any{"inboxes": 3, "fresh": true}
+	counts <- map[string]any{"inboxes": 4}
+	counts <- map[string]any{"inboxes": 5, "fresh": false}
+	close(counts)
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		switch request.Method {
+		case sidecarControlMethodMailUnread:
+			return <-counts, nil, true
+		case sidecarControlMethodMailPlace:
+			return &sidecar.MailPlace{Kind: sidecar.MailPlaceRemote, Online: true}, nil, true
+		}
+		return nil, nil, false
+	}
+	daemon.start()
+	remote, backend, _ := openTestRemoteSidecar(t, socketPath)
+	if err := backend.refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	inbox := remote.GetMail().Inbox()
+	for _, code := range []string{sidecarMailCodeHolderOffline, sidecarMailCodeUnavailable} {
+		result := testMailInboxWake(t, inbox)
+		if result.Ok || result.Code != code || result.Value != "" || inbox.stateSha256 != [32]byte{} {
+			t.Errorf("want %s without a snapshot, got %+v", code, result)
+		}
+	}
+	result := testMailInboxWake(t, inbox)
+	if state := testMailInboxWakeState(t, result); state.Inboxes != 3 {
+		t.Fatalf("fresh counts: %+v", state)
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal([]byte(result.Value), &fields) != nil || fields["fresh"] != nil {
+		t.Fatalf("unexpected app state: %s", result.Value)
+	}
+	// Ordinary reads still allow both older daemons and the sealed cache.
+	for _, want := range []int{4, 5} {
+		ordinary, err := inbox.State()
+		var state sidecarMailInboxState
+		var keys map[string]json.RawMessage
+		if err != nil || json.Unmarshal([]byte(ordinary), &state) != nil || state.Inboxes != want ||
+			json.Unmarshal([]byte(ordinary), &keys) != nil || keys["fresh"] != nil {
+			t.Fatalf("ordinary state: %s, %v", ordinary, err)
+		}
 	}
 }

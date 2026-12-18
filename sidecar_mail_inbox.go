@@ -244,6 +244,8 @@ func sidecarMailInboxStateOf(unread *sidecar.MailInboxUnread, err error) *sideca
 		return state
 	}
 	state.MailInboxUnread = *unread
+	// The local read's freshness is for wake admission only.
+	state.Fresh = nil
 	if state.Addresses == nil {
 		state.Addresses = []*sidecar.MailInboxUnreadAddress{}
 	}

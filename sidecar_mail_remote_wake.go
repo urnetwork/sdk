@@ -11,7 +11,8 @@
 //	        it is open, dropping its remote cache's views where the receiver's mailbox moved; where this device reads
 //	        the mail from its own store, the place local, it asks nothing
 //	remote  ur daemon holds its own poll. Pin the selected network before dispatch and check the selection
-//	        again before returning counts. The place must still permit a fresh read.
+//	        again before returning counts. The place must still permit a fresh read and the
+//	        count itself must have come from that live read (QD-1995).
 //	answer  once, within WakeTimeout, inside the window an OS gives a background push: Ok with the inbox's State JSON
 //	        in Value (sidecar_mail_inbox.go: the unread counts and the newest message's id and time), from which the
 //	        app composes its own notification, so neither a subject nor a sender reaches Apple or Google; the inbox's
@@ -119,6 +120,16 @@ func (self *SidecarMailInbox) wake(pinned *sidecarMailRemoteBackend) *SidecarRes
 	}
 	if ctx.Err() != nil || (pinned != nil && pinned.networkSelection() != *pinned.bookSelection) {
 		return sidecarMailResultOf("", errSidecarMailUnavailable)
+	}
+	// Another successful call can restore the online state after a cached read.
+	// Older daemons cannot verify the origin of this count.
+	if readErr == nil {
+		if unread == nil || unread.Fresh == nil {
+			return sidecarMailResultOf("", errSidecarMailUnavailable)
+		}
+		if !*unread.Fresh {
+			return sidecarMailResultOf("", sidecar.ErrEvsHolderOffline)
+		}
 	}
 	switch sidecarMailCodeOf(readErr) {
 	case sidecarMailCodeHolderOffline, sidecarMailCodeOnReceiver, sidecarMailCodeUnavailable:
