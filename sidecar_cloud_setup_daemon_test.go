@@ -637,11 +637,14 @@ func TestSidecarCloudSetupActsConfirmed(t *testing.T) {
 	}
 	listener := newTestCloudListener()
 	remote.Create(testCloudPlan(t, remote, testCloudSpec()).PlanId, listener)
-	if first := listener.next(t); first.State != sidecarCloudStateCreating {
+	// Read the retained first step after the refusal, as an app catching up on both callbacks would.
+	first := listener.next(t)
+	failed := listener.next(t)
+	if first.State != sidecarCloudStateCreating || first.Step != sidecar.CloudStepInvite || first.Message != "" || first.Code != "" {
 		t.Fatalf("the create's first step: %+v", first)
 	}
-	failed := listener.next(t)
-	if failed.State != sidecarCloudStateFailed || strings.Contains(failed.Message, "confirmation") || !strings.Contains(failed.Message, "invite minter") {
+	if failed.State != sidecarCloudStateFailed || failed.Step != sidecar.CloudStepInvite ||
+		strings.Contains(failed.Message, "confirmation") || !strings.Contains(failed.Message, "invite minter") {
 		t.Fatalf("the create on a daemon that mints no invite: %+v", failed)
 	}
 }
