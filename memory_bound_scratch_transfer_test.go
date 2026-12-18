@@ -15,18 +15,21 @@ package sdk
 // per-operation test measures windows of the window client's own work (see
 // memory_bound_scratch_transfer_helpers_test.go) and asserts that what one
 // operation allocates fits what the ledger charges it (the cumulative
-// reservations of the device's transfer root in the window) and that it
-// starts no goroutine. An in-flight test holds n operations at a barrier and
-// asserts that what they retain after a collection, heap and stacks, fits
-// what the ledger holds for them plus a small allowance, and that their
-// goroutines do not grow with n. The pool buffers the windows created are
-// logged, and their top allocation sites when URNETWORK_TEST_SCRATCH_SITES is
-// set.
+// reservations of the device's transfer root in the window), that it starts
+// no goroutine, and that its pool buffers come back to the free lists: from
+// the first window to the last the pools drop none for the collector, and
+// they retain no more than their share of the limit (judgePools). An
+// in-flight test holds n operations at a barrier and asserts that what they
+// retain after a collection, heap and stacks, fits what the ledger holds for
+// them plus a small allowance, and that their goroutines do not grow with n.
+// The pool buffers the windows created and dropped are logged, and their top
+// allocation sites when URNETWORK_TEST_SCRATCH_SITES is set.
 //
 // A test main fails is skipped with its measures on main ("UNBOUNDED on
 // main"), the bar a fix must pass; the measures are of ten runs.
 
 import (
+	"fmt"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -73,6 +76,18 @@ func runScratchTransferPerOperation(
 	body func(t *testing.T, pair *scratchTransferPair, meter *scratchTransferMeter),
 ) {
 	t.Helper()
+	runScratchTransferPerOperationJudging(t, operation, true, body)
+}
+
+// As runScratchTransferPerOperation; with judgeGoroutines false the
+// goroutines the windows start are logged and not judged.
+func runScratchTransferPerOperationJudging(
+	t *testing.T,
+	operation string,
+	judgeGoroutines bool,
+	body func(t *testing.T, pair *scratchTransferPair, meter *scratchTransferMeter),
+) {
+	t.Helper()
 	if runIsolatedLoadTest(t) {
 		return
 	}
@@ -90,7 +105,12 @@ func runScratchTransferPerOperation(
 		}
 	})
 	logScratchTransferTopSites(t, operation, meter)
-	meter.cost.judge(t, operation)
+	if judgeGoroutines {
+		meter.cost.judge(t, operation)
+	} else {
+		meter.cost.judgeAllocation(t, operation)
+	}
+	meter.judgePools(t, operation)
 }
 
 // Windows of the device's sends: count frames each, to the bubble's
@@ -367,21 +387,43 @@ func TestMemoryBoundScratchTransferReceivePackInOrder(t *testing.T) {
 }
 
 // A burst of 64 provider Packs reaching the device at once, as a tunnel
-// start's answers do: per Pack.
+// start's answers do: per Pack. Before the pools were sized from the budget
+// the 2-KiB class kept 96 buffers at 32/32, and each window dropped the burst's
+// roots past them: 418-744 B/op. The goroutines the windows' clock step starts
+// are judged by TestMemoryBoundScratchTransferReceivePackTimerGoroutines.
 func TestMemoryBoundScratchTransferReceivePackBurst(t *testing.T) {
-	t.Skip("UNBOUNDED on main: receive pack burst: 418-744 B/op (new 2-KiB pool roots past the 96-buffer free list), 21 queued at n=64..1024 (ReceiveInFlightAtTun), charged 5.1-5.6 KB/op; 1/10 runs start a goroutine (sequenceDeadlineTimer time.AfterFunc)")
-	runScratchTransferPerOperation(t, "receive pack burst", func(t *testing.T, pair *scratchTransferPair, meter *scratchTransferMeter) {
+	runScratchTransferPerOperationJudging(t, "receive pack burst", false, func(t *testing.T, pair *scratchTransferPair, meter *scratchTransferMeter) {
 		scratchTransferReceiveWindows(t, pair, meter, scratchTransferBurstCount, 1, true)
 	})
 }
 
 // The device's receive of a provider Pack that coalesces 8 ip packets of a
-// flow (the provider's return egress, SendMultiWithTimeout): per Pack.
+// flow (the provider's return egress, SendMultiWithTimeout): per Pack. Before
+// the pools were sized from the budget the 12-KiB class kept no free list at
+// 32/32, so each Pack dropped its wire and its opened root: 14.3-15.3 KB/op.
+// The goroutines the windows' clock step starts are judged by
+// TestMemoryBoundScratchTransferReceivePackTimerGoroutines.
 func TestMemoryBoundScratchTransferReceivePackMultiFrame(t *testing.T) {
-	t.Skip("UNBOUNDED on main: receive pack multi frame: 14.3-15.3 KB/op (a fresh 12-KiB pool root per 8-frame Pack; that class keeps no free list at 32/32), 1 in flight (the receive pump), charged 30.5 KB/op; 4/10 runs start 1-2 goroutines (sequenceDeadlineTimer time.AfterFunc)")
-	runScratchTransferPerOperation(t, "receive pack multi frame", func(t *testing.T, pair *scratchTransferPair, meter *scratchTransferMeter) {
+	runScratchTransferPerOperationJudging(t, "receive pack multi frame", false, func(t *testing.T, pair *scratchTransferPair, meter *scratchTransferMeter) {
 		scratchTransferReceiveWindows(t, pair, meter, scratchTransferWindowOperationCount, scratchTransferPackFrameCount, true)
 	})
+}
+
+// The goroutines of the burst and multi frame receive windows, judged as
+// every per-operation test judges them: none.
+func TestMemoryBoundScratchTransferReceivePackTimerGoroutines(t *testing.T) {
+	t.Skip("UNBOUNDED on main: the receive windows' clock step fires the sequences' deadline timers (sequenceDeadlineTimer time.AfterFunc), each in a goroutine of its own: 1-2 goroutines in 14 of 40 burst and multi frame runs on the pre-fix pools and 11 of 40 with the pools sized from the budget, on a host at load 23 (none in 20 runs at a lighter load)")
+	for _, frameCount := range []int{1, scratchTransferPackFrameCount} {
+		count := scratchTransferBurstCount
+		if frameCount != 1 {
+			count = scratchTransferWindowOperationCount
+		}
+		t.Run(fmt.Sprintf("frames=%d", frameCount), func(t *testing.T) {
+			runScratchTransferPerOperation(t, "receive pack timer goroutines", func(t *testing.T, pair *scratchTransferPair, meter *scratchTransferMeter) {
+				scratchTransferReceiveWindows(t, pair, meter, count, frameCount, true)
+			})
+		})
+	}
 }
 
 // The device's receive of 16 provider Packs whose first arrives last: 15 are

@@ -197,14 +197,13 @@ func judgeMemoryBoundIosFlowPathRounds(t *testing.T, rounds []memoryBoundIosFlow
 
 // Sets the process up as the packet tunnel does before it builds its device:
 // the soft limit as the Go memory limit and connect's process memory budget,
-// and the mobile message pool targets.
+// and the message pools sized from that budget.
 func memoryBoundIosFlowPathProcess(t *testing.T) {
 	t.Helper()
 	previousBudget := connect.MemoryBudget()
 	previousLimit := debug.SetMemoryLimit(memoryBoundIosFlowPathSoftLimitByteCount)
 	connect.SetMemoryBudget(memoryBoundIosFlowPathSoftLimitByteCount)
-	packetPoolByteCount, largeObjectPoolByteCount := messagePoolMemoryTargetsForPlatform(memoryBoundIosFlowPathSoftLimitByteCount, true)
-	SetMessagePoolMemoryTargets(packetPoolByteCount, largeObjectPoolByteCount)
+	setMessagePoolsForMemoryLimit(memoryBoundIosFlowPathSoftLimitByteCount)
 	t.Cleanup(func() {
 		connect.SetMemoryBudget(previousBudget)
 		debug.SetMemoryLimit(previousLimit)

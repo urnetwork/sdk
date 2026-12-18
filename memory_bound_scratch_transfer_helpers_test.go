@@ -63,8 +63,7 @@ const scratchTransferRetainedAllowanceByteCount = 64 * 1024
 func scratchTransferSetIosProcess(t *testing.T) {
 	t.Helper()
 	limit := int64(32 * 1024 * 1024)
-	packetPoolByteCount, largeObjectPoolByteCount := messagePoolMemoryTargetsForPlatform(limit, true)
-	SetMessagePoolMemoryTargets(packetPoolByteCount, largeObjectPoolByteCount)
+	setMessagePoolsForMemoryLimit(limit)
 	connect.WarmMessagePoolsTo(mobilePacketPoolWarmByteCount)
 	previous := connect.MemoryBudget()
 	connect.SetMemoryBudget(limit)
@@ -630,23 +629,41 @@ type scratchTransferMeter struct {
 	sites   scratchTransferProfile
 	profile scratchTransferProfile
 	before  scratchTransferSample
-	// pool buffers created in the windows, by size class
+	// pool buffers created and dropped in the windows, by size class
 	poolClassCreatedCounts map[int]uint64
-	poolClassBefore        map[int]uint64
+	poolClassDroppedCounts map[int]int64
+	poolClassBefore        map[int]scratchTransferPoolClass
+	// pool buffers dropped from the first window's begin to the last one's
+	// end, between the windows too
+	poolSpanBegun         bool
+	poolSpanDroppedBefore uint64
+	poolSpanDroppedCount  uint64
 }
 
 // A meter with no windows.
 func newScratchTransferMeter(pair *scratchTransferPair) *scratchTransferMeter {
-	return &scratchTransferMeter{pair: pair, sites: scratchTransferProfile{}, poolClassCreatedCounts: map[int]uint64{}}
+	return &scratchTransferMeter{
+		pair:                   pair,
+		sites:                  scratchTransferProfile{},
+		poolClassCreatedCounts: map[int]uint64{},
+		poolClassDroppedCounts: map[int]int64{},
+	}
 }
 
-// Buffers each pool size class has created.
-func scratchTransferPoolClassCreatedCounts() map[int]uint64 {
-	counts := map[int]uint64{}
+// A pool size class's cumulative counts: the buffers it created, and the
+// returns its free list had no room for, which it dropped for the collector.
+type scratchTransferPoolClass struct {
+	created uint64
+	dropped uint64
+}
+
+// Every pool size class's counts.
+func scratchTransferPoolClasses() map[int]scratchTransferPoolClass {
+	classes := map[int]scratchTransferPoolClass{}
 	for _, class := range connect.GetMessagePoolClassStats() {
-		counts[class.Size] = class.Created
+		classes[class.Size] = scratchTransferPoolClass{created: class.Created, dropped: class.Dropped}
 	}
-	return counts
+	return classes
 }
 
 // Begins a window. The profile and pool reads come before the counters, so
@@ -655,7 +672,11 @@ func (self *scratchTransferMeter) begin() {
 	if scratchTransferSitesEnabled() {
 		self.profile = readScratchTransferProfile()
 	}
-	self.poolClassBefore = scratchTransferPoolClassCreatedCounts()
+	self.poolClassBefore = scratchTransferPoolClasses()
+	if !self.poolSpanBegun {
+		self.poolSpanBegun = true
+		self.poolSpanDroppedBefore = connect.GetMessagePoolAggregateStats().Dropped
+	}
 	self.before = self.pair.sample(true)
 }
 
@@ -672,6 +693,7 @@ func (self *scratchTransferMeter) subtract(other *scratchTransferMeter) {
 	self.cost.allocObjectCount = positive(self.cost.allocObjectCount, other.cost.allocObjectCount)
 	self.cost.goroutineCreatedCount = positive(self.cost.goroutineCreatedCount, other.cost.goroutineCreatedCount)
 	self.cost.poolCreatedCount = positive(self.cost.poolCreatedCount, other.cost.poolCreatedCount)
+	self.cost.poolDroppedCount -= other.cost.poolDroppedCount
 	self.cost.ledgerReservedCount -= other.cost.ledgerReservedCount
 	self.cost.resendReservedCount -= other.cost.resendReservedCount
 	self.cost.receiveReservedCount -= other.cost.receiveReservedCount
@@ -688,9 +710,14 @@ func (self *scratchTransferMeter) subtract(other *scratchTransferMeter) {
 func (self *scratchTransferMeter) end(operationCount int) {
 	after := self.pair.sample(false)
 	self.cost.add(self.before, after, operationCount)
-	for size, count := range scratchTransferPoolClassCreatedCounts() {
-		self.poolClassCreatedCounts[size] += count - self.poolClassBefore[size]
+	for size, class := range scratchTransferPoolClasses() {
+		before := self.poolClassBefore[size]
+		self.poolClassCreatedCounts[size] += class.created - before.created
+		dropped := int64(class.dropped - before.dropped)
+		self.poolClassDroppedCounts[size] += dropped
+		self.cost.poolDroppedCount += dropped
 	}
+	self.poolSpanDroppedCount = connect.GetMessagePoolAggregateStats().Dropped - self.poolSpanDroppedBefore
 	if !scratchTransferSitesEnabled() {
 		return
 	}
@@ -716,6 +743,8 @@ type scratchTransferCost struct {
 	receiveReservedCount  connect.ByteCount
 	packReservedCount     connect.ByteCount
 	poolCreatedCount      uint64
+	// pool buffers returned past their free lists, for the collector
+	poolDroppedCount int64
 }
 
 // Adds a window's counters.
@@ -744,24 +773,56 @@ func (self scratchTransferCost) perOperationChargedByteCount() connect.ByteCount
 func (self scratchTransferCost) String() string {
 	operationCount := connect.ByteCount(max(1, self.operationCount))
 	return fmt.Sprintf("ops=%d alloc_bytes=%d alloc_objects=%d per_op_bytes=%d per_op_objects=%.1f goroutines_created=%d per_op_charged=%d "+
-		"(resend=%d receive=%d pack=%d) pool_created=%d",
+		"(resend=%d receive=%d pack=%d) pool_created=%d pool_dropped=%d",
 		self.operationCount, self.allocByteCount, self.allocObjectCount, self.perOperationByteCount(),
 		float64(self.allocObjectCount)/float64(max(1, self.operationCount)),
 		self.goroutineCreatedCount, self.perOperationChargedByteCount(),
 		self.resendReservedCount/operationCount, self.receiveReservedCount/operationCount, self.packReservedCount/operationCount,
-		self.poolCreatedCount)
+		self.poolCreatedCount, self.poolDroppedCount)
 }
 
 // Judges a per-operation cost: what one operation allocates must fit what it
 // is charged, and it starts no goroutine.
 func (self scratchTransferCost) judge(t *testing.T, operation string) {
 	t.Helper()
-	t.Logf("[scratch-transfer] %s %s", operation, self)
+	self.judgeAllocation(t, operation)
 	if self.goroutineCreatedCount != 0 {
 		t.Errorf("%s started %d goroutines over %d operations", operation, self.goroutineCreatedCount, self.operationCount)
 	}
+}
+
+// Judges what one operation allocates against what it is charged, and logs
+// the cost, goroutines included.
+func (self scratchTransferCost) judgeAllocation(t *testing.T, operation string) {
+	t.Helper()
+	t.Logf("[scratch-transfer] %s %s", operation, self)
 	if connect.ByteCount(self.perOperationByteCount()) > self.perOperationChargedByteCount() {
 		t.Errorf("%s allocates %d bytes an operation, charged %d", operation, self.perOperationByteCount(), self.perOperationChargedByteCount())
+	}
+}
+
+// The bytes the message pools may retain at the packet tunnel's 32-MiB limit:
+// a sixteenth of it (setMessagePoolsForMemoryLimit).
+const scratchTransferPoolShareByteCount = connect.ByteCount(32*1024*1024) / 16
+
+// Judges the pools over a per-operation measurement. The steady windows'
+// operations, and the pair's work between them, take their buffers from the
+// free lists and give them back there, so from the first window to the last
+// the pools drop no buffer for the collector: a class whose free list does
+// not cover the working set drops a root for each one returned past it, in the
+// window or, for the roots a window took and the pair still held, after it.
+// And what the free lists retain stays inside their share of the limit.
+func (self *scratchTransferMeter) judgePools(t *testing.T, operation string) {
+	t.Helper()
+	retained := connect.GetMessagePoolAggregateStats().RetainedByteCount
+	t.Logf("[scratch-transfer] %s pools dropped %d buffers over %d operations, %d from the first window to the last, retain %d bytes (share %d)",
+		operation, self.cost.poolDroppedCount, self.cost.operationCount, self.poolSpanDroppedCount, retained, scratchTransferPoolShareByteCount)
+	if self.poolSpanDroppedCount != 0 {
+		t.Errorf("%s: the pools dropped %d buffers from the first window to the last, %d in the windows' %d operations, past the free lists",
+			operation, self.poolSpanDroppedCount, self.cost.poolDroppedCount, self.cost.operationCount)
+	}
+	if scratchTransferPoolShareByteCount < retained {
+		t.Errorf("%s left the pools retaining %d bytes, past their %d share", operation, retained, scratchTransferPoolShareByteCount)
 	}
 }
 
@@ -969,23 +1030,21 @@ func logScratchTransferTopSites(t *testing.T, operation string, meter *scratchTr
 	})
 	operationCount := int64(max(1, meter.cost.operationCount))
 	sizes := []int{}
-	for size, count := range meter.poolClassCreatedCounts {
-		if count != 0 {
-			sizes = append(sizes, size)
-		}
-	}
-	slices.Sort(sizes)
 	classes := map[int]*connect.MessagePoolClassStats{}
 	for _, class := range connect.GetMessagePoolClassStats() {
 		classes[class.Size] = class
+		if meter.poolClassCreatedCounts[class.Size] != 0 || meter.poolClassDroppedCounts[class.Size] != 0 {
+			sizes = append(sizes, class.Size)
+		}
 	}
+	slices.Sort(sizes)
 	for _, size := range sizes {
 		var capacity, retained int
 		if class := classes[size]; class != nil {
 			capacity, retained = class.Capacity, class.Retained
 		}
-		t.Logf("[scratch-transfer] %s pool buffers created: %d of %d bytes (free list capacity %d, retained %d)",
-			operation, meter.poolClassCreatedCounts[size], size, capacity, retained)
+		t.Logf("[scratch-transfer] %s pool buffers created: %d of %d bytes, dropped %d (free list capacity %d, retained %d)",
+			operation, meter.poolClassCreatedCounts[size], size, meter.poolClassDroppedCounts[size], capacity, retained)
 	}
 	for i, site := range sites[:min(len(sites), 12)] {
 		t.Logf("[scratch-transfer] %s top site %d: %d bytes (%d per op) %s",

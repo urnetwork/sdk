@@ -353,25 +353,6 @@ func TestMobileLowMemoryPlatformTransportAddsOnlyBoundedH1AckLane(t *testing.T) 
 	}
 }
 
-func TestMessagePoolMemoryTargetsCapOnlyMobileReturnedBuffers(t *testing.T) {
-	const limit = int64(32 * 1024 * 1024)
-	packetBytes, largeBytes := messagePoolMemoryTargetsForPlatform(limit, true)
-	if packetBytes != int64(mobilePacketPoolCapacityByteCount) {
-		t.Fatalf("mobile packet pool capacity = %d, want %d", packetBytes, mobilePacketPoolCapacityByteCount)
-	}
-	if largeBytes != int64(mobileLargeObjectPoolCapacityByteCount) {
-		t.Fatalf("mobile large-object pool capacity = %d, want %d", largeBytes, mobileLargeObjectPoolCapacityByteCount)
-	}
-
-	packetBytes, largeBytes = messagePoolMemoryTargetsForPlatform(limit, false)
-	if want := limit * memoryTargetRatioPacketPool / memoryTargetRatioParts; packetBytes != want {
-		t.Fatalf("server packet pool capacity = %d, want %d", packetBytes, want)
-	}
-	if want := limit * memoryTargetRatioLargeObjectPool / memoryTargetRatioParts; largeBytes != want {
-		t.Fatalf("server large-object pool capacity = %d, want %d", largeBytes, want)
-	}
-}
-
 func TestMobileLowMemoryMultiClientProfileBoundsLiveSet(t *testing.T) {
 	settings := connect.DefaultMultiClientSettings()
 	applyMobileLowMemoryMultiClientSettingsForPlatform(
@@ -553,8 +534,10 @@ func TestMobileRetainedByteBudgetsFitTheSteadyMemoryTarget(t *testing.T) {
 		{"mobileResendQueueMaxByteCount", mobileResendQueueMaxByteCount},
 		{"mobileReceiveQueueMaxByteCount", mobileReceiveQueueMaxByteCount},
 		{"mobileUnreliableFlightMaxByteCount", mobileUnreliableFlightMaxByteCount},
-		{"mobilePacketPoolCapacityByteCount", mobilePacketPoolCapacityByteCount},
-		{"mobileLargeObjectPoolCapacityByteCount", mobileLargeObjectPoolCapacityByteCount},
+		{
+			"message pool free lists at the iOS packet tunnel's 32-MiB limit (setMessagePoolsForMemoryLimit)",
+			connect.MessagePoolMemoryBudgetShareByteCount(32 * 1024 * 1024),
+		},
 		{"mobilePacketPoolWarmByteCount", mobilePacketPoolWarmByteCount},
 		{
 			"removal receive queue (mobileClientSequenceBufferMaxCount at one MTU)",
