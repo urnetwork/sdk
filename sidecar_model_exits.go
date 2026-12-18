@@ -16,7 +16,7 @@ import (
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/connect/protocol"
 	"github.com/urnetwork/sidecar"
-	"github.com/urnetwork/sidecar/device"
+	sidecardevice "github.com/urnetwork/sidecar/device"
 	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
@@ -71,16 +71,16 @@ func (self *sidecarModelExits) OpenExit(ctx context.Context, selector string, re
 		}
 	}()
 	rule, networkId, subjectId, clientId := window.Link()
-	target, ok := device.BridgeComputeExitTarget(rule)
+	target, ok := sidecardevice.BridgeComputeExitTarget(rule)
 	if !ok || networkId == (sidecar.Id{}) || subjectId == (sidecar.Id{}) || clientId == (sidecar.Id{}) ||
 		selector != "sidecar:"+sidecar.Id(target.SidecarId).String() || window.Context().Err() != nil {
 		return nil, sidecar.ErrServiceEgressUnavailable
 	}
-	settings := device.MobileBridgeSettings()
+	settings := sidecardevice.MobileBridgeSettings()
 	settings.LinkSign = window.Sign
 	settings.LinkTargetKey = window.TargetKey
 	host := &sidecarExitHost{window: window, receive: receive, settings: settings}
-	dedicated, err := device.NewBridgeDedicatedLink(window.Context(), host, settings, networkId.Bytes(), subjectId.Bytes(), target)
+	dedicated, err := sidecardevice.NewBridgeDedicatedLink(window.Context(), host, settings, networkId.Bytes(), subjectId.Bytes(), target)
 	if err != nil {
 		return nil, err
 	}
@@ -97,13 +97,13 @@ func (self *sidecarModelExits) ExitAddresses(ctx context.Context, link sidecar.S
 type sidecarExitHost struct {
 	window   sidecarExitWindow
 	receive  connect.ReceivePacketFunction
-	settings *device.BridgeSettings
+	settings *sidecardevice.BridgeSettings
 }
 
 // No policy override may route the link's traffic through the local stack.
 func (self *sidecarExitHost) linkSettings() (*connect.MultiClientSettings, error) {
-	settings := device.BridgeLinkMultiClientSettings(self.settings)
-	if err := device.CheckBridgeLinkMultiClientSettings(settings, false); err != nil {
+	settings := sidecardevice.BridgeLinkMultiClientSettings(self.settings)
+	if err := sidecardevice.CheckBridgeLinkMultiClientSettings(settings, false); err != nil {
 		return nil, err
 	}
 	settings.LocalDialContextSettings = &connect.DialContextSettings{DialContext: func(context.Context, string, string) (net.Conn, error) {
@@ -126,14 +126,14 @@ func (self *sidecarExitHost) NewBridgeLink(ctx context.Context, target, subject 
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewRemoteUserNatMultiClient(ctx, device.NewBridgeLinkGenerator(ctx, generator, sign), self.receive, protocol.ProvideMode_Network, settings), nil
+	return connect.NewRemoteUserNatMultiClient(ctx, sidecardevice.NewBridgeLinkGenerator(ctx, generator, sign), self.receive, protocol.ProvideMode_Network, settings), nil
 }
 
 // The window and its one link have the same lifetime. Only Close releases
 // admission, even if the generation has already ended.
 type sidecarModelLink struct {
 	window    sidecarExitWindow
-	dedicated *device.BridgeDedicatedLink
+	dedicated *sidecardevice.BridgeDedicatedLink
 	source    connect.TransferPath
 	release   func()
 	closeOnce sync.Once
