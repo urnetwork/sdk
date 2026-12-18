@@ -275,10 +275,13 @@ func newSidecarMailComponent(ctx context.Context, local *sidecar.Sidecar, settin
 
 // One network's mail for an app. Safe for concurrent use.
 type SidecarMail struct {
-	ctx      context.Context
-	cancel   context.CancelFunc
-	backend  sidecarMailBackend
-	settings *sidecarMailSettings
+	// Held under stateLock for this network only.
+	recordsVersion int64
+	recordsPreview string
+	ctx            context.Context
+	cancel         context.CancelFunc
+	backend        sidecarMailBackend
+	settings       *sidecarMailSettings
 
 	stateLock sync.Mutex
 	// Burner's view controller, made at Book()'s first call (sidecar_mail_book.go)

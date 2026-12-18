@@ -1,0 +1,89 @@
+//go:build !ios_extension && !js && !ios && !android
+
+// Exercise native calls with one genuinely independent approval for a replaced key.
+package sdk
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"testing"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// Captures the action crossing the core boundary, without using a real account.
+type testMailRecordsBackend struct {
+	*testMailReadBackend
+	actions []string
+}
+
+// Refuse changes not bound to the synthetic previews.
+func (self *testMailRecordsBackend) mailRecords(_ context.Context, request *sidecar.MailRecordsRequest) (*sidecar.MailRecords, error) {
+	self.actions = append(self.actions, request.Action)
+	if request.Action == "apply" && request.Preview != "current" || request.Action == "replace" && request.Preview != "explicit" {
+		return nil, sidecar.ErrMailRecordsApproval
+	}
+	return &sidecar.MailRecords{Preview: "current", Fixes: []string{"restore one key"}, Domains: []*sidecar.MailDomain{{
+		Domain: "acct.example", Kind: "label", Prompt: "fix", Records: []*sidecar.MailRecord{{Owner: "_25._tcp.mx.acct.example.", Type: "TLSA", Replacement: "explicit"}},
+	}}}, nil
+}
+
+// A read cannot authorize an apply. A preview is spent once, never by a key replacement.
+func TestMailRecordsNativePreviewAndSeparateApproval(t *testing.T) {
+	backend := &testMailRecordsBackend{testMailReadBackend: newTestMailReadBackend()}
+	mail := newTestSidecarMail(t, backend)
+	read := newTestEvsCallback[*SidecarMailRecords]()
+	mail.GetMailRecords(true, read)
+	got, err := read.await(t)
+	if err != nil || !got.Ok || got.CanApply || !got.ShowPrompt || got.Domains.Get(0).Records.Get(0).Replacement != "explicit" {
+		t.Fatalf("read %+v %v", got, err)
+	}
+	for _, test := range []struct{ preview, ok bool }{{}, {preview: true, ok: true}, {ok: true}, {}} {
+		callback := newTestEvsCallback[*SidecarMailRecords]()
+		mail.FixMailRecords(test.preview, callback)
+		next, err := callback.await(t)
+		if err != nil || next.Ok != test.ok || next.Version <= got.Version || next.CanApply != test.preview {
+			t.Fatalf("preview %t: %+v %v", test.preview, next, err)
+		}
+		got = next
+	}
+	change := newTestEvsCallback[*SidecarMailRecords]()
+	mail.ReplaceMailRecordKey("explicit", change)
+	if result, err := change.await(t); err != nil || !result.Ok {
+		t.Fatalf("replacement %+v %v", result, err)
+	}
+	if !slices.Equal(backend.actions, []string{"refresh", "preview", "apply", "replace"}) {
+		t.Fatalf("calls %v", backend.actions)
+	}
+}
+
+// Only the captured member may obtain copy records, with no client-token fallback.
+func TestMailRecordsTeamDomainConsent(t *testing.T) {
+	server := newTeamTestServer()
+	jwt := teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId)
+	team, _, _ := newTestTeamWithApi(t, server, &testTeamCore{network: teamTestConnectId(t, credentialTestNetworkId), networkKnown: true}, jwt)
+	server.set("POST /network/dns/connect", 200, `{"domain":"team.example","records":[{"owner":"ur._domainkey.team.example.","type":"NS","want":"ns1.root.example."}]}`)
+	server.set("POST /network/dns/dmarc-manage", 200, `{"domain":"team.example","records":[{"owner":"_dmarc.team.example.","type":"CNAME","want":"token._dmarc.net.root.example."}]}`)
+	for _, action := range []string{`{"domain":"team.example","groups":["delegate"]}`, `{"domain":"team.example","manage":true}`} {
+		result, err := team.ChangeMailDomain(teamTestMemberId, action)
+		var answer sidecarTeamMailChange
+		if err != nil || json.Unmarshal([]byte(result), &answer) != nil || !answer.Ok || len(answer.Records) != 1 {
+			t.Fatalf("domain change %s %v", result, err)
+		}
+	}
+	for _, action := range []string{`{"domain":"team.example","groups":["dmarc","managed"]}`, `{"domain":"team.example","groups":["mx"],"manage":true}`} {
+		result, err := team.ChangeMailDomain(teamTestMemberId, action)
+		var answer sidecarTeamMailChange
+		if err != nil || json.Unmarshal([]byte(result), &answer) != nil || answer.Ok {
+			t.Fatalf("mixed groups %s %v", result, err)
+		}
+	}
+	if _, err := team.ChangeMailDomain(NewId().String(), `{"domain":"team.example","manage":false}`); err != nil {
+		t.Fatal(err)
+	}
+	seen := server.seen()
+	if len(seen) != 2 || seen[0].byJwt != jwt || seen[1].byJwt != jwt {
+		t.Fatal("unexpected request count or credential")
+	}
+}
