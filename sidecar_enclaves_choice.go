@@ -1,11 +1,12 @@
 //go:build !ios_extension && !js
 
-// The keeper and egress controllers share the same one-shot local review.
+// The enclave controllers share the same one-shot local review.
 // A failed, canceled or overlapping review cannot leave a prior one live.
 package sdk
 
 import (
 	"context"
+	"reflect"
 	"sync"
 
 	"github.com/urnetwork/sidecar"
@@ -50,7 +51,7 @@ func (self *SidecarEnclaves) resolve(ctx context.Context, name string) (sidecar.
 }
 
 // A sheet only consumes the proposal matching its own name and choice.
-type sidecarEnclavePending[Review comparable] struct {
+type sidecarEnclavePending[Review any] struct {
 	stateLock sync.Mutex
 	name      string
 	choice    string
@@ -85,7 +86,7 @@ func (self *sidecarEnclavePending[Review]) plan(name string, choice string, prep
 	if err != nil {
 		return "", err
 	}
-	if self.conflict || review == nil || previous != nil && sameChoice && *previous != *review {
+	if self.conflict || review == nil || previous != nil && sameChoice && !reflect.DeepEqual(previous, review) {
 		return "", sidecar.ErrEnclaveSettingsConflict
 	}
 	if eligible == nil || eligible(review) {

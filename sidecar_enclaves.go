@@ -25,6 +25,7 @@ type SidecarEnclaves struct {
 	mailboxConflict bool
 	keeper          sidecarEnclavePending[sidecar.EnclaveKeeperReview]
 	egress          sidecarEnclavePending[sidecar.EnclaveEgressReview]
+	held            sidecarEnclavePending[sidecar.HarnessReleaseList]
 }
 
 // The wrapper over args. It runs under the Sidecar's stateLock, so it only builds.
