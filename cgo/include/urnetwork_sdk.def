@@ -2029,7 +2029,16 @@ EXPORTS
 	urnet_sidecar_evs_read_version
 	urnet_sidecar_evs_write
 	urnet_sidecar_files
+	urnet_sidecar_files_add_listener
+	urnet_sidecar_files_card
+	urnet_sidecar_files_discard
+	urnet_sidecar_files_draft
+	urnet_sidecar_files_export
 	urnet_sidecar_files_find
+	urnet_sidecar_files_leave
+	urnet_sidecar_files_open
+	urnet_sidecar_files_save
+	urnet_sidecar_files_status
 	urnet_sidecar_get_approvals
 	urnet_sidecar_get_auth_features
 	urnet_sidecar_get_carried_config_records

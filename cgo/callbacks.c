@@ -1751,6 +1751,13 @@ void urnet_invoke_sidecar_event(urnet_sidecar_event_cb cb, void* user_data, cons
 	cb(user_data, event_json);
 }
 
+void urnet_invoke_sidecar_files(urnet_sidecar_files_cb cb, void* user_data, const char* event_json) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, event_json);
+}
+
 int64_t urnet_invoke_sidecar_forward_key_store_delete_secret(urnet_sidecar_forward_key_store_delete_secret_cb cb, void* user_data, const char* name) {
 	if (cb == 0) {
 		return 0;

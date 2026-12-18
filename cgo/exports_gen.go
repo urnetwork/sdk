@@ -3875,6 +3875,18 @@ func (self *cAdapterSidecarEventListener) SidecarEventReceived(event *sdk.Sideca
 	}
 }
 
+type cAdapterSidecarFilesListener struct {
+	cbOnFileEvent C.urnet_sidecar_files_cb
+	userData      unsafe.Pointer
+}
+
+func (self *cAdapterSidecarFilesListener) OnFileEvent(eventJson string) {
+	defer cgoGuard("urnet_sidecar_files_cb")
+	eventJson_ := cString(string(eventJson))
+	C.urnet_invoke_sidecar_files(self.cbOnFileEvent, self.userData, eventJson_)
+	cStringFree(eventJson_)
+}
+
 type cAdapterSidecarForwardKeyStore struct {
 	cbDeleteSecret C.urnet_sidecar_forward_key_store_delete_secret_cb
 	cbGetSecret    C.urnet_sidecar_forward_key_store_get_secret_cb
@@ -33134,6 +33146,81 @@ func urnet_sidecar_evs_write(self C.uint64_t, repoId *C.char, path *C.char, data
 	self_.Write(goId(repoId, "urnet_sidecar_evs_write"), goString(path), goBytes(data, data_len), goString(versioning), callback_)
 }
 
+//export urnet_sidecar_files_add_listener
+func urnet_sidecar_files_add_listener(self C.uint64_t, listener_on_file_event C.urnet_sidecar_files_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_files_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarFiles](uint64(self), "urnet_sidecar_files_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarFilesListener
+	if listener_on_file_event != nil {
+		listener_ = &cAdapterSidecarFilesListener{cbOnFileEvent: listener_on_file_event, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_files_card
+func urnet_sidecar_files_card(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_files_card")
+	self_, ok := resolveHandle[*sdk.SidecarFiles](uint64(self), "urnet_sidecar_files_card")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Card(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_files_discard
+func urnet_sidecar_files_discard(self C.uint64_t, sessionId *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_files_discard")
+	self_, ok := resolveHandle[*sdk.SidecarFiles](uint64(self), "urnet_sidecar_files_discard")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.Discard(goString(sessionId))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_files_draft
+func urnet_sidecar_files_draft(self C.uint64_t, sessionId *C.char, text *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_files_draft")
+	self_, ok := resolveHandle[*sdk.SidecarFiles](uint64(self), "urnet_sidecar_files_draft")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.Draft(goString(sessionId), goString(text))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_files_export
+func urnet_sidecar_files_export(self C.uint64_t, sessionId *C.char, action *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_files_export")
+	self_, ok := resolveHandle[*sdk.SidecarFiles](uint64(self), "urnet_sidecar_files_export")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Export(goString(sessionId), goString(action))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_files_find
 func urnet_sidecar_files_find(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_files_find")
@@ -33142,6 +33229,66 @@ func urnet_sidecar_files_find(self C.uint64_t, requestJson *C.char, outError **C
 		return nil
 	}
 	r0, err := self_.Find(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_files_leave
+func urnet_sidecar_files_leave(self C.uint64_t, sessionId *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_files_leave")
+	self_, ok := resolveHandle[*sdk.SidecarFiles](uint64(self), "urnet_sidecar_files_leave")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.Leave(goString(sessionId))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_files_open
+func urnet_sidecar_files_open(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_files_open")
+	self_, ok := resolveHandle[*sdk.SidecarFiles](uint64(self), "urnet_sidecar_files_open")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Open(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_files_save
+func urnet_sidecar_files_save(self C.uint64_t, sessionId *C.char, text *C.char, choice *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_files_save")
+	self_, ok := resolveHandle[*sdk.SidecarFiles](uint64(self), "urnet_sidecar_files_save")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Save(goString(sessionId), goString(text), goString(choice))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_files_status
+func urnet_sidecar_files_status(self C.uint64_t, sessionId *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_files_status")
+	self_, ok := resolveHandle[*sdk.SidecarFiles](uint64(self), "urnet_sidecar_files_status")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Status(goString(sessionId))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil
