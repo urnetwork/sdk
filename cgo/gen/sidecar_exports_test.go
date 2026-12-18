@@ -43,6 +43,7 @@ var sidecarHandleTypes = []string{
 	"SidecarConnections",
 	"SidecarEnclaves",
 	"SidecarHarness",
+	"SidecarHarnessRuns",
 	"SidecarHarnessWork",
 	"SidecarListeners",
 	"SidecarModels",
@@ -672,5 +673,26 @@ func TestRecoveryCodeCppCallbackDoesNotLogExceptionContents(t *testing.T) {
 	if !found || !closed || !strings.Contains(method, "&detail::private_oneshot_sidecar_result") ||
 		!strings.Contains(method, "nullptr") {
 		t.Fatal("the recovery method must use the private trampoline only for a non-null callback")
+	}
+}
+
+// The attached-session getter must not replace the older session storage reader.
+func TestSidecarHarnessRunsDistinctAbi(t *testing.T) {
+	g := testingPreferenceGenerator(t)
+	for _, name := range []string{"Sidecar", "SidecarHarness", "SidecarHarnessRuns"} {
+		g.emitType(testingPreferenceType(t, g, name))
+	}
+	for _, test := range []struct {
+		receiver    string
+		method      string
+		declaration string
+	}{
+		{receiver: "SidecarHarness", method: "Runs", declaration: "char* urnet_sidecar_harness_runs(uint64_t self, const char* filter_json, char** out_error);"},
+		{receiver: "Sidecar", method: "HarnessRuns", declaration: "uint64_t urnet_sidecar_get_harness_runs(uint64_t self);"},
+		{receiver: "SidecarHarnessRuns", method: "List", declaration: "char* urnet_sidecar_harness_runs_list(uint64_t self, char** out_error);"},
+	} {
+		if actual := testingPreferenceExport(t, g, test.receiver, test.method); actual.unixOnly || actual.cDecl != test.declaration {
+			t.Errorf("got %q, want %q on every native leg", actual.cDecl, test.declaration)
+		}
 	}
 }

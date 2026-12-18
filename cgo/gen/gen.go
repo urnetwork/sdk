@@ -207,6 +207,7 @@ var behavioralTypes = map[string]bool{
 	"SidecarConnections":   true,
 	"SidecarEnclaves":      true,
 	"SidecarHarness":       true,
+	"SidecarHarnessRuns":   true,
 	"SidecarHarnessWork":   true,
 	"SidecarListeners":     true,
 	"SidecarModels":        true,
@@ -925,6 +926,11 @@ func (g *gen) emitType(obj *types.TypeName) {
 			}
 		}
 		cName := "urnet_" + snake(name) + "_" + snake(m.Name())
+		// The existing urnet_sidecar_harness_runs is SidecarHarness.Runs(filterJson),
+		// the storage view. Preserve its signature when adding the session handle.
+		if qualified == "Sidecar.HarnessRuns" {
+			cName = "urnet_sidecar_get_harness_runs"
+		}
 		g.emitCallable(cName, qualified, &recvInfo, name, m, name)
 	}
 }
