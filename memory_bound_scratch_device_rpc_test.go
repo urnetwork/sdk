@@ -103,7 +103,8 @@ func scratchDeviceRpcCallValues(method string) (any, any) {
 }
 
 // The app's end of the reverse rpc: it answers each tunnel change and each
-// block action window at once and says so on its stdout.
+// block action and dns lookup window, whole or a delta, at once and says so on
+// its stdout.
 type scratchDeviceRpcAppReverse struct {
 	notified func(name string)
 }
@@ -115,6 +116,27 @@ func (self *scratchDeviceRpcAppReverse) TunnelChanged(tunnelStarted bool, _ RpcV
 
 func (self *scratchDeviceRpcAppReverse) BlockActionWindowChanged(window *DeviceRemoteBlockActionWindow, _ RpcVoid) error {
 	self.notified("BlockActionWindowChanged")
+	return nil
+}
+
+// A delta to the window the app holds, which it takes as the app's remote
+// does (device_rpc_block_action_window.go).
+func (self *scratchDeviceRpcAppReverse) BlockActionWindowDeltaChanged(delta *DeviceRemoteBlockActionWindowDelta, applied *bool) error {
+	*applied = true
+	self.notified("BlockActionWindowChanged")
+	return nil
+}
+
+func (self *scratchDeviceRpcAppReverse) DnsLookupWindowChanged(window *DeviceRemoteDnsLookupWindow, _ RpcVoid) error {
+	self.notified("DnsLookupWindowChanged")
+	return nil
+}
+
+// A delta to the dns lookup window the app holds, which it takes as the app's
+// remote does (device_rpc_dns_lookup_window.go).
+func (self *scratchDeviceRpcAppReverse) DnsLookupWindowDeltaChanged(delta *DeviceRemoteDnsLookupWindowDelta, applied *bool) error {
+	*applied = true
+	self.notified("DnsLookupWindowChanged")
 	return nil
 }
 
@@ -138,9 +160,11 @@ func (self *scratchDeviceRpcAppSession) close() {
 //	dial                  opens the session the commands below use
 //	calls <method> <n>    makes n calls, one after another
 //	burst <method> <n>    starts n calls at once and waits for them all
-//	reverse <listener>    asks for the reverse rpc and adds the listener
-//	                      (TunnelChange or BlockActionWindowChange)
-//	sessions <n>          opens n more sessions, each answering one call
+//	reverse <listener>    syncs as the app's remote does, asks for the
+//	                      reverse rpc and adds the listener (TunnelChange,
+//	                      BlockActionWindowChange or DnsLookupWindowChange)
+//	sessions <n>          opens n more sessions, each answering one call,
+//	                      and closes those the tunnel refuses
 //	close-sessions        closes those
 //
 // and answers each with one line on its stdout.
@@ -247,10 +271,25 @@ func TestMemoryBoundScratchDeviceRpcAppProcess(t *testing.T) {
 				},
 			}
 			server := newDeviceRpcServer("DeviceRemoteRpc", reverse, newDeviceRpcMethods(map[string]any{
-				"TunnelChanged":            (*scratchDeviceRpcAppReverse).TunnelChanged,
-				"BlockActionWindowChanged": (*scratchDeviceRpcAppReverse).BlockActionWindowChanged,
+				"TunnelChanged":                 (*scratchDeviceRpcAppReverse).TunnelChanged,
+				"BlockActionWindowChanged":      (*scratchDeviceRpcAppReverse).BlockActionWindowChanged,
+				"BlockActionWindowDeltaChanged": (*scratchDeviceRpcAppReverse).BlockActionWindowDeltaChanged,
+				"DnsLookupWindowChanged":        (*scratchDeviceRpcAppReverse).DnsLookupWindowChanged,
+				"DnsLookupWindowDeltaChanged":   (*scratchDeviceRpcAppReverse).DnsLookupWindowDeltaChanged,
 			}))
 			go server.ServeConn(session.reverse)
+			// the remote's sync says what it takes, the block action and dns
+			// lookup windows as deltas among it (DeviceRemote.takeSyncRequest)
+			var syncResponse *DeviceRemoteSyncResponse
+			syncRequest := &DeviceRemoteSyncRequest{
+				RpcVersion:              DeviceRpcVersion,
+				BlockActionWindowDeltas: true,
+				DnsLookupWindowDeltas:   true,
+			}
+			if err := session.client.Call("DeviceLocalRpc.Sync", syncRequest, &syncResponse); err != nil {
+				answer("error sync %s", err)
+				continue
+			}
 			var void RpcVoid
 			if err := session.client.Call("DeviceLocalRpc.SyncReverse", RpcNoArg(0), &void); err != nil {
 				answer("error reverse %s", err)
@@ -266,19 +305,23 @@ func TestMemoryBoundScratchDeviceRpcAppProcess(t *testing.T) {
 				fmt.Fprintf(os.Stdout, scratchDeviceRpcAppPrefix+"reversed %d\n", notifiedCounts[strings.TrimSuffix(fields[1], "Change")+"Changed"])
 			}()
 		case "sessions":
+			// a session the tunnel refuses (past its bound, with every
+			// session live) fails its call, and is closed and counted
+			refusedCount := 0
 			for range count {
 				s, err := dial()
 				if err != nil {
 					answer("error session %s", err)
 					break
 				}
-				sessions = append(sessions, s)
 				if err := call(s, "GetTunnelStarted"); err != nil {
-					answer("error session call %s", err)
-					break
+					s.close()
+					refusedCount += 1
+					continue
 				}
+				sessions = append(sessions, s)
 			}
-			answer("opened %d", len(sessions))
+			answer("opened %d refused %d", len(sessions), refusedCount)
 		case "close-sessions":
 			for _, s := range sessions {
 				s.close()
@@ -554,36 +597,41 @@ func TestMemoryBoundScratchDeviceRpcNotificationsIos(t *testing.T) {
 	}
 }
 
-// The sessions an app needs at once: its one remote's, and the one that
-// replaces it while the keepalive (30 s) has yet to reap the old.
-const scratchDeviceRpcSessionBound = 2
+// The sessions the tunnel serves at once (deviceRpcSettings.MaxSessionCount
+// at its 32 MiB): the app's one remote's and the one that replaces it while
+// the old goes silent, or a few remotes at once.
+const scratchDeviceRpcSessionBound = 4
 
 // The sessions the app opens: one costs the tunnel its rpc state and the
-// goroutines that serve it, and the tunnel accepts every session it is asked
-// for, so 16 sessions held open (an app that reconnects while its old
-// sessions wait for the keepalive to reap them) hold 16 times that. Bounded,
-// the tunnel would hold at most scratchDeviceRpcSessionBound sessions' heap
-// and goroutines however many the app opened, and what a session may queue
-// (MuxMaxQueuedBytes each way) would be charged.
+// goroutines that serve it, so 16 sessions held open (an app that reconnects
+// while its old sessions wait for the keepalive to reap them) held 16 times
+// that while the tunnel accepted every session it was asked for. Bounded
+// (deviceRpcSettings.MaxSessionCount), the tunnel holds at most
+// scratchDeviceRpcSessionBound sessions' heap and goroutines however many the
+// app opened: the app's sessions here stay live, so those past the bound are
+// refused. What a session may queue (MuxMaxQueuedBytes each way, within the
+// device's MuxDeviceMaxQueuedBytes) would be charged.
 func TestMemoryBoundScratchDeviceRpcSessionsIos(t *testing.T) {
-	scratchDeviceSkipUnbounded(t, "rpc sessions, 10 runs: a session allocates 127 to 144 KiB and keeps 52 to 68 KiB and 6 "+
-		"goroutines; 16 sessions keep 856 to 862 KiB and 96 goroutines, with no cap on sessions; a "+
-		"session may queue 8 MiB (MuxMaxQueuedBytes each way); charged 0")
+	scratchDeviceSkipUnbounded(t, "rpc sessions, 5 runs: a session allocates 126 to 128 KiB and keeps 52 to 53 KiB and 6 goroutines; "+
+		"16 live sessions opened one after another keep 173 to 174 KiB and 18 goroutines more than before them, 3 "+
+		"served beside the app's first and 13 refused at the bound of 4 (it was 856 to 862 KiB and 96 goroutines "+
+		"with no bound); the sessions of the 32-MiB device queue at most "+
+		"4 MiB each way together (MuxDeviceMaxQueuedBytes), one session up to all of it, 8 MiB; charged 0")
 	if scratchDeviceInFreshProcess(t) {
 		return
 	}
 	_, app := scratchDeviceRpcTunnel(t)
 	const sessionCount = 16
-	app.do("sessions 1", "^opened 1$")
+	app.do("sessions 1", "^opened 1 refused 0$")
 	app.do("close-sessions", "^closed$")
 	beforeProfile := scratchDeviceReadAllocProfile()
 	before := scratchDeviceSettledRuntime()
 	beforeGoroutines := scratchDeviceRpcGoroutines()
-	app.do("sessions 1", "^opened 1$")
+	app.do("sessions 1", "^opened 1 refused 0$")
 	one := scratchDeviceSettledRuntime()
 	oneGoroutines := scratchDeviceRpcGoroutines() - beforeGoroutines
 	oneProfile := scratchDeviceReadAllocProfile()
-	app.do(fmt.Sprintf("sessions %d", sessionCount-1), fmt.Sprintf("^opened %d$", sessionCount))
+	opened := app.do(fmt.Sprintf("sessions %d", sessionCount-1), "^opened [0-9]+ refused [0-9]+$")
 	all := scratchDeviceSettledRuntime()
 	allGoroutines := scratchDeviceRpcGoroutines() - beforeGoroutines
 	allProfile := scratchDeviceReadAllocProfile()
@@ -597,8 +645,8 @@ func TestMemoryBoundScratchDeviceRpcSessionsIos(t *testing.T) {
 		int64(one.heapLiveByteCount)-int64(before.heapLiveByteCount),
 		int64(one.stackByteCount)-int64(before.stackByteCount), oneGoroutines,
 		scratchDeviceTopCallSites(oneSites, 12))
-	t.Logf("%d sessions: %s in use, stacks %+d, %d goroutines",
-		sessionCount, scratchDeviceKib(float64(allInUse)),
+	t.Logf("%d sessions (%s): %s in use, stacks %+d, %d goroutines",
+		sessionCount, opened, scratchDeviceKib(float64(allInUse)),
 		int64(all.stackByteCount)-int64(before.stackByteCount), allGoroutines)
 	app.do("close-sessions", "^closed$")
 
@@ -620,14 +668,16 @@ func TestMemoryBoundScratchDeviceRpcSessionsIos(t *testing.T) {
 // The block action window the app's split rules screen follows, sent to the
 // app at each epoch that changes it: with the window full (256 actions, each
 // at the iOS cap of 16 addresses and 16 names), 100 epochs of one new action,
-// each delivered and answered before the next. The tunnel's bytes an epoch,
-// its own rebuild of the window and the notification's conversion and
-// encoding, are at most what the epoch is charged, which is nothing.
+// each delivered and answered before the next. The app syncs as its remote
+// does, so the notification is the epoch's change, not the whole window
+// (device_rpc_block_action_window.go). The tunnel's bytes an epoch, its own
+// rebuild of the window and the notification's conversion and encoding, are
+// at most what the epoch is charged, which is nothing.
 func TestMemoryBoundScratchDeviceRpcBlockActionWindowNotificationsIos(t *testing.T) {
 	scratchDeviceSkipUnbounded(t, "a block action epoch (at most one a second) with the window full (256) and the app listening, as "+
-		"the iOS app's BlockActionsStore does in the foreground, 10 runs: 506 KiB in the tunnel, 500 KiB "+
-		"of it the notification (295 KiB the mux's message pool buffers, 186 KiB the window's rpc copy); "+
-		"one queued (coalesced); charged 0")
+		"the iOS app's BlockActionsStore does in the foreground, 10 runs: 7.9 to 8.4 KiB in the tunnel, 1.8 to 2.4 KiB "+
+		"of it the notification (the epoch's one action as a delta; the whole window was 506 KiB, 500 KiB of it the "+
+		"notification), the rest the device's rebuild of its window; one queued (coalesced); charged 0")
 	if scratchDeviceInFreshProcess(t) {
 		return
 	}
@@ -674,5 +724,68 @@ func TestMemoryBoundScratchDeviceRpcBlockActionWindowNotificationsIos(t *testing
 	const chargedByteCount = 0
 	if chargedByteCount < epochBytes/count {
 		t.Errorf("a block action epoch with the app listening allocates %d bytes in the tunnel, charged %d", epochBytes/count, chargedByteCount)
+	}
+}
+
+// The dns lookup window the app's dns screen follows, sent to the app at each
+// lookup epoch that changes it: with the window full (256 lookups, each at the
+// iOS cap of 8 addresses), 100 epochs of one new lookup, each delivered and
+// answered before the next. The app syncs as its remote does, so the
+// notification is the epoch's change, not the whole window
+// (device_rpc_dns_lookup_window.go). The tunnel's bytes an epoch, its own
+// window and the notification's conversion and encoding, are at most what the
+// epoch is charged, which is nothing.
+func TestMemoryBoundScratchDeviceRpcDnsLookupWindowNotificationsIos(t *testing.T) {
+	scratchDeviceSkipUnbounded(t, "a dns lookup epoch (at most one a second) with the window full (256) and the app listening, "+
+		"as the dns screen does, 10 runs: 4.2 to 4.5 KiB in the tunnel, 1.3 to 1.6 KiB of it the notification (the "+
+		"epoch's one lookup as a delta; the whole window was 196 to 202 KiB, 193 to 200 KiB of it the notification), "+
+		"the rest the lookup itself and the window the device builds for its listener; one queued (coalesced); charged 0")
+	if scratchDeviceInFreshProcess(t) {
+		return
+	}
+	device, app := scratchDeviceRpcTunnel(t)
+	fmt.Fprintf(app.stdin, "reverse DnsLookupWindowChange\n")
+	reversed := app.awaitSkipping("^reversed [0-9]+$", "^notified DnsLookupWindowChanged [0-9]+$")
+	notifiedCount, _ := strconv.Atoi(strings.TrimPrefix(reversed, "reversed "))
+	addrs := []netip.Addr{}
+	for i := range 16 {
+		addrs = append(addrs, netip.AddrFrom4([4]byte{203, 0, 113, byte(i)}))
+	}
+	lookupIndex := 0
+	epoch := func() {
+		lookupIndex += 1
+		device.updateDnsLookups([]*connect.DnsLookup{{
+			Time:        time.Now(),
+			Name:        fmt.Sprintf("l%08d.window.example", lookupIndex),
+			Answered:    true,
+			Addrs:       addrs,
+			AnswerCount: len(addrs),
+			Source:      connect.DnsLookupSourceResolver,
+		}})
+		notifiedCount += 1
+		app.await(fmt.Sprintf("^notified DnsLookupWindowChanged %d$", notifiedCount))
+	}
+	limit := device.settings.BlockActionWindowMaxCount
+	for range limit {
+		epoch()
+	}
+	const count = 100
+	before := scratchDeviceReadAllocProfile()
+	for range count {
+		epoch()
+	}
+	after := scratchDeviceReadAllocProfile()
+	sites := scratchDeviceWithoutHelpers(after.since(before))
+	rpcSites := scratchDeviceSitesThrough(sites, scratchDeviceRpcServerFunctions...)
+	epochSites := scratchDeviceSitesThrough(sites,
+		append([]string{"github.com/urnetwork/sdk.(*DeviceLocal).updateDnsLookups"}, scratchDeviceRpcServerFunctions...)...)
+	rpcBytes, _, _ := scratchDeviceSitesSum(rpcSites)
+	epochBytes, epochObjects, _ := scratchDeviceSitesSum(epochSites)
+	t.Logf("a dns lookup epoch with %d in the window and the app listening: %s and %.0f objects, %s of it the notification; top call sites:\n%s",
+		limit, scratchDeviceKib(float64(epochBytes)/count), float64(epochObjects)/count,
+		scratchDeviceKib(float64(rpcBytes)/count), scratchDeviceTopCallSites(epochSites, 10))
+	const chargedByteCount = 0
+	if chargedByteCount < epochBytes/count {
+		t.Errorf("a dns lookup epoch with the app listening allocates %d bytes in the tunnel, charged %d", epochBytes/count, chargedByteCount)
 	}
 }

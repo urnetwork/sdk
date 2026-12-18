@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"sync"
 )
 
 // HostedDeviceRpcListener is a DeviceRpcListener whose connections are pushed
@@ -14,9 +15,11 @@ import (
 // the session ends, so the caller (the http handler) keeps the websocket alive
 // for the session's lifetime.
 type HostedDeviceRpcListener struct {
-	ctx      context.Context
-	cancel   context.CancelFunc
-	settings *deviceRpcSettings
+	ctx    context.Context
+	cancel context.CancelFunc
+
+	stateLock sync.Mutex
+	settings  *deviceRpcSettings
 
 	accepts chan [2]net.Conn
 }
@@ -43,7 +46,12 @@ func (self *HostedDeviceRpcListener) ServeWs(ws DeviceRpcWs) error {
 	if !ok {
 		return fmt.Errorf("ws must implement the deviceRpcWs companion")
 	}
-	mux := newDeviceRpcMux(self.ctx, wsFull, self.settings)
+	settings := func() *deviceRpcSettings {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		return self.settings
+	}()
+	mux := newDeviceRpcMux(self.ctx, wsFull, settings)
 	pair := [2]net.Conn{
 		mux.conns[deviceRpcStreamForward],
 		mux.conns[deviceRpcStreamReverse],
@@ -63,6 +71,17 @@ func (self *HostedDeviceRpcListener) ServeWs(ws DeviceRpcWs) error {
 		mux.close()
 	}
 	return nil
+}
+
+// Shares the queue budgets of the device's rpc server with the muxes of the
+// sessions this listener builds from now on (applyDeviceRpcMemoryTarget).
+func (self *HostedDeviceRpcListener) setDeviceQueueBudgets(sendBytes *deviceRpcByteBudget, receiveBytes *deviceRpcByteBudget) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	settings := *self.settings
+	settings.muxDeviceSendBytes = sendBytes
+	settings.muxDeviceReceiveBytes = receiveBytes
+	self.settings = &settings
 }
 
 func (self *HostedDeviceRpcListener) Accept(ctx context.Context) (net.Conn, net.Conn, error) {

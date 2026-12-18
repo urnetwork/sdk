@@ -80,13 +80,16 @@ func (self *scratchDeviceLogBarrierValue) String() string {
 
 // 64 lines of the longest glog keeps (15,000 bytes, a stack dump's) logged at
 // once, each held at a barrier inside its formatting: what they hold in
-// flight, and what glog's buffer pool keeps of them after one collection, are
-// at most what the lines are charged, which is nothing. A bounded log would
-// hold a fixed number of buffers however many goroutines log at once.
+// flight, and what the formatting pools keep of them after one collection,
+// are at most what the lines are charged, which is nothing. glog keeps at
+// most 8 buffers of at most 4 KiB (glog internal/logsink bufferPool); what
+// stays is fmt's printer pool, which keeps a printer's buffer up to 64 KiB
+// for each line formatting at once, here all 64, since the barrier is in a
+// line's formatting.
 func TestMemoryBoundScratchDeviceLogConcurrentLinesIos(t *testing.T) {
-	scratchDeviceSkipUnbounded(t, "64 concurrent log lines of 15,000 bytes, 10 runs: 76 to 81 KiB in flight at the barrier, then "+
-		"2.05 MiB kept by glog's buffer pool after one collection (33 KiB a line), growing with the lines "+
-		"logged at once; charged 0")
+	scratchDeviceSkipUnbounded(t, "64 concurrent log lines of 15,000 bytes, 10 runs: 80 to 86 KiB in flight at the barrier, then "+
+		"1.05 MiB kept after one collection (17 KiB a line), fmt's printer pool, growing with the lines formatting "+
+		"at once (it was 2.05 MiB, 33 KiB a line, with glog's buffer pool keeping every buffer); charged 0")
 	if scratchDeviceInFreshProcess(t) {
 		return
 	}

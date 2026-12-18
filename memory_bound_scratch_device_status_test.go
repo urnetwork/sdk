@@ -157,12 +157,13 @@ func scratchDeviceNewWindowsDevice() *DeviceLocal {
 }
 
 // The traffic windows once full (BlockActionWindowMaxCount, 256 on iOS): each
-// epoch with one new block action, or one new dns lookup, rebuilds the whole
-// window for its listeners, 500 epochs each. The bytes an epoch allocates are
-// at most what it is charged, which is nothing.
+// epoch with one new block action, or one new dns lookup, with no listener,
+// 500 epochs each. The window is trimmed in place and built only for a
+// listener, so an epoch allocates its own entry. The bytes an epoch allocates
+// are at most what it is charged, which is nothing.
 func TestMemoryBoundScratchDeviceTrafficWindowEpochsIos(t *testing.T) {
-	scratchDeviceSkipUnbounded(t, "traffic window epochs with the window full (256), 10 runs: a block action epoch 6.1 KiB, a dns "+
-		"lookup epoch 2.9 KiB, each rebuilding the window for its listeners; charged 0")
+	scratchDeviceSkipUnbounded(t, "traffic window epochs with the window full (256), 10 runs: a block action epoch 1.6 KiB, a dns "+
+		"lookup epoch 0.7 KiB, each its own new entry (it was 6.1 and 2.9 KiB, rebuilding the window each epoch); charged 0")
 	if scratchDeviceInFreshProcess(t) {
 		return
 	}

@@ -118,6 +118,37 @@ type deviceRpcSettings struct {
 	// values use the defaults (defaultDeviceRpcSettings).
 	MuxMaxFrameBytes  int64
 	MuxMaxQueuedBytes int64
+	// The most bytes the queues of all the sessions of one device's rpc server
+	// hold together in each direction, beside each session's own
+	// MuxMaxQueuedBytes: one session's queue may take it all, and the
+	// sessions together no more. A full send budget makes a writer wait, as
+	// its own does; a frame received past it closes its session, as one past
+	// its own does. Non-positive leaves each session only its own. The device
+	// sets it from its memory target (applyDeviceRpcMemoryTarget).
+	MuxDeviceMaxQueuedBytes int64
+	// The budgets of MuxDeviceMaxQueuedBytes, which the muxes of one device
+	// rpc server's sessions share, one for each direction. nil leaves each
+	// mux only its own.
+	muxDeviceSendBytes    *deviceRpcByteBudget
+	muxDeviceReceiveBytes *deviceRpcByteBudget
+	// The most sessions a device rpc server serves at once, so what they hold
+	// (each its rpc state, its mux and six goroutines) stays bounded however
+	// often apps reconnect. A session accepted past it replaces the one whose
+	// remote was silent longest, if that one has been silent
+	// SessionSilentTimeout: an app that reconnects while the keepalive has yet
+	// to reap its old session (KeepAliveTimeout * (KeepAliveRetryCount+1))
+	// gets in once the old one has missed its pings. Else every session is
+	// live, and the new one is refused and closed: its remote retries on its
+	// reconnect pace and gets in when a session ends or goes silent, while the
+	// live ones, such as one hosted device open in several browser tabs, keep
+	// being served. Non-positive serves every session. The device sets it from
+	// its memory target (applyDeviceRpcMemoryTarget).
+	MaxSessionCount int
+	// How long a session's remote may go unheard (no frame, not even its
+	// keepalive, which a live remote sends every KeepAliveTimeout) before a new
+	// session past MaxSessionCount may replace it. Non-positive lets a new
+	// session replace any, the one silent longest.
+	SessionSilentTimeout time.Duration
 	// deadline for a single mux frame write before the connection is torn down.
 	// decoupled from RpcCallTimeout so the rpc call timeout can be long (back
 	// pressure during spin-up) without letting a stuck write hang that long.
@@ -253,8 +284,10 @@ func defaultDeviceRpcSettings() *deviceRpcSettings {
 		// (KeepAliveRetryCount+1) = 30s of silence, so normal iOS app suspension
 		// (the app process is frozen while backgrounded) does not flap the rpc,
 		// while a genuinely dead connection is still reaped.
-		KeepAliveTimeout:     5 * time.Second,
-		KeepAliveRetryCount:  5,
+		KeepAliveTimeout:    5 * time.Second,
+		KeepAliveRetryCount: 5,
+		// two keepalives missed
+		SessionSilentTimeout: 10 * time.Second,
 		Address:              requireRemoteAddress(deviceRpcDefaultAddress),
 		CallbackBufferSize:   64,
 		MuxSendBufferSize:    32,
@@ -278,6 +311,39 @@ func defaultDeviceRpcSettings() *deviceRpcSettings {
 
 		DeviceLocalSettings: *DefaultDeviceLocalSettings(),
 	}
+}
+
+// The bounds of a device's rpc server from the device's memory target, the
+// same rule on every platform. A session for each 8 MiB of the target, and at
+// least 4: the app's one remote and the one that replaces it while the old
+// goes silent, or a few remotes at once, as a hosted device open in several
+// browser tabs has. So 4 at the iOS packet tunnel's and the hosted proxies'
+// 32 MiB and at the 20-MiB default, 8 at Android's 64 and 16 at macOS's 128;
+// a session holds about 120 KiB beside its queues (55 KiB of heap and six
+// goroutines), 0.5 MiB for 4. The queues of all the sessions together hold an
+// eighth of the target in each direction, and at least one maximum frame:
+// 4 MiB at 32 MiB, as one session's queue alone could (MuxMaxQueuedBytes),
+// however many sessions there are. The queue budgets are made here, so each
+// server gets its own. A non-positive target leaves the settings as they are.
+func applyDeviceRpcMemoryTarget(settings *deviceRpcSettings, memoryTargetByteCount ByteCount) {
+	if memoryTargetByteCount <= 0 {
+		return
+	}
+	settings.MaxSessionCount = max(4, int(memoryTargetByteCount/(8*1024*1024)))
+	settings.MuxDeviceMaxQueuedBytes = max(settings.maxFrameBytes(), memoryTargetByteCount/8)
+	settings.muxDeviceSendBytes = newDeviceRpcByteBudget(settings.MuxDeviceMaxQueuedBytes)
+	settings.muxDeviceReceiveBytes = newDeviceRpcByteBudget(settings.MuxDeviceMaxQueuedBytes)
+}
+
+// The settings of an rpc server the device starts: the defaults, following
+// the device's logging, with the bounds of its memory target
+// (applyDeviceRpcMemoryTarget).
+func newDeviceLocalRpcSettings(deviceLocal *DeviceLocal) *deviceRpcSettings {
+	settings := defaultDeviceRpcSettings()
+	settings.DisableLogging = deviceLocal.settings.DisableLogging
+	settings.ClientSettings.Log = deviceLocal.settings.ClientSettings.Log
+	applyDeviceRpcMemoryTarget(settings, deviceLocal.settings.MemoryTargetByteCount)
+	return settings
 }
 
 // compile check that DeviceRemote conforms to Device, device, and ViewControllerManager
@@ -976,6 +1042,8 @@ func (self *DeviceRemote) takeSyncRequest() *DeviceRemoteSyncRequest {
 		ProviderIngressContractStatsChangeListenerIds:   slices.Collect(maps.Keys(self.providerIngressContractStatsChangeListeners)),
 		ProviderIngressContractDetailsChangeListenerIds: slices.Collect(maps.Keys(self.providerIngressContractDetailsChangeListeners)),
 		ProviderStateListener:                           self.settings.BrowserStateOnly,
+		BlockActionWindowDeltas:                         true,
+		DnsLookupWindowDeltas:                           true,
 		WindowMonitorEventListenerIds:                   windowMonitorListenerIds,
 		State:                                           syncState,
 	}
@@ -8673,6 +8741,13 @@ func (self *DeviceRemoteState) Merge(update *DeviceRemoteState) {
 // setting is the gated exception that helper describes: a device process
 // without it also lacks the status method, reports the role unsupported, and
 // the app hides the row instead of reading the default.
+//
+// The block action window deltas are no bump either: the device calls
+// `DeviceRemoteRpc.BlockActionWindowDeltaChanged` only on a remote whose sync
+// asked for it (`DeviceRemoteSyncRequest.BlockActionWindowDeltas`), and sends
+// any other remote the whole window as before. So are the dns lookup window
+// deltas (`DeviceRemoteSyncRequest.DnsLookupWindowDeltas`,
+// `DeviceRemoteRpc.DnsLookupWindowDeltaChanged`).
 const DeviceRpcVersion = 3
 
 //gomobile:noexport
@@ -8766,6 +8841,18 @@ type DeviceRemoteSyncRequest struct {
 	// not register their listener ids row by row. A device that predates it
 	// ignores it and answers no state.
 	ProviderStateListener bool
+	// the remote takes the block action window as changes to the window it
+	// last took (DeviceRemoteRpc.BlockActionWindowDeltaChanged), so the device
+	// sends what entered and left the window instead of all of it each epoch
+	// (device_rpc_block_action_window.go). A device that predates it ignores
+	// it and sends the whole window, which the remote takes as before.
+	BlockActionWindowDeltas bool
+	// the remote takes the dns lookup window as changes to the window it last
+	// took (DeviceRemoteRpc.DnsLookupWindowDeltaChanged), as it takes the
+	// block action window (device_rpc_dns_lookup_window.go). A device that
+	// predates it ignores it and sends the whole window, which the remote
+	// takes as before.
+	DnsLookupWindowDeltas bool
 }
 
 //gomobile:noexport
@@ -9625,6 +9712,10 @@ type DeviceRemoteBlockStats struct {
 //gomobile:noexport
 type DeviceRemoteBlockActionWindow struct {
 	BlockActionWindow *BlockActionWindowRpc
+	// numbers the window for the deltas that follow it on this connection
+	// (DeviceRemoteBlockActionWindowDelta.BaseSequence); 0 from a device that
+	// sends no deltas
+	Sequence uint64
 }
 
 //gomobile:noexport
@@ -10263,7 +10354,12 @@ func (self *rpcClientWithTimeout) Call(serviceMethod string, args any, reply any
 // transport failure (a dead reverse rpc is a dead tunnel).
 func (self *rpcClientWithTimeout) notifyBlocking(serviceMethod string, args any) error {
 	var void RpcVoid
-	return self.client.Call(serviceMethod, args, &void)
+	return self.callBlocking(serviceMethod, args, &void)
+}
+
+// callBlocking is notifyBlocking for a reverse rpc that answers a reply.
+func (self *rpcClientWithTimeout) callBlocking(serviceMethod string, args any, reply any) error {
+	return self.client.Call(serviceMethod, args, reply)
 }
 
 func (self *rpcClientWithTimeout) Close() error {
@@ -10661,16 +10757,19 @@ type deviceLocalRpcManager struct {
 	sessions  sync.WaitGroup
 	joinOnce  sync.Once
 	joinDone  chan struct{}
+
+	stateLock sync.Mutex
+	// the sessions being served, oldest first, at most
+	// settings.MaxSessionCount once each new one is accepted
+	liveSessions []*DeviceLocalRpc
 }
 
 func newDeviceLocalRpcManagerWithDefaults(
 	ctx context.Context,
 	deviceLocal *DeviceLocal,
 ) *deviceLocalRpcManager {
-	settings := defaultDeviceRpcSettings()
-	// follow the device logging config (see `DeviceLocalSettings.DisableLogging`)
-	settings.DisableLogging = deviceLocal.settings.DisableLogging
-	settings.ClientSettings.Log = deviceLocal.settings.ClientSettings.Log
+	// follows the device logging config (see `DeviceLocalSettings.DisableLogging`)
+	settings := newDeviceLocalRpcSettings(deviceLocal)
 	listener := NewWebsocketDeviceRpcListener(settings.Address, "", "", settings)
 	return newDeviceLocalRpcManager(ctx, deviceLocal, settings, listener)
 }
@@ -10735,6 +10834,21 @@ func (self *deviceLocalRpcManager) run() {
 		}
 		acceptFailed = false
 
+		// past the bound, a session whose remote went silent is closed before
+		// the new one starts, so it serves nothing after the new one does;
+		// with none silent, the new one is refused (MaxSessionCount)
+		replacedSession, refused := self.replaceSilentSession()
+		if refused {
+			self.deviceLocal.log.Infof("[dlrcp]session refused: %d sessions, none silent", self.settings.MaxSessionCount)
+			forwardConn.Close()
+			reverseConn.Close()
+			continue
+		}
+		if replacedSession != nil {
+			self.deviceLocal.log.Infof("[dlrcp]session replaced: %d sessions, the oldest silent", self.settings.MaxSessionCount)
+			replacedSession.Close()
+		}
+
 		// each connection manages its own lifecycle; the rpc closes its
 		// connection when its context is cancelled
 		deviceLocalRpc := newDeviceLocalRpc(
@@ -10744,6 +10858,11 @@ func (self *deviceLocalRpcManager) run() {
 			self.deviceLocal,
 			self.settings,
 		)
+		func() {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			self.liveSessions = append(self.liveSessions, deviceLocalRpc)
+		}()
 		self.sessions.Add(1)
 		// the app's connections, for the startup trace (startup_trace.go)
 		self.deviceLocal.appRpcAcceptedCount.Add(1)
@@ -10752,8 +10871,40 @@ func (self *deviceLocalRpcManager) run() {
 			defer self.sessions.Done()
 			defer self.deviceLocal.appRpcConnectionCount.Add(-1)
 			<-deviceLocalRpc.done
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			self.liveSessions = slices.DeleteFunc(self.liveSessions, func(liveSession *DeviceLocalRpc) bool {
+				return liveSession == deviceLocalRpc
+			})
 		}()
 	}
+}
+
+// Makes room for a new session at MaxSessionCount: the session whose remote
+// was heard least recently, taken out of the live sessions for the caller to
+// close, if it has been silent SessionSilentTimeout; else refused, and nothing
+// changes. Below the bound, neither.
+func (self *deviceLocalRpcManager) replaceSilentSession() (replacedSession *DeviceLocalRpc, refused bool) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.settings.MaxSessionCount <= 0 || len(self.liveSessions) < self.settings.MaxSessionCount {
+		return nil, false
+	}
+	silentIndex := -1
+	var silentHeardTime time.Time
+	for i, liveSession := range self.liveSessions {
+		heardTime := liveSession.heardTime()
+		if silentIndex < 0 || heardTime.Before(silentHeardTime) {
+			silentIndex = i
+			silentHeardTime = heardTime
+		}
+	}
+	if 0 < self.settings.SessionSilentTimeout && time.Since(silentHeardTime) < self.settings.SessionSilentTimeout {
+		return nil, true
+	}
+	replacedSession = self.liveSessions[silentIndex]
+	self.liveSessions = slices.Delete(self.liveSessions, silentIndex, silentIndex+1)
+	return replacedSession, false
 }
 
 func (self *deviceLocalRpcManager) Close() {
@@ -10933,6 +11084,21 @@ type DeviceLocalRpc struct {
 	providerStateSubs []Sub
 
 	service *rpcClient
+
+	// the remote takes the block action window as deltas
+	// (DeviceRemoteSyncRequest.BlockActionWindowDeltas)
+	blockActionWindowDeltas bool
+	// what the remote last took of the block action window, and the sequence
+	// the next window sent is numbered by. Only sendLoop reads and writes them
+	// (device_rpc_block_action_window.go).
+	blockActionWindowSent     *blockActionWindowSent
+	blockActionWindowSequence uint64
+	// the same for the dns lookup window
+	// (DeviceRemoteSyncRequest.DnsLookupWindowDeltas,
+	// device_rpc_dns_lookup_window.go)
+	dnsLookupWindowDeltas   bool
+	dnsLookupWindowSent     *dnsLookupWindowSent
+	dnsLookupWindowSequence uint64
 
 	// reverse notification delivery (see sendLoop). producers enqueue and
 	// return; the blocking rpc runs on sendLoop, off stateLock, coalescing by
@@ -11433,8 +11599,16 @@ func (self *DeviceLocalRpc) reverseCall(name string, arg any) {
 		return
 	}
 
+	var void RpcVoid
+	self.reverseCallOn(service, name, arg, &void)
+}
+
+// reverseCallOn is reverseCall on a service the caller read, with the reply
+// the method answers. Reports whether the call was delivered; a transport
+// error tears down service if it is still the live one.
+func (self *DeviceLocalRpc) reverseCallOn(service *rpcClient, name string, arg any, reply any) bool {
 	service.log.Infof("[rpc]%s", name)
-	if err := service.notifyBlocking(name, arg); err != nil {
+	if err := service.callBlocking(name, arg, reply); err != nil {
 		service.log.Infof("[rpc]%s err = %s", name, err)
 		self.stateLock.Lock()
 		// only tear down if this is still the live service; a concurrent
@@ -11443,7 +11617,9 @@ func (self *DeviceLocalRpc) reverseCall(name string, arg any) {
 			self.closeService()
 		}
 		self.stateLock.Unlock()
+		return false
 	}
+	return true
 }
 
 // enqueueWindowMonitorEvent coalesces window monitor events. Unlike the
@@ -11896,6 +12072,8 @@ func (self *DeviceLocalRpc) Sync(
 	if syncRequest.ProviderStateListener {
 		self.addProviderStateListenerWithLock()
 	}
+	self.blockActionWindowDeltas = syncRequest.BlockActionWindowDeltas
+	self.dnsLookupWindowDeltas = syncRequest.DnsLookupWindowDeltas
 
 	// add listeners
 	for _, canShowRatingDialogChangeListenerId := range syncRequest.CanShowRatingDialogChangeListenerIds {
@@ -12803,8 +12981,17 @@ func (self *DeviceLocalRpc) BlockActionWindowChanged(blockActionWindow *BlockAct
 }
 
 // enqueues an async, coalescing reverse notification (see sendLoop).
-// the payload is the full window snapshot, so last-value coalescing is safe
+// the payload is the full window snapshot, so last-value coalescing is safe.
+// To a remote that takes deltas, sendLoop sends what changed since the window
+// the remote last took instead (sendBlockActionWindow), which coalescing to
+// the last window keeps right. Must be called with stateLock.
 func (self *DeviceLocalRpc) blockActionWindowChanged(blockActionWindow *BlockActionWindow) {
+	if self.blockActionWindowDeltas {
+		self.enqueueReverse("DeviceRemoteRpc.BlockActionWindowChanged", func() {
+			self.sendBlockActionWindow(blockActionWindow)
+		})
+		return
+	}
 	event := &DeviceRemoteBlockActionWindow{
 		BlockActionWindow: newBlockActionWindowRpc(blockActionWindow),
 	}
@@ -15525,6 +15712,16 @@ func (self *DeviceLocalRpc) HttpGetRaw(httpRequest *DeviceRemoteHttpRequest, _ R
 	return nil
 }
 
+// When the session's remote was last heard, from its mux (its start, or the
+// last frame read, keepalives included). A session on another conn, which no
+// mux carries, counts as heard now.
+func (self *DeviceLocalRpc) heardTime() time.Time {
+	if muxConn, ok := self.conn.(*deviceRpcMuxConn); ok {
+		return muxConn.mux.heardTime()
+	}
+	return time.Now()
+}
+
 func (self *DeviceLocalRpc) Close() {
 	if self.networkSessionsSub != nil {
 		self.networkSessionsSub.Close()
@@ -15569,6 +15766,18 @@ type DeviceRemoteRpc struct {
 	// callbacks are delivered serially by `run` to preserve event ordering
 	callbacks chan func()
 	done      chan struct{}
+
+	// the block action window this connection's device last sent, which its
+	// deltas apply to (device_rpc_block_action_window.go)
+	blockActionWindowLock     sync.Mutex
+	blockActionWindow         []*BlockActionRpc
+	blockActionWindowSequence uint64
+
+	// the dns lookup window this connection's device last sent, which its
+	// deltas apply to (device_rpc_dns_lookup_window.go)
+	dnsLookupWindowLock     sync.Mutex
+	dnsLookupWindow         []*DnsLookupRpc
+	dnsLookupWindowSequence uint64
 }
 
 func newDeviceRemoteRpc(ctx context.Context, deviceRemote *DeviceRemote) *DeviceRemoteRpc {
@@ -15874,6 +16083,7 @@ func (self *DeviceRemoteRpc) TransportDelayChanged(delay *TransportDelay, _ RpcV
 
 func (self *DeviceRemoteRpc) BlockActionWindowChanged(event *DeviceRemoteBlockActionWindow, _ RpcVoid) error {
 	self.deviceRemote.log.Infof("[drrpc]BlockActionWindowChanged")
+	self.tookBlockActionWindow(event)
 	self.dispatch(func() {
 		self.deviceRemote.blockActionWindowChanged(event.BlockActionWindow.toBlockActionWindow())
 	})

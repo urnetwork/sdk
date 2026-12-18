@@ -2300,6 +2300,7 @@ public interface Raw extends Library {
   Pointer urnet_short_client_id(String a0);
   Pointer urnet_short_ss58(String a0);
   Pointer urnet_sign_in_error_text(String a0, String a1);
+  Pointer urnet_sign_in_link_prompt_for(String a0, String a1, byte a2);
   Pointer urnet_sign_in_refusal_text(String a0);
   Pointer urnet_sign_in_stack(String a0, String a1);
   double urnet_sn_claim_gas_top_up_tao(long a0);

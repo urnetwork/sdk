@@ -4298,6 +4298,8 @@ def bind(lib):
     lib.urnet_short_ss58.restype = c_void_p
     lib.urnet_sign_in_error_text.argtypes = [c_char_p, c_char_p]
     lib.urnet_sign_in_error_text.restype = c_void_p
+    lib.urnet_sign_in_link_prompt_for.argtypes = [c_char_p, c_char_p, c_bool]
+    lib.urnet_sign_in_link_prompt_for.restype = c_void_p
     lib.urnet_sign_in_refusal_text.argtypes = [c_char_p]
     lib.urnet_sign_in_refusal_text.restype = c_void_p
     lib.urnet_sign_in_stack.argtypes = [c_char_p, c_char_p]
