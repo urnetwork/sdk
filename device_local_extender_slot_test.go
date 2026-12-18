@@ -39,6 +39,7 @@ func testSaveProvideExtenderActivations(t *testing.T, fixture *testProvideExtend
 	saved := &connect.ExtenderSavedActivations{
 		PublicKeyHex: hex.EncodeToString(publicKey),
 		SaveTime:     now.Add(-1 * time.Minute),
+		RunStartTime: now.Add(-12 * time.Hour),
 		Families: []*connect.ExtenderSavedActivation{
 			{IpVersion: 4, Ip: testProvideExtenderIpv4, ActivateTime: now.Add(-12 * time.Hour), ExpireTime: now.Add(12 * time.Hour)},
 			{IpVersion: 6, Ip: testProvideExtenderIpv6, ActivateTime: now.Add(-12 * time.Hour), ExpireTime: now.Add(12 * time.Hour)},
