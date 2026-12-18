@@ -235,6 +235,8 @@ var behavioralTypes = map[string]bool{
 	// The person's programs (DESIGN-COMPUTE §29.6; PROG-M13-06) hold the Sidecar's core or daemon and their listeners'
 	// watches; later tasks add their pairs to it, which bind as its methods when they land.
 	"SidecarPrograms": true,
+	// Left open (§36.11) keeps each watch and approval on the selected Sidecar.
+	"SidecarThreads": true,
 	// Storage() (sidecar §18.5; owner decision 816; storage-sdk): the storage view controller holds the Sidecar's core
 	// or daemon, its state, its listeners and a running export; its migrations and pairings act through it.
 	"SidecarStorage":    true,

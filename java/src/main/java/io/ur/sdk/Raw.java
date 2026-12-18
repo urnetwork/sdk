@@ -295,6 +295,7 @@ public interface Raw extends Library {
   interface urnet_sidecar_support_send_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_support_state_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_team_cb extends Callback { void invoke(Pointer a0); }
+  interface urnet_sidecar_threads_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_tls_sign_in_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_used_at_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_vault_entries_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
@@ -2011,6 +2012,7 @@ public interface Raw extends Library {
   long urnet_sidecar_storage(long a0);
   long urnet_sidecar_support(long a0);
   long urnet_sidecar_team(long a0);
+  long urnet_sidecar_threads(long a0);
   long urnet_sidecar_tls_sign_in(long a0);
   Pointer urnet_sidecar_turn_on_auth_feature(long a0, String a1, PointerByReference a2);
   void urnet_sidecar_unlock(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
@@ -2323,6 +2325,19 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_team_state(long a0, PointerByReference a1);
   Pointer urnet_sidecar_team_switch_network(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_verify_domain(long a0, String a1, PointerByReference a2);
+  byte urnet_sidecar_threads_acknowledge(long a0, String a1, PointerByReference a2);
+  byte urnet_sidecar_threads_add_folder(long a0, String a1, PointerByReference a2);
+  long urnet_sidecar_threads_add_listener(long a0, urnet_sidecar_threads_cb a1, Pointer a2);
+  byte urnet_sidecar_threads_drop(long a0, String a1, String a2, PointerByReference a3);
+  byte urnet_sidecar_threads_finish(long a0, String a1, String a2, PointerByReference a3);
+  Pointer urnet_sidecar_threads_folders(long a0, PointerByReference a1);
+  Pointer urnet_sidecar_threads_list(long a0, PointerByReference a1);
+  Pointer urnet_sidecar_threads_policies(long a0, PointerByReference a1);
+  Pointer urnet_sidecar_threads_preview(long a0, String a1, PointerByReference a2);
+  byte urnet_sidecar_threads_remove_folder(long a0, String a1, PointerByReference a2);
+  byte urnet_sidecar_threads_restore(long a0, String a1, String a2, PointerByReference a3);
+  byte urnet_sidecar_threads_revoke(long a0, String a1, PointerByReference a2);
+  byte urnet_sidecar_threads_set_weekly(long a0, String a1, PointerByReference a2);
   long urnet_sidecar_tls_sign_in_add_listener(long a0, urnet_sidecar_tls_sign_in_cb a1, Pointer a2, urnet_sidecar_tls_sign_in_cb a3);
   void urnet_sidecar_tls_sign_in_refresh(long a0);
   Pointer urnet_sidecar_tls_sign_in_set_invites(long a0, String a1, String a2, PointerByReference a3);

@@ -2285,6 +2285,20 @@ EXPORTS
 	urnet_sidecar_team_state
 	urnet_sidecar_team_switch_network
 	urnet_sidecar_team_verify_domain
+	urnet_sidecar_threads
+	urnet_sidecar_threads_acknowledge
+	urnet_sidecar_threads_add_folder
+	urnet_sidecar_threads_add_listener
+	urnet_sidecar_threads_drop
+	urnet_sidecar_threads_finish
+	urnet_sidecar_threads_folders
+	urnet_sidecar_threads_list
+	urnet_sidecar_threads_policies
+	urnet_sidecar_threads_preview
+	urnet_sidecar_threads_remove_folder
+	urnet_sidecar_threads_restore
+	urnet_sidecar_threads_revoke
+	urnet_sidecar_threads_set_weekly
 	urnet_sidecar_tls_sign_in
 	urnet_sidecar_tls_sign_in_add_listener
 	urnet_sidecar_tls_sign_in_refresh

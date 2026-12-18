@@ -294,6 +294,7 @@ module URnetwork
       callback :urnet_sidecar_support_send_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_support_state_cb, [:pointer, :string], :void
       callback :urnet_sidecar_team_cb, [:pointer], :void
+      callback :urnet_sidecar_threads_cb, [:pointer, :string], :void
       callback :urnet_sidecar_tls_sign_in_cb, [:pointer], :void
       callback :urnet_sidecar_used_at_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_vault_entries_cb, [:pointer, :string, :string], :void
@@ -2010,6 +2011,7 @@ module URnetwork
       attach_function :urnet_sidecar_storage, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_support, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_team, [:uint64], :uint64, blocking: true
+      attach_function :urnet_sidecar_threads, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_tls_sign_in, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_turn_on_auth_feature, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_unlock, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
@@ -2322,6 +2324,19 @@ module URnetwork
       attach_function :urnet_sidecar_team_state, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_switch_network, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_verify_domain, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_threads_acknowledge, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_threads_add_folder, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_threads_add_listener, [:uint64, :urnet_sidecar_threads_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_threads_drop, [:uint64, :string, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_threads_finish, [:uint64, :string, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_threads_folders, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_threads_list, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_threads_policies, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_threads_preview, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_threads_remove_folder, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_threads_restore, [:uint64, :string, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_threads_revoke, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_threads_set_weekly, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_tls_sign_in_add_listener, [:uint64, :urnet_sidecar_tls_sign_in_cb, :pointer, :urnet_sidecar_tls_sign_in_cb], :uint64, blocking: true
       attach_function :urnet_sidecar_tls_sign_in_refresh, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_tls_sign_in_set_invites, [:uint64, :string, :string, :pointer], :pointer, blocking: true

@@ -179,6 +179,8 @@ type Sidecar struct {
 	remoteHarnesses *SidecarRemoteHarnesses
 	// The person's programs (sidecar_programs.go), made at the first Programs call.
 	programs *SidecarPrograms
+	// The member’s open questions and work (sidecar_threads.go).
+	threads *SidecarThreads
 	// The cloud setup wizard's calls (sidecar_cloud_setup.go), made at the first CloudSetup call.
 	cloudSetup *SidecarCloudSetup
 
@@ -777,6 +779,7 @@ func (self *Sidecar) computeWrappersWithLock() []any {
 	add(self.autoApprovals, self.autoApprovals != nil)
 	add(self.remoteHarnesses, self.remoteHarnesses != nil)
 	add(self.programs, self.programs != nil)
+	add(self.threads, self.threads != nil)
 	add(self.cloudSetup, self.cloudSetup != nil)
 	return wrappers
 }
@@ -835,6 +838,14 @@ func (self *Sidecar) Programs() *SidecarPrograms {
 		return sidecarComputeWrapperOf(self, &self.programs, newSidecarPrograms)
 	})
 	return programs
+}
+
+// The signed-in person's open questions, work and reported problems (DESIGN-COMPUTE §36.11).
+func (self *Sidecar) Threads() *SidecarThreads {
+	threads, _ := traceWithReturn(func() *SidecarThreads {
+		return sidecarComputeWrapperOf(self, &self.threads, newSidecarThreads)
+	})
+	return threads
 }
 
 // The cloud setup wizard's calls: resources in the person's own Google Cloud project or AWS account (owner decision

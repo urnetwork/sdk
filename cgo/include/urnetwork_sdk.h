@@ -2004,6 +2004,8 @@ typedef void (*urnet_sidecar_support_send_cb)(void* user_data, const char* answe
 typedef void (*urnet_sidecar_support_state_cb)(void* user_data, const char* state_json);
 /* SidecarTeamListener */
 typedef void (*urnet_sidecar_team_cb)(void* user_data);
+/* SidecarThreadsListener */
+typedef void (*urnet_sidecar_threads_cb)(void* user_data, const char* review_json);
 /* SidecarTlsSignInListener */
 typedef void (*urnet_sidecar_tls_sign_in_cb)(void* user_data);
 /* SidecarUsedAtCallback */
@@ -4003,6 +4005,7 @@ void urnet_sidecar_start_over_as_new_device(uint64_t self, urnet_sidecar_result_
 uint64_t urnet_sidecar_storage(uint64_t self);
 uint64_t urnet_sidecar_support(uint64_t self);
 uint64_t urnet_sidecar_team(uint64_t self);
+uint64_t urnet_sidecar_threads(uint64_t self);
 uint64_t urnet_sidecar_tls_sign_in(uint64_t self);
 char* urnet_sidecar_turn_on_auth_feature(uint64_t self, const char* name, char** out_error);
 void urnet_sidecar_unlock(uint64_t self, const char* passphrase, urnet_sidecar_result_cb callback_result, void* callback_user_data);
@@ -4420,6 +4423,22 @@ char* urnet_sidecar_team_set_scim_token(uint64_t self, const char* request_json,
 char* urnet_sidecar_team_state(uint64_t self, char** out_error);
 char* urnet_sidecar_team_switch_network(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_verify_domain(uint64_t self, const char* request_json, char** out_error);
+
+/* ----- SidecarThreads ----- */
+
+bool urnet_sidecar_threads_acknowledge(uint64_t self, const char* notice, char** out_error);
+bool urnet_sidecar_threads_add_folder(uint64_t self, const char* path, char** out_error);
+uint64_t urnet_sidecar_threads_add_listener(uint64_t self, urnet_sidecar_threads_cb listener_on_change, void* listener_user_data);
+bool urnet_sidecar_threads_drop(uint64_t self, const char* choice_json, const char* digest, char** out_error);
+bool urnet_sidecar_threads_finish(uint64_t self, const char* choice_json, const char* digest, char** out_error);
+char* urnet_sidecar_threads_folders(uint64_t self, char** out_error);
+char* urnet_sidecar_threads_list(uint64_t self, char** out_error);
+char* urnet_sidecar_threads_policies(uint64_t self, char** out_error);
+char* urnet_sidecar_threads_preview(uint64_t self, const char* choice_json, char** out_error);
+bool urnet_sidecar_threads_remove_folder(uint64_t self, const char* path, char** out_error);
+bool urnet_sidecar_threads_restore(uint64_t self, const char* choice_json, const char* digest, char** out_error);
+bool urnet_sidecar_threads_revoke(uint64_t self, const char* policy_json, char** out_error);
+bool urnet_sidecar_threads_set_weekly(uint64_t self, const char* weekly_json, char** out_error);
 
 /* ----- SidecarTlsSignIn ----- */
 

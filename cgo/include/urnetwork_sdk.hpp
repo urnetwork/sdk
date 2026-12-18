@@ -1595,6 +1595,7 @@ class SidecarStorage;
 class SidecarSupport;
 class SidecarSupportMessage;
 class SidecarTeam;
+class SidecarThreads;
 class SidecarTlsSignIn;
 class SnFleetClaim;
 class SnFleetDevice;
@@ -37004,6 +37005,7 @@ using SidecarSupportNotificationListener = std::function<void(std::string notifi
 using SidecarSupportSendCallback = std::function<void(std::string answer_json, std::optional<std::string> err_param)>;
 using SidecarSupportStateListener = std::function<void(std::string state_json)>;
 using SidecarTeamListener = std::function<void()>;
+using SidecarThreadsListener = std::function<void(std::string review_json)>;
 using SidecarTlsSignInListener = std::function<void()>;
 using SidecarUsedAtCallback = std::function<void(std::optional<SidecarUsedAtResult> result, std::optional<std::string> err_param)>;
 using SidecarVaultEntriesCallback = std::function<void(std::optional<SidecarVaultEntries> result, std::optional<std::string> err_param)>;
@@ -39243,6 +39245,7 @@ public:
 	SidecarStorage storage() const;
 	SidecarSupport support() const;
 	SidecarTeam team() const;
+	SidecarThreads threads() const;
 	SidecarTlsSignIn tlsSignIn() const;
 	std::optional<SidecarAuthFeature> turnOnAuthFeature(const std::string& name) const;
 	void unlock(const std::string& passphrase, SidecarResultCallback callback) const;
@@ -39765,6 +39768,25 @@ public:
 	std::string state() const;
 	std::string switchNetwork(const std::string& request_json) const;
 	std::string verifyDomain(const std::string& request_json) const;
+};
+
+class SidecarThreads final : public detail::Handle {
+public:
+	SidecarThreads() = default;
+	explicit SidecarThreads(uint64_t h) : detail::Handle(h) {}
+	void acknowledge(const std::string& notice) const;
+	void addFolder(const std::string& path) const;
+	Sub addListener(SidecarThreadsListener listener) const;
+	void drop(const std::string& choice_json, const std::string& digest) const;
+	void finish(const std::string& choice_json, const std::string& digest) const;
+	std::string folders() const;
+	std::string list() const;
+	std::string policies() const;
+	std::string preview(const std::string& choice_json) const;
+	void removeFolder(const std::string& path) const;
+	void restore(const std::string& choice_json, const std::string& digest) const;
+	void revoke(const std::string& policy_json) const;
+	void setWeekly(const std::string& weekly_json) const;
 };
 
 class SidecarTlsSignIn final : public detail::Handle {
@@ -47857,6 +47879,26 @@ inline void oneshot_sidecar_team(void* user_data) {
 	auto* f = static_cast<SidecarTeamListener*>(user_data);
 	try {
 		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_sidecar_threads(void* user_data, const char* review_json) {
+	auto* f = static_cast<SidecarThreadsListener*>(user_data);
+	try {
+		(*f)(std::string(review_json ? review_json : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_threads(void* user_data, const char* review_json) {
+	auto* f = static_cast<SidecarThreadsListener*>(user_data);
+	try {
+		(*f)(std::string(review_json ? review_json : ""));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -60146,6 +60188,10 @@ inline SidecarTeam Sidecar::team() const {
 	SidecarTeam r(urnet_sidecar_team(handle()));
 	return r;
 }
+inline SidecarThreads Sidecar::threads() const {
+	SidecarThreads r(urnet_sidecar_threads(handle()));
+	return r;
+}
 inline SidecarTlsSignIn Sidecar::tlsSignIn() const {
 	SidecarTlsSignIn r(urnet_sidecar_tls_sign_in(handle()));
 	return r;
@@ -62510,6 +62556,129 @@ inline std::string SidecarTeam::verifyDomain(const std::string& request_json) co
 		detail::throwError(err_c);
 	}
 	return detail::takeString(r_c);
+}
+inline void SidecarThreads::acknowledge(const std::string& notice) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_threads_acknowledge(handle(), notice.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_threads_acknowledge failed");
+	}
+}
+inline void SidecarThreads::addFolder(const std::string& path) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_threads_add_folder(handle(), path.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_threads_add_folder failed");
+	}
+}
+inline Sub SidecarThreads::addListener(SidecarThreadsListener listener) const {
+	std::shared_ptr<SidecarThreadsListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarThreadsListener>(std::move(listener));
+	}
+	Sub r(urnet_sidecar_threads_add_listener(handle(), listener_fn ? &detail::retained_sidecar_threads : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void SidecarThreads::drop(const std::string& choice_json, const std::string& digest) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_threads_drop(handle(), choice_json.c_str(), digest.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_threads_drop failed");
+	}
+}
+inline void SidecarThreads::finish(const std::string& choice_json, const std::string& digest) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_threads_finish(handle(), choice_json.c_str(), digest.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_threads_finish failed");
+	}
+}
+inline std::string SidecarThreads::folders() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_threads_folders(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarThreads::list() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_threads_list(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarThreads::policies() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_threads_policies(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarThreads::preview(const std::string& choice_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_threads_preview(handle(), choice_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline void SidecarThreads::removeFolder(const std::string& path) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_threads_remove_folder(handle(), path.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_threads_remove_folder failed");
+	}
+}
+inline void SidecarThreads::restore(const std::string& choice_json, const std::string& digest) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_threads_restore(handle(), choice_json.c_str(), digest.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_threads_restore failed");
+	}
+}
+inline void SidecarThreads::revoke(const std::string& policy_json) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_threads_revoke(handle(), policy_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_threads_revoke failed");
+	}
+}
+inline void SidecarThreads::setWeekly(const std::string& weekly_json) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_threads_set_weekly(handle(), weekly_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_threads_set_weekly failed");
+	}
 }
 inline Sub SidecarTlsSignIn::addListener(SidecarTlsSignInListener listener) const {
 	if (!listener) {

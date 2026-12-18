@@ -4486,6 +4486,18 @@ func (self *cAdapterSidecarTeamListener) OnTeamChanged() {
 	C.urnet_invoke_sidecar_team(self.cbOnTeamChanged, self.userData)
 }
 
+type cAdapterSidecarThreadsListener struct {
+	cbOnChange C.urnet_sidecar_threads_cb
+	userData   unsafe.Pointer
+}
+
+func (self *cAdapterSidecarThreadsListener) OnChange(reviewJson string) {
+	defer cgoGuard("urnet_sidecar_threads_cb")
+	reviewJson_ := cString(string(reviewJson))
+	C.urnet_invoke_sidecar_threads(self.cbOnChange, self.userData, reviewJson_)
+	cStringFree(reviewJson_)
+}
+
 type cAdapterSidecarTlsSignInListener struct {
 	cbOnTlsSignInChanged C.urnet_sidecar_tls_sign_in_cb
 	userData             unsafe.Pointer
@@ -31704,6 +31716,20 @@ func urnet_sidecar_team(self C.uint64_t) C.uint64_t {
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_sidecar_threads
+func urnet_sidecar_threads(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_threads")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_threads")
+	if !ok {
+		return 0
+	}
+	r0 := self_.Threads()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_sidecar_tls_sign_in
 func urnet_sidecar_tls_sign_in(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_tls_sign_in")
@@ -36364,6 +36390,201 @@ func urnet_sidecar_team_verify_domain(self C.uint64_t, requestJson *C.char, outE
 		return nil
 	}
 	return cString(string(r0))
+}
+
+//export urnet_sidecar_threads_acknowledge
+func urnet_sidecar_threads_acknowledge(self C.uint64_t, notice *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_threads_acknowledge")
+	self_, ok := resolveHandle[*sdk.SidecarThreads](uint64(self), "urnet_sidecar_threads_acknowledge")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.Acknowledge(goString(notice))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_threads_add_folder
+func urnet_sidecar_threads_add_folder(self C.uint64_t, path *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_threads_add_folder")
+	self_, ok := resolveHandle[*sdk.SidecarThreads](uint64(self), "urnet_sidecar_threads_add_folder")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.AddFolder(goString(path))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_threads_add_listener
+func urnet_sidecar_threads_add_listener(self C.uint64_t, listener_on_change C.urnet_sidecar_threads_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_threads_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarThreads](uint64(self), "urnet_sidecar_threads_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarThreadsListener
+	if listener_on_change != nil {
+		listener_ = &cAdapterSidecarThreadsListener{cbOnChange: listener_on_change, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_threads_drop
+func urnet_sidecar_threads_drop(self C.uint64_t, choiceJson *C.char, digest *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_threads_drop")
+	self_, ok := resolveHandle[*sdk.SidecarThreads](uint64(self), "urnet_sidecar_threads_drop")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.Drop(goString(choiceJson), goString(digest))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_threads_finish
+func urnet_sidecar_threads_finish(self C.uint64_t, choiceJson *C.char, digest *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_threads_finish")
+	self_, ok := resolveHandle[*sdk.SidecarThreads](uint64(self), "urnet_sidecar_threads_finish")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.Finish(goString(choiceJson), goString(digest))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_threads_folders
+func urnet_sidecar_threads_folders(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_threads_folders")
+	self_, ok := resolveHandle[*sdk.SidecarThreads](uint64(self), "urnet_sidecar_threads_folders")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Folders()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_threads_list
+func urnet_sidecar_threads_list(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_threads_list")
+	self_, ok := resolveHandle[*sdk.SidecarThreads](uint64(self), "urnet_sidecar_threads_list")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.List()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_threads_policies
+func urnet_sidecar_threads_policies(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_threads_policies")
+	self_, ok := resolveHandle[*sdk.SidecarThreads](uint64(self), "urnet_sidecar_threads_policies")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Policies()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_threads_preview
+func urnet_sidecar_threads_preview(self C.uint64_t, choiceJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_threads_preview")
+	self_, ok := resolveHandle[*sdk.SidecarThreads](uint64(self), "urnet_sidecar_threads_preview")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Preview(goString(choiceJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_threads_remove_folder
+func urnet_sidecar_threads_remove_folder(self C.uint64_t, path *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_threads_remove_folder")
+	self_, ok := resolveHandle[*sdk.SidecarThreads](uint64(self), "urnet_sidecar_threads_remove_folder")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.RemoveFolder(goString(path))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_threads_restore
+func urnet_sidecar_threads_restore(self C.uint64_t, choiceJson *C.char, digest *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_threads_restore")
+	self_, ok := resolveHandle[*sdk.SidecarThreads](uint64(self), "urnet_sidecar_threads_restore")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.Restore(goString(choiceJson), goString(digest))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_threads_revoke
+func urnet_sidecar_threads_revoke(self C.uint64_t, policyJson *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_threads_revoke")
+	self_, ok := resolveHandle[*sdk.SidecarThreads](uint64(self), "urnet_sidecar_threads_revoke")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.Revoke(goString(policyJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_threads_set_weekly
+func urnet_sidecar_threads_set_weekly(self C.uint64_t, weeklyJson *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_threads_set_weekly")
+	self_, ok := resolveHandle[*sdk.SidecarThreads](uint64(self), "urnet_sidecar_threads_set_weekly")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.SetWeekly(goString(weeklyJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
 }
 
 //export urnet_sidecar_tls_sign_in_add_listener
