@@ -2025,6 +2025,20 @@ EXPORTS
 	urnet_sidecar_discovery_set
 	urnet_sidecar_discovery_share
 	urnet_sidecar_enclaves
+	urnet_sidecar_enclaves_change_plan
+	urnet_sidecar_enclaves_create
+	urnet_sidecar_enclaves_delete
+	urnet_sidecar_enclaves_egress
+	urnet_sidecar_enclaves_egress_plan
+	urnet_sidecar_enclaves_grant_mailbox
+	urnet_sidecar_enclaves_indexer_shape
+	urnet_sidecar_enclaves_keeper
+	urnet_sidecar_enclaves_keeper_plan
+	urnet_sidecar_enclaves_launch_plan
+	urnet_sidecar_enclaves_list
+	urnet_sidecar_enclaves_mailbox_plan
+	urnet_sidecar_enclaves_start
+	urnet_sidecar_enclaves_stop
 	urnet_sidecar_enroll_with_device
 	urnet_sidecar_evs_add_repo_change_listener
 	urnet_sidecar_evs_cancel_drop

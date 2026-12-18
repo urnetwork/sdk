@@ -4130,6 +4130,23 @@ void urnet_sidecar_discovery_list(uint64_t self, urnet_sidecar_bytes_cb callback
 void urnet_sidecar_discovery_set(uint64_t self, const char* setting, const char* value, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_discovery_share(uint64_t self, const char* device, bool share, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 
+/* ----- SidecarEnclaves ----- */
+
+char* urnet_sidecar_enclaves_change_plan(uint64_t self, const char* enclave_id, bool remove, char** out_error);
+char* urnet_sidecar_enclaves_create(uint64_t self, const char* plan_json, char** out_error);
+bool urnet_sidecar_enclaves_delete(uint64_t self, const char* review_json, char** out_error);
+bool urnet_sidecar_enclaves_egress(uint64_t self, const char* name, const char* mode, char** out_error);
+char* urnet_sidecar_enclaves_egress_plan(uint64_t self, const char* name, const char* mode, char** out_error);
+bool urnet_sidecar_enclaves_grant_mailbox(uint64_t self, bool on, char** out_error);
+char* urnet_sidecar_enclaves_indexer_shape(uint64_t self, char** out_error);
+bool urnet_sidecar_enclaves_keeper(uint64_t self, const char* name, const char* sidecar_id, char** out_error);
+char* urnet_sidecar_enclaves_keeper_plan(uint64_t self, const char* name, const char* sidecar_id, char** out_error);
+char* urnet_sidecar_enclaves_launch_plan(uint64_t self, const char* spec_json, char** out_error);
+char* urnet_sidecar_enclaves_list(uint64_t self, char** out_error);
+char* urnet_sidecar_enclaves_mailbox_plan(uint64_t self, bool on, char** out_error);
+char* urnet_sidecar_enclaves_start(uint64_t self, const char* plan_json, char** out_error);
+bool urnet_sidecar_enclaves_stop(uint64_t self, const char* review_json, char** out_error);
+
 /* ----- SidecarEvs ----- */
 
 uint64_t urnet_sidecar_evs_add_repo_change_listener(uint64_t self, const char* repo_id, urnet_sidecar_repo_change_cb listener_repo_changed, void* listener_user_data);

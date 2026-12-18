@@ -39401,6 +39401,20 @@ class SidecarEnclaves final : public detail::Handle {
 public:
 	SidecarEnclaves() = default;
 	explicit SidecarEnclaves(uint64_t h) : detail::Handle(h) {}
+	std::string changePlan(const std::string& enclave_id, bool remove) const;
+	std::string create(const std::string& plan_json) const;
+	void delete_(const std::string& review_json) const;
+	void egress(const std::string& name, const std::string& mode) const;
+	std::string egressPlan(const std::string& name, const std::string& mode) const;
+	void grantMailbox(bool on) const;
+	std::string indexerShape() const;
+	void keeper(const std::string& name, const std::string& sidecar_id) const;
+	std::string keeperPlan(const std::string& name, const std::string& sidecar_id) const;
+	std::string launchPlan(const std::string& spec_json) const;
+	std::string list() const;
+	std::string mailboxPlan(bool on) const;
+	std::string start(const std::string& plan_json) const;
+	void stop(const std::string& review_json) const;
 };
 
 class SidecarEvs final : public detail::Handle {
@@ -60870,6 +60884,128 @@ inline void SidecarDiscovery::set(const std::string& setting, const std::string&
 inline void SidecarDiscovery::share(const std::string& device, bool share, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_discovery_share(handle(), device.c_str(), share, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline std::string SidecarEnclaves::changePlan(const std::string& enclave_id, bool remove) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_enclaves_change_plan(handle(), enclave_id.c_str(), remove, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarEnclaves::create(const std::string& plan_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_enclaves_create(handle(), plan_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline void SidecarEnclaves::delete_(const std::string& review_json) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_enclaves_delete(handle(), review_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_enclaves_delete failed");
+	}
+}
+inline void SidecarEnclaves::egress(const std::string& name, const std::string& mode) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_enclaves_egress(handle(), name.c_str(), mode.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_enclaves_egress failed");
+	}
+}
+inline std::string SidecarEnclaves::egressPlan(const std::string& name, const std::string& mode) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_enclaves_egress_plan(handle(), name.c_str(), mode.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline void SidecarEnclaves::grantMailbox(bool on) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_enclaves_grant_mailbox(handle(), on, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_enclaves_grant_mailbox failed");
+	}
+}
+inline std::string SidecarEnclaves::indexerShape() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_enclaves_indexer_shape(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline void SidecarEnclaves::keeper(const std::string& name, const std::string& sidecar_id) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_enclaves_keeper(handle(), name.c_str(), sidecar_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_enclaves_keeper failed");
+	}
+}
+inline std::string SidecarEnclaves::keeperPlan(const std::string& name, const std::string& sidecar_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_enclaves_keeper_plan(handle(), name.c_str(), sidecar_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarEnclaves::launchPlan(const std::string& spec_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_enclaves_launch_plan(handle(), spec_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarEnclaves::list() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_enclaves_list(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarEnclaves::mailboxPlan(bool on) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_enclaves_mailbox_plan(handle(), on, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarEnclaves::start(const std::string& plan_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_enclaves_start(handle(), plan_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline void SidecarEnclaves::stop(const std::string& review_json) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_enclaves_stop(handle(), review_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_enclaves_stop failed");
+	}
 }
 inline Sub SidecarEvs::addRepoChangeListener(const std::string& repo_id, SidecarRepoChangeListener listener) const {
 	std::shared_ptr<SidecarRepoChangeListener> listener_fn;

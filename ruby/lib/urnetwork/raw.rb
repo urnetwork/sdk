@@ -2101,6 +2101,20 @@ module URnetwork
       attach_function :urnet_sidecar_discovery_list, [:uint64, :urnet_sidecar_bytes_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_discovery_set, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_discovery_share, [:uint64, :string, :bool, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_enclaves_change_plan, [:uint64, :string, :bool, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_enclaves_create, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_enclaves_delete, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_enclaves_egress, [:uint64, :string, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_enclaves_egress_plan, [:uint64, :string, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_enclaves_grant_mailbox, [:uint64, :bool, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_enclaves_indexer_shape, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_enclaves_keeper, [:uint64, :string, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_enclaves_keeper_plan, [:uint64, :string, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_enclaves_launch_plan, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_enclaves_list, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_enclaves_mailbox_plan, [:uint64, :bool, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_enclaves_start, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_enclaves_stop, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_evs_add_repo_change_listener, [:uint64, :string, :urnet_sidecar_repo_change_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_evs_cancel_drop, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_evs_create_repo, [:uint64, :string, :string, :bool, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
