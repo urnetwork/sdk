@@ -25,7 +25,9 @@ func (self *testMailRecordsBackend) mailRecords(_ context.Context, request *side
 		return nil, sidecar.ErrMailRecordsApproval
 	}
 	return &sidecar.MailRecords{Preview: "current", Fixes: []string{"restore one key"}, Domains: []*sidecar.MailDomain{{
-		Domain: "acct.example", Kind: "label", Prompt: "fix", Records: []*sidecar.MailRecord{{Owner: "_25._tcp.mx.acct.example.", Type: "TLSA", Replacement: "explicit"}},
+		Domain: "acct.example", Kind: "label", Prompt: "fix",
+		History: []*sidecar.MailRecordChange{{Owner: "_25._tcp.mx.acct.example.", Type: "TLSA", Action: "repair", Time: 100}},
+		Records: []*sidecar.MailRecord{{Owner: "_25._tcp.mx.acct.example.", Type: "TLSA", Replacement: "explicit"}},
 	}}}, nil
 }
 
@@ -38,6 +40,10 @@ func TestMailRecordsNativePreviewAndSeparateApproval(t *testing.T) {
 	got, err := read.await(t)
 	if err != nil || !got.Ok || got.CanApply || !got.ShowPrompt || got.Domains.Get(0).Records.Get(0).Replacement != "explicit" {
 		t.Fatalf("read %+v %v", got, err)
+	}
+	history := got.Domains.Get(0).History
+	if history == nil || history.Len() != 1 || history.Get(0).Time != 100 || history.Get(0).Action != "repair" {
+		t.Fatal("checked history missing")
 	}
 	for _, test := range []struct{ preview, ok bool }{{}, {preview: true, ok: true}, {ok: true}, {}} {
 		callback := newTestEvsCallback[*SidecarMailRecords]()

@@ -36,12 +36,18 @@ func NewSidecarMailRecordList() *SidecarMailRecordList {
 
 // The prompt and its action come from the checked facts on this device.
 type SidecarMailDomain struct {
-	Domain  string                 `json:"domain"`
-	Kind    string                 `json:"kind"`
-	Prompt  string                 `json:"prompt"`
-	Device  string                 `json:"device"`
-	Checked int64                  `json:"checked"`
-	Records *SidecarMailRecordList `json:"records"`
+	Departed   int64                        `json:"departed,omitempty"`
+	Management string                       `json:"management,omitempty"`
+	Stage      string                       `json:"stage,omitempty"`
+	Since      int64                        `json:"since,omitempty"`
+	Hold       string                       `json:"hold,omitempty"`
+	History    *SidecarMailRecordChangeList `json:"history,omitempty"`
+	Domain     string                       `json:"domain"`
+	Kind       string                       `json:"kind"`
+	Prompt     string                       `json:"prompt"`
+	Device     string                       `json:"device"`
+	Checked    int64                        `json:"checked"`
+	Records    *SidecarMailRecordList       `json:"records"`
 }
 
 // The network's mail domains in stable order.
@@ -148,6 +154,14 @@ func (self *SidecarMail) records(action, approval string, reviewed int64, callba
 		answer.Fixes.addAll(result.Fixes...)
 		for _, domain := range result.Domains {
 			item := &SidecarMailDomain{Domain: domain.Domain, Kind: domain.Kind, Prompt: domain.Prompt, Device: domain.Device, Checked: domain.Checked, Records: NewSidecarMailRecordList()}
+			item.Departed, item.Management, item.Stage = domain.Departed, domain.Management, domain.Stage
+			item.Since, item.Hold, item.History = domain.Since, domain.Hold, NewSidecarMailRecordChangeList()
+			for _, entry := range domain.History {
+				if entry == nil {
+					continue
+				}
+				item.History.Add(&SidecarMailRecordChange{Owner: entry.Owner, Type: entry.Type, Action: entry.Action, Time: entry.Time})
+			}
 			if domain.Prompt != "hidden" {
 				answer.ShowPrompt = true
 			}
@@ -194,4 +208,22 @@ func (self *SidecarMail) ApplyReviewedMailRecords(version int64, callback Sideca
 		version = -1
 	}
 	self.records("apply", "", version, callback)
+}
+
+// One visible repair or managed-policy event. Owner is the public record name.
+type SidecarMailRecordChange struct {
+	Owner  string `json:"owner"`
+	Type   string `json:"type"`
+	Action string `json:"action"`
+	Time   int64  `json:"time"`
+}
+
+// The recent fixes of this domain, with no audit actor or request identifiers.
+type SidecarMailRecordChangeList struct {
+	exportedList[*SidecarMailRecordChange]
+}
+
+// An empty change list for native callers.
+func NewSidecarMailRecordChangeList() *SidecarMailRecordChangeList {
+	return &SidecarMailRecordChangeList{exportedList: *newExportedList[*SidecarMailRecordChange]()}
 }
