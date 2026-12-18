@@ -117,3 +117,32 @@ func TestMailRecordsReviewedScreenCannotSpendAnotherPreview(t *testing.T) {
 		t.Fatalf("unreviewed call %v", backend.actions)
 	}
 }
+
+// Keep the two actions distinguishable in the app without using a network account.
+func (self *testMailRecordsBackend) networkMail(ctx context.Context, enable bool) (string, error) {
+	if enable {
+		self.actions = append(self.actions, "enable")
+		return "on", nil
+	}
+	self.actions = append(self.actions, "status")
+	return "off", nil
+}
+
+func TestMailRecordsNetworkMailIsSeparateFromReceiving(t *testing.T) {
+	if sidecarNetworkMailState(false, false) != "unknown" || sidecarNetworkMailState(false, true) != "off" ||
+		sidecarNetworkMailState(true, false) != "on" {
+		t.Fatal("unknown network state became an enable action")
+	}
+	backend := &testMailRecordsBackend{testMailReadBackend: newTestMailReadBackend()}
+	mail := newTestSidecarMail(t, backend)
+	status := newTestEvsCallback[*SidecarResult]()
+	mail.GetNetworkMailState(status)
+	if result, err := status.await(t); err != nil || !result.Ok || result.Value != "off" || !slices.Equal(backend.actions, []string{"status"}) {
+		t.Fatal("status changed mail", err)
+	}
+	enable := newTestEvsCallback[*SidecarResult]()
+	mail.EnableNetworkMail(enable)
+	if result, err := enable.await(t); err != nil || !result.Ok || result.Value != "on" || !slices.Equal(backend.actions, []string{"status", "enable"}) {
+		t.Fatal("enable did not take the explicit route", err)
+	}
+}
