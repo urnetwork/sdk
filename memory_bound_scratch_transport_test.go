@@ -50,9 +50,10 @@ func TestMemoryBoundScratchTransportIosCarrierProfileIsTheMeasuredOne(t *testing
 	if stats := carrier.PlatformTransportBudget.Stats(); stats.TotalByteCount != 8*1024*kib {
 		t.Errorf("carrier budget %+v, the scratch bounds measure 8 MiB", stats)
 	}
-	if carrier.H1DialMemoryByteCount != 256*kib || carrier.H3DialMemoryByteCount != 320*kib {
-		t.Errorf("dial charges h1 %d h3 %d, the scratch bounds measure 256 KiB and 320 KiB",
-			carrier.H1DialMemoryByteCount, carrier.H3DialMemoryByteCount)
+	if carrier.H1DialMemoryByteCount != 400*kib || carrier.H1DialRetryMemoryByteCount != 224*kib ||
+		carrier.H3DialMemoryByteCount != 448*kib {
+		t.Errorf("dial charges h1 %d, h1 retry %d, h3 %d; the scratch bounds measure 400 KiB, 224 KiB and 448 KiB",
+			carrier.H1DialMemoryByteCount, carrier.H1DialRetryMemoryByteCount, carrier.H3DialMemoryByteCount)
 	}
 	if carrier.H1BudgetByteCount != 256*kib || carrier.H3BudgetByteCount != 923532 ||
 		carrier.H1MemoryReservationByteCount() != 697592 {
@@ -63,12 +64,12 @@ func TestMemoryBoundScratchTransportIosCarrierProfileIsTheMeasuredOne(t *testing
 		t.Errorf("h1 lanes ack %d queue %d, the scratch bounds measure 10 and 32",
 			carrier.H1AckPriorityBufferSize, carrier.TransportBufferSize)
 	}
-	// what the ledgers admit at once: 4 h1 or 3 h3 dials, 12 h1 or 9 h3 claims
+	// what the ledgers admit at once: 5 h1 or 4 h3 dials, 12 h1 or 9 h3 claims
 	dialLedger := carrier.DialMemoryBudget.TotalByteCount()
 	carrierBudget := carrier.PlatformTransportBudget.Stats().TotalByteCount
-	if dialLedger/carrier.H1DialMemoryByteCount != 4 || dialLedger/carrier.H3DialMemoryByteCount != 3 ||
+	if dialLedger/carrier.H1DialMemoryByteCount != 5 || dialLedger/carrier.H3DialMemoryByteCount != 4 ||
 		carrierBudget/carrier.H1MemoryReservationByteCount() != 12 || carrierBudget/carrier.H3BudgetByteCount != 9 {
-		t.Errorf("the ledgers admit %d h1 dials, %d h3 dials, %d h1 claims, %d h3 claims; the scratch bounds measure 4, 3, 12, 9",
+		t.Errorf("the ledgers admit %d h1 dials, %d h3 dials, %d h1 claims, %d h3 claims; the scratch bounds measure 5, 4, 12, 9",
 			dialLedger/carrier.H1DialMemoryByteCount, dialLedger/carrier.H3DialMemoryByteCount,
 			carrierBudget/carrier.H1MemoryReservationByteCount(), carrierBudget/carrier.H3BudgetByteCount)
 	}
