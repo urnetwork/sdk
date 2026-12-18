@@ -96,7 +96,15 @@ func (self *Api) requestDeletion(target networkRenewalTarget, confirmation *team
 			body,
 			target.byJwt,
 			&NetworkDeleteResult{},
-			callback,
+			connect.NewApiCallback(func(result *NetworkDeleteResult, err error) {
+				// A successful answer or named Team refusal belongs only to
+				// the login that submitted it. A new login must not act on it.
+				if err == nil && !self.networkTargetCurrent(target) {
+					callback.Result(nil, errors.New("the sign-in changed during deletion"))
+					return
+				}
+				callback.Result(result, err)
+			}),
 		)
 	})
 }

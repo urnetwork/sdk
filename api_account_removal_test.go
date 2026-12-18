@@ -103,3 +103,30 @@ func TestAccountDeletionCannotBorrowAReplacementCredential(t *testing.T) {
 		}
 	}
 }
+
+// The request reached its original target but a new sign-in arrived before
+// its answer. Neither success nor a named Team refusal belongs to that login.
+func TestAccountDeletionIgnoresStaleAnswer(t *testing.T) {
+	_, api, _ := newCredentialRecordingApi(t)
+	byJwt := credentialTestNetworkJwt(t, credentialTestNetworkId)
+	api.SetByJwt(byJwt)
+	for _, answer := range []string{"{}", `{"error":{"code":"last_team_owner","message":"Choose another Owner","team_network_name":"private"}}`} {
+		calls := 0
+		api.setHttpPostRaw(func(context.Context, string, []byte, string) ([]byte, error) {
+			calls++
+			api.SetByJwt("")
+			api.SetByJwt(byJwt)
+			return []byte(answer), nil
+		})
+		callback, results := connect.NewBlockingApiCallback[*NetworkDeleteResult](t.Context())
+		api.NetworkDelete(callback)
+		select {
+		case got := <-results:
+			if calls != 1 || got.Result != nil || got.Error == nil {
+				t.Fatal("an old sign-in's answer was given to a replacement sign-in")
+			}
+		case <-t.Context().Done():
+			t.Fatal("missing result")
+		}
+	}
+}
