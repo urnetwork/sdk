@@ -811,7 +811,7 @@ type operation struct {
 	// the headers marked x-request-option: documented, sent in options.headers
 	optionHeaders []param
 
-	bodyType     string // "", json, form, ndjson, binary
+	bodyType     string // "", json, scim, form, ndjson, binary
 	bodyTS       string
 	bodyRequired bool
 	bodyInline   bool
@@ -843,7 +843,10 @@ func (g *generator) authScheme(security *yaml.Node) (string, error) {
 	for _, req := range reqs {
 		for _, p := range pairs(req) {
 			switch p.key {
-			case "BearerAuth":
+			// NetworkJwtAuth is the same Authorization: Bearer header taking a
+			// network sign-in alone (AN-12): the configured token is the
+			// network JWT, and the server refuses an API key or a client JWT
+			case "BearerAuth", "NetworkJwtAuth":
 				if optional {
 					return "optional", nil
 				}
@@ -1010,7 +1013,9 @@ func (g *generator) operation(path string, m string, opNode *yaml.Node, pathPara
 		}
 	}
 
-	// request body: prefer json, then form, ndjson, binary
+	// request body: prefer json, then scim (a team IdP's SCIM 2.0 resources,
+	// JSON sent as application/scim+json, RFC 7644 section 3.1), form,
+	// ndjson, binary
 	if rb := get(opNode, "requestBody"); rb != nil {
 		if ref := get(rb, "$ref"); ref != nil {
 			return nil, fmt.Errorf("requestBody $ref %q is not supported", str(ref))
@@ -1022,6 +1027,7 @@ func (g *generator) operation(path string, m string, opNode *yaml.Node, pathPara
 			bodyType    string
 		}{
 			{"application/json", "json"},
+			{"application/scim+json", "scim"},
 			{"application/x-www-form-urlencoded", "form"},
 			{"application/x-ndjson", "ndjson"},
 			{"application/octet-stream", "binary"},

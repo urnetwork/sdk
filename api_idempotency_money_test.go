@@ -24,6 +24,12 @@ func moneyTestAwait[R any](t *testing.T, results chan connect.ApiCallbackResult[
 	}
 }
 
+// One money operation and the route it must reach.
+type apiMoneyCase struct {
+	path string
+	call func(api *Api) error
+}
+
 // Each call of a payment start, a purchase report or a money request of the
 // network is one operation, a user's action, with an idempotency key of its
 // own (connect.NewIdempotentOperation). A request of the call whose
@@ -35,10 +41,7 @@ func moneyTestAwait[R any](t *testing.T, results chan connect.ApiCallbackResult[
 // the helpers of api_idempotency_test.go and api_network_credential_test.go.
 func TestApiMoneyOperationCarriesItsOwnKey(t *testing.T) {
 	ctx := context.Background()
-	for _, c := range []struct {
-		path string
-		call func(api *Api) error
-	}{
+	cases := []apiMoneyCase{
 		{
 			path: "/stripe/payment-intent",
 			call: func(api *Api) error {
@@ -139,14 +142,8 @@ func TestApiMoneyOperationCarriesItsOwnKey(t *testing.T) {
 				return err
 			},
 		},
-		{
-			path: "/sn/fleet/top-up",
-			call: func(api *Api) error {
-				_, err := api.snFleetTopUp(ctx)
-				return err
-			},
-		},
-	} {
+	}
+	for _, c := range append(cases, nativeApiMoneyCases...) {
 		keys := &apiIdempotencyTestKeys{}
 		_, api := newTestApi(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != c.path {
