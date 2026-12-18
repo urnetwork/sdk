@@ -42,7 +42,7 @@ func TestProgramsPackPersonalCalls(t *testing.T) {
 				t.Fatalf("pack parameters %s", params)
 			}
 			if confirmed {
-				if request.Reference == nil || request.Reference.Name != name || request.Reference.Fields == nil || request.Input != "" {
+				if request.Reference == nil || request.Reference.Name != name || request.Reference.Fields == nil || request.Input != "" || request.Offer == nil || request.Offer.Provider != "hippius" || request.Offer.PricePerHour != 120_000_000 {
 					t.Fatalf("missing pinned reference %s", params)
 				}
 			} else if request.Reference != nil || request.Input != name {
@@ -74,7 +74,7 @@ func TestProgramsPackPersonalCalls(t *testing.T) {
 	}
 	check(programs.Featured("coding"))
 	check(programs.Detect(`{"input":"sample"}`))
-	check(programs.Get(`{"name":"sample","task":"build","values":{}}`))
+	check(programs.Get(`{"reference":{"name":"sample","task":"build","values":{}},"offer":{"provider":"hippius","label":"AP","price_per_hour":120000000}}`))
 	check(programs.InstalledPacks(name))
 	check(programs.ReviewPackUpdate(`{"input":"sample","keep":["notes"]}`))
 	check(programs.Update(reviewed + `,"keep":["notes"],"licence_reviewed":true}`))
@@ -110,7 +110,7 @@ func TestProgramsPackPersonalRefusals(t *testing.T) {
 		_, err := programs.Detect(input)
 		declined(err)
 	}
-	for _, input := range []string{`{}`, `{"name":"sample"}`, `{"name":"sample","values":{},"removed":true}`, `{"name":"sample","values":{},"enclave":"other"}`} {
+	for _, input := range []string{`{}`, `{"name":"sample"}`, `{"reference":{"name":"sample","values":{}}}`, `{"reference":{"name":"sample","values":{},"removed":true},"offer":{"provider":"hippius","price_per_hour":1}}`, `{"reference":{"name":"sample","values":{},"enclave":"other"},"offer":{"provider":"hippius","price_per_hour":1}}`} {
 		_, err := programs.Get(input)
 		declined(err)
 	}

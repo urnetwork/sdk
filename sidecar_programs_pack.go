@@ -22,23 +22,29 @@ func (self *SidecarPrograms) Detect(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request := &sidecar.ProgramPackRequest{}
 		if !json.Valid([]byte(requestJson)) || sidecarComputeDecode(requestJson, request) != nil ||
-			request.Input == "" || request.Network != "" || request.Reference != nil {
+			request.Input == "" || request.Network != "" || request.Reference != nil || request.Offer != nil {
 			return "", errSidecarProgramsRequest
 		}
 		return self.packRequest(sidecar.DaemonMethodPackDetect, request)
 	})
 }
 
-// Request approval for the pinned reference from a review, on a person's tap.
-func (self *SidecarPrograms) Get(referenceJson string) (string, error) {
+// Request approval for the pinned reference and offer from the displayed review.
+func (self *SidecarPrograms) Get(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		reference := &sidecar.ProgramImportReference{}
-		if !json.Valid([]byte(referenceJson)) || sidecarComputeDecode(referenceJson, reference) != nil ||
-			reference.Name == "" || reference.Fields == nil || reference.Enclave != "" ||
-			reference.Snapshot != "" || reference.Removed || reference.Fields.UpdateOf != "" {
+		var request struct {
+			Reference *sidecar.ProgramImportReference `json:"reference"`
+			Offer     *sidecar.ProgramImportOffer     `json:"offer"`
+		}
+		if !json.Valid([]byte(requestJson)) || sidecarComputeDecode(requestJson, &request) != nil || request.Offer == nil ||
+			request.Offer.Provider == "" || request.Offer.PricePerHour == 0 || request.Reference == nil {
 			return "", errSidecarProgramsRequest
 		}
-		return self.packRequest(sidecar.DaemonMethodPackGet, &sidecar.ProgramPackRequest{Reference: reference})
+		reference := request.Reference
+		if reference.Name == "" || reference.Fields == nil || reference.Enclave != "" || reference.Snapshot != "" || reference.Removed || reference.Fields.UpdateOf != "" {
+			return "", errSidecarProgramsRequest
+		}
+		return self.packRequest(sidecar.DaemonMethodPackGet, &sidecar.ProgramPackRequest{Reference: reference, Offer: request.Offer})
 	})
 }
 
@@ -60,7 +66,7 @@ func (self *SidecarPrograms) packRequest(method string, request *sidecar.Program
 		case sidecar.DaemonMethodPackDetect:
 			return sidecarProgramsJson(settings.DetectPack(self.ctx(), request))
 		case sidecar.DaemonMethodPackGet:
-			return sidecarProgramsJson(settings.GetPack(self.ctx(), request.Reference, true))
+			return sidecarProgramsJson(settings.GetPack(self.ctx(), request.Reference, request.Offer, true))
 		case sidecar.DaemonMethodPackList:
 			return sidecarProgramsJson(settings.InstalledPacks(self.ctx(), request.Input))
 		}
