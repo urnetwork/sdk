@@ -829,9 +829,11 @@ type DeviceLocalSettings struct {
 	// hold in the transfer root, a ceiling over the client child (connect
 	// MultiClientSettings.FlowMemoryBudget): each flow generation is charged
 	// its measured state while the table holds it, and each race of a new
-	// flow across the window's exits its measured state while it runs. The
-	// flow table's cap is this over a generation's charge. 3/64: 1.5 MiB at
-	// 32 MiB. Non-positive: the flows charge nothing and the count cap stands.
+	// flow across the window's exits, SYN retry, probe and stats path its
+	// measured state while it lives. The flow table's cap is what this funds
+	// once the races' room is left (MultiClientSettings.FlowRaceLedgerFraction)
+	// over a generation's charge, 329 at 32 MiB. 3/64: 1.5 MiB at 32 MiB.
+	// Non-positive: the flows charge nothing and the count cap stands.
 	flowMemoryTargetFraction float64
 	// The share of the memory target the tunnel nat's flows may hold in the
 	// transfer root (connect TunnelNatSettings.MemoryBudget): each flow is
@@ -6633,6 +6635,10 @@ func (self *DeviceLocal) applyDestination(
 			// the sizes the memory report names beside the exits each holds
 			self.memoryReportWindowSizes = memoryReportWindowSizesOf(settings)
 			settings.TunnelNat = self.tunnelNat
+			// the window's flows, races and stats paths are charged to the
+			// device's flows share, which also sets the flow table's cap; nil
+			// without one, which keeps MaxFlowCount's
+			settings.FlowMemoryBudget = self.transferMemory.flowBudget()
 			if self.clientSecurityPolicyGenerator != nil {
 				settings.SecurityPolicyGenerator = self.clientSecurityPolicyGenerator
 			}
