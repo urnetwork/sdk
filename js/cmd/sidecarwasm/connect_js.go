@@ -19,9 +19,9 @@ import (
 	"context"
 
 	"github.com/urnetwork/connect"
-	"github.com/urnetwork/sdk/internal/harnesslink"
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/device"
+	"github.com/urnetwork/sidecar/harnesslink"
 )
 
 // The part's name in the network's status.
