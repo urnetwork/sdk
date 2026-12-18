@@ -4130,6 +4130,25 @@ void urnet_sidecar_discovery_list(uint64_t self, urnet_sidecar_bytes_cb callback
 void urnet_sidecar_discovery_set(uint64_t self, const char* setting, const char* value, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_discovery_share(uint64_t self, const char* device, bool share, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 
+/* ----- SidecarEnclaves ----- */
+
+char* urnet_sidecar_enclaves_change_plan(uint64_t self, const char* enclave_id, bool remove, char** out_error);
+char* urnet_sidecar_enclaves_create(uint64_t self, const char* plan_json, char** out_error);
+bool urnet_sidecar_enclaves_delete(uint64_t self, const char* review_json, char** out_error);
+bool urnet_sidecar_enclaves_egress(uint64_t self, const char* name, const char* mode, char** out_error);
+char* urnet_sidecar_enclaves_egress_plan(uint64_t self, const char* name, const char* mode, char** out_error);
+bool urnet_sidecar_enclaves_grant_mailbox(uint64_t self, bool on, char** out_error);
+char* urnet_sidecar_enclaves_held(uint64_t self, const char* name, char** out_error);
+char* urnet_sidecar_enclaves_indexer_shape(uint64_t self, char** out_error);
+bool urnet_sidecar_enclaves_keeper(uint64_t self, const char* name, const char* sidecar_id, char** out_error);
+char* urnet_sidecar_enclaves_keeper_plan(uint64_t self, const char* name, const char* sidecar_id, char** out_error);
+char* urnet_sidecar_enclaves_launch_plan(uint64_t self, const char* spec_json, char** out_error);
+char* urnet_sidecar_enclaves_list(uint64_t self, char** out_error);
+char* urnet_sidecar_enclaves_mailbox_plan(uint64_t self, bool on, char** out_error);
+bool urnet_sidecar_enclaves_release(uint64_t self, const char* name, const char* refs_json, char** out_error);
+char* urnet_sidecar_enclaves_start(uint64_t self, const char* plan_json, char** out_error);
+bool urnet_sidecar_enclaves_stop(uint64_t self, const char* review_json, char** out_error);
+
 /* ----- SidecarEvs ----- */
 
 uint64_t urnet_sidecar_evs_add_repo_change_listener(uint64_t self, const char* repo_id, urnet_sidecar_repo_change_cb listener_repo_changed, void* listener_user_data);
@@ -4149,17 +4168,24 @@ void urnet_sidecar_evs_write(uint64_t self, const char* repo_id, const char* pat
 void urnet_sidecar_harness_abort(uint64_t self, const char* agent_id);
 uint64_t urnet_sidecar_harness_add_listener(uint64_t self, urnet_sidecar_harness_cb listener_on_event, void* listener_user_data);
 char* urnet_sidecar_harness_agents(uint64_t self, char** out_error);
+char* urnet_sidecar_harness_attach(uint64_t self, const char* harness, const char* session_id, char** out_error);
 bool urnet_sidecar_harness_close(uint64_t self, const char* agent_id, char** out_error);
 bool urnet_sidecar_harness_compact(uint64_t self, const char* agent_id, const char* instructions, char** out_error);
 char* urnet_sidecar_harness_continue(uint64_t self, const char* spec_json, char** out_error);
 char* urnet_sidecar_harness_continue_plan(uint64_t self, const char* spec_json, char** out_error);
 char* urnet_sidecar_harness_expire_oldest_blobs(uint64_t self, const char* cap_name, char** out_error);
 bool urnet_sidecar_harness_follow_up(uint64_t self, const char* agent_id, const char* text, char** out_error);
+char* urnet_sidecar_harness_harnesses(uint64_t self, const char* options_json, char** out_error);
+char* urnet_sidecar_harness_join(uint64_t self, const char* harness, const char* session_id, char** out_error);
+char* urnet_sidecar_harness_launch(uint64_t self, const char* harness, const char* spec_json, char** out_error);
+bool urnet_sidecar_harness_manage(uint64_t self, const char* harness, char** out_error);
 char* urnet_sidecar_harness_model_switch_cost(uint64_t self, const char* agent_id, const char* model, char** out_error);
 char* urnet_sidecar_harness_new_agent(uint64_t self, const char* spec_json, char** out_error);
+char* urnet_sidecar_harness_preview_remote_key(uint64_t self, char** out_error);
 bool urnet_sidecar_harness_prompt(uint64_t self, const char* agent_id, const char* text, char** out_error);
 char* urnet_sidecar_harness_prune(uint64_t self, const char* spec_json, char** out_error);
 char* urnet_sidecar_harness_prune_plan(uint64_t self, const char* spec_json, char** out_error);
+bool urnet_sidecar_harness_register_remote_key(uint64_t self, const char* reference, bool confirmed, char** out_error);
 bool urnet_sidecar_harness_respond_ui(uint64_t self, const char* request_id, const char* response_json, char** out_error);
 char* urnet_sidecar_harness_runs(uint64_t self, const char* filter_json, char** out_error);
 char* urnet_sidecar_harness_search_runs_for_member(uint64_t self, const char* expected_network_id, const char* expected_member_id, const char* query_json, char** out_error);
@@ -4167,6 +4193,8 @@ bool urnet_sidecar_harness_set_auto_expire(uint64_t self, bool on, char** out_er
 void urnet_sidecar_harness_set_foreground(uint64_t self, bool foreground);
 bool urnet_sidecar_harness_set_model(uint64_t self, const char* agent_id, const char* model, char** out_error);
 bool urnet_sidecar_harness_steer(uint64_t self, const char* agent_id, const char* text, char** out_error);
+void urnet_sidecar_harness_unmanage(uint64_t self, const char* harness);
+bool urnet_sidecar_harness_watch(uint64_t self, const char* harness, const char* options_json, char** out_error);
 uint64_t urnet_sidecar_harness_work(uint64_t self, const char* agent_id, const char* run_id, char** out_error);
 
 /* ----- SidecarHarnessWork ----- */
@@ -4313,6 +4341,7 @@ bool urnet_sidecar_programs_unshare_all(uint64_t self, const char* program_id, c
 /* ----- SidecarRemoteHarnesses ----- */
 
 uint64_t urnet_sidecar_remote_harnesses_add_listener(uint64_t self, urnet_sidecar_remote_harnesses_cb listener_on_change, void* listener_user_data);
+uint64_t urnet_sidecar_remote_harnesses_add_listener_for_member(uint64_t self, const char* expected_member_id, urnet_sidecar_remote_harnesses_cb listener_on_change, void* listener_user_data);
 char* urnet_sidecar_remote_harnesses_attach(uint64_t self, const char* harness, const char* session_id, char** out_error);
 char* urnet_sidecar_remote_harnesses_list(uint64_t self, char** out_error);
 char* urnet_sidecar_remote_harnesses_list_for_member(uint64_t self, const char* expected_member_id, char** out_error);

@@ -39401,6 +39401,22 @@ class SidecarEnclaves final : public detail::Handle {
 public:
 	SidecarEnclaves() = default;
 	explicit SidecarEnclaves(uint64_t h) : detail::Handle(h) {}
+	std::string changePlan(const std::string& enclave_id, bool remove) const;
+	std::string create(const std::string& plan_json) const;
+	void delete_(const std::string& review_json) const;
+	void egress(const std::string& name, const std::string& mode) const;
+	std::string egressPlan(const std::string& name, const std::string& mode) const;
+	void grantMailbox(bool on) const;
+	std::string held(const std::string& name) const;
+	std::string indexerShape() const;
+	void keeper(const std::string& name, const std::string& sidecar_id) const;
+	std::string keeperPlan(const std::string& name, const std::string& sidecar_id) const;
+	std::string launchPlan(const std::string& spec_json) const;
+	std::string list() const;
+	std::string mailboxPlan(bool on) const;
+	void release(const std::string& name, const std::string& refs_json) const;
+	std::string start(const std::string& plan_json) const;
+	void stop(const std::string& review_json) const;
 };
 
 class SidecarEvs final : public detail::Handle {
@@ -39427,17 +39443,24 @@ public:
 	void abort(const std::string& agent_id) const;
 	Sub addListener(SidecarHarnessListener listener) const;
 	std::string agents() const;
+	std::string attach(const std::string& harness, const std::string& session_id) const;
 	void close(const std::string& agent_id) const;
 	void compact(const std::string& agent_id, const std::string& instructions) const;
 	std::string continue_(const std::string& spec_json) const;
 	std::string continuePlan(const std::string& spec_json) const;
 	std::string expireOldestBlobs(const std::string& cap_name) const;
 	void followUp(const std::string& agent_id, const std::string& text) const;
+	std::string harnesses(const std::string& options_json) const;
+	std::string join(const std::string& harness, const std::string& session_id) const;
+	std::string launch(const std::string& harness, const std::string& spec_json) const;
+	void manage(const std::string& harness) const;
 	std::string modelSwitchCost(const std::string& agent_id, const std::string& model) const;
 	std::string newAgent(const std::string& spec_json) const;
+	std::string previewRemoteKey() const;
 	void prompt(const std::string& agent_id, const std::string& text) const;
 	std::string prune(const std::string& spec_json) const;
 	std::string prunePlan(const std::string& spec_json) const;
+	void registerRemoteKey(const std::string& reference, bool confirmed) const;
 	void respondUi(const std::string& request_id, const std::string& response_json) const;
 	std::string runs(const std::string& filter_json) const;
 	std::string searchRunsForMember(const std::string& expected_network_id, const std::string& expected_member_id, const std::string& query_json) const;
@@ -39445,6 +39468,8 @@ public:
 	void setForeground(bool foreground) const;
 	void setModel(const std::string& agent_id, const std::string& model) const;
 	void steer(const std::string& agent_id, const std::string& text) const;
+	void unmanage(const std::string& harness) const;
+	void watch(const std::string& harness, const std::string& options_json) const;
 	SidecarHarnessWork work(const std::string& agent_id, const std::string& run_id) const;
 };
 
@@ -39627,6 +39652,7 @@ public:
 	SidecarRemoteHarnesses() = default;
 	explicit SidecarRemoteHarnesses(uint64_t h) : detail::Handle(h) {}
 	Sub addListener(SidecarRemoteHarnessesListener listener) const;
+	Sub addListenerForMember(const std::string& expected_member_id, SidecarRemoteHarnessesListener listener) const;
 	std::string attach(const std::string& harness, const std::string& session_id) const;
 	std::string list() const;
 	std::string listForMember(const std::string& expected_member_id) const;
@@ -60871,6 +60897,146 @@ inline void SidecarDiscovery::share(const std::string& device, bool share, Sidec
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_discovery_share(handle(), device.c_str(), share, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
+inline std::string SidecarEnclaves::changePlan(const std::string& enclave_id, bool remove) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_enclaves_change_plan(handle(), enclave_id.c_str(), remove, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarEnclaves::create(const std::string& plan_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_enclaves_create(handle(), plan_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline void SidecarEnclaves::delete_(const std::string& review_json) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_enclaves_delete(handle(), review_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_enclaves_delete failed");
+	}
+}
+inline void SidecarEnclaves::egress(const std::string& name, const std::string& mode) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_enclaves_egress(handle(), name.c_str(), mode.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_enclaves_egress failed");
+	}
+}
+inline std::string SidecarEnclaves::egressPlan(const std::string& name, const std::string& mode) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_enclaves_egress_plan(handle(), name.c_str(), mode.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline void SidecarEnclaves::grantMailbox(bool on) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_enclaves_grant_mailbox(handle(), on, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_enclaves_grant_mailbox failed");
+	}
+}
+inline std::string SidecarEnclaves::held(const std::string& name) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_enclaves_held(handle(), name.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarEnclaves::indexerShape() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_enclaves_indexer_shape(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline void SidecarEnclaves::keeper(const std::string& name, const std::string& sidecar_id) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_enclaves_keeper(handle(), name.c_str(), sidecar_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_enclaves_keeper failed");
+	}
+}
+inline std::string SidecarEnclaves::keeperPlan(const std::string& name, const std::string& sidecar_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_enclaves_keeper_plan(handle(), name.c_str(), sidecar_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarEnclaves::launchPlan(const std::string& spec_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_enclaves_launch_plan(handle(), spec_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarEnclaves::list() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_enclaves_list(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarEnclaves::mailboxPlan(bool on) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_enclaves_mailbox_plan(handle(), on, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline void SidecarEnclaves::release(const std::string& name, const std::string& refs_json) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_enclaves_release(handle(), name.c_str(), refs_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_enclaves_release failed");
+	}
+}
+inline std::string SidecarEnclaves::start(const std::string& plan_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_enclaves_start(handle(), plan_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline void SidecarEnclaves::stop(const std::string& review_json) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_enclaves_stop(handle(), review_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_enclaves_stop failed");
+	}
+}
 inline Sub SidecarEvs::addRepoChangeListener(const std::string& repo_id, SidecarRepoChangeListener listener) const {
 	std::shared_ptr<SidecarRepoChangeListener> listener_fn;
 	if (listener) {
@@ -60944,6 +61110,14 @@ inline std::string SidecarHarness::agents() const {
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarHarness::attach(const std::string& harness, const std::string& session_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_attach(handle(), harness.c_str(), session_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline void SidecarHarness::close(const std::string& agent_id) const {
 	char* err_c = nullptr;
 	bool ok = urnet_sidecar_harness_close(handle(), agent_id.c_str(), &err_c);
@@ -60998,6 +61172,40 @@ inline void SidecarHarness::followUp(const std::string& agent_id, const std::str
 		throw Error("urnet: urnet_sidecar_harness_follow_up failed");
 	}
 }
+inline std::string SidecarHarness::harnesses(const std::string& options_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_harnesses(handle(), options_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarHarness::join(const std::string& harness, const std::string& session_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_join(handle(), harness.c_str(), session_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarHarness::launch(const std::string& harness, const std::string& spec_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_launch(handle(), harness.c_str(), spec_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline void SidecarHarness::manage(const std::string& harness) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_harness_manage(handle(), harness.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_harness_manage failed");
+	}
+}
 inline std::string SidecarHarness::modelSwitchCost(const std::string& agent_id, const std::string& model) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_harness_model_switch_cost(handle(), agent_id.c_str(), model.c_str(), &err_c);
@@ -61009,6 +61217,14 @@ inline std::string SidecarHarness::modelSwitchCost(const std::string& agent_id, 
 inline std::string SidecarHarness::newAgent(const std::string& spec_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_harness_new_agent(handle(), spec_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarHarness::previewRemoteKey() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_preview_remote_key(handle(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -61039,6 +61255,16 @@ inline std::string SidecarHarness::prunePlan(const std::string& spec_json) const
 		detail::throwError(err_c);
 	}
 	return detail::takeString(r_c);
+}
+inline void SidecarHarness::registerRemoteKey(const std::string& reference, bool confirmed) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_harness_register_remote_key(handle(), reference.c_str(), confirmed, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_harness_register_remote_key failed");
+	}
 }
 inline void SidecarHarness::respondUi(const std::string& request_id, const std::string& response_json) const {
 	char* err_c = nullptr;
@@ -61097,6 +61323,19 @@ inline void SidecarHarness::steer(const std::string& agent_id, const std::string
 	}
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_harness_steer failed");
+	}
+}
+inline void SidecarHarness::unmanage(const std::string& harness) const {
+	urnet_sidecar_harness_unmanage(handle(), harness.c_str());
+}
+inline void SidecarHarness::watch(const std::string& harness, const std::string& options_json) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_harness_watch(handle(), harness.c_str(), options_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_harness_watch failed");
 	}
 }
 inline SidecarHarnessWork SidecarHarness::work(const std::string& agent_id, const std::string& run_id) const {
@@ -61911,6 +62150,17 @@ inline Sub SidecarRemoteHarnesses::addListener(SidecarRemoteHarnessesListener li
 		listener_fn = std::make_shared<SidecarRemoteHarnessesListener>(std::move(listener));
 	}
 	Sub r(urnet_sidecar_remote_harnesses_add_listener(handle(), listener_fn ? &detail::retained_sidecar_remote_harnesses : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline Sub SidecarRemoteHarnesses::addListenerForMember(const std::string& expected_member_id, SidecarRemoteHarnessesListener listener) const {
+	std::shared_ptr<SidecarRemoteHarnessesListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarRemoteHarnessesListener>(std::move(listener));
+	}
+	Sub r(urnet_sidecar_remote_harnesses_add_listener_for_member(handle(), expected_member_id.c_str(), listener_fn ? &detail::retained_sidecar_remote_harnesses : nullptr, listener_fn.get()));
 	if (listener_fn) {
 		r.retain(listener_fn);
 	}

@@ -2025,6 +2025,22 @@ EXPORTS
 	urnet_sidecar_discovery_set
 	urnet_sidecar_discovery_share
 	urnet_sidecar_enclaves
+	urnet_sidecar_enclaves_change_plan
+	urnet_sidecar_enclaves_create
+	urnet_sidecar_enclaves_delete
+	urnet_sidecar_enclaves_egress
+	urnet_sidecar_enclaves_egress_plan
+	urnet_sidecar_enclaves_grant_mailbox
+	urnet_sidecar_enclaves_held
+	urnet_sidecar_enclaves_indexer_shape
+	urnet_sidecar_enclaves_keeper
+	urnet_sidecar_enclaves_keeper_plan
+	urnet_sidecar_enclaves_launch_plan
+	urnet_sidecar_enclaves_list
+	urnet_sidecar_enclaves_mailbox_plan
+	urnet_sidecar_enclaves_release
+	urnet_sidecar_enclaves_start
+	urnet_sidecar_enclaves_stop
 	urnet_sidecar_enroll_with_device
 	urnet_sidecar_evs_add_repo_change_listener
 	urnet_sidecar_evs_cancel_drop
@@ -2055,17 +2071,24 @@ EXPORTS
 	urnet_sidecar_harness_abort
 	urnet_sidecar_harness_add_listener
 	urnet_sidecar_harness_agents
+	urnet_sidecar_harness_attach
 	urnet_sidecar_harness_close
 	urnet_sidecar_harness_compact
 	urnet_sidecar_harness_continue
 	urnet_sidecar_harness_continue_plan
 	urnet_sidecar_harness_expire_oldest_blobs
 	urnet_sidecar_harness_follow_up
+	urnet_sidecar_harness_harnesses
+	urnet_sidecar_harness_join
+	urnet_sidecar_harness_launch
+	urnet_sidecar_harness_manage
 	urnet_sidecar_harness_model_switch_cost
 	urnet_sidecar_harness_new_agent
+	urnet_sidecar_harness_preview_remote_key
 	urnet_sidecar_harness_prompt
 	urnet_sidecar_harness_prune
 	urnet_sidecar_harness_prune_plan
+	urnet_sidecar_harness_register_remote_key
 	urnet_sidecar_harness_respond_ui
 	urnet_sidecar_harness_runs
 	urnet_sidecar_harness_search_runs_for_member
@@ -2073,6 +2096,8 @@ EXPORTS
 	urnet_sidecar_harness_set_foreground
 	urnet_sidecar_harness_set_model
 	urnet_sidecar_harness_steer
+	urnet_sidecar_harness_unmanage
+	urnet_sidecar_harness_watch
 	urnet_sidecar_harness_work
 	urnet_sidecar_harness_work_earlier_goals
 	urnet_sidecar_harness_work_items
@@ -2189,6 +2214,7 @@ EXPORTS
 	urnet_sidecar_recover_with_code
 	urnet_sidecar_remote_harnesses
 	urnet_sidecar_remote_harnesses_add_listener
+	urnet_sidecar_remote_harnesses_add_listener_for_member
 	urnet_sidecar_remote_harnesses_attach
 	urnet_sidecar_remote_harnesses_list
 	urnet_sidecar_remote_harnesses_list_for_member
