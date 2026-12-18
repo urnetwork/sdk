@@ -7628,7 +7628,7 @@ func (self *DeviceLocal) SetRpcServer(serverPem string, clientCertPem string, ho
 
 	self.log.Infof("[dlrpc]set rpc server %s (tls=%t mtls=%t)", address.HostPort(), len(serverPem) != 0, len(clientCertPem) != 0)
 
-	settings := defaultDeviceRpcSettings()
+	settings := newDeviceLocalRpcSettings(self)
 	settings.Address = address
 	listener := NewWebsocketDeviceRpcListener(address, serverPem, clientCertPem, settings)
 
@@ -7688,11 +7688,13 @@ func (self *DeviceLocal) StartHostedRpc(listener DeviceRpcListener, deviceGenera
 		return
 	}
 
-	settings := defaultDeviceRpcSettings()
-	settings.DisableLogging = self.settings.DisableLogging
-	settings.ClientSettings.Log = self.settings.ClientSettings.Log
+	settings := newDeviceLocalRpcSettings(self)
 	settings.DisableHostedIncompatible = true
 	settings.DeviceGeneration = deviceGeneration
+	if hostedListener, ok := listener.(*HostedDeviceRpcListener); ok {
+		// the muxes the hosted listener builds share the server's queue budgets
+		hostedListener.setDeviceQueueBudgets(settings.muxDeviceSendBytes, settings.muxDeviceReceiveBytes)
+	}
 
 	if self.deviceLocalRpcManager != nil {
 		deviceLocalRpcManager := self.deviceLocalRpcManager

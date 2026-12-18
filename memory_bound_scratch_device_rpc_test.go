@@ -163,7 +163,8 @@ func (self *scratchDeviceRpcAppSession) close() {
 //	reverse <listener>    syncs as the app's remote does, asks for the
 //	                      reverse rpc and adds the listener (TunnelChange,
 //	                      BlockActionWindowChange or DnsLookupWindowChange)
-//	sessions <n>          opens n more sessions, each answering one call
+//	sessions <n>          opens n more sessions, each answering one call,
+//	                      and closes those the tunnel refuses
 //	close-sessions        closes those
 //
 // and answers each with one line on its stdout.
@@ -304,19 +305,23 @@ func TestMemoryBoundScratchDeviceRpcAppProcess(t *testing.T) {
 				fmt.Fprintf(os.Stdout, scratchDeviceRpcAppPrefix+"reversed %d\n", notifiedCounts[strings.TrimSuffix(fields[1], "Change")+"Changed"])
 			}()
 		case "sessions":
+			// a session the tunnel refuses (past its bound, with every
+			// session live) fails its call, and is closed and counted
+			refusedCount := 0
 			for range count {
 				s, err := dial()
 				if err != nil {
 					answer("error session %s", err)
 					break
 				}
-				sessions = append(sessions, s)
 				if err := call(s, "GetTunnelStarted"); err != nil {
-					answer("error session call %s", err)
-					break
+					s.close()
+					refusedCount += 1
+					continue
 				}
+				sessions = append(sessions, s)
 			}
-			answer("opened %d", len(sessions))
+			answer("opened %d refused %d", len(sessions), refusedCount)
 		case "close-sessions":
 			for _, s := range sessions {
 				s.close()
@@ -592,36 +597,41 @@ func TestMemoryBoundScratchDeviceRpcNotificationsIos(t *testing.T) {
 	}
 }
 
-// The sessions an app needs at once: its one remote's, and the one that
-// replaces it while the keepalive (30 s) has yet to reap the old.
-const scratchDeviceRpcSessionBound = 2
+// The sessions the tunnel serves at once (deviceRpcSettings.MaxSessionCount
+// at its 32 MiB): the app's one remote's and the one that replaces it while
+// the old goes silent, or a few remotes at once.
+const scratchDeviceRpcSessionBound = 4
 
 // The sessions the app opens: one costs the tunnel its rpc state and the
-// goroutines that serve it, and the tunnel accepts every session it is asked
-// for, so 16 sessions held open (an app that reconnects while its old
-// sessions wait for the keepalive to reap them) hold 16 times that. Bounded,
-// the tunnel would hold at most scratchDeviceRpcSessionBound sessions' heap
-// and goroutines however many the app opened, and what a session may queue
-// (MuxMaxQueuedBytes each way) would be charged.
+// goroutines that serve it, so 16 sessions held open (an app that reconnects
+// while its old sessions wait for the keepalive to reap them) held 16 times
+// that while the tunnel accepted every session it was asked for. Bounded
+// (deviceRpcSettings.MaxSessionCount), the tunnel holds at most
+// scratchDeviceRpcSessionBound sessions' heap and goroutines however many the
+// app opened: the app's sessions here stay live, so those past the bound are
+// refused. What a session may queue (MuxMaxQueuedBytes each way, within the
+// device's MuxDeviceMaxQueuedBytes) would be charged.
 func TestMemoryBoundScratchDeviceRpcSessionsIos(t *testing.T) {
-	scratchDeviceSkipUnbounded(t, "rpc sessions, 10 runs: a session allocates 127 to 144 KiB and keeps 52 to 68 KiB and 6 "+
-		"goroutines; 16 sessions keep 856 to 862 KiB and 96 goroutines, with no cap on sessions; a "+
-		"session may queue 8 MiB (MuxMaxQueuedBytes each way); charged 0")
+	scratchDeviceSkipUnbounded(t, "rpc sessions, 5 runs: a session allocates 126 to 128 KiB and keeps 52 to 53 KiB and 6 goroutines; "+
+		"16 live sessions opened one after another keep 173 to 174 KiB and 18 goroutines more than before them, 3 "+
+		"served beside the app's first and 13 refused at the bound of 4 (it was 856 to 862 KiB and 96 goroutines "+
+		"with no bound); the sessions of the 32-MiB device queue at most "+
+		"4 MiB each way together (MuxDeviceMaxQueuedBytes), one session up to all of it, 8 MiB; charged 0")
 	if scratchDeviceInFreshProcess(t) {
 		return
 	}
 	_, app := scratchDeviceRpcTunnel(t)
 	const sessionCount = 16
-	app.do("sessions 1", "^opened 1$")
+	app.do("sessions 1", "^opened 1 refused 0$")
 	app.do("close-sessions", "^closed$")
 	beforeProfile := scratchDeviceReadAllocProfile()
 	before := scratchDeviceSettledRuntime()
 	beforeGoroutines := scratchDeviceRpcGoroutines()
-	app.do("sessions 1", "^opened 1$")
+	app.do("sessions 1", "^opened 1 refused 0$")
 	one := scratchDeviceSettledRuntime()
 	oneGoroutines := scratchDeviceRpcGoroutines() - beforeGoroutines
 	oneProfile := scratchDeviceReadAllocProfile()
-	app.do(fmt.Sprintf("sessions %d", sessionCount-1), fmt.Sprintf("^opened %d$", sessionCount))
+	opened := app.do(fmt.Sprintf("sessions %d", sessionCount-1), "^opened [0-9]+ refused [0-9]+$")
 	all := scratchDeviceSettledRuntime()
 	allGoroutines := scratchDeviceRpcGoroutines() - beforeGoroutines
 	allProfile := scratchDeviceReadAllocProfile()
@@ -635,8 +645,8 @@ func TestMemoryBoundScratchDeviceRpcSessionsIos(t *testing.T) {
 		int64(one.heapLiveByteCount)-int64(before.heapLiveByteCount),
 		int64(one.stackByteCount)-int64(before.stackByteCount), oneGoroutines,
 		scratchDeviceTopCallSites(oneSites, 12))
-	t.Logf("%d sessions: %s in use, stacks %+d, %d goroutines",
-		sessionCount, scratchDeviceKib(float64(allInUse)),
+	t.Logf("%d sessions (%s): %s in use, stacks %+d, %d goroutines",
+		sessionCount, opened, scratchDeviceKib(float64(allInUse)),
 		int64(all.stackByteCount)-int64(before.stackByteCount), allGoroutines)
 	app.do("close-sessions", "^closed$")
 
