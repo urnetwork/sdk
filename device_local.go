@@ -717,10 +717,10 @@ func (self *DeviceLocalSettings) SetDnsResolverVerifyMinIntervalMillis(millis in
 //
 // What gobind does drop is a handful of individual fields — the embedded
 // connect.ClientSettings, GeneratorFunc (a func value),
-// MultiClientIdentityStore (a foreign interface) and the time.Duration
-// tunables. Those carry their own field-level markers below. The durations
+// MultiClientIdentityStore (a foreign interface), the internal memory
+// budgets and the time.Duration tunables. Those carry their own field-level markers below. The durations
 // are reachable through the *Millis accessor pairs at the end of this file,
-// so an app can set them; the other three are Go-construction only.
+// so an app can set them. The rest are Go-construction only.
 //
 // The c abi carries the settings as json (urnet_default_device_local_settings
 // and urnet_new_device_local). The json form is every field below but the ones
@@ -797,7 +797,7 @@ type DeviceLocalSettings struct {
 	// Non-positive: dials reserve nothing. Off by default; the iOS defaults
 	// set it (applyIosDeviceLocalSettings). Go-only for now.
 	//gomobile:noexport Go-only dial ledger size.
-	DialMemoryByteCount int64 `json:"-"`
+	DialMemoryByteCount deviceMemoryByteCount `json:"-"`
 	// The Go runtime's own memory, which no ledger holds: span slack,
 	// metadata and goroutine stacks. With RuntimeSoftLimitByteCount the ledger
 	// and the reserve together fit the soft limit: the reserve takes the gap
@@ -808,13 +808,13 @@ type DeviceLocalSettings struct {
 	// shares. Non-positive: no reserve. Off by default; the iOS defaults set
 	// it (applyIosDeviceLocalSettings). Go-only for now.
 	//gomobile:noexport Go-only runtime reserve.
-	RuntimeReserveByteCount int64 `json:"-"`
+	RuntimeReserveByteCount deviceMemoryByteCount `json:"-"`
 	// The Go soft memory limit the host runs the device under (SetMemoryLimit),
 	// which the runtime reserve is counted against. Non-positive: none, and
 	// the whole reserve comes out of the target. The iOS defaults set the
 	// packet tunnel's (applyIosDeviceLocalSettings). Go-only for now.
 	//gomobile:noexport Go-only runtime soft limit.
-	RuntimeSoftLimitByteCount int64 `json:"-"`
+	RuntimeSoftLimitByteCount deviceMemoryByteCount `json:"-"`
 	// The memory brake (memory_brake.go), a backstop on the process's
 	// footprint: past a threshold the transfer root shrinks until the
 	// footprint falls again. Off by default; the iOS defaults engage it
