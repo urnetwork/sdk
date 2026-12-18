@@ -96,19 +96,22 @@ type sidecarTeamSettings struct {
 	UsageDayCount int
 	// The admin events a page asks for when the request names none: 100. The server bounds it.
 	AdminEventPageCount int
+	// An approved DNS host display name, in bytes.
+	MailDnsProviderNameMaxBytes int
 }
 
 // The defaults, a fresh value each call.
 func defaultSidecarTeamSettings() *sidecarTeamSettings {
 	return &sidecarTeamSettings{
-		CallTimeout:             30 * time.Second,
-		ReadTimeout:             30 * time.Second,
-		RefreshInterval:         60 * time.Second,
-		RefreshMinInterval:      2 * time.Second,
-		InviteDefaultExpireDays: 7,
-		MessageMaxByteCount:     512,
-		UsageDayCount:           1,
-		AdminEventPageCount:     100,
+		CallTimeout:                 30 * time.Second,
+		ReadTimeout:                 30 * time.Second,
+		RefreshInterval:             60 * time.Second,
+		RefreshMinInterval:          2 * time.Second,
+		InviteDefaultExpireDays:     7,
+		MessageMaxByteCount:         512,
+		UsageDayCount:               1,
+		AdminEventPageCount:         100,
+		MailDnsProviderNameMaxBytes: 80,
 	}
 }
 

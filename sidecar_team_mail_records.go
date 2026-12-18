@@ -107,7 +107,7 @@ func (self *SidecarTeam) changeMailDomain(expectedId, requestJson string, person
 			return self.answer(&sidecarTeamMailChange{}, changed)
 		}
 		invalid := answer.Domain != request.Domain || (len(answer.Records) == 0) == (answer.ApplyUrl == "") ||
-			len(answer.Provider) > 80 || strings.ContainsAny(answer.Provider, "\r\n\t")
+			len(answer.Provider) > self.settings.MailDnsProviderNameMaxBytes || strings.ContainsAny(answer.Provider, "\r\n\t")
 		if answer.ApplyUrl != "" {
 			link, err := url.Parse(answer.ApplyUrl)
 			invalid = invalid || err != nil || request.Manage != nil || link.Scheme != "https" || link.Hostname() == "" ||
