@@ -1,0 +1,262 @@
+//go:build !ios_extension && !js
+
+package sdk
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// A paired control backend with no connections. Each operation must name
+// the correct network and only a confirmation may change state.
+type testEnclaveBackend struct {
+	sidecarBackend
+	t       *testing.T
+	id      sidecar.Id
+	guest   sidecar.Id
+	member  sidecar.Id
+	changes int
+	preview func() error
+	shape   string
+}
+
+// A fixed synthetic network on the paired backend.
+func (self *testEnclaveBackend) network() string {
+	return "test-lab"
+}
+
+// Exercise the wire shapes directly, including the actual JSON encoding.
+func (self *testEnclaveBackend) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	self.t.Helper()
+	encoded, err := json.Marshal(params)
+	if err != nil {
+		return err
+	}
+	var request struct {
+		Network string                    `json:"network"`
+		Spec    sidecar.EnclaveLaunchSpec `json:"spec"`
+		Review  json.RawMessage           `json:"review"`
+		Remove  bool                      `json:"remove"`
+		Revoke  bool                      `json:"revoke"`
+	}
+	if err := json.Unmarshal(encoded, &request); err != nil {
+		return err
+	}
+	if request.Network != self.network() {
+		self.t.Fatal("incorrect network", method)
+	}
+	effect := method == "enclave.launch" || method == "enclave.change" || method == "mail.indexer_confirm"
+	if effect != confirmed || effect != (request.Review != nil) {
+		self.t.Fatal("wrong confirmation or review", method)
+	}
+	if effect {
+		self.changes++
+	}
+	var answer any
+	switch method {
+	case "enclave.indexer_shape":
+		answer = map[string]string{"indexer_shape": self.shape}
+	case "enclave.list":
+		answer = &sidecarEnclaveList{Cards: []*sidecar.EnclaveSummary{{EnclaveId: self.id, Name: "studio", Role: "indexer"}}}
+	case "enclave.launch_plan":
+		answer = &sidecar.EnclaveLaunchReview{
+			EnclaveId: self.id, MemberId: self.member, Name: request.Spec.Name, Role: request.Spec.Role,
+			Provider: "cathedral", HourNanoUsd: 6_000_000, ReserveNanoUsd: 4_320_000_000, ReserveMonth: true,
+		}
+	case "enclave.launch":
+		answer = &sidecarEnclaveLaunchResult{EnclaveId: self.id.String()}
+	case "enclave.change_plan":
+		answer = &sidecar.EnclaveLifecycleReview{
+			Target: sidecar.EnclaveLifecycleTarget{EnclaveId: self.id, SidecarId: self.guest, Incarnation: 2},
+			Name:   "studio", Remove: request.Remove,
+		}
+	case "mail.indexer_plan":
+		if self.preview != nil {
+			if err := self.preview(); err != nil {
+				return err
+			}
+		}
+		answer = &sidecar.EnclaveMailboxPlan{
+			NetworkId: self.id, MemberId: self.member, MailboxId: self.id, SidecarId: self.guest, Revoke: request.Revoke, DisclosureVersion: 1,
+			Consent: sidecar.EnclaveIndexerConsent{EnclaveId: self.id, Provider: "cathedral"},
+		}
+	case "mail.indexer_confirm", "enclave.change":
+		answer = struct{}{}
+	default:
+		self.t.Fatal("unexpected method", method)
+	}
+	data, err := json.Marshal(answer)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, result)
+}
+
+// A native SDK wrapper over the synthetic paired network.
+func testEnclaveController(t *testing.T) (*SidecarEnclaves, *testEnclaveBackend) {
+	t.Helper()
+	backend := &testEnclaveBackend{t: t, id: sidecar.NewId(), guest: sidecar.NewId(), member: sidecar.NewId()}
+	return newSidecarEnclaves(&sidecarComputeArgs{ctx: t.Context(), remote: backend}), backend
+}
+
+// A missing or unknown daemon answer never presents an app-selected default.
+func TestSidecarEnclavesIndexerShape(t *testing.T) {
+	controller, backend := testEnclaveController(t)
+	for _, shape := range []string{"cpu-1", "cpu-2s", "", "cpu-2"} {
+		backend.shape = shape
+		actual, err := controller.IndexerShape()
+		if shape == "cpu-1" || shape == "cpu-2s" {
+			if err != nil || actual != shape {
+				t.Fatal("wrong verified shape", actual, err)
+			}
+		} else if !errors.Is(err, sidecar.ErrEnclaveIndexerUnavailable) || actual != "" {
+			t.Fatal("unverified room", actual, err)
+		}
+	}
+	if backend.changes != 0 {
+		t.Fatal("a preview performed a launch")
+	}
+}
+
+// An indexer's 30-day quote survives the JSON trip. Neither action can
+// substitute its counterpart and the SDK cannot switch the network.
+func TestSidecarEnclavesJsonRoundTrips(t *testing.T) {
+	controller, backend := testEnclaveController(t)
+	cards, err := controller.List()
+	if err != nil || !strings.Contains(cards, "studio") {
+		t.Fatal(cards, err)
+	}
+	plan, err := controller.LaunchPlan(`{"name":"studio","role":"indexer","shape":"cpu-1"}`)
+	if err != nil || !strings.Contains(plan, "4320000000") {
+		t.Fatal(plan, err)
+	}
+	if _, err := controller.Start(plan); !errors.Is(err, sidecar.ErrEnclaveLaunchChanged) {
+		t.Fatal("start used create review", err)
+	}
+	if _, err := controller.Create(strings.Replace(plan, "test-lab", "other", 1)); !errors.Is(err, sidecar.ErrEnclaveLaunchChanged) {
+		t.Fatal("different network", err)
+	}
+	if _, err := controller.Create(plan); err != nil || backend.changes != 1 {
+		t.Fatal("confirmed create", err)
+	}
+	start, err := controller.LaunchPlan(`{"name":"studio","start_id":"` + backend.id.String() + `"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := controller.Start(start); err != nil || backend.changes != 2 {
+		t.Fatal("confirmed start", err)
+	}
+	stop, err := controller.ChangePlan(backend.id.String(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := controller.Delete(stop); !errors.Is(err, sidecar.ErrEnclaveSettingsConflict) {
+		t.Fatal("stop became removal", err)
+	}
+	if err := controller.Stop(stop); err != nil || backend.changes != 3 {
+		t.Fatal("confirmed stop", err)
+	}
+	removal, err := controller.ChangePlan(backend.id.String(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := controller.Delete(removal); err != nil || backend.changes != 4 {
+		t.Fatal("confirmed removal", err)
+	}
+}
+
+// A grant is the member's act. Neither a missing review, a concurrent
+// different review nor replay of the button can send a confirmation.
+func TestSidecarEnclavesGrantMailboxNeedsConfirmation(t *testing.T) {
+	controller, backend := testEnclaveController(t)
+	requireRefusal := func() {
+		t.Helper()
+		if err := controller.GrantMailbox(true); !errors.Is(err, sidecar.ErrEnclaveSettingsConflict) {
+			t.Fatal("unreviewed grant", err)
+		}
+	}
+	requireRefusal()
+	if _, err := controller.MailboxPlan(true); err != nil {
+		t.Fatal(err)
+	}
+	backend.guest = sidecar.NewId()
+	if _, err := controller.MailboxPlan(true); !errors.Is(err, sidecar.ErrEnclaveSettingsConflict) {
+		t.Fatal("changed reader", err)
+	}
+	requireRefusal()
+	for _, on := range []bool{true, false} {
+		if _, err := controller.MailboxPlan(on); err != nil {
+			t.Fatal(err)
+		}
+		if err := controller.GrantMailbox(on); err != nil {
+			t.Fatal(err)
+		}
+		requireRefusal()
+	}
+	if backend.changes != 2 {
+		t.Fatal("wrong effect count", backend.changes)
+	}
+}
+
+// Missing hosts and canceled owners publish no action.
+func TestSidecarEnclavesNoHost(t *testing.T) {
+	bare := newSidecarEnclaves(&sidecarComputeArgs{})
+	if _, err := bare.List(); !errors.Is(err, ErrSidecarComputeNotBuilt) {
+		t.Fatal("bare controller", err)
+	}
+	controller, backend := testEnclaveController(t)
+	if _, err := controller.LaunchPlan(`{"name":"studio","approval":"yes"}`); !errors.Is(err, sidecar.ErrEnclaveSettingsInvalid) {
+		t.Fatal("unknown launch field", err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	controller.args.ctx = ctx
+	cancel()
+	if _, err := controller.List(); !errors.Is(err, context.Canceled) || backend.changes != 0 {
+		t.Fatal("closed owner", err)
+	}
+}
+
+// A failed replacement preview must leave no earlier confirmation armed.
+func TestSidecarEnclavesGrantMailboxAfterFailedPreview(t *testing.T) {
+	controller, backend := testEnclaveController(t)
+	if _, err := controller.MailboxPlan(true); err != nil {
+		t.Fatal(err)
+	}
+	backend.preview = func() error { return context.Canceled }
+	if _, err := controller.MailboxPlan(true); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	if err := controller.GrantMailbox(true); !errors.Is(err, sidecar.ErrEnclaveSettingsConflict) || backend.changes != 0 {
+		t.Fatal("confirmed a saved plan after a failed preview", backend.changes, err)
+	}
+}
+
+// Simulate a second app sheet opening while the first backend call is in
+// flight. No goroutine scheduling or real provider is needed.
+func TestSidecarEnclavesGrantMailboxOverlappingPreviews(t *testing.T) {
+	controller, backend := testEnclaveController(t)
+	var innerErr error
+	backend.preview = func() error {
+		backend.preview = nil
+		_, innerErr = controller.MailboxPlan(false)
+		return nil
+	}
+	_, outerErr := controller.MailboxPlan(true)
+	if !errors.Is(innerErr, sidecar.ErrEnclaveSettingsConflict) || !errors.Is(outerErr, sidecar.ErrEnclaveSettingsConflict) {
+		t.Fatal("overlapping reviews were not both refused", innerErr, outerErr)
+	}
+	if err := controller.GrantMailbox(false); !errors.Is(err, sidecar.ErrEnclaveSettingsConflict) || backend.changes != 0 {
+		t.Fatal(backend.changes, err)
+	}
+	if _, err := controller.MailboxPlan(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := controller.GrantMailbox(true); err != nil || backend.changes != 1 {
+		t.Fatal(backend.changes, err)
+	}
+}

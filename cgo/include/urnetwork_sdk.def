@@ -1977,14 +1977,23 @@ EXPORTS
 	urnet_sidecar_compute_add_listener
 	urnet_sidecar_compute_auto_renew
 	urnet_sidecar_compute_balance
+	urnet_sidecar_compute_buy_credits
 	urnet_sidecar_compute_charges
 	urnet_sidecar_compute_checkout
+	urnet_sidecar_compute_not_now
 	urnet_sidecar_compute_packs
+	urnet_sidecar_compute_paygo
 	urnet_sidecar_compute_raise_budget
 	urnet_sidecar_compute_redeem
+	urnet_sidecar_compute_request
+	urnet_sidecar_compute_reserve
 	urnet_sidecar_compute_spend
+	urnet_sidecar_compute_storage_estimate
 	urnet_sidecar_compute_store_purchase
+	urnet_sidecar_compute_subscribe
 	urnet_sidecar_compute_terms
+	urnet_sidecar_compute_tiers
+	urnet_sidecar_compute_upsell
 	urnet_sidecar_confirm_forwarding_setup
 	urnet_sidecar_connected_apps
 	urnet_sidecar_connected_apps_add_listener

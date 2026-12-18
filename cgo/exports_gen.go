@@ -32409,21 +32409,6 @@ func urnet_sidecar_compute_add_listener(self C.uint64_t, listener_on_compute_cha
 	return C.uint64_t(newHandle(r0))
 }
 
-//export urnet_sidecar_compute_auto_renew
-func urnet_sidecar_compute_auto_renew(self C.uint64_t, changeJson *C.char, outError **C.char) C.bool {
-	defer cgoGuard("urnet_sidecar_compute_auto_renew")
-	self_, ok := resolveHandle[*sdk.SidecarCompute](uint64(self), "urnet_sidecar_compute_auto_renew")
-	if !ok {
-		return C.bool(false)
-	}
-	err := self_.AutoRenew(goString(changeJson))
-	if err != nil {
-		setErrorOut(outError, err)
-		return C.bool(false)
-	}
-	return C.bool(true)
-}
-
 //export urnet_sidecar_compute_balance
 func urnet_sidecar_compute_balance(self C.uint64_t, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_compute_balance")
@@ -32432,6 +32417,21 @@ func urnet_sidecar_compute_balance(self C.uint64_t, outError **C.char) *C.char {
 		return nil
 	}
 	r0, err := self_.Balance()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_compute_buy_credits
+func urnet_sidecar_compute_buy_credits(self C.uint64_t, usd C.int64_t, method *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_compute_buy_credits")
+	self_, ok := resolveHandle[*sdk.SidecarCompute](uint64(self), "urnet_sidecar_compute_buy_credits")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.BuyCredits(int64(usd), goString(method))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil
@@ -32469,14 +32469,29 @@ func urnet_sidecar_compute_checkout(self C.uint64_t, requestJson *C.char, outErr
 	return cString(string(r0))
 }
 
-//export urnet_sidecar_compute_packs
-func urnet_sidecar_compute_packs(self C.uint64_t, market *C.char, outError **C.char) *C.char {
-	defer cgoGuard("urnet_sidecar_compute_packs")
-	self_, ok := resolveHandle[*sdk.SidecarCompute](uint64(self), "urnet_sidecar_compute_packs")
+//export urnet_sidecar_compute_not_now
+func urnet_sidecar_compute_not_now(self C.uint64_t, action *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_compute_not_now")
+	self_, ok := resolveHandle[*sdk.SidecarCompute](uint64(self), "urnet_sidecar_compute_not_now")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.NotNow(goString(action))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_compute_paygo
+func urnet_sidecar_compute_paygo(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_compute_paygo")
+	self_, ok := resolveHandle[*sdk.SidecarCompute](uint64(self), "urnet_sidecar_compute_paygo")
 	if !ok {
 		return nil
 	}
-	r0, err := self_.Packs(goString(market))
+	r0, err := self_.Paygo()
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil
@@ -32514,6 +32529,36 @@ func urnet_sidecar_compute_redeem(self C.uint64_t, code *C.char, outError **C.ch
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_compute_request
+func urnet_sidecar_compute_request(self C.uint64_t, action *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_compute_request")
+	self_, ok := resolveHandle[*sdk.SidecarCompute](uint64(self), "urnet_sidecar_compute_request")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.Request(goString(action))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_compute_reserve
+func urnet_sidecar_compute_reserve(self C.uint64_t, enclave *C.char, on C.bool, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_compute_reserve")
+	self_, ok := resolveHandle[*sdk.SidecarCompute](uint64(self), "urnet_sidecar_compute_reserve")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Reserve(goString(enclave), bool(on))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_compute_spend
 func urnet_sidecar_compute_spend(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_compute_spend")
@@ -32522,6 +32567,21 @@ func urnet_sidecar_compute_spend(self C.uint64_t, requestJson *C.char, outError 
 		return nil
 	}
 	r0, err := self_.Spend(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_compute_storage_estimate
+func urnet_sidecar_compute_storage_estimate(self C.uint64_t, addedBytes C.int64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_compute_storage_estimate")
+	self_, ok := resolveHandle[*sdk.SidecarCompute](uint64(self), "urnet_sidecar_compute_storage_estimate")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.StorageEstimate(int64(addedBytes))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil
@@ -32552,6 +32612,21 @@ func urnet_sidecar_compute_store_purchase(self C.uint64_t, api C.uint64_t, marke
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_compute_subscribe
+func urnet_sidecar_compute_subscribe(self C.uint64_t, tier *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_compute_subscribe")
+	self_, ok := resolveHandle[*sdk.SidecarCompute](uint64(self), "urnet_sidecar_compute_subscribe")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Subscribe(goString(tier))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_compute_terms
 func urnet_sidecar_compute_terms(self C.uint64_t, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_compute_terms")
@@ -32560,6 +32635,36 @@ func urnet_sidecar_compute_terms(self C.uint64_t, outError **C.char) *C.char {
 		return nil
 	}
 	r0, err := self_.Terms()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_compute_tiers
+func urnet_sidecar_compute_tiers(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_compute_tiers")
+	self_, ok := resolveHandle[*sdk.SidecarCompute](uint64(self), "urnet_sidecar_compute_tiers")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Tiers()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_compute_upsell
+func urnet_sidecar_compute_upsell(self C.uint64_t, action *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_compute_upsell")
+	self_, ok := resolveHandle[*sdk.SidecarCompute](uint64(self), "urnet_sidecar_compute_upsell")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Upsell(goString(action))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil

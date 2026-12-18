@@ -1,15 +1,12 @@
 //go:build !ios_extension && !js
 
-// The native controller for the member's remote harnesses (DESIGN-COMPUTE §7.10 and §15.3, CSURF-M14-01, HARN-M14-09).
-// ListForMember reads the member's other devices from the native core's signed roster
-// (sidecar_remote_harnesses_member.go, off the http leg). List, AddListener's notifications, Attach and Manage are not
-// built: List and the remote backend wait for a daemon method, the notifications for a roster watch, and Attach and
-// Manage for HARN-M14-03's attach.
-
+// The member's native remote harness controller (§7.10 and §15.3).
+// The app owns its current sessions. The daemon backend remains unavailable.
 package sdk
 
 import (
 	"context"
+	"io"
 	"sync"
 	"time"
 )
@@ -22,6 +19,7 @@ type SidecarRemoteHarnesses struct {
 	stateLock sync.Mutex
 	// Set by the owning Sidecar's Close, before its context ends.
 	closed bool
+	links  map[string]io.Closer
 }
 
 // Changes to the list or a harness's state, as JSON.
@@ -50,8 +48,13 @@ func newSidecarRemoteHarnesses(args *sidecarComputeArgs) *SidecarRemoteHarnesses
 // Called by the owning Sidecar's Close: a list read after it answers closed, and one in flight publishes nothing.
 func (self *SidecarRemoteHarnesses) close() {
 	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
 	self.closed = true
+	links := self.links
+	self.links = nil
+	self.stateLock.Unlock()
+	for _, link := range links {
+		link.Close()
+	}
 }
 
 // Whether the owning Sidecar has closed.
@@ -67,34 +70,4 @@ func (self *SidecarRemoteHarnesses) ctx() context.Context {
 		return self.args.ctx
 	}
 	return context.Background()
-}
-
-// Not built: answers ErrSidecarComputeNotBuilt. A native app reads its member's list with ListForMember.
-func (self *SidecarRemoteHarnesses) List() (string, error) {
-	return traceWithReturnError(func() (string, error) {
-		return "", ErrSidecarComputeNotBuilt
-	})
-}
-
-// Change notifications are not built: returns an inert subscription without retaining the listener. A screen reads
-// ListForMember again when it shows.
-func (self *SidecarRemoteHarnesses) AddListener(listener SidecarRemoteHarnessesListener) Sub {
-	sub, _ := traceWithReturn(func() Sub {
-		return newSub(func() {})
-	})
-	return sub
-}
-
-// Attaches to a remote session once the controller is available.
-func (self *SidecarRemoteHarnesses) Attach(harness string, sessionId string) (string, error) {
-	return traceWithReturnError(func() (string, error) {
-		return "", ErrSidecarComputeNotBuilt
-	})
-}
-
-// Opens the management link once the controller is available.
-func (self *SidecarRemoteHarnesses) Manage(harness string) error {
-	return traceWithError(func() error {
-		return ErrSidecarComputeNotBuilt
-	})
 }
