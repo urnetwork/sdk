@@ -1,0 +1,334 @@
+//go:build js && wasm && sidecar_page
+
+// The signed-in web app's views over the enrolled member device. No
+// operation takes a network, repo, device, credential, proof or recipient
+// authority. A quick burner and the extension have no such component.
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"regexp"
+	"strings"
+
+	"github.com/urnetwork/sidecar"
+)
+
+var pageViewFields = map[string][]string{
+	"app_storage":  nil,
+	"app_sessions": {"query"},
+	"app_inboxes":  nil,
+	"app_messages": {"folder", "address", "category", "cursor"},
+	"app_search":   {"query"},
+	"app_read":     {"message"},
+	"app_compose":  {"from", "to", "subject", "text", "confirmed"},
+}
+
+var pageViewRequestId = regexp.MustCompile("^[A-Za-z0-9_-]{1,64}$")
+var errPageView = errors.New("unavailable member view")
+
+func init() {
+	registerPageComponent(&pageComponentRegistration{
+		name: "member_views",
+		operations: func(op string) bool {
+			_, ok := pageViewFields[op]
+			return ok
+		},
+		start: startPageViews,
+	})
+}
+
+type pageViewMail interface {
+	Unread(context.Context) (*sidecar.MailInboxUnread, error)
+	BurnerCategories(context.Context) (map[string]string, error)
+	ListSelected(context.Context, *sidecar.MailInboxSelect, *sidecar.MailListArgs) (*sidecar.MailInboxPage, error)
+	ReadMessage(context.Context, sidecar.MailMessageRef) (*sidecar.MailInboxRead, error)
+	Search(context.Context, *sidecar.MailSearchArgs) (*sidecar.SearchStream, error)
+	SubmitSend(context.Context, *sidecar.MailSendArgs) (*sidecar.MailSendResult, error)
+}
+
+type pageViews struct {
+	member   func(write bool) (sidecar.Id, error)
+	storage  func() *sidecar.SidecarStorageState
+	mail     func() (pageViewMail, error)
+	sessions func(context.Context, sidecar.Id, string) (*sidecar.SessionSizes, error)
+}
+
+func startPageViews(network *pageNetwork) (pageComponent, error) {
+	if network == nil || network.local == nil || network.ephemeral || !network.memberDevice {
+		return nil, errPageView
+	}
+	return &pageViews{
+		member: func(write bool) (sidecar.Id, error) {
+			if err := network.Ready(network.ctx); err != nil {
+				return sidecar.Id{}, err
+			}
+			replica, _, err := network.standingReplica()
+			if err != nil {
+				return sidecar.Id{}, err
+			}
+			own := network.admittedMember(replica.State())
+			if own == nil || (write && own.Row.GetCapabilities() != 0) {
+				return sidecar.Id{}, errPageView
+			}
+			return own.MemberId, nil
+		},
+		storage: network.local.StorageStatus,
+		mail: func() (pageViewMail, error) {
+			return network.local.StartMail()
+		},
+		sessions: func(ctx context.Context, member sidecar.Id, query string) (*sidecar.SessionSizes, error) {
+			storage, err := network.local.SessionStorage()
+			if err != nil {
+				return nil, err
+			}
+			// T9 lists the member's own run headers, never session bodies.
+			view, err := storage.Sizes(ctx, &sidecar.SessionSizesFilter{AgentLabel: query})
+			if err != nil || view == nil {
+				return nil, errPageView
+			}
+			replica, _, err := network.standingReplica()
+			if err != nil {
+				return nil, err
+			}
+			vault, ok := sidecar.NewRecordAuthView(replica.State()).Vault(member)
+			if !ok || vault != view.LogId || !network.recordReadable(vault) {
+				return nil, errPageView
+			}
+			return view, nil
+		},
+	}, nil
+}
+
+// The network owns the underlying components and closes them once.
+func (self *pageViews) Close() {}
+
+type pageViewReply struct {
+	Id   string `json:"id"`
+	Ok   bool   `json:"ok"`
+	Code string `json:"code,omitempty"`
+	View any    `json:"view,omitempty"`
+}
+
+func (self *pageViews) HandleJson(ctx context.Context, raw []byte) []byte {
+	args, valid := parsePageView(raw)
+	reply := &pageViewReply{Id: args["id"], Code: "invalid_request"}
+	if valid {
+		reply.Code = "unavailable"
+		write := args["op"] == "app_compose"
+		member, err := self.member(write)
+		if err == nil && member != (sidecar.Id{}) && ctx.Err() == nil {
+			view, err := self.view(ctx, member, args)
+			if err == nil && ctx.Err() == nil {
+				if current, err := self.member(write); err == nil && current == member {
+					reply.Ok, reply.Code, reply.View = true, "", view
+				}
+			}
+		}
+	}
+	encoded, err := json.Marshal(reply)
+	if err != nil {
+		encoded, _ = json.Marshal(&pageViewReply{Id: reply.Id, Code: "unavailable"})
+	}
+	return encoded
+}
+
+// Match the frame's exact keys again, including case. Reject duplicate
+// members, nested data and trailing objects before invoking a component.
+func parsePageView(raw []byte) (map[string]string, bool) {
+	if len(raw) > 2<<20 {
+		return nil, false
+	}
+	args := map[string]string{}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	if first, err := decoder.Token(); err != nil || first != json.Delim('{') {
+		return nil, false
+	}
+	for decoder.More() {
+		token, err := decoder.Token()
+		key, ok := token.(string)
+		if _, exists := args[key]; !ok || err != nil || exists {
+			return nil, false
+		}
+		value, err := decoder.Token()
+		if err != nil {
+			return nil, false
+		}
+		if key == "confirmed" && value == true {
+			args[key] = "yes"
+			continue
+		}
+		text, ok := value.(string)
+		if !ok || key == "confirmed" || len(text) > 256<<10 || key != "text" && len(text) > 16384 {
+			return nil, false
+		}
+		args[key] = text
+	}
+	if end, err := decoder.Token(); err != nil || end != json.Delim('}') || !pageViewRequestId.MatchString(args["id"]) {
+		return nil, false
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		return nil, false
+	}
+	fields, ok := pageViewFields[args["op"]]
+	if !ok {
+		return args, false
+	}
+	allowed := map[string]bool{"id": true, "op": true}
+	for _, field := range fields {
+		allowed[field] = true
+	}
+	for key := range args {
+		if !allowed[key] {
+			return args, false
+		}
+	}
+	return args, true
+}
+
+func (self *pageViews) view(ctx context.Context, member sidecar.Id, args map[string]string) (any, error) {
+	switch args["op"] {
+	case "app_storage":
+		status := self.storage()
+		if status == nil {
+			return nil, errPageView
+		}
+		// Account names and the holder's identity stay at the key origin.
+		return map[string]any{"mode": status.Mode, "stored": status.StoreBytes, "cached": status.CacheBytes,
+			"queued": status.Queued, "reachable": status.HolderReachable, "local": status.HolderThis,
+			"full": status.Full, "clearable": status.Clearable, "backup": status.Backup, "migration": status.Migration,
+			"migrations": status.Migrations, "migration_bytes": status.MigrationBytes}, nil
+	case "app_sessions":
+		result, err := self.sessions(ctx, member, args["query"])
+		if err != nil || result == nil {
+			return nil, errPageView
+		}
+		return map[string]any{"runs": result.Runs}, nil
+	}
+	mail, err := self.mail()
+	if err != nil || mail == nil {
+		return nil, errPageView
+	}
+	switch args["op"] {
+	case "app_inboxes":
+		counts, err := mail.Unread(ctx)
+		if err != nil || counts == nil {
+			return nil, errPageView
+		}
+		categories, err := mail.BurnerCategories(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"addresses": counts.Addresses, "burners": counts.Burners,
+			"categories": categories, "unread": counts.Inboxes, "complete": counts.Complete}, nil
+	case "app_messages":
+		return pageMessages(ctx, mail, args)
+	case "app_read":
+		ref, err := sidecar.ParseMailMessageRef(args["message"])
+		if err != nil {
+			return nil, err
+		}
+		message, err := mail.ReadMessage(ctx, ref)
+		if err != nil || message == nil {
+			return nil, errPageView
+		}
+		return map[string]any{"id": message.Id, "subject": message.Subject, "from": message.From, "text": message.Text,
+			"address": message.Address, "time": message.TimeMillis, "tls": message.TlsStatement}, nil
+	case "app_search":
+		return pageSearch(ctx, mail, strings.TrimSpace(args["query"]))
+	case "app_compose":
+		if args["confirmed"] != "yes" || args["from"] == "" || args["to"] == "" ||
+			strings.ContainsAny(args["from"]+args["to"]+args["subject"], "\r\n") ||
+			strings.TrimSpace(args["text"]) == "" {
+			return nil, errPageView
+		}
+		// A single recipient. The existing mail gate determines whether the
+		// operation needs an approval. No decision or proof is accepted here.
+		result, err := mail.SubmitSend(ctx, &sidecar.MailSendArgs{From: args["from"],
+			To: []string{args["to"]}, Subject: args["subject"], Text: args["text"]})
+		if err != nil || result == nil || len(result.Recipients) != 1 || result.Recipients[0] == nil {
+			return nil, errPageView
+		}
+		return map[string]any{"outcome": result.Recipients[0].Outcome}, nil
+	}
+	return nil, errPageView
+}
+
+func pageMessages(ctx context.Context, mail pageViewMail, args map[string]string) (any, error) {
+	folder, err := sidecar.ParseMailFolder(args["folder"], "")
+	if err != nil {
+		return nil, err
+	}
+	list := &sidecar.MailListArgs{Folder: folder, Limit: 40}
+	if after := args["cursor"]; after != "" {
+		list.After, err = sidecar.ParseMailListCursor(after)
+		if err != nil {
+			return nil, err
+		}
+	}
+	selectMail := &sidecar.MailInboxSelect{}
+	address, category := args["address"], args["category"]
+	switch {
+	case address != "" && category != "":
+		return nil, errPageView
+	case address != "":
+		selectMail.Addresses = []string{address}
+	case category != "":
+		categories, err := mail.BurnerCategories(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for label, group := range categories {
+			if group == category && label != category {
+				selectMail.BurnerLabels = append(selectMail.BurnerLabels, label)
+			}
+		}
+		selectMail.BurnerLabels = append(selectMail.BurnerLabels, category)
+	case folder == sidecar.MailFolderInbox:
+		selectMail.Inboxes = true
+	}
+	page, err := mail.ListSelected(ctx, selectMail, list)
+	if err != nil || page == nil {
+		return nil, errPageView
+	}
+	rows := []map[string]any{}
+	for _, message := range page.Messages {
+		if message != nil {
+			rows = append(rows, map[string]any{"id": message.Id, "from": message.From, "subject": message.Subject,
+				"snippet": message.Snippet, "seen": message.Seen, "time": message.TimeMillis, "category": message.CategoryLabel})
+		}
+	}
+	return map[string]any{"messages": rows, "cursor": page.NextCursor, "unreadable": page.Unreadable}, nil
+}
+
+// Search the member's local index only. Do not open any message to fill a
+// search row. Reopening takes an explicit app_read and rechecks admission.
+func pageSearch(ctx context.Context, mail pageViewMail, text string) (any, error) {
+	if text == "" {
+		return nil, errPageView
+	}
+	stream, err := mail.Search(ctx, &sidecar.MailSearchArgs{Text: text, PageSize: 40})
+	if err != nil || stream == nil {
+		return nil, errPageView
+	}
+	defer stream.Close()
+	page, progress, done, err := stream.Next()
+	if err != nil {
+		return nil, err
+	}
+	rows := []map[string]any{}
+	for _, hit := range page {
+		if hit.Withheld || hit.DocKind != int(sidecar.IndexDocMail) {
+			continue
+		}
+		month, id, ok := sidecar.ParseMailMessagePath(hit.Path)
+		if ok {
+			ref := sidecar.MailMessageRef{Month: month, Id: id}
+			rows = append(rows, map[string]any{"id": ref.String(), "snippet": hit.Snippet})
+		}
+	}
+	return map[string]any{"messages": rows, "incomplete": !done || progress.Uncovered > 0}, nil
+}
