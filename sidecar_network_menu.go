@@ -94,7 +94,7 @@ type networkMenuListeners struct{ *SidecarListeners }
 
 // Subscribe to list changes for this opening.
 func (self *networkMenuListeners) addChangeCallback(changed func()) Sub {
-	sub, _ := self.AddListener(networkMenuListenersChanged(changed))
+	sub, _ := self.addListener(sidecarListenersWatch{SidecarListenersListener: networkMenuListenersChanged(changed)})
 	return sub
 }
 

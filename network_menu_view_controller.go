@@ -403,10 +403,8 @@ type NetworkMenuChangeListener interface {
 
 // What the menu reads of sidecar's listeners (DESIGN-COMPUTE §15.3's
 // SidecarListeners): List's JSON (networkMenuListenersJson), the live ask, and
-// its changes, never its acts. Sidecar's SidecarListeners fills it once List,
-// Refresh and AddListener are built (M13a), and
-// OpenNetworkMenuViewControllerWithSidecar then sets it from the Sidecar
-// beside its Programs section. Until then none is set.
+// its changes, never its acts. Only the app asks for private entries or
+// the publication disclosure. The tray opens the review in the app.
 type networkMenuListenersSource interface {
 	// every device's entries, as networkMenuListenersJson
 	List(optionsJson string) (string, error)

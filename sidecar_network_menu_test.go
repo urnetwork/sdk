@@ -284,3 +284,77 @@ func TestNetworkMenuPairedDevicesControls(t *testing.T) {
 		t.Fatal("pairing on network storage")
 	}
 }
+
+// The tray cannot present or acknowledge a disclosure. Watching the list
+// must leave the first prompt for the app that can actually show it.
+func TestNetworkMenuLeavesDisclosureForTheApp(t *testing.T) {
+	world := newTestingListenersWorld(t, testingListenersVerdict(2, 0))
+	listeners := world.wrapper()
+	menu := &networkMenuListeners{SidecarListeners: listeners}
+	watch := menu.addChangeCallback(func() {})
+	if watch == nil {
+		t.Fatal("no menu subscription")
+	}
+	defer watch.Close()
+	prompted := func() bool {
+		listeners.stateLock.Lock()
+		defer listeners.stateLock.Unlock()
+		return listeners.startPrompted
+	}()
+	if prompted {
+		t.Fatal("the menu spent the app's disclosure prompt")
+	}
+	app := newTestingListenersListener()
+	sub, err := listeners.AddListener(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sub.Close()
+	if request := app.expectRequest(t); request["disclosureId"] != sidecar.ListenersDisclosureId || request["disclosureVersion"] != 2.0 {
+		t.Fatalf("app received the wrong disclosure: %v", request)
+	}
+}
+
+// Cursor creation and subsequent polls must use the same published view.
+// The app's private rows and disclosure requests have no place in the tray.
+func TestNetworkMenuWatchesOnlyPublishedListeners(t *testing.T) {
+	daemon := newTestingListenersDaemon(nil)
+	daemon.handle = func(ctx context.Context, method string, data json.RawMessage, confirmed bool) (any, error) {
+		if method != sidecarControlMethodListenersWatch || confirmed {
+			return nil, context.Canceled
+		}
+		var params sidecarControlListenersWatchParams
+		if err := json.Unmarshal(data, &params); err != nil {
+			return nil, err
+		}
+		switch params.Cursor {
+		case "":
+			return &sidecarControlListenersWatchReply{Cursor: "first"}, nil
+		case "first":
+			return &sidecarControlListenersWatchReply{Cursor: "second", Changed: true}, nil
+		default:
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+	}
+	listeners := newSidecarListeners(&sidecarComputeArgs{ctx: t.Context(), remote: daemon})
+	menu := &networkMenuListeners{SidecarListeners: listeners}
+	changed := make(chan struct{}, 1)
+	watch := menu.addChangeCallback(func() { changed <- struct{}{} })
+	if watch == nil {
+		t.Fatal("no menu subscription")
+	}
+	defer watch.Close()
+	select {
+	case <-changed:
+	case <-time.After(testListenersWait):
+		t.Fatal("the menu missed a published change")
+	}
+	for _, call := range daemon.taken() {
+		var params sidecarControlListenersWatchParams
+		if call.method != sidecarControlMethodListenersWatch || call.confirmed ||
+			json.Unmarshal(call.params, &params) != nil || params.IncludeOwnView {
+			t.Fatalf("unexpected menu call: %s %s", call.method, call.params)
+		}
+	}
+}

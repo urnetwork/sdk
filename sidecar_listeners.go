@@ -220,6 +220,13 @@ type sidecarControlListenersWatchReply struct {
 	Changed bool   `json:"changed"`
 }
 
+// Only the app can show private entries and receive disclosure requests.
+// The menu watches the published list without spending the app's prompt.
+type sidecarListenersWatch struct {
+	SidecarListenersListener
+	app bool
+}
+
 // The network's listeners for the apps, each ip:port (description). Made once per Sidecar, at Listeners()'s first call;
 // safe for concurrent use.
 type SidecarListeners struct {
@@ -231,7 +238,7 @@ type SidecarListeners struct {
 
 	stateLock sync.Mutex
 	// the listeners added and not closed, by their sequence
-	listeners   map[uint64]SidecarListenersListener
+	listeners   map[uint64]sidecarListenersWatch
 	listenerSeq uint64
 	// the first-start request was asked for this run
 	startPrompted bool
@@ -246,7 +253,7 @@ func newSidecarListeners(args *sidecarComputeArgs) *SidecarListeners {
 	return &SidecarListeners{
 		args:      args,
 		settings:  defaultSidecarListenersSettings(),
-		listeners: map[uint64]SidecarListenersListener{},
+		listeners: map[uint64]sidecarListenersWatch{},
 	}
 }
 
@@ -402,7 +409,7 @@ func (self *SidecarListeners) Refresh(sidecarId string) error {
 		}
 		if sidecarId == "" {
 			// the section's opening: listeners:publish's request at its first open
-			self.prompt(sidecar.ListenersPromptOpen, self.listenersNow())
+			self.prompt(sidecar.ListenersPromptOpen, self.listenersNow(true))
 		}
 		return nil
 	})
@@ -528,7 +535,14 @@ func (self *SidecarListeners) Confirm() error {
 
 // Adds listener (the file's AddListener row); the Sub removes it.
 func (self *SidecarListeners) AddListener(listener SidecarListenersListener) (Sub, error) {
+	return self.addListener(sidecarListenersWatch{SidecarListenersListener: listener, app: true})
+}
+
+// Subscribe before the first read. The same view must select the initial
+// cursor and every subsequent poll, including after reconnecting.
+func (self *SidecarListeners) addListener(watch sidecarListenersWatch) (Sub, error) {
 	return traceWithReturnError(func() (Sub, error) {
+		listener := watch.SidecarListenersListener
 		if listener == nil {
 			return nil, errSidecarListenersRequest
 		}
@@ -551,21 +565,23 @@ func (self *SidecarListeners) AddListener(listener SidecarListenersListener) (Su
 			// the daemon is asked first, so one that holds no listeners answers its error here rather than a listener
 			// that never hears; its first answer is the cursor alone
 			first := &sidecarControlListenersWatchReply{}
-			params := &sidecarControlListenersWatchParams{Network: sidecarSupportNetwork(remote), IncludeOwnView: true}
+			params := &sidecarControlListenersWatchParams{Network: sidecarSupportNetwork(remote), IncludeOwnView: watch.app}
 			if err := remote.call(self.ctx(), sidecarControlMethodListenersWatch, params, false, first); err != nil {
 				return nil, err
 			}
 			ctx, cancel := context.WithCancel(self.ctx())
-			go connect.HandleError(func() { self.watchRemote(ctx, remote, first.Cursor, listener) })
+			go connect.HandleError(func() { self.watchRemote(ctx, remote, first.Cursor, watch) })
 			stop = cancel
 		}
 		listenerId, first := func() (uint64, bool) {
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()
 			self.listenerSeq += 1
-			self.listeners[self.listenerSeq] = listener
-			first := !self.startPrompted
-			self.startPrompted = true
+			self.listeners[self.listenerSeq] = watch
+			first := watch.app && !self.startPrompted
+			if first {
+				self.startPrompted = true
+			}
 			return self.listenerSeq, first
 		}()
 		if first {
@@ -583,20 +599,22 @@ func (self *SidecarListeners) AddListener(listener SidecarListenersListener) (Su
 	})
 }
 
-// The listeners added and not closed.
-func (self *SidecarListeners) listenersNow() []SidecarListenersListener {
+// Return active listeners, excluding the tray for disclosure requests.
+func (self *SidecarListeners) listenersNow(appOnly bool) []SidecarListenersListener {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	listeners := make([]SidecarListenersListener, 0, len(self.listeners))
-	for _, listener := range self.listeners {
-		listeners = append(listeners, listener)
+	for _, watch := range self.listeners {
+		if !appOnly || watch.app {
+			listeners = append(listeners, watch.SidecarListenersListener)
+		}
 	}
 	return listeners
 }
 
 // Tells every listener a list changed, on a goroutine of its own.
 func (self *SidecarListeners) tellChanged() {
-	listeners := self.listenersNow()
+	listeners := self.listenersNow(false)
 	if len(listeners) == 0 {
 		return
 	}
@@ -648,7 +666,7 @@ func (self *SidecarListeners) promptJson(moment sidecar.ListenersPromptMoment) (
 // Long-polls listeners.watch from cursor on a session of its own until ctx ends, telling listener once at each answer
 // that moved (the file's AddListener row), and calling again after a failure once its wait passes, as agents.watch's
 // listener does. The daemon answers at once only at a change, so the loop calls no faster than the lists change.
-func (self *SidecarListeners) watchRemote(ctx context.Context, remote sidecarBackend, cursor string, listener SidecarListenersListener) {
+func (self *SidecarListeners) watchRemote(ctx context.Context, remote sidecarBackend, cursor string, watch sidecarListenersWatch) {
 	var channel sidecarControlChannel
 	defer func() {
 		if channel != nil {
@@ -674,7 +692,7 @@ func (self *SidecarListeners) watchRemote(ctx context.Context, remote sidecarBac
 		}
 		callCtx, cancel := context.WithTimeout(ctx, self.settings.WatchCallTimeout)
 		reply := &sidecarControlListenersWatchReply{}
-		params := &sidecarControlListenersWatchParams{Network: sidecarSupportNetwork(remote), IncludeOwnView: true, Cursor: cursor}
+		params := &sidecarControlListenersWatchParams{Network: sidecarSupportNetwork(remote), IncludeOwnView: watch.app, Cursor: cursor}
 		var err error
 		if !ownSession {
 			err = remote.call(callCtx, sidecarControlMethodListenersWatch, params, false, reply)
@@ -705,7 +723,7 @@ func (self *SidecarListeners) watchRemote(ctx context.Context, remote sidecarBac
 			cursor = reply.Cursor
 		}
 		if reply.Changed && ctx.Err() == nil {
-			listener.OnListenersChanged()
+			watch.OnListenersChanged()
 		}
 	}
 }

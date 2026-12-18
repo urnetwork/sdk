@@ -560,7 +560,8 @@ func (self *sidecarStorageState) pairingControls(nowMillis int64) *sidecarStorag
 		case sidecar.IslandPairingConfirming:
 			if controls.Open && !pair.Confirmed {
 				digits := strings.Join(strings.Fields(pair.Number), "")
-				if len(digits) == 60 && strings.Trim(digits, "0123456789") == "" && sidecar.FormatSafetyNumber(digits) == pair.Number {
+				// The core leaves a wrong-length input unchanged.
+				if digits != pair.Number && strings.Trim(digits, "0123456789") == "" && sidecar.FormatSafetyNumber(digits) == pair.Number {
 					controls.Actions[id] = "compare"
 				}
 			}
