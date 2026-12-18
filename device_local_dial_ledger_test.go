@@ -166,16 +166,20 @@ func TestDeviceLocalApiAnswersReadIntoTheDevicesConnectLedger(t *testing.T) {
 	if got := device.MemoryUsed().DialLedgerResponseBodyOverflowByteCount; got < int64(len(answer))-dialLedgerTestMib {
 		t.Fatalf("the memory usage reports %d read past the ledger, want at least %d", got, int64(len(answer))-dialLedgerTestMib)
 	}
-	// an answer of the whole ledger with a Content-Length reserves only the
-	// answers' half of it, and the other half is counted, so the device's
-	// dials keep room while it is read
+	// an answer of the whole ledger with a Content-Length reserves only what
+	// the answers' half of it has room for beside its request's own charge
+	// (connect ApiRequestMemoryByteCount, of which the answer's first
+	// ApiRequestAnswerByteCount is its part), and the rest is counted, so the
+	// device's dials keep room while it is read
 	overflowByteCount := device.MemoryUsed().DialLedgerResponseBodyOverflowByteCount
 	read, err = connect.HttpGetWithStrategyRaw(ctx, device.clientStrategy, server.URL+"/synthetic-sized-answer", "")
 	if err != nil || !bytes.Equal(read, sizedAnswer) {
 		t.Fatalf("the sized answer read %d bytes, %v; want the %d sent", len(read), err, len(sizedAnswer))
 	}
-	if got := device.MemoryUsed().DialLedgerResponseBodyOverflowByteCount - overflowByteCount; got != dialLedgerTestMib/2 {
-		t.Fatalf("the 1-MiB answer counted %d past its share of the 1-MiB ledger, want the half it could not reserve %d", got, dialLedgerTestMib/2)
+	strategySettings := connect.DefaultClientStrategySettings()
+	readByteCount := int64(dialLedgerTestMib/2 - strategySettings.ApiRequestMemoryByteCount + strategySettings.ApiRequestAnswerByteCount)
+	if got := device.MemoryUsed().DialLedgerResponseBodyOverflowByteCount - overflowByteCount; got != dialLedgerTestMib-readByteCount {
+		t.Fatalf("the 1-MiB answer counted %d past its share of the 1-MiB ledger, want the %d it could not reserve beside its request", got, dialLedgerTestMib-readByteCount)
 	}
 
 	device.Close()
