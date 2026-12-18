@@ -34063,6 +34063,51 @@ func urnet_sidecar_mail_book_entry(self C.uint64_t, entryId *C.char, outError **
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_mail_book_fill_categories
+func urnet_sidecar_mail_book_fill_categories(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_book_fill_categories")
+	self_, ok := resolveHandle[*sdk.SidecarMailBook](uint64(self), "urnet_sidecar_mail_book_fill_categories")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.FillCategories(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_mail_book_fill_credential
+func urnet_sidecar_mail_book_fill_credential(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_book_fill_credential")
+	self_, ok := resolveHandle[*sdk.SidecarMailBook](uint64(self), "urnet_sidecar_mail_book_fill_credential")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.FillCredential(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_mail_book_fill_logins
+func urnet_sidecar_mail_book_fill_logins(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_book_fill_logins")
+	self_, ok := resolveHandle[*sdk.SidecarMailBook](uint64(self), "urnet_sidecar_mail_book_fill_logins")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.FillLogins(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_mail_book_generate_password
 func urnet_sidecar_mail_book_generate_password(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_mail_book_generate_password")
@@ -35366,6 +35411,20 @@ func urnet_sidecar_storage_bar(self C.uint64_t) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_storage_can_set_up_mail_store
+func urnet_sidecar_storage_can_set_up_mail_store(self C.uint64_t, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_storage_can_set_up_mail_store")
+	self_, ok := resolveHandle[*sdk.SidecarStorage](uint64(self), "urnet_sidecar_storage_can_set_up_mail_store")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.CanSetUpMailStore(callback_)
+}
+
 //export urnet_sidecar_storage_export
 func urnet_sidecar_storage_export(self C.uint64_t, dir *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_sidecar_storage_export")
@@ -35378,6 +35437,20 @@ func urnet_sidecar_storage_export(self C.uint64_t, dir *C.char, callback_result 
 		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.Export(goString(dir), callback_)
+}
+
+//export urnet_sidecar_storage_get_mail_store_receiver
+func urnet_sidecar_storage_get_mail_store_receiver(self C.uint64_t, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_storage_get_mail_store_receiver")
+	self_, ok := resolveHandle[*sdk.SidecarStorage](uint64(self), "urnet_sidecar_storage_get_mail_store_receiver")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.GetMailStoreReceiver(callback_)
 }
 
 //export urnet_sidecar_storage_import
@@ -35472,6 +35545,20 @@ func urnet_sidecar_storage_set_cap(self C.uint64_t, byteCount C.int64_t, callbac
 		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.SetCap(int64(byteCount), callback_)
+}
+
+//export urnet_sidecar_storage_set_mail_store_receiver
+func urnet_sidecar_storage_set_mail_store_receiver(self C.uint64_t, expected *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_storage_set_mail_store_receiver")
+	self_, ok := resolveHandle[*sdk.SidecarStorage](uint64(self), "urnet_sidecar_storage_set_mail_store_receiver")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.SetMailStoreReceiver(goId(expected, "urnet_sidecar_storage_set_mail_store_receiver"), callback_)
 }
 
 //export urnet_sidecar_storage_set_store_indexer

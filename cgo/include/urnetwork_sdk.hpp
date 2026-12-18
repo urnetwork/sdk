@@ -39501,6 +39501,9 @@ public:
 	std::string deleteAddress(const std::string& request_json) const;
 	std::string deleteEntry(const std::string& entry_id) const;
 	std::string entry(const std::string& entry_id) const;
+	std::string fillCategories(const std::string& request_json) const;
+	std::string fillCredential(const std::string& request_json) const;
+	std::string fillLogins(const std::string& request_json) const;
 	std::string generatePassword(const std::string& request_json) const;
 	std::string getPasskeyAssertion(const std::string& request_json) const;
 	std::string pauseCategory(const std::string& request_json) const;
@@ -39679,7 +39682,9 @@ public:
 	Sub addBarListener(SidecarStorageBarListener listener) const;
 	Sub addListener(SidecarStorageListener listener) const;
 	std::string bar() const;
+	void canSetUpMailStore(SidecarResultCallback callback) const;
 	void export_(const std::string& dir, SidecarResultCallback callback) const;
+	void getMailStoreReceiver(SidecarResultCallback callback) const;
 	void import(const std::string& dir, SidecarResultCallback callback) const;
 	SidecarMigrations migrations() const;
 	SidecarPairings pairings() const;
@@ -39687,6 +39692,7 @@ public:
 	void setBackup(bool enabled, SidecarResultCallback callback) const;
 	void setCacheCap(int64_t byte_count, SidecarResultCallback callback) const;
 	void setCap(int64_t byte_count, SidecarResultCallback callback) const;
+	void setMailStoreReceiver(const std::string& expected, SidecarResultCallback callback) const;
 	void setStoreIndexer(const std::string& sidecar_id, const std::string& enclave_id, SidecarResultCallback callback) const;
 	std::string state() const;
 	void status(SidecarStorageStatusCallback callback) const;
@@ -61360,6 +61366,30 @@ inline std::string SidecarMailBook::entry(const std::string& entry_id) const {
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarMailBook::fillCategories(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_mail_book_fill_categories(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarMailBook::fillCredential(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_mail_book_fill_credential(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarMailBook::fillLogins(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_mail_book_fill_logins(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarMailBook::generatePassword(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_mail_book_generate_password(handle(), request_json.c_str(), &err_c);
@@ -62023,9 +62053,17 @@ inline std::string SidecarStorage::bar() const {
 	char* r_c = urnet_sidecar_storage_bar(handle());
 	return detail::takeString(r_c);
 }
+inline void SidecarStorage::canSetUpMailStore(SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_storage_can_set_up_mail_store(handle(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
 inline void SidecarStorage::export_(const std::string& dir, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_storage_export(handle(), dir.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void SidecarStorage::getMailStoreReceiver(SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_storage_get_mail_store_receiver(handle(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
 inline void SidecarStorage::import(const std::string& dir, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
@@ -62053,6 +62091,10 @@ inline void SidecarStorage::setCacheCap(int64_t byte_count, SidecarResultCallbac
 inline void SidecarStorage::setCap(int64_t byte_count, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_storage_set_cap(handle(), byte_count, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void SidecarStorage::setMailStoreReceiver(const std::string& expected, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_storage_set_mail_store_receiver(handle(), expected.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
 inline void SidecarStorage::setStoreIndexer(const std::string& sidecar_id, const std::string& enclave_id, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;

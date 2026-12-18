@@ -2166,6 +2166,9 @@ module URnetwork
       attach_function :urnet_sidecar_mail_book_delete_address, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_book_delete_entry, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_book_entry, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_mail_book_fill_categories, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_mail_book_fill_credential, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_mail_book_fill_logins, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_book_generate_password, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_book_get_passkey_assertion, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_book_pause_category, [:uint64, :string, :pointer], :pointer, blocking: true
@@ -2254,7 +2257,9 @@ module URnetwork
       attach_function :urnet_sidecar_storage_add_bar_listener, [:uint64, :urnet_sidecar_storage_bar_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_storage_add_listener, [:uint64, :urnet_sidecar_storage_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_storage_bar, [:uint64], :pointer, blocking: true
+      attach_function :urnet_sidecar_storage_can_set_up_mail_store, [:uint64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_export, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_storage_get_mail_store_receiver, [:uint64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_import, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_migrations, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_storage_pairings, [:uint64], :uint64, blocking: true
@@ -2262,6 +2267,7 @@ module URnetwork
       attach_function :urnet_sidecar_storage_set_backup, [:uint64, :bool, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_set_cache_cap, [:uint64, :int64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_set_cap, [:uint64, :int64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_storage_set_mail_store_receiver, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_set_store_indexer, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_state, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_storage_status, [:uint64, :urnet_sidecar_storage_status_cb, :pointer], :void, blocking: true

@@ -2167,6 +2167,9 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_mail_book_delete_address(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_delete_entry(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_entry(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_mail_book_fill_categories(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_mail_book_fill_credential(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_mail_book_fill_logins(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_generate_password(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_get_passkey_assertion(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_pause_category(long a0, String a1, PointerByReference a2);
@@ -2255,7 +2258,9 @@ public interface Raw extends Library {
   long urnet_sidecar_storage_add_bar_listener(long a0, urnet_sidecar_storage_bar_cb a1, Pointer a2);
   long urnet_sidecar_storage_add_listener(long a0, urnet_sidecar_storage_cb a1, Pointer a2);
   Pointer urnet_sidecar_storage_bar(long a0);
+  void urnet_sidecar_storage_can_set_up_mail_store(long a0, urnet_sidecar_result_cb a1, Pointer a2);
   void urnet_sidecar_storage_export(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
+  void urnet_sidecar_storage_get_mail_store_receiver(long a0, urnet_sidecar_result_cb a1, Pointer a2);
   void urnet_sidecar_storage_import(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   long urnet_sidecar_storage_migrations(long a0);
   long urnet_sidecar_storage_pairings(long a0);
@@ -2263,6 +2268,7 @@ public interface Raw extends Library {
   void urnet_sidecar_storage_set_backup(long a0, byte a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_storage_set_cache_cap(long a0, long a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_storage_set_cap(long a0, long a1, urnet_sidecar_result_cb a2, Pointer a3);
+  void urnet_sidecar_storage_set_mail_store_receiver(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_storage_set_store_indexer(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
   Pointer urnet_sidecar_storage_state(long a0);
   void urnet_sidecar_storage_status(long a0, urnet_sidecar_storage_status_cb a1, Pointer a2);
