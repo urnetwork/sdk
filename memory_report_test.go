@@ -579,3 +579,90 @@ func TestMemoryReportTimelineShowsTheBrakeInsideAnInterval(t *testing.T) {
 		t.Fatalf("the summary does not mark the interval the brake engaged in:\n%s", summary)
 	}
 }
+
+// A reporter with its timeline full, a report's longest part, and the report
+// written; the fixture is its last process's.
+func memoryReportTestFullTimeline(t *testing.T, dir string) (*memoryReportTestFixture, int64) {
+	t.Helper()
+	settings := defaultMemoryReportSettings()
+	fixture := newMemoryReportTestFixture(t, settings, dir)
+	fixture.reporter.takePrevious()
+	fixture.reporter.setDevice(fixture.now, &DeviceLocal{})
+	for i := range settings.TimelineCapacity {
+		fixture.reporter.noteFootprint(fixture.advance(settings.Interval), int64(30+i%20)*memoryReportTestMib)
+		fixture.reporter.write("periodic", true)
+	}
+	info, err := os.Stat(filepath.Join(dir, memoryReportFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fixture, info.Size()
+}
+
+// A process's start reads the previous process's report for a dozen fields.
+// It allocates one buffer of the file's size and little beside it; it read
+// the file into a buffer regrown to more than twice its size and decoded the
+// whole timeline, 77 KiB for a 23-KiB report.
+func TestMemoryReportPreviousReadCostsAboutTheFile(t *testing.T) {
+	if scratchDeviceInFreshProcess(t) {
+		return
+	}
+	dir := t.TempDir()
+	_, fileByteCount := memoryReportTestFullTimeline(t, dir)
+	settings := defaultMemoryReportSettings()
+	byteCount, _ := scratchDeviceAllocationsPerCall(50, func() {
+		previous, found := readMemoryReportPrevious(filepath.Join(dir, memoryReportFileName), settings.PreviousMaxByteCount, settings.QuickDeathWindow)
+		if !found || !previous.Readable {
+			t.Fatal("the previous report did not read")
+		}
+	})
+	t.Logf("reading a report of %d bytes allocates %.0f bytes", fileByteCount, byteCount)
+	if 1.5*float64(fileByteCount) < byteCount {
+		t.Errorf("reading a report of %d bytes allocates %.0f bytes", fileByteCount, byteCount)
+	}
+}
+
+// A write encodes the report from the encoder's pooled buffer into the file:
+// beside building the report and its summary it allocates less than half the
+// json's size. It allocated a copy of the json, and one of the summary.
+func TestMemoryReportWriteCopiesNoJson(t *testing.T) {
+	if scratchDeviceInFreshProcess(t) {
+		return
+	}
+	dir := t.TempDir()
+	fixture, fileByteCount := memoryReportTestFullTimeline(t, dir)
+	reporter := fixture.reporter
+	const count = 50
+	buildByteCount, _ := scratchDeviceAllocationsPerCall(count, func() {
+		reporter.report("tunnel-started", false).summary(reporter.settings)
+	})
+	writeByteCount, _ := scratchDeviceAllocationsPerCall(count, func() {
+		reporter.write("tunnel-started", false)
+	})
+	t.Logf("a write of %d bytes of json allocates %.0f bytes, %.0f of them to build the report and its summary", fileByteCount, writeByteCount, buildByteCount)
+	if float64(fileByteCount)/2 < writeByteCount-buildByteCount {
+		t.Errorf("a write of %d bytes of json allocates %.0f bytes beside the report and its summary", fileByteCount, writeByteCount-buildByteCount)
+	}
+}
+
+// A report past PreviousMaxByteCount is not read whole: it is an unreadable
+// previous report, as before.
+func TestMemoryReportPreviousPastItsBoundIsUnreadable(t *testing.T) {
+	dir := t.TempDir()
+	_, fileByteCount := memoryReportTestFullTimeline(t, dir)
+	path := filepath.Join(dir, memoryReportFileName)
+	for _, c := range []struct {
+		maxByteCount int64
+		readable     bool
+	}{
+		{maxByteCount: fileByteCount, readable: true},
+		{maxByteCount: fileByteCount / 2, readable: false},
+		{maxByteCount: 0, readable: false},
+		{maxByteCount: -1, readable: false},
+	} {
+		previous, found := readMemoryReportPrevious(path, c.maxByteCount, 0)
+		if !found || previous.Readable != c.readable {
+			t.Errorf("a report of %d bytes read up to %d: found %t, readable %t, want %t", fileByteCount, c.maxByteCount, found, previous.Readable, c.readable)
+		}
+	}
+}
