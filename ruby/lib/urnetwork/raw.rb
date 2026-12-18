@@ -273,6 +273,8 @@ module URnetwork
       callback :urnet_sidecar_other_device_invalidation_cb, [:pointer], :void
       callback :urnet_sidecar_pairing_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_pairing_list_cb, [:pointer, :string, :string], :void
+      callback :urnet_sidecar_plans_plan_limit_cb, [:pointer, :string], :void
+      callback :urnet_sidecar_plans_plans_changed_cb, [:pointer], :void
       callback :urnet_sidecar_presence_signer_get_attestation_cb, [:pointer], :pointer
       callback :urnet_sidecar_presence_signer_sign_with_presence_cb, [:pointer, :string], :pointer
       callback :urnet_sidecar_program_status_cb, [:pointer, :string], :void
@@ -1989,6 +1991,7 @@ module URnetwork
       attach_function :urnet_sidecar_get_state, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_get_state_reason, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_listeners, [:uint64], :uint64, blocking: true
+      attach_function :urnet_sidecar_model_egresses, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_models, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_network_disclosures, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_new_harness, [:uint64, :string, :pointer], :uint64, blocking: true
@@ -1996,6 +1999,7 @@ module URnetwork
       attach_function :urnet_sidecar_open_disclosure_shown, [:uint64, :string, :int64, :int64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_open_other_device_reader, [:uint64, :uint64, :string, :string, :string, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_open_ssh, [:uint64, :string, :string, :int64, :int64, :urnet_sidecar_ssh_cb, :pointer, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_plans, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_programs, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_recover_with_code, [:uint64, :pointer, :int32, :urnet_sidecar_recovery_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_remote_harnesses, [:uint64], :uint64, blocking: true
@@ -2209,6 +2213,17 @@ module URnetwork
       attach_function :urnet_sidecar_pairings_open, [:uint64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_pairings_start, [:uint64, :string, :urnet_sidecar_pairing_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_pairings_unpair, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_plans_accept_grok_notice, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_plans_add_listener, [:uint64, :urnet_sidecar_plans_plan_limit_cb, :urnet_sidecar_plans_plans_changed_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_plans_connect, [:uint64, :string, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_plans_disconnect, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_plans_gateway_warning, [:uint64, :string, :string], :pointer, blocking: true
+      attach_function :urnet_sidecar_plans_grok_notice, [:uint64], :pointer, blocking: true
+      attach_function :urnet_sidecar_plans_list, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_plans_replace, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_plans_set_app_scheme, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_plans_set_gateway, [:uint64, :string, :string, :bool, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_plans_set_limit_wait, [:uint64, :string, :bool, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_programs_add_listener, [:uint64, :urnet_sidecar_programs_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_programs_export, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_favorite, [:uint64, :string, :bool, :pointer], :bool, blocking: true

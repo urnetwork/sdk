@@ -547,6 +547,10 @@ typedef void (*urnet_sidecar_pairing_cb)(void* user_data, const char* result_jso
 void urnet_invoke_sidecar_pairing(urnet_sidecar_pairing_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sidecar_pairing_list_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_sidecar_pairing_list(urnet_sidecar_pairing_list_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_sidecar_plans_plan_limit_cb)(void* user_data, const char* event_json);
+void urnet_invoke_sidecar_plans_plan_limit(urnet_sidecar_plans_plan_limit_cb cb, void* user_data, const char* event_json);
+typedef void (*urnet_sidecar_plans_plans_changed_cb)(void* user_data);
+void urnet_invoke_sidecar_plans_plans_changed(urnet_sidecar_plans_plans_changed_cb cb, void* user_data);
 typedef char* (*urnet_sidecar_presence_signer_get_attestation_cb)(void* user_data);
 char* urnet_invoke_sidecar_presence_signer_get_attestation(urnet_sidecar_presence_signer_get_attestation_cb cb, void* user_data);
 typedef char* (*urnet_sidecar_presence_signer_sign_with_presence_cb)(void* user_data, const char* message_base64);
