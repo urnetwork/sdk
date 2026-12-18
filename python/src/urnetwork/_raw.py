@@ -3569,6 +3569,8 @@ def bind(lib):
     lib.urnet_sidecar_enclaves.restype = c_uint64
     lib.urnet_sidecar_enroll_with_device.argtypes = [c_uint64, c_uint64, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_enroll_with_device.restype = None
+    lib.urnet_sidecar_files.argtypes = [c_uint64]
+    lib.urnet_sidecar_files.restype = c_uint64
     lib.urnet_sidecar_get_approvals.argtypes = [c_uint64]
     lib.urnet_sidecar_get_approvals.restype = c_uint64
     lib.urnet_sidecar_get_auth_features.argtypes = [c_uint64, POINTER(c_void_p)]
@@ -3829,6 +3831,8 @@ def bind(lib):
     lib.urnet_sidecar_evs_read_version.restype = None
     lib.urnet_sidecar_evs_write.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_uint8), c_int32, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_evs_write.restype = None
+    lib.urnet_sidecar_files_find.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_files_find.restype = c_void_p
     lib.urnet_sidecar_harness_abort.argtypes = [c_uint64, c_char_p]
     lib.urnet_sidecar_harness_abort.restype = None
     lib.urnet_sidecar_harness_add_listener.argtypes = [c_uint64, urnet_sidecar_harness_cb, c_void_p]
