@@ -955,6 +955,11 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SHOWN_PLAN_FREE "free"
 #define URNET_SHOWN_PLAN_PRO "pro"
 #define URNET_SHOWN_PLAN_UNKNOWN "unknown"
+#define URNET_SIGN_IN_LINK_ACTION_CONFIRM_SIGN_IN "confirm_sign_in"
+#define URNET_SIGN_IN_LINK_ACTION_CONFIRM_SWITCH "confirm_switch"
+#define URNET_SIGN_IN_LINK_ACTION_INVALID "invalid"
+#define URNET_SIGN_IN_LINK_ACTION_SAME_NETWORK "same_network"
+#define URNET_SIGN_IN_LINK_ACTION_SIGN_IN "sign_in"
 #define URNET_SIGN_IN_METHOD_APPLE "apple"
 #define URNET_SIGN_IN_METHOD_GOOGLE "google"
 #define URNET_SIGN_IN_METHOD_MICROSOFT "microsoft"
@@ -4063,6 +4068,7 @@ bool urnet_set_transfer_diagnostic_snapshots_enabled(bool enabled);
 char* urnet_short_client_id(const char* client_id);
 char* urnet_short_ss58(const char* address);
 char* urnet_sign_in_error_text(const char* call_error, const char* refusal);
+char* urnet_sign_in_link_prompt_for(const char* current_by_jwt, const char* link_by_jwt, bool started_by_app);
 char* urnet_sign_in_refusal_text(const char* message);
 char* urnet_sign_in_stack(const char* api_methods_json, const char* build_methods_json);
 double urnet_sn_claim_gas_top_up_tao(int64_t pending_claim_count);
@@ -7959,6 +7965,12 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* SetPointsLeaderboardPublicResult (json):
  *   points_leaderboard_public: boolean
  *   error?: SetPointsLeaderboardPublicError | null
+ */
+
+/* SignInLinkPrompt (json):
+ *   action: string
+ *   link_network_name: string
+ *   current_network_name: string
  */
 
 /* SignInMethodsResult (json):

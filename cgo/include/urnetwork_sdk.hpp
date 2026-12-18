@@ -997,6 +997,11 @@ inline constexpr const char* SessionErrorCodeLimitReached = "session_limit_reach
 inline constexpr const char* ShownPlanFree = "free";
 inline constexpr const char* ShownPlanPro = "pro";
 inline constexpr const char* ShownPlanUnknown = "unknown";
+inline constexpr const char* SignInLinkActionConfirmSignIn = "confirm_sign_in";
+inline constexpr const char* SignInLinkActionConfirmSwitch = "confirm_switch";
+inline constexpr const char* SignInLinkActionInvalid = "invalid";
+inline constexpr const char* SignInLinkActionSameNetwork = "same_network";
+inline constexpr const char* SignInLinkActionSignIn = "sign_in";
 inline constexpr const char* SignInMethodApple = "apple";
 inline constexpr const char* SignInMethodGoogle = "google";
 inline constexpr const char* SignInMethodMicrosoft = "microsoft";
@@ -1780,6 +1785,7 @@ struct SetNetworkReferralResult;
 struct SetPointsLeaderboardPublicArgs;
 struct SetPointsLeaderboardPublicError;
 struct SetPointsLeaderboardPublicResult;
+struct SignInLinkPrompt;
 struct SignInMethodsResult;
 struct SignUpResumeSettings;
 struct SnClaimNowResult;
@@ -5617,6 +5623,12 @@ struct SetPointsLeaderboardPublicResult {
 	std::optional<SetPointsLeaderboardPublicError> error;
 };
 
+struct SignInLinkPrompt {
+	std::string action{};
+	std::string link_network_name{};
+	std::string current_network_name{};
+};
+
 struct SignInMethodsResult {
 	std::optional<StringList> methods;
 };
@@ -7612,6 +7624,8 @@ inline void to_json(nlohmann::json& j, const SetPointsLeaderboardPublicError& v)
 inline void from_json(const nlohmann::json& j, SetPointsLeaderboardPublicError& v);
 inline void to_json(nlohmann::json& j, const SetPointsLeaderboardPublicResult& v);
 inline void from_json(const nlohmann::json& j, SetPointsLeaderboardPublicResult& v);
+inline void to_json(nlohmann::json& j, const SignInLinkPrompt& v);
+inline void from_json(const nlohmann::json& j, SignInLinkPrompt& v);
 inline void to_json(nlohmann::json& j, const SignInMethodsResult& v);
 inline void from_json(const nlohmann::json& j, SignInMethodsResult& v);
 inline void to_json(nlohmann::json& j, const SignUpResumeSettings& v);
@@ -24369,6 +24383,27 @@ inline void from_json(const nlohmann::json& j, SetPointsLeaderboardPublicResult&
 		SetPointsLeaderboardPublicError tmp{};
 		it->get_to(tmp);
 		v.error = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SignInLinkPrompt& v) {
+	j = nlohmann::json::object();
+	j["action"] = v.action;
+	j["link_network_name"] = v.link_network_name;
+	j["current_network_name"] = v.current_network_name;
+}
+inline void from_json(const nlohmann::json& j, SignInLinkPrompt& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("action"); it != j.end() && !it->is_null()) {
+		it->get_to(v.action);
+	}
+	if (auto it = j.find("link_network_name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.link_network_name);
+	}
+	if (auto it = j.find("current_network_name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.current_network_name);
 	}
 }
 
@@ -53206,6 +53241,14 @@ inline std::string shortSs58(const std::string& address) {
 inline std::string signInErrorText(const std::string& call_error, const std::string& refusal) {
 	char* r_c = urnet_sign_in_error_text(call_error.c_str(), refusal.c_str());
 	return detail::takeString(r_c);
+}
+inline std::optional<SignInLinkPrompt> signInLinkPromptFor(const std::string& current_by_jwt, const std::string& link_by_jwt, bool started_by_app) {
+	char* r_c = urnet_sign_in_link_prompt_for(current_by_jwt.c_str(), link_by_jwt.c_str(), started_by_app);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SignInLinkPrompt>(r_s->c_str());
 }
 inline std::string signInRefusalText(const std::string& message) {
 	char* r_c = urnet_sign_in_refusal_text(message.c_str());
