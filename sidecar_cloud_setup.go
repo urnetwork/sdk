@@ -87,7 +87,7 @@ type SidecarCloudSetup struct {
 
 // What a create tells the app at each step (§18.5's SidecarCloudListener). App-implemented; called on a Go thread.
 type SidecarCloudListener interface {
-	// At each step; the last running or failed.
+	// An independent snapshot at each step. The last is running or failed.
 	CloudProgress(resource *SidecarCloudResource)
 }
 
@@ -274,13 +274,13 @@ var (
 	errSidecarCloudStatusNotBuilt = fmt.Errorf("cloud setup: the list of this device's stacks: %w", ErrSidecarComputeNotBuilt)
 )
 
-// One plan Plan answered: the spec as asked, the engine's question and its answer, and when it lapses.
+// What Create needs from a plan, independent of the app's copy.
 type sidecarCloudPlanned struct {
-	spec      *SidecarCloudSpec
-	args      *sidecar.CloudPlanArgs
-	services  []string
-	plan      *SidecarCloudPlan
-	expiresAt time.Time
+	args          *sidecar.CloudPlanArgs
+	services      []string
+	store         bool
+	monthlyMicros int64
+	expiresAt     time.Time
 	// the order plans were made in, for the oldest's eviction
 	madeAt time.Time
 }
@@ -601,6 +601,15 @@ func (self *SidecarCloudSetup) signIn(args *sidecar.CloudSignInBeginArgs) (strin
 
 // Plans spec (see the file header).
 func (self *SidecarCloudSetup) Plan(spec *SidecarCloudSpec, callback SidecarCloudPlanCallback) {
+	// The app can edit its next request as soon as Plan returns.
+	if spec != nil {
+		request := *spec
+		request.Services = NewStringList()
+		if spec.Services != nil {
+			request.Services.addAll(spec.Services.getAll()...)
+		}
+		spec = &request
+	}
 	go func() {
 		result, err := traceWithReturnError(func() (*SidecarCloudPlan, error) {
 			return self.plan(spec)
@@ -619,10 +628,6 @@ func (self *SidecarCloudSetup) plan(spec *SidecarCloudSpec) (*SidecarCloudPlan, 
 	diskGiB, err := sidecarCloudDiskGiB(spec.DiskByteCount)
 	if err != nil {
 		return nil, err
-	}
-	services := []string{}
-	if spec.Services != nil {
-		services = slices.Clone(spec.Services.getAll())
 	}
 	args := &sidecar.CloudPlanArgs{Cloud: spec.Cloud, Kind: spec.Kind, Shape: spec.Size, Region: spec.Region, DataDiskGiB: diskGiB}
 	wizard, remote, err := self.backend()
@@ -644,12 +649,8 @@ func (self *SidecarCloudSetup) plan(spec *SidecarCloudSpec) (*SidecarCloudPlan, 
 	}
 	now := self.now()
 	planId := sidecar.NewId()
-	echoed := *spec
-	echoedServices := NewStringList()
-	echoedServices.addAll(services...)
-	echoed.Services = echoedServices
-	echoed.DiskByteCount = answered.DataDiskGiB << 30
-	plan := &SidecarCloudPlan{PlanId: sidecarIdOfValue(planId), Spec: &echoed, MachineType: answered.MachineType}
+	spec.DiskByteCount = answered.DataDiskGiB << 30
+	plan := &SidecarCloudPlan{PlanId: sidecarIdOfValue(planId), Spec: spec, MachineType: answered.MachineType}
 	if price := answered.Price; price != nil {
 		hours := self.settings.MonthHours
 		// nano-USD an hour to micro-USD a month
@@ -660,8 +661,9 @@ func (self *SidecarCloudSetup) plan(spec *SidecarCloudSpec) (*SidecarCloudPlan, 
 		plan.PricedMillis = now.UnixMilli()
 	}
 	planned := &sidecarCloudPlanned{
-		spec: &echoed, args: &sidecar.CloudPlanArgs{Cloud: answered.Cloud, Kind: answered.Kind, Shape: answered.Shape, Region: answered.Region, DataDiskGiB: answered.DataDiskGiB},
-		services: services, plan: plan, expiresAt: now.Add(self.settings.PlanLifetime), madeAt: now,
+		args:     &sidecar.CloudPlanArgs{Cloud: answered.Cloud, Kind: answered.Kind, Shape: answered.Shape, Region: answered.Region, DataDiskGiB: answered.DataDiskGiB},
+		services: spec.Services.getAll(), store: spec.Store, monthlyMicros: plan.MonthlyMicros,
+		expiresAt: now.Add(self.settings.PlanLifetime), madeAt: now,
 	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -693,7 +695,12 @@ func (self *SidecarCloudSetup) Create(planId *Id, listener SidecarCloudListener)
 	trace(func() {
 		tell := func(resource *SidecarCloudResource) {
 			if listener != nil {
-				listener.CloudProgress(resource)
+				// The app may still hold this step when a later refusal updates the resource.
+				step := *resource
+				step.ResourceId = cloneId(resource.ResourceId)
+				step.SidecarId = cloneId(resource.SidecarId)
+				step.EnclaveId = cloneId(resource.EnclaveId)
+				listener.CloudProgress(&step)
 			}
 		}
 		planned, err := self.takePlan(planId)
@@ -760,7 +767,7 @@ func sidecarCloudPlannedResource(planned *sidecarCloudPlanned) *SidecarCloudReso
 	return &SidecarCloudResource{
 		Cloud: planned.args.Cloud, Region: planned.args.Region, Kind: planned.args.Kind, Size: planned.args.Shape,
 		DiskByteCount: planned.args.DataDiskGiB << 30, State: sidecarCloudStateCreating, Step: sidecarCloudSteps[0],
-		HoldsStore: planned.spec.Store, MonthlyMicros: planned.plan.MonthlyMicros,
+		HoldsStore: planned.store, MonthlyMicros: planned.monthlyMicros,
 	}
 }
 
@@ -777,7 +784,7 @@ func sidecarCloudFailed(resource *SidecarCloudResource, err error) *SidecarCloud
 func (self *SidecarCloudSetup) runCreate(ctx context.Context, planned *sidecarCloudPlanned, tell func(resource *SidecarCloudResource)) {
 	resource := sidecarCloudPlannedResource(planned)
 	tell(resource)
-	params := &sidecar.CloudCreateParams{Plan: *planned.args, Services: slices.Clone(planned.services), Store: planned.spec.Store}
+	params := &sidecar.CloudCreateParams{Plan: *planned.args, Services: slices.Clone(planned.services), Store: planned.store}
 	told := ""
 	for {
 		result, err := self.create(ctx, params)
@@ -788,7 +795,7 @@ func (self *SidecarCloudSetup) runCreate(ctx context.Context, planned *sidecarCl
 			stackId := result.Record.StackId
 			params.StackId = &stackId
 			resource = sidecarCloudResourceOf(&sidecar.CloudStackStatus{Record: result.Record})
-			resource.MonthlyMicros = planned.plan.MonthlyMicros
+			resource.MonthlyMicros = planned.monthlyMicros
 		}
 		if err != nil {
 			tell(sidecarCloudFailed(resource, err))
