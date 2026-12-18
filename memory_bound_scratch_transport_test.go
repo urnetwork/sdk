@@ -44,8 +44,8 @@ func TestMemoryBoundScratchTransportIosCarrierProfileIsTheMeasuredOne(t *testing
 	// the values connect's memoryBoundScratchTransportIosSettings builds and
 	// checks
 	const kib = 1024
-	if total := carrier.DialMemoryBudget.TotalByteCount(); total != 2048*kib {
-		t.Errorf("dial ledger %d, the scratch bounds measure 2 MiB", total)
+	if total := carrier.DialMemoryBudget.TotalByteCount(); total != 1024*kib {
+		t.Errorf("dial ledger %d, the scratch bounds measure 1 MiB", total)
 	}
 	if stats := carrier.PlatformTransportBudget.Stats(); stats.TotalByteCount != 8*1024*kib {
 		t.Errorf("carrier budget %+v, the scratch bounds measure 8 MiB", stats)
@@ -64,12 +64,12 @@ func TestMemoryBoundScratchTransportIosCarrierProfileIsTheMeasuredOne(t *testing
 		t.Errorf("h1 lanes ack %d queue %d, the scratch bounds measure 10 and 32",
 			carrier.H1AckPriorityBufferSize, carrier.TransportBufferSize)
 	}
-	// what the ledgers admit at once: 5 h1 or 4 h3 dials, 12 h1 or 9 h3 claims
+	// what the ledgers admit at once: 2 h1 or 2 h3 dials, 12 h1 or 9 h3 claims
 	dialLedger := carrier.DialMemoryBudget.TotalByteCount()
 	carrierBudget := carrier.PlatformTransportBudget.Stats().TotalByteCount
-	if dialLedger/carrier.H1DialMemoryByteCount != 5 || dialLedger/carrier.H3DialMemoryByteCount != 4 ||
+	if dialLedger/carrier.H1DialMemoryByteCount != 2 || dialLedger/carrier.H3DialMemoryByteCount != 2 ||
 		carrierBudget/carrier.H1MemoryReservationByteCount() != 12 || carrierBudget/carrier.H3BudgetByteCount != 9 {
-		t.Errorf("the ledgers admit %d h1 dials, %d h3 dials, %d h1 claims, %d h3 claims; the scratch bounds measure 5, 4, 12, 9",
+		t.Errorf("the ledgers admit %d h1 dials, %d h3 dials, %d h1 claims, %d h3 claims; the scratch bounds measure 2, 2, 12, 9",
 			dialLedger/carrier.H1DialMemoryByteCount, dialLedger/carrier.H3DialMemoryByteCount,
 			carrierBudget/carrier.H1MemoryReservationByteCount(), carrierBudget/carrier.H3BudgetByteCount)
 	}

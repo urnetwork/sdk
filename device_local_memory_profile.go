@@ -58,11 +58,11 @@ var iosMemoryPolicyTestingEnabled atomic.Bool
 
 // SetIosMemoryPolicyForTesting is test only. It gives the Android devices the
 // public constructors build after it the iOS packet tunnel's memory policy
-// (applyIosDeviceLocalSettings: the 1-MiB connect ledger, the 12-MiB runtime
-// reserve and the footprint brake), and returns the previous setting. The
-// Android app's debug iOS surrogate profile (ios-memory-audit-v4) calls it at
-// startup, before its first device, so the phones can measure the iOS memory
-// budget; it then gives each device a footprint source
+// (applyIosDeviceLocalSettings: the 14-MiB runtime reserve and the footprint
+// brake), and returns the previous setting. The Android app's debug iOS
+// surrogate profile (ios-memory-audit-v4) calls it at startup, before its
+// first device, so the phones can measure the iOS memory budget; it then
+// gives each device a footprint source
 // (DeviceLocal.SetPhysicalFootprintSource), or the brake stays idle. Release
 // apps never call it. Off by default; iOS has the policy whatever this says,
 // and every other platform ignores it. A device already built keeps the
@@ -107,18 +107,22 @@ func defaultDeviceLocalSettingsForPlatformPolicy(goos string, iosMemoryPolicyTes
 // its connect storms (a tunnel start's restored windows, a network change's
 // kick of every carrier) were memory no ledger held (owner 2026-12-15).
 //
-// Its connect ledger is every platform's, a sixteenth of the target out of
-// the transfer root (DeviceLocalSettings.connectLedgerTargetFraction): 2 MiB
-// at 32/32, where the iOS defaults had a fixed 1 MiB until 2026-12-17. Every
-// operation of the control plane is charged there at its measured cost while
-// it runs (owner 2026-12-17: "the budget can't work if it doesn't count the
-// real memory usage"): a carrier dial its handshake's allocation and stacks,
-// 400 KiB for h1 and 448 KiB for h3, and 224 KiB more for a second h1
-// handshake after an ECH rejection (connect PlatformTransportSettings), so the
-// ledger holds five h1 or four h3 dials at once; and the API work the
-// device's strategy runs, its answers and requests, together at most half of
-// it (connect ClientStrategySettings.ResponseBodyLedgerFraction), so the dials
-// always keep 1 MiB, two h1 dials. Past the half one answer at a time reads on
+// Its connect ledger is every platform's, a thirty-second of the target out of
+// the transfer root (DeviceLocalSettings.connectLedgerTargetFraction): 1 MiB
+// at 32/32, the fixed 1 MiB the iOS defaults had until 2026-12-17 (a
+// sixteenth, 2 MiB, took another MiB out of the root, and the host's startup
+// throughput fell; owner 2026-12-18). Every operation of the control plane is
+// charged there at its measured cost while it runs (owner 2026-12-17: "the
+// budget can't work if it doesn't count the real memory usage"): a carrier
+// dial its handshake's allocation and stacks, 400 KiB for h1 and 448 KiB for
+// h3, and 224 KiB more for a second h1 handshake after an ECH rejection
+// (connect PlatformTransportSettings), so the ledger holds two h1 or two h3
+// dials at once, or an h1 dial retried after an ECH rejection beside another
+// h1 dial; and the API work the device's strategy runs, its requests (64 KiB
+// each), its exits' setups (320 KiB each) and its answers, together at most
+// half of it (connect ClientStrategySettings.ResponseBodyLedgerFraction), 512
+// KiB, one exit setup or 8 requests at once, so the dials always keep 512
+// KiB, one h1 or h3 dial. Past the half one answer at a time reads on
 // (connect's overflow turn, net_http_body_ledger.go) while the others wait.
 // Over the measured memory backstop's line (memory_backstop.go, 25 MiB of
 // heap objects and stacks at 32/32) the ledger's dials and API requests go one
@@ -141,11 +145,13 @@ func defaultDeviceLocalSettingsForPlatformPolicy(goos string, iosMemoryPolicyTes
 // quarter of the target, which sizes the windows' exits (cut with the rest,
 // the quality window fell from 6 exits to 2). At 32/32 the ledger is then 18
 // MiB: dns 1.33 (with each DNS flight and DoH request charged its measured
-// cost there), transfer root 6.67 (3.33 with the brake engaged) beside the
-// 2-MiB connect ledger, carriers 8.0 (at 28/32 dns 1.47, root 7.78 beside a
-// 1.75-MiB connect ledger, carriers 7.0). Inside the root the window multi
-// client's flows may hold 1.5 MiB (flowMemoryTargetFraction) and the tunnel
-// nat's 512 KiB (tunnelNatMemoryTargetFraction), ceilings over it. The
+// cost there), transfer root 7.67 (3.83 with the brake engaged) beside the
+// 1-MiB connect ledger, carriers 8.0 (at 28/32 dns 1.47, root 8.66 beside a
+// 0.875-MiB connect ledger, which holds two h1 or two h3 dials, or one exit
+// setup or 7 requests in its 448-KiB API share, carriers 7.0). Inside the
+// root the window multi client's flows may hold 1.5 MiB
+// (flowMemoryTargetFraction) and the tunnel nat's 512 KiB
+// (tunnelNatMemoryTargetFraction), ceilings over it. The
 // receive backing stays on, its physical leaf 7 MiB at 2/7 beside a logical
 // credit of 2 MiB, and the H1 depth 256.
 // While the device does not provide, its provider runs one carrier and the
@@ -161,7 +167,7 @@ func defaultDeviceLocalSettingsForPlatformPolicy(goos string, iosMemoryPolicyTes
 // heap per live sequence, 256 sequences at an iOS client's queue depths (16
 // packs, 64 acknowledgements) in each of six runs; their 49.6-KiB mean
 // rounds up to 50 KiB. The phone's 21 steady and 36 peak sequences then hold
-// 1.0 and 1.8 MiB of the 6.67-MiB root.
+// 1.0 and 1.8 MiB of the 7.67-MiB root.
 //
 // Its memory brake engages at a 42-MiB phys_footprint and releases after 10 s
 // at or below 38 MiB (memory_brake.go). 42 leaves 8 MiB below the kill for the
