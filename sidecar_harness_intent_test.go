@@ -77,3 +77,29 @@ func TestSidecarHarnessQuestionCard(t *testing.T) {
 		t.Fatal("lost run or question identity")
 	}
 }
+
+// The three deadline settings cannot be edited by omitting an opt-in or
+// sharing a request with an unrelated instructions edit.
+func TestSidecarHarnessDeadlineDefaults(t *testing.T) {
+	daemon := newTestComputeDaemon(map[string]any{"harness.instructions.set": map[string]bool{}})
+	view := &SidecarHarness{args: &sidecarComputeArgs{ctx: t.Context(), remote: daemon}}
+	vault := sidecar.NewId()
+	const before = `{"default_minutes":60,"proposal_cap_minutes":240,"notify_first_pass":true}`
+	const next = `{"default_minutes":45,"proposal_cap_minutes":120,"notify_first_pass":false}`
+	if !errors.Is(view.SetDeadlineDefaults(vault.String(), before, next, false), sidecar.ErrHarnessPersonOnly) ||
+		!errors.Is(view.SetDeadlineDefaults(vault.String(), before, `{"default_minutes":45,"proposal_cap_minutes":120}`, true), errSidecarHarnessRequest) {
+		t.Fatal("unconfirmed or partial settings reached the host")
+	}
+	if err := view.SetDeadlineDefaults(vault.String(), before, next, true); err != nil {
+		t.Fatal(err)
+	}
+	calls := daemon.taken()
+	if len(calls) != 1 || !calls[0].confirmed || calls[0].method != sidecar.HarnessDaemonMethodInstructionsSet {
+		t.Fatalf("calls %+v", calls)
+	}
+	var request sidecar.HarnessInstructionsSetParams
+	if err := json.Unmarshal(calls[0].params, &request); err != nil || request.Network != "the paired network" || request.VaultId != vault || request.Before != nil || request.Text != nil ||
+		request.BeforeDeadline == nil || !request.BeforeDeadline.NotifyFirstPass || request.Deadline == nil || request.Deadline.ProposalCapMinutes != 120 || request.Deadline.NotifyFirstPass {
+		t.Fatalf("settings %+v, %v", request, err)
+	}
+}
