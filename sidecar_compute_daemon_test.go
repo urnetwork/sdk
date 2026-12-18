@@ -83,8 +83,8 @@ func TestComputeControlWireMatchesTheDaemon(t *testing.T) {
 	strict("checkout", &struct {
 		Network string `json:"network,omitempty"`
 		*sidecar.ComputeCheckoutArgs
-	}{Network: "n", ComputeCheckoutArgs: &sidecar.ComputeCheckoutArgs{PackCredits: 25, AutoRenew: sidecar.ComputeAutoRenewThreshold}}, checkout)
-	if checkout.PackCredits != 25 || checkout.AutoRenew != sidecar.ComputeAutoRenewThreshold {
+	}{Network: "n", ComputeCheckoutArgs: &sidecar.ComputeCheckoutArgs{Credits: 25, AutoRenew: sidecar.ComputeAutoRenewThreshold}}, checkout)
+	if checkout.Credits != 25 || checkout.AutoRenew != sidecar.ComputeAutoRenewThreshold {
 		t.Errorf("the daemon reads the checkout %+v", checkout)
 	}
 	autoRenew := &sidecar.DaemonComputeAutoRenewSetParams{}
