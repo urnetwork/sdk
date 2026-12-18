@@ -14,7 +14,8 @@ import (
 // Read a wait while the operation is live. Its elapsed time comes from the
 // injected clock, and the same cause total reaches the next usage listener.
 func TestSidecarHarnessParallelRunState(t *testing.T) {
-	world := newSidecarHarnessTestWorld(t, nil, true)
+	clock := &sidecarHarnessTestClock{now: time.Date(2026, time.November, 26, 12, 0, 0, 0, time.UTC)}
+	world := newSidecarHarnessTestWorld(t, &sidecar.HarnessArgs{Clock: clock}, true)
 	listener := newSidecarHarnessTestListener()
 	sub := world.view.AddListener(listener)
 	defer sub.Close()

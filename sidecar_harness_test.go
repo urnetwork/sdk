@@ -440,6 +440,10 @@ func newSidecarHarnessTestWorld(t *testing.T, args *sidecar.HarnessArgs, foregro
 	if args == nil {
 		args = &sidecar.HarnessArgs{}
 	}
+	// A test measuring native waits and SDK observations advances one clock.
+	if clock, ok := args.Clock.(*sidecarHarnessTestClock); ok {
+		world.clock = clock
+	}
 	args.Router = world.router
 	args.Journal = world.journal
 	args.Skill = sidecarHarnessTestSkill{}
