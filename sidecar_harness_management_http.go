@@ -46,3 +46,13 @@ func (self *SidecarHarness) Unmanage(harness string) { trace(func() {}) }
 
 // No managed id can be registered on this leg.
 func (self *SidecarHarness) managedId(agent string) bool { return false }
+
+// The HTTP client has no enrolled device key or control channel.
+func (self *SidecarHarness) PreviewRemoteKey() (string, error) {
+	return traceWithReturnError(func() (string, error) { return "", ErrSidecarComputeNotBuilt })
+}
+
+// The HTTP client cannot register a local SSH key.
+func (self *SidecarHarness) RegisterRemoteKey(reference string, confirmed bool) error {
+	return traceWithError(func() error { return ErrSidecarComputeNotBuilt })
+}
