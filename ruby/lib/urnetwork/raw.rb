@@ -416,6 +416,7 @@ module URnetwork
       attach_function :urnet_account_deletion_view_controller_add_account_deletion_listener, [:uint64, :urnet_account_deletion_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_account_deletion_view_controller_cancel_page, [:uint64, :string, :urnet_account_deletion_cancel_page_cb, :pointer], :void, blocking: true
       attach_function :urnet_account_deletion_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_account_deletion_view_controller_current, [:uint64], :bool, blocking: true
       attach_function :urnet_account_deletion_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
       attach_function :urnet_account_deletion_view_controller_refresh, [:uint64], :void, blocking: true
       attach_function :urnet_account_deletion_view_controller_start, [:uint64], :void, blocking: true
@@ -660,6 +661,7 @@ module URnetwork
       attach_function :urnet_api_subscription_balance_for_storefront, [:uint64, :string, :urnet_subscription_balance_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_subscription_create_payment_id, [:uint64, :string, :urnet_subscription_create_payment_id_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_subscription_details, [:uint64, :urnet_subscription_details_cb, :pointer], :void, blocking: true
+      attach_function :urnet_api_team_delete, [:uint64, :string, :string, :string, :urnet_network_delete_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_unlink_referral_network, [:uint64, :urnet_unlink_referral_network_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_upgrade_guest, [:uint64, :string, :urnet_upgrade_guest_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_upgrade_guest_existing, [:uint64, :string, :urnet_upgrade_guest_existing_cb, :pointer], :void, blocking: true
@@ -2305,6 +2307,7 @@ module URnetwork
       attach_function :urnet_sidecar_team_invite, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_invite_for_member, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_invite_for_member_with_api, [:uint64, :uint64, :string, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_is_owner_for_member_with_api, [:uint64, :uint64, :string, :string], :bool, blocking: true
       attach_function :urnet_sidecar_team_members, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_members_for_member, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_members_for_member_with_api, [:uint64, :uint64, :string, :string, :pointer], :pointer, blocking: true

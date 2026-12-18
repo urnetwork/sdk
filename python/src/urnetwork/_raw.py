@@ -455,6 +455,8 @@ def bind(lib):
     lib.urnet_account_deletion_view_controller_cancel_page.restype = None
     lib.urnet_account_deletion_view_controller_close.argtypes = [c_uint64]
     lib.urnet_account_deletion_view_controller_close.restype = None
+    lib.urnet_account_deletion_view_controller_current.argtypes = [c_uint64]
+    lib.urnet_account_deletion_view_controller_current.restype = c_bool
     lib.urnet_account_deletion_view_controller_get_snapshot.argtypes = [c_uint64]
     lib.urnet_account_deletion_view_controller_get_snapshot.restype = c_void_p
     lib.urnet_account_deletion_view_controller_refresh.argtypes = [c_uint64]
@@ -943,6 +945,8 @@ def bind(lib):
     lib.urnet_api_subscription_create_payment_id.restype = None
     lib.urnet_api_subscription_details.argtypes = [c_uint64, urnet_subscription_details_cb, c_void_p]
     lib.urnet_api_subscription_details.restype = None
+    lib.urnet_api_team_delete.argtypes = [c_uint64, c_char_p, c_char_p, c_char_p, urnet_network_delete_cb, c_void_p]
+    lib.urnet_api_team_delete.restype = None
     lib.urnet_api_unlink_referral_network.argtypes = [c_uint64, urnet_unlink_referral_network_cb, c_void_p]
     lib.urnet_api_unlink_referral_network.restype = None
     lib.urnet_api_upgrade_guest.argtypes = [c_uint64, c_char_p, urnet_upgrade_guest_cb, c_void_p]
@@ -4233,6 +4237,8 @@ def bind(lib):
     lib.urnet_sidecar_team_invite_for_member.restype = c_void_p
     lib.urnet_sidecar_team_invite_for_member_with_api.argtypes = [c_uint64, c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_team_invite_for_member_with_api.restype = c_void_p
+    lib.urnet_sidecar_team_is_owner_for_member_with_api.argtypes = [c_uint64, c_uint64, c_char_p, c_char_p]
+    lib.urnet_sidecar_team_is_owner_for_member_with_api.restype = c_bool
     lib.urnet_sidecar_team_members.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_team_members.restype = c_void_p
     lib.urnet_sidecar_team_members_for_member.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]

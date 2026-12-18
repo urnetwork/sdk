@@ -5926,6 +5926,17 @@ func urnet_account_deletion_view_controller_close(self C.uint64_t) {
 	self_.Close()
 }
 
+//export urnet_account_deletion_view_controller_current
+func urnet_account_deletion_view_controller_current(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_account_deletion_view_controller_current")
+	self_, ok := resolveHandle[*sdk.AccountDeletionViewController](uint64(self), "urnet_account_deletion_view_controller_current")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.Current()
+	return C.bool(r0)
+}
+
 //export urnet_account_deletion_view_controller_get_snapshot
 func urnet_account_deletion_view_controller_get_snapshot(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_account_deletion_view_controller_get_snapshot")
@@ -9986,6 +9997,20 @@ func urnet_api_subscription_details(self C.uint64_t, callback_result C.urnet_sub
 		callback_ = &cAdapterSubscriptionDetailsCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.SubscriptionDetails(callback_)
+}
+
+//export urnet_api_team_delete
+func urnet_api_team_delete(self C.uint64_t, expectedNetworkId *C.char, expectedNetworkName *C.char, expectedMemberId *C.char, callback_result C.urnet_network_delete_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_team_delete")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_team_delete")
+	if !ok {
+		return
+	}
+	var callback_ sdk.NetworkDeleteCallback
+	if callback_result != nil {
+		callback_ = &cAdapterNetworkDeleteCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.TeamDelete(goString(expectedNetworkId), goString(expectedNetworkName), goString(expectedMemberId), callback_)
 }
 
 //export urnet_api_unlink_referral_network
@@ -36103,6 +36128,25 @@ func urnet_sidecar_team_invite_for_member_with_api(self C.uint64_t, api C.uint64
 		return nil
 	}
 	return cString(string(r0))
+}
+
+//export urnet_sidecar_team_is_owner_for_member_with_api
+func urnet_sidecar_team_is_owner_for_member_with_api(self C.uint64_t, api C.uint64_t, expectedNetworkId *C.char, expectedMemberId *C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_team_is_owner_for_member_with_api")
+	self_, ok := resolveHandle[*sdk.SidecarTeam](uint64(self), "urnet_sidecar_team_is_owner_for_member_with_api")
+	if !ok {
+		return C.bool(false)
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_team_is_owner_for_member_with_api")
+		if !ok {
+			return C.bool(false)
+		}
+	}
+	r0 := self_.IsOwnerForMemberWithApi(api_, goString(expectedNetworkId), goString(expectedMemberId))
+	return C.bool(r0)
 }
 
 //export urnet_sidecar_team_members

@@ -2660,6 +2660,8 @@ struct AdvancedSummaryItem {
 struct ApiError {
 	std::optional<std::string> code;
 	std::string message{};
+	std::optional<std::string> team_network_id;
+	std::optional<std::string> team_network_name;
 };
 
 struct AuthCodeCreateArgs {
@@ -5104,6 +5106,7 @@ struct NetworkCreateResult {
 
 struct NetworkDeleteResult {
 	std::optional<ApiError> error;
+	std::optional<std::string> deleted_network_id;
 };
 
 struct NetworkMenuDevice {
@@ -10696,6 +10699,12 @@ inline void to_json(nlohmann::json& j, const ApiError& v) {
 		j["code"] = *v.code;
 	}
 	j["message"] = v.message;
+	if (v.team_network_id) {
+		j["team_network_id"] = *v.team_network_id;
+	}
+	if (v.team_network_name) {
+		j["team_network_name"] = *v.team_network_name;
+	}
 }
 inline void from_json(const nlohmann::json& j, ApiError& v) {
 	if (!j.is_object()) {
@@ -10708,6 +10717,16 @@ inline void from_json(const nlohmann::json& j, ApiError& v) {
 	}
 	if (auto it = j.find("message"); it != j.end() && !it->is_null()) {
 		it->get_to(v.message);
+	}
+	if (auto it = j.find("team_network_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.team_network_id = std::move(tmp);
+	}
+	if (auto it = j.find("team_network_name"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.team_network_name = std::move(tmp);
 	}
 }
 
@@ -22005,6 +22024,9 @@ inline void to_json(nlohmann::json& j, const NetworkDeleteResult& v) {
 	if (v.error) {
 		j["error"] = *v.error;
 	}
+	if (v.deleted_network_id) {
+		j["deleted_network_id"] = *v.deleted_network_id;
+	}
 }
 inline void from_json(const nlohmann::json& j, NetworkDeleteResult& v) {
 	if (!j.is_object()) {
@@ -22014,6 +22036,11 @@ inline void from_json(const nlohmann::json& j, NetworkDeleteResult& v) {
 		ApiError tmp{};
 		it->get_to(tmp);
 		v.error = std::move(tmp);
+	}
+	if (auto it = j.find("deleted_network_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.deleted_network_id = std::move(tmp);
 	}
 }
 
@@ -37325,6 +37352,7 @@ public:
 	Sub addAccountDeletionListener(AccountDeletionListener listener) const;
 	void cancelPage(const std::string& store, AccountDeletionCancelPageCallback callback) const;
 	void close() const;
+	bool current() const;
 	std::optional<AccountDeletionSnapshot> getSnapshot() const;
 	void refresh() const;
 	void start() const;
@@ -37599,6 +37627,7 @@ public:
 	void subscriptionBalanceForStorefront(const std::string& storefront_country, SubscriptionBalanceCallback callback) const;
 	void subscriptionCreatePaymentId(const std::optional<SubscriptionCreatePaymentIdArgs>& create_payment_id, SubscriptionCreatePaymentIdCallback callback) const;
 	void subscriptionDetails(SubscriptionDetailsCallback callback) const;
+	void teamDelete(const std::string& expected_network_id, const std::string& expected_network_name, const std::string& expected_member_id, NetworkDeleteCallback callback) const;
 	void unlinkReferralNetwork(UnlinkReferralNetworkCallback callback) const;
 	void upgradeGuest(const std::optional<UpgradeGuestArgs>& upgrade_guest, UpgradeGuestCallback callback) const;
 	void upgradeGuestExisting(const std::optional<UpgradeGuestExistingArgs>& upgrade_guest, UpgradeGuestExistingCallback callback) const;
@@ -39748,6 +39777,7 @@ public:
 	std::string invite(const std::string& request_json) const;
 	std::string inviteForMember(const std::string& expected_member_id, const std::string& request_json) const;
 	std::string inviteForMemberWithApi(const Api& api, const std::string& expected_member_id, const std::string& request_json) const;
+	bool isOwnerForMemberWithApi(const Api& api, const std::string& expected_network_id, const std::string& expected_member_id) const;
 	std::string members(const std::string& request_json) const;
 	std::string membersForMember(const std::string& expected_member_id, const std::string& request_json) const;
 	std::string membersForMemberWithApi(const Api& api, const std::string& expected_member_id, const std::string& request_json) const;
@@ -51642,6 +51672,10 @@ inline void AccountDeletionViewController::cancelPage(const std::string& store, 
 inline void AccountDeletionViewController::close() const {
 	urnet_account_deletion_view_controller_close(handle());
 }
+inline bool AccountDeletionViewController::current() const {
+	bool r = urnet_account_deletion_view_controller_current(handle());
+	return r;
+}
 inline std::optional<AccountDeletionSnapshot> AccountDeletionViewController::getSnapshot() const {
 	char* r_c = urnet_account_deletion_view_controller_get_snapshot(handle());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -53472,6 +53506,10 @@ inline void Api::subscriptionCreatePaymentId(const std::optional<SubscriptionCre
 inline void Api::subscriptionDetails(SubscriptionDetailsCallback callback) const {
 	auto* callback_fn = callback ? new SubscriptionDetailsCallback(std::move(callback)) : nullptr;
 	urnet_api_subscription_details(handle(), callback_fn ? &detail::oneshot_subscription_details : nullptr, callback_fn);
+}
+inline void Api::teamDelete(const std::string& expected_network_id, const std::string& expected_network_name, const std::string& expected_member_id, NetworkDeleteCallback callback) const {
+	auto* callback_fn = callback ? new NetworkDeleteCallback(std::move(callback)) : nullptr;
+	urnet_api_team_delete(handle(), expected_network_id.c_str(), expected_network_name.c_str(), expected_member_id.c_str(), callback_fn ? &detail::oneshot_network_delete : nullptr, callback_fn);
 }
 inline void Api::unlinkReferralNetwork(UnlinkReferralNetworkCallback callback) const {
 	auto* callback_fn = callback ? new UnlinkReferralNetworkCallback(std::move(callback)) : nullptr;
@@ -62384,6 +62422,10 @@ inline std::string SidecarTeam::inviteForMemberWithApi(const Api& api, const std
 		detail::throwError(err_c);
 	}
 	return detail::takeString(r_c);
+}
+inline bool SidecarTeam::isOwnerForMemberWithApi(const Api& api, const std::string& expected_network_id, const std::string& expected_member_id) const {
+	bool r = urnet_sidecar_team_is_owner_for_member_with_api(handle(), api.handle(), expected_network_id.c_str(), expected_member_id.c_str());
+	return r;
 }
 inline std::string SidecarTeam::members(const std::string& request_json) const {
 	char* err_c = nullptr;

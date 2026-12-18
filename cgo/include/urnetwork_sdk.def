@@ -5,6 +5,7 @@ EXPORTS
 	urnet_account_deletion_view_controller_add_account_deletion_listener
 	urnet_account_deletion_view_controller_cancel_page
 	urnet_account_deletion_view_controller_close
+	urnet_account_deletion_view_controller_current
 	urnet_account_deletion_view_controller_get_snapshot
 	urnet_account_deletion_view_controller_refresh
 	urnet_account_deletion_view_controller_start
@@ -255,6 +256,7 @@ EXPORTS
 	urnet_api_subscription_balance_for_storefront
 	urnet_api_subscription_create_payment_id
 	urnet_api_subscription_details
+	urnet_api_team_delete
 	urnet_api_unlink_referral_network
 	urnet_api_upgrade_guest
 	urnet_api_upgrade_guest_existing
@@ -2268,6 +2270,7 @@ EXPORTS
 	urnet_sidecar_team_invite
 	urnet_sidecar_team_invite_for_member
 	urnet_sidecar_team_invite_for_member_with_api
+	urnet_sidecar_team_is_owner_for_member_with_api
 	urnet_sidecar_team_members
 	urnet_sidecar_team_members_for_member
 	urnet_sidecar_team_members_for_member_with_api

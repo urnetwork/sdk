@@ -417,6 +417,7 @@ public interface Raw extends Library {
   long urnet_account_deletion_view_controller_add_account_deletion_listener(long a0, urnet_account_deletion_cb a1, Pointer a2);
   void urnet_account_deletion_view_controller_cancel_page(long a0, String a1, urnet_account_deletion_cancel_page_cb a2, Pointer a3);
   void urnet_account_deletion_view_controller_close(long a0);
+  byte urnet_account_deletion_view_controller_current(long a0);
   Pointer urnet_account_deletion_view_controller_get_snapshot(long a0);
   void urnet_account_deletion_view_controller_refresh(long a0);
   void urnet_account_deletion_view_controller_start(long a0);
@@ -661,6 +662,7 @@ public interface Raw extends Library {
   void urnet_api_subscription_balance_for_storefront(long a0, String a1, urnet_subscription_balance_cb a2, Pointer a3);
   void urnet_api_subscription_create_payment_id(long a0, String a1, urnet_subscription_create_payment_id_cb a2, Pointer a3);
   void urnet_api_subscription_details(long a0, urnet_subscription_details_cb a1, Pointer a2);
+  void urnet_api_team_delete(long a0, String a1, String a2, String a3, urnet_network_delete_cb a4, Pointer a5);
   void urnet_api_unlink_referral_network(long a0, urnet_unlink_referral_network_cb a1, Pointer a2);
   void urnet_api_upgrade_guest(long a0, String a1, urnet_upgrade_guest_cb a2, Pointer a3);
   void urnet_api_upgrade_guest_existing(long a0, String a1, urnet_upgrade_guest_existing_cb a2, Pointer a3);
@@ -2306,6 +2308,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_team_invite(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_invite_for_member(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_team_invite_for_member_with_api(long a0, long a1, String a2, String a3, PointerByReference a4);
+  byte urnet_sidecar_team_is_owner_for_member_with_api(long a0, long a1, String a2, String a3);
   Pointer urnet_sidecar_team_members(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_members_for_member(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_team_members_for_member_with_api(long a0, long a1, String a2, String a3, PointerByReference a4);

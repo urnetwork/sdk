@@ -2167,6 +2167,7 @@ typedef void (*urnet_window_status_change_cb)(void* user_data, const char* windo
 uint64_t urnet_account_deletion_view_controller_add_account_deletion_listener(uint64_t self, urnet_account_deletion_cb listener_account_deletion_changed, void* listener_user_data);
 void urnet_account_deletion_view_controller_cancel_page(uint64_t self, const char* store, urnet_account_deletion_cancel_page_cb callback_result, void* callback_user_data);
 void urnet_account_deletion_view_controller_close(uint64_t self);
+bool urnet_account_deletion_view_controller_current(uint64_t self);
 char* urnet_account_deletion_view_controller_get_snapshot(uint64_t self);
 void urnet_account_deletion_view_controller_refresh(uint64_t self);
 void urnet_account_deletion_view_controller_start(uint64_t self);
@@ -2426,6 +2427,7 @@ void urnet_api_subscription_balance(uint64_t self, urnet_subscription_balance_cb
 void urnet_api_subscription_balance_for_storefront(uint64_t self, const char* storefront_country, urnet_subscription_balance_cb callback_result, void* callback_user_data);
 void urnet_api_subscription_create_payment_id(uint64_t self, const char* create_payment_id_json, urnet_subscription_create_payment_id_cb callback_result, void* callback_user_data);
 void urnet_api_subscription_details(uint64_t self, urnet_subscription_details_cb callback_result, void* callback_user_data);
+void urnet_api_team_delete(uint64_t self, const char* expected_network_id, const char* expected_network_name, const char* expected_member_id, urnet_network_delete_cb callback_result, void* callback_user_data);
 void urnet_api_unlink_referral_network(uint64_t self, urnet_unlink_referral_network_cb callback_result, void* callback_user_data);
 void urnet_api_upgrade_guest(uint64_t self, const char* upgrade_guest_json, urnet_upgrade_guest_cb callback_result, void* callback_user_data);
 void urnet_api_upgrade_guest_existing(uint64_t self, const char* upgrade_guest_json, urnet_upgrade_guest_existing_cb callback_result, void* callback_user_data);
@@ -4403,6 +4405,7 @@ char* urnet_sidecar_team_create_team(uint64_t self, const char* request_json, ch
 char* urnet_sidecar_team_invite(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_invite_for_member(uint64_t self, const char* expected_member_id, const char* request_json, char** out_error);
 char* urnet_sidecar_team_invite_for_member_with_api(uint64_t self, uint64_t api, const char* expected_member_id, const char* request_json, char** out_error);
+bool urnet_sidecar_team_is_owner_for_member_with_api(uint64_t self, uint64_t api, const char* expected_network_id, const char* expected_member_id);
 char* urnet_sidecar_team_members(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_members_for_member(uint64_t self, const char* expected_member_id, const char* request_json, char** out_error);
 char* urnet_sidecar_team_members_for_member_with_api(uint64_t self, uint64_t api, const char* expected_member_id, const char* request_json, char** out_error);
@@ -5276,6 +5279,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* ApiError (json):
  *   code?: string
  *   message: string
+ *   team_network_id?: string
+ *   team_network_name?: string
  */
 
 /* AuthCodeCreateArgs (json):
@@ -7705,6 +7710,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* NetworkDeleteResult (json):
  *   error?: ApiError | null
+ *   deleted_network_id?: string
  */
 
 /* NetworkMenuDevice (json):
