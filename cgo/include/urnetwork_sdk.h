@@ -4287,6 +4287,7 @@ void urnet_sidecar_pairings_unpair(uint64_t self, const char* peer_id, urnet_sid
 
 void urnet_sidecar_plans_accept_grok_notice(uint64_t self);
 uint64_t urnet_sidecar_plans_add_listener(uint64_t self, urnet_sidecar_plans_plan_limit_cb listener_plan_limit, urnet_sidecar_plans_plans_changed_cb listener_plans_changed, void* listener_user_data);
+bool urnet_sidecar_plans_cancel_sign_in(uint64_t self, const char* id, char** out_error);
 bool urnet_sidecar_plans_connect(uint64_t self, const char* id, const char* host, char** out_error);
 bool urnet_sidecar_plans_disconnect(uint64_t self, const char* id, char** out_error);
 char* urnet_sidecar_plans_gateway_warning(uint64_t self, const char* id, const char* harness);
