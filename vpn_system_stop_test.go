@@ -134,3 +134,53 @@ func TestVpnSystemStopConcurrent(t *testing.T) {
 		t.Fatal("stops and disconnects alone cleared the stop")
 	}
 }
+
+// The desktop's system stop (owner decision 2026-12-18): only an
+// administrator's stop of the VPN service lifts the kill switch's floor. A
+// shutdown or reboot, a restart, an update and a stop no service manager asked
+// for each keep it, whatever else holds with them.
+func TestServiceStopIsSystemStopOnlyForTheAdministratorsStop(t *testing.T) {
+	if !ServiceStopIsSystemStop(true, false, false, false) {
+		t.Fatal("an administrator's stop of the service is not a system stop")
+	}
+	for _, stopRequested := range []bool{false, true} {
+		for _, systemShuttingDown := range []bool{false, true} {
+			for _, restarting := range []bool{false, true} {
+				for _, updating := range []bool{false, true} {
+					if stopRequested && !systemShuttingDown && !restarting && !updating {
+						continue
+					}
+					if ServiceStopIsSystemStop(stopRequested, systemShuttingDown, restarting, updating) {
+						t.Errorf("stop requested %t, shutting down %t, restarting %t, updating %t: a system stop, which lifts the floor",
+							stopRequested, systemShuttingDown, restarting, updating)
+					}
+				}
+			}
+		}
+	}
+}
+
+// The desktop's system stop holds as android's does: the stop the service
+// keeps (VpnSystemStop) holds the kill switch off through every reconcile and
+// restart until the user connects, and the kill switch applies again from that
+// connect.
+func TestServiceSystemStopSuspendsTheKillSwitchUntilTheUsersConnect(t *testing.T) {
+	routeLocal := false // the kill switch on
+	if !ServiceStopIsSystemStop(true, false, false, false) {
+		t.Fatal("an administrator's stop of the service is not a system stop")
+	}
+	stop := NewVpnSystemStop(false)
+	stop.Stop()
+	stop.ConnectChanged(false)
+	// the service started again, by the administrator or at boot
+	restarted := NewVpnSystemStop(stop.Stopped())
+	if VpnServiceRequired(false, false, routeLocal, restarted.Stopped()) {
+		t.Fatal("the kill switch holds the VPN service after the administrator's stop, before the user connects")
+	}
+	if !restarted.ConnectChanged(true) {
+		t.Fatal("the user's connect did not clear the stop")
+	}
+	if !VpnServiceRequired(false, false, routeLocal, restarted.Stopped()) {
+		t.Fatal("the kill switch does not apply again after the user's connect")
+	}
+}

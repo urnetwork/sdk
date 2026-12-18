@@ -2280,6 +2280,7 @@ public interface Raw extends Library {
   long urnet_saving_percent(double a0, double a1, long a2);
   Pointer urnet_selectable_transport_modes();
   Pointer urnet_service_host_name(String a0, String a1, String a2);
+  byte urnet_service_stop_is_system_stop(byte a0, byte a1, byte a2, byte a3);
   Pointer urnet_service_url(String a0, String a1, String a2, String a3);
   void urnet_set_control_ip_family_policy(long a0);
   void urnet_set_device_rpc_h1_plus_enabled(byte a0);

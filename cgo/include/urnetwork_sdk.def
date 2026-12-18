@@ -1841,6 +1841,7 @@ EXPORTS
 	urnet_saving_percent
 	urnet_selectable_transport_modes
 	urnet_service_host_name
+	urnet_service_stop_is_system_stop
 	urnet_service_url
 	urnet_session_last_used_get_app_version
 	urnet_session_last_used_get_city

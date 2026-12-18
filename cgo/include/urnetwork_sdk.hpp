@@ -53110,6 +53110,10 @@ inline std::string serviceHostName(const std::optional<NetworkSpaceKey>& key, co
 	char* r_c = urnet_service_host_name(key_c, values_c, service.c_str());
 	return detail::takeString(r_c);
 }
+inline bool serviceStopIsSystemStop(bool stop_requested, bool system_shutting_down, bool restarting, bool updating) {
+	bool r = urnet_service_stop_is_system_stop(stop_requested, system_shutting_down, restarting, updating);
+	return r;
+}
 inline std::string serviceUrl(const std::optional<NetworkSpaceKey>& key, const std::optional<NetworkSpaceValues>& values, const std::string& scheme, const std::string& service) {
 	std::string key_json;
 	const char* key_c = nullptr;

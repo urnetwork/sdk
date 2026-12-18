@@ -4258,6 +4258,8 @@ def bind(lib):
     lib.urnet_selectable_transport_modes.restype = c_void_p
     lib.urnet_service_host_name.argtypes = [c_char_p, c_char_p, c_char_p]
     lib.urnet_service_host_name.restype = c_void_p
+    lib.urnet_service_stop_is_system_stop.argtypes = [c_bool, c_bool, c_bool, c_bool]
+    lib.urnet_service_stop_is_system_stop.restype = c_bool
     lib.urnet_service_url.argtypes = [c_char_p, c_char_p, c_char_p, c_char_p]
     lib.urnet_service_url.restype = c_void_p
     lib.urnet_set_control_ip_family_policy.argtypes = [c_int64]

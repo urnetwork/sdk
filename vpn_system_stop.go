@@ -103,3 +103,41 @@ func (self *VpnSystemStop) Stopped() bool {
 	defer self.stateLock.Unlock()
 	return self.stopped
 }
+
+// System stop on the desktop (owner decision 2026-12-18, "Yes, admin stop
+// lifts it").
+//
+// On windows and linux the VPN runs in an OS service, the urnetworkd daemon
+// under systemd or the windows service manager. An administrator stopping that
+// service (linux `systemctl stop urnetworkd`, windows the service manager's
+// stop control: the Services console, `sc stop`, `net stop`) is the system
+// stop there, as Android's VPN settings are on android: with the kill switch
+// on, it lifts the kill switch's floor, and the kill switch holds nothing
+// again until the user connects in the app. The user's setting keeps its
+// value.
+//
+// Every other way the service stops keeps the kill switch's floor (lockdown,
+// owner decisions 2026-12-16): the OS shutting down or rebooting, an update
+// (the package manager's or the installer's stop, which starts the new version
+// after it), a restart (`systemctl restart`, the service's own restart over an
+// sdk that stopped answering) and a crash, which runs no stop at all.
+//
+// Each platform reads its own facts at the stop and asks this one rule:
+//   - stopRequested: the OS service manager is stopping the service at a
+//     request (a systemd stop job; the service manager's stop control). A
+//     signal or a control with no such request behind it (a `kill`, a stop
+//     with no job) is not one.
+//   - systemShuttingDown: the OS is shutting down or rebooting (systemd in
+//     its stopping state or logind preparing for shutdown; the service
+//     manager's shutdown or preshutdown control, or the session shutting
+//     down).
+//   - restarting: the stop is the first half of a restart (a systemd restart
+//     job).
+//   - updating: the stop is an update's (a package script's stop marker; an
+//     installer running).
+//
+// Any of the last three wins over the request: a stop the platform cannot
+// place keeps the floor, as it did before this rule.
+func ServiceStopIsSystemStop(stopRequested bool, systemShuttingDown bool, restarting bool, updating bool) bool {
+	return stopRequested && !systemShuttingDown && !restarting && !updating
+}

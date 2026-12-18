@@ -4044,6 +4044,7 @@ void urnet_report_memory_trim_level(int64_t level);
 int64_t urnet_saving_percent(double yearly_amount, double monthly_amount, int64_t minor_unit_digits);
 char* urnet_selectable_transport_modes(void);
 char* urnet_service_host_name(const char* key_json, const char* values_json, const char* service);
+bool urnet_service_stop_is_system_stop(bool stop_requested, bool system_shutting_down, bool restarting, bool updating);
 char* urnet_service_url(const char* key_json, const char* values_json, const char* scheme, const char* service);
 void urnet_set_control_ip_family_policy(int64_t policy);
 void urnet_set_device_rpc_h1_plus_enabled(bool enabled);
