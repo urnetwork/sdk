@@ -1,0 +1,60 @@
+//go:build !ios_extension
+
+// The account warning may only show billing information belonging to the
+// caller's personal network. All store responses are in-process fixtures.
+package sdk
+
+import (
+	"context"
+	"testing"
+
+	gojwt "github.com/golang-jwt/jwt/v5"
+)
+
+// The original sheet warned about the Team's subscription and offered to
+// cancel it. A Team sign-in must take the general caution without that link.
+func TestAccountDeletionDoesNotOfferTeamBilling(t *testing.T) {
+	store := &testingAccountDeletionServer{
+		detailsBody: testingAccountDeletionDetails(
+			testingAccountDeletionDetail("stripe", testingAccountDeletionPeriodEnd(5), "true", false, ""),
+		),
+	}
+	byJwt := credentialTestJwt(t, gojwt.MapClaims{
+		"network_id": credentialTestNetworkId,
+		"user_id":    credentialTestUserId,
+		"member_id":  credentialTestKeyClientId,
+	})
+	fixture := newTestingAccountDeletion(t, store, byJwt)
+	fixture.vc.Start()
+	fixture.waitCheckEnded(t)
+	snapshot := fixture.vc.GetSnapshot()
+	if !snapshot.CheckFailed || snapshot.ShowWarning || snapshot.Subscriptions.Len() != 0 {
+		t.Fatal("the self-account warning exposed Team billing")
+	}
+	if url, code := cancelPageFor(t, fixture.vc, SubscriptionStoreStripe); url != "" || code != AccountDeletionCancelPageErrorFailed {
+		t.Fatal("the self-account warning offered Team cancellation")
+	}
+	if len(store.sentRequests()) != 0 {
+		t.Fatalf("requested Team billing: %v", store.sentRequests())
+	}
+}
+
+// A response for an old login cannot supply a subscription, even if the app
+// switched back to identical token bytes before its response arrived.
+func TestAccountDeletionWarningIgnoresPriorSignIn(t *testing.T) {
+	byJwt := credentialTestNetworkJwt(t, credentialTestNetworkId)
+	fixture := newTestingAccountDeletion(t, &testingAccountDeletionServer{}, byJwt)
+	api := fixture.vc.api
+	api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) {
+		api.SetByJwt("")
+		api.SetByJwt(byJwt)
+		return []byte(testingAccountDeletionDetails(
+			testingAccountDeletionDetail("apple", testingAccountDeletionPeriodEnd(4), "true", false, testingAccountDeletionAppStoreUrl),
+		)), nil
+	})
+	fixture.vc.Start()
+	fixture.waitCheckEnded(t)
+	if snapshot := fixture.vc.GetSnapshot(); snapshot.ShowWarning || !snapshot.CheckFailed || snapshot.Subscriptions.Len() != 0 {
+		t.Fatal("an earlier login supplied the account's subscription warning")
+	}
+}

@@ -7,6 +7,7 @@
 package main
 
 import (
+	"strings"
 	"syscall/js"
 	"testing"
 )
@@ -52,5 +53,28 @@ func TestAccountDeletionWasmBindsTheSnapshotAndActions(t *testing.T) {
 	}
 	if page.Get("url").String() != "" || page.Get("error_id").String() != "failed" {
 		t.Fatalf("the cancel page before a check is %q with %q", page.Get("url").String(), page.Get("error_id").String())
+	}
+}
+
+// Both actions are separately exposed on the web account host. No sign-in
+// means neither one may dispatch, even with all three Team fields present.
+func TestAccountHostDeletionRequiresNetworkSignIn(t *testing.T) {
+	host := NewAccountHost(js.Null(), []js.Value{js.ValueOf("http://127.0.0.1:9"), js.ValueOf("ws://127.0.0.1:9"), js.ValueOf("")}).(js.Value)
+	defer awaitApiPromise(t, host.Call("close"))
+	for _, action := range []struct {
+		method string
+		path   string
+		args   []any
+	}{
+		{method: "networkDelete", path: "/auth/network-delete"},
+		{method: "teamDelete", path: "/network/team-delete", args: []any{"00000000-0000-0000-0000-00000000a001", "test-team", "00000000-0000-0000-0000-00000000b001"}},
+	} {
+		if host.Get(action.method).Type() != js.TypeFunction {
+			t.Fatalf("the web account has no %s", action.method)
+		}
+		value, rejected := awaitApiPromise(t, host.Call(action.method, action.args...))
+		if !value.IsUndefined() || rejected.IsUndefined() || !strings.Contains(rejected.Get("message").String(), action.path) {
+			t.Fatalf("%s did not refuse the missing sign-in locally: %v %v", action.method, value, rejected)
+		}
 	}
 }

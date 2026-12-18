@@ -209,6 +209,12 @@ func NewAccountHost(this js.Value, args []js.Value) any {
 			api.NetworkDelete(sdk.NetworkDeleteCallback(cb))
 		})
 	})
+	// The exact Team and Owner shown in the separate confirmation.
+	m["teamDelete"] = promiseMethod(func(args []js.Value) js.Value {
+		return apiPromise(func(cb connect.ApiCallback[*sdk.NetworkDeleteResult]) {
+			api.TeamDelete(stringArg(args, 0), stringArg(args, 1), stringArg(args, 2), sdk.NetworkDeleteCallback(cb))
+		})
+	})
 	m["getLeaderboard"] = promiseMethod(func(args []js.Value) js.Value {
 		return apiPromise(func(cb connect.ApiCallback[*sdk.LeaderboardResult]) {
 			api.GetLeaderboard(&sdk.GetLeaderboardArgs{}, sdk.GetLeaderboardCallback(cb))

@@ -63,7 +63,7 @@ func (self *testingAccountDeletionServer) install(t *testing.T, api *Api) {
 			self.credentials = append(self.credentials, byJwt)
 			return self.detailsGate
 		}()
-		if !strings.HasSuffix(requestUrl, "/subscription/details") {
+		if !strings.HasSuffix(requestUrl, "/subscription/details?account_deletion=true") {
 			t.Errorf("unexpected get %s", requestUrl)
 		}
 		if gate != nil {
@@ -86,7 +86,7 @@ func (self *testingAccountDeletionServer) install(t *testing.T, api *Api) {
 		self.requests = append(self.requests, "POST "+requestUrl)
 		self.credentials = append(self.credentials, byJwt)
 		self.portalArgs = append(self.portalArgs, string(body))
-		if !strings.HasSuffix(requestUrl, "/stripe/customer-portal") {
+		if !strings.HasSuffix(requestUrl, "/stripe/customer-portal?account_deletion=true") {
 			t.Errorf("unexpected post %s", requestUrl)
 		}
 		if self.portalStatus != 0 {
@@ -290,7 +290,7 @@ func TestAccountDeletionNoSubscriptionNoWarning(t *testing.T) {
 	connect.AssertEqual(t, snapshot.CheckFailed, false)
 	connect.AssertEqual(t, snapshot.ShowWarning, false)
 	connect.AssertEqual(t, snapshot.Subscriptions.Len(), 0)
-	connect.AssertEqual(t, fixture.server.sentRequests(), []string{"GET https://account-deletion.example/subscription/details"})
+	connect.AssertEqual(t, fixture.server.sentRequests(), []string{"GET https://account-deletion.example/subscription/details?account_deletion=true"})
 	connect.AssertEqual(t, fixture.server.sentCredentials(), []string{testingAccountDeletionNetworkJwt})
 
 	// a body with no list at all, as for a network that never subscribed
@@ -364,8 +364,8 @@ func TestAccountDeletionWarnsAboutStripeSubscription(t *testing.T) {
 	connect.AssertEqual(t, url, testingAccountDeletionPortalUrl)
 	connect.AssertEqual(t, errorId, AccountDeletionCancelPageErrorNone)
 	connect.AssertEqual(t, server.sentRequests(), []string{
-		"GET https://account-deletion.example/subscription/details",
-		"POST https://account-deletion.example/stripe/customer-portal",
+		"GET https://account-deletion.example/subscription/details?account_deletion=true",
+		"POST https://account-deletion.example/stripe/customer-portal?account_deletion=true",
 	})
 	// the portal's home, where the subscription is cancelled
 	connect.AssertEqual(t, server.sentPortalArgs(), []string{"{}"})
