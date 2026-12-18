@@ -184,3 +184,95 @@ func TestPlansNoTokenInAnyAnswer(t *testing.T) {
 		t.Fatalf("host error passed %v", err)
 	}
 }
+
+// A daemon that has shown its page and is waiting on the company's answer.
+type testPlansPolling struct {
+	*testPlansRemote
+	started chan struct{}
+}
+
+// Give each request its own cancellable wait.
+func (self *testPlansPolling) dialOwn(context.Context) (sidecarControlChannel, error) {
+	return self, nil
+}
+
+// Cancellation after Open has returned must reach the daemon as well.
+func (self *testPlansPolling) planSignin(ctx context.Context, method string, args *sidecar.DaemonPlanParams, present sidecar.PlanPresenter) error {
+	if err := self.testPlansRemote.planSignin(ctx, method, args, present); err != nil {
+		return err
+	}
+	self.started <- struct{}{}
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+// One controller has one active attempt. Dismissing a different provider
+// cannot interrupt it. Closing the controller reaches its next attempt.
+func TestPlansCancelSignIn(t *testing.T) {
+	daemon := &testPlansPolling{testPlansRemote: &testPlansRemote{testModelsDaemon: newTestModelsDaemon(nil)}, started: make(chan struct{}, 1)}
+	plans := (&Sidecar{remote: daemon, connectHost: &testPlansHost{}}).Plans()
+	t.Cleanup(plans.close)
+	if err := plans.CancelSignIn("wrong"); !errors.Is(err, sidecar.ErrPlanSigninRefused) {
+		t.Fatalf("foreign provider %v", err)
+	}
+	result := make(chan error, 1)
+	plans.AcceptGrokNotice()
+	go func() { result <- plans.Connect("grok", "") }()
+	select {
+	case <-daemon.started:
+	case err := <-result:
+		t.Fatalf("first start %v", err)
+	}
+	if err := plans.CancelSignIn("chatgpt"); err != nil {
+		t.Fatal(err)
+	}
+	if err := plans.Replace("chatgpt"); !errors.Is(err, sidecar.ErrPlanSigninRefused) {
+		t.Fatalf("overlapping sign-in %v", err)
+	}
+	if err := plans.CancelSignIn("grok"); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-result; !errors.Is(err, context.Canceled) {
+		t.Fatalf("poll did not cancel %v", err)
+	}
+	var notice *sidecar.PlanNoticeRequiredError
+	if !errors.As(plans.Connect("grok", ""), &notice) {
+		t.Fatal("reused a cancelled notice")
+	}
+	go func() { result <- plans.Replace("chatgpt") }()
+	select {
+	case <-daemon.started:
+	case err := <-result:
+		t.Fatalf("second start %v", err)
+	}
+	plans.close()
+	if err := <-result; !errors.Is(err, context.Canceled) {
+		t.Fatalf("poll survived close %v", err)
+	}
+}
+
+// A host can withdraw its own approval while dismissing the browser.
+type testPlansDismiss struct {
+	testPlansHost
+	plans *SidecarPlans
+}
+
+// Return a late callback to exercise dismissal of an in-flight browser.
+func (self *testPlansDismiss) Open(raw string) (string, error) {
+	if err := self.plans.CancelSignIn("chatgpt"); err != nil {
+		return "", err
+	}
+	return self.testPlansHost.Open(raw)
+}
+
+// Dismissing an active browser prevents it returning a late code.
+func TestPlansCancelBrowser(t *testing.T) {
+	daemon := &testPlansRemote{testModelsDaemon: newTestModelsDaemon(nil)}
+	host := &testPlansDismiss{}
+	plans := (&Sidecar{remote: daemon, connectHost: host}).Plans()
+	host.plans = plans
+	t.Cleanup(plans.close)
+	if err := plans.Connect("chatgpt", ""); !errors.Is(err, context.Canceled) {
+		t.Fatalf("late callback %v", err)
+	}
+}
