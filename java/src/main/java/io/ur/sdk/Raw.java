@@ -2069,10 +2069,13 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_compute_terms(long a0, PointerByReference a1);
   long urnet_sidecar_connected_apps_add_listener(long a0, urnet_sidecar_connected_apps_cb a1, Pointer a2, urnet_sidecar_connected_apps_cb a3);
   Pointer urnet_sidecar_connected_apps_forget(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_connected_apps_forget_for_member(long a0, String a1, String a2, String a3, PointerByReference a4);
   void urnet_sidecar_connected_apps_refresh(long a0);
   Pointer urnet_sidecar_connected_apps_revoke(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_connected_apps_revoke_for_member(long a0, String a1, String a2, String a3, PointerByReference a4);
   void urnet_sidecar_connected_apps_set_api(long a0, long a1);
   Pointer urnet_sidecar_connected_apps_state(long a0, PointerByReference a1);
+  Pointer urnet_sidecar_connected_apps_state_for_member(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_connections_add_feature(long a0, String a1, String a2, urnet_sidecar_connect_cb a3, Pointer a4, PointerByReference a5);
   byte urnet_sidecar_connections_answer(long a0, String a1, String a2, PointerByReference a3);
   byte urnet_sidecar_connections_connect(long a0, String a1, urnet_sidecar_connect_cb a2, Pointer a3, PointerByReference a4);

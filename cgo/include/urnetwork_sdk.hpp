@@ -39343,10 +39343,13 @@ public:
 	explicit SidecarConnectedApps(uint64_t h) : detail::Handle(h) {}
 	Sub addListener(SidecarConnectedAppsListener listener) const;
 	std::string forget(const std::string& origin) const;
+	std::string forgetForMember(const std::string& expected_member_id, const std::string& confirmation_scope, const std::string& origin) const;
 	void refresh() const;
 	std::string revoke(const std::string& grant_id) const;
+	std::string revokeForMember(const std::string& expected_member_id, const std::string& confirmation_scope, const std::string& grant_id) const;
 	void setApi(const Api& api) const;
 	std::string state() const;
+	std::string stateForMember(const std::string& expected_member_id) const;
 };
 
 class SidecarConnections final : public detail::Handle {
@@ -60605,6 +60608,14 @@ inline std::string SidecarConnectedApps::forget(const std::string& origin) const
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarConnectedApps::forgetForMember(const std::string& expected_member_id, const std::string& confirmation_scope, const std::string& origin) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_connected_apps_forget_for_member(handle(), expected_member_id.c_str(), confirmation_scope.c_str(), origin.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline void SidecarConnectedApps::refresh() const {
 	urnet_sidecar_connected_apps_refresh(handle());
 }
@@ -60616,12 +60627,28 @@ inline std::string SidecarConnectedApps::revoke(const std::string& grant_id) con
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarConnectedApps::revokeForMember(const std::string& expected_member_id, const std::string& confirmation_scope, const std::string& grant_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_connected_apps_revoke_for_member(handle(), expected_member_id.c_str(), confirmation_scope.c_str(), grant_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline void SidecarConnectedApps::setApi(const Api& api) const {
 	urnet_sidecar_connected_apps_set_api(handle(), api.handle());
 }
 inline std::string SidecarConnectedApps::state() const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_connected_apps_state(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarConnectedApps::stateForMember(const std::string& expected_member_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_connected_apps_state_for_member(handle(), expected_member_id.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
