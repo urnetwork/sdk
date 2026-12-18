@@ -34764,6 +34764,21 @@ func urnet_sidecar_programs_import(self C.uint64_t, reviewId *C.char, choicesJso
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_programs_install
+func urnet_sidecar_programs_install(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_programs_install")
+	self_, ok := resolveHandle[*sdk.SidecarPrograms](uint64(self), "urnet_sidecar_programs_install")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Install(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_programs_items
 func urnet_sidecar_programs_items(self C.uint64_t, programId *C.char, queryJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_programs_items")
@@ -34787,6 +34802,21 @@ func urnet_sidecar_programs_list(self C.uint64_t, filterJson *C.char, outError *
 		return nil
 	}
 	r0, err := self_.List(goString(filterJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_programs_preview
+func urnet_sidecar_programs_preview(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_programs_preview")
+	self_, ok := resolveHandle[*sdk.SidecarPrograms](uint64(self), "urnet_sidecar_programs_preview")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Preview(goString(requestJson))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil
@@ -34931,6 +34961,21 @@ func urnet_sidecar_programs_subscribe(self C.uint64_t, programId *C.char, listen
 		return 0
 	}
 	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_programs_templates
+func urnet_sidecar_programs_templates(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_programs_templates")
+	self_, ok := resolveHandle[*sdk.SidecarPrograms](uint64(self), "urnet_sidecar_programs_templates")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Templates()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
 }
 
 //export urnet_sidecar_programs_trust

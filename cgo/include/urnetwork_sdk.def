@@ -2163,8 +2163,10 @@ EXPORTS
 	urnet_sidecar_programs_export
 	urnet_sidecar_programs_favorite
 	urnet_sidecar_programs_import
+	urnet_sidecar_programs_install
 	urnet_sidecar_programs_items
 	urnet_sidecar_programs_list
+	urnet_sidecar_programs_preview
 	urnet_sidecar_programs_review_export
 	urnet_sidecar_programs_review_import
 	urnet_sidecar_programs_review_share
@@ -2174,6 +2176,7 @@ EXPORTS
 	urnet_sidecar_programs_status
 	urnet_sidecar_programs_stop
 	urnet_sidecar_programs_subscribe
+	urnet_sidecar_programs_templates
 	urnet_sidecar_programs_trust
 	urnet_sidecar_programs_unshare
 	urnet_sidecar_programs_unshare_all
