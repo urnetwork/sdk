@@ -89,8 +89,11 @@ func TestDeviceLocalTransferHierarchyProfilesAndOwnership(t *testing.T) {
 			connect.AssertEqual(t, memory.client.TotalByteCount(), clientShare)
 			connect.AssertEqual(t, memory.provider.TotalByteCount(), providerShare/2)
 			connect.AssertEqual(t, memory.nat.TotalByteCount(), providerShare/2)
-			// Existing target-scaled queue sizes remain independent leaves.
-			connect.AssertEqual(t, client.SendBufferSettings.ResendQueueBudget.TotalByteCount(), max(clientShare*3/7, 1024*1024))
+			// Existing target-scaled queue sizes remain independent leaves, the
+			// resend budget its ResendQueueBudgetFraction of its three sevenths
+			// (a retained Pack is charged what it holds).
+			connect.AssertEqual(t, client.SendBufferSettings.ResendQueueBudget.TotalByteCount(),
+				ByteCount(float64(max(clientShare*3/7, 1024*1024))*client.SendBufferSettings.ResendQueueBudgetFraction))
 			logicalReceive := mobileReceiveQueueBudgetForPlatform(device.settings.MemoryTargetByteCount, clientShare, true)
 			physicalReceive := logicalReceive
 			if targetMiB == 28 {
