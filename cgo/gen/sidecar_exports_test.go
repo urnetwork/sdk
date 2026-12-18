@@ -31,6 +31,7 @@ var sidecarHandleTypes = []string{
 	"SidecarApprovals",
 	"SidecarDirectory",
 	"SidecarSearch",
+	"SidecarFiles",
 	"SidecarSearchHandle",
 	// a desktop app's view of service discovery (§17.7.1, owner decision 778)
 	"SidecarDiscovery",
