@@ -2015,6 +2015,7 @@ EXPORTS
 	urnet_sidecar_discovery_list
 	urnet_sidecar_discovery_set
 	urnet_sidecar_discovery_share
+	urnet_sidecar_enclave_bash
 	urnet_sidecar_enclaves
 	urnet_sidecar_enroll_with_device
 	urnet_sidecar_evs_add_repo_change_listener
@@ -2178,6 +2179,14 @@ EXPORTS
 	urnet_sidecar_programs_unshare
 	urnet_sidecar_programs_unshare_all
 	urnet_sidecar_recover_with_code
+	urnet_sidecar_redactions
+	urnet_sidecar_redactions_decide
+	urnet_sidecar_redactions_drop
+	urnet_sidecar_redactions_erase_saved_secret
+	urnet_sidecar_redactions_list
+	urnet_sidecar_redactions_preview
+	urnet_sidecar_redactions_redact
+	urnet_sidecar_redactions_saved_secrets
 	urnet_sidecar_remote_harnesses
 	urnet_sidecar_remote_harnesses_add_listener
 	urnet_sidecar_remote_harnesses_attach

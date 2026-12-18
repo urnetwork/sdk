@@ -1585,6 +1585,7 @@ class SidecarOtherDeviceReader;
 class SidecarOtherDeviceReview;
 class SidecarPairings;
 class SidecarPrograms;
+class SidecarRedactions;
 class SidecarRemoteHarnesses;
 class SidecarSearch;
 class SidecarSearchHandle;
@@ -39204,6 +39205,7 @@ public:
 	SidecarConnectedApps connectedApps() const;
 	SidecarConnections connections() const;
 	std::string disclosures() const;
+	std::string enclaveBash(const std::string& enclave, const std::string& command) const;
 	SidecarEnclaves enclaves() const;
 	void enrollWithDevice(const Device& device, SidecarResultCallback callback) const;
 	SidecarApprovals getApprovals() const;
@@ -39231,6 +39233,7 @@ public:
 	SidecarSshSession openSsh(const std::string& host, const std::string& user, int64_t cols, int64_t rows, SidecarSshListener listener) const;
 	SidecarPrograms programs() const;
 	void recoverWithCode(const uint8_t* words, int32_t words_len, SidecarRecoveryResultCallback callback) const;
+	SidecarRedactions redactions() const;
 	SidecarRemoteHarnesses remoteHarnesses() const;
 	void removeNetworkDisclosure(const std::string& id) const;
 	void runWindow(const std::string& kind, int64_t budget_millis, SidecarResultCallback callback) const;
@@ -39610,6 +39613,19 @@ public:
 	void trust(const std::string& program_id) const;
 	void unshare(const std::string& share_id) const;
 	void unshareAll(const std::string& program_id) const;
+};
+
+class SidecarRedactions final : public detail::Handle {
+public:
+	SidecarRedactions() = default;
+	explicit SidecarRedactions(uint64_t h) : detail::Handle(h) {}
+	std::string decide(const std::string& decisions_json) const;
+	std::string drop(const std::string& ask_id) const;
+	void eraseSavedSecret(const std::string& shown_json) const;
+	std::string list() const;
+	std::string preview(const uint8_t* value, int32_t value_len) const;
+	std::string redact(const uint8_t* value, int32_t value_len) const;
+	std::string savedSecrets() const;
 };
 
 class SidecarRemoteHarnesses final : public detail::Handle {
@@ -59925,6 +59941,14 @@ inline std::string Sidecar::disclosures() const {
 	}
 	return detail::takeString(r_c);
 }
+inline std::string Sidecar::enclaveBash(const std::string& enclave, const std::string& command) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_enclave_bash(handle(), enclave.c_str(), command.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline SidecarEnclaves Sidecar::enclaves() const {
 	SidecarEnclaves r(urnet_sidecar_enclaves(handle()));
 	return r;
@@ -60091,6 +60115,10 @@ inline SidecarPrograms Sidecar::programs() const {
 inline void Sidecar::recoverWithCode(const uint8_t* words, int32_t words_len, SidecarRecoveryResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarRecoveryResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_recover_with_code(handle(), words, words_len, callback_fn ? &detail::oneshot_sidecar_recovery_result : nullptr, callback_fn);
+}
+inline SidecarRedactions Sidecar::redactions() const {
+	SidecarRedactions r(urnet_sidecar_redactions(handle()));
+	return r;
 }
 inline SidecarRemoteHarnesses Sidecar::remoteHarnesses() const {
 	SidecarRemoteHarnesses r(urnet_sidecar_remote_harnesses(handle()));
@@ -61836,6 +61864,64 @@ inline void SidecarPrograms::unshareAll(const std::string& program_id) const {
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_programs_unshare_all failed");
 	}
+}
+inline std::string SidecarRedactions::decide(const std::string& decisions_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_redactions_decide(handle(), decisions_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarRedactions::drop(const std::string& ask_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_redactions_drop(handle(), ask_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline void SidecarRedactions::eraseSavedSecret(const std::string& shown_json) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_redactions_erase_saved_secret(handle(), shown_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_redactions_erase_saved_secret failed");
+	}
+}
+inline std::string SidecarRedactions::list() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_redactions_list(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarRedactions::preview(const uint8_t* value, int32_t value_len) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_redactions_preview(handle(), value, value_len, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarRedactions::redact(const uint8_t* value, int32_t value_len) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_redactions_redact(handle(), value, value_len, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarRedactions::savedSecrets() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_redactions_saved_secrets(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
 }
 inline Sub SidecarRemoteHarnesses::addListener(SidecarRemoteHarnessesListener listener) const {
 	std::shared_ptr<SidecarRemoteHarnessesListener> listener_fn;

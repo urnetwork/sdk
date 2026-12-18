@@ -3964,6 +3964,7 @@ void urnet_sidecar_confirm_forwarding_setup(uint64_t self, const char* network_i
 uint64_t urnet_sidecar_connected_apps(uint64_t self);
 uint64_t urnet_sidecar_connections(uint64_t self);
 char* urnet_sidecar_disclosures(uint64_t self, char** out_error);
+char* urnet_sidecar_enclave_bash(uint64_t self, const char* enclave, const char* command, char** out_error);
 uint64_t urnet_sidecar_enclaves(uint64_t self);
 void urnet_sidecar_enroll_with_device(uint64_t self, uint64_t device, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 uint64_t urnet_sidecar_get_approvals(uint64_t self);
@@ -3991,6 +3992,7 @@ uint64_t urnet_sidecar_open_other_device_reader(uint64_t self, uint64_t api, con
 uint64_t urnet_sidecar_open_ssh(uint64_t self, const char* host, const char* user, int64_t cols, int64_t rows, urnet_sidecar_ssh_cb listener_on_event, void* listener_user_data, char** out_error);
 uint64_t urnet_sidecar_programs(uint64_t self);
 void urnet_sidecar_recover_with_code(uint64_t self, const uint8_t* words, int32_t words_len, urnet_sidecar_recovery_result_cb callback_result, void* callback_user_data);
+uint64_t urnet_sidecar_redactions(uint64_t self);
 uint64_t urnet_sidecar_remote_harnesses(uint64_t self);
 bool urnet_sidecar_remove_network_disclosure(uint64_t self, const char* id, char** out_error);
 void urnet_sidecar_run_window(uint64_t self, const char* kind, int64_t budget_millis, urnet_sidecar_result_cb callback_result, void* callback_user_data);
@@ -4298,6 +4300,16 @@ uint64_t urnet_sidecar_programs_subscribe(uint64_t self, const char* program_id,
 bool urnet_sidecar_programs_trust(uint64_t self, const char* program_id, char** out_error);
 bool urnet_sidecar_programs_unshare(uint64_t self, const char* share_id, char** out_error);
 bool urnet_sidecar_programs_unshare_all(uint64_t self, const char* program_id, char** out_error);
+
+/* ----- SidecarRedactions ----- */
+
+char* urnet_sidecar_redactions_decide(uint64_t self, const char* decisions_json, char** out_error);
+char* urnet_sidecar_redactions_drop(uint64_t self, const char* ask_id, char** out_error);
+bool urnet_sidecar_redactions_erase_saved_secret(uint64_t self, const char* shown_json, char** out_error);
+char* urnet_sidecar_redactions_list(uint64_t self, char** out_error);
+char* urnet_sidecar_redactions_preview(uint64_t self, const uint8_t* value, int32_t value_len, char** out_error);
+char* urnet_sidecar_redactions_redact(uint64_t self, const uint8_t* value, int32_t value_len, char** out_error);
+char* urnet_sidecar_redactions_saved_secrets(uint64_t self, char** out_error);
 
 /* ----- SidecarRemoteHarnesses ----- */
 
