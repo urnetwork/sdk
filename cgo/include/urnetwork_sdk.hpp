@@ -39417,24 +39417,33 @@ public:
 	void abort(const std::string& agent_id) const;
 	Sub addListener(SidecarHarnessListener listener) const;
 	std::string agents() const;
+	std::string changeDeadline(const std::string& agent_id, const std::string& run_id, const std::string& change_json) const;
 	void close(const std::string& agent_id) const;
 	void compact(const std::string& agent_id, const std::string& instructions) const;
 	std::string continue_(const std::string& spec_json) const;
 	std::string continuePlan(const std::string& spec_json) const;
+	std::string deadline(const std::string& agent_id) const;
 	std::string editMemory(const std::string& edit_json, bool confirmed) const;
 	std::string expireOldestBlobs(const std::string& cap_name) const;
 	void followUp(const std::string& agent_id, const std::string& text) const;
+	std::string instructions() const;
 	std::string memory() const;
+	std::string mentors() const;
 	std::string modelSwitchCost(const std::string& agent_id, const std::string& model) const;
 	std::string newAgent(const std::string& spec_json) const;
+	std::string pendingQuestions(const std::string& agent, const std::string& run) const;
 	void prompt(const std::string& agent_id, const std::string& text) const;
 	std::string prune(const std::string& spec_json) const;
 	std::string prunePlan(const std::string& spec_json) const;
+	void respondQuestion(const std::string& agent, const std::string& run, const std::string& response_json) const;
 	void respondUi(const std::string& request_id, const std::string& response_json) const;
 	std::string runs(const std::string& filter_json) const;
 	std::string searchRunsForMember(const std::string& expected_network_id, const std::string& expected_member_id, const std::string& query_json) const;
 	void setAutoExpire(bool on) const;
+	void setDeadlineDefaults(const std::string& vault, const std::string& before_json, const std::string& next_json, bool confirmed) const;
 	void setForeground(bool foreground) const;
+	void setInstructions(const std::string& vault, const std::string& before, const std::string& text, bool confirmed) const;
+	void setMentor(const std::string& agent, const std::string& model, bool acknowledged, bool confirmed) const;
 	void setModel(const std::string& agent_id, const std::string& model) const;
 	void steer(const std::string& agent_id, const std::string& text) const;
 	SidecarHarnessWork work(const std::string& agent_id, const std::string& run_id) const;
@@ -39600,10 +39609,12 @@ public:
 	std::string import(const std::string& review_id, const std::string& choices_json) const;
 	std::string items(const std::string& program_id, const std::string& query_json) const;
 	std::string list(const std::string& filter_json) const;
+	std::string refine(const std::string& program_id, bool on, const std::string& model, const std::string& review) const;
 	std::string reviewExport(const std::string& program_id, const std::string& options_json) const;
 	std::string reviewImport(const std::string& path) const;
 	std::string reviewShare(const std::string& program_id, const std::string& options_json) const;
 	std::string run(const std::string& program_id, const std::string& inputs_json) const;
+	std::string runBy(const std::string& program_id, const std::string& inputs_json, const std::string& due) const;
 	std::string share(const std::string& review_id) const;
 	std::string show(const std::string& program_id) const;
 	std::string status(const std::string& program_id) const;
@@ -60878,6 +60889,14 @@ inline std::string SidecarHarness::agents() const {
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarHarness::changeDeadline(const std::string& agent_id, const std::string& run_id, const std::string& change_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_change_deadline(handle(), agent_id.c_str(), run_id.c_str(), change_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline void SidecarHarness::close(const std::string& agent_id) const {
 	char* err_c = nullptr;
 	bool ok = urnet_sidecar_harness_close(handle(), agent_id.c_str(), &err_c);
@@ -60914,6 +60933,14 @@ inline std::string SidecarHarness::continuePlan(const std::string& spec_json) co
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarHarness::deadline(const std::string& agent_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_deadline(handle(), agent_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarHarness::editMemory(const std::string& edit_json, bool confirmed) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_harness_edit_memory(handle(), edit_json.c_str(), confirmed, &err_c);
@@ -60940,9 +60967,25 @@ inline void SidecarHarness::followUp(const std::string& agent_id, const std::str
 		throw Error("urnet: urnet_sidecar_harness_follow_up failed");
 	}
 }
+inline std::string SidecarHarness::instructions() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_instructions(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarHarness::memory() const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_harness_memory(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarHarness::mentors() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_mentors(handle(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -60959,6 +61002,14 @@ inline std::string SidecarHarness::modelSwitchCost(const std::string& agent_id, 
 inline std::string SidecarHarness::newAgent(const std::string& spec_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_harness_new_agent(handle(), spec_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarHarness::pendingQuestions(const std::string& agent, const std::string& run) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_pending_questions(handle(), agent.c_str(), run.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -60989,6 +61040,16 @@ inline std::string SidecarHarness::prunePlan(const std::string& spec_json) const
 		detail::throwError(err_c);
 	}
 	return detail::takeString(r_c);
+}
+inline void SidecarHarness::respondQuestion(const std::string& agent, const std::string& run, const std::string& response_json) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_harness_respond_question(handle(), agent.c_str(), run.c_str(), response_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_harness_respond_question failed");
+	}
 }
 inline void SidecarHarness::respondUi(const std::string& request_id, const std::string& response_json) const {
 	char* err_c = nullptr;
@@ -61026,8 +61087,38 @@ inline void SidecarHarness::setAutoExpire(bool on) const {
 		throw Error("urnet: urnet_sidecar_harness_set_auto_expire failed");
 	}
 }
+inline void SidecarHarness::setDeadlineDefaults(const std::string& vault, const std::string& before_json, const std::string& next_json, bool confirmed) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_harness_set_deadline_defaults(handle(), vault.c_str(), before_json.c_str(), next_json.c_str(), confirmed, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_harness_set_deadline_defaults failed");
+	}
+}
 inline void SidecarHarness::setForeground(bool foreground) const {
 	urnet_sidecar_harness_set_foreground(handle(), foreground);
+}
+inline void SidecarHarness::setInstructions(const std::string& vault, const std::string& before, const std::string& text, bool confirmed) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_harness_set_instructions(handle(), vault.c_str(), before.c_str(), text.c_str(), confirmed, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_harness_set_instructions failed");
+	}
+}
+inline void SidecarHarness::setMentor(const std::string& agent, const std::string& model, bool acknowledged, bool confirmed) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_harness_set_mentor(handle(), agent.c_str(), model.c_str(), acknowledged, confirmed, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_harness_set_mentor failed");
+	}
 }
 inline void SidecarHarness::setModel(const std::string& agent_id, const std::string& model) const {
 	char* err_c = nullptr;
@@ -61744,6 +61835,14 @@ inline std::string SidecarPrograms::list(const std::string& filter_json) const {
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarPrograms::refine(const std::string& program_id, bool on, const std::string& model, const std::string& review) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_refine(handle(), program_id.c_str(), on, model.c_str(), review.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarPrograms::reviewExport(const std::string& program_id, const std::string& options_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_programs_review_export(handle(), program_id.c_str(), options_json.c_str(), &err_c);
@@ -61771,6 +61870,14 @@ inline std::string SidecarPrograms::reviewShare(const std::string& program_id, c
 inline std::string SidecarPrograms::run(const std::string& program_id, const std::string& inputs_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_programs_run(handle(), program_id.c_str(), inputs_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarPrograms::runBy(const std::string& program_id, const std::string& inputs_json, const std::string& due) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_run_by(handle(), program_id.c_str(), inputs_json.c_str(), due.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
