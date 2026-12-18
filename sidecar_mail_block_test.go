@@ -23,7 +23,7 @@ func (self *testMailBlockBackend) blockRequest(ctx context.Context, request *sid
 	case "count":
 		count := int32(1)
 		return &sidecar.MailBlockResult{Count: &count}, nil
-	case "sender":
+	case "sender", "preview_sender":
 		if request.MessageId == nil {
 			return nil, sidecar.ErrMailBlockChoice
 		}
@@ -99,10 +99,15 @@ func TestMailBlockPreviewAndSpamCallbacks(t *testing.T) {
 	if err != nil || value == nil || !value.Ok || value.Value != "1" {
 		t.Fatal("preview count", err)
 	}
+	preview := newTestEvsCallback[*SidecarBlockBatch]()
+	mail.PreviewBlockSender(NewId(), preview)
+	if one, err := preview.await(t); err != nil || !one.Ok || one.Cards.Len() != 1 {
+		t.Fatal("sender preview", err)
+	}
 	spam := newTestEvsCallback[*SidecarBlockBatch]()
 	mail.GetSpamBlockBatch(spam)
 	batch, err := spam.await(t)
-	if err != nil || !batch.Ok || len(backend.calls) != 2 || backend.calls[0] != "count" || backend.calls[1] != "spam" {
+	if err != nil || !batch.Ok || !slices.Equal(backend.calls, []string{"count", "preview_sender", "spam"}) {
 		t.Fatal("preview opened or replaced a batch", err)
 	}
 }

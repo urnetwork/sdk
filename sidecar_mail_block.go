@@ -213,16 +213,24 @@ func (self *SidecarMail) GetBlockBatch(callback SidecarBlockBatchCallback) {
 	trace(func() { self.blockBatch(&sidecar.MailBlockRequest{Action: "batch"}, callback) })
 }
 
+// Show one sender without staging anything. Cancel needs no cleanup.
+func (self *SidecarMail) PreviewBlockSender(messageId *Id, callback SidecarBlockBatchCallback) {
+	trace(func() { self.senderCard("preview_sender", messageId, callback) })
+}
+
 // Start a batch for the sender of this message alone.
 func (self *SidecarMail) BlockSender(messageId *Id, callback SidecarBlockBatchCallback) {
-	trace(func() {
-		request := &sidecar.MailBlockRequest{Action: "sender"}
-		if messageId != nil {
-			id := sidecar.Id(messageId.id)
-			request.MessageId = &id
-		}
-		self.blockBatch(request, callback)
-	})
+	trace(func() { self.senderCard("sender", messageId, callback) })
+}
+
+// Keep the same message binding when an owner moves from a preview to a choice.
+func (self *SidecarMail) senderCard(action string, messageId *Id, callback SidecarBlockBatchCallback) {
+	request := &sidecar.MailBlockRequest{Action: action}
+	if messageId != nil {
+		id := sidecar.Id(messageId.id)
+		request.MessageId = &id
+	}
+	self.blockBatch(request, callback)
 }
 
 // Commit this batch. Open decisions have no effect on delivery.
