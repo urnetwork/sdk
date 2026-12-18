@@ -26,6 +26,9 @@ func TestDeviceLocalSettingsJsonRoundTrip(t *testing.T) {
 	// the Go-only authorities and seams, the key material and the embedded
 	// client settings (any of its fields) stay out
 	for _, key := range []string{
+		"DialMemoryByteCount",
+		"RuntimeReserveByteCount",
+		"RuntimeSoftLimitByteCount",
 		"ClientCredentials",
 		"ClientControl",
 		"ProviderDiscovery",
