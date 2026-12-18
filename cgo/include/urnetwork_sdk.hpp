@@ -1197,6 +1197,7 @@ inline constexpr const char* SidecarStorageStoreExport = "export";
 inline constexpr const char* SidecarStorageStoreHosted = "hosted";
 inline constexpr const char* SidecarStorageStoreIsland = "island";
 inline constexpr const char* SidecarStorageStoreNetwork = "network";
+inline constexpr const char* SidecarWakeClassEvs = "evs";
 inline constexpr const char* SidecarWakeClassSupport = "support";
 inline constexpr const char* SignInMethodApple = "apple";
 inline constexpr const char* SignInMethodGoogle = "google";
@@ -39576,6 +39577,7 @@ public:
 	std::string state() const;
 	std::string status() const;
 	std::string unsubscribe(const std::string& message_id) const;
+	void wake(SidecarResultCallback callback) const;
 };
 
 class SidecarMigrations final : public detail::Handle {
@@ -61587,6 +61589,10 @@ inline std::string SidecarMailInbox::unsubscribe(const std::string& message_id) 
 		detail::throwError(err_c);
 	}
 	return detail::takeString(r_c);
+}
+inline void SidecarMailInbox::wake(SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_mail_inbox_wake(handle(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
 inline void SidecarMigrations::list(SidecarMigrationListCallback callback) const {
 	auto* callback_fn = callback ? new SidecarMigrationListCallback(std::move(callback)) : nullptr;

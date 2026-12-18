@@ -4001,6 +4001,8 @@ def bind(lib):
     lib.urnet_sidecar_mail_inbox_status.restype = c_void_p
     lib.urnet_sidecar_mail_inbox_unsubscribe.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_mail_inbox_unsubscribe.restype = c_void_p
+    lib.urnet_sidecar_mail_inbox_wake.argtypes = [c_uint64, urnet_sidecar_result_cb, c_void_p]
+    lib.urnet_sidecar_mail_inbox_wake.restype = None
     lib.urnet_sidecar_migrations_list.argtypes = [c_uint64, urnet_sidecar_migration_list_cb, c_void_p]
     lib.urnet_sidecar_migrations_list.restype = None
     lib.urnet_sidecar_migrations_pause.argtypes = [c_uint64, c_char_p, urnet_sidecar_result_cb, c_void_p]
