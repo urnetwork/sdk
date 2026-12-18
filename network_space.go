@@ -659,6 +659,26 @@ func (self *NetworkSpace) suppliedExtenderMeasurementKeyFile() string {
 	return self.extenderMeasurementKeyFile
 }
 
+// The file the provider extender role saves its activations in, which the role
+// of the next process continues from (connect net_extender_activate_slot.go), ""
+// for none. It is kept beside the measurement key: beside `.extender_key` for a
+// space with local state, else beside the measurement key file the embedder
+// supplied (setExtenderMeasurementKeyFile), which is in the directory the
+// embedder keeps the extender's identity in. A space with neither keeps no
+// identity across restarts, so it has no activations to continue from either.
+func (self *NetworkSpace) extenderActivationsFile() string {
+	if self.extenderHost != nil {
+		return ""
+	}
+	if self.asyncLocalState != nil {
+		return filepath.Join(self.asyncLocalState.GetLocalState().localStorageDir, extenderActivationsFileName)
+	}
+	if measurementKeyFile := self.suppliedExtenderMeasurementKeyFile(); measurementKeyFile != "" {
+		return filepath.Join(filepath.Dir(measurementKeyFile), extenderActivationsFileName)
+	}
+	return ""
+}
+
 // The space's logger, which a url-only space may have been built without.
 func (self *NetworkSpace) logger() connect.Logger {
 	if self.log != nil {

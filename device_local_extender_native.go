@@ -1589,6 +1589,23 @@ func (self *deviceLocalExtender) startActivator() {
 	}
 	settings.IpVersionSupported = self.settings.IpVersionSupported
 	settings.PreviousState = self.settings.ActivatorState
+	if activationsFile := self.settings.ActivationsFile; activationsFile != "" {
+		// the first role of a process continues from what the process before it
+		// saved, so a family the operator still holds a record for is posted at the
+		// identity's slot, not with the rest of a fleet that restarted together
+		if self.settings.ContinueFromSavedActivations && self.settings.ActivatorState == nil {
+			saved, err := connect.ReadExtenderSavedActivationsFile(activationsFile)
+			if err != nil {
+				self.log.Infof("[extender]provide saved activations err = %s\n", err)
+			}
+			settings.SavedActivations = saved
+		}
+		settings.SaveActivations = func(saved *connect.ExtenderSavedActivations) {
+			if err := connect.WriteExtenderSavedActivationsFile(activationsFile, saved); err != nil {
+				self.log.Infof("[extender]provide save activations err = %s\n", err)
+			}
+		}
+	}
 	if self.settings.ConfigureActivator != nil {
 		self.settings.ConfigureActivator(settings)
 	}
