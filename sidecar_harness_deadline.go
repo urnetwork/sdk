@@ -58,3 +58,52 @@ func (self *SidecarHarness) deadlineAction(params *sidecar.HarnessDeadlineParams
 	b, err := json.Marshal(clock)
 	return string(b), err
 }
+
+// RunCard returns the current private run card as JSON. A caller may
+// display it without confirming a review or changing any deadline.
+func (self *SidecarHarness) RunCard(agentId string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		return self.runCard(&sidecar.HarnessDeadlineParams{Agent: agentId, Card: true})
+	})
+}
+
+// ReviewFirstPass records that the person reviewed this exact revision.
+// It neither accepts an approval nor promotes a rejected later candidate.
+func (self *SidecarHarness) ReviewFirstPass(agentId, runId string, revision int64) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		run, err := sidecar.ParseId(runId)
+		if err != nil {
+			return "", err
+		}
+		if revision <= 0 {
+			return "", errors.New("read the run card before reviewing")
+		}
+		return self.runCard(&sidecar.HarnessDeadlineParams{Agent: agentId, Run: run, Card: true, ReviewRevision: uint64(revision)})
+	})
+}
+
+// The daemon and in-process path use the same ownership and revision checks.
+func (self *SidecarHarness) runCard(params *sidecar.HarnessDeadlineParams) (string, error) {
+	var card *sidecar.HarnessRunCard
+	if self.harness == nil {
+		params.Network = self.network()
+		card = &sidecar.HarnessRunCard{}
+		if err := self.remote().call(self.ctx(), "harness.deadline", params, true, card); err != nil {
+			return "", err
+		}
+	} else {
+		agent, err := self.agent(params.Agent)
+		if err != nil {
+			return "", err
+		}
+		card, err = self.harness.RunCardAction(self.ctx(), agent, params)
+		if err != nil {
+			return "", err
+		}
+	}
+	if card.Agent.String() != params.Agent || card.Clock.Run == (sidecar.Id{}) || params.Run != (sidecar.Id{}) && params.Run != card.Clock.Run {
+		return "", errors.New("the run card changed")
+	}
+	data, err := json.Marshal(card)
+	return string(data), err
+}
