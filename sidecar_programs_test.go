@@ -653,3 +653,28 @@ func TestProgramsRefineReview(t *testing.T) {
 		t.Fatalf("review changed: %+v", params)
 	}
 }
+
+// The program method sends a manual override only after parsing the
+// person's timestamp. Inputs remain opaque.
+func TestSidecarProgramsRunBy(t *testing.T) {
+	id := sidecar.NewId()
+	daemon := newTestComputeDaemon(map[string]any{
+		sidecarControlMethodProgramRun: &sidecar.ProgramRunResult{Program: id, Agent: sidecar.NewId(), Run: sidecar.NewId()},
+	})
+	programs := newSidecarPrograms(&sidecarComputeArgs{ctx: t.Context(), remote: daemon})
+	for _, value := range []string{"", "in two hours", "2030-05-02T14:00:00", "0001-01-01T00:00:00Z"} {
+		if _, err := programs.RunBy(id.String(), `{}`, value); !errors.Is(err, errSidecarProgramsRequest) {
+			t.Fatalf("accepted %s: %v", value, err)
+		}
+	}
+	if _, err := programs.RunBy(id.String(), `{"note":"in 2 hours"}`, "2030-05-02T14:00:00-05:00"); err != nil {
+		t.Fatal(err)
+	}
+	calls := daemon.taken()
+	var run sidecarControlProgramRunParams
+	if len(calls) != 1 || !calls[0].confirmed || calls[0].method != sidecarControlMethodProgramRun ||
+		json.Unmarshal(calls[0].params, &run) != nil || run.Program != id.String() || run.Inputs["note"] != "in 2 hours" ||
+		!run.Deadline.Equal(time.Date(2030, 5, 2, 19, 0, 0, 0, time.UTC)) {
+		t.Fatalf("program call: %+v", calls)
+	}
+}

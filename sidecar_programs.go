@@ -183,9 +183,10 @@ type sidecarControlProgramFavoriteParams struct {
 }
 
 type sidecarControlProgramRunParams struct {
-	Network string            `json:"network,omitempty"`
-	Program string            `json:"program"`
-	Inputs  map[string]string `json:"inputs,omitempty"`
+	Deadline time.Time         `json:"deadline,omitzero"`
+	Network  string            `json:"network,omitempty"`
+	Program  string            `json:"program"`
+	Inputs   map[string]string `json:"inputs,omitempty"`
 }
 
 type sidecarControlProgramStatusParams struct {
@@ -315,6 +316,20 @@ func (self *SidecarPrograms) Show(programId string) (string, error) {
 // Starts a run of the program from its manifest with the inputs as JSON, the person's act in the app's UI: the run as
 // it started, JSON (sidecar.ProgramRunResult).
 func (self *SidecarPrograms) Run(programId string, inputsJson string) (string, error) {
+	return self.runWithDeadline(programId, inputsJson, time.Time{})
+}
+
+// The person's override for this manual start alone, in RFC 3339.
+func (self *SidecarPrograms) RunBy(programId, inputsJson, due string) (string, error) {
+	deadline, err := time.Parse(time.RFC3339, due)
+	if err != nil || deadline.IsZero() {
+		return "", errSidecarProgramsRequest
+	}
+	return self.runWithDeadline(programId, inputsJson, deadline)
+}
+
+// Pass the same absolute instant to local and daemon-backed runs.
+func (self *SidecarPrograms) runWithDeadline(programId, inputsJson string, deadline time.Time) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		id, err := sidecarProgramsId(programId)
 		if err != nil {
@@ -329,7 +344,7 @@ func (self *SidecarPrograms) Run(programId string, inputsJson string) (string, e
 			if err != nil {
 				return "", err
 			}
-			return sidecarProgramsJson(run.Start(self.ctx(), &sidecar.ProgramRunArgs{Program: id, Inputs: inputs, Confirmed: true}))
+			return sidecarProgramsJson(run.Start(self.ctx(), &sidecar.ProgramRunArgs{Program: id, Inputs: inputs, Deadline: deadline, Confirmed: true}))
 		}
 		_, remote, err := self.backend()
 		if err != nil {
@@ -339,7 +354,7 @@ func (self *SidecarPrograms) Run(programId string, inputsJson string) (string, e
 			return "", errSidecarProgramsNoCore
 		}
 		var result json.RawMessage
-		params := &sidecarControlProgramRunParams{Network: sidecarSupportNetwork(remote), Program: id.String(), Inputs: inputs}
+		params := &sidecarControlProgramRunParams{Network: sidecarSupportNetwork(remote), Program: id.String(), Inputs: inputs, Deadline: deadline}
 		if err := remote.call(self.ctx(), sidecarControlMethodProgramRun, params, true, &result); err != nil {
 			return "", err
 		}
