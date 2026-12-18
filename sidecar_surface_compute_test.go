@@ -83,6 +83,8 @@ var sdkComputeMethodDesign = []sdkComputeMethod{
 	{"SidecarPrograms", "Export", "(reviewId string, path string) (string, error)", "PROG-M13-08"},
 	{"SidecarPrograms", "ReviewImport", "(path string) (string, error)", "PROG-M13-10"},
 	{"SidecarPrograms", "Import", "(reviewId string, choicesJson string) (string, error)", "PROG-M13-10"},
+	{"SidecarPrograms", "ReviewTrust", "(programId string) (string, error)", "PROG-M13-10"},
+	{"SidecarPrograms", "TrustVersion", "(programId string, version string) error", "PROG-M13-10"},
 	{"SidecarPrograms", "Trust", "(programId string) error", "PROG-M13-10"},
 	{"SidecarPrograms", "ReviewSchedule", "(programId string, scheduleJson string) (string, error)", "PROG-M13-11"},
 	{"SidecarPrograms", "Schedule", "(reviewId string) (string, error)", "PROG-M13-11"},

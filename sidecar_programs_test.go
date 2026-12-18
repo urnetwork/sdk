@@ -563,7 +563,8 @@ func TestProgramsPairsListedUnbuilt(t *testing.T) {
 	pairs := map[string]string{
 		"SidecarPrograms.ReviewExport": "PROG-M13-08", "SidecarPrograms.Export": "PROG-M13-08",
 		"SidecarPrograms.ReviewImport": "PROG-M13-10", "SidecarPrograms.Import": "PROG-M13-10",
-		"SidecarPrograms.Trust":          "PROG-M13-10",
+		"SidecarPrograms.Trust":       "PROG-M13-10",
+		"SidecarPrograms.ReviewTrust": "PROG-M13-10", "SidecarPrograms.TrustVersion": "PROG-M13-10",
 		"SidecarPrograms.ReviewSchedule": "PROG-M13-11", "SidecarPrograms.Schedule": "PROG-M13-11",
 		"SidecarPrograms.Unschedule":  "PROG-M13-11",
 		"SidecarPrograms.ReviewShare": "PROG-M13-15", "SidecarPrograms.Share": "PROG-M13-15",
