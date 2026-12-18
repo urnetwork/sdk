@@ -87,6 +87,9 @@ type deviceRemoteSavedSetting struct {
 
 // The settings the remote saves for the next one.
 type deviceRemoteSavedSettings struct {
+	// Captured before the remote starts, unchanged for its lifetime.
+	signIn localStateSignIn
+
 	blockActionOverrides deviceRemoteSavedSetting
 	dnsResolverSettings  deviceRemoteSavedSetting
 	blockerEnabled       deviceRemoteSavedSetting
@@ -104,12 +107,20 @@ func (self *DeviceRemote) savedSettingsLocalState() *AsyncLocalState {
 // Queues the saved settings for the device. The constructor calls this before
 // the run loop starts, so it sets the state without stateLock, as the log
 // verbosity restore does.
-func (self *DeviceRemote) queueSavedSettings() {
+func (self *DeviceRemote) queueSavedSettings(authLocalState *LocalState) {
 	asyncLocalState := self.savedSettingsLocalState()
 	if asyncLocalState == nil {
 		return
 	}
 	localState := asyncLocalState.GetLocalState()
+	// A report carries this remote's sign-in even if it arrives after a new
+	// login. Capturing it here also keeps reads and setters off the storage
+	// lock while an earlier save syncs its file. The writer checks it again
+	// under that lock, along with the device owner when startup publishes one.
+	self.savedSettings.signIn = localState.currentSignIn()
+	if authLocalState != nil {
+		self.savedSettings.signIn.deviceOwner = self.authPublication
+	}
 	if routeLocal, ok := localState.routeLocalIfSet(); ok {
 		self.state.RouteLocal.Set(routeLocal)
 		self.lastKnownState.RouteLocal.Set(routeLocal)
@@ -190,8 +201,6 @@ func (self *DeviceRemote) saveSavedSetting(
 	revision uint64,
 	write func(*LocalState) error,
 ) {
-	// the sign-in the value belongs to: a sign-out before the save runs drops it
-	signIn := asyncLocalState.GetLocalState().currentSignIn()
 	asyncLocalState.serialAsync(func() error {
 		setting.saveLock.Lock()
 		defer setting.saveLock.Unlock()
@@ -199,7 +208,7 @@ func (self *DeviceRemote) saveSavedSetting(
 			// a newer value was saved first
 			return nil
 		}
-		saved, err := signIn.write(write)
+		saved, err := self.savedSettings.signIn.write(write)
 		if err != nil {
 			self.log.Warningf("[dr]save %s failed", name)
 			return err

@@ -33,6 +33,9 @@ type localStateSignIn struct {
 	localState *LocalState
 	generation uint64
 	signedIn   bool
+	// A remote whose startup publishes a client may save only while that
+	// same publication still owns the store.
+	deviceOwner *deviceAuthPublicationGate
 }
 
 // Captures the current sign-in. One captured while the space is signed out is
@@ -86,7 +89,16 @@ func (self localStateSignIn) write(writeWithLock func(*LocalState) error) (bool,
 	}
 	localState.authStateLock.Lock()
 	defer localState.authStateLock.Unlock()
-	if !self.signedIn || localState.signedOut || localState.signInGeneration != self.generation {
+	if localState.signedOut || localState.signInGeneration != self.generation {
+		return false, nil
+	}
+	if self.deviceOwner != nil {
+		// Publishing the device credential can itself open the sign-in.
+		// A replaced device loses its authority even without a logout.
+		if self.deviceOwner != localState.deviceAuthOwner {
+			return false, nil
+		}
+	} else if !self.signedIn {
 		return false, nil
 	}
 	return true, writeWithLock(localState)
