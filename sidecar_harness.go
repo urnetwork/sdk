@@ -545,6 +545,12 @@ func (self *SidecarHarness) RespondUi(requestId string, responseJson string) err
 			params := &sidecarControlHarnessRespondUiParams{Network: self.network(), Agent: agentId, Response: response}
 			return self.remote().call(self.ctx(), sidecarControlMethodHarnessRespondUi, params, true, &json.RawMessage{})
 		}
+		self.stateLock.Lock()
+		writer := self.requestIdAgents[requestId]
+		self.stateLock.Unlock()
+		if id, err := sidecar.ParseId(writer); err == nil && id != (sidecar.Id{}) {
+			return self.harness.UiBroker().RespondConfirmed(id, response, sidecar.SidecarActConfirmed)
+		}
 		return self.harness.UiBroker().Respond(response)
 	})
 }
