@@ -400,6 +400,7 @@ type sidecarRemoteBackend struct {
 	// One call at a time, as the daemon answers them. Guards the channel and the status reply sequence.
 	callLock            sync.Mutex
 	channel             sidecarControlChannel
+	channelEpoch        uint64
 	statusReplySequence uint64
 
 	stateLock sync.Mutex
@@ -787,6 +788,12 @@ func (self *sidecarRemoteBackend) callBounded(ctx context.Context, timeout time.
 
 // Runs onAnswer under the same call lock after the daemon accepts the request.
 func (self *sidecarRemoteBackend) callBoundedThen(ctx context.Context, timeout time.Duration, method string, params any, confirmed bool, result any, onAnswer func() error) error {
+	return self.callBoundedWhile(ctx, timeout, method, params, confirmed, result, nil, onAnswer)
+}
+
+// A held UI can require the exact original session before sending. The
+// condition runs under the call lock, before any attempt to reconnect.
+func (self *sidecarRemoteBackend) callBoundedWhile(ctx context.Context, timeout time.Duration, method string, params any, confirmed bool, result any, beforeSend func() error, onAnswer func() error) error {
 	callCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	// a close ends a call in flight
@@ -803,6 +810,11 @@ func (self *sidecarRemoteBackend) callBoundedThen(ctx context.Context, timeout t
 	if err := callCtx.Err(); err != nil {
 		return err
 	}
+	if beforeSend != nil {
+		if err := beforeSend(); err != nil {
+			return err
+		}
+	}
 	if self.channel == nil {
 		channel, err := self.dial(callCtx)
 		if err != nil {
@@ -810,6 +822,7 @@ func (self *sidecarRemoteBackend) callBoundedThen(ctx context.Context, timeout t
 			return errors.Join(errSidecarRemoteOffline, err)
 		}
 		self.channel = channel
+		self.channelEpoch++
 	}
 	err := self.channel.call(callCtx, method, params, confirmed, result)
 	if err == nil {

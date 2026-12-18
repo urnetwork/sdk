@@ -17,7 +17,7 @@ import (
 func (self *SidecarRemoteHarnesses) List() (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		if self.args.local == nil {
-			return "", ErrSidecarComputeNotBuilt
+			return self.pairedList("")
 		}
 		if self.isClosed() {
 			return "", sidecar.ErrSidecarClosed
@@ -42,7 +42,7 @@ func (self *SidecarRemoteHarnesses) List() (string, error) {
 // Notify from a fresh verified list. Closing either the owner or the
 // subscription unregisters the callback once, outside any controller lock.
 func (self *SidecarRemoteHarnesses) AddListener(listener SidecarRemoteHarnessesListener) Sub {
-	sub, _ := traceWithReturn(func() Sub { return self.watchList(listener, self.List) })
+	sub, _ := traceWithReturn(func() Sub { return self.watchList(listener, self.List, "") })
 	return sub
 }
 
@@ -54,15 +54,18 @@ func (self *SidecarRemoteHarnesses) AddListenerForMember(expectedMemberId string
 		if err != nil || member == (sidecar.Id{}) {
 			return newSub(func() {})
 		}
-		return self.watchList(listener, func() (string, error) { return self.ListForMember(expectedMemberId) })
+		return self.watchList(listener, func() (string, error) { return self.ListForMember(expectedMemberId) }, expectedMemberId)
 	})
 	return sub
 }
 
 // Neither termination nor publication runs while a controller lock is held.
-func (self *SidecarRemoteHarnesses) watchList(listener SidecarRemoteHarnessesListener, read func() (string, error)) Sub {
-	if self.args.local == nil || listener == nil || self.isClosed() {
+func (self *SidecarRemoteHarnesses) watchList(listener SidecarRemoteHarnessesListener, read func() (string, error), expected string) Sub {
+	if listener == nil || self.isClosed() {
 		return newSub(func() {})
+	}
+	if self.args.local == nil {
+		return self.watchPaired(expected, listener)
 	}
 	var closed atomic.Bool
 	detach := self.args.local.WatchRemoteHarnesses(func() {
