@@ -286,9 +286,10 @@ func testProofDropSpaceHeapByteCount() int64 {
 // reads back the extender directory its storage keeps, whatever the app's post
 // quantum setting. A PQ-on client's feed (the iOS client is a feed client with
 // its stream held open) brings each record with the directory signer's proof,
-// 4,662 bytes a record (G8), up to MaxActiveRecordCount (512) records; on main
+// 4,662 bytes a record (G8), up to MaxActiveRecordCount records (512 before
+// that cap followed the memory budget, 64 now at the tunnel's 32 MiB); on main
 // before the fix a start at 512 records allocated 5.6 MB more for them and
-// retained 2.4 MB more. At 64, 256 and 512 records:
+// retained 2.4 MB more. At an eighth of the cap, half of it and the cap:
 //   - a start from records the space applied with their proofs stores,
 //     allocates and retains what it does for the records without them;
 //   - a start from the envelope an earlier build stored with the proofs
@@ -308,7 +309,10 @@ func TestMemoryBoundIosSpaceStartHoldsNoStoredPostQuantumProof(t *testing.T) {
 	// start runs first, so the starts below measure the spaces alone
 	testProofDropAppliedStart(t, signer, 8, true)
 	failures := []error{}
-	for _, recordCount := range []int{64, 256, connect.DefaultExtenderDirectorySettings().MaxActiveRecordCount} {
+	// up to the directory's active cap at the process budget, which the
+	// budget sets (64 at the iOS tunnel's 32 MiB): a start reads back no more
+	maxRecordCount := connect.DefaultExtenderDirectorySettings().MaxActiveRecordCount
+	for _, recordCount := range []int{maxRecordCount / 8, maxRecordCount / 2, maxRecordCount} {
 		appliedWith := testProofDropAppliedStart(t, signer, recordCount, true)
 		appliedWithout := testProofDropAppliedStart(t, signer, recordCount, false)
 		earlierWith := testProofDropEarlierBuildStart(t, signer, recordCount, true)

@@ -176,10 +176,12 @@ func memoryBoundPqHeapByteCount() int64 {
 // quantum setting. A PQ-on client's feed (the iOS client is a feed client
 // with its stream held open) brings each record with the directory signer's
 // proof, 4,662 bytes a record (G8), and the directory stores the record whole,
-// up to MaxActiveRecordCount (512) of them; in log mode nothing reads a proof
+// up to MaxActiveRecordCount of them (64 at the tunnel's 32 MiB, 512 before
+// that cap followed the memory budget); in log mode nothing reads a proof
 // again once its record applied. So what the stored proofs add to a start's
 // build of the space, allocated and retained, is a count no ledger charges and
-// must fit memoryBoundIosUnledgeredByteCount, at 64, 256 and 512 records.
+// must fit memoryBoundIosUnledgeredByteCount, at an eighth of the cap, half
+// of it and the cap.
 func TestMemoryBoundPqIosSpaceStartReadsStoredDirectoryProofs(t *testing.T) {
 	t.Skip("UNBOUNDED on main: a space's start reads back every stored directory record's post-quantum proof (G8), " +
 		"whatever the post quantum setting, and nothing charges it: at 512 records 5.59 MB more allocated (7.06 MB in all) " +
@@ -193,7 +195,9 @@ func TestMemoryBoundPqIosSpaceStartReadsStoredDirectoryProofs(t *testing.T) {
 
 	maxActiveRecordCount := connect.DefaultExtenderDirectorySettings().MaxActiveRecordCount
 	failures := []error{}
-	for _, recordCount := range []int{64, 256, maxActiveRecordCount} {
+	// up to the directory's active cap at the process budget (64 at the
+	// tunnel's 32 MiB): a start reads back no more
+	for _, recordCount := range []int{maxActiveRecordCount / 8, maxActiveRecordCount / 2, maxActiveRecordCount} {
 		with := memoryBoundPqMeasureSpaceStart(t, recordCount, true)
 		without := memoryBoundPqMeasureSpaceStart(t, recordCount, false)
 		t.Logf("[memory-bound-pq] space start records=%d stored_with=%d stored_without=%d allocated_with=%d allocated_without=%d proofs_allocated=%d retained_with=%d retained_without=%d proofs_retained=%d known_with=%d known_without=%d allowance=%d",
