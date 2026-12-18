@@ -849,16 +849,54 @@ func (self *DeviceLocalRpc) BridgeStatusChanged(status *BridgeStatus) {
 // The device RPC's reverse BridgeStatusChanged, to the remote's listeners.
 func (self *DeviceRemoteRpc) BridgeStatusChanged(status *DeviceRemoteBridgeStatus, _ RpcVoid) error {
 	self.dispatch(func() {
-		self.deviceRemote.bridgeStatusChanged(status.toBridgeStatus())
+		self.deviceRemote.bridgeStatusChanged(self, status)
 	})
 	return nil
 }
 
-// The status the VPN component's process reports, legacy's while it cannot answer or is too old to know the call.
+const deviceRemoteBridgeStatusMethod = "DeviceLocalRpc.GetBridgeStatus"
+
+// The latest status on this connection, legacy until the VPN component answers.
+// The app calls this on its main thread. Refresh in the background, as the
+// other getters do, and let a report overtake an older read.
 func (self *DeviceRemote) GetBridgeStatus() *BridgeStatus {
-	status, err := deviceRemoteForwardingCall[*DeviceRemoteBridgeStatus](self, "DeviceLocalRpc.GetBridgeStatus", RpcNoArg(0))
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	deviceRemoteNewerNoArgGetterReadWithLock(
+		self,
+		deviceRemoteBridgeStatusMethod,
+		func(status *DeviceRemoteBridgeStatus) func() {
+			if self.reports == nil || !deviceRemoteLearnDeepWithLock(&self.reports.bridgeStatus, status) {
+				return nil
+			}
+			return deviceRemoteTellWithLock(
+				self,
+				self.bridgeStatusChangeListeners,
+				self.bridgeStatusWithLock,
+				BridgeStatusChangeListener.BridgeStatusChanged,
+			)
+		},
+		nil,
+	)
+	return self.bridgeStatusWithLock()
+}
+
+// A new bound copy, so an app editing a list cannot change a later read.
+// The caller holds stateLock.
+func (self *DeviceRemote) bridgeStatusWithLock() *BridgeStatus {
+	var status *DeviceRemoteBridgeStatus
+	if self.service != nil && self.reports != nil {
+		status = self.reports.bridgeStatus.Get(nil)
+	}
+	return status.toBridgeStatus()
+}
+
+// Setup checks for a generated or lapsed key even on its first call after a
+// restart. Its worker needs the component's live answer before deciding.
+func (self *DeviceRemote) bridgeStatusForHandOff() *BridgeStatus {
+	status, err := deviceRemoteForwardingCall[*DeviceRemoteBridgeStatus](self, deviceRemoteBridgeStatusMethod, RpcNoArg(0))
 	if err != nil {
-		return bridgeStatusOf(sidecardevice.BridgeStatus{State: sidecardevice.PostureLegacy}, nil)
+		return nil
 	}
 	return status.toBridgeStatus()
 }
@@ -880,17 +918,20 @@ func (self *DeviceRemote) AddBridgeStatusChangeListener(listener BridgeStatusCha
 	)
 }
 
-// Tells the remote's listeners.
-func (self *DeviceRemote) bridgeStatusChanged(status *BridgeStatus) {
-	self.stateLock.Lock()
-	listeners := []BridgeStatusChangeListener{}
-	for _, listener := range self.bridgeStatusChangeListeners {
-		listeners = append(listeners, listener)
-	}
-	self.stateLock.Unlock()
+// A sync can send the first report before the connection is published.
+// Record it on its own dispatcher, and tell listeners outside the locks.
+func (self *DeviceRemote) bridgeStatusChanged(reports *DeviceRemoteRpc, status *DeviceRemoteBridgeStatus) {
+	listeners := func() []BridgeStatusChangeListener {
+		defer self.lockCommand()()
+		if self.reports != nil && self.reports != reports {
+			return nil
+		}
+		reports.bridgeStatus.Set(status)
+		return listenerList(self.bridgeStatusChangeListeners)
+	}()
 	for _, listener := range listeners {
 		trace(func() {
-			listener.BridgeStatusChanged(status)
+			listener.BridgeStatusChanged(status.toBridgeStatus())
 		})
 	}
 }
