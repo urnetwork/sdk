@@ -301,7 +301,8 @@ func (self *SidecarHarness) NewAgent(specJson string) (string, error) {
 	})
 }
 
-// The person's prompt to agentId, refused while it runs: steer or follow up instead.
+// The person's prompt to agentId. Only an explicitly joined session
+// queues a busy prompt as an ordinary follow-up.
 func (self *SidecarHarness) Prompt(agentId string, text string) error {
 	return traceWithError(func() error {
 		return self.send(agentId, text, sidecarHarnessModePrompt)
