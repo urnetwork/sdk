@@ -2216,6 +2216,7 @@ public interface Raw extends Library {
   void urnet_sidecar_pairings_unpair(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_plans_accept_grok_notice(long a0);
   long urnet_sidecar_plans_add_listener(long a0, urnet_sidecar_plans_plan_limit_cb a1, urnet_sidecar_plans_plans_changed_cb a2, Pointer a3);
+  byte urnet_sidecar_plans_cancel_sign_in(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_plans_connect(long a0, String a1, String a2, PointerByReference a3);
   byte urnet_sidecar_plans_disconnect(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_plans_gateway_warning(long a0, String a1, String a2);

@@ -39601,6 +39601,7 @@ public:
 	explicit SidecarPlans(uint64_t h) : detail::Handle(h) {}
 	void acceptGrokNotice() const;
 	Sub addListener(SidecarPlansListener listener) const;
+	void cancelSignIn(const std::string& id) const;
 	void connect(const std::string& id, const std::string& host) const;
 	void disconnect(const std::string& id) const;
 	std::string gatewayWarning(const std::string& id, const std::string& harness) const;
@@ -61741,6 +61742,16 @@ inline Sub SidecarPlans::addListener(SidecarPlansListener listener) const {
 		r.retain(listener_fn);
 	}
 	return r;
+}
+inline void SidecarPlans::cancelSignIn(const std::string& id) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_plans_cancel_sign_in(handle(), id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_plans_cancel_sign_in failed");
+	}
 }
 inline void SidecarPlans::connect(const std::string& id, const std::string& host) const {
 	char* err_c = nullptr;

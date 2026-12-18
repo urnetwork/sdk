@@ -34772,6 +34772,21 @@ func urnet_sidecar_plans_add_listener(self C.uint64_t, listener_plan_limit C.urn
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_sidecar_plans_cancel_sign_in
+func urnet_sidecar_plans_cancel_sign_in(self C.uint64_t, id *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_plans_cancel_sign_in")
+	self_, ok := resolveHandle[*sdk.SidecarPlans](uint64(self), "urnet_sidecar_plans_cancel_sign_in")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.CancelSignIn(goString(id))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
 //export urnet_sidecar_plans_connect
 func urnet_sidecar_plans_connect(self C.uint64_t, id *C.char, host *C.char, outError **C.char) C.bool {
 	defer cgoGuard("urnet_sidecar_plans_connect")
