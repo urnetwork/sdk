@@ -180,7 +180,7 @@ func (self *SidecarPlans) SetAppScheme(scheme string) {
 func (self *SidecarPlans) Connect(id, host string) error {
 	return traceWithError(func() error {
 		if id == sidecar.PlanIdGoogle {
-			return self.googlePlan(sidecar.DaemonMethodPlanConnect, host, "")
+			return self.googlePlan(sidecar.DaemonMethodPlanConnect, host, "", nil)
 		}
 		if host != "" {
 			return sidecar.ErrPlanSigninPlatform
