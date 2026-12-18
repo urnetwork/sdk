@@ -105,7 +105,7 @@ func TestSidecarMailCompletion(t *testing.T) {
 		if address {
 			name = "address"
 		}
-		for _, step := range []string{"approve", "withdraw", "close", "copy failed"} {
+		for _, step := range []string{"approve", "withdraw", "close", "denied", "copy failed"} {
 			t.Run(name+"/"+step, func(t *testing.T) {
 				backend := newTestMailCompletionBackend()
 				mail := newTestSidecarMail(t, backend)
@@ -135,6 +135,10 @@ func TestSidecarMailCompletion(t *testing.T) {
 					}
 				case "close":
 					mail.close()
+				case "denied":
+					backend.sendErr = sidecar.ErrApprovalDenied
+					backend.actionErr = sidecar.ErrApprovalDenied
+					backend.answer <- true
 				case "copy failed":
 					backend.sendErr = sidecar.ErrEvsHolderOffline
 					backend.actionErr = sidecar.ErrEvsHolderOffline
@@ -148,7 +152,11 @@ func TestSidecarMailCompletion(t *testing.T) {
 					t.Fatal("lost retryable failure", result)
 				}
 				if step != "approve" {
-					if len(book.changed) != 0 || len(backend.createdAliases) != 0 || (step != "copy failed" && len(backend.sentDrafts) != 0) {
+					refreshes := 0
+					if address && step == "denied" {
+						refreshes = 1
+					}
+					if len(book.changed) != refreshes || len(backend.createdAliases) != 0 || (step != "copy failed" && step != "denied" && len(backend.sentDrafts) != 0) {
 						t.Fatal("effect after unsuccessful action")
 					}
 					return

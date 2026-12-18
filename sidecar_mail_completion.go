@@ -6,6 +6,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -83,6 +84,10 @@ func (self *SidecarMail) CreateAddressOnApproval(localPart string, listener Side
 			} else {
 				created, err := backend.createAddressOnApproval(ctx, localPart, pending)
 				if err != nil {
+					// A denial also ends the person's wait (AN-58).
+					if errors.Is(err, sidecar.ErrApprovalDenied) {
+						self.Book().change()
+					}
 					return sidecarMailResultOf("", err)
 				}
 				address = created
