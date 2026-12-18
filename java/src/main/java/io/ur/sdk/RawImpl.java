@@ -1999,6 +1999,7 @@ public final class RawImpl implements Raw {
     long urnet_saving_percent(double a0, double a1, long a2);
     Pointer urnet_selectable_transport_modes();
     Pointer urnet_service_host_name(String a0, String a1, String a2);
+    byte urnet_service_stop_is_system_stop(byte a0, byte a1, byte a2, byte a3);
     Pointer urnet_service_url(String a0, String a1, String a2, String a3);
     void urnet_set_control_ip_family_policy(long a0);
     void urnet_set_device_rpc_h1_plus_enabled(byte a0);
@@ -4079,6 +4080,7 @@ public final class RawImpl implements Raw {
   public long urnet_saving_percent(double a0, double a1, long a2) { return part6.urnet_saving_percent(a0, a1, a2); }
   public Pointer urnet_selectable_transport_modes() { return part6.urnet_selectable_transport_modes(); }
   public Pointer urnet_service_host_name(String a0, String a1, String a2) { return part6.urnet_service_host_name(a0, a1, a2); }
+  public byte urnet_service_stop_is_system_stop(byte a0, byte a1, byte a2, byte a3) { return part6.urnet_service_stop_is_system_stop(a0, a1, a2, a3); }
   public Pointer urnet_service_url(String a0, String a1, String a2, String a3) { return part6.urnet_service_url(a0, a1, a2, a3); }
   public void urnet_set_control_ip_family_policy(long a0) { part6.urnet_set_control_ip_family_policy(a0); }
   public void urnet_set_device_rpc_h1_plus_enabled(byte a0) { part6.urnet_set_device_rpc_h1_plus_enabled(a0); }

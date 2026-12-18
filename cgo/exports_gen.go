@@ -28663,6 +28663,13 @@ func urnet_service_host_name(key *C.char, values *C.char, service *C.char) *C.ch
 	return cString(string(r0))
 }
 
+//export urnet_service_stop_is_system_stop
+func urnet_service_stop_is_system_stop(stopRequested C.bool, systemShuttingDown C.bool, restarting C.bool, updating C.bool) C.bool {
+	defer cgoGuard("urnet_service_stop_is_system_stop")
+	r0 := sdk.ServiceStopIsSystemStop(bool(stopRequested), bool(systemShuttingDown), bool(restarting), bool(updating))
+	return C.bool(r0)
+}
+
 //export urnet_service_url
 func urnet_service_url(key *C.char, values *C.char, scheme *C.char, service *C.char) *C.char {
 	defer cgoGuard("urnet_service_url")

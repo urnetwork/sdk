@@ -2279,6 +2279,7 @@ module URnetwork
       attach_function :urnet_saving_percent, [:double, :double, :int64], :int64, blocking: true
       attach_function :urnet_selectable_transport_modes, [], :pointer, blocking: true
       attach_function :urnet_service_host_name, [:string, :string, :string], :pointer, blocking: true
+      attach_function :urnet_service_stop_is_system_stop, [:bool, :bool, :bool, :bool], :bool, blocking: true
       attach_function :urnet_service_url, [:string, :string, :string, :string], :pointer, blocking: true
       attach_function :urnet_set_control_ip_family_policy, [:int64], :void, blocking: true
       attach_function :urnet_set_device_rpc_h1_plus_enabled, [:bool], :void, blocking: true
