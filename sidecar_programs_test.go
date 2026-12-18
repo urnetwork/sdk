@@ -629,3 +629,27 @@ func TestProgramsGomobileSignatures(t *testing.T) {
 		}
 	}
 }
+
+// The app can review a model without acting. The control backend marks only the acceptance
+// as confirmed and carries exactly the review returned with the preview.
+func TestProgramsRefineReview(t *testing.T) {
+	id := sidecar.NewId()
+	daemon := newTestComputeDaemon(map[string]any{sidecar.DaemonMethodProgramRefine: &sidecar.ProgramRefineView{Program: id, Model: "synthetic", Review: "reviewed"}})
+	remote := newSidecarPrograms(&sidecarComputeArgs{ctx: t.Context(), remote: daemon})
+	preview, err := remote.Refine(id.String(), true, "synthetic", "")
+	view := &sidecar.ProgramRefineView{}
+	if err != nil || json.Unmarshal([]byte(preview), view) != nil || view.Program != id || view.Review != "reviewed" {
+		t.Fatalf("preview: %s, %v", preview, err)
+	}
+	if _, err := remote.Refine(id.String(), true, "synthetic", view.Review); err != nil {
+		t.Fatal(err)
+	}
+	calls := daemon.taken()
+	if len(calls) != 2 || calls[0].confirmed || !calls[1].confirmed {
+		t.Fatalf("review phases: %+v", calls)
+	}
+	var params sidecar.DaemonProgramRefineParams
+	if json.Unmarshal(calls[1].params, &params) != nil || params.On == nil || !*params.On || params.Review != view.Review || params.Model != view.Model || params.Program != id.String() {
+		t.Fatalf("review changed: %+v", params)
+	}
+}
