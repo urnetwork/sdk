@@ -15613,6 +15613,8 @@ type DeviceRemoteRpc struct {
 	ctx          context.Context
 	cancel       context.CancelFunc
 	deviceRemote *DeviceRemote
+	// The bridge reports of this connection only, under deviceRemote.stateLock.
+	bridgeStatus deviceRemoteValue[*DeviceRemoteBridgeStatus]
 	// callbacks are delivered serially by `run` to preserve event ordering
 	callbacks chan func()
 	done      chan struct{}

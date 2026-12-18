@@ -15,10 +15,6 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
-	"go/ast"
-	"go/parser"
-	"go/printer"
-	"go/token"
 	"net"
 	"net/http"
 	"os"
@@ -1566,50 +1562,6 @@ func TestRemoteStatusPoll(t *testing.T) {
 	}
 }
 
-// The top-level declarations of files, by name, each printed without its comments: a type, a constant or variable
-// with its value, a function with its body.
-func testSidecarDeclarations(t *testing.T, files ...string) map[string]string {
-	t.Helper()
-	declarations := map[string]string{}
-	fileSet := token.NewFileSet()
-	printed := func(node any) string {
-		out := &bytes.Buffer{}
-		if err := printer.Fprint(out, fileSet, node); err != nil {
-			t.Fatal(err)
-		}
-		return out.String()
-	}
-	for _, file := range files {
-		parsed, err := parser.ParseFile(fileSet, file, nil, parser.SkipObjectResolution)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, declaration := range parsed.Decls {
-			switch declaration := declaration.(type) {
-			case *ast.FuncDecl:
-				if declaration.Recv == nil {
-					declaration.Doc = nil
-					declarations[declaration.Name.Name] = printed(declaration)
-				}
-			case *ast.GenDecl:
-				for _, spec := range declaration.Specs {
-					switch spec := spec.(type) {
-					case *ast.TypeSpec:
-						spec.Doc, spec.Comment = nil, nil
-						declarations[spec.Name.Name] = printed(spec)
-					case *ast.ValueSpec:
-						spec.Doc, spec.Comment = nil, nil
-						for _, name := range spec.Names {
-							declarations[name.Name] = printed(spec)
-						}
-					}
-				}
-			}
-		}
-	}
-	return declarations
-}
-
 // The js leg repeats the bound types the other legs declare beside code that links the sidecar root
 // (sidecar_types_js.go): each must be the other legs' own, so an app sees one Sidecar surface on every leg.
 func TestJsBoundTypesMatch(t *testing.T) {
@@ -1628,5 +1580,52 @@ func TestJsBoundTypesMatch(t *testing.T) {
 		if other, ok := native[name]; !ok || other != declaration {
 			t.Errorf("the js leg's %s is not the other legs':\n%s\n%s", name, declaration, other)
 		}
+	}
+}
+
+// Reopening the SDK handle of an enrolled daemon learns its network from
+// status. Its explicit pairing field stays empty.
+func TestSidecarTeamMemberBoundFollowsReopenedDaemonNetwork(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	daemon.networkId = teamTestSidecarId(t, credentialTestNetworkId)
+	daemon.set("online", "", 1)
+	daemon.start()
+	remote, backend, _ := openTestRemoteSidecar(t, socketPath)
+	core := func() sidecarTeamCore {
+		remote.stateLock.Lock()
+		defer remote.stateLock.Unlock()
+		return sidecarTeamCoreOfWithLock(remote)
+	}()
+	team := newTestTeam(t, core)
+	api := newApi(t.Context(), nil, teamMemberTestApiUrl)
+	t.Cleanup(api.Close)
+	api.SetByJwt(teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	team.SetApi(api)
+	requestCount := 0
+	actions := teamMemberTestActions()
+	setTeamMemberTestTransport(api, func(string, string, []byte, string) ([]byte, error) {
+		t.Error("the reopened team reached transport before learning its network")
+		return []byte("{}"), nil
+	})
+	for _, action := range actions {
+		if answer := action.call(t, team, teamTestMemberId); answer.Ok || answer.Code != sidecarTeamCodeWrongNetwork {
+			t.Fatal("the reopened team used an unknown network")
+		}
+	}
+	if err := backend.refresh(t.Context()); err != nil || backend.network() != "" {
+		t.Fatal("reopening did not learn the network independently of pairing")
+	}
+	for _, action := range actions {
+		setTeamMemberTestTransport(api, func(string, string, []byte, string) ([]byte, error) {
+			requestCount++
+			return []byte(action.response), nil
+		})
+		if answer := action.call(t, team, teamTestMemberId); !answer.Ok {
+			t.Errorf("%s %s refused the network the reopened daemon follows", action.method, action.path)
+		}
+	}
+	if requestCount != len(actions) {
+		t.Fatal("the reopened team did not send both routes")
 	}
 }
