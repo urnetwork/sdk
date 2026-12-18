@@ -8,7 +8,7 @@
 //
 //	NewHarness(settingsJson)  {workspace_directory, mobile, foreground}: the app's cache directory, whether it is a
 //	                          phone, and whether it starts in the foreground, set as the Harness's host (HarnessHost)
-//	NewAgent(specJson)        {name, model, tools, instructions, budget {day, month, run} in USD}: the agent's id;
+//	NewAgent(specJson)        {name, model, hedge, tools, instructions, budget {day, month, run} in USD}: the agent's id;
 //	                          remote: harness.agent
 //	Prompt, Steer, FollowUp   the person's text from the app's UI, with the person's origin; remote: harness.prompt,
 //	                          confirmed, its mode prompt, steer or follow_up
@@ -247,10 +247,11 @@ func (self *SidecarHarness) agent(agentId string) (sidecar.HarnessAgent, error) 
 
 // NewAgent's spec.
 type sidecarHarnessAgentSpec struct {
-	Name         string   `json:"name,omitempty"`
-	Model        string   `json:"model"`
-	Tools        []string `json:"tools,omitempty"`
-	Instructions string   `json:"instructions,omitempty"`
+	Hedge        sidecar.HarnessHedge `json:"hedge,omitempty"`
+	Name         string               `json:"name,omitempty"`
+	Model        string               `json:"model"`
+	Tools        []string             `json:"tools,omitempty"`
+	Instructions string               `json:"instructions,omitempty"`
 	Budget       *struct {
 		Day   float64 `json:"day,omitempty"`
 		Month float64 `json:"month,omitempty"`
@@ -277,7 +278,7 @@ func (self *SidecarHarness) NewAgent(specJson string) (string, error) {
 			publication := self.beginRemoteAgentPublication()
 			defer self.endRemoteAgentPublication(publication)
 			reply := &sidecarControlHarnessAgentReply{}
-			params := &sidecarControlHarnessAgentParams{Network: self.network(), Name: spec.Name, Model: spec.Model}
+			params := &sidecarControlHarnessAgentParams{Hedge: spec.Hedge, Network: self.network(), Name: spec.Name, Model: spec.Model}
 			if err := self.remote().call(self.ctx(), sidecarControlMethodHarnessAgent, params, true, reply); err != nil {
 				return "", err
 			}
@@ -286,7 +287,7 @@ func (self *SidecarHarness) NewAgent(specJson string) (string, error) {
 			}
 			return reply.Agent, nil
 		}
-		agentSpec := &sidecar.HarnessAgentSpec{Name: spec.Name, Model: spec.Model, Tools: spec.Tools, Instructions: spec.Instructions}
+		agentSpec := &sidecar.HarnessAgentSpec{Hedge: spec.Hedge, Name: spec.Name, Model: spec.Model, Tools: spec.Tools, Instructions: spec.Instructions}
 		if spec.Budget != nil {
 			agentSpec.Budget = &sidecar.HarnessBudget{Id: sidecar.NewId(), DayNanoUsd: sidecarHarnessNanoUsd(spec.Budget.Day),
 				MonthNanoUsd: sidecarHarnessNanoUsd(spec.Budget.Month), RunNanoUsd: sidecarHarnessNanoUsd(spec.Budget.Run)}
@@ -1052,10 +1053,11 @@ func (self *SidecarHarness) pollRemote(agentId string) {
 
 // What harness.agent takes, as harness_daemon.go names it.
 type sidecarControlHarnessAgentParams struct {
-	Network string `json:"network,omitempty"`
-	Agent   string `json:"agent,omitempty"`
-	Name    string `json:"name,omitempty"`
-	Model   string `json:"model,omitempty"`
+	Hedge   sidecar.HarnessHedge `json:"hedge,omitempty"`
+	Network string               `json:"network,omitempty"`
+	Agent   string               `json:"agent,omitempty"`
+	Name    string               `json:"name,omitempty"`
+	Model   string               `json:"model,omitempty"`
 }
 
 // What harness.agent answers.

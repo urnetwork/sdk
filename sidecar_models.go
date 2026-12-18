@@ -575,7 +575,7 @@ func (self *SidecarModels) Settings() (string, error) {
 	})
 }
 
-// A change to the person's models key, JSON (the root's InferModelsChange: default, tee_only, sign_in_mail, allow, or
+// A change to the person's models key, JSON (the root's InferModelsChange: default, alternates, tee_only, sign_in_mail, allow, or
 // a harness's tier's model), each field set changing and each left out staying: the person's own act in the app's UI,
 // after the app showed them what changes, as AckDisclosure is. Locally it is written through CACL's writer as their
 // confirmed act; remotely it is the daemon's Confirm method models.set, sent confirmed. An empty change is refused.
