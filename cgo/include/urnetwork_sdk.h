@@ -1963,6 +1963,9 @@ typedef void (*urnet_sidecar_other_device_invalidation_cb)(void* user_data);
 typedef void (*urnet_sidecar_pairing_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarPairingListCallback */
 typedef void (*urnet_sidecar_pairing_list_cb)(void* user_data, const char* result_json, const char* err_param);
+/* SidecarPlansListener */
+typedef void (*urnet_sidecar_plans_plan_limit_cb)(void* user_data, const char* event_json);
+typedef void (*urnet_sidecar_plans_plans_changed_cb)(void* user_data);
 /* SidecarPresenceSigner */
 typedef char* (*urnet_sidecar_presence_signer_get_attestation_cb)(void* user_data);
 typedef char* (*urnet_sidecar_presence_signer_sign_with_presence_cb)(void* user_data, const char* message_base64);
@@ -3982,6 +3985,7 @@ uint64_t urnet_sidecar_get_sockets(uint64_t self);
 char* urnet_sidecar_get_state(uint64_t self);
 char* urnet_sidecar_get_state_reason(uint64_t self);
 uint64_t urnet_sidecar_listeners(uint64_t self);
+char* urnet_sidecar_model_egresses(uint64_t self);
 uint64_t urnet_sidecar_models(uint64_t self);
 char* urnet_sidecar_network_disclosures(uint64_t self, char** out_error);
 uint64_t urnet_sidecar_new_harness(uint64_t self, const char* settings_json, char** out_error);
@@ -3989,6 +3993,7 @@ bool urnet_sidecar_open_disclosure(uint64_t self, const char* id, char** out_err
 bool urnet_sidecar_open_disclosure_shown(uint64_t self, const char* id, int64_t version, int64_t revision, const char* locale, char** out_error);
 uint64_t urnet_sidecar_open_other_device_reader(uint64_t self, uint64_t api, const char* expected_network_id, const char* expected_member_id, const char* expected_sidecar_id, char** out_error);
 uint64_t urnet_sidecar_open_ssh(uint64_t self, const char* host, const char* user, int64_t cols, int64_t rows, urnet_sidecar_ssh_cb listener_on_event, void* listener_user_data, char** out_error);
+uint64_t urnet_sidecar_plans(uint64_t self);
 uint64_t urnet_sidecar_programs(uint64_t self);
 void urnet_sidecar_recover_with_code(uint64_t self, const uint8_t* words, int32_t words_len, urnet_sidecar_recovery_result_cb callback_result, void* callback_user_data);
 uint64_t urnet_sidecar_remote_harnesses(uint64_t self);
@@ -4277,6 +4282,20 @@ void urnet_sidecar_pairings_list(uint64_t self, urnet_sidecar_pairing_list_cb ca
 void urnet_sidecar_pairings_open(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_pairings_start(uint64_t self, const char* peer_id, urnet_sidecar_pairing_cb callback_result, void* callback_user_data);
 void urnet_sidecar_pairings_unpair(uint64_t self, const char* peer_id, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+
+/* ----- SidecarPlans ----- */
+
+void urnet_sidecar_plans_accept_grok_notice(uint64_t self);
+uint64_t urnet_sidecar_plans_add_listener(uint64_t self, urnet_sidecar_plans_plan_limit_cb listener_plan_limit, urnet_sidecar_plans_plans_changed_cb listener_plans_changed, void* listener_user_data);
+bool urnet_sidecar_plans_connect(uint64_t self, const char* id, const char* host, char** out_error);
+bool urnet_sidecar_plans_disconnect(uint64_t self, const char* id, char** out_error);
+char* urnet_sidecar_plans_gateway_warning(uint64_t self, const char* id, const char* harness);
+char* urnet_sidecar_plans_grok_notice(uint64_t self);
+char* urnet_sidecar_plans_list(uint64_t self, char** out_error);
+bool urnet_sidecar_plans_replace(uint64_t self, const char* id, char** out_error);
+void urnet_sidecar_plans_set_app_scheme(uint64_t self, const char* scheme);
+bool urnet_sidecar_plans_set_gateway(uint64_t self, const char* id, const char* harness, bool on, char** out_error);
+bool urnet_sidecar_plans_set_limit_wait(uint64_t self, const char* id, bool wait, char** out_error);
 
 /* ----- SidecarPrograms ----- */
 

@@ -272,6 +272,8 @@ pub type urnet_sidecar_one_time_codes_cb = Option<unsafe extern "C" fn(*mut c_vo
 pub type urnet_sidecar_other_device_invalidation_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_pairing_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_sidecar_pairing_list_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
+pub type urnet_sidecar_plans_plan_limit_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
+pub type urnet_sidecar_plans_plans_changed_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_presence_signer_get_attestation_cb = Option<unsafe extern "C" fn(*mut c_void) -> *mut c_char>;
 pub type urnet_sidecar_presence_signer_sign_with_presence_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_char>;
 pub type urnet_sidecar_program_status_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
@@ -1990,6 +1992,7 @@ pub struct Raw {
     pub urnet_sidecar_get_state: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_sidecar_get_state_reason: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_sidecar_listeners: unsafe extern "C" fn(u64) -> u64,
+    pub urnet_sidecar_model_egresses: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_sidecar_models: unsafe extern "C" fn(u64) -> u64,
     pub urnet_sidecar_network_disclosures: unsafe extern "C" fn(u64, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_new_harness: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> u64,
@@ -1997,6 +2000,7 @@ pub struct Raw {
     pub urnet_sidecar_open_disclosure_shown: unsafe extern "C" fn(u64, *const c_char, i64, i64, *const c_char, *mut *mut c_char) -> bool,
     pub urnet_sidecar_open_other_device_reader: unsafe extern "C" fn(u64, u64, *const c_char, *const c_char, *const c_char, *mut *mut c_char) -> u64,
     pub urnet_sidecar_open_ssh: unsafe extern "C" fn(u64, *const c_char, *const c_char, i64, i64, urnet_sidecar_ssh_cb, *mut c_void, *mut *mut c_char) -> u64,
+    pub urnet_sidecar_plans: unsafe extern "C" fn(u64) -> u64,
     pub urnet_sidecar_programs: unsafe extern "C" fn(u64) -> u64,
     pub urnet_sidecar_recover_with_code: unsafe extern "C" fn(u64, *const u8, i32, urnet_sidecar_recovery_result_cb, *mut c_void) -> (),
     pub urnet_sidecar_remote_harnesses: unsafe extern "C" fn(u64) -> u64,
@@ -2210,6 +2214,17 @@ pub struct Raw {
     pub urnet_sidecar_pairings_open: unsafe extern "C" fn(u64, urnet_sidecar_result_cb, *mut c_void) -> (),
     pub urnet_sidecar_pairings_start: unsafe extern "C" fn(u64, *const c_char, urnet_sidecar_pairing_cb, *mut c_void) -> (),
     pub urnet_sidecar_pairings_unpair: unsafe extern "C" fn(u64, *const c_char, urnet_sidecar_result_cb, *mut c_void) -> (),
+    pub urnet_sidecar_plans_accept_grok_notice: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_plans_add_listener: unsafe extern "C" fn(u64, urnet_sidecar_plans_plan_limit_cb, urnet_sidecar_plans_plans_changed_cb, *mut c_void) -> u64,
+    pub urnet_sidecar_plans_connect: unsafe extern "C" fn(u64, *const c_char, *const c_char, *mut *mut c_char) -> bool,
+    pub urnet_sidecar_plans_disconnect: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
+    pub urnet_sidecar_plans_gateway_warning: unsafe extern "C" fn(u64, *const c_char, *const c_char) -> *mut c_char,
+    pub urnet_sidecar_plans_grok_notice: unsafe extern "C" fn(u64) -> *mut c_char,
+    pub urnet_sidecar_plans_list: unsafe extern "C" fn(u64, *mut *mut c_char) -> *mut c_char,
+    pub urnet_sidecar_plans_replace: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
+    pub urnet_sidecar_plans_set_app_scheme: unsafe extern "C" fn(u64, *const c_char) -> (),
+    pub urnet_sidecar_plans_set_gateway: unsafe extern "C" fn(u64, *const c_char, *const c_char, bool, *mut *mut c_char) -> bool,
+    pub urnet_sidecar_plans_set_limit_wait: unsafe extern "C" fn(u64, *const c_char, bool, *mut *mut c_char) -> bool,
     pub urnet_sidecar_programs_add_listener: unsafe extern "C" fn(u64, urnet_sidecar_programs_cb, *mut c_void) -> u64,
     pub urnet_sidecar_programs_export: unsafe extern "C" fn(u64, *const c_char, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_programs_favorite: unsafe extern "C" fn(u64, *const c_char, bool, *mut *mut c_char) -> bool,
@@ -4473,6 +4488,7 @@ impl Raw {
             urnet_sidecar_get_state: unsafe { *library.get(b"urnet_sidecar_get_state\0")? },
             urnet_sidecar_get_state_reason: unsafe { *library.get(b"urnet_sidecar_get_state_reason\0")? },
             urnet_sidecar_listeners: unsafe { *library.get(b"urnet_sidecar_listeners\0")? },
+            urnet_sidecar_model_egresses: unsafe { *library.get(b"urnet_sidecar_model_egresses\0")? },
             urnet_sidecar_models: unsafe { *library.get(b"urnet_sidecar_models\0")? },
             urnet_sidecar_network_disclosures: unsafe { *library.get(b"urnet_sidecar_network_disclosures\0")? },
             urnet_sidecar_new_harness: unsafe { *library.get(b"urnet_sidecar_new_harness\0")? },
@@ -4480,6 +4496,7 @@ impl Raw {
             urnet_sidecar_open_disclosure_shown: unsafe { *library.get(b"urnet_sidecar_open_disclosure_shown\0")? },
             urnet_sidecar_open_other_device_reader: unsafe { *library.get(b"urnet_sidecar_open_other_device_reader\0")? },
             urnet_sidecar_open_ssh: unsafe { *library.get(b"urnet_sidecar_open_ssh\0")? },
+            urnet_sidecar_plans: unsafe { *library.get(b"urnet_sidecar_plans\0")? },
             urnet_sidecar_programs: unsafe { *library.get(b"urnet_sidecar_programs\0")? },
             urnet_sidecar_recover_with_code: unsafe { *library.get(b"urnet_sidecar_recover_with_code\0")? },
             urnet_sidecar_remote_harnesses: unsafe { *library.get(b"urnet_sidecar_remote_harnesses\0")? },
@@ -4693,6 +4710,17 @@ impl Raw {
             urnet_sidecar_pairings_open: unsafe { *library.get(b"urnet_sidecar_pairings_open\0")? },
             urnet_sidecar_pairings_start: unsafe { *library.get(b"urnet_sidecar_pairings_start\0")? },
             urnet_sidecar_pairings_unpair: unsafe { *library.get(b"urnet_sidecar_pairings_unpair\0")? },
+            urnet_sidecar_plans_accept_grok_notice: unsafe { *library.get(b"urnet_sidecar_plans_accept_grok_notice\0")? },
+            urnet_sidecar_plans_add_listener: unsafe { *library.get(b"urnet_sidecar_plans_add_listener\0")? },
+            urnet_sidecar_plans_connect: unsafe { *library.get(b"urnet_sidecar_plans_connect\0")? },
+            urnet_sidecar_plans_disconnect: unsafe { *library.get(b"urnet_sidecar_plans_disconnect\0")? },
+            urnet_sidecar_plans_gateway_warning: unsafe { *library.get(b"urnet_sidecar_plans_gateway_warning\0")? },
+            urnet_sidecar_plans_grok_notice: unsafe { *library.get(b"urnet_sidecar_plans_grok_notice\0")? },
+            urnet_sidecar_plans_list: unsafe { *library.get(b"urnet_sidecar_plans_list\0")? },
+            urnet_sidecar_plans_replace: unsafe { *library.get(b"urnet_sidecar_plans_replace\0")? },
+            urnet_sidecar_plans_set_app_scheme: unsafe { *library.get(b"urnet_sidecar_plans_set_app_scheme\0")? },
+            urnet_sidecar_plans_set_gateway: unsafe { *library.get(b"urnet_sidecar_plans_set_gateway\0")? },
+            urnet_sidecar_plans_set_limit_wait: unsafe { *library.get(b"urnet_sidecar_plans_set_limit_wait\0")? },
             urnet_sidecar_programs_add_listener: unsafe { *library.get(b"urnet_sidecar_programs_add_listener\0")? },
             urnet_sidecar_programs_export: unsafe { *library.get(b"urnet_sidecar_programs_export\0")? },
             urnet_sidecar_programs_favorite: unsafe { *library.get(b"urnet_sidecar_programs_favorite\0")? },

@@ -1584,6 +1584,7 @@ class SidecarOtherDeviceInventory;
 class SidecarOtherDeviceReader;
 class SidecarOtherDeviceReview;
 class SidecarPairings;
+class SidecarPlans;
 class SidecarPrograms;
 class SidecarRemoteHarnesses;
 class SidecarSearch;
@@ -36981,6 +36982,10 @@ using SidecarOneTimeCodesCallback = std::function<void(std::optional<SidecarOneT
 using SidecarOtherDeviceInvalidationListener = std::function<void()>;
 using SidecarPairingCallback = std::function<void(std::optional<SidecarPairing> result, std::optional<std::string> err_param)>;
 using SidecarPairingListCallback = std::function<void(std::optional<SidecarPairingList> result, std::optional<std::string> err_param)>;
+struct SidecarPlansListener {
+	std::function<void(std::string event_json)> plan_limit;
+	std::function<void()> plans_changed;
+};
 struct SidecarPresenceSigner {
 	std::function<std::string()> get_attestation;
 	std::function<std::string(std::string message_base64)> sign_with_presence;
@@ -39222,6 +39227,7 @@ public:
 	std::string getState() const;
 	std::string getStateReason() const;
 	SidecarListeners listeners() const;
+	std::string modelEgresses() const;
 	SidecarModels models() const;
 	std::optional<SidecarNetworkDisclosureList> networkDisclosures() const;
 	SidecarHarness newHarness(const std::string& settings_json) const;
@@ -39229,6 +39235,7 @@ public:
 	void openDisclosureShown(const std::string& id, int64_t version, int64_t revision, const std::string& locale) const;
 	SidecarOtherDeviceReader openOtherDeviceReader(const Api& api, const std::string& expected_network_id, const std::string& expected_member_id, const std::string& expected_sidecar_id) const;
 	SidecarSshSession openSsh(const std::string& host, const std::string& user, int64_t cols, int64_t rows, SidecarSshListener listener) const;
+	SidecarPlans plans() const;
 	SidecarPrograms programs() const;
 	void recoverWithCode(const uint8_t* words, int32_t words_len, SidecarRecoveryResultCallback callback) const;
 	SidecarRemoteHarnesses remoteHarnesses() const;
@@ -39586,6 +39593,23 @@ public:
 	void open(SidecarResultCallback callback) const;
 	void start(const std::string& peer_id, SidecarPairingCallback callback) const;
 	void unpair(const std::string& peer_id, SidecarResultCallback callback) const;
+};
+
+class SidecarPlans final : public detail::Handle {
+public:
+	SidecarPlans() = default;
+	explicit SidecarPlans(uint64_t h) : detail::Handle(h) {}
+	void acceptGrokNotice() const;
+	Sub addListener(SidecarPlansListener listener) const;
+	void connect(const std::string& id, const std::string& host) const;
+	void disconnect(const std::string& id) const;
+	std::string gatewayWarning(const std::string& id, const std::string& harness) const;
+	std::string grokNotice() const;
+	std::string list() const;
+	void replace(const std::string& id) const;
+	void setAppScheme(const std::string& scheme) const;
+	void setGateway(const std::string& id, const std::string& harness, bool on) const;
+	void setLimitWait(const std::string& id, bool wait) const;
 };
 
 class SidecarPrograms final : public detail::Handle {
@@ -47310,6 +47334,29 @@ inline void oneshot_sidecar_pairing_list(void* user_data, const char* result_jso
 	} catch (...) {
 	}
 	delete f;
+}
+
+inline void retained_sidecar_plans_plan_limit(void* user_data, const char* event_json) {
+	auto* f = static_cast<SidecarPlansListener*>(user_data);
+	try {
+		if (f->plan_limit) {
+			f->plan_limit(std::string(event_json ? event_json : ""));
+		}
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void retained_sidecar_plans_plans_changed(void* user_data) {
+	auto* f = static_cast<SidecarPlansListener*>(user_data);
+	try {
+		if (f->plans_changed) {
+			f->plans_changed();
+		}
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
 }
 
 inline char* retained_sidecar_presence_signer_get_attestation(void* user_data) {
@@ -60017,6 +60064,10 @@ inline SidecarListeners Sidecar::listeners() const {
 	SidecarListeners r(urnet_sidecar_listeners(handle()));
 	return r;
 }
+inline std::string Sidecar::modelEgresses() const {
+	char* r_c = urnet_sidecar_model_egresses(handle());
+	return detail::takeString(r_c);
+}
 inline SidecarModels Sidecar::models() const {
 	SidecarModels r(urnet_sidecar_models(handle()));
 	return r;
@@ -60082,6 +60133,10 @@ inline SidecarSshSession Sidecar::openSsh(const std::string& host, const std::st
 	if (listener_fn) {
 		r.retain(listener_fn);
 	}
+	return r;
+}
+inline SidecarPlans Sidecar::plans() const {
+	SidecarPlans r(urnet_sidecar_plans(handle()));
 	return r;
 }
 inline SidecarPrograms Sidecar::programs() const {
@@ -61672,6 +61727,89 @@ inline void SidecarPairings::start(const std::string& peer_id, SidecarPairingCal
 inline void SidecarPairings::unpair(const std::string& peer_id, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_pairings_unpair(handle(), peer_id.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void SidecarPlans::acceptGrokNotice() const {
+	urnet_sidecar_plans_accept_grok_notice(handle());
+}
+inline Sub SidecarPlans::addListener(SidecarPlansListener listener) const {
+	std::shared_ptr<SidecarPlansListener> listener_fn;
+	if ((static_cast<bool>(listener.plan_limit) || static_cast<bool>(listener.plans_changed))) {
+		listener_fn = std::make_shared<SidecarPlansListener>(std::move(listener));
+	}
+	Sub r(urnet_sidecar_plans_add_listener(handle(), listener_fn ? &detail::retained_sidecar_plans_plan_limit : nullptr, listener_fn ? &detail::retained_sidecar_plans_plans_changed : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void SidecarPlans::connect(const std::string& id, const std::string& host) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_plans_connect(handle(), id.c_str(), host.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_plans_connect failed");
+	}
+}
+inline void SidecarPlans::disconnect(const std::string& id) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_plans_disconnect(handle(), id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_plans_disconnect failed");
+	}
+}
+inline std::string SidecarPlans::gatewayWarning(const std::string& id, const std::string& harness) const {
+	char* r_c = urnet_sidecar_plans_gateway_warning(handle(), id.c_str(), harness.c_str());
+	return detail::takeString(r_c);
+}
+inline std::string SidecarPlans::grokNotice() const {
+	char* r_c = urnet_sidecar_plans_grok_notice(handle());
+	return detail::takeString(r_c);
+}
+inline std::string SidecarPlans::list() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_plans_list(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline void SidecarPlans::replace(const std::string& id) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_plans_replace(handle(), id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_plans_replace failed");
+	}
+}
+inline void SidecarPlans::setAppScheme(const std::string& scheme) const {
+	urnet_sidecar_plans_set_app_scheme(handle(), scheme.c_str());
+}
+inline void SidecarPlans::setGateway(const std::string& id, const std::string& harness, bool on) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_plans_set_gateway(handle(), id.c_str(), harness.c_str(), on, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_plans_set_gateway failed");
+	}
+}
+inline void SidecarPlans::setLimitWait(const std::string& id, bool wait) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_plans_set_limit_wait(handle(), id.c_str(), wait, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_plans_set_limit_wait failed");
+	}
 }
 inline Sub SidecarPrograms::addListener(SidecarProgramsListener listener) const {
 	std::shared_ptr<SidecarProgramsListener> listener_fn;
