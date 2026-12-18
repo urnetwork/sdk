@@ -615,3 +615,32 @@ func (self *SidecarModels) AddListener(listener SidecarModelsListener) Sub {
 		self.listeners.Remove(callbackId)
 	})
 }
+
+// T24's choices and the reason each is available or refused. The change
+// itself is Models.SetSettings, confirmed and checked against current policy.
+func (self *Sidecar) ModelEgresses() string {
+	raw, err := traceWithReturnError(func() (string, error) {
+		models := self.Models()
+		local, remote, err := models.backend()
+		if err != nil {
+			return "", err
+		}
+		result := struct {
+			Choices []sidecar.ModelEgressChoice `json:"choices"`
+		}{Choices: []sidecar.ModelEgressChoice{}}
+		if remote != nil {
+			err = remote.call(models.ctx, "models.egresses", &sidecarControlModelsParams{Network: sidecarSupportNetwork(remote)}, false, &result)
+		} else {
+			result.Choices, err = local.ModelEgresses()
+		}
+		if err != nil {
+			return "", err
+		}
+		answer, err := json.Marshal(result)
+		return string(answer), err
+	})
+	if err != nil {
+		return `{"choices":[],"error":"model exits unavailable"}`
+	}
+	return raw
+}

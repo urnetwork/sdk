@@ -1,0 +1,186 @@
+//go:build !ios_extension && !js
+
+// The A6, T23 and T24 controllers under a fake browser and a paired
+// backend. No test invokes a company or an installed browser.
+package sdk
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// The app's presentation and an optional host refusal.
+type testPlansHost struct {
+	page sidecar.PlanPresentation
+	err  error
+}
+
+// Record precisely the request that would reach the system browser.
+func (self *testPlansHost) Open(raw string) (string, error) {
+	if err := json.Unmarshal([]byte(raw), &self.page); err != nil {
+		return "", err
+	}
+	return "app.example:/cb/chatgpt?code=fixture", self.err
+}
+
+// Plans never ask the phone for a bearer token.
+func (self *testPlansHost) Authorize(string) (string, error) {
+	return "", errors.New("unexpected token request")
+}
+
+// A paired session capable of showing a fixture login on a separate call.
+type testPlansRemote struct {
+	*testModelsDaemon
+	requests []string
+}
+
+// Use the same fixture as an independent control session.
+func (self *testPlansRemote) dialOwn(context.Context) (sidecarControlChannel, error) {
+	return self, nil
+}
+
+// Capture a browser or code request in place of a real daemon.
+func (self *testPlansRemote) planSignin(ctx context.Context, method string, args *sidecar.DaemonPlanParams, present sidecar.PlanPresenter) error {
+	if args.Network != self.network() || args.Id == "grok" && !args.NoticeAccepted {
+		return sidecar.ErrPlanSigninRefused
+	}
+	self.requests = append(self.requests, method)
+	page := &sidecar.PlanPresentation{Id: args.Id, Url: "https://company.example/authorize"}
+	if args.Id == "grok" {
+		page.UserCode = "FAKE-CODE"
+	}
+	_, err := present(page)
+	return err
+}
+
+// Local and remote readers return the same named-field projection.
+func TestPlansListJson(t *testing.T) {
+	views := []*sidecar.PlanView{{Id: "chatgpt", Account: "Person", State: sidecar.ConnectionStateActive, Exit: "device", Waiting: sidecar.ErrPlanWaitingForDevice.Error(), Harnesses: []string{"codex"}}}
+	daemon := newTestModelsDaemon(map[string][]any{sidecar.DaemonMethodPlanList: {views}})
+	remote := (&Sidecar{remote: daemon}).Plans()
+	local := (&Sidecar{}).Plans()
+	t.Cleanup(remote.close)
+	t.Cleanup(local.close)
+	actual, err := remote.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected, err := local.listWithRead(func(context.Context) ([]*sidecar.PlanView, error) { return views, nil })
+	calls := daemon.taken(sidecar.DaemonMethodPlanList)
+	if err != nil || actual != expected || !strings.Contains(actual, "Waiting for another") || len(calls) != 1 || calls[0].confirmed {
+		t.Fatalf("list %q, %q, %v", actual, expected, err)
+	}
+	unopened := newTestSidecarWorld(t).open(t)
+	if raw, err := unopened.Plans().List(); err == nil || raw != "" {
+		t.Fatalf("unenrolled list %q, %v", raw, err)
+	}
+}
+
+// Sign-in and replacement use the same installed system browser.
+func TestPlansConnectThroughFakeHost(t *testing.T) {
+	daemon := &testPlansRemote{testModelsDaemon: newTestModelsDaemon(nil)}
+	sdk := &Sidecar{remote: daemon}
+	host := &testPlansHost{}
+	sdk.SetConnectHost(host)
+	plans := sdk.Plans()
+	t.Cleanup(plans.close)
+	if err := plans.Connect("chatgpt", ""); err != nil || host.page.Id != "chatgpt" {
+		t.Fatalf("connect %v, %v", host.page, err)
+	}
+	if err := plans.Replace("chatgpt"); err != nil || !slices.Equal(daemon.requests, []string{"plan.connect", "plan.replace"}) {
+		t.Fatalf("replace %v, %v", daemon.requests, err)
+	}
+	if err := plans.Connect("chatgpt", "another machine"); !errors.Is(err, sidecar.ErrPlanSigninPlatform) {
+		t.Fatalf("redirected browser %v", err)
+	}
+}
+
+// Accepting the warning stands for a single attempt.
+func TestPlansGrokNoticeRequired(t *testing.T) {
+	daemon := &testPlansRemote{testModelsDaemon: newTestModelsDaemon(nil)}
+	host := &testPlansHost{}
+	plans := (&Sidecar{remote: daemon, connectHost: host}).Plans()
+	t.Cleanup(plans.close)
+	var notice *sidecar.PlanNoticeRequiredError
+	if !errors.As(plans.Connect("grok", ""), &notice) || plans.GrokNotice() != notice.Text || len(daemon.requests) != 0 {
+		t.Fatal("a silent Grok connect")
+	}
+	plans.AcceptGrokNotice()
+	if err := plans.Connect("grok", ""); err != nil || host.page.UserCode != "FAKE-CODE" {
+		t.Fatalf("Grok presentation %v, %v", host.page, err)
+	}
+	if !errors.As(plans.Replace("grok"), &notice) || len(daemon.requests) != 1 {
+		t.Fatal("reused an acknowledgment")
+	}
+}
+
+// A listener that reads the three choices, and counts ordinary updates.
+type testPlanChanges struct {
+	changes int
+	limits  []string
+}
+
+// Count a committed change.
+func (self *testPlanChanges) PlansChanged() { self.changes++ }
+
+// Keep one limit payload per reset.
+func (self *testPlanChanges) PlanLimit(raw string) { self.limits = append(self.limits, raw) }
+
+// A repeated list cannot duplicate a limit event or select a paid model.
+func TestPlansLimitChoices(t *testing.T) {
+	views := []*sidecar.PlanView{{Id: "grok", Limit: &sidecar.PlanLimit{Plan: "grok", ResetAtMs: 42}}}
+	daemon := newTestModelsDaemon(map[string][]any{sidecar.DaemonMethodPlanList: {views}, sidecar.DaemonMethodPlanWait: {struct{}{}}})
+	plans := (&Sidecar{remote: daemon}).Plans()
+	t.Cleanup(plans.close)
+	changes := &testPlanChanges{}
+	defer plans.AddListener(changes).Close()
+	for range 2 {
+		if _, err := plans.List(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var event struct {
+		Choices []string `json:"choices"`
+	}
+	if len(changes.limits) != 1 || json.Unmarshal([]byte(changes.limits[0]), &event) != nil ||
+		!slices.Equal(event.Choices, []string{sidecar.PlanLimitWait, sidecar.PlanLimitLocal, sidecar.PlanLimitPaid}) {
+		t.Fatalf("limits %v", changes.limits)
+	}
+	if err := plans.SetLimitWait("grok", true); err != nil || changes.changes != 1 || len(daemon.taken("models.set")) != 0 {
+		t.Fatalf("wait %v, %v", err, changes)
+	}
+}
+
+// Exit choice and the company's view remain together, including refusals.
+func TestModelEgressesJson(t *testing.T) {
+	answer := map[string]any{"choices": []sidecar.ModelEgressChoice{{Egress: "auto:ca", AddressKind: sidecar.ModelEgressAddressNetworkExit, Refusal: "team policy"}}}
+	daemon := newTestModelsDaemon(map[string][]any{"models.egresses": {answer}})
+	sdk := &Sidecar{remote: daemon}
+	defer sdk.Models().close()
+	expected, _ := json.Marshal(answer)
+	if actual := sdk.ModelEgresses(); actual != string(expected) {
+		t.Fatalf("choices %s, want %s", actual, expected)
+	}
+}
+
+// A provider detail in an app error and unknown reply fields are withheld.
+func TestPlansNoTokenInAnyAnswer(t *testing.T) {
+	daemon := &testPlansRemote{testModelsDaemon: newTestModelsDaemon(map[string][]any{sidecar.DaemonMethodPlanList: {[]map[string]string{{"id": "grok", "refresh_token": "fixture-secret"}}, errors.New("fixture-secret")}})}
+	plans := (&Sidecar{remote: daemon, connectHost: &testPlansHost{err: errors.New("fixture-secret")}}).Plans()
+	t.Cleanup(plans.close)
+	if raw, err := plans.List(); err != nil || strings.Contains(raw, "fixture-secret") {
+		t.Fatalf("extra fields passed %s, %v", raw, err)
+	}
+	if raw, err := plans.List(); raw != "" || err == nil || strings.Contains(err.Error(), "fixture-secret") {
+		t.Fatalf("daemon error passed %s, %v", raw, err)
+	}
+	if err := plans.Connect("chatgpt", ""); err == nil || strings.Contains(err.Error(), "fixture-secret") {
+		t.Fatalf("host error passed %v", err)
+	}
+}
