@@ -543,6 +543,17 @@ func (self *deviceRpcMuxConn) pushReceive(message []byte) bool {
 	}
 }
 
+// The most calls a client keeps in flight on this stream
+// (deviceRpcClient.inFlight): a quarter of the frames the peer's receive queue
+// holds, its MuxReceiveBufferSize, the same on both ends. A call's request is
+// one frame up to the client's 4-KiB write buffer and at most three past it
+// (what the buffer held, the rest written through, and gob's type
+// descriptors before them), so the requests of the calls in flight always fit
+// the queue while the peer serves none. At least one.
+func (self *deviceRpcMuxConn) maxCallsInFlight() int {
+	return max(1, cap(self.receive)/4)
+}
+
 // drainReceive returns any buffered pooled frames to the pool. Only safe to
 // call once readLoop (the sole producer) has stopped pushing.
 func (self *deviceRpcMuxConn) drainReceive() {
