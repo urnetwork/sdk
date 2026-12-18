@@ -1,0 +1,146 @@
+//go:build !ios_extension && !sidecar_http && !js
+
+package sdk
+
+import (
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"github.com/urnetwork/sdk/internal/computecompat"
+	"github.com/urnetwork/sidecar"
+)
+
+// The native compatibility API accepts only a reader. This fixture has
+// no payment, subscription or renewal methods.
+type testLegacyComputeMember struct {
+	catalog     *sidecar.ComputeTiers
+	balance     string
+	reads       int
+	unavailable bool
+}
+
+func (self *testLegacyComputeMember) Tiers() (string, error) {
+	self.reads++
+	if self.unavailable {
+		return "", errors.New("session unavailable")
+	}
+	b, err := json.Marshal(self.catalog)
+	return string(b), err
+}
+
+func (self *testLegacyComputeMember) Balance() (string, error) {
+	self.reads++
+	return self.balance, nil
+}
+
+func newTestLegacyComputeMember() *testLegacyComputeMember {
+	tiers := &sidecar.ComputeTiers{
+		NetworkPlan: "community", MayBuy: true, SalesOpen: true, Paygo: &sidecar.ComputePaygo{State: "off"},
+		PriceList: json.RawMessage(`{"credits":{"step_nano_usd":5000000000,"card_min_nano_usd":5000000000,"card_max_nano_usd":50000000000}}`),
+		Plans:     []*sidecar.ComputePlan{{Plan: "community"}, {Plan: "network_pro"}},
+	}
+	for _, p := range sidecar.ComputeStoreProducts(nil) {
+		tiers.Plans = append(tiers.Plans, &sidecar.ComputePlan{Plan: p.Tier.String(), Tier: p.Tier.String(),
+			AppStoreProductId: p.ProductId, PlayProductId: p.ProductId, MonthNanoUsd: p.PriceNanoUsd, ComputeCredits: p.ComputeCredits})
+	}
+	tiers.Plans = append(tiers.Plans, &sidecar.ComputePlan{Plan: "team"})
+	return &testLegacyComputeMember{catalog: tiers, balance: `{"may_buy":true,"auto_renew":{"monthly":{"on":false},"threshold":{"on":false}}}`}
+}
+
+// Decode the compatibility wire through the original Go schema.
+type testLegacyComputePackList struct {
+	Market    string                 `json:"market"`
+	MayBuy    bool                   `json:"may_buy"`
+	SalesOpen bool                   `json:"sales_open"`
+	Packs     []*sidecar.ComputePack `json:"packs"`
+}
+
+func TestLegacyComputePacksMatchCurrentStoreAndMember(t *testing.T) {
+	for _, market := range []string{"app_store", "google_play", "stripe"} {
+		reader := newTestLegacyComputeMember()
+		raw, err := computecompat.Packs(reader, market)
+		list := &testLegacyComputePackList{}
+		if err != nil || json.Unmarshal([]byte(raw), list) != nil || list.Market != market || !list.MayBuy || !list.SalesOpen || reader.reads != 1 {
+			t.Fatalf("%s returned %s, %v", market, raw, err)
+		}
+		var monthly, once int
+		for _, pack := range list.Packs {
+			if pack.Market.String() != market {
+				t.Fatalf("wrong market %+v", pack)
+			}
+			if pack.Monthly {
+				monthly++
+				if !pack.IncludesPro || pack.ProductId != sidecar.ComputeStoreProductId(pack.Tier) || pack.PriceNanoUsd <= 0 || pack.Tier.String() == "" {
+					t.Fatalf("bad tier %+v", pack)
+				}
+			} else {
+				once++
+				if pack.Credits != sidecar.DefaultComputeClientSettings().StripePackCredits[once-1] {
+					t.Fatalf("unexpected legacy menu amount %d", pack.Credits)
+				}
+				if market != "stripe" || pack.Credits < 5 || pack.Credits > 50 || pack.Credits%5 != 0 {
+					t.Fatalf("bad pack %+v", pack)
+				}
+			}
+		}
+		if monthly != 3 || market == "stripe" && once != 3 {
+			t.Fatalf("%s saw %d monthly and %d one-time", market, monthly, once)
+		}
+	}
+	for _, open := range []bool{true, false} {
+		reader := newTestLegacyComputeMember()
+		reader.catalog.MayBuy = !open
+		reader.catalog.SalesOpen = open
+		raw, err := computecompat.Packs(reader, "stripe")
+		list := &testLegacyComputePackList{}
+		if err != nil || json.Unmarshal([]byte(raw), list) != nil || list.Packs == nil || len(list.Packs) != 0 || list.MayBuy == open || list.SalesOpen != open {
+			t.Fatalf("closed purchase gate %s, %v", raw, err)
+		}
+	}
+}
+
+func TestLegacyComputePacksRejectPartialOrMisboundProducts(t *testing.T) {
+	reader := newTestLegacyComputeMember()
+	if _, err := computecompat.Packs(reader, "crypto"); err == nil || reader.reads != 0 {
+		t.Fatal("unsupported market read current products")
+	}
+	reader.catalog.Plans[2].PlayProductId = "other"
+	if _, err := computecompat.Packs(reader, "google_play"); err == nil {
+		t.Fatal("wrong store id")
+	}
+	reader.catalog.NetworkPlan = ""
+	if _, err := computecompat.Packs(reader, "stripe"); err == nil {
+		t.Fatal("public response")
+	}
+}
+
+func TestLegacyComputeAlreadyOffOnlyConfirmsVerifiedState(t *testing.T) {
+	for _, request := range []string{`{"mode":"monthly","on":false}`, `{"on":false,"mode":"threshold"}`} {
+		reader := newTestLegacyComputeMember()
+		if err := computecompat.AlreadyOff(reader, request); err != nil || reader.reads != 2 {
+			t.Fatalf("could not confirm %s: %v", request, err)
+		}
+		reader.balance = `{"may_buy":true,"auto_renew":{"monthly":{"on":true},"threshold":{"on":true}}}`
+		if err := computecompat.AlreadyOff(reader, request); err == nil {
+			t.Fatal("active mode")
+		}
+		for _, invalid := range []string{"", `{}`, `{"may_buy":true,"auto_renew":{"monthly":{},"threshold":{}}}`, `{"may_buy":false,"auto_renew":{"monthly":{"on":false},"threshold":{"on":false}}}`} {
+			reader.balance = invalid
+			if err := computecompat.AlreadyOff(reader, request); err == nil {
+				t.Fatalf("unverified status %s", invalid)
+			}
+		}
+		reader = newTestLegacyComputeMember()
+		reader.catalog.Paygo.State = "on"
+		reader.catalog.Period = &sidecar.ComputePeriod{Tier: "pro", State: "active"}
+		if err := computecompat.AlreadyOff(reader, request); err == nil {
+			t.Fatal("replacement mode active")
+		}
+		reader = newTestLegacyComputeMember()
+		reader.unavailable = true
+		if err := computecompat.AlreadyOff(reader, request); err == nil {
+			t.Fatal("missing current member")
+		}
+	}
+}
