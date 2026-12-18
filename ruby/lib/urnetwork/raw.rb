@@ -2069,10 +2069,13 @@ module URnetwork
       attach_function :urnet_sidecar_compute_terms, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_connected_apps_add_listener, [:uint64, :urnet_sidecar_connected_apps_cb, :pointer, :urnet_sidecar_connected_apps_cb], :uint64, blocking: true
       attach_function :urnet_sidecar_connected_apps_forget, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_connected_apps_forget_for_member, [:uint64, :string, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_connected_apps_refresh, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_connected_apps_revoke, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_connected_apps_revoke_for_member, [:uint64, :string, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_connected_apps_set_api, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_sidecar_connected_apps_state, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_connected_apps_state_for_member, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_connections_add_feature, [:uint64, :string, :string, :urnet_sidecar_connect_cb, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_connections_answer, [:uint64, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_connections_connect, [:uint64, :string, :urnet_sidecar_connect_cb, :pointer, :pointer], :bool, blocking: true

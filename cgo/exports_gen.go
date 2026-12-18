@@ -32602,6 +32602,21 @@ func urnet_sidecar_connected_apps_forget(self C.uint64_t, origin *C.char, outErr
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_connected_apps_forget_for_member
+func urnet_sidecar_connected_apps_forget_for_member(self C.uint64_t, expectedMemberId *C.char, confirmationScope *C.char, origin *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_connected_apps_forget_for_member")
+	self_, ok := resolveHandle[*sdk.SidecarConnectedApps](uint64(self), "urnet_sidecar_connected_apps_forget_for_member")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.ForgetForMember(goString(expectedMemberId), goString(confirmationScope), goString(origin))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_connected_apps_refresh
 func urnet_sidecar_connected_apps_refresh(self C.uint64_t) {
 	defer cgoGuard("urnet_sidecar_connected_apps_refresh")
@@ -32620,6 +32635,21 @@ func urnet_sidecar_connected_apps_revoke(self C.uint64_t, grantId *C.char, outEr
 		return nil
 	}
 	r0, err := self_.Revoke(goString(grantId))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_connected_apps_revoke_for_member
+func urnet_sidecar_connected_apps_revoke_for_member(self C.uint64_t, expectedMemberId *C.char, confirmationScope *C.char, grantId *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_connected_apps_revoke_for_member")
+	self_, ok := resolveHandle[*sdk.SidecarConnectedApps](uint64(self), "urnet_sidecar_connected_apps_revoke_for_member")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.RevokeForMember(goString(expectedMemberId), goString(confirmationScope), goString(grantId))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil
@@ -32653,6 +32683,21 @@ func urnet_sidecar_connected_apps_state(self C.uint64_t, outError **C.char) *C.c
 		return nil
 	}
 	r0, err := self_.State()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_connected_apps_state_for_member
+func urnet_sidecar_connected_apps_state_for_member(self C.uint64_t, expectedMemberId *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_connected_apps_state_for_member")
+	self_, ok := resolveHandle[*sdk.SidecarConnectedApps](uint64(self), "urnet_sidecar_connected_apps_state_for_member")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.StateForMember(goString(expectedMemberId))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil

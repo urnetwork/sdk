@@ -4086,10 +4086,13 @@ char* urnet_sidecar_compute_terms(uint64_t self, char** out_error);
  * Without it, the caller keeps the callback data alive through admitted calls. */
 uint64_t urnet_sidecar_connected_apps_add_listener(uint64_t self, urnet_sidecar_connected_apps_cb listener_on_connected_apps_changed, void* listener_user_data, urnet_sidecar_connected_apps_cb release_user_data);
 char* urnet_sidecar_connected_apps_forget(uint64_t self, const char* origin, char** out_error);
+char* urnet_sidecar_connected_apps_forget_for_member(uint64_t self, const char* expected_member_id, const char* confirmation_scope, const char* origin, char** out_error);
 void urnet_sidecar_connected_apps_refresh(uint64_t self);
 char* urnet_sidecar_connected_apps_revoke(uint64_t self, const char* grant_id, char** out_error);
+char* urnet_sidecar_connected_apps_revoke_for_member(uint64_t self, const char* expected_member_id, const char* confirmation_scope, const char* grant_id, char** out_error);
 void urnet_sidecar_connected_apps_set_api(uint64_t self, uint64_t api);
 char* urnet_sidecar_connected_apps_state(uint64_t self, char** out_error);
+char* urnet_sidecar_connected_apps_state_for_member(uint64_t self, const char* expected_member_id, char** out_error);
 
 /* ----- SidecarConnections ----- */
 
