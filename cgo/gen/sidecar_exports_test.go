@@ -45,6 +45,7 @@ var sidecarHandleTypes = []string{
 	"SidecarHarnessWork",
 	"SidecarListeners",
 	"SidecarModels",
+	"SidecarPlans",
 	"SidecarRemoteHarnesses",
 	"SidecarSshSession",
 	"SidecarSupport",
@@ -450,6 +451,7 @@ func TestSidecarInterfacesCrossAsFunctionPointers(t *testing.T) {
 		// DESIGN-COMPUTE §15.3's listeners: a Harness's events, a terminal session's and the support conversation's
 		"SidecarHarnessListener", "SidecarHarnessWorkListener", "SidecarSshListener", "SidecarSupportListener",
 		"SidecarConnectedAppsListener", "SidecarRemoteHarnessesListener", "SidecarProgramsListener",
+		"SidecarPlansListener",
 		// the calendar settings' link changes (AN-7)
 		"SidecarCalendarListener",
 		// the cloud setup wizard's create listener and its reads' answers (§18.5's CloudSetup(), D-SDK-38)
@@ -617,6 +619,7 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 		"SidecarCompute.Balance", "SidecarCompute.Packs", "SidecarCompute.Charges", "SidecarCompute.Checkout",
 		"SidecarCompute.StorePurchase", "SidecarCompute.Redeem", "SidecarCompute.AutoRenew", "SidecarCompute.RaiseBudget",
 		"SidecarCompute.Spend",
+		"Sidecar.Plans", "Sidecar.ModelEgresses", "SidecarPlans.Connect", "SidecarPlans.AddListener",
 		"SidecarHarness.Work",
 		"SidecarSupport.Conversation", "SidecarSupport.Send", "SidecarSupport.Delete", "SidecarSupport.Logs",
 		"SidecarSupport.Settings", "SidecarSupport.SetSettings", "SidecarSupport.AddListener",
