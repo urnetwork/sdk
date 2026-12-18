@@ -34,6 +34,8 @@ type SidecarPlans struct {
 	stateLock      sync.Mutex
 	scheme         string
 	noticeAccepted bool
+	signingIn      string
+	stopSignin     context.CancelFunc
 	warning        string
 	limits         map[string]int64
 }
@@ -194,7 +196,32 @@ func (self *SidecarPlans) Replace(id string) error {
 	return traceWithError(func() error { return self.signin(id, true) })
 }
 
-// Start exactly one sign-in with one notice acceptance.
+// Cancel only the current attempt for this provider. A dismissal can
+// race with a completed flow. A different provider's flow stays intact.
+// Hosts must also dismiss their own browser or confirmation window.
+func (self *SidecarPlans) CancelSignIn(id string) error {
+	return traceWithError(func() error {
+		if id != sidecar.PlanIdChatGpt && id != sidecar.PlanIdGrok {
+			return sidecar.ErrPlanSigninRefused
+		}
+		self.stateLock.Lock()
+		if id == sidecar.PlanIdGrok {
+			self.noticeAccepted = false
+		}
+		var stop context.CancelFunc
+		if self.signingIn == id {
+			stop = self.stopSignin
+		}
+		self.stateLock.Unlock()
+		if stop != nil {
+			stop()
+		}
+		return nil
+	})
+}
+
+// Keep one browser, device code or account decision on screen per
+// controller. Cancellation releases that slot only after the flow exits.
 func (self *SidecarPlans) signin(id string, replace bool) error {
 	if err := self.ctx.Err(); err != nil {
 		return err
@@ -203,14 +230,37 @@ func (self *SidecarPlans) signin(id string, replace bool) error {
 		return sidecar.ErrPlanSigninRefused
 	}
 	self.stateLock.Lock()
+	if self.stopSignin != nil {
+		self.stateLock.Unlock()
+		return sidecar.ErrPlanSigninRefused
+	}
 	scheme, accepted := self.scheme, self.noticeAccepted
 	if id == sidecar.PlanIdGrok {
+		if !accepted {
+			self.stateLock.Unlock()
+			return &sidecar.PlanNoticeRequiredError{PlanId: id, Text: sidecar.PlanGrokNotice}
+		}
 		self.noticeAccepted = false
 	}
+	ctx, cancel := context.WithCancel(self.ctx)
+	self.signingIn, self.stopSignin = id, cancel
 	self.stateLock.Unlock()
-	if id == sidecar.PlanIdGrok && !accepted {
-		return &sidecar.PlanNoticeRequiredError{PlanId: id, Text: sidecar.PlanGrokNotice}
-	}
+
+	err := func() error {
+		defer func() {
+			cancel()
+			self.stateLock.Lock()
+			self.signingIn, self.stopSignin = "", nil
+			self.stateLock.Unlock()
+		}()
+		return self.presentSignin(ctx, id, scheme, accepted, replace)
+	}()
+	return self.completed(err)
+}
+
+// The callback and the polling or confirmation request all share this
+// attempt's context. Discard an answer returned by a dismissed host.
+func (self *SidecarPlans) presentSignin(ctx context.Context, id, scheme string, accepted, replace bool) error {
 	host, _, _ := self.owner.computeHosts()
 	if host == nil {
 		return sidecar.ErrPlanSigninPlatform
@@ -219,21 +269,28 @@ func (self *SidecarPlans) signin(id string, replace bool) error {
 		if page == nil || page.Id != id {
 			return "", sidecar.ErrPlanSigninRefused
 		}
-		return sidecarPresentPlan(host, page)
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		answer, err := sidecarPresentPlan(host, page)
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		return answer, err
 	}
 	var err error
 	if local := self.args.local; local != nil {
-		err = local.PresentPlanSignin(self.ctx, &sidecar.PlanSigninArgs{Origin: sidecar.SidecarActConfirmed, PlanId: id, NoticeAccepted: accepted, AppScheme: scheme}, replace, present)
+		err = local.PresentPlanSignin(ctx, &sidecar.PlanSigninArgs{Origin: sidecar.SidecarActConfirmed, PlanId: id, NoticeAccepted: accepted, AppScheme: scheme}, replace, present)
 	} else if remote := self.args.remote; remote != nil {
 		method := sidecar.DaemonMethodPlanConnect
 		if replace {
 			method = sidecar.DaemonMethodPlanReplace
 		}
-		err = sidecarRemotePlanSignin(self.ctx, remote, method, &sidecar.DaemonPlanParams{Network: sidecarSupportNetwork(remote), Id: id, NoticeAccepted: accepted}, present)
+		err = sidecarRemotePlanSignin(ctx, remote, method, &sidecar.DaemonPlanParams{Network: sidecarSupportNetwork(remote), Id: id, NoticeAccepted: accepted}, present)
 	} else {
 		return errSidecarModelsNoCore
 	}
-	return self.completed(err)
+	return err
 }
 
 // A private session leaves ordinary control calls free while the person
