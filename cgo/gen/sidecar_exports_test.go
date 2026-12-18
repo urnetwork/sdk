@@ -31,6 +31,7 @@ var sidecarHandleTypes = []string{
 	"SidecarApprovals",
 	"SidecarDirectory",
 	"SidecarSearch",
+	"SidecarFiles",
 	"SidecarSearchHandle",
 	// a desktop app's view of service discovery (§17.7.1, owner decision 778)
 	"SidecarDiscovery",
@@ -70,12 +71,14 @@ var sidecarGoOnlyMethods = []string{
 // The app's compute hosts' setters (DESIGN-COMPUTE §15.3), each skipped by name with its reason, and the hosts'
 // interfaces, which no export takes.
 var sidecarAppHostMethods = []string{
+	"Sidecar.SetFileHost",
 	"Sidecar.SetConnectHost",
 	"Sidecar.SetLocalInferenceHost",
 	"Sidecar.SetSafetyClassifierHost",
 }
 
 var sidecarAppHostTypes = []string{
+	"SidecarFileHost",
 	"SidecarConnectHost",
 	"SidecarLocalInferenceHost",
 	"SidecarLocalInferenceListener",
