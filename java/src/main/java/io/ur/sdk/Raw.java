@@ -2057,11 +2057,14 @@ public interface Raw extends Library {
   void urnet_sidecar_cloud_setup_stop(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   byte urnet_sidecar_compute_accept_terms(long a0, String a1, PointerByReference a2);
   long urnet_sidecar_compute_add_listener(long a0, urnet_sidecar_compute_cb a1, Pointer a2);
+  byte urnet_sidecar_compute_answer_overrun(long a0, String a1, String a2, PointerByReference a3);
   byte urnet_sidecar_compute_auto_renew(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_compute_balance(long a0, PointerByReference a1);
   Pointer urnet_sidecar_compute_charges(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_compute_checkout(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_compute_overruns(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_compute_packs(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_compute_providers(long a0, PointerByReference a1);
   Pointer urnet_sidecar_compute_raise_budget(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_compute_redeem(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_compute_spend(long a0, String a1, PointerByReference a2);

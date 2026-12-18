@@ -39325,11 +39325,14 @@ public:
 	explicit SidecarCompute(uint64_t h) : detail::Handle(h) {}
 	void acceptTerms(const std::string& version) const;
 	Sub addListener(SidecarComputeListener listener) const;
+	void answerOverrun(const std::string& provider, const std::string& answer) const;
 	void autoRenew(const std::string& change_json) const;
 	std::string balance() const;
 	std::string charges(const std::string& request_json) const;
 	std::string checkout(const std::string& request_json) const;
+	std::string overruns(const std::string& request_json) const;
 	std::string packs(const std::string& market) const;
+	std::string providers() const;
 	std::string raiseBudget(const std::string& request_json) const;
 	std::string redeem(const std::string& code) const;
 	std::string spend(const std::string& request_json) const;
@@ -60507,6 +60510,16 @@ inline Sub SidecarCompute::addListener(SidecarComputeListener listener) const {
 	}
 	return r;
 }
+inline void SidecarCompute::answerOverrun(const std::string& provider, const std::string& answer) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_compute_answer_overrun(handle(), provider.c_str(), answer.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_compute_answer_overrun failed");
+	}
+}
 inline void SidecarCompute::autoRenew(const std::string& change_json) const {
 	char* err_c = nullptr;
 	bool ok = urnet_sidecar_compute_auto_renew(handle(), change_json.c_str(), &err_c);
@@ -60541,9 +60554,25 @@ inline std::string SidecarCompute::checkout(const std::string& request_json) con
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarCompute::overruns(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_compute_overruns(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarCompute::packs(const std::string& market) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_compute_packs(handle(), market.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarCompute::providers() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_compute_providers(handle(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}

@@ -10,6 +10,10 @@
 //	Packs(market)           §9.5's packs and plans, or a store's compute.* products with their product ids, only
 //	                        where Balance says the person may buy and sales are open; otherwise none, with why;
 //	                        remote: compute.balance, then compute.packs
+//	Providers()             direct providers and the questions the person may answer
+//	Overruns(requestJson)   visible charges past their reservations and provider decisions
+//	AnswerOverrun(provider, answer)
+//	                        keep, stop or resume the provider shown in the app
 //	Charges(requestJson)    a page of charges, every id named on this device; remote: compute.charges
 //	Checkout(requestJson)   the Stripe Checkout url for a pack or the monthly plan, with the auto-renew mode the
 //	                        paying person turns on in that act; remote: compute.checkout
@@ -84,12 +88,13 @@ type SidecarCompute struct {
 	clock    sidecar.Clock
 	owner    *Sidecar
 
-	stateLock   sync.Mutex
-	closed      bool
-	listeners   map[*sidecarComputeListen]struct{}
-	watch       *sidecarComputeWatch
-	changeEpoch uint64
-	changing    int
+	stateLock         sync.Mutex
+	closed            bool
+	listeners         map[*sidecarComputeListen]struct{}
+	watch             *sidecarComputeWatch
+	changeEpoch       uint64
+	changing          int
+	providerQuestions map[string]sidecar.ComputeProviderStatus
 }
 
 // The wrapper over args. It runs under the Sidecar's stateLock, so it only builds.
@@ -399,14 +404,16 @@ func (self *SidecarCompute) tell(watch *sidecarComputeWatch) {
 // The daemon's compute methods, as compute_daemon.go names them; TestComputeControlWireMatchesTheDaemon holds them to
 // that source on the legs that build it.
 const (
-	sidecarControlMethodComputeBalance      = "compute.balance"
-	sidecarControlMethodComputePacks        = "compute.packs"
-	sidecarControlMethodComputeCheckout     = "compute.checkout"
-	sidecarControlMethodComputeRedeem       = "compute.redeem"
-	sidecarControlMethodComputeAutoRenewSet = "compute.auto_renew.set"
-	sidecarControlMethodComputeCharges      = "compute.charges"
-	sidecarControlMethodComputeSpend        = "compute.spend"
-	sidecarControlMethodComputeBudgetRaise  = "compute.budget.raise"
+	sidecarControlMethodComputeBalance       = "compute.balance"
+	sidecarControlMethodComputePacks         = "compute.packs"
+	sidecarControlMethodComputeCheckout      = "compute.checkout"
+	sidecarControlMethodComputeRedeem        = "compute.redeem"
+	sidecarControlMethodComputeAutoRenewSet  = "compute.auto_renew.set"
+	sidecarControlMethodComputeOverruns      = "compute.overruns"
+	sidecarControlMethodComputeAnswerOverrun = "compute.overruns.answer"
+	sidecarControlMethodComputeCharges       = "compute.charges"
+	sidecarControlMethodComputeSpend         = "compute.spend"
+	sidecarControlMethodComputeBudgetRaise   = "compute.budget.raise"
 )
 
 // The stores StorePurchase reports to, as §9.4 names their markets.

@@ -2056,11 +2056,14 @@ module URnetwork
       attach_function :urnet_sidecar_cloud_setup_stop, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_compute_accept_terms, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_compute_add_listener, [:uint64, :urnet_sidecar_compute_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_compute_answer_overrun, [:uint64, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_compute_auto_renew, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_compute_balance, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_charges, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_checkout, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_compute_overruns, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_packs, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_compute_providers, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_raise_budget, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_redeem, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_spend, [:uint64, :string, :pointer], :pointer, blocking: true

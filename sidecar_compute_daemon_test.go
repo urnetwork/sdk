@@ -17,16 +17,18 @@ import (
 // Each method name is the daemon's, and each params decodes into the daemon's with no field left over.
 func TestComputeControlWireMatchesTheDaemon(t *testing.T) {
 	for own, daemon := range map[string]string{
-		sidecarControlMethodComputeBalance:      sidecar.DaemonMethodComputeBalance,
-		sidecarControlMethodComputePacks:        sidecar.DaemonMethodComputePacks,
-		sidecarControlMethodComputeCheckout:     sidecar.DaemonMethodComputeCheckout,
-		sidecarControlMethodComputeRedeem:       sidecar.DaemonMethodComputeRedeem,
-		sidecarControlMethodComputeAutoRenewSet: sidecar.DaemonMethodComputeAutoRenewSet,
-		sidecarControlMethodComputeCharges:      sidecar.DaemonMethodComputeCharges,
-		sidecarControlMethodComputeSpend:        sidecar.DaemonMethodComputeSpend,
-		sidecarControlMethodComputeBudgetRaise:  sidecar.DaemonMethodComputeBudgetRaise,
-		sidecarControlMethodComputeTerms:        sidecar.DaemonMethodComputeTerms,
-		sidecarControlMethodComputeTermsAccept:  sidecar.DaemonMethodComputeTermsAccept,
+		sidecarControlMethodComputeBalance:       sidecar.DaemonMethodComputeBalance,
+		sidecarControlMethodComputePacks:         sidecar.DaemonMethodComputePacks,
+		sidecarControlMethodComputeCheckout:      sidecar.DaemonMethodComputeCheckout,
+		sidecarControlMethodComputeRedeem:        sidecar.DaemonMethodComputeRedeem,
+		sidecarControlMethodComputeAutoRenewSet:  sidecar.DaemonMethodComputeAutoRenewSet,
+		sidecarControlMethodComputeCharges:       sidecar.DaemonMethodComputeCharges,
+		sidecarControlMethodComputeOverruns:      sidecar.DaemonMethodComputeOverruns,
+		sidecarControlMethodComputeAnswerOverrun: sidecar.DaemonMethodComputeAnswerOverrun,
+		sidecarControlMethodComputeSpend:         sidecar.DaemonMethodComputeSpend,
+		sidecarControlMethodComputeBudgetRaise:   sidecar.DaemonMethodComputeBudgetRaise,
+		sidecarControlMethodComputeTerms:         sidecar.DaemonMethodComputeTerms,
+		sidecarControlMethodComputeTermsAccept:   sidecar.DaemonMethodComputeTermsAccept,
 	} {
 		if own != daemon {
 			t.Errorf("the sdk calls %s where the daemon serves %s", own, daemon)
@@ -46,7 +48,7 @@ func TestComputeControlWireMatchesTheDaemon(t *testing.T) {
 	if confirms[sidecarControlMethodComputeTerms] || !confirms[sidecarControlMethodComputeTermsAccept] {
 		t.Error("only the terms write should require confirmation")
 	}
-	if !confirms[sidecarControlMethodComputeRedeem] || !confirms[sidecarControlMethodComputeAutoRenewSet] || confirms[sidecarControlMethodComputeBudgetRaise] {
+	if confirms[sidecarControlMethodComputeOverruns] || !confirms[sidecarControlMethodComputeAnswerOverrun] || !confirms[sidecarControlMethodComputeRedeem] || !confirms[sidecarControlMethodComputeAutoRenewSet] || confirms[sidecarControlMethodComputeBudgetRaise] {
 		t.Errorf("the daemon's Confirm methods are %v", confirms)
 	}
 

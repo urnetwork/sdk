@@ -3735,6 +3735,8 @@ def bind(lib):
     lib.urnet_sidecar_compute_accept_terms.restype = c_bool
     lib.urnet_sidecar_compute_add_listener.argtypes = [c_uint64, urnet_sidecar_compute_cb, c_void_p]
     lib.urnet_sidecar_compute_add_listener.restype = c_uint64
+    lib.urnet_sidecar_compute_answer_overrun.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_compute_answer_overrun.restype = c_bool
     lib.urnet_sidecar_compute_auto_renew.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_compute_auto_renew.restype = c_bool
     lib.urnet_sidecar_compute_balance.argtypes = [c_uint64, POINTER(c_void_p)]
@@ -3743,8 +3745,12 @@ def bind(lib):
     lib.urnet_sidecar_compute_charges.restype = c_void_p
     lib.urnet_sidecar_compute_checkout.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_compute_checkout.restype = c_void_p
+    lib.urnet_sidecar_compute_overruns.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_compute_overruns.restype = c_void_p
     lib.urnet_sidecar_compute_packs.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_compute_packs.restype = c_void_p
+    lib.urnet_sidecar_compute_providers.argtypes = [c_uint64, POINTER(c_void_p)]
+    lib.urnet_sidecar_compute_providers.restype = c_void_p
     lib.urnet_sidecar_compute_raise_budget.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_compute_raise_budget.restype = c_void_p
     lib.urnet_sidecar_compute_redeem.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]

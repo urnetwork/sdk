@@ -32409,6 +32409,21 @@ func urnet_sidecar_compute_add_listener(self C.uint64_t, listener_on_compute_cha
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_sidecar_compute_answer_overrun
+func urnet_sidecar_compute_answer_overrun(self C.uint64_t, provider *C.char, answer *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_compute_answer_overrun")
+	self_, ok := resolveHandle[*sdk.SidecarCompute](uint64(self), "urnet_sidecar_compute_answer_overrun")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.AnswerOverrun(goString(provider), goString(answer))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
 //export urnet_sidecar_compute_auto_renew
 func urnet_sidecar_compute_auto_renew(self C.uint64_t, changeJson *C.char, outError **C.char) C.bool {
 	defer cgoGuard("urnet_sidecar_compute_auto_renew")
@@ -32469,6 +32484,21 @@ func urnet_sidecar_compute_checkout(self C.uint64_t, requestJson *C.char, outErr
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_compute_overruns
+func urnet_sidecar_compute_overruns(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_compute_overruns")
+	self_, ok := resolveHandle[*sdk.SidecarCompute](uint64(self), "urnet_sidecar_compute_overruns")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Overruns(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_compute_packs
 func urnet_sidecar_compute_packs(self C.uint64_t, market *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_compute_packs")
@@ -32477,6 +32507,21 @@ func urnet_sidecar_compute_packs(self C.uint64_t, market *C.char, outError **C.c
 		return nil
 	}
 	r0, err := self_.Packs(goString(market))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_compute_providers
+func urnet_sidecar_compute_providers(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_compute_providers")
+	self_, ok := resolveHandle[*sdk.SidecarCompute](uint64(self), "urnet_sidecar_compute_providers")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Providers()
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil

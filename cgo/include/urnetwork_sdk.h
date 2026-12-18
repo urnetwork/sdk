@@ -4067,11 +4067,14 @@ void urnet_sidecar_cloud_setup_stop(uint64_t self, const char* resource_id, urne
 
 bool urnet_sidecar_compute_accept_terms(uint64_t self, const char* version, char** out_error);
 uint64_t urnet_sidecar_compute_add_listener(uint64_t self, urnet_sidecar_compute_cb listener_on_compute_changed, void* listener_user_data);
+bool urnet_sidecar_compute_answer_overrun(uint64_t self, const char* provider, const char* answer, char** out_error);
 bool urnet_sidecar_compute_auto_renew(uint64_t self, const char* change_json, char** out_error);
 char* urnet_sidecar_compute_balance(uint64_t self, char** out_error);
 char* urnet_sidecar_compute_charges(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_compute_checkout(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_compute_overruns(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_compute_packs(uint64_t self, const char* market, char** out_error);
+char* urnet_sidecar_compute_providers(uint64_t self, char** out_error);
 char* urnet_sidecar_compute_raise_budget(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_compute_redeem(uint64_t self, const char* code, char** out_error);
 char* urnet_sidecar_compute_spend(uint64_t self, const char* request_json, char** out_error);

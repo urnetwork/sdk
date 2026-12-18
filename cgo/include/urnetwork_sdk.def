@@ -1975,11 +1975,14 @@ EXPORTS
 	urnet_sidecar_compute
 	urnet_sidecar_compute_accept_terms
 	urnet_sidecar_compute_add_listener
+	urnet_sidecar_compute_answer_overrun
 	urnet_sidecar_compute_auto_renew
 	urnet_sidecar_compute_balance
 	urnet_sidecar_compute_charges
 	urnet_sidecar_compute_checkout
+	urnet_sidecar_compute_overruns
 	urnet_sidecar_compute_packs
+	urnet_sidecar_compute_providers
 	urnet_sidecar_compute_raise_budget
 	urnet_sidecar_compute_redeem
 	urnet_sidecar_compute_spend

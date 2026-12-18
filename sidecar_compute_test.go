@@ -629,3 +629,33 @@ func TestSidecarComputeSignaturesAreGomobileSafe(t *testing.T) {
 		t.Error(finding)
 	}
 }
+
+// Answers refer to exactly the revision the app saw and cannot be submitted
+// again after success without refreshing the provider page.
+func TestComputeProviderAnswerUsesDisplayedRevision(t *testing.T) {
+	daemon := newTestComputeDaemon(map[string]any{
+		sidecarControlMethodComputeOverruns:      &sidecar.ComputeOverrunsView{CanAnswer: true, Providers: []*sidecar.ComputeProviderStatus{{Provider: "engy", State: "paused", Open: true, Revision: 12}}},
+		sidecarControlMethodComputeAnswerOverrun: struct{}{},
+	})
+	compute := newSidecarCompute(&sidecarComputeArgs{remote: daemon})
+	if err := compute.AnswerOverrun("engy", "keep"); err == nil {
+		t.Fatal("answered before display")
+	}
+	if _, err := compute.Providers(); err != nil {
+		t.Fatal(err)
+	}
+	if err := compute.AnswerOverrun("engy", "keep"); err != nil {
+		t.Fatal(err)
+	}
+	if err := compute.AnswerOverrun("engy", "keep"); err == nil {
+		t.Fatal("submitted an old choice")
+	}
+	calls := daemon.taken()
+	if len(calls) != 2 || calls[0].confirmed || !calls[1].confirmed || calls[1].method != sidecarControlMethodComputeAnswerOverrun {
+		t.Fatalf("calls %+v", calls)
+	}
+	var decision sidecar.ComputeProviderDecision
+	if err := json.Unmarshal(calls[1].params, &decision); err != nil || decision.Provider != "engy" || decision.Revision != 12 || decision.Answer != "keep" {
+		t.Fatalf("decision %+v %v", decision, err)
+	}
+}
