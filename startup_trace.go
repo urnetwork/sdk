@@ -153,10 +153,12 @@ type startupTraceDeviceSample struct {
 	// the ledgers: their total, as DeviceLocal.MemoryUsed sums it, and its
 	// parts. A dial holds 256 KiB (h1) or 320 KiB (h3) of the dial ledger
 	// from its start to its end, which API response bodies share.
-	ledgerByteCount  int64
-	dnsByteCount     int64
-	rootByteCount    int64
-	dialByteCount    int64
+	ledgerByteCount int64
+	dnsByteCount    int64
+	rootByteCount   int64
+	dialByteCount   int64
+	// the window multi client's flows' ledger, beside the root
+	flowsByteCount   int64
 	carrierByteCount int64
 	// the carriers the device holds slots for, from their build, and of them
 	// the h1 connections live and the h1 claims waiting for room
@@ -266,11 +268,12 @@ func startupTraceLine(sequence int, elapsed time.Duration, trigger string, hostE
 	if device := &sample.device; device.known {
 		fmt.Fprintf(
 			&builder,
-			" ledger_kib=%d dns_kib=%d root_kib=%d dial_kib=%d carrier_kib=%d carriers=%d h1_live=%d h1_pending=%d exits=%d flows=%d flows_opened=%d dns_questions=%d dns_doh=%d app_rpc=%d app_rpc_accepted=%d brake=%s backstop_refused=%d backstop_waited=%d",
+			" ledger_kib=%d dns_kib=%d root_kib=%d dial_kib=%d flows_kib=%d carrier_kib=%d carriers=%d h1_live=%d h1_pending=%d exits=%d flows=%d flows_opened=%d dns_questions=%d dns_doh=%d app_rpc=%d app_rpc_accepted=%d brake=%s backstop_refused=%d backstop_waited=%d",
 			startupTraceKib(device.ledgerByteCount),
 			startupTraceKib(device.dnsByteCount),
 			startupTraceKib(device.rootByteCount),
 			startupTraceKib(device.dialByteCount),
+			startupTraceKib(device.flowsByteCount),
 			startupTraceKib(device.carrierByteCount),
 			device.carrierCount,
 			device.h1LiveCount,

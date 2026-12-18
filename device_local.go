@@ -460,7 +460,7 @@ func defaultDeviceLocalSettingsWithProfile(memoryTargetByteCount ByteCount, lowM
 		flowOpenerRate: defaultFlowOpenerRateSettings(),
 		// every platform, sized from the target (see the fields)
 		connectLedgerTargetFraction:   1.0 / 16,
-		flowMemoryTargetFraction:      3.0 / 64,
+		flowMemoryTargetFraction:      1.0 / 64,
 		tunnelNatMemoryTargetFraction: 1.0 / 64,
 		// every platform with a soft limit, sized from it
 		memoryBackstop: defaultMemoryBackstopSettings(),
@@ -825,15 +825,27 @@ type DeviceLocalSettings struct {
 	// hosted proxies' 32 MiB, so at a tunnel start two h1 dials and three exit
 	// setups run at once; 4 MiB at Android's 64. Non-positive: no ledger.
 	connectLedgerTargetFraction float64
-	// The share of the memory target the window multi client's flows may
-	// hold in the transfer root, a ceiling over the client child (connect
-	// MultiClientSettings.FlowMemoryBudget): each flow generation is charged
-	// its measured state while the table holds it, and each race of a new
-	// flow across the window's exits, SYN retry, probe and stats path its
-	// measured state while it lives. The flow table's cap is what this funds
-	// once the races' room is left (MultiClientSettings.FlowRaceLedgerFraction)
-	// over a generation's charge, 329 at 32 MiB. 3/64: 1.5 MiB at 32 MiB.
-	// Non-positive: the flows charge nothing and the count cap stands.
+	// The share of the memory target the window multi client's flows hold, a
+	// ledger of its own taken out of the transfer root as the connect ledger
+	// is (connect MultiClientSettings.FlowMemoryBudget): each flow generation
+	// is charged its measured state while the table holds it, and each race
+	// of a new flow across the window's exits, SYN retry, probe and stats path
+	// its measured state while it lives. Its own root, so a root full of a
+	// download's held data never refuses a new flow, and the flows never take
+	// the transfer data's room. On the host's startup harness (32/32, the 2x
+	// flood, no ballast) flows charged in the root's shared room starved the
+	// page loads (0-24 requests completed where main completed 29-131), room
+	// the root keeps for them inside its total left the receivers promising
+	// what it no longer admitted (7-38), and a slice of 1 MiB or more taken
+	// from the root left the transfer data under the receive leaf's 7 MiB
+	// (1-30); a sixty-fourth taken out kept them near main (20-37 where main
+	// completed 30-88 in the same runs). The
+	// flow table's cap is what this funds once the races' room is left
+	// (MultiClientSettings.FlowRaceLedgerFraction) over a generation's
+	// measured 3.5 KiB: 128 at 32 MiB, past which the cheapest flow (one done,
+	// one not TCP, an unanswered or idle TCP connection) is retired for a new
+	// one. 1/64: 512 KiB at 32 MiB. Non-positive: the flows charge nothing and
+	// the count cap stands.
 	flowMemoryTargetFraction float64
 	// The share of the memory target the tunnel nat's flows may hold in the
 	// transfer root (connect TunnelNatSettings.MemoryBudget): each flow is
@@ -2463,11 +2475,14 @@ func newDeviceLocalWithOverridesForPlatform(
 	if memoryBrake != nil {
 		// the startup headroom's untracked memory is the Go total less what
 		// the device's own ledgers hold (memory_brake_headroom.go)
-		root, dial := transferMemory.root, transferMemory.dial
+		root, dial, flows := transferMemory.root, transferMemory.dial, transferMemory.flows
 		memoryBrake.chargedByteCount = func() ByteCount {
 			charged := root.UsedByteCount() + dnsMemoryTarget.Used() + platformTransportBudget.Stats().UsedByteCount
 			if dial != nil {
 				charged += dial.UsedByteCount()
+			}
+			if flows != nil {
+				charged += flows.UsedByteCount()
 			}
 			return charged
 		}
@@ -3576,7 +3591,9 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 		usage.ProviderSendByteCount + usage.ProviderReceiveByteCount +
 		usage.PlatformTransportUsedByteCount
 	if self.transferMemory != nil {
-		usage.TotalByteCount = usage.DnsByteCount + usage.TransferRootUsedByteCount + usage.DialLedgerUsedByteCount + usage.PlatformTransportUsedByteCount
+		// the flows' ledger is beside the root, as the connect ledger is
+		usage.TotalByteCount = usage.DnsByteCount + usage.TransferRootUsedByteCount + usage.DialLedgerUsedByteCount +
+			int64(self.transferMemory.flowBudget().UsedByteCount()) + usage.PlatformTransportUsedByteCount
 	}
 	if dial := self.transferMemory.dialBudget(); dial != nil && self.clientStrategy != nil && self.clientStrategy.ResponseBodyBudget() == dial {
 		usage.DialLedgerResponseBodyOverflowByteCount = self.clientStrategy.ResponseBodyOverflowByteCount()

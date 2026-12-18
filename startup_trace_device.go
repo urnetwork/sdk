@@ -37,7 +37,10 @@ func (self *DeviceLocal) startupTraceDeviceSample(sample *startupTraceDeviceSamp
 			sample.dialByteCount = int64(dial.UsedByteCount())
 		}
 		// as MemoryUsed sums a device with a transfer root
-		sample.ledgerByteCount = sample.dnsByteCount + sample.rootByteCount + sample.dialByteCount + sample.carrierByteCount
+		if flows := self.transferMemory.flowBudget(); flows != nil {
+			sample.flowsByteCount = int64(flows.UsedByteCount())
+		}
+		sample.ledgerByteCount = sample.dnsByteCount + sample.rootByteCount + sample.dialByteCount + sample.flowsByteCount + sample.carrierByteCount
 	} else {
 		sample.ledgerByteCount = sample.dnsByteCount + sample.carrierByteCount
 	}
