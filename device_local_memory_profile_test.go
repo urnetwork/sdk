@@ -139,7 +139,8 @@ func TestLowMemoryProfileIos32PacketTunnelSizing(t *testing.T) {
 		{"ack buffers", 85},
 		{"unreliable flight bytes", 174762},
 		{"p2p budget", 1048576},
-		{"tunnel nat flows", 4096},
+		// the tunnel nat share, 512 KiB, less an open, at 448 bytes a flow
+		{"tunnel nat flows", 1169},
 		// what the ledger holds beside the 14-MiB runtime reserve
 		{"ledger", 18 * 1024 * 1024},
 	}, lowMemoryProfileIosWindows{quality: 5, speed: 1, limited: 2, h1Lanes: 10})
@@ -178,7 +179,8 @@ func TestLowMemoryProfileIos28PacketTunnelSizing(t *testing.T) {
 		{"ack buffers", 74},
 		{"unreliable flight bytes", 152917},
 		{"p2p budget", 1048576},
-		{"tunnel nat flows", 4096},
+		// the tunnel nat share, 448 KiB, less an open, at 448 bytes a flow
+		{"tunnel nat flows", 1022},
 		{"ledger", 18 * 1024 * 1024},
 	}, lowMemoryProfileIosWindows{quality: 4, speed: 1, limited: 2, h1Lanes: 9})
 }
@@ -240,7 +242,7 @@ func lowMemoryProfileIosPacketTunnelSizing(
 		"ack buffers":                  int64(send.AckBufferSize),
 		"unreliable flight bytes":      send.UnreliableMaximumFlightByteCount,
 		"p2p budget":                   settings.WebRtcSettings.MemoryBudget.TotalByteCount(),
-		"tunnel nat flows":             int64(tunnelNatMaxFlowCountForProfile(target, settings.LowMemoryProfile)),
+		"tunnel nat flows":             int64(device.tunnelNat.MaxFlowCount()),
 		// the dns share, the root, the dial ledger beside it and the carriers,
 		// to the byte or two the shares round down
 		"ledger": runtimeReserveTestLedgerByteCount(device),

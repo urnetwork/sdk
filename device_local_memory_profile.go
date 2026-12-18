@@ -22,25 +22,22 @@ const LowMemoryDeviceTargetByteCount int64 = 32 * 1024 * 1024
 // must move with the extension's target.
 const iosPacketTunnelMemoryTargetByteCount ByteCount = 32 * 1024 * 1024
 
-// The most flows the tunnel nat of a device in the low-memory tier holds
-// (connect NewTunnelNatWithMaxFlowCount): 4,096 at 288 bytes a flow, about
-// 1.13 MiB, a twenty-eighth of the tier's 32-MiB target, where connect's
-// default of 16,384 would take 4.5 MiB, a seventh of it. A phone's apps hold a few
-// hundred flows at once; an answered DNS query leaves the table 30 s after
-// its last packet, and a full table evicts the cheapest sixteenth, never a
-// live TCP connection.
-const lowMemoryTunnelNatMaxFlowCount = 4 * 1024
-
-// The tunnel nat's flow cap for a device's memory profile:
-// lowMemoryTunnelNatMaxFlowCount in the low-memory tier at or below
-// LowMemoryDeviceTargetByteCount, the iOS packet tunnel's and the hosted
-// proxies' 32 MiB, and connect's default elsewhere, Android's 64-MiB target and the desktop
-// included.
-func tunnelNatMaxFlowCountForProfile(memoryTargetByteCount ByteCount, lowMemoryProfile bool) int {
-	if lowMemoryProfile && 0 < memoryTargetByteCount && memoryTargetByteCount <= LowMemoryDeviceTargetByteCount {
-		return lowMemoryTunnelNatMaxFlowCount
-	}
-	return connect.TunnelNatMaxFlowCount
+// The settings of a device's tunnel nat. Its flows are charged to the
+// device's tunnel nat share (deviceLocalTransferMemory.tunnelNatBudget), at
+// what each measurably holds (connect TunnelNatSettings), so its cap is what
+// the share holds: 1,169 flows at the iOS packet tunnel's and the hosted
+// proxies' 32 MiB (512 KiB, less an open's 576 bytes, at 448 bytes a flow),
+// 2,339 at Android's 64 MiB. The same rule on every platform, sized from the
+// target; a device with no share (no target, or off the low-memory policy as
+// the desktop is) keeps connect's count cap of 16,384. A phone's apps hold a few hundred flows at
+// once; an answered DNS query leaves the table 30 s after its last packet,
+// and a full table evicts the cheapest sixteenth, never a live TCP
+// connection.
+func deviceTunnelNatSettings(transferMemory *deviceLocalTransferMemory, log connect.Logger) *connect.TunnelNatSettings {
+	settings := connect.DefaultTunnelNatSettings()
+	settings.MemoryBudget = transferMemory.tunnelNatBudget()
+	settings.Log = log
+	return settings
 }
 
 // Select the low-memory ownership and queue policy on any host without

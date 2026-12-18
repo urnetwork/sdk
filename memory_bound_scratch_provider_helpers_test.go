@@ -16,7 +16,6 @@ import (
 	"encoding/binary"
 	"net"
 	"net/netip"
-	"os"
 	"runtime"
 	"runtime/metrics"
 	"sync"
@@ -27,19 +26,6 @@ import (
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/connect/protocol"
 )
-
-// Set to any value to run the bounds that fail on main and are committed
-// skipped ("UNBOUNDED on main"), as a fix's qualification does.
-const providerScratchUnboundedEnv = "URNETWORK_TEST_MEMORY_BOUND_SCRATCH"
-
-// Skips a bound that fails on main, with the measurement that fails it,
-// unless providerScratchUnboundedEnv is set.
-func providerScratchSkipUnbounded(t *testing.T, reason string) {
-	t.Helper()
-	if os.Getenv(providerScratchUnboundedEnv) == "" {
-		t.Skip("UNBOUNDED on main: " + reason)
-	}
-}
 
 // How long a barrier wait may take before the test fails. A wait that ends
 // sooner proves nothing by itself; every wait here ends on an event.

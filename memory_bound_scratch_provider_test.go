@@ -28,8 +28,10 @@ package sdk
 //     count derived from those charges, however many were offered. Where a
 //     ledger can refuse, more is offered than it admits.
 //
-// A bound that fails on main is skipped with what main measured ("UNBOUNDED
-// on main"); set URNETWORK_TEST_MEMORY_BOUND_SCRATCH to run it.
+// Every operation here is charged its measured heap and goroutine stacks: a
+// nat flow its state and its goroutines' stacks (connect TcpBufferSettings,
+// UdpBufferSettings), a tunnel nat flow its state and its tables' entries
+// (connect TunnelNatSettings, on the device's tunnel nat share).
 
 import (
 	"net"
@@ -112,13 +114,14 @@ func TestMemoryBoundScratchProviderLocalRouteUdpDatagramAllocation(t *testing.T)
 }
 
 // Local-route UDP flows held with a datagram each at a peer that has not
-// answered, more offered than the nat ledger admits. They share the nat's
-// readers, so they add no goroutine.
+// answered, more offered than the nat ledger admits: about 270 at a flow's
+// 4-KiB claim (connect UdpBufferSettings.FlowMemoryByteCount). They share the
+// nat's readers, so they add no goroutine.
 func TestMemoryBoundScratchProviderLocalRouteUdpFlowsInFlight(t *testing.T) {
 	if runIsolatedLoadTest(t) {
 		return
 	}
-	const offered = 96
+	const offered = 384
 	route := newProviderScratchLocalRoute(t, 2+offered, nil)
 	echo := newProviderScratchUdpPeer(t, false, 1)
 	held := newProviderScratchUdpPeer(t, true, offered)
@@ -146,12 +149,14 @@ func TestMemoryBoundScratchProviderLocalRouteUdpFlowsInFlight(t *testing.T) {
 }
 
 // A new TCP flow on the local route: its SYN, the dial, the flow's workers,
-// the SYN-ACK and the ACK that establishes it.
+// the SYN-ACK and the ACK that establishes it. Every flow opened stays open,
+// ten in all, within the ten the nat ledger holds at a flow's claim with its
+// goroutines' stacks (connect TcpBufferSettings.FlowStackByteCount).
 func TestMemoryBoundScratchProviderLocalRouteTcpFlowOpenAllocation(t *testing.T) {
 	if runIsolatedLoadTest(t) {
 		return
 	}
-	const warmCount, count = 2, 10
+	const warmCount, count = 2, 8
 	route := newProviderScratchLocalRoute(t, 1+warmCount+count, nil)
 	peer := newProviderScratchTcpPeer(t, true, warmCount+count)
 	port := providerScratchFirstPort + 1
@@ -223,7 +228,6 @@ func TestMemoryBoundScratchProviderLocalRouteTcpDialsInFlight(t *testing.T) {
 // Established local-route TCP flows held idle at a peer that reads nothing,
 // more SYNs offered than the nat ledger admits.
 func TestMemoryBoundScratchProviderLocalRouteTcpFlowsInFlight(t *testing.T) {
-	providerScratchSkipUnbounded(t, "local route tcp flows established and idle: 16 KB heap and 27-40 KB goroutine stacks (6 goroutines) a flow, 0.94-1.25 MB held at 22 flows of 64 SYNs offered, charged 1.08 MB (the nat flow claim, 49.3 KB a flow, none for its stacks); held over its charge in some runs and over the bound in 1 of 80")
 	if runIsolatedLoadTest(t) {
 		return
 	}
@@ -391,20 +395,27 @@ func TestMemoryBoundScratchProviderSourceOpenAllocation(t *testing.T) {
 }
 
 // Sources held with a datagram each at a peer that has not answered, more
-// offered than the provider admits.
+// offered than the provider admits. One source's flow, echoed before the
+// baseline, starts the exit nat's shared readers, which the nat's fixed claim
+// paid for before the baseline too.
 func TestMemoryBoundScratchProviderSourcesInFlight(t *testing.T) {
 	if runIsolatedLoadTest(t) {
 		return
 	}
-	const offered = 32
+	const offered = 192
 	ios := newProviderScratchIos(t)
 	provider := newProviderScratchProvider(t, ios, 2+offered, true)
+	echo := newProviderScratchUdpPeer(t, false, 1)
 	held := newProviderScratchUdpPeer(t, true, offered)
 	sources := make([]connect.TransferPath, offered)
 	for index := range sources {
 		sources[index] = provider.addSource(t)
 	}
 	payload := make([]byte, 64)
+	warmPort := providerScratchFirstPort + 1 + offered
+	provider.receive(provider.addSource(t), providerScratchUdp4Packet(warmPort, echo.port, payload))
+	provider.returns.next(t, warmPort, "the warm source's echo at the exit nat")
+	providerScratchWait(t, provider.sent, "the warm echo's return on its source's route")
 	provider.fence(t)
 	baseFlowCount := provider.exitNat.FlowStats().UdpFlowCount
 
@@ -430,7 +441,6 @@ func TestMemoryBoundScratchProviderSourcesInFlight(t *testing.T) {
 // Established TCP flows of one source through the provider, held idle at a
 // peer that reads nothing, more SYNs offered than the nat ledger admits.
 func TestMemoryBoundScratchProviderTcpFlowsInFlight(t *testing.T) {
-	providerScratchSkipUnbounded(t, "provider tcp flows established and idle: 18 KB heap and 33-49 KB goroutine stacks (6 goroutines) a flow, 503-667 KB held at 10 flows of 32 SYNs offered, charged 493 KB (the nat flow claim, 49.3 KB a flow, none for its stacks); held over its charge in every run and over the bound in 8 of 30")
 	if runIsolatedLoadTest(t) {
 		return
 	}
@@ -517,22 +527,25 @@ func TestMemoryBoundScratchProviderTcpDialsInFlight(t *testing.T) {
 	}
 }
 
-// The device's tunnel nat as the iOS packet tunnel builds it, with its tun's
-// address mapped, and count UDP datagrams that each open a flow, built before
-// any measurement so the test allocates nothing in the window.
-func newProviderScratchTunnelNat(t *testing.T, count int) (*connect.TunnelNat, [][]byte) {
+// The device's tunnel nat as the iOS packet tunnel builds it
+// (deviceTunnelNatSettings), its flows charged to the fixture's tunnel nat
+// share, with its tun's address mapped.
+func newProviderScratchTunnelNat(t *testing.T, ios *providerScratchIos) *connect.TunnelNat {
 	t.Helper()
-	settings := defaultDeviceLocalSettingsForPlatformPolicy("ios", false)
-	tunnelNatSettings := connect.DefaultTunnelNatSettings()
-	tunnelNatSettings.MaxFlowCount = tunnelNatMaxFlowCountForProfile(settings.MemoryTargetByteCount, settings.LowMemoryProfile)
-	tunnelNatSettings.Log = connect.NewNoopLogger()
-	tunnelNat := connect.NewTunnelNatWithSettings(tunnelNatSettings)
+	tunnelNat := connect.NewTunnelNatWithSettings(deviceTunnelNatSettings(ios.memory, connect.NewNoopLogger()))
 	local := netip.AddrFrom4([4]byte(providerScratchSourceIp))
 	unmap, err := tunnelNat.Map([]netip.Addr{local})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(unmap)
+	return tunnelNat
+}
+
+// count UDP datagrams from the tunnel nat's mapped address that each open a
+// flow, built before any measurement so the test allocates nothing in the
+// window.
+func providerScratchTunnelNatPackets(count int) [][]byte {
 	remote := net.IPv4(198, 51, 100, 7).To4()
 	packets := make([][]byte, count)
 	for index := range packets {
@@ -543,19 +556,22 @@ func newProviderScratchTunnelNat(t *testing.T, count int) (*connect.TunnelNat, [
 		packets[index] = append([]byte(nil), pooled...)
 		connect.MessagePoolReturn(pooled)
 	}
-	return tunnelNat, packets
+	return packets
 }
 
 // A new flow's first datagram through the tunnel nat: its draw of an address
 // and port, and its entries in the flow tables.
 func TestMemoryBoundScratchProviderTunnelNatFlowOpenAllocation(t *testing.T) {
-	providerScratchSkipUnbounded(t, "tunnel nat flow open: 455 B allocated a new flow, charged 0 (no ledger: only the 4,096-flow cap bounds it)")
 	if runIsolatedLoadTest(t) {
 		return
 	}
 	const warmCount, count = 64, 1024
 	ios := newProviderScratchIos(t)
-	tunnelNat, packets := newProviderScratchTunnelNat(t, warmCount+count)
+	tunnelNat := newProviderScratchTunnelNat(t, ios)
+	if tunnelNat.MaxFlowCount() < warmCount+count {
+		t.Fatalf("the tunnel nat holds up to %d flows, fewer than the %d the test opens without an eviction", tunnelNat.MaxFlowCount(), warmCount+count)
+	}
+	packets := providerScratchTunnelNatPackets(warmCount + count)
 	next := 0
 	open := func(int) {
 		if !tunnelNat.Egress(packets[next]) {
@@ -572,14 +588,13 @@ func TestMemoryBoundScratchProviderTunnelNatFlowOpenAllocation(t *testing.T) {
 // Tunnel nat flows held, twice its cap offered: a full table evicts, so the
 // flows held stay at its cap.
 func TestMemoryBoundScratchProviderTunnelNatFlowsInFlight(t *testing.T) {
-	providerScratchSkipUnbounded(t, "tunnel nat flows: 600-606 KB of heap held at its 4,096-flow cap with 8,192 offered, about 147 B a flow, charged 0 (no ledger)")
 	if runIsolatedLoadTest(t) {
 		return
 	}
 	ios := newProviderScratchIos(t)
-	maxFlowCount := tunnelNatMaxFlowCountForProfile(ios.settings.MemoryTargetByteCount, ios.settings.LowMemoryProfile)
-	offered := 2 * maxFlowCount
-	tunnelNat, packets := newProviderScratchTunnelNat(t, offered)
+	tunnelNat := newProviderScratchTunnelNat(t, ios)
+	offered := 2 * tunnelNat.MaxFlowCount()
+	packets := providerScratchTunnelNatPackets(offered)
 	baseline := beginProviderScratchInFlight(ios)
 	admitted := 0
 	for _, packet := range packets {
