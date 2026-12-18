@@ -3403,6 +3403,7 @@ struct DeviceLocalMemoryUsage {
 	int64_t PeerKeyPinStateFailures{};
 	int64_t TargetByteCount{};
 	int64_t DnsByteCount{};
+	int64_t BlockerByteCount{};
 	int64_t ClientSendByteCount{};
 	int64_t ClientReceiveByteCount{};
 	int64_t ClientReceiveHeadRecoveryBudgetByteCount{};
@@ -14488,6 +14489,7 @@ inline void to_json(nlohmann::json& j, const DeviceLocalMemoryUsage& v) {
 	j["PeerKeyPinStateFailures"] = v.PeerKeyPinStateFailures;
 	j["TargetByteCount"] = v.TargetByteCount;
 	j["DnsByteCount"] = v.DnsByteCount;
+	j["BlockerByteCount"] = v.BlockerByteCount;
 	j["ClientSendByteCount"] = v.ClientSendByteCount;
 	j["ClientReceiveByteCount"] = v.ClientReceiveByteCount;
 	j["ClientReceiveHeadRecoveryBudgetByteCount"] = v.ClientReceiveHeadRecoveryBudgetByteCount;
@@ -14577,6 +14579,9 @@ inline void from_json(const nlohmann::json& j, DeviceLocalMemoryUsage& v) {
 	}
 	if (auto it = j.find("DnsByteCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.DnsByteCount);
+	}
+	if (auto it = j.find("BlockerByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.BlockerByteCount);
 	}
 	if (auto it = j.find("ClientSendByteCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ClientSendByteCount);
