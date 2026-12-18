@@ -276,6 +276,23 @@ test("a NetworkJwtAuth operation sends the configured token", async () => {
   assert.equal(calls[0].headers["authorization"], "Bearer network-jwt");
 });
 
+// The Team request has its own account route. In particular a withdrawal
+// must send false and must never change product updates.
+test("the Team notice uses the account JWT for one explicit boolean", async () => {
+  const refused = { error: { code: "off", message: "Closed" } };
+  const { calls, fetchImpl } = recorder([json(200, { notify: true }), json(200, { notify: false }), json(200, refused)]);
+  const client = createURNetworkApiClient({ baseURL: "https://api.example", token: "network-jwt", fetch: fetchImpl });
+  assert.deepEqual(await client.teamLaunchNotice({ notify: true }), { notify: true });
+  assert.deepEqual(await client.teamLaunchNotice({ notify: false }), { notify: false });
+  assert.deepEqual(await client.teamLaunchNotice({ notify: true }), refused);
+  assert.deepEqual(calls.map(call => JSON.parse(String(call.body))), [{ notify: true }, { notify: false }, { notify: true }]);
+  for (const call of calls) {
+    assert.equal(call.url, "https://api.example/team-launch/notice");
+    assert.equal(call.method, "POST");
+    assert.equal(call.headers.authorization, "Bearer network-jwt");
+  }
+});
+
 // Both the shared header and the token endpoint's inline declaration must
 // leave the generated method's arguments unchanged.
 test("the proof header belongs to one call and keeps JSON and form bodies intact", async () => {
