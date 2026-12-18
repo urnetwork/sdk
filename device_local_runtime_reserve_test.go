@@ -18,6 +18,9 @@ func runtimeReserveTestLedgerByteCount(device *DeviceLocal) ByteCount {
 	if dial := device.transferMemory.dialBudget(); dial != nil {
 		ledger += dial.TotalByteCount()
 	}
+	if flows := device.transferMemory.flowBudget(); flows != nil {
+		ledger += flows.TotalByteCount()
+	}
 	return ledger
 }
 
@@ -125,11 +128,11 @@ func TestRuntimeReserveIsOnByDefaultOnlyOnIos(t *testing.T) {
 // reserve come out of the target, and the ledger is 18 MiB: dns 1.33, transfer
 // root 7.67 beside the 1-MiB dial ledger, carriers 8 (a quarter of the
 // target). At 28 the 4 MiB between the target and the limit are the runtime's,
-// so only 10 come out, for the same 18-MiB ledger: dns 1.47, root 8.53,
-// carriers 7. The receive backing stays on at both, with the H1 depth the
-// target sizes. Before, the reserve was 12 MiB taken whole from the target and
-// held to half the shares: at 28 a 17.5-MiB ledger, at 32 a 20-MiB one that
-// with the runtime's 14 passed the soft limit.
+// so only 10 come out, for the same 18-MiB ledger: dns 1.47, root 8.66
+// beside the 0.875-MiB dial ledger, carriers 7. The receive backing stays on
+// at both, with the H1 depth the target sizes. Before, the reserve was 12 MiB
+// taken whole from the target and held to half the shares: at 28 a 17.5-MiB
+// ledger, at 32 a 20-MiB one that with the runtime's 14 passed the soft limit.
 func TestIosLedgerAndRuntimeReserveFitTheSoftLimitAt28And32(t *testing.T) {
 	fixture := testingAuthClientShapeSpace(t)
 	// a byte or two of rounding in each share
@@ -158,8 +161,12 @@ func TestIosLedgerAndRuntimeReserveFitTheSoftLimitAt28And32(t *testing.T) {
 		root := device.transferMemory.root.TotalByteCount()
 		dial := device.transferMemory.dialBudget().TotalByteCount()
 		carriers := device.platformTransportBudget.Stats().TotalByteCount
-		if !near(dns, shareByteCount*2/15) || !near(root, shareByteCount*13/15-runtimeReserveTestMib) ||
-			dial != runtimeReserveTestMib || carriers != ByteCount(c.carriersMib*runtimeReserveTestMib) {
+		// the connect ledger, a thirty-second of the target, out of the root
+		dialWant := target / 32
+		// and the flows' ledger, a sixty-fourth, out of the root too
+		flowsWant := target / 64
+		if !near(dns, shareByteCount*2/15) || !near(root, shareByteCount*13/15-float64(dialWant+flowsWant)) ||
+			dial != dialWant || carriers != ByteCount(c.carriersMib*runtimeReserveTestMib) {
 			t.Fatalf("at %d/32 the ledger splits into dns %.2f, root %.2f, dial %.2f, carriers %.2f MiB",
 				c.targetMib, float64(dns)/runtimeReserveTestMib, float64(root)/runtimeReserveTestMib,
 				float64(dial)/runtimeReserveTestMib, float64(carriers)/runtimeReserveTestMib)

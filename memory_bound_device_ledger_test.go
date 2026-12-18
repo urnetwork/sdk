@@ -56,15 +56,17 @@ type memoryBoundLedgerFill struct {
 	rootTotal   ByteCount
 	dialUsed    ByteCount
 	dialTotal   ByteCount
+	flowsUsed   ByteCount
+	flowsTotal  ByteCount
 	carrier     ByteCount
 }
 
 func (self memoryBoundLedgerFill) usedSum() ByteCount {
-	return self.dnsUsed + self.rootUsed + self.dialUsed + self.carrier
+	return self.dnsUsed + self.rootUsed + self.dialUsed + self.flowsUsed + self.carrier
 }
 
 func (self memoryBoundLedgerFill) limitSum() ByteCount {
-	return self.dnsCapacity + self.rootTotal + self.dialTotal + self.carrier
+	return self.dnsCapacity + self.rootTotal + self.dialTotal + self.flowsTotal + self.carrier
 }
 
 // Fills every ledger of device with requestFactor times its capacity in
@@ -157,12 +159,30 @@ func memoryBoundFillDeviceLedgers(t *testing.T, device *DeviceLocal, requestFact
 		}
 	}
 
+	// the flows' ledger beside the root
+	flowsHeld := ByteCount(0)
+	if flows := device.transferMemory.flowBudget(); flows != nil {
+		fill.flowsTotal = flows.TotalByteCount()
+		for range int(fill.flowsTotal/memoryBoundLedgerChunkByteCount) * requestFactor {
+			if flows.TryReserve(memoryBoundLedgerChunkByteCount) {
+				flowsHeld += memoryBoundLedgerChunkByteCount
+			}
+		}
+		fill.flowsUsed = flows.UsedByteCount()
+		if fill.flowsTotal < fill.flowsUsed || fill.flowsUsed+memoryBoundLedgerChunkByteCount <= fill.flowsTotal {
+			t.Errorf("the flows' ledger holds %d of its total %d, want it filled to within a request", fill.flowsUsed, fill.flowsTotal)
+		}
+	}
+
 	device.dnsMemoryTarget.Release(dnsHeld)
 	for _, leaf := range leaves {
 		leaf.budget.Release(leaf.held)
 	}
 	if dial := device.transferMemory.dialBudget(); dial != nil {
 		dial.Release(dialHeld)
+	}
+	if flows := device.transferMemory.flowBudget(); flows != nil {
+		flows.Release(flowsHeld)
 	}
 	return fill
 }
@@ -173,7 +193,8 @@ func memoryBoundFillDeviceLedgers(t *testing.T, device *DeviceLocal, requestFact
 // ledger filled by four times its capacity in requests, the ledgers hold at
 // most the soft limit less the 14-MiB runtime reserve (18 MiB), whatever the
 // number of requests, and the documented split holds: carriers a quarter of
-// the target, the dial ledger 1 MiB out of the root.
+// the target, the dial ledger a thirty-second of it (1 MiB at 32) out of the
+// root.
 func TestMemoryBoundDeviceLedgerIosPolicyFilledLedgersFitTheAdmissionTarget(t *testing.T) {
 	fixture := testingAuthClientShapeSpace(t)
 	for _, target := range []ByteCount{28 * memoryBoundLedgerMib, iosPacketTunnelMemoryTargetByteCount} {
@@ -204,9 +225,10 @@ func TestMemoryBoundDeviceLedgerIosPolicyFilledLedgersFitTheAdmissionTarget(t *t
 					targetMib, requestFactor, fill.usedSum(), runtimeReserve, softLimit)
 			}
 		}
-		if fill.carrier != target/4 || fill.dialTotal != memoryBoundLedgerMib {
+		// the connect ledger is every platform's, a thirty-second of the target
+		if fill.carrier != target/4 || fill.dialTotal != target/32 {
 			t.Errorf("at %d MiB the split is carriers %d (want %d) and dial %d (want %d)",
-				targetMib, fill.carrier, target/4, fill.dialTotal, memoryBoundLedgerMib)
+				targetMib, fill.carrier, target/4, fill.dialTotal, target/32)
 		}
 		t.Logf("%d/32 iOS policy filled: dns %d/%d, root %d/%d, dial %d/%d, carriers %d; sum %.2f MiB of the %.2f-MiB admission target",
 			targetMib, fill.dnsUsed, fill.dnsCapacity, fill.rootUsed, fill.rootTotal, fill.dialUsed, fill.dialTotal, fill.carrier,
@@ -216,10 +238,11 @@ func TestMemoryBoundDeviceLedgerIosPolicyFilledLedgersFitTheAdmissionTarget(t *t
 
 // The default policies, without the switch: Android's own default target, the
 // Android app's explicit 64 MiB, and the hosted proxies' low profile. No
-// reserve, no dial ledger; with every ledger filled by four times its capacity
-// in requests, the ledgers hold at most the device target, in the documented
-// split: dns 2, transfer root 13 (client 9 and provider 4), carriers 5, of 20
-// parts.
+// reserve, and every platform's connect ledger; with every ledger filled by
+// four times its capacity in requests, the ledgers hold at most the device
+// target, in the documented split: dns 2, transfer root 13 (client 9 and
+// provider 4) less the connect ledger's thirty-second of the target beside
+// it, carriers 5, of 20 parts.
 func TestMemoryBoundDeviceLedgerDefaultPoliciesFilledLedgersFitTheTarget(t *testing.T) {
 	fixture := testingAuthClientShapeSpace(t)
 	for _, c := range []struct {
@@ -236,8 +259,8 @@ func TestMemoryBoundDeviceLedgerDefaultPoliciesFilledLedgersFitTheTarget(t *test
 		if device.transferMemory == nil {
 			t.Fatalf("%s: no transfer root", c.name)
 		}
-		if device.transferMemory.dialBudget() != nil || deviceRuntimeReserveByteCount(device.settings) != 0 {
-			t.Fatalf("%s: a default policy built a dial ledger or a runtime reserve", c.name)
+		if dial := device.transferMemory.dialBudget(); dial == nil || dial.TotalByteCount() != target/32 || deviceRuntimeReserveByteCount(device.settings) != 0 {
+			t.Fatalf("%s: a default policy built a runtime reserve, or not the connect ledger of a thirty-second of its target", c.name)
 		}
 
 		var fill memoryBoundLedgerFill
@@ -256,7 +279,7 @@ func TestMemoryBoundDeviceLedgerDefaultPoliciesFilledLedgersFitTheTarget(t *test
 			return want-4 <= got && got <= want+4
 		}
 		if !near(fill.dnsCapacity, parts(deviceMemoryRatioDns)) ||
-			!near(fill.rootTotal, parts(deviceMemoryRatioClient)+parts(deviceMemoryRatioProvider)) ||
+			!near(fill.rootTotal+fill.dialTotal+fill.flowsTotal, parts(deviceMemoryRatioClient)+parts(deviceMemoryRatioProvider)) ||
 			!near(fill.carrier, parts(deviceMemoryRatioPlatformTransport)) {
 			t.Errorf("%s at %d: the split is dns %d, root %d, carriers %d; want 2, 13 and 5 of 20 parts",
 				c.name, target, fill.dnsCapacity, fill.rootTotal, fill.carrier)

@@ -26,13 +26,21 @@ func (self *DeviceLocal) startupTraceDeviceSample(sample *startupTraceDeviceSamp
 	}
 	h1 := self.h1ConnectionStats.Snapshot()
 	sample.h1LiveCount = h1.WebSocketConnectionCount + h1.H1PlusConnectionCount
+	if backstop := self.transferMemory.memoryBackstop(); backstop != nil {
+		stats := backstop.Stats()
+		sample.backstopRefusedCount = stats.RefusedCount
+		sample.backstopWaitedCount = stats.WaitedCount
+	}
 	if self.transferMemory != nil {
 		sample.rootByteCount = int64(self.transferMemory.root.UsedByteCount())
 		if dial := self.transferMemory.dialBudget(); dial != nil {
 			sample.dialByteCount = int64(dial.UsedByteCount())
 		}
 		// as MemoryUsed sums a device with a transfer root
-		sample.ledgerByteCount = sample.dnsByteCount + sample.rootByteCount + sample.dialByteCount + sample.carrierByteCount
+		if flows := self.transferMemory.flowBudget(); flows != nil {
+			sample.flowsByteCount = int64(flows.UsedByteCount())
+		}
+		sample.ledgerByteCount = sample.dnsByteCount + sample.rootByteCount + sample.dialByteCount + sample.flowsByteCount + sample.carrierByteCount
 	} else {
 		sample.ledgerByteCount = sample.dnsByteCount + sample.carrierByteCount
 	}

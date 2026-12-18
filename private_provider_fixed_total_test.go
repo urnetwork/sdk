@@ -93,7 +93,8 @@ func TestPrivateProviderFixedTotalConstructorContract(t *testing.T) {
 			settings.WebRtcSettings.NetworkPeerMemoryBudget.Parent() != memory.provider {
 			t.Fatal("constructor projected a sibling leaf under the wrong parent")
 		}
-		if memory.root.TotalByteCount() != clientShare+providerShare || memory.provider.TotalByteCount() != providerShare/2 || memory.nat.TotalByteCount() != providerShare/2 {
+		// the connect ledger comes out of the root
+		if memory.root.TotalByteCount() != clientShare+providerShare-memory.dialBudget().TotalByteCount()-memory.flowBudget().TotalByteCount() || memory.provider.TotalByteCount() != providerShare/2 || memory.nat.TotalByteCount() != providerShare/2 {
 			t.Fatal("provider ratio changed a parent or NAT limit")
 		}
 		transport := device.platformTransportBudget.Stats()

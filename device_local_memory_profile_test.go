@@ -73,7 +73,12 @@ func TestLowMemoryProfileDefaultsAndAndroid64RemainDistinct(t *testing.T) {
 		if dial := memory.dialBudget(); dial != nil {
 			dialByteCount = dial.TotalByteCount()
 		}
-		if memory == nil || memory.root.TotalByteCount()+dialByteCount != clientShare+providerShare ||
+		// and the flows' ledger beside it
+		flowByteCount := ByteCount(0)
+		if flows := memory.flowBudget(); flows != nil {
+			flowByteCount = flows.TotalByteCount()
+		}
+		if memory == nil || memory.root.TotalByteCount()+dialByteCount+flowByteCount != clientShare+providerShare ||
 			memory.client.Parent() != memory.root || memory.provider.Parent() != memory.root ||
 			memory.nat.Parent() != memory.root ||
 			device.settings.ReceiveBufferSettings.PackQueueBudget.Parent() != memory.client ||
@@ -103,8 +108,9 @@ func TestLowMemoryProfileDefaultsAndAndroid64RemainDistinct(t *testing.T) {
 // The iOS packet tunnel's device at the 32 MiB target its extension passes
 // NewDeviceLocalWithMemoryTarget (apple TunnelDeviceMemoryTarget.iosByteCount)
 // inside the same 32 MiB Go soft limit: 32/32 (owner 2026-12-17, back from
-// 28/32), with the iOS memory policy kept (the 1-MiB dial ledger, the 14-MiB
-// runtime reserve, the footprint brake), providing off as in the MEMSTEADY
+// 28/32), with the iOS memory policy kept (the 14-MiB runtime reserve, the
+// footprint brake) and every platform's 1-MiB connect ledger (a thirty-second
+// of the target), providing off as in the MEMSTEADY
 // sessions. Every share, budget and depth the target sizes, as literal
 // receipts. The ledger is the soft limit less the reserve, 18 MiB; the
 // windows, the receive backing and its depth are the 32 MiB profile's.
@@ -117,8 +123,9 @@ func TestLowMemoryProfileIos32PacketTunnelSizing(t *testing.T) {
 		// carriers), the runtime reserve taken out of the first three: all
 		// 14 MiB of it, the target meeting the 32-MiB soft limit
 		{"dns share", 1398101},
-		// the iOS dial ledger, 1 MiB, comes out of the root
-		{"transfer root", 8039081},
+		// the connect ledger, 1 MiB, a thirty-second of the target, and the
+		// flows' ledger, 512 KiB, a sixty-fourth, come out of the root
+		{"transfer root", 7514793},
 		{"client parent, providing off", 9087657},
 		{"carrier budget", 8388608},
 		// the receive leaf: logical credit, its retained-byte backing, and the wire units
@@ -137,7 +144,8 @@ func TestLowMemoryProfileIos32PacketTunnelSizing(t *testing.T) {
 		{"ack buffers", 85},
 		{"unreliable flight bytes", 174762},
 		{"p2p budget", 1048576},
-		{"tunnel nat flows", 4096},
+		// the tunnel nat share, 512 KiB, less an open, at 448 bytes a flow
+		{"tunnel nat flows", 1169},
 		// what the ledger holds beside the 14-MiB runtime reserve
 		{"ledger", 18 * 1024 * 1024},
 	}, lowMemoryProfileIosWindows{quality: 5, speed: 1, limited: 2, h1Lanes: 10})
@@ -155,8 +163,9 @@ func TestLowMemoryProfileIos28PacketTunnelSizing(t *testing.T) {
 		// carriers), the runtime reserve taken out of the first three: 14 MiB
 		// against the 32-MiB soft limit, 10 of them from the 28-MiB target
 		{"dns share", 1537910},
-		// the iOS dial ledger, 1 MiB, comes out of the root
-		{"transfer root", 8947846},
+		// the connect ledger, 0.875 MiB, a thirty-second of the target, and
+		// the flows' ledger, 448 KiB, a sixty-fourth, come out of the root
+		{"transfer root", 8620166},
 		{"client parent, providing off", 9996422},
 		{"carrier budget", 7340032},
 		// the receive leaf: logical credit, its retained-byte backing, and the wire units
@@ -175,7 +184,8 @@ func TestLowMemoryProfileIos28PacketTunnelSizing(t *testing.T) {
 		{"ack buffers", 74},
 		{"unreliable flight bytes", 152917},
 		{"p2p budget", 1048576},
-		{"tunnel nat flows", 4096},
+		// the tunnel nat share, 448 KiB, less an open, at 448 bytes a flow
+		{"tunnel nat flows", 1022},
 		{"ledger", 18 * 1024 * 1024},
 	}, lowMemoryProfileIosWindows{quality: 4, speed: 1, limited: 2, h1Lanes: 9})
 }
@@ -237,7 +247,7 @@ func lowMemoryProfileIosPacketTunnelSizing(
 		"ack buffers":                  int64(send.AckBufferSize),
 		"unreliable flight bytes":      send.UnreliableMaximumFlightByteCount,
 		"p2p budget":                   settings.WebRtcSettings.MemoryBudget.TotalByteCount(),
-		"tunnel nat flows":             int64(tunnelNatMaxFlowCountForProfile(target, settings.LowMemoryProfile)),
+		"tunnel nat flows":             int64(device.tunnelNat.MaxFlowCount()),
 		// the dns share, the root, the dial ledger beside it and the carriers,
 		// to the byte or two the shares round down
 		"ledger": runtimeReserveTestLedgerByteCount(device),

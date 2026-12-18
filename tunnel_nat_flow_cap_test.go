@@ -1,7 +1,7 @@
 package sdk
 
-// The tunnel nat's flow cap follows the device's memory profile
-// (tunnelNatMaxFlowCountForProfile).
+// The tunnel nat's flow cap follows the device's memory: what its tunnel nat
+// share holds (deviceTunnelNatSettings).
 
 import (
 	"context"
@@ -10,10 +10,12 @@ import (
 	"github.com/urnetwork/connect"
 )
 
-// A device in the low-memory tier, at or below LowMemoryDeviceTargetByteCount
-// as the iOS extension and the hosted proxies are, holds up to 4,096 flows in
-// its tunnel nat; a low profile above the tier, Android's 64 MiB, and the
-// desktop keep connect's 16,384.
+// A device with a memory target charges its tunnel nat's flows to its share,
+// a sixty-fourth of the target, at 448 bytes a flow with 576 bytes left for an
+// open (connect DefaultTunnelNatSettings): 1,169 flows at the iOS extension's
+// and the hosted proxies' 32 MiB, 2,339 at Android's 64 MiB. The desktop,
+// off the low-memory policy, has no share and keeps connect's count cap of
+// 16,384.
 func TestDeviceLocalTunnelNatFlowCapFollowsTheMemoryProfile(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -22,10 +24,10 @@ func TestDeviceLocalTunnelNatFlowCapFollowsTheMemoryProfile(t *testing.T) {
 		settings func() *DeviceLocalSettings
 		want     int
 	}{
-		{"the low-memory tier", DefaultLowMemoryDeviceLocalSettings, 4 * 1024},
+		{"the low-memory tier", DefaultLowMemoryDeviceLocalSettings, 1169},
 		{"a low profile at Android's 64 MiB", func() *DeviceLocalSettings {
 			return defaultDeviceLocalSettingsWithProfile(64*1024*1024, true)
-		}, connect.TunnelNatMaxFlowCount},
+		}, 2339},
 		{"the desktop", func() *DeviceLocalSettings {
 			return defaultDeviceLocalSettingsForPlatform("darwin")
 		}, connect.TunnelNatMaxFlowCount},

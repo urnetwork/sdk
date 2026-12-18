@@ -11,25 +11,28 @@ import (
 )
 
 // Literal receipts keep constructor expectations independent of sizing helpers.
+// root is the client and provider shares, which the client ceiling keeps;
+// the transfer root's total is that less the connect ledger, dial, and the
+// flows' ledger, flows.
 type privateH1RetainedSizingRow struct {
-	target, root, client, provider, rxOff, rxOn, logicalOff, logicalOn ByteCount
-	providerRxOn                                                       ByteCount
-	h1Count, genericCount, providerH1Count                             int
-	h1Bytes, genericBytes, logicalMax                                  ByteCount
+	target, root, dial, flows, client, provider, rxOff, rxOn, logicalOff, logicalOn ByteCount
+	providerRxOn                                                                    ByteCount
+	h1Count, genericCount, providerH1Count                                          int
+	h1Bytes, genericBytes, logicalMax                                               ByteCount
 }
 
 func privateH1RetainedSizingRows() []privateH1RetainedSizingRow {
 	return []privateH1RetainedSizingRow{
-		{target: 32 << 20, root: 21810380, client: 15099494, provider: 6710886,
+		{target: 32 << 20, root: 21810380, dial: 1 << 20, flows: 512 << 10, client: 15099494, provider: 6710886,
 			rxOff: 7633633, rxOn: 7340032, logicalOff: 2181038, logicalOn: 2097152, providerRxOn: 1917396,
 			h1Count: 256, genericCount: 21, providerH1Count: 85, h1Bytes: 174762, genericBytes: 174762, logicalMax: 2796202},
-		{target: 64 << 20, root: 43620760, client: 30198988, provider: 13421772,
+		{target: 64 << 20, root: 43620760, dial: 2 << 20, flows: 1 << 20, client: 30198988, provider: 13421772,
 			rxOff: 15267266, rxOn: 14680064, logicalOff: 4362076, logicalOn: 4194304, providerRxOn: 3834792,
 			h1Count: 512, genericCount: 42, providerH1Count: 170, h1Bytes: 262144, genericBytes: 262144, logicalMax: 5592405},
 		// the iOS packet tunnel's target from 2026-12-15 to 2026-12-17 (28/32;
 		// it is 32 again, the row above): the 32 MiB geometry at 7/8 scale,
 		// where it had been unbacked at depth 74
-		{target: 28 << 20, root: 19084082, client: 13212057, provider: 5872025,
+		{target: 28 << 20, root: 19084082, dial: 917504, flows: 458752, client: 13212057, provider: 5872025,
 			rxOff: 6679428, rxOn: 6422528, logicalOff: 1908408, logicalOn: 1835008, providerRxOn: 1677721,
 			h1Count: 224, genericCount: 18, providerH1Count: 74, h1Bytes: 152917, genericBytes: 152917, logicalMax: 2446677},
 	}
@@ -97,7 +100,7 @@ func privateAssertH1RetainedSizing(t *testing.T, device *DeviceLocal, settings *
 		rx, logical = row.rxOn, row.logicalOn
 		clientTotal, providerTotal = row.client, row.provider/2
 	}
-	if memory == nil || memory.root.TotalByteCount() != row.root || memory.client.TotalByteCount() != clientTotal ||
+	if memory == nil || memory.root.TotalByteCount() != row.root-row.dial-row.flows || memory.client.TotalByteCount() != clientTotal ||
 		memory.provider.TotalByteCount() != providerTotal || memory.nat.TotalByteCount() != row.provider/2 {
 		t.Fatal("H1 backing changed an existing device parent or NAT capacity")
 	}
@@ -135,7 +138,7 @@ func TestPrivateH1RetainedSizingActualAutoConstructors(t *testing.T) {
 				t.Fatal("constructor control no longer exercises default Auto")
 			}
 			receive, memory := device.settings.ReceiveBufferSettings, device.transferMemory
-			if memory == nil || memory.root.TotalByteCount() != row.root || memory.client.TotalByteCount() != row.root ||
+			if memory == nil || memory.root.TotalByteCount() != row.root-row.dial-row.flows || memory.client.TotalByteCount() != row.root ||
 				receive.ReceiveQueueBudget.Parent() != memory.client || receive.ReceiveHeadRecoveryBudget.Parent() != memory.client ||
 				receive.ReceiveHeadRecoveryBudget.TotalByteCount() != row.logicalOff || receive.PackQueueBudget.TotalByteCount() != row.logicalOff ||
 				receive.SequenceBufferSize != row.genericCount || receive.SequenceBufferByteCount != row.genericBytes || receive.H1SequenceBufferByteCount != row.h1Bytes {
@@ -172,7 +175,7 @@ func TestPrivateH1RetainedSizingOddTargetActualConstructor(t *testing.T) {
 	const target ByteCount = 32<<20 + 20
 	device := privateH1RetainedSizingDevice(t, target, false, false)
 	receive, memory := device.settings.ReceiveBufferSettings, device.transferMemory
-	if memory == nil || memory.root.TotalByteCount() != 21810393 || memory.client.TotalByteCount() != 21810393 ||
+	if memory == nil || memory.root.TotalByteCount() != 21810393-1048576-524288 || memory.client.TotalByteCount() != 21810393 ||
 		receive.ReceiveQueueBudget.Parent() != memory.client || receive.ReceiveHeadRecoveryBudget.Parent() != memory.client ||
 		receive.ReceiveHeadRecoveryBudget.TotalByteCount() != 2181039 || receive.PackQueueBudget.TotalByteCount() != 2181039 {
 		t.Fatal("odd actual constructor lost its unchanged root/logical Head/Pack geometry")

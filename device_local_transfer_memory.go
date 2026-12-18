@@ -65,6 +65,19 @@ type deviceLocalTransferMemory struct {
 	// without one. Its own root: a dial is recovery, and must not wait on
 	// transfer owners that only a connected carrier can drain.
 	dial *connect.TransferMemoryBudget
+	// The ledger of the window multi client's flows, beside the root and
+	// taken out of it (DeviceLocalSettings.flowMemoryTargetFraction); nil
+	// without one. Its own root, so the transfer data and the flows never
+	// take each other's room.
+	flows *connect.TransferMemoryBudget
+	// The tunnel nat's flows, a ceiling over the root
+	// (DeviceLocalSettings.tunnelNatMemoryTargetFraction); nil without a
+	// share.
+	tunnelNat *connect.TransferMemoryBudget
+	// The device's measured memory backstop (memory_backstop.go), which its
+	// flow opener, its carriers' dials and its strategy's API requests ask
+	// before they admit new work; nil for none.
+	backstop *connect.MemoryBackstop
 
 	clientShare   ByteCount
 	providerShare ByteCount
@@ -75,10 +88,11 @@ func newDeviceLocalTransferMemoryForPlatform(settings *DeviceLocalSettings, mobi
 		return nil
 	}
 	_, clientShare, _, providerShare := deviceMemoryShares(settings)
-	// the dial ledger comes out of the root, at most a quarter of it; the
+	// the connect ledger and the flows' slice come out of the root; the
 	// root's children keep their ceilings, which overlap under the root
-	dialShare := min(max(0, ByteCount(settings.DialMemoryByteCount)), (clientShare+providerShare)/4)
-	root := connect.NewTransferMemoryBudget(clientShare + providerShare - dialShare)
+	dialShare := deviceConnectLedgerByteCountForPlatform(settings, mobile)
+	flowShare := deviceFlowLedgerByteCountForPlatform(settings, mobile)
+	root := connect.NewTransferMemoryBudget(deviceTransferRootByteCountForPlatform(settings, mobile))
 	memory := &deviceLocalTransferMemory{
 		root:          root,
 		client:        connect.NewTransferMemoryBudgetWithParent(clientShare+providerShare, root),
@@ -95,7 +109,97 @@ func newDeviceLocalTransferMemoryForPlatform(settings *DeviceLocalSettings, mobi
 	if 0 < dialShare {
 		memory.dial = connect.NewTransferMemoryBudget(dialShare)
 	}
+	if 0 < flowShare {
+		// its own root, as the connect ledger: held transfer data never
+		// refuses a new flow, and the flows never take the transfer data's
+		// room
+		memory.flows = connect.NewTransferMemoryBudget(flowShare)
+	}
+	if natShare := deviceMemoryTargetShareByteCount(settings.MemoryTargetByteCount, settings.tunnelNatMemoryTargetFraction); 0 < natShare {
+		memory.tunnelNat = connect.NewTransferMemoryBudgetWithParent(natShare, root)
+	}
 	return memory
+}
+
+// The device's connect ledger, out of its transfer root: DialMemoryByteCount
+// when it is set, else connectLedgerTargetFraction of the target, at most a
+// quarter of the client and provider shares. Zero for none.
+func deviceConnectLedgerByteCount(settings *DeviceLocalSettings) ByteCount {
+	return deviceConnectLedgerByteCountForPlatform(settings, settings.LowMemoryProfile)
+}
+
+// deviceConnectLedgerByteCount for a device whose ledgers the mobile policy
+// selects or not (newDeviceLocalTransferMemoryForPlatform).
+func deviceConnectLedgerByteCountForPlatform(settings *DeviceLocalSettings, mobile bool) ByteCount {
+	if !mobileMemoryPolicyEnabledForPlatform(settings.MemoryTargetByteCount, mobile) {
+		return 0
+	}
+	_, clientShare, _, providerShare := deviceMemoryShares(settings)
+	dialShare := ByteCount(settings.DialMemoryByteCount)
+	if dialShare <= 0 {
+		dialShare = deviceMemoryTargetShareByteCount(settings.MemoryTargetByteCount, settings.connectLedgerTargetFraction)
+	}
+	return min(max(0, dialShare), (clientShare+providerShare)/4)
+}
+
+// The device's transfer root's total: its client and provider shares less the
+// connect ledger and the flows' ledger, which come out of it.
+func deviceTransferRootByteCountForPlatform(settings *DeviceLocalSettings, mobile bool) ByteCount {
+	_, clientShare, _, providerShare := deviceMemoryShares(settings)
+	return clientShare + providerShare -
+		deviceConnectLedgerByteCountForPlatform(settings, mobile) - deviceFlowLedgerByteCountForPlatform(settings, mobile)
+}
+
+// deviceTransferRootByteCountForPlatform for a device's own profile.
+func deviceTransferRootByteCount(settings *DeviceLocalSettings) ByteCount {
+	return deviceTransferRootByteCountForPlatform(settings, settings.LowMemoryProfile)
+}
+
+// The device's flows ledger, out of its transfer root:
+// flowMemoryTargetFraction of the target, at most a quarter of the client and
+// provider shares less the connect ledger. Zero for none.
+func deviceFlowLedgerByteCountForPlatform(settings *DeviceLocalSettings, mobile bool) ByteCount {
+	if !mobileMemoryPolicyEnabledForPlatform(settings.MemoryTargetByteCount, mobile) {
+		return 0
+	}
+	_, clientShare, _, providerShare := deviceMemoryShares(settings)
+	flowShare := deviceMemoryTargetShareByteCount(settings.MemoryTargetByteCount, settings.flowMemoryTargetFraction)
+	return min(max(0, flowShare), (clientShare+providerShare-deviceConnectLedgerByteCountForPlatform(settings, mobile))/4)
+}
+
+// The fraction of the memory target, rounded down; zero for no target or a
+// fraction outside (0, 1].
+func deviceMemoryTargetShareByteCount(target ByteCount, fraction float64) ByteCount {
+	if target <= 0 || fraction <= 0 || 1 < fraction {
+		return 0
+	}
+	return ByteCount(float64(target) * fraction)
+}
+
+// The ledger of the window multi client's flows (connect
+// MultiClientSettings.FlowMemoryBudget); nil without one.
+func (self *deviceLocalTransferMemory) flowBudget() *connect.TransferMemoryBudget {
+	if self == nil {
+		return nil
+	}
+	return self.flows
+}
+
+// The device's measured memory backstop; nil without one.
+func (self *deviceLocalTransferMemory) memoryBackstop() *connect.MemoryBackstop {
+	if self == nil {
+		return nil
+	}
+	return self.backstop
+}
+
+// The ledger of the tunnel nat's flows (connect TunnelNatSettings.MemoryBudget);
+// nil without one.
+func (self *deviceLocalTransferMemory) tunnelNatBudget() *connect.TransferMemoryBudget {
+	if self == nil {
+		return nil
+	}
+	return self.tunnelNat
 }
 
 // The device's dial ledger, which every window and provider carrier it builds
