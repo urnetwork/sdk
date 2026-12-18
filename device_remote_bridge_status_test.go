@@ -88,7 +88,7 @@ func TestDeviceRemoteBridgeStatusFollowsReportsDuringAHeldRead(t *testing.T) {
 func TestSidecarListenersAppHostKeepsAReportDuringItsFirstRead(t *testing.T) {
 	device := &testingBridgeReportDuringRead{testingListenersDevice: newTestingListenersDevice()}
 	device.tunnel = true
-	host := newSidecarListenersAppHost(device, func() {}, nil)
+	host := newSidecarListenersAppHost(device, func() {}, nil, nil)
 	defer host.close()
 	if !host.overlay() || len(host.listenersStatus().Addresses) != 1 {
 		t.Fatal("the initial legacy value replaced the live report")
@@ -125,7 +125,7 @@ func TestSidecarListenersAppHostKeepsTunnelChangesDuringItsFirstRead(t *testing.
 		device := &testingTunnelChangeDuringRead{testingListenersDevice: newTestingListenersDevice()}
 		device.setStatus(&BridgeStatus{State: "pending"})
 		device.tunnel = !started
-		host := newSidecarListenersAppHost(device, func() {}, nil)
+		host := newSidecarListenersAppHost(device, func() {}, nil, nil)
 		if host.overlay() != started {
 			host.close()
 			t.Errorf("lost the tunnel change to %t during startup", started)

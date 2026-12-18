@@ -801,7 +801,7 @@ func (self *SidecarListeners) runAppHost(ctx context.Context, local *sidecar.Sid
 	host := newSidecarListenersAppHost(device, func() {
 		component.Changed()
 		self.tellChanged()
-	}, component.ResendListed)
+	}, component.ResendListed, self.args.support)
 	defer host.close()
 	// a desktop app's tables where its platform lets the app read them; none on a phone, which lists as one (§26.4)
 	discoverer, err := sidecar.NewListenersDiscoverer(nil)
@@ -905,8 +905,10 @@ func (self *SidecarListeners) close() {
 // or a VPN component that restarted, both of which hold none, shows in a status as a generation below the newest set
 // handed to it, and resend asks the core to hand it the set again, once a set. Safe for concurrent use.
 type sidecarListenersAppHost struct {
-	device  sidecarListenersDevice
-	changed func()
+	support      *sidecarSupportLog
+	supportState sidecarSupportForwarding
+	device       sidecarListenersDevice
+	changed      func()
 	// asks the core for the set in force again (ListenersComponent.ResendListed)
 	resend func()
 
@@ -924,14 +926,15 @@ type sidecarListenersAppHost struct {
 }
 
 // A host over device, its status and VPN state read once, then kept from the device's listeners.
-func newSidecarListenersAppHost(device sidecarListenersDevice, changed func(), resend func()) *sidecarListenersAppHost {
-	host := &sidecarListenersAppHost{device: device, changed: changed, resend: resend}
+func newSidecarListenersAppHost(device sidecarListenersDevice, changed func(), resend func(), support *sidecarSupportLog) *sidecarListenersAppHost {
+	host := &sidecarListenersAppHost{device: device, changed: changed, resend: resend, support: support}
 	// A refresh may reach the listener before the first read returns.
 	statusSub := device.AddBridgeStatusChangeListener(host)
 	host.report.CompareAndSwap(nil, sidecarListenersAppReportOf(device.GetBridgeStatus()))
 	tunnelSub := device.AddTunnelChangeListener(host)
 	tunnelStarted := device.GetTunnelStarted()
 	host.tunnel.CompareAndSwap(nil, &tunnelStarted)
+	host.observeForwarding()
 	func() {
 		host.stateLock.Lock()
 		defer host.stateLock.Unlock()
@@ -940,15 +943,19 @@ func newSidecarListenersAppHost(device sidecarListenersDevice, changed func(), r
 	return host
 }
 
-// Keep the posture and the status from the same report together.
+// Keep the posture, forwarding counters and status from the same report together.
 type sidecarListenersAppReport struct {
-	status *sidecar.ListenersAppStatus
-	state  string
+	status   *sidecar.ListenersAppStatus
+	state    string
+	hosting  bool
+	compiled int64
+	refused  int64
 }
 
 // BridgeStatusChangeListener: the status kept, a hook that lost its set handed it again, and the list built again.
 func (self *sidecarListenersAppHost) BridgeStatusChanged(status *BridgeStatus) {
 	self.report.Store(sidecarListenersAppReportOf(status))
+	self.observeForwarding()
 	self.resendIfLost(status)
 	self.changed()
 }
@@ -972,6 +979,7 @@ func (self *sidecarListenersAppHost) resendIfLost(status *BridgeStatus) {
 // TunnelChangeListener: the VPN state kept, and the list built again, since its badges read it.
 func (self *sidecarListenersAppHost) TunnelChanged(tunnelStarted bool) {
 	self.tunnel.Store(&tunnelStarted)
+	self.observeForwarding()
 	self.changed()
 }
 
@@ -987,7 +995,12 @@ func (self *sidecarListenersAppHost) listenersStatus() *sidecar.ListenersAppStat
 func (self *sidecarListenersAppHost) overlay() bool {
 	report := self.report.Load()
 	started := self.tunnel.Load()
-	return started != nil && *started && report != nil && report.state != "" && report.state != sidecardevice.PostureLegacy.String()
+	return started != nil && report != nil && report.overlay(*started)
+}
+
+// Keep the observed forwarding transitions aligned with the host's routing decision.
+func (self *sidecarListenersAppReport) overlay(started bool) bool {
+	return started && self.state != "" && self.state != sidecardevice.PostureLegacy.String()
 }
 
 // See sidecar.ListenersHookSink: the device role's listed set, its generation kept first (the type's comment).
@@ -1119,5 +1132,16 @@ func sidecarListenersAppReportOf(status *BridgeStatus) *sidecarListenersAppRepor
 			listenersStatus.Forwards = append(listenersStatus.Forwards, listed)
 		}
 	}
-	return &sidecarListenersAppReport{status: listenersStatus, state: status.State}
+	report := &sidecarListenersAppReport{status: listenersStatus, state: status.State}
+	if status.Networks != nil {
+		for i := 0; i < status.Networks.Len(); i++ {
+			if row := status.Networks.Get(i); row != nil && row.Hosting {
+				report.hosting = true
+				report.compiled = max(row.CompileCount, 0)
+				report.refused = max(row.CompileRefusedCount, 0)
+				break
+			}
+		}
+	}
+	return report
 }

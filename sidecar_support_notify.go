@@ -88,6 +88,9 @@ func (self *SidecarSupport) Wake(callback SidecarResultCallback) {
 				}
 				return sidecarResultOf(strconv.FormatInt(raised.Load(), 10), nil), nil
 			})
+			if self != nil && self.sidecar != nil {
+				self.sidecar.supportLog.countWake(err == nil && result != nil && result.Ok)
+			}
 			if callback != nil {
 				callback.Result(result, err)
 			}

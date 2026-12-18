@@ -73,6 +73,7 @@ type SidecarPresenceSigner interface {
 
 // The core's SidecarKeyStore over an app's: base64 strings to bytes, statuses one for one, and anything odd Failed.
 type sidecarKeyStoreAdapter struct {
+	support  *sidecarSupportLog
 	keyStore SidecarKeyStore
 }
 
@@ -82,7 +83,8 @@ func newSidecarKeyStoreAdapter(keyStore SidecarKeyStore) *sidecarKeyStoreAdapter
 }
 
 // Keeps value under name. A panic or a status other than Ok or Locked is Failed.
-func (self *sidecarKeyStoreAdapter) PutSecret(name string, value []byte) sidecar.SidecarKeyStoreStatus {
+func (self *sidecarKeyStoreAdapter) PutSecret(name string, value []byte) (result sidecar.SidecarKeyStoreStatus) {
+	defer func() { self.support.keyStoreResult(result) }()
 	status := SidecarKeyStoreFailed
 	if err := trace(func() {
 		status = self.keyStore.PutSecret(name, base64.StdEncoding.EncodeToString(value))
@@ -94,7 +96,8 @@ func (self *sidecarKeyStoreAdapter) PutSecret(name string, value []byte) sidecar
 
 // The value under name. A nil secret, a panic, a status the core does not know, or a Present value that is not
 // standard base64 is Failed, never Absent.
-func (self *sidecarKeyStoreAdapter) GetSecret(name string) ([]byte, sidecar.SidecarKeyStoreStatus) {
+func (self *sidecarKeyStoreAdapter) GetSecret(name string) (data []byte, result sidecar.SidecarKeyStoreStatus) {
+	defer func() { self.support.keyStoreResult(result) }()
 	var secret *SidecarSecret
 	if err := trace(func() {
 		secret = self.keyStore.GetSecret(name)
@@ -117,7 +120,8 @@ func (self *sidecarKeyStoreAdapter) GetSecret(name string) ([]byte, sidecar.Side
 }
 
 // Deletes name. A panic or a status other than Ok or Locked is Failed.
-func (self *sidecarKeyStoreAdapter) DeleteSecret(name string) sidecar.SidecarKeyStoreStatus {
+func (self *sidecarKeyStoreAdapter) DeleteSecret(name string) (result sidecar.SidecarKeyStoreStatus) {
+	defer func() { self.support.keyStoreResult(result) }()
 	status := SidecarKeyStoreFailed
 	if err := trace(func() {
 		status = self.keyStore.DeleteSecret(name)
