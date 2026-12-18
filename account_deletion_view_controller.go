@@ -223,6 +223,12 @@ func (self *AccountDeletionViewController) Close() {
 	self.cancel()
 }
 
+// Whether the sheet still belongs to this sign-in. Close the prompt after
+// a replacement login, even on the same device with the same token bytes.
+func (self *AccountDeletionViewController) Current() bool {
+	return self.ctx.Err() == nil && self.api.networkTargetCurrent(self.target)
+}
+
 func (self *AccountDeletionViewController) AddAccountDeletionListener(listener AccountDeletionListener) Sub {
 	callbackId := self.listeners.Add(listener)
 	return newSub(func() {
@@ -232,7 +238,7 @@ func (self *AccountDeletionViewController) AddAccountDeletionListener(listener A
 
 // The current readout. Never nil.
 func (self *AccountDeletionViewController) GetSnapshot() *AccountDeletionSnapshot {
-	current := self.api.networkTargetCurrent(self.target)
+	current := self.Current()
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	subscriptions := NewAccountDeletionSubscriptionList()

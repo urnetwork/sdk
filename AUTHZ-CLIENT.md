@@ -148,6 +148,8 @@ a server class that the SDK has not decided on.
 
 Expose `Api.TeamDelete` and the web host's `teamDelete` only in a separate Team confirmation for an Owner. Pass the Team ID, exact name and member ID captured for that confirmation. Cancel the prompt on any identity, network or membership change. After success refresh the surviving networks. A refusal of one operation must never trigger the other.
 
+Keep the payout key backup warning. Before submitting a self-account deletion and before acting on its answer, verify `AccountDeletionViewController.Current()` and the same captured identity. A committed personal deletion may return `deleted_network_id` (`NetworkDeleteResult.DeletedNetworkId`). Only that exact matching personal network can identify a key for cleanup. A Team sign-in can outlive a conversion. Never infer which key to remove from the active network. A legacy empty success allows sign-out and supplies no key identity. A lost response, refusal or changed sign-in authorizes no cleanup.
+
 Both operations require the network sign-in. They reject a stale login and use a distinct idempotency key for each invocation. Automatic transport retries share the key. A completed deletion retires the sign-in and can prevent the service from replaying the answer. Check account state after a lost result before soliciting fresh confirmation.
 
 ## Existing app admin credential selection

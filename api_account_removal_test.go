@@ -110,7 +110,7 @@ func TestAccountDeletionIgnoresStaleAnswer(t *testing.T) {
 	_, api, _ := newCredentialRecordingApi(t)
 	byJwt := credentialTestNetworkJwt(t, credentialTestNetworkId)
 	api.SetByJwt(byJwt)
-	for _, answer := range []string{"{}", `{"error":{"code":"last_team_owner","message":"Choose another Owner","team_network_name":"private"}}`} {
+	for _, answer := range []string{"{}", `{"deleted_network_id":"` + credentialTestNetworkId + `"}`, `{"error":{"code":"last_team_owner","message":"Choose another Owner","team_network_name":"private"}}`} {
 		calls := 0
 		api.setHttpPostRaw(func(context.Context, string, []byte, string) ([]byte, error) {
 			calls++
@@ -124,6 +124,63 @@ func TestAccountDeletionIgnoresStaleAnswer(t *testing.T) {
 		case got := <-results:
 			if calls != 1 || got.Result != nil || got.Error == nil {
 				t.Fatal("an old sign-in's answer was given to a replacement sign-in")
+			}
+		case <-t.Context().Done():
+			t.Fatal("missing result")
+		}
+	}
+}
+
+// A signed-in member can lose their personal network while the Team stays.
+// Neither a legacy empty answer nor a refusal identifies a local payout key.
+func TestAccountDeletionIdentifiesOnlyACommittedPersonalNetwork(t *testing.T) {
+	_, api, _ := newCredentialRecordingApi(t)
+	personal := credentialTestNetworkJwt(t, credentialTestNetworkId)
+	member := credentialTestJwt(t, gojwt.MapClaims{
+		"network_id": credentialTestNetworkId,
+		"user_id":    credentialTestUserId,
+		"member_id":  credentialTestKeyClientId,
+	})
+	active := `{"deleted_network_id":"` + credentialTestNetworkId + `"}`
+	separate := `{"deleted_network_id":"` + credentialTestOtherNetworkId + `"}`
+	for _, test := range []struct {
+		name     string
+		byJwt    string
+		answer   string
+		team     bool
+		refused  bool
+		expected string
+	}{
+		{name: "personal network", byJwt: personal, answer: active, expected: credentialTestNetworkId},
+		{name: "surviving Team", byJwt: member, answer: separate, expected: credentialTestOtherNetworkId},
+		{name: "pre-conversion sign-in", byJwt: personal, answer: "{}"},
+		{name: "legacy answer", byJwt: member, answer: "{}"},
+		{name: "cannot remove the Team key", byJwt: member, answer: active},
+		{name: "explicit Team action", byJwt: member, team: true, answer: separate},
+		{name: "refused", byJwt: personal, refused: true, answer: `{"error":{"message":"retry"},"deleted_network_id":"` + credentialTestNetworkId + `"}`},
+		{name: "zero", byJwt: personal, answer: `{"deleted_network_id":"00000000-0000-0000-0000-000000000000"}`},
+		{name: "invalid", byJwt: personal, answer: `{"deleted_network_id":"unknown"}`},
+		{name: "missing result", byJwt: personal, answer: "null"},
+	} {
+		api.SetByJwt(test.byJwt)
+		api.setHttpPostRaw(func(context.Context, string, []byte, string) ([]byte, error) {
+			return []byte(test.answer), nil
+		})
+		callback, results := connect.NewBlockingApiCallback[*NetworkDeleteResult](t.Context())
+		if test.team {
+			api.TeamDelete(credentialTestNetworkId, "confirmed-team", credentialTestKeyClientId, callback)
+		} else {
+			api.NetworkDelete(callback)
+		}
+		select {
+		case got := <-results:
+			if test.answer == "null" {
+				if got.Error == nil || got.Result != nil {
+					t.Fatal("a missing deletion result was accepted as success")
+				}
+			} else if got.Error != nil || got.Result == nil || got.Result.DeletedNetworkId != test.expected ||
+				(got.Result.Error != nil) != test.refused {
+				t.Fatalf("%s: %+v %v", test.name, got.Result, got.Error)
 			}
 		case <-t.Context().Done():
 			t.Fatal("missing result")

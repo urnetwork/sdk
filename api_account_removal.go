@@ -16,6 +16,9 @@ import (
 // that needs another Owner before the person can delete their account.
 type NetworkDeleteResult struct {
 	Error *ApiError `json:"error,omitempty"`
+	// Only a committed personal deletion can identify a network's local
+	// payout key. An empty value never authorizes cleanup (QD-2063).
+	DeletedNetworkId string `json:"deleted_network_id,omitempty"`
 }
 
 // The result of a self-account or confirmed Team deletion.
@@ -72,6 +75,22 @@ func (self *Api) admitDeletion(target networkRenewalTarget) func(context.Context
 	}
 }
 
+// Older self-account responses are empty. A refusal, a Team action or an
+// ambiguous identifier cannot name a personal key. A member sign-in can name
+// a different personal network in the answer, never the active Team itself.
+func (self *NetworkDeleteResult) checkPersonalNetwork(byJwt string, team bool) {
+	if self.DeletedNetworkId == "" {
+		return
+	}
+	id, err := connect.ParseId(self.DeletedNetworkId)
+	claims, ok := unverifiedCredentialClaims(byJwt)
+	network, _ := claims["network_id"].(string)
+	if self.Error != nil || team || err != nil || id == (connect.Id{}) || id.String() != self.DeletedNetworkId ||
+		!ok || network == "" || (claims["member_id"] != nil && strings.EqualFold(network, self.DeletedNetworkId)) {
+		self.DeletedNetworkId = ""
+	}
+}
+
 // A nil confirmation selects only the legacy self-account endpoint.
 func (self *Api) requestDeletion(target networkRenewalTarget, confirmation *teamDeletionConfirmation, callback NetworkDeleteCallback) {
 	runAsyncApiRequest[*NetworkDeleteResult](callback, func(callback connect.ApiCallback[*NetworkDeleteResult]) {
@@ -102,6 +121,13 @@ func (self *Api) requestDeletion(target networkRenewalTarget, confirmation *team
 				if err == nil && !self.networkTargetCurrent(target) {
 					callback.Result(nil, errors.New("the sign-in changed during deletion"))
 					return
+				}
+				if err == nil {
+					if result == nil {
+						callback.Result(nil, errors.New("missing deletion result"))
+						return
+					}
+					result.checkPersonalNetwork(target.byJwt, confirmation != nil)
 				}
 				callback.Result(result, err)
 			}),

@@ -12,6 +12,31 @@ import (
 	gojwt "github.com/golang-jwt/jwt/v5"
 )
 
+// A warning sheet stays bound to one login. Returning to the same account,
+// including with the same credential bytes, cannot revive an old prompt.
+func TestAccountDeletionCurrentRequiresTheOriginalOpenSheet(t *testing.T) {
+	byJwt := credentialTestNetworkJwt(t, credentialTestNetworkId)
+	api := newTestingAccountDeletionApi(t, byJwt)
+	sheet := api.OpenAccountDeletionViewController()
+	defer sheet.Close()
+	if !sheet.Current() {
+		t.Fatal("the opening sign-in was lost")
+	}
+	api.SetByJwt(credentialTestNetworkJwt(t, credentialTestOtherNetworkId))
+	if sheet.Current() {
+		t.Fatal("an account switch kept the confirmation current")
+	}
+	api.SetByJwt(byJwt)
+	if sheet.Current() {
+		t.Fatal("returning to the same credential revived the confirmation")
+	}
+	reopened := api.OpenAccountDeletionViewController()
+	reopened.Close()
+	if reopened.Current() {
+		t.Fatal("a closed sheet still accepted confirmation")
+	}
+}
+
 // The original sheet warned about the Team's subscription and offered to
 // cancel it. A Team sign-in must take the general caution without that link.
 func TestAccountDeletionDoesNotOfferTeamBilling(t *testing.T) {
