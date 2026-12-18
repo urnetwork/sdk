@@ -20,6 +20,9 @@ type testMailBlockBackend struct {
 func (self *testMailBlockBackend) blockRequest(ctx context.Context, request *sidecar.MailBlockRequest) (*sidecar.MailBlockResult, error) {
 	self.calls = append(self.calls, request.Action)
 	switch request.Action {
+	case "count":
+		count := int32(1)
+		return &sidecar.MailBlockResult{Count: &count}, nil
 	case "sender":
 		if request.MessageId == nil {
 			return nil, sidecar.ErrMailBlockChoice
@@ -84,5 +87,22 @@ func TestMailBlockWizardCallbackOrderAndLists(t *testing.T) {
 	mail.GetBlockBatch(closed)
 	if result, err := closed.await(t); err != nil || result.Ok || result.Code != sidecarMailCodeUnavailable || len(backend.calls) != 6 {
 		t.Fatalf("closed %+v %v", result, err)
+	}
+}
+
+func TestMailBlockPreviewAndSpamCallbacks(t *testing.T) {
+	backend := &testMailBlockBackend{testMailReadBackend: newTestMailReadBackend(), card: sidecar.MailBlockCard{Key: "address:sender@example.com", Kind: "spam"}}
+	mail := newTestSidecarMail(t, backend)
+	count := newTestEvsCallback[*SidecarResult]()
+	mail.GetBlockPreviewCount(count)
+	value, err := count.await(t)
+	if err != nil || value == nil || !value.Ok || value.Value != "1" {
+		t.Fatal("preview count", err)
+	}
+	spam := newTestEvsCallback[*SidecarBlockBatch]()
+	mail.GetSpamBlockBatch(spam)
+	batch, err := spam.await(t)
+	if err != nil || !batch.Ok || len(backend.calls) != 2 || backend.calls[0] != "count" || backend.calls[1] != "spam" {
+		t.Fatal("preview opened or replaced a batch", err)
 	}
 }

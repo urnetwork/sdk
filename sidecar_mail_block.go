@@ -6,6 +6,7 @@ package sdk
 
 import (
 	"context"
+	"strconv"
 
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
@@ -184,6 +185,27 @@ func (self *SidecarMail) blockBatch(request *sidecar.MailBlockRequest, callback 
 		}
 		return answer
 	}, connect.ApiCallback[*SidecarBlockBatch](callback))
+}
+
+// Read B18's count without creating a batch. Value holds the decimal number of cards.
+func (self *SidecarMail) GetBlockPreviewCount(callback SidecarResultCallback) {
+	trace(func() {
+		sidecarMailAnswer(self, func(ctx context.Context) *SidecarResult {
+			result, err := self.blockRequest(ctx, &sidecar.MailBlockRequest{Action: "count"})
+			if err != nil {
+				return sidecarMailResultOf("", err)
+			}
+			if result.Count == nil || *result.Count < 0 {
+				return sidecarMailResultOf("", errSidecarMailReadEmpty)
+			}
+			return sidecarMailResultOf(strconv.FormatInt(int64(*result.Count), 10), nil)
+		}, connect.ApiCallback[*SidecarResult](callback))
+	})
+}
+
+// Open B20's Spam senders, resuming an earlier unfinished cleanup first.
+func (self *SidecarMail) GetSpamBlockBatch(callback SidecarBlockBatchCallback) {
+	trace(func() { self.blockBatch(&sidecar.MailBlockRequest{Action: "spam"}, callback) })
 }
 
 // Return the unfinished batch first, otherwise up to twelve senders.
