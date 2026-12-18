@@ -102,3 +102,21 @@ func TestAccountDeletionConversionClearsTheOldStoreLink(t *testing.T) {
 		t.Fatal("a converted Team exposed a previous cancellation link")
 	}
 }
+
+// With no API there is no account to check. The sheet can still be
+// opened and closed without offering a store or any prior warning.
+func TestAccountDeletionMissingApiCannotOfferBilling(t *testing.T) {
+	vc := NewAccountDeletionViewControllerWithApi(t.Context(), nil)
+	defer vc.Close()
+	fixture := &testingAccountDeletion{vc: vc, ended: make(chan struct{}, 1)}
+	vc.testingCheckEnded = func() { fixture.ended <- struct{}{} }
+	vc.Start()
+	fixture.waitCheckEnded(t)
+	snapshot := vc.GetSnapshot()
+	if vc.Current() || !snapshot.CheckFailed || snapshot.Checking || snapshot.ShowWarning || snapshot.Subscriptions.Len() != 0 {
+		t.Fatal("missing API produced a current or billable deletion sheet")
+	}
+	if url, code := cancelPageFor(t, vc, SubscriptionStoreStripe); url != "" || code != AccountDeletionCancelPageErrorFailed {
+		t.Fatal("missing API offered a cancellation link")
+	}
+}

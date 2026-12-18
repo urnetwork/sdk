@@ -201,10 +201,12 @@ func newAccountDeletionViewController(ctx context.Context, api *Api, settings *a
 		ctx:       cancelCtx,
 		cancel:    cancel,
 		api:       api,
-		target:    api.captureNetworkTarget(),
 		settings:  settings,
 		listeners: connect.NewCallbackList[AccountDeletionListener](),
 		updates:   make(chan struct{}, 1),
+	}
+	if api != nil {
+		vc.target = api.captureNetworkTarget()
 	}
 	go connect.HandleError(vc.run)
 	return vc
@@ -226,7 +228,7 @@ func (self *AccountDeletionViewController) Close() {
 // Whether the sheet still belongs to this sign-in. Close the prompt after
 // a replacement login, even on the same device with the same token bytes.
 func (self *AccountDeletionViewController) Current() bool {
-	return self.ctx.Err() == nil && self.api.networkTargetCurrent(self.target)
+	return self.api != nil && self.ctx.Err() == nil && self.api.networkTargetCurrent(self.target)
 }
 
 func (self *AccountDeletionViewController) AddAccountDeletionListener(listener AccountDeletionListener) Sub {
@@ -308,7 +310,7 @@ func (self *AccountDeletionViewController) Refresh() {
 	self.changed()
 	go connect.HandleError(func() {
 		subscriptions, err := self.check()
-		current := self.api.networkTargetCurrent(self.target)
+		current := self.Current()
 		// A pre-conversion credential can retain the same bytes while the
 		// service adopts its Owner membership. A refusal invalidates the
 		// prior links. A temporary outage can still keep the last warning.
@@ -344,6 +346,9 @@ func (self *AccountDeletionViewController) Refresh() {
 
 // The same person's original sign-in, excluding Team subscriptions.
 func (self *AccountDeletionViewController) personalTarget() (networkRenewalTarget, bool) {
+	if self.api == nil || self.ctx.Err() != nil {
+		return networkRenewalTarget{}, false
+	}
 	target, current := self.api.currentNetworkTarget(self.target)
 	if !current || strings.HasPrefix(target.byJwt, apiKeyPrefix) {
 		return target, false
@@ -404,7 +409,7 @@ func (self *AccountDeletionViewController) CancelPage(store string, callback Acc
 	}()
 	go connect.HandleError(func() {
 		url, errorId := self.cancelPage(subscription)
-		if !self.api.networkTargetCurrent(self.target) {
+		if !self.Current() {
 			url, errorId = "", AccountDeletionCancelPageErrorFailed
 		}
 		if callback != nil {
