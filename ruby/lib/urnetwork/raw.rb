@@ -2110,8 +2110,10 @@ module URnetwork
       attach_function :urnet_sidecar_harness_compact, [:uint64, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_harness_continue, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_continue_plan, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_harness_edit_memory, [:uint64, :string, :bool, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_expire_oldest_blobs, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_follow_up, [:uint64, :string, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_harness_memory, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_model_switch_cost, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_new_agent, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_prompt, [:uint64, :string, :string, :pointer], :bool, blocking: true

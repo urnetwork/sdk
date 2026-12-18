@@ -247,12 +247,17 @@ func (self *SidecarHarness) agent(agentId string) (sidecar.HarnessAgent, error) 
 
 // NewAgent's spec.
 type sidecarHarnessAgentSpec struct {
-	Hedge        sidecar.HarnessHedge `json:"hedge,omitempty"`
-	Name         string               `json:"name,omitempty"`
-	Model        string               `json:"model"`
-	Tools        []string             `json:"tools,omitempty"`
-	Instructions string               `json:"instructions,omitempty"`
-	Budget       *struct {
+	Hedge                   sidecar.HarnessHedge `json:"hedge,omitempty"`
+	SingleAttempt           bool                 `json:"single_attempt,omitempty"`
+	PlanFirst               bool                 `json:"plan_first,omitempty"`
+	Mentor                  string               `json:"mentor,omitempty"`
+	MentorLabelAcknowledged bool                 `json:"mentor_label_acknowledged,omitempty"`
+	Fallback                string               `json:"fallback,omitempty"`
+	Name                    string               `json:"name,omitempty"`
+	Model                   string               `json:"model"`
+	Tools                   []string             `json:"tools,omitempty"`
+	Instructions            string               `json:"instructions,omitempty"`
+	Budget                  *struct {
 		Day   float64 `json:"day,omitempty"`
 		Month float64 `json:"month,omitempty"`
 		Run   float64 `json:"run,omitempty"`
@@ -278,7 +283,7 @@ func (self *SidecarHarness) NewAgent(specJson string) (string, error) {
 			publication := self.beginRemoteAgentPublication()
 			defer self.endRemoteAgentPublication(publication)
 			reply := &sidecarControlHarnessAgentReply{}
-			params := &sidecarControlHarnessAgentParams{Hedge: spec.Hedge, Network: self.network(), Name: spec.Name, Model: spec.Model}
+			params := &sidecarControlHarnessAgentParams{Hedge: spec.Hedge, Network: self.network(), Name: spec.Name, Model: spec.Model, SingleAttempt: spec.SingleAttempt, PlanFirst: spec.PlanFirst, Mentor: spec.Mentor, MentorLabelAcknowledged: spec.MentorLabelAcknowledged, Fallback: spec.Fallback}
 			if err := self.remote().call(self.ctx(), sidecarControlMethodHarnessAgent, params, true, reply); err != nil {
 				return "", err
 			}
@@ -287,7 +292,7 @@ func (self *SidecarHarness) NewAgent(specJson string) (string, error) {
 			}
 			return reply.Agent, nil
 		}
-		agentSpec := &sidecar.HarnessAgentSpec{Hedge: spec.Hedge, Name: spec.Name, Model: spec.Model, Tools: spec.Tools, Instructions: spec.Instructions}
+		agentSpec := &sidecar.HarnessAgentSpec{Hedge: spec.Hedge, Name: spec.Name, Model: spec.Model, SingleAttempt: spec.SingleAttempt, PlanFirst: spec.PlanFirst, Mentor: spec.Mentor, MentorLabelAcknowledged: spec.MentorLabelAcknowledged, Fallback: spec.Fallback, Tools: spec.Tools, Instructions: spec.Instructions}
 		if spec.Budget != nil {
 			agentSpec.Budget = &sidecar.HarnessBudget{Id: sidecar.NewId(), DayNanoUsd: sidecarHarnessNanoUsd(spec.Budget.Day),
 				MonthNanoUsd: sidecarHarnessNanoUsd(spec.Budget.Month), RunNanoUsd: sidecarHarnessNanoUsd(spec.Budget.Run)}
@@ -1062,11 +1067,16 @@ func (self *SidecarHarness) pollRemote(agentId string) {
 
 // What harness.agent takes, as harness_daemon.go names it.
 type sidecarControlHarnessAgentParams struct {
-	Hedge   sidecar.HarnessHedge `json:"hedge,omitempty"`
-	Network string               `json:"network,omitempty"`
-	Agent   string               `json:"agent,omitempty"`
-	Name    string               `json:"name,omitempty"`
-	Model   string               `json:"model,omitempty"`
+	Hedge                   sidecar.HarnessHedge `json:"hedge,omitempty"`
+	SingleAttempt           bool                 `json:"single_attempt,omitempty"`
+	PlanFirst               bool                 `json:"plan_first,omitempty"`
+	Mentor                  string               `json:"mentor,omitempty"`
+	MentorLabelAcknowledged bool                 `json:"mentor_label_acknowledged,omitempty"`
+	Fallback                string               `json:"fallback,omitempty"`
+	Network                 string               `json:"network,omitempty"`
+	Agent                   string               `json:"agent,omitempty"`
+	Name                    string               `json:"name,omitempty"`
+	Model                   string               `json:"model,omitempty"`
 }
 
 // What harness.agent answers.
