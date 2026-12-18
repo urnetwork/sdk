@@ -44,7 +44,7 @@ func TestSidecarHarnessStandingInstructions(t *testing.T) {
 // Reopening a card for an old run cannot answer a new run's question.
 func TestSidecarHarnessQuestionCard(t *testing.T) {
 	agent, run, id := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
-	question := &sidecar.HarnessQuestionRequest{Id: id, AgentId: agent, RunId: run, Attended: true}
+	question := &sidecar.HarnessQuestionRequest{Id: id, AgentId: agent, RunId: run, Attended: true, Working: true}
 	daemon := newTestComputeDaemon(map[string]any{
 		"harness.events":           map[string]any{"questions": []*sidecar.HarnessQuestionRequest{question}},
 		"harness.respond_question": map[string]bool{},
@@ -52,7 +52,7 @@ func TestSidecarHarnessQuestionCard(t *testing.T) {
 	view := &SidecarHarness{args: &sidecarComputeArgs{ctx: t.Context(), remote: daemon}}
 	raw, err := view.PendingQuestions(agent.String(), run.String())
 	var cards []*sidecar.HarnessQuestionRequest
-	if err != nil || json.Unmarshal([]byte(raw), &cards) != nil || len(cards) != 1 || cards[0].Id != id || !cards[0].Attended {
+	if err != nil || json.Unmarshal([]byte(raw), &cards) != nil || len(cards) != 1 || cards[0].Id != id || !cards[0].Attended || !cards[0].Working {
 		t.Fatalf("pending %q: %v", raw, err)
 	}
 	if raw, err := view.PendingQuestions(agent.String(), sidecar.NewId().String()); !errors.Is(err, sidecar.ErrHarnessQuestionNotPending) || raw != "" {
