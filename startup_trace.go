@@ -17,8 +17,9 @@ package sdk
 //     objects and stacks, the goroutines, the footprint, the device's
 //     ledgers and carriers, its exits and flows, DNS questions in flight and
 //     app rpc connections (startup_trace_device.go). The dial ledger stands
-//     for the dials in flight: each holds 256 KiB (h1) or 320 KiB (h3) of it
-//     while it dials, as connect exposes no count of them. A start is the
+//     for the dials in flight: each holds 400 KiB (h1) or 448 KiB (h3) of it
+//     while it dials (connect's measured H1DialMemoryByteCount and
+//     H3DialMemoryByteCount), as connect exposes no count of them. A start is the
 //     host's start-requested event
 //     (RecordExtensionMemorySample), or a device's creation when no trace
 //     runs, which is how a platform without that event starts one
@@ -151,8 +152,9 @@ type startupTraceSample struct {
 type startupTraceDeviceSample struct {
 	known bool
 	// the ledgers: their total, as DeviceLocal.MemoryUsed sums it, and its
-	// parts. A dial holds 256 KiB (h1) or 320 KiB (h3) of the dial ledger
-	// from its start to its end, which API response bodies share.
+	// parts. A dial holds 400 KiB (h1) or 448 KiB (h3) of the dial ledger
+	// from its start to its end, which API requests and their response bodies
+	// share.
 	ledgerByteCount int64
 	dnsByteCount    int64
 	rootByteCount   int64
