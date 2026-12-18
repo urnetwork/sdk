@@ -134,6 +134,32 @@ func (self *SidecarHarness) SetDeadlineDefaults(vault, beforeJson, nextJson stri
 	})
 }
 
+// Changes only the two displayed parallel preferences in the editor's
+// exact vault. A text edit is a separate confirmed operation.
+func (self *SidecarHarness) SetParallelDefaults(vault, beforeJson, nextJson string, confirmed bool) error {
+	return traceWithError(func() error {
+		if !confirmed {
+			return sidecar.ErrHarnessPersonOnly
+		}
+		id, err := sidecar.ParseId(vault)
+		var before, next sidecar.HarnessParallelDefaults
+		if err != nil || id == (sidecar.Id{}) || json.Unmarshal([]byte(beforeJson), &before) != nil || json.Unmarshal([]byte(nextJson), &next) != nil {
+			return errSidecarHarnessRequest
+		}
+		if self.args == nil {
+			return errSidecarHarnessNoCore
+		}
+		if local := self.args.local; local != nil {
+			return local.SetHarnessParallelDefaults(self.ctx(), &sidecar.MemberHarnessConfigUpdateArgs{Origin: sidecar.SidecarActConfirmed}, id, before, next)
+		}
+		if self.args.remote == nil {
+			return errSidecarHarnessNoCore
+		}
+		request := &sidecar.HarnessInstructionsSetParams{Network: self.network(), VaultId: id, BeforeParallel: &before, Parallel: &next}
+		return self.remote().call(self.ctx(), sidecar.HarnessDaemonMethodInstructionsSet, request, true, &json.RawMessage{})
+	})
+}
+
 // Reorders a pending later item on the currently displayed plan. An empty
 // destination means last. A cut can instead move back to the first pass.
 func (self *SidecarHarness) MovePlanStep(agentId, runId string, revision, workRevision int64, step, before string, moveBack bool) (string, error) {
