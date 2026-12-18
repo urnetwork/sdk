@@ -227,7 +227,6 @@ func TestMemoryBoundScratchTransferAckReceive(t *testing.T) {
 // other timers in the wait before it stay out; a window whose first resend
 // comes earlier than that is not measured.
 func TestMemoryBoundScratchTransferResend(t *testing.T) {
-	t.Skip("UNBOUNDED on main: resend: 1-5 B/op and 1 goroutine per resend timer fire (sequenceDeadlineTimer time.AfterFunc, 16 per 256 resends), up to 208 held (SendInFlightUnacked), charged 0")
 	runScratchTransferPerOperation(t, "resend", func(t *testing.T, pair *scratchTransferPair, meter *scratchTransferMeter) {
 		sentCount := pair.deviceAckCount.Load() + pair.deviceAckErrorCount.Load()
 		step := 5 * time.Millisecond
