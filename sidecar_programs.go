@@ -186,6 +186,7 @@ type sidecarControlProgramRunParams struct {
 	Network string            `json:"network,omitempty"`
 	Program string            `json:"program"`
 	Inputs  map[string]string `json:"inputs,omitempty"`
+	Enclave string            `json:"enclave,omitempty"`
 }
 
 type sidecarControlProgramStatusParams struct {
@@ -313,23 +314,25 @@ func (self *SidecarPrograms) Show(programId string) (string, error) {
 }
 
 // Starts a run of the program from its manifest with the inputs as JSON, the person's act in the app's UI: the run as
-// it started, JSON (sidecar.ProgramRunResult).
+// it started, JSON (sidecar.ProgramRunResult). For a run on an approved enclave, the person
+// reviews the program, inputs and exact destination before the app sends {"enclave":"name","inputs":{}}.
+// An ordinary string map, even with a key named enclave or inputs, still selects this device.
 func (self *SidecarPrograms) Run(programId string, inputsJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		id, err := sidecarProgramsId(programId)
 		if err != nil {
 			return "", err
 		}
-		inputs := map[string]string{}
-		if err := sidecarComputeDecode(inputsJson, &inputs); err != nil {
-			return "", errSidecarProgramsRequest
+		inputs, enclave, err := sidecarProgramRunInputs(inputsJson)
+		if err != nil {
+			return "", err
 		}
 		if self.localRun != nil {
 			run, err := self.localRun()
 			if err != nil {
 				return "", err
 			}
-			return sidecarProgramsJson(run.Start(self.ctx(), &sidecar.ProgramRunArgs{Program: id, Inputs: inputs, Confirmed: true}))
+			return sidecarProgramsJson(run.Start(self.ctx(), &sidecar.ProgramRunArgs{Program: id, Inputs: inputs, Enclave: enclave, Confirmed: true}))
 		}
 		_, remote, err := self.backend()
 		if err != nil {
@@ -339,9 +342,15 @@ func (self *SidecarPrograms) Run(programId string, inputsJson string) (string, e
 			return "", errSidecarProgramsNoCore
 		}
 		var result json.RawMessage
-		params := &sidecarControlProgramRunParams{Network: sidecarSupportNetwork(remote), Program: id.String(), Inputs: inputs}
+		params := &sidecarControlProgramRunParams{Network: sidecarSupportNetwork(remote), Program: id.String(), Inputs: inputs, Enclave: enclave}
 		if err := remote.call(self.ctx(), sidecarControlMethodProgramRun, params, true, &result); err != nil {
 			return "", err
+		}
+		if enclave != "" {
+			var started sidecar.ProgramRunResult
+			if json.Unmarshal(result, &started) != nil || started.Program != id || started.Run == (sidecar.Id{}) || started.Agent == (sidecar.Id{}) {
+				return "", errSidecarProgramsRequest
+			}
 		}
 		return string(result), nil
 	})
