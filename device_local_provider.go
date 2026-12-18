@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"net"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -86,6 +87,11 @@ type deviceLocalProvider struct {
 	// what the activation of the role that was replaced handed over, for the role
 	// that replaces it. Taken with extenderLock.
 	extenderActivatorState *connect.ExtenderActivatorState
+	// whether a role has started in this provider, or was turned off, so no later
+	// role continues from the activations a process before saved
+	// (deviceLocalExtenderSettings.ContinueFromSavedActivations). Taken with
+	// extenderLock.
+	extenderSavedActivationsSpent bool
 	// extenderSettingsConfigure, when set, adjusts the extender role's
 	// settings before it is built. Tests bind ephemeral carrier ports and
 	// point the activation at an in-process operator through it.
@@ -1861,7 +1867,23 @@ func (self *deviceLocalProvider) setExtenderEnabled(enabled bool) {
 		// a role asked for again later starts as a new one does
 		self.extenderActivatorState = nil
 	}
+	running := func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		return self.extender != nil
+	}()
 	self.setExtenderEnabledWithLock(enabled)
+	if !enabled && running && self.networkSpace != nil {
+		// turned off: a role asked for again, in this process or the next, is the
+		// user's and posts at once, so nothing continues from what this one saved
+		// as it closed
+		self.extenderSavedActivationsSpent = true
+		if activationsFile := self.networkSpace.extenderActivationsFile(); activationsFile != "" {
+			if err := os.Remove(activationsFile); err != nil && !os.IsNotExist(err) {
+				self.networkSpace.logger().Infof("[extender]provide remove saved activations err = %s\n", err)
+			}
+		}
+	}
 }
 
 // Replaces a role that asked for it: its server ended, or its tcp carrier stayed
@@ -1979,6 +2001,9 @@ func (self *deviceLocalProvider) setExtenderEnabledWithLock(enabled bool) {
 		self.setExtenderStartError(err)
 		return
 	}
+	// the first role of a process only (extenderSavedActivationsSpent)
+	settings.ContinueFromSavedActivations = !self.extenderSavedActivationsSpent
+	self.extenderSavedActivationsSpent = true
 	self.extenderStartTime = time.Now()
 	extender, err := newDeviceLocalExtender(self.ctx, settings)
 	if err != nil {
@@ -2081,6 +2106,7 @@ func (self *deviceLocalProvider) extenderSettings() (*deviceLocalExtenderSetting
 		RenewKey:               self.renewExtenderKey,
 		RestartJitter:          self.extenderRestartJitter,
 		ActivatorState:         self.extenderActivatorState,
+		ActivationsFile:        networkSpace.extenderActivationsFile(),
 	}
 	settings.MeasurementsEnabled = self.extenderMeasurementsEnabled
 	settings.PortMapping = self.extenderPortMapping != nil && self.extenderPortMapping()

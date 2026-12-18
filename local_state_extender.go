@@ -504,6 +504,9 @@ func (self *localStateExtenderStore) SaveStream(write func(io.Writer) error) err
 // keeps the mesh peer id it already had.
 const extenderKeyFileName = ".extender_key"
 
+// The provider extender role's saved activations (NetworkSpace.extenderActivationsFile).
+const extenderActivationsFileName = ".extender_activations"
+
 // The stored key document.
 type extenderKeyState struct {
 	SeedHex string `json:"seed_hex"`

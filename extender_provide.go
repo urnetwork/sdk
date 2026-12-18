@@ -567,6 +567,16 @@ type deviceLocalExtenderSettings struct {
 	// What the activation of the role this one replaces handed over (G2), so its
 	// holds and its status outlive the role. Nil starts as a new process does.
 	ActivatorState *connect.ExtenderActivatorState
+	// The file the activation saves to for the next process, and which the first
+	// role of a process continues from (connect net_extender_activate_slot.go): a
+	// family the operator still holds a record for is posted at the identity's slot
+	// rather than at once, so a fleet that restarts together does not post together.
+	// Empty saves nothing.
+	ActivationsFile string
+	// Whether this role continues from ActivationsFile. Only the first role of a
+	// process does: every later one replaces a role (ActivatorState), or was asked
+	// for by a change of the user's or a new key, and posts at once.
+	ContinueFromSavedActivations bool
 	// ConfigureActivator, when set, adjusts the activation loop's settings before
 	// it is built. Tests pin when a post goes through it.
 	ConfigureActivator func(settings *connect.ExtenderActivatorSettings)
