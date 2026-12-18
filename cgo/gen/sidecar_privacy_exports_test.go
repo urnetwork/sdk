@@ -16,6 +16,9 @@ func TestSidecarRedactionsBindings(t *testing.T) {
 	}
 	exported, _ := testingCoverageReport(t)
 	for _, name := range []string{
+		"Sidecar.OpenHumanInputViewController", "NewSidecarPrivateInputs",
+		"SidecarHumanInputViewController.GetSnapshot", "SidecarHumanInputViewController.Submit", "SidecarHumanInputViewController.Decline",
+		"SidecarPrivateInputs.Add", "SidecarPrivateInputs.Close",
 		"Sidecar.Redactions", "Sidecar.OpenPrivacyViewController",
 		"SidecarRedactions.List", "SidecarRedactions.Preview", "SidecarRedactions.Redact",
 		"SidecarRedactions.Decide", "SidecarRedactions.Drop", "SidecarRedactions.SavedSecrets", "SidecarRedactions.EraseSavedSecret",

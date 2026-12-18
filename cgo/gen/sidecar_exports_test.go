@@ -46,6 +46,8 @@ var sidecarHandleTypes = []string{
 	"SidecarListeners",
 	"SidecarModels",
 	"SidecarRedactions",
+	"SidecarHumanInputViewController",
+	"SidecarPrivateInputs",
 	"SidecarPrivacyViewController",
 	"SidecarRemoteHarnesses",
 	"SidecarSshSession",
