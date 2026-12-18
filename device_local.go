@@ -8665,8 +8665,12 @@ func (self *DeviceLocal) providerPacketStatsChanged(packetStats *PacketStats) {
 	}
 }
 
-// the block action epoch callback from the multi client
+// the block action epoch callback from the multi client. The window is
+// trimmed in place, and the window the listeners share is built once, only
+// when one listens: with none, an epoch allocates only its own actions,
+// however full the window.
 func (self *DeviceLocal) updateBlockActions(blockActions []*connect.BlockAction) {
+	listeners := self.blockActionWindowChangeListeners.Get()
 	var window *BlockActionWindow
 	func() {
 		self.stateLock.Lock()
@@ -8675,9 +8679,13 @@ func (self *DeviceLocal) updateBlockActions(blockActions []*connect.BlockAction)
 			self.blockActions = append(self.blockActions, self.blockActionFromConnectWithLock(blockAction))
 		}
 		self.trimBlockActionsWithLock()
-		window = self.blockActionWindowWithLock()
+		if 0 < len(listeners) {
+			window = self.blockActionWindowWithLock()
+		}
 	}()
-	self.blockActionWindowChanged(window)
+	if window != nil {
+		self.blockActionWindowChanged(window)
+	}
 }
 
 // must be called with `stateLock`
@@ -8772,6 +8780,13 @@ func (self *DeviceLocal) blockActionOverrideWithLock(overrideId connect.Id) *Blo
 	return nil
 }
 
+// Drops the actions past the window's age and count from the oldest end, in
+// place: the list is the device's own (a window handed out is a copy), so the
+// kept actions move down its slots and the freed slots let go of theirs. An
+// epoch then appends into the slots it freed and allocates no list. A list
+// that keeps less than half its slots (a window that expired, or an epoch of
+// many actions dropped) moves to slots of its own size, and an empty one lets
+// go of its slots, so the slots stay within twice the actions kept.
 // must be called with `stateLock`
 func (self *DeviceLocal) trimBlockActionsWithLock() {
 	windowStartTime := time.Now().Add(-self.settings.BlockActionWindowDuration).UnixMilli()
@@ -8783,14 +8798,27 @@ func (self *DeviceLocal) trimBlockActionsWithLock() {
 		i += d
 	}
 	if 0 < i {
-		self.blockActions = append([]*BlockAction{}, self.blockActions[i:]...)
+		keptCount := copy(self.blockActions, self.blockActions[i:])
+		clear(self.blockActions[keptCount:])
+		self.blockActions = self.blockActions[:keptCount]
+	}
+	switch {
+	case len(self.blockActions) == 0:
+		self.blockActions = nil
+	case 2*len(self.blockActions) < cap(self.blockActions):
+		self.blockActions = slices.Clone(self.blockActions)
 	}
 }
 
+// The window the listeners and the getter share: a list of its own, sized
+// once, sharing the actions, which are never changed.
 // must be called with `stateLock`
 func (self *DeviceLocal) blockActionWindowWithLock() *BlockActionWindow {
 	blockActions := NewBlockActionList()
-	blockActions.addAll(self.blockActions...)
+	if 0 < len(self.blockActions) {
+		blockActions.values = make([]*BlockAction, len(self.blockActions))
+		copy(blockActions.values, self.blockActions)
+	}
 	return &BlockActionWindow{
 		BlockActions: blockActions,
 	}
