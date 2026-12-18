@@ -123,3 +123,11 @@ func (self *viewControllerManager) CloseCryptoInvoiceViewController(vc *CryptoIn
 		self.CloseViewController(vc)
 	}
 }
+
+// A concrete close preserves the original controller handle across
+// foreign bindings and releases this device manager's ownership.
+func (self *viewControllerManager) CloseFileEditorViewController(view *FileEditorViewController) {
+	if view != nil {
+		self.CloseViewController(view)
+	}
+}

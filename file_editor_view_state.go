@@ -1,0 +1,274 @@
+//go:build !ios_extension
+
+// Shared file screen decisions. The editor keeps unsaved bytes and
+// undo history in memory only. All native positions are UTF-16 offsets.
+package sdk
+
+import (
+	"encoding/json"
+	"regexp"
+	"strings"
+	"unicode"
+	"unicode/utf16"
+	"unicode/utf8"
+)
+
+// One intent. Only a trusted picker may supply a host or draft.
+type fileViewSelection struct {
+	Path      string `json:"path,omitempty"`
+	Query     string `json:"query,omitempty"`
+	AgentId   string `json:"agent_id,omitempty"`
+	Host      string `json:"host,omitempty"`
+	DraftId   string `json:"draft_id,omitempty"`
+	NamesOnly bool   `json:"names_only,omitempty"`
+}
+
+// The caller supplies the current workspace. A repository URL is independent of it.
+func fileViewSelect(words, agent string, exact bool) fileViewSelection {
+	value := strings.TrimSpace(words)
+	if strings.HasPrefix(value, "ur://") {
+		return fileViewSelection{Path: value}
+	}
+	dot := strings.LastIndexByte(value, '.')
+	if exact || strings.Contains(value, "/") || dot >= 0 && dot < len(value)-1 && strings.IndexFunc(value, unicode.IsSpace) < 0 {
+		return fileViewSelection{Path: value, AgentId: agent}
+	}
+	return fileViewSelection{Query: value, AgentId: agent}
+}
+
+// Retain the original wire snapshot, including human-readable reasons.
+type fileViewRevision struct {
+	SessionId           string `json:"session_id"`
+	EditByteCount       int    `json:"edit_byte_count"`
+	DraftIntervalMillis int64  `json:"draft_interval_millis"`
+	Writer              string `json:"writer,omitempty"`
+	ChangedSeconds      int64  `json:"changed_seconds,omitempty"`
+	Waiter              string `json:"waiter,omitempty"`
+	State               string `json:"state"`
+	Path                string `json:"path"`
+	Version             string `json:"version"`
+	Text                string `json:"text"`
+	ReadOnly            string `json:"read_only,omitempty"`
+}
+
+// The full versioned state the apps draw. Text is unsaved and must never be persisted in a UI state bundle.
+type FileEditorSnapshot struct {
+	Version int64
+	Json    string
+}
+
+// Opaque cards already carry the core's size, coverage and ACL decisions.
+type fileViewState struct {
+	Selection  *fileViewSelection `json:"selection,omitempty"`
+	Cards      json.RawMessage    `json:"cards,omitempty"`
+	Revision   *fileViewRevision  `json:"revision,omitempty"`
+	Conflict   *fileViewRevision  `json:"conflict,omitempty"`
+	Text       string             `json:"text"`
+	Cursor     int                `json:"cursor"`
+	Query      string             `json:"query"`
+	Matches    int                `json:"matches"`
+	Waiter     string             `json:"waiter"`
+	Busy       bool               `json:"busy"`
+	Failed     bool               `json:"failed"`
+	Dirty      bool               `json:"dirty"`
+	Editable   bool               `json:"editable"`
+	Undo       bool               `json:"undo"`
+	Redo       bool               `json:"redo"`
+	CanSave    bool               `json:"can_save"`
+	CanExport  bool               `json:"can_export"`
+	CanDiscard bool               `json:"can_discard"`
+	CanList    bool               `json:"can_list"`
+	CanAdvance bool               `json:"can_advance"`
+}
+
+// One replacement at a rune boundary, never a complete second copy of the buffer.
+type fileViewDelta struct {
+	start  int
+	before string
+	after  string
+}
+
+// Keep the session's original version separate from conflict text.
+type fileViewEditor struct {
+	fileViewState
+	resolving    bool
+	pending      bool
+	checking     bool
+	editEpoch    uint64
+	historyBytes int
+	undo         []fileViewDelta
+	redo         []fileViewDelta
+}
+
+// Button state follows the same admission predicates as the public actions.
+func (self *fileViewEditor) snapshot(version int64) *FileEditorSnapshot {
+	view := self.fileViewState
+	view.Editable = self.editable()
+	live := !view.Busy
+	view.Undo = live && view.Editable && len(self.undo) > 0
+	view.Redo = live && view.Editable && len(self.redo) > 0
+	view.CanSave = live && view.Editable && view.Dirty
+	view.CanDiscard = live && view.Dirty
+	view.CanExport = live && view.Revision != nil && !view.Dirty && view.Conflict == nil
+	view.CanList = live && view.Selection != nil && !view.Selection.NamesOnly
+	view.CanAdvance = live && view.Matches > 0
+	data, _ := json.Marshal(view)
+	return &FileEditorSnapshot{Version: version, Json: string(data)}
+}
+
+// A conflict becomes editable only when the person chooses Resolve.
+func (self *fileViewEditor) editable() bool {
+	return self.Revision != nil && self.Revision.ReadOnly == "" && self.Conflict == nil
+}
+
+// Native selections count surrogate pairs as two positions.
+func fileCursor(text string) int {
+	n := 0
+	for _, r := range text {
+		n += utf16.RuneLen(r)
+	}
+	return n
+}
+
+// Drop history after switching bases. The daemon retains the original conflict basis.
+func (self *fileViewEditor) reset(text string) {
+	self.Text = text
+	self.Cursor = min(self.Cursor, fileCursor(text))
+	self.Query, self.Matches = "", 0
+	self.undo, self.redo = nil, nil
+	self.historyBytes = 0
+	self.editEpoch++
+}
+
+// Record one full IME commit, trimming matching prefixes and suffixes at rune boundaries.
+func (self *fileViewEditor) edit(text string, cursor int) bool {
+	if !self.editable() || self.Busy || !utf8.ValidString(text) {
+		return false
+	}
+	if self.Text != text {
+		start := 0
+		for start < min(len(self.Text), len(text)) && self.Text[start] == text[start] {
+			start++
+		}
+		for start > 0 && start < len(text) && !utf8.RuneStart(text[start]) {
+			start--
+		}
+		end, next := len(self.Text), len(text)
+		for end > start && next > start && self.Text[end-1] == text[next-1] {
+			end--
+			next--
+		}
+		for next < len(text) && !utf8.RuneStart(text[next]) {
+			end++
+			next++
+		}
+		item := fileViewDelta{start: start, before: strings.Clone(self.Text[start:end]), after: strings.Clone(text[start:next])}
+		self.undo = append(self.undo, item)
+		self.redo = nil
+		self.historyBytes += len(item.before) + len(item.after)
+		for self.historyBytes > self.Revision.EditByteCount && len(self.undo) > 1 {
+			old := self.undo[0]
+			self.historyBytes -= len(old.before) + len(old.after)
+			self.undo[0] = fileViewDelta{}
+			self.undo = self.undo[1:]
+		}
+		self.changed(text)
+	}
+	self.Cursor = max(0, min(cursor, fileCursor(text)))
+	return true
+}
+
+// Editing a waiting version creates a new checkpoint on the same editor.
+func (self *fileViewEditor) changed(text string) {
+	if self.Revision.State == "waiting" {
+		self.Revision.State = "draft"
+	}
+	self.Text = text
+	self.Dirty, self.pending = true, true
+	self.Query, self.Matches = "", 0
+	self.editEpoch++
+}
+
+// Undo and redo are edits and must reach the draft, too.
+func (self *fileViewEditor) history(forward bool) bool {
+	from, to := &self.undo, &self.redo
+	if forward {
+		from, to = to, from
+	}
+	if !self.editable() || self.Busy || len(*from) == 0 {
+		return false
+	}
+	last := len(*from) - 1
+	item := (*from)[last]
+	(*from)[last] = fileViewDelta{}
+	*from = (*from)[:last]
+	*to = append(*to, item)
+	old, next := item.after, item.before
+	weight := len(old) + len(next)
+	if forward {
+		old, next = next, old
+		self.historyBytes += weight
+	} else {
+		self.historyBytes -= weight
+	}
+	before := self.Text[:item.start]
+	self.changed(before + next + self.Text[item.start+len(old):])
+	self.Cursor = fileCursor(before) + fileCursor(next)
+	return true
+}
+
+// Literal, case-insensitive matches wrap once. Only the active selection is retained.
+func (self *fileViewEditor) find(query string, advance bool) {
+	self.Query, self.Matches = query, 0
+	if query == "" {
+		return
+	}
+	pattern, err := regexp.Compile("(?i)" + regexp.QuoteMeta(query))
+	if err != nil {
+		return
+	}
+	offset, first, next := 0, -1, -1
+	units := 0
+	for offset < len(self.Text) {
+		match := pattern.FindStringIndex(self.Text[offset:])
+		if match == nil {
+			break
+		}
+		position := units + fileCursor(self.Text[offset:offset+match[0]])
+		if first < 0 {
+			first = position
+		}
+		if next < 0 && (position > self.Cursor || !advance && position == self.Cursor) {
+			next = position
+		}
+		units += fileCursor(self.Text[offset : offset+match[1]])
+		offset += match[1]
+		self.Matches++
+	}
+	if next >= 0 {
+		self.Cursor = next
+	} else if first >= 0 {
+		self.Cursor = first
+	}
+}
+
+// A response can only update the exact editor which submitted the save.
+func (self *fileViewEditor) saved(answer *fileViewRevision) bool {
+	if self.Revision == nil || answer == nil || answer.SessionId != self.Revision.SessionId {
+		return false
+	}
+	switch answer.State {
+	case "conflict":
+		self.Conflict = answer
+		return true
+	case "saved", "merged", "copied", "draft_kept", "waiting":
+		self.Revision = answer
+		self.Conflict = nil
+		self.resolving, self.pending = false, false
+		self.Dirty = answer.State == "waiting"
+		self.Waiter = answer.Waiter
+		self.reset(answer.Text)
+		return true
+	}
+	return false
+}

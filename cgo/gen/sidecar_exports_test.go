@@ -71,6 +71,7 @@ var sidecarGoOnlyMethods = []string{
 // The app's compute hosts' setters (DESIGN-COMPUTE §15.3), each skipped by name with its reason, and the hosts'
 // interfaces, which no export takes.
 var sidecarAppHostMethods = []string{
+	"SidecarFiles.AttachEditorWithHost",
 	"Sidecar.SetFileHost",
 	"Sidecar.SetConnectHost",
 	"Sidecar.SetLocalInferenceHost",
@@ -474,6 +475,7 @@ func TestSidecarInterfacesCrossAsFunctionPointers(t *testing.T) {
 func TestSidecarAppHostsAreSkippedByName(t *testing.T) {
 	g := testingPreferenceGenerator(t)
 	g.emitType(testingPreferenceType(t, g, "Sidecar"))
+	g.emitType(testingPreferenceType(t, g, "SidecarFiles"))
 	for _, qualified := range sidecarAppHostMethods {
 		reason := skipMethods[qualified]
 		if !strings.Contains(reason, "DESIGN-COMPUTE §") {
@@ -491,9 +493,9 @@ func TestSidecarAppHostsAreSkippedByName(t *testing.T) {
 		if !found {
 			t.Errorf("%s is not in the generator's skips", qualified)
 		}
-		_, method, _ := strings.Cut(qualified, ".")
+		receiver, method, _ := strings.Cut(qualified, ".")
 		for _, export := range g.exports {
-			if export.sig.recvName == "Sidecar" && export.sig.goName == method {
+			if export.sig.recvName == receiver && export.sig.goName == method {
 				t.Errorf("%s is exported", qualified)
 			}
 		}
@@ -674,5 +676,31 @@ func TestRecoveryCodeCppCallbackDoesNotLogExceptionContents(t *testing.T) {
 	if !found || !closed || !strings.Contains(method, "&detail::private_oneshot_sidecar_result") ||
 		!strings.Contains(method, "nullptr") {
 		t.Fatal("the recovery method must use the private trampoline only for a non-null callback")
+	}
+}
+
+// Device ownership and all editor actions must survive regeneration.
+// Only the native picker overload is a platform-specific host entry.
+func TestFileEditorViewCrossesWithEveryMethod(t *testing.T) {
+	g := testingPreferenceGenerator(t)
+	for _, name := range []string{"DeviceLocal", "DeviceRemote", "FileEditorViewController"} {
+		object := testingPreferenceType(t, g, name)
+		g.emitType(object)
+		if name != "FileEditorViewController" {
+			for _, method := range []string{"OpenFileEditorViewController", "CloseFileEditorViewController"} {
+				_ = testingPreferenceExport(t, g, name, method)
+			}
+			continue
+		}
+		if info := g.classify(types.NewPointer(object.Type())); info.kind != kindHandle {
+			t.Fatal("editor crossed without its native handle")
+		}
+		methods := types.NewMethodSet(types.NewPointer(object.Type()))
+		for i := 0; i < methods.Len(); i++ {
+			method := methods.At(i).Obj()
+			if method.Exported() {
+				_ = testingPreferenceExport(t, g, name, method.Name())
+			}
+		}
 	}
 }

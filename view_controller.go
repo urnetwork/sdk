@@ -15,6 +15,9 @@ type ViewController interface {
 }
 
 type ViewControllerManager interface {
+	// An unbound file view, attached to a verified member before Start.
+	OpenFileEditorViewController() *FileEditorViewController
+
 	OpenLocationsViewController() *LocationsViewController
 
 	OpenProviderLocationsViewController() *ProviderLocationsViewController
@@ -120,6 +123,13 @@ func (self *viewControllerManager) closeViewController(vc ViewController) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	delete(self.openedViewControllers, vc)
+}
+
+// Open a view with this device's lifetime. The sidecar supplies the enrollment.
+func (self *viewControllerManager) OpenFileEditorViewController() *FileEditorViewController {
+	view := newFileEditorViewController(self.ctx)
+	self.openViewController(view)
+	return view
 }
 
 func (self *viewControllerManager) OpenLocationsViewController() *LocationsViewController {
