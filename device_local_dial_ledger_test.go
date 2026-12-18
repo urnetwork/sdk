@@ -16,7 +16,7 @@ const dialLedgerTestMib = 1024 * 1024
 
 // A device at the iOS 32-MiB target whose settings give it a dial ledger. A
 // device that provides is an app's own, not a hosted one, as on iOS.
-func dialLedgerTestSettings(dialMemoryByteCount int64, allowProvider bool) *DeviceLocalSettings {
+func dialLedgerTestSettings(dialMemoryByteCount deviceMemoryByteCount, allowProvider bool) *DeviceLocalSettings {
 	settings := DefaultLowMemoryDeviceLocalSettings()
 	settings.MemoryTargetByteCount = 32 * dialLedgerTestMib
 	settings.HostedIncompatible = !allowProvider
@@ -90,7 +90,7 @@ func TestDialLedgerIsOnByDefaultOnlyOnIos(t *testing.T) {
 	for _, c := range []struct {
 		goos   string
 		target ByteCount
-		want   int64
+		want   deviceMemoryByteCount
 	}{
 		{goos: "ios", target: 0, want: dialLedgerTestMib},
 		{goos: "ios", target: 32 * dialLedgerTestMib, want: dialLedgerTestMib},
