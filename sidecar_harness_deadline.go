@@ -59,7 +59,7 @@ func (self *SidecarHarness) deadlineAction(params *sidecar.HarnessDeadlineParams
 	return string(b), err
 }
 
-// RunCard returns the current private run card as JSON. A caller may
+// Returns the current private run card as JSON. A caller may
 // display it without confirming a review or changing any deadline.
 func (self *SidecarHarness) RunCard(agentId string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
@@ -67,7 +67,7 @@ func (self *SidecarHarness) RunCard(agentId string) (string, error) {
 	})
 }
 
-// ReviewFirstPass records that the person reviewed this exact revision.
+// Records that the person reviewed this exact revision.
 // It neither accepts an approval nor promotes a rejected later candidate.
 func (self *SidecarHarness) ReviewFirstPass(agentId, runId string, revision int64) (string, error) {
 	return traceWithReturnError(func() (string, error) {
@@ -106,4 +106,30 @@ func (self *SidecarHarness) runCard(params *sidecar.HarnessDeadlineParams) (stri
 	}
 	data, err := json.Marshal(card)
 	return string(data), err
+}
+
+// Changes only the three displayed deadline preferences in the editor's
+// exact vault. A text edit is a separate confirmed operation.
+func (self *SidecarHarness) SetDeadlineDefaults(vault, beforeJson, nextJson string, confirmed bool) error {
+	return traceWithError(func() error {
+		if !confirmed {
+			return sidecar.ErrHarnessPersonOnly
+		}
+		id, err := sidecar.ParseId(vault)
+		var before, next sidecar.HarnessDeadlineDefaults
+		if err != nil || id == (sidecar.Id{}) || json.Unmarshal([]byte(beforeJson), &before) != nil || json.Unmarshal([]byte(nextJson), &next) != nil {
+			return errSidecarHarnessRequest
+		}
+		if self.args == nil {
+			return errSidecarHarnessNoCore
+		}
+		if local := self.args.local; local != nil {
+			return local.SetHarnessDeadlineDefaults(self.ctx(), &sidecar.MemberHarnessConfigUpdateArgs{Origin: sidecar.SidecarActConfirmed}, id, before, next)
+		}
+		if self.args.remote == nil {
+			return errSidecarHarnessNoCore
+		}
+		request := &sidecar.HarnessInstructionsSetParams{Network: self.network(), VaultId: id, BeforeDeadline: &before, Deadline: &next}
+		return self.remote().call(self.ctx(), sidecar.HarnessDaemonMethodInstructionsSet, request, true, &json.RawMessage{})
+	})
 }
