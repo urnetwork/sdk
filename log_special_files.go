@@ -6,10 +6,11 @@ package sdk
 // say why it ended or what the host did: the exit diagnostics
 // (exit_diagnostics.go), the Go crash file (crash_output.go), the java crash
 // file (java_crash.go), the network extension's memory report and its summary
-// (memory_report.go), and on windows the host's own logs, in the same
-// directories its glog writes (windows Common/Log.cpp, Service/main.cpp):
-// urnetworkd.log, the service's; urnetwork-app.log, the app's; and
-// go-crash.log, the service's capture of a Go fatal from stderr. Until these
+// (memory_report.go), the startup trace's files (startup_trace_file.go), and
+// on windows the host's own logs, in the same directories its glog writes
+// (windows Common/Log.cpp, Service/main.cpp): urnetworkd.log, the service's;
+// urnetwork-app.log, the app's; and go-crash.log, the service's capture of a
+// Go fatal from stderr. Until these
 // were carried, the app's (the gui's) Go crash file rode in the service's zip
 // only under a glog name, so it never did, and the windows hosts' logs never
 // left the device at all (support inbox 8308). On windows and linux the hosts
@@ -87,6 +88,13 @@ func defaultLogSpecialFiles() map[string]logSpecialFile {
 		memoryReportSummaryFileName:  {Severity: "INFO", First: true, Lead: true},
 		memoryReportFileName:         {Severity: "INFO", First: true},
 		memoryReportPreviousFileName: {Severity: "INFO", First: true},
+
+		// the startup traces of this process, of the newest one killed inside
+		// its trace and of the one before (startup_trace_file.go), each
+		// bounded by its writer
+		startupTraceFileName:         {Severity: "INFO", First: true, Masked: true},
+		startupTraceKilledFileName:   {Severity: "INFO", First: true, Masked: true},
+		startupTracePreviousFileName: {Severity: "INFO", First: true, Masked: true},
 	}
 }
 

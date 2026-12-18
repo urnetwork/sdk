@@ -13,8 +13,8 @@ package sdk
 //     and through each trace, glog is flushed every GlogFlushInterval (1 s)
 //     rather than every 30 s (glog's flushDaemon)
 //   - the trace: for Window (5 s) after a start, one [memory]
-//     event=startup-trace line every Interval (50 ms): Go's total, its heap
-//     objects and stacks, the goroutines, the footprint, the device's
+//     event=startup-trace line every Interval (50 ms): the footprint, Go's
+//     total and each part of it, the goroutines and threads, the device's
 //     ledgers and carriers, its exits and flows, DNS questions in flight and
 //     app rpc connections (startup_trace_device.go). The dial ledger stands
 //     for the dials in flight: each holds 256 KiB (h1) or 320 KiB (h3) of it
@@ -30,14 +30,28 @@ package sdk
 //     (memoryReportPrevious.QuickDeath). The line says so, and the next trace
 //     takes its census unconditionally: at the line, or as soon as Go's total
 //     has grown CensusMarginByteCount in the trace, or at the trace's end
+//   - the burst: from the host's tunnel-started, a line every BurstInterval
+//     (20 ms) for BurstWindow (2 s), and the trace runs on for Window after it
+//   - the marks: one event=startup-mark line, with a sample, as each event of
+//     a session's edges comes (MarkEventNames), in the trace file only
 //
-// Each line goes to glog and to the host's own log (os_log on Apple,
-// SetExtensionStartupTraceHost). The census and the repeat start flush glog
-// at once.
+// Each trace line goes to glog, to the host's own log (os_log on Apple,
+// SetExtensionStartupTraceHost) and to the trace file
+// (startup_trace_file.go), which is what a killed process leaves and what
+// "send feedback with logs" carries. The census and the repeat start flush
+// glog at once.
+//
+// What a line says of the footprint: phys_kib less go_total_kib is what Go's
+// runtime does not count (the program image, Swift and the system's
+// frameworks, thread stacks), and go_total_kib is the sum of its parts. stage
+// says how far the start is: no-device, device, carrier once the device holds
+// a carrier's slot, which it takes as it goes online, and exits once the
+// window holds one.
 //
 // Nothing in a line names a person, a peer, an address or an id: sizes,
-// counts, durations, event names and Go function names. The upload's mask
-// leaves the lines as written.
+// counts, durations, stage and event names and, in the census's groups, Go
+// function names, which the trace file leaves out. The upload's mask leaves
+// the lines as written.
 //
 // Bounded: a trace writes at most MaxLineCount lines and a process runs at most
 // MaxTraceCount traces; a census reads at most CensusMaxGoroutineCount
@@ -85,7 +99,8 @@ type startupTraceSettings struct {
 	// 50 ms: six samples across the 0.3-s burst. Non-positive turns the trace
 	// off.
 	Interval time.Duration
-	// The most trace lines one trace writes. 128, past the window's 100.
+	// The most trace lines one trace writes. 320: the window's 100, then at
+	// most 160 after a burst event at its end.
 	MaxLineCount int
 	// The most traces one process runs. 4: a process's first start, and a few
 	// restarts in place.
@@ -104,6 +119,28 @@ type startupTraceSettings struct {
 	// The longest census groups line. 800 bytes, well under 1 KiB, so no log
 	// viewer cuts it; the census's first line has fixed fields, under 1 KiB.
 	CensusLineMaxByteCount int
+	// The most one process's trace file holds (startup_trace_file.go); lines
+	// past it are not written there. 1 MiB, four full traces: three files
+	// hold at most 3 MiB. Non-positive writes no file.
+	FileMaxByteCount int64
+	// How much of the end of the process before's file is read to say whether
+	// it ended inside a trace. 8 KiB, several lines.
+	FileTailByteCount int64
+	// The host events that write one line to the trace file as they come,
+	// whether or not a trace runs: a session's edges, and the process's first
+	// sample, before anything of the tunnel's.
+	MarkEventNames []string
+	// The host events after which the burst comes: from one, a trace samples
+	// every BurstInterval for BurstWindow, and runs on for Window. One that
+	// comes when no trace runs starts one.
+	BurstEventNames []string
+	// 20 ms for 2 s: the burst grows about 50 MB/s, so the last line before a
+	// kill is within about 1 MB of it.
+	BurstInterval time.Duration
+	BurstWindow   time.Duration
+	// The host events that end a trace: the tunnel stops, so the process may
+	// end at any time with nothing wrong.
+	StopEventNames []string
 }
 
 func defaultStartupTraceSettings() *startupTraceSettings {
@@ -113,13 +150,28 @@ func defaultStartupTraceSettings() *startupTraceSettings {
 		StartEventNames:         []string{"start-requested"},
 		Window:                  5 * time.Second,
 		Interval:                50 * time.Millisecond,
-		MaxLineCount:            128,
+		MaxLineCount:            320,
 		MaxTraceCount:           4,
 		CensusMarginByteCount:   4 * 1024 * 1024,
 		CensusMaxGoroutineCount: 2048,
 		CensusMaxGroupCount:     24,
 		CensusNameMaxLength:     96,
 		CensusLineMaxByteCount:  800,
+		FileMaxByteCount:        1024 * 1024,
+		FileTailByteCount:       8 * 1024,
+		MarkEventNames: []string{
+			"initialized",
+			"start-requested",
+			"device-created",
+			"tunnel-started",
+			"tunnel-stopping",
+			"tunnel-stopped",
+			"deinit",
+		},
+		BurstEventNames: []string{"tunnel-started"},
+		BurstInterval:   20 * time.Millisecond,
+		BurstWindow:     2 * time.Second,
+		StopEventNames:  []string{"tunnel-stopping", "tunnel-stopped", "deinit"},
 	}
 }
 
@@ -143,7 +195,30 @@ type startupTraceSample struct {
 	goLimitByteCount    int64
 	gcCycleCount        int64
 	physByteCount       int64
-	device              startupTraceDeviceSample
+	// what Go's total holds beside its objects and stacks: free heap pages
+	// not yet returned, the unused parts of the heap's spans, the spans' and
+	// the processors' structures, the collector's and the other metadata, and
+	// the rest with the profiling buckets
+	heapFreeByteCount   int64
+	heapUnusedByteCount int64
+	mspanByteCount      int64
+	mcacheByteCount     int64
+	gcMetaByteCount     int64
+	otherByteCount      int64
+	// the objects the last collection kept, the heap size the next one ends
+	// at, and all that was allocated (cumulative)
+	heapLiveByteCount  int64
+	heapGoalByteCount  int64
+	allocatedByteCount int64
+	// the stack a new goroutine starts with: the runtime's minimum (4 KiB on
+	// ios) in a library linked with adaptivestackstart=0
+	stackStartByteCount int64
+	// the threads the runtime owns, and all its Ms, with those it keeps for
+	// the host's threads that call into Go. A thread's stack is the system's
+	// and outside Go's total.
+	threadCount int64
+	mCount      int64
+	device      startupTraceDeviceSample
 }
 
 // The device's part of a sample (DeviceLocal.startupTraceDeviceSample). known
@@ -190,8 +265,14 @@ type startupTraceStep struct {
 // One trace: its start and what it has written. Its run's own.
 type startupTrace struct {
 	settings *startupTraceSettings
+	// the trace's number in its process, from 1
+	sequence int
 	trigger  string
 	start    time.Time
+	// when the trace ends, and until when it samples every BurstInterval;
+	// noteBurst moves both
+	end      time.Time
+	burstEnd time.Time
 	// the previous process ended while running within its first seconds
 	// (memoryReportPrevious.QuickDeath)
 	repeatStart bool
@@ -204,12 +285,28 @@ type startupTrace struct {
 	done chan struct{}
 }
 
+// A burst event came at burstTime.
+func (self *startupTrace) noteBurst(burstTime time.Time) {
+	self.burstEnd = burstTime.Add(self.settings.BurstWindow)
+	if end := burstTime.Add(self.settings.Window); self.end.Before(end) {
+		self.end = end
+	}
+}
+
+// The time from a sample at now to the next.
+func (self *startupTrace) interval(now time.Time) time.Duration {
+	if 0 < self.settings.BurstInterval && now.Before(self.burstEnd) {
+		return self.settings.BurstInterval
+	}
+	return self.settings.Interval
+}
+
 // One sample at now, with the host event that came since the last, "" for
 // none. Writes a line while the trace is in its window and under its bound,
 // and asks for the census once.
 func (self *startupTrace) step(now time.Time, sample *startupTraceSample, hostEvent string) startupTraceStep {
 	elapsed := now.Sub(self.start)
-	if self.settings.Window <= elapsed || self.settings.MaxLineCount <= self.lineCount {
+	if !now.Before(self.end) || self.settings.MaxLineCount <= self.lineCount {
 		step := startupTraceStep{done: true}
 		if self.repeatStart && !self.censusTaken {
 			// a repeat start's census is unconditional: the window ends
@@ -225,7 +322,7 @@ func (self *startupTrace) step(now time.Time, sample *startupTraceSample, hostEv
 	}
 	self.lineCount += 1
 	step := startupTraceStep{
-		line: startupTraceLine(self.lineCount, elapsed, self.trigger, hostEvent, sample),
+		line: startupTraceLine(self.sequence, self.lineCount, elapsed, self.trigger, hostEvent, sample),
 	}
 	if !self.censusTaken {
 		margin := self.settings.CensusMarginByteCount
@@ -242,51 +339,104 @@ func (self *startupTrace) step(now time.Time, sample *startupTraceSample, hostEv
 	return step
 }
 
-// The [memory] line of one sample. Sizes in KiB.
-func startupTraceLine(sequence int, elapsed time.Duration, trigger string, hostEvent string, sample *startupTraceSample) string {
+// The [memory] line of one sample of a trace.
+func startupTraceLine(traceSequence int, sequence int, elapsed time.Duration, trigger string, hostEvent string, sample *startupTraceSample) string {
 	var builder strings.Builder
-	builder.Grow(384)
+	builder.Grow(startupTraceLineGrowByteCount)
 	fmt.Fprintf(
 		&builder,
-		"[memory] event=startup-trace n=%d t_ms=%d trigger=%s go_total_kib=%d heap_objects_kib=%d stacks_kib=%d goroutines=%d phys_kib=%d",
+		"[memory] event=startup-trace trace=%d n=%d t_ms=%d trigger=%s",
+		traceSequence,
 		sequence,
 		elapsed.Milliseconds(),
 		trigger,
-		startupTraceKib(sample.goTotalByteCount),
-		startupTraceKib(sample.heapObjectByteCount),
-		startupTraceKib(sample.stackByteCount),
-		sample.goroutineCount,
-		startupTraceKib(sample.physByteCount),
 	)
-	if device := &sample.device; device.known {
-		fmt.Fprintf(
-			&builder,
-			" ledger_kib=%d dns_kib=%d root_kib=%d dial_kib=%d carrier_kib=%d carriers=%d h1_live=%d h1_pending=%d exits=%d flows=%d flows_opened=%d dns_questions=%d dns_doh=%d app_rpc=%d app_rpc_accepted=%d brake=%s",
-			startupTraceKib(device.ledgerByteCount),
-			startupTraceKib(device.dnsByteCount),
-			startupTraceKib(device.rootByteCount),
-			startupTraceKib(device.dialByteCount),
-			startupTraceKib(device.carrierByteCount),
-			device.carrierCount,
-			device.h1LiveCount,
-			device.h1PendingCount,
-			device.exitCount,
-			device.flowCount,
-			device.flowOpenedCount,
-			device.dnsQuestionCount,
-			device.dnsDohCount,
-			device.appRpcCount,
-			device.appRpcAcceptedCount,
-			device.brake,
-		)
-	} else {
-		builder.WriteString(" device=none")
-	}
-	fmt.Fprintf(&builder, " gc=%d", sample.gcCycleCount)
+	writeStartupTraceSample(&builder, sample)
 	if hostEvent != "" {
 		fmt.Fprintf(&builder, " host_event=%s", hostEvent)
 	}
 	return builder.String()
+}
+
+// The [memory] line of a host event, elapsed after the process's start.
+func startupMarkLine(hostEvent string, elapsed time.Duration, sample *startupTraceSample) string {
+	var builder strings.Builder
+	builder.Grow(startupTraceLineGrowByteCount)
+	fmt.Fprintf(&builder, "[memory] event=startup-mark host_event=%s process_ms=%d", hostEvent, elapsed.Milliseconds())
+	writeStartupTraceSample(&builder, sample)
+	return builder.String()
+}
+
+// The [memory] line that ends a trace: after it the process is not in one.
+func startupTraceEndLine(traceSequence int, lineCount int, elapsed time.Duration, reason string) string {
+	return fmt.Sprintf(
+		"[memory] event=startup-trace-end trace=%d lines=%d t_ms=%d reason=%s",
+		traceSequence, lineCount, elapsed.Milliseconds(), reason,
+	)
+}
+
+// Room for a line with every field, so it is built in one allocation.
+const startupTraceLineGrowByteCount = 896
+
+// A sample's fields. Sizes in KiB.
+func writeStartupTraceSample(builder *strings.Builder, sample *startupTraceSample) {
+	device := &sample.device
+	stage := "no-device"
+	switch {
+	case 0 < device.exitCount:
+		stage = "exits"
+	case 0 < device.carrierCount:
+		stage = "carrier"
+	case device.known:
+		stage = "device"
+	}
+	fmt.Fprintf(
+		builder,
+		" stage=%s phys_kib=%d go_total_kib=%d heap_objects_kib=%d heap_free_kib=%d heap_unused_kib=%d stacks_kib=%d goroutines=%d stack_start_kib=%d mspan_kib=%d mcache_kib=%d gc_meta_kib=%d other_kib=%d threads=%d ms=%d heap_live_kib=%d heap_goal_kib=%d allocated_kib=%d gc=%d",
+		stage,
+		startupTraceKib(sample.physByteCount),
+		startupTraceKib(sample.goTotalByteCount),
+		startupTraceKib(sample.heapObjectByteCount),
+		startupTraceKib(sample.heapFreeByteCount),
+		startupTraceKib(sample.heapUnusedByteCount),
+		startupTraceKib(sample.stackByteCount),
+		sample.goroutineCount,
+		startupTraceKib(sample.stackStartByteCount),
+		startupTraceKib(sample.mspanByteCount),
+		startupTraceKib(sample.mcacheByteCount),
+		startupTraceKib(sample.gcMetaByteCount),
+		startupTraceKib(sample.otherByteCount),
+		sample.threadCount,
+		sample.mCount,
+		startupTraceKib(sample.heapLiveByteCount),
+		startupTraceKib(sample.heapGoalByteCount),
+		startupTraceKib(sample.allocatedByteCount),
+		sample.gcCycleCount,
+	)
+	if !device.known {
+		builder.WriteString(" device=none")
+		return
+	}
+	fmt.Fprintf(
+		builder,
+		" ledger_kib=%d dns_kib=%d root_kib=%d dial_kib=%d carrier_kib=%d carriers=%d h1_live=%d h1_pending=%d exits=%d flows=%d flows_opened=%d dns_questions=%d dns_doh=%d app_rpc=%d app_rpc_accepted=%d brake=%s",
+		startupTraceKib(device.ledgerByteCount),
+		startupTraceKib(device.dnsByteCount),
+		startupTraceKib(device.rootByteCount),
+		startupTraceKib(device.dialByteCount),
+		startupTraceKib(device.carrierByteCount),
+		device.carrierCount,
+		device.h1LiveCount,
+		device.h1PendingCount,
+		device.exitCount,
+		device.flowCount,
+		device.flowOpenedCount,
+		device.dnsQuestionCount,
+		device.dnsDohCount,
+		device.appRpcCount,
+		device.appRpcAcceptedCount,
+		device.brake,
+	)
 }
 
 // A byte count in KiB, rounded up; -1 stays -1.
@@ -298,15 +448,18 @@ func startupTraceKib(byteCount int64) int64 {
 }
 
 // Reads the runtime's part of a sample from runtime/metrics, into an array
-// read again each sample: no stop of the world and no allocation. Its run's
-// own.
+// read again each sample: no stop of the world and no allocation. Safe for
+// concurrent use: a trace and a mark may read at once.
 type startupTraceRuntimeReader struct {
-	samples [8]metrics.Sample
+	stateLock sync.Mutex
+	samples   [22]metrics.Sample
 }
 
 func (self *startupTraceRuntimeReader) read(sample *startupTraceSample) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
 	if self.samples[0].Name == "" {
-		self.samples = [8]metrics.Sample{
+		self.samples = [22]metrics.Sample{
 			{Name: "/memory/classes/total:bytes"},
 			{Name: "/memory/classes/heap/released:bytes"},
 			{Name: "/memory/classes/heap/objects:bytes"},
@@ -315,16 +468,52 @@ func (self *startupTraceRuntimeReader) read(sample *startupTraceSample) {
 			{Name: "/sched/goroutines:goroutines"},
 			{Name: "/gc/gomemlimit:bytes"},
 			{Name: "/gc/cycles/total:gc-cycles"},
+			{Name: "/memory/classes/heap/free:bytes"},
+			{Name: "/memory/classes/heap/unused:bytes"},
+			{Name: "/memory/classes/metadata/mspan/inuse:bytes"},
+			{Name: "/memory/classes/metadata/mspan/free:bytes"},
+			{Name: "/memory/classes/metadata/mcache/inuse:bytes"},
+			{Name: "/memory/classes/metadata/mcache/free:bytes"},
+			{Name: "/memory/classes/metadata/other:bytes"},
+			{Name: "/memory/classes/other:bytes"},
+			{Name: "/memory/classes/profiling/buckets:bytes"},
+			{Name: "/gc/heap/live:bytes"},
+			{Name: "/gc/heap/goal:bytes"},
+			{Name: "/gc/heap/allocs:bytes"},
+			{Name: "/sched/threads/total:threads"},
+			{Name: "/gc/stack/starting-size:bytes"},
 		}
 	}
 	metrics.Read(self.samples[:])
+	// the sum of the samples from first to last
+	value := func(first int, last int) int64 {
+		var sum int64
+		for i := first; i <= last; i += 1 {
+			sum += mobileMetricInt64(&self.samples[i])
+		}
+		return sum
+	}
 	// the total less the heap released, as MemoryStats.TotalRuntimeByteCount
-	sample.goTotalByteCount = max(0, mobileMetricInt64(&self.samples[0])-mobileMetricInt64(&self.samples[1]))
-	sample.heapObjectByteCount = mobileMetricInt64(&self.samples[2])
-	sample.stackByteCount = mobileMetricInt64(&self.samples[3]) + mobileMetricInt64(&self.samples[4])
-	sample.goroutineCount = mobileMetricInt64(&self.samples[5])
-	sample.goLimitByteCount = mobileMetricInt64(&self.samples[6])
-	sample.gcCycleCount = mobileMetricInt64(&self.samples[7])
+	sample.goTotalByteCount = max(0, value(0, 0)-value(1, 1))
+	sample.heapObjectByteCount = value(2, 2)
+	sample.stackByteCount = value(3, 4)
+	sample.goroutineCount = value(5, 5)
+	sample.goLimitByteCount = value(6, 6)
+	sample.gcCycleCount = value(7, 7)
+	sample.heapFreeByteCount = value(8, 8)
+	sample.heapUnusedByteCount = value(9, 9)
+	sample.mspanByteCount = value(10, 11)
+	sample.mcacheByteCount = value(12, 13)
+	sample.gcMetaByteCount = value(14, 14)
+	sample.otherByteCount = value(15, 16)
+	sample.heapLiveByteCount = value(17, 17)
+	sample.heapGoalByteCount = value(18, 18)
+	sample.allocatedByteCount = value(19, 19)
+	sample.threadCount = value(20, 20)
+	sample.stackStartByteCount = value(21, 21)
+	// with no records to fill it only counts the runtime's Ms
+	mCount, _ := runtime.ThreadCreateProfile(nil)
+	sample.mCount = int64(mCount)
 }
 
 // The process's traces: which runs, which device they read, and the host's
@@ -349,6 +538,9 @@ type startupTracer struct {
 
 	host atomic.Pointer[startupTraceHost]
 
+	// the process's trace file
+	file *startupTraceFile
+
 	stateLock sync.Mutex
 	// the newest device, held weakly: a closed device is never kept
 	device     weak.Pointer[DeviceLocal]
@@ -358,6 +550,10 @@ type startupTracer struct {
 	repeatStart bool
 	// the newest host event since the last sample
 	hostEvent string
+	// a burst event since the last sample, when it came
+	burstTime time.Time
+	// a stop event came: the running trace ends
+	stopped bool
 }
 
 func newStartupTracer(settings *startupTraceSettings) *startupTracer {
@@ -375,6 +571,12 @@ func newStartupTracer(settings *startupTraceSettings) *startupTracer {
 	}
 	tracer.census = func(reason string, elapsed time.Duration, sample *startupTraceSample) []string {
 		return startupTraceCensus(settings, reason, elapsed, sample)
+	}
+	tracer.file = &startupTraceFile{
+		maxByteCount:  settings.FileMaxByteCount,
+		tailByteCount: settings.FileTailByteCount,
+		dir:           GetLogDir,
+		now:           func() time.Time { return tracer.now() },
 	}
 	tracer.glogFlush = &startupGlogFlush{
 		interval: settings.GlogFlushInterval,
@@ -397,11 +599,26 @@ func processStartupTracer() *startupTracer {
 	return processStartupTracerValue.Load()
 }
 
-// Writes line to glog and to the host's log.
+// Writes line to the trace file first, where a kill cannot take it, then to
+// glog and to the host's log.
 func (self *startupTracer) emit(line string) {
+	self.emitFile(line)
+	self.emitLog(line)
+}
+
+// Writes line to glog and to the host's log.
+func (self *startupTracer) emitLog(line string) {
 	self.logGlog(line)
 	if host := self.host.Load(); host != nil && host.log != nil {
 		host.log(line)
+	}
+}
+
+// Writes line to the trace file (startup_trace_file.go).
+func (self *startupTracer) emitFile(line string) {
+	if err := self.file.write(line); err != nil {
+		// the error's text names a path
+		self.logGlog("[memory]the startup trace file is not written: " + memoryReportErrorText(err))
 	}
 }
 
@@ -421,19 +638,59 @@ func (self *startupTracer) startGlogFlush() {
 	self.glogFlush.extend(startupTraceProcessStart.Add(self.settings.GlogFlushWindow))
 }
 
-// A host event (RecordExtensionMemorySample): a start event starts a trace,
+// A host event (RecordExtensionMemorySample), on its caller's goroutine: a
+// marked event writes its line, a start event starts a trace, a burst event
+// starts one or moves the running one into its burst, a stop event ends it,
 // and a running trace's next line carries the event's name.
 func (self *startupTracer) noteHostEvent(event string) {
 	event = memoryReportEventName(event)
-	func() {
+	now := self.now()
+	burst := slices.Contains(self.settings.BurstEventNames, event)
+	running := func() bool {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		if self.trace != nil {
-			self.hostEvent = event
+		if self.trace == nil {
+			return false
 		}
+		self.hostEvent = event
+		if burst {
+			self.burstTime = now
+		}
+		if slices.Contains(self.settings.StopEventNames, event) {
+			self.stopped = true
+		}
+		return true
 	}()
-	if slices.Contains(self.settings.StartEventNames, event) {
+	if slices.Contains(self.settings.MarkEventNames, event) {
+		var sample startupTraceSample
+		self.readSample(&sample)
+		self.emitFile(startupMarkLine(event, now.Sub(startupTraceProcessStart), &sample))
+	}
+	if burst && running {
+		self.glogFlush.extend(now.Add(self.settings.Window + self.settings.GlogFlushInterval))
+	}
+	if burst || slices.Contains(self.settings.StartEventNames, event) {
 		self.start(event)
+	}
+}
+
+// Reads one sample now: the runtime, the host's footprint right after it, and
+// the newest device.
+func (self *startupTracer) readSample(sample *startupTraceSample) {
+	self.readRuntime(sample)
+	sample.physByteCount = self.footprint()
+	if 0 < sample.physByteCount {
+		// the memory report's peaks see the trace's samples
+		noteExtensionMemoryReportFootprint(sample.physByteCount)
+	}
+	device := func() *DeviceLocal {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		return self.device.Value()
+	}()
+	sample.device = startupTraceDeviceSample{}
+	if device != nil {
+		self.readDevice(device, &sample.device)
 	}
 }
 
@@ -480,13 +737,20 @@ func (self *startupTracer) start(trigger string) *startupTrace {
 		self.traceCount += 1
 		trace := &startupTrace{
 			settings:    self.settings,
+			sequence:    self.traceCount,
 			trigger:     trigger,
 			start:       now,
+			end:         now.Add(self.settings.Window),
 			repeatStart: self.repeatStart,
 			done:        make(chan struct{}),
 		}
+		if slices.Contains(self.settings.BurstEventNames, trigger) {
+			trace.noteBurst(now)
+		}
 		self.repeatStart = false
 		self.hostEvent = ""
+		self.burstTime = time.Time{}
+		self.stopped = false
 		self.trace = trace
 		return trace
 	}()
@@ -502,7 +766,8 @@ func (self *startupTracer) start(trigger string) *startupTrace {
 	return trace
 }
 
-// Samples the trace until it is done.
+// Samples the trace until it is done. Its end line is the last it writes to
+// the trace file: a process whose file has none ended inside the trace.
 func (self *startupTracer) run(trace *startupTrace) {
 	defer func() {
 		self.stateLock.Lock()
@@ -512,42 +777,55 @@ func (self *startupTracer) run(trace *startupTrace) {
 		self.stateLock.Unlock()
 		close(trace.done)
 	}()
+	// the census's flush, which syncs glog's files to the disk
+	var flushes sync.WaitGroup
+	defer flushes.Wait()
 	var sample startupTraceSample
 	for {
 		now := self.now()
-		device, hostEvent := func() (*DeviceLocal, string) {
+		hostEvent, burstTime, stopped := func() (string, time.Time, bool) {
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()
-			hostEvent := self.hostEvent
+			hostEvent, burstTime := self.hostEvent, self.burstTime
 			self.hostEvent = ""
-			return self.device.Value(), hostEvent
+			self.burstTime = time.Time{}
+			return hostEvent, burstTime, self.stopped
 		}()
-		self.readRuntime(&sample)
-		sample.physByteCount = self.footprint()
-		if 0 < sample.physByteCount {
-			// the memory report's peaks see the trace's samples
-			noteExtensionMemoryReportFootprint(sample.physByteCount)
+		if !burstTime.IsZero() {
+			trace.noteBurst(burstTime)
 		}
-		sample.device = startupTraceDeviceSample{}
-		if device != nil {
-			self.readDevice(device, &sample.device)
+		if stopped {
+			self.emitFile(startupTraceEndLine(trace.sequence, trace.lineCount, now.Sub(trace.start), "stop"))
+			return
 		}
+		self.readSample(&sample)
 
 		step := trace.step(now, &sample, hostEvent)
 		if step.line != "" {
 			self.emit(step.line)
 		}
 		if step.census != "" {
-			for _, line := range self.census(step.census, now.Sub(trace.start), &sample) {
-				self.emit(line)
+			for i, line := range self.census(step.census, now.Sub(trace.start), &sample) {
+				if i == 0 {
+					// the totals; the groups after it are function names
+					self.emitFile(line)
+				}
+				self.emitLog(line)
 			}
-			// the census is what a process killed next would lose
-			self.flushGlog()
+			// the census's groups are what a process killed next would lose.
+			// Not waited for: the disk may take longer than a sample, and the
+			// census comes as the burst does
+			flushes.Add(1)
+			go connect.HandleError(func() {
+				defer flushes.Done()
+				self.flushGlog()
+			})
 		}
 		if step.done {
+			self.emitFile(startupTraceEndLine(trace.sequence, trace.lineCount, now.Sub(trace.start), "window"))
 			return
 		}
-		self.sleep(self.settings.Interval)
+		self.sleep(trace.interval(now))
 	}
 }
 

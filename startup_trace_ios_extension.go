@@ -9,8 +9,10 @@ package sdk
 // reads and which outlives a process killed before glog writes its files.
 type ExtensionStartupTraceHost interface {
 	// TASK_VM_INFO phys_footprint now, -1 when unavailable. Called from the
-	// trace's goroutine every 50 ms during a trace: it must be cheap, and must
-	// not call back into the sdk.
+	// trace's goroutine during a trace, every 50 ms and every 20 ms in the 2 s
+	// after tunnel-started, and from inside the host's own
+	// RecordExtensionMemorySample calls: it must be cheap, take no lock held
+	// across one, and not call back into the sdk.
 	PhysicalFootprintByteCount() int64
 	// One [memory] line of the trace (event=startup-trace, startup-census,
 	// startup-census-groups, repeat-start) for the host's own log, at a level
