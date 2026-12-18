@@ -32,3 +32,9 @@ func (self *SidecarRemoteHarnesses) Manage(harness string) error {
 		return ErrSidecarComputeNotBuilt
 	})
 }
+
+// An HTTP-only caller has no enrolled device observations to publish.
+func (self *SidecarRemoteHarnesses) AddListenerForMember(expectedMemberId string, listener SidecarRemoteHarnessesListener) Sub {
+	sub, _ := traceWithReturn(func() Sub { return newSub(func() {}) })
+	return sub
+}
