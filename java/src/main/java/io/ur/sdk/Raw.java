@@ -256,6 +256,7 @@ public interface Raw extends Library {
   interface urnet_sidecar_forward_key_store_get_secret_cb extends Callback { Pointer invoke(Pointer a0, String a1); }
   interface urnet_sidecar_forward_key_store_put_secret_cb extends Callback { long invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_harness_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_sidecar_harness_runs_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_harness_work_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_harness_work_release_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_history_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
@@ -1990,6 +1991,7 @@ public interface Raw extends Library {
   long urnet_sidecar_get_sockets(long a0);
   Pointer urnet_sidecar_get_state(long a0);
   Pointer urnet_sidecar_get_state_reason(long a0);
+  long urnet_sidecar_get_harness_runs(long a0);
   long urnet_sidecar_listeners(long a0);
   long urnet_sidecar_models(long a0);
   Pointer urnet_sidecar_network_disclosures(long a0, PointerByReference a1);
@@ -2128,6 +2130,13 @@ public interface Raw extends Library {
   byte urnet_sidecar_harness_set_model(long a0, String a1, String a2, PointerByReference a3);
   byte urnet_sidecar_harness_steer(long a0, String a1, String a2, PointerByReference a3);
   long urnet_sidecar_harness_work(long a0, String a1, String a2, PointerByReference a3);
+  long urnet_sidecar_harness_runs_add_listener(long a0, urnet_sidecar_harness_runs_cb a1, Pointer a2);
+  byte urnet_sidecar_harness_runs_answer(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_harness_runs_list(long a0, PointerByReference a1);
+  Pointer urnet_sidecar_harness_runs_offers(long a0, PointerByReference a1);
+  Pointer urnet_sidecar_harness_runs_start(long a0, String a1, PointerByReference a2);
+  byte urnet_sidecar_harness_runs_steer(long a0, String a1, PointerByReference a2);
+  byte urnet_sidecar_harness_runs_stop(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_harness_work_earlier_goals(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_harness_work_items(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_harness_work_state(long a0, PointerByReference a1);

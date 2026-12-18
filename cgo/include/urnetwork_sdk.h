@@ -1931,6 +1931,8 @@ typedef char* (*urnet_sidecar_forward_key_store_get_secret_cb)(void* user_data, 
 typedef int64_t (*urnet_sidecar_forward_key_store_put_secret_cb)(void* user_data, const char* name, const char* value_base64);
 /* SidecarHarnessListener */
 typedef void (*urnet_sidecar_harness_cb)(void* user_data, const char* event_json);
+/* SidecarHarnessRunsListener */
+typedef void (*urnet_sidecar_harness_runs_cb)(void* user_data);
 /* SidecarHarnessWorkListener */
 typedef void (*urnet_sidecar_harness_work_cb)(void* user_data, const char* state_json);
 typedef void (*urnet_sidecar_harness_work_release_cb)(void* user_data);
@@ -3982,6 +3984,7 @@ char* urnet_sidecar_get_sidecar_id(uint64_t self);
 uint64_t urnet_sidecar_get_sockets(uint64_t self);
 char* urnet_sidecar_get_state(uint64_t self);
 char* urnet_sidecar_get_state_reason(uint64_t self);
+uint64_t urnet_sidecar_get_harness_runs(uint64_t self);
 uint64_t urnet_sidecar_listeners(uint64_t self);
 uint64_t urnet_sidecar_models(uint64_t self);
 char* urnet_sidecar_network_disclosures(uint64_t self, char** out_error);
@@ -4162,6 +4165,16 @@ void urnet_sidecar_harness_set_foreground(uint64_t self, bool foreground);
 bool urnet_sidecar_harness_set_model(uint64_t self, const char* agent_id, const char* model, char** out_error);
 bool urnet_sidecar_harness_steer(uint64_t self, const char* agent_id, const char* text, char** out_error);
 uint64_t urnet_sidecar_harness_work(uint64_t self, const char* agent_id, const char* run_id, char** out_error);
+
+/* ----- SidecarHarnessRuns ----- */
+
+uint64_t urnet_sidecar_harness_runs_add_listener(uint64_t self, urnet_sidecar_harness_runs_cb listener_harness_runs_changed, void* listener_user_data);
+bool urnet_sidecar_harness_runs_answer(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_harness_runs_list(uint64_t self, char** out_error);
+char* urnet_sidecar_harness_runs_offers(uint64_t self, char** out_error);
+char* urnet_sidecar_harness_runs_start(uint64_t self, const char* request_json, char** out_error);
+bool urnet_sidecar_harness_runs_steer(uint64_t self, const char* request_json, char** out_error);
+bool urnet_sidecar_harness_runs_stop(uint64_t self, const char* run, char** out_error);
 
 /* ----- SidecarHarnessWork ----- */
 

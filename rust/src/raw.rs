@@ -254,6 +254,7 @@ pub type urnet_sidecar_forward_key_store_delete_secret_cb = Option<unsafe extern
 pub type urnet_sidecar_forward_key_store_get_secret_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_char>;
 pub type urnet_sidecar_forward_key_store_put_secret_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> i64>;
 pub type urnet_sidecar_harness_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
+pub type urnet_sidecar_harness_runs_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_harness_work_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_sidecar_harness_work_release_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_history_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
@@ -1990,6 +1991,7 @@ pub struct Raw {
     pub urnet_sidecar_get_sockets: unsafe extern "C" fn(u64) -> u64,
     pub urnet_sidecar_get_state: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_sidecar_get_state_reason: unsafe extern "C" fn(u64) -> *mut c_char,
+    pub urnet_sidecar_get_harness_runs: unsafe extern "C" fn(u64) -> u64,
     pub urnet_sidecar_listeners: unsafe extern "C" fn(u64) -> u64,
     pub urnet_sidecar_models: unsafe extern "C" fn(u64) -> u64,
     pub urnet_sidecar_network_disclosures: unsafe extern "C" fn(u64, *mut *mut c_char) -> *mut c_char,
@@ -2128,6 +2130,13 @@ pub struct Raw {
     pub urnet_sidecar_harness_set_model: unsafe extern "C" fn(u64, *const c_char, *const c_char, *mut *mut c_char) -> bool,
     pub urnet_sidecar_harness_steer: unsafe extern "C" fn(u64, *const c_char, *const c_char, *mut *mut c_char) -> bool,
     pub urnet_sidecar_harness_work: unsafe extern "C" fn(u64, *const c_char, *const c_char, *mut *mut c_char) -> u64,
+    pub urnet_sidecar_harness_runs_add_listener: unsafe extern "C" fn(u64, urnet_sidecar_harness_runs_cb, *mut c_void) -> u64,
+    pub urnet_sidecar_harness_runs_answer: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
+    pub urnet_sidecar_harness_runs_list: unsafe extern "C" fn(u64, *mut *mut c_char) -> *mut c_char,
+    pub urnet_sidecar_harness_runs_offers: unsafe extern "C" fn(u64, *mut *mut c_char) -> *mut c_char,
+    pub urnet_sidecar_harness_runs_start: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
+    pub urnet_sidecar_harness_runs_steer: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
+    pub urnet_sidecar_harness_runs_stop: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
     pub urnet_sidecar_harness_work_earlier_goals: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_harness_work_items: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_harness_work_state: unsafe extern "C" fn(u64, *mut *mut c_char) -> *mut c_char,
@@ -4475,6 +4484,7 @@ impl Raw {
             urnet_sidecar_get_sockets: unsafe { *library.get(b"urnet_sidecar_get_sockets\0")? },
             urnet_sidecar_get_state: unsafe { *library.get(b"urnet_sidecar_get_state\0")? },
             urnet_sidecar_get_state_reason: unsafe { *library.get(b"urnet_sidecar_get_state_reason\0")? },
+            urnet_sidecar_get_harness_runs: unsafe { *library.get(b"urnet_sidecar_get_harness_runs\0")? },
             urnet_sidecar_listeners: unsafe { *library.get(b"urnet_sidecar_listeners\0")? },
             urnet_sidecar_models: unsafe { *library.get(b"urnet_sidecar_models\0")? },
             urnet_sidecar_network_disclosures: unsafe { *library.get(b"urnet_sidecar_network_disclosures\0")? },
@@ -4613,6 +4623,13 @@ impl Raw {
             urnet_sidecar_harness_set_model: unsafe { *library.get(b"urnet_sidecar_harness_set_model\0")? },
             urnet_sidecar_harness_steer: unsafe { *library.get(b"urnet_sidecar_harness_steer\0")? },
             urnet_sidecar_harness_work: unsafe { *library.get(b"urnet_sidecar_harness_work\0")? },
+            urnet_sidecar_harness_runs_add_listener: unsafe { *library.get(b"urnet_sidecar_harness_runs_add_listener\0")? },
+            urnet_sidecar_harness_runs_answer: unsafe { *library.get(b"urnet_sidecar_harness_runs_answer\0")? },
+            urnet_sidecar_harness_runs_list: unsafe { *library.get(b"urnet_sidecar_harness_runs_list\0")? },
+            urnet_sidecar_harness_runs_offers: unsafe { *library.get(b"urnet_sidecar_harness_runs_offers\0")? },
+            urnet_sidecar_harness_runs_start: unsafe { *library.get(b"urnet_sidecar_harness_runs_start\0")? },
+            urnet_sidecar_harness_runs_steer: unsafe { *library.get(b"urnet_sidecar_harness_runs_steer\0")? },
+            urnet_sidecar_harness_runs_stop: unsafe { *library.get(b"urnet_sidecar_harness_runs_stop\0")? },
             urnet_sidecar_harness_work_earlier_goals: unsafe { *library.get(b"urnet_sidecar_harness_work_earlier_goals\0")? },
             urnet_sidecar_harness_work_items: unsafe { *library.get(b"urnet_sidecar_harness_work_items\0")? },
             urnet_sidecar_harness_work_state: unsafe { *library.get(b"urnet_sidecar_harness_work_state\0")? },

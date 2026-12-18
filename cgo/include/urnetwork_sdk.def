@@ -2038,6 +2038,7 @@ EXPORTS
 	urnet_sidecar_get_discovery
 	urnet_sidecar_get_enrollment
 	urnet_sidecar_get_evs
+	urnet_sidecar_get_harness_runs
 	urnet_sidecar_get_mail
 	urnet_sidecar_get_paused
 	urnet_sidecar_get_search
@@ -2061,6 +2062,13 @@ EXPORTS
 	urnet_sidecar_harness_prune_plan
 	urnet_sidecar_harness_respond_ui
 	urnet_sidecar_harness_runs
+	urnet_sidecar_harness_runs_add_listener
+	urnet_sidecar_harness_runs_answer
+	urnet_sidecar_harness_runs_list
+	urnet_sidecar_harness_runs_offers
+	urnet_sidecar_harness_runs_start
+	urnet_sidecar_harness_runs_steer
+	urnet_sidecar_harness_runs_stop
 	urnet_sidecar_harness_search_runs_for_member
 	urnet_sidecar_harness_set_auto_expire
 	urnet_sidecar_harness_set_foreground

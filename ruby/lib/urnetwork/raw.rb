@@ -255,6 +255,7 @@ module URnetwork
       callback :urnet_sidecar_forward_key_store_get_secret_cb, [:pointer, :string], :pointer
       callback :urnet_sidecar_forward_key_store_put_secret_cb, [:pointer, :string, :string], :int64
       callback :urnet_sidecar_harness_cb, [:pointer, :string], :void
+      callback :urnet_sidecar_harness_runs_cb, [:pointer], :void
       callback :urnet_sidecar_harness_work_cb, [:pointer, :string], :void
       callback :urnet_sidecar_harness_work_release_cb, [:pointer], :void
       callback :urnet_sidecar_history_cb, [:pointer, :string, :string], :void
@@ -1989,6 +1990,7 @@ module URnetwork
       attach_function :urnet_sidecar_get_sockets, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_get_state, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_get_state_reason, [:uint64], :pointer, blocking: true
+      attach_function :urnet_sidecar_get_harness_runs, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_listeners, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_models, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_network_disclosures, [:uint64, :pointer], :pointer, blocking: true
@@ -2127,6 +2129,13 @@ module URnetwork
       attach_function :urnet_sidecar_harness_set_model, [:uint64, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_harness_steer, [:uint64, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_harness_work, [:uint64, :string, :string, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_harness_runs_add_listener, [:uint64, :urnet_sidecar_harness_runs_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_harness_runs_answer, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_harness_runs_list, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_harness_runs_offers, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_harness_runs_start, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_harness_runs_steer, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_harness_runs_stop, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_harness_work_earlier_goals, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_work_items, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_work_state, [:uint64, :pointer], :pointer, blocking: true

@@ -1574,6 +1574,7 @@ class SidecarEnclaves;
 class SidecarEvs;
 class SidecarFiles;
 class SidecarHarness;
+class SidecarHarnessRuns;
 class SidecarHarnessWork;
 class SidecarListeners;
 class SidecarMail;
@@ -36961,6 +36962,7 @@ struct SidecarForwardKeyStore {
 	std::function<int64_t(std::string name, std::string value_base64)> put_secret;
 };
 using SidecarHarnessListener = std::function<void(std::string event_json)>;
+using SidecarHarnessRunsListener = std::function<void()>;
 using SidecarHarnessWorkListener = std::function<void(std::string state_json)>;
 using SidecarHistoryCallback = std::function<void(std::optional<SidecarHistory> result, std::optional<std::string> err_param)>;
 struct SidecarKeyStore {
@@ -39223,6 +39225,7 @@ public:
 	SidecarSockets getSockets() const;
 	std::string getState() const;
 	std::string getStateReason() const;
+	SidecarHarnessRuns harnessRuns() const;
 	SidecarListeners listeners() const;
 	SidecarModels models() const;
 	std::optional<SidecarNetworkDisclosureList> networkDisclosures() const;
@@ -39445,6 +39448,19 @@ public:
 	void setModel(const std::string& agent_id, const std::string& model) const;
 	void steer(const std::string& agent_id, const std::string& text) const;
 	SidecarHarnessWork work(const std::string& agent_id, const std::string& run_id) const;
+};
+
+class SidecarHarnessRuns final : public detail::Handle {
+public:
+	SidecarHarnessRuns() = default;
+	explicit SidecarHarnessRuns(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(SidecarHarnessRunsListener listener) const;
+	void answer(const std::string& request_json) const;
+	std::string list() const;
+	std::string offers() const;
+	std::string start(const std::string& request_json) const;
+	void steer(const std::string& request_json) const;
+	void stop(const std::string& run) const;
 };
 
 class SidecarHarnessWork final : public detail::Handle {
@@ -46919,6 +46935,26 @@ inline void oneshot_sidecar_harness(void* user_data, const char* event_json) {
 	auto* f = static_cast<SidecarHarnessListener*>(user_data);
 	try {
 		(*f)(std::string(event_json ? event_json : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_sidecar_harness_runs(void* user_data) {
+	auto* f = static_cast<SidecarHarnessRunsListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_harness_runs(void* user_data) {
+	auto* f = static_cast<SidecarHarnessRunsListener*>(user_data);
+	try {
+		(*f)();
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -60026,6 +60062,10 @@ inline std::string Sidecar::getStateReason() const {
 	char* r_c = urnet_sidecar_get_state_reason(handle());
 	return detail::takeString(r_c);
 }
+inline SidecarHarnessRuns Sidecar::harnessRuns() const {
+	SidecarHarnessRuns r(urnet_sidecar_get_harness_runs(handle()));
+	return r;
+}
 inline SidecarListeners Sidecar::listeners() const {
 	SidecarListeners r(urnet_sidecar_listeners(handle()));
 	return r;
@@ -61059,6 +61099,71 @@ inline SidecarHarnessWork SidecarHarness::work(const std::string& agent_id, cons
 		detail::throwError(err_c);
 	}
 	return r;
+}
+inline Sub SidecarHarnessRuns::addListener(SidecarHarnessRunsListener listener) const {
+	std::shared_ptr<SidecarHarnessRunsListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarHarnessRunsListener>(std::move(listener));
+	}
+	Sub r(urnet_sidecar_harness_runs_add_listener(handle(), listener_fn ? &detail::retained_sidecar_harness_runs : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void SidecarHarnessRuns::answer(const std::string& request_json) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_harness_runs_answer(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_harness_runs_answer failed");
+	}
+}
+inline std::string SidecarHarnessRuns::list() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_runs_list(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarHarnessRuns::offers() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_runs_offers(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarHarnessRuns::start(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_runs_start(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline void SidecarHarnessRuns::steer(const std::string& request_json) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_harness_runs_steer(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_harness_runs_steer failed");
+	}
+}
+inline void SidecarHarnessRuns::stop(const std::string& run) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_harness_runs_stop(handle(), run.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_harness_runs_stop failed");
+	}
 }
 inline std::string SidecarHarnessWork::earlierGoals(const std::string& before) const {
 	char* err_c = nullptr;

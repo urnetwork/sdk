@@ -1779,6 +1779,13 @@ void urnet_invoke_sidecar_harness(urnet_sidecar_harness_cb cb, void* user_data, 
 	cb(user_data, event_json);
 }
 
+void urnet_invoke_sidecar_harness_runs(urnet_sidecar_harness_runs_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_sidecar_history(urnet_sidecar_history_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	if (cb == 0) {
 		return;
