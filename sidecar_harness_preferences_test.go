@@ -1,0 +1,97 @@
+//go:build !ios_extension && !js
+
+// Settings can be used before a bot screen opens. No foreground host
+// may be created or displaced by any of these calls.
+package sdk
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// A settings editor shares the original lifetime and vault. Confirming
+// one preference can never submit another field or launch work.
+func TestSidecarHarnessPreferences(t *testing.T) {
+	vault := sidecar.NewId()
+	daemon := newTestComputeDaemon(map[string]any{
+		"harness.instructions.show": &sidecar.HarnessInstructions{Text: "brief", VaultId: vault, MaxByteCount: 8192},
+		"harness.instructions.set":  map[string]bool{},
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	core := &Sidecar{ctx: ctx, remote: daemon}
+	view := core.HarnessPreferences()
+	if view == nil || core.HarnessPreferences() != view || core.foregroundHarness != nil {
+		t.Fatal("opening settings created a foreground host or changed the view")
+	}
+	raw, err := view.Instructions()
+	var settings sidecar.HarnessInstructions
+	if err != nil || json.Unmarshal([]byte(raw), &settings) != nil || settings.VaultId != vault || settings.Text != "brief" {
+		t.Fatalf("settings %s, %v", raw, err)
+	}
+	active := &SidecarHarness{}
+	core.foregroundHarness = active
+	const deadline = `{"default_minutes":60,"proposal_cap_minutes":240,"notify_first_pass":true}`
+	const parallel = `{"hedge":"auto","when_busy":"auto"}`
+	if !errors.Is(view.SetInstructions(vault.String(), "brief", "concise", false), sidecar.ErrHarnessPersonOnly) ||
+		!errors.Is(view.SetDeadlineDefaults(vault.String(), deadline, deadline, false), sidecar.ErrHarnessPersonOnly) ||
+		!errors.Is(view.SetParallelDefaults(vault.String(), parallel, parallel, false), sidecar.ErrHarnessPersonOnly) {
+		t.Fatal("unconfirmed edit reached the daemon")
+	}
+	if err := view.SetInstructions(vault.String(), "brief", "concise", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := view.SetDeadlineDefaults(vault.String(), deadline, `{"default_minutes":45,"proposal_cap_minutes":180,"notify_first_pass":false}`, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := view.SetParallelDefaults(vault.String(), parallel, `{"hedge":"off","when_busy":"queue"}`, true); err != nil {
+		t.Fatal(err)
+	}
+	calls := daemon.taken()
+	if len(calls) != 4 || calls[0].confirmed || core.foregroundHarness != active {
+		t.Fatal("unexpected host changes or settings calls")
+	}
+	for i, call := range calls[1:] {
+		var change sidecar.HarnessInstructionsSetParams
+		if !call.confirmed || call.method != sidecar.HarnessDaemonMethodInstructionsSet ||
+			json.Unmarshal(call.params, &change) != nil || change.VaultId != vault || change.Network != "the paired network" ||
+			(change.Text != nil) != (i == 0) || (change.Deadline != nil) != (i == 1) || (change.Parallel != nil) != (i == 2) {
+			t.Fatalf("unscoped edit %d", i)
+		}
+	}
+	cancel()
+	if _, err := view.Instructions(); !errors.Is(err, context.Canceled) || !errors.Is(view.SetInstructions(vault.String(), "brief", "stale", true), context.Canceled) {
+		t.Fatal("editor remained live after account close")
+	}
+}
+
+// The settings-only memory calls preserve the selected network, version
+// and personal confirmation, including a rebind during the read.
+func TestSidecarHarnessPreferencesMemory(t *testing.T) {
+	daemon := &harnessMemoryDaemon{t: t, selected: "fixture", vault: sidecar.NewId()}
+	core := &Sidecar{ctx: t.Context(), remote: daemon}
+	view := core.HarnessPreferences()
+	raw, err := view.Memory()
+	var memory sidecar.HarnessMemory
+	if err != nil || json.Unmarshal([]byte(raw), &memory) != nil || memory.Vault != daemon.vault || memory.Version != 3 {
+		t.Fatalf("memory %s, %v", raw, err)
+	}
+	edit, err := json.Marshal(sidecar.HarnessMemoryEdit{Vault: memory.Vault, Version: memory.Version, RemoveAll: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := view.EditMemory(string(edit), false); !errors.Is(err, sidecar.ErrHarnessPersonOnly) || daemon.calls != 1 {
+		t.Fatal("unconfirmed memory write")
+	}
+	if _, err := view.EditMemory(string(edit), true); err != nil || daemon.calls != 2 || core.foregroundHarness != nil {
+		t.Fatal("memory write changed the foreground host")
+	}
+	daemon.rebind = true
+	if raw, err := view.Memory(); !errors.Is(err, errSidecarHarnessSearchNetworkChanged) || raw != "" {
+		t.Fatal("previous network's memory crossed the account change")
+	}
+}

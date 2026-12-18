@@ -176,7 +176,8 @@ type Sidecar struct {
 	autoApprovals *SidecarAutoApprovals
 
 	// The remote harness controller, made at the first RemoteHarnesses call.
-	remoteHarnesses *SidecarRemoteHarnesses
+	remoteHarnesses    *SidecarRemoteHarnesses
+	harnessPreferences *SidecarHarnessPreferences
 	// The person's programs (sidecar_programs.go), made at the first Programs call.
 	programs *SidecarPrograms
 	// The cloud setup wizard's calls (sidecar_cloud_setup.go), made at the first CloudSetup call.
@@ -776,6 +777,7 @@ func (self *Sidecar) computeWrappersWithLock() []any {
 	add(self.listeners, self.listeners != nil)
 	add(self.autoApprovals, self.autoApprovals != nil)
 	add(self.remoteHarnesses, self.remoteHarnesses != nil)
+	add(self.harnessPreferences, self.harnessPreferences != nil)
 	add(self.programs, self.programs != nil)
 	add(self.cloudSetup, self.cloudSetup != nil)
 	return wrappers
