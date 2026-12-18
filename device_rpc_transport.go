@@ -130,6 +130,10 @@ type deviceRpcMux struct {
 	sendBytes     *deviceRpcByteBudget
 	receiveBytes  *deviceRpcByteBudget
 
+	// when the peer was last heard: the mux's start, then each message read,
+	// its keepalives included (unix nanoseconds)
+	heardUnixNano atomic.Int64
+
 	// pooled, tag-prefixed frames pending write. drained and returned to the
 	// pool on teardown.
 	send chan []byte
@@ -154,12 +158,19 @@ type deviceRpcMux struct {
 // deviceRpcByteBudget applies byte-level backpressure to one mux direction.
 // Send and receive use separate budgets: sharing one can deadlock when a server
 // must write a response before it consumes already-buffered inbound requests.
+// A mux's budget may draw on a parent, the same direction's budget of every
+// session of one device's rpc server (deviceRpcSettings.MuxDeviceMaxQueuedBytes):
+// its bytes then take both. The parent is acquired after the mux's own and
+// released with it, and a frame held in either is released when its mux ends,
+// so a wait for the parent ends with any session's write or teardown.
 type deviceRpcByteBudget struct {
 	mu       sync.Mutex
 	used     int64
 	max      int64
 	waiters  int
 	released chan struct{}
+	// nil for none
+	parent *deviceRpcByteBudget
 }
 
 func newDeviceRpcByteBudget(maxBytes int64) *deviceRpcByteBudget {
@@ -169,7 +180,25 @@ func newDeviceRpcByteBudget(maxBytes int64) *deviceRpcByteBudget {
 	}
 }
 
+// A budget of maxBytes whose bytes also take parent's; a nil parent is none.
+func newDeviceRpcByteBudgetWithin(maxBytes int64, parent *deviceRpcByteBudget) *deviceRpcByteBudget {
+	budget := newDeviceRpcByteBudget(maxBytes)
+	budget.parent = parent
+	return budget
+}
+
 func (self *deviceRpcByteBudget) acquire(ctx context.Context, byteCount int) bool {
+	if !self.acquireOwn(ctx, byteCount) {
+		return false
+	}
+	if self.parent != nil && !self.parent.acquireOwn(ctx, byteCount) {
+		self.releaseOwn(byteCount)
+		return false
+	}
+	return true
+}
+
+func (self *deviceRpcByteBudget) acquireOwn(ctx context.Context, byteCount int) bool {
 	requested := int64(byteCount)
 	if self.max < requested {
 		return false
@@ -206,6 +235,17 @@ func (self *deviceRpcByteBudget) acquire(ctx context.Context, byteCount int) boo
 // rejected reliable RPC frame cannot be skipped without corrupting its byte
 // stream, so the caller closes the complete mux generation instead.
 func (self *deviceRpcByteBudget) tryAcquire(byteCount int) bool {
+	if !self.tryAcquireOwn(byteCount) {
+		return false
+	}
+	if self.parent != nil && !self.parent.tryAcquireOwn(byteCount) {
+		self.releaseOwn(byteCount)
+		return false
+	}
+	return true
+}
+
+func (self *deviceRpcByteBudget) tryAcquireOwn(byteCount int) bool {
 	requested := int64(byteCount)
 	self.mu.Lock()
 	defer self.mu.Unlock()
@@ -217,6 +257,13 @@ func (self *deviceRpcByteBudget) tryAcquire(byteCount int) bool {
 }
 
 func (self *deviceRpcByteBudget) release(byteCount int) {
+	self.releaseOwn(byteCount)
+	if self.parent != nil {
+		self.parent.releaseOwn(byteCount)
+	}
+}
+
+func (self *deviceRpcByteBudget) releaseOwn(byteCount int) {
 	self.mu.Lock()
 	self.used -= int64(byteCount)
 	if self.used < 0 {
@@ -245,16 +292,17 @@ func newDeviceRpcMux(ctx context.Context, ws deviceRpcWs, settings *deviceRpcSet
 		readTimeout:   readTimeout,
 		writeTimeout:  settings.MuxWriteTimeout,
 		maxFrameBytes: settings.maxFrameBytes(),
-		sendBytes: newDeviceRpcByteBudget(max(
+		sendBytes: newDeviceRpcByteBudgetWithin(max(
 			settings.maxQueuedBytes(),
 			settings.maxFrameBytes(),
-		)),
-		receiveBytes: newDeviceRpcByteBudget(max(
+		), settings.muxDeviceSendBytes),
+		receiveBytes: newDeviceRpcByteBudgetWithin(max(
 			settings.maxQueuedBytes(),
 			settings.maxFrameBytes(),
-		)),
+		), settings.muxDeviceReceiveBytes),
 		send: make(chan []byte, settings.MuxSendBufferSize),
 	}
+	mux.heardUnixNano.Store(time.Now().UnixNano())
 	ws.SetReadLimit(mux.maxFrameBytes)
 	for i := range mux.conns {
 		mux.conns[i] = newDeviceRpcMuxConn(mux, uint8(i), settings)
@@ -271,6 +319,11 @@ func newDeviceRpcMux(ctx context.Context, ws deviceRpcWs, settings *deviceRpcSet
 	go connect.HandleError(mux.writeLoop, cancel)
 	go connect.HandleError(mux.readLoop, cancel)
 	return mux
+}
+
+// When the mux last heard its peer: its start, or the last message it read.
+func (self *deviceRpcMux) heardTime() time.Time {
+	return time.Unix(0, self.heardUnixNano.Load())
 }
 
 func (self *deviceRpcMux) close() {
@@ -377,8 +430,10 @@ func (self *deviceRpcMux) readLoop() {
 			connect.MessagePoolReturn(message)
 			continue
 		}
+		heardTime := time.Now()
+		self.heardUnixNano.Store(heardTime.UnixNano())
 		if 0 < self.readTimeout {
-			self.ws.SetReadDeadline(time.Now().Add(self.readTimeout))
+			self.ws.SetReadDeadline(heardTime.Add(self.readTimeout))
 		}
 		if len(message) < 1 {
 			connect.MessagePoolReturn(message)
@@ -486,6 +541,17 @@ func (self *deviceRpcMuxConn) pushReceive(message []byte) bool {
 	default:
 		return false
 	}
+}
+
+// The most calls a client keeps in flight on this stream
+// (deviceRpcClient.inFlight): a quarter of the frames the peer's receive queue
+// holds, its MuxReceiveBufferSize, the same on both ends. A call's request is
+// one frame up to the client's 4-KiB write buffer and at most three past it
+// (what the buffer held, the rest written through, and gob's type
+// descriptors before them), so the requests of the calls in flight always fit
+// the queue while the peer serves none. At least one.
+func (self *deviceRpcMuxConn) maxCallsInFlight() int {
+	return max(1, cap(self.receive)/4)
 }
 
 // drainReceive returns any buffered pooled frames to the pool. Only safe to

@@ -58,11 +58,13 @@ func TestMobileProfilesSpendTargetInSharedOwners(t *testing.T) {
 					t.Fatalf("sequence advertisement undercuts the unchanged logical grant: %d < %d", r.ReceiveQueueMaxByteCount, want)
 				}
 			}
-			packet, large := messagePoolMemoryTargetsForPlatform(target, true)
-			if packet != 256<<10 || large != 512<<10 {
-				t.Fatalf("larger target retained idle burst memory: packet=%d large=%d", packet, large)
+			// the returned pools are sized from the process budget, a
+			// sixteenth of it, never from a device's target
+			pools := connect.MessagePoolMemoryBudgetShareByteCount(target)
+			if pools != target/16 {
+				t.Fatalf("returned pools at a %d budget = %d, want a sixteenth", target, pools)
 			}
-			t.Logf("target=%d DNS=%d transfer=%d carrier=%d returned_pool=%d", target, dns, root.TotalByteCount(), carrier, packet+large)
+			t.Logf("target=%d DNS=%d transfer=%d carrier=%d returned_pool=%d", target, dns, root.TotalByteCount(), carrier, pools)
 		})
 	}
 }

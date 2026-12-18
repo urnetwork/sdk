@@ -281,11 +281,14 @@ func (self *dnsLookupRing) snapshot(now time.Time, duration time.Duration) *DnsL
 
 // The mux's lookup callback: the epoch's lookups join the window, which is
 // trimmed and handed to the listeners. The lookups are converted outside the
-// state lock; the selection they name is read under it.
+// state lock; the selection they name is read under it. The window the
+// listeners share is built only when one listens: with none, an epoch
+// allocates only its own lookups, however full the window.
 func (self *DeviceLocal) updateDnsLookups(lookups []*connect.DnsLookup) {
 	if len(lookups) == 0 {
 		return
 	}
+	listeners := self.dnsLookupWindowChangeListeners.Get()
 	presetId := func() string {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
@@ -309,6 +312,9 @@ func (self *DeviceLocal) updateDnsLookups(lookups []*connect.DnsLookup) {
 		}
 		now := time.Now()
 		self.dnsLookups.trim(now, self.settings.BlockActionWindowDuration)
+		if len(listeners) == 0 {
+			return nil
+		}
 		return self.dnsLookupWindowWithLock(now)
 	}()
 	if window != nil {

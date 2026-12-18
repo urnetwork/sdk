@@ -30,6 +30,15 @@ import (
 // connection are serialized independently, so the connection must allow one
 // concurrent reader and one concurrent writer.
 //
+// One difference from net/rpc/client.go: on a device rpc mux stream the client
+// keeps at most deviceRpcMuxConn.maxCallsInFlight calls in flight, and a call
+// past them waits in the client for one to end. The peer reads a session's
+// requests one at a time (DeviceLocalRpc.run), so the requests of a burst wait
+// in its receive queue while it serves the first, and a receive queue holds
+// MuxReceiveBufferSize frames: one more closes the session (deviceRpcMux
+// .readLoop), and with it every call. A burst of more calls than that while the
+// device served a slow call tore down the app's session.
+//
 // Derived from Go's src/net/rpc/client.go under this license:
 //
 // Copyright 2009 The Go Authors.
@@ -103,6 +112,14 @@ type deviceRpcClient struct {
 	pendingSeqCalls map[uint64]*deviceRpcCall
 	closing         bool // Close was called
 	shutdown        bool // the connection ended
+
+	// a slot for each call in flight, from the send of its request to its
+	// end; nil for no bound (see the file comment)
+	inFlight chan struct{}
+	// closed once the client closes or its connection ends, which ends the
+	// waits for a slot
+	ended     chan struct{}
+	endedOnce sync.Once
 }
 
 // The buffer on the write side sends a header and its body as a unit.
@@ -114,9 +131,41 @@ func newDeviceRpcClient(conn io.ReadWriteCloser) *deviceRpcClient {
 		encoder:         gob.NewEncoder(encoderBuffer),
 		encoderBuffer:   encoderBuffer,
 		pendingSeqCalls: map[uint64]*deviceRpcCall{},
+		ended:           make(chan struct{}),
+	}
+	if muxConn, ok := conn.(*deviceRpcMuxConn); ok {
+		client.inFlight = make(chan struct{}, muxConn.maxCallsInFlight())
 	}
 	go client.run()
 	return client
+}
+
+// Ends the waits for a slot in flight.
+func (self *deviceRpcClient) end() {
+	self.endedOnce.Do(func() {
+		close(self.ended)
+	})
+}
+
+// Takes a slot in flight, waiting for one while the bound is reached. false
+// once the client has ended.
+func (self *deviceRpcClient) enterFlight() bool {
+	if self.inFlight == nil {
+		return true
+	}
+	select {
+	case self.inFlight <- struct{}{}:
+		return true
+	case <-self.ended:
+		return false
+	}
+}
+
+// Gives back the slot of a call that ended, or that was not sent.
+func (self *deviceRpcClient) leaveFlight() {
+	if self.inFlight != nil {
+		<-self.inFlight
+	}
 }
 
 func (self *deviceRpcClient) writeRequest(body any) error {
@@ -134,13 +183,22 @@ func (self *deviceRpcClient) readResponseBody(body any) error {
 	return self.decoder.Decode(body)
 }
 
+// A call holds its slot in flight from here until it leaves pendingSeqCalls,
+// or until it is refused before it enters it.
 func (self *deviceRpcClient) send(call *deviceRpcCall) {
+	if !self.enterFlight() {
+		call.Error = errDeviceRpcShutdown
+		call.done()
+		return
+	}
+
 	self.requestLock.Lock()
 	defer self.requestLock.Unlock()
 
 	self.stateLock.Lock()
 	if self.shutdown || self.closing {
 		self.stateLock.Unlock()
+		self.leaveFlight()
 		call.Error = errDeviceRpcShutdown
 		call.done()
 		return
@@ -159,6 +217,7 @@ func (self *deviceRpcClient) send(call *deviceRpcCall) {
 		self.stateLock.Unlock()
 		// the response loop may already have ended the call
 		if call != nil {
+			self.leaveFlight()
 			call.Error = err
 			call.done()
 		}
@@ -181,6 +240,9 @@ func (self *deviceRpcClient) run() {
 		call := self.pendingSeqCalls[seq]
 		delete(self.pendingSeqCalls, seq)
 		self.stateLock.Unlock()
+		if call != nil {
+			self.leaveFlight()
+		}
 
 		switch {
 		case call == nil:
@@ -207,6 +269,7 @@ func (self *deviceRpcClient) run() {
 			call.done()
 		}
 	}
+	self.end()
 	self.requestLock.Lock()
 	defer self.requestLock.Unlock()
 	self.stateLock.Lock()
@@ -219,7 +282,11 @@ func (self *deviceRpcClient) run() {
 			err = io.ErrUnexpectedEOF
 		}
 	}
-	for _, call := range self.pendingSeqCalls {
+	for seq, call := range self.pendingSeqCalls {
+		// no send is writing (requestLock), and none starts once shut down,
+		// so each pending call ends here only
+		delete(self.pendingSeqCalls, seq)
+		self.leaveFlight()
 		call.Error = err
 		call.done()
 	}
@@ -234,6 +301,7 @@ func (self *deviceRpcClient) Close() error {
 	}
 	self.closing = true
 	self.stateLock.Unlock()
+	self.end()
 	return self.conn.Close()
 }
 

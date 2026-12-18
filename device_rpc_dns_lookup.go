@@ -1,8 +1,10 @@
 // The dns lookup window over the device rpc (dns_lookup.go). It mirrors like
 // the block action window: the local device's window callback is forwarded
-// over the reverse rpc as the full window, coalesced to the last value, and
-// re-emitted to the remote listeners, and the getter answers the last window,
-// which a read in the background refreshes (device_remote_getter_read.go). Compatible
+// over the reverse rpc, coalesced to the last value, as the full window or,
+// to a remote that takes them, as deltas to the window it holds
+// (device_rpc_dns_lookup_window.go), and re-emitted to the remote listeners
+// as the full window, and the getter answers the last window, which a read in
+// the background refreshes (device_remote_getter_read.go). Compatible
 // both ways, like the dns resolver status: an app attached to a device process
 // too old to know the window keeps its rpc session and reads an empty window.
 // The window crosses only this local rpc, between the app and its own device
@@ -143,16 +145,26 @@ func (self *DeviceLocalRpc) DnsLookupWindowChanged(window *DnsLookupWindow) {
 
 // dnsLookupWindowChangedWithLock enqueues an async, coalescing reverse
 // notification (see sendLoop). The payload is the full window, so last-value
-// coalescing is safe.
+// coalescing is safe. To a remote that takes deltas, sendLoop sends what
+// changed since the window the remote last took instead
+// (sendDnsLookupWindow), which coalescing to the last window keeps right.
 func (self *DeviceLocalRpc) dnsLookupWindowChangedWithLock(window *DnsLookupWindow) {
+	if self.dnsLookupWindowDeltas {
+		self.enqueueReverse("DeviceRemoteRpc.DnsLookupWindowChanged", func() {
+			self.sendDnsLookupWindow(window)
+		})
+		return
+	}
 	event := &DeviceRemoteDnsLookupWindow{
 		DnsLookupWindow: newDnsLookupWindowRpc(window),
 	}
 	self.reverseNotify("DeviceRemoteRpc.DnsLookupWindowChanged", event)
 }
 
-// DnsLookupWindowChanged re-emits a window the device process pushed.
+// DnsLookupWindowChanged re-emits a window the device process pushed, and
+// keeps it for the deltas that follow it.
 func (self *DeviceRemoteRpc) DnsLookupWindowChanged(event *DeviceRemoteDnsLookupWindow, _ RpcVoid) error {
+	self.tookDnsLookupWindow(event)
 	self.dispatch(func() {
 		var window *DnsLookupWindow
 		if event != nil {
@@ -166,6 +178,10 @@ func (self *DeviceRemoteRpc) DnsLookupWindowChanged(event *DeviceRemoteDnsLookup
 //gomobile:noexport
 type DeviceRemoteDnsLookupWindow struct {
 	DnsLookupWindow *DnsLookupWindowRpc
+	// numbers the window for the deltas that follow it on this connection
+	// (DeviceRemoteDnsLookupWindowDelta.BaseSequence); 0 from a device that
+	// sends no deltas, and from the getter
+	Sequence uint64
 }
 
 //gomobile:noexport
@@ -204,30 +220,34 @@ func newDnsLookupWindowRpc(window *DnsLookupWindow) *DnsLookupWindowRpc {
 			if lookup == nil {
 				continue
 			}
-			lookupRpc := &DnsLookupRpc{
-				Time:            lookup.Time,
-				Name:            lookup.Name,
-				Type:            lookup.Type,
-				Result:          lookup.Result,
-				Rcode:           lookup.Rcode,
-				Addrs:           stringsFromStringList(lookup.Addrs),
-				AnswerCount:     lookup.AnswerCount,
-				Source:          lookup.Source,
-				PresetId:        lookup.PresetId,
-				Server:          lookup.Server,
-				Cached:          lookup.Cached,
-				Stale:           lookup.Stale,
-				Blocked:         lookup.Blocked,
-				BlockedByPreset: lookup.BlockedByPreset,
-				LatencyMillis:   lookup.LatencyMillis,
-			}
-			if lookup.DnsLookupId != nil {
-				lookupRpc.DnsLookupId = lookup.DnsLookupId.toConnectId()
-			}
-			windowRpc.DnsLookups = append(windowRpc.DnsLookups, lookupRpc)
+			windowRpc.DnsLookups = append(windowRpc.DnsLookups, newDnsLookupRpc(lookup))
 		}
 	}
 	return windowRpc
+}
+
+func newDnsLookupRpc(lookup *DnsLookup) *DnsLookupRpc {
+	lookupRpc := &DnsLookupRpc{
+		Time:            lookup.Time,
+		Name:            lookup.Name,
+		Type:            lookup.Type,
+		Result:          lookup.Result,
+		Rcode:           lookup.Rcode,
+		Addrs:           stringsFromStringList(lookup.Addrs),
+		AnswerCount:     lookup.AnswerCount,
+		Source:          lookup.Source,
+		PresetId:        lookup.PresetId,
+		Server:          lookup.Server,
+		Cached:          lookup.Cached,
+		Stale:           lookup.Stale,
+		Blocked:         lookup.Blocked,
+		BlockedByPreset: lookup.BlockedByPreset,
+		LatencyMillis:   lookup.LatencyMillis,
+	}
+	if lookup.DnsLookupId != nil {
+		lookupRpc.DnsLookupId = lookup.DnsLookupId.toConnectId()
+	}
+	return lookupRpc
 }
 
 func (self *DnsLookupWindowRpc) toDnsLookupWindow() *DnsLookupWindow {
