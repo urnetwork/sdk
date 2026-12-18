@@ -443,6 +443,7 @@ func (self *SidecarHarness) Close(agentId string) error {
 
 // One agent as Agents names it: what the bot tab's pills, feed and agent card show of it.
 type sidecarHarnessAgentState struct {
+	RunActivity     *sidecar.HarnessRunActivity   `json:"run_activity,omitempty"`
 	HarnessSettings *sidecar.HarnessModelSettings `json:"harness_settings,omitempty"`
 	Agent           string                        `json:"agent"`
 	Name            string                        `json:"name"`
@@ -467,15 +468,16 @@ func (self *SidecarHarness) Agents() (string, error) {
 				defer self.stateLock.Unlock()
 				for _, reply := range self.remoteAgents {
 					states = append(states, &sidecarHarnessAgentState{Agent: reply.Agent, Name: reply.Name, Model: reply.Model, Strength: reply.Strength, HarnessSettings: reply.HarnessSettings,
-						Run: reply.Run, Running: reply.Running})
+						Run: reply.Run, Running: reply.Running, RunActivity: reply.RunActivity})
 				}
 			}()
 		} else {
 			for _, agent := range self.harness.Agents() {
 				tokens, window := sidecar.HarnessAgentContext(self.ctx(), agent)
+				activity, _ := self.harness.RunActivityState(agent.Id(), agent.Run().Id())
 				states = append(states, &sidecarHarnessAgentState{Agent: agent.Id().String(), Name: agent.Name(),
 					Model: sidecar.HarnessAgentModel(agent), Strength: sidecar.HarnessAgentStrength(agent), HarnessSettings: sidecar.HarnessAgentSettings(agent), Run: agent.Run().Id().String(), Running: agent.Running(),
-					Tainted: agent.Run().Tainted(), ContextTokens: tokens, ContextWindow: window})
+					Tainted: agent.Run().Tainted(), ContextTokens: tokens, ContextWindow: window, RunActivity: activity})
 			}
 		}
 		encoded, err := json.Marshal(states)
@@ -1042,6 +1044,11 @@ func (self *SidecarHarness) pollRemote(agentId string) {
 				continue
 			}
 			failures = 0
+			self.stateLock.Lock()
+			if current := self.remoteAgents[agentId]; current != nil && generation == self.listening && ctx.Err() == nil {
+				current.RunActivity = reply.RunActivity
+			}
+			self.stateLock.Unlock()
 			for _, raw := range reply.Events {
 				event := &sidecar.HarnessEvent{}
 				if err := json.Unmarshal(raw, event); err == nil {
@@ -1074,6 +1081,7 @@ type sidecarControlHarnessAgentParams struct {
 
 // What harness.agent answers.
 type sidecarControlHarnessAgentReply struct {
+	RunActivity     *sidecar.HarnessRunActivity   `json:"run_activity,omitempty"`
 	HarnessSettings *sidecar.HarnessModelSettings `json:"harness_settings,omitempty"`
 	Agent           string                        `json:"agent"`
 	Name            string                        `json:"name"`
@@ -1102,10 +1110,11 @@ type sidecarControlHarnessEventsParams struct {
 
 // What harness.events answers: each event's JSON as emitted, the seq to ask after next, and whether the agent closed.
 type sidecarControlHarnessEventsReply struct {
-	Events []json.RawMessage `json:"events"`
-	Next   uint64            `json:"next"`
-	Gap    bool              `json:"gap,omitempty"`
-	Closed bool              `json:"closed,omitempty"`
+	RunActivity *sidecar.HarnessRunActivity `json:"run_activity,omitempty"`
+	Events      []json.RawMessage           `json:"events"`
+	Next        uint64                      `json:"next"`
+	Gap         bool                        `json:"gap,omitempty"`
+	Closed      bool                        `json:"closed,omitempty"`
 }
 
 // What harness.respond_ui takes.
