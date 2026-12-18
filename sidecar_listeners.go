@@ -6,7 +6,11 @@
 // daemon's listeners methods (the root's listeners_daemon.go). Both answer the JSON the root's listeners_app.go builds,
 // so every surface shows the same (D-LSTN-14).
 //
-//	List(optionsJson)       §26.8's answer, {"include_own_view": bool} its options; remote: listeners.view
+//	List(optionsJson)       §26.8's answer, {"include_own_view": bool} its options; remote: listeners.view, whose
+//	                        device rows also carry lan_devices, [{name, address}], the LAN devices each host shares that
+//	                        this desktop may reach, from ur daemon's discovery while it views (QD-1863); the local
+//	                        backend, a phone's, holds no DNS-SD view, so its rows carry none and a shared device's /32
+//	                        shows in subnets alone (DESIGN §17.7.1's Later)
 //	Refresh(sidecarId)      a live ask of one device; "" asks as the Listeners section's opening does, this device's
 //	                        tables at once and the person's other devices, and raises listeners:publish's request at
 //	                        the section's first open (§26.6); remote: listeners.refresh, then listeners.prompt
@@ -64,9 +68,10 @@
 // (§26.4).
 //
 // The screens it serves (DESIGN-UI.md): BR1 by device and BR2 a device (List's devices and entries with their badges,
-// Copy by an entry's address, Open by its open_url, Label, Hide, Hide device and Unhide), BR3 by endpoint (each entry's
-// kind and badge), BR4 a blocked endpoint (its blocked badge and the fix List names, then PlanRule's rule and who else
-// it opens the entry to, and AddRule), and D3, the desktop menu (List with include_own_view false, AddListener's changes,
+// their subnets and, on a desktop, their lan_devices, Copy by an entry's address, Open by its open_url, Label, Hide,
+// Hide device and Unhide), BR3 by endpoint (each entry's kind and badge, and the LAN devices kind from lan_devices),
+// BR4 a blocked endpoint (its blocked badge and the fix List names, then PlanRule's rule and who else it opens the
+// entry to, and AddRule), and D3, the desktop menu (List with include_own_view false, AddListener's changes,
 // Refresh). Label, an unhide and Confirm are the app's UI's alone, never a tool's or a run's: no MCP tool or Harness
 // reaches them. Nothing here runs in the VPN extension. Safe for concurrent use.
 
