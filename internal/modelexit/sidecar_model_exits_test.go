@@ -16,7 +16,7 @@ import (
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/connect/protocol"
 	"github.com/urnetwork/sidecar"
-	"github.com/urnetwork/sidecar/device"
+	sidecardevice "github.com/urnetwork/sidecar/device"
 	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
@@ -117,12 +117,12 @@ func TestAppExitMemoryBound(t *testing.T) {
 // A dedicated network exit cannot dial locally, take a share, or grow its
 // fixed provider window. Direct and automatic calls use separate sessions.
 func TestAppExitNoLocalFallback(t *testing.T) {
-	host := &sidecarExitHost{settings: device.MobileBridgeSettings()}
+	host := &sidecarExitHost{settings: sidecardevice.MobileBridgeSettings()}
 	settings, err := host.linkSettings()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := device.CheckBridgeLinkMultiClientSettings(settings, false); err != nil {
+	if err := sidecardevice.CheckBridgeLinkMultiClientSettings(settings, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := settings.LocalDialContextSettings.DialContext(t.Context(), "tcp", "192.0.2.17:443"); !errors.Is(err, sidecar.ErrServiceEgressUnavailable) {
