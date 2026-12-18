@@ -4051,6 +4051,8 @@ def bind(lib):
     lib.urnet_sidecar_plans_accept_grok_notice.restype = None
     lib.urnet_sidecar_plans_add_listener.argtypes = [c_uint64, urnet_sidecar_plans_plan_limit_cb, urnet_sidecar_plans_plans_changed_cb, c_void_p]
     lib.urnet_sidecar_plans_add_listener.restype = c_uint64
+    lib.urnet_sidecar_plans_cancel_sign_in.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_plans_cancel_sign_in.restype = c_bool
     lib.urnet_sidecar_plans_connect.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_plans_connect.restype = c_bool
     lib.urnet_sidecar_plans_disconnect.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]

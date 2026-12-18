@@ -2162,6 +2162,7 @@ EXPORTS
 	urnet_sidecar_plans
 	urnet_sidecar_plans_accept_grok_notice
 	urnet_sidecar_plans_add_listener
+	urnet_sidecar_plans_cancel_sign_in
 	urnet_sidecar_plans_connect
 	urnet_sidecar_plans_disconnect
 	urnet_sidecar_plans_gateway_warning
