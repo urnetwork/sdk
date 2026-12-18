@@ -127,10 +127,7 @@ type scratchDeviceRuntime struct {
 	// what the runtime has mapped, less the heap it released: the memory the
 	// Go soft limit counts
 	totalByteCount uint64
-	// the bytes and objects ever allocated
-	allocByteCount   uint64
-	allocObjectCount uint64
-	goroutineCount   int
+	goroutineCount int
 }
 
 // The runtime's memory now, with no collection forced.
@@ -141,8 +138,6 @@ func scratchDeviceReadRuntime() scratchDeviceRuntime {
 		{Name: "/memory/classes/heap/stacks:bytes"},
 		{Name: "/memory/classes/total:bytes"},
 		{Name: "/memory/classes/heap/released:bytes"},
-		{Name: "/gc/heap/allocs:bytes"},
-		{Name: "/gc/heap/allocs:objects"},
 		{Name: "/sched/goroutines:goroutines"},
 	}
 	metrics.Read(samples)
@@ -157,31 +152,38 @@ func scratchDeviceReadRuntime() scratchDeviceRuntime {
 		heapObjectByteCount: value(1),
 		stackByteCount:      value(2),
 		totalByteCount:      value(3) - value(4),
-		allocByteCount:      value(5),
-		allocObjectCount:    value(6),
-		goroutineCount:      int(value(7)),
+		goroutineCount:      int(value(5)),
 	}
 }
 
-// The runtime after two full collections: the live heap is exact, and the
-// allocation counters include every cached span's allocations.
+// The runtime after two full collections: the live heap is exact.
 func scratchDeviceSettledRuntime() scratchDeviceRuntime {
 	runtime.GC()
 	runtime.GC()
 	return scratchDeviceReadRuntime()
 }
 
-// The bytes and objects one call of op allocates, the mean of count calls,
-// between two collections. Use it where nothing else in the process
-// allocates during the calls.
+// The bytes and objects one call of op allocates, the mean of count calls
+// after two collections. Use it where nothing else in the process allocates
+// during the calls. It counts as testing.AllocsPerRun does: from ReadMemStats,
+// which is exact without a collection, and on one processor. Otherwise the
+// count took in the runtime's own allocations, 16 bytes to 5.6 KB, for a
+// collection before the second read, for the storage runtime/metrics reads
+// into, for a goroutine's first wait on a processor and for a new thread, and
+// an op that allocates nothing measured more than nothing.
 func scratchDeviceAllocationsPerCall(count int, op func()) (byteCount float64, objectCount float64) {
-	before := scratchDeviceSettledRuntime()
+	var before runtime.MemStats
+	var after runtime.MemStats
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	runtime.GC()
+	runtime.GC()
+	runtime.ReadMemStats(&before)
 	for range count {
 		op()
 	}
-	after := scratchDeviceSettledRuntime()
-	return float64(after.allocByteCount-before.allocByteCount) / float64(count),
-		float64(after.allocObjectCount-before.allocObjectCount) / float64(count)
+	runtime.ReadMemStats(&after)
+	return float64(after.TotalAlloc-before.TotalAlloc) / float64(count),
+		float64(after.Mallocs-before.Mallocs) / float64(count)
 }
 
 // Records every allocation in the heap profile from now on. Call first in a
