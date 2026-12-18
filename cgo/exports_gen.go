@@ -29051,6 +29051,16 @@ func urnet_sign_in_error_text(callError *C.char, refusal *C.char) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_sign_in_link_prompt_for
+func urnet_sign_in_link_prompt_for(currentByJwt *C.char, linkByJwt *C.char, startedByApp C.bool) *C.char {
+	defer cgoGuard("urnet_sign_in_link_prompt_for")
+	r0 := sdk.SignInLinkPromptFor(goString(currentByJwt), goString(linkByJwt), bool(startedByApp))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sign_in_link_prompt_for")
+}
+
 //export urnet_sign_in_refusal_text
 func urnet_sign_in_refusal_text(message *C.char) *C.char {
 	defer cgoGuard("urnet_sign_in_refusal_text")
