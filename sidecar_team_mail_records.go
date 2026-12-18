@@ -16,6 +16,7 @@ type sidecarTeamMailChange struct {
 	sidecarTeamRefusal
 	Domain   string               `json:"domain"`
 	ApplyUrl string               `json:"apply_url,omitempty"`
+	Provider string               `json:"provider,omitempty"`
 	Records  []*SidecarMailRecord `json:"records"`
 }
 
@@ -105,11 +106,13 @@ func (self *SidecarTeam) changeMailDomain(expectedId, requestJson string, person
 		if !current() {
 			return self.answer(&sidecarTeamMailChange{}, changed)
 		}
-		invalid := answer.Domain != request.Domain || len(answer.Records) == 0 && answer.ApplyUrl == ""
+		invalid := answer.Domain != request.Domain || (len(answer.Records) == 0) == (answer.ApplyUrl == "") ||
+			len(answer.Provider) > 80 || strings.ContainsAny(answer.Provider, "\r\n\t")
 		if answer.ApplyUrl != "" {
 			link, err := url.Parse(answer.ApplyUrl)
 			invalid = invalid || err != nil || request.Manage != nil || link.Scheme != "https" || link.Hostname() == "" ||
 				link.User != nil || link.Fragment != "" || !strings.HasSuffix(link.Path, "/v2/domainTemplates/providers/bringyour.com/services/mail/apply") ||
+				len(link.Query()["domain"]) != 1 || len(link.Query()["groupId"]) != 1 || len(link.Query()["sig"]) != 1 ||
 				link.Query().Get("domain") != request.Domain || link.Query().Get("groupId") != strings.Join(request.Groups, ",") || link.Query().Get("sig") == ""
 		}
 		for _, row := range answer.Records {

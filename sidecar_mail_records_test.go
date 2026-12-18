@@ -199,3 +199,39 @@ func TestMailRecordsPersonalDomainConsent(t *testing.T) {
 		})
 	}
 }
+
+// A browser receives only the exact groups and one signature. Copy-only
+// hosts can still be named but cannot smuggle an extra consent action.
+func TestMailRecordsSynchronousProviderConsent(t *testing.T) {
+	server := newTeamTestServer()
+	jwt := teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId)
+	team, _, _ := newTestTeamWithApi(t, server, &testTeamCore{network: teamTestConnectId(t, credentialTestNetworkId), networkKnown: true}, jwt)
+	request := `{"domain":"team.example","groups":["mx","delegate"]}`
+	link := "https://consent.example/v2/domainTemplates/providers/bringyour.com/services/mail/apply?domain=team.example&groupId=delegate%2Cmx&sig=signed"
+	copyRow := `[{"owner":"team.example.","type":"MX","state":"missing","want":"10 mx.root.example."}]`
+	for _, entry := range []struct {
+		link, records string
+		allowed       bool
+	}{
+		{link, "[]", true},
+		{"", copyRow, true},
+		{link, copyRow, false},
+		{link + "&sig=again", "[]", false},
+		{link + "&%67roupId=managed", "[]", false},
+		{link + "&domain=other.example", "[]", false},
+		{"", "[]", false},
+	} {
+		server.set("POST /network/dns/connect", 200, `{"domain":"team.example","provider":"Example DNS","apply_url":"`+entry.link+`","records":`+entry.records+`}`)
+		text, err := team.ChangeMailDomain(teamTestMemberId, request)
+		var answer sidecarTeamMailChange
+		if err != nil || json.Unmarshal([]byte(text), &answer) != nil || answer.Ok != entry.allowed {
+			t.Fatal("unexpected consent decision", err)
+		}
+		if answer.Ok && (answer.Provider != "Example DNS" || answer.ApplyUrl != entry.link) {
+			t.Fatal("provider or authorized URL changed")
+		}
+		if !answer.Ok && (answer.Provider != "" || answer.ApplyUrl != "" || len(answer.Records) != 0) {
+			t.Fatal("refusal retained provider data")
+		}
+	}
+}
