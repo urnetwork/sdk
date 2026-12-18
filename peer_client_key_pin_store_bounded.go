@@ -39,8 +39,12 @@ type boundedPeerPinEntry struct {
 }
 
 // One fixed owner, not a growing map or a global serialization pool. The
-// admission includes 29 KiB of entries, 129 KiB of owned input/output, and
-// bounded JSON decoder/token/scanner scratch below the 1 MiB envelope.
+// admission includes 29 KiB of entries, which the store keeps, and the input
+// and output of a load or a commit (at most 129 KiB, sized to the file or to
+// the entries written, and dropped when it returns) with bounded JSON
+// decoder/token/scanner scratch, below the 1 MiB envelope. Keeping no file
+// buffer between loads and commits leaves a store with no pins 29 KiB, not
+// 160 KiB, on every platform.
 //
 // Entries are ordered least recently committed or admitted first, in memory
 // and in the file. A new peer in a full store takes the place of the first
@@ -51,7 +55,6 @@ type boundedPeerPinEntry struct {
 // session still needs signed evidence and can never fall back to unsigned.
 type boundedPeerPinData struct {
 	entries    [peerPinStoreMaxPeerCount]boundedPeerPinEntry
-	buffer     [peerPinStoreMaxFileByteCount + 1]byte
 	count      int
 	signedSeen bool
 }
@@ -209,14 +212,12 @@ func (self *boundedPeerClientKeyPinStore) loadWithLock() error {
 	if info.Size() > peerPinStoreMaxFileByteCount {
 		return errPeerPinStoreOversize
 	}
-	n, err := io.ReadFull(file, self.data.buffer[:])
-	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
-		return fmt.Errorf("%w: %v", errPeerPinStoreIO, err)
+	buffer, n, err := readBoundedPeerPinFile(file, info.Size())
+	if err != nil {
+		return err
 	}
-	if n > peerPinStoreMaxFileByteCount {
-		return errPeerPinStoreOversize
-	}
-	encoded, err := compactBoundedPeerPinJSON(self.data.buffer[:n])
+	defer clear(buffer[:n])
+	encoded, err := compactBoundedPeerPinJSON(buffer[:n])
 	if err != nil {
 		return err
 	}
@@ -230,8 +231,36 @@ func (self *boundedPeerClientKeyPinStore) loadWithLock() error {
 	// Recover the global ratchet from a complete pin left by an older writer
 	// that crashed before its separate signed-history-latch write.
 	self.data.signedSeen = self.data.signedSeen || self.data.count != 0
-	clear(self.data.buffer[:n])
 	return nil
+}
+
+// Reads the pin file into a buffer sized from its stat size, the load's input
+// owner inside the store's claim, and returns the buffer and the bytes read.
+// A file that grew after its stat is read on up to one byte past the 128 KiB
+// bound, as a fixed input owner of that size would read it, so a file over
+// the bound is refused however it got there.
+func readBoundedPeerPinFile(file *os.File, statByteCount int64) ([]byte, int, error) {
+	buffer := make([]byte, min(max(0, statByteCount), peerPinStoreMaxFileByteCount)+1)
+	n, err := io.ReadFull(file, buffer)
+	if err == nil && len(buffer) <= peerPinStoreMaxFileByteCount {
+		// the file is longer than its stat said: read on to the bound
+		grown := make([]byte, peerPinStoreMaxFileByteCount+1)
+		copy(grown, buffer[:n])
+		clear(buffer[:n])
+		buffer = grown
+		var m int
+		m, err = io.ReadFull(file, buffer[n:])
+		n += m
+	}
+	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+		clear(buffer[:n])
+		return nil, 0, fmt.Errorf("%w: %v", errPeerPinStoreIO, err)
+	}
+	if n > peerPinStoreMaxFileByteCount {
+		clear(buffer[:n])
+		return nil, 0, errPeerPinStoreOversize
+	}
+	return buffer, n, nil
 }
 
 // A legal 128-KiB file may put nearly all its whitespace inside one byte
@@ -649,7 +678,15 @@ func appendBoundedPeerPin(dst []byte, entry boundedPeerPinEntry) []byte {
 // entry but replace (the committed peer's old place) and evict, then the
 // committed pin last when hasPin. Negative indexes name no entry.
 func (self *boundedPeerClientKeyPinStore) persistWithLock(peer connect.Id, pin connect.ClientKeyPin, replace int, evict int, hasPin bool) error {
-	buffer := append(self.data.buffer[:0:peerPinStoreMaxFileByteCount], `{"signed_history_seen":true,"pins":{`...)
+	// the output owner, sized to the entries written: each is under 512
+	// bytes with its comma, so append never grows it
+	entryCount := self.data.count
+	if hasPin {
+		entryCount += 1
+	}
+	const header = `{"signed_history_seen":true,"pins":{`
+	buffer := make([]byte, 0, min(peerPinStoreMaxFileByteCount, len(header)+entryCount*(512+1)+2))
+	buffer = append(buffer, header...)
 	written := 0
 	write := func(entry boundedPeerPinEntry) error {
 		// A canonical entry is <512 bytes even with every byte 255 and a

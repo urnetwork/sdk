@@ -31,6 +31,8 @@ func (self *DeviceLocal) startupTraceDeviceSample(sample *startupTraceDeviceSamp
 		sample.backstopRefusedCount = stats.RefusedCount
 		sample.backstopWaitedCount = stats.WaitedCount
 	}
+	// the applied blocker update, set at construction and read atomically
+	blockerByteCount := int64(self.blockerUpdater.HeldByteCount())
 	if self.transferMemory != nil {
 		sample.rootByteCount = int64(self.transferMemory.root.UsedByteCount())
 		if dial := self.transferMemory.dialBudget(); dial != nil {
@@ -40,9 +42,9 @@ func (self *DeviceLocal) startupTraceDeviceSample(sample *startupTraceDeviceSamp
 		if flows := self.transferMemory.flowBudget(); flows != nil {
 			sample.flowsByteCount = int64(flows.UsedByteCount())
 		}
-		sample.ledgerByteCount = sample.dnsByteCount + sample.rootByteCount + sample.dialByteCount + sample.flowsByteCount + sample.carrierByteCount
+		sample.ledgerByteCount = sample.dnsByteCount + blockerByteCount + sample.rootByteCount + sample.dialByteCount + sample.flowsByteCount + sample.carrierByteCount
 	} else {
-		sample.ledgerByteCount = sample.dnsByteCount + sample.carrierByteCount
+		sample.ledgerByteCount = sample.dnsByteCount + blockerByteCount + sample.carrierByteCount
 	}
 
 	route := self.sendRoute.Load()

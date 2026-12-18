@@ -15,8 +15,10 @@ package sdk
 
 import (
 	"os"
+	"runtime"
 	"strings"
 	"testing"
+	"unsafe"
 )
 
 // Peers past the store's capacity, 1, 2 and 4 times over: the entries, the
@@ -90,4 +92,56 @@ func TestMemoryBoundPeerPinStoreEntriesAndBytesStayCappedAsPeersChurn(t *testing
 	}
 	t.Logf("%d peers through a %d-entry store: the file stays under %d bytes and the claim at %d", admitted,
 		peerPinStoreMaxPeerCount, peerPinStoreMaxFileByteCount, peerPinStoreMemoryByteCount)
+}
+
+// What an open store keeps between its loads and commits, in a fresh
+// process: its entries and nothing sized by the file. A device opens one at
+// construction, before it has met any peer, so on main its 129-KiB file
+// buffer was 160 KiB kept from the start, beside a claim that already covers
+// the load's and the commit's input and output while they run. Opened with
+// no pins and with a full file of 256, and after a commit, the store keeps
+// (what its close frees) at most its entries and a page of slack.
+func TestMemoryBoundPeerPinStoreKeepsOnlyItsEntriesBetweenLoadsAndCommits(t *testing.T) {
+	if runIsolatedLoadTest(t) {
+		return
+	}
+	entriesByteCount := int64(unsafe.Sizeof(boundedPeerPinData{}.entries))
+	// the heap's size class above the entries, and a page
+	const slackByteCount = 8 * 1024
+	keptBound := entriesByteCount + slackByteCount
+	liveHeap := func() int64 {
+		runtime.GC()
+		runtime.GC()
+		var stats runtime.MemStats
+		runtime.ReadMemStats(&stats)
+		return int64(stats.HeapAlloc)
+	}
+	for _, pinCount := range []int{0, peerPinStoreMaxPeerCount} {
+		state, budget := pinStoreTestOwner(t)
+		if 0 < pinCount {
+			seedBoundedPins(t, state, pinCount)
+		}
+		store, err := newBoundedPeerClientKeyPinStore(state, nil, budget)
+		if err != nil {
+			t.Fatal(err)
+		}
+		opened := liveHeap()
+		peer, pin := testBoundedPin(pinCount + 1)
+		if err := store.CommitPeerClientKeyPin(peer, pin); err != nil {
+			t.Fatal(err)
+		}
+		committed := liveHeap()
+		store.Close()
+		closed := liveHeap()
+		t.Logf("%d pins: the open store keeps %d bytes, %d after a commit (entries %d)",
+			pinCount, opened-closed, committed-closed, entriesByteCount)
+		if keptBound < opened-closed {
+			t.Errorf("a store opened with %d pins keeps %d bytes, past its entries' %d and %d of slack",
+				pinCount, opened-closed, entriesByteCount, slackByteCount)
+		}
+		if keptBound < committed-closed {
+			t.Errorf("a store of %d pins keeps %d bytes after a commit, past its entries' %d and %d of slack",
+				pinCount, committed-closed, entriesByteCount, slackByteCount)
+		}
+	}
 }

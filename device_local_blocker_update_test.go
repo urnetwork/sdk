@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -209,6 +210,69 @@ func TestDeviceLocalBlockerUpdateWiring(t *testing.T) {
 	connect.AssertEqual(t, true, bytes.Equal(file, cached))
 	if _, err := os.Stat(filepath.Join(fixture.localState.localStorageDir, "blocker_update_check")); err != nil {
 		t.Fatalf("no next check time kept: %v", err)
+	}
+}
+
+// The applied update is counted in the device's memory: MemoryUsed, as the
+// apps read it (json, through the c abi's urnet_device_local_memory_used),
+// reports the bytes its file holds as BlockerByteCount, at least the file and
+// inside TotalByteCount, while the blocker is on. Before, the copy the blocker
+// kept was charged to nothing and the reports left it out.
+func TestDeviceLocalMemoryUsedCountsTheAppliedBlockerUpdate(t *testing.T) {
+	privateKey := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{9}, ed25519.SeedSize))
+	version := time.Now().Add(time.Hour).Unix()
+	file := blockerUpdateTestFile(t, privateKey, version, []string{"network-only.example"})
+
+	_, fixture := testingPreferenceSpaceAt(t, t.TempDir())
+	fixture.seedDistinctLogin(t)
+	fetched := make(chan struct{}, 8)
+	fixture.api.setHttpGetRaw(func(ctx context.Context, requestUrl string, byJwt string) ([]byte, error) {
+		if !strings.Contains(requestUrl, "/blocker/") {
+			return nil, errors.New("no network in this test")
+		}
+		fetched <- struct{}{}
+		// a fresh body per fetch, as the api transport reads it
+		return bytes.Clone(file), nil
+	})
+	device := blockerUpdateTestDevice(t, fixture, blockerUpdateTestTrusted(privateKey))
+	// the usage as the apps read it
+	readUsage := func() (blockerByteCount int64, totalByteCount int64) {
+		encoded, err := json.Marshal(device.MemoryUsed())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fields map[string]any
+		if err := json.Unmarshal(encoded, &fields); err != nil {
+			t.Fatal(err)
+		}
+		blocker, _ := fields["BlockerByteCount"].(float64)
+		total, _ := fields["TotalByteCount"].(float64)
+		return int64(blocker), int64(total)
+	}
+	if blockerByteCount, _ := readUsage(); blockerByteCount != 0 {
+		t.Fatalf("the built-in list is counted as %d bytes", blockerByteCount)
+	}
+
+	if err := device.SetAutoSave(true); err != nil {
+		t.Fatal(err)
+	}
+	device.SetBlockerEnabled(true)
+	select {
+	case <-fetched:
+	case <-time.After(30 * time.Second):
+		t.Fatal("no fetch after the blocker was turned on")
+	}
+	// the join ends the updater after the check it is in, so the update is
+	// applied once it returns
+	testingJoinPreferenceDevice(t, device)
+	connect.AssertEqual(t, true, device.blocker.BlockHost("network-only.example"))
+
+	blockerByteCount, totalByteCount := readUsage()
+	if blockerByteCount < int64(len(file)) {
+		t.Fatalf("the applied %d-byte update is counted as %d bytes", len(file), blockerByteCount)
+	}
+	if totalByteCount < blockerByteCount {
+		t.Fatalf("the total %d leaves out the update's %d bytes", totalByteCount, blockerByteCount)
 	}
 }
 

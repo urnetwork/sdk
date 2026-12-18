@@ -3464,8 +3464,13 @@ type DeviceLocalMemoryUsage struct {
 	PeerKeyPinStateFailures       int64
 	TargetByteCount               int64
 	DnsByteCount                  int64
-	ClientSendByteCount           int64
-	ClientReceiveByteCount        int64
+	// The blocker's applied network update (connect
+	// BlockerUpdater.HeldByteCount): one copy of its signed file while the
+	// blocker is on, zero with the built-in list, which is read-only data of
+	// the binary. Part of TotalByteCount.
+	BlockerByteCount       int64
+	ClientSendByteCount    int64
+	ClientReceiveByteCount int64
 	// Shared consumer-head recovery is included once in ClientReceiveByteCount.
 	ClientReceiveHeadRecoveryBudgetByteCount   int64
 	ClientReceiveHeadRecoveryUsedByteCount     int64
@@ -3547,8 +3552,9 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 	defer self.stateLock.Unlock()
 
 	usage := &DeviceLocalMemoryUsage{
-		TargetByteCount: self.settings.MemoryTargetByteCount,
-		DnsByteCount:    self.dnsMemoryTarget.Used(),
+		TargetByteCount:  self.settings.MemoryTargetByteCount,
+		DnsByteCount:     self.dnsMemoryTarget.Used(),
+		BlockerByteCount: int64(self.blockerUpdater.HeldByteCount()),
 	}
 	if self.peerKeyPinStore != nil {
 		pins := self.peerKeyPinStore.Stats()
@@ -3601,13 +3607,13 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 		// Do not copy provider maps or identities merely to sample readiness.
 		applyProviderWindowMemoryUsage(usage, client.Monitor().WindowExpandEvent())
 	}
-	usage.TotalByteCount = usage.DnsByteCount +
+	usage.TotalByteCount = usage.DnsByteCount + usage.BlockerByteCount +
 		usage.ClientSendByteCount + usage.ClientReceiveByteCount +
 		usage.ProviderSendByteCount + usage.ProviderReceiveByteCount +
 		usage.PlatformTransportUsedByteCount
 	if self.transferMemory != nil {
 		// the flows' ledger is beside the root, as the connect ledger is
-		usage.TotalByteCount = usage.DnsByteCount + usage.TransferRootUsedByteCount + usage.DialLedgerUsedByteCount +
+		usage.TotalByteCount = usage.DnsByteCount + usage.BlockerByteCount + usage.TransferRootUsedByteCount + usage.DialLedgerUsedByteCount +
 			int64(self.transferMemory.flowBudget().UsedByteCount()) + usage.PlatformTransportUsedByteCount
 	}
 	if dial := self.transferMemory.dialBudget(); dial != nil && self.clientStrategy != nil && self.clientStrategy.ResponseBodyBudget() == dial {
