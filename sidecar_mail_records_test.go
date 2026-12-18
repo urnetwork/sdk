@@ -152,3 +152,50 @@ func TestMailRecordsNetworkMailIsSeparateFromReceiving(t *testing.T) {
 		t.Fatal("enable did not take the explicit route", err)
 	}
 }
+
+// A personal owner uses the network sign-in on the current network, never a Team or client credential.
+func TestMailRecordsPersonalDomainConsent(t *testing.T) {
+	domain := `{"domain":"personal.example","groups":["delegate"]}`
+	network := credentialTestNetworkId
+	user := credentialTestUserId
+	for _, trial := range []struct {
+		name      string
+		networkId string
+		member    string
+		expected  string
+		personal  bool
+		allowed   bool
+	}{
+		{"personal", network, "", user, true, true},
+		{"personal-as-team", network, "", user, false, false},
+		{"wrong-network", NewId().String(), "", user, true, false},
+		{"wrong-user", network, "", NewId().String(), true, false},
+		{"team-as-personal", network, teamTestMemberId, user, true, false},
+		{"malformed-team", network, "bad", user, true, false},
+		{"missing-user", network, "", "", true, false},
+	} {
+		t.Run(trial.name, func(t *testing.T) {
+			server := newTeamTestServer()
+			jwt := teamTestNetworkJwt(t, trial.networkId, trial.member)
+			team, _, _ := newTestTeamWithApi(t, server, &testTeamCore{network: teamTestConnectId(t, network), networkKnown: true}, jwt)
+			server.set("POST /network/dns/connect", 200, `{"domain":"personal.example","records":[{"owner":"ur._domainkey.personal.example.","type":"NS","want":"ns1.root.example."}]}`)
+			call := team.ChangePersonalMailDomain
+			if !trial.personal {
+				call = team.ChangeMailDomain
+			}
+			result, err := call(trial.expected, domain)
+			var answer sidecarTeamMailChange
+			if err != nil || json.Unmarshal([]byte(result), &answer) != nil || answer.Ok != trial.allowed {
+				t.Fatal("incorrect personal authorization", err)
+			}
+			seen := server.seen()
+			if trial.allowed {
+				if len(seen) != 1 || seen[0].byJwt != jwt || len(answer.Records) != 1 {
+					t.Fatal("missing personal response or wrong transport")
+				}
+			} else if len(seen) != 0 || len(answer.Records) != 0 {
+				t.Fatal("an ineligible identity reached mail setup")
+			}
+		})
+	}
+}

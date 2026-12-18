@@ -150,6 +150,17 @@ func (self *SidecarTeam) callMemberRoute(
 	if refusal != nil {
 		return nil, refusal
 	}
+	return self.callCapturedRoute(ctx, session, credential, send, result)
+}
+
+// Send with the already captured identity and attribute rejection only to that login.
+func (self *SidecarTeam) callCapturedRoute(
+	ctx context.Context,
+	session *apiTeamMemberSession,
+	credential *sidecarTeamCredential,
+	send func(ctx context.Context, api *Api, session *apiTeamMemberSession) ([]byte, error),
+	result any,
+) (*sidecarTeamCredential, *sidecarTeamRefusal) {
 	response, err := send(ctx, session.api, session)
 	if self.ctx.Err() != nil {
 		return nil, &sidecarTeamRefusal{Code: sidecarTeamCodeClosed, Message: "the Sidecar closed"}

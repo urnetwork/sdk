@@ -733,6 +733,19 @@ func (self *SidecarTeam) memberSession(expectedMemberId string) (*apiTeamMemberS
 	if err != nil || expectedId.id == [16]byte{} {
 		return nil, nil, sidecarTeamRequestRefusal("a member-bound call needs a valid expected member id")
 	}
+	session, credential, refusal := self.boundNetworkSession()
+	if refusal != nil {
+		return nil, nil, refusal
+	}
+	if credential.memberId == nil || credential.memberId.Cmp(expectedId) != 0 {
+		return nil, nil, &sidecarTeamRefusal{Code: sidecarTeamCodeWrongMember, Message: "the api's network credential does not match the expected member"}
+	}
+	return session, credential, nil
+}
+
+// Capture just this Sidecar's network sign-in and installed transport.
+// Each caller must then bind its expected member or personal identity.
+func (self *SidecarTeam) boundNetworkSession() (*apiTeamMemberSession, *sidecarTeamCredential, *sidecarTeamRefusal) {
 	session := func() *apiTeamMemberSession {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
@@ -755,9 +768,6 @@ func (self *SidecarTeam) memberSession(expectedMemberId string) (*apiTeamMemberS
 	sidecarNetworkId, known := networkOf()
 	if !known || sidecarNetworkId == (connect.Id{}) || credential.networkId == nil || connect.Id(credential.networkId.id) != sidecarNetworkId {
 		return nil, nil, &sidecarTeamRefusal{Code: sidecarTeamCodeWrongNetwork, Message: "the api's network credential does not match the sidecar's network"}
-	}
-	if credential.memberId == nil || credential.memberId.Cmp(expectedId) != 0 {
-		return nil, nil, &sidecarTeamRefusal{Code: sidecarTeamCodeWrongMember, Message: "the api's network credential does not match the expected member"}
 	}
 	return session, credential, nil
 }

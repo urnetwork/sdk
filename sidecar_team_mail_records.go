@@ -22,6 +22,38 @@ type sidecarTeamMailChange struct {
 // Select signed template groups, or explicitly begin or end managed DMARC.
 // The same captured member credential supplies both the check and the request.
 func (self *SidecarTeam) ChangeMailDomain(expectedMemberId, requestJson string) (string, error) {
+	return self.changeMailDomain(expectedMemberId, requestJson, false)
+}
+
+// On a personal network the owner signs in as a user with no Team membership claim.
+// The server must still authorize the current caller and the verified domain.
+func (self *SidecarTeam) ChangePersonalMailDomain(expectedUserId, requestJson string) (string, error) {
+	return self.changeMailDomain(expectedUserId, requestJson, true)
+}
+
+// A Team credential cannot be substituted for an owner's personal sign-in or vice versa.
+func (self *SidecarTeam) mailDomainSession(expectedId string, personal bool) (*apiTeamMemberSession, *sidecarTeamCredential, *sidecarTeamRefusal) {
+	if !personal {
+		return self.memberSession(expectedId)
+	}
+	user, err := ParseId(expectedId)
+	if err != nil || user.id == [16]byte{} {
+		return nil, nil, sidecarTeamRequestRefusal("the owner needs a valid user id")
+	}
+	session, credential, refusal := self.boundNetworkSession()
+	if refusal != nil {
+		return nil, nil, refusal
+	}
+	claims, ok := unverifiedCredentialClaims(session.target.byJwt)
+	_, member := claims["member_id"]
+	if !ok || member || credential.userId == nil || credential.userId.Cmp(user) != 0 {
+		return nil, nil, &sidecarTeamRefusal{Code: sidecarTeamCodeWrongMember, Message: "the personal sign-in does not match the expected owner"}
+	}
+	return session, credential, nil
+}
+
+// Prepare only an explicit change to the captured identity's own domain.
+func (self *SidecarTeam) changeMailDomain(expectedId, requestJson string, personal bool) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request := &struct {
 			Domain string   `json:"domain"`
@@ -49,7 +81,18 @@ func (self *SidecarTeam) ChangeMailDomain(expectedMemberId, requestJson string) 
 		}
 		ctx, cancel := self.callCtx()
 		defer cancel()
-		_, refusal := self.callMemberRoute(ctx, &expectedMemberId, func(ctx context.Context, api *Api, session *apiTeamMemberSession) ([]byte, error) {
+		session, credential, refusal := self.mailDomainSession(expectedId, personal)
+		if refusal != nil {
+			return self.answer(&sidecarTeamMailChange{}, refusal)
+		}
+		current := func() bool {
+			return self.currentApi() == session.api && session.api.networkTargetCurrent(session.target)
+		}
+		changed := &sidecarTeamRefusal{Code: sidecarTeamCodeSessionChanged, Message: "the network sign-in changed"}
+		if !current() {
+			return self.answer(&sidecarTeamMailChange{}, changed)
+		}
+		_, refusal = self.callCapturedRoute(ctx, session, credential, func(ctx context.Context, api *Api, session *apiTeamMemberSession) ([]byte, error) {
 			route := "/network/dns/connect"
 			if request.Manage != nil {
 				route = "/network/dns/dmarc-manage"
@@ -58,6 +101,9 @@ func (self *SidecarTeam) ChangeMailDomain(expectedMemberId, requestJson string) 
 		}, answer)
 		if refusal != nil {
 			return self.answer(&sidecarTeamMailChange{}, refusal)
+		}
+		if !current() {
+			return self.answer(&sidecarTeamMailChange{}, changed)
 		}
 		invalid := answer.Domain != request.Domain || len(answer.Records) == 0 && answer.ApplyUrl == ""
 		if answer.ApplyUrl != "" {
