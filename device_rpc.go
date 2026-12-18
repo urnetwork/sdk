@@ -977,6 +977,7 @@ func (self *DeviceRemote) takeSyncRequest() *DeviceRemoteSyncRequest {
 		ProviderIngressContractDetailsChangeListenerIds: slices.Collect(maps.Keys(self.providerIngressContractDetailsChangeListeners)),
 		ProviderStateListener:                           self.settings.BrowserStateOnly,
 		BlockActionWindowDeltas:                         true,
+		DnsLookupWindowDeltas:                           true,
 		WindowMonitorEventListenerIds:                   windowMonitorListenerIds,
 		State:                                           syncState,
 	}
@@ -8678,7 +8679,9 @@ func (self *DeviceRemoteState) Merge(update *DeviceRemoteState) {
 // The block action window deltas are no bump either: the device calls
 // `DeviceRemoteRpc.BlockActionWindowDeltaChanged` only on a remote whose sync
 // asked for it (`DeviceRemoteSyncRequest.BlockActionWindowDeltas`), and sends
-// any other remote the whole window as before.
+// any other remote the whole window as before. So are the dns lookup window
+// deltas (`DeviceRemoteSyncRequest.DnsLookupWindowDeltas`,
+// `DeviceRemoteRpc.DnsLookupWindowDeltaChanged`).
 const DeviceRpcVersion = 3
 
 //gomobile:noexport
@@ -8778,6 +8781,12 @@ type DeviceRemoteSyncRequest struct {
 	// (device_rpc_block_action_window.go). A device that predates it ignores
 	// it and sends the whole window, which the remote takes as before.
 	BlockActionWindowDeltas bool
+	// the remote takes the dns lookup window as changes to the window it last
+	// took (DeviceRemoteRpc.DnsLookupWindowDeltaChanged), as it takes the
+	// block action window (device_rpc_dns_lookup_window.go). A device that
+	// predates it ignores it and sends the whole window, which the remote
+	// takes as before.
+	DnsLookupWindowDeltas bool
 }
 
 //gomobile:noexport
@@ -10963,6 +10972,12 @@ type DeviceLocalRpc struct {
 	// (device_rpc_block_action_window.go).
 	blockActionWindowSent     *blockActionWindowSent
 	blockActionWindowSequence uint64
+	// the same for the dns lookup window
+	// (DeviceRemoteSyncRequest.DnsLookupWindowDeltas,
+	// device_rpc_dns_lookup_window.go)
+	dnsLookupWindowDeltas   bool
+	dnsLookupWindowSent     *dnsLookupWindowSent
+	dnsLookupWindowSequence uint64
 
 	// reverse notification delivery (see sendLoop). producers enqueue and
 	// return; the blocking rpc runs on sendLoop, off stateLock, coalescing by
@@ -11937,6 +11952,7 @@ func (self *DeviceLocalRpc) Sync(
 		self.addProviderStateListenerWithLock()
 	}
 	self.blockActionWindowDeltas = syncRequest.BlockActionWindowDeltas
+	self.dnsLookupWindowDeltas = syncRequest.DnsLookupWindowDeltas
 
 	// add listeners
 	for _, canShowRatingDialogChangeListenerId := range syncRequest.CanShowRatingDialogChangeListenerIds {
@@ -15625,6 +15641,12 @@ type DeviceRemoteRpc struct {
 	blockActionWindowLock     sync.Mutex
 	blockActionWindow         []*BlockActionRpc
 	blockActionWindowSequence uint64
+
+	// the dns lookup window this connection's device last sent, which its
+	// deltas apply to (device_rpc_dns_lookup_window.go)
+	dnsLookupWindowLock     sync.Mutex
+	dnsLookupWindow         []*DnsLookupRpc
+	dnsLookupWindowSequence uint64
 }
 
 func newDeviceRemoteRpc(ctx context.Context, deviceRemote *DeviceRemote) *DeviceRemoteRpc {

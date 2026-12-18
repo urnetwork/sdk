@@ -292,6 +292,7 @@ var deviceRemoteRpcMethods = sync.OnceValue(func() map[string]*deviceRpcMethod {
 		"ContractStatusChanged":                 (*DeviceRemoteRpc).ContractStatusChanged,
 		"DefaultLocationChanged":                (*DeviceRemoteRpc).DefaultLocationChanged,
 		"DnsLookupWindowChanged":                (*DeviceRemoteRpc).DnsLookupWindowChanged,
+		"DnsLookupWindowDeltaChanged":           (*DeviceRemoteRpc).DnsLookupWindowDeltaChanged,
 		"DnsResolverSettingsChanged":            (*DeviceRemoteRpc).DnsResolverSettingsChanged,
 		"DnsResolverStatusChanged":              (*DeviceRemoteRpc).DnsResolverStatusChanged,
 		"EgressContractDetailsChanged":          (*DeviceRemoteRpc).EgressContractDetailsChanged,

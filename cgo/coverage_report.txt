@@ -2028,7 +2028,7 @@ urnet_x_sign_in_attempt_get_return_scheme <- XSignInAttempt.GetReturnScheme
 urnet_x_sign_in_attempt_get_state <- XSignInAttempt.GetState
 urnet_x_sign_in_attempt_start_url <- XSignInAttempt.StartUrl
 
-== skipped (1693) ==
+== skipped (1694) ==
 AccountCurrentBlock: data: crosses as json
 AccountCurrentEpoch: data: crosses as json
 AccountDeletionCancelPageCallback: callback interface: crosses as c function pointer
@@ -2773,6 +2773,7 @@ DeviceRemoteContractStatus: data: crosses as json
 DeviceRemoteDestination: data: crosses as json
 DeviceRemoteDestinationExitListRpc: skipped: rpc gob internal (macOS parity: ignored)
 DeviceRemoteDnsLookupWindow: data: crosses as json
+DeviceRemoteDnsLookupWindowDelta: data: crosses as json
 DeviceRemoteDnsResolverSettings: data: crosses as json
 DeviceRemoteExitFilterStatus: data: crosses as json
 DeviceRemoteExitListRpc: skipped: rpc gob internal (macOS parity: ignored)

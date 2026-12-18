@@ -103,7 +103,8 @@ func scratchDeviceRpcCallValues(method string) (any, any) {
 }
 
 // The app's end of the reverse rpc: it answers each tunnel change and each
-// block action window, whole or a delta, at once and says so on its stdout.
+// block action and dns lookup window, whole or a delta, at once and says so on
+// its stdout.
 type scratchDeviceRpcAppReverse struct {
 	notified func(name string)
 }
@@ -123,6 +124,19 @@ func (self *scratchDeviceRpcAppReverse) BlockActionWindowChanged(window *DeviceR
 func (self *scratchDeviceRpcAppReverse) BlockActionWindowDeltaChanged(delta *DeviceRemoteBlockActionWindowDelta, applied *bool) error {
 	*applied = true
 	self.notified("BlockActionWindowChanged")
+	return nil
+}
+
+func (self *scratchDeviceRpcAppReverse) DnsLookupWindowChanged(window *DeviceRemoteDnsLookupWindow, _ RpcVoid) error {
+	self.notified("DnsLookupWindowChanged")
+	return nil
+}
+
+// A delta to the dns lookup window the app holds, which it takes as the app's
+// remote does (device_rpc_dns_lookup_window.go).
+func (self *scratchDeviceRpcAppReverse) DnsLookupWindowDeltaChanged(delta *DeviceRemoteDnsLookupWindowDelta, applied *bool) error {
+	*applied = true
+	self.notified("DnsLookupWindowChanged")
 	return nil
 }
 
@@ -147,8 +161,8 @@ func (self *scratchDeviceRpcAppSession) close() {
 //	calls <method> <n>    makes n calls, one after another
 //	burst <method> <n>    starts n calls at once and waits for them all
 //	reverse <listener>    syncs as the app's remote does, asks for the
-//	                      reverse rpc and adds the listener (TunnelChange or
-//	                      BlockActionWindowChange)
+//	                      reverse rpc and adds the listener (TunnelChange,
+//	                      BlockActionWindowChange or DnsLookupWindowChange)
 //	sessions <n>          opens n more sessions, each answering one call
 //	close-sessions        closes those
 //
@@ -259,12 +273,18 @@ func TestMemoryBoundScratchDeviceRpcAppProcess(t *testing.T) {
 				"TunnelChanged":                 (*scratchDeviceRpcAppReverse).TunnelChanged,
 				"BlockActionWindowChanged":      (*scratchDeviceRpcAppReverse).BlockActionWindowChanged,
 				"BlockActionWindowDeltaChanged": (*scratchDeviceRpcAppReverse).BlockActionWindowDeltaChanged,
+				"DnsLookupWindowChanged":        (*scratchDeviceRpcAppReverse).DnsLookupWindowChanged,
+				"DnsLookupWindowDeltaChanged":   (*scratchDeviceRpcAppReverse).DnsLookupWindowDeltaChanged,
 			}))
 			go server.ServeConn(session.reverse)
-			// the remote's sync says what it takes, the block action
-			// window as deltas among it (DeviceRemote.takeSyncRequest)
+			// the remote's sync says what it takes, the block action and dns
+			// lookup windows as deltas among it (DeviceRemote.takeSyncRequest)
 			var syncResponse *DeviceRemoteSyncResponse
-			syncRequest := &DeviceRemoteSyncRequest{RpcVersion: DeviceRpcVersion, BlockActionWindowDeltas: true}
+			syncRequest := &DeviceRemoteSyncRequest{
+				RpcVersion:              DeviceRpcVersion,
+				BlockActionWindowDeltas: true,
+				DnsLookupWindowDeltas:   true,
+			}
 			if err := session.client.Call("DeviceLocalRpc.Sync", syncRequest, &syncResponse); err != nil {
 				answer("error sync %s", err)
 				continue
@@ -694,5 +714,68 @@ func TestMemoryBoundScratchDeviceRpcBlockActionWindowNotificationsIos(t *testing
 	const chargedByteCount = 0
 	if chargedByteCount < epochBytes/count {
 		t.Errorf("a block action epoch with the app listening allocates %d bytes in the tunnel, charged %d", epochBytes/count, chargedByteCount)
+	}
+}
+
+// The dns lookup window the app's dns screen follows, sent to the app at each
+// lookup epoch that changes it: with the window full (256 lookups, each at the
+// iOS cap of 8 addresses), 100 epochs of one new lookup, each delivered and
+// answered before the next. The app syncs as its remote does, so the
+// notification is the epoch's change, not the whole window
+// (device_rpc_dns_lookup_window.go). The tunnel's bytes an epoch, its own
+// window and the notification's conversion and encoding, are at most what the
+// epoch is charged, which is nothing.
+func TestMemoryBoundScratchDeviceRpcDnsLookupWindowNotificationsIos(t *testing.T) {
+	scratchDeviceSkipUnbounded(t, "a dns lookup epoch (at most one a second) with the window full (256) and the app listening, "+
+		"as the dns screen does, 10 runs: 4.2 to 4.5 KiB in the tunnel, 1.3 to 1.6 KiB of it the notification (the "+
+		"epoch's one lookup as a delta; the whole window was 196 to 202 KiB, 193 to 200 KiB of it the notification), "+
+		"the rest the lookup itself and the window the device builds for its listener; one queued (coalesced); charged 0")
+	if scratchDeviceInFreshProcess(t) {
+		return
+	}
+	device, app := scratchDeviceRpcTunnel(t)
+	fmt.Fprintf(app.stdin, "reverse DnsLookupWindowChange\n")
+	reversed := app.awaitSkipping("^reversed [0-9]+$", "^notified DnsLookupWindowChanged [0-9]+$")
+	notifiedCount, _ := strconv.Atoi(strings.TrimPrefix(reversed, "reversed "))
+	addrs := []netip.Addr{}
+	for i := range 16 {
+		addrs = append(addrs, netip.AddrFrom4([4]byte{203, 0, 113, byte(i)}))
+	}
+	lookupIndex := 0
+	epoch := func() {
+		lookupIndex += 1
+		device.updateDnsLookups([]*connect.DnsLookup{{
+			Time:        time.Now(),
+			Name:        fmt.Sprintf("l%08d.window.example", lookupIndex),
+			Answered:    true,
+			Addrs:       addrs,
+			AnswerCount: len(addrs),
+			Source:      connect.DnsLookupSourceResolver,
+		}})
+		notifiedCount += 1
+		app.await(fmt.Sprintf("^notified DnsLookupWindowChanged %d$", notifiedCount))
+	}
+	limit := device.settings.BlockActionWindowMaxCount
+	for range limit {
+		epoch()
+	}
+	const count = 100
+	before := scratchDeviceReadAllocProfile()
+	for range count {
+		epoch()
+	}
+	after := scratchDeviceReadAllocProfile()
+	sites := scratchDeviceWithoutHelpers(after.since(before))
+	rpcSites := scratchDeviceSitesThrough(sites, scratchDeviceRpcServerFunctions...)
+	epochSites := scratchDeviceSitesThrough(sites,
+		append([]string{"github.com/urnetwork/sdk.(*DeviceLocal).updateDnsLookups"}, scratchDeviceRpcServerFunctions...)...)
+	rpcBytes, _, _ := scratchDeviceSitesSum(rpcSites)
+	epochBytes, epochObjects, _ := scratchDeviceSitesSum(epochSites)
+	t.Logf("a dns lookup epoch with %d in the window and the app listening: %s and %.0f objects, %s of it the notification; top call sites:\n%s",
+		limit, scratchDeviceKib(float64(epochBytes)/count), float64(epochObjects)/count,
+		scratchDeviceKib(float64(rpcBytes)/count), scratchDeviceTopCallSites(epochSites, 10))
+	const chargedByteCount = 0
+	if chargedByteCount < epochBytes/count {
+		t.Errorf("a dns lookup epoch with the app listening allocates %d bytes in the tunnel, charged %d", epochBytes/count, chargedByteCount)
 	}
 }
