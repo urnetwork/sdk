@@ -22,9 +22,9 @@ import (
 
 // The brake on the iOS settings sampling a quiet footprint for 100 s of a
 // synctest bubble's time, 400 samples: the bytes a sample allocates are at
-// most what it is charged, which is nothing.
+// most what it is charged, which is nothing. The brake's loop waits on one
+// timer it resets; a time.After per sample cost 263 to 286 bytes a sample.
 func TestMemoryBoundScratchDeviceMemoryBrakeSampleIos(t *testing.T) {
-	scratchDeviceSkipUnbounded(t, "a memory brake sample (4 Hz), 10 runs: 272 to 286 bytes, its wait's timer; charged 0")
 	if scratchDeviceInFreshProcess(t) {
 		return
 	}

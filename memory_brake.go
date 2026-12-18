@@ -612,11 +612,16 @@ func (self *memoryBrake) inStartup(now time.Time, softLimitByteCount ByteCount) 
 
 // Samples and decides until ctx ends, or until the startup window has ended
 // and nothing is left to watch: no steady brake, the brake released and the
-// root's cap lifted.
+// root's cap lifted. The wait between samples reuses one timer: a
+// time.After per sample, four a second for the device's life, allocated a
+// timer and its channel each time, about 260 bytes nothing charged
+// (TestMemoryBoundScratchDeviceMemoryBrakeSampleIos).
 func (self *memoryBrake) run(ctx context.Context) {
 	if self.settings.startupEnabled() {
 		_, self.softLimitByteCount = self.processMemory()
 	}
+	timer := time.NewTimer(0)
+	defer timer.Stop()
 	for {
 		now := time.Now()
 		interval := self.settings.SampleInterval
@@ -634,10 +639,11 @@ func (self *memoryBrake) run(ctx context.Context) {
 		default:
 			return
 		}
+		timer.Reset(interval)
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(interval):
+		case <-timer.C:
 			self.step(time.Now())
 		}
 	}
