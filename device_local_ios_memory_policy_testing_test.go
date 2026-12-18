@@ -123,7 +123,7 @@ func TestIosMemoryPolicyForTestingIsOffByDefaultAndOnlyForAndroid(t *testing.T) 
 	if dial == nil || dial.TotalByteCount() != deviceConnectLedgerByteCount(device.settings) ||
 		device.memoryBrake == nil || device.memoryBrake.settings.enabled() ||
 		deviceRuntimeReserveByteCount(device.settings) != 0 ||
-		device.transferMemory.root.TotalByteCount() != clientShare+providerShare-dial.TotalByteCount() {
+		device.transferMemory.root.TotalByteCount() != clientShare+providerShare-dial.TotalByteCount()-device.transferMemory.flowBudget().TotalByteCount() {
 		t.Fatal("an android device without the switch built a steady brake or a runtime reserve, or not every platform's connect ledger")
 	}
 

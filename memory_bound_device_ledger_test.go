@@ -56,15 +56,17 @@ type memoryBoundLedgerFill struct {
 	rootTotal   ByteCount
 	dialUsed    ByteCount
 	dialTotal   ByteCount
+	flowsUsed   ByteCount
+	flowsTotal  ByteCount
 	carrier     ByteCount
 }
 
 func (self memoryBoundLedgerFill) usedSum() ByteCount {
-	return self.dnsUsed + self.rootUsed + self.dialUsed + self.carrier
+	return self.dnsUsed + self.rootUsed + self.dialUsed + self.flowsUsed + self.carrier
 }
 
 func (self memoryBoundLedgerFill) limitSum() ByteCount {
-	return self.dnsCapacity + self.rootTotal + self.dialTotal + self.carrier
+	return self.dnsCapacity + self.rootTotal + self.dialTotal + self.flowsTotal + self.carrier
 }
 
 // Fills every ledger of device with requestFactor times its capacity in
@@ -157,12 +159,30 @@ func memoryBoundFillDeviceLedgers(t *testing.T, device *DeviceLocal, requestFact
 		}
 	}
 
+	// the flows' ledger beside the root
+	flowsHeld := ByteCount(0)
+	if flows := device.transferMemory.flowBudget(); flows != nil {
+		fill.flowsTotal = flows.TotalByteCount()
+		for range int(fill.flowsTotal/memoryBoundLedgerChunkByteCount) * requestFactor {
+			if flows.TryReserve(memoryBoundLedgerChunkByteCount) {
+				flowsHeld += memoryBoundLedgerChunkByteCount
+			}
+		}
+		fill.flowsUsed = flows.UsedByteCount()
+		if fill.flowsTotal < fill.flowsUsed || fill.flowsUsed+memoryBoundLedgerChunkByteCount <= fill.flowsTotal {
+			t.Errorf("the flows' ledger holds %d of its total %d, want it filled to within a request", fill.flowsUsed, fill.flowsTotal)
+		}
+	}
+
 	device.dnsMemoryTarget.Release(dnsHeld)
 	for _, leaf := range leaves {
 		leaf.budget.Release(leaf.held)
 	}
 	if dial := device.transferMemory.dialBudget(); dial != nil {
 		dial.Release(dialHeld)
+	}
+	if flows := device.transferMemory.flowBudget(); flows != nil {
+		flows.Release(flowsHeld)
 	}
 	return fill
 }
@@ -259,7 +279,7 @@ func TestMemoryBoundDeviceLedgerDefaultPoliciesFilledLedgersFitTheTarget(t *test
 			return want-4 <= got && got <= want+4
 		}
 		if !near(fill.dnsCapacity, parts(deviceMemoryRatioDns)) ||
-			!near(fill.rootTotal+fill.dialTotal, parts(deviceMemoryRatioClient)+parts(deviceMemoryRatioProvider)) ||
+			!near(fill.rootTotal+fill.dialTotal+fill.flowsTotal, parts(deviceMemoryRatioClient)+parts(deviceMemoryRatioProvider)) ||
 			!near(fill.carrier, parts(deviceMemoryRatioPlatformTransport)) {
 			t.Errorf("%s at %d: the split is dns %d, root %d, carriers %d; want 2, 13 and 5 of 20 parts",
 				c.name, target, fill.dnsCapacity, fill.rootTotal, fill.carrier)

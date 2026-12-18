@@ -18,6 +18,9 @@ func runtimeReserveTestLedgerByteCount(device *DeviceLocal) ByteCount {
 	if dial := device.transferMemory.dialBudget(); dial != nil {
 		ledger += dial.TotalByteCount()
 	}
+	if flows := device.transferMemory.flowBudget(); flows != nil {
+		ledger += flows.TotalByteCount()
+	}
 	return ledger
 }
 
@@ -160,7 +163,9 @@ func TestIosLedgerAndRuntimeReserveFitTheSoftLimitAt28And32(t *testing.T) {
 		carriers := device.platformTransportBudget.Stats().TotalByteCount
 		// the connect ledger, a thirty-second of the target, out of the root
 		dialWant := target / 32
-		if !near(dns, shareByteCount*2/15) || !near(root, shareByteCount*13/15-float64(dialWant)) ||
+		// and the flows' ledger, a sixty-fourth, out of the root too
+		flowsWant := target / 64
+		if !near(dns, shareByteCount*2/15) || !near(root, shareByteCount*13/15-float64(dialWant+flowsWant)) ||
 			dial != dialWant || carriers != ByteCount(c.carriersMib*runtimeReserveTestMib) {
 			t.Fatalf("at %d/32 the ledger splits into dns %.2f, root %.2f, dial %.2f, carriers %.2f MiB",
 				c.targetMib, float64(dns)/runtimeReserveTestMib, float64(root)/runtimeReserveTestMib,

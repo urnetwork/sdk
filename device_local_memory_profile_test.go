@@ -73,7 +73,12 @@ func TestLowMemoryProfileDefaultsAndAndroid64RemainDistinct(t *testing.T) {
 		if dial := memory.dialBudget(); dial != nil {
 			dialByteCount = dial.TotalByteCount()
 		}
-		if memory == nil || memory.root.TotalByteCount()+dialByteCount != clientShare+providerShare ||
+		// and the flows' ledger beside it
+		flowByteCount := ByteCount(0)
+		if flows := memory.flowBudget(); flows != nil {
+			flowByteCount = flows.TotalByteCount()
+		}
+		if memory == nil || memory.root.TotalByteCount()+dialByteCount+flowByteCount != clientShare+providerShare ||
 			memory.client.Parent() != memory.root || memory.provider.Parent() != memory.root ||
 			memory.nat.Parent() != memory.root ||
 			device.settings.ReceiveBufferSettings.PackQueueBudget.Parent() != memory.client ||
@@ -118,9 +123,9 @@ func TestLowMemoryProfileIos32PacketTunnelSizing(t *testing.T) {
 		// carriers), the runtime reserve taken out of the first three: all
 		// 14 MiB of it, the target meeting the 32-MiB soft limit
 		{"dns share", 1398101},
-		// the connect ledger, 1 MiB, a thirty-second of the target, comes out
-		// of the root
-		{"transfer root", 8039081},
+		// the connect ledger, 1 MiB, a thirty-second of the target, and the
+		// flows' ledger, 512 KiB, a sixty-fourth, come out of the root
+		{"transfer root", 7514793},
 		{"client parent, providing off", 9087657},
 		{"carrier budget", 8388608},
 		// the receive leaf: logical credit, its retained-byte backing, and the wire units
@@ -158,9 +163,9 @@ func TestLowMemoryProfileIos28PacketTunnelSizing(t *testing.T) {
 		// carriers), the runtime reserve taken out of the first three: 14 MiB
 		// against the 32-MiB soft limit, 10 of them from the 28-MiB target
 		{"dns share", 1537910},
-		// the connect ledger, 0.875 MiB, a thirty-second of the target, comes
-		// out of the root
-		{"transfer root", 9078918},
+		// the connect ledger, 0.875 MiB, a thirty-second of the target, and
+		// the flows' ledger, 448 KiB, a sixty-fourth, come out of the root
+		{"transfer root", 8620166},
 		{"client parent, providing off", 9996422},
 		{"carrier budget", 7340032},
 		// the receive leaf: logical credit, its retained-byte backing, and the wire units

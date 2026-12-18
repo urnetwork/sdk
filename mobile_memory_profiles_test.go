@@ -22,9 +22,10 @@ func TestMobileProfilesSpendTargetInSharedOwners(t *testing.T) {
 				t.Fatalf("wrong profile split: dns=%d client=%d carrier=%d provider=%d", dns, client, carrier, provider)
 			}
 			root := device.transferMemory.root
-			// the connect ledger, out of the root, is spent beside it
+			// the connect and flows ledgers, out of the root, are spent beside it
 			dial := device.transferMemory.dialBudget().TotalByteCount()
-			if total := dns + root.TotalByteCount() + dial + carrier; total > target || target-total > 3 {
+			flows := device.transferMemory.flowBudget().TotalByteCount()
+			if total := dns + root.TotalByteCount() + dial + flows + carrier; total > target || target-total > 3 {
 				t.Fatalf("admission leaves unallocated capacity: total=%d target=%d", total, target)
 			}
 			if !device.dnsMemoryTarget.TryReserve(dns) || !device.transferMemory.client.TryReserve(root.TotalByteCount()) {

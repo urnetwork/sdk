@@ -145,15 +145,17 @@ func defaultDeviceLocalSettingsForPlatformPolicy(goos string, iosMemoryPolicyTes
 // quarter of the target, which sizes the windows' exits (cut with the rest,
 // the quality window fell from 6 exits to 2). At 32/32 the ledger is then 18
 // MiB: dns 1.33 (with each DNS flight and DoH request charged its measured
-// cost there), transfer root 7.67 (3.83 with the brake engaged) beside the
-// 1-MiB connect ledger, carriers 8.0 (at 28/32 dns 1.47, root 8.66 beside a
-// 0.875-MiB connect ledger, which holds two h1 or two h3 dials, or one exit
-// setup or 7 requests in its 448-KiB API share, carriers 7.0). Inside the
-// root the window multi client's flows may hold 1.5 MiB
-// (flowMemoryTargetFraction) and the tunnel nat's 512 KiB
-// (tunnelNatMemoryTargetFraction), ceilings over it. The
-// receive backing stays on, its physical leaf 7 MiB at 2/7 beside a logical
-// credit of 2 MiB, and the H1 depth 256.
+// cost there), transfer root 7.17 (3.58 with the brake engaged) beside the
+// 1-MiB connect ledger and the window multi client's 512-KiB flows' ledger
+// (flowMemoryTargetFraction, 128 flows), both taken out of it, carriers 8.0
+// (at 28/32 dns 1.47, root 8.22 beside a 0.875-MiB connect ledger, which holds
+// two h1 or two h3 dials, or one exit setup or 7 requests in its 448-KiB API
+// share, and a 448-KiB flows' ledger, carriers 7.0). Inside the root the
+// tunnel nat's flows may hold 512 KiB (tunnelNatMemoryTargetFraction), a
+// ceiling over it. The receive backing stays on, its physical leaf 7 MiB at
+// 2/7 beside a logical credit of 2 MiB, and the H1 depth 256: the transfer data
+// must keep more room than that leaf, and a root of 6.67 MiB cut the host's
+// startup requests to a fraction of main's (owner 2026-12-18).
 // While the device does not provide, its provider runs one carrier and the
 // carriers' 8 MiB withhold the other two family carriers' h1 claims, 1.32
 // MiB (owner 2026-12-17): the windows keep their 9 carriers, and the ledger
@@ -167,7 +169,7 @@ func defaultDeviceLocalSettingsForPlatformPolicy(goos string, iosMemoryPolicyTes
 // heap per live sequence, 256 sequences at an iOS client's queue depths (16
 // packs, 64 acknowledgements) in each of six runs; their 49.6-KiB mean
 // rounds up to 50 KiB. The phone's 21 steady and 36 peak sequences then hold
-// 1.0 and 1.8 MiB of the 7.67-MiB root.
+// 1.0 and 1.8 MiB of the 7.17-MiB root.
 //
 // Its memory brake engages at a 42-MiB phys_footprint and releases after 10 s
 // at or below 38 MiB (memory_brake.go). 42 leaves 8 MiB below the kill for the

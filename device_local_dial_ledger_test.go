@@ -48,7 +48,8 @@ func TestDeviceLocalCarrierDialsShareTheDevicesDialLedger(t *testing.T) {
 		t.Fatalf("the dial ledger holds %d, want %d", got, dialLedgerTestMib)
 	}
 	_, clientShare, _, providerShare := deviceMemoryShares(device.settings)
-	if got, want := device.transferMemory.root.TotalByteCount(), clientShare+providerShare-dialLedgerTestMib; got != want {
+	// the dial ledger, and the flows' ledger beside it, come out of the root
+	if got, want := device.transferMemory.root.TotalByteCount(), clientShare+providerShare-dialLedgerTestMib-device.transferMemory.flowBudget().TotalByteCount(); got != want {
 		t.Fatalf("the transfer root holds %d, want %d: the dial ledger comes out of it", got, want)
 	}
 	if got := device.windowPlatformTransportSettings().DialMemoryBudget; got != ledger {
@@ -82,8 +83,10 @@ func TestDeviceLocalCarrierDialsShareTheDevicesDialLedger(t *testing.T) {
 		t.Fatal("a device without a dial ledger setting built one")
 	}
 	_, clientShare, _, providerShare = deviceMemoryShares(unledgered.settings)
-	if got := unledgered.transferMemory.root.TotalByteCount(); got != clientShare+providerShare {
-		t.Fatalf("a device without a dial ledger has a root of %d, want its whole %d", got, clientShare+providerShare)
+	// less the flows' ledger beside it
+	flowShare := unledgered.transferMemory.flowBudget().TotalByteCount()
+	if got := unledgered.transferMemory.root.TotalByteCount(); got != clientShare+providerShare-flowShare {
+		t.Fatalf("a device without a dial ledger has a root of %d, want its whole %d less the flows' %d", got, clientShare+providerShare, flowShare)
 	}
 }
 

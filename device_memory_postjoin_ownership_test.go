@@ -33,9 +33,9 @@ func TestDeviceMemoryUsedAfterActualCloseWaitReportsReturnedCredits(t *testing.T
 		releasePack := func() { packOnce.Do(func() { pack.Release(2048) }) }
 		t.Cleanup(releasePack)
 		active := device.MemoryUsed()
-		_, clientShare, _, providerShare := deviceMemoryShares(device.settings)
 		// the connect ledger comes out of the root
-		rootShare := clientShare + providerShare - deviceConnectLedgerByteCount(device.settings)
+		// the connect ledger and the flows' ledger come out of the root
+		rootShare := deviceTransferRootByteCount(device.settings)
 		if active.TargetByteCount != target || active.TransferRootBudgetByteCount != rootShare ||
 			active.TransferRootUsedByteCount < 3072 || active.ClientReceiveByteCount < 3072 || active.PackQueueUsedByteCount != 2048 {
 			t.Fatalf("actual constructor/getter lost live ownership for %d: %+v", target, active)

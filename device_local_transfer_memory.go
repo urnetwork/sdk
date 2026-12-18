@@ -92,7 +92,7 @@ func newDeviceLocalTransferMemoryForPlatform(settings *DeviceLocalSettings, mobi
 	// root's children keep their ceilings, which overlap under the root
 	dialShare := deviceConnectLedgerByteCountForPlatform(settings, mobile)
 	flowShare := deviceFlowLedgerByteCountForPlatform(settings, mobile)
-	root := connect.NewTransferMemoryBudget(clientShare + providerShare - dialShare - flowShare)
+	root := connect.NewTransferMemoryBudget(deviceTransferRootByteCountForPlatform(settings, mobile))
 	memory := &deviceLocalTransferMemory{
 		root:          root,
 		client:        connect.NewTransferMemoryBudgetWithParent(clientShare+providerShare, root),
@@ -140,6 +140,19 @@ func deviceConnectLedgerByteCountForPlatform(settings *DeviceLocalSettings, mobi
 		dialShare = deviceMemoryTargetShareByteCount(settings.MemoryTargetByteCount, settings.connectLedgerTargetFraction)
 	}
 	return min(max(0, dialShare), (clientShare+providerShare)/4)
+}
+
+// The device's transfer root's total: its client and provider shares less the
+// connect ledger and the flows' ledger, which come out of it.
+func deviceTransferRootByteCountForPlatform(settings *DeviceLocalSettings, mobile bool) ByteCount {
+	_, clientShare, _, providerShare := deviceMemoryShares(settings)
+	return clientShare + providerShare -
+		deviceConnectLedgerByteCountForPlatform(settings, mobile) - deviceFlowLedgerByteCountForPlatform(settings, mobile)
+}
+
+// deviceTransferRootByteCountForPlatform for a device's own profile.
+func deviceTransferRootByteCount(settings *DeviceLocalSettings) ByteCount {
+	return deviceTransferRootByteCountForPlatform(settings, settings.LowMemoryProfile)
 }
 
 // The device's flows ledger, out of its transfer root:
