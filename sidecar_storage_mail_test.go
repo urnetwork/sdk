@@ -1,5 +1,6 @@
 //go:build !ios_extension && !js && !ios && !android
 
+// Test owner visibility, the peer probe and the final check before a store designation.
 package sdk
 
 import (
@@ -19,13 +20,16 @@ type testMailStoreSetup struct {
 	writes  int
 }
 
+// Expose the current role without contacting a receiver.
 func (self *testMailStoreSetup) mailStoreOwner() bool { return self.owner }
 
+// Count each explicit probe and report the currently paired peer.
 func (self *testMailStoreSetup) mailStoreReceiver(ctx context.Context) (*sidecar.MailStoreCandidate, error) {
 	self.probes++
 	return &sidecar.MailStoreCandidate{SidecarId: self.current, FreeBytes: 12345, Name: "receiver"}, nil
 }
 
+// Count a write only while the confirmed peer is still current.
 func (self *testMailStoreSetup) designateMailStoreReceiver(ctx context.Context, expected sidecar.Id, signer SidecarPresenceSigner) error {
 	if expected != self.current {
 		return sidecar.ErrMailRemoteRefused

@@ -1,5 +1,6 @@
 //go:build !ios_extension && !js && !ios && !android
 
+// Test the Android provider reads with a short-lived grant and an independently changing receiver.
 package sdk
 
 import (
@@ -23,6 +24,7 @@ type testMailFillBackend struct {
 	revoked bool
 }
 
+// Track scope lifetime and let the test revoke it after the read.
 func (self *testMailFillBackend) fillReadContext(ctx context.Context) (context.Context, context.CancelFunc, func() error, error) {
 	self.calls++
 	return ctx, func() { self.closed++ }, func() error {
@@ -34,6 +36,7 @@ func (self *testMailFillBackend) fillReadContext(ctx context.Context) (context.C
 	}, nil
 }
 
+// Return one account label without the selected credential.
 func (self *testMailFillBackend) fillLogins(ctx context.Context, query *sidecar.MailFillQuery) (*sidecar.MailFillLogins, error) {
 	if query.Origin != "https://shop.example" || query.Max != 4 {
 		return nil, sidecar.ErrMailClientInvalid
@@ -41,6 +44,7 @@ func (self *testMailFillBackend) fillLogins(ctx context.Context, query *sidecar.
 	return &sidecar.MailFillLogins{Logins: []*sidecar.MailFillLogin{{EntryId: self.entryId, Urls: []string{query.Origin}, Username: "shopper", HasPassword: true, HasTotp: true}}}, nil
 }
 
+// Return synthetic password and code data so a fill must choose only the requested field.
 func (self *testMailFillBackend) fillCredential(ctx context.Context, selection *sidecar.MailFillSelection) (*sidecar.MailFillCredential, error) {
 	if selection.Origin != "https://shop.example" || selection.EntryId != self.entryId {
 		return nil, sidecar.ErrMailClientInvalid
@@ -119,6 +123,7 @@ type testMailFillSignup struct {
 	place *sidecar.MailPlace
 }
 
+// Report the latest receiver status even when local data still exists.
 func (self *testMailFillSignup) mailPlace(ctx context.Context) (*sidecar.MailPlace, error) {
 	return self.place, nil
 }
