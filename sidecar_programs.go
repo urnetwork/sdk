@@ -289,7 +289,8 @@ func (self *SidecarPrograms) List(filterJson string) (string, error) {
 	})
 }
 
-// A program's page, JSON (sidecar.ProgramPage).
+// A program's page, JSON (sidecar.ProgramPage). Each run can include oldest with only a wait's
+// kind and time. Its original approval or question is still required before acting.
 func (self *SidecarPrograms) Show(programId string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		id, err := sidecarProgramsId(programId)
@@ -501,7 +502,8 @@ func (self *SidecarPrograms) changeOf(ctx context.Context) (string, string, erro
 	return string(changeJson), string(key), nil
 }
 
-// The program's status object, JSON (sidecar.ProgramStatus).
+// The program's status object, JSON (sidecar.ProgramStatus). The needs_you count includes the
+// member's latest verified remote waits, including while that device is offline.
 func (self *SidecarPrograms) Status(programId string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		id, err := sidecarProgramsId(programId)
