@@ -629,3 +629,15 @@ func TestSidecarComputeSignaturesAreGomobileSafe(t *testing.T) {
 		t.Error(finding)
 	}
 }
+
+// The paired desktop's personal counts reach the app outside monetary lines.
+func TestSidecarComputeSpendPersonalPlanRows(t *testing.T) {
+	view := &sidecar.ComputeSpendView{By: sidecar.ComputeSpendByModel, AllTotal: &sidecar.ComputeSpendFigures{AmountNanoUsd: 9},
+		Plans: []*sidecar.PlanUsage{{Plan: "chatgpt", Model: "chatgpt-x", AllTime: sidecar.PlanUsageCount{Calls: 3, Tokens: 72}}}}
+	daemon := newTestComputeDaemon(map[string]any{sidecarControlMethodComputeSpend: view})
+	raw, err := newSidecarCompute(&sidecarComputeArgs{remote: daemon}).Spend(`{"by":"model"}`)
+	var got sidecar.ComputeSpendView
+	if err != nil || json.Unmarshal([]byte(raw), &got) != nil || len(got.Plans) != 1 || got.Plans[0].AllTime.Tokens != 72 || got.AllTotal.AmountNanoUsd != 9 || len(got.Lines) != 0 {
+		t.Fatalf("spend %s, %v", raw, err)
+	}
+}

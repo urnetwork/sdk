@@ -813,6 +813,8 @@ type sidecarComputeSpendRequest struct {
 // §9.13's spend view, JSON: each service's total since the network's first charge and its recent UTC days, with the
 // window's bounds, net of refunds, and broken down by the request's dimension. The local app requests 30 days and
 // names each id from this device's signed sources. The paired daemon supplies its own view.
+// The plans array belongs to the viewer's own local record. It has no
+// amount and never contributes to lines or the API's charge totals.
 func (self *SidecarCompute) Spend(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request := &sidecarComputeSpendRequest{}
