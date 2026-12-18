@@ -286,6 +286,8 @@ type SidecarMail struct {
 	settings *sidecarMailSettings
 
 	stateLock sync.Mutex
+	// The latest version of the owner's block cards and history on this handle.
+	blockVersion int64
 	// Burner's view controller, made at Book()'s first call (sidecar_mail_book.go)
 	book *SidecarMailBook
 	// Burner's inbox, made at Inbox()'s first call (sidecar_mail_inbox.go)
@@ -379,6 +381,10 @@ func sidecarMailCodeOf(err error) string {
 	switch {
 	case err == nil:
 		return ""
+	case errors.Is(err, sidecar.ErrMailBlockFull):
+		return "MAIL_BLOCK_FULL"
+	case errors.Is(err, sidecar.ErrMailBlockChoice):
+		return sidecarMailCodeInvalid
 	case errors.Is(err, sidecar.ErrMailConfigGroupChanged):
 		return sidecarMailCodeGroupChanged
 	case errors.Is(err, sidecar.ErrMailOnReceiver):
@@ -457,6 +463,8 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 		{sidecar.ErrMailConfigAddressTaken, sidecarMailCodeTaken},
 		{sidecar.ErrMailConfigBurned, sidecarMailCodeTaken},
 		{sidecar.ErrMailConfigRotated, sidecarMailCodeTaken},
+		{sidecar.ErrMailBlockFull, "MAIL_BLOCK_FULL"},
+		{sidecar.ErrMailBlockChoice, sidecarMailCodeInvalid},
 		{sidecar.ErrMailSendUnknown, sidecarMailCodeInvalid},
 		{sidecar.ErrMailSendInvalid, sidecarMailCodeInvalid},
 		{sidecar.ErrMailClientInvalid, sidecarMailCodeInvalid},
