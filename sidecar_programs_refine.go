@@ -9,6 +9,18 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
+// Keep the mobile binding independent of the native daemon's build tags.
+const sidecarControlMethodProgramRefine = "program.refine"
+
+// The control method carries a model name and a preview digest, never a manifest override.
+type sidecarControlProgramRefineParams struct {
+	Network string `json:"network,omitempty"`
+	Program string `json:"program"`
+	On      *bool  `json:"on"`
+	Model   string `json:"model,omitempty"`
+	Review  string `json:"review,omitempty"`
+}
+
 // Preview with review empty, then pass the returned review only after the person confirms the
 // model, disclosure, additional spend and approval behavior. The result is ProgramRefineView JSON.
 func (self *SidecarPrograms) Refine(programId string, on bool, model string, review string) (string, error) {
@@ -31,9 +43,9 @@ func (self *SidecarPrograms) Refine(programId string, on bool, model string, rev
 		if remote == nil {
 			return "", errSidecarProgramsNoCore
 		}
-		params := &sidecar.DaemonProgramRefineParams{Network: sidecarSupportNetwork(remote), Program: id.String(), On: &on, Model: model, Review: review}
+		params := &sidecarControlProgramRefineParams{Network: sidecarSupportNetwork(remote), Program: id.String(), On: &on, Model: model, Review: review}
 		var response json.RawMessage
-		if err := remote.call(self.ctx(), sidecar.DaemonMethodProgramRefine, params, review != "", &response); err != nil {
+		if err := remote.call(self.ctx(), sidecarControlMethodProgramRefine, params, review != "", &response); err != nil {
 			return "", err
 		}
 		return string(response), nil

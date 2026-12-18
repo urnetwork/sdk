@@ -634,7 +634,7 @@ func TestProgramsGomobileSignatures(t *testing.T) {
 // as confirmed and carries exactly the review returned with the preview.
 func TestProgramsRefineReview(t *testing.T) {
 	id := sidecar.NewId()
-	daemon := newTestComputeDaemon(map[string]any{sidecar.DaemonMethodProgramRefine: &sidecar.ProgramRefineView{Program: id, Model: "synthetic", Review: "reviewed"}})
+	daemon := newTestComputeDaemon(map[string]any{sidecarControlMethodProgramRefine: &sidecar.ProgramRefineView{Program: id, Model: "synthetic", Review: "reviewed"}})
 	remote := newSidecarPrograms(&sidecarComputeArgs{ctx: t.Context(), remote: daemon})
 	preview, err := remote.Refine(id.String(), true, "synthetic", "")
 	view := &sidecar.ProgramRefineView{}
@@ -648,7 +648,7 @@ func TestProgramsRefineReview(t *testing.T) {
 	if len(calls) != 2 || calls[0].confirmed || !calls[1].confirmed {
 		t.Fatalf("review phases: %+v", calls)
 	}
-	var params sidecar.DaemonProgramRefineParams
+	var params sidecarControlProgramRefineParams
 	if json.Unmarshal(calls[1].params, &params) != nil || params.On == nil || !*params.On || params.Review != view.Review || params.Model != view.Model || params.Program != id.String() {
 		t.Fatalf("review changed: %+v", params)
 	}

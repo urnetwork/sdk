@@ -28,6 +28,7 @@ func TestProgramsControlWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodProgramFavorite: sidecar.DaemonMethodProgramFavorite,
 		sidecarControlMethodProgramStop:     sidecar.DaemonMethodProgramStop,
 		sidecarControlMethodProgramRun:      sidecar.DaemonMethodProgramRun,
+		sidecarControlMethodProgramRefine:   sidecar.DaemonMethodProgramRefine,
 		sidecarControlMethodProgramStatus:   sidecar.DaemonMethodProgramStatus,
 		sidecarControlMethodProgramItems:    sidecar.DaemonMethodProgramItems,
 	} {
@@ -47,7 +48,7 @@ func TestProgramsControlWireMatchesTheDaemon(t *testing.T) {
 		}
 	}
 	for _, name := range []string{sidecarControlMethodProgramList, sidecarControlMethodProgramShow,
-		sidecarControlMethodProgramFavorite, sidecarControlMethodProgramStop, sidecarControlMethodProgramRun,
+		sidecarControlMethodProgramFavorite, sidecarControlMethodProgramStop, sidecarControlMethodProgramRun, sidecarControlMethodProgramRefine,
 		sidecarControlMethodProgramStatus, sidecarControlMethodProgramItems} {
 		if !served[name] {
 			t.Errorf("the daemon serves no %s", name)
@@ -76,6 +77,11 @@ func TestProgramsControlWireMatchesTheDaemon(t *testing.T) {
 	strict("favorite", &sidecarControlProgramFavoriteParams{Network: "n", Program: "p", Favorite: &on}, favorite)
 	if favorite.Favorite == nil || !*favorite.Favorite {
 		t.Errorf("favorite's params read %+v", favorite)
+	}
+	refine := &sidecar.DaemonProgramRefineParams{}
+	strict("refine", &sidecarControlProgramRefineParams{Network: "n", Program: "p", On: &on, Model: "model", Review: "review"}, refine)
+	if refine.On == nil || !*refine.On || refine.Review != "review" || refine.Model != "model" || refine.Program != "p" {
+		t.Errorf("refine params read %+v", refine)
 	}
 	run := &sidecar.DaemonProgramRunParams{}
 	strict("run", &sidecarControlProgramRunParams{Network: "n", Program: "p", Inputs: map[string]string{"week": "2026-12-14"}}, run)
