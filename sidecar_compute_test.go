@@ -38,34 +38,42 @@ type testComputeDaemon struct {
 	replies   map[string]any
 }
 
+// Use only the supplied replies. Missing methods model an older peer.
 func newTestComputeDaemon(replies map[string]any) *testComputeDaemon {
 	return &testComputeDaemon{replies: replies}
 }
 
+// The synthetic peer has no local device identity.
 func (self *testComputeDaemon) sidecarId() *Id {
 	return nil
 }
 
+// Start online without a pending control error.
 func (self *testComputeDaemon) state() (string, string) {
 	return "online", ""
 }
 
+// Keep one generation across all calls.
 func (self *testComputeDaemon) generation() int64 {
 	return 1
 }
 
+// The fixture has no remote state to refresh.
 func (self *testComputeDaemon) refresh(ctx context.Context) error {
 	return nil
 }
 
+// A billing test cannot pair another client.
 func (self *testComputeDaemon) pair(ctx context.Context, childJwt string) (*sidecarControlPairReply, error) {
 	return nil, errors.New("this daemon pairs nothing")
 }
 
+// Return the same paired network for each request.
 func (self *testComputeDaemon) network() string {
 	return "the paired network"
 }
 
+// Record even unsupported methods and pass replies through the wire format.
 func (self *testComputeDaemon) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
 	paramsJson, err := json.Marshal(params)
 	if err != nil {
@@ -85,9 +93,11 @@ func (self *testComputeDaemon) call(ctx context.Context, method string, params a
 	return json.Unmarshal(replyJson, result)
 }
 
+// There is no connection to tear down.
 func (self *testComputeDaemon) close() {
 }
 
+// Snapshot every call without consuming the history.
 func (self *testComputeDaemon) taken() []testComputeDaemonCall {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -310,6 +320,7 @@ func TestStorePurchaseUsesTheNetworkCredentialAndTheContract(t *testing.T) {
 	}
 }
 
+// Reject old renewal fields and duplicate keys before contacting the peer.
 func testComputeLegacyCheckoutRefused(t *testing.T, compute *SidecarCompute) {
 	t.Helper()
 	for _, request := range []string{
@@ -322,6 +333,7 @@ func testComputeLegacyCheckoutRefused(t *testing.T, compute *SidecarCompute) {
 	}
 }
 
+// Read thirty days of itemized spending without invoking legacy billing.
 func TestSidecarComputeNativeSpendRequestsThirtyDays(t *testing.T) {
 	role := newTestT4Role(t, SidecarHostClassIos)
 	first := time.Date(2026, time.October, 26, 0, 0, 0, 0, time.UTC)

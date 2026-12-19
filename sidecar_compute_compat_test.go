@@ -1,5 +1,6 @@
 //go:build !ios_extension && !sidecar_http && !js
 
+// Check the native billing adapters as an SDK consumer, including replies from older daemons.
 package sdk_test
 
 import (
@@ -21,6 +22,7 @@ type testLegacyComputeMember struct {
 	unavailable bool
 }
 
+// Count failed reads too, so a refusal cannot mask a retry.
 func (self *testLegacyComputeMember) Tiers() (string, error) {
 	self.reads++
 	if self.unavailable {
@@ -30,11 +32,13 @@ func (self *testLegacyComputeMember) Tiers() (string, error) {
 	return string(b), err
 }
 
+// Return the exact balance payload chosen by the case.
 func (self *testLegacyComputeMember) Balance() (string, error) {
 	self.reads++
 	return self.balance, nil
 }
 
+// Begin with the current store products and both old renewal modes disabled.
 func newTestLegacyComputeMember() *testLegacyComputeMember {
 	tiers := &sidecar.ComputeTiers{
 		NetworkPlan: "community", MayBuy: true, SalesOpen: true, Paygo: &sidecar.ComputePaygo{State: "off"},
@@ -57,6 +61,7 @@ type testLegacyComputePackList struct {
 	Packs     []*sidecar.ComputePack `json:"packs"`
 }
 
+// Check the legacy menu against live product definitions and both purchase gates.
 func TestLegacyComputePacksMatchCurrentStoreAndMember(t *testing.T) {
 	for _, market := range []string{"app_store", "google_play", "stripe"} {
 		reader := newTestLegacyComputeMember()
@@ -150,6 +155,7 @@ func TestLegacyComputePacksRespectDaemonRefusal(t *testing.T) {
 	}
 }
 
+// Unknown markets, mismatched product IDs and incomplete membership must fail.
 func TestLegacyComputePacksRejectPartialOrMisboundProducts(t *testing.T) {
 	reader := newTestLegacyComputeMember()
 	if _, err := computecompat.Packs(reader, "crypto"); err == nil || reader.reads != 0 {
@@ -165,6 +171,7 @@ func TestLegacyComputePacksRejectPartialOrMisboundProducts(t *testing.T) {
 	}
 }
 
+// Accept only an explicit shutdown with both renewal modes verified inactive.
 func TestLegacyComputeAlreadyOffOnlyConfirmsVerifiedState(t *testing.T) {
 	for _, request := range []string{`{"mode":"monthly","on":false}`, `{"on":false,"mode":"threshold"}`} {
 		reader := newTestLegacyComputeMember()

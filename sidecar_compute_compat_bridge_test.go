@@ -1,5 +1,6 @@
 //go:build !ios_extension && !sidecar_http && !js
 
+// Exercise the private fake daemon from external SDK tests without exporting production hooks.
 package sdk
 
 import (
