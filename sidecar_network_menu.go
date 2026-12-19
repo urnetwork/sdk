@@ -85,6 +85,7 @@ func networkMenuSectionsOf(owner *Sidecar) *networkMenuSections {
 		listeners:     &networkMenuListeners{SidecarListeners: owner.Listeners()},
 		programs:      newNetworkMenuPrograms(newSidecarNetworkMenuProgramsSource(owner.Programs())),
 		followStorage: owner.followNetworkMenuStorage,
+		followThreads: owner.followNetworkMenuThreads,
 	}
 }
 

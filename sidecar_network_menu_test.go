@@ -37,6 +37,8 @@ func TestNetworkMenuDesktopDaemon(t *testing.T) {
 	daemon.set("online", "", 1)
 	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
 		switch request.Method {
+		case sidecar.ThreadDaemonList:
+			return testingNetworkMenuThreads(t), nil, true
 		case sidecarControlMethodStorageStatus:
 			return &sidecar.DaemonStorageReply{Storage: sidecar.NewDaemonStorageState(&sidecar.SidecarStorageState{
 				Mode: "island", HolderThis: true, Paired: 1,
@@ -60,7 +62,7 @@ func TestNetworkMenuDesktopDaemon(t *testing.T) {
 	}
 	vc.MenuOpened()
 	got := listener.until(t, "missing desktop sections", func(snapshot *NetworkMenuSnapshot) bool {
-		return snapshot.Loaded && snapshot.ShowPairDevice && snapshot.ListenersState == NetworkMenuListenersShown
+		return snapshot.Loaded && snapshot.ShowPairDevice && snapshot.ListenersState == NetworkMenuListenersShown && snapshot.ThreadsState == NetworkMenuThreadsReady && snapshot.ThreadAmber && snapshot.ThreadWork == 3 && snapshot.ThreadQuestions == 2
 	})
 	if got.ShowSyncStatus || got.ThisDevice.Paired || got.Peers.Len() != 2 ||
 		!got.Peers.Get(0).Paired || got.Peers.Get(1).Paired || got.Peers.Get(0).CopyText != bound.String() ||
@@ -75,7 +77,7 @@ func TestNetworkMenuDesktopDaemon(t *testing.T) {
 			t.Fatalf("confirmed %s", request.Method)
 		}
 		switch request.Method {
-		case sidecarControlMethodStorageStatus, sidecarControlMethodStoragePairings, sidecarControlMethodListenersView:
+		case sidecar.ThreadDaemonList, sidecarControlMethodStorageStatus, sidecarControlMethodStoragePairings, sidecarControlMethodListenersView:
 			var params sidecarControlNetworkParams
 			if json.Unmarshal(request.Params, &params) != nil || params.Network != networkId.String() {
 				t.Fatalf("wrong network on %s", request.Method)
@@ -84,7 +86,7 @@ func TestNetworkMenuDesktopDaemon(t *testing.T) {
 	}
 	vc.MenuClosed()
 	closed := vc.GetSnapshot()
-	if closed.Version <= got.Version || closed.ShowPairDevice || closed.Peers.Get(0).Paired || closed.ListenerGroups.Len() != 0 || closed.ProgramsState != NetworkMenuProgramsUnavailable {
+	if closed.ThreadsState != "" || closed.ThreadVersion != 0 || closed.ThreadAmber || closed.Version <= got.Version || closed.ShowPairDevice || closed.Peers.Get(0).Paired || closed.ListenerGroups.Len() != 0 || closed.ProgramsState != NetworkMenuProgramsUnavailable {
 		t.Fatalf("closed menu retained daemon state: %+v", closed)
 	}
 }
