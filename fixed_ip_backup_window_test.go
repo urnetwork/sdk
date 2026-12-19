@@ -353,16 +353,27 @@ func testingWireFixedIpProvider(ctx context.Context, client *connect.Client, pro
 	}
 }
 
-// Hears each window status change, coalesced.
+// Hears each change of what waitConnected reads, coalesced: the window's
+// status and its connected providers. The status counts the providers and does
+// not name them, so an exit replaced by another before the device reads its
+// window again changes no status, only the providers.
 type testingFixedIpWindowListener struct {
 	changed chan struct{}
 }
 
-func (self *testingFixedIpWindowListener) WindowStatusChanged(windowStatus *WindowStatus) {
+func (self *testingFixedIpWindowListener) notify() {
 	select {
 	case self.changed <- struct{}{}:
 	default:
 	}
+}
+
+func (self *testingFixedIpWindowListener) WindowStatusChanged(windowStatus *WindowStatus) {
+	self.notify()
+}
+
+func (self *testingFixedIpWindowListener) ConnectedProviderLocationsChanged() {
+	self.notify()
 }
 
 // A connected device on the network, with the user's settings in a local
@@ -411,8 +422,10 @@ func newTestingFixedIpDevice(t *testing.T, network *testingFixedIpNetwork) *test
 	listener := &testingFixedIpWindowListener{
 		changed: make(chan struct{}, 1),
 	}
-	sub := device.AddWindowStatusChangeListener(listener)
-	t.Cleanup(sub.Close)
+	statusSub := device.AddWindowStatusChangeListener(listener)
+	t.Cleanup(statusSub.Close)
+	locationsSub := device.AddConnectedProviderLocationChangeListener(listener)
+	t.Cleanup(locationsSub.Close)
 	return &testingFixedIpDevice{
 		network:    network,
 		localState: localState,
