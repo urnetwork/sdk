@@ -147,6 +147,7 @@ var behavioralTypes = map[string]bool{
 	"AccountPointsViewController":         true,
 	"AccountPreferencesViewController":    true,
 	"AccountViewController":               true,
+	"FileEditorViewController":            true,
 	"AdvancedSettingsViewController":      true,
 	"BlockActionViewController":           true,
 	"BlockedLocationsViewController":      true,
@@ -353,7 +354,8 @@ var skipFuncPatterns = []*regexp.Regexp{
 }
 
 var skipMethods = map[string]string{
-	"Sidecar.SetFileHost": "DESIGN-COMPUTE §39.19 platform picker, installed by native apps",
+	"SidecarFiles.AttachEditorWithHost": "DESIGN-COMPUTE §39.19 platform picker, installed by native apps",
+	"Sidecar.SetFileHost":               "DESIGN-COMPUTE §39.19 platform picker, installed by native apps",
 	// the apple apps' MetricKit payloads (crash_reports.go): the store's
 	// other methods and its prompt are in the c abi for the other apps
 	"CrashReportStore.AddMetricKitDiagnosticPayload": "apple MetricKit payloads (gomobile only): no MetricKit on windows or linux",
