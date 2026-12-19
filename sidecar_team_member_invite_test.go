@@ -113,17 +113,19 @@ func newTestTeamInviteWire(t *testing.T, ctx context.Context, owner *testTeamEnr
 	return wire
 }
 
-// Standing can wake the fixture while the enrolled replica is still busy.
-// Check readiness after the API, store and listeners have been installed.
-// Only this local read may repeat. Each invitation is dispatched once.
+// WaitStanding can return before the follower announces that the replica is
+// ready. A successful capture can then be followed by a busy proof lock in
+// the invitation. Start the aggregate reader first and require the same
+// signed scope to remain current over a local read interval. Only the local
+// proof can repeat. Each invitation is dispatched once.
 func awaitTestTeamInviteScope(t *testing.T, ctx context.Context, owner *testTeamEnrolledOwner) {
 	t.Helper()
-	for attempt := 1; ; attempt++ {
-		_, err := owner.local.Core().CaptureMemberTeamScope(ctx, owner.memberId)
-		if err == nil {
-			return
-		}
-		if !errors.Is(err, sidecar.ErrMemberTeamScopeRefused) || attempt == testTeamEnrolledReadAttempts {
+	owner.local.Team()
+	core := owner.local.Core()
+	for range testTeamEnrolledReadAttempts {
+		replica, changed := core.WatchMemberReplica()
+		scope, err := core.CaptureMemberTeamScope(ctx, owner.memberId)
+		if err != nil && !errors.Is(err, sidecar.ErrMemberTeamScopeRefused) {
 			t.Fatal("the fixture could not capture the enrolled Owner's signed member scope")
 		}
 		select {
@@ -131,6 +133,36 @@ func awaitTestTeamInviteScope(t *testing.T, ctx context.Context, owner *testTeam
 			t.Fatal("the enrolled Owner's scope did not become ready")
 		case <-time.After(testTeamEnrolledReadPause):
 		}
+		if err == nil && replica != nil && testTeamInviteScopeStable(changed, scope.Current) {
+			return
+		}
+	}
+	t.Fatal("the enrolled Owner's signed member scope did not settle")
+}
+
+// Current refuses a busy or superseded signed scope. The replica can also
+// announce readiness without invalidating a scope captured just before it.
+func testTeamInviteScopeStable(changed <-chan struct{}, current func() bool) bool {
+	select {
+	case <-changed:
+		return false
+	default:
+		return current()
+	}
+}
+
+func TestSidecarTeamMemberInviteRequiresStableScope(t *testing.T) {
+	changed := make(chan struct{})
+	current := func() bool { return true }
+	if !testTeamInviteScopeStable(changed, current) {
+		t.Fatal("a stable signed scope was refused")
+	}
+	if testTeamInviteScopeStable(changed, func() bool { return false }) {
+		t.Fatal("the initial successful capture outlived a busy or superseded scope")
+	}
+	close(changed)
+	if testTeamInviteScopeStable(changed, current) {
+		t.Fatal("a later replica wake did not require a new capture")
 	}
 }
 
