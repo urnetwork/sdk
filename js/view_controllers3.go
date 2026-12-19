@@ -597,6 +597,13 @@ func jsSubscriptionBalanceViewController(
 	m["getSubscriptionBalanceResult"] = js.FuncOf(func(this js.Value, args []js.Value) any {
 		return jsJson(vc.GetSubscriptionBalanceResult())
 	})
+	// getEarlyAccess(program): the beta snapshot from the last plan read
+	// (EarlyAccessSnapshot's json: view, state, place, pause, a member's
+	// links). After the account host's earlyAccessRequest or earlyAccessLeave
+	// resolves without an error, refresh() reads the plan again
+	m["getEarlyAccess"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		return jsJson(vc.GetEarlyAccess(stringArg(args, 0)))
+	})
 
 	// actions
 	m["refresh"] = js.FuncOf(func(this js.Value, args []js.Value) any { vc.Refresh(); return js.Null() })

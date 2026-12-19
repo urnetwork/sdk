@@ -61,6 +61,7 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"sync"
 	"time"
@@ -146,13 +147,15 @@ func newSidecarPrograms(args *sidecarComputeArgs) *SidecarPrograms {
 // The daemon's program methods, as program_daemon.go names them; TestProgramsControlWireMatchesTheDaemon holds them to
 // that source on the legs that build it.
 const (
-	sidecarControlMethodProgramList     = "program.list"
-	sidecarControlMethodProgramShow     = "program.show"
-	sidecarControlMethodProgramFavorite = "program.favorite"
-	sidecarControlMethodProgramStop     = "program.stop"
-	sidecarControlMethodProgramRun      = "program.run"
-	sidecarControlMethodProgramStatus   = "program.status"
-	sidecarControlMethodProgramItems    = "program.items"
+	sidecarControlMethodProgramList          = "program.list"
+	sidecarControlMethodProgramShow          = "program.show"
+	sidecarControlMethodProgramFavorite      = "program.favorite"
+	sidecarControlMethodProgramPick          = "program.pick"
+	sidecarControlMethodProgramSingleAttempt = "program.single_attempt"
+	sidecarControlMethodProgramStop          = "program.stop"
+	sidecarControlMethodProgramRun           = "program.run"
+	sidecarControlMethodProgramStatus        = "program.status"
+	sidecarControlMethodProgramItems         = "program.items"
 )
 
 var (
@@ -176,6 +179,13 @@ type sidecarControlProgramParams struct {
 	Program string `json:"program"`
 }
 
+type sidecarControlProgramPickParams struct {
+	Network      string               `json:"network,omitempty"`
+	Program      string               `json:"program"`
+	Pick         *sidecar.ProgramPick `json:"pick"`
+	Acknowledged bool                 `json:"acknowledged,omitempty"`
+}
+
 type sidecarControlProgramFavoriteParams struct {
 	Network  string `json:"network,omitempty"`
 	Program  string `json:"program"`
@@ -183,9 +193,10 @@ type sidecarControlProgramFavoriteParams struct {
 }
 
 type sidecarControlProgramRunParams struct {
-	Network string            `json:"network,omitempty"`
-	Program string            `json:"program"`
-	Inputs  map[string]string `json:"inputs,omitempty"`
+	Deadline time.Time         `json:"deadline,omitzero"`
+	Network  string            `json:"network,omitempty"`
+	Program  string            `json:"program"`
+	Inputs   map[string]string `json:"inputs,omitempty"`
 }
 
 type sidecarControlProgramStatusParams struct {
@@ -316,21 +327,46 @@ func (self *SidecarPrograms) Show(programId string) (string, error) {
 // Starts a run of the program from its manifest with the inputs as JSON, the person's act in the app's UI: the run as
 // it started, JSON (sidecar.ProgramRunResult).
 func (self *SidecarPrograms) Run(programId string, inputsJson string) (string, error) {
+	return self.runWithDeadline(programId, inputsJson, time.Time{})
+}
+
+// The person's override for this manual start alone, in RFC 3339.
+func (self *SidecarPrograms) RunBy(programId, inputsJson, due string) (string, error) {
+	deadline, err := time.Parse(time.RFC3339, due)
+	if err != nil || deadline.IsZero() {
+		return "", errSidecarProgramsRequest
+	}
+	return self.runWithDeadline(programId, inputsJson, deadline)
+}
+
+// Pass the same absolute instant to local and daemon-backed runs.
+func (self *SidecarPrograms) runWithDeadline(programId, inputsJson string, deadline time.Time) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		id, err := sidecarProgramsId(programId)
 		if err != nil {
 			return "", err
 		}
 		inputs := map[string]string{}
-		if err := sidecarComputeDecode(inputsJson, &inputs); err != nil {
-			return "", errSidecarProgramsRequest
+		if inputsJson != "" {
+			// A manual start accepts a single string map. A structured
+			// enclave target cannot carry this override.
+			var values map[string]*string
+			if !jsontext.Value(inputsJson).IsValid() || json.Unmarshal([]byte(inputsJson), &values) != nil || values == nil {
+				return "", errSidecarProgramsRequest
+			}
+			for name, value := range values {
+				if value == nil {
+					return "", errSidecarProgramsRequest
+				}
+				inputs[name] = *value
+			}
 		}
 		if self.localRun != nil {
 			run, err := self.localRun()
 			if err != nil {
 				return "", err
 			}
-			return sidecarProgramsJson(run.Start(self.ctx(), &sidecar.ProgramRunArgs{Program: id, Inputs: inputs, Confirmed: true}))
+			return sidecarProgramsJson(run.Start(self.ctx(), &sidecar.ProgramRunArgs{Program: id, Inputs: inputs, Deadline: deadline, Confirmed: true}))
 		}
 		_, remote, err := self.backend()
 		if err != nil {
@@ -340,7 +376,7 @@ func (self *SidecarPrograms) Run(programId string, inputsJson string) (string, e
 			return "", errSidecarProgramsNoCore
 		}
 		var result json.RawMessage
-		params := &sidecarControlProgramRunParams{Network: sidecarSupportNetwork(remote), Program: id.String(), Inputs: inputs}
+		params := &sidecarControlProgramRunParams{Network: sidecarSupportNetwork(remote), Program: id.String(), Inputs: inputs, Deadline: deadline}
 		if err := remote.call(self.ctx(), sidecarControlMethodProgramRun, params, true, &result); err != nil {
 			return "", err
 		}
@@ -365,6 +401,36 @@ func (self *SidecarPrograms) Stop(programId string) error {
 		}
 		_, err = list.Stop(self.ctx(), id, true)
 		return err
+	})
+}
+
+// Apply one explicit picker action to the entry agent on the program page's
+// version. Member task defaults and already open runs are unaffected.
+func (self *SidecarPrograms) SetPick(programId string, version string, task string, combination string, acknowledged bool) error {
+	return traceWithError(func() error {
+		id, err := sidecarProgramsId(programId)
+		if err != nil {
+			return err
+		}
+		entry, err := sidecarProgramsId(version)
+		if err != nil {
+			return err
+		}
+		list, remote, err := self.backend()
+		if err != nil {
+			return err
+		}
+		pair, ok := sidecar.ParsePickerCombination(combination)
+		if !ok || sidecar.PickerTask(task).Label() == "" || pair.Mentor != "" && task == string(sidecar.PickerChat) {
+			return errSidecarProgramsRequest
+		}
+		pick := &sidecar.ProgramPick{Version: entry, Task: task, Id: combination}
+		if remote != nil {
+			params := &sidecarControlProgramPickParams{Network: sidecarSupportNetwork(remote), Program: id.String(), Pick: pick, Acknowledged: acknowledged}
+			var reply json.RawMessage
+			return remote.call(self.ctx(), sidecarControlMethodProgramPick, params, true, &reply)
+		}
+		return list.SetPick(self.ctx(), id, pick, acknowledged, true)
 	})
 }
 

@@ -440,6 +440,10 @@ func newSidecarHarnessTestWorld(t *testing.T, args *sidecar.HarnessArgs, foregro
 	if args == nil {
 		args = &sidecar.HarnessArgs{}
 	}
+	// A test measuring native waits and SDK observations advances one clock.
+	if clock, ok := args.Clock.(*sidecarHarnessTestClock); ok {
+		world.clock = clock
+	}
 	args.Router = world.router
 	args.Journal = world.journal
 	args.Skill = sidecarHarnessTestSkill{}
@@ -468,7 +472,7 @@ func TestSidecarHarnessPromptEmitsJsonEvents(t *testing.T) {
 	listener := newSidecarHarnessTestListener()
 	sub := world.view.AddListener(listener)
 	defer sub.Close()
-	agentId, err := world.view.NewAgent(`{"name":"helper","model":"` + sidecarHarnessTestModel + `"}`)
+	agentId, err := world.view.NewAgent(`{"name":"helper","task":"files","model":"` + sidecarHarnessTestModel + `"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -493,7 +497,7 @@ func TestSidecarHarnessPromptEmitsJsonEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := json.Unmarshal([]byte(answer), &state); err != nil || len(state) != 1 || state[0].Agent != agentId || state[0].Name != "helper" ||
-		state[0].Model != sidecarHarnessTestModel || state[0].Strength != sidecar.HarnessStrengthStrong || state[0].Tainted {
+		state[0].Task != "files" || state[0].Model != sidecarHarnessTestModel || state[0].Strength != sidecar.HarnessStrengthStrong || state[0].Tainted {
 		t.Fatalf("the agents: %s", answer)
 	}
 }
@@ -705,11 +709,42 @@ func TestSidecarHarnessEventsBatched(t *testing.T) {
 func TestSidecarHarnessRemoteMeasurements(t *testing.T) {
 	settings := &sidecar.HarnessModelSettings{MeasuredOn: "2026-12-14", TypedTools: sidecar.HarnessSwitchOff, QuestionCap: 2}
 	view := &SidecarHarness{remoteAgents: map[string]*sidecarControlHarnessAgentReply{
-		"agent": {Agent: "agent", Name: "helper", Model: sidecarHarnessTestModel, Strength: sidecar.HarnessStrengthWeak, HarnessSettings: settings},
+		"agent": {Agent: "agent", Name: "helper", Task: "research", Model: sidecarHarnessTestModel, Strength: sidecar.HarnessStrengthWeak, HarnessSettings: settings},
 	}}
 	encoded, err := view.Agents()
 	var state []sidecarHarnessAgentState
-	if err != nil || json.Unmarshal([]byte(encoded), &state) != nil || len(state) != 1 || state[0].HarnessSettings == nil || *state[0].HarnessSettings != *settings {
+	if err != nil || json.Unmarshal([]byte(encoded), &state) != nil || len(state) != 1 || state[0].Task != "research" || state[0].HarnessSettings == nil || *state[0].HarnessSettings != *settings {
 		t.Fatalf("remote settings %s %v", encoded, err)
+	}
+}
+
+// The app changes exactly the clock shown to the person, once per revision.
+func TestSidecarHarnessDeadline(t *testing.T) {
+	world := newSidecarHarnessTestWorld(t, nil, true)
+	listener := newSidecarHarnessTestListener()
+	sub := world.view.AddListener(listener)
+	defer sub.Close()
+	id, err := world.view.NewAgent(`{"name":"helper","model":"` + sidecarHarnessTestModel + `"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	world.router.script(sidecarHarnessTestText("Ready"))
+	if err := world.view.Prompt(id, "Please finish in 20 minutes"); err != nil {
+		t.Fatal(err)
+	}
+	listener.until(t, sidecar.HarnessEventAgentSettled)
+	text, err := world.view.Deadline(id)
+	var clock sidecar.HarnessDeadline
+	if err != nil || json.Unmarshal([]byte(text), &clock) != nil || clock.Due.IsZero() {
+		t.Fatalf("clock %q, %v", text, err)
+	}
+	change, _ := json.Marshal(sidecar.HarnessDeadlineChange{Revision: clock.Revision, Remove: true})
+	updated, err := world.view.ChangeDeadline(id, clock.Run.String(), string(change))
+	var changed sidecar.HarnessDeadline
+	if err != nil || json.Unmarshal([]byte(updated), &changed) != nil || !changed.Due.IsZero() {
+		t.Fatalf("deadline removal %q, %v", updated, err)
+	}
+	if _, err := world.view.ChangeDeadline(id, clock.Run.String(), string(change)); err == nil {
+		t.Fatal("a stale removal was accepted")
 	}
 }

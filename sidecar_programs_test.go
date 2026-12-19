@@ -629,3 +629,79 @@ func TestProgramsGomobileSignatures(t *testing.T) {
 		}
 	}
 }
+
+// The app can review a model without acting. The control backend marks only the acceptance
+// as confirmed and carries exactly the review returned with the preview.
+func TestProgramsRefineReview(t *testing.T) {
+	id := sidecar.NewId()
+	daemon := newTestComputeDaemon(map[string]any{sidecarControlMethodProgramRefine: &sidecar.ProgramRefineView{Program: id, Model: "synthetic", Review: "reviewed"}})
+	remote := newSidecarPrograms(&sidecarComputeArgs{ctx: t.Context(), remote: daemon})
+	preview, err := remote.Refine(id.String(), true, "synthetic", "")
+	view := &sidecar.ProgramRefineView{}
+	if err != nil || json.Unmarshal([]byte(preview), view) != nil || view.Program != id || view.Review != "reviewed" {
+		t.Fatalf("preview: %s, %v", preview, err)
+	}
+	if _, err := remote.Refine(id.String(), true, "synthetic", view.Review); err != nil {
+		t.Fatal(err)
+	}
+	calls := daemon.taken()
+	if len(calls) != 2 || calls[0].confirmed || !calls[1].confirmed {
+		t.Fatalf("review phases: %+v", calls)
+	}
+	var params sidecarControlProgramRefineParams
+	if json.Unmarshal(calls[1].params, &params) != nil || params.On == nil || !*params.On || params.Review != view.Review || params.Model != view.Model || params.Program != id.String() {
+		t.Fatalf("review changed: %+v", params)
+	}
+}
+
+// The program method sends a manual override only after parsing the
+// person's timestamp. Inputs remain opaque.
+func TestSidecarProgramsRunBy(t *testing.T) {
+	id := sidecar.NewId()
+	daemon := newTestComputeDaemon(map[string]any{
+		sidecarControlMethodProgramRun: &sidecar.ProgramRunResult{Program: id, Agent: sidecar.NewId(), Run: sidecar.NewId()},
+	})
+	programs := newSidecarPrograms(&sidecarComputeArgs{ctx: t.Context(), remote: daemon})
+	for _, value := range []string{"", "in two hours", "2030-05-02T14:00:00", "0001-01-01T00:00:00Z"} {
+		if _, err := programs.RunBy(id.String(), `{}`, value); !errors.Is(err, errSidecarProgramsRequest) {
+			t.Fatalf("accepted %s: %v", value, err)
+		}
+	}
+	for _, body := range []string{
+		`{"enclave":"build-box","inputs":{}}`, `null`, `{"enclave":null}`, `{"inputs":"first","inputs":"second"}`,
+		`{"enclave":"box","inputs":null}`, `{}{}`, `{} trailing`, `[]`, `{"inputs":3}`,
+	} {
+		if _, err := programs.RunBy(id.String(), body, "2030-05-02T14:00:00-05:00"); !errors.Is(err, errSidecarProgramsRequest) {
+			t.Fatalf("accepted ambiguous manual start %q: %v", body, err)
+		}
+	}
+	if _, err := programs.RunBy(id.String(), `{"note":"in 2 hours","enclave":"desk","inputs":"one"}`, "2030-05-02T14:00:00-05:00"); err != nil {
+		t.Fatal(err)
+	}
+	calls := daemon.taken()
+	var run sidecarControlProgramRunParams
+	if len(calls) != 1 || !calls[0].confirmed || calls[0].method != sidecarControlMethodProgramRun ||
+		json.Unmarshal(calls[0].params, &run) != nil || run.Program != id.String() || run.Inputs["note"] != "in 2 hours" ||
+		run.Inputs["enclave"] != "desk" || run.Inputs["inputs"] != "one" ||
+		!run.Deadline.Equal(time.Date(2030, 5, 2, 19, 0, 0, 0, time.UTC)) {
+		t.Fatalf("program call: %+v", calls)
+	}
+}
+
+// Preserve the distinction between a finite run and an older daemon
+// without that property. A page read never confirms a run.
+func TestSidecarProgramsRunByPageScope(t *testing.T) {
+	id := sidecar.NewId()
+	for _, page := range []string{`{}`, `{"open_ended":false}`, `{"open_ended":true}`} {
+		daemon := newTestComputeDaemon(map[string]any{sidecarControlMethodProgramShow: json.RawMessage(page)})
+		programs := newSidecarPrograms(&sidecarComputeArgs{ctx: t.Context(), remote: daemon})
+		body, err := programs.Show(id.String())
+		if err != nil || body != page {
+			t.Fatalf("scope of %q changed to %q: %v", page, body, err)
+		}
+		calls := daemon.taken()
+		if len(calls) != 1 || calls[0].confirmed || calls[0].method != sidecarControlMethodProgramShow {
+			t.Fatal("unexpected control action")
+		}
+	}
+}

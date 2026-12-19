@@ -191,6 +191,8 @@ typedef void (*urnet_dns_resolver_settings_change_cb)(void* user_data, const cha
 void urnet_invoke_dns_resolver_settings_change(urnet_dns_resolver_settings_change_cb cb, void* user_data, const char* dns_resolver_settings_json);
 typedef void (*urnet_dns_resolver_status_change_cb)(void* user_data, const char* dns_resolver_status_json);
 void urnet_invoke_dns_resolver_status_change(urnet_dns_resolver_status_change_cb cb, void* user_data, const char* dns_resolver_status_json);
+typedef void (*urnet_early_access_cb)(void* user_data, const char* result_json, const char* err_param);
+void urnet_invoke_early_access(urnet_early_access_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_earnings_email_view_cb)(void* user_data, const char* view_json, const char* error_code);
 void urnet_invoke_earnings_email_view(urnet_earnings_email_view_cb cb, void* user_data, const char* view_json, const char* error_code);
 typedef void (*urnet_epoch_earnings_email_get_cb)(void* user_data, const char* result_json, const char* err_param);
@@ -209,6 +211,10 @@ typedef void (*urnet_feedback_send_error_cb)(void* user_data, const char* p0);
 void urnet_invoke_feedback_send_error(urnet_feedback_send_error_cb cb, void* user_data, const char* p0);
 typedef void (*urnet_feedback_send_success_cb)(void* user_data);
 void urnet_invoke_feedback_send_success(urnet_feedback_send_success_cb cb, void* user_data);
+typedef bool (*urnet_file_editor_guard_cb)(void* user_data);
+bool urnet_invoke_file_editor_guard(urnet_file_editor_guard_cb cb, void* user_data);
+typedef void (*urnet_file_editor_cb)(void* user_data);
+void urnet_invoke_file_editor(urnet_file_editor_cb cb, void* user_data);
 typedef void (*urnet_filtered_locations_cb)(void* user_data, const char* locations_json, const char* state);
 void urnet_invoke_filtered_locations(urnet_filtered_locations_cb cb, void* user_data, const char* locations_json, const char* state);
 typedef void (*urnet_find_locations_cb)(void* user_data, const char* result_json, const char* err_param);
@@ -509,6 +515,8 @@ typedef void (*urnet_sidecar_erasures_cb)(void* user_data, const char* result_js
 void urnet_invoke_sidecar_erasures(urnet_sidecar_erasures_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sidecar_event_cb)(void* user_data, const char* event_json);
 void urnet_invoke_sidecar_event(urnet_sidecar_event_cb cb, void* user_data, const char* event_json);
+typedef void (*urnet_sidecar_files_cb)(void* user_data, const char* event_json);
+void urnet_invoke_sidecar_files(urnet_sidecar_files_cb cb, void* user_data, const char* event_json);
 typedef int64_t (*urnet_sidecar_forward_key_store_delete_secret_cb)(void* user_data, const char* name);
 int64_t urnet_invoke_sidecar_forward_key_store_delete_secret(urnet_sidecar_forward_key_store_delete_secret_cb cb, void* user_data, const char* name);
 typedef char* (*urnet_sidecar_forward_key_store_get_secret_cb)(void* user_data, const char* name);
@@ -611,6 +619,8 @@ typedef void (*urnet_sidecar_support_state_cb)(void* user_data, const char* stat
 void urnet_invoke_sidecar_support_state(urnet_sidecar_support_state_cb cb, void* user_data, const char* state_json);
 typedef void (*urnet_sidecar_team_cb)(void* user_data);
 void urnet_invoke_sidecar_team(urnet_sidecar_team_cb cb, void* user_data);
+typedef void (*urnet_sidecar_threads_cb)(void* user_data, const char* review_json);
+void urnet_invoke_sidecar_threads(urnet_sidecar_threads_cb cb, void* user_data, const char* review_json);
 typedef void (*urnet_sidecar_tls_sign_in_cb)(void* user_data);
 void urnet_invoke_sidecar_tls_sign_in(urnet_sidecar_tls_sign_in_cb cb, void* user_data);
 typedef void (*urnet_sidecar_used_at_cb)(void* user_data, const char* result_json, const char* err_param);

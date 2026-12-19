@@ -1,0 +1,574 @@
+//go:build !ios_extension
+
+// One controller owns one screen and one enrollment. A single worker
+// orders open, draft, save and leave. Fast local edits never wait on I/O.
+package sdk
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"sync"
+	"time"
+)
+
+// The app reads one fresh snapshot on a notification. No contents travel on the callback.
+type FileEditorListener interface {
+	OnFileEditorChanged()
+}
+
+// Methods provided by one verified SidecarFiles handle.
+type fileViewAccess interface {
+	valid() bool
+	Card(string) (string, error)
+	Open(string) (string, error)
+	Status(string) (string, error)
+	Draft(string, string) error
+	Save(string, string, string) (string, error)
+	Leave(string) error
+	Discard(string) error
+	Export(string, string) (string, error)
+}
+
+// All inputs are captured before releasing the lock. Only the result touches live editor state.
+type fileViewWork struct {
+	check bool
+	run   func(fileViewAccess) func(*fileViewEditor)
+}
+
+// A listener can subscribe more than once and close each subscription separately.
+type fileViewSubscription struct{ listener FileEditorListener }
+
+// The screen's state and actions. Close is terminal. The worker releases
+// the exact opened session even when its answer arrived during Close.
+type FileEditorViewController struct {
+	ctx       context.Context
+	cancel    context.CancelFunc
+	work      chan struct{}
+	change    chan struct{}
+	stateLock sync.Mutex
+	started   bool
+	closed    bool
+	source    fileViewAccess
+	editor    fileViewEditor
+	queue     []fileViewWork
+	version   int64
+	listeners []*fileViewSubscription
+}
+
+// Bound to the owner lifetime. The native host attaches before Start.
+func newFileEditorViewController(parent context.Context) *FileEditorViewController {
+	ctx, cancel := context.WithCancel(parent)
+	return &FileEditorViewController{ctx: ctx, cancel: cancel, work: make(chan struct{}, 1), change: make(chan struct{}, 1)}
+}
+
+// Bind only once. Never substitute a new identity under a running editor.
+func (self *FileEditorViewController) bind(source fileViewAccess) bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if source == nil || self.source != nil || self.closed || self.ctx.Err() != nil {
+		return false
+	}
+	self.source = source
+	go self.run(source)
+	go self.notify()
+	return true
+}
+
+// Resume publication and allow new actions.
+func (self *FileEditorViewController) Start() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.closed || self.started {
+		return
+	}
+	self.started = true
+	select {
+	case self.work <- struct{}{}:
+	default:
+	}
+	self.publish()
+}
+
+// Pause publication while preserving the checkpoint and the editor for Start.
+func (self *FileEditorViewController) Stop() {
+	self.Checkpoint()
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.started = false
+}
+
+// Release the worker and its native handles. No caller thread waits for a host.
+func (self *FileEditorViewController) Close() {
+	self.stateLock.Lock()
+	if self.closed {
+		self.stateLock.Unlock()
+		return
+	}
+	self.closed = true
+	self.listeners = nil
+	self.queue = nil
+	self.stateLock.Unlock()
+	self.cancel()
+}
+
+// One coalesced change stream. All callbacks run outside controller locks.
+func (self *FileEditorViewController) AddListener(listener FileEditorListener) Sub {
+	row := &fileViewSubscription{listener: listener}
+	self.stateLock.Lock()
+	if !self.closed && listener != nil {
+		self.listeners = append(self.listeners, row)
+	}
+	self.stateLock.Unlock()
+	return newSub(func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.listeners = slices.DeleteFunc(self.listeners, func(item *fileViewSubscription) bool { return item == row })
+	})
+}
+
+// Read the complete view in a single call. A revoked handle never exposes cached contents.
+func (self *FileEditorViewController) GetSnapshot() *FileEditorSnapshot {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.closed || !self.started || self.ctx.Err() != nil {
+		return &FileEditorSnapshot{Version: self.version, Json: "{}"}
+	}
+	return self.editor.snapshot(self.version)
+}
+
+// Called with the lock held. All listeners share the same current version.
+func (self *FileEditorViewController) publish() {
+	self.version++
+	select {
+	case self.change <- struct{}{}:
+	default:
+	}
+}
+
+// Serialize even reentrant callbacks and coalesce redundant changes.
+func (self *FileEditorViewController) notify() {
+	for {
+		select {
+		case <-self.ctx.Done():
+			return
+		case <-self.change:
+			self.stateLock.Lock()
+			listeners := slices.Clone(self.listeners)
+			live := self.started && !self.closed
+			self.stateLock.Unlock()
+			if live {
+				for _, item := range listeners {
+					item.listener.OnFileEditorChanged()
+				}
+			}
+		}
+	}
+}
+
+// A single foreground action may follow a single background checkpoint.
+func (self *FileEditorViewController) queueWork(work fileViewWork) {
+	if work.check {
+		self.editor.checking = true
+	} else {
+		self.editor.Busy = true
+		self.editor.Failed = false
+		self.publish()
+	}
+	self.queue = append(self.queue, work)
+	select {
+	case self.work <- struct{}{}:
+	default:
+	}
+}
+
+// Validate both sides of a blocking operation. A stale Open is retained
+// only long enough to release that particular orphaned session.
+func (self *FileEditorViewController) run(source fileViewAccess) {
+	defer self.release(source)
+	for {
+		self.stateLock.Lock()
+		if self.closed || self.ctx.Err() != nil {
+			self.stateLock.Unlock()
+			return
+		}
+		if len(self.queue) > 0 {
+			op := self.queue[0]
+			self.queue[0] = fileViewWork{}
+			self.queue = self.queue[1:]
+			self.stateLock.Unlock()
+			if !source.valid() {
+				self.revoke()
+				return
+			}
+			apply := op.run(source)
+			live := source.valid()
+			self.stateLock.Lock()
+			if op.check {
+				self.editor.checking = false
+			} else {
+				self.editor.Busy = false
+			}
+			apply(&self.editor)
+			if !live {
+				self.editor.pending = false
+				self.started = false
+				self.stateLock.Unlock()
+				self.revoke()
+				return
+			}
+			if !self.closed {
+				self.publish()
+			}
+			self.stateLock.Unlock()
+			continue
+		}
+		var interval time.Duration
+		if file := self.editor.Revision; file != nil && file.DraftIntervalMillis > 0 && self.started {
+			interval = time.Duration(file.DraftIntervalMillis) * time.Millisecond
+		}
+		self.stateLock.Unlock()
+		var timer <-chan time.Time
+		if interval > 0 {
+			timer = time.After(interval)
+		}
+		select {
+		case <-self.ctx.Done():
+			return
+		case <-self.work:
+		case <-timer:
+			self.Checkpoint()
+		}
+	}
+}
+
+// Clear stale contents before telling the UI to dismiss. Never checkpoint after losing authority.
+func (self *FileEditorViewController) revoke() {
+	self.stateLock.Lock()
+	self.version++
+	self.started = false
+	listeners := slices.Clone(self.listeners)
+	self.stateLock.Unlock()
+	self.Close()
+	for _, item := range listeners {
+		item.listener.OnFileEditorChanged()
+	}
+}
+
+// Pending work is preserved only on the exact original enrollment.
+func (self *FileEditorViewController) release(source fileViewAccess) {
+	self.Close()
+	self.stateLock.Lock()
+	editor := self.editor
+	self.editor = fileViewEditor{}
+	self.source = nil
+	self.stateLock.Unlock()
+	if file := editor.Revision; file != nil {
+		if editor.pending && source.valid() {
+			_ = source.Draft(file.SessionId, editor.Text)
+		}
+		_ = source.Leave(file.SessionId)
+	}
+}
+
+// With the lock held, admit only actions on the current visible screen.
+func (self *FileEditorViewController) ready() bool {
+	return self.started && !self.closed && self.ctx.Err() == nil && self.source != nil && !self.editor.Busy
+}
+
+// A failed observation preserves the previous authorized state.
+func fileViewFailed(editor *fileViewEditor) { editor.Failed = true }
+
+// Select from a person's slash command or a verified file link.
+func (self *FileEditorViewController) Show(words, agent string, exact bool) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.ready() && self.editor.Revision == nil {
+		self.cards(fileViewSelect(words, agent, exact))
+	}
+}
+
+// Retry, search within the selected scope or switch to a names-only list.
+func (self *FileEditorViewController) Search(words string, namesOnly bool) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if !self.ready() || self.editor.Revision != nil || self.editor.Selection == nil {
+		return
+	}
+	target := *self.editor.Selection
+	if words != "" {
+		target.Path, target.Query, target.DraftId = "", words, ""
+	}
+	target.NamesOnly = namesOnly
+	self.cards(target)
+}
+
+// Paths and names are shown only after the actual core reply was validated.
+func (self *FileEditorViewController) cards(target fileViewSelection) {
+	self.editor = fileViewEditor{fileViewState: fileViewState{Selection: &target}}
+	if target.Query == "" && target.Path == "" {
+		self.publish()
+		return
+	}
+	data, _ := json.Marshal(target)
+	self.queueWork(fileViewWork{run: func(source fileViewAccess) func(*fileViewEditor) {
+		raw, err := source.Card(string(data))
+		var result struct {
+			Cards []json.RawMessage `json:"cards"`
+		}
+		if err != nil || json.Unmarshal([]byte(raw), &result) != nil || result.Cards == nil {
+			return fileViewFailed
+		}
+		return func(editor *fileViewEditor) { editor.Cards = json.RawMessage(raw) }
+	}})
+}
+
+// A listed name still needs a fresh card. Open only a current card or one of its authorized drafts.
+func (self *FileEditorViewController) Choose(path, draftId string) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	editor := &self.editor
+	if !self.ready() || editor.Selection == nil || editor.Revision != nil || path == "" {
+		return
+	}
+	var result struct {
+		Cards []struct {
+			Path     string   `json:"path"`
+			DraftIds []string `json:"draft_ids"`
+		} `json:"cards"`
+	}
+	if json.Unmarshal(editor.Cards, &result) != nil {
+		return
+	}
+	for _, card := range result.Cards {
+		if card.Path != path || draftId != "" && !slices.Contains(card.DraftIds, draftId) {
+			continue
+		}
+		target := *editor.Selection
+		target.Path, target.Query, target.DraftId = path, "", draftId
+		if target.NamesOnly {
+			target.NamesOnly = false
+			self.cards(target)
+		} else {
+			self.open(target)
+		}
+		return
+	}
+}
+
+// Accept no mismatched session, including on status and conflict updates.
+func fileViewReply(raw, session string) *fileViewRevision {
+	answer := &fileViewRevision{}
+	if json.Unmarshal([]byte(raw), answer) != nil || answer.SessionId == "" || session != "" && answer.SessionId != session {
+		return nil
+	}
+	return answer
+}
+
+// Replace only the matching editor. A reload retains the native cursor.
+func (self *FileEditorViewController) open(target fileViewSelection) {
+	data, _ := json.Marshal(target)
+	var old string
+	if file := self.editor.Revision; file != nil {
+		old = file.SessionId
+	}
+	self.queueWork(fileViewWork{run: func(source fileViewAccess) func(*fileViewEditor) {
+		raw, err := source.Open(string(data))
+		file := fileViewReply(raw, "")
+		if err != nil || file == nil {
+			return fileViewFailed
+		}
+		if file.Path != target.Path || file.Version == "" {
+			if file.SessionId != old {
+				_ = source.Leave(file.SessionId)
+			}
+			return fileViewFailed
+		}
+		if old != "" && old != file.SessionId {
+			_ = source.Leave(old)
+		}
+		return func(editor *fileViewEditor) {
+			*editor = fileViewEditor{fileViewState: fileViewState{Selection: &target, Revision: file, Cursor: editor.Cursor, Waiter: file.Waiter, Dirty: file.State == "draft" || file.State == "waiting"}}
+			editor.reset(file.Text)
+		}
+	}})
+}
+
+// Commit an IME edit. The first modification takes the writer hold immediately.
+func (self *FileEditorViewController) Edit(text string, cursor int) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	first := !self.editor.Dirty && text != self.editor.Text
+	if self.ready() && self.editor.edit(text, cursor) {
+		self.publish()
+		if first {
+			self.checkpoint()
+		}
+	}
+}
+
+// Replay one reversible replacement.
+func (self *FileEditorViewController) History(forward bool) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.ready() && self.editor.history(forward) {
+		self.publish()
+	}
+}
+
+// Search the currently held text without another file read.
+func (self *FileEditorViewController) Find(query string, advance bool) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.ready() && self.editor.Revision != nil {
+		self.editor.find(query, advance)
+		self.publish()
+	}
+}
+
+// Resolve edits the suggested merge in a separate buffer. Other decisions
+// may only be applied to the conflict currently on screen.
+func (self *FileEditorViewController) Save(choice string) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	editor := &self.editor
+	if !self.ready() || editor.Revision == nil || !editor.Dirty || editor.Revision.ReadOnly != "" {
+		return
+	}
+	if editor.Conflict != nil {
+		switch choice {
+		case "resolve":
+			editor.reset(editor.Conflict.Text)
+			editor.Conflict = nil
+			editor.resolving = true
+			self.publish()
+			return
+		case "mine", "theirs", "copy":
+		default:
+			return
+		}
+	} else if choice != "" {
+		return
+	} else if editor.resolving {
+		choice = "resolve"
+	}
+	id, text := editor.Revision.SessionId, editor.Text
+	self.queueWork(fileViewWork{run: func(source fileViewAccess) func(*fileViewEditor) {
+		raw, err := source.Save(id, text, choice)
+		answer := fileViewReply(raw, id)
+		if err != nil || answer == nil {
+			return fileViewFailed
+		}
+		return func(editor *fileViewEditor) { editor.Failed = !editor.saved(answer) }
+	}})
+}
+
+// Disclosure never exports an unsaved buffer.
+func (self *FileEditorViewController) Export(share bool) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	editor := &self.editor
+	if !self.ready() || editor.Revision == nil || editor.Dirty || editor.Conflict != nil {
+		return
+	}
+	id, action := editor.Revision.SessionId, "export"
+	if share {
+		action = "share"
+	}
+	self.queueWork(fileViewWork{run: func(source fileViewAccess) func(*fileViewEditor) {
+		_, err := source.Export(id, action)
+		return func(editor *fileViewEditor) { editor.Failed = err != nil }
+	}})
+}
+
+// Keep the editor visible if its last checkpoint fails.
+func (self *FileEditorViewController) Back(discard bool) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if !self.ready() {
+		return
+	}
+	editor := &self.editor
+	if editor.Revision == nil {
+		*editor = fileViewEditor{}
+		self.publish()
+		return
+	}
+	id, text, pending := editor.Revision.SessionId, editor.Text, editor.pending
+	self.queueWork(fileViewWork{run: func(source fileViewAccess) func(*fileViewEditor) {
+		if discard {
+			if source.Discard(id) != nil {
+				return fileViewFailed
+			}
+		} else {
+			if pending && source.Draft(id, text) != nil {
+				return fileViewFailed
+			}
+			if source.Leave(id) != nil {
+				return fileViewFailed
+			}
+		}
+		return func(editor *fileViewEditor) { *editor = fileViewEditor{} }
+	}})
+}
+
+// A foreground transition can flush earlier than the server-selected interval.
+func (self *FileEditorViewController) Checkpoint() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.ready() {
+		self.checkpoint()
+	}
+}
+
+// Do not erase edits made while a checkpoint was in flight. A waiting
+// conflict keeps the personal copy and the server's proposal separately.
+func (self *FileEditorViewController) checkpoint() {
+	editor := &self.editor
+	if editor.Revision == nil || editor.checking {
+		return
+	}
+	id, text, pending, epoch := editor.Revision.SessionId, editor.Text, editor.pending, editor.editEpoch
+	self.queueWork(fileViewWork{check: true, run: func(source fileViewAccess) func(*fileViewEditor) {
+		written := !pending || source.Draft(id, text) == nil
+		var answer *fileViewRevision
+		if source.valid() {
+			if raw, err := source.Status(id); err == nil {
+				answer = fileViewReply(raw, id)
+			}
+		}
+		return func(editor *fileViewEditor) {
+			if editor.Revision == nil || editor.Revision.SessionId != id {
+				return
+			}
+			if !written {
+				editor.Failed = true
+			} else if editor.editEpoch == epoch {
+				editor.pending = false
+			}
+			if answer == nil {
+				return
+			}
+			editor.Waiter = answer.Waiter
+			if editor.Busy || editor.pending || editor.Conflict != nil || editor.resolving || editor.editEpoch != epoch {
+				return
+			}
+			waiting := editor.Revision.State == "waiting" && !pending
+			if waiting && answer.State == "draft" {
+				editor.Revision.State = "draft"
+				return
+			}
+			if waiting && answer.State == "conflict" {
+				editor.saved(answer)
+				return
+			}
+			if !editor.Dirty && answer.State == "changed" || waiting && answer.State != "waiting" && answer.Version != editor.Revision.Version {
+				target := *editor.Selection
+				target.Path, target.DraftId = editor.Revision.Path, ""
+				if self.ready() {
+					self.open(target)
+				}
+			}
+		}
+	}})
+}

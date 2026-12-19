@@ -2357,6 +2357,12 @@ type SubscriptionBalanceResult struct {
 	// (ReengageInApp.SetPlan); nil from an older server.
 	ReengageHighlights *ReengageHighlightList `json:"reengage_highlights,omitempty"`
 
+	// ----- the beta's early access (early_access.go) -----
+	// the caller's entry per early access program (state, place in line,
+	// pause, a member's links); nil when no program is open and from an
+	// older server. Read it through GetEarlyAccess or NewEarlyAccessSnapshot
+	EarlyAccess *EarlyAccessProgramList `json:"early_access,omitempty"`
+
 	// ----- crypto payments (crypto_pay_api.go) -----
 	// CryptoAssets are the coins the network can pay in now and what each
 	// sells (PaymentMethods, CryptoPaymentTabs): never one whose quotes the

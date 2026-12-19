@@ -247,12 +247,18 @@ func (self *SidecarHarness) agent(agentId string) (sidecar.HarnessAgent, error) 
 
 // NewAgent's spec.
 type sidecarHarnessAgentSpec struct {
-	Hedge        sidecar.HarnessHedge `json:"hedge,omitempty"`
-	Name         string               `json:"name,omitempty"`
-	Model        string               `json:"model"`
-	Tools        []string             `json:"tools,omitempty"`
-	Instructions string               `json:"instructions,omitempty"`
-	Budget       *struct {
+	Task                    string               `json:"task,omitempty"`
+	Hedge                   sidecar.HarnessHedge `json:"hedge,omitempty"`
+	SingleAttempt           bool                 `json:"single_attempt,omitempty"`
+	PlanFirst               bool                 `json:"plan_first,omitempty"`
+	Mentor                  string               `json:"mentor,omitempty"`
+	MentorLabelAcknowledged bool                 `json:"mentor_label_acknowledged,omitempty"`
+	Fallback                string               `json:"fallback,omitempty"`
+	Name                    string               `json:"name,omitempty"`
+	Model                   string               `json:"model"`
+	Tools                   []string             `json:"tools,omitempty"`
+	Instructions            string               `json:"instructions,omitempty"`
+	Budget                  *struct {
 		Day   float64 `json:"day,omitempty"`
 		Month float64 `json:"month,omitempty"`
 		Run   float64 `json:"run,omitempty"`
@@ -278,7 +284,7 @@ func (self *SidecarHarness) NewAgent(specJson string) (string, error) {
 			publication := self.beginRemoteAgentPublication()
 			defer self.endRemoteAgentPublication(publication)
 			reply := &sidecarControlHarnessAgentReply{}
-			params := &sidecarControlHarnessAgentParams{Hedge: spec.Hedge, Network: self.network(), Name: spec.Name, Model: spec.Model}
+			params := &sidecarControlHarnessAgentParams{Task: spec.Task, Hedge: spec.Hedge, Network: self.network(), Name: spec.Name, Model: spec.Model, SingleAttempt: spec.SingleAttempt, PlanFirst: spec.PlanFirst, Mentor: spec.Mentor, MentorLabelAcknowledged: spec.MentorLabelAcknowledged, Fallback: spec.Fallback}
 			if err := self.remote().call(self.ctx(), sidecarControlMethodHarnessAgent, params, true, reply); err != nil {
 				return "", err
 			}
@@ -287,7 +293,7 @@ func (self *SidecarHarness) NewAgent(specJson string) (string, error) {
 			}
 			return reply.Agent, nil
 		}
-		agentSpec := &sidecar.HarnessAgentSpec{Hedge: spec.Hedge, Name: spec.Name, Model: spec.Model, Tools: spec.Tools, Instructions: spec.Instructions}
+		agentSpec := &sidecar.HarnessAgentSpec{Task: spec.Task, Hedge: spec.Hedge, Name: spec.Name, Model: spec.Model, SingleAttempt: spec.SingleAttempt, PlanFirst: spec.PlanFirst, Mentor: spec.Mentor, MentorLabelAcknowledged: spec.MentorLabelAcknowledged, Fallback: spec.Fallback, Tools: spec.Tools, Instructions: spec.Instructions}
 		if spec.Budget != nil {
 			agentSpec.Budget = &sidecar.HarnessBudget{Id: sidecar.NewId(), DayNanoUsd: sidecarHarnessNanoUsd(spec.Budget.Day),
 				MonthNanoUsd: sidecarHarnessNanoUsd(spec.Budget.Month), RunNanoUsd: sidecarHarnessNanoUsd(spec.Budget.Run)}
@@ -438,6 +444,8 @@ func (self *SidecarHarness) Close(agentId string) error {
 
 // One agent as Agents names it: what the bot tab's pills, feed and agent card show of it.
 type sidecarHarnessAgentState struct {
+	RunActivity     *sidecar.HarnessRunActivity   `json:"run_activity,omitempty"`
+	Task            string                        `json:"task,omitempty"`
 	HarnessSettings *sidecar.HarnessModelSettings `json:"harness_settings,omitempty"`
 	Agent           string                        `json:"agent"`
 	Name            string                        `json:"name"`
@@ -461,16 +469,17 @@ func (self *SidecarHarness) Agents() (string, error) {
 				self.stateLock.Lock()
 				defer self.stateLock.Unlock()
 				for _, reply := range self.remoteAgents {
-					states = append(states, &sidecarHarnessAgentState{Agent: reply.Agent, Name: reply.Name, Model: reply.Model, Strength: reply.Strength, HarnessSettings: reply.HarnessSettings,
-						Run: reply.Run, Running: reply.Running})
+					states = append(states, &sidecarHarnessAgentState{Agent: reply.Agent, Task: reply.Task, Name: reply.Name, Model: reply.Model, Strength: reply.Strength, HarnessSettings: reply.HarnessSettings,
+						Run: reply.Run, Running: reply.Running, RunActivity: reply.RunActivity})
 				}
 			}()
 		} else {
 			for _, agent := range self.harness.Agents() {
 				tokens, window := sidecar.HarnessAgentContext(self.ctx(), agent)
-				states = append(states, &sidecarHarnessAgentState{Agent: agent.Id().String(), Name: agent.Name(),
+				activity, _ := self.harness.RunActivityState(agent.Id(), agent.Run().Id())
+				states = append(states, &sidecarHarnessAgentState{Agent: agent.Id().String(), Task: sidecar.HarnessAgentTask(agent), Name: agent.Name(),
 					Model: sidecar.HarnessAgentModel(agent), Strength: sidecar.HarnessAgentStrength(agent), HarnessSettings: sidecar.HarnessAgentSettings(agent), Run: agent.Run().Id().String(), Running: agent.Running(),
-					Tainted: agent.Run().Tainted(), ContextTokens: tokens, ContextWindow: window})
+					Tainted: agent.Run().Tainted(), ContextTokens: tokens, ContextWindow: window, RunActivity: activity})
 			}
 		}
 		encoded, err := json.Marshal(states)
@@ -1037,6 +1046,11 @@ func (self *SidecarHarness) pollRemote(agentId string) {
 				continue
 			}
 			failures = 0
+			self.stateLock.Lock()
+			if current := self.remoteAgents[agentId]; current != nil && generation == self.listening && ctx.Err() == nil {
+				current.RunActivity = reply.RunActivity
+			}
+			self.stateLock.Unlock()
 			for _, raw := range reply.Events {
 				event := &sidecar.HarnessEvent{}
 				if err := json.Unmarshal(raw, event); err == nil {
@@ -1055,15 +1069,23 @@ func (self *SidecarHarness) pollRemote(agentId string) {
 
 // What harness.agent takes, as harness_daemon.go names it.
 type sidecarControlHarnessAgentParams struct {
-	Hedge   sidecar.HarnessHedge `json:"hedge,omitempty"`
-	Network string               `json:"network,omitempty"`
-	Agent   string               `json:"agent,omitempty"`
-	Name    string               `json:"name,omitempty"`
-	Model   string               `json:"model,omitempty"`
+	Task                    string               `json:"task,omitempty"`
+	Hedge                   sidecar.HarnessHedge `json:"hedge,omitempty"`
+	SingleAttempt           bool                 `json:"single_attempt,omitempty"`
+	PlanFirst               bool                 `json:"plan_first,omitempty"`
+	Mentor                  string               `json:"mentor,omitempty"`
+	MentorLabelAcknowledged bool                 `json:"mentor_label_acknowledged,omitempty"`
+	Fallback                string               `json:"fallback,omitempty"`
+	Network                 string               `json:"network,omitempty"`
+	Agent                   string               `json:"agent,omitempty"`
+	Name                    string               `json:"name,omitempty"`
+	Model                   string               `json:"model,omitempty"`
 }
 
 // What harness.agent answers.
 type sidecarControlHarnessAgentReply struct {
+	RunActivity     *sidecar.HarnessRunActivity   `json:"run_activity,omitempty"`
+	Task            string                        `json:"task,omitempty"`
 	HarnessSettings *sidecar.HarnessModelSettings `json:"harness_settings,omitempty"`
 	Agent           string                        `json:"agent"`
 	Name            string                        `json:"name"`
@@ -1092,10 +1114,11 @@ type sidecarControlHarnessEventsParams struct {
 
 // What harness.events answers: each event's JSON as emitted, the seq to ask after next, and whether the agent closed.
 type sidecarControlHarnessEventsReply struct {
-	Events []json.RawMessage `json:"events"`
-	Next   uint64            `json:"next"`
-	Gap    bool              `json:"gap,omitempty"`
-	Closed bool              `json:"closed,omitempty"`
+	RunActivity *sidecar.HarnessRunActivity `json:"run_activity,omitempty"`
+	Events      []json.RawMessage           `json:"events"`
+	Next        uint64                      `json:"next"`
+	Gap         bool                        `json:"gap,omitempty"`
+	Closed      bool                        `json:"closed,omitempty"`
 }
 
 // What harness.respond_ui takes.

@@ -70,13 +70,16 @@ func (self *SidecarHarness) Work(agentId, runId string) (*SidecarHarnessWork, er
 // The plan and numeric progress share the report's revision. Activity is a
 // separate Harness measurement and can be absent after the agent closes.
 type sidecarHarnessWorkState struct {
-	Agent            sidecar.Id                 `json:"agent"`
-	Run              sidecar.Id                 `json:"run"`
-	Revision         uint64                     `json:"revision"`
-	ProgressRevision uint64                     `json:"progress_revision"`
-	Work             *sidecar.AgentWorkSnapshot `json:"work"`
-	Progress         *sidecar.AgentWorkProgress `json:"progress,omitempty"`
-	Activity         *sidecar.AgentWorkActivity `json:"activity,omitempty"`
+	Jobs             []sidecar.HarnessRunningJob   `json:"jobs,omitempty"`
+	Parallel         *sidecar.HarnessParallelMeter `json:"parallel,omitempty"`
+	Parked           []*sidecar.HarnessParkedCall  `json:"parked,omitempty"`
+	Agent            sidecar.Id                    `json:"agent"`
+	Run              sidecar.Id                    `json:"run"`
+	Revision         uint64                        `json:"revision"`
+	ProgressRevision uint64                        `json:"progress_revision"`
+	Work             *sidecar.AgentWorkSnapshot    `json:"work"`
+	Progress         *sidecar.AgentWorkProgress    `json:"progress,omitempty"`
+	Activity         *sidecar.AgentWorkActivity    `json:"activity,omitempty"`
 }
 
 // The admitted agent finished closing. The last delivered report is final
@@ -345,8 +348,9 @@ func (self *SidecarHarnessWork) snapshot(update *sidecar.HarnessWorkUpdate) *sid
 			}
 		}
 	}
-	if activity, err := self.harness.WorkActivity(self.agentId, self.runId); err == nil {
-		state.Activity = &activity
+	if observed, err := self.harness.RunActivityState(self.agentId, self.runId); err == nil {
+		state.Activity, state.Parallel = observed.Activity, observed.Parallel
+		state.Parked, state.Jobs = observed.Parked, observed.Jobs
 	}
 	return state
 }
@@ -359,9 +363,18 @@ func (self sidecarHarnessWorkState) withoutSampleTimes() sidecarHarnessWorkState
 		progress.SampledAt = time.Time{}
 		self.Progress = &progress
 	}
-	if self.Activity != nil && self.Activity.Busy == sidecar.AgentStateWorking {
+	// Usage publishes the exact counters. A clock tick alone isn't a new
+	// report, except when a wait crosses the next whole minute on its card.
+	self.Parallel = nil
+	if self.Activity != nil {
 		activity := *self.Activity
-		activity.LastActive = time.Time{}
+		if self.Activity.Busy == sidecar.AgentStateWorking {
+			activity.LastActive = time.Time{}
+		}
+		activity.Waits = append([]sidecar.HarnessWaitRecord(nil), self.Activity.Waits...)
+		for i := range activity.Waits {
+			activity.Waits[i].DurationMs -= activity.Waits[i].DurationMs % time.Minute.Milliseconds()
+		}
 		self.Activity = &activity
 	}
 	return self

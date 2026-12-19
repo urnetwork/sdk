@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -142,6 +143,12 @@ var clientEventPropKeys = map[string][]string{
 
 	// the welcome offer decision (client_events_exposure.go)
 	EventOfferScreenEligible: {"surface", "shows", "experiment", "variant"},
+
+	// the beta's early access (client_events_early_access.go)
+	EventEarlyAccessCardShown:  {"program", "surface"},
+	EventEarlyAccessRequested:  {"program", "surface"},
+	EventEarlyAccessLeft:       {"program", "from"},
+	EventEarlyAccessLinkTapped: {"program", "platform"},
 
 	EventReengageReminderScheduled:      {"experiment", "variant", "day", "fire_in_s", "permission", "enabled", "highlight"},
 	EventReengageReminderOpened:         {"day", "highlight"},
@@ -524,6 +531,13 @@ func checkClientEvent(event *ClientEvent) error {
 		}
 		if !found {
 			return fmt.Errorf("event %q: unknown prop %q", event.Name, key)
+		}
+	}
+	if key, values := earlyAccessEventProp(event.Name); key != "" {
+		program, _ := event.props["program"].(string)
+		value, _ := event.props[key].(string)
+		if !slices.Contains(earlyAccessEventPrograms, program) || !slices.Contains(values, value) {
+			return fmt.Errorf("event %q: invalid early access props", event.Name)
 		}
 	}
 	return nil

@@ -147,6 +147,7 @@ var behavioralTypes = map[string]bool{
 	"AccountPointsViewController":         true,
 	"AccountPreferencesViewController":    true,
 	"AccountViewController":               true,
+	"FileEditorViewController":            true,
 	"AdvancedSettingsViewController":      true,
 	"BlockActionViewController":           true,
 	"BlockedLocationsViewController":      true,
@@ -217,6 +218,8 @@ var behavioralTypes = map[string]bool{
 	"SidecarPrivacyViewController":    true,
 	"SidecarSshSession":               true,
 	"SidecarSupport":                  true,
+	// Local settings access survives a closed foreground Harness.
+	"SidecarHarnessPreferences": true,
 	// A support message the app builds a piece at a time, its files named by their place in the app's own storage
 	// (AN-39): its pieces live in the handle until its Send, which json would drop.
 	"SidecarSupportMessage": true,
@@ -241,6 +244,8 @@ var behavioralTypes = map[string]bool{
 	// The person's programs (DESIGN-COMPUTE §29.6; PROG-M13-06) hold the Sidecar's core or daemon and their listeners'
 	// watches; later tasks add their pairs to it, which bind as its methods when they land.
 	"SidecarPrograms": true,
+	// Left open (§36.11) keeps each watch and approval on the selected Sidecar.
+	"SidecarThreads": true,
 	// Storage() (sidecar §18.5; owner decision 816; storage-sdk): the storage view controller holds the Sidecar's core
 	// or daemon, its state, its listeners and a running export; its migrations and pairings act through it.
 	"SidecarStorage":    true,
@@ -257,6 +262,7 @@ var behavioralTypes = map[string]bool{
 // skipped types are not exported. mirror the gomobile validate exclusions
 // (see build/Makefile): rpc gob internals, testing and platform constructors.
 var skipTypes = map[string]string{
+	"SidecarFileHost":           "an app platform picker, see Sidecar.SetFileHost",
 	"IoLoopDiagnosticSession":   "private acceptance diagnostic (native mobile only)",
 	"Dialer":                    "native Go socket interface; manual C socket exports",
 	"TLSDialer":                 "native Go TLS interface; manual C socket exports",
@@ -352,6 +358,8 @@ var skipFuncPatterns = []*regexp.Regexp{
 }
 
 var skipMethods = map[string]string{
+	"SidecarFiles.AttachEditorWithHost": "DESIGN-COMPUTE §39.19 platform picker, installed by native apps",
+	"Sidecar.SetFileHost":               "DESIGN-COMPUTE §39.19 platform picker, installed by native apps",
 	// the apple apps' MetricKit payloads (crash_reports.go): the store's
 	// other methods and its prompt are in the c abi for the other apps
 	"CrashReportStore.AddMetricKitDiagnosticPayload": "apple MetricKit payloads (gomobile only): no MetricKit on windows or linux",
