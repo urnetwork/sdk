@@ -51,6 +51,9 @@ type testingFixedIpRoutes struct {
 // Safe for concurrent use.
 type testingFixedIpNetwork struct {
 	ctx context.Context
+	// how long the platform takes to answer discovery and a provider by name,
+	// set before the connection
+	answerDelay time.Duration
 
 	stateLock         sync.Mutex
 	clientIdProviders map[connect.Id]*testingFixedIpProvider
@@ -208,6 +211,7 @@ func (self *testingFixedIpNetwork) answerableWithLock(clientId connect.Id, exclu
 
 // Implements connect.MultiClientGenerator: discovery of the destination.
 func (self *testingFixedIpNetwork) NextDestinations(count int, excludeDestinations []connect.MultiHopId, rankMode string) (map[connect.MultiHopId]connect.DestinationStats, error) {
+	time.Sleep(self.answerDelay)
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	destinations := map[connect.MultiHopId]connect.DestinationStats{}
@@ -222,6 +226,7 @@ func (self *testingFixedIpNetwork) NextDestinations(count int, excludeDestinatio
 // Implements connect.MultiClientGeneratorWithClientId: a provider by name,
 // answered while it is listed and not excluded.
 func (self *testingFixedIpNetwork) NextDestinationsForClientId(clientId connect.Id, excludeDestinations []connect.MultiHopId, rankMode string) (map[connect.MultiHopId]connect.DestinationStats, error) {
+	time.Sleep(self.answerDelay)
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.namedClientIds = append(self.namedClientIds, clientId)
