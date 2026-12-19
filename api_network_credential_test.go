@@ -1247,6 +1247,9 @@ func TestServerNetworkRoutesWithoutAnSdkCallCarryTheNetworkCredential(t *testing
 		"POST /abuse/appeal",
 	}
 	deviceRoutes := []string{
+		"GET /compute/tiers",
+		"POST /compute/request",
+		"POST /compute/credits/crypto",
 		"GET /mail/records",
 		"POST /mail/records/check",
 		"POST /mail/records/repair",
