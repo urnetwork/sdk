@@ -62,6 +62,7 @@ func startPageHarness(network *pageNetwork) (pageComponent, error) {
 	}
 	return newPageHarnessWithRoster(&sidecar.HarnessPageHostArgs{
 		Harness: harness, Continue: network.local.SessionContinue, Port: pageHarnessEventPort{},
+		Remote:     network.local.NewPageHarnessRemote(),
 		RemoteList: network.local.RemoteHarnessList, WatchRemote: network.local.WatchRemoteHarnesses,
 	})
 }
@@ -76,6 +77,9 @@ func newPageHarness(harness *sidecar.Harness, continues func() (*sidecar.Session
 func newPageHarnessWithRoster(args *sidecar.HarnessPageHostArgs) (*pageHarness, error) {
 	host, err := sidecar.NewHarnessPageHost(args)
 	if err != nil {
+		if args != nil && args.Remote != nil {
+			args.Remote.Close()
+		}
 		return nil, err
 	}
 	return &pageHarness{host: host}, nil
