@@ -2,6 +2,7 @@ package sdk
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -118,4 +119,155 @@ func TestPeerViewControllerFilter(t *testing.T) {
 	connect.AssertEqual(t, vc.GetPeers().Get(0).ClientId.Cmp(newId(idlePeerClientId)), 0)
 	// the disconnected peer leaves the connected count too
 	connect.AssertEqual(t, vc.GetConnectedCount(), 1)
+}
+
+// A device whose network peers a test hands over, counting its reads.
+type testingPeersDevice struct {
+	Device
+	networkPeers *NetworkPeers
+	readCount    int
+	// runs inside each read, before it answers the peers as they were
+	duringRead func()
+	listeners  *connect.CallbackList[NetworkPeersChangeListener]
+}
+
+func newTestingPeersDevice(networkPeers *NetworkPeers) *testingPeersDevice {
+	return &testingPeersDevice{
+		networkPeers: networkPeers,
+		listeners:    connect.NewCallbackList[NetworkPeersChangeListener](),
+	}
+}
+
+func (self *testingPeersDevice) GetNetworkPeers() *NetworkPeers {
+	self.readCount += 1
+	networkPeers := self.networkPeers
+	if self.duringRead != nil {
+		self.duringRead()
+	}
+	return networkPeers
+}
+
+func (self *testingPeersDevice) AddNetworkPeersChangeListener(listener NetworkPeersChangeListener) Sub {
+	callbackId := self.listeners.Add(listener)
+	return newSub(func() {
+		self.listeners.Remove(callbackId)
+	})
+}
+
+// Hands the peers over as a change of the device.
+func (self *testingPeersDevice) change(networkPeers *NetworkPeers) {
+	self.networkPeers = networkPeers
+	for _, listener := range self.listeners.Get() {
+		listener.NetworkPeersChanged(networkPeers)
+	}
+}
+
+// The client ids each change told the listener, in order.
+type testingPeersChangedListener struct {
+	told [][]string
+}
+
+func (self *testingPeersChangedListener) PeersChanged(peers *NetworkPeerList) {
+	self.told = append(self.told, testingPeerClientIds(peers))
+}
+
+func testingPeerClientIds(peers *NetworkPeerList) []string {
+	clientIds := []string{}
+	for _, peer := range peers.getAll() {
+		clientIds = append(clientIds, peer.ClientId.String())
+	}
+	return clientIds
+}
+
+// Connected peers with their own copies, as each reading of a device makes
+// them, in the order given.
+func testingNetworkPeers(disconnectedCount int, peers ...*NetworkPeer) *NetworkPeers {
+	networkPeers := &NetworkPeers{
+		Connected:         NewNetworkPeerList(),
+		DisconnectedCount: disconnectedCount,
+	}
+	for _, peer := range peers {
+		peerCopy := *peer
+		peerCopy.ClientId = newId(peer.ClientId.toConnectId())
+		peerCopy.Roles = NewStringList()
+		peerCopy.Roles.Add("role1")
+		networkPeers.Connected.Add(&peerCopy)
+	}
+	return networkPeers
+}
+
+// Each change the device reports costs no read of the device, and a report of
+// the same peers, in whatever order, tells the listeners nothing. On a remote
+// device a read can tell the change again, so a controller that reads on each
+// change, and tells each one, keeps that circle going.
+func TestPeerViewControllerTellsOnlyAChangeAndReadsOnce(t *testing.T) {
+	provider1 := &NetworkPeer{ClientId: NewId(), ProvideEnabled: true, DeviceName: "provider 1"}
+	provider2 := &NetworkPeer{ClientId: NewId(), ProvideEnabled: true, DeviceName: "provider 2"}
+	provider3 := &NetworkPeer{ClientId: NewId(), ProvideEnabled: true, DeviceName: "provider 3"}
+	idle := &NetworkPeer{ClientId: NewId(), DeviceName: "idle"}
+
+	device := newTestingPeersDevice(testingNetworkPeers(0, provider1, idle, provider2, provider3))
+	vc := newPeerViewController(context.Background(), device)
+	listener := &testingPeersChangedListener{}
+	vc.AddPeersListener(listener)
+	vc.Start()
+	connect.AssertEqual(t, len(listener.told), 1)
+	connect.AssertEqual(t, device.readCount, 1)
+
+	for range 10 {
+		device.change(testingNetworkPeers(0, provider3, provider2, idle, provider1))
+		device.change(testingNetworkPeers(0, provider2, provider1, provider3, idle))
+		// the disconnected peers are no part of what the controller answers
+		device.change(testingNetworkPeers(1, idle, provider1, provider2, provider3))
+	}
+	connect.AssertEqual(t, device.readCount, 1)
+	connect.AssertEqual(t, len(listener.told), 1)
+	sortedClientIds := slices.Sorted(slices.Values([]string{
+		provider1.ClientId.String(), provider2.ClientId.String(), provider3.ClientId.String(),
+	}))
+	connect.AssertEqual(t, testingPeerClientIds(vc.GetPeers()), sortedClientIds)
+
+	// every change of what the getters answer is told: a name, a peer that
+	// stops providing, one that does not provide coming online, and a device
+	// without a provider
+	renamed1 := *provider1
+	renamed1.DeviceName = "renamed"
+	device.change(testingNetworkPeers(0, provider2, &renamed1, provider3, idle))
+	connect.AssertEqual(t, len(listener.told), 2)
+	stopped2 := *provider2
+	stopped2.ProvideEnabled = false
+	device.change(testingNetworkPeers(0, &stopped2, &renamed1, provider3, idle))
+	connect.AssertEqual(t, len(listener.told), 3)
+	connect.AssertEqual(t, vc.GetPeerCount(), 2)
+	connect.AssertEqual(t, vc.GetConnectedCount(), 4)
+	idle2 := &NetworkPeer{ClientId: NewId(), DeviceName: "idle 2"}
+	device.change(testingNetworkPeers(0, &stopped2, &renamed1, provider3, idle, idle2))
+	connect.AssertEqual(t, len(listener.told), 4)
+	connect.AssertEqual(t, vc.GetConnectedCount(), 5)
+	device.change(nil)
+	device.change(nil)
+	connect.AssertEqual(t, len(listener.told), 5)
+	connect.AssertEqual(t, vc.GetPeerCount(), 0)
+	connect.AssertEqual(t, vc.GetConnectedCount(), 0)
+	connect.AssertEqual(t, device.readCount, 1)
+}
+
+// A change that lands during the opening read outranks it: the peers the
+// device handed over stay, not the older ones the read answered.
+func TestPeerViewControllerKeepsAChangeDuringTheOpeningRead(t *testing.T) {
+	provider1 := &NetworkPeer{ClientId: NewId(), ProvideEnabled: true, DeviceName: "provider 1"}
+	provider2 := &NetworkPeer{ClientId: NewId(), ProvideEnabled: true, DeviceName: "provider 2"}
+
+	device := newTestingPeersDevice(testingNetworkPeers(0, provider1))
+	device.duringRead = func() {
+		device.duringRead = nil
+		device.change(testingNetworkPeers(0, provider1, provider2))
+	}
+	vc := newPeerViewController(context.Background(), device)
+	listener := &testingPeersChangedListener{}
+	vc.AddPeersListener(listener)
+	vc.Start()
+	connect.AssertEqual(t, vc.GetPeerCount(), 2)
+	connect.AssertEqual(t, vc.GetConnectedCount(), 2)
+	connect.AssertEqual(t, len(listener.told), 1)
 }
