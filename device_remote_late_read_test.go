@@ -129,6 +129,9 @@ func newLateReadRemote(t *testing.T, networkSpace *NetworkSpace) (*DeviceRemote,
 		service:         service,
 		remoteConnected: true,
 	}
+	// The pipe stands in for the device, but the remote still needs the
+	// constructor's sign-in to save what it learns for the next session.
+	remote.queueSavedSettings(nil)
 	release := sync.OnceFunc(func() {
 		close(backend.release)
 	})
@@ -177,6 +180,9 @@ func testingLateRead(t *testing.T, remote *DeviceRemote, backend *lateReadDevice
 		write()
 	}()
 	waitDeviceRemoteUnlocked(t, writeDone, "the write waited for the read's rpc")
+	// A setter returns when it queues its write. Hold the earlier answer
+	// until the device has applied the write and the remote has settled it.
+	testingDeviceRemoteWritesDelivered(t, remote)
 	release()
 	select {
 	case <-runs:
@@ -393,8 +399,11 @@ func TestDeviceRemoteConcurrentReadsKeepTheLastWrite(t *testing.T) {
 	go func() {
 		defer close(done)
 		readers.Wait()
+		// No more getters can start work. Join the reads they started
+		// and the writer before draining their saves.
+		remote.backgroundWorkers.Wait()
 	}()
-	waitDeviceRemoteUnlocked(t, done, "a read never returned")
+	waitDeviceRemoteUnlocked(t, done, "the concurrent readers or the remote workers did not finish")
 	waitForSavedSettingsTestSaves(t, networkSpace)
 
 	remote.stateLock.Lock()
@@ -407,7 +416,7 @@ func TestDeviceRemoteConcurrentReadsKeepTheLastWrite(t *testing.T) {
 	if saved := savedSettingsTestRuleKeys(localState.GetBlockActionOverrides()); !slices.Equal(saved, last) {
 		t.Errorf("saved after the last write: %d rules, want its %d", len(saved), len(last))
 	}
-	if localState.GetBlockerEnabled() != lastBlockerEnabled {
+	if !savedSettingsTestBlockerSaved(localState) || localState.GetBlockerEnabled() != lastBlockerEnabled {
 		t.Errorf("saved after the last write: blocker %t, want %t", localState.GetBlockerEnabled(), lastBlockerEnabled)
 	}
 }

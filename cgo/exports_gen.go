@@ -32206,6 +32206,28 @@ func urnet_sidecar_new_harness(self C.uint64_t, settingsJson *C.char, outError *
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_sidecar_open_confirmed_root_ssh
+func urnet_sidecar_open_confirmed_root_ssh(self C.uint64_t, reference *C.char, confirmed C.bool, listener_on_event C.urnet_sidecar_ssh_cb, listener_user_data unsafe.Pointer, outError **C.char) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_confirmed_root_ssh")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_confirmed_root_ssh")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarSshListener
+	if listener_on_event != nil {
+		listener_ = &cAdapterSidecarSshListener{cbOnEvent: listener_on_event, userData: listener_user_data}
+	}
+	r0, err := self_.OpenConfirmedRootSsh(goString(reference), bool(confirmed), listener_)
+	if err != nil {
+		setErrorOut(outError, err)
+		return 0
+	}
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_sidecar_open_disclosure
 func urnet_sidecar_open_disclosure(self C.uint64_t, id *C.char, outError **C.char) C.bool {
 	defer cgoGuard("urnet_sidecar_open_disclosure")
@@ -32338,6 +32360,21 @@ func urnet_sidecar_plans(self C.uint64_t) C.uint64_t {
 		return 0
 	}
 	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_preview_root_ssh
+func urnet_sidecar_preview_root_ssh(self C.uint64_t, host *C.char, cols C.int64_t, rows C.int64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_preview_root_ssh")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_preview_root_ssh")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.PreviewRootSsh(goString(host), int(int64(cols)), int(int64(rows)))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
 }
 
 //export urnet_sidecar_programs
@@ -38696,6 +38733,46 @@ func urnet_sidecar_sockets_listen_expires(self C.uint64_t, address *C.char, weig
 		return 0
 	}
 	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_ssh_session_close
+func urnet_sidecar_ssh_session_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_ssh_session_close")
+	self_, ok := resolveHandle[*sdk.SidecarSshSession](uint64(self), "urnet_sidecar_ssh_session_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_ssh_session_resize
+func urnet_sidecar_ssh_session_resize(self C.uint64_t, cols C.int64_t, rows C.int64_t, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_ssh_session_resize")
+	self_, ok := resolveHandle[*sdk.SidecarSshSession](uint64(self), "urnet_sidecar_ssh_session_resize")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.Resize(int(int64(cols)), int(int64(rows)))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_ssh_session_write
+func urnet_sidecar_ssh_session_write(self C.uint64_t, data *C.uint8_t, data_len C.int32_t, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_ssh_session_write")
+	self_, ok := resolveHandle[*sdk.SidecarSshSession](uint64(self), "urnet_sidecar_ssh_session_write")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.Write(goBytes(data, data_len))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
 }
 
 //export urnet_sidecar_storage_add_bar_listener

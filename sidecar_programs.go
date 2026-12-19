@@ -61,7 +61,6 @@ package sdk
 import (
 	"context"
 	"encoding/json"
-	"encoding/json/jsontext"
 	"errors"
 	"sync"
 	"time"
@@ -197,6 +196,7 @@ type sidecarControlProgramRunParams struct {
 	Network  string            `json:"network,omitempty"`
 	Program  string            `json:"program"`
 	Inputs   map[string]string `json:"inputs,omitempty"`
+	Enclave  string            `json:"enclave,omitempty"`
 }
 
 type sidecarControlProgramStatusParams struct {
@@ -325,7 +325,9 @@ func (self *SidecarPrograms) Show(programId string) (string, error) {
 }
 
 // Starts a run of the program from its manifest with the inputs as JSON, the person's act in the app's UI: the run as
-// it started, JSON (sidecar.ProgramRunResult).
+// it started, JSON (sidecar.ProgramRunResult). For a run on an approved enclave, the person
+// reviews the program, inputs and exact destination before the app sends {"enclave":"name","inputs":{}}.
+// An ordinary string map, even with a key named enclave or inputs, still selects this device.
 func (self *SidecarPrograms) Run(programId string, inputsJson string) (string, error) {
 	return self.runWithDeadline(programId, inputsJson, time.Time{})
 }
@@ -346,27 +348,19 @@ func (self *SidecarPrograms) runWithDeadline(programId, inputsJson string, deadl
 		if err != nil {
 			return "", err
 		}
-		inputs := map[string]string{}
-		if inputsJson != "" {
-			// A manual start accepts a single string map. A structured
-			// enclave target cannot carry this override.
-			var values map[string]*string
-			if !jsontext.Value(inputsJson).IsValid() || json.Unmarshal([]byte(inputsJson), &values) != nil || values == nil {
-				return "", errSidecarProgramsRequest
-			}
-			for name, value := range values {
-				if value == nil {
-					return "", errSidecarProgramsRequest
-				}
-				inputs[name] = *value
-			}
+		inputs, enclave, err := sidecarProgramRunInputs(inputsJson)
+		if err != nil {
+			return "", err
+		}
+		if enclave != "" && !deadline.IsZero() {
+			return "", errSidecarProgramsRequest
 		}
 		if self.localRun != nil {
 			run, err := self.localRun()
 			if err != nil {
 				return "", err
 			}
-			return sidecarProgramsJson(run.Start(self.ctx(), &sidecar.ProgramRunArgs{Program: id, Inputs: inputs, Deadline: deadline, Confirmed: true}))
+			return sidecarProgramsJson(run.Start(self.ctx(), &sidecar.ProgramRunArgs{Program: id, Inputs: inputs, Deadline: deadline, Enclave: enclave, Confirmed: true}))
 		}
 		_, remote, err := self.backend()
 		if err != nil {
@@ -376,9 +370,15 @@ func (self *SidecarPrograms) runWithDeadline(programId, inputsJson string, deadl
 			return "", errSidecarProgramsNoCore
 		}
 		var result json.RawMessage
-		params := &sidecarControlProgramRunParams{Network: sidecarSupportNetwork(remote), Program: id.String(), Inputs: inputs, Deadline: deadline}
+		params := &sidecarControlProgramRunParams{Network: sidecarSupportNetwork(remote), Program: id.String(), Inputs: inputs, Deadline: deadline, Enclave: enclave}
 		if err := remote.call(self.ctx(), sidecarControlMethodProgramRun, params, true, &result); err != nil {
 			return "", err
+		}
+		if enclave != "" {
+			var started sidecar.ProgramRunResult
+			if json.Unmarshal(result, &started) != nil || started.Program != id || started.Run == (sidecar.Id{}) || started.Agent == (sidecar.Id{}) {
+				return "", errSidecarProgramsRequest
+			}
 		}
 		return string(result), nil
 	})

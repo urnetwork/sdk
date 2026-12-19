@@ -90,6 +90,10 @@ func TestProgramsControlWireMatchesTheDaemon(t *testing.T) {
 	if run.Program != "p" || run.Inputs["week"] != "2026-12-14" || run.Enclave != "" {
 		t.Errorf("run's params read %+v", run)
 	}
+	strict("run on enclave", &sidecarControlProgramRunParams{Network: "n", Program: "p", Enclave: "build-box", Inputs: map[string]string{"input": "text"}}, run)
+	if run.Enclave != "build-box" || run.Inputs["input"] != "text" {
+		t.Error("remote target missing")
+	}
 	status := &sidecar.DaemonProgramStatusParams{}
 	strict("status", &sidecarControlProgramStatusParams{Network: "n", Program: "p"}, status)
 	if status.Program != "p" {

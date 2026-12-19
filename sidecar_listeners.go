@@ -794,6 +794,8 @@ func (self *SidecarListeners) runAppHost(ctx context.Context, local *sidecar.Sid
 	if _, err := awaitSidecarIdentity(ctx, local); err != nil {
 		return
 	}
+	unbindHarness := bindAppHarnessRoster(ctx, local, device)
+	defer unbindHarness()
 	component, err := local.Listeners()
 	if err != nil {
 		return

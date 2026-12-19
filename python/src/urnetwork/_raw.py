@@ -3693,6 +3693,8 @@ def bind(lib):
     lib.urnet_sidecar_network_disclosures.restype = c_void_p
     lib.urnet_sidecar_new_harness.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_new_harness.restype = c_uint64
+    lib.urnet_sidecar_open_confirmed_root_ssh.argtypes = [c_uint64, c_char_p, c_bool, urnet_sidecar_ssh_cb, c_void_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_open_confirmed_root_ssh.restype = c_uint64
     lib.urnet_sidecar_open_disclosure.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_open_disclosure.restype = c_bool
     lib.urnet_sidecar_open_disclosure_shown.argtypes = [c_uint64, c_char_p, c_int64, c_int64, c_char_p, POINTER(c_void_p)]
@@ -3709,6 +3711,8 @@ def bind(lib):
     lib.urnet_sidecar_open_ssh.restype = c_uint64
     lib.urnet_sidecar_plans.argtypes = [c_uint64]
     lib.urnet_sidecar_plans.restype = c_uint64
+    lib.urnet_sidecar_preview_root_ssh.argtypes = [c_uint64, c_char_p, c_int64, c_int64, POINTER(c_void_p)]
+    lib.urnet_sidecar_preview_root_ssh.restype = c_void_p
     lib.urnet_sidecar_programs.argtypes = [c_uint64]
     lib.urnet_sidecar_programs.restype = c_uint64
     lib.urnet_sidecar_recover_with_code.argtypes = [c_uint64, POINTER(c_uint8), c_int32, urnet_sidecar_recovery_result_cb, c_void_p]
@@ -4565,6 +4569,12 @@ def bind(lib):
     lib.urnet_sidecar_sockets_listen.restype = c_uint64
     lib.urnet_sidecar_sockets_listen_expires.argtypes = [c_uint64, c_char_p, c_int64, c_int64, POINTER(c_void_p)]
     lib.urnet_sidecar_sockets_listen_expires.restype = c_uint64
+    lib.urnet_sidecar_ssh_session_close.argtypes = [c_uint64]
+    lib.urnet_sidecar_ssh_session_close.restype = None
+    lib.urnet_sidecar_ssh_session_resize.argtypes = [c_uint64, c_int64, c_int64, POINTER(c_void_p)]
+    lib.urnet_sidecar_ssh_session_resize.restype = c_bool
+    lib.urnet_sidecar_ssh_session_write.argtypes = [c_uint64, POINTER(c_uint8), c_int32, POINTER(c_void_p)]
+    lib.urnet_sidecar_ssh_session_write.restype = c_bool
     lib.urnet_sidecar_storage_add_bar_listener.argtypes = [c_uint64, urnet_sidecar_storage_bar_cb, c_void_p]
     lib.urnet_sidecar_storage_add_bar_listener.restype = c_uint64
     lib.urnet_sidecar_storage_add_listener.argtypes = [c_uint64, urnet_sidecar_storage_cb, c_void_p]

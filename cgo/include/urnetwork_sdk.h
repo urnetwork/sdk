@@ -4092,6 +4092,7 @@ char* urnet_sidecar_model_egresses(uint64_t self);
 uint64_t urnet_sidecar_models(uint64_t self);
 char* urnet_sidecar_network_disclosures(uint64_t self, char** out_error);
 uint64_t urnet_sidecar_new_harness(uint64_t self, const char* settings_json, char** out_error);
+uint64_t urnet_sidecar_open_confirmed_root_ssh(uint64_t self, const char* reference, bool confirmed, urnet_sidecar_ssh_cb listener_on_event, void* listener_user_data, char** out_error);
 bool urnet_sidecar_open_disclosure(uint64_t self, const char* id, char** out_error);
 bool urnet_sidecar_open_disclosure_shown(uint64_t self, const char* id, int64_t version, int64_t revision, const char* locale, char** out_error);
 uint64_t urnet_sidecar_open_human_input_view_controller(uint64_t self);
@@ -4100,6 +4101,7 @@ uint64_t urnet_sidecar_open_privacy_view_controller(uint64_t self);
 uint64_t urnet_sidecar_open_run_privacy_view_controller(uint64_t self, const char* run);
 uint64_t urnet_sidecar_open_ssh(uint64_t self, const char* host, const char* user, int64_t cols, int64_t rows, urnet_sidecar_ssh_cb listener_on_event, void* listener_user_data, char** out_error);
 uint64_t urnet_sidecar_plans(uint64_t self);
+char* urnet_sidecar_preview_root_ssh(uint64_t self, const char* host, int64_t cols, int64_t rows, char** out_error);
 uint64_t urnet_sidecar_programs(uint64_t self);
 void urnet_sidecar_recover_with_code(uint64_t self, const uint8_t* words, int32_t words_len, urnet_sidecar_recovery_result_cb callback_result, void* callback_user_data);
 uint64_t urnet_sidecar_redactions(uint64_t self);
@@ -4648,6 +4650,12 @@ int64_t urnet_sidecar_socket_listener_get_grant_expires_millis(uint64_t self);
 uint64_t urnet_sidecar_sockets_dial(uint64_t self, const char* address, int64_t timeout_millis, char** out_error);
 uint64_t urnet_sidecar_sockets_listen(uint64_t self, const char* address, int64_t weight, char** out_error);
 uint64_t urnet_sidecar_sockets_listen_expires(uint64_t self, const char* address, int64_t weight, int64_t expires_millis, char** out_error);
+
+/* ----- SidecarSshSession ----- */
+
+void urnet_sidecar_ssh_session_close(uint64_t self);
+bool urnet_sidecar_ssh_session_resize(uint64_t self, int64_t cols, int64_t rows, char** out_error);
+bool urnet_sidecar_ssh_session_write(uint64_t self, const uint8_t* data, int32_t data_len, char** out_error);
 
 /* ----- SidecarStorage ----- */
 

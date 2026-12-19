@@ -25,6 +25,7 @@ var deviceLocalRpcMethods = sync.OnceValue(func() map[string]*deviceRpcMethod {
 		"ForwardingKeys":                                     (*DeviceLocalRpc).ForwardingKeys,
 		"ForwardingWitness":                                  (*DeviceLocalRpc).ForwardingWitness,
 		"GetBridgeStatus":                                    (*DeviceLocalRpc).GetBridgeStatus,
+		"HarnessRoute":                                       (*DeviceLocalRpc).HarnessRoute,
 		"RemoveBridgeStatusChangeListener":                   (*DeviceLocalRpc).RemoveBridgeStatusChangeListener,
 		"SetBridgeListedPorts":                               (*DeviceLocalRpc).SetBridgeListedPorts,
 		"RemoveBridgeListedPorts":                            (*DeviceLocalRpc).RemoveBridgeListedPorts,
