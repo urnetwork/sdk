@@ -69,7 +69,34 @@ func (self *SidecarHarness) ReviewerPreview(agent string, program string, model 
 		if err := self.reviewerCall(request, view); err != nil {
 			return "", err
 		}
-		if view.Quote == "" || view.Summary == "" {
+		if view.Template || view.Quote == "" || view.Summary == "" {
+			return "", errSidecarHarnessRequest
+		}
+		return sidecarHarnessJson(view)
+	})
+}
+
+// The person is considering a template. An older daemon may silently
+// read the unattended default instead, so require an explicit reply for
+// this scope. Never call SetReviewer with the resulting quote.
+func (self *SidecarHarness) ReviewerTemplatePreview(model string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		if model == "" {
+			return "", errSidecarHarnessRequest
+		}
+		if self.args != nil && self.args.local != nil {
+			view, err := self.args.local.HarnessReviewerTemplatePreview(self.ctx(), model)
+			if err != nil {
+				return "", err
+			}
+			return sidecarHarnessJson(view)
+		}
+		request := &sidecar.HarnessReviewerParams{Model: model, Inspect: true, Template: true}
+		view := &sidecar.HarnessReviewerPreview{}
+		if err := self.reviewerCall(request, view); err != nil {
+			return "", err
+		}
+		if !view.Template || view.Quote == "" || view.Summary == "" {
 			return "", errSidecarHarnessRequest
 		}
 		return sidecarHarnessJson(view)

@@ -39,6 +39,11 @@ func (self *testHarnessReviewerDaemon) call(ctx context.Context, method string, 
 	switch {
 	case request.Read:
 		*reply.(*sidecar.HarnessReviewers) = sidecar.HarnessReviewers{Default: sidecar.HarnessReviewer{Model: "auto", On: true}}
+	case request.Template:
+		if !request.Inspect || request.Program != "" || request.Agent != "" || request.Quote != "" || request.Model != "auto" {
+			self.t.Fatal("template preview escaped draft scope")
+		}
+		*reply.(*sidecar.HarnessReviewerPreview) = sidecar.HarnessReviewerPreview{Template: self.selected != "legacy", Choice: sidecar.HarnessReviewer{On: true, Model: "auto"}, Summary: "Draft?", Quote: "draft-reviewed"}
 	case request.Inspect:
 		if request.Quote != "" || request.Model != "auto" || request.Agent != "" || request.Program != "notes" {
 			self.t.Fatalf("bad preview %+v", request)
@@ -80,5 +85,28 @@ func TestSidecarHarnessReviewerSettings(t *testing.T) {
 	daemon.change = true
 	if raw, err := view.ReviewerPreview("", "notes", "auto"); raw != "" || !errors.Is(err, errSidecarHarnessSearchNetworkChanged) {
 		t.Fatalf("rebound quote %q: %v", raw, err)
+	}
+}
+
+// Rendering T69 inside a template does not set a member preference. A
+// returned quote for an unrecognized scope is not a template preview.
+func TestSidecarHarnessReviewerTemplate(t *testing.T) {
+	daemon := &testHarnessReviewerDaemon{t: t, selected: "private"}
+	view := &SidecarHarness{args: &sidecarComputeArgs{ctx: t.Context(), remote: daemon}}
+	raw, err := view.ReviewerTemplatePreview("auto")
+	var draft sidecar.HarnessReviewerPreview
+	if err != nil || json.Unmarshal([]byte(raw), &draft) != nil || !draft.Template || draft.Quote != "draft-reviewed" || draft.Choice.Model != "auto" || !draft.Choice.On {
+		t.Fatalf("draft %q: %v", raw, err)
+	}
+	daemon.selected = "legacy"
+	if raw, err = view.ReviewerTemplatePreview("auto"); raw != "" || !errors.Is(err, errSidecarHarnessRequest) {
+		t.Fatalf("unscoped draft %q: %v", raw, err)
+	}
+	daemon.change = true
+	if raw, err = view.ReviewerTemplatePreview("auto"); raw != "" || !errors.Is(err, errSidecarHarnessSearchNetworkChanged) {
+		t.Fatalf("rebound draft %q: %v", raw, err)
+	}
+	if len(daemon.edits) != 0 {
+		t.Fatal("preview silently changed a setting")
 	}
 }
