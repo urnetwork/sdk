@@ -7,20 +7,20 @@
 //
 //	Balance()               the balance, held, the state, auto-renew, whether the person may buy and whether sales
 //	                        are open (Q-BAL-13); remote: compute.balance
-//	Packs(market)           retained for native compatibility, unavailable without current plan data
+//	Tiers, Paygo            live catalog, network plans, usage and limits
 //	Providers()             direct providers and the questions the person may answer
 //	Overruns(requestJson)   visible charges past their reservations and provider decisions
 //	AnswerOverrun(provider, answer)
 //	                        keep, stop or resume the provider shown in the app
 //	Charges(requestJson)    a page of charges, every id named on this device; remote: compute.charges
-//	Checkout(requestJson)   a one-time credit or monthly tier checkout, remote compute.checkout
+//	Subscribe, BuyCredits   a monthly tier, a card checkout or a crypto invoice
 //	StorePurchase(api, market, purchaseJson)
 //	                        a StoreKit transaction or a Play purchase reported through the app's own Api with the
 //	                        network's credential (POST /subscription/verify-apple-transaction or verify-play-purchase),
 //	                        as Pro's are, under sdk/purchase_report.go's contract; nothing of the daemon's
 //	Redeem(code)            a promotion code, the person's own act in the app's UI: the redemption's lot, or the
 //	                        refusal's reason; remote: the Confirm method compute.redeem, sent confirmed
-//	AutoRenew(changeJson)   retained for native compatibility, never sends a change
+//	Upsell, Request, Reserve the sheet, Ask your admin and a month for an enclave
 //	RaiseBudget(requestJson)
 //	                        kind 21 filed for the person to approve (§16.3): done, or approval_pending with the
 //	                        approval's id; remote: compute.budget.raise
@@ -30,7 +30,7 @@
 //
 // A refusal api answered with a code reads, for the methods that answer JSON, as {"refusal": {"code",
 // "retry_after_ms"}}, the daemon's own shape, with no error, so an app shows the code's fix whichever backend it runs
-// on. Checkout reports a refusal as an error naming the code alone. Terms and
+// on; Checkout and Request, which answer no JSON, answer it as an error that names the code alone. Terms and
 // AcceptTerms are BAL-M13-03's, in sidecar_compute_terms.go.
 //
 // The store purchase's contract (sdk/purchase_report.go): the app persists the proof before it reports, reports it
@@ -93,6 +93,7 @@ type SidecarCompute struct {
 	changeEpoch       uint64
 	changing          int
 	providerQuestions map[string]sidecar.ComputeProviderStatus
+	reviews           map[sidecar.ComputeTier]*sidecar.ComputeTierReview
 }
 
 // The wrapper over args. It runs under the Sidecar's stateLock, so it only builds.
@@ -568,7 +569,7 @@ func (self *SidecarCompute) Balance() (string, error) {
 			state, _ := remote.state()
 			available = before.network != "" && state == sidecarRemoteStateOnline
 		} else {
-			answer, err = sidecarComputeJson(client.Balance(self.ctx()))
+			answer, err = sidecarComputeJson(client.BalanceView(self.ctx()))
 		}
 		if err != nil {
 			return "", err
@@ -579,28 +580,6 @@ func (self *SidecarCompute) Balance() (string, error) {
 			return available && self.listenerOpenWithLock(self.ctx()) && self.changing == 0 && epoch == self.changeEpoch && read == self.balanceRead
 		}()
 		return sidecarComputeStorageWarningJson(answer, self.clock.Now(), current)
-	})
-}
-
-// A balance alone cannot establish current products or whether the
-// replacement for a legacy renewal is off (QD-2189). Never ask an older
-// daemon or HTTP endpoint to make that decision.
-var errSidecarComputePlansUnavailable = errors.New("compute: current member billing status unavailable")
-
-func (self *SidecarCompute) plansUnavailable() error {
-	if self.args.local == nil && self.args.remote == nil {
-		return errSidecarComputeNoCore
-	}
-	return errSidecarComputePlansUnavailable
-}
-
-// Packs keeps the native signature and refuses without verified plan data.
-func (self *SidecarCompute) Packs(market string) (string, error) {
-	return traceWithReturnError(func() (string, error) {
-		if _, err := sidecar.ParseComputeMarket(market); err != nil {
-			return "", errSidecarComputeRequest
-		}
-		return "", self.plansUnavailable()
 	})
 }
 
@@ -641,7 +620,8 @@ func sidecarComputeDecode(requestJson string, request any) error {
 	return nil
 }
 
-// A Stripe Checkout request for credits or a tier. Metered setup is web only.
+// A one-time card checkout opens in the person's browser. A tier can
+// charge immediately and must go through Subscribe after review.
 func (self *SidecarCompute) Checkout(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		if !computeCheckoutValid(requestJson) {
@@ -651,41 +631,68 @@ func (self *SidecarCompute) Checkout(requestJson string) (string, error) {
 		if err := sidecarComputeDecode(requestJson, args); err != nil {
 			return "", err
 		}
-		client, remote, err := self.backend()
+		if args.Tier != 0 || args.AutoRenew != "" {
+			return "", errSidecarComputeRequest
+		}
+		return self.checkout(args, nil)
+	})
+}
+
+// For a remote app carry the exact reviewed subscription to the
+// daemon. A card checkout has neither a tier nor a confirmation.
+func (self *SidecarCompute) checkout(args *sidecar.ComputeCheckoutArgs, plans *sidecar.ComputeTiers) (string, error) {
+	client, remote, err := self.backend()
+	if err != nil {
+		return "", err
+	}
+	var checkout *sidecar.ComputeCheckout
+	if remote != nil {
+		var review *sidecar.ComputeTierReview
+		if args.Tier != 0 {
+			review = plans.Review(args.Tier)
+			if review == nil {
+				return "", errSidecarComputeRequest
+			}
+		}
+		params := &struct {
+			Review  *sidecar.ComputeTierReview `json:"review,omitempty"`
+			Network string                     `json:"network,omitempty"`
+			*sidecar.ComputeCheckoutArgs
+		}{Network: sidecarSupportNetwork(remote), ComputeCheckoutArgs: args, Review: review}
+		answer, err := self.remoteJson(remote, sidecarControlMethodComputeCheckout, params, review != nil)
 		if err != nil {
 			return "", err
 		}
-		var checkout *sidecar.ComputeCheckout
-		if remote != nil {
-			params := &struct {
-				Network string `json:"network,omitempty"`
-				*sidecar.ComputeCheckoutArgs
-			}{Network: sidecarSupportNetwork(remote), ComputeCheckoutArgs: args}
-			answer, err := self.remoteJson(remote, sidecarControlMethodComputeCheckout, params, false)
-			if err != nil {
-				return "", err
-			}
-			if refusal := sidecarComputeRemoteRefusal(answer); refusal != nil {
-				return "", &sidecarComputeRefusalError{code: refusal.Code}
-			}
-			checkout = &sidecar.ComputeCheckout{}
-			if err := json.Unmarshal([]byte(answer), checkout); err != nil {
-				return "", err
-			}
-		} else {
-			checkout, err = client.Checkout(self.ctx(), args)
-			if refusal := sidecarComputeRefusalOf(err); refusal != nil {
-				return "", &sidecarComputeRefusalError{code: refusal.Refusal.Code}
-			}
-			if err != nil {
-				return "", err
+		if refusal := sidecarComputeRemoteRefusal(answer); refusal != nil {
+			return "", &sidecarComputeRefusalError{code: refusal.Code}
+		}
+		checkout = &sidecar.ComputeCheckout{}
+		if err := json.Unmarshal([]byte(answer), checkout); err != nil {
+			return "", err
+		}
+	} else {
+		if args.Tier != 0 {
+			review := plans.Review(args.Tier)
+			network := self.args.local.NetworkId()
+			if review == nil || network == nil || *network != review.NetworkId {
+				return "", errSidecarComputeRequest
 			}
 		}
-		if checkout.Url == "" {
-			return "", fmt.Errorf("%w: the checkout has no url", errSidecarComputeRequest)
+		checkout, err = client.Checkout(self.ctx(), args)
+		if refusal := sidecarComputeRefusalOf(err); refusal != nil {
+			return "", &sidecarComputeRefusalError{code: refusal.Refusal.Code}
 		}
-		return checkout.Url, nil
-	})
+		if err != nil {
+			return "", err
+		}
+	}
+	if checkout.Changed && args.Tier != 0 {
+		return "", nil
+	}
+	if checkout.Url == "" {
+		return "", fmt.Errorf("%w: the checkout has no url", errSidecarComputeRequest)
+	}
+	return checkout.Url, nil
 }
 
 // A promotion code redeemed for this network (§9.11): the person's own act in the app's UI, after they typed the code.
@@ -710,21 +717,6 @@ func (self *SidecarCompute) Redeem(code string) (string, error) {
 		redemption, err := client.Redeem(self.ctx(), code)
 		changed = err == nil
 		return sidecarComputeJson(redemption, err)
-	})
-}
-
-// AutoRenew keeps the native signature. Without verified plan data
-// an off request cannot be acknowledged, even for an older daemon.
-func (self *SidecarCompute) AutoRenew(changeJson string) error {
-	return traceWithError(func() error {
-		change := &sidecar.ComputeAutoRenewChange{}
-		if err := sidecarComputeDecode(changeJson, change); err != nil {
-			return err
-		}
-		if change.Mode != sidecar.ComputeAutoRenewThreshold && change.Mode != sidecar.ComputeAutoRenewMonthly {
-			return errSidecarComputeRequest
-		}
-		return self.plansUnavailable()
 	})
 }
 

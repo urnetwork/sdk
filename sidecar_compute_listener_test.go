@@ -8,7 +8,6 @@ package sdk
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"slices"
 	"sync/atomic"
@@ -148,7 +147,7 @@ func TestSidecarComputeListenerReportsSuccessfulMutationsOnce(t *testing.T) {
 	daemon := newTestComputeDaemon(map[string]any{
 		sidecarControlMethodComputeBalance: baseline,
 		sidecarControlMethodComputeRedeem:  &sidecar.ComputeRedemption{CreditNanoUsd: 10_000_000_000},
-		"compute.auto_renew.set":           &sidecar.ComputeAutoRenew{},
+		sidecarControlMethodComputeRequest: &struct{}{},
 	})
 	var purchaseStatus atomic.Value
 	purchaseStatus.Store(PurchaseReportStatusPending)
@@ -200,10 +199,10 @@ func TestSidecarComputeListenerReportsSuccessfulMutationsOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkRefresh(true)
-	if err := compute.AutoRenew(`{"mode":"threshold","on":false}`); !errors.Is(err, errSidecarComputePlansUnavailable) {
-		t.Fatalf("an unverified change did not fail closed: %v", err)
+	if err := compute.Request("model"); err != nil {
+		t.Fatal(err)
 	}
-	checkRefresh(false)
+	checkRefresh(true)
 	const purchase = `{"signed_transaction":"test.jws.transaction"}`
 	report := func(status string) {
 		t.Helper()
@@ -308,7 +307,7 @@ func TestSidecarComputeListenerKeepsRefreshingDuringPendingActions(t *testing.T)
 		testComputeDaemon: newTestComputeDaemon(map[string]any{
 			sidecarControlMethodComputeBalance: testComputeBalance(true, true),
 			sidecarControlMethodComputeRedeem:  &sidecar.ComputeRedemption{CreditNanoUsd: 10_000_000_000},
-			"compute.auto_renew.set":           &sidecar.ComputeAutoRenew{},
+			sidecarControlMethodComputeRequest: &struct{}{},
 		}),
 		entered: make(chan struct{}),
 		release: make(chan struct{}),
@@ -334,8 +333,8 @@ func TestSidecarComputeListenerKeepsRefreshingDuringPendingActions(t *testing.T)
 	case <-time.After(testSidecarTimeout):
 		t.Fatal("the redemption did not reach the barrier")
 	}
-	if err := compute.AutoRenew(`{"mode":"threshold","on":false}`); !errors.Is(err, errSidecarComputePlansUnavailable) {
-		t.Fatalf("an unverified change did not fail closed: %v", err)
+	if err := compute.Request("model"); err != nil {
+		t.Fatal(err)
 	}
 	awaitNotification := func(want int) {
 		t.Helper()

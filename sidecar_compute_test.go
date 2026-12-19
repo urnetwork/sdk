@@ -4,7 +4,7 @@ package sdk
 
 // Compute() for the apps (sidecar_compute.go; BAL-M12-19; DESIGN-COMPUTE §15.3, §9.5): its JSON shapes, the local's
 // and the daemon's alike, refusals included; a store purchase reported through the app's own Api with the network's
-// credential, under purchase_report.go's contract; legacy calls refused without verified member plan data;
+// credential, under purchase_report.go's contract; a tier sold only where the person may buy and sales are open;
 // the remote backend calling ur daemon's compute methods, the person's acts confirmed; and every exported signature
 // one gomobile binds. Synthetic values only.
 
@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/urnetwork/sdk/internal/computecompat"
 	"github.com/urnetwork/sidecar"
 )
 
@@ -150,8 +151,8 @@ func TestSidecarComputeJsonShapes(t *testing.T) {
 	if _, err := nothing.Spend(""); !errors.Is(err, errSidecarComputeNoCore) {
 		t.Errorf("Spend on no core: %v", err)
 	}
-	if err := nothing.AutoRenew(`{"mode":"threshold","on":false}`); !errors.Is(err, errSidecarComputeNoCore) {
-		t.Errorf("AutoRenew on no core: %v", err)
+	if err := nothing.Request("model"); !errors.Is(err, errSidecarComputeNoCore) {
+		t.Errorf("Request on no core: %v", err)
 	}
 	if _, err := nothing.Terms(); !errors.Is(err, errSidecarComputeNoCore) {
 		t.Errorf("Terms on no core: %v", err)
@@ -166,8 +167,8 @@ func TestSidecarComputeJsonShapes(t *testing.T) {
 	if _, err := compute.Spend(`{"by":"device"}`); !errors.Is(err, errSidecarComputeRequest) {
 		t.Errorf("a spend view by no dimension: %v", err)
 	}
-	if err := compute.AutoRenew(`{"mode":"weekly","on":true}`); !errors.Is(err, errSidecarComputeRequest) {
-		t.Errorf("an auto-renew mode §9.8 does not name: %v", err)
+	if err := compute.Request("unrecognized"); !errors.Is(err, errSidecarComputeRequest) {
+		t.Errorf("an unknown action: %v", err)
 	}
 	if len(daemon.taken()) != 1 {
 		t.Errorf("a refused request reached the daemon: %d calls", len(daemon.taken()))
@@ -310,59 +311,46 @@ func TestStorePurchaseUsesTheNetworkCredentialAndTheContract(t *testing.T) {
 	}
 }
 
-// A legacy daemon that accepts a change and offers products is not a
-// verified member plan source. Even an explicit off must stay local.
+// An earlier daemon can accept both obsolete product and renewal
+// requests. The native adapters must fail when it offers no Tiers.
 func TestPacksHiddenWhenSalesClosedOrMayNotBuy(t *testing.T) {
-	for _, c := range []struct {
-		mayBuy    bool
-		salesOpen bool
-	}{
-		{mayBuy: false, salesOpen: true}, {mayBuy: true, salesOpen: false},
-		{mayBuy: false, salesOpen: false}, {mayBuy: true, salesOpen: true},
-	} {
-		daemon := newTestComputeDaemon(map[string]any{
-			sidecarControlMethodComputeBalance:  testComputeBalance(c.mayBuy, c.salesOpen),
-			"compute.packs":                     map[string]any{"packs": []any{map[string]int{"credits": 25}}},
-			"compute.auto_renew.set":            &sidecar.ComputeAutoRenew{},
-			sidecarControlMethodComputeCheckout: &sidecar.ComputeCheckout{Url: "https://checkout.example/test"},
-		})
-		testComputeWithoutPlans(t, newSidecarCompute(&sidecarComputeArgs{remote: daemon}))
-		if calls := daemon.taken(); len(calls) != 0 {
-			t.Fatalf("legacy daemon received %d billing calls", len(calls))
+	for _, mayBuy := range []bool{false, true} {
+		for _, salesOpen := range []bool{false, true} {
+			daemon := newTestComputeDaemon(map[string]any{
+				sidecarControlMethodComputeBalance:  testComputeBalance(mayBuy, salesOpen),
+				"compute.packs":                     map[string]any{"packs": []any{map[string]int{"credits": 25}}},
+				"compute.auto_renew.set":            &sidecar.ComputeAutoRenew{},
+				sidecarControlMethodComputeCheckout: &sidecar.ComputeCheckout{Url: "https://checkout.example/test"},
+			})
+			client := newSidecarCompute(&sidecarComputeArgs{remote: daemon})
+			for _, market := range []string{"stripe", "google_play", "app_store", "bitcoin"} {
+				if body, err := computecompat.Packs(client, market); err == nil || body != "" {
+					t.Fatal("used legacy products")
+				}
+			}
+			for _, change := range []string{`{"mode":"threshold","on":true}`, `{"mode":"monthly","on":true}`,
+				`{"mode":"monthly","on":false}`, `{"mode":"threshold","on":false}`,
+				`{}`, `{"mode":"weekly"}`, `{"mode":`, `{"mode":"monthly","on":false,"on":true}`} {
+				if computecompat.AlreadyOff(client, change) == nil {
+					t.Fatal("unverifiable renewal")
+				}
+			}
+			testComputeLegacyCheckoutRefused(t, client)
+			calls := daemon.taken()
+			if len(calls) == 0 {
+				t.Fatal("missing membership read")
+			}
+			for _, call := range calls {
+				if call.method != sidecarControlMethodComputeTiers || call.confirmed {
+					t.Fatal("legacy peer received a billing action")
+				}
+			}
 		}
-	}
-	refused := newTestComputeDaemon(map[string]any{
-		sidecarControlMethodComputeBalance: &sidecarComputeRefusalReply{Refusal: &sidecarComputeRefusal{Code: "not_built"}},
-	})
-	testComputeWithoutPlans(t, newSidecarCompute(&sidecarComputeArgs{remote: refused}))
-	if len(refused.taken()) != 0 {
-		t.Fatal("a refused account should never be asked for products")
 	}
 }
 
-func testComputeWithoutPlans(t *testing.T, compute *SidecarCompute) {
+func testComputeLegacyCheckoutRefused(t *testing.T, compute *SidecarCompute) {
 	t.Helper()
-	for _, market := range []string{"stripe", "app_store", "google_play"} {
-		if body, err := compute.Packs(market); body != "" || !errors.Is(err, errSidecarComputePlansUnavailable) {
-			t.Fatalf("%s had unverified products or the wrong error: %v", market, err)
-		}
-	}
-	if _, err := compute.Packs("bitcoin"); !errors.Is(err, errSidecarComputeRequest) {
-		t.Errorf("a market that sells no compute credit: %v", err)
-	}
-	for _, change := range []string{
-		`{"mode":"threshold","on":true}`, `{"mode":"monthly","on":true}`,
-		`{"mode":"threshold","on":false}`, `{"mode":"monthly","on":false}`,
-	} {
-		if err := compute.AutoRenew(change); !errors.Is(err, errSidecarComputePlansUnavailable) {
-			t.Fatalf("unverified renewal %s: %v", change, err)
-		}
-	}
-	for _, change := range []string{`{}`, `{"mode":"weekly"}`, `{"mode":`, `{"mode":"monthly","on":false,"on":true}`} {
-		if err := compute.AutoRenew(change); err == nil {
-			t.Fatalf("accepted malformed request %s", change)
-		}
-	}
 	for _, request := range []string{
 		`{"credits":25,"auto_renew":"threshold"}`, `{"credits":25,"below_nano_usd":1}`,
 		`{"tier":1,"AUTO_RENEW":"monthly"}`, `{"credits":25,"credits":50}`, `{"tier":1,"tier":2}`,
@@ -452,7 +440,7 @@ func TestSidecarComputeNativeSpendRequestsThirtyDays(t *testing.T) {
 			t.Fatal("the enrolled Sidecar did not start")
 		}
 	}
-	testComputeWithoutPlans(t, local.Compute())
+	testComputeLegacyCheckoutRefused(t, local.Compute())
 	encoded, err := local.Compute().Spend(`{"by":"member"}`)
 	if err != nil {
 		t.Fatal(err)
@@ -475,8 +463,10 @@ func TestSidecarComputeNativeSpendRequestsThirtyDays(t *testing.T) {
 	}
 }
 
-// The remote backend confirms a redemption and refuses legacy renewal
-// locally, even when the old daemon would accept that change.
+// On the remote backend each call is ur daemon's compute method, naming the paired network: the reads and the budget
+// raise unconfirmed, a redemption and an auto-renew change, the person's own acts in the app's UI, its Confirm methods
+// sent confirmed; a refusal reaches the app as the daemon's answer, or for Checkout and Request as an error naming
+// its code alone.
 func TestRemoteModeCallsTheDaemonMethods(t *testing.T) {
 	legacySpend := &sidecar.ComputeSpendView{
 		By:          sidecar.ComputeSpendByModel,
@@ -490,7 +480,7 @@ func TestRemoteModeCallsTheDaemonMethods(t *testing.T) {
 		sidecarControlMethodComputeSpend:       legacySpend,
 		sidecarControlMethodComputeCheckout:    &sidecar.ComputeCheckout{Url: "https://checkout.example/c/test"},
 		sidecarControlMethodComputeRedeem:      &sidecarComputeRefusalReply{Refusal: &sidecarComputeRefusal{Code: "code_unknown"}},
-		"compute.auto_renew.set":               &sidecar.ComputeAutoRenew{},
+		sidecarControlMethodComputeRequest:     &sidecarComputeRefusalReply{Refusal: &sidecarComputeRefusal{Code: "role_required"}},
 		sidecarControlMethodComputeBudgetRaise: &sidecar.ComputeBudgetRaiseResult{Outcome: sidecar.ComputeBudgetRaisePending},
 	})
 	compute := newSidecarCompute(&sidecarComputeArgs{remote: daemon})
@@ -512,9 +502,9 @@ func TestRemoteModeCallsTheDaemonMethods(t *testing.T) {
 	if answer, err := compute.Redeem("TESTCODE0001"); err != nil || answer != `{"refusal":{"code":"code_unknown"}}` {
 		t.Fatalf("Redeem: %s, %v", answer, err)
 	}
-	err = compute.AutoRenew(`{"mode":"threshold","on":true}`)
-	if !errors.Is(err, errSidecarComputePlansUnavailable) {
-		t.Fatalf("AutoRenew: %v", err)
+	err = compute.Request("model")
+	if err == nil || err.Error() != "compute refused: role_required" {
+		t.Fatalf("Request: %v", err)
 	}
 	if answer, err := compute.RaiseBudget(`{"agent_id":"` + sidecar.NewId().String() + `","period":"day","amount_nano_usd":10000000000,"current_nano_usd":5000000000}`); err != nil || !json.Valid([]byte(answer)) {
 		t.Fatalf("RaiseBudget: %s, %v", answer, err)
@@ -532,6 +522,7 @@ func TestRemoteModeCallsTheDaemonMethods(t *testing.T) {
 		{method: sidecarControlMethodComputeSpend, field: "by", value: "model"},
 		{method: sidecarControlMethodComputeCheckout, field: "credits", value: float64(25)},
 		{method: sidecarControlMethodComputeRedeem, confirmed: true, field: "code", value: "TESTCODE0001"},
+		{method: sidecarControlMethodComputeRequest, confirmed: true, field: "action", value: "model"},
 		{method: sidecarControlMethodComputeBudgetRaise, field: "period", value: "day"},
 	}
 	if len(calls) != len(want) {
@@ -633,7 +624,7 @@ func TestSidecarComputeTermsRejectRefusalsAndMissingReceipts(t *testing.T) {
 // Every exported signature the file adds is one gomobile binds (sidecar_accessors_compute_test.go's check), the app's
 // Api among them.
 func TestSidecarComputeSignaturesAreGomobileSafe(t *testing.T) {
-	findings := testComputeSignatureFindings(t, []string{"sidecar_compute.go"}, map[string]string{"Sidecar": "struct", "Api": "struct", "Sub": "interface"})
+	findings := testComputeSignatureFindings(t, []string{"sidecar_compute.go", "sidecar_compute_tiers.go"}, map[string]string{"Sidecar": "struct", "Api": "struct", "Sub": "interface"})
 	for _, finding := range findings {
 		t.Error(finding)
 	}

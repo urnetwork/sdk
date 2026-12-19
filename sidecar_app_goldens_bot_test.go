@@ -564,6 +564,7 @@ func appBotGoldens() []*appBotGolden {
 		{file: "testdata/app/team/state-team-admin.json", call: `Sidecar.Team().State()`},
 		{file: "testdata/app/team/state-no-credential.json", call: `Sidecar.Team().State()`},
 		{file: "testdata/app/team/invite-refused-credential.json", call: `Sidecar.Team().Invite({"email":"priya@team-test.example"})`},
+		{file: "testdata/app/models/catalog-device.json", call: `Sidecar.Models().Catalog()`},
 		{file: "testdata/app/models/catalog.json", call: `Sidecar.Models().Catalog()`},
 		{file: "testdata/app/models/picker.json", call: `Sidecar.Models().Picker("files", true)`},
 		{file: "testdata/app/models/recommended.json", call: `Sidecar.Models().Recommended()`},
@@ -577,6 +578,11 @@ func appBotGoldens() []*appBotGolden {
 		{file: "testdata/app/calendar/list-refused-no-link.json", call: `Sidecar.Calendar().List({"start":"2026-12-15","end":"2026-12-22"})`},
 		{file: "testdata/app/compute/balance.json", call: `Sidecar.Compute().Balance()`},
 		{file: "testdata/app/compute/balance-refused.json", call: `Sidecar.Compute().Balance()`},
+		{file: "testdata/app/compute/tiers-member.json", call: `Sidecar.Compute().Tiers()`},
+		{file: "testdata/app/compute/tiers-owner.json", call: `Sidecar.Compute().Tiers()`},
+		{file: "testdata/app/compute/upgrade-cap.json", call: `Sidecar.Compute().Upsell({"action":"enclave","reason":"balance","can_link":true})`},
+		{file: "testdata/app/compute/storage-estimate.json", call: `Sidecar.Compute().StorageEstimate(40000000000)`},
+		{file: "testdata/app/compute/ask-admin.json", call: `Sidecar.Compute().Upsell("model")`},
 		{file: "testdata/app/compute/terms.json", call: `Sidecar.Compute().Terms()`},
 		{file: "testdata/app/compute/spend-by-member.json", call: `Sidecar.Compute().Spend({"by":"member"})`},
 		{file: "testdata/app/compute/charges.json", call: `Sidecar.Compute().Charges({"cursor":"page-2"})`},
@@ -700,6 +706,13 @@ func TestAppModelsGoldens(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkAppGolden(t, "Models catalog", appBotGoldenFile(t, "catalog.json"), catalogJson)
+	device, err := sidecarDeviceModelCatalog(listing, func() ([]*sidecar.InferCacheShare, error) {
+		return []*sidecar.InferCacheShare{{Model: "chutes-qwen3.8-27b-tee", Calls: 12, InputTokens: 10000, CachedTokens: 7800, CacheWriteTokens: 600}}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkAppGolden(t, "Device cache shares", appBotGoldenFile(t, "catalog-device.json"), string(device))
 	recommendedJson, err := models.Recommended()
 	if err != nil {
 		t.Fatal(err)
@@ -837,27 +850,37 @@ func TestAppCalendarGoldens(t *testing.T) {
 }
 
 // Compute's answers on the remote backend from the daemon's own types: the balance, the balance refused with its
-// code, which is an answer and not an error, a local refusal without current plan data, and
+// code, which is an answer and not an error, the plans of a member who can ask but cannot buy, and
 // the terms. A Sidecar with no core answers an error and no JSON. That the core's answers are the same JSON as the
 // daemon's is TestSidecarComputeJsonShapes'.
 func TestAppComputeGoldens(t *testing.T) {
 	terms := testComputeTerms()
 	terms.Accepted[0].MemberId = teamTestSidecarId(t, "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1e01")
 	balance := testComputeBalance(false, true)
-	payerId := teamTestSidecarId(t, "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1e02")
-	market, err := sidecar.ParseComputeMarket("google_play")
-	if err != nil {
-		t.Fatal(err)
-	}
+	expiry := time.Date(2027, 12, 16, 0, 0, 0, 0, time.UTC)
+	balance.CreditExpireTime = &expiry
+	balance.StorageReserve = &sidecar.ComputeStorageReserve{AmountNanoUsd: 4_931_506_850, TargetNanoUsd: 4_931_506_850, HeldBytes: 100_000_000_000, Funded: true}
+	balance.Reserves = []*sidecar.ComputeReserve{{
+		ReserveId:     teamTestSidecarId(t, "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1e02"),
+		EnclaveId:     teamTestSidecarId(t, "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1e03"),
+		PeriodStartMs: time.Date(2026, 11, 25, 0, 0, 0, 0, time.UTC).UnixMilli(), PeriodEndMs: time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC).UnixMilli(),
+		AmountNanoUsd: 4_320_000_000, LeftNanoUsd: 4_320_000_000, Source: "person", Renew: true, Open: true,
+	}}
 	indexerDaysLeft := int64(12)
-	balance.AutoRenew = &sidecar.ComputeAutoRenew{
-		Threshold: &sidecar.ComputeThreshold{On: true, BelowNanoUsd: 1_000_000_000, PackCredits: 10, MonthLimitNanoUsd: 50_000_000_000,
-			PayerMemberId: &payerId, TopUpsToday: 1, MonthNanoUsd: 10_000_000_000},
-		Monthly: &sidecar.ComputeMonthly{On: false, Market: market},
-	}
 	balance.IndexerDaysLeft = &indexerDaysLeft
+	tiers := &sidecar.ComputeTiers{SalesOpen: true, NetworkPlan: "team", Paygo: &sidecar.ComputePaygo{State: "off"},
+		Plans: []*sidecar.ComputePlan{
+			{Plan: "community", Name: "Community"}, {Plan: "network_pro", Name: "Pro", MonthNanoUsd: 5_000_000_000, YearNanoUsd: 40_000_000_000},
+			{Plan: "mini", Name: "Compute Mini", Tier: "mini", MonthNanoUsd: 14_990_000_000, ComputeCredits: 5},
+			{Plan: "pro", Name: "Compute Pro", Tier: "pro", MonthNanoUsd: 29_990_000_000, ComputeCredits: 15},
+			{Plan: "ultra", Name: "Compute Ultra", Tier: "ultra", MonthNanoUsd: 99_990_000_000, ComputeCredits: 70},
+			{Plan: "team", Name: "Team", MonthNanoUsd: 10_000_000_000, YearNanoUsd: 80_000_000_000},
+		},
+		PriceList: json.RawMessage(`{"catalog_version":7,"credits":{"step_nano_usd":5000000000,"card_min_nano_usd":5000000000,"card_max_nano_usd":500000000000,"crypto_min_nano_usd":5000000000,"crypto_max_nano_usd":100000000000}}`),
+	}
 	daemon := newTestComputeDaemon(map[string]any{
 		sidecarControlMethodComputeBalance: balance,
+		sidecarControlMethodComputeTiers:   tiers,
 		sidecarControlMethodComputeTerms:   terms,
 	})
 	compute := newSidecarCompute(&sidecarComputeArgs{remote: daemon})
@@ -866,9 +889,20 @@ func TestAppComputeGoldens(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkAppGolden(t, "Compute balance", appBotGoldenFile(t, "balance.json"), balanceJson)
-	if products, err := compute.Packs("google_play"); products != "" || !errors.Is(err, errSidecarComputePlansUnavailable) {
-		t.Fatalf("an unavailable plan list returned products or a different error: %v", err)
+	plansJson, err := compute.Tiers()
+	if err != nil {
+		t.Fatal(err)
 	}
+	plans := &sidecar.ComputeTiers{}
+	if err := json.Unmarshal([]byte(plansJson), plans); err != nil || plans.MayBuy || len(plans.Plans) != 6 || plans.Upsell(sidecar.ComputeAction{Action: "model", Reason: "balance"}).Sheet != "request" {
+		t.Fatalf("member plan rights: %s, %v", plansJson, err)
+	}
+	checkAppGolden(t, "Compute plans for a member", appBotGoldenFile(t, "tiers-member.json"), plansJson)
+	ask, err := compute.Upsell("model")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkAppGolden(t, "Ask for the covering plan", appBotGoldenFile(t, "ask-admin.json"), ask)
 	termsJson, err := compute.Terms()
 	if err != nil {
 		t.Fatal(err)
@@ -889,6 +923,61 @@ func TestAppComputeGoldens(t *testing.T) {
 	if answer, err := newSidecarCompute(&sidecarComputeArgs{}).Balance(); answer != "" || !errors.Is(err, errSidecarComputeNoCore) {
 		t.Fatalf("a Sidecar with no core answered %q and %v", answer, err)
 	}
+}
+
+// T63 to T67 use the SDK's catalog and decisions. The app must not infer
+// an upgrade from the amount of the person's balance or a local price.
+func TestAppComputePlanGoldens(t *testing.T) {
+	plans := []*sidecar.ComputePlan{
+		{Plan: "community", Name: "Community"},
+		{Plan: "network_pro", Name: "Pro", MonthNanoUsd: 5_000_000_000, YearNanoUsd: 40_000_000_000},
+	}
+	for _, product := range sidecar.ComputeStoreProducts(nil) {
+		plans = append(plans, &sidecar.ComputePlan{
+			Plan: product.Tier.String(), Name: product.Tier.Name(), Tier: product.Tier.String(),
+			MonthNanoUsd: product.PriceNanoUsd, ComputeCredits: product.ComputeCredits,
+			GrantNanoUsd:      4_380_000_000 + product.ComputeCredits*1_000_000_000,
+			AppStoreProductId: product.ProductId, PlayProductId: product.ProductId,
+		})
+	}
+	plans = append(plans, &sidecar.ComputePlan{Plan: "team", Name: "Team", MonthNanoUsd: 10_000_000_000, YearNanoUsd: 80_000_000_000})
+	tiers := &sidecar.ComputeTiers{
+		Plans: plans, SalesOpen: true, NetworkPlan: "network_pro", MayBuy: true,
+		Period: &sidecar.ComputePeriod{
+			Tier: "mini", State: "active", Market: "google_play",
+			StartMs: time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC).UnixMilli(),
+			EndMs:   time.Date(2027, 1, 14, 12, 0, 0, 0, time.UTC).UnixMilli(),
+		},
+		Paygo: &sidecar.ComputePaygo{
+			State: "on", BlockNanoUsd: 5_000_000_000, ThresholdNanoUsd: 5_000_000_000,
+			BillAtNanoUsd: 50_000_000_000, CapNanoUsd: 15_000_000_000, PeriodBlocksNanoUsd: 15_000_000_000,
+		},
+		PriceList: json.RawMessage(`{
+			"credits":{"step_nano_usd":5000000000,"card_min_nano_usd":5000000000,"card_max_nano_usd":500000000000,"crypto_min_nano_usd":5000000000,"crypto_max_nano_usd":100000000000},
+			"enclaves":[{"provider":"cathedral","shape_id":"cpu-1","hour_nano_usd":6000000,"month_nano_usd":4380000000}],
+			"enclave_offers":[
+				{"provider":"cathedral","shape_id":"cpu-1","hour_nano_usd":6000000,"reserve_nano_usd":4320000000},
+				{"provider":"hippius","shape_id":"cpu-1","hour_nano_usd":8000000,"reserve_nano_usd":5760000000}
+			]
+		}`),
+	}
+	daemon := newTestComputeDaemon(map[string]any{sidecarControlMethodComputeTiers: tiers})
+	compute := newSidecarCompute(&sidecarComputeArgs{remote: daemon})
+	catalog, err := compute.Tiers()
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkAppGolden(t, "Compute Mini on Play", appBotGoldenFile(t, "tiers-owner.json"), catalog)
+	prompt, err := compute.Upsell(`{"action":"enclave","reason":"balance","can_link":true}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkAppGolden(t, "Upgrade and cap", appBotGoldenFile(t, "upgrade-cap.json"), prompt)
+	store, err := compute.StorageEstimate(40_000_000_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkAppGolden(t, "Hosted file estimate", appBotGoldenFile(t, "storage-estimate.json"), store)
 }
 
 // Compute's spend view and a page of charges on the remote backend, each the view the core's labeler names from the
@@ -915,7 +1004,7 @@ func TestAppComputeSpendGoldens(t *testing.T) {
 	figures := func(amount int64, count int64, units sidecar.ComputeUnits) *sidecar.ComputeSpendFigures {
 		return &sidecar.ComputeSpendFigures{AmountNanoUsd: amount, Count: count, Units: units}
 	}
-	inference := sidecar.ComputeUnits{InputTokens: 12_000, OutputTokens: 3_000, CachedTokens: 2_000}
+	inference := sidecar.ComputeUnits{InputTokens: 12_000, OutputTokens: 3_000, CachedTokens: 2_000, CacheWriteTokens: 400, CacheWriteLongTokens: 100}
 	search := sidecar.ComputeUnits{Searches: 4}
 	// four searches, one of them refunded: the refund nets out of the amount and counts apart
 	searched := &sidecar.ComputeSpendFigures{AmountNanoUsd: 36_000_000, RefundedNanoUsd: 12_000_000, Count: 4, Units: search}
