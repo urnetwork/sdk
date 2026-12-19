@@ -398,3 +398,76 @@ func TestDeviceRemoteLocalOverrideAppIdsAreOfTheRulesItAnswers(t *testing.T) {
 		}
 	})
 }
+
+const shareTestSpeed = int64(1024 * 1024)
+const shareTestBudget = int64(8 * 1024 * 1024 * 1024)
+
+// A picker of one sharing limit, over a device that has both set. The remote
+// knows neither before its first sync, and a change of one left the other as
+// the remote answered it then: no limit.
+func TestDeviceRemoteShareLimitChangedBeforeTheFirstSyncKeepsTheOther(t *testing.T) {
+	cases := []struct {
+		name   string
+		change func(remote *DeviceRemote)
+		want   ProvideShareLimits
+	}{
+		{
+			name:   "the speed",
+			change: func(remote *DeviceRemote) { remote.SetProvideShareMaxBytesPerSecond(2048) },
+			want:   ProvideShareLimits{MaxBytesPerSecond: 2048, MonthlyByteCount: shareTestBudget},
+		},
+		{
+			name:   "the budget",
+			change: func(remote *DeviceRemote) { remote.SetProvideShareMonthlyByteCount(0) },
+			want:   ProvideShareLimits{MaxBytesPerSecond: shareTestSpeed},
+		},
+		{
+			name: "one after the other",
+			change: func(remote *DeviceRemote) {
+				remote.SetProvideShareMaxBytesPerSecond(2048)
+				remote.SetProvideShareMonthlyByteCount(4096)
+			},
+			want: ProvideShareLimits{MaxBytesPerSecond: 2048, MonthlyByteCount: 4096},
+		},
+		{
+			name: "both at once after one",
+			change: func(remote *DeviceRemote) {
+				remote.SetProvideShareMaxBytesPerSecond(2048)
+				remote.SetProvideShareLimits(NewProvideShareLimits(0, 4096))
+			},
+			want: ProvideShareLimits{MonthlyByteCount: 4096},
+		},
+	}
+	for _, c := range cases {
+		func() {
+			deviceLocal, deviceRemote, open := newHeldDeviceRemote(t)
+			// the next case uses the same rpc address
+			defer deviceLocal.Close()
+			defer deviceRemote.Close()
+			deviceLocal.SetProvideShareLimits(NewProvideShareLimits(shareTestSpeed, shareTestBudget))
+			c.change(deviceRemote)
+			open()
+			if !testing_waitFor(deviceRemoteGetterTestBound, func() bool { return *deviceLocal.GetProvideShareLimits() == c.want }) {
+				t.Errorf("%s: the device has the limits %+v, want %+v", c.name, *deviceLocal.GetProvideShareLimits(), c.want)
+			}
+			if !testing_waitFor(deviceRemoteGetterTestBound, func() bool { return *deviceRemote.GetProvideShareLimits() == c.want }) {
+				t.Errorf("%s: the app shows the limits %+v, want %+v", c.name, *deviceRemote.GetProvideShareLimits(), c.want)
+			}
+		}()
+	}
+}
+
+// The limits were changed elsewhere, by a command line or another window, and
+// nothing told the remote, which follows no status: a change of one is made
+// over the limits the device has.
+func TestDeviceRemoteShareLimitChangedAfterAChangeElsewhereKeepsTheOther(t *testing.T) {
+	deviceLocal, deviceRemote, open := newHeldDeviceRemote(t)
+	deviceLocal.SetProvideShareLimits(NewProvideShareLimits(shareTestSpeed, shareTestBudget))
+	open()
+	deviceLocal.SetProvideShareLimits(NewProvideShareLimits(4096, 8192))
+	deviceRemote.SetProvideShareMaxBytesPerSecond(2048)
+	want := ProvideShareLimits{MaxBytesPerSecond: 2048, MonthlyByteCount: 8192}
+	if !testing_waitFor(deviceRemoteGetterTestBound, func() bool { return *deviceLocal.GetProvideShareLimits() == want }) {
+		t.Errorf("the device has the limits %+v, want %+v", *deviceLocal.GetProvideShareLimits(), want)
+	}
+}

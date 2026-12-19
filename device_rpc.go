@@ -604,6 +604,10 @@ type DeviceRemote struct {
 	// the last provide share status the local device answered or pushed, so
 	// a status read while the rpc is down still shows this month's sharing
 	lastProvideShareStatus *ProvideShareStatus
+	// the change of one sharing limit made with no connection, which the next
+	// sync makes over the limits the device then has
+	// (device_remote_provide_share.go)
+	waitingProvideShareLimitsChange provideShareLimitsChange
 	// the last hotspot proxy status the local device answered or pushed, so a
 	// status read while the device process cannot be reached keeps the
 	// choice and the credentials (device_remote_hotspot_proxy.go)
@@ -1363,6 +1367,9 @@ func (self *DeviceRemote) run() {
 			// (device_remote_getter_read.go)
 			self.GetShouldShowRatingDialog()
 			self.GetSupportsExtenderPin()
+			// a change of one sharing limit that waited for the sync to say
+			// what the other is (device_remote_provide_share.go)
+			self.writeProvideShareLimitsChange(provideShareLimitsChange{})
 			// the values the device reports no change of, for the screens
 			// that opened before this sync (device_remote_unreported.go)
 			self.syncUnreportedValues()

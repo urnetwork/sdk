@@ -30380,6 +30380,8 @@ public:
 	void setProvideNetworkMode(const std::string& mode) const;
 	void setProvidePaused(bool provide_paused) const;
 	void setProvideShareLimits(const std::optional<ProvideShareLimits>& limits) const;
+	void setProvideShareMaxBytesPerSecond(int64_t max_bytes_per_second) const;
+	void setProvideShareMonthlyByteCount(int64_t monthly_byte_count) const;
 	void setProviderTransportSettings(const std::optional<TransportSettings>& transport_settings) const;
 	void setRouteLocal(bool route_local) const;
 	void setTransportSettings(const std::optional<TransportSettings>& transport_settings) const;
@@ -42079,6 +42081,12 @@ inline void Device::setProvideShareLimits(const std::optional<ProvideShareLimits
 		limits_c = limits_json.c_str();
 	}
 	urnet_device_set_provide_share_limits(handle(), limits_c);
+}
+inline void Device::setProvideShareMaxBytesPerSecond(int64_t max_bytes_per_second) const {
+	urnet_device_set_provide_share_max_bytes_per_second(handle(), max_bytes_per_second);
+}
+inline void Device::setProvideShareMonthlyByteCount(int64_t monthly_byte_count) const {
+	urnet_device_set_provide_share_monthly_byte_count(handle(), monthly_byte_count);
 }
 inline void Device::setProviderTransportSettings(const std::optional<TransportSettings>& transport_settings) const {
 	std::string transport_settings_json;
