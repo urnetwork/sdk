@@ -843,9 +843,9 @@ type DeviceLocalSettings struct {
 	// The share of the memory target the window multi client's flows hold, a
 	// ledger of its own taken out of the transfer root as the connect ledger
 	// is (connect MultiClientSettings.FlowMemoryBudget): each flow generation
-	// is charged its measured state while the table holds it, and each race
-	// of a new flow across the window's exits, SYN retry, probe and stats path
-	// its measured state while it lives. Its own root, so a root full of a
+	// counts its measured state while the table holds it, and each race of a
+	// new flow across the window's exits, SYN retry, probe and stats path its
+	// measured state while it lives. Its own root, so a root full of a
 	// download's held data never refuses a new flow, and the flows never take
 	// the transfer data's room. On the host's startup harness (32/32, the 2x
 	// flood, no ballast) flows charged in the root's shared room starved the
@@ -854,19 +854,21 @@ type DeviceLocalSettings struct {
 	// what it no longer admitted (7-38), and a slice of 1 MiB or more taken
 	// from the root left the transfer data under the receive leaf's 7 MiB
 	// (1-30); a sixty-fourth taken out kept them near main (20-37 where main
-	// completed 30-88 in the same runs). The
-	// flow table's cap is what this funds once the races' room is left
-	// (MultiClientSettings.FlowRaceLedgerFraction) over a generation's
-	// measured 3.5 KiB: 128 at 32 MiB, past which the cheapest flow (one done,
-	// one not TCP, an unanswered or idle TCP connection) is retired for a new
-	// one. 1/64: 512 KiB at 32 MiB. Non-positive: the flows charge nothing and
-	// the count cap stands.
+	// completed 30-88 in the same runs). The flows' state is counted here and
+	// never refused for it (owner 2026-12-19: count all, limit the big): the
+	// flow table's cap is a plain count, the tunnel nat's (1,169 at 32 MiB),
+	// past which the cheapest flow (one done, then the least recently active
+	// of the unanswered and the idle) is retired for a new one, and the
+	// memory backstop stops new flows when the process nears its line. Once
+	// the flows hold more than the ledger, the exits' stats windows give way.
+	// 1/64: 512 KiB at 32 MiB. Non-positive: the flows count nothing.
 	flowMemoryTargetFraction float64
 	// The share of the memory target the tunnel nat's flows may hold in the
-	// transfer root (connect TunnelNatSettings.MemoryBudget): each flow is
-	// charged its measured state while the nat holds it, and the nat's cap is
-	// this over a flow's charge. 1/64: 512 KiB at 32 MiB. Non-positive: the
-	// nat charges nothing and keeps its count cap.
+	// transfer root (connect TunnelNatSettings.MemoryBudget): each flow
+	// counts its measured state while the nat holds it, never refused for it,
+	// and the nat's cap, a plain count, is this over a flow's count. 1/64: 512
+	// KiB at 32 MiB. Non-positive: the nat counts nothing and keeps its count
+	// cap.
 	tunnelNatMemoryTargetFraction float64
 	// The measured memory backstop (memory_backstop.go): while the process's
 	// heap objects and goroutine stacks are over a line sized from the soft

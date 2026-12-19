@@ -16,8 +16,9 @@ import (
 // of the target, its own root, and out of the transfer root: a root filled to
 // its total by the client's owners leaves the flows their whole ledger, and
 // flows filling their ledger leave the root's owners theirs. The device's
-// memory total counts it beside the root, and its window multi client charges
-// it and caps its flow table from it, 128 generations.
+// memory total counts it beside the root, and its window multi client counts
+// its flows in it, with the tunnel nat's cap, 1,169 generations, as its flow
+// table's plain count cap.
 func TestDeviceLocalFlowLedgerIsASliceOfItsOwnOutOfTheRoot(t *testing.T) {
 	fixture := testingAuthClientShapeSpace(t)
 	settings := defaultDeviceLocalSettingsWithMemoryTargetForPlatformPolicy(iosPacketTunnelMemoryTargetByteCount, "ios", false)
@@ -51,8 +52,8 @@ func TestDeviceLocalFlowLedgerIsASliceOfItsOwnOutOfTheRoot(t *testing.T) {
 
 	device.SetConnectLocation(testingStoredLocation("flow-ledger"))
 	multi := memoryBoundIosFlowPathMultiClient(t, device)
-	if got := multi.FlowTableCap(); got != 128 {
-		t.Fatalf("the flow table's cap is %d, want the 128 generations the ledger funds beside its races' eighth", got)
+	if got := multi.FlowTableCap(); got != 1169 {
+		t.Fatalf("the flow table's cap is %d, want the tunnel nat's 1,169", got)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

@@ -22,12 +22,14 @@ const LowMemoryDeviceTargetByteCount int64 = 32 * 1024 * 1024
 // must move with the extension's target.
 const iosPacketTunnelMemoryTargetByteCount ByteCount = 32 * 1024 * 1024
 
-// The settings of a device's tunnel nat. Its flows are charged to the
+// The settings of a device's tunnel nat. Its flows are counted in the
 // device's tunnel nat share (deviceLocalTransferMemory.tunnelNatBudget), at
-// what each measurably holds (connect TunnelNatSettings), so its cap is what
-// the share holds: 1,169 flows at the iOS packet tunnel's and the hosted
-// proxies' 32 MiB (512 KiB, less an open's 576 bytes, at 448 bytes a flow),
-// 2,339 at Android's 64 MiB. The same rule on every platform, sized from the
+// what each measurably holds (connect TunnelNatSettings), never refused for it
+// (owner 2026-12-19: count all, limit the big), and its cap, a plain count,
+// is what the share holds: 1,169 flows at the iOS packet tunnel's and the
+// hosted proxies' 32 MiB (512 KiB, less an open's 576 bytes, at 448 bytes a
+// flow), 2,339 at Android's 64 MiB. The window multi client's flow table
+// takes the same cap. The same rule on every platform, sized from the
 // target; a device with no share (no target, or off the low-memory policy as
 // the desktop is) keeps connect's count cap of 16,384. A phone's apps hold a few hundred flows at
 // once; an answered DNS query leaves the table 30 s after its last packet,
@@ -112,21 +114,27 @@ func defaultDeviceLocalSettingsForPlatformPolicy(goos string, iosMemoryPolicyTes
 // at 32/32, the fixed 1 MiB the iOS defaults had until 2026-12-17 (a
 // sixteenth, 2 MiB, took another MiB out of the root, and the host's startup
 // throughput fell; owner 2026-12-18). Every operation of the control plane is
-// charged there at its measured cost while it runs (owner 2026-12-17: "the
-// budget can't work if it doesn't count the real memory usage"): a carrier
-// dial its handshake's allocation and stacks, 400 KiB for h1 and 448 KiB for
-// h3, and 224 KiB more for a second h1 handshake after an ECH rejection
-// (connect PlatformTransportSettings), so the ledger holds two h1 or two h3
-// dials at once, or an h1 dial retried after an ECH rejection beside another
-// h1 dial; and the API work the device's strategy runs, its requests (64 KiB
-// each), its exits' setups (320 KiB each) and its answers, together at most
-// half of it (connect ClientStrategySettings.ResponseBodyLedgerFraction), 512
-// KiB, one exit setup or 8 requests at once, so the dials always keep 512
+// counted there at its measured cost while it runs (owner 2026-12-17: "the
+// budget can't work if it doesn't count the real memory usage"), and only the
+// large ones are admitted against it and wait for it (owner 2026-12-19:
+// count all, limit the big): a carrier dial its handshake's allocation and
+// stacks, 400 KiB for h1 and 448 KiB for h3, and 224 KiB more for a second h1
+// handshake after an ECH rejection (connect PlatformTransportSettings), so
+// the ledger holds two h1 or two h3 dials at once, or an h1 dial retried
+// after an ECH rejection beside another h1 dial; and in the API share, half of
+// it (connect ClientStrategySettings.ResponseBodyLedgerFraction), 512 KiB,
+// the answers' bodies as they are read and the exits' setups (320 KiB each),
+// one at a time in a room of the share's size, so the dials always keep 512
 // KiB, one h1 or h3 dial. Past the half one answer at a time reads on
 // (connect's overflow turn, net_http_body_ledger.go) while the others wait.
-// Over the measured memory backstop's line (memory_backstop.go, 25 MiB of
-// heap objects and stacks at 32/32) the ledger's dials and API requests go one
-// at a time.
+// The requests (64 KiB each), their copies, the window discoveries and the
+// post-quantum derivations are counted in the share and never wait for it;
+// what bounds the requests is their concurrency limit, 32 at once at 32/32
+// (connect ClientStrategySettings.ApiRequestConcurrencyLedgerMultiple), and a
+// request's copy on another route starts at once outside it. Over the
+// measured memory backstop's line (memory_backstop.go, 25 MiB of heap objects
+// and stacks at 32/32) the ledger's dials, the API requests, the exits'
+// setups and a request's copies go one at a time.
 //
 // Its runtime reserve is 14 MiB, counted against the tunnel's 32-MiB Go soft
 // limit (owner 2026-12-15): the ledger and the runtime together fit the soft
@@ -144,15 +152,14 @@ func defaultDeviceLocalSettingsForPlatformPolicy(goos string, iosMemoryPolicyTes
 // so on iOS about 14.4 MiB when connected, 14 rounded. The carriers keep their
 // quarter of the target, which sizes the windows' exits (cut with the rest,
 // the quality window fell from 6 exits to 2). At 32/32 the ledger is then 18
-// MiB: dns 1.33 (with each DNS flight and DoH request charged its measured
+// MiB: dns 1.33 (with each DNS flight and DoH request counted at its measured
 // cost there), transfer root 7.17 (3.58 with the brake engaged) beside the
 // 1-MiB connect ledger and the window multi client's 512-KiB flows' ledger
-// (flowMemoryTargetFraction, 128 flows), both taken out of it, carriers 8.0
-// (at 28/32 dns 1.47, root 8.22 beside a 0.875-MiB connect ledger, which holds
-// two h1 or two h3 dials, or one exit setup or 7 requests in its 448-KiB API
-// share, and a 448-KiB flows' ledger, carriers 7.0). Inside the root the
-// tunnel nat's flows may hold 512 KiB (tunnelNatMemoryTargetFraction), a
-// ceiling over it. The receive backing stays on, its physical leaf 7 MiB at
+// (flowMemoryTargetFraction), both taken out of it, carriers 8.0 (at 28/32 dns
+// 1.47, root 8.22 beside a 0.875-MiB connect ledger, which holds two h1 or
+// two h3 dials, or one exit setup in its 448-KiB API share, and a 448-KiB
+// flows' ledger, carriers 7.0). Inside the root the tunnel nat's flows count
+// in a 512-KiB share (tunnelNatMemoryTargetFraction), which sizes their cap. The receive backing stays on, its physical leaf 7 MiB at
 // 2/7 beside a logical credit of 2 MiB, and the H1 depth 256: the transfer data
 // must keep more room than that leaf, and a root of 6.67 MiB cut the host's
 // startup requests to a fraction of main's (owner 2026-12-18).

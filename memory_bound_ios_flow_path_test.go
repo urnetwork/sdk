@@ -883,26 +883,22 @@ func TestMemoryBoundIosHeldFlowsReleasedWhenTheWindowConnectsStayInTheLedgers(t 
 		fill.heapByteCount, fill.stackByteCount, fill.goroutineCount, fill.chargedCount)
 
 	// the held flows' retransmissions go at once: the window takes those
-	// whose flows and races the flows' ledger funds, and the device's flow
-	// opener and the ledger drop the rest for their senders to retry
+	// the flow table's cap holds, each counted in the flows' ledger, and the
+	// device's flow opener drops the rest for their senders to retry
 	multi := memoryBoundIosFlowPathMultiClient(t, device)
 	rounds := []memoryBoundIosFlowPathRound{}
 	for _, round := range [][2]int{{0, 100}, {100, flowCount}} {
 		batches := memoryBoundIosFlowPathBatches(packets[round[0]:round[1]])
 		before := memoryBoundIosFlowPathSettle(device)
-		refusedBefore := multi.FlowMemoryRefusedCount()
 		openerAdmittedBefore, openerDroppedBefore := device.flowOpenerLimiter.stats()
-		flowsBefore := device.transferMemory.flowBudget().UsedByteCount()
+		flowsBefore := device.transferMemory.flowBudget().HeldByteCount()
 		accepted := memoryBoundIosFlowPathSend(device, batches)
 		after := readMemoryBoundIosFlowPathSample(device)
 		openerAdmitted, openerDropped := device.flowOpenerLimiter.stats()
-		t.Logf("[memory-bound-ios] flow path released %d: the window with %d exits took %d; the flow opener admitted %d new flows and dropped %d, the flows' ledger refused %d and holds %d of %d (%+d; cap %d, %d generations)",
+		t.Logf("[memory-bound-ios] flow path released %d: the window with %d exits took %d; the flow opener admitted %d new flows and dropped %d, the flows' ledger counts %d of %d (%+d; cap %d, %d generations)",
 			round[1]-round[0], status.ProviderStateAdded, accepted, openerAdmitted-openerAdmittedBefore, openerDropped-openerDroppedBefore,
-			multi.FlowMemoryRefusedCount()-refusedBefore, device.transferMemory.flowBudget().UsedByteCount(), device.transferMemory.flowBudget().TotalByteCount(),
-			device.transferMemory.flowBudget().UsedByteCount()-flowsBefore, multi.FlowTableCap(), multi.MemorySnapshot().FlowCount)
-		// the first round races while the flows' ledger has room; a later
-		// one may find it full of the first's races, which end with their
-		// response windows, and take none
+			device.transferMemory.flowBudget().HeldByteCount(), device.transferMemory.flowBudget().TotalByteCount(),
+			device.transferMemory.flowBudget().HeldByteCount()-flowsBefore, multi.FlowTableCap(), multi.MemorySnapshot().FlowCount)
 		if round[0] == 0 && accepted == 0 {
 			t.Fatalf("the window with %d exits took none of %d packets", status.ProviderStateAdded, round[1]-round[0])
 		}
