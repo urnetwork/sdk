@@ -1800,6 +1800,13 @@ void urnet_invoke_sidecar_history(urnet_sidecar_history_cb cb, void* user_data, 
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_sidecar_human_input(urnet_sidecar_human_input_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 int64_t urnet_invoke_sidecar_key_store_delete_secret(urnet_sidecar_key_store_delete_secret_cb cb, void* user_data, const char* name) {
 	if (cb == 0) {
 		return 0;
@@ -1912,6 +1919,13 @@ void urnet_invoke_sidecar_pairing_list(urnet_sidecar_pairing_list_cb cb, void* u
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_sidecar_plan_machine(urnet_sidecar_plan_machine_cb cb, void* user_data, const char* event_json) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, event_json);
+}
+
 void urnet_invoke_sidecar_plans_plan_limit(urnet_sidecar_plans_plan_limit_cb cb, void* user_data, const char* event_json) {
 	if (cb == 0) {
 		return;
@@ -1926,6 +1940,27 @@ void urnet_invoke_sidecar_plans_plans_changed(urnet_sidecar_plans_plans_changed_
 	cb(user_data);
 }
 
+char* urnet_invoke_sidecar_presence_registration_create_credential(urnet_sidecar_presence_registration_create_credential_cb cb, void* user_data, const uint8_t* challenge, int32_t challenge_len, const uint8_t* user_handle, int32_t user_handle_len) {
+	if (cb == 0) {
+		return 0;
+	}
+	return cb(user_data, challenge, challenge_len, user_handle, user_handle_len);
+}
+
+bool urnet_invoke_sidecar_presence_registration_current(urnet_sidecar_presence_registration_current_cb cb, void* user_data) {
+	if (cb == 0) {
+		return 0;
+	}
+	return cb(user_data);
+}
+
+char* urnet_invoke_sidecar_presence_registration_prove_credential(urnet_sidecar_presence_registration_prove_credential_cb cb, void* user_data, const uint8_t* key_id, int32_t key_id_len, const char* message_base64) {
+	if (cb == 0) {
+		return 0;
+	}
+	return cb(user_data, key_id, key_id_len, message_base64);
+}
+
 char* urnet_invoke_sidecar_presence_signer_get_attestation(urnet_sidecar_presence_signer_get_attestation_cb cb, void* user_data) {
 	if (cb == 0) {
 		return 0;
@@ -1938,6 +1973,13 @@ char* urnet_invoke_sidecar_presence_signer_sign_with_presence(urnet_sidecar_pres
 		return 0;
 	}
 	return cb(user_data, message_base64);
+}
+
+void urnet_invoke_sidecar_privacy(urnet_sidecar_privacy_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
 }
 
 void urnet_invoke_sidecar_program_status(urnet_sidecar_program_status_cb cb, void* user_data, const char* status_json) {
