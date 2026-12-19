@@ -20,11 +20,12 @@
 // so registering forgets what was told: the next report is told whatever it
 // is. A report that arrives while a local write is still pending was made
 // before the device had the write (the replay of a sync that started before
-// the tap, or a push still in flight), so it is dropped: the next sync applies
-// the write over it, and telling it would flip the view back until then. The
-// pending write is kept as last known instead, also over the reply of a sync
-// that was in flight when it was made, so the getters answer with it until a
-// sync delivers it.
+// the tap, or a push still in flight), so it is dropped, since telling it would
+// flip the view back: the write replaces both values and tells them once the
+// device has it, or the next sync applies the write over them. The pending
+// write is kept as last known instead, also over the reply of a sync that was
+// in flight when it was made, so the getters answer with it until a sync
+// delivers it.
 //
 // One caller at a time delivers to the listeners, always the latest told
 // state, so the listeners hear the changes in order and the latest last, even
@@ -206,8 +207,8 @@ func (self *DeviceRemote) connectLocationReported(deviceRemoteLocation *DeviceRe
 		defer self.lockCommand()()
 
 		if self.hasPendingConnectStateWithLock() {
-			// made before the device had the pending write, which the next
-			// sync applies over it
+			// made before the device had the pending write, which tells its
+			// own state as it ends
 			return false
 		}
 		self.lastKnownState.Location.Set(deviceRemoteLocation)
@@ -226,8 +227,8 @@ func (self *DeviceRemote) connectEnabledReported(connectEnabled bool) {
 		defer self.lockCommand()()
 
 		if self.hasPendingConnectStateWithLock() {
-			// made before the device had the pending write, which the next
-			// sync applies over it
+			// made before the device had the pending write, which tells its
+			// own state as it ends
 			return false
 		}
 		self.lastKnownState.ConnectEnabled.Set(connectEnabled)
