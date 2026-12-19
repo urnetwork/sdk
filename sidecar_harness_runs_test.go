@@ -156,7 +156,9 @@ func (self *testHarnessRunsSearchDaemon) call(_ context.Context, method string, 
 		if confirmed || string(encoded) != `{"network":"device-network","agent_label":"worker"}` {
 			self.t.Fatalf("list called confirmed=%v with %s", confirmed, encoded)
 		}
-		*reply.(*sidecar.SessionSizes) = sidecar.SessionSizes{Runs: []*sidecar.SessionRunSize{{RunId: self.run}}}
+		*reply.(*sidecar.SessionSizes) = sidecar.SessionSizes{Runs: []*sidecar.SessionRunSize{{
+			RunId: self.run, ClaimKnown: true, ClaimedBy: []string{"device:" + self.run.String()},
+		}}}
 	default:
 		self.t.Fatalf("unexpected daemon method %q", method)
 	}
@@ -179,7 +181,8 @@ func TestSidecarHarnessRunsQueryUsesConfirmedLocalDaemon(t *testing.T) {
 	// The old wire still carries no query or confirmation. Explicitly blank input lists as before.
 	answer, err = view.Runs(`{"query":"  ","agent_label":"worker"}`)
 	listed := &sidecar.SessionSizes{}
-	if err != nil || json.Unmarshal([]byte(answer), listed) != nil || len(listed.Runs) != 1 || listed.Runs[0].RunId != daemon.run {
+	if err != nil || json.Unmarshal([]byte(answer), listed) != nil || len(listed.Runs) != 1 || listed.Runs[0].RunId != daemon.run ||
+		!listed.Runs[0].ClaimKnown || len(listed.Runs[0].ClaimedBy) != 1 || listed.Runs[0].ClaimedBy[0] != "device:"+daemon.run.String() {
 		t.Fatalf("the no-query result: %s, %v", answer, err)
 	}
 	if _, err := view.Runs(`{"query":"owned text","network":"another-network"}`); !errors.Is(err, errSidecarHarnessRequest) {
@@ -196,5 +199,34 @@ func TestSidecarHarnessRunsQueryUsesLocalCore(t *testing.T) {
 	view := &SidecarHarness{args: &sidecarComputeArgs{ctx: t.Context(), local: &sidecar.Sidecar{}}}
 	if _, err := view.Runs(`{"query":"owned text"}`); !errors.Is(err, sidecar.ErrSidecarStoreLocked) {
 		t.Fatalf("the unpublished local history must report its availability: %v", err)
+	}
+}
+
+// The SDK distinguishes verified freedom, one holder and unavailable
+// state. It refuses malformed routes and multiple holders.
+func TestSidecarHarnessRunsSessionClaim(t *testing.T) {
+	world := newSidecarHarnessTestWorld(t, nil, true)
+	device := "device:" + sidecar.NewId().String()
+	held := &sidecar.SessionRunSize{RunId: sidecar.NewId(), ClaimKnown: true, ClaimedBy: []string{device}}
+	free := &sidecar.SessionRunSize{RunId: sidecar.NewId(), ClaimKnown: true}
+	unknown := &sidecar.SessionRunSize{RunId: sidecar.NewId(), Open: true}
+	history := &sidecarHarnessTestHistory{sizes: &sidecar.SessionSizes{Runs: []*sidecar.SessionRunSize{held, free, unknown}}}
+	world.view.history = history
+	answer, err := world.view.Runs("{}")
+	var listed sidecar.SessionSizes
+	if err != nil || json.Unmarshal([]byte(answer), &listed) != nil || len(listed.Runs) != 3 ||
+		!listed.Runs[0].ClaimKnown || len(listed.Runs[0].ClaimedBy) != 1 || listed.Runs[0].ClaimedBy[0] != device ||
+		!listed.Runs[1].ClaimKnown || len(listed.Runs[1].ClaimedBy) != 0 || listed.Runs[2].ClaimKnown {
+		t.Fatal("lost session claim information", err)
+	}
+	for _, invalid := range [][]string{{"untrusted"}, {device, device}, {"device:" + (sidecar.Id{}).String()}} {
+		held.ClaimedBy = invalid
+		if _, err := world.view.Runs("{}"); !errors.Is(err, errSidecarHarnessRequest) {
+			t.Fatal("accepted malformed session holder", err)
+		}
+	}
+	held.ClaimKnown, held.ClaimedBy = false, []string{device}
+	if _, err := world.view.Runs("{}"); !errors.Is(err, errSidecarHarnessRequest) {
+		t.Fatal("accepted unverified session holder", err)
 	}
 }
