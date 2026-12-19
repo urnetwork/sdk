@@ -184,8 +184,10 @@ func defaultDeviceLocalSettingsForPlatformPolicy(goos string, iosMemoryPolicyTes
 // sized it. Each unacknowledged Pack is charged what it holds once its wire is
 // built, 2.84 KB a 1400-B packet, rather than its 12.9-KB admission, so the
 // whole budget may hold more Packs than it did; it follows the root's live
-// limit, so the memory brake's measured cap shrinks it in proportion under
-// pressure (deviceLocalResendBudgetWithParent; owner 2026-12-19: follow the
+// limit, so the memory brake's measured headroom cap shrinks it in proportion
+// under pressure, down to half at the root's floor, wherever the cap is on: in
+// the startup window, and after it where the process's limit is the device's
+// own (deviceLocalResendBudgetWithParent; owner 2026-12-19: follow the
 // measured cap, not a fixed cut, which held an h1 upload over 200 ms at 58-63%
 // of main's rate).
 //

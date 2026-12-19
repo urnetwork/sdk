@@ -1,7 +1,9 @@
 package sdk
 
 import (
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/connect"
 )
@@ -86,4 +88,82 @@ func TestDeviceLocalResendBudgetsFollowTheRootsLiveLimit(t *testing.T) {
 	if got, want := unparented.TotalByteCount(), byteCountFraction(6*1024*1024, 3, 7); got != want || unparented.Parent() != nil {
 		t.Errorf("an unparented resend budget is %d, want the whole %d", got, want)
 	}
+}
+
+// The measured headroom cap as it runs on the iOS 32/32 device whose process
+// limit it owns (sdk.SetMemoryLimit), past its startup window: while the Go
+// total is well under the soft limit the clients' resend budget has its
+// whole size; when the Go total passes the soft limit and the cap takes the
+// root to its floor, the budget follows to the same share of its size; when
+// the memory frees and the root grows back whole, so does the budget.
+func TestDeviceLocalResendBudgetFollowsTheHeadroomCapAfterTheStartupWindow(t *testing.T) {
+	const mib = memoryBrakeTestMib
+	previousAppMemoryLimit := appMemoryLimitByteCount.Swap(32 * mib)
+	t.Cleanup(func() { appMemoryLimitByteCount.Store(previousAppMemoryLimit) })
+	process := &memoryBrakeTestProcess{}
+	process.softLimitByteCount.Store(32 * mib)
+	process.goTotalByteCount.Store(16 * mib)
+	var rootTotal, sampleCount atomic.Int64
+	sampled := make(chan struct{}, 1)
+	fixture := testingAuthClientShapeSpace(t)
+	settings := defaultDeviceLocalSettingsWithMemoryTargetForPlatform(32*mib, "ios")
+	settings.HostedIncompatible = true
+	settings.AllowProvider = false
+	settings.DisableLogging = true
+	settings.memoryBrake.StartupDuration = 200 * time.Millisecond
+	settings.testingProcessMemory = process.read
+	settings.testingMemoryBrakeSampled = func(sample memoryBrakeSample, rootTotalByteCount ByteCount) {
+		rootTotal.Store(rootTotalByteCount)
+		sampleCount.Add(1)
+		select {
+		case sampled <- struct{}{}:
+		default:
+		}
+	}
+	constructed := time.Now()
+	device := newSettingsOwnershipDevice(t, fixture, settings, true)
+	if device.memoryBrake == nil || device.transferMemory == nil {
+		t.Fatal("the device built no memory brake over its transfer root")
+	}
+	brake := device.memoryBrake
+	nominal := brake.rootByteCount
+	floor := memoryBrakeShareByteCount(nominal, device.settings.memoryBrake.HeadroomRootFloorFraction)
+	resend := device.settings.ClientSettings.SendBufferSettings.ResendQueueBudget
+	if resend == nil || resend.Parent() == nil {
+		t.Fatal("the device's clients have no resend budget in its tree")
+	}
+	waitFor := func(what string, done func() bool) {
+		t.Helper()
+		deadline := time.After(10 * time.Second)
+		for !done() {
+			select {
+			case <-sampled:
+			case <-deadline:
+				t.Fatalf("%s: the root's total is %d (whole %d, floor %d), the resend budget %d",
+					what, rootTotal.Load(), nominal, floor, resend.TotalByteCount())
+			}
+		}
+	}
+
+	windowEnd := constructed.Add(device.settings.memoryBrake.StartupDuration)
+	waitFor("the window ends", func() bool { return time.Now().After(windowEnd) })
+	afterWindow := sampleCount.Load() + 1
+	waitFor("well under the soft limit past the window", func() bool {
+		return afterWindow < sampleCount.Load() && !brake.report().Startup && rootTotal.Load() == nominal
+	})
+	whole := resend.TotalByteCount()
+	if whole <= 0 {
+		t.Fatalf("with the root whole the resend budget is %d", whole)
+	}
+	process.goTotalByteCount.Store(33 * mib)
+	waitFor("past the soft limit past the window", func() bool { return rootTotal.Load() == floor })
+	if got, want := resend.TotalByteCount(), whole*floor/nominal; got != want {
+		t.Fatalf("with the cap at the root's floor %d of %d the resend budget is %d of %d, want %d", floor, nominal, got, whole, want)
+	}
+	process.goTotalByteCount.Store(16 * mib)
+	waitFor("well under the soft limit again", func() bool { return rootTotal.Load() == nominal })
+	if got := resend.TotalByteCount(); got != whole {
+		t.Fatalf("with the cap lifted the resend budget is %d, want its whole %d", got, whole)
+	}
+	t.Logf("resend budget %d whole, %d with the root at its floor %d of %d", whole, whole*floor/nominal, floor, nominal)
 }
