@@ -1974,6 +1974,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_disclosures(long a0, PointerByReference a1);
   long urnet_sidecar_enclaves(long a0);
   void urnet_sidecar_enroll_with_device(long a0, long a1, urnet_sidecar_result_cb a2, Pointer a3);
+  long urnet_sidecar_files(long a0);
   long urnet_sidecar_get_approvals(long a0);
   Pointer urnet_sidecar_get_auth_features(long a0, PointerByReference a1);
   Pointer urnet_sidecar_get_carried_config_records(long a0, PointerByReference a1);
@@ -2104,6 +2105,7 @@ public interface Raw extends Library {
   void urnet_sidecar_evs_read_head(long a0, String a1, String a2, urnet_sidecar_bytes_cb a3, Pointer a4);
   void urnet_sidecar_evs_read_version(long a0, String a1, String a2, long a3, urnet_sidecar_bytes_cb a4, Pointer a5);
   void urnet_sidecar_evs_write(long a0, String a1, String a2, Pointer a3, int a4, String a5, urnet_sidecar_result_cb a6, Pointer a7);
+  Pointer urnet_sidecar_files_find(long a0, String a1, PointerByReference a2);
   void urnet_sidecar_harness_abort(long a0, String a1);
   long urnet_sidecar_harness_add_listener(long a0, urnet_sidecar_harness_cb a1, Pointer a2);
   Pointer urnet_sidecar_harness_agents(long a0, PointerByReference a1);
@@ -2198,10 +2200,13 @@ public interface Raw extends Library {
   void urnet_sidecar_migrations_start(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
   long urnet_sidecar_models_add_listener(long a0, urnet_sidecar_models_cb a1, Pointer a2);
   Pointer urnet_sidecar_models_catalog(long a0, PointerByReference a1);
+  Pointer urnet_sidecar_models_picker(long a0, String a1, byte a2, PointerByReference a3);
   byte urnet_sidecar_models_pull(long a0, String a1, urnet_sidecar_models_pull_cb a2, Pointer a3, PointerByReference a4);
   Pointer urnet_sidecar_models_pulls(long a0);
   Pointer urnet_sidecar_models_recommended(long a0, PointerByReference a1);
   byte urnet_sidecar_models_remove(long a0, String a1, PointerByReference a2);
+  byte urnet_sidecar_models_reset_picks(long a0, String a1, byte a2, PointerByReference a3);
+  byte urnet_sidecar_models_set_pick(long a0, String a1, String a2, byte a3, PointerByReference a4);
   byte urnet_sidecar_models_set_settings(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_models_settings(long a0, PointerByReference a1);
   Pointer urnet_sidecar_other_device_inventory_get_devices(long a0, PointerByReference a1);
@@ -2228,6 +2233,8 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_programs_review_import(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_programs_review_share(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_programs_run(long a0, String a1, String a2, PointerByReference a3);
+  byte urnet_sidecar_programs_set_pick(long a0, String a1, String a2, String a3, String a4, byte a5, PointerByReference a6);
+  byte urnet_sidecar_programs_set_single_attempt(long a0, String a1, String a2, byte a3, byte a4, PointerByReference a5);
   Pointer urnet_sidecar_programs_share(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_programs_show(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_programs_status(long a0, String a1, PointerByReference a2);

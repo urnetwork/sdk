@@ -2028,6 +2028,8 @@ EXPORTS
 	urnet_sidecar_evs_read_head
 	urnet_sidecar_evs_read_version
 	urnet_sidecar_evs_write
+	urnet_sidecar_files
+	urnet_sidecar_files_find
 	urnet_sidecar_get_approvals
 	urnet_sidecar_get_auth_features
 	urnet_sidecar_get_carried_config_records
@@ -2140,10 +2142,13 @@ EXPORTS
 	urnet_sidecar_models
 	urnet_sidecar_models_add_listener
 	urnet_sidecar_models_catalog
+	urnet_sidecar_models_picker
 	urnet_sidecar_models_pull
 	urnet_sidecar_models_pulls
 	urnet_sidecar_models_recommended
 	urnet_sidecar_models_remove
+	urnet_sidecar_models_reset_picks
+	urnet_sidecar_models_set_pick
 	urnet_sidecar_models_set_settings
 	urnet_sidecar_models_settings
 	urnet_sidecar_network_disclosures
@@ -2177,6 +2182,8 @@ EXPORTS
 	urnet_sidecar_programs_review_import
 	urnet_sidecar_programs_review_share
 	urnet_sidecar_programs_run
+	urnet_sidecar_programs_set_pick
+	urnet_sidecar_programs_set_single_attempt
 	urnet_sidecar_programs_share
 	urnet_sidecar_programs_show
 	urnet_sidecar_programs_status

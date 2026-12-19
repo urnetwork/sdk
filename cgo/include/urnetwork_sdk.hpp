@@ -1572,6 +1572,7 @@ class SidecarDirectory;
 class SidecarDiscovery;
 class SidecarEnclaves;
 class SidecarEvs;
+class SidecarFiles;
 class SidecarHarness;
 class SidecarHarnessWork;
 class SidecarListeners;
@@ -39206,6 +39207,7 @@ public:
 	std::string disclosures() const;
 	SidecarEnclaves enclaves() const;
 	void enrollWithDevice(const Device& device, SidecarResultCallback callback) const;
+	SidecarFiles files() const;
 	SidecarApprovals getApprovals() const;
 	std::optional<SidecarAuthFeatures> getAuthFeatures() const;
 	std::optional<SidecarCarriedConfigRecordList> getCarriedConfigRecords() const;
@@ -39410,6 +39412,13 @@ public:
 	void write(const std::string& repo_id, const std::string& path, const uint8_t* data, int32_t data_len, const std::string& versioning, SidecarResultCallback callback) const;
 };
 
+class SidecarFiles final : public detail::Handle {
+public:
+	SidecarFiles() = default;
+	explicit SidecarFiles(uint64_t h) : detail::Handle(h) {}
+	std::string find(const std::string& request_json) const;
+};
+
 class SidecarHarness final : public detail::Handle {
 public:
 	SidecarHarness() = default;
@@ -39550,10 +39559,13 @@ public:
 	explicit SidecarModels(uint64_t h) : detail::Handle(h) {}
 	Sub addListener(SidecarModelsListener listener) const;
 	std::string catalog() const;
+	std::string picker(const std::string& task, bool show_all) const;
 	void pull(const std::string& name, SidecarModelsPullListener listener) const;
 	std::string pulls() const;
 	std::string recommended() const;
 	void remove(const std::string& name) const;
+	void resetPicks(const std::string& reviewed_json, bool confirmed) const;
+	void setPick(const std::string& task, const std::string& id, bool acknowledged) const;
 	void setSettings(const std::string& change_json) const;
 	std::string settings() const;
 };
@@ -39610,6 +39622,8 @@ public:
 	std::string reviewImport(const std::string& path) const;
 	std::string reviewShare(const std::string& program_id, const std::string& options_json) const;
 	std::string run(const std::string& program_id, const std::string& inputs_json) const;
+	void setPick(const std::string& program_id, const std::string& version, const std::string& task, const std::string& combination, bool acknowledged) const;
+	void setSingleAttempt(const std::string& program_id, const std::string& version, bool single_attempt, bool confirmed) const;
 	std::string share(const std::string& review_id) const;
 	std::string show(const std::string& program_id) const;
 	std::string status(const std::string& program_id) const;
@@ -59941,6 +59955,10 @@ inline void Sidecar::enrollWithDevice(const Device& device, SidecarResultCallbac
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_enroll_with_device(handle(), device.handle(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
+inline SidecarFiles Sidecar::files() const {
+	SidecarFiles r(urnet_sidecar_files(handle()));
+	return r;
+}
 inline SidecarApprovals Sidecar::getApprovals() const {
 	SidecarApprovals r(urnet_sidecar_get_approvals(handle()));
 	return r;
@@ -60862,6 +60880,14 @@ inline void SidecarEvs::write(const std::string& repo_id, const std::string& pat
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_evs_write(handle(), repo_id.c_str(), path.c_str(), data, data_len, versioning.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
+inline std::string SidecarFiles::find(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_files_find(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline void SidecarHarness::abort(const std::string& agent_id) const {
 	urnet_sidecar_harness_abort(handle(), agent_id.c_str());
 }
@@ -61608,6 +61634,14 @@ inline std::string SidecarModels::catalog() const {
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarModels::picker(const std::string& task, bool show_all) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_models_picker(handle(), task.c_str(), show_all, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline void SidecarModels::pull(const std::string& name, SidecarModelsPullListener listener) const {
 	std::shared_ptr<SidecarModelsPullListener> listener_fn;
 	if (listener) {
@@ -61645,6 +61679,26 @@ inline void SidecarModels::remove(const std::string& name) const {
 	}
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_models_remove failed");
+	}
+}
+inline void SidecarModels::resetPicks(const std::string& reviewed_json, bool confirmed) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_models_reset_picks(handle(), reviewed_json.c_str(), confirmed, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_models_reset_picks failed");
+	}
+}
+inline void SidecarModels::setPick(const std::string& task, const std::string& id, bool acknowledged) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_models_set_pick(handle(), task.c_str(), id.c_str(), acknowledged, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_models_set_pick failed");
 	}
 }
 inline void SidecarModels::setSettings(const std::string& change_json) const {
@@ -61835,6 +61889,26 @@ inline std::string SidecarPrograms::run(const std::string& program_id, const std
 		detail::throwError(err_c);
 	}
 	return detail::takeString(r_c);
+}
+inline void SidecarPrograms::setPick(const std::string& program_id, const std::string& version, const std::string& task, const std::string& combination, bool acknowledged) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_programs_set_pick(handle(), program_id.c_str(), version.c_str(), task.c_str(), combination.c_str(), acknowledged, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_programs_set_pick failed");
+	}
+}
+inline void SidecarPrograms::setSingleAttempt(const std::string& program_id, const std::string& version, bool single_attempt, bool confirmed) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_programs_set_single_attempt(handle(), program_id.c_str(), version.c_str(), single_attempt, confirmed, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_programs_set_single_attempt failed");
+	}
 }
 inline std::string SidecarPrograms::share(const std::string& review_id) const {
 	char* err_c = nullptr;

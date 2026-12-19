@@ -146,14 +146,15 @@ func newSidecarPrograms(args *sidecarComputeArgs) *SidecarPrograms {
 // The daemon's program methods, as program_daemon.go names them; TestProgramsControlWireMatchesTheDaemon holds them to
 // that source on the legs that build it.
 const (
-	sidecarControlMethodProgramList     = "program.list"
-	sidecarControlMethodProgramShow     = "program.show"
-	sidecarControlMethodProgramFavorite = "program.favorite"
-	sidecarControlMethodProgramPick     = "program.pick"
-	sidecarControlMethodProgramStop     = "program.stop"
-	sidecarControlMethodProgramRun      = "program.run"
-	sidecarControlMethodProgramStatus   = "program.status"
-	sidecarControlMethodProgramItems    = "program.items"
+	sidecarControlMethodProgramList          = "program.list"
+	sidecarControlMethodProgramShow          = "program.show"
+	sidecarControlMethodProgramFavorite      = "program.favorite"
+	sidecarControlMethodProgramPick          = "program.pick"
+	sidecarControlMethodProgramSingleAttempt = "program.single_attempt"
+	sidecarControlMethodProgramStop          = "program.stop"
+	sidecarControlMethodProgramRun           = "program.run"
+	sidecarControlMethodProgramStatus        = "program.status"
+	sidecarControlMethodProgramItems         = "program.items"
 )
 
 var (

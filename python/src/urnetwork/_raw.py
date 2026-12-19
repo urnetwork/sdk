@@ -3569,6 +3569,8 @@ def bind(lib):
     lib.urnet_sidecar_enclaves.restype = c_uint64
     lib.urnet_sidecar_enroll_with_device.argtypes = [c_uint64, c_uint64, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_enroll_with_device.restype = None
+    lib.urnet_sidecar_files.argtypes = [c_uint64]
+    lib.urnet_sidecar_files.restype = c_uint64
     lib.urnet_sidecar_get_approvals.argtypes = [c_uint64]
     lib.urnet_sidecar_get_approvals.restype = c_uint64
     lib.urnet_sidecar_get_auth_features.argtypes = [c_uint64, POINTER(c_void_p)]
@@ -3829,6 +3831,8 @@ def bind(lib):
     lib.urnet_sidecar_evs_read_version.restype = None
     lib.urnet_sidecar_evs_write.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_uint8), c_int32, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_evs_write.restype = None
+    lib.urnet_sidecar_files_find.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_files_find.restype = c_void_p
     lib.urnet_sidecar_harness_abort.argtypes = [c_uint64, c_char_p]
     lib.urnet_sidecar_harness_abort.restype = None
     lib.urnet_sidecar_harness_add_listener.argtypes = [c_uint64, urnet_sidecar_harness_cb, c_void_p]
@@ -4017,6 +4021,8 @@ def bind(lib):
     lib.urnet_sidecar_models_add_listener.restype = c_uint64
     lib.urnet_sidecar_models_catalog.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_models_catalog.restype = c_void_p
+    lib.urnet_sidecar_models_picker.argtypes = [c_uint64, c_char_p, c_bool, POINTER(c_void_p)]
+    lib.urnet_sidecar_models_picker.restype = c_void_p
     lib.urnet_sidecar_models_pull.argtypes = [c_uint64, c_char_p, urnet_sidecar_models_pull_cb, c_void_p, POINTER(c_void_p)]
     lib.urnet_sidecar_models_pull.restype = c_bool
     lib.urnet_sidecar_models_pulls.argtypes = [c_uint64]
@@ -4025,6 +4031,10 @@ def bind(lib):
     lib.urnet_sidecar_models_recommended.restype = c_void_p
     lib.urnet_sidecar_models_remove.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_models_remove.restype = c_bool
+    lib.urnet_sidecar_models_reset_picks.argtypes = [c_uint64, c_char_p, c_bool, POINTER(c_void_p)]
+    lib.urnet_sidecar_models_reset_picks.restype = c_bool
+    lib.urnet_sidecar_models_set_pick.argtypes = [c_uint64, c_char_p, c_char_p, c_bool, POINTER(c_void_p)]
+    lib.urnet_sidecar_models_set_pick.restype = c_bool
     lib.urnet_sidecar_models_set_settings.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_models_set_settings.restype = c_bool
     lib.urnet_sidecar_models_settings.argtypes = [c_uint64, POINTER(c_void_p)]
@@ -4077,6 +4087,10 @@ def bind(lib):
     lib.urnet_sidecar_programs_review_share.restype = c_void_p
     lib.urnet_sidecar_programs_run.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_programs_run.restype = c_void_p
+    lib.urnet_sidecar_programs_set_pick.argtypes = [c_uint64, c_char_p, c_char_p, c_char_p, c_char_p, c_bool, POINTER(c_void_p)]
+    lib.urnet_sidecar_programs_set_pick.restype = c_bool
+    lib.urnet_sidecar_programs_set_single_attempt.argtypes = [c_uint64, c_char_p, c_char_p, c_bool, c_bool, POINTER(c_void_p)]
+    lib.urnet_sidecar_programs_set_single_attempt.restype = c_bool
     lib.urnet_sidecar_programs_share.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_programs_share.restype = c_void_p
     lib.urnet_sidecar_programs_show.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]

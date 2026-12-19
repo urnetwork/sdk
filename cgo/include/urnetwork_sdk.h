@@ -3966,6 +3966,7 @@ uint64_t urnet_sidecar_connections(uint64_t self);
 char* urnet_sidecar_disclosures(uint64_t self, char** out_error);
 uint64_t urnet_sidecar_enclaves(uint64_t self);
 void urnet_sidecar_enroll_with_device(uint64_t self, uint64_t device, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+uint64_t urnet_sidecar_files(uint64_t self);
 uint64_t urnet_sidecar_get_approvals(uint64_t self);
 char* urnet_sidecar_get_auth_features(uint64_t self, char** out_error);
 char* urnet_sidecar_get_carried_config_records(uint64_t self, char** out_error);
@@ -4133,6 +4134,10 @@ void urnet_sidecar_evs_read_head(uint64_t self, const char* repo_id, const char*
 void urnet_sidecar_evs_read_version(uint64_t self, const char* repo_id, const char* path, int64_t version, urnet_sidecar_bytes_cb callback_result, void* callback_user_data);
 void urnet_sidecar_evs_write(uint64_t self, const char* repo_id, const char* path, const uint8_t* data, int32_t data_len, const char* versioning, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 
+/* ----- SidecarFiles ----- */
+
+char* urnet_sidecar_files_find(uint64_t self, const char* request_json, char** out_error);
+
 /* ----- SidecarHarness ----- */
 
 void urnet_sidecar_harness_abort(uint64_t self, const char* agent_id);
@@ -4253,10 +4258,13 @@ void urnet_sidecar_migrations_start(uint64_t self, const char* migration_id, con
 
 uint64_t urnet_sidecar_models_add_listener(uint64_t self, urnet_sidecar_models_cb listener_models_changed, void* listener_user_data);
 char* urnet_sidecar_models_catalog(uint64_t self, char** out_error);
+char* urnet_sidecar_models_picker(uint64_t self, const char* task, bool show_all, char** out_error);
 bool urnet_sidecar_models_pull(uint64_t self, const char* name, urnet_sidecar_models_pull_cb listener_on_pull, void* listener_user_data, char** out_error);
 char* urnet_sidecar_models_pulls(uint64_t self);
 char* urnet_sidecar_models_recommended(uint64_t self, char** out_error);
 bool urnet_sidecar_models_remove(uint64_t self, const char* name, char** out_error);
+bool urnet_sidecar_models_reset_picks(uint64_t self, const char* reviewed_json, bool confirmed, char** out_error);
+bool urnet_sidecar_models_set_pick(uint64_t self, const char* task, const char* id, bool acknowledged, char** out_error);
 bool urnet_sidecar_models_set_settings(uint64_t self, const char* change_json, char** out_error);
 char* urnet_sidecar_models_settings(uint64_t self, char** out_error);
 
@@ -4298,6 +4306,8 @@ char* urnet_sidecar_programs_review_export(uint64_t self, const char* program_id
 char* urnet_sidecar_programs_review_import(uint64_t self, const char* path, char** out_error);
 char* urnet_sidecar_programs_review_share(uint64_t self, const char* program_id, const char* options_json, char** out_error);
 char* urnet_sidecar_programs_run(uint64_t self, const char* program_id, const char* inputs_json, char** out_error);
+bool urnet_sidecar_programs_set_pick(uint64_t self, const char* program_id, const char* version, const char* task, const char* combination, bool acknowledged, char** out_error);
+bool urnet_sidecar_programs_set_single_attempt(uint64_t self, const char* program_id, const char* version, bool single_attempt, bool confirmed, char** out_error);
 char* urnet_sidecar_programs_share(uint64_t self, const char* review_id, char** out_error);
 char* urnet_sidecar_programs_show(uint64_t self, const char* program_id, char** out_error);
 char* urnet_sidecar_programs_status(uint64_t self, const char* program_id, char** out_error);

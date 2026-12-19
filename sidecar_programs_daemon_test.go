@@ -23,14 +23,15 @@ import (
 // and each params decodes into the daemon's with no field left over.
 func TestProgramsControlWireMatchesTheDaemon(t *testing.T) {
 	for own, daemon := range map[string]string{
-		sidecarControlMethodProgramList:     sidecar.DaemonMethodProgramList,
-		sidecarControlMethodProgramShow:     sidecar.DaemonMethodProgramShow,
-		sidecarControlMethodProgramFavorite: sidecar.DaemonMethodProgramFavorite,
-		sidecarControlMethodProgramPick:     sidecar.DaemonMethodProgramPick,
-		sidecarControlMethodProgramStop:     sidecar.DaemonMethodProgramStop,
-		sidecarControlMethodProgramRun:      sidecar.DaemonMethodProgramRun,
-		sidecarControlMethodProgramStatus:   sidecar.DaemonMethodProgramStatus,
-		sidecarControlMethodProgramItems:    sidecar.DaemonMethodProgramItems,
+		sidecarControlMethodProgramList:          sidecar.DaemonMethodProgramList,
+		sidecarControlMethodProgramShow:          sidecar.DaemonMethodProgramShow,
+		sidecarControlMethodProgramFavorite:      sidecar.DaemonMethodProgramFavorite,
+		sidecarControlMethodProgramPick:          sidecar.DaemonMethodProgramPick,
+		sidecarControlMethodProgramSingleAttempt: sidecar.DaemonMethodProgramSingleAttempt,
+		sidecarControlMethodProgramStop:          sidecar.DaemonMethodProgramStop,
+		sidecarControlMethodProgramRun:           sidecar.DaemonMethodProgramRun,
+		sidecarControlMethodProgramStatus:        sidecar.DaemonMethodProgramStatus,
+		sidecarControlMethodProgramItems:         sidecar.DaemonMethodProgramItems,
 	} {
 		if own != daemon {
 			t.Errorf("the sdk calls %s where the daemon serves %s", own, daemon)
@@ -48,7 +49,7 @@ func TestProgramsControlWireMatchesTheDaemon(t *testing.T) {
 		}
 	}
 	for _, name := range []string{sidecarControlMethodProgramList, sidecarControlMethodProgramShow,
-		sidecarControlMethodProgramPick, sidecarControlMethodProgramFavorite, sidecarControlMethodProgramStop, sidecarControlMethodProgramRun,
+		sidecarControlMethodProgramPick, sidecarControlMethodProgramSingleAttempt, sidecarControlMethodProgramFavorite, sidecarControlMethodProgramStop, sidecarControlMethodProgramRun,
 		sidecarControlMethodProgramStatus, sidecarControlMethodProgramItems} {
 		if !served[name] {
 			t.Errorf("the daemon serves no %s", name)
@@ -251,5 +252,129 @@ func TestProgramsControlPicker(t *testing.T) {
 	if err := decoder.Decode(params); err != nil || params.Program != program.String() || params.Network != "the paired network" || !params.Acknowledged ||
 		params.Pick == nil || params.Pick.Version != version || params.Pick.Task != "files" || params.Pick.Id != "worker+review:expert" {
 		t.Fatalf("program choice %+v: %v", params, err)
+	}
+}
+
+// A paired host can switch accounts, lose its response or publish a concurrent
+// version. The preference write must never repeat or accept an unverified result.
+type testProgramAttemptHost struct {
+	*testComputeDaemon
+	device        *Id
+	program       sidecar.Id
+	before, after sidecar.Id
+	failure       string
+	target        bool
+	reads, writes int
+}
+
+// The currently paired identity.
+func (self *testProgramAttemptHost) sidecarId() *Id { return self.device }
+
+// Serve a read, one confirmed version change and a fresh read on the same connection.
+func (self *testProgramAttemptHost) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	data, err := json.Marshal(params)
+	if err != nil {
+		return err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	pick := map[string]any{"version": self.after, "task": "", "id": "worker+fallback:backup", "single_attempt": self.target}
+	var reply any
+	switch method {
+	case sidecar.DaemonMethodProgramShow:
+		in := &sidecar.DaemonProgramParams{}
+		if err := decoder.Decode(in); err != nil || confirmed || in.Network != self.network() || in.Program != self.program.String() {
+			return errors.New("invalid program read")
+		}
+		self.reads += 1
+		row := &sidecar.ProgramListRow{Id: self.program, Name: "Reports"}
+		if self.reads == 1 {
+			pick["version"] = self.before
+			pick["single_attempt"] = !self.target
+			switch self.failure {
+			case "absent":
+				delete(pick, "single_attempt")
+			case "invalid":
+				pick["single_attempt"] = "false"
+			case "missing task":
+				delete(pick, "task")
+			case "stale":
+				pick["version"] = sidecar.NewId()
+			case "switched":
+				self.device = NewId()
+			}
+		} else {
+			switch self.failure {
+			case "concurrent":
+				pick["version"] = sidecar.NewId()
+			case "old value":
+				pick["single_attempt"] = !self.target
+			case "pair":
+				pick["id"] = "worker+review:expert"
+			case "renamed":
+				row.Name = "Changed"
+			case "favorite":
+				row.Favorite = true
+			case "trust":
+				row.Trusted = true
+			case "readback switch":
+				self.device = NewId()
+			}
+		}
+		reply = map[string]any{"program": row, "entry": "writer", "pick": pick}
+	case sidecar.DaemonMethodProgramSingleAttempt:
+		self.writes += 1
+		in := &sidecar.DaemonProgramSingleAttemptParams{}
+		if err := decoder.Decode(in); err != nil || !confirmed || in.Network != self.network() || in.Program != self.program.String() || in.Version != self.before.String() ||
+			in.SingleAttempt == nil || *in.SingleAttempt != self.target {
+			return errors.New("unbound program change")
+		}
+		switch self.failure {
+		case "lost":
+			return errors.New("reply lost")
+		case "missing proof":
+			delete(pick, "version")
+		case "reply switch":
+			self.device = NewId()
+		}
+		reply = pick
+	default:
+		return errors.New("unrelated control")
+	}
+	answer, err := json.Marshal(reply)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(answer, result)
+}
+
+// False is a real choice. A missing setting or stale pairing prevents the write.
+func TestProgramsControlSingleAttempt(t *testing.T) {
+	for _, single := range []bool{false, true} {
+		for _, failure := range []string{"", "absent", "invalid", "missing task", "stale", "switched", "lost", "missing proof", "reply switch", "concurrent", "old value", "pair", "renamed", "trust", "favorite", "readback switch"} {
+			host := &testProgramAttemptHost{testComputeDaemon: newTestComputeDaemon(nil), device: NewId(), program: sidecar.NewId(), before: sidecar.NewId(), after: sidecar.NewId(), target: single, failure: failure}
+			remote := newSidecarPrograms(&sidecarComputeArgs{ctx: t.Context(), remote: host})
+			if err := remote.SetSingleAttempt(host.program.String(), host.before.String(), single, false); err == nil || host.reads != 0 {
+				t.Fatal("unconfirmed change reached the host")
+			}
+			err := remote.SetSingleAttempt(host.program.String(), host.before.String(), single, true)
+			if (err == nil) != (failure == "") || host.writes > 1 {
+				t.Fatalf("single %t, failure %q, writes %d, error %v", single, failure, host.writes, err)
+			}
+			switch failure {
+			case "absent", "invalid", "missing task", "stale", "switched":
+				if host.writes != 0 || host.reads != 1 {
+					t.Fatalf("%s reached the writer", failure)
+				}
+			case "lost", "missing proof", "reply switch":
+				if host.writes != 1 || host.reads != 1 {
+					t.Fatalf("%s did not stop after one write", failure)
+				}
+			default:
+				if host.writes != 1 || host.reads != 2 {
+					t.Fatalf("%s skipped readback", failure)
+				}
+			}
+		}
 	}
 }

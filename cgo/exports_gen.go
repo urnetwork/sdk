@@ -31165,6 +31165,20 @@ func urnet_sidecar_enroll_with_device(self C.uint64_t, device C.uint64_t, callba
 	self_.EnrollWithDevice(device_, callback_)
 }
 
+//export urnet_sidecar_files
+func urnet_sidecar_files(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_files")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_files")
+	if !ok {
+		return 0
+	}
+	r0 := self_.Files()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_sidecar_get_approvals
 func urnet_sidecar_get_approvals(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_get_approvals")
@@ -33120,6 +33134,21 @@ func urnet_sidecar_evs_write(self C.uint64_t, repoId *C.char, path *C.char, data
 	self_.Write(goId(repoId, "urnet_sidecar_evs_write"), goString(path), goBytes(data, data_len), goString(versioning), callback_)
 }
 
+//export urnet_sidecar_files_find
+func urnet_sidecar_files_find(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_files_find")
+	self_, ok := resolveHandle[*sdk.SidecarFiles](uint64(self), "urnet_sidecar_files_find")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Find(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_harness_abort
 func urnet_sidecar_harness_abort(self C.uint64_t, agentId *C.char) {
 	defer cgoGuard("urnet_sidecar_harness_abort")
@@ -34523,6 +34552,21 @@ func urnet_sidecar_models_catalog(self C.uint64_t, outError **C.char) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_models_picker
+func urnet_sidecar_models_picker(self C.uint64_t, task *C.char, showAll C.bool, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_models_picker")
+	self_, ok := resolveHandle[*sdk.SidecarModels](uint64(self), "urnet_sidecar_models_picker")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Picker(goString(task), bool(showAll))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_models_pull
 func urnet_sidecar_models_pull(self C.uint64_t, name *C.char, listener_on_pull C.urnet_sidecar_models_pull_cb, listener_user_data unsafe.Pointer, outError **C.char) C.bool {
 	defer cgoGuard("urnet_sidecar_models_pull")
@@ -34576,6 +34620,36 @@ func urnet_sidecar_models_remove(self C.uint64_t, name *C.char, outError **C.cha
 		return C.bool(false)
 	}
 	err := self_.Remove(goString(name))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_models_reset_picks
+func urnet_sidecar_models_reset_picks(self C.uint64_t, reviewedJson *C.char, confirmed C.bool, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_models_reset_picks")
+	self_, ok := resolveHandle[*sdk.SidecarModels](uint64(self), "urnet_sidecar_models_reset_picks")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.ResetPicks(goString(reviewedJson), bool(confirmed))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_models_set_pick
+func urnet_sidecar_models_set_pick(self C.uint64_t, task *C.char, id *C.char, acknowledged C.bool, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_models_set_pick")
+	self_, ok := resolveHandle[*sdk.SidecarModels](uint64(self), "urnet_sidecar_models_set_pick")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.SetPick(goString(task), goString(id), bool(acknowledged))
 	if err != nil {
 		setErrorOut(outError, err)
 		return C.bool(false)
@@ -34972,6 +35046,36 @@ func urnet_sidecar_programs_run(self C.uint64_t, programId *C.char, inputsJson *
 		return nil
 	}
 	return cString(string(r0))
+}
+
+//export urnet_sidecar_programs_set_pick
+func urnet_sidecar_programs_set_pick(self C.uint64_t, programId *C.char, version *C.char, task *C.char, combination *C.char, acknowledged C.bool, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_programs_set_pick")
+	self_, ok := resolveHandle[*sdk.SidecarPrograms](uint64(self), "urnet_sidecar_programs_set_pick")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.SetPick(goString(programId), goString(version), goString(task), goString(combination), bool(acknowledged))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_programs_set_single_attempt
+func urnet_sidecar_programs_set_single_attempt(self C.uint64_t, programId *C.char, version *C.char, singleAttempt C.bool, confirmed C.bool, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_programs_set_single_attempt")
+	self_, ok := resolveHandle[*sdk.SidecarPrograms](uint64(self), "urnet_sidecar_programs_set_single_attempt")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.SetSingleAttempt(goString(programId), goString(version), bool(singleAttempt), bool(confirmed))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
 }
 
 //export urnet_sidecar_programs_share
