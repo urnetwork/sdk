@@ -2492,14 +2492,16 @@ func newDeviceLocalWithOverridesForPlatform(
 	if memoryBrake != nil {
 		// the startup headroom's untracked memory is the Go total less what
 		// the device's own ledgers hold (memory_brake_headroom.go)
+		// with what small work counts in them (connect
+		// TransferMemoryBudget.HeldByteCount)
 		root, dial, flows := transferMemory.root, transferMemory.dial, transferMemory.flows
 		memoryBrake.chargedByteCount = func() ByteCount {
-			charged := root.UsedByteCount() + dnsMemoryTarget.Used() + platformTransportBudget.Stats().UsedByteCount
+			charged := root.HeldByteCount() + dnsMemoryTarget.Used() + platformTransportBudget.Stats().UsedByteCount
 			if dial != nil {
-				charged += dial.UsedByteCount()
+				charged += dial.HeldByteCount()
 			}
 			if flows != nil {
-				charged += flows.UsedByteCount()
+				charged += flows.HeldByteCount()
 			}
 			return charged
 		}
@@ -3496,11 +3498,27 @@ type DeviceLocalMemoryUsage struct {
 	// not additional memory. Root and group fields share one coherent snapshot.
 	TransferRootBudgetByteCount int64
 	TransferRootUsedByteCount   int64
+	// What small work counts in the root beside what it admits (connect
+	// TransferMemoryBudget.Count): the tunnel nat's flows. Never refused, and
+	// part of TotalByteCount (owner 2026-12-19: count all, limit the big).
+	TransferRootCountedByteCount int64
 	// The connect ledger of carrier dials in flight and API answers being
 	// read, taken out of the root (DeviceLocalSettings.DialMemoryByteCount).
 	// Its use is part of TotalByteCount; zero without a ledger.
 	DialLedgerBudgetByteCount int64
 	DialLedgerUsedByteCount   int64
+	// What the API work counts in the connect ledger beside what it admits:
+	// its requests, their copies, the window discoveries, the exits' setups
+	// and the post-quantum key derivations (connect net_http_api_memory.go).
+	// Part of TotalByteCount; zero without a ledger.
+	DialLedgerCountedByteCount int64
+	// The window multi client's flows' ledger, taken out of the root
+	// (DeviceLocalSettings.flowMemoryTargetFraction), and what its flows,
+	// races, SYN retries, probes and stats paths count in it (connect
+	// ip_remote_multi_client_flow_memory.go). Part of TotalByteCount; zero
+	// without a ledger.
+	FlowLedgerBudgetByteCount  int64
+	FlowLedgerCountedByteCount int64
 	// The capacity the API answers read into the ledger held past their
 	// reservations, read anyway, one answer at a time (connect
 	// ClientStrategy.ResponseBodyOverflowByteCount).
@@ -3614,9 +3632,13 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 		usage.ProviderSendByteCount + usage.ProviderReceiveByteCount +
 		usage.PlatformTransportUsedByteCount
 	if self.transferMemory != nil {
-		// the flows' ledger is beside the root, as the connect ledger is
-		usage.TotalByteCount = usage.DnsByteCount + usage.BlockerByteCount + usage.TransferRootUsedByteCount + usage.DialLedgerUsedByteCount +
-			int64(self.transferMemory.flowBudget().UsedByteCount()) + usage.PlatformTransportUsedByteCount
+		// the flows' ledger is beside the root, as the connect ledger is;
+		// each holds what it admits and what small work counts in it
+		usage.TotalByteCount = usage.DnsByteCount + usage.BlockerByteCount +
+			usage.TransferRootUsedByteCount + usage.TransferRootCountedByteCount +
+			usage.DialLedgerUsedByteCount + usage.DialLedgerCountedByteCount +
+			int64(self.transferMemory.flowBudget().UsedByteCount()) + usage.FlowLedgerCountedByteCount +
+			usage.PlatformTransportUsedByteCount
 	}
 	if dial := self.transferMemory.dialBudget(); dial != nil && self.clientStrategy != nil && self.clientStrategy.ResponseBodyBudget() == dial {
 		usage.DialLedgerResponseBodyOverflowByteCount = self.clientStrategy.ResponseBodyOverflowByteCount()

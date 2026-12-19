@@ -34,13 +34,14 @@ func (self *DeviceLocal) startupTraceDeviceSample(sample *startupTraceDeviceSamp
 	// the applied blocker update, set at construction and read atomically
 	blockerByteCount := int64(self.blockerUpdater.HeldByteCount())
 	if self.transferMemory != nil {
-		sample.rootByteCount = int64(self.transferMemory.root.UsedByteCount())
+		// each ledger's admitted and counted memory, as MemoryUsed sums a
+		// device with a transfer root
+		sample.rootByteCount = int64(self.transferMemory.root.HeldByteCount())
 		if dial := self.transferMemory.dialBudget(); dial != nil {
-			sample.dialByteCount = int64(dial.UsedByteCount())
+			sample.dialByteCount = int64(dial.HeldByteCount())
 		}
-		// as MemoryUsed sums a device with a transfer root
 		if flows := self.transferMemory.flowBudget(); flows != nil {
-			sample.flowsByteCount = int64(flows.UsedByteCount())
+			sample.flowsByteCount = int64(flows.HeldByteCount())
 		}
 		sample.ledgerByteCount = sample.dnsByteCount + blockerByteCount + sample.rootByteCount + sample.dialByteCount + sample.flowsByteCount + sample.carrierByteCount
 	} else {

@@ -43,9 +43,14 @@ func TestDeviceLocalFlowLedgerIsASliceOfItsOwnOutOfTheRoot(t *testing.T) {
 		t.Fatal("the root's owners and the flows did not each fill their own")
 	}
 	usage := device.MemoryUsed()
-	if usage.TotalByteCount != usage.DnsByteCount+usage.TransferRootUsedByteCount+usage.DialLedgerUsedByteCount+
-		int64(flows.TotalByteCount())+usage.PlatformTransportUsedByteCount {
+	if usage.TotalByteCount != usage.DnsByteCount+usage.BlockerByteCount+
+		usage.TransferRootUsedByteCount+usage.TransferRootCountedByteCount+
+		usage.DialLedgerUsedByteCount+usage.DialLedgerCountedByteCount+
+		int64(flows.TotalByteCount())+usage.FlowLedgerCountedByteCount+usage.PlatformTransportUsedByteCount {
 		t.Fatalf("the device's memory total %d does not count the flows' %d beside the root", usage.TotalByteCount, flows.TotalByteCount())
+	}
+	if usage.FlowLedgerBudgetByteCount != int64(flows.TotalByteCount()) {
+		t.Fatalf("the memory usage reports a flows' ledger of %d, want %d", usage.FlowLedgerBudgetByteCount, flows.TotalByteCount())
 	}
 	memory.client.Release(rootFree)
 	flows.Release(flows.TotalByteCount())
@@ -55,6 +60,60 @@ func TestDeviceLocalFlowLedgerIsASliceOfItsOwnOutOfTheRoot(t *testing.T) {
 	if got := multi.FlowTableCap(); got != 1169 {
 		t.Fatalf("the flow table's cap is %d, want the tunnel nat's 1,169", got)
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := device.CloseAndWait(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// What connect counts in the device's ledgers beside what they admit (connect
+// TransferMemoryBudget.Count) is part of the device's memory: its total and
+// its memory brake's charged memory grow by what the transfer root, the
+// connect ledger and the flows' ledger count. Root cause: both read only what
+// the ledgers admitted, so the tunnel nat's flows, the API requests and the
+// window's flow state, which connect counts and never admits (owner
+// 2026-12-19, count all, limit the big), were in no total, and the brake's
+// untracked headroom took them for the runtime's.
+func TestDeviceLocalMemoryTotalHoldsWhatItsLedgersCount(t *testing.T) {
+	fixture := testingAuthClientShapeSpace(t)
+	settings := defaultDeviceLocalSettingsWithMemoryTargetForPlatformPolicy(iosPacketTunnelMemoryTargetByteCount, "ios", false)
+	settings.DisableLogging = true
+	settings.GeneratorFunc = func([]*connect.ProviderSpec) connect.MultiClientGenerator {
+		return &memoryBoundIosFlowPathEmptyGenerator{}
+	}
+	device := newSettingsOwnershipDevice(t, fixture, settings, true)
+	memory := device.transferMemory
+	if device.memoryBrake == nil || device.memoryBrake.chargedByteCount == nil {
+		t.Fatal("the device has no memory brake reading its ledgers")
+	}
+
+	totalBefore := device.MemoryUsed().TotalByteCount
+	chargedBefore := device.memoryBrake.chargedByteCount()
+	// the tunnel nat's share is a child of the transfer root
+	counts := []struct {
+		budget    *connect.TransferMemoryBudget
+		byteCount ByteCount
+	}{
+		{budget: memory.tunnelNatBudget(), byteCount: 3 * 1024},
+		{budget: memory.dialBudget(), byteCount: 5 * 1024},
+		{budget: memory.flowBudget(), byteCount: 7 * 1024},
+	}
+	countedByteCount := ByteCount(0)
+	for _, count := range counts {
+		count.budget.Count(count.byteCount)
+		countedByteCount += count.byteCount
+	}
+	if got := ByteCount(device.MemoryUsed().TotalByteCount - totalBefore); got != countedByteCount {
+		t.Errorf("DEVICE_MEMORY_MISSES_COUNTED_WORK: the device's memory total grew %d with %d counted in its ledgers", got, countedByteCount)
+	}
+	if got := device.memoryBrake.chargedByteCount() - chargedBefore; got != countedByteCount {
+		t.Errorf("DEVICE_MEMORY_MISSES_COUNTED_WORK: the memory brake's charged memory grew %d with %d counted in the device's ledgers", got, countedByteCount)
+	}
+	for _, count := range counts {
+		count.budget.Uncount(count.byteCount)
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := device.CloseAndWait(ctx); err != nil {

@@ -347,9 +347,16 @@ func applyDeviceLocalTransferMemoryUsage(usage *DeviceLocalMemoryUsage, memory *
 		dial := memory.dial.Stats()
 		usage.DialLedgerBudgetByteCount = dial.TotalByteCount
 		usage.DialLedgerUsedByteCount = dial.UsedByteCount
+		usage.DialLedgerCountedByteCount = dial.CountedByteCount
+	}
+	if memory.flows != nil {
+		flows := memory.flows.Stats()
+		usage.FlowLedgerBudgetByteCount = flows.TotalByteCount
+		usage.FlowLedgerCountedByteCount = flows.CountedByteCount
 	}
 	usage.TransferRootBudgetByteCount = root.TotalByteCount
 	usage.TransferRootUsedByteCount = root.UsedByteCount
+	usage.TransferRootCountedByteCount = root.CountedByteCount
 	usage.TransferRootReservedByteCount = root.ReservedByteCount
 	usage.TransferRootReleasedByteCount = root.ReleasedByteCount
 	usage.ClientTransferBudgetByteCount = client.TotalByteCount
