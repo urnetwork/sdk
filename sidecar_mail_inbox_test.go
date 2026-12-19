@@ -58,10 +58,12 @@ func (self *testMailHint) raise() {
 }
 
 func newTestMailReadBackend() *testMailReadBackend {
+	fresh := true
 	return &testMailReadBackend{
 		testMailBackend: newTestMailBookBackend(),
 		page:            &sidecar.MailInboxPage{Messages: []*sidecar.MailInboxMessage{testMailInboxMessage(1)}},
 		counts: &sidecar.MailInboxUnread{
+			Fresh:     &fresh,
 			Addresses: []*sidecar.MailInboxUnreadAddress{{Address: "sam@net.example", Kind: "id", Unread: 5}},
 			Burners:   []*sidecar.MailInboxUnreadBurner{{Label: "otter-4821", Unread: 2}},
 			Inboxes:   5, Complete: true, NewestId: testMailInboxMessage(1).Id, NewestTimeMillis: 1794312000010,
