@@ -103,6 +103,13 @@ func testDeviceLocalWindowProfileIndependentOfHost(t *testing.T, target ByteCoun
 				differences = append(differences, fmt.Sprintf("generation=%d complete_%s_policy_differs", generation, pair.name))
 			}
 		}
+		// every client's stream authorizations are counted in the device's
+		// connect ledger, the window clients' and the provider's
+		if dial := device.transferMemory.dialBudget(); dial == nil || actual.StreamManagerSettings.MemoryBudget != dial ||
+			device.settings.ClientSettings.StreamManagerSettings.MemoryBudget != dial {
+			t.Fatalf("STREAM_AUTHORIZATIONS_OUTSIDE_THE_LEDGER: generation %d: the window client counts its stream authorizations in %p and the device's client settings in %p, want the connect ledger %p",
+				generation, actual.StreamManagerSettings.MemoryBudget, device.settings.ClientSettings.StreamManagerSettings.MemoryBudget, dial)
+		}
 		if actual.SendBufferSettings.ResendQueueBudget != device.settings.SendBufferSettings.ResendQueueBudget ||
 			actual.ReceiveBufferSettings.ReceiveQueueBudget.Parent() != device.transferMemory.client ||
 			actual.ReceiveBufferSettings.PackQueueBudget != device.settings.ReceiveBufferSettings.PackQueueBudget ||

@@ -202,6 +202,21 @@ func (self *deviceLocalTransferMemory) tunnelNatBudget() *connect.TransferMemory
 	return self.tunnelNat
 }
 
+// Counts a client's stream authorization records and pending grants in the
+// device's connect ledger, as every operation of the control plane is (connect
+// StreamManagerSettings.MemoryBudget): counted and never refused, their caps
+// bounding them (owner 2026-12-19: count all, limit the big). The client's
+// stream manager settings are copied, so a caller's are never changed; nothing
+// without a ledger.
+func countDeviceStreamAuthorizationsIn(client *connect.ClientSettings, ledger *connect.TransferMemoryBudget) {
+	if ledger == nil || client.StreamManagerSettings == nil {
+		return
+	}
+	streamManagerSettings := *client.StreamManagerSettings
+	streamManagerSettings.MemoryBudget = ledger
+	client.StreamManagerSettings = &streamManagerSettings
+}
+
 // The device's dial ledger, which every window and provider carrier it builds
 // shares (connect PlatformTransportSettings.DialMemoryBudget); nil without
 // one.
@@ -254,6 +269,8 @@ func configureDeviceLocalClientMemoryForPlatform(settings *DeviceLocalSettings, 
 		mobilePackQueueBudgetForPlatform(settings.MemoryTargetByteCount, clientShare, mobile), parent,
 	)
 	applyMobileLowMemoryClientSettingsForPlatform(client, settings.MemoryTargetByteCount, mobile)
+	// the provider's client settings are cloned from these
+	countDeviceStreamAuthorizationsIn(client, memory.dialBudget())
 	if memory != nil {
 		receive := client.ReceiveBufferSettings
 		if rx := receive.ReceiveQueueBudget; rx != nil && rx.Parent() == memory.client {

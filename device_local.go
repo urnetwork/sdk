@@ -6593,6 +6593,9 @@ func (self *DeviceLocal) applyDestination(
 						// and the device's send sequence envelope with them
 						// (configureDeviceLocalClientMemoryForPlatform)
 						clientSettings.SendBufferSettings.SequenceMemoryByteCount = self.settings.SendBufferSettings.SequenceMemoryByteCount
+						// and the device's connect ledger counts its stream
+						// authorizations
+						countDeviceStreamAuthorizationsIn(clientSettings, self.transferMemory.dialBudget())
 						applyMobileLowMemoryClientSettingsForPlatform(
 							clientSettings,
 							self.settings.MemoryTargetByteCount,
