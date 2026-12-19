@@ -171,6 +171,7 @@ type Sidecar struct {
 	compute       *SidecarCompute
 	models        *SidecarModels
 	plans         *SidecarPlans
+	harnessRuns   *SidecarHarnessRuns
 	enclaves      *SidecarEnclaves
 	agents        *SidecarAgents
 	calendar      *SidecarCalendar
@@ -784,6 +785,7 @@ func (self *Sidecar) computeWrappersWithLock() []any {
 	add(self.compute, self.compute != nil)
 	add(self.models, self.models != nil)
 	add(self.plans, self.plans != nil)
+	add(self.harnessRuns, self.harnessRuns != nil)
 	add(self.enclaves, self.enclaves != nil)
 	add(self.agents, self.agents != nil)
 	add(self.calendar, self.calendar != nil)
@@ -884,6 +886,14 @@ func (self *Sidecar) Compute() *SidecarCompute {
 		})
 	})
 	return compute
+}
+
+// Attached sessions and tasks. Independent of Harness().Runs, the storage view.
+func (self *Sidecar) HarnessRuns() *SidecarHarnessRuns {
+	runs, _ := traceWithReturn(func() *SidecarHarnessRuns {
+		return sidecarComputeWrapperOf(self, &self.harnessRuns, newSidecarHarnessRuns)
+	})
+	return runs
 }
 
 // The model catalog, local model pulls and the person's models key (§15.3, §6, §16.4; sidecar_models.go).

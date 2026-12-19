@@ -55,6 +55,7 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarEnclaves",
 	"SidecarHarness",
 	"SidecarHarnessPreferences",
+	"SidecarHarnessRuns",
 	"SidecarHarnessWork",
 	"SidecarListeners",
 	"SidecarModels",
