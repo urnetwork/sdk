@@ -33384,6 +33384,21 @@ func urnet_sidecar_harness_reviewer_preview(self C.uint64_t, agent *C.char, prog
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_harness_reviewer_template_preview
+func urnet_sidecar_harness_reviewer_template_preview(self C.uint64_t, model *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_harness_reviewer_template_preview")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_reviewer_template_preview")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.ReviewerTemplatePreview(goString(model))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_harness_reviewers
 func urnet_sidecar_harness_reviewers(self C.uint64_t, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_harness_reviewers")

@@ -6146,6 +6146,7 @@ struct SidecarCleanupList {
 };
 
 struct SidecarApprovalItem {
+	std::optional<std::string> review_run_id;
 	std::optional<std::string> approval_id;
 	std::string kind{};
 	std::optional<std::string> sidecar_id;
@@ -26820,6 +26821,9 @@ inline void from_json(const nlohmann::json& j, SidecarCleanupList& v) {
 
 inline void to_json(nlohmann::json& j, const SidecarApprovalItem& v) {
 	j = nlohmann::json::object();
+	if (v.review_run_id) {
+		j["review_run_id"] = *v.review_run_id;
+	}
 	if (v.approval_id) {
 		j["approval_id"] = *v.approval_id;
 	}
@@ -26876,6 +26880,11 @@ inline void to_json(nlohmann::json& j, const SidecarApprovalItem& v) {
 inline void from_json(const nlohmann::json& j, SidecarApprovalItem& v) {
 	if (!j.is_object()) {
 		return;
+	}
+	if (auto it = j.find("review_run_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.review_run_id = std::move(tmp);
 	}
 	if (auto it = j.find("approval_id"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
@@ -39439,6 +39448,7 @@ public:
 	std::string prunePlan(const std::string& spec_json) const;
 	void respondUi(const std::string& request_id, const std::string& response_json) const;
 	std::string reviewerPreview(const std::string& agent, const std::string& program, const std::string& model) const;
+	std::string reviewerTemplatePreview(const std::string& model) const;
 	std::string reviewers() const;
 	std::string runs(const std::string& filter_json) const;
 	std::string searchRunsForMember(const std::string& expected_network_id, const std::string& expected_member_id, const std::string& query_json) const;
@@ -61009,6 +61019,14 @@ inline void SidecarHarness::respondUi(const std::string& request_id, const std::
 inline std::string SidecarHarness::reviewerPreview(const std::string& agent, const std::string& program, const std::string& model) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_harness_reviewer_preview(handle(), agent.c_str(), program.c_str(), model.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarHarness::reviewerTemplatePreview(const std::string& model) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_reviewer_template_preview(handle(), model.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}

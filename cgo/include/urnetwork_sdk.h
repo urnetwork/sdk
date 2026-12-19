@@ -4156,6 +4156,7 @@ char* urnet_sidecar_harness_prune(uint64_t self, const char* spec_json, char** o
 char* urnet_sidecar_harness_prune_plan(uint64_t self, const char* spec_json, char** out_error);
 bool urnet_sidecar_harness_respond_ui(uint64_t self, const char* request_id, const char* response_json, char** out_error);
 char* urnet_sidecar_harness_reviewer_preview(uint64_t self, const char* agent, const char* program, const char* model, char** out_error);
+char* urnet_sidecar_harness_reviewer_template_preview(uint64_t self, const char* model, char** out_error);
 char* urnet_sidecar_harness_reviewers(uint64_t self, char** out_error);
 char* urnet_sidecar_harness_runs(uint64_t self, const char* filter_json, char** out_error);
 char* urnet_sidecar_harness_search_runs_for_member(uint64_t self, const char* expected_network_id, const char* expected_member_id, const char* query_json, char** out_error);
@@ -9047,6 +9048,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  */
 
 /* SidecarApprovalItem (json):
+ *   review_run_id?: string (uuid) | null
  *   approval_id?: string (uuid) | null
  *   kind: string
  *   sidecar_id?: string (uuid) | null

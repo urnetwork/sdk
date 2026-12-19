@@ -2061,6 +2061,7 @@ EXPORTS
 	urnet_sidecar_harness_prune_plan
 	urnet_sidecar_harness_respond_ui
 	urnet_sidecar_harness_reviewer_preview
+	urnet_sidecar_harness_reviewer_template_preview
 	urnet_sidecar_harness_reviewers
 	urnet_sidecar_harness_runs
 	urnet_sidecar_harness_search_runs_for_member
