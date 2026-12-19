@@ -481,8 +481,12 @@ type WindowStatus struct {
 	LimitedWindowSize int
 	// StallReason is the machine-readable diagnosis while the window is still
 	// forming: evaluating | platform-unreachable | providers-unresponsive |
-	// rate-limited | auth-failing (the connect WindowStall* constants).
-	// Empty when the source predates the field; treat as evaluating.
+	// rate-limited | auth-failing | device-clock-wrong (the connect
+	// WindowStall* constants). device-clock-wrong is platform-unreachable on a
+	// device whose clock is measured wrong (DeviceClockWrong): the app shows
+	// the device clock message, not the connection region picker
+	// (DeviceClockWrongOnStall, CantReachOnStall). Empty when the source
+	// predates the field; treat as evaluating.
 	StallReason string
 	// Failed is the terminal presentation-state latch: the window hit its
 	// outcome deadline twice with zero providers Added (see the connect
@@ -491,6 +495,17 @@ type WindowStatus struct {
 	// connect view controller mirrors it as the CONNECT_FAILED connection
 	// status while the retries continue underneath.
 	Failed bool
+	// DeviceClockWrong is true while the device's clock is measured more than
+	// 5 minutes off URnetwork's (device_clock.go). The app shows the device
+	// clock message: the clock is wrong, and how to set it right. URnetwork
+	// itself corrects for the clock, so the connection may well work; other
+	// checks and apps do not. False while nothing is measured, and when the
+	// source predates the field.
+	DeviceClockWrong bool
+	// DeviceClockSkewMillis is how far the device's clock is off while
+	// DeviceClockWrong, to the minute: positive when the device clock is
+	// ahead of URnetwork's, negative when it is behind. 0 otherwise.
+	DeviceClockSkewMillis int64
 }
 
 type NetworkPeers struct {

@@ -1811,6 +1811,14 @@ type DeviceLocal struct {
 	// identical snapshot, and on the remote device path each one also crosses the
 	// rpc boundary
 	lastWindowStatus *WindowStatus
+	// The device's measure of the platform's clock (connect platform_clock.go):
+	// the provider client, every window client and their control answers
+	// measure into it, and every one of them judges signed deadlines on it, so
+	// the provider judges the contracts it is handed on what the windows
+	// measured. WindowStatus carries its skew to the app (device_clock.go).
+	platformClock *connect.PlatformClock
+	// ends the skew listener at close
+	platformClockSkewUnsub func()
 
 	// insertion ordered, unique by override id
 	blockActionOverrides []*BlockActionOverride
@@ -2460,6 +2468,13 @@ func newDeviceLocalWithOverridesForPlatform(
 		settings.ClientSettings.EncryptionSettings = &encryption
 	}
 
+	// one measure of the platform's clock for every client of the device,
+	// before the provider's settings are copied from these
+	if settings.ClientSettings.PlatformClock == nil {
+		settings.ClientSettings.PlatformClock = connect.NewPlatformClock(nil)
+	}
+	platformClock := settings.ClientSettings.PlatformClock
+
 	// Acceptance-only counters must be present before provider/window settings
 	// are copied into live clients. The default path allocates nothing.
 	transferDiagStats := prepareTransferDiag(&settings.ClientSettings)
@@ -2577,6 +2592,7 @@ func newDeviceLocalWithOverridesForPlatform(
 	}
 
 	deviceLocal := &DeviceLocal{
+		platformClock:      platformClock,
 		networkSpace:       networkSpace,
 		api:                api,
 		ownsApi:            ownsApi,
@@ -2726,6 +2742,11 @@ func newDeviceLocalWithOverridesForPlatform(
 	// a connect change wakes the transport delay watch, which reads both
 	deviceLocal.transportConnect = newTransportConnectWindow(ctx, settings, deviceLocal.notifyTransportDelay)
 	deviceLocal.networkRetry = deviceLocal.newNetworkRetry()
+	// a change of the device clock's measured skew reaches the app with the
+	// window status (device_clock.go)
+	deviceLocal.platformClockSkewUnsub = platformClock.AddSkewListener(func(connect.PlatformClockSkew) {
+		deviceLocal.deviceClockChanged()
+	})
 	// the removed providers of the user's destination, kept for the day
 	// (device_local_removed_providers.go)
 	deviceLocal.removedProvidersSettings = defaultRemovedProvidersSettings()
@@ -6444,6 +6465,9 @@ func (self *DeviceLocal) applyDestination(
 						shareDevicePeerKeyPinStore(clientSettings, &self.settings.ClientSettings)
 						applyLocalDeviceApiKeyFetchers(clientSettings, self.settings.LocalApi, self.networkSpace.apiUrl)
 						clientSettings.SkipClientKeyPublication = self.settings.KeepWindowClientKeysLocal
+						// the window clients measure the device's clock and
+						// judge their contracts on it
+						clientSettings.PlatformClock = self.platformClock
 						// share the device budgets so every window client's
 						// queues draw from the same pools. Stamped before the
 						// mobile policy so the policy caps the receive hold
@@ -6546,6 +6570,9 @@ func (self *DeviceLocal) applyDestination(
 			// the carriers the windows share (device_local_window_carriers.go)
 			settings.WindowCarrierCapacity = windowCarrierCapacity
 			settings.Log = self.log
+			// a platform-unreachable window on a device whose clock is
+			// measured wrong says device-clock-wrong
+			settings.PlatformClock = self.platformClock
 			settings.LocalDialContextSettings = self.settings.LocalDialContextSettings
 			// the local route's nat shares the device's nat ledger with the
 			// fallback and exit nats (device_local_multi_client_nat.go)
@@ -6693,6 +6720,7 @@ func (self *DeviceLocal) applyDestination(
 				// this normal-window change
 				windowStatus.LimitedWindowSize = multi.LimitedWindowSize()
 				windowStatus.ConnectionGeneration = connectionGeneration
+				setWindowStatusDeviceClock(windowStatus, self.platformClock)
 				changed := false
 				current := false
 				func() {
@@ -6855,6 +6883,7 @@ func (self *DeviceLocal) GetWindowStatus() *WindowStatus {
 		windowStatus = &WindowStatus{}
 	}
 	windowStatus.ConnectionGeneration = connectionGeneration
+	setWindowStatusDeviceClock(windowStatus, self.platformClock)
 	return windowStatus
 }
 
@@ -7463,6 +7492,9 @@ func (self *DeviceLocal) CloseAndWait(ctx context.Context) error {
 }
 
 func (self *DeviceLocal) close() {
+	if self.platformClockSkewUnsub != nil {
+		self.platformClockSkewUnsub()
+	}
 	if self.networkRetry != nil {
 		self.networkRetry.close()
 	}

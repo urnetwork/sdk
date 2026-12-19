@@ -15327,6 +15327,13 @@ func urnet_device_upload_logs(self C.uint64_t, feedbackId *C.char, callback_resu
 	return C.bool(true)
 }
 
+//export urnet_device_clock_wrong_on_stall
+func urnet_device_clock_wrong_on_stall(previousStallReason *C.char, stallReason *C.char) C.bool {
+	defer cgoGuard("urnet_device_clock_wrong_on_stall")
+	r0 := sdk.DeviceClockWrongOnStall(goString(previousStallReason), goString(stallReason))
+	return C.bool(r0)
+}
+
 //export urnet_device_local_add_local_state_save_listener
 func urnet_device_local_add_local_state_save_listener(self C.uint64_t, listener_local_state_saved C.urnet_local_state_save_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_device_local_add_local_state_save_listener")

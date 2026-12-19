@@ -6816,6 +6816,8 @@ struct WindowStatus {
 	int64_t LimitedWindowSize{};
 	std::string StallReason{};
 	bool Failed{};
+	bool DeviceClockWrong{};
+	int64_t DeviceClockSkewMillis{};
 };
 
 struct XSignInResult {
@@ -29788,6 +29790,8 @@ inline void to_json(nlohmann::json& j, const WindowStatus& v) {
 	j["LimitedWindowSize"] = v.LimitedWindowSize;
 	j["StallReason"] = v.StallReason;
 	j["Failed"] = v.Failed;
+	j["DeviceClockWrong"] = v.DeviceClockWrong;
+	j["DeviceClockSkewMillis"] = v.DeviceClockSkewMillis;
 }
 inline void from_json(const nlohmann::json& j, WindowStatus& v) {
 	if (!j.is_object()) {
@@ -29840,6 +29844,12 @@ inline void from_json(const nlohmann::json& j, WindowStatus& v) {
 	}
 	if (auto it = j.find("Failed"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Failed);
+	}
+	if (auto it = j.find("DeviceClockWrong"); it != j.end() && !it->is_null()) {
+		it->get_to(v.DeviceClockWrong);
+	}
+	if (auto it = j.find("DeviceClockSkewMillis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.DeviceClockSkewMillis);
 	}
 }
 
@@ -51444,6 +51454,10 @@ inline std::optional<DnsStatusSummary> describeDnsResolverStatus(const std::opti
 		return std::nullopt;
 	}
 	return detail::parseJson<DnsStatusSummary>(r_s->c_str());
+}
+inline bool deviceClockWrongOnStall(const std::string& previous_stall_reason, const std::string& stall_reason) {
+	bool r = urnet_device_clock_wrong_on_stall(previous_stall_reason.c_str(), stall_reason.c_str());
+	return r;
 }
 inline std::optional<DnsResolverSettings> dnsResolverSettingsAsCustom(const std::optional<DnsResolverSettings>& base) {
 	std::string base_json;

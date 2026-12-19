@@ -2049,6 +2049,7 @@ module URnetwork
       attach_function :urnet_describe_dns_lookup, [:string], :pointer, blocking: true
       attach_function :urnet_describe_dns_resolver_settings, [:string, :string], :pointer, blocking: true
       attach_function :urnet_describe_dns_resolver_status, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_device_clock_wrong_on_stall, [:string, :string], :bool, blocking: true
       attach_function :urnet_dns_resolver_settings_as_custom, [:string], :pointer, blocking: true
       attach_function :urnet_dns_resolver_settings_has_resolver, [:string], :bool, blocking: true
       attach_function :urnet_dns_resolver_settings_with_fallback, [:string, :bool], :pointer, blocking: true

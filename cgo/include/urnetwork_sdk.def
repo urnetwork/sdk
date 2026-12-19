@@ -660,6 +660,7 @@ EXPORTS
 	urnet_device_add_window_status_change_listener
 	urnet_device_allow_hotspot_proxy_device
 	urnet_device_cancel
+	urnet_device_clock_wrong_on_stall
 	urnet_device_close
 	urnet_device_diagnostic_manifest_json
 	urnet_device_dial
