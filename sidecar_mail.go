@@ -280,10 +280,14 @@ func newSidecarMailComponent(ctx context.Context, local *sidecar.Sidecar, settin
 
 // One network's mail for an app. Safe for concurrent use.
 type SidecarMail struct {
-	ctx      context.Context
-	cancel   context.CancelFunc
-	backend  sidecarMailBackend
-	settings *sidecarMailSettings
+	// Held under stateLock for this network only.
+	recordsVersion        int64
+	recordsPreview        string
+	recordsPreviewVersion int64
+	ctx                   context.Context
+	cancel                context.CancelFunc
+	backend               sidecarMailBackend
+	settings              *sidecarMailSettings
 
 	stateLock sync.Mutex
 	// The latest version of the owner's block cards and history on this handle.

@@ -44,6 +44,7 @@ var sidecarHandleTypes = []string{
 	"SidecarEnclaves",
 	"SidecarHarness",
 	"SidecarHarnessPreferences",
+	"SidecarHarnessRuns",
 	"SidecarHarnessWork",
 	"SidecarListeners",
 	"SidecarModels",
@@ -628,9 +629,10 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 		"Sidecar.Disclosures", "Sidecar.AckDisclosure", "Sidecar.AckNetworkDisclosure", "Sidecar.NewHarness",
 		"Sidecar.Compute", "Sidecar.Models", "Sidecar.Enclaves", "Sidecar.OpenSsh", "Sidecar.Agents", "Sidecar.Calendar",
 		"Sidecar.Connections", "Sidecar.Listeners", "Sidecar.AutoApprovals", "Sidecar.Support",
-		"SidecarCompute.Balance", "SidecarCompute.Packs", "SidecarCompute.Charges", "SidecarCompute.Checkout",
-		"SidecarCompute.StorePurchase", "SidecarCompute.Redeem", "SidecarCompute.AutoRenew", "SidecarCompute.RaiseBudget",
-		"SidecarCompute.Spend",
+		"SidecarCompute.Balance", "SidecarCompute.Tiers", "SidecarCompute.Charges", "SidecarCompute.Checkout",
+		"SidecarCompute.StorePurchase", "SidecarCompute.Redeem", "SidecarCompute.Subscribe", "SidecarCompute.RaiseBudget",
+		"SidecarCompute.Spend", "SidecarCompute.BuyCredits", "SidecarCompute.Paygo", "SidecarCompute.Reserve",
+		"SidecarCompute.Request", "SidecarCompute.Upsell", "SidecarCompute.NotNow", "SidecarCompute.StorageEstimate",
 		"Sidecar.Plans", "Sidecar.ModelEgresses", "SidecarPlans.Connect", "SidecarPlans.CancelSignIn", "SidecarPlans.AddListener",
 		"SidecarPlans.AddMachineListener", "SidecarPlans.DisconnectMachine", "SidecarPlans.SendCode",
 		"SidecarPlans.Machines", "SidecarPlans.SetupMachine", "SidecarPlans.SetMachineSandbox",
@@ -735,6 +737,27 @@ func TestFileEditorViewCrossesWithEveryMethod(t *testing.T) {
 			if method.Exported() {
 				_ = testingPreferenceExport(t, g, name, method.Name())
 			}
+		}
+	}
+}
+
+// The attached-session getter must not replace the older session storage reader.
+func TestSidecarHarnessRunsDistinctAbi(t *testing.T) {
+	g := testingPreferenceGenerator(t)
+	for _, name := range []string{"Sidecar", "SidecarHarness", "SidecarHarnessRuns"} {
+		g.emitType(testingPreferenceType(t, g, name))
+	}
+	for _, test := range []struct {
+		receiver    string
+		method      string
+		declaration string
+	}{
+		{receiver: "SidecarHarness", method: "Runs", declaration: "char* urnet_sidecar_harness_runs(uint64_t self, const char* filter_json, char** out_error);"},
+		{receiver: "Sidecar", method: "HarnessRuns", declaration: "uint64_t urnet_sidecar_get_harness_runs(uint64_t self);"},
+		{receiver: "SidecarHarnessRuns", method: "List", declaration: "char* urnet_sidecar_harness_runs_list(uint64_t self, char** out_error);"},
+	} {
+		if actual := testingPreferenceExport(t, g, test.receiver, test.method); actual.unixOnly || actual.cDecl != test.declaration {
+			t.Errorf("got %q, want %q on every native leg", actual.cDecl, test.declaration)
 		}
 	}
 }

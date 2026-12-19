@@ -525,7 +525,18 @@ func TestSidecarTeamMemberReadChecksAgainAfterTheAuthStoreLoader(t *testing.T) {
 func TestSidecarTeamMemberReadChecksThePostRejectionEpochs(t *testing.T) {
 	for _, replaceCredential := range []bool{true, false} {
 		fixture := newTestTeamPageRead(t)
+		// Keep the live core, but give this read a separate controller without the refresh
+		// goroutine. Contention on its owner's lock is a refusal before any logout.
+		owner := &Sidecar{ctx: t.Context(), local: fixture.owner.Core()}
+		owner.stateLock.Lock()
+		owner.team = newSidecarTeamWith(owner.ctx, sidecarTeamCoreOfWithLock(owner), nil, defaultSidecarTeamSettings(), time.After, time.Now)
+		owner.team.owner = owner
+		owner.stateLock.Unlock()
+		t.Cleanup(owner.team.close)
+		fixture.owner = owner
+		calls := 0
 		fixture.api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) {
+			calls++
 			return nil, &connect.HttpStatusError{StatusCode: http.StatusUnauthorized}
 		})
 		logouts := 0
@@ -538,9 +549,22 @@ func TestSidecarTeamMemberReadChecksThePostRejectionEpochs(t *testing.T) {
 			}
 		}))
 		read := fixture.capture()
+		// An occupied owner cannot admit even the GET. A refusal here must leave the
+		// original credential, transport and rejection callback available for the real read.
+		busy := func() sidecarTeamMembersAnswer {
+			owner.stateLock.Lock()
+			defer owner.stateLock.Unlock()
+			return fixture.answer(read.page(t.Context(), ""))
+		}()
+		if busy.Ok || busy.Code != sidecarTeamCodeSessionChanged || calls != 0 || logouts != 0 || fixture.api.GetByJwt() != fixture.jwt {
+			t.Fatal("a busy owner admitted the request or retired the credential")
+		}
 		answer := fixture.answer(read.page(t.Context(), ""))
-		if answer.Ok || answer.Code != sidecarTeamCodeSessionChanged || logouts != 1 {
-			t.Fatalf("replacement credential %t published an obsolete rejection acknowledgement", replaceCredential)
+		if answer.Ok || answer.Code != sidecarTeamCodeSessionChanged || calls != 1 || logouts != 1 {
+			t.Fatalf("replacement credential %t returned ok=%t code=%q after %d GETs and %d logouts", replaceCredential, answer.Ok, answer.Code, calls, logouts)
+		}
+		if !replaceCredential && fixture.api.GetByJwt() != "" {
+			t.Fatal("a replacement GET restored the rejected credential")
 		}
 		if replaceCredential && fixture.api.GetByJwt() != fixture.jwt {
 			t.Fatal("an earlier rejection cleared the replacement")

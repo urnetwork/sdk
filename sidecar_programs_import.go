@@ -5,9 +5,9 @@
 // .agentx file at the path the app's file picker or share sheet handed over through every reader check and answers
 // the sheet (sidecar.ProgramImportReview's JSON) with its review id; Import writes that review's program, untrusted,
 // under a new id, choicesJson ({"models": {agent: model}}) naming a model the sheet offers for each agent whose model
-// it marks refused, and answers sidecar.ProgramImportResult's JSON; Trust trusts the program, its newest version, as
-// the page showed it. They run over the local core's ProgramImport and ProgramList in process or, on the remote
-// backend, over ur daemon's program.import.review, program.import and program.trust (the root's
+// it marks refused, and answers sidecar.ProgramImportResult's JSON. ReviewTrust and TrustVersion bind the next
+// decision to the instructions the person read. They run over the local core's ProgramImport and ProgramList in process or, on the remote
+// backend, over ur daemon's program.import.review, program.import, program.trust.review and program.trust (the root's
 // program_import_daemon.go). Each is the person's act in the app's UI, sent confirmed as Stop and Favorite are. Errors
 // keep their codes: a spent or expired review is sidecar.ErrProgramImportReviewExpired, a choice the sheet does not
 // take sidecar.ErrProgramImportModelChoice. Safe for concurrent use.
@@ -25,6 +25,7 @@ import (
 const (
 	sidecarControlMethodProgramImportReview = "program.import.review"
 	sidecarControlMethodProgramImport       = "program.import"
+	sidecarControlMethodProgramTrustReview  = "program.trust.review"
 	sidecarControlMethodProgramTrust        = "program.trust"
 )
 
@@ -45,6 +46,7 @@ type sidecarControlProgramImportParams struct {
 type sidecarControlProgramTrustParams struct {
 	Network string `json:"network,omitempty"`
 	Program string `json:"program"`
+	Version string `json:"version,omitempty"`
 }
 
 // The local core's import reviews, or the remote backend to call; one of them.
@@ -109,23 +111,79 @@ func (self *SidecarPrograms) Import(reviewId string, choicesJson string) (string
 	})
 }
 
-// Trusts the program, its newest version as the app's page showed it with its instructions: the person's act in the
-// app's UI. Its new runs start untainted; trusting a trusted program writes nothing.
-func (self *SidecarPrograms) Trust(programId string) error {
-	return traceWithError(func() error {
+// ReviewTrust returns the instructions for a person's review of this exact immutable
+// version (QD-2056). Call only from an explicit review. Never persist or log this result.
+func (self *SidecarPrograms) ReviewTrust(programId string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
 		id, err := sidecarProgramsId(programId)
 		if err != nil {
-			return err
+			return "", err
 		}
 		list, remote, err := self.backend()
 		if err != nil {
+			return "", err
+		}
+		var review *sidecar.ProgramTrustReview
+		if remote != nil {
+			params := &sidecarControlProgramParams{Network: sidecarSupportNetwork(remote), Program: id.String()}
+			review = &sidecar.ProgramTrustReview{}
+			err = remote.call(self.ctx(), sidecarControlMethodProgramTrustReview, params, true, review)
+		} else {
+			review, err = list.TrustReview(self.ctx(), id)
+		}
+		if err != nil {
+			return "", err
+		}
+		if review == nil || review.ProgramId != id || review.Version == (sidecar.Id{}) {
+			return "", errSidecarProgramsRequest
+		}
+		return sidecarProgramsJson(review, nil)
+	})
+}
+
+// TrustVersion grants trust only to the version shown by ReviewTrust. A refusal calls for
+// another review, never a retry against the newest version.
+func (self *SidecarPrograms) TrustVersion(programId string, version string) error {
+	return traceWithError(func() error {
+		read, err := sidecarProgramsId(version)
+		if err != nil {
 			return err
 		}
-		if remote != nil {
-			params := &sidecarControlProgramTrustParams{Network: sidecarSupportNetwork(remote), Program: id.String()}
-			return remote.call(self.ctx(), sidecarControlMethodProgramTrust, params, true, &sidecar.ProgramTrustResult{})
-		}
-		_, err = list.Trust(self.ctx(), id, nil, true)
-		return err
+		return self.trust(programId, &read)
 	})
+}
+
+// Trust preserves the original newest-version call for existing authorized clients.
+// A page with a separate review must use TrustVersion.
+func (self *SidecarPrograms) Trust(programId string) error {
+	return traceWithError(func() error {
+		return self.trust(programId, nil)
+	})
+}
+
+func (self *SidecarPrograms) trust(programId string, version *sidecar.Id) error {
+	id, err := sidecarProgramsId(programId)
+	if err != nil {
+		return err
+	}
+	list, remote, err := self.backend()
+	if err != nil {
+		return err
+	}
+	if remote != nil {
+		params := &sidecarControlProgramTrustParams{Network: sidecarSupportNetwork(remote), Program: id.String()}
+		if version != nil {
+			params.Version = version.String()
+		}
+		result := &sidecar.ProgramTrustResult{}
+		if err := remote.call(self.ctx(), sidecarControlMethodProgramTrust, params, true, result); err != nil {
+			return err
+		}
+		if version != nil && (result.ProgramId != id || !result.Trusted) {
+			return errSidecarProgramsRequest
+		}
+		return nil
+	}
+	_, err = list.Trust(self.ctx(), id, version, true)
+	return err
 }

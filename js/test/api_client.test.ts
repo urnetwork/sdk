@@ -283,6 +283,42 @@ test("retry: false disables the GET retry", async () => {
   assert.equal(calls.length, 1);
 });
 
+test("compute tiers keep the public read anonymous and never retry a refused credential anonymously", async () => {
+  const plans = ["community", "network_pro", "mini", "pro", "ultra", "team"].map(plan => ({
+    plan, name: plan, month_nano_usd: 0,
+  }));
+  const catalog = { plans, price_list: { catalog_version: 21, enclaves: [], models: [] } };
+  const member = { ...catalog, network_plan: "team", may_buy: false, sales_open: true };
+  const { calls, fetchImpl } = recorder([
+    json(200, catalog), json(200, member), json(401, { code: "unauthenticated" }),
+  ]);
+  const anonymous = createURNetworkApiClient({ fetch: fetchImpl });
+  const signedIn = createURNetworkApiClient({ token: "device", fetch: fetchImpl });
+  assert.deepEqual(await anonymous.computeTiers(), catalog);
+  assert.deepEqual(await signedIn.computeTiers(), member);
+  await assert.rejects(signedIn.computeTiers(), URNetworkApiError);
+  assert.deepEqual(calls.map(call => call.headers.authorization), [undefined, "Bearer device", "Bearer device"]);
+  for (const call of calls) {
+    assert.equal(call.method, "GET");
+    assert.equal(call.url, "https://api.bringyour.com/compute/tiers");
+    assert.equal(call.body, undefined);
+  }
+});
+
+test("plan requests carry only the action and keep invoice credentials out of the public client", async () => {
+  const { calls, fetchImpl } = recorder([json(200, {}), json(403, { code: "credential_refused" })]);
+  const client = createURNetworkApiClient({ token: "device", fetch: fetchImpl });
+  assert.deepEqual(await client.computeRequest({ action: "model" }), {});
+  await assert.rejects(client.computeRequest({ action: "search" }), URNetworkApiError);
+  assert.deepEqual(calls.map(call => JSON.parse(String(call.body))), [{ action: "model" }, { action: "search" }]);
+  for (const call of calls) {
+    assert.equal(call.method, "POST");
+    assert.equal(call.url, "https://api.bringyour.com/compute/request");
+    assert.equal(call.headers.authorization, "Bearer device");
+  }
+  assert.equal("computeCreditsCrypto" in client, false);
+});
+
 test("pay as you go reads current usage and keeps setup on the signed-in web page", async () => {
   const status = {
     state: "on", threshold_nano_usd: 5000000000, block_nano_usd: 5000000000,
@@ -473,6 +509,23 @@ test("a NetworkJwtAuth operation sends the configured token", async () => {
   await client.accountNetworks();
   assert.equal(calls[0].url, "https://api.example/account/networks");
   assert.equal(calls[0].headers["authorization"], "Bearer network-jwt");
+});
+
+// The Team request has its own account route. In particular a withdrawal
+// must send false and must never change product updates.
+test("the Team notice uses the account JWT for one explicit boolean", async () => {
+  const refused = { error: { code: "off", message: "Closed" } };
+  const { calls, fetchImpl } = recorder([json(200, { notify: true }), json(200, { notify: false }), json(200, refused)]);
+  const client = createURNetworkApiClient({ baseURL: "https://api.example", token: "network-jwt", fetch: fetchImpl });
+  assert.deepEqual(await client.teamLaunchNotice({ notify: true }), { notify: true });
+  assert.deepEqual(await client.teamLaunchNotice({ notify: false }), { notify: false });
+  assert.deepEqual(await client.teamLaunchNotice({ notify: true }), refused);
+  assert.deepEqual(calls.map(call => JSON.parse(String(call.body))), [{ notify: true }, { notify: false }, { notify: true }]);
+  for (const call of calls) {
+    assert.equal(call.url, "https://api.example/team-launch/notice");
+    assert.equal(call.method, "POST");
+    assert.equal(call.headers.authorization, "Bearer network-jwt");
+  }
 });
 
 // Both the shared header and the token endpoint's inline declaration must

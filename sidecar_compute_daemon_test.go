@@ -18,21 +18,27 @@ import (
 func TestComputeControlWireMatchesTheDaemon(t *testing.T) {
 	for own, daemon := range map[string]string{
 		sidecarControlMethodComputeBalance:       sidecar.DaemonMethodComputeBalance,
+		sidecarControlMethodComputeTiers:         sidecar.DaemonMethodComputeTiers,
+		sidecarControlMethodComputeInvoice:       sidecar.DaemonMethodComputeInvoice,
+		sidecarControlMethodComputePaygo:         sidecar.DaemonMethodComputePaygo,
+		sidecarControlMethodComputeReserve:       sidecar.DaemonMethodComputeReserve,
+		sidecarControlMethodComputeNotNow:        sidecar.DaemonMethodComputeNotNow,
 		sidecarControlMethodComputeCheckout:      sidecar.DaemonMethodComputeCheckout,
 		sidecarControlMethodComputeRedeem:        sidecar.DaemonMethodComputeRedeem,
+		sidecarControlMethodComputeRequest:       sidecar.DaemonMethodComputeRequest,
 		sidecarControlMethodComputeCharges:       sidecar.DaemonMethodComputeCharges,
-		sidecarControlMethodComputeOverruns:      sidecar.DaemonMethodComputeOverruns,
-		sidecarControlMethodComputeAnswerOverrun: sidecar.DaemonMethodComputeAnswerOverrun,
 		sidecarControlMethodComputeSpend:         sidecar.DaemonMethodComputeSpend,
 		sidecarControlMethodComputeBudgetRaise:   sidecar.DaemonMethodComputeBudgetRaise,
 		sidecarControlMethodComputeTerms:         sidecar.DaemonMethodComputeTerms,
 		sidecarControlMethodComputeTermsAccept:   sidecar.DaemonMethodComputeTermsAccept,
+		sidecarControlMethodComputeOverruns:      sidecar.DaemonMethodComputeOverruns,
+		sidecarControlMethodComputeAnswerOverrun: sidecar.DaemonMethodComputeAnswerOverrun,
 	} {
 		if own != daemon {
 			t.Errorf("the sdk calls %s where the daemon serves %s", own, daemon)
 		}
 	}
-	// Redemption and provider answers require confirmation. This SDK has no renewal setter.
+	// Confirm redemptions, plan requests, reserve changes and provider decisions.
 	confirms := map[string]bool{}
 	for _, method := range sidecar.DaemonComputeMethods(nil) {
 		confirms[method.Name] = method.Confirm
@@ -46,7 +52,7 @@ func TestComputeControlWireMatchesTheDaemon(t *testing.T) {
 	if confirms[sidecarControlMethodComputeTerms] || !confirms[sidecarControlMethodComputeTermsAccept] {
 		t.Error("only the terms write should require confirmation")
 	}
-	if confirms[sidecarControlMethodComputeOverruns] || !confirms[sidecarControlMethodComputeAnswerOverrun] || !confirms[sidecarControlMethodComputeRedeem] || confirms[sidecarControlMethodComputeBudgetRaise] {
+	if confirms[sidecarControlMethodComputeOverruns] || !confirms[sidecarControlMethodComputeAnswerOverrun] || !confirms[sidecarControlMethodComputeRedeem] || !confirms[sidecarControlMethodComputeRequest] || confirms[sidecarControlMethodComputeBudgetRaise] {
 		t.Errorf("the daemon's Confirm methods are %v", confirms)
 	}
 
@@ -68,22 +74,34 @@ func TestComputeControlWireMatchesTheDaemon(t *testing.T) {
 	if acceptTerms.Network != "n" || acceptTerms.Version != 2 {
 		t.Errorf("the daemon reads the acceptance %+v", acceptTerms)
 	}
+	invoice := &sidecar.DaemonComputeInvoiceParams{}
+	strict("invoice", &sidecarControlComputeInvoice{Network: "n", Usd: 10, Asset: "btc"}, invoice)
 	redeem := &sidecar.DaemonComputeRedeemParams{}
 	strict("redeem", &sidecarControlComputeRedeemParams{Network: "n", Code: "TESTCODE0001"}, redeem)
 	charges := &sidecar.DaemonComputeChargesParams{}
 	strict("charges", &sidecarControlComputeChargesParams{Network: "n", Cursor: "c"}, charges)
 	spend := &sidecar.DaemonComputeSpendParams{}
 	strict("spend", &sidecarControlComputeSpendParams{Network: "n", By: "agent"}, spend)
-	if redeem.Code != "TESTCODE0001" || charges.Cursor != "c" || spend.By != "agent" || spend.Network != "n" {
-		t.Errorf("the daemon reads %+v %+v %+v", redeem, charges, spend)
+	if invoice.Asset != "btc" || invoice.Usd != 10 || redeem.Code != "TESTCODE0001" || charges.Cursor != "c" || spend.By != "agent" || spend.Network != "n" {
+		t.Errorf("the daemon reads %+v %+v %+v %+v", invoice, redeem, charges, spend)
 	}
 	checkout := &sidecar.DaemonComputeCheckoutParams{}
 	strict("checkout", &struct {
 		Network string `json:"network,omitempty"`
 		*sidecar.ComputeCheckoutArgs
 	}{Network: "n", ComputeCheckoutArgs: &sidecar.ComputeCheckoutArgs{Credits: 25}}, checkout)
-	if checkout.Credits != 25 || checkout.AutoRenew != "" {
+	if checkout.Credits != 25 {
 		t.Errorf("the daemon reads the checkout %+v", checkout)
+	}
+	reserve := &sidecar.DaemonComputeReserveParams{}
+	strict("reserve", &sidecarControlComputeReserve{Network: "n", EnclaveId: sidecar.NewId(), On: true}, reserve)
+	if reserve.On == nil || !*reserve.On || reserve.Network != "n" || !confirms[sidecarControlMethodComputeReserve] {
+		t.Fatal("the enclave reservation lost its confirmation")
+	}
+	request := &sidecar.DaemonComputeRequestParams{}
+	strict("request", &sidecarControlComputeRequest{Network: "n", Action: "model"}, request)
+	if request.Action != "model" || request.Network != "n" {
+		t.Fatal("the request lost its action")
 	}
 	raise := &sidecar.DaemonComputeBudgetRaiseParams{}
 	strict("budget.raise", &struct {

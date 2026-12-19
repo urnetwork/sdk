@@ -22,6 +22,7 @@ func TestProgramsImportWireMatchesTheDaemon(t *testing.T) {
 	for own, daemon := range map[string]string{
 		sidecarControlMethodProgramImportReview: sidecar.DaemonMethodProgramImportReview,
 		sidecarControlMethodProgramImport:       sidecar.DaemonMethodProgramImport,
+		sidecarControlMethodProgramTrustReview:  sidecar.DaemonMethodProgramTrustReview,
 		sidecarControlMethodProgramTrust:        sidecar.DaemonMethodProgramTrust,
 	} {
 		if own != daemon {
@@ -42,7 +43,7 @@ func TestProgramsImportWireMatchesTheDaemon(t *testing.T) {
 			t.Errorf("%s is a Confirm method", method.Name)
 		}
 	}
-	for _, name := range []string{sidecarControlMethodProgramImportReview, sidecarControlMethodProgramImport, sidecarControlMethodProgramTrust} {
+	for _, name := range []string{sidecarControlMethodProgramImportReview, sidecarControlMethodProgramImport, sidecarControlMethodProgramTrustReview, sidecarControlMethodProgramTrust} {
 		if !served[name] {
 			t.Errorf("the daemon serves no %s", name)
 		}
@@ -171,5 +172,115 @@ func TestProgramsImportOverDaemon(t *testing.T) {
 	}
 	if err := bare.Trust(program.String()); !errors.Is(err, errSidecarProgramsNoCore) {
 		t.Fatalf("no core trust: %v", err)
+	}
+}
+
+// The program shown in the list can change while the person reads its instructions.
+// A stale review must never grant trust to the replacement version.
+func TestProgramsTrustReviewedVersion(t *testing.T) {
+	world := newTestProgramsWorld()
+	program := world.program("Weekly report", "entry", "checker")
+	program.Kind, program.Trusted = sidecar.ProgramKindImported, false
+	program.Source = "synthetic"
+	programs := world.wrapper()
+	read := func() *sidecar.ProgramTrustReview {
+		t.Helper()
+		raw, err := programs.ReviewTrust(program.Id.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var review sidecar.ProgramTrustReview
+		if err := json.Unmarshal([]byte(raw), &review); err != nil || review.ProgramId != program.Id ||
+			review.Trusted || len(review.Agents) != 2 || review.Agents[0].Instructions != "SECRET-INSTRUCTIONS of entry" ||
+			review.Agents[1].Instructions != "SECRET-INSTRUCTIONS of checker" {
+			t.Fatal("the trust review did not cover the imported agents")
+		}
+		return &review
+	}
+	first := read()
+	if err := programs.TrustVersion(program.Id.String(), ""); !errors.Is(err, errSidecarProgramsRequest) {
+		t.Fatalf("empty version: %v", err)
+	}
+	if err := programs.Favorite(program.Id.String(), true); err != nil {
+		t.Fatal(err)
+	}
+	if err := programs.TrustVersion(program.Id.String(), first.Version.String()); !errors.Is(err, sidecar.ErrProgramTrustChanged) {
+		t.Fatalf("stale review: %v", err)
+	}
+	current := read()
+	if current.Version == first.Version || len(world.puts) != 1 {
+		t.Fatal("a stale review changed the program")
+	}
+	if err := programs.TrustVersion(program.Id.String(), current.Version.String()); err != nil {
+		t.Fatal(err)
+	}
+	if len(world.puts) != 2 || !world.puts[1].Program.Trusted || *world.puts[1].Replaces != current.Version {
+		t.Fatal("trust did not cover the exact version read")
+	}
+}
+
+func TestProgramsTrustReviewedOverDaemon(t *testing.T) {
+	world := newTestProgramsWorld()
+	program := world.program("Weekly report", "entry")
+	program.Kind, program.Trusted = sidecar.ProgramKindImported, false
+	list, err := world.list()
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	mismatch := false
+	daemon := newTestingListenersDaemon(nil)
+	daemon.handle = func(ctx context.Context, name string, params json.RawMessage, confirmed bool) (any, error) {
+		calls += 1
+		if !confirmed {
+			return nil, sidecar.ErrProgramPersonAct
+		}
+		decoder := json.NewDecoder(bytes.NewReader(params))
+		decoder.DisallowUnknownFields()
+		switch name {
+		case sidecar.DaemonMethodProgramTrustReview:
+			var review sidecar.DaemonProgramParams
+			if err := decoder.Decode(&review); err != nil || review.Program != program.Id.String() {
+				return nil, sidecar.ErrProgramInvalid
+			}
+			if mismatch {
+				return &sidecar.ProgramTrustReview{ProgramId: sidecar.NewId(), Version: sidecar.NewId()}, nil
+			}
+			return list.TrustReview(ctx, program.Id)
+		case sidecar.DaemonMethodProgramTrust:
+			var trust sidecar.DaemonProgramTrustParams
+			if err := decoder.Decode(&trust); err != nil || trust.Program != program.Id.String() {
+				return nil, sidecar.ErrProgramInvalid
+			}
+			version, err := sidecar.ParseId(trust.Version)
+			if err != nil {
+				return nil, err
+			}
+			return list.Trust(ctx, program.Id, &version, true)
+		default:
+			return nil, errors.New("unexpected method")
+		}
+	}
+	programs := newSidecarPrograms(&sidecarComputeArgs{ctx: context.Background(), remote: daemon})
+	if err := programs.TrustVersion(program.Id.String(), ""); !errors.Is(err, errSidecarProgramsRequest) || calls != 0 {
+		t.Fatal("unversioned trust reached the daemon")
+	}
+	raw, err := programs.ReviewTrust(program.Id.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var review sidecar.ProgramTrustReview
+	if err := json.Unmarshal([]byte(raw), &review); err != nil || review.Version != world.versions[0].EntryId {
+		t.Fatal("wrong version in the daemon review")
+	}
+	if err := programs.TrustVersion(program.Id.String(), sidecar.NewId().String()); err == nil || len(world.puts) != 0 {
+		t.Fatal("a different version reached the journal")
+	}
+	if err := programs.TrustVersion(program.Id.String(), review.Version.String()); err != nil || len(world.puts) != 1 {
+		t.Fatalf("trust after review: %v", err)
+	}
+	mismatch = true
+	if raw, err := programs.ReviewTrust(program.Id.String()); !errors.Is(err, errSidecarProgramsRequest) || raw != "" {
+		t.Fatal("mismatched review visible")
 	}
 }

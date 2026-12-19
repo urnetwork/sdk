@@ -25,7 +25,7 @@ import (
 var testComputeSdkFiles = []string{
 	"sidecar_compute_host.go", "sidecar_harness.go", "sidecar_compute.go", "sidecar_models.go", "sidecar_plans.go", "sidecar_enclaves.go",
 	"sidecar_ssh.go", "sidecar_agents.go", "sidecar_calendar.go", "sidecar_connections.go", "sidecar_listeners.go",
-	"sidecar_disclosures.go", "sidecar_auto_approvals.go",
+	"sidecar_disclosures.go", "sidecar_auto_approvals.go", "sidecar_attached_runs.go",
 }
 
 // Each accessor's first call on a shell: the calls that answer an error answer ErrSidecarComputeNotBuilt, never a nil
@@ -66,6 +66,7 @@ func TestComputeAccessorsAnswerNotBuiltUntilFilled(t *testing.T) {
 			"Compute":       sidecar.Compute() != nil,
 			"Models":        sidecar.Models() != nil,
 			"Plans":         sidecar.Plans() != nil,
+			"HarnessRuns":   sidecar.HarnessRuns() != nil,
 			"Enclaves":      sidecar.Enclaves() != nil,
 			"Agents":        sidecar.Agents() != nil,
 			"Calendar":      sidecar.Calendar() != nil,
@@ -92,6 +93,7 @@ func TestComputeWrappersAreMadeOnce(t *testing.T) {
 		"Compute":       func() any { return sidecar.Compute() },
 		"Models":        func() any { return sidecar.Models() },
 		"Plans":         func() any { return sidecar.Plans() },
+		"HarnessRuns":   func() any { return sidecar.HarnessRuns() },
 		"Enclaves":      func() any { return sidecar.Enclaves() },
 		"Agents":        func() any { return sidecar.Agents() },
 		"Calendar":      func() any { return sidecar.Calendar() },
@@ -306,7 +308,7 @@ func testComputeSignatureFindings(t *testing.T, fileNames []string, extraDeclare
 // and listeners' methods, each in types gomobile binds.
 func TestComputeSurfaceSignaturesAreGomobileSafe(t *testing.T) {
 	accessors := []string{
-		"NewHarness", "Compute", "Models", "Enclaves", "OpenSsh", "Agents", "Calendar", "Connections", "SetConnectHost",
+		"NewHarness", "HarnessRuns", "Compute", "Models", "Enclaves", "OpenSsh", "Agents", "Calendar", "Connections", "SetConnectHost",
 		"Listeners", "Disclosures", "AckDisclosure", "AckNetworkDisclosure", "SetLocalInferenceHost", "AutoApprovals",
 		"SetSafetyClassifierHost",
 	}

@@ -96,19 +96,22 @@ type sidecarTeamSettings struct {
 	UsageDayCount int
 	// The admin events a page asks for when the request names none: 100. The server bounds it.
 	AdminEventPageCount int
+	// An approved DNS host display name, in bytes.
+	MailDnsProviderNameMaxBytes int
 }
 
 // The defaults, a fresh value each call.
 func defaultSidecarTeamSettings() *sidecarTeamSettings {
 	return &sidecarTeamSettings{
-		CallTimeout:             30 * time.Second,
-		ReadTimeout:             30 * time.Second,
-		RefreshInterval:         60 * time.Second,
-		RefreshMinInterval:      2 * time.Second,
-		InviteDefaultExpireDays: 7,
-		MessageMaxByteCount:     512,
-		UsageDayCount:           1,
-		AdminEventPageCount:     100,
+		CallTimeout:                 30 * time.Second,
+		ReadTimeout:                 30 * time.Second,
+		RefreshInterval:             60 * time.Second,
+		RefreshMinInterval:          2 * time.Second,
+		InviteDefaultExpireDays:     7,
+		MessageMaxByteCount:         512,
+		UsageDayCount:               1,
+		AdminEventPageCount:         100,
+		MailDnsProviderNameMaxBytes: 80,
 	}
 }
 
@@ -733,6 +736,19 @@ func (self *SidecarTeam) memberSession(expectedMemberId string) (*apiTeamMemberS
 	if err != nil || expectedId.id == [16]byte{} {
 		return nil, nil, sidecarTeamRequestRefusal("a member-bound call needs a valid expected member id")
 	}
+	session, credential, refusal := self.boundNetworkSession()
+	if refusal != nil {
+		return nil, nil, refusal
+	}
+	if credential.memberId == nil || credential.memberId.Cmp(expectedId) != 0 {
+		return nil, nil, &sidecarTeamRefusal{Code: sidecarTeamCodeWrongMember, Message: "the api's network credential does not match the expected member"}
+	}
+	return session, credential, nil
+}
+
+// Capture just this Sidecar's network sign-in and installed transport.
+// Each caller must then bind its expected member or personal identity.
+func (self *SidecarTeam) boundNetworkSession() (*apiTeamMemberSession, *sidecarTeamCredential, *sidecarTeamRefusal) {
 	session := func() *apiTeamMemberSession {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
@@ -755,9 +771,6 @@ func (self *SidecarTeam) memberSession(expectedMemberId string) (*apiTeamMemberS
 	sidecarNetworkId, known := networkOf()
 	if !known || sidecarNetworkId == (connect.Id{}) || credential.networkId == nil || connect.Id(credential.networkId.id) != sidecarNetworkId {
 		return nil, nil, &sidecarTeamRefusal{Code: sidecarTeamCodeWrongNetwork, Message: "the api's network credential does not match the sidecar's network"}
-	}
-	if credential.memberId == nil || credential.memberId.Cmp(expectedId) != 0 {
-		return nil, nil, &sidecarTeamRefusal{Code: sidecarTeamCodeWrongMember, Message: "the api's network credential does not match the expected member"}
 	}
 	return session, credential, nil
 }

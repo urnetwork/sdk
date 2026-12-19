@@ -261,7 +261,7 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 		Search:         network.search,
 		Drops:          network.drops,
 		Yield:          yieldToEventLoop,
-		SignedOut:      network.closeReplica,
+		SignedOut:      network.signedOut,
 		TlsGroup:       network,
 		Settings:       workerSettings,
 	})
@@ -445,4 +445,15 @@ func applyPageServiceUrls(settings *sidecar.SidecarSettings, urls *pageServiceUr
 	settings.DnsUrl = urls.Dns
 	settings.PlatformUrl = urls.Platform
 	return nil
+}
+
+// Successful sign-out has wiped the enrollment. Stop any credential
+// flows immediately, even if the frame retains the open Worker.
+func (self *pageNetwork) signedOut() {
+	for _, entry := range self.components {
+		if callback, ok := entry.component.(interface{ SignedOut() }); ok {
+			callback.SignedOut()
+		}
+	}
+	self.closeReplica()
 }

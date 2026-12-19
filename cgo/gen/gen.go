@@ -208,6 +208,7 @@ var behavioralTypes = map[string]bool{
 	"SidecarConnections":              true,
 	"SidecarEnclaves":                 true,
 	"SidecarHarness":                  true,
+	"SidecarHarnessRuns":              true,
 	"SidecarHarnessWork":              true,
 	"SidecarListeners":                true,
 	"SidecarModels":                   true,
@@ -938,6 +939,11 @@ func (g *gen) emitType(obj *types.TypeName) {
 			}
 		}
 		cName := "urnet_" + snake(name) + "_" + snake(m.Name())
+		// The existing urnet_sidecar_harness_runs is SidecarHarness.Runs(filterJson),
+		// the storage view. Preserve its signature when adding the session handle.
+		if qualified == "Sidecar.HarnessRuns" {
+			cName = "urnet_sidecar_get_harness_runs"
+		}
 		g.emitCallable(cName, qualified, &recvInfo, name, m, name)
 	}
 }
@@ -2278,6 +2284,10 @@ char* urnet_conn_remote_addr(uint64_t self);
 bool urnet_decode_base58(const char* s, uint8_t* out, int32_t* inout_len);
 bool urnet_decrypt_data(const char* encrypted_data_base58, const char* nonce_base58, const char* shared_secret_base58, uint8_t* out, int32_t* inout_len, char** out_error);
 bool urnet_generate_shared_secret(const uint8_t* private_key, int32_t private_key_len, const uint8_t* public_key, int32_t public_key_len, uint8_t* out, int32_t* inout_len, char** out_error);
+
+/* Read-only compute compatibility. Auto renew can only verify an already disabled mode. */
+char* urnet_sidecar_compute_packs(uint64_t self, const char* market, char** out_error);
+bool urnet_sidecar_compute_auto_renew(uint64_t self, const char* change_json, char** out_error);
 
 /* device local key material (stable provider identity across process starts) */
 bool urnet_device_local_get_client_key_seed(uint64_t self, uint8_t* out, int32_t* inout_len);

@@ -666,3 +666,19 @@ func TestModelsPullRefusedAndRemove(t *testing.T) {
 	close(stand.release)
 	running.heard(t)
 }
+
+// The device-local optional book cannot replace a valid catalog with a
+// billing view or return partial counters on a read error.
+func TestModelsCatalogCacheShareUnavailable(t *testing.T) {
+	listing := testModelsListing()
+	got, err := sidecarDeviceModelCatalog(listing, func() ([]*sidecar.InferCacheShare, error) {
+		return []*sidecar.InferCacheShare{{Model: "other", InputTokens: 12}}, errors.New("unreadable local cache book")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := json.Marshal(listing)
+	if err != nil || string(got) != string(want) {
+		t.Fatalf("catalog changed without usable cache shares: %s %v", got, err)
+	}
+}

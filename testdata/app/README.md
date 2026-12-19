@@ -82,6 +82,7 @@
 | `team/state-team-admin.json` | `Sidecar.Team().State()` | A team network read with the person's sign-in, the person an Admin: two members, one removal the config still owes, a device, two auth keys, an OAuth client, a verified domain and the zone. |
 | `team/state-no-credential.json` | `Sidecar.Team().State()` | No network credential: nothing read, the network part named unavailable with the credential code. |
 | `team/invite-refused-credential.json` | `Sidecar.Team().Invite({"email":"priya@team-test.example"})` | An action without a network credential: ok false with the credential code, no error. |
+| `models/catalog-device.json` | `Sidecar.Models().Catalog()` | The in-process device's last 30 days of cache reads and writes beside the model catalog. |
 | `models/catalog.json` | `Sidecar.Models().Catalog()` | A local model, a TEE model and one web search row, from the daemon's listing. |
 | `models/picker.json` | `Sidecar.Models().Picker("files", true)` | The local worker selected for Files and data, with its task tag and a remote row disabled by team policy. |
 | `models/recommended.json` | `Sidecar.Models().Recommended()` | The local model recommended, with its catalog entry. |
@@ -93,8 +94,13 @@
 | `calendar/links-for-member-refused.json` | `Sidecar.Calendar().LinksForMember("<member>")` | The native member-bound read without an admission: the refusal with its code, no error. |
 | `calendar/list.json` | `Sidecar.Calendar().List({"start":"2026-12-15","end":"2026-12-22","calendar":"personal"})` | A week of one calendar with one event. |
 | `calendar/list-refused-no-link.json` | `Sidecar.Calendar().List({"start":"2026-12-15","end":"2026-12-22"})` | No calendar linked: the refusal with its code, no error. |
-| `compute/balance.json` | `Sidecar.Compute().Balance()` | An active account's balance, held credit apart, a threshold top-up on and the monthly plan off, the indexer's days left, where the person may not buy and sales are open. |
+| `compute/balance.json` | `Sidecar.Compute().Balance()` | An active account's balance, held credit apart, its separate storage and enclave reserves and the date credits expire, the indexer's days left, where the person may not buy and sales are open. |
 | `compute/balance-refused.json` | `Sidecar.Compute().Balance()` | The api refused with a code: the refusal with its code and wait, no error. |
+| `compute/tiers-member.json` | `Sidecar.Compute().Tiers()` | All six plans and credit ranges for a member who can request a plan and cannot buy one. |
+| `compute/tiers-owner.json` | `Sidecar.Compute().Tiers()` | Active Compute Mini with a monthly Play subscription, verified cpu-1 sellers and pay as you go at its monthly cap. |
+| `compute/upgrade-cap.json` | `Sidecar.Compute().Upsell({"action":"enclave","reason":"balance","can_link":true})` | The next plan for an enclave that cannot reserve its month and a link to raise the monthly cap. |
+| `compute/storage-estimate.json` | `Sidecar.Compute().StorageEstimate(40000000000)` | The retention reserve and monthly cost before adding 40 GB. |
+| `compute/ask-admin.json` | `Sidecar.Compute().Upsell("model")` | A member who needs a remote model can request Compute Pro. |
 | `compute/terms.json` | `Sidecar.Compute().Terms()` | The web search clause published at version 3 and accepted at version 2 by one member. |
 | `compute/spend-by-member.json` | `Sidecar.Compute().Spend({"by":"member"})` | The spend view by member over a three-day window: an inference line with its member's row named and a search line with a refund, the holds apart, the window's bounds and the services without charge. |
 | `compute/charges.json` | `Sidecar.Compute().Charges({"cursor":"page-2"})` | A page of an agent's inference charge and a search charge, each id named, and the next page's cursor. |
