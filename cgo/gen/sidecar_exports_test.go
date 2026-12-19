@@ -43,6 +43,7 @@ var sidecarHandleTypes = []string{
 	"SidecarConnections",
 	"SidecarEnclaves",
 	"SidecarHarness",
+	"SidecarHarnessPreferences",
 	"SidecarHarnessWork",
 	"SidecarListeners",
 	"SidecarModels",

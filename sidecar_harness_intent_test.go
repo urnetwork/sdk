@@ -103,3 +103,29 @@ func TestSidecarHarnessDeadlineDefaults(t *testing.T) {
 		t.Fatalf("settings %+v, %v", request, err)
 	}
 }
+
+// Instructions, deadlines and session defaults must never share an edit.
+func TestSidecarHarnessParallelDefaults(t *testing.T) {
+	daemon := newTestComputeDaemon(map[string]any{"harness.instructions.set": map[string]bool{}})
+	view := &SidecarHarness{args: &sidecarComputeArgs{ctx: t.Context(), remote: daemon}}
+	vault := sidecar.NewId()
+	const before = `{"hedge":"auto","when_busy":"auto"}`
+	const next = `{"hedge":"off","when_busy":"new_session"}`
+	if !errors.Is(view.SetParallelDefaults(vault.String(), before, next, false), sidecar.ErrHarnessPersonOnly) ||
+		!errors.Is(view.SetParallelDefaults(vault.String(), before, `{"hedge":"on"}`, true), errSidecarHarnessRequest) {
+		t.Fatal("unconfirmed or partial settings reached the host")
+	}
+	if err := view.SetParallelDefaults(vault.String(), before, next, true); err != nil {
+		t.Fatal(err)
+	}
+	calls := daemon.taken()
+	if len(calls) != 1 || !calls[0].confirmed || calls[0].method != sidecar.HarnessDaemonMethodInstructionsSet {
+		t.Fatalf("calls %+v", calls)
+	}
+	var request sidecar.HarnessInstructionsSetParams
+	if err := json.Unmarshal(calls[0].params, &request); err != nil || request.Network != "the paired network" || request.VaultId != vault || request.Before != nil || request.Text != nil ||
+		request.BeforeDeadline != nil || request.Deadline != nil || request.BeforeParallel == nil || request.BeforeParallel.Hedge != sidecar.HarnessHedgeAuto ||
+		request.Parallel == nil || request.Parallel.Hedge != sidecar.HarnessHedgeOff || request.Parallel.WhenBusy != sidecar.HarnessWhenBusyNew {
+		t.Fatalf("settings %+v, %v", request, err)
+	}
+}

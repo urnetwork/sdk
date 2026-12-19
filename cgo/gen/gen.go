@@ -218,6 +218,8 @@ var behavioralTypes = map[string]bool{
 	"SidecarPrivacyViewController":    true,
 	"SidecarSshSession":               true,
 	"SidecarSupport":                  true,
+	// Local settings access survives a closed foreground Harness.
+	"SidecarHarnessPreferences": true,
 	// A support message the app builds a piece at a time, its files named by their place in the app's own storage
 	// (AN-39): its pieces live in the handle until its Send, which json would drop.
 	"SidecarSupportMessage": true,

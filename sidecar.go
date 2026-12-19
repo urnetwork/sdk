@@ -180,7 +180,8 @@ type Sidecar struct {
 	redactions    *SidecarRedactions
 
 	// The remote harness controller, made at the first RemoteHarnesses call.
-	remoteHarnesses *SidecarRemoteHarnesses
+	remoteHarnesses    *SidecarRemoteHarnesses
+	harnessPreferences *SidecarHarnessPreferences
 	// The person's programs (sidecar_programs.go), made at the first Programs call.
 	programs *SidecarPrograms
 	// The member’s open questions and work (sidecar_threads.go).
@@ -791,6 +792,7 @@ func (self *Sidecar) computeWrappersWithLock() []any {
 	add(self.autoApprovals, self.autoApprovals != nil)
 	add(self.redactions, self.redactions != nil)
 	add(self.remoteHarnesses, self.remoteHarnesses != nil)
+	add(self.harnessPreferences, self.harnessPreferences != nil)
 	add(self.programs, self.programs != nil)
 	add(self.threads, self.threads != nil)
 	add(self.cloudSetup, self.cloudSetup != nil)
