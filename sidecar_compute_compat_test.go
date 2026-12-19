@@ -88,14 +88,49 @@ func TestLegacyComputePacksMatchCurrentStoreAndMember(t *testing.T) {
 			t.Fatalf("%s saw %d monthly and %d one-time", market, monthly, once)
 		}
 	}
-	for _, open := range []bool{true, false} {
+	for _, gate := range []struct {
+		mayBuy    bool
+		salesOpen bool
+	}{
+		{mayBuy: false, salesOpen: true},
+		{mayBuy: true, salesOpen: false},
+		{mayBuy: false, salesOpen: false},
+	} {
 		reader := newTestLegacyComputeMember()
-		reader.catalog.MayBuy = !open
-		reader.catalog.SalesOpen = open
+		reader.catalog.MayBuy = gate.mayBuy
+		reader.catalog.SalesOpen = gate.salesOpen
 		raw, err := computecompat.Packs(reader, "stripe")
 		list := &testLegacyComputePackList{}
-		if err != nil || json.Unmarshal([]byte(raw), list) != nil || list.Packs == nil || len(list.Packs) != 0 || list.MayBuy == open || list.SalesOpen != open {
-			t.Fatalf("closed purchase gate %s, %v", raw, err)
+		if err != nil || json.Unmarshal([]byte(raw), list) != nil || list.Packs == nil || len(list.Packs) != 0 ||
+			list.Market != "stripe" || list.MayBuy != gate.mayBuy || list.SalesOpen != gate.salesOpen || reader.reads != 1 {
+			t.Fatalf("closed purchase gate %+v returned %s, %v", gate, raw, err)
+		}
+	}
+}
+
+// The daemon still returns its typed refusal. The old C product list
+// fails closed when it cannot establish the current member's rights.
+func TestLegacyComputePacksRespectDaemonRefusal(t *testing.T) {
+	daemon := newTestComputeDaemon(map[string]any{
+		sidecarControlMethodComputeTiers: &sidecarComputeRefusalReply{Refusal: &sidecarComputeRefusal{Code: "not_built"}},
+	})
+	client := newSidecarCompute(&sidecarComputeArgs{remote: daemon})
+	if raw, err := computecompat.Packs(client, "bitcoin"); err == nil || raw != "" || len(daemon.taken()) != 0 {
+		t.Fatalf("unsupported market returned %s, %v", raw, err)
+	}
+	if raw, err := client.Tiers(); err != nil || raw != `{"refusal":{"code":"not_built"}}` {
+		t.Fatalf("refused tier read returned %s, %v", raw, err)
+	}
+	if raw, err := computecompat.Packs(client, "app_store"); err == nil || raw != "" {
+		t.Fatalf("refused member received products %s, %v", raw, err)
+	}
+	calls := daemon.taken()
+	if len(calls) != 2 {
+		t.Fatalf("expected exactly two member reads, got %d", len(calls))
+	}
+	for _, call := range calls {
+		if call.method != sidecarControlMethodComputeTiers || call.confirmed {
+			t.Fatalf("unexpected call %s, confirmed %v", call.method, call.confirmed)
 		}
 	}
 }

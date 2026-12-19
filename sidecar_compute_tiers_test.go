@@ -20,6 +20,7 @@ func TestSidecarComputeTierPurchaseRights(t *testing.T) {
 		reason string
 	}{
 		{open: true, reason: "may_not_buy"},
+		{buy: false, open: false, reason: "may_not_buy"},
 		{buy: true, reason: "sales_closed"},
 		{buy: true, open: true, store: "app_store", reason: "manage_in_store"},
 		{buy: true, open: true, store: "google_play", reason: "manage_in_store"},
