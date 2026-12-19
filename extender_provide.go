@@ -935,9 +935,14 @@ func (self *DeviceLocal) AddExtenderProvideStatusChangeListener(
 	})
 }
 
+// The status is built only for a listener.
 func (self *DeviceLocal) extenderProvideStatusChanged() {
+	listeners := self.extenderProvideStatusChangeListeners.Get()
+	if len(listeners) == 0 {
+		return
+	}
 	status := self.GetExtenderProvideStatus()
-	for _, listener := range self.extenderProvideStatusChangeListeners.Get() {
+	for _, listener := range listeners {
 		connect.HandleError(func() {
 			listener.ExtenderProvideStatusChanged(status)
 		})

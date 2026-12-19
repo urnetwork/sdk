@@ -218,11 +218,18 @@ func (self *DeviceRemote) deliverWriteWithLock(write *deviceRemoteQueuedWrite) f
 	} else {
 		err = deviceRemoteRpcVoid(self, write.call)
 	}
-	if write.settle == nil || !latest() {
-		// a later write of the key settles its own
+	var after func()
+	// a later write of the key settles its own
+	if write.settle != nil && latest() {
+		after = write.settle(err)
+	}
+	// no sync follows a delivered write, so a report that landed while it was
+	// pending is told now (device_remote_held_reports.go)
+	held := self.settleHeldReportsWithLock()
+	if after == nil && held == nil {
 		return nil
 	}
-	return write.settle(err)
+	return deviceRemoteAfter(after, held)
 }
 
 // lockCommand for a command with an answer, which waits for its rpc: it first
@@ -267,6 +274,7 @@ func (self *DeviceRemote) lockCommandAfterWrites() func() {
 // and stateLock, as the sync takes the pending state.
 func (self *DeviceRemote) syncTakesWritesWithLock() {
 	self.writes.syncedSequence = self.writes.sequence
+	self.forgetHeldReportsWithLock()
 	self.recordPendingSettingWritesWithLock()
 	if self.hasPendingConnectStateWithLock() {
 		self.recordPendingConnectWriteWithLock(&self.state)

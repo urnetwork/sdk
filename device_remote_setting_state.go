@@ -31,10 +31,12 @@
 // and the device pushes nothing while the remote has no listener, so
 // registering forgets what was told: the next report is told whatever it is. A
 // report that arrives while a write of its value is pending was made before
-// the device had the write, so it is dropped: the next sync applies the write
-// over it. The pending write is kept as last known instead, also over the
-// reply of a sync that was in flight when it was made and over a push of the
-// provider state, so the getters answer with it until a sync delivers it.
+// the device had the write, so it is dropped: the write replaces it, and tells
+// its own value once the device has it. The pending write is kept as last known
+// instead, also over the reply of a sync that was in flight when it was made
+// and over a push of the provider state, so the getters answer with it until a
+// sync delivers it. A report of the provide mode, which also follows other
+// writes, is held until none is pending (device_remote_held_reports.go).
 //
 // One caller at a time delivers a value to its listeners, always the latest
 // told, so the listeners hear its changes in order and the latest last, even
@@ -46,14 +48,14 @@
 //
 // Provide enabled (the provide change listeners) has no setter: it follows the
 // provide mode. A pending provide mode, control mode or connect write tells the
-// provide enabled state the getters derive from the pending writes, a
-// report made while a write the provide mode follows is pending is dropped, the
-// getters answer from the pending writes first, and the pending state is kept
-// as last known, as for the values above. Unlike them, every value is told,
-// also one equal to the last, and registering forgets nothing: DeviceLocal
-// reports provide enabled again on every provide mode change, and consumers
-// with no provide mode listener refresh the provide mode from it (the desktop
-// apps' status).
+// provide enabled state the getters derive from the pending writes, a report
+// made while a write the provide mode follows is pending is held until none is
+// (device_remote_held_reports.go), the getters answer from the pending writes
+// first, and the pending state is kept as last known, as for the values above.
+// Unlike them, every value is told, also one equal to the last, and registering
+// forgets nothing: DeviceLocal reports provide enabled again on every provide
+// mode change, and consumers with no provide mode listener refresh the provide
+// mode from it (the desktop apps' status).
 //
 // Nothing here writes or derives the provide control mode: only
 // SetProvideControlMode and the device's reports change what its listeners are
@@ -69,7 +71,8 @@
 // and the dns resolver settings. A pending write is the getter's answer before
 // the device's, and it is kept as last known while the sync that took it is in
 // flight and over the reply of a sync that predates it; a report the device
-// makes while it is pending is dropped. Before this, a write queued for the
+// makes while it is pending is dropped, and the write then tells its own value
+// (device_remote_held_reports.go). Before this, a write queued for the
 // first sync, as every app queues its saved settings into a new remote, read
 // back as the default while that sync was in flight: an app that opened into a
 // running tunnel showed its connect options reset to the defaults, and the next
@@ -126,8 +129,8 @@ func (self *deviceRemoteToldValue[T]) forgetWithLock() {
 // called with stateLock.
 func (self *deviceRemoteToldValue[T]) reportWithLock(value T, pending bool, lastKnown *deviceRemoteValue[T]) bool {
 	if pending {
-		// made before the device had the pending write, which the next sync
-		// applies over it
+		// made before the device had the pending write, which tells its own
+		// value as it ends
 		return false
 	}
 	lastKnown.Set(value)
@@ -314,15 +317,17 @@ func (self *DeviceRemote) recordPendingSettingWritesWithLock() {
 }
 
 // The device's report of its provide mode (reverse rpc). The mode follows a
-// pending control mode or connect write as well as its own.
+// pending control mode or connect write as well as its own, so a report made
+// while one is pending is held (device_remote_held_reports.go).
 func (self *DeviceRemote) provideModeReported(provideMode ProvideMode) {
 	deliver := func() bool {
 		defer self.lockCommand()()
-		return self.settingsTold.provideMode.reportWithLock(
-			provideMode,
-			self.provideQueuedWithLock(),
-			&self.lastKnownState.ProvideMode,
-		)
+		if self.provideQueuedWithLock() {
+			// told once the pending writes end (device_remote_held_reports.go)
+			self.heldReports.provideMode.Set(provideMode)
+			return false
+		}
+		return self.settingsTold.provideMode.reportWithLock(provideMode, false, &self.lastKnownState.ProvideMode)
 	}()
 	if deliver {
 		self.deliverProvideMode()
@@ -330,14 +335,14 @@ func (self *DeviceRemote) provideModeReported(provideMode ProvideMode) {
 }
 
 // The device's report of provide enabled (reverse rpc), which follows a pending
-// control mode, provide mode or connect write as the provide mode does. Any
-// other report is told, also one equal to the last (see the file header).
+// control mode, provide mode or connect write as the provide mode does. Every
+// report is told, also one equal to the last (see the file header).
 func (self *DeviceRemote) provideEnabledReported(provideEnabled bool) {
 	deliver := func() bool {
 		defer self.lockCommand()()
 		if self.provideQueuedWithLock() {
-			// made before the device had the pending write, which the next
-			// sync applies over it
+			// told once the pending writes end (device_remote_held_reports.go)
+			self.heldReports.provideEnabled.Set(provideEnabled)
 			return false
 		}
 		self.lastKnownState.ProvideEnabled.Set(provideEnabled)
@@ -379,21 +384,21 @@ func (self *DeviceRemote) providePausedReported(providePaused bool) {
 }
 
 // The device's report of offline and the vpn interface while offline (reverse
-// rpc).
+// rpc). Each has its own write, and a pending one replaces only its own value.
 func (self *DeviceRemote) offlineReported(offline bool, vpnInterfaceWhileOffline bool) {
 	deliver := func() bool {
 		defer self.lockCommand()()
+		if !self.state.Offline.IsSet {
+			self.lastKnownState.Offline.Set(offline)
+		}
+		if !self.state.VpnInterfaceWhileOffline.IsSet {
+			self.lastKnownState.VpnInterfaceWhileOffline.Set(vpnInterfaceWhileOffline)
+		}
 		if self.state.Offline.IsSet || self.state.VpnInterfaceWhileOffline.IsSet {
-			// made before the device had the pending write, which the next
-			// sync applies over it
+			// the write tells both values as it ends
 			return false
 		}
-		self.lastKnownState.Offline.Set(offline)
-		self.lastKnownState.VpnInterfaceWhileOffline.Set(vpnInterfaceWhileOffline)
-		return self.settingsTold.offline.tellWithLock(deviceRemoteOffline{
-			offline:                  offline,
-			vpnInterfaceWhileOffline: vpnInterfaceWhileOffline,
-		})
+		return self.settingsTold.offline.tellWithLock(self.offlineWithLock())
 	}()
 	if deliver {
 		self.deliverOffline()
