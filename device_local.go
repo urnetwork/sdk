@@ -1972,6 +1972,12 @@ type DeviceLocal struct {
 	// locations until the window reports them gone (device_provider_locations.go).
 	// Always set by the constructor
 	removedProviders *removedProviderHold
+	// what the listeners of the provider identities, the connected provider
+	// locations and the network peers know of them (device_local_told_list.go).
+	// The network peers are one value, with their disconnected count
+	toldProviderIdentities         toldList[*ProviderIdentity]
+	toldConnectedProviderLocations toldList[*ConnectedProviderLocation]
+	toldNetworkPeers               toldList[*NetworkPeers]
 	// the speed check's passes and the last one's results
 	// (device_local_speed_check.go). Always set by the constructor
 	speedCheck *deviceSpeedCheck
@@ -3863,6 +3869,23 @@ func (self *DeviceLocal) NoteUserActivity() {
 // GetProviderIdentities returns the providers with an established,
 // identity-verified e2e session. Empty (never nil) when disconnected
 func (self *DeviceLocal) GetProviderIdentities() *ProviderIdentityList {
+	providerIdentities := self.providerIdentities()
+	self.toldProviderIdentities.answered(sortedProviderIdentities(providerIdentities))
+	return providerIdentities
+}
+
+// The identities in client id order: they are a set, which two readings may
+// list in another order.
+func sortedProviderIdentities(providerIdentities *ProviderIdentityList) []*ProviderIdentity {
+	sorted := providerIdentities.getAll()
+	slices.SortFunc(sorted, func(a *ProviderIdentity, b *ProviderIdentity) int {
+		return a.ClientId.Cmp(b.ClientId)
+	})
+	return sorted
+}
+
+// What GetProviderIdentities answers.
+func (self *DeviceLocal) providerIdentities() *ProviderIdentityList {
 	var remoteUserNatClient connect.UserNatClient
 	func() {
 		self.stateLock.Lock()
@@ -3888,6 +3911,13 @@ func (self *DeviceLocal) GetProviderIdentities() *ProviderIdentityList {
 // (routing-eligible) window providers with their locations, sorted
 // oldest-connected first. Empty (never nil) when disconnected
 func (self *DeviceLocal) GetConnectedProviderLocations() *ConnectedProviderLocationList {
+	locations := self.connectedProviderLocations()
+	self.toldConnectedProviderLocations.answered(locations.getAll())
+	return locations
+}
+
+// What GetConnectedProviderLocations answers.
+func (self *DeviceLocal) connectedProviderLocations() *ConnectedProviderLocationList {
 	monitor := self.windowMonitor()
 	if monitor == nil {
 		return NewConnectedProviderLocationList()
@@ -5297,16 +5327,39 @@ func (self *DeviceLocal) performanceProfileChanged(performanceProfile *Performan
 	}
 }
 
+// Tells the listeners when the identities read otherwise than they know them.
+// Connect reports that the set may have changed at the end of every session and
+// of every window client, the candidates that never proved an identity among
+// them. Called with no lock held.
 func (self *DeviceLocal) providerIdentitiesChanged() {
-	for _, listener := range self.providerIdentityChangeListeners.Get() {
+	listeners := self.providerIdentityChangeListeners.Get()
+	if len(listeners) == 0 {
+		self.toldProviderIdentities.forget()
+		return
+	}
+	if !self.toldProviderIdentities.tell(sortedProviderIdentities(self.providerIdentities())) {
+		return
+	}
+	for _, listener := range listeners {
 		connect.HandleError(func() {
 			listener.ProviderIdentitiesChanged()
 		})
 	}
 }
 
+// Tells the listeners when the locations read otherwise than they know them.
+// The window reports every candidate it evaluates, fails or passes over, and
+// none of those is a connected provider. Called with no lock held.
 func (self *DeviceLocal) connectedProviderLocationsChanged() {
-	for _, listener := range self.connectedProviderLocationChangeListeners.Get() {
+	listeners := self.connectedProviderLocationChangeListeners.Get()
+	if len(listeners) == 0 {
+		self.toldConnectedProviderLocations.forget()
+		return
+	}
+	if !self.toldConnectedProviderLocations.tell(self.connectedProviderLocations().getAll()) {
+		return
+	}
+	for _, listener := range listeners {
 		connect.HandleError(func() {
 			listener.ConnectedProviderLocationsChanged()
 		})
@@ -5528,16 +5581,18 @@ func (self *DeviceLocal) localFallbackReceive(source connect.TransferPath, provi
 	self.receive(source, provideMode, ipPath, packet)
 }
 
+// The keys are a set, one for each provide mode, listed in mode order, so the
+// same keys always list the same.
 func (self *DeviceLocal) GetProvideSecretKeys() *ProvideSecretKeyList {
 	provideSecretKeyList := NewProvideSecretKeyList()
 	// snapshot reads self.provider under stateLock, synchronizing with Close()'s
 	// write; the unlocked providerClient() would race a concurrent teardown
 	if client := self.providerClientSnapshot(); client != nil {
 		provideSecretKeys := client.ContractManager().GetProvideSecretKeys()
-		for provideMode, provideSecretKey := range provideSecretKeys {
+		for _, provideMode := range slices.Sorted(maps.Keys(provideSecretKeys)) {
 			provideSecretKeyList.Add(&ProvideSecretKey{
 				ProvideMode:      ProvideMode(provideMode),
-				ProvideSecretKey: string(provideSecretKey),
+				ProvideSecretKey: string(provideSecretKeys[provideMode]),
 			})
 		}
 	}
@@ -9123,6 +9178,9 @@ type deviceContractState struct {
 	// a closed contract is reported once as a Closed tombstone, then evicted on the
 	// next emit; this flags that its one report has been made.
 	closedReported bool
+	// its details read otherwise than at the last emit, so the next one reports
+	// them
+	detailsChanged bool
 }
 
 // the open contracts of one connect client (the multi client or the provider
@@ -9133,8 +9191,11 @@ type deviceContractState struct {
 // advances the contract lifecycle, whatever is listening: the getters build
 // their reports from this state on demand. An emit builds only the reports
 // that have a listener (deviceContractReports), so a device nobody watches,
-// such as a hosted proxy device, builds none, and a listener gets exactly the
-// reports it always did.
+// such as a hosted proxy device, builds none, and a listener gets the same
+// reports whatever else is listening. The details report lists the contracts
+// that changed since the last emit, since each one is a call of every listener
+// and an rpc to an app in another process; a listener reads the contracts that
+// stood still from the getters as it starts.
 type deviceContractTracker struct {
 	// egress (send) and ingress (receive) contracts, keyed by contract id
 	egressContracts  map[connect.Id]*deviceContractState
@@ -9271,9 +9332,12 @@ func (self *deviceContractTracker) updateAt(
 				contractId: event.ContractId,
 				path:       event.Path,
 				updateTime: now,
+				// never reported
+				detailsChanged: true,
 			}
 			contracts[event.ContractId] = state
 		}
+		previousState := *state
 		elapsed := now.Sub(state.updateTime)
 		state.usedByteCount = event.UsedByteCount
 		state.transferByteCount = event.TransferByteCount
@@ -9285,6 +9349,12 @@ func (self *deviceContractTracker) updateAt(
 			state.bitRate = int(8 * float64(event.UsedByteCountDelta) / elapsed.Seconds())
 		}
 		state.updateTime = now
+		if state.usedByteCount != previousState.usedByteCount ||
+			state.transferByteCount != previousState.transferByteCount ||
+			state.open != previousState.open ||
+			state.bitRate != previousState.bitRate {
+			state.detailsChanged = true
+		}
 	}
 	if !hasClose && now.Sub(self.lastEmitTime) < epoch {
 		// gated. fold the state in and mark it un-emitted; `flushPending` carries
@@ -9319,11 +9389,14 @@ func (self *deviceContractTracker) emit(now time.Time, reports deviceContractRep
 		ingressStats = self.stats(true)
 	}
 	if reports.egressDetails {
-		egressDetails = self.details(false)
+		egressDetails = self.changedDetails(false)
 	}
 	if reports.ingressDetails {
-		ingressDetails = self.details(true)
+		ingressDetails = self.changedDetails(true)
 	}
+
+	// the next details report starts from this emit, whichever reports it built
+	self.clearDetailsChanged()
 
 	// flag the Closed tombstones just reported; keep the settle loop alive while
 	// any tombstone remains so the next emit evicts it. Both directions must be
@@ -9376,6 +9449,7 @@ func (self *deviceContractTracker) decayBitRates(now time.Time, epoch time.Durat
 		for _, state := range contracts {
 			if state.bitRate != 0 && epoch <= now.Sub(state.updateTime) {
 				state.bitRate = 0
+				state.detailsChanged = true
 				decayed = true
 			}
 		}
@@ -9578,13 +9652,42 @@ func (self *deviceContractTracker) stats(receive bool) *ContractStats {
 
 // one entry per contract of the direction. Contracts are never paired with the
 // opposite direction -- send and receive contracts are many-to-many per peer.
+// The contracts are a set, listed in contract id order, so the same contracts
+// always list the same: a reader that reads the list again when it changed
+// (ContractDetailsViewController through DeviceRemote) stops once it has not.
 func (self *deviceContractTracker) details(receive bool) *ContractDetailsList {
+	return self.detailsWhere(receive, func(state *deviceContractState) bool {
+		return true
+	})
+}
+
+// The details of the contracts of the direction that changed since the last
+// emit, in contract id order.
+func (self *deviceContractTracker) changedDetails(receive bool) *ContractDetailsList {
+	return self.detailsWhere(receive, func(state *deviceContractState) bool {
+		return state.detailsChanged
+	})
+}
+
+func (self *deviceContractTracker) clearDetailsChanged() {
+	for _, contracts := range []map[connect.Id]*deviceContractState{self.egressContracts, self.ingressContracts} {
+		for _, state := range contracts {
+			state.detailsChanged = false
+		}
+	}
+}
+
+func (self *deviceContractTracker) detailsWhere(receive bool, include func(state *deviceContractState) bool) *ContractDetailsList {
 	own := self.egressContracts
 	if receive {
 		own = self.ingressContracts
 	}
 	details := NewContractDetailsList()
-	for _, state := range own {
+	for _, contractId := range slices.SortedFunc(maps.Keys(own), connect.Id.Cmp) {
+		state := own[contractId]
+		if !include(state) {
+			continue
+		}
 		status := ContractStatusOpen
 		if !state.open {
 			status = ContractStatusClosed
@@ -10190,6 +10293,13 @@ func (self *DeviceLocal) dnsResolverSettingsChanged(dnsResolverSettings *DnsReso
 
 // devices with the provider disabled have no network peers
 func (self *DeviceLocal) GetNetworkPeers() *NetworkPeers {
+	networkPeers := self.networkPeers()
+	self.toldNetworkPeers.answered([]*NetworkPeers{networkPeers})
+	return networkPeers
+}
+
+// What GetNetworkPeers answers.
+func (self *DeviceLocal) networkPeers() *NetworkPeers {
 	client := self.providerClientSnapshot()
 	if client == nil {
 		return nil
@@ -10258,13 +10368,24 @@ func (self *DeviceLocal) watchNetworkPeers(notify chan struct{}) {
 		// updates for the life of the tunnel (the same failure class as the
 		// server-side peer listener death fixed 2026-07-15)
 		connect.HandleError(func() {
-			self.networkPeersChanged(self.GetNetworkPeers())
+			self.networkPeersChanged(self.networkPeers())
 		})
 	}
 }
 
+// Tells the listeners when the peers read otherwise than they know them. The
+// platform announces the whole list again each time the provider's connection
+// to it comes back, and connect reports each announcement.
 func (self *DeviceLocal) networkPeersChanged(networkPeers *NetworkPeers) {
-	for _, listener := range self.networkPeersChangeListeners.Get() {
+	listeners := self.networkPeersChangeListeners.Get()
+	if len(listeners) == 0 {
+		self.toldNetworkPeers.forget()
+		return
+	}
+	if !self.toldNetworkPeers.tell([]*NetworkPeers{networkPeers}) {
+		return
+	}
+	for _, listener := range listeners {
 		connect.HandleError(func() {
 			listener.NetworkPeersChanged(networkPeers)
 		})

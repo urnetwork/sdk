@@ -888,6 +888,8 @@ func TestDeviceRemoteViewOpenedDuringFollowUpSyncEndsDisconnected(t *testing.T) 
 	instanceId := NewId()
 	settings := defaultDeviceRpcSettings()
 	settings.DisableLogging = true
+	// the write goes in the sync of a second session, which the test holds
+	settings.SyncFollowUpMaxCount = 0
 
 	firstSync := testingNewHeldSyncConn()
 	followUpSync := testingNewHeldSyncConn()
@@ -1057,8 +1059,8 @@ func TestDeviceRemoteConnectGridKeptAcrossRpcReconnect(t *testing.T) {
 	})
 	defer unsubscribeWindow()
 
-	// a resync request tears the live rpc down and syncs again
-	deviceRemote.Sync()
+	// a change the live session lacks tears its rpc down and syncs again
+	deviceRemote.resync()
 	if !testing_waitFor(30*time.Second, log.resetAfterReconnect) {
 		t.Fatalf("no window reset after the rpc reconnect: %v", log.get())
 	}
