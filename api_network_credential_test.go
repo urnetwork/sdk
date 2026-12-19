@@ -229,10 +229,12 @@ func apiCredentialCases() []apiCredentialCase {
 			return err
 		}},
 		{"ComputeCheckout", "POST /compute/checkout", "/compute/checkout", sendsCurrent, func(ctx context.Context, api *Api) error {
-			return awaitApiCall(func(cb connect.ApiCallback[*ComputeApiResult]) { api.ComputeCheckout(&ComputeApiArgs{}, cb) })
+			return awaitApiCall(func(cb connect.ApiCallback[*ComputeApiResult]) {
+				api.ComputeCheckout(&ComputeApiArgs{Json: `{"credits":10}`}, cb)
+			})
 		}},
 		{"ComputeCheckoutSyncWithContext", "POST /compute/checkout", "/compute/checkout", sendsCurrent, func(ctx context.Context, api *Api) error {
-			_, err := api.ComputeCheckoutSyncWithContext(ctx, &ComputeApiArgs{})
+			_, err := api.ComputeCheckoutSyncWithContext(ctx, &ComputeApiArgs{Json: `{"credits":10}`})
 			return err
 		}},
 		{"ComputePaygo", "GET /compute/paygo", "/compute/paygo", sendsCurrent, func(ctx context.Context, api *Api) error {

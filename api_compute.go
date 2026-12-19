@@ -26,6 +26,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 
 	"github.com/urnetwork/connect"
@@ -44,7 +45,7 @@ type ComputeApiResult struct {
 
 type ComputeApiCallback connect.ApiCallback[*ComputeApiResult]
 
-// A POST's body that is no JSON object, refused before it is sent.
+// A malformed compute request, refused before it is sent.
 var ErrComputeApiArgs = errors.New("a compute route's body is one JSON object")
 
 // A refusal of a compute route, as its body names it: the status, the route's or the frame's code (not_built,
@@ -94,6 +95,37 @@ func (self *Api) ComputeBalanceSync() (*ComputeApiResult, error) {
 	return self.ComputeBalanceSyncWithContext(self.ctx)
 }
 
+// Allow just the current checkout shapes, even with an older peer that
+// accepts a renewal instruction beside the purchase. Read one field so a
+// duplicate amount cannot replace the one the person reviewed.
+func computeCheckoutValid(text string) bool {
+	decoder := json.NewDecoder(bytes.NewReader([]byte(text)))
+	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
+		return false
+	}
+	key, err := decoder.Token()
+	if err != nil {
+		return false
+	}
+	var value int64
+	if err := decoder.Decode(&value); err != nil {
+		return false
+	}
+	if token, err := decoder.Token(); err != nil || token != json.Delim('}') {
+		return false
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		return false
+	}
+	switch key {
+	case "credits":
+		return 5 <= value && value <= 500 && value%5 == 0
+	case "tier":
+		return 1 <= value && value <= 3
+	}
+	return false
+}
+
 // A one-time credit purchase or monthly tier change through POST /compute/checkout.
 func (self *Api) ComputeCheckout(args *ComputeApiArgs, callback ComputeApiCallback) {
 	runAsyncApiRequest[*ComputeApiResult](callback, func(callback connect.ApiCallback[*ComputeApiResult]) {
@@ -103,6 +135,9 @@ func (self *Api) ComputeCheckout(args *ComputeApiArgs, callback ComputeApiCallba
 
 //gomobile:noexport
 func (self *Api) ComputeCheckoutSyncWithContext(ctx context.Context, args *ComputeApiArgs) (*ComputeApiResult, error) {
+	if args == nil || !computeCheckoutValid(args.Json) {
+		return nil, ErrComputeApiArgs
+	}
 	return self.computeApiPost(ctx, fmt.Sprintf("%s/compute/checkout", self.apiUrl), args)
 }
 

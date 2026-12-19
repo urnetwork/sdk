@@ -4,7 +4,7 @@ package sdk
 
 // Compute() for the apps (sidecar_compute.go; BAL-M12-19; DESIGN-COMPUTE §15.3, §9.5): its JSON shapes, the local's
 // and the daemon's alike, refusals included; a store purchase reported through the app's own Api with the network's
-// credential, under purchase_report.go's contract; packs offered only where the person may buy and sales are open;
+// credential, under purchase_report.go's contract; legacy calls refused without verified member plan data;
 // the remote backend calling ur daemon's compute methods, the person's acts confirmed; and every exported signature
 // one gomobile binds. Synthetic values only.
 
@@ -310,61 +310,66 @@ func TestStorePurchaseUsesTheNetworkCredentialAndTheContract(t *testing.T) {
 	}
 }
 
-// Packs are offered only where Balance says the person may buy and sales are open (Q-BAL-13): otherwise none, with
-// why, and the market's products are never asked for.
+// A legacy daemon that accepts a change and offers products is not a
+// verified member plan source. Even an explicit off must stay local.
 func TestPacksHiddenWhenSalesClosedOrMayNotBuy(t *testing.T) {
-	stripePacks := &struct {
-		Packs []*sidecar.ComputePack `json:"packs"`
-	}{Packs: []*sidecar.ComputePack{{Market: sidecar.ComputeMarketStripe, Credits: 25}}}
 	for _, c := range []struct {
 		mayBuy    bool
 		salesOpen bool
-	}{{mayBuy: false, salesOpen: true}, {mayBuy: true, salesOpen: false}, {mayBuy: false, salesOpen: false}} {
+	}{
+		{mayBuy: false, salesOpen: true}, {mayBuy: true, salesOpen: false},
+		{mayBuy: false, salesOpen: false}, {mayBuy: true, salesOpen: true},
+	} {
 		daemon := newTestComputeDaemon(map[string]any{
-			sidecarControlMethodComputeBalance: testComputeBalance(c.mayBuy, c.salesOpen),
-			sidecarControlMethodComputePacks:   stripePacks,
+			sidecarControlMethodComputeBalance:  testComputeBalance(c.mayBuy, c.salesOpen),
+			"compute.packs":                     map[string]any{"packs": []any{map[string]int{"credits": 25}}},
+			"compute.auto_renew.set":            &sidecar.ComputeAutoRenew{},
+			sidecarControlMethodComputeCheckout: &sidecar.ComputeCheckout{Url: "https://checkout.example/test"},
 		})
-		packsJson, err := newSidecarCompute(&sidecarComputeArgs{remote: daemon}).Packs("stripe")
-		if err != nil {
-			t.Fatal(err)
-		}
-		packs := &sidecarComputePacks{}
-		if err := json.Unmarshal([]byte(packsJson), packs); err != nil {
-			t.Fatal(err)
-		}
-		if len(packs.Packs) != 0 || packs.MayBuy != c.mayBuy || packs.SalesOpen != c.salesOpen || packs.Market != "stripe" {
-			t.Errorf("may buy %v, sales open %v: %s", c.mayBuy, c.salesOpen, packsJson)
-		}
-		for _, call := range daemon.taken() {
-			if call.method == sidecarControlMethodComputePacks {
-				t.Errorf("may buy %v, sales open %v: the products were asked for", c.mayBuy, c.salesOpen)
-			}
+		testComputeWithoutPlans(t, newSidecarCompute(&sidecarComputeArgs{remote: daemon}))
+		if calls := daemon.taken(); len(calls) != 0 {
+			t.Fatalf("legacy daemon received %d billing calls", len(calls))
 		}
 	}
-	daemon := newTestComputeDaemon(map[string]any{
-		sidecarControlMethodComputeBalance: testComputeBalance(true, true),
-		sidecarControlMethodComputePacks:   stripePacks,
-	})
-	packsJson, err := newSidecarCompute(&sidecarComputeArgs{remote: daemon}).Packs("stripe")
-	if err != nil {
-		t.Fatal(err)
-	}
-	packs := &sidecarComputePacks{}
-	if err := json.Unmarshal([]byte(packsJson), packs); err != nil {
-		t.Fatal(err)
-	}
-	if len(packs.Packs) != 1 || packs.Packs[0].Credits != 25 {
-		t.Errorf("the open sale's packs: %s", packsJson)
-	}
-	// a balance api refused is the answer, with no products asked for
 	refused := newTestComputeDaemon(map[string]any{
 		sidecarControlMethodComputeBalance: &sidecarComputeRefusalReply{Refusal: &sidecarComputeRefusal{Code: "not_built"}},
 	})
-	if answer, err := newSidecarCompute(&sidecarComputeArgs{remote: refused}).Packs("app_store"); err != nil || answer != `{"refusal":{"code":"not_built"}}` {
-		t.Errorf("a refused balance: %s, %v", answer, err)
+	testComputeWithoutPlans(t, newSidecarCompute(&sidecarComputeArgs{remote: refused}))
+	if len(refused.taken()) != 0 {
+		t.Fatal("a refused account should never be asked for products")
 	}
-	if _, err := newSidecarCompute(&sidecarComputeArgs{remote: daemon}).Packs("bitcoin"); !errors.Is(err, errSidecarComputeRequest) {
+}
+
+func testComputeWithoutPlans(t *testing.T, compute *SidecarCompute) {
+	t.Helper()
+	for _, market := range []string{"stripe", "app_store", "google_play"} {
+		if body, err := compute.Packs(market); body != "" || !errors.Is(err, errSidecarComputePlansUnavailable) {
+			t.Fatalf("%s had unverified products or the wrong error: %v", market, err)
+		}
+	}
+	if _, err := compute.Packs("bitcoin"); !errors.Is(err, errSidecarComputeRequest) {
 		t.Errorf("a market that sells no compute credit: %v", err)
+	}
+	for _, change := range []string{
+		`{"mode":"threshold","on":true}`, `{"mode":"monthly","on":true}`,
+		`{"mode":"threshold","on":false}`, `{"mode":"monthly","on":false}`,
+	} {
+		if err := compute.AutoRenew(change); !errors.Is(err, errSidecarComputePlansUnavailable) {
+			t.Fatalf("unverified renewal %s: %v", change, err)
+		}
+	}
+	for _, change := range []string{`{}`, `{"mode":"weekly"}`, `{"mode":`, `{"mode":"monthly","on":false,"on":true}`} {
+		if err := compute.AutoRenew(change); err == nil {
+			t.Fatalf("accepted malformed request %s", change)
+		}
+	}
+	for _, request := range []string{
+		`{"credits":25,"auto_renew":"threshold"}`, `{"credits":25,"below_nano_usd":1}`,
+		`{"tier":1,"AUTO_RENEW":"monthly"}`, `{"credits":25,"credits":50}`, `{"tier":1,"tier":2}`,
+	} {
+		if url, err := compute.Checkout(request); url != "" || !errors.Is(err, errSidecarComputeRequest) {
+			t.Fatal("legacy checkout reached an older peer")
+		}
 	}
 }
 
@@ -392,6 +397,12 @@ func TestSidecarComputeNativeSpendRequestsThirtyDays(t *testing.T) {
 	}
 	received := make(chan bool, 2)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/compute/auto-renew" || r.URL.Path == "/compute/checkout" || r.URL.Path == "/compute/balance" {
+			t.Errorf("legacy billing request reached the server: %s", r.URL.Path)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"checkout_url":"https://checkout.example/test"}`)
+			return
+		}
 		if r.URL.Path != "/compute/spend" {
 			role.coreServer.ServeHTTP(w, r)
 			return
@@ -441,6 +452,7 @@ func TestSidecarComputeNativeSpendRequestsThirtyDays(t *testing.T) {
 			t.Fatal("the enrolled Sidecar did not start")
 		}
 	}
+	testComputeWithoutPlans(t, local.Compute())
 	encoded, err := local.Compute().Spend(`{"by":"member"}`)
 	if err != nil {
 		t.Fatal(err)
@@ -463,10 +475,8 @@ func TestSidecarComputeNativeSpendRequestsThirtyDays(t *testing.T) {
 	}
 }
 
-// On the remote backend each call is ur daemon's compute method, naming the paired network: the reads and the budget
-// raise unconfirmed, a redemption and an auto-renew change, the person's own acts in the app's UI, its Confirm methods
-// sent confirmed; a refusal reaches the app as the daemon's answer, or for Checkout and AutoRenew as an error naming
-// its code alone.
+// The remote backend confirms a redemption and refuses legacy renewal
+// locally, even when the old daemon would accept that change.
 func TestRemoteModeCallsTheDaemonMethods(t *testing.T) {
 	legacySpend := &sidecar.ComputeSpendView{
 		By:          sidecar.ComputeSpendByModel,
@@ -475,13 +485,13 @@ func TestRemoteModeCallsTheDaemonMethods(t *testing.T) {
 		WindowEnd:   time.Date(2026, time.November, 25, 0, 0, 0, 0, time.UTC),
 	}
 	daemon := newTestComputeDaemon(map[string]any{
-		sidecarControlMethodComputeBalance:      testComputeBalance(true, true),
-		sidecarControlMethodComputeCharges:      &sidecar.ComputeChargesView{Charges: []*sidecar.ComputeChargeViewRow{}, NextCursor: "next"},
-		sidecarControlMethodComputeSpend:        legacySpend,
-		sidecarControlMethodComputeCheckout:     &sidecar.ComputeCheckout{Url: "https://checkout.example/c/test"},
-		sidecarControlMethodComputeRedeem:       &sidecarComputeRefusalReply{Refusal: &sidecarComputeRefusal{Code: "code_unknown"}},
-		sidecarControlMethodComputeAutoRenewSet: &sidecarComputeRefusalReply{Refusal: &sidecarComputeRefusal{Code: "card_required"}},
-		sidecarControlMethodComputeBudgetRaise:  &sidecar.ComputeBudgetRaiseResult{Outcome: sidecar.ComputeBudgetRaisePending},
+		sidecarControlMethodComputeBalance:     testComputeBalance(true, true),
+		sidecarControlMethodComputeCharges:     &sidecar.ComputeChargesView{Charges: []*sidecar.ComputeChargeViewRow{}, NextCursor: "next"},
+		sidecarControlMethodComputeSpend:       legacySpend,
+		sidecarControlMethodComputeCheckout:    &sidecar.ComputeCheckout{Url: "https://checkout.example/c/test"},
+		sidecarControlMethodComputeRedeem:      &sidecarComputeRefusalReply{Refusal: &sidecarComputeRefusal{Code: "code_unknown"}},
+		"compute.auto_renew.set":               &sidecar.ComputeAutoRenew{},
+		sidecarControlMethodComputeBudgetRaise: &sidecar.ComputeBudgetRaiseResult{Outcome: sidecar.ComputeBudgetRaisePending},
 	})
 	compute := newSidecarCompute(&sidecarComputeArgs{remote: daemon})
 	if _, err := compute.Balance(); err != nil {
@@ -496,14 +506,14 @@ func TestRemoteModeCallsTheDaemonMethods(t *testing.T) {
 		!slices.Equal(spend.Days, legacySpend.Days) || !spend.WindowStart.Equal(legacySpend.WindowStart) || !spend.WindowEnd.Equal(legacySpend.WindowEnd) {
 		t.Fatalf("Spend changed the old daemon's window: %s, %v", spendJson, err)
 	}
-	if url, err := compute.Checkout(`{"credits":25,"auto_renew":"threshold"}`); err != nil || url != "https://checkout.example/c/test" {
+	if url, err := compute.Checkout(`{"credits":25}`); err != nil || url != "https://checkout.example/c/test" {
 		t.Fatalf("Checkout: %s, %v", url, err)
 	}
 	if answer, err := compute.Redeem("TESTCODE0001"); err != nil || answer != `{"refusal":{"code":"code_unknown"}}` {
 		t.Fatalf("Redeem: %s, %v", answer, err)
 	}
 	err = compute.AutoRenew(`{"mode":"threshold","on":true}`)
-	if err == nil || err.Error() != "compute refused: card_required" {
+	if !errors.Is(err, errSidecarComputePlansUnavailable) {
 		t.Fatalf("AutoRenew: %v", err)
 	}
 	if answer, err := compute.RaiseBudget(`{"agent_id":"` + sidecar.NewId().String() + `","period":"day","amount_nano_usd":10000000000,"current_nano_usd":5000000000}`); err != nil || !json.Valid([]byte(answer)) {
@@ -522,7 +532,6 @@ func TestRemoteModeCallsTheDaemonMethods(t *testing.T) {
 		{method: sidecarControlMethodComputeSpend, field: "by", value: "model"},
 		{method: sidecarControlMethodComputeCheckout, field: "credits", value: float64(25)},
 		{method: sidecarControlMethodComputeRedeem, confirmed: true, field: "code", value: "TESTCODE0001"},
-		{method: sidecarControlMethodComputeAutoRenewSet, confirmed: true, field: "mode", value: "threshold"},
 		{method: sidecarControlMethodComputeBudgetRaise, field: "period", value: "day"},
 	}
 	if len(calls) != len(want) {

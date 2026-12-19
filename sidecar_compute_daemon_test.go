@@ -17,22 +17,20 @@ import (
 // Each method name is the daemon's, and each params decodes into the daemon's with no field left over.
 func TestComputeControlWireMatchesTheDaemon(t *testing.T) {
 	for own, daemon := range map[string]string{
-		sidecarControlMethodComputeBalance:      sidecar.DaemonMethodComputeBalance,
-		sidecarControlMethodComputePacks:        sidecar.DaemonMethodComputePacks,
-		sidecarControlMethodComputeCheckout:     sidecar.DaemonMethodComputeCheckout,
-		sidecarControlMethodComputeRedeem:       sidecar.DaemonMethodComputeRedeem,
-		sidecarControlMethodComputeAutoRenewSet: sidecar.DaemonMethodComputeAutoRenewSet,
-		sidecarControlMethodComputeCharges:      sidecar.DaemonMethodComputeCharges,
-		sidecarControlMethodComputeSpend:        sidecar.DaemonMethodComputeSpend,
-		sidecarControlMethodComputeBudgetRaise:  sidecar.DaemonMethodComputeBudgetRaise,
-		sidecarControlMethodComputeTerms:        sidecar.DaemonMethodComputeTerms,
-		sidecarControlMethodComputeTermsAccept:  sidecar.DaemonMethodComputeTermsAccept,
+		sidecarControlMethodComputeBalance:     sidecar.DaemonMethodComputeBalance,
+		sidecarControlMethodComputeCheckout:    sidecar.DaemonMethodComputeCheckout,
+		sidecarControlMethodComputeRedeem:      sidecar.DaemonMethodComputeRedeem,
+		sidecarControlMethodComputeCharges:     sidecar.DaemonMethodComputeCharges,
+		sidecarControlMethodComputeSpend:       sidecar.DaemonMethodComputeSpend,
+		sidecarControlMethodComputeBudgetRaise: sidecar.DaemonMethodComputeBudgetRaise,
+		sidecarControlMethodComputeTerms:       sidecar.DaemonMethodComputeTerms,
+		sidecarControlMethodComputeTermsAccept: sidecar.DaemonMethodComputeTermsAccept,
 	} {
 		if own != daemon {
 			t.Errorf("the sdk calls %s where the daemon serves %s", own, daemon)
 		}
 	}
-	// the methods Redeem and AutoRenew call are the daemon's Confirm methods, the others not
+	// Redeem requires confirmation. This SDK has no renewal setter.
 	confirms := map[string]bool{}
 	for _, method := range sidecar.DaemonComputeMethods(nil) {
 		confirms[method.Name] = method.Confirm
@@ -46,7 +44,7 @@ func TestComputeControlWireMatchesTheDaemon(t *testing.T) {
 	if confirms[sidecarControlMethodComputeTerms] || !confirms[sidecarControlMethodComputeTermsAccept] {
 		t.Error("only the terms write should require confirmation")
 	}
-	if !confirms[sidecarControlMethodComputeRedeem] || !confirms[sidecarControlMethodComputeAutoRenewSet] || confirms[sidecarControlMethodComputeBudgetRaise] {
+	if !confirms[sidecarControlMethodComputeRedeem] || confirms[sidecarControlMethodComputeBudgetRaise] {
 		t.Errorf("the daemon's Confirm methods are %v", confirms)
 	}
 
@@ -68,32 +66,22 @@ func TestComputeControlWireMatchesTheDaemon(t *testing.T) {
 	if acceptTerms.Network != "n" || acceptTerms.Version != 2 {
 		t.Errorf("the daemon reads the acceptance %+v", acceptTerms)
 	}
-	packs := &sidecar.DaemonComputePacksParams{}
-	strict("packs", &sidecarControlComputePacksParams{Network: "n", Market: "stripe"}, packs)
 	redeem := &sidecar.DaemonComputeRedeemParams{}
 	strict("redeem", &sidecarControlComputeRedeemParams{Network: "n", Code: "TESTCODE0001"}, redeem)
 	charges := &sidecar.DaemonComputeChargesParams{}
 	strict("charges", &sidecarControlComputeChargesParams{Network: "n", Cursor: "c"}, charges)
 	spend := &sidecar.DaemonComputeSpendParams{}
 	strict("spend", &sidecarControlComputeSpendParams{Network: "n", By: "agent"}, spend)
-	if packs.Market != "stripe" || redeem.Code != "TESTCODE0001" || charges.Cursor != "c" || spend.By != "agent" || spend.Network != "n" {
-		t.Errorf("the daemon reads %+v %+v %+v %+v", packs, redeem, charges, spend)
+	if redeem.Code != "TESTCODE0001" || charges.Cursor != "c" || spend.By != "agent" || spend.Network != "n" {
+		t.Errorf("the daemon reads %+v %+v %+v", redeem, charges, spend)
 	}
 	checkout := &sidecar.DaemonComputeCheckoutParams{}
 	strict("checkout", &struct {
 		Network string `json:"network,omitempty"`
 		*sidecar.ComputeCheckoutArgs
-	}{Network: "n", ComputeCheckoutArgs: &sidecar.ComputeCheckoutArgs{Credits: 25, AutoRenew: sidecar.ComputeAutoRenewThreshold}}, checkout)
-	if checkout.Credits != 25 || checkout.AutoRenew != sidecar.ComputeAutoRenewThreshold {
+	}{Network: "n", ComputeCheckoutArgs: &sidecar.ComputeCheckoutArgs{Credits: 25}}, checkout)
+	if checkout.Credits != 25 || checkout.AutoRenew != "" {
 		t.Errorf("the daemon reads the checkout %+v", checkout)
-	}
-	autoRenew := &sidecar.DaemonComputeAutoRenewSetParams{}
-	strict("auto_renew.set", &struct {
-		Network string `json:"network,omitempty"`
-		*sidecar.ComputeAutoRenewChange
-	}{Network: "n", ComputeAutoRenewChange: &sidecar.ComputeAutoRenewChange{Mode: sidecar.ComputeAutoRenewMonthly, On: true, Credits: 50}}, autoRenew)
-	if autoRenew.Mode != sidecar.ComputeAutoRenewMonthly || autoRenew.Credits != 50 {
-		t.Errorf("the daemon reads the change %+v", autoRenew)
 	}
 	raise := &sidecar.DaemonComputeBudgetRaiseParams{}
 	strict("budget.raise", &struct {

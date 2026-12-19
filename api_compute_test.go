@@ -118,6 +118,37 @@ func TestComputeApiCallsReachTheirRoutes(t *testing.T) {
 	}
 }
 
+func TestComputeApiCheckoutRefusesLegacyRenewal(t *testing.T) {
+	server := &computeApiTestServer{answer: func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"checkout_url":"https://checkout.example/test"}`))
+	}}
+	_, api := newTestApi(t, server)
+	api.SetByJwt(dpopTestStrictToken(t))
+	for _, text := range []string{
+		`{"credits":25,"auto_renew":"threshold"}`, `{"credits":25,"top_up_pack_credits":10}`,
+		`{"credits":25,"below_nano_usd":1}`, `{"credits":25,"month_limit_nano_usd":1}`,
+		`{"credits":10,"Auto_Renew":"monthly"}`, `{"CREDITS":5}`, `{"credits":10,"credits":25}`,
+		`{"tier":1,"credits":10}`, `{"tier":1,"tier":2}`, `{"tier":4}`, `{"credits":6}`,
+		`{"credits":5}{"auto_renew":"threshold"}`, `{"credits":501}`, `{}`, `null`, `[5]`,
+	} {
+		result, err := api.ComputeCheckoutSync(&ComputeApiArgs{Json: text})
+		if result != nil || !errors.Is(err, ErrComputeApiArgs) {
+			t.Errorf("invalid checkout %s reached the transport", text)
+		}
+	}
+	if len(server.seen()) != 0 {
+		t.Fatal("a refused change reached an older server")
+	}
+	for _, text := range []string{`{"credits":5}`, `{"credits":500}`, `{"tier":1}`, `{"tier":3}`} {
+		if _, err := api.ComputeCheckoutSync(&ComputeApiArgs{Json: text}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(server.seen()) != 4 {
+		t.Fatal("expected only the four supported purchases")
+	}
+}
+
 // A refused member read cannot open a checkout or submit a setup request.
 func TestComputeApiPaygoReadRefusal(t *testing.T) {
 	server := &computeApiTestServer{answer: func(w http.ResponseWriter, r *http.Request) {
