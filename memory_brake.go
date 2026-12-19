@@ -2,7 +2,8 @@ package sdk
 
 // The memory brake: a footprint backstop (owner 2026-12-15), with a fast
 // startup window (owner 2026-12-17) and the root's measured headroom cap,
-// which stays on after the window (owner 2026-12-19).
+// which stays on after the window in a process whose memory limit is the
+// device's own (owner 2026-12-19).
 //
 // The iOS packet tunnel is killed near a 50-MiB phys_footprint, and some of
 // what reaches the kill is memory no Go budget sees: native memory beside the
@@ -42,17 +43,22 @@ package sdk
 // above, with its own thresholds, as before; a brake the window engaged
 // releases by them, and with none, at its first quiet sample.
 //
-// The measured headroom cap (memory_brake_headroom.go). In the window and
-// after it, each sample also caps the root at the room the process's Go total
+// The measured headroom cap (memory_brake_headroom.go). In the window, and
+// after it where the process's soft limit is the device's own (the app handed
+// it to the sdk, SetMemoryLimit: the phone and desktop apps, one device a
+// process), each sample also caps the root at the room the process's Go total
 // leaves under its soft limit, never below half the root, so a process that
 // sits near its soft limit holds less in the root while it sits there, and
 // the root grows back as the memory frees. After the window the brake samples
-// for it every SampleInterval while the process has a Go soft limit.
+// for it every SampleInterval while the process's soft limit stays the
+// device's. In a process of many devices, whose host sets the limit itself
+// (the hosted proxies), the cap lifts when the window ends, as before.
 //
-// Every platform runs the same rule; only the budget differs. A process
-// without a Go soft limit has no window and no cap, and a device whose
-// settings have no steady threshold stops sampling when its window has ended
-// and its process has no soft limit.
+// Every platform runs the same rule; only the budget, and who owns the
+// process's memory limit, differ. A process without a Go soft limit has no
+// window and no cap, and a device whose settings have no steady threshold
+// stops sampling when its window has ended and its process has no soft limit
+// that is the device's own.
 //
 // The sample is a cheap read: the host's kernel read, and runtime/metrics
 // (three values, no stop of the world and no allocation). No ReadMemStats,
@@ -94,10 +100,11 @@ type memoryBrakeSettings struct {
 	// sample at or below ReleaseByteCount.
 	ReleaseHold time.Duration
 	// How often the steady brake samples the footprint, and how often the
-	// headroom cap samples the Go total after the startup window. 250 ms (4
-	// Hz): a burst that would cross the 8 MiB between the iOS threshold and
-	// the kill must allocate it within one interval to get past the brake.
-	// Non-positive turns the steady brake and the cap after the window off.
+	// headroom cap samples the Go total after the startup window, in a
+	// process whose soft limit is the device's own. 250 ms (4 Hz): a burst
+	// that would cross the 8 MiB between the iOS threshold and the kill must
+	// allocate it within one interval to get past the brake. Non-positive
+	// turns the steady brake and the cap after the window off.
 	SampleInterval time.Duration
 	// The share of its total the transfer root keeps while the brake is
 	// engaged. Half. Outside (0, 1] the root keeps its total.
@@ -212,7 +219,8 @@ func (self *memoryBrakeSettings) startupEnabled() bool {
 
 // Whether the brake caps the root at the measured headroom after its startup
 // window: a margin to size the line from, and an interval to sample at. It
-// runs only while the process has a Go soft limit.
+// runs only while the process has a Go soft limit that is the device's own
+// (memoryBrake.capsAfterStartup).
 func (self *memoryBrakeSettings) headroomEnabled() bool {
 	return self != nil && 0 <= self.HeadroomMarginFraction && self.HeadroomMarginFraction < 1 && 0 < self.SampleInterval
 }
@@ -275,9 +283,9 @@ func (self memoryBrakeTransition) String() string {
 const memoryBrakeEventCapacity = 64
 
 // One transition of the brake: when it was, the footprint sample that made
-// it, the process's Go total then (zero when it was not read: a brake with
-// neither a startup window nor a headroom cap), and the transfer root's total
-// after it.
+// it, the process's Go total then (zero when it was not read: outside the
+// startup window, where the headroom cap does not stay on after it), and the
+// transfer root's total after it.
 type memoryBrakeEvent struct {
 	// 1 for the brake's first transition, and so on
 	Sequence           int64  `json:"sequence"`
@@ -525,6 +533,11 @@ type memoryBrake struct {
 	// what the device's ledgers hold now, the root's included; nil counts
 	// the root alone
 	chargedByteCount func() ByteCount
+	// whether the process's Go soft limit, at a sample's value, is the
+	// device's own, so the headroom cap stays on after the startup window;
+	// the device sets processMemoryLimitOwned. Nil: never, as in a process of
+	// many devices.
+	processMemoryLimitOwned func(softLimitByteCount ByteCount) bool
 	// test only: called on the brake's goroutine after each sample is applied
 	testingSampled func(sample memoryBrakeSample, rootTotalByteCount ByteCount)
 	// runtime/metrics storage for readProcessMemory, the brake goroutine's
@@ -634,9 +647,35 @@ func (self *memoryBrake) inStartup(now time.Time, softLimitByteCount ByteCount) 
 	return self.settings.startupEnabled() && 0 < softLimitByteCount && now.Before(self.startupEndTime)
 }
 
+// The Go soft limit the app last handed the sdk (SetMemoryLimit), zero
+// before it has.
+var appMemoryLimitByteCount atomic.Int64
+
+// Whether a process's Go soft limit, at softLimitByteCount, is its device's
+// own: the limit in force is the one the app handed the sdk
+// (SetMemoryLimit). The phone and desktop apps do, at process start, and run
+// one device under it. A host of many devices sets the runtime's limit
+// itself (runtime/debug.SetMemoryLimit): the hosted proxies, from their
+// host's entry, and a provider swarm, from its summed targets; theirs is not
+// any one device's. The device's memory brake keeps the root's headroom cap
+// on after its startup window only where the limit is its own
+// (memory_brake_headroom.go).
+func processMemoryLimitOwned(softLimitByteCount ByteCount) bool {
+	return 0 < softLimitByteCount && softLimitByteCount == ByteCount(appMemoryLimitByteCount.Load())
+}
+
+// Whether the headroom cap stays on after the startup window, for a soft
+// limit: the process has one, and it is the device's own
+// (memory_brake_headroom.go).
+func (self *memoryBrake) capsAfterStartup(softLimitByteCount ByteCount) bool {
+	return self.settings.headroomEnabled() && 0 < softLimitByteCount &&
+		self.processMemoryLimitOwned != nil && self.processMemoryLimitOwned(softLimitByteCount)
+}
+
 // Samples and decides until ctx ends, or until the startup window has ended
-// and nothing is left to watch: no steady brake, no soft limit for the
-// headroom cap, the brake released and the root's cap lifted.
+// and nothing is left to watch: no steady brake, no soft limit of the
+// device's own for the headroom cap, the brake released and the root's cap
+// lifted.
 func (self *memoryBrake) run(ctx context.Context) {
 	if self.settings.startupEnabled() || self.settings.headroomEnabled() {
 		_, self.softLimitByteCount = self.processMemory()
@@ -648,9 +687,9 @@ func (self *memoryBrake) run(ctx context.Context) {
 		case self.inStartup(now, self.softLimitByteCount):
 			interval = self.settings.StartupSampleInterval
 		case self.settings.enabled():
-		case self.settings.headroomEnabled() && 0 < self.softLimitByteCount:
+		case self.capsAfterStartup(self.softLimitByteCount):
 			// no steady brake: the headroom cap samples while the process
-			// has a soft limit
+			// has a soft limit that is the device's own
 		case self.core.state != memoryBrakeReleased || 0 < self.headroomByteCount ||
 			self.settings.startupEnabled() && now.Before(self.startupEndTime):
 			// no steady brake: a brake the window engaged still releases, its
@@ -673,10 +712,10 @@ func (self *memoryBrake) run(ctx context.Context) {
 // Takes one sample at now and applies it. Runs on the brake's goroutine.
 func (self *memoryBrake) step(now time.Time) {
 	sample := memoryBrakeSample{footprintByteCount: -1, goTotalByteCount: -1}
-	if self.settings.startupEnabled() && now.Before(self.startupEndTime) || self.settings.headroomEnabled() ||
+	if self.settings.startupEnabled() && now.Before(self.startupEndTime) || self.capsAfterStartup(self.softLimitByteCount) ||
 		self.core.state != memoryBrakeReleased {
-		// in the window, for the headroom cap, and while a brake is to
-		// release: a brake with no steady lines releases on any sample read
+		// in the window, for the headroom cap after it, and while a brake is
+		// to release: a brake with no steady lines releases on any sample read
 		sample.goTotalByteCount, sample.softLimitByteCount = self.processMemory()
 		self.softLimitByteCount = sample.softLimitByteCount
 	}

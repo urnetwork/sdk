@@ -1,10 +1,12 @@
 package sdk
 
 // The root's measured headroom cap after the brake's startup window (owner
-// 2026-12-19, "measured cap always on"; memory_brake_headroom.go): it caps the
-// root while the process's Go total is near its soft limit, never below the
-// floor, releases as the memory frees, keeps every byte the root's owners
-// hold, and wakes the owners that wait on the root when it rises.
+// 2026-12-19, "measured cap always on", in one-device processes;
+// memory_brake_headroom.go). Where the process's Go soft limit is the
+// device's own, it caps the root while the process's Go total is near that
+// limit, never below the floor, releases as the memory frees, keeps every
+// byte the root's owners hold, and wakes the owners that wait on the root
+// when it rises. In a process of many devices it lifts when the window ends.
 
 import (
 	"context"
@@ -20,8 +22,18 @@ import (
 // (newDeviceLocalTransferMemoryForPlatform at the packet tunnel's target).
 const memoryBrakeHeadroomSteadyTestRootByteCount = 8_039_081
 
-// A brake over a root of rootByteCount with settings, reading the test's
-// process memory at softLimitByteCount and a Go total of half of it, run in
+// The brake of a device in a one-device process: the app handed the sdk the
+// process's Go soft limit, softLimitByteCount (SetMemoryLimit), so the limit
+// is the device's own while it stands (processMemoryLimitOwned).
+func memoryBrakeOwnsTheProcessMemoryLimit(brake *memoryBrake, softLimitByteCount ByteCount) {
+	brake.processMemoryLimitOwned = func(sampleSoftLimitByteCount ByteCount) bool {
+		return 0 < sampleSoftLimitByteCount && sampleSoftLimitByteCount == softLimitByteCount
+	}
+}
+
+// A brake over a root of rootByteCount with settings, in a one-device process
+// whose soft limit, softLimitByteCount, is the device's own, reading the
+// test's process memory at that limit and a Go total of half of it, run in
 // the caller's bubble past its startup window. The root is whole then.
 func memoryBrakeHeadroomSteadyTestBrake(
 	t *testing.T,
@@ -32,6 +44,7 @@ func memoryBrakeHeadroomSteadyTestBrake(
 	t.Helper()
 	root := connect.NewTransferMemoryBudget(rootByteCount)
 	brake, process, _ := memoryBrakeStartupTestBrake(root, settings)
+	memoryBrakeOwnsTheProcessMemoryLimit(brake, softLimitByteCount)
 	process.softLimitByteCount.Store(softLimitByteCount)
 	process.goTotalByteCount.Store(softLimitByteCount / 2)
 	memoryBrakeTestRun(t, brake)
@@ -319,12 +332,16 @@ func TestMemoryBrakeHeadroomCapWakesASenderWaitingOnTheRoot(t *testing.T) {
 }
 
 // The device's brake keeps its cap past the window: an iOS 32/32 device, its
-// window shortened, whose process's Go total the test sets. Past the window,
-// a Go total past the soft limit cuts the device's own root to its floor, and
-// a fall well under it grows the root back whole. Before, the cap lifted
-// with the window and the root kept its whole total.
+// window shortened, whose process's Go total the test sets, in the packet
+// tunnel's one-device process, whose 32-MiB Go soft limit the app handed the
+// sdk (SetMemoryLimit; the test records it without resizing the process).
+// Past the window, a Go total past the soft limit cuts the device's own root
+// to its floor, and a fall well under it grows the root back whole. Before,
+// the cap lifted with the window and the root kept its whole total.
 func TestDeviceLocalHeadroomCapStaysOnAfterTheStartupWindow(t *testing.T) {
 	const mib = memoryBrakeTestMib
+	previousAppMemoryLimit := appMemoryLimitByteCount.Swap(32 * mib)
+	t.Cleanup(func() { appMemoryLimitByteCount.Store(previousAppMemoryLimit) })
 	process := &memoryBrakeTestProcess{}
 	process.softLimitByteCount.Store(32 * mib)
 	process.goTotalByteCount.Store(16 * mib)
@@ -409,6 +426,7 @@ func TestMemoryBrakeHeadroomCapKeepsAWindowClientsDataAndWakesItsSends(t *testin
 		root := pair.memory.root
 		nominal := root.TotalByteCount()
 		brake, process, _ := memoryBrakeStartupTestBrake(root, settings)
+		memoryBrakeOwnsTheProcessMemoryLimit(brake, softLimit)
 		process.softLimitByteCount.Store(softLimit)
 		process.goTotalByteCount.Store(softLimit / 2)
 		memoryBrakeTestRun(t, brake)
@@ -501,6 +519,166 @@ func TestMemoryBrakeHeadroomCapKeepsAWindowClientsDataAndWakesItsSends(t *testin
 		}
 		if got := pair.deviceAckCount.Load() - deviceAcked; got != burstCount+waitingCount || pair.deviceAckErrorCount.Load() != 0 {
 			t.Fatalf("%d of %d sends were acknowledged, %d ended with an error", got, burstCount+waitingCount, pair.deviceAckErrorCount.Load())
+		}
+	})
+}
+
+// In the iOS packet tunnel's one-device process, whose 32-MiB soft limit is
+// the device's own, the brake after its startup window is the steady one with
+// the headroom cap beside it: it samples the host's footprint at 4 Hz and the
+// Go total with it, for the cap only; a Go total past the soft limit engages
+// nothing, but the cap keeps the root at its floor; and the footprint
+// thresholds are the iOS 42 and 38 MiB, a footprint at 42 halving the root.
+// In a process whose limit is not the device's the cap lifts with the window
+// (TestMemoryBrakeAfterItsStartupWindowIsTheSteadyBrake).
+func TestMemoryBrakeHeadroomCapStaysBesideTheSteadyBrakeAfterItsStartupWindow(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const mib = memoryBrakeTestMib
+		const rootByteCount = 8 * mib
+		root := connect.NewTransferMemoryBudget(rootByteCount)
+		settings := memoryBrakeTestIosSettings()
+		brake, process, source := memoryBrakeStartupTestBrake(root, settings)
+		memoryBrakeOwnsTheProcessMemoryLimit(brake, 32*mib)
+		process.softLimitByteCount.Store(32 * mib)
+		// 1 MiB of room below the line and its margin: the cap is the floor
+		process.goTotalByteCount.Store(29 * mib)
+		source.byteCount.Store(31 * mib)
+		memoryBrakeTestRun(t, brake)
+
+		time.Sleep(time.Second)
+		synctest.Wait()
+		floor := memoryBrakeShareByteCount(rootByteCount, settings.HeadroomRootFloorFraction)
+		if got := root.TotalByteCount(); got != floor {
+			t.Fatalf("in the window the root's total is %d, want its floor %d", got, floor)
+		}
+
+		time.Sleep(settings.StartupDuration)
+		synctest.Wait()
+		report := brake.report()
+		if report.Startup || report.HeadroomRootByteCount != floor || report.HeadroomMinRootByteCount != floor ||
+			root.TotalByteCount() != floor {
+			t.Fatalf("after the window the root is %d and the report %+v, want the cap at the floor %d", root.TotalByteCount(), report, floor)
+		}
+
+		process.goTotalByteCount.Store(40 * mib)
+		source.byteCount.Store(41 * mib)
+		processReads, footprintReads := process.readCount.Load(), source.readCount.Load()
+		time.Sleep(10 * time.Second)
+		synctest.Wait()
+		if got := source.readCount.Load() - footprintReads; got != 40 {
+			t.Fatalf("after the window the brake read the footprint %d times in 10 s, want 40 (4 Hz)", got)
+		}
+		if got := process.readCount.Load() - processReads; got != 40 {
+			t.Fatalf("after the window the brake read the Go total %d times in 10 s, want 40 (4 Hz, for the cap)", got)
+		}
+		if state, engageCount := brake.snapshot(); state != memoryBrakeReleased || engageCount != 0 || root.TotalByteCount() != floor {
+			t.Fatalf("a Go total past the soft limit after the window left the brake %s after %d engages, root %d, want released with the root at its cap %d",
+				state, engageCount, root.TotalByteCount(), floor)
+		}
+
+		source.byteCount.Store(42 * mib)
+		time.Sleep(settings.SampleInterval)
+		synctest.Wait()
+		if state, engageCount := brake.snapshot(); state != memoryBrakeEngaged || engageCount != 1 || root.TotalByteCount() != rootByteCount/2 {
+			t.Fatalf("a 42-MiB footprint after the window left the brake %s after %d engages, root %d", state, engageCount, root.TotalByteCount())
+		}
+		if report := brake.report(); report.EngageByteCount != 42*mib || report.ReleaseByteCount != 38*mib ||
+			report.Events[0].Startup {
+			t.Fatalf("after the window the brake reports %+v", report)
+		}
+	})
+}
+
+// A platform without a steady brake (every one but iOS), in a one-device
+// process whose 64-MiB soft limit the app handed the sdk, has the startup
+// window and, after it, the headroom cap. A brake the window engaged releases
+// after it, with the steady hysteresis, on samples no line holds. The cap
+// keeps the root at its floor while the Go total stays past the soft limit,
+// and grows it back whole when the Go total falls. The brake samples for the
+// cap at 4 Hz while the process's soft limit is the device's own; once the
+// limit is another, which the app did not hand the sdk, the cap lifts, the
+// brake's goroutine ends and reads nothing more, as in a process whose limit
+// was never the device's (TestMemoryBrakeWithoutASteadyBrakeReleasesAndEndsAfterItsStartupWindow).
+func TestMemoryBrakeHeadroomCapWithoutASteadyBrakeSamplesWhileTheProcessLimitIsTheDevicesOwn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const mib = memoryBrakeTestMib
+		const rootByteCount = 16 * mib
+		root := connect.NewTransferMemoryBudget(rootByteCount)
+		settings := defaultDeviceLocalSettingsWithMemoryTargetForPlatform(64*mib, "android").memoryBrake
+		if settings.enabled() || !settings.startupEnabled() || !settings.headroomEnabled() {
+			t.Fatalf("android's brake settings %+v, want the startup window and the headroom cap only", *settings)
+		}
+		brake := newMemoryBrake(settings, connect.NewNoopLogger(), root, nil)
+		process := &memoryBrakeTestProcess{}
+		brake.processMemory = process.read
+		memoryBrakeOwnsTheProcessMemoryLimit(brake, 64*mib)
+		process.softLimitByteCount.Store(64 * mib)
+		process.goTotalByteCount.Store(65 * mib)
+
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			brake.run(ctx)
+		}()
+		t.Cleanup(func() {
+			cancel()
+			<-done
+		})
+
+		time.Sleep(time.Second)
+		synctest.Wait()
+		engage, ok := memoryBrakeTestFirstEngage(t, brake)
+		if !ok || !engage.Startup || engage.FootprintByteCount != 65*mib || rootByteCount/2 < root.TotalByteCount() {
+			t.Fatalf("with no host footprint a Go total past the soft limit did not engage on it: %+v, root %d", engage, root.TotalByteCount())
+		}
+
+		// past the window, the release hold and the restore steps
+		time.Sleep(settings.StartupDuration + settings.ReleaseHold + time.Duration(settings.RestoreStepCount)*settings.RestoreStepInterval)
+		synctest.Wait()
+		floor := memoryBrakeShareByteCount(rootByteCount, settings.HeadroomRootFloorFraction)
+		if state, _ := brake.snapshot(); state != memoryBrakeReleased || root.TotalByteCount() != floor {
+			t.Fatalf("after the window the brake is %s with the root at %d, want released with the root at its cap %d", state, root.TotalByteCount(), floor)
+		}
+		reads := process.readCount.Load()
+		time.Sleep(10 * time.Second)
+		synctest.Wait()
+		if got := process.readCount.Load() - reads; got != 40 {
+			t.Fatalf("after the window the brake read the Go total %d times in 10 s, want 40 (4 Hz, for the cap)", got)
+		}
+
+		process.goTotalByteCount.Store(32 * mib)
+		time.Sleep(settings.SampleInterval)
+		synctest.Wait()
+		if got := root.TotalByteCount(); got != rootByteCount {
+			t.Fatalf("well under the soft limit the root's total is %d, want it whole at %d", got, rootByteCount)
+		}
+
+		// at the soft limit the cap holds the root at its floor again; then
+		// the process's soft limit is one the app did not hand the sdk: the
+		// cap lifts, and nothing is left to watch
+		process.goTotalByteCount.Store(64 * mib)
+		time.Sleep(settings.SampleInterval)
+		synctest.Wait()
+		if got := root.TotalByteCount(); got != floor {
+			t.Fatalf("at the soft limit again the root's total is %d, want its floor %d", got, floor)
+		}
+		process.softLimitByteCount.Store(96 * mib)
+		time.Sleep(2 * settings.SampleInterval)
+		synctest.Wait()
+		select {
+		case <-done:
+		default:
+			t.Fatal("the brake's goroutine did not end once its window was over, it had released and the process's soft limit was no longer the device's own")
+		}
+		if state, _ := brake.snapshot(); state != memoryBrakeReleased || root.TotalByteCount() != rootByteCount {
+			t.Fatalf("the ended brake is %s with the root at %d, want released and %d", state, root.TotalByteCount(), rootByteCount)
+		}
+		reads = process.readCount.Load()
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if got := process.readCount.Load(); got != reads {
+			t.Fatalf("the ended brake read the Go total %d more times", got-reads)
 		}
 	})
 }

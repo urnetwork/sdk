@@ -2,7 +2,8 @@ package sdk
 
 // The root's measured headroom cap: the transfer root sized to the room the
 // process has under its Go soft limit, in the startup window (owner
-// 2026-12-17) and after it (owner 2026-12-19, "measured cap always on").
+// 2026-12-17) and, in a process whose soft limit is the device's own, after
+// it (owner 2026-12-19, "measured cap always on", in one-device processes).
 //
 // The device's ledgers are sized from its memory target as if the target
 // were all the process had to hold, but the process's Go total also carries
@@ -20,9 +21,9 @@ package sdk
 // 32, and with the cap only in the window and the steady brake at a 42-MiB
 // footprint, the phones sat at 34-37 MiB for minutes.
 //
-// On each sample that reads the process's memory, in the window and after
-// it, the brake caps the root's admissible total at what the process has
-// room for:
+// On each sample that reads the process's memory, in the window and, where
+// the device owns its process's soft limit, after it, the brake caps the
+// root's admissible total at what the process has room for:
 //
 //	untracked = Go total - the device's ledgers' charged bytes
 //	cap = soft limit - margin - untracked - the other ledgers' charged bytes
@@ -58,6 +59,21 @@ package sdk
 // the window the brake samples every StartupSampleInterval (50 ms), after it
 // every SampleInterval (250 ms), with the steady brake's footprint read where
 // there is one. A process without a Go soft limit has no line and no cap.
+//
+// After the window the cap is the device's only where the process's soft
+// limit is: where the app handed the sdk the limit in force
+// (SetMemoryLimit, processMemoryLimitOwned), as the phone and desktop apps
+// do, and the process runs the one device under it. The difference is by who
+// owns the process's limit, not by platform: the Go total the cap measures is
+// the whole process's, so in a process of many devices (the hosted proxies,
+// thousands of low-memory devices under one limit that the host sets itself
+// and its processes sit at; a provider swarm) it is every device's at once,
+// and a process sitting at its limit would hold every device's root at its
+// floor, halving each one's downloads on long links, for as long as it sat
+// there, with each device's brake sampling at 4 Hz for good, about 8% of a
+// core for 2,000 devices. There each device caps its root in its window
+// only, and a brake with nothing else to watch ends after it, as before
+// (owner 2026-12-19).
 
 import (
 	"math"
@@ -98,9 +114,11 @@ func (self *memoryBrake) headroomRootByteCount(sample memoryBrakeSample) ByteCou
 	return min(nominal, max(floor, room))
 }
 
-// Moves the headroom's cap for one sample, in the startup window and after
-// it: to the sample's headroom, a fall at once and a rise HeadroomInterval
-// after the last change; off for a sample with no soft limit or no Go total.
+// Moves the headroom's cap for one sample, in the startup window and, where
+// the process's soft limit is the device's own, after it: to the sample's
+// headroom, a fall at once and a rise HeadroomInterval after the last change;
+// off for a sample with no soft limit or no Go total, and after the window in
+// a process whose limit is not the device's.
 // Returns whether this sample ended a window that cut the root or engaged the
 // brake, for its one log line. Runs on the brake's goroutine; apply sets the
 // root's total from the cap.
@@ -112,7 +130,8 @@ func (self *memoryBrake) applyHeadroom(now time.Time, sample memoryBrakeSample, 
 	}
 	nominal := self.rootByteCount
 	next := ByteCount(0)
-	if 0 < sample.softLimitByteCount && 0 <= sample.goTotalByteCount {
+	if 0 < sample.softLimitByteCount && 0 <= sample.goTotalByteCount &&
+		(startup || self.capsAfterStartup(sample.softLimitByteCount)) {
 		self.reportSoftLimitByteCount.Store(sample.softLimitByteCount)
 		next = self.headroomRootByteCount(sample)
 		if nominal <= next {

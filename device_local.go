@@ -2443,6 +2443,9 @@ func newDeviceLocalWithOverridesForPlatform(
 			}
 			return charged
 		}
+		// the cap stays on after the window where the process's limit is
+		// this device's own
+		memoryBrake.processMemoryLimitOwned = processMemoryLimitOwned
 		memoryBrake.testingSampled = settings.testingMemoryBrakeSampled
 		if settings.testingProcessMemory != nil {
 			memoryBrake.processMemory = settings.testingProcessMemory
