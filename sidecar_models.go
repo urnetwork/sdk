@@ -587,6 +587,13 @@ func (self *SidecarModels) SetSettings(changeJson string) error {
 		if err := decoder.Decode(change); err != nil {
 			return fmt.Errorf("%w: %w", errSidecarModelsRequest, err)
 		}
+		if mode := change.CacheLonger; mode != nil {
+			rest := *change
+			rest.CacheLonger = nil
+			if !rest.Empty() || *mode != sidecar.HarnessCacheLongerAuto && *mode != sidecar.HarnessCacheLongerOff {
+				return errSidecarModelsRequest
+			}
+		}
 		if change.Empty() {
 			return fmt.Errorf("%w: no change", errSidecarModelsRequest)
 		}
@@ -597,8 +604,15 @@ func (self *SidecarModels) SetSettings(changeJson string) error {
 		if remote != nil {
 			// the Confirm method, sent confirmed: the person changed it in the app's UI
 			params := &sidecarControlModelsSetParams{Network: sidecarSupportNetwork(remote), InferModelsChange: change}
-			if _, err := self.remoteJson(remote, sidecarControlMethodModelsSet, params, true); err != nil {
+			reply, err := self.remoteJson(remote, sidecarControlMethodModelsSet, params, true)
+			if err != nil {
 				return err
+			}
+			if mode := change.CacheLonger; mode != nil {
+				var after sidecar.InferModelsSettings
+				if json.Unmarshal([]byte(reply), &after) != nil || after.CacheLonger != *mode {
+					return fmt.Errorf("%w: the daemon did not confirm the cache setting", errSidecarModelsRequest)
+				}
 			}
 		} else if _, err := local.InferSetModels(self.ctx, change); err != nil {
 			return err
