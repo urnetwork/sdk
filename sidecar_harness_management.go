@@ -36,6 +36,7 @@ type sidecarManagedHarness struct {
 	agent    string
 	session  string
 	joined   bool
+	pack     bool
 	watching bool
 	life     context.Context
 	stop     context.CancelFunc
@@ -127,7 +128,7 @@ func (self *SidecarHarness) Harnesses(optionsJson string) (string, error) {
 // remote. A second host cannot shadow an existing assignment.
 func (self *SidecarHarness) bindManagedAgent(state *sidecarManagedHarnesses, view *sidecarManagedHarness, agent string) bool {
 	id, err := sidecar.ParseId(agent)
-	if err != nil || id == (sidecar.Id{}) || id.String() != agent || view.life.Err() != nil || view.joined && agent != view.agent {
+	if err != nil || id == (sidecar.Id{}) || id.String() != agent || view.life.Err() != nil || (view.joined || view.pack) && agent != view.agent {
 		return false
 	}
 	if self.harness != nil {
@@ -156,6 +157,28 @@ func (self *SidecarHarness) openManaged(harness, session string) (string, error)
 // A join can reuse only its own still-live restricted view. It must never
 // route a prompt through an earlier full attachment or management link.
 func (self *SidecarHarness) openManagedMode(harness, session string, joined bool) (string, error) {
+	return self.openManagedRoute(harness, session, joined, nil)
+}
+
+// The exact private installation, session and review open only the
+// verified existing agent. Never fall back to an unbound attachment.
+func (self *SidecarHarness) TalkPack(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		var request sidecar.ProgramImportTalk
+		if !sidecarManagedDecode(requestJson, &request) || request.Input == "" || request.Review == (sidecar.ProgramSha256{}) {
+			return "", errSidecarHarnessRequest
+		}
+		id, err := sidecar.ParseId(request.Session)
+		if err != nil || id == (sidecar.Id{}) || id.String() != request.Session {
+			return "", errSidecarHarnessRequest
+		}
+		return self.openManagedRoute("import:"+request.Input, request.Session, false, &request)
+	})
+}
+
+// The daemon resolves the actual target, including a possible suffix on
+// an installed enclave name. It never resolves a user-chosen host here.
+func (self *SidecarHarness) openManagedRoute(harness, session string, joined bool, pack *sidecar.ProgramImportTalk) (string, error) {
 	if harness == "" || joined && session == "" {
 		return "", errSidecarHarnessRequest
 	}
@@ -167,6 +190,9 @@ func (self *SidecarHarness) openManagedMode(harness, session string, joined bool
 	state.lock.Unlock()
 	// Separate the restricted listener and the full management route.
 	// Never replace either view under the other caller's controls.
+	if prior != nil && (prior.pack || pack != nil) {
+		return "", errSidecarHarnessAgent
+	}
 	if prior != nil && (prior.joined || joined) && (prior.joined != joined || prior.session != session || prior.life.Err() != nil) {
 		return "", errSidecarHarnessAgent
 	}
@@ -178,6 +204,10 @@ func (self *SidecarHarness) openManagedMode(harness, session string, joined bool
 			mode = "join"
 		}
 		body = map[string]string{"session": session}
+	}
+	if pack != nil {
+		mode = "talk_pack"
+		body = pack
 	}
 	if prior != nil && prior.session == session && prior.joined == joined && prior.life.Err() == nil {
 		reply, err := self.managedCall(prior.life, prior, mode, body)
@@ -196,7 +226,7 @@ func (self *SidecarHarness) openManagedMode(harness, session string, joined bool
 		return prior.agent, nil
 	}
 	life, stop := context.WithCancel(self.ctx())
-	view := &sidecarManagedHarness{name: harness, session: session, joined: joined, life: life, stop: stop}
+	view := &sidecarManagedHarness{name: harness, session: session, joined: joined, pack: pack != nil, life: life, stop: stop}
 	reply, err := self.managedCall(life, view, mode, body)
 	if err != nil {
 		stop()
@@ -211,6 +241,13 @@ func (self *SidecarHarness) openManagedMode(harness, session string, joined bool
 		stop()
 		return "", errSidecarHarnessRequest
 	}
+	if pack != nil {
+		if !strings.HasPrefix(reply.PackTarget, "enclave:") || len(reply.PackTarget) == len("enclave:") || strings.ContainsAny(reply.PackTarget, "/\\\r\n\x00") {
+			stop()
+			return "", errSidecarHarnessAgent
+		}
+		harness, view.name = reply.PackTarget, reply.PackTarget
+	}
 	keep := false
 	defer func() {
 		if !keep {
@@ -220,6 +257,15 @@ func (self *SidecarHarness) openManagedMode(harness, session string, joined bool
 	}()
 	if session != "" && (view.agent == "" || len(reply.Agents) != 1 || reply.Agents[0].Id.String() != view.agent || reply.Agents[0].Run.String() != session) {
 		return "", errSidecarHarnessAgent
+	}
+	if pack != nil {
+		if reply.Agents[0].Name != pack.Input || reply.Agents[0].Parent != nil || state.active(harness) != nil {
+			return "", errSidecarHarnessAgent
+		}
+		if _, err := self.managedCall(view.life, view, "watch", &sidecar.HarnessWatchOptions{Agents: []string{view.agent}, Level: "all"}); err != nil {
+			return "", err
+		}
+		view.watching = true
 	}
 	state.lock.Lock()
 	for _, row := range reply.Agents {
@@ -248,6 +294,9 @@ func (self *SidecarHarness) openManagedMode(harness, session string, joined bool
 		self.releaseManaged(state, prior)
 	}
 	self.managedStatus(view, "attached")
+	if pack != nil {
+		go self.watchManaged(state, view)
+	}
 	return view.agent, nil
 }
 

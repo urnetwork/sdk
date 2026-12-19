@@ -183,3 +183,25 @@ func (self *SidecarPrograms) remotePack(method string, request any, confirmed bo
 	}
 	return string(result), nil
 }
+
+// Confirm one action from the current private installation. Approval to
+// publish a pull request and the branch checks remain separate gates.
+func (self *SidecarPrograms) ControlPack(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &sidecar.ProgramPackControl{}
+		if !json.Valid([]byte(requestJson)) || sidecarComputeDecode(requestJson, request) != nil || request.Network != "" ||
+			request.Input == "" || request.Review == (sidecar.ProgramSha256{}) ||
+			request.Action != "stop" && request.Action != "retry" && request.Action != "pull" {
+			return "", errSidecarProgramsRequest
+		}
+		if local := self.args.local; local != nil {
+			settings, err := local.ProgramPacks()
+			if err != nil {
+				return "", err
+			}
+			return sidecarProgramsJson(settings.ControlPack(self.ctx(), request, true))
+		}
+		request.Network = sidecarSupportNetwork(self.args.remote)
+		return self.remotePack(sidecar.DaemonMethodPackControl, request, true)
+	})
+}

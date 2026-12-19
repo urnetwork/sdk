@@ -144,3 +144,30 @@ func TestProgramsPackPersonalRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A confirmed control uses the pairing and accepts no network from the caller.
+func TestProgramsPackControl(t *testing.T) {
+	daemon := newTestingListenersDaemon(nil)
+	programs := newSidecarPrograms(&sidecarComputeArgs{ctx: t.Context(), remote: daemon})
+	digest := sidecar.ProgramSha256{7}
+	calls := 0
+	daemon.handle = func(ctx context.Context, method string, params json.RawMessage, confirmed bool) (any, error) {
+		var request sidecar.ProgramPackControl
+		if method != sidecar.DaemonMethodPackControl || !confirmed || json.Unmarshal(params, &request) != nil ||
+			request.Network != daemon.network() || request.Input != "sample" || request.Review != digest || request.Action != "stop" {
+			t.Fatal("wrong confirmed import action")
+		}
+		calls++
+		return map[string]any{"phase": "stopped"}, nil
+	}
+	request := `{"input":"sample","action":"stop","review":"` + digest.String() + `"}`
+	for _, bad := range []string{strings.Replace(request, "stop", "start", 1), strings.Replace(request, "stop", "talk", 1),
+		strings.Replace(request, "sample", "sample\",\"network\":\"other", 1), strings.Replace(request, digest.String(), "wrong", 1)} {
+		if _, err := programs.ControlPack(bad); err == nil || calls != 0 {
+			t.Fatal("unreviewed action", err)
+		}
+	}
+	if _, err := programs.ControlPack(request); err != nil || calls != 1 {
+		t.Fatal(err, calls)
+	}
+}

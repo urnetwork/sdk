@@ -32,6 +32,16 @@ func (self *SidecarPrograms) templateRequest(requestJson string, install bool) (
 	if sidecarComputeDecode(requestJson, request) != nil || request.Template == "" || request.Network != "" || install && request.PreviewSha256 == "" {
 		return "", errSidecarProgramsRequest
 	}
+	if request.DraftChange {
+		if request.Template != "evals" || request.Update || request.ProgramId == nil || *request.ProgramId == (sidecar.Id{}) ||
+			request.EntryId == nil || *request.EntryId == (sidecar.Id{}) || request.Repository != "" || request.Trigger != "" ||
+			request.Zone != "" || request.ReviewerModel != "" || request.ReviewerQuote != "" ||
+			request.Pending != nil && (!install || *request.Pending == (sidecar.Id{})) {
+			return "", errSidecarProgramsRequest
+		}
+	} else if request.Pending != nil || request.ProgramId != nil {
+		return "", errSidecarProgramsRequest
+	}
 	if local := self.args.local; local != nil {
 		standing, err := local.ProgramStanding()
 		if err != nil {
@@ -50,10 +60,46 @@ func (self *SidecarPrograms) templateRequest(requestJson string, install bool) (
 	if install {
 		method = "program.template.install"
 	}
-	request.Network = sidecarSupportNetwork(remote)
+	network := sidecarSupportNetwork(remote)
+	request.Network = network
 	var result json.RawMessage
 	if err := remote.call(self.ctx(), method, request, install, &result); err != nil {
 		return "", err
 	}
+	if sidecarSupportNetwork(remote) != network || request.DraftChange && !templateSettingsResponse(request, install, result) {
+		return "", errSidecarProgramsRequest
+	}
 	return string(result), nil
+}
+
+// An older daemon cannot accept the predecessor on an ordinary install.
+// Refuse any response that lost that distinction, even on a stale link.
+func templateSettingsResponse(request *sidecar.ProgramTemplateRequest, install bool, raw json.RawMessage) bool {
+	if install {
+		result := &sidecar.ProgramTemplateResult{}
+		if json.Unmarshal(raw, result) != nil || !result.DraftChange || result.Program != *request.ProgramId ||
+			result.Schedule == (sidecar.Id{}) || result.Branch != "" || result.Draft || result.Parked || result.Findings != 0 {
+			return false
+		}
+		if result.Pending != "" {
+			id, err := sidecar.ParseId(result.Pending)
+			if err != nil || id == (sidecar.Id{}) || request.Pending != nil && id != *request.Pending {
+				return false
+			}
+		}
+		return true
+	}
+	result := &sidecar.ProgramTemplatePreview{}
+	if json.Unmarshal(raw, result) != nil || !result.DraftChange || result.Template != "evals" ||
+		result.ProgramId == nil || *result.ProgramId != *request.ProgramId ||
+		result.PreviousEntryId == nil || *result.PreviousEntryId != *request.EntryId ||
+		result.ScheduleId == nil || *result.ScheduleId == (sidecar.Id{}) || result.ScheduleEntryId == nil || *result.ScheduleEntryId == (sidecar.Id{}) ||
+		result.Prefix != "" || result.Proposal || result.PreviewSha256 == "" || result.PriorAction == "" ||
+		len(result.Files) != 0 || len(result.Changes) != 0 || len(result.Checks) != 0 || len(result.Reviewers) == 0 {
+		return false
+	}
+	if result.Drafts == nil {
+		return request.DraftModel == ""
+	}
+	return request.DraftModel != "" && request.DraftModel == result.Drafts.Model
 }

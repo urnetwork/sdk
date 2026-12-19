@@ -61,8 +61,9 @@ func (self *SidecarPrograms) importBackend() (*sidecar.ProgramImport, sidecarBac
 	return nil, nil, errSidecarProgramsNoCore
 }
 
-// Reviews the .agentx file at path, an absolute path to a regular file, for import: the sheet with its review id, JSON
-// (sidecar.ProgramImportReview). Nothing is written.
+// Reviews a regular .agentx file at an absolute path, returning sidecar.ProgramImportReview JSON.
+// A shared file_kind "import" returns a freshly checked reference and offer with no review id.
+// Show that review and use Get only after the person's separate confirmation. Ordinary sheets use Import.
 func (self *SidecarPrograms) ReviewImport(path string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		if path == "" {
