@@ -49,7 +49,8 @@ func Encode(pubkey [32]byte, prefix uint16) (string, error) {
 }
 
 // Decode parses an SS58 address, returning the 32-byte public key and the
-// network prefix type. The checksum is verified.
+// network prefix type. The checksum is verified, and only the address Encode
+// gives for that key and prefix is accepted, so addresses compare as text.
 func Decode(address string) (pubkey [32]byte, prefix uint16, err error) {
 	raw, err := base58Decode(address)
 	if err != nil {
@@ -129,8 +130,19 @@ func prefixFromBytes(prefixBytes []byte) (uint16, error) {
 		}
 		return uint16(prefixBytes[0]), nil
 	case 2:
+		// The lead byte of the two-byte form is 64..=127. Its top two bits are
+		// not part of the prefix, so any other lead byte would be a second
+		// spelling of the same prefix.
+		if prefixBytes[0] < 64 || 127 < prefixBytes[0] {
+			return 0, ErrInvalidPrefix
+		}
 		lower := uint16(prefixBytes[0]&0b0011_1111)<<2 | uint16(prefixBytes[1])>>6
 		upper := uint16(prefixBytes[1]&0b0011_1111) << 8
+		// A prefix below 64 is written in one byte. Substrate also reads it in
+		// two; refused here, so that an account has one address per network.
+		if lower|upper < 64 {
+			return 0, ErrInvalidPrefix
+		}
 		return lower | upper, nil
 	default:
 		return 0, ErrInvalidPrefix
