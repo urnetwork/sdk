@@ -63,6 +63,8 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /network/revoke-session":            apiRouteAccessNetwork,
 	"POST /network/revoke-other-sessions":     apiRouteAccessNetwork,
 	"GET /network/session-operations/([^/]+)": apiRouteAccessNetwork,
+	"POST /early-access/request":              apiRouteAccessNetwork,
+	"POST /early-access/leave":                apiRouteAccessNetwork,
 	"GET /sidecar/availability":               apiRouteAccessNetwork,
 	// account deletion and the sign-in method routes: network only on the
 	// server since decision 1, step 1 (AUTHZ-CLIENT.md, Transition). The sdk

@@ -1230,6 +1230,8 @@ func TestServerNetworkRoutesWithoutAnSdkCallCarryTheNetworkCredential(t *testing
 		"POST /oauth/device_consent",
 		"POST /oauth/device_approve",
 		"POST /compute/paygo",
+		"POST /early-access/request",
+		"POST /early-access/leave",
 		"POST /network/dns/connect",
 		"POST /network/dns/dmarc-manage",
 		"POST /network/dns/records",
