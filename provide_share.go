@@ -25,6 +25,7 @@ package sdk
 // when neither exists. A file that cannot be read keeps no limit and no data.
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"os"
@@ -46,6 +47,45 @@ func NewProvideShareLimits(maxBytesPerSecond int64, monthlyByteCount int64) *Pro
 	return &ProvideShareLimits{
 		MaxBytesPerSecond: maxBytesPerSecond,
 		MonthlyByteCount:  monthlyByteCount,
+	}
+}
+
+// A change of one of the limits, or of both: a nil one stays as it is.
+type provideShareLimitsChange struct {
+	maxBytesPerSecond *int64
+	monthlyByteCount  *int64
+}
+
+// The change that replaces both limits.
+func newProvideShareLimitsChange(limits *ProvideShareLimits) provideShareLimitsChange {
+	normal := normalProvideShareLimits(limits)
+	return provideShareLimitsChange{
+		maxBytesPerSecond: &normal.MaxBytesPerSecond,
+		monthlyByteCount:  &normal.MonthlyByteCount,
+	}
+}
+
+// Whether it replaces both limits, whatever they are.
+func (self provideShareLimitsChange) both() bool {
+	return self.maxBytesPerSecond != nil && self.monthlyByteCount != nil
+}
+
+// The limits with the change made, normalized.
+func (self provideShareLimitsChange) apply(limits ProvideShareLimits) ProvideShareLimits {
+	if self.maxBytesPerSecond != nil {
+		limits.MaxBytesPerSecond = *self.maxBytesPerSecond
+	}
+	if self.monthlyByteCount != nil {
+		limits.MonthlyByteCount = *self.monthlyByteCount
+	}
+	return normalProvideShareLimits(&limits)
+}
+
+// Both changes, next over this one.
+func (self provideShareLimitsChange) then(next provideShareLimitsChange) provideShareLimitsChange {
+	return provideShareLimitsChange{
+		maxBytesPerSecond: cmp.Or(next.maxBytesPerSecond, self.maxBytesPerSecond),
+		monthlyByteCount:  cmp.Or(next.monthlyByteCount, self.monthlyByteCount),
 	}
 }
 

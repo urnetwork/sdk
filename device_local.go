@@ -8926,11 +8926,15 @@ func (self *DeviceLocal) GetBlockActionOverrides() *BlockActionOverrideList {
 func (self *DeviceLocal) GetLocalOverrideAppIds() *OverrideLocalAppIds {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	return localOverrideAppIds(self.blockActionOverrides)
+}
 
+// The app include/exclude sets of `overrides` (GetLocalOverrideAppIds).
+func localOverrideAppIds(overrides []*BlockActionOverride) *OverrideLocalAppIds {
 	included := NewStringList()
 	excluded := NewStringList()
 	seen := map[string]bool{}
-	for _, override := range self.blockActionOverrides {
+	for _, override := range overrides {
 		if override.RouteOverride == nil || override.AppIds == nil {
 			continue
 		}

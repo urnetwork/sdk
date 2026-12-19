@@ -326,7 +326,13 @@ func TestDeviceRemotePostQuantumIdentity(t *testing.T) {
 	defer providerIdentityChangeListenerSub.Close()
 
 	// a destination change resets the established provider identity set and
-	// fires the change once so consumers observe the (empty) current set
+	// fires the change once so consumers observe the (empty) current set: a
+	// change to the remote, which here last knew a provider
+	func() {
+		deviceRemote.stateLock.Lock()
+		defer deviceRemote.stateLock.Unlock()
+		deviceRemote.lastProviderIdentities = []*ProviderIdentity{{ClientId: NewId(), PublicKey: localPublicKey}}
+	}()
 	deviceLocal.RemoveDestination()
 
 	// wait for event callbacks on goroutines to run

@@ -171,16 +171,18 @@ func (self *deviceLocalProvideShare) limits() ProvideShareLimits {
 	return self.meter.limits
 }
 
-// Puts limits in force at once: the sharing speed of every provider of the
-// device, and the budget, which pauses or resumes providing at the next step.
-// The limits are kept by the store, whose error is returned; they apply for
-// the session either way.
-func (self *deviceLocalProvideShare) setLimits(limits ProvideShareLimits) error {
+// Puts the limits in force with the change made, at once: the sharing speed of
+// every provider of the device, and the budget, which pauses or resumes
+// providing at the next step. Returns the limits then in force. They are kept
+// by the store, whose error is returned; they apply for the session either way.
+func (self *deviceLocalProvideShare) changeLimits(change provideShareLimitsChange) (ProvideShareLimits, error) {
 	self.limitsLock.Lock()
 	defer self.limitsLock.Unlock()
+	var limits ProvideShareLimits
 	changed := func() bool {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
+		limits = change.apply(self.meter.limits)
 		if self.meter.limits == limits {
 			return false
 		}
@@ -190,14 +192,14 @@ func (self *deviceLocalProvideShare) setLimits(limits ProvideShareLimits) error 
 		return true
 	}()
 	if !changed {
-		return nil
+		return limits, nil
 	}
 	self.limiter.SetByteRate(limits.MaxBytesPerSecond)
 	self.scheduleWake()
 	if self.store == nil {
-		return nil
+		return limits, nil
 	}
-	return self.store.saveLimits(limits)
+	return limits, self.store.saveLimits(limits)
 }
 
 // Adds data the device carried for others.
@@ -345,14 +347,32 @@ func (self *DeviceLocal) GetProvideShareLimits() *ProvideShareLimits {
 // no limit. A hosted device has no provider to limit, so the setter is
 // guarded there as SetProvideMode is.
 func (self *DeviceLocal) SetProvideShareLimits(limits *ProvideShareLimits) {
-	if self.hostedIncompatibleGuarded("SetProvideShareLimits") || self.provideShare == nil {
+	self.changeProvideShareLimits("SetProvideShareLimits", newProvideShareLimitsChange(limits))
+}
+
+// SetProvideShareLimits of the sharing speed alone: the budget stays.
+func (self *DeviceLocal) SetProvideShareMaxBytesPerSecond(maxBytesPerSecond int64) {
+	self.changeProvideShareLimits("SetProvideShareMaxBytesPerSecond", provideShareLimitsChange{
+		maxBytesPerSecond: &maxBytesPerSecond,
+	})
+}
+
+// SetProvideShareLimits of the monthly budget alone: the speed stays.
+func (self *DeviceLocal) SetProvideShareMonthlyByteCount(monthlyByteCount int64) {
+	self.changeProvideShareLimits("SetProvideShareMonthlyByteCount", provideShareLimitsChange{
+		monthlyByteCount: &monthlyByteCount,
+	})
+}
+
+func (self *DeviceLocal) changeProvideShareLimits(name string, change provideShareLimitsChange) {
+	if self.hostedIncompatibleGuarded(name) || self.provideShare == nil {
 		return
 	}
-	normal := normalProvideShareLimits(limits)
-	if err := self.provideShare.setLimits(normal); err != nil {
+	limits, err := self.provideShare.changeLimits(change)
+	if err != nil {
 		self.log.Infof("[device]provide share limits err = %s\n", err)
 	}
-	self.log.Infof("[device]provide share limits = %d B/s, %d B/month\n", normal.MaxBytesPerSecond, normal.MonthlyByteCount)
+	self.log.Infof("[device]provide share limits = %d B/s, %d B/month\n", limits.MaxBytesPerSecond, limits.MonthlyByteCount)
 }
 
 // This month's sharing against the owner's limits. Never nil; a device
