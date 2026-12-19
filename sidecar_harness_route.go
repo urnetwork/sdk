@@ -9,9 +9,9 @@ import (
 	"crypto/ed25519"
 
 	"github.com/urnetwork/connect"
+
 	"github.com/urnetwork/sidecar"
 	sidecardevice "github.com/urnetwork/sidecar/device"
-	"github.com/urnetwork/sidecar/harnesslink"
 	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
@@ -117,7 +117,14 @@ func readAppHarnessRole(ctx context.Context, device sidecarListenersDevice, netw
 	}
 	watch := func(changed, lost func()) func() { return watchAppHarness(device, changed, lost) }
 	if agents {
-		return harnesslink.PrivateRoute(route, target, current, watch)
+		link, err := route.PrivateLink(connect.Id(target))
+		if err != nil {
+			return nil, err
+		}
+		return &sidecar.AppSshRoute{
+			Agents: true, Sender: sidecar.Id(route.Sender), Address: route.Address,
+			Link: link, Current: current, Watch: watch,
+		}, nil
 	}
 	peer := route.Target
 	if route.Sender == (connect.Id{}) || route.Sender == peer.SidecarId ||
@@ -141,7 +148,7 @@ func readAppHarnessRole(ctx context.Context, device sidecarListenersDevice, netw
 // Only the app binding of the local enrolled sidecar originates SSH.
 // Paired desktops retain the daemon's native roster.
 func bindAppHarnessRoster(ctx context.Context, local *sidecar.Sidecar, device sidecarListenersDevice) func() {
-	links := &harnesslink.Links{Settings: sidecardevice.MobileBridgeSettings()}
+	links := &sidecar.AppOverlayLinks{Bridge: sidecardevice.MobileBridgeSettings()}
 	unbind, err := local.InstallAppSshRoster(ctx, links, func(network, target sidecar.Id, agents bool) (*sidecar.AppSshRoute, error) {
 		return readAppHarnessRole(ctx, device, network, target, agents)
 	}, func(changed func()) func() { return watchAppHarness(device, changed, changed) })

@@ -6,11 +6,11 @@ package sdk
 import (
 	"context"
 
-	"github.com/urnetwork/sdk/internal/modelexit"
 	"github.com/urnetwork/sidecar"
+	sidecardevice "github.com/urnetwork/sidecar/device"
 )
 
 // Bind lifetime to this instance of the app's core.
 func installSidecarModelExits(ctx context.Context, local *sidecar.Sidecar) error {
-	return modelexit.Install(ctx, local)
+	return sidecar.InstallAppModelExits(ctx, local, sidecardevice.MobileBridgeSettings())
 }
