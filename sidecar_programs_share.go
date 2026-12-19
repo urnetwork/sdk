@@ -9,9 +9,8 @@
 // acts with no approval since they narrow. They run over the local core's ProgramShares in process or, on the remote
 // backend, over ur daemon's program.share.review, program.share and program.unshare (the root's
 // program_share_daemon.go). Each is the person's act in the app's UI, sent confirmed as Stop and Favorite are. A
-// review asking for the history or a goal's piece is refused as not built (sidecar.ErrProgramExportHistoryUnbuilt,
-// sidecar.ErrProgramShareGoalUnbuilt); a spent or expired review is sidecar.ErrProgramShareReviewExpired. Errors keep
-// their codes. Safe for concurrent use.
+// derived program needs an accepted editor proposal. Selecting history and binary parts is separate from permission
+// to read history while editing. Errors keep their codes. Safe for concurrent use.
 
 package sdk
 
@@ -31,10 +30,13 @@ const (
 
 // program.share.review's params, as the daemon reads them.
 type sidecarControlProgramShareReviewParams struct {
-	Network string `json:"network,omitempty"`
-	Program string `json:"program"`
-	Goal    string `json:"goal,omitempty"`
-	History bool   `json:"history,omitempty"`
+	Network   string   `json:"network,omitempty"`
+	Program   string   `json:"program"`
+	Goal      string   `json:"goal,omitempty"`
+	History   bool     `json:"history,omitempty"`
+	Proposal  string   `json:"proposal,omitempty"`
+	Citations []string `json:"citations,omitempty"`
+	Binary    []string `json:"binary,omitempty"`
 }
 
 // program.share's params, as the daemon reads them.
@@ -53,10 +55,13 @@ type sidecarControlProgramUnshareParams struct {
 
 // ReviewShare's options.
 type sidecarProgramsShareOptions struct {
-	// A piece for this goal: refused as not built.
+	// Unreviewed goal text cannot grant permission to run the editor.
 	Goal string `json:"goal,omitempty"`
-	// The history with the share: refused as not built.
-	History bool `json:"history,omitempty"`
+	// History and binary parts require separate choices on the archive sheet.
+	History   bool     `json:"history,omitempty"`
+	Proposal  string   `json:"proposal,omitempty"`
+	Citations []string `json:"citations,omitempty"`
+	Binary    []string `json:"binary,omitempty"`
 }
 
 // The local core's shares, or the remote backend to call; one of them.
@@ -71,7 +76,7 @@ func (self *SidecarPrograms) shareBackend() (*sidecar.ProgramShares, sidecarBack
 	return nil, nil, errSidecarProgramsNoCore
 }
 
-// Reviews the program's share, options JSON ({"goal": text, "history": bool}, "" for none): the sheet with its review
+// Reviews the program's share, options JSON (proposal, history, citations and binary, "" for none): the sheet with its review
 // id, JSON (sidecar.ProgramShareReview). Nothing is written.
 func (self *SidecarPrograms) ReviewShare(programId string, optionsJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
@@ -80,7 +85,8 @@ func (self *SidecarPrograms) ReviewShare(programId string, optionsJson string) (
 			return "", err
 		}
 		options := &sidecarProgramsShareOptions{}
-		if err := sidecarComputeDecode(optionsJson, options); err != nil {
+		if !validProgramOptions(optionsJson, options) ||
+			!validProgramHistory(options.History, options.Proposal, options.Citations, options.Binary) {
 			return "", errSidecarProgramsRequest
 		}
 		shares, remote, err := self.shareBackend()
@@ -90,14 +96,14 @@ func (self *SidecarPrograms) ReviewShare(programId string, optionsJson string) (
 		if remote != nil {
 			var result json.RawMessage
 			params := &sidecarControlProgramShareReviewParams{Network: sidecarSupportNetwork(remote), Program: id.String(),
-				Goal: options.Goal, History: options.History}
+				Goal: options.Goal, History: options.History, Proposal: options.Proposal, Citations: options.Citations, Binary: options.Binary}
 			if err := remote.call(self.ctx(), sidecarControlMethodProgramShareReview, params, true, &result); err != nil {
 				return "", err
 			}
 			return string(result), nil
 		}
 		return sidecarProgramsJson(shares.Review(self.ctx(), &sidecar.ProgramShareArgs{ProgramId: id, Goal: options.Goal,
-			History: options.History}, true))
+			History: options.History, Proposal: options.Proposal, Citations: options.Citations, Binary: options.Binary}, true))
 	})
 }
 
