@@ -498,23 +498,31 @@ func TestDeviceRemoteTellsProviderIdentitiesOnlyWhenTheyChange(t *testing.T) {
 }
 
 // A change whose tell ended with its connection is told by the next
-// connection's report of the same providers: the app is not left with the old
-// ones because the remote already knew.
-func TestDeviceRemoteTellsProviderIdentitiesWhoseTellItsConnectionDropped(t *testing.T) {
-	answer := stormTestProviderIdentities(3)(0)
-	backend := &stormTestDeviceRpc{providerIdentities: func(int) []*ProviderIdentityRpc { return answer }}
+// connection's report of the same providers or peers: the app is not left with
+// the old ones because the remote already knew.
+func TestDeviceRemoteTellsAChangeWhoseTellItsConnectionDropped(t *testing.T) {
+	identities := stormTestProviderIdentities(3)(0)
+	peers := &NetworkPeersRpc{Connected: []*NetworkPeerRpc{{ClientId: connect.NewId()}}}
+	backend := &stormTestDeviceRpc{
+		providerIdentities: func(int) []*ProviderIdentityRpc { return identities },
+		networkPeers:       func(int) *NetworkPeersRpc { return peers },
+	}
 	runStormTest(t, backend, func(t *testing.T, remote *DeviceRemote) {
-		tells := 0
-		sub := remote.AddProviderIdentityChangeListener(stormTestListener(func() { tells += 1 }))
-		defer sub.Close()
+		identityTells := 0
+		identitySub := remote.AddProviderIdentityChangeListener(stormTestListener(func() { identityTells += 1 }))
+		defer identitySub.Close()
+		peerTells := 0
+		peerSub := remote.AddNetworkPeersChangeListener(stormTestListener(func() { peerTells += 1 }))
+		defer peerSub.Close()
 
-		// the connection ends between the read and its tell
+		// the connection ends between the reads and their tells
 		remote.reports.Close()
 		<-remote.reports.done
 		remote.GetProviderIdentities()
+		remote.GetNetworkPeers()
 		synctest.Wait()
-		if tells != 0 {
-			t.Fatal("the tell was not dropped: the test tells nothing")
+		if identityTells != 0 || peerTells != 0 {
+			t.Fatal("the tells were not dropped: the test tells nothing")
 		}
 
 		reports := newDeviceRemoteRpc(remote.ctx, remote)
@@ -522,13 +530,19 @@ func TestDeviceRemoteTellsProviderIdentitiesWhoseTellItsConnectionDropped(t *tes
 		remote.reports = reports
 		remote.stateLock.Unlock()
 		for range 2 {
-			if err := reports.ProviderIdentitiesChanged(&DeviceProviderIdentities{ProviderIdentities: answer}, nil); err != nil {
+			if err := reports.ProviderIdentitiesChanged(&DeviceProviderIdentities{ProviderIdentities: identities}, nil); err != nil {
+				t.Fatal(err)
+			}
+			if err := reports.NetworkPeersChanged(&DeviceRemoteNetworkPeers{NetworkPeers: peers}, nil); err != nil {
 				t.Fatal(err)
 			}
 		}
 		synctest.Wait()
-		if tells != 1 {
-			t.Errorf("the listener was told %d times of the providers after its first tell was dropped, want 1", tells)
+		if identityTells != 1 {
+			t.Errorf("the listener was told %d times of the providers after its first tell was dropped, want 1", identityTells)
+		}
+		if peerTells != 1 {
+			t.Errorf("the listener was told %d times of the peers after its first tell was dropped, want 1", peerTells)
 		}
 	})
 }
@@ -554,33 +568,47 @@ func TestDeviceRemoteTellsNetworkPeersOnlyWhenTheyChange(t *testing.T) {
 		{name: "one more disconnected", tells: 1, next: &NetworkPeersRpc{Connected: []*NetworkPeerRpc{first, second}, DisconnectedCount: 2}},
 		{name: "no provider", tells: 1, next: nil},
 	}
-	for _, c := range cases {
-		answer := known
-		backend := &stormTestDeviceRpc{networkPeers: func(int) *NetworkPeersRpc { return answer }}
-		runStormTest(t, backend, func(t *testing.T, remote *DeviceRemote) {
-			tells := 0
-			sub := remote.AddNetworkPeersChangeListener(stormTestListener(func() {
-				tells += 1
+	for _, reported := range []bool{false, true} {
+		for _, c := range cases {
+			name := "read: " + c.name
+			if reported {
+				name = "report: " + c.name
+			}
+			answer := known
+			backend := &stormTestDeviceRpc{networkPeers: func(int) *NetworkPeersRpc { return answer }}
+			runStormTest(t, backend, func(t *testing.T, remote *DeviceRemote) {
+				tells := 0
+				sub := remote.AddNetworkPeersChangeListener(stormTestListener(func() {
+					tells += 1
+					remote.GetNetworkPeers()
+				}))
+				defer sub.Close()
 				remote.GetNetworkPeers()
-			}))
-			defer sub.Close()
-			remote.GetNetworkPeers()
-			time.Sleep(2 * stormTestChangedInterval)
-			synctest.Wait()
-			tells = 0
-			calls := backend.callCount("GetNetworkPeers")
+				time.Sleep(2 * stormTestChangedInterval)
+				synctest.Wait()
+				tells = 0
+				calls := backend.callCount("GetNetworkPeers")
 
-			answer = c.next
-			remote.GetNetworkPeers()
-			time.Sleep(2 * stormTestChangedInterval)
-			synctest.Wait()
-			if tells != c.tells {
-				t.Errorf("%s: the listener was told %d times, want %d", c.name, tells, c.tells)
-			}
-			if count := backend.callCount("GetNetworkPeers") - calls; count != 1+c.tells {
-				t.Errorf("%s: %d requests followed, want %d", c.name, count, 1+c.tells)
-			}
-		})
+				answer = c.next
+				wantCalls := c.tells
+				if reported {
+					if err := remote.reports.NetworkPeersChanged(&DeviceRemoteNetworkPeers{NetworkPeers: c.next}, nil); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					remote.GetNetworkPeers()
+					wantCalls += 1
+				}
+				time.Sleep(2 * stormTestChangedInterval)
+				synctest.Wait()
+				if tells != c.tells {
+					t.Errorf("%s: the listener was told %d times, want %d", name, tells, c.tells)
+				}
+				if count := backend.callCount("GetNetworkPeers") - calls; count != wantCalls {
+					t.Errorf("%s: %d requests followed, want %d", name, count, wantCalls)
+				}
+			})
+		}
 	}
 }
 

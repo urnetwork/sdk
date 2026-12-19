@@ -589,6 +589,8 @@ type DeviceRemote struct {
 	// down instead of flipping to unsupported and disappearing (N2)
 	lastExtenderProvideStatus *ExtenderProvideStatus
 	lastNetworkPeers          *NetworkPeers
+	// as providerIdentitiesUntold, of lastNetworkPeers
+	networkPeersUntold bool
 
 	// the last client limit status the local device answered or pushed, so
 	// a status read while the rpc is down still says when the device retries
@@ -5508,13 +5510,15 @@ func (self *DeviceRemote) dnsResolverSettingsChangedWithLock(
 	return deviceRemoteAfter(save, tell)
 }
 
+// The device's report of its network peers (reverse rpc), as of its provider
+// identities: the listeners are told only a change.
 func (self *DeviceRemote) networkPeersChanged(networkPeers *NetworkPeers) {
 	listenerList := func() []NetworkPeersChangeListener {
 		defer self.lockCommand()()
-		reported := newNetworkPeersRpc(networkPeers).toNetworkPeers()
-		if !networkPeersEqual(self.lastNetworkPeers, reported) {
-			self.lastNetworkPeers = reported
+		if !self.learnNetworkPeersWithLock(newNetworkPeersRpc(networkPeers).toNetworkPeers()) {
+			return nil
 		}
+		self.networkPeersUntold = false
 		return listenerList(self.networkPeersChangeListeners)
 	}()
 	for _, networkPeersChangeListener := range listenerList {
@@ -7165,15 +7169,16 @@ func (self *DeviceRemote) GetNetworkPeers() *NetworkPeers {
 			if peers == nil {
 				return nil
 			}
-			networkPeers := peers.NetworkPeers.toNetworkPeers()
-			if networkPeersEqual(self.lastNetworkPeers, networkPeers) {
+			if !self.learnNetworkPeersWithLock(peers.NetworkPeers.toNetworkPeers()) {
 				return nil
 			}
-			self.lastNetworkPeers = networkPeers
 			return deviceRemoteTellWithLock(
 				self,
 				self.networkPeersChangeListeners,
-				self.networkPeersWithLock,
+				func() *NetworkPeers {
+					self.networkPeersUntold = false
+					return self.networkPeersWithLock()
+				},
 				NetworkPeersChangeListener.NetworkPeersChanged,
 			)
 		},

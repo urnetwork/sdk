@@ -145,3 +145,13 @@ func (self *DeviceRemote) learnProviderIdentitiesWithLock(providerIdentities []*
 	}
 	return self.providerIdentitiesUntold
 }
+
+// learnProviderIdentitiesWithLock for the network peers, which become the
+// remote's own. Must be called with stateLock.
+func (self *DeviceRemote) learnNetworkPeersWithLock(networkPeers *NetworkPeers) bool {
+	if !networkPeersEqual(self.lastNetworkPeers, networkPeers) {
+		self.lastNetworkPeers = networkPeers
+		self.networkPeersUntold = 0 < len(self.networkPeersChangeListeners)
+	}
+	return self.networkPeersUntold
+}
