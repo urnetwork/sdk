@@ -41104,6 +41104,7 @@ public:
 	void setParallelDefaults(const std::string& vault, const std::string& before_json, const std::string& next_json, bool confirmed) const;
 	void setReviewer(const std::string& agent, const std::string& program, const std::string& model, const std::string& quote, bool confirmed) const;
 	void steer(const std::string& agent_id, const std::string& text) const;
+	std::string talkPack(const std::string& request_json) const;
 	void unmanage(const std::string& harness) const;
 	void watch(const std::string& harness, const std::string& options_json) const;
 	SidecarHarnessWork work(const std::string& agent_id, const std::string& run_id) const;
@@ -41379,20 +41380,31 @@ public:
 	SidecarPrograms() = default;
 	explicit SidecarPrograms(uint64_t h) : detail::Handle(h) {}
 	Sub addListener(SidecarProgramsListener listener) const;
+	std::string controlPack(const std::string& request_json) const;
 	std::string decideExport(const std::string& proposal, const std::string& decision, const std::string& instructions_json) const;
 	std::string decideExportWithPlans(const std::string& proposal, const std::string& plan_models_json) const;
+	std::string detect(const std::string& request_json) const;
 	std::string export_(const std::string& review_id, const std::string& path) const;
 	void favorite(const std::string& program_id, bool on) const;
+	std::string featured(const std::string& category) const;
+	std::string get(const std::string& request_json) const;
 	std::string import(const std::string& review_id, const std::string& choices_json) const;
 	std::string install(const std::string& request_json) const;
+	std::string installedPacks(const std::string& name) const;
 	std::string items(const std::string& program_id, const std::string& query_json) const;
+	void keepPack(const std::string& request_json) const;
 	std::string list(const std::string& filter_json) const;
+	std::string packWarning(const std::string& name) const;
 	std::string preview(const std::string& request_json) const;
 	std::string proposeExport(const std::string& program_id, const std::string& options_json) const;
 	std::string refine(const std::string& program_id, bool on, const std::string& model, const std::string& review) const;
+	void remove(const std::string& request_json) const;
+	void resumeTemplateCheck(const std::string& request_json) const;
 	std::string reviewEditor(const std::string& program_id, const std::string& options_json) const;
 	std::string reviewExport(const std::string& program_id, const std::string& options_json) const;
 	std::string reviewImport(const std::string& path) const;
+	std::string reviewPackRemoval(const std::string& name) const;
+	std::string reviewPackUpdate(const std::string& request_json) const;
 	std::string reviewSchedule(const std::string& program_id, const std::string& schedule_json) const;
 	std::string reviewShare(const std::string& program_id, const std::string& options_json) const;
 	std::string reviewTrust(const std::string& program_id) const;
@@ -41406,12 +41418,16 @@ public:
 	std::string status(const std::string& program_id) const;
 	void stop(const std::string& program_id) const;
 	Sub subscribe(const std::string& program_id, SidecarProgramStatusListener listener) const;
+	std::string templateChecks(const std::string& program_id) const;
+	void templateFinding(const std::string& request_json) const;
+	std::string templateReport(const std::string& program_id) const;
 	std::string templates() const;
 	void trust(const std::string& program_id) const;
 	void trustVersion(const std::string& program_id, const std::string& version) const;
 	void unschedule(const std::string& program_id) const;
 	void unshare(const std::string& share_id) const;
 	void unshareAll(const std::string& program_id) const;
+	std::string update(const std::string& request_json) const;
 };
 
 class SidecarRedactions final : public detail::Handle {
@@ -64083,6 +64099,14 @@ inline void SidecarHarness::steer(const std::string& agent_id, const std::string
 		throw Error("urnet: urnet_sidecar_harness_steer failed");
 	}
 }
+inline std::string SidecarHarness::talkPack(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_talk_pack(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline void SidecarHarness::unmanage(const std::string& harness) const {
 	urnet_sidecar_harness_unmanage(handle(), harness.c_str());
 }
@@ -65341,6 +65365,14 @@ inline Sub SidecarPrograms::addListener(SidecarProgramsListener listener) const 
 	}
 	return r;
 }
+inline std::string SidecarPrograms::controlPack(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_control_pack(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarPrograms::decideExport(const std::string& proposal, const std::string& decision, const std::string& instructions_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_programs_decide_export(handle(), proposal.c_str(), decision.c_str(), instructions_json.c_str(), &err_c);
@@ -65352,6 +65384,14 @@ inline std::string SidecarPrograms::decideExport(const std::string& proposal, co
 inline std::string SidecarPrograms::decideExportWithPlans(const std::string& proposal, const std::string& plan_models_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_programs_decide_export_with_plans(handle(), proposal.c_str(), plan_models_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarPrograms::detect(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_detect(handle(), request_json.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -65375,6 +65415,22 @@ inline void SidecarPrograms::favorite(const std::string& program_id, bool on) co
 		throw Error("urnet: urnet_sidecar_programs_favorite failed");
 	}
 }
+inline std::string SidecarPrograms::featured(const std::string& category) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_featured(handle(), category.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarPrograms::get(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_get(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarPrograms::import(const std::string& review_id, const std::string& choices_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_programs_import(handle(), review_id.c_str(), choices_json.c_str(), &err_c);
@@ -65391,6 +65447,14 @@ inline std::string SidecarPrograms::install(const std::string& request_json) con
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarPrograms::installedPacks(const std::string& name) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_installed_packs(handle(), name.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarPrograms::items(const std::string& program_id, const std::string& query_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_programs_items(handle(), program_id.c_str(), query_json.c_str(), &err_c);
@@ -65399,9 +65463,27 @@ inline std::string SidecarPrograms::items(const std::string& program_id, const s
 	}
 	return detail::takeString(r_c);
 }
+inline void SidecarPrograms::keepPack(const std::string& request_json) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_programs_keep_pack(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_programs_keep_pack failed");
+	}
+}
 inline std::string SidecarPrograms::list(const std::string& filter_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_programs_list(handle(), filter_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarPrograms::packWarning(const std::string& name) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_pack_warning(handle(), name.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -65431,6 +65513,26 @@ inline std::string SidecarPrograms::refine(const std::string& program_id, bool o
 	}
 	return detail::takeString(r_c);
 }
+inline void SidecarPrograms::remove(const std::string& request_json) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_programs_remove(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_programs_remove failed");
+	}
+}
+inline void SidecarPrograms::resumeTemplateCheck(const std::string& request_json) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_programs_resume_template_check(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_programs_resume_template_check failed");
+	}
+}
 inline std::string SidecarPrograms::reviewEditor(const std::string& program_id, const std::string& options_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_programs_review_editor(handle(), program_id.c_str(), options_json.c_str(), &err_c);
@@ -65450,6 +65552,22 @@ inline std::string SidecarPrograms::reviewExport(const std::string& program_id, 
 inline std::string SidecarPrograms::reviewImport(const std::string& path) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_programs_review_import(handle(), path.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarPrograms::reviewPackRemoval(const std::string& name) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_review_pack_removal(handle(), name.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarPrograms::reviewPackUpdate(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_review_pack_update(handle(), request_json.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -65572,6 +65690,32 @@ inline Sub SidecarPrograms::subscribe(const std::string& program_id, SidecarProg
 	}
 	return r;
 }
+inline std::string SidecarPrograms::templateChecks(const std::string& program_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_template_checks(handle(), program_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline void SidecarPrograms::templateFinding(const std::string& request_json) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_programs_template_finding(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_programs_template_finding failed");
+	}
+}
+inline std::string SidecarPrograms::templateReport(const std::string& program_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_template_report(handle(), program_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarPrograms::templates() const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_programs_templates(handle(), &err_c);
@@ -65629,6 +65773,14 @@ inline void SidecarPrograms::unshareAll(const std::string& program_id) const {
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_programs_unshare_all failed");
 	}
+}
+inline std::string SidecarPrograms::update(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_update(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
 }
 inline std::string SidecarRedactions::decide(const std::string& decisions_json) const {
 	char* err_c = nullptr;
