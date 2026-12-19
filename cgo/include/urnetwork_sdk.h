@@ -4056,9 +4056,12 @@ void urnet_sidecar_cloud_setup_clouds(uint64_t self, urnet_sidecar_bytes_cb call
 void urnet_sidecar_cloud_setup_create(uint64_t self, const char* plan_id, urnet_sidecar_cloud_cb listener_cloud_progress, void* listener_user_data);
 void urnet_sidecar_cloud_setup_delete(uint64_t self, const char* resource_id, bool with_store, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_cloud_setup_plan(uint64_t self, const char* spec_json, urnet_sidecar_cloud_plan_cb callback_result, void* callback_user_data);
+void urnet_sidecar_cloud_setup_projects(uint64_t self, urnet_sidecar_bytes_cb callback_result, void* callback_user_data);
 void urnet_sidecar_cloud_setup_resize(uint64_t self, const char* resource_id, const char* size, int64_t disk_byte_count, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_cloud_setup_resource(uint64_t self, const char* resource_id, urnet_sidecar_cloud_resource_cb callback_result, void* callback_user_data);
+void urnet_sidecar_cloud_setup_resume(uint64_t self, const char* resource_id, urnet_sidecar_cloud_cb listener_cloud_progress, void* listener_user_data);
 void urnet_sidecar_cloud_setup_sign_in(uint64_t self, const char* cloud, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+void urnet_sidecar_cloud_setup_sign_in_project(uint64_t self, const char* sign_in_id, const char* project, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_cloud_setup_sign_in_to(uint64_t self, const char* resource_id, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_cloud_setup_start(uint64_t self, const char* resource_id, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_cloud_setup_status(uint64_t self, urnet_sidecar_cloud_resource_list_cb callback_result, void* callback_user_data);

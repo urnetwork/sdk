@@ -2048,9 +2048,12 @@ module URnetwork
       attach_function :urnet_sidecar_cloud_setup_create, [:uint64, :string, :urnet_sidecar_cloud_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_cloud_setup_delete, [:uint64, :string, :bool, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_cloud_setup_plan, [:uint64, :string, :urnet_sidecar_cloud_plan_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_cloud_setup_projects, [:uint64, :urnet_sidecar_bytes_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_cloud_setup_resize, [:uint64, :string, :string, :int64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_cloud_setup_resource, [:uint64, :string, :urnet_sidecar_cloud_resource_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_cloud_setup_resume, [:uint64, :string, :urnet_sidecar_cloud_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_cloud_setup_sign_in, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_cloud_setup_sign_in_project, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_cloud_setup_sign_in_to, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_cloud_setup_start, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_cloud_setup_status, [:uint64, :urnet_sidecar_cloud_resource_list_cb, :pointer], :void, blocking: true

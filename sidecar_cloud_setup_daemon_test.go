@@ -30,6 +30,8 @@ func TestCloudSetupControlWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodCloudClouds:      sidecar.DaemonMethodCloudClouds,
 		sidecarControlMethodCloudPlan:        sidecar.DaemonMethodCloudPlan,
 		sidecarControlMethodCloudStatus:      sidecar.DaemonMethodCloudStatus,
+		sidecarControlMethodCloudStacks:      sidecar.DaemonMethodCloudStacks,
+		sidecarControlMethodCloudProjects:    sidecar.DaemonMethodCloudProjects,
 		sidecarControlMethodCloudSignInBegin: sidecar.DaemonMethodCloudSignInBegin,
 		sidecarControlMethodCloudSignInEnd:   sidecar.DaemonMethodCloudSignInEnd,
 		sidecarControlMethodCloudCreate:      sidecar.DaemonMethodCloudCreate,
@@ -91,6 +93,16 @@ func TestCloudSetupControlWireMatchesTheDaemon(t *testing.T) {
 		Plan: sidecar.CloudPlanArgs{Cloud: "gcp"}, Services: []string{"mail"}, Store: true}}, create)
 	if create.StackId == nil || *create.StackId != stackId || !create.Store || create.Plan.Cloud != "gcp" {
 		t.Errorf("create's params read %+v", create)
+	}
+	fresh := &sidecar.DaemonCloudCreateParams{}
+	strict("new stack", &sidecarControlCloudCreateParams{Network: "n", CloudCreateParams: sidecar.CloudCreateParams{NewStackId: &stackId}}, fresh)
+	if fresh.NewStackId == nil || *fresh.NewStackId != stackId || fresh.StackId != nil {
+		t.Errorf("new stack's params read %+v", fresh)
+	}
+	projects := &sidecar.DaemonCloudProjectsParams{}
+	strict("projects", &sidecarControlCloudProjectsParams{Network: "n", SignInId: stackId, RedirectUrl: "redirect"}, projects)
+	if projects.SignInId != stackId || projects.RedirectUrl != "redirect" {
+		t.Errorf("projects' params read %+v", projects)
 	}
 	resize := &sidecar.DaemonCloudResizeParams{}
 	strict("resize", &sidecarControlCloudResizeParams{Network: "n", StackId: stackId, Shape: "cpu-4", DataDiskGiB: 30}, resize)
@@ -155,6 +167,8 @@ type testCloudVm struct {
 // for a new stack, newStackId. It keeps the accounts each call carried, never an identifier.
 type testCloudSignInAdapter struct {
 	credentials *sidecar.CloudCredentialStore
+	keyring     *sidecar.CloudKeyring
+	sidecarId   sidecar.Id
 	newStackId  sidecar.Id
 
 	stateLock sync.Mutex
@@ -169,8 +183,11 @@ const (
 	testCloudCanary       = "synthetic-workload-pool-canary"
 )
 
-func newTestCloudSignInAdapter(credentials *sidecar.CloudCredentialStore) *testCloudSignInAdapter {
-	return &testCloudSignInAdapter{credentials: credentials, newStackId: sidecar.NewId(), vms: map[sidecar.Id]*testCloudVm{}}
+func newTestCloudSignInAdapter(credentials *sidecar.CloudCredentialStore, keyring *sidecar.CloudKeyring, sidecarId sidecar.Id) *testCloudSignInAdapter {
+	return &testCloudSignInAdapter{
+		credentials: credentials, keyring: keyring, sidecarId: sidecarId,
+		newStackId: sidecar.NewId(), vms: map[sidecar.Id]*testCloudVm{},
+	}
 }
 
 // The stack's vm under the device's credential, the call kept. The caller holds stateLock.
@@ -298,16 +315,80 @@ func (self *testCloudSignInAdapter) BeginSignIn(ctx context.Context, args *sidec
 	return &sidecar.CloudSignInStart{Url: "https://signin.sdktest.example/start"}, nil
 }
 
+// The Google redirect is spent at listing. The project choice needs no second redirect or kept credential.
+func (self *testCloudSignInAdapter) SignInProjects(ctx context.Context, start *sidecar.CloudSignInStart, redirectUrl string) ([]*sidecar.CloudProject, error) {
+	if redirectUrl != testCloudSignInAnswer {
+		return nil, &sidecar.CloudError{Code: sidecar.CloudCodeSignIn, Reason: "the sign-in has no redirect"}
+	}
+	enabled := true
+	return []*sidecar.CloudProject{{Id: testCloudAccount, BillingEnabled: &enabled}}, nil
+}
+
 func (self *testCloudSignInAdapter) EndSignIn(ctx context.Context, start *sidecar.CloudSignInStart, answer string) (*sidecar.CloudCredential, error) {
+	choice := map[string]string{}
+	if json.Unmarshal([]byte(answer), &choice) == nil && choice["project"] == testCloudAccount && choice["redirect_url"] == "" {
+		return &sidecar.CloudCredential{Cloud: sidecar.CloudGcp, Account: testCloudAccount}, nil
+	}
+	if start.StackId() != (sidecar.Id{}) {
+		if len(choice) != 2 || choice["project"] != "" {
+			return nil, &sidecar.CloudError{Code: sidecar.CloudCodeSignIn, Reason: "another project"}
+		}
+		answer = choice["redirect_url"]
+	}
 	if answer != testCloudSignInAnswer {
 		return nil, &sidecar.CloudError{Code: sidecar.CloudCodeSignIn, Reason: "the page handed back something else"}
 	}
 	stackId := start.StackId()
 	if stackId == (sidecar.Id{}) {
 		stackId = self.newStackId
+	} else {
+		// Existing-stack sign-in adds this device's own certificate, just as the Google adapter does.
+		if _, err := self.keyring.Identity(stackId, self.sidecarId, true); err != nil {
+			return nil, err
+		}
 	}
 	return &sidecar.CloudCredential{Cloud: sidecar.CloudGcp, StackId: stackId, Account: testCloudAccount, Region: "us-central1",
 		Identifiers: map[string]string{"pool": testCloudCanary, "service_account": testCloudCanary + "-sa"}}, nil
+}
+
+// A project choice and expiry go through both real backends. Before the VM exists neither stores a credential.
+func TestSidecarCloudProjectSignInOnBothBackends(t *testing.T) {
+	world := newTestCloudDaemonWorld(t)
+	for _, setup := range []*SidecarCloudSetup{world.local.CloudSetup(), world.remote.CloudSetup()} {
+		projectList := func() *sidecarCloudProjects {
+			t.Helper()
+			callback, answer := testCloudCallback[*SidecarBytes](t)
+			setup.Projects(callback)
+			result, err := answer()
+			if err != nil || result == nil || !result.Ok {
+				t.Fatalf("Projects: %+v, %v", result, err)
+			}
+			list := &sidecarCloudProjects{}
+			if err := json.Unmarshal(result.Data, list); err != nil || len(list.Projects) != 1 ||
+				list.Projects[0].Id != testCloudAccount || list.Projects[0].BillingEnabled == nil || !*list.Projects[0].BillingEnabled ||
+				bytes.Contains(result.Data, []byte(testCloudCanary)) || bytes.Contains(result.Data, []byte(testCloudSignInAnswer)) {
+				t.Fatalf("a project list: %+v, %v", list, err)
+			}
+			return list
+		}
+		pick := func(list *sidecarCloudProjects) *SidecarResult {
+			t.Helper()
+			return testCloudResult(t, func(callback SidecarResultCallback) {
+				setup.SignInProject(sidecarIdOfValue(list.SignInId), testCloudAccount, callback)
+			})
+		}
+		if result := pick(projectList()); !result.Ok || result.Value != testCloudAccount {
+			t.Fatalf("the choice: %+v", result)
+		}
+		lapsed := projectList()
+		setup.now = func() time.Time { return time.UnixMilli(lapsed.ExpiresMs) }
+		if result := pick(lapsed); result.Ok || result.Code != sidecar.CloudCodeSignIn {
+			t.Fatalf("the lapsed choice: %+v", result)
+		}
+		if ids, err := world.adapter.credentials.StackIds(); err != nil || len(ids) != 0 {
+			t.Fatalf("a setup sign-in persisted a credential: %v, %v", ids, err)
+		}
+	}
 }
 
 // The calls the cloud took, each its operation and account.
@@ -341,7 +422,7 @@ func newTestCloudDaemonWorld(t *testing.T) *testCloudDaemonWorld {
 	if err != nil {
 		t.Fatal(err)
 	}
-	adapter := newTestCloudSignInAdapter(credentials)
+	adapter := newTestCloudSignInAdapter(credentials, keyring, identity.SidecarId)
 	stacks := &testCloudStacks{records: map[sidecar.Id]*sidecar.CloudStackRecord{}}
 	wizard, err := sidecar.NewCloudWizard(&sidecar.CloudWizardArgs{
 		Sidecar: core, Adapters: map[string]sidecar.CloudAdapter{sidecar.CloudGcp: adapter}, Stacks: stacks, Keyring: keyring,
@@ -430,7 +511,7 @@ func (self *testCloudDaemonWorld) madeStack(t *testing.T, stackId sidecar.Id) {
 	self.stacks.stateLock.Lock()
 	defer self.stacks.stateLock.Unlock()
 	self.stacks.records[stackId] = &sidecar.CloudStackRecord{
-		StackId: stackId, Cloud: sidecar.CloudGcp, Kind: sidecar.CloudKindIndexer, Shape: "cpu-2", Region: "us-central1",
+		Version: 1, StackId: stackId, Cloud: sidecar.CloudGcp, Kind: sidecar.CloudKindIndexer, Shape: "cpu-2", Region: "us-central1",
 		MachineType: "fake-cpu-2", DataDiskGiB: 20, Services: []string{"search"}, Resources: resources,
 		Step: sidecar.CloudStepDesignate, CreatorSidecarId: self.core.Identity().SidecarId, Devices: []sidecar.CloudStackDevice{},
 	}
@@ -565,11 +646,11 @@ func TestSidecarCloudSetupLocalAndRemote(t *testing.T) {
 		}
 	}
 
-	// Status lists nothing it cannot read, on either backend
+	// Delete dropped this device's only credential, so both inventories are empty.
 	for _, setup := range []*SidecarCloudSetup{local, remote} {
 		callback, answer := testCloudCallback[*SidecarCloudResourceList](t)
 		setup.Status(callback)
-		if list, err := answer(); list != nil || !errors.Is(err, ErrSidecarComputeNotBuilt) {
+		if list, err := answer(); err != nil || list == nil || list.Len() != 0 {
 			t.Fatalf("Status: %+v, %v", list, err)
 		}
 	}
@@ -635,16 +716,52 @@ func TestSidecarCloudSetupActsConfirmed(t *testing.T) {
 	if resource, err := testCloudResourceJson(t, remote, stackId); err != nil || !strings.Contains(resource, `"state":"stopped"`) {
 		t.Fatalf("after Stop: %s, %v", resource, err)
 	}
+	wake := make(chan time.Time)
+	close(wake)
+	remote.after = func(time.Duration) <-chan time.Time { return wake }
 	listener := newTestCloudListener()
 	remote.Create(testCloudPlan(t, remote, testCloudSpec()).PlanId, listener)
 	// Read the retained first step after the refusal, as an app catching up on both callbacks would.
 	first := listener.next(t)
 	failed := listener.next(t)
-	if first.State != sidecarCloudStateCreating || first.Step != sidecar.CloudStepInvite || first.Message != "" || first.Code != "" {
+	if first.State != sidecarCloudStateCreating || first.Step != sidecar.CloudStepInvite || first.Message != "" || first.Code != "" ||
+		first.ResourceId == nil || failed.ResourceId == nil || *first.ResourceId != *failed.ResourceId {
 		t.Fatalf("the create's first step: %+v", first)
 	}
 	if failed.State != sidecarCloudStateFailed || failed.Step != sidecar.CloudStepInvite ||
 		strings.Contains(failed.Message, "confirmation") || !strings.Contains(failed.Message, "invite minter") {
 		t.Fatalf("the create on a daemon that mints no invite: %+v", failed)
+	}
+}
+
+// A second sign-in on the same device keeps the same single fingerprint for cleanup.
+func TestSidecarCloudSignInRecordsDevice(t *testing.T) {
+	world := newTestCloudDaemonWorld(t)
+	id := sidecar.NewId()
+	credential := &sidecar.CloudCredential{StackId: id, Cloud: sidecar.CloudGcp, Account: testCloudAccount}
+	if err := world.adapter.credentials.Put(credential); err != nil {
+		t.Fatal(err)
+	}
+	world.madeStack(t, id)
+	for _, setup := range []*SidecarCloudSetup{world.local.CloudSetup(), world.remote.CloudSetup()} {
+		if err := world.adapter.credentials.Delete(id); err != nil {
+			t.Fatal(err)
+		}
+		result := testCloudResult(t, func(callback SidecarResultCallback) {
+			setup.SignInTo(sidecarIdOfValue(id), callback)
+		})
+		if !result.Ok {
+			t.Fatalf("sign-in refused with %s", result.Code)
+		}
+		identity, err := world.adapter.keyring.Identity(id, world.core.Identity().SidecarId, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		read, err := world.stacks.Read(t.Context(), id)
+		if err != nil || read.Record == nil || len(read.Record.Devices) != 1 ||
+			read.Record.Devices[0].SidecarId != identity.SidecarId ||
+			read.Record.Devices[0].CertificateSha256 != identity.CertificateSha256 {
+			t.Fatalf("the signed-in device needs one matching recorded certificate, read error %v", err)
+		}
 	}
 }

@@ -1965,9 +1965,12 @@ EXPORTS
 	urnet_sidecar_cloud_setup_create
 	urnet_sidecar_cloud_setup_delete
 	urnet_sidecar_cloud_setup_plan
+	urnet_sidecar_cloud_setup_projects
 	urnet_sidecar_cloud_setup_resize
 	urnet_sidecar_cloud_setup_resource
+	urnet_sidecar_cloud_setup_resume
 	urnet_sidecar_cloud_setup_sign_in
+	urnet_sidecar_cloud_setup_sign_in_project
 	urnet_sidecar_cloud_setup_sign_in_to
 	urnet_sidecar_cloud_setup_start
 	urnet_sidecar_cloud_setup_status

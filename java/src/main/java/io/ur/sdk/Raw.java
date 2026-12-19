@@ -2049,9 +2049,12 @@ public interface Raw extends Library {
   void urnet_sidecar_cloud_setup_create(long a0, String a1, urnet_sidecar_cloud_cb a2, Pointer a3);
   void urnet_sidecar_cloud_setup_delete(long a0, String a1, byte a2, urnet_sidecar_result_cb a3, Pointer a4);
   void urnet_sidecar_cloud_setup_plan(long a0, String a1, urnet_sidecar_cloud_plan_cb a2, Pointer a3);
+  void urnet_sidecar_cloud_setup_projects(long a0, urnet_sidecar_bytes_cb a1, Pointer a2);
   void urnet_sidecar_cloud_setup_resize(long a0, String a1, String a2, long a3, urnet_sidecar_result_cb a4, Pointer a5);
   void urnet_sidecar_cloud_setup_resource(long a0, String a1, urnet_sidecar_cloud_resource_cb a2, Pointer a3);
+  void urnet_sidecar_cloud_setup_resume(long a0, String a1, urnet_sidecar_cloud_cb a2, Pointer a3);
   void urnet_sidecar_cloud_setup_sign_in(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
+  void urnet_sidecar_cloud_setup_sign_in_project(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
   void urnet_sidecar_cloud_setup_sign_in_to(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_cloud_setup_start(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_cloud_setup_status(long a0, urnet_sidecar_cloud_resource_list_cb a1, Pointer a2);

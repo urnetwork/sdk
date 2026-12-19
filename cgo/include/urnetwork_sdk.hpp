@@ -39312,9 +39312,12 @@ public:
 	void create(const std::string& plan_id, SidecarCloudListener listener) const;
 	void delete_(const std::string& resource_id, bool with_store, SidecarResultCallback callback) const;
 	void plan(const std::optional<SidecarCloudSpec>& spec, SidecarCloudPlanCallback callback) const;
+	void projects(SidecarBytesCallback callback) const;
 	void resize(const std::string& resource_id, const std::string& size, int64_t disk_byte_count, SidecarResultCallback callback) const;
 	void resource(const std::string& resource_id, SidecarCloudResourceCallback callback) const;
+	void resume(const std::string& resource_id, SidecarCloudListener listener) const;
 	void signIn(const std::string& cloud, SidecarResultCallback callback) const;
+	void signInProject(const std::string& sign_in_id, const std::string& project, SidecarResultCallback callback) const;
 	void signInTo(const std::string& resource_id, SidecarResultCallback callback) const;
 	void start(const std::string& resource_id, SidecarResultCallback callback) const;
 	void status(SidecarCloudResourceListCallback callback) const;
@@ -60471,6 +60474,10 @@ inline void SidecarCloudSetup::plan(const std::optional<SidecarCloudSpec>& spec,
 	auto* callback_fn = callback ? new SidecarCloudPlanCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_cloud_setup_plan(handle(), spec_c, callback_fn ? &detail::oneshot_sidecar_cloud_plan : nullptr, callback_fn);
 }
+inline void SidecarCloudSetup::projects(SidecarBytesCallback callback) const {
+	auto* callback_fn = callback ? new SidecarBytesCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_cloud_setup_projects(handle(), callback_fn ? &detail::oneshot_sidecar_bytes : nullptr, callback_fn);
+}
 inline void SidecarCloudSetup::resize(const std::string& resource_id, const std::string& size, int64_t disk_byte_count, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_cloud_setup_resize(handle(), resource_id.c_str(), size.c_str(), disk_byte_count, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
@@ -60479,9 +60486,23 @@ inline void SidecarCloudSetup::resource(const std::string& resource_id, SidecarC
 	auto* callback_fn = callback ? new SidecarCloudResourceCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_cloud_setup_resource(handle(), resource_id.c_str(), callback_fn ? &detail::oneshot_sidecar_cloud_resource : nullptr, callback_fn);
 }
+inline void SidecarCloudSetup::resume(const std::string& resource_id, SidecarCloudListener listener) const {
+	std::shared_ptr<SidecarCloudListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarCloudListener>(std::move(listener));
+	}
+	if (listener_fn) {
+		retain(listener_fn);
+	}
+	urnet_sidecar_cloud_setup_resume(handle(), resource_id.c_str(), listener_fn ? &detail::retained_sidecar_cloud : nullptr, listener_fn.get());
+}
 inline void SidecarCloudSetup::signIn(const std::string& cloud, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_cloud_setup_sign_in(handle(), cloud.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void SidecarCloudSetup::signInProject(const std::string& sign_in_id, const std::string& project, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_cloud_setup_sign_in_project(handle(), sign_in_id.c_str(), project.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
 inline void SidecarCloudSetup::signInTo(const std::string& resource_id, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
