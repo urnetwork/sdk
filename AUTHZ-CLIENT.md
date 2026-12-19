@@ -121,7 +121,7 @@ The "before" column describes an app with a running device.
 | Server class | SDK calls | Before | Now |
 |---|---|---|---|
 | App admin | `GetNetworkClients` (DevicesViewController), `GetNetworkUser` (NetworkUserViewController), `SetNetworkLeaderboardPublic`, `SetPointsLeaderboardPublic`, `SetEmojiTag`, `NetworkBlockLocation`, `NetworkUnblockLocation`, `AccountPreferencesUpdate` (AccountPreferencesViewController), `EpochEarningsEmailUpdate`, `CreateStripePaymentIntent`, `StripePaymentSheet`, `StripeCreateCustomerPortal`, `CreateAccountWallet`, `GetAccountWallets`, `RemoveWallet` (WalletViewController), `VerifySeekerHolder`, `GetAccountPayments`, `UnlinkReferralNetwork`, `SetNetworkReferral`, `ChangeNetworkName`, `ClaimNetworkName`, `GetNetworkRedeemedBalanceCodes` | client token | **network credential** |
-| Network only | `NetworkDelete`, `AuthCodeCreate`, `AddAuth`, `RemoveAuth`, `GenerateSeedphrase`, `RegenerateSeedphrase`, `WalletCircleInit`, `WalletBalance`, `WalletCircleTransferOut`, `NetworkUserUpdate` (NetworkUserViewController.UpdateNetworkUser), `CreateApiKey`, `ListApiKeys`, `DeleteApiKey`, `SnNetworkWalletMappingChallengeSync[WithContext]`, `RegisterNetworkClientSyncWithContext` | client token (server 403) | **network credential** |
+| Network only | `NetworkDelete`, `TeamDelete`, `AuthCodeCreate`, `AddAuth`, `RemoveAuth`, `GenerateSeedphrase`, `RegenerateSeedphrase`, `WalletCircleInit`, `WalletBalance`, `WalletCircleTransferOut`, `NetworkUserUpdate` (NetworkUserViewController.UpdateNetworkUser), `CreateApiKey`, `ListApiKeys`, `DeleteApiKey`, `SnNetworkWalletMappingChallengeSync[WithContext]`, `RegisterNetworkClientSyncWithContext` | client token (server 403) | **network credential** |
 | Network only (renewal) | the renewer's `POST /auth/network-refresh` (internal) | none (new) | **the network token it renews** |
 | Own client payout | `SnWalletMappingChallengeSync[WithContext]`, `SnSetWallet[Sync[WithContext]]`, `SnGetWallet[SyncWithContext]` | client token | client token. These are the provider's own client. The server refuses them only for an Embed network's client token, and an Embed backend never sends one there |
 | Own client | `AuthNetworkClient[SyncWithContext]`, `DeviceSetName`, `RemoveNetworkClient[Sync…]` | client token | client token. The server limits it to its own client and its children. `RemoveNetworkClientSyncWithContextAndJwt` sends the credential its caller passes |
@@ -149,7 +149,17 @@ any SDK route without a row. `TestApiAdminRoutesMatchTheServer` compares the
 SDK's table with `../server/api/route_authz.go`, class by class, and fails on
 a server class that the SDK has not decided on.
 
-## What the apps must change
+## Deleting an account or a Team
+
+`Api.NetworkDelete` and the web host's `networkDelete()` always target the signed-in person's account. An active Team member can close their own account. The Team survives. Show a `last_team_owner` refusal with the affected Team name and help assigning another Owner. Keep the account signed in on refusal. The self-account warning controller shows a general subscription caution on a Team sign-in and never offers that Team's billing portal.
+
+Expose `Api.TeamDelete` and the web host's `teamDelete` only in a separate Team confirmation for an Owner. Pass the Team ID, exact name and member ID captured for that confirmation. Cancel the prompt on any identity, network or membership change. After success refresh the surviving networks. A refusal of one operation must never trigger the other.
+
+Keep the payout key backup warning. Before submitting a self-account deletion and before acting on its answer, verify `AccountDeletionViewController.Current()` and the same captured identity. A committed personal deletion may return `deleted_network_id` (`NetworkDeleteResult.DeletedNetworkId`). Only that exact matching personal network can identify a key for cleanup. A Team sign-in can outlive a conversion. Never infer which key to remove from the active network. A legacy empty success allows sign-out and supplies no key identity. A lost response, refusal or changed sign-in authorizes no cleanup.
+
+Both operations require the network sign-in. They reject a stale login and use a distinct idempotency key for each invocation. Automatic transport retries share the key. A completed deletion retires the sign-in and can prevent the service from replaying the answer. Check account state after a lost result before soliciting fresh confirmation.
+
+## Existing app admin credential selection
 
 **Nothing is required.** None of the App admin call sites in AUTHZ1 §7 builds
 its own request. They all call SDK `Api` methods or SDK view controllers, so

@@ -1,0 +1,146 @@
+//go:build !ios_extension && !sidecar_http && !js
+
+// Both backends use the same list operations. A paired desktop confirms only
+// changes and discards a reply if the network or owner changed during a call.
+package sdk
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// The masked entries and open questions, with the current rules version.
+func (self *SidecarRedactions) List() (string, error) {
+	return self.call(sidecar.RedactionsDaemonMethodList, nil, nil, "")
+}
+
+// Checks the selected text without recording a decision. The caller owns value.
+func (self *SidecarRedactions) Preview(value []byte) (string, error) {
+	return self.call(sidecar.RedactionsDaemonMethodPreview, value, nil, "")
+}
+
+// Adds the selected text after the person confirms the preview in the app.
+func (self *SidecarRedactions) Redact(value []byte) (string, error) {
+	return self.call(sidecar.RedactionsDaemonMethodRedact, value, nil, "")
+}
+
+// The person's answers on a run card, as a json array of entry_id and answer.
+func (self *SidecarRedactions) Decide(decisionsJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		var decisions []*sidecar.RedactionDecision
+		if json.Unmarshal([]byte(decisionsJson), &decisions) != nil || len(decisions) == 0 {
+			return "", sidecar.ErrRedactionAnswer
+		}
+		for _, decision := range decisions {
+			if decision == nil || decision.EntryId == "" || (decision.Answer != sidecar.RedactionAnswerRedact && decision.Answer != sidecar.RedactionAnswerKeep) {
+				return "", sidecar.ErrRedactionAnswer
+			}
+		}
+		return self.call(sidecar.RedactionsDaemonMethodDecide, nil, decisions, "")
+	})
+}
+
+// Drops one open question, keeping its remaining values as written.
+func (self *SidecarRedactions) Drop(askId string) (string, error) {
+	return self.call(sidecar.RedactionsDaemonMethodDrop, nil, nil, askId)
+}
+
+// Performs a single read or confirmed change. No value enters the reply.
+func (self *SidecarRedactions) call(method string, value []byte, decisions []*sidecar.RedactionDecision, ask string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		if !self.available() {
+			return "", sidecar.ErrSidecarClosed
+		}
+		if (method == sidecar.RedactionsDaemonMethodPreview || method == sidecar.RedactionsDaemonMethodRedact) && len(value) == 0 {
+			return "", sidecar.ErrRedactionAnswer
+		}
+		var result any
+		var err error
+		switch {
+		case self.args.local != nil:
+			if !self.args.local.RedactionsPersonal() {
+				return "", sidecar.ErrRedactionsTagged
+			}
+			list, err := self.args.local.Redactions()
+			if err != nil {
+				return "", err
+			}
+			switch method {
+			case sidecar.RedactionsDaemonMethodList:
+				result, err = list.List()
+			case sidecar.RedactionsDaemonMethodPreview:
+				result, err = self.args.local.PreviewRedaction(self.ctx, value)
+			case sidecar.RedactionsDaemonMethodRedact:
+				result, err = self.args.local.RedactValue(self.ctx, value)
+			case sidecar.RedactionsDaemonMethodDecide:
+				result, err = list.Decide(decisions)
+			case sidecar.RedactionsDaemonMethodDrop:
+				result, err = list.Drop(ask)
+			default:
+				return "", sidecar.ErrRedactionAnswer
+			}
+			if err != nil {
+				return "", err
+			}
+		case self.args.remote != nil:
+			remote := self.args.remote
+			scope := sidecarAutoApprovalsRemoteScopeOf(remote)
+			if !self.available() || scope.closed {
+				return "", sidecar.ErrSidecarClosed
+			}
+			if scope.network == "" {
+				return "", errors.New("redactions require a paired network")
+			}
+			var params any
+			switch method {
+			case sidecar.RedactionsDaemonMethodList:
+				params = &sidecar.RedactionsListParams{Network: scope.network}
+			case sidecar.RedactionsDaemonMethodPreview, sidecar.RedactionsDaemonMethodRedact:
+				secret := bytes.Clone(value)
+				defer clear(secret)
+				params = &sidecar.RedactionsValueParams{Network: scope.network, Value: secret}
+			case sidecar.RedactionsDaemonMethodDecide:
+				params = &sidecar.RedactionsDecideParams{Network: scope.network, Decisions: decisions}
+			case sidecar.RedactionsDaemonMethodDrop:
+				params = &sidecar.RedactionsDropParams{Network: scope.network, Ask: ask}
+			default:
+				return "", sidecar.ErrRedactionAnswer
+			}
+			confirmed := method != sidecar.RedactionsDaemonMethodList && method != sidecar.RedactionsDaemonMethodPreview
+			switch method {
+			case sidecar.RedactionsDaemonMethodList:
+				result = &sidecar.RedactionListView{}
+			case sidecar.RedactionsDaemonMethodPreview:
+				result = &sidecar.RedactionPreview{}
+			default:
+				result = &sidecar.RedactionDecided{}
+			}
+			if err := remote.call(self.ctx, method, params, confirmed, result); err != nil {
+				return "", err
+			}
+			if scope != sidecarAutoApprovalsRemoteScopeOf(remote) {
+				return "", sidecar.ErrSidecarClosed
+			}
+		default:
+			return "", ErrSidecarComputeNotBuilt
+		}
+		if !self.available() {
+			return "", sidecar.ErrSidecarClosed
+		}
+		// Only the displayed metadata and decision ids belong in the app.
+		// A newer daemon may add fields. Never relay untyped reply bytes.
+		if list, ok := result.(*sidecar.RedactionListView); ok {
+			for _, entry := range list.Entries {
+				if entry != nil {
+					entry.Fingerprint = ""
+					entry.Length = 0
+				}
+			}
+		}
+		data, err := json.Marshal(result)
+		return string(data), err
+	})
+}

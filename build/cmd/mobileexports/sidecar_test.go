@@ -82,6 +82,11 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarPairings",
 	// Files().Find searches the authorized files on the selected network.
 	"SidecarFiles",
+	// The privacy list and private input dialog, including its write-only fields.
+	"SidecarRedactions",
+	"SidecarPrivacyViewController",
+	"SidecarHumanInputViewController",
+	"SidecarPrivateInputs",
 	// The cloud setup wizard's calls (§18.5's CloudSetup(), D-SDK-38; DESIGN-UI CL1 to CL10).
 	"SidecarCloudSetup",
 	// Account › Settings' other devices (ANDROID-UI L18): the reader an app opening holds, the member's device

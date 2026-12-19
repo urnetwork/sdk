@@ -145,6 +145,8 @@ export interface OpenVpnProfile {
 export interface ApiError {
   code?: string;
   message: string;
+  team_network_id?: string;
+  team_network_name?: string;
 }
 
 export interface SessionLastUsed {

@@ -1,4 +1,4 @@
-// The idempotency keys of the sign-up and of three account changes, seen from
+// The idempotency keys of the sign-up and of account changes, seen from
 // the server's side of the wire: an email change's confirmation, the payout
 // wallet's disconnect and a preferences change (the server's routes that no
 // route group covered, decision 12). Without a key, a repeat of each runs
@@ -22,10 +22,30 @@ import (
 
 // The sign-up (with and without coded refusals, which read the transport
 // differently), the email change confirmation and the wallet disconnect (both
-// entry points each), and the preferences change that mails a confirmation.
+// entry points each), and the preferences change that mails a confirmation, and each deletion.
 func apiIdempotencyAccountChangeTestCalls(t *testing.T) []*apiIdempotencyMessageTestCall {
 	confirmed := `{"current_confirmed":true,"new_confirmed":true,"complete":true,"email":"new@example.com","other_sessions_signed_out":true}`
 	return []*apiIdempotencyMessageTestCall{
+		{
+			name:   "self-account removal",
+			path:   "/auth/network-delete",
+			answer: "{}",
+			call: func(ctx context.Context, api *Api) error {
+				callback, results := connect.NewBlockingApiCallback[*NetworkDeleteResult](ctx)
+				api.NetworkDelete(callback)
+				return apiIdempotencyMessageTestAwait(t, results)
+			},
+		},
+		{
+			name:   "confirmed Team removal",
+			path:   "/network/team-delete",
+			answer: "{}",
+			call: func(ctx context.Context, api *Api) error {
+				callback, results := connect.NewBlockingApiCallback[*NetworkDeleteResult](ctx)
+				api.TeamDelete(credentialTestNetworkId, "credential-test", credentialTestUserId, callback)
+				return apiIdempotencyMessageTestAwait(t, results)
+			},
+		},
 		{
 			name:   "sign-up",
 			path:   "/auth/network-create",
@@ -100,7 +120,7 @@ func apiIdempotencyAccountChangeTestCalls(t *testing.T) []*apiIdempotencyMessage
 }
 
 // One call of a sign-up, an email change confirmation, a wallet disconnect or
-// a preferences change is one operation, and each of the four routes gets its
+// a preferences change is one operation, and each route gets its
 // key. The call's first request is read and its answer lost (the server
 // closes the connection), and its resend meets another copy in progress; the
 // call retries with its key until the server answers, so a server that

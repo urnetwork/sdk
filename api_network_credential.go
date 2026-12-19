@@ -196,6 +196,7 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	// holds one network credential, the person's own, and never picks another
 	// member's
 	"POST /network/team-create":         apiRouteAccessNetwork,
+	"POST /network/team-delete":         apiRouteAccessNetwork,
 	"GET /network/members":              apiRouteAccessNetwork,
 	"POST /network/member-invite":       apiRouteAccessNetwork,
 	"POST /network/member-remove":       apiRouteAccessNetwork,

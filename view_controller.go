@@ -15,6 +15,12 @@ type ViewController interface {
 }
 
 type ViewControllerManager interface {
+	// Private prompts are answered only on a local device with a signer.
+	OpenSidecarHumanInputViewController(owner *Sidecar) *SidecarHumanInputViewController
+
+	// The local or paired Sidecar's privacy settings and run review.
+	OpenSidecarPrivacyViewController(owner *Sidecar) *SidecarPrivacyViewController
+
 	OpenLocationsViewController() *LocationsViewController
 
 	OpenProviderLocationsViewController() *ProviderLocationsViewController

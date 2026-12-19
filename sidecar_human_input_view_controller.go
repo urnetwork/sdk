@@ -1,0 +1,409 @@
+//go:build !ios_extension && !sidecar_http && !js
+
+// T42. A secure local dialog and a host-owned queue. No response, proof
+// or entered buffer goes through a model, ordinary UI event, or RPC.
+package sdk
+
+import (
+	"bytes"
+	"context"
+	"slices"
+	"sync"
+
+	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar"
+)
+
+// One ordered field. Saved references take only a confirmation.
+type SidecarHumanInputField struct {
+	Label        string
+	Kind         string
+	Saved        bool
+	CanUseForRun bool
+	CanSave      bool
+}
+
+// The fields in the exact displayed order.
+type SidecarHumanInputFieldList struct {
+	exportedList[*SidecarHumanInputField]
+}
+
+// Only stand-ins and the exact destination belong in the view.
+type SidecarHumanInputSnapshot struct {
+	Version      int64
+	PendingCount int
+	CanSubmit    bool
+	Agent        string
+	Task         string
+	Tool         string
+	Call         string
+	Tainted      bool
+	Destination  string
+	Warning      string
+	Provider     string
+	Label        string
+	Egress       string
+	NotAfterMs   int64
+	Fields       *SidecarHumanInputFieldList
+}
+
+// The app re-reads the snapshot on a change.
+type SidecarHumanInputListener interface{ HumanInputChanged() }
+
+// A short-lived, write-only transfer from secure platform fields.
+// Close or Submit consumes all buffers. It exposes no getter.
+type SidecarPrivateInputs struct {
+	stateLock sync.Mutex
+	answer    *sidecar.HumanInputAnswer
+}
+
+// Create one transfer on Submit and close it in the same platform action.
+func NewSidecarPrivateInputs() *SidecarPrivateInputs {
+	return &SidecarPrivateInputs{answer: &sidecar.HumanInputAnswer{}}
+}
+
+// The caller clears its own bytes. A saved reference supplies no value.
+func (self *SidecarPrivateInputs) Add(value []byte, useForRun bool, save bool) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.answer == nil || (useForRun && save) || len(value) > sidecar.DefaultHumanInputSettings().ValueByteCount {
+		return sidecar.ErrHumanInputField
+	}
+	use := ""
+	if useForRun {
+		use = sidecar.HumanInputUseRun
+	}
+	if save {
+		use = sidecar.HumanInputSave
+	}
+	self.answer.Values = append(self.answer.Values, bytes.Clone(value))
+	self.answer.Uses = append(self.answer.Uses, use)
+	return nil
+}
+
+// Transfer ownership exactly once.
+func (self *SidecarPrivateInputs) take() *sidecar.HumanInputAnswer {
+	if self == nil {
+		return nil
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	answer := self.answer
+	self.answer = nil
+	return answer
+}
+
+// Retire a partial or rejected transfer.
+func (self *SidecarPrivateInputs) Close() { clearSidecarPrivateInputs(self.take()) }
+
+// A failed handoff must discard its private copies.
+func clearSidecarPrivateInputs(answer *sidecar.HumanInputAnswer) {
+	if answer != nil {
+		for _, value := range answer.Values {
+			clear(value)
+		}
+	}
+}
+
+// Only the waiting broker owns the response.
+type sidecarInputPrompt struct {
+	ctx     context.Context
+	request sidecar.HumanInputRequest
+	ready   chan struct{}
+	answer  *sidecar.HumanInputAnswer
+	sent    bool
+}
+
+// The broker is initialized on first use after enrollment. Reopening a
+// screen leaves parked requests intact.
+type sidecarInputDialogs struct {
+	ctx        context.Context
+	check      sidecar.SidecarPresenceCheck
+	brokerLock sync.Mutex
+	owner      *sidecar.Sidecar
+	identity   *sidecar.SidecarIdentity
+	input      *sidecar.HumanInput
+	stateLock  sync.Mutex
+	queue      []*sidecarInputPrompt
+	version    int64
+	listeners  *connect.CallbackList[func()]
+}
+
+// A platform without a signer has no local answering path.
+func newSidecarInputDialogs(ctx context.Context, signer SidecarPresenceSigner) *sidecarInputDialogs {
+	if signer == nil {
+		return nil
+	}
+	return &sidecarInputDialogs{ctx: ctx, check: sidecarPresenceCheckOf(signer), listeners: connect.NewCallbackList[func()]()}
+}
+
+// An optional native capability. A failed enrollment is retryable.
+func (self *sdkSidecarHost) HumanInputFor(owner *sidecar.Sidecar) *sidecar.HumanInput {
+	dialogs := self.human
+	if dialogs == nil || dialogs.ctx.Err() != nil || owner == nil {
+		return nil
+	}
+	identity := owner.Identity()
+	if identity == nil {
+		return nil
+	}
+	dialogs.brokerLock.Lock()
+	broker := dialogs.input
+	if broker != nil && (dialogs.owner != owner || !sameInputDevice(dialogs.identity, identity)) {
+		broker = nil
+	}
+	dialogs.brokerLock.Unlock()
+	if broker != nil {
+		return broker
+	}
+	// Opening the private store may perform I/O. Do it outside both locks.
+	input, err := owner.NewHumanInputDevice(dialogs.prompt, dialogs.check)
+	if err != nil || dialogs.ctx.Err() != nil || !sameInputDevice(identity, owner.Identity()) {
+		return nil
+	}
+	dialogs.brokerLock.Lock()
+	defer dialogs.brokerLock.Unlock()
+	if dialogs.owner != nil && dialogs.owner != owner {
+		return nil
+	}
+	if dialogs.input == nil || !sameInputDevice(dialogs.identity, identity) {
+		dialogs.owner = owner
+		dialogs.identity = identity
+		dialogs.input = input
+	}
+	return dialogs.input
+}
+
+// An unlock, network switch or key replacement cannot confer a previous
+// session's run grants on a different owner.
+func sameInputDevice(a, b *sidecar.SidecarIdentity) bool {
+	return a != nil && b != nil && a.SidecarId == b.SidecarId && a.NetworkId == b.NetworkId &&
+		a.Generation == b.Generation && bytes.Equal(a.IdentityPublicKey, b.IdentityPublicKey)
+}
+
+// Wake listeners after releasing the queue lock.
+func (self *sidecarInputDialogs) notify() {
+	for _, callback := range self.listeners.Get() {
+		connect.HandleError(callback)
+	}
+}
+
+// Await the device's own screen without exposing a general reply method.
+func (self *sidecarInputDialogs) prompt(ctx context.Context, request *sidecar.HumanInputRequest) (*sidecar.HumanInputAnswer, error) {
+	if ctx.Err() != nil || self.ctx.Err() != nil {
+		return nil, sidecar.ErrHumanInputDeclined
+	}
+	pending := &sidecarInputPrompt{ctx: ctx, request: *request, ready: make(chan struct{})}
+	pending.request.Fields = slices.Clone(request.Fields)
+	self.stateLock.Lock()
+	self.queue = append(self.queue, pending)
+	self.version++
+	self.stateLock.Unlock()
+	self.notify()
+	select {
+	case <-pending.ready:
+	case <-self.ctx.Done():
+	case <-ctx.Done():
+	}
+	self.stateLock.Lock()
+	index := slices.Index(self.queue, pending)
+	if index >= 0 {
+		self.queue = slices.Delete(self.queue, index, index+1)
+	}
+	self.version++
+	answer := pending.answer
+	pending.answer = nil
+	self.stateLock.Unlock()
+	self.notify()
+	if answer == nil || self.ctx.Err() != nil || ctx.Err() != nil {
+		clearSidecarPrivateInputs(answer)
+		return nil, sidecar.ErrHumanInputDeclined
+	}
+	return answer, nil
+}
+
+// A separate controller owns this screen even when Settings is closed.
+type SidecarHumanInputViewController struct {
+	source        *sidecarInputDialogs
+	stateLock     sync.Mutex
+	active        bool
+	closed        bool
+	version       int64
+	sourceVersion int64
+	disconnect    func()
+	listeners     *connect.CallbackList[SidecarHumanInputListener]
+}
+
+// Open the device's view of private prompts.
+func (self *viewControllerManager) OpenSidecarHumanInputViewController(owner *Sidecar) *SidecarHumanInputViewController {
+	if owner == nil {
+		return nil
+	}
+	view := owner.OpenHumanInputViewController()
+	if view != nil {
+		self.openViewController(view)
+	}
+	return view
+}
+
+// Unsupported or paired-only apps never receive a remote input field.
+func (self *Sidecar) OpenHumanInputViewController() *SidecarHumanInputViewController {
+	view, _ := traceWithReturn(func() *SidecarHumanInputViewController {
+		if self.host == nil || self.host.human == nil || self.host.human.ctx.Err() != nil {
+			return nil
+		}
+		return &SidecarHumanInputViewController{source: self.host.human, listeners: connect.NewCallbackList[SidecarHumanInputListener]()}
+	})
+	return view
+}
+
+// One callback carries no entered value or request detail.
+func (self *SidecarHumanInputViewController) AddListener(listener SidecarHumanInputListener) Sub {
+	id := self.listeners.Add(listener)
+	return newSub(func() { self.listeners.Remove(id) })
+}
+
+// Advance the displayed version at each queue transition.
+func (self *SidecarHumanInputViewController) changed() {
+	self.stateLock.Lock()
+	if !self.active {
+		self.stateLock.Unlock()
+		return
+	}
+	self.source.stateLock.Lock()
+	self.sourceVersion = self.source.version
+	self.source.stateLock.Unlock()
+	self.version++
+	self.stateLock.Unlock()
+	for _, listener := range self.listeners.Get() {
+		connect.HandleError(listener.HumanInputChanged)
+	}
+}
+
+// Subscribe before reading so an incoming call cannot disappear.
+func (self *SidecarHumanInputViewController) Start() {
+	self.stateLock.Lock()
+	if self.closed || self.active || self.source.ctx.Err() != nil {
+		self.stateLock.Unlock()
+		return
+	}
+	id := self.source.listeners.Add(self.changed)
+	self.active = true
+	self.disconnect = func() { self.source.listeners.Remove(id) }
+	self.stateLock.Unlock()
+	self.changed()
+}
+
+// Closing the screen without a decision leaves the prompt parked.
+func (self *SidecarHumanInputViewController) Stop() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.active {
+		self.active = false
+		self.version++
+		self.disconnect()
+		self.disconnect = nil
+	}
+}
+
+// Retire this view only.
+func (self *SidecarHumanInputViewController) Close() {
+	self.stateLock.Lock()
+	self.closed = true
+	self.stateLock.Unlock()
+	self.Stop()
+}
+
+// The controller and queue locks are held in that order. An app must
+// refresh if another view answered or canceled before the tap arrived.
+func (self *SidecarHumanInputViewController) currentWithLock() *sidecarInputPrompt {
+	if !self.active || self.closed || self.source.ctx.Err() != nil || len(self.source.queue) == 0 || self.source.version != self.sourceVersion {
+		return nil
+	}
+	prompt := self.source.queue[0]
+	if prompt.sent || prompt.ctx.Err() != nil {
+		return nil
+	}
+	return prompt
+}
+
+// Every read constructs new display fields. Mutating a native row cannot
+// modify the original request.
+func (self *SidecarHumanInputViewController) GetSnapshot() *SidecarHumanInputSnapshot {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.source.stateLock.Lock()
+	defer self.source.stateLock.Unlock()
+	view := &SidecarHumanInputSnapshot{Version: self.version, Fields: &SidecarHumanInputFieldList{}}
+	prompt := self.currentWithLock()
+	if prompt == nil {
+		return view
+	}
+	request := prompt.request
+	view.PendingCount = len(self.source.queue)
+	view.Agent = request.AgentId.String()
+	view.Task = request.Task
+	view.Tool = request.Tool
+	view.Call = request.Call
+	view.Tainted = request.Tainted
+	view.NotAfterMs = request.NotAfterMs
+	view.Destination = request.Destination.Origin
+	view.Provider = request.Destination.Provider
+	view.Label = request.Destination.Label
+	view.Egress = request.Destination.Egress
+	view.Warning = request.Destination.Warning
+	for _, field := range request.Fields {
+		keep := !field.Saved && field.Kind != "code"
+		view.Fields.Add(&SidecarHumanInputField{Kind: field.Kind, Label: field.Label, Saved: field.Saved, CanSave: keep, CanUseForRun: keep})
+	}
+	view.CanSubmit = len(request.Fields) > 0
+	return view
+}
+
+// Submit only the displayed fields. The broker still requires independent
+// device presence after this handoff.
+func (self *SidecarHumanInputViewController) Submit(version int64, input *SidecarPrivateInputs) error {
+	answer := input.take()
+	if answer == nil {
+		return sidecar.ErrHumanInputField
+	}
+	if err := self.respond(version, answer); err != nil {
+		clearSidecarPrivateInputs(answer)
+		return err
+	}
+	return nil
+}
+
+// Cancel this one call. Dismissing the screen uses Stop instead.
+func (self *SidecarHumanInputViewController) Decline(version int64) error {
+	return self.respond(version, nil)
+}
+
+// Resolve once under both locks, then the waiting broker retires this
+// row and signals the next one.
+func (self *SidecarHumanInputViewController) respond(version int64, answer *sidecar.HumanInputAnswer) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.source.stateLock.Lock()
+	defer self.source.stateLock.Unlock()
+	prompt := self.currentWithLock()
+	if prompt == nil || version <= 0 || version != self.version {
+		return sidecar.ErrHumanInputUnavailable
+	}
+	if answer != nil {
+		if len(answer.Values) != len(prompt.request.Fields) {
+			return sidecar.ErrHumanInputField
+		}
+		for i, field := range prompt.request.Fields {
+			if (field.Saved && len(answer.Values[i]) != 0) || (!field.Saved && len(answer.Values[i]) == 0) ||
+				((field.Saved || field.Kind == "code") && answer.Uses[i] != "") {
+				return sidecar.ErrHumanInputField
+			}
+		}
+	}
+	prompt.answer = answer
+	prompt.sent = true
+	self.version++
+	close(prompt.ready)
+	return nil
+}
