@@ -21,7 +21,7 @@ func TestSidecarThreadsThroughTheAbi(t *testing.T) {
 		t.Fatal("a thread handle was accepted as a sidecar")
 	}
 	for _, read := range []any{
-		urnet_sidecar_threads_list, urnet_sidecar_threads_folders, urnet_sidecar_threads_policies,
+		urnet_sidecar_threads_list, urnet_sidecar_threads_folder_coverage, urnet_sidecar_threads_folders, urnet_sidecar_threads_policies,
 	} {
 		out := socketABIOut(read, 1)
 		text := socketABICall(read, threads, out)[0]
