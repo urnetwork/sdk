@@ -483,10 +483,10 @@ func TestDeviceRemotePeerViewControllerEndsItsReadsWithSeveralPeers(t *testing.T
 		if count := vc.GetPeerCount(); count != 4 {
 			t.Fatalf("the app has %d peers, want 4", count)
 		}
-		// the first read, and the one after its tell; the empty list, then the
-		// peers
-		if calls := backend.callCount("GetNetworkPeers"); calls != 2 {
-			t.Errorf("the app asked for the peers %d times in a minute while nothing changed, want 2", calls)
+		// the first read only: a tell hands the view its peers
+		// (PeerViewController.update); the empty list, then the peers
+		if calls := backend.callCount("GetNetworkPeers"); calls != 1 {
+			t.Errorf("the app asked for the peers %d times in a minute while nothing changed, want 1", calls)
 		}
 		if redraws := redraws.Load(); redraws != 2 {
 			t.Errorf("the app drew the peers %d times while nothing changed, want 2", redraws)

@@ -361,6 +361,10 @@ func newDeviceLocalProviderWithOverrides(
 		clientOob,
 		clientSettings,
 	)
+	// The provider takes contracts from peers but makes none until it carries
+	// traffic: its control answers (registration, close reports) measure the
+	// clock it judges them on, the device's (connect platform_clock.go).
+	clientOob.SetPlatformClock(client.PlatformClock())
 
 	// the provider starts at provide mode none and declares no provide intent.
 	// The device hands over its mode next (setProvideMode), and a mode that

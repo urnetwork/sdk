@@ -168,6 +168,22 @@ type deviceRpcSettings struct {
 	// none.
 	GetterReadChangedInterval time.Duration
 
+	// How many more times a remote syncs over a new connection, before the
+	// device's reports start, each time with the changes the app made while the
+	// last sync was in flight (DeviceRemote.takeFollowUpSyncRequest). An app
+	// registers its listeners and writes its settings as it starts, which is
+	// while the first sync is out. A change made after the last of them replaces
+	// the session, as every change did. Non-positive syncs once.
+	SyncFollowUpMaxCount int
+
+	// How long the device process of a live session has to be heard after Sync
+	// asked for a session. Its keepalive comes every KeepAliveTimeout, so one
+	// that stays silent longer than that is gone, such as one whose connection
+	// died unseen while the app was suspended, and the session is replaced long
+	// before the read side gives up on it (KeepAliveTimeout *
+	// (KeepAliveRetryCount+1)). Non-positive waits for the read side.
+	SyncHeardTimeout time.Duration
+
 	// The most hotspot proxy device events the device process keeps for the
 	// remote while it sends them (device_remote_hotspot_proxy_devices.go);
 	// past it the oldest are dropped. Non-positive keeps every one.
@@ -178,6 +194,12 @@ type deviceRpcSettings struct {
 	// synced (syncSpacePostQuantumEncryption). Tests hold the sync there. nil
 	// outside tests.
 	testingBeforeSyncSpacePostQuantum func()
+	// Test hook: runs on a remote's run loop once a wake of its live session
+	// was judged, with whether the session is replaced (resyncDue).
+	testingAfterResyncJudged func(replaced bool)
+	// Test hook: runs on a remote's run loop once SyncHeardTimeout after an
+	// ask passed, with whether the session is replaced as silent.
+	testingAfterHeardJudged func(replaced bool)
 
 	// RpcVersion is the device rpc wire version a DeviceRemote puts on its
 	// sync request. Always DeviceRpcVersion in production; per-settings rather
@@ -317,6 +339,11 @@ func defaultDeviceRpcSettings() *deviceRpcSettings {
 		// contract, sharing and extender epochs), and as the apps' throughput
 		// charts sample
 		GetterReadChangedInterval: 1 * time.Second,
+		// an app's start is done in two or three; the bound is for one that
+		// never stops changing its listeners
+		SyncFollowUpMaxCount: 8,
+		// a keepalive, and a second for it to arrive
+		SyncHeardTimeout: 6 * time.Second,
 		// a hotspot's 5 to 10 devices joining and leaving at once, twice over
 		HotspotProxyDeviceEventQueueSize: 32,
 
@@ -398,8 +425,14 @@ type DeviceRemote struct {
 
 	settings *deviceRpcSettings
 
+	// wakes the run loop: out of the wait before its next attempt, and to judge
+	// a live session (resyncDue)
 	reconnectMonitor *connect.Monitor
 	syncMonitor      *connect.Monitor
+	// A listener changed since the last sync request was taken, with no session
+	// to send that over, so the session of that request lacks it
+	// (resyncWithLock). Guarded by stateLock
+	resyncPending bool
 
 	clientId       connect.Id
 	instanceId     connect.Id
@@ -995,12 +1028,46 @@ func newDeviceRemoteWithOverrides(
 // state is in this request or was delivered.
 func (self *DeviceRemote) takeSyncRequest() *DeviceRemoteSyncRequest {
 	defer self.lockCommand()()
+	return self.takeSyncRequestWithLock()
+}
 
+// Takes the changes made while the sync of syncState was in flight as the next
+// sync request, or nil when there are none.
+func (self *DeviceRemote) takeFollowUpSyncRequest(syncState DeviceRemoteState) *DeviceRemoteSyncRequest {
+	defer self.lockCommand()()
+	if !self.resyncPending && !self.state.hasPendingSyncState() {
+		return nil
+	}
+	self.keepSyncedOverridesWithLock(syncState)
+	return self.takeSyncRequestWithLock()
+}
+
+// Keeps what every later sync carries again, from a sync that completed: the
+// device process holds neither across its own restart. A newer value the app
+// queued during the sync stands.
+func (self *DeviceRemote) keepSyncedOverridesWithLock(syncState DeviceRemoteState) {
+	if !self.state.ReliabilitySettings.IsSet &&
+		syncState.ReliabilitySettings.Value != nil {
+		// A real runtime override survives every successful reconnect.
+		// A nil value is a one-shot reset and is deliberately cleared.
+		self.state.ReliabilitySettings = syncState.ReliabilitySettings
+	}
+	if !self.state.IngressDns.IsSet && syncState.IngressDns.IsSet {
+		// the app's ingress dns, kept for the next device as the reliability
+		// override is (device_remote_ingress_dns.go)
+		self.state.IngressDns = syncState.IngressDns
+	}
+}
+
+// takeSyncRequest for a caller that holds commandLock and stateLock.
+func (self *DeviceRemote) takeSyncRequestWithLock() *DeviceRemoteSyncRequest {
 	// the sync carries the writes still queued too, which the writer then
 	// does not send (device_remote_write_queue.go)
 	self.syncTakesWritesWithLock()
 	syncState := self.state
 	self.state = DeviceRemoteState{}
+	// every change made so far is in this request
+	self.resyncPending = false
 
 	windowMonitorListenerIds := map[connect.Id][]connect.Id{}
 	for windowId, windowMonitor := range self.windowMonitors {
@@ -1208,7 +1275,7 @@ func (self *DeviceRemote) run() {
 
 			syncRequest := self.takeSyncRequest()
 			// Changes notified before the snapshot are already in syncRequest.
-			// Re-arm now so only newer state forces a second generation.
+			// Re-arm now so only a newer wake is judged once the sync is done.
 			notify = self.reconnectMonitor.NotifyChannel()
 			restoreState := true
 			defer func() {
@@ -1217,25 +1284,42 @@ func (self *DeviceRemote) run() {
 				}
 			}()
 
-			syncResponse, err := rpcCall[*DeviceRemoteSyncResponse](
-				service,
-				"DeviceLocalRpc.Sync",
-				syncRequest,
-				func() { service.Close() },
-			)
-			if err != nil {
-				logDeviceRpcAttempt(self.log, "sync", deviceRpcAttemptErrorResult(err))
-				return
-			}
-			if syncResponse.Error != "" {
-				logDeviceRpcAttempt(self.log, "sync", deviceRpcSyncRejectionResult(syncResponse.Error))
-				self.log.Infof("Sync error: %s", syncResponse.Error)
-				func() {
-					self.stateLock.Lock()
-					defer self.stateLock.Unlock()
-					self.syncError = syncResponse.Error
-				}()
-				return
+			var syncResponse *DeviceRemoteSyncResponse
+			for followUpCount := 0; ; followUpCount += 1 {
+				syncResponse, err = rpcCall[*DeviceRemoteSyncResponse](
+					service,
+					"DeviceLocalRpc.Sync",
+					syncRequest,
+					func() { service.Close() },
+				)
+				if err != nil {
+					logDeviceRpcAttempt(self.log, "sync", deviceRpcAttemptErrorResult(err))
+					return
+				}
+				if syncResponse.Error != "" {
+					logDeviceRpcAttempt(self.log, "sync", deviceRpcSyncRejectionResult(syncResponse.Error))
+					self.log.Infof("Sync error: %s", syncResponse.Error)
+					func() {
+						self.stateLock.Lock()
+						defer self.stateLock.Unlock()
+						self.syncError = syncResponse.Error
+					}()
+					return
+				}
+				if self.settings.SyncFollowUpMaxCount <= followUpCount {
+					break
+				}
+				// What the app changed while that sync was in flight goes in
+				// another over the same connection. The device takes a sync as
+				// the start of a session until its reports start with the
+				// reverse sync below, so nothing it reported before the change
+				// can land after it.
+				followUpSyncRequest := self.takeFollowUpSyncRequest(syncRequest.State)
+				if followUpSyncRequest == nil {
+					break
+				}
+				syncRequest = followUpSyncRequest
+				notify = self.reconnectMonitor.NotifyChannel()
 			}
 			// a new connection, whose pushes of the provider state start after
 			// the reverse sync below; the previous connection's reverse rpc is
@@ -1320,18 +1404,7 @@ func (self *DeviceRemote) run() {
 				self.deviceGeneration = syncResponse.DeviceGeneration
 				self.hasDeviceGeneration = true
 				pendingState = self.state.hasPendingSyncState()
-				if !self.state.ReliabilitySettings.IsSet &&
-					syncRequest.State.ReliabilitySettings.Value != nil {
-					// A real runtime override survives every successful reconnect.
-					// A nil value is a one-shot reset and is deliberately cleared.
-					self.state.ReliabilitySettings = syncRequest.State.ReliabilitySettings
-				}
-				if !self.state.IngressDns.IsSet && syncRequest.State.IngressDns.IsSet {
-					// the app's ingress dns, kept for the next device as the
-					// reliability override is; a newer value the app queued
-					// during this sync stands (device_remote_ingress_dns.go)
-					self.state.IngressDns = syncRequest.State.IngressDns
-				}
+				self.keepSyncedOverridesWithLock(syncRequest.State)
 			}()
 			// the device's profile is known now: this process's dials and
 			// lookups follow its post quantum setting, before the sync is
@@ -1389,14 +1462,50 @@ func (self *DeviceRemote) run() {
 			self.log.Infof("[dr]sync done")
 
 			if pendingState {
-				self.reconnectMonitor.NotifyAll()
+				self.resync()
 			}
-			select {
-			case <-handleCtx.Done():
-			case <-notify:
-				self.log.Infof("[dr]rpc state resync")
-			case <-resetNotify:
-				self.log.Infof("[dr]rpc transport reset")
+			// when a kept session was asked for, and when its device process
+			// must have been heard since; nil while no ask waits for that
+			var askTime time.Time
+			var heardDue <-chan time.Time
+			for live := true; live; {
+				select {
+				case <-handleCtx.Done():
+					live = false
+				case <-notify:
+					// armed again before the judgement, so a change after it
+					// wakes the next round
+					nextNotify := self.reconnectMonitor.NotifyChannel()
+					replace := self.resyncDue(forwardConn)
+					if replace {
+						// notify stays fired, so the next attempt starts at once
+						self.log.Infof("[dr]rpc state resync")
+						live = false
+					} else {
+						notify = nextNotify
+						if heardDue == nil && 0 < self.settings.SyncHeardTimeout {
+							askTime = time.Now()
+							heardDue = time.After(self.settings.SyncHeardTimeout)
+						}
+					}
+					if judged := self.settings.testingAfterResyncJudged; judged != nil {
+						judged(replace)
+					}
+				case <-heardDue:
+					heardDue = nil
+					silent := false
+					if heardConn, ok := forwardConn.(deviceRpcHeardConn); ok && heardConn.heardTime().Before(askTime) {
+						self.log.Infof("[dr]rpc session silent")
+						silent = true
+						live = false
+					}
+					if judged := self.settings.testingAfterHeardJudged; judged != nil {
+						judged(silent)
+					}
+				case <-resetNotify:
+					self.log.Infof("[dr]rpc transport reset")
+					live = false
+				}
 			}
 			self.log.Infof("[dr]handle done")
 
@@ -2380,11 +2489,57 @@ func (self *DeviceRemote) tellProviderIdentities() {
 	)
 }
 
-// force a connect attempt as soon as possible
-// note this just speeds up connection but is not required,
-// since the rpc connect will poll until connected
+// Sync asks for a session with the device process as soon as possible. It is
+// not required, since the remote tries until it has one; it ends the wait
+// before the next attempt.
+//
+// With a live session it changes nothing: the session carries the app's writes
+// as they are made and the device reports its changes, so a caller may ask as
+// often as it likes while it waits for a tunnel to come up. A session that only
+// looks live is replaced: one whose device process has missed its keepalives
+// (SessionSilentTimeout) at once, and one whose device process is not heard
+// after the ask within SyncHeardTimeout. A connection that closed, as when the
+// device process restarts or serves another rpc session, ends its session by
+// itself, and the next one is dialed at once.
+//
+// A browser remote (BrowserStateOnly) sends its writes and its listeners only in
+// the sync of a new session, so there each call replaces the session. Its
+// binding calls this after each setter.
 func (self *DeviceRemote) Sync() {
 	self.reconnectMonitor.NotifyAll()
+}
+
+// Asks for a sync of a change made while no session was there to send it over.
+// A sync request taken later has it: that of the next session, or a follow-up of
+// the sync in flight. A session that came up without it is replaced.
+func (self *DeviceRemote) resync() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.resyncWithLock()
+}
+
+// resync, in the locked scope of the change it is for, so a request that holds
+// the change never asks for another.
+func (self *DeviceRemote) resyncWithLock() {
+	self.resyncPending = true
+	self.reconnectMonitor.NotifyAll()
+}
+
+// Whether a wake of the run loop replaces the live session on conn: it lacks a
+// change, or its device process went silent (Sync).
+func (self *DeviceRemote) resyncDue(conn net.Conn) bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.resyncPending || self.settings.BrowserStateOnly {
+		return true
+	}
+	heardConn, ok := conn.(deviceRpcHeardConn)
+	if !ok || self.settings.KeepAliveTimeout <= 0 || self.settings.SessionSilentTimeout <= 0 {
+		// a connection that does not say when its peer was last heard, or
+		// whose peer need not be
+		return true
+	}
+	return self.settings.SessionSilentTimeout <= time.Since(heardConn.heardTime())
 }
 
 // SetRpcServer points the rpc transport at hostPort (e.g. "127.0.0.1:12042"),
@@ -3040,30 +3195,32 @@ func addListenerWithRpcCall[T any](
 	listenerId := connect.NewId()
 	listeners[listenerId] = listener
 	service := deviceRemote.service
+	if service == nil {
+		// A browser remote keeps its live service private so JavaScript cannot
+		// synchronously wait on its own websocket event loop. Resync publishes
+		// the listener through the normal state snapshot instead.
+		deviceRemote.resyncWithLock()
+	}
 	deviceRemote.stateLock.Unlock()
 
 	if service != nil {
 		rpcCall(service, addServiceFunc, listenerId, func() {
 			deviceRemote.closeServiceInstance(service)
 		})
-	} else {
-		// A browser remote keeps its live service private so JavaScript cannot
-		// synchronously wait on its own websocket event loop. Resync publishes
-		// the listener through the normal state snapshot instead.
-		deviceRemote.Sync()
 	}
 
 	return newSub(func() {
 		deviceRemote.stateLock.Lock()
 		delete(listeners, listenerId)
 		service := deviceRemote.service
+		if service == nil {
+			deviceRemote.resyncWithLock()
+		}
 		deviceRemote.stateLock.Unlock()
 		if service != nil {
 			rpcCall(service, removeServiceFunc, listenerId, func() {
 				deviceRemote.closeServiceInstance(service)
 			})
-		} else {
-			deviceRemote.Sync()
 		}
 	})
 }
@@ -4626,7 +4783,7 @@ func (self *DeviceRemote) windowMonitorAddMonitorEventCallback(windowMonitor *de
 			}
 		}()
 	} else {
-		self.reconnectMonitor.NotifyAll()
+		self.resyncWithLock()
 	}
 
 	return func() {
@@ -4651,7 +4808,7 @@ func (self *DeviceRemote) windowMonitorAddMonitorEventCallback(windowMonitor *de
 				}
 			}()
 		} else {
-			self.reconnectMonitor.NotifyAll()
+			self.resyncWithLock()
 		}
 	}
 }
@@ -15898,7 +16055,7 @@ func (self *DeviceLocalRpc) HttpGetRaw(httpRequest *DeviceRemoteHttpRequest, _ R
 // mux carries, counts as heard now.
 func (self *DeviceLocalRpc) heardTime() time.Time {
 	if muxConn, ok := self.conn.(*deviceRpcMuxConn); ok {
-		return muxConn.mux.heardTime()
+		return muxConn.heardTime()
 	}
 	return time.Now()
 }

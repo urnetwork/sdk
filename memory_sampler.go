@@ -34,10 +34,28 @@ type mobileMemorySample struct {
 	GoHeapUnusedByteCount int64 `json:"go_heap_unused_bytes"`
 	GoHeapFreeByteCount   int64 `json:"go_heap_free_bytes"`
 	GoStackInuseByteCount int64 `json:"go_stack_inuse_bytes"`
-	PhysicalByteCount     int64 `json:"physical_bytes"`
-	PhysicalPeakByteCount int64 `json:"physical_peak_bytes"`
-	PhysicalPressureCount int64 `json:"physical_pressure_signals"`
-	GoroutineCount        int64 `json:"goroutines"`
+	// The rest of the runtime's memory classes, so a sample names every byte
+	// of its total: the heap released to the system (not in the total), stacks
+	// the OS allocated, span and mcache metadata in use and free, other GC
+	// metadata, and the runtime's other off-heap structures. With the heap,
+	// stack and profiling bucket classes above, the classes less the released
+	// heap sum to go_total_bytes.
+	GoHeapReleasedByteCount     int64 `json:"go_heap_released_bytes"`
+	GoOsStackByteCount          int64 `json:"go_os_stacks_bytes"`
+	GoMspanInuseByteCount       int64 `json:"go_mspan_inuse_bytes"`
+	GoMspanFreeByteCount        int64 `json:"go_mspan_free_bytes"`
+	GoMcacheInuseByteCount      int64 `json:"go_mcache_inuse_bytes"`
+	GoMcacheFreeByteCount       int64 `json:"go_mcache_free_bytes"`
+	GoMetadataOtherByteCount    int64 `json:"go_metadata_other_bytes"`
+	GoOtherByteCount            int64 `json:"go_other_bytes"`
+	GoHeapObjectCount           int64 `json:"go_heap_objects"`
+	GoGcScanStackByteCount      int64 `json:"go_gc_scan_stack_bytes"`
+	GoGcCpuNanos                int64 `json:"go_gc_cpu_nanos"`
+	GoGcLimiterLastEnabledCycle int64 `json:"go_gc_limiter_last_enabled_cycle"`
+	PhysicalByteCount           int64 `json:"physical_bytes"`
+	PhysicalPeakByteCount       int64 `json:"physical_peak_bytes"`
+	PhysicalPressureCount       int64 `json:"physical_pressure_signals"`
+	GoroutineCount              int64 `json:"goroutines"`
 
 	PoolOutstandingCount                int64 `json:"pool_outstanding"`
 	PacketPoolOutstandingByteCount      int64 `json:"packet_pool_outstanding_bytes"`
@@ -160,6 +178,7 @@ type mobileMemoryRuntimeSnapshot struct {
 	heapUnusedByteCount                 int64
 	heapFreeByteCount                   int64
 	stackInuseByteCount                 int64
+	runtimeClasses                      mobileMemoryRuntimeClasses
 	physicalByteCount                   int64
 	physicalPeakByteCount               int64
 	physicalPressureCount               int64
@@ -199,9 +218,84 @@ type mobileMemoryRuntimeSnapshot struct {
 	lastIdleReclaimAfterByteCount       int64
 }
 
+// The reader's runtime/metrics, by index into its sample array. Every one is
+// a counter or gauge that runtime/metrics computes without stopping the world.
+const (
+	mobileMetricHeapLive = iota
+	mobileMetricHeapGoal
+	mobileMetricTotal
+	mobileMetricHeapReleased
+	mobileMetricGoroutines
+	mobileMetricForcedGcCycles
+	mobileMetricGcCycles
+	mobileMetricHeapAllocs
+	mobileMetricProfilingBuckets
+	mobileMetricHeapObjects
+	mobileMetricHeapUnused
+	mobileMetricHeapFree
+	mobileMetricHeapStacks
+	mobileMetricOsStacks
+	mobileMetricMspanInuse
+	mobileMetricMspanFree
+	mobileMetricMcacheInuse
+	mobileMetricMcacheFree
+	mobileMetricMetadataOther
+	mobileMetricOther
+	mobileMetricHeapObjectCount
+	mobileMetricGcScanStack
+	mobileMetricGcCpu
+	mobileMetricGcLimiterLastEnabled
+	mobileMetricCount
+)
+
+var mobileMemoryRuntimeMetricNames = [mobileMetricCount]string{
+	mobileMetricHeapLive:             "/gc/heap/live:bytes",
+	mobileMetricHeapGoal:             "/gc/heap/goal:bytes",
+	mobileMetricTotal:                "/memory/classes/total:bytes",
+	mobileMetricHeapReleased:         "/memory/classes/heap/released:bytes",
+	mobileMetricGoroutines:           "/sched/goroutines:goroutines",
+	mobileMetricForcedGcCycles:       "/gc/cycles/forced:gc-cycles",
+	mobileMetricGcCycles:             "/gc/cycles/total:gc-cycles",
+	mobileMetricHeapAllocs:           "/gc/heap/allocs:bytes",
+	mobileMetricProfilingBuckets:     "/memory/classes/profiling/buckets:bytes",
+	mobileMetricHeapObjects:          "/memory/classes/heap/objects:bytes",
+	mobileMetricHeapUnused:           "/memory/classes/heap/unused:bytes",
+	mobileMetricHeapFree:             "/memory/classes/heap/free:bytes",
+	mobileMetricHeapStacks:           "/memory/classes/heap/stacks:bytes",
+	mobileMetricOsStacks:             "/memory/classes/os-stacks:bytes",
+	mobileMetricMspanInuse:           "/memory/classes/metadata/mspan/inuse:bytes",
+	mobileMetricMspanFree:            "/memory/classes/metadata/mspan/free:bytes",
+	mobileMetricMcacheInuse:          "/memory/classes/metadata/mcache/inuse:bytes",
+	mobileMetricMcacheFree:           "/memory/classes/metadata/mcache/free:bytes",
+	mobileMetricMetadataOther:        "/memory/classes/metadata/other:bytes",
+	mobileMetricOther:                "/memory/classes/other:bytes",
+	mobileMetricHeapObjectCount:      "/gc/heap/objects:objects",
+	mobileMetricGcScanStack:          "/gc/scan/stack:bytes",
+	mobileMetricGcCpu:                "/cpu/classes/gc/total:cpu-seconds",
+	mobileMetricGcLimiterLastEnabled: "/gc/limiter/last-enabled:gc-cycle",
+}
+
+// The runtime's memory classes beyond the heap and its stacks, and the GC's
+// stack scan, CPU and limiter, from one read. A sample carries them so the
+// memory above the heap (span slack, metadata, OS stacks) has a name.
+type mobileMemoryRuntimeClasses struct {
+	heapReleasedByteCount     int64
+	osStackByteCount          int64
+	mspanInuseByteCount       int64
+	mspanFreeByteCount        int64
+	mcacheInuseByteCount      int64
+	mcacheFreeByteCount       int64
+	metadataOtherByteCount    int64
+	otherByteCount            int64
+	heapObjectCount           int64
+	gcScanStackByteCount      int64
+	gcCpuNanos                int64
+	gcLimiterLastEnabledCycle int64
+}
+
 type mobileMemoryRuntimeReader struct {
 	mutex   sync.Mutex
-	samples [13]metrics.Sample
+	samples [mobileMetricCount]metrics.Sample
 }
 
 func mobileMetricInt64(sample *metrics.Sample) int64 {
@@ -210,6 +304,21 @@ func mobileMetricInt64(sample *metrics.Sample) int64 {
 	}
 	value := sample.Value.Uint64()
 	if math.MaxInt64 < value {
+		return math.MaxInt64
+	}
+	return int64(value)
+}
+
+// A float64 seconds metric in whole nanoseconds; zero when the runtime lacks it.
+func mobileMetricNanos(sample *metrics.Sample) int64 {
+	if sample.Value.Kind() != metrics.KindFloat64 {
+		return 0
+	}
+	value := sample.Value.Float64() * 1e9
+	if !(0 < value) {
+		return 0
+	}
+	if float64(math.MaxInt64) <= value {
 		return math.MaxInt64
 	}
 	return int64(value)
@@ -225,20 +334,8 @@ func (self *mobileMemoryRuntimeReader) read(snapshot *mobileMemoryRuntimeSnapsho
 	self.mutex.Lock()
 	defer self.mutex.Unlock()
 	if self.samples[0].Name == "" {
-		self.samples = [13]metrics.Sample{
-			{Name: "/gc/heap/live:bytes"},
-			{Name: "/gc/heap/goal:bytes"},
-			{Name: "/memory/classes/total:bytes"},
-			{Name: "/memory/classes/heap/released:bytes"},
-			{Name: "/sched/goroutines:goroutines"},
-			{Name: "/gc/cycles/forced:gc-cycles"},
-			{Name: "/gc/cycles/total:gc-cycles"},
-			{Name: "/gc/heap/allocs:bytes"},
-			{Name: "/memory/classes/profiling/buckets:bytes"},
-			{Name: "/memory/classes/heap/objects:bytes"},
-			{Name: "/memory/classes/heap/unused:bytes"},
-			{Name: "/memory/classes/heap/free:bytes"},
-			{Name: "/memory/classes/heap/stacks:bytes"},
+		for i, name := range mobileMemoryRuntimeMetricNames {
+			self.samples[i].Name = name
 		}
 	}
 	metrics.Read(self.samples[:])
@@ -252,19 +349,33 @@ func (self *mobileMemoryRuntimeReader) read(snapshot *mobileMemoryRuntimeSnapsho
 	*snapshot = mobileMemoryRuntimeSnapshot{
 		totalByteCount: max(
 			int64(0),
-			mobileMetricInt64(&self.samples[2])-mobileMetricInt64(&self.samples[3]),
+			mobileMetricInt64(&self.samples[mobileMetricTotal])-mobileMetricInt64(&self.samples[mobileMetricHeapReleased]),
 		),
-		liveByteCount:                  mobileMetricInt64(&self.samples[0]),
-		goalByteCount:                  mobileMetricInt64(&self.samples[1]),
-		limitByteCount:                 debug.SetMemoryLimit(-1),
-		heapAllocByteCount:             mobileMetricInt64(&self.samples[9]),
-		heapUnusedByteCount:            mobileMetricInt64(&self.samples[10]),
-		heapFreeByteCount:              mobileMetricInt64(&self.samples[11]),
-		stackInuseByteCount:            mobileMetricInt64(&self.samples[12]),
+		liveByteCount:       mobileMetricInt64(&self.samples[mobileMetricHeapLive]),
+		goalByteCount:       mobileMetricInt64(&self.samples[mobileMetricHeapGoal]),
+		limitByteCount:      debug.SetMemoryLimit(-1),
+		heapAllocByteCount:  mobileMetricInt64(&self.samples[mobileMetricHeapObjects]),
+		heapUnusedByteCount: mobileMetricInt64(&self.samples[mobileMetricHeapUnused]),
+		heapFreeByteCount:   mobileMetricInt64(&self.samples[mobileMetricHeapFree]),
+		stackInuseByteCount: mobileMetricInt64(&self.samples[mobileMetricHeapStacks]),
+		runtimeClasses: mobileMemoryRuntimeClasses{
+			heapReleasedByteCount:     mobileMetricInt64(&self.samples[mobileMetricHeapReleased]),
+			osStackByteCount:          mobileMetricInt64(&self.samples[mobileMetricOsStacks]),
+			mspanInuseByteCount:       mobileMetricInt64(&self.samples[mobileMetricMspanInuse]),
+			mspanFreeByteCount:        mobileMetricInt64(&self.samples[mobileMetricMspanFree]),
+			mcacheInuseByteCount:      mobileMetricInt64(&self.samples[mobileMetricMcacheInuse]),
+			mcacheFreeByteCount:       mobileMetricInt64(&self.samples[mobileMetricMcacheFree]),
+			metadataOtherByteCount:    mobileMetricInt64(&self.samples[mobileMetricMetadataOther]),
+			otherByteCount:            mobileMetricInt64(&self.samples[mobileMetricOther]),
+			heapObjectCount:           mobileMetricInt64(&self.samples[mobileMetricHeapObjectCount]),
+			gcScanStackByteCount:      mobileMetricInt64(&self.samples[mobileMetricGcScanStack]),
+			gcCpuNanos:                mobileMetricNanos(&self.samples[mobileMetricGcCpu]),
+			gcLimiterLastEnabledCycle: mobileMetricInt64(&self.samples[mobileMetricGcLimiterLastEnabled]),
+		},
 		physicalByteCount:              mobilePhysicalFootprintCurrent.Load(),
 		physicalPeakByteCount:          mobilePhysicalFootprintPeak.Load(),
 		physicalPressureCount:          mobilePhysicalPressureCount.Load(),
-		goroutineCount:                 mobileMetricInt64(&self.samples[4]),
+		goroutineCount:                 mobileMetricInt64(&self.samples[mobileMetricGoroutines]),
 		poolOutstandingCount:           max(int64(0), int64(poolStats.Taken)-int64(poolStats.Returned)),
 		packetPoolOutstandingByteCount: int64(connect.MessagePoolPacketOutstandingByteCount()),
 		deviceTunEgressOutstandingByteCount: int64(
@@ -292,10 +403,10 @@ func (self *mobileMemoryRuntimeReader) read(snapshot *mobileMemoryRuntimeSnapsho
 		transportBudgetHandoffToClass:     transportBudgetStats.ActiveHandoffToClass,
 		transportBudgetHandoffH1ByteCount: int64(transportBudgetStats.ActiveHandoffH1ByteCount),
 		idleReclaimCount:                  mobileIdleMemoryTrimCount.Load(),
-		forcedGCCount:                     mobileMetricInt64(&self.samples[5]),
-		gcCycleCount:                      mobileMetricInt64(&self.samples[6]),
-		totalAllocatedByteCount:           mobileMetricInt64(&self.samples[7]),
-		profilingBucketByteCount:          mobileMetricInt64(&self.samples[8]),
+		forcedGCCount:                     mobileMetricInt64(&self.samples[mobileMetricForcedGcCycles]),
+		gcCycleCount:                      mobileMetricInt64(&self.samples[mobileMetricGcCycles]),
+		totalAllocatedByteCount:           mobileMetricInt64(&self.samples[mobileMetricHeapAllocs]),
+		profilingBucketByteCount:          mobileMetricInt64(&self.samples[mobileMetricProfilingBuckets]),
 		memoryProfileRateByteCount:        int64(runtime.MemProfileRate),
 		idleReclaimDeferredCount:          mobileIdleMemoryTrimDeferred.Load(),
 		idleReclaimBelowTargetCount:       mobileIdleMemoryTrimBelow.Load(),
@@ -440,6 +551,18 @@ func (self *DeviceLocal) memorySample() mobileMemorySample {
 		GoHeapUnusedByteCount:                  runtimeSnapshot.heapUnusedByteCount,
 		GoHeapFreeByteCount:                    runtimeSnapshot.heapFreeByteCount,
 		GoStackInuseByteCount:                  runtimeSnapshot.stackInuseByteCount,
+		GoHeapReleasedByteCount:                runtimeSnapshot.runtimeClasses.heapReleasedByteCount,
+		GoOsStackByteCount:                     runtimeSnapshot.runtimeClasses.osStackByteCount,
+		GoMspanInuseByteCount:                  runtimeSnapshot.runtimeClasses.mspanInuseByteCount,
+		GoMspanFreeByteCount:                   runtimeSnapshot.runtimeClasses.mspanFreeByteCount,
+		GoMcacheInuseByteCount:                 runtimeSnapshot.runtimeClasses.mcacheInuseByteCount,
+		GoMcacheFreeByteCount:                  runtimeSnapshot.runtimeClasses.mcacheFreeByteCount,
+		GoMetadataOtherByteCount:               runtimeSnapshot.runtimeClasses.metadataOtherByteCount,
+		GoOtherByteCount:                       runtimeSnapshot.runtimeClasses.otherByteCount,
+		GoHeapObjectCount:                      runtimeSnapshot.runtimeClasses.heapObjectCount,
+		GoGcScanStackByteCount:                 runtimeSnapshot.runtimeClasses.gcScanStackByteCount,
+		GoGcCpuNanos:                           runtimeSnapshot.runtimeClasses.gcCpuNanos,
+		GoGcLimiterLastEnabledCycle:            runtimeSnapshot.runtimeClasses.gcLimiterLastEnabledCycle,
 		PhysicalByteCount:                      runtimeSnapshot.physicalByteCount,
 		PhysicalPeakByteCount:                  runtimeSnapshot.physicalPeakByteCount,
 		PhysicalPressureCount:                  runtimeSnapshot.physicalPressureCount,

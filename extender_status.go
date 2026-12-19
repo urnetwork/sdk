@@ -353,9 +353,16 @@ func (self *NetworkSpace) AddExtenderStatusChangeListener(
 	})
 }
 
+// The status is built only for a listener: it sorts and copies every extender of
+// the directory, which changes up to once an epoch whether or not a panel that
+// shows it is open.
 func (self *NetworkSpace) extenderStatusChanged() {
+	listeners := self.extenderStatusChangeListeners.Get()
+	if len(listeners) == 0 {
+		return
+	}
 	status := self.GetExtenderStatus()
-	for _, listener := range self.extenderStatusChangeListeners.Get() {
+	for _, listener := range listeners {
 		connect.HandleError(func() {
 			listener.ExtenderStatusChanged(status)
 		})

@@ -9,7 +9,9 @@ package sdk
 //     failure's text (sign-in, and the calls a signed-in app makes);
 //   - a signed-in connect's window turned to the platform-unreachable
 //     diagnosis: CantReachOnStall on the window's stall reason
-//     (WindowStatus.StallReason).
+//     (WindowStatus.StallReason). On a device whose clock is measured wrong
+//     the diagnosis is device-clock-wrong, which raises the device clock
+//     message instead (DeviceClockWrongOnStall, device_clock.go).
 //
 // Each app used to keep its own list of failure texts, and the four lists
 // drifted, so the same failure raised the prompt on one platform and not on
@@ -329,7 +331,24 @@ func isHttpStatusAnswer(message string) bool {
 // when this is true: once each time the diagnosis turns, not on every report.
 // It is a signed-in signal: a window forms only for a device signed in with a
 // connect asked for.
+//
+// A window that cannot reach the platform on a device whose clock is
+// measured wrong says device-clock-wrong instead, and raises no prompt: no
+// connection region helps a wrong clock (DeviceClockWrongOnStall).
 func CantReachOnStall(previousStallReason string, stallReason string) bool {
 	return stallReason == connect.WindowStallPlatformUnreachable &&
 		previousStallReason != connect.WindowStallPlatformUnreachable
+}
+
+// DeviceClockWrongOnStall is whether a signed-in connect has just found the
+// platform unreachable on a device whose clock is wrong: the window's stall
+// reason turned to device-clock-wrong from anything else. The app shows the
+// device clock message prominently, as it would have raised the "Can't reach
+// URnetwork" prompt, once each time the diagnosis turns; how far the clock is
+// off is WindowStatus.DeviceClockSkewMillis. While connected, the app shows
+// the same message, less prominently, whenever WindowStatus.DeviceClockWrong
+// is true (device_clock.go).
+func DeviceClockWrongOnStall(previousStallReason string, stallReason string) bool {
+	return stallReason == connect.WindowStallDeviceClockWrong &&
+		previousStallReason != connect.WindowStallDeviceClockWrong
 }

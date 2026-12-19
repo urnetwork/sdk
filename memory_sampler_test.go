@@ -2,6 +2,8 @@ package sdk
 
 import (
 	"encoding/json"
+	"runtime"
+	"runtime/metrics"
 	"sync"
 	"testing"
 
@@ -221,5 +223,105 @@ func TestTakeMemorySamplesJsonHandlesNilDevice(t *testing.T) {
 	}
 	if batch.Schema != mobileMemorySampleSchema || len(batch.Samples) != 0 || batch.Dropped != 0 {
 		t.Fatalf("nil-device sample batch = %+v", batch)
+	}
+}
+
+// The memory classes the reader names, less the released heap, are the whole
+// runtime total of the same read: the memory above the live heap (span slack,
+// metadata, OS stacks, other) has a name in every sample.
+func TestMobileMemoryRuntimeReaderNamesEveryClassOfTheTotal(t *testing.T) {
+	reader := &mobileMemoryRuntimeReader{}
+	var snapshot mobileMemoryRuntimeSnapshot
+	// a collection gives the stack scan, the GC CPU and the live heap values
+	runtime.GC()
+	reader.read(&snapshot, nil)
+	for i, sample := range reader.samples {
+		if sample.Name != mobileMemoryRuntimeMetricNames[i] || sample.Value.Kind() == metrics.KindBad {
+			t.Fatalf("unsupported runtime metric %d: %q", i, sample.Name)
+		}
+	}
+	classes := snapshot.runtimeClasses
+	named := snapshot.heapAllocByteCount + snapshot.heapUnusedByteCount + snapshot.heapFreeByteCount +
+		snapshot.stackInuseByteCount + classes.osStackByteCount + classes.mspanInuseByteCount +
+		classes.mspanFreeByteCount + classes.mcacheInuseByteCount + classes.mcacheFreeByteCount +
+		classes.metadataOtherByteCount + classes.otherByteCount + snapshot.profilingBucketByteCount
+	if named != snapshot.totalByteCount {
+		t.Fatalf("named classes = %d, want the runtime total %d: %+v", named, snapshot.totalByteCount, snapshot)
+	}
+	if classes.mspanInuseByteCount <= 0 || classes.metadataOtherByteCount <= 0 || classes.otherByteCount <= 0 ||
+		classes.heapObjectCount <= 0 || classes.gcScanStackByteCount <= 0 || classes.gcCpuNanos <= 0 ||
+		classes.heapReleasedByteCount < 0 || classes.osStackByteCount < 0 || classes.gcLimiterLastEnabledCycle < 0 {
+		t.Fatalf("runtime classes are missing after a collection: %+v", classes)
+	}
+}
+
+// A sample's class split reaches the drained JSON under its own names, in the
+// unchanged schema 13 batch (older runners and apps check the schema).
+func TestMobileMemorySampleCarriesTheClassSplitIntoJson(t *testing.T) {
+	device := &DeviceLocal{
+		settings:                      DefaultDeviceLocalSettings(),
+		dnsMemoryTarget:               connect.NewMemoryTarget(1024),
+		memorySampler:                 &mobileMemorySampler{},
+		platformTransportReceiveStats: &connect.PlatformTransportReceiveStats{},
+	}
+	runtime.GC()
+	sample := device.memorySample()
+	device.memorySampler.record(sample)
+	var decoded struct {
+		Schema  int                `json:"schema"`
+		Samples []map[string]int64 `json:"samples"`
+	}
+	if err := json.Unmarshal([]byte(device.TakeMemorySamplesJson()), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if decoded.Schema != 13 || len(decoded.Samples) != 1 {
+		t.Fatalf("unexpected sample batch: %+v", decoded)
+	}
+	row := decoded.Samples[0]
+	for key, want := range map[string]int64{
+		"go_heap_released_bytes":           sample.GoHeapReleasedByteCount,
+		"go_os_stacks_bytes":               sample.GoOsStackByteCount,
+		"go_mspan_inuse_bytes":             sample.GoMspanInuseByteCount,
+		"go_mspan_free_bytes":              sample.GoMspanFreeByteCount,
+		"go_mcache_inuse_bytes":            sample.GoMcacheInuseByteCount,
+		"go_mcache_free_bytes":             sample.GoMcacheFreeByteCount,
+		"go_metadata_other_bytes":          sample.GoMetadataOtherByteCount,
+		"go_other_bytes":                   sample.GoOtherByteCount,
+		"go_heap_objects":                  sample.GoHeapObjectCount,
+		"go_gc_scan_stack_bytes":           sample.GoGcScanStackByteCount,
+		"go_gc_cpu_nanos":                  sample.GoGcCpuNanos,
+		"go_gc_limiter_last_enabled_cycle": sample.GoGcLimiterLastEnabledCycle,
+	} {
+		if got, present := row[key]; !present || got != want {
+			t.Errorf("%s = %d (present %t), want %d", key, got, present, want)
+		}
+	}
+	if sample.GoMspanInuseByteCount <= 0 || sample.GoHeapObjectCount <= 0 || sample.GoGcScanStackByteCount <= 0 ||
+		sample.GoMetadataOtherByteCount <= 0 || sample.GoOtherByteCount <= 0 || sample.GoGcCpuNanos <= 0 {
+		t.Fatalf("the device sample did not copy the runtime classes: %+v", sample)
+	}
+	named := sample.GoHeapAllocByteCount + sample.GoHeapUnusedByteCount + sample.GoHeapFreeByteCount +
+		sample.GoStackInuseByteCount + sample.GoOsStackByteCount + sample.GoMspanInuseByteCount + sample.GoMspanFreeByteCount +
+		sample.GoMcacheInuseByteCount + sample.GoMcacheFreeByteCount + sample.GoMetadataOtherByteCount +
+		sample.GoOtherByteCount + sample.ProfilingBucketByteCount
+	if named != sample.GoTotalByteCount {
+		t.Fatalf("sample classes = %d, want go_total_bytes %d", named, sample.GoTotalByteCount)
+	}
+}
+
+// A float seconds metric becomes whole nanoseconds; a missing or non-positive
+// one is zero.
+func TestMobileMetricNanosConvertsSecondsAndRejectsOtherKinds(t *testing.T) {
+	samples := []metrics.Sample{{Name: "/cpu/classes/gc/total:cpu-seconds"}, {Name: "/gc/heap/live:bytes"}, {Name: "/not/a/metric:seconds"}}
+	runtime.GC()
+	metrics.Read(samples)
+	if got := mobileMetricNanos(&samples[0]); got <= 0 || float64(got) > samples[0].Value.Float64()*1e9+1 {
+		t.Fatalf("gc cpu nanos = %d for %v seconds", got, samples[0].Value.Float64())
+	}
+	if got := mobileMetricNanos(&samples[1]); got != 0 {
+		t.Fatalf("a byte metric read as %d nanos, want 0", got)
+	}
+	if got := mobileMetricNanos(&samples[2]); got != 0 {
+		t.Fatalf("an unknown metric read as %d nanos, want 0", got)
 	}
 }
