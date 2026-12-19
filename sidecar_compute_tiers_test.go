@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -20,6 +21,7 @@ func TestSidecarComputeTierPurchaseRights(t *testing.T) {
 		reason string
 	}{
 		{open: true, reason: "may_not_buy"},
+		{buy: false, open: false, reason: "may_not_buy"},
 		{buy: true, reason: "sales_closed"},
 		{buy: true, open: true, store: "app_store", reason: "manage_in_store"},
 		{buy: true, open: true, store: "google_play", reason: "manage_in_store"},
@@ -66,7 +68,7 @@ func TestSidecarComputePlanSheetAndRequest(t *testing.T) {
 	daemon := newTestComputeDaemon(map[string]any{
 		sidecarControlMethodComputeTiers:   &sidecar.ComputeTiers{NetworkPlan: "team", PriceList: json.RawMessage(`{}`)},
 		sidecarControlMethodComputeRequest: &struct{}{},
-		sidecarControlMethodComputeInvoice: &sidecar.ComputeInvoice{Asset: "btc", Address: "example", Amount: "0.01"},
+		sidecarControlMethodComputeInvoice: &sidecar.ComputeInvoice{Asset: "btc", Quantity: 2, IntentId: "synthetic", Network: "Bitcoin", NetworkWarning: "Bitcoin only", Address: "example", Amount: "0.01", ExpiresAt: time.Date(2027, 1, 15, 0, 0, 0, 0, time.UTC)},
 	})
 	client := newSidecarCompute(&sidecarComputeArgs{remote: daemon})
 	for _, action := range []string{"local", `{"action":"model","reason":"budget"}`} {
@@ -190,5 +192,96 @@ func TestSidecarComputeTierReviewRequired(t *testing.T) {
 	}
 	if checkouts != 1 {
 		t.Fatalf("subscription sent %d times", checkouts)
+	}
+}
+
+// Test the actual paired device call. Never return a different amount,
+// credentials or arbitrary refusal text, even from a successful daemon.
+func TestSidecarComputeInvoiceMatchesReviewedPurchase(t *testing.T) {
+	const base = `{"intent_id":"synthetic","network":"Bitcoin","network_warning":"Bitcoin only","amount":"0.01","address":"example","expires_at":"2027-01-15T00:00:00Z",`
+	for _, answer := range []string{
+		base + `"asset":"btc","quantity":1}`, base + `"asset":"eth","quantity":2}`,
+		base + `"asset":"btc","quantity":2,"status_token":"private"}`,
+		base + `"asset":"btc","quantity":2,"status":{"code":"private"}}`,
+		base + `"asset":"btc","quantity":2,"refund_code":"private"}`,
+		`{"refusal":{"code":"rate_limited","message":"private"}}`,
+	} {
+		daemon := newTestComputeDaemon(map[string]any{sidecarControlMethodComputeInvoice: json.RawMessage(answer)})
+		client := newSidecarCompute(&sidecarComputeArgs{remote: daemon})
+		if body, err := client.BuyCredits(10, "crypto:btc"); body != "" || err == nil || strings.Contains(err.Error(), "private") {
+			t.Fatal("returned an unmatched or overbroad paired invoice")
+		}
+	}
+	const refused = `{"refusal":{"code":"sales_closed","retry_after_ms":17}}`
+	daemon := newTestComputeDaemon(map[string]any{sidecarControlMethodComputeInvoice: json.RawMessage(refused)})
+	client := newSidecarCompute(&sidecarComputeArgs{remote: daemon})
+	if body, err := client.BuyCredits(10, "crypto:btc"); err != nil || body != refused {
+		t.Fatal("lost the sanitized refusal")
+	}
+	if body, err := client.BuyCredits(105, "crypto:btc"); err == nil || body != "" || len(daemon.taken()) != 1 {
+		t.Fatal("requested an invoice above the ledger's bound")
+	}
+}
+
+// A paired meter is only a read. Never expose web setup or subscription
+// identifiers, even on an earlier daemon. Both reserve choices are explicit.
+func TestSidecarComputePairedMeterAndReserve(t *testing.T) {
+	id := sidecar.NewId()
+	daemon := newTestComputeDaemon(map[string]any{
+		sidecarControlMethodComputePaygo:   json.RawMessage(`{"state":"on","period_blocks_nano_usd":53,"checkout_url":"private","subscription":"private"}`),
+		sidecarControlMethodComputeReserve: &sidecar.ComputeReserveResult{Reserve: &sidecar.ComputeReserve{EnclaveId: id, Open: true}},
+	})
+	compute := newSidecarCompute(&sidecarComputeArgs{remote: daemon})
+	usage, err := compute.Paygo()
+	var meter sidecar.ComputePaygo
+	if err != nil || json.Unmarshal([]byte(usage), &meter) != nil || meter.State != "on" || meter.PeriodBlocksNanoUsd != 53 || strings.Contains(usage, "private") {
+		t.Fatal("the paired meter lost usage or exposed setup data")
+	}
+	if _, err := compute.Reserve("invalid", true); err == nil || len(daemon.taken()) != 1 {
+		t.Fatal("accepted a malformed enclave")
+	}
+	if _, err := compute.Reserve(id.String(), true); err != nil {
+		t.Fatal(err)
+	}
+	testComputeListenerSetReply(daemon, sidecarControlMethodComputeReserve, &sidecar.ComputeReserveResult{ReturnedNanoUsd: 18})
+	if word, err := compute.Reserve(id.String(), false); err != nil || !strings.Contains(word, `"returned_nano_usd":18`) {
+		t.Fatalf("lost a returned reserve: %v", err)
+	}
+	calls := daemon.taken()
+	if len(calls) != 3 || calls[0].method != sidecarControlMethodComputePaygo || calls[0].confirmed || string(calls[0].params) != `{"network":"the paired network"}` {
+		t.Fatal("meter was not a single read of the paired network")
+	}
+	for i, call := range calls[1:] {
+		var request struct {
+			Network   string     `json:"network"`
+			EnclaveId sidecar.Id `json:"enclave_id"`
+			On        *bool      `json:"on"`
+		}
+		if call.method != sidecarControlMethodComputeReserve || !call.confirmed || json.Unmarshal(call.params, &request) != nil ||
+			request.Network != "the paired network" || request.EnclaveId != id || request.On == nil || *request.On != (i == 0) {
+			t.Fatalf("reserve lost the reviewed call at %d", i)
+		}
+	}
+	testComputeListenerSetReply(daemon, sidecarControlMethodComputeReserve, &sidecar.ComputeReserveResult{Reserve: &sidecar.ComputeReserve{EnclaveId: sidecar.NewId(), Open: true}})
+	if word, err := compute.Reserve(id.String(), true); word != "" || err == nil {
+		t.Fatal("accepted a different enclave")
+	}
+	testComputeListenerSetReply(daemon, sidecarControlMethodComputeReserve, &sidecar.ComputeReserveResult{Unfunded: true, NeedNanoUsd: 65})
+	if word, err := compute.Reserve(id.String(), true); err != nil || !strings.Contains(word, `"unfunded":true`) {
+		t.Fatal("lost unfunded result")
+	}
+	for _, bad := range []string{`{}`, `null`, `{"returned_nano_usd":0,"returned_nano_usd":1}`, `{"returned_nano_usd":null}`, `{"returned_nano_usd":1,"reserve":null,"unfunded":true}`} {
+		testComputeListenerSetReply(daemon, sidecarControlMethodComputeReserve, json.RawMessage(bad))
+		if word, err := compute.Reserve(id.String(), false); word != "" || err == nil {
+			t.Fatal("presented an unverifiable release")
+		}
+	}
+	for _, method := range []string{sidecarControlMethodComputeReserve, sidecarControlMethodComputePaygo} {
+		testComputeListenerSetReply(daemon, method, json.RawMessage(`{"refusal":{"code":"role_required"},"status_token":"private"}`))
+	}
+	read, readErr := compute.Paygo()
+	reserved, reserveErr := compute.Reserve(id.String(), false)
+	if readErr != nil || reserveErr != nil || read != `{"refusal":{"code":"role_required"}}` || reserved != read {
+		t.Fatal("refusals must be returned as codes only")
 	}
 }

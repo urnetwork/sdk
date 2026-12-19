@@ -2037,6 +2037,8 @@ EXPORTS
 	urnet_sidecar_evs_read_head
 	urnet_sidecar_evs_read_version
 	urnet_sidecar_evs_write
+	urnet_sidecar_files
+	urnet_sidecar_files_find
 	urnet_sidecar_get_approvals
 	urnet_sidecar_get_auth_features
 	urnet_sidecar_get_carried_config_records

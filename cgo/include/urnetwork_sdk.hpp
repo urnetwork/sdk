@@ -1572,6 +1572,7 @@ class SidecarDirectory;
 class SidecarDiscovery;
 class SidecarEnclaves;
 class SidecarEvs;
+class SidecarFiles;
 class SidecarHarness;
 class SidecarHarnessWork;
 class SidecarListeners;
@@ -39206,6 +39207,7 @@ public:
 	std::string disclosures() const;
 	SidecarEnclaves enclaves() const;
 	void enrollWithDevice(const Device& device, SidecarResultCallback callback) const;
+	SidecarFiles files() const;
 	SidecarApprovals getApprovals() const;
 	std::optional<SidecarAuthFeatures> getAuthFeatures() const;
 	std::optional<SidecarCarriedConfigRecordList> getCarriedConfigRecords() const;
@@ -39418,6 +39420,13 @@ public:
 	void readHead(const std::string& repo_id, const std::string& path, SidecarBytesCallback callback) const;
 	void readVersion(const std::string& repo_id, const std::string& path, int64_t version, SidecarBytesCallback callback) const;
 	void write(const std::string& repo_id, const std::string& path, const uint8_t* data, int32_t data_len, const std::string& versioning, SidecarResultCallback callback) const;
+};
+
+class SidecarFiles final : public detail::Handle {
+public:
+	SidecarFiles() = default;
+	explicit SidecarFiles(uint64_t h) : detail::Handle(h) {}
+	std::string find(const std::string& request_json) const;
 };
 
 class SidecarHarness final : public detail::Handle {
@@ -59943,6 +59952,10 @@ inline void Sidecar::enrollWithDevice(const Device& device, SidecarResultCallbac
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_enroll_with_device(handle(), device.handle(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
+inline SidecarFiles Sidecar::files() const {
+	SidecarFiles r(urnet_sidecar_files(handle()));
+	return r;
+}
 inline SidecarApprovals Sidecar::getApprovals() const {
 	SidecarApprovals r(urnet_sidecar_get_approvals(handle()));
 	return r;
@@ -60921,6 +60934,14 @@ inline void SidecarEvs::readVersion(const std::string& repo_id, const std::strin
 inline void SidecarEvs::write(const std::string& repo_id, const std::string& path, const uint8_t* data, int32_t data_len, const std::string& versioning, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_evs_write(handle(), repo_id.c_str(), path.c_str(), data, data_len, versioning.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline std::string SidecarFiles::find(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_files_find(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
 }
 inline void SidecarHarness::abort(const std::string& agent_id) const {
 	urnet_sidecar_harness_abort(handle(), agent_id.c_str());
