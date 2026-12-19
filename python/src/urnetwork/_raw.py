@@ -3821,10 +3821,14 @@ def bind(lib):
     lib.urnet_sidecar_cloud_setup_create.restype = None
     lib.urnet_sidecar_cloud_setup_delete.argtypes = [c_uint64, c_char_p, c_bool, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_cloud_setup_delete.restype = None
+    lib.urnet_sidecar_cloud_setup_enclave_offers.argtypes = [c_uint64, c_char_p, urnet_sidecar_bytes_cb, c_void_p]
+    lib.urnet_sidecar_cloud_setup_enclave_offers.restype = None
     lib.urnet_sidecar_cloud_setup_plan.argtypes = [c_uint64, c_char_p, urnet_sidecar_cloud_plan_cb, c_void_p]
     lib.urnet_sidecar_cloud_setup_plan.restype = None
     lib.urnet_sidecar_cloud_setup_projects.argtypes = [c_uint64, urnet_sidecar_bytes_cb, c_void_p]
     lib.urnet_sidecar_cloud_setup_projects.restype = None
+    lib.urnet_sidecar_cloud_setup_regions.argtypes = [c_uint64, c_char_p, urnet_sidecar_bytes_cb, c_void_p]
+    lib.urnet_sidecar_cloud_setup_regions.restype = None
     lib.urnet_sidecar_cloud_setup_resize.argtypes = [c_uint64, c_char_p, c_char_p, c_int64, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_cloud_setup_resize.restype = None
     lib.urnet_sidecar_cloud_setup_resource.argtypes = [c_uint64, c_char_p, urnet_sidecar_cloud_resource_cb, c_void_p]
@@ -3969,6 +3973,8 @@ def bind(lib):
     lib.urnet_sidecar_enclaves_launch_plan.restype = c_void_p
     lib.urnet_sidecar_enclaves_list.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_enclaves_list.restype = c_void_p
+    lib.urnet_sidecar_enclaves_machines.argtypes = [c_uint64, POINTER(c_void_p)]
+    lib.urnet_sidecar_enclaves_machines.restype = c_void_p
     lib.urnet_sidecar_enclaves_mailbox_plan.argtypes = [c_uint64, c_bool, POINTER(c_void_p)]
     lib.urnet_sidecar_enclaves_mailbox_plan.restype = c_void_p
     lib.urnet_sidecar_enclaves_release.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
@@ -4051,6 +4057,8 @@ def bind(lib):
     lib.urnet_sidecar_harness_harnesses.restype = c_void_p
     lib.urnet_sidecar_harness_instructions.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_harness_instructions.restype = c_void_p
+    lib.urnet_sidecar_harness_join.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_harness_join.restype = c_void_p
     lib.urnet_sidecar_harness_launch.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_harness_launch.restype = c_void_p
     lib.urnet_sidecar_harness_manage.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
@@ -4083,6 +4091,12 @@ def bind(lib):
     lib.urnet_sidecar_harness_respond_ui.restype = c_bool
     lib.urnet_sidecar_harness_review_first_pass.argtypes = [c_uint64, c_char_p, c_char_p, c_int64, POINTER(c_void_p)]
     lib.urnet_sidecar_harness_review_first_pass.restype = c_void_p
+    lib.urnet_sidecar_harness_reviewer_preview.argtypes = [c_uint64, c_char_p, c_char_p, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_harness_reviewer_preview.restype = c_void_p
+    lib.urnet_sidecar_harness_reviewer_template_preview.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_harness_reviewer_template_preview.restype = c_void_p
+    lib.urnet_sidecar_harness_reviewers.argtypes = [c_uint64, POINTER(c_void_p)]
+    lib.urnet_sidecar_harness_reviewers.restype = c_void_p
     lib.urnet_sidecar_harness_run_card.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_harness_run_card.restype = c_void_p
     lib.urnet_sidecar_harness_runs.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
@@ -4103,6 +4117,8 @@ def bind(lib):
     lib.urnet_sidecar_harness_set_model.restype = c_bool
     lib.urnet_sidecar_harness_set_parallel_defaults.argtypes = [c_uint64, c_char_p, c_char_p, c_char_p, c_bool, POINTER(c_void_p)]
     lib.urnet_sidecar_harness_set_parallel_defaults.restype = c_bool
+    lib.urnet_sidecar_harness_set_reviewer.argtypes = [c_uint64, c_char_p, c_char_p, c_char_p, c_char_p, c_bool, POINTER(c_void_p)]
+    lib.urnet_sidecar_harness_set_reviewer.restype = c_bool
     lib.urnet_sidecar_harness_steer.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_harness_steer.restype = c_bool
     lib.urnet_sidecar_harness_unmanage.argtypes = [c_uint64, c_char_p]
@@ -4739,6 +4755,8 @@ def bind(lib):
     lib.urnet_sidecar_threads_drop.restype = c_bool
     lib.urnet_sidecar_threads_finish.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_threads_finish.restype = c_bool
+    lib.urnet_sidecar_threads_folder_coverage.argtypes = [c_uint64, POINTER(c_void_p)]
+    lib.urnet_sidecar_threads_folder_coverage.restype = c_void_p
     lib.urnet_sidecar_threads_folders.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_threads_folders.restype = c_void_p
     lib.urnet_sidecar_threads_list.argtypes = [c_uint64, POINTER(c_void_p)]

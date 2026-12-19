@@ -2109,8 +2109,10 @@ public interface Raw extends Library {
   void urnet_sidecar_cloud_setup_clouds(long a0, urnet_sidecar_bytes_cb a1, Pointer a2);
   void urnet_sidecar_cloud_setup_create(long a0, String a1, urnet_sidecar_cloud_cb a2, Pointer a3);
   void urnet_sidecar_cloud_setup_delete(long a0, String a1, byte a2, urnet_sidecar_result_cb a3, Pointer a4);
+  void urnet_sidecar_cloud_setup_enclave_offers(long a0, String a1, urnet_sidecar_bytes_cb a2, Pointer a3);
   void urnet_sidecar_cloud_setup_plan(long a0, String a1, urnet_sidecar_cloud_plan_cb a2, Pointer a3);
   void urnet_sidecar_cloud_setup_projects(long a0, urnet_sidecar_bytes_cb a1, Pointer a2);
+  void urnet_sidecar_cloud_setup_regions(long a0, String a1, urnet_sidecar_bytes_cb a2, Pointer a3);
   void urnet_sidecar_cloud_setup_resize(long a0, String a1, String a2, long a3, urnet_sidecar_result_cb a4, Pointer a5);
   void urnet_sidecar_cloud_setup_resource(long a0, String a1, urnet_sidecar_cloud_resource_cb a2, Pointer a3);
   void urnet_sidecar_cloud_setup_resume(long a0, String a1, urnet_sidecar_cloud_cb a2, Pointer a3);
@@ -2183,6 +2185,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_enclaves_keeper_plan(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_enclaves_launch_plan(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_enclaves_list(long a0, PointerByReference a1);
+  Pointer urnet_sidecar_enclaves_machines(long a0, PointerByReference a1);
   Pointer urnet_sidecar_enclaves_mailbox_plan(long a0, byte a1, PointerByReference a2);
   byte urnet_sidecar_enclaves_release(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_enclaves_start(long a0, String a1, PointerByReference a2);
@@ -2224,6 +2227,7 @@ public interface Raw extends Library {
   byte urnet_sidecar_harness_follow_up(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_harness_harnesses(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_harness_instructions(long a0, PointerByReference a1);
+  Pointer urnet_sidecar_harness_join(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_harness_launch(long a0, String a1, String a2, PointerByReference a3);
   byte urnet_sidecar_harness_manage(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_harness_memory(long a0, PointerByReference a1);
@@ -2240,6 +2244,9 @@ public interface Raw extends Library {
   byte urnet_sidecar_harness_respond_question(long a0, String a1, String a2, String a3, PointerByReference a4);
   byte urnet_sidecar_harness_respond_ui(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_harness_review_first_pass(long a0, String a1, String a2, long a3, PointerByReference a4);
+  Pointer urnet_sidecar_harness_reviewer_preview(long a0, String a1, String a2, String a3, PointerByReference a4);
+  Pointer urnet_sidecar_harness_reviewer_template_preview(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_harness_reviewers(long a0, PointerByReference a1);
   Pointer urnet_sidecar_harness_run_card(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_harness_runs(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_harness_search_runs_for_member(long a0, String a1, String a2, String a3, PointerByReference a4);
@@ -2250,6 +2257,7 @@ public interface Raw extends Library {
   byte urnet_sidecar_harness_set_mentor(long a0, String a1, String a2, byte a3, byte a4, PointerByReference a5);
   byte urnet_sidecar_harness_set_model(long a0, String a1, String a2, PointerByReference a3);
   byte urnet_sidecar_harness_set_parallel_defaults(long a0, String a1, String a2, String a3, byte a4, PointerByReference a5);
+  byte urnet_sidecar_harness_set_reviewer(long a0, String a1, String a2, String a3, String a4, byte a5, PointerByReference a6);
   byte urnet_sidecar_harness_steer(long a0, String a1, String a2, PointerByReference a3);
   void urnet_sidecar_harness_unmanage(long a0, String a1);
   byte urnet_sidecar_harness_watch(long a0, String a1, String a2, PointerByReference a3);
@@ -2568,6 +2576,7 @@ public interface Raw extends Library {
   long urnet_sidecar_threads_add_listener(long a0, urnet_sidecar_threads_cb a1, Pointer a2);
   byte urnet_sidecar_threads_drop(long a0, String a1, String a2, PointerByReference a3);
   byte urnet_sidecar_threads_finish(long a0, String a1, String a2, PointerByReference a3);
+  Pointer urnet_sidecar_threads_folder_coverage(long a0, PointerByReference a1);
   Pointer urnet_sidecar_threads_folders(long a0, PointerByReference a1);
   Pointer urnet_sidecar_threads_list(long a0, PointerByReference a1);
   Pointer urnet_sidecar_threads_policies(long a0, PointerByReference a1);

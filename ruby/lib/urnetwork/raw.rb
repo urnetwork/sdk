@@ -2108,8 +2108,10 @@ module URnetwork
       attach_function :urnet_sidecar_cloud_setup_clouds, [:uint64, :urnet_sidecar_bytes_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_cloud_setup_create, [:uint64, :string, :urnet_sidecar_cloud_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_cloud_setup_delete, [:uint64, :string, :bool, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_cloud_setup_enclave_offers, [:uint64, :string, :urnet_sidecar_bytes_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_cloud_setup_plan, [:uint64, :string, :urnet_sidecar_cloud_plan_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_cloud_setup_projects, [:uint64, :urnet_sidecar_bytes_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_cloud_setup_regions, [:uint64, :string, :urnet_sidecar_bytes_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_cloud_setup_resize, [:uint64, :string, :string, :int64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_cloud_setup_resource, [:uint64, :string, :urnet_sidecar_cloud_resource_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_cloud_setup_resume, [:uint64, :string, :urnet_sidecar_cloud_cb, :pointer], :void, blocking: true
@@ -2182,6 +2184,7 @@ module URnetwork
       attach_function :urnet_sidecar_enclaves_keeper_plan, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_enclaves_launch_plan, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_enclaves_list, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_enclaves_machines, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_enclaves_mailbox_plan, [:uint64, :bool, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_enclaves_release, [:uint64, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_enclaves_start, [:uint64, :string, :pointer], :pointer, blocking: true
@@ -2223,6 +2226,7 @@ module URnetwork
       attach_function :urnet_sidecar_harness_follow_up, [:uint64, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_harness_harnesses, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_instructions, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_harness_join, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_launch, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_manage, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_harness_memory, [:uint64, :pointer], :pointer, blocking: true
@@ -2239,6 +2243,9 @@ module URnetwork
       attach_function :urnet_sidecar_harness_respond_question, [:uint64, :string, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_harness_respond_ui, [:uint64, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_harness_review_first_pass, [:uint64, :string, :string, :int64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_harness_reviewer_preview, [:uint64, :string, :string, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_harness_reviewer_template_preview, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_harness_reviewers, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_run_card, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_runs, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_search_runs_for_member, [:uint64, :string, :string, :string, :pointer], :pointer, blocking: true
@@ -2249,6 +2256,7 @@ module URnetwork
       attach_function :urnet_sidecar_harness_set_mentor, [:uint64, :string, :string, :bool, :bool, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_harness_set_model, [:uint64, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_harness_set_parallel_defaults, [:uint64, :string, :string, :string, :bool, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_harness_set_reviewer, [:uint64, :string, :string, :string, :string, :bool, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_harness_steer, [:uint64, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_harness_unmanage, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_harness_watch, [:uint64, :string, :string, :pointer], :bool, blocking: true
@@ -2567,6 +2575,7 @@ module URnetwork
       attach_function :urnet_sidecar_threads_add_listener, [:uint64, :urnet_sidecar_threads_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_threads_drop, [:uint64, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_threads_finish, [:uint64, :string, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_threads_folder_coverage, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_threads_folders, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_threads_list, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_threads_policies, [:uint64, :pointer], :pointer, blocking: true
