@@ -43,6 +43,18 @@ func TestDecideDelivery(t *testing.T) {
 	}).Ok || decide(nil, SidecarDecisionApprove) || decide(item, SidecarDecisionApprove) || decide(shown, SidecarDecisionRevoke) {
 		t.Fatal("unreviewed decision")
 	}
+	roundtrip := &SidecarApprovalItem{}
+	if err := json.Unmarshal(raw, roundtrip); err != nil {
+		t.Fatal(err)
+	}
+	if roundtrip.ReviewRunId == nil || roundtrip.ReviewRunId.Cmp(run) != 0 || decide(roundtrip, SidecarDecisionApprove) {
+		t.Fatal("the public navigation target became a decision")
+	}
+	rebuilt := *shown
+	rebuilt.delivery = nil
+	if decide(&rebuilt, SidecarDecisionApprove) {
+		t.Fatal("recreated fields were sufficient to decide")
+	}
 	backend.set(item, item)
 	if decide(shown, SidecarDecisionApprove) || testApprovalItem(approvals.GetPending(), item.ApprovalId).ReviewRunId != nil {
 		t.Fatal("duplicate row was eligible")
@@ -83,5 +95,51 @@ func TestDecideDelivery(t *testing.T) {
 	defer backend.stateLock.Unlock()
 	if len(backend.decided) != 1 {
 		t.Fatalf("decided %d times", len(backend.decided))
+	}
+}
+
+// Only the paired device decision is carried across the private channel.
+// Missing evidence on an older daemon and local presence on a remote
+// daemon leave the card unavailable for either response.
+func TestDecideDeliveryPairedDevice(t *testing.T) {
+	world := newTestSidecarWorld(t)
+	local := world.open(t)
+	backend := &testApprovalsBackend{}
+	local.stateLock.Lock()
+	local.approvalsBackend = backend
+	local.stateLock.Unlock()
+	approvals := local.GetApprovals()
+	run := NewId()
+	item := &SidecarApprovalItem{ApprovalId: NewId(), SidecarId: NewId(), Kind: SidecarApprovalKindRequest, Action: sidecarDeliveryReview, Channel: "device",
+		Uses: 1, Text: "A paired review", source: sidecarApprovalSourceRequest, Decisions: newSidecarDecisionList([]string{SidecarDecisionApprove, SidecarDecisionDeny})}
+	proof := strings.Repeat("8e", 32)
+	item.deliveryCard(run, proof, true)
+	backend.set(item)
+	shown := testApprovalItem(approvals.GetPending(), item.ApprovalId)
+	if shown == nil || shown.ReviewRunId == nil || shown.delivery == nil {
+		t.Fatal("missing eligible device card")
+	}
+	deny := func() bool {
+		return awaitTestApprovalsResult(t, func(callback SidecarResultCallback) {
+			approvals.DecideDelivery(shown, SidecarDecisionDeny, callback)
+		}).Ok
+	}
+	for _, tc := range []struct {
+		channel string
+		binding string
+	}{
+		{channel: "device"}, {channel: "device", binding: strings.Repeat("ee", 32)}, {channel: "presence", binding: proof},
+	} {
+		other := *item
+		other.Channel = tc.channel
+		other.deliveryCard(run, tc.binding, true)
+		backend.set(&other)
+		if deny() {
+			t.Fatal("stale or missing paired evidence")
+		}
+	}
+	backend.set(item)
+	if !deny() || deny() {
+		t.Fatal("the original paired device card was not single use")
 	}
 }
