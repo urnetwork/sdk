@@ -1244,9 +1244,10 @@ func sendCredentialTestRequest(ctx context.Context, api *Api, method string, req
 
 // The server's Network only routes that no sdk call sends yet: the consent
 // page's answers to §7.8's device grant, §12.8's record writes, §15.15's
-// direct MX, and §14.14's and §21.16's appeals and cases. §7.17's team routes,
-// §12.8's GET /network/dns and §20.14's usage and checkout have SidecarTeam's
-// calls in apiCredentialCases (api_team.go). TestApiAdminRoutesMatchTheServer
+// direct MX, §14.14's and §21.16's appeals and cases, and the Team launch
+// notice preference. §7.17's team routes, §12.8's GET /network/dns and
+// §20.14's usage and checkout have SidecarTeam's calls in apiCredentialCases
+// (api_team.go). TestApiAdminRoutesMatchTheServer
 // holds their class to the server's, and this holds what the class does. While
 // a device holds its client token beside the network credential, a request to
 // one carries the network credential, a query or not; where the API holds only
@@ -1271,6 +1272,7 @@ func TestServerNetworkRoutesWithoutAnSdkCallCarryTheNetworkCredential(t *testing
 		"POST /smtp/appeal",
 		"GET /abuse/cases",
 		"POST /abuse/appeal",
+		"POST /team-launch/notice",
 	}
 	deviceRoutes := []string{
 		"GET /mail/records",

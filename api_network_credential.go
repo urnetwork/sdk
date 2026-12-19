@@ -254,6 +254,8 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	// network's limits at GET /sidecar/limits with its client token
 	"GET /network/usage":          apiRouteAccessNetwork,
 	"POST /network/team-checkout": apiRouteAccessNetwork,
+	// Both choices for the Team launch notice require the network credential.
+	"POST /team-launch/notice": apiRouteAccessNetwork,
 }
 
 type apiAdminRoutePattern struct {
