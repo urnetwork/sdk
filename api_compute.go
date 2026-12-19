@@ -126,19 +126,30 @@ func computeCheckoutValid(text string) bool {
 	return false
 }
 
+// Keep the reviewed body private through asynchronous dispatch and
+// validation. The caller may reuse its arguments once the call returns.
+func computeCheckoutSnapshot(args *ComputeApiArgs) ComputeApiArgs {
+	if args == nil {
+		return ComputeApiArgs{}
+	}
+	return *args
+}
+
 // A one-time credit purchase or monthly tier change through POST /compute/checkout.
 func (self *Api) ComputeCheckout(args *ComputeApiArgs, callback ComputeApiCallback) {
+	snapshot := computeCheckoutSnapshot(args)
 	runAsyncApiRequest[*ComputeApiResult](callback, func(callback connect.ApiCallback[*ComputeApiResult]) {
-		callback.Result(self.ComputeCheckoutSyncWithContext(self.ctx, args))
+		callback.Result(self.ComputeCheckoutSyncWithContext(self.ctx, &snapshot))
 	})
 }
 
 //gomobile:noexport
 func (self *Api) ComputeCheckoutSyncWithContext(ctx context.Context, args *ComputeApiArgs) (*ComputeApiResult, error) {
-	if args == nil || !computeCheckoutValid(args.Json) {
+	snapshot := computeCheckoutSnapshot(args)
+	if !computeCheckoutValid(snapshot.Json) {
 		return nil, ErrComputeApiArgs
 	}
-	return self.computeApiPost(ctx, fmt.Sprintf("%s/compute/checkout", self.apiUrl), args)
+	return self.computeApiPost(ctx, fmt.Sprintf("%s/compute/checkout", self.apiUrl), &snapshot)
 }
 
 //gomobile:noexport

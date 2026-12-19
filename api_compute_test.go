@@ -144,8 +144,15 @@ func TestComputeApiCheckoutRefusesLegacyRenewal(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if len(server.seen()) != 4 {
-		t.Fatal("expected only the four supported purchases")
+	args := &ComputeApiArgs{Json: `{"credits":25}`}
+	if err := awaitApiCall(func(cb connect.ApiCallback[*ComputeApiResult]) {
+		api.ComputeCheckout(args, cb)
+		args.Json = `{"credits":25,"auto_renew":"threshold"}`
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if calls := server.seen(); len(calls) != 5 || calls[4].body != `{"credits":25}` {
+		t.Fatal("the checkout did not keep its reviewed body")
 	}
 }
 
