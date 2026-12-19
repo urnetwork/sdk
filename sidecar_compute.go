@@ -80,10 +80,12 @@ type SidecarCompute struct {
 	clock    sidecar.Clock
 	owner    *Sidecar
 
-	stateLock   sync.Mutex
-	closed      bool
-	listeners   map[*sidecarComputeListen]struct{}
-	watch       *sidecarComputeWatch
+	stateLock sync.Mutex
+	closed    bool
+	listeners map[*sidecarComputeListen]struct{}
+	watch     *sidecarComputeWatch
+	// Billing permissions can change without moving the account version.
+	balanceRead uint64
 	changeEpoch uint64
 	changing    int
 }
@@ -535,10 +537,41 @@ func (self *SidecarCompute) Balance() (string, error) {
 		if err != nil {
 			return "", err
 		}
+		read, epoch := func() (uint64, uint64) {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			self.balanceRead++
+			return self.balanceRead, self.changeEpoch
+		}()
+		var answer string
+		available := true
 		if remote != nil {
-			return self.remoteJson(remote, sidecarControlMethodComputeBalance, &sidecarControlComputeParams{Network: sidecarSupportNetwork(remote)}, false)
+			selection := func() sidecarComputeSelection {
+				if backend, ok := remote.(*sidecarRemoteBackend); ok {
+					return backend.computeSelection()
+				}
+				return sidecarComputeSelection{network: sidecarSupportNetwork(remote)}
+			}
+			before := selection()
+			generation := remote.generation()
+			answer, err = self.remoteJson(remote, sidecarControlMethodComputeBalance, &sidecarControlComputeParams{Network: before.network}, false)
+			if err == nil && (before != selection() || generation != remote.generation()) {
+				return "", errSidecarComputeNoCore
+			}
+			state, _ := remote.state()
+			available = before.network != "" && state == sidecarRemoteStateOnline
+		} else {
+			answer, err = sidecarComputeJson(client.Balance(self.ctx()))
 		}
-		return sidecarComputeJson(client.Balance(self.ctx()))
+		if err != nil {
+			return "", err
+		}
+		current := func() bool {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			return available && self.listenerOpenWithLock(self.ctx()) && self.changing == 0 && epoch == self.changeEpoch && read == self.balanceRead
+		}()
+		return sidecarComputeStorageWarningJson(answer, self.clock.Now(), current)
 	})
 }
 
