@@ -2,7 +2,10 @@ package sdk
 
 import (
 	"bytes"
+	"math/rand/v2"
 	"testing"
+
+	mrtron "github.com/mr-tron/base58"
 )
 
 // base58Golden are the standard Bitcoin/Solana base58 vectors plus the
@@ -61,6 +64,45 @@ func TestBase58InvalidReturnsEmptyNonNil(t *testing.T) {
 		}
 		if len(got) != 0 {
 			t.Errorf("base58Decode(%q) = %x, want empty slice", s, got)
+		}
+	}
+}
+
+// TestBase58MatchesMrTron compares both directions with mr-tron's base58, over
+// random bytes of every length to 100 with any count of leading zero bytes, and
+// every character in and out of the alphabet. An invalid character is an empty
+// slice here and an error there.
+func TestBase58MatchesMrTron(t *testing.T) {
+	seed := [32]byte{}
+	for i := range seed {
+		seed[i] = byte(rand.Uint32())
+	}
+	// logged, so that a failure can be repeated
+	t.Logf("seed %x", seed)
+	source := rand.NewChaCha8(seed)
+	for range 20 {
+		for length := 1; length <= 100; length += 1 {
+			data := make([]byte, length)
+			source.Read(data)
+			clear(data[:source.Uint64()%uint64(length+1)])
+			text := mrtron.Encode(data)
+			if got := base58Encode(data); got != text {
+				t.Fatalf("%x encodes to %q, mr-tron %q", data, got, text)
+			}
+			if got := base58Decode(text); !bytes.Equal(got, data) {
+				t.Fatalf("%q decodes to %x, want %x", text, got, data)
+			}
+		}
+	}
+	for character := range 256 {
+		for _, text := range []string{string([]byte{byte(character)}), "2" + string([]byte{byte(character)}) + "3"} {
+			want, err := mrtron.Decode(text)
+			if err != nil {
+				want = []byte{}
+			}
+			if got := base58Decode(text); got == nil || !bytes.Equal(got, want) {
+				t.Fatalf("%q decodes to %x, mr-tron %x, %v", text, got, want, err)
+			}
 		}
 	}
 }
