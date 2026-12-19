@@ -6213,15 +6213,12 @@ func (self *DeviceRemote) blockActionOverridesWithLock() *BlockActionOverrideLis
 	))
 }
 
+// GetLocalOverrideAppIds derives the app ids from the split rules the remote
+// answers, as the device does from its own, so they are the ones of the rules
+// a listener was just told. A read of their own answered the ids from before
+// the change, and nothing told an app the new ones.
 func (self *DeviceRemote) GetLocalOverrideAppIds() *OverrideLocalAppIds {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-
-	appIds, ok := deviceRemoteNoArgGetterAnswerWithLock[*DeviceRemoteLocalOverrideAppIds](self, "DeviceLocalRpc.GetLocalOverrideAppIds", nil, nil)
-	if !ok || appIds == nil {
-		return nil
-	}
-	return appIds.LocalOverrideAppIds.toOverrideLocalAppIds()
+	return localOverrideAppIds(self.GetBlockActionOverrides().getAll())
 }
 
 func (self *DeviceRemote) AddBlockActionWindowChangeListener(listener BlockActionWindowChangeListener) Sub {
@@ -9435,16 +9432,6 @@ func newOverrideLocalAppIdsRpc(overrideLocalAppIds *OverrideLocalAppIds) *Overri
 	return &OverrideLocalAppIdsRpc{
 		Included: stringsFromStringList(overrideLocalAppIds.Included),
 		Excluded: stringsFromStringList(overrideLocalAppIds.Excluded),
-	}
-}
-
-func (self *OverrideLocalAppIdsRpc) toOverrideLocalAppIds() *OverrideLocalAppIds {
-	if self == nil {
-		return nil
-	}
-	return &OverrideLocalAppIds{
-		Included: stringListFromStrings(self.Included),
-		Excluded: stringListFromStrings(self.Excluded),
 	}
 }
 

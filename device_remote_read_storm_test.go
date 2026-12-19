@@ -43,6 +43,7 @@ type stormTestDeviceRpc struct {
 	contractDetails    func(call int) []*ContractDetailsRpc
 	// nil for one key
 	publicIdentityKey func() []byte
+	overrides         func() []*BlockActionOverrideRpc
 	// a value that differs for each call, as a count that grows does
 	count func(call int) int64
 }
@@ -158,6 +159,21 @@ func (self *stormTestDeviceRpc) GetSupportsExtenderPin(_ RpcNoArg, supports *boo
 	return nil
 }
 
+func (self *stormTestDeviceRpc) GetBlockActionOverrides(_ RpcNoArg, overrides **DeviceRemoteBlockActionOverrides) error {
+	self.nextCall("GetBlockActionOverrides")
+	*overrides = &DeviceRemoteBlockActionOverrides{BlockActionOverrides: self.overrides()}
+	return nil
+}
+
+func (self *stormTestDeviceRpc) GetLocalOverrideAppIds(_ RpcNoArg, appIds **DeviceRemoteLocalOverrideAppIds) error {
+	self.nextCall("GetLocalOverrideAppIds")
+	device := &DeviceLocal{blockActionOverrides: toBlockActionOverrideList(self.overrides()).getAll()}
+	*appIds = &DeviceRemoteLocalOverrideAppIds{
+		LocalOverrideAppIds: newOverrideLocalAppIdsRpc(device.GetLocalOverrideAppIds()),
+	}
+	return nil
+}
+
 // The settings of the device, each the other way from the remote's default.
 func (self *stormTestDeviceRpc) GetProvideExtender(_ RpcNoArg, provideExtender *bool) error {
 	self.nextCall("GetProvideExtender")
@@ -216,6 +232,12 @@ func (self *stormTestDeviceRpc) AddNetworkPeersChangeListener(_ connect.Id, _ Rp
 	return nil
 }
 func (self *stormTestDeviceRpc) RemoveNetworkPeersChangeListener(_ connect.Id, _ RpcVoid) error {
+	return nil
+}
+func (self *stormTestDeviceRpc) AddBlockActionOverridesChangeListener(_ connect.Id, _ RpcVoid) error {
+	return nil
+}
+func (self *stormTestDeviceRpc) RemoveBlockActionOverridesChangeListener(_ connect.Id, _ RpcVoid) error {
 	return nil
 }
 func (self *stormTestDeviceRpc) AddEgressContractDetailsChangeListener(_ connect.Id, _ RpcVoid) error {
@@ -285,6 +307,7 @@ func runStormTest(t *testing.T, backend *stormTestDeviceRpc, test func(t *testin
 			hotspotProxyDevicesChangeListeners:            map[connect.Id]HotspotProxyDevicesChangeListener{},
 			transportDelayChangeListeners:                 map[connect.Id]TransportDelayChangeListener{},
 			dnsResolverStatusChangeListeners:              map[connect.Id]DnsResolverStatusChangeListener{},
+			blockActionOverridesChangeListeners:           map[connect.Id]BlockActionOverridesChangeListener{},
 			connectedProviderLocationChangeListeners:      connect.NewCallbackList[ConnectedProviderLocationChangeListener](),
 		}
 		remote.reports = newDeviceRemoteRpc(ctx, remote)
@@ -332,17 +355,18 @@ func stormTestTurned[T any](values []T, call int) []T {
 
 type stormTestListener func()
 
-func (self stormTestListener) ProviderIdentitiesChanged()                          { self() }
-func (self stormTestListener) NetworkPeersChanged(*NetworkPeers)                   { self() }
-func (self stormTestListener) PeersChanged(*NetworkPeerList)                       { self() }
-func (self stormTestListener) ContractDetailsChanged(*ContractDetails)             { self() }
-func (self stormTestListener) ProvideShareStatusChanged(*ProvideShareStatus)       { self() }
-func (self stormTestListener) ExtenderStatusChanged(*ExtenderStatus)               { self() }
-func (self stormTestListener) ExtenderProvideStatusChanged(*ExtenderProvideStatus) { self() }
-func (self stormTestListener) HotspotProxyDevicesChanged(*HotspotProxyDevices)     { self() }
-func (self stormTestListener) TransportDelayChanged(*TransportDelay)               { self() }
-func (self stormTestListener) ConnectedProviderLocationsChanged()                  { self() }
-func (self stormTestListener) DnsResolverStatusChanged(*DnsResolverStatus)         { self() }
+func (self stormTestListener) ProviderIdentitiesChanged()                           { self() }
+func (self stormTestListener) NetworkPeersChanged(*NetworkPeers)                    { self() }
+func (self stormTestListener) PeersChanged(*NetworkPeerList)                        { self() }
+func (self stormTestListener) ContractDetailsChanged(*ContractDetails)              { self() }
+func (self stormTestListener) ProvideShareStatusChanged(*ProvideShareStatus)        { self() }
+func (self stormTestListener) ExtenderStatusChanged(*ExtenderStatus)                { self() }
+func (self stormTestListener) ExtenderProvideStatusChanged(*ExtenderProvideStatus)  { self() }
+func (self stormTestListener) HotspotProxyDevicesChanged(*HotspotProxyDevices)      { self() }
+func (self stormTestListener) TransportDelayChanged(*TransportDelay)                { self() }
+func (self stormTestListener) ConnectedProviderLocationsChanged()                   { self() }
+func (self stormTestListener) BlockActionOverridesChanged(*BlockActionOverrideList) { self() }
+func (self stormTestListener) DnsResolverStatusChanged(*DnsResolverStatus)          { self() }
 
 // The ios log: an app with the identity view controller open, whose store reads
 // the own identity and the rows again at each tell, and several providers that

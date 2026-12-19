@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"net"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -348,6 +349,52 @@ func TestDeviceRemoteTellsThatAStayKeepsItsExtender(t *testing.T) {
 		}
 		if calls := backend.callCount("GetSupportsExtenderPin"); calls != 2 {
 			t.Errorf("%d requests in a minute while nothing changed, want 2", calls)
+		}
+	})
+}
+
+// The app ids of the split rules, which the windows app hands its driver: at
+// the first call those of the rules the sync brought, and as a change of the
+// rules is told those of the new ones. They answered nothing at first, and then
+// the ids from before each change.
+func TestDeviceRemoteLocalOverrideAppIdsAreOfTheRulesItAnswers(t *testing.T) {
+	rules := func(appId string) []*BlockActionOverrideRpc {
+		return []*BlockActionOverrideRpc{{
+			OverrideId:    connect.NewId(),
+			AppIds:        []string{appId},
+			RouteOverride: &RouteOverride{Local: true},
+		}}
+	}
+	current := rules("app.first")
+	backend := &stormTestDeviceRpc{overrides: func() []*BlockActionOverrideRpc { return current }}
+	runStormTest(t, backend, func(t *testing.T, remote *DeviceRemote) {
+		remote.lastKnownState.BlockActionOverrides.Set(current)
+		included := func() []string {
+			appIds := remote.GetLocalOverrideAppIds()
+			if appIds == nil {
+				return nil
+			}
+			return appIds.Included.getAll()
+		}
+		told := [][]string{}
+		sub := remote.AddBlockActionOverridesChangeListener(stormTestListener(func() {
+			told = append(told, included())
+		}))
+		defer sub.Close()
+		if appIds := included(); !slices.Equal(appIds, []string{"app.first"}) {
+			t.Errorf("the first call answered the apps %v, want the synced rules' app", appIds)
+		}
+		time.Sleep(2 * stormTestChangedInterval)
+		synctest.Wait()
+
+		current = rules("app.second")
+		if err := remote.reports.BlockActionOverridesChanged(&DeviceRemoteBlockActionOverrides{BlockActionOverrides: current}, nil); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(2 * stormTestChangedInterval)
+		synctest.Wait()
+		if len(told) != 1 || !slices.Equal(told[0], []string{"app.second"}) {
+			t.Errorf("as it was told the new rules the listener read the apps %v, want the new app once", told)
 		}
 	})
 }
