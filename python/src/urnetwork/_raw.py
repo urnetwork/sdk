@@ -3912,6 +3912,8 @@ def bind(lib):
     lib.urnet_get_recommended_dns_resolver_settings.restype = c_void_p
     lib.urnet_get_regional_dns_servers.argtypes = []
     lib.urnet_get_regional_dns_servers.restype = c_void_p
+    lib.urnet_get_runtime_memory_stats.argtypes = []
+    lib.urnet_get_runtime_memory_stats.restype = c_void_p
     lib.urnet_get_total_runtime_byte_count.argtypes = []
     lib.urnet_get_total_runtime_byte_count.restype = c_int64
     lib.urnet_get_tunnel_capture_routes_ipv4.argtypes = []

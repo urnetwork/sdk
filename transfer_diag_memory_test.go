@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"runtime"
 	"runtime/metrics"
 	"strings"
 	"sync"
@@ -387,6 +388,56 @@ func BenchmarkTransferDiagnosticSnapshot(b *testing.B) {
 	for b.Loop() {
 		if _, err := device.TransferDiagnosticSnapshotJson(); err != nil {
 			b.Fatal(err)
+		}
+	}
+}
+
+// The diagnostic memory part carries the sampler's class split from the same
+// read as its total: every class the runtime has, less the released heap, sums
+// to go_total_bytes, so a diagnostic peak names the memory above the heap.
+func TestTransferDiagMemoryPartNamesEveryRuntimeClass(t *testing.T) {
+	device, _ := transferMemoryTestDevice(t, 32*1024*1024)
+	device.transferDiagStats = &connect.P2pDataPlaneStats{}
+	device.memorySampler = &mobileMemorySampler{}
+	runtime.GC()
+	batch, err := device.TransferDiagnosticSnapshotJson()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var memory map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(batch), "\n") {
+		var row map[string]any
+		if err := json.Unmarshal([]byte(line), &row); err != nil {
+			t.Fatal(err)
+		}
+		if row["part"] == "memory" {
+			memory = row
+		}
+	}
+	if memory == nil {
+		t.Fatal("the batch has no memory part")
+	}
+	value := func(key string) float64 {
+		number, present := memory[key].(float64)
+		if !present {
+			t.Fatalf("memory part lacks %s: %+v", key, memory)
+		}
+		return number
+	}
+	named := 0.0
+	for _, key := range []string{"go_heap_alloc_bytes", "go_heap_unused_bytes", "go_heap_free_bytes", "go_stack_inuse_bytes",
+		"go_os_stacks_bytes", "go_mspan_inuse_bytes", "go_mspan_free_bytes", "go_mcache_inuse_bytes", "go_mcache_free_bytes",
+		"go_metadata_other_bytes", "go_other_bytes", "profiling_bucket_bytes"} {
+		named += value(key)
+	}
+	if named != value("go_total_bytes") {
+		t.Fatalf("named classes = %.0f, want go_total_bytes %.0f: %+v", named, value("go_total_bytes"), memory)
+	}
+	value("go_heap_released_bytes")
+	value("go_gc_limiter_last_enabled_cycle")
+	for _, key := range []string{"go_heap_objects", "go_gc_scan_stack_bytes", "go_gc_cpu_nanos", "go_metadata_other_bytes"} {
+		if value(key) <= 0 {
+			t.Fatalf("%s is not positive after a collection: %+v", key, memory)
 		}
 	}
 }

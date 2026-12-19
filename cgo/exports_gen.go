@@ -20452,6 +20452,16 @@ func urnet_get_regional_dns_servers() *C.char {
 	return cJson(r0, "urnet_get_regional_dns_servers")
 }
 
+//export urnet_get_runtime_memory_stats
+func urnet_get_runtime_memory_stats() *C.char {
+	defer cgoGuard("urnet_get_runtime_memory_stats")
+	r0 := sdk.GetRuntimeMemoryStats()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_get_runtime_memory_stats")
+}
+
 //export urnet_get_total_runtime_byte_count
 func urnet_get_total_runtime_byte_count() C.int64_t {
 	defer cgoGuard("urnet_get_total_runtime_byte_count")

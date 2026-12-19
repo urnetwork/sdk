@@ -3876,6 +3876,7 @@ int64_t urnet_get_log_verbosity(void);
 char* urnet_get_memory_stats(void);
 char* urnet_get_recommended_dns_resolver_settings(const char* country_code);
 char* urnet_get_regional_dns_servers(void);
+char* urnet_get_runtime_memory_stats(void);
 int64_t urnet_get_total_runtime_byte_count(void);
 char* urnet_get_tunnel_capture_routes_ipv4(void);
 char* urnet_get_tunnel_capture_routes_ipv6(void);
@@ -7919,6 +7920,16 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* RouteOverride (json):
  *   Local: boolean
  *   Pin: boolean
+ */
+
+/* RuntimeMemoryStats (json):
+ *   TotalRuntimeByteCount: number
+ *   HeapLiveByteCount: number
+ *   StackInuseByteCount: number
+ *   GcScanStackByteCount: number
+ *   GoroutineCount: number
+ *   StackStartingByteCount: number
+ *   MemoryLimitByteCount: number
  */
 
 /* SetEmojiTagArgs (json):

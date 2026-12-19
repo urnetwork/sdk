@@ -1773,6 +1773,7 @@ struct RevokeProxyOpenVpnProfilesResult;
 struct RotateProxyExitArgs;
 struct RotateProxyExitError;
 struct RotateProxyExitResult;
+struct RuntimeMemoryStats;
 struct SetEmojiTagArgs;
 struct SetEmojiTagError;
 struct SetEmojiTagResult;
@@ -5574,6 +5575,16 @@ struct RotateProxyExitResult {
 	std::optional<RotateProxyExitError> error;
 };
 
+struct RuntimeMemoryStats {
+	int64_t TotalRuntimeByteCount{};
+	int64_t HeapLiveByteCount{};
+	int64_t StackInuseByteCount{};
+	int64_t GcScanStackByteCount{};
+	int64_t GoroutineCount{};
+	int64_t StackStartingByteCount{};
+	int64_t MemoryLimitByteCount{};
+};
+
 struct SetEmojiTagArgs {
 	std::string emoji_tag{};
 };
@@ -7601,6 +7612,8 @@ inline void to_json(nlohmann::json& j, const RotateProxyExitError& v);
 inline void from_json(const nlohmann::json& j, RotateProxyExitError& v);
 inline void to_json(nlohmann::json& j, const RotateProxyExitResult& v);
 inline void from_json(const nlohmann::json& j, RotateProxyExitResult& v);
+inline void to_json(nlohmann::json& j, const RuntimeMemoryStats& v);
+inline void from_json(const nlohmann::json& j, RuntimeMemoryStats& v);
 inline void to_json(nlohmann::json& j, const SetEmojiTagArgs& v);
 inline void from_json(const nlohmann::json& j, SetEmojiTagArgs& v);
 inline void to_json(nlohmann::json& j, const SetEmojiTagError& v);
@@ -24204,6 +24217,43 @@ inline void from_json(const nlohmann::json& j, RotateProxyExitResult& v) {
 		RotateProxyExitError tmp{};
 		it->get_to(tmp);
 		v.error = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const RuntimeMemoryStats& v) {
+	j = nlohmann::json::object();
+	j["TotalRuntimeByteCount"] = v.TotalRuntimeByteCount;
+	j["HeapLiveByteCount"] = v.HeapLiveByteCount;
+	j["StackInuseByteCount"] = v.StackInuseByteCount;
+	j["GcScanStackByteCount"] = v.GcScanStackByteCount;
+	j["GoroutineCount"] = v.GoroutineCount;
+	j["StackStartingByteCount"] = v.StackStartingByteCount;
+	j["MemoryLimitByteCount"] = v.MemoryLimitByteCount;
+}
+inline void from_json(const nlohmann::json& j, RuntimeMemoryStats& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("TotalRuntimeByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TotalRuntimeByteCount);
+	}
+	if (auto it = j.find("HeapLiveByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.HeapLiveByteCount);
+	}
+	if (auto it = j.find("StackInuseByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.StackInuseByteCount);
+	}
+	if (auto it = j.find("GcScanStackByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.GcScanStackByteCount);
+	}
+	if (auto it = j.find("GoroutineCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.GoroutineCount);
+	}
+	if (auto it = j.find("StackStartingByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.StackStartingByteCount);
+	}
+	if (auto it = j.find("MemoryLimitByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.MemoryLimitByteCount);
 	}
 }
 
@@ -51871,6 +51921,14 @@ inline std::optional<RegionalDnsServerList> getRegionalDnsServers() {
 		return std::nullopt;
 	}
 	return detail::parseJson<RegionalDnsServerList>(r_s->c_str());
+}
+inline std::optional<RuntimeMemoryStats> getRuntimeMemoryStats() {
+	char* r_c = urnet_get_runtime_memory_stats();
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<RuntimeMemoryStats>(r_s->c_str());
 }
 inline int64_t getTotalRuntimeByteCount() {
 	int64_t r = urnet_get_total_runtime_byte_count();
