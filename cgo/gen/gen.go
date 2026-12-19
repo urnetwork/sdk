@@ -361,6 +361,8 @@ var skipFuncPatterns = []*regexp.Regexp{
 var skipMethods = map[string]string{
 	"SidecarFiles.AttachEditorWithHost": "DESIGN-COMPUTE §39.19 platform picker, installed by native apps",
 	"Sidecar.SetFileHost":               "DESIGN-COMPUTE §39.19 platform picker, installed by native apps",
+	// A JSON copy cannot carry the SDK's private comparison evidence.
+	"SidecarApprovals.DecideDelivery": "private approval evidence stays on the issued SDK item (native mobile only)",
 	// the apple apps' MetricKit payloads (crash_reports.go): the store's
 	// other methods and its prompt are in the c abi for the other apps
 	"CrashReportStore.AddMetricKitDiagnosticPayload": "apple MetricKit payloads (gomobile only): no MetricKit on windows or linux",
