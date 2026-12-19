@@ -30,7 +30,7 @@ func (self *DeviceLocal) startupTraceDeviceSample(sample *startupTraceDeviceSamp
 	blockerByteCount := int64(self.blockerUpdater.HeldByteCount())
 	rpcQueueByteCount, _, _ := self.rpcQueueMemory.stats()
 	// what is neither of the named ledgers below
-	otherByteCount := blockerByteCount + rpcQueueByteCount
+	otherByteCount := blockerByteCount + rpcQueueByteCount + self.trafficWindowByteCount.Load()
 	if self.transferMemory != nil {
 		sample.rootByteCount = int64(self.transferMemory.root.UsedByteCount())
 		if dial := self.transferMemory.dialBudget(); dial != nil {

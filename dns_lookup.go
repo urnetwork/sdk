@@ -31,6 +31,7 @@ package sdk
 
 import (
 	"time"
+	"unsafe"
 
 	"github.com/urnetwork/connect"
 )
@@ -205,8 +206,11 @@ type dnsLookupRing struct {
 
 type dnsLookupEntry struct {
 	// when the lookup was answered, on the monotonic clock: its age
-	time   time.Time
+	time time.Time
+	// nil while the entry is packed (device_local_traffic_window_memory.go)
 	lookup *DnsLookup
+	// the packed lookup, empty while lookup is set
+	packed string
 }
 
 // Adds a lookup as the newest. At maxCount the oldest is overwritten;
@@ -265,18 +269,40 @@ func (self *dnsLookupRing) clear() {
 }
 
 // The lookups no older than duration, oldest first, in a new list that
-// shares the lookups. A lookup handed over late (a retired mux's last batch)
-// can sit behind a newer one, so the age is checked for each.
+// shares the unpacked lookups. A lookup handed over late (a retired mux's last
+// batch) can sit behind a newer one, so the age is checked for each.
 func (self *dnsLookupRing) snapshot(now time.Time, duration time.Duration) *DnsLookupList {
 	lookups := NewDnsLookupList()
 	lookups.values = make([]*DnsLookup, 0, self.count)
 	for i := range self.count {
 		entry := self.entries[(self.head+i)%len(self.entries)]
 		if now.Sub(entry.time) <= duration {
-			lookups.values = append(lookups.values, entry.lookup)
+			lookups.values = append(lookups.values, entry.value())
 		}
 	}
 	return lookups
+}
+
+// Packs or unpacks every lookup.
+func (self *dnsLookupRing) pack() {
+	for i := range self.count {
+		self.entries[(self.head+i)%len(self.entries)].pack()
+	}
+}
+
+func (self *dnsLookupRing) unpack() {
+	for i := range self.count {
+		self.entries[(self.head+i)%len(self.entries)].unpack()
+	}
+}
+
+// The bytes the ring holds, its free slots included.
+func (self *dnsLookupRing) byteCount() int64 {
+	byteCount := heapObjectByteCount(cap(self.entries) * int(unsafe.Sizeof(dnsLookupEntry{})))
+	for i := range self.count {
+		byteCount += self.entries[(self.head+i)%len(self.entries)].byteCount()
+	}
+	return byteCount
 }
 
 // The mux's lookup callback: the epoch's lookups join the window, which is
@@ -307,14 +333,19 @@ func (self *DeviceLocal) updateDnsLookups(lookups []*connect.DnsLookup) {
 		if self.closed {
 			return nil
 		}
+		defer self.trafficWindowChangedWithLock()
 		for _, entry := range entries {
 			self.dnsLookups.add(entry, self.settings.BlockActionWindowMaxCount)
 		}
 		now := time.Now()
 		self.dnsLookups.trim(now, self.settings.BlockActionWindowDuration)
+		// past the epoch's own, the entries are in this form already, unless
+		// a listener came or left since the last one
 		if len(listeners) == 0 {
+			self.dnsLookups.pack()
 			return nil
 		}
+		self.dnsLookups.unpack()
 		return self.dnsLookupWindowWithLock(now)
 	}()
 	if window != nil {
@@ -335,6 +366,7 @@ func (self *DeviceLocal) GetDnsLookups() *DnsLookupWindow {
 	defer self.stateLock.Unlock()
 	now := time.Now()
 	self.dnsLookups.trim(now, self.settings.BlockActionWindowDuration)
+	self.trafficWindowChangedWithLock()
 	return self.dnsLookupWindowWithLock(now)
 }
 
@@ -342,6 +374,7 @@ func (self *DeviceLocal) AddDnsLookupWindowChangeListener(listener DnsLookupWind
 	callbackId := self.dnsLookupWindowChangeListeners.Add(listener)
 	return newSub(func() {
 		self.dnsLookupWindowChangeListeners.Remove(callbackId)
+		self.packUnwatchedDnsLookups()
 	})
 }
 

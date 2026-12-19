@@ -29,9 +29,9 @@ func TestMemoryOwnerCensusCoreAllocatesNothing(t *testing.T) {
 
 func TestMemoryOwnerCensusPrivateExclusiveAndSanitized(t *testing.T) {
 	const secret = "private-diagnostic-sentinel-not-for-json"
-	device := &DeviceLocal{byJwt: secret, blockActions: make([]*BlockAction, 1, 8)}
-	device.blockActions[0] = &BlockAction{Hosts: NewStringList()}
-	device.blockActions[0].Hosts.Add(secret)
+	device := &DeviceLocal{byJwt: secret, blockActions: make([]blockActionEntry, 1, 8)}
+	device.blockActions[0].blockAction = &BlockAction{Hosts: NewStringList()}
+	device.blockActions[0].blockAction.Hosts.Add(secret)
 	path := filepath.Join(t.TempDir(), "owners.json")
 	if err := device.WriteMemoryOwnerCensus(path); err != nil {
 		t.Fatal(err)
@@ -108,7 +108,7 @@ func TestMemoryOwnerCensusConcurrentPrimitiveRead(t *testing.T) {
 	}
 	for range 100 {
 		device.stateLock.Lock()
-		device.blockActions = append(device.blockActions[:0], &BlockAction{})
+		device.blockActions = append(device.blockActions[:0], blockActionEntry{blockAction: &BlockAction{}})
 		device.stateLock.Unlock()
 	}
 	workers.Wait()

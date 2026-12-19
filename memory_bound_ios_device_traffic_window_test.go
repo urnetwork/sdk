@@ -7,10 +7,12 @@ package sdk
 // callback fills with one action per destination per epoch. Both keep their
 // entries whether or not a screen listens, and both copy what an entry names
 // into strings of their own: the addresses of a lookup's answer, and the
-// addresses and names of an action's destination cluster. Nothing charges
-// either window to a ledger, so the iOS policy bounds both the count (256
-// where the default is 1024) and what one entry holds (8 addresses a lookup,
-// 16 addresses and 16 names an action, where the default keeps every one).
+// addresses and names of an action's destination cluster. What they hold is
+// counted in DeviceLocal.MemoryUsed, and no ledger refuses an entry, so the
+// iOS policy bounds both the count (256 where the default is 1024) and what
+// one entry holds (8 addresses a lookup, 16 addresses and 16 names an action,
+// where the default keeps every one). With no listener, as here, the entries
+// are packed (device_local_traffic_window_memory.go).
 
 import (
 	"fmt"
@@ -156,7 +158,7 @@ func TestMemoryBoundIosDeviceDnsLookupWindowFitsTheUnledgeredAllowance(t *testin
 				retained:   after.since(before),
 			}
 			for i := range device.dnsLookups.count {
-				lookup := device.dnsLookups.entries[(device.dnsLookups.head+i)%len(device.dnsLookups.entries)].lookup
+				lookup := device.dnsLookups.entries[(device.dnsLookups.head+i)%len(device.dnsLookups.entries)].value()
 				round.itemCount += len(lookup.Addrs.values)
 				round.knownByteCount += int64(len(lookup.Name)) + memoryBoundIosDeviceWindowsListByteCount(lookup.Addrs, true)
 			}
@@ -214,7 +216,8 @@ func TestMemoryBoundIosDeviceBlockActionWindowFitsTheUnledgeredAllowance(t *test
 				entryCount: len(device.blockActions),
 				retained:   after.since(before),
 			}
-			for _, action := range device.blockActions {
+			for _, entry := range device.blockActions {
+				action := entry.value()
 				round.itemCount += len(action.Ips.values) + len(action.Hosts.values)
 				round.knownByteCount += memoryBoundIosDeviceWindowsListByteCount(action.Ips, true) +
 					memoryBoundIosDeviceWindowsListByteCount(action.Hosts, false)

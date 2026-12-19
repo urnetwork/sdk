@@ -904,9 +904,9 @@ type DeviceLocalSettings struct {
 	// the time window and max count of retained block actions, and of the
 	// retained dns lookups (dns_lookup.go): the owner asked for the dns lookup
 	// window to keep exactly the local traffic window's bounds (2026-12-01).
-	// Both windows fill whether or not a screen listens, and no ledger charges
-	// them; the iOS defaults keep 256 of each (applyIosDeviceLocalSettings),
-	// above the 200 the screens show
+	// Both windows fill whether or not a screen listens, packed while none does
+	// (device_local_traffic_window_memory.go); the iOS defaults keep 256 of
+	// each (applyIosDeviceLocalSettings), above the 200 the screens show
 	//
 	//gomobile:noexport time.Duration — bound as GetBlockActionWindowMillis/SetBlockActionWindowMillis
 	BlockActionWindowDuration time.Duration
@@ -1843,12 +1843,16 @@ type DeviceLocal struct {
 	// pushed live via SetReliabilitySettings on SetRoutingTier
 	routingTier int
 	// the recent routing decisions, newest last, gated by
-	// `BlockActionWindowDuration`/`BlockActionWindowMaxCount`
-	blockActions []*BlockAction
+	// `BlockActionWindowDuration`/`BlockActionWindowMaxCount`, packed while
+	// none listens (device_local_traffic_window_memory.go)
+	blockActions []blockActionEntry
 	// the recent dns lookups, oldest first, gated by the same two settings
 	// (dns_lookup.go), and the removal of the live mux's lookup callback
 	dnsLookups   dnsLookupRing
 	dnsLookupSub func()
+	// what the two windows above hold, set with stateLock at each change of
+	// either (trafficWindowChangedWithLock)
+	trafficWindowByteCount atomic.Int64
 	// packet stats accumulated from closed clients. the live client's
 	// stats are added on top
 	packetStatsBase                    connect.PacketStats
@@ -3403,8 +3407,12 @@ type DeviceLocalMemoryUsage struct {
 	RpcQueueBudgetByteCount int64
 	RpcQueueUsedByteCount   int64
 	RpcQueuePeakByteCount   int64
-	ClientSendByteCount     int64
-	ClientReceiveByteCount  int64
+	// The recent block actions and dns lookups the device keeps for the
+	// screens that list them (device_local_traffic_window_memory.go). Part of
+	// TotalByteCount.
+	TrafficWindowByteCount int64
+	ClientSendByteCount    int64
+	ClientReceiveByteCount int64
 	// Shared consumer-head recovery is included once in ClientReceiveByteCount.
 	ClientReceiveHeadRecoveryBudgetByteCount   int64
 	ClientReceiveHeadRecoveryUsedByteCount     int64
@@ -3491,6 +3499,7 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 		BlockerByteCount: int64(self.blockerUpdater.HeldByteCount()),
 	}
 	usage.RpcQueueUsedByteCount, usage.RpcQueuePeakByteCount, usage.RpcQueueBudgetByteCount = self.rpcQueueMemory.stats()
+	usage.TrafficWindowByteCount = self.trafficWindowByteCount.Load()
 	if self.peerKeyPinStore != nil {
 		pins := self.peerKeyPinStore.Stats()
 		usage.PeerKeyPinCount = pins.PeerCount
@@ -3543,12 +3552,13 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 		applyProviderWindowMemoryUsage(usage, client.Monitor().WindowExpandEvent())
 	}
 	usage.TotalByteCount = usage.DnsByteCount + usage.BlockerByteCount +
-		usage.RpcQueueUsedByteCount +
+		usage.RpcQueueUsedByteCount + usage.TrafficWindowByteCount +
 		usage.ClientSendByteCount + usage.ClientReceiveByteCount +
 		usage.ProviderSendByteCount + usage.ProviderReceiveByteCount +
 		usage.PlatformTransportUsedByteCount
 	if self.transferMemory != nil {
-		usage.TotalByteCount = usage.DnsByteCount + usage.BlockerByteCount + usage.RpcQueueUsedByteCount +
+		usage.TotalByteCount = usage.DnsByteCount + usage.BlockerByteCount +
+			usage.RpcQueueUsedByteCount + usage.TrafficWindowByteCount +
 			usage.TransferRootUsedByteCount + usage.DialLedgerUsedByteCount + usage.PlatformTransportUsedByteCount
 	}
 	if dial := self.transferMemory.dialBudget(); dial != nil && self.clientStrategy != nil && self.clientStrategy.ResponseBodyBudget() == dial {
@@ -8705,12 +8715,24 @@ func (self *DeviceLocal) updateBlockActions(blockActions []*connect.BlockAction)
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		for _, blockAction := range blockActions {
-			self.blockActions = append(self.blockActions, self.blockActionFromConnectWithLock(blockAction))
+			entry := blockActionEntry{blockAction: self.blockActionFromConnectWithLock(blockAction)}
+			entry.time = entry.blockAction.Time
+			self.blockActions = append(self.blockActions, entry)
 		}
 		self.trimBlockActionsWithLock()
+		// past the epoch's own, the entries are in this form already, unless
+		// a listener came or left since the last one
+		for i := range self.blockActions {
+			if 0 < len(listeners) {
+				self.blockActions[i].unpack()
+			} else {
+				self.blockActions[i].pack()
+			}
+		}
 		if 0 < len(listeners) {
 			window = self.blockActionWindowWithLock()
 		}
+		self.trafficWindowChangedWithLock()
 	}()
 	if window != nil {
 		self.blockActionWindowChanged(window)
@@ -8820,7 +8842,7 @@ func (self *DeviceLocal) blockActionOverrideWithLock(overrideId connect.Id) *Blo
 func (self *DeviceLocal) trimBlockActionsWithLock() {
 	windowStartTime := time.Now().Add(-self.settings.BlockActionWindowDuration).UnixMilli()
 	i := 0
-	for i < len(self.blockActions) && self.blockActions[i].Time < windowStartTime {
+	for i < len(self.blockActions) && self.blockActions[i].time < windowStartTime {
 		i += 1
 	}
 	if d := len(self.blockActions) - i - self.settings.BlockActionWindowMaxCount; 0 < d {
@@ -8840,13 +8862,15 @@ func (self *DeviceLocal) trimBlockActionsWithLock() {
 }
 
 // The window the listeners and the getter share: a list of its own, sized
-// once, sharing the actions, which are never changed.
+// once, sharing the unpacked actions, which are never changed.
 // must be called with `stateLock`
 func (self *DeviceLocal) blockActionWindowWithLock() *BlockActionWindow {
 	blockActions := NewBlockActionList()
 	if 0 < len(self.blockActions) {
 		blockActions.values = make([]*BlockAction, len(self.blockActions))
-		copy(blockActions.values, self.blockActions)
+		for i := range self.blockActions {
+			blockActions.values[i] = self.blockActions[i].value()
+		}
 	}
 	return &BlockActionWindow{
 		BlockActions: blockActions,
@@ -8857,6 +8881,7 @@ func (self *DeviceLocal) GetBlockActions() *BlockActionWindow {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.trimBlockActionsWithLock()
+	self.trafficWindowChangedWithLock()
 	return self.blockActionWindowWithLock()
 }
 
@@ -9012,6 +9037,7 @@ func (self *DeviceLocal) AddBlockActionWindowChangeListener(listener BlockAction
 	callbackId := self.blockActionWindowChangeListeners.Add(listener)
 	return newSub(func() {
 		self.blockActionWindowChangeListeners.Remove(callbackId)
+		self.packUnwatchedBlockActions()
 	})
 }
 
