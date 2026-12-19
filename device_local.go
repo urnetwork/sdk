@@ -2427,8 +2427,8 @@ func newDeviceLocalWithOverridesForPlatform(
 		})
 	}
 	if memoryBrake != nil {
-		// the startup headroom's untracked memory is the Go total less what
-		// the device's own ledgers hold (memory_brake_headroom.go)
+		// the headroom cap's untracked memory is the Go total less what the
+		// device's own ledgers hold (memory_brake_headroom.go)
 		root, dial := transferMemory.root, transferMemory.dial
 		memoryBrake.chargedByteCount = func() ByteCount {
 			charged := root.UsedByteCount() + dnsMemoryTarget.Used() + platformTransportBudget.Stats().UsedByteCount

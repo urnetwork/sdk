@@ -101,10 +101,10 @@ func TestMemoryBrakeStartupEngagesWithinOneSampleOfABurstPastTheSoftLimit(t *tes
 }
 
 // After its startup window the brake is the steady one, as before the
-// window: it samples the host's footprint at 4 Hz and no longer reads the Go
-// total, a Go total past the soft limit engages nothing, the root's
-// headroom cap has lifted, and the footprint thresholds are the iOS 42 and
-// 38 MiB.
+// window, with the headroom cap beside it: it samples the host's footprint
+// at 4 Hz and the Go total with it, for the cap only; a Go total past the
+// soft limit engages nothing, but the cap keeps the root at its floor; and
+// the footprint thresholds are the iOS 42 and 38 MiB.
 func TestMemoryBrakeAfterItsStartupWindowIsTheSteadyBrake(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		const mib = memoryBrakeTestMib
@@ -128,9 +128,9 @@ func TestMemoryBrakeAfterItsStartupWindowIsTheSteadyBrake(t *testing.T) {
 		time.Sleep(settings.StartupDuration)
 		synctest.Wait()
 		report := brake.report()
-		if report.Startup || report.HeadroomRootByteCount != 0 || report.HeadroomMinRootByteCount != floor ||
-			root.TotalByteCount() != rootByteCount {
-			t.Fatalf("after the window the root is %d and the report %+v, want the whole root and no cap", root.TotalByteCount(), report)
+		if report.Startup || report.HeadroomRootByteCount != floor || report.HeadroomMinRootByteCount != floor ||
+			root.TotalByteCount() != floor {
+			t.Fatalf("after the window the root is %d and the report %+v, want the cap at the floor %d", root.TotalByteCount(), report, floor)
 		}
 
 		process.goTotalByteCount.Store(40 * mib)
@@ -141,11 +141,12 @@ func TestMemoryBrakeAfterItsStartupWindowIsTheSteadyBrake(t *testing.T) {
 		if got := source.readCount.Load() - footprintReads; got != 40 {
 			t.Fatalf("after the window the brake read the footprint %d times in 10 s, want 40 (4 Hz)", got)
 		}
-		if got := process.readCount.Load() - processReads; got != 0 {
-			t.Fatalf("after the window the brake read the Go total %d times", got)
+		if got := process.readCount.Load() - processReads; got != 40 {
+			t.Fatalf("after the window the brake read the Go total %d times in 10 s, want 40 (4 Hz, for the cap)", got)
 		}
-		if state, engageCount := brake.snapshot(); state != memoryBrakeReleased || engageCount != 0 || root.TotalByteCount() != rootByteCount {
-			t.Fatalf("a Go total past the soft limit after the window left the brake %s after %d engages, root %d", state, engageCount, root.TotalByteCount())
+		if state, engageCount := brake.snapshot(); state != memoryBrakeReleased || engageCount != 0 || root.TotalByteCount() != floor {
+			t.Fatalf("a Go total past the soft limit after the window left the brake %s after %d engages, root %d, want released with the root at its cap %d",
+				state, engageCount, root.TotalByteCount(), floor)
 		}
 
 		source.byteCount.Store(42 * mib)
@@ -161,19 +162,22 @@ func TestMemoryBrakeAfterItsStartupWindowIsTheSteadyBrake(t *testing.T) {
 	})
 }
 
-// A platform without a steady brake (every one but iOS) has only the startup
-// window. A brake the window engaged releases after it, with the steady
-// hysteresis, on samples no line holds; the root comes back whole, and the
-// brake's goroutine then ends and reads nothing more, as a device of that
+// A platform without a steady brake (every one but iOS) has the startup
+// window and, after it, the headroom cap. A brake the window engaged releases
+// after it, with the steady hysteresis, on samples no line holds. The cap
+// keeps the root at its floor while the Go total stays past the soft limit,
+// and grows it back whole when the Go total falls. The brake samples for the
+// cap at 4 Hz while the process has a Go soft limit; once it has none, the
+// brake's goroutine ends and reads nothing more, as a device of that
 // platform had no brake before the window.
-func TestMemoryBrakeWithoutASteadyBrakeReleasesAndEndsAfterItsStartupWindow(t *testing.T) {
+func TestMemoryBrakeWithoutASteadyBrakeReleasesAfterItsStartupWindowAndEndsWithoutASoftLimit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		const mib = memoryBrakeTestMib
 		const rootByteCount = 16 * mib
 		root := connect.NewTransferMemoryBudget(rootByteCount)
 		settings := defaultDeviceLocalSettingsWithMemoryTargetForPlatform(64*mib, "android").memoryBrake
-		if settings.enabled() || !settings.startupEnabled() {
-			t.Fatalf("android's brake settings %+v, want only the startup window", *settings)
+		if settings.enabled() || !settings.startupEnabled() || !settings.headroomEnabled() {
+			t.Fatalf("android's brake settings %+v, want the startup window and the headroom cap only", *settings)
 		}
 		brake := newMemoryBrake(settings, connect.NewNoopLogger(), root, nil)
 		process := &memoryBrakeTestProcess{}
@@ -202,15 +206,37 @@ func TestMemoryBrakeWithoutASteadyBrakeReleasesAndEndsAfterItsStartupWindow(t *t
 		// past the window, the release hold and the restore steps
 		time.Sleep(settings.StartupDuration + settings.ReleaseHold + time.Duration(settings.RestoreStepCount)*settings.RestoreStepInterval)
 		synctest.Wait()
+		floor := memoryBrakeShareByteCount(rootByteCount, settings.HeadroomRootFloorFraction)
+		if state, _ := brake.snapshot(); state != memoryBrakeReleased || root.TotalByteCount() != floor {
+			t.Fatalf("after the window the brake is %s with the root at %d, want released with the root at its cap %d", state, root.TotalByteCount(), floor)
+		}
+		reads := process.readCount.Load()
+		time.Sleep(10 * time.Second)
+		synctest.Wait()
+		if got := process.readCount.Load() - reads; got != 40 {
+			t.Fatalf("after the window the brake read the Go total %d times in 10 s, want 40 (4 Hz, for the cap)", got)
+		}
+
+		process.goTotalByteCount.Store(32 * mib)
+		time.Sleep(settings.SampleInterval)
+		synctest.Wait()
+		if got := root.TotalByteCount(); got != rootByteCount {
+			t.Fatalf("well under the soft limit the root's total is %d, want it whole at %d", got, rootByteCount)
+		}
+
+		// the process's soft limit is lifted: no line, no cap, nothing to watch
+		process.softLimitByteCount.Store(0)
+		time.Sleep(settings.SampleInterval)
+		synctest.Wait()
 		select {
 		case <-done:
 		default:
-			t.Fatal("the brake's goroutine did not end once its window was over and it had released")
+			t.Fatal("the brake's goroutine did not end once its window was over, it had released and the process had no soft limit")
 		}
 		if state, _ := brake.snapshot(); state != memoryBrakeReleased || root.TotalByteCount() != rootByteCount {
-			t.Fatalf("after the window the brake is %s with the root at %d, want released and %d", state, root.TotalByteCount(), rootByteCount)
+			t.Fatalf("the ended brake is %s with the root at %d, want released and %d", state, root.TotalByteCount(), rootByteCount)
 		}
-		reads := process.readCount.Load()
+		reads = process.readCount.Load()
 		time.Sleep(time.Minute)
 		synctest.Wait()
 		if got := process.readCount.Load(); got != reads {
@@ -240,15 +266,15 @@ func TestMemoryBrakeWithoutASoftLimitHasNoStartupWindow(t *testing.T) {
 	})
 }
 
-// The startup window is the same on every platform, the hosted proxies'
-// low-memory devices included, and its lines are shares of the process's Go
-// soft limit: 32 MiB gives the iOS tunnel's lines, 64 MiB twice them. Only
-// the steady footprint threshold is iOS's own.
+// The startup window and the headroom cap are the same on every platform, the
+// hosted proxies' low-memory devices included, and their lines are shares of
+// the process's Go soft limit: 32 MiB gives the iOS tunnel's lines, 64 MiB
+// twice them. Only the steady footprint threshold is iOS's own.
 func TestMemoryBrakeStartupWindowIsTheSameOnEveryPlatformSizedFromTheSoftLimit(t *testing.T) {
 	const mib = memoryBrakeTestMib
 	want := defaultMemoryBrakeSettings()
 	check := func(name string, settings *memoryBrakeSettings) {
-		if !settings.startupEnabled() ||
+		if !settings.startupEnabled() || !settings.headroomEnabled() || settings.SampleInterval != want.SampleInterval ||
 			settings.StartupDuration != want.StartupDuration || settings.StartupSampleInterval != want.StartupSampleInterval ||
 			settings.StartupGoTotalEngageFraction != want.StartupGoTotalEngageFraction ||
 			settings.StartupGoTotalReleaseFraction != want.StartupGoTotalReleaseFraction ||

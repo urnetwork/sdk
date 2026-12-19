@@ -1,7 +1,8 @@
 package sdk
 
-// The startup window's root cap: the transfer root sized to the measured
-// headroom (owner 2026-12-17).
+// The root's measured headroom cap: the transfer root sized to the room the
+// process has under its Go soft limit, in the startup window (owner
+// 2026-12-17) and after it (owner 2026-12-19, "measured cap always on").
 //
 // The device's ledgers are sized from its memory target as if the target
 // were all the process had to hold, but the process's Go total also carries
@@ -10,10 +11,18 @@ package sdk
 // owner's phone that untracked memory was about 26 MiB of a 32-MiB Go soft
 // limit when the tunnel started, and when the window connected and the held
 // flows came in, the root (7.67 MiB at 32/32) filled on top of it, past the
-// soft limit and on to the kill.
+// soft limit and on to the kill. After the start it stays: on the phones of
+// 2026-12-19 a Go total above 32 MiB was about 16.5 MiB of live heap, 6.3 of
+// span slack, 6.2 of runtime metadata and 4.1 of stacks, with no free memory
+// or garbage left, the collector's goal at the live heap and about 37
+// collections a second, and the live heap followed the root's charge
+// (about 10.9 MiB + 0.88 of it). Only about 4.8 MiB of the root fit under
+// 32, and with the cap only in the window and the steady brake at a 42-MiB
+// footprint, the phones sat at 34-37 MiB for minutes.
 //
-// For the startup window (memory_brake.go) the brake caps the root's
-// admissible total at what the process has room for, on each sample:
+// On each sample that reads the process's memory, in the window and after
+// it, the brake caps the root's admissible total at what the process has
+// room for:
 //
 //	untracked = Go total - the device's ledgers' charged bytes
 //	cap = soft limit - margin - untracked - the other ledgers' charged bytes
@@ -25,7 +34,9 @@ package sdk
 // share and the carriers' budget. The other ledgers' charges come off the cap
 // because they hold real memory beside the root's, and may grow on their own;
 // the root is the ledger that grows with the held flows. So the root may hold
-// what it holds now and grow by the room left under the line. A cap below what
+// what it holds now and grow by the room left under the line, and the cap
+// binds only while the Go total is within the root's unused share of the line:
+// a process well under its soft limit is not capped. A cap below what
 // the root holds evicts nothing: TransferMemoryBudget's live limit only refuses
 // new data, owners keep what they hold and drain inside the lower total, the
 // receivers' advertised windows follow the root's live share down so the peers
@@ -33,12 +44,20 @@ package sdk
 // the run just above it (connect
 // ReceiveBufferSettings.ReceiveHeadRunMaxByteCount) still reserve up to the
 // root's nominal total, so a cut never pins a hold. The steady brake's cut is
-// the same mechanism; the root's total is the lower of the two.
+// the same mechanism; the root's total is the lower of the two. A cap that
+// rises sets the live limit up, which grants the budget's queued waiters and
+// wakes its capacity waiters (connect TransferMemoryBudget.SetTotalByteCount),
+// so a sender waiting on the root goes on.
 //
-// A cap that falls applies at once; one that rises waits
-// memoryBrakeSettings.HeadroomInterval after the last change. When the window
-// ends the cap lifts and the root returns to its total (or the steady brake's
-// share of it).
+// The cap is a function of the sample and of what the ledgers hold then: no
+// state but the time of its last change carries from one sample to the next,
+// so it never ratchets down.
+// A phone that sits at its soft limit is capped while it sits there, and the
+// cap releases as the memory frees. A cap that falls applies at once; one that
+// rises waits memoryBrakeSettings.HeadroomInterval after the last change. In
+// the window the brake samples every StartupSampleInterval (50 ms), after it
+// every SampleInterval (250 ms), with the steady brake's footprint read where
+// there is one. A process without a Go soft limit has no line and no cap.
 
 import (
 	"math"
@@ -79,28 +98,30 @@ func (self *memoryBrake) headroomRootByteCount(sample memoryBrakeSample) ByteCou
 	return min(nominal, max(floor, room))
 }
 
-// Moves the headroom's cap for one sample: in the startup window to the
-// sample's headroom, a fall at once and a rise HeadroomInterval after the
-// last change; outside it, off. Returns whether this sample ended a window
-// that cut the root or engaged the brake, for its one log line. Runs on the
-// brake's goroutine; apply sets the root's total from the cap.
+// Moves the headroom's cap for one sample, in the startup window and after
+// it: to the sample's headroom, a fall at once and a rise HeadroomInterval
+// after the last change; off for a sample with no soft limit or no Go total.
+// Returns whether this sample ended a window that cut the root or engaged the
+// brake, for its one log line. Runs on the brake's goroutine; apply sets the
+// root's total from the cap.
 func (self *memoryBrake) applyHeadroom(now time.Time, sample memoryBrakeSample, startup bool) (ended bool) {
-	if !startup {
-		wasStartup := self.startup.Swap(false)
-		self.headroomByteCount = 0
-		self.reportHeadroomByteCount.Store(0)
-		return wasStartup && (0 < self.headroomMinByteCount.Load() || 0 < self.engageCount.Load())
+	if startup {
+		self.startup.Store(true)
+	} else if self.startup.Swap(false) {
+		ended = 0 < self.headroomMinByteCount.Load() || 0 < self.engageCount.Load()
 	}
-	self.startup.Store(true)
-	self.reportSoftLimitByteCount.Store(sample.softLimitByteCount)
 	nominal := self.rootByteCount
-	next := self.headroomRootByteCount(sample)
-	if nominal <= next {
-		// the cap does not bind: none
-		next = 0
+	next := ByteCount(0)
+	if 0 < sample.softLimitByteCount && 0 <= sample.goTotalByteCount {
+		self.reportSoftLimitByteCount.Store(sample.softLimitByteCount)
+		next = self.headroomRootByteCount(sample)
+		if nominal <= next {
+			// the cap does not bind: none
+			next = 0
+		}
 	}
 	if next == self.headroomByteCount {
-		return false
+		return ended
 	}
 	effective := func(capByteCount ByteCount) ByteCount {
 		if capByteCount <= 0 {
@@ -111,7 +132,7 @@ func (self *memoryBrake) applyHeadroom(now time.Time, sample memoryBrakeSample, 
 	if effective(self.headroomByteCount) < effective(next) &&
 		!self.headroomChangeTime.IsZero() && now.Sub(self.headroomChangeTime) < self.settings.HeadroomInterval {
 		// a rise waits its interval
-		return false
+		return ended
 	}
 	self.headroomByteCount = next
 	self.headroomChangeTime = now
@@ -121,5 +142,5 @@ func (self *memoryBrake) applyHeadroom(now time.Time, sample memoryBrakeSample, 
 			self.headroomMinByteCount.Store(next)
 		}
 	}
-	return false
+	return ended
 }
