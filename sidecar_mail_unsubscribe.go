@@ -4,15 +4,15 @@
 // on the inbox beside sidecar_mail_inbox.go's, over SidecarMail's read backend, the core's MailClient.Unsubscribe in
 // process or ur daemon's mail.unsubscribe, which calls it, so both answer alike.
 //
-//	Unsubscribe(id)  a person's tap on a message's Unsubscribe, the message by its id as a list names it. The core
-//	                 sends one RFC 8058 one-click POST to the list's https URL, through the network's egress, and only
-//	                 for an inbox's or a group's message whose list fields a DKIM signature that passed at reception
-//	                 covers (sidecar/mail_unsubscribe.go). The request is an outward action (I-8), so the first tap
-//	                 files an approval and answers {"ok": true, "unsubscribe": {"state": "pending", "approval_id"}};
-//	                 once a person approves it, the next tap sends it and answers {"ok": true, "unsubscribe":
-//	                 {"state": "sent" or "refused", "status"}}, the list's answer kept as nothing more. A refusal
-//	                 answers {"ok": false, "code", "message"}, the code one of the MAIL_UNSUBSCRIBE_ codes below or
-//	                 SidecarMail's: MAIL_INVALID for an id out of shape or a message this device's view does not hold
+//	Unsubscribe(id)   A confirmed tap on a message in one of the owner's inboxes. The core verifies
+//	                  the same recent-list and DKIM evidence as the Block Wizard (§15.9.2). An HTTPS
+//	                  request spends the existing kind-30 approval and can retry that exact request
+//	                  for 48 hours from the first attempt. A signed mailto request queues one reply.
+//	                  Pending approval carries its id. Queued means a request awaits delivery or retry.
+//	                  Sent and refused are terminal answers. No choice here blocks a sender.
+//
+// A refusal answers {"ok": false, "code", "message"}. The code belongs to this file's MAIL_UNSUBSCRIBE_
+// set or SidecarMail's. An invalid message reference answers MAIL_INVALID.
 //
 // Both backends send it as the person's act: the local one calls the core with Confirmed set, and the remote one sends
 // the daemon's Confirm method confirmed, the bound call being the person's tap in the app's UI (D-CORE-13). An answer
@@ -72,9 +72,9 @@ type sidecarMailUnsubscribeBackend interface {
 
 // Unsubscribe's answer.
 type sidecarMailInboxUnsubscribeAnswer struct {
-	Ok          bool                        `json:"ok"`
-	Code        string                      `json:"code,omitempty"`
-	Message     string                      `json:"message,omitempty"`
+	Ok          bool                         `json:"ok"`
+	Code        string                       `json:"code,omitempty"`
+	Message     string                       `json:"message,omitempty"`
 	Unsubscribe *sidecarMailUnsubscribeState `json:"unsubscribe,omitempty"`
 }
 
@@ -163,7 +163,7 @@ func (self *sidecarMailRemoteBackend) unsubscribe(ctx context.Context, ref sidec
 		return nil, errSidecarMailReadEmpty
 	case reply.ApprovalId != nil:
 		return nil, &sidecar.ApprovalPendingError{ApprovalId: *reply.ApprovalId}
-	case reply.State != sidecar.MailUnsubscribeStateSent && reply.State != sidecar.MailUnsubscribeStateRefused:
+	case reply.State != sidecar.MailUnsubscribeStateSent && reply.State != sidecar.MailUnsubscribeStateRefused && reply.State != sidecar.MailUnsubscribeStateQueued:
 		return nil, errSidecarMailReadEmpty
 	}
 	return &sidecar.MailUnsubscribeResult{State: reply.State, Status: reply.Status}, nil

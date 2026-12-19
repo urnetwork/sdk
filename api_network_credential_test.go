@@ -229,24 +229,19 @@ func apiCredentialCases() []apiCredentialCase {
 			return err
 		}},
 		{"ComputeCheckout", "POST /compute/checkout", "/compute/checkout", sendsCurrent, func(ctx context.Context, api *Api) error {
-			return awaitApiCall(func(cb connect.ApiCallback[*ComputeApiResult]) { api.ComputeCheckout(&ComputeApiArgs{}, cb) })
+			return awaitApiCall(func(cb connect.ApiCallback[*ComputeApiResult]) {
+				api.ComputeCheckout(&ComputeApiArgs{Json: `{"credits":10}`}, cb)
+			})
 		}},
 		{"ComputeCheckoutSyncWithContext", "POST /compute/checkout", "/compute/checkout", sendsCurrent, func(ctx context.Context, api *Api) error {
-			_, err := api.ComputeCheckoutSyncWithContext(ctx, &ComputeApiArgs{})
+			_, err := api.ComputeCheckoutSyncWithContext(ctx, &ComputeApiArgs{Json: `{"credits":10}`})
 			return err
 		}},
-		{"ComputeAutoRenew", "GET /compute/auto-renew", "/compute/auto-renew", sendsCurrent, func(ctx context.Context, api *Api) error {
-			return awaitApiCall(func(cb connect.ApiCallback[*ComputeApiResult]) { api.ComputeAutoRenew(cb) })
+		{"ComputePaygo", "GET /compute/paygo", "/compute/paygo", sendsCurrent, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*ComputeApiResult]) { api.ComputePaygo(cb) })
 		}},
-		{"ComputeAutoRenewSyncWithContext", "GET /compute/auto-renew", "/compute/auto-renew", sendsCurrent, func(ctx context.Context, api *Api) error {
-			_, err := api.ComputeAutoRenewSyncWithContext(ctx)
-			return err
-		}},
-		{"ComputeSetAutoRenew", "POST /compute/auto-renew", "/compute/auto-renew", sendsCurrent, func(ctx context.Context, api *Api) error {
-			return awaitApiCall(func(cb connect.ApiCallback[*ComputeApiResult]) { api.ComputeSetAutoRenew(&ComputeApiArgs{}, cb) })
-		}},
-		{"ComputeSetAutoRenewSyncWithContext", "POST /compute/auto-renew", "/compute/auto-renew", sendsCurrent, func(ctx context.Context, api *Api) error {
-			_, err := api.ComputeSetAutoRenewSyncWithContext(ctx, &ComputeApiArgs{})
+		{"ComputePaygoSyncWithContext", "GET /compute/paygo", "/compute/paygo", sendsCurrent, func(ctx context.Context, api *Api) error {
+			_, err := api.ComputePaygoSyncWithContext(ctx)
 			return err
 		}},
 		{"ComputeCharges", "GET /compute/charges", "/compute/charges", sendsCurrent, func(ctx context.Context, api *Api) error {
@@ -1234,8 +1229,11 @@ func TestServerNetworkRoutesWithoutAnSdkCallCarryTheNetworkCredential(t *testing
 	networkRoutes := []string{
 		"POST /oauth/device_consent",
 		"POST /oauth/device_approve",
+		"POST /compute/paygo",
 		"POST /early-access/request",
 		"POST /early-access/leave",
+		"POST /network/dns/connect",
+		"POST /network/dns/dmarc-manage",
 		"POST /network/dns/records",
 		"POST /network/dns/label-reclaim",
 		"POST /network/dns/alias-claim",
@@ -1249,6 +1247,9 @@ func TestServerNetworkRoutesWithoutAnSdkCallCarryTheNetworkCredential(t *testing
 		"POST /abuse/appeal",
 	}
 	deviceRoutes := []string{
+		"GET /mail/records",
+		"POST /mail/records/check",
+		"POST /mail/records/repair",
 		"POST /mail/enable",
 		"GET /mail/status",
 		"GET /smtp/status",

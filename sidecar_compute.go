@@ -7,20 +7,16 @@
 //
 //	Balance()               the balance, held, the state, auto-renew, whether the person may buy and whether sales
 //	                        are open (Q-BAL-13); remote: compute.balance
-//	Packs(market)           §9.5's packs and plans, or a store's compute.* products with their product ids, only
-//	                        where Balance says the person may buy and sales are open; otherwise none, with why;
-//	                        remote: compute.balance, then compute.packs
+//	Packs(market)           retained for native compatibility, unavailable without current plan data
 //	Charges(requestJson)    a page of charges, every id named on this device; remote: compute.charges
-//	Checkout(requestJson)   the Stripe Checkout url for a pack or the monthly plan, with the auto-renew mode the
-//	                        paying person turns on in that act; remote: compute.checkout
+//	Checkout(requestJson)   a one-time credit or monthly tier checkout, remote compute.checkout
 //	StorePurchase(api, market, purchaseJson)
 //	                        a StoreKit transaction or a Play purchase reported through the app's own Api with the
 //	                        network's credential (POST /subscription/verify-apple-transaction or verify-play-purchase),
 //	                        as Pro's are, under sdk/purchase_report.go's contract; nothing of the daemon's
 //	Redeem(code)            a promotion code, the person's own act in the app's UI: the redemption's lot, or the
 //	                        refusal's reason; remote: the Confirm method compute.redeem, sent confirmed
-//	AutoRenew(changeJson)   one of §9.8's modes changed, the person's own act; remote: the Confirm method
-//	                        compute.auto_renew.set, sent confirmed
+//	AutoRenew(changeJson)   retained for native compatibility, never sends a change
 //	RaiseBudget(requestJson)
 //	                        kind 21 filed for the person to approve (§16.3): done, or approval_pending with the
 //	                        approval's id; remote: compute.budget.raise
@@ -30,7 +26,7 @@
 //
 // A refusal api answered with a code reads, for the methods that answer JSON, as {"refusal": {"code",
 // "retry_after_ms"}}, the daemon's own shape, with no error, so an app shows the code's fix whichever backend it runs
-// on; Checkout and AutoRenew, which answer no JSON, answer it as an error that names the code alone. Terms and
+// on. Checkout reports a refusal as an error naming the code alone. Terms and
 // AcceptTerms are BAL-M13-03's, in sidecar_compute_terms.go.
 //
 // The store purchase's contract (sdk/purchase_report.go): the app persists the proof before it reports, reports it
@@ -399,14 +395,12 @@ func (self *SidecarCompute) tell(watch *sidecarComputeWatch) {
 // The daemon's compute methods, as compute_daemon.go names them; TestComputeControlWireMatchesTheDaemon holds them to
 // that source on the legs that build it.
 const (
-	sidecarControlMethodComputeBalance      = "compute.balance"
-	sidecarControlMethodComputePacks        = "compute.packs"
-	sidecarControlMethodComputeCheckout     = "compute.checkout"
-	sidecarControlMethodComputeRedeem       = "compute.redeem"
-	sidecarControlMethodComputeAutoRenewSet = "compute.auto_renew.set"
-	sidecarControlMethodComputeCharges      = "compute.charges"
-	sidecarControlMethodComputeSpend        = "compute.spend"
-	sidecarControlMethodComputeBudgetRaise  = "compute.budget.raise"
+	sidecarControlMethodComputeBalance     = "compute.balance"
+	sidecarControlMethodComputeCheckout    = "compute.checkout"
+	sidecarControlMethodComputeRedeem      = "compute.redeem"
+	sidecarControlMethodComputeCharges     = "compute.charges"
+	sidecarControlMethodComputeSpend       = "compute.spend"
+	sidecarControlMethodComputeBudgetRaise = "compute.budget.raise"
 )
 
 // The stores StorePurchase reports to, as §9.4 names their markets.
@@ -456,11 +450,6 @@ type sidecarComputeRefusal struct {
 // The params the daemon's methods take, as compute_daemon.go names them; the daemon reads params strictly.
 type sidecarControlComputeParams struct {
 	Network string `json:"network,omitempty"`
-}
-
-type sidecarControlComputePacksParams struct {
-	Network string `json:"network,omitempty"`
-	Market  string `json:"market"`
 }
 
 type sidecarControlComputeRedeemParams struct {
@@ -553,77 +542,25 @@ func (self *SidecarCompute) Balance() (string, error) {
 	})
 }
 
-// What Packs answers: the products, offered only where the person may buy and sales are open, and why none are.
-type sidecarComputePacks struct {
-	Market    string                 `json:"market"`
-	MayBuy    bool                   `json:"may_buy"`
-	SalesOpen bool                   `json:"sales_open"`
-	Packs     []*sidecar.ComputePack `json:"packs"`
+// A balance alone cannot establish current products or whether the
+// replacement for a legacy renewal is off (QD-2189). Never ask an older
+// daemon or HTTP endpoint to make that decision.
+var errSidecarComputePlansUnavailable = errors.New("compute: current member billing status unavailable")
+
+func (self *SidecarCompute) plansUnavailable() error {
+	if self.args.local == nil && self.args.remote == nil {
+		return errSidecarComputeNoCore
+	}
+	return errSidecarComputePlansUnavailable
 }
 
-// The balance's two facts Packs reads, from its JSON.
-type sidecarComputeBuyable struct {
-	MayBuy    bool `json:"may_buy"`
-	SalesOpen bool `json:"sales_open"`
-}
-
-// What market sells for compute credit (stripe, app_store or google_play), JSON, only where Balance says the person
-// may buy and sales are open (Q-BAL-13); otherwise no products, with may_buy and sales_open saying why.
+// Packs keeps the native signature and refuses without verified plan data.
 func (self *SidecarCompute) Packs(market string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		parsed, err := sidecar.ParseComputeMarket(market)
-		if err != nil {
+		if _, err := sidecar.ParseComputeMarket(market); err != nil {
 			return "", errSidecarComputeRequest
 		}
-		client, remote, err := self.backend()
-		if err != nil {
-			return "", err
-		}
-		answer := &sidecarComputePacks{Market: parsed.String(), Packs: []*sidecar.ComputePack{}}
-		if remote != nil {
-			network := sidecarSupportNetwork(remote)
-			balanceJson, err := self.remoteJson(remote, sidecarControlMethodComputeBalance, &sidecarControlComputeParams{Network: network}, false)
-			if err != nil {
-				return "", err
-			}
-			if sidecarComputeRemoteRefusal(balanceJson) != nil {
-				return balanceJson, nil
-			}
-			buyable := &sidecarComputeBuyable{}
-			if err := json.Unmarshal([]byte(balanceJson), buyable); err != nil {
-				return "", err
-			}
-			answer.MayBuy, answer.SalesOpen = buyable.MayBuy, buyable.SalesOpen
-			if !answer.MayBuy || !answer.SalesOpen {
-				return sidecarComputeJson(answer, nil)
-			}
-			reply := struct {
-				Packs []*sidecar.ComputePack `json:"packs"`
-			}{}
-			var result json.RawMessage
-			if err := remote.call(self.ctx(), sidecarControlMethodComputePacks, &sidecarControlComputePacksParams{Network: network, Market: parsed.String()}, false, &result); err != nil {
-				return "", err
-			}
-			if err := json.Unmarshal(result, &reply); err != nil {
-				return "", err
-			}
-			answer.Packs = reply.Packs
-			return sidecarComputeJson(answer, nil)
-		}
-		balance, err := client.Balance(self.ctx())
-		if err != nil {
-			return sidecarComputeJson(nil, err)
-		}
-		answer.MayBuy, answer.SalesOpen = balance.MayBuy, balance.SalesOpen
-		if !answer.MayBuy || !answer.SalesOpen {
-			return sidecarComputeJson(answer, nil)
-		}
-		packs, err := client.Packs(parsed)
-		if err != nil {
-			return "", err
-		}
-		answer.Packs = packs
-		return sidecarComputeJson(answer, nil)
+		return "", self.plansUnavailable()
 	})
 }
 
@@ -664,11 +601,12 @@ func sidecarComputeDecode(requestJson string, request any) error {
 	return nil
 }
 
-// The Stripe Checkout url for the purchase requestJson names (§9.5): a pack's credits, the auto-renew mode its paying
-// person turns on in that act, and that mode's amounts, as POST /compute/checkout takes them. The app opens the url in
-// the person's browser; the person pays there.
+// A Stripe Checkout request for credits or a tier. Metered setup is web only.
 func (self *SidecarCompute) Checkout(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
+		if !computeCheckoutValid(requestJson) {
+			return "", errSidecarComputeRequest
+		}
 		args := &sidecar.ComputeCheckoutArgs{}
 		if err := sidecarComputeDecode(requestJson, args); err != nil {
 			return "", err
@@ -735,9 +673,8 @@ func (self *SidecarCompute) Redeem(code string) (string, error) {
 	})
 }
 
-// One of §9.8's modes changed, as POST /compute/auto-renew takes it: the person's own act in the app's UI. A mode
-// turned on names a card the person turning it on saved for it, else the change is refused card_required and the person
-// checks out a pack with the mode on.
+// AutoRenew keeps the native signature. Without verified plan data
+// an off request cannot be acknowledged, even for an older daemon.
 func (self *SidecarCompute) AutoRenew(changeJson string) error {
 	return traceWithError(func() error {
 		change := &sidecar.ComputeAutoRenewChange{}
@@ -747,35 +684,7 @@ func (self *SidecarCompute) AutoRenew(changeJson string) error {
 		if change.Mode != sidecar.ComputeAutoRenewThreshold && change.Mode != sidecar.ComputeAutoRenewMonthly {
 			return errSidecarComputeRequest
 		}
-		client, remote, err := self.backend()
-		if err != nil {
-			return err
-		}
-		finish := self.beginChange()
-		changed := false
-		defer func() { finish(changed) }()
-		if remote != nil {
-			params := &struct {
-				Network string `json:"network,omitempty"`
-				*sidecar.ComputeAutoRenewChange
-			}{Network: sidecarSupportNetwork(remote), ComputeAutoRenewChange: change}
-			// the Confirm method, sent confirmed: the person changed it in the app's UI
-			answer, err := self.remoteJson(remote, sidecarControlMethodComputeAutoRenewSet, params, true)
-			if err != nil {
-				return err
-			}
-			if refusal := sidecarComputeRemoteRefusal(answer); refusal != nil {
-				return &sidecarComputeRefusalError{code: refusal.Code}
-			}
-			changed = true
-			return nil
-		}
-		_, err = client.SetAutoRenew(self.ctx(), change)
-		if refusal := sidecarComputeRefusalOf(err); refusal != nil {
-			return &sidecarComputeRefusalError{code: refusal.Refusal.Code}
-		}
-		changed = err == nil
-		return err
+		return self.plansUnavailable()
 	})
 }
 
@@ -813,6 +722,8 @@ type sidecarComputeSpendRequest struct {
 // §9.13's spend view, JSON: each service's total since the network's first charge and its recent UTC days, with the
 // window's bounds, net of refunds, and broken down by the request's dimension. The local app requests 30 days and
 // names each id from this device's signed sources. The paired daemon supplies its own view.
+// The plans array belongs to the viewer's own local record. It has no
+// amount and never contributes to lines or the API's charge totals.
 func (self *SidecarCompute) Spend(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request := &sidecarComputeSpendRequest{}

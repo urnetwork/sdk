@@ -128,6 +128,13 @@ The "before" column describes an app with a running device.
 | Client | `RefreshJwt` (`/auth/refresh`), `GetLeaderboard`, `WalletValidateAddress`, `SubscriptionBalance[ForStorefront]`, `SubscriptionCreatePaymentId`, `GetNetworkReferralCode`, `GetReferralNetwork`, `SendFeedback`, log upload, `AccountPreferencesGet`, `GetTransferStats`, `GetNetworkLeaderboardRanking`, `GetAccountPoints`, `GetNetworkBlockedLocations`, `GetNetworkReliability`, `GetProviderStatus`, `CreateSolanaPaymentIntent`, `CreateStripeCheckoutSession`, `RedeemBalanceCode`, `CheckBalanceCode`, `VerifyPlayPurchase`, `VerifyAppleTransaction`, `OnboardingOfferIssue`, `StripePrices`, `ClientEventsSend`, `AccountEpochs`, `SnHead`, `SnPoolClaimSync` | client token | client token |
 | Public | `AuthLogin`, `AuthWalletChallenge`, `AuthLoginWithPassword`, `AuthVerify`, `AuthPasswordReset`, `AuthVerifySend`, `NetworkCheck`, `NetworkCreate`, `AuthCodeLogin`, `GetProviderLocations`, `FindProviderLocations`, `FindProviders2`, `ValidateReferralCode`, `GetPointsLeaderboard`, `OnboardingClick`, `OnboardingFeedbackToken`, `SnEpoch`. These send none: `GetClientKeySync…`, `VerifyKeysSync…`, `SnValidateWallet` | current | current |
 
+The compute usage read `GET /compute/paygo` uses the current credential.
+On a device, `Api.ComputePaygo` sends the client token. Its response
+contains no billing account identifiers. The setup route
+`POST /compute/paygo` belongs to the signed-in web page. It requires the
+network credential and a current Owner or Billing admin. The device SDK
+offers only the read. A credit checkout cannot activate metered billing.
+
 The Gamma intent, gift intent and gift orders routes are App admin routes even
 before the SDK has calls for them. They require the network credential because
 they spend or report spending from the network's deposit.

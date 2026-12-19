@@ -168,6 +168,7 @@ type Sidecar struct {
 	// its area's file, and closed with the Sidecar where the area gives it a close
 	compute       *SidecarCompute
 	models        *SidecarModels
+	plans         *SidecarPlans
 	enclaves      *SidecarEnclaves
 	agents        *SidecarAgents
 	calendar      *SidecarCalendar
@@ -776,6 +777,7 @@ func (self *Sidecar) computeWrappersWithLock() []any {
 	}
 	add(self.compute, self.compute != nil)
 	add(self.models, self.models != nil)
+	add(self.plans, self.plans != nil)
 	add(self.enclaves, self.enclaves != nil)
 	add(self.agents, self.agents != nil)
 	add(self.calendar, self.calendar != nil)
@@ -873,6 +875,14 @@ func (self *Sidecar) Models() *SidecarModels {
 		return sidecarComputeWrapperOf(self, &self.models, newSidecarModels)
 	})
 	return models
+}
+
+// A member's personal model subscriptions and device permissions (§30).
+func (self *Sidecar) Plans() *SidecarPlans {
+	plans, _ := traceWithReturn(func() *SidecarPlans {
+		return sidecarComputeWrapperOf(self, &self.plans, func(args *sidecarComputeArgs) *SidecarPlans { return newSidecarPlans(args, self) })
+	})
+	return plans
 }
 
 // The network's enclaves (§15.3, §11; sidecar_enclaves.go).

@@ -223,9 +223,15 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /network/member-invite-accept": apiRouteAccessNetwork,
 	"POST /auth/network-switch":          apiRouteAccessNetwork,
 
+	// Web setup requires the signed-in network's billing contact. Reading
+	// usage through GET /compute/paygo keeps the current credential.
+	"POST /compute/paygo": apiRouteAccessNetwork,
+
 	// §12.8's record API stays the console's and network credentials'. A
 	// sidecar reads and writes its zone with a service token at /dns/ instead
 	"GET /network/dns":                     apiRouteAccessNetwork,
+	"POST /network/dns/connect":            apiRouteAccessNetwork,
+	"POST /network/dns/dmarc-manage":       apiRouteAccessNetwork,
 	"POST /network/dns/records":            apiRouteAccessNetwork,
 	"POST /network/dns/label-reclaim":      apiRouteAccessNetwork,
 	"POST /network/dns/alias-claim":        apiRouteAccessNetwork,

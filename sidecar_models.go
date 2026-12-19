@@ -575,7 +575,7 @@ func (self *SidecarModels) Settings() (string, error) {
 	})
 }
 
-// A change to the person's models key, JSON (the root's InferModelsChange: default, tee_only, sign_in_mail, allow, or
+// A change to the person's models key, JSON (the root's InferModelsChange: default, alternates, tee_only, sign_in_mail, allow, or
 // a harness's tier's model), each field set changing and each left out staying: the person's own act in the app's UI,
 // after the app showed them what changes, as AckDisclosure is. Locally it is written through CACL's writer as their
 // confirmed act; remotely it is the daemon's Confirm method models.set, sent confirmed. An empty change is refused.
@@ -614,4 +614,33 @@ func (self *SidecarModels) AddListener(listener SidecarModelsListener) Sub {
 	return newSub(func() {
 		self.listeners.Remove(callbackId)
 	})
+}
+
+// T24's choices and the reason each is available or refused. The change
+// itself is Models.SetSettings, confirmed and checked against current policy.
+func (self *Sidecar) ModelEgresses() string {
+	raw, err := traceWithReturnError(func() (string, error) {
+		models := self.Models()
+		local, remote, err := models.backend()
+		if err != nil {
+			return "", err
+		}
+		result := struct {
+			Choices []sidecar.ModelEgressChoice `json:"choices"`
+		}{Choices: []sidecar.ModelEgressChoice{}}
+		if remote != nil {
+			err = remote.call(models.ctx, "models.egresses", &sidecarControlModelsParams{Network: sidecarSupportNetwork(remote)}, false, &result)
+		} else {
+			result.Choices, err = local.ModelEgresses()
+		}
+		if err != nil {
+			return "", err
+		}
+		answer, err := json.Marshal(result)
+		return string(answer), err
+	})
+	if err != nil {
+		return `{"choices":[],"error":"model exits unavailable"}`
+	}
+	return raw
 }

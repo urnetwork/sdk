@@ -46,6 +46,7 @@ var sidecarHandleTypes = []string{
 	"SidecarHarnessWork",
 	"SidecarListeners",
 	"SidecarModels",
+	"SidecarPlans",
 	"SidecarRemoteHarnesses",
 	"SidecarSshSession",
 	"SidecarSupport",
@@ -445,12 +446,13 @@ func TestSidecarInterfacesCrossAsFunctionPointers(t *testing.T) {
 	for _, name := range []string{
 		"SidecarKeyStore", "SidecarPresenceSigner", "SidecarEventListener", "SidecarApprovalListener",
 		"SidecarResultCallback", "SidecarRevokePlanCallback", "SidecarForwardKeyStore", "SidecarDirectoryListener",
-		"SidecarSendCheckCallback", "SidecarSendResultCallback", "SidecarSearchListener",
+		"SidecarSendCheckCallback", "SidecarSendResultCallback", "SidecarMailApprovalListener", "SidecarSearchListener",
 		// SidecarEvs's reads and drops (SDK-M10-05)
 		"SidecarBytesCallback", "SidecarHistoryCallback", "SidecarDropPreviewCallback", "SidecarDropsCallback",
 		// DESIGN-COMPUTE §15.3's listeners: a Harness's events, a terminal session's and the support conversation's
 		"SidecarHarnessListener", "SidecarHarnessWorkListener", "SidecarSshListener", "SidecarSupportListener",
 		"SidecarConnectedAppsListener", "SidecarRemoteHarnessesListener", "SidecarProgramsListener",
+		"SidecarPlansListener",
 		// the calendar settings' link changes (AN-7)
 		"SidecarCalendarListener",
 		// the cloud setup wizard's create listener and its reads' answers (§18.5's CloudSetup(), D-SDK-38)
@@ -597,6 +599,7 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 		"SidecarApprovals.RevokeDevice", "SidecarApprovals.PreviewRevokeDevice", "SidecarApprovals.Decide",
 		"SidecarApprovals.CreateRecoveryCode",
 		"SidecarMail.CheckSend", "SidecarMail.GetSendResult",
+		"SidecarMail.SendOnApproval", "SidecarMail.CreateAddressOnApproval", "SidecarMail.WithdrawApproval",
 		"Sidecar.GetSearch", "SidecarSearch.Search", "SidecarSearch.GetStatus", "SidecarSearch.DropCache", "SidecarSearch.SetPolicy",
 		"SidecarSearch.SetConditions", "SidecarSearch.SetForeground", "SidecarSearch.RunBackgroundSync", "SidecarSearchHandle.More",
 		"SidecarSearchHandle.Cancel",
@@ -618,6 +621,7 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 		"SidecarCompute.Balance", "SidecarCompute.Packs", "SidecarCompute.Charges", "SidecarCompute.Checkout",
 		"SidecarCompute.StorePurchase", "SidecarCompute.Redeem", "SidecarCompute.AutoRenew", "SidecarCompute.RaiseBudget",
 		"SidecarCompute.Spend",
+		"Sidecar.Plans", "Sidecar.ModelEgresses", "SidecarPlans.Connect", "SidecarPlans.CancelSignIn", "SidecarPlans.AddListener",
 		"SidecarHarness.Work",
 		"SidecarSupport.Conversation", "SidecarSupport.Send", "SidecarSupport.Delete", "SidecarSupport.Logs",
 		"SidecarSupport.Settings", "SidecarSupport.SetSettings", "SidecarSupport.AddListener",
@@ -673,4 +677,26 @@ func TestRecoveryCodeCppCallbackDoesNotLogExceptionContents(t *testing.T) {
 		!strings.Contains(method, "nullptr") {
 		t.Fatal("the recovery method must use the private trampoline only for a non-null callback")
 	}
+}
+
+// The approval notice can be omitted on a legacy device. A waiting listener therefore needs
+// the same lifetime as the single terminal answer, even if the caller drops the mail handle.
+func TestSidecarMailApprovalBindings(t *testing.T) {
+	g := testingPreferenceGenerator(t)
+	g.emitType(testingPreferenceType(t, g, "SidecarMail"))
+	for _, name := range []string{"SendOnApproval", "CreateAddressOnApproval"} {
+		method := testingPreferenceExport(t, g, "SidecarMail", name)
+		var output strings.Builder
+		g.hppCallable(&output, method, "SidecarMail")
+		wrapper := output.String()
+		guard := strings.Index(wrapper, "if (!handle() || !callback)")
+		listener := strings.Index(wrapper, "std::make_shared<SidecarMailApprovalListener>")
+		terminal := strings.Index(wrapper, "[listener_fn, result = std::move(callback)]")
+		dispatch := strings.Index(wrapper, method.cName+"(handle()")
+		if guard < 0 || listener <= guard || terminal <= listener || dispatch <= terminal ||
+			strings.Contains(wrapper, "retain(listener_fn)") || !strings.Contains(wrapper, "&detail::private_oneshot_sidecar_result") {
+			t.Fatalf("unsafe listener lifetime or private callback in %s", wrapper)
+		}
+	}
+	_ = testingPreferenceExport(t, g, "SidecarMail", "WithdrawApproval")
 }

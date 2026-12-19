@@ -576,7 +576,6 @@ func appBotGoldens() []*appBotGolden {
 		{file: "testdata/app/calendar/list-refused-no-link.json", call: `Sidecar.Calendar().List({"start":"2026-12-15","end":"2026-12-22"})`},
 		{file: "testdata/app/compute/balance.json", call: `Sidecar.Compute().Balance()`},
 		{file: "testdata/app/compute/balance-refused.json", call: `Sidecar.Compute().Balance()`},
-		{file: "testdata/app/compute/packs-not-buyable.json", call: `Sidecar.Compute().Packs("google_play")`},
 		{file: "testdata/app/compute/terms.json", call: `Sidecar.Compute().Terms()`},
 		{file: "testdata/app/compute/spend-by-member.json", call: `Sidecar.Compute().Spend({"by":"member"})`},
 		{file: "testdata/app/compute/charges.json", call: `Sidecar.Compute().Charges({"cursor":"page-2"})`},
@@ -661,6 +660,11 @@ func TestAppTeamRefusalGoldens(t *testing.T) {
 // and no JSON. That the local core's catalog is the same JSON as the daemon's is TestModelsCatalogJson's.
 func TestAppModelsGoldens(t *testing.T) {
 	listing := testModelsListing()
+	// Show both the unmeasured default and a catalog decision from a dated measurement.
+	listing.Entries[0].HarnessStrength = sidecar.HarnessStrengthStrong
+	listing.Entries[1].HarnessStrength = sidecar.HarnessStrengthWeak
+	listing.Entries[1].Measured = true
+	listing.Entries[1].MeasuredOn = "2026-12-14"
 	listing.Search = []sidecar.InferModelsSearchEntry{
 		{Name: "search/parallel/fast", Provider: "parallel", Label: sidecar.ComputeLabelNone, UsdPerSearch: "0.012",
 			Disclosure: "A synthetic summary of the parallel search disclosure."},
@@ -714,7 +718,7 @@ func TestAppModelsGoldens(t *testing.T) {
 func TestAppHarnessGoldens(t *testing.T) {
 	daemon := newTestComputeDaemon(map[string]any{sidecarControlMethodHarnessAgent: &sidecarControlHarnessAgentReply{
 		Agent: "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1c2d", Name: "planner", Run: "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1c3e",
-		Model: "chutes-qwen3.8-27b-tee-high", Created: true,
+		Model: "chutes-qwen3.8-27b-tee-high", Strength: sidecar.HarnessStrengthStrong, Created: true,
 	}})
 	remote, err := newSidecarHarness(&sidecarComputeArgs{ctx: t.Context(), remote: daemon}, "{}")
 	if err != nil {
@@ -815,7 +819,7 @@ func TestAppCalendarGoldens(t *testing.T) {
 }
 
 // Compute's answers on the remote backend from the daemon's own types: the balance, the balance refused with its
-// code, which is an answer and not an error, the packs of a person who may not buy, with no products and why, and
+// code, which is an answer and not an error, a local refusal without current plan data, and
 // the terms. A Sidecar with no core answers an error and no JSON. That the core's answers are the same JSON as the
 // daemon's is TestSidecarComputeJsonShapes'.
 func TestAppComputeGoldens(t *testing.T) {
@@ -844,15 +848,9 @@ func TestAppComputeGoldens(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkAppGolden(t, "Compute balance", appBotGoldenFile(t, "balance.json"), balanceJson)
-	packsJson, err := compute.Packs("google_play")
-	if err != nil {
-		t.Fatal(err)
+	if products, err := compute.Packs("google_play"); products != "" || !errors.Is(err, errSidecarComputePlansUnavailable) {
+		t.Fatalf("an unavailable plan list returned products or a different error: %v", err)
 	}
-	packs := &sidecarComputePacks{}
-	if err := json.Unmarshal([]byte(packsJson), packs); err != nil || packs.MayBuy || len(packs.Packs) != 0 {
-		t.Fatalf("want no products for a person who may not buy, got %s: %v", packsJson, err)
-	}
-	checkAppGolden(t, "Compute packs, not buyable", appBotGoldenFile(t, "packs-not-buyable.json"), packsJson)
 	termsJson, err := compute.Terms()
 	if err != nil {
 		t.Fatal(err)

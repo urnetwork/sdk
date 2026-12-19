@@ -210,6 +210,7 @@ var behavioralTypes = map[string]bool{
 	"SidecarHarnessWork":   true,
 	"SidecarListeners":     true,
 	"SidecarModels":        true,
+	"SidecarPlans":         true,
 	"SidecarSshSession":    true,
 	"SidecarSupport":       true,
 	// A support message the app builds a piece at a time, its files named by their place in the app's own storage

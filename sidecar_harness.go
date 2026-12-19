@@ -8,7 +8,7 @@
 //
 //	NewHarness(settingsJson)  {workspace_directory, mobile, foreground}: the app's cache directory, whether it is a
 //	                          phone, and whether it starts in the foreground, set as the Harness's host (HarnessHost)
-//	NewAgent(specJson)        {name, model, tools, instructions, budget {day, month, run} in USD}: the agent's id;
+//	NewAgent(specJson)        {name, model, hedge, tools, instructions, budget {day, month, run} in USD}: the agent's id;
 //	                          remote: harness.agent
 //	Prompt, Steer, FollowUp   the person's text from the app's UI, with the person's origin; remote: harness.prompt,
 //	                          confirmed, its mode prompt, steer or follow_up
@@ -247,10 +247,11 @@ func (self *SidecarHarness) agent(agentId string) (sidecar.HarnessAgent, error) 
 
 // NewAgent's spec.
 type sidecarHarnessAgentSpec struct {
-	Name         string   `json:"name,omitempty"`
-	Model        string   `json:"model"`
-	Tools        []string `json:"tools,omitempty"`
-	Instructions string   `json:"instructions,omitempty"`
+	Hedge        sidecar.HarnessHedge `json:"hedge,omitempty"`
+	Name         string               `json:"name,omitempty"`
+	Model        string               `json:"model"`
+	Tools        []string             `json:"tools,omitempty"`
+	Instructions string               `json:"instructions,omitempty"`
 	Budget       *struct {
 		Day   float64 `json:"day,omitempty"`
 		Month float64 `json:"month,omitempty"`
@@ -277,7 +278,7 @@ func (self *SidecarHarness) NewAgent(specJson string) (string, error) {
 			publication := self.beginRemoteAgentPublication()
 			defer self.endRemoteAgentPublication(publication)
 			reply := &sidecarControlHarnessAgentReply{}
-			params := &sidecarControlHarnessAgentParams{Network: self.network(), Name: spec.Name, Model: spec.Model}
+			params := &sidecarControlHarnessAgentParams{Hedge: spec.Hedge, Network: self.network(), Name: spec.Name, Model: spec.Model}
 			if err := self.remote().call(self.ctx(), sidecarControlMethodHarnessAgent, params, true, reply); err != nil {
 				return "", err
 			}
@@ -286,7 +287,7 @@ func (self *SidecarHarness) NewAgent(specJson string) (string, error) {
 			}
 			return reply.Agent, nil
 		}
-		agentSpec := &sidecar.HarnessAgentSpec{Name: spec.Name, Model: spec.Model, Tools: spec.Tools, Instructions: spec.Instructions}
+		agentSpec := &sidecar.HarnessAgentSpec{Hedge: spec.Hedge, Name: spec.Name, Model: spec.Model, Tools: spec.Tools, Instructions: spec.Instructions}
 		if spec.Budget != nil {
 			agentSpec.Budget = &sidecar.HarnessBudget{Id: sidecar.NewId(), DayNanoUsd: sidecarHarnessNanoUsd(spec.Budget.Day),
 				MonthNanoUsd: sidecarHarnessNanoUsd(spec.Budget.Month), RunNanoUsd: sidecarHarnessNanoUsd(spec.Budget.Run)}
@@ -437,11 +438,12 @@ func (self *SidecarHarness) Close(agentId string) error {
 
 // One agent as Agents names it: what the bot tab's pills, feed and agent card show of it.
 type sidecarHarnessAgentState struct {
-	Agent   string `json:"agent"`
-	Name    string `json:"name"`
-	Model   string `json:"model,omitempty"`
-	Run     string `json:"run"`
-	Running bool   `json:"running"`
+	Agent    string                  `json:"agent"`
+	Name     string                  `json:"name"`
+	Model    string                  `json:"model,omitempty"`
+	Strength sidecar.HarnessStrength `json:"harness,omitempty"`
+	Run      string                  `json:"run"`
+	Running  bool                    `json:"running"`
 	// read untrusted content, so its sends wait for the person (§7.8)
 	Tainted bool `json:"tainted"`
 	// the context's tokens and the model's window: the session pill's share and the Compact screen's figure
@@ -458,7 +460,7 @@ func (self *SidecarHarness) Agents() (string, error) {
 				self.stateLock.Lock()
 				defer self.stateLock.Unlock()
 				for _, reply := range self.remoteAgents {
-					states = append(states, &sidecarHarnessAgentState{Agent: reply.Agent, Name: reply.Name, Model: reply.Model,
+					states = append(states, &sidecarHarnessAgentState{Agent: reply.Agent, Name: reply.Name, Model: reply.Model, Strength: reply.Strength,
 						Run: reply.Run, Running: reply.Running})
 				}
 			}()
@@ -466,7 +468,7 @@ func (self *SidecarHarness) Agents() (string, error) {
 			for _, agent := range self.harness.Agents() {
 				tokens, window := sidecar.HarnessAgentContext(self.ctx(), agent)
 				states = append(states, &sidecarHarnessAgentState{Agent: agent.Id().String(), Name: agent.Name(),
-					Model: sidecar.HarnessAgentModel(agent), Run: agent.Run().Id().String(), Running: agent.Running(),
+					Model: sidecar.HarnessAgentModel(agent), Strength: sidecar.HarnessAgentStrength(agent), Run: agent.Run().Id().String(), Running: agent.Running(),
 					Tainted: agent.Run().Tainted(), ContextTokens: tokens, ContextWindow: window})
 			}
 		}
@@ -1052,20 +1054,22 @@ func (self *SidecarHarness) pollRemote(agentId string) {
 
 // What harness.agent takes, as harness_daemon.go names it.
 type sidecarControlHarnessAgentParams struct {
-	Network string `json:"network,omitempty"`
-	Agent   string `json:"agent,omitempty"`
-	Name    string `json:"name,omitempty"`
-	Model   string `json:"model,omitempty"`
+	Hedge   sidecar.HarnessHedge `json:"hedge,omitempty"`
+	Network string               `json:"network,omitempty"`
+	Agent   string               `json:"agent,omitempty"`
+	Name    string               `json:"name,omitempty"`
+	Model   string               `json:"model,omitempty"`
 }
 
 // What harness.agent answers.
 type sidecarControlHarnessAgentReply struct {
-	Agent   string `json:"agent"`
-	Name    string `json:"name"`
-	Run     string `json:"run"`
-	Model   string `json:"model"`
-	Created bool   `json:"created"`
-	Running bool   `json:"running"`
+	Agent    string                  `json:"agent"`
+	Name     string                  `json:"name"`
+	Run      string                  `json:"run"`
+	Model    string                  `json:"model"`
+	Strength sidecar.HarnessStrength `json:"harness,omitempty"`
+	Created  bool                    `json:"created"`
+	Running  bool                    `json:"running"`
 }
 
 // What harness.prompt takes.

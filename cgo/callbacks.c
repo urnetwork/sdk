@@ -1625,6 +1625,20 @@ void urnet_invoke_sidecar_badges(urnet_sidecar_badges_cb cb, void* user_data, co
 	cb(user_data, badges_json);
 }
 
+void urnet_invoke_sidecar_block_batch(urnet_sidecar_block_batch_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_sidecar_block_history(urnet_sidecar_block_history_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_sidecar_burner(urnet_sidecar_burner_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	if (cb == 0) {
 		return;
@@ -1821,6 +1835,13 @@ void urnet_invoke_sidecar_listeners_on_ui_request(urnet_sidecar_listeners_on_ui_
 	cb(user_data, request_json);
 }
 
+void urnet_invoke_sidecar_mail_approval(urnet_sidecar_mail_approval_cb cb, void* user_data, const char* approval_id) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, approval_id);
+}
+
 void urnet_invoke_sidecar_mail_book(urnet_sidecar_mail_book_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;
@@ -1889,6 +1910,20 @@ void urnet_invoke_sidecar_pairing_list(urnet_sidecar_pairing_list_cb cb, void* u
 		return;
 	}
 	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_sidecar_plans_plan_limit(urnet_sidecar_plans_plan_limit_cb cb, void* user_data, const char* event_json) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, event_json);
+}
+
+void urnet_invoke_sidecar_plans_plans_changed(urnet_sidecar_plans_plans_changed_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
 }
 
 char* urnet_invoke_sidecar_presence_signer_get_attestation(urnet_sidecar_presence_signer_get_attestation_cb cb, void* user_data) {

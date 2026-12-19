@@ -1198,7 +1198,7 @@ inline void release_sidecar_harness_work(void* user_data) noexcept {
 			b.WriteString("}\n")
 		}
 
-		emitTramp("retained", false, false)
+		emitTramp("retained", false, info.ifaceName == "SidecarMailApprovalListener")
 		if len(info.methods) == 1 {
 			emitTramp("oneshot", true, false)
 			if info.ifaceName == "SidecarResultCallback" {
@@ -1366,6 +1366,12 @@ func (g *gen) hppCallable(b *strings.Builder, e *export, class string) {
 
 	sig := e.sig
 	var body []string
+	mailApproval := e.cName == "urnet_sidecar_mail_send_on_approval" || e.cName == "urnet_sidecar_mail_create_address_on_approval"
+	if mailApproval {
+		// A pending notification is optional. The terminal callback is the sole owner until
+		// the request completes, even if the caller releases the mail handle in the meantime.
+		body = append(body, "\tif (!handle() || !callback) {\n\t\treturn;\n\t}")
+	}
 	if e.cName == "urnet_sidecar_run_window" {
 		// The C dispatch does not take ownership of a callback on an empty handle.
 		body = append(body, "\tif (!handle()) {\n\t\treturn;\n\t}")
@@ -1405,7 +1411,14 @@ func (g *gen) hppCallable(b *strings.Builder, e *export, class string) {
 		case kindCallback:
 			policy := g.callbackPolicy(sig, p.cb)
 			target := p.cb.ifaceName
-			if policy == "oneshot" {
+			if mailApproval && target == "SidecarResultCallback" {
+				body = append(body,
+					"\tauto* callback_fn = new SidecarResultCallback(",
+					"\t\t[listener_fn, result = std::move(callback)](auto value, auto error) {",
+					"\t\t\t(void)listener_fn;",
+					"\t\t\tresult(std::move(value), std::move(error));",
+					"\t\t});")
+			} else if policy == "oneshot" {
 				body = append(body, fmt.Sprintf("\tauto* %s_fn = %s ? new %s(std::move(%s)) : nullptr;", n, cbTruthy(p.cb, n), target, n))
 			} else {
 				body = append(body,
@@ -1419,7 +1432,7 @@ func (g *gen) hppCallable(b *strings.Builder, e *export, class string) {
 				variant = "oneshot"
 				// The recovery callback can hand the local UI twelve secret
 				// words, which a consumer's callback exception may contain.
-				if e.cName == "urnet_sidecar_approvals_create_recovery_code" && target == "SidecarResultCallback" {
+				if (mailApproval || e.cName == "urnet_sidecar_approvals_create_recovery_code") && target == "SidecarResultCallback" {
 					variant = "private_oneshot"
 				}
 			}
@@ -1437,6 +1450,10 @@ func (g *gen) hppCallable(b *strings.Builder, e *export, class string) {
 						fmt.Sprintf("\t\tr.retain(%s_fn);", n),
 						"\t}")
 				case "receiver":
+					if mailApproval && target == "SidecarMailApprovalListener" {
+						// The terminal callback keeps this listener alive and frees it at completion.
+						break
+					}
 					body = append(body,
 						fmt.Sprintf("\tif (%s_fn) {", n),
 						fmt.Sprintf("\t\tretain(%s_fn);", n),

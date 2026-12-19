@@ -61,7 +61,7 @@ func TestComputeApiCallsReachTheirRoutes(t *testing.T) {
 	_, api := newTestApi(t, server)
 	byJwt := dpopTestStrictToken(t)
 	api.SetByJwt(byJwt)
-	args := &ComputeApiArgs{Json: ` {"pack_credits":10} `}
+	args := &ComputeApiArgs{Json: ` {"credits":10} `}
 	type call struct {
 		method   string
 		path     string
@@ -71,16 +71,17 @@ func TestComputeApiCallsReachTheirRoutes(t *testing.T) {
 	}
 	calls := []call{
 		{method: "GET", path: "/compute/balance", run: func() (*ComputeApiResult, error) { return api.ComputeBalanceSync() }},
-		{method: "POST", path: "/compute/checkout", body: `{"pack_credits":10}`, run: func() (*ComputeApiResult, error) { return api.ComputeCheckoutSync(args) }},
-		{method: "GET", path: "/compute/auto-renew", run: func() (*ComputeApiResult, error) { return api.ComputeAutoRenewSync() }},
-		{method: "POST", path: "/compute/auto-renew", body: `{"pack_credits":10}`, run: func() (*ComputeApiResult, error) { return api.ComputeSetAutoRenewSync(args) }},
+		{method: "POST", path: "/compute/checkout", body: `{"credits":10}`, run: func() (*ComputeApiResult, error) { return api.ComputeCheckoutSync(args) }},
+		{method: "GET", path: "/compute/paygo", run: func() (*ComputeApiResult, error) { return api.ComputePaygoSync() }},
 		{method: "GET", path: "/compute/charges", run: func() (*ComputeApiResult, error) { return api.ComputeChargesSync("") }},
 		{method: "GET", path: "/compute/charges", rawQuery: "cursor=page+2%2F3", run: func() (*ComputeApiResult, error) { return api.ComputeChargesSync("page 2/3") }},
 		{method: "GET", path: "/compute/statement", rawQuery: "month=2026-11", run: func() (*ComputeApiResult, error) { return api.ComputeStatementSync("2026-11") }},
 		{method: "GET", path: "/compute/spend", run: func() (*ComputeApiResult, error) { return api.ComputeSpendSync("") }},
 		{method: "GET", path: "/compute/spend", rawQuery: "by=model", run: func() (*ComputeApiResult, error) { return api.ComputeSpendSync("model") }},
 		{method: "POST", path: "/compute/refund", body: `{}`, run: func() (*ComputeApiResult, error) { return api.ComputeRefundSync(nil) }},
-		{method: "POST", path: "/compute/promo/redeem", body: `{"pack_credits":10}`, run: func() (*ComputeApiResult, error) { return api.ComputePromoRedeemSync(args) }},
+		{method: "POST", path: "/compute/promo/redeem", body: `{"code":"TESTCODE0001"}`, run: func() (*ComputeApiResult, error) {
+			return api.ComputePromoRedeemSync(&ComputeApiArgs{Json: `{"code":"TESTCODE0001"}`})
+		}},
 		{method: "GET", path: "/compute/terms", run: func() (*ComputeApiResult, error) { return api.ComputeTermsSync() }},
 		{method: "POST", path: "/compute/terms", body: `{}`, run: func() (*ComputeApiResult, error) { return api.ComputeAcceptTermsSync(&ComputeApiArgs{}) }},
 	}
@@ -114,6 +115,66 @@ func TestComputeApiCallsReachTheirRoutes(t *testing.T) {
 	}))
 	if result := <-results; result == nil || result.Json != `{"route":"GET /compute/balance"}` {
 		t.Errorf("the callback's result: %+v", result)
+	}
+}
+
+func TestComputeApiCheckoutRefusesLegacyRenewal(t *testing.T) {
+	server := &computeApiTestServer{answer: func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"checkout_url":"https://checkout.example/test"}`))
+	}}
+	_, api := newTestApi(t, server)
+	api.SetByJwt(dpopTestStrictToken(t))
+	for _, text := range []string{
+		`{"credits":25,"auto_renew":"threshold"}`, `{"credits":25,"top_up_pack_credits":10}`,
+		`{"credits":25,"below_nano_usd":1}`, `{"credits":25,"month_limit_nano_usd":1}`,
+		`{"credits":10,"Auto_Renew":"monthly"}`, `{"CREDITS":5}`, `{"credits":10,"credits":25}`,
+		`{"tier":1,"credits":10}`, `{"tier":1,"tier":2}`, `{"tier":4}`, `{"credits":6}`,
+		`{"credits":5}{"auto_renew":"threshold"}`, `{"credits":501}`, `{}`, `null`, `[5]`,
+	} {
+		result, err := api.ComputeCheckoutSync(&ComputeApiArgs{Json: text})
+		if result != nil || !errors.Is(err, ErrComputeApiArgs) {
+			t.Errorf("invalid checkout %s reached the transport", text)
+		}
+	}
+	if len(server.seen()) != 0 {
+		t.Fatal("a refused change reached an older server")
+	}
+	for _, text := range []string{`{"credits":5}`, `{"credits":500}`, `{"tier":1}`, `{"tier":3}`} {
+		if _, err := api.ComputeCheckoutSync(&ComputeApiArgs{Json: text}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	args := &ComputeApiArgs{Json: `{"credits":25}`}
+	if err := awaitApiCall(func(cb connect.ApiCallback[*ComputeApiResult]) {
+		api.ComputeCheckout(args, cb)
+		args.Json = `{"credits":25,"auto_renew":"threshold"}`
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if calls := server.seen(); len(calls) != 5 || calls[4].body != `{"credits":25}` {
+		t.Fatal("the checkout did not keep its reviewed body")
+	}
+}
+
+// A refused member read cannot open a checkout or submit a setup request.
+func TestComputeApiPaygoReadRefusal(t *testing.T) {
+	server := &computeApiTestServer{answer: func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		w.Write([]byte(`{"code":"credential_refused"}`))
+	}}
+	_, api := newTestApi(t, server)
+	token := dpopTestStrictToken(t)
+	api.SetByJwt(token)
+	result, err := api.ComputePaygoSyncWithContext(t.Context())
+	var refusal *ComputeApiError
+	if result != nil || !errors.As(err, &refusal) || refusal.StatusCode != http.StatusForbidden || refusal.Code != "credential_refused" {
+		t.Fatalf("expected the paygo refusal, got %+v, %v", result, err)
+	}
+	requests := server.seen()
+	if len(requests) != 1 || requests[0].method != http.MethodGet || requests[0].path != "/compute/paygo" ||
+		requests[0].body != "" || requests[0].rawQuery != "" || requests[0].authorization != "Bearer "+token {
+		t.Fatal("the failed paygo read must send only one authenticated GET")
 	}
 }
 
