@@ -88,6 +88,8 @@ func (self *sdkSidecarScannedHost) HostCredentialStores() []sidecar.SidecarHostC
 
 // One network's sidecar. Safe for concurrent use.
 type Sidecar struct {
+	// Person-only platform pickers and editor events, guarded by stateLock.
+	fileUi         sidecarFileUi
 	ctx            context.Context
 	cancel         context.CancelFunc
 	settings       *SidecarSettings
