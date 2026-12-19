@@ -1,0 +1,146 @@
+//go:build !js && !ios && !android && !sdk_mobile_bind && !sidecar_http && !ios_extension
+
+// The remote control channel receives the pairing's network on every call.
+// No private repository, policy or device is needed by these controls.
+package sdk
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/urnetwork/sidecar"
+)
+
+func TestProgramsPackPersonalCalls(t *testing.T) {
+	daemon := newTestingListenersDaemon(nil)
+	programs := newSidecarPrograms(&sidecarComputeArgs{ctx: t.Context(), remote: daemon})
+	var digest sidecar.ProgramSha256
+	digest[0] = 7
+	const name = "sample"
+	reviewed := `{"input":"sample","reviewed":"` + digest.String() + `"`
+	writes := map[string]bool{
+		sidecar.DaemonMethodPackGet: true, sidecar.DaemonMethodPackUpdate: true,
+		sidecar.DaemonMethodPackRemove: true, sidecar.DaemonMethodPackKeep: true,
+	}
+	expected := []string{
+		"import.featured", "import.detect", "import.get", "import.list", "import.changes", "import.changes",
+		"import.update", "import.removal", "import.remove", "import.warning", "import.keep",
+	}
+	var calls int
+	daemon.handle = func(ctx context.Context, method string, params json.RawMessage, confirmed bool) (any, error) {
+		if calls >= len(expected) || method != expected[calls] || confirmed != writes[method] {
+			t.Fatalf("call %d %s confirmed=%t", calls, method, confirmed)
+		}
+		calls++
+		switch method {
+		case sidecar.DaemonMethodPackDetect, sidecar.DaemonMethodPackGet, sidecar.DaemonMethodPackList:
+			var request sidecar.ProgramPackRequest
+			if json.Unmarshal(params, &request) != nil || request.Network != daemon.network() {
+				t.Fatalf("pack parameters %s", params)
+			}
+			if confirmed {
+				if request.Reference == nil || request.Reference.Name != name || request.Reference.Fields == nil || request.Input != "" || request.Offer == nil || request.Offer.Provider != "hippius" || request.Offer.PricePerHour != 120_000_000 {
+					t.Fatalf("missing pinned reference %s", params)
+				}
+			} else if request.Reference != nil || request.Input != name {
+				t.Fatalf("wrong input %s", params)
+			}
+		default:
+			var request sidecar.ProgramPackChange
+			if json.Unmarshal(params, &request) != nil || request.Network != daemon.network() ||
+				method != sidecar.DaemonMethodPackFeatured && request.Input != name ||
+				method == sidecar.DaemonMethodPackFeatured && request.Category != "coding" ||
+				confirmed && request.Reviewed != digest ||
+				(method == sidecar.DaemonMethodPackKeep) != (request.Reason == "sample warning") ||
+				(method == sidecar.DaemonMethodPackUpdate) != request.LicenceReviewed {
+				t.Fatalf("change parameters %s", params)
+			}
+			if calls == 6 && (request.Path != "LICENSE" || request.Reviewed != digest || confirmed) {
+				t.Fatal("unbound file read")
+			}
+			if method == sidecar.DaemonMethodPackUpdate || method == sidecar.DaemonMethodPackChanges {
+				if len(request.Keep) != 1 || request.Keep[0] != "notes" {
+					t.Fatalf("lost choices %s", params)
+				}
+			}
+		}
+		return true, nil
+	}
+	check := func(value string, err error) {
+		t.Helper()
+		if err != nil || value != "true" {
+			t.Fatalf("call %d %s %v", calls, value, err)
+		}
+	}
+	check(programs.Featured("coding"))
+	check(programs.Detect(`{"input":"sample"}`))
+	check(programs.Get(`{"reference":{"name":"sample","task":"build","values":{}},"offer":{"provider":"hippius","label":"AP","price_per_hour":120000000}}`))
+	check(programs.InstalledPacks(name))
+	check(programs.ReviewPackUpdate(`{"input":"sample","keep":["notes"]}`))
+	check(programs.ReviewPackUpdate(reviewed + `,"keep":["notes"],"path":"LICENSE"}`))
+	check(programs.Update(reviewed + `,"keep":["notes"],"licence_reviewed":true}`))
+	check(programs.ReviewPackRemoval(name))
+	if err := programs.Remove(reviewed + "}"); err != nil {
+		t.Fatal(err)
+	}
+	check(programs.PackWarning(name))
+	if err := programs.KeepPack(reviewed + `,"reason":"sample warning"}`); err != nil {
+		t.Fatal(err)
+	}
+	if calls != len(expected) {
+		t.Fatalf("calls %d", calls)
+	}
+}
+
+func TestProgramsPackPersonalRefusals(t *testing.T) {
+	daemon := newTestingListenersDaemon(nil)
+	calls := 0
+	daemon.handle = func(ctx context.Context, method string, params json.RawMessage, confirmed bool) (any, error) {
+		calls++
+		return false, nil
+	}
+	programs := newSidecarPrograms(&sidecarComputeArgs{ctx: t.Context(), remote: daemon})
+	reviewed := `{"input":"sample","reviewed":"` + strings.Repeat("a", 64) + `"}`
+	declined := func(err error) {
+		t.Helper()
+		if !errors.Is(err, errSidecarProgramsRequest) {
+			t.Fatalf("unexpected outcome %v", err)
+		}
+	}
+	for _, input := range []string{`{}`, `{"input":"sample","network":"other"}`, `{"input":"sample"} {}`, `{"input":"sample","confirmed":true}`} {
+		_, err := programs.Detect(input)
+		declined(err)
+	}
+	for _, input := range []string{`{}`, `{"name":"sample"}`, `{"reference":{"name":"sample","values":{}}}`, `{"reference":{"name":"sample","values":{},"removed":true},"offer":{"provider":"hippius","price_per_hour":1}}`, `{"reference":{"name":"sample","values":{},"enclave":"other"},"offer":{"provider":"hippius","price_per_hour":1}}`} {
+		_, err := programs.Get(input)
+		declined(err)
+	}
+	_, err := programs.ReviewPackUpdate(reviewed)
+	declined(err)
+	_, err = programs.ReviewPackUpdate(`{"input":"sample","path":"LICENSE"}`)
+	declined(err)
+	_, err = programs.Update(`{"input":"sample","path":"LICENSE","reviewed":"` + strings.Repeat("a", 64) + `"}`)
+	declined(err)
+	_, err = programs.Update(`{"input":"sample"}`)
+	declined(err)
+	_, err = programs.ReviewPackRemoval("")
+	declined(err)
+	declined(programs.Remove(`{"input":"sample"}`))
+	declined(programs.KeepPack(reviewed))
+	_, err = programs.PackWarning("")
+	declined(err)
+	if calls != 0 {
+		t.Fatal("sent invalid request")
+	}
+	declined(programs.Remove(reviewed))
+	if calls != 1 {
+		t.Fatal("missing negative acknowledgement")
+	}
+	offline := newSidecarPrograms(&sidecarComputeArgs{ctx: t.Context()})
+	if _, err := offline.InstalledPacks(""); !errors.Is(err, errSidecarProgramsNoCore) {
+		t.Fatal(err)
+	}
+}
