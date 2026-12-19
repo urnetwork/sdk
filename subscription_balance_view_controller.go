@@ -1,5 +1,6 @@
 //go:build !ios_extension
 
+// Refresh the balance, plan and early access state visible to the current account.
 package sdk
 
 import (
@@ -701,6 +702,44 @@ func (self *SubscriptionBalanceViewController) GetIsGuest() bool {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return self.jwtGuest || (self.loaded && self.serverGuest)
+}
+
+// The beta snapshot for program from the controller's last plan read, rebuilt
+// on every read: SubscriptionBalanceChangeListener fires after each one, and
+// there is no push (Q9). Before the first read, and after Stop, it is
+// EarlyAccessViewHidden.
+func (self *SubscriptionBalanceViewController) GetEarlyAccess(program string) *EarlyAccessSnapshot {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	guest := self.jwtGuest || (self.loaded && self.serverGuest)
+	snapshot := newEarlyAccessSnapshot(program, self.lastResult, guest)
+	snapshot.Version = self.earlyAccessVersions.of(snapshot)
+	return snapshot
+}
+
+// Asks for program's beta and, once the server takes it,
+// reads the plan again so GetEarlyAccess shows the waitlist.
+func (self *SubscriptionBalanceViewController) RequestEarlyAccess(program string, callback EarlyAccessCallback) {
+	self.api.EarlyAccessRequest(&EarlyAccessArgs{Program: program}, self.refreshAfterEarlyAccess(callback))
+}
+
+// Leaves program's waitlist or beta and, once the server
+// takes it, reads the plan again, which turns Burner and Bot off. Nothing on
+// the device is deleted (Q19).
+func (self *SubscriptionBalanceViewController) LeaveEarlyAccess(program string, callback EarlyAccessCallback) {
+	self.api.EarlyAccessLeave(&EarlyAccessArgs{Program: program}, self.refreshAfterEarlyAccess(callback))
+}
+
+// Only an accepted action requires a fresh plan.
+func (self *SubscriptionBalanceViewController) refreshAfterEarlyAccess(callback EarlyAccessCallback) EarlyAccessCallback {
+	return connect.NewApiCallback[*EarlyAccessResult](func(result *EarlyAccessResult, err error) {
+		if err == nil && result != nil && result.Error == nil {
+			self.Refresh()
+		}
+		if callback != nil {
+			callback.Result(result, err)
+		}
+	})
 }
 
 // GetIsLoaded reports whether at least one balance fetch succeeded this

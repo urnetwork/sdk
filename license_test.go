@@ -1,3 +1,4 @@
+// Check each app's license catalog against the dependencies it actually ships.
 package sdk
 
 import (
@@ -30,22 +31,6 @@ func TestLicenseRuntimeCatalogMatchesYml(t *testing.T) {
 	}
 	if !reflect.DeepEqual(*actual, expected) {
 		t.Fatal("runtime catalog differs from license.yml; regenerate and commit both catalogs")
-	}
-}
-
-func TestLicenseRuntimeDoesNotImportYAML(t *testing.T) {
-	for _, tags := range []string{"sdk_mobile_bind", "sdk_mobile_bind,ios_extension"} {
-		t.Run(tags, func(t *testing.T) {
-			cmd := exec.CommandContext(t.Context(), "go", "list", "-deps", "-tags="+tags, "-f", "{{.ImportPath}}", ".")
-			cmd.Env = append(os.Environ(), "GOOS=ios", "GOARCH=arm64", "CGO_ENABLED=1", "GOWORK=off")
-			out, err := cmd.CombinedOutput()
-			if err != nil {
-				t.Fatalf("list runtime dependencies: %v\n%s", err, out)
-			}
-			if slices.Contains(strings.Fields(string(out)), "gopkg.in/yaml.v3") {
-				t.Fatal("Apple SDK still links a YAML parser for generated license data")
-			}
-		})
 	}
 }
 
@@ -164,4 +149,33 @@ func TestLicenseYmlUpToDate(t *testing.T) {
 	}
 	// android resolves with gradle, which needs the android toolchain; its
 	// build runs the check
+}
+
+// Keep the desktop process and native readers' notices in exactly the
+// apps that ship them. The extension app id is the browser extension.
+func TestGetLicensesNativeReaderNotices(t *testing.T) {
+	for _, app := range licenseApps {
+		ptyCount, yamlCount := 0, 0
+		for _, entry := range GetLicenses(app).getAll() {
+			switch entry.Name {
+			case "github.com/creack/pty":
+				ptyCount++
+				if entry.Origin != "go" || entry.Spdx != "MIT" || !strings.Contains(entry.Text, "Keith Rarick") {
+					t.Errorf("%s: incomplete PTY notice", app)
+				}
+			case licenseYamlPath:
+				yamlCount++
+				if entry.Origin != "go" || entry.Spdx != "Apache-2.0 AND MIT" ||
+					!strings.Contains(entry.Text, "MIT License") || !strings.Contains(entry.Text, "Copyright 2011-2016 Canonical Ltd.") {
+					t.Errorf("%s: incomplete YAML license or notice", app)
+				}
+			}
+		}
+		if ptyCount > 1 || (ptyCount == 1) != (app == LicenseAppLinux) {
+			t.Errorf("%s: %d PTY entries", app, ptyCount)
+		}
+		if yamlCount > 1 || (yamlCount == 1) != (app != LicenseAppExtension) {
+			t.Errorf("%s: %d YAML entries", app, yamlCount)
+		}
+	}
 }

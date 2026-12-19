@@ -18,7 +18,7 @@ import (
 // licenses/extra.yml. The generator writes readable license_data.json and its
 // compressed runtime copy, so every app retains all notices without embedding
 // repeated license prose uncompressed. The license gate checks all copies for
-// parity. Shipping apps do not need a YAML parser. Do not edit by hand.
+// parity. The license reader needs no YAML parser. Do not edit by hand.
 //
 //go:embed license_data.json.gz
 var compressedLicenseJSON []byte
