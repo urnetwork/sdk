@@ -116,21 +116,23 @@ func TestDeviceRpcSessionPastTheBoundIsRefusedWhileNoneIsSilent(t *testing.T) {
 }
 
 // The bounds a device's memory target gives its rpc server: a session for
-// each 8 MiB, at least 4, and an eighth of the target for the queues of all
-// the sessions together in each direction, at least one maximum frame.
+// each 8 MiB, at least 4, and a sixty-fourth of the target for the queues of
+// all the sessions together in each direction, at least 256 KiB
+// (deviceRpcQueueByteCount). It was an eighth, and at least the 3 MiB of one
+// maximum frame, while an api answer crossed as one.
 func TestDeviceRpcBoundsFollowTheMemoryTarget(t *testing.T) {
 	const mib = 1024 * 1024
-	frameByteCount := defaultDeviceRpcSettings().maxFrameBytes()
+	const kib = 1024
 	cases := []struct {
 		memoryTargetByteCount ByteCount
 		maxSessionCount       int
 		maxQueuedByteCount    int64
 	}{
-		{memoryTargetByteCount: 16 * mib, maxSessionCount: 4, maxQueuedByteCount: frameByteCount},
-		{memoryTargetByteCount: 20 * mib, maxSessionCount: 4, maxQueuedByteCount: frameByteCount},
-		{memoryTargetByteCount: 32 * mib, maxSessionCount: 4, maxQueuedByteCount: 4 * mib},
-		{memoryTargetByteCount: 64 * mib, maxSessionCount: 8, maxQueuedByteCount: 8 * mib},
-		{memoryTargetByteCount: 128 * mib, maxSessionCount: 16, maxQueuedByteCount: 16 * mib},
+		{memoryTargetByteCount: 16 * mib, maxSessionCount: 4, maxQueuedByteCount: 256 * kib},
+		{memoryTargetByteCount: 20 * mib, maxSessionCount: 4, maxQueuedByteCount: 320 * kib},
+		{memoryTargetByteCount: 32 * mib, maxSessionCount: 4, maxQueuedByteCount: 512 * kib},
+		{memoryTargetByteCount: 64 * mib, maxSessionCount: 8, maxQueuedByteCount: 1 * mib},
+		{memoryTargetByteCount: 128 * mib, maxSessionCount: 16, maxQueuedByteCount: 2 * mib},
 	}
 	for _, c := range cases {
 		settings := defaultDeviceRpcSettings()
@@ -154,8 +156,8 @@ func TestDeviceRpcBoundsFollowTheMemoryTarget(t *testing.T) {
 	}
 }
 
-// Two sessions of one device at 32 MiB share its 4-MiB queue budget each way:
-// one maximum frame queued in one leaves no room for another in the other,
+// Two sessions of one device at 32 MiB share its 512-KiB queue budget each way:
+// a frame that fills it queued in one leaves no room for another in the other,
 // so the frame received there closes that session, as a frame past its own
 // queue does, and a write there waits until the first frame leaves. Another
 // device's sessions have their own budget.
@@ -174,13 +176,13 @@ func TestDeviceRpcSessionsOfADeviceShareItsQueueBudget(t *testing.T) {
 		first := newDeviceRpcMux(ctx, newBoundedDeviceRpcTestWs(nil), settings)
 		second := newDeviceRpcMux(ctx, newBoundedDeviceRpcTestWs(nil), settings)
 		other := newDeviceRpcMux(ctx, newBoundedDeviceRpcTestWs(nil), otherSettings)
-		frameByteCount := int(settings.maxFrameBytes())
+		frameByteCount := int(settings.MuxDeviceMaxQueuedBytes)
 
 		if !first.receiveBytes.tryAcquire(frameByteCount) {
-			t.Fatal("a session could not queue one maximum frame")
+			t.Fatal("a session could not queue a frame that fills the budget")
 		}
 		if second.receiveBytes.tryAcquire(frameByteCount) {
-			t.Fatal("a second session queued a maximum frame past the device's budget")
+			t.Fatal("a second session queued a frame past the device's budget")
 		}
 		if !other.receiveBytes.tryAcquire(frameByteCount) {
 			t.Fatal("another device's session was refused for this device's queue")
@@ -193,7 +195,7 @@ func TestDeviceRpcSessionsOfADeviceShareItsQueueBudget(t *testing.T) {
 		second.receiveBytes.release(frameByteCount)
 
 		if !first.sendBytes.acquire(ctx, frameByteCount) {
-			t.Fatal("a session could not queue one maximum frame to send")
+			t.Fatal("a session could not queue a frame that fills the budget to send")
 		}
 		acquired := make(chan bool, 1)
 		go func() {
@@ -202,7 +204,7 @@ func TestDeviceRpcSessionsOfADeviceShareItsQueueBudget(t *testing.T) {
 		synctest.Wait()
 		select {
 		case <-acquired:
-			t.Fatal("a second session queued a maximum frame to send past the device's budget")
+			t.Fatal("a second session queued a frame to send past the device's budget")
 		default:
 		}
 		first.sendBytes.release(frameByteCount)

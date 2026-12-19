@@ -28,15 +28,18 @@ func (self *DeviceLocal) startupTraceDeviceSample(sample *startupTraceDeviceSamp
 	sample.h1LiveCount = h1.WebSocketConnectionCount + h1.H1PlusConnectionCount
 	// the applied blocker update, set at construction and read atomically
 	blockerByteCount := int64(self.blockerUpdater.HeldByteCount())
+	rpcQueueByteCount, _, _ := self.rpcQueueMemory.stats()
+	// what is neither of the named ledgers below
+	otherByteCount := blockerByteCount + rpcQueueByteCount
 	if self.transferMemory != nil {
 		sample.rootByteCount = int64(self.transferMemory.root.UsedByteCount())
 		if dial := self.transferMemory.dialBudget(); dial != nil {
 			sample.dialByteCount = int64(dial.UsedByteCount())
 		}
 		// as MemoryUsed sums a device with a transfer root
-		sample.ledgerByteCount = sample.dnsByteCount + blockerByteCount + sample.rootByteCount + sample.dialByteCount + sample.carrierByteCount
+		sample.ledgerByteCount = sample.dnsByteCount + otherByteCount + sample.rootByteCount + sample.dialByteCount + sample.carrierByteCount
 	} else {
-		sample.ledgerByteCount = sample.dnsByteCount + blockerByteCount + sample.carrierByteCount
+		sample.ledgerByteCount = sample.dnsByteCount + otherByteCount + sample.carrierByteCount
 	}
 
 	route := self.sendRoute.Load()

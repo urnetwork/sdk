@@ -1657,6 +1657,9 @@ type DeviceLocal struct {
 	// is derived from MemoryTargetByteCount.
 	platformTransportBudget *connect.PlatformTransportBudget
 	transferMemory          *deviceLocalTransferMemory
+	// the budgets of the rpc queues, which every rpc server of the device
+	// shares (device_rpc_queue_memory.go); nil without a memory target
+	rpcQueueMemory *deviceRpcQueueMemory
 	// Shrinks the transfer root while the process's footprint nears its
 	// limit (memory_brake.go). Nil when the settings leave it off.
 	// Immutable after construction.
@@ -2618,6 +2621,7 @@ func newDeviceLocalWithOverridesForPlatform(
 		dnsMemoryTarget:           dnsMemoryTarget,
 		platformTransportBudget:   platformTransportBudget,
 		transferMemory:            transferMemory,
+		rpcQueueMemory:            newDeviceRpcQueueMemory(settings.MemoryTargetByteCount),
 		memoryBrake:               memoryBrake,
 		generatorFunc:             settings.GeneratorFunc,
 		provider:                  provider,
@@ -3391,9 +3395,16 @@ type DeviceLocalMemoryUsage struct {
 	// BlockerUpdater.HeldByteCount): one copy of its signed file while the
 	// blocker is on, zero with the built-in list, which is read-only data of
 	// the binary. Part of TotalByteCount.
-	BlockerByteCount       int64
-	ClientSendByteCount    int64
-	ClientReceiveByteCount int64
+	BlockerByteCount int64
+	// The queues of the device rpc, between this process and its apps, both
+	// directions together (device_rpc_queue_memory.go): the bound, what they
+	// hold now, and the sum of the most each direction held at once. The use
+	// is part of TotalByteCount; zero without a memory target.
+	RpcQueueBudgetByteCount int64
+	RpcQueueUsedByteCount   int64
+	RpcQueuePeakByteCount   int64
+	ClientSendByteCount     int64
+	ClientReceiveByteCount  int64
 	// Shared consumer-head recovery is included once in ClientReceiveByteCount.
 	ClientReceiveHeadRecoveryBudgetByteCount   int64
 	ClientReceiveHeadRecoveryUsedByteCount     int64
@@ -3479,6 +3490,7 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 		DnsByteCount:     self.dnsMemoryTarget.Used(),
 		BlockerByteCount: int64(self.blockerUpdater.HeldByteCount()),
 	}
+	usage.RpcQueueUsedByteCount, usage.RpcQueuePeakByteCount, usage.RpcQueueBudgetByteCount = self.rpcQueueMemory.stats()
 	if self.peerKeyPinStore != nil {
 		pins := self.peerKeyPinStore.Stats()
 		usage.PeerKeyPinCount = pins.PeerCount
@@ -3531,11 +3543,13 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 		applyProviderWindowMemoryUsage(usage, client.Monitor().WindowExpandEvent())
 	}
 	usage.TotalByteCount = usage.DnsByteCount + usage.BlockerByteCount +
+		usage.RpcQueueUsedByteCount +
 		usage.ClientSendByteCount + usage.ClientReceiveByteCount +
 		usage.ProviderSendByteCount + usage.ProviderReceiveByteCount +
 		usage.PlatformTransportUsedByteCount
 	if self.transferMemory != nil {
-		usage.TotalByteCount = usage.DnsByteCount + usage.BlockerByteCount + usage.TransferRootUsedByteCount + usage.DialLedgerUsedByteCount + usage.PlatformTransportUsedByteCount
+		usage.TotalByteCount = usage.DnsByteCount + usage.BlockerByteCount + usage.RpcQueueUsedByteCount +
+			usage.TransferRootUsedByteCount + usage.DialLedgerUsedByteCount + usage.PlatformTransportUsedByteCount
 	}
 	if dial := self.transferMemory.dialBudget(); dial != nil && self.clientStrategy != nil && self.clientStrategy.ResponseBodyBudget() == dial {
 		usage.DialLedgerResponseBodyOverflowByteCount = self.clientStrategy.ResponseBodyOverflowByteCount()

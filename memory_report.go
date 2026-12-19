@@ -312,6 +312,9 @@ type memoryReportLedger struct {
 	TotalByteCount                   int64 `json:"total_bytes"`
 	DnsByteCount                     int64 `json:"dns_bytes"`
 	BlockerByteCount                 int64 `json:"blocker_bytes"`
+	RpcQueueBudgetByteCount          int64 `json:"rpc_queue_budget_bytes"`
+	RpcQueueUsedByteCount            int64 `json:"rpc_queue_used_bytes"`
+	RpcQueuePeakByteCount            int64 `json:"rpc_queue_peak_bytes"`
 	TransferRootBudgetByteCount      int64 `json:"transfer_root_budget_bytes"`
 	TransferRootUsedByteCount        int64 `json:"transfer_root_used_bytes"`
 	DialLedgerBudgetByteCount        int64 `json:"dial_ledger_budget_bytes"`
@@ -467,6 +470,9 @@ func (self *DeviceLocal) memoryReportView() memoryReportDeviceView {
 		TotalByteCount:                   usage.TotalByteCount,
 		DnsByteCount:                     usage.DnsByteCount,
 		BlockerByteCount:                 usage.BlockerByteCount,
+		RpcQueueBudgetByteCount:          usage.RpcQueueBudgetByteCount,
+		RpcQueueUsedByteCount:            usage.RpcQueueUsedByteCount,
+		RpcQueuePeakByteCount:            usage.RpcQueuePeakByteCount,
 		TransferRootBudgetByteCount:      usage.TransferRootBudgetByteCount,
 		TransferRootUsedByteCount:        usage.TransferRootUsedByteCount,
 		DialLedgerBudgetByteCount:        usage.DialLedgerBudgetByteCount,

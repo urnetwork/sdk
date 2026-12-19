@@ -163,9 +163,16 @@ type deviceRpcMux struct {
 // its bytes then take both. The parent is acquired after the mux's own and
 // released with it, and a frame held in either is released when its mux ends,
 // so a wait for the parent ends with any session's write or teardown.
+//
+// Frames that fit the budget never hold more than it together. A frame larger
+// than all of it (a whole api answer, for or from a peer that predates answers
+// in pieces) is taken while less than the budget is held, so it crosses, and
+// the budget then holds at most itself and that frame.
 type deviceRpcByteBudget struct {
-	mu       sync.Mutex
-	used     int64
+	mu   sync.Mutex
+	used int64
+	// the most held at once since the budget was made
+	peak     int64
 	max      int64
 	waiters  int
 	released chan struct{}
@@ -200,16 +207,12 @@ func (self *deviceRpcByteBudget) acquire(ctx context.Context, byteCount int) boo
 
 func (self *deviceRpcByteBudget) acquireOwn(ctx context.Context, byteCount int) bool {
 	requested := int64(byteCount)
-	if self.max < requested {
-		return false
-	}
 	for {
 		if ctx.Err() != nil {
 			return false
 		}
 		self.mu.Lock()
-		if self.used+requested <= self.max {
-			self.used += requested
+		if self.takeWithLock(requested) {
 			self.mu.Unlock()
 			return true
 		}
@@ -246,14 +249,29 @@ func (self *deviceRpcByteBudget) tryAcquire(byteCount int) bool {
 }
 
 func (self *deviceRpcByteBudget) tryAcquireOwn(byteCount int) bool {
-	requested := int64(byteCount)
 	self.mu.Lock()
 	defer self.mu.Unlock()
-	if self.max < requested || self.max-self.used < requested {
+	return self.takeWithLock(int64(byteCount))
+}
+
+// Holds requested more bytes if they fit, or if they never would and the
+// budget has room left. Must be called with mu.
+func (self *deviceRpcByteBudget) takeWithLock(requested int64) bool {
+	fits := requested <= self.max-self.used
+	oversize := self.max < requested && self.used < self.max
+	if !fits && !oversize {
 		return false
 	}
 	self.used += requested
+	self.peak = max(self.peak, self.used)
 	return true
+}
+
+// The bytes held now, the most held at once so far, and the bound.
+func (self *deviceRpcByteBudget) stats() (used int64, peak int64, maxBytes int64) {
+	self.mu.Lock()
+	defer self.mu.Unlock()
+	return self.used, self.peak, self.max
 }
 
 func (self *deviceRpcByteBudget) release(byteCount int) {
