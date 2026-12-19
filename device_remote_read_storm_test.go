@@ -152,6 +152,12 @@ func (self *stormTestDeviceRpc) GetExtenderProvideStatus(_ RpcNoArg, status **Ex
 	return nil
 }
 
+func (self *stormTestDeviceRpc) GetSupportsExtenderPin(_ RpcNoArg, supports *bool) error {
+	self.nextCall("GetSupportsExtenderPin")
+	*supports = true
+	return nil
+}
+
 // The settings of the device, each the other way from the remote's default.
 func (self *stormTestDeviceRpc) GetProvideExtender(_ RpcNoArg, provideExtender *bool) error {
 	self.nextCall("GetProvideExtender")
@@ -279,6 +285,7 @@ func runStormTest(t *testing.T, backend *stormTestDeviceRpc, test func(t *testin
 			hotspotProxyDevicesChangeListeners:            map[connect.Id]HotspotProxyDevicesChangeListener{},
 			transportDelayChangeListeners:                 map[connect.Id]TransportDelayChangeListener{},
 			dnsResolverStatusChangeListeners:              map[connect.Id]DnsResolverStatusChangeListener{},
+			connectedProviderLocationChangeListeners:      connect.NewCallbackList[ConnectedProviderLocationChangeListener](),
 		}
 		remote.reports = newDeviceRemoteRpc(ctx, remote)
 		defer func() {
@@ -334,6 +341,7 @@ func (self stormTestListener) ExtenderStatusChanged(*ExtenderStatus)            
 func (self stormTestListener) ExtenderProvideStatusChanged(*ExtenderProvideStatus) { self() }
 func (self stormTestListener) HotspotProxyDevicesChanged(*HotspotProxyDevices)     { self() }
 func (self stormTestListener) TransportDelayChanged(*TransportDelay)               { self() }
+func (self stormTestListener) ConnectedProviderLocationsChanged()                  { self() }
 func (self stormTestListener) DnsResolverStatusChanged(*DnsResolverStatus)         { self() }
 
 // The ios log: an app with the identity view controller open, whose store reads

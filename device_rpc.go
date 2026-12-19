@@ -1357,11 +1357,12 @@ func (self *DeviceRemote) run() {
 				self.GetApi().remoteTransportAvailable()
 			}
 			self.remoteChanged(true)
-			// a read an app decides on once, with no listener to tell it a
-			// later answer: whether to ask for a rating as a connection
-			// succeeds. Started now, its answer is in by then
+			// reads an app decides on once: whether to ask for a rating as a
+			// connection succeeds, and whether the stay a provider row offers
+			// keeps its extender. Started now, their answers are in by then
 			// (device_remote_getter_read.go)
 			self.GetShouldShowRatingDialog()
+			self.GetSupportsExtenderPin()
 			// the values the device reports no change of, for the screens
 			// that opened before this sync (device_remote_unreported.go)
 			self.syncUnreportedValues()
@@ -1991,22 +1992,26 @@ func (self *DeviceRemote) transportDelayWithLock() *TransportDelay {
 // on its extender (K10). A device process too old to have the method answers
 // false and keeps its session, so the app offers the plain stay instead of a
 // pin the process would drop. A device that cannot be reached reads the last
-// answer.
+// answer. The provider rows offer the stay, so the listeners of the connected
+// provider locations are told an answer they were not.
 func (self *DeviceRemote) GetSupportsExtenderPin() bool {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
-	deviceRemoteNewerNoArgGetterReadWithLock(
+	deviceRemoteUnreportedReadWithLock(
 		self,
 		"DeviceLocalRpc.GetSupportsExtenderPin",
+		func() any {
+			return self.lastSupportsExtenderPin
+		},
 		func(supports bool) func() {
 			self.lastSupportsExtenderPin = supports
 			return nil
 		},
-		func() func() {
+		func() {
 			self.lastSupportsExtenderPin = false
-			return nil
 		},
+		self.connectedProviderLocationsChanged,
 	)
 	return self.lastSupportsExtenderPin
 }

@@ -327,3 +327,27 @@ func TestDeviceRemoteTellsNoUnreportedValueOverAPendingWrite(t *testing.T) {
 		}
 	})
 }
+
+// The provider rows opened before the device said that a stay keeps its
+// extender: the listeners they follow are told once it has, and read it once
+// more.
+func TestDeviceRemoteTellsThatAStayKeepsItsExtender(t *testing.T) {
+	backend := &stormTestDeviceRpc{}
+	runStormTest(t, backend, func(t *testing.T, remote *DeviceRemote) {
+		told := []bool{}
+		remote.connectedProviderLocationChangeListeners.Add(stormTestListener(func() {
+			told = append(told, remote.GetSupportsExtenderPin())
+		}))
+		if remote.GetSupportsExtenderPin() {
+			t.Fatal("the remote knew the answer before its first read")
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if len(told) != 1 || !told[0] {
+			t.Errorf("the listener read %v as it was told, want true once", told)
+		}
+		if calls := backend.callCount("GetSupportsExtenderPin"); calls != 2 {
+			t.Errorf("%d requests in a minute while nothing changed, want 2", calls)
+		}
+	})
+}
