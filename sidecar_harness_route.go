@@ -83,6 +83,11 @@ func watchAppHarness(device sidecarListenersDevice, changed, lost func()) func()
 // Bind only the peer and role requested by the enrolled roster. This
 // operation cannot set an address, transport, dialer or source identity.
 func readAppHarnessRoute(ctx context.Context, device sidecarListenersDevice, network, target sidecar.Id) (*sidecar.AppSshRoute, error) {
+	return readAppHarnessRole(ctx, device, network, target, false)
+}
+
+// Keep the selected role fixed across every request to the private device.
+func readAppHarnessRole(ctx context.Context, device sidecarListenersDevice, network, target sidecar.Id, agents bool) (*sidecar.AppSshRoute, error) {
 	var read func(*DeviceHarnessRouteArgs) (sidecardevice.BridgeSshRoute, error)
 	switch selected := device.(type) {
 	case *DeviceLocal:
@@ -93,12 +98,29 @@ func readAppHarnessRoute(ctx context.Context, device sidecarListenersDevice, net
 		return nil, errDeviceHarnessRoute
 	}
 	args := &DeviceHarnessRouteArgs{NetworkId: connect.Id(network), TargetSidecarId: connect.Id(target), Role: "device"}
+	if agents {
+		args.Role = "enclave"
+	}
 	if ctx.Err() != nil || network == (sidecar.Id{}) || target == (sidecar.Id{}) {
 		return nil, errDeviceHarnessRoute
 	}
 	route, err := read(args)
+	if err != nil || ctx.Err() != nil || route.Agents != agents {
+		return nil, errDeviceHarnessRoute
+	}
+	current := func() bool {
+		if ctx.Err() != nil {
+			return false
+		}
+		latest, err := read(args)
+		return err == nil && latest == route && ctx.Err() == nil
+	}
+	watch := func(changed, lost func()) func() { return watchAppHarness(device, changed, lost) }
+	if agents {
+		return harnesslink.PrivateRoute(route, target, current, watch)
+	}
 	peer := route.Target
-	if err != nil || ctx.Err() != nil || route.Sender == (connect.Id{}) || route.Sender == peer.SidecarId ||
+	if route.Sender == (connect.Id{}) || route.Sender == peer.SidecarId ||
 		route.Member == (connect.Id{}) || peer.SidecarId != args.TargetSidecarId || peer.ClientId == (connect.Id{}) ||
 		peer.ShareId != (connect.Id{}) || peer.TargetNetworkId != (connect.Id{}) ||
 		!route.Address.Addr().Is4() || !route.Address.Addr().IsGlobalUnicast() || route.Address.Port() != sidecardevice.BridgeDeviceSshPort {
@@ -112,14 +134,7 @@ func readAppHarnessRoute(ctx context.Context, device sidecarListenersDevice, net
 	}
 	return &sidecar.AppSshRoute{
 		Sender: sidecar.Id(route.Sender), Address: route.Address, Link: link,
-		Current: func() bool {
-			if ctx.Err() != nil {
-				return false
-			}
-			current, err := read(args)
-			return err == nil && current == route && ctx.Err() == nil
-		},
-		Watch: func(changed, lost func()) func() { return watchAppHarness(device, changed, lost) },
+		Current: current, Watch: watch,
 	}, nil
 }
 
@@ -127,8 +142,8 @@ func readAppHarnessRoute(ctx context.Context, device sidecarListenersDevice, net
 // Paired desktops retain the daemon's native roster.
 func bindAppHarnessRoster(ctx context.Context, local *sidecar.Sidecar, device sidecarListenersDevice) func() {
 	links := &harnesslink.Links{Settings: sidecardevice.MobileBridgeSettings()}
-	unbind, err := local.InstallAppSshRoster(ctx, links, func(network, target sidecar.Id) (*sidecar.AppSshRoute, error) {
-		return readAppHarnessRoute(ctx, device, network, target)
+	unbind, err := local.InstallAppSshRoster(ctx, links, func(network, target sidecar.Id, agents bool) (*sidecar.AppSshRoute, error) {
+		return readAppHarnessRole(ctx, device, network, target, agents)
 	}, func(changed func()) func() { return watchAppHarness(device, changed, changed) })
 	if err != nil {
 		return func() {}
