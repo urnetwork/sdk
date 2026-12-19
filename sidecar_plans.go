@@ -25,6 +25,7 @@ type SidecarPlansListener interface {
 // One controller per Sidecar. Each host and backend call runs outside its
 // state lock. Its context closes with the owning Sidecar.
 type SidecarPlans struct {
+	machines       *connect.CallbackList[SidecarPlanMachineListener]
 	owner          *Sidecar
 	args           *sidecarComputeArgs
 	ctx            context.Context
@@ -46,7 +47,7 @@ func newSidecarPlans(args *sidecarComputeArgs, owner *Sidecar) *SidecarPlans {
 		parent = context.Background()
 	}
 	ctx, cancel := context.WithCancel(parent)
-	return &SidecarPlans{args: args, owner: owner, ctx: ctx, cancel: cancel, listeners: connect.NewCallbackList[SidecarPlansListener](), limits: map[string]int64{}}
+	return &SidecarPlans{machines: connect.NewCallbackList[SidecarPlanMachineListener](), args: args, owner: owner, ctx: ctx, cancel: cancel, listeners: connect.NewCallbackList[SidecarPlansListener](), limits: map[string]int64{}}
 }
 
 // End an active sign-in or read.
@@ -180,6 +181,9 @@ func (self *SidecarPlans) SetAppScheme(scheme string) {
 // A machine selector is reserved for the person's managed Google runtime.
 func (self *SidecarPlans) Connect(id, host string) error {
 	return traceWithError(func() error {
+		if id == sidecar.PlanIdGoogle {
+			return self.googlePlan(sidecar.DaemonMethodPlanConnect, host, "", nil)
+		}
 		if host != "" {
 			return sidecar.ErrPlanSigninPlatform
 		}
