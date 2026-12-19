@@ -169,3 +169,29 @@ func TestModelsPlacement(t *testing.T) {
 		}
 	}
 }
+
+// Settings use the existing confirmed member change. Unknown values,
+// mixed changes and an older daemon's missing response cannot report success.
+func TestModelsCacheLonger(t *testing.T) {
+	daemon := newTestModelsDaemon(nil)
+	models := testModelsRemote(t, daemon)
+	for _, bad := range []string{`{"cache_longer":"always"}`, `{"cache_longer":"off","residency":"custodian"}`, `{"cache_longer":"auto","any_seller":["ptest-model-high"]}`, `{"cache_longer":"off","tee_only":true}`} {
+		if err := models.SetSettings(bad); err == nil {
+			t.Fatal("invalid cache choice accepted")
+		}
+	}
+	if len(daemon.taken(sidecarControlMethodModelsSet)) != 0 {
+		t.Fatal("invalid change reached daemon")
+	}
+	if err := models.SetSettings(`{"cache_longer":"off"}`); err == nil {
+		t.Fatal("missing daemon response accepted")
+	}
+	daemon.key.CacheLonger = "off"
+	if err := models.SetSettings(`{"cache_longer":"off"}`); err != nil {
+		t.Fatal(err)
+	}
+	changes := daemon.taken(sidecarControlMethodModelsSet)
+	if len(changes) != 2 || !changes[0].confirmed || !changes[1].confirmed {
+		t.Fatal("retention change without confirmation")
+	}
+}

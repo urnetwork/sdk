@@ -608,6 +608,14 @@ func (self *SidecarModels) SetSettings(changeJson string) error {
 				return fmt.Errorf("%w: %w", errSidecarModelsRequest, err)
 			}
 		}
+
+		if mode := change.CacheLonger; mode != nil {
+			rest := *change
+			rest.CacheLonger = nil
+			if !rest.Empty() || *mode != sidecar.HarnessCacheLongerAuto && *mode != sidecar.HarnessCacheLongerOff {
+				return errSidecarModelsRequest
+			}
+		}
 		if change.Empty() {
 			return fmt.Errorf("%w: no change", errSidecarModelsRequest)
 		}
@@ -626,6 +634,13 @@ func (self *SidecarModels) SetSettings(changeJson string) error {
 				var after sidecar.InferModelsSettings
 				if json.Unmarshal([]byte(reply), &after) != nil || change.CheckPlacementReply(&after) != nil {
 					return fmt.Errorf("%w: the daemon did not confirm the placement setting", errSidecarModelsRequest)
+				}
+			}
+
+			if mode := change.CacheLonger; mode != nil {
+				var after sidecar.InferModelsSettings
+				if json.Unmarshal([]byte(reply), &after) != nil || after.CacheLonger != *mode {
+					return fmt.Errorf("%w: the daemon did not confirm the cache setting", errSidecarModelsRequest)
 				}
 			}
 		} else if _, err := local.InferSetModels(self.ctx, change); err != nil {
