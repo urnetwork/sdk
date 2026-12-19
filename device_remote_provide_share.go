@@ -47,7 +47,9 @@ func noneProvideShareStatus(now time.Time) *ProvideShareStatus {
 }
 
 // GetProvideShareLimits answers the limits of the local device: the value
-// queued for it, else the last value read, else none.
+// queued for it, else the last value read or reported, else none. The device
+// reports its limits in its status alone, so limits that are not what the
+// status listeners were told are told to them (device_remote_unreported.go).
 func (self *DeviceRemote) GetProvideShareLimits() *ProvideShareLimits {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -56,9 +58,12 @@ func (self *DeviceRemote) GetProvideShareLimits() *ProvideShareLimits {
 	if self.state.ProvideShareLimits.IsSet {
 		return cloneProvideShareLimits(self.state.ProvideShareLimits.Value)
 	}
-	deviceRemoteNewerNoArgGetterReadWithLock(
+	deviceRemoteUnreportedReadWithLock(
 		self,
 		"DeviceLocalRpc.GetProvideShareLimits",
+		func() any {
+			return *self.provideShareLimitsWithLock()
+		},
 		func(limits *ProvideShareLimits) func() {
 			if limits != nil {
 				self.lastKnownState.ProvideShareLimits.Set(cloneProvideShareLimits(limits))
@@ -66,11 +71,50 @@ func (self *DeviceRemote) GetProvideShareLimits() *ProvideShareLimits {
 			return nil
 		},
 		nil,
+		self.tellProvideShareLimits,
 	)
-	if limits := self.lastKnownState.ProvideShareLimits.Get(nil); limits != nil {
-		return cloneProvideShareLimits(limits)
+	return self.provideShareLimitsWithLock()
+}
+
+// What GetProvideShareLimits answers, a copy. Must be called with stateLock.
+func (self *DeviceRemote) provideShareLimitsWithLock() *ProvideShareLimits {
+	limits := self.state.ProvideShareLimits.Get(self.lastKnownState.ProvideShareLimits.Get(nil))
+	if limits == nil {
+		return &ProvideShareLimits{}
 	}
-	return &ProvideShareLimits{}
+	return cloneProvideShareLimits(limits)
+}
+
+// Tells the status listeners the last status with the limits the getter
+// answers: a screen reads the limits again when those of the status are not
+// the ones it shows. Called without stateLock.
+func (self *DeviceRemote) tellProvideShareLimits() {
+	deviceRemoteTellListeners(
+		self,
+		self.provideShareStatusChangeListeners,
+		func() *ProvideShareStatus {
+			status := self.provideShareStatusWithLock()
+			limits := self.provideShareLimitsWithLock()
+			status.MaxBytesPerSecond = limits.MaxBytesPerSecond
+			status.MonthlyByteCount = limits.MonthlyByteCount
+			return status
+		},
+		ProvideShareStatusChangeListener.ProvideShareStatusChanged,
+	)
+}
+
+// Keeps a status the device answered or reported, with the limits it has them
+// in force, unless a write of them is pending: limits changed elsewhere (a
+// command line, another app) are the ones a change here starts from. Must be
+// called with stateLock.
+func (self *DeviceRemote) learnProvideShareStatusWithLock(status *ProvideShareStatus) {
+	self.lastProvideShareStatus = cloneProvideShareStatus(status)
+	if !self.state.ProvideShareLimits.IsSet {
+		self.lastKnownState.ProvideShareLimits.Set(&ProvideShareLimits{
+			MaxBytesPerSecond: status.MaxBytesPerSecond,
+			MonthlyByteCount:  status.MonthlyByteCount,
+		})
+	}
 }
 
 // SetProvideShareLimits writes the limits through to the local device, which
@@ -125,7 +169,7 @@ func (self *DeviceRemote) GetProvideShareStatus() *ProvideShareStatus {
 				return nil
 			}
 			changed := !reflect.DeepEqual(self.lastProvideShareStatus, status)
-			self.lastProvideShareStatus = cloneProvideShareStatus(status)
+			self.learnProvideShareStatusWithLock(status)
 			if !changed {
 				return nil
 			}
@@ -169,7 +213,7 @@ func (self *DeviceRemote) provideShareStatusChanged(status *ProvideShareStatus) 
 	listenerList := func() []ProvideShareStatusChangeListener {
 		defer self.lockCommand()()
 		if status != nil {
-			self.lastProvideShareStatus = cloneProvideShareStatus(status)
+			self.learnProvideShareStatusWithLock(status)
 		}
 		return listenerList(self.provideShareStatusChangeListeners)
 	}()

@@ -169,3 +169,89 @@ func TestDeviceRemoteTellsItsOwnIdentityKeyOnlyWhenItChanges(t *testing.T) {
 		}
 	})
 }
+
+// The sharing limits were changed elsewhere, or are read for the first time:
+// the screen that shows them hears of the status alone, and is told it with
+// the limits once their read lands. It then reads them once more.
+func TestDeviceRemoteTellsTheShareLimitsItsReadBrings(t *testing.T) {
+	want := ProvideShareLimits{MaxBytesPerSecond: 1024 * 1024, MonthlyByteCount: 4 * 1024 * 1024 * 1024}
+	backend := &stormTestDeviceRpc{provideShareLimits: want}
+	runStormTest(t, backend, func(t *testing.T, remote *DeviceRemote) {
+		var shown ProvideShareLimits
+		tells := 0
+		// as the apps do: the limits are read again when the status's differ
+		// from the ones shown
+		sub := remote.AddProvideShareStatusChangeListener(shareStatusTestListener(func(status *ProvideShareStatus) {
+			tells += 1
+			if status.MaxBytesPerSecond != shown.MaxBytesPerSecond || status.MonthlyByteCount != shown.MonthlyByteCount {
+				shown = *remote.GetProvideShareLimits()
+			}
+		}))
+		defer sub.Close()
+		shown = *remote.GetProvideShareLimits()
+		if shown != (ProvideShareLimits{}) {
+			t.Fatal("the screen opened with the limits: the test opens no fresh remote")
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if shown != want {
+			t.Errorf("the screen shows the limits %+v, want the device's %+v", shown, want)
+		}
+		if tells != 1 {
+			t.Errorf("the screen was told %d times, want 1", tells)
+		}
+		if calls := backend.callCount("GetProvideShareLimits"); calls != 2 {
+			t.Errorf("the limits were read %d times in a minute while nothing changed, want 2", calls)
+		}
+	})
+}
+
+type shareStatusTestListener func(status *ProvideShareStatus)
+
+func (self shareStatusTestListener) ProvideShareStatusChanged(status *ProvideShareStatus) {
+	self(status)
+}
+
+// Limits changed elsewhere reach the remote in the device's status, and the
+// limits it answers are those at once, also as the listener is told, so a
+// change of one starts from the other as it is. A write of the app's own that
+// is pending stands.
+func TestDeviceRemoteShareStatusBringsItsLimits(t *testing.T) {
+	first := ProvideShareLimits{MaxBytesPerSecond: 1024, MonthlyByteCount: 2048}
+	second := ProvideShareLimits{MaxBytesPerSecond: 4096, MonthlyByteCount: 8192}
+	backend := &stormTestDeviceRpc{provideShareLimits: first}
+	runStormTest(t, backend, func(t *testing.T, remote *DeviceRemote) {
+		remote.lastKnownState.ProvideShareLimits.Set(&first)
+		told := []ProvideShareLimits{}
+		sub := remote.AddProvideShareStatusChangeListener(stormTestListener(func() {
+			told = append(told, *remote.GetProvideShareLimits())
+		}))
+		defer sub.Close()
+
+		backend.stateLock.Lock()
+		backend.provideShareLimits = second
+		backend.stateLock.Unlock()
+		status := &ProvideShareStatus{MaxBytesPerSecond: second.MaxBytesPerSecond, MonthlyByteCount: second.MonthlyByteCount}
+		if err := remote.reports.ProvideShareStatusChanged(status, nil); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if len(told) == 0 || told[0] != second {
+			t.Errorf("as it was told a status the listener read the limits %+v, want the status's %+v", told, second)
+		}
+
+		pending := ProvideShareLimits{MaxBytesPerSecond: 1, MonthlyByteCount: 2}
+		func() {
+			remote.stateLock.Lock()
+			defer remote.stateLock.Unlock()
+			remote.state.ProvideShareLimits.Set(&pending)
+		}()
+		if err := remote.reports.ProvideShareStatusChanged(status, nil); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if limits := *remote.GetProvideShareLimits(); limits != pending {
+			t.Errorf("a status from before a pending write answered the limits %+v, want the write's %+v", limits, pending)
+		}
+	})
+}

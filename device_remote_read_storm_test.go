@@ -34,8 +34,9 @@ const stormTestChangedInterval = 1 * time.Second
 // A device service that counts its calls. Each answer is of the count of the
 // calls of its method so far, from 0.
 type stormTestDeviceRpc struct {
-	stateLock   sync.Mutex
-	methodCalls map[string]int
+	stateLock          sync.Mutex
+	methodCalls        map[string]int
+	provideShareLimits ProvideShareLimits
 
 	providerIdentities func(call int) []*ProviderIdentityRpc
 	networkPeers       func(call int) *NetworkPeersRpc
@@ -110,7 +111,32 @@ func (self *stormTestDeviceRpc) GetProviderIngressContractDetails(_ RpcNoArg, de
 }
 
 func (self *stormTestDeviceRpc) GetProvideShareStatus(_ RpcNoArg, status **ProvideShareStatus) error {
-	*status = &ProvideShareStatus{ByteCount: self.count(self.nextCall("GetProvideShareStatus"))}
+	limits := self.shareLimits()
+	*status = &ProvideShareStatus{
+		ByteCount:         self.count(self.nextCall("GetProvideShareStatus")),
+		MaxBytesPerSecond: limits.MaxBytesPerSecond,
+		MonthlyByteCount:  limits.MonthlyByteCount,
+	}
+	return nil
+}
+
+func (self *stormTestDeviceRpc) shareLimits() ProvideShareLimits {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.provideShareLimits
+}
+
+func (self *stormTestDeviceRpc) GetProvideShareLimits(_ RpcNoArg, limits **ProvideShareLimits) error {
+	self.nextCall("GetProvideShareLimits")
+	current := self.shareLimits()
+	*limits = &current
+	return nil
+}
+
+func (self *stormTestDeviceRpc) SetProvideShareLimits(limits *ProvideShareLimits, _ RpcVoid) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.provideShareLimits = *limits
 	return nil
 }
 
