@@ -6,6 +6,8 @@ package sdk
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -83,7 +85,7 @@ func newTestGuidedMail(t *testing.T, personal bool) *testGuidedMail {
 // The independent native controls cover sealed reads and consumption against fresh evidence.
 func (self *testGuidedMail) ask(t *testing.T, request string, ok bool) *sidecarTeamGuidedAnswer {
 	t.Helper()
-	review := strings.Repeat("d", 64)
+	review := strings.Repeat("d", hex.EncodedLen(sha256.Size))
 	raw, err := self.team.guidedMailPolicy(self.owner.memberId.String(), request, self.personal, func(client *sidecar.MailClient, _ context.Context, got *sidecar.GuidedMailPolicyRequest) (*sidecar.GuidedMailPolicy, error) {
 		self.reads++
 		if client != self.client || got.Network != self.owner.wire.networkId.String() || got.Domain != testGuidedMailDomain {
@@ -150,6 +152,14 @@ func TestTeamGuidedMailOwner(t *testing.T) {
 // The implicit personal owner can confirm exactly one second step.
 func TestTeamGuidedMailPersonalOwner(t *testing.T) {
 	fixture := newTestGuidedMail(t, true)
+	for _, tier := range []string{"free", "team"} {
+		fixture.tier = tier
+		fixture.ask(t, testGuidedMailPreview, false)
+	}
+	if fixture.reads != 0 {
+		t.Fatal("a personal owner without the pro tier opened local evidence")
+	}
+	fixture.tier = "pro"
 	fixture.result = func(reply *sidecar.GuidedMailPolicy) {
 		reply.Current = "quarantine"
 		reply.Next = "reject"
@@ -386,8 +396,10 @@ func TestTeamGuidedMailOffer(t *testing.T) {
 		func(r *sidecar.GuidedMailPolicy) { r.Next = "reject" },
 		func(r *sidecar.GuidedMailPolicy) { r.Current = "reject" },
 		func(r *sidecar.GuidedMailPolicy) { r.Review = "" },
-		func(r *sidecar.GuidedMailPolicy) { r.Review = strings.Repeat("g", 64) },
-		func(r *sidecar.GuidedMailPolicy) { r.Review = strings.Repeat("D", 64) },
+		func(r *sidecar.GuidedMailPolicy) { r.Review = strings.Repeat("d", hex.EncodedLen(sha256.Size-1)) },
+		func(r *sidecar.GuidedMailPolicy) { r.Review = strings.Repeat("d", hex.EncodedLen(sha256.Size+1)) },
+		func(r *sidecar.GuidedMailPolicy) { r.Review = strings.Repeat("g", hex.EncodedLen(sha256.Size)) },
+		func(r *sidecar.GuidedMailPolicy) { r.Review = strings.Repeat("D", hex.EncodedLen(sha256.Size)) },
 		func(r *sidecar.GuidedMailPolicy) { r.Record = "v=DMARC1; p=quarantine; adkim=s" },
 	} {
 		f.result = change
@@ -396,7 +408,7 @@ func TestTeamGuidedMailOffer(t *testing.T) {
 			t.Fatal("an invalid device suggestion left a challenge")
 		}
 	}
-	if f.reads != 8 || f.copies != 0 {
+	if f.reads != 10 || f.copies != 0 {
 		t.Fatal("the device reply controls did not all run")
 	}
 }
@@ -412,7 +424,7 @@ func TestTeamGuidedMailCopy(t *testing.T) {
 	f.ask(t, wrong, false)
 	f.result = nil
 	echo := f.preview(t)
-	f.result = func(r *sidecar.GuidedMailPolicy) { r.Review = strings.Repeat("d", 64) }
+	f.result = func(r *sidecar.GuidedMailPolicy) { r.Review = strings.Repeat("d", hex.EncodedLen(sha256.Size)) }
 	f.ask(t, echo, false)
 	f.result = nil
 	expired := f.preview(t)

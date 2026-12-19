@@ -8,6 +8,7 @@ package sdk
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"strings"
 	"time"
@@ -247,7 +248,7 @@ func (self *SidecarTeam) guidedMailPolicy(expectedId, requestJson string, person
 		}
 		answer.Record = policy.Record
 	} else {
-		if policy.Record != "" || len(policy.Review) != 64 || strings.ToLower(policy.Review) != policy.Review || settings.ReviewLifetime <= 0 {
+		if policy.Record != "" || len(policy.Review) != hex.EncodedLen(sha256.Size) || strings.ToLower(policy.Review) != policy.Review || settings.ReviewLifetime <= 0 {
 			return sidecarTeamJson(teamReadMalformed())
 		}
 		if _, err := hex.DecodeString(policy.Review); err != nil {
