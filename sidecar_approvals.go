@@ -690,6 +690,9 @@ func (self *SidecarApprovals) watchPending() {
 				copied := *item
 				list.Add(&copied)
 			}
+			// The native item belongs only to this listener. Apply the
+			// same duplicate and original-object checks as GetPending.
+			self.bindDeliveries(list.getAll())
 			trace(func() {
 				listener.ApprovalsChanged(list)
 			})

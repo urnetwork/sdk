@@ -7,6 +7,7 @@ package sdk
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"slices"
 	"strings"
 
 	"github.com/urnetwork/sidecar"
@@ -19,6 +20,8 @@ const sidecarDeliveryReview = "delivery_review"
 // item can be copied or edited by bindings without altering this evidence.
 type sidecarDeliveryCard struct {
 	owner                  *SidecarApprovals
+	issued                 *SidecarApprovalItem
+	decisions              []string
 	approval, device, run  sidecar.Id
 	channel, text, binding string
 	approve, deny          bool
@@ -36,10 +39,11 @@ func (self *SidecarApprovalItem) deliveryCard(run *Id, binding string, remote bo
 		(self.Channel == "device" || !remote && self.Channel == "presence") && self.Decisions != nil &&
 		len(binding) == 2*sha256.Size && strings.ToLower(binding) == binding {
 		approve, deny := self.Decisions.Contains(SidecarDecisionApprove), self.Decisions.Contains(SidecarDecisionDeny)
-		if _, err := hex.DecodeString(binding); err == nil && (approve || deny) {
+		eligible := self.Decisions.Len() == 1 && (approve || deny) || self.Decisions.Len() == 2 && approve && deny
+		if _, err := hex.DecodeString(binding); err == nil && eligible {
 			self.ReviewRunId = run
 			self.delivery = &sidecarDeliveryCard{approval: sidecar.Id(self.ApprovalId.id), device: sidecar.Id(self.SidecarId.id), run: sidecar.Id(run.id),
-				channel: self.Channel, text: self.Text, binding: binding, approve: approve, deny: deny}
+				channel: self.Channel, text: self.Text, binding: binding, decisions: self.Decisions.getAll(), approve: approve, deny: deny}
 			return
 		}
 	}
@@ -66,6 +70,8 @@ func (self *SidecarApprovals) bindDeliveries(items []*SidecarApprovalItem) {
 		}
 		card := *item.delivery
 		card.owner = self
+		card.issued = item
+		item.Decisions = newSidecarDecisionList(card.decisions)
 		item.delivery = &card
 	}
 }
@@ -86,7 +92,7 @@ func (self *sidecarDeliveryCard) matches(item *SidecarApprovalItem, decision str
 		item.Kind != SidecarApprovalKindRequest || item.Action != sidecarDeliveryReview || item.Template || item.Uses != 1 ||
 		item.Calendar != nil || item.Refused != "" || self.approval != sidecar.Id(item.ApprovalId.id) || self.device != sidecar.Id(item.SidecarId.id) ||
 		self.run != sidecar.Id(item.ReviewRunId.id) || self.channel != item.Channel || self.text != item.Text || self.binding != item.delivery.binding ||
-		self.approve != item.Decisions.Contains(SidecarDecisionApprove) || self.deny != item.Decisions.Contains(SidecarDecisionDeny) {
+		!slices.Equal(self.decisions, item.Decisions.getAll()) || self.approve != item.Decisions.Contains(SidecarDecisionApprove) || self.deny != item.Decisions.Contains(SidecarDecisionDeny) {
 		return false
 	}
 	return decision == SidecarDecisionApprove && self.approve || decision == SidecarDecisionDeny && self.deny
@@ -95,10 +101,11 @@ func (self *sidecarDeliveryCard) matches(item *SidecarApprovalItem, decision str
 // Send anyway or Don't send, from the original item the person reviewed.
 // Identifier-only and older peers cannot substitute for this call.
 func (self *SidecarApprovals) DecideDelivery(shown *SidecarApprovalItem, decision string, callback SidecarResultCallback) {
-	if shown == nil || !shown.delivery.matches(shown, decision, self) {
+	if shown == nil || shown.delivery == nil || shown.delivery.issued != shown || !shown.delivery.matches(shown, decision, self) {
 		self.decide(nil, decision, nil, nil, callback)
 		return
 	}
 	snapshot := *shown.delivery
+	snapshot.issued = nil
 	self.decide(newId([16]byte(snapshot.approval)), decision, nil, &snapshot, callback)
 }

@@ -50,6 +50,10 @@ func TestDecideDelivery(t *testing.T) {
 	if roundtrip.ReviewRunId == nil || roundtrip.ReviewRunId.Cmp(run) != 0 || decide(roundtrip, SidecarDecisionApprove) {
 		t.Fatal("the public navigation target became a decision")
 	}
+	copyOfShown := *shown
+	if decide(&copyOfShown, SidecarDecisionApprove) {
+		t.Fatal("a copied SDK struct retained decision authority")
+	}
 	rebuilt := *shown
 	rebuilt.delivery = nil
 	if decide(&rebuilt, SidecarDecisionApprove) {
@@ -141,5 +145,48 @@ func TestDecideDeliveryPairedDevice(t *testing.T) {
 	backend.set(item)
 	if !deny() || deny() {
 		t.Fatal("the original paired device card was not single use")
+	}
+}
+
+// A subscriber receives its own bound item, not an unbound backend row
+// or a shared, editable list of choices. Duplicate ids clear both rows.
+func TestDecideDeliveryListener(t *testing.T) {
+	world := newTestSidecarWorld(t)
+	local := world.open(t)
+	backend := &testApprovalsBackend{}
+	local.stateLock.Lock()
+	local.approvalsBackend = backend
+	settings := defaultSidecarApprovalsSettings()
+	settings.PendingRefreshInterval = 0
+	local.approvalsSettings = settings
+	local.stateLock.Unlock()
+	approvals := local.GetApprovals()
+	item := &SidecarApprovalItem{ApprovalId: NewId(), SidecarId: NewId(), Kind: SidecarApprovalKindRequest, Action: sidecarDeliveryReview, Channel: "presence",
+		Uses: 1, Text: "Synthetic held action", source: sidecarApprovalSourceRequest,
+		Decisions: newSidecarDecisionList([]string{SidecarDecisionApprove, SidecarDecisionDeny})}
+	item.deliveryCard(NewId(), strings.Repeat("24", 32), false)
+	backend.set(item, item)
+	first := &testApprovalsListener{lists: make(chan *SidecarApprovalList, 16)}
+	sub := approvals.AddPendingListener(first)
+	defer sub.Close()
+	for _, row := range first.next(t, 2).getAll() {
+		if row.ReviewRunId != nil || row.delivery != nil || row.Decisions.Len() != 0 {
+			t.Fatal("duplicate listener row accepted")
+		}
+	}
+	backend.set(item)
+	second := &testApprovalsListener{lists: make(chan *SidecarApprovalList, 16)}
+	other := approvals.AddPendingListener(second)
+	defer other.Close()
+	a, b := first.next(t, 1).Get(0), second.next(t, 1).Get(0)
+	if a == b || a.delivery == nil || b.delivery == nil || a.delivery == b.delivery || a.delivery.issued != a || b.delivery.issued != b {
+		t.Fatal("missing independently bound items")
+	}
+	decide := func(shown *SidecarApprovalItem) bool {
+		return awaitTestApprovalsResult(t, func(callback SidecarResultCallback) { approvals.DecideDelivery(shown, SidecarDecisionDeny, callback) }).Ok
+	}
+	a.Decisions.Add(SidecarDecisionDeny)
+	if decide(a) || b.Decisions.Len() != 2 || item.Decisions.Len() != 2 || !decide(b) || decide(b) {
+		t.Fatal("mutated or repeated decision, or intact listener refused")
 	}
 }
