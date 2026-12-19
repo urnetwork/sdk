@@ -1,3 +1,4 @@
+// Check each app's license catalog against the dependencies it actually ships.
 package sdk
 
 import (

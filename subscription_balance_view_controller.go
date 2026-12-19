@@ -1,5 +1,6 @@
 //go:build !ios_extension
 
+// Refresh the balance, plan and early access state visible to the current account.
 package sdk
 
 import (

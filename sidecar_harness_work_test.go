@@ -1,5 +1,6 @@
 //go:build !ios_extension && !js && !sidecar_http && !ios && !android && !sdk_mobile_bind
 
+// Check progress reports and listener delivery for a specific local run.
 package sdk
 
 import (
@@ -56,6 +57,7 @@ func testSidecarHarnessWorkAgent(t *testing.T, view *SidecarHarness, name string
 	return agent, work
 }
 
+// Send a single report on a new prompt with its own tool call id.
 func testSidecarHarnessWorkReport(t *testing.T, view *SidecarHarness, router *sidecarHarnessTestRouter,
 	agent sidecar.HarnessAgent, name, args string) {
 	t.Helper()
@@ -90,6 +92,7 @@ func readSidecarHarnessWorkTest[T any](t *testing.T, read func() (string, error)
 	return value
 }
 
+// Bind the work view to both the agent and the requested run.
 func TestSidecarHarnessWorkReadsExactLocalRun(t *testing.T) {
 	router := newSidecarHarnessTestRouter(t)
 	view, cancel := newSidecarHarnessWorkTest(t, router, 0)
@@ -654,6 +657,7 @@ func (self *sidecarHarnessWorkHeldRouter) Infer(ctx context.Context, request *si
 	return stream, nil
 }
 
+// Sample queued progress when the listener can receive it.
 func TestSidecarHarnessWorkSamplesQueuedProgressAtDelivery(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		router := &sidecarHarnessWorkHeldRouter{sidecarHarnessTestRouter: newSidecarHarnessTestRouter(t),
