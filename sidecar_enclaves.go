@@ -18,6 +18,7 @@ import (
 // The network's enclaves for the apps. Made once per Sidecar and safe for
 // concurrent use. Mailbox confirmation consumes the one displayed review.
 type SidecarEnclaves struct {
+	terminal        *sidecarSshControl
 	args            *sidecarComputeArgs
 	stateLock       sync.Mutex
 	mailbox         *sidecar.EnclaveMailboxPlan
