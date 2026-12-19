@@ -160,6 +160,13 @@ type deviceRpcSettings struct {
 	// value the remote follows, a burst that overtakes the reads made then,
 	// which is when the apps read. Non-positive asks no more.
 	GetterReadOvertakenRetryCount int
+	// The shortest time from the start of a getter's read that changed what
+	// the remote knew to the start of the next read of the same value
+	// (device_remote_getter_read.go). The listeners told of the change read
+	// the value again, so without it a value that differs at every read is
+	// read and told as fast as the device process answers. Non-positive waits
+	// none.
+	GetterReadChangedInterval time.Duration
 
 	// The most hotspot proxy device events the device process keeps for the
 	// remote while it sends them (device_remote_hotspot_proxy_devices.go);
@@ -306,6 +313,10 @@ func defaultDeviceRpcSettings() *deviceRpcSettings {
 		// millisecond each; a read overtaken past this many rounds is asked
 		// again by the next getter call
 		GetterReadOvertakenRetryCount: 4,
+		// as often as the device reports a value that keeps changing (its
+		// contract, sharing and extender epochs), and as the apps' throughput
+		// charts sample
+		GetterReadChangedInterval: 1 * time.Second,
 		// a hotspot's 5 to 10 devices joining and leaving at once, twice over
 		HotspotProxyDeviceEventQueueSize: 32,
 
@@ -3141,7 +3152,7 @@ func (self *DeviceRemote) GetConnectedProviderLocations() *ConnectedProviderLoca
 // listeners are told; an unreadable one keeps the last (freeze rather than
 // drain). Must be called with stateLock.
 func (self *DeviceRemote) refreshConnectedProviderLocationsWithLock() {
-	deviceRemoteBackgroundWithLock(self, "connectedProviderLocations", func() {
+	deviceRemoteBackgroundWithLock(self, "connectedProviderLocations", func() bool {
 		monitor := self.ensureConnectedProviderLocationsMonitor()
 
 		var providerEvents map[connect.Id]*connect.ProviderEvent
@@ -3152,7 +3163,7 @@ func (self *DeviceRemote) refreshConnectedProviderLocationsWithLock() {
 			_, providerEvents = monitor.Events()
 		}
 		if !available {
-			return
+			return false
 		}
 		if self.removedProviders != nil {
 			// release the removed providers the window reports gone
@@ -3169,6 +3180,7 @@ func (self *DeviceRemote) refreshConnectedProviderLocationsWithLock() {
 		if changed {
 			self.connectedProviderLocationsChanged()
 		}
+		return changed
 	})
 }
 
