@@ -18,7 +18,16 @@ package sdk
 // since it dials a platform the test does not run and is on no flow's path.
 // The flows go in through the public entry (SendPacketBatch), the packets the
 // device's tun would hand it, from the tun's own address: syns and quic
-// initials to distinct addresses on 443.
+// initials to distinct addresses on 443. The device admits new flows at its
+// opener rate (device_local_flow_opener.go: a bucket of 128 openers, refilled
+// at 128 a second at the tunnel's 32 MiB) and drops the rest for their
+// senders to retry, so a startup burst of hundreds reaches the route over its
+// first seconds. A test's burst is the whole burst once its flows are
+// admitted: the bucket is filled before each batch the test sends
+// (memoryBoundIosFlowPathSendAdmitted), as that time would fill it, and each
+// test checks that no opener of a measured burst was dropped. A measured
+// burst of flows that never reached the route would measure the opener rate,
+// not the flows.
 //
 // What the flows retain is read from runtime/metrics after two collections,
 // the live heap (/gc/heap/live:bytes) and the goroutine stacks
@@ -120,11 +129,14 @@ func memoryBoundIosFlowPathSettle(device *DeviceLocal) memoryBoundIosFlowPathSam
 	return readMemoryBoundIosFlowPathSample(device)
 }
 
-// The process's cumulative heap allocation, read without a collection.
+// The process's cumulative heap allocation, read without a collection. Read
+// with runtime.ReadMemStats, which first flushes the allocation caches of
+// each P: /gc/heap/allocs:bytes read without that leaves out what the caches
+// hold, a third of a burst's bytes here.
 func readMemoryBoundIosFlowPathAllocByteCount() int64 {
-	samples := []metrics.Sample{{Name: "/gc/heap/allocs:bytes"}}
-	metrics.Read(samples)
-	return int64(samples[0].Value.Uint64())
+	var stats runtime.MemStats
+	runtime.ReadMemStats(&stats)
+	return int64(stats.TotalAlloc)
 }
 
 // One measured interval: what it retained and what the ledgers charged.
@@ -424,6 +436,42 @@ func memoryBoundIosFlowPathSend(device *DeviceLocal, batches [][]byte) int {
 	return accepted
 }
 
+// Fills the device's flow opener bucket, as a second with no new flow fills
+// it.
+func memoryBoundIosFlowPathFillOpenerBucket(t *testing.T, device *DeviceLocal) {
+	t.Helper()
+	limiter := device.flowOpenerLimiter
+	if limiter == nil {
+		t.Fatal("the iOS device has no flow opener rate")
+	}
+	if limiter.burst() < devicePacketBatchMaxPacketCount {
+		t.Fatalf("the opener bucket holds %d openers, fewer than a batch's %d", limiter.burst(), devicePacketBatchMaxPacketCount)
+	}
+	limiter.stateLock.Lock()
+	defer limiter.stateLock.Unlock()
+	limiter.tokenUnits = limiter.capacityUnits
+	limiter.refillTime = time.Now()
+}
+
+// Sends the batches as memoryBoundIosFlowPathSend does, each after the opener
+// bucket is filled, so the device admits every flow of the burst (see the
+// file comment). Returns the packets the route took.
+func memoryBoundIosFlowPathSendAdmitted(t *testing.T, device *DeviceLocal, batches [][]byte) int {
+	t.Helper()
+	accepted := 0
+	for _, batch := range batches {
+		memoryBoundIosFlowPathFillOpenerBucket(t, device)
+		accepted += int(device.SendPacketBatch(batch))
+	}
+	return accepted
+}
+
+// The openers the device's opener rate has dropped.
+func memoryBoundIosFlowPathOpenerDropCount(device *DeviceLocal) int64 {
+	_, droppedCount := device.flowOpenerLimiter.stats()
+	return droppedCount
+}
+
 func memoryBoundIosFlowPathWriteProfile(t *testing.T, name string) {
 	t.Helper()
 	dir := os.Getenv("MEMORY_BOUND_IOS_FLOW_PATH_PROFILE_DIR")
@@ -450,29 +498,34 @@ func memoryBoundIosFlowPathUnskip() bool {
 // device's native ingress offers each packet once (a zero wait): with no exit
 // on offer the multi client refuses it, and the app's stack retransmits it.
 // Each flow still opens its multi client generation at its first packet
-// (sendUpdate: newMultiClientChannelUpdate with its context and maps, the
-// path and flow indexes, its affinity group entries and join log), and its
-// destination enters the ip association, the block action decision and
-// ignore caches, the epoch's block action collector and the tunnel nat. Rounds
-// of 100 flows, then 300 more, as an iOS start delivers them: each must
-// retain no more than the ledgers charged for it plus
+// (sendUpdate: newMultiClientChannelUpdate with its owned path and the list
+// of its affinity groups, the path and flow indexes, its affinity group
+// entries and join log), and its destination enters the ip association, the
+// block action decision and ignore caches, the epoch's block action collector
+// and the tunnel nat. Rounds of 100 flows, then 300 more, as an iOS start
+// delivers them once the opener rate has admitted them: each must retain no
+// more than the ledgers charged for it plus
 // memoryBoundIosFlowPathAllowanceByteCount, and start a bounded number of
 // goroutines that does not follow the flows.
 //
-// On main this fails 10 of 10 runs, and nothing is charged: the 100 flows
-// retain 371-404 KB and the 300 1,204-1,206 KB past the pools' free lists,
-// 4.0 KB a flow (16.4 MB at the flow table's cap of 4,096). No goroutine
-// starts. By call site, for the 300 (heap profile): newMultiClientChannelUpdate
-// 415 KiB (its struct, context and two maps, 1.4 KiB a flow),
-// joinAffinityIp4WithLock 324 KiB (the affinity group and join log entries,
-// 1.1 KiB a flow), sendUpdate's own map entries 169 KiB, the ip association
-// 123 KiB, the block action decision, ignore and collector entries about 120
-// KiB, the tunnel nat 62 KiB, setIp4PathUpdateWithLock 31 KiB and the
-// generations' contexts 30 KiB.
+// On the base (connect 26a4aac4, sdk 70ef2052) this fails 10 of 10 runs, and
+// nothing is charged: the 100 flows retain 405-444 KB and the 300
+// 1,212-1,213 KB past the pools' free lists, 4.0 KB a flow (16.5 MB at the
+// flow table's cap of 4,096). No goroutine starts. With connect's generation
+// group lists and its context made at first use (connect
+// fix/remaining-scratch-1218-flow) it still fails 10 of 10: 330-369 KB and
+// 998-1,000 KB, 3.3 KB a flow (13.6 MB at the cap). By call site, for the 300
+// with those changes (heap profile): newMultiClientChannelUpdate 356 KiB (its
+// 1,024-byte struct and owned path, 1.2 KiB a flow), joinAffinityIp4WithLock
+// 323 KiB (each new destination's group, its join log and the index entries,
+// 1.1 KiB a flow), the ip association 123 KiB and its clustering pass's
+// scratch 124 KiB, the block action decision, ignore and collector entries
+// and the device's block action events about 170 KiB, the tunnel nat 62 KiB
+// and setIp4PathUpdateWithLock 31 KiB.
 func TestMemoryBoundIosNewFlowsBeforeTheWindowConnectsStayInTheLedgers(t *testing.T) {
 	if !memoryBoundIosFlowPathUnskip() {
 		t.Skip("UNBOUNDED on main: while the windows have no provider, a new flow's multi client generation, affinity entries, ip association, " +
-			"block action and tunnel nat state charge no ledger, 4.0 KB a flow (1.6 MB for a 400-flow startup burst, 16.4 MB at the 4,096-flow cap)")
+			"block action and tunnel nat state charge no ledger, 3.3 KB a flow (1.3 MB for a 400-flow startup burst, 13.6 MB at the 4,096-flow cap)")
 	}
 	if runIsolatedLoadTest(t) {
 		return
@@ -490,10 +543,14 @@ func TestMemoryBoundIosNewFlowsBeforeTheWindowConnectsStayInTheLedgers(t *testin
 		batches := memoryBoundIosFlowPathBatches(memoryBoundIosFlowPathBurst(tunIp, flowCount, 20000+addressBase, addressBase))
 		before := memoryBoundIosFlowPathSettle(device)
 		memoryBoundIosFlowPathWriteProfile(t, fmt.Sprintf("hold-%d-before", flowCount))
-		if accepted := memoryBoundIosFlowPathSend(device, batches); accepted != 0 {
+		droppedCount := memoryBoundIosFlowPathOpenerDropCount(device)
+		if accepted := memoryBoundIosFlowPathSendAdmitted(t, device, batches); accepted != 0 {
 			t.Fatalf("the device took %d packets with no exit on offer", accepted)
 		}
 		after := readMemoryBoundIosFlowPathSample(device)
+		if dropped := memoryBoundIosFlowPathOpenerDropCount(device) - droppedCount; dropped != 0 {
+			t.Fatalf("the opener rate dropped %d of the %d flows", dropped, flowCount)
+		}
 		memoryBoundIosFlowPathWriteProfile(t, fmt.Sprintf("hold-%d-after", flowCount))
 		rounds = append(rounds, newMemoryBoundIosFlowPathRound(fmt.Sprintf("held %d", flowCount), flowCount, before, after))
 		addressBase += flowCount
@@ -736,13 +793,21 @@ func memoryBoundIosFlowPathWaitForWindow(t *testing.T, device *DeviceLocal, list
 // encryption is off, as the synthetic soak runs; the sessions' memory has its
 // own test (TestMemoryBoundIosProviderEncryptionSessionsFitTheUnledgeredAllowance).
 //
-// On main this fails 10 of 10 runs, with the window filled to 5 or 6 exits:
-// the 100 flows retain 1,065-1,262 KB and the 300 2,876-2,998 KB past the
-// ledgers, which charge nothing by the time the providers have acknowledged
-// the packets, 9.6-12.6 KB a flow on top of the 4.0 KB each kept from before
-// the window connected. No goroutine starts. The window's own fill adds 65-71
-// goroutines, 1.26-1.29 MB of heap and 0.46-0.72 MB of stacks, against 307
-// KB charged. By call site, for the 300 (heap profile, 5 exits):
+// On the base (connect 26a4aac4, sdk 70ef2052) this fails 10 of 10 runs, with
+// the window filled to 6 exits: the 100 flows retain 1,079-1,206 KB and the
+// 300 2,890-2,961 KB past the ledgers, which charge nothing by the time the
+// providers have acknowledged the packets, 9.6-12.1 KB a flow on top of the
+// 4.0 KB each kept from before the window connected. No goroutine starts. The
+// window's own fill adds 64-65 goroutines, 1.27-1.29 MB of heap and 0.59-0.62
+// MB of stacks, against 307 KB charged. (Before the burst was admitted
+// through the opener rate, the rate dropped the openers of the flows it had
+// not admitted at the hold, and the window took 178 of the 300.) With
+// connect's generation group lists and context made at first use (connect
+// fix/remaining-scratch-1218-flow) it still fails 10 of 10: 1,142-1,253 KB
+// and 2,906-3,047 KB, 9.7-12.5 KB a flow on top of the 3.3 KB kept from
+// before; a raced flow's generation now makes its context here, at its
+// race, not at its first offer. By call site, for the 300 (heap profile on
+// main, 5 exits):
 // sendMultiClientGroupRaceAttempt 1.4 MiB (its group clone,
 // ip_remote_multi_client.go sharedGroup, 440 KiB), the race's candidate states
 // (multiClientChannelRaceClientState, one an exit) 422 KiB, the window
@@ -752,7 +817,7 @@ func memoryBoundIosFlowPathWaitForWindow(t *testing.T, device *DeviceLocal, list
 func TestMemoryBoundIosHeldFlowsReleasedWhenTheWindowConnectsStayInTheLedgers(t *testing.T) {
 	if !memoryBoundIosFlowPathUnskip() {
 		t.Skip("UNBOUNDED on main: when the window connects, a held flow's race (a group clone and a state for each exit), syn retry readiness, " +
-			"window path stats and event bucket offers charge no ledger, 9.6-12.6 KB a flow (3.9-4.2 MB for 400 flows) beside the 4.0 KB kept from before")
+			"window path stats and event bucket offers charge no ledger, 9.7-12.5 KB a flow (4.0-4.3 MB for 400 flows) beside the 3.3 KB kept from before")
 	}
 	if runIsolatedLoadTest(t) {
 		return
@@ -773,10 +838,14 @@ func TestMemoryBoundIosHeldFlowsReleasedWhenTheWindowConnectsStayInTheLedgers(t 
 	const flowCount = 400
 	packets := memoryBoundIosFlowPathBurst(tunIp, flowCount, 20000, 0)
 	beforeHold := memoryBoundIosFlowPathSettle(device)
-	if accepted := memoryBoundIosFlowPathSend(device, memoryBoundIosFlowPathBatches(packets)); accepted != 0 {
+	droppedCount := memoryBoundIosFlowPathOpenerDropCount(device)
+	if accepted := memoryBoundIosFlowPathSendAdmitted(t, device, memoryBoundIosFlowPathBatches(packets)); accepted != 0 {
 		t.Fatalf("the device took %d packets with no exit on offer", accepted)
 	}
 	held := readMemoryBoundIosFlowPathSample(device)
+	if dropped := memoryBoundIosFlowPathOpenerDropCount(device) - droppedCount; dropped != 0 {
+		t.Fatalf("the opener rate dropped %d of the %d flows", dropped, flowCount)
+	}
 	hold := newMemoryBoundIosFlowPathRound("held", flowCount, beforeHold, held)
 
 	// the window connects
@@ -807,27 +876,35 @@ func TestMemoryBoundIosHeldFlowsReleasedWhenTheWindowConnectsStayInTheLedgers(t 
 // The bytes a new flow's packet path allocates, from SendPacketBatch to the
 // multi client's first offer, while the windows have no provider: a burst of
 // 400 flows to new destinations, then 400 more flows to the same
-// destinations. The device's packet pressure gate accounts a tun packet at
-// its pool class (2 KiB at full mtu) and admits 1 MiB of them; nothing gates
-// or charges what the path allocates beside the packet. A new flow may
-// allocate at most one more full-mtu packet class, 2048 bytes, its state
-// included; the rest is a burst's garbage, which only the collector bounds.
-// The process's cumulative allocation (/gc/heap/allocs:bytes) is read around
-// the sends alone; the batches are encoded ahead.
+// destinations, every one admitted by the opener rate (see the file comment).
+// The device's packet pressure gate accounts a tun packet at its pool class
+// (2 KiB at full mtu) and admits 1 MiB of them; nothing gates or charges what
+// the path allocates beside the packet. A new flow may allocate at most one
+// more full-mtu packet class, 2048 bytes, its state included; the rest is a
+// burst's garbage, which only the collector bounds. The process's cumulative
+// allocation is read around the sends alone, the allocation caches flushed
+// (readMemoryBoundIosFlowPathAllocByteCount); the batches are encoded ahead.
 //
-// On main this fails 10 of 10 runs: a flow to a new destination allocates
-// 6,011-6,813 bytes and a flow to a known one 4,416-4,862. By call site, for
-// 400 new destinations (2.7 MiB, alloc profile): the state the hold test finds
-// retained (newMultiClientChannelUpdate 0.56 MiB, joinAffinityIp4WithLock
-// 0.49 MiB, sendUpdate's map entries 0.22 MiB), and beside it the ip
-// association's activity 0.32 MiB, appendIpPacketGroupBounded 0.28 MiB,
-// sendPacketGroup's member and parse slices 0.21 MiB, the block action
-// collector and decision 0.25 MiB, affinityFallbackIpPathsWithLock 0.13 MiB,
-// destinationAffinityIpPathWithLock 0.12 MiB, the tunnel nat 0.12 MiB,
-// sendParsedPacketGroupAttempt 0.07 MiB and ownIpPacketFlow 0.06 MiB.
+// On the base (connect 26a4aac4, sdk 70ef2052) this fails 10 of 10 runs: a
+// flow to a new destination allocates 8,044-8,050 bytes and a flow to a known
+// one 5,191-5,194. (Read as this test first read it, the counter without the
+// flush and the opener rate dropping 270 of each burst's 400 openers, the base
+// measured 2,150-2,234 and 112-162 bytes a flow: most flows never reached the
+// multi client.) With connect's generation group lists, affinity keys built
+// on the stack and generation context made at first use (connect
+// fix/remaining-scratch-1218-flow) it still fails 10 of 10: 6,796-6,797 and
+// 3,939-3,943 bytes a flow. By call site, for 400 new destinations with those
+// changes (alloc profile, a flow): the generation (newMultiClientChannelUpdate,
+// its 1,024-byte struct and owned path) 1.2 KB, joinAffinityIp4WithLock 1.3 KB
+// (each new destination's group, its join log and the index entries), the ip
+// association's activity 0.8 KB, the block action collector, decision and
+// caches 0.8 KB, the batch's flow groups (appendIpPacketGroupBounded and
+// ownIpPacketFlow) 0.7 KB, sendPacketGroup's member and parse slices 0.6 KB,
+// the send attempt's closures, SYN retry request and admission 0.5 KB, the
+// tunnel nat 0.3 KB, and the path and flow tables' growth 0.3 KB.
 func TestMemoryBoundIosNewFlowFirstOfferAllocatesAtMostOnePacketClass(t *testing.T) {
 	if !memoryBoundIosFlowPathUnskip() {
-		t.Skip("UNBOUNDED on main: a new flow's first offer allocates 6.0-6.8 KB (new destination) or 4.4-4.9 KB (known destination), " +
+		t.Skip("UNBOUNDED on main: a new flow's first offer allocates 6.8 KB (new destination) or 3.9 KB (known destination), " +
 			"past the 2-KiB packet class the packet pressure gate accounts for it")
 	}
 	if runIsolatedLoadTest(t) {
@@ -849,10 +926,14 @@ func TestMemoryBoundIosNewFlowFirstOfferAllocatesAtMostOnePacketClass(t *testing
 		batches := memoryBoundIosFlowPathBatches(memoryBoundIosFlowPathBurst(tunIp, flowCount, 20000+i*flowCount, 0))
 		memoryBoundIosFlowPathSettle(device)
 		memoryBoundIosFlowPathWriteProfile(t, fmt.Sprintf("alloc-%d-before", i))
+		droppedCount := memoryBoundIosFlowPathOpenerDropCount(device)
 		before := readMemoryBoundIosFlowPathAllocByteCount()
-		memoryBoundIosFlowPathSend(device, batches)
+		memoryBoundIosFlowPathSendAdmitted(t, device, batches)
 		after := readMemoryBoundIosFlowPathAllocByteCount()
 		memoryBoundIosFlowPathWriteProfile(t, fmt.Sprintf("alloc-%d-after", i))
+		if dropped := memoryBoundIosFlowPathOpenerDropCount(device) - droppedCount; dropped != 0 {
+			t.Fatalf("the opener rate dropped %d of the %d flows to %s", dropped, flowCount, name)
+		}
 		rounds = append(rounds, round{name: name, allocByteCount: after - before})
 	}
 	for _, round := range rounds {
