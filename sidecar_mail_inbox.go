@@ -42,6 +42,9 @@
 //	                     person's act: the remote backend sends it confirmed
 //	Status()             {"ok": true, "status": {...}}: mail on, this device's receiver, whether a mail indexer stands
 //	                     and §15.6's prompt while none does
+//	Wake(callback)       the app's vendor wake of class evs, which a paired receiver's new mail sends while the app is
+//	                     closed: the receiver asked for changes once, then State in the result's Value
+//	                     (sidecar_mail_remote_wake.go)
 //
 // An action answers {"ok": false, "code", "message"} for a refusal, the code one of SidecarMail's MAIL_ codes:
 // MAIL_INVALID for an id, folder or cursor out of shape or a message this device's view does not hold. An action's
@@ -217,18 +220,21 @@ func (self *SidecarMailInbox) State() (string, error) {
 
 // Reads the counts, a refusal named in Unavailable rather than failing the state.
 func (self *SidecarMailInbox) read(ctx context.Context) *sidecarMailInboxState {
+	backend, err := self.mail.readBackend()
+	if err != nil {
+		return sidecarMailInboxStateOf(nil, err)
+	}
+	return sidecarMailInboxStateOf(backend.unread(ctx))
+}
+
+// Renders the same counts and refusal details for a state read and a wake.
+func sidecarMailInboxStateOf(unread *sidecar.MailInboxUnread, err error) *sidecarMailInboxState {
 	state := &sidecarMailInboxState{MailInboxUnread: sidecar.MailInboxUnread{
 		Addresses: []*sidecar.MailInboxUnreadAddress{}, Burners: []*sidecar.MailInboxUnreadBurner{},
 	}}
 	unavailable := func(err error) {
 		state.Unavailable = append(state.Unavailable, &sidecarMailBookUnavailable{Part: "unread", Code: sidecarMailCodeOf(err), Message: err.Error()})
 	}
-	backend, err := self.mail.readBackend()
-	if err != nil {
-		unavailable(err)
-		return state
-	}
-	unread, err := backend.unread(ctx)
 	if err != nil {
 		unavailable(err)
 		return state
@@ -238,6 +244,8 @@ func (self *SidecarMailInbox) read(ctx context.Context) *sidecarMailInboxState {
 		return state
 	}
 	state.MailInboxUnread = *unread
+	// The local read's freshness is for wake admission only.
+	state.Fresh = nil
 	if state.Addresses == nil {
 		state.Addresses = []*sidecar.MailInboxUnreadAddress{}
 	}

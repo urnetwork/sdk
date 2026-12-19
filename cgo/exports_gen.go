@@ -34421,6 +34421,20 @@ func urnet_sidecar_mail_inbox_unsubscribe(self C.uint64_t, messageId *C.char, ou
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_mail_inbox_wake
+func urnet_sidecar_mail_inbox_wake(self C.uint64_t, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_mail_inbox_wake")
+	self_, ok := resolveHandle[*sdk.SidecarMailInbox](uint64(self), "urnet_sidecar_mail_inbox_wake")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.Wake(callback_)
+}
+
 //export urnet_sidecar_migrations_list
 func urnet_sidecar_migrations_list(self C.uint64_t, callback_result C.urnet_sidecar_migration_list_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_sidecar_migrations_list")
