@@ -10383,12 +10383,21 @@ type RpcNoArg = int
 // 	return rpc()
 // }
 
+// Logs one line for a call, at level 1: an app reads its device many times a
+// second, and the device process sends its reports the same way. A failed call
+// is logged at every level.
+func logRpcCall(service *rpcClient, name string) {
+	if service.log.V(1).Enabled() {
+		service.log.Infof("[rpc]%s", name)
+	}
+}
+
 func rpcCallVoid(service *rpcClient, name string, arg any, cleanup func()) error {
 	if arg == nil {
 		panic("rpc cannot have nil args")
 	}
 	var void RpcVoid
-	service.log.Infof("[rpc]%s", name)
+	logRpcCall(service, name)
 	err := service.Call(name, arg, &void)
 	if err != nil {
 		service.log.Infof("[rpc]%s err = %s", name, err)
@@ -10406,7 +10415,7 @@ func rpcCallVoidAllowMissingMethod(service *rpcClient, name string, arg any, cle
 		panic("rpc cannot have nil args")
 	}
 	var void RpcVoid
-	service.log.Infof("[rpc]%s", name)
+	logRpcCall(service, name)
 	err := service.Call(name, arg, &void)
 	if err != nil {
 		service.log.Infof("[rpc]%s err = %s", name, err)
@@ -10431,7 +10440,7 @@ func rpcCallHttpVoid(service *rpcClient, name string, arg any, cleanup func()) e
 		panic("rpc cannot have nil args")
 	}
 	var void RpcVoid
-	service.log.Infof("[rpc]%s", name)
+	logRpcCall(service, name)
 	err := service.Call(name, arg, &void)
 	if err != nil {
 		service.log.Infof("[rpc]%s err = %s", name, err)
@@ -10450,7 +10459,7 @@ func httpRpcErrorRequiresCleanup(err error) bool {
 func rpcCallNoArgVoid(service *rpcClient, name string, cleanup func()) error {
 	var noarg RpcNoArg
 	var void RpcVoid
-	service.log.Infof("[rpc]%s", name)
+	logRpcCall(service, name)
 	err := service.Call(name, noarg, &void)
 	if err != nil {
 		service.log.Infof("[rpc]%s err = %s", name, err)
@@ -10485,7 +10494,7 @@ func rpcCallNoArgAllowMissingMethod[T any](
 ) (T, error) {
 	var noarg RpcNoArg
 	var r T
-	service.log.Infof("[rpc]%s", name)
+	logRpcCall(service, name)
 	err := service.Call(name, noarg, &r)
 	if err != nil {
 		service.log.Infof("[rpc]%s err = %s", name, err)
@@ -10505,7 +10514,7 @@ func rpcCallAllowMissingMethod[T any](service *rpcClient, name string, arg any, 
 		panic("rpc cannot have nil args")
 	}
 	var r T
-	service.log.Infof("[rpc]%s", name)
+	logRpcCall(service, name)
 	err := service.Call(name, arg, &r)
 	if err != nil {
 		service.log.Infof("[rpc]%s err = %s", name, err)
@@ -10519,7 +10528,7 @@ func rpcCallAllowMissingMethod[T any](service *rpcClient, name string, arg any, 
 func rpcCallNoArg[T any](service *rpcClient, name string, cleanup func()) (T, error) {
 	var noarg RpcNoArg
 	var r T
-	service.log.Infof("[rpc]%s", name)
+	logRpcCall(service, name)
 	err := service.Call(name, noarg, &r)
 	if err != nil {
 		service.log.Infof("[rpc]%s err = %s", name, err)
@@ -10533,7 +10542,7 @@ func rpcCall[T any](service *rpcClient, name string, arg any, cleanup func()) (T
 		panic("rpc cannot have nil args")
 	}
 	var r T
-	service.log.Infof("[rpc]%s", name)
+	logRpcCall(service, name)
 	err := service.Call(name, arg, &r)
 	if err != nil {
 		service.log.Infof("[rpc]%s err = %s", name, err)
@@ -11607,7 +11616,7 @@ func (self *DeviceLocalRpc) reverseCall(name string, arg any) {
 // the method answers. Reports whether the call was delivered; a transport
 // error tears down service if it is still the live one.
 func (self *DeviceLocalRpc) reverseCallOn(service *rpcClient, name string, arg any, reply any) bool {
-	service.log.Infof("[rpc]%s", name)
+	logRpcCall(service, name)
 	if err := service.callBlocking(name, arg, reply); err != nil {
 		service.log.Infof("[rpc]%s err = %s", name, err)
 		self.stateLock.Lock()
