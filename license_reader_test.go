@@ -4,14 +4,19 @@ package sdk
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"go/ast"
 	"go/importer"
 	"go/parser"
 	"go/token"
 	"go/types"
+	"io"
 	"os"
+	"os/exec"
 	"reflect"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -83,6 +88,63 @@ func checkLicenseReader(reader, lists []byte, imports types.Importer) error {
 	return nil
 }
 
+// A test binary built with -trimpath can have no embedded GOROOT.
+// Ask the active toolchain for just the permitted standard library archives.
+func licenseReaderImporter(t *testing.T) types.Importer {
+	t.Helper()
+	paths := []string{"bytes", "compress/gzip", "embed", "encoding/json", "io", "reflect", "slices", "strings", "sync", "time"}
+	args := append([]string{"list", "-deps", "-export", "-json=Standard,DepOnly,ImportPath,Export"}, paths...)
+	cmd := exec.CommandContext(t.Context(), "go", args...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	output, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("list license reader exports: %v\n%s", err, stderr.String())
+	}
+	exports := make(map[string]string)
+	decoder := json.NewDecoder(bytes.NewReader(output))
+	for {
+		var pkg struct {
+			Standard   bool
+			DepOnly    bool
+			ImportPath string
+			Export     string
+		}
+		if err := decoder.Decode(&pkg); err == io.EOF {
+			break
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		if !pkg.Standard || pkg.ImportPath == "" || (!pkg.DepOnly && !slices.Contains(paths, pkg.ImportPath)) {
+			t.Fatalf("unexpected license reader package %q", pkg.ImportPath)
+		}
+		// The compiler supplies unsafe directly, without an archive.
+		if pkg.ImportPath == "unsafe" && pkg.DepOnly {
+			continue
+		}
+		if pkg.Export == "" || exports[pkg.ImportPath] != "" {
+			t.Fatalf("unexpected license reader export for %q", pkg.ImportPath)
+		}
+		exports[pkg.ImportPath] = pkg.Export
+	}
+	for _, path := range paths {
+		if exports[path] == "" {
+			t.Fatalf("missing license reader export for %q", path)
+		}
+	}
+	imports := importer.ForCompiler(token.NewFileSet(), runtime.Compiler, func(path string) (io.ReadCloser, error) {
+		name, ok := exports[path]
+		if !ok {
+			return nil, fmt.Errorf("unexpected license reader package %q", path)
+		}
+		return os.Open(name)
+	})
+	if imports == nil {
+		t.Fatalf("unsupported export compiler %q", runtime.Compiler)
+	}
+	return imports
+}
+
 // Type-check the two untagged sources independently of the rest of the SDK.
 func licenseReaderUnit(t *testing.T) ([]byte, []byte, types.Importer) {
 	t.Helper()
@@ -94,7 +156,7 @@ func licenseReaderUnit(t *testing.T) ([]byte, []byte, types.Importer) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	imports := importer.Default()
+	imports := licenseReaderImporter(t)
 	if err := checkLicenseReader(reader, lists, imports); err != nil {
 		t.Fatal(err)
 	}
