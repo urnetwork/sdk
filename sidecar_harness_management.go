@@ -37,6 +37,7 @@ type sidecarManagedHarness struct {
 	session  string
 	joined   bool
 	pack     bool
+	network  string
 	watching bool
 	life     context.Context
 	stop     context.CancelFunc
@@ -61,6 +62,9 @@ func (self *SidecarHarness) management() *sidecarManagedHarnesses {
 func (self *SidecarHarness) managedCall(ctx context.Context, view *sidecarManagedHarness, operation string, body any) (*sidecar.HarnessRemoteReply, error) {
 	request := &sidecar.HarnessRemoteParams{Network: self.network(), Operation: operation}
 	if view != nil {
+		if view.pack && (view.network != request.Network || ctx.Err() != nil) {
+			return nil, errSidecarHarnessAgent
+		}
 		request.Harness, request.View = view.name, view.handle
 	}
 	if body != nil {
@@ -81,7 +85,7 @@ func (self *SidecarHarness) managedCall(ctx context.Context, view *sidecarManage
 	if err := self.remote().call(ctx, sidecar.HarnessDaemonMethodRemote, request, true, result); err != nil {
 		return nil, err
 	}
-	if operation != "unmanage" && result.Joined != (view != nil && view.joined) {
+	if view != nil && view.pack && (ctx.Err() != nil || self.network() != view.network) || operation != "unmanage" && result.Joined != (view != nil && view.joined) {
 		return nil, errSidecarHarnessAgent
 	}
 	return result, nil
@@ -165,7 +169,7 @@ func (self *SidecarHarness) openManagedMode(harness, session string, joined bool
 func (self *SidecarHarness) TalkPack(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		var request sidecar.ProgramImportTalk
-		if !sidecarManagedDecode(requestJson, &request) || request.Input == "" || request.Review == (sidecar.ProgramSha256{}) {
+		if self.args == nil || !sidecarPackFields(requestJson, true) || !sidecarManagedDecode(requestJson, &request) || request.Input == "" || request.Review == (sidecar.ProgramSha256{}) {
 			return "", errSidecarHarnessRequest
 		}
 		id, err := sidecar.ParseId(request.Session)
@@ -227,6 +231,23 @@ func (self *SidecarHarness) openManagedRoute(harness, session string, joined boo
 	}
 	life, stop := context.WithCancel(self.ctx())
 	view := &sidecarManagedHarness{name: harness, session: session, joined: joined, pack: pack != nil, life: life, stop: stop}
+	var expectedModel string
+	if pack != nil {
+		view.network = self.network()
+		programs := &SidecarPrograms{args: self.args}
+		item, err := programs.reviewedPack(pack.Input, view.network)
+		if err != nil {
+			stop()
+			return "", err
+		}
+		offer := item.Live
+		if !offer.Talk || offer.TalkReview == nil || *offer.TalkReview != pack.Review || offer.TalkSession != session ||
+			item.Phase != "ready" && item.Phase != "running" {
+			stop()
+			return "", errSidecarHarnessAgent
+		}
+		expectedModel = item.Reference.Fields.Model
+	}
 	reply, err := self.managedCall(life, view, mode, body)
 	if err != nil {
 		stop()
@@ -242,7 +263,7 @@ func (self *SidecarHarness) openManagedRoute(harness, session string, joined boo
 		return "", errSidecarHarnessRequest
 	}
 	if pack != nil {
-		if !strings.HasPrefix(reply.PackTarget, "enclave:") || len(reply.PackTarget) == len("enclave:") || strings.ContainsAny(reply.PackTarget, "/\\\r\n\x00") {
+		if !strings.HasPrefix(reply.PackTarget, "enclave:") || strings.TrimSpace(strings.TrimPrefix(reply.PackTarget, "enclave:")) != strings.TrimPrefix(reply.PackTarget, "enclave:") || len(reply.PackTarget) == len("enclave:") || strings.ContainsAny(reply.PackTarget, "/\\\r\n\x00") {
 			stop()
 			return "", errSidecarHarnessAgent
 		}
@@ -259,7 +280,7 @@ func (self *SidecarHarness) openManagedRoute(harness, session string, joined boo
 		return "", errSidecarHarnessAgent
 	}
 	if pack != nil {
-		if reply.Agents[0].Name != pack.Input || reply.Agents[0].Parent != nil || state.active(harness) != nil {
+		if reply.Agents[0].Name != pack.Input || reply.Agents[0].Parent != nil || reply.Agents[0].Model != expectedModel || state.active(harness) != nil {
 			return "", errSidecarHarnessAgent
 		}
 		if _, err := self.managedCall(view.life, view, "watch", &sidecar.HarnessWatchOptions{Agents: []string{view.agent}, Level: "all"}); err != nil {
@@ -273,7 +294,7 @@ func (self *SidecarHarness) openManagedRoute(harness, session string, joined boo
 			state.lock.Unlock()
 			return "", errSidecarHarnessAgent
 		}
-		if existing := state.agents[row.Id.String()]; existing != nil && existing.name != view.name {
+		if existing := state.agents[row.Id.String()]; existing != nil && (existing.name != view.name || existing.pack != view.pack) {
 			state.lock.Unlock()
 			return "", errSidecarHarnessAgent
 		}
@@ -283,6 +304,10 @@ func (self *SidecarHarness) openManagedRoute(harness, session string, joined boo
 				return "", errSidecarHarnessAgent
 			}
 		}
+	}
+	if view.pack && (view.life.Err() != nil || self.network() != view.network) {
+		state.lock.Unlock()
+		return "", errSidecarHarnessAgent
 	}
 	state.hosts[harness] = view
 	for _, row := range reply.Agents {

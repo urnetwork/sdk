@@ -6,6 +6,7 @@ package sdk
 
 import (
 	"encoding/json"
+	"math"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -189,19 +190,41 @@ func (self *SidecarPrograms) remotePack(method string, request any, confirmed bo
 func (self *SidecarPrograms) ControlPack(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request := &sidecar.ProgramPackControl{}
-		if !json.Valid([]byte(requestJson)) || sidecarComputeDecode(requestJson, request) != nil || request.Network != "" ||
-			request.Input == "" || request.Review == (sidecar.ProgramSha256{}) ||
-			request.Action != "stop" && request.Action != "retry" && request.Action != "pull" {
+		if !sidecarPackFields(requestJson, false) || sidecarComputeDecode(requestJson, request) != nil ||
+			request.Input == "" || request.Review == (sidecar.ProgramSha256{}) {
 			return "", errSidecarProgramsRequest
 		}
+		if request.Action == "raise" && (request.AmountNanoUsd == 0 || request.AmountNanoUsd > math.MaxInt64) ||
+			request.Action != "stop" && request.Action != "retry" && request.Action != "pull" && request.Action != "raise" {
+			return "", errSidecarProgramsRequest
+		}
+		network := sidecarSupportNetwork(self.args.remote)
+		item, err := self.reviewedPack(request.Input, network)
+		if err != nil {
+			return "", err
+		}
+		if !sidecarPackPermits(item, request) {
+			return "", errSidecarProgramsRequest
+		}
+		var result *sidecar.ProgramImportProgress
 		if local := self.args.local; local != nil {
 			settings, err := local.ProgramPacks()
 			if err != nil {
 				return "", err
 			}
-			return sidecarProgramsJson(settings.ControlPack(self.ctx(), request, true))
+			result, err = settings.ControlPack(self.ctx(), request, true)
+			if err != nil {
+				return "", err
+			}
+		} else {
+			request.Network = network
+			if err := self.args.remote.call(self.ctx(), sidecar.DaemonMethodPackControl, request, true, &result); err != nil {
+				return "", err
+			}
 		}
-		request.Network = sidecarSupportNetwork(self.args.remote)
-		return self.remotePack(sidecar.DaemonMethodPackControl, request, true)
+		if !self.packCurrent(network) || !sidecarPackReceipt(item, result, request) {
+			return "", errSidecarProgramsRequest
+		}
+		return sidecarProgramsJson(result, nil)
 	})
 }

@@ -150,24 +150,41 @@ func TestProgramsPackControl(t *testing.T) {
 	daemon := newTestingListenersDaemon(nil)
 	programs := newSidecarPrograms(&sidecarComputeArgs{ctx: t.Context(), remote: daemon})
 	digest := sidecar.ProgramSha256{7}
+	card := testPackCard()
+	card.Live.Actions = []sidecar.ProgramImportAction{{Action: "stop", Review: digest}}
+	reads := 0
 	calls := 0
 	daemon.handle = func(ctx context.Context, method string, params json.RawMessage, confirmed bool) (any, error) {
+		if method == sidecar.DaemonMethodPackList {
+			var request sidecar.ProgramPackRequest
+			if confirmed || json.Unmarshal(params, &request) != nil || request.Network != daemon.network() || request.Input != "sample" {
+				t.Fatal("wrong personal read")
+			}
+			reads++
+			return []*sidecar.ProgramImportProgress{card}, nil
+		}
 		var request sidecar.ProgramPackControl
 		if method != sidecar.DaemonMethodPackControl || !confirmed || json.Unmarshal(params, &request) != nil ||
 			request.Network != daemon.network() || request.Input != "sample" || request.Review != digest || request.Action != "stop" {
 			t.Fatal("wrong confirmed import action")
 		}
 		calls++
-		return map[string]any{"phase": "stopped"}, nil
+		card.Phase = "stopped"
+		card.Live.Actions = nil
+		return card, nil
 	}
 	request := `{"input":"sample","action":"stop","review":"` + digest.String() + `"}`
 	for _, bad := range []string{strings.Replace(request, "stop", "start", 1), strings.Replace(request, "stop", "talk", 1),
-		strings.Replace(request, "sample", "sample\",\"network\":\"other", 1), strings.Replace(request, digest.String(), "wrong", 1)} {
-		if _, err := programs.ControlPack(bad); err == nil || calls != 0 {
+		strings.Replace(request, "sample", "sample\",\"network\":\"other", 1), strings.Replace(request, digest.String(), "wrong", 1),
+		strings.Replace(request, "stop", "stop\",\"action\":\"stop", 1),
+		strings.Replace(request, "sample", "sample\",\"network\":\"", 1),
+		strings.Replace(request, "sample", "sample\",\"amount_nano_usd\":0,\"input\":\"sample", 1),
+		strings.Replace(request, "\"input\"", "\"Input\"", 1)} {
+		if _, err := programs.ControlPack(bad); err == nil || calls != 0 || reads != 0 {
 			t.Fatal("unreviewed action", err)
 		}
 	}
-	if _, err := programs.ControlPack(request); err != nil || calls != 1 {
+	if _, err := programs.ControlPack(request); err != nil || calls != 1 || reads != 1 {
 		t.Fatal(err, calls)
 	}
 }
