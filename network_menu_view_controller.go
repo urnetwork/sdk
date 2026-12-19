@@ -391,6 +391,15 @@ type NetworkMenuSnapshot struct {
 	Programs *NetworkMenuProgramList
 	// programs past the cap, not listed: "N more", which opens the app at T13
 	ProgramOverflowCount int
+	// The opening's Left open indicator. Only the ready state carries counts.
+	// A menu never receives a thread title, path or action digest.
+	ThreadsState    string
+	ThreadQuestions int
+	ThreadWork      int
+	ThreadProblems  int
+	ThreadAmber     bool
+	// Even an unchanged count can represent different work. Invalidate old clicks.
+	ThreadVersion int64
 	// the state's version: later for each change, its lists alone included
 	// (snapshot_versions.go)
 	Version int64
@@ -475,6 +484,25 @@ type networkMenuSections struct {
 	listeners     networkMenuListenersSource
 	programs      networkMenuProgramsSection
 	followStorage func(context.Context, func(networkMenuStorage))
+	followThreads func(context.Context, func(networkMenuThreads))
+}
+
+// The absence of an enrolled source leaves the section hidden. A failed
+// read clears stale counts without pretending the person finished everything.
+const (
+	NetworkMenuThreadsLoading     = "loading"
+	NetworkMenuThreadsReady       = "ready"
+	NetworkMenuThreadsUnavailable = "unavailable"
+)
+
+// The cursor stays inside the SDK. The menu receives only a local version.
+type networkMenuThreads struct {
+	state     string
+	questions int
+	work      int
+	problems  int
+	amber     bool
+	cursor    string
 }
 
 // Only display data crosses from storage. No pairing numbers or credentials.
@@ -522,6 +550,7 @@ type networkMenuSettings struct {
 	localState    *LocalState
 	openSections  func(context.Context) *networkMenuSections
 	followStorage func(context.Context, func(networkMenuStorage))
+	followThreads func(context.Context, func(networkMenuThreads))
 
 	// the clock and the wait: time.Now and time.After, replaced only by tests
 	now   func() time.Time
@@ -559,8 +588,10 @@ type networkMenuOpening struct {
 	now      func() time.Time
 
 	// These sections belong to this opening even if an old read finishes late.
-	sections networkMenuSections
-	storage  networkMenuStorage
+	sections      networkMenuSections
+	storage       networkMenuStorage
+	threads       networkMenuThreads
+	threadVersion int64
 
 	// The controller's stateLock guards List order and the opening's live asks.
 	listenersReadGeneration    uint64
@@ -701,6 +732,7 @@ func (self *NetworkMenuViewController) MenuOpened() {
 	}
 	self.startSections(opening, networkMenuSections{
 		listeners: self.listenersSource, programs: self.programs, followStorage: self.settings.followStorage,
+		followThreads: self.settings.followThreads,
 	})
 }
 
@@ -713,6 +745,12 @@ func (self *NetworkMenuViewController) startSections(opening *networkMenuOpening
 		return
 	}
 	opening.sections = sections
+	if sections.followThreads != nil {
+		opening.threads.state = NetworkMenuThreadsLoading
+		if self.settings.openSections == nil {
+			self.changedWithLock()
+		}
+	}
 	if self.settings.openSections != nil {
 		if sections.listeners != nil {
 			self.listenersState = NetworkMenuListenersLoading
@@ -725,6 +763,19 @@ func (self *NetworkMenuViewController) startSections(opening *networkMenuOpening
 	}
 	if sections.programs != nil {
 		sections.programs.opened(opening, self.programsChanged)
+	}
+	if sections.followThreads != nil {
+		go connect.HandleError(func() {
+			sections.followThreads(opening.ctx, func(update networkMenuThreads) {
+				self.stateLock.Lock()
+				defer self.stateLock.Unlock()
+				if opening.active() && update != opening.threads {
+					opening.threads = update
+					self.changedWithLock()
+					opening.threadVersion = int64(self.stateVersion)
+				}
+			})
+		})
 	}
 	if sections.followStorage != nil {
 		go connect.HandleError(func() {
@@ -775,7 +826,7 @@ func (self *NetworkMenuViewController) closeOpening(expected *networkMenuOpening
 		self.listenerGroups = nil
 		self.listenerOverflowCount = 0
 	}
-	if self.settings.openSections != nil || opening.sections.followStorage != nil {
+	if self.settings.openSections != nil || opening.sections.followStorage != nil || opening.sections.followThreads != nil {
 		self.changedWithLock()
 	}
 }
@@ -815,9 +866,15 @@ func (self *NetworkMenuViewController) snapshotWithLock() *NetworkMenuSnapshot {
 		thisDevice = copyDevice(self.thisDevice)
 	}
 	var storage networkMenuStorage
+	var threads networkMenuThreads
+	var threadVersion int64
 	programSection := self.programs
 	if opening := self.open.Value(); opening != nil {
 		storage = opening.storage
+		if opening.active() {
+			threads = opening.threads
+			threadVersion = opening.threadVersion
+		}
 		if self.settings.openSections != nil {
 			programSection = opening.sections.programs
 		}
@@ -874,7 +931,10 @@ func (self *NetworkMenuViewController) snapshotWithLock() *NetworkMenuSnapshot {
 		ProgramsState:         programsState,
 		Programs:              programs,
 		ProgramOverflowCount:  programOverflowCount,
-		Version:               int64(self.stateVersion),
+		ThreadsState:          threads.state, ThreadVersion: threadVersion,
+		ThreadQuestions: threads.questions, ThreadWork: threads.work,
+		ThreadProblems: threads.problems, ThreadAmber: threads.amber,
+		Version: int64(self.stateVersion),
 	}
 }
 

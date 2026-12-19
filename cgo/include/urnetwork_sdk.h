@@ -704,6 +704,9 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_NETWORK_MENU_PROGRAM_GROUP_OFFLINE "offline"
 #define URNET_NETWORK_MENU_PROGRAM_GROUP_WAITING "waiting"
 #define URNET_NETWORK_MENU_PROGRAM_GROUP_WORKING "working"
+#define URNET_NETWORK_MENU_THREADS_LOADING "loading"
+#define URNET_NETWORK_MENU_THREADS_READY "ready"
+#define URNET_NETWORK_MENU_THREADS_UNAVAILABLE "unavailable"
 #define URNET_NETWORK_NAME_CHECK_STATE_AVAILABLE "available"
 #define URNET_NETWORK_NAME_CHECK_STATE_CHECKING "checking"
 #define URNET_NETWORK_NAME_CHECK_STATE_EMPTY "empty"
@@ -7825,6 +7828,12 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   ProgramsState: string
  *   Programs: NetworkMenuProgramList | null
  *   ProgramOverflowCount: number
+ *   ThreadsState: string
+ *   ThreadQuestions: number
+ *   ThreadWork: number
+ *   ThreadProblems: number
+ *   ThreadAmber: boolean
+ *   ThreadVersion: number
  *   Version: number
  */
 

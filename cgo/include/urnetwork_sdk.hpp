@@ -745,6 +745,9 @@ inline constexpr const char* NetworkMenuProgramsLoading = "loading";
 inline constexpr const char* NetworkMenuProgramsShown = "shown";
 inline constexpr const char* NetworkMenuProgramsSignedOut = "signed_out";
 inline constexpr const char* NetworkMenuProgramsUnavailable = "unavailable";
+inline constexpr const char* NetworkMenuThreadsLoading = "loading";
+inline constexpr const char* NetworkMenuThreadsReady = "ready";
+inline constexpr const char* NetworkMenuThreadsUnavailable = "unavailable";
 inline constexpr const char* NetworkNameCheckStateAvailable = "available";
 inline constexpr const char* NetworkNameCheckStateChecking = "checking";
 inline constexpr const char* NetworkNameCheckStateEmpty = "empty";
@@ -5181,6 +5184,12 @@ struct NetworkMenuSnapshot {
 	std::string ProgramsState{};
 	std::optional<NetworkMenuProgramList> Programs;
 	int64_t ProgramOverflowCount{};
+	std::string ThreadsState{};
+	int64_t ThreadQuestions{};
+	int64_t ThreadWork{};
+	int64_t ThreadProblems{};
+	bool ThreadAmber{};
+	int64_t ThreadVersion{};
 	int64_t Version{};
 };
 
@@ -22270,6 +22279,12 @@ inline void to_json(nlohmann::json& j, const NetworkMenuSnapshot& v) {
 		j["Programs"] = *v.Programs;
 	}
 	j["ProgramOverflowCount"] = v.ProgramOverflowCount;
+	j["ThreadsState"] = v.ThreadsState;
+	j["ThreadQuestions"] = v.ThreadQuestions;
+	j["ThreadWork"] = v.ThreadWork;
+	j["ThreadProblems"] = v.ThreadProblems;
+	j["ThreadAmber"] = v.ThreadAmber;
+	j["ThreadVersion"] = v.ThreadVersion;
 	j["Version"] = v.Version;
 }
 inline void from_json(const nlohmann::json& j, NetworkMenuSnapshot& v) {
@@ -22337,6 +22352,24 @@ inline void from_json(const nlohmann::json& j, NetworkMenuSnapshot& v) {
 	}
 	if (auto it = j.find("ProgramOverflowCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ProgramOverflowCount);
+	}
+	if (auto it = j.find("ThreadsState"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ThreadsState);
+	}
+	if (auto it = j.find("ThreadQuestions"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ThreadQuestions);
+	}
+	if (auto it = j.find("ThreadWork"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ThreadWork);
+	}
+	if (auto it = j.find("ThreadProblems"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ThreadProblems);
+	}
+	if (auto it = j.find("ThreadAmber"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ThreadAmber);
+	}
+	if (auto it = j.find("ThreadVersion"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ThreadVersion);
 	}
 	if (auto it = j.find("Version"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Version);

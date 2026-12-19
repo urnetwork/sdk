@@ -581,6 +581,7 @@ func (self *Api) OpenNetworkMenuViewControllerWithSidecar(sidecarInstance *Sidec
 	sections := networkMenuSectionsOf(sidecarInstance)
 	settings := defaultNetworkMenuSettings()
 	settings.followStorage = sections.followStorage
+	settings.followThreads = sections.followThreads
 	return newNetworkMenuViewController(self.ctx, self, sections.listeners, sections.programs, settings)
 }
 
