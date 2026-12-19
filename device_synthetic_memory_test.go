@@ -639,11 +639,25 @@ func (self *syntheticMemoryEnvironment) assertTraffic(t *testing.T) {
 	}
 	// Native input may also refuse a not-yet-ready route or queue. Count that
 	// actual admission outcome separately from policy and duplicate prevention.
-	clientStats := self.remote.GetPacketStats()
+	// The accounting uses the device's own count. The remote answers what its
+	// reads learned, and while the stats change it reads them at most once per
+	// GetterReadChangedInterval (device_remote_getter_read.go), so its answer
+	// may not yet hold the last packets the bridge refused.
 	rejected := self.bridge.droppedPacketCount.Load()
 	blocked := int64(0)
-	if clientStats != nil {
-		blocked = clientStats.BlockEgressPacketCount
+	if deviceStats := self.device.GetPacketStats(); deviceStats != nil {
+		blocked = deviceStats.BlockEgressPacketCount
+	}
+	// the remote's answer catches up with the device's count
+	if !testing_waitFor(10*time.Second, func() bool {
+		remoteStats := self.remote.GetPacketStats()
+		return remoteStats != nil && blocked <= remoteStats.BlockEgressPacketCount
+	}) {
+		remoteBlocked := int64(-1)
+		if remoteStats := self.remote.GetPacketStats(); remoteStats != nil {
+			remoteBlocked = remoteStats.BlockEgressPacketCount
+		}
+		t.Errorf("the remote's blocked packet count %d did not reach the device's %d", remoteBlocked, blocked)
 	}
 	multi, ok := self.device.sendRoute.Load().remoteUserNatClient.(*connect.RemoteUserNatMultiClient)
 	if !ok {
@@ -691,7 +705,7 @@ func (self *syntheticMemoryEnvironment) assertTraffic(t *testing.T) {
 		t.Error("DeviceLocal provider window created no synthetic client")
 	}
 
-	stats := clientStats
+	stats := self.remote.GetPacketStats()
 	if stats == nil || stats.RemoteEgressPacketCount == 0 || stats.RemoteIngressPacketCount == 0 {
 		t.Errorf("DeviceRemote client traffic counters do not show bidirectional traffic: %+v", stats)
 	}
