@@ -18,13 +18,19 @@ import (
 
 // The fields the enrolled frame may supply in addition to id and op.
 var pageViewFields = map[string][]string{
-	"app_storage":  nil,
-	"app_sessions": {"query"},
-	"app_inboxes":  nil,
-	"app_messages": {"folder", "address", "category", "cursor"},
-	"app_search":   {"query"},
-	"app_read":     {"message"},
-	"app_compose":  {"from", "to", "subject", "text", "confirmed"},
+	"app_runs_offers": nil,
+	"app_runs_list":   nil,
+	"app_runs_start":  {"view_id", "offer", "text", "when_busy", "disclosure", "version", "confirmed"},
+	"app_runs_steer":  {"view_id", "run", "text", "when_busy", "confirmed"},
+	"app_runs_stop":   {"view_id", "run", "confirmed"},
+	"app_runs_answer": {"view_id", "run", "prompt", "decision", "confirmed"},
+	"app_storage":     nil,
+	"app_sessions":    {"query"},
+	"app_inboxes":     nil,
+	"app_messages":    {"folder", "address", "category", "cursor"},
+	"app_search":      {"query"},
+	"app_read":        {"message"},
+	"app_compose":     {"from", "to", "subject", "text", "confirmed"},
 }
 
 // A refusal tells the frame nothing about a missing component or a changed member.
@@ -54,6 +60,7 @@ type pageViewMail interface {
 
 // Each operation borrows live state for one request.
 type pageViews struct {
+	runs     *pageAttachedRuns
 	member   func(write bool) (sidecar.Id, error)
 	storage  func() *sidecar.SidecarStorageState
 	mail     func() (pageViewMail, error)
@@ -62,10 +69,11 @@ type pageViews struct {
 
 // Open only on a member device and check the admitted member again on use.
 func startPageViews(network *pageNetwork) (pageComponent, error) {
-	if network == nil || network.local == nil || network.ephemeral || !network.memberDevice {
+	if network == nil || network.ctx == nil || network.local == nil || network.ephemeral || !network.memberDevice {
 		return nil, errPageView
 	}
 	return &pageViews{
+		runs: newPageAttachedRuns(network),
 		member: func(write bool) (sidecar.Id, error) {
 			if err := network.Ready(network.ctx); err != nil {
 				return sidecar.Id{}, err
@@ -158,7 +166,11 @@ func decodePageSessions(raw string) (*pageSessionList, error) {
 }
 
 // The network owns the underlying components and closes them once.
-func (self *pageViews) Close() {}
+func (self *pageViews) Close() {
+	if self.runs != nil {
+		self.runs.close()
+	}
+}
 
 // A successful view or a short refusal under the original request id.
 type pageViewReply struct {
@@ -174,13 +186,19 @@ func (self *pageViews) HandleJson(ctx context.Context, raw []byte) []byte {
 	reply := &pageViewReply{Id: args["id"], Code: "invalid_request"}
 	if valid {
 		reply.Code = "unavailable"
-		write := args["op"] == "app_compose"
+		attached := strings.HasPrefix(args["op"], "app_runs_")
+		write := args["op"] == "app_compose" || attached
 		member, err := self.member(write)
+		if attached && self.runs != nil && (err != nil || member == (sidecar.Id{})) {
+			self.runs.close()
+		}
 		if err == nil && member != (sidecar.Id{}) && ctx.Err() == nil {
 			view, err := self.view(ctx, member, args)
 			if err == nil && ctx.Err() == nil {
-				if current, err := self.member(write); err == nil && current == member {
+				if current, err := self.member(write); err == nil && current == member && (!attached || self.runs.admitted(member)) {
 					reply.Ok, reply.Code, reply.View = true, "", view
+				} else if attached {
+					self.runs.close()
 				}
 			}
 		}
@@ -247,6 +265,12 @@ func parsePageView(raw []byte) (map[string]string, bool) {
 
 // Dispatch an admitted request without passing component errors to the caller.
 func (self *pageViews) view(ctx context.Context, member sidecar.Id, args map[string]string) (any, error) {
+	if strings.HasPrefix(args["op"], "app_runs_") {
+		if self.runs == nil {
+			return nil, errPageView
+		}
+		return self.runs.view(ctx, member, args)
+	}
 	switch args["op"] {
 	case "app_storage":
 		status := self.storage()
