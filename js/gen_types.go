@@ -123,6 +123,14 @@ func generateTypes() ([]byte, error) {
 		sdk.OnboardingClickArgs{},
 		sdk.OnboardingClickResult{},
 		sdk.OnboardingFeedbackTokenResult{},
+		// the beta's early access (early_access.go): the plan field's entry, the
+		// snapshot, and the request and leave calls
+		sdk.EarlyAccessProgram{},
+		sdk.EarlyAccessLinks{},
+		sdk.EarlyAccessSnapshot{},
+		sdk.EarlyAccessArgs{},
+		sdk.EarlyAccessResult{},
+		sdk.EarlyAccessError{},
 		sdk.PriceEquivalent{},
 		sdk.NetworkCreateResultError{},
 		sdk.NetworkCreateResultVerification{},
@@ -421,6 +429,9 @@ func goTypeToTypeScript(t reflect.Type) string {
 		case "sdk.ExperimentAssignmentList":
 			// custom json: an object keyed by surface
 			return "Record<string, ExperimentAssignment>"
+		case "sdk.EarlyAccessProgramList":
+			// custom json: an object keyed by program
+			return "Record<string, EarlyAccessProgram>"
 		case "sdk.PointsLeaderboardMe":
 			// custom json: the row's fields with points_leaderboard_public and
 			// ranked beside them

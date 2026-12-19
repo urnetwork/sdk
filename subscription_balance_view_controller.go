@@ -248,7 +248,8 @@ type SubscriptionBalanceViewController struct {
 	// store's; "" lets the server resolve the tier
 	storefrontCountry string
 	// the last successful fetch, whole (price tier, offer, experiments)
-	lastResult *SubscriptionBalanceResult
+	lastResult          *SubscriptionBalanceResult
+	earlyAccessVersions snapshotVersions
 	// the last failed fetch's error, "" once a fetch succeeds
 	lastFetchError string
 
