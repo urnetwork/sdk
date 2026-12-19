@@ -5,7 +5,6 @@ package sdk
 
 import (
 	"encoding/json"
-	"slices"
 	"strings"
 
 	"github.com/urnetwork/sidecar"
@@ -84,7 +83,8 @@ func (self *SidecarCompute) tiers() (string, *sidecar.ComputeTiers, error) {
 	if err := json.Unmarshal([]byte(word), plans); err != nil {
 		return "", nil, err
 	}
-	return word, plans, nil
+	display, err := sidecarComputeJson(plans, nil)
+	return display, plans, err
 }
 
 // The display and confirmation use the same local network. A logout or
@@ -156,7 +156,8 @@ func (self *SidecarCompute) BuyCredits(usd int64, method string) (string, error)
 			return sidecarComputeJson(&sidecar.ComputeCheckout{Url: url}, err)
 		}
 		asset := strings.TrimPrefix(method, "crypto:")
-		if !slices.Contains(sidecar.ComputeInvoiceAssets(), asset) {
+		quantity, err := sidecar.ComputeInvoiceQuantity(sidecar.DefaultComputeClientSettings(), usd, asset)
+		if err != nil {
 			return "", errSidecarComputeRequest
 		}
 		client, remote, err := self.backend()
@@ -164,9 +165,13 @@ func (self *SidecarCompute) BuyCredits(usd int64, method string) (string, error)
 			return "", err
 		}
 		if remote != nil {
-			return self.remoteJson(remote, sidecarControlMethodComputeInvoice, &sidecarControlComputeInvoice{
+			var raw json.RawMessage
+			if err := remote.call(self.ctx(), sidecarControlMethodComputeInvoice, &sidecarControlComputeInvoice{
 				Network: sidecarSupportNetwork(remote), Asset: asset, Usd: usd,
-			}, false)
+			}, false, &raw); err != nil {
+				return "", err
+			}
+			return sidecarComputeJson(sidecar.ReadComputeInvoice(raw, asset, quantity))
 		}
 		return sidecarComputeJson(client.Invoice(self.ctx(), usd, asset))
 	})
@@ -180,7 +185,18 @@ func (self *SidecarCompute) Paygo() (string, error) {
 			return "", err
 		}
 		if remote != nil {
-			return self.remoteJson(remote, sidecarControlMethodComputePaygo, &sidecarControlComputeParams{Network: sidecarSupportNetwork(remote)}, false)
+			word, err := self.remoteJson(remote, sidecarControlMethodComputePaygo, &sidecarControlComputeParams{Network: sidecarSupportNetwork(remote)}, false)
+			if err != nil {
+				return "", err
+			}
+			if refusal := sidecarComputeRemoteRefusal(word); refusal != nil {
+				return sidecarComputeJson(&sidecarComputeRefusalReply{Refusal: refusal}, nil)
+			}
+			var meter sidecar.ComputePaygo
+			if json.Unmarshal([]byte(word), &meter) != nil || !meter.Valid() {
+				return "", errSidecarComputeRequest
+			}
+			return sidecarComputeJson(&meter, nil)
 		}
 		return sidecarComputeJson(client.Paygo(self.ctx()))
 	})
@@ -205,6 +221,13 @@ func (self *SidecarCompute) Reserve(enclave string, on bool) (string, error) {
 			answer, err = self.remoteJson(remote, sidecarControlMethodComputeReserve, &sidecarControlComputeReserve{
 				Network: sidecarSupportNetwork(remote), EnclaveId: id, On: on,
 			}, true)
+			if err != nil {
+				return "", err
+			}
+			if refusal := sidecarComputeRemoteRefusal(answer); refusal != nil {
+				return sidecarComputeJson(&sidecarComputeRefusalReply{Refusal: refusal}, nil)
+			}
+			answer, err = sidecarComputeJson(sidecar.ReadComputeReserve([]byte(answer), id, on))
 		} else {
 			answer, err = sidecarComputeJson(client.Reserve(self.ctx(), id, on))
 		}
