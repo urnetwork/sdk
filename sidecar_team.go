@@ -98,6 +98,11 @@ type sidecarTeamSettings struct {
 	AdminEventPageCount int
 	// An approved DNS host display name, in bytes.
 	MailDnsProviderNameMaxBytes int
+	// Five minutes to read the CAA disclosure. Nonpositive disables new approvals.
+	MailPolicyReviewLifetime time.Duration
+	// DNS presentation limits without the final dot. Nonpositive rejects every name.
+	MailPolicyNameMaxBytes  int
+	MailPolicyLabelMaxBytes int
 }
 
 // The defaults, a fresh value each call.
@@ -112,6 +117,9 @@ func defaultSidecarTeamSettings() *sidecarTeamSettings {
 		UsageDayCount:               1,
 		AdminEventPageCount:         100,
 		MailDnsProviderNameMaxBytes: 80,
+		MailPolicyReviewLifetime:    5 * time.Minute,
+		MailPolicyNameMaxBytes:      253,
+		MailPolicyLabelMaxBytes:     63,
 	}
 }
 
@@ -180,8 +188,11 @@ type SidecarTeam struct {
 	stateLock sync.Mutex
 	api       *Api
 	// moves at every SetApi that changes the Api and at close, so a read opened on an earlier Api never publishes
-	apiEpoch  uint64
-	listeners map[*sidecarTeamListen]bool
+	apiEpoch uint64
+	// Each new review or decision invalidates any older disclosure on this Team handle.
+	mailPolicyEpoch  uint64
+	mailPolicyReview *sidecarTeamMailPolicyReview
+	listeners        map[*sidecarTeamListen]bool
 	// the JSON of the state last read, and the hash of that JSON without its read time
 	stateJson   string
 	stateSha256 [sha256.Size]byte
@@ -508,6 +519,8 @@ func (self *SidecarTeam) SetApi(api *Api) {
 
 // Forgets the team's settings the state holds, keeping the rest, once the Api they were read with is let go.
 func (self *SidecarTeam) dropSettingsWithLock() {
+	self.mailPolicyEpoch++
+	self.mailPolicyReview = nil
 	if self.stateCurrent != nil {
 		self.stateJson, self.stateSha256 = self.stateStaleJson, self.stateStaleSha256
 		self.stateCurrent, self.stateStaleJson = nil, ""

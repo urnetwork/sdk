@@ -358,6 +358,13 @@ func (self *sidecarTeamRead) cachedCheck() func() bool {
 		// A remote identity revision alone does not attest the signed head.
 		return func() bool { return false }
 	}
+	check := self.detachedScope()
+	return func() bool { return check.refusal(check.team.ctx, nil) == nil }
+}
+
+// Retain only the credential digest, signed scope and publication generations.
+// A daemon-backed caller must also re-read its signed pin outside SDK locks.
+func (self *sidecarTeamRead) detachedScope() *sidecarTeamMemberRead {
 	check := *self.sidecarTeamMemberRead
 	target := check.session.target
 	digest := sha256.Sum256([]byte(target.byJwt))
@@ -365,7 +372,7 @@ func (self *sidecarTeamRead) cachedCheck() func() bool {
 	check.cachedDigest = &digest
 	check.session = &apiTeamMemberSession{api: check.session.api, target: target}
 	check.credential, check.clientStrategy = nil, nil
-	return func() bool { return check.refusal(check.team.ctx, nil) == nil }
+	return &check
 }
 
 // Only fields named by the server's GetNetworkTeamSettingsResult. Required
