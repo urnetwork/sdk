@@ -1,5 +1,6 @@
 //go:build !js && !ios && !android && !sdk_mobile_bind && !sidecar_http && !ios_extension
 
+// Verify the SDK sends only validated schedule drafts and their exact daemon review IDs.
 package sdk
 
 import (
