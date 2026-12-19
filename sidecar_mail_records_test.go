@@ -134,6 +134,7 @@ func (self *testMailRecordsBackend) networkMail(ctx context.Context, enable bool
 	return "off", nil
 }
 
+// Changing the network mail service must leave the local receiver setting alone.
 func TestMailRecordsNetworkMailIsSeparateFromReceiving(t *testing.T) {
 	if sidecarNetworkMailState(false, false) != "unknown" || sidecarNetworkMailState(false, true) != "off" ||
 		sidecarNetworkMailState(true, false) != "on" {
