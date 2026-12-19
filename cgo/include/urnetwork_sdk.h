@@ -2583,6 +2583,8 @@ void urnet_device_set_provide_mode(uint64_t self, int64_t provide_mode);
 void urnet_device_set_provide_network_mode(uint64_t self, const char* mode);
 void urnet_device_set_provide_paused(uint64_t self, bool provide_paused);
 void urnet_device_set_provide_share_limits(uint64_t self, const char* limits_json);
+void urnet_device_set_provide_share_max_bytes_per_second(uint64_t self, int64_t max_bytes_per_second);
+void urnet_device_set_provide_share_monthly_byte_count(uint64_t self, int64_t monthly_byte_count);
 void urnet_device_set_provider_transport_settings(uint64_t self, const char* transport_settings_json);
 void urnet_device_set_route_local(uint64_t self, bool route_local);
 void urnet_device_set_transport_settings(uint64_t self, const char* transport_settings_json);
@@ -3819,6 +3821,7 @@ char* urnet_delete_account_error_kind_for(const char* call_error, bool has_resul
 char* urnet_describe_dns_lookup(const char* dns_lookup_json);
 char* urnet_describe_dns_resolver_settings(const char* settings_json, const char* exit_country_code);
 char* urnet_describe_dns_resolver_status(const char* settings_json, const char* status_json);
+bool urnet_device_clock_wrong_on_stall(const char* previous_stall_reason, const char* stall_reason);
 char* urnet_dns_resolver_settings_as_custom(const char* base_json);
 bool urnet_dns_resolver_settings_has_resolver(const char* settings_json);
 char* urnet_dns_resolver_settings_with_fallback(const char* base_json, bool enable_fallback);
@@ -3874,6 +3877,7 @@ int64_t urnet_get_log_verbosity(void);
 char* urnet_get_memory_stats(void);
 char* urnet_get_recommended_dns_resolver_settings(const char* country_code);
 char* urnet_get_regional_dns_servers(void);
+char* urnet_get_runtime_memory_stats(void);
 int64_t urnet_get_total_runtime_byte_count(void);
 char* urnet_get_tunnel_capture_routes_ipv4(void);
 char* urnet_get_tunnel_capture_routes_ipv6(void);
@@ -7923,6 +7927,16 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   Pin: boolean
  */
 
+/* RuntimeMemoryStats (json):
+ *   TotalRuntimeByteCount: number
+ *   HeapLiveByteCount: number
+ *   StackInuseByteCount: number
+ *   GcScanStackByteCount: number
+ *   GoroutineCount: number
+ *   StackStartingByteCount: number
+ *   MemoryLimitByteCount: number
+ */
+
 /* SetEmojiTagArgs (json):
  *   emoji_tag: string
  */
@@ -9348,6 +9362,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   LimitedWindowSize: number
  *   StallReason: string
  *   Failed: boolean
+ *   DeviceClockWrong: boolean
+ *   DeviceClockSkewMillis: number
  */
 
 /* XSignInResult (json):

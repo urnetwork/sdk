@@ -43,7 +43,16 @@ check_lag:
 	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
 	go run gen_lag.go -check;
 
-check_generated: check_openapi check_types check_lag
+# Generate the vectors that hold src/lag's own crypto to Go's
+generate_crypto_parity:
+	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
+	go run gen_crypto_parity.go;
+
+check_crypto_parity:
+	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
+	go run gen_crypto_parity.go -check;
+
+check_generated: check_openapi check_types check_lag check_crypto_parity
 
 # Build the WASM binary and the Go JS runtime support file.
 #
@@ -116,7 +125,7 @@ build_checked: check_generated
 	npm ci && \
 	npm run build;
 
-.PHONY: package check-package smoke publish generate_types generate_openapi check_openapi check_types generate_lag check_lag check_generated build_checked
+.PHONY: package check-package smoke publish generate_types generate_openapi check_openapi check_types generate_lag check_lag generate_crypto_parity check_crypto_parity check_generated build_checked
 package: build
 	go -C ../packaging run . npm package
 check-package:

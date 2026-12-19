@@ -1005,6 +1005,8 @@ public interface Raw extends Library {
   void urnet_device_set_provide_network_mode(long a0, String a1);
   void urnet_device_set_provide_paused(long a0, byte a1);
   void urnet_device_set_provide_share_limits(long a0, String a1);
+  void urnet_device_set_provide_share_max_bytes_per_second(long a0, long a1);
+  void urnet_device_set_provide_share_monthly_byte_count(long a0, long a1);
   void urnet_device_set_provider_transport_settings(long a0, String a1);
   void urnet_device_set_route_local(long a0, byte a1);
   void urnet_device_set_transport_settings(long a0, String a1);
@@ -2050,6 +2052,7 @@ public interface Raw extends Library {
   Pointer urnet_describe_dns_lookup(String a0);
   Pointer urnet_describe_dns_resolver_settings(String a0, String a1);
   Pointer urnet_describe_dns_resolver_status(String a0, String a1);
+  byte urnet_device_clock_wrong_on_stall(String a0, String a1);
   Pointer urnet_dns_resolver_settings_as_custom(String a0);
   byte urnet_dns_resolver_settings_has_resolver(String a0);
   Pointer urnet_dns_resolver_settings_with_fallback(String a0, byte a1);
@@ -2105,6 +2108,7 @@ public interface Raw extends Library {
   Pointer urnet_get_memory_stats();
   Pointer urnet_get_recommended_dns_resolver_settings(String a0);
   Pointer urnet_get_regional_dns_servers();
+  Pointer urnet_get_runtime_memory_stats();
   long urnet_get_total_runtime_byte_count();
   Pointer urnet_get_tunnel_capture_routes_ipv4();
   Pointer urnet_get_tunnel_capture_routes_ipv6();

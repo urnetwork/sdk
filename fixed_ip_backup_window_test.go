@@ -51,6 +51,9 @@ type testingFixedIpRoutes struct {
 // Safe for concurrent use.
 type testingFixedIpNetwork struct {
 	ctx context.Context
+	// how long the platform takes to answer discovery and a provider by name,
+	// set before the connection
+	answerDelay time.Duration
 
 	stateLock         sync.Mutex
 	clientIdProviders map[connect.Id]*testingFixedIpProvider
@@ -208,6 +211,7 @@ func (self *testingFixedIpNetwork) answerableWithLock(clientId connect.Id, exclu
 
 // Implements connect.MultiClientGenerator: discovery of the destination.
 func (self *testingFixedIpNetwork) NextDestinations(count int, excludeDestinations []connect.MultiHopId, rankMode string) (map[connect.MultiHopId]connect.DestinationStats, error) {
+	time.Sleep(self.answerDelay)
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	destinations := map[connect.MultiHopId]connect.DestinationStats{}
@@ -222,6 +226,7 @@ func (self *testingFixedIpNetwork) NextDestinations(count int, excludeDestinatio
 // Implements connect.MultiClientGeneratorWithClientId: a provider by name,
 // answered while it is listed and not excluded.
 func (self *testingFixedIpNetwork) NextDestinationsForClientId(clientId connect.Id, excludeDestinations []connect.MultiHopId, rankMode string) (map[connect.MultiHopId]connect.DestinationStats, error) {
+	time.Sleep(self.answerDelay)
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.namedClientIds = append(self.namedClientIds, clientId)
@@ -348,16 +353,27 @@ func testingWireFixedIpProvider(ctx context.Context, client *connect.Client, pro
 	}
 }
 
-// Hears each window status change, coalesced.
+// Hears each change of what waitConnected reads, coalesced: the window's
+// status and its connected providers. The status counts the providers and does
+// not name them, so an exit replaced by another before the device reads its
+// window again changes no status, only the providers.
 type testingFixedIpWindowListener struct {
 	changed chan struct{}
 }
 
-func (self *testingFixedIpWindowListener) WindowStatusChanged(windowStatus *WindowStatus) {
+func (self *testingFixedIpWindowListener) notify() {
 	select {
 	case self.changed <- struct{}{}:
 	default:
 	}
+}
+
+func (self *testingFixedIpWindowListener) WindowStatusChanged(windowStatus *WindowStatus) {
+	self.notify()
+}
+
+func (self *testingFixedIpWindowListener) ConnectedProviderLocationsChanged() {
+	self.notify()
 }
 
 // A connected device on the network, with the user's settings in a local
@@ -406,8 +422,10 @@ func newTestingFixedIpDevice(t *testing.T, network *testingFixedIpNetwork) *test
 	listener := &testingFixedIpWindowListener{
 		changed: make(chan struct{}, 1),
 	}
-	sub := device.AddWindowStatusChangeListener(listener)
-	t.Cleanup(sub.Close)
+	statusSub := device.AddWindowStatusChangeListener(listener)
+	t.Cleanup(statusSub.Close)
+	locationsSub := device.AddConnectedProviderLocationChangeListener(listener)
+	t.Cleanup(locationsSub.Close)
 	return &testingFixedIpDevice{
 		network:    network,
 		localState: localState,

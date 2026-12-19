@@ -1708,6 +1708,10 @@ def bind(lib):
     lib.urnet_device_set_provide_paused.restype = None
     lib.urnet_device_set_provide_share_limits.argtypes = [c_uint64, c_char_p]
     lib.urnet_device_set_provide_share_limits.restype = None
+    lib.urnet_device_set_provide_share_max_bytes_per_second.argtypes = [c_uint64, c_int64]
+    lib.urnet_device_set_provide_share_max_bytes_per_second.restype = None
+    lib.urnet_device_set_provide_share_monthly_byte_count.argtypes = [c_uint64, c_int64]
+    lib.urnet_device_set_provide_share_monthly_byte_count.restype = None
     lib.urnet_device_set_provider_transport_settings.argtypes = [c_uint64, c_char_p]
     lib.urnet_device_set_provider_transport_settings.restype = None
     lib.urnet_device_set_route_local.argtypes = [c_uint64, c_bool]
@@ -3798,6 +3802,8 @@ def bind(lib):
     lib.urnet_describe_dns_resolver_settings.restype = c_void_p
     lib.urnet_describe_dns_resolver_status.argtypes = [c_char_p, c_char_p]
     lib.urnet_describe_dns_resolver_status.restype = c_void_p
+    lib.urnet_device_clock_wrong_on_stall.argtypes = [c_char_p, c_char_p]
+    lib.urnet_device_clock_wrong_on_stall.restype = c_bool
     lib.urnet_dns_resolver_settings_as_custom.argtypes = [c_char_p]
     lib.urnet_dns_resolver_settings_as_custom.restype = c_void_p
     lib.urnet_dns_resolver_settings_has_resolver.argtypes = [c_char_p]
@@ -3908,6 +3914,8 @@ def bind(lib):
     lib.urnet_get_recommended_dns_resolver_settings.restype = c_void_p
     lib.urnet_get_regional_dns_servers.argtypes = []
     lib.urnet_get_regional_dns_servers.restype = c_void_p
+    lib.urnet_get_runtime_memory_stats.argtypes = []
+    lib.urnet_get_runtime_memory_stats.restype = c_void_p
     lib.urnet_get_total_runtime_byte_count.argtypes = []
     lib.urnet_get_total_runtime_byte_count.restype = c_int64
     lib.urnet_get_tunnel_capture_routes_ipv4.argtypes = []

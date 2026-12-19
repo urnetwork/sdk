@@ -1004,6 +1004,8 @@ module URnetwork
       attach_function :urnet_device_set_provide_network_mode, [:uint64, :string], :void, blocking: true
       attach_function :urnet_device_set_provide_paused, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_device_set_provide_share_limits, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_device_set_provide_share_max_bytes_per_second, [:uint64, :int64], :void, blocking: true
+      attach_function :urnet_device_set_provide_share_monthly_byte_count, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_device_set_provider_transport_settings, [:uint64, :string], :void, blocking: true
       attach_function :urnet_device_set_route_local, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_device_set_transport_settings, [:uint64, :string], :void, blocking: true
@@ -2049,6 +2051,7 @@ module URnetwork
       attach_function :urnet_describe_dns_lookup, [:string], :pointer, blocking: true
       attach_function :urnet_describe_dns_resolver_settings, [:string, :string], :pointer, blocking: true
       attach_function :urnet_describe_dns_resolver_status, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_device_clock_wrong_on_stall, [:string, :string], :bool, blocking: true
       attach_function :urnet_dns_resolver_settings_as_custom, [:string], :pointer, blocking: true
       attach_function :urnet_dns_resolver_settings_has_resolver, [:string], :bool, blocking: true
       attach_function :urnet_dns_resolver_settings_with_fallback, [:string, :bool], :pointer, blocking: true
@@ -2104,6 +2107,7 @@ module URnetwork
       attach_function :urnet_get_memory_stats, [], :pointer, blocking: true
       attach_function :urnet_get_recommended_dns_resolver_settings, [:string], :pointer, blocking: true
       attach_function :urnet_get_regional_dns_servers, [], :pointer, blocking: true
+      attach_function :urnet_get_runtime_memory_stats, [], :pointer, blocking: true
       attach_function :urnet_get_total_runtime_byte_count, [], :int64, blocking: true
       attach_function :urnet_get_tunnel_capture_routes_ipv4, [], :pointer, blocking: true
       attach_function :urnet_get_tunnel_capture_routes_ipv6, [], :pointer, blocking: true

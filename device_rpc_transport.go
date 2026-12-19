@@ -539,6 +539,16 @@ type deviceRpcMuxConn struct {
 	readOff int    // next unread index into readMsg (starts at 1, past the tag)
 }
 
+// A connection that knows when its peer was last heard: a mux's stream.
+type deviceRpcHeardConn interface {
+	heardTime() time.Time
+}
+
+// When the peer was last heard, on any stream of the connection.
+func (self *deviceRpcMuxConn) heardTime() time.Time {
+	return self.mux.heardTime()
+}
+
 func newDeviceRpcMuxConn(mux *deviceRpcMux, tag uint8, settings *deviceRpcSettings) *deviceRpcMuxConn {
 	return &deviceRpcMuxConn{
 		mux:     mux,

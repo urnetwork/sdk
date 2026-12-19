@@ -10,6 +10,7 @@ import (
 	// "fmt"
 	"math"
 	mathrand "math/rand/v2"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -1022,6 +1023,8 @@ type ConnectGrid struct {
 
 	windowTargetSize  int
 	windowCurrentSize int
+	// the status the last window event computed, for the log
+	loggedConnectionStatus ConnectionStatus
 
 	windowSub func()
 	// the monitor this grid listens to; the run loop periodically reconciles
@@ -1102,14 +1105,17 @@ func (self *ConnectGrid) GetProviderGridPointByClientId(clientId *Id) *ProviderG
 	return &copyPoint
 }
 
+// The points are a set, listed in client id order, so the same points always
+// list the same: an app that compares two readings, or draws the points in the
+// order listed, sees only what changed.
 func (self *ConnectGrid) GetProviderGridPointList() *ProviderGridPointList {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
 	providerGridPointList := NewProviderGridPointList()
-	for _, providerGridPoint := range self.providerGridPoints {
+	for _, clientId := range slices.SortedFunc(maps.Keys(self.providerGridPoints), connect.Id.Cmp) {
 		// make a copy
-		copyProviderGridPoint := *providerGridPoint
+		copyProviderGridPoint := *self.providerGridPoints[clientId]
 		providerGridPointList.Add(&copyProviderGridPoint)
 	}
 	return providerGridPointList
@@ -1604,16 +1610,22 @@ func (self *ConnectGrid) windowMonitorEventCallback(windowExpandEvent *connect.W
 			locationProviderCount,
 		)
 
-		deviceLog(self.connectViewController.device).Infof(
-			"[grid]%d->%d(%t) points=%d %s (w=%t, p=%t)\n",
-			self.windowCurrentSize,
-			self.windowTargetSize,
-			windowExpandEvent.MinSatisfied,
-			len(self.providerGridPoints),
-			connectionStatus,
-			windowSizeChanged,
-			providerGridPointChanged,
-		)
+		// A window moves a point for every candidate it tries, so only the
+		// window's size and the status are logged by default.
+		connectionStatusChanged := self.loggedConnectionStatus != connectionStatus
+		self.loggedConnectionStatus = connectionStatus
+		if log := deviceLog(self.connectViewController.device); windowSizeChanged || connectionStatusChanged || log.V(1).Enabled() {
+			log.Infof(
+				"[grid]%d->%d(%t) points=%d %s (w=%t, p=%t)\n",
+				self.windowCurrentSize,
+				self.windowTargetSize,
+				windowExpandEvent.MinSatisfied,
+				len(self.providerGridPoints),
+				connectionStatus,
+				windowSizeChanged,
+				providerGridPointChanged,
+			)
+		}
 	}()
 
 	if done {

@@ -206,6 +206,8 @@ func TestDeviceRemoteProvideEnabledViewOpenedDuringFollowUpSync(t *testing.T) {
 	instanceId := NewId()
 	settings := defaultDeviceRpcSettings()
 	settings.DisableLogging = true
+	// the write goes in the sync of a second session, which the test holds
+	settings.SyncFollowUpMaxCount = 0
 
 	firstSync := testingNewHeldSyncConn()
 	followUpSync := testingNewHeldSyncConn()

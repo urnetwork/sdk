@@ -644,10 +644,13 @@ type AuthWalletChallengeCallback connect.ApiCallback[*AuthWalletChallengeResult]
 type AuthWalletChallengeArgs struct {
 	WalletAddress string     `json:"wallet_address,omitempty"`
 	Blockchain    Blockchain `json:"blockchain,omitempty"`
-	// Purpose is informational: the ur.io wallet bridge sends "connect" when
-	// the challenge proves a subnet claim wallet (POST /sn/wallet) rather than
-	// a sign-in. The server pins the challenge to the blockchain and address
-	// only; the miner CLI sends the same value so the request matches the app.
+	// Purpose "connect" (BittensorWalletPurposeConnect) asks for a subnet
+	// payout wallet challenge (POST /sn/wallet) and "add"
+	// (BittensorWalletPurposeAdd, for a wallet of any chain) for adding the
+	// wallet as a sign-in (POST /auth/add-auth). The server issues each only to
+	// the network whose credential the request carries, and those routes take
+	// no other. Every other purpose, or none, gets a sign-in challenge, which
+	// neither route takes, and neither of those challenges signs anyone in.
 	Purpose string `json:"purpose,omitempty"`
 }
 
@@ -680,7 +683,9 @@ func (self *Api) AuthWalletChallenge(authWalletChallenge *AuthWalletChallengeArg
 
 // AuthWalletChallengeSyncWithContext is the blocking form, for CLI callers
 // that fetch a challenge to sign locally (the miner's `provider wallet set`).
-// The route is public: the jwt is not needed and is sent only when one is set.
+// The route is public for a sign-in challenge; a payout wallet or add
+// challenge (purpose "connect" or "add") needs the network's credential, so
+// set it first.
 //
 //gomobile:noexport
 func (self *Api) AuthWalletChallengeSyncWithContext(ctx context.Context, args *AuthWalletChallengeArgs) (*AuthWalletChallengeResult, error) {
