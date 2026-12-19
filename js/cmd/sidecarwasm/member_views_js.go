@@ -11,12 +11,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"regexp"
 	"strings"
 
 	"github.com/urnetwork/sidecar"
 )
 
+// The fields the enrolled frame may supply in addition to id and op.
 var pageViewFields = map[string][]string{
 	"app_storage":  nil,
 	"app_sessions": {"query"},
@@ -27,9 +27,10 @@ var pageViewFields = map[string][]string{
 	"app_compose":  {"from", "to", "subject", "text", "confirmed"},
 }
 
-var pageViewRequestId = regexp.MustCompile("^[A-Za-z0-9_-]{1,64}$")
+// A refusal tells the frame nothing about a missing component or a changed member.
 var errPageView = errors.New("unavailable member view")
 
+// Claim only this component’s operations on the enrolled page.
 func init() {
 	registerPageComponent(&pageComponentRegistration{
 		name: "member_views",
@@ -41,6 +42,7 @@ func init() {
 	})
 }
 
+// The local mailbox operations used by the enrolled frame.
 type pageViewMail interface {
 	Unread(context.Context) (*sidecar.MailInboxUnread, error)
 	BurnerCategories(context.Context) (map[string]string, error)
@@ -50,6 +52,7 @@ type pageViewMail interface {
 	SubmitSend(context.Context, *sidecar.MailSendArgs) (*sidecar.MailSendResult, error)
 }
 
+// Each operation borrows live state for one request.
 type pageViews struct {
 	member   func(write bool) (sidecar.Id, error)
 	storage  func() *sidecar.SidecarStorageState
@@ -57,6 +60,7 @@ type pageViews struct {
 	sessions func(context.Context, sidecar.Id, string) (*pageSessionList, error)
 }
 
+// Open only on a member device and check the admitted member again on use.
 func startPageViews(network *pageNetwork) (pageComponent, error) {
 	if network == nil || network.local == nil || network.ephemeral || !network.memberDevice {
 		return nil, errPageView
@@ -131,11 +135,13 @@ type pageSessionRow struct {
 	Open  bool       `json:"open,omitempty"`
 }
 
+// The frame learns whether the search was incomplete without any missing identifiers.
 type pageSessionList struct {
 	Runs       []pageSessionRow `json:"runs"`
 	Incomplete bool             `json:"incomplete"`
 }
 
+// Refuse unexpected fields, partial rows and additional objects.
 func decodePageSessions(raw string) (*pageSessionList, error) {
 	var rows pageSessionList
 	decoder := json.NewDecoder(strings.NewReader(raw))
@@ -154,6 +160,7 @@ func decodePageSessions(raw string) (*pageSessionList, error) {
 // The network owns the underlying components and closes them once.
 func (self *pageViews) Close() {}
 
+// A successful view or a short refusal under the original request id.
 type pageViewReply struct {
 	Id   string `json:"id"`
 	Ok   bool   `json:"ok"`
@@ -161,6 +168,7 @@ type pageViewReply struct {
 	View any    `json:"view,omitempty"`
 }
 
+// Recheck membership before delivering the local result to the frame.
 func (self *pageViews) HandleJson(ctx context.Context, raw []byte) []byte {
 	args, valid := parsePageView(raw)
 	reply := &pageViewReply{Id: args["id"], Code: "invalid_request"}
@@ -187,7 +195,7 @@ func (self *pageViews) HandleJson(ctx context.Context, raw []byte) []byte {
 // Match the frame's exact keys again, including case. Reject duplicate
 // members, nested data and trailing objects before invoking a component.
 func parsePageView(raw []byte) (map[string]string, bool) {
-	if len(raw) > 2<<20 {
+	if len(raw) > 2*1024*1024 {
 		return nil, false
 	}
 	args := map[string]string{}
@@ -210,12 +218,12 @@ func parsePageView(raw []byte) (map[string]string, bool) {
 			continue
 		}
 		text, ok := value.(string)
-		if !ok || key == "confirmed" || len(text) > 256<<10 || key != "text" && len(text) > 16384 {
+		if !ok || key == "confirmed" || len(text) > 256*1024 || key != "text" && len(text) > 16*1024 {
 			return nil, false
 		}
 		args[key] = text
 	}
-	if end, err := decoder.Token(); err != nil || end != json.Delim('}') || !pageViewRequestId.MatchString(args["id"]) {
+	if end, err := decoder.Token(); err != nil || end != json.Delim('}') || !pageRequestIdReadable(args["id"]) {
 		return nil, false
 	}
 	if _, err := decoder.Token(); err != io.EOF {
@@ -237,6 +245,7 @@ func parsePageView(raw []byte) (map[string]string, bool) {
 	return args, true
 }
 
+// Dispatch an admitted request without passing component errors to the caller.
 func (self *pageViews) view(ctx context.Context, member sidecar.Id, args map[string]string) (any, error) {
 	switch args["op"] {
 	case "app_storage":
@@ -309,6 +318,7 @@ func (self *pageViews) view(ctx context.Context, member sidecar.Id, args map[str
 	return nil, errPageView
 }
 
+// List one local page under the selected inbox, address or burner category.
 func pageMessages(ctx context.Context, mail pageViewMail, args map[string]string) (any, error) {
 	folder, err := sidecar.ParseMailFolder(args["folder"], "")
 	if err != nil {

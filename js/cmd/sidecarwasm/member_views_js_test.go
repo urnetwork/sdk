@@ -12,40 +12,56 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
+// One local mailbox whose admitted member can change during a read.
 type pageMailFixture struct {
 	sent    int
 	current sidecar.Id
 	moved   bool
 }
 
+// Include an identifier the view must withhold.
 func (self *pageMailFixture) Unread(context.Context) (*sidecar.MailInboxUnread, error) {
 	return &sidecar.MailInboxUnread{Inboxes: 4, NewestId: "not shared", Complete: true}, nil
 }
+
+// A category can contain a second label.
 func (self *pageMailFixture) BurnerCategories(context.Context) (map[string]string, error) {
 	return map[string]string{"green-32": "orange-23"}, nil
 }
+
+// Require the expanded category and the list bound.
 func (self *pageMailFixture) ListSelected(_ context.Context, selection *sidecar.MailInboxSelect, list *sidecar.MailListArgs) (*sidecar.MailInboxPage, error) {
 	if list.Limit != 40 || len(selection.BurnerLabels) != 2 || list.Folder != sidecar.MailFolderInbox {
 		return nil, errors.New("not shared")
 	}
 	return &sidecar.MailInboxPage{Messages: []*sidecar.MailInboxMessage{{Subject: "Selected", Code: "not shared"}}}, nil
 }
+
+// Optionally retire the admitted member before returning the body.
 func (self *pageMailFixture) ReadMessage(context.Context, sidecar.MailMessageRef) (*sidecar.MailInboxRead, error) {
 	if self.moved {
 		self.current = sidecar.Id{2}
 	}
 	return &sidecar.MailInboxRead{Text: "message body", Headers: []*sidecar.MailInboxHeader{{}}}, nil
 }
+
+// Refuse remote or metered search.
 func (self *pageMailFixture) Search(_ context.Context, args *sidecar.MailSearchArgs) (*sidecar.SearchStream, error) {
 	if args.Text != "test" || args.AllowMetered || args.More {
 		return nil, errors.New("not shared")
 	}
 	return sidecar.NewSearchStream(self), nil
 }
+
+// A withheld hit has a private snippet.
 func (self *pageMailFixture) Next() ([]sidecar.SearchHit, sidecar.SearchProgress, bool, error) {
 	return []sidecar.SearchHit{{Snippet: "not shared", Withheld: true}}, sidecar.SearchProgress{Uncovered: 1}, true, nil
 }
+
+// The synthetic stream owns no resources.
 func (self *pageMailFixture) Close() {}
+
+// Count only local submissions and require a person’s own action.
 func (self *pageMailFixture) SubmitSend(_ context.Context, args *sidecar.MailSendArgs) (*sidecar.MailSendResult, error) {
 	self.sent++
 	if args.From != "me@example.invalid" || len(args.To) != 1 || args.To[0] != "you@example.invalid" || args.Action.Decision != nil || args.Action.AgentId != nil {
@@ -54,6 +70,7 @@ func (self *pageMailFixture) SubmitSend(_ context.Context, args *sidecar.MailSen
 	return &sidecar.MailSendResult{Recipients: []*sidecar.MailSendRecipient{{Outcome: sidecar.MailSendQueued}}, EffectKey: []byte("not shared")}, nil
 }
 
+// Exercise both admission checks and the field boundaries for every operation.
 func TestPageMemberViews(t *testing.T) {
 	fixture := &pageMailFixture{current: sidecar.Id{1}}
 	write := true
@@ -121,6 +138,7 @@ func TestPageMemberViews(t *testing.T) {
 	call(`"op":"app_storage"`, "")
 }
 
+// Only the enrolled member device can start these operations.
 func TestPageMemberViewsNoBurner(t *testing.T) {
 	for _, network := range []*pageNetwork{nil, {}, {ephemeral: true, local: &sidecar.Sidecar{}, memberDevice: true}, {local: &sidecar.Sidecar{}}} {
 		if _, err := startPageViews(network); err == nil {
@@ -129,6 +147,7 @@ func TestPageMemberViewsNoBurner(t *testing.T) {
 	}
 }
 
+// Reject native history fields, including resolved file names.
 func TestPageMemberViewsSessionProjection(t *testing.T) {
 	const row = `{"run":"10000000-0000-0000-0000-000000000001","agent_label":"Research","model":"Local","open":true,"last_millis":6}`
 	raw := `{"runs":[` + row + `],"incomplete":true}`
@@ -136,7 +155,8 @@ func TestPageMemberViewsSessionProjection(t *testing.T) {
 	if err != nil || !result.Incomplete || len(result.Runs) != 1 || result.Runs[0].Label != "Research" {
 		t.Fatal("refused valid current projection")
 	}
-	for _, invalid := range []string{raw + `{}`, `{"runs":null}`, `{"runs":[null]}`, `{"runs":[],"incomplete":{"not_searched":[]}}`, `{"runs":[],"tree":[]}`, strings.Replace(raw, `"model"`, `"text"`, 1), strings.Replace(raw, `"model"`, `"device"`, 1)} {
+	for _, invalid := range []string{raw + `{}`, `{"runs":null}`, `{"runs":[null]}`, `{"runs":[],"incomplete":{"not_searched":[]}}`, `{"runs":[],"tree":[]}`, strings.Replace(raw, `"model"`, `"text"`, 1), strings.Replace(raw, `"model"`, `"device"`, 1),
+		strings.Replace(raw, `"model"`, `"file_paths":["private.txt"],"model"`, 1)} {
 		if rows, err := decodePageSessions(invalid); err == nil || rows != nil {
 			t.Fatal("exposed an unauthorized result")
 		}
