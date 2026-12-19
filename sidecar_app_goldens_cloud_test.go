@@ -3,9 +3,8 @@
 package sdk
 
 // CloudSetup().Clouds's answers the apps decode (testdata/app/cloud; AN-131): the offers of the local wizard over the
-// root's own GCP and AWS adapters on an enrolled Sidecar at the default cloud settings, which is what the app's local
-// backend answers once cloud-gcp's and cloud-aws's sdk files register those adapters (sidecarCloudAdapterFactories),
-// and the empty list it answers while none is registered. android's CloudSetupScreenModel is tested against these
+// root's own GCP and AWS adapters on an enrolled Sidecar at the default cloud settings, and the empty list a wizard
+// with no adapters answers. Android's CloudSetupScreenModel is tested against these
 // bytes. Regenerate with -update-app-goldens.
 
 import (
@@ -36,29 +35,15 @@ func TestAppCloudCloudsGolden(t *testing.T) {
 		t.Fatal("no CloudSetup on a local Sidecar")
 	}
 
-	// no adapter registered: an empty list, never null
-	if len(sidecarCloudAdapterFactories) != 0 {
-		t.Fatalf("the sdk registers %d cloud adapters; clouds-none.json is the answer with none", len(sidecarCloudAdapterFactories))
-	}
-	checkAppGolden(t, "CloudSetup Clouds with no adapter", "testdata/app/cloud/clouds-none.json", testAppCloudOffers(t, setup))
+	// The default local wizard uses this device's adapters.
+	checkAppGolden(t, "CloudSetup Clouds over GCP and AWS", "testdata/app/cloud/clouds.json", testAppCloudOffers(t, setup))
 
-	// the root's GCP and AWS adapters on this Sidecar, as sidecarCloudLocalWizard makes the wizard over them
+	// An empty adapter set still gives an empty list, never null.
 	setup.stateLock.Lock()
 	setup.wizard = nil
 	setup.localWizard = func(hardware sidecar.CloudSigningKeyStore) (*sidecar.CloudWizard, error) {
-		core := local.Core()
-		gcp, err := core.NewCloudGcpAdapterOn(hardware)
-		if err != nil {
-			return nil, err
-		}
-		aws, err := core.NewCloudAwsAdapterOn(hardware)
-		if err != nil {
-			return nil, err
-		}
-		return core.NewCloudWizardOn(&sidecar.CloudWizardHostArgs{
-			Adapters: map[string]sidecar.CloudAdapter{sidecar.CloudGcp: gcp, sidecar.CloudAws: aws}, Hardware: hardware,
-		})
+		return local.Core().NewCloudWizardOn(&sidecar.CloudWizardHostArgs{Hardware: hardware})
 	}
 	setup.stateLock.Unlock()
-	checkAppGolden(t, "CloudSetup Clouds over GCP and AWS", "testdata/app/cloud/clouds.json", testAppCloudOffers(t, setup))
+	checkAppGolden(t, "CloudSetup Clouds with no adapter", "testdata/app/cloud/clouds-none.json", testAppCloudOffers(t, setup))
 }

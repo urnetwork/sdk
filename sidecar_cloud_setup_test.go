@@ -159,12 +159,23 @@ func testCloudPlan(t *testing.T, setup *SidecarCloudSetup, spec *SidecarCloudSpe
 	return plan
 }
 
+// An enclave awaiting the kind 19 signature resumes the same way as an ordinary pending admission.
+func TestSidecarCloudSetupCreateWaitsForApproval(t *testing.T) {
+	testSidecarCloudSetupWait(t, sidecarCloudPendingApproval)
+}
+
+// An open admission card keeps the listener attached.
+func TestSidecarCloudSetupCreateWaitsForTheAdmission(t *testing.T) {
+	testSidecarCloudSetupWait(t, sidecarCloudPendingAdmission)
+}
+
 // The plan keeps the choices and monthly estimate despite later edits. Create goes confirmed, then, while the person's
 // admission card is open, resumes the stack it began every CreatePendingInterval, telling the listener of the open card
 // once, and ends running; the plan is taken, so a second Create of it fails, telling the listener why.
-func TestSidecarCloudSetupCreateWaitsForTheAdmission(t *testing.T) {
+func testSidecarCloudSetupWait(t *testing.T, pending string) {
+	t.Helper()
 	spec := testCloudSpec()
-	stackId := sidecar.NewId()
+	var stackId sidecar.Id
 	vmId := sidecar.NewId()
 	record := func(step string) *sidecar.CloudStackRecord {
 		return &sidecar.CloudStackRecord{
@@ -188,8 +199,15 @@ func TestSidecarCloudSetupCreateWaitsForTheAdmission(t *testing.T) {
 			return testCloudPlanReply(args), nil
 		case sidecarControlMethodCloudCreate:
 			createCount += 1
+			if createCount == 1 {
+				request := &sidecar.CloudCreateParams{}
+				if err := json.Unmarshal(params, request); err != nil || request.NewStackId == nil {
+					return nil, errors.New("no new stack id")
+				}
+				stackId = *request.NewStackId
+			}
 			if createCount < 3 {
-				return &sidecar.CloudCreateResult{Record: record(sidecar.CloudStepEvidence), Pending: sidecarCloudPendingAdmission}, nil
+				return &sidecar.CloudCreateResult{Record: record(sidecar.CloudStepEvidence), Pending: pending}, nil
 			}
 			return &sidecar.CloudCreateResult{Record: record(sidecar.CloudStepDesignate)}, nil
 		}
@@ -220,13 +238,14 @@ func TestSidecarCloudSetupCreateWaitsForTheAdmission(t *testing.T) {
 	listener := newTestCloudListener()
 	setup.Create(plan.PlanId, listener)
 	first := listener.next(t)
-	if first.State != sidecarCloudStateCreating || first.Step != sidecar.CloudStepInvite || first.ResourceId != nil ||
+	if first.State != sidecarCloudStateCreating || first.Step != sidecar.CloudStepInvite || first.ResourceId == nil ||
 		first.HoldsStore || first.MonthlyMicros != monthlyMicros {
 		t.Errorf("the first step: %+v", first)
 	}
 	waiting := listener.next(t)
 	if waiting.State != sidecarCloudStateCreating || waiting.Step != sidecar.CloudStepAdmit || waiting.ResourceId == nil ||
-		*waiting.ResourceId != *sidecarIdOfValue(stackId) || waiting.Account != "synthetic-project" || waiting.SidecarId == nil {
+		*waiting.ResourceId != *sidecarIdOfValue(stackId) || *first.ResourceId != *waiting.ResourceId ||
+		waiting.Account != "synthetic-project" || waiting.SidecarId == nil {
 		t.Fatalf("waiting for the admission: %+v", waiting)
 	}
 	// the card is still open: the resume tells nothing new
@@ -254,12 +273,14 @@ func TestSidecarCloudSetupCreateWaitsForTheAdmission(t *testing.T) {
 		if err := json.Unmarshal(call.params, params); err != nil {
 			t.Fatal(err)
 		}
-		if params.Plan.Cloud != sidecar.CloudGcp || params.Plan.Shape != "cpu-2" || params.Plan.DataDiskGiB != 20 ||
-			params.Store || len(params.Services) != 2 {
-			t.Fatalf("create call %d's params: %s", i, call.params)
-		}
-		if (i == 0) != (params.StackId == nil) || (params.StackId != nil && *params.StackId != stackId) {
-			t.Fatalf("create call %d resumes %v", i, params.StackId)
+		if i == 0 {
+			if params.Plan.Cloud != sidecar.CloudGcp || params.Plan.Shape != "cpu-2" || params.Plan.DataDiskGiB != 20 ||
+				params.Store || len(params.Services) != 2 || params.NewStackId == nil || *params.NewStackId != stackId || params.StackId != nil {
+				t.Fatalf("create call %d's params: %s", i, call.params)
+			}
+		} else if params.NewStackId != nil || params.StackId == nil || *params.StackId != stackId ||
+			params.Plan.Cloud != "" || params.Store || len(params.Services) != 0 {
+			t.Fatalf("a resume must only name its stack: %s", call.params)
 		}
 	}
 	if calls[0].confirmed {
@@ -280,7 +301,7 @@ func TestSidecarCloudSetupCreateWaitsForTheAdmission(t *testing.T) {
 // A create the daemon refuses ends failed with the refusal's code and the stack it began; one the Sidecar's Close ends
 // tells nothing more.
 func TestSidecarCloudSetupCreateFailsWithItsCode(t *testing.T) {
-	stackId := sidecar.NewId()
+	var stackId sidecar.Id
 	createCount := 0
 	daemon := newTestCloudDaemon(func(method string, params json.RawMessage, confirmed bool) (any, error) {
 		switch method {
@@ -293,6 +314,11 @@ func TestSidecarCloudSetupCreateFailsWithItsCode(t *testing.T) {
 		case sidecarControlMethodCloudCreate:
 			createCount += 1
 			if createCount == 1 {
+				request := &sidecar.CloudCreateParams{}
+				if err := json.Unmarshal(params, request); err != nil || request.NewStackId == nil {
+					return nil, errors.New("no new stack id")
+				}
+				stackId = *request.NewStackId
 				return &sidecar.CloudCreateResult{Record: &sidecar.CloudStackRecord{StackId: stackId, Cloud: sidecar.CloudGcp, Kind: sidecar.CloudKindIndexer,
 					Shape: "cpu-2", Region: "us-central1", DataDiskGiB: 20, Step: sidecar.CloudStepEvidence}, Pending: sidecarCloudPendingAdmission}, nil
 			}
@@ -345,8 +371,65 @@ func TestSidecarCloudSetupCreateFailsWithItsCode(t *testing.T) {
 	}
 }
 
-// The person's acts go confirmed and the reads not; a daemon's refusal keeps its CLOUD_ code; Status answers not built,
-// never an empty list; a request that does not read sends nothing.
+// An app that reopens a still running stack sends no create, even as it sees the VM's last step fail.
+func TestSidecarCloudResumeFollowsRunningStack(t *testing.T) {
+	stackId := sidecar.NewId()
+	polls := 0
+	daemon := newTestCloudDaemon(func(method string, params json.RawMessage, confirmed bool) (any, error) {
+		if method != sidecarControlMethodCloudStatus || confirmed {
+			return nil, errors.New("a running VM only needs a status read")
+		}
+		polls += 1
+		status := &sidecar.CloudStackStatus{StackId: stackId, Record: &sidecar.CloudStackRecord{StackId: stackId, Step: sidecar.CloudStepCreate}}
+		if polls == 1 {
+			status.Running = true
+		} else {
+			status.Code, status.Message = sidecar.CloudCodeEnroll, "enrollment lapsed"
+		}
+		return status, nil
+	})
+	setup := newSidecarCloudSetup(&sidecarComputeArgs{remote: daemon}, nil)
+	defer setup.close()
+	wake := make(chan time.Time)
+	close(wake)
+	setup.after = func(time.Duration) <-chan time.Time { return wake }
+	listener := newTestCloudListener()
+	setup.Resume(sidecarIdOfValue(stackId), listener)
+	first, failed := listener.next(t), listener.next(t)
+	setup.running.Wait()
+	if first.State != sidecarCloudStateCreating || first.Step != sidecar.CloudStepBoot ||
+		failed.State != sidecarCloudStateFailed || failed.Code != sidecar.CloudCodeEnroll || failed.Step != sidecar.CloudStepBoot ||
+		polls != 2 || len(daemon.taken()) != 2 {
+		t.Fatalf("the running stack and its refusal: %+v, %+v, %v", first, failed, daemon.methods())
+	}
+}
+
+// A foreign create reply cannot replace the app's recoverable id or trigger any further step.
+func TestSidecarCloudCreateRejectsAnotherStack(t *testing.T) {
+	foreign := sidecar.NewId()
+	daemon := newTestCloudDaemon(func(method string, params json.RawMessage, confirmed bool) (any, error) {
+		if method == sidecarControlMethodCloudPlan {
+			args := &sidecar.CloudPlanArgs{}
+			if err := json.Unmarshal(params, args); err != nil {
+				return nil, err
+			}
+			return testCloudPlanReply(args), nil
+		}
+		return &sidecar.CloudCreateResult{Record: &sidecar.CloudStackRecord{StackId: foreign, Step: sidecar.CloudStepDesignate}}, nil
+	})
+	setup := newSidecarCloudSetup(&sidecarComputeArgs{remote: daemon}, nil)
+	defer setup.close()
+	listener := newTestCloudListener()
+	setup.Create(testCloudPlan(t, setup, testCloudSpec()).PlanId, listener)
+	first, failed := listener.next(t), listener.next(t)
+	setup.running.Wait()
+	if first.ResourceId == nil || failed.ResourceId == nil || *first.ResourceId != *failed.ResourceId ||
+		*failed.ResourceId == *sidecarIdOfValue(foreign) || failed.State != sidecarCloudStateFailed || len(daemon.taken()) != 2 {
+		t.Fatalf("a foreign stack replaced the chosen id: %+v, %+v", first, failed)
+	}
+}
+
+// The person's acts go confirmed and reads go unconfirmed. A refused inventory keeps its CLOUD_ code.
 func TestSidecarCloudSetupRefusalsKeepTheirCodes(t *testing.T) {
 	stackId := sidecar.NewId()
 	daemon := newTestCloudDaemon(func(method string, params json.RawMessage, confirmed bool) (any, error) {
@@ -357,6 +440,11 @@ func TestSidecarCloudSetupRefusalsKeepTheirCodes(t *testing.T) {
 			return nil, &sidecar.CloudError{Code: sidecar.CloudCodeHoldsStore, Reason: "the VM's sidecar holds the network's store"}
 		case sidecarControlMethodCloudStatus:
 			return nil, &sidecar.CloudError{Code: sidecar.CloudCodeAccessRemoved, Reason: "the cloud refused this device's credential"}
+		case sidecarControlMethodCloudStacks:
+			if confirmed {
+				return nil, errors.New("a read went confirmed")
+			}
+			return nil, &sidecar.CloudError{Code: sidecar.CloudCodeSignIn, Reason: "this device keeps no cloud credentials"}
 		case sidecarControlMethodCloudClouds:
 			return []*sidecar.CloudOffer{{Cloud: sidecar.CloudGcp, Kinds: []string{sidecar.CloudKindIndexer}, Shapes: []string{"cpu-2"}}}, nil
 		}
@@ -409,7 +497,7 @@ func TestSidecarCloudSetupRefusalsKeepTheirCodes(t *testing.T) {
 	// Status lists nothing it cannot read
 	statusCallback, statusAnswer := testCloudCallback[*SidecarCloudResourceList](t)
 	setup.Status(statusCallback)
-	if list, err := statusAnswer(); list != nil || !errors.Is(err, ErrSidecarComputeNotBuilt) {
+	if list, err := statusAnswer(); list != nil || sidecarCloudCodeOf(err) != sidecar.CloudCodeSignIn {
 		t.Fatalf("Status: %+v, %v", list, err)
 	}
 	// requests that do not read send nothing
@@ -487,9 +575,7 @@ func TestSidecarCloudSetupSignInCarriesNoCredential(t *testing.T) {
 		case sidecarControlMethodCloudSignInEnd:
 			return &sidecar.CloudCredential{Cloud: sidecar.CloudGcp, StackId: stackId, Account: "synthetic-project", Region: "us-central1",
 				Identifiers: map[string]string{"pool": canary, "service_account": canary + "-sa"}}, nil
-		case sidecarControlMethodCloudStatus:
-			return &sidecar.CloudStackStatus{Record: &sidecar.CloudStackRecord{StackId: stackId, Cloud: sidecar.CloudAws, Region: "us-east-2",
-				Step: sidecar.CloudStepDesignate}}, nil
+
 		}
 		return nil, errors.New("method not found")
 	})
@@ -527,15 +613,27 @@ func TestSidecarCloudSetupSignInCarriesNoCredential(t *testing.T) {
 		t.Fatalf("the sign-in's end: %s", calls[1].params)
 	}
 
-	// CL10's "Sign in here": the stack's cloud and region, its id
+	// CL10's "Sign in here": the wizard resolves the stack without VM access
 	result = testCloudResult(t, func(callback SidecarResultCallback) { setup.SignInTo(sidecarIdOfValue(stackId), callback) })
 	if !result.Ok || result.Value != "synthetic-project" {
 		t.Fatalf("a sign-in to a stack: %+v", result)
 	}
 	calls = daemon.taken()
+	if len(calls) != 4 || calls[2].method != sidecarControlMethodCloudSignInBegin || calls[3].method != sidecarControlMethodCloudSignInEnd ||
+		calls[2].confirmed || calls[3].confirmed {
+		t.Fatalf("the existing stack's sign-in calls: %v", daemon.methods())
+	}
 	begin := &sidecar.CloudSignInBeginArgs{}
-	if err := json.Unmarshal(calls[3].params, begin); err != nil || begin.Cloud != sidecar.CloudAws || begin.StackId != stackId || begin.Region != "us-east-2" {
-		t.Fatalf("the stack's sign-in began on %s", calls[3].params)
+	if err := json.Unmarshal(calls[2].params, begin); err != nil || begin.Cloud != "" || begin.StackId != stackId || begin.Region != "" {
+		t.Fatalf("the stack's sign-in began on %s", calls[2].params)
+	}
+
+	endHere := &sidecarControlCloudSignInEndParams{}
+	answer := map[string]string{}
+	if json.Unmarshal(calls[3].params, endHere) != nil || endHere.SignInId != signInId ||
+		json.Unmarshal([]byte(endHere.Answer), &answer) != nil || len(answer) != 2 ||
+		answer["redirect_url"] != host.answer || answer["project"] != "" {
+		t.Fatal("the callback and the bound project did not stay on the same sign-in")
 	}
 
 	// the person left the page: refused, the wizard's sign-in not ended
