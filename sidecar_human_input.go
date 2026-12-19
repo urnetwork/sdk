@@ -1,0 +1,56 @@
+//go:build !ios_extension && !sidecar_http && !js
+
+// Native and paired applications submit the command to the enclave-only
+// runner. This interface never transports a dialog response or a secret.
+package sdk
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// One command with stand-ins intact. Its JSON result contains the exit
+// code and the two channels after the enclave's echo check.
+func (self *Sidecar) EnclaveBash(enclave string, command string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		args := self.computeArgs()
+		ctx := args.ctx
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		if ctx.Err() != nil {
+			return "", sidecar.ErrSidecarClosed
+		}
+		params := &sidecar.HumanBashParams{Enclave: enclave, Command: command}
+		result := &sidecar.HumanBashResult{}
+		switch {
+		case args.local != nil:
+			value, err := args.local.HumanBash(ctx, params, sidecar.Id{}, sidecar.Id{})
+			if err != nil {
+				return "", err
+			}
+			result = value
+		case args.remote != nil:
+			scope := sidecarAutoApprovalsRemoteScopeOf(args.remote)
+			if scope.network == "" {
+				return "", sidecar.ErrHumanInputEnclave
+			}
+			params.Network = scope.network
+			if err := args.remote.call(ctx, sidecar.HumanBashMethod, params, false, result); err != nil {
+				return "", err
+			}
+			if scope != sidecarAutoApprovalsRemoteScopeOf(args.remote) {
+				return "", sidecar.ErrSidecarClosed
+			}
+		default:
+			return "", ErrSidecarComputeNotBuilt
+		}
+		if ctx.Err() != nil {
+			return "", sidecar.ErrSidecarClosed
+		}
+		data, err := json.Marshal(result)
+		return string(data), err
+	})
+}
