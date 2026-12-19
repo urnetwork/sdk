@@ -27,6 +27,7 @@ import (
 
 // The core's host for one local Sidecar. Safe for concurrent use.
 type sdkSidecarHost struct {
+	human    *sidecarInputDialogs
 	store    sidecar.SidecarStore
 	keyStore sidecar.SidecarKeyStore
 

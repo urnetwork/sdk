@@ -11,6 +11,8 @@ type SidecarRedactions struct {
 	args   *sidecarComputeArgs
 	ctx    context.Context
 	cancel context.CancelFunc
+	// A single displayed operation may be bound to an earlier paired scope.
+	current func() bool
 }
 
 // The redaction list for the current network.
@@ -34,4 +36,9 @@ func newSidecarRedactions(args *sidecarComputeArgs) *SidecarRedactions {
 // Ends pending calls with the owning Sidecar.
 func (self *SidecarRedactions) close() {
 	self.cancel()
+}
+
+// Verify after capturing the request network as well as before dispatch.
+func (self *SidecarRedactions) available() bool {
+	return self.ctx.Err() == nil && (self.current == nil || self.current())
 }

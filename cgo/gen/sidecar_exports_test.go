@@ -47,6 +47,10 @@ var sidecarHandleTypes = []string{
 	"SidecarListeners",
 	"SidecarModels",
 	"SidecarPlans",
+	"SidecarRedactions",
+	"SidecarHumanInputViewController",
+	"SidecarPrivateInputs",
+	"SidecarPrivacyViewController",
 	"SidecarRemoteHarnesses",
 	"SidecarSshSession",
 	"SidecarSupport",
@@ -444,7 +448,7 @@ func TestSidecarDataCrossesAsJson(t *testing.T) {
 func TestSidecarInterfacesCrossAsFunctionPointers(t *testing.T) {
 	g := testingPreferenceGenerator(t)
 	for _, name := range []string{
-		"SidecarKeyStore", "SidecarPresenceSigner", "SidecarEventListener", "SidecarApprovalListener",
+		"SidecarKeyStore", "SidecarPresenceSigner", "SidecarPresenceRegistration", "SidecarEventListener", "SidecarApprovalListener",
 		"SidecarResultCallback", "SidecarRevokePlanCallback", "SidecarForwardKeyStore", "SidecarDirectoryListener",
 		"SidecarSendCheckCallback", "SidecarSendResultCallback", "SidecarMailApprovalListener", "SidecarSearchListener",
 		// SidecarEvs's reads and drops (SDK-M10-05)
