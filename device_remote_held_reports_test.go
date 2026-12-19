@@ -102,8 +102,8 @@ func newTestingHeldReports(t *testing.T) *testingHeldReports {
 		t.Fatal(err)
 	}
 	t.Cleanup(deviceRemote.Close)
-	// the remote dials and syncs as it is made. A Sync on top would end that
-	// connection for a new one, whose sync takes the writes the test queues
+	// the remote dials and syncs as it is made, and the writes the test
+	// queues go over that connection through the writer, not in a sync
 	if !deviceRemote.waitForSync(30 * time.Second) {
 		t.Fatal("the remote did not sync")
 	}

@@ -576,7 +576,8 @@ func TestDeviceRemoteRpcPublicationWakesOnlyOutstandingRefresh(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	deviceRemote.Sync()
+	// Sync keeps a healthy session, so the reconnect is for a change it lacks
+	deviceRemote.resync()
 	waitForTokenManagerTransportSignal(t, remoteListener.connected, "healthy RPC reconnect did not republish")
 	if got := requestCount.Load(); got != 2 {
 		t.Fatalf("refresh requests after setters/reconnect = %d, want 2", got)
