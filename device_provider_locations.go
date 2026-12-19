@@ -120,7 +120,11 @@ func deriveConnectedProviderLocations(providerEvents map[connect.Id]*connect.Pro
 		}
 		aId := providerId(a)
 		bId := providerId(b)
-		return bytes.Compare(aId[:], bId[:])
+		if c := bytes.Compare(aId[:], bId[:]); c != 0 {
+			return c
+		}
+		// a provider in two windows has an event of each window client
+		return bytes.Compare(a.ClientId[:], b.ClientId[:])
 	})
 
 	locations := NewConnectedProviderLocationList()

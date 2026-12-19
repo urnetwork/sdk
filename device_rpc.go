@@ -563,6 +563,9 @@ type DeviceRemote struct {
 	// `DeviceRemoteState` sync. Guarded by `stateLock`
 	lastPublicIdentityKey  []byte
 	lastProviderIdentities []*ProviderIdentity
+	// lastProviderIdentities changed and no tell has reached the listeners
+	// since (learnProviderIdentitiesWithLock)
+	providerIdentitiesUntold bool
 	// retained like lastProviderIdentities: the last readout the local device
 	// answered, so a disconnect shows the last known states not a blank
 	lastProviderFamilyTransportStatus *ProviderFamilyTransportStatus
@@ -1920,7 +1923,9 @@ func (self *DeviceRemote) GetTransportDelay() *TransportDelay {
 			if delay == nil {
 				return nil
 			}
-			changed := !reflect.DeepEqual(self.lastTransportDelay, delay)
+			// the levels, as the device reports them: the rates and queues
+			// beside them move with every sample
+			changed := transportDelayLevelChanged(self.transportDelayWithLock(), delay)
 			self.lastTransportDelay = cloneTransportDelay(delay)
 			self.transportDelayRevision++
 			if !changed {
@@ -2248,16 +2253,14 @@ func (self *DeviceRemote) GetProviderIdentities() *ProviderIdentityList {
 			if deviceProviderIdentities == nil {
 				return nil
 			}
-			providerIdentities := deviceProviderIdentities.toProviderIdentityList().getAll()
-			changed := !reflect.DeepEqual(self.lastProviderIdentities, providerIdentities)
-			self.lastProviderIdentities = providerIdentities
-			if !changed {
+			if !self.learnProviderIdentitiesWithLock(deviceProviderIdentities.toProviderIdentityList().getAll()) {
 				return nil
 			}
 			return deviceRemoteTellWithLock(
 				self,
 				self.providerIdentityChangeListeners,
 				func() struct{} {
+					self.providerIdentitiesUntold = false
 					return struct{}{}
 				},
 				func(listener ProviderIdentityChangeListener, _ struct{}) {
@@ -4923,14 +4926,20 @@ func (self *DeviceRemote) canReferChangedWithLock(canRefer bool, reported bool) 
 	)
 }
 
+// The device's report of its provider identities (reverse rpc). The device
+// reports them whenever they may have changed, and again after each sync: the
+// listeners are told only a change.
 func (self *DeviceRemote) providerIdentitiesChanged(providerIdentities *ProviderIdentityList) {
 	listenerList := func() []ProviderIdentityChangeListener {
 		defer self.lockCommand()()
+		var reported []*ProviderIdentity
 		if providerIdentities != nil {
-			self.lastProviderIdentities = providerIdentities.getAll()
-		} else {
-			self.lastProviderIdentities = nil
+			reported = providerIdentities.getAll()
 		}
+		if !self.learnProviderIdentitiesWithLock(reported) {
+			return nil
+		}
+		self.providerIdentitiesUntold = false
 		return listenerList(self.providerIdentityChangeListeners)
 	}()
 	for _, providerIdentityChangeListener := range listenerList {
@@ -5490,7 +5499,10 @@ func (self *DeviceRemote) dnsResolverSettingsChangedWithLock(
 func (self *DeviceRemote) networkPeersChanged(networkPeers *NetworkPeers) {
 	listenerList := func() []NetworkPeersChangeListener {
 		defer self.lockCommand()()
-		self.lastNetworkPeers = newNetworkPeersRpc(networkPeers).toNetworkPeers()
+		reported := newNetworkPeersRpc(networkPeers).toNetworkPeers()
+		if !networkPeersEqual(self.lastNetworkPeers, reported) {
+			self.lastNetworkPeers = reported
+		}
 		return listenerList(self.networkPeersChangeListeners)
 	}()
 	for _, networkPeersChangeListener := range listenerList {
@@ -6795,7 +6807,7 @@ func (self *DeviceRemote) GetDnsResolverStatus() *DnsResolverStatus {
 			if status == nil {
 				return nil
 			}
-			changed := !reflect.DeepEqual(self.lastDnsResolverStatus, status)
+			changed := !dnsResolverStatusesToldEqual(self.dnsResolverStatusWithLock(), status)
 			self.lastDnsResolverStatus = cloneDnsResolverStatus(status)
 			if !changed {
 				return nil
@@ -7142,11 +7154,10 @@ func (self *DeviceRemote) GetNetworkPeers() *NetworkPeers {
 				return nil
 			}
 			networkPeers := peers.NetworkPeers.toNetworkPeers()
-			changed := !reflect.DeepEqual(self.lastNetworkPeers, networkPeers)
-			self.lastNetworkPeers = networkPeers
-			if !changed {
+			if networkPeersEqual(self.lastNetworkPeers, networkPeers) {
 				return nil
 			}
+			self.lastNetworkPeers = networkPeers
 			return deviceRemoteTellWithLock(
 				self,
 				self.networkPeersChangeListeners,

@@ -220,11 +220,23 @@ func deviceRemoteGetterAnswerWithLock[T any](
 			if self.getterAnswers == nil {
 				self.getterAnswers = map[string]deviceRemoteGetterAnswer{}
 			}
+			known := self.getterAnswers[method]
 			self.getterAnswers[method] = kept
-			if tell == nil || answer == nil || reflect.DeepEqual(answered, answer()) {
+			if tell == nil || answer == nil {
 				return nil
 			}
-			return tell()
+			if !deviceRemoteAnswersEqual(answered, answer()) {
+				return tell()
+			}
+			if known.answer != nil {
+				// the same answer, perhaps in another order: the one the app
+				// has stays
+				self.getterAnswers[method] = deviceRemoteGetterAnswer{
+					service: kept.service,
+					answer:  known.answer,
+				}
+			}
+			return nil
 		},
 		nil,
 	)
