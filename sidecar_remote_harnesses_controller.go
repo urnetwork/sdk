@@ -17,7 +17,7 @@ import (
 func (self *SidecarRemoteHarnesses) List() (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		if self.args.local == nil {
-			return "", ErrSidecarComputeNotBuilt
+			return self.pairedList("")
 		}
 		if self.isClosed() {
 			return "", sidecar.ErrSidecarClosed
@@ -42,34 +42,53 @@ func (self *SidecarRemoteHarnesses) List() (string, error) {
 // Notify from a fresh verified list. Closing either the owner or the
 // subscription unregisters the callback once, outside any controller lock.
 func (self *SidecarRemoteHarnesses) AddListener(listener SidecarRemoteHarnessesListener) Sub {
+	sub, _ := traceWithReturn(func() Sub { return self.watchList(listener, self.List, "") })
+	return sub
+}
+
+// Read with the original member id on every notification. A refusal
+// contains no rows, including when the app changed accounts.
+func (self *SidecarRemoteHarnesses) AddListenerForMember(expectedMemberId string, listener SidecarRemoteHarnessesListener) Sub {
 	sub, _ := traceWithReturn(func() Sub {
-		if self.args.local == nil || listener == nil || self.isClosed() {
+		member, err := sidecar.ParseId(expectedMemberId)
+		if err != nil || member == (sidecar.Id{}) {
 			return newSub(func() {})
 		}
-		var closed atomic.Bool
-		detach := self.args.local.WatchRemoteHarnesses(func() {
-			if closed.Load() || self.isClosed() {
-				return
-			}
-			snapshot, err := self.List()
-			if err == nil && !closed.Load() && !self.isClosed() {
-				listener.OnChange(snapshot)
-			}
-		})
-		closeOnce := sync.OnceFunc(func() {
-			closed.Store(true)
-			if detach != nil {
-				detach()
-			}
-		})
-		stop := context.AfterFunc(self.ctx(), closeOnce)
-		return newSub(func() { stop(); closeOnce() })
+		return self.watchList(listener, func() (string, error) { return self.ListForMember(expectedMemberId) }, expectedMemberId)
 	})
 	return sub
 }
 
+// Neither termination nor publication runs while a controller lock is held.
+func (self *SidecarRemoteHarnesses) watchList(listener SidecarRemoteHarnessesListener, read func() (string, error), expected string) Sub {
+	if listener == nil || self.isClosed() {
+		return newSub(func() {})
+	}
+	if self.args.local == nil {
+		return self.watchPaired(expected, listener)
+	}
+	var closed atomic.Bool
+	detach := self.args.local.WatchRemoteHarnesses(func() {
+		if closed.Load() || self.isClosed() {
+			return
+		}
+		snapshot, err := read()
+		if err == nil && !closed.Load() && !self.isClosed() {
+			listener.OnChange(snapshot)
+		}
+	})
+	closeOnce := sync.OnceFunc(func() {
+		closed.Store(true)
+		if detach != nil {
+			detach()
+		}
+	})
+	stop := context.AfterFunc(self.ctx(), closeOnce)
+	return newSub(func() { stop(); closeOnce() })
+}
+
 // Keep the admitted session until its replacement or owner teardown.
-func (self *SidecarRemoteHarnesses) hold(key string, link *sidecar.HarnessRemoteSession) error {
+func (self *SidecarRemoteHarnesses) hold(key string, link io.Closer) error {
 	self.stateLock.Lock()
 	if self.closed {
 		self.stateLock.Unlock()
@@ -105,10 +124,15 @@ func (self *SidecarRemoteHarnesses) Attach(harness string, sessionId string) (st
 		if err != nil {
 			return "", err
 		}
+		row, err := link.SessionAgent(self.ctx())
+		if err != nil || row.Run != id {
+			link.Close()
+			return "", errSidecarRemoteHarnessesRequest
+		}
 		if err := self.hold("session:"+harness, link); err != nil {
 			return "", err
 		}
-		return id.String(), nil
+		return row.Id.String(), nil
 	})
 }
 
@@ -121,7 +145,7 @@ func (self *SidecarRemoteHarnesses) Manage(harness string) error {
 		if self.isClosed() {
 			return sidecar.ErrSidecarClosed
 		}
-		link, err := self.args.local.ManageRemoteHarness(self.ctx(), harness)
+		link, err := self.args.local.OpenHarnessManagement(self.ctx(), harness)
 		if err != nil {
 			return err
 		}

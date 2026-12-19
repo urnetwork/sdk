@@ -140,3 +140,67 @@ func TestRemoteHarnessesListenerOnChange(t *testing.T) {
 		t.Fatal("owner close left an active listener")
 	}
 }
+
+// Keep an exact snapshot so a change of member cannot publish an
+// ordinary roster or an earlier account's cards.
+type testRemoteHarnessMemberSnapshot struct {
+	last atomic.Pointer[string]
+}
+
+// The callback only observes a copy of the current verified response.
+func (self *testRemoteHarnessMemberSnapshot) OnChange(changeJson string) {
+	self.last.Store(&changeJson)
+}
+
+// The member-bound subscription uses the same admitted observations
+// as an explicit refresh. A stale account never triggers an observation.
+func TestSidecarRemoteHarnessesMemberSubscription(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
+	defer cancel()
+	owner := newTestTeamEnrolledOwner(t, ctx, nil)
+	controller := owner.local.RemoteHarnesses()
+	if answer, err := readTestRemoteHarnesses(t, ctx, controller, owner.memberId.String()); err != nil || answer != testRemoteHarnessesEmptyList {
+		t.Fatal(answer, err)
+	}
+	var notify func()
+	var consulted atomic.Int32
+	detach, err := controller.args.local.InstallRemoteHarnessHost(sidecar.RemoteHarnessHost{
+		Enclaves: func(ctx context.Context, member sidecar.Id) ([]sidecar.RemoteHarnessEnclave, error) {
+			if member != owner.memberId {
+				return nil, sidecar.ErrMemberTeamScopeRefused
+			}
+			consulted.Add(1)
+			return nil, nil
+		},
+		Watch: func(changed func()) func() { notify = changed; return func() {} },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer detach()
+	listener := &testRemoteHarnessMemberSnapshot{}
+	sub := controller.AddListenerForMember(sidecar.NewId().String(), listener)
+	if notify == nil {
+		t.Fatal("missing listener")
+	}
+	notify()
+	sub.Close()
+	if result := listener.last.Load(); result == nil || *result != testRemoteHarnessesRefused || consulted.Load() != 0 {
+		t.Fatal("other account observed a list")
+	}
+	answer, err := readTestRemoteHarnesses(t, ctx, controller, owner.memberId.String())
+	if err != nil || answer != `{"harnesses":[],"not_built":["probe","reach","agents"]}` {
+		t.Fatalf("expected account %q: %v", answer, err)
+	}
+	sub = controller.AddListenerForMember(owner.memberId.String(), listener)
+	notify()
+	sub.Close()
+	if result := listener.last.Load(); result == nil || *result != answer {
+		t.Fatal("missing account-bound change")
+	}
+	prior := listener.last.Load()
+	notify()
+	if listener.last.Load() != prior {
+		t.Fatal("published after closing listener")
+	}
+}
