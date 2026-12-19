@@ -100,8 +100,7 @@ func TestDeviceLocalPeerPinStoreProfilesPropagationAndJoinedRelease(t *testing.T
 			if err != nil || len(encoded) > 3000 || diagnostic.PinCount != 1 || diagnostic.PinUsedByteCount != peerPinStoreMemoryByteCount || diagnostic.RootUsedByteCount < diagnostic.PinUsedByteCount {
 				t.Fatal("bounded evidence lost the named pin child")
 			}
-			_, clientShare, _, providerShare := deviceMemoryShares(device.settings)
-			if usage.TransferRootBudgetByteCount != clientShare+providerShare {
+			if usage.TransferRootBudgetByteCount != deviceTransferRootByteCount(device.settings) {
 				t.Fatal("pin envelope increased the existing root")
 			}
 			release := make(chan struct{})

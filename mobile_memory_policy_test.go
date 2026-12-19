@@ -893,7 +893,7 @@ func TestMobileReceiveHoldIsTheAttachedPool(t *testing.T) {
 			}
 			_, clientShare, _, providerShare := deviceMemoryShares(deviceSettings)
 			settings := connect.DefaultClientSettingsWithBufferSize(256)
-			_, pool := deviceLocalTransferBudgets(clientShare)
+			_, pool := deviceLocalTransferBudgets(connect.DefaultSendBufferSettings(), clientShare)
 			settings.ReceiveBufferSettings.ReceiveQueueBudget = pool
 			applyMobileLowMemoryClientSettingsForPlatform(settings, shape.target, true)
 			pool.SetTotalByteCount(

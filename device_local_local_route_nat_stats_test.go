@@ -105,7 +105,9 @@ func TestDeviceLocalRouteNatStatsReadTheConnectedMultiClientsLocalNat(t *testing
 		t.Fatalf("the nat ledger reads %d of %d", stats.LedgerUsedByteCount, stats.LedgerTotalByteCount)
 	}
 
-	// room for the packets' claims, not for a udp flow's (about 31 KB)
+	// room for the packets' claims and a udp flow's own state, not for its
+	// own reader and send loop (about 35 KB), which a flow to an in-memory
+	// upstream, that no shared reader can take, falls back to
 	total := memory.nat.TotalByteCount()
 	memory.nat.SetTotalByteCount(memory.nat.UsedByteCount() + 12*1024)
 	send(craftIpv4Packet(connect.IpProtocolUdp, tunIp, 30001, destinationIp, 10001, false, []byte("ping")))

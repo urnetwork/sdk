@@ -316,10 +316,11 @@ func memoryBoundIosFlowPathMultiClient(t *testing.T, device *DeviceLocal) *conne
 	return multi
 }
 
-// The multi client's flow table cap: its MaxFlowCount, lowered to the tunnel
-// nat's (4,096 in the low-memory tier).
-func memoryBoundIosFlowPathFlowCap(device *DeviceLocal) int {
-	return min(connect.DefaultMultiClientSettings().MaxFlowCount, tunnelNatMaxFlowCountForProfile(device.settings.MemoryTargetByteCount, device.settings.LowMemoryProfile))
+// The multi client's flow table cap: its MaxFlowCount, lowered to the
+// generations the device's flows share funds and to the tunnel nat's cap.
+func memoryBoundIosFlowPathFlowCap(t *testing.T, device *DeviceLocal) int {
+	t.Helper()
+	return memoryBoundIosFlowPathMultiClient(t, device).FlowTableCap()
 }
 
 // A tcp syn of a fresh connection as an iOS app's stack sends it (mss, window
@@ -506,7 +507,18 @@ func memoryBoundIosFlowPathUnskip() bool {
 // delivers them once the opener rate has admitted them: each must retain no
 // more than the ledgers charged for it plus
 // memoryBoundIosFlowPathAllowanceByteCount, and start a bounded number of
-// goroutines that does not follow the flows.
+// goroutines that does not follow the flows. The device's flow opener admits
+// a burst of 128 new flows and 128 a second after it, so the 300 reach the
+// multi client only as fast as its bucket refills; its counts are logged.
+//
+// The multi client charges each generation to the device's flows share
+// (connect MultiClientSettings.FlowMemoryBudget, FlowGenerationByteCount
+// 3.5 KiB) while its flow table holds it, and the table's cap is what the
+// share funds beside the races' room (329 at 32 MiB). With it this passes 10
+// of 10 runs: the 100 flows are charged 358,400 bytes and retain 46.7-47.3 KB
+// past it, the ip association, block action and tunnel nat entries of their
+// destinations, which other ledgers own; the flow opener passes 24 of the 300,
+// charged 86,016, and they retain 17.6-22.5 KB less.
 //
 // On the base (connect 26a4aac4, sdk 70ef2052) this fails 10 of 10 runs, and
 // nothing is charged: the 100 flows retain 405-444 KB and the 300
@@ -523,10 +535,6 @@ func memoryBoundIosFlowPathUnskip() bool {
 // and the device's block action events about 170 KiB, the tunnel nat 62 KiB
 // and setIp4PathUpdateWithLock 31 KiB.
 func TestMemoryBoundIosNewFlowsBeforeTheWindowConnectsStayInTheLedgers(t *testing.T) {
-	if !memoryBoundIosFlowPathUnskip() {
-		t.Skip("UNBOUNDED on main: while the windows have no provider, a new flow's multi client generation, affinity entries, ip association, " +
-			"block action and tunnel nat state charge no ledger, 3.3 KB a flow (1.3 MB for a 400-flow startup burst, 13.6 MB at the 4,096-flow cap)")
-	}
 	if runIsolatedLoadTest(t) {
 		return
 	}
@@ -555,7 +563,7 @@ func TestMemoryBoundIosNewFlowsBeforeTheWindowConnectsStayInTheLedgers(t *testin
 		rounds = append(rounds, newMemoryBoundIosFlowPathRound(fmt.Sprintf("held %d", flowCount), flowCount, before, after))
 		addressBase += flowCount
 	}
-	judgeMemoryBoundIosFlowPathRounds(t, rounds, memoryBoundIosFlowPathFlowCap(device))
+	judgeMemoryBoundIosFlowPathRounds(t, rounds, memoryBoundIosFlowPathFlowCap(t, device))
 }
 
 // The window client settings the device's generator gives each window client
@@ -782,12 +790,32 @@ func memoryBoundIosFlowPathWaitForWindow(t *testing.T, device *DeviceLocal, list
 // 300. Each flow now races the window's exits: for each exit a clone of its
 // group and race state (sendMultiClientGroupRaceAttempt), the syn retry's
 // readiness and retained syn, the window channel's path stats and event
-// bucket offers, the race's contexts and timers. Only the queued packets are
-// charged, to the device's resend budget, until the providers acknowledge
-// them. Each round must retain no more than the ledgers charged for it plus
+// bucket offers, the race's contexts and timers. Each round must retain no
+// more than the ledgers charged for it plus
 // memoryBoundIosFlowPathAllowanceByteCount, and start a bounded number of
 // goroutines that does not follow the flows. The window's own fill (its
 // clients and their goroutines) is logged, not judged: it is not a flow.
+//
+// The multi client charges all of it to the device's flows share (connect
+// MultiClientSettings.FlowMemoryBudget, 1.5 MiB at 32 MiB): a race 1.5 KiB
+// and 768 B an exit while it runs, a SYN retry and its readiness their
+// backing-class size while the flow keeps them, a stats path 384 B and a
+// receive-ack destination 272 B while the exit's stats window holds them,
+// beside the generations held from before. A flow whose race the share
+// cannot fund is refused, its packet dropped for its sender to retry, so the
+// window takes the first round's packets while the share has room and none
+// of the second's while the first's races hold it (they end with their
+// response windows): the rounds' counts are logged, and only a first round
+// that takes nothing fails. The device's flow opener admits the second
+// round's flows that the hold did not at its rate. With it this passes 10 of
+// 10 runs, the window filled to 5 or 6 exits: the hold's 400 flows retain
+// 181-185 KB past the ledgers, not 590-677 KB; the first round takes 93 of
+// its 100 packets (7-9 races refused), is charged 1,096,016-1,099,616 bytes
+// and retains 6-77 KB past it; the second takes none (150 refused while the
+// first's races hold the share), is charged nothing, and retains 54-87 KB,
+// the ip association, block action and tunnel nat entries of the 128 new
+// destinations the opener admitted, made before the multi client refuses
+// their flows.
 //
 // The in-process providers run no end-to-end session, so post-quantum
 // encryption is off, as the synthetic soak runs; the sessions' memory has its
@@ -815,10 +843,6 @@ func memoryBoundIosFlowPathWaitForWindow(t *testing.T, device *DeviceLocal, list
 // KiB, the syn retry's readiness and retained syns 547 KiB, the connected
 // race opening 123 KiB, the races 188 KiB and their contexts 131 KiB.
 func TestMemoryBoundIosHeldFlowsReleasedWhenTheWindowConnectsStayInTheLedgers(t *testing.T) {
-	if !memoryBoundIosFlowPathUnskip() {
-		t.Skip("UNBOUNDED on main: when the window connects, a held flow's race (a group clone and a state for each exit), syn retry readiness, " +
-			"window path stats and event bucket offers charge no ledger, 9.7-12.5 KB a flow (4.0-4.3 MB for 400 flows) beside the 3.3 KB kept from before")
-	}
 	if runIsolatedLoadTest(t) {
 		return
 	}
@@ -858,19 +882,34 @@ func TestMemoryBoundIosHeldFlowsReleasedWhenTheWindowConnectsStayInTheLedgers(t 
 		flowCount, hold.unchargedByteCount(), status.ProviderStateAdded, status.TargetSize,
 		fill.heapByteCount, fill.stackByteCount, fill.goroutineCount, fill.chargedCount)
 
-	// the held flows' retransmissions go at once
+	// the held flows' retransmissions go at once: the window takes those
+	// whose flows and races the flows' ledger funds, and the device's flow
+	// opener and the ledger drop the rest for their senders to retry
+	multi := memoryBoundIosFlowPathMultiClient(t, device)
 	rounds := []memoryBoundIosFlowPathRound{}
 	for _, round := range [][2]int{{0, 100}, {100, flowCount}} {
 		batches := memoryBoundIosFlowPathBatches(packets[round[0]:round[1]])
 		before := memoryBoundIosFlowPathSettle(device)
-		if accepted := memoryBoundIosFlowPathSend(device, batches); accepted != round[1]-round[0] {
-			t.Fatalf("the window with %d exits took %d of %d packets", status.ProviderStateAdded, accepted, round[1]-round[0])
-		}
+		refusedBefore := multi.FlowMemoryRefusedCount()
+		openerAdmittedBefore, openerDroppedBefore := device.flowOpenerLimiter.stats()
+		flowsBefore := device.transferMemory.flowBudget().UsedByteCount()
+		accepted := memoryBoundIosFlowPathSend(device, batches)
 		after := readMemoryBoundIosFlowPathSample(device)
+		openerAdmitted, openerDropped := device.flowOpenerLimiter.stats()
+		t.Logf("[memory-bound-ios] flow path released %d: the window with %d exits took %d; the flow opener admitted %d new flows and dropped %d, the flows' ledger refused %d and holds %d of %d (%+d; cap %d, %d generations)",
+			round[1]-round[0], status.ProviderStateAdded, accepted, openerAdmitted-openerAdmittedBefore, openerDropped-openerDroppedBefore,
+			multi.FlowMemoryRefusedCount()-refusedBefore, device.transferMemory.flowBudget().UsedByteCount(), device.transferMemory.flowBudget().TotalByteCount(),
+			device.transferMemory.flowBudget().UsedByteCount()-flowsBefore, multi.FlowTableCap(), multi.MemorySnapshot().FlowCount)
+		// the first round races while the flows' ledger has room; a later
+		// one may find it full of the first's races, which end with their
+		// response windows, and take none
+		if round[0] == 0 && accepted == 0 {
+			t.Fatalf("the window with %d exits took none of %d packets", status.ProviderStateAdded, round[1]-round[0])
+		}
 		memoryBoundIosFlowPathWriteProfile(t, fmt.Sprintf("release-%d", round[1]))
 		rounds = append(rounds, newMemoryBoundIosFlowPathRound(fmt.Sprintf("released %d", round[1]-round[0]), round[1]-round[0], before, after))
 	}
-	judgeMemoryBoundIosFlowPathRounds(t, rounds, memoryBoundIosFlowPathFlowCap(device))
+	judgeMemoryBoundIosFlowPathRounds(t, rounds, memoryBoundIosFlowPathFlowCap(t, device))
 }
 
 // The bytes a new flow's packet path allocates, from SendPacketBatch to the

@@ -16,9 +16,10 @@ import (
 	"encoding/binary"
 	"net"
 	"net/netip"
-	"os"
 	"runtime"
 	"runtime/metrics"
+	"runtime/pprof"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -27,19 +28,6 @@ import (
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/connect/protocol"
 )
-
-// Set to any value to run the bounds that fail on main and are committed
-// skipped ("UNBOUNDED on main"), as a fix's qualification does.
-const providerScratchUnboundedEnv = "URNETWORK_TEST_MEMORY_BOUND_SCRATCH"
-
-// Skips a bound that fails on main, with the measurement that fails it,
-// unless providerScratchUnboundedEnv is set.
-func providerScratchSkipUnbounded(t *testing.T, reason string) {
-	t.Helper()
-	if os.Getenv(providerScratchUnboundedEnv) == "" {
-		t.Skip("UNBOUNDED on main: " + reason)
-	}
-}
 
 // How long a barrier wait may take before the test fails. A wait that ends
 // sooner proves nothing by itself; every wait here ends on an event.
@@ -209,9 +197,10 @@ func (self *providerScratchIos) charge() providerScratchCharge {
 // What the process holds after a forced collection: the live heap, the
 // goroutine stacks and the goroutines.
 type providerScratchHeld struct {
-	heapLiveBytes int64
-	stackBytes    int64
-	goroutines    int
+	heapLiveBytes     int64
+	stackBytes        int64
+	goroutines        int
+	sendSequenceCount int
 }
 
 // Read by one test goroutine; package level so a reading allocates nothing
@@ -232,10 +221,31 @@ func providerScratchReadHeld() providerScratchHeld {
 	runtime.GC()
 	metrics.Read(providerScratchSamples)
 	return providerScratchHeld{
-		heapLiveBytes: int64(providerScratchSamples[0].Value.Uint64()),
-		stackBytes:    int64(providerScratchSamples[1].Value.Uint64()),
-		goroutines:    runtime.NumGoroutine(),
+		heapLiveBytes:     int64(providerScratchSamples[0].Value.Uint64()),
+		stackBytes:        int64(providerScratchSamples[1].Value.Uint64()),
+		goroutines:        runtime.NumGoroutine(),
+		sendSequenceCount: providerScratchSendSequenceCount(),
 	}
+}
+
+// The live send sequences: the goroutines that run one
+// (connect SendBuffer.runSendSequence).
+func providerScratchSendSequenceCount() int {
+	var stacks strings.Builder
+	if err := pprof.Lookup("goroutine").WriteTo(&stacks, 2); err != nil {
+		panic(err)
+	}
+	return strings.Count(stacks.String(), "connect.(*SendBuffer).runSendSequence(")
+}
+
+// What of a send sequence's goroutine stack the runtime reserve holds rather
+// than a ledger: a sequence's envelope is charged its heap alone
+// (DeviceLocalSettings.SendSequenceMemoryByteCount, 50 KiB on iOS), not
+// connect's whole cost (SendBufferSettings.SequenceMemoryByteCount, 96 KiB),
+// which adds the grown stack of its goroutine, since the runtime reserve
+// holds goroutine stacks (owner 2026-12-16).
+func providerScratchSequenceStackByteCount(settings *DeviceLocalSettings) int64 {
+	return int64(connect.DefaultSendBufferSettings().SequenceMemoryByteCount) - settings.SendSequenceMemoryByteCount
 }
 
 // Cumulative heap bytes allocated, exact: ReadMemStats flushes every P's
@@ -308,6 +318,10 @@ type providerScratchInFlight struct {
 	stackBytes   int64
 	goroutines   int
 	chargedBytes int64
+	// the stacks of the send sequences the load started, up to what of each
+	// the runtime reserve holds (providerScratchSequenceStackByteCount),
+	// which no ledger is charged
+	reserveStackBytes int64
 }
 
 // Reads what the load held over the baseline, with offered and admitted for
@@ -315,13 +329,16 @@ type providerScratchInFlight struct {
 func (self providerScratchBaseline) end(ios *providerScratchIos, offered int, admitted int) providerScratchInFlight {
 	held := providerScratchReadHeld()
 	charge := ios.charge()
+	stackBytes := held.stackBytes - self.held.stackBytes
+	sequences := int64(max(0, held.sendSequenceCount-self.held.sendSequenceCount))
 	return providerScratchInFlight{
-		offered:      offered,
-		admitted:     admitted,
-		heapBytes:    held.heapLiveBytes - self.held.heapLiveBytes,
-		stackBytes:   held.stackBytes - self.held.stackBytes,
-		goroutines:   held.goroutines - self.held.goroutines,
-		chargedBytes: int64(charge.usedByteCount - self.charge.usedByteCount),
+		offered:           offered,
+		admitted:          admitted,
+		heapBytes:         held.heapLiveBytes - self.held.heapLiveBytes,
+		stackBytes:        stackBytes,
+		goroutines:        held.goroutines - self.held.goroutines,
+		chargedBytes:      int64(charge.usedByteCount - self.charge.usedByteCount),
+		reserveStackBytes: max(0, min(stackBytes, sequences*providerScratchSequenceStackByteCount(ios.settings))),
 	}
 }
 
@@ -330,12 +347,13 @@ func (self providerScratchBaseline) end(ios *providerScratchIos, offered int, ad
 // the budget or the settings derive, whatever was offered.
 func (self providerScratchInFlight) check(t *testing.T, load string, allowance int64, goroutineBound int) {
 	t.Helper()
-	t.Logf("[scratch-provider] %s offered=%d admitted=%d heap=%d stacks=%d held=%d charged=%d allowance=%d goroutines=%d goroutineBound=%d",
-		load, self.offered, self.admitted, self.heapBytes, self.stackBytes, self.heapBytes+self.stackBytes,
+	held := self.heapBytes + self.stackBytes - self.reserveStackBytes
+	t.Logf("[scratch-provider] %s offered=%d admitted=%d heap=%d stacks=%d reserve_stacks=%d held=%d charged=%d allowance=%d goroutines=%d goroutineBound=%d",
+		load, self.offered, self.admitted, self.heapBytes, self.stackBytes, self.reserveStackBytes, held,
 		self.chargedBytes, allowance, self.goroutines, goroutineBound)
-	if self.chargedBytes+allowance < self.heapBytes+self.stackBytes {
-		t.Errorf("%s holds %d bytes of heap and stacks, past the %d its ledgers hold (+%d allowance)",
-			load, self.heapBytes+self.stackBytes, self.chargedBytes, allowance)
+	if self.chargedBytes+allowance < held {
+		t.Errorf("%s holds %d bytes of heap and stacks (less %d of its send sequences' stacks, the runtime reserve's), past the %d its ledgers hold (+%d allowance)",
+			load, held, self.reserveStackBytes, self.chargedBytes, allowance)
 	}
 	if goroutineBound < self.goroutines {
 		t.Errorf("%s holds %d goroutines, past its bound of %d", load, self.goroutines, goroutineBound)

@@ -380,8 +380,10 @@ func newDeviceLocalProviderWithOverrides(
 		mobileRuntime() || transferMemory != nil,
 		moveDecline,
 	)
-	// the provider's carrier dials take their turn in the device's ledger
+	// the provider's carrier dials take their turn in the device's ledger,
+	// one at a time over the backstop's line
 	platformTransportSettings.DialMemoryBudget = transferMemory.dialBudget()
+	platformTransportSettings.MemoryBackstop = transferMemory.memoryBackstop()
 	platformTransportSettings.AuthorizationClosed = func(cause connect.AuthorizationCloseCause) {
 		if cause != connect.AuthorizationCloseUnavailable {
 			providerApi.RequestJwtRefresh()
@@ -891,10 +893,16 @@ func configureDeviceLocalProviderMemory(
 		return
 	}
 
-	// Half the provider share is the transfer pair, split 3:4 send:receive;
-	// egress NAT flow caps own the other half.
+	// Half the provider share is the transfer pair, split 3:4 send:receive,
+	// a resend budget charged what each retained Pack holds keeping send's
+	// ResendQueueBudgetFraction of its part; egress NAT flow caps own the
+	// other half.
 	pairTarget := memoryTargetByteCount / 2
-	resendQueueBudget = deviceLocalTransferBudgetWithParent(max(byteCountFraction(pairTarget, 3, 7), 256*1024), parents...)
+	parented := 0 < len(parents) && parents[0] != nil
+	resendQueueBudget = deviceLocalTransferBudgetWithParent(
+		clientSettings.SendBufferSettings.ResendQueueBudgetByteCount(max(byteCountFraction(pairTarget, 3, 7), 256*1024), parented),
+		parents...,
+	)
 	receiveQueueBudget = deviceLocalTransferBudgetWithParent(max(byteCountFraction(pairTarget, 4, 7), 384*1024), parents...)
 	clientSettings.SendBufferSettings.ResendQueueBudget = resendQueueBudget
 	clientSettings.ReceiveBufferSettings.ReceiveQueueBudget = receiveQueueBudget

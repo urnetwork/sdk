@@ -93,7 +93,8 @@ func TestPrivateProviderFixedTotalConstructorContract(t *testing.T) {
 			settings.WebRtcSettings.NetworkPeerMemoryBudget.Parent() != memory.provider {
 			t.Fatal("constructor projected a sibling leaf under the wrong parent")
 		}
-		if memory.root.TotalByteCount() != clientShare+providerShare || memory.provider.TotalByteCount() != providerShare/2 || memory.nat.TotalByteCount() != providerShare/2 {
+		// the connect ledger comes out of the root
+		if memory.root.TotalByteCount() != clientShare+providerShare-memory.dialBudget().TotalByteCount()-memory.flowBudget().TotalByteCount() || memory.provider.TotalByteCount() != providerShare/2 || memory.nat.TotalByteCount() != providerShare/2 {
 			t.Fatal("provider ratio changed a parent or NAT limit")
 		}
 		transport := device.platformTransportBudget.Stats()
@@ -143,7 +144,7 @@ func TestPrivateProviderFixedTotalConstructionResizeEquivalence(t *testing.T) {
 		pack := settings.ReceiveBufferSettings.PackQueueBudget
 		root, nat := device.transferMemory.root.TotalByteCount(), device.transferMemory.nat.TotalByteCount()
 		device.applyProvideMemorySharesWithLock(false)
-		if send.TotalByteCount() != 256*1024 || receive.TotalByteCount() != 384*1024 {
+		if send.TotalByteCount() != privateProviderFixedTotalIdleSendByteCount || receive.TotalByteCount() != 384*1024 {
 			t.Fatal("idle floors changed")
 		}
 		device.applyProvideMemorySharesWithLock(true)
@@ -246,7 +247,7 @@ func TestPrivateProviderFixedTotalDesktopProfile(t *testing.T) {
 		_, _, _, share := deviceMemoryShares(settings)
 		provider := newDeviceClientSettings(&settings.ClientSettings, "", nil)
 		send, receive := configureDeviceLocalProviderMemory(provider, share)
-		if send.Parent() != nil || receive.Parent() != nil || send.TotalByteCount() != row.send || receive.TotalByteCount() != row.receive {
+		if send.Parent() != nil || receive.Parent() != nil || send.TotalByteCount() != row.wholeSend || receive.TotalByteCount() != row.receive {
 			t.Fatal("desktop constructor lost its exact split or profile")
 		}
 	}
