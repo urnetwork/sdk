@@ -5,8 +5,10 @@ package sdk
 // "device-created" sample (about 22 MB, with about 200 goroutines), on the
 // tunnel's 32/32 policy: the space the tunnel imports and the device it
 // builds on it (NewDeviceLocalWithMemoryTarget), with the extender network
-// client, the gossip node and the provider extender role on, as they are in
-// the shipped extension.
+// client on and the extender in the feed role, as they are in the shipped
+// extension: the mobile memory policy gives a phone the feed role, which has
+// no gossip node (extenderRoleForPlatform), and an ios build carries no
+// provider extender role (device_local_extender_mobile.go).
 //
 // What construction allocates and keeps is named by component: the heap
 // still in use after construction by the constructor's direct callee (or, for
@@ -16,6 +18,7 @@ package sdk
 // (DeviceLocal.MemoryUsed); everything else is scratch the budget never sees.
 
 import (
+	"context"
 	"runtime/debug"
 	"testing"
 )
@@ -31,12 +34,16 @@ const scratchDeviceConstructionAllowance = memoryBoundIosUnledgeredByteCount
 // fresh process at the tunnel's Go soft limit and GOGC: the heap and stacks
 // they keep and the bytes they allocate, against the fixed allowance above,
 // with the goroutines they start by function and the heap by component.
+//
+// In the feed role, 10 runs each: on main before the start-baseline fixes it
+// allocated 2.80 to 2.87 MiB and kept 0.81 to 0.83 MiB of heap and 0.34 to
+// 0.47 MiB of stacks in 44 goroutines (the spoof list's first decode, 0.86 MB,
+// and the peer pin store's 129-KiB file buffer the largest parts); now it
+// allocates 1.84 to 1.87 MiB and keeps 0.68 to 0.71 MiB of heap and 0.25 to
+// 0.43 MiB of stacks in 44 to 49 goroutines. In the member role, with the
+// gossip node a phone does not run, it allocated 3.0 to 3.1 MiB in 87
+// goroutines.
 func TestMemoryBoundScratchDeviceConstructionIos(t *testing.T) {
-	scratchDeviceSkipUnbounded(t, "device construction (iOS 32/32 space and device, offline), 10 runs: allocates 3.0 to 3.1 MiB; "+
-		"keeps 1.0 MiB of heap and 0.5 to 0.6 MiB of stacks in 87 goroutines (56 the space's, 44 of those "+
-		"its gossip node's: libp2p, and gossipsub with a validation worker a cpu and 8 connectors); "+
-		"runtime total +3.8 to 4.7 MiB at device-created, uncollected; charged the 2-MiB unledgered "+
-		"allowance")
 	if scratchDeviceInFreshProcess(t) {
 		return
 	}
@@ -44,8 +51,9 @@ func TestMemoryBoundScratchDeviceConstructionIos(t *testing.T) {
 	// the extension's process setup before its "initialized" sample
 	SetMemoryLimit(int64(iosPacketTunnelMemoryTargetByteCount))
 	debug.SetGCPercent(gcPercentForPlatform("ios"))
-	scratchDeviceEnableIosExtenders(t)
+	scratchDeviceEnableIosFeedExtenders(t)
 	keyMaterial := scratchDeviceKeyMaterial(t)
+	spaceDir := scratchDeviceFeedSpaceDir(t)
 
 	// the profile before is read first, so what it keeps is in every runtime
 	// read below; the profile after is read last, after every runtime read
@@ -53,7 +61,7 @@ func TestMemoryBoundScratchDeviceConstructionIos(t *testing.T) {
 	beforeProfile := scratchDeviceReadAllocProfile()
 	before := scratchDeviceSettledRuntime()
 
-	networkSpace := scratchDeviceNewSpace(t)
+	networkSpace := scratchDeviceNewFeedSpace(t, spaceDir)
 	spaceGoroutines := scratchDeviceGoroutinesByFunction()
 	space := scratchDeviceSettledRuntime()
 
@@ -64,6 +72,9 @@ func TestMemoryBoundScratchDeviceConstructionIos(t *testing.T) {
 	after := scratchDeviceSettledRuntime()
 	usage := device.MemoryUsed()
 	afterProfile := scratchDeviceReadAllocProfile()
+	if role := networkSpace.GetExtenderStatus().Role; role != ExtenderRoleFeed {
+		t.Fatalf("the space took the %s role, want the feed role", role)
+	}
 
 	sites := scratchDeviceWithoutHelpers(afterProfile.since(beforeProfile))
 	spaceSites := scratchDeviceSitesThrough(sites, "github.com/urnetwork/sdk.newNetworkSpace")
@@ -143,4 +154,49 @@ func scratchDeviceConstructionComponent(functions []string) string {
 		return "goroutine " + scratchDeviceShortFunction(scratchDeviceGoroutineRoot(functions))
 	}
 	return "?"
+}
+
+// Turns on what the test suite turns off and an iOS process runs in the feed
+// role: the extender network client, resolving and saying hello in process
+// (testConfigureInProcessExtenderNetworkClient). The gossip node and the
+// provider extender role stay off, as an ios build has neither.
+func scratchDeviceEnableIosFeedExtenders(t *testing.T) {
+	t.Helper()
+	SetExtenderNetworkClientEnabled(true)
+	extenderNetworkClientConfigure = testConfigureInProcessExtenderNetworkClient
+	extenderNodeEnabled = false
+	extenderProvideRoleEnabled = false
+	t.Cleanup(func() {
+		SetExtenderNetworkClientEnabled(false)
+		extenderNetworkClientConfigure = nil
+	})
+}
+
+// A storage directory for scratchDeviceNewFeedSpace, prepared before a
+// measurement: the feed role a phone's memory policy chooses, persisted as
+// the space's gossip mode, since this host's runtime is not mobile.
+func scratchDeviceFeedSpaceDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	localState := newLocalState(context.Background(), dir)
+	err := localState.SetExtenderGossipMode(ExtenderGossipModeFeed)
+	localState.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// A space as scratchDeviceNewSpace builds it, on a directory from
+// scratchDeviceFeedSpaceDir, so in the feed role.
+func scratchDeviceNewFeedSpace(t *testing.T, dir string) *NetworkSpace {
+	t.Helper()
+	networkSpace := newNetworkSpace(
+		context.Background(),
+		*NewNetworkSpaceKey("space.example", "main"),
+		NetworkSpaceValues{},
+		dir,
+	)
+	t.Cleanup(networkSpace.close)
+	return networkSpace
 }

@@ -5447,6 +5447,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   PeerKeyPinStateFailures: number
  *   TargetByteCount: number
  *   DnsByteCount: number
+ *   BlockerByteCount: number
  *   ClientSendByteCount: number
  *   ClientReceiveByteCount: number
  *   ClientReceiveHeadRecoveryBudgetByteCount: number
