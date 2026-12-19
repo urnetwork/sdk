@@ -2258,6 +2258,7 @@ module URnetwork
       attach_function :urnet_sidecar_harness_set_parallel_defaults, [:uint64, :string, :string, :string, :bool, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_harness_set_reviewer, [:uint64, :string, :string, :string, :string, :bool, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_harness_steer, [:uint64, :string, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_harness_talk_pack, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_unmanage, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_harness_watch, [:uint64, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_harness_work, [:uint64, :string, :string, :pointer], :uint64, blocking: true
@@ -2425,20 +2426,31 @@ module URnetwork
       attach_function :urnet_sidecar_private_inputs_add, [:uint64, :pointer, :int32, :bool, :bool, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_private_inputs_close, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_programs_add_listener, [:uint64, :urnet_sidecar_programs_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_programs_control_pack, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_decide_export, [:uint64, :string, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_decide_export_with_plans, [:uint64, :string, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_programs_detect, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_export, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_favorite, [:uint64, :string, :bool, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_programs_featured, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_programs_get, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_import, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_install, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_programs_installed_packs, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_items, [:uint64, :string, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_programs_keep_pack, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_programs_list, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_programs_pack_warning, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_preview, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_propose_export, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_refine, [:uint64, :string, :bool, :string, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_programs_remove, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_programs_resume_template_check, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_programs_review_editor, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_review_export, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_review_import, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_programs_review_pack_removal, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_programs_review_pack_update, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_review_schedule, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_review_share, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_review_trust, [:uint64, :string, :pointer], :pointer, blocking: true
@@ -2452,12 +2464,16 @@ module URnetwork
       attach_function :urnet_sidecar_programs_status, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_stop, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_programs_subscribe, [:uint64, :string, :urnet_sidecar_program_status_cb, :pointer, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_programs_template_checks, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_programs_template_finding, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_programs_template_report, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_templates, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_trust, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_programs_trust_version, [:uint64, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_programs_unschedule, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_programs_unshare, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_programs_unshare_all, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_programs_update, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_redactions_decide, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_redactions_drop, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_redactions_erase_saved_secret, [:uint64, :string, :pointer], :bool, blocking: true
