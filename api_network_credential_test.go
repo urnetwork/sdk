@@ -609,6 +609,11 @@ func apiCredentialCases() []apiCredentialCase {
 		{"NetworkDelete", "POST /auth/network-delete", "/auth/network-delete", sendsNetwork, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*NetworkDeleteResult]) { api.NetworkDelete(cb) })
 		}},
+		{"TeamDelete", "POST /network/team-delete", "/network/team-delete", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*NetworkDeleteResult]) {
+				api.TeamDelete(credentialTestNetworkId, "credential-test", credentialTestUserId, cb)
+			})
+		}},
 		{"AuthCodeCreate", "POST /auth/code-create", "/auth/code-create", sendsNetwork, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*AuthCodeCreateResult]) { api.AuthCodeCreate(&AuthCodeCreateArgs{}, cb) })
 		}},
@@ -1170,6 +1175,7 @@ func TestStage2RoutesCarryTheNetworkCredential(t *testing.T) {
 		"POST /auth/regenerate-seedphrase",
 		"POST /auth/generate-seedphrase",
 		"POST /auth/network-delete",
+		"POST /network/team-delete",
 	}
 	for _, route := range stage2Routes {
 		method, path, _ := strings.Cut(route, " ")

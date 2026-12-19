@@ -485,6 +485,9 @@ func jsAccountDeletionViewController(
 	}
 	m := map[string]any{}
 	lifecycle(m, vc.Start, vc.Stop, closeController)
+	m["current"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		return vc.Current()
+	})
 
 	// The warning as the sheet draws it, through its json tags: checking,
 	// check_failed, show_warning, and subscriptions (store, period_end_time

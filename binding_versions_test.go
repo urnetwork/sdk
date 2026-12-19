@@ -39,7 +39,9 @@ func TestSnapshotVersionsAreLaterOnEveryChange(t *testing.T) {
 }
 
 func TestAccountDeletionSnapshotVersionFollowsTheSubscriptions(t *testing.T) {
-	vc := newAccountDeletionViewController(context.Background(), nil, defaultAccountDeletionSettings())
+	// A warning with subscriptions belongs to its opening sign-in.
+	api := newTestingAccountDeletionApi(t, testingAccountDeletionNetworkJwt)
+	vc := newAccountDeletionViewController(t.Context(), api, defaultAccountDeletionSettings())
 	defer vc.Close()
 	answered := func(periodEndTime int64) *AccountDeletionSnapshot {
 		func() {

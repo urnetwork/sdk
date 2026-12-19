@@ -617,6 +617,9 @@ type ApiError struct {
 	// else empty
 	Code    string `json:"code,omitempty"`
 	Message string `json:"message"`
+	// Account deletion's last_team_owner names the Team to hand over.
+	TeamNetworkId   string `json:"team_network_id,omitempty"`
+	TeamNetworkName string `json:"team_network_name,omitempty"`
 }
 
 type AuthLoginCallback connect.ApiCallback[*AuthLoginResult]
@@ -1179,30 +1182,6 @@ func codedRefusalResult(httpPostRaw connect.HttpPostRawFunction) connect.HttpPos
 		}
 		return statusErr.Body, nil
 	}
-}
-
-/**
- * Delete network
- */
-
-type NetworkDeleteResult struct {
-	Error *ApiError `json:"error,omitempty"`
-}
-
-type NetworkDeleteCallback connect.ApiCallback[*NetworkDeleteResult]
-
-func (self *Api) NetworkDelete(callback NetworkDeleteCallback) {
-	runAsyncApiRequest[*NetworkDeleteResult](callback, func(callback connect.ApiCallback[*NetworkDeleteResult]) {
-		connect.HttpPostWithRawFunction(
-			self.ctx,
-			self.getHttpPostRaw(),
-			fmt.Sprintf("%s/auth/network-delete", self.apiUrl),
-			nil,
-			self.GetByJwt(),
-			&NetworkDeleteResult{},
-			callback,
-		)
-	})
 }
 
 type AuthNetworkClientCallback connect.ApiCallback[*AuthNetworkClientResult]

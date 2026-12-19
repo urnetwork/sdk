@@ -1,3 +1,4 @@
+import type { NetworkDeleteResult } from "./generated/openapi";
 import type { ApiErrorKind } from "./api_error_kind";
 import type { ClientSessionSnapshot, ReferralCodeEntrySnapshot, ReferralSnapshot, SessionSignOutResult, SidecarDevice, SidecarEvent, SidecarResult, SidecarRevokeItem, SidecarRevokePlan, SidecarSettings, SnNetworkConsentChallengeResult, SnNetworkConsentStatus, SnSetWalletResult } from "./generated/types";
 export type { ClientInfo, ClientSessionSnapshot, ClientSessionAction, ClientSessionError, ClientSessionGroup, ReferralCodeEntrySnapshot, ReferralSnapshot, SessionLastUsed, NetworkSessionInfo, NetworkSessionsResult, SessionOperationResult, SidecarDevice, SidecarEvent, SidecarResult, SidecarRevokeItem, SidecarRevokePlan, SidecarSettings, SnNetworkConsentChallengeResult, SnNetworkConsentStatus, SnSetWalletResult } from "./generated/types";
@@ -1269,6 +1270,8 @@ export interface AccountDeletionViewController {
   start(): void;
   stop(): void;
 
+  /** True while this controller belongs to the opening sign-in. */
+  current(): boolean;
   getSnapshot(): AccountDeletionSnapshot;
   addAccountDeletionListener(cb: (snapshot: AccountDeletionSnapshot) => void): Unsubscribe;
   /** checks again: when the sheet shows again, and the caution's Try again */
@@ -1647,7 +1650,10 @@ export interface AccountHost {
   getReferralNetwork(): Promise<any>;
   unlinkReferralNetwork(): Promise<any>;
   authCodeCreate(uses: number, durationMinutes: number): Promise<any>;
-  networkDelete(): Promise<any>;
+  /** Delete the signed-in person's own account, preserving their Teams. */
+  networkDelete(): Promise<NetworkDeleteResult>;
+  /** Delete the confirmed Team as its current Owner. */
+  teamDelete(expectedNetworkId: string, expectedNetworkName: string, expectedMemberId: string): Promise<NetworkDeleteResult>;
   getLeaderboard(): Promise<any>;
   /** One page of the all-time points leaderboard (public; the jwt only adds `me`). */
   /** cursor pages either direction (next_cursor / prev_cursor); seekRank (no cursor) opens the page at that position */

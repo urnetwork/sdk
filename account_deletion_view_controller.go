@@ -35,15 +35,19 @@ package sdk
 // every app deletes the account (Api.NetworkDelete), with or without a device.
 // The requests carry the network credential the api keeps
 // (api_network_credential.go); without one the check fails, and the sheet
-// shows its general caution.
+// shows its general caution. A Team sign-in always takes this caution
+// (QD-2022). Its active network's subscriptions belong to the Team.
 //
 // Safe for concurrent use. Listeners and callbacks are called on a goroutine
 // of the controller's, never with its lock held.
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -156,6 +160,7 @@ type AccountDeletionViewController struct {
 	cancel context.CancelFunc
 
 	api       *Api
+	target    networkRenewalTarget
 	settings  *accountDeletionSettings
 	listeners *connect.CallbackList[AccountDeletionListener]
 	// wakes the publisher (run); a full buffer already carries the wake
@@ -200,6 +205,9 @@ func newAccountDeletionViewController(ctx context.Context, api *Api, settings *a
 		listeners: connect.NewCallbackList[AccountDeletionListener](),
 		updates:   make(chan struct{}, 1),
 	}
+	if api != nil {
+		vc.target = api.captureNetworkTarget()
+	}
 	go connect.HandleError(vc.run)
 	return vc
 }
@@ -217,6 +225,12 @@ func (self *AccountDeletionViewController) Close() {
 	self.cancel()
 }
 
+// Whether the sheet still belongs to this sign-in. Close the prompt after
+// a replacement login, even on the same device with the same token bytes.
+func (self *AccountDeletionViewController) Current() bool {
+	return self.api != nil && self.ctx.Err() == nil && self.api.networkTargetCurrent(self.target)
+}
+
 func (self *AccountDeletionViewController) AddAccountDeletionListener(listener AccountDeletionListener) Sub {
 	callbackId := self.listeners.Add(listener)
 	return newSub(func() {
@@ -226,10 +240,11 @@ func (self *AccountDeletionViewController) AddAccountDeletionListener(listener A
 
 // The current readout. Never nil.
 func (self *AccountDeletionViewController) GetSnapshot() *AccountDeletionSnapshot {
+	current := self.Current()
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	subscriptions := NewAccountDeletionSubscriptionList()
-	if self.answered {
+	if self.answered && current {
 		for _, subscription := range self.subscriptions {
 			copied := *subscription
 			subscriptions.Add(&copied)
@@ -237,7 +252,7 @@ func (self *AccountDeletionViewController) GetSnapshot() *AccountDeletionSnapsho
 	}
 	snapshot := &AccountDeletionSnapshot{
 		Checking:      !self.answered && !self.failed,
-		CheckFailed:   !self.answered && self.failed,
+		CheckFailed:   (!self.answered && self.failed) || (self.answered && !current),
 		ShowWarning:   0 < subscriptions.Len(),
 		Subscriptions: subscriptions,
 	}
@@ -295,13 +310,24 @@ func (self *AccountDeletionViewController) Refresh() {
 	self.changed()
 	go connect.HandleError(func() {
 		subscriptions, err := self.check()
+		current := self.Current()
+		// A pre-conversion credential can retain the same bytes while the
+		// service adopts its Owner membership. A refusal invalidates the
+		// prior links. A temporary outage can still keep the last warning.
+		var status *connect.HttpStatusError
+		refused := errors.Is(err, ErrNetworkCredentialRequired) || (errors.As(err, &status) &&
+			(status.StatusCode == http.StatusForbidden || status.StatusCode == http.StatusUnauthorized))
 		applied := func() bool {
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()
 			if generation != self.checkGeneration || self.ctx.Err() != nil {
 				return false
 			}
-			if err != nil {
+			if !current || refused {
+				self.failed = true
+				self.answered = false
+				self.subscriptions = nil
+			} else if err != nil {
 				self.failed = true
 			} else {
 				self.answered = true
@@ -318,15 +344,32 @@ func (self *AccountDeletionViewController) Refresh() {
 	})
 }
 
+// The same person's original sign-in, excluding Team subscriptions.
+func (self *AccountDeletionViewController) personalTarget() (networkRenewalTarget, bool) {
+	if self.api == nil || self.ctx.Err() != nil {
+		return networkRenewalTarget{}, false
+	}
+	target, current := self.api.currentNetworkTarget(self.target)
+	if !current || strings.HasPrefix(target.byJwt, apiKeyPrefix) {
+		return target, false
+	}
+	claims, _ := unverifiedCredentialClaims(target.byJwt)
+	return target, claims["member_id"] == nil && claims["api_key_id"] == nil
+}
+
 // Reads the network's subscriptions and picks those to warn about.
 func (self *AccountDeletionViewController) check() ([]*AccountDeletionSubscription, error) {
 	ctx, cancel := self.requestContext()
 	defer cancel()
+	target, ok := self.personalTarget()
+	if !ok {
+		return nil, ErrNetworkCredentialRequired
+	}
 	details, err := connect.HttpGetWithRawFunction(
 		ctx,
-		self.api.getHttpGetRaw(),
-		fmt.Sprintf("%s/subscription/details", self.api.apiUrl),
-		self.api.GetByJwt(),
+		self.api.getHttpGetRawWithAdmission(self.api.admitDeletion(target), target.generation),
+		fmt.Sprintf("%s/subscription/details?account_deletion=true", self.api.apiUrl),
+		target.byJwt,
 		&SubscriptionDetailsResult{},
 		connect.NewNoopApiCallback[*SubscriptionDetailsResult](),
 	)
@@ -366,6 +409,9 @@ func (self *AccountDeletionViewController) CancelPage(store string, callback Acc
 	}()
 	go connect.HandleError(func() {
 		url, errorId := self.cancelPage(subscription)
+		if !self.Current() {
+			url, errorId = "", AccountDeletionCancelPageErrorFailed
+		}
 		if callback != nil {
 			callback.Result(url, errorId)
 		}
@@ -373,8 +419,9 @@ func (self *AccountDeletionViewController) CancelPage(store string, callback Acc
 }
 
 func (self *AccountDeletionViewController) cancelPage(subscription *AccountDeletionSubscription) (string, string) {
+	target, ok := self.personalTarget()
 	switch {
-	case subscription == nil:
+	case !ok || subscription == nil:
 		return "", AccountDeletionCancelPageErrorFailed
 	case subscription.CancelUrl != "":
 		return subscription.CancelUrl, AccountDeletionCancelPageErrorNone
@@ -383,10 +430,10 @@ func (self *AccountDeletionViewController) cancelPage(subscription *AccountDelet
 		defer cancel()
 		result, err := connect.HttpPostWithRawFunction(
 			ctx,
-			self.api.getHttpPostRaw(),
-			fmt.Sprintf("%s/stripe/customer-portal", self.api.apiUrl),
+			self.api.getHttpPostRawWithAdmission(self.api.admitDeletion(target), target.generation),
+			fmt.Sprintf("%s/stripe/customer-portal?account_deletion=true", self.api.apiUrl),
 			&StripeCreateCustomerPortalArgs{},
-			self.api.GetByJwt(),
+			target.byJwt,
 			&StripeCreateCustomerPortalResult{},
 			connect.NewNoopApiCallback[*StripeCreateCustomerPortalResult](),
 		)
