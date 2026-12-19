@@ -2108,6 +2108,7 @@ public interface Raw extends Library {
   Pointer urnet_get_memory_stats();
   Pointer urnet_get_recommended_dns_resolver_settings(String a0);
   Pointer urnet_get_regional_dns_servers();
+  Pointer urnet_get_runtime_memory_stats();
   long urnet_get_total_runtime_byte_count();
   Pointer urnet_get_tunnel_capture_routes_ipv4();
   Pointer urnet_get_tunnel_capture_routes_ipv6();

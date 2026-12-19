@@ -31,6 +31,8 @@ var memoryClassNames = []string{
 	"/gc/heap/live:bytes",
 	"/gc/heap/goal:bytes",
 	"/gc/heap/objects:objects",
+	// the stack bytes the last GC scanned, beside the goroutines that hold them
+	"/gc/scan/stack:bytes",
 	"/sched/goroutines:goroutines",
 }
 

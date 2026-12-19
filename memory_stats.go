@@ -286,6 +286,85 @@ func GetTotalRuntimeByteCount() int64 {
 	return runtimeTotalByteCount()
 }
 
+// RuntimeMemoryStats is the part of MemoryStats that runtime/metrics gives
+// without stopping the world: the runtime total, the live heap, the goroutine
+// stacks and their GC scan, the goroutines and their starting stack, and the
+// soft limit. Same names and meanings as MemoryStats.
+type RuntimeMemoryStats struct {
+	// MemoryStats.TotalRuntimeByteCount: /memory/classes/total:bytes less
+	// /memory/classes/heap/released:bytes
+	TotalRuntimeByteCount int64
+	// /gc/heap/live:bytes
+	HeapLiveByteCount int64
+	// /memory/classes/heap/stacks:bytes, MemoryStats.StackInuseByteCount
+	StackInuseByteCount int64
+	// /gc/scan/stack:bytes: the stack bytes the last GC cycle scanned
+	GcScanStackByteCount int64
+	// /sched/goroutines:goroutines
+	GoroutineCount int
+	// /gc/stack/starting-size:bytes
+	StackStartingByteCount int64
+	// the soft memory limit, MaxInt64 when unset
+	MemoryLimitByteCount int64
+}
+
+const (
+	runtimeMemoryMetricTotal = iota
+	runtimeMemoryMetricHeapReleased
+	runtimeMemoryMetricHeapLive
+	runtimeMemoryMetricHeapStacks
+	runtimeMemoryMetricGcScanStack
+	runtimeMemoryMetricGoroutines
+	runtimeMemoryMetricStackStarting
+	runtimeMemoryMetricCount
+)
+
+var (
+	runtimeMemoryMetricLock    sync.Mutex
+	runtimeMemoryMetricSamples = [runtimeMemoryMetricCount]metrics.Sample{
+		runtimeMemoryMetricTotal:         {Name: "/memory/classes/total:bytes"},
+		runtimeMemoryMetricHeapReleased:  {Name: "/memory/classes/heap/released:bytes"},
+		runtimeMemoryMetricHeapLive:      {Name: "/gc/heap/live:bytes"},
+		runtimeMemoryMetricHeapStacks:    {Name: "/memory/classes/heap/stacks:bytes"},
+		runtimeMemoryMetricGcScanStack:   {Name: "/gc/scan/stack:bytes"},
+		runtimeMemoryMetricGoroutines:    {Name: "/sched/goroutines:goroutines"},
+		runtimeMemoryMetricStackStarting: {Name: "/gc/stack/starting-size:bytes"},
+	}
+)
+
+// GetRuntimeMemoryStats reads RuntimeMemoryStats from runtime/metrics alone.
+// Unlike GetMemoryStats it never calls runtime.ReadMemStats, which stops the
+// world, so a host may call it several times a second: the Android iOS
+// surrogate's storm sampler does, every 250 ms. Its total is the one
+// GetMemoryStats and GetTotalRuntimeByteCount report.
+func GetRuntimeMemoryStats() *RuntimeMemoryStats {
+	stats := &RuntimeMemoryStats{}
+	readRuntimeMemoryStats(stats)
+	return stats
+}
+
+// readRuntimeMemoryStats fills caller-owned storage from one metrics read
+// into a shared descriptor array; it allocates nothing.
+func readRuntimeMemoryStats(stats *RuntimeMemoryStats) {
+	runtimeMemoryMetricLock.Lock()
+	defer runtimeMemoryMetricLock.Unlock()
+	metrics.Read(runtimeMemoryMetricSamples[:])
+	samples := &runtimeMemoryMetricSamples
+	*stats = RuntimeMemoryStats{
+		TotalRuntimeByteCount: max(
+			int64(0),
+			mobileMetricInt64(&samples[runtimeMemoryMetricTotal])-mobileMetricInt64(&samples[runtimeMemoryMetricHeapReleased]),
+		),
+		HeapLiveByteCount:      mobileMetricInt64(&samples[runtimeMemoryMetricHeapLive]),
+		StackInuseByteCount:    mobileMetricInt64(&samples[runtimeMemoryMetricHeapStacks]),
+		GcScanStackByteCount:   mobileMetricInt64(&samples[runtimeMemoryMetricGcScanStack]),
+		GoroutineCount:         int(mobileMetricInt64(&samples[runtimeMemoryMetricGoroutines])),
+		StackStartingByteCount: mobileMetricInt64(&samples[runtimeMemoryMetricStackStarting]),
+		// a negative value reads the limit under the heap lock, without a stop
+		MemoryLimitByteCount: debug.SetMemoryLimit(-1),
+	}
+}
+
 // runtimeTotalByteCount samples the memory counted against the Go soft
 // memory limit (runtime total mapped minus released heap pages).
 func runtimeTotalByteCount() int64 {
