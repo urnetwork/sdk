@@ -3,6 +3,7 @@ package evm
 import (
 	"bytes"
 	"encoding/hex"
+	"math"
 	"math/big"
 	"strings"
 	"testing"
@@ -215,6 +216,48 @@ func TestDecodeRevert(t *testing.T) {
 	}
 	if got := DecodeRevert(nil); got != "reverted" {
 		t.Fatalf("empty = %q", got)
+	}
+}
+
+// The offset and the length of a revert's string come from the chain endpoint.
+// Adding to one near 2^63 overflowed, so DecodeRevert panicked on these.
+func TestDecodeRevertBoundsAnEndpointsOffsetAndLength(t *testing.T) {
+	revert := func(offset uint64, length uint64, text string) []byte {
+		data := append([]byte(nil), errorStringSelector[:]...)
+		offsetWord, lengthWord := uint64Word(offset), uint64Word(length)
+		data = append(data, offsetWord[:]...)
+		data = append(data, lengthWord[:]...)
+		return append(data, text...)
+	}
+	text := strings.Repeat("a", 32)
+	for _, c := range []struct {
+		offset uint64
+		length uint64
+		want   string
+	}{
+		// the whole text, then one byte past it
+		{32, 32, text},
+		{32, 33, ""},
+		// the last word as the length: 0x6161..., more than is left
+		{64, 0, ""},
+		{65, 0, ""},
+		// 2^63 - 1 and the values that add to it
+		{math.MaxInt64, 0, ""},
+		{math.MaxInt64 - 31, 0, ""},
+		{math.MaxInt64 - 32, 0, ""},
+		{32, math.MaxInt64, ""},
+		{32, math.MaxInt64 - 63, ""},
+		{32, math.MaxInt64 - 64, ""},
+		{math.MaxUint64, math.MaxUint64, ""},
+	} {
+		data := revert(c.offset, c.length, text)
+		want := c.want
+		if want == "" {
+			want = "reverted: 0x" + hex.EncodeToString(data)
+		}
+		if got := DecodeRevert(data); got != want {
+			t.Errorf("offset %d length %d gives %q, want %q", c.offset, c.length, got, want)
+		}
 	}
 }
 
