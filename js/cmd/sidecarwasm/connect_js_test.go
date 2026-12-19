@@ -25,6 +25,7 @@ import (
 
 	"github.com/urnetwork/connect"
 	connectprotocol "github.com/urnetwork/connect/protocol"
+	"github.com/urnetwork/sidecar/harnesslink"
 
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/device"
@@ -224,7 +225,7 @@ func TestPageConnectOpensTheBrowsersSocket(t *testing.T) {
 // generation to mint under are refused, and what it would have signed is never a share's or another size's. One that
 // opens names its device's client from the start, carries the Network mode, and refuses a packet it cannot carry.
 func TestPageOverlayLinkIsOneDevices(t *testing.T) {
-	links := &pageOverlayLinks{settings: device.MobileBridgeSettings()}
+	links := &harnesslink.Links{Settings: device.MobileBridgeSettings()}
 	receive := func(source connect.TransferPath, provideMode connectprotocol.ProvideMode, ipPath *connect.IpPath, packet []byte) {
 	}
 	whole := func() *bridge.BridgeRuleLink {
@@ -254,32 +255,32 @@ func TestPageOverlayLinkIsOneDevices(t *testing.T) {
 	} {
 		link := whole()
 		edit(link)
-		if _, err := links.OpenLink(t.Context(), args(link), receive); !errors.Is(err, errPageOverlayLink) {
+		if _, err := links.OpenLink(t.Context(), args(link), receive); !errors.Is(err, harnesslink.ErrLink) {
 			t.Errorf("%s link: %v", name, err)
 		}
 	}
-	host := &pageOverlayHost{settings: device.MobileBridgeSettings(), receive: receive}
-	if _, err := host.NewBridgeLink(t.Context(), connect.NewId(), connect.NewId(), nil, nil); !errors.Is(err, errPageOverlayLink) {
+	host := &harnesslink.Host{Settings: device.MobileBridgeSettings(), Receive: receive}
+	if _, err := host.NewBridgeLink(t.Context(), connect.NewId(), connect.NewId(), nil, nil); !errors.Is(err, harnesslink.ErrLink) {
 		t.Errorf("a link with no generation: %v", err)
 	}
-	if _, err := host.NewBridgeLink(t.Context(), connect.NewId(), connect.NewId(), []netip.Prefix{}, nil); !errors.Is(err, errPageOverlayLink) {
+	if _, err := host.NewBridgeLink(t.Context(), connect.NewId(), connect.NewId(), []netip.Prefix{}, nil); !errors.Is(err, harnesslink.ErrLink) {
 		t.Errorf("a share's link: %v", err)
 	}
 	delegation := &bridge.WindowDelegation{
 		NetworkId: sidecar.NewId().Bytes(), SubjectSidecarId: sidecar.NewId().Bytes(), WindowClientId: sidecar.NewId().Bytes(),
 		TargetSidecarId: sidecar.NewId().Bytes(), WindowClientPublicKey: make([]byte, 32), NotAfterMs: time.Now().UnixMilli(),
 	}
-	request, err := pageDelegationRequest(delegation)
+	request, err := harnesslink.DelegationRequest(delegation)
 	if err != nil || string(request.TargetSidecarId.Bytes()) != string(delegation.TargetSidecarId) ||
 		request.NotAfter.UnixMilli() != delegation.NotAfterMs {
 		t.Errorf("a whole delegation reads as %+v: %v", request, err)
 	}
 	delegation.ShareId = sidecar.NewId().Bytes()
-	if _, err := pageDelegationRequest(delegation); !errors.Is(err, sidecar.ErrBridgeDelegationRefused) {
+	if _, err := harnesslink.DelegationRequest(delegation); !errors.Is(err, sidecar.ErrBridgeDelegationRefused) {
 		t.Errorf("a share's delegation: %v", err)
 	}
 	delegation.ShareId, delegation.TargetSidecarId = nil, []byte{1}
-	if _, err := pageDelegationRequest(delegation); !errors.Is(err, sidecar.ErrBridgeDelegationRefused) {
+	if _, err := harnesslink.DelegationRequest(delegation); !errors.Is(err, sidecar.ErrBridgeDelegationRefused) {
 		t.Errorf("a delegation with a short id: %v", err)
 	}
 
