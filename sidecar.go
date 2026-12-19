@@ -175,6 +175,7 @@ type Sidecar struct {
 	connections   *SidecarConnections
 	listeners     *SidecarListeners
 	autoApprovals *SidecarAutoApprovals
+	redactions    *SidecarRedactions
 
 	// The remote harness controller, made at the first RemoteHarnesses call.
 	remoteHarnesses *SidecarRemoteHarnesses
@@ -784,6 +785,7 @@ func (self *Sidecar) computeWrappersWithLock() []any {
 	add(self.connections, self.connections != nil)
 	add(self.listeners, self.listeners != nil)
 	add(self.autoApprovals, self.autoApprovals != nil)
+	add(self.redactions, self.redactions != nil)
 	add(self.remoteHarnesses, self.remoteHarnesses != nil)
 	add(self.programs, self.programs != nil)
 	add(self.cloudSetup, self.cloudSetup != nil)
