@@ -125,3 +125,54 @@ func TestDeviceHarnessRouteOldReader(t *testing.T) {
 		t.Fatal("older VPN gave a role witness")
 	}
 }
+
+// A typed role and signed compile are both mandatory, including
+// on the private paired channel through the real VPN posture.
+func TestDeviceHarnessEnclaveRoute(t *testing.T) {
+	role := newTestingDeviceRole(t)
+	local := role.device(t, nil)
+	local.bridgeOwner.operationLock.Lock()
+	local.bridgeOwner.settings = deviceBridgeHostingSettings(local.bridgeOwner.settings, true)
+	local.bridgeOwner.operationLock.Unlock()
+	peer := sidecar.NewId()
+	network := sidecar.Id(role.vectors.networkId())
+	rules := testingBridgeRules()
+	rules.HarnessTargets = []*bridge.BridgeRuleEntry{{
+		Prefix: &bridge.BridgeIpv4Prefix{Address: 0x64400909, Length: 32}, Kind: bridge.BridgeRuleEntryKind_BRIDGE_RULE_ENTRY_KIND_LINK,
+		Links: []*bridge.BridgeRuleLink{{TargetSidecarId: peer.Bytes(), TargetClientId: sidecar.NewId().Bytes(), TargetIdentityKeySha256: bytes.Repeat([]byte{8}, bridge.SigningKeyHashSize), Weight: 1}},
+	}}
+	role.enforce(t, local, rules)
+	sink := &deviceForwardSink{role: &deviceLocalForwarding{networkId: connect.Id(network), hosting: true, host: &deviceLocalForwardingHost{owner: local.bridgeOwner}}}
+	if !sink.SupportsDedicatedHarness() {
+		t.Fatal("current host could not accept the typed rules")
+	}
+	sink.role.hosting = false
+	if sink.SupportsDedicatedHarness() {
+		t.Fatal("provider received private rules")
+	}
+	sink.role.hosting = true
+	sink.role.networkId = connect.Id(sidecar.NewId())
+	if sink.SupportsDedicatedHarness() {
+		t.Fatal("other network received private rules")
+	}
+	ctx := t.Context()
+	if _, err := readAppHarnessRole(ctx, local, network, peer, true); err == nil {
+		t.Fatal("no tunnel")
+	}
+	local.SetTunnelStarted(true)
+	for _, device := range []sidecarListenersDevice{local, testingHarnessRouteRemote(t, local, false)} {
+		if _, err := readAppHarnessRoute(ctx, device, network, peer); err == nil {
+			t.Fatal("enclave route used for an ordinary device")
+		}
+		if _, err := readAppHarnessRole(ctx, device, network, sidecar.NewId(), true); err == nil {
+			t.Fatal("other peer")
+		}
+		direct, err := readAppHarnessRole(ctx, device, network, peer, true)
+		if err != nil || direct == nil || !direct.Agents || !direct.Current() || direct.Address.String() != "100.64.9.9:22" || !bytes.Equal(direct.Link.GetTargetSidecarId(), peer.Bytes()) || len(direct.Link.GetTargetMemberId()) != 0 {
+			t.Fatalf("private route: %v %v", direct, err)
+		}
+	}
+	if _, err := readAppHarnessRole(ctx, testingHarnessRouteRemote(t, local, true), network, peer, true); err == nil {
+		t.Fatal("mid-call device replacement")
+	}
+}

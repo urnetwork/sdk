@@ -53,7 +53,7 @@ func deviceHarnessPrimary(route *deviceLocalSendRoute, primary deviceBridge, wit
 func (self *DeviceLocal) harnessRoute(args *DeviceHarnessRouteArgs) (sidecardevice.BridgeSshRoute, error) {
 	var route sidecardevice.BridgeSshRoute
 	if self == nil || self.ctx == nil || self.ctx.Err() != nil || self.settings == nil || self.settings.HostedIncompatible ||
-		args == nil || args.Role != "device" || self.bridgeOwner == nil || !self.GetTunnelStarted() {
+		args == nil || args.Role != "device" && args.Role != "enclave" || self.bridgeOwner == nil || !self.GetTunnelStarted() {
 		return route, errDeviceHarnessRoute
 	}
 	err := self.bridgeOwner.withListed(func(listed deviceBridgeListed) error {
@@ -62,7 +62,7 @@ func (self *DeviceLocal) harnessRoute(args *DeviceHarnessRouteArgs) (sidecardevi
 			return errDeviceHarnessRoute
 		}
 		send := self.sendRoute.Load()
-		current, ok := primary.AppSshRoute(args.NetworkId, args.TargetSidecarId, false)
+		current, ok := primary.AppSshRoute(args.NetworkId, args.TargetSidecarId, args.Role == "enclave")
 		if !ok || !deviceHarnessPrimary(send, primary, current) || send != self.sendRoute.Load() {
 			return errDeviceHarnessRoute
 		}
