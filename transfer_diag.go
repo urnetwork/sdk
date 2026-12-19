@@ -86,7 +86,9 @@ type transferDiagState struct {
 // transferDiagMemory is the Go runtime view the MEMSTEADY gate judges
 // (goRuntimeBytes is go_total_bytes), read from the mobile sampler's reader
 // at the diagnostic interval. The allocator classes share the total's read
-// so a peak between the sampler's 15 s observations retains its breakdown.
+// so a peak between the sampler's 15 s observations retains its breakdown;
+// with the runtime's other classes (the sampler's names) they sum to the
+// total, so the memory above the live heap is named at the same moment.
 type transferDiagMemory struct {
 	Part                           string `json:"part"`
 	UnixMillis                     int64  `json:"unix_millis"`
@@ -98,6 +100,19 @@ type transferDiagMemory struct {
 	GoHeapUnusedByteCount          int64  `json:"go_heap_unused_bytes"`
 	GoHeapFreeByteCount            int64  `json:"go_heap_free_bytes"`
 	GoStackInuseByteCount          int64  `json:"go_stack_inuse_bytes"`
+	GoHeapReleasedByteCount        int64  `json:"go_heap_released_bytes"`
+	GoOsStackByteCount             int64  `json:"go_os_stacks_bytes"`
+	GoMspanInuseByteCount          int64  `json:"go_mspan_inuse_bytes"`
+	GoMspanFreeByteCount           int64  `json:"go_mspan_free_bytes"`
+	GoMcacheInuseByteCount         int64  `json:"go_mcache_inuse_bytes"`
+	GoMcacheFreeByteCount          int64  `json:"go_mcache_free_bytes"`
+	GoMetadataOtherByteCount       int64  `json:"go_metadata_other_bytes"`
+	GoOtherByteCount               int64  `json:"go_other_bytes"`
+	GoProfilingBucketByteCount     int64  `json:"profiling_bucket_bytes"`
+	GoHeapObjectCount              int64  `json:"go_heap_objects"`
+	GoGcScanStackByteCount         int64  `json:"go_gc_scan_stack_bytes"`
+	GoGcCpuNanos                   int64  `json:"go_gc_cpu_nanos"`
+	GoGcLimiterLastEnabledCycle    int64  `json:"go_gc_limiter_last_enabled_cycle"`
 	GoMemoryProfileRateBytes       int64  `json:"memory_profile_rate_bytes"`
 	DeviceMemoryTargetByteCount    int64  `json:"device_memory_target_bytes"`
 	PhysicalByteCount              int64  `json:"physical_bytes"`
@@ -452,6 +467,19 @@ func (self *DeviceLocal) collectTransferDiag(millis int64) []any {
 			GoHeapUnusedByteCount:            runtimeSnapshot.heapUnusedByteCount,
 			GoHeapFreeByteCount:              runtimeSnapshot.heapFreeByteCount,
 			GoStackInuseByteCount:            runtimeSnapshot.stackInuseByteCount,
+			GoHeapReleasedByteCount:          runtimeSnapshot.runtimeClasses.heapReleasedByteCount,
+			GoOsStackByteCount:               runtimeSnapshot.runtimeClasses.osStackByteCount,
+			GoMspanInuseByteCount:            runtimeSnapshot.runtimeClasses.mspanInuseByteCount,
+			GoMspanFreeByteCount:             runtimeSnapshot.runtimeClasses.mspanFreeByteCount,
+			GoMcacheInuseByteCount:           runtimeSnapshot.runtimeClasses.mcacheInuseByteCount,
+			GoMcacheFreeByteCount:            runtimeSnapshot.runtimeClasses.mcacheFreeByteCount,
+			GoMetadataOtherByteCount:         runtimeSnapshot.runtimeClasses.metadataOtherByteCount,
+			GoOtherByteCount:                 runtimeSnapshot.runtimeClasses.otherByteCount,
+			GoProfilingBucketByteCount:       runtimeSnapshot.profilingBucketByteCount,
+			GoHeapObjectCount:                runtimeSnapshot.runtimeClasses.heapObjectCount,
+			GoGcScanStackByteCount:           runtimeSnapshot.runtimeClasses.gcScanStackByteCount,
+			GoGcCpuNanos:                     runtimeSnapshot.runtimeClasses.gcCpuNanos,
+			GoGcLimiterLastEnabledCycle:      runtimeSnapshot.runtimeClasses.gcLimiterLastEnabledCycle,
 			GoMemoryProfileRateBytes:         runtimeSnapshot.memoryProfileRateByteCount,
 			DeviceMemoryTargetByteCount:      self.settings.MemoryTargetByteCount,
 			PhysicalByteCount:                runtimeSnapshot.physicalByteCount,

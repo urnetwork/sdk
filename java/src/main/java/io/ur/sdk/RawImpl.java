@@ -1827,6 +1827,7 @@ public final class RawImpl implements Raw {
     Pointer urnet_get_memory_stats();
     Pointer urnet_get_recommended_dns_resolver_settings(String a0);
     Pointer urnet_get_regional_dns_servers();
+    Pointer urnet_get_runtime_memory_stats();
     long urnet_get_total_runtime_byte_count();
     Pointer urnet_get_tunnel_capture_routes_ipv4();
     Pointer urnet_get_tunnel_capture_routes_ipv6();
@@ -3912,6 +3913,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_get_memory_stats() { return part6.urnet_get_memory_stats(); }
   public Pointer urnet_get_recommended_dns_resolver_settings(String a0) { return part6.urnet_get_recommended_dns_resolver_settings(a0); }
   public Pointer urnet_get_regional_dns_servers() { return part6.urnet_get_regional_dns_servers(); }
+  public Pointer urnet_get_runtime_memory_stats() { return part6.urnet_get_runtime_memory_stats(); }
   public long urnet_get_total_runtime_byte_count() { return part6.urnet_get_total_runtime_byte_count(); }
   public Pointer urnet_get_tunnel_capture_routes_ipv4() { return part6.urnet_get_tunnel_capture_routes_ipv4(); }
   public Pointer urnet_get_tunnel_capture_routes_ipv6() { return part6.urnet_get_tunnel_capture_routes_ipv6(); }
