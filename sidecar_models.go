@@ -565,7 +565,7 @@ func (self *SidecarModels) Remove(name string) error {
 }
 
 // The person's models key as this device reads it, JSON (§16.4; the root's InferModelsSettings): the default model,
-// allow, tee_only, sign_in_mail, each harness's tiers and each agent label's default, and where it does not read, that
+// allow, tee_only, sign_in_mail, residency, any_seller, each harness's tiers and each agent label's default, and where it does not read, that
 // every model is refused, and why.
 func (self *SidecarModels) Settings() (string, error) {
 	return traceWithReturnError(func() (string, error) {
@@ -595,10 +595,18 @@ func (self *SidecarModels) Settings() (string, error) {
 func (self *SidecarModels) SetSettings(changeJson string) error {
 	return traceWithError(func() error {
 		change := &sidecar.InferModelsChange{}
+		if !json.Valid([]byte(changeJson)) {
+			return errSidecarModelsRequest
+		}
 		decoder := json.NewDecoder(strings.NewReader(changeJson))
 		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(change); err != nil {
 			return fmt.Errorf("%w: %w", errSidecarModelsRequest, err)
+		}
+		if change.Residency != nil {
+			if err := change.Apply(&sidecar.HarnessModelsKey{}); err != nil {
+				return fmt.Errorf("%w: %w", errSidecarModelsRequest, err)
+			}
 		}
 		if change.Empty() {
 			return fmt.Errorf("%w: no change", errSidecarModelsRequest)
@@ -610,8 +618,15 @@ func (self *SidecarModels) SetSettings(changeJson string) error {
 		if remote != nil {
 			// the Confirm method, sent confirmed: the person changed it in the app's UI
 			params := &sidecarControlModelsSetParams{Network: sidecarSupportNetwork(remote), InferModelsChange: change}
-			if _, err := self.remoteJson(remote, sidecarControlMethodModelsSet, params, true); err != nil {
+			reply, err := self.remoteJson(remote, sidecarControlMethodModelsSet, params, true)
+			if err != nil {
 				return err
+			}
+			if change.AnySeller != nil || change.AddSeller != "" || change.RemoveSeller != "" || change.Residency != nil {
+				var after sidecar.InferModelsSettings
+				if json.Unmarshal([]byte(reply), &after) != nil || change.CheckPlacementReply(&after) != nil {
+					return fmt.Errorf("%w: the daemon did not confirm the placement setting", errSidecarModelsRequest)
+				}
 			}
 		} else if _, err := local.InferSetModels(self.ctx, change); err != nil {
 			return err

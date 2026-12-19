@@ -129,3 +129,43 @@ func TestModelsSetSettingsRemoteNeedsConfirm(t *testing.T) {
 		}
 	}
 }
+
+// An older daemon dropping the placement change must not leave the
+// member believing a restriction is in force. Every edit is confirmed.
+func TestModelsPlacement(t *testing.T) {
+	daemon := newTestModelsDaemon(nil)
+	models := testModelsRemote(t, daemon)
+	for _, bad := range []string{`{"residency":"US"}`, `{"residency":{"deny":[]}}`, `{"residency":"custodian"} {"tee_only":true}`, `{"residency":{"allow":["US"],"allow":["GB"]}}`} {
+		if models.SetSettings(bad) == nil {
+			t.Fatalf("accepted %q", bad)
+		}
+	}
+	if len(daemon.taken(sidecarControlMethodModelsSet)) != 0 {
+		t.Fatal("invalid change sent")
+	}
+	const allow = `{"residency":{"allow":["US","EU/EEA"]}}`
+	const seller = `{"any_seller":["ptest-model-high"]}`
+	if models.SetSettings(`{"residency":"anywhere"}`) == nil {
+		t.Fatal("older daemon cannot confirm even clearing a restriction")
+	}
+	daemon.key.Placement = true
+	if models.SetSettings(allow) == nil || models.SetSettings(seller) == nil {
+		t.Fatal("ignored change reported as applied")
+	}
+	daemon.key.Residency = json.RawMessage(`{"allow":["EU/EEA","US"]}`)
+	daemon.key.AnySeller = []string{"ptest-model-high"}
+	for _, edit := range []string{allow, seller} {
+		if err := models.SetSettings(edit); err != nil {
+			t.Fatal(err)
+		}
+	}
+	changes := daemon.taken(sidecarControlMethodModelsSet)
+	if len(changes) != 5 {
+		t.Fatalf("calls %d", len(changes))
+	}
+	for _, change := range changes {
+		if !change.confirmed {
+			t.Fatal("unconfirmed change")
+		}
+	}
+}
