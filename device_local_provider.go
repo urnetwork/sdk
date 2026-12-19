@@ -898,12 +898,13 @@ func configureDeviceLocalProviderMemory(
 	}
 
 	// Half the provider share is the transfer pair, split 3:4 send:receive,
-	// a resend budget charged what each retained Pack holds keeping send's
-	// ResendQueueBudgetFraction of its part; egress NAT flow caps own the
-	// other half.
+	// the resend budget keeping its whole part (send's
+	// ResendQueueBudgetFraction, none by default) and following the root's
+	// live limit (deviceLocalResendBudgetWithParent); egress NAT flow caps own
+	// the other half.
 	pairTarget := memoryTargetByteCount / 2
 	parented := 0 < len(parents) && parents[0] != nil
-	resendQueueBudget = deviceLocalTransferBudgetWithParent(
+	resendQueueBudget = deviceLocalResendBudgetWithParent(
 		clientSettings.SendBufferSettings.ResendQueueBudgetByteCount(max(byteCountFraction(pairTarget, 3, 7), 256*1024), parented),
 		parents...,
 	)

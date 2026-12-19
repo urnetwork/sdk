@@ -178,16 +178,16 @@ func defaultDeviceLocalSettingsForPlatformPolicy(goos string, iosMemoryPolicyTes
 // rounds up to 50 KiB. The phone's 21 steady and 36 peak sequences then hold
 // 1.0 and 1.8 MiB of the 7.17-MiB root.
 //
-// Its clients' resend budget, a ceiling inside the root, keeps connect's
-// ResendQueueBudgetFraction (0.22) of three sevenths of its pair, since each
-// unacknowledged Pack is charged what it holds once its wire is built, 2.84 KB
-// a 1400-B packet, rather than its 12.9-KB admission (owner 2026-12-18): 0.82
-// MiB of 3.71 while the device does not provide (the client and provider
-// shares, 8.67 MiB), 0.57 MiB of 2.57 of the client share alone. The 2.57
-// MiB held 208 unacknowledged Packs and retained 0.44-0.59 MB; its 0.57 MiB
-// holds 207 and retains 0.43-0.61 MB. The root's total is unchanged: what the
-// resend budget no longer bounds stays the receive data's and the other
-// children's.
+// Its clients' resend budget, a ceiling inside the root, is three sevenths of
+// its pair, 3.71 MiB while the device does not provide (the client and
+// provider shares, 8.67 MiB) and 2.57 MiB of the client share alone, as main
+// sized it. Each unacknowledged Pack is charged what it holds once its wire is
+// built, 2.84 KB a 1400-B packet, rather than its 12.9-KB admission, so the
+// whole budget may hold more Packs than it did; it follows the root's live
+// limit, so the memory brake's measured cap shrinks it in proportion under
+// pressure (deviceLocalResendBudgetWithParent; owner 2026-12-19: follow the
+// measured cap, not a fixed cut, which held an h1 upload over 200 ms at 58-63%
+// of main's rate).
 //
 // Its memory brake engages at a 42-MiB phys_footprint and releases after 10 s
 // at or below 38 MiB (memory_brake.go). 42 leaves 8 MiB below the kill for the

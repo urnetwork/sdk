@@ -139,10 +139,9 @@ func TestLowMemoryProfileIos32PacketTunnelSizing(t *testing.T) {
 		{"H1 receive slot bytes", 174762},
 		{"receive sequence depth", 21},
 		// the send side
-		// 0.22 of 3/7 of the client and provider shares, 3894710 (connect
-		// SendBufferSettings.ResendQueueBudgetFraction): a retained Pack is
-		// charged what it holds
-		{"resend budget", 856836},
+		// 3/7 of the client and provider shares, whole, as main sized it; it
+		// follows the root's live limit (deviceLocalResendBudgetWithParent)
+		{"resend budget", 3894710},
 		{"send sequence buffers", 21},
 		{"ack buffers", 85},
 		{"unreliable flight bytes", 174762},
@@ -182,8 +181,8 @@ func TestLowMemoryProfileIos28PacketTunnelSizing(t *testing.T) {
 		{"H1 receive slot bytes", 152917},
 		{"receive sequence depth", 18},
 		// the send side
-		// 0.22 of 4284180
-		{"resend budget", 942519},
+		// 3/7 of the client and provider shares, whole
+		{"resend budget", 4284180},
 		{"send sequence buffers", 18},
 		{"ack buffers", 74},
 		{"unreliable flight bytes", 152917},

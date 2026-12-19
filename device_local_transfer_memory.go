@@ -334,6 +334,23 @@ func deviceLocalTransferBudgetWithParent(total ByteCount, parents ...*connect.Tr
 	return connect.NewTransferMemoryBudgetWithParent(total, parent)
 }
 
+// A resend budget of total in the device's tree: one that follows the
+// transfer root's live limit (connect
+// NewTransferMemoryBudgetFollowingRootWithParent), so its room is its total
+// while the root is whole and shrinks in proportion as the memory brake's
+// measured cap or its steady cut lowers the root, and returns as the cut
+// lifts. A lower limit drops nothing the budget holds: its Packs keep their
+// bytes, their resends take none, and the acknowledgements that free them
+// wait on nothing (owner 2026-12-19: the resend budget follows the measured
+// cap, not a fixed cut). Without a parent, a plain budget of total.
+func deviceLocalResendBudgetWithParent(total ByteCount, parents ...*connect.TransferMemoryBudget) *connect.TransferMemoryBudget {
+	var parent *connect.TransferMemoryBudget
+	if len(parents) != 0 {
+		parent = parents[0]
+	}
+	return connect.NewTransferMemoryBudgetFollowingRootWithParent(total, parent)
+}
+
 // Used only during single-threaded construction, before settings are handed
 // to any client. Existing live budgets must never be reparented/replaced.
 func parentDeviceLocalTransferBudget(budget, parent *connect.TransferMemoryBudget) *connect.TransferMemoryBudget {
