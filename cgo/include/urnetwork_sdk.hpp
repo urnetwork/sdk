@@ -40794,6 +40794,7 @@ public:
 	SidecarModels models() const;
 	std::optional<SidecarNetworkDisclosureList> networkDisclosures() const;
 	SidecarHarness newHarness(const std::string& settings_json) const;
+	SidecarSshSession openConfirmedRootSsh(const std::string& reference, bool confirmed, SidecarSshListener listener) const;
 	void openDisclosure(const std::string& id) const;
 	void openDisclosureShown(const std::string& id, int64_t version, int64_t revision, const std::string& locale) const;
 	SidecarHumanInputViewController openHumanInputViewController() const;
@@ -40802,6 +40803,7 @@ public:
 	SidecarPrivacyViewController openRunPrivacyViewController(const std::string& run) const;
 	SidecarSshSession openSsh(const std::string& host, const std::string& user, int64_t cols, int64_t rows, SidecarSshListener listener) const;
 	SidecarPlans plans() const;
+	std::string previewRootSsh(const std::string& host, int64_t cols, int64_t rows) const;
 	SidecarPrograms programs() const;
 	void recoverWithCode(const uint8_t* words, int32_t words_len, SidecarRecoveryResultCallback callback) const;
 	SidecarRedactions redactions() const;
@@ -41467,6 +41469,9 @@ class SidecarSshSession final : public detail::Handle {
 public:
 	SidecarSshSession() = default;
 	explicit SidecarSshSession(uint64_t h) : detail::Handle(h) {}
+	void close() const;
+	void resize(int64_t cols, int64_t rows) const;
+	void write(const uint8_t* data, int32_t data_len) const;
 };
 
 class SidecarStorage final : public detail::Handle {
@@ -62376,6 +62381,21 @@ inline SidecarHarness Sidecar::newHarness(const std::string& settings_json) cons
 	}
 	return r;
 }
+inline SidecarSshSession Sidecar::openConfirmedRootSsh(const std::string& reference, bool confirmed, SidecarSshListener listener) const {
+	std::shared_ptr<SidecarSshListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarSshListener>(std::move(listener));
+	}
+	char* err_c = nullptr;
+	SidecarSshSession r(urnet_sidecar_open_confirmed_root_ssh(handle(), reference.c_str(), confirmed, listener_fn ? &detail::retained_sidecar_ssh : nullptr, listener_fn.get(), &err_c));
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
 inline void Sidecar::openDisclosure(const std::string& id) const {
 	char* err_c = nullptr;
 	bool ok = urnet_sidecar_open_disclosure(handle(), id.c_str(), &err_c);
@@ -62434,6 +62454,14 @@ inline SidecarSshSession Sidecar::openSsh(const std::string& host, const std::st
 inline SidecarPlans Sidecar::plans() const {
 	SidecarPlans r(urnet_sidecar_plans(handle()));
 	return r;
+}
+inline std::string Sidecar::previewRootSsh(const std::string& host, int64_t cols, int64_t rows) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_preview_root_ssh(handle(), host.c_str(), cols, rows, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
 }
 inline SidecarPrograms Sidecar::programs() const {
 	SidecarPrograms r(urnet_sidecar_programs(handle()));
@@ -65742,6 +65770,29 @@ inline SidecarSocketListener SidecarSockets::listenExpires(const std::string& ad
 		detail::throwError(err_c);
 	}
 	return r;
+}
+inline void SidecarSshSession::close() const {
+	urnet_sidecar_ssh_session_close(handle());
+}
+inline void SidecarSshSession::resize(int64_t cols, int64_t rows) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_ssh_session_resize(handle(), cols, rows, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_ssh_session_resize failed");
+	}
+}
+inline void SidecarSshSession::write(const uint8_t* data, int32_t data_len) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_ssh_session_write(handle(), data, data_len, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_ssh_session_write failed");
+	}
 }
 inline Sub SidecarStorage::addBarListener(SidecarStorageBarListener listener) const {
 	std::shared_ptr<SidecarStorageBarListener> listener_fn;

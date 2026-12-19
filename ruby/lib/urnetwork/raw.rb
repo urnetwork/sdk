@@ -2044,6 +2044,7 @@ module URnetwork
       attach_function :urnet_sidecar_models, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_network_disclosures, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_new_harness, [:uint64, :string, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_open_confirmed_root_ssh, [:uint64, :string, :bool, :urnet_sidecar_ssh_cb, :pointer, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_open_disclosure, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_open_disclosure_shown, [:uint64, :string, :int64, :int64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_open_human_input_view_controller, [:uint64], :uint64, blocking: true
@@ -2052,6 +2053,7 @@ module URnetwork
       attach_function :urnet_sidecar_open_run_privacy_view_controller, [:uint64, :string], :uint64, blocking: true
       attach_function :urnet_sidecar_open_ssh, [:uint64, :string, :string, :int64, :int64, :urnet_sidecar_ssh_cb, :pointer, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_plans, [:uint64], :uint64, blocking: true
+      attach_function :urnet_sidecar_preview_root_ssh, [:uint64, :string, :int64, :int64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_recover_with_code, [:uint64, :pointer, :int32, :urnet_sidecar_recovery_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_redactions, [:uint64], :uint64, blocking: true
@@ -2480,6 +2482,9 @@ module URnetwork
       attach_function :urnet_sidecar_sockets_dial, [:uint64, :string, :int64, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_sockets_listen, [:uint64, :string, :int64, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_sockets_listen_expires, [:uint64, :string, :int64, :int64, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_ssh_session_close, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_ssh_session_resize, [:uint64, :int64, :int64, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_ssh_session_write, [:uint64, :pointer, :int32, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_storage_add_bar_listener, [:uint64, :urnet_sidecar_storage_bar_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_storage_add_listener, [:uint64, :urnet_sidecar_storage_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_storage_bar, [:uint64], :pointer, blocking: true

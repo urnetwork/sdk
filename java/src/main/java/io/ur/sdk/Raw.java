@@ -2045,6 +2045,7 @@ public interface Raw extends Library {
   long urnet_sidecar_models(long a0);
   Pointer urnet_sidecar_network_disclosures(long a0, PointerByReference a1);
   long urnet_sidecar_new_harness(long a0, String a1, PointerByReference a2);
+  long urnet_sidecar_open_confirmed_root_ssh(long a0, String a1, byte a2, urnet_sidecar_ssh_cb a3, Pointer a4, PointerByReference a5);
   byte urnet_sidecar_open_disclosure(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_open_disclosure_shown(long a0, String a1, long a2, long a3, String a4, PointerByReference a5);
   long urnet_sidecar_open_human_input_view_controller(long a0);
@@ -2053,6 +2054,7 @@ public interface Raw extends Library {
   long urnet_sidecar_open_run_privacy_view_controller(long a0, String a1);
   long urnet_sidecar_open_ssh(long a0, String a1, String a2, long a3, long a4, urnet_sidecar_ssh_cb a5, Pointer a6, PointerByReference a7);
   long urnet_sidecar_plans(long a0);
+  Pointer urnet_sidecar_preview_root_ssh(long a0, String a1, long a2, long a3, PointerByReference a4);
   long urnet_sidecar_programs(long a0);
   void urnet_sidecar_recover_with_code(long a0, Pointer a1, int a2, urnet_sidecar_recovery_result_cb a3, Pointer a4);
   long urnet_sidecar_redactions(long a0);
@@ -2481,6 +2483,9 @@ public interface Raw extends Library {
   long urnet_sidecar_sockets_dial(long a0, String a1, long a2, PointerByReference a3);
   long urnet_sidecar_sockets_listen(long a0, String a1, long a2, PointerByReference a3);
   long urnet_sidecar_sockets_listen_expires(long a0, String a1, long a2, long a3, PointerByReference a4);
+  void urnet_sidecar_ssh_session_close(long a0);
+  byte urnet_sidecar_ssh_session_resize(long a0, long a1, long a2, PointerByReference a3);
+  byte urnet_sidecar_ssh_session_write(long a0, Pointer a1, int a2, PointerByReference a3);
   long urnet_sidecar_storage_add_bar_listener(long a0, urnet_sidecar_storage_bar_cb a1, Pointer a2);
   long urnet_sidecar_storage_add_listener(long a0, urnet_sidecar_storage_cb a1, Pointer a2);
   Pointer urnet_sidecar_storage_bar(long a0);
