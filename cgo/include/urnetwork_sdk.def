@@ -92,8 +92,6 @@ EXPORTS
 	urnet_api_close
 	urnet_api_compute_accept_terms
 	urnet_api_compute_accept_terms_sync
-	urnet_api_compute_auto_renew
-	urnet_api_compute_auto_renew_sync
 	urnet_api_compute_balance
 	urnet_api_compute_balance_sync
 	urnet_api_compute_charges
@@ -102,12 +100,12 @@ EXPORTS
 	urnet_api_compute_checkout_sync
 	urnet_api_compute_model_chunk
 	urnet_api_compute_model_index
+	urnet_api_compute_paygo
+	urnet_api_compute_paygo_sync
 	urnet_api_compute_promo_redeem
 	urnet_api_compute_promo_redeem_sync
 	urnet_api_compute_refund
 	urnet_api_compute_refund_sync
-	urnet_api_compute_set_auto_renew
-	urnet_api_compute_set_auto_renew_sync
 	urnet_api_compute_spend
 	urnet_api_compute_spend_sync
 	urnet_api_compute_statement
@@ -2088,6 +2086,7 @@ EXPORTS
 	urnet_sidecar_listeners_map
 	urnet_sidecar_listeners_plan_rule
 	urnet_sidecar_listeners_refresh
+	urnet_sidecar_mail_block_sender
 	urnet_sidecar_mail_book
 	urnet_sidecar_mail_book_add_group_members
 	urnet_sidecar_mail_book_add_listener
@@ -2112,12 +2111,20 @@ EXPORTS
 	urnet_sidecar_mail_book_used_at
 	urnet_sidecar_mail_burn
 	urnet_sidecar_mail_check_send
+	urnet_sidecar_mail_create_address_on_approval
 	urnet_sidecar_mail_create_burner
+	urnet_sidecar_mail_decide_block
+	urnet_sidecar_mail_finish_block_batch
+	urnet_sidecar_mail_finish_reviewed_block_batch
 	urnet_sidecar_mail_get_aliases
+	urnet_sidecar_mail_get_block_batch
+	urnet_sidecar_mail_get_block_history
+	urnet_sidecar_mail_get_block_preview_count
 	urnet_sidecar_mail_get_mail_place
 	urnet_sidecar_mail_get_one_time_codes
 	urnet_sidecar_mail_get_receiver_coverage
 	urnet_sidecar_mail_get_send_result
+	urnet_sidecar_mail_get_spam_block_batch
 	urnet_sidecar_mail_get_used_at
 	urnet_sidecar_mail_get_vault_entries
 	urnet_sidecar_mail_inbox
@@ -2130,13 +2137,18 @@ EXPORTS
 	urnet_sidecar_mail_inbox_unsubscribe
 	urnet_sidecar_mail_inbox_wake
 	urnet_sidecar_mail_mark_seen
+	urnet_sidecar_mail_preview_block_sender
 	urnet_sidecar_mail_send
+	urnet_sidecar_mail_send_on_approval
 	urnet_sidecar_mail_set_receiver_enabled
+	urnet_sidecar_mail_unblock
+	urnet_sidecar_mail_withdraw_approval
 	urnet_sidecar_migrations_list
 	urnet_sidecar_migrations_pause
 	urnet_sidecar_migrations_resolve
 	urnet_sidecar_migrations_resume
 	urnet_sidecar_migrations_start
+	urnet_sidecar_model_egresses
 	urnet_sidecar_models
 	urnet_sidecar_models_add_listener
 	urnet_sidecar_models_catalog
@@ -2166,13 +2178,28 @@ EXPORTS
 	urnet_sidecar_pairings_open
 	urnet_sidecar_pairings_start
 	urnet_sidecar_pairings_unpair
+	urnet_sidecar_plans
+	urnet_sidecar_plans_accept_grok_notice
+	urnet_sidecar_plans_add_listener
+	urnet_sidecar_plans_cancel_sign_in
+	urnet_sidecar_plans_connect
+	urnet_sidecar_plans_disconnect
+	urnet_sidecar_plans_gateway_warning
+	urnet_sidecar_plans_grok_notice
+	urnet_sidecar_plans_list
+	urnet_sidecar_plans_replace
+	urnet_sidecar_plans_set_app_scheme
+	urnet_sidecar_plans_set_gateway
+	urnet_sidecar_plans_set_limit_wait
 	urnet_sidecar_programs
 	urnet_sidecar_programs_add_listener
 	urnet_sidecar_programs_export
 	urnet_sidecar_programs_favorite
 	urnet_sidecar_programs_import
+	urnet_sidecar_programs_install
 	urnet_sidecar_programs_items
 	urnet_sidecar_programs_list
+	urnet_sidecar_programs_preview
 	urnet_sidecar_programs_review_export
 	urnet_sidecar_programs_review_import
 	urnet_sidecar_programs_review_share
@@ -2182,6 +2209,7 @@ EXPORTS
 	urnet_sidecar_programs_status
 	urnet_sidecar_programs_stop
 	urnet_sidecar_programs_subscribe
+	urnet_sidecar_programs_templates
 	urnet_sidecar_programs_trust
 	urnet_sidecar_programs_unshare
 	urnet_sidecar_programs_unshare_all
