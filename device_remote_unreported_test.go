@@ -126,30 +126,33 @@ func TestDeviceRemoteIdentityScreenOpenedAfterTheConnectionGetsTheOwnKey(t *test
 // The tell of the key ends with it: the screen reads it once more, and no
 // more until the key changes, which it is told too.
 func TestDeviceRemoteTellsItsOwnIdentityKeyOnlyWhenItChanges(t *testing.T) {
-	publicKey := testing_identityKey(9)
+	var publicKey stormTestShared[[]byte]
+	publicKey.set(testing_identityKey(9))
 	backend := &stormTestDeviceRpc{
 		providerIdentities: func(int) []*ProviderIdentityRpc { return nil },
-		publicIdentityKey:  func() []byte { return publicKey },
+		publicIdentityKey:  publicKey.get,
 	}
 	runStormTest(t, backend, func(t *testing.T, remote *DeviceRemote) {
 		vc := newPostQuantumIdentityViewController(remote.ctx, remote)
 		defer vc.Close()
-		tells := 0
-		var own *PostQuantumIdentityRow
+		var tells atomic.Int32
+		var own stormTestShared[*PostQuantumIdentityRow]
 		sub := vc.AddPostQuantumIdentityListener(stormTestListener(func() {
-			tells += 1
-			own = vc.GetOwnIdentity()
+			tells.Add(1)
+			own.update(func(*PostQuantumIdentityRow) *PostQuantumIdentityRow {
+				return vc.GetOwnIdentity()
+			})
 			vc.GetProviderIdentityRows()
 		}))
 		defer sub.Close()
 		vc.Start()
 		time.Sleep(time.Minute)
 		synctest.Wait()
-		if own == nil || !bytes.Equal(own.PublicKey, publicKey) {
+		if own := own.get(); own == nil || !bytes.Equal(own.PublicKey, publicKey.get()) {
 			t.Fatal("the screen was not told the device's own key")
 		}
 		// as it opened, and the key
-		if tells != 2 {
+		if tells := tells.Load(); tells != 2 {
 			t.Errorf("the screen was told %d times in a minute of one key, want 2", tells)
 		}
 		// the first read, and the one after the tell
@@ -161,11 +164,11 @@ func TestDeviceRemoteTellsItsOwnIdentityKeyOnlyWhenItChanges(t *testing.T) {
 			t.Errorf("the providers were read %d times in a minute while nothing changed, want at most 3", calls)
 		}
 
-		publicKey = testing_identityKey(8)
+		publicKey.set(testing_identityKey(8))
 		remote.GetPublicIdentityKey()
 		time.Sleep(time.Minute)
 		synctest.Wait()
-		if tells != 3 || !bytes.Equal(own.PublicKey, publicKey) {
+		if tells := tells.Load(); tells != 3 || !bytes.Equal(own.get().PublicKey, publicKey.get()) {
 			t.Errorf("the screen was told %d times in all, want 3 with the device's new key last", tells)
 		}
 	})
@@ -178,27 +181,32 @@ func TestDeviceRemoteTellsTheShareLimitsItsReadBrings(t *testing.T) {
 	want := ProvideShareLimits{MaxBytesPerSecond: 1024 * 1024, MonthlyByteCount: 4 * 1024 * 1024 * 1024}
 	backend := &stormTestDeviceRpc{provideShareLimits: want}
 	runStormTest(t, backend, func(t *testing.T, remote *DeviceRemote) {
-		var shown ProvideShareLimits
-		tells := 0
+		var shown stormTestShared[ProvideShareLimits]
+		var tells atomic.Int32
 		// as the apps do: the limits are read again when the status's differ
 		// from the ones shown
 		sub := remote.AddProvideShareStatusChangeListener(shareStatusTestListener(func(status *ProvideShareStatus) {
-			tells += 1
-			if status.MaxBytesPerSecond != shown.MaxBytesPerSecond || status.MonthlyByteCount != shown.MonthlyByteCount {
-				shown = *remote.GetProvideShareLimits()
-			}
+			tells.Add(1)
+			shown.update(func(shown ProvideShareLimits) ProvideShareLimits {
+				if status.MaxBytesPerSecond != shown.MaxBytesPerSecond || status.MonthlyByteCount != shown.MonthlyByteCount {
+					return *remote.GetProvideShareLimits()
+				}
+				return shown
+			})
 		}))
 		defer sub.Close()
-		shown = *remote.GetProvideShareLimits()
-		if shown != (ProvideShareLimits{}) {
+		opened := shown.update(func(ProvideShareLimits) ProvideShareLimits {
+			return *remote.GetProvideShareLimits()
+		})
+		if opened != (ProvideShareLimits{}) {
 			t.Fatal("the screen opened with the limits: the test opens no fresh remote")
 		}
 		time.Sleep(time.Minute)
 		synctest.Wait()
-		if shown != want {
+		if shown := shown.get(); shown != want {
 			t.Errorf("the screen shows the limits %+v, want the device's %+v", shown, want)
 		}
-		if tells != 1 {
+		if tells := tells.Load(); tells != 1 {
 			t.Errorf("the screen was told %d times, want 1", tells)
 		}
 		if calls := backend.callCount("GetProvideShareLimits"); calls != 2 {
@@ -223,9 +231,9 @@ func TestDeviceRemoteShareStatusBringsItsLimits(t *testing.T) {
 	backend := &stormTestDeviceRpc{provideShareLimits: first}
 	runStormTest(t, backend, func(t *testing.T, remote *DeviceRemote) {
 		remote.lastKnownState.ProvideShareLimits.Set(&first)
-		told := []ProvideShareLimits{}
+		var told stormTestTold[ProvideShareLimits]
 		sub := remote.AddProvideShareStatusChangeListener(stormTestListener(func() {
-			told = append(told, *remote.GetProvideShareLimits())
+			told.add(*remote.GetProvideShareLimits())
 		}))
 		defer sub.Close()
 
@@ -237,7 +245,7 @@ func TestDeviceRemoteShareStatusBringsItsLimits(t *testing.T) {
 			t.Fatal(err)
 		}
 		synctest.Wait()
-		if len(told) == 0 || told[0] != second {
+		if told := told.get(); len(told) == 0 || told[0] != second {
 			t.Errorf("as it was told a status the listener read the limits %+v, want the status's %+v", told, second)
 		}
 
@@ -284,20 +292,19 @@ func TestDeviceRemoteTellsTheExtenderSettingsItsReadsBring(t *testing.T) {
 	}
 	for _, c := range cases {
 		runStormTest(t, &stormTestDeviceRpc{}, func(t *testing.T, remote *DeviceRemote) {
-			tells := 0
-			var shown bool
+			var tells atomic.Int32
+			var shown stormTestShared[bool]
 			sub := c.listen(remote, func() {
-				tells += 1
-				shown = c.read(remote)
+				tells.Add(1)
+				shown.update(func(bool) bool { return c.read(remote) })
 			})
 			defer sub.Close()
-			shown = c.read(remote)
-			if shown == c.want {
+			if opened := shown.update(func(bool) bool { return c.read(remote) }); opened == c.want {
 				t.Fatalf("%s: the row opened with the device's setting: the test shows nothing", c.method)
 			}
 			time.Sleep(time.Minute)
 			synctest.Wait()
-			if shown != c.want || tells != 1 {
+			if shown, tells := shown.get(), tells.Load(); shown != c.want || tells != 1 {
 				t.Errorf("%s: the row shows %t after %d tells, want the device's %t after 1", c.method, shown, tells, c.want)
 			}
 		})
@@ -308,9 +315,9 @@ func TestDeviceRemoteTellsTheExtenderSettingsItsReadsBring(t *testing.T) {
 // device's is not told over it.
 func TestDeviceRemoteTellsNoUnreportedValueOverAPendingWrite(t *testing.T) {
 	runStormTest(t, &stormTestDeviceRpc{}, func(t *testing.T, remote *DeviceRemote) {
-		told := []bool{}
+		var told stormTestTold[bool]
 		sub := remote.AddExtenderProvideStatusChangeListener(stormTestListener(func() {
-			told = append(told, remote.GetProvideExtender())
+			told.add(remote.GetProvideExtender())
 		}))
 		defer sub.Close()
 		remote.GetProvideExtender()
@@ -323,7 +330,7 @@ func TestDeviceRemoteTellsNoUnreportedValueOverAPendingWrite(t *testing.T) {
 		}()
 		time.Sleep(time.Minute)
 		synctest.Wait()
-		if 0 < len(told) {
+		if told := told.get(); 0 < len(told) {
 			t.Errorf("the row was told %v over its pending write", told)
 		}
 	})
@@ -335,16 +342,16 @@ func TestDeviceRemoteTellsNoUnreportedValueOverAPendingWrite(t *testing.T) {
 func TestDeviceRemoteTellsThatAStayKeepsItsExtender(t *testing.T) {
 	backend := &stormTestDeviceRpc{}
 	runStormTest(t, backend, func(t *testing.T, remote *DeviceRemote) {
-		told := []bool{}
+		var told stormTestTold[bool]
 		remote.connectedProviderLocationChangeListeners.Add(stormTestListener(func() {
-			told = append(told, remote.GetSupportsExtenderPin())
+			told.add(remote.GetSupportsExtenderPin())
 		}))
 		if remote.GetSupportsExtenderPin() {
 			t.Fatal("the remote knew the answer before its first read")
 		}
 		time.Sleep(time.Minute)
 		synctest.Wait()
-		if len(told) != 1 || !told[0] {
+		if told := told.get(); len(told) != 1 || !told[0] {
 			t.Errorf("the listener read %v as it was told, want true once", told)
 		}
 		if calls := backend.callCount("GetSupportsExtenderPin"); calls != 2 {
@@ -365,10 +372,11 @@ func TestDeviceRemoteLocalOverrideAppIdsAreOfTheRulesItAnswers(t *testing.T) {
 			RouteOverride: &RouteOverride{Local: true},
 		}}
 	}
-	current := rules("app.first")
-	backend := &stormTestDeviceRpc{overrides: func() []*BlockActionOverrideRpc { return current }}
+	var current stormTestShared[[]*BlockActionOverrideRpc]
+	current.set(rules("app.first"))
+	backend := &stormTestDeviceRpc{overrides: current.get}
 	runStormTest(t, backend, func(t *testing.T, remote *DeviceRemote) {
-		remote.lastKnownState.BlockActionOverrides.Set(current)
+		remote.lastKnownState.BlockActionOverrides.Set(current.get())
 		included := func() []string {
 			appIds := remote.GetLocalOverrideAppIds()
 			if appIds == nil {
@@ -376,9 +384,9 @@ func TestDeviceRemoteLocalOverrideAppIdsAreOfTheRulesItAnswers(t *testing.T) {
 			}
 			return appIds.Included.getAll()
 		}
-		told := [][]string{}
+		var told stormTestTold[[]string]
 		sub := remote.AddBlockActionOverridesChangeListener(stormTestListener(func() {
-			told = append(told, included())
+			told.add(included())
 		}))
 		defer sub.Close()
 		if appIds := included(); !slices.Equal(appIds, []string{"app.first"}) {
@@ -387,13 +395,13 @@ func TestDeviceRemoteLocalOverrideAppIdsAreOfTheRulesItAnswers(t *testing.T) {
 		time.Sleep(2 * stormTestChangedInterval)
 		synctest.Wait()
 
-		current = rules("app.second")
-		if err := remote.reports.BlockActionOverridesChanged(&DeviceRemoteBlockActionOverrides{BlockActionOverrides: current}, nil); err != nil {
+		current.set(rules("app.second"))
+		if err := remote.reports.BlockActionOverridesChanged(&DeviceRemoteBlockActionOverrides{BlockActionOverrides: current.get()}, nil); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(2 * stormTestChangedInterval)
 		synctest.Wait()
-		if len(told) != 1 || !slices.Equal(told[0], []string{"app.second"}) {
+		if told := told.get(); len(told) != 1 || !slices.Equal(told[0], []string{"app.second"}) {
 			t.Errorf("as it was told the new rules the listener read the apps %v, want the new app once", told)
 		}
 	})

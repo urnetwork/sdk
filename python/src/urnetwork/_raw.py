@@ -1708,6 +1708,10 @@ def bind(lib):
     lib.urnet_device_set_provide_paused.restype = None
     lib.urnet_device_set_provide_share_limits.argtypes = [c_uint64, c_char_p]
     lib.urnet_device_set_provide_share_limits.restype = None
+    lib.urnet_device_set_provide_share_max_bytes_per_second.argtypes = [c_uint64, c_int64]
+    lib.urnet_device_set_provide_share_max_bytes_per_second.restype = None
+    lib.urnet_device_set_provide_share_monthly_byte_count.argtypes = [c_uint64, c_int64]
+    lib.urnet_device_set_provide_share_monthly_byte_count.restype = None
     lib.urnet_device_set_provider_transport_settings.argtypes = [c_uint64, c_char_p]
     lib.urnet_device_set_provider_transport_settings.restype = None
     lib.urnet_device_set_route_local.argtypes = [c_uint64, c_bool]

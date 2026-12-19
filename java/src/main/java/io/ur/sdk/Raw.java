@@ -1005,6 +1005,8 @@ public interface Raw extends Library {
   void urnet_device_set_provide_network_mode(long a0, String a1);
   void urnet_device_set_provide_paused(long a0, byte a1);
   void urnet_device_set_provide_share_limits(long a0, String a1);
+  void urnet_device_set_provide_share_max_bytes_per_second(long a0, long a1);
+  void urnet_device_set_provide_share_monthly_byte_count(long a0, long a1);
   void urnet_device_set_provider_transport_settings(long a0, String a1);
   void urnet_device_set_route_local(long a0, byte a1);
   void urnet_device_set_transport_settings(long a0, String a1);

@@ -18,6 +18,7 @@ import (
 	"net/rpc"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -368,6 +369,59 @@ func (self stormTestListener) ConnectedProviderLocationsChanged()               
 func (self stormTestListener) BlockActionOverridesChanged(*BlockActionOverrideList) { self() }
 func (self stormTestListener) DnsResolverStatusChanged(*DnsResolverStatus)          { self() }
 
+// A value the test shares with a listener, or with the device service's
+// answers. A listener is told on the report dispatcher's goroutine, and on the
+// test's own as a view controller starts, and the service answers each call on
+// a goroutine of its own. The bubble's clock orders most of their accesses,
+// but the race detector does not see that order, so a lock holds the value.
+// The counts are atomics for the same reason.
+type stormTestShared[T any] struct {
+	stateLock sync.Mutex
+	value     T
+}
+
+func (self *stormTestShared[T]) get() T {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.value
+}
+
+func (self *stormTestShared[T]) set(value T) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.value = value
+}
+
+// Sets what `update` makes of the value, which it reads and keeps under the
+// lock, and returns it. So of two tells at once the one that read later is
+// kept, and a tell that lands as the test reads the first value waits for it,
+// as on an app's main thread, which runs one at a time.
+func (self *stormTestShared[T]) update(update func(value T) T) T {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.value = update(self.value)
+	return self.value
+}
+
+// The values a listener was told, in order, shared as stormTestShared is.
+type stormTestTold[T any] struct {
+	stateLock sync.Mutex
+	values    []T
+}
+
+func (self *stormTestTold[T]) add(value T) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.values = append(self.values, value)
+}
+
+// A copy of the values so far.
+func (self *stormTestTold[T]) get() []T {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return slices.Clone(self.values)
+}
+
 // The ios log: an app with the identity view controller open, whose store reads
 // the own identity and the rows again at each tell, and several providers that
 // stay as they are. The requests end once the app has them.
@@ -376,10 +430,12 @@ func TestDeviceRemoteIdentityViewControllerEndsItsReadsWithSeveralProviders(t *t
 	runStormTest(t, backend, func(t *testing.T, remote *DeviceRemote) {
 		vc := newPostQuantumIdentityViewController(remote.ctx, remote)
 		defer vc.Close()
-		var rows *PostQuantumIdentityRowList
+		var rows stormTestShared[*PostQuantumIdentityRowList]
 		sub := vc.AddPostQuantumIdentityListener(stormTestListener(func() {
-			vc.GetOwnIdentity()
-			rows = vc.GetProviderIdentityRows()
+			rows.update(func(*PostQuantumIdentityRowList) *PostQuantumIdentityRowList {
+				vc.GetOwnIdentity()
+				return vc.GetProviderIdentityRows()
+			})
 		}))
 		defer sub.Close()
 		vc.Start()
@@ -388,7 +444,7 @@ func TestDeviceRemoteIdentityViewControllerEndsItsReadsWithSeveralProviders(t *t
 		synctest.Wait()
 		settledIdentityCalls := backend.callCount("GetProviderIdentities")
 		settledKeyCalls := backend.callCount("GetPublicIdentityKey")
-		if rows == nil || rows.Len() != 5 {
+		if rows := rows.get(); rows == nil || rows.Len() != 5 {
 			t.Fatal("the app does not have the 5 providers")
 		}
 		// the first read, and the one after its tell
@@ -417,8 +473,8 @@ func TestDeviceRemotePeerViewControllerEndsItsReadsWithSeveralPeers(t *testing.T
 	runStormTest(t, backend, func(t *testing.T, remote *DeviceRemote) {
 		vc := newPeerViewController(remote.ctx, remote)
 		defer vc.Close()
-		redraws := 0
-		sub := vc.AddPeersListener(stormTestListener(func() { redraws += 1 }))
+		var redraws atomic.Int32
+		sub := vc.AddPeersListener(stormTestListener(func() { redraws.Add(1) }))
 		defer sub.Close()
 		vc.Start()
 
@@ -432,7 +488,7 @@ func TestDeviceRemotePeerViewControllerEndsItsReadsWithSeveralPeers(t *testing.T
 		if calls := backend.callCount("GetNetworkPeers"); calls != 2 {
 			t.Errorf("the app asked for the peers %d times in a minute while nothing changed, want 2", calls)
 		}
-		if redraws != 2 {
+		if redraws := redraws.Load(); redraws != 2 {
 			t.Errorf("the app drew the peers %d times while nothing changed, want 2", redraws)
 		}
 	})
@@ -524,25 +580,26 @@ func TestDeviceRemoteTellsProviderIdentitiesOnlyWhenTheyChange(t *testing.T) {
 			if reported {
 				name = "report: " + c.name
 			}
-			answer := known
-			backend := &stormTestDeviceRpc{providerIdentities: func(int) []*ProviderIdentityRpc { return answer }}
+			var answer stormTestShared[[]*ProviderIdentityRpc]
+			answer.set(known)
+			backend := &stormTestDeviceRpc{providerIdentities: func(int) []*ProviderIdentityRpc { return answer.get() }}
 			runStormTest(t, backend, func(t *testing.T, remote *DeviceRemote) {
-				tells := 0
+				var tells atomic.Int32
 				sub := remote.AddProviderIdentityChangeListener(stormTestListener(func() {
-					tells += 1
+					tells.Add(1)
 					remote.GetProviderIdentities()
 				}))
 				defer sub.Close()
 				remote.GetProviderIdentities()
 				time.Sleep(2 * stormTestChangedInterval)
 				synctest.Wait()
-				if tells != 1 {
+				if tells := tells.Load(); tells != 1 {
 					t.Fatalf("%s: the listener was told %d times of the first providers, want 1", name, tells)
 				}
-				tells = 0
+				tells.Store(0)
 				calls := backend.callCount("GetProviderIdentities")
 
-				answer = c.next
+				answer.set(c.next)
 				if reported {
 					if err := remote.reports.ProviderIdentitiesChanged(&DeviceProviderIdentities{ProviderIdentities: c.next}, nil); err != nil {
 						t.Fatal(err)
@@ -557,7 +614,7 @@ func TestDeviceRemoteTellsProviderIdentitiesOnlyWhenTheyChange(t *testing.T) {
 				if c.changed {
 					wantTells, wantIdentities = 1, c.next
 				}
-				if tells != wantTells {
+				if tells := int(tells.Load()); tells != wantTells {
 					t.Errorf("%s: the listener was told %d times, want %d", name, tells, wantTells)
 				}
 				// the read asked for here, and the listener's own
@@ -596,11 +653,11 @@ func TestDeviceRemoteTellsAChangeWhoseTellItsConnectionDropped(t *testing.T) {
 		networkPeers:       func(int) *NetworkPeersRpc { return peers },
 	}
 	runStormTest(t, backend, func(t *testing.T, remote *DeviceRemote) {
-		identityTells := 0
-		identitySub := remote.AddProviderIdentityChangeListener(stormTestListener(func() { identityTells += 1 }))
+		var identityTells atomic.Int32
+		identitySub := remote.AddProviderIdentityChangeListener(stormTestListener(func() { identityTells.Add(1) }))
 		defer identitySub.Close()
-		peerTells := 0
-		peerSub := remote.AddNetworkPeersChangeListener(stormTestListener(func() { peerTells += 1 }))
+		var peerTells atomic.Int32
+		peerSub := remote.AddNetworkPeersChangeListener(stormTestListener(func() { peerTells.Add(1) }))
 		defer peerSub.Close()
 
 		// the connection ends between the reads and their tells
@@ -609,7 +666,7 @@ func TestDeviceRemoteTellsAChangeWhoseTellItsConnectionDropped(t *testing.T) {
 		remote.GetProviderIdentities()
 		remote.GetNetworkPeers()
 		synctest.Wait()
-		if identityTells != 0 || peerTells != 0 {
+		if identityTells.Load() != 0 || peerTells.Load() != 0 {
 			t.Fatal("the tells were not dropped: the test tells nothing")
 		}
 
@@ -626,10 +683,10 @@ func TestDeviceRemoteTellsAChangeWhoseTellItsConnectionDropped(t *testing.T) {
 			}
 		}
 		synctest.Wait()
-		if identityTells != 1 {
+		if identityTells := identityTells.Load(); identityTells != 1 {
 			t.Errorf("the listener was told %d times of the providers after its first tell was dropped, want 1", identityTells)
 		}
-		if peerTells != 1 {
+		if peerTells := peerTells.Load(); peerTells != 1 {
 			t.Errorf("the listener was told %d times of the peers after its first tell was dropped, want 1", peerTells)
 		}
 	})
@@ -662,22 +719,23 @@ func TestDeviceRemoteTellsNetworkPeersOnlyWhenTheyChange(t *testing.T) {
 			if reported {
 				name = "report: " + c.name
 			}
-			answer := known
-			backend := &stormTestDeviceRpc{networkPeers: func(int) *NetworkPeersRpc { return answer }}
+			var answer stormTestShared[*NetworkPeersRpc]
+			answer.set(known)
+			backend := &stormTestDeviceRpc{networkPeers: func(int) *NetworkPeersRpc { return answer.get() }}
 			runStormTest(t, backend, func(t *testing.T, remote *DeviceRemote) {
-				tells := 0
+				var tells atomic.Int32
 				sub := remote.AddNetworkPeersChangeListener(stormTestListener(func() {
-					tells += 1
+					tells.Add(1)
 					remote.GetNetworkPeers()
 				}))
 				defer sub.Close()
 				remote.GetNetworkPeers()
 				time.Sleep(2 * stormTestChangedInterval)
 				synctest.Wait()
-				tells = 0
+				tells.Store(0)
 				calls := backend.callCount("GetNetworkPeers")
 
-				answer = c.next
+				answer.set(c.next)
 				wantCalls := c.tells
 				if reported {
 					if err := remote.reports.NetworkPeersChanged(&DeviceRemoteNetworkPeers{NetworkPeers: c.next}, nil); err != nil {
@@ -689,7 +747,7 @@ func TestDeviceRemoteTellsNetworkPeersOnlyWhenTheyChange(t *testing.T) {
 				}
 				time.Sleep(2 * stormTestChangedInterval)
 				synctest.Wait()
-				if tells != c.tells {
+				if tells := int(tells.Load()); tells != c.tells {
 					t.Errorf("%s: the listener was told %d times, want %d", name, tells, c.tells)
 				}
 				if count := backend.callCount("GetNetworkPeers") - calls; count != wantCalls {
@@ -742,8 +800,8 @@ func TestDeviceRemoteReadsAValueThatAlwaysDiffersAtTheDevicePace(t *testing.T) {
 	for _, c := range cases {
 		backend := &stormTestDeviceRpc{count: func(call int) int64 { return 1000 * int64(1+call) }}
 		runStormTest(t, backend, func(t *testing.T, remote *DeviceRemote) {
-			seen := []int64{}
-			sub := c.listen(remote, func() { seen = append(seen, c.read(remote)) })
+			var told stormTestTold[int64]
+			sub := c.listen(remote, func() { told.add(c.read(remote)) })
 			defer sub.Close()
 			c.read(remote)
 
@@ -754,6 +812,7 @@ func TestDeviceRemoteReadsAValueThatAlwaysDiffersAtTheDevicePace(t *testing.T) {
 			if calls := backend.callCount(c.method); calls != seconds+1 {
 				t.Errorf("%s: %d requests in %d seconds, want %d", c.method, calls, seconds, seconds+1)
 			}
+			seen := told.get()
 			if len(seen) != seconds+1 || !slices.IsSorted(seen) || len(slices.Compact(slices.Clone(seen))) != len(seen) {
 				t.Errorf("%s: the listener saw the count move %d times in %d seconds, want %d: %v", c.method, len(seen), seconds, seconds+1, seen)
 			}
@@ -765,32 +824,33 @@ func TestDeviceRemoteReadsAValueThatAlwaysDiffersAtTheDevicePace(t *testing.T) {
 // before it, still reaches the listener, though the listener read nothing since
 // and its last read was held back.
 func TestDeviceRemoteTellsAChangeMadeAfterTheLastRead(t *testing.T) {
-	var byteCount int64 = 1000
-	backend := &stormTestDeviceRpc{count: func(int) int64 { return byteCount }}
+	var byteCount atomic.Int64
+	byteCount.Store(1000)
+	backend := &stormTestDeviceRpc{count: func(int) int64 { return byteCount.Load() }}
 	runStormTest(t, backend, func(t *testing.T, remote *DeviceRemote) {
-		told := []int64{}
-		toldTimes := []time.Time{}
+		var told stormTestTold[int64]
+		var toldTimes stormTestTold[time.Time]
 		sub := remote.AddProvideShareStatusChangeListener(stormTestListener(func() {
-			told = append(told, remote.GetProvideShareStatus().ByteCount)
-			toldTimes = append(toldTimes, time.Now())
+			told.add(remote.GetProvideShareStatus().ByteCount)
+			toldTimes.add(time.Now())
 		}))
 		defer sub.Close()
 		remote.GetProvideShareStatus()
 		time.Sleep(stormTestChangedInterval / 2)
 		synctest.Wait()
-		if !slices.Equal(told, []int64{1000}) {
+		if told := told.get(); !slices.Equal(told, []int64{1000}) {
 			t.Fatalf("the listener was told %v, want the first count", told)
 		}
 
 		// the listener has read the value it was told, and reads no more
 		changeTime := time.Now()
-		byteCount = 2000
+		byteCount.Store(2000)
 		time.Sleep(time.Minute)
 		synctest.Wait()
-		if !slices.Equal(told, []int64{1000, 2000}) {
+		if told := told.get(); !slices.Equal(told, []int64{1000, 2000}) {
 			t.Fatalf("the listener was told %v, want the change after its last read too", told)
 		}
-		if late := toldTimes[1].Sub(changeTime); stormTestChangedInterval < late {
+		if late := toldTimes.get()[1].Sub(changeTime); stormTestChangedInterval < late {
 			t.Errorf("the listener was told the change %s after it, want within %s", late, stormTestChangedInterval)
 		}
 	})
@@ -821,10 +881,9 @@ func TestDeviceRemoteReadsOnTimeForACallerAtTheDevicePace(t *testing.T) {
 func TestDeviceRemoteReadAskedForAsTheRunBeforeItEndsStarts(t *testing.T) {
 	backend := &stormTestDeviceRpc{}
 	runStormTest(t, backend, func(t *testing.T, remote *DeviceRemote) {
-		asked := false
+		var asked atomic.Bool
 		remote.testingBackgroundChecked = func(string) {
-			if !asked {
-				asked = true
+			if asked.CompareAndSwap(false, true) {
 				remote.GetProvideShareStatus()
 			}
 		}
@@ -843,15 +902,15 @@ func TestDeviceRemoteReadAskedForAsTheRunBeforeItEndsStarts(t *testing.T) {
 func TestDeviceRemoteTellsNoMeasurementTheDeviceDoesNotReport(t *testing.T) {
 	backend := &stormTestDeviceRpc{}
 	runStormTest(t, backend, func(t *testing.T, remote *DeviceRemote) {
-		delayTells := 0
+		var delayTells atomic.Int32
 		delaySub := remote.AddTransportDelayChangeListener(stormTestListener(func() {
-			delayTells += 1
+			delayTells.Add(1)
 			remote.GetTransportDelay()
 		}))
 		defer delaySub.Close()
-		dnsTells := 0
+		var dnsTells atomic.Int32
 		dnsSub := remote.AddDnsResolverStatusChangeListener(stormTestListener(func() {
-			dnsTells += 1
+			dnsTells.Add(1)
 			remote.GetDnsResolverStatus()
 		}))
 		defer dnsSub.Close()
@@ -862,10 +921,10 @@ func TestDeviceRemoteTellsNoMeasurementTheDeviceDoesNotReport(t *testing.T) {
 			synctest.Wait()
 		}
 		// the level and the state of the first answers
-		if delayTells != 1 {
+		if delayTells := delayTells.Load(); delayTells != 1 {
 			t.Errorf("the listener was told %d times of one transport delay level, want 1", delayTells)
 		}
-		if dnsTells != 1 {
+		if dnsTells := dnsTells.Load(); dnsTells != 1 {
 			t.Errorf("the listener was told %d times of one dns resolver state, want 1", dnsTells)
 		}
 		// five reads of the app's, and the listener's one
