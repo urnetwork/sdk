@@ -74,6 +74,69 @@ test("POST json: url, method, bearer, content type and body", async () => {
   assert.equal(calls[0].body, JSON.stringify({ name: "n" }));
 });
 
+test("credit invoice quantities stay with the invoice and reuse never adds a refund code", async () => {
+  const body = { asset: "btc", item_id: "compute_credits", quantity: 2, shows_refund_code: true } as const;
+  const status = { status: "pending", item_id: "compute_credits", quantity: 2 };
+  const invoice = { intent_id: "invoice", item_id: "compute_credits", quantity: 2, status };
+  const { calls, fetchImpl } = recorder([
+    json(200, { ...invoice, status_token: "original", refund_code: "synthetic" }),
+    json(200, { ...invoice, status_token: "reused", refund_code: "" }),
+    json(200, status),
+    json(200, { error: { code: "daily_limit", message: "Synthetic refusal" } }),
+    json(200, { item_id: "data_1tib", status: { status: "pending", item_id: "data_1tib" } }),
+  ]);
+  const client = createURNetworkApiClient({ baseURL: "https://api.example", token: "network", fetch: fetchImpl });
+  const first = await client.cryptoPaymentIntent(body);
+  assert.equal(first.quantity, 2);
+  assert.equal(first.status?.quantity, 2);
+  assert.equal(first.refund_code, "synthetic");
+  const again = await client.cryptoPaymentIntent(body);
+  assert.equal(again.refund_code, "");
+  const read = { intent_id: "invoice", status_token: "reused" };
+  assert.deepEqual(await client.cryptoPaymentStatus(read), status);
+  const denied = await client.cryptoPaymentIntent({ ...body, quantity: 20 });
+  assert.equal(denied.error?.code, "daily_limit");
+  const data = await client.cryptoPaymentIntent({ asset: "btc", item_id: "data_1tib" });
+  assert.equal(data.quantity, undefined);
+  assert.equal(data.status?.quantity, undefined);
+  assert.deepEqual(calls.map(c => JSON.parse(String(c.body))), [
+    body, body, read, { ...body, quantity: 20 }, { asset: "btc", item_id: "data_1tib" },
+  ]);
+  assert.equal(calls[2].headers.authorization, undefined);
+  assert.equal(calls[2].url, "https://api.example/pay/crypto/status");
+});
+
+test("ordinary x402 quotes preserve the step count and omit device payment material", async () => {
+  const sku = { sku_id: "compute_credits", description: "Credits", price_usd: 5, pro: false, quantity: 1, quantity_max: 20 };
+  const { calls, fetchImpl } = recorder([
+    json(200, { x402_version: 2, networks: ["base"], asset: "USDC", skus: [sku] }),
+    json(402, { x402Version: 1, accepts: [] }),
+    json(403, { error: "Synthetic refusal" }),
+  ]);
+  const client = createURNetworkApiClient({ baseURL: "https://api.example", token: "network", fetch: fetchImpl });
+  const catalog = await client.x402Skus();
+  assert.equal(catalog.skus[0].quantity, 1);
+  assert.equal(catalog.skus[0].quantity_max, 20);
+  for (const [quantity, expected] of [[0, 402], [20, 403]] as const) {
+    await assert.rejects(client.x402Purchase({}, { sku_id: "compute_credits", quantity }), (error: unknown) => {
+      assert.ok(error instanceof URNetworkApiError);
+      assert.equal(error.status, expected);
+      return true;
+    });
+  }
+  assert.equal(calls.length, 3);
+  assert.equal(calls[0].headers.authorization, undefined);
+  assert.deepEqual(calls.slice(1).map(c => JSON.parse(String(c.body))), [
+    { sku_id: "compute_credits", quantity: 0 }, { sku_id: "compute_credits", quantity: 20 },
+  ]);
+  for (const call of calls.slice(1)) {
+    assert.equal(call.url, "https://api.example/x402/purchase");
+    assert.equal(call.headers.authorization, "Bearer network");
+    assert.equal(call.headers["payment-signature"], undefined);
+    assert.equal(call.headers["x-payment"], undefined);
+  }
+});
+
 test("public operations send no token unless the call passes one", async () => {
   const { calls, fetchImpl } = recorder([json(200, {}), json(200, {})]);
   const client = createURNetworkApiClient({ token: "jwt-1", fetch: fetchImpl });

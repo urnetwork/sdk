@@ -152,32 +152,38 @@ func deviceRemoteBackgroundWithLock(self *DeviceRemote, key string, work func())
 	self.backgroundWorkers.Add(1)
 	go connect.HandleError(func() {
 		defer self.backgroundWorkers.Done()
-		defer func() {
-			// also after a panic in `work`, so the key can run again
-			afterBackground := func() func(string) {
-				self.stateLock.Lock()
-				defer self.stateLock.Unlock()
-				delete(self.backgroundKeyAgains, key)
-				return self.testingAfterBackground
-			}()
-			if afterBackground != nil {
-				afterBackground(key)
-			}
-		}()
-		for {
-			work()
-			again := func() bool {
-				self.stateLock.Lock()
-				defer self.stateLock.Unlock()
-				again := self.backgroundKeyAgains[key] && !self.closed
-				self.backgroundKeyAgains[key] = false
-				return again
-			}()
-			if !again {
-				return
-			}
+		for self.runBackgroundRead(key, work) {
+			// A caller asked again while the preceding read ran.
 		}
 	})
+}
+
+// A caller taking stateLock after the last run must be able to start a new
+// read. Decide to repeat or remove the key in the same critical section, so
+// no caller can request another run from a worker that has decided to exit.
+func (self *DeviceRemote) runBackgroundRead(key string, work func()) (again bool) {
+	completed := false
+	defer func() {
+		afterBackground := func() func(string) {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			if completed && self.backgroundKeyAgains[key] && !self.closed {
+				self.backgroundKeyAgains[key] = false
+				again = true
+				return nil
+			}
+			// A panic also leaves the key available to a later caller.
+			delete(self.backgroundKeyAgains, key)
+			return self.testingAfterBackground
+		}()
+		if afterBackground != nil {
+			afterBackground(key)
+		}
+	}()
+
+	work()
+	completed = true
+	return
 }
 
 // Answers the last answer of a read with no value of the remote's own while

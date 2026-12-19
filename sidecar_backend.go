@@ -401,6 +401,9 @@ type sidecarRemoteBackend struct {
 	callLock            sync.Mutex
 	channel             sidecarControlChannel
 	statusReplySequence uint64
+	// Report one connection edge on the next status call. The desktop app owns no ring.
+	statusReached     bool
+	statusUnreachable bool
 
 	stateLock sync.Mutex
 	status    sidecarRemoteStatus
@@ -785,6 +788,12 @@ func (self *sidecarRemoteBackend) callBounded(ctx context.Context, timeout time.
 	return self.callBoundedThen(ctx, timeout, method, params, confirmed, result, nil)
 }
 
+// An app's connection edge on the control socket. Older daemons ignore these optional status fields.
+type sidecarAppStatusParams struct {
+	AppReached    bool `json:"app_reached,omitempty"`
+	AppWasOffline bool `json:"app_was_offline,omitempty"`
+}
+
 // Runs onAnswer under the same call lock after the daemon accepts the request.
 func (self *sidecarRemoteBackend) callBoundedThen(ctx context.Context, timeout time.Duration, method string, params any, confirmed bool, result any, onAnswer func() error) error {
 	callCtx, cancel := context.WithTimeout(ctx, timeout)
@@ -806,13 +815,22 @@ func (self *sidecarRemoteBackend) callBoundedThen(ctx context.Context, timeout t
 	if self.channel == nil {
 		channel, err := self.dial(callCtx)
 		if err != nil {
+			self.statusUnreachable = true
 			self.applyOffline()
 			return errors.Join(errSidecarRemoteOffline, err)
 		}
 		self.channel = channel
 	}
+	// Keep status reads passive. No extra request, credential or diagnostic text crosses the session.
+	report := method == sidecarControlMethodStatus && params == nil && (!self.statusReached || self.statusUnreachable)
+	if report {
+		params = &sidecarAppStatusParams{AppReached: true, AppWasOffline: self.statusUnreachable}
+	}
 	err := self.channel.call(callCtx, method, params, confirmed, result)
 	if err == nil {
+		if report {
+			self.statusReached, self.statusUnreachable = true, false
+		}
 		if status, ok := result.(*sidecarControlStatus); method == sidecarControlMethodStatus && ok {
 			self.statusReplySequence++
 			status.sequence = self.statusReplySequence
@@ -831,6 +849,7 @@ func (self *sidecarRemoteBackend) callBoundedThen(ctx context.Context, timeout t
 	if self.ctx.Err() != nil {
 		return errSidecarRemoteClosed
 	}
+	self.statusUnreachable = true
 	self.applyOffline()
 	return errors.Join(errSidecarRemoteOffline, err)
 }

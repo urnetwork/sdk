@@ -50,8 +50,11 @@ var errSidecarRemoteChildMarks = errors.New("api minted the daemon's client with
 // A forwarding call on a Sidecar whose core runs in this process: the local backend sets forwarding up itself.
 var errSidecarNotRemote = errors.New("this sidecar's core runs in this process, not in a daemon")
 
-// What a test adjusts in a remote Sidecar. Production passes the zero value.
+// Remote session selection and test seams. An app's usual long-lived handle uses the zero value.
 type sidecarRemoteOptions struct {
+	// A tray opening selects only this network and starts its events after
+	// checking enrollment. It never falls back to the daemon's first network.
+	menuNetworkId *Id
 	// Nil: the instance's control socket (sidecarDaemonControlDial).
 	dial sidecarControlDial
 	// Nil: defaultSidecarRemoteSettings.
@@ -144,6 +147,10 @@ func newSidecarRemote(ctx context.Context, presenceSigner SidecarPresenceSigner,
 		components:         map[string]sidecar.SidecarComponent{},
 		componentFactoryOf: noFactory,
 		disclosures:        disclosures,
+	}
+	if options.menuNetworkId != nil {
+		backend.networkId = options.menuNetworkId
+		return self, nil
 	}
 	go disclosures.followRemotePolicyWakes(cancelCtx)
 	if !options.noStatusPoll {

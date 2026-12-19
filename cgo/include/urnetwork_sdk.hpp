@@ -1572,6 +1572,7 @@ class SidecarDirectory;
 class SidecarDiscovery;
 class SidecarEnclaves;
 class SidecarEvs;
+class SidecarFiles;
 class SidecarHarness;
 class SidecarHarnessWork;
 class SidecarListeners;
@@ -5029,6 +5030,7 @@ struct ProxyClient {
 };
 
 struct NetworkClientInfo {
+	std::optional<IdList> sidecar_ids;
 	std::optional<std::string> client_id;
 	std::optional<std::string> source_client_id;
 	std::optional<std::string> device_id;
@@ -5108,6 +5110,7 @@ struct NetworkDeleteResult {
 };
 
 struct NetworkMenuDevice {
+	bool Paired{};
 	std::optional<std::string> ClientId;
 	std::string Name{};
 	std::string Platform{};
@@ -5160,6 +5163,11 @@ struct NetworkMenuProgram {
 };
 
 struct NetworkMenuSnapshot {
+	bool ShowPairDevice{};
+	bool ShowSyncStatus{};
+	std::string SyncHolder{};
+	bool SyncOffline{};
+	int32_t SyncWaitingCount{};
 	std::optional<NetworkMenuDevice> ThisDevice;
 	std::optional<NetworkMenuDeviceList> Peers;
 	int64_t OnlinePeerCount{};
@@ -21563,6 +21571,9 @@ inline void from_json(const nlohmann::json& j, ProxyClient& v) {
 
 inline void to_json(nlohmann::json& j, const NetworkClientInfo& v) {
 	j = nlohmann::json::object();
+	if (v.sidecar_ids) {
+		j["sidecar_ids"] = *v.sidecar_ids;
+	}
 	if (v.client_id) {
 		j["client_id"] = *v.client_id;
 	}
@@ -21607,6 +21618,11 @@ inline void to_json(nlohmann::json& j, const NetworkClientInfo& v) {
 inline void from_json(const nlohmann::json& j, NetworkClientInfo& v) {
 	if (!j.is_object()) {
 		return;
+	}
+	if (auto it = j.find("sidecar_ids"); it != j.end() && !it->is_null()) {
+		IdList tmp{};
+		it->get_to(tmp);
+		v.sidecar_ids = std::move(tmp);
 	}
 	if (auto it = j.find("client_id"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
@@ -22020,6 +22036,7 @@ inline void from_json(const nlohmann::json& j, NetworkDeleteResult& v) {
 
 inline void to_json(nlohmann::json& j, const NetworkMenuDevice& v) {
 	j = nlohmann::json::object();
+	j["Paired"] = v.Paired;
 	if (v.ClientId) {
 		j["ClientId"] = *v.ClientId;
 	}
@@ -22033,6 +22050,9 @@ inline void to_json(nlohmann::json& j, const NetworkMenuDevice& v) {
 inline void from_json(const nlohmann::json& j, NetworkMenuDevice& v) {
 	if (!j.is_object()) {
 		return;
+	}
+	if (auto it = j.find("Paired"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Paired);
 	}
 	if (auto it = j.find("ClientId"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
@@ -22224,6 +22244,11 @@ inline void from_json(const nlohmann::json& j, NetworkMenuProgram& v) {
 
 inline void to_json(nlohmann::json& j, const NetworkMenuSnapshot& v) {
 	j = nlohmann::json::object();
+	j["ShowPairDevice"] = v.ShowPairDevice;
+	j["ShowSyncStatus"] = v.ShowSyncStatus;
+	j["SyncHolder"] = v.SyncHolder;
+	j["SyncOffline"] = v.SyncOffline;
+	j["SyncWaitingCount"] = v.SyncWaitingCount;
 	if (v.ThisDevice) {
 		j["ThisDevice"] = *v.ThisDevice;
 	}
@@ -22250,6 +22275,21 @@ inline void to_json(nlohmann::json& j, const NetworkMenuSnapshot& v) {
 inline void from_json(const nlohmann::json& j, NetworkMenuSnapshot& v) {
 	if (!j.is_object()) {
 		return;
+	}
+	if (auto it = j.find("ShowPairDevice"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ShowPairDevice);
+	}
+	if (auto it = j.find("ShowSyncStatus"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ShowSyncStatus);
+	}
+	if (auto it = j.find("SyncHolder"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SyncHolder);
+	}
+	if (auto it = j.find("SyncOffline"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SyncOffline);
+	}
+	if (auto it = j.find("SyncWaitingCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SyncWaitingCount);
 	}
 	if (auto it = j.find("ThisDevice"); it != j.end() && !it->is_null()) {
 		NetworkMenuDevice tmp{};
@@ -37534,9 +37574,11 @@ public:
 	BlockedLocationsViewController openBlockedLocationsViewController() const;
 	ClientSessionViewController openClientSessionViewController() const;
 	CrashReportViewController openCrashReportViewController(const CrashReportStore& store) const;
+	Sidecar openDesktopSidecar(const LocalState& local_state) const;
 	LocationsViewController openLocationsViewController() const;
 	ManageDevicesViewController openManageDevicesViewController() const;
 	NetworkMenuViewController openNetworkMenuViewController() const;
+	NetworkMenuViewController openNetworkMenuViewControllerWithDaemon(const LocalState& local_state) const;
 	NetworkMenuViewController openNetworkMenuViewControllerWithSidecar(const Sidecar& sidecar_instance) const;
 	PointsLeaderboardViewController openPointsLeaderboardViewController() const;
 	ProFeaturesViewController openProFeaturesViewController() const;
@@ -39208,6 +39250,7 @@ public:
 	std::string disclosures() const;
 	SidecarEnclaves enclaves() const;
 	void enrollWithDevice(const Device& device, SidecarResultCallback callback) const;
+	SidecarFiles files() const;
 	SidecarApprovals getApprovals() const;
 	std::optional<SidecarAuthFeatures> getAuthFeatures() const;
 	std::optional<SidecarCarriedConfigRecordList> getCarriedConfigRecords() const;
@@ -39346,10 +39389,13 @@ public:
 	explicit SidecarConnectedApps(uint64_t h) : detail::Handle(h) {}
 	Sub addListener(SidecarConnectedAppsListener listener) const;
 	std::string forget(const std::string& origin) const;
+	std::string forgetForMember(const std::string& expected_member_id, const std::string& confirmation_scope, const std::string& origin) const;
 	void refresh() const;
 	std::string revoke(const std::string& grant_id) const;
+	std::string revokeForMember(const std::string& expected_member_id, const std::string& confirmation_scope, const std::string& grant_id) const;
 	void setApi(const Api& api) const;
 	std::string state() const;
+	std::string stateForMember(const std::string& expected_member_id) const;
 };
 
 class SidecarConnections final : public detail::Handle {
@@ -39411,6 +39457,13 @@ public:
 	void readHead(const std::string& repo_id, const std::string& path, SidecarBytesCallback callback) const;
 	void readVersion(const std::string& repo_id, const std::string& path, int64_t version, SidecarBytesCallback callback) const;
 	void write(const std::string& repo_id, const std::string& path, const uint8_t* data, int32_t data_len, const std::string& versioning, SidecarResultCallback callback) const;
+};
+
+class SidecarFiles final : public detail::Handle {
+public:
+	SidecarFiles() = default;
+	explicit SidecarFiles(uint64_t h) : detail::Handle(h) {}
+	std::string find(const std::string& request_json) const;
 };
 
 class SidecarHarness final : public detail::Handle {
@@ -52967,6 +53020,10 @@ inline CrashReportViewController Api::openCrashReportViewController(const CrashR
 	CrashReportViewController r(urnet_api_open_crash_report_view_controller(handle(), store.handle()));
 	return r;
 }
+inline Sidecar Api::openDesktopSidecar(const LocalState& local_state) const {
+	Sidecar r(urnet_api_open_desktop_sidecar(handle(), local_state.handle()));
+	return r;
+}
 inline LocationsViewController Api::openLocationsViewController() const {
 	LocationsViewController r(urnet_api_open_locations_view_controller(handle()));
 	return r;
@@ -52977,6 +53034,10 @@ inline ManageDevicesViewController Api::openManageDevicesViewController() const 
 }
 inline NetworkMenuViewController Api::openNetworkMenuViewController() const {
 	NetworkMenuViewController r(urnet_api_open_network_menu_view_controller(handle()));
+	return r;
+}
+inline NetworkMenuViewController Api::openNetworkMenuViewControllerWithDaemon(const LocalState& local_state) const {
+	NetworkMenuViewController r(urnet_api_open_network_menu_view_controller_with_daemon(handle(), local_state.handle()));
 	return r;
 }
 inline NetworkMenuViewController Api::openNetworkMenuViewControllerWithSidecar(const Sidecar& sidecar_instance) const {
@@ -59975,6 +60036,10 @@ inline void Sidecar::enrollWithDevice(const Device& device, SidecarResultCallbac
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_enroll_with_device(handle(), device.handle(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
+inline SidecarFiles Sidecar::files() const {
+	SidecarFiles r(urnet_sidecar_files(handle()));
+	return r;
+}
 inline SidecarApprovals Sidecar::getApprovals() const {
 	SidecarApprovals r(urnet_sidecar_get_approvals(handle()));
 	return r;
@@ -60651,6 +60716,14 @@ inline std::string SidecarConnectedApps::forget(const std::string& origin) const
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarConnectedApps::forgetForMember(const std::string& expected_member_id, const std::string& confirmation_scope, const std::string& origin) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_connected_apps_forget_for_member(handle(), expected_member_id.c_str(), confirmation_scope.c_str(), origin.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline void SidecarConnectedApps::refresh() const {
 	urnet_sidecar_connected_apps_refresh(handle());
 }
@@ -60662,12 +60735,28 @@ inline std::string SidecarConnectedApps::revoke(const std::string& grant_id) con
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarConnectedApps::revokeForMember(const std::string& expected_member_id, const std::string& confirmation_scope, const std::string& grant_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_connected_apps_revoke_for_member(handle(), expected_member_id.c_str(), confirmation_scope.c_str(), grant_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline void SidecarConnectedApps::setApi(const Api& api) const {
 	urnet_sidecar_connected_apps_set_api(handle(), api.handle());
 }
 inline std::string SidecarConnectedApps::state() const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_connected_apps_state(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarConnectedApps::stateForMember(const std::string& expected_member_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_connected_apps_state_for_member(handle(), expected_member_id.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -60899,6 +60988,14 @@ inline void SidecarEvs::readVersion(const std::string& repo_id, const std::strin
 inline void SidecarEvs::write(const std::string& repo_id, const std::string& path, const uint8_t* data, int32_t data_len, const std::string& versioning, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_evs_write(handle(), repo_id.c_str(), path.c_str(), data, data_len, versioning.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline std::string SidecarFiles::find(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_files_find(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
 }
 inline void SidecarHarness::abort(const std::string& agent_id) const {
 	urnet_sidecar_harness_abort(handle(), agent_id.c_str());

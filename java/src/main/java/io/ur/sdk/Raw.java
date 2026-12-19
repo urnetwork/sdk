@@ -595,9 +595,11 @@ public interface Raw extends Library {
   long urnet_api_open_blocked_locations_view_controller(long a0);
   long urnet_api_open_client_session_view_controller(long a0);
   long urnet_api_open_crash_report_view_controller(long a0, long a1);
+  long urnet_api_open_desktop_sidecar(long a0, long a1);
   long urnet_api_open_locations_view_controller(long a0);
   long urnet_api_open_manage_devices_view_controller(long a0);
   long urnet_api_open_network_menu_view_controller(long a0);
+  long urnet_api_open_network_menu_view_controller_with_daemon(long a0, long a1);
   long urnet_api_open_network_menu_view_controller_with_sidecar(long a0, long a1);
   long urnet_api_open_points_leaderboard_view_controller(long a0);
   long urnet_api_open_pro_features_view_controller(long a0);
@@ -1975,6 +1977,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_disclosures(long a0, PointerByReference a1);
   long urnet_sidecar_enclaves(long a0);
   void urnet_sidecar_enroll_with_device(long a0, long a1, urnet_sidecar_result_cb a2, Pointer a3);
+  long urnet_sidecar_files(long a0);
   long urnet_sidecar_get_approvals(long a0);
   Pointer urnet_sidecar_get_auth_features(long a0, PointerByReference a1);
   Pointer urnet_sidecar_get_carried_config_records(long a0, PointerByReference a1);
@@ -2071,10 +2074,13 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_compute_terms(long a0, PointerByReference a1);
   long urnet_sidecar_connected_apps_add_listener(long a0, urnet_sidecar_connected_apps_cb a1, Pointer a2, urnet_sidecar_connected_apps_cb a3);
   Pointer urnet_sidecar_connected_apps_forget(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_connected_apps_forget_for_member(long a0, String a1, String a2, String a3, PointerByReference a4);
   void urnet_sidecar_connected_apps_refresh(long a0);
   Pointer urnet_sidecar_connected_apps_revoke(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_connected_apps_revoke_for_member(long a0, String a1, String a2, String a3, PointerByReference a4);
   void urnet_sidecar_connected_apps_set_api(long a0, long a1);
   Pointer urnet_sidecar_connected_apps_state(long a0, PointerByReference a1);
+  Pointer urnet_sidecar_connected_apps_state_for_member(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_connections_add_feature(long a0, String a1, String a2, urnet_sidecar_connect_cb a3, Pointer a4, PointerByReference a5);
   byte urnet_sidecar_connections_answer(long a0, String a1, String a2, PointerByReference a3);
   byte urnet_sidecar_connections_connect(long a0, String a1, urnet_sidecar_connect_cb a2, Pointer a3, PointerByReference a4);
@@ -2106,6 +2112,7 @@ public interface Raw extends Library {
   void urnet_sidecar_evs_read_head(long a0, String a1, String a2, urnet_sidecar_bytes_cb a3, Pointer a4);
   void urnet_sidecar_evs_read_version(long a0, String a1, String a2, long a3, urnet_sidecar_bytes_cb a4, Pointer a5);
   void urnet_sidecar_evs_write(long a0, String a1, String a2, Pointer a3, int a4, String a5, urnet_sidecar_result_cb a6, Pointer a7);
+  Pointer urnet_sidecar_files_find(long a0, String a1, PointerByReference a2);
   void urnet_sidecar_harness_abort(long a0, String a1);
   long urnet_sidecar_harness_add_listener(long a0, urnet_sidecar_harness_cb a1, Pointer a2);
   Pointer urnet_sidecar_harness_agents(long a0, PointerByReference a1);

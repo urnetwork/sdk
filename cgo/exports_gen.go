@@ -8805,6 +8805,28 @@ func urnet_api_open_crash_report_view_controller(self C.uint64_t, store C.uint64
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_api_open_desktop_sidecar
+func urnet_api_open_desktop_sidecar(self C.uint64_t, localState C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_api_open_desktop_sidecar")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_open_desktop_sidecar")
+	if !ok {
+		return 0
+	}
+	var localState_ *sdk.LocalState
+	if localState != 0 {
+		var ok bool
+		localState_, ok = resolveHandle[*sdk.LocalState](uint64(localState), "urnet_api_open_desktop_sidecar")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenDesktopSidecar(localState_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_api_open_locations_view_controller
 func urnet_api_open_locations_view_controller(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_api_open_locations_view_controller")
@@ -8841,6 +8863,28 @@ func urnet_api_open_network_menu_view_controller(self C.uint64_t) C.uint64_t {
 		return 0
 	}
 	r0 := self_.OpenNetworkMenuViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_api_open_network_menu_view_controller_with_daemon
+func urnet_api_open_network_menu_view_controller_with_daemon(self C.uint64_t, localState C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_api_open_network_menu_view_controller_with_daemon")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_open_network_menu_view_controller_with_daemon")
+	if !ok {
+		return 0
+	}
+	var localState_ *sdk.LocalState
+	if localState != 0 {
+		var ok bool
+		localState_, ok = resolveHandle[*sdk.LocalState](uint64(localState), "urnet_api_open_network_menu_view_controller_with_daemon")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenNetworkMenuViewControllerWithDaemon(localState_)
 	if r0 == nil {
 		return 0
 	}
@@ -31177,6 +31221,20 @@ func urnet_sidecar_enroll_with_device(self C.uint64_t, device C.uint64_t, callba
 	self_.EnrollWithDevice(device_, callback_)
 }
 
+//export urnet_sidecar_files
+func urnet_sidecar_files(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_files")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_files")
+	if !ok {
+		return 0
+	}
+	r0 := self_.Files()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_sidecar_get_approvals
 func urnet_sidecar_get_approvals(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_get_approvals")
@@ -32614,6 +32672,21 @@ func urnet_sidecar_connected_apps_forget(self C.uint64_t, origin *C.char, outErr
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_connected_apps_forget_for_member
+func urnet_sidecar_connected_apps_forget_for_member(self C.uint64_t, expectedMemberId *C.char, confirmationScope *C.char, origin *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_connected_apps_forget_for_member")
+	self_, ok := resolveHandle[*sdk.SidecarConnectedApps](uint64(self), "urnet_sidecar_connected_apps_forget_for_member")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.ForgetForMember(goString(expectedMemberId), goString(confirmationScope), goString(origin))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_connected_apps_refresh
 func urnet_sidecar_connected_apps_refresh(self C.uint64_t) {
 	defer cgoGuard("urnet_sidecar_connected_apps_refresh")
@@ -32632,6 +32705,21 @@ func urnet_sidecar_connected_apps_revoke(self C.uint64_t, grantId *C.char, outEr
 		return nil
 	}
 	r0, err := self_.Revoke(goString(grantId))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_connected_apps_revoke_for_member
+func urnet_sidecar_connected_apps_revoke_for_member(self C.uint64_t, expectedMemberId *C.char, confirmationScope *C.char, grantId *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_connected_apps_revoke_for_member")
+	self_, ok := resolveHandle[*sdk.SidecarConnectedApps](uint64(self), "urnet_sidecar_connected_apps_revoke_for_member")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.RevokeForMember(goString(expectedMemberId), goString(confirmationScope), goString(grantId))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil
@@ -32665,6 +32753,21 @@ func urnet_sidecar_connected_apps_state(self C.uint64_t, outError **C.char) *C.c
 		return nil
 	}
 	r0, err := self_.State()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_connected_apps_state_for_member
+func urnet_sidecar_connected_apps_state_for_member(self C.uint64_t, expectedMemberId *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_connected_apps_state_for_member")
+	self_, ok := resolveHandle[*sdk.SidecarConnectedApps](uint64(self), "urnet_sidecar_connected_apps_state_for_member")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.StateForMember(goString(expectedMemberId))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil
@@ -33144,6 +33247,21 @@ func urnet_sidecar_evs_write(self C.uint64_t, repoId *C.char, path *C.char, data
 		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.Write(goId(repoId, "urnet_sidecar_evs_write"), goString(path), goBytes(data, data_len), goString(versioning), callback_)
+}
+
+//export urnet_sidecar_files_find
+func urnet_sidecar_files_find(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_files_find")
+	self_, ok := resolveHandle[*sdk.SidecarFiles](uint64(self), "urnet_sidecar_files_find")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Find(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
 }
 
 //export urnet_sidecar_harness_abort
