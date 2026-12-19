@@ -192,6 +192,9 @@ type SidecarTeam struct {
 	// Each new review or decision invalidates any older disclosure on this Team handle.
 	mailPolicyEpoch  uint64
 	mailPolicyReview *sidecarTeamMailPolicyReview
+	// The guided DMARC copy decision is independent of a certificate disclosure.
+	guidedMailEpoch  uint64
+	guidedMailReview *sidecarTeamGuidedReview
 	listeners        map[*sidecarTeamListen]bool
 	// the JSON of the state last read, and the hash of that JSON without its read time
 	stateJson   string
@@ -521,6 +524,8 @@ func (self *SidecarTeam) SetApi(api *Api) {
 func (self *SidecarTeam) dropSettingsWithLock() {
 	self.mailPolicyEpoch++
 	self.mailPolicyReview = nil
+	self.guidedMailEpoch++
+	self.guidedMailReview = nil
 	if self.stateCurrent != nil {
 		self.stateJson, self.stateSha256 = self.stateStaleJson, self.stateStaleSha256
 		self.stateCurrent, self.stateStaleJson = nil, ""

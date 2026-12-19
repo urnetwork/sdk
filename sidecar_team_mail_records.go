@@ -21,8 +21,9 @@ type sidecarTeamMailChange struct {
 	Records  []*SidecarMailRecord `json:"records"`
 }
 
-// Select signed template groups, begin or end managed DMARC, or review or
-// approve the single MTA-STS CNAME. These actions cannot be combined.
+// Select signed template groups, begin or end managed DMARC, review or approve
+// the single MTA-STS CNAME, or review or copy a guided DMARC step on the
+// enrolled administrator's device. These actions cannot be combined.
 // The same captured member credential supplies both the check and the request.
 func (self *SidecarTeam) ChangeMailDomain(expectedMemberId, requestJson string) (string, error) {
 	return self.changeMailDomain(expectedMemberId, requestJson, false)
@@ -59,10 +60,14 @@ func (self *SidecarTeam) mailDomainSession(expectedId string, personal bool) (*a
 func (self *SidecarTeam) changeMailDomain(expectedId, requestJson string, personal bool) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		var action struct {
-			MailPolicy json.RawMessage `json:"mail_policy"`
+			MailPolicy   json.RawMessage `json:"mail_policy"`
+			GuidedPolicy json.RawMessage `json:"guided_policy"`
 		}
 		if json.Unmarshal([]byte(requestJson), &action) != nil {
 			return sidecarTeamJson(sidecarTeamRequestRefusal("Choose one mail action."))
+		}
+		if action.GuidedPolicy != nil {
+			return self.changeGuidedMailPolicy(expectedId, requestJson, personal)
 		}
 		if action.MailPolicy != nil {
 			return self.changeMailPolicy(expectedId, requestJson, personal)
