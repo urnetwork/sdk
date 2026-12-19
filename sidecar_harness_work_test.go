@@ -105,7 +105,7 @@ func TestSidecarHarnessWorkReadsExactLocalRun(t *testing.T) {
 	if err := agent.Run().Taint(t.Context(), sidecar.RunTaintUntrustedData); err != nil {
 		t.Fatal(err)
 	}
-	const plan = `{"goal":"Review private items","steps":[{"id":"review","title":"Review repos","state":"doing"}]}`
+	const plan = `{"goal":"Review private items","done":"Review every private repository","first_pass":["review"],"deadline":"in an hour","steps":[{"id":"review","title":"Review repos","state":"doing"}]}`
 	const items = `{"step":"review","total":5,"items":[
 		{"id":"one","name":"Repo one","state":"done","note":"<reviewed>"},
 		{"id":"three","name":"Repo three","state":"blocked","note":"Wait for operator"},
@@ -146,9 +146,16 @@ func TestSidecarHarnessWorkReadsExactLocalRun(t *testing.T) {
 		t.Fatal("the item query accepted a replacement run")
 	}
 	testSidecarHarnessWorkReport(t, view, router, otherAgent, sidecar.AgentToolWorkPlan,
-		`{"goal":"Other run","steps":[{"id":"review","title":"Other repos","state":"doing"}]}`)
+		`{"goal":"Other run","done":"Review every other repository","first_pass":["review"],"deadline":"in an hour","steps":[{"id":"review","title":"Other repos","state":"doing"}]}`)
 	testSidecarHarnessWorkReport(t, view, router, otherAgent, sidecar.AgentToolWorkItems,
 		`{"step":"review","items":[{"id":"three","name":"Other item","state":"todo"}]}`)
+	// Rejecting a foreign cursor must not depend on the second list being empty.
+	other := readSidecarHarnessWorkTest[sidecar.HarnessWorkItemPage](t, func() (string, error) {
+		return otherWork.Items(`{"step":"review"}`)
+	})
+	if len(other.Items) != 1 || other.Items[0].Id != "three" || other.Items[0].Name != "Other item" {
+		t.Fatalf("the second run did not publish its own same-named step: %+v", other)
+	}
 	if leaked, err := otherWork.Items(nextQuery); err == nil || leaked != "" {
 		t.Fatal("a cursor was accepted in another run's same-named step")
 	}
@@ -647,7 +654,7 @@ func TestSidecarHarnessWorkSamplesQueuedProgressAtDelivery(t *testing.T) {
 		view, _ := newSidecarHarnessWorkTest(t, router, 0)
 		agent, work := testSidecarHarnessWorkAgent(t, view, "planner")
 		testSidecarHarnessWorkReport(t, view, router.sidecarHarnessTestRouter, agent, sidecar.AgentToolWorkPlan,
-			`{"goal":"Review repos","steps":[{"id":"review","title":"Review","state":"doing"}]}`)
+			`{"goal":"Review repos","done":"Review every repository","first_pass":["review"],"deadline":"in an hour","steps":[{"id":"review","title":"Review","state":"doing"}]}`)
 		testSidecarHarnessWorkReport(t, view, router.sidecarHarnessTestRouter, agent, sidecar.AgentToolWorkItems,
 			`{"step":"review","total":10,"items":[{"id":"one","name":"One","state":"doing"}]}`)
 		states := make(chan string, 16)
