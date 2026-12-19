@@ -826,7 +826,7 @@ func newDeviceRemoteWithOverrides(
 	// the kill switch, split rules, dns settings and blocker the app saved,
 	// queued for the device the same way: the device does not keep them
 	// (device_remote_saved_settings.go)
-	deviceRemote.queueSavedSettings()
+	deviceRemote.queueSavedSettings(authLocalState)
 	// the device reports its connection state whether or not an app listens,
 	// so the getters that answer it stay current (device_remote_getter_read.go)
 	deviceRemote.followConnectionState()

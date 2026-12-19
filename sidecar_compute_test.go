@@ -496,7 +496,7 @@ func TestRemoteModeCallsTheDaemonMethods(t *testing.T) {
 		!slices.Equal(spend.Days, legacySpend.Days) || !spend.WindowStart.Equal(legacySpend.WindowStart) || !spend.WindowEnd.Equal(legacySpend.WindowEnd) {
 		t.Fatalf("Spend changed the old daemon's window: %s, %v", spendJson, err)
 	}
-	if url, err := compute.Checkout(`{"pack_credits":25,"auto_renew":"threshold"}`); err != nil || url != "https://checkout.example/c/test" {
+	if url, err := compute.Checkout(`{"credits":25,"auto_renew":"threshold"}`); err != nil || url != "https://checkout.example/c/test" {
 		t.Fatalf("Checkout: %s, %v", url, err)
 	}
 	if answer, err := compute.Redeem("TESTCODE0001"); err != nil || answer != `{"refusal":{"code":"code_unknown"}}` {
@@ -520,7 +520,7 @@ func TestRemoteModeCallsTheDaemonMethods(t *testing.T) {
 		{method: sidecarControlMethodComputeBalance},
 		{method: sidecarControlMethodComputeCharges, field: "cursor", value: "page-2"},
 		{method: sidecarControlMethodComputeSpend, field: "by", value: "model"},
-		{method: sidecarControlMethodComputeCheckout, field: "pack_credits", value: float64(25)},
+		{method: sidecarControlMethodComputeCheckout, field: "credits", value: float64(25)},
 		{method: sidecarControlMethodComputeRedeem, confirmed: true, field: "code", value: "TESTCODE0001"},
 		{method: sidecarControlMethodComputeAutoRenewSet, confirmed: true, field: "mode", value: "threshold"},
 		{method: sidecarControlMethodComputeBudgetRaise, field: "period", value: "day"},

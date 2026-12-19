@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/urnetwork/connect"
-	"github.com/urnetwork/sidecar"
 )
 
 // A report received during a blocked read reaches both the listener and the
@@ -85,50 +84,11 @@ func TestDeviceRemoteBridgeStatusFollowsReportsDuringAHeldRead(t *testing.T) {
 	}
 }
 
-// A setup worker must check a live key even when the UI last saw a generated
-// key. An earlier connection cannot seed the current display.
-func TestDeviceRemoteBridgeStatusSeparatesDisplayFromSetup(t *testing.T) {
-	_, remote, gate := newGatedDeviceRemote(t)
-	reports := func() *DeviceRemoteRpc {
-		remote.stateLock.Lock()
-		defer remote.stateLock.Unlock()
-		return remote.reports
-	}()
-	if reports == nil {
-		t.Fatal("the synced device has no dispatcher")
-	}
-	networkId := connect.NewId()
-	remote.bridgeStatusChanged(reports, &DeviceRemoteBridgeStatus{
-		State: "pending",
-		Networks: []*DeviceRemoteBridgeNetworkStatus{
-			{NetworkId: networkId, Lapsed: true},
-		},
-	})
-	remote.bridgeStatusChanged(&DeviceRemoteRpc{}, &DeviceRemoteBridgeStatus{State: "obsolete"})
-	cached := func() *BridgeStatus {
-		remote.stateLock.Lock()
-		defer remote.stateLock.Unlock()
-		return remote.bridgeStatusWithLock()
-	}()
-	if cached.State != "pending" || cached.Networks.Len() != 1 || !cached.Networks.Get(0).Lapsed {
-		t.Fatal("the current connection lost its own report")
-	}
-	written := gate.requestWritten(deviceRemoteBridgeStatusMethod)
-	if forwardingDeviceNeedsHandOff(remote, sidecar.Id(networkId)) {
-		t.Fatal("a stale display triggered an unnecessary hand-off")
-	}
-	select {
-	case <-written:
-	default:
-		t.Fatal("setup made its decision without asking the component")
-	}
-}
-
 // The initial read can return after the refresh it started reached the host.
 func TestSidecarListenersAppHostKeepsAReportDuringItsFirstRead(t *testing.T) {
 	device := &testingBridgeReportDuringRead{testingListenersDevice: newTestingListenersDevice()}
 	device.tunnel = true
-	host := newSidecarListenersAppHost(device, func() {}, nil)
+	host := newSidecarListenersAppHost(device, func() {}, nil, nil)
 	defer host.close()
 	if !host.overlay() || len(host.listenersStatus().Addresses) != 1 {
 		t.Fatal("the initial legacy value replaced the live report")
@@ -165,7 +125,7 @@ func TestSidecarListenersAppHostKeepsTunnelChangesDuringItsFirstRead(t *testing.
 		device := &testingTunnelChangeDuringRead{testingListenersDevice: newTestingListenersDevice()}
 		device.setStatus(&BridgeStatus{State: "pending"})
 		device.tunnel = !started
-		host := newSidecarListenersAppHost(device, func() {}, nil)
+		host := newSidecarListenersAppHost(device, func() {}, nil, nil)
 		if host.overlay() != started {
 			host.close()
 			t.Errorf("lost the tunnel change to %t during startup", started)

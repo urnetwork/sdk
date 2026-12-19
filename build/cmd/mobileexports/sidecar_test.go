@@ -79,6 +79,8 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarStorage",
 	"SidecarMigrations",
 	"SidecarPairings",
+	// Files().Find searches the authorized files on the selected network.
+	"SidecarFiles",
 	// The cloud setup wizard's calls (§18.5's CloudSetup(), D-SDK-38; DESIGN-UI CL1 to CL10).
 	"SidecarCloudSetup",
 	// Account › Settings' other devices (ANDROID-UI L18): the reader an app opening holds, the member's device

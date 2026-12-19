@@ -92,7 +92,7 @@ func (self *apiChargeGrantWireId) UnmarshalJSON(encoded []byte) error {
 	if err := json.Unmarshal(encoded, &text); err != nil {
 		return err
 	}
-	id := parseApiChargeGrantId(text)
+	id := parseConnectedAppsId(text)
 	if id == nil {
 		return errors.New("invalid charge grant id")
 	}
@@ -100,8 +100,8 @@ func (self *apiChargeGrantWireId) UnmarshalJSON(encoded []byte) error {
 	return nil
 }
 
-// Takes a nonzero grant ID spelled with canonical separators or as 32 hexadecimal digits.
-func parseApiChargeGrantId(text string) *Id {
+// Takes a nonzero grant or member ID spelled with canonical separators or as 32 hexadecimal digits.
+func parseConnectedAppsId(text string) *Id {
 	id, err := ParseId(text)
 	if err != nil || id.id == [16]byte{} {
 		return nil
