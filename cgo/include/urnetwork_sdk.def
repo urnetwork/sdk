@@ -2081,6 +2081,7 @@ EXPORTS
 	urnet_sidecar_listeners_map
 	urnet_sidecar_listeners_plan_rule
 	urnet_sidecar_listeners_refresh
+	urnet_sidecar_mail_apply_reviewed_mail_records
 	urnet_sidecar_mail_book
 	urnet_sidecar_mail_book_add_group_members
 	urnet_sidecar_mail_book_add_listener
@@ -2104,10 +2105,15 @@ EXPORTS
 	urnet_sidecar_mail_book_state
 	urnet_sidecar_mail_book_used_at
 	urnet_sidecar_mail_burn
+	urnet_sidecar_mail_check_mail_records
 	urnet_sidecar_mail_check_send
 	urnet_sidecar_mail_create_burner
+	urnet_sidecar_mail_enable_network_mail
+	urnet_sidecar_mail_fix_mail_records
 	urnet_sidecar_mail_get_aliases
 	urnet_sidecar_mail_get_mail_place
+	urnet_sidecar_mail_get_mail_records
+	urnet_sidecar_mail_get_network_mail_state
 	urnet_sidecar_mail_get_one_time_codes
 	urnet_sidecar_mail_get_receiver_coverage
 	urnet_sidecar_mail_get_send_result
@@ -2122,6 +2128,7 @@ EXPORTS
 	urnet_sidecar_mail_inbox_status
 	urnet_sidecar_mail_inbox_unsubscribe
 	urnet_sidecar_mail_mark_seen
+	urnet_sidecar_mail_replace_mail_record_key
 	urnet_sidecar_mail_send
 	urnet_sidecar_mail_set_receiver_enabled
 	urnet_sidecar_migrations_list
@@ -2261,6 +2268,8 @@ EXPORTS
 	urnet_sidecar_team_add_listener
 	urnet_sidecar_team_admin_events
 	urnet_sidecar_team_audit_webhooks
+	urnet_sidecar_team_change_mail_domain
+	urnet_sidecar_team_change_personal_mail_domain
 	urnet_sidecar_team_checkout
 	urnet_sidecar_team_create_auth_key
 	urnet_sidecar_team_create_oauth_client

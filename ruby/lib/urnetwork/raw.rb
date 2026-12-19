@@ -266,6 +266,7 @@ module URnetwork
       callback :urnet_sidecar_mail_book_cb, [:pointer], :void
       callback :urnet_sidecar_mail_inbox_cb, [:pointer], :void
       callback :urnet_sidecar_mail_place_cb, [:pointer, :string, :string], :void
+      callback :urnet_sidecar_mail_records_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_migration_list_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_models_cb, [:pointer], :void
       callback :urnet_sidecar_models_pull_cb, [:pointer, :string], :void
@@ -2139,12 +2140,18 @@ module URnetwork
       attach_function :urnet_sidecar_listeners_map, [:uint64, :string, :int64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_listeners_plan_rule, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_listeners_refresh, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_mail_apply_reviewed_mail_records, [:uint64, :int64, :urnet_sidecar_mail_records_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_book, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_mail_burn, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_mail_check_mail_records, [:uint64, :urnet_sidecar_mail_records_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_check_send, [:uint64, :string, :urnet_sidecar_send_check_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_create_burner, [:uint64, :string, :urnet_sidecar_burner_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_mail_enable_network_mail, [:uint64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_mail_fix_mail_records, [:uint64, :bool, :urnet_sidecar_mail_records_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_get_aliases, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_get_mail_place, [:uint64, :urnet_sidecar_mail_place_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_mail_get_mail_records, [:uint64, :bool, :urnet_sidecar_mail_records_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_mail_get_network_mail_state, [:uint64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_get_one_time_codes, [:uint64, :int64, :urnet_sidecar_one_time_codes_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_get_receiver_coverage, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_get_send_result, [:uint64, :string, :urnet_sidecar_send_result_cb, :pointer], :void, blocking: true
@@ -2152,6 +2159,7 @@ module URnetwork
       attach_function :urnet_sidecar_mail_get_vault_entries, [:uint64, :urnet_sidecar_vault_entries_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_inbox, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_mail_mark_seen, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_mail_replace_mail_record_key, [:uint64, :string, :urnet_sidecar_mail_records_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_send, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_set_receiver_enabled, [:uint64, :bool, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_book_add_group_members, [:uint64, :string, :pointer], :pointer, blocking: true
@@ -2298,6 +2306,8 @@ module URnetwork
       attach_function :urnet_sidecar_team_add_listener, [:uint64, :urnet_sidecar_team_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_team_admin_events, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_audit_webhooks, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_change_mail_domain, [:uint64, :string, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_change_personal_mail_domain, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_checkout, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_create_auth_key, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_create_oauth_client, [:uint64, :string, :pointer], :pointer, blocking: true

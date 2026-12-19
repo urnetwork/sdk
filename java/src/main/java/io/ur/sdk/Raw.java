@@ -267,6 +267,7 @@ public interface Raw extends Library {
   interface urnet_sidecar_mail_book_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_mail_inbox_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_mail_place_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_sidecar_mail_records_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_migration_list_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_models_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_models_pull_cb extends Callback { void invoke(Pointer a0, String a1); }
@@ -2140,12 +2141,18 @@ public interface Raw extends Library {
   byte urnet_sidecar_listeners_map(long a0, String a1, long a2, String a3, PointerByReference a4);
   Pointer urnet_sidecar_listeners_plan_rule(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_listeners_refresh(long a0, String a1, PointerByReference a2);
+  void urnet_sidecar_mail_apply_reviewed_mail_records(long a0, long a1, urnet_sidecar_mail_records_cb a2, Pointer a3);
   long urnet_sidecar_mail_book(long a0);
   void urnet_sidecar_mail_burn(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
+  void urnet_sidecar_mail_check_mail_records(long a0, urnet_sidecar_mail_records_cb a1, Pointer a2);
   void urnet_sidecar_mail_check_send(long a0, String a1, urnet_sidecar_send_check_cb a2, Pointer a3);
   void urnet_sidecar_mail_create_burner(long a0, String a1, urnet_sidecar_burner_cb a2, Pointer a3);
+  void urnet_sidecar_mail_enable_network_mail(long a0, urnet_sidecar_result_cb a1, Pointer a2);
+  void urnet_sidecar_mail_fix_mail_records(long a0, byte a1, urnet_sidecar_mail_records_cb a2, Pointer a3);
   Pointer urnet_sidecar_mail_get_aliases(long a0);
   void urnet_sidecar_mail_get_mail_place(long a0, urnet_sidecar_mail_place_cb a1, Pointer a2);
+  void urnet_sidecar_mail_get_mail_records(long a0, byte a1, urnet_sidecar_mail_records_cb a2, Pointer a3);
+  void urnet_sidecar_mail_get_network_mail_state(long a0, urnet_sidecar_result_cb a1, Pointer a2);
   void urnet_sidecar_mail_get_one_time_codes(long a0, long a1, urnet_sidecar_one_time_codes_cb a2, Pointer a3);
   Pointer urnet_sidecar_mail_get_receiver_coverage(long a0);
   void urnet_sidecar_mail_get_send_result(long a0, String a1, urnet_sidecar_send_result_cb a2, Pointer a3);
@@ -2153,6 +2160,7 @@ public interface Raw extends Library {
   void urnet_sidecar_mail_get_vault_entries(long a0, urnet_sidecar_vault_entries_cb a1, Pointer a2);
   long urnet_sidecar_mail_inbox(long a0);
   void urnet_sidecar_mail_mark_seen(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
+  void urnet_sidecar_mail_replace_mail_record_key(long a0, String a1, urnet_sidecar_mail_records_cb a2, Pointer a3);
   void urnet_sidecar_mail_send(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_mail_set_receiver_enabled(long a0, byte a1, urnet_sidecar_result_cb a2, Pointer a3);
   Pointer urnet_sidecar_mail_book_add_group_members(long a0, String a1, PointerByReference a2);
@@ -2299,6 +2307,8 @@ public interface Raw extends Library {
   long urnet_sidecar_team_add_listener(long a0, urnet_sidecar_team_cb a1, Pointer a2);
   Pointer urnet_sidecar_team_admin_events(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_audit_webhooks(long a0, PointerByReference a1);
+  Pointer urnet_sidecar_team_change_mail_domain(long a0, String a1, String a2, PointerByReference a3);
+  Pointer urnet_sidecar_team_change_personal_mail_domain(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_team_checkout(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_create_auth_key(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_create_oauth_client(long a0, String a1, PointerByReference a2);

@@ -1949,6 +1949,8 @@ typedef void (*urnet_sidecar_mail_book_cb)(void* user_data);
 typedef void (*urnet_sidecar_mail_inbox_cb)(void* user_data);
 /* SidecarMailPlaceCallback */
 typedef void (*urnet_sidecar_mail_place_cb)(void* user_data, const char* result_json, const char* err_param);
+/* SidecarMailRecordsCallback */
+typedef void (*urnet_sidecar_mail_records_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarMigrationListCallback */
 typedef void (*urnet_sidecar_migration_list_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarModelsListener */
@@ -4183,12 +4185,18 @@ bool urnet_sidecar_listeners_refresh(uint64_t self, const char* sidecar_id, char
 
 /* ----- SidecarMail ----- */
 
+void urnet_sidecar_mail_apply_reviewed_mail_records(uint64_t self, int64_t version, urnet_sidecar_mail_records_cb callback_result, void* callback_user_data);
 uint64_t urnet_sidecar_mail_book(uint64_t self);
 void urnet_sidecar_mail_burn(uint64_t self, const char* address, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+void urnet_sidecar_mail_check_mail_records(uint64_t self, urnet_sidecar_mail_records_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_check_send(uint64_t self, const char* draft_json, urnet_sidecar_send_check_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_create_burner(uint64_t self, const char* site, urnet_sidecar_burner_cb callback_result, void* callback_user_data);
+void urnet_sidecar_mail_enable_network_mail(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+void urnet_sidecar_mail_fix_mail_records(uint64_t self, bool preview, urnet_sidecar_mail_records_cb callback_result, void* callback_user_data);
 char* urnet_sidecar_mail_get_aliases(uint64_t self);
 void urnet_sidecar_mail_get_mail_place(uint64_t self, urnet_sidecar_mail_place_cb callback_result, void* callback_user_data);
+void urnet_sidecar_mail_get_mail_records(uint64_t self, bool check, urnet_sidecar_mail_records_cb callback_result, void* callback_user_data);
+void urnet_sidecar_mail_get_network_mail_state(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_get_one_time_codes(uint64_t self, int64_t since_millis, urnet_sidecar_one_time_codes_cb callback_result, void* callback_user_data);
 char* urnet_sidecar_mail_get_receiver_coverage(uint64_t self);
 void urnet_sidecar_mail_get_send_result(uint64_t self, const char* send_id, urnet_sidecar_send_result_cb callback_result, void* callback_user_data);
@@ -4196,6 +4204,7 @@ void urnet_sidecar_mail_get_used_at(uint64_t self, const char* entry_id, urnet_s
 void urnet_sidecar_mail_get_vault_entries(uint64_t self, urnet_sidecar_vault_entries_cb callback_result, void* callback_user_data);
 uint64_t urnet_sidecar_mail_inbox(uint64_t self);
 void urnet_sidecar_mail_mark_seen(uint64_t self, const char* message_ids_json, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+void urnet_sidecar_mail_replace_mail_record_key(uint64_t self, const char* replacement, urnet_sidecar_mail_records_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_send(uint64_t self, const char* draft_json, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_set_receiver_enabled(uint64_t self, bool enabled, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 
@@ -4396,6 +4405,8 @@ char* urnet_sidecar_team_add_idp(uint64_t self, const char* request_json, char**
 uint64_t urnet_sidecar_team_add_listener(uint64_t self, urnet_sidecar_team_cb listener_on_team_changed, void* listener_user_data);
 char* urnet_sidecar_team_admin_events(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_audit_webhooks(uint64_t self, char** out_error);
+char* urnet_sidecar_team_change_mail_domain(uint64_t self, const char* expected_member_id, const char* request_json, char** out_error);
+char* urnet_sidecar_team_change_personal_mail_domain(uint64_t self, const char* expected_user_id, const char* request_json, char** out_error);
 char* urnet_sidecar_team_checkout(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_create_auth_key(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_create_oauth_client(uint64_t self, const char* request_json, char** out_error);
@@ -9473,6 +9484,25 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   = SidecarIndexer | null[]
  */
 
+/* SidecarMailDomain (json):
+ *   departed?: number
+ *   management?: string
+ *   stage?: string
+ *   since?: number
+ *   hold?: string
+ *   history?: SidecarMailRecordChangeList | null
+ *   domain: string
+ *   kind: string
+ *   prompt: string
+ *   device: string
+ *   checked: number
+ *   records: SidecarMailRecordList | null
+ */
+
+/* SidecarMailDomainList (json):
+ *   = SidecarMailDomain | null[]
+ */
+
 /* SidecarMailPlace (json):
  *   ok: boolean
  *   mode?: string
@@ -9483,6 +9513,44 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   offline_since_millis?: number
  *   code?: string
  *   message?: string
+ */
+
+/* SidecarMailRecord (json):
+ *   owner: string
+ *   type: string
+ *   state: string
+ *   reason: string
+ *   want: string
+ *   have: string
+ *   fixed_by?: string
+ *   fixed?: number
+ *   replacement?: string
+ */
+
+/* SidecarMailRecordChange (json):
+ *   owner: string
+ *   type: string
+ *   action: string
+ *   time: number
+ */
+
+/* SidecarMailRecordChangeList (json):
+ *   = SidecarMailRecordChange | null[]
+ */
+
+/* SidecarMailRecordList (json):
+ *   = SidecarMailRecord | null[]
+ */
+
+/* SidecarMailRecords (json):
+ *   version: number
+ *   ok: boolean
+ *   code?: string
+ *   message?: string
+ *   domains: SidecarMailDomainList | null
+ *   fixes: StringList | null
+ *   can_apply: boolean
+ *   show_prompt: boolean
  */
 
 /* SidecarMigration (json):

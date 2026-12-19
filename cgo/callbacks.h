@@ -533,6 +533,8 @@ typedef void (*urnet_sidecar_mail_inbox_cb)(void* user_data);
 void urnet_invoke_sidecar_mail_inbox(urnet_sidecar_mail_inbox_cb cb, void* user_data);
 typedef void (*urnet_sidecar_mail_place_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_sidecar_mail_place(urnet_sidecar_mail_place_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_sidecar_mail_records_cb)(void* user_data, const char* result_json, const char* err_param);
+void urnet_invoke_sidecar_mail_records(urnet_sidecar_mail_records_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sidecar_migration_list_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_sidecar_migration_list(urnet_sidecar_migration_list_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sidecar_models_cb)(void* user_data);
