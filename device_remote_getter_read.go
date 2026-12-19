@@ -47,6 +47,9 @@ import (
 //     call, so a change the device does not report is learned at most that
 //     much later; one it reports is told at once, and the getter answers it.
 //
+// A value the device reports no change of is told to the listeners of the
+// screen that shows it (device_remote_unreported.go).
+//
 // So a getter can answer a value the device has since changed, until the read
 // it started lands. The values an app follows with listeners stay current,
 // since the device reports their changes.
@@ -319,16 +322,27 @@ func deviceRemoteTellWithLock[L any, V any](
 	}
 	return func() {
 		reports.dispatch(func() {
-			value, currentListeners := func() (V, []L) {
-				self.stateLock.Lock()
-				defer self.stateLock.Unlock()
-				return answer(), listenerList(listeners)
-			}()
-			for _, listener := range currentListeners {
-				connect.HandleError(func() {
-					tell(listener, value)
-				})
-			}
+			deviceRemoteTellListeners(self, listeners, answer, tell)
+		})
+	}
+}
+
+// Tells each of `listeners` `answer()`, read with stateLock. Called without
+// stateLock, on the connection's report dispatcher.
+func deviceRemoteTellListeners[L any, V any](
+	self *DeviceRemote,
+	listeners map[connect.Id]L,
+	answer func() V,
+	tell func(listener L, value V),
+) {
+	value, currentListeners := func() (V, []L) {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		return answer(), listenerList(listeners)
+	}()
+	for _, listener := range currentListeners {
+		connect.HandleError(func() {
+			tell(listener, value)
 		})
 	}
 }

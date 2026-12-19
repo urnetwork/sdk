@@ -40,6 +40,8 @@ type stormTestDeviceRpc struct {
 	providerIdentities func(call int) []*ProviderIdentityRpc
 	networkPeers       func(call int) *NetworkPeersRpc
 	contractDetails    func(call int) []*ContractDetailsRpc
+	// nil for one key
+	publicIdentityKey func() []byte
 	// a value that differs for each call, as a count that grows does
 	count func(call int) int64
 }
@@ -61,6 +63,9 @@ func (self *stormTestDeviceRpc) callCount(method string) int {
 func (self *stormTestDeviceRpc) GetPublicIdentityKey(_ RpcNoArg, key **DevicePublicIdentityKey) error {
 	self.nextCall("GetPublicIdentityKey")
 	*key = &DevicePublicIdentityKey{PublicKey: testing_identityKey(9)}
+	if self.publicIdentityKey != nil {
+		(*key).PublicKey = self.publicIdentityKey()
+	}
 	return nil
 }
 
@@ -304,8 +309,8 @@ func TestDeviceRemoteIdentityViewControllerEndsItsReadsWithSeveralProviders(t *t
 			t.Fatal("the app does not have the 5 providers")
 		}
 		// the first read, and the one after its tell
-		if settledIdentityCalls != 2 || 4 < settledKeyCalls {
-			t.Errorf("the app asked for the providers %d times and for its key %d times while nothing changed, want 2 and at most 4",
+		if settledIdentityCalls != 2 || settledKeyCalls != 2 {
+			t.Errorf("the app asked for the providers %d times and for its key %d times while nothing changed, want 2 of each",
 				settledIdentityCalls, settledKeyCalls)
 		}
 		time.Sleep(time.Minute)

@@ -442,6 +442,9 @@ type DeviceRemote struct {
 	// Guarded by stateLock
 	backgroundKeyAgains map[string]bool
 	getterAnswers       map[string]deviceRemoteGetterAnswer
+	// the values the device reports no change of, by the rpc method that
+	// reads each (device_remote_unreported.go). Guarded by stateLock
+	unreportedValues map[string]*deviceRemoteUnreportedValue
 	// the reverse rpc of the live connection, whose dispatcher delivers the
 	// device's reports in order; the getters' reads tell their listeners on
 	// it. Set with the service. Guarded by stateLock
@@ -1359,6 +1362,9 @@ func (self *DeviceRemote) run() {
 			// succeeds. Started now, its answer is in by then
 			// (device_remote_getter_read.go)
 			self.GetShouldShowRatingDialog()
+			// the values the device reports no change of, for the screens
+			// that opened before this sync (device_remote_unreported.go)
+			self.syncUnreportedValues()
 			if deviceRecreated {
 				self.deviceRecreated()
 			}
@@ -1665,15 +1671,21 @@ func (self *DeviceRemote) GetPublicIdentityKey() []byte {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
-	deviceRemoteNoArgGetterReadWithLock(
+	deviceRemoteUnreportedReadWithLock(
 		self,
 		"DeviceLocalRpc.GetPublicIdentityKey",
+		func() any {
+			return self.lastPublicIdentityKey
+		},
 		func(devicePublicIdentityKey *DevicePublicIdentityKey) func() {
 			if devicePublicIdentityKey != nil {
 				self.lastPublicIdentityKey = devicePublicIdentityKey.PublicKey
 			}
 			return nil
 		},
+		nil,
+		// the identity screen shows it beside the providers'
+		self.tellProviderIdentities,
 	)
 	// the last known key, also while the device process cannot be reached:
 	// the identity key is long-lived. nil when never observed
@@ -2287,6 +2299,22 @@ func (self *DeviceRemote) GetProviderIdentities() *ProviderIdentityList {
 	providerIdentities := NewProviderIdentityList()
 	providerIdentities.addAll(self.lastProviderIdentities...)
 	return providerIdentities
+}
+
+// Tells the provider identity listeners, on the connection's report
+// dispatcher. Called without stateLock.
+func (self *DeviceRemote) tellProviderIdentities() {
+	deviceRemoteTellListeners(
+		self,
+		self.providerIdentityChangeListeners,
+		func() struct{} {
+			self.providerIdentitiesUntold = false
+			return struct{}{}
+		},
+		func(listener ProviderIdentityChangeListener, _ struct{}) {
+			listener.ProviderIdentitiesChanged()
+		},
+	)
 }
 
 // force a connect attempt as soon as possible
