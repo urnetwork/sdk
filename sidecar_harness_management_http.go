@@ -26,6 +26,11 @@ func (self *SidecarHarness) Attach(harness string, sessionId string) (string, er
 	return traceWithReturnError(func() (string, error) { return "", ErrSidecarComputeNotBuilt })
 }
 
+// Joining requires a verified session transport.
+func (self *SidecarHarness) Join(harness string, sessionId string) (string, error) {
+	return traceWithReturnError(func() (string, error) { return "", ErrSidecarComputeNotBuilt })
+}
+
 // A native management channel is required.
 func (self *SidecarHarness) Manage(harness string) error {
 	return traceWithError(func() error { return ErrSidecarComputeNotBuilt })

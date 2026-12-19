@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"io"
 	"math"
+	"strings"
 	"sync"
 
 	"github.com/urnetwork/sidecar"
@@ -34,6 +35,7 @@ type sidecarManagedHarness struct {
 	handle   string
 	agent    string
 	session  string
+	joined   bool
 	watching bool
 	life     context.Context
 	stop     context.CancelFunc
@@ -68,11 +70,18 @@ func (self *SidecarHarness) managedCall(ctx context.Context, view *sidecarManage
 		request.Body = raw
 	}
 	if client := self.management().client; client != nil {
-		return client.Call(ctx, request)
+		reply, err := client.Call(ctx, request)
+		if err == nil && (reply == nil || operation != "unmanage" && reply.Joined != (view != nil && view.joined)) {
+			return nil, errSidecarHarnessAgent
+		}
+		return reply, err
 	}
 	result := &sidecar.HarnessRemoteReply{}
 	if err := self.remote().call(ctx, sidecar.HarnessDaemonMethodRemote, request, true, result); err != nil {
 		return nil, err
+	}
+	if operation != "unmanage" && result.Joined != (view != nil && view.joined) {
+		return nil, errSidecarHarnessAgent
 	}
 	return result, nil
 }
@@ -118,7 +127,7 @@ func (self *SidecarHarness) Harnesses(optionsJson string) (string, error) {
 // remote. A second host cannot shadow an existing assignment.
 func (self *SidecarHarness) bindManagedAgent(state *sidecarManagedHarnesses, view *sidecarManagedHarness, agent string) bool {
 	id, err := sidecar.ParseId(agent)
-	if err != nil || id == (sidecar.Id{}) || id.String() != agent || view.life.Err() != nil {
+	if err != nil || id == (sidecar.Id{}) || id.String() != agent || view.life.Err() != nil || view.joined && agent != view.agent {
 		return false
 	}
 	if self.harness != nil {
@@ -141,7 +150,13 @@ func (self *SidecarHarness) bindManagedAgent(state *sidecarManagedHarnesses, vie
 // Acquire a single connection-backed view. On failure, release every
 // acquired handle and keep its agent ids unavailable.
 func (self *SidecarHarness) openManaged(harness, session string) (string, error) {
-	if harness == "" {
+	return self.openManagedMode(harness, session, false)
+}
+
+// A join can reuse only its own still-live restricted view. It must never
+// route a prompt through an earlier full attachment or management link.
+func (self *SidecarHarness) openManagedMode(harness, session string, joined bool) (string, error) {
+	if harness == "" || joined && session == "" {
 		return "", errSidecarHarnessRequest
 	}
 	state := self.management()
@@ -150,18 +165,27 @@ func (self *SidecarHarness) openManaged(harness, session string) (string, error)
 	state.lock.Lock()
 	prior := state.hosts[harness]
 	state.lock.Unlock()
+	// Separate the restricted listener and the full management route.
+	// Never replace either view under the other caller's controls.
+	if prior != nil && (prior.joined || joined) && (prior.joined != joined || prior.session != session || prior.life.Err() != nil) {
+		return "", errSidecarHarnessAgent
+	}
 	mode := "manage"
 	var body any
 	if session != "" {
 		mode = "attach"
+		if joined {
+			mode = "join"
+		}
 		body = map[string]string{"session": session}
 	}
-	if prior != nil && prior.session == session && prior.life.Err() == nil {
+	if prior != nil && prior.session == session && prior.joined == joined && prior.life.Err() == nil {
 		reply, err := self.managedCall(prior.life, prior, mode, body)
 		if err != nil {
 			return "", err
 		}
-		if reply.View != prior.handle || reply.Agent != prior.agent {
+		if reply == nil || reply.View != prior.handle || reply.Agent != prior.agent ||
+			session != "" && (len(reply.Agents) != 1 || reply.Agents[0].Id.String() != prior.agent || reply.Agents[0].Run.String() != session) {
 			return "", errSidecarHarnessAgent
 		}
 		for _, row := range reply.Agents {
@@ -172,11 +196,15 @@ func (self *SidecarHarness) openManaged(harness, session string) (string, error)
 		return prior.agent, nil
 	}
 	life, stop := context.WithCancel(self.ctx())
-	view := &sidecarManagedHarness{name: harness, session: session, life: life, stop: stop}
+	view := &sidecarManagedHarness{name: harness, session: session, joined: joined, life: life, stop: stop}
 	reply, err := self.managedCall(life, view, mode, body)
 	if err != nil {
 		stop()
 		return "", err
+	}
+	if reply == nil {
+		stop()
+		return "", errSidecarHarnessAgent
 	}
 	view.handle, view.agent = reply.View, reply.Agent
 	if id, err := sidecar.ParseId(view.handle); err != nil || id == (sidecar.Id{}) || id.String() != view.handle {
@@ -231,6 +259,23 @@ func (self *SidecarHarness) Attach(harness string, sessionId string) (string, er
 			return "", errSidecarHarnessRequest
 		}
 		return self.openManaged(harness, sessionId)
+	})
+}
+
+// Watch one held session and submit ordinary prompts. The returned
+// agent is bound to this restricted view until it is released.
+func (self *SidecarHarness) Join(harness string, sessionId string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		id, err := sidecar.ParseId(sessionId)
+		if err != nil || id == (sidecar.Id{}) || id.String() != sessionId {
+			return "", errSidecarHarnessRequest
+		}
+		name, ok := strings.CutPrefix(harness, "device:")
+		holder, err := sidecar.ParseId(name)
+		if !ok || err != nil || holder == (sidecar.Id{}) || holder.String() != name {
+			return "", errSidecarHarnessRequest
+		}
+		return self.openManagedMode(harness, sessionId, true)
 	})
 }
 
@@ -308,7 +353,7 @@ func (self *SidecarHarness) sendManaged(id, mode, text string) (bool, error) {
 	if !known {
 		return false, nil
 	}
-	if view == nil || view.life.Err() != nil {
+	if view == nil || view.life.Err() != nil || view.joined && (view.agent != id || mode != sidecar.HarnessRpcPrompt || text == "") {
 		return true, errSidecarHarnessAgent
 	}
 	_, err := self.managedCall(view.life, view, "command", &sidecar.HarnessRemoteCommand{Agent: id, Mode: mode, Text: text})
@@ -333,7 +378,7 @@ func (self *SidecarHarness) respondManaged(response *sidecar.HarnessUiResponse) 
 	if !known {
 		return false, nil
 	}
-	if view == nil || view.life.Err() != nil || response.Acknowledged {
+	if view == nil || view.life.Err() != nil || view.joined || response.Acknowledged {
 		return true, errSidecarHarnessRequest
 	}
 	_, err := self.managedCall(view.life, view, "respond_ui", response)
@@ -354,6 +399,16 @@ func (self *SidecarHarness) Watch(harness string, optionsJson string) error {
 		view := state.active(harness)
 		if view == nil {
 			return errSidecarHarnessAgent
+		}
+		if view.joined {
+			if view.watching || opts.Level != "" && opts.Level != "all" || len(opts.Agents) > 0 && (len(opts.Agents) != 1 || opts.Agents[0] != view.agent) {
+				return errSidecarHarnessRequest
+			}
+			for id := range opts.From {
+				if id != view.agent {
+					return errSidecarHarnessRequest
+				}
+			}
 		}
 		if _, err := self.managedCall(view.life, view, "watch", opts); err != nil {
 			return err
@@ -394,7 +449,7 @@ func (self *SidecarHarness) watchManaged(state *sidecarManagedHarnesses, view *s
 	reconnecting := false
 	for view.life.Err() == nil {
 		response, err := self.managedCall(view.life, view, "events", nil)
-		if err != nil {
+		if err != nil || response == nil || view.joined && response.Reconnecting {
 			if view.life.Err() == nil {
 				self.managedStatus(view, "detached")
 				view.stop()
@@ -418,7 +473,10 @@ func (self *SidecarHarness) watchManaged(state *sidecarManagedHarnesses, view *s
 		}
 		for _, raw := range response.Events {
 			var event sidecar.HarnessEvent
-			if json.Unmarshal(raw, &event) != nil || event.Enclave != view.name || event.Seq == 0 || !self.bindManagedAgent(state, view, event.Agent) {
+			if json.Unmarshal(raw, &event) != nil || event.Enclave != view.name || event.Seq == 0 || view.joined && event.UiRequest() != nil || !self.bindManagedAgent(state, view, event.Agent) {
+				if view.joined && view.life.Err() == nil {
+					self.managedStatus(view, "detached")
+				}
 				view.stop()
 				return
 			}
