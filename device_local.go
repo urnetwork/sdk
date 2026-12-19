@@ -9093,6 +9093,9 @@ type deviceContractState struct {
 	// a closed contract is reported once as a Closed tombstone, then evicted on the
 	// next emit; this flags that its one report has been made.
 	closedReported bool
+	// its details read otherwise than at the last emit, so the next one reports
+	// them
+	detailsChanged bool
 }
 
 // the open contracts of one connect client (the multi client or the provider
@@ -9103,8 +9106,11 @@ type deviceContractState struct {
 // advances the contract lifecycle, whatever is listening: the getters build
 // their reports from this state on demand. An emit builds only the reports
 // that have a listener (deviceContractReports), so a device nobody watches,
-// such as a hosted proxy device, builds none, and a listener gets exactly the
-// reports it always did.
+// such as a hosted proxy device, builds none, and a listener gets the same
+// reports whatever else is listening. The details report lists the contracts
+// that changed since the last emit, since each one is a call of every listener
+// and an rpc to an app in another process; a listener reads the contracts that
+// stood still from the getters as it starts.
 type deviceContractTracker struct {
 	// egress (send) and ingress (receive) contracts, keyed by contract id
 	egressContracts  map[connect.Id]*deviceContractState
@@ -9241,9 +9247,12 @@ func (self *deviceContractTracker) updateAt(
 				contractId: event.ContractId,
 				path:       event.Path,
 				updateTime: now,
+				// never reported
+				detailsChanged: true,
 			}
 			contracts[event.ContractId] = state
 		}
+		previousState := *state
 		elapsed := now.Sub(state.updateTime)
 		state.usedByteCount = event.UsedByteCount
 		state.transferByteCount = event.TransferByteCount
@@ -9255,6 +9264,12 @@ func (self *deviceContractTracker) updateAt(
 			state.bitRate = int(8 * float64(event.UsedByteCountDelta) / elapsed.Seconds())
 		}
 		state.updateTime = now
+		if state.usedByteCount != previousState.usedByteCount ||
+			state.transferByteCount != previousState.transferByteCount ||
+			state.open != previousState.open ||
+			state.bitRate != previousState.bitRate {
+			state.detailsChanged = true
+		}
 	}
 	if !hasClose && now.Sub(self.lastEmitTime) < epoch {
 		// gated. fold the state in and mark it un-emitted; `flushPending` carries
@@ -9289,11 +9304,14 @@ func (self *deviceContractTracker) emit(now time.Time, reports deviceContractRep
 		ingressStats = self.stats(true)
 	}
 	if reports.egressDetails {
-		egressDetails = self.details(false)
+		egressDetails = self.changedDetails(false)
 	}
 	if reports.ingressDetails {
-		ingressDetails = self.details(true)
+		ingressDetails = self.changedDetails(true)
 	}
+
+	// the next details report starts from this emit, whichever reports it built
+	self.clearDetailsChanged()
 
 	// flag the Closed tombstones just reported; keep the settle loop alive while
 	// any tombstone remains so the next emit evicts it. Both directions must be
@@ -9346,6 +9364,7 @@ func (self *deviceContractTracker) decayBitRates(now time.Time, epoch time.Durat
 		for _, state := range contracts {
 			if state.bitRate != 0 && epoch <= now.Sub(state.updateTime) {
 				state.bitRate = 0
+				state.detailsChanged = true
 				decayed = true
 			}
 		}
@@ -9552,6 +9571,28 @@ func (self *deviceContractTracker) stats(receive bool) *ContractStats {
 // always list the same: a reader that reads the list again when it changed
 // (ContractDetailsViewController through DeviceRemote) stops once it has not.
 func (self *deviceContractTracker) details(receive bool) *ContractDetailsList {
+	return self.detailsWhere(receive, func(state *deviceContractState) bool {
+		return true
+	})
+}
+
+// The details of the contracts of the direction that changed since the last
+// emit, in contract id order.
+func (self *deviceContractTracker) changedDetails(receive bool) *ContractDetailsList {
+	return self.detailsWhere(receive, func(state *deviceContractState) bool {
+		return state.detailsChanged
+	})
+}
+
+func (self *deviceContractTracker) clearDetailsChanged() {
+	for _, contracts := range []map[connect.Id]*deviceContractState{self.egressContracts, self.ingressContracts} {
+		for _, state := range contracts {
+			state.detailsChanged = false
+		}
+	}
+}
+
+func (self *deviceContractTracker) detailsWhere(receive bool, include func(state *deviceContractState) bool) *ContractDetailsList {
 	own := self.egressContracts
 	if receive {
 		own = self.ingressContracts
@@ -9559,6 +9600,9 @@ func (self *deviceContractTracker) details(receive bool) *ContractDetailsList {
 	details := NewContractDetailsList()
 	for _, contractId := range slices.SortedFunc(maps.Keys(own), connect.Id.Cmp) {
 		state := own[contractId]
+		if !include(state) {
+			continue
+		}
 		status := ContractStatusOpen
 		if !state.open {
 			status = ContractStatusClosed
