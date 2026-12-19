@@ -3821,6 +3821,7 @@ char* urnet_delete_account_error_kind_for(const char* call_error, bool has_resul
 char* urnet_describe_dns_lookup(const char* dns_lookup_json);
 char* urnet_describe_dns_resolver_settings(const char* settings_json, const char* exit_country_code);
 char* urnet_describe_dns_resolver_status(const char* settings_json, const char* status_json);
+bool urnet_device_clock_wrong_on_stall(const char* previous_stall_reason, const char* stall_reason);
 char* urnet_dns_resolver_settings_as_custom(const char* base_json);
 bool urnet_dns_resolver_settings_has_resolver(const char* settings_json);
 char* urnet_dns_resolver_settings_with_fallback(const char* base_json, bool enable_fallback);
@@ -9346,6 +9347,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   LimitedWindowSize: number
  *   StallReason: string
  *   Failed: boolean
+ *   DeviceClockWrong: boolean
+ *   DeviceClockSkewMillis: number
  */
 
 /* XSignInResult (json):
