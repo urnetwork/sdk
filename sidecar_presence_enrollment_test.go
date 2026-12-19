@@ -89,84 +89,96 @@ func (self *testPresenceRegistration) ProveCredential(id []byte, message string)
 // The first key proves itself. A later one needs both keys. The authority,
 // independently of a posted act, decides which ids are available to the host.
 func TestSidecarPresenceRegistration(t *testing.T) {
-	for _, scenario := range []string{"first", "second", "pending"} {
-		t.Run(scenario, func(t *testing.T) {
-			previous := newTestWebAuthnPresenceSigner(t)
-			local, authority, api := newTestApprovalsSidecar(t, previous)
-			identity := local.Core().Identity()
-			network, member := identity.NetworkId.String(), authority.memberId.String()
-			row := func(key *testWebAuthnPresenceSigner) *bridge.KeyRow {
-				value := key.keyRow(t)
-				value.MemberId = authority.memberId.Bytes()
-				value.Signer = identity.SidecarId.Bytes()
-				value.At = 9
-				value.NotAfter = time.Now().Add(time.Hour).UnixMilli()
-				return value
-			}
-			old := row(previous)
+	testSidecarPresenceRegistration(t, "first")
+}
+
+// The next key must be countersigned by the prior live key.
+func TestSidecarPresenceRegistrationSecond(t *testing.T) {
+	testSidecarPresenceRegistration(t, "second")
+}
+
+// Posting alone cannot make a pending key available to the host.
+func TestSidecarPresenceRegistrationPending(t *testing.T) {
+	testSidecarPresenceRegistration(t, "pending")
+}
+
+// Observe each stage of a single synthetic registration.
+func testSidecarPresenceRegistration(t *testing.T, scenario string) {
+	t.Helper()
+	previous := newTestWebAuthnPresenceSigner(t)
+	local, authority, api := newTestApprovalsSidecar(t, previous)
+	identity := local.Core().Identity()
+	network, member := identity.NetworkId.String(), authority.memberId.String()
+	row := func(key *testWebAuthnPresenceSigner) *bridge.KeyRow {
+		value := key.keyRow(t)
+		value.MemberId = authority.memberId.Bytes()
+		value.Signer = identity.SidecarId.Bytes()
+		value.At = 9
+		value.NotAfter = time.Now().Add(time.Hour).UnixMilli()
+		return value
+	}
+	old := row(previous)
+	authority.stateLock.Lock()
+	authority.covered[bridge.SignedType_SIGNED_KEY_REGISTER] = true
+	if scenario == "second" {
+		authority.liveKeys = []*bridge.KeyRow{old}
+	}
+	authority.stateLock.Unlock()
+	host := &testPresenceRegistration{key: newTestWebAuthnPresenceSigner(t)}
+	fresh := row(host.key)
+	committed := false
+	host.current = func() bool {
+		if !committed && api.postCount() > 0 && scenario != "pending" {
 			authority.stateLock.Lock()
-			authority.covered[bridge.SignedType_SIGNED_KEY_REGISTER] = true
-			if scenario == "second" {
-				authority.liveKeys = []*bridge.KeyRow{old}
-			}
+			authority.liveKeys = append(authority.liveKeys, fresh)
 			authority.stateLock.Unlock()
-			host := &testPresenceRegistration{key: newTestWebAuthnPresenceSigner(t)}
-			fresh := row(host.key)
-			committed := false
-			host.current = func() bool {
-				if !committed && api.postCount() > 0 && scenario != "pending" {
-					authority.stateLock.Lock()
-					authority.liveKeys = append(authority.liveKeys, fresh)
-					authority.stateLock.Unlock()
-					committed = true
-				}
-				return true
-			}
-			err := local.RegisterPresenceKey(network, member, identity.Generation, "https://ur.io", true, host)
-			if scenario == "pending" {
-				if !errors.Is(err, sidecar.ErrSidecarActPending) {
-					t.Fatalf("pending key: %v", err)
-				}
-			} else if err != nil {
-				t.Fatal(err)
-			}
-			posts := api.postedStatements(t)
-			if len(posts) != 1 || host.creates != 1 || host.proofs != 1 ||
-				len(host.challenge) != sha256.Size || len(host.handle) != sha256.Size ||
-				bytes.Equal(host.challenge, host.handle) {
-				t.Fatal("missing challenge, user handle or separate key proof")
-			}
-			signed := posts[0]
-			register := &protocol.KeyRegister{}
-			if proto.Unmarshal(signed.GetBody(), register) != nil ||
-				sidecar.VerifyPresenceRegistration(register, signed) != nil ||
-				!bytes.Equal(register.GetKeyId(), fresh.KeyId) ||
-				bridge.VerifySigned(signed, bridge.SignedPurposeAuthority, bridge.SignedType_SIGNED_KEY_REGISTER,
-					bridge.SignedKeyAlgSigning, identity.IdentityPublicKey) != nil {
-				t.Fatal("invalid registration proof or identity signature")
-			}
-			if scenario == "second" {
-				if len(previous.asked()) != 1 || sidecar.VerifyPresenceSigned(signed, bridge.SignedPurposeAuthority,
-					bridge.SignedType_SIGNED_KEY_REGISTER, identity.IdentityPublicKey, old) != nil {
-					t.Fatal("existing signer did not countersign")
-				}
-			} else if signed.Webauthn != nil || len(previous.asked()) != 0 {
-				t.Fatal("first key used a standing signer")
-			}
-			ids, err := local.RegisteredPresenceKeyIds(network, member, identity.Generation)
-			if err != nil {
-				t.Fatal(err)
-			}
-			found := false
-			for i := 0; i < ids.Len(); i++ {
-				if ids.Get(i) == base64.StdEncoding.EncodeToString(fresh.KeyId) {
-					found = true
-				}
-			}
-			if found != committed {
-				t.Fatal("pending and committed credentials confused")
-			}
-		})
+			committed = true
+		}
+		return true
+	}
+	err := local.RegisterPresenceKey(network, member, identity.Generation, "https://ur.io", true, host)
+	if scenario == "pending" {
+		if !errors.Is(err, sidecar.ErrSidecarActPending) {
+			t.Fatalf("pending key: %v", err)
+		}
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	posts := api.postedStatements(t)
+	if len(posts) != 1 || host.creates != 1 || host.proofs != 1 ||
+		len(host.challenge) != sha256.Size || len(host.handle) != sha256.Size ||
+		bytes.Equal(host.challenge, host.handle) {
+		t.Fatal("missing challenge, user handle or separate key proof")
+	}
+	signed := posts[0]
+	register := &protocol.KeyRegister{}
+	if proto.Unmarshal(signed.GetBody(), register) != nil ||
+		sidecar.VerifyPresenceRegistration(register, signed) != nil ||
+		!bytes.Equal(register.GetKeyId(), fresh.KeyId) ||
+		bridge.VerifySigned(signed, bridge.SignedPurposeAuthority, bridge.SignedType_SIGNED_KEY_REGISTER,
+			bridge.SignedKeyAlgSigning, identity.IdentityPublicKey) != nil {
+		t.Fatal("invalid registration proof or identity signature")
+	}
+	if scenario == "second" {
+		if len(previous.asked()) != 1 || sidecar.VerifyPresenceSigned(signed, bridge.SignedPurposeAuthority,
+			bridge.SignedType_SIGNED_KEY_REGISTER, identity.IdentityPublicKey, old) != nil {
+			t.Fatal("existing signer did not countersign")
+		}
+	} else if signed.Webauthn != nil || len(previous.asked()) != 0 {
+		t.Fatal("first key used a standing signer")
+	}
+	ids, err := local.RegisteredPresenceKeyIds(network, member, identity.Generation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for i := 0; i < ids.Len(); i++ {
+		if ids.Get(i) == base64.StdEncoding.EncodeToString(fresh.KeyId) {
+			found = true
+		}
+	}
+	if found != committed {
+		t.Fatal("pending and committed credentials confused")
 	}
 }
 
@@ -241,37 +253,44 @@ func TestSidecarPresenceRegistrationReplay(t *testing.T) {
 // The new key's own proof cannot replace the existing key required by
 // the standing authority. Revalidate its device and grant after the get.
 func TestSidecarPresenceRegistrationStanding(t *testing.T) {
-	for _, mode := range []string{"other-device", "revoked-after-get"} {
-		t.Run(mode, func(t *testing.T) {
-			previous := newTestWebAuthnPresenceSigner(t)
-			local, authority, api := newTestApprovalsSidecar(t, previous)
-			identity := local.Core().Identity()
-			old := previous.keyRow(t)
-			old.MemberId = authority.memberId.Bytes()
-			old.Signer = identity.SidecarId.Bytes()
-			old.NotAfter = time.Now().Add(time.Hour).UnixMilli()
-			old.At = 1
-			if mode == "other-device" {
-				old.Signer = sidecar.NewId().Bytes()
-			}
+	testSidecarPresenceRegistrationStanding(t, "other-device")
+}
+
+// Recheck the grant after the native prompt returns.
+func TestSidecarPresenceRegistrationStandingRevoked(t *testing.T) {
+	testSidecarPresenceRegistrationStanding(t, "revoked-after-get")
+}
+
+// Try an unusable standing signer with a fresh device and grant.
+func testSidecarPresenceRegistrationStanding(t *testing.T, mode string) {
+	t.Helper()
+	previous := newTestWebAuthnPresenceSigner(t)
+	local, authority, api := newTestApprovalsSidecar(t, previous)
+	identity := local.Core().Identity()
+	old := previous.keyRow(t)
+	old.MemberId = authority.memberId.Bytes()
+	old.Signer = identity.SidecarId.Bytes()
+	old.NotAfter = time.Now().Add(time.Hour).UnixMilli()
+	old.At = 1
+	if mode == "other-device" {
+		old.Signer = sidecar.NewId().Bytes()
+	}
+	authority.stateLock.Lock()
+	authority.liveKeys = []*bridge.KeyRow{old}
+	authority.covered[bridge.SignedType_SIGNED_KEY_REGISTER] = true
+	authority.stateLock.Unlock()
+	host := &testPresenceRegistration{key: newTestWebAuthnPresenceSigner(t)}
+	host.current = func() bool {
+		if mode == "revoked-after-get" && len(previous.asked()) != 0 {
 			authority.stateLock.Lock()
-			authority.liveKeys = []*bridge.KeyRow{old}
-			authority.covered[bridge.SignedType_SIGNED_KEY_REGISTER] = true
+			authority.liveKeys = nil
 			authority.stateLock.Unlock()
-			host := &testPresenceRegistration{key: newTestWebAuthnPresenceSigner(t)}
-			host.current = func() bool {
-				if mode == "revoked-after-get" && len(previous.asked()) != 0 {
-					authority.stateLock.Lock()
-					authority.liveKeys = nil
-					authority.stateLock.Unlock()
-				}
-				return true
-			}
-			err := local.RegisterPresenceKey(identity.NetworkId.String(), authority.memberId.String(), identity.Generation, "https://ur.io", true, host)
-			if err == nil || api.postCount() != 0 || (mode == "other-device" && len(previous.asked()) != 0) ||
-				(mode == "revoked-after-get" && len(previous.asked()) != 1) {
-				t.Fatal("other or revoked standing key authorized a registration")
-			}
-		})
+		}
+		return true
+	}
+	err := local.RegisterPresenceKey(identity.NetworkId.String(), authority.memberId.String(), identity.Generation, "https://ur.io", true, host)
+	if err == nil || api.postCount() != 0 || (mode == "other-device" && len(previous.asked()) != 0) ||
+		(mode == "revoked-after-get" && len(previous.asked()) != 1) {
+		t.Fatal("other or revoked standing key authorized a registration")
 	}
 }
