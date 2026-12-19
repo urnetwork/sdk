@@ -2583,6 +2583,8 @@ void urnet_device_set_provide_mode(uint64_t self, int64_t provide_mode);
 void urnet_device_set_provide_network_mode(uint64_t self, const char* mode);
 void urnet_device_set_provide_paused(uint64_t self, bool provide_paused);
 void urnet_device_set_provide_share_limits(uint64_t self, const char* limits_json);
+void urnet_device_set_provide_share_max_bytes_per_second(uint64_t self, int64_t max_bytes_per_second);
+void urnet_device_set_provide_share_monthly_byte_count(uint64_t self, int64_t monthly_byte_count);
 void urnet_device_set_provider_transport_settings(uint64_t self, const char* transport_settings_json);
 void urnet_device_set_route_local(uint64_t self, bool route_local);
 void urnet_device_set_transport_settings(uint64_t self, const char* transport_settings_json);

@@ -711,8 +711,16 @@ type Device interface {
 	GetProvideShareLimits() *ProvideShareLimits
 
 	// applied at once and kept across restarts; queued while the device
-	// cannot be reached and replayed at the next sync, as the provide mode is
+	// cannot be reached and replayed at the next sync, as the provide mode is.
+	// It replaces both limits: a screen that changes one uses the setters
+	// below, which leave the other as the device has it
 	SetProvideShareLimits(limits *ProvideShareLimits)
+
+	// the sharing speed alone, zero for none
+	SetProvideShareMaxBytesPerSecond(maxBytesPerSecond int64)
+
+	// the monthly data budget alone, zero for none
+	SetProvideShareMonthlyByteCount(monthlyByteCount int64)
 
 	// GetProvideShareStatus is this month's sharing against the limits: the
 	// data shared, when the month ends, and whether the budget paused

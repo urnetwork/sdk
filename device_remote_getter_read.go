@@ -2,6 +2,8 @@ package sdk
 
 import (
 	"reflect"
+	"slices"
+	"time"
 
 	"github.com/urnetwork/connect"
 )
@@ -33,6 +35,20 @@ import (
 //     seeds itself from the getters, which may answer a value the device
 //     changed while nothing followed it; the read that seed starts tells the
 //     listener the device's value.
+//   - A change is one of the value, not of how the device wrote it down this
+//     time (device_remote_value_changed.go): the same set in another order
+//     tells nobody.
+//   - A listener that is told reads the value again, so a read that told a
+//     change starts another read, and a value that differs at every read (a
+//     count that grows with traffic) would be read and told without end. So
+//     after a read that changed what the remote knew, the next read of that
+//     value starts GetterReadChangedInterval after that one started, once for
+//     every call made meanwhile. The last read still starts after the last
+//     call, so a change the device does not report is learned at most that
+//     much later; one it reports is told at once, and the getter answers it.
+//
+// A value the device reports no change of is told to the listeners of the
+// screen that shows it (device_remote_unreported.go).
 //
 // So a getter can answer a value the device has since changed, until the read
 // it started lands. The values an app follows with listeners stay current,
@@ -96,7 +112,7 @@ func deviceRemoteStartGetterReadWithLock[T any](
 	if self.settings != nil {
 		overtakenRetryCount = self.settings.GetterReadOvertakenRetryCount
 	}
-	deviceRemoteBackgroundWithLock(self, method, func() {
+	deviceRemoteBackgroundWithLock(self, method, func() bool {
 		for retry := 0; ; retry += 1 {
 			var after func()
 			// the reports of the connection whose reports overtook the read
@@ -123,7 +139,7 @@ func deviceRemoteStartGetterReadWithLock[T any](
 			// is when the apps read. Asked again once the reports that arrived
 			// are applied, the answer is no older than them
 			if overtakingReports == nil || overtakenRetryCount <= retry || !overtakingReports.drain() {
-				return
+				return after != nil
 			}
 		}
 	})
@@ -132,10 +148,13 @@ func deviceRemoteStartGetterReadWithLock[T any](
 // Runs `work` on a goroutine of the remote, one at a time per `key`, and
 // returns at once. A start while the work of the key runs runs it once more
 // after, so the last run starts after the last start: a getter called after a
-// change the read in flight may predate gets a read after it. Nothing starts
-// once the remote is closed. `work` is called without stateLock. Must be
-// called with stateLock.
-func deviceRemoteBackgroundWithLock(self *DeviceRemote, key string, work func()) {
+// change the read in flight may predate gets a read after it. `work` returns
+// whether it told a change (or saved a setting, as a read of one does each
+// time); its next run then starts no sooner than GetterReadChangedInterval
+// after it started, and a start meanwhile is run at that time (see the file
+// comment). Nothing starts once the remote is
+// closed. `work` is called without stateLock. Must be called with stateLock.
+func deviceRemoteBackgroundWithLock(self *DeviceRemote, key string, work func() (changed bool)) {
 	if self.closed {
 		return
 	}
@@ -147,17 +166,24 @@ func deviceRemoteBackgroundWithLock(self *DeviceRemote, key string, work func())
 		return
 	}
 	self.backgroundKeyAgains[key] = false
+	changedInterval := time.Duration(0)
+	if self.settings != nil {
+		changedInterval = self.settings.GetterReadChangedInterval
+	}
 	// added with stateLock while the remote is open, so before Close and the
 	// join that waits for the workers
 	self.backgroundWorkers.Add(1)
 	go connect.HandleError(func() {
 		defer self.backgroundWorkers.Done()
+		ended := false
 		defer func() {
-			// also after a panic in `work`, so the key can run again
 			afterBackground := func() func(string) {
 				self.stateLock.Lock()
 				defer self.stateLock.Unlock()
-				delete(self.backgroundKeyAgains, key)
+				if !ended {
+					// a panic in `work`: the key can run again
+					delete(self.backgroundKeyAgains, key)
+				}
 				return self.testingAfterBackground
 			}()
 			if afterBackground != nil {
@@ -165,15 +191,32 @@ func deviceRemoteBackgroundWithLock(self *DeviceRemote, key string, work func())
 			}
 		}()
 		for {
-			work()
+			startTime := time.Now()
+			if work() && 0 < changedInterval {
+				// from the start, so a caller that reads at this pace gets its
+				// read on time, however long each takes
+				select {
+				case <-self.ctx.Done():
+				case <-time.After(changedInterval - time.Since(startTime)):
+				}
+			}
 			again := func() bool {
 				self.stateLock.Lock()
 				defer self.stateLock.Unlock()
-				again := self.backgroundKeyAgains[key] && !self.closed
-				self.backgroundKeyAgains[key] = false
-				return again
+				if self.backgroundKeyAgains[key] && !self.closed {
+					self.backgroundKeyAgains[key] = false
+					return true
+				}
+				// ended with the check: a start from here on runs on its own,
+				// rather than being counted on a run that has ended
+				ended = true
+				delete(self.backgroundKeyAgains, key)
+				return false
 			}()
 			if !again {
+				if self.testingBackgroundChecked != nil {
+					self.testingBackgroundChecked(key)
+				}
 				return
 			}
 		}
@@ -220,11 +263,23 @@ func deviceRemoteGetterAnswerWithLock[T any](
 			if self.getterAnswers == nil {
 				self.getterAnswers = map[string]deviceRemoteGetterAnswer{}
 			}
+			known := self.getterAnswers[method]
 			self.getterAnswers[method] = kept
-			if tell == nil || answer == nil || reflect.DeepEqual(answered, answer()) {
+			if tell == nil || answer == nil {
 				return nil
 			}
-			return tell()
+			if !deviceRemoteAnswersEqual(answered, answer()) {
+				return tell()
+			}
+			if known.answer != nil {
+				// the same answer, perhaps in another order: the one the app
+				// has stays
+				self.getterAnswers[method] = deviceRemoteGetterAnswer{
+					service: kept.service,
+					answer:  known.answer,
+				}
+			}
+			return nil
 		},
 		nil,
 	)
@@ -280,16 +335,27 @@ func deviceRemoteTellWithLock[L any, V any](
 	}
 	return func() {
 		reports.dispatch(func() {
-			value, currentListeners := func() (V, []L) {
-				self.stateLock.Lock()
-				defer self.stateLock.Unlock()
-				return answer(), listenerList(listeners)
-			}()
-			for _, listener := range currentListeners {
-				connect.HandleError(func() {
-					tell(listener, value)
-				})
-			}
+			deviceRemoteTellListeners(self, listeners, answer, tell)
+		})
+	}
+}
+
+// Tells each of `listeners` `answer()`, read with stateLock. Called without
+// stateLock, on the connection's report dispatcher.
+func deviceRemoteTellListeners[L any, V any](
+	self *DeviceRemote,
+	listeners map[connect.Id]L,
+	answer func() V,
+	tell func(listener L, value V),
+) {
+	value, currentListeners := func() (V, []L) {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		return answer(), listenerList(listeners)
+	}()
+	for _, listener := range currentListeners {
+		connect.HandleError(func() {
+			tell(listener, value)
 		})
 	}
 }
@@ -309,13 +375,18 @@ func deviceRemoteLearnDeepWithLock[T any](lastKnown *deviceRemoteValue[T], value
 	return changed
 }
 
-// Runs each of `afters` that is not nil, in order.
+// Returns the run of each of `afters` that is not nil, in order, or nil when
+// all are.
 func deviceRemoteAfter(afters ...func()) func() {
+	afters = slices.DeleteFunc(afters, func(after func()) bool {
+		return after == nil
+	})
+	if len(afters) == 0 {
+		return nil
+	}
 	return func() {
 		for _, after := range afters {
-			if after != nil {
-				after()
-			}
+			after()
 		}
 	}
 }

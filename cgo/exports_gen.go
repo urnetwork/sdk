@@ -15201,6 +15201,26 @@ func urnet_device_set_provide_share_limits(self C.uint64_t, limits *C.char) {
 	self_.SetProvideShareLimits(limits_)
 }
 
+//export urnet_device_set_provide_share_max_bytes_per_second
+func urnet_device_set_provide_share_max_bytes_per_second(self C.uint64_t, maxBytesPerSecond C.int64_t) {
+	defer cgoGuard("urnet_device_set_provide_share_max_bytes_per_second")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_set_provide_share_max_bytes_per_second")
+	if !ok {
+		return
+	}
+	self_.SetProvideShareMaxBytesPerSecond(int64(maxBytesPerSecond))
+}
+
+//export urnet_device_set_provide_share_monthly_byte_count
+func urnet_device_set_provide_share_monthly_byte_count(self C.uint64_t, monthlyByteCount C.int64_t) {
+	defer cgoGuard("urnet_device_set_provide_share_monthly_byte_count")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_set_provide_share_monthly_byte_count")
+	if !ok {
+		return
+	}
+	self_.SetProvideShareMonthlyByteCount(int64(monthlyByteCount))
+}
+
 //export urnet_device_set_provider_transport_settings
 func urnet_device_set_provider_transport_settings(self C.uint64_t, transportSettings *C.char) {
 	defer cgoGuard("urnet_device_set_provider_transport_settings")
