@@ -21,7 +21,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/urnetwork/sdk/internal/computecompat"
 	"github.com/urnetwork/sidecar"
 )
 
@@ -308,44 +307,6 @@ func TestStorePurchaseUsesTheNetworkCredentialAndTheContract(t *testing.T) {
 	}
 	if len(requests) != 11 {
 		t.Errorf("a refused report reached the api")
-	}
-}
-
-// An earlier daemon can accept both obsolete product and renewal
-// requests. The native adapters must fail when it offers no Tiers.
-func TestPacksHiddenWhenSalesClosedOrMayNotBuy(t *testing.T) {
-	for _, mayBuy := range []bool{false, true} {
-		for _, salesOpen := range []bool{false, true} {
-			daemon := newTestComputeDaemon(map[string]any{
-				sidecarControlMethodComputeBalance:  testComputeBalance(mayBuy, salesOpen),
-				"compute.packs":                     map[string]any{"packs": []any{map[string]int{"credits": 25}}},
-				"compute.auto_renew.set":            &sidecar.ComputeAutoRenew{},
-				sidecarControlMethodComputeCheckout: &sidecar.ComputeCheckout{Url: "https://checkout.example/test"},
-			})
-			client := newSidecarCompute(&sidecarComputeArgs{remote: daemon})
-			for _, market := range []string{"stripe", "google_play", "app_store", "bitcoin"} {
-				if body, err := computecompat.Packs(client, market); err == nil || body != "" {
-					t.Fatal("used legacy products")
-				}
-			}
-			for _, change := range []string{`{"mode":"threshold","on":true}`, `{"mode":"monthly","on":true}`,
-				`{"mode":"monthly","on":false}`, `{"mode":"threshold","on":false}`,
-				`{}`, `{"mode":"weekly"}`, `{"mode":`, `{"mode":"monthly","on":false,"on":true}`} {
-				if computecompat.AlreadyOff(client, change) == nil {
-					t.Fatal("unverifiable renewal")
-				}
-			}
-			testComputeLegacyCheckoutRefused(t, client)
-			calls := daemon.taken()
-			if len(calls) == 0 {
-				t.Fatal("missing membership read")
-			}
-			for _, call := range calls {
-				if call.method != sidecarControlMethodComputeTiers || call.confirmed {
-					t.Fatal("legacy peer received a billing action")
-				}
-			}
-		}
 	}
 }
 

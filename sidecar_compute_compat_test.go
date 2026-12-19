@@ -1,12 +1,13 @@
 //go:build !ios_extension && !sidecar_http && !js
 
-package sdk
+package sdk_test
 
 import (
 	"encoding/json"
 	"errors"
 	"testing"
 
+	"github.com/urnetwork/sdk"
 	"github.com/urnetwork/sdk/internal/computecompat"
 	"github.com/urnetwork/sidecar"
 )
@@ -108,14 +109,34 @@ func TestLegacyComputePacksMatchCurrentStoreAndMember(t *testing.T) {
 	}
 }
 
+// An earlier daemon can accept both obsolete product and renewal
+// requests. The native adapters must fail when it offers no Tiers.
+func TestPacksHiddenWhenSalesClosedOrMayNotBuy(t *testing.T) {
+	for _, mayBuy := range []bool{false, true} {
+		for _, salesOpen := range []bool{false, true} {
+			client, verify := sdk.NewLegacyComputeForTest(t, mayBuy, salesOpen)
+			for _, market := range []string{"stripe", "google_play", "app_store", "bitcoin"} {
+				if body, err := computecompat.Packs(client, market); err == nil || body != "" {
+					t.Fatal("used legacy products")
+				}
+			}
+			for _, change := range []string{`{"mode":"threshold","on":true}`, `{"mode":"monthly","on":true}`,
+				`{"mode":"monthly","on":false}`, `{"mode":"threshold","on":false}`,
+				`{}`, `{"mode":"weekly"}`, `{"mode":`, `{"mode":"monthly","on":false,"on":true}`} {
+				if computecompat.AlreadyOff(client, change) == nil {
+					t.Fatal("unverifiable renewal")
+				}
+			}
+			verify()
+		}
+	}
+}
+
 // The daemon still returns its typed refusal. The old C product list
 // fails closed when it cannot establish the current member's rights.
 func TestLegacyComputePacksRespectDaemonRefusal(t *testing.T) {
-	daemon := newTestComputeDaemon(map[string]any{
-		sidecarControlMethodComputeTiers: &sidecarComputeRefusalReply{Refusal: &sidecarComputeRefusal{Code: "not_built"}},
-	})
-	client := newSidecarCompute(&sidecarComputeArgs{remote: daemon})
-	if raw, err := computecompat.Packs(client, "bitcoin"); err == nil || raw != "" || len(daemon.taken()) != 0 {
+	client, tierReads := sdk.NewRefusingComputeForTest(t)
+	if raw, err := computecompat.Packs(client, "bitcoin"); err == nil || raw != "" || tierReads() != 0 {
 		t.Fatalf("unsupported market returned %s, %v", raw, err)
 	}
 	if raw, err := client.Tiers(); err != nil || raw != `{"refusal":{"code":"not_built"}}` {
@@ -124,14 +145,8 @@ func TestLegacyComputePacksRespectDaemonRefusal(t *testing.T) {
 	if raw, err := computecompat.Packs(client, "app_store"); err == nil || raw != "" {
 		t.Fatalf("refused member received products %s, %v", raw, err)
 	}
-	calls := daemon.taken()
-	if len(calls) != 2 {
-		t.Fatalf("expected exactly two member reads, got %d", len(calls))
-	}
-	for _, call := range calls {
-		if call.method != sidecarControlMethodComputeTiers || call.confirmed {
-			t.Fatalf("unexpected call %s, confirmed %v", call.method, call.confirmed)
-		}
+	if reads := tierReads(); reads != 2 {
+		t.Fatalf("expected exactly two member reads, got %d", reads)
 	}
 }
 
