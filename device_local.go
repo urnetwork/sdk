@@ -1964,6 +1964,12 @@ type DeviceLocal struct {
 	// locations until the window reports them gone (device_provider_locations.go).
 	// Always set by the constructor
 	removedProviders *removedProviderHold
+	// what the listeners of the provider identities, the connected provider
+	// locations and the network peers know of them (device_local_told_list.go).
+	// The network peers are one value, with their disconnected count
+	toldProviderIdentities         toldList[*ProviderIdentity]
+	toldConnectedProviderLocations toldList[*ConnectedProviderLocation]
+	toldNetworkPeers               toldList[*NetworkPeers]
 	// the speed check's passes and the last one's results
 	// (device_local_speed_check.go). Always set by the constructor
 	speedCheck *deviceSpeedCheck
@@ -3842,6 +3848,23 @@ func (self *DeviceLocal) NoteUserActivity() {
 // GetProviderIdentities returns the providers with an established,
 // identity-verified e2e session. Empty (never nil) when disconnected
 func (self *DeviceLocal) GetProviderIdentities() *ProviderIdentityList {
+	providerIdentities := self.providerIdentities()
+	self.toldProviderIdentities.answered(sortedProviderIdentities(providerIdentities))
+	return providerIdentities
+}
+
+// The identities in client id order: they are a set, which two readings may
+// list in another order.
+func sortedProviderIdentities(providerIdentities *ProviderIdentityList) []*ProviderIdentity {
+	sorted := providerIdentities.getAll()
+	slices.SortFunc(sorted, func(a *ProviderIdentity, b *ProviderIdentity) int {
+		return a.ClientId.Cmp(b.ClientId)
+	})
+	return sorted
+}
+
+// What GetProviderIdentities answers.
+func (self *DeviceLocal) providerIdentities() *ProviderIdentityList {
 	var remoteUserNatClient connect.UserNatClient
 	func() {
 		self.stateLock.Lock()
@@ -3867,6 +3890,13 @@ func (self *DeviceLocal) GetProviderIdentities() *ProviderIdentityList {
 // (routing-eligible) window providers with their locations, sorted
 // oldest-connected first. Empty (never nil) when disconnected
 func (self *DeviceLocal) GetConnectedProviderLocations() *ConnectedProviderLocationList {
+	locations := self.connectedProviderLocations()
+	self.toldConnectedProviderLocations.answered(locations.getAll())
+	return locations
+}
+
+// What GetConnectedProviderLocations answers.
+func (self *DeviceLocal) connectedProviderLocations() *ConnectedProviderLocationList {
 	monitor := self.windowMonitor()
 	if monitor == nil {
 		return NewConnectedProviderLocationList()
@@ -5276,16 +5306,39 @@ func (self *DeviceLocal) performanceProfileChanged(performanceProfile *Performan
 	}
 }
 
+// Tells the listeners when the identities read otherwise than they know them.
+// Connect reports that the set may have changed at the end of every session and
+// of every window client, the candidates that never proved an identity among
+// them. Called with no lock held.
 func (self *DeviceLocal) providerIdentitiesChanged() {
-	for _, listener := range self.providerIdentityChangeListeners.Get() {
+	listeners := self.providerIdentityChangeListeners.Get()
+	if len(listeners) == 0 {
+		self.toldProviderIdentities.forget()
+		return
+	}
+	if !self.toldProviderIdentities.tell(sortedProviderIdentities(self.providerIdentities())) {
+		return
+	}
+	for _, listener := range listeners {
 		connect.HandleError(func() {
 			listener.ProviderIdentitiesChanged()
 		})
 	}
 }
 
+// Tells the listeners when the locations read otherwise than they know them.
+// The window reports every candidate it evaluates, fails or passes over, and
+// none of those is a connected provider. Called with no lock held.
 func (self *DeviceLocal) connectedProviderLocationsChanged() {
-	for _, listener := range self.connectedProviderLocationChangeListeners.Get() {
+	listeners := self.connectedProviderLocationChangeListeners.Get()
+	if len(listeners) == 0 {
+		self.toldConnectedProviderLocations.forget()
+		return
+	}
+	if !self.toldConnectedProviderLocations.tell(self.connectedProviderLocations().getAll()) {
+		return
+	}
+	for _, listener := range listeners {
 		connect.HandleError(func() {
 			listener.ConnectedProviderLocationsChanged()
 		})
@@ -10208,6 +10261,13 @@ func (self *DeviceLocal) dnsResolverSettingsChanged(dnsResolverSettings *DnsReso
 
 // devices with the provider disabled have no network peers
 func (self *DeviceLocal) GetNetworkPeers() *NetworkPeers {
+	networkPeers := self.networkPeers()
+	self.toldNetworkPeers.answered([]*NetworkPeers{networkPeers})
+	return networkPeers
+}
+
+// What GetNetworkPeers answers.
+func (self *DeviceLocal) networkPeers() *NetworkPeers {
 	client := self.providerClientSnapshot()
 	if client == nil {
 		return nil
@@ -10276,13 +10336,24 @@ func (self *DeviceLocal) watchNetworkPeers(notify chan struct{}) {
 		// updates for the life of the tunnel (the same failure class as the
 		// server-side peer listener death fixed 2026-07-15)
 		connect.HandleError(func() {
-			self.networkPeersChanged(self.GetNetworkPeers())
+			self.networkPeersChanged(self.networkPeers())
 		})
 	}
 }
 
+// Tells the listeners when the peers read otherwise than they know them. The
+// platform announces the whole list again each time the provider's connection
+// to it comes back, and connect reports each announcement.
 func (self *DeviceLocal) networkPeersChanged(networkPeers *NetworkPeers) {
-	for _, listener := range self.networkPeersChangeListeners.Get() {
+	listeners := self.networkPeersChangeListeners.Get()
+	if len(listeners) == 0 {
+		self.toldNetworkPeers.forget()
+		return
+	}
+	if !self.toldNetworkPeers.tell([]*NetworkPeers{networkPeers}) {
+		return
+	}
+	for _, listener := range listeners {
 		connect.HandleError(func() {
 			listener.NetworkPeersChanged(networkPeers)
 		})
