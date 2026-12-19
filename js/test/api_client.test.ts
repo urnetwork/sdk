@@ -149,6 +149,33 @@ test("retry: false disables the GET retry", async () => {
   assert.equal(calls.length, 1);
 });
 
+test("pay as you go reads current usage and keeps setup on the signed-in web page", async () => {
+  const status = {
+    state: "on", threshold_nano_usd: 5000000000, block_nano_usd: 5000000000,
+    bill_at_nano_usd: 50000000000, cap_nano_usd: 200000000000, period_blocks_nano_usd: 10000000000,
+    first_paid: false,
+  };
+  const { calls, fetchImpl } = recorder([json(200, status), json(403, { code: "credential_refused" })]);
+  const client = createURNetworkApiClient({ baseURL: "https://api.example", token: "device", fetch: fetchImpl });
+  assert.deepEqual(await client.computePaygo(), status);
+  await assert.rejects(client.computePaygo(), (error: unknown) => {
+    assert.ok(error instanceof URNetworkApiError);
+    assert.equal(error.status, 403);
+    assert.deepEqual(error.body, { code: "credential_refused" });
+    return true;
+  });
+  assert.equal(calls.length, 2);
+  for (const call of calls) {
+    assert.equal(call.url, "https://api.example/compute/paygo");
+    assert.equal(call.method, "GET");
+    assert.equal(call.headers.authorization, "Bearer device");
+    assert.equal(call.body, undefined);
+  }
+  for (const method of ["computeSetPaygo", "computeAutoRenew", "computeSetAutoRenew"]) {
+    assert.equal(method in client, false);
+  }
+});
+
 test("monthly reserves preserve the filter, an explicit off, an unfunded month and a refusal", async () => {
   const enclave_id = "be27f5a2-a204-4ec7-bc9d-2a7dea598332";
   const month = {

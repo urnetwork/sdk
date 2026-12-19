@@ -1,14 +1,14 @@
 package sdk
 
-// The mirror of api's compute routes (DESIGN-COMPUTE §14.3, §9; DESIGN CONVENTIONS §8; CSRV-M12-04): one Api method a
-// route, each in api.go's three forms, the callback, SyncWithContext and Sync, with the client's jwt as bearer:
+// The device's raw compute routes (DESIGN-COMPUTE §14.3, §48.9). Each
+// Api method has callback, SyncWithContext and Sync forms. The web-only
+// setup route has no device method.
 //
 //	GET  /compute/balance        ComputeBalance          GET  /compute/spend         ComputeSpend(by)
 //	POST /compute/checkout       ComputeCheckout         POST /compute/refund        ComputeRefund
-//	GET  /compute/auto-renew     ComputeAutoRenew        POST /compute/promo/redeem  ComputePromoRedeem
-//	POST /compute/auto-renew     ComputeSetAutoRenew     GET  /compute/terms         ComputeTerms
-//	GET  /compute/charges        ComputeCharges(cursor)  POST /compute/terms         ComputeAcceptTerms
-//	GET  /compute/statement      ComputeStatement(month)
+//	GET  /compute/paygo          ComputePaygo            POST /compute/promo/redeem  ComputePromoRedeem
+//	GET  /compute/charges        ComputeCharges(cursor)  GET  /compute/terms         ComputeTerms
+//	GET  /compute/statement      ComputeStatement(month) POST /compute/terms         ComputeAcceptTerms
 //
 // Each carries its route's body as JSON text, a POST's in ComputeApiArgs and every answer in ComputeApiResult, so the
 // formats stay the routes' own (their handlers', BAL's; the sidecar's compute client reads them into its types,
@@ -94,7 +94,7 @@ func (self *Api) ComputeBalanceSync() (*ComputeApiResult, error) {
 	return self.ComputeBalanceSyncWithContext(self.ctx)
 }
 
-// A Stripe Checkout session for a pack or the monthly plan: POST /compute/checkout.
+// A one-time credit purchase or monthly tier change through POST /compute/checkout.
 func (self *Api) ComputeCheckout(args *ComputeApiArgs, callback ComputeApiCallback) {
 	runAsyncApiRequest[*ComputeApiResult](callback, func(callback connect.ApiCallback[*ComputeApiResult]) {
 		callback.Result(self.ComputeCheckoutSyncWithContext(self.ctx, args))
@@ -111,38 +111,22 @@ func (self *Api) ComputeCheckoutSync(args *ComputeApiArgs) (*ComputeApiResult, e
 	return self.ComputeCheckoutSyncWithContext(self.ctx, args)
 }
 
-// The two auto-renew modes: GET /compute/auto-renew.
-func (self *Api) ComputeAutoRenew(callback ComputeApiCallback) {
+// ComputePaygo reads the network's current metered usage. Setup requires
+// a signed-in web session with billing rights and has no device method.
+func (self *Api) ComputePaygo(callback ComputeApiCallback) {
 	runAsyncApiRequest[*ComputeApiResult](callback, func(callback connect.ApiCallback[*ComputeApiResult]) {
-		callback.Result(self.ComputeAutoRenewSyncWithContext(self.ctx))
+		callback.Result(self.ComputePaygoSyncWithContext(self.ctx))
 	})
 }
 
 //gomobile:noexport
-func (self *Api) ComputeAutoRenewSyncWithContext(ctx context.Context) (*ComputeApiResult, error) {
-	return self.computeApiGet(ctx, fmt.Sprintf("%s/compute/auto-renew", self.apiUrl))
+func (self *Api) ComputePaygoSyncWithContext(ctx context.Context) (*ComputeApiResult, error) {
+	return self.computeApiGet(ctx, fmt.Sprintf("%s/compute/paygo", self.apiUrl))
 }
 
 //gomobile:noexport
-func (self *Api) ComputeAutoRenewSync() (*ComputeApiResult, error) {
-	return self.ComputeAutoRenewSyncWithContext(self.ctx)
-}
-
-// One change of one auto-renew mode: POST /compute/auto-renew.
-func (self *Api) ComputeSetAutoRenew(args *ComputeApiArgs, callback ComputeApiCallback) {
-	runAsyncApiRequest[*ComputeApiResult](callback, func(callback connect.ApiCallback[*ComputeApiResult]) {
-		callback.Result(self.ComputeSetAutoRenewSyncWithContext(self.ctx, args))
-	})
-}
-
-//gomobile:noexport
-func (self *Api) ComputeSetAutoRenewSyncWithContext(ctx context.Context, args *ComputeApiArgs) (*ComputeApiResult, error) {
-	return self.computeApiPost(ctx, fmt.Sprintf("%s/compute/auto-renew", self.apiUrl), args)
-}
-
-//gomobile:noexport
-func (self *Api) ComputeSetAutoRenewSync(args *ComputeApiArgs) (*ComputeApiResult, error) {
-	return self.ComputeSetAutoRenewSyncWithContext(self.ctx, args)
+func (self *Api) ComputePaygoSync() (*ComputeApiResult, error) {
+	return self.ComputePaygoSyncWithContext(self.ctx)
 }
 
 // A page of per-request charges, the first for an empty cursor: GET /compute/charges.
