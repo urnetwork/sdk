@@ -59,7 +59,14 @@ func testSidecarHarnessWorkAgent(t *testing.T, view *SidecarHarness, name string
 func testSidecarHarnessWorkReport(t *testing.T, view *SidecarHarness, router *sidecarHarnessTestRouter,
 	agent sidecar.HarnessAgent, name, args string) {
 	t.Helper()
-	router.script(sidecarHarnessTestToolCall(sidecar.NewId().String(), name, args), sidecarHarnessTestText("Reported the work."))
+	testSidecarHarnessWorkPrompt(t, view, router, agent, sidecarHarnessTestToolCall(sidecar.NewId().String(), name, args))
+}
+
+// A write needs the work_plan committed on its own prompt. Keep item
+// reports in the same model exchange as the plan they update.
+func testSidecarHarnessWorkPrompt(t *testing.T, view *SidecarHarness, router *sidecarHarnessTestRouter, agent sidecar.HarnessAgent, calls ...[]*sidecar.InferEvent) {
+	t.Helper()
+	router.script(append(calls, sidecarHarnessTestText("Reported the work."))...)
 	ctx, cancel := context.WithTimeout(t.Context(), sidecarHarnessTestTimeout)
 	defer cancel()
 	if err := view.Prompt(agent.Id().String(), "Update the plan."); err != nil {
@@ -110,8 +117,9 @@ func TestSidecarHarnessWorkReadsExactLocalRun(t *testing.T) {
 		{"id":"one","name":"Repo one","state":"done","note":"<reviewed>"},
 		{"id":"three","name":"Repo three","state":"blocked","note":"Wait for operator"},
 		{"id":"two","name":"Repo two","state":"failed"}]}`
-	testSidecarHarnessWorkReport(t, view, router, agent, sidecar.AgentToolWorkPlan, plan)
-	testSidecarHarnessWorkReport(t, view, router, agent, sidecar.AgentToolWorkItems, items)
+	testSidecarHarnessWorkPrompt(t, view, router, agent,
+		sidecarHarnessTestToolCall("review-plan", sidecar.AgentToolWorkPlan, plan),
+		sidecarHarnessTestToolCall("review-items", sidecar.AgentToolWorkItems, items))
 	active := readSidecarHarnessWorkTest[sidecarHarnessWorkState](t, work.State)
 	if active.Revision != 2 || active.ProgressRevision == 0 || active.Work == nil || active.Work.Goal != "Review private items" ||
 		len(active.Work.Steps) != 1 || active.Work.Steps[0].Items == nil || active.Work.Steps[0].Items.Known != 3 ||
@@ -145,10 +153,9 @@ func TestSidecarHarnessWorkReadsExactLocalRun(t *testing.T) {
 	if leaked, err := work.Items(`{"step":"review","run":"` + otherAgent.Run().Id().String() + `"}`); !errors.Is(err, errSidecarHarnessRequest) || leaked != "" {
 		t.Fatal("the item query accepted a replacement run")
 	}
-	testSidecarHarnessWorkReport(t, view, router, otherAgent, sidecar.AgentToolWorkPlan,
-		`{"goal":"Other run","done":"Review every other repository","first_pass":["review"],"deadline":"in an hour","steps":[{"id":"review","title":"Other repos","state":"doing"}]}`)
-	testSidecarHarnessWorkReport(t, view, router, otherAgent, sidecar.AgentToolWorkItems,
-		`{"step":"review","items":[{"id":"three","name":"Other item","state":"todo"}]}`)
+	testSidecarHarnessWorkPrompt(t, view, router, otherAgent,
+		sidecarHarnessTestToolCall("other-plan", sidecar.AgentToolWorkPlan, `{"goal":"Other run","done":"Review every other repository","first_pass":["review"],"deadline":"in an hour","steps":[{"id":"review","title":"Other repos","state":"doing"}]}`),
+		sidecarHarnessTestToolCall("other-items", sidecar.AgentToolWorkItems, `{"step":"review","items":[{"id":"three","name":"Other item","state":"todo"}]}`))
 	// Rejecting a foreign cursor must not depend on the second list being empty.
 	other := readSidecarHarnessWorkTest[sidecar.HarnessWorkItemPage](t, func() (string, error) {
 		return otherWork.Items(`{"step":"review"}`)
@@ -650,13 +657,28 @@ func (self *sidecarHarnessWorkHeldRouter) Infer(ctx context.Context, request *si
 func TestSidecarHarnessWorkSamplesQueuedProgressAtDelivery(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		router := &sidecarHarnessWorkHeldRouter{sidecarHarnessTestRouter: newSidecarHarnessTestRouter(t),
-			held: make(chan sidecarHarnessWorkHeldCall, 2)}
+			held: make(chan sidecarHarnessWorkHeldCall, 4)}
 		view, _ := newSidecarHarnessWorkTest(t, router, 0)
 		agent, work := testSidecarHarnessWorkAgent(t, view, "planner")
-		testSidecarHarnessWorkReport(t, view, router.sidecarHarnessTestRouter, agent, sidecar.AgentToolWorkPlan,
-			`{"goal":"Review repos","done":"Review every repository","first_pass":["review"],"deadline":"in an hour","steps":[{"id":"review","title":"Review","state":"doing"}]}`)
-		testSidecarHarnessWorkReport(t, view, router.sidecarHarnessTestRouter, agent, sidecar.AgentToolWorkItems,
-			`{"step":"review","total":10,"items":[{"id":"one","name":"One","state":"doing"}]}`)
+		// Reach the third inference with a committed plan and live item
+		// list. No new prompt can replace the first-write receipt.
+		released := make(chan struct{})
+		close(released)
+		router.held <- sidecarHarnessWorkHeldCall{started: make(chan struct{}), release: released,
+			events: sidecarHarnessTestToolCall("review-plan", sidecar.AgentToolWorkPlan, `{"goal":"Review repos","done":"Review every repository","first_pass":["review"],"deadline":"in an hour","steps":[{"id":"review","title":"Review","state":"doing"}]}`)[1:]}
+		router.held <- sidecarHarnessWorkHeldCall{started: make(chan struct{}), release: released,
+			events: sidecarHarnessTestToolCall("review-items", sidecar.AgentToolWorkItems, `{"step":"review","total":10,"items":[{"id":"one","name":"One","state":"doing"}]}`)[1:]}
+		first := sidecarHarnessWorkHeldCall{started: make(chan struct{}), release: make(chan struct{}),
+			events: sidecarHarnessTestToolCall("finish-one", sidecar.AgentToolWorkItems,
+				`{"step":"review","items":[{"id":"one","name":"One","state":"done"}]}`)[1:]}
+		second := sidecarHarnessWorkHeldCall{started: make(chan struct{}), release: make(chan struct{}),
+			events: sidecarHarnessTestText("Reported the work.")[1:]}
+		router.held <- first
+		router.held <- second
+		if err := view.Prompt(agent.Id().String(), "Continue the review."); err != nil {
+			t.Fatal(err)
+		}
+		<-first.started
 		states := make(chan string, 16)
 		releaseListener := make(chan struct{})
 		unblock := sync.OnceFunc(func() { close(releaseListener) })
@@ -670,17 +692,6 @@ func TestSidecarHarnessWorkSamplesQueuedProgressAtDelivery(t *testing.T) {
 		}
 		defer sub.Close()
 		testAwaitWorkRevision(t, states, 2)
-		first := sidecarHarnessWorkHeldCall{started: make(chan struct{}), release: make(chan struct{}),
-			events: sidecarHarnessTestToolCall("finish-one", sidecar.AgentToolWorkItems,
-				`{"step":"review","items":[{"id":"one","name":"One","state":"done"}]}`)[1:]}
-		second := sidecarHarnessWorkHeldCall{started: make(chan struct{}), release: make(chan struct{}),
-			events: sidecarHarnessTestText("Reported the work.")[1:]}
-		router.held <- first
-		router.held <- second
-		if err := view.Prompt(agent.Id().String(), "Continue the review."); err != nil {
-			t.Fatal(err)
-		}
-		<-first.started
 		time.Sleep(45 * time.Second)
 		close(first.release)
 		<-second.started
