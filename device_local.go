@@ -1804,12 +1804,21 @@ type DeviceLocal struct {
 	// rate-limit the `[contract]error` lines, one throttle per kind
 	insufficientBalanceLogThrottle contractErrorLogThrottle
 	noPermissionLogThrottle        contractErrorLogThrottle
-	// the last WindowStatus dispatched to listeners. the monitor fires an event
-	// for transitions that do not change the derived status — notably a terminal
-	// provider state for a client that was never added, whose delete is a no-op —
-	// so the emit is gated on an actual change. an ungated emit re-sends an
-	// identical snapshot, and on the remote device path each one also crosses the
-	// rpc boundary
+	// the WindowStatus the listeners and the readers both know last: the one
+	// dispatched to listeners, or nil once GetWindowStatus answered another. the
+	// monitor fires an event for transitions that do not change the derived
+	// status — notably a terminal provider state for a client that was never
+	// added, whose delete is a no-op — so the emit is gated on an actual change.
+	// an ungated emit re-sends an identical snapshot, and on the remote device
+	// path each one also crosses the rpc boundary. GetWindowStatus reads the
+	// window as it is, ahead of an event still on its way: a reader can see a
+	// window with no provider, and the event then find the window back as the
+	// listeners were last told. gated on what they were told alone, the emit
+	// left that reader waiting for a change that had come. guarded by
+	// windowStatusLock, which spans the read of the window and the compare, so
+	// an event after a reader's answer is judged against it. windowStatusLock
+	// orders before stateLock and is held across no listener call
+	windowStatusLock sync.Mutex
 	lastWindowStatus *WindowStatus
 
 	// insertion ordered, unique by override id
@@ -6694,14 +6703,18 @@ func (self *DeviceLocal) applyDestination(
 			monitor := multi.Monitor()
 			connectionGeneration := self.connectionGeneration
 			windowMonitorEvent := func(windowExpandEvent *connect.WindowExpandEvent, providerEvents map[connect.Id]*connect.ProviderEvent, reset bool) {
-				windowStatus := toWindowStatus(monitor)
-				// the limited window is outside the monitor; read it as of
-				// this normal-window change
-				windowStatus.LimitedWindowSize = multi.LimitedWindowSize()
-				windowStatus.ConnectionGeneration = connectionGeneration
+				var windowStatus *WindowStatus
 				changed := false
 				current := false
 				func() {
+					self.windowStatusLock.Lock()
+					defer self.windowStatusLock.Unlock()
+					windowStatus = toWindowStatus(monitor)
+					// the limited window is outside the monitor; read it as of
+					// this normal-window change
+					windowStatus.LimitedWindowSize = multi.LimitedWindowSize()
+					windowStatus.ConnectionGeneration = connectionGeneration
+
 					self.stateLock.Lock()
 					defer self.stateLock.Unlock()
 					// A monitor callback can already be in flight when a destination
@@ -6829,9 +6842,22 @@ func (self *DeviceLocal) applyDestination(
 	}, nil
 }
 
+// The window's status as it is now. A listener that reads it while it waits
+// for a change is told of every status after this one, also one equal to the
+// last the listeners heard (lastWindowStatus).
+func (self *DeviceLocal) GetWindowStatus() *WindowStatus {
+	self.windowStatusLock.Lock()
+	defer self.windowStatusLock.Unlock()
+	windowStatus := self.readWindowStatus()
+	if self.lastWindowStatus != nil && *self.lastWindowStatus != *windowStatus {
+		self.lastWindowStatus = nil
+	}
+	return windowStatus
+}
+
 // The client and its generation are read together under the state lock, and
 // the client is asked for its status after the lock is released.
-func (self *DeviceLocal) GetWindowStatus() *WindowStatus {
+func (self *DeviceLocal) readWindowStatus() *WindowStatus {
 	var remoteUserNatClient connect.UserNatClient
 	var connectionGeneration int64
 	func() {
