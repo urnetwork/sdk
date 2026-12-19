@@ -87,6 +87,10 @@ type sidecarMailSettings struct {
 	// daemon's new mail. 30 s, the book's patience, each read a scan of the core's bounded count. Non-positive tells
 	// only the inbox's own actions and the local core's hints.
 	InboxRefreshInterval time.Duration
+	// The bound of the inbox's Wake, an app's vendor wake of class evs (sidecar_mail_remote_wake.go): its ask of the
+	// paired receiver and the state's read after it, within the window an OS gives a background push: 25 s, as
+	// Support().Wake's.
+	WakeTimeout time.Duration
 }
 
 // The defaults, a fresh value each call.
@@ -96,6 +100,7 @@ func defaultSidecarMailSettings() *sidecarMailSettings {
 		ReadTimeout:          10 * time.Second,
 		BookRefreshInterval:  30 * time.Second,
 		InboxRefreshInterval: 30 * time.Second,
+		WakeTimeout:          25 * time.Second,
 	}
 }
 
@@ -707,11 +712,11 @@ func (self *sidecarMailCoreBackend) receiverCoverage(ctx context.Context) (strin
 // have, as an older daemon's, answers errSidecarMailNotLanded naming what waits on it (sidecarMailRemoteErr).
 type sidecarMailRemoteBackend struct {
 	remote sidecarBackend
-	// Set only on the temporary backend that assembles one Book.State snapshot.
+	// Set only on temporary backends for a Book.State snapshot or an inbox wake.
 	bookSelection *sidecarMailNetworkSelection
 }
 
-// Ordinary calls use the pairing's network. Book.State snapshots pin their reads to the followed network.
+// Ordinary calls use the pairing's network. Snapshots and wakes pin reads to the followed network.
 func (self *sidecarMailRemoteBackend) network() string {
 	if self.bookSelection != nil {
 		return self.bookSelection.network

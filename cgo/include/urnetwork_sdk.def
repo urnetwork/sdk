@@ -2128,6 +2128,7 @@ EXPORTS
 	urnet_sidecar_mail_inbox_state
 	urnet_sidecar_mail_inbox_status
 	urnet_sidecar_mail_inbox_unsubscribe
+	urnet_sidecar_mail_inbox_wake
 	urnet_sidecar_mail_mark_seen
 	urnet_sidecar_mail_send
 	urnet_sidecar_mail_set_receiver_enabled

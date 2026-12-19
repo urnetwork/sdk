@@ -2190,6 +2190,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_mail_inbox_state(long a0, PointerByReference a1);
   Pointer urnet_sidecar_mail_inbox_status(long a0, PointerByReference a1);
   Pointer urnet_sidecar_mail_inbox_unsubscribe(long a0, String a1, PointerByReference a2);
+  void urnet_sidecar_mail_inbox_wake(long a0, urnet_sidecar_result_cb a1, Pointer a2);
   void urnet_sidecar_migrations_list(long a0, urnet_sidecar_migration_list_cb a1, Pointer a2);
   void urnet_sidecar_migrations_pause(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_migrations_resolve(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
