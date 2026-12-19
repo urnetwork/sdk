@@ -11581,6 +11581,13 @@ func (self *DeviceLocalRpc) closeService() {
 // coalesce by key (last value wins) so a slow or suspended app cannot build
 // unbounded backlog.
 //
+// The device calls its listeners after it releases its lock, so two changes made
+// at once can reach this session in either order. A listener of a setting, which
+// more than one caller writes, or of the contract status therefore reports the
+// device's value as it reads it here under stateLock, as SyncReverse does, and
+// not the one it was handed: whichever change reports last reports the latest
+// value.
+//
 // Http responses are delivered directly on their own per-request goroutine (see
 // HttpPostRaw / HttpGetRaw), not through sendLoop, so a slow state notification
 // can never delay an http response and vice versa.
@@ -12850,10 +12857,10 @@ func (self *DeviceLocalRpc) RemoveTransportDelayChangeListener(listenerId connec
 }
 
 // TunnelChangeListener
-func (self *DeviceLocalRpc) TunnelChanged(tunnelStarted bool) {
+func (self *DeviceLocalRpc) TunnelChanged(_ bool) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.tunnelChanged(tunnelStarted)
+	self.tunnelChanged(self.deviceLocal.GetTunnelStarted())
 }
 
 // enqueues an async, coalescing reverse notification (see sendLoop)
@@ -12862,10 +12869,10 @@ func (self *DeviceLocalRpc) tunnelChanged(tunnelStarted bool) {
 }
 
 // ContractStatusChangeListener
-func (self *DeviceLocalRpc) ContractStatusChanged(contractStatus *ContractStatus) {
+func (self *DeviceLocalRpc) ContractStatusChanged(_ *ContractStatus) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.contractStatusChanged(contractStatus)
+	self.contractStatusChanged(self.deviceLocal.GetContractStatus())
 }
 
 // enqueues an async, coalescing reverse notification (see sendLoop)
@@ -13148,10 +13155,10 @@ func (self *DeviceLocalRpc) removeBlockActionOverridesChangeListener(listenerId 
 }
 
 // BlockActionOverridesChangeListener
-func (self *DeviceLocalRpc) BlockActionOverridesChanged(blockActionOverrides *BlockActionOverrideList) {
+func (self *DeviceLocalRpc) BlockActionOverridesChanged(_ *BlockActionOverrideList) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.blockActionOverridesChanged(blockActionOverrides)
+	self.blockActionOverridesChanged(self.deviceLocal.GetBlockActionOverrides())
 }
 
 // enqueues an async, coalescing reverse notification (see sendLoop).
@@ -13775,10 +13782,10 @@ func (self *DeviceLocalRpc) removeDnsResolverSettingsChangeListener(listenerId c
 }
 
 // DnsResolverSettingsChangeListener
-func (self *DeviceLocalRpc) DnsResolverSettingsChanged(dnsResolverSettings *DnsResolverSettings) {
+func (self *DeviceLocalRpc) DnsResolverSettingsChanged(_ *DnsResolverSettings) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.dnsResolverSettingsChanged(dnsResolverSettings)
+	self.dnsResolverSettingsChanged(self.deviceLocal.GetDnsResolverSettings())
 }
 
 // enqueues an async, coalescing reverse notification (see sendLoop)
@@ -13946,10 +13953,10 @@ func (self *DeviceLocalRpc) removeTransportSettingsChangeListener(listenerId con
 }
 
 // TransportSettingsChangeListener
-func (self *DeviceLocalRpc) TransportSettingsChanged(transportSettings *TransportSettings) {
+func (self *DeviceLocalRpc) TransportSettingsChanged(_ *TransportSettings) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.transportSettingsChanged(transportSettings)
+	self.transportSettingsChanged(self.deviceLocal.GetTransportSettings())
 }
 
 // enqueues an async, coalescing reverse notification (see sendLoop)
@@ -13993,10 +14000,10 @@ func (self *DeviceLocalRpc) removeProviderTransportSettingsChangeListener(listen
 }
 
 // ProviderTransportSettingsChangeListener
-func (self *DeviceLocalRpc) ProviderTransportSettingsChanged(transportSettings *TransportSettings) {
+func (self *DeviceLocalRpc) ProviderTransportSettingsChanged(_ *TransportSettings) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.providerTransportSettingsChanged(transportSettings)
+	self.providerTransportSettingsChanged(self.deviceLocal.GetProviderTransportSettings())
 }
 
 // enqueues an async, coalescing reverse notification (see sendLoop)
@@ -14235,10 +14242,10 @@ func (self *DeviceLocalRpc) removeCanShowRatingDialogChangeListener(listenerId c
 }
 
 // CanShowRatingDialogChangeListener
-func (self *DeviceLocalRpc) CanShowRatingDialogChanged(canShowRatingDialog bool) {
+func (self *DeviceLocalRpc) CanShowRatingDialogChanged(_ bool) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.canShowRatingDialogChanged(canShowRatingDialog)
+	self.canShowRatingDialogChanged(self.deviceLocal.GetCanShowRatingDialog())
 }
 
 // enqueues an async, coalescing reverse notification (see sendLoop)
@@ -14355,10 +14362,10 @@ func (self *DeviceLocalRpc) removeCanPromptIntroFunnelChangeListener(listenerId 
 }
 
 // CanPromptIntroFunnelChangeListener
-func (self *DeviceLocalRpc) CanPromptIntroFunnelChanged(canPromptIntroFunnel bool) {
+func (self *DeviceLocalRpc) CanPromptIntroFunnelChanged(_ bool) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.canPromptIntroFunnelChanged(canPromptIntroFunnel)
+	self.canPromptIntroFunnelChanged(self.deviceLocal.GetCanPromptIntroFunnel())
 }
 
 // enqueues an async, coalescing reverse notification (see sendLoop)
@@ -14423,10 +14430,10 @@ func (self *DeviceLocalRpc) removeAllowForegroundChangeListener(listenerId conne
 }
 
 // AllowForegroundChangeListener
-func (self *DeviceLocalRpc) AllowForegroundChanged(allowForeground bool) {
+func (self *DeviceLocalRpc) AllowForegroundChanged(_ bool) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.allowForegroundChanged(allowForeground)
+	self.allowForegroundChanged(self.deviceLocal.GetAllowForeground())
 }
 
 // enqueues an async, coalescing reverse notification (see sendLoop)
@@ -14475,10 +14482,10 @@ func (self *DeviceLocalRpc) removeCanReferChangeListener(listenerId connect.Id) 
 }
 
 // CanReferChangeListener
-func (self *DeviceLocalRpc) CanReferChanged(canRefer bool) {
+func (self *DeviceLocalRpc) CanReferChanged(_ bool) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.canReferChanged(canRefer)
+	self.canReferChanged(self.deviceLocal.GetCanRefer())
 }
 
 // enqueues an async, coalescing reverse notification (see sendLoop)
@@ -14686,10 +14693,10 @@ func (self *DeviceLocalRpc) removeProvideModeChangeListener(listenerId connect.I
 }
 
 // ProvideModeChangeListener
-func (self *DeviceLocalRpc) ProvideModeChanged(provideMode ProvideMode) {
+func (self *DeviceLocalRpc) ProvideModeChanged(_ ProvideMode) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.provideModeChanged(provideMode)
+	self.provideModeChanged(self.deviceLocal.GetProvideMode())
 }
 
 // enqueues an async, coalescing reverse notification (see sendLoop)
@@ -14729,10 +14736,10 @@ func (self *DeviceLocalRpc) removeProvideChangeListener(listenerId connect.Id) {
 }
 
 // ProvideChangeListener
-func (self *DeviceLocalRpc) ProvideChanged(provideEnabled bool) {
+func (self *DeviceLocalRpc) ProvideChanged(_ bool) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.provideChanged(provideEnabled)
+	self.provideChanged(self.deviceLocal.GetProvideEnabled())
 }
 
 // enqueues an async, coalescing reverse notification (see sendLoop)
@@ -14772,10 +14779,10 @@ func (self *DeviceLocalRpc) removeProvideControlModeChangeListener(listenerId co
 }
 
 // ProvideControlModeChangeListener
-func (self *DeviceLocalRpc) ProvideControlModeChanged(provideControlMode ProvideControlMode) {
+func (self *DeviceLocalRpc) ProvideControlModeChanged(_ ProvideControlMode) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.provideControlModeChanged(provideControlMode)
+	self.provideControlModeChanged(self.deviceLocal.GetProvideControlMode())
 }
 
 // enqueues an async, coalescing reverse notification (see sendLoop)
@@ -14815,10 +14822,10 @@ func (self *DeviceLocalRpc) removePerformanceProfileChangeListener(listenerId co
 }
 
 // PerformanceProfileChangeListener
-func (self *DeviceLocalRpc) PerformanceProfileChanged(performanceProfile *PerformanceProfile) {
+func (self *DeviceLocalRpc) PerformanceProfileChanged(_ *PerformanceProfile) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.performanceProfileChanged(performanceProfile)
+	self.performanceProfileChanged(self.deviceLocal.GetPerformanceProfile())
 }
 
 // enqueues an async, coalescing reverse notification (see sendLoop)
@@ -14908,10 +14915,10 @@ func (self *DeviceLocalRpc) removeProvidePausedChangeListener(listenerId connect
 }
 
 // ProvidePausedChangeListener
-func (self *DeviceLocalRpc) ProvidePausedChanged(providePaused bool) {
+func (self *DeviceLocalRpc) ProvidePausedChanged(_ bool) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.providePausedChanged(providePaused)
+	self.providePausedChanged(self.deviceLocal.GetProvidePaused())
 }
 
 // enqueues an async, coalescing reverse notification (see sendLoop)
@@ -14951,10 +14958,10 @@ func (self *DeviceLocalRpc) removeOfflineChangeListener(listenerId connect.Id) {
 }
 
 // OfflineChangeListener
-func (self *DeviceLocalRpc) OfflineChanged(offline bool, vpnInterfaceWhileOffline bool) {
+func (self *DeviceLocalRpc) OfflineChanged(_ bool, _ bool) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.offlineChanged(offline, vpnInterfaceWhileOffline)
+	self.offlineChanged(self.deviceLocal.GetOffline(), self.deviceLocal.GetVpnInterfaceWhileOffline())
 }
 
 // enqueues an async, coalescing reverse notification (see sendLoop)
@@ -14998,10 +15005,10 @@ func (self *DeviceLocalRpc) removeVpnInterfaceWhileOfflineChangeListener(listene
 }
 
 // VpnInterfaceWhileOfflineChangeListener
-func (self *DeviceLocalRpc) VpnInterfaceWhileOfflineChanged(vpnInterfaceWhileOffline bool) {
+func (self *DeviceLocalRpc) VpnInterfaceWhileOfflineChanged(_ bool) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.vpnInterfaceWhileOfflineChanged(vpnInterfaceWhileOffline)
+	self.vpnInterfaceWhileOfflineChanged(self.deviceLocal.GetVpnInterfaceWhileOffline())
 }
 
 // enqueues an async, coalescing reverse notification (see sendLoop)
@@ -15041,10 +15048,10 @@ func (self *DeviceLocalRpc) removeConnectChangeListener(listenerId connect.Id) {
 }
 
 // ConnectChangeListener
-func (self *DeviceLocalRpc) ConnectChanged(connectEnabled bool) {
+func (self *DeviceLocalRpc) ConnectChanged(_ bool) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.connectChanged(connectEnabled)
+	self.connectChanged(self.deviceLocal.GetConnectEnabled())
 }
 
 // enqueues an async, coalescing reverse notification (see sendLoop)
@@ -15084,10 +15091,10 @@ func (self *DeviceLocalRpc) removeRouteLocalChangeListener(listenerId connect.Id
 }
 
 // RouteLocalChangeListener
-func (self *DeviceLocalRpc) RouteLocalChanged(routeLocal bool) {
+func (self *DeviceLocalRpc) RouteLocalChanged(_ bool) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.routeLocalChanged(routeLocal)
+	self.routeLocalChanged(self.deviceLocal.GetRouteLocal())
 }
 
 // enqueues an async, coalescing reverse notification (see sendLoop)
@@ -15127,10 +15134,10 @@ func (self *DeviceLocalRpc) removeBlockerEnabledChangeListener(listenerId connec
 }
 
 // BlockerEnabledChangeListener
-func (self *DeviceLocalRpc) BlockerEnabledChanged(blockerEnabled bool) {
+func (self *DeviceLocalRpc) BlockerEnabledChanged(_ bool) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.blockerEnabledChanged(blockerEnabled)
+	self.blockerEnabledChanged(self.deviceLocal.GetBlockerEnabled())
 }
 
 // enqueues an async, coalescing reverse notification (see sendLoop)
@@ -15170,7 +15177,7 @@ func (self *DeviceLocalRpc) removeConnectLocationChangeListener(listenerId conne
 }
 
 // ConnectLocationChangeListener
-func (self *DeviceLocalRpc) ConnectLocationChanged(location *ConnectLocation) {
+func (self *DeviceLocalRpc) ConnectLocationChanged(_ *ConnectLocation) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	// D10: a destination change replaces the window monitor (the multi client
@@ -15179,7 +15186,7 @@ func (self *DeviceLocalRpc) ConnectLocationChanged(location *ConnectLocation) {
 	// window's reset snapshot instead of a gap — and so the generation tag
 	// (windowMonitorCallbackFor) has a current generation to compare against.
 	self.updateWindowMonitor()
-	self.connectLocationChanged(location)
+	self.connectLocationChanged(self.deviceLocal.GetConnectLocation())
 }
 
 // enqueues an async, coalescing reverse notification (see sendLoop)
@@ -15222,10 +15229,10 @@ func (self *DeviceLocalRpc) removeProvideSecretKeysListener(listenerId connect.I
 }
 
 // ProvideSecretKeysListener
-func (self *DeviceLocalRpc) ProvideSecretKeysChanged(provideSecretKeyList *ProvideSecretKeyList) {
+func (self *DeviceLocalRpc) ProvideSecretKeysChanged(_ *ProvideSecretKeyList) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.provideSecretKeysChanged(provideSecretKeyList)
+	self.provideSecretKeysChanged(self.deviceLocal.GetProvideSecretKeys())
 }
 
 // enqueues an async, coalescing reverse notification (see sendLoop)
@@ -15479,10 +15486,10 @@ func (self *DeviceLocalRpc) GetProvideMode(_ RpcNoArg, provideMode *ProvideMode)
 }
 
 // ConnectChangeListener
-func (self *DeviceLocalRpc) ProvideNetworkModeChanged(provideNetworkMode ProvideNetworkMode) {
+func (self *DeviceLocalRpc) ProvideNetworkModeChanged(_ ProvideNetworkMode) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.provideNetworkModeChanged(provideNetworkMode)
+	self.provideNetworkModeChanged(self.deviceLocal.GetProvideNetworkMode())
 }
 
 // enqueues an async, coalescing reverse notification (see sendLoop)
@@ -15637,10 +15644,10 @@ func (self *DeviceLocalRpc) removeDefaultLocationChangeListener(listenerId conne
 }
 
 // DefaultLocationChangeListener
-func (self *DeviceLocalRpc) DefaultLocationChanged(location *ConnectLocation) {
+func (self *DeviceLocalRpc) DefaultLocationChanged(_ *ConnectLocation) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.defaultLocationChanged(location)
+	self.defaultLocationChanged(self.deviceLocal.GetDefaultLocation())
 }
 
 // enqueues an async, coalescing reverse notification (see sendLoop)
