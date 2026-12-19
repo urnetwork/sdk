@@ -2,6 +2,7 @@ package sdk
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -235,5 +236,33 @@ func TestConnectGridReconcileFreezeWhenUnavailable(t *testing.T) {
 	}
 	if n := grid.GetProviderGridPointList().Len(); n != 0 {
 		t.Errorf("expected the grid reclaimed after the monitor became readable, got %d points", n)
+	}
+}
+
+// The grid keeps its points in a map. Each reading lists them in client id
+// order, so points that did not change read the same.
+func TestConnectGridListsPointsInIdOrder(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	grid := newConnectGridWithDefaults(ctx, newTestingConnectViewController(ctx))
+	defer grid.close()
+	monitor := newTestingGridWindowMonitor()
+	grid.listenToWindow(monitor)
+	providerEvents := map[connect.Id]*connect.ProviderEvent{}
+	for range 100 {
+		clientId := connect.NewId()
+		providerEvents[clientId] = &connect.ProviderEvent{ClientId: clientId, State: connect.ProviderStateAdded}
+	}
+	monitor.emit(providerEvents)
+
+	for range 20 {
+		points := grid.GetProviderGridPointList().getAll()
+		connect.AssertEqual(t, len(points), 100)
+		if !slices.IsSortedFunc(points, func(a *ProviderGridPoint, b *ProviderGridPoint) int {
+			return a.ClientId.Cmp(b.ClientId)
+		}) {
+			t.Fatal("the points are not listed in client id order")
+		}
 	}
 }
