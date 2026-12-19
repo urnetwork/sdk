@@ -173,7 +173,11 @@ func (self *providerScratchLocalRoute) fence(t *testing.T) {
 }
 
 // The ledgers' charges: the transfer root, which counts every descendant
-// (nat, provider, client), and the dial ledger beside it.
+// (nat, provider, client), and the dial ledger beside it. A charge is what a
+// ledger admitted and what it counted beside it (TransferMemoryBudget.Count:
+// small work, as a tunnel nat flow, is counted, never refused; owner
+// 2026-12-19, count all, limit the big): usedByteCount what each holds now,
+// reservedByteCount what each has taken in all.
 type providerScratchCharge struct {
 	usedByteCount     ByteCount
 	reservedByteCount ByteCount
@@ -181,15 +185,15 @@ type providerScratchCharge struct {
 
 // Both ledgers' charges now.
 func (self *providerScratchIos) charge() providerScratchCharge {
-	root := self.memory.root.Stats()
-	charge := providerScratchCharge{
-		usedByteCount:     root.UsedByteCount,
-		reservedByteCount: root.ReservedByteCount,
-	}
-	if self.memory.dial != nil {
-		dial := self.memory.dial.Stats()
-		charge.usedByteCount += dial.UsedByteCount
-		charge.reservedByteCount += dial.ReservedByteCount
+	charge := providerScratchCharge{}
+	for _, budget := range []*connect.TransferMemoryBudget{self.memory.root, self.memory.dial} {
+		if budget == nil {
+			continue
+		}
+		stats := budget.Stats()
+		counted, _ := budget.CountedCounts()
+		charge.usedByteCount += stats.UsedByteCount + stats.CountedByteCount
+		charge.reservedByteCount += stats.ReservedByteCount + counted
 	}
 	return charge
 }
