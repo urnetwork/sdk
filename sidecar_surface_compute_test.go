@@ -94,7 +94,15 @@ var sdkComputeMethodDesign = []sdkComputeMethod{
 
 	{"Sidecar", "Compute", "() *SidecarCompute", "CSURF-M11-01"},
 	{"SidecarCompute", "Balance", "() (string, error)", "BAL-M12-19"},
-	{"SidecarCompute", "Packs", "(market string) (string, error)", "BAL-M12-19"},
+	// §48.18 replaces the Go product and renewal methods. The two
+	// native symbols remain read-only compatibility adapters (QD-1982).
+	{"SidecarCompute", "Tiers", "() (string, error)", "tier-sdk-cli-upsell"},
+	{"SidecarCompute", "Subscribe", "(tier string) (string, error)", "tier-sdk-cli-upsell"},
+	{"SidecarCompute", "BuyCredits", "(usd int64, method string) (string, error)", "tier-sdk-cli-upsell"},
+	{"SidecarCompute", "Paygo", "() (string, error)", "tier-sdk-cli-upsell"},
+	{"SidecarCompute", "Reserve", "(enclave string, on bool) (string, error)", "tier-sdk-cli-upsell"},
+	{"SidecarCompute", "Request", "(action string) error", "tier-sdk-cli-upsell"},
+	{"SidecarCompute", "Upsell", "(action string) (string, error)", "tier-sdk-cli-upsell"},
 	{"SidecarCompute", "Charges", "(json string) (string, error)", "BAL-M12-19"},
 	// a url, as text
 	{"SidecarCompute", "Checkout", "(pack string) (string, error)", "BAL-M12-19"},
@@ -102,7 +110,6 @@ var sdkComputeMethodDesign = []sdkComputeMethod{
 	// QD-1442, §15.3's line since the compute amendments fold)
 	{"SidecarCompute", "StorePurchase", "(api *Api, market string, json string) (string, error)", "BAL-M12-19"},
 	{"SidecarCompute", "Redeem", "(code string) (string, error)", "BAL-M12-19"},
-	{"SidecarCompute", "AutoRenew", "(json string) error", "BAL-M12-19"},
 	{"SidecarCompute", "RaiseBudget", "(json string) (string, error)", "BAL-M12-19"},
 	{"SidecarCompute", "Spend", "(json string) (string, error)", "BAL-M12-19"},
 	{"SidecarCompute", "Terms", "() (string, error)", "BAL-M13-03"},
