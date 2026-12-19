@@ -471,6 +471,33 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_DNS_RESOLVER_VERIFICATION_NOT_FILTERING "notFiltering"
 #define URNET_DNS_RESOLVER_VERIFICATION_REJECTED "rejected"
 #define URNET_DNS_RESOLVER_VERIFICATION_UNCONFIRMED "unconfirmed"
+#define URNET_EARLY_ACCESS_ERROR_CLOSED "closed"
+#define URNET_EARLY_ACCESS_ERROR_GUEST "guest"
+#define URNET_EARLY_ACCESS_ERROR_NOT_SIGN_IN_TOKEN "not_sign_in_token"
+#define URNET_EARLY_ACCESS_ERROR_RATE_LIMITED "rate_limited"
+#define URNET_EARLY_ACCESS_LEFT_FROM_BETA "beta"
+#define URNET_EARLY_ACCESS_LEFT_FROM_WAITLIST "waitlist"
+#define URNET_EARLY_ACCESS_LINK_PLATFORM_ANDROID "android"
+#define URNET_EARLY_ACCESS_LINK_PLATFORM_DESKTOP "desktop"
+#define URNET_EARLY_ACCESS_LINK_PLATFORM_IOS "ios"
+#define URNET_EARLY_ACCESS_PAUSE_REASON_CAPACITY "capacity"
+#define URNET_EARLY_ACCESS_PAUSE_REASON_FIXING "fixing"
+#define URNET_EARLY_ACCESS_PAUSE_REASON_REVIEW "review"
+#define URNET_EARLY_ACCESS_PROGRAM_SIDECAR "sidecar"
+#define URNET_EARLY_ACCESS_STATE_ADMITTED "admitted"
+#define URNET_EARLY_ACCESS_STATE_GUEST "guest"
+#define URNET_EARLY_ACCESS_STATE_OUT "out"
+#define URNET_EARLY_ACCESS_STATE_WAITLISTED "waitlisted"
+#define URNET_EARLY_ACCESS_SURFACE_APP "app"
+#define URNET_EARLY_ACCESS_SURFACE_BUILD "build"
+#define URNET_EARLY_ACCESS_SURFACE_INSTALL "install"
+#define URNET_EARLY_ACCESS_SURFACE_PRODUCTS "products"
+#define URNET_EARLY_ACCESS_VIEW_ADMITTED "admitted"
+#define URNET_EARLY_ACCESS_VIEW_GUEST "guest"
+#define URNET_EARLY_ACCESS_VIEW_HIDDEN "hidden"
+#define URNET_EARLY_ACCESS_VIEW_PAUSED "paused"
+#define URNET_EARLY_ACCESS_VIEW_REQUEST "request"
+#define URNET_EARLY_ACCESS_VIEW_WAITING "waiting"
 #define URNET_EARNINGS_EMAIL_ERROR_FAILED "failed"
 #define URNET_EARNINGS_EMAIL_ERROR_NO_EMAIL_LOGIN "no_email_login"
 #define URNET_EMOJI_TAG_MAX_COUNT 6
@@ -481,6 +508,10 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_EVENT_ALERT_DATA_LOW_SHOWN "alert.data_low.shown"
 #define URNET_EVENT_ALERT_PRO_ENDING_SHOWN "alert.pro_ending.shown"
 #define URNET_EVENT_CONNECT_FIRST "connect.first"
+#define URNET_EVENT_EARLY_ACCESS_CARD_SHOWN "early_access.card_shown"
+#define URNET_EVENT_EARLY_ACCESS_LEFT "early_access.left"
+#define URNET_EVENT_EARLY_ACCESS_LINK_TAPPED "early_access.link_tapped"
+#define URNET_EVENT_EARLY_ACCESS_REQUESTED "early_access.requested"
 #define URNET_EVENT_FEEDBACK_SUBMITTED "feedback.submitted"
 #define URNET_EVENT_OFFER_CARD_TAPPED "offer.card.tapped"
 #define URNET_EVENT_OFFER_CTA_TAPPED "offer.cta.tapped"
@@ -704,6 +735,9 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_NETWORK_MENU_PROGRAM_GROUP_OFFLINE "offline"
 #define URNET_NETWORK_MENU_PROGRAM_GROUP_WAITING "waiting"
 #define URNET_NETWORK_MENU_PROGRAM_GROUP_WORKING "working"
+#define URNET_NETWORK_MENU_THREADS_LOADING "loading"
+#define URNET_NETWORK_MENU_THREADS_READY "ready"
+#define URNET_NETWORK_MENU_THREADS_UNAVAILABLE "unavailable"
 #define URNET_NETWORK_NAME_CHECK_STATE_AVAILABLE "available"
 #define URNET_NETWORK_NAME_CHECK_STATE_CHECKING "checking"
 #define URNET_NETWORK_NAME_CHECK_STATE_EMPTY "empty"
@@ -1618,6 +1652,8 @@ typedef void (*urnet_dns_lookups_cb)(void* user_data);
 typedef void (*urnet_dns_resolver_settings_change_cb)(void* user_data, const char* dns_resolver_settings_json);
 /* DnsResolverStatusChangeListener */
 typedef void (*urnet_dns_resolver_status_change_cb)(void* user_data, const char* dns_resolver_status_json);
+/* EarlyAccessCallback */
+typedef void (*urnet_early_access_cb)(void* user_data, const char* result_json, const char* err_param);
 /* EarningsEmailViewListener */
 typedef void (*urnet_earnings_email_view_cb)(void* user_data, const char* view_json, const char* error_code);
 /* EpochEarningsEmailGetCallback */
@@ -1636,6 +1672,10 @@ typedef void (*urnet_extender_view_controller_cb)(void* user_data, const char* s
 typedef void (*urnet_feedback_send_error_cb)(void* user_data, const char* p0);
 /* FeedbackSendSuccessListener */
 typedef void (*urnet_feedback_send_success_cb)(void* user_data);
+/* FileEditorGuard */
+typedef bool (*urnet_file_editor_guard_cb)(void* user_data);
+/* FileEditorListener */
+typedef void (*urnet_file_editor_cb)(void* user_data);
 /* FilteredLocationsListener */
 typedef void (*urnet_filtered_locations_cb)(void* user_data, const char* locations_json, const char* state);
 /* FindLocationsCallback */
@@ -1930,6 +1970,8 @@ typedef void (*urnet_sidecar_drops_cb)(void* user_data, const char* result_json,
 typedef void (*urnet_sidecar_erasures_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarEventListener */
 typedef void (*urnet_sidecar_event_cb)(void* user_data, const char* event_json);
+/* SidecarFilesListener */
+typedef void (*urnet_sidecar_files_cb)(void* user_data, const char* event_json);
 /* SidecarForwardKeyStore */
 typedef int64_t (*urnet_sidecar_forward_key_store_delete_secret_cb)(void* user_data, const char* name);
 typedef char* (*urnet_sidecar_forward_key_store_get_secret_cb)(void* user_data, const char* name);
@@ -2024,6 +2066,8 @@ typedef void (*urnet_sidecar_support_send_cb)(void* user_data, const char* answe
 typedef void (*urnet_sidecar_support_state_cb)(void* user_data, const char* state_json);
 /* SidecarTeamListener */
 typedef void (*urnet_sidecar_team_cb)(void* user_data);
+/* SidecarThreadsListener */
+typedef void (*urnet_sidecar_threads_cb)(void* user_data, const char* review_json);
 /* SidecarTlsSignInListener */
 typedef void (*urnet_sidecar_tls_sign_in_cb)(void* user_data);
 /* SidecarUsedAtCallback */
@@ -2320,6 +2364,8 @@ void urnet_api_create_stripe_payment_intent(uint64_t self, const char* args_json
 void urnet_api_delete_api_key(uint64_t self, const char* args_json, urnet_delete_api_key_cb callback_result, void* callback_user_data);
 void urnet_api_device_set_name(uint64_t self, const char* device_set_name_json, urnet_device_set_name_cb callback_result, void* callback_user_data);
 void urnet_api_dismiss_account_sign_in_notice(uint64_t self);
+void urnet_api_early_access_leave(uint64_t self, const char* args_json, urnet_early_access_cb callback_result, void* callback_user_data);
+void urnet_api_early_access_request(uint64_t self, const char* args_json, urnet_early_access_cb callback_result, void* callback_user_data);
 void urnet_api_epoch_earnings_email_get(uint64_t self, urnet_epoch_earnings_email_get_cb callback_result, void* callback_user_data);
 void urnet_api_epoch_earnings_email_update(uint64_t self, const char* args_json, urnet_epoch_earnings_email_set_cb callback_result, void* callback_user_data);
 void urnet_api_find_locations(uint64_t self, const char* find_locations_json, urnet_find_locations_cb callback_result, void* callback_user_data);
@@ -2996,6 +3042,7 @@ void urnet_device_local_close_crypto_invoice_view_controller(uint64_t self, uint
 void urnet_device_local_close_data_leaderboard_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_devices_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_dns_lookup_view_controller(uint64_t self, uint64_t vc);
+void urnet_device_local_close_file_editor_view_controller(uint64_t self, uint64_t view);
 void urnet_device_local_close_locations_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_manage_devices_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_peer_view_controller(uint64_t self, uint64_t vc);
@@ -3057,6 +3104,7 @@ uint64_t urnet_device_local_open_devices_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_dns_lookup_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_extender_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_feedback_view_controller(uint64_t self);
+uint64_t urnet_device_local_open_file_editor_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_locations_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_manage_devices_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_network_user_view_controller(uint64_t self);
@@ -3183,6 +3231,7 @@ void urnet_device_remote_close_crypto_invoice_view_controller(uint64_t self, uin
 void urnet_device_remote_close_data_leaderboard_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_devices_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_dns_lookup_view_controller(uint64_t self, uint64_t vc);
+void urnet_device_remote_close_file_editor_view_controller(uint64_t self, uint64_t view);
 void urnet_device_remote_close_locations_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_manage_devices_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_peer_view_controller(uint64_t self, uint64_t vc);
@@ -3225,6 +3274,7 @@ uint64_t urnet_device_remote_open_devices_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_dns_lookup_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_extender_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_feedback_view_controller(uint64_t self);
+uint64_t urnet_device_remote_open_file_editor_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_locations_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_manage_devices_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_network_user_view_controller(uint64_t self);
@@ -3346,6 +3396,24 @@ void urnet_feedback_view_controller_send_feedback(uint64_t self, const char* msg
 void urnet_feedback_view_controller_set_email_reason(uint64_t self, const char* why);
 void urnet_feedback_view_controller_start(uint64_t self);
 void urnet_feedback_view_controller_stop(uint64_t self);
+
+/* ----- FileEditorViewController ----- */
+
+uint64_t urnet_file_editor_view_controller_add_listener(uint64_t self, urnet_file_editor_cb listener_on_file_editor_changed, void* listener_user_data);
+void urnet_file_editor_view_controller_back(uint64_t self, bool discard);
+void urnet_file_editor_view_controller_checkpoint(uint64_t self);
+void urnet_file_editor_view_controller_choose(uint64_t self, const char* path, const char* draft_id);
+void urnet_file_editor_view_controller_close(uint64_t self);
+void urnet_file_editor_view_controller_edit(uint64_t self, const char* text, int64_t cursor);
+void urnet_file_editor_view_controller_export(uint64_t self, bool share);
+void urnet_file_editor_view_controller_find(uint64_t self, const char* query, bool advance);
+char* urnet_file_editor_view_controller_get_snapshot(uint64_t self);
+void urnet_file_editor_view_controller_history(uint64_t self, bool forward);
+void urnet_file_editor_view_controller_save(uint64_t self, const char* choice);
+void urnet_file_editor_view_controller_search(uint64_t self, const char* words, bool names_only);
+void urnet_file_editor_view_controller_show(uint64_t self, const char* words, const char* agent, bool exact);
+void urnet_file_editor_view_controller_start(uint64_t self);
+void urnet_file_editor_view_controller_stop(uint64_t self);
 
 /* ----- InsufficientBalanceNoticeQuietTime ----- */
 
@@ -4009,6 +4077,7 @@ char* urnet_sidecar_get_sidecar_id(uint64_t self);
 uint64_t urnet_sidecar_get_sockets(uint64_t self);
 char* urnet_sidecar_get_state(uint64_t self);
 char* urnet_sidecar_get_state_reason(uint64_t self);
+uint64_t urnet_sidecar_harness_preferences(uint64_t self);
 uint64_t urnet_sidecar_listeners(uint64_t self);
 char* urnet_sidecar_model_egresses(uint64_t self);
 uint64_t urnet_sidecar_models(uint64_t self);
@@ -4039,6 +4108,7 @@ void urnet_sidecar_start_over_as_new_device(uint64_t self, urnet_sidecar_result_
 uint64_t urnet_sidecar_storage(uint64_t self);
 uint64_t urnet_sidecar_support(uint64_t self);
 uint64_t urnet_sidecar_team(uint64_t self);
+uint64_t urnet_sidecar_threads(uint64_t self);
 uint64_t urnet_sidecar_tls_sign_in(uint64_t self);
 char* urnet_sidecar_turn_on_auth_feature(uint64_t self, const char* name, char** out_error);
 void urnet_sidecar_unlock(uint64_t self, const char* passphrase, urnet_sidecar_result_cb callback_result, void* callback_user_data);
@@ -4180,32 +4250,68 @@ void urnet_sidecar_evs_write(uint64_t self, const char* repo_id, const char* pat
 
 /* ----- SidecarFiles ----- */
 
+uint64_t urnet_sidecar_files_add_listener(uint64_t self, urnet_sidecar_files_cb listener_on_file_event, void* listener_user_data);
+bool urnet_sidecar_files_attach_editor(uint64_t self, uint64_t view, urnet_file_editor_guard_cb guard_verify_file_member, void* guard_user_data);
+char* urnet_sidecar_files_card(uint64_t self, const char* request_json, char** out_error);
+bool urnet_sidecar_files_discard(uint64_t self, const char* session_id, char** out_error);
+bool urnet_sidecar_files_draft(uint64_t self, const char* session_id, const char* text, char** out_error);
+char* urnet_sidecar_files_export(uint64_t self, const char* session_id, const char* action, char** out_error);
 char* urnet_sidecar_files_find(uint64_t self, const char* request_json, char** out_error);
+bool urnet_sidecar_files_leave(uint64_t self, const char* session_id, char** out_error);
+char* urnet_sidecar_files_open(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_files_save(uint64_t self, const char* session_id, const char* text, const char* choice, char** out_error);
+char* urnet_sidecar_files_status(uint64_t self, const char* session_id, char** out_error);
 
 /* ----- SidecarHarness ----- */
 
 void urnet_sidecar_harness_abort(uint64_t self, const char* agent_id);
 uint64_t urnet_sidecar_harness_add_listener(uint64_t self, urnet_sidecar_harness_cb listener_on_event, void* listener_user_data);
 char* urnet_sidecar_harness_agents(uint64_t self, char** out_error);
+char* urnet_sidecar_harness_change_deadline(uint64_t self, const char* agent_id, const char* run_id, const char* change_json, char** out_error);
 bool urnet_sidecar_harness_close(uint64_t self, const char* agent_id, char** out_error);
 bool urnet_sidecar_harness_compact(uint64_t self, const char* agent_id, const char* instructions, char** out_error);
 char* urnet_sidecar_harness_continue(uint64_t self, const char* spec_json, char** out_error);
 char* urnet_sidecar_harness_continue_plan(uint64_t self, const char* spec_json, char** out_error);
+char* urnet_sidecar_harness_deadline(uint64_t self, const char* agent_id, char** out_error);
+char* urnet_sidecar_harness_edit_memory(uint64_t self, const char* edit_json, bool confirmed, char** out_error);
 char* urnet_sidecar_harness_expire_oldest_blobs(uint64_t self, const char* cap_name, char** out_error);
 bool urnet_sidecar_harness_follow_up(uint64_t self, const char* agent_id, const char* text, char** out_error);
+char* urnet_sidecar_harness_instructions(uint64_t self, char** out_error);
+char* urnet_sidecar_harness_memory(uint64_t self, char** out_error);
+char* urnet_sidecar_harness_mentors(uint64_t self, char** out_error);
 char* urnet_sidecar_harness_model_switch_cost(uint64_t self, const char* agent_id, const char* model, char** out_error);
+char* urnet_sidecar_harness_move_plan_step(uint64_t self, const char* agent_id, const char* run_id, int64_t revision, int64_t work_revision, const char* step, const char* before, bool move_back, char** out_error);
 char* urnet_sidecar_harness_new_agent(uint64_t self, const char* spec_json, char** out_error);
+char* urnet_sidecar_harness_pending_questions(uint64_t self, const char* agent, const char* run, char** out_error);
 bool urnet_sidecar_harness_prompt(uint64_t self, const char* agent_id, const char* text, char** out_error);
 char* urnet_sidecar_harness_prune(uint64_t self, const char* spec_json, char** out_error);
 char* urnet_sidecar_harness_prune_plan(uint64_t self, const char* spec_json, char** out_error);
+bool urnet_sidecar_harness_respond_question(uint64_t self, const char* agent, const char* run, const char* response_json, char** out_error);
 bool urnet_sidecar_harness_respond_ui(uint64_t self, const char* request_id, const char* response_json, char** out_error);
+char* urnet_sidecar_harness_review_first_pass(uint64_t self, const char* agent_id, const char* run_id, int64_t revision, char** out_error);
+char* urnet_sidecar_harness_run_card(uint64_t self, const char* agent_id, char** out_error);
 char* urnet_sidecar_harness_runs(uint64_t self, const char* filter_json, char** out_error);
 char* urnet_sidecar_harness_search_runs_for_member(uint64_t self, const char* expected_network_id, const char* expected_member_id, const char* query_json, char** out_error);
 bool urnet_sidecar_harness_set_auto_expire(uint64_t self, bool on, char** out_error);
+bool urnet_sidecar_harness_set_deadline_defaults(uint64_t self, const char* vault, const char* before_json, const char* next_json, bool confirmed, char** out_error);
 void urnet_sidecar_harness_set_foreground(uint64_t self, bool foreground);
+bool urnet_sidecar_harness_set_instructions(uint64_t self, const char* vault, const char* before, const char* text, bool confirmed, char** out_error);
+bool urnet_sidecar_harness_set_mentor(uint64_t self, const char* agent, const char* model, bool acknowledged, bool confirmed, char** out_error);
 bool urnet_sidecar_harness_set_model(uint64_t self, const char* agent_id, const char* model, char** out_error);
+bool urnet_sidecar_harness_set_parallel_defaults(uint64_t self, const char* vault, const char* before_json, const char* next_json, bool confirmed, char** out_error);
 bool urnet_sidecar_harness_steer(uint64_t self, const char* agent_id, const char* text, char** out_error);
 uint64_t urnet_sidecar_harness_work(uint64_t self, const char* agent_id, const char* run_id, char** out_error);
+
+/* ----- SidecarHarnessPreferences ----- */
+
+char* urnet_sidecar_harness_preferences_edit_memory(uint64_t self, const char* edit_json, bool confirmed, char** out_error);
+char* urnet_sidecar_harness_preferences_instructions(uint64_t self, char** out_error);
+char* urnet_sidecar_harness_preferences_memory(uint64_t self, char** out_error);
+char* urnet_sidecar_harness_preferences_mentors(uint64_t self, char** out_error);
+bool urnet_sidecar_harness_preferences_set_deadline_defaults(uint64_t self, const char* vault, const char* before_json, const char* next_json, bool confirmed, char** out_error);
+bool urnet_sidecar_harness_preferences_set_instructions(uint64_t self, const char* vault, const char* before, const char* text, bool confirmed, char** out_error);
+bool urnet_sidecar_harness_preferences_set_mentor(uint64_t self, const char* agent, const char* model, bool acknowledged, bool confirmed, char** out_error);
+bool urnet_sidecar_harness_preferences_set_parallel_defaults(uint64_t self, const char* vault, const char* before_json, const char* next_json, bool confirmed, char** out_error);
 
 /* ----- SidecarHarnessWork ----- */
 
@@ -4318,10 +4424,13 @@ void urnet_sidecar_migrations_start(uint64_t self, const char* migration_id, con
 
 uint64_t urnet_sidecar_models_add_listener(uint64_t self, urnet_sidecar_models_cb listener_models_changed, void* listener_user_data);
 char* urnet_sidecar_models_catalog(uint64_t self, char** out_error);
+char* urnet_sidecar_models_picker(uint64_t self, const char* task, bool show_all, char** out_error);
 bool urnet_sidecar_models_pull(uint64_t self, const char* name, urnet_sidecar_models_pull_cb listener_on_pull, void* listener_user_data, char** out_error);
 char* urnet_sidecar_models_pulls(uint64_t self);
 char* urnet_sidecar_models_recommended(uint64_t self, char** out_error);
 bool urnet_sidecar_models_remove(uint64_t self, const char* name, char** out_error);
+bool urnet_sidecar_models_reset_picks(uint64_t self, const char* reviewed_json, bool confirmed, char** out_error);
+bool urnet_sidecar_models_set_pick(uint64_t self, const char* task, const char* id, bool acknowledged, char** out_error);
 bool urnet_sidecar_models_set_settings(uint64_t self, const char* change_json, char** out_error);
 char* urnet_sidecar_models_settings(uint64_t self, char** out_error);
 
@@ -4400,12 +4509,16 @@ char* urnet_sidecar_programs_install(uint64_t self, const char* request_json, ch
 char* urnet_sidecar_programs_items(uint64_t self, const char* program_id, const char* query_json, char** out_error);
 char* urnet_sidecar_programs_list(uint64_t self, const char* filter_json, char** out_error);
 char* urnet_sidecar_programs_preview(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_programs_refine(uint64_t self, const char* program_id, bool on, const char* model, const char* review, char** out_error);
 char* urnet_sidecar_programs_review_export(uint64_t self, const char* program_id, const char* options_json, char** out_error);
 char* urnet_sidecar_programs_review_import(uint64_t self, const char* path, char** out_error);
 char* urnet_sidecar_programs_review_schedule(uint64_t self, const char* program_id, const char* schedule_json, char** out_error);
 char* urnet_sidecar_programs_review_share(uint64_t self, const char* program_id, const char* options_json, char** out_error);
 char* urnet_sidecar_programs_run(uint64_t self, const char* program_id, const char* inputs_json, char** out_error);
+char* urnet_sidecar_programs_run_by(uint64_t self, const char* program_id, const char* inputs_json, const char* due, char** out_error);
 char* urnet_sidecar_programs_schedule(uint64_t self, const char* review_id, char** out_error);
+bool urnet_sidecar_programs_set_pick(uint64_t self, const char* program_id, const char* version, const char* task, const char* combination, bool acknowledged, char** out_error);
+bool urnet_sidecar_programs_set_single_attempt(uint64_t self, const char* program_id, const char* version, bool single_attempt, bool confirmed, char** out_error);
 char* urnet_sidecar_programs_share(uint64_t self, const char* review_id, char** out_error);
 char* urnet_sidecar_programs_show(uint64_t self, const char* program_id, char** out_error);
 char* urnet_sidecar_programs_status(uint64_t self, const char* program_id, char** out_error);
@@ -4550,6 +4663,22 @@ char* urnet_sidecar_team_state(uint64_t self, char** out_error);
 char* urnet_sidecar_team_switch_network(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_verify_domain(uint64_t self, const char* request_json, char** out_error);
 
+/* ----- SidecarThreads ----- */
+
+bool urnet_sidecar_threads_acknowledge(uint64_t self, const char* notice, char** out_error);
+bool urnet_sidecar_threads_add_folder(uint64_t self, const char* path, char** out_error);
+uint64_t urnet_sidecar_threads_add_listener(uint64_t self, urnet_sidecar_threads_cb listener_on_change, void* listener_user_data);
+bool urnet_sidecar_threads_drop(uint64_t self, const char* choice_json, const char* digest, char** out_error);
+bool urnet_sidecar_threads_finish(uint64_t self, const char* choice_json, const char* digest, char** out_error);
+char* urnet_sidecar_threads_folders(uint64_t self, char** out_error);
+char* urnet_sidecar_threads_list(uint64_t self, char** out_error);
+char* urnet_sidecar_threads_policies(uint64_t self, char** out_error);
+char* urnet_sidecar_threads_preview(uint64_t self, const char* choice_json, char** out_error);
+bool urnet_sidecar_threads_remove_folder(uint64_t self, const char* path, char** out_error);
+bool urnet_sidecar_threads_restore(uint64_t self, const char* choice_json, const char* digest, char** out_error);
+bool urnet_sidecar_threads_revoke(uint64_t self, const char* policy_json, char** out_error);
+bool urnet_sidecar_threads_set_weekly(uint64_t self, const char* weekly_json, char** out_error);
+
 /* ----- SidecarTlsSignIn ----- */
 
 /* Passing release_user_data transfers ownership on entry, even if registration fails.
@@ -4623,6 +4752,7 @@ int64_t urnet_subscription_balance_view_controller_get_confirmation_budget_remai
 int64_t urnet_subscription_balance_view_controller_get_confirmation_poll_interval_millis(uint64_t self);
 char* urnet_subscription_balance_view_controller_get_current_store(uint64_t self);
 char* urnet_subscription_balance_view_controller_get_current_subscription(uint64_t self);
+char* urnet_subscription_balance_view_controller_get_early_access(uint64_t self, const char* program);
 bool urnet_subscription_balance_view_controller_get_is_guest(uint64_t self);
 bool urnet_subscription_balance_view_controller_get_is_loaded(uint64_t self);
 bool urnet_subscription_balance_view_controller_get_is_pro(uint64_t self);
@@ -4636,8 +4766,10 @@ char* urnet_subscription_balance_view_controller_get_subscription_balance_result
 char* urnet_subscription_balance_view_controller_get_subscriptions(uint64_t self);
 int64_t urnet_subscription_balance_view_controller_get_used_balance_byte_count(uint64_t self);
 void urnet_subscription_balance_view_controller_jwt_refreshed(uint64_t self);
+void urnet_subscription_balance_view_controller_leave_early_access(uint64_t self, const char* program, urnet_early_access_cb callback_result, void* callback_user_data);
 void urnet_subscription_balance_view_controller_refresh(uint64_t self);
 void urnet_subscription_balance_view_controller_refresh_then(uint64_t self, urnet_subscription_balance_refresh_cb callback_balance_refreshed, void* callback_user_data);
+void urnet_subscription_balance_view_controller_request_early_access(uint64_t self, const char* program, urnet_early_access_cb callback_result, void* callback_user_data);
 void urnet_subscription_balance_view_controller_set_background_poll_interval_millis(uint64_t self, int64_t millis);
 void urnet_subscription_balance_view_controller_set_confirmation_budget_millis(uint64_t self, int64_t millis);
 void urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis(uint64_t self, int64_t millis);
@@ -4939,6 +5071,11 @@ uint64_t urnet_new_device_local_with_key_material(uint64_t network_space, const 
 uint64_t urnet_new_device_local_with_memory_target(uint64_t network_space, const char* by_jwt, const char* device_description, const char* device_spec, const char* app_version, const char* instance_id, bool enable_rpc, uint64_t key_material, int64_t memory_target_byte_count, char** out_error);
 uint64_t urnet_new_device_local_with_provide_extender(uint64_t network_space, const char* by_jwt, const char* device_description, const char* device_spec, const char* app_version, const char* instance_id, bool enable_rpc, uint64_t key_material, bool provide_extender_enabled, bool default_provide_extender, char** out_error);
 uint64_t urnet_new_device_remote_with_defaults(uint64_t network_space, const char* by_jwt, const char* instance_id, char** out_error);
+char* urnet_new_early_access_card_shown_event(const char* program, const char* surface);
+char* urnet_new_early_access_left_event(const char* program, const char* from);
+char* urnet_new_early_access_link_tapped_event(const char* program, const char* platform);
+char* urnet_new_early_access_requested_event(const char* program, const char* surface);
+char* urnet_new_early_access_snapshot(const char* program, const char* result_json, bool guest);
 char* urnet_new_earnings_email_view(const char* setting_json, bool updating);
 char* urnet_new_export_options(void);
 char* urnet_new_feedback_submitted_event(int64_t rating, const char* reason, const char* text);
@@ -6837,6 +6974,58 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   BlockedCount: number
  */
 
+/* EarlyAccessArgs (json):
+ *   program: string
+ */
+
+/* EarlyAccessError (json):
+ *   code: string
+ *   message: string
+ */
+
+/* EarlyAccessLinks (json):
+ *   testflight?: string
+ *   play?: string
+ *   desktop?: string
+ */
+
+/* EarlyAccessProgram (json):
+ *   state: string
+ *   daily_admit: number
+ *   request_time?: string
+ *   paused: boolean
+ *   pause_reason?: string
+ *   position?: number
+ *   waiting?: number
+ *   links?: EarlyAccessLinks | null
+ */
+
+/* EarlyAccessProgramList (json):
+ *   = EarlyAccessProgram | null[]
+ */
+
+/* EarlyAccessResult (json):
+ *   error?: EarlyAccessError | null
+ */
+
+/* EarlyAccessSnapshot (json):
+ *   version: number
+ *   program: string
+ *   view: string
+ *   offered: boolean
+ *   guest: boolean
+ *   state: string
+ *   daily_admit: number
+ *   request_time: string
+ *   paused: boolean
+ *   pause_reason: string
+ *   position: number
+ *   waiting: number
+ *   testflight_url: string
+ *   play_url: string
+ *   desktop_url: string
+ */
+
 /* EarningsEmailView (json):
  *   Shown: boolean
  *   Checked: boolean
@@ -7134,6 +7323,11 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* FeedbackSendUses (json):
  *   personal: boolean
  *   business: boolean
+ */
+
+/* FileEditorSnapshot (json):
+ *   Version: number
+ *   Json: string
  */
 
 /* FilteredLocations (json):
@@ -7931,6 +8125,12 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   ProgramsState: string
  *   Programs: NetworkMenuProgramList | null
  *   ProgramOverflowCount: number
+ *   ThreadsState: string
+ *   ThreadQuestions: number
+ *   ThreadWork: number
+ *   ThreadProblems: number
+ *   ThreadAmber: boolean
+ *   ThreadVersion: number
  *   Version: number
  */
 
@@ -11049,6 +11249,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   winback_offer?: WinbackOffer | null
  *   experiments?: ExperimentAssignmentList | null
  *   reengage_highlights?: ReengageHighlightList | null
+ *   early_access?: EarlyAccessProgramList | null
  *   crypto_assets?: CryptoPaymentAssetList | null
  *   crypto_unavailable_assets?: CryptoPaymentAssetList | null
  *   crypto_term?: CryptoTerm | null

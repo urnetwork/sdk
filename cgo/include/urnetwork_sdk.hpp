@@ -512,6 +512,33 @@ inline constexpr const char* DnsResolverVerificationNone = "none";
 inline constexpr const char* DnsResolverVerificationNotFiltering = "notFiltering";
 inline constexpr const char* DnsResolverVerificationRejected = "rejected";
 inline constexpr const char* DnsResolverVerificationUnconfirmed = "unconfirmed";
+inline constexpr const char* EarlyAccessErrorClosed = "closed";
+inline constexpr const char* EarlyAccessErrorGuest = "guest";
+inline constexpr const char* EarlyAccessErrorNotSignInToken = "not_sign_in_token";
+inline constexpr const char* EarlyAccessErrorRateLimited = "rate_limited";
+inline constexpr const char* EarlyAccessLeftFromBeta = "beta";
+inline constexpr const char* EarlyAccessLeftFromWaitlist = "waitlist";
+inline constexpr const char* EarlyAccessLinkPlatformAndroid = "android";
+inline constexpr const char* EarlyAccessLinkPlatformDesktop = "desktop";
+inline constexpr const char* EarlyAccessLinkPlatformIos = "ios";
+inline constexpr const char* EarlyAccessPauseReasonCapacity = "capacity";
+inline constexpr const char* EarlyAccessPauseReasonFixing = "fixing";
+inline constexpr const char* EarlyAccessPauseReasonReview = "review";
+inline constexpr const char* EarlyAccessProgramSidecar = "sidecar";
+inline constexpr const char* EarlyAccessStateAdmitted = "admitted";
+inline constexpr const char* EarlyAccessStateGuest = "guest";
+inline constexpr const char* EarlyAccessStateOut = "out";
+inline constexpr const char* EarlyAccessStateWaitlisted = "waitlisted";
+inline constexpr const char* EarlyAccessSurfaceApp = "app";
+inline constexpr const char* EarlyAccessSurfaceBuild = "build";
+inline constexpr const char* EarlyAccessSurfaceInstall = "install";
+inline constexpr const char* EarlyAccessSurfaceProducts = "products";
+inline constexpr const char* EarlyAccessViewAdmitted = "admitted";
+inline constexpr const char* EarlyAccessViewGuest = "guest";
+inline constexpr const char* EarlyAccessViewHidden = "hidden";
+inline constexpr const char* EarlyAccessViewPaused = "paused";
+inline constexpr const char* EarlyAccessViewRequest = "request";
+inline constexpr const char* EarlyAccessViewWaiting = "waiting";
 inline constexpr const char* EarningsEmailErrorFailed = "failed";
 inline constexpr const char* EarningsEmailErrorNoEmailLogin = "no_email_login";
 inline constexpr int64_t EmojiTagMaxCount = 6;
@@ -522,6 +549,10 @@ inline constexpr int64_t EmojiTagSuggestMaxCount = 3;
 inline constexpr const char* EventAlertDataLowShown = "alert.data_low.shown";
 inline constexpr const char* EventAlertProEndingShown = "alert.pro_ending.shown";
 inline constexpr const char* EventConnectFirst = "connect.first";
+inline constexpr const char* EventEarlyAccessCardShown = "early_access.card_shown";
+inline constexpr const char* EventEarlyAccessLeft = "early_access.left";
+inline constexpr const char* EventEarlyAccessLinkTapped = "early_access.link_tapped";
+inline constexpr const char* EventEarlyAccessRequested = "early_access.requested";
 inline constexpr const char* EventFeedbackSubmitted = "feedback.submitted";
 inline constexpr const char* EventOfferCardTapped = "offer.card.tapped";
 inline constexpr const char* EventOfferCtaTapped = "offer.cta.tapped";
@@ -745,6 +776,9 @@ inline constexpr const char* NetworkMenuProgramsLoading = "loading";
 inline constexpr const char* NetworkMenuProgramsShown = "shown";
 inline constexpr const char* NetworkMenuProgramsSignedOut = "signed_out";
 inline constexpr const char* NetworkMenuProgramsUnavailable = "unavailable";
+inline constexpr const char* NetworkMenuThreadsLoading = "loading";
+inline constexpr const char* NetworkMenuThreadsReady = "ready";
+inline constexpr const char* NetworkMenuThreadsUnavailable = "unavailable";
 inline constexpr const char* NetworkNameCheckStateAvailable = "available";
 inline constexpr const char* NetworkNameCheckStateChecking = "checking";
 inline constexpr const char* NetworkNameCheckStateEmpty = "empty";
@@ -1521,6 +1555,7 @@ class DevicesViewController;
 class DnsLookupViewController;
 class ExtenderViewController;
 class FeedbackViewController;
+class FileEditorViewController;
 class InsufficientBalanceNoticeQuietTime;
 class LocalAuthStateSnapshot;
 class LocalState;
@@ -1575,6 +1610,7 @@ class SidecarEnclaves;
 class SidecarEvs;
 class SidecarFiles;
 class SidecarHarness;
+class SidecarHarnessPreferences;
 class SidecarHarnessWork;
 class SidecarHumanInputViewController;
 class SidecarListeners;
@@ -1602,6 +1638,7 @@ class SidecarStorage;
 class SidecarSupport;
 class SidecarSupportMessage;
 class SidecarTeam;
+class SidecarThreads;
 class SidecarTlsSignIn;
 class SnFleetClaim;
 class SnFleetDevice;
@@ -1803,6 +1840,12 @@ struct DnsResolverSettings;
 struct DnsResolverStatus;
 struct DnsSelectionSummary;
 struct DnsStatusSummary;
+struct EarlyAccessArgs;
+struct EarlyAccessError;
+struct EarlyAccessLinks;
+struct EarlyAccessProgram;
+struct EarlyAccessResult;
+struct EarlyAccessSnapshot;
 struct EarningsEmailView;
 struct EmojiTagValidation;
 struct EpochEarningsEmailResult;
@@ -1828,6 +1871,7 @@ struct FeedbackSendNeeds;
 struct FeedbackSendUses;
 struct FeedbackSendArgs;
 struct FeedbackSendResult;
+struct FileEditorSnapshot;
 struct FilteredLocations;
 struct FindLocationsArgs;
 struct FindLocationsResult;
@@ -2291,6 +2335,7 @@ using DnsLookupList = std::vector<DnsLookup>;
 using DnsPickList = std::vector<DnsPick>;
 using DnsPresetList = std::vector<DnsPreset>;
 using DnsPresetProviderList = std::vector<DnsPresetProvider>;
+using EarlyAccessProgramList = std::vector<EarlyAccessProgram>;
 using ExitList = std::vector<Exit>;
 using ExperimentAssignmentList = std::vector<ExperimentAssignment>;
 using ExtenderInfoList = std::vector<ExtenderInfo>;
@@ -4117,6 +4162,54 @@ struct DnsStatusSummary {
 	int64_t BlockedCount{};
 };
 
+struct EarlyAccessArgs {
+	std::string program{};
+};
+
+struct EarlyAccessError {
+	std::string code{};
+	std::string message{};
+};
+
+struct EarlyAccessLinks {
+	std::optional<std::string> testflight;
+	std::optional<std::string> play;
+	std::optional<std::string> desktop;
+};
+
+struct EarlyAccessProgram {
+	std::string state{};
+	int64_t daily_admit{};
+	std::optional<std::string> request_time;
+	bool paused{};
+	std::optional<std::string> pause_reason;
+	std::optional<int64_t> position;
+	std::optional<int64_t> waiting;
+	std::optional<EarlyAccessLinks> links;
+};
+
+struct EarlyAccessResult {
+	std::optional<EarlyAccessError> error;
+};
+
+struct EarlyAccessSnapshot {
+	int64_t version{};
+	std::string program{};
+	std::string view{};
+	bool offered{};
+	bool guest{};
+	std::string state{};
+	int64_t daily_admit{};
+	std::string request_time{};
+	bool paused{};
+	std::string pause_reason{};
+	int64_t position{};
+	int64_t waiting{};
+	std::string testflight_url{};
+	std::string play_url{};
+	std::string desktop_url{};
+};
+
 struct EarningsEmailView {
 	bool Shown{};
 	bool Checked{};
@@ -4402,6 +4495,11 @@ struct FeedbackSendArgs {
 
 struct FeedbackSendResult {
 	std::optional<std::string> feedback_id;
+};
+
+struct FileEditorSnapshot {
+	int64_t Version{};
+	std::string Json{};
 };
 
 struct FilteredLocations {
@@ -5204,6 +5302,12 @@ struct NetworkMenuSnapshot {
 	std::string ProgramsState{};
 	std::optional<NetworkMenuProgramList> Programs;
 	int64_t ProgramOverflowCount{};
+	std::string ThreadsState{};
+	int64_t ThreadQuestions{};
+	int64_t ThreadWork{};
+	int64_t ThreadProblems{};
+	bool ThreadAmber{};
+	int64_t ThreadVersion{};
 	int64_t Version{};
 };
 
@@ -7830,6 +7934,7 @@ struct SubscriptionBalanceResult {
 	std::optional<WinbackOffer> winback_offer;
 	std::optional<ExperimentAssignmentList> experiments;
 	std::optional<ReengageHighlightList> reengage_highlights;
+	std::optional<EarlyAccessProgramList> early_access;
 	std::optional<CryptoPaymentAssetList> crypto_assets;
 	std::optional<CryptoPaymentAssetList> crypto_unavailable_assets;
 	std::optional<CryptoTerm> crypto_term;
@@ -8590,6 +8695,18 @@ inline void to_json(nlohmann::json& j, const DnsSelectionSummary& v);
 inline void from_json(const nlohmann::json& j, DnsSelectionSummary& v);
 inline void to_json(nlohmann::json& j, const DnsStatusSummary& v);
 inline void from_json(const nlohmann::json& j, DnsStatusSummary& v);
+inline void to_json(nlohmann::json& j, const EarlyAccessArgs& v);
+inline void from_json(const nlohmann::json& j, EarlyAccessArgs& v);
+inline void to_json(nlohmann::json& j, const EarlyAccessError& v);
+inline void from_json(const nlohmann::json& j, EarlyAccessError& v);
+inline void to_json(nlohmann::json& j, const EarlyAccessLinks& v);
+inline void from_json(const nlohmann::json& j, EarlyAccessLinks& v);
+inline void to_json(nlohmann::json& j, const EarlyAccessProgram& v);
+inline void from_json(const nlohmann::json& j, EarlyAccessProgram& v);
+inline void to_json(nlohmann::json& j, const EarlyAccessResult& v);
+inline void from_json(const nlohmann::json& j, EarlyAccessResult& v);
+inline void to_json(nlohmann::json& j, const EarlyAccessSnapshot& v);
+inline void from_json(const nlohmann::json& j, EarlyAccessSnapshot& v);
 inline void to_json(nlohmann::json& j, const EarningsEmailView& v);
 inline void from_json(const nlohmann::json& j, EarningsEmailView& v);
 inline void to_json(nlohmann::json& j, const EmojiTagValidation& v);
@@ -8640,6 +8757,8 @@ inline void to_json(nlohmann::json& j, const FeedbackSendArgs& v);
 inline void from_json(const nlohmann::json& j, FeedbackSendArgs& v);
 inline void to_json(nlohmann::json& j, const FeedbackSendResult& v);
 inline void from_json(const nlohmann::json& j, FeedbackSendResult& v);
+inline void to_json(nlohmann::json& j, const FileEditorSnapshot& v);
+inline void from_json(const nlohmann::json& j, FileEditorSnapshot& v);
 inline void to_json(nlohmann::json& j, const FilteredLocations& v);
 inline void from_json(const nlohmann::json& j, FilteredLocations& v);
 inline void to_json(nlohmann::json& j, const FindLocationsArgs& v);
@@ -17670,6 +17789,216 @@ inline void from_json(const nlohmann::json& j, DnsStatusSummary& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const EarlyAccessArgs& v) {
+	j = nlohmann::json::object();
+	j["program"] = v.program;
+}
+inline void from_json(const nlohmann::json& j, EarlyAccessArgs& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("program"); it != j.end() && !it->is_null()) {
+		it->get_to(v.program);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const EarlyAccessError& v) {
+	j = nlohmann::json::object();
+	j["code"] = v.code;
+	j["message"] = v.message;
+}
+inline void from_json(const nlohmann::json& j, EarlyAccessError& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("code"); it != j.end() && !it->is_null()) {
+		it->get_to(v.code);
+	}
+	if (auto it = j.find("message"); it != j.end() && !it->is_null()) {
+		it->get_to(v.message);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const EarlyAccessLinks& v) {
+	j = nlohmann::json::object();
+	if (v.testflight) {
+		j["testflight"] = *v.testflight;
+	}
+	if (v.play) {
+		j["play"] = *v.play;
+	}
+	if (v.desktop) {
+		j["desktop"] = *v.desktop;
+	}
+}
+inline void from_json(const nlohmann::json& j, EarlyAccessLinks& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("testflight"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.testflight = std::move(tmp);
+	}
+	if (auto it = j.find("play"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.play = std::move(tmp);
+	}
+	if (auto it = j.find("desktop"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.desktop = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const EarlyAccessProgram& v) {
+	j = nlohmann::json::object();
+	j["state"] = v.state;
+	j["daily_admit"] = v.daily_admit;
+	if (v.request_time) {
+		j["request_time"] = *v.request_time;
+	}
+	j["paused"] = v.paused;
+	if (v.pause_reason) {
+		j["pause_reason"] = *v.pause_reason;
+	}
+	if (v.position) {
+		j["position"] = *v.position;
+	}
+	if (v.waiting) {
+		j["waiting"] = *v.waiting;
+	}
+	if (v.links) {
+		j["links"] = *v.links;
+	}
+}
+inline void from_json(const nlohmann::json& j, EarlyAccessProgram& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("state"); it != j.end() && !it->is_null()) {
+		it->get_to(v.state);
+	}
+	if (auto it = j.find("daily_admit"); it != j.end() && !it->is_null()) {
+		it->get_to(v.daily_admit);
+	}
+	if (auto it = j.find("request_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.request_time = std::move(tmp);
+	}
+	if (auto it = j.find("paused"); it != j.end() && !it->is_null()) {
+		it->get_to(v.paused);
+	}
+	if (auto it = j.find("pause_reason"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.pause_reason = std::move(tmp);
+	}
+	if (auto it = j.find("position"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.position = std::move(tmp);
+	}
+	if (auto it = j.find("waiting"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.waiting = std::move(tmp);
+	}
+	if (auto it = j.find("links"); it != j.end() && !it->is_null()) {
+		EarlyAccessLinks tmp{};
+		it->get_to(tmp);
+		v.links = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const EarlyAccessResult& v) {
+	j = nlohmann::json::object();
+	if (v.error) {
+		j["error"] = *v.error;
+	}
+}
+inline void from_json(const nlohmann::json& j, EarlyAccessResult& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("error"); it != j.end() && !it->is_null()) {
+		EarlyAccessError tmp{};
+		it->get_to(tmp);
+		v.error = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const EarlyAccessSnapshot& v) {
+	j = nlohmann::json::object();
+	j["version"] = v.version;
+	j["program"] = v.program;
+	j["view"] = v.view;
+	j["offered"] = v.offered;
+	j["guest"] = v.guest;
+	j["state"] = v.state;
+	j["daily_admit"] = v.daily_admit;
+	j["request_time"] = v.request_time;
+	j["paused"] = v.paused;
+	j["pause_reason"] = v.pause_reason;
+	j["position"] = v.position;
+	j["waiting"] = v.waiting;
+	j["testflight_url"] = v.testflight_url;
+	j["play_url"] = v.play_url;
+	j["desktop_url"] = v.desktop_url;
+}
+inline void from_json(const nlohmann::json& j, EarlyAccessSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.version);
+	}
+	if (auto it = j.find("program"); it != j.end() && !it->is_null()) {
+		it->get_to(v.program);
+	}
+	if (auto it = j.find("view"); it != j.end() && !it->is_null()) {
+		it->get_to(v.view);
+	}
+	if (auto it = j.find("offered"); it != j.end() && !it->is_null()) {
+		it->get_to(v.offered);
+	}
+	if (auto it = j.find("guest"); it != j.end() && !it->is_null()) {
+		it->get_to(v.guest);
+	}
+	if (auto it = j.find("state"); it != j.end() && !it->is_null()) {
+		it->get_to(v.state);
+	}
+	if (auto it = j.find("daily_admit"); it != j.end() && !it->is_null()) {
+		it->get_to(v.daily_admit);
+	}
+	if (auto it = j.find("request_time"); it != j.end() && !it->is_null()) {
+		it->get_to(v.request_time);
+	}
+	if (auto it = j.find("paused"); it != j.end() && !it->is_null()) {
+		it->get_to(v.paused);
+	}
+	if (auto it = j.find("pause_reason"); it != j.end() && !it->is_null()) {
+		it->get_to(v.pause_reason);
+	}
+	if (auto it = j.find("position"); it != j.end() && !it->is_null()) {
+		it->get_to(v.position);
+	}
+	if (auto it = j.find("waiting"); it != j.end() && !it->is_null()) {
+		it->get_to(v.waiting);
+	}
+	if (auto it = j.find("testflight_url"); it != j.end() && !it->is_null()) {
+		it->get_to(v.testflight_url);
+	}
+	if (auto it = j.find("play_url"); it != j.end() && !it->is_null()) {
+		it->get_to(v.play_url);
+	}
+	if (auto it = j.find("desktop_url"); it != j.end() && !it->is_null()) {
+		it->get_to(v.desktop_url);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const EarningsEmailView& v) {
 	j = nlohmann::json::object();
 	j["Shown"] = v.Shown;
@@ -18820,6 +19149,23 @@ inline void from_json(const nlohmann::json& j, FeedbackSendResult& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.feedback_id = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const FileEditorSnapshot& v) {
+	j = nlohmann::json::object();
+	j["Version"] = v.Version;
+	j["Json"] = v.Json;
+}
+inline void from_json(const nlohmann::json& j, FileEditorSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Version);
+	}
+	if (auto it = j.find("Json"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Json);
 	}
 }
 
@@ -22473,6 +22819,12 @@ inline void to_json(nlohmann::json& j, const NetworkMenuSnapshot& v) {
 		j["Programs"] = *v.Programs;
 	}
 	j["ProgramOverflowCount"] = v.ProgramOverflowCount;
+	j["ThreadsState"] = v.ThreadsState;
+	j["ThreadQuestions"] = v.ThreadQuestions;
+	j["ThreadWork"] = v.ThreadWork;
+	j["ThreadProblems"] = v.ThreadProblems;
+	j["ThreadAmber"] = v.ThreadAmber;
+	j["ThreadVersion"] = v.ThreadVersion;
 	j["Version"] = v.Version;
 }
 inline void from_json(const nlohmann::json& j, NetworkMenuSnapshot& v) {
@@ -22540,6 +22892,24 @@ inline void from_json(const nlohmann::json& j, NetworkMenuSnapshot& v) {
 	}
 	if (auto it = j.find("ProgramOverflowCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ProgramOverflowCount);
+	}
+	if (auto it = j.find("ThreadsState"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ThreadsState);
+	}
+	if (auto it = j.find("ThreadQuestions"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ThreadQuestions);
+	}
+	if (auto it = j.find("ThreadWork"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ThreadWork);
+	}
+	if (auto it = j.find("ThreadProblems"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ThreadProblems);
+	}
+	if (auto it = j.find("ThreadAmber"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ThreadAmber);
+	}
+	if (auto it = j.find("ThreadVersion"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ThreadVersion);
 	}
 	if (auto it = j.find("Version"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Version);
@@ -35783,6 +36153,9 @@ inline void to_json(nlohmann::json& j, const SubscriptionBalanceResult& v) {
 	if (v.reengage_highlights) {
 		j["reengage_highlights"] = *v.reengage_highlights;
 	}
+	if (v.early_access) {
+		j["early_access"] = *v.early_access;
+	}
 	if (v.crypto_assets) {
 		j["crypto_assets"] = *v.crypto_assets;
 	}
@@ -35856,6 +36229,11 @@ inline void from_json(const nlohmann::json& j, SubscriptionBalanceResult& v) {
 		ReengageHighlightList tmp{};
 		it->get_to(tmp);
 		v.reengage_highlights = std::move(tmp);
+	}
+	if (auto it = j.find("early_access"); it != j.end() && !it->is_null()) {
+		EarlyAccessProgramList tmp{};
+		it->get_to(tmp);
+		v.early_access = std::move(tmp);
 	}
 	if (auto it = j.find("crypto_assets"); it != j.end() && !it->is_null()) {
 		CryptoPaymentAssetList tmp{};
@@ -37640,6 +38018,7 @@ using DnsLookupWindowChangeListener = std::function<void(std::optional<DnsLookup
 using DnsLookupsListener = std::function<void()>;
 using DnsResolverSettingsChangeListener = std::function<void(std::optional<DnsResolverSettings> dns_resolver_settings)>;
 using DnsResolverStatusChangeListener = std::function<void(std::optional<DnsResolverStatus> dns_resolver_status)>;
+using EarlyAccessCallback = std::function<void(std::optional<EarlyAccessResult> result, std::optional<std::string> err_param)>;
 using EarningsEmailViewListener = std::function<void(std::optional<EarningsEmailView> view, std::string error_code)>;
 using EpochEarningsEmailGetCallback = std::function<void(std::optional<EpochEarningsEmailResult> result, std::optional<std::string> err_param)>;
 using EpochEarningsEmailSetCallback = std::function<void(std::optional<EpochEarningsEmailSetResult> result, std::optional<std::string> err_param)>;
@@ -37649,6 +38028,8 @@ using ExtenderStatusChangeListener = std::function<void(std::optional<ExtenderSt
 using ExtenderViewControllerListener = std::function<void(std::optional<ExtenderStatus> status)>;
 using FeedbackSendErrorListener = std::function<void(std::string p0)>;
 using FeedbackSendSuccessListener = std::function<void()>;
+using FileEditorGuard = std::function<bool()>;
+using FileEditorListener = std::function<void()>;
 using FilteredLocationsListener = std::function<void(std::optional<FilteredLocations> locations, std::string state)>;
 using FindLocationsCallback = std::function<void(std::optional<FindLocationsResult> result, std::optional<std::string> err_param)>;
 using FindProviderCarriersCallback = std::function<void(std::optional<FindProviderCarriersResult> result, std::optional<std::string> err_param)>;
@@ -37802,6 +38183,7 @@ using SidecarDropPreviewCallback = std::function<void(std::optional<SidecarDropP
 using SidecarDropsCallback = std::function<void(std::optional<SidecarDrops> result, std::optional<std::string> err_param)>;
 using SidecarErasuresCallback = std::function<void(std::optional<SidecarErasures> result, std::optional<std::string> err_param)>;
 using SidecarEventListener = std::function<void(std::optional<SidecarEvent> event)>;
+using SidecarFilesListener = std::function<void(std::string event_json)>;
 struct SidecarForwardKeyStore {
 	std::function<int64_t(std::string name)> delete_secret;
 	std::function<std::optional<SidecarForwardSecret>(std::string name)> get_secret;
@@ -37865,6 +38247,7 @@ using SidecarSupportNotificationListener = std::function<void(std::string notifi
 using SidecarSupportSendCallback = std::function<void(std::string answer_json, std::optional<std::string> err_param)>;
 using SidecarSupportStateListener = std::function<void(std::string state_json)>;
 using SidecarTeamListener = std::function<void()>;
+using SidecarThreadsListener = std::function<void(std::string review_json)>;
 using SidecarTlsSignInListener = std::function<void()>;
 using SidecarUsedAtCallback = std::function<void(std::optional<SidecarUsedAtResult> result, std::optional<std::string> err_param)>;
 using SidecarVaultEntriesCallback = std::function<void(std::optional<SidecarVaultEntries> result, std::optional<std::string> err_param)>;
@@ -38334,6 +38717,8 @@ public:
 	void deleteApiKey(const std::optional<DeleteApiKeyArgs>& args, DeleteApiKeyCallback callback) const;
 	void deviceSetName(const std::optional<DeviceSetNameArgs>& device_set_name, DeviceSetNameCallback callback) const;
 	void dismissAccountSignInNotice() const;
+	void earlyAccessLeave(const std::optional<EarlyAccessArgs>& args, EarlyAccessCallback callback) const;
+	void earlyAccessRequest(const std::optional<EarlyAccessArgs>& args, EarlyAccessCallback callback) const;
 	void epochEarningsEmailGet(EpochEarningsEmailGetCallback callback) const;
 	void epochEarningsEmailUpdate(const std::optional<EpochEarningsEmailSetArgs>& args, EpochEarningsEmailSetCallback callback) const;
 	void findLocations(const std::optional<FindLocationsArgs>& find_locations, FindLocationsCallback callback) const;
@@ -38896,6 +39281,7 @@ public:
 	void closeDataLeaderboardViewController(const DataLeaderboardViewController& vc) const;
 	void closeDevicesViewController(const DevicesViewController& vc) const;
 	void closeDnsLookupViewController(const DnsLookupViewController& vc) const;
+	void closeFileEditorViewController(const FileEditorViewController& view) const;
 	void closeLocationsViewController(const LocationsViewController& vc) const;
 	void closeManageDevicesViewController(const ManageDevicesViewController& vc) const;
 	void closePeerViewController(const PeerViewController& vc) const;
@@ -38957,6 +39343,7 @@ public:
 	DnsLookupViewController openDnsLookupViewController() const;
 	ExtenderViewController openExtenderViewController() const;
 	FeedbackViewController openFeedbackViewController() const;
+	FileEditorViewController openFileEditorViewController() const;
 	LocationsViewController openLocationsViewController() const;
 	ManageDevicesViewController openManageDevicesViewController() const;
 	NetworkUserViewController openNetworkUserViewController() const;
@@ -39109,6 +39496,7 @@ public:
 	void closeDataLeaderboardViewController(const DataLeaderboardViewController& vc) const;
 	void closeDevicesViewController(const DevicesViewController& vc) const;
 	void closeDnsLookupViewController(const DnsLookupViewController& vc) const;
+	void closeFileEditorViewController(const FileEditorViewController& view) const;
 	void closeLocationsViewController(const LocationsViewController& vc) const;
 	void closeManageDevicesViewController(const ManageDevicesViewController& vc) const;
 	void closePeerViewController(const PeerViewController& vc) const;
@@ -39151,6 +39539,7 @@ public:
 	DnsLookupViewController openDnsLookupViewController() const;
 	ExtenderViewController openExtenderViewController() const;
 	FeedbackViewController openFeedbackViewController() const;
+	FileEditorViewController openFileEditorViewController() const;
 	LocationsViewController openLocationsViewController() const;
 	ManageDevicesViewController openManageDevicesViewController() const;
 	NetworkUserViewController openNetworkUserViewController() const;
@@ -39290,6 +39679,27 @@ public:
 	void close() const;
 	void sendFeedback(const std::string& msg, int64_t star_count) const;
 	void setEmailReason(const std::string& why) const;
+	void start() const;
+	void stop() const;
+};
+
+class FileEditorViewController final : public detail::Handle {
+public:
+	FileEditorViewController() = default;
+	explicit FileEditorViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(FileEditorListener listener) const;
+	void back(bool discard) const;
+	void checkpoint() const;
+	void choose(const std::string& path, const std::string& draft_id) const;
+	void close() const;
+	void edit(const std::string& text, int64_t cursor) const;
+	void export_(bool share) const;
+	void find(const std::string& query, bool advance) const;
+	std::optional<FileEditorSnapshot> getSnapshot() const;
+	void history(bool forward) const;
+	void save(const std::string& choice) const;
+	void search(const std::string& words, bool names_only) const;
+	void show(const std::string& words, const std::string& agent, bool exact) const;
 	void start() const;
 	void stop() const;
 };
@@ -40090,6 +40500,7 @@ public:
 	SidecarSockets getSockets() const;
 	std::string getState() const;
 	std::string getStateReason() const;
+	SidecarHarnessPreferences harnessPreferences() const;
 	SidecarListeners listeners() const;
 	std::string modelEgresses() const;
 	SidecarModels models() const;
@@ -40120,6 +40531,7 @@ public:
 	SidecarStorage storage() const;
 	SidecarSupport support() const;
 	SidecarTeam team() const;
+	SidecarThreads threads() const;
 	SidecarTlsSignIn tlsSignIn() const;
 	std::optional<SidecarAuthFeature> turnOnAuthFeature(const std::string& name) const;
 	void unlock(const std::string& passphrase, SidecarResultCallback callback) const;
@@ -40300,7 +40712,17 @@ class SidecarFiles final : public detail::Handle {
 public:
 	SidecarFiles() = default;
 	explicit SidecarFiles(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(SidecarFilesListener listener) const;
+	bool attachEditor(const FileEditorViewController& view, FileEditorGuard guard) const;
+	std::string card(const std::string& request_json) const;
+	void discard(const std::string& session_id) const;
+	void draft(const std::string& session_id, const std::string& text) const;
+	std::string export_(const std::string& session_id, const std::string& action) const;
 	std::string find(const std::string& request_json) const;
+	void leave(const std::string& session_id) const;
+	std::string open(const std::string& request_json) const;
+	std::string save(const std::string& session_id, const std::string& text, const std::string& choice) const;
+	std::string status(const std::string& session_id) const;
 };
 
 class SidecarHarness final : public detail::Handle {
@@ -40310,25 +40732,54 @@ public:
 	void abort(const std::string& agent_id) const;
 	Sub addListener(SidecarHarnessListener listener) const;
 	std::string agents() const;
+	std::string changeDeadline(const std::string& agent_id, const std::string& run_id, const std::string& change_json) const;
 	void close(const std::string& agent_id) const;
 	void compact(const std::string& agent_id, const std::string& instructions) const;
 	std::string continue_(const std::string& spec_json) const;
 	std::string continuePlan(const std::string& spec_json) const;
+	std::string deadline(const std::string& agent_id) const;
+	std::string editMemory(const std::string& edit_json, bool confirmed) const;
 	std::string expireOldestBlobs(const std::string& cap_name) const;
 	void followUp(const std::string& agent_id, const std::string& text) const;
+	std::string instructions() const;
+	std::string memory() const;
+	std::string mentors() const;
 	std::string modelSwitchCost(const std::string& agent_id, const std::string& model) const;
+	std::string movePlanStep(const std::string& agent_id, const std::string& run_id, int64_t revision, int64_t work_revision, const std::string& step, const std::string& before, bool move_back) const;
 	std::string newAgent(const std::string& spec_json) const;
+	std::string pendingQuestions(const std::string& agent, const std::string& run) const;
 	void prompt(const std::string& agent_id, const std::string& text) const;
 	std::string prune(const std::string& spec_json) const;
 	std::string prunePlan(const std::string& spec_json) const;
+	void respondQuestion(const std::string& agent, const std::string& run, const std::string& response_json) const;
 	void respondUi(const std::string& request_id, const std::string& response_json) const;
+	std::string reviewFirstPass(const std::string& agent_id, const std::string& run_id, int64_t revision) const;
+	std::string runCard(const std::string& agent_id) const;
 	std::string runs(const std::string& filter_json) const;
 	std::string searchRunsForMember(const std::string& expected_network_id, const std::string& expected_member_id, const std::string& query_json) const;
 	void setAutoExpire(bool on) const;
+	void setDeadlineDefaults(const std::string& vault, const std::string& before_json, const std::string& next_json, bool confirmed) const;
 	void setForeground(bool foreground) const;
+	void setInstructions(const std::string& vault, const std::string& before, const std::string& text, bool confirmed) const;
+	void setMentor(const std::string& agent, const std::string& model, bool acknowledged, bool confirmed) const;
 	void setModel(const std::string& agent_id, const std::string& model) const;
+	void setParallelDefaults(const std::string& vault, const std::string& before_json, const std::string& next_json, bool confirmed) const;
 	void steer(const std::string& agent_id, const std::string& text) const;
 	SidecarHarnessWork work(const std::string& agent_id, const std::string& run_id) const;
+};
+
+class SidecarHarnessPreferences final : public detail::Handle {
+public:
+	SidecarHarnessPreferences() = default;
+	explicit SidecarHarnessPreferences(uint64_t h) : detail::Handle(h) {}
+	std::string editMemory(const std::string& edit_json, bool confirmed) const;
+	std::string instructions() const;
+	std::string memory() const;
+	std::string mentors() const;
+	void setDeadlineDefaults(const std::string& vault, const std::string& before_json, const std::string& next_json, bool confirmed) const;
+	void setInstructions(const std::string& vault, const std::string& before, const std::string& text, bool confirmed) const;
+	void setMentor(const std::string& agent, const std::string& model, bool acknowledged, bool confirmed) const;
+	void setParallelDefaults(const std::string& vault, const std::string& before_json, const std::string& next_json, bool confirmed) const;
 };
 
 class SidecarHarnessWork final : public detail::Handle {
@@ -40462,10 +40913,13 @@ public:
 	explicit SidecarModels(uint64_t h) : detail::Handle(h) {}
 	Sub addListener(SidecarModelsListener listener) const;
 	std::string catalog() const;
+	std::string picker(const std::string& task, bool show_all) const;
 	void pull(const std::string& name, SidecarModelsPullListener listener) const;
 	std::string pulls() const;
 	std::string recommended() const;
 	void remove(const std::string& name) const;
+	void resetPicks(const std::string& reviewed_json, bool confirmed) const;
+	void setPick(const std::string& task, const std::string& id, bool acknowledged) const;
 	void setSettings(const std::string& change_json) const;
 	std::string settings() const;
 };
@@ -40568,12 +41022,16 @@ public:
 	std::string items(const std::string& program_id, const std::string& query_json) const;
 	std::string list(const std::string& filter_json) const;
 	std::string preview(const std::string& request_json) const;
+	std::string refine(const std::string& program_id, bool on, const std::string& model, const std::string& review) const;
 	std::string reviewExport(const std::string& program_id, const std::string& options_json) const;
 	std::string reviewImport(const std::string& path) const;
 	std::string reviewSchedule(const std::string& program_id, const std::string& schedule_json) const;
 	std::string reviewShare(const std::string& program_id, const std::string& options_json) const;
 	std::string run(const std::string& program_id, const std::string& inputs_json) const;
+	std::string runBy(const std::string& program_id, const std::string& inputs_json, const std::string& due) const;
 	std::string schedule(const std::string& review_id) const;
+	void setPick(const std::string& program_id, const std::string& version, const std::string& task, const std::string& combination, bool acknowledged) const;
+	void setSingleAttempt(const std::string& program_id, const std::string& version, bool single_attempt, bool confirmed) const;
 	std::string share(const std::string& review_id) const;
 	std::string show(const std::string& program_id) const;
 	std::string status(const std::string& program_id) const;
@@ -40755,6 +41213,25 @@ public:
 	std::string verifyDomain(const std::string& request_json) const;
 };
 
+class SidecarThreads final : public detail::Handle {
+public:
+	SidecarThreads() = default;
+	explicit SidecarThreads(uint64_t h) : detail::Handle(h) {}
+	void acknowledge(const std::string& notice) const;
+	void addFolder(const std::string& path) const;
+	Sub addListener(SidecarThreadsListener listener) const;
+	void drop(const std::string& choice_json, const std::string& digest) const;
+	void finish(const std::string& choice_json, const std::string& digest) const;
+	std::string folders() const;
+	std::string list() const;
+	std::string policies() const;
+	std::string preview(const std::string& choice_json) const;
+	void removeFolder(const std::string& path) const;
+	void restore(const std::string& choice_json, const std::string& digest) const;
+	void revoke(const std::string& policy_json) const;
+	void setWeekly(const std::string& weekly_json) const;
+};
+
 class SidecarTlsSignIn final : public detail::Handle {
 public:
 	SidecarTlsSignIn() = default;
@@ -40835,6 +41312,7 @@ public:
 	int64_t getConfirmationPollIntervalMillis() const;
 	std::string getCurrentStore() const;
 	std::optional<Subscription> getCurrentSubscription() const;
+	std::optional<EarlyAccessSnapshot> getEarlyAccess(const std::string& program) const;
 	bool getIsGuest() const;
 	bool getIsLoaded() const;
 	bool getIsPro() const;
@@ -40848,8 +41326,10 @@ public:
 	std::optional<SubscriptionList> getSubscriptions() const;
 	int64_t getUsedBalanceByteCount() const;
 	void jwtRefreshed() const;
+	void leaveEarlyAccess(const std::string& program, EarlyAccessCallback callback) const;
 	void refresh() const;
 	void refreshThen(SubscriptionBalanceRefreshCallback callback) const;
+	void requestEarlyAccess(const std::string& program, EarlyAccessCallback callback) const;
 	void setBackgroundPollIntervalMillis(int64_t millis) const;
 	void setConfirmationBudgetMillis(int64_t millis) const;
 	void setConfirmationPollIntervalMillis(int64_t millis) const;
@@ -43515,6 +43995,42 @@ inline void oneshot_dns_resolver_status_change(void* user_data, const char* dns_
 	delete f;
 }
 
+inline void retained_early_access(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<EarlyAccessCallback*>(user_data);
+	try {
+		std::optional<EarlyAccessResult> result_v;
+		if (result_json) {
+			result_v = parseJson<EarlyAccessResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_early_access(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<EarlyAccessCallback*>(user_data);
+	try {
+		std::optional<EarlyAccessResult> result_v;
+		if (result_json) {
+			result_v = parseJson<EarlyAccessResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_earnings_email_view(void* user_data, const char* view_json, const char* error_code) {
 	auto* f = static_cast<EarningsEmailViewListener*>(user_data);
 	try {
@@ -43750,6 +44266,50 @@ inline void retained_feedback_send_success(void* user_data) {
 }
 inline void oneshot_feedback_send_success(void* user_data) {
 	auto* f = static_cast<FeedbackSendSuccessListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline bool retained_file_editor_guard(void* user_data) {
+	auto* f = static_cast<FileEditorGuard*>(user_data);
+	bool r{};
+	try {
+		r = (*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	return r;
+}
+inline bool oneshot_file_editor_guard(void* user_data) {
+	auto* f = static_cast<FileEditorGuard*>(user_data);
+	bool r{};
+	try {
+		r = (*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+	return r;
+}
+
+inline void retained_file_editor(void* user_data) {
+	auto* f = static_cast<FileEditorListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_file_editor(void* user_data) {
+	auto* f = static_cast<FileEditorListener*>(user_data);
 	try {
 		(*f)();
 	} catch (const std::exception& e) {
@@ -47913,6 +48473,26 @@ inline void oneshot_sidecar_event(void* user_data, const char* event_json) {
 	delete f;
 }
 
+inline void retained_sidecar_files(void* user_data, const char* event_json) {
+	auto* f = static_cast<SidecarFilesListener*>(user_data);
+	try {
+		(*f)(std::string(event_json ? event_json : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_files(void* user_data, const char* event_json) {
+	auto* f = static_cast<SidecarFilesListener*>(user_data);
+	try {
+		(*f)(std::string(event_json ? event_json : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline int64_t retained_sidecar_forward_key_store_delete_secret(void* user_data, const char* name) {
 	auto* f = static_cast<SidecarForwardKeyStore*>(user_data);
 	int64_t r{};
@@ -49059,6 +49639,26 @@ inline void oneshot_sidecar_team(void* user_data) {
 	auto* f = static_cast<SidecarTeamListener*>(user_data);
 	try {
 		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_sidecar_threads(void* user_data, const char* review_json) {
+	auto* f = static_cast<SidecarThreadsListener*>(user_data);
+	try {
+		(*f)(std::string(review_json ? review_json : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_threads(void* user_data, const char* review_json) {
+	auto* f = static_cast<SidecarThreadsListener*>(user_data);
+	try {
+		(*f)(std::string(review_json ? review_json : ""));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -53751,6 +54351,26 @@ inline void Api::deviceSetName(const std::optional<DeviceSetNameArgs>& device_se
 inline void Api::dismissAccountSignInNotice() const {
 	urnet_api_dismiss_account_sign_in_notice(handle());
 }
+inline void Api::earlyAccessLeave(const std::optional<EarlyAccessArgs>& args, EarlyAccessCallback callback) const {
+	std::string args_json;
+	const char* args_c = nullptr;
+	if (args) {
+		args_json = nlohmann::json(*args).dump();
+		args_c = args_json.c_str();
+	}
+	auto* callback_fn = callback ? new EarlyAccessCallback(std::move(callback)) : nullptr;
+	urnet_api_early_access_leave(handle(), args_c, callback_fn ? &detail::oneshot_early_access : nullptr, callback_fn);
+}
+inline void Api::earlyAccessRequest(const std::optional<EarlyAccessArgs>& args, EarlyAccessCallback callback) const {
+	std::string args_json;
+	const char* args_c = nullptr;
+	if (args) {
+		args_json = nlohmann::json(*args).dump();
+		args_c = args_json.c_str();
+	}
+	auto* callback_fn = callback ? new EarlyAccessCallback(std::move(callback)) : nullptr;
+	urnet_api_early_access_request(handle(), args_c, callback_fn ? &detail::oneshot_early_access : nullptr, callback_fn);
+}
 inline void Api::epochEarningsEmailGet(EpochEarningsEmailGetCallback callback) const {
 	auto* callback_fn = callback ? new EpochEarningsEmailGetCallback(std::move(callback)) : nullptr;
 	urnet_api_epoch_earnings_email_get(handle(), callback_fn ? &detail::oneshot_epoch_earnings_email_get : nullptr, callback_fn);
@@ -56215,6 +56835,9 @@ inline void DeviceLocal::closeDevicesViewController(const DevicesViewController&
 inline void DeviceLocal::closeDnsLookupViewController(const DnsLookupViewController& vc) const {
 	urnet_device_local_close_dns_lookup_view_controller(handle(), vc.handle());
 }
+inline void DeviceLocal::closeFileEditorViewController(const FileEditorViewController& view) const {
+	urnet_device_local_close_file_editor_view_controller(handle(), view.handle());
+}
 inline void DeviceLocal::closeLocationsViewController(const LocationsViewController& vc) const {
 	urnet_device_local_close_locations_view_controller(handle(), vc.handle());
 }
@@ -56520,6 +57143,10 @@ inline ExtenderViewController DeviceLocal::openExtenderViewController() const {
 }
 inline FeedbackViewController DeviceLocal::openFeedbackViewController() const {
 	FeedbackViewController r(urnet_device_local_open_feedback_view_controller(handle()));
+	return r;
+}
+inline FileEditorViewController DeviceLocal::openFileEditorViewController() const {
+	FileEditorViewController r(urnet_device_local_open_file_editor_view_controller(handle()));
 	return r;
 }
 inline LocationsViewController DeviceLocal::openLocationsViewController() const {
@@ -57178,6 +57805,9 @@ inline void DeviceRemote::closeDevicesViewController(const DevicesViewController
 inline void DeviceRemote::closeDnsLookupViewController(const DnsLookupViewController& vc) const {
 	urnet_device_remote_close_dns_lookup_view_controller(handle(), vc.handle());
 }
+inline void DeviceRemote::closeFileEditorViewController(const FileEditorViewController& view) const {
+	urnet_device_remote_close_file_editor_view_controller(handle(), view.handle());
+}
 inline void DeviceRemote::closeLocationsViewController(const LocationsViewController& vc) const {
 	urnet_device_remote_close_locations_view_controller(handle(), vc.handle());
 }
@@ -57381,6 +58011,10 @@ inline ExtenderViewController DeviceRemote::openExtenderViewController() const {
 }
 inline FeedbackViewController DeviceRemote::openFeedbackViewController() const {
 	FeedbackViewController r(urnet_device_remote_open_feedback_view_controller(handle()));
+	return r;
+}
+inline FileEditorViewController DeviceRemote::openFileEditorViewController() const {
+	FileEditorViewController r(urnet_device_remote_open_file_editor_view_controller(handle()));
 	return r;
 }
 inline LocationsViewController DeviceRemote::openLocationsViewController() const {
@@ -57963,6 +58597,64 @@ inline void FeedbackViewController::start() const {
 }
 inline void FeedbackViewController::stop() const {
 	urnet_feedback_view_controller_stop(handle());
+}
+inline Sub FileEditorViewController::addListener(FileEditorListener listener) const {
+	std::shared_ptr<FileEditorListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<FileEditorListener>(std::move(listener));
+	}
+	Sub r(urnet_file_editor_view_controller_add_listener(handle(), listener_fn ? &detail::retained_file_editor : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void FileEditorViewController::back(bool discard) const {
+	urnet_file_editor_view_controller_back(handle(), discard);
+}
+inline void FileEditorViewController::checkpoint() const {
+	urnet_file_editor_view_controller_checkpoint(handle());
+}
+inline void FileEditorViewController::choose(const std::string& path, const std::string& draft_id) const {
+	urnet_file_editor_view_controller_choose(handle(), path.c_str(), draft_id.c_str());
+}
+inline void FileEditorViewController::close() const {
+	urnet_file_editor_view_controller_close(handle());
+}
+inline void FileEditorViewController::edit(const std::string& text, int64_t cursor) const {
+	urnet_file_editor_view_controller_edit(handle(), text.c_str(), cursor);
+}
+inline void FileEditorViewController::export_(bool share) const {
+	urnet_file_editor_view_controller_export(handle(), share);
+}
+inline void FileEditorViewController::find(const std::string& query, bool advance) const {
+	urnet_file_editor_view_controller_find(handle(), query.c_str(), advance);
+}
+inline std::optional<FileEditorSnapshot> FileEditorViewController::getSnapshot() const {
+	char* r_c = urnet_file_editor_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<FileEditorSnapshot>(r_s->c_str());
+}
+inline void FileEditorViewController::history(bool forward) const {
+	urnet_file_editor_view_controller_history(handle(), forward);
+}
+inline void FileEditorViewController::save(const std::string& choice) const {
+	urnet_file_editor_view_controller_save(handle(), choice.c_str());
+}
+inline void FileEditorViewController::search(const std::string& words, bool names_only) const {
+	urnet_file_editor_view_controller_search(handle(), words.c_str(), names_only);
+}
+inline void FileEditorViewController::show(const std::string& words, const std::string& agent, bool exact) const {
+	urnet_file_editor_view_controller_show(handle(), words.c_str(), agent.c_str(), exact);
+}
+inline void FileEditorViewController::start() const {
+	urnet_file_editor_view_controller_start(handle());
+}
+inline void FileEditorViewController::stop() const {
+	urnet_file_editor_view_controller_stop(handle());
 }
 inline bool InsufficientBalanceNoticeQuietTime::post() const {
 	bool r = urnet_insufficient_balance_notice_quiet_time_post(handle());
@@ -61231,6 +61923,10 @@ inline std::string Sidecar::getStateReason() const {
 	char* r_c = urnet_sidecar_get_state_reason(handle());
 	return detail::takeString(r_c);
 }
+inline SidecarHarnessPreferences Sidecar::harnessPreferences() const {
+	SidecarHarnessPreferences r(urnet_sidecar_harness_preferences(handle()));
+	return r;
+}
 inline SidecarListeners Sidecar::listeners() const {
 	SidecarListeners r(urnet_sidecar_listeners(handle()));
 	return r;
@@ -61415,6 +62111,10 @@ inline SidecarSupport Sidecar::support() const {
 }
 inline SidecarTeam Sidecar::team() const {
 	SidecarTeam r(urnet_sidecar_team(handle()));
+	return r;
+}
+inline SidecarThreads Sidecar::threads() const {
+	SidecarThreads r(urnet_sidecar_threads(handle()));
 	return r;
 }
 inline SidecarTlsSignIn Sidecar::tlsSignIn() const {
@@ -62193,9 +62893,101 @@ inline void SidecarEvs::write(const std::string& repo_id, const std::string& pat
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_evs_write(handle(), repo_id.c_str(), path.c_str(), data, data_len, versioning.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
+inline Sub SidecarFiles::addListener(SidecarFilesListener listener) const {
+	std::shared_ptr<SidecarFilesListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarFilesListener>(std::move(listener));
+	}
+	Sub r(urnet_sidecar_files_add_listener(handle(), listener_fn ? &detail::retained_sidecar_files : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline bool SidecarFiles::attachEditor(const FileEditorViewController& view, FileEditorGuard guard) const {
+	std::shared_ptr<FileEditorGuard> guard_fn;
+	if (guard) {
+		guard_fn = std::make_shared<FileEditorGuard>(std::move(guard));
+	}
+	if (guard_fn) {
+		retain(guard_fn);
+	}
+	bool r = urnet_sidecar_files_attach_editor(handle(), view.handle(), guard_fn ? &detail::retained_file_editor_guard : nullptr, guard_fn.get());
+	return r;
+}
+inline std::string SidecarFiles::card(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_files_card(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline void SidecarFiles::discard(const std::string& session_id) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_files_discard(handle(), session_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_files_discard failed");
+	}
+}
+inline void SidecarFiles::draft(const std::string& session_id, const std::string& text) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_files_draft(handle(), session_id.c_str(), text.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_files_draft failed");
+	}
+}
+inline std::string SidecarFiles::export_(const std::string& session_id, const std::string& action) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_files_export(handle(), session_id.c_str(), action.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarFiles::find(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_files_find(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline void SidecarFiles::leave(const std::string& session_id) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_files_leave(handle(), session_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_files_leave failed");
+	}
+}
+inline std::string SidecarFiles::open(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_files_open(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarFiles::save(const std::string& session_id, const std::string& text, const std::string& choice) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_files_save(handle(), session_id.c_str(), text.c_str(), choice.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarFiles::status(const std::string& session_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_files_status(handle(), session_id.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -62218,6 +63010,14 @@ inline Sub SidecarHarness::addListener(SidecarHarnessListener listener) const {
 inline std::string SidecarHarness::agents() const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_harness_agents(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarHarness::changeDeadline(const std::string& agent_id, const std::string& run_id, const std::string& change_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_change_deadline(handle(), agent_id.c_str(), run_id.c_str(), change_json.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -62259,6 +63059,22 @@ inline std::string SidecarHarness::continuePlan(const std::string& spec_json) co
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarHarness::deadline(const std::string& agent_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_deadline(handle(), agent_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarHarness::editMemory(const std::string& edit_json, bool confirmed) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_edit_memory(handle(), edit_json.c_str(), confirmed, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarHarness::expireOldestBlobs(const std::string& cap_name) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_harness_expire_oldest_blobs(handle(), cap_name.c_str(), &err_c);
@@ -62277,6 +63093,30 @@ inline void SidecarHarness::followUp(const std::string& agent_id, const std::str
 		throw Error("urnet: urnet_sidecar_harness_follow_up failed");
 	}
 }
+inline std::string SidecarHarness::instructions() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_instructions(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarHarness::memory() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_memory(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarHarness::mentors() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_mentors(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarHarness::modelSwitchCost(const std::string& agent_id, const std::string& model) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_harness_model_switch_cost(handle(), agent_id.c_str(), model.c_str(), &err_c);
@@ -62285,9 +63125,25 @@ inline std::string SidecarHarness::modelSwitchCost(const std::string& agent_id, 
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarHarness::movePlanStep(const std::string& agent_id, const std::string& run_id, int64_t revision, int64_t work_revision, const std::string& step, const std::string& before, bool move_back) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_move_plan_step(handle(), agent_id.c_str(), run_id.c_str(), revision, work_revision, step.c_str(), before.c_str(), move_back, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarHarness::newAgent(const std::string& spec_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_harness_new_agent(handle(), spec_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarHarness::pendingQuestions(const std::string& agent, const std::string& run) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_pending_questions(handle(), agent.c_str(), run.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -62319,6 +63175,16 @@ inline std::string SidecarHarness::prunePlan(const std::string& spec_json) const
 	}
 	return detail::takeString(r_c);
 }
+inline void SidecarHarness::respondQuestion(const std::string& agent, const std::string& run, const std::string& response_json) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_harness_respond_question(handle(), agent.c_str(), run.c_str(), response_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_harness_respond_question failed");
+	}
+}
 inline void SidecarHarness::respondUi(const std::string& request_id, const std::string& response_json) const {
 	char* err_c = nullptr;
 	bool ok = urnet_sidecar_harness_respond_ui(handle(), request_id.c_str(), response_json.c_str(), &err_c);
@@ -62328,6 +63194,22 @@ inline void SidecarHarness::respondUi(const std::string& request_id, const std::
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_harness_respond_ui failed");
 	}
+}
+inline std::string SidecarHarness::reviewFirstPass(const std::string& agent_id, const std::string& run_id, int64_t revision) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_review_first_pass(handle(), agent_id.c_str(), run_id.c_str(), revision, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarHarness::runCard(const std::string& agent_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_run_card(handle(), agent_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
 }
 inline std::string SidecarHarness::runs(const std::string& filter_json) const {
 	char* err_c = nullptr;
@@ -62355,8 +63237,38 @@ inline void SidecarHarness::setAutoExpire(bool on) const {
 		throw Error("urnet: urnet_sidecar_harness_set_auto_expire failed");
 	}
 }
+inline void SidecarHarness::setDeadlineDefaults(const std::string& vault, const std::string& before_json, const std::string& next_json, bool confirmed) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_harness_set_deadline_defaults(handle(), vault.c_str(), before_json.c_str(), next_json.c_str(), confirmed, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_harness_set_deadline_defaults failed");
+	}
+}
 inline void SidecarHarness::setForeground(bool foreground) const {
 	urnet_sidecar_harness_set_foreground(handle(), foreground);
+}
+inline void SidecarHarness::setInstructions(const std::string& vault, const std::string& before, const std::string& text, bool confirmed) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_harness_set_instructions(handle(), vault.c_str(), before.c_str(), text.c_str(), confirmed, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_harness_set_instructions failed");
+	}
+}
+inline void SidecarHarness::setMentor(const std::string& agent, const std::string& model, bool acknowledged, bool confirmed) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_harness_set_mentor(handle(), agent.c_str(), model.c_str(), acknowledged, confirmed, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_harness_set_mentor failed");
+	}
 }
 inline void SidecarHarness::setModel(const std::string& agent_id, const std::string& model) const {
 	char* err_c = nullptr;
@@ -62366,6 +63278,16 @@ inline void SidecarHarness::setModel(const std::string& agent_id, const std::str
 	}
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_harness_set_model failed");
+	}
+}
+inline void SidecarHarness::setParallelDefaults(const std::string& vault, const std::string& before_json, const std::string& next_json, bool confirmed) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_harness_set_parallel_defaults(handle(), vault.c_str(), before_json.c_str(), next_json.c_str(), confirmed, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_harness_set_parallel_defaults failed");
 	}
 }
 inline void SidecarHarness::steer(const std::string& agent_id, const std::string& text) const {
@@ -62385,6 +63307,78 @@ inline SidecarHarnessWork SidecarHarness::work(const std::string& agent_id, cons
 		detail::throwError(err_c);
 	}
 	return r;
+}
+inline std::string SidecarHarnessPreferences::editMemory(const std::string& edit_json, bool confirmed) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_preferences_edit_memory(handle(), edit_json.c_str(), confirmed, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarHarnessPreferences::instructions() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_preferences_instructions(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarHarnessPreferences::memory() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_preferences_memory(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarHarnessPreferences::mentors() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_preferences_mentors(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline void SidecarHarnessPreferences::setDeadlineDefaults(const std::string& vault, const std::string& before_json, const std::string& next_json, bool confirmed) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_harness_preferences_set_deadline_defaults(handle(), vault.c_str(), before_json.c_str(), next_json.c_str(), confirmed, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_harness_preferences_set_deadline_defaults failed");
+	}
+}
+inline void SidecarHarnessPreferences::setInstructions(const std::string& vault, const std::string& before, const std::string& text, bool confirmed) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_harness_preferences_set_instructions(handle(), vault.c_str(), before.c_str(), text.c_str(), confirmed, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_harness_preferences_set_instructions failed");
+	}
+}
+inline void SidecarHarnessPreferences::setMentor(const std::string& agent, const std::string& model, bool acknowledged, bool confirmed) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_harness_preferences_set_mentor(handle(), agent.c_str(), model.c_str(), acknowledged, confirmed, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_harness_preferences_set_mentor failed");
+	}
+}
+inline void SidecarHarnessPreferences::setParallelDefaults(const std::string& vault, const std::string& before_json, const std::string& next_json, bool confirmed) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_harness_preferences_set_parallel_defaults(handle(), vault.c_str(), before_json.c_str(), next_json.c_str(), confirmed, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_harness_preferences_set_parallel_defaults failed");
+	}
 }
 inline std::string SidecarHarnessWork::earlierGoals(const std::string& before) const {
 	char* err_c = nullptr;
@@ -63009,6 +64003,14 @@ inline std::string SidecarModels::catalog() const {
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarModels::picker(const std::string& task, bool show_all) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_models_picker(handle(), task.c_str(), show_all, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline void SidecarModels::pull(const std::string& name, SidecarModelsPullListener listener) const {
 	std::shared_ptr<SidecarModelsPullListener> listener_fn;
 	if (listener) {
@@ -63046,6 +64048,26 @@ inline void SidecarModels::remove(const std::string& name) const {
 	}
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_models_remove failed");
+	}
+}
+inline void SidecarModels::resetPicks(const std::string& reviewed_json, bool confirmed) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_models_reset_picks(handle(), reviewed_json.c_str(), confirmed, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_models_reset_picks failed");
+	}
+}
+inline void SidecarModels::setPick(const std::string& task, const std::string& id, bool acknowledged) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_models_set_pick(handle(), task.c_str(), id.c_str(), acknowledged, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_models_set_pick failed");
 	}
 }
 inline void SidecarModels::setSettings(const std::string& change_json) const {
@@ -63464,6 +64486,14 @@ inline std::string SidecarPrograms::preview(const std::string& request_json) con
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarPrograms::refine(const std::string& program_id, bool on, const std::string& model, const std::string& review) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_refine(handle(), program_id.c_str(), on, model.c_str(), review.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarPrograms::reviewExport(const std::string& program_id, const std::string& options_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_programs_review_export(handle(), program_id.c_str(), options_json.c_str(), &err_c);
@@ -63504,6 +64534,14 @@ inline std::string SidecarPrograms::run(const std::string& program_id, const std
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarPrograms::runBy(const std::string& program_id, const std::string& inputs_json, const std::string& due) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_run_by(handle(), program_id.c_str(), inputs_json.c_str(), due.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarPrograms::schedule(const std::string& review_id) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_programs_schedule(handle(), review_id.c_str(), &err_c);
@@ -63511,6 +64549,26 @@ inline std::string SidecarPrograms::schedule(const std::string& review_id) const
 		detail::throwError(err_c);
 	}
 	return detail::takeString(r_c);
+}
+inline void SidecarPrograms::setPick(const std::string& program_id, const std::string& version, const std::string& task, const std::string& combination, bool acknowledged) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_programs_set_pick(handle(), program_id.c_str(), version.c_str(), task.c_str(), combination.c_str(), acknowledged, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_programs_set_pick failed");
+	}
+}
+inline void SidecarPrograms::setSingleAttempt(const std::string& program_id, const std::string& version, bool single_attempt, bool confirmed) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_programs_set_single_attempt(handle(), program_id.c_str(), version.c_str(), single_attempt, confirmed, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_programs_set_single_attempt failed");
+	}
 }
 inline std::string SidecarPrograms::share(const std::string& review_id) const {
 	char* err_c = nullptr;
@@ -64345,6 +65403,129 @@ inline std::string SidecarTeam::verifyDomain(const std::string& request_json) co
 	}
 	return detail::takeString(r_c);
 }
+inline void SidecarThreads::acknowledge(const std::string& notice) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_threads_acknowledge(handle(), notice.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_threads_acknowledge failed");
+	}
+}
+inline void SidecarThreads::addFolder(const std::string& path) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_threads_add_folder(handle(), path.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_threads_add_folder failed");
+	}
+}
+inline Sub SidecarThreads::addListener(SidecarThreadsListener listener) const {
+	std::shared_ptr<SidecarThreadsListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarThreadsListener>(std::move(listener));
+	}
+	Sub r(urnet_sidecar_threads_add_listener(handle(), listener_fn ? &detail::retained_sidecar_threads : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void SidecarThreads::drop(const std::string& choice_json, const std::string& digest) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_threads_drop(handle(), choice_json.c_str(), digest.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_threads_drop failed");
+	}
+}
+inline void SidecarThreads::finish(const std::string& choice_json, const std::string& digest) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_threads_finish(handle(), choice_json.c_str(), digest.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_threads_finish failed");
+	}
+}
+inline std::string SidecarThreads::folders() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_threads_folders(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarThreads::list() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_threads_list(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarThreads::policies() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_threads_policies(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarThreads::preview(const std::string& choice_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_threads_preview(handle(), choice_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline void SidecarThreads::removeFolder(const std::string& path) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_threads_remove_folder(handle(), path.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_threads_remove_folder failed");
+	}
+}
+inline void SidecarThreads::restore(const std::string& choice_json, const std::string& digest) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_threads_restore(handle(), choice_json.c_str(), digest.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_threads_restore failed");
+	}
+}
+inline void SidecarThreads::revoke(const std::string& policy_json) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_threads_revoke(handle(), policy_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_threads_revoke failed");
+	}
+}
+inline void SidecarThreads::setWeekly(const std::string& weekly_json) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_threads_set_weekly(handle(), weekly_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_threads_set_weekly failed");
+	}
+}
 inline Sub SidecarTlsSignIn::addListener(SidecarTlsSignInListener listener) const {
 	if (!listener) {
 		return Sub(urnet_sidecar_tls_sign_in_add_listener(handle(), nullptr, nullptr, nullptr));
@@ -64640,6 +65821,14 @@ inline std::optional<Subscription> SubscriptionBalanceViewController::getCurrent
 	}
 	return detail::parseJson<Subscription>(r_s->c_str());
 }
+inline std::optional<EarlyAccessSnapshot> SubscriptionBalanceViewController::getEarlyAccess(const std::string& program) const {
+	char* r_c = urnet_subscription_balance_view_controller_get_early_access(handle(), program.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<EarlyAccessSnapshot>(r_s->c_str());
+}
 inline bool SubscriptionBalanceViewController::getIsGuest() const {
 	bool r = urnet_subscription_balance_view_controller_get_is_guest(handle());
 	return r;
@@ -64699,6 +65888,10 @@ inline int64_t SubscriptionBalanceViewController::getUsedBalanceByteCount() cons
 inline void SubscriptionBalanceViewController::jwtRefreshed() const {
 	urnet_subscription_balance_view_controller_jwt_refreshed(handle());
 }
+inline void SubscriptionBalanceViewController::leaveEarlyAccess(const std::string& program, EarlyAccessCallback callback) const {
+	auto* callback_fn = callback ? new EarlyAccessCallback(std::move(callback)) : nullptr;
+	urnet_subscription_balance_view_controller_leave_early_access(handle(), program.c_str(), callback_fn ? &detail::oneshot_early_access : nullptr, callback_fn);
+}
 inline void SubscriptionBalanceViewController::refresh() const {
 	urnet_subscription_balance_view_controller_refresh(handle());
 }
@@ -64711,6 +65904,10 @@ inline void SubscriptionBalanceViewController::refreshThen(SubscriptionBalanceRe
 		retain(callback_fn);
 	}
 	urnet_subscription_balance_view_controller_refresh_then(handle(), callback_fn ? &detail::retained_subscription_balance_refresh : nullptr, callback_fn.get());
+}
+inline void SubscriptionBalanceViewController::requestEarlyAccess(const std::string& program, EarlyAccessCallback callback) const {
+	auto* callback_fn = callback ? new EarlyAccessCallback(std::move(callback)) : nullptr;
+	urnet_subscription_balance_view_controller_request_early_access(handle(), program.c_str(), callback_fn ? &detail::oneshot_early_access : nullptr, callback_fn);
 }
 inline void SubscriptionBalanceViewController::setBackgroundPollIntervalMillis(int64_t millis) const {
 	urnet_subscription_balance_view_controller_set_background_poll_interval_millis(handle(), millis);
@@ -66677,6 +67874,52 @@ inline DeviceRemote newDeviceRemoteWithDefaults(const NetworkSpace& network_spac
 		detail::throwError(err_c);
 	}
 	return r;
+}
+inline std::optional<ClientEvent> newEarlyAccessCardShownEvent(const std::string& program, const std::string& surface) {
+	char* r_c = urnet_new_early_access_card_shown_event(program.c_str(), surface.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
+inline std::optional<ClientEvent> newEarlyAccessLeftEvent(const std::string& program, const std::string& from) {
+	char* r_c = urnet_new_early_access_left_event(program.c_str(), from.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
+inline std::optional<ClientEvent> newEarlyAccessLinkTappedEvent(const std::string& program, const std::string& platform) {
+	char* r_c = urnet_new_early_access_link_tapped_event(program.c_str(), platform.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
+inline std::optional<ClientEvent> newEarlyAccessRequestedEvent(const std::string& program, const std::string& surface) {
+	char* r_c = urnet_new_early_access_requested_event(program.c_str(), surface.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
+inline std::optional<EarlyAccessSnapshot> newEarlyAccessSnapshot(const std::string& program, const std::optional<SubscriptionBalanceResult>& result, bool guest) {
+	std::string result_json;
+	const char* result_c = nullptr;
+	if (result) {
+		result_json = nlohmann::json(*result).dump();
+		result_c = result_json.c_str();
+	}
+	char* r_c = urnet_new_early_access_snapshot(program.c_str(), result_c, guest);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<EarlyAccessSnapshot>(r_s->c_str());
 }
 inline std::optional<EarningsEmailView> newEarningsEmailView(const std::optional<EpochEarningsEmailResult>& setting, bool updating) {
 	std::string setting_json;

@@ -596,6 +596,54 @@ export interface OnboardingFeedbackTokenResult {
   error?: string;
 }
 
+export interface EarlyAccessProgram {
+  state: string;
+  daily_admit: number;
+  request_time?: string;
+  paused: boolean;
+  pause_reason?: string;
+  position?: number;
+  waiting?: number;
+  links?: EarlyAccessLinks | null;
+}
+
+export interface EarlyAccessLinks {
+  testflight?: string;
+  play?: string;
+  desktop?: string;
+}
+
+export interface EarlyAccessSnapshot {
+  version: number;
+  program: string;
+  view: string;
+  offered: boolean;
+  guest: boolean;
+  state: string;
+  daily_admit: number;
+  request_time: string;
+  paused: boolean;
+  pause_reason: string;
+  position: number;
+  waiting: number;
+  testflight_url: string;
+  play_url: string;
+  desktop_url: string;
+}
+
+export interface EarlyAccessArgs {
+  program: string;
+}
+
+export interface EarlyAccessResult {
+  error?: EarlyAccessError | null;
+}
+
+export interface EarlyAccessError {
+  code: string;
+  message: string;
+}
+
 export interface PriceEquivalent {
   monthly_equivalent: number;
   monthly_equivalent_minor: number;
