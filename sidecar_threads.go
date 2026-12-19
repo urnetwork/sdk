@@ -167,10 +167,13 @@ func (self *SidecarThreads) request(ctx context.Context, method string, p *sidec
 		return sidecarThreadsEncode(h.ThreadFinishPolicies())
 	case sidecar.ThreadDaemonAck:
 		return "", h.AcknowledgeThreadDigest(p.Notice)
-	case sidecar.ThreadDaemonFolders:
+	case sidecar.ThreadDaemonFolders, sidecar.ThreadDaemonFolderCoverage:
 		monitor, err := h.ThreadMonitor()
 		if err != nil {
 			return "", err
+		}
+		if method == sidecar.ThreadDaemonFolderCoverage {
+			return sidecarThreadsEncode(monitor.FolderCoverage(ctx))
 		}
 		folders, err := monitor.Folders(ctx)
 		if folders == nil {
@@ -383,6 +386,44 @@ func (self *SidecarThreads) Folders() (string, error) {
 			return "[]", nil
 		}
 		return names, err
+	})
+}
+
+// The registered folders and status of their indexes on this device. A completed
+// empty index has two zero counts. Unavailable folders carry no counts.
+func (self *SidecarThreads) FolderCoverage() (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		raw, err := self.request(self.ctx, sidecar.ThreadDaemonFolderCoverage, &sidecar.ThreadDaemonParams{}, false)
+		if err != nil {
+			return "", err
+		}
+		var result struct {
+			Rows []sidecar.ThreadFolderCoverage `json:"rows"`
+		}
+		if sidecarThreadObject("{\"rows\":"+raw+"}", &result) != nil || result.Rows == nil {
+			return "", errSidecarThreadsRequest
+		}
+		seen := map[string]bool{}
+		for _, row := range result.Rows {
+			if row.Path == "" || seen[row.Path] || strings.ContainsRune(row.Path, 0) {
+				return "", errSidecarThreadsRequest
+			}
+			seen[row.Path] = true
+			switch row.State {
+			case "ready":
+				if row.Files == nil || row.Repositories == nil || *row.Files < 0 || *row.Repositories < 0 ||
+					(row.Warning != "" && row.Warning != "periodic" && row.Warning != "cache") {
+					return "", errSidecarThreadsRequest
+				}
+			case "indexing", "unavailable":
+				if row.Files != nil || row.Repositories != nil || row.Warning != "" {
+					return "", errSidecarThreadsRequest
+				}
+			default:
+				return "", errSidecarThreadsRequest
+			}
+		}
+		return sidecarThreadsEncode(result.Rows, self.ctx.Err())
 	})
 }
 
