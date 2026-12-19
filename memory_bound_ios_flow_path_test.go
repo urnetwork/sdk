@@ -796,26 +796,24 @@ func memoryBoundIosFlowPathWaitForWindow(t *testing.T, device *DeviceLocal, list
 // goroutines that does not follow the flows. The window's own fill (its
 // clients and their goroutines) is logged, not judged: it is not a flow.
 //
-// The multi client charges all of it to the device's flows share (connect
-// MultiClientSettings.FlowMemoryBudget, 1.5 MiB at 32 MiB): a race 1.5 KiB
+// The multi client counts all of it in the device's flows share (connect
+// MultiClientSettings.FlowMemoryBudget, 512 KiB at 32 MiB): a race 1.5 KiB
 // and 768 B an exit while it runs, a SYN retry and its readiness their
 // backing-class size while the flow keeps them, a stats path 384 B and a
 // receive-ack destination 272 B while the exit's stats window holds them,
-// beside the generations held from before. A flow whose race the share
-// cannot fund is refused, its packet dropped for its sender to retry, so the
-// window takes the first round's packets while the share has room and none
-// of the second's while the first's races hold it (they end with their
-// response windows): the rounds' counts are logged, and only a first round
-// that takes nothing fails. The device's flow opener admits the second
-// round's flows that the hold did not at its rate. With it this passes 10 of
-// 10 runs, the window filled to 5 or 6 exits: the hold's 400 flows retain
-// 181-185 KB past the ledgers, not 590-677 KB; the first round takes 93 of
-// its 100 packets (7-9 races refused), is charged 1,096,016-1,099,616 bytes
-// and retains 6-77 KB past it; the second takes none (150 refused while the
-// first's races hold the share), is charged nothing, and retains 54-87 KB,
-// the ip association, block action and tunnel nat entries of the 128 new
-// destinations the opener admitted, made before the multi client refuses
-// their flows.
+// beside the generations held from before. They are small work, counted and
+// never refused (connect, owner 2026-12-19: count all, limit the big), so the
+// window takes both rounds' packets as they come, past the share's total:
+// the rounds' counts are logged, and only a first round that takes nothing
+// fails. With it this passes 10 of 10 runs, the window filled to 6 exits:
+// the hold's 400 flows retain 40-81 KB less than the ledgers count; the first
+// round takes 100 of its 100 packets (87 in one run), counts 875,632-987,328
+// bytes and retains 13 KB less to 91 KB more than that; the second takes all
+// 300, counts 2,732,400-2,760,192 bytes and retains 361-479 KB less; the
+// flows' ledger then counts 5,077,472-5,142,160 bytes of its 524,288, and the
+// device's flow opener neither admits nor drops a new flow. (The strict
+// charging refused the races the share could not fund: the first round took
+// 93 of its 100 packets and the second none.)
 //
 // The in-process providers run no end-to-end session, so post-quantum
 // encryption is off, as the synthetic soak runs; the sessions' memory has its
