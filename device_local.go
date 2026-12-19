@@ -2466,6 +2466,30 @@ func newDeviceLocalWithOverridesForPlatform(
 	// the app and network state that declines the platform's advisory moves,
 	// shared by the provider and every window (device_local_move.go)
 	moveDecline := newDeviceLocalMoveDecline(settings.MoveDeclineBackgroundOrMetered)
+	// EXPERIMENT: when UseExperimentalTunnelAddress is set (default on for now),
+	// assign the TUN interface a 10.a.b.150 address (minimum free /24, a host
+	// DHCP seldom leases) instead of reserving from connect's
+	// 169.254/16 pool. 10.0.0.0/8 is RFC1918, which libwebrtc classifies as
+	// private, so the browser's mDNS obfuscation rewrites the host candidate to
+	// <hash>.local and the tunnel address does not leak in WebRTC peer discovery.
+	// The host is the same on every device (connect.TunnelLocalIpv4), and
+	// providers read in its place the tunnel nat's entry drawn for each
+	// connection; the /24 avoids a real local subnet. Not from the pool -> not
+	// returned in Close.
+	//
+	// Chosen before the provider starts its transports: they probe the address
+	// families at once, and the interface table read here answers them
+	// (connect.LocalIpv4Networks). After them, the two raced and the table was
+	// read twice.
+	var tunnelLocalAddress netip.Addr
+	if settings.UseExperimentalTunnelAddress {
+		localIpv4Networks := connect.LocalIpv4Networks
+		if settings.testingLocalIpv4Networks != nil {
+			localIpv4Networks = settings.testingLocalIpv4Networks
+		}
+		tunnelLocalAddress = connect.TunnelLocalIpv4(localIpv4Networks())
+	}
+
 	var provider *deviceLocalProvider
 	if settings.AllowProvider {
 		if settings.testingBeforeProviderConstruction != nil {
@@ -2524,24 +2548,7 @@ func newDeviceLocalWithOverridesForPlatform(
 	blocker := connect.NewBlockerWithDefaults()
 	blocker.SetEnabled(settings.DefaultBlockerEnabled)
 
-	// EXPERIMENT: when UseExperimentalTunnelAddress is set (default on for now),
-	// assign the TUN interface a 10.a.b.150 address (minimum free /24, a host
-	// DHCP seldom leases) instead of reserving from connect's
-	// 169.254/16 pool. 10.0.0.0/8 is RFC1918, which libwebrtc classifies as
-	// private, so the browser's mDNS obfuscation rewrites the host candidate to
-	// <hash>.local and the tunnel address does not leak in WebRTC peer discovery.
-	// The host is the same on every device (connect.TunnelLocalIpv4), and
-	// providers read in its place the tunnel nat's entry drawn for each
-	// connection; the /24 avoids a real local subnet. Not from the pool -> not
-	// returned in Close.
-	var tunnelLocalAddress netip.Addr
-	if settings.UseExperimentalTunnelAddress {
-		localIpv4Networks := connect.LocalIpv4Networks
-		if settings.testingLocalIpv4Networks != nil {
-			localIpv4Networks = settings.testingLocalIpv4Networks
-		}
-		tunnelLocalAddress = connect.TunnelLocalIpv4(localIpv4Networks())
-	} else {
+	if !settings.UseExperimentalTunnelAddress {
 		var ok bool
 		takeLocalAddress := connect.TakeLocalIpv4Address
 		if settings.testingTakeLocalAddress != nil {
