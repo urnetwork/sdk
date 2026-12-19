@@ -200,6 +200,10 @@ type deviceRpcSettings struct {
 	// Test hook: runs on a remote's run loop once SyncHeardTimeout after an
 	// ask passed, with whether the session is replaced as silent.
 	testingAfterHeardJudged func(replaced bool)
+	// Test hook: runs on a remote's run loop with no lock held once it took a
+	// sync request, the first of a session or a follow-up, before the request
+	// is sent.
+	testingAfterSyncRequestTaken func(syncRequest *DeviceRemoteSyncRequest)
 
 	// RpcVersion is the device rpc wire version a DeviceRemote puts on its
 	// sync request. Always DeviceRpcVersion in production; per-settings rather
@@ -1031,15 +1035,30 @@ func (self *DeviceRemote) takeSyncRequest() *DeviceRemoteSyncRequest {
 	return self.takeSyncRequestWithLock()
 }
 
+// takeSyncRequest for the run loop, with its wake for the changes after the
+// request (reconnectMonitor) armed in the same locked scope. A change that
+// waits for a sync (a window or a listener added with no session) is made
+// under stateLock and notifies after it, so it is in the request or fires the
+// wake. Armed after the locks were released, a change in between fired a wake
+// the loop no longer watched: the session came up without it, and the device
+// process lacked it until something else woke the loop.
+func (self *DeviceRemote) takeSyncRequestWithWake() (*DeviceRemoteSyncRequest, chan struct{}) {
+	defer self.lockCommand()()
+	notify := self.reconnectMonitor.NotifyChannel()
+	return self.takeSyncRequestWithLock(), notify
+}
+
 // Takes the changes made while the sync of syncState was in flight as the next
-// sync request, or nil when there are none.
-func (self *DeviceRemote) takeFollowUpSyncRequest(syncState DeviceRemoteState) *DeviceRemoteSyncRequest {
+// sync request, with its wake as takeSyncRequestWithWake, or nil when there are
+// none.
+func (self *DeviceRemote) takeFollowUpSyncRequest(syncState DeviceRemoteState) (*DeviceRemoteSyncRequest, chan struct{}) {
 	defer self.lockCommand()()
 	if !self.resyncPending && !self.state.hasPendingSyncState() {
-		return nil
+		return nil, nil
 	}
+	notify := self.reconnectMonitor.NotifyChannel()
 	self.keepSyncedOverridesWithLock(syncState)
-	return self.takeSyncRequestWithLock()
+	return self.takeSyncRequestWithLock(), notify
 }
 
 // Keeps what every later sync carries again, from a sync that completed: the
@@ -1273,10 +1292,13 @@ func (self *DeviceRemote) run() {
 				}
 			}()
 
-			syncRequest := self.takeSyncRequest()
-			// Changes notified before the snapshot are already in syncRequest.
-			// Re-arm now so only a newer wake is judged once the sync is done.
-			notify = self.reconnectMonitor.NotifyChannel()
+			// a change in this request fired the wake before it; only a newer
+			// one is judged once the sync is done
+			var syncRequest *DeviceRemoteSyncRequest
+			syncRequest, notify = self.takeSyncRequestWithWake()
+			if taken := self.settings.testingAfterSyncRequestTaken; taken != nil {
+				taken(syncRequest)
+			}
 			restoreState := true
 			defer func() {
 				if restoreState {
@@ -1314,12 +1336,15 @@ func (self *DeviceRemote) run() {
 				// the start of a session until its reports start with the
 				// reverse sync below, so nothing it reported before the change
 				// can land after it.
-				followUpSyncRequest := self.takeFollowUpSyncRequest(syncRequest.State)
+				followUpSyncRequest, followUpNotify := self.takeFollowUpSyncRequest(syncRequest.State)
 				if followUpSyncRequest == nil {
 					break
 				}
 				syncRequest = followUpSyncRequest
-				notify = self.reconnectMonitor.NotifyChannel()
+				notify = followUpNotify
+				if taken := self.settings.testingAfterSyncRequestTaken; taken != nil {
+					taken(syncRequest)
+				}
 			}
 			// a new connection, whose pushes of the provider state start after
 			// the reverse sync below; the previous connection's reverse rpc is
