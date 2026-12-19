@@ -7,14 +7,21 @@ package sdk
 // tables, and the traffic windows, on the iOS packet tunnel's 32/32 policy.
 //
 // The budget charges only the bytes an owner holds on purpose (the dns,
-// transfer root, dial and carrier ledgers). These tests measure what an
-// operation really costs beside that: the bytes it allocates, the heap and
-// goroutine stacks it holds while in flight, and the goroutines it starts.
-// Each compares the cost with what the ledgers charge for it. Most operations
-// are charged nothing today, so most tests fail on main and are committed
-// skipped (scratchDeviceSkipUnbounded) with the measured numbers in the skip
-// message; setting URNETWORK_TEST_SCRATCH_DEVICE_UNBOUNDED runs them, which is
-// how a fix that charges them is checked.
+// transfer root, dial and carrier ledgers, the blocker's update, the rpc queues
+// and the traffic windows). These tests measure what an operation really costs
+// beside that: the bytes it allocates, the heap and goroutine stacks it holds
+// while in flight, and the goroutines it starts.
+//
+// What these operations allocate is gone when they return, a few KiB at most at
+// a time and no more than one at a time each, and the device's runtime reserve
+// (DeviceLocalSettings.RuntimeReserveByteCount, 14 MiB on iOS) is what covers
+// the garbage the collector has yet to take. So no ledger refuses them, and each
+// is held to a ceiling instead: what it was measured to cost, so that it cannot
+// grow unnoticed (judgeScratchDeviceCeiling). An operation that now costs less
+// should have its ceiling lowered to the new measure. A ceiling of 0 was the
+// bound of these tests until 2026-12-19, as the operations are charged nothing;
+// an operation that hands out a new object, logs a line or reads a file cannot
+// meet it, so thirteen of them were committed skipped and watched nothing.
 //
 // Every measuring test runs in a fresh process of the test binary
 // (scratchDeviceInFreshProcess), as connect's allocationsInFreshProcess and
@@ -46,20 +53,32 @@ import (
 	"github.com/urnetwork/connect"
 )
 
-// Set to run the tests committed skipped as unbounded on main.
-const scratchDeviceUnboundedEnv = "URNETWORK_TEST_SCRATCH_DEVICE_UNBOUNDED"
-
 // The test a fresh child process runs.
 const scratchDeviceFreshProcessEnv = "URNETWORK_TEST_SCRATCH_DEVICE_FRESH"
 
-// Skips a test whose operation is unbounded on main, with what it measured
-// there, unless scratchDeviceUnboundedEnv is set.
-func scratchDeviceSkipUnbounded(t *testing.T, measured string) {
+// Fails when what costs more than its ceiling. measuredByteCount is the most it
+// cost in ten runs when the ceiling was set, and the ceiling a tenth above it,
+// for what varies between runs: in ten more runs a file read and a sync varied
+// by a few bytes past the most of the first ten, a session's goroutines and
+// buffers by up to a third within them. Nothing is nothing: an operation
+// measured at 0 may allocate nothing.
+func judgeScratchDeviceCeiling(t *testing.T, what string, byteCount float64, measuredByteCount float64) {
 	t.Helper()
-	if os.Getenv(scratchDeviceUnboundedEnv) != "" {
-		return
+	if ceilingByteCount := measuredByteCount * 1.1; ceilingByteCount < byteCount {
+		t.Errorf("%s costs %.0f bytes, over its ceiling of %.0f (measured at %.0f)", what, byteCount, ceilingByteCount, measuredByteCount)
 	}
-	t.Skip("UNBOUNDED on main: " + measured)
+}
+
+// Skips a ceiling test under -race. The race detector's instrumentation
+// allocates beside the operation (a log line costs 359 bytes rather than 264)
+// and slows it several times over, so what it measures there is not what the
+// operation costs in the tunnel, which is built without it. The ceilings are
+// judged in the unit tests without -race.
+func scratchDeviceSkipCeilingUnderRace(t *testing.T) {
+	t.Helper()
+	if raceEnabled {
+		t.Skip("under -race the instrumentation allocates beside the operation; the ceiling is judged without -race")
+	}
 }
 
 // A glog line: severity, date, time, thread and file.
