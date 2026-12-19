@@ -67,6 +67,8 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarSupport",
 	// A support message built a piece at a time, its files named by their place in the app's storage (AN-39).
 	"SidecarSupportMessage",
+	// Threads() opens the current member’s review and its approval previews (§36.11).
+	"SidecarThreads",
 	// Burner's view controllers (UI-HANDOFF.md section 5.4): the book and the inbox.
 	"SidecarMailBook",
 	"SidecarMailInbox",

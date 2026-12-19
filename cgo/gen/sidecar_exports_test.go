@@ -57,6 +57,7 @@ var sidecarHandleTypes = []string{
 	"SidecarConnectedApps",
 	// the person's programs (DESIGN-COMPUTE §29.6; PROG-M13-06)
 	"SidecarPrograms",
+	"SidecarThreads",
 	// Storage() (§18.5; owner decision 816)
 	"SidecarStorage",
 	"SidecarMigrations",
@@ -458,7 +459,7 @@ func TestSidecarInterfacesCrossAsFunctionPointers(t *testing.T) {
 		"SidecarBytesCallback", "SidecarHistoryCallback", "SidecarDropPreviewCallback", "SidecarDropsCallback",
 		// DESIGN-COMPUTE §15.3's listeners: a Harness's events, a terminal session's and the support conversation's
 		"SidecarHarnessListener", "SidecarHarnessWorkListener", "SidecarSshListener", "SidecarSupportListener",
-		"SidecarConnectedAppsListener", "SidecarRemoteHarnessesListener", "SidecarProgramsListener",
+		"SidecarConnectedAppsListener", "SidecarRemoteHarnessesListener", "SidecarProgramsListener", "SidecarThreadsListener",
 		"SidecarPlansListener", "SidecarPlanMachineListener",
 		// the calendar settings' link changes (AN-7)
 		"SidecarCalendarListener",
