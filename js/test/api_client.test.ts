@@ -149,6 +149,44 @@ test("retry: false disables the GET retry", async () => {
   assert.equal(calls.length, 1);
 });
 
+test("monthly reserves preserve the filter, an explicit off, an unfunded month and a refusal", async () => {
+  const enclave_id = "be27f5a2-a204-4ec7-bc9d-2a7dea598332";
+  const month = {
+    reserve_id: "63b526c7-189a-4d3f-b936-1013b5a1a88b",
+    enclave_id, period_start_ms: 1700000000000, period_end_ms: 1702592000000,
+    amount_nano_usd: 1000, drawn_nano_usd: 400, returned_nano_usd: 0, left_nano_usd: 600,
+    source: "person", renew: true, open: true,
+  };
+  const ended = { reserve: null, returned_nano_usd: 600, unfunded: false, need_nano_usd: 0, available_nano_usd: 0 };
+  const unfunded = { reserve: null, returned_nano_usd: 0, unfunded: true, need_nano_usd: 1000, available_nano_usd: 600 };
+  const { calls, fetchImpl } = recorder([
+    json(200, { reserves: [] }), json(200, { reserves: [month] }),
+    json(200, ended), json(200, unfunded), json(403, { code: "role_required" }),
+  ]);
+  const client = createURNetworkApiClient({ baseURL: "https://api.example", token: "device", fetch: fetchImpl });
+  assert.deepEqual(await client.computeReserve(), { reserves: [] });
+  assert.deepEqual(await client.computeReserve({ enclave_id }), { reserves: [month] });
+  assert.deepEqual(await client.computeSetReserve({ enclave_id, on: false }), ended);
+  assert.deepEqual(await client.computeSetReserve({ enclave_id, on: true }), unfunded);
+  await assert.rejects(client.computeSetReserve({ enclave_id, on: true }), (error: unknown) => {
+    assert.ok(error instanceof URNetworkApiError);
+    assert.equal(error.status, 403);
+    assert.deepEqual(error.body, { code: "role_required" });
+    return true;
+  });
+  const endpoint = "https://api.example/compute/reserve";
+  assert.deepEqual(calls.map(c => c.method), ["GET", "GET", "POST", "POST", "POST"]);
+  assert.deepEqual(calls.map(c => c.url), [endpoint, endpoint + "?enclave_id=" + enclave_id, endpoint, endpoint, endpoint]);
+  assert.deepEqual(calls.slice(2).map(c => JSON.parse(String(c.body))), [
+    { enclave_id, on: false }, { enclave_id, on: true }, { enclave_id, on: true },
+  ]);
+  for (const call of calls) {
+    assert.equal(call.headers.authorization, "Bearer device");
+    assert.equal(call.headers["idempotency-key"], undefined);
+    assert.equal(call.headers["payment-signature"], undefined);
+  }
+});
+
 test("a non-2xx maps to URNetworkApiError with the server's message and body", async () => {
   const { fetchImpl } = recorder([json(400, { error: { message: "bad name" } }, { statusText: "Bad Request" })]);
   const client = createURNetworkApiClient({ fetch: fetchImpl });
