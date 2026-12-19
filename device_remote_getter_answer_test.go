@@ -168,7 +168,10 @@ func newGatedDeviceRemote(t *testing.T) (*DeviceLocal, *DeviceRemote, *deviceRpc
 	t.Cleanup(deviceRemote.Close)
 	// the gate opens before the remote closes, so nothing it held outlives the test
 	t.Cleanup(gate.open)
-	deviceRemote.Sync()
+	// The remote dials as it is made, so no Sync: one that lands after the run
+	// loop took its first sync request replaces that session as soon as it is
+	// up, and the session the test then holds is the next one, whose sync the
+	// gate holds and which carries the test's first calls instead of their rpcs
 	if !deviceRemote.waitForSync(10 * time.Second) {
 		t.Fatal("the remote did not sync with the device process")
 	}
