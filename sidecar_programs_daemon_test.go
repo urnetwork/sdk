@@ -236,10 +236,13 @@ func TestProgramsControlPicker(t *testing.T) {
 	daemon := newTestComputeDaemon(map[string]any{sidecarControlMethodProgramPick: map[string]bool{}})
 	remote := newSidecarPrograms(&sidecarComputeArgs{ctx: t.Context(), remote: daemon})
 	program, version := sidecar.NewId(), sidecar.NewId()
+	if err := remote.SetPick(program.String(), version.String(), "files", "worker+review:expert", true); err == nil {
+		t.Fatal("a removed program role was sent to the host")
+	}
 	if err := remote.SetPick(program.String(), "", "files", "worker", false); err == nil {
 		t.Fatal("accepted an absent version")
 	}
-	if err := remote.SetPick(program.String(), version.String(), "files", "worker+review:expert", true); err != nil {
+	if err := remote.SetPick(program.String(), version.String(), "files", "worker+mentor:expert", true); err != nil {
 		t.Fatal(err)
 	}
 	calls := daemon.taken()
@@ -250,7 +253,7 @@ func TestProgramsControlPicker(t *testing.T) {
 	decoder := json.NewDecoder(bytes.NewReader(calls[0].params))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(params); err != nil || params.Program != program.String() || params.Network != "the paired network" || !params.Acknowledged ||
-		params.Pick == nil || params.Pick.Version != version || params.Pick.Task != "files" || params.Pick.Id != "worker+review:expert" {
+		params.Pick == nil || params.Pick.Version != version || params.Pick.Task != "files" || params.Pick.Id != "worker+mentor:expert" {
 		t.Fatalf("program choice %+v: %v", params, err)
 	}
 }
@@ -296,6 +299,8 @@ func (self *testProgramAttemptHost) call(ctx context.Context, method string, par
 				delete(pick, "single_attempt")
 			case "invalid":
 				pick["single_attempt"] = "false"
+			case "old role":
+				pick["id"] = "worker+review:expert"
 			case "missing task":
 				delete(pick, "task")
 			case "stale":
@@ -310,7 +315,7 @@ func (self *testProgramAttemptHost) call(ctx context.Context, method string, par
 			case "old value":
 				pick["single_attempt"] = !self.target
 			case "pair":
-				pick["id"] = "worker+review:expert"
+				pick["id"] = "worker+mentor:expert"
 			case "renamed":
 				row.Name = "Changed"
 			case "favorite":
@@ -351,7 +356,7 @@ func (self *testProgramAttemptHost) call(ctx context.Context, method string, par
 // False is a real choice. A missing setting or stale pairing prevents the write.
 func TestProgramsControlSingleAttempt(t *testing.T) {
 	for _, single := range []bool{false, true} {
-		for _, failure := range []string{"", "absent", "invalid", "missing task", "stale", "switched", "lost", "missing proof", "reply switch", "concurrent", "old value", "pair", "renamed", "trust", "favorite", "readback switch"} {
+		for _, failure := range []string{"", "absent", "invalid", "old role", "missing task", "stale", "switched", "lost", "missing proof", "reply switch", "concurrent", "old value", "pair", "renamed", "trust", "favorite", "readback switch"} {
 			host := &testProgramAttemptHost{testComputeDaemon: newTestComputeDaemon(nil), device: NewId(), program: sidecar.NewId(), before: sidecar.NewId(), after: sidecar.NewId(), target: single, failure: failure}
 			remote := newSidecarPrograms(&sidecarComputeArgs{ctx: t.Context(), remote: host})
 			if err := remote.SetSingleAttempt(host.program.String(), host.before.String(), single, false); err == nil || host.reads != 0 {
@@ -362,7 +367,7 @@ func TestProgramsControlSingleAttempt(t *testing.T) {
 				t.Fatalf("single %t, failure %q, writes %d, error %v", single, failure, host.writes, err)
 			}
 			switch failure {
-			case "absent", "invalid", "missing task", "stale", "switched":
+			case "absent", "invalid", "old role", "missing task", "stale", "switched":
 				if host.writes != 0 || host.reads != 1 {
 					t.Fatalf("%s reached the writer", failure)
 				}

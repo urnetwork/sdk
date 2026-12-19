@@ -88,6 +88,9 @@ func sidecarProgramRemoteAttempt(ctx context.Context, remote sidecarBackend, id,
 			page.Pick == nil || page.Pick.Id == "" || page.Pick.Task == nil || page.Pick.SingleAttempt == nil {
 			return nil, sidecar.ErrProgramInvalid
 		}
+		if _, ok := sidecar.ParsePickerCombination(page.Pick.Id); !ok {
+			return nil, sidecar.ErrProgramInvalid
+		}
 		return page, nil
 	}
 	before, err := show()

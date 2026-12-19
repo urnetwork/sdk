@@ -34,7 +34,10 @@ func TestModelsPicker(t *testing.T) {
 	if _, err := models.Picker("guess", false); err == nil {
 		t.Fatal("unknown task accepted")
 	}
-	if err := models.SetPick("chat", "a+review:b", true); err == nil {
+	if err := models.SetPick("files", "a+review:b", true); err == nil {
+		t.Fatal("a removed role was sent to the host")
+	}
+	if err := models.SetPick("chat", "a+mentor:b", true); err == nil {
 		t.Fatal("chat pair accepted")
 	}
 	if err := models.ResetPicks("", false); !errors.Is(err, sidecar.ErrHarnessPersonOnly) {

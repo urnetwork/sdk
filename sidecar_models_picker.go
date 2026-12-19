@@ -117,7 +117,10 @@ func (self *SidecarModels) ResetPicks(reviewedJson string, confirmed bool) error
 		changes[string(task)] = ""
 		if len(view.Recommendations) > 0 {
 			row := view.Entry(view.Recommendations[0])
-			if row == nil || row.Disabled != "" || !row.Tag.Recommended {
+			if row == nil || row.Disabled != "" || !row.Tag.Recommended || row.WholeTask {
+				return errSidecarModelsRequest
+			}
+			if pair, ok := sidecar.ParsePickerCombination(row.Id); !ok || pair.Mentor != "" && task == sidecar.PickerChat {
 				return errSidecarModelsRequest
 			}
 			changes[string(task)] = row.Id

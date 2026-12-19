@@ -392,6 +392,10 @@ func (self *SidecarPrograms) SetPick(programId string, version string, task stri
 		if err != nil {
 			return err
 		}
+		pair, ok := sidecar.ParsePickerCombination(combination)
+		if !ok || sidecar.PickerTask(task).Label() == "" || pair.Mentor != "" && task == string(sidecar.PickerChat) {
+			return errSidecarProgramsRequest
+		}
 		pick := &sidecar.ProgramPick{Version: entry, Task: task, Id: combination}
 		if remote != nil {
 			params := &sidecarControlProgramPickParams{Network: sidecarSupportNetwork(remote), Program: id.String(), Pick: pick, Acknowledged: acknowledged}
