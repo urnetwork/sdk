@@ -1004,6 +1004,8 @@ module URnetwork
       attach_function :urnet_device_set_provide_network_mode, [:uint64, :string], :void, blocking: true
       attach_function :urnet_device_set_provide_paused, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_device_set_provide_share_limits, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_device_set_provide_share_max_bytes_per_second, [:uint64, :int64], :void, blocking: true
+      attach_function :urnet_device_set_provide_share_monthly_byte_count, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_device_set_provider_transport_settings, [:uint64, :string], :void, blocking: true
       attach_function :urnet_device_set_route_local, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_device_set_transport_settings, [:uint64, :string], :void, blocking: true
