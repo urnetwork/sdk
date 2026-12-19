@@ -472,7 +472,7 @@ func TestSidecarHarnessPromptEmitsJsonEvents(t *testing.T) {
 	listener := newSidecarHarnessTestListener()
 	sub := world.view.AddListener(listener)
 	defer sub.Close()
-	agentId, err := world.view.NewAgent(`{"name":"helper","model":"` + sidecarHarnessTestModel + `"}`)
+	agentId, err := world.view.NewAgent(`{"name":"helper","task":"files","model":"` + sidecarHarnessTestModel + `"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -497,7 +497,7 @@ func TestSidecarHarnessPromptEmitsJsonEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := json.Unmarshal([]byte(answer), &state); err != nil || len(state) != 1 || state[0].Agent != agentId || state[0].Name != "helper" ||
-		state[0].Model != sidecarHarnessTestModel || state[0].Strength != sidecar.HarnessStrengthStrong || state[0].Tainted {
+		state[0].Task != "files" || state[0].Model != sidecarHarnessTestModel || state[0].Strength != sidecar.HarnessStrengthStrong || state[0].Tainted {
 		t.Fatalf("the agents: %s", answer)
 	}
 }
@@ -709,11 +709,11 @@ func TestSidecarHarnessEventsBatched(t *testing.T) {
 func TestSidecarHarnessRemoteMeasurements(t *testing.T) {
 	settings := &sidecar.HarnessModelSettings{MeasuredOn: "2026-12-14", TypedTools: sidecar.HarnessSwitchOff, QuestionCap: 2}
 	view := &SidecarHarness{remoteAgents: map[string]*sidecarControlHarnessAgentReply{
-		"agent": {Agent: "agent", Name: "helper", Model: sidecarHarnessTestModel, Strength: sidecar.HarnessStrengthWeak, HarnessSettings: settings},
+		"agent": {Agent: "agent", Name: "helper", Task: "research", Model: sidecarHarnessTestModel, Strength: sidecar.HarnessStrengthWeak, HarnessSettings: settings},
 	}}
 	encoded, err := view.Agents()
 	var state []sidecarHarnessAgentState
-	if err != nil || json.Unmarshal([]byte(encoded), &state) != nil || len(state) != 1 || state[0].HarnessSettings == nil || *state[0].HarnessSettings != *settings {
+	if err != nil || json.Unmarshal([]byte(encoded), &state) != nil || len(state) != 1 || state[0].Task != "research" || state[0].HarnessSettings == nil || *state[0].HarnessSettings != *settings {
 		t.Fatalf("remote settings %s %v", encoded, err)
 	}
 }

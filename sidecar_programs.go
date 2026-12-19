@@ -147,13 +147,15 @@ func newSidecarPrograms(args *sidecarComputeArgs) *SidecarPrograms {
 // The daemon's program methods, as program_daemon.go names them; TestProgramsControlWireMatchesTheDaemon holds them to
 // that source on the legs that build it.
 const (
-	sidecarControlMethodProgramList     = "program.list"
-	sidecarControlMethodProgramShow     = "program.show"
-	sidecarControlMethodProgramFavorite = "program.favorite"
-	sidecarControlMethodProgramStop     = "program.stop"
-	sidecarControlMethodProgramRun      = "program.run"
-	sidecarControlMethodProgramStatus   = "program.status"
-	sidecarControlMethodProgramItems    = "program.items"
+	sidecarControlMethodProgramList          = "program.list"
+	sidecarControlMethodProgramShow          = "program.show"
+	sidecarControlMethodProgramFavorite      = "program.favorite"
+	sidecarControlMethodProgramPick          = "program.pick"
+	sidecarControlMethodProgramSingleAttempt = "program.single_attempt"
+	sidecarControlMethodProgramStop          = "program.stop"
+	sidecarControlMethodProgramRun           = "program.run"
+	sidecarControlMethodProgramStatus        = "program.status"
+	sidecarControlMethodProgramItems         = "program.items"
 )
 
 var (
@@ -175,6 +177,13 @@ type sidecarControlProgramListParams struct {
 type sidecarControlProgramParams struct {
 	Network string `json:"network,omitempty"`
 	Program string `json:"program"`
+}
+
+type sidecarControlProgramPickParams struct {
+	Network      string               `json:"network,omitempty"`
+	Program      string               `json:"program"`
+	Pick         *sidecar.ProgramPick `json:"pick"`
+	Acknowledged bool                 `json:"acknowledged,omitempty"`
 }
 
 type sidecarControlProgramFavoriteParams struct {
@@ -392,6 +401,36 @@ func (self *SidecarPrograms) Stop(programId string) error {
 		}
 		_, err = list.Stop(self.ctx(), id, true)
 		return err
+	})
+}
+
+// Apply one explicit picker action to the entry agent on the program page's
+// version. Member task defaults and already open runs are unaffected.
+func (self *SidecarPrograms) SetPick(programId string, version string, task string, combination string, acknowledged bool) error {
+	return traceWithError(func() error {
+		id, err := sidecarProgramsId(programId)
+		if err != nil {
+			return err
+		}
+		entry, err := sidecarProgramsId(version)
+		if err != nil {
+			return err
+		}
+		list, remote, err := self.backend()
+		if err != nil {
+			return err
+		}
+		pair, ok := sidecar.ParsePickerCombination(combination)
+		if !ok || sidecar.PickerTask(task).Label() == "" || pair.Mentor != "" && task == string(sidecar.PickerChat) {
+			return errSidecarProgramsRequest
+		}
+		pick := &sidecar.ProgramPick{Version: entry, Task: task, Id: combination}
+		if remote != nil {
+			params := &sidecarControlProgramPickParams{Network: sidecarSupportNetwork(remote), Program: id.String(), Pick: pick, Acknowledged: acknowledged}
+			var reply json.RawMessage
+			return remote.call(self.ctx(), sidecarControlMethodProgramPick, params, true, &reply)
+		}
+		return list.SetPick(self.ctx(), id, pick, acknowledged, true)
 	})
 }
 

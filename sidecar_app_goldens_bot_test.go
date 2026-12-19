@@ -565,6 +565,7 @@ func appBotGoldens() []*appBotGolden {
 		{file: "testdata/app/team/state-no-credential.json", call: `Sidecar.Team().State()`},
 		{file: "testdata/app/team/invite-refused-credential.json", call: `Sidecar.Team().Invite({"email":"priya@team-test.example"})`},
 		{file: "testdata/app/models/catalog.json", call: `Sidecar.Models().Catalog()`},
+		{file: "testdata/app/models/picker.json", call: `Sidecar.Models().Picker("files", true)`},
 		{file: "testdata/app/models/recommended.json", call: `Sidecar.Models().Recommended()`},
 		{file: "testdata/app/models/recommended-none-fits.json", call: `Sidecar.Models().Recommended()`},
 		{file: "testdata/app/models/settings.json", call: `Sidecar.Models().Settings()`},
@@ -676,8 +677,20 @@ func TestAppModelsGoldens(t *testing.T) {
 		Harness: map[string]map[string]string{"pi": {"fast": "local-gemma-4-e2b-off", "smart": "chutes-qwen3.8-27b-tee-high"}},
 		Agents:  map[string]string{"planner": "chutes-qwen3.8-27b-tee-high"},
 	}
+	forFiles := testModelsListing()
+	for i, member := range forFiles.Entries {
+		member.HarnessStrength = listing.Entries[i].HarnessStrength
+		member.Measured = listing.Entries[i].Measured
+		member.MeasuredOn = listing.Entries[i].MeasuredOn
+	}
+	forFiles.Entries[1].Unavailable = "Unavailable under the current team policy"
+	var err error
+	forFiles.Picker, err = sidecar.BuildInferPicker(forFiles, nil, "files", true, forFiles.Recommended)
+	if err != nil {
+		t.Fatal(err)
+	}
 	daemon := newTestModelsDaemon(map[string][]any{
-		sidecarControlMethodModelsList:     {listing, listing, none},
+		sidecarControlMethodModelsList:     {listing, listing, none, forFiles},
 		sidecarControlMethodModelsSettings: {settings},
 	})
 	models := testModelsRemote(t, daemon)
@@ -706,6 +719,11 @@ func TestAppModelsGoldens(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkAppGolden(t, "Models settings", appBotGoldenFile(t, "settings.json"), settingsJson)
+	picked, err := models.Picker("files", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkAppGolden(t, "Models picker", appBotGoldenFile(t, "picker.json"), picked)
 
 	if answer, err := newSidecarModels(&sidecarComputeArgs{}).Catalog(); answer != "" || !errors.Is(err, errSidecarModelsNoCore) {
 		t.Fatalf("a Sidecar with no core answered %q and %v", answer, err)

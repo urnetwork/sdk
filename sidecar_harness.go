@@ -247,6 +247,7 @@ func (self *SidecarHarness) agent(agentId string) (sidecar.HarnessAgent, error) 
 
 // NewAgent's spec.
 type sidecarHarnessAgentSpec struct {
+	Task                    string               `json:"task,omitempty"`
 	Hedge                   sidecar.HarnessHedge `json:"hedge,omitempty"`
 	SingleAttempt           bool                 `json:"single_attempt,omitempty"`
 	PlanFirst               bool                 `json:"plan_first,omitempty"`
@@ -283,7 +284,7 @@ func (self *SidecarHarness) NewAgent(specJson string) (string, error) {
 			publication := self.beginRemoteAgentPublication()
 			defer self.endRemoteAgentPublication(publication)
 			reply := &sidecarControlHarnessAgentReply{}
-			params := &sidecarControlHarnessAgentParams{Hedge: spec.Hedge, Network: self.network(), Name: spec.Name, Model: spec.Model, SingleAttempt: spec.SingleAttempt, PlanFirst: spec.PlanFirst, Mentor: spec.Mentor, MentorLabelAcknowledged: spec.MentorLabelAcknowledged, Fallback: spec.Fallback}
+			params := &sidecarControlHarnessAgentParams{Task: spec.Task, Hedge: spec.Hedge, Network: self.network(), Name: spec.Name, Model: spec.Model, SingleAttempt: spec.SingleAttempt, PlanFirst: spec.PlanFirst, Mentor: spec.Mentor, MentorLabelAcknowledged: spec.MentorLabelAcknowledged, Fallback: spec.Fallback}
 			if err := self.remote().call(self.ctx(), sidecarControlMethodHarnessAgent, params, true, reply); err != nil {
 				return "", err
 			}
@@ -292,7 +293,7 @@ func (self *SidecarHarness) NewAgent(specJson string) (string, error) {
 			}
 			return reply.Agent, nil
 		}
-		agentSpec := &sidecar.HarnessAgentSpec{Hedge: spec.Hedge, Name: spec.Name, Model: spec.Model, SingleAttempt: spec.SingleAttempt, PlanFirst: spec.PlanFirst, Mentor: spec.Mentor, MentorLabelAcknowledged: spec.MentorLabelAcknowledged, Fallback: spec.Fallback, Tools: spec.Tools, Instructions: spec.Instructions}
+		agentSpec := &sidecar.HarnessAgentSpec{Task: spec.Task, Hedge: spec.Hedge, Name: spec.Name, Model: spec.Model, SingleAttempt: spec.SingleAttempt, PlanFirst: spec.PlanFirst, Mentor: spec.Mentor, MentorLabelAcknowledged: spec.MentorLabelAcknowledged, Fallback: spec.Fallback, Tools: spec.Tools, Instructions: spec.Instructions}
 		if spec.Budget != nil {
 			agentSpec.Budget = &sidecar.HarnessBudget{Id: sidecar.NewId(), DayNanoUsd: sidecarHarnessNanoUsd(spec.Budget.Day),
 				MonthNanoUsd: sidecarHarnessNanoUsd(spec.Budget.Month), RunNanoUsd: sidecarHarnessNanoUsd(spec.Budget.Run)}
@@ -444,6 +445,7 @@ func (self *SidecarHarness) Close(agentId string) error {
 // One agent as Agents names it: what the bot tab's pills, feed and agent card show of it.
 type sidecarHarnessAgentState struct {
 	RunActivity     *sidecar.HarnessRunActivity   `json:"run_activity,omitempty"`
+	Task            string                        `json:"task,omitempty"`
 	HarnessSettings *sidecar.HarnessModelSettings `json:"harness_settings,omitempty"`
 	Agent           string                        `json:"agent"`
 	Name            string                        `json:"name"`
@@ -467,7 +469,7 @@ func (self *SidecarHarness) Agents() (string, error) {
 				self.stateLock.Lock()
 				defer self.stateLock.Unlock()
 				for _, reply := range self.remoteAgents {
-					states = append(states, &sidecarHarnessAgentState{Agent: reply.Agent, Name: reply.Name, Model: reply.Model, Strength: reply.Strength, HarnessSettings: reply.HarnessSettings,
+					states = append(states, &sidecarHarnessAgentState{Agent: reply.Agent, Task: reply.Task, Name: reply.Name, Model: reply.Model, Strength: reply.Strength, HarnessSettings: reply.HarnessSettings,
 						Run: reply.Run, Running: reply.Running, RunActivity: reply.RunActivity})
 				}
 			}()
@@ -475,7 +477,7 @@ func (self *SidecarHarness) Agents() (string, error) {
 			for _, agent := range self.harness.Agents() {
 				tokens, window := sidecar.HarnessAgentContext(self.ctx(), agent)
 				activity, _ := self.harness.RunActivityState(agent.Id(), agent.Run().Id())
-				states = append(states, &sidecarHarnessAgentState{Agent: agent.Id().String(), Name: agent.Name(),
+				states = append(states, &sidecarHarnessAgentState{Agent: agent.Id().String(), Task: sidecar.HarnessAgentTask(agent), Name: agent.Name(),
 					Model: sidecar.HarnessAgentModel(agent), Strength: sidecar.HarnessAgentStrength(agent), HarnessSettings: sidecar.HarnessAgentSettings(agent), Run: agent.Run().Id().String(), Running: agent.Running(),
 					Tainted: agent.Run().Tainted(), ContextTokens: tokens, ContextWindow: window, RunActivity: activity})
 			}
@@ -1067,6 +1069,7 @@ func (self *SidecarHarness) pollRemote(agentId string) {
 
 // What harness.agent takes, as harness_daemon.go names it.
 type sidecarControlHarnessAgentParams struct {
+	Task                    string               `json:"task,omitempty"`
 	Hedge                   sidecar.HarnessHedge `json:"hedge,omitempty"`
 	SingleAttempt           bool                 `json:"single_attempt,omitempty"`
 	PlanFirst               bool                 `json:"plan_first,omitempty"`
@@ -1082,6 +1085,7 @@ type sidecarControlHarnessAgentParams struct {
 // What harness.agent answers.
 type sidecarControlHarnessAgentReply struct {
 	RunActivity     *sidecar.HarnessRunActivity   `json:"run_activity,omitempty"`
+	Task            string                        `json:"task,omitempty"`
 	HarnessSettings *sidecar.HarnessModelSettings `json:"harness_settings,omitempty"`
 	Agent           string                        `json:"agent"`
 	Name            string                        `json:"name"`

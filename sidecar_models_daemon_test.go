@@ -53,6 +53,11 @@ func TestModelsControlWireMatchesTheDaemon(t *testing.T) {
 	}
 	list := &sidecar.DaemonModelsListParams{}
 	strict("list", &sidecarControlModelsParams{Network: "n"}, list)
+	picker := &sidecar.DaemonModelsListParams{}
+	strict("picker", &sidecarControlPickerParams{Network: "n", InferModelsFilter: sidecar.InferModelsFilter{Task: "files", All: true}}, picker)
+	if picker.Network != "n" || picker.Task != "files" || !picker.All {
+		t.Errorf("the daemon lost picker filters %+v", picker)
+	}
 	pull := &sidecar.DaemonModelsPullParams{}
 	strict("pull", &sidecarControlModelsNameParams{Network: "n", Name: "local-gemma-4-e2b-off"}, pull)
 	remove := &sidecar.DaemonModelsRemoveParams{}
