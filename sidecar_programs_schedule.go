@@ -40,14 +40,17 @@ func (self *SidecarPrograms) ReviewSchedule(programId string, scheduleJson strin
 			return "", err
 		}
 		if remote != nil {
+			if draft.CheapestBy {
+				return "", errSidecarProgramsRequest
+			}
 			var result json.RawMessage
 			params := &sidecar.DaemonProgramScheduleReviewParams{Network: sidecarSupportNetwork(remote), Program: id.String(), Schedule: draft}
 			if err := remote.call(self.ctx(), sidecar.DaemonMethodProgramScheduleReview, params, true, &result); err != nil {
 				return "", err
 			}
-			return string(result), nil
+			return sidecarProgramsPairedResult(result)
 		}
-		return sidecarProgramsJson(schedules.Review(self.ctx(), id, draft))
+		return schedules.ReviewForDeviceJSON(self.ctx(), id, draft)
 	})
 }
 

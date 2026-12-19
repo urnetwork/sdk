@@ -1999,8 +1999,10 @@ EXPORTS
 	urnet_sidecar_cloud_setup_clouds
 	urnet_sidecar_cloud_setup_create
 	urnet_sidecar_cloud_setup_delete
+	urnet_sidecar_cloud_setup_enclave_offers
 	urnet_sidecar_cloud_setup_plan
 	urnet_sidecar_cloud_setup_projects
+	urnet_sidecar_cloud_setup_regions
 	urnet_sidecar_cloud_setup_resize
 	urnet_sidecar_cloud_setup_resource
 	urnet_sidecar_cloud_setup_resume
@@ -2082,6 +2084,7 @@ EXPORTS
 	urnet_sidecar_enclaves_keeper_plan
 	urnet_sidecar_enclaves_launch_plan
 	urnet_sidecar_enclaves_list
+	urnet_sidecar_enclaves_machines
 	urnet_sidecar_enclaves_mailbox_plan
 	urnet_sidecar_enclaves_release
 	urnet_sidecar_enclaves_start
@@ -2141,6 +2144,7 @@ EXPORTS
 	urnet_sidecar_harness_follow_up
 	urnet_sidecar_harness_harnesses
 	urnet_sidecar_harness_instructions
+	urnet_sidecar_harness_join
 	urnet_sidecar_harness_launch
 	urnet_sidecar_harness_manage
 	urnet_sidecar_harness_memory
@@ -2166,6 +2170,9 @@ EXPORTS
 	urnet_sidecar_harness_respond_question
 	urnet_sidecar_harness_respond_ui
 	urnet_sidecar_harness_review_first_pass
+	urnet_sidecar_harness_reviewer_preview
+	urnet_sidecar_harness_reviewer_template_preview
+	urnet_sidecar_harness_reviewers
 	urnet_sidecar_harness_run_card
 	urnet_sidecar_harness_runs
 	urnet_sidecar_harness_runs_add_listener
@@ -2183,6 +2190,7 @@ EXPORTS
 	urnet_sidecar_harness_set_mentor
 	urnet_sidecar_harness_set_model
 	urnet_sidecar_harness_set_parallel_defaults
+	urnet_sidecar_harness_set_reviewer
 	urnet_sidecar_harness_steer
 	urnet_sidecar_harness_unmanage
 	urnet_sidecar_harness_watch
@@ -2520,6 +2528,7 @@ EXPORTS
 	urnet_sidecar_threads_add_listener
 	urnet_sidecar_threads_drop
 	urnet_sidecar_threads_finish
+	urnet_sidecar_threads_folder_coverage
 	urnet_sidecar_threads_folders
 	urnet_sidecar_threads_list
 	urnet_sidecar_threads_policies

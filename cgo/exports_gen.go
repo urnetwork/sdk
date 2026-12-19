@@ -33191,6 +33191,27 @@ func urnet_sidecar_cloud_setup_delete(self C.uint64_t, resourceId *C.char, withS
 	self_.Delete(goId(resourceId, "urnet_sidecar_cloud_setup_delete"), bool(withStore), callback_)
 }
 
+//export urnet_sidecar_cloud_setup_enclave_offers
+func urnet_sidecar_cloud_setup_enclave_offers(self C.uint64_t, spec *C.char, callback_result C.urnet_sidecar_bytes_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_cloud_setup_enclave_offers")
+	self_, ok := resolveHandle[*sdk.SidecarCloudSetup](uint64(self), "urnet_sidecar_cloud_setup_enclave_offers")
+	if !ok {
+		return
+	}
+	var spec_ *sdk.SidecarCloudSpec
+	if spec != nil {
+		spec_ = &sdk.SidecarCloudSpec{}
+		if !goJson(spec, spec_, "urnet_sidecar_cloud_setup_enclave_offers") {
+			return
+		}
+	}
+	var callback_ sdk.SidecarBytesCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarBytesCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.EnclaveOffers(spec_, callback_)
+}
+
 //export urnet_sidecar_cloud_setup_plan
 func urnet_sidecar_cloud_setup_plan(self C.uint64_t, spec *C.char, callback_result C.urnet_sidecar_cloud_plan_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_sidecar_cloud_setup_plan")
@@ -33224,6 +33245,27 @@ func urnet_sidecar_cloud_setup_projects(self C.uint64_t, callback_result C.urnet
 		callback_ = &cAdapterSidecarBytesCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.Projects(callback_)
+}
+
+//export urnet_sidecar_cloud_setup_regions
+func urnet_sidecar_cloud_setup_regions(self C.uint64_t, spec *C.char, callback_result C.urnet_sidecar_bytes_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_cloud_setup_regions")
+	self_, ok := resolveHandle[*sdk.SidecarCloudSetup](uint64(self), "urnet_sidecar_cloud_setup_regions")
+	if !ok {
+		return
+	}
+	var spec_ *sdk.SidecarCloudSpec
+	if spec != nil {
+		spec_ = &sdk.SidecarCloudSpec{}
+		if !goJson(spec, spec_, "urnet_sidecar_cloud_setup_regions") {
+			return
+		}
+	}
+	var callback_ sdk.SidecarBytesCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarBytesCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.Regions(spec_, callback_)
 }
 
 //export urnet_sidecar_cloud_setup_resize
@@ -34313,6 +34355,21 @@ func urnet_sidecar_enclaves_list(self C.uint64_t, outError **C.char) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_enclaves_machines
+func urnet_sidecar_enclaves_machines(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_enclaves_machines")
+	self_, ok := resolveHandle[*sdk.SidecarEnclaves](uint64(self), "urnet_sidecar_enclaves_machines")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Machines()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_enclaves_mailbox_plan
 func urnet_sidecar_enclaves_mailbox_plan(self C.uint64_t, on C.bool, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_enclaves_mailbox_plan")
@@ -34921,6 +34978,21 @@ func urnet_sidecar_harness_instructions(self C.uint64_t, outError **C.char) *C.c
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_harness_join
+func urnet_sidecar_harness_join(self C.uint64_t, harness *C.char, sessionId *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_harness_join")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_join")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Join(goString(harness), goString(sessionId))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_harness_launch
 func urnet_sidecar_harness_launch(self C.uint64_t, harness *C.char, specJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_harness_launch")
@@ -35161,6 +35233,51 @@ func urnet_sidecar_harness_review_first_pass(self C.uint64_t, agentId *C.char, r
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_harness_reviewer_preview
+func urnet_sidecar_harness_reviewer_preview(self C.uint64_t, agent *C.char, program *C.char, model *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_harness_reviewer_preview")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_reviewer_preview")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.ReviewerPreview(goString(agent), goString(program), goString(model))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_harness_reviewer_template_preview
+func urnet_sidecar_harness_reviewer_template_preview(self C.uint64_t, model *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_harness_reviewer_template_preview")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_reviewer_template_preview")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.ReviewerTemplatePreview(goString(model))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_harness_reviewers
+func urnet_sidecar_harness_reviewers(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_harness_reviewers")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_reviewers")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Reviewers()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_harness_run_card
 func urnet_sidecar_harness_run_card(self C.uint64_t, agentId *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_harness_run_card")
@@ -35299,6 +35416,21 @@ func urnet_sidecar_harness_set_parallel_defaults(self C.uint64_t, vault *C.char,
 		return C.bool(false)
 	}
 	err := self_.SetParallelDefaults(goString(vault), goString(beforeJson), goString(nextJson), bool(confirmed))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_harness_set_reviewer
+func urnet_sidecar_harness_set_reviewer(self C.uint64_t, agent *C.char, program *C.char, model *C.char, quote *C.char, confirmed C.bool, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_harness_set_reviewer")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_set_reviewer")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.SetReviewer(goString(agent), goString(program), goString(model), goString(quote), bool(confirmed))
 	if err != nil {
 		setErrorOut(outError, err)
 		return C.bool(false)
@@ -39980,6 +40112,21 @@ func urnet_sidecar_threads_finish(self C.uint64_t, choiceJson *C.char, digest *C
 		return C.bool(false)
 	}
 	return C.bool(true)
+}
+
+//export urnet_sidecar_threads_folder_coverage
+func urnet_sidecar_threads_folder_coverage(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_threads_folder_coverage")
+	self_, ok := resolveHandle[*sdk.SidecarThreads](uint64(self), "urnet_sidecar_threads_folder_coverage")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.FolderCoverage()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
 }
 
 //export urnet_sidecar_threads_folders

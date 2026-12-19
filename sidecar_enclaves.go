@@ -121,6 +121,38 @@ func (self *SidecarEnclaves) List() (string, error) {
 	})
 }
 
+// The verified catalog on this network. A machine read starts neither
+// a quote nor a purchase. Missing rates are ineligible for comparison.
+func (self *SidecarEnclaves) Machines() (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		ctx, err := self.context()
+		if err != nil {
+			return "", err
+		}
+		var offers []*sidecar.EnclaveShape
+		if self.args.local != nil {
+			launcher, err := self.args.local.EnclaveLauncher()
+			if err != nil {
+				return "", err
+			}
+			offers, err = launcher.Machines(ctx)
+			if err != nil {
+				return "", err
+			}
+		} else {
+			params := &sidecarControlNetworkParams{Network: sidecarSupportNetwork(self.args.remote)}
+			if err := self.args.remote.call(ctx, "enclave.machines", params, false, &offers); err != nil {
+				return "", err
+			}
+		}
+		ordered, err := sidecar.EnclaveMachinesInOrder(offers)
+		if err != nil {
+			return "", err
+		}
+		return sidecarEnclaveJson(ordered)
+	})
+}
+
 // The current brokered room for network mail. Empty, unverified and
 // personal cloud offers do not authorize the app to select a default.
 func (self *SidecarEnclaves) IndexerShape() (string, error) {
@@ -162,6 +194,9 @@ func (self *SidecarEnclaves) LaunchPlan(specJson string) (string, error) {
 		request := &sidecarEnclaveLaunch{Network: sidecarSupportNetwork(self.args.remote)}
 		if err := sidecarEnclaveDecode(specJson, &request.Spec); err != nil {
 			return "", err
+		}
+		if (request.Spec.StartId == (sidecar.Id{})) != (request.Spec.Provider != "") {
+			return "", sidecar.ErrEnclaveLaunchChanged
 		}
 		if self.args.local != nil {
 			launcher, err := self.args.local.EnclaveLauncher()
@@ -212,7 +247,7 @@ func (self *SidecarEnclaves) launch(planJson string, start bool) (string, error)
 	review := request.Review
 	if request.Network != sidecarSupportNetwork(self.args.remote) || review == nil || review.EnclaveId == (sidecar.Id{}) || review.Name != request.Spec.Name ||
 		request.Spec.Provider != "" && request.Spec.Provider != review.Provider ||
-		start != (request.Spec.StartId != (sidecar.Id{})) || start && request.Spec.StartId != review.EnclaveId {
+		start == (request.Spec.Provider != "") || start != (request.Spec.StartId != (sidecar.Id{})) || start && request.Spec.StartId != review.EnclaveId {
 		return "", sidecar.ErrEnclaveLaunchChanged
 	}
 	result := &sidecarEnclaveLaunchResult{}

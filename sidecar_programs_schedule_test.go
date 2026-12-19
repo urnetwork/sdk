@@ -128,3 +128,45 @@ func TestProgramsScheduleDraftChecks(t *testing.T) {
 		t.Fatal("unschedule accepted an empty program")
 	}
 }
+
+// Check both paired paths through the selected backend. A paired request
+// cannot opt into waiting even if the daemon supports a later protocol.
+func TestProgramsScheduleDeviceFields(t *testing.T) {
+	id, runner := sidecar.NewId().String(), sidecar.NewId()
+	daemon := newTestingListenersDaemon(nil)
+	programs := newSidecarPrograms(&sidecarComputeArgs{ctx: t.Context(), remote: daemon})
+	raw, calls := "", 0
+	daemon.handle = func(ctx context.Context, name string, params json.RawMessage, confirmed bool) (any, error) {
+		calls++
+		return json.RawMessage(raw), nil
+	}
+	draft := testProgramsScheduleDraft(runner)
+	if result, err := programs.ReviewSchedule(id, `{"cheapest_by":true,`+draft[1:]); err == nil || result != "" || calls != 0 {
+		t.Fatal("positive choice reached a paired peer")
+	}
+	for _, bad := range []string{
+		`{"delivery_reviewer":null}`,
+		`{"delivery_reviewer":{"choice":"none"}}`,
+		`{"timing_offer":{"window_seconds":1800,"saving_nano_usd":12}}`,
+		`{"approval":{"schedule":{"cheapest_by":true}}}`,
+		`{"schedule":{"saved_by_waiting_nano_usd":1}}`,
+	} {
+		raw = bad
+		if result, err := programs.Show(id); err == nil || result != "" {
+			t.Fatal("paired program page", bad)
+		}
+		if result, err := programs.ReviewSchedule(id, draft); err == nil || result != "" {
+			t.Fatal("paired schedule review", bad)
+		}
+	}
+	if calls != 10 {
+		t.Fatal("paired fixture did not reach both readers", calls)
+	}
+	raw = `{"approval":{"agents":[{"name":"writer","reviewer":{"choice":"none"}}]}}`
+	if result, err := programs.ReviewSchedule(id, draft); err != nil || result != raw {
+		t.Fatal("ordinary reply changed", result, err)
+	}
+	if result, err := sidecarProgramsPairedResult(json.RawMessage(`{"schedule":{"saved_by_waiting_nano_usd":1},"schedule":{}}`)); err == nil || result != "" {
+		t.Fatal("ambiguous paired projection")
+	}
+}

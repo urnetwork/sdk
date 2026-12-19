@@ -318,9 +318,9 @@ func (self *SidecarPrograms) Show(programId string) (string, error) {
 			if err := remote.call(self.ctx(), sidecarControlMethodProgramShow, params, false, &result); err != nil {
 				return "", err
 			}
-			return string(result), nil
+			return sidecarProgramsPairedResult(result)
 		}
-		return sidecarProgramsJson(list.Show(self.ctx(), id))
+		return list.ShowForDeviceJSON(self.ctx(), id)
 	})
 }
 

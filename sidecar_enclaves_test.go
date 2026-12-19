@@ -59,6 +59,8 @@ func (self *testEnclaveBackend) call(ctx context.Context, method string, params 
 	}
 	var answer any
 	switch method {
+	case "enclave.machines":
+		answer = []*sidecar.EnclaveShape{{Provider: "test", ShapeId: "cpu-1", Label: "A1", RegionClaim: "Finland", HourNanoUsd: 6_000_000}}
 	case "enclave.indexer_shape":
 		answer = map[string]string{"indexer_shape": self.shape}
 	case "enclave.list":
@@ -131,7 +133,7 @@ func TestSidecarEnclavesJsonRoundTrips(t *testing.T) {
 	if err != nil || !strings.Contains(cards, "studio") {
 		t.Fatal(cards, err)
 	}
-	plan, err := controller.LaunchPlan(`{"name":"studio","role":"indexer","shape":"cpu-1"}`)
+	plan, err := controller.LaunchPlan(`{"name":"studio","role":"indexer","shape":"cpu-1","provider":"cathedral"}`)
 	if err != nil || !strings.Contains(plan, "4320000000") {
 		t.Fatal(plan, err)
 	}
@@ -258,5 +260,31 @@ func TestSidecarEnclavesGrantMailboxOverlappingPreviews(t *testing.T) {
 	}
 	if err := controller.GrantMailbox(true); err != nil || backend.changes != 1 {
 		t.Fatal(backend.changes, err)
+	}
+}
+
+// A paired catalog read has no confirmation or approval. Neither a
+// legacy preview nor a reconstructed create with no seller may launch.
+func TestSidecarEnclavesHolderChoice(t *testing.T) {
+	controller, backend := testEnclaveController(t)
+	text, err := controller.Machines()
+	if err != nil || !strings.Contains(text, `"hour_nano_usd":6000000`) || !strings.Contains(text, `"region_claim":"Finland"`) {
+		t.Fatal(text, err)
+	}
+	if _, err := controller.LaunchPlan(`{"name":"studio","role":"indexer","shape":"cpu-1"}`); !errors.Is(err, sidecar.ErrEnclaveLaunchChanged) {
+		t.Fatal("old implicit offer", err)
+	}
+	plan, err := controller.LaunchPlan(`{"name":"studio","provider":"cathedral","role":"indexer","shape":"cpu-1"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, provider := range []string{"", "replacement"} {
+		changed := strings.Replace(plan, `"provider":"cathedral"`, `"provider":"`+provider+`"`, 1)
+		if _, err := controller.Create(changed); !errors.Is(err, sidecar.ErrEnclaveLaunchChanged) {
+			t.Fatal("seller switched", provider, err)
+		}
+	}
+	if backend.changes != 0 {
+		t.Fatal("reached approval on read or forged choice")
 	}
 }

@@ -6289,6 +6289,7 @@ struct SidecarCleanupList {
 };
 
 struct SidecarApprovalItem {
+	std::optional<std::string> review_run_id;
 	std::optional<std::string> approval_id;
 	std::string kind{};
 	std::optional<std::string> sidecar_id;
@@ -27494,6 +27495,9 @@ inline void from_json(const nlohmann::json& j, SidecarCleanupList& v) {
 
 inline void to_json(nlohmann::json& j, const SidecarApprovalItem& v) {
 	j = nlohmann::json::object();
+	if (v.review_run_id) {
+		j["review_run_id"] = *v.review_run_id;
+	}
 	if (v.approval_id) {
 		j["approval_id"] = *v.approval_id;
 	}
@@ -27550,6 +27554,11 @@ inline void to_json(nlohmann::json& j, const SidecarApprovalItem& v) {
 inline void from_json(const nlohmann::json& j, SidecarApprovalItem& v) {
 	if (!j.is_object()) {
 		return;
+	}
+	if (auto it = j.find("review_run_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.review_run_id = std::move(tmp);
 	}
 	if (auto it = j.find("approval_id"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
@@ -40888,8 +40897,10 @@ public:
 	void clouds(SidecarBytesCallback callback) const;
 	void create(const std::string& plan_id, SidecarCloudListener listener) const;
 	void delete_(const std::string& resource_id, bool with_store, SidecarResultCallback callback) const;
+	void enclaveOffers(const std::optional<SidecarCloudSpec>& spec, SidecarBytesCallback callback) const;
 	void plan(const std::optional<SidecarCloudSpec>& spec, SidecarCloudPlanCallback callback) const;
 	void projects(SidecarBytesCallback callback) const;
+	void regions(const std::optional<SidecarCloudSpec>& spec, SidecarBytesCallback callback) const;
 	void resize(const std::string& resource_id, const std::string& size, int64_t disk_byte_count, SidecarResultCallback callback) const;
 	void resource(const std::string& resource_id, SidecarCloudResourceCallback callback) const;
 	void resume(const std::string& resource_id, SidecarCloudListener listener) const;
@@ -41001,6 +41012,7 @@ public:
 	std::string keeperPlan(const std::string& name, const std::string& sidecar_id) const;
 	std::string launchPlan(const std::string& spec_json) const;
 	std::string list() const;
+	std::string machines() const;
 	std::string mailboxPlan(bool on) const;
 	void release(const std::string& name, const std::string& refs_json) const;
 	std::string start(const std::string& plan_json) const;
@@ -41060,6 +41072,7 @@ public:
 	void followUp(const std::string& agent_id, const std::string& text) const;
 	std::string harnesses(const std::string& options_json) const;
 	std::string instructions() const;
+	std::string join(const std::string& harness, const std::string& session_id) const;
 	std::string launch(const std::string& harness, const std::string& spec_json) const;
 	void manage(const std::string& harness) const;
 	std::string memory() const;
@@ -41076,6 +41089,9 @@ public:
 	void respondQuestion(const std::string& agent, const std::string& run, const std::string& response_json) const;
 	void respondUi(const std::string& request_id, const std::string& response_json) const;
 	std::string reviewFirstPass(const std::string& agent_id, const std::string& run_id, int64_t revision) const;
+	std::string reviewerPreview(const std::string& agent, const std::string& program, const std::string& model) const;
+	std::string reviewerTemplatePreview(const std::string& model) const;
+	std::string reviewers() const;
 	std::string runCard(const std::string& agent_id) const;
 	std::string runs(const std::string& filter_json) const;
 	std::string searchRunsForMember(const std::string& expected_network_id, const std::string& expected_member_id, const std::string& query_json) const;
@@ -41086,6 +41102,7 @@ public:
 	void setMentor(const std::string& agent, const std::string& model, bool acknowledged, bool confirmed) const;
 	void setModel(const std::string& agent_id, const std::string& model) const;
 	void setParallelDefaults(const std::string& vault, const std::string& before_json, const std::string& next_json, bool confirmed) const;
+	void setReviewer(const std::string& agent, const std::string& program, const std::string& model, const std::string& quote, bool confirmed) const;
 	void steer(const std::string& agent_id, const std::string& text) const;
 	void unmanage(const std::string& harness) const;
 	void watch(const std::string& harness, const std::string& options_json) const;
@@ -41584,6 +41601,7 @@ public:
 	Sub addListener(SidecarThreadsListener listener) const;
 	void drop(const std::string& choice_json, const std::string& digest) const;
 	void finish(const std::string& choice_json, const std::string& digest) const;
+	std::string folderCoverage() const;
 	std::string folders() const;
 	std::string list() const;
 	std::string policies() const;
@@ -62864,6 +62882,16 @@ inline void SidecarCloudSetup::delete_(const std::string& resource_id, bool with
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_cloud_setup_delete(handle(), resource_id.c_str(), with_store, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
+inline void SidecarCloudSetup::enclaveOffers(const std::optional<SidecarCloudSpec>& spec, SidecarBytesCallback callback) const {
+	std::string spec_json;
+	const char* spec_c = nullptr;
+	if (spec) {
+		spec_json = nlohmann::json(*spec).dump();
+		spec_c = spec_json.c_str();
+	}
+	auto* callback_fn = callback ? new SidecarBytesCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_cloud_setup_enclave_offers(handle(), spec_c, callback_fn ? &detail::oneshot_sidecar_bytes : nullptr, callback_fn);
+}
 inline void SidecarCloudSetup::plan(const std::optional<SidecarCloudSpec>& spec, SidecarCloudPlanCallback callback) const {
 	std::string spec_json;
 	const char* spec_c = nullptr;
@@ -62877,6 +62905,16 @@ inline void SidecarCloudSetup::plan(const std::optional<SidecarCloudSpec>& spec,
 inline void SidecarCloudSetup::projects(SidecarBytesCallback callback) const {
 	auto* callback_fn = callback ? new SidecarBytesCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_cloud_setup_projects(handle(), callback_fn ? &detail::oneshot_sidecar_bytes : nullptr, callback_fn);
+}
+inline void SidecarCloudSetup::regions(const std::optional<SidecarCloudSpec>& spec, SidecarBytesCallback callback) const {
+	std::string spec_json;
+	const char* spec_c = nullptr;
+	if (spec) {
+		spec_json = nlohmann::json(*spec).dump();
+		spec_c = spec_json.c_str();
+	}
+	auto* callback_fn = callback ? new SidecarBytesCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_cloud_setup_regions(handle(), spec_c, callback_fn ? &detail::oneshot_sidecar_bytes : nullptr, callback_fn);
 }
 inline void SidecarCloudSetup::resize(const std::string& resource_id, const std::string& size, int64_t disk_byte_count, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
@@ -63449,6 +63487,14 @@ inline std::string SidecarEnclaves::list() const {
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarEnclaves::machines() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_enclaves_machines(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarEnclaves::mailboxPlan(bool on) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_enclaves_mailbox_plan(handle(), on, &err_c);
@@ -63760,6 +63806,14 @@ inline std::string SidecarHarness::instructions() const {
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarHarness::join(const std::string& harness, const std::string& session_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_join(handle(), harness.c_str(), session_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarHarness::launch(const std::string& harness, const std::string& spec_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_harness_launch(handle(), harness.c_str(), spec_json.c_str(), &err_c);
@@ -63898,6 +63952,30 @@ inline std::string SidecarHarness::reviewFirstPass(const std::string& agent_id, 
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarHarness::reviewerPreview(const std::string& agent, const std::string& program, const std::string& model) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_reviewer_preview(handle(), agent.c_str(), program.c_str(), model.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarHarness::reviewerTemplatePreview(const std::string& model) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_reviewer_template_preview(handle(), model.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarHarness::reviewers() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_reviewers(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarHarness::runCard(const std::string& agent_id) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_harness_run_card(handle(), agent_id.c_str(), &err_c);
@@ -63983,6 +64061,16 @@ inline void SidecarHarness::setParallelDefaults(const std::string& vault, const 
 	}
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_harness_set_parallel_defaults failed");
+	}
+}
+inline void SidecarHarness::setReviewer(const std::string& agent, const std::string& program, const std::string& model, const std::string& quote, bool confirmed) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_harness_set_reviewer(handle(), agent.c_str(), program.c_str(), model.c_str(), quote.c_str(), confirmed, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_harness_set_reviewer failed");
 	}
 }
 inline void SidecarHarness::steer(const std::string& agent_id, const std::string& text) const {
@@ -66390,6 +66478,14 @@ inline void SidecarThreads::finish(const std::string& choice_json, const std::st
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_threads_finish failed");
 	}
+}
+inline std::string SidecarThreads::folderCoverage() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_threads_folder_coverage(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
 }
 inline std::string SidecarThreads::folders() const {
 	char* err_c = nullptr;

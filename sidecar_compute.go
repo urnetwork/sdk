@@ -771,7 +771,17 @@ func (self *SidecarCompute) Spend(requestJson string) (string, error) {
 			return "", err
 		}
 		if remote != nil {
-			return self.remoteJson(remote, sidecarControlMethodComputeSpend, &sidecarControlComputeSpendParams{Network: sidecarSupportNetwork(remote), By: string(by)}, false)
+			reply, err := self.remoteJson(remote, sidecarControlMethodComputeSpend, &sidecarControlComputeSpendParams{Network: sidecarSupportNetwork(remote), By: string(by)}, false)
+			if err != nil {
+				return "", err
+			}
+			// QD-2179. Only this device's admitted core may name a local
+			// saving. Keep ordinary legacy and refusal bytes intact.
+			var fields map[string]json.RawMessage
+			if json.Unmarshal([]byte(reply), &fields) != nil || fields == nil || fields["saved_by_waiting_nano_usd"] != nil {
+				return "", errors.New("compute: the paired spend reply contains no usable device view")
+			}
+			return reply, nil
 		}
 		return client.SpendRecentJSON(self.ctx(), by)
 	})

@@ -138,6 +138,7 @@ var sdkComputeMethodDesign = []sdkComputeMethod{
 	{"SidecarModels", "SetSettings", "(json string) error", "INFER-M11-09"},
 
 	{"Sidecar", "Enclaves", "() *SidecarEnclaves", "CSURF-M11-01"},
+	{"SidecarEnclaves", "Machines", "() (string, error)", "QD-2177"},
 	{"SidecarEnclaves", "List", "() (string, error)", "ENC-M14-28"},
 	{"SidecarEnclaves", "Create", "(json string) (string, error)", "ENC-M14-28"},
 	{"SidecarEnclaves", "Stop", "", "ENC-M14-28"},

@@ -129,3 +129,69 @@ func TestModelsSetSettingsRemoteNeedsConfirm(t *testing.T) {
 		}
 	}
 }
+
+// An older daemon dropping the placement change must not leave the
+// member believing a restriction is in force. Every edit is confirmed.
+func TestModelsPlacement(t *testing.T) {
+	daemon := newTestModelsDaemon(nil)
+	models := testModelsRemote(t, daemon)
+	for _, bad := range []string{`{"residency":"US"}`, `{"residency":{"deny":[]}}`, `{"residency":"custodian"} {"tee_only":true}`, `{"residency":{"allow":["US"],"allow":["GB"]}}`} {
+		if models.SetSettings(bad) == nil {
+			t.Fatalf("accepted %q", bad)
+		}
+	}
+	if len(daemon.taken(sidecarControlMethodModelsSet)) != 0 {
+		t.Fatal("invalid change sent")
+	}
+	const allow = `{"residency":{"allow":["US","EU/EEA"]}}`
+	const seller = `{"any_seller":["ptest-model-high"]}`
+	if models.SetSettings(`{"residency":"anywhere"}`) == nil {
+		t.Fatal("older daemon cannot confirm even clearing a restriction")
+	}
+	daemon.key.Placement = true
+	if models.SetSettings(allow) == nil || models.SetSettings(seller) == nil {
+		t.Fatal("ignored change reported as applied")
+	}
+	daemon.key.Residency = json.RawMessage(`{"allow":["EU/EEA","US"]}`)
+	daemon.key.AnySeller = []string{"ptest-model-high"}
+	for _, edit := range []string{allow, seller} {
+		if err := models.SetSettings(edit); err != nil {
+			t.Fatal(err)
+		}
+	}
+	changes := daemon.taken(sidecarControlMethodModelsSet)
+	if len(changes) != 5 {
+		t.Fatalf("calls %d", len(changes))
+	}
+	for _, change := range changes {
+		if !change.confirmed {
+			t.Fatal("unconfirmed change")
+		}
+	}
+}
+
+// Settings use the existing confirmed member change. Unknown values,
+// mixed changes and an older daemon's missing response cannot report success.
+func TestModelsCacheLonger(t *testing.T) {
+	daemon := newTestModelsDaemon(nil)
+	models := testModelsRemote(t, daemon)
+	for _, bad := range []string{`{"cache_longer":"always"}`, `{"cache_longer":"off","residency":"custodian"}`, `{"cache_longer":"auto","any_seller":["ptest-model-high"]}`, `{"cache_longer":"off","tee_only":true}`} {
+		if err := models.SetSettings(bad); err == nil {
+			t.Fatal("invalid cache choice accepted")
+		}
+	}
+	if len(daemon.taken(sidecarControlMethodModelsSet)) != 0 {
+		t.Fatal("invalid change reached daemon")
+	}
+	if err := models.SetSettings(`{"cache_longer":"off"}`); err == nil {
+		t.Fatal("missing daemon response accepted")
+	}
+	daemon.key.CacheLonger = "off"
+	if err := models.SetSettings(`{"cache_longer":"off"}`); err != nil {
+		t.Fatal(err)
+	}
+	changes := daemon.taken(sidecarControlMethodModelsSet)
+	if len(changes) != 2 || !changes[0].confirmed || !changes[1].confirmed {
+		t.Fatal("retention change without confirmation")
+	}
+}
