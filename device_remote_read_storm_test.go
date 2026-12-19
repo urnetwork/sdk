@@ -815,6 +815,28 @@ func TestDeviceRemoteReadsOnTimeForACallerAtTheDevicePace(t *testing.T) {
 	})
 }
 
+// A getter called as the run of the read before it ends, once the run has
+// checked whether it runs again: the call starts a read. It was counted on the
+// run that had ended, and the app kept the old value until it asked again.
+func TestDeviceRemoteReadAskedForAsTheRunBeforeItEndsStarts(t *testing.T) {
+	backend := &stormTestDeviceRpc{}
+	runStormTest(t, backend, func(t *testing.T, remote *DeviceRemote) {
+		asked := false
+		remote.testingBackgroundChecked = func(string) {
+			if !asked {
+				asked = true
+				remote.GetProvideShareStatus()
+			}
+		}
+		remote.GetProvideShareStatus()
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if calls := backend.callCount("GetProvideShareStatus"); calls != 2 {
+			t.Errorf("%d reads, want the first and the one asked for as it ended", calls)
+		}
+	})
+}
+
 // What the device does not report, a read does not tell: the rates and queues
 // beside the transport delay's levels, and the dns resolver's blocked count.
 // The getters answer them, and a change of what is reported is told.

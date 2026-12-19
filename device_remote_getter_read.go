@@ -175,12 +175,15 @@ func deviceRemoteBackgroundWithLock(self *DeviceRemote, key string, work func() 
 	self.backgroundWorkers.Add(1)
 	go connect.HandleError(func() {
 		defer self.backgroundWorkers.Done()
+		ended := false
 		defer func() {
-			// also after a panic in `work`, so the key can run again
 			afterBackground := func() func(string) {
 				self.stateLock.Lock()
 				defer self.stateLock.Unlock()
-				delete(self.backgroundKeyAgains, key)
+				if !ended {
+					// a panic in `work`: the key can run again
+					delete(self.backgroundKeyAgains, key)
+				}
 				return self.testingAfterBackground
 			}()
 			if afterBackground != nil {
@@ -200,11 +203,20 @@ func deviceRemoteBackgroundWithLock(self *DeviceRemote, key string, work func() 
 			again := func() bool {
 				self.stateLock.Lock()
 				defer self.stateLock.Unlock()
-				again := self.backgroundKeyAgains[key] && !self.closed
-				self.backgroundKeyAgains[key] = false
-				return again
+				if self.backgroundKeyAgains[key] && !self.closed {
+					self.backgroundKeyAgains[key] = false
+					return true
+				}
+				// ended with the check: a start from here on runs on its own,
+				// rather than being counted on a run that has ended
+				ended = true
+				delete(self.backgroundKeyAgains, key)
+				return false
 			}()
 			if !again {
+				if self.testingBackgroundChecked != nil {
+					self.testingBackgroundChecked(key)
+				}
 				return
 			}
 		}

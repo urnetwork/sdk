@@ -452,6 +452,9 @@ type DeviceRemote struct {
 	// Set by tests to see the background work of a key end, after its last
 	// run (device_remote_getter_read.go). Guarded by stateLock
 	testingAfterBackground func(key string)
+	// called once a background run has checked that it does not run again,
+	// before it ends, without stateLock. nil outside tests
+	testingBackgroundChecked func(key string)
 
 	// The dialer and its change channel are one stateLock-guarded generation.
 	// Replacing the dialer closes only the channel paired with the old one.
