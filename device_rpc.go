@@ -436,6 +436,9 @@ type DeviceRemote struct {
 	// the writes made while the rpc is live, which the writer delivers in
 	// order (device_remote_write_queue.go). Guarded by stateLock
 	writes deviceRemoteWrites
+	// the device's reports that landed while a write was pending
+	// (device_remote_held_reports.go)
+	heldReports deviceRemoteHeldReports
 	// the background work running (the getters' reads, by the rpc method each
 	// calls), and whether it runs once more after, and the last answer of the
 	// reads with no value of the remote's own (device_remote_getter_read.go).
@@ -1590,7 +1593,17 @@ func (self *DeviceRemote) SetPerformanceProfile(performanceProfile *PerformanceP
 			// kept as last known also while pending, so the getter answers it
 			// while a sync that took it is in flight (device_remote_setting_state.go)
 			self.lastKnownState.PerformanceProfile.Set(performanceProfile)
-			return nil
+			if err != nil || !self.takeDroppedReportWithLock("PerformanceProfile") {
+				// the device reports it
+				return nil
+			}
+			return deviceRemoteTellEachWithLock(
+				self.performanceProfileChangeListeners,
+				performanceProfile,
+				func(listener PerformanceProfileChangeListener, performanceProfile *PerformanceProfile) {
+					listener.PerformanceProfileChanged(clonePerformanceProfile(performanceProfile))
+				},
+			)
 		},
 	)
 	// the pending write is the known profile from here
@@ -2716,9 +2729,13 @@ func (self *DeviceRemote) SetCanShowRatingDialog(canShowRatingDialog bool) {
 			if err == nil {
 				self.state.CanShowRatingDialog.Unset()
 				self.lastKnownState.CanShowRatingDialog.Set(canShowRatingDialog)
-				return nil
+				if !self.takeDroppedReportWithLock("CanShowRatingDialog") {
+					// the device reports it
+					return nil
+				}
 			}
-			// pending for the next sync, so the device reports none of it
+			// pending for the next sync, or over a dropped report
+			// (device_remote_held_reports.go)
 			return self.canShowRatingDialogChangedWithLock(self.canShowRatingDialogWithLock(), false)
 		},
 	)
@@ -2778,9 +2795,13 @@ func (self *DeviceRemote) SetCanPromptIntroFunnel(canPromptIntroFunnel bool) {
 			if err == nil {
 				self.state.CanPromptIntroFunnel.Unset()
 				self.lastKnownState.CanPromptIntroFunnel.Set(canPromptIntroFunnel)
-				return nil
+				if !self.takeDroppedReportWithLock("CanPromptIntroFunnel") {
+					// the device reports it
+					return nil
+				}
 			}
-			// pending for the next sync, so the device reports none of it
+			// pending for the next sync, or over a dropped report
+			// (device_remote_held_reports.go)
 			return self.canPromptIntroFunnelChangedWithLock(self.canPromptIntroFunnelWithLock(), false)
 		},
 	)
@@ -2836,9 +2857,13 @@ func (self *DeviceRemote) SetCanRefer(canRefer bool) {
 			if err == nil {
 				self.state.CanRefer.Unset()
 				self.lastKnownState.CanRefer.Set(canRefer)
-				return nil
+				if !self.takeDroppedReportWithLock("CanRefer") {
+					// the device reports it
+					return nil
+				}
 			}
-			// pending for the next sync, so the device reports none of it
+			// pending for the next sync, or over a dropped report
+			// (device_remote_held_reports.go)
 			return self.canReferChangedWithLock(self.canReferWithLock(), false)
 		},
 	)
@@ -2894,9 +2919,13 @@ func (self *DeviceRemote) SetAllowForeground(allowForeground bool) {
 			if err == nil {
 				self.state.AllowForeground.Unset()
 				self.lastKnownState.AllowForeground.Set(allowForeground)
-				return nil
+				if !self.takeDroppedReportWithLock("AllowForeground") {
+					// the device reports it
+					return nil
+				}
 			}
-			// pending for the next sync, so the device reports none of it
+			// pending for the next sync, or over a dropped report
+			// (device_remote_held_reports.go)
 			return self.allowForegroundChangedWithLock(self.allowForegroundWithLock(), false)
 		},
 	)
@@ -3771,6 +3800,10 @@ func (self *DeviceRemote) SetProvideMode(provideMode ProvideMode) {
 		func(err error) func() {
 			if err == nil {
 				self.state.ProvideMode.Unset()
+				if self.heldReports.provideMode.IsSet && self.heldReports.provideMode.Value != provideMode {
+					// the write replaced the held mode
+					self.heldReports.provideMode.Unset()
+				}
 			}
 			self.lastKnownState.ProvideMode.Set(provideMode)
 			provideModeDue := false
@@ -3917,9 +3950,13 @@ func (self *DeviceRemote) SetProvideNetworkMode(provideNetworkMode ProvideNetwor
 			if err == nil {
 				self.state.ProvideNetworkMode.Unset()
 				self.lastKnownState.ProvideNetworkMode.Set(provideNetworkMode)
-				return nil
+				if !self.takeDroppedReportWithLock("ProvideNetworkMode") {
+					// the device reports it
+					return nil
+				}
 			}
-			// pending for the next sync, so the device reports none of it
+			// pending for the next sync, or over a dropped report
+			// (device_remote_held_reports.go)
 			return self.provideNetworkModeChangedWithLock(self.provideNetworkModeWithLock(), false)
 		},
 	)
@@ -4331,9 +4368,13 @@ func (self *DeviceRemote) SetDefaultLocation(connectLocation *ConnectLocation) {
 			if err == nil {
 				self.state.DefaultLocation.Unset()
 				self.lastKnownState.DefaultLocation.Set(deviceRemoteLocation)
-				return nil
+				if !self.takeDroppedReportWithLock("DefaultLocation") {
+					// the device reports it
+					return nil
+				}
 			}
-			// pending for the next sync, so the device reports none of it
+			// pending for the next sync, or over a dropped report
+			// (device_remote_held_reports.go)
 			return self.defaultLocationChangedWithLock(self.defaultLocationWithLock(), false)
 		},
 	)
@@ -4927,8 +4968,9 @@ func listenerList[T any](listenerMap map[connect.Id]T) []T {
 }
 
 // Tells the listeners the remote's own write, or the device's report over the
-// reverse rpc. A report made while a write is pending predates the write, which
-// the next sync applies over it: it is neither kept as last known nor told.
+// reverse rpc. A report made while a write is pending predates the write: it is
+// neither kept as last known nor told, and the write then tells its own value
+// (device_remote_held_reports.go).
 func (self *DeviceRemote) canShowRatingDialogChanged(canShowRatingDialog bool, reported bool) {
 	self.commandChange(func() func() {
 		return self.canShowRatingDialogChangedWithLock(canShowRatingDialog, reported)
@@ -4939,6 +4981,7 @@ func (self *DeviceRemote) canShowRatingDialogChanged(canShowRatingDialog bool, r
 // listeners. Must be called with stateLock.
 func (self *DeviceRemote) canShowRatingDialogChangedWithLock(canShowRatingDialog bool, reported bool) func() {
 	if reported && self.state.CanShowRatingDialog.IsSet {
+		self.dropReportWithLock("CanShowRatingDialog")
 		return nil
 	}
 	self.lastKnownState.CanShowRatingDialog.Set(canShowRatingDialog)
@@ -4950,8 +4993,9 @@ func (self *DeviceRemote) canShowRatingDialogChangedWithLock(canShowRatingDialog
 }
 
 // Tells the listeners the remote's own write, or the device's report over the
-// reverse rpc. A report made while a write is pending predates the write, which
-// the next sync applies over it: it is neither kept as last known nor told.
+// reverse rpc. A report made while a write is pending predates the write: it is
+// neither kept as last known nor told, and the write then tells its own value
+// (device_remote_held_reports.go).
 func (self *DeviceRemote) canPromptIntroFunnelChanged(canPromptIntroFunnel bool, reported bool) {
 	self.commandChange(func() func() {
 		return self.canPromptIntroFunnelChangedWithLock(canPromptIntroFunnel, reported)
@@ -4962,6 +5006,7 @@ func (self *DeviceRemote) canPromptIntroFunnelChanged(canPromptIntroFunnel bool,
 // listeners. Must be called with stateLock.
 func (self *DeviceRemote) canPromptIntroFunnelChangedWithLock(canPromptIntroFunnel bool, reported bool) func() {
 	if reported && self.state.CanPromptIntroFunnel.IsSet {
+		self.dropReportWithLock("CanPromptIntroFunnel")
 		return nil
 	}
 	self.lastKnownState.CanPromptIntroFunnel.Set(canPromptIntroFunnel)
@@ -4973,8 +5018,9 @@ func (self *DeviceRemote) canPromptIntroFunnelChangedWithLock(canPromptIntroFunn
 }
 
 // Tells the listeners the remote's own write, or the device's report over the
-// reverse rpc. A report made while a write is pending predates the write, which
-// the next sync applies over it: it is neither kept as last known nor told.
+// reverse rpc. A report made while a write is pending predates the write: it is
+// neither kept as last known nor told, and the write then tells its own value
+// (device_remote_held_reports.go).
 func (self *DeviceRemote) allowForegroundChanged(allowForeground bool, reported bool) {
 	self.commandChange(func() func() {
 		return self.allowForegroundChangedWithLock(allowForeground, reported)
@@ -4985,6 +5031,7 @@ func (self *DeviceRemote) allowForegroundChanged(allowForeground bool, reported 
 // Must be called with stateLock.
 func (self *DeviceRemote) allowForegroundChangedWithLock(allowForeground bool, reported bool) func() {
 	if reported && self.state.AllowForeground.IsSet {
+		self.dropReportWithLock("AllowForeground")
 		return nil
 	}
 	self.lastKnownState.AllowForeground.Set(allowForeground)
@@ -4996,8 +5043,9 @@ func (self *DeviceRemote) allowForegroundChangedWithLock(allowForeground bool, r
 }
 
 // Tells the listeners the remote's own write, or the device's report over the
-// reverse rpc. A report made while a write is pending predates the write, which
-// the next sync applies over it: it is neither kept as last known nor told.
+// reverse rpc. A report made while a write is pending predates the write: it is
+// neither kept as last known nor told, and the write then tells its own value
+// (device_remote_held_reports.go).
 func (self *DeviceRemote) canReferChanged(canRefer bool, reported bool) {
 	self.commandChange(func() func() {
 		return self.canReferChangedWithLock(canRefer, reported)
@@ -5008,6 +5056,7 @@ func (self *DeviceRemote) canReferChanged(canRefer bool, reported bool) {
 // called with stateLock.
 func (self *DeviceRemote) canReferChangedWithLock(canRefer bool, reported bool) func() {
 	if reported && self.state.CanRefer.IsSet {
+		self.dropReportWithLock("CanRefer")
 		return nil
 	}
 	self.lastKnownState.CanRefer.Set(canRefer)
@@ -5042,13 +5091,15 @@ func (self *DeviceRemote) providerIdentitiesChanged(providerIdentities *Provider
 }
 
 // The device's report of its performance profile (reverse rpc). A report made
-// while a write is pending predates the write, which the next sync applies over
-// it: it is neither kept as last known nor told.
+// while a write is pending predates the write: it is neither kept as last known
+// nor told, and the write then tells its own value
+// (device_remote_held_reports.go).
 func (self *DeviceRemote) performanceProfileReported(performanceProfile *PerformanceProfile) {
 	performanceProfile = clonePerformanceProfile(performanceProfile)
 	listenerList := func() []PerformanceProfileChangeListener {
 		defer self.lockCommand()()
 		if self.state.PerformanceProfile.IsSet {
+			self.dropReportWithLock("PerformanceProfile")
 			return nil
 		}
 		self.lastKnownState.PerformanceProfile.Set(performanceProfile)
@@ -5065,8 +5116,9 @@ func (self *DeviceRemote) performanceProfileReported(performanceProfile *Perform
 }
 
 // Tells the listeners the remote's own write, or the device's report over the
-// reverse rpc. A report made while a write is pending predates the write, which
-// the next sync applies over it: it is neither kept as last known nor told.
+// reverse rpc. A report made while a write is pending predates the write: it is
+// neither kept as last known nor told, and the write then tells its own value
+// (device_remote_held_reports.go).
 func (self *DeviceRemote) provideNetworkModeChanged(provideNetworkMode ProvideNetworkMode, reported bool) {
 	self.commandChange(func() func() {
 		return self.provideNetworkModeChangedWithLock(provideNetworkMode, reported)
@@ -5077,6 +5129,7 @@ func (self *DeviceRemote) provideNetworkModeChanged(provideNetworkMode ProvideNe
 // listeners. Must be called with stateLock.
 func (self *DeviceRemote) provideNetworkModeChangedWithLock(provideNetworkMode ProvideNetworkMode, reported bool) func() {
 	if reported && self.state.ProvideNetworkMode.IsSet {
+		self.dropReportWithLock("ProvideNetworkMode")
 		return nil
 	}
 	self.lastKnownState.ProvideNetworkMode.Set(provideNetworkMode)
@@ -5088,8 +5141,9 @@ func (self *DeviceRemote) provideNetworkModeChangedWithLock(provideNetworkMode P
 }
 
 // Tells the listeners the remote's own write, or the device's report over the
-// reverse rpc. A report made while a write is pending predates the write, which
-// the next sync applies over it: it is neither kept as last known nor told.
+// reverse rpc. A report made while a write is pending predates the write: it is
+// neither kept as last known nor told, and the write then tells its own value
+// (device_remote_held_reports.go).
 func (self *DeviceRemote) defaultLocationChanged(location *ConnectLocation, reported bool) {
 	self.commandChange(func() func() {
 		return self.defaultLocationChangedWithLock(location, reported)
@@ -5100,6 +5154,7 @@ func (self *DeviceRemote) defaultLocationChanged(location *ConnectLocation, repo
 // Must be called with stateLock.
 func (self *DeviceRemote) defaultLocationChangedWithLock(location *ConnectLocation, reported bool) func() {
 	if reported && self.state.DefaultLocation.IsSet {
+		self.dropReportWithLock("DefaultLocation")
 		return nil
 	}
 	self.lastKnownState.DefaultLocation.Set(newDeviceRemoteDefaultLocation(location))
@@ -5317,8 +5372,9 @@ func (self *DeviceRemote) blockActionOverridesChangedWithLock(
 	source deviceRemoteSettingSource,
 ) func() {
 	if source == deviceRemoteSettingReported && self.state.BlockActionOverrides.IsSet {
-		// made before the device had the pending write, which the next
-		// sync applies over it: neither kept, told nor saved
+		// made before the device had the pending write: neither kept, told
+		// nor saved
+		self.dropReportWithLock("BlockActionOverrides")
 		return nil
 	}
 	save := self.learnBlockActionOverridesWithLock(overridesRpc, source)
@@ -5452,8 +5508,9 @@ func (self *DeviceRemote) providerIngressContractDetailsChanged(contractDetails 
 
 // Tells the listeners the remote's own write, or the device's report over the
 // reverse rpc with its status. Settings the device reports while a write is
-// pending predate the write, which the next sync applies over them: they are
-// neither kept as last known nor told, and the status still is.
+// pending predate the write: they are neither kept as last known nor told, and
+// the write then tells its own value (device_remote_held_reports.go); the status
+// still is.
 func (self *DeviceRemote) transportSettingsChanged(
 	settingsRpc *TransportSettingsRpc,
 	statusRpc *TransportStatusRpc,
@@ -5474,7 +5531,9 @@ func (self *DeviceRemote) transportSettingsChangedWithLock(
 	transportSettings := settingsRpc.toTransportSettings(false)
 	settingsRpc = newTransportSettingsRpc(transportSettings, false)
 	stale := reported && self.state.TransportSettings.IsSet
-	if !stale {
+	if stale {
+		self.dropReportWithLock("TransportSettings")
+	} else {
 		self.lastKnownState.TransportSettings.Set(settingsRpc)
 	}
 	var status *TransportStatus
@@ -5505,8 +5564,9 @@ func (self *DeviceRemote) transportSettingsChangedWithLock(
 
 // Tells the listeners the remote's own write, or the device's report over the
 // reverse rpc with its status. Settings the device reports while a write is
-// pending predate the write, which the next sync applies over them: they are
-// neither kept as last known nor told, and the status still is.
+// pending predate the write: they are neither kept as last known nor told, and
+// the write then tells its own value (device_remote_held_reports.go); the status
+// still is.
 func (self *DeviceRemote) providerTransportSettingsChanged(
 	settingsRpc *TransportSettingsRpc,
 	statusRpc *TransportStatusRpc,
@@ -5527,7 +5587,9 @@ func (self *DeviceRemote) providerTransportSettingsChangedWithLock(
 	transportSettings := settingsRpc.toTransportSettings(true)
 	settingsRpc = newTransportSettingsRpc(transportSettings, true)
 	stale := reported && self.state.ProviderTransportSettings.IsSet
-	if !stale {
+	if stale {
+		self.dropReportWithLock("ProviderTransportSettings")
+	} else {
 		self.lastKnownState.ProviderTransportSettings.Set(settingsRpc)
 	}
 	var status *TransportStatus
@@ -5575,8 +5637,9 @@ func (self *DeviceRemote) dnsResolverSettingsChangedWithLock(
 	source deviceRemoteSettingSource,
 ) func() {
 	if source == deviceRemoteSettingReported && self.state.DnsResolverSettings.IsSet {
-		// made before the device had the pending write, which the next
-		// sync applies over it: neither kept, told nor saved
+		// made before the device had the pending write: neither kept, told
+		// nor saved
+		self.dropReportWithLock("DnsResolverSettings")
 		return nil
 	}
 	save := self.learnDnsResolverSettingsWithLock(settingsRpc, source)
@@ -6170,7 +6233,10 @@ func (self *DeviceRemote) blockActionOverridesWrittenWithLock(overridesRpc []*Bl
 	if err == nil {
 		self.state.BlockActionOverrides.Unset()
 		self.lastKnownState.BlockActionOverrides.Set(overridesRpc)
-		return nil
+		if !self.takeDroppedReportWithLock("BlockActionOverrides") {
+			// the device reports it
+			return nil
+		}
 	}
 	return deviceRemoteTellEachWithLock(
 		self.blockActionOverridesChangeListeners,
@@ -6813,6 +6879,9 @@ func (self *DeviceRemote) SetDnsResolverSettings(dnsResolverSettings *DnsResolve
 		func(err error) func() {
 			if err == nil {
 				self.state.DnsResolverSettings.Unset()
+				if self.takeDroppedReportWithLock("DnsResolverSettings") {
+					return self.dnsResolverSettingsChangedWithLock(applied, deviceRemoteSettingSet)
+				}
 				return self.learnDnsResolverSettingsWithLock(applied, deviceRemoteSettingSet)
 			}
 			// pending for the next sync, so the device reports none of it
@@ -7030,12 +7099,15 @@ func (self *DeviceRemote) setTransportSettings(transportSettings *TransportSetti
 					self.state.TransportSettings.Unset()
 					self.lastKnownState.TransportSettings.Set(settingsRpc)
 				}
+				if !self.takeDroppedReportWithLock(key) {
+					// the device reports it
+					return nil
+				}
+			} else if !changed {
 				return nil
 			}
-			if !changed {
-				return nil
-			}
-			// pending for the next sync, so the device reports none of it
+			// pending for the next sync, or over a dropped report
+			// (device_remote_held_reports.go)
 			if provider {
 				return self.providerTransportSettingsChangedWithLock(settingsRpc, nil, false)
 			}
