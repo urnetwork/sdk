@@ -149,9 +149,10 @@ func deviceRemoteStartGetterReadWithLock[T any](
 // returns at once. A start while the work of the key runs runs it once more
 // after, so the last run starts after the last start: a getter called after a
 // change the read in flight may predate gets a read after it. `work` returns
-// whether it changed what the remote knew; its next run then starts no sooner
-// than GetterReadChangedInterval after it started, and a start meanwhile is run
-// at that time (see the file comment). Nothing starts once the remote is
+// whether it told a change (or saved a setting, as a read of one does each
+// time); its next run then starts no sooner than GetterReadChangedInterval
+// after it started, and a start meanwhile is run at that time (see the file
+// comment). Nothing starts once the remote is
 // closed. `work` is called without stateLock. Must be called with stateLock.
 func deviceRemoteBackgroundWithLock(self *DeviceRemote, key string, work func() (changed bool)) {
 	if self.closed {

@@ -152,6 +152,31 @@ func (self *stormTestDeviceRpc) GetExtenderProvideStatus(_ RpcNoArg, status **Ex
 	return nil
 }
 
+// The settings of the device, each the other way from the remote's default.
+func (self *stormTestDeviceRpc) GetProvideExtender(_ RpcNoArg, provideExtender *bool) error {
+	self.nextCall("GetProvideExtender")
+	*provideExtender = false
+	return nil
+}
+
+func (self *stormTestDeviceRpc) GetMeasurementsEnabled(_ RpcNoArg, measurementsEnabled *bool) error {
+	self.nextCall("GetMeasurementsEnabled")
+	*measurementsEnabled = false
+	return nil
+}
+
+func (self *stormTestDeviceRpc) GetProvideExtenderPortMapping(_ RpcNoArg, portMapping *bool) error {
+	self.nextCall("GetProvideExtenderPortMapping")
+	*portMapping = true
+	return nil
+}
+
+func (self *stormTestDeviceRpc) GetAlwaysUseExtenders(_ RpcNoArg, alwaysUseExtenders *bool) error {
+	self.nextCall("GetAlwaysUseExtenders")
+	*alwaysUseExtenders = true
+	return nil
+}
+
 func (self *stormTestDeviceRpc) GetHotspotProxyDevices(_ RpcNoArg, devices **HotspotProxyDevicesRpc) error {
 	*devices = &HotspotProxyDevicesRpc{TotalBytesUp: self.count(self.nextCall("GetHotspotProxyDevices"))}
 	return nil

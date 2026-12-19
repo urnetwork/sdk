@@ -1827,6 +1827,17 @@ func (self *DeviceRemote) tellExtenderProvideStatusWithLock() func() {
 	)
 }
 
+// Tells the provider extender status listeners the last status, on the
+// connection's report dispatcher. Called without stateLock.
+func (self *DeviceRemote) tellExtenderProvideStatus() {
+	deviceRemoteTellListeners(
+		self,
+		self.extenderProvideStatusChangeListeners,
+		self.extenderProvideStatusWithLock,
+		ExtenderProvideStatusChangeListener.ExtenderProvideStatusChanged,
+	)
+}
+
 // GetClientLimitStatus answers the last readout of the local device, whose
 // provider holds the platform connection (on ios that is the packet tunnel
 // extension); its reports and a read in the background refresh it
@@ -2016,16 +2027,24 @@ func (self *DeviceRemote) GetProvideExtender() bool {
 	// as the status above: a device process that does not have the method
 	// yet keeps its session. The row is hidden against it, since its status
 	// reports the role unsupported.
-	deviceRemoteNewerNoArgGetterReadWithLock(
+	answer := func() bool {
+		return self.state.ProvideExtender.Get(self.lastKnownState.ProvideExtender.Get(true))
+	}
+	deviceRemoteUnreportedReadWithLock(
 		self,
 		"DeviceLocalRpc.GetProvideExtender",
+		func() any {
+			return answer()
+		},
 		func(provideExtender bool) func() {
 			self.lastKnownState.ProvideExtender.Set(provideExtender)
 			return nil
 		},
 		nil,
+		// the extender rows show it beside the status
+		self.tellExtenderProvideStatus,
 	)
-	return self.state.ProvideExtender.Get(self.lastKnownState.ProvideExtender.Get(true))
+	return answer()
 }
 
 // SetProvideExtender writes the setting through to the local device, which
@@ -2085,16 +2104,24 @@ func (self *DeviceRemote) GetProvideExtenderPortMapping() bool {
 	if self.state.ProvideExtenderPortMapping.IsSet {
 		return self.state.ProvideExtenderPortMapping.Value
 	}
-	deviceRemoteNewerNoArgGetterReadWithLock(
+	answer := func() bool {
+		return self.state.ProvideExtenderPortMapping.Get(self.lastKnownState.ProvideExtenderPortMapping.Get(false))
+	}
+	deviceRemoteUnreportedReadWithLock(
 		self,
 		"DeviceLocalRpc.GetProvideExtenderPortMapping",
+		func() any {
+			return answer()
+		},
 		func(portMapping bool) func() {
 			self.lastKnownState.ProvideExtenderPortMapping.Set(portMapping)
 			return nil
 		},
 		nil,
+		// the extender rows show it beside the status
+		self.tellExtenderProvideStatus,
 	)
-	return self.state.ProvideExtenderPortMapping.Get(self.lastKnownState.ProvideExtenderPortMapping.Get(false))
+	return answer()
 }
 
 // SetProvideExtenderPortMapping writes the setting through to the local device,
@@ -2150,16 +2177,24 @@ func (self *DeviceRemote) GetMeasurementsEnabled() bool {
 	if self.state.MeasurementsEnabled.IsSet {
 		return self.state.MeasurementsEnabled.Value
 	}
-	deviceRemoteNewerNoArgGetterReadWithLock(
+	answer := func() bool {
+		return self.state.MeasurementsEnabled.Get(self.lastKnownState.MeasurementsEnabled.Get(true))
+	}
+	deviceRemoteUnreportedReadWithLock(
 		self,
 		"DeviceLocalRpc.GetMeasurementsEnabled",
+		func() any {
+			return answer()
+		},
 		func(measurementsEnabled bool) func() {
 			self.lastKnownState.MeasurementsEnabled.Set(measurementsEnabled)
 			return nil
 		},
 		nil,
+		// the extender rows show it beside the status
+		self.tellExtenderProvideStatus,
 	)
-	return self.state.MeasurementsEnabled.Get(self.lastKnownState.MeasurementsEnabled.Get(true))
+	return answer()
 }
 
 // SetMeasurementsEnabled writes the setting through to the local device, which

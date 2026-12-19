@@ -255,3 +255,75 @@ func TestDeviceRemoteShareStatusBringsItsLimits(t *testing.T) {
 		}
 	})
 }
+
+// An extender setting the device has the other way from the default the row
+// opened with is told with the status the row follows, once, and then read
+// once more: a mac whose user turned the extender off showed it as on.
+func TestDeviceRemoteTellsTheExtenderSettingsItsReadsBring(t *testing.T) {
+	provideStatus := func(remote *DeviceRemote, listener stormTestListener) Sub {
+		return remote.AddExtenderProvideStatusChangeListener(listener)
+	}
+	cases := []struct {
+		method string
+		listen func(remote *DeviceRemote, listener stormTestListener) Sub
+		read   func(remote *DeviceRemote) bool
+		want   bool
+	}{
+		{method: "GetProvideExtender", listen: provideStatus, read: (*DeviceRemote).GetProvideExtender, want: false},
+		{method: "GetMeasurementsEnabled", listen: provideStatus, read: (*DeviceRemote).GetMeasurementsEnabled, want: false},
+		{method: "GetProvideExtenderPortMapping", listen: provideStatus, read: (*DeviceRemote).GetProvideExtenderPortMapping, want: true},
+		{
+			method: "GetAlwaysUseExtenders",
+			listen: func(remote *DeviceRemote, listener stormTestListener) Sub {
+				return remote.AddExtenderStatusChangeListener(listener)
+			},
+			read: (*DeviceRemote).GetAlwaysUseExtenders,
+			want: true,
+		},
+	}
+	for _, c := range cases {
+		runStormTest(t, &stormTestDeviceRpc{}, func(t *testing.T, remote *DeviceRemote) {
+			tells := 0
+			var shown bool
+			sub := c.listen(remote, func() {
+				tells += 1
+				shown = c.read(remote)
+			})
+			defer sub.Close()
+			shown = c.read(remote)
+			if shown == c.want {
+				t.Fatalf("%s: the row opened with the device's setting: the test shows nothing", c.method)
+			}
+			time.Sleep(time.Minute)
+			synctest.Wait()
+			if shown != c.want || tells != 1 {
+				t.Errorf("%s: the row shows %t after %d tells, want the device's %t after 1", c.method, shown, tells, c.want)
+			}
+		})
+	}
+}
+
+// A setting the app wrote is what it shows: while the write is pending the
+// device's is not told over it.
+func TestDeviceRemoteTellsNoUnreportedValueOverAPendingWrite(t *testing.T) {
+	runStormTest(t, &stormTestDeviceRpc{}, func(t *testing.T, remote *DeviceRemote) {
+		told := []bool{}
+		sub := remote.AddExtenderProvideStatusChangeListener(stormTestListener(func() {
+			told = append(told, remote.GetProvideExtender())
+		}))
+		defer sub.Close()
+		remote.GetProvideExtender()
+		func() {
+			remote.stateLock.Lock()
+			defer remote.stateLock.Unlock()
+			// as a write makes it, before the read above can land
+			remote.state.ProvideExtender.Set(true)
+			remote.stateRevision += 1
+		}()
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if 0 < len(told) {
+			t.Errorf("the row was told %v over its pending write", told)
+		}
+	})
+}
