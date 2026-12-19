@@ -274,6 +274,7 @@ public interface Raw extends Library {
   interface urnet_sidecar_other_device_invalidation_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_pairing_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_pairing_list_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_sidecar_plan_machine_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_plans_plan_limit_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_plans_plans_changed_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_presence_signer_get_attestation_cb extends Callback { Pointer invoke(Pointer a0); }
@@ -2216,16 +2217,22 @@ public interface Raw extends Library {
   void urnet_sidecar_pairings_unpair(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_plans_accept_grok_notice(long a0);
   long urnet_sidecar_plans_add_listener(long a0, urnet_sidecar_plans_plan_limit_cb a1, urnet_sidecar_plans_plans_changed_cb a2, Pointer a3);
+  long urnet_sidecar_plans_add_machine_listener(long a0, urnet_sidecar_plan_machine_cb a1, Pointer a2);
   byte urnet_sidecar_plans_cancel_sign_in(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_plans_connect(long a0, String a1, String a2, PointerByReference a3);
   byte urnet_sidecar_plans_disconnect(long a0, String a1, PointerByReference a2);
+  byte urnet_sidecar_plans_disconnect_machine(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_plans_gateway_warning(long a0, String a1, String a2);
   Pointer urnet_sidecar_plans_grok_notice(long a0);
   Pointer urnet_sidecar_plans_list(long a0, PointerByReference a1);
+  Pointer urnet_sidecar_plans_machines(long a0, PointerByReference a1);
   byte urnet_sidecar_plans_replace(long a0, String a1, PointerByReference a2);
+  byte urnet_sidecar_plans_send_code(long a0, String a1, String a2, String a3, PointerByReference a4);
   void urnet_sidecar_plans_set_app_scheme(long a0, String a1);
   byte urnet_sidecar_plans_set_gateway(long a0, String a1, String a2, byte a3, PointerByReference a4);
   byte urnet_sidecar_plans_set_limit_wait(long a0, String a1, byte a2, PointerByReference a3);
+  byte urnet_sidecar_plans_set_machine_sandbox(long a0, String a1, String a2, byte a3, PointerByReference a4);
+  byte urnet_sidecar_plans_setup_machine(long a0, String a1, String a2, PointerByReference a3);
   long urnet_sidecar_programs_add_listener(long a0, urnet_sidecar_programs_cb a1, Pointer a2);
   Pointer urnet_sidecar_programs_export(long a0, String a1, String a2, PointerByReference a3);
   byte urnet_sidecar_programs_favorite(long a0, String a1, byte a2, PointerByReference a3);

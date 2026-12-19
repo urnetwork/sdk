@@ -4167,6 +4167,18 @@ func (self *cAdapterSidecarPairingListCallback) Result(result *sdk.SidecarPairin
 	}
 }
 
+type cAdapterSidecarPlanMachineListener struct {
+	cbPlanMachine C.urnet_sidecar_plan_machine_cb
+	userData      unsafe.Pointer
+}
+
+func (self *cAdapterSidecarPlanMachineListener) PlanMachine(eventJson string) {
+	defer cgoGuard("urnet_sidecar_plan_machine_cb")
+	eventJson_ := cString(string(eventJson))
+	C.urnet_invoke_sidecar_plan_machine(self.cbPlanMachine, self.userData, eventJson_)
+	cStringFree(eventJson_)
+}
+
 type cAdapterSidecarPlansListener struct {
 	cbPlanLimit    C.urnet_sidecar_plans_plan_limit_cb
 	cbPlansChanged C.urnet_sidecar_plans_plans_changed_cb
@@ -34772,6 +34784,21 @@ func urnet_sidecar_plans_add_listener(self C.uint64_t, listener_plan_limit C.urn
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_sidecar_plans_add_machine_listener
+func urnet_sidecar_plans_add_machine_listener(self C.uint64_t, listener_plan_machine C.urnet_sidecar_plan_machine_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_plans_add_machine_listener")
+	self_, ok := resolveHandle[*sdk.SidecarPlans](uint64(self), "urnet_sidecar_plans_add_machine_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarPlanMachineListener
+	if listener_plan_machine != nil {
+		listener_ = &cAdapterSidecarPlanMachineListener{cbPlanMachine: listener_plan_machine, userData: listener_user_data}
+	}
+	r0 := self_.AddMachineListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_sidecar_plans_cancel_sign_in
 func urnet_sidecar_plans_cancel_sign_in(self C.uint64_t, id *C.char, outError **C.char) C.bool {
 	defer cgoGuard("urnet_sidecar_plans_cancel_sign_in")
@@ -34817,6 +34844,21 @@ func urnet_sidecar_plans_disconnect(self C.uint64_t, id *C.char, outError **C.ch
 	return C.bool(true)
 }
 
+//export urnet_sidecar_plans_disconnect_machine
+func urnet_sidecar_plans_disconnect_machine(self C.uint64_t, id *C.char, host *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_plans_disconnect_machine")
+	self_, ok := resolveHandle[*sdk.SidecarPlans](uint64(self), "urnet_sidecar_plans_disconnect_machine")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.DisconnectMachine(goString(id), goString(host))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
 //export urnet_sidecar_plans_gateway_warning
 func urnet_sidecar_plans_gateway_warning(self C.uint64_t, id *C.char, harness *C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_plans_gateway_warning")
@@ -34854,6 +34896,21 @@ func urnet_sidecar_plans_list(self C.uint64_t, outError **C.char) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_plans_machines
+func urnet_sidecar_plans_machines(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_plans_machines")
+	self_, ok := resolveHandle[*sdk.SidecarPlans](uint64(self), "urnet_sidecar_plans_machines")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Machines()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_plans_replace
 func urnet_sidecar_plans_replace(self C.uint64_t, id *C.char, outError **C.char) C.bool {
 	defer cgoGuard("urnet_sidecar_plans_replace")
@@ -34862,6 +34919,21 @@ func urnet_sidecar_plans_replace(self C.uint64_t, id *C.char, outError **C.char)
 		return C.bool(false)
 	}
 	err := self_.Replace(goString(id))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_plans_send_code
+func urnet_sidecar_plans_send_code(self C.uint64_t, id *C.char, host *C.char, code *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_plans_send_code")
+	self_, ok := resolveHandle[*sdk.SidecarPlans](uint64(self), "urnet_sidecar_plans_send_code")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.SendCode(goString(id), goString(host), goString(code))
 	if err != nil {
 		setErrorOut(outError, err)
 		return C.bool(false)
@@ -34902,6 +34974,36 @@ func urnet_sidecar_plans_set_limit_wait(self C.uint64_t, id *C.char, wait C.bool
 		return C.bool(false)
 	}
 	err := self_.SetLimitWait(goString(id), bool(wait))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_plans_set_machine_sandbox
+func urnet_sidecar_plans_set_machine_sandbox(self C.uint64_t, id *C.char, host *C.char, enabled C.bool, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_plans_set_machine_sandbox")
+	self_, ok := resolveHandle[*sdk.SidecarPlans](uint64(self), "urnet_sidecar_plans_set_machine_sandbox")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.SetMachineSandbox(goString(id), goString(host), bool(enabled))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_plans_setup_machine
+func urnet_sidecar_plans_setup_machine(self C.uint64_t, id *C.char, host *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_plans_setup_machine")
+	self_, ok := resolveHandle[*sdk.SidecarPlans](uint64(self), "urnet_sidecar_plans_setup_machine")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.SetupMachine(goString(id), goString(host))
 	if err != nil {
 		setErrorOut(outError, err)
 		return C.bool(false)

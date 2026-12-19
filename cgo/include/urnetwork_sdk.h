@@ -1963,6 +1963,8 @@ typedef void (*urnet_sidecar_other_device_invalidation_cb)(void* user_data);
 typedef void (*urnet_sidecar_pairing_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarPairingListCallback */
 typedef void (*urnet_sidecar_pairing_list_cb)(void* user_data, const char* result_json, const char* err_param);
+/* SidecarPlanMachineListener */
+typedef void (*urnet_sidecar_plan_machine_cb)(void* user_data, const char* event_json);
 /* SidecarPlansListener */
 typedef void (*urnet_sidecar_plans_plan_limit_cb)(void* user_data, const char* event_json);
 typedef void (*urnet_sidecar_plans_plans_changed_cb)(void* user_data);
@@ -4287,16 +4289,22 @@ void urnet_sidecar_pairings_unpair(uint64_t self, const char* peer_id, urnet_sid
 
 void urnet_sidecar_plans_accept_grok_notice(uint64_t self);
 uint64_t urnet_sidecar_plans_add_listener(uint64_t self, urnet_sidecar_plans_plan_limit_cb listener_plan_limit, urnet_sidecar_plans_plans_changed_cb listener_plans_changed, void* listener_user_data);
+uint64_t urnet_sidecar_plans_add_machine_listener(uint64_t self, urnet_sidecar_plan_machine_cb listener_plan_machine, void* listener_user_data);
 bool urnet_sidecar_plans_cancel_sign_in(uint64_t self, const char* id, char** out_error);
 bool urnet_sidecar_plans_connect(uint64_t self, const char* id, const char* host, char** out_error);
 bool urnet_sidecar_plans_disconnect(uint64_t self, const char* id, char** out_error);
+bool urnet_sidecar_plans_disconnect_machine(uint64_t self, const char* id, const char* host, char** out_error);
 char* urnet_sidecar_plans_gateway_warning(uint64_t self, const char* id, const char* harness);
 char* urnet_sidecar_plans_grok_notice(uint64_t self);
 char* urnet_sidecar_plans_list(uint64_t self, char** out_error);
+char* urnet_sidecar_plans_machines(uint64_t self, char** out_error);
 bool urnet_sidecar_plans_replace(uint64_t self, const char* id, char** out_error);
+bool urnet_sidecar_plans_send_code(uint64_t self, const char* id, const char* host, const char* code, char** out_error);
 void urnet_sidecar_plans_set_app_scheme(uint64_t self, const char* scheme);
 bool urnet_sidecar_plans_set_gateway(uint64_t self, const char* id, const char* harness, bool on, char** out_error);
 bool urnet_sidecar_plans_set_limit_wait(uint64_t self, const char* id, bool wait, char** out_error);
+bool urnet_sidecar_plans_set_machine_sandbox(uint64_t self, const char* id, const char* host, bool enabled, char** out_error);
+bool urnet_sidecar_plans_setup_machine(uint64_t self, const char* id, const char* host, char** out_error);
 
 /* ----- SidecarPrograms ----- */
 

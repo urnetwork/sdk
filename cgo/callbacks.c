@@ -1891,6 +1891,13 @@ void urnet_invoke_sidecar_pairing_list(urnet_sidecar_pairing_list_cb cb, void* u
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_sidecar_plan_machine(urnet_sidecar_plan_machine_cb cb, void* user_data, const char* event_json) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, event_json);
+}
+
 void urnet_invoke_sidecar_plans_plan_limit(urnet_sidecar_plans_plan_limit_cb cb, void* user_data, const char* event_json) {
 	if (cb == 0) {
 		return;

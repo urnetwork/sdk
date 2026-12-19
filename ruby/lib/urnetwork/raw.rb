@@ -273,6 +273,7 @@ module URnetwork
       callback :urnet_sidecar_other_device_invalidation_cb, [:pointer], :void
       callback :urnet_sidecar_pairing_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_pairing_list_cb, [:pointer, :string, :string], :void
+      callback :urnet_sidecar_plan_machine_cb, [:pointer, :string], :void
       callback :urnet_sidecar_plans_plan_limit_cb, [:pointer, :string], :void
       callback :urnet_sidecar_plans_plans_changed_cb, [:pointer], :void
       callback :urnet_sidecar_presence_signer_get_attestation_cb, [:pointer], :pointer
@@ -2215,16 +2216,22 @@ module URnetwork
       attach_function :urnet_sidecar_pairings_unpair, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_plans_accept_grok_notice, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_plans_add_listener, [:uint64, :urnet_sidecar_plans_plan_limit_cb, :urnet_sidecar_plans_plans_changed_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_plans_add_machine_listener, [:uint64, :urnet_sidecar_plan_machine_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_plans_cancel_sign_in, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_plans_connect, [:uint64, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_plans_disconnect, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_plans_disconnect_machine, [:uint64, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_plans_gateway_warning, [:uint64, :string, :string], :pointer, blocking: true
       attach_function :urnet_sidecar_plans_grok_notice, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_plans_list, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_plans_machines, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_plans_replace, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_plans_send_code, [:uint64, :string, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_plans_set_app_scheme, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_plans_set_gateway, [:uint64, :string, :string, :bool, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_plans_set_limit_wait, [:uint64, :string, :bool, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_plans_set_machine_sandbox, [:uint64, :string, :string, :bool, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_plans_setup_machine, [:uint64, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_programs_add_listener, [:uint64, :urnet_sidecar_programs_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_programs_export, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_favorite, [:uint64, :string, :bool, :pointer], :bool, blocking: true
