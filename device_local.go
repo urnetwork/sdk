@@ -5507,16 +5507,18 @@ func (self *DeviceLocal) localFallbackReceive(source connect.TransferPath, provi
 	self.receive(source, provideMode, ipPath, packet)
 }
 
+// The keys are a set, one for each provide mode, listed in mode order, so the
+// same keys always list the same.
 func (self *DeviceLocal) GetProvideSecretKeys() *ProvideSecretKeyList {
 	provideSecretKeyList := NewProvideSecretKeyList()
 	// snapshot reads self.provider under stateLock, synchronizing with Close()'s
 	// write; the unlocked providerClient() would race a concurrent teardown
 	if client := self.providerClientSnapshot(); client != nil {
 		provideSecretKeys := client.ContractManager().GetProvideSecretKeys()
-		for provideMode, provideSecretKey := range provideSecretKeys {
+		for _, provideMode := range slices.Sorted(maps.Keys(provideSecretKeys)) {
 			provideSecretKeyList.Add(&ProvideSecretKey{
 				ProvideMode:      ProvideMode(provideMode),
-				ProvideSecretKey: string(provideSecretKey),
+				ProvideSecretKey: string(provideSecretKeys[provideMode]),
 			})
 		}
 	}
@@ -9546,13 +9548,17 @@ func (self *deviceContractTracker) stats(receive bool) *ContractStats {
 
 // one entry per contract of the direction. Contracts are never paired with the
 // opposite direction -- send and receive contracts are many-to-many per peer.
+// The contracts are a set, listed in contract id order, so the same contracts
+// always list the same: a reader that reads the list again when it changed
+// (ContractDetailsViewController through DeviceRemote) stops once it has not.
 func (self *deviceContractTracker) details(receive bool) *ContractDetailsList {
 	own := self.egressContracts
 	if receive {
 		own = self.ingressContracts
 	}
 	details := NewContractDetailsList()
-	for _, state := range own {
+	for _, contractId := range slices.SortedFunc(maps.Keys(own), connect.Id.Cmp) {
+		state := own[contractId]
 		status := ContractStatusOpen
 		if !state.open {
 			status = ContractStatusClosed
