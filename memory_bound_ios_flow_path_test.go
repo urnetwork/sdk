@@ -799,8 +799,8 @@ func memoryBoundIosFlowPathWaitForWindow(t *testing.T, device *DeviceLocal, list
 // The multi client charges all of it to the device's flows share (connect
 // MultiClientSettings.FlowMemoryBudget, 1.5 MiB at 32 MiB): a race 1.5 KiB
 // and 768 B an exit while it runs, a SYN retry and its readiness their
-// backing-class size while the flow keeps them, a stats path 288 B and a
-// receive-ack destination 256 B while the exit's stats window holds them,
+// backing-class size while the flow keeps them, a stats path 384 B and a
+// receive-ack destination 272 B while the exit's stats window holds them,
 // beside the generations held from before. A flow whose race the share
 // cannot fund is refused, its packet dropped for its sender to retry, so the
 // window takes the first round's packets while the share has room and none
