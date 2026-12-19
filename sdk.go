@@ -595,7 +595,15 @@ func applyPersistedControlIpFamilyPolicy(localState *LocalState, log connect.Log
 // call this at process start. It deliberately does NOT size per-device
 // memory: each DeviceLocal's target is passed explicitly where the device
 // is created, so a multi-device process bounds every device independently.
+//
+// The limit it sets is the device's own: a process that hands the sdk its
+// limit here runs one device under it, as the phone and desktop apps do, and
+// that device's memory brake keeps its transfer root under the measured
+// headroom after its startup window too (memory_brake_headroom.go). A host of
+// many devices sets the Go limit itself (runtime/debug.SetMemoryLimit), and
+// its devices cap their roots in their startup windows only.
 func SetMemoryLimit(limit int64) {
+	appMemoryLimitByteCount.Store(limit)
 	setMessagePoolsForMemoryLimit(limit)
 	// Pre-warm a bounded part of the packet class so the first traffic burst
 	// skips the cold allocation storm. Mobile retains 256 KiB; desktop/server

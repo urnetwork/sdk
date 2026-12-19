@@ -104,7 +104,9 @@ func TestMemoryBrakeStartupEngagesWithinOneSampleOfABurstPastTheSoftLimit(t *tes
 // window: it samples the host's footprint at 4 Hz and no longer reads the Go
 // total, a Go total past the soft limit engages nothing, the root's
 // headroom cap has lifted, and the footprint thresholds are the iOS 42 and
-// 38 MiB.
+// 38 MiB. In a process whose soft limit is not the device's own, as in a
+// host of many devices; in a one-device process the cap stays on beside the
+// steady brake (memory_brake_headroom_steady_test.go).
 func TestMemoryBrakeAfterItsStartupWindowIsTheSteadyBrake(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		const mib = memoryBrakeTestMib
@@ -162,10 +164,11 @@ func TestMemoryBrakeAfterItsStartupWindowIsTheSteadyBrake(t *testing.T) {
 }
 
 // A platform without a steady brake (every one but iOS) has only the startup
-// window. A brake the window engaged releases after it, with the steady
-// hysteresis, on samples no line holds; the root comes back whole, and the
-// brake's goroutine then ends and reads nothing more, as a device of that
-// platform had no brake before the window.
+// window, in a process whose soft limit is not the device's own, as in a
+// host of many devices. A brake the window engaged releases after it, with
+// the steady hysteresis, on samples no line holds; the root comes back whole,
+// and the brake's goroutine then ends and reads nothing more, as a device of
+// that platform had no brake before the window.
 func TestMemoryBrakeWithoutASteadyBrakeReleasesAndEndsAfterItsStartupWindow(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		const mib = memoryBrakeTestMib
@@ -240,15 +243,15 @@ func TestMemoryBrakeWithoutASoftLimitHasNoStartupWindow(t *testing.T) {
 	})
 }
 
-// The startup window is the same on every platform, the hosted proxies'
-// low-memory devices included, and its lines are shares of the process's Go
-// soft limit: 32 MiB gives the iOS tunnel's lines, 64 MiB twice them. Only
-// the steady footprint threshold is iOS's own.
+// The startup window and the headroom cap are the same on every platform,
+// the hosted proxies' low-memory devices included, and their lines are
+// shares of the process's Go soft limit: 32 MiB gives the iOS tunnel's lines,
+// 64 MiB twice them. Only the steady footprint threshold is iOS's own.
 func TestMemoryBrakeStartupWindowIsTheSameOnEveryPlatformSizedFromTheSoftLimit(t *testing.T) {
 	const mib = memoryBrakeTestMib
 	want := defaultMemoryBrakeSettings()
 	check := func(name string, settings *memoryBrakeSettings) {
-		if !settings.startupEnabled() ||
+		if !settings.startupEnabled() || !settings.headroomEnabled() || settings.SampleInterval != want.SampleInterval ||
 			settings.StartupDuration != want.StartupDuration || settings.StartupSampleInterval != want.StartupSampleInterval ||
 			settings.StartupGoTotalEngageFraction != want.StartupGoTotalEngageFraction ||
 			settings.StartupGoTotalReleaseFraction != want.StartupGoTotalReleaseFraction ||

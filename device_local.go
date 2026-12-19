@@ -2433,8 +2433,8 @@ func newDeviceLocalWithOverridesForPlatform(
 		})
 	}
 	if memoryBrake != nil {
-		// the startup headroom's untracked memory is the Go total less what
-		// the device's own ledgers hold (memory_brake_headroom.go)
+		// the headroom cap's untracked memory is the Go total less what the
+		// device's own ledgers hold (memory_brake_headroom.go)
 		root, dial := transferMemory.root, transferMemory.dial
 		memoryBrake.chargedByteCount = func() ByteCount {
 			charged := root.UsedByteCount() + dnsMemoryTarget.Used() + platformTransportBudget.Stats().UsedByteCount
@@ -2443,6 +2443,9 @@ func newDeviceLocalWithOverridesForPlatform(
 			}
 			return charged
 		}
+		// the cap stays on after the window where the process's limit is
+		// this device's own
+		memoryBrake.processMemoryLimitOwned = processMemoryLimitOwned
 		memoryBrake.testingSampled = settings.testingMemoryBrakeSampled
 		if settings.testingProcessMemory != nil {
 			memoryBrake.processMemory = settings.testingProcessMemory
