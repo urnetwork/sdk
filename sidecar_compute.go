@@ -8,6 +8,10 @@
 //	Balance()               the balance, held, the state, auto-renew, whether the person may buy and whether sales
 //	                        are open (Q-BAL-13); remote: compute.balance
 //	Packs(market)           retained for native compatibility, unavailable without current plan data
+//	Providers()             direct providers and the questions the person may answer
+//	Overruns(requestJson)   visible charges past their reservations and provider decisions
+//	AnswerOverrun(provider, answer)
+//	                        keep, stop or resume the provider shown in the app
 //	Charges(requestJson)    a page of charges, every id named on this device; remote: compute.charges
 //	Checkout(requestJson)   a one-time credit or monthly tier checkout, remote compute.checkout
 //	StorePurchase(api, market, purchaseJson)
@@ -85,9 +89,10 @@ type SidecarCompute struct {
 	listeners map[*sidecarComputeListen]struct{}
 	watch     *sidecarComputeWatch
 	// Billing permissions can change without moving the account version.
-	balanceRead uint64
-	changeEpoch uint64
-	changing    int
+	balanceRead       uint64
+	changeEpoch       uint64
+	changing          int
+	providerQuestions map[string]sidecar.ComputeProviderStatus
 }
 
 // The wrapper over args. It runs under the Sidecar's stateLock, so it only builds.
@@ -397,12 +402,14 @@ func (self *SidecarCompute) tell(watch *sidecarComputeWatch) {
 // The daemon's compute methods, as compute_daemon.go names them; TestComputeControlWireMatchesTheDaemon holds them to
 // that source on the legs that build it.
 const (
-	sidecarControlMethodComputeBalance     = "compute.balance"
-	sidecarControlMethodComputeCheckout    = "compute.checkout"
-	sidecarControlMethodComputeRedeem      = "compute.redeem"
-	sidecarControlMethodComputeCharges     = "compute.charges"
-	sidecarControlMethodComputeSpend       = "compute.spend"
-	sidecarControlMethodComputeBudgetRaise = "compute.budget.raise"
+	sidecarControlMethodComputeBalance       = "compute.balance"
+	sidecarControlMethodComputeCheckout      = "compute.checkout"
+	sidecarControlMethodComputeRedeem        = "compute.redeem"
+	sidecarControlMethodComputeOverruns      = "compute.overruns"
+	sidecarControlMethodComputeAnswerOverrun = "compute.overruns.answer"
+	sidecarControlMethodComputeCharges       = "compute.charges"
+	sidecarControlMethodComputeSpend         = "compute.spend"
+	sidecarControlMethodComputeBudgetRaise   = "compute.budget.raise"
 )
 
 // The stores StorePurchase reports to, as §9.4 names their markets.

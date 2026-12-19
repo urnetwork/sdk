@@ -55,6 +55,44 @@ function recorder(responses: Array<Response | Error | (() => Response | Error)>)
 
 const fastRetry = { retryMinTimeoutMillis: 0, retryMaxTimeoutMillis: 1 };
 
+test("direct overrun decisions preserve the displayed revision and surface conflicts", async () => {
+  const question = {
+    provider: "engy", state: "paused", open: true, revision: 2, count: 2, overrun_nano_usd: 100,
+  };
+  const { calls, fetchImpl } = recorder([
+    json(200, { can_answer: true, providers: [question], overruns: [] }),
+    json(200, { revision: 3 }),
+    json(409, { error: "overrun_conflict" }),
+  ]);
+  const client = createURNetworkApiClient({
+    baseURL: "https://api.example.test/",
+    token: "device",
+    fetch: fetchImpl,
+  });
+  const page = await client.computeOverruns({ cursor: "a/b+" });
+  assert.deepEqual(page.providers, [question]);
+  const choice = { provider: "engy", answer: "keep", revision: page.providers[0].revision } as const;
+  assert.deepEqual(await client.computeAnswerOverrun(choice), { revision: 3 });
+  await assert.rejects(client.computeAnswerOverrun(choice), (error: unknown) => {
+    assert.ok(error instanceof URNetworkApiError);
+    assert.equal(error.status, 409);
+    return true;
+  });
+  assert.equal(calls.length, 3);
+  const url = new URL(calls[0].url);
+  assert.equal(url.pathname, "/compute/overruns");
+  assert.equal(url.searchParams.get("cursor"), "a/b+");
+  assert.equal(calls[0].method, "GET");
+  for (const call of calls) {
+    assert.equal(call.headers.authorization, "Bearer device");
+  }
+  for (const call of calls.slice(1)) {
+    assert.equal(call.method, "POST");
+    assert.equal(call.url, "https://api.example.test/compute/overruns");
+    assert.deepEqual(JSON.parse(String(call.body)), choice);
+  }
+});
+
 test("POST json: url, method, bearer, content type and body", async () => {
   const { calls, fetchImpl } = recorder([json(200, { api_key: "k", name: "n" })]);
   const client = createURNetworkApiClient({

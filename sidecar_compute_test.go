@@ -650,3 +650,67 @@ func TestSidecarComputeSpendPersonalPlanRows(t *testing.T) {
 		t.Fatalf("spend %s, %v", raw, err)
 	}
 }
+
+// Answers refer to exactly the revision the app saw and cannot be submitted
+// again after success without refreshing the provider page.
+func TestComputeProviderAnswerUsesDisplayedRevision(t *testing.T) {
+	daemon := newTestComputeDaemon(map[string]any{
+		sidecarControlMethodComputeOverruns:      &sidecar.ComputeOverrunsView{CanAnswer: true, Providers: []*sidecar.ComputeProviderStatus{{Provider: "engy", State: "paused", Open: true, Revision: 12}}},
+		sidecarControlMethodComputeAnswerOverrun: struct{}{},
+	})
+	compute := newSidecarCompute(&sidecarComputeArgs{remote: daemon})
+	if err := compute.AnswerOverrun("engy", "keep"); err == nil {
+		t.Fatal("answered before display")
+	}
+	if _, err := compute.Providers(); err != nil {
+		t.Fatal(err)
+	}
+	if err := compute.AnswerOverrun("engy", "keep"); err != nil {
+		t.Fatal(err)
+	}
+	if err := compute.AnswerOverrun("engy", "keep"); err == nil {
+		t.Fatal("submitted an old choice")
+	}
+	calls := daemon.taken()
+	if len(calls) != 2 || calls[0].confirmed || !calls[1].confirmed || calls[1].method != sidecarControlMethodComputeAnswerOverrun {
+		t.Fatalf("calls %+v", calls)
+	}
+	var decision sidecar.ComputeProviderDecision
+	if err := json.Unmarshal(calls[1].params, &decision); err != nil || decision.Provider != "engy" || decision.Revision != 12 || decision.Answer != "keep" {
+		t.Fatalf("decision %+v %v", decision, err)
+	}
+}
+
+// An app cannot submit a stop on an incomplete preview. The daemon receives
+// the displayed routing revision alongside the broker's provider revision.
+func TestComputeProviderStopUsesDisplayedPreview(t *testing.T) {
+	revision := strings.Repeat("c", 64)
+	target := "engy"
+	status := &sidecar.ComputeProviderStatus{Provider: "saygm", State: "paused", Open: true, Revision: 3}
+	daemon := newTestComputeDaemon(map[string]any{
+		sidecarControlMethodComputeOverruns:      &sidecar.ComputeOverrunsView{CanAnswer: true, Providers: []*sidecar.ComputeProviderStatus{status}, VerifiedHardware: []string{"chutes"}},
+		sidecarControlMethodComputeAnswerOverrun: struct{}{},
+	})
+	compute := newSidecarCompute(&sidecarComputeArgs{remote: daemon})
+	if _, err := compute.Providers(); err != nil {
+		t.Fatal(err)
+	}
+	if err := compute.AnswerOverrun("saygm", "stop"); err == nil {
+		t.Fatal("answered on a missing preview")
+	}
+	status.StopPreview = &sidecar.ComputeProviderStopPreview{PolicyRevision: revision, Models: []string{"saygm-glm-5.2-high"}, Moves: []sidecar.ComputeProviderMove{{Model: "saygm-glm-5.2-high", Destination: &target}}}
+	if _, err := compute.Providers(); err != nil {
+		t.Fatal(err)
+	}
+	if err := compute.AnswerOverrun("saygm", "stop"); err != nil {
+		t.Fatal(err)
+	}
+	calls := daemon.taken()
+	if len(calls) != 3 || !calls[2].confirmed || calls[2].method != sidecarControlMethodComputeAnswerOverrun {
+		t.Fatalf("calls %v", calls)
+	}
+	var decision sidecar.ComputeProviderDecision
+	if err := json.Unmarshal(calls[2].params, &decision); err != nil || decision.PolicyRevision != revision || decision.Revision != 3 || decision.Answer != "stop" {
+		t.Fatalf("decision %+v, %v", decision, err)
+	}
+}
