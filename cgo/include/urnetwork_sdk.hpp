@@ -3404,6 +3404,10 @@ struct DeviceLocalMemoryUsage {
 	int64_t TargetByteCount{};
 	int64_t DnsByteCount{};
 	int64_t BlockerByteCount{};
+	int64_t RpcQueueBudgetByteCount{};
+	int64_t RpcQueueUsedByteCount{};
+	int64_t RpcQueuePeakByteCount{};
+	int64_t TrafficWindowByteCount{};
 	int64_t ClientSendByteCount{};
 	int64_t ClientReceiveByteCount{};
 	int64_t ClientReceiveHeadRecoveryBudgetByteCount{};
@@ -14490,6 +14494,10 @@ inline void to_json(nlohmann::json& j, const DeviceLocalMemoryUsage& v) {
 	j["TargetByteCount"] = v.TargetByteCount;
 	j["DnsByteCount"] = v.DnsByteCount;
 	j["BlockerByteCount"] = v.BlockerByteCount;
+	j["RpcQueueBudgetByteCount"] = v.RpcQueueBudgetByteCount;
+	j["RpcQueueUsedByteCount"] = v.RpcQueueUsedByteCount;
+	j["RpcQueuePeakByteCount"] = v.RpcQueuePeakByteCount;
+	j["TrafficWindowByteCount"] = v.TrafficWindowByteCount;
 	j["ClientSendByteCount"] = v.ClientSendByteCount;
 	j["ClientReceiveByteCount"] = v.ClientReceiveByteCount;
 	j["ClientReceiveHeadRecoveryBudgetByteCount"] = v.ClientReceiveHeadRecoveryBudgetByteCount;
@@ -14582,6 +14590,18 @@ inline void from_json(const nlohmann::json& j, DeviceLocalMemoryUsage& v) {
 	}
 	if (auto it = j.find("BlockerByteCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.BlockerByteCount);
+	}
+	if (auto it = j.find("RpcQueueBudgetByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.RpcQueueBudgetByteCount);
+	}
+	if (auto it = j.find("RpcQueueUsedByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.RpcQueueUsedByteCount);
+	}
+	if (auto it = j.find("RpcQueuePeakByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.RpcQueuePeakByteCount);
+	}
+	if (auto it = j.find("TrafficWindowByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TrafficWindowByteCount);
 	}
 	if (auto it = j.find("ClientSendByteCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ClientSendByteCount);
