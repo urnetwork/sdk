@@ -87,11 +87,13 @@ type deviceRpcBenchCountConn struct {
 	counts *deviceRpcBenchCounts
 }
 
+// Counts at entry. The peer can read the frame and answer it, and the measured
+// call can return, before this Write returns on its own goroutine: a count after
+// it could miss a sample's last reply, or add the last warmup reply to a sample.
 func (c *deviceRpcBenchCountConn) Write(p []byte) (int, error) {
-	n, err := c.Conn.Write(p)
 	c.counts.writes.Add(1)
-	c.counts.bytes.Add(uint64(n))
-	return n, err
+	c.counts.bytes.Add(uint64(len(p)))
+	return c.Conn.Write(p)
 }
 
 type deviceRpcBenchListener struct {
