@@ -74,6 +74,7 @@ public interface Raw extends Library {
   interface urnet_contract_rows_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_contract_stats_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_contract_status_change_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_country_namer_cb extends Callback { Pointer invoke(Pointer a0, String a1); }
   interface urnet_crash_report_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_create_account_wallet_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_create_api_key_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
@@ -2287,6 +2288,7 @@ public interface Raw extends Library {
   byte urnet_service_stop_is_system_stop(byte a0, byte a1, byte a2, byte a3);
   Pointer urnet_service_url(String a0, String a1, String a2, String a3);
   void urnet_set_control_ip_family_policy(long a0);
+  void urnet_set_country_namer(urnet_country_namer_cb a0, Pointer a1);
   void urnet_set_device_rpc_h1_plus_enabled(byte a0);
   void urnet_set_dns_presets_hide_ad_blocking(byte a0);
   void urnet_set_egress_interface_index(long a0, long a1);

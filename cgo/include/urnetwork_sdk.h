@@ -1384,6 +1384,8 @@ typedef void (*urnet_contract_rows_cb)(void* user_data);
 typedef void (*urnet_contract_stats_change_cb)(void* user_data, const char* contract_stats_json);
 /* ContractStatusChangeListener */
 typedef void (*urnet_contract_status_change_cb)(void* user_data, const char* contract_status_json);
+/* CountryNamer */
+typedef char* (*urnet_country_namer_cb)(void* user_data, const char* country_code);
 /* CrashReportListener */
 typedef void (*urnet_crash_report_cb)(void* user_data, const char* snapshot_json);
 /* CreateAccountWalletCallback */
@@ -4060,6 +4062,7 @@ char* urnet_service_host_name(const char* key_json, const char* values_json, con
 bool urnet_service_stop_is_system_stop(bool stop_requested, bool system_shutting_down, bool restarting, bool updating);
 char* urnet_service_url(const char* key_json, const char* values_json, const char* scheme, const char* service);
 void urnet_set_control_ip_family_policy(int64_t policy);
+void urnet_set_country_namer(urnet_country_namer_cb namer_country_name, void* namer_user_data);
 void urnet_set_device_rpc_h1_plus_enabled(bool enabled);
 void urnet_set_dns_presets_hide_ad_blocking(bool hide);
 void urnet_set_egress_interface_index(int64_t index4, int64_t index6);

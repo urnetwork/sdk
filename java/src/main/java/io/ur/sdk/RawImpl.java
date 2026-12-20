@@ -2006,6 +2006,7 @@ public final class RawImpl implements Raw {
     byte urnet_service_stop_is_system_stop(byte a0, byte a1, byte a2, byte a3);
     Pointer urnet_service_url(String a0, String a1, String a2, String a3);
     void urnet_set_control_ip_family_policy(long a0);
+    void urnet_set_country_namer(Raw.urnet_country_namer_cb a0, Pointer a1);
     void urnet_set_device_rpc_h1_plus_enabled(byte a0);
     void urnet_set_dns_presets_hide_ad_blocking(byte a0);
     void urnet_set_egress_interface_index(long a0, long a1);
@@ -4093,6 +4094,7 @@ public final class RawImpl implements Raw {
   public byte urnet_service_stop_is_system_stop(byte a0, byte a1, byte a2, byte a3) { return part6.urnet_service_stop_is_system_stop(a0, a1, a2, a3); }
   public Pointer urnet_service_url(String a0, String a1, String a2, String a3) { return part6.urnet_service_url(a0, a1, a2, a3); }
   public void urnet_set_control_ip_family_policy(long a0) { part6.urnet_set_control_ip_family_policy(a0); }
+  public void urnet_set_country_namer(Raw.urnet_country_namer_cb a0, Pointer a1) { part6.urnet_set_country_namer(a0, a1); }
   public void urnet_set_device_rpc_h1_plus_enabled(byte a0) { part6.urnet_set_device_rpc_h1_plus_enabled(a0); }
   public void urnet_set_dns_presets_hide_ad_blocking(byte a0) { part6.urnet_set_dns_presets_hide_ad_blocking(a0); }
   public void urnet_set_egress_interface_index(long a0, long a1) { part6.urnet_set_egress_interface_index(a0, a1); }
