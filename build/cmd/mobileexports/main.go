@@ -281,6 +281,7 @@ type mobileFieldSetters map[string]map[string]string
 type mobileSourceType struct {
 	definition ast.Expr
 	imports    []*ast.ImportSpec
+	goOnly     bool
 }
 
 // The Go package name and type declarations of one bound package.
@@ -341,6 +342,9 @@ func findMobileNoexportSetters(sdkRoot string) (mobileFieldSetters, error) {
 	for _, source := range sources {
 		addMobileNoexportSetters(setters, source.importPath, packages)
 	}
+	if err := addHarnessRouteRestrictions(setters, packages[mobileSdkImport]); err != nil {
+		return nil, err
+	}
 	return setters, nil
 }
 
@@ -390,6 +394,8 @@ func mobilePackageTypes(context build.Context, directory string) (mobileSourcePa
 				pkg.types[typeSpec.Name.Name] = mobileSourceType{
 					definition: typeSpec.Type,
 					imports:    file.Imports,
+					goOnly: !typeSpec.Assign.IsValid() && typeSpec.TypeParams == nil &&
+						(hasMobileNoexportDirective(typeSpec.Doc) || len(general.Specs) == 1 && hasMobileNoexportDirective(general.Doc)),
 				}
 			}
 		}
@@ -694,17 +700,23 @@ func validateMobileExportsWithSetters(root string, forbiddenSetters mobileFieldS
 			line := scanner.Text()
 			location := fmt.Sprintf("%s:%d", relativePath, lineNumber)
 			identifier, ok := skippedIdentifier(line)
-			if ok && !allowedMobileOmission(identifier) {
+			// Keep generic RPC and proxy exceptions outside the route class.
+			if ok && (classPath == mobileHarnessRouteClass || !allowedMobileOmission(identifier)) &&
+				!mobileHarnessRouteOmission(classPath, line, forbiddenSetters) {
 				unexpected = append(unexpected, location+":"+line)
 			}
-			if getter := generatedGetterName(line); getter != "" {
+			getter := generatedGetterName(line)
+			setter := generatedSetterName(line)
+			if mobileHarnessRouteAccessor(classPath, getter, setter) {
+				unexpected = append(unexpected, location+": generated accessor of a Go-only Harness route identifier")
+			}
+			if getter != "" {
 				for i, exception := range exceptions {
 					if exception.classPath == classPath && exception.getter == getter {
 						exceptionGetterLocations[i] = append(exceptionGetterLocations[i], location)
 					}
 				}
 			}
-			setter := generatedSetterName(line)
 			field := forbidden[setter]
 			if setter == "" || field == "" {
 				continue
