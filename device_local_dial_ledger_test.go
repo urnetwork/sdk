@@ -14,8 +14,9 @@ import (
 
 const dialLedgerTestMib = 1024 * 1024
 
-// A device at the iOS 32-MiB target whose settings give it a dial ledger. A
-// device that provides is an app's own, not a hosted one, as on iOS.
+// A device at the iOS 32-MiB target whose settings give it a dial ledger of
+// dialMemoryByteCount, or none for 0. A device that provides is an app's own,
+// not a hosted one, as on iOS.
 func dialLedgerTestSettings(dialMemoryByteCount int64, allowProvider bool) *DeviceLocalSettings {
 	settings := DefaultLowMemoryDeviceLocalSettings()
 	settings.MemoryTargetByteCount = 32 * dialLedgerTestMib
@@ -23,6 +24,9 @@ func dialLedgerTestSettings(dialMemoryByteCount int64, allowProvider bool) *Devi
 	settings.AllowProvider = allowProvider
 	settings.DisableLogging = true
 	settings.DialMemoryByteCount = dialMemoryByteCount
+	if dialMemoryByteCount <= 0 {
+		settings.connectLedgerTargetFraction = 0
+	}
 	return settings
 }
 
@@ -44,7 +48,8 @@ func TestDeviceLocalCarrierDialsShareTheDevicesDialLedger(t *testing.T) {
 		t.Fatalf("the dial ledger holds %d, want %d", got, dialLedgerTestMib)
 	}
 	_, clientShare, _, providerShare := deviceMemoryShares(device.settings)
-	if got, want := device.transferMemory.root.TotalByteCount(), clientShare+providerShare-dialLedgerTestMib; got != want {
+	// the dial ledger, and the flows' ledger beside it, come out of the root
+	if got, want := device.transferMemory.root.TotalByteCount(), clientShare+providerShare-dialLedgerTestMib-device.transferMemory.flowBudget().TotalByteCount(); got != want {
 		t.Fatalf("the transfer root holds %d, want %d: the dial ledger comes out of it", got, want)
 	}
 	if got := device.windowPlatformTransportSettings().DialMemoryBudget; got != ledger {
@@ -78,36 +83,40 @@ func TestDeviceLocalCarrierDialsShareTheDevicesDialLedger(t *testing.T) {
 		t.Fatal("a device without a dial ledger setting built one")
 	}
 	_, clientShare, _, providerShare = deviceMemoryShares(unledgered.settings)
-	if got := unledgered.transferMemory.root.TotalByteCount(); got != clientShare+providerShare {
-		t.Fatalf("a device without a dial ledger has a root of %d, want its whole %d", got, clientShare+providerShare)
+	// less the flows' ledger beside it
+	flowShare := unledgered.transferMemory.flowBudget().TotalByteCount()
+	if got := unledgered.transferMemory.root.TotalByteCount(); got != clientShare+providerShare-flowShare {
+		t.Fatalf("a device without a dial ledger has a root of %d, want its whole %d less the flows' %d", got, clientShare+providerShare, flowShare)
 	}
 }
 
-// Only the iOS defaults give the device a dial ledger, 1 MiB, with or without
-// an explicit target. Android, macOS, the desktops and the hosted proxies'
-// low-memory devices dial as before unless their settings opt in.
-func TestDialLedgerIsOnByDefaultOnlyOnIos(t *testing.T) {
+// Every platform with a ledger gives the device a connect ledger of a
+// thirty-second of its target (connectLedgerTargetFraction): 1 MiB at the iOS
+// packet tunnel's and the hosted proxies' 32 MiB, 2 MiB at Android's 64.
+// A device with no ledger (no target, or not the low-memory profile) has
+// none.
+func TestDialLedgerIsSizedFromTheTargetOnEveryPlatform(t *testing.T) {
 	for _, c := range []struct {
 		goos   string
 		target ByteCount
-		want   int64
+		want   ByteCount
 	}{
-		{goos: "ios", target: 0, want: dialLedgerTestMib},
+		// an explicit zero target is no target, and no ledger
+		{goos: "ios", target: 0, want: 0},
 		{goos: "ios", target: 32 * dialLedgerTestMib, want: dialLedgerTestMib},
-		{goos: "ios", target: 24 * dialLedgerTestMib, want: dialLedgerTestMib},
-		{goos: "android", target: 64 * dialLedgerTestMib, want: 0},
-		{goos: "android", target: 0, want: 0},
+		{goos: "ios", target: 24 * dialLedgerTestMib, want: 3 * dialLedgerTestMib / 4},
+		{goos: "android", target: 64 * dialLedgerTestMib, want: 2 * dialLedgerTestMib},
 		{goos: "darwin", target: 128 * dialLedgerTestMib, want: 0},
 		{goos: "windows", target: 0, want: 0},
 		{goos: "linux", target: 0, want: 0},
 	} {
 		settings := defaultDeviceLocalSettingsWithMemoryTargetForPlatform(c.target, c.goos)
-		if settings.DialMemoryByteCount != c.want {
-			t.Errorf("%s at %d: dial ledger %d, want %d", c.goos, c.target, settings.DialMemoryByteCount, c.want)
+		if got := deviceConnectLedgerByteCount(settings); got != c.want {
+			t.Errorf("%s at %d: connect ledger %d, want %d", c.goos, c.target, got, c.want)
 		}
 	}
-	if got := DefaultLowMemoryDeviceLocalSettings().DialMemoryByteCount; got != 0 {
-		t.Errorf("the hosted proxies' low-memory settings have a dial ledger of %d", got)
+	if got := deviceConnectLedgerByteCount(DefaultLowMemoryDeviceLocalSettings()); got != dialLedgerTestMib {
+		t.Errorf("the hosted proxies' low-memory settings have a connect ledger of %d, want %d", got, dialLedgerTestMib)
 	}
 }
 
@@ -161,15 +170,16 @@ func TestDeviceLocalApiAnswersReadIntoTheDevicesConnectLedger(t *testing.T) {
 		t.Fatalf("the memory usage reports %d read past the ledger, want at least %d", got, int64(len(answer))-dialLedgerTestMib)
 	}
 	// an answer of the whole ledger with a Content-Length reserves only the
-	// answers' half of it, and the other half is counted, so the device's
-	// dials keep room while it is read
+	// answers' half of it, and the rest is counted, so the device's dials keep
+	// room while it is read; its request's own memory (connect
+	// ApiRequestMemoryByteCount) is counted beside it, not reserved
 	overflowByteCount := device.MemoryUsed().DialLedgerResponseBodyOverflowByteCount
 	read, err = connect.HttpGetWithStrategyRaw(ctx, device.clientStrategy, server.URL+"/synthetic-sized-answer", "")
 	if err != nil || !bytes.Equal(read, sizedAnswer) {
 		t.Fatalf("the sized answer read %d bytes, %v; want the %d sent", len(read), err, len(sizedAnswer))
 	}
 	if got := device.MemoryUsed().DialLedgerResponseBodyOverflowByteCount - overflowByteCount; got != dialLedgerTestMib/2 {
-		t.Fatalf("the 1-MiB answer counted %d past its share of the 1-MiB ledger, want the half it could not reserve %d", got, dialLedgerTestMib/2)
+		t.Fatalf("the 1-MiB answer counted %d past its share of the 1-MiB ledger, want the %d past the share", got, dialLedgerTestMib/2)
 	}
 
 	device.Close()

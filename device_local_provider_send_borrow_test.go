@@ -95,6 +95,11 @@ func TestProviderSendBorrowActualConstructor32And64(t *testing.T) {
 	for _, row := range providerSendBorrowCases() {
 		func() {
 			settings := DefaultLowMemoryDeviceLocalSettings()
+			// the root's own borrow geometry, without the connect and flows ledgers
+			// beside it, its resend budgets their whole three sevenths
+			settings.connectLedgerTargetFraction = 0
+			settings.flowMemoryTargetFraction = 0
+			settings.SendBufferSettings.ResendQueueBudgetFraction = 1
 			settings.MemoryTargetByteCount = row.target
 			settings.ProviderSendBorrowByteCount = math.MaxInt64
 			settings.DisableLogging = true
@@ -158,6 +163,11 @@ func TestProviderSendBorrowActualConstructor32And64(t *testing.T) {
 func TestProviderSendBorrowFullRootPreservesBusyClient(t *testing.T) {
 	for _, row := range providerSendBorrowCases() {
 		settings := DefaultLowMemoryDeviceLocalSettings()
+		// the root's own borrow geometry, without the connect and flows ledgers
+		// beside it, its resend budgets their whole three sevenths
+		settings.connectLedgerTargetFraction = 0
+		settings.flowMemoryTargetFraction = 0
+		settings.SendBufferSettings.ResendQueueBudgetFraction = 1
 		settings.MemoryTargetByteCount, settings.ProviderSendBorrowByteCount = row.target, math.MaxInt64
 		f := newProviderSendBorrowFixture(t, settings)
 		d, m := f.device, f.device.transferMemory
@@ -188,6 +198,11 @@ func TestProviderSendBorrowFullRootPreservesBusyClient(t *testing.T) {
 func TestProviderSendBorrowRoleDisablePreservesOwnedBytes(t *testing.T) {
 	for _, row := range providerSendBorrowCases() {
 		settings := DefaultLowMemoryDeviceLocalSettings()
+		// the root's own borrow geometry, without the connect and flows ledgers
+		// beside it, its resend budgets their whole three sevenths
+		settings.connectLedgerTargetFraction = 0
+		settings.flowMemoryTargetFraction = 0
+		settings.SendBufferSettings.ResendQueueBudgetFraction = 1
 		settings.MemoryTargetByteCount, settings.ProviderSendBorrowByteCount = row.target, math.MaxInt64
 		f := newProviderSendBorrowFixture(t, settings)
 		d, m := f.device, f.device.transferMemory
@@ -225,6 +240,11 @@ func TestProviderSendBorrowConfiguredAmountIsBounded(t *testing.T) {
 	for _, row := range providerSendBorrowCases() {
 		for _, request := range []ByteCount{-1, 0, 1, row.send / 2, row.send, math.MaxInt64} {
 			settings := DefaultLowMemoryDeviceLocalSettings()
+			// the root's own borrow geometry, without the connect and flows ledgers
+			// beside it, its resend budgets their whole three sevenths
+			settings.connectLedgerTargetFraction = 0
+			settings.flowMemoryTargetFraction = 0
+			settings.SendBufferSettings.ResendQueueBudgetFraction = 1
 			settings.MemoryTargetByteCount, settings.ProviderSendBorrowByteCount = row.target, request
 			f := newProviderSendBorrowFixture(t, settings)
 			f.device.applyProvideMemorySharesWithLock(true)
@@ -254,6 +274,11 @@ func TestProviderSendBorrowExcludedProfilesAreUnchanged(t *testing.T) {
 		var snapshots [][]int64
 		for _, request := range []ByteCount{0, math.MaxInt64} {
 			settings := defaultDeviceLocalSettingsWithProfile(row.target, row.low)
+			// the root's own borrow geometry, without the connect and flows ledgers
+			// beside it, its resend budgets their whole three sevenths
+			settings.connectLedgerTargetFraction = 0
+			settings.flowMemoryTargetFraction = 0
+			settings.SendBufferSettings.ResendQueueBudgetFraction = 1
 			settings.AllowProvider, settings.HostedIncompatible, settings.ProviderSendBorrowByteCount = row.allow, row.hosted, request
 			f := newProviderSendBorrowFixture(t, settings)
 			f.device.applyProvideMemorySharesWithLock(true)
@@ -290,6 +315,11 @@ func TestProviderSendBorrowCustomParentsRemainOrdinary(t *testing.T) {
 	for _, flat := range []bool{false, true} {
 		row := providerSendBorrowCases()[0]
 		settings := DefaultLowMemoryDeviceLocalSettings()
+		// the root's own borrow geometry, without the connect and flows ledgers
+		// beside it, its resend budgets their whole three sevenths
+		settings.connectLedgerTargetFraction = 0
+		settings.flowMemoryTargetFraction = 0
+		settings.SendBufferSettings.ResendQueueBudgetFraction = 1
 		settings.ProviderSendBorrowByteCount = math.MaxInt64
 		f := newProviderSendBorrowFixture(t, settings)
 		foreign := connect.NewTransferMemoryBudget(32 * 1024 * 1024)
@@ -315,6 +345,11 @@ func TestProviderSendBorrowCustomParentsRemainOrdinary(t *testing.T) {
 func TestProviderSendBorrowMixedClientLeaves(t *testing.T) {
 	for _, row := range providerSendBorrowCases() {
 		settings := DefaultLowMemoryDeviceLocalSettings()
+		// the root's own borrow geometry, without the connect and flows ledgers
+		// beside it, its resend budgets their whole three sevenths
+		settings.connectLedgerTargetFraction = 0
+		settings.flowMemoryTargetFraction = 0
+		settings.SendBufferSettings.ResendQueueBudgetFraction = 1
 		settings.MemoryTargetByteCount, settings.ProviderSendBorrowByteCount = row.target, math.MaxInt64
 		f := newProviderSendBorrowFixture(t, settings)
 		d, m := f.device, f.device.transferMemory

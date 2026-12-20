@@ -54,9 +54,10 @@ func testDeviceLocalWindowProfileIndependentOfHost(t *testing.T, target ByteCoun
 	applyAppWindowGapTimeout(expected, settings)
 	// Independent candidate expectations supplement the unchanged generic
 	// transforms; the new product projection is never called on the oracle.
-	wantPhysical, wantWire, wantRoot, wantH1 := ByteCount(7633633), ByteCount(2181038), ByteCount(21810380), 256
+	// the root less the connect ledger, a thirty-second of the target
+	wantPhysical, wantWire, wantRoot, wantH1 := ByteCount(7633633), ByteCount(2181038), ByteCount(21810380-1024*1024-512*1024), 256
 	if target == 64*1024*1024 {
-		wantPhysical, wantWire, wantRoot, wantH1 = 15267266, 4362076, 43620760, 512
+		wantPhysical, wantWire, wantRoot, wantH1 = 15267266, 4362076, 43620760-2*1024*1024-1024*1024, 512
 	}
 	expected.ReceiveBufferSettings.H1SequenceBufferSize = wantH1
 	expected.ReceiveBufferSettings.AdvertisedReceiveWindowBudgetScaleNumerator = 2
@@ -101,6 +102,13 @@ func testDeviceLocalWindowProfileIndependentOfHost(t *testing.T, target ByteCoun
 			if !reflect.DeepEqual(pair.actual, pair.expected) {
 				differences = append(differences, fmt.Sprintf("generation=%d complete_%s_policy_differs", generation, pair.name))
 			}
+		}
+		// every client's stream authorizations are counted in the device's
+		// connect ledger, the window clients' and the provider's
+		if dial := device.transferMemory.dialBudget(); dial == nil || actual.StreamManagerSettings.MemoryBudget != dial ||
+			device.settings.ClientSettings.StreamManagerSettings.MemoryBudget != dial {
+			t.Fatalf("STREAM_AUTHORIZATIONS_OUTSIDE_THE_LEDGER: generation %d: the window client counts its stream authorizations in %p and the device's client settings in %p, want the connect ledger %p",
+				generation, actual.StreamManagerSettings.MemoryBudget, device.settings.ClientSettings.StreamManagerSettings.MemoryBudget, dial)
 		}
 		if actual.SendBufferSettings.ResendQueueBudget != device.settings.SendBufferSettings.ResendQueueBudget ||
 			actual.ReceiveBufferSettings.ReceiveQueueBudget.Parent() != device.transferMemory.client ||

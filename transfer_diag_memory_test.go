@@ -178,7 +178,8 @@ func TestTransferDiagTransferHierarchyEvidenceAndZeroTeardown(t *testing.T) {
 	payload := decodeCarrierDiagnostic(t, transferDiagTransferBudget(device.MemoryUsed(), 123))
 	for key, want := range map[string]any{
 		"part": "memory_device_transfer", "unix_millis": float64(123),
-		"transfer_root_total_bytes":     float64(13 * 1024 * 1024),
+		// 13 of the 20 MiB, less the connect ledger's thirty-second of the target
+		"transfer_root_total_bytes":     float64(13*1024*1024 - 20*1024*1024/32 - 20*1024*1024/64),
 		"transfer_root_used_bytes":      float64(clientBytes + providerBytes + natBytes),
 		"transfer_root_reserved_bytes":  float64(clientBytes + providerBytes + natBytes),
 		"transfer_root_released_bytes":  float64(0),

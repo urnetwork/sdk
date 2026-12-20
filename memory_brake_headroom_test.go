@@ -156,10 +156,12 @@ func TestDeviceLocalStartupHeldFlowsStayUnderTheSoftLimit(t *testing.T) {
 // head of a held sequence and the run above it reserve up to (connect
 // TransferMemoryBudget, TestReceiveRootCutAdmitsHeldSequenceHead and
 // TestReceiveRootCutAdmitsTheRunOfAnInOrderGap), every child keeps its
-// ceiling, the head partition its place below RX, the dial ledger and the
+// ceiling but the resend budget, which follows the root's live limit in
+// proportion (owner 2026-12-19: the resend budget follows the measured cap),
+// the head partition keeps its place below RX, the dial ledger and the
 // carriers theirs. The floor is real admission, so the flows keep moving
 // while the process has no room, and when room comes back the root grows
-// back to its whole total.
+// back to its whole total, and the resend budget with it.
 func TestDeviceLocalStartupHeadroomCutsOnlyTheRootsLiveTotal(t *testing.T) {
 	const mib = memoryBrakeTestMib
 	process := &memoryBrakeTestProcess{}
@@ -194,7 +196,9 @@ func TestDeviceLocalStartupHeadroomCutsOnlyTheRootsLiveTotal(t *testing.T) {
 
 	nominal := device.memoryBrake.rootByteCount
 	children := []*connect.TransferMemoryBudget{memory.client, memory.provider, memory.nat, memory.peerKeyPins,
-		memory.headRecovery, queues[0], queues[1], queues[2]}
+		memory.headRecovery, queues[0], queues[1]}
+	resend := queues[2]
+	resendTotal := resend.TotalByteCount()
 	childTotals := make([]ByteCount, len(children))
 	for index, child := range children {
 		childTotals[index] = child.TotalByteCount()
@@ -217,6 +221,9 @@ func TestDeviceLocalStartupHeadroomCutsOnlyTheRootsLiveTotal(t *testing.T) {
 		if got := child.TotalByteCount(); got != childTotals[index] {
 			t.Fatalf("the cut changed child %d's ceiling from %d to %d", index, childTotals[index], got)
 		}
+	}
+	if got, want := resend.TotalByteCount(), resendTotal*floor/nominal; got != want {
+		t.Fatalf("at the root's floor the resend budget is %d of %d, want %d", got, resendTotal, want)
 	}
 	if receive.ReceiveHeadRecoveryBudget != memory.headRecovery || memory.headRecovery.Parent() != receive.ReceiveQueueBudget.Parent() ||
 		receive.ReceiveQueueBudget.TotalByteCount() < memory.headRecovery.TotalByteCount() {
@@ -242,6 +249,9 @@ func TestDeviceLocalStartupHeadroomCutsOnlyTheRootsLiveTotal(t *testing.T) {
 	// room comes back: the root grows back whole
 	process.goTotalByteCount.Store(20 * mib)
 	waitFor("room under the soft limit again", nominal)
+	if got := resend.TotalByteCount(); got != resendTotal {
+		t.Fatalf("with the root whole again the resend budget is %d, want %d", got, resendTotal)
+	}
 	if report := device.memoryBrake.report(); !report.Startup || report.HeadroomRootByteCount != 0 ||
 		report.HeadroomMinRootByteCount != floor || report.SoftLimitByteCount != 32*mib {
 		t.Fatalf("the brake reports %+v", report)
