@@ -363,3 +363,9 @@ func TestUniqueIpInstallsNoFixedIpBackup(t *testing.T) {
 		t.Fatal("the backup did not return with Unique IP off")
 	}
 }
+
+// A pointer to a copy of value. Untagged, as its users are: the fixed ip tests
+// and the advanced settings tests (device_local_advanced_test.go).
+func ptr[T any](value T) *T {
+	return &value
+}

@@ -14,16 +14,9 @@ import (
 	"github.com/urnetwork/connect"
 )
 
-// Discovery is held by the owning context, before any identity, carrier or
-// provider can be created. All changes below enter the real SDK destination
-// constructor and live policy setter; callbacks witness resize completion.
-type heldH3PolicyDiscovery struct{}
-
-func (*heldH3PolicyDiscovery) FindProviders2(ctx context.Context, _ string, _ *connect.FindProviders2Args) (*connect.FindProviders2Result, error) {
-	<-ctx.Done()
-	return nil, ctx.Err()
-}
-
+// Discovery is held by the owning context (heldH3PolicyDiscovery). All changes
+// below enter the real SDK destination constructor and live policy setter;
+// callbacks witness resize completion.
 func newH3PolicyDevice(t *testing.T, target ByteCount) *DeviceLocal {
 	t.Helper()
 	fixture := testingAuthClientShapeSpace(t)
