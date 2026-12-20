@@ -31,6 +31,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -104,6 +105,18 @@ inline T parseJson(const char* s) {
 	} catch (const std::exception& e) {
 		throw Error(std::string("urnet: json: ") + e.what());
 	}
+}
+
+/* keep a callback a free function hands the library for the rest of the
+   process. A free function that takes one is a process-wide setter: the
+   library may call the callback from any thread at any time after, and a
+   later set may replace it while a call to it is still running, so it is
+   never freed. Each set retains one; setters are called once or rarely. */
+inline void retainForProcess(std::shared_ptr<void> p) {
+	static std::mutex* lock = new std::mutex();
+	static std::vector<std::shared_ptr<void>>* retained = new std::vector<std::shared_ptr<void>>();
+	std::lock_guard<std::mutex> guard(*lock);
+	retained->push_back(std::move(p));
 }
 
 /* move-only owner of a c handle */
@@ -29996,6 +30009,7 @@ using ContractDetailsChangeListener = std::function<void(std::optional<ContractD
 using ContractRowsListener = std::function<void()>;
 using ContractStatsChangeListener = std::function<void(std::optional<ContractStats> contract_stats)>;
 using ContractStatusChangeListener = std::function<void(std::optional<ContractStatus> contract_status)>;
+using CountryNamer = std::function<std::string(std::string country_code)>;
 using CrashReportListener = std::function<void(std::optional<CrashReportSnapshot> snapshot)>;
 using CreateAccountWalletCallback = std::function<void(std::optional<CreateAccountWalletResult> result, std::optional<std::string> err_param)>;
 using CreateApiKeyCallback = std::function<void(std::optional<CreateApiKeyResult> result, std::optional<std::string> err_param)>;
@@ -34364,6 +34378,30 @@ inline void oneshot_contract_status_change(void* user_data, const char* contract
 	} catch (...) {
 	}
 	delete f;
+}
+
+inline char* retained_country_namer(void* user_data, const char* country_code) {
+	auto* f = static_cast<CountryNamer*>(user_data);
+	std::string r{};
+	try {
+		r = (*f)(std::string(country_code ? country_code : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	return dupCString(r);
+}
+inline char* oneshot_country_namer(void* user_data, const char* country_code) {
+	auto* f = static_cast<CountryNamer*>(user_data);
+	std::string r{};
+	try {
+		r = (*f)(std::string(country_code ? country_code : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+	return dupCString(r);
 }
 
 inline void retained_crash_report(void* user_data, const char* snapshot_json) {
@@ -53252,6 +53290,16 @@ inline std::string serviceUrl(const std::optional<NetworkSpaceKey>& key, const s
 }
 inline void setControlIpFamilyPolicy(int64_t policy) {
 	urnet_set_control_ip_family_policy(policy);
+}
+inline void setCountryNamer(CountryNamer namer) {
+	std::shared_ptr<CountryNamer> namer_fn;
+	if (namer) {
+		namer_fn = std::make_shared<CountryNamer>(std::move(namer));
+	}
+	if (namer_fn) {
+		detail::retainForProcess(namer_fn);
+	}
+	urnet_set_country_namer(namer_fn ? &detail::retained_country_namer : nullptr, namer_fn.get());
 }
 inline void setDeviceRpcH1PlusEnabled(bool enabled) {
 	urnet_set_device_rpc_h1_plus_enabled(enabled);

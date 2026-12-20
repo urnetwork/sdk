@@ -15,7 +15,9 @@ import (
 // and the countries a block can add, as every app draws them.
 //
 // The candidates are every provider country (GET /network/provider-locations),
-// by name, less the ones blocked already, matched by the screen's own query.
+// by name, less the ones blocked already, matched by the screen's own query:
+// by the server's name and by the name the app shows for the country
+// (locations_shown_names.go).
 // They do not depend on the location list's search or on its post-quantum
 // filter: a country is blocked for every connection the network makes,
 // whatever any one device's profile lists.
@@ -44,6 +46,8 @@ type BlockedLocationsViewController struct {
 	countriesState string
 
 	candidateQuery string
+	// the app's country names: the process's (SetCountryNamer), or a test's
+	countryNamer func() CountryNamer
 
 	processing        bool
 	errorKind         string
@@ -114,6 +118,7 @@ func newBlockedLocationsViewController(ctx context.Context, api *Api) *BlockedLo
 		api:            api,
 		blockedState:   BlockedLocationsStateLoading,
 		countriesState: BlockedLocationsStateLoading,
+		countryNamer:   processCountryNamer,
 		listeners:      connect.NewCallbackList[BlockedLocationsListener](),
 	}
 }
@@ -216,8 +221,9 @@ func (self *BlockedLocationsViewController) Refresh() {
 	))
 }
 
-// SetCandidateQuery matches the candidates by name, as trimmed and without
-// case. Empty offers every candidate.
+// SetCandidateQuery matches the candidates by name, the server's or the one
+// the app shows, as trimmed, without case and without marks. Empty offers
+// every candidate.
 func (self *BlockedLocationsViewController) SetCandidateQuery(query string) {
 	query = strings.TrimSpace(query)
 	moved := func() bool {
@@ -368,43 +374,73 @@ func (self *BlockedLocationsViewController) ClearError() {
 	}
 }
 
+// The candidates are matched after the state is read, with no lock held, since
+// the app names the countries.
 func (self *BlockedLocationsViewController) GetSnapshot() *BlockedLocationsSnapshot {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	var snapshot *BlockedLocationsSnapshot
+	var unblockedCountries []*ConnectLocation
+	var countriesLoaded bool
+	var countriesFailed bool
+	var query string
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
 
-	blockedLocations := NewBlockedLocationsList()
-	blockedLocations.addAll(self.blockedLocations...)
+		blockedLocations := NewBlockedLocationsList()
+		blockedLocations.addAll(self.blockedLocations...)
 
-	query := strings.ToLower(self.candidateQuery)
-	candidates := NewConnectLocationList()
-	for _, country := range self.countries {
-		if country.ConnectLocationId != nil && self.blockedIndexWithLock(country.ConnectLocationId.LocationId) >= 0 {
-			continue
+		for _, country := range self.countries {
+			if country.ConnectLocationId != nil && self.blockedIndexWithLock(country.ConnectLocationId.LocationId) >= 0 {
+				continue
+			}
+			unblockedCountries = append(unblockedCountries, country)
 		}
-		if query != "" && !strings.Contains(strings.ToLower(country.Name), query) {
-			continue
+		countriesLoaded = self.countries != nil
+		countriesFailed = self.countriesState == BlockedLocationsStateFailed
+		query = self.candidateQuery
+
+		snapshot = &BlockedLocationsSnapshot{
+			BlockedLocations:  blockedLocations,
+			BlockedState:      self.blockedState,
+			Processing:        self.processing,
+			Error:             self.errorKind,
+			ErrorLocationName: self.errorLocationName,
+		}
+	}()
+
+	foldedQuery := foldShownName(query)
+	var countryNamer CountryNamer
+	if foldedQuery != "" {
+		countryNamer = self.countryNamer()
+	}
+	candidates := NewConnectLocationList()
+	for _, country := range unblockedCountries {
+		if foldedQuery != "" {
+			_, serverNameMatches := shownNameMatchDistance(foldShownName(country.Name), foldedQuery)
+			shownName := shownCountryName(countryNamer, &LocationResult{
+				Name:         country.Name,
+				LocationType: country.LocationType,
+				CountryCode:  country.CountryCode,
+			})
+			_, shownNameMatches := shownNameMatchDistance(shownName, foldedQuery)
+			if !serverNameMatches && !shownNameMatches {
+				continue
+			}
 		}
 		candidates.Add(country)
 	}
 	candidatesNotice := LocationsFeedNoticeNone
 	switch {
-	case self.countries == nil && self.countriesState == BlockedLocationsStateFailed:
+	case !countriesLoaded && countriesFailed:
 		candidatesNotice = LocationsFeedNoticeFailed
-	case self.countries == nil:
+	case !countriesLoaded:
 		candidatesNotice = LocationsFeedNoticeLoading
 	case candidates.Len() == 0:
 		candidatesNotice = LocationsFeedNoticeNoResults
 	}
+	snapshot.Candidates = candidates
+	snapshot.CandidatesNotice = candidatesNotice
 
-	snapshot := &BlockedLocationsSnapshot{
-		BlockedLocations:  blockedLocations,
-		BlockedState:      self.blockedState,
-		Candidates:        candidates,
-		CandidatesNotice:  candidatesNotice,
-		Processing:        self.processing,
-		Error:             self.errorKind,
-		ErrorLocationName: self.errorLocationName,
-	}
 	snapshot.Version = self.snapshotVersions.of(snapshot)
 	return snapshot
 }

@@ -217,6 +217,40 @@ func NewLocationsViewController(this js.Value, args []js.Value) any {
 	})
 }
 
+// SetCountryNamer(name): the page's names for countries, for every location
+// search of the page (sdk.SetCountryNamer). `name(countryCode)` returns the
+// name the page's location lists show for the code, in the page's language,
+// or "" for a code it does not name. Set it again when the page's language
+// changes; anything but a function drops it.
+func SetCountryNamer(this js.Value, args []js.Value) any {
+	name, ok := funcArg(args)
+	if !ok {
+		sdk.SetCountryNamer(nil)
+		return js.Null()
+	}
+	sdk.SetCountryNamer(&jsCountryNamer{name: name})
+	return js.Null()
+}
+
+// A page's country names. A name that throws, or is not a string, names
+// nothing.
+type jsCountryNamer struct {
+	name js.Value
+}
+
+func (self *jsCountryNamer) CountryName(countryCode string) (countryName string) {
+	defer func() {
+		if recover() != nil {
+			countryName = ""
+		}
+	}()
+	result := self.name.Invoke(countryCode)
+	if result.Type() != js.TypeString {
+		return ""
+	}
+	return result.String()
+}
+
 func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 
@@ -230,6 +264,7 @@ func main() {
 	js.Global().Set("URnetworkNewExtensionDeviceRemote", js.FuncOf(NewExtensionDeviceRemote))
 	js.Global().Set("URnetworkFilteredLocationsFromResult", js.FuncOf(FilteredLocationsFromResult))
 	js.Global().Set("URnetworkNewLocationsViewController", js.FuncOf(NewLocationsViewController))
+	js.Global().Set("URnetworkSetCountryNamer", js.FuncOf(SetCountryNamer))
 	js.Global().Set("URnetworkNewAccountHost", js.FuncOf(NewAccountHost))
 	// NewReferralCodeEntry(apiUrl, platformUrl): the sign-up form's referral
 	// code field, for a page with no session yet (referral_code_entry.go)

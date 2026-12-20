@@ -1096,6 +1096,23 @@ func (self *cAdapterContractStatusChangeListener) ContractStatusChanged(contract
 	}
 }
 
+type cAdapterCountryNamer struct {
+	cbCountryName C.urnet_country_namer_cb
+	userData      unsafe.Pointer
+}
+
+func (self *cAdapterCountryNamer) CountryName(countryCode string) string {
+	defer cgoGuard("urnet_country_namer_cb")
+	countryCode_ := cString(string(countryCode))
+	r0_ := C.urnet_invoke_country_namer(self.cbCountryName, self.userData, countryCode_)
+	cStringFree(countryCode_)
+	r0 := goString(r0_)
+	if r0_ != nil {
+		urnet_free_string(r0_)
+	}
+	return r0
+}
+
 type cAdapterCrashReportListener struct {
 	cbCrashReportChanged C.urnet_crash_report_cb
 	userData             unsafe.Pointer
@@ -28963,6 +28980,16 @@ func urnet_session_sign_out_result_get_revocation_confirmed(self C.uint64_t) C.b
 func urnet_set_control_ip_family_policy(policy C.int64_t) {
 	defer cgoGuard("urnet_set_control_ip_family_policy")
 	sdk.SetControlIpFamilyPolicy(int(int64(policy)))
+}
+
+//export urnet_set_country_namer
+func urnet_set_country_namer(namer_country_name C.urnet_country_namer_cb, namer_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_set_country_namer")
+	var namer_ sdk.CountryNamer
+	if namer_country_name != nil {
+		namer_ = &cAdapterCountryNamer{cbCountryName: namer_country_name, userData: namer_user_data}
+	}
+	sdk.SetCountryNamer(namer_)
 }
 
 //export urnet_set_device_rpc_h1_plus_enabled

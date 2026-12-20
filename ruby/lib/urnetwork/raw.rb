@@ -73,6 +73,7 @@ module URnetwork
       callback :urnet_contract_rows_cb, [:pointer], :void
       callback :urnet_contract_stats_change_cb, [:pointer, :string], :void
       callback :urnet_contract_status_change_cb, [:pointer, :string], :void
+      callback :urnet_country_namer_cb, [:pointer, :string], :pointer
       callback :urnet_crash_report_cb, [:pointer, :string], :void
       callback :urnet_create_account_wallet_cb, [:pointer, :string, :string], :void
       callback :urnet_create_api_key_cb, [:pointer, :string, :string], :void
@@ -2286,6 +2287,7 @@ module URnetwork
       attach_function :urnet_service_stop_is_system_stop, [:bool, :bool, :bool, :bool], :bool, blocking: true
       attach_function :urnet_service_url, [:string, :string, :string, :string], :pointer, blocking: true
       attach_function :urnet_set_control_ip_family_policy, [:int64], :void, blocking: true
+      attach_function :urnet_set_country_namer, [:urnet_country_namer_cb, :pointer], :void, blocking: true
       attach_function :urnet_set_device_rpc_h1_plus_enabled, [:bool], :void, blocking: true
       attach_function :urnet_set_dns_presets_hide_ad_blocking, [:bool], :void, blocking: true
       attach_function :urnet_set_egress_interface_index, [:int64, :int64], :void, blocking: true

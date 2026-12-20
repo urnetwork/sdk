@@ -72,6 +72,7 @@ pub type urnet_contract_details_change_cb = Option<unsafe extern "C" fn(*mut c_v
 pub type urnet_contract_rows_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_contract_stats_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_contract_status_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
+pub type urnet_country_namer_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_char>;
 pub type urnet_crash_report_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_create_account_wallet_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_create_api_key_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
@@ -2287,6 +2288,7 @@ pub struct Raw {
     pub urnet_service_stop_is_system_stop: unsafe extern "C" fn(bool, bool, bool, bool) -> bool,
     pub urnet_service_url: unsafe extern "C" fn(*const c_char, *const c_char, *const c_char, *const c_char) -> *mut c_char,
     pub urnet_set_control_ip_family_policy: unsafe extern "C" fn(i64) -> (),
+    pub urnet_set_country_namer: unsafe extern "C" fn(urnet_country_namer_cb, *mut c_void) -> (),
     pub urnet_set_device_rpc_h1_plus_enabled: unsafe extern "C" fn(bool) -> (),
     pub urnet_set_dns_presets_hide_ad_blocking: unsafe extern "C" fn(bool) -> (),
     pub urnet_set_egress_interface_index: unsafe extern "C" fn(i64, i64) -> (),
@@ -4361,6 +4363,7 @@ impl Raw {
             urnet_service_stop_is_system_stop: unsafe { *library.get(b"urnet_service_stop_is_system_stop\0")? },
             urnet_service_url: unsafe { *library.get(b"urnet_service_url\0")? },
             urnet_set_control_ip_family_policy: unsafe { *library.get(b"urnet_set_control_ip_family_policy\0")? },
+            urnet_set_country_namer: unsafe { *library.get(b"urnet_set_country_namer\0")? },
             urnet_set_device_rpc_h1_plus_enabled: unsafe { *library.get(b"urnet_set_device_rpc_h1_plus_enabled\0")? },
             urnet_set_dns_presets_hide_ad_blocking: unsafe { *library.get(b"urnet_set_dns_presets_hide_ad_blocking\0")? },
             urnet_set_egress_interface_index: unsafe { *library.get(b"urnet_set_egress_interface_index\0")? },
