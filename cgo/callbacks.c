@@ -285,6 +285,10 @@ void urnet_invoke_contract_status_change(urnet_contract_status_change_cb cb, voi
 	cb(user_data, contract_status_json);
 }
 
+char* urnet_invoke_country_namer(urnet_country_namer_cb cb, void* user_data, const char* country_code) {
+	return cb(user_data, country_code);
+}
+
 void urnet_invoke_crash_report(urnet_crash_report_cb cb, void* user_data, const char* snapshot_json) {
 	cb(user_data, snapshot_json);
 }

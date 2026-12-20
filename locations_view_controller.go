@@ -154,6 +154,13 @@ type locationsNotification struct {
 // connect to is not offered. A change of the setting asks again with the
 // latest filter.
 //
+// A search also finds a country by the name the app shows for it
+// (locations_shown_names.go): the answer gains the countries of the browse
+// list, the empty filter's answer, whose shown name matches the query. The
+// controller keeps the latest browse list for this, and a search with none
+// under the same post-quantum setting asks for it alongside and answers once
+// both are back.
+//
 // A controller without a device (Api.OpenLocationsViewController,
 // NewLocationsViewControllerWithApi) has no profile to follow: the app tells
 // it the post-quantum setting of the profile it connects with
@@ -194,6 +201,14 @@ type LocationsViewController struct {
 	// the snapshots' versions
 	snapshotVersions snapshotVersions
 
+	// the latest browse list, the empty filter's answer, and the post-quantum
+	// setting it was asked under; a search matches its countries by the names
+	// the app shows
+	browseResult                *FindLocationsResult
+	browseRequireModernProvider bool
+	// the app's country names: the process's (SetCountryNamer), or a test's
+	countryNamer func() CountryNamer
+
 	filteredLocationListeners *connect.CallbackList[FilteredLocationsListener]
 	// filteredLocationsStateListeners *connect.CallbackList[FilteredLocationsStateListener]
 }
@@ -207,6 +222,8 @@ func newLocationsViewController(ctx context.Context, device Device) *LocationsVi
 		device: device,
 
 		filteredLocationState: LocationsError,
+
+		countryNamer: processCountryNamer,
 
 		filteredLocationListeners: connect.NewCallbackList[FilteredLocationsListener](),
 		// filteredLocationsStateListeners: connect.NewCallbackList[FilteredLocationsStateListener](),
@@ -491,6 +508,10 @@ func (self *LocationsViewController) filterLocations(filter string, repeat bool,
 	}
 	self.filter = filter
 	requireModernProvider := self.requireModernProvider
+	var browse *FindLocationsResult
+	if self.browseResult != nil && self.browseRequireModernProvider == requireModernProvider {
+		browse = self.browseResult
+	}
 	previousCancel := self.filterCancel
 	requestCtx, cancel := context.WithCancel(self.ctx)
 	self.filterCancel = cancel
@@ -505,9 +526,40 @@ func (self *LocationsViewController) filterLocations(filter string, repeat bool,
 
 	self.filteredLocationsChanged(filterSequenceNumber, snapshotLocations, LocationsLoading)
 
+	// a search matches the browse list's countries by the names the app
+	// shows: the list the controller holds, else one asked for alongside
+	var countryNamer CountryNamer
+	if filter != "" {
+		countryNamer = self.countryNamer()
+	}
+	var browseResults chan *FindLocationsResult
+	if countryNamer != nil && browse == nil {
+		browseResults = make(chan *FindLocationsResult, 1)
+		self.requestLocations(requestCtx, "", requireModernProvider, FindLocationsCallback(connect.NewApiCallback[*FindLocationsResult](
+			func(result *FindLocationsResult, err error) {
+				if err != nil {
+					result = nil
+				}
+				if result != nil {
+					self.setBrowseResult(result, requireModernProvider)
+				}
+				browseResults <- result
+			},
+		)))
+	}
+
 	callback := FindLocationsCallback(connect.NewApiCallback[*FindLocationsResult](
 		func(result *FindLocationsResult, err error) {
 			defer cancel()
+			if err == nil && result != nil && countryNamer != nil {
+				if browseResults != nil {
+					select {
+					case browse = <-browseResults:
+					case <-requestCtx.Done():
+					}
+				}
+				result = withShownNameCountries(result, browse, filter, countryNamer)
+			}
 			update := false
 			var notifyLocations *FilteredLocations
 			var notifyState FilterLocationsState
@@ -521,6 +573,10 @@ func (self *LocationsViewController) filterLocations(filter string, repeat bool,
 					update = true
 					if err == nil && result != nil {
 						self.setFilteredLocationsFromResult(result, filter)
+						if filter == "" {
+							self.browseResult = result
+							self.browseRequireModernProvider = requireModernProvider
+						}
 					} else {
 						self.filteredLocationState = LocationsError
 						// Keep the last successful rows available during an outage.
@@ -535,21 +591,34 @@ func (self *LocationsViewController) filterLocations(filter string, repeat bool,
 		},
 	))
 
+	self.requestLocations(requestCtx, filter, requireModernProvider, callback)
+}
+
+// Asks for the list of a filter under a post-quantum setting.
+func (self *LocationsViewController) requestLocations(ctx context.Context, filter string, requireModernProvider bool, callback FindLocationsCallback) {
 	if requireModernProvider {
 		// the post-quantum list, for the initial browse and a search alike
 		findLocations := &FindLocationsArgs{
 			Query:                 filter,
 			RequireModernProvider: true,
 		}
-		self.getApi().findProviderLocations(requestCtx, findLocations, callback)
+		self.getApi().findProviderLocations(ctx, findLocations, callback)
 	} else if filter == "" {
-		self.getApi().getProviderLocations(requestCtx, callback)
+		self.getApi().getProviderLocations(ctx, callback)
 	} else {
 		findLocations := &FindLocationsArgs{
 			Query: filter,
 		}
-		self.getApi().findProviderLocations(requestCtx, findLocations, callback)
+		self.getApi().findProviderLocations(ctx, findLocations, callback)
 	}
+}
+
+// Keeps a browse list a search asked for alongside, for the searches after it.
+func (self *LocationsViewController) setBrowseResult(result *FindLocationsResult, requireModernProvider bool) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.browseResult = result
+	self.browseRequireModernProvider = requireModernProvider
 }
 
 // must be called with the state lock

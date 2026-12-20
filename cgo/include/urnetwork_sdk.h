@@ -955,6 +955,10 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SHOWN_PLAN_FREE "free"
 #define URNET_SHOWN_PLAN_PRO "pro"
 #define URNET_SHOWN_PLAN_UNKNOWN "unknown"
+#define URNET_SIGN_IN_FAILURE_KIND_BUSY "busy"
+#define URNET_SIGN_IN_FAILURE_KIND_FAILED "failed"
+#define URNET_SIGN_IN_FAILURE_KIND_TOO_MANY_TRIES "too_many_tries"
+#define URNET_SIGN_IN_FAILURE_KIND_UNREACHABLE "unreachable"
 #define URNET_SIGN_IN_LINK_ACTION_CONFIRM_SIGN_IN "confirm_sign_in"
 #define URNET_SIGN_IN_LINK_ACTION_CONFIRM_SWITCH "confirm_switch"
 #define URNET_SIGN_IN_LINK_ACTION_INVALID "invalid"
@@ -1380,6 +1384,8 @@ typedef void (*urnet_contract_rows_cb)(void* user_data);
 typedef void (*urnet_contract_stats_change_cb)(void* user_data, const char* contract_stats_json);
 /* ContractStatusChangeListener */
 typedef void (*urnet_contract_status_change_cb)(void* user_data, const char* contract_status_json);
+/* CountryNamer */
+typedef char* (*urnet_country_namer_cb)(void* user_data, const char* country_code);
 /* CrashReportListener */
 typedef void (*urnet_crash_report_cb)(void* user_data, const char* snapshot_json);
 /* CreateAccountWalletCallback */
@@ -4056,6 +4062,7 @@ char* urnet_service_host_name(const char* key_json, const char* values_json, con
 bool urnet_service_stop_is_system_stop(bool stop_requested, bool system_shutting_down, bool restarting, bool updating);
 char* urnet_service_url(const char* key_json, const char* values_json, const char* scheme, const char* service);
 void urnet_set_control_ip_family_policy(int64_t policy);
+void urnet_set_country_namer(urnet_country_namer_cb namer_country_name, void* namer_user_data);
 void urnet_set_device_rpc_h1_plus_enabled(bool enabled);
 void urnet_set_dns_presets_hide_ad_blocking(bool hide);
 void urnet_set_egress_interface_index(int64_t index4, int64_t index6);
@@ -4073,6 +4080,7 @@ bool urnet_set_transfer_diagnostic_snapshots_enabled(bool enabled);
 char* urnet_short_client_id(const char* client_id);
 char* urnet_short_ss58(const char* address);
 char* urnet_sign_in_error_text(const char* call_error, const char* refusal);
+char* urnet_sign_in_failure_kind_for_error(const char* call_error);
 char* urnet_sign_in_link_prompt_for(const char* current_by_jwt, const char* link_by_jwt, bool started_by_app);
 char* urnet_sign_in_refusal_text(const char* message);
 char* urnet_sign_in_stack(const char* api_methods_json, const char* build_methods_json);
@@ -6248,6 +6256,13 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   error?: GetReferralNetworkError | null
  */
 
+/* HostedSmtpWarning (json):
+ *   Show: boolean
+ *   WarnTime: number
+ *   RepeatBanStartTime: number
+ *   RepeatBanEndTime: number
+ */
+
 /* HotspotProxyBlockedDevice (json):
  *   device_id: string
  *   display_name: string
@@ -6535,6 +6550,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   AddRetryCount: number
  *   ConnectingThisDevice: boolean
  *   ProFeatures: ProFeaturesStatus | null
+ *   SmtpWarning: HostedSmtpWarning | null
  *   Version: number
  */
 
@@ -6698,6 +6714,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* NetworkClientsResult (json):
  *   clients: NetworkClientInfoList | null
  *   plan?: NetworkProxiesPlan | null
+ *   smtp_warning?: NetworkProxiesSmtpWarning | null
  */
 
 /* NetworkCreateArgs (json):
@@ -6833,6 +6850,12 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* NetworkProxiesPlan (json):
  *   pro: boolean
  *   pro_features_enforced: boolean
+ */
+
+/* NetworkProxiesSmtpWarning (json):
+ *   warn_time?: string (rfc3339) | null
+ *   repeat_ban_start_time?: string (rfc3339) | null
+ *   repeat_ban_end_time?: string (rfc3339) | null
  */
 
 /* NetworkRanking (json):

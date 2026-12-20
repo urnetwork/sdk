@@ -73,6 +73,7 @@ urnet_contract_details_change_cb = CFUNCTYPE(None, c_void_p, c_char_p)
 urnet_contract_rows_cb = CFUNCTYPE(None, c_void_p)
 urnet_contract_stats_change_cb = CFUNCTYPE(None, c_void_p, c_char_p)
 urnet_contract_status_change_cb = CFUNCTYPE(None, c_void_p, c_char_p)
+urnet_country_namer_cb = CFUNCTYPE(c_void_p, c_void_p, c_char_p)
 urnet_crash_report_cb = CFUNCTYPE(None, c_void_p, c_char_p)
 urnet_create_account_wallet_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_create_api_key_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
@@ -4272,6 +4273,8 @@ def bind(lib):
     lib.urnet_service_url.restype = c_void_p
     lib.urnet_set_control_ip_family_policy.argtypes = [c_int64]
     lib.urnet_set_control_ip_family_policy.restype = None
+    lib.urnet_set_country_namer.argtypes = [urnet_country_namer_cb, c_void_p]
+    lib.urnet_set_country_namer.restype = None
     lib.urnet_set_device_rpc_h1_plus_enabled.argtypes = [c_bool]
     lib.urnet_set_device_rpc_h1_plus_enabled.restype = None
     lib.urnet_set_dns_presets_hide_ad_blocking.argtypes = [c_bool]
@@ -4306,6 +4309,8 @@ def bind(lib):
     lib.urnet_short_ss58.restype = c_void_p
     lib.urnet_sign_in_error_text.argtypes = [c_char_p, c_char_p]
     lib.urnet_sign_in_error_text.restype = c_void_p
+    lib.urnet_sign_in_failure_kind_for_error.argtypes = [c_char_p]
+    lib.urnet_sign_in_failure_kind_for_error.restype = c_void_p
     lib.urnet_sign_in_link_prompt_for.argtypes = [c_char_p, c_char_p, c_bool]
     lib.urnet_sign_in_link_prompt_for.restype = c_void_p
     lib.urnet_sign_in_refusal_text.argtypes = [c_char_p]
