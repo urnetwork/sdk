@@ -3444,8 +3444,12 @@ struct DeviceLocalMemoryUsage {
 	int64_t ProviderReceiveHeadRecoveryReleasedByteCount{};
 	int64_t TransferRootBudgetByteCount{};
 	int64_t TransferRootUsedByteCount{};
+	int64_t TransferRootCountedByteCount{};
 	int64_t DialLedgerBudgetByteCount{};
 	int64_t DialLedgerUsedByteCount{};
+	int64_t DialLedgerCountedByteCount{};
+	int64_t FlowLedgerBudgetByteCount{};
+	int64_t FlowLedgerCountedByteCount{};
 	int64_t DialLedgerResponseBodyOverflowByteCount{};
 	int64_t TransferRootReservedByteCount{};
 	int64_t TransferRootReleasedByteCount{};
@@ -14567,8 +14571,12 @@ inline void to_json(nlohmann::json& j, const DeviceLocalMemoryUsage& v) {
 	j["ProviderReceiveHeadRecoveryReleasedByteCount"] = v.ProviderReceiveHeadRecoveryReleasedByteCount;
 	j["TransferRootBudgetByteCount"] = v.TransferRootBudgetByteCount;
 	j["TransferRootUsedByteCount"] = v.TransferRootUsedByteCount;
+	j["TransferRootCountedByteCount"] = v.TransferRootCountedByteCount;
 	j["DialLedgerBudgetByteCount"] = v.DialLedgerBudgetByteCount;
 	j["DialLedgerUsedByteCount"] = v.DialLedgerUsedByteCount;
+	j["DialLedgerCountedByteCount"] = v.DialLedgerCountedByteCount;
+	j["FlowLedgerBudgetByteCount"] = v.FlowLedgerBudgetByteCount;
+	j["FlowLedgerCountedByteCount"] = v.FlowLedgerCountedByteCount;
 	j["DialLedgerResponseBodyOverflowByteCount"] = v.DialLedgerResponseBodyOverflowByteCount;
 	j["TransferRootReservedByteCount"] = v.TransferRootReservedByteCount;
 	j["TransferRootReleasedByteCount"] = v.TransferRootReleasedByteCount;
@@ -14704,11 +14712,23 @@ inline void from_json(const nlohmann::json& j, DeviceLocalMemoryUsage& v) {
 	if (auto it = j.find("TransferRootUsedByteCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.TransferRootUsedByteCount);
 	}
+	if (auto it = j.find("TransferRootCountedByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TransferRootCountedByteCount);
+	}
 	if (auto it = j.find("DialLedgerBudgetByteCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.DialLedgerBudgetByteCount);
 	}
 	if (auto it = j.find("DialLedgerUsedByteCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.DialLedgerUsedByteCount);
+	}
+	if (auto it = j.find("DialLedgerCountedByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.DialLedgerCountedByteCount);
+	}
+	if (auto it = j.find("FlowLedgerBudgetByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.FlowLedgerBudgetByteCount);
+	}
+	if (auto it = j.find("FlowLedgerCountedByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.FlowLedgerCountedByteCount);
 	}
 	if (auto it = j.find("DialLedgerResponseBodyOverflowByteCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.DialLedgerResponseBodyOverflowByteCount);
