@@ -389,7 +389,3 @@ func TestFixedIpBackupReachesConnect(t *testing.T) {
 		t.Fatal("the same backup is a change for the connection")
 	}
 }
-
-func ptr[T any](value T) *T {
-	return &value
-}

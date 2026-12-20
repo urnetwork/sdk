@@ -46,6 +46,18 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+// Turns the provider extender role on for one test. The suite keeps it off, so
+// a test that turns providing on does not bind the carrier ports. The switch
+// is on every platform, so the helper is too: a desktop-only role test file
+// and an untagged one (device_local_proxied_space_test.go) both call it.
+func testEnableExtenderProvideRole(t *testing.T) {
+	t.Helper()
+	extenderProvideRoleEnabled = true
+	t.Cleanup(func() {
+		extenderProvideRoleEnabled = false
+	})
+}
+
 // testOfflineResolver answers every name in the process, with nothing: the
 // hosts of the suite's spaces (`test`, `space.example`, `.test.invalid`) never
 // resolve, and no lookup may reach the system resolver, which forwards off the

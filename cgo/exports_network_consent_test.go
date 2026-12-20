@@ -1,3 +1,5 @@
+//go:build cgo
+
 // The network payout consent's wallet session through the real c abi
 // (CONSENT.md §7, §9, §10): a desktop app hands the challenge over as json
 // with the sdk's snake_case names, the session keeps the message byte for

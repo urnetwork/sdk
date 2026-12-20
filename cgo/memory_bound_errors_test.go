@@ -1,3 +1,5 @@
+//go:build cgo
+
 package main
 
 // The c abi's record of the errors it handed out by their text (errors.go),

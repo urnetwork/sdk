@@ -1,3 +1,5 @@
+//go:build cgo
+
 package main
 
 // A failed verify's kind over the c abi (errors.go): the verify call's error
