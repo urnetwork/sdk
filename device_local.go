@@ -9863,8 +9863,7 @@ func (self *deviceContractTracker) detailsWhere(receive bool, include func(state
 		own = self.ingressContracts
 	}
 	details := NewContractDetailsList()
-	for _, contractId := range slices.SortedFunc(maps.Keys(own), connect.Id.Cmp) {
-		state := own[contractId]
+	for _, state := range own {
 		if !include(state) {
 			continue
 		}
@@ -9881,6 +9880,12 @@ func (self *deviceContractTracker) detailsWhere(receive bool, include func(state
 			Status:                status,
 		})
 	}
+	// in contract id order, sorted in the list itself: the order allocates
+	// nothing beside the list (a sorted copy of the map's keys made a keys
+	// slice and its iterator on every call)
+	slices.SortFunc(details.values, func(a *ContractDetails, b *ContractDetails) int {
+		return a.ContractId.Cmp(b.ContractId)
+	})
 	return details
 }
 
