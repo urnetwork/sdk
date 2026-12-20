@@ -3708,12 +3708,18 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 		usage.PlatformTransportUsedByteCount
 	if self.transferMemory != nil {
 		// the flows' ledger is beside the root, as the connect ledger is;
-		// each holds what it admits and what small work counts in it
+		// each holds what it admits and what small work counts in it. A
+		// device whose flows have no share has no flows' ledger
+		// (flowMemoryTargetFraction).
+		flowLedgerUsedByteCount := int64(0)
+		if flows := self.transferMemory.flowBudget(); flows != nil {
+			flowLedgerUsedByteCount = int64(flows.UsedByteCount())
+		}
 		usage.TotalByteCount = usage.DnsByteCount + usage.BlockerByteCount +
 			usage.RpcQueueUsedByteCount + usage.TrafficWindowByteCount + usage.MemorySamplerByteCount +
 			usage.TransferRootUsedByteCount + usage.TransferRootCountedByteCount +
 			usage.DialLedgerUsedByteCount + usage.DialLedgerCountedByteCount +
-			int64(self.transferMemory.flowBudget().UsedByteCount()) + usage.FlowLedgerCountedByteCount +
+			flowLedgerUsedByteCount + usage.FlowLedgerCountedByteCount +
 			usage.PlatformTransportUsedByteCount
 	}
 	if dial := self.transferMemory.dialBudget(); dial != nil && self.clientStrategy != nil && self.clientStrategy.ResponseBodyBudget() == dial {
@@ -6027,10 +6033,11 @@ func (self *DeviceLocal) applyProvideMemorySharesWithLock(provideActive bool) {
 		if resendQueueBudget, receiveQueueBudget := self.provider.transferBudgets(); resendQueueBudget != nil {
 			// the floors keep the idle provider client's control sequences
 			// working while its pool is reallocated
-			resendQueueBudget.SetTotalByteCount(send.ResendQueueBudgetByteCount(
+			resendByteCount := send.ResendQueueBudgetByteCount(
 				max(byteCountFraction(providerPairByteCount, 3, 7), 256*1024),
 				resendQueueBudget.Parent() != nil,
-			))
+			)
+			resendQueueBudget.SetTotalByteCount(resendByteCount)
 			receiveQueueBudget.SetTotalByteCount(max(byteCountFraction(providerPairByteCount, 4, 7), 384*1024))
 			if self.transferMemory != nil && self.transferMemory.providerHeadRecovery != nil {
 				self.transferMemory.providerHeadRecovery.SetTotalByteCount(receiveQueueBudget.TotalByteCount())
@@ -6042,11 +6049,16 @@ func (self *DeviceLocal) applyProvideMemorySharesWithLock(provideActive bool) {
 				// The ordinary ceilings were restored above, so repeated role
 				// application never compounds a previous loan. The same root
 				// charges every borrower and preserves already-admitted owners.
-				borrowByteCount := min(self.settings.ProviderSendBorrowByteCount,
-					resendQueueBudget.TotalByteCount())
+				// The loan adds to the total set above, never one read back:
+				// the resend budget follows the root's live limit, so its
+				// TotalByteCount is that total already scaled by the memory
+				// brake's cut, and a write of it would apply the cut twice and
+				// keep it after the cut lifts. The provider share is a plain
+				// child, whose TotalByteCount is its own total.
+				borrowByteCount := min(self.settings.ProviderSendBorrowByteCount, resendByteCount)
 				self.transferMemory.provider.SetTotalByteCount(
 					self.transferMemory.provider.TotalByteCount() + borrowByteCount)
-				resendQueueBudget.SetTotalByteCount(resendQueueBudget.TotalByteCount() + borrowByteCount)
+				resendQueueBudget.SetTotalByteCount(resendByteCount + borrowByteCount)
 			}
 		}
 	}

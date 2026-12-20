@@ -120,3 +120,62 @@ func TestDeviceLocalMemoryTotalHoldsWhatItsLedgersCount(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A device whose flows' ledger has no share (flowMemoryTargetFraction
+// non-positive, which the setting allows: the flows count nothing) has no
+// flows' ledger, and its memory usage, startup trace and memory brake read the
+// flows as nothing beside the ledgers they have. Root cause: MemoryUsed read
+// the flows' ledger's UsedByteCount with no check for its absence, and
+// panicked on the nil ledger.
+func TestDeviceLocalMemoryUsedWithoutAFlowsLedger(t *testing.T) {
+	fixture := testingAuthClientShapeSpace(t)
+	settings := defaultDeviceLocalSettingsWithMemoryTargetForPlatformPolicy(iosPacketTunnelMemoryTargetByteCount, "ios", false)
+	settings.DisableLogging = true
+	settings.flowMemoryTargetFraction = 0
+	device := newSettingsOwnershipDevice(t, fixture, settings, true)
+	memory := device.transferMemory
+	if memory == nil || memory.dialBudget() == nil || memory.flowBudget() != nil {
+		t.Fatal("the device has no transfer root and connect ledger, or has a flows' ledger with no share")
+	}
+	// the connect ledger's count is in every sum. The device is live and counts
+	// small work of its own there too, so what it reads is at least this.
+	const countedByteCount = 5 * 1024
+	memory.dialBudget().Count(countedByteCount)
+	defer memory.dialBudget().Uncount(countedByteCount)
+
+	var usage *DeviceLocalMemoryUsage
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				t.Fatalf("MEMORY_USED_NIL_FLOWS_LEDGER: MemoryUsed panicked with no flows' ledger: %v", r)
+			}
+		}()
+		usage = device.MemoryUsed()
+	}()
+	if want := usage.DnsByteCount + usage.BlockerByteCount +
+		usage.RpcQueueUsedByteCount + usage.TrafficWindowByteCount + usage.MemorySamplerByteCount +
+		usage.TransferRootUsedByteCount + usage.TransferRootCountedByteCount +
+		usage.DialLedgerUsedByteCount + usage.DialLedgerCountedByteCount +
+		usage.PlatformTransportUsedByteCount; usage.TotalByteCount != want {
+		t.Errorf("the device's memory total is %d, want %d, its ledgers with no flows' ledger", usage.TotalByteCount, want)
+	}
+	if usage.DialLedgerCountedByteCount < countedByteCount {
+		t.Errorf("the memory usage reports the connect ledger counting %d, less than the %d counted", usage.DialLedgerCountedByteCount, countedByteCount)
+	}
+	if usage.FlowLedgerBudgetByteCount != 0 || usage.FlowLedgerCountedByteCount != 0 {
+		t.Errorf("the memory usage reports a flows' ledger of %d counting %d with none", usage.FlowLedgerBudgetByteCount, usage.FlowLedgerCountedByteCount)
+	}
+
+	// the startup trace and the brake sum the same ledgers
+	var sample startupTraceDeviceSample
+	device.startupTraceDeviceSample(&sample)
+	if sample.flowsByteCount != 0 || sample.dialByteCount < countedByteCount {
+		t.Errorf("the startup trace reads flows %d and connect ledger %d with no flows' ledger", sample.flowsByteCount, sample.dialByteCount)
+	}
+	if device.memoryBrake == nil || device.memoryBrake.chargedByteCount == nil {
+		t.Fatal("the device has no memory brake reading its ledgers")
+	}
+	if charged := device.memoryBrake.chargedByteCount(); charged < countedByteCount {
+		t.Errorf("the memory brake charges %d, less than the connect ledger's %d", charged, countedByteCount)
+	}
+}
