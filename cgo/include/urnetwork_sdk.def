@@ -1869,6 +1869,7 @@ EXPORTS
 	urnet_session_sign_out_result_get_operation_id
 	urnet_session_sign_out_result_get_revocation_confirmed
 	urnet_set_control_ip_family_policy
+	urnet_set_country_namer
 	urnet_set_device_rpc_h1_plus_enabled
 	urnet_set_dns_presets_hide_ad_blocking
 	urnet_set_egress_interface_index
@@ -1886,6 +1887,7 @@ EXPORTS
 	urnet_short_client_id
 	urnet_short_ss58
 	urnet_sign_in_error_text
+	urnet_sign_in_failure_kind_for_error
 	urnet_sign_in_link_prompt_for
 	urnet_sign_in_refusal_text
 	urnet_sign_in_stack
