@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -234,6 +235,31 @@ func newTunnelAddressTestIdleDevice(t *testing.T, ctx context.Context, providerC
 	}
 	t.Cleanup(device.Close)
 	return device
+}
+
+// A device chooses its tunnel address before it builds its provider, whose
+// transports probe the address families as they start: the interface table
+// read for the address then answers them (connect's
+// TestTheTunnelAddressReadAnswersTheFirstProbe). Until 2026-12-18 the address
+// came after the provider and raced its first probe, and most devices read the
+// table twice.
+func TestDeviceLocalChoosesItsTunnelAddressBeforeItsProvider(t *testing.T) {
+	steps := []string{}
+	device := scratchDeviceNewIosDevice(t, scratchDeviceNewSpace(t), scratchDeviceKeyMaterial(t), func(settings *DeviceLocalSettings) {
+		settings.testingLocalIpv4Networks = func() []netip.Prefix {
+			steps = append(steps, "address")
+			return []netip.Prefix{netip.MustParsePrefix("10.0.0.0/24")}
+		}
+		settings.testingBeforeProviderConstruction = func() {
+			steps = append(steps, "provider")
+		}
+	})
+	if !slices.Equal(steps, []string{"address", "provider"}) {
+		t.Fatalf("construction took %v, want the address and then the provider", steps)
+	}
+	if address := device.TunnelLocalAddress(); address != "10.0.1.150" {
+		t.Fatalf("the tunnel address is %s", address)
+	}
 }
 
 // A udp datagram, as a stack writes it; nil when it cannot be built.

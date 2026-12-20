@@ -303,6 +303,7 @@ var deviceRemoteRpcMethods = sync.OnceValue(func() map[string]*deviceRpcMethod {
 		"HotspotProxyDevicesChanged":            (*DeviceRemoteRpc).HotspotProxyDevicesChanged,
 		"HotspotProxyStatusChanged":             (*DeviceRemoteRpc).HotspotProxyStatusChanged,
 		"HttpResponse":                          (*DeviceRemoteRpc).HttpResponse,
+		"HttpResponseChunk":                     (*DeviceRemoteRpc).HttpResponseChunk,
 		"IngressContractDetailsChanged":         (*DeviceRemoteRpc).IngressContractDetailsChanged,
 		"IngressContractStatsChanged":           (*DeviceRemoteRpc).IngressContractStatsChanged,
 		"NetworkPeersChanged":                   (*DeviceRemoteRpc).NetworkPeersChanged,

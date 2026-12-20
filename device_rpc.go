@@ -123,8 +123,11 @@ type deviceRpcSettings struct {
 	// MuxMaxQueuedBytes: one session's queue may take it all, and the
 	// sessions together no more. A full send budget makes a writer wait, as
 	// its own does; a frame received past it closes its session, as one past
-	// its own does. Non-positive leaves each session only its own. The device
-	// sets it from its memory target (applyDeviceRpcMemoryTarget).
+	// its own does. A frame larger than the whole bound, which only a peer
+	// that predates answers in pieces sends (device_rpc_http_chunk.go), is
+	// taken while the queue is below the bound (deviceRpcByteBudget).
+	// Non-positive leaves each session only its own. The device sets it from
+	// its memory target (applyDeviceRpcMemoryTarget).
 	MuxDeviceMaxQueuedBytes int64
 	// The budgets of MuxDeviceMaxQueuedBytes, which the muxes of one device
 	// rpc server's sessions share, one for each direction. nil leaves each
@@ -189,6 +192,10 @@ type deviceRpcSettings struct {
 	// past it the oldest are dropped. Non-positive keeps every one.
 	HotspotProxyDeviceEventQueueSize int
 
+	// Test only: the remote syncs as one that predates answers in pieces
+	// (DeviceRemoteSyncRequest.HttpResponseChunks).
+	testingPredatesHttpResponseChunks bool
+
 	// Called by each sync with no lock held, after the device's state is in
 	// and before the space takes the post quantum setting of the profile it
 	// synced (syncSpacePostQuantumEncryption). Tests hold the sync there. nil
@@ -220,6 +227,12 @@ type deviceRpcSettings struct {
 	// largest request or response body allowed through http-over-rpc. Values
 	// <= 0 use the default (defaultDeviceRpcSettings).
 	HttpMaxBodyBytes int
+	// The body bytes of one piece of an answer, and how many reverse calls of
+	// one answer are unanswered at once, when the remote takes answers in
+	// pieces (device_rpc_http_chunk.go). Non-positive HttpChunkByteCount sends
+	// every answer whole; HttpChunkMaxInFlight is at least 1.
+	HttpChunkByteCount   int
+	HttpChunkMaxInFlight int
 	// RequireRemoteApi makes the DeviceRemote fail closed while its rpc service
 	// is unavailable instead of issuing the request from the caller's process.
 	// The extension transport sets this because every SDK API request made by
@@ -334,7 +347,14 @@ func defaultDeviceRpcSettings() *deviceRpcSettings {
 		// the API responses a DeviceRemote relays are bounded by the client
 		// strategy, so the relay carries any response the strategy accepts
 		HttpMaxBodyBytes: int(connect.DefaultClientStrategySettings().MaxHttpResponseBodyBytes),
-		RpcVersion:       DeviceRpcVersion,
+		// an eighth of the smallest device's queue bound
+		// (deviceRpcQueueByteCount at 32 MiB), so two answers' pieces leave
+		// room for the reports. Three calls for each of the two answers
+		// delivered at once (HttpMaxConcurrent) leave two of the reverse
+		// stream's eight in flight (deviceRpcMuxConn.maxCallsInFlight) to them
+		HttpChunkByteCount:   64 * 1024,
+		HttpChunkMaxInFlight: 3,
+		RpcVersion:           DeviceRpcVersion,
 		// the replay of a sync is about ten reports, applied in well under a
 		// millisecond each; a read overtaken past this many rounds is asked
 		// again by the next getter call
@@ -362,29 +382,42 @@ func defaultDeviceRpcSettings() *deviceRpcSettings {
 // browser tabs has. So 4 at the iOS packet tunnel's and the hosted proxies'
 // 32 MiB and at the 20-MiB default, 8 at Android's 64 and 16 at macOS's 128;
 // a session holds about 120 KiB beside its queues (55 KiB of heap and six
-// goroutines), 0.5 MiB for 4. The queues of all the sessions together hold an
-// eighth of the target in each direction, and at least one maximum frame:
-// 4 MiB at 32 MiB, as one session's queue alone could (MuxMaxQueuedBytes),
-// however many sessions there are. The queue budgets are made here, so each
-// server gets its own. A non-positive target leaves the settings as they are.
+// goroutines), 0.5 MiB for 4. The queues of all the sessions together hold
+// deviceRpcQueueByteCount in each direction, however many sessions there are.
+// The queue budgets are made here, so each server gets its own, unless its
+// device has them (newDeviceLocalRpcSettings). A non-positive target leaves
+// the settings as they are.
 func applyDeviceRpcMemoryTarget(settings *deviceRpcSettings, memoryTargetByteCount ByteCount) {
 	if memoryTargetByteCount <= 0 {
 		return
 	}
 	settings.MaxSessionCount = max(4, int(memoryTargetByteCount/(8*1024*1024)))
-	settings.MuxDeviceMaxQueuedBytes = max(settings.maxFrameBytes(), memoryTargetByteCount/8)
+	settings.MuxDeviceMaxQueuedBytes = deviceRpcQueueByteCount(memoryTargetByteCount)
 	settings.muxDeviceSendBytes = newDeviceRpcByteBudget(settings.MuxDeviceMaxQueuedBytes)
 	settings.muxDeviceReceiveBytes = newDeviceRpcByteBudget(settings.MuxDeviceMaxQueuedBytes)
 }
 
+// The bytes the rpc queues of a device hold in each direction, from its memory
+// target: a sixty-fourth, and at least 256 KiB, so 512 KiB at the iOS packet
+// tunnel's 32 MiB. It is what a session was measured to need, not room for the
+// largest message (device_rpc_queue_memory_test.go).
+func deviceRpcQueueByteCount(memoryTargetByteCount ByteCount) int64 {
+	return max(256*1024, memoryTargetByteCount/64)
+}
+
 // The settings of an rpc server the device starts: the defaults, following
 // the device's logging, with the bounds of its memory target
-// (applyDeviceRpcMemoryTarget).
+// (applyDeviceRpcMemoryTarget) and the device's own queue budgets, which every
+// server it starts shares.
 func newDeviceLocalRpcSettings(deviceLocal *DeviceLocal) *deviceRpcSettings {
 	settings := defaultDeviceRpcSettings()
 	settings.DisableLogging = deviceLocal.settings.DisableLogging
 	settings.ClientSettings.Log = deviceLocal.settings.ClientSettings.Log
 	applyDeviceRpcMemoryTarget(settings, deviceLocal.settings.MemoryTargetByteCount)
+	if deviceLocal.rpcQueueMemory != nil && settings.muxDeviceSendBytes != nil {
+		settings.muxDeviceSendBytes = deviceLocal.rpcQueueMemory.sendBytes
+		settings.muxDeviceReceiveBytes = deviceLocal.rpcQueueMemory.receiveBytes
+	}
 	return settings
 }
 
@@ -583,6 +616,10 @@ type DeviceRemote struct {
 	removedProviders *removedProviderHold
 
 	httpResponseChannels map[connect.Id]chan *DeviceRemoteHttpResponse
+	// the bodies of the answers whose pieces are landing, by request, each
+	// only while its request waits (device_rpc_http_chunk.go). Guarded by
+	// stateLock
+	httpResponseBodies map[connect.Id]*deviceRemoteHttpBody
 	// Set by tests to pause a request after it registers and before it receives.
 	testingBeforeHttpResponseWait func(connect.Id)
 
@@ -1159,6 +1196,7 @@ func (self *DeviceRemote) takeSyncRequestWithLock() *DeviceRemoteSyncRequest {
 		ProviderStateListener:                           self.settings.BrowserStateOnly,
 		BlockActionWindowDeltas:                         true,
 		DnsLookupWindowDeltas:                           true,
+		HttpResponseChunks:                              !self.settings.testingPredatesHttpResponseChunks,
 		WindowMonitorEventListenerIds:                   windowMonitorListenerIds,
 		State:                                           syncState,
 	}
@@ -1552,6 +1590,7 @@ func (self *DeviceRemote) run() {
 					close(responseChannel)
 				}
 				clear(self.httpResponseChannels)
+				clear(self.httpResponseBodies)
 			}()
 			// an upload this generation carried can no longer report back through it
 			self.endPendingUploadLogs(service)
@@ -6105,10 +6144,20 @@ func (self *DeviceRemote) removeHttpResponseChannel(
 	defer self.stateLock.Unlock()
 	if current, ok := self.httpResponseChannels[requestId]; ok && current == responseChannel {
 		delete(self.httpResponseChannels, requestId)
+		delete(self.httpResponseBodies, requestId)
 	}
 }
 
+// Completes the request the answer is to, once all of the answer has landed.
 func (self *DeviceRemote) httpResponse(httpResponse *DeviceRemoteHttpResponse) {
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		httpResponse = self.takeHttpResponseBodyWithLock(httpResponse)
+	}()
+	if httpResponse == nil {
+		return
+	}
 	if httpResponse.Error != nil && self.settings.httpMaxBodyBytes() < len(httpResponse.Error.Body) {
 		httpResponse = newDeviceRemoteHttpResponseWithLimit(
 			httpResponse.RequestId,
@@ -9210,6 +9259,11 @@ type DeviceRemoteSyncRequest struct {
 	// predates it ignores it and sends the whole window, which the remote
 	// takes as before.
 	DnsLookupWindowDeltas bool
+	// the remote takes the body of an api answer in pieces
+	// (DeviceRemoteRpc.HttpResponseChunk, device_rpc_http_chunk.go). A device
+	// that predates it ignores it and sends the answer whole, which the remote
+	// takes as before.
+	HttpResponseChunks bool
 }
 
 //gomobile:noexport
@@ -10971,7 +11025,10 @@ type DeviceRemoteHttpRequest struct {
 type DeviceRemoteHttpResponse struct {
 	RequestId connect.Id
 	BodyBytes []byte
-	Error     *DeviceRemoteHttpResponseError
+	// the size of a body that comes in pieces, with BodyBytes empty
+	// (DeviceRemoteHttpResponseChunk); 0 for a body that is here
+	ChunkedByteCount int
+	Error            *DeviceRemoteHttpResponseError
 }
 
 func newDeviceRemoteHttpResponse(requestId connect.Id, bodyBytes []byte, err error) *DeviceRemoteHttpResponse {
@@ -11455,6 +11512,9 @@ type DeviceLocalRpc struct {
 	dnsLookupWindowDeltas   bool
 	dnsLookupWindowSent     *dnsLookupWindowSent
 	dnsLookupWindowSequence uint64
+	// the remote takes api answers in pieces
+	// (DeviceRemoteSyncRequest.HttpResponseChunks, device_rpc_http_chunk.go)
+	httpResponseChunks bool
 
 	// reverse notification delivery (see sendLoop). producers enqueue and
 	// return; the blocking rpc runs on sendLoop, off stateLock, coalescing by
@@ -11972,17 +12032,23 @@ func (self *DeviceLocalRpc) reverseCall(name string, arg any) {
 func (self *DeviceLocalRpc) reverseCallOn(service *rpcClient, name string, arg any, reply any) bool {
 	logRpcCall(service, name)
 	if err := service.callBlocking(name, arg, reply); err != nil {
-		service.log.Infof("[rpc]%s err = %s", name, err)
-		self.stateLock.Lock()
-		// only tear down if this is still the live service; a concurrent
-		// closeService or SyncReverse may have already replaced it
-		if self.service == service {
-			self.closeService()
-		}
-		self.stateLock.Unlock()
+		self.reverseFailed(service, name, err)
 		return false
 	}
 	return true
+}
+
+// A reverse call on service ended with a transport error: tears service down
+// if it is still the live one.
+func (self *DeviceLocalRpc) reverseFailed(service *rpcClient, name string, err error) {
+	service.log.Infof("[rpc]%s err = %s", name, err)
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	// only tear down if this is still the live service; a concurrent
+	// closeService or SyncReverse may have already replaced it
+	if self.service == service {
+		self.closeService()
+	}
 }
 
 // enqueueWindowMonitorEvent coalesces window monitor events. Unlike the
@@ -12437,6 +12503,7 @@ func (self *DeviceLocalRpc) Sync(
 	}
 	self.blockActionWindowDeltas = syncRequest.BlockActionWindowDeltas
 	self.dnsLookupWindowDeltas = syncRequest.DnsLookupWindowDeltas
+	self.httpResponseChunks = syncRequest.HttpResponseChunks
 
 	// add listeners
 	for _, canShowRatingDialogChangeListenerId := range syncRequest.CanShowRatingDialogChangeListenerIds {
@@ -16029,7 +16096,7 @@ func (self *DeviceLocalRpc) HttpPostRaw(httpRequest *DeviceRemoteHttpRequest, _ 
 		// state-notification queue (sendLoop): http responses must not head-of-line
 		// block — or be blocked by — coalescing state notifications, and they are
 		// independent request/reply pairs that need no coalescing or ordering
-		self.reverseCall("DeviceRemoteRpc.HttpResponse", httpResponse)
+		self.deliverHttpResponse(httpResponse)
 	})
 	return nil
 }
@@ -16070,7 +16137,7 @@ func (self *DeviceLocalRpc) HttpGetRaw(httpRequest *DeviceRemoteHttpRequest, _ R
 		// state-notification queue (sendLoop): http responses must not head-of-line
 		// block — or be blocked by — coalescing state notifications, and they are
 		// independent request/reply pairs that need no coalescing or ordering
-		self.reverseCall("DeviceRemoteRpc.HttpResponse", httpResponse)
+		self.deliverHttpResponse(httpResponse)
 	})
 	return nil
 }

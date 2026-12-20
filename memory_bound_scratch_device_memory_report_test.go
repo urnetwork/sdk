@@ -6,8 +6,8 @@ package sdk
 // runtime's stats, the line, the log and the report's event count), and the
 // memory report written every minute and at a tunnel's start and stop
 // (memory_report.go), whose first write after a start reads the previous
-// process's report. None of it is charged; it is the monitor of the very
-// budget that leaves it out.
+// process's report. None of it is charged; each is held to a ceiling
+// (judgeScratchDeviceCeiling).
 
 import (
 	"os"
@@ -22,9 +22,15 @@ import (
 
 // The brake on the iOS settings sampling a quiet footprint for 100 s of a
 // synctest bubble's time, 400 samples: the bytes a sample allocates are at
-// most what it is charged, which is nothing.
+// most what it is charged, which is nothing. The brake's loop waits on one
+// timer it resets; a time.After per sample cost 263 to 286 bytes a sample.
+// Under -race it skips: there runtime/metrics.Read allocates now and then in
+// the brake's read of the process's memory, under a byte a sample, which the
+// build the tunnel runs does not.
 func TestMemoryBoundScratchDeviceMemoryBrakeSampleIos(t *testing.T) {
-	scratchDeviceSkipUnbounded(t, "a memory brake sample (4 Hz), 10 runs: 272 to 286 bytes, its wait's timer; charged 0")
+	if raceEnabled {
+		t.Skip("under -race runtime/metrics.Read allocates in a sample; a sample is measured without -race")
+	}
 	if scratchDeviceInFreshProcess(t) {
 		return
 	}
@@ -63,11 +69,9 @@ func TestMemoryBoundScratchDeviceMemoryBrakeSampleIos(t *testing.T) {
 // The work of the host's [memory] sample (RecordExtensionMemorySample, which
 // only the ios_extension binding links): the runtime's stats, the line, its
 // log and the report's count of the event, 200 times with a report running:
-// the bytes a sample allocates are at most what it is charged, which is
-// nothing.
+// the bytes a sample allocates stay under its ceiling.
 func TestMemoryBoundScratchDeviceMemorySampleIos(t *testing.T) {
-	scratchDeviceSkipUnbounded(t, "the host's [memory] sample (every 5 s and at each lifecycle event), 10 runs: 1.0 to 1.1 KiB and "+
-		"a stop of the world; charged 0")
+	scratchDeviceSkipCeilingUnderRace(t)
 	if scratchDeviceInFreshProcess(t) {
 		return
 	}
@@ -88,19 +92,16 @@ func TestMemoryBoundScratchDeviceMemorySampleIos(t *testing.T) {
 	const count = 200
 	byteCount, objectCount := scratchDeviceAllocationsPerCall(count, sample)
 	t.Logf("a [memory] sample: %.0f bytes and %.1f objects", byteCount, objectCount)
-	const chargedByteCount = 0
-	if chargedByteCount < byteCount {
-		t.Errorf("a [memory] sample allocates %.0f bytes, charged %d", byteCount, chargedByteCount)
-	}
+	judgeScratchDeviceCeiling(t, "a [memory] sample", byteCount, 793)
 }
 
 // The memory report's write with its timeline full (120 points, two hours)
 // for the session's iOS 32/32 device, as it writes at a tunnel's start, 50
 // times; and the first write's read of a previous process's full report. The
-// bytes each allocates are at most what it is charged, which is nothing.
+// bytes each allocates stay under its ceiling: a write about twice its json, a
+// read about its file.
 func TestMemoryBoundScratchDeviceMemoryReportWriteIos(t *testing.T) {
-	scratchDeviceSkipUnbounded(t, "the memory report, 10 runs: a write with a full timeline (every minute, and at a tunnel's start "+
-		"and stop) 66 to 70 KiB; reading the previous process's report at the start 77 KiB; charged 0")
+	scratchDeviceSkipCeilingUnderRace(t)
 	if scratchDeviceInFreshProcess(t) {
 		return
 	}
@@ -151,13 +152,8 @@ func TestMemoryBoundScratchDeviceMemoryReportWriteIos(t *testing.T) {
 		scratchDeviceTopCallSites(writeSites, 8))
 	t.Logf("reading the previous report: %s; top call sites:\n%s",
 		scratchDeviceKib(readByteCount), scratchDeviceTopCallSites(readSites, 6))
-	const chargedByteCount = 0
-	if chargedByteCount < writeByteCount {
-		t.Errorf("a report write allocates %.0f bytes, charged %d", writeByteCount, chargedByteCount)
-	}
-	if chargedByteCount < readByteCount {
-		t.Errorf("reading the previous report allocates %.0f bytes, charged %d", readByteCount, chargedByteCount)
-	}
+	judgeScratchDeviceCeiling(t, "a report write", writeByteCount, 39586)
+	judgeScratchDeviceCeiling(t, "reading the previous report", readByteCount, 25752)
 }
 
 // The host's high-frequency footprint record (RecordExtensionPhysicalFootprint,

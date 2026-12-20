@@ -9,12 +9,14 @@ package sdk
 // lookups). Each runs on its caller's goroutine and keeps nothing after it
 // returns, but each allocates its snapshot, and nothing charges those bytes:
 // a caller that reads several times a second, or an epoch with a full window,
-// spends them as garbage the ledgers never see.
+// spends them as garbage the ledgers never see. Each is held to a ceiling
+// (judgeScratchDeviceCeiling).
 
 import (
 	"fmt"
 	"net/netip"
 	"runtime/debug"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,14 +26,10 @@ import (
 )
 
 // The getters, each made 200 times on an iOS 32/32 device connected to the
-// best available location: the bytes a call allocates through the getter are
-// at most what it is charged, which is nothing, and the calls keep nothing.
+// best available location: the bytes a call allocates through the getter stay
+// under its ceiling, and the calls keep nothing.
 func TestMemoryBoundScratchDeviceStatusSnapshotsIos(t *testing.T) {
-	scratchDeviceSkipUnbounded(t, "status snapshots, bytes a call, 10 runs: GetPacketStats 3.6 KiB, GetProviderPacketStats 1.5 KiB, "+
-		"GetConnectedProviderLocations 0.6 KiB, GetWindowStatus 0.7 KiB, GetMemoryStats 0.7 KiB (and a "+
-		"stop of the world), GetDnsResolverStatus 64 B, GetClientLimitStatus 48 B, GetBlockActions and "+
-		"GetDnsLookups 32 B, the contract details 24 B, GetTransportDelay 0; one call in flight a caller, "+
-		"nothing kept; charged 0")
+	scratchDeviceSkipCeilingUnderRace(t)
 	if scratchDeviceInFreshProcess(t) {
 		return
 	}
@@ -43,21 +41,22 @@ func TestMemoryBoundScratchDeviceStatusSnapshotsIos(t *testing.T) {
 	device.SetConnectLocation(&ConnectLocation{ConnectLocationId: &ConnectLocationId{BestAvailable: true}})
 
 	getters := []struct {
-		name string
-		call func()
+		name              string
+		call              func()
+		measuredByteCount float64
 	}{
-		{name: "GetPacketStats", call: func() { device.GetPacketStats() }},
-		{name: "GetProviderPacketStats", call: func() { device.GetProviderPacketStats() }},
-		{name: "GetEgressContractDetails", call: func() { device.GetEgressContractDetails() }},
-		{name: "GetIngressContractDetails", call: func() { device.GetIngressContractDetails() }},
-		{name: "GetConnectedProviderLocations", call: func() { device.GetConnectedProviderLocations() }},
-		{name: "GetTransportDelay", call: func() { device.GetTransportDelay() }},
-		{name: "GetWindowStatus", call: func() { device.GetWindowStatus() }},
-		{name: "GetClientLimitStatus", call: func() { device.GetClientLimitStatus() }},
-		{name: "GetDnsResolverStatus", call: func() { device.GetDnsResolverStatus() }},
-		{name: "GetBlockActions", call: func() { device.GetBlockActions() }},
-		{name: "GetDnsLookups", call: func() { device.GetDnsLookups() }},
-		{name: "GetMemoryStats", call: func() { device.GetMemoryStats() }},
+		{name: "GetPacketStats", call: func() { device.GetPacketStats() }, measuredByteCount: 3680},
+		{name: "GetProviderPacketStats", call: func() { device.GetProviderPacketStats() }, measuredByteCount: 1504},
+		{name: "GetEgressContractDetails", call: func() { device.GetEgressContractDetails() }, measuredByteCount: 88},
+		{name: "GetIngressContractDetails", call: func() { device.GetIngressContractDetails() }, measuredByteCount: 88},
+		{name: "GetConnectedProviderLocations", call: func() { device.GetConnectedProviderLocations() }, measuredByteCount: 640},
+		{name: "GetTransportDelay", call: func() { device.GetTransportDelay() }, measuredByteCount: 0},
+		{name: "GetWindowStatus", call: func() { device.GetWindowStatus() }, measuredByteCount: 736},
+		{name: "GetClientLimitStatus", call: func() { device.GetClientLimitStatus() }, measuredByteCount: 48},
+		{name: "GetDnsResolverStatus", call: func() { device.GetDnsResolverStatus() }, measuredByteCount: 64},
+		{name: "GetBlockActions", call: func() { device.GetBlockActions() }, measuredByteCount: 32},
+		{name: "GetDnsLookups", call: func() { device.GetDnsLookups() }, measuredByteCount: 32},
+		{name: "GetMemoryStats", call: func() { device.GetMemoryStats() }, measuredByteCount: 688},
 	}
 	const count = 200
 	// a call that kept anything would keep it count times; what one-time
@@ -66,22 +65,40 @@ func TestMemoryBoundScratchDeviceStatusSnapshotsIos(t *testing.T) {
 	const keptAllowance = 1024
 	for _, getter := range getters {
 		getter.call()
-		before := scratchDeviceReadAllocProfile()
+	}
+	// one pair of profiles for them all, since a profile of every allocation
+	// takes seconds to read. A site is the getter's the loop called, the
+	// outermost getter on its stack: a getter that calls another is charged
+	// that call, and the other is not charged it again
+	before := scratchDeviceReadAllocProfile()
+	for _, getter := range getters {
 		for range count {
 			getter.call()
 		}
-		after := scratchDeviceReadAllocProfile()
-		sites := scratchDeviceSitesThrough(scratchDeviceWithoutHelpers(after.since(before)),
-			"github.com/urnetwork/sdk.(*DeviceLocal)."+getter.name)
+	}
+	after := scratchDeviceReadAllocProfile()
+	sitesByGetter := map[string][]*scratchDeviceAllocSite{}
+	for _, site := range scratchDeviceWithoutHelpers(after.since(before)) {
+		caller := ""
+		for i := len(site.functions) - 1; 0 <= i && caller == ""; i -= 1 {
+			for _, getter := range getters {
+				if strings.HasPrefix(site.functions[i], "github.com/urnetwork/sdk.(*DeviceLocal)."+getter.name) {
+					caller = getter.name
+				}
+			}
+		}
+		if caller != "" {
+			sitesByGetter[caller] = append(sitesByGetter[caller], site)
+		}
+	}
+	for _, getter := range getters {
+		sites := sitesByGetter[getter.name]
 		allocBytes, allocObjects, inUseBytes := scratchDeviceSitesSum(sites)
 		byteCount := float64(allocBytes) / count
 		t.Logf("%s: %s and %.1f objects a call, %d bytes in use after; top call sites:\n%s",
 			getter.name, scratchDeviceKib(byteCount), float64(allocObjects)/count, inUseBytes,
 			scratchDeviceTopCallSites(sites, 6))
-		const chargedByteCount = 0
-		if chargedByteCount < byteCount {
-			t.Errorf("%s allocates %.0f bytes a call, charged %d", getter.name, byteCount, chargedByteCount)
-		}
+		judgeScratchDeviceCeiling(t, "a call of "+getter.name, byteCount, getter.measuredByteCount)
 		if keptAllowance < inUseBytes {
 			t.Errorf("%d calls of %s keep %d bytes", count, getter.name, inUseBytes)
 		}
@@ -90,10 +107,10 @@ func TestMemoryBoundScratchDeviceStatusSnapshotsIos(t *testing.T) {
 
 // The multi client's packet stats epoch (updatePacketStats), 500 epochs on
 // the iOS 32/32 device with a listener as the widget and the rpc add one: the
-// bytes an epoch allocates are at most what it is charged, which is nothing.
+// bytes an epoch allocates, the snapshot its listeners share, stay under its
+// ceiling.
 func TestMemoryBoundScratchDevicePacketStatsEpochIos(t *testing.T) {
-	scratchDeviceSkipUnbounded(t, "a packet stats epoch with a listener (one a second while traffic flows), 10 runs: 1.4 KiB; "+
-		"charged 0")
+	scratchDeviceSkipCeilingUnderRace(t)
 	if scratchDeviceInFreshProcess(t) {
 		return
 	}
@@ -131,10 +148,7 @@ func TestMemoryBoundScratchDevicePacketStatsEpochIos(t *testing.T) {
 	if listened < count {
 		t.Fatalf("the listener heard %d of %d epochs", listened, count)
 	}
-	const chargedByteCount = 0
-	if chargedByteCount < byteCount {
-		t.Errorf("a packet stats epoch allocates %.0f bytes, charged %d", byteCount, chargedByteCount)
-	}
+	judgeScratchDeviceCeiling(t, "a packet stats epoch", byteCount, 1440)
 }
 
 type scratchDevicePacketStatsListener struct {
@@ -159,11 +173,11 @@ func scratchDeviceNewWindowsDevice() *DeviceLocal {
 // The traffic windows once full (BlockActionWindowMaxCount, 256 on iOS): each
 // epoch with one new block action, or one new dns lookup, with no listener,
 // 500 epochs each. The window is trimmed in place and built only for a
-// listener, so an epoch allocates its own entry. The bytes an epoch allocates
-// are at most what it is charged, which is nothing.
+// listener, so an epoch allocates its own entry and its packed form, and stays
+// under its ceiling. The entries the windows keep are counted in MemoryUsed
+// (device_local_traffic_window_memory_test.go).
 func TestMemoryBoundScratchDeviceTrafficWindowEpochsIos(t *testing.T) {
-	scratchDeviceSkipUnbounded(t, "traffic window epochs with the window full (256), 10 runs: a block action epoch 1.6 KiB, a dns "+
-		"lookup epoch 0.7 KiB, each its own new entry (it was 6.1 and 2.9 KiB, rebuilding the window each epoch); charged 0")
+	scratchDeviceSkipCeilingUnderRace(t)
 	if scratchDeviceInFreshProcess(t) {
 		return
 	}
@@ -214,11 +228,6 @@ func TestMemoryBoundScratchDeviceTrafficWindowEpochsIos(t *testing.T) {
 	dnsByteCount, dnsObjectCount := scratchDeviceAllocationsPerCall(count, dnsLookup)
 	t.Logf("a block action epoch with %d in the window: %s and %.1f objects", limit, scratchDeviceKib(blockByteCount), blockObjectCount)
 	t.Logf("a dns lookup epoch with %d in the window: %s and %.1f objects", limit, scratchDeviceKib(dnsByteCount), dnsObjectCount)
-	const chargedByteCount = 0
-	if chargedByteCount < blockByteCount {
-		t.Errorf("a block action epoch allocates %.0f bytes, charged %d", blockByteCount, chargedByteCount)
-	}
-	if chargedByteCount < dnsByteCount {
-		t.Errorf("a dns lookup epoch allocates %.0f bytes, charged %d", dnsByteCount, chargedByteCount)
-	}
+	judgeScratchDeviceCeiling(t, "a block action epoch", blockByteCount, 2784)
+	judgeScratchDeviceCeiling(t, "a dns lookup epoch", dnsByteCount, 1113)
 }

@@ -312,6 +312,10 @@ type memoryReportLedger struct {
 	TotalByteCount                   int64 `json:"total_bytes"`
 	DnsByteCount                     int64 `json:"dns_bytes"`
 	BlockerByteCount                 int64 `json:"blocker_bytes"`
+	RpcQueueBudgetByteCount          int64 `json:"rpc_queue_budget_bytes"`
+	RpcQueueUsedByteCount            int64 `json:"rpc_queue_used_bytes"`
+	RpcQueuePeakByteCount            int64 `json:"rpc_queue_peak_bytes"`
+	TrafficWindowByteCount           int64 `json:"traffic_window_bytes"`
 	TransferRootBudgetByteCount      int64 `json:"transfer_root_budget_bytes"`
 	TransferRootUsedByteCount        int64 `json:"transfer_root_used_bytes"`
 	DialLedgerBudgetByteCount        int64 `json:"dial_ledger_budget_bytes"`
@@ -467,6 +471,10 @@ func (self *DeviceLocal) memoryReportView() memoryReportDeviceView {
 		TotalByteCount:                   usage.TotalByteCount,
 		DnsByteCount:                     usage.DnsByteCount,
 		BlockerByteCount:                 usage.BlockerByteCount,
+		RpcQueueBudgetByteCount:          usage.RpcQueueBudgetByteCount,
+		RpcQueueUsedByteCount:            usage.RpcQueueUsedByteCount,
+		RpcQueuePeakByteCount:            usage.RpcQueuePeakByteCount,
+		TrafficWindowByteCount:           usage.TrafficWindowByteCount,
 		TransferRootBudgetByteCount:      usage.TransferRootBudgetByteCount,
 		TransferRootUsedByteCount:        usage.TransferRootUsedByteCount,
 		DialLedgerBudgetByteCount:        usage.DialLedgerBudgetByteCount,
@@ -610,18 +618,36 @@ func (self *extensionMemoryReporter) takePrevious() *memoryReportPrevious {
 
 // The report at path, the last one a process wrote, as the next process sees
 // it; false when there is none. quickDeathWindow is
-// memoryReportSettings.QuickDeathWindow.
+// memoryReportSettings.QuickDeathWindow. The read runs at the process's
+// start, its tightest moment, so it costs about the file's size: one buffer of
+// that size, and only the fields used here decoded, not the timeline and the
+// brake's events that are most of a full report.
 func readMemoryReportPrevious(path string, maxByteCount int64, quickDeathWindow time.Duration) (*memoryReportPrevious, bool) {
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, false
 	}
 	defer file.Close()
-	content, err := io.ReadAll(io.LimitReader(file, max(0, maxByteCount)))
+	info, err := file.Stat()
 	if err != nil {
 		return &memoryReportPrevious{}, true
 	}
-	var report memoryReport
+	content := make([]byte, max(0, min(info.Size(), maxByteCount)))
+	if _, err := io.ReadFull(file, content); err != nil {
+		return &memoryReportPrevious{}, true
+	}
+	var report struct {
+		Event      string                `json:"event"`
+		UnixMillis int64                 `json:"unix_millis"`
+		Process    memoryReportProcess   `json:"process"`
+		Build      memoryReportBuild     `json:"build"`
+		Host       memoryReportHost      `json:"host"`
+		Footprint  memoryReportFootprint `json:"footprint"`
+		Brake      struct {
+			EngageCount  int64 `json:"engage_count"`
+			ReleaseCount int64 `json:"release_count"`
+		} `json:"brake"`
+	}
 	if err := json.Unmarshal(content, &report); err != nil || report.Process.Sequence <= 0 {
 		return &memoryReportPrevious{}, true
 	}
@@ -1020,24 +1046,25 @@ func (self *extensionMemoryReporter) write(event string, closePoint bool) {
 	report := self.report(event, closePoint)
 	self.writeCount += 1
 	report.WriteCount = self.writeCount
-	encoded, err := json.Marshal(report)
+	// the encoder writes its pooled buffer; json.Marshal returns a copy of it
+	err := writeMemoryReportFile(filepath.Join(self.dir, memoryReportFileName), func(file *os.File) error {
+		return json.NewEncoder(file).Encode(report)
+	})
 	if err == nil {
-		err = writeMemoryReportFile(filepath.Join(self.dir, memoryReportFileName), append(encoded, '\n'))
-	}
-	if err == nil {
-		err = writeMemoryReportFile(
-			filepath.Join(self.dir, memoryReportSummaryFileName),
-			[]byte(report.summary(self.settings)),
-		)
+		err = writeMemoryReportFile(filepath.Join(self.dir, memoryReportSummaryFileName), func(file *os.File) error {
+			_, err := file.WriteString(report.summary(self.settings))
+			return err
+		})
 	}
 	if err != nil {
 		self.log.Infof("[memory]report %s not written: %s\n", report.Event, memoryReportErrorText(err))
 	}
 }
 
-// Writes content to path through a new file beside it, renamed over it. The
-// new file's name starts with a dot, so no upload or inventory reads it.
-func writeMemoryReportFile(path string, content []byte) error {
+// Writes path through a new file beside it, which write fills, renamed over
+// it. The new file's name starts with a dot, so no upload or inventory reads
+// it.
+func writeMemoryReportFile(path string, write func(file *os.File) error) error {
 	tempPath := filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".tmp")
 	// a leftover of an earlier write, or anything else of that name, goes
 	// first: the file written is always a new one, never one reached through
@@ -1047,7 +1074,7 @@ func writeMemoryReportFile(path string, content []byte) error {
 	if err != nil {
 		return err
 	}
-	_, err = file.Write(content)
+	err = write(file)
 	if closeErr := file.Close(); err == nil {
 		err = closeErr
 	}
