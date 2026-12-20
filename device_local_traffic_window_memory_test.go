@@ -292,8 +292,13 @@ func TestDeviceLocalMemoryUsedCountsTheTrafficWindows(t *testing.T) {
 	if usage.TrafficWindowByteCount <= 0 || usage.TrafficWindowByteCount != device.trafficWindowByteCount.Load() {
 		t.Fatalf("the windows are counted as %d bytes, want %d", usage.TrafficWindowByteCount, device.trafficWindowByteCount.Load())
 	}
-	others := usage.DnsByteCount + usage.BlockerByteCount + usage.RpcQueueUsedByteCount + usage.TransferRootUsedByteCount +
-		usage.DialLedgerUsedByteCount + usage.PlatformTransportUsedByteCount
+	// the root, dial and flow ledgers each hold what they admit and what small
+	// work counts in them, as MemoryUsed sums them
+	others := usage.DnsByteCount + usage.BlockerByteCount + usage.RpcQueueUsedByteCount +
+		usage.TransferRootUsedByteCount + usage.TransferRootCountedByteCount +
+		usage.DialLedgerUsedByteCount + usage.DialLedgerCountedByteCount +
+		int64(device.transferMemory.flowBudget().UsedByteCount()) + usage.FlowLedgerCountedByteCount +
+		usage.PlatformTransportUsedByteCount
 	if usage.TotalByteCount != others+usage.TrafficWindowByteCount {
 		t.Errorf("the total %d is not the others' %d and the windows' %d", usage.TotalByteCount, others, usage.TrafficWindowByteCount)
 	}

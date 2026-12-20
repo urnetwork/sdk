@@ -561,8 +561,13 @@ func TestDeviceLocalMemoryUsedCountsTheRpcQueues(t *testing.T) {
 		if want := int64(2 * (i + 1) * frameByteCount); usage.RpcQueueUsedByteCount != want || usage.RpcQueuePeakByteCount != want {
 			t.Errorf("%d bytes queued are counted as %d, at most %d", want, usage.RpcQueueUsedByteCount, usage.RpcQueuePeakByteCount)
 		}
-		if others := usage.DnsByteCount + usage.BlockerByteCount + usage.TrafficWindowByteCount + usage.TransferRootUsedByteCount +
-			usage.DialLedgerUsedByteCount + usage.PlatformTransportUsedByteCount; usage.TotalByteCount != others+usage.RpcQueueUsedByteCount {
+		// the root, dial and flow ledgers each hold what they admit and what
+		// small work counts in them, as MemoryUsed sums them
+		if others := usage.DnsByteCount + usage.BlockerByteCount + usage.TrafficWindowByteCount +
+			usage.TransferRootUsedByteCount + usage.TransferRootCountedByteCount +
+			usage.DialLedgerUsedByteCount + usage.DialLedgerCountedByteCount +
+			int64(device.transferMemory.flowBudget().UsedByteCount()) + usage.FlowLedgerCountedByteCount +
+			usage.PlatformTransportUsedByteCount; usage.TotalByteCount != others+usage.RpcQueueUsedByteCount {
 			t.Errorf("the total %d is not the others' %d and the queues' %d", usage.TotalByteCount, others, usage.RpcQueueUsedByteCount)
 		}
 	}
