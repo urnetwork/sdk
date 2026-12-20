@@ -622,9 +622,9 @@ func TestMemoryReportPreviousReadCostsAboutTheFile(t *testing.T) {
 	}
 }
 
-// A write encodes the report from the encoder's pooled buffer into the file:
-// beside building the report and its summary it allocates less than half the
-// json's size. It allocated a copy of the json, and one of the summary.
+// A write streams the report into the file: beside building the report and
+// its summary it allocates less than half the json's size. It allocated a copy
+// of the json, and one of the summary.
 func TestMemoryReportWriteCopiesNoJson(t *testing.T) {
 	if scratchDeviceInFreshProcess(t) {
 		return
@@ -642,6 +642,117 @@ func TestMemoryReportWriteCopiesNoJson(t *testing.T) {
 	t.Logf("a write of %d bytes of json allocates %.0f bytes, %.0f of them to build the report and its summary", fileByteCount, writeByteCount, buildByteCount)
 	if float64(fileByteCount)/2 < writeByteCount-buildByteCount {
 		t.Errorf("a write of %d bytes of json allocates %.0f bytes beside the report and its summary", fileByteCount, writeByteCount-buildByteCount)
+	}
+}
+
+// A write with encoding/json's pools empty, as a phone's collector leaves
+// them between two writes (it runs many times a minute): beside building the
+// report and its summary it allocates less than half the json's size, and the
+// file holds json.Encoder's bytes. The write encoded the report in a pooled
+// buffer, and with the pool empty grew a new one to the json's size, 114 KB
+// for 23 KB of json; under -race, whose pools drop a quarter of what is put
+// back, the warm measure above saw that in about one write of four.
+func TestMemoryReportWriteCopiesNoJsonWithThePoolsEmpty(t *testing.T) {
+	if scratchDeviceInFreshProcess(t) {
+		return
+	}
+	scratchDeviceProfileEveryAllocation()
+	dir := t.TempDir()
+	fixture, fileByteCount := memoryReportTestFullTimeline(t, dir)
+	reporter := fixture.reporter
+	const count = 20
+	before := scratchDeviceReadAllocProfile()
+	for range count {
+		// two collections empty every sync.Pool
+		runtime.GC()
+		runtime.GC()
+		reporter.write("tunnel-started", false)
+	}
+	after := scratchDeviceReadAllocProfile()
+	writeSites := scratchDeviceSitesThrough(scratchDeviceWithoutHelpers(after.since(before)),
+		"github.com/urnetwork/sdk.(*extensionMemoryReporter).write")
+	besideSites := []*scratchDeviceAllocSite{}
+	for _, site := range writeSites {
+		if !scratchDeviceStackHas(site.functions,
+			"github.com/urnetwork/sdk.(*extensionMemoryReporter).report",
+			"github.com/urnetwork/sdk.(*memoryReport).summary",
+		) {
+			besideSites = append(besideSites, site)
+		}
+	}
+	besideAllocBytes, _, _ := scratchDeviceSitesSum(besideSites)
+	besideByteCount := float64(besideAllocBytes) / count
+	t.Logf("with the pools empty a write of %d bytes of json allocates %.0f bytes beside the report and its summary; top call sites:\n%s",
+		fileByteCount, besideByteCount, scratchDeviceTopCallSites(besideSites, 8))
+	if float64(fileByteCount)/2 < besideByteCount {
+		t.Errorf("with the pools empty a write of %d bytes of json allocates %.0f bytes beside the report and its summary", fileByteCount, besideByteCount)
+	}
+
+	// the bytes are json.Encoder's: v1's encoding of the report, and a newline
+	encoded, err := os.ReadFile(filepath.Join(dir, memoryReportFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var report memoryReport
+	if err := json.Unmarshal(encoded, &report); err != nil {
+		t.Fatal(err)
+	}
+	var want bytes.Buffer
+	if err := json.NewEncoder(&want).Encode(&report); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(encoded, want.Bytes()) {
+		t.Errorf("the report's file is not json.Encoder's bytes:\n%s\nwant\n%s", encoded, want.Bytes())
+	}
+}
+
+// The report as json for the host (ExtensionMemoryReportJson), with
+// encoding/json's pools empty as a phone's collector leaves them: beside
+// building the report it allocates about the json once, its string, and the
+// string is json.Marshal's. json.Marshal grew a pooled buffer from nothing to
+// the json's size and copied the json out of it, and the string copied it
+// again: 162 KB for 23 KB of json.
+func TestMemoryReportJsonIsTheJsonOnceWithThePoolsEmpty(t *testing.T) {
+	if scratchDeviceInFreshProcess(t) {
+		return
+	}
+	scratchDeviceProfileEveryAllocation()
+	fixture, _ := memoryReportTestFullTimeline(t, t.TempDir())
+	reporter := fixture.reporter
+	const count = 20
+	var encoded string
+	before := scratchDeviceReadAllocProfile()
+	for range count {
+		// two collections empty every sync.Pool
+		runtime.GC()
+		runtime.GC()
+		encoded = reporter.reportJson("query")
+	}
+	after := scratchDeviceReadAllocProfile()
+	// report, and not reportJson, which its name starts
+	const reportFunction = "github.com/urnetwork/sdk.(*extensionMemoryReporter).report"
+	besideSites := []*scratchDeviceAllocSite{}
+	for _, site := range scratchDeviceSitesThrough(scratchDeviceWithoutHelpers(after.since(before)),
+		"github.com/urnetwork/sdk.(*extensionMemoryReporter).reportJson") {
+		if !slices.ContainsFunc(site.functions, func(function string) bool {
+			return function == reportFunction || strings.HasPrefix(function, reportFunction+".")
+		}) {
+			besideSites = append(besideSites, site)
+		}
+	}
+	besideAllocBytes, _, _ := scratchDeviceSitesSum(besideSites)
+	besideByteCount := float64(besideAllocBytes) / count
+	t.Logf("with the pools empty the report as %d bytes of json allocates %.0f bytes beside the report; top call sites:\n%s",
+		len(encoded), besideByteCount, scratchDeviceTopCallSites(besideSites, 8))
+	if 1.5*float64(len(encoded)) < besideByteCount {
+		t.Errorf("with the pools empty the report as %d bytes of json allocates %.0f bytes beside the report", len(encoded), besideByteCount)
+	}
+	want, err := json.Marshal(reporter.report("query", false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if encoded != string(want) {
+		t.Errorf("the report's json is not json.Marshal's:\n%s\nwant\n%s", encoded, want)
 	}
 }
 

@@ -67,6 +67,70 @@ func TestMobileMemorySamplerRecordAllocatesNothing(t *testing.T) {
 	}
 }
 
+// A full ring's batch as json, with encoding/json's pools empty as a phone's
+// collector leaves them between two takes: beside taking the samples out of
+// the ring it allocates about the json once, its string, and the string is
+// json.Marshal's. json.Marshal grew a pooled buffer from nothing to the json's
+// size and copied the json out of it, and the string copied it again: 1.65 MB
+// for 222 KB of json.
+func TestTakeMemorySamplesJsonIsTheJsonOnceWithThePoolsEmpty(t *testing.T) {
+	if scratchDeviceInFreshProcess(t) {
+		return
+	}
+	scratchDeviceProfileEveryAllocation()
+	device := &DeviceLocal{memorySampler: newMobileMemorySampler()}
+	fill := func() {
+		for i := range mobileMemorySampleCapacity {
+			device.memorySampler.record(mobileMemorySample{
+				UnixMillis:            1_766_000_000_000 + int64(i)*mobileMemorySampleInterval.Milliseconds(),
+				GoTotalByteCount:      30*1024*1024 + int64(i),
+				GoLiveByteCount:       12*1024*1024 + int64(i),
+				GoGoalByteCount:       24*1024*1024 + int64(i),
+				GoLimitByteCount:      32 * 1024 * 1024,
+				GoHeapAllocByteCount:  14*1024*1024 + int64(i),
+				GoStackInuseByteCount: 3*1024*1024 + int64(i),
+			})
+		}
+	}
+	const count = 10
+	var encoded string
+	var besideAllocBytes int64
+	for range count {
+		fill()
+		// two collections empty every sync.Pool
+		runtime.GC()
+		runtime.GC()
+		before := scratchDeviceReadAllocProfile()
+		encoded = device.TakeMemorySamplesJson()
+		after := scratchDeviceReadAllocProfile()
+		for _, site := range scratchDeviceSitesThrough(scratchDeviceWithoutHelpers(after.since(before)),
+			"github.com/urnetwork/sdk.(*DeviceLocal).TakeMemorySamplesJson") {
+			// the batch the samples move into is the take's
+			if !scratchDeviceStackHas(site.functions, "github.com/urnetwork/sdk.(*mobileMemorySampler).take") {
+				besideAllocBytes += site.allocBytes
+			}
+		}
+	}
+	besideByteCount := float64(besideAllocBytes) / count
+	t.Logf("with the pools empty a batch of %d samples as %d bytes of json allocates %.0f bytes beside the take",
+		mobileMemorySampleCapacity, len(encoded), besideByteCount)
+	if 1.5*float64(len(encoded)) < besideByteCount {
+		t.Errorf("with the pools empty a batch of %d samples as %d bytes of json allocates %.0f bytes beside the take",
+			mobileMemorySampleCapacity, len(encoded), besideByteCount)
+	}
+	var batch mobileMemorySampleBatch
+	if err := json.Unmarshal([]byte(encoded), &batch); err != nil || len(batch.Samples) != mobileMemorySampleCapacity {
+		t.Fatalf("the batch decodes to %d samples: %v", len(batch.Samples), err)
+	}
+	want, err := json.Marshal(batch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if encoded != string(want) {
+		t.Errorf("the batch's json is not json.Marshal's")
+	}
+}
+
 func TestTakeMemorySamplesJsonIsOneValidBatch(t *testing.T) {
 	device := &DeviceLocal{memorySampler: newMobileMemorySampler()}
 	device.memorySampler.record(mobileMemorySample{

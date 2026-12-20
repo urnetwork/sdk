@@ -49,7 +49,8 @@ package sdk
 // it masks every file.
 //
 // Bounded: the timeline, the brake transitions and the event names are rings
-// sized by the settings and allocated once, and a full report is tens of KiB.
+// sized by the settings and allocated once, and a full report is tens of KiB,
+// which a write streams to its file through a buffer of 4 KiB.
 // The session's device is held weakly, so a closed device is never kept.
 // A footprint sample, 4 times a second, costs a few atomic operations, and a
 // lock only on a new peak.
@@ -62,6 +63,8 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -547,6 +550,9 @@ type extensionMemoryReporter struct {
 
 	writeLock  sync.Mutex
 	writeCount int64
+	// the report's json encoder, made at its first use and kept with its
+	// buffer, at most 4 KiB beside the longest value it wrote (write)
+	encoder *jsontext.Encoder
 
 	stateLock       sync.Mutex
 	processSequence int64
@@ -1043,26 +1049,85 @@ func (self *extensionMemoryReporter) report(event string, closePoint bool) *memo
 	return report
 }
 
-// The report now as JSON, neither written nor closing a timeline point.
+// The report now as JSON, neither written nor closing a timeline point: one
+// string of the json's size, made through the reporter's encoder
+// (memoryJsonString).
 func (self *extensionMemoryReporter) reportJson(event string) string {
-	encoded, err := json.Marshal(self.report(event, false))
+	self.writeLock.Lock()
+	defer self.writeLock.Unlock()
+	encoded, err := memoryJsonString(self.jsonEncoder(), self.report(event, false))
 	if err != nil {
 		return "{}"
 	}
-	return string(encoded)
+	return encoded
+}
+
+// The reporter's json encoder, made at its first use and kept with its
+// buffer. Call with writeLock.
+func (self *extensionMemoryReporter) jsonEncoder() *jsontext.Encoder {
+	if self.encoder == nil {
+		self.encoder = jsontext.NewEncoder(io.Discard, json.DefaultOptionsV1())
+	}
+	return self.encoder
+}
+
+// v as json.Marshal encodes it, in one string allocated at the json's size:
+// v goes through encoder twice, once to count the json's bytes and once into
+// the string. json.Marshal builds the json in encoding/json's pooled buffer,
+// which two collections empty, so on a phone it grew a new buffer to the
+// json's size, five times that size in all, then copied the json out of it,
+// and the string was a third copy. encoder is left writing to io.Discard.
+func memoryJsonString(encoder *jsontext.Encoder, v any) (string, error) {
+	defer encoder.Reset(io.Discard)
+	var byteCount memoryJsonByteCount
+	encoder.Reset(&byteCount, json.DefaultOptionsV1())
+	if err := jsonv2.MarshalEncode(encoder, v); err != nil {
+		return "", err
+	}
+	var builder strings.Builder
+	builder.Grow(int(byteCount))
+	encoder.Reset(&builder, json.DefaultOptionsV1())
+	if err := jsonv2.MarshalEncode(encoder, v); err != nil {
+		return "", err
+	}
+	// the streaming encoder ends the value with a newline; json.Marshal
+	// does not
+	return strings.TrimSuffix(builder.String(), "\n"), nil
+}
+
+// Counts the bytes written to it (memoryJsonString).
+type memoryJsonByteCount int
+
+func (self *memoryJsonByteCount) Write(b []byte) (int, error) {
+	*self += memoryJsonByteCount(len(b))
+	return len(b), nil
 }
 
 // Writes the report and its summary for event, each through a new file
 // renamed over the last. A failure leaves the last files and logs a line.
+//
+// The json streams into the file through the reporter's own encoder, whose
+// buffer stops growing at 4 KiB and is kept from one write to the next, so a
+// write costs the same whatever encoding/json's pools hold. json.Encoder and
+// json.Marshal build the whole json in one pooled buffer first, and two
+// collections empty the pool: on a phone, whose collector runs many times
+// between two writes, each write grew a new buffer to the json's size, five
+// times its size in all (114 KB for 23 KB of json). A pooled streaming
+// encoder still grows its buffer from nothing after a collection, 8 KB.
 func (self *extensionMemoryReporter) write(event string, closePoint bool) {
 	self.writeLock.Lock()
 	defer self.writeLock.Unlock()
 	report := self.report(event, closePoint)
 	self.writeCount += 1
 	report.WriteCount = self.writeCount
-	// the encoder writes its pooled buffer; json.Marshal returns a copy of it
+	encoder := self.jsonEncoder()
 	err := writeMemoryReportFile(filepath.Join(self.dir, memoryReportFileName), func(file *os.File) error {
-		return json.NewEncoder(file).Encode(report)
+		// v1's encoding, ended with a newline as json.Encoder ends a value,
+		// which keeps the file's last line in the upload
+		encoder.Reset(file, json.DefaultOptionsV1())
+		// the encoder keeps no file between writes
+		defer encoder.Reset(io.Discard)
+		return jsonv2.MarshalEncode(encoder, report)
 	})
 	if err == nil {
 		err = writeMemoryReportFile(filepath.Join(self.dir, memoryReportSummaryFileName), func(file *os.File) error {
