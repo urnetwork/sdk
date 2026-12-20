@@ -93,6 +93,9 @@ var messagingBoundaryLegs = []messagingBoundaryLeg{
 	// the generator of the connection region order's table (connection_region_order.go), the one
 	// module that links the collation, which no shipped build does
 	{name: "region order tool linux/amd64", moduleDirectory: "tools/regionorder", environment: []string{"GOOS=linux", "GOARCH=amd64"}, test: true, patterns: []string{"./..."}, mustContain: "github.com/urnetwork/sdk/tools/regionorder"},
+	// the agents' local egress, shipped as the bringyour/egress image, which its Dockerfile builds
+	// for linux without cgo
+	{name: "egress linux/amd64", moduleDirectory: "egress", environment: []string{"GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0"}, test: true, patterns: []string{"./..."}, mustContain: "github.com/urnetwork/sdk/egress"},
 }
 
 // Modules that hold no package, so no build of theirs links anything, with why. Held by `go list`
