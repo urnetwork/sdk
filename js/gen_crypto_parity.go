@@ -15,7 +15,9 @@
  *   ed25519long as ed25519, with the message repeated to a length
  *   sha512      length n -> the hash of the bytes 0, 1, 2, ... mod 251
  *   reduce      64 bytes -> them modulo the group order
- *   point       32 bytes -> the encoding of the negated point, or "refused"
+ *   point       32 bytes -> the encoding of the negated point, whether the
+ *               point is of small order, and whether the 32 bytes are its
+ *               canonical encoding; or "refused"
  *   keystream   key, stream, offset, length -> the AES-128-CTR bytes
  *   keystream256  the same -> their sha256
  *   uploadkey   base64url text -> the 16 key bytes, or "refused"
@@ -399,11 +401,16 @@ func reduceVectors(next func(int) []byte) []vector {
 func pointVectors(next func(int) []byte) []vector {
 	vectors := []vector{}
 	add := func(encoding []byte) {
-		out := "refused"
+		out := []string{"refused"}
 		if point, err := new(edwards25519.Point).SetBytes(encoding); err == nil {
-			out = hex.EncodeToString(new(edwards25519.Point).Negate(point).Bytes())
+			smallOrder := new(edwards25519.Point).MultByCofactor(point).Equal(edwards25519.NewIdentityPoint()) == 1
+			out = []string{
+				hex.EncodeToString(new(edwards25519.Point).Negate(point).Bytes()),
+				verdict(smallOrder, "small order", "not small order"),
+				verdict(bytes.Equal(point.Bytes(), encoding), "canonical", "non-canonical"),
+			}
 		}
-		vectors = append(vectors, vector{Kind: "point", In: []string{hex.EncodeToString(encoding)}, Out: []string{out}})
+		vectors = append(vectors, vector{Kind: "point", In: []string{hex.EncodeToString(encoding)}, Out: out})
 	}
 	// about half of all strings are points
 	for range 128 {
