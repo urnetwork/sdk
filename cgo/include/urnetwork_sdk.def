@@ -1886,6 +1886,7 @@ EXPORTS
 	urnet_short_client_id
 	urnet_short_ss58
 	urnet_sign_in_error_text
+	urnet_sign_in_failure_kind_for_error
 	urnet_sign_in_link_prompt_for
 	urnet_sign_in_refusal_text
 	urnet_sign_in_stack
