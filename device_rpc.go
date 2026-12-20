@@ -15309,7 +15309,12 @@ func (self *DeviceLocalRpc) removeOfflineChangeListener(listenerId connect.Id) {
 }
 
 // OfflineChangeListener
-func (self *DeviceLocalRpc) OfflineChanged(_ bool, _ bool) {
+// This reports the device's values, not the arguments, as the other listeners
+// do. The parameters still carry the protocol's names: gobind spells the
+// Objective-C selector from them, and DeviceLocalRpc's class conforms to
+// OfflineChangeListener's protocol, offlineChanged:vpnInterfaceWhileOffline:
+// (build/cmd/mobileexports/objc_selector_test.go).
+func (self *DeviceLocalRpc) OfflineChanged(offline bool, vpnInterfaceWhileOffline bool) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.offlineChanged(self.deviceLocal.GetOffline(), self.deviceLocal.GetVpnInterfaceWhileOffline())
