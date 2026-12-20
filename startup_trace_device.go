@@ -35,7 +35,8 @@ func (self *DeviceLocal) startupTraceDeviceSample(sample *startupTraceDeviceSamp
 	blockerByteCount := int64(self.blockerUpdater.HeldByteCount())
 	rpcQueueByteCount, _, _ := self.rpcQueueMemory.stats()
 	// what is neither of the named ledgers below
-	otherByteCount := blockerByteCount + rpcQueueByteCount + self.trafficWindowByteCount.Load()
+	otherByteCount := blockerByteCount + rpcQueueByteCount + self.trafficWindowByteCount.Load() +
+		self.memorySampler.byteCount()
 	if self.transferMemory != nil {
 		// each ledger's admitted and counted memory, as MemoryUsed sums a
 		// device with a transfer root

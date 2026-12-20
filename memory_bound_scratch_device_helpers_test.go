@@ -7,10 +7,10 @@ package sdk
 // tables, and the traffic windows, on the iOS packet tunnel's 32/32 policy.
 //
 // The budget charges only the bytes an owner holds on purpose (the dns,
-// transfer root, dial and carrier ledgers, the blocker's update, the rpc queues
-// and the traffic windows). These tests measure what an operation really costs
-// beside that: the bytes it allocates, the heap and goroutine stacks it holds
-// while in flight, and the goroutines it starts.
+// transfer root, dial and carrier ledgers, the blocker's update, the rpc queues,
+// the traffic windows and the memory sampler). These tests measure what an
+// operation really costs beside that: the bytes it allocates, the heap and
+// goroutine stacks it holds while in flight, and the goroutines it starts.
 //
 // What these operations allocate is gone when they return, a few KiB at most at
 // a time and no more than one at a time each, and the device's runtime reserve

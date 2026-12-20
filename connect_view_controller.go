@@ -1113,11 +1113,17 @@ func (self *ConnectGrid) GetProviderGridPointList() *ProviderGridPointList {
 	defer self.stateLock.Unlock()
 
 	providerGridPointList := NewProviderGridPointList()
-	for _, clientId := range slices.SortedFunc(maps.Keys(self.providerGridPoints), connect.Id.Cmp) {
+	for _, providerGridPoint := range self.providerGridPoints {
 		// make a copy
-		copyProviderGridPoint := *self.providerGridPoints[clientId]
+		copyProviderGridPoint := *providerGridPoint
 		providerGridPointList.Add(&copyProviderGridPoint)
 	}
+	// in client id order, sorted in the list itself: the order allocates
+	// nothing beside the list (a sorted copy of the map's keys made a keys
+	// slice and its iterator on every call)
+	slices.SortFunc(providerGridPointList.values, func(a *ProviderGridPoint, b *ProviderGridPoint) int {
+		return a.ClientId.Cmp(b.ClientId)
+	})
 	return providerGridPointList
 }
 

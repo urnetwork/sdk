@@ -266,3 +266,49 @@ func TestConnectGridListsPointsInIdOrder(t *testing.T) {
 		}
 	}
 }
+
+// The points' list costs only the list: 100 points read 200 times, the bytes
+// a call allocates through the getter stay under its ceiling
+// (judgeScratchDeviceCeiling), and the calls keep nothing. The apps read the
+// list at each change of the grid, and the desktop apps at each poll of their
+// stats.
+func TestMemoryBoundScratchConnectGridPointList(t *testing.T) {
+	scratchDeviceSkipCeilingUnderRace(t)
+	if scratchDeviceInFreshProcess(t) {
+		return
+	}
+	scratchDeviceProfileEveryAllocation()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	grid := newConnectGridWithDefaults(ctx, newTestingConnectViewController(ctx))
+	defer grid.close()
+	monitor := newTestingGridWindowMonitor()
+	grid.listenToWindow(monitor)
+	providerEvents := map[connect.Id]*connect.ProviderEvent{}
+	for range 100 {
+		clientId := connect.NewId()
+		providerEvents[clientId] = &connect.ProviderEvent{ClientId: clientId, State: connect.ProviderStateAdded}
+	}
+	monitor.emit(providerEvents)
+	connect.AssertEqual(t, grid.GetProviderGridPointList().Len(), 100)
+
+	const count = 200
+	// a call that kept anything would keep it count times
+	const keptAllowance = 1024
+	before := scratchDeviceReadAllocProfile()
+	for range count {
+		grid.GetProviderGridPointList()
+	}
+	after := scratchDeviceReadAllocProfile()
+	sites := scratchDeviceSitesThrough(scratchDeviceWithoutHelpers(after.since(before)),
+		"github.com/urnetwork/sdk.(*ConnectGrid).GetProviderGridPointList")
+	allocBytes, allocObjects, inUseBytes := scratchDeviceSitesSum(sites)
+	byteCount := float64(allocBytes) / count
+	t.Logf("GetProviderGridPointList with 100 points: %s and %.1f objects a call, %d bytes in use after; top call sites:\n%s",
+		scratchDeviceKib(byteCount), float64(allocObjects)/count, inUseBytes, scratchDeviceTopCallSites(sites, 6))
+	judgeScratchDeviceCeiling(t, "a call of GetProviderGridPointList with 100 points", byteCount, 13392)
+	if keptAllowance < inUseBytes {
+		t.Errorf("%d calls of GetProviderGridPointList keep %d bytes", count, inUseBytes)
+	}
+}
