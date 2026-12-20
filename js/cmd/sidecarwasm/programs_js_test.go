@@ -122,6 +122,49 @@ func pageProgramsTestWorker(entries []*pageComponentEntry) *pageWorker {
 	return &pageWorker{ctx: context.Background(), databaseNamePrefix: indexedDbNamePrefix, opened: &pageNetwork{components: entries}}
 }
 
+// Run a stored program through the page host and listen on the same Harness's event port.
+func pageProgramsTestRunEntries(t *testing.T, harness *sidecar.Harness, store *pageProgramsTestStore, list *sidecar.ProgramList) []*pageComponentEntry {
+	t.Helper()
+	harnessPart, err := newPageHarness(harness, nil, pageHarnessEventPort{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(harnessPart.Close)
+	run, err := sidecar.NewProgramRun(&sidecar.ProgramRunSources{Program: store.get,
+		Harness: func() (*sidecar.Harness, error) { return harness, nil }}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := &sidecar.ProgramPageHostArgs{Run: func() (*sidecar.ProgramRun, error) { return run, nil }}
+	if list != nil {
+		args.List = func() (*sidecar.ProgramList, error) { return list, nil }
+	}
+	part, err := newPagePrograms(args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(part.Close)
+	return pageProgramsTestEntries(map[string]pageComponent{pageHarnessComponentName: harnessPart, pageProgramsComponentName: part})
+}
+
+// By default a program needs an independent reviewer. Without one, the page must see the failed check
+// and the worker must receive no request.
+func TestProgramsPageLegRequiresIndependentReviewer(t *testing.T) {
+	messages := pageHarnessTestEvents(t)
+	harness, router, _ := newPageHarnessTest(t, nil, "Should not be sent.")
+	program := pageProgramsTestProgram("Weekly summary", true)
+	entries := pageProgramsTestRunEntries(t, harness, newPageProgramsTestStore(program), nil)
+	started := &sidecar.ProgramRunResult{}
+	if reply := pageProgramsTestCall(t, entries, `{"id":"r1","op":"program_run","program":"`+program.Id.String()+`","inputs":{}}`, started); reply["ok"] != true ||
+		started.Program != program.Id || started.Model != pageHarnessTestModel {
+		t.Fatalf("program_run: %v %+v", reply, started)
+	}
+	events := pageHarnessTestUntil(t, messages, started.Agent.String(), "agent_settled")
+	if len(events) == 0 || events[len(events)-1]["stopReason"] != sidecar.HarnessStopCheckFailed || router.calls != 0 {
+		t.Fatalf("a program missing its required reviewer: %v, %d model calls", events, router.calls)
+	}
+}
+
 // The page's route, entry to result, on this leg: program_list answers the member's programs, program_run starts the
 // program's entry agent in the page's own Harness from its manifest, untainted for a trusted program and tainted for
 // an untrusted one, and the page hears the agent's events to its end through the event function as JSON; program_show
@@ -129,13 +172,11 @@ func pageProgramsTestWorker(entries []*pageComponentEntry) *pageWorker {
 func TestProgramsPageLegListAndRun(t *testing.T) {
 	messages := pageHarnessTestEvents(t)
 	harness, router, runs := newPageHarnessTest(t, nil, "The week went well.")
-	harnessPart, err := newPageHarness(harness, nil, pageHarnessEventPort{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(harnessPart.Close)
 	trusted := pageProgramsTestProgram("Weekly summary", true)
 	untrusted := pageProgramsTestProgram("Imported digest", false)
+	// The person chose a single worker for both runs. This scripted Harness has no independent reviewer.
+	trusted.Agents[0].Spec.Reviewer = &sidecar.HarnessReviewer{On: false, Model: "auto"}
+	untrusted.Agents[0].Spec.Reviewer = &sidecar.HarnessReviewer{On: false, Model: "auto"}
 	store := newPageProgramsTestStore(trusted, untrusted)
 	// the page's Harness's agents, each with the program the test started it for, as the Sidecar's list reads them
 	var startedLock sync.Mutex
@@ -155,20 +196,7 @@ func TestProgramsPageLegListAndRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	run, err := sidecar.NewProgramRun(&sidecar.ProgramRunSources{Program: store.get,
-		Harness: func() (*sidecar.Harness, error) { return harness, nil }}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	part, err := newPagePrograms(&sidecar.ProgramPageHostArgs{
-		List: func() (*sidecar.ProgramList, error) { return list, nil },
-		Run:  func() (*sidecar.ProgramRun, error) { return run, nil },
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(part.Close)
-	entries := pageProgramsTestEntries(map[string]pageComponent{pageHarnessComponentName: harnessPart, pageProgramsComponentName: part})
+	entries := pageProgramsTestRunEntries(t, harness, store, list)
 
 	listed := &sidecar.ProgramListView{}
 	if reply := pageProgramsTestCall(t, entries, `{"id":"l1","op":"program_list","part":"all"}`, listed); reply["ok"] != true ||
@@ -184,8 +212,8 @@ func TestProgramsPageLegListAndRun(t *testing.T) {
 	startedFor[started.Agent] = trusted.Id
 	startedLock.Unlock()
 	events := pageHarnessTestUntil(t, messages, started.Agent.String(), "agent_settled")
-	if len(events) == 0 || router.calls < 1 || runs.Tainted(started.Run) {
-		t.Fatalf("the run in the page's Harness: %d events, %d model calls, tainted %v", len(events), router.calls, runs.Tainted(started.Run))
+	if len(events) == 0 || events[len(events)-1]["stopReason"] != sidecar.HarnessStopEnded || router.calls != 1 || runs.Tainted(started.Run) {
+		t.Fatalf("the trusted run: %v, %d model calls, tainted %v", events, router.calls, runs.Tainted(started.Run))
 	}
 	if agent, ok := harness.Agent(started.Agent); !ok || agent.Run().Id() != started.Run {
 		t.Fatalf("the page's Harness holds no agent %s", started.Agent)
@@ -195,7 +223,10 @@ func TestProgramsPageLegListAndRun(t *testing.T) {
 		!tainted.Tainted || !runs.Tainted(tainted.Run) {
 		t.Fatalf("an untrusted program's run: %v %+v", reply, tainted)
 	}
-	pageHarnessTestUntil(t, messages, tainted.Agent.String(), "agent_settled")
+	events = pageHarnessTestUntil(t, messages, tainted.Agent.String(), "agent_settled")
+	if len(events) == 0 || events[len(events)-1]["stopReason"] != sidecar.HarnessStopEnded || router.calls != 2 || !runs.Tainted(tainted.Run) {
+		t.Fatalf("the untrusted run: %v, %d model calls, tainted %v", events, router.calls, runs.Tainted(tainted.Run))
+	}
 	page := &sidecar.ProgramPage{}
 	if reply := pageProgramsTestCall(t, entries, `{"id":"s1","op":"program_show","program":"`+trusted.Id.String()+`"}`, page); reply["ok"] != true {
 		t.Fatalf("program_show: %v", reply)
