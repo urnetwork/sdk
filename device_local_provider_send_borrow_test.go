@@ -393,3 +393,48 @@ func TestProviderSendBorrowMixedClientLeaves(t *testing.T) {
 		}
 	}
 }
+
+// Providing turned on while the memory brake cuts the transfer root lends the
+// provider's resend budget its whole loan: under the cut the budget follows
+// the root's live limit from its total and loan together, scaled once, and
+// once the cut lifts it holds both whole until the next role change. Root
+// cause: the loan read the resend budget's TotalByteCount, which follows the
+// root and so was already cut, as the total it follows from, and wrote it back
+// with SetTotalByteCount, so the cut applied twice and stayed after it lifted,
+// and the loan itself was cut in the same proportion.
+func TestProviderSendBorrowUnderARootCutKeepsTheWholeLoanAfterTheCut(t *testing.T) {
+	for _, row := range providerSendBorrowCases() {
+		settings := DefaultLowMemoryDeviceLocalSettings()
+		// the root's own borrow geometry, without the connect and flows ledgers
+		// beside it, its resend budgets their whole three sevenths
+		settings.connectLedgerTargetFraction = 0
+		settings.flowMemoryTargetFraction = 0
+		settings.SendBufferSettings.ResendQueueBudgetFraction = 1
+		settings.MemoryTargetByteCount, settings.ProviderSendBorrowByteCount = row.target, math.MaxInt64
+		f := newProviderSendBorrowFixture(t, settings)
+		d, m := f.device, f.device.transferMemory
+		send, _ := d.provider.transferBudgets()
+
+		// the brake cuts the root to half, then providing turns on
+		cutRoot := row.root / 2
+		m.root.SetTotalByteCount(cutRoot)
+		for range 3 {
+			d.applyProvideMemorySharesWithLock(true)
+		}
+		if got, want := send.TotalByteCount(), 2*row.send*cutRoot/row.root; got != want {
+			t.Errorf("RESEND_LOAN_CUT_TWICE: %s under the root's cut the provider's resend total is %d, want its total and loan scaled once, %d", row.name, got, want)
+		}
+		if got, want := m.provider.TotalByteCount(), row.provider+row.send; got != want {
+			t.Errorf("RESEND_LOAN_CUT_TWICE: %s under the root's cut the provider share is %d, want %d with the whole loan", row.name, got, want)
+		}
+
+		// the cut lifts
+		m.root.SetTotalByteCount(row.root)
+		if got, want := send.TotalByteCount(), 2*row.send; got != want {
+			t.Errorf("RESEND_LOAN_CUT_TWICE: %s after the root's cut lifts the provider's resend total is %d, want its total and loan, %d", row.name, got, want)
+		}
+		if got, want := m.provider.TotalByteCount(), row.provider+row.send; got != want {
+			t.Errorf("RESEND_LOAN_CUT_TWICE: %s after the root's cut lifts the provider share is %d, want %d", row.name, got, want)
+		}
+	}
+}
