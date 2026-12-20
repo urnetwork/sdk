@@ -8,7 +8,9 @@ import (
 	"runtime/debug"
 	"runtime/metrics"
 	"sync"
+	"sync/atomic"
 	"time"
+	"unsafe"
 
 	"github.com/urnetwork/connect"
 )
@@ -416,17 +418,45 @@ func (self *mobileMemoryRuntimeReader) read(snapshot *mobileMemoryRuntimeSnapsho
 	}
 }
 
+// A ring of the device's last mobileMemorySampleCapacity samples, and the
+// runtime reader they are read with. The device counts what it holds in its
+// memory (DeviceLocal.MemoryUsed, MemorySamplerByteCount): itself, its reader
+// with it, and its ring, about 64 KiB, made with it. When the device closes the
+// sampler stops and releases its ring, keeping the samples the ring held for
+// one more take, the drain an owner makes after the device's join. Safe for
+// concurrent use.
 type mobileMemorySampler struct {
 	stateLock     sync.Mutex
 	runtimeReader mobileMemoryRuntimeReader
-	samples       [mobileMemorySampleCapacity]mobileMemorySample
-	head          int
-	count         int
-	dropped       int64
+	// nil once the sampler has stopped
+	samples []mobileMemorySample
+	head    int
+	count   int
+	dropped int64
+	// the sampler has stopped, and the samples its ring held then, until taken
+	stopped      bool
+	stoppedBatch mobileMemorySampleBatch
+	// what the sampler holds now (countWithLock)
+	heldByteCount atomic.Int64
 }
 
+// A sampler with its ring made, counted from the start.
+func newMobileMemorySampler() *mobileMemorySampler {
+	sampler := &mobileMemorySampler{
+		samples: make([]mobileMemorySample, mobileMemorySampleCapacity),
+	}
+	sampler.countWithLock()
+	return sampler
+}
+
+// Keeps the sample in the ring, over the oldest when it is full. A stopped
+// sampler keeps nothing.
 func (self *mobileMemorySampler) record(sample mobileMemorySample) {
 	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if len(self.samples) == 0 {
+		return
+	}
 	if self.count < len(self.samples) {
 		tail := (self.head + self.count) % len(self.samples)
 		self.samples[tail] = sample
@@ -436,12 +466,25 @@ func (self *mobileMemorySampler) record(sample mobileMemorySample) {
 		self.head = (self.head + 1) % len(self.samples)
 		self.dropped += 1
 	}
-	self.stateLock.Unlock()
 }
 
+// The samples in the order recorded, and how many the ring dropped, since the
+// last take. A stopped sampler hands out the samples it stopped with, once.
 func (self *mobileMemorySampler) take() mobileMemorySampleBatch {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	if self.stopped {
+		batch := self.stoppedBatch
+		self.stoppedBatch = mobileMemorySampleBatch{Schema: mobileMemorySampleSchema, Samples: []mobileMemorySample{}}
+		self.countWithLock()
+		return batch
+	}
+	return self.takeWithLock()
+}
+
+// Moves the ring's samples into a batch of their own, oldest first, and
+// empties the ring.
+func (self *mobileMemorySampler) takeWithLock() mobileMemorySampleBatch {
 	batch := mobileMemorySampleBatch{
 		Schema:  mobileMemorySampleSchema,
 		Dropped: self.dropped,
@@ -458,6 +501,43 @@ func (self *mobileMemorySampler) take() mobileMemorySampleBatch {
 	return batch
 }
 
+// Stops recording and releases the ring, keeping what it held for the next
+// take as a batch of those samples alone.
+func (self *mobileMemorySampler) stop() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.stopped {
+		return
+	}
+	if self.samples != nil {
+		self.stoppedBatch = self.takeWithLock()
+	} else {
+		self.stoppedBatch = mobileMemorySampleBatch{Schema: mobileMemorySampleSchema, Samples: []mobileMemorySample{}}
+	}
+	self.stopped = true
+	self.samples = nil
+	self.countWithLock()
+}
+
+// Counts again what the sampler holds, at each change: itself, its runtime
+// reader with it, its ring while it records, and the samples it stopped with
+// until they are taken, each object at the slot the heap gives it
+// (heapObjectByteCount).
+func (self *mobileMemorySampler) countWithLock() {
+	sampleByteCount := int(unsafe.Sizeof(mobileMemorySample{}))
+	self.heldByteCount.Store(heapObjectByteCount(int(unsafe.Sizeof(*self))) +
+		heapObjectByteCount(cap(self.samples)*sampleByteCount) +
+		heapObjectByteCount(cap(self.stoppedBatch.Samples)*sampleByteCount))
+}
+
+// What the sampler holds; 0 for none.
+func (self *mobileMemorySampler) byteCount() int64 {
+	if self == nil {
+		return 0
+	}
+	return self.heldByteCount.Load()
+}
+
 func (self *mobileMemorySampler) start(
 	ctx context.Context,
 	sample func() mobileMemorySample,
@@ -466,6 +546,8 @@ func (self *mobileMemorySampler) start(
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
+		// the device has closed: the ring is released before the join
+		defer self.stop()
 		ticker := time.NewTicker(mobileMemorySampleInterval)
 		defer ticker.Stop()
 		for {

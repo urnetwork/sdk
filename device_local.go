@@ -3141,7 +3141,7 @@ func newDeviceLocalWithOverridesForPlatform(
 	if deviceLocal.mobilePacketPressure != nil {
 		deviceLocal.platformTransportReceiveStats =
 			&connect.PlatformTransportReceiveStats{}
-		deviceLocal.memorySampler = &mobileMemorySampler{}
+		deviceLocal.memorySampler = newMobileMemorySampler()
 		deviceLocal.memorySamplerDone = deviceLocal.memorySampler.start(deviceLocal.ctx, deviceLocal.memorySample)
 	}
 	deviceLocal.startTransferDiag()
@@ -3539,6 +3539,11 @@ type DeviceLocalMemoryUsage struct {
 	// screens that list them (device_local_traffic_window_memory.go). Part of
 	// TotalByteCount.
 	TrafficWindowByteCount int64
+	// The memory sampler's ring of samples and its runtime reader
+	// (memory_sampler.go), on a mobile device with a memory target. Its ring
+	// is released when the device closes, and the samples it held then are
+	// kept until taken. Part of TotalByteCount.
+	MemorySamplerByteCount int64
 	ClientSendByteCount    int64
 	ClientReceiveByteCount int64
 	// Shared consumer-head recovery is included once in ClientReceiveByteCount.
@@ -3644,6 +3649,7 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 	}
 	usage.RpcQueueUsedByteCount, usage.RpcQueuePeakByteCount, usage.RpcQueueBudgetByteCount = self.rpcQueueMemory.stats()
 	usage.TrafficWindowByteCount = self.trafficWindowByteCount.Load()
+	usage.MemorySamplerByteCount = self.memorySampler.byteCount()
 	if self.peerKeyPinStore != nil {
 		pins := self.peerKeyPinStore.Stats()
 		usage.PeerKeyPinCount = pins.PeerCount
@@ -3696,7 +3702,7 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 		applyProviderWindowMemoryUsage(usage, client.Monitor().WindowExpandEvent())
 	}
 	usage.TotalByteCount = usage.DnsByteCount + usage.BlockerByteCount +
-		usage.RpcQueueUsedByteCount + usage.TrafficWindowByteCount +
+		usage.RpcQueueUsedByteCount + usage.TrafficWindowByteCount + usage.MemorySamplerByteCount +
 		usage.ClientSendByteCount + usage.ClientReceiveByteCount +
 		usage.ProviderSendByteCount + usage.ProviderReceiveByteCount +
 		usage.PlatformTransportUsedByteCount
@@ -3704,7 +3710,7 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 		// the flows' ledger is beside the root, as the connect ledger is;
 		// each holds what it admits and what small work counts in it
 		usage.TotalByteCount = usage.DnsByteCount + usage.BlockerByteCount +
-			usage.RpcQueueUsedByteCount + usage.TrafficWindowByteCount +
+			usage.RpcQueueUsedByteCount + usage.TrafficWindowByteCount + usage.MemorySamplerByteCount +
 			usage.TransferRootUsedByteCount + usage.TransferRootCountedByteCount +
 			usage.DialLedgerUsedByteCount + usage.DialLedgerCountedByteCount +
 			int64(self.transferMemory.flowBudget().UsedByteCount()) + usage.FlowLedgerCountedByteCount +

@@ -1,11 +1,14 @@
 package sdk
 
 import (
+	"context"
 	"encoding/json"
 	"runtime"
 	"runtime/metrics"
 	"sync"
 	"testing"
+	"time"
+	"unsafe"
 
 	"github.com/urnetwork/connect"
 )
@@ -31,7 +34,7 @@ func TestMobileMemoryRuntimeReaderConcurrent(t *testing.T) {
 }
 
 func TestMobileMemorySamplerIsBoundedOrderedAndDrainable(t *testing.T) {
-	sampler := &mobileMemorySampler{}
+	sampler := newMobileMemorySampler()
 	for i := 0; i < mobileMemorySampleCapacity+3; i += 1 {
 		sampler.record(mobileMemorySample{UnixMillis: int64(i)})
 	}
@@ -55,7 +58,7 @@ func TestMobileMemorySamplerIsBoundedOrderedAndDrainable(t *testing.T) {
 }
 
 func TestMobileMemorySamplerRecordAllocatesNothing(t *testing.T) {
-	sampler := &mobileMemorySampler{}
+	sampler := newMobileMemorySampler()
 	sample := mobileMemorySample{GoTotalByteCount: 123}
 	if allocations := testing.AllocsPerRun(1000, func() {
 		sampler.record(sample)
@@ -65,7 +68,7 @@ func TestMobileMemorySamplerRecordAllocatesNothing(t *testing.T) {
 }
 
 func TestTakeMemorySamplesJsonIsOneValidBatch(t *testing.T) {
-	device := &DeviceLocal{memorySampler: &mobileMemorySampler{}}
+	device := &DeviceLocal{memorySampler: newMobileMemorySampler()}
 	device.memorySampler.record(mobileMemorySample{
 		GoTotalByteCount:                       42,
 		PackHandoffSaturationCount:             7,
@@ -164,7 +167,7 @@ func TestMobileDeviceMemorySampleHotPathDoesNotAllocate(t *testing.T) {
 	device := &DeviceLocal{
 		settings:                      settings,
 		dnsMemoryTarget:               connect.NewMemoryTarget(1024),
-		memorySampler:                 &mobileMemorySampler{},
+		memorySampler:                 newMobileMemorySampler(),
 		platformTransportReceiveStats: &connect.PlatformTransportReceiveStats{},
 	}
 	device.mobilePacketPressureDropCount.Store(17)
@@ -261,7 +264,7 @@ func TestMobileMemorySampleCarriesTheClassSplitIntoJson(t *testing.T) {
 	device := &DeviceLocal{
 		settings:                      DefaultDeviceLocalSettings(),
 		dnsMemoryTarget:               connect.NewMemoryTarget(1024),
-		memorySampler:                 &mobileMemorySampler{},
+		memorySampler:                 newMobileMemorySampler(),
 		platformTransportReceiveStats: &connect.PlatformTransportReceiveStats{},
 	}
 	runtime.GC()
@@ -323,5 +326,73 @@ func TestMobileMetricNanosConvertsSecondsAndRejectsOtherKinds(t *testing.T) {
 	}
 	if got := mobileMetricNanos(&samples[2]); got != 0 {
 		t.Fatalf("an unknown metric read as %d nanos, want 0", got)
+	}
+}
+
+// What the memory sampler holds, itself with its runtime reader and its ring,
+// is in MemoryUsed, in its total and in the startup trace's ledger total, while
+// the device runs. When the device closes the ring is released, and the samples
+// it held are counted until the drain after the join takes them.
+func TestDeviceLocalMemoryUsedCountsTheMemorySampler(t *testing.T) {
+	device := scratchDeviceNewIosDevice(t, scratchDeviceNewSpace(t), scratchDeviceKeyMaterial(t), nil)
+	if device.memorySampler == nil {
+		t.Fatal("the iOS device made no memory sampler")
+	}
+	sampleByteCount := int(unsafe.Sizeof(mobileMemorySample{}))
+	samplerByteCount := heapObjectByteCount(int(unsafe.Sizeof(mobileMemorySampler{})))
+	ringByteCount := heapObjectByteCount(mobileMemorySampleCapacity * sampleByteCount)
+	t.Logf("the sampler holds %d bytes and its ring of %d samples of %d bytes %d", samplerByteCount, mobileMemorySampleCapacity, sampleByteCount, ringByteCount)
+
+	usage := device.MemoryUsed()
+	if usage.MemorySamplerByteCount != samplerByteCount+ringByteCount {
+		t.Fatalf("the sampler is counted as %d bytes, want %d for itself and %d for its ring", usage.MemorySamplerByteCount, samplerByteCount, ringByteCount)
+	}
+	// the root, dial and flow ledgers each hold what they admit and what small
+	// work counts in them, as MemoryUsed sums them
+	others := usage.DnsByteCount + usage.BlockerByteCount + usage.RpcQueueUsedByteCount + usage.TrafficWindowByteCount +
+		usage.TransferRootUsedByteCount + usage.TransferRootCountedByteCount +
+		usage.DialLedgerUsedByteCount + usage.DialLedgerCountedByteCount +
+		int64(device.transferMemory.flowBudget().UsedByteCount()) + usage.FlowLedgerCountedByteCount +
+		usage.PlatformTransportUsedByteCount
+	if usage.TotalByteCount != others+usage.MemorySamplerByteCount {
+		t.Errorf("the total %d is not the others' %d and the sampler's %d", usage.TotalByteCount, others, usage.MemorySamplerByteCount)
+	}
+	// the startup trace's total, less its named ledgers, is the rest of
+	// MemoryUsed's, which an idle device holds still
+	var sample startupTraceDeviceSample
+	device.startupTraceDeviceSample(&sample)
+	rpcQueueByteCount, _, _ := device.rpcQueueMemory.stats()
+	rest := int64(device.blockerUpdater.HeldByteCount()) + rpcQueueByteCount + device.trafficWindowByteCount.Load()
+	named := sample.dnsByteCount + sample.rootByteCount + sample.dialByteCount + sample.flowsByteCount + sample.carrierByteCount
+	if other := sample.ledgerByteCount - named; other != rest+samplerByteCount+ringByteCount {
+		t.Errorf("the startup trace's total holds %d beside its named ledgers, want %d and the sampler's %d", other, rest, samplerByteCount+ringByteCount)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := device.CloseAndWait(ctx); err != nil {
+		t.Fatal(err)
+	}
+	closed := device.MemoryUsed()
+	var batch mobileMemorySampleBatch
+	if err := json.Unmarshal([]byte(device.TakeMemorySamplesJson()), &batch); err != nil {
+		t.Fatal(err)
+	}
+	// the sampler records one sample as it starts
+	if len(batch.Samples) == 0 {
+		t.Fatal("the samples the ring held when the device closed were not kept")
+	}
+	if want := samplerByteCount + heapObjectByteCount(len(batch.Samples)*sampleByteCount); closed.MemorySamplerByteCount != want {
+		t.Errorf("the closed device's sampler is counted as %d bytes, want %d: its ring released and the %d samples it held kept", closed.MemorySamplerByteCount, want, len(batch.Samples))
+	}
+	if closed.TotalByteCount < closed.MemorySamplerByteCount {
+		t.Errorf("the closed device's total %d does not hold the sampler's %d", closed.TotalByteCount, closed.MemorySamplerByteCount)
+	}
+	if taken := device.MemoryUsed().MemorySamplerByteCount; taken != samplerByteCount {
+		t.Errorf("the sampler is counted as %d bytes once its samples were taken, want %d", taken, samplerByteCount)
+	}
+	var again mobileMemorySampleBatch
+	if err := json.Unmarshal([]byte(device.TakeMemorySamplesJson()), &again); err != nil || again.Samples == nil || len(again.Samples) != 0 || again.Dropped != 0 {
+		t.Errorf("a second take after the close gave %+v (%v), want an empty batch", again, err)
 	}
 }

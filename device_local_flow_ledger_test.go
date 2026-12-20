@@ -43,7 +43,7 @@ func TestDeviceLocalFlowLedgerIsASliceOfItsOwnOutOfTheRoot(t *testing.T) {
 		t.Fatal("the root's owners and the flows did not each fill their own")
 	}
 	usage := device.MemoryUsed()
-	if usage.TotalByteCount != usage.DnsByteCount+usage.BlockerByteCount+
+	if usage.TotalByteCount != usage.DnsByteCount+usage.BlockerByteCount+usage.MemorySamplerByteCount+
 		usage.TransferRootUsedByteCount+usage.TransferRootCountedByteCount+
 		usage.DialLedgerUsedByteCount+usage.DialLedgerCountedByteCount+
 		int64(flows.TotalByteCount())+usage.FlowLedgerCountedByteCount+usage.PlatformTransportUsedByteCount {
