@@ -556,6 +556,10 @@ type memoryBrake struct {
 	// changed
 	headroomByteCount  ByteCount
 	headroomChangeTime time.Time
+	// whether this brake is over each edge that empties the process's pools
+	// (memory_brake_pool_trim.go)
+	softLimitPoolTrimOver     bool
+	headroomFloorPoolTrimOver bool
 
 	state       atomic.Uint32
 	engageCount atomic.Int64
@@ -684,6 +688,7 @@ func (self *memoryBrake) capsAfterStartup(softLimitByteCount ByteCount) bool {
 // time, about 260 bytes nothing charged
 // (TestMemoryBoundScratchDeviceMemoryBrakeSampleIos).
 func (self *memoryBrake) run(ctx context.Context) {
+	defer self.leavePoolTrimEdges()
 	if self.settings.startupEnabled() || self.settings.headroomEnabled() {
 		_, self.softLimitByteCount = self.processMemory()
 	}
@@ -730,6 +735,7 @@ func (self *memoryBrake) step(now time.Time) {
 		self.softLimitByteCount = sample.softLimitByteCount
 		self.backstop.Over()
 	}
+	self.applySoftLimitPoolTrim(sample)
 	startup := self.inStartup(now, sample.softLimitByteCount)
 	sample.footprintByteCount = self.sample()
 	if startup && sample.footprintByteCount < 0 {
@@ -770,6 +776,7 @@ func (self *memoryBrake) apply(now time.Time, sample memoryBrakeSample, startup 
 	}
 	transition := self.core.observeSample(now, sample, lines)
 	windowEnded := self.applyHeadroom(now, sample, startup)
+	self.applyHeadroomFloorPoolTrim()
 	if transition != memoryBrakeNoTransition {
 		self.state.Store(uint32(self.core.state))
 	}

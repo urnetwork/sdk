@@ -22,6 +22,8 @@ package sdk
 // every 250 ms after it where the process's soft limit is the device's own,
 // memoryBrake.step), so a line crossed by traffic already admitted, and a
 // reading back under it, are seen with no new work asking.
+// The brake also empties the pools when the Go total crosses the soft limit
+// and when its headroom cap reaches its floor (memory_brake_pool_trim.go).
 //
 // The line. The soft limit the device runs under is its Go total's budget,
 // which the runtime reserve shares with the ledgers

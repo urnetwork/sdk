@@ -34,6 +34,7 @@ func TestMemoryReportNamesThePools(t *testing.T) {
 		values := map[string]int64{}
 		for _, name := range []string{
 			"message_pool_free_bytes", "send_item_pool_free_bytes", "decoded_pack_pool_free_bytes", "quic_free_list_bytes", "pool_trims",
+			"soft_limit_pool_trims", "headroom_floor_pool_trims",
 		} {
 			value, ok := fields[name].(float64)
 			if !ok {
@@ -64,6 +65,12 @@ func TestMemoryReportNamesThePools(t *testing.T) {
 	}
 	if full["message_pool_free_bytes"] < 60*12288 || full["quic_free_list_bytes"] <= 0 || full["pool_trims"] != 0 {
 		t.Errorf("the report's pools are %v", full)
+	}
+	// the brakes' edges are the process's
+	if full["soft_limit_pool_trims"] != memoryBrakeSoftLimitPoolTrim.trimCount.Load() ||
+		full["headroom_floor_pool_trims"] != memoryBrakeHeadroomFloorPoolTrim.trimCount.Load() {
+		t.Errorf("the report's brake trims are %v, the edges' %d and %d",
+			full, memoryBrakeSoftLimitPoolTrim.trimCount.Load(), memoryBrakeHeadroomFloorPoolTrim.trimCount.Load())
 	}
 	backstop := device.transferMemory.memoryBackstop()
 	reading.Store(int64(backstop.LineByteCount() + 1))
