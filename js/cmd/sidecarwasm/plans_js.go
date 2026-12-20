@@ -7,8 +7,8 @@ package main
 import (
 	"context"
 
-	"github.com/urnetwork/sdk/internal/modelexit"
 	"github.com/urnetwork/sidecar"
+	sidecardevice "github.com/urnetwork/sidecar/device"
 )
 
 // The network's private plan host. It has no page event or token port.
@@ -33,7 +33,7 @@ func startPagePlans(network *pageNetwork) (pageComponent, error) {
 		return nil, sidecar.ErrDeviceSealRefused
 	}
 	ctx, cancel := context.WithCancel(network.ctx)
-	if err := modelexit.Install(ctx, network.local); err != nil {
+	if err := sidecar.InstallAppModelExits(ctx, network.local, sidecardevice.MobileBridgeSettings()); err != nil {
 		cancel()
 		return nil, err
 	}

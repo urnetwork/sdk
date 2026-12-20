@@ -28,8 +28,8 @@ var testComputeSdkFiles = []string{
 	"sidecar_disclosures.go", "sidecar_auto_approvals.go", "sidecar_attached_runs.go",
 }
 
-// Each accessor's first call on a shell: the calls that answer an error answer ErrSidecarComputeNotBuilt, never a nil
-// with no error, and the wrappers come back made, never nil, on both a bare and a running Sidecar.
+// A missing prerequisite must produce the area's precise refusal on bare and running instances.
+// The wrappers themselves are available on both.
 func TestComputeAccessorsAnswerNotBuiltUntilFilled(t *testing.T) {
 	running := newTestSidecarWorld(t).open(t)
 	// the Harness is HARN-M11-10's, built: a bare Sidecar has no core to run one, a running one its own
@@ -47,9 +47,11 @@ func TestComputeAccessorsAnswerNotBuiltUntilFilled(t *testing.T) {
 	if disclosures, err := running.Disclosures(); disclosures != "" || !errors.Is(err, sidecar.ErrComputeDisclosurePolicyUnavailable) {
 		t.Errorf("a running Sidecar's Disclosures: %q, %v", disclosures, err)
 	}
+	wantSshErr := sidecar.ErrSshCommandRefused
 	for _, sidecar := range []*Sidecar{{}, running} {
+		// The SSH client requires an output listener before it may open a terminal.
 		session, err := sidecar.OpenSsh("laptop.ur.example", "agent", 80, 24, nil)
-		if session != nil || !errors.Is(err, ErrSidecarComputeNotBuilt) {
+		if session != nil || !errors.Is(err, wantSshErr) {
 			t.Errorf("OpenSsh: %v, %v", session, err)
 		}
 		// nothing was shown, so nothing is acknowledged, for the person or the network, or opened
