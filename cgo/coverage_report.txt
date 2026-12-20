@@ -2035,7 +2035,7 @@ urnet_x_sign_in_attempt_get_return_scheme <- XSignInAttempt.GetReturnScheme
 urnet_x_sign_in_attempt_get_state <- XSignInAttempt.GetState
 urnet_x_sign_in_attempt_start_url <- XSignInAttempt.StartUrl
 
-== skipped (1700) ==
+== skipped (1702) ==
 AccountCurrentBlock: data: crosses as json
 AccountCurrentEpoch: data: crosses as json
 AccountDeletionCancelPageCallback: callback interface: crosses as c function pointer
@@ -2960,6 +2960,7 @@ GetSignInMethodsCallback: callback interface: crosses as c function pointer
 GetTransferStatsCallback: callback interface: crosses as c function pointer
 GridListener: callback interface: crosses as c function pointer
 HostedDeviceRpcListener: data: crosses as json
+HostedSmtpWarning: data: crosses as json
 HotspotProxyBlockedDevice: data: crosses as json
 HotspotProxyBlockedDeviceList: data: crosses as json
 HotspotProxyDevice: data: crosses as json
@@ -3085,6 +3086,7 @@ NetworkPeers: data: crosses as json
 NetworkPeersChangeListener: callback interface: crosses as c function pointer
 NetworkPeersRpc: skipped: rpc gob internal (macOS parity: ignored)
 NetworkProxiesPlan: data: crosses as json
+NetworkProxiesSmtpWarning: data: crosses as json
 NetworkRanking: data: crosses as json
 NetworkSessionInfoList.MarshalJSON: unmappable: result: []byte
 NetworkSessionsChangeListener: callback interface: crosses as c function pointer
