@@ -35,12 +35,14 @@ func TestMobileProfilesSpendTargetInSharedOwners(t *testing.T) {
 				t.Fatal("shared admission overran its target")
 			}
 			usage := device.MemoryUsed()
-			if usage.TotalByteCount != dns+root.TotalByteCount() || usage.TransferRootUsedByteCount != root.TotalByteCount() {
+			if usage.TotalByteCount != dns+root.TotalByteCount()+usage.poolRetainedByteCount() || usage.TransferRootUsedByteCount != root.TotalByteCount() {
 				t.Fatalf("overlapping owner telemetry counted bytes twice: %+v", usage)
 			}
 			device.transferMemory.client.Release(root.TotalByteCount())
 			device.dnsMemoryTarget.Release(dns)
-			if got := device.MemoryUsed().TotalByteCount; got != 0 {
+			// the process's pools hold free buffers whoever returned them
+			usage = device.MemoryUsed()
+			if got := usage.TotalByteCount - usage.poolRetainedByteCount(); got != 0 {
 				t.Fatalf("ownership survived release: %d", got)
 			}
 			for _, active := range []bool{false, true} {

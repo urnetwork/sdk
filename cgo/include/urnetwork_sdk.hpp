@@ -3429,6 +3429,10 @@ struct DeviceLocalMemoryUsage {
 	int64_t RpcQueuePeakByteCount{};
 	int64_t TrafficWindowByteCount{};
 	int64_t MemorySamplerByteCount{};
+	int64_t MessagePoolRetainedByteCount{};
+	int64_t SendItemPoolRetainedByteCount{};
+	int64_t DecodedPackPoolRetainedByteCount{};
+	int64_t QuicFreeListRetainedByteCount{};
 	int64_t ClientSendByteCount{};
 	int64_t ClientReceiveByteCount{};
 	int64_t ClientReceiveHeadRecoveryBudgetByteCount{};
@@ -14557,6 +14561,10 @@ inline void to_json(nlohmann::json& j, const DeviceLocalMemoryUsage& v) {
 	j["RpcQueuePeakByteCount"] = v.RpcQueuePeakByteCount;
 	j["TrafficWindowByteCount"] = v.TrafficWindowByteCount;
 	j["MemorySamplerByteCount"] = v.MemorySamplerByteCount;
+	j["MessagePoolRetainedByteCount"] = v.MessagePoolRetainedByteCount;
+	j["SendItemPoolRetainedByteCount"] = v.SendItemPoolRetainedByteCount;
+	j["DecodedPackPoolRetainedByteCount"] = v.DecodedPackPoolRetainedByteCount;
+	j["QuicFreeListRetainedByteCount"] = v.QuicFreeListRetainedByteCount;
 	j["ClientSendByteCount"] = v.ClientSendByteCount;
 	j["ClientReceiveByteCount"] = v.ClientReceiveByteCount;
 	j["ClientReceiveHeadRecoveryBudgetByteCount"] = v.ClientReceiveHeadRecoveryBudgetByteCount;
@@ -14668,6 +14676,18 @@ inline void from_json(const nlohmann::json& j, DeviceLocalMemoryUsage& v) {
 	}
 	if (auto it = j.find("MemorySamplerByteCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.MemorySamplerByteCount);
+	}
+	if (auto it = j.find("MessagePoolRetainedByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.MessagePoolRetainedByteCount);
+	}
+	if (auto it = j.find("SendItemPoolRetainedByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SendItemPoolRetainedByteCount);
+	}
+	if (auto it = j.find("DecodedPackPoolRetainedByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.DecodedPackPoolRetainedByteCount);
+	}
+	if (auto it = j.find("QuicFreeListRetainedByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.QuicFreeListRetainedByteCount);
 	}
 	if (auto it = j.find("ClientSendByteCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ClientSendByteCount);

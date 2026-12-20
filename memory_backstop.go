@@ -15,6 +15,14 @@ package sdk
 //   - an API request of its strategy waits its turn in the connect ledger,
 //     one at a time (connect ClientStrategy.SetMemoryBackstop).
 //
+// The reading that crosses the line also empties the process's pools of the
+// buffers they hold free, once a crossing (owner 2026-12-20, "Count, trim over
+// line"; connect pool_retained.go). The memory brake reads the backstop too,
+// each time it reads the process's memory (every 50 ms in the startup window,
+// every 250 ms after it where the process's soft limit is the device's own,
+// memoryBrake.step), so a line crossed by traffic already admitted, and a
+// reading back under it, are seen with no new work asking.
+//
 // The line. The soft limit the device runs under is its Go total's budget,
 // which the runtime reserve shares with the ledgers
 // (DeviceLocalSettings.RuntimeReserveByteCount). The reserve holds three
