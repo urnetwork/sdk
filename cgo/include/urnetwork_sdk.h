@@ -955,6 +955,10 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SHOWN_PLAN_FREE "free"
 #define URNET_SHOWN_PLAN_PRO "pro"
 #define URNET_SHOWN_PLAN_UNKNOWN "unknown"
+#define URNET_SIGN_IN_FAILURE_KIND_BUSY "busy"
+#define URNET_SIGN_IN_FAILURE_KIND_FAILED "failed"
+#define URNET_SIGN_IN_FAILURE_KIND_TOO_MANY_TRIES "too_many_tries"
+#define URNET_SIGN_IN_FAILURE_KIND_UNREACHABLE "unreachable"
 #define URNET_SIGN_IN_LINK_ACTION_CONFIRM_SIGN_IN "confirm_sign_in"
 #define URNET_SIGN_IN_LINK_ACTION_CONFIRM_SWITCH "confirm_switch"
 #define URNET_SIGN_IN_LINK_ACTION_INVALID "invalid"
@@ -4076,6 +4080,7 @@ bool urnet_set_transfer_diagnostic_snapshots_enabled(bool enabled);
 char* urnet_short_client_id(const char* client_id);
 char* urnet_short_ss58(const char* address);
 char* urnet_sign_in_error_text(const char* call_error, const char* refusal);
+char* urnet_sign_in_failure_kind_for_error(const char* call_error);
 char* urnet_sign_in_link_prompt_for(const char* current_by_jwt, const char* link_by_jwt, bool started_by_app);
 char* urnet_sign_in_refusal_text(const char* message);
 char* urnet_sign_in_stack(const char* api_methods_json, const char* build_methods_json);
@@ -6251,6 +6256,13 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   error?: GetReferralNetworkError | null
  */
 
+/* HostedSmtpWarning (json):
+ *   Show: boolean
+ *   WarnTime: number
+ *   RepeatBanStartTime: number
+ *   RepeatBanEndTime: number
+ */
+
 /* HotspotProxyBlockedDevice (json):
  *   device_id: string
  *   display_name: string
@@ -6538,6 +6550,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   AddRetryCount: number
  *   ConnectingThisDevice: boolean
  *   ProFeatures: ProFeaturesStatus | null
+ *   SmtpWarning: HostedSmtpWarning | null
  *   Version: number
  */
 
@@ -6701,6 +6714,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* NetworkClientsResult (json):
  *   clients: NetworkClientInfoList | null
  *   plan?: NetworkProxiesPlan | null
+ *   smtp_warning?: NetworkProxiesSmtpWarning | null
  */
 
 /* NetworkCreateArgs (json):
@@ -6836,6 +6850,12 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* NetworkProxiesPlan (json):
  *   pro: boolean
  *   pro_features_enforced: boolean
+ */
+
+/* NetworkProxiesSmtpWarning (json):
+ *   warn_time?: string (rfc3339) | null
+ *   repeat_ban_start_time?: string (rfc3339) | null
+ *   repeat_ban_end_time?: string (rfc3339) | null
  */
 
 /* NetworkRanking (json):

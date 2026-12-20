@@ -1334,6 +1334,11 @@ type NetworkClientsResult struct {
 	// listing fills it, and a server before it never does (see
 	// pro_features_status.go)
 	Plan *NetworkProxiesPlan `json:"plan,omitempty"`
+	// the network's live warning for a hosted proxy that tried to send email
+	// over SMTP's port 25; only the /network/proxies listing fills it, while
+	// the warning is live, and a server before it never does (see
+	// hosted_smtp_warning.go)
+	SmtpWarning *NetworkProxiesSmtpWarning `json:"smtp_warning,omitempty"`
 }
 
 type NetworkClientInfo struct {

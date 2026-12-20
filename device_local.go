@@ -1346,10 +1346,12 @@ type DeviceLocalSettings struct {
 	// interval (windowPlatformTransportSettings).
 	HostedIncompatible bool
 	// HostedSmtpAttempt, when set on a hosted device, is called when one of its
-	// multi clients first refuses a packet to SMTP's port 25 (connect
-	// NeverLocalSmtpAttempt), once per multi client. The call carries nothing
-	// of the packet: no address, port or content. It runs on the send path and
-	// must not block.
+	// multi clients refuses a packet to SMTP's port 25 (connect
+	// NeverLocalSmtpAttempt): at most once per
+	// MultiClientSettings.NeverLocalSmtpAttemptInterval (a minute by default)
+	// per multi client, so a host hears a repeat after its first warning. The
+	// call carries nothing of the packet: no address, port or content. It runs
+	// on the send path and must not block.
 	//
 	//gomobile:noexport Go-only host hook.
 	HostedSmtpAttempt func() `json:"-"`

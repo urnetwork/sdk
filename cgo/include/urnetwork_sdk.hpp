@@ -1010,6 +1010,10 @@ inline constexpr const char* SessionErrorCodeLimitReached = "session_limit_reach
 inline constexpr const char* ShownPlanFree = "free";
 inline constexpr const char* ShownPlanPro = "pro";
 inline constexpr const char* ShownPlanUnknown = "unknown";
+inline constexpr const char* SignInFailureKindBusy = "busy";
+inline constexpr const char* SignInFailureKindFailed = "failed";
+inline constexpr const char* SignInFailureKindTooManyTries = "too_many_tries";
+inline constexpr const char* SignInFailureKindUnreachable = "unreachable";
 inline constexpr const char* SignInLinkActionConfirmSignIn = "confirm_sign_in";
 inline constexpr const char* SignInLinkActionConfirmSwitch = "confirm_switch";
 inline constexpr const char* SignInLinkActionInvalid = "invalid";
@@ -1634,6 +1638,7 @@ struct GetProviderStatusResult;
 struct GetReferralNetworkError;
 struct ReferralNetwork;
 struct GetReferralNetworkResult;
+struct HostedSmtpWarning;
 struct HotspotProxyBlockedDevice;
 struct HotspotProxyDevice;
 struct HotspotProxyDeviceEvent;
@@ -1678,6 +1683,7 @@ struct NetworkClientConnection;
 struct ProxyClient;
 struct NetworkClientInfo;
 struct NetworkProxiesPlan;
+struct NetworkProxiesSmtpWarning;
 struct NetworkClientsResult;
 struct NetworkCreateArgs;
 struct NetworkCreateResultError;
@@ -4237,6 +4243,13 @@ struct GetReferralNetworkResult {
 	std::optional<GetReferralNetworkError> error;
 };
 
+struct HostedSmtpWarning {
+	bool Show{};
+	int64_t WarnTime{};
+	int64_t RepeatBanStartTime{};
+	int64_t RepeatBanEndTime{};
+};
+
 struct HotspotProxyBlockedDevice {
 	std::string device_id{};
 	std::string display_name{};
@@ -4480,6 +4493,7 @@ struct ManageDevicesSnapshot {
 	int64_t AddRetryCount{};
 	bool ConnectingThisDevice{};
 	std::optional<ProFeaturesStatus> ProFeatures;
+	std::optional<HostedSmtpWarning> SmtpWarning;
 	int64_t Version{};
 };
 
@@ -4650,9 +4664,16 @@ struct NetworkProxiesPlan {
 	bool pro_features_enforced{};
 };
 
+struct NetworkProxiesSmtpWarning {
+	std::optional<std::string> warn_time;
+	std::optional<std::string> repeat_ban_start_time;
+	std::optional<std::string> repeat_ban_end_time;
+};
+
 struct NetworkClientsResult {
 	std::optional<NetworkClientInfoList> clients;
 	std::optional<NetworkProxiesPlan> plan;
+	std::optional<NetworkProxiesSmtpWarning> smtp_warning;
 };
 
 struct NetworkCreateArgs {
@@ -7323,6 +7344,8 @@ inline void to_json(nlohmann::json& j, const ReferralNetwork& v);
 inline void from_json(const nlohmann::json& j, ReferralNetwork& v);
 inline void to_json(nlohmann::json& j, const GetReferralNetworkResult& v);
 inline void from_json(const nlohmann::json& j, GetReferralNetworkResult& v);
+inline void to_json(nlohmann::json& j, const HostedSmtpWarning& v);
+inline void from_json(const nlohmann::json& j, HostedSmtpWarning& v);
 inline void to_json(nlohmann::json& j, const HotspotProxyBlockedDevice& v);
 inline void from_json(const nlohmann::json& j, HotspotProxyBlockedDevice& v);
 inline void to_json(nlohmann::json& j, const HotspotProxyDevice& v);
@@ -7411,6 +7434,8 @@ inline void to_json(nlohmann::json& j, const NetworkClientInfo& v);
 inline void from_json(const nlohmann::json& j, NetworkClientInfo& v);
 inline void to_json(nlohmann::json& j, const NetworkProxiesPlan& v);
 inline void from_json(const nlohmann::json& j, NetworkProxiesPlan& v);
+inline void to_json(nlohmann::json& j, const NetworkProxiesSmtpWarning& v);
+inline void from_json(const nlohmann::json& j, NetworkProxiesSmtpWarning& v);
 inline void to_json(nlohmann::json& j, const NetworkClientsResult& v);
 inline void from_json(const nlohmann::json& j, NetworkClientsResult& v);
 inline void to_json(nlohmann::json& j, const NetworkCreateArgs& v);
@@ -18083,6 +18108,31 @@ inline void from_json(const nlohmann::json& j, GetReferralNetworkResult& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const HostedSmtpWarning& v) {
+	j = nlohmann::json::object();
+	j["Show"] = v.Show;
+	j["WarnTime"] = v.WarnTime;
+	j["RepeatBanStartTime"] = v.RepeatBanStartTime;
+	j["RepeatBanEndTime"] = v.RepeatBanEndTime;
+}
+inline void from_json(const nlohmann::json& j, HostedSmtpWarning& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Show"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Show);
+	}
+	if (auto it = j.find("WarnTime"); it != j.end() && !it->is_null()) {
+		it->get_to(v.WarnTime);
+	}
+	if (auto it = j.find("RepeatBanStartTime"); it != j.end() && !it->is_null()) {
+		it->get_to(v.RepeatBanStartTime);
+	}
+	if (auto it = j.find("RepeatBanEndTime"); it != j.end() && !it->is_null()) {
+		it->get_to(v.RepeatBanEndTime);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const HotspotProxyBlockedDevice& v) {
 	j = nlohmann::json::object();
 	j["device_id"] = v.device_id;
@@ -19095,6 +19145,9 @@ inline void to_json(nlohmann::json& j, const ManageDevicesSnapshot& v) {
 	if (v.ProFeatures) {
 		j["ProFeatures"] = *v.ProFeatures;
 	}
+	if (v.SmtpWarning) {
+		j["SmtpWarning"] = *v.SmtpWarning;
+	}
 	j["Version"] = v.Version;
 }
 inline void from_json(const nlohmann::json& j, ManageDevicesSnapshot& v) {
@@ -19130,6 +19183,11 @@ inline void from_json(const nlohmann::json& j, ManageDevicesSnapshot& v) {
 		ProFeaturesStatus tmp{};
 		it->get_to(tmp);
 		v.ProFeatures = std::move(tmp);
+	}
+	if (auto it = j.find("SmtpWarning"); it != j.end() && !it->is_null()) {
+		HostedSmtpWarning tmp{};
+		it->get_to(tmp);
+		v.SmtpWarning = std::move(tmp);
 	}
 	if (auto it = j.find("Version"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Version);
@@ -19895,6 +19953,39 @@ inline void from_json(const nlohmann::json& j, NetworkProxiesPlan& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const NetworkProxiesSmtpWarning& v) {
+	j = nlohmann::json::object();
+	if (v.warn_time) {
+		j["warn_time"] = *v.warn_time;
+	}
+	if (v.repeat_ban_start_time) {
+		j["repeat_ban_start_time"] = *v.repeat_ban_start_time;
+	}
+	if (v.repeat_ban_end_time) {
+		j["repeat_ban_end_time"] = *v.repeat_ban_end_time;
+	}
+}
+inline void from_json(const nlohmann::json& j, NetworkProxiesSmtpWarning& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("warn_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.warn_time = std::move(tmp);
+	}
+	if (auto it = j.find("repeat_ban_start_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.repeat_ban_start_time = std::move(tmp);
+	}
+	if (auto it = j.find("repeat_ban_end_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.repeat_ban_end_time = std::move(tmp);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const NetworkClientsResult& v) {
 	j = nlohmann::json::object();
 	if (v.clients) {
@@ -19902,6 +19993,9 @@ inline void to_json(nlohmann::json& j, const NetworkClientsResult& v) {
 	}
 	if (v.plan) {
 		j["plan"] = *v.plan;
+	}
+	if (v.smtp_warning) {
+		j["smtp_warning"] = *v.smtp_warning;
 	}
 }
 inline void from_json(const nlohmann::json& j, NetworkClientsResult& v) {
@@ -19917,6 +20011,11 @@ inline void from_json(const nlohmann::json& j, NetworkClientsResult& v) {
 		NetworkProxiesPlan tmp{};
 		it->get_to(tmp);
 		v.plan = std::move(tmp);
+	}
+	if (auto it = j.find("smtp_warning"); it != j.end() && !it->is_null()) {
+		NetworkProxiesSmtpWarning tmp{};
+		it->get_to(tmp);
+		v.smtp_warning = std::move(tmp);
 	}
 }
 
@@ -53377,6 +53476,10 @@ inline std::string shortSs58(const std::string& address) {
 }
 inline std::string signInErrorText(const std::string& call_error, const std::string& refusal) {
 	char* r_c = urnet_sign_in_error_text(call_error.c_str(), refusal.c_str());
+	return detail::takeString(r_c);
+}
+inline std::string signInFailureKindForError(const std::optional<std::string>& call_error) {
+	char* r_c = urnet_sign_in_failure_kind_for_error(call_error ? call_error->c_str() : nullptr);
 	return detail::takeString(r_c);
 }
 inline std::optional<SignInLinkPrompt> signInLinkPromptFor(const std::string& current_by_jwt, const std::string& link_by_jwt, bool started_by_app) {

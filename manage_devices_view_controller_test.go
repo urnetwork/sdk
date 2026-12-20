@@ -35,9 +35,11 @@ type testingManageDevicesServer struct {
 	proxies   []*NetworkClientInfo
 	// the plan the proxies list answers with; nil for a server before it
 	proxiesPlan *NetworkProxiesPlan
-	removed     []Id
-	credentials []string
-	gets        int
+	// the smtp warning the proxies list answers with; nil for none
+	proxiesSmtpWarning *NetworkProxiesSmtpWarning
+	removed            []Id
+	credentials        []string
+	gets               int
 	// a status to answer the lists with, 0 for 200
 	listStatus int
 	// a status to answer a removal with, 0 for 200
@@ -57,6 +59,7 @@ func (self *testingManageDevicesServer) install(t *testing.T, api *Api) {
 		}
 		var clients []*NetworkClientInfo
 		var plan *NetworkProxiesPlan
+		var smtpWarning *NetworkProxiesSmtpWarning
 		// a server before pages: the query is not read
 		requestPath, _, _ := strings.Cut(requestUrl, "?")
 		switch {
@@ -65,12 +68,13 @@ func (self *testingManageDevicesServer) install(t *testing.T, api *Api) {
 		case strings.HasSuffix(requestPath, "/network/proxies"):
 			clients = self.proxies
 			plan = self.proxiesPlan
+			smtpWarning = self.proxiesSmtpWarning
 		default:
 			t.Errorf("unexpected get %s", requestUrl)
 		}
 		list := NewNetworkClientInfoList()
 		list.addAll(clients...)
-		return json.Marshal(&NetworkClientsResult{Clients: list, Plan: plan})
+		return json.Marshal(&NetworkClientsResult{Clients: list, Plan: plan, SmtpWarning: smtpWarning})
 	})
 	api.setHttpPostRaw(func(_ context.Context, requestUrl string, body []byte, byJwt string) ([]byte, error) {
 		self.stateLock.Lock()
@@ -679,4 +683,60 @@ func TestCloseConcreteManageDevicesViewControllerReleasesOwnership(t *testing.T)
 	device := newViewControllerCloseTestDevice(t)
 	device.CloseManageDevicesViewController(device.OpenManageDevicesViewController())
 	requireNoOwnedViewControllers(t, device)
+}
+
+// The list shows the network's smtp warning from its proxies list while it is
+// live, with its three times, and shows none for a network the server reports
+// none for (hosted_smtp_warning.go).
+func TestManageDevicesShowsTheSmtpWarning(t *testing.T) {
+	warnTime := time.Date(2026, time.March, 2, 10, 0, 0, 0, time.UTC)
+	proxy := NewId()
+	proxyClient := testingManagedClient(proxy, "proxy", "", 500, true)
+	proxyClient.ProxyClient = &ProxyClient{ClientId: proxy, HttpProxyUrl: "https://proxy.example"}
+	server := &testingManageDevicesServer{
+		proxies: []*NetworkClientInfo{proxyClient},
+		proxiesSmtpWarning: &NetworkProxiesSmtpWarning{
+			WarnTime:           newTime(warnTime),
+			RepeatBanStartTime: newTime(warnTime.Add(24 * time.Hour)),
+			RepeatBanEndTime:   newTime(warnTime.Add(30 * 24 * time.Hour)),
+		},
+	}
+	api := newTestingManageDevicesApi(t, testingManageDevicesNetworkJwt)
+	server.install(t, api)
+	settings := defaultManageDevicesSettings()
+	settings.now = func() time.Time { return warnTime.Add(2 * 24 * time.Hour) }
+	vc := newManageDevicesViewControllerWithApi(t.Context(), api, settings)
+	defer vc.Close()
+	listener := newTestingManageDevicesListener()
+	defer vc.AddManageDevicesListener(listener).Close()
+
+	// not shown, and never nil, before the first load
+	if vc.GetSnapshot().SmtpWarning == nil {
+		t.Fatal("the snapshot has no smtp warning before the first load")
+	}
+	connect.AssertEqual(t, *vc.GetSnapshot().SmtpWarning, HostedSmtpWarning{})
+
+	vc.Start()
+	snapshot := listener.until(t, "the list never loaded", func(s *ManageDevicesSnapshot) bool { return s.Loaded })
+	if snapshot.SmtpWarning == nil {
+		t.Fatal("the loaded snapshot has no smtp warning")
+	}
+	connect.AssertEqual(t, *snapshot.SmtpWarning, HostedSmtpWarning{
+		Show:               true,
+		WarnTime:           warnTime.UnixMilli(),
+		RepeatBanStartTime: warnTime.Add(24 * time.Hour).UnixMilli(),
+		RepeatBanEndTime:   warnTime.Add(30 * 24 * time.Hour).UnixMilli(),
+	})
+
+	// the server reports none: a refresh withdraws it
+	func() {
+		server.stateLock.Lock()
+		defer server.stateLock.Unlock()
+		server.proxiesSmtpWarning = nil
+	}()
+	vc.Refresh()
+	snapshot = listener.until(t, "the warning was never withdrawn", func(s *ManageDevicesSnapshot) bool {
+		return !s.Loading && s.SmtpWarning != nil && !s.SmtpWarning.Show
+	})
+	connect.AssertEqual(t, *snapshot.SmtpWarning, HostedSmtpWarning{})
 }

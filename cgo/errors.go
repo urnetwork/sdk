@@ -23,8 +23,9 @@ import (
 //
 // Only an error the sdk reads something from by its type is kept: one whose
 // kind (sdk.ApiErrorKindFor) is not "failed", that carries the server's wait
-// (sdk.ApiErrorRetryAfterMillisFor), or that a failed verify reads as too
-// many tries or busy (sdk.VerifyRefusalKindForError). Every other error
+// (sdk.ApiErrorRetryAfterMillisFor), or that a failed sign-in or verify reads
+// as too many tries or busy (sdk.SignInFailureKindForError,
+// sdk.VerifyRefusalKindForError). Every other error
 // resolves the same whether it is kept or not, as an error with its text and
 // no type, which the sdk reads as "failed" with no wait. So the ordinary
 // failures an app meets all the time (a poll while offline, a socket's end)
@@ -35,7 +36,8 @@ import (
 // a kept error go is logged.
 //
 // A call that got no answer is ordinary, and still read by its type: a failed
-// verify says "could not connect" for it (sdk.VerifyRefusalKindUnreachable).
+// sign-in or verify says "could not connect" for it
+// (sdk.SignInFailureKindUnreachable).
 // The abi keeps the most recent few of those apart (noAnswerErrorRegistry), so
 // a stream of them (an app's polls while offline) never lets an error above
 // go, and letting one of them go is not logged. An app classifies one in its
@@ -179,18 +181,18 @@ func cErrorKept(err error) bool {
 	if sdk.ApiErrorKindFor(err) != sdk.ApiErrorKindFailed || 0 < sdk.ApiErrorRetryAfterMillisFor(err) {
 		return true
 	}
-	switch sdk.VerifyRefusalKindForError(err, false, "", "") {
-	case sdk.VerifyRefusalKindTooManyTries, sdk.VerifyRefusalKindBusy:
+	switch sdk.SignInFailureKindForError(err) {
+	case sdk.SignInFailureKindTooManyTries, sdk.SignInFailureKindBusy:
 		return true
 	default:
 		return false
 	}
 }
 
-// Whether err is a call that got no answer, which a failed verify reads by its
-// type (sdk.VerifyRefusalKindUnreachable).
+// Whether err is a call that got no answer, which a failed sign-in or verify
+// reads by its type (sdk.SignInFailureKindUnreachable).
 func cErrorNoAnswer(err error) bool {
-	return sdk.VerifyRefusalKindForError(err, false, "", "") == sdk.VerifyRefusalKindUnreachable
+	return sdk.SignInFailureKindForError(err) == sdk.SignInFailureKindUnreachable
 }
 
 // The error an error parameter names: the Go error the abi handed out under
