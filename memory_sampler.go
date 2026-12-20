@@ -3,6 +3,8 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
+	"io"
 	"math"
 	"runtime"
 	"runtime/debug"
@@ -751,16 +753,16 @@ func (self *DeviceLocal) memorySample() mobileMemorySample {
 // TakeMemorySamplesJson returns and clears the bounded production sampler as
 // one JSON batch. The sampler itself records only primitives into a fixed ring;
 // allocation and gomobile string conversion happen here, once per requested
-// interval, instead of every second. An empty/non-mobile device returns a valid
-// empty batch.
+// interval, instead of every second. The json is one string of its size
+// (memoryJsonString). An empty/non-mobile device returns a valid empty batch.
 func (self *DeviceLocal) TakeMemorySamplesJson() string {
 	batch := mobileMemorySampleBatch{Schema: mobileMemorySampleSchema, Samples: []mobileMemorySample{}}
 	if self != nil && self.memorySampler != nil {
 		batch = self.memorySampler.take()
 	}
-	encoded, err := json.Marshal(batch)
+	encoded, err := memoryJsonString(jsontext.NewEncoder(io.Discard, json.DefaultOptionsV1()), batch)
 	if err != nil {
 		return `{"schema":12,"dropped":0,"samples":[]}`
 	}
-	return string(encoded)
+	return encoded
 }

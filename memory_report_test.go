@@ -706,6 +706,56 @@ func TestMemoryReportWriteCopiesNoJsonWithThePoolsEmpty(t *testing.T) {
 	}
 }
 
+// The report as json for the host (ExtensionMemoryReportJson), with
+// encoding/json's pools empty as a phone's collector leaves them: beside
+// building the report it allocates about the json once, its string, and the
+// string is json.Marshal's. json.Marshal grew a pooled buffer from nothing to
+// the json's size and copied the json out of it, and the string copied it
+// again: 162 KB for 23 KB of json.
+func TestMemoryReportJsonIsTheJsonOnceWithThePoolsEmpty(t *testing.T) {
+	if scratchDeviceInFreshProcess(t) {
+		return
+	}
+	scratchDeviceProfileEveryAllocation()
+	fixture, _ := memoryReportTestFullTimeline(t, t.TempDir())
+	reporter := fixture.reporter
+	const count = 20
+	var encoded string
+	before := scratchDeviceReadAllocProfile()
+	for range count {
+		// two collections empty every sync.Pool
+		runtime.GC()
+		runtime.GC()
+		encoded = reporter.reportJson("query")
+	}
+	after := scratchDeviceReadAllocProfile()
+	// report, and not reportJson, which its name starts
+	const reportFunction = "github.com/urnetwork/sdk.(*extensionMemoryReporter).report"
+	besideSites := []*scratchDeviceAllocSite{}
+	for _, site := range scratchDeviceSitesThrough(scratchDeviceWithoutHelpers(after.since(before)),
+		"github.com/urnetwork/sdk.(*extensionMemoryReporter).reportJson") {
+		if !slices.ContainsFunc(site.functions, func(function string) bool {
+			return function == reportFunction || strings.HasPrefix(function, reportFunction+".")
+		}) {
+			besideSites = append(besideSites, site)
+		}
+	}
+	besideAllocBytes, _, _ := scratchDeviceSitesSum(besideSites)
+	besideByteCount := float64(besideAllocBytes) / count
+	t.Logf("with the pools empty the report as %d bytes of json allocates %.0f bytes beside the report; top call sites:\n%s",
+		len(encoded), besideByteCount, scratchDeviceTopCallSites(besideSites, 8))
+	if 1.5*float64(len(encoded)) < besideByteCount {
+		t.Errorf("with the pools empty the report as %d bytes of json allocates %.0f bytes beside the report", len(encoded), besideByteCount)
+	}
+	want, err := json.Marshal(reporter.report("query", false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if encoded != string(want) {
+		t.Errorf("the report's json is not json.Marshal's:\n%s\nwant\n%s", encoded, want)
+	}
+}
+
 // A report past PreviousMaxByteCount is not read whole: it is an unreadable
 // previous report, as before.
 func TestMemoryReportPreviousPastItsBoundIsUnreadable(t *testing.T) {
