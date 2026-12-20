@@ -290,7 +290,7 @@ func TestLinkCellOnTheIos32Surrogate(t *testing.T) {
 	// with the link held to the ios32 compile cap, QD-620's 10 MiB, and the heap it holds live at its hand to the
 	// admission rule's estimate for its rows, which admits it on that figure, each reported beside 4.4's figure for its
 	// size. The compiles run under a watchdog, which a loaded host's slowness must not trip, never a wait.
-	compileCtx, compileCancel := context.WithTimeout(ctx, 2*time.Minute)
+	compileCtx, compileCancel := context.WithTimeout(ctx, testingWaitGuard(t, 2*time.Minute))
 	defer compileCancel()
 	for _, size := range []struct {
 		deviceCount int
