@@ -464,6 +464,15 @@ func TestGammaSettingsRoutesTakeTheNetworkCredential(t *testing.T) {
 	connect.AssertEqual(t, apiRouteAccessFor("POST", "/pay/gamma/settings"), apiRouteAccessNetwork)
 }
 
+// An agent key is a network credential, so its revoke, its caps and its usage
+// are the network's to administer: the server classes the three routes Network
+// only and refuses a client token there. Needs no server checkout.
+func TestAgentKeyRoutesTakeTheNetworkCredential(t *testing.T) {
+	connect.AssertEqual(t, apiRouteAccessFor("POST", "/account/api-key/revoke"), apiRouteAccessNetwork)
+	connect.AssertEqual(t, apiRouteAccessFor("POST", "/account/api-key/policy"), apiRouteAccessNetwork)
+	connect.AssertEqual(t, apiRouteAccessFor("GET", "/account/usage"), apiRouteAccessNetwork)
+}
+
 // A purchase paid with the network's own money is the network's to start: an
 // ephemeral key of the network's Stripe customer, which uses its saved payment
 // methods, and a spend of its Gamma deposit. The server moved these routes

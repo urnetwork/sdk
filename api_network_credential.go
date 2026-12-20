@@ -163,8 +163,12 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /account/api-key":             apiRouteAccessNetwork,
 	"POST /account/api-key/remove":      apiRouteAccessNetwork,
 	"GET /account/api-keys":             apiRouteAccessNetwork,
-	"POST /oauth/authorize":             apiRouteAccessNetwork,
-	"POST /oauth/consent":               apiRouteAccessNetwork,
+	// agent keys: the one-switch revoke, the caps, and each key's usage
+	"POST /account/api-key/revoke": apiRouteAccessNetwork,
+	"POST /account/api-key/policy": apiRouteAccessNetwork,
+	"GET /account/usage":           apiRouteAccessNetwork,
+	"POST /oauth/authorize":        apiRouteAccessNetwork,
+	"POST /oauth/consent":          apiRouteAccessNetwork,
 	// Pay with Gamma's automatic charge switches
 	"GET /pay/gamma/settings":  apiRouteAccessNetwork,
 	"POST /pay/gamma/settings": apiRouteAccessNetwork,
