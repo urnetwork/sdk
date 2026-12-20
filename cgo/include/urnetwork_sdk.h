@@ -6253,6 +6253,13 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   error?: GetReferralNetworkError | null
  */
 
+/* HostedSmtpWarning (json):
+ *   Show: boolean
+ *   WarnTime: number
+ *   RepeatBanStartTime: number
+ *   RepeatBanEndTime: number
+ */
+
 /* HotspotProxyBlockedDevice (json):
  *   device_id: string
  *   display_name: string
@@ -6540,6 +6547,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   AddRetryCount: number
  *   ConnectingThisDevice: boolean
  *   ProFeatures: ProFeaturesStatus | null
+ *   SmtpWarning: HostedSmtpWarning | null
  *   Version: number
  */
 
@@ -6703,6 +6711,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* NetworkClientsResult (json):
  *   clients: NetworkClientInfoList | null
  *   plan?: NetworkProxiesPlan | null
+ *   smtp_warning?: NetworkProxiesSmtpWarning | null
  */
 
 /* NetworkCreateArgs (json):
@@ -6838,6 +6847,12 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* NetworkProxiesPlan (json):
  *   pro: boolean
  *   pro_features_enforced: boolean
+ */
+
+/* NetworkProxiesSmtpWarning (json):
+ *   warn_time?: string (rfc3339) | null
+ *   repeat_ban_start_time?: string (rfc3339) | null
+ *   repeat_ban_end_time?: string (rfc3339) | null
  */
 
 /* NetworkRanking (json):
