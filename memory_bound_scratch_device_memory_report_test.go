@@ -146,7 +146,7 @@ func TestMemoryBoundScratchDeviceMemoryReportWriteIos(t *testing.T) {
 		scratchDeviceTopCallSites(writeSites, 8))
 	t.Logf("reading the previous report: %s; top call sites:\n%s",
 		scratchDeviceKib(readByteCount), scratchDeviceTopCallSites(readSites, 6))
-	judgeScratchDeviceCeiling(t, "a report write", writeByteCount, 44151)
+	judgeScratchDeviceCeiling(t, "a report write", writeByteCount, 41878)
 	judgeScratchDeviceCeiling(t, "reading the previous report", readByteCount, 25759)
 }
 

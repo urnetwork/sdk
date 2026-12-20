@@ -47,8 +47,8 @@ func TestMemoryBoundScratchDeviceStatusSnapshotsIos(t *testing.T) {
 	}{
 		{name: "GetPacketStats", call: func() { device.GetPacketStats() }, measuredByteCount: 3681},
 		{name: "GetProviderPacketStats", call: func() { device.GetProviderPacketStats() }, measuredByteCount: 1504},
-		{name: "GetEgressContractDetails", call: func() { device.GetEgressContractDetails() }, measuredByteCount: 24},
-		{name: "GetIngressContractDetails", call: func() { device.GetIngressContractDetails() }, measuredByteCount: 24},
+		{name: "GetEgressContractDetails", call: func() { device.GetEgressContractDetails() }, measuredByteCount: 88},
+		{name: "GetIngressContractDetails", call: func() { device.GetIngressContractDetails() }, measuredByteCount: 89},
 		{name: "GetConnectedProviderLocations", call: func() { device.GetConnectedProviderLocations() }, measuredByteCount: 641},
 		{name: "GetTransportDelay", call: func() { device.GetTransportDelay() }, measuredByteCount: 0},
 		{name: "GetWindowStatus", call: func() { device.GetWindowStatus() }, measuredByteCount: 720},

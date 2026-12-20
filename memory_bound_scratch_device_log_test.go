@@ -120,6 +120,6 @@ func TestMemoryBoundScratchDeviceLogConcurrentLinesIos(t *testing.T) {
 	t.Logf("%d lines of %d bytes at once: %d heap bytes in flight (%d a line), %d kept by the pool after one collection (%d a line), %d after three",
 		lineCount, lineByteCount, inFlightByteCount, inFlightByteCount/lineCount, pooledByteCount, pooledByteCount/lineCount,
 		int64(after.heapLiveByteCount)-int64(before.heapLiveByteCount))
-	judgeScratchDeviceCeiling(t, fmt.Sprintf("%d lines in flight", lineCount), float64(inFlightByteCount), 82392)
-	judgeScratchDeviceCeiling(t, fmt.Sprintf("what the pool keeps after %d lines at once", lineCount), float64(pooledByteCount), 1107776)
+	judgeScratchDeviceCeiling(t, fmt.Sprintf("%d lines in flight", lineCount), float64(inFlightByteCount), 82360)
+	judgeScratchDeviceCeiling(t, fmt.Sprintf("what the pool keeps after %d lines at once", lineCount), float64(pooledByteCount), 1102936)
 }
