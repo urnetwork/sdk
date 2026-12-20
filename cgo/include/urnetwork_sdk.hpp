@@ -997,6 +997,10 @@ inline constexpr const char* SessionErrorCodeLimitReached = "session_limit_reach
 inline constexpr const char* ShownPlanFree = "free";
 inline constexpr const char* ShownPlanPro = "pro";
 inline constexpr const char* ShownPlanUnknown = "unknown";
+inline constexpr const char* SignInFailureKindBusy = "busy";
+inline constexpr const char* SignInFailureKindFailed = "failed";
+inline constexpr const char* SignInFailureKindTooManyTries = "too_many_tries";
+inline constexpr const char* SignInFailureKindUnreachable = "unreachable";
 inline constexpr const char* SignInLinkActionConfirmSignIn = "confirm_sign_in";
 inline constexpr const char* SignInLinkActionConfirmSwitch = "confirm_switch";
 inline constexpr const char* SignInLinkActionInvalid = "invalid";
@@ -53329,6 +53333,10 @@ inline std::string shortSs58(const std::string& address) {
 }
 inline std::string signInErrorText(const std::string& call_error, const std::string& refusal) {
 	char* r_c = urnet_sign_in_error_text(call_error.c_str(), refusal.c_str());
+	return detail::takeString(r_c);
+}
+inline std::string signInFailureKindForError(const std::optional<std::string>& call_error) {
+	char* r_c = urnet_sign_in_failure_kind_for_error(call_error ? call_error->c_str() : nullptr);
 	return detail::takeString(r_c);
 }
 inline std::optional<SignInLinkPrompt> signInLinkPromptFor(const std::string& current_by_jwt, const std::string& link_by_jwt, bool started_by_app) {

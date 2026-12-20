@@ -2303,6 +2303,7 @@ module URnetwork
       attach_function :urnet_short_client_id, [:string], :pointer, blocking: true
       attach_function :urnet_short_ss58, [:string], :pointer, blocking: true
       attach_function :urnet_sign_in_error_text, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_sign_in_failure_kind_for_error, [:string], :pointer, blocking: true
       attach_function :urnet_sign_in_link_prompt_for, [:string, :string, :bool], :pointer, blocking: true
       attach_function :urnet_sign_in_refusal_text, [:string], :pointer, blocking: true
       attach_function :urnet_sign_in_stack, [:string, :string], :pointer, blocking: true

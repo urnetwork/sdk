@@ -12,18 +12,11 @@ package sdk
 // call got no answer to check the connection, and a busy server to try again
 // in a moment. One line for all of them ("Something went wrong") left a person
 // who was rate limited retyping codes, each try refused again. ur.io's verify
-// screen words the same kinds (mmm 3a1e57ca5).
+// screen words the same kinds (mmm 3a1e57ca5), and so does every other
+// sign-in step (SignInFailureKindForError).
 
 import (
-	"context"
-	"errors"
-	"io"
-	"net"
-	"net/http"
-	"net/url"
 	"strings"
-
-	"github.com/urnetwork/connect"
 )
 
 // The kinds of a failed verify (VerifyRefusalKindForError).
@@ -85,48 +78,8 @@ func VerifyRefusalKindFor(callError string, hasResult bool, refusalCode string, 
 	return VerifyRefusalKindForError(nil, hasResult, refusalCode, refusalMessage)
 }
 
-// The kind of a verify call's own error, not nil.
+// The kind of a verify call's own error, not nil: a failed sign-in call's
+// (SignInFailureKindForError), whose kinds have the same values.
 func verifyCallErrorKind(err error) string {
-	if apiErrorHoldsNilPointer(err) {
-		// malformed, so evidence of nothing; reading it would dereference nil
-		return VerifyRefusalKindFailed
-	}
-	// an answer by HTTP status, also as a cause an exhausted request kept:
-	// the server, or the edge in front of it, answered
-	var statusError *connect.HttpStatusError
-	if errors.As(err, &statusError) && statusError != nil {
-		switch statusError.StatusCode {
-		case http.StatusTooManyRequests:
-			return VerifyRefusalKindTooManyTries
-		case http.StatusServiceUnavailable:
-			return VerifyRefusalKindBusy
-		default:
-			return VerifyRefusalKindFailed
-		}
-	}
-	if verifyCallGotNoAnswer(err) {
-		return VerifyRefusalKindUnreachable
-	}
-	return VerifyRefusalKindFailed
-}
-
-// Whether err, with no answer by HTTP status in it, is a call that got no
-// answer: every attempt of the strategy failed
-// (connect.HttpRequestExhaustedError), or the transport failed (the url.Error
-// the http client wraps around every transport failure, a net.Error, a
-// connection cut before the answer ended) or timed out.
-func verifyCallGotNoAnswer(err error) bool {
-	var exhaustedError *connect.HttpRequestExhaustedError
-	if errors.As(err, &exhaustedError) {
-		return true
-	}
-	var urlError *url.Error
-	if errors.As(err, &urlError) {
-		return true
-	}
-	var netError net.Error
-	if errors.As(err, &netError) {
-		return true
-	}
-	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, io.ErrUnexpectedEOF)
+	return SignInFailureKindForError(err)
 }
