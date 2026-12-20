@@ -112,7 +112,8 @@ func readMemoryBoundIosFlowPathSample(device *DeviceLocal) memoryBoundIosFlowPat
 		liveHeapByteCount: int64(samples[0].Value.Uint64()),
 		stackByteCount:    int64(samples[1].Value.Uint64()),
 		goroutineCount:    runtime.NumGoroutine(),
-		ledgerByteCount:   usage.TotalByteCount,
+		// the pools' free buffers are the sample's own (poolFreeByteCount)
+		ledgerByteCount:   usage.TotalByteCount - usage.poolRetainedByteCount(),
 		natByteCount:      usage.NatUsedByteCount,
 		poolFreeByteCount: int64(connect.GetMessagePoolAggregateStats().RetainedByteCount),
 		ledgers: fmt.Sprintf("dns=%d root=%d client=%d send=%d nat=%d dial=%d carriers=%d",

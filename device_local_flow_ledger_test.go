@@ -43,7 +43,7 @@ func TestDeviceLocalFlowLedgerIsASliceOfItsOwnOutOfTheRoot(t *testing.T) {
 		t.Fatal("the root's owners and the flows did not each fill their own")
 	}
 	usage := device.MemoryUsed()
-	if usage.TotalByteCount != usage.DnsByteCount+usage.BlockerByteCount+usage.MemorySamplerByteCount+
+	if usage.TotalByteCount != usage.DnsByteCount+usage.BlockerByteCount+usage.MemorySamplerByteCount+usage.poolRetainedByteCount()+
 		usage.TransferRootUsedByteCount+usage.TransferRootCountedByteCount+
 		usage.DialLedgerUsedByteCount+usage.DialLedgerCountedByteCount+
 		int64(flows.TotalByteCount())+usage.FlowLedgerCountedByteCount+usage.PlatformTransportUsedByteCount {
@@ -88,8 +88,22 @@ func TestDeviceLocalMemoryTotalHoldsWhatItsLedgersCount(t *testing.T) {
 		t.Fatal("the device has no memory brake reading its ledgers")
 	}
 
-	totalBefore := device.MemoryUsed().TotalByteCount
-	chargedBefore := device.memoryBrake.chargedByteCount()
+	// less the process's pools, which other work in the process moves
+	total := func() ByteCount {
+		usage := device.MemoryUsed()
+		return ByteCount(usage.TotalByteCount - usage.poolRetainedByteCount())
+	}
+	charged := func() ByteCount {
+		for {
+			pools := connect.GetPoolRetainedStats()
+			byteCount := device.memoryBrake.chargedByteCount()
+			if connect.GetPoolRetainedStats() == pools {
+				return byteCount - pools.TotalByteCount()
+			}
+		}
+	}
+	totalBefore := total()
+	chargedBefore := charged()
 	// the tunnel nat's share is a child of the transfer root
 	counts := []struct {
 		budget    *connect.TransferMemoryBudget
@@ -104,10 +118,10 @@ func TestDeviceLocalMemoryTotalHoldsWhatItsLedgersCount(t *testing.T) {
 		count.budget.Count(count.byteCount)
 		countedByteCount += count.byteCount
 	}
-	if got := ByteCount(device.MemoryUsed().TotalByteCount - totalBefore); got != countedByteCount {
+	if got := total() - totalBefore; got != countedByteCount {
 		t.Errorf("DEVICE_MEMORY_MISSES_COUNTED_WORK: the device's memory total grew %d with %d counted in its ledgers", got, countedByteCount)
 	}
-	if got := device.memoryBrake.chargedByteCount() - chargedBefore; got != countedByteCount {
+	if got := charged() - chargedBefore; got != countedByteCount {
 		t.Errorf("DEVICE_MEMORY_MISSES_COUNTED_WORK: the memory brake's charged memory grew %d with %d counted in the device's ledgers", got, countedByteCount)
 	}
 	for _, count := range counts {
@@ -154,6 +168,7 @@ func TestDeviceLocalMemoryUsedWithoutAFlowsLedger(t *testing.T) {
 	}()
 	if want := usage.DnsByteCount + usage.BlockerByteCount +
 		usage.RpcQueueUsedByteCount + usage.TrafficWindowByteCount + usage.MemorySamplerByteCount +
+		usage.poolRetainedByteCount() +
 		usage.TransferRootUsedByteCount + usage.TransferRootCountedByteCount +
 		usage.DialLedgerUsedByteCount + usage.DialLedgerCountedByteCount +
 		usage.PlatformTransportUsedByteCount; usage.TotalByteCount != want {

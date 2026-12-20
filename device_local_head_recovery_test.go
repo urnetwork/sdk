@@ -80,7 +80,7 @@ func TestDeviceLocalConsumerHeadRecoverySnapshotReconcilesOwnership(t *testing.T
 	}
 	usage := device.MemoryUsed()
 	if usage.ClientReceiveHeadRecoveryUsedByteCount != 1024 || usage.ClientReceiveByteCount != 1024 ||
-		usage.TransferRootUsedByteCount != 1024 || usage.ClientTransferUsedByteCount != 1024 || usage.TotalByteCount != 1024 {
+		usage.TransferRootUsedByteCount != 1024 || usage.ClientTransferUsedByteCount != 1024 || usage.TotalByteCount != 1024+usage.poolRetainedByteCount() {
 		recovery.Release(1024)
 		t.Fatal("head owner is missing or counted twice in device usage")
 	}

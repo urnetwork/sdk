@@ -2534,8 +2534,12 @@ func newDeviceLocalWithOverridesForPlatform(
 			if flows != nil {
 				charged += flows.HeldByteCount()
 			}
-			return charged
+			// what the process's pools hold free, as MemoryUsed counts it
+			return charged + connect.GetPoolRetainedStats().TotalByteCount()
 		}
+		// and its samples read the backstop too, so a crossing of its line
+		// empties the pools though no new work asks (memory_backstop.go)
+		memoryBrake.backstop = transferMemory.memoryBackstop()
 		// the cap stays on after the window where the process's limit is
 		// this device's own
 		memoryBrake.processMemoryLimitOwned = processMemoryLimitOwned
@@ -3544,6 +3548,16 @@ type DeviceLocalMemoryUsage struct {
 	// is released when the device closes, and the samples it held then are
 	// kept until taken. Part of TotalByteCount.
 	MemorySamplerByteCount int64
+	// What the pools of the process hold free for reuse (connect
+	// GetPoolRetainedStats): the message pools' buffers, the send items, the
+	// decoded Packs, and quic-go's packet buffers and frames. What is in use
+	// is its user's ledger's. The pools are the process's, so every device of
+	// one counts the same bytes. Part of TotalByteCount.
+	MessagePoolRetainedByteCount     int64
+	SendItemPoolRetainedByteCount    int64
+	DecodedPackPoolRetainedByteCount int64
+	QuicFreeListRetainedByteCount    int64
+
 	ClientSendByteCount    int64
 	ClientReceiveByteCount int64
 	// Shared consumer-head recovery is included once in ClientReceiveByteCount.
@@ -3637,6 +3651,12 @@ type DeviceLocalMemoryUsage struct {
 	TotalByteCount                    int64
 }
 
+// What the process's pools hold free, of the total.
+func (self *DeviceLocalMemoryUsage) poolRetainedByteCount() int64 {
+	return self.MessagePoolRetainedByteCount + self.SendItemPoolRetainedByteCount +
+		self.DecodedPackPoolRetainedByteCount + self.QuicFreeListRetainedByteCount
+}
+
 // MemoryUsed samples the tracked memory accounting of this device's areas
 func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 	self.stateLock.Lock()
@@ -3650,6 +3670,11 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 	usage.RpcQueueUsedByteCount, usage.RpcQueuePeakByteCount, usage.RpcQueueBudgetByteCount = self.rpcQueueMemory.stats()
 	usage.TrafficWindowByteCount = self.trafficWindowByteCount.Load()
 	usage.MemorySamplerByteCount = self.memorySampler.byteCount()
+	pools := connect.GetPoolRetainedStats()
+	usage.MessagePoolRetainedByteCount = int64(pools.MessagePoolByteCount)
+	usage.SendItemPoolRetainedByteCount = int64(pools.SendItemPoolByteCount)
+	usage.DecodedPackPoolRetainedByteCount = int64(pools.DecodedPackPoolByteCount)
+	usage.QuicFreeListRetainedByteCount = int64(pools.QuicFreeListByteCount)
 	if self.peerKeyPinStore != nil {
 		pins := self.peerKeyPinStore.Stats()
 		usage.PeerKeyPinCount = pins.PeerCount
@@ -3703,6 +3728,7 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 	}
 	usage.TotalByteCount = usage.DnsByteCount + usage.BlockerByteCount +
 		usage.RpcQueueUsedByteCount + usage.TrafficWindowByteCount + usage.MemorySamplerByteCount +
+		usage.poolRetainedByteCount() +
 		usage.ClientSendByteCount + usage.ClientReceiveByteCount +
 		usage.ProviderSendByteCount + usage.ProviderReceiveByteCount +
 		usage.PlatformTransportUsedByteCount
@@ -3717,6 +3743,7 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 		}
 		usage.TotalByteCount = usage.DnsByteCount + usage.BlockerByteCount +
 			usage.RpcQueueUsedByteCount + usage.TrafficWindowByteCount + usage.MemorySamplerByteCount +
+			usage.poolRetainedByteCount() +
 			usage.TransferRootUsedByteCount + usage.TransferRootCountedByteCount +
 			usage.DialLedgerUsedByteCount + usage.DialLedgerCountedByteCount +
 			flowLedgerUsedByteCount + usage.FlowLedgerCountedByteCount +

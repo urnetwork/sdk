@@ -538,6 +538,10 @@ type memoryBrake struct {
 	// the device sets processMemoryLimitOwned. Nil: never, as in a process of
 	// many devices.
 	processMemoryLimitOwned func(softLimitByteCount ByteCount) bool
+	// the device's measured memory backstop, read with the process's memory,
+	// so it sees a crossing of its line between two admissions of new work;
+	// nil for none
+	backstop *connect.MemoryBackstop
 	// test only: called on the brake's goroutine after each sample is applied
 	testingSampled func(sample memoryBrakeSample, rootTotalByteCount ByteCount)
 	// runtime/metrics storage for readProcessMemory, the brake goroutine's
@@ -724,6 +728,7 @@ func (self *memoryBrake) step(now time.Time) {
 		// to release: a brake with no steady lines releases on any sample read
 		sample.goTotalByteCount, sample.softLimitByteCount = self.processMemory()
 		self.softLimitByteCount = sample.softLimitByteCount
+		self.backstop.Over()
 	}
 	startup := self.inStartup(now, sample.softLimitByteCount)
 	sample.footprintByteCount = self.sample()

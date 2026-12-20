@@ -324,6 +324,13 @@ type memoryReportLedger struct {
 	PlatformTransportBudgetByteCount int64 `json:"carrier_budget_bytes"`
 	PlatformTransportUsedByteCount   int64 `json:"carrier_used_bytes"`
 	PlatformTransportUsedCount       int   `json:"carriers"`
+	// what the process's pools hold free, and how often this device's memory
+	// backstop emptied them (connect pool_retained.go)
+	MessagePoolRetainedByteCount     int64 `json:"message_pool_free_bytes"`
+	SendItemPoolRetainedByteCount    int64 `json:"send_item_pool_free_bytes"`
+	DecodedPackPoolRetainedByteCount int64 `json:"decoded_pack_pool_free_bytes"`
+	QuicFreeListRetainedByteCount    int64 `json:"quic_free_list_bytes"`
+	PoolTrimCount                    int64 `json:"pool_trims"`
 }
 
 // The brake: the session's device's state and thresholds, and this process's
@@ -484,6 +491,11 @@ func (self *DeviceLocal) memoryReportView() memoryReportDeviceView {
 		PlatformTransportBudgetByteCount: usage.PlatformTransportBudgetByteCount,
 		PlatformTransportUsedByteCount:   usage.PlatformTransportUsedByteCount,
 		PlatformTransportUsedCount:       usage.PlatformTransportUsedCount,
+		MessagePoolRetainedByteCount:     usage.MessagePoolRetainedByteCount,
+		SendItemPoolRetainedByteCount:    usage.SendItemPoolRetainedByteCount,
+		DecodedPackPoolRetainedByteCount: usage.DecodedPackPoolRetainedByteCount,
+		QuicFreeListRetainedByteCount:    usage.QuicFreeListRetainedByteCount,
+		PoolTrimCount:                    self.transferMemory.memoryBackstop().Stats().PoolTrimCount,
 	}
 
 	if multi, ok := remoteUserNatClient.(*connect.RemoteUserNatMultiClient); ok {
