@@ -24,7 +24,13 @@ import (
 // synctest bubble's time, 400 samples: the bytes a sample allocates are at
 // most what it is charged, which is nothing. The brake's loop waits on one
 // timer it resets; a time.After per sample cost 263 to 286 bytes a sample.
+// Under -race it skips: there runtime/metrics.Read allocates now and then in
+// the brake's read of the process's memory, under a byte a sample, which the
+// build the tunnel runs does not.
 func TestMemoryBoundScratchDeviceMemoryBrakeSampleIos(t *testing.T) {
+	if raceEnabled {
+		t.Skip("under -race runtime/metrics.Read allocates in a sample; a sample is measured without -race")
+	}
 	if scratchDeviceInFreshProcess(t) {
 		return
 	}
