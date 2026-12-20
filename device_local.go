@@ -3708,12 +3708,18 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 		usage.PlatformTransportUsedByteCount
 	if self.transferMemory != nil {
 		// the flows' ledger is beside the root, as the connect ledger is;
-		// each holds what it admits and what small work counts in it
+		// each holds what it admits and what small work counts in it. A
+		// device whose flows have no share has no flows' ledger
+		// (flowMemoryTargetFraction).
+		flowLedgerUsedByteCount := int64(0)
+		if flows := self.transferMemory.flowBudget(); flows != nil {
+			flowLedgerUsedByteCount = int64(flows.UsedByteCount())
+		}
 		usage.TotalByteCount = usage.DnsByteCount + usage.BlockerByteCount +
 			usage.RpcQueueUsedByteCount + usage.TrafficWindowByteCount + usage.MemorySamplerByteCount +
 			usage.TransferRootUsedByteCount + usage.TransferRootCountedByteCount +
 			usage.DialLedgerUsedByteCount + usage.DialLedgerCountedByteCount +
-			int64(self.transferMemory.flowBudget().UsedByteCount()) + usage.FlowLedgerCountedByteCount +
+			flowLedgerUsedByteCount + usage.FlowLedgerCountedByteCount +
 			usage.PlatformTransportUsedByteCount
 	}
 	if dial := self.transferMemory.dialBudget(); dial != nil && self.clientStrategy != nil && self.clientStrategy.ResponseBodyBudget() == dial {
