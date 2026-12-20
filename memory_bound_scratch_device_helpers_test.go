@@ -56,6 +56,24 @@ import (
 // The test a fresh child process runs.
 const scratchDeviceFreshProcessEnv = "URNETWORK_TEST_SCRATCH_DEVICE_FRESH"
 
+// The processors a fresh child process runs on from its start (GOMAXPROCS),
+// and the rpc tests' app process with it: one, so that a measure is the same
+// on any host. What the device rpc allocates grows with the processors and
+// with how the host schedules them: on its path crypto/tls's record buffers
+// and encoding/gob's encoder buffers come from sync.Pools, whose
+// per-processor array a collection clears and the next use makes again at
+// GOMAXPROCS entries (sync.(*Pool).pinSlow), and a buffer put back on one
+// processor is not taken from another's private slot, so it is made again. A
+// GetTunnelStarted in the tunnel cost 150 bytes at 1 processor, 206 at 4, 306
+// at 6 and 627 at 12, and pinned at an iPhone's 6 cores its measures still
+// went past their ceilings in 10 of 250 tests with the host loaded and in 6 of
+// 75 on four of its cores. On one processor a pool gives back what was put in
+// it, so the ceilings watch what the rpc itself allocates, as the per-call
+// measures count on one processor too (scratchDeviceAllocationsPerCall). The
+// pools' churn on a phone's six cores is beside them: about 150 bytes more a
+// status call and 400 a notification.
+const scratchDeviceProcessorCount = 1
+
 // Fails when what costs more than its ceiling. measuredByteCount is the most it
 // cost in ten runs when the ceiling was set, and the ceiling a tenth above it,
 // for what varies between runs: in ten more runs a file read and a sync varied
@@ -84,11 +102,11 @@ func scratchDeviceSkipCeilingUnderRace(t *testing.T) {
 // A glog line: severity, date, time, thread and file.
 var scratchDeviceGlogLinePattern = regexp.MustCompile(`^[IWEF]\d{4} \d\d:\d\d:\d\d\.\d{6} `)
 
-// Runs the calling test's body in a fresh process of this test binary, unless
-// it already runs in one, and reports whether the caller should return
-// because the child ran the body. The child's glog lines are dropped from the
-// parent's log; its test lines, failures and panics are kept. A child that
-// skips skips the parent.
+// Runs the calling test's body in a fresh process of this test binary, on
+// scratchDeviceProcessorCount processors, unless it already runs in one, and
+// reports whether the caller should return because the child ran the body.
+// The child's glog lines are dropped from the parent's log; its test lines,
+// failures and panics are kept. A child that skips skips the parent.
 func scratchDeviceInFreshProcess(t *testing.T) bool {
 	t.Helper()
 	if os.Getenv(scratchDeviceFreshProcessEnv) == t.Name() {
@@ -111,11 +129,14 @@ func scratchDeviceInFreshProcess(t *testing.T) bool {
 		"-test.timeout="+bodyTimeout.String(),
 	)
 	for _, entry := range os.Environ() {
-		if !strings.HasPrefix(entry, scratchDeviceFreshProcessEnv+"=") {
+		if !strings.HasPrefix(entry, scratchDeviceFreshProcessEnv+"=") && !strings.HasPrefix(entry, "GOMAXPROCS=") {
 			command.Env = append(command.Env, entry)
 		}
 	}
-	command.Env = append(command.Env, scratchDeviceFreshProcessEnv+"="+t.Name())
+	command.Env = append(command.Env,
+		scratchDeviceFreshProcessEnv+"="+t.Name(),
+		"GOMAXPROCS="+strconv.Itoa(scratchDeviceProcessorCount),
+	)
 	output, err := command.CombinedOutput()
 	kept := []string{}
 	for _, line := range strings.Split(string(output), "\n") {

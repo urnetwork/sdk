@@ -37,9 +37,9 @@ func TestMemoryBoundScratchDeviceLogLineIos(t *testing.T) {
 		line              func()
 		measuredByteCount float64
 	}{
-		{name: "rpc notification", measuredByteCount: 264, line: func() { log.Infof("[rpc]%s", "DeviceRemoteRpc.WindowStatusChanged") }},
-		{name: "dial error", measuredByteCount: 296, line: func() { log.Infof("[t]%s dial %s err = %s", "h3", "192.0.2.1:443", dialErr) }},
-		{name: "memory sample", measuredByteCount: 280, line: func() { log.Infof("%s", memoryLine) }},
+		{name: "rpc notification", measuredByteCount: 16, line: func() { log.Infof("[rpc]%s", "DeviceRemoteRpc.WindowStatusChanged") }},
+		{name: "dial error", measuredByteCount: 48, line: func() { log.Infof("[t]%s dial %s err = %s", "h3", "192.0.2.1:443", dialErr) }},
+		{name: "memory sample", measuredByteCount: 32, line: func() { log.Infof("%s", memoryLine) }},
 		{name: "guarded verbose", measuredByteCount: 0, line: func() {
 			if log.V(2).Enabled() {
 				log.Infof("[t]%s dial %s err = %s", "h3", "192.0.2.1:443", dialErr)
@@ -120,6 +120,6 @@ func TestMemoryBoundScratchDeviceLogConcurrentLinesIos(t *testing.T) {
 	t.Logf("%d lines of %d bytes at once: %d heap bytes in flight (%d a line), %d kept by the pool after one collection (%d a line), %d after three",
 		lineCount, lineByteCount, inFlightByteCount, inFlightByteCount/lineCount, pooledByteCount, pooledByteCount/lineCount,
 		int64(after.heapLiveByteCount)-int64(before.heapLiveByteCount))
-	judgeScratchDeviceCeiling(t, fmt.Sprintf("%d lines in flight", lineCount), float64(inFlightByteCount), 82360)
-	judgeScratchDeviceCeiling(t, fmt.Sprintf("what the pool keeps after %d lines at once", lineCount), float64(pooledByteCount), 1102936)
+	judgeScratchDeviceCeiling(t, fmt.Sprintf("%d lines in flight", lineCount), float64(inFlightByteCount), 81192)
+	judgeScratchDeviceCeiling(t, fmt.Sprintf("what the pool keeps after %d lines at once", lineCount), float64(pooledByteCount), 1102824)
 }

@@ -92,7 +92,7 @@ func TestMemoryBoundScratchDeviceMemorySampleIos(t *testing.T) {
 	const count = 200
 	byteCount, objectCount := scratchDeviceAllocationsPerCall(count, sample)
 	t.Logf("a [memory] sample: %.0f bytes and %.1f objects", byteCount, objectCount)
-	judgeScratchDeviceCeiling(t, "a [memory] sample", byteCount, 1032)
+	judgeScratchDeviceCeiling(t, "a [memory] sample", byteCount, 793)
 }
 
 // The memory report's write with its timeline full (120 points, two hours)
@@ -152,8 +152,8 @@ func TestMemoryBoundScratchDeviceMemoryReportWriteIos(t *testing.T) {
 		scratchDeviceTopCallSites(writeSites, 8))
 	t.Logf("reading the previous report: %s; top call sites:\n%s",
 		scratchDeviceKib(readByteCount), scratchDeviceTopCallSites(readSites, 6))
-	judgeScratchDeviceCeiling(t, "a report write", writeByteCount, 41878)
-	judgeScratchDeviceCeiling(t, "reading the previous report", readByteCount, 25759)
+	judgeScratchDeviceCeiling(t, "a report write", writeByteCount, 39586)
+	judgeScratchDeviceCeiling(t, "reading the previous report", readByteCount, 25752)
 }
 
 // The host's high-frequency footprint record (RecordExtensionPhysicalFootprint,

@@ -45,18 +45,18 @@ func TestMemoryBoundScratchDeviceStatusSnapshotsIos(t *testing.T) {
 		call              func()
 		measuredByteCount float64
 	}{
-		{name: "GetPacketStats", call: func() { device.GetPacketStats() }, measuredByteCount: 3681},
+		{name: "GetPacketStats", call: func() { device.GetPacketStats() }, measuredByteCount: 3680},
 		{name: "GetProviderPacketStats", call: func() { device.GetProviderPacketStats() }, measuredByteCount: 1504},
 		{name: "GetEgressContractDetails", call: func() { device.GetEgressContractDetails() }, measuredByteCount: 88},
-		{name: "GetIngressContractDetails", call: func() { device.GetIngressContractDetails() }, measuredByteCount: 89},
-		{name: "GetConnectedProviderLocations", call: func() { device.GetConnectedProviderLocations() }, measuredByteCount: 641},
+		{name: "GetIngressContractDetails", call: func() { device.GetIngressContractDetails() }, measuredByteCount: 88},
+		{name: "GetConnectedProviderLocations", call: func() { device.GetConnectedProviderLocations() }, measuredByteCount: 640},
 		{name: "GetTransportDelay", call: func() { device.GetTransportDelay() }, measuredByteCount: 0},
-		{name: "GetWindowStatus", call: func() { device.GetWindowStatus() }, measuredByteCount: 720},
+		{name: "GetWindowStatus", call: func() { device.GetWindowStatus() }, measuredByteCount: 736},
 		{name: "GetClientLimitStatus", call: func() { device.GetClientLimitStatus() }, measuredByteCount: 48},
 		{name: "GetDnsResolverStatus", call: func() { device.GetDnsResolverStatus() }, measuredByteCount: 64},
 		{name: "GetBlockActions", call: func() { device.GetBlockActions() }, measuredByteCount: 32},
 		{name: "GetDnsLookups", call: func() { device.GetDnsLookups() }, measuredByteCount: 32},
-		{name: "GetMemoryStats", call: func() { device.GetMemoryStats() }, measuredByteCount: 689},
+		{name: "GetMemoryStats", call: func() { device.GetMemoryStats() }, measuredByteCount: 688},
 	}
 	const count = 200
 	// a call that kept anything would keep it count times; what one-time

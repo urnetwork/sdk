@@ -503,12 +503,12 @@ func TestMemoryBoundScratchDeviceRpcStatusCallsIos(t *testing.T) {
 		name              string
 		measuredByteCount float64
 	}{
-		{name: "GetTunnelStarted", measuredByteCount: 221},
-		{name: "GetContractStatus", measuredByteCount: 242},
-		{name: "GetWindowStatus", measuredByteCount: 1000},
-		{name: "GetClientLimitStatus", measuredByteCount: 302},
-		{name: "GetDnsResolverStatus", measuredByteCount: 317},
-		{name: "Sync", measuredByteCount: 19252},
+		{name: "GetTunnelStarted", measuredByteCount: 151},
+		{name: "GetContractStatus", measuredByteCount: 169},
+		{name: "GetWindowStatus", measuredByteCount: 905},
+		{name: "GetClientLimitStatus", measuredByteCount: 224},
+		{name: "GetDnsResolverStatus", measuredByteCount: 240},
+		{name: "Sync", measuredByteCount: 17756},
 	}
 	allSites := []*scratchDeviceAllocSite{}
 	for _, c := range methods {
@@ -559,7 +559,7 @@ func TestMemoryBoundScratchDeviceRpcStatusBurstIos(t *testing.T) {
 	if goroutinesBefore < goroutinesAfter {
 		t.Errorf("the bursts left %d rpc goroutines", goroutinesAfter-goroutinesBefore)
 	}
-	judgeScratchDeviceCeiling(t, fmt.Sprintf("a call of a burst of %d in the tunnel", burstCount), byteCount, 974)
+	judgeScratchDeviceCeiling(t, fmt.Sprintf("a call of a burst of %d in the tunnel", burstCount), byteCount, 901)
 }
 
 // The tunnel's change notifications to the app: 200 tunnel changes, each
@@ -591,7 +591,7 @@ func TestMemoryBoundScratchDeviceRpcNotificationsIos(t *testing.T) {
 	})
 	t.Logf("a tunnel change notification: %s and %.1f objects; top call sites:\n%s",
 		scratchDeviceKib(byteCount), objectCount, scratchDeviceTopCallSites(sites, 10))
-	judgeScratchDeviceCeiling(t, "a notification in the tunnel", byteCount, 593)
+	judgeScratchDeviceCeiling(t, "a notification in the tunnel", byteCount, 388)
 }
 
 // The sessions the tunnel serves at once (deviceRpcSettings.MaxSessionCount
@@ -651,8 +651,8 @@ func TestMemoryBoundScratchDeviceRpcSessionsIos(t *testing.T) {
 		t.Errorf("%d sessions keep %d bytes, one keeps %d: past %d sessions' worth, the heap grows with the sessions",
 			sessionCount, allInUse, oneInUse, scratchDeviceRpcSessionBound)
 	}
-	judgeScratchDeviceCeiling(t, "opening a session", float64(oneAllocBytes), 132112)
-	judgeScratchDeviceCeiling(t, "keeping a session open", float64(oneInUse), 54024)
+	judgeScratchDeviceCeiling(t, "opening a session", float64(oneAllocBytes), 125088)
+	judgeScratchDeviceCeiling(t, "keeping a session open", float64(oneInUse), 53416)
 	settings := newDeviceLocalRpcSettings(device)
 	usage := device.MemoryUsed()
 	if queued := 2 * settings.MuxDeviceMaxQueuedBytes; queued <= 0 || usage.RpcQueueBudgetByteCount != queued {
@@ -713,7 +713,7 @@ func TestMemoryBoundScratchDeviceRpcBlockActionWindowNotificationsIos(t *testing
 	t.Logf("a block action epoch with %d in the window and the app listening: %s and %.0f objects, %s of it the notification; top call sites:\n%s",
 		limit, scratchDeviceKib(float64(epochBytes)/count), float64(epochObjects)/count,
 		scratchDeviceKib(float64(rpcBytes)/count), scratchDeviceTopCallSites(epochSites, 10))
-	judgeScratchDeviceCeiling(t, "a block action epoch with the app listening", float64(epochBytes)/count, 5702)
+	judgeScratchDeviceCeiling(t, "a block action epoch with the app listening", float64(epochBytes)/count, 5069)
 }
 
 // The dns lookup window the app's dns screen follows, sent to the app at each
@@ -770,5 +770,5 @@ func TestMemoryBoundScratchDeviceRpcDnsLookupWindowNotificationsIos(t *testing.T
 	t.Logf("a dns lookup epoch with %d in the window and the app listening: %s and %.0f objects, %s of it the notification; top call sites:\n%s",
 		limit, scratchDeviceKib(float64(epochBytes)/count), float64(epochObjects)/count,
 		scratchDeviceKib(float64(rpcBytes)/count), scratchDeviceTopCallSites(epochSites, 10))
-	judgeScratchDeviceCeiling(t, "a dns lookup epoch with the app listening", float64(epochBytes)/count, 4305)
+	judgeScratchDeviceCeiling(t, "a dns lookup epoch with the app listening", float64(epochBytes)/count, 3778)
 }
