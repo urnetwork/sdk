@@ -1,3 +1,5 @@
+//go:build cgo
+
 // The local Bittensor key through the real c abi: a desktop app gets a new key as json with the
 // sdk's names, the phrase gives back the same address and a signature, and a refused phrase reaches
 // out_error as the sdk's fixed text with none of the phrase in it.

@@ -1,3 +1,5 @@
+//go:build cgo
+
 package main
 
 // A failed sign-in call's kind over the c abi (errors.go): the call's error

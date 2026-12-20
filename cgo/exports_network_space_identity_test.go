@@ -1,3 +1,5 @@
+//go:build cgo
+
 // Native binding handles must compare the underlying owner, not handle numbers.
 package main
 

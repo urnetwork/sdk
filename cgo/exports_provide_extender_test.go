@@ -1,3 +1,5 @@
+//go:build cgo
+
 // The provider extender's device controls through the real c abi (EXTENDER.md
 // G1, F3): a third-party provider builds its device with the host-facing
 // constructor, on a space that keeps no local state as the headless examples

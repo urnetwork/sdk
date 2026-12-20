@@ -1,3 +1,5 @@
+//go:build cgo
+
 package main
 
 // The sdk's error classifier over the c abi (errors.go): an error crosses as
