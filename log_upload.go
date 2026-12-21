@@ -36,7 +36,6 @@ package sdk
 // outside the upload; one id is still one token across all of its files.
 
 import (
-	"archive/zip"
 	"cmp"
 	"fmt"
 	"io"
@@ -379,7 +378,8 @@ func (self *uploadLogsPlan) zipName(logFileInfo *LogFileInfo) string {
 // duplicate, never opened by a path. Failing to write the zip is an error.
 func (self *uploadLogsPlan) writeZip(w io.Writer, log connect.Logger) (int, error) {
 	fileCount := 0
-	zipWriter := zip.NewWriter(w)
+	// one deflate writer for all the entries (log_upload_memory.go)
+	zipWriter := newSharedDeflateZipWriter(w)
 	// one redactor for the upload, so an id or an address masked in two files
 	// is one token in both. Without it every file is left out, never sent as
 	// written.
