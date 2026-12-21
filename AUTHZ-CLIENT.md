@@ -222,6 +222,10 @@ decision, 2026-12-21).
   `gen_openapi.go` writes records the sha256 of the spec it was generated
   from, so a pin moved or edited without generating again fails
   `check_openapi`.
+- The Go wire tests `TestOpenVpnWireMatchesTheConnectSpec` and
+  `TestResidentialLockWireMatchesTheConnectSpec` read the copy too. A field or
+  value connect's spec gains without the SDK fails them when the pin moves,
+  not when connect merges.
 
 To move the pin, run these from the SDK repo. The connect repository must be
 at `../connect` and hold the commit: the tool reads it with `git show`, never
