@@ -260,6 +260,45 @@ cannot tell. `check` reports whether connect, at its `HEAD`, has moved past the
 pin; the suite never fails on it, because the js client and its checks read
 only the pin.
 
+## The localizations LOCALES pin
+
+This pin is not about credentials. It sits here with the SDK's other pins
+because it works the same way. The connection region order table
+(`connection_region_order_table.go`) holds an order for every language the
+apps ship: the LOCALES of the localizations store (`gen/store.mjs`). The SDK
+reads those languages from one pinned list, never from a localizations
+checkout beside it. A localizations merge alone does not change the table or
+the verdict of its test. The pin moves only in an SDK commit (owner decision,
+2026-12-21).
+
+- `testdata/localizations-locales-pin.txt` is the pin. It holds the
+  localizations commit, then the store's LOCALES at that commit, in its order,
+  one a line. `tools/localespin` writes it; do not edit it by hand.
+- `tools/regionorder` generates the table from the pin (`-locales`, through
+  the `go:generate` in `connection_region_order.go`).
+- `TestConnectionRegionOrderTableCoversEveryShippedLanguage` requires the
+  table to order every language of the pin.
+
+To move the pin, run these from the SDK repo. The localizations repository
+must be at `../localizations` and hold the commit: the tool reads it with
+`git show`, never from its working tree, and never fetches.
+`-localizations <dir>` names another localizations repository.
+
+```sh
+go run ./tools/localespin check origin/main   # what changed since the pin
+go run ./tools/localespin update <localizations commit on main>
+go generate ./...
+go test -run '^TestConnectionRegionOrder' .
+```
+
+Commit the pin and the generated table together. `go run ./tools/localespin
+verify` exits 1 if the pin is not the LOCALES of its own commit.
+
+`check` exits 0, 1 or 2 like the other pins' tools. It lists the languages
+added (`+`) and removed (`-`) from the pin to localizations, or the new order
+when only the order changed. The order matters: a base language the store
+ships only with a region takes the order of its first such locale.
+
 ## What the apps must change
 
 **Nothing is required.** None of the App admin call sites in AUTHZ1 §7 builds

@@ -1,0 +1,38 @@
+# The languages the apps ship: the LOCALES of the localizations store
+# (gen/store.mjs) at the localizations commit below, in its order, one a line.
+# The connection region order table is generated from this list
+# (tools/regionorder -locales) and its test checks the table against it, never
+# against a localizations checkout. Written by go run ./tools/localespin update
+# <localizations commit>; do not edit by hand (AUTHZ-CLIENT.md, "The
+# localizations LOCALES pin").
+localizations c4fa10c7545ad0db7742553453c9e257ae29f0e4
+en
+ar
+cs
+de
+el
+es
+es-419
+es-MX
+fa
+fr
+he
+hi
+id
+it
+ja
+ko
+nl
+pl
+pt
+pt-BR
+pt-PT
+ru
+sv
+sw
+th
+tr
+uk
+vi
+zh
+zh-HK
