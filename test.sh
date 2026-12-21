@@ -60,6 +60,18 @@ fi
     printf 'SDK gofmt gate: %d tracked Go files are gofmt-clean, %d generated skipped\n' $#checked_go_files $#generated_go_files
 ) || exit $?
 
+# The server route pin's drift report (AUTHZ-CLIENT.md, "The server route
+# pin"). The route tests compare the sdk with the server at the pinned commit
+# and never read the server beside the sdk, so this only reports whether that
+# server, at its HEAD, has moved past the pin; the suite goes on whatever it
+# finds. In RUN-ALL and the nightly the server beside the sdk is server main.
+(
+    cd "$sdk_dir" || exit 0
+    if ! go run ./tools/serverroutepin -server "${sdk_dir:h}/server" check; then
+        echo "SDK server route pin: ${sdk_dir:h}/server is not in step with the pin, or could not be checked (above); the route tests read only the pin, so the suite goes on"
+    fi
+)
+
 # root sdk module
 # Run the public-surface smoke on its own so a load/constructor regression is
 # reported before the longer race-enabled suite. The full command below runs it

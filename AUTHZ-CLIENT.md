@@ -193,6 +193,12 @@ It lists first the differences the SDK must decide: an administration route
 or class added, removed or changed, a removed route (the SDK may call it),
 and a class the SDK does not know.
 
+`test.sh` runs `check` against the server beside the SDK (`../server`, at its
+`HEAD`) right after the gofmt gate, and prints the report whether or not the
+server is in step. In RUN-ALL and the nightly that server is server main, so
+every SDK suite run says whether server main has moved past the pin. The
+suite never fails on the report, because the route tests read only the pin.
+
 ## What the apps must change
 
 **Nothing is required.** None of the App admin call sites in AUTHZ1 §7 builds
