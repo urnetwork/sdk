@@ -518,8 +518,8 @@ func zipUploadLogs(maxByteCount int64, uploadLogsFiles []*UploadLogsFile, log co
 // descriptors are no longer needed then. The zip first waits for its memory
 // (memory, nil for none: log_upload_memory.go), and gives it back once it is
 // written; the error that ends the wait ends the upload. The post runs in the
-// background, callback (when not nil) gets its result, and the zip is removed
-// when the post is done.
+// background and waits for its own memory after that, callback (when not nil)
+// gets its result, and the zip is removed when the post is done.
 func uploadLogs(api *Api, log connect.Logger, feedbackId string, uploadLogsFiles []*UploadLogsFile, memory *uploadLogsMemory, callback UploadLogsCallback) error {
 	if api != nil {
 		logKeyExchangeStats(api.clientStrategy, log)
@@ -553,7 +553,7 @@ func uploadLogs(api *Api, log connect.Logger, feedbackId string, uploadLogsFiles
 	}
 	log.Infof("Uploading log file %q (%d bytes)", zipPath, zipStat.Size())
 
-	api.postLogsZip(feedbackId, zipFile, connect.NewApiCallback[*UploadLogsResult](func(res *UploadLogsResult, err error) {
+	api.postLogsZip(feedbackId, zipFile, memory, connect.NewApiCallback[*UploadLogsResult](func(res *UploadLogsResult, err error) {
 		// Ensure resources are cleaned up after upload completes (success or error)
 		zipFile.Close()
 		os.Remove(zipPath)

@@ -113,7 +113,7 @@ func TestSessionRevokedRejectionSetsTheCauseBeforeOneLogout(t *testing.T) {
 		}},
 		{name: "stream post", request: func(api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*UploadLogsResult]) {
-				api.postLogsZip("feedback", strings.NewReader("zip"), cb)
+				api.postLogsZip("feedback", strings.NewReader("zip"), nil, cb)
 			})
 		}},
 	} {

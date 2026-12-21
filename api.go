@@ -4267,16 +4267,19 @@ type UploadLogsResult struct {
 type UploadLogsCallback connect.ApiCallback[*UploadLogsResult]
 
 // Posts one zip of log files to the feedback with feedbackId. uploadLogs builds
-// the zip (Api.UploadLogs, DeviceLocal.UploadLogs).
+// the zip (Api.UploadLogs, DeviceLocal.UploadLogs). The post holds its memory
+// in memory's ledger while it runs, waiting for it first, and gives it back
+// before callback gets its result (nil for none: log_upload_memory.go).
 func (self *Api) postLogsZip(
 	feedbackId string,
 	body io.Reader,
+	memory *uploadLogsMemory,
 	callback UploadLogsCallback,
 ) {
 	go connect.HandleError(func() {
 		connect.HttpPostWithStreamFunction(
 			self.ctx,
-			self.getHttpPostStreamRaw(),
+			memory.countPost(self.getHttpPostStreamRaw()),
 			fmt.Sprintf("%s/log/%s/upload", self.apiUrl, feedbackId),
 			body,
 			self.GetByJwt(),

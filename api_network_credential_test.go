@@ -445,7 +445,7 @@ func apiCredentialCases() []apiCredentialCase {
 		}},
 		{"postLogsZip", "POST /log/%s/upload", "/log/feedback-1/upload", sendsCurrent, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*UploadLogsResult]) {
-				api.postLogsZip("feedback-1", strings.NewReader("logs"), cb)
+				api.postLogsZip("feedback-1", strings.NewReader("logs"), nil, cb)
 			})
 		}},
 		{"AccountPreferencesGet", "GET /preferences", "/preferences", sendsCurrent, func(ctx context.Context, api *Api) error {
