@@ -217,10 +217,23 @@ type BlockActionOverride struct {
 	// a host can be 1. an exact hostname 2. a wildcard host name (*.H matches subdomains of H,
 	// **.H matches H and subdomains) 3. an ipv4 or ipv6 subnet 4. an ipv4 or ipv6
 	Hosts *StringList
-	// on android these are package names
+	// the apps, in the identity AppIdKind names: package names on android,
+	// signing identifiers on macOS, exe paths on windows, desktop ids on linux
 	AppIds        *StringList
 	BlockOverride *BlockOverride
 	RouteOverride *RouteOverride
+	// The fields below make a rule mean the same on any device, so the rules
+	// can sync network-wide later with no format change (SPLIT-TUNNEL.md).
+	// Each is empty or zero on a rule stored before it, which reads as before.
+
+	// the identity AppIds are in, a SplitAppIdKind* value; "" is this
+	// device's own platform's
+	AppIdKind string
+	// where the rule came from, a SplitRuleOrigin* value; "" is the user
+	Origin string
+	// when the rule was last made or changed, unix epoch milliseconds; 0 is
+	// before this field
+	ModifiedTime int64
 }
 
 type OverrideLocalAppIds struct {

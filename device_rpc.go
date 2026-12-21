@@ -9554,6 +9554,9 @@ type BlockActionOverrideRpc struct {
 	AppIds        []string
 	BlockOverride *BlockOverride
 	RouteOverride *RouteOverride
+	AppIdKind     string
+	Origin        string
+	ModifiedTime  int64
 }
 
 // the override must have a non-nil `OverrideId`
@@ -9564,6 +9567,9 @@ func newBlockActionOverrideRpc(override *BlockActionOverride) *BlockActionOverri
 		AppIds:        stringsFromStringList(override.AppIds),
 		BlockOverride: copyBlockOverride(override.BlockOverride),
 		RouteOverride: copyRouteOverride(override.RouteOverride),
+		AppIdKind:     override.AppIdKind,
+		Origin:        override.Origin,
+		ModifiedTime:  override.ModifiedTime,
 	}
 }
 
@@ -9577,6 +9583,9 @@ func (self *BlockActionOverrideRpc) toBlockActionOverride() *BlockActionOverride
 		AppIds:        stringListFromStringsOrNil(self.AppIds),
 		BlockOverride: copyBlockOverride(self.BlockOverride),
 		RouteOverride: copyRouteOverride(self.RouteOverride),
+		AppIdKind:     self.AppIdKind,
+		Origin:        self.Origin,
+		ModifiedTime:  self.ModifiedTime,
 	}
 }
 

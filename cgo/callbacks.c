@@ -57,6 +57,10 @@ void urnet_invoke_allow_product_updates(urnet_allow_product_updates_cb cb, void*
 	cb(user_data, p0);
 }
 
+void urnet_invoke_app_split(urnet_app_split_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
+}
+
 void urnet_invoke_appearance_change(urnet_appearance_change_cb cb, void* user_data, const char* appearance) {
 	cb(user_data, appearance);
 }
@@ -1039,6 +1043,14 @@ void urnet_invoke_sn_wallet_disconnect_recheck(urnet_sn_wallet_disconnect_rechec
 
 void urnet_invoke_solana_payment_intent(urnet_solana_payment_intent_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_split_rules(urnet_split_rules_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
+}
+
+void urnet_invoke_split_tunnel_adapter(urnet_split_tunnel_adapter_cb cb, void* user_data, const char* plan_json) {
+	cb(user_data, plan_json);
 }
 
 void urnet_invoke_stripe_create_checkout_session(urnet_stripe_create_checkout_session_cb cb, void* user_data, const char* result_json, const char* err_param) {

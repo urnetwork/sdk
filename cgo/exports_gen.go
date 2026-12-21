@@ -221,6 +221,20 @@ func (self *cAdapterAllowProductUpdatesListener) StateChanged(p0 bool) {
 	C.urnet_invoke_allow_product_updates(self.cbStateChanged, self.userData, C.bool(bool(p0)))
 }
 
+type cAdapterAppSplitListener struct {
+	cbAppSplitChanged C.urnet_app_split_cb
+	userData          unsafe.Pointer
+}
+
+func (self *cAdapterAppSplitListener) AppSplitChanged(snapshot *sdk.AppSplitSnapshot) {
+	defer cgoGuard("urnet_app_split_cb")
+	snapshot_ := cJson(snapshot, "urnet_app_split_cb")
+	C.urnet_invoke_app_split(self.cbAppSplitChanged, self.userData, snapshot_)
+	if snapshot_ != nil {
+		cStringFree(snapshot_)
+	}
+}
+
 type cAdapterAppearanceChangeListener struct {
 	cbAppearanceChanged C.urnet_appearance_change_cb
 	userData            unsafe.Pointer
@@ -4099,6 +4113,34 @@ func (self *cAdapterSolanaPaymentIntentCallback) Result(result *sdk.SolanaPaymen
 	}
 	if errParam_ != nil {
 		cStringFree(errParam_)
+	}
+}
+
+type cAdapterSplitRulesListener struct {
+	cbSplitRulesChanged C.urnet_split_rules_cb
+	userData            unsafe.Pointer
+}
+
+func (self *cAdapterSplitRulesListener) SplitRulesChanged(snapshot *sdk.SplitRulesSnapshot) {
+	defer cgoGuard("urnet_split_rules_cb")
+	snapshot_ := cJson(snapshot, "urnet_split_rules_cb")
+	C.urnet_invoke_split_rules(self.cbSplitRulesChanged, self.userData, snapshot_)
+	if snapshot_ != nil {
+		cStringFree(snapshot_)
+	}
+}
+
+type cAdapterSplitTunnelAdapter struct {
+	cbApplySplitTunnelPlan C.urnet_split_tunnel_adapter_cb
+	userData               unsafe.Pointer
+}
+
+func (self *cAdapterSplitTunnelAdapter) ApplySplitTunnelPlan(plan *sdk.SplitTunnelPlan) {
+	defer cgoGuard("urnet_split_tunnel_adapter_cb")
+	plan_ := cJson(plan, "urnet_split_tunnel_adapter_cb")
+	C.urnet_invoke_split_tunnel_adapter(self.cbApplySplitTunnelPlan, self.userData, plan_)
+	if plan_ != nil {
+		cStringFree(plan_)
 	}
 }
 
@@ -8710,6 +8752,127 @@ func urnet_api_error_retry_after_millis_for(errParam *C.char) C.int64_t {
 	defer cgoGuard("urnet_api_error_retry_after_millis_for")
 	r0 := sdk.ApiErrorRetryAfterMillisFor(goError(errParam))
 	return C.int64_t(r0)
+}
+
+//export urnet_app_split_view_controller_add_listener
+func urnet_app_split_view_controller_add_listener(self C.uint64_t, listener_app_split_changed C.urnet_app_split_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_app_split_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.AppSplitViewController](uint64(self), "urnet_app_split_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.AppSplitListener
+	if listener_app_split_changed != nil {
+		listener_ = &cAdapterAppSplitListener{cbAppSplitChanged: listener_app_split_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_app_split_view_controller_block_action_overrides_changed
+func urnet_app_split_view_controller_block_action_overrides_changed(self C.uint64_t, overrides *C.char) {
+	defer cgoGuard("urnet_app_split_view_controller_block_action_overrides_changed")
+	self_, ok := resolveHandle[*sdk.AppSplitViewController](uint64(self), "urnet_app_split_view_controller_block_action_overrides_changed")
+	if !ok {
+		return
+	}
+	var overrides_ *sdk.BlockActionOverrideList
+	if overrides != nil {
+		overrides_ = &sdk.BlockActionOverrideList{}
+		if !goJson(overrides, overrides_, "urnet_app_split_view_controller_block_action_overrides_changed") {
+			return
+		}
+	}
+	self_.BlockActionOverridesChanged(overrides_)
+}
+
+//export urnet_app_split_view_controller_close
+func urnet_app_split_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_app_split_view_controller_close")
+	self_, ok := resolveHandle[*sdk.AppSplitViewController](uint64(self), "urnet_app_split_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_app_split_view_controller_get_snapshot
+func urnet_app_split_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_app_split_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.AppSplitViewController](uint64(self), "urnet_app_split_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_app_split_view_controller_get_snapshot")
+}
+
+//export urnet_app_split_view_controller_set_app_mode
+func urnet_app_split_view_controller_set_app_mode(self C.uint64_t, appId *C.char, mode *C.char) C.bool {
+	defer cgoGuard("urnet_app_split_view_controller_set_app_mode")
+	self_, ok := resolveHandle[*sdk.AppSplitViewController](uint64(self), "urnet_app_split_view_controller_set_app_mode")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.SetAppMode(goString(appId), goString(mode))
+	return C.bool(r0)
+}
+
+//export urnet_app_split_view_controller_set_capabilities
+func urnet_app_split_view_controller_set_capabilities(self C.uint64_t, capabilities *C.char) {
+	defer cgoGuard("urnet_app_split_view_controller_set_capabilities")
+	self_, ok := resolveHandle[*sdk.AppSplitViewController](uint64(self), "urnet_app_split_view_controller_set_capabilities")
+	if !ok {
+		return
+	}
+	var capabilities_ *sdk.SplitTunnelCapabilities
+	if capabilities != nil {
+		capabilities_ = &sdk.SplitTunnelCapabilities{}
+		if !goJson(capabilities, capabilities_, "urnet_app_split_view_controller_set_capabilities") {
+			return
+		}
+	}
+	self_.SetCapabilities(capabilities_)
+}
+
+//export urnet_app_split_view_controller_set_installed_apps
+func urnet_app_split_view_controller_set_installed_apps(self C.uint64_t, apps *C.char) {
+	defer cgoGuard("urnet_app_split_view_controller_set_installed_apps")
+	self_, ok := resolveHandle[*sdk.AppSplitViewController](uint64(self), "urnet_app_split_view_controller_set_installed_apps")
+	if !ok {
+		return
+	}
+	var apps_ *sdk.SplitInstalledAppList
+	if apps != nil {
+		apps_ = &sdk.SplitInstalledAppList{}
+		if !goJson(apps, apps_, "urnet_app_split_view_controller_set_installed_apps") {
+			return
+		}
+	}
+	self_.SetInstalledApps(apps_)
+}
+
+//export urnet_app_split_view_controller_start
+func urnet_app_split_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_app_split_view_controller_start")
+	self_, ok := resolveHandle[*sdk.AppSplitViewController](uint64(self), "urnet_app_split_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_app_split_view_controller_stop
+func urnet_app_split_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_app_split_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.AppSplitViewController](uint64(self), "urnet_app_split_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
 }
 
 //export urnet_async_local_state_close
@@ -16308,6 +16471,20 @@ func urnet_device_local_open_advanced_settings_view_controller(self C.uint64_t) 
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_device_local_open_app_split_view_controller
+func urnet_device_local_open_app_split_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_device_local_open_app_split_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_open_app_split_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenAppSplitViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_device_local_open_block_action_view_controller
 func urnet_device_local_open_block_action_view_controller(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_device_local_open_block_action_view_controller")
@@ -16652,6 +16829,34 @@ func urnet_device_local_open_referral_code_view_controller(self C.uint64_t) C.ui
 		return 0
 	}
 	r0 := self_.OpenReferralCodeViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_device_local_open_split_rules_view_controller
+func urnet_device_local_open_split_rules_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_device_local_open_split_rules_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_open_split_rules_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenSplitRulesViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_device_local_open_split_tunnel_enforcement
+func urnet_device_local_open_split_tunnel_enforcement(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_device_local_open_split_tunnel_enforcement")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_open_split_tunnel_enforcement")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenSplitTunnelEnforcement()
 	if r0 == nil {
 		return 0
 	}
@@ -18434,6 +18639,20 @@ func urnet_device_remote_open_advanced_settings_view_controller(self C.uint64_t)
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_device_remote_open_app_split_view_controller
+func urnet_device_remote_open_app_split_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_device_remote_open_app_split_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceRemote](uint64(self), "urnet_device_remote_open_app_split_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenAppSplitViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_device_remote_open_block_action_view_controller
 func urnet_device_remote_open_block_action_view_controller(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_device_remote_open_block_action_view_controller")
@@ -18778,6 +18997,34 @@ func urnet_device_remote_open_referral_code_view_controller(self C.uint64_t) C.u
 		return 0
 	}
 	r0 := self_.OpenReferralCodeViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_device_remote_open_split_rules_view_controller
+func urnet_device_remote_open_split_rules_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_device_remote_open_split_rules_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceRemote](uint64(self), "urnet_device_remote_open_split_rules_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenSplitRulesViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_device_remote_open_split_tunnel_enforcement
+func urnet_device_remote_open_split_tunnel_enforcement(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_device_remote_open_split_tunnel_enforcement")
+	self_, ok := resolveHandle[*sdk.DeviceRemote](uint64(self), "urnet_device_remote_open_split_tunnel_enforcement")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenSplitTunnelEnforcement()
 	if r0 == nil {
 		return 0
 	}
@@ -21837,6 +22084,35 @@ func urnet_local_state_logout(self C.uint64_t, outError **C.char) C.bool {
 		return C.bool(false)
 	}
 	err := self_.Logout()
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_local_state_migrate_split_tunnel_rules
+func urnet_local_state_migrate_split_tunnel_rules(self C.uint64_t, capabilities *C.char, legacyBypassAppIds *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_local_state_migrate_split_tunnel_rules")
+	self_, ok := resolveHandle[*sdk.LocalState](uint64(self), "urnet_local_state_migrate_split_tunnel_rules")
+	if !ok {
+		return C.bool(false)
+	}
+	var capabilities_ *sdk.SplitTunnelCapabilities
+	if capabilities != nil {
+		capabilities_ = &sdk.SplitTunnelCapabilities{}
+		if !goJson(capabilities, capabilities_, "urnet_local_state_migrate_split_tunnel_rules") {
+			return C.bool(false)
+		}
+	}
+	var legacyBypassAppIds_ *sdk.StringList
+	if legacyBypassAppIds != nil {
+		legacyBypassAppIds_ = &sdk.StringList{}
+		if !goJson(legacyBypassAppIds, legacyBypassAppIds_, "urnet_local_state_migrate_split_tunnel_rules") {
+			return C.bool(false)
+		}
+	}
+	err := self_.MigrateSplitTunnelRules(capabilities_, legacyBypassAppIds_)
 	if err != nil {
 		setErrorOut(outError, err)
 		return C.bool(false)
@@ -25740,6 +26016,67 @@ func urnet_new_sn_fleet_device_for_remote(api C.uint64_t, device C.uint64_t, sto
 		return 0
 	}
 	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_new_split_app_rule
+func urnet_new_split_app_rule(appId *C.char, appIdKind *C.char, mode *C.char) *C.char {
+	defer cgoGuard("urnet_new_split_app_rule")
+	r0 := sdk.NewSplitAppRule(goString(appId), goString(appIdKind), goString(mode))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_new_split_app_rule")
+}
+
+//export urnet_new_split_host_rule
+func urnet_new_split_host_rule(hosts *C.char, mode *C.char) *C.char {
+	defer cgoGuard("urnet_new_split_host_rule")
+	var hosts_ *sdk.StringList
+	if hosts != nil {
+		hosts_ = &sdk.StringList{}
+		if !goJson(hosts, hosts_, "urnet_new_split_host_rule") {
+			return nil
+		}
+	}
+	r0 := sdk.NewSplitHostRule(hosts_, goString(mode))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_new_split_host_rule")
+}
+
+//export urnet_new_split_tunnel_capabilities
+func urnet_new_split_tunnel_capabilities(platform *C.char, osMajorVersion C.int64_t) *C.char {
+	defer cgoGuard("urnet_new_split_tunnel_capabilities")
+	r0 := sdk.NewSplitTunnelCapabilities(goString(platform), int(int64(osMajorVersion)))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_new_split_tunnel_capabilities")
+}
+
+//export urnet_new_split_tunnel_plan
+func urnet_new_split_tunnel_plan(overrides *C.char, capabilities *C.char) *C.char {
+	defer cgoGuard("urnet_new_split_tunnel_plan")
+	var overrides_ *sdk.BlockActionOverrideList
+	if overrides != nil {
+		overrides_ = &sdk.BlockActionOverrideList{}
+		if !goJson(overrides, overrides_, "urnet_new_split_tunnel_plan") {
+			return nil
+		}
+	}
+	var capabilities_ *sdk.SplitTunnelCapabilities
+	if capabilities != nil {
+		capabilities_ = &sdk.SplitTunnelCapabilities{}
+		if !goJson(capabilities, capabilities_, "urnet_new_split_tunnel_plan") {
+			return nil
+		}
+	}
+	r0 := sdk.NewSplitTunnelPlan(overrides_, capabilities_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_new_split_tunnel_plan")
 }
 
 //export urnet_new_subscription_balance_view_controller
@@ -29778,6 +30115,496 @@ func urnet_solana_wallet_failure_for(source *C.char, code *C.char, walletName *C
 	return cJson(r0, "urnet_solana_wallet_failure_for")
 }
 
+//export urnet_split_app_id_matches
+func urnet_split_app_id_matches(appIdKind *C.char, ruleAppId *C.char, observedAppId *C.char) C.bool {
+	defer cgoGuard("urnet_split_app_id_matches")
+	r0 := sdk.SplitAppIdMatches(goString(appIdKind), goString(ruleAppId), goString(observedAppId))
+	return C.bool(r0)
+}
+
+//export urnet_split_host_decision
+func urnet_split_host_decision(overrides *C.char, host *C.char) *C.char {
+	defer cgoGuard("urnet_split_host_decision")
+	var overrides_ *sdk.BlockActionOverrideList
+	if overrides != nil {
+		overrides_ = &sdk.BlockActionOverrideList{}
+		if !goJson(overrides, overrides_, "urnet_split_host_decision") {
+			return nil
+		}
+	}
+	r0 := sdk.SplitHostDecision(overrides_, goString(host))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_split_host_decision")
+}
+
+//export urnet_split_host_resolves_natively
+func urnet_split_host_resolves_natively(overrides *C.char, name *C.char) C.bool {
+	defer cgoGuard("urnet_split_host_resolves_natively")
+	var overrides_ *sdk.BlockActionOverrideList
+	if overrides != nil {
+		overrides_ = &sdk.BlockActionOverrideList{}
+		if !goJson(overrides, overrides_, "urnet_split_host_resolves_natively") {
+			return C.bool(false)
+		}
+	}
+	r0 := sdk.SplitHostResolvesNatively(overrides_, goString(name))
+	return C.bool(r0)
+}
+
+//export urnet_split_presets
+func urnet_split_presets() *C.char {
+	defer cgoGuard("urnet_split_presets")
+	r0 := sdk.SplitPresets()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_split_presets")
+}
+
+//export urnet_split_rule_kind_of
+func urnet_split_rule_kind_of(override *C.char) *C.char {
+	defer cgoGuard("urnet_split_rule_kind_of")
+	var override_ *sdk.BlockActionOverride
+	if override != nil {
+		override_ = &sdk.BlockActionOverride{}
+		if !goJson(override, override_, "urnet_split_rule_kind_of") {
+			return nil
+		}
+	}
+	r0 := sdk.SplitRuleKindOf(override_)
+	return cString(string(r0))
+}
+
+//export urnet_split_rule_mode_of
+func urnet_split_rule_mode_of(override *C.char) *C.char {
+	defer cgoGuard("urnet_split_rule_mode_of")
+	var override_ *sdk.BlockActionOverride
+	if override != nil {
+		override_ = &sdk.BlockActionOverride{}
+		if !goJson(override, override_, "urnet_split_rule_mode_of") {
+			return nil
+		}
+	}
+	r0 := sdk.SplitRuleModeOf(override_)
+	return cString(string(r0))
+}
+
+//export urnet_split_rule_origin_preset
+func urnet_split_rule_origin_preset(presetId *C.char) *C.char {
+	defer cgoGuard("urnet_split_rule_origin_preset")
+	r0 := sdk.SplitRuleOriginPreset(goString(presetId))
+	return cString(string(r0))
+}
+
+//export urnet_split_rules_view_controller_add_listener
+func urnet_split_rules_view_controller_add_listener(self C.uint64_t, listener_split_rules_changed C.urnet_split_rules_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_split_rules_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SplitRulesViewController](uint64(self), "urnet_split_rules_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SplitRulesListener
+	if listener_split_rules_changed != nil {
+		listener_ = &cAdapterSplitRulesListener{cbSplitRulesChanged: listener_split_rules_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_split_rules_view_controller_apply_preset
+func urnet_split_rules_view_controller_apply_preset(self C.uint64_t, presetId *C.char) *C.char {
+	defer cgoGuard("urnet_split_rules_view_controller_apply_preset")
+	self_, ok := resolveHandle[*sdk.SplitRulesViewController](uint64(self), "urnet_split_rules_view_controller_apply_preset")
+	if !ok {
+		return nil
+	}
+	r0 := self_.ApplyPreset(goString(presetId))
+	return cString(string(r0))
+}
+
+//export urnet_split_rules_view_controller_block_action_overrides_changed
+func urnet_split_rules_view_controller_block_action_overrides_changed(self C.uint64_t, overrides *C.char) {
+	defer cgoGuard("urnet_split_rules_view_controller_block_action_overrides_changed")
+	self_, ok := resolveHandle[*sdk.SplitRulesViewController](uint64(self), "urnet_split_rules_view_controller_block_action_overrides_changed")
+	if !ok {
+		return
+	}
+	var overrides_ *sdk.BlockActionOverrideList
+	if overrides != nil {
+		overrides_ = &sdk.BlockActionOverrideList{}
+		if !goJson(overrides, overrides_, "urnet_split_rules_view_controller_block_action_overrides_changed") {
+			return
+		}
+	}
+	self_.BlockActionOverridesChanged(overrides_)
+}
+
+//export urnet_split_rules_view_controller_check_host
+func urnet_split_rules_view_controller_check_host(self C.uint64_t, host *C.char) *C.char {
+	defer cgoGuard("urnet_split_rules_view_controller_check_host")
+	self_, ok := resolveHandle[*sdk.SplitRulesViewController](uint64(self), "urnet_split_rules_view_controller_check_host")
+	if !ok {
+		return nil
+	}
+	r0 := self_.CheckHost(goString(host))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_split_rules_view_controller_check_host")
+}
+
+//export urnet_split_rules_view_controller_close
+func urnet_split_rules_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_split_rules_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SplitRulesViewController](uint64(self), "urnet_split_rules_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_split_rules_view_controller_create_host_rule
+func urnet_split_rules_view_controller_create_host_rule(self C.uint64_t, hosts *C.char, mode *C.char) *C.char {
+	defer cgoGuard("urnet_split_rules_view_controller_create_host_rule")
+	self_, ok := resolveHandle[*sdk.SplitRulesViewController](uint64(self), "urnet_split_rules_view_controller_create_host_rule")
+	if !ok {
+		return nil
+	}
+	var hosts_ *sdk.StringList
+	if hosts != nil {
+		hosts_ = &sdk.StringList{}
+		if !goJson(hosts, hosts_, "urnet_split_rules_view_controller_create_host_rule") {
+			return nil
+		}
+	}
+	r0 := self_.CreateHostRule(hosts_, goString(mode))
+	return cString(string(r0))
+}
+
+//export urnet_split_rules_view_controller_editor_choices_for
+func urnet_split_rules_view_controller_editor_choices_for(self C.uint64_t, action *C.char) *C.char {
+	defer cgoGuard("urnet_split_rules_view_controller_editor_choices_for")
+	self_, ok := resolveHandle[*sdk.SplitRulesViewController](uint64(self), "urnet_split_rules_view_controller_editor_choices_for")
+	if !ok {
+		return nil
+	}
+	var action_ *sdk.BlockAction
+	if action != nil {
+		action_ = &sdk.BlockAction{}
+		if !goJson(action, action_, "urnet_split_rules_view_controller_editor_choices_for") {
+			return nil
+		}
+	}
+	r0 := self_.EditorChoicesFor(action_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_split_rules_view_controller_editor_choices_for")
+}
+
+//export urnet_split_rules_view_controller_get_snapshot
+func urnet_split_rules_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_split_rules_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SplitRulesViewController](uint64(self), "urnet_split_rules_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_split_rules_view_controller_get_snapshot")
+}
+
+//export urnet_split_rules_view_controller_quick_actions_for
+func urnet_split_rules_view_controller_quick_actions_for(self C.uint64_t, action *C.char) *C.char {
+	defer cgoGuard("urnet_split_rules_view_controller_quick_actions_for")
+	self_, ok := resolveHandle[*sdk.SplitRulesViewController](uint64(self), "urnet_split_rules_view_controller_quick_actions_for")
+	if !ok {
+		return nil
+	}
+	var action_ *sdk.BlockAction
+	if action != nil {
+		action_ = &sdk.BlockAction{}
+		if !goJson(action, action_, "urnet_split_rules_view_controller_quick_actions_for") {
+			return nil
+		}
+	}
+	r0 := self_.QuickActionsFor(action_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_split_rules_view_controller_quick_actions_for")
+}
+
+//export urnet_split_rules_view_controller_remove_rule
+func urnet_split_rules_view_controller_remove_rule(self C.uint64_t, ruleId *C.char) {
+	defer cgoGuard("urnet_split_rules_view_controller_remove_rule")
+	self_, ok := resolveHandle[*sdk.SplitRulesViewController](uint64(self), "urnet_split_rules_view_controller_remove_rule")
+	if !ok {
+		return
+	}
+	self_.RemoveRule(goString(ruleId))
+}
+
+//export urnet_split_rules_view_controller_route_locally
+func urnet_split_rules_view_controller_route_locally(self C.uint64_t, action *C.char) *C.char {
+	defer cgoGuard("urnet_split_rules_view_controller_route_locally")
+	self_, ok := resolveHandle[*sdk.SplitRulesViewController](uint64(self), "urnet_split_rules_view_controller_route_locally")
+	if !ok {
+		return nil
+	}
+	var action_ *sdk.BlockAction
+	if action != nil {
+		action_ = &sdk.BlockAction{}
+		if !goJson(action, action_, "urnet_split_rules_view_controller_route_locally") {
+			return nil
+		}
+	}
+	r0 := self_.RouteLocally(action_)
+	return cString(string(r0))
+}
+
+//export urnet_split_rules_view_controller_run_quick_action
+func urnet_split_rules_view_controller_run_quick_action(self C.uint64_t, action *C.char, kind *C.char) *C.char {
+	defer cgoGuard("urnet_split_rules_view_controller_run_quick_action")
+	self_, ok := resolveHandle[*sdk.SplitRulesViewController](uint64(self), "urnet_split_rules_view_controller_run_quick_action")
+	if !ok {
+		return nil
+	}
+	var action_ *sdk.BlockAction
+	if action != nil {
+		action_ = &sdk.BlockAction{}
+		if !goJson(action, action_, "urnet_split_rules_view_controller_run_quick_action") {
+			return nil
+		}
+	}
+	r0 := self_.RunQuickAction(action_, goString(kind))
+	return cString(string(r0))
+}
+
+//export urnet_split_rules_view_controller_set_capabilities
+func urnet_split_rules_view_controller_set_capabilities(self C.uint64_t, capabilities *C.char) {
+	defer cgoGuard("urnet_split_rules_view_controller_set_capabilities")
+	self_, ok := resolveHandle[*sdk.SplitRulesViewController](uint64(self), "urnet_split_rules_view_controller_set_capabilities")
+	if !ok {
+		return
+	}
+	var capabilities_ *sdk.SplitTunnelCapabilities
+	if capabilities != nil {
+		capabilities_ = &sdk.SplitTunnelCapabilities{}
+		if !goJson(capabilities, capabilities_, "urnet_split_rules_view_controller_set_capabilities") {
+			return
+		}
+	}
+	self_.SetCapabilities(capabilities_)
+}
+
+//export urnet_split_rules_view_controller_start
+func urnet_split_rules_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_split_rules_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SplitRulesViewController](uint64(self), "urnet_split_rules_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_split_rules_view_controller_stop
+func urnet_split_rules_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_split_rules_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SplitRulesViewController](uint64(self), "urnet_split_rules_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_split_rules_view_controller_update_host_rule
+func urnet_split_rules_view_controller_update_host_rule(self C.uint64_t, ruleId *C.char, hosts *C.char, mode *C.char) C.bool {
+	defer cgoGuard("urnet_split_rules_view_controller_update_host_rule")
+	self_, ok := resolveHandle[*sdk.SplitRulesViewController](uint64(self), "urnet_split_rules_view_controller_update_host_rule")
+	if !ok {
+		return C.bool(false)
+	}
+	var hosts_ *sdk.StringList
+	if hosts != nil {
+		hosts_ = &sdk.StringList{}
+		if !goJson(hosts, hosts_, "urnet_split_rules_view_controller_update_host_rule") {
+			return C.bool(false)
+		}
+	}
+	r0 := self_.UpdateHostRule(goString(ruleId), hosts_, goString(mode))
+	return C.bool(r0)
+}
+
+//export urnet_split_rules_view_controller_validate_host
+func urnet_split_rules_view_controller_validate_host(self C.uint64_t, raw *C.char, existing *C.char) *C.char {
+	defer cgoGuard("urnet_split_rules_view_controller_validate_host")
+	self_, ok := resolveHandle[*sdk.SplitRulesViewController](uint64(self), "urnet_split_rules_view_controller_validate_host")
+	if !ok {
+		return nil
+	}
+	var existing_ *sdk.StringList
+	if existing != nil {
+		existing_ = &sdk.StringList{}
+		if !goJson(existing, existing_, "urnet_split_rules_view_controller_validate_host") {
+			return nil
+		}
+	}
+	r0 := self_.ValidateHost(goString(raw), existing_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_split_rules_view_controller_validate_host")
+}
+
+//export urnet_split_tunnel_app_held_by_kill_switch
+func urnet_split_tunnel_app_held_by_kill_switch(plan *C.char, appId *C.char, killSwitch C.bool, tunnelConnected C.bool) C.bool {
+	defer cgoGuard("urnet_split_tunnel_app_held_by_kill_switch")
+	var plan_ *sdk.SplitTunnelPlan
+	if plan != nil {
+		plan_ = &sdk.SplitTunnelPlan{}
+		if !goJson(plan, plan_, "urnet_split_tunnel_app_held_by_kill_switch") {
+			return C.bool(false)
+		}
+	}
+	r0 := sdk.SplitTunnelAppHeldByKillSwitch(plan_, goString(appId), bool(killSwitch), bool(tunnelConnected))
+	return C.bool(r0)
+}
+
+//export urnet_split_tunnel_app_outside
+func urnet_split_tunnel_app_outside(plan *C.char, appId *C.char) C.bool {
+	defer cgoGuard("urnet_split_tunnel_app_outside")
+	var plan_ *sdk.SplitTunnelPlan
+	if plan != nil {
+		plan_ = &sdk.SplitTunnelPlan{}
+		if !goJson(plan, plan_, "urnet_split_tunnel_app_outside") {
+			return C.bool(false)
+		}
+	}
+	r0 := sdk.SplitTunnelAppOutside(plan_, goString(appId))
+	return C.bool(r0)
+}
+
+//export urnet_split_tunnel_app_resolves_natively
+func urnet_split_tunnel_app_resolves_natively(plan *C.char, appId *C.char) C.bool {
+	defer cgoGuard("urnet_split_tunnel_app_resolves_natively")
+	var plan_ *sdk.SplitTunnelPlan
+	if plan != nil {
+		plan_ = &sdk.SplitTunnelPlan{}
+		if !goJson(plan, plan_, "urnet_split_tunnel_app_resolves_natively") {
+			return C.bool(false)
+		}
+	}
+	r0 := sdk.SplitTunnelAppResolvesNatively(plan_, goString(appId))
+	return C.bool(r0)
+}
+
+//export urnet_split_tunnel_default_bypass_apps
+func urnet_split_tunnel_default_bypass_apps(appIdKind *C.char) *C.char {
+	defer cgoGuard("urnet_split_tunnel_default_bypass_apps")
+	r0 := sdk.SplitTunnelDefaultBypassApps(goString(appIdKind))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_split_tunnel_default_bypass_apps")
+}
+
+//export urnet_split_tunnel_enforcement_block_action_overrides_changed
+func urnet_split_tunnel_enforcement_block_action_overrides_changed(self C.uint64_t, overrides *C.char) {
+	defer cgoGuard("urnet_split_tunnel_enforcement_block_action_overrides_changed")
+	self_, ok := resolveHandle[*sdk.SplitTunnelEnforcement](uint64(self), "urnet_split_tunnel_enforcement_block_action_overrides_changed")
+	if !ok {
+		return
+	}
+	var overrides_ *sdk.BlockActionOverrideList
+	if overrides != nil {
+		overrides_ = &sdk.BlockActionOverrideList{}
+		if !goJson(overrides, overrides_, "urnet_split_tunnel_enforcement_block_action_overrides_changed") {
+			return
+		}
+	}
+	self_.BlockActionOverridesChanged(overrides_)
+}
+
+//export urnet_split_tunnel_enforcement_close
+func urnet_split_tunnel_enforcement_close(self C.uint64_t) {
+	defer cgoGuard("urnet_split_tunnel_enforcement_close")
+	self_, ok := resolveHandle[*sdk.SplitTunnelEnforcement](uint64(self), "urnet_split_tunnel_enforcement_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_split_tunnel_enforcement_get_plan
+func urnet_split_tunnel_enforcement_get_plan(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_split_tunnel_enforcement_get_plan")
+	self_, ok := resolveHandle[*sdk.SplitTunnelEnforcement](uint64(self), "urnet_split_tunnel_enforcement_get_plan")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetPlan()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_split_tunnel_enforcement_get_plan")
+}
+
+//export urnet_split_tunnel_enforcement_set_adapter
+func urnet_split_tunnel_enforcement_set_adapter(self C.uint64_t, adapter_apply_split_tunnel_plan C.urnet_split_tunnel_adapter_cb, adapter_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_split_tunnel_enforcement_set_adapter")
+	self_, ok := resolveHandle[*sdk.SplitTunnelEnforcement](uint64(self), "urnet_split_tunnel_enforcement_set_adapter")
+	if !ok {
+		return
+	}
+	var adapter_ sdk.SplitTunnelAdapter
+	if adapter_apply_split_tunnel_plan != nil {
+		adapter_ = &cAdapterSplitTunnelAdapter{cbApplySplitTunnelPlan: adapter_apply_split_tunnel_plan, userData: adapter_user_data}
+	}
+	self_.SetAdapter(adapter_)
+}
+
+//export urnet_split_tunnel_enforcement_set_capabilities
+func urnet_split_tunnel_enforcement_set_capabilities(self C.uint64_t, capabilities *C.char) {
+	defer cgoGuard("urnet_split_tunnel_enforcement_set_capabilities")
+	self_, ok := resolveHandle[*sdk.SplitTunnelEnforcement](uint64(self), "urnet_split_tunnel_enforcement_set_capabilities")
+	if !ok {
+		return
+	}
+	var capabilities_ *sdk.SplitTunnelCapabilities
+	if capabilities != nil {
+		capabilities_ = &sdk.SplitTunnelCapabilities{}
+		if !goJson(capabilities, capabilities_, "urnet_split_tunnel_enforcement_set_capabilities") {
+			return
+		}
+	}
+	self_.SetCapabilities(capabilities_)
+}
+
+//export urnet_split_tunnel_enforcement_start
+func urnet_split_tunnel_enforcement_start(self C.uint64_t) {
+	defer cgoGuard("urnet_split_tunnel_enforcement_start")
+	self_, ok := resolveHandle[*sdk.SplitTunnelEnforcement](uint64(self), "urnet_split_tunnel_enforcement_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_split_tunnel_enforcement_stop
+func urnet_split_tunnel_enforcement_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_split_tunnel_enforcement_stop")
+	self_, ok := resolveHandle[*sdk.SplitTunnelEnforcement](uint64(self), "urnet_split_tunnel_enforcement_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
 //export urnet_store_paywall_for
 func urnet_store_paywall_for(billingUnavailable C.bool, productUnavailable C.bool, billingCountry *C.char) *C.char {
 	defer cgoGuard("urnet_store_paywall_for")
@@ -30822,6 +31649,23 @@ func urnet_validate_emoji_tag(tag *C.char) *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_validate_emoji_tag")
+}
+
+//export urnet_validate_split_rule_host
+func urnet_validate_split_rule_host(raw *C.char, existing *C.char) *C.char {
+	defer cgoGuard("urnet_validate_split_rule_host")
+	var existing_ *sdk.StringList
+	if existing != nil {
+		existing_ = &sdk.StringList{}
+		if !goJson(existing, existing_, "urnet_validate_split_rule_host") {
+			return nil
+		}
+	}
+	r0 := sdk.ValidateSplitRuleHost(goString(raw), existing_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_validate_split_rule_host")
 }
 
 //export urnet_validate_ss58

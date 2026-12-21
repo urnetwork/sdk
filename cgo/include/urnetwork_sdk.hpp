@@ -1205,6 +1205,57 @@ inline constexpr const char* SolanaWalletFailureSourceWalletApp = "wallet_app";
 inline constexpr const char* SolanaWalletFailureUserRejected = "user_rejected";
 inline constexpr const char* SolanaWalletFailureWallet = "wallet_error";
 inline constexpr const char* SolanaWalletFailureWalletAppNotFound = "wallet_app_not_found";
+inline constexpr const char* SplitAppIdKindAndroidPackage = "android_package";
+inline constexpr const char* SplitAppIdKindAppleSigningId = "apple_signing_id";
+inline constexpr const char* SplitAppIdKindLinuxDesktopId = "linux_desktop_id";
+inline constexpr const char* SplitAppIdKindWindowsExePath = "windows_exe_path";
+inline constexpr const char* SplitAppModeAllowlist = "allowlist";
+inline constexpr const char* SplitAppModeDenylist = "denylist";
+inline constexpr const char* SplitAppModeNone = "none";
+inline constexpr const char* SplitAppsNoteAppRules = "app_rules";
+inline constexpr const char* SplitAppsNoteHostsOnly = "hosts_only";
+inline constexpr const char* SplitAvailabilityAvailable = "available";
+inline constexpr const char* SplitAvailabilityUnavailable = "unavailable";
+inline constexpr const char* SplitAvailabilityUnknown = "";
+inline constexpr const char* SplitHostErrorBadName = "bad_name";
+inline constexpr const char* SplitHostErrorBadRange = "bad_range";
+inline constexpr const char* SplitHostErrorBadWildcard = "bad_wildcard";
+inline constexpr const char* SplitHostErrorCovered = "covered";
+inline constexpr const char* SplitHostErrorDuplicate = "duplicate";
+inline constexpr const char* SplitHostErrorNone = "";
+inline constexpr const char* SplitHostErrorNotAscii = "not_ascii";
+inline constexpr const char* SplitModeAllow = "allow";
+inline constexpr const char* SplitModeBlock = "block";
+inline constexpr const char* SplitModeBypass = "bypass";
+inline constexpr const char* SplitModeDefault = "";
+inline constexpr const char* SplitModeInclude = "include";
+inline constexpr const char* SplitModePin = "pin";
+inline constexpr const char* SplitModeTunnel = "tunnel";
+inline constexpr const char* SplitPlatformAndroid = "android";
+inline constexpr const char* SplitPlatformIos = "ios";
+inline constexpr const char* SplitPlatformLinux = "linux";
+inline constexpr const char* SplitPlatformMacos = "macos";
+inline constexpr const char* SplitPlatformWindows = "windows";
+inline constexpr const char* SplitPresetGoogleMeet = "google-meet";
+inline constexpr const char* SplitPresetMicrosoftTeams = "microsoft-teams";
+inline constexpr const char* SplitQuickKindBlock = "block";
+inline constexpr const char* SplitQuickKindRoute = "route";
+inline constexpr const char* SplitQuickLabelAllow = "allow";
+inline constexpr const char* SplitQuickLabelBlock = "block";
+inline constexpr const char* SplitQuickLabelBypass = "bypass";
+inline constexpr const char* SplitQuickLabelRemoveAllow = "remove_allow";
+inline constexpr const char* SplitQuickLabelRemoveBlock = "remove_block";
+inline constexpr const char* SplitQuickLabelRemoveBypass = "remove_bypass";
+inline constexpr const char* SplitQuickLabelRemoveTunnel = "remove_tunnel";
+inline constexpr const char* SplitQuickLabelTunnel = "tunnel";
+inline constexpr const char* SplitRuleKindApp = "app";
+inline constexpr const char* SplitRuleKindHost = "host";
+inline constexpr const char* SplitRuleKindMixed = "mixed";
+inline constexpr const char* SplitRuleKindNone = "";
+inline constexpr const char* SplitRuleOriginDefault = "default";
+inline constexpr const char* SplitRuleOriginImport = "import";
+inline constexpr const char* SplitRuleOriginPresetPrefix = "preset:";
+inline constexpr const char* SplitRuleOriginUser = "";
 inline constexpr const char* StayOnExitNone = "none";
 inline constexpr const char* StayOnExitOffer = "offer";
 inline constexpr const char* StayOnExitStaying = "staying";
@@ -1309,6 +1360,7 @@ class AccountPreferencesViewController;
 class AccountViewController;
 class AdvancedSettingsViewController;
 class Api;
+class AppSplitViewController;
 class AsyncLocalState;
 class BittensorLocalKeyFlow;
 class BittensorWalletSession;
@@ -1385,6 +1437,8 @@ class SessionSignOutResult;
 class SnFleetClaim;
 class SnFleetDevice;
 class Socket;
+class SplitRulesViewController;
+class SplitTunnelEnforcement;
 class SubscriptionBalanceViewController;
 class SubscriptionProTracker;
 class SubscriptionStateTracker;
@@ -1431,6 +1485,7 @@ struct AdvancedSettingsSnapshot;
 struct AdvancedSpeedRow;
 struct AdvancedSummaryItem;
 struct ApiError;
+struct AppSplitSnapshot;
 struct AuthCodeCreateArgs;
 struct AuthCodeCreateError;
 struct AuthCodeCreateResult;
@@ -1873,6 +1928,19 @@ struct SolanaPaymentIntentError;
 struct SolanaPaymentIntentResult;
 struct SolanaPaymentUrlArgs;
 struct SolanaWalletFailure;
+struct SplitAppRow;
+struct SplitEditorChoices;
+struct SplitHostCheck;
+struct SplitHostRuleRow;
+struct SplitHostValidation;
+struct SplitInstalledApp;
+struct SplitPreset;
+struct SplitPresetRow;
+struct SplitQuickAction;
+struct SplitQuickActions;
+struct SplitRulesSnapshot;
+struct SplitTunnelCapabilities;
+struct SplitTunnelPlan;
 struct StayOnExit;
 struct StripeCreateCheckoutSessionArgs;
 struct StripeCreateCheckoutSessionError;
@@ -2049,6 +2117,11 @@ using SnTopHistoryPointList = std::vector<SnTopHistoryPoint>;
 using SnTopRowList = std::vector<SnTopRow>;
 using SnUnsignedTxList = std::vector<SnUnsignedTx>;
 using SnWalletList = std::vector<SnWallet>;
+using SplitAppRowList = std::vector<SplitAppRow>;
+using SplitHostRuleRowList = std::vector<SplitHostRuleRow>;
+using SplitInstalledAppList = std::vector<SplitInstalledApp>;
+using SplitPresetList = std::vector<SplitPreset>;
+using SplitPresetRowList = std::vector<SplitPresetRow>;
 using StringList = std::vector<std::string>;
 using StripePaymentIntentList = std::vector<StripePaymentIntent>;
 using SubscriptionDetailList = std::vector<SubscriptionDetail>;
@@ -2343,6 +2416,23 @@ struct AdvancedSummaryItem {
 struct ApiError {
 	std::optional<std::string> code;
 	std::string message{};
+};
+
+struct AppSplitSnapshot {
+	int64_t Version{};
+	bool Loaded{};
+	bool Supported{};
+	std::string Availability{};
+	std::string UnavailableReason{};
+	bool CanAddRule{};
+	std::optional<StringList> Modes;
+	std::string AppMode{};
+	bool IncludeNotice{};
+	bool ChildProcesses{};
+	std::optional<SplitAppRowList> Rows;
+	int64_t BypassCount{};
+	int64_t IncludeCount{};
+	int64_t PinCount{};
 };
 
 struct AuthCodeCreateArgs {
@@ -2909,6 +2999,9 @@ struct BlockActionOverride {
 	std::optional<StringList> AppIds;
 	std::optional<BlockOverride> BlockOverride;
 	std::optional<RouteOverride> RouteOverride;
+	std::string AppIdKind{};
+	std::string Origin{};
+	int64_t ModifiedTime{};
 };
 
 struct BlockActionWindow {
@@ -6342,6 +6435,125 @@ struct SolanaWalletFailure {
 	std::optional<std::string> wallet_name;
 };
 
+struct SplitAppRow {
+	std::string AppId{};
+	std::string Name{};
+	bool Installed{};
+	std::string Mode{};
+	std::string Origin{};
+	bool Active{};
+	std::optional<StringList> Modes;
+};
+
+struct SplitEditorChoices {
+	std::optional<StringList> Hosts;
+	std::optional<StringList> WildcardChoices;
+	std::optional<StringList> Selected;
+};
+
+struct SplitHostCheck {
+	bool Matched{};
+	std::string Mode{};
+	std::string RuleId{};
+	std::string BlockRuleId{};
+	std::string RouteRuleId{};
+	bool Allowed{};
+};
+
+struct SplitHostRuleRow {
+	std::string RuleId{};
+	std::optional<StringList> Hosts;
+	std::string Mode{};
+	std::string Origin{};
+	std::string PresetId{};
+	int64_t ModifiedTime{};
+};
+
+struct SplitHostValidation {
+	std::string Normalized{};
+	std::string Error{};
+	std::string CoveredBy{};
+	std::string Note{};
+	bool Accepted{};
+};
+
+struct SplitInstalledApp {
+	std::string AppId{};
+	std::string Name{};
+};
+
+struct SplitPreset {
+	std::string PresetId{};
+	std::string Name{};
+	std::optional<StringList> Hosts;
+	std::string SourceUrl{};
+};
+
+struct SplitPresetRow {
+	std::string PresetId{};
+	std::string Name{};
+	std::optional<StringList> Hosts;
+	std::string SourceUrl{};
+	bool Applied{};
+};
+
+struct SplitQuickAction {
+	bool Enabled{};
+	bool Active{};
+	std::string RuleId{};
+	std::string Label{};
+};
+
+struct SplitQuickActions {
+	std::optional<StringList> Hosts;
+	std::optional<SplitQuickAction> Block;
+	std::optional<SplitQuickAction> Route;
+};
+
+struct SplitRulesSnapshot {
+	int64_t Version{};
+	bool Loaded{};
+	std::optional<SplitHostRuleRowList> Rules;
+	std::optional<StringList> EditorModes;
+	std::optional<SplitPresetRowList> Presets;
+	bool CanCreateRule{};
+	std::string AppsNote{};
+	int64_t BypassCount{};
+	int64_t TunnelCount{};
+	int64_t PinCount{};
+	int64_t BlockCount{};
+	int64_t AllowCount{};
+};
+
+struct SplitTunnelCapabilities {
+	std::string Platform{};
+	std::string AppIdKind{};
+	bool AppBypass{};
+	bool AppInclude{};
+	bool AppPin{};
+	bool AppChildProcesses{};
+	bool HostRules{};
+	std::string AppSplitAvailability{};
+	std::string AppSplitUnavailableReason{};
+	std::optional<StringList> SelfAppIds;
+};
+
+struct SplitTunnelPlan {
+	int64_t Generation{};
+	std::string AppMode{};
+	std::optional<StringList> BypassAppIds;
+	std::optional<StringList> TunnelAppIds;
+	std::optional<StringList> PinnedAppIds;
+	std::string AppIdKind{};
+	bool AppChildProcesses{};
+	bool BypassDnsNative{};
+	bool KillSwitchHoldsTunnelOnly{};
+	bool EnforceWhileCapturing{};
+	bool Ipv6FollowsDecisions{};
+	std::optional<StringList> ChangedAppIds;
+	bool HostRulesChanged{};
+};
+
 struct StayOnExit {
 	std::string State{};
 	std::string ExtenderIp{};
@@ -6944,6 +7156,8 @@ inline void to_json(nlohmann::json& j, const AdvancedSummaryItem& v);
 inline void from_json(const nlohmann::json& j, AdvancedSummaryItem& v);
 inline void to_json(nlohmann::json& j, const ApiError& v);
 inline void from_json(const nlohmann::json& j, ApiError& v);
+inline void to_json(nlohmann::json& j, const AppSplitSnapshot& v);
+inline void from_json(const nlohmann::json& j, AppSplitSnapshot& v);
 inline void to_json(nlohmann::json& j, const AuthCodeCreateArgs& v);
 inline void from_json(const nlohmann::json& j, AuthCodeCreateArgs& v);
 inline void to_json(nlohmann::json& j, const AuthCodeCreateError& v);
@@ -7828,6 +8042,32 @@ inline void to_json(nlohmann::json& j, const SolanaPaymentUrlArgs& v);
 inline void from_json(const nlohmann::json& j, SolanaPaymentUrlArgs& v);
 inline void to_json(nlohmann::json& j, const SolanaWalletFailure& v);
 inline void from_json(const nlohmann::json& j, SolanaWalletFailure& v);
+inline void to_json(nlohmann::json& j, const SplitAppRow& v);
+inline void from_json(const nlohmann::json& j, SplitAppRow& v);
+inline void to_json(nlohmann::json& j, const SplitEditorChoices& v);
+inline void from_json(const nlohmann::json& j, SplitEditorChoices& v);
+inline void to_json(nlohmann::json& j, const SplitHostCheck& v);
+inline void from_json(const nlohmann::json& j, SplitHostCheck& v);
+inline void to_json(nlohmann::json& j, const SplitHostRuleRow& v);
+inline void from_json(const nlohmann::json& j, SplitHostRuleRow& v);
+inline void to_json(nlohmann::json& j, const SplitHostValidation& v);
+inline void from_json(const nlohmann::json& j, SplitHostValidation& v);
+inline void to_json(nlohmann::json& j, const SplitInstalledApp& v);
+inline void from_json(const nlohmann::json& j, SplitInstalledApp& v);
+inline void to_json(nlohmann::json& j, const SplitPreset& v);
+inline void from_json(const nlohmann::json& j, SplitPreset& v);
+inline void to_json(nlohmann::json& j, const SplitPresetRow& v);
+inline void from_json(const nlohmann::json& j, SplitPresetRow& v);
+inline void to_json(nlohmann::json& j, const SplitQuickAction& v);
+inline void from_json(const nlohmann::json& j, SplitQuickAction& v);
+inline void to_json(nlohmann::json& j, const SplitQuickActions& v);
+inline void from_json(const nlohmann::json& j, SplitQuickActions& v);
+inline void to_json(nlohmann::json& j, const SplitRulesSnapshot& v);
+inline void from_json(const nlohmann::json& j, SplitRulesSnapshot& v);
+inline void to_json(nlohmann::json& j, const SplitTunnelCapabilities& v);
+inline void from_json(const nlohmann::json& j, SplitTunnelCapabilities& v);
+inline void to_json(nlohmann::json& j, const SplitTunnelPlan& v);
+inline void from_json(const nlohmann::json& j, SplitTunnelPlan& v);
 inline void to_json(nlohmann::json& j, const StayOnExit& v);
 inline void from_json(const nlohmann::json& j, StayOnExit& v);
 inline void to_json(nlohmann::json& j, const StripeCreateCheckoutSessionArgs& v);
@@ -9396,6 +9636,79 @@ inline void from_json(const nlohmann::json& j, ApiError& v) {
 	}
 	if (auto it = j.find("message"); it != j.end() && !it->is_null()) {
 		it->get_to(v.message);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const AppSplitSnapshot& v) {
+	j = nlohmann::json::object();
+	j["Version"] = v.Version;
+	j["Loaded"] = v.Loaded;
+	j["Supported"] = v.Supported;
+	j["Availability"] = v.Availability;
+	j["UnavailableReason"] = v.UnavailableReason;
+	j["CanAddRule"] = v.CanAddRule;
+	if (v.Modes) {
+		j["Modes"] = *v.Modes;
+	}
+	j["AppMode"] = v.AppMode;
+	j["IncludeNotice"] = v.IncludeNotice;
+	j["ChildProcesses"] = v.ChildProcesses;
+	if (v.Rows) {
+		j["Rows"] = *v.Rows;
+	}
+	j["BypassCount"] = v.BypassCount;
+	j["IncludeCount"] = v.IncludeCount;
+	j["PinCount"] = v.PinCount;
+}
+inline void from_json(const nlohmann::json& j, AppSplitSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Version);
+	}
+	if (auto it = j.find("Loaded"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Loaded);
+	}
+	if (auto it = j.find("Supported"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Supported);
+	}
+	if (auto it = j.find("Availability"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Availability);
+	}
+	if (auto it = j.find("UnavailableReason"); it != j.end() && !it->is_null()) {
+		it->get_to(v.UnavailableReason);
+	}
+	if (auto it = j.find("CanAddRule"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CanAddRule);
+	}
+	if (auto it = j.find("Modes"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.Modes = std::move(tmp);
+	}
+	if (auto it = j.find("AppMode"); it != j.end() && !it->is_null()) {
+		it->get_to(v.AppMode);
+	}
+	if (auto it = j.find("IncludeNotice"); it != j.end() && !it->is_null()) {
+		it->get_to(v.IncludeNotice);
+	}
+	if (auto it = j.find("ChildProcesses"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ChildProcesses);
+	}
+	if (auto it = j.find("Rows"); it != j.end() && !it->is_null()) {
+		SplitAppRowList tmp{};
+		it->get_to(tmp);
+		v.Rows = std::move(tmp);
+	}
+	if (auto it = j.find("BypassCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.BypassCount);
+	}
+	if (auto it = j.find("IncludeCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.IncludeCount);
+	}
+	if (auto it = j.find("PinCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PinCount);
 	}
 }
 
@@ -12227,6 +12540,9 @@ inline void to_json(nlohmann::json& j, const BlockActionOverride& v) {
 	if (v.RouteOverride) {
 		j["RouteOverride"] = *v.RouteOverride;
 	}
+	j["AppIdKind"] = v.AppIdKind;
+	j["Origin"] = v.Origin;
+	j["ModifiedTime"] = v.ModifiedTime;
 }
 inline void from_json(const nlohmann::json& j, BlockActionOverride& v) {
 	if (!j.is_object()) {
@@ -12256,6 +12572,15 @@ inline void from_json(const nlohmann::json& j, BlockActionOverride& v) {
 		RouteOverride tmp{};
 		it->get_to(tmp);
 		v.RouteOverride = std::move(tmp);
+	}
+	if (auto it = j.find("AppIdKind"); it != j.end() && !it->is_null()) {
+		it->get_to(v.AppIdKind);
+	}
+	if (auto it = j.find("Origin"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Origin);
+	}
+	if (auto it = j.find("ModifiedTime"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ModifiedTime);
 	}
 }
 
@@ -27685,6 +28010,515 @@ inline void from_json(const nlohmann::json& j, SolanaWalletFailure& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const SplitAppRow& v) {
+	j = nlohmann::json::object();
+	j["AppId"] = v.AppId;
+	j["Name"] = v.Name;
+	j["Installed"] = v.Installed;
+	j["Mode"] = v.Mode;
+	j["Origin"] = v.Origin;
+	j["Active"] = v.Active;
+	if (v.Modes) {
+		j["Modes"] = *v.Modes;
+	}
+}
+inline void from_json(const nlohmann::json& j, SplitAppRow& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("AppId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.AppId);
+	}
+	if (auto it = j.find("Name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Name);
+	}
+	if (auto it = j.find("Installed"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Installed);
+	}
+	if (auto it = j.find("Mode"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Mode);
+	}
+	if (auto it = j.find("Origin"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Origin);
+	}
+	if (auto it = j.find("Active"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Active);
+	}
+	if (auto it = j.find("Modes"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.Modes = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SplitEditorChoices& v) {
+	j = nlohmann::json::object();
+	if (v.Hosts) {
+		j["Hosts"] = *v.Hosts;
+	}
+	if (v.WildcardChoices) {
+		j["WildcardChoices"] = *v.WildcardChoices;
+	}
+	if (v.Selected) {
+		j["Selected"] = *v.Selected;
+	}
+}
+inline void from_json(const nlohmann::json& j, SplitEditorChoices& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Hosts"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.Hosts = std::move(tmp);
+	}
+	if (auto it = j.find("WildcardChoices"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.WildcardChoices = std::move(tmp);
+	}
+	if (auto it = j.find("Selected"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.Selected = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SplitHostCheck& v) {
+	j = nlohmann::json::object();
+	j["Matched"] = v.Matched;
+	j["Mode"] = v.Mode;
+	j["RuleId"] = v.RuleId;
+	j["BlockRuleId"] = v.BlockRuleId;
+	j["RouteRuleId"] = v.RouteRuleId;
+	j["Allowed"] = v.Allowed;
+}
+inline void from_json(const nlohmann::json& j, SplitHostCheck& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Matched"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Matched);
+	}
+	if (auto it = j.find("Mode"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Mode);
+	}
+	if (auto it = j.find("RuleId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.RuleId);
+	}
+	if (auto it = j.find("BlockRuleId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.BlockRuleId);
+	}
+	if (auto it = j.find("RouteRuleId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.RouteRuleId);
+	}
+	if (auto it = j.find("Allowed"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Allowed);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SplitHostRuleRow& v) {
+	j = nlohmann::json::object();
+	j["RuleId"] = v.RuleId;
+	if (v.Hosts) {
+		j["Hosts"] = *v.Hosts;
+	}
+	j["Mode"] = v.Mode;
+	j["Origin"] = v.Origin;
+	j["PresetId"] = v.PresetId;
+	j["ModifiedTime"] = v.ModifiedTime;
+}
+inline void from_json(const nlohmann::json& j, SplitHostRuleRow& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("RuleId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.RuleId);
+	}
+	if (auto it = j.find("Hosts"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.Hosts = std::move(tmp);
+	}
+	if (auto it = j.find("Mode"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Mode);
+	}
+	if (auto it = j.find("Origin"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Origin);
+	}
+	if (auto it = j.find("PresetId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PresetId);
+	}
+	if (auto it = j.find("ModifiedTime"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ModifiedTime);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SplitHostValidation& v) {
+	j = nlohmann::json::object();
+	j["Normalized"] = v.Normalized;
+	j["Error"] = v.Error;
+	j["CoveredBy"] = v.CoveredBy;
+	j["Note"] = v.Note;
+	j["Accepted"] = v.Accepted;
+}
+inline void from_json(const nlohmann::json& j, SplitHostValidation& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Normalized"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Normalized);
+	}
+	if (auto it = j.find("Error"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Error);
+	}
+	if (auto it = j.find("CoveredBy"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CoveredBy);
+	}
+	if (auto it = j.find("Note"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Note);
+	}
+	if (auto it = j.find("Accepted"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Accepted);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SplitInstalledApp& v) {
+	j = nlohmann::json::object();
+	j["AppId"] = v.AppId;
+	j["Name"] = v.Name;
+}
+inline void from_json(const nlohmann::json& j, SplitInstalledApp& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("AppId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.AppId);
+	}
+	if (auto it = j.find("Name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Name);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SplitPreset& v) {
+	j = nlohmann::json::object();
+	j["PresetId"] = v.PresetId;
+	j["Name"] = v.Name;
+	if (v.Hosts) {
+		j["Hosts"] = *v.Hosts;
+	}
+	j["SourceUrl"] = v.SourceUrl;
+}
+inline void from_json(const nlohmann::json& j, SplitPreset& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("PresetId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PresetId);
+	}
+	if (auto it = j.find("Name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Name);
+	}
+	if (auto it = j.find("Hosts"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.Hosts = std::move(tmp);
+	}
+	if (auto it = j.find("SourceUrl"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SourceUrl);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SplitPresetRow& v) {
+	j = nlohmann::json::object();
+	j["PresetId"] = v.PresetId;
+	j["Name"] = v.Name;
+	if (v.Hosts) {
+		j["Hosts"] = *v.Hosts;
+	}
+	j["SourceUrl"] = v.SourceUrl;
+	j["Applied"] = v.Applied;
+}
+inline void from_json(const nlohmann::json& j, SplitPresetRow& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("PresetId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PresetId);
+	}
+	if (auto it = j.find("Name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Name);
+	}
+	if (auto it = j.find("Hosts"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.Hosts = std::move(tmp);
+	}
+	if (auto it = j.find("SourceUrl"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SourceUrl);
+	}
+	if (auto it = j.find("Applied"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Applied);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SplitQuickAction& v) {
+	j = nlohmann::json::object();
+	j["Enabled"] = v.Enabled;
+	j["Active"] = v.Active;
+	j["RuleId"] = v.RuleId;
+	j["Label"] = v.Label;
+}
+inline void from_json(const nlohmann::json& j, SplitQuickAction& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Enabled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Enabled);
+	}
+	if (auto it = j.find("Active"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Active);
+	}
+	if (auto it = j.find("RuleId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.RuleId);
+	}
+	if (auto it = j.find("Label"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Label);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SplitQuickActions& v) {
+	j = nlohmann::json::object();
+	if (v.Hosts) {
+		j["Hosts"] = *v.Hosts;
+	}
+	if (v.Block) {
+		j["Block"] = *v.Block;
+	}
+	if (v.Route) {
+		j["Route"] = *v.Route;
+	}
+}
+inline void from_json(const nlohmann::json& j, SplitQuickActions& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Hosts"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.Hosts = std::move(tmp);
+	}
+	if (auto it = j.find("Block"); it != j.end() && !it->is_null()) {
+		SplitQuickAction tmp{};
+		it->get_to(tmp);
+		v.Block = std::move(tmp);
+	}
+	if (auto it = j.find("Route"); it != j.end() && !it->is_null()) {
+		SplitQuickAction tmp{};
+		it->get_to(tmp);
+		v.Route = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SplitRulesSnapshot& v) {
+	j = nlohmann::json::object();
+	j["Version"] = v.Version;
+	j["Loaded"] = v.Loaded;
+	if (v.Rules) {
+		j["Rules"] = *v.Rules;
+	}
+	if (v.EditorModes) {
+		j["EditorModes"] = *v.EditorModes;
+	}
+	if (v.Presets) {
+		j["Presets"] = *v.Presets;
+	}
+	j["CanCreateRule"] = v.CanCreateRule;
+	j["AppsNote"] = v.AppsNote;
+	j["BypassCount"] = v.BypassCount;
+	j["TunnelCount"] = v.TunnelCount;
+	j["PinCount"] = v.PinCount;
+	j["BlockCount"] = v.BlockCount;
+	j["AllowCount"] = v.AllowCount;
+}
+inline void from_json(const nlohmann::json& j, SplitRulesSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Version);
+	}
+	if (auto it = j.find("Loaded"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Loaded);
+	}
+	if (auto it = j.find("Rules"); it != j.end() && !it->is_null()) {
+		SplitHostRuleRowList tmp{};
+		it->get_to(tmp);
+		v.Rules = std::move(tmp);
+	}
+	if (auto it = j.find("EditorModes"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.EditorModes = std::move(tmp);
+	}
+	if (auto it = j.find("Presets"); it != j.end() && !it->is_null()) {
+		SplitPresetRowList tmp{};
+		it->get_to(tmp);
+		v.Presets = std::move(tmp);
+	}
+	if (auto it = j.find("CanCreateRule"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CanCreateRule);
+	}
+	if (auto it = j.find("AppsNote"); it != j.end() && !it->is_null()) {
+		it->get_to(v.AppsNote);
+	}
+	if (auto it = j.find("BypassCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.BypassCount);
+	}
+	if (auto it = j.find("TunnelCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TunnelCount);
+	}
+	if (auto it = j.find("PinCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PinCount);
+	}
+	if (auto it = j.find("BlockCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.BlockCount);
+	}
+	if (auto it = j.find("AllowCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.AllowCount);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SplitTunnelCapabilities& v) {
+	j = nlohmann::json::object();
+	j["Platform"] = v.Platform;
+	j["AppIdKind"] = v.AppIdKind;
+	j["AppBypass"] = v.AppBypass;
+	j["AppInclude"] = v.AppInclude;
+	j["AppPin"] = v.AppPin;
+	j["AppChildProcesses"] = v.AppChildProcesses;
+	j["HostRules"] = v.HostRules;
+	j["AppSplitAvailability"] = v.AppSplitAvailability;
+	j["AppSplitUnavailableReason"] = v.AppSplitUnavailableReason;
+	if (v.SelfAppIds) {
+		j["SelfAppIds"] = *v.SelfAppIds;
+	}
+}
+inline void from_json(const nlohmann::json& j, SplitTunnelCapabilities& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Platform"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Platform);
+	}
+	if (auto it = j.find("AppIdKind"); it != j.end() && !it->is_null()) {
+		it->get_to(v.AppIdKind);
+	}
+	if (auto it = j.find("AppBypass"); it != j.end() && !it->is_null()) {
+		it->get_to(v.AppBypass);
+	}
+	if (auto it = j.find("AppInclude"); it != j.end() && !it->is_null()) {
+		it->get_to(v.AppInclude);
+	}
+	if (auto it = j.find("AppPin"); it != j.end() && !it->is_null()) {
+		it->get_to(v.AppPin);
+	}
+	if (auto it = j.find("AppChildProcesses"); it != j.end() && !it->is_null()) {
+		it->get_to(v.AppChildProcesses);
+	}
+	if (auto it = j.find("HostRules"); it != j.end() && !it->is_null()) {
+		it->get_to(v.HostRules);
+	}
+	if (auto it = j.find("AppSplitAvailability"); it != j.end() && !it->is_null()) {
+		it->get_to(v.AppSplitAvailability);
+	}
+	if (auto it = j.find("AppSplitUnavailableReason"); it != j.end() && !it->is_null()) {
+		it->get_to(v.AppSplitUnavailableReason);
+	}
+	if (auto it = j.find("SelfAppIds"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.SelfAppIds = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SplitTunnelPlan& v) {
+	j = nlohmann::json::object();
+	j["Generation"] = v.Generation;
+	j["AppMode"] = v.AppMode;
+	if (v.BypassAppIds) {
+		j["BypassAppIds"] = *v.BypassAppIds;
+	}
+	if (v.TunnelAppIds) {
+		j["TunnelAppIds"] = *v.TunnelAppIds;
+	}
+	if (v.PinnedAppIds) {
+		j["PinnedAppIds"] = *v.PinnedAppIds;
+	}
+	j["AppIdKind"] = v.AppIdKind;
+	j["AppChildProcesses"] = v.AppChildProcesses;
+	j["BypassDnsNative"] = v.BypassDnsNative;
+	j["KillSwitchHoldsTunnelOnly"] = v.KillSwitchHoldsTunnelOnly;
+	j["EnforceWhileCapturing"] = v.EnforceWhileCapturing;
+	j["Ipv6FollowsDecisions"] = v.Ipv6FollowsDecisions;
+	if (v.ChangedAppIds) {
+		j["ChangedAppIds"] = *v.ChangedAppIds;
+	}
+	j["HostRulesChanged"] = v.HostRulesChanged;
+}
+inline void from_json(const nlohmann::json& j, SplitTunnelPlan& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Generation"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Generation);
+	}
+	if (auto it = j.find("AppMode"); it != j.end() && !it->is_null()) {
+		it->get_to(v.AppMode);
+	}
+	if (auto it = j.find("BypassAppIds"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.BypassAppIds = std::move(tmp);
+	}
+	if (auto it = j.find("TunnelAppIds"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.TunnelAppIds = std::move(tmp);
+	}
+	if (auto it = j.find("PinnedAppIds"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.PinnedAppIds = std::move(tmp);
+	}
+	if (auto it = j.find("AppIdKind"); it != j.end() && !it->is_null()) {
+		it->get_to(v.AppIdKind);
+	}
+	if (auto it = j.find("AppChildProcesses"); it != j.end() && !it->is_null()) {
+		it->get_to(v.AppChildProcesses);
+	}
+	if (auto it = j.find("BypassDnsNative"); it != j.end() && !it->is_null()) {
+		it->get_to(v.BypassDnsNative);
+	}
+	if (auto it = j.find("KillSwitchHoldsTunnelOnly"); it != j.end() && !it->is_null()) {
+		it->get_to(v.KillSwitchHoldsTunnelOnly);
+	}
+	if (auto it = j.find("EnforceWhileCapturing"); it != j.end() && !it->is_null()) {
+		it->get_to(v.EnforceWhileCapturing);
+	}
+	if (auto it = j.find("Ipv6FollowsDecisions"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Ipv6FollowsDecisions);
+	}
+	if (auto it = j.find("ChangedAppIds"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.ChangedAppIds = std::move(tmp);
+	}
+	if (auto it = j.find("HostRulesChanged"); it != j.end() && !it->is_null()) {
+		it->get_to(v.HostRulesChanged);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const StayOnExit& v) {
 	j = nlohmann::json::object();
 	j["State"] = v.State;
@@ -30119,6 +30953,7 @@ using AdvancedProviderSettingsChangeListener = std::function<void()>;
 using AdvancedSettingsListener = std::function<void(std::optional<AdvancedSettingsSnapshot> snapshot)>;
 using AllowForegroundChangeListener = std::function<void(bool allow_foreground)>;
 using AllowProductUpdatesListener = std::function<void(bool p0)>;
+using AppSplitListener = std::function<void(std::optional<AppSplitSnapshot> snapshot)>;
 using AppearanceChangeListener = std::function<void(std::string appearance)>;
 using AuthCodeCreateCallback = std::function<void(std::optional<AuthCodeCreateResult> result, std::optional<std::string> err_param)>;
 using AuthCodeLoginCallback = std::function<void(std::optional<AuthCodeLoginResult> result, std::optional<std::string> err_param)>;
@@ -30374,6 +31209,8 @@ using SnWalletDisconnectCallback = std::function<void(std::optional<SnWalletDisc
 using SnWalletDisconnectCodeCallback = std::function<void(std::optional<SnWalletDisconnectCodeResult> result, std::optional<std::string> err_param)>;
 using SnWalletDisconnectRecheckCallback = std::function<void(std::optional<SnWalletDisconnectRecheck> result, std::optional<std::string> err_param)>;
 using SolanaPaymentIntentCallback = std::function<void(std::optional<SolanaPaymentIntentResult> result, std::optional<std::string> err_param)>;
+using SplitRulesListener = std::function<void(std::optional<SplitRulesSnapshot> snapshot)>;
+using SplitTunnelAdapter = std::function<void(std::optional<SplitTunnelPlan> plan)>;
 using StripeCreateCheckoutSessionCallback = std::function<void(std::optional<StripeCreateCheckoutSessionResult> result, std::optional<std::string> err_param)>;
 using StripeCreateCustomerPortalCallback = std::function<void(std::optional<StripeCreateCustomerPortalResult> result, std::optional<std::string> err_param)>;
 using StripePaymentIntentCallback = std::function<void(std::optional<StripeCreatePaymentIntentResult> result, std::optional<std::string> err_param)>;
@@ -30910,6 +31747,21 @@ public:
 	void walletValidateAddress(const std::optional<WalletValidateAddressArgs>& wallet_validate_address, WalletValidateAddressCallback callback) const;
 };
 
+class AppSplitViewController final : public detail::Handle {
+public:
+	AppSplitViewController() = default;
+	explicit AppSplitViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(AppSplitListener listener) const;
+	void blockActionOverridesChanged(const std::optional<BlockActionOverrideList>& overrides) const;
+	void close() const;
+	std::optional<AppSplitSnapshot> getSnapshot() const;
+	bool setAppMode(const std::string& app_id, const std::string& mode) const;
+	void setCapabilities(const std::optional<SplitTunnelCapabilities>& capabilities) const;
+	void setInstalledApps(const std::optional<SplitInstalledAppList>& apps) const;
+	void start() const;
+	void stop() const;
+};
+
 class AsyncLocalState final : public detail::Handle {
 public:
 	AsyncLocalState() = default;
@@ -31377,6 +32229,7 @@ public:
 	AccountPreferencesViewController openAccountPreferencesViewController() const;
 	AccountViewController openAccountViewController() const;
 	AdvancedSettingsViewController openAdvancedSettingsViewController() const;
+	AppSplitViewController openAppSplitViewController() const;
 	BlockActionViewController openBlockActionViewController() const;
 	ContractDetailsViewController openClientContractDetailsViewController() const;
 	ClientSessionViewController openClientSessionViewController() const;
@@ -31402,6 +32255,8 @@ public:
 	ProviderStatusViewController openProviderStatusViewController() const;
 	ProxyViewController openProxyViewController() const;
 	ReferralCodeViewController openReferralCodeViewController() const;
+	SplitRulesViewController openSplitRulesViewController() const;
+	SplitTunnelEnforcement openSplitTunnelEnforcement() const;
 	SubscriptionBalanceViewController openSubscriptionBalanceViewController() const;
 	WalletViewController openWalletViewController() const;
 	int64_t probeAllExits() const;
@@ -31567,6 +32422,7 @@ public:
 	AccountPreferencesViewController openAccountPreferencesViewController() const;
 	AccountViewController openAccountViewController() const;
 	AdvancedSettingsViewController openAdvancedSettingsViewController() const;
+	AppSplitViewController openAppSplitViewController() const;
 	BlockActionViewController openBlockActionViewController() const;
 	ContractDetailsViewController openClientContractDetailsViewController() const;
 	ClientSessionViewController openClientSessionViewController() const;
@@ -31592,6 +32448,8 @@ public:
 	ProviderStatusViewController openProviderStatusViewController() const;
 	ProxyViewController openProxyViewController() const;
 	ReferralCodeViewController openReferralCodeViewController() const;
+	SplitRulesViewController openSplitRulesViewController() const;
+	SplitTunnelEnforcement openSplitTunnelEnforcement() const;
 	SubscriptionBalanceViewController openSubscriptionBalanceViewController() const;
 	WalletViewController openWalletViewController() const;
 	int64_t probeAllExits() const;
@@ -31821,6 +32679,7 @@ public:
 	DeviceLocalKeyMaterial loadDeviceLocalKeyMaterial() const;
 	std::optional<ProvideSecretKeyList> loadProvideSecretKeys() const;
 	void logout() const;
+	void migrateSplitTunnelRules(const std::optional<SplitTunnelCapabilities>& capabilities, const std::optional<StringList>& legacy_bypass_app_ids) const;
 	std::optional<ByJwt> parseByJwt() const;
 	LocalStateLocationReadResult readConnectLocation() const;
 	LocalStateLocationReadResult readDefaultLocation() const;
@@ -32498,6 +33357,42 @@ public:
 	int64_t write(const uint8_t* data, int32_t data_len) const;
 };
 
+class SplitRulesViewController final : public detail::Handle {
+public:
+	SplitRulesViewController() = default;
+	explicit SplitRulesViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(SplitRulesListener listener) const;
+	std::string applyPreset(const std::string& preset_id) const;
+	void blockActionOverridesChanged(const std::optional<BlockActionOverrideList>& overrides) const;
+	std::optional<SplitHostCheck> checkHost(const std::string& host) const;
+	void close() const;
+	std::string createHostRule(const std::optional<StringList>& hosts, const std::string& mode) const;
+	std::optional<SplitEditorChoices> editorChoicesFor(const std::optional<BlockAction>& action) const;
+	std::optional<SplitRulesSnapshot> getSnapshot() const;
+	std::optional<SplitQuickActions> quickActionsFor(const std::optional<BlockAction>& action) const;
+	void removeRule(const std::string& rule_id) const;
+	std::string routeLocally(const std::optional<BlockAction>& action) const;
+	std::string runQuickAction(const std::optional<BlockAction>& action, const std::string& kind) const;
+	void setCapabilities(const std::optional<SplitTunnelCapabilities>& capabilities) const;
+	void start() const;
+	void stop() const;
+	bool updateHostRule(const std::string& rule_id, const std::optional<StringList>& hosts, const std::string& mode) const;
+	std::optional<SplitHostValidation> validateHost(const std::string& raw, const std::optional<StringList>& existing) const;
+};
+
+class SplitTunnelEnforcement final : public detail::Handle {
+public:
+	SplitTunnelEnforcement() = default;
+	explicit SplitTunnelEnforcement(uint64_t h) : detail::Handle(h) {}
+	void blockActionOverridesChanged(const std::optional<BlockActionOverrideList>& overrides) const;
+	void close() const;
+	std::optional<SplitTunnelPlan> getPlan() const;
+	void setAdapter(SplitTunnelAdapter adapter) const;
+	void setCapabilities(const std::optional<SplitTunnelCapabilities>& capabilities) const;
+	void start() const;
+	void stop() const;
+};
+
 class SubscriptionBalanceViewController final : public detail::Handle {
 public:
 	SubscriptionBalanceViewController() = default;
@@ -33017,6 +33912,34 @@ inline void oneshot_allow_product_updates(void* user_data, bool p0) {
 	auto* f = static_cast<AllowProductUpdatesListener*>(user_data);
 	try {
 		(*f)(p0);
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_app_split(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<AppSplitListener*>(user_data);
+	try {
+		std::optional<AppSplitSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<AppSplitSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_app_split(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<AppSplitListener*>(user_data);
+	try {
+		std::optional<AppSplitSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<AppSplitSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -39866,6 +40789,62 @@ inline void oneshot_solana_payment_intent(void* user_data, const char* result_js
 	delete f;
 }
 
+inline void retained_split_rules(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<SplitRulesListener*>(user_data);
+	try {
+		std::optional<SplitRulesSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<SplitRulesSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_split_rules(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<SplitRulesListener*>(user_data);
+	try {
+		std::optional<SplitRulesSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<SplitRulesSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_split_tunnel_adapter(void* user_data, const char* plan_json) {
+	auto* f = static_cast<SplitTunnelAdapter*>(user_data);
+	try {
+		std::optional<SplitTunnelPlan> plan_v;
+		if (plan_json) {
+			plan_v = parseJson<SplitTunnelPlan>(plan_json);
+		}
+		(*f)(std::move(plan_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_split_tunnel_adapter(void* user_data, const char* plan_json) {
+	auto* f = static_cast<SplitTunnelAdapter*>(user_data);
+	try {
+		std::optional<SplitTunnelPlan> plan_v;
+		if (plan_json) {
+			plan_v = parseJson<SplitTunnelPlan>(plan_json);
+		}
+		(*f)(std::move(plan_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_stripe_create_checkout_session(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<StripeCreateCheckoutSessionCallback*>(user_data);
 	try {
@@ -44166,6 +45145,65 @@ inline void Api::walletValidateAddress(const std::optional<WalletValidateAddress
 	auto* callback_fn = callback ? new WalletValidateAddressCallback(std::move(callback)) : nullptr;
 	urnet_api_wallet_validate_address(handle(), wallet_validate_address_c, callback_fn ? &detail::oneshot_wallet_validate_address : nullptr, callback_fn);
 }
+inline Sub AppSplitViewController::addListener(AppSplitListener listener) const {
+	std::shared_ptr<AppSplitListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<AppSplitListener>(std::move(listener));
+	}
+	Sub r(urnet_app_split_view_controller_add_listener(handle(), listener_fn ? &detail::retained_app_split : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void AppSplitViewController::blockActionOverridesChanged(const std::optional<BlockActionOverrideList>& overrides) const {
+	std::string overrides_json;
+	const char* overrides_c = nullptr;
+	if (overrides) {
+		overrides_json = nlohmann::json(*overrides).dump();
+		overrides_c = overrides_json.c_str();
+	}
+	urnet_app_split_view_controller_block_action_overrides_changed(handle(), overrides_c);
+}
+inline void AppSplitViewController::close() const {
+	urnet_app_split_view_controller_close(handle());
+}
+inline std::optional<AppSplitSnapshot> AppSplitViewController::getSnapshot() const {
+	char* r_c = urnet_app_split_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<AppSplitSnapshot>(r_s->c_str());
+}
+inline bool AppSplitViewController::setAppMode(const std::string& app_id, const std::string& mode) const {
+	bool r = urnet_app_split_view_controller_set_app_mode(handle(), app_id.c_str(), mode.c_str());
+	return r;
+}
+inline void AppSplitViewController::setCapabilities(const std::optional<SplitTunnelCapabilities>& capabilities) const {
+	std::string capabilities_json;
+	const char* capabilities_c = nullptr;
+	if (capabilities) {
+		capabilities_json = nlohmann::json(*capabilities).dump();
+		capabilities_c = capabilities_json.c_str();
+	}
+	urnet_app_split_view_controller_set_capabilities(handle(), capabilities_c);
+}
+inline void AppSplitViewController::setInstalledApps(const std::optional<SplitInstalledAppList>& apps) const {
+	std::string apps_json;
+	const char* apps_c = nullptr;
+	if (apps) {
+		apps_json = nlohmann::json(*apps).dump();
+		apps_c = apps_json.c_str();
+	}
+	urnet_app_split_view_controller_set_installed_apps(handle(), apps_c);
+}
+inline void AppSplitViewController::start() const {
+	urnet_app_split_view_controller_start(handle());
+}
+inline void AppSplitViewController::stop() const {
+	urnet_app_split_view_controller_stop(handle());
+}
 inline void AsyncLocalState::close() const {
 	urnet_async_local_state_close(handle());
 }
@@ -45831,6 +46869,10 @@ inline AdvancedSettingsViewController DeviceLocal::openAdvancedSettingsViewContr
 	AdvancedSettingsViewController r(urnet_device_local_open_advanced_settings_view_controller(handle()));
 	return r;
 }
+inline AppSplitViewController DeviceLocal::openAppSplitViewController() const {
+	AppSplitViewController r(urnet_device_local_open_app_split_view_controller(handle()));
+	return r;
+}
 inline BlockActionViewController DeviceLocal::openBlockActionViewController() const {
 	BlockActionViewController r(urnet_device_local_open_block_action_view_controller(handle()));
 	return r;
@@ -45929,6 +46971,14 @@ inline ProxyViewController DeviceLocal::openProxyViewController() const {
 }
 inline ReferralCodeViewController DeviceLocal::openReferralCodeViewController() const {
 	ReferralCodeViewController r(urnet_device_local_open_referral_code_view_controller(handle()));
+	return r;
+}
+inline SplitRulesViewController DeviceLocal::openSplitRulesViewController() const {
+	SplitRulesViewController r(urnet_device_local_open_split_rules_view_controller(handle()));
+	return r;
+}
+inline SplitTunnelEnforcement DeviceLocal::openSplitTunnelEnforcement() const {
+	SplitTunnelEnforcement r(urnet_device_local_open_split_tunnel_enforcement(handle()));
 	return r;
 }
 inline SubscriptionBalanceViewController DeviceLocal::openSubscriptionBalanceViewController() const {
@@ -46671,6 +47721,10 @@ inline AdvancedSettingsViewController DeviceRemote::openAdvancedSettingsViewCont
 	AdvancedSettingsViewController r(urnet_device_remote_open_advanced_settings_view_controller(handle()));
 	return r;
 }
+inline AppSplitViewController DeviceRemote::openAppSplitViewController() const {
+	AppSplitViewController r(urnet_device_remote_open_app_split_view_controller(handle()));
+	return r;
+}
 inline BlockActionViewController DeviceRemote::openBlockActionViewController() const {
 	BlockActionViewController r(urnet_device_remote_open_block_action_view_controller(handle()));
 	return r;
@@ -46769,6 +47823,14 @@ inline ProxyViewController DeviceRemote::openProxyViewController() const {
 }
 inline ReferralCodeViewController DeviceRemote::openReferralCodeViewController() const {
 	ReferralCodeViewController r(urnet_device_remote_open_referral_code_view_controller(handle()));
+	return r;
+}
+inline SplitRulesViewController DeviceRemote::openSplitRulesViewController() const {
+	SplitRulesViewController r(urnet_device_remote_open_split_rules_view_controller(handle()));
+	return r;
+}
+inline SplitTunnelEnforcement DeviceRemote::openSplitTunnelEnforcement() const {
+	SplitTunnelEnforcement r(urnet_device_remote_open_split_tunnel_enforcement(handle()));
 	return r;
 }
 inline SubscriptionBalanceViewController DeviceRemote::openSubscriptionBalanceViewController() const {
@@ -47809,6 +48871,28 @@ inline void LocalState::logout() const {
 	}
 	if (!ok) {
 		throw Error("urnet: urnet_local_state_logout failed");
+	}
+}
+inline void LocalState::migrateSplitTunnelRules(const std::optional<SplitTunnelCapabilities>& capabilities, const std::optional<StringList>& legacy_bypass_app_ids) const {
+	std::string capabilities_json;
+	const char* capabilities_c = nullptr;
+	if (capabilities) {
+		capabilities_json = nlohmann::json(*capabilities).dump();
+		capabilities_c = capabilities_json.c_str();
+	}
+	std::string legacy_bypass_app_ids_json;
+	const char* legacy_bypass_app_ids_c = nullptr;
+	if (legacy_bypass_app_ids) {
+		legacy_bypass_app_ids_json = nlohmann::json(*legacy_bypass_app_ids).dump();
+		legacy_bypass_app_ids_c = legacy_bypass_app_ids_json.c_str();
+	}
+	char* err_c = nullptr;
+	bool ok = urnet_local_state_migrate_split_tunnel_rules(handle(), capabilities_c, legacy_bypass_app_ids_c, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_local_state_migrate_split_tunnel_rules failed");
 	}
 }
 inline std::optional<ByJwt> LocalState::parseByJwt() const {
@@ -50427,6 +51511,194 @@ inline int64_t Socket::write(const uint8_t* data, int32_t data_len) const {
 	}
 	return r;
 }
+inline Sub SplitRulesViewController::addListener(SplitRulesListener listener) const {
+	std::shared_ptr<SplitRulesListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SplitRulesListener>(std::move(listener));
+	}
+	Sub r(urnet_split_rules_view_controller_add_listener(handle(), listener_fn ? &detail::retained_split_rules : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline std::string SplitRulesViewController::applyPreset(const std::string& preset_id) const {
+	char* r_c = urnet_split_rules_view_controller_apply_preset(handle(), preset_id.c_str());
+	return detail::takeString(r_c);
+}
+inline void SplitRulesViewController::blockActionOverridesChanged(const std::optional<BlockActionOverrideList>& overrides) const {
+	std::string overrides_json;
+	const char* overrides_c = nullptr;
+	if (overrides) {
+		overrides_json = nlohmann::json(*overrides).dump();
+		overrides_c = overrides_json.c_str();
+	}
+	urnet_split_rules_view_controller_block_action_overrides_changed(handle(), overrides_c);
+}
+inline std::optional<SplitHostCheck> SplitRulesViewController::checkHost(const std::string& host) const {
+	char* r_c = urnet_split_rules_view_controller_check_host(handle(), host.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SplitHostCheck>(r_s->c_str());
+}
+inline void SplitRulesViewController::close() const {
+	urnet_split_rules_view_controller_close(handle());
+}
+inline std::string SplitRulesViewController::createHostRule(const std::optional<StringList>& hosts, const std::string& mode) const {
+	std::string hosts_json;
+	const char* hosts_c = nullptr;
+	if (hosts) {
+		hosts_json = nlohmann::json(*hosts).dump();
+		hosts_c = hosts_json.c_str();
+	}
+	char* r_c = urnet_split_rules_view_controller_create_host_rule(handle(), hosts_c, mode.c_str());
+	return detail::takeString(r_c);
+}
+inline std::optional<SplitEditorChoices> SplitRulesViewController::editorChoicesFor(const std::optional<BlockAction>& action) const {
+	std::string action_json;
+	const char* action_c = nullptr;
+	if (action) {
+		action_json = nlohmann::json(*action).dump();
+		action_c = action_json.c_str();
+	}
+	char* r_c = urnet_split_rules_view_controller_editor_choices_for(handle(), action_c);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SplitEditorChoices>(r_s->c_str());
+}
+inline std::optional<SplitRulesSnapshot> SplitRulesViewController::getSnapshot() const {
+	char* r_c = urnet_split_rules_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SplitRulesSnapshot>(r_s->c_str());
+}
+inline std::optional<SplitQuickActions> SplitRulesViewController::quickActionsFor(const std::optional<BlockAction>& action) const {
+	std::string action_json;
+	const char* action_c = nullptr;
+	if (action) {
+		action_json = nlohmann::json(*action).dump();
+		action_c = action_json.c_str();
+	}
+	char* r_c = urnet_split_rules_view_controller_quick_actions_for(handle(), action_c);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SplitQuickActions>(r_s->c_str());
+}
+inline void SplitRulesViewController::removeRule(const std::string& rule_id) const {
+	urnet_split_rules_view_controller_remove_rule(handle(), rule_id.c_str());
+}
+inline std::string SplitRulesViewController::routeLocally(const std::optional<BlockAction>& action) const {
+	std::string action_json;
+	const char* action_c = nullptr;
+	if (action) {
+		action_json = nlohmann::json(*action).dump();
+		action_c = action_json.c_str();
+	}
+	char* r_c = urnet_split_rules_view_controller_route_locally(handle(), action_c);
+	return detail::takeString(r_c);
+}
+inline std::string SplitRulesViewController::runQuickAction(const std::optional<BlockAction>& action, const std::string& kind) const {
+	std::string action_json;
+	const char* action_c = nullptr;
+	if (action) {
+		action_json = nlohmann::json(*action).dump();
+		action_c = action_json.c_str();
+	}
+	char* r_c = urnet_split_rules_view_controller_run_quick_action(handle(), action_c, kind.c_str());
+	return detail::takeString(r_c);
+}
+inline void SplitRulesViewController::setCapabilities(const std::optional<SplitTunnelCapabilities>& capabilities) const {
+	std::string capabilities_json;
+	const char* capabilities_c = nullptr;
+	if (capabilities) {
+		capabilities_json = nlohmann::json(*capabilities).dump();
+		capabilities_c = capabilities_json.c_str();
+	}
+	urnet_split_rules_view_controller_set_capabilities(handle(), capabilities_c);
+}
+inline void SplitRulesViewController::start() const {
+	urnet_split_rules_view_controller_start(handle());
+}
+inline void SplitRulesViewController::stop() const {
+	urnet_split_rules_view_controller_stop(handle());
+}
+inline bool SplitRulesViewController::updateHostRule(const std::string& rule_id, const std::optional<StringList>& hosts, const std::string& mode) const {
+	std::string hosts_json;
+	const char* hosts_c = nullptr;
+	if (hosts) {
+		hosts_json = nlohmann::json(*hosts).dump();
+		hosts_c = hosts_json.c_str();
+	}
+	bool r = urnet_split_rules_view_controller_update_host_rule(handle(), rule_id.c_str(), hosts_c, mode.c_str());
+	return r;
+}
+inline std::optional<SplitHostValidation> SplitRulesViewController::validateHost(const std::string& raw, const std::optional<StringList>& existing) const {
+	std::string existing_json;
+	const char* existing_c = nullptr;
+	if (existing) {
+		existing_json = nlohmann::json(*existing).dump();
+		existing_c = existing_json.c_str();
+	}
+	char* r_c = urnet_split_rules_view_controller_validate_host(handle(), raw.c_str(), existing_c);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SplitHostValidation>(r_s->c_str());
+}
+inline void SplitTunnelEnforcement::blockActionOverridesChanged(const std::optional<BlockActionOverrideList>& overrides) const {
+	std::string overrides_json;
+	const char* overrides_c = nullptr;
+	if (overrides) {
+		overrides_json = nlohmann::json(*overrides).dump();
+		overrides_c = overrides_json.c_str();
+	}
+	urnet_split_tunnel_enforcement_block_action_overrides_changed(handle(), overrides_c);
+}
+inline void SplitTunnelEnforcement::close() const {
+	urnet_split_tunnel_enforcement_close(handle());
+}
+inline std::optional<SplitTunnelPlan> SplitTunnelEnforcement::getPlan() const {
+	char* r_c = urnet_split_tunnel_enforcement_get_plan(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SplitTunnelPlan>(r_s->c_str());
+}
+inline void SplitTunnelEnforcement::setAdapter(SplitTunnelAdapter adapter) const {
+	std::shared_ptr<SplitTunnelAdapter> adapter_fn;
+	if (adapter) {
+		adapter_fn = std::make_shared<SplitTunnelAdapter>(std::move(adapter));
+	}
+	if (adapter_fn) {
+		retain(adapter_fn);
+	}
+	urnet_split_tunnel_enforcement_set_adapter(handle(), adapter_fn ? &detail::retained_split_tunnel_adapter : nullptr, adapter_fn.get());
+}
+inline void SplitTunnelEnforcement::setCapabilities(const std::optional<SplitTunnelCapabilities>& capabilities) const {
+	std::string capabilities_json;
+	const char* capabilities_c = nullptr;
+	if (capabilities) {
+		capabilities_json = nlohmann::json(*capabilities).dump();
+		capabilities_c = capabilities_json.c_str();
+	}
+	urnet_split_tunnel_enforcement_set_capabilities(handle(), capabilities_c);
+}
+inline void SplitTunnelEnforcement::start() const {
+	urnet_split_tunnel_enforcement_start(handle());
+}
+inline void SplitTunnelEnforcement::stop() const {
+	urnet_split_tunnel_enforcement_stop(handle());
+}
 inline Sub SubscriptionBalanceViewController::addPurchaseConfirmationListener(PurchaseConfirmationListener listener) const {
 	std::shared_ptr<PurchaseConfirmationListener> listener_fn;
 	if (listener) {
@@ -52938,6 +54210,56 @@ inline SnFleetDevice newSnFleetDeviceForRemote(const Api& api, const DeviceRemot
 	}
 	return r;
 }
+inline std::optional<BlockActionOverride> newSplitAppRule(const std::string& app_id, const std::string& app_id_kind, const std::string& mode) {
+	char* r_c = urnet_new_split_app_rule(app_id.c_str(), app_id_kind.c_str(), mode.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<BlockActionOverride>(r_s->c_str());
+}
+inline std::optional<BlockActionOverride> newSplitHostRule(const std::optional<StringList>& hosts, const std::string& mode) {
+	std::string hosts_json;
+	const char* hosts_c = nullptr;
+	if (hosts) {
+		hosts_json = nlohmann::json(*hosts).dump();
+		hosts_c = hosts_json.c_str();
+	}
+	char* r_c = urnet_new_split_host_rule(hosts_c, mode.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<BlockActionOverride>(r_s->c_str());
+}
+inline std::optional<SplitTunnelCapabilities> newSplitTunnelCapabilities(const std::string& platform, int64_t os_major_version) {
+	char* r_c = urnet_new_split_tunnel_capabilities(platform.c_str(), os_major_version);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SplitTunnelCapabilities>(r_s->c_str());
+}
+inline std::optional<SplitTunnelPlan> newSplitTunnelPlan(const std::optional<BlockActionOverrideList>& overrides, const std::optional<SplitTunnelCapabilities>& capabilities) {
+	std::string overrides_json;
+	const char* overrides_c = nullptr;
+	if (overrides) {
+		overrides_json = nlohmann::json(*overrides).dump();
+		overrides_c = overrides_json.c_str();
+	}
+	std::string capabilities_json;
+	const char* capabilities_c = nullptr;
+	if (capabilities) {
+		capabilities_json = nlohmann::json(*capabilities).dump();
+		capabilities_c = capabilities_json.c_str();
+	}
+	char* r_c = urnet_new_split_tunnel_plan(overrides_c, capabilities_c);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SplitTunnelPlan>(r_s->c_str());
+}
 inline SubscriptionBalanceViewController newSubscriptionBalanceViewController(const Api& api) {
 	SubscriptionBalanceViewController r(urnet_new_subscription_balance_view_controller(api.handle()));
 	return r;
@@ -53828,6 +55150,104 @@ inline std::optional<SolanaWalletFailure> solanaWalletFailureFor(const std::stri
 	}
 	return detail::parseJson<SolanaWalletFailure>(r_s->c_str());
 }
+inline bool splitAppIdMatches(const std::string& app_id_kind, const std::string& rule_app_id, const std::string& observed_app_id) {
+	bool r = urnet_split_app_id_matches(app_id_kind.c_str(), rule_app_id.c_str(), observed_app_id.c_str());
+	return r;
+}
+inline std::optional<SplitHostCheck> splitHostDecision(const std::optional<BlockActionOverrideList>& overrides, const std::string& host) {
+	std::string overrides_json;
+	const char* overrides_c = nullptr;
+	if (overrides) {
+		overrides_json = nlohmann::json(*overrides).dump();
+		overrides_c = overrides_json.c_str();
+	}
+	char* r_c = urnet_split_host_decision(overrides_c, host.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SplitHostCheck>(r_s->c_str());
+}
+inline bool splitHostResolvesNatively(const std::optional<BlockActionOverrideList>& overrides, const std::string& name) {
+	std::string overrides_json;
+	const char* overrides_c = nullptr;
+	if (overrides) {
+		overrides_json = nlohmann::json(*overrides).dump();
+		overrides_c = overrides_json.c_str();
+	}
+	bool r = urnet_split_host_resolves_natively(overrides_c, name.c_str());
+	return r;
+}
+inline std::optional<SplitPresetList> splitPresets() {
+	char* r_c = urnet_split_presets();
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SplitPresetList>(r_s->c_str());
+}
+inline std::string splitRuleKindOf(const std::optional<BlockActionOverride>& override) {
+	std::string override_json;
+	const char* override_c = nullptr;
+	if (override) {
+		override_json = nlohmann::json(*override).dump();
+		override_c = override_json.c_str();
+	}
+	char* r_c = urnet_split_rule_kind_of(override_c);
+	return detail::takeString(r_c);
+}
+inline std::string splitRuleModeOf(const std::optional<BlockActionOverride>& override) {
+	std::string override_json;
+	const char* override_c = nullptr;
+	if (override) {
+		override_json = nlohmann::json(*override).dump();
+		override_c = override_json.c_str();
+	}
+	char* r_c = urnet_split_rule_mode_of(override_c);
+	return detail::takeString(r_c);
+}
+inline std::string splitRuleOriginPreset(const std::string& preset_id) {
+	char* r_c = urnet_split_rule_origin_preset(preset_id.c_str());
+	return detail::takeString(r_c);
+}
+inline bool splitTunnelAppHeldByKillSwitch(const std::optional<SplitTunnelPlan>& plan, const std::string& app_id, bool kill_switch, bool tunnel_connected) {
+	std::string plan_json;
+	const char* plan_c = nullptr;
+	if (plan) {
+		plan_json = nlohmann::json(*plan).dump();
+		plan_c = plan_json.c_str();
+	}
+	bool r = urnet_split_tunnel_app_held_by_kill_switch(plan_c, app_id.c_str(), kill_switch, tunnel_connected);
+	return r;
+}
+inline bool splitTunnelAppOutside(const std::optional<SplitTunnelPlan>& plan, const std::string& app_id) {
+	std::string plan_json;
+	const char* plan_c = nullptr;
+	if (plan) {
+		plan_json = nlohmann::json(*plan).dump();
+		plan_c = plan_json.c_str();
+	}
+	bool r = urnet_split_tunnel_app_outside(plan_c, app_id.c_str());
+	return r;
+}
+inline bool splitTunnelAppResolvesNatively(const std::optional<SplitTunnelPlan>& plan, const std::string& app_id) {
+	std::string plan_json;
+	const char* plan_c = nullptr;
+	if (plan) {
+		plan_json = nlohmann::json(*plan).dump();
+		plan_c = plan_json.c_str();
+	}
+	bool r = urnet_split_tunnel_app_resolves_natively(plan_c, app_id.c_str());
+	return r;
+}
+inline std::optional<StringList> splitTunnelDefaultBypassApps(const std::string& app_id_kind) {
+	char* r_c = urnet_split_tunnel_default_bypass_apps(app_id_kind.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<StringList>(r_s->c_str());
+}
 inline std::string storePaywallFor(bool billing_unavailable, bool product_unavailable, const std::string& billing_country) {
 	char* r_c = urnet_store_paywall_for(billing_unavailable, product_unavailable, billing_country.c_str());
 	return detail::takeString(r_c);
@@ -54024,6 +55444,20 @@ inline std::optional<EmojiTagValidation> validateEmojiTag(const std::string& tag
 		return std::nullopt;
 	}
 	return detail::parseJson<EmojiTagValidation>(r_s->c_str());
+}
+inline std::optional<SplitHostValidation> validateSplitRuleHost(const std::string& raw, const std::optional<StringList>& existing) {
+	std::string existing_json;
+	const char* existing_c = nullptr;
+	if (existing) {
+		existing_json = nlohmann::json(*existing).dump();
+		existing_c = existing_json.c_str();
+	}
+	char* r_c = urnet_validate_split_rule_host(raw.c_str(), existing_c);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SplitHostValidation>(r_s->c_str());
 }
 inline bool validateSs58(const std::string& address) {
 	bool r = urnet_validate_ss58(address.c_str());

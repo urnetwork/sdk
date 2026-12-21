@@ -7,8 +7,12 @@
 // says, with the kill switch on too. A route override alone changes only the
 // route and never un-blocks a safety drop (connect blockActionApply), so the
 // offer's rule also carries an explicit allow for exactly its host values. The
-// kill switch keeps blocking everything else, and a route-local rule made any
-// other way keeps its behavior: it changes the route and un-blocks nothing.
+// kill switch keeps blocking everything else.
+//
+// Since 2026-12-21 every host bypass behaves as this rule does (owner: "Kill
+// switch ON: excluded apps and hosts GO OUT"): the canonical bypass
+// (split_tunnel_rule.go) carries the allow, and a plain local route stored
+// without one gets it where the rules go to connect (connectBlockActionOverrides).
 package sdk
 
 import (

@@ -33,6 +33,8 @@ typedef void (*urnet_allow_foreground_change_cb)(void* user_data, bool allow_for
 void urnet_invoke_allow_foreground_change(urnet_allow_foreground_change_cb cb, void* user_data, bool allow_foreground);
 typedef void (*urnet_allow_product_updates_cb)(void* user_data, bool p0);
 void urnet_invoke_allow_product_updates(urnet_allow_product_updates_cb cb, void* user_data, bool p0);
+typedef void (*urnet_app_split_cb)(void* user_data, const char* snapshot_json);
+void urnet_invoke_app_split(urnet_app_split_cb cb, void* user_data, const char* snapshot_json);
 typedef void (*urnet_appearance_change_cb)(void* user_data, const char* appearance);
 void urnet_invoke_appearance_change(urnet_appearance_change_cb cb, void* user_data, const char* appearance);
 typedef void (*urnet_auth_code_create_cb)(void* user_data, const char* result_json, const char* err_param);
@@ -525,6 +527,10 @@ typedef void (*urnet_sn_wallet_disconnect_recheck_cb)(void* user_data, const cha
 void urnet_invoke_sn_wallet_disconnect_recheck(urnet_sn_wallet_disconnect_recheck_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_solana_payment_intent_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_solana_payment_intent(urnet_solana_payment_intent_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_split_rules_cb)(void* user_data, const char* snapshot_json);
+void urnet_invoke_split_rules(urnet_split_rules_cb cb, void* user_data, const char* snapshot_json);
+typedef void (*urnet_split_tunnel_adapter_cb)(void* user_data, const char* plan_json);
+void urnet_invoke_split_tunnel_adapter(urnet_split_tunnel_adapter_cb cb, void* user_data, const char* plan_json);
 typedef void (*urnet_stripe_create_checkout_session_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_stripe_create_checkout_session(urnet_stripe_create_checkout_session_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_stripe_create_customer_portal_cb)(void* user_data, const char* result_json, const char* err_param);
