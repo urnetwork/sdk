@@ -34,9 +34,14 @@ package sdk
 // (/memory/classes/heap/stacks:bytes), against the bytes the device's ledgers
 // charged in the same interval (DeviceLocal.MemoryUsed().TotalByteCount: the
 // dns target, the transfer root, the dial ledger and the carriers). The
-// message pools' free lists are a process resource with their own bound
-// (SetMessagePoolMemoryTargets), so their growth is left out; a packet an
-// owner still holds is not on a free list and counts.
+// process's pools' free lists are a process resource with their own bounds,
+// so their growth is left out: the message buffers' (SetMessagePoolMemoryTargets),
+// the send items', the decoded Packs' and quic-go's (connect
+// GetPoolRetainedStats), at the heap slots the device's memory reads them at.
+// A burst grows them to as many of its sends as were in flight at once, which
+// the scheduler decides, not the flows: on a loaded machine the send items'
+// list alone grew by up to 100 KB more than on an idle one. An object an owner
+// still holds is not on a free list and counts.
 //
 // With MEMORY_BOUND_IOS_FLOW_PATH_PROFILE_DIR set, every allocation is
 // sampled and a heap profile of each measured point is written there, to name
@@ -112,10 +117,10 @@ func readMemoryBoundIosFlowPathSample(device *DeviceLocal) memoryBoundIosFlowPat
 		liveHeapByteCount: int64(samples[0].Value.Uint64()),
 		stackByteCount:    int64(samples[1].Value.Uint64()),
 		goroutineCount:    runtime.NumGoroutine(),
-		// the pools' free buffers are the sample's own (poolFreeByteCount)
+		// the pools' free lists are the sample's own (poolFreeByteCount)
 		ledgerByteCount:   usage.TotalByteCount - usage.poolRetainedByteCount(),
 		natByteCount:      usage.NatUsedByteCount,
-		poolFreeByteCount: int64(connect.GetMessagePoolAggregateStats().RetainedByteCount),
+		poolFreeByteCount: usage.poolRetainedByteCount(),
 		ledgers: fmt.Sprintf("dns=%d root=%d client=%d send=%d nat=%d dial=%d carriers=%d",
 			usage.DnsByteCount, usage.TransferRootUsedByteCount, usage.ClientTransferUsedByteCount,
 			usage.ClientSendByteCount, usage.NatUsedByteCount, usage.DialLedgerUsedByteCount,
@@ -814,7 +819,13 @@ func memoryBoundIosFlowPathWaitForWindow(t *testing.T, device *DeviceLocal, list
 // flows' ledger then counts 5,077,472-5,142,160 bytes of its 524,288, and the
 // device's flow opener neither admits nor drops a new flow. (The strict
 // charging refused the races the share could not fund: the first round took
-// 93 of its 100 packets and the second none.)
+// 93 of its 100 packets and the second none.) Those numbers took only the
+// message pools' free lists out; on a loaded machine, six runs at once, the
+// first round then failed 10 of 24 runs at 265-421 KB past the ledgers,
+// since the send items' free list grows with how many of the round's sends
+// are in flight at once. With every pool's free list out (the file comment),
+// 12 of 12 runs pass under the same load: the first round retains 79 KB less
+// to 141 KB more than the ledgers count, the second 213-446 KB less.
 //
 // The in-process providers run no end-to-end session, so post-quantum
 // encryption is off, as the synthetic soak runs; the sessions' memory has its
