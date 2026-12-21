@@ -287,12 +287,7 @@ func TestDeviceLocalProviderMoveSwapsToTheTargetMakeBeforeBreak(t *testing.T) {
 	// close before this test reads the request
 	oldOpenAtArrival := make(chan bool, 16)
 	checkOldOpen := func() {
-		select {
-		case <-oldGroup.Done():
-			oldOpenAtArrival <- false
-		default:
-			oldOpenAtArrival <- true
-		}
+		oldOpenAtArrival <- testProviderMoveGroupRunning(oldGroup)
 	}
 	edgeAtTarget.beforeUpgrade.Store(&checkOldOpen)
 
