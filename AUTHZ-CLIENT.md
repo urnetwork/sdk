@@ -141,10 +141,10 @@ the SDK has not decided on.
 
 ## The server route pin
 
-The SDK's route tests compare the SDK with the server at one pinned commit,
-never with a server checkout beside it. A server merge alone does not change
-their verdict. The pin moves only in an SDK commit (owner decision,
-2026-12-21).
+The SDK's route tests and its agent key wire tests compare the SDK with the
+server at one pinned commit, never with a server checkout beside it. A server
+merge alone does not change their verdict. The pin moves only in an SDK commit
+(owner decision, 2026-12-21).
 
 - `testdata/server-route-pin.txt` is the pin. It holds the server commit, then
   every route that the server's `api/route_authz.go` classifies at that commit
@@ -160,6 +160,20 @@ their verdict. The pin moves only in an SDK commit (owner decision,
 - `TestSdkApiUrlsMatchServerRoutes` requires every URL the SDK calls (every
   `fmt.Sprintf("%s/...", apiUrl)` in its sources) to be a route of the pinned
   server, of any method, or a planned one.
+- The agent key wire tests, `TestAgentKeyWireMatchesTheServer`
+  (`api_agent_key_test.go`) and `TestAgentKeyCallWireMatchesTheServer`
+  (`api_agent_key_calls_test.go`), hold the agent key calls' request and
+  answer types, the answers their tests serve, the usage query and the calls'
+  routes to the server's sources at the pinned commit:
+  `model/agent_key_model.go`, `model/agent_usage_model.go`,
+  `model/account_api_key_model.go`, `controller/account_api_key_controller.go`,
+  `api/handlers/agent_handlers.go` and `api/api.go`. They read each with
+  `git -C ../server show <commit>:<path>`, as the tool reads
+  `api/route_authz.go`: never from the working tree, and never fetching, so
+  the state of the server checkout beside the SDK does not change their
+  verdict. When `../server` is missing or does not hold the commit they fail;
+  they never skip (owner decision, 2026-12-21). A field, route or query key
+  the server gains, drops or renames fails them when the pin moves to it.
 
 To move the pin, run these from the SDK repo. The server repository must be
 at `../server` and hold the commit: the tool reads it with `git show`, never
@@ -169,14 +183,15 @@ server repository.
 ```sh
 go run ./tools/serverroutepin check origin/main   # what changed since the pin
 go run ./tools/serverroutepin update <server commit on main>
-go test -run '^(TestApiAdminRoutesMatchTheServer|TestSdkApiUrlsMatchServerRoutes)$' .
+go test -run '^(TestApiAdminRoutesMatchTheServer|TestSdkApiUrlsMatchServerRoutes|TestAgentKeyWireMatchesTheServer|TestAgentKeyCallWireMatchesTheServer)$' .
 ```
 
 Decide the credential of each administration route the check lists, in
 `apiAdminRouteAccess` and its row in the table above, in the same commit as
-the pin. To review a pin change, run `go run ./tools/serverroutepin verify`:
-it renders the pin again from its own commit and exits 1 if the two differ by
-a byte.
+the pin. Bring the agent key wire to the server's there too, where the wire
+tests fail at the new commit. To review a pin change, run
+`go run ./tools/serverroutepin verify`: it renders the pin again from its own
+commit and exits 1 if the two differ by a byte.
 
 `check` reports drift. Its exit codes are those of the server's
 `local/source-graph/nightly-lock-check.sh`:
@@ -199,7 +214,8 @@ server beside the SDK (`../server`):
   commit: a pin edited by hand, or its commit line moved without `update`. The
   content of a commit never changes, so a server merge cannot change this
   verdict. When the server is missing or lacks the commit, `verify` cannot
-  tell (exit 2) and the suite goes on.
+  tell (exit 2) and the suite goes on; the agent key wire tests then fail in
+  the test run, since they read the server at that commit.
 - `check` (at the server's `HEAD`) prints the report whether or not the server
   is in step. In RUN-ALL and the nightly that server is server main, so every
   SDK suite run says whether server main has moved past the pin. The suite

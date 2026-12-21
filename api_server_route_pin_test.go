@@ -7,16 +7,25 @@ package sdk
 // change their verdict; the pin moves only in an sdk commit, written by go run
 // ./tools/serverroutepin update <server commit>, and go run
 // ./tools/serverroutepin check reports where the server has moved past it
-// (owner 2026-12-21, AUTHZ-CLIENT.md "The server route pin").
+// (owner 2026-12-21, AUTHZ-CLIENT.md "The server route pin"). The sdk's tests
+// that read the server's sources read them at the pin's commit
+// (serverSources).
 
 import (
+	"bytes"
+	"fmt"
 	"os"
+	"os/exec"
 	"regexp"
 	"strings"
 	"testing"
 )
 
 const serverRoutePinPath = "testdata/server-route-pin.txt"
+
+// the server repository the pinned server's sources are read from: the one
+// beside the sdk, tools/serverroutepin's -server default
+const serverRoutePinServerDir = "../server"
 
 // the server's route table at the pinned commit
 type serverRoutePin struct {
@@ -66,6 +75,43 @@ func readServerRoutePin(t *testing.T) *serverRoutePin {
 		t.Fatalf("%s pins only %d routes", serverRoutePinPath, len(pin.routeClasses))
 	}
 	return pin
+}
+
+// A reader of the server's sources at the pin's commit, each by its path from
+// the server repository's root ("api/api.go"). It reads the server repository
+// beside the sdk with git, as tools/serverroutepin reads api/route_authz.go:
+// git show at the commit, never the working tree or the index, and never a
+// fetch (no lazy fetch of a partial clone, no prompt, no optional lock). So
+// neither a server merge nor the state of a server checkout changes what a
+// test reads. A repository that is missing or does not hold the commit fails
+// the test, never skips it (owner 2026-12-21).
+func (self *serverRoutePin) serverSources(t *testing.T) func(path string) []byte {
+	t.Helper()
+	git := func(arguments ...string) ([]byte, error) {
+		command := exec.Command("git", append([]string{"-C", serverRoutePinServerDir}, arguments...)...)
+		command.Env = append(os.Environ(), "GIT_NO_LAZY_FETCH=1", "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
+		var stderr bytes.Buffer
+		command.Stderr = &stderr
+		output, err := command.Output()
+		if err != nil {
+			if message := strings.TrimSpace(stderr.String()); message != "" {
+				return nil, fmt.Errorf("%w: %s", err, message)
+			}
+			return nil, err
+		}
+		return output, nil
+	}
+	if _, err := git("rev-parse", "--verify", "--quiet", self.commit+"^{commit}"); err != nil {
+		t.Fatalf("the test reads the server's sources at the route pin's commit %s, and the server repository %s is missing or does not hold it; this never fetches (git: %v). Put a server repository that holds the commit at %s (AUTHZ-CLIENT.md, \"The server route pin\")", self.commit, serverRoutePinServerDir, err, serverRoutePinServerDir)
+	}
+	return func(path string) []byte {
+		t.Helper()
+		source, err := git("show", self.commit+":"+path)
+		if err != nil {
+			t.Fatalf("read %s at the pinned server commit %.10s: %v", path, self.commit, err)
+		}
+		return source
+	}
 }
 
 // The SDK's admin route table is the pinned server's App admin and Network

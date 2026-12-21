@@ -64,8 +64,9 @@ fi
 # "The localizations LOCALES pin"). The route tests compare the sdk with the
 # server at its pinned commit, the js client is generated from the pinned copy
 # of connect's spec, and the region order table from the pinned LOCALES; none
-# reads the checkout beside the sdk. For each pin, in the repository beside the
-# sdk:
+# reads the checkout beside the sdk (the agent key wire tests read the server
+# repository beside it, but only at the route pin's commit, with git). For each
+# pin, in the repository beside the sdk:
 # - verify fails the suite when the pin is not what its tool writes at the
 #   pin's own commit: a pin edited by hand, or a commit moved without its pin.
 #   A commit's content never changes, so no merge beside the sdk changes this
