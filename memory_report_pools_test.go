@@ -16,7 +16,8 @@ func TestMemoryReportNamesThePools(t *testing.T) {
 		return
 	}
 	var reading atomic.Int64
-	device := scratchDeviceNewIosDevice(t, scratchDeviceNewSpace(t), scratchDeviceKeyMaterial(t), func(settings *DeviceLocalSettings) {
+	// no provider, whose dials move the pools between the test's reads
+	device := poolRetainedTestStillDevice(t, func(settings *DeviceLocalSettings) {
 		// no brake samples it: the test's own look crosses the line
 		settings.memoryBrake = nil
 		settings.testingMemoryBackstopMeasure = func() ByteCount { return ByteCount(reading.Load()) }

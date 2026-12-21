@@ -13,6 +13,24 @@ import (
 	"github.com/urnetwork/connect"
 )
 
+// An iOS packet tunnel device that does nothing on its own while a test
+// reads it: no provider. The provider dials its carriers from the device's
+// start and again after each failure, and each dial reserves in the dial
+// ledger (400 KiB for an H1 dial) and the carriers' budget, counts in the dial
+// ledger, and takes and gives back message pool buffers, so the device's
+// totals and the pools move by up to 1.5 MiB between two reads; under -race,
+// slower, the dials overlapped the reads of one test in four. Nothing else in
+// the device moves its ledgers or the pools until the test asks.
+func poolRetainedTestStillDevice(t *testing.T, configure func(settings *DeviceLocalSettings)) *DeviceLocal {
+	t.Helper()
+	return scratchDeviceNewIosDevice(t, scratchDeviceNewSpace(t), scratchDeviceKeyMaterial(t), func(settings *DeviceLocalSettings) {
+		settings.AllowProvider = false
+		if configure != nil {
+			configure(settings)
+		}
+	})
+}
+
 // Sizes the message pools as the iOS packet tunnel does (SetMemoryLimit at 32
 // MiB: 384 buffers of 2048 bytes and 80 of 12288), and empties them.
 func poolRetainedTestSizePools() {
@@ -55,7 +73,7 @@ func TestDeviceLocalCountsWhatThePoolsHoldFree(t *testing.T) {
 	if scratchDeviceInFreshProcess(t) {
 		return
 	}
-	device := scratchDeviceNewIosDevice(t, scratchDeviceNewSpace(t), scratchDeviceKeyMaterial(t), nil)
+	device := poolRetainedTestStillDevice(t, nil)
 	if device.memoryBrake == nil || device.memoryBrake.chargedByteCount == nil {
 		t.Fatal("the device has no memory brake reading its ledgers")
 	}
@@ -128,7 +146,8 @@ func TestDeviceLocalEmptiesThePoolsWhenTheBackstopTripsWithNoNewWork(t *testing.
 	var reading atomic.Int64
 	sampled := make(chan struct{})
 	done := make(chan struct{})
-	device := scratchDeviceNewIosDevice(t, scratchDeviceNewSpace(t), scratchDeviceKeyMaterial(t), func(settings *DeviceLocalSettings) {
+	// no provider dials to read the backstop: only the brake reads it
+	device := poolRetainedTestStillDevice(t, func(settings *DeviceLocalSettings) {
 		settings.testingMemoryBackstopMeasure = func() ByteCount { return ByteCount(reading.Load()) }
 		settings.testingProcessMemory = process.read
 		settings.testingMemoryBrakeSampled = func(sample memoryBrakeSample, rootTotalByteCount ByteCount) {
