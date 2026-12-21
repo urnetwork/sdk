@@ -293,6 +293,27 @@ func TestTakeMemorySamplesJsonHandlesNilDevice(t *testing.T) {
 	}
 }
 
+// The batch TakeMemorySamplesJson returns when its batch does not encode is
+// the empty batch at the current schema, the same json the encoder makes of an
+// empty batch. Its schema was a literal, left at 12 when the schema became 13.
+func TestTakeMemorySamplesJsonFallbackIsTheCurrentSchema(t *testing.T) {
+	fallbackJson := mobileMemorySampleEmptyBatchJson()
+	var batch mobileMemorySampleBatch
+	if err := json.Unmarshal([]byte(fallbackJson), &batch); err != nil {
+		t.Fatalf("decode fallback sample batch %q: %v", fallbackJson, err)
+	}
+	if batch.Schema != mobileMemorySampleSchema {
+		t.Fatalf("fallback sample batch schema = %d, want %d", batch.Schema, mobileMemorySampleSchema)
+	}
+	if batch.Samples == nil || len(batch.Samples) != 0 || batch.Dropped != 0 {
+		t.Fatalf("fallback sample batch = %+v, want empty", batch)
+	}
+	var device *DeviceLocal
+	if emptyJson := device.TakeMemorySamplesJson(); fallbackJson != emptyJson {
+		t.Fatalf("fallback sample batch = %s, want the encoded empty batch %s", fallbackJson, emptyJson)
+	}
+}
+
 // The memory classes the reader names, less the released heap, are the whole
 // runtime total of the same read: the memory above the live heap (span slack,
 // metadata, OS stacks, other) has a name in every sample.
