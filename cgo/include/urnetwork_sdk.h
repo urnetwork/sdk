@@ -383,6 +383,19 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_CONNECT_MAIN_ACTION_DISCONNECT "DISCONNECT"
 #define URNET_CONNECT_MAIN_ACTION_RETRY "RETRY"
 #define URNET_CONNECT_MAIN_ACTION_UPGRADE "UPGRADE"
+#define URNET_CONNECT_PILL_ICON_NONE ""
+#define URNET_CONNECT_PILL_ICON_POST_QUANTUM "post_quantum"
+#define URNET_CONNECT_PILL_ICON_QUALITY "quality"
+#define URNET_CONNECT_PILL_ICON_SPEED "speed"
+#define URNET_CONNECT_PILL_ICON_SWAP "swap"
+#define URNET_CONNECT_PILL_KIND_KILL_SWITCH "kill_switch"
+#define URNET_CONNECT_PILL_KIND_MODE "mode"
+#define URNET_CONNECT_PILL_KIND_POST_QUANTUM "post_quantum"
+#define URNET_CONNECT_PILL_KIND_SYSTEM_STOP "system_stop"
+#define URNET_CONNECT_PILL_TOAST_MILLIS 3000
+#define URNET_CONNECT_PILL_TONE_CONTROL "control"
+#define URNET_CONNECT_PILL_TONE_NOTICE "notice"
+#define URNET_CONNECT_PILL_TONE_STATUS "status"
 #define URNET_CONNECT_STATUS_NOTICE_NONE ""
 #define URNET_CONNECT_STATUS_NOTICE_PROCESSING "PROCESSING"
 #define URNET_CONTRACT_STATUS_CLOSED "closed"
@@ -1422,6 +1435,8 @@ typedef void (*urnet_connect_admission_cb)(void* user_data, const char* admissio
 typedef void (*urnet_connect_change_cb)(void* user_data, bool connect_enabled);
 /* ConnectLocationChangeListener */
 typedef void (*urnet_connect_location_change_cb)(void* user_data, const char* location_json);
+/* ConnectPillStackListener */
+typedef void (*urnet_connect_pill_stack_cb)(void* user_data, const char* snapshot_json);
 /* ConnectSnapshotListener */
 typedef void (*urnet_connect_snapshot_cb)(void* user_data, const char* snapshot_json);
 /* ConnectStartGateListener */
@@ -2369,6 +2384,17 @@ int64_t urnet_connect_grid_get_width(uint64_t self);
 int64_t urnet_connect_grid_get_window_current_size(uint64_t self);
 int64_t urnet_connect_grid_get_window_target_size(uint64_t self);
 
+/* ----- ConnectPillStackViewController ----- */
+
+uint64_t urnet_connect_pill_stack_view_controller_add_listener(uint64_t self, urnet_connect_pill_stack_cb listener_connect_pill_stack_changed, void* listener_user_data);
+void urnet_connect_pill_stack_view_controller_close(uint64_t self);
+char* urnet_connect_pill_stack_view_controller_get_snapshot(uint64_t self);
+void urnet_connect_pill_stack_view_controller_set_account_pro(uint64_t self, bool pro);
+void urnet_connect_pill_stack_view_controller_set_platform(uint64_t self, const char* platform);
+void urnet_connect_pill_stack_view_controller_start(uint64_t self);
+void urnet_connect_pill_stack_view_controller_stop(uint64_t self);
+char* urnet_connect_pill_stack_view_controller_toggle_mode(uint64_t self);
+
 /* ----- ConnectStartGate ----- */
 
 uint64_t urnet_connect_start_gate_add_change_listener(uint64_t self, urnet_connect_start_gate_cb listener_connect_start_gate_changed, void* listener_user_data);
@@ -2683,6 +2709,7 @@ char* urnet_device_local_begin_memory_teardown_observation(uint64_t self, char**
 void urnet_device_local_clear_sn_wallet_cache(uint64_t self);
 void urnet_device_local_close_block_action_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_client_session_view_controller(uint64_t self, uint64_t vc);
+void urnet_device_local_close_connect_pill_stack_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_connect_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_contract_details_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_contract_view_controller(uint64_t self, uint64_t vc);
@@ -2743,6 +2770,7 @@ uint64_t urnet_device_local_open_app_split_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_block_action_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_client_contract_details_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_client_session_view_controller(uint64_t self);
+uint64_t urnet_device_local_open_connect_pill_stack_view_controller(uint64_t self, uint64_t connect_view_controller);
 uint64_t urnet_device_local_open_connect_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_contract_details_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_contract_view_controller(uint64_t self);
@@ -2869,6 +2897,7 @@ uint64_t urnet_device_remote_add_sn_wallet_change_listener(uint64_t self, urnet_
 void urnet_device_remote_clear_sn_wallet_cache(uint64_t self);
 void urnet_device_remote_close_block_action_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_client_session_view_controller(uint64_t self, uint64_t vc);
+void urnet_device_remote_close_connect_pill_stack_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_connect_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_contract_details_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_contract_view_controller(uint64_t self, uint64_t vc);
@@ -2910,6 +2939,7 @@ uint64_t urnet_device_remote_open_app_split_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_block_action_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_client_contract_details_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_client_session_view_controller(uint64_t self);
+uint64_t urnet_device_remote_open_connect_pill_stack_view_controller(uint64_t self, uint64_t connect_view_controller);
 uint64_t urnet_device_remote_open_connect_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_contract_details_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_contract_view_controller(uint64_t self);
@@ -3889,6 +3919,9 @@ char* urnet_compute_price_equivalent(double yearly_amount, double monthly_amount
 char* urnet_connect_dot_tone_for(const char* display_state, const char* status_notice);
 char* urnet_connect_link_url(const char* key_json, const char* values_json, const char* target);
 char* urnet_connect_main_control_for(bool failed, bool session_up, bool disconnect_requested, bool out_of_balance, bool confirming_purchase);
+char* urnet_connect_pill_next_window_type(const char* window_type);
+char* urnet_connect_pill_stack_for(const char* state_json);
+char* urnet_connect_pill_toast_key_for(const char* window_type);
 char* urnet_connect_status_notice_for(bool confirming_purchase);
 char* urnet_connection_region_order(const char* codes_json, const char* names_json, const char* language_tag);
 char* urnet_copy_dns_resolver_settings(const char* settings_json);
@@ -4051,6 +4084,7 @@ char* urnet_new_client_info(const char* device_type, const char* app_version);
 char* urnet_new_client_info_with_distribution(const char* device_type, const char* app_version, const char* distribution);
 uint64_t urnet_new_client_limit_notice_tracker(void);
 char* urnet_new_connect_first_event(void);
+char* urnet_new_connect_pill_stack_state(void);
 uint64_t urnet_new_crash_report_store(const char* dir, const char* platform);
 uint64_t urnet_new_crypto_invoice_view_controller(uint64_t api, const char* storage_dir);
 uint64_t urnet_new_device_local(uint64_t network_space, const char* by_jwt, const char* device_description, const char* device_spec, const char* app_version, const char* instance_id, const char* settings_json, char** out_error);
@@ -5203,6 +5237,40 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   Action: string
  *   Enabled: boolean
  *   DisconnectBeside: boolean
+ */
+
+/* ConnectPill (json):
+ *   Kind: string
+ *   Visible: boolean
+ *   LabelKey: string
+ *   TagKey: string
+ *   IconId: string
+ *   TrailingIconId: string
+ *   AccessibilityLabelKey: string
+ *   Tappable: boolean
+ *   Tone: string
+ */
+
+/* ConnectPillList (json):
+ *   = ConnectPill | null[]
+ */
+
+/* ConnectPillStackSnapshot (json):
+ *   Version: number
+ *   Pills: ConnectPillList | null
+ *   ToastKey: string
+ *   ToastId: number
+ *   ToastMillis: number
+ */
+
+/* ConnectPillStackState (json):
+ *   Platform: string
+ *   Pro: boolean
+ *   WindowType: string
+ *   PostQuantumEncryption: boolean
+ *   ConnectionStatus: string
+ *   KillSwitch: boolean
+ *   SystemStopped: boolean
  */
 
 /* ConnectSnapshot (json):

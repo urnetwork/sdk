@@ -133,6 +133,8 @@ typedef void (*urnet_connect_change_cb)(void* user_data, bool connect_enabled);
 void urnet_invoke_connect_change(urnet_connect_change_cb cb, void* user_data, bool connect_enabled);
 typedef void (*urnet_connect_location_change_cb)(void* user_data, const char* location_json);
 void urnet_invoke_connect_location_change(urnet_connect_location_change_cb cb, void* user_data, const char* location_json);
+typedef void (*urnet_connect_pill_stack_cb)(void* user_data, const char* snapshot_json);
+void urnet_invoke_connect_pill_stack(urnet_connect_pill_stack_cb cb, void* user_data, const char* snapshot_json);
 typedef void (*urnet_connect_snapshot_cb)(void* user_data, const char* snapshot_json);
 void urnet_invoke_connect_snapshot(urnet_connect_snapshot_cb cb, void* user_data, const char* snapshot_json);
 typedef void (*urnet_connect_start_gate_cb)(void* user_data);

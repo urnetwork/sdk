@@ -435,6 +435,19 @@ inline constexpr const char* ConnectMainActionConnect = "CONNECT";
 inline constexpr const char* ConnectMainActionDisconnect = "DISCONNECT";
 inline constexpr const char* ConnectMainActionRetry = "RETRY";
 inline constexpr const char* ConnectMainActionUpgrade = "UPGRADE";
+inline constexpr const char* ConnectPillIconNone = "";
+inline constexpr const char* ConnectPillIconPostQuantum = "post_quantum";
+inline constexpr const char* ConnectPillIconQuality = "quality";
+inline constexpr const char* ConnectPillIconSpeed = "speed";
+inline constexpr const char* ConnectPillIconSwap = "swap";
+inline constexpr const char* ConnectPillKindKillSwitch = "kill_switch";
+inline constexpr const char* ConnectPillKindMode = "mode";
+inline constexpr const char* ConnectPillKindPostQuantum = "post_quantum";
+inline constexpr const char* ConnectPillKindSystemStop = "system_stop";
+inline constexpr int64_t ConnectPillToastMillis = 3000;
+inline constexpr const char* ConnectPillToneControl = "control";
+inline constexpr const char* ConnectPillToneNotice = "notice";
+inline constexpr const char* ConnectPillToneStatus = "status";
 inline constexpr const char* ConnectStatusNoticeNone = "";
 inline constexpr const char* ConnectStatusNoticeProcessing = "PROCESSING";
 inline constexpr const char* Connected = "CONNECTED";
@@ -1378,6 +1391,7 @@ class ClientSessionGroupList;
 class ClientSessionSnapshot;
 class ClientSessionViewController;
 class ConnectGrid;
+class ConnectPillStackViewController;
 class ConnectStartGate;
 class ConnectViewController;
 class ContractDetailsViewController;
@@ -1576,6 +1590,9 @@ struct ClientEventsSendResult;
 struct ClientInfo;
 struct ClientLimitStatus;
 struct ConnectMainControl;
+struct ConnectPill;
+struct ConnectPillStackSnapshot;
+struct ConnectPillStackState;
 struct ConnectSnapshot;
 struct ConnectedProviderLocation;
 struct ContractClientRow;
@@ -2040,6 +2057,7 @@ using BoolList = std::vector<bool>;
 using ClientEventList = std::vector<ClientEvent>;
 using ClientEventRejectionList = std::vector<ClientEventRejection>;
 using ConnectLocationList = std::vector<ConnectLocation>;
+using ConnectPillList = std::vector<ConnectPill>;
 using ConnectedProviderLocationList = std::vector<ConnectedProviderLocation>;
 using ContractClientRowList = std::vector<ContractClientRow>;
 using ContractDetailsList = std::vector<ContractDetails>;
@@ -3153,6 +3171,36 @@ struct ConnectMainControl {
 	std::string Action{};
 	bool Enabled{};
 	bool DisconnectBeside{};
+};
+
+struct ConnectPill {
+	std::string Kind{};
+	bool Visible{};
+	std::string LabelKey{};
+	std::string TagKey{};
+	std::string IconId{};
+	std::string TrailingIconId{};
+	std::string AccessibilityLabelKey{};
+	bool Tappable{};
+	std::string Tone{};
+};
+
+struct ConnectPillStackSnapshot {
+	int64_t Version{};
+	std::optional<ConnectPillList> Pills;
+	std::string ToastKey{};
+	int64_t ToastId{};
+	int64_t ToastMillis{};
+};
+
+struct ConnectPillStackState {
+	std::string Platform{};
+	bool Pro{};
+	std::string WindowType{};
+	bool PostQuantumEncryption{};
+	std::string ConnectionStatus{};
+	bool KillSwitch{};
+	bool SystemStopped{};
 };
 
 struct ConnectSnapshot {
@@ -7338,6 +7386,12 @@ inline void to_json(nlohmann::json& j, const ClientLimitStatus& v);
 inline void from_json(const nlohmann::json& j, ClientLimitStatus& v);
 inline void to_json(nlohmann::json& j, const ConnectMainControl& v);
 inline void from_json(const nlohmann::json& j, ConnectMainControl& v);
+inline void to_json(nlohmann::json& j, const ConnectPill& v);
+inline void from_json(const nlohmann::json& j, ConnectPill& v);
+inline void to_json(nlohmann::json& j, const ConnectPillStackSnapshot& v);
+inline void from_json(const nlohmann::json& j, ConnectPillStackSnapshot& v);
+inline void to_json(nlohmann::json& j, const ConnectPillStackState& v);
+inline void from_json(const nlohmann::json& j, ConnectPillStackState& v);
 inline void to_json(nlohmann::json& j, const ConnectSnapshot& v);
 inline void from_json(const nlohmann::json& j, ConnectSnapshot& v);
 inline void to_json(nlohmann::json& j, const ConnectedProviderLocation& v);
@@ -13212,6 +13266,121 @@ inline void from_json(const nlohmann::json& j, ConnectMainControl& v) {
 	}
 	if (auto it = j.find("DisconnectBeside"); it != j.end() && !it->is_null()) {
 		it->get_to(v.DisconnectBeside);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const ConnectPill& v) {
+	j = nlohmann::json::object();
+	j["Kind"] = v.Kind;
+	j["Visible"] = v.Visible;
+	j["LabelKey"] = v.LabelKey;
+	j["TagKey"] = v.TagKey;
+	j["IconId"] = v.IconId;
+	j["TrailingIconId"] = v.TrailingIconId;
+	j["AccessibilityLabelKey"] = v.AccessibilityLabelKey;
+	j["Tappable"] = v.Tappable;
+	j["Tone"] = v.Tone;
+}
+inline void from_json(const nlohmann::json& j, ConnectPill& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Kind"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Kind);
+	}
+	if (auto it = j.find("Visible"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Visible);
+	}
+	if (auto it = j.find("LabelKey"); it != j.end() && !it->is_null()) {
+		it->get_to(v.LabelKey);
+	}
+	if (auto it = j.find("TagKey"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TagKey);
+	}
+	if (auto it = j.find("IconId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.IconId);
+	}
+	if (auto it = j.find("TrailingIconId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TrailingIconId);
+	}
+	if (auto it = j.find("AccessibilityLabelKey"); it != j.end() && !it->is_null()) {
+		it->get_to(v.AccessibilityLabelKey);
+	}
+	if (auto it = j.find("Tappable"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Tappable);
+	}
+	if (auto it = j.find("Tone"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Tone);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const ConnectPillStackSnapshot& v) {
+	j = nlohmann::json::object();
+	j["Version"] = v.Version;
+	if (v.Pills) {
+		j["Pills"] = *v.Pills;
+	}
+	j["ToastKey"] = v.ToastKey;
+	j["ToastId"] = v.ToastId;
+	j["ToastMillis"] = v.ToastMillis;
+}
+inline void from_json(const nlohmann::json& j, ConnectPillStackSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Version);
+	}
+	if (auto it = j.find("Pills"); it != j.end() && !it->is_null()) {
+		ConnectPillList tmp{};
+		it->get_to(tmp);
+		v.Pills = std::move(tmp);
+	}
+	if (auto it = j.find("ToastKey"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ToastKey);
+	}
+	if (auto it = j.find("ToastId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ToastId);
+	}
+	if (auto it = j.find("ToastMillis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ToastMillis);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const ConnectPillStackState& v) {
+	j = nlohmann::json::object();
+	j["Platform"] = v.Platform;
+	j["Pro"] = v.Pro;
+	j["WindowType"] = v.WindowType;
+	j["PostQuantumEncryption"] = v.PostQuantumEncryption;
+	j["ConnectionStatus"] = v.ConnectionStatus;
+	j["KillSwitch"] = v.KillSwitch;
+	j["SystemStopped"] = v.SystemStopped;
+}
+inline void from_json(const nlohmann::json& j, ConnectPillStackState& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Platform"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Platform);
+	}
+	if (auto it = j.find("Pro"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Pro);
+	}
+	if (auto it = j.find("WindowType"); it != j.end() && !it->is_null()) {
+		it->get_to(v.WindowType);
+	}
+	if (auto it = j.find("PostQuantumEncryption"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumEncryption);
+	}
+	if (auto it = j.find("ConnectionStatus"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ConnectionStatus);
+	}
+	if (auto it = j.find("KillSwitch"); it != j.end() && !it->is_null()) {
+		it->get_to(v.KillSwitch);
+	}
+	if (auto it = j.find("SystemStopped"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SystemStopped);
 	}
 }
 
@@ -31015,6 +31184,7 @@ using CommitCallback = std::function<void(bool success)>;
 using ConnectAdmissionCallback = std::function<void(std::string admission)>;
 using ConnectChangeListener = std::function<void(bool connect_enabled)>;
 using ConnectLocationChangeListener = std::function<void(std::optional<ConnectLocation> location)>;
+using ConnectPillStackListener = std::function<void(std::optional<ConnectPillStackSnapshot> snapshot)>;
 using ConnectSnapshotListener = std::function<void(std::optional<ConnectSnapshot> snapshot)>;
 using ConnectStartGateListener = std::function<void()>;
 using ConnectedProviderLocationChangeListener = std::function<void()>;
@@ -32032,6 +32202,20 @@ public:
 	int64_t getWindowTargetSize() const;
 };
 
+class ConnectPillStackViewController final : public detail::Handle {
+public:
+	ConnectPillStackViewController() = default;
+	explicit ConnectPillStackViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(ConnectPillStackListener listener) const;
+	void close() const;
+	std::optional<ConnectPillStackSnapshot> getSnapshot() const;
+	void setAccountPro(bool pro) const;
+	void setPlatform(const std::string& platform) const;
+	void start() const;
+	void stop() const;
+	std::string toggleMode() const;
+};
+
 class ConnectStartGate final : public detail::Handle {
 public:
 	ConnectStartGate() = default;
@@ -32183,6 +32367,7 @@ public:
 	void clearSnWalletCache() const;
 	void closeBlockActionViewController(const BlockActionViewController& vc) const;
 	void closeClientSessionViewController(const ClientSessionViewController& vc) const;
+	void closeConnectPillStackViewController(const ConnectPillStackViewController& vc) const;
 	void closeConnectViewController(const ConnectViewController& vc) const;
 	void closeContractDetailsViewController(const ContractDetailsViewController& vc) const;
 	void closeContractViewController(const ContractViewController& vc) const;
@@ -32243,6 +32428,7 @@ public:
 	BlockActionViewController openBlockActionViewController() const;
 	ContractDetailsViewController openClientContractDetailsViewController() const;
 	ClientSessionViewController openClientSessionViewController() const;
+	ConnectPillStackViewController openConnectPillStackViewController(const ConnectViewController& connect_view_controller) const;
 	ConnectViewController openConnectViewController() const;
 	ContractDetailsViewController openContractDetailsViewController() const;
 	ContractViewController openContractViewController() const;
@@ -32395,6 +32581,7 @@ public:
 	void clearSnWalletCache() const;
 	void closeBlockActionViewController(const BlockActionViewController& vc) const;
 	void closeClientSessionViewController(const ClientSessionViewController& vc) const;
+	void closeConnectPillStackViewController(const ConnectPillStackViewController& vc) const;
 	void closeConnectViewController(const ConnectViewController& vc) const;
 	void closeContractDetailsViewController(const ContractDetailsViewController& vc) const;
 	void closeContractViewController(const ContractViewController& vc) const;
@@ -32436,6 +32623,7 @@ public:
 	BlockActionViewController openBlockActionViewController() const;
 	ContractDetailsViewController openClientContractDetailsViewController() const;
 	ClientSessionViewController openClientSessionViewController() const;
+	ConnectPillStackViewController openConnectPillStackViewController(const ConnectViewController& connect_view_controller) const;
 	ConnectViewController openConnectViewController() const;
 	ContractDetailsViewController openContractDetailsViewController() const;
 	ContractViewController openContractViewController() const;
@@ -35285,6 +35473,34 @@ inline void oneshot_connect_location_change(void* user_data, const char* locatio
 			location_v = parseJson<ConnectLocation>(location_json);
 		}
 		(*f)(std::move(location_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_connect_pill_stack(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<ConnectPillStackListener*>(user_data);
+	try {
+		std::optional<ConnectPillStackSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<ConnectPillStackSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_connect_pill_stack(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<ConnectPillStackListener*>(user_data);
+	try {
+		std::optional<ConnectPillStackSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<ConnectPillStackSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -46008,6 +46224,44 @@ inline int64_t ConnectGrid::getWindowTargetSize() const {
 	int64_t r = urnet_connect_grid_get_window_target_size(handle());
 	return r;
 }
+inline Sub ConnectPillStackViewController::addListener(ConnectPillStackListener listener) const {
+	std::shared_ptr<ConnectPillStackListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<ConnectPillStackListener>(std::move(listener));
+	}
+	Sub r(urnet_connect_pill_stack_view_controller_add_listener(handle(), listener_fn ? &detail::retained_connect_pill_stack : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void ConnectPillStackViewController::close() const {
+	urnet_connect_pill_stack_view_controller_close(handle());
+}
+inline std::optional<ConnectPillStackSnapshot> ConnectPillStackViewController::getSnapshot() const {
+	char* r_c = urnet_connect_pill_stack_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ConnectPillStackSnapshot>(r_s->c_str());
+}
+inline void ConnectPillStackViewController::setAccountPro(bool pro) const {
+	urnet_connect_pill_stack_view_controller_set_account_pro(handle(), pro);
+}
+inline void ConnectPillStackViewController::setPlatform(const std::string& platform) const {
+	urnet_connect_pill_stack_view_controller_set_platform(handle(), platform.c_str());
+}
+inline void ConnectPillStackViewController::start() const {
+	urnet_connect_pill_stack_view_controller_start(handle());
+}
+inline void ConnectPillStackViewController::stop() const {
+	urnet_connect_pill_stack_view_controller_stop(handle());
+}
+inline std::string ConnectPillStackViewController::toggleMode() const {
+	char* r_c = urnet_connect_pill_stack_view_controller_toggle_mode(handle());
+	return detail::takeString(r_c);
+}
 inline Sub ConnectStartGate::addChangeListener(ConnectStartGateListener listener) const {
 	std::shared_ptr<ConnectStartGateListener> listener_fn;
 	if (listener) {
@@ -46605,6 +46859,9 @@ inline void DeviceLocal::closeBlockActionViewController(const BlockActionViewCon
 inline void DeviceLocal::closeClientSessionViewController(const ClientSessionViewController& vc) const {
 	urnet_device_local_close_client_session_view_controller(handle(), vc.handle());
 }
+inline void DeviceLocal::closeConnectPillStackViewController(const ConnectPillStackViewController& vc) const {
+	urnet_device_local_close_connect_pill_stack_view_controller(handle(), vc.handle());
+}
 inline void DeviceLocal::closeConnectViewController(const ConnectViewController& vc) const {
 	urnet_device_local_close_connect_view_controller(handle(), vc.handle());
 }
@@ -46895,6 +47152,10 @@ inline ContractDetailsViewController DeviceLocal::openClientContractDetailsViewC
 }
 inline ClientSessionViewController DeviceLocal::openClientSessionViewController() const {
 	ClientSessionViewController r(urnet_device_local_open_client_session_view_controller(handle()));
+	return r;
+}
+inline ConnectPillStackViewController DeviceLocal::openConnectPillStackViewController(const ConnectViewController& connect_view_controller) const {
+	ConnectPillStackViewController r(urnet_device_local_open_connect_pill_stack_view_controller(handle(), connect_view_controller.handle()));
 	return r;
 }
 inline ConnectViewController DeviceLocal::openConnectViewController() const {
@@ -47555,6 +47816,9 @@ inline void DeviceRemote::closeBlockActionViewController(const BlockActionViewCo
 inline void DeviceRemote::closeClientSessionViewController(const ClientSessionViewController& vc) const {
 	urnet_device_remote_close_client_session_view_controller(handle(), vc.handle());
 }
+inline void DeviceRemote::closeConnectPillStackViewController(const ConnectPillStackViewController& vc) const {
+	urnet_device_remote_close_connect_pill_stack_view_controller(handle(), vc.handle());
+}
 inline void DeviceRemote::closeConnectViewController(const ConnectViewController& vc) const {
 	urnet_device_remote_close_connect_view_controller(handle(), vc.handle());
 }
@@ -47747,6 +48011,10 @@ inline ContractDetailsViewController DeviceRemote::openClientContractDetailsView
 }
 inline ClientSessionViewController DeviceRemote::openClientSessionViewController() const {
 	ClientSessionViewController r(urnet_device_remote_open_client_session_view_controller(handle()));
+	return r;
+}
+inline ConnectPillStackViewController DeviceRemote::openConnectPillStackViewController(const ConnectViewController& connect_view_controller) const {
+	ConnectPillStackViewController r(urnet_device_remote_open_connect_pill_stack_view_controller(handle(), connect_view_controller.handle()));
 	return r;
 }
 inline ConnectViewController DeviceRemote::openConnectViewController() const {
@@ -52647,6 +52915,28 @@ inline std::optional<ConnectMainControl> connectMainControlFor(bool failed, bool
 	}
 	return detail::parseJson<ConnectMainControl>(r_s->c_str());
 }
+inline std::string connectPillNextWindowType(const std::string& window_type) {
+	char* r_c = urnet_connect_pill_next_window_type(window_type.c_str());
+	return detail::takeString(r_c);
+}
+inline std::optional<ConnectPillList> connectPillStackFor(const std::optional<ConnectPillStackState>& state) {
+	std::string state_json;
+	const char* state_c = nullptr;
+	if (state) {
+		state_json = nlohmann::json(*state).dump();
+		state_c = state_json.c_str();
+	}
+	char* r_c = urnet_connect_pill_stack_for(state_c);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ConnectPillList>(r_s->c_str());
+}
+inline std::string connectPillToastKeyFor(const std::string& window_type) {
+	char* r_c = urnet_connect_pill_toast_key_for(window_type.c_str());
+	return detail::takeString(r_c);
+}
 inline std::string connectStatusNoticeFor(bool confirming_purchase) {
 	char* r_c = urnet_connect_status_notice_for(confirming_purchase);
 	return detail::takeString(r_c);
@@ -53809,6 +54099,14 @@ inline std::optional<ClientEvent> newConnectFirstEvent() {
 		return std::nullopt;
 	}
 	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
+inline std::optional<ConnectPillStackState> newConnectPillStackState() {
+	char* r_c = urnet_new_connect_pill_stack_state();
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ConnectPillStackState>(r_s->c_str());
 }
 inline CrashReportStore newCrashReportStore(const std::string& dir, const std::string& platform) {
 	CrashReportStore r(urnet_new_crash_report_store(dir.c_str(), platform.c_str()));

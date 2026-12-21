@@ -1014,6 +1014,20 @@ func (self *cAdapterConnectLocationChangeListener) ConnectLocationChanged(locati
 	}
 }
 
+type cAdapterConnectPillStackListener struct {
+	cbConnectPillStackChanged C.urnet_connect_pill_stack_cb
+	userData                  unsafe.Pointer
+}
+
+func (self *cAdapterConnectPillStackListener) ConnectPillStackChanged(snapshot *sdk.ConnectPillStackSnapshot) {
+	defer cgoGuard("urnet_connect_pill_stack_cb")
+	snapshot_ := cJson(snapshot, "urnet_connect_pill_stack_cb")
+	C.urnet_invoke_connect_pill_stack(self.cbConnectPillStackChanged, self.userData, snapshot_)
+	if snapshot_ != nil {
+		cStringFree(snapshot_)
+	}
+}
+
 type cAdapterConnectSnapshotListener struct {
 	cbConnectSnapshotChanged C.urnet_connect_snapshot_cb
 	userData                 unsafe.Pointer
@@ -11426,6 +11440,127 @@ func urnet_connect_main_control_for(failed C.bool, sessionUp C.bool, disconnectR
 	return cJson(r0, "urnet_connect_main_control_for")
 }
 
+//export urnet_connect_pill_next_window_type
+func urnet_connect_pill_next_window_type(windowType *C.char) *C.char {
+	defer cgoGuard("urnet_connect_pill_next_window_type")
+	r0 := sdk.ConnectPillNextWindowType(goString(windowType))
+	return cString(string(r0))
+}
+
+//export urnet_connect_pill_stack_for
+func urnet_connect_pill_stack_for(state *C.char) *C.char {
+	defer cgoGuard("urnet_connect_pill_stack_for")
+	var state_ *sdk.ConnectPillStackState
+	if state != nil {
+		state_ = &sdk.ConnectPillStackState{}
+		if !goJson(state, state_, "urnet_connect_pill_stack_for") {
+			return nil
+		}
+	}
+	r0 := sdk.ConnectPillStackFor(state_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_connect_pill_stack_for")
+}
+
+//export urnet_connect_pill_stack_view_controller_add_listener
+func urnet_connect_pill_stack_view_controller_add_listener(self C.uint64_t, listener_connect_pill_stack_changed C.urnet_connect_pill_stack_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_connect_pill_stack_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.ConnectPillStackViewController](uint64(self), "urnet_connect_pill_stack_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.ConnectPillStackListener
+	if listener_connect_pill_stack_changed != nil {
+		listener_ = &cAdapterConnectPillStackListener{cbConnectPillStackChanged: listener_connect_pill_stack_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_connect_pill_stack_view_controller_close
+func urnet_connect_pill_stack_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_connect_pill_stack_view_controller_close")
+	self_, ok := resolveHandle[*sdk.ConnectPillStackViewController](uint64(self), "urnet_connect_pill_stack_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_connect_pill_stack_view_controller_get_snapshot
+func urnet_connect_pill_stack_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_connect_pill_stack_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.ConnectPillStackViewController](uint64(self), "urnet_connect_pill_stack_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_connect_pill_stack_view_controller_get_snapshot")
+}
+
+//export urnet_connect_pill_stack_view_controller_set_account_pro
+func urnet_connect_pill_stack_view_controller_set_account_pro(self C.uint64_t, pro C.bool) {
+	defer cgoGuard("urnet_connect_pill_stack_view_controller_set_account_pro")
+	self_, ok := resolveHandle[*sdk.ConnectPillStackViewController](uint64(self), "urnet_connect_pill_stack_view_controller_set_account_pro")
+	if !ok {
+		return
+	}
+	self_.SetAccountPro(bool(pro))
+}
+
+//export urnet_connect_pill_stack_view_controller_set_platform
+func urnet_connect_pill_stack_view_controller_set_platform(self C.uint64_t, platform *C.char) {
+	defer cgoGuard("urnet_connect_pill_stack_view_controller_set_platform")
+	self_, ok := resolveHandle[*sdk.ConnectPillStackViewController](uint64(self), "urnet_connect_pill_stack_view_controller_set_platform")
+	if !ok {
+		return
+	}
+	self_.SetPlatform(goString(platform))
+}
+
+//export urnet_connect_pill_stack_view_controller_start
+func urnet_connect_pill_stack_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_connect_pill_stack_view_controller_start")
+	self_, ok := resolveHandle[*sdk.ConnectPillStackViewController](uint64(self), "urnet_connect_pill_stack_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_connect_pill_stack_view_controller_stop
+func urnet_connect_pill_stack_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_connect_pill_stack_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.ConnectPillStackViewController](uint64(self), "urnet_connect_pill_stack_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_connect_pill_stack_view_controller_toggle_mode
+func urnet_connect_pill_stack_view_controller_toggle_mode(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_connect_pill_stack_view_controller_toggle_mode")
+	self_, ok := resolveHandle[*sdk.ConnectPillStackViewController](uint64(self), "urnet_connect_pill_stack_view_controller_toggle_mode")
+	if !ok {
+		return nil
+	}
+	r0 := self_.ToggleMode()
+	return cString(string(r0))
+}
+
+//export urnet_connect_pill_toast_key_for
+func urnet_connect_pill_toast_key_for(windowType *C.char) *C.char {
+	defer cgoGuard("urnet_connect_pill_toast_key_for")
+	r0 := sdk.ConnectPillToastKeyFor(goString(windowType))
+	return cString(string(r0))
+}
+
 //export urnet_connect_start_gate_add_change_listener
 func urnet_connect_start_gate_add_change_listener(self C.uint64_t, listener_connect_start_gate_changed C.urnet_connect_start_gate_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_connect_start_gate_add_change_listener")
@@ -15673,6 +15808,24 @@ func urnet_device_local_close_client_session_view_controller(self C.uint64_t, vc
 	self_.CloseClientSessionViewController(vc_)
 }
 
+//export urnet_device_local_close_connect_pill_stack_view_controller
+func urnet_device_local_close_connect_pill_stack_view_controller(self C.uint64_t, vc C.uint64_t) {
+	defer cgoGuard("urnet_device_local_close_connect_pill_stack_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_close_connect_pill_stack_view_controller")
+	if !ok {
+		return
+	}
+	var vc_ *sdk.ConnectPillStackViewController
+	if vc != 0 {
+		var ok bool
+		vc_, ok = resolveHandle[*sdk.ConnectPillStackViewController](uint64(vc), "urnet_device_local_close_connect_pill_stack_view_controller")
+		if !ok {
+			return
+		}
+	}
+	self_.CloseConnectPillStackViewController(vc_)
+}
+
 //export urnet_device_local_close_connect_view_controller
 func urnet_device_local_close_connect_view_controller(self C.uint64_t, vc C.uint64_t) {
 	defer cgoGuard("urnet_device_local_close_connect_view_controller")
@@ -16521,6 +16674,28 @@ func urnet_device_local_open_client_session_view_controller(self C.uint64_t) C.u
 		return 0
 	}
 	r0 := self_.OpenClientSessionViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_device_local_open_connect_pill_stack_view_controller
+func urnet_device_local_open_connect_pill_stack_view_controller(self C.uint64_t, connectViewController C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_device_local_open_connect_pill_stack_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_open_connect_pill_stack_view_controller")
+	if !ok {
+		return 0
+	}
+	var connectViewController_ *sdk.ConnectViewController
+	if connectViewController != 0 {
+		var ok bool
+		connectViewController_, ok = resolveHandle[*sdk.ConnectViewController](uint64(connectViewController), "urnet_device_local_open_connect_pill_stack_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenConnectPillStackViewController(connectViewController_)
 	if r0 == nil {
 		return 0
 	}
@@ -18074,6 +18249,24 @@ func urnet_device_remote_close_client_session_view_controller(self C.uint64_t, v
 	self_.CloseClientSessionViewController(vc_)
 }
 
+//export urnet_device_remote_close_connect_pill_stack_view_controller
+func urnet_device_remote_close_connect_pill_stack_view_controller(self C.uint64_t, vc C.uint64_t) {
+	defer cgoGuard("urnet_device_remote_close_connect_pill_stack_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceRemote](uint64(self), "urnet_device_remote_close_connect_pill_stack_view_controller")
+	if !ok {
+		return
+	}
+	var vc_ *sdk.ConnectPillStackViewController
+	if vc != 0 {
+		var ok bool
+		vc_, ok = resolveHandle[*sdk.ConnectPillStackViewController](uint64(vc), "urnet_device_remote_close_connect_pill_stack_view_controller")
+		if !ok {
+			return
+		}
+	}
+	self_.CloseConnectPillStackViewController(vc_)
+}
+
 //export urnet_device_remote_close_connect_view_controller
 func urnet_device_remote_close_connect_view_controller(self C.uint64_t, vc C.uint64_t) {
 	defer cgoGuard("urnet_device_remote_close_connect_view_controller")
@@ -18689,6 +18882,28 @@ func urnet_device_remote_open_client_session_view_controller(self C.uint64_t) C.
 		return 0
 	}
 	r0 := self_.OpenClientSessionViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_device_remote_open_connect_pill_stack_view_controller
+func urnet_device_remote_open_connect_pill_stack_view_controller(self C.uint64_t, connectViewController C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_device_remote_open_connect_pill_stack_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceRemote](uint64(self), "urnet_device_remote_open_connect_pill_stack_view_controller")
+	if !ok {
+		return 0
+	}
+	var connectViewController_ *sdk.ConnectViewController
+	if connectViewController != 0 {
+		var ok bool
+		connectViewController_, ok = resolveHandle[*sdk.ConnectViewController](uint64(connectViewController), "urnet_device_remote_open_connect_pill_stack_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenConnectPillStackViewController(connectViewController_)
 	if r0 == nil {
 		return 0
 	}
@@ -25252,6 +25467,16 @@ func urnet_new_connect_first_event() *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_new_connect_first_event")
+}
+
+//export urnet_new_connect_pill_stack_state
+func urnet_new_connect_pill_stack_state() *C.char {
+	defer cgoGuard("urnet_new_connect_pill_stack_state")
+	r0 := sdk.NewConnectPillStackState()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_new_connect_pill_stack_state")
 }
 
 //export urnet_new_crash_report_store

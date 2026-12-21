@@ -297,6 +297,7 @@ func main() {
 	js.Global().Set("URnetworkApiErrorRetryAfterMillisFor", js.FuncOf(jsApiErrorRetryAfterMillisFor))
 	registerSnExports()
 	registerBittensorWalletExports()
+	registerConnectPillStackExports()
 
 	select {
 	case <-ctx.Done():

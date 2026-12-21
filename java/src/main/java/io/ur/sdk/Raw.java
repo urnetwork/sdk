@@ -67,6 +67,7 @@ public interface Raw extends Library {
   interface urnet_connect_admission_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_connect_change_cb extends Callback { void invoke(Pointer a0, byte a1); }
   interface urnet_connect_location_change_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_connect_pill_stack_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_connect_snapshot_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_connect_start_gate_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_connected_provider_location_change_cb extends Callback { void invoke(Pointer a0); }
@@ -751,6 +752,14 @@ public interface Raw extends Library {
   long urnet_connect_grid_get_width(long a0);
   long urnet_connect_grid_get_window_current_size(long a0);
   long urnet_connect_grid_get_window_target_size(long a0);
+  long urnet_connect_pill_stack_view_controller_add_listener(long a0, urnet_connect_pill_stack_cb a1, Pointer a2);
+  void urnet_connect_pill_stack_view_controller_close(long a0);
+  Pointer urnet_connect_pill_stack_view_controller_get_snapshot(long a0);
+  void urnet_connect_pill_stack_view_controller_set_account_pro(long a0, byte a1);
+  void urnet_connect_pill_stack_view_controller_set_platform(long a0, String a1);
+  void urnet_connect_pill_stack_view_controller_start(long a0);
+  void urnet_connect_pill_stack_view_controller_stop(long a0);
+  Pointer urnet_connect_pill_stack_view_controller_toggle_mode(long a0);
   long urnet_connect_start_gate_add_change_listener(long a0, urnet_connect_start_gate_cb a1, Pointer a2);
   Pointer urnet_connect_start_gate_admit_connect(long a0, String a1, urnet_connect_admission_cb a2, Pointer a3);
   void urnet_connect_start_gate_cancel_start_wait(long a0);
@@ -1039,6 +1048,7 @@ public interface Raw extends Library {
   void urnet_device_local_clear_sn_wallet_cache(long a0);
   void urnet_device_local_close_block_action_view_controller(long a0, long a1);
   void urnet_device_local_close_client_session_view_controller(long a0, long a1);
+  void urnet_device_local_close_connect_pill_stack_view_controller(long a0, long a1);
   void urnet_device_local_close_connect_view_controller(long a0, long a1);
   void urnet_device_local_close_contract_details_view_controller(long a0, long a1);
   void urnet_device_local_close_contract_view_controller(long a0, long a1);
@@ -1099,6 +1109,7 @@ public interface Raw extends Library {
   long urnet_device_local_open_block_action_view_controller(long a0);
   long urnet_device_local_open_client_contract_details_view_controller(long a0);
   long urnet_device_local_open_client_session_view_controller(long a0);
+  long urnet_device_local_open_connect_pill_stack_view_controller(long a0, long a1);
   long urnet_device_local_open_connect_view_controller(long a0);
   long urnet_device_local_open_contract_details_view_controller(long a0);
   long urnet_device_local_open_contract_view_controller(long a0);
@@ -1213,6 +1224,7 @@ public interface Raw extends Library {
   void urnet_device_remote_clear_sn_wallet_cache(long a0);
   void urnet_device_remote_close_block_action_view_controller(long a0, long a1);
   void urnet_device_remote_close_client_session_view_controller(long a0, long a1);
+  void urnet_device_remote_close_connect_pill_stack_view_controller(long a0, long a1);
   void urnet_device_remote_close_connect_view_controller(long a0, long a1);
   void urnet_device_remote_close_contract_details_view_controller(long a0, long a1);
   void urnet_device_remote_close_contract_view_controller(long a0, long a1);
@@ -1254,6 +1266,7 @@ public interface Raw extends Library {
   long urnet_device_remote_open_block_action_view_controller(long a0);
   long urnet_device_remote_open_client_contract_details_view_controller(long a0);
   long urnet_device_remote_open_client_session_view_controller(long a0);
+  long urnet_device_remote_open_connect_pill_stack_view_controller(long a0, long a1);
   long urnet_device_remote_open_connect_view_controller(long a0);
   long urnet_device_remote_open_contract_details_view_controller(long a0);
   long urnet_device_remote_open_contract_view_controller(long a0);
@@ -2051,6 +2064,9 @@ public interface Raw extends Library {
   Pointer urnet_connect_dot_tone_for(String a0, String a1);
   Pointer urnet_connect_link_url(String a0, String a1, String a2);
   Pointer urnet_connect_main_control_for(byte a0, byte a1, byte a2, byte a3, byte a4);
+  Pointer urnet_connect_pill_next_window_type(String a0);
+  Pointer urnet_connect_pill_stack_for(String a0);
+  Pointer urnet_connect_pill_toast_key_for(String a0);
   Pointer urnet_connect_status_notice_for(byte a0);
   Pointer urnet_connection_region_order(String a0, String a1, String a2);
   Pointer urnet_copy_dns_resolver_settings(String a0);
@@ -2213,6 +2229,7 @@ public interface Raw extends Library {
   Pointer urnet_new_client_info_with_distribution(String a0, String a1, String a2);
   long urnet_new_client_limit_notice_tracker();
   Pointer urnet_new_connect_first_event();
+  Pointer urnet_new_connect_pill_stack_state();
   long urnet_new_crash_report_store(String a0, String a1);
   long urnet_new_crypto_invoice_view_controller(long a0, String a1);
   long urnet_new_device_local(long a0, String a1, String a2, String a3, String a4, String a5, String a6, PointerByReference a7);
