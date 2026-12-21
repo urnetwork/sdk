@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // What a process's logs keep, on disk and in memory, as lives and log lines

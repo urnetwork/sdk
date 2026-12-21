@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // device_rpc_provider_state_test.go -- a browser-state remote reads the

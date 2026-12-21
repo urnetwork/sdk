@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 // Paired reset must retire the admin credential at the same boundary as the
 // primary API token. Public requests and real session actions prove the effect.
 package sdk

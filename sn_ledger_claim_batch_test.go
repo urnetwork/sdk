@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // Claims of every pool of a coldkey (sn CAPTURETHEFLAG.md §10): two or more

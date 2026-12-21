@@ -7,9 +7,7 @@
 package sdk
 
 import (
-	"bytes"
 	"context"
-	"encoding/gob"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -862,19 +860,4 @@ func TestDeviceRemoteHttpStatusCrossesTheRpcWire(t *testing.T) {
 	if err := current.toError(); err == nil || errors.As(err, &status) || err.Error() != revoked.Error() {
 		t.Fatalf("an older device process's answer arrived as %#v", err)
 	}
-}
-
-// Encodes one type and decodes it as another, as two rpc peers of different
-// versions do.
-func gobRoundTripAs[T any](t *testing.T, value any) T {
-	t.Helper()
-	var buf bytes.Buffer
-	if err := gob.NewEncoder(&buf).Encode(value); err != nil {
-		t.Fatal(err)
-	}
-	var out T
-	if err := gob.NewDecoder(&buf).Decode(&out); err != nil {
-		t.Fatal(err)
-	}
-	return out
 }

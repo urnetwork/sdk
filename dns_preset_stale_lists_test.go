@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // A selection's lists in a copy an older release wrote, its record or an

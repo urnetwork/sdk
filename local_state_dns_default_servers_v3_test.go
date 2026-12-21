@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // DefaultServersVersion 3: DNS.SB joined the default server lists after

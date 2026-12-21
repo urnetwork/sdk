@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 // A listener of a DeviceRemote reads the value again as it is told, and each
 // read asks the device process again, so a read that tells a change which is
 // none starts the next one: about a thousand requests a second between the ios

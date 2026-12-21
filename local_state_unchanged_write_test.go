@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // The apps mirror the device's settings into their own local state on every

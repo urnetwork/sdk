@@ -3,6 +3,7 @@ package sdk
 import (
 	"bytes"
 	"context"
+	"encoding/gob"
 	"fmt"
 	"io"
 	"net"
@@ -3472,4 +3473,19 @@ func TestDeviceLocalRpcServedPanicRecovered(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("ping handler did not run")
 	}
+}
+
+// Encodes one type and decodes it as another, as two rpc peers of different
+// versions do.
+func gobRoundTripAs[T any](t *testing.T, value any) T {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := gob.NewEncoder(&buf).Encode(value); err != nil {
+		t.Fatal(err)
+	}
+	var out T
+	if err := gob.NewDecoder(&buf).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	return out
 }

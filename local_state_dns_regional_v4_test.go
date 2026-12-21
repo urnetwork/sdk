@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // DefaultServersVersion 4: connect changed the ir, tr and tm regional

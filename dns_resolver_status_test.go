@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // The dns resolver status (connect ADBLOCK3RD C5, C6, C8, I2, I3, D5): the

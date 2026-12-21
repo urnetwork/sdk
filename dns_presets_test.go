@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // The preset mechanisms (connect ADBLOCK3RD A6, A7, B3, C1, C7, E2), on a

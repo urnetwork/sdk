@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // A provider the user removed is never Fixed IP's backup, on the composed path

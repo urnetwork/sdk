@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 // A value the device reports no change of reaches the screen that shows it,
 // whether the screen opens before the connection or after it
 // (device_remote_unreported.go). Until 2026-12-18 repeated reports of other

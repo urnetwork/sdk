@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // Tests for ConnectViewController.GetLocationMatch and its listener: the

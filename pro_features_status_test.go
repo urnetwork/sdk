@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // pro_features_status_test.go -- the Pro features in use notice

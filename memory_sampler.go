@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"runtime/metrics"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -762,7 +763,14 @@ func (self *DeviceLocal) TakeMemorySamplesJson() string {
 	}
 	encoded, err := memoryJsonString(jsontext.NewEncoder(io.Discard, json.DefaultOptionsV1()), batch)
 	if err != nil {
-		return `{"schema":12,"dropped":0,"samples":[]}`
+		return mobileMemorySampleEmptyBatchJson()
 	}
 	return encoded
+}
+
+// The empty batch at the current schema, which TakeMemorySamplesJson returns
+// when its batch does not encode: a reader that checks the schema still reads
+// it as a batch of this build.
+func mobileMemorySampleEmptyBatchJson() string {
+	return `{"schema":` + strconv.Itoa(mobileMemorySampleSchema) + `,"dropped":0,"samples":[]}`
 }

@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // binding_versions_test.go -- each value the apps keep that holds a list

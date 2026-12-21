@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // An unavailable replica is different from a measured score of zero, including

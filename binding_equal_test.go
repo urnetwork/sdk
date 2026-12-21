@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // binding_equal_test.go -- what a binding's generated equals takes for equal,

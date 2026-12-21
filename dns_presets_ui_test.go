@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // What the dns screens call (connect ADBLOCK3RD A5, C6, C8, F1, F2), on the
