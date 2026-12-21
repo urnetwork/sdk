@@ -288,8 +288,10 @@ func TestDeviceLocalTransferHierarchyDeferredNatAdmissionAndCancel(t *testing.T)
 		if cancelBeforeRelease {
 			device.cancel()
 		} else {
-			// Wake on enough real capacity, not an enlarged nominal child.
-			const constructorBytes = providerMemoryTestNatByteCount + providerMemoryTestProviderByteCount + providerMemoryTestStatsByteCount
+			// Wake on enough real capacity, not an enlarged nominal child: the
+			// claims and the room they leave.
+			constructorBytes := providerMemoryTestNatByteCount + providerMemoryTestProviderByteCount + providerMemoryTestStatsByteCount +
+				providerMemoryTestFixedClaimRoomByteCount
 			memory.client.Release(constructorBytes)
 			held -= constructorBytes
 		}
