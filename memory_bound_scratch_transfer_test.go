@@ -409,9 +409,12 @@ func TestMemoryBoundScratchTransferReceivePackMultiFrame(t *testing.T) {
 }
 
 // The goroutines of the burst and multi frame receive windows, judged as
-// every per-operation test judges them: none.
+// every per-operation test judges them: none. The windows' clock step fires
+// the sequences' deadline timers; while those were time.AfterFunc timers each
+// fire ran in a goroutine of its own, 1-2 in a quarter to a third of the runs
+// on a host at load 23. They now wake the sequence's own loop on their channel
+// (connect 151d1b4e, sequenceDeadlineTimer).
 func TestMemoryBoundScratchTransferReceivePackTimerGoroutines(t *testing.T) {
-	t.Skip("UNBOUNDED on main: the receive windows' clock step fires the sequences' deadline timers (sequenceDeadlineTimer time.AfterFunc), each in a goroutine of its own: 1-2 goroutines in 14 of 40 burst and multi frame runs on the pre-fix pools and 11 of 40 with the pools sized from the budget, on a host at load 23 (none in 20 runs at a lighter load)")
 	for _, frameCount := range []int{1, scratchTransferPackFrameCount} {
 		count := scratchTransferBurstCount
 		if frameCount != 1 {
