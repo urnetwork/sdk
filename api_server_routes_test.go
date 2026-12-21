@@ -1,17 +1,18 @@
 package sdk
 
-// The sdk's api urls are checked against the server's route table, so a route
-// the server removes fails here instead of 404ing in production (UPGRADE.md S6,
-// §4.7). The urls are derived from the sdk sources -- every
-// fmt.Sprintf("%s/...", apiUrl) -- rather than a hand-written list, so a new
-// call is covered the moment it is written.
+// The sdk's api urls are checked against the pinned server's route table
+// (testdata/server-route-pin.txt, api_server_route_pin_test.go), so a route the
+// server removes fails here, once the pin moves past the removal, instead of
+// 404ing in production (UPGRADE.md S6, §4.7); go run ./tools/serverroutepin
+// check lists the removal before then. The urls are derived from the sdk
+// sources -- every fmt.Sprintf("%s/...", apiUrl) -- rather than a hand-written
+// list, so a new call is covered the moment it is written.
 
 import (
-	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"os"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -84,24 +85,28 @@ func sdkApiUrls(t *testing.T, sdkDir string) []*sdkApiUrl {
 	return urls
 }
 
-// serverRoutePatterns parses the server's api.go route table, the
-// router.NewRoute and router.NewStreamingRoute registrations alike. Routes are
-// regular expressions over the path, e.g. "/key/([^/]+)/history".
-func serverRoutePatterns(t *testing.T, routesSource string) map[string]*regexp.Regexp {
+// The server's routes, each "METHOD pattern" as the route pin holds it,
+// compiled and keyed by pattern: a url is routed when a route of any method
+// matches its path. A pattern is a regular expression over the path, e.g.
+// "/key/([^/]+)/history", anchored as the server's router anchors it.
+func serverRoutePatterns(t *testing.T, routes []string) map[string]*regexp.Regexp {
 	t.Helper()
-	routeRe := regexp.MustCompile(`New(?:Streaming)?Route\("(?:GET|POST|PUT|DELETE)",\s*"([^"]+)"`)
-	routes := map[string]*regexp.Regexp{}
-	for _, m := range routeRe.FindAllStringSubmatch(routesSource, -1) {
-		pattern, err := regexp.Compile("^" + m[1] + "$")
-		if err != nil {
-			t.Fatalf("server route %q is not a valid pattern: %s", m[1], err)
+	patterns := map[string]*regexp.Regexp{}
+	for _, route := range routes {
+		_, path, found := strings.Cut(route, " ")
+		if !found {
+			t.Fatalf("server route %q is not \"METHOD pattern\"", route)
 		}
-		routes[m[1]] = pattern
+		pattern, err := regexp.Compile("^" + path + "$")
+		if err != nil {
+			t.Fatalf("server route %q is not a valid pattern: %s", route, err)
+		}
+		patterns[path] = pattern
 	}
-	if len(routes) == 0 {
-		t.Fatal("no routes parsed from server api.go; the route regex is stale")
+	if len(patterns) == 0 {
+		t.Fatal("no server routes")
 	}
-	return routes
+	return patterns
 }
 
 // unroutedSdkApiUrls returns the sdk urls no server route serves, with a
@@ -127,33 +132,14 @@ func unroutedSdkApiUrls(urls []*sdkApiUrl, routes map[string]*regexp.Regexp) []*
 
 // Urls the sdk calls ahead of the server: the spec marks their operations
 // `x-status: planned` (connect api/bringyour.yml) until a later server change
-// routes them. While the server does not route one it is logged, not failed,
-// so the sdk can lead the server by one deploy, as the spec does. Remove an
-// entry, with the spec's marker, once the server routes it.
-var sdkApiUrlsPlannedOnServer = map[string]bool{
-	// the Top 200 claim's routes, which the server gains after the sdk and the
-	// provider that call them
-	"/sn/fleet/authorization":     true,
-	"/sn/fleet/claim":             true,
-	"/sn/fleet/device":            true,
-	"/sn/fleet/device/binding":    true,
-	"/sn/fleet/device/leave":      true,
-	"/sn/fleet/device/signature":  true,
-	"/sn/fleet/hotkey-signatures": true,
-	"/sn/fleet/top-up":            true,
-	// the payout wallet disconnect, the account email change and the
-	// Microsoft sign-in start, on server branches until they deploy
-	"/sn/wallet/disconnect-code": true,
-	"/sn/wallet/disconnect":      true,
-	"/auth/email-change":         true,
-	"/auth/email-change/confirm": true,
-	"/auth/email-change/cancel":  true,
-	"/auth/microsoft/start":      true,
-	// the sign-in methods and Sign in with X, on server branches until they
-	// deploy (2026-12-06)
-	"/auth/sign-in-methods": true,
-	"/auth/x/start":         true,
-}
+// routes them. While the pinned server does not route one it is logged, not
+// failed, so the sdk can lead the server by one deploy, as the spec does.
+// Remove an entry, with the spec's marker, once the pinned server routes it.
+// Empty since 2026-12-21: server main routes all 16 urls it held, and
+// production serves them (owner 2026-12-21). They were the Top 200 claim's
+// routes, the payout wallet disconnect, the account email change, and the
+// Microsoft, X and sign-in methods routes.
+var sdkApiUrlsPlannedOnServer = map[string]bool{}
 
 // splitPlannedSdkApiUrls separates the unrouted urls that are planned on the
 // server from the ones to report.
@@ -170,14 +156,14 @@ func splitPlannedSdkApiUrls(unrouted []*sdkApiUrl, planned map[string]bool) (rep
 
 // A url planned on the server is not reported while the server does not route
 // it, and a route the server dropped still is. Runs on a synthetic route
-// table, so it needs no server checkout.
+// table.
 func TestSdkApiUrlPlannedOnServerIsNotReported(t *testing.T) {
 	urls := []*sdkApiUrl{
 		{path: "/sn/head", position: "synthetic"},
 		{path: "/sn/top", position: "synthetic"},
 		{path: "/solana/payment-intent", position: "synthetic"},
 	}
-	routes := serverRoutePatterns(t, `router.NewRoute("GET", "/sn/head", handlers.SnHead),`)
+	routes := serverRoutePatterns(t, []string{"GET /sn/head"})
 	reported, planned := splitPlannedSdkApiUrls(unroutedSdkApiUrls(urls, routes), map[string]bool{"/sn/top": true})
 	if len(reported) != 1 || reported[0].path != "/solana/payment-intent" {
 		t.Fatalf("reported = %v, want exactly [/solana/payment-intent]", reported)
@@ -226,21 +212,21 @@ func TestSdkApiUrlScanFindsTheApiSurface(t *testing.T) {
 }
 
 // A route the server drops is reported, whichever call uses it. Runs on a
-// synthetic route table, so it needs no server checkout.
+// synthetic route table.
 func TestSdkApiUrlMissingFromServerRoutesIsReported(t *testing.T) {
 	urls := sdkApiUrls(t, ".")
 
-	var routesSource strings.Builder
+	routes := []string{}
 	sample := strings.NewReplacer("%s", "([^/]+)", "%d", "([0-9]+)")
 	for _, url := range urls {
 		if url.path == "/solana/payment-intent" {
 			// the route the server dropped
 			continue
 		}
-		fmt.Fprintf(&routesSource, "router.NewRoute(\"POST\", %q, handler),\n", sample.Replace(url.path))
+		routes = append(routes, "POST "+sample.Replace(url.path))
 	}
 
-	unrouted := unroutedSdkApiUrls(urls, serverRoutePatterns(t, routesSource.String()))
+	unrouted := unroutedSdkApiUrls(urls, serverRoutePatterns(t, routes))
 	if len(unrouted) != 1 || unrouted[0].path != "/solana/payment-intent" {
 		reported := []string{}
 		for _, url := range unrouted {
@@ -250,49 +236,27 @@ func TestSdkApiUrlMissingFromServerRoutesIsReported(t *testing.T) {
 	}
 }
 
-// A route registered with router.NewStreamingRoute, whose body the server
-// reads at the client's pace, serves its url like any other route. Runs on a
-// synthetic route table, so it needs no server checkout.
-func TestSdkApiUrlServedByStreamingRouteIsRouted(t *testing.T) {
-	routes := serverRoutePatterns(t, `router.NewStreamingRoute("POST", "/provider-work/v1/cuts", providerWork.ServeHTTP, providerWorkBody),`)
-	if _, ok := routes["/provider-work/v1/cuts"]; !ok || len(routes) != 1 {
-		t.Fatalf("parsed routes %v, want exactly the streaming route /provider-work/v1/cuts", routes)
-	}
-	urls := []*sdkApiUrl{{path: "/provider-work/v1/cuts", position: "synthetic"}}
-	if unrouted := unroutedSdkApiUrls(urls, routes); len(unrouted) != 0 {
-		t.Fatalf("the streaming route does not serve %s", unrouted[0].path)
-	}
-}
-
-// Reads the sibling server checkout read-only. Without one it skips with a note
-// on stderr, so the skip is never silent.
+// Every url the sdk calls is a route of the pinned server, of any method.
+// Reads the pin, never a server checkout, so a server merge alone does not
+// change the verdict.
 func TestSdkApiUrlsMatchServerRoutes(t *testing.T) {
-	serverApiPath := filepath.Join("..", "server", "api", "api.go")
-	routesSource, err := os.ReadFile(serverApiPath)
-	if err != nil {
-		message := fmt.Sprintf(
-			"server route conformance needs the server repo beside the sdk (%s): %s",
-			serverApiPath, err,
-		)
-		fmt.Fprintf(os.Stderr, "NOTE: %s; skipping (check out ../server to run it)\n", message)
-		t.Skip(message)
-	}
-	routes := serverRoutePatterns(t, string(routesSource))
+	pin := readServerRoutePin(t)
+	routes := serverRoutePatterns(t, slices.Sorted(maps.Keys(pin.routeClasses)))
 
 	reported, planned := splitPlannedSdkApiUrls(unroutedSdkApiUrls(sdkApiUrls(t, "."), routes), sdkApiUrlsPlannedOnServer)
 	for _, url := range planned {
-		t.Logf("SDK calls %s (%s), planned on the server and not routed yet", url.path, url.position)
+		t.Logf("SDK calls %s (%s), planned on the server and not routed by the pinned server %.10s yet", url.path, url.position, pin.commit)
 	}
 	for _, url := range reported {
-		t.Errorf("SDK calls %s (%s) but the server no longer routes it", url.path, url.position)
+		t.Errorf("SDK calls %s (%s) but the pinned server %.10s does not route it", url.path, url.position, pin.commit)
 	}
 
 	// the deprecated guest-upgrade methods must STAY deprecated while the
-	// routes are gone; if the server restores them, this fails to prompt
-	// un-deprecating the SDK methods
+	// routes are gone; if the server restores them, this fails, once the pin
+	// moves to it, to prompt un-deprecating the SDK methods
 	for _, route := range []string{"/auth/upgrade-guest", "/auth/upgrade-guest-existing"} {
 		if _, ok := routes[route]; ok {
-			t.Errorf("server restored %s; un-deprecate the SDK guest-upgrade method", route)
+			t.Errorf("the pinned server %.10s restored %s; un-deprecate the SDK guest-upgrade method", pin.commit, route)
 		}
 	}
 }

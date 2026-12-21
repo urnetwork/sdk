@@ -135,8 +135,69 @@ account host and remotes, and backends.
 `api_network_credential_test.go` pins every row: 133 calls, each with its
 route and credential. `TestApiCredentialCasesCoverEverySdkRoute` fails for
 any SDK route without a row. `TestApiAdminRoutesMatchTheServer` compares the
-SDK's table with `../server/api/route_authz.go`, class by class, and fails on
-a server class that the SDK has not decided on.
+SDK's table with the server's `api/route_authz.go` at the pinned server commit
+(see "The server route pin"), class by class, and fails on a server class that
+the SDK has not decided on.
+
+## The server route pin
+
+The SDK's route tests compare the SDK with the server at one pinned commit,
+never with a server checkout beside it. A server merge alone does not change
+their verdict. The pin moves only in an SDK commit (owner decision,
+2026-12-21).
+
+- `testdata/server-route-pin.txt` is the pin. It holds the server commit, then
+  every route that the server's `api/route_authz.go` classifies at that commit
+  (`routeAccessByRoute`), one route a line with its class. The server's
+  `TestEveryRouteIsClassified` keeps that table equal to the routes the server
+  serves. `tools/serverroutepin` writes the pin; do not edit it by hand.
+- `TestApiAdminRoutesMatchTheServer` is strict against the pin:
+  - every App admin and Network only route of the pinned server is in
+    `apiAdminRouteAccess`, with the same class;
+  - every route there is an admin route of the pinned server, or a planned
+    one (`sdkApiUrlsPlannedOnServer`);
+  - a class the SDK does not know fails.
+- `TestSdkApiUrlsMatchServerRoutes` requires every URL the SDK calls (every
+  `fmt.Sprintf("%s/...", apiUrl)` in its sources) to be a route of the pinned
+  server, of any method, or a planned one.
+
+To move the pin, run these from the SDK repo. The server repository must be
+at `../server` and hold the commit: the tool reads it with `git show`, never
+from its working tree, and never fetches. `-server <dir>` names another
+server repository.
+
+```sh
+go run ./tools/serverroutepin check origin/main   # what changed since the pin
+go run ./tools/serverroutepin update <server commit on main>
+go test -run '^(TestApiAdminRoutesMatchTheServer|TestSdkApiUrlsMatchServerRoutes)$' .
+```
+
+Decide the credential of each administration route the check lists, in
+`apiAdminRouteAccess` and its row in the table above, in the same commit as
+the pin. To review a pin change, run `go run ./tools/serverroutepin verify`:
+it renders the pin again from its own commit and exits 1 if the two differ by
+a byte.
+
+`check` reports drift. Its exit codes are those of the server's
+`local/source-graph/nightly-lock-check.sh`:
+- 0 when the server at the ref (`HEAD` by default) serves the pinned routes
+  with the pinned classes;
+- 1 when it differs;
+- 2 when it cannot tell, for example when the repository lacks the commit.
+
+These are the built tool's codes. Through `go run`, any failure exits 1 and
+go prints the tool's own code (`exit status 2`). A script that needs the codes
+builds the tool first: `go build -o <dir>/serverroutepin ./tools/serverroutepin`.
+
+It lists first the differences the SDK must decide: an administration route
+or class added, removed or changed, a removed route (the SDK may call it),
+and a class the SDK does not know.
+
+`test.sh` runs `check` against the server beside the SDK (`../server`, at its
+`HEAD`) right after the gofmt gate, and prints the report whether or not the
+server is in step. In RUN-ALL and the nightly that server is server main, so
+every SDK suite run says whether server main has moved past the pin. The
+suite never fails on the report, because the route tests read only the pin.
 
 ## What the apps must change
 
@@ -233,9 +294,11 @@ Order of the flip:
 2. Then move the rest.
 
 For each route, change `routeAccessAppAdmin` to `routeAccessNetwork` in
-`route_authz.go` and the class in `apiAdminRouteAccess`. The SDK's behavior
+`route_authz.go`. Then change the class in `apiAdminRouteAccess`, and move the
+server route pin to the server commit with the change. The SDK's behavior
 does not change, because it already sends the network credential for both
-classes. `TestApiAdminRoutesMatchTheServer` keeps the two tables equal.
+classes. `TestApiAdminRoutesMatchTheServer` keeps the SDK's table equal to
+the pinned server's.
 
 After the flip, an old build gets the server's 403 on its account screens.
 Connecting and providing are unaffected.
