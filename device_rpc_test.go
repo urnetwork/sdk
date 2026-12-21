@@ -200,62 +200,11 @@ func TestRpcOptionalMissingMethodKeepsSessionAlive(t *testing.T) {
 	}
 }
 
-// TestRpcOptionalMissingMethodKeepsSessionAlive above serves the connection
-// with a ServeConn loop, which never stops on a missing method. The
-// production forward rpc does not use ServeConn: DeviceLocalRpc.run() drives
-// server.ServeRequest one request at a time so handler panics can be recovered,
-// and that loop decides for itself what to do with a serve error. This test
-// stands up the real DeviceLocal / DeviceLocalRpcManager / DeviceRemote pair
-// over the websocket transport and drives that loop: a call to a method the
-// local device does not implement must be answered as an error and leave the
-// session usable for the next call on the same connection.
+// Exercise the local device's ServeRequest loop over the original websocket.
+// An extra sync here could retire the connection independently of the optional call.
 func TestDeviceRemoteMissingMethodKeepsSessionAlive(t *testing.T) {
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	networkSpace, byJwt, err := testing_newNetworkSpace(t, ctx)
-	if err != nil {
-		panic(err)
-	}
-
-	clientId := connect.NewId()
-	instanceId := NewId()
-
-	deviceLocal, err := newDeviceLocalWithOverrides(
-		networkSpace,
-		byJwt,
-		"",
-		"",
-		"",
-		instanceId,
-		testDeviceLocalSettingsRpc(),
-		clientId,
-	)
-	if err != nil {
-		panic(err)
-	}
-	defer testingCloseAndJoin(t, "deviceLocal", deviceLocal)
-
-	deviceRemote, err := newDeviceRemoteWithOverrides(
-		networkSpace,
-		byJwt,
-		instanceId,
-		defaultDeviceRpcSettings(),
-		clientId,
-		testing_deviceRpcDialerDefault(),
-	)
-	if err != nil {
-		panic(err)
-	}
-	defer testingCloseAndJoin(t, "deviceRemote", deviceRemote)
-	deviceRemote.Sync()
-	if !deviceRemote.waitForSync(10 * time.Second) {
-		t.Fatal("device remote did not complete its initial sync")
-	}
-
-	// hold the service the sync established: the second call must go over this
-	// same connection, not over one a reconnect quietly replaced it with
+	deviceLocal, deviceRemote := testing_newSyncedDeviceLocalRemote(t, t.Context())
+	reconnect := deviceRemote.reconnectMonitor.NotifyChannel()
 	service := deviceRemote.getService()
 	if service == nil {
 		t.Fatal("device remote has no rpc service after sync")
@@ -267,7 +216,7 @@ func TestDeviceRemoteMissingMethodKeepsSessionAlive(t *testing.T) {
 	// checks report without stopping so a regression run also shows the state
 	// the session was left in below.
 	cleanupCalled := false
-	err = rpcCallVoidAllowMissingMethod(
+	err := rpcCallVoidAllowMissingMethod(
 		service,
 		"DeviceLocalRpc.AddFutureOptionalChangeListener",
 		true,
@@ -294,6 +243,14 @@ func TestDeviceRemoteMissingMethodKeepsSessionAlive(t *testing.T) {
 		t.Fatalf("rpc session did not survive a missing optional method: err=%v", err)
 	}
 	connect.AssertEqual(t, tunnelStarted, deviceLocal.GetTunnelStarted())
+	select {
+	case <-reconnect:
+		t.Fatal("the optional call or follow-up requested a new rpc session")
+	default:
+	}
+	if !deviceRemote.GetRemoteConnected() || deviceRemote.getService() != service {
+		t.Fatal("the original rpc service was replaced or disconnected")
+	}
 }
 
 func TestDeviceRemoteSimple(t *testing.T) {
