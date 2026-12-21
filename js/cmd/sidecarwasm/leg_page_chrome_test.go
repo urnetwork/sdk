@@ -195,16 +195,18 @@ func TestPageWorkerReadsTheGroupInChrome(t *testing.T) {
 
 	received := make(chan *testChromeReading, 1)
 	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The offline sandbox can deny sendfile after the first 512 bytes. Expose only Write for file transfers.
+		fileResponse := struct{ http.ResponseWriter }{ResponseWriter: w}
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/":
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Write([]byte(testChromePage))
 		case r.Method == http.MethodGet && r.URL.Path == "/wasm_exec.js":
 			w.Header().Set("Content-Type", "text/javascript")
-			http.ServeFile(w, r, wasmExecPath)
+			http.ServeFile(fileResponse, r, wasmExecPath)
 		case r.Method == http.MethodGet && r.URL.Path == "/sidecarwasm.test.wasm":
 			w.Header().Set("Content-Type", "application/wasm")
-			http.ServeFile(w, r, wasmPath)
+			http.ServeFile(fileResponse, r, wasmPath)
 		case r.Method == http.MethodGet && r.URL.Path == "/config":
 			w.Header().Set("Content-Type", "application/json")
 			w.Write(config)
