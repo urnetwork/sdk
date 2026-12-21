@@ -1792,6 +1792,7 @@ public final class RawImpl implements Raw {
     void urnet_flush_glog();
     Pointer urnet_format_alpha(long a0);
     Pointer urnet_format_alpha_amount(long a0);
+    Pointer urnet_format_epoch_share(long a0, long a1);
     Pointer urnet_format_points(double a0);
     Pointer urnet_format_rank(long a0);
     Pointer urnet_format_share_bps(long a0);
@@ -1819,9 +1820,9 @@ public final class RawImpl implements Raw {
     Pointer urnet_get_filtered_locations_from_result(String a0, String a1);
     byte urnet_get_fips140_enabled();
     Pointer urnet_get_licenses(String a0);
-    Pointer urnet_get_log_dir();
   }
   public interface Part6 extends Library {
+    Pointer urnet_get_log_dir();
     Pointer urnet_get_log_root();
     long urnet_get_log_verbosity();
     Pointer urnet_get_memory_stats();
@@ -3882,6 +3883,7 @@ public final class RawImpl implements Raw {
   public void urnet_flush_glog() { part5.urnet_flush_glog(); }
   public Pointer urnet_format_alpha(long a0) { return part5.urnet_format_alpha(a0); }
   public Pointer urnet_format_alpha_amount(long a0) { return part5.urnet_format_alpha_amount(a0); }
+  public Pointer urnet_format_epoch_share(long a0, long a1) { return part5.urnet_format_epoch_share(a0, a1); }
   public Pointer urnet_format_points(double a0) { return part5.urnet_format_points(a0); }
   public Pointer urnet_format_rank(long a0) { return part5.urnet_format_rank(a0); }
   public Pointer urnet_format_share_bps(long a0) { return part5.urnet_format_share_bps(a0); }
@@ -3909,7 +3911,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_get_filtered_locations_from_result(String a0, String a1) { return part5.urnet_get_filtered_locations_from_result(a0, a1); }
   public byte urnet_get_fips140_enabled() { return part5.urnet_get_fips140_enabled(); }
   public Pointer urnet_get_licenses(String a0) { return part5.urnet_get_licenses(a0); }
-  public Pointer urnet_get_log_dir() { return part5.urnet_get_log_dir(); }
+  public Pointer urnet_get_log_dir() { return part6.urnet_get_log_dir(); }
   public Pointer urnet_get_log_root() { return part6.urnet_get_log_root(); }
   public long urnet_get_log_verbosity() { return part6.urnet_get_log_verbosity(); }
   public Pointer urnet_get_memory_stats() { return part6.urnet_get_memory_stats(); }

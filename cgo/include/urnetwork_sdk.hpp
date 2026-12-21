@@ -2097,6 +2097,7 @@ struct AccountEpoch {
 	int64_t end_millis{};
 	double points{};
 	int64_t share_bps{};
+	int64_t amount_rao{};
 	std::optional<int64_t> rank;
 	int64_t served_byte_count{};
 };
@@ -8115,6 +8116,7 @@ inline void to_json(nlohmann::json& j, const AccountEpoch& v) {
 	j["end_millis"] = v.end_millis;
 	j["points"] = v.points;
 	j["share_bps"] = v.share_bps;
+	j["amount_rao"] = v.amount_rao;
 	if (v.rank) {
 		j["rank"] = *v.rank;
 	}
@@ -8138,6 +8140,9 @@ inline void from_json(const nlohmann::json& j, AccountEpoch& v) {
 	}
 	if (auto it = j.find("share_bps"); it != j.end() && !it->is_null()) {
 		it->get_to(v.share_bps);
+	}
+	if (auto it = j.find("amount_rao"); it != j.end() && !it->is_null()) {
+		it->get_to(v.amount_rao);
 	}
 	if (auto it = j.find("rank"); it != j.end() && !it->is_null()) {
 		int64_t tmp{};
@@ -51941,6 +51946,10 @@ inline std::string formatAlpha(int64_t rao) {
 }
 inline std::string formatAlphaAmount(int64_t rao) {
 	char* r_c = urnet_format_alpha_amount(rao);
+	return detail::takeString(r_c);
+}
+inline std::string formatEpochShare(int64_t share_bps, int64_t amount_rao) {
+	char* r_c = urnet_format_epoch_share(share_bps, amount_rao);
 	return detail::takeString(r_c);
 }
 inline std::string formatPoints(double points) {

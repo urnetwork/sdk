@@ -25,14 +25,55 @@ type AccountEpoch struct {
 	StartMillis int64   `json:"start_millis"`
 	EndMillis   int64   `json:"end_millis"`
 	Points      float64 `json:"points"`
-	// the network's share of the block in the payout artifact (0 = none)
+	// the network's share of the block in the payout artifact (0 = none).
+	// The server rounds a settlement v2 epoch's share down to whole basis
+	// points, so a share under one basis point is 0 beside a nonzero
+	// AmountRao; FormatEpochShare shows it as "<0.01%".
 	ShareBps int64 `json:"share_bps"`
+	// a settlement v2 epoch's amount for the network, in rao of SN25α, from
+	// the ledger. 0 for a v1 epoch, an epoch without an amount, and a server
+	// that predates the field. The server sends a decimal string.
+	AmountRao int64 `json:"amount_rao"`
 	// leaderboard rank for the epoch when the server reports it
 	Rank int64 `json:"rank,omitempty"`
 	// the bytes the network served behind the epoch's points: the weekly
 	// operator blocks that end in the epoch (0 from a server that predates
 	// the field)
 	ServedByteCount int64 `json:"served_byte_count"`
+}
+
+// Reads amount_rao as the server sends it, a decimal string (a uint256 on its
+// side), or as a number. A malformed amount fails the decode, as a malformed
+// field of any type does. Absent or null keeps 0.
+func (self *AccountEpoch) UnmarshalJSON(data []byte) error {
+	type accountEpoch AccountEpoch
+	epoch := accountEpoch(*self)
+	wire := struct {
+		*accountEpoch
+		AmountRao json.RawMessage `json:"amount_rao"`
+	}{
+		accountEpoch: &epoch,
+	}
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	if len(wire.AmountRao) != 0 && string(wire.AmountRao) != "null" {
+		if wire.AmountRao[0] == '"' {
+			var text string
+			if err := json.Unmarshal(wire.AmountRao, &text); err != nil {
+				return fmt.Errorf("decode epoch amount_rao: %w", err)
+			}
+			amountRao, err := strconv.ParseInt(text, 10, 64)
+			if err != nil {
+				return fmt.Errorf("decode epoch amount_rao: %w", err)
+			}
+			epoch.AmountRao = amountRao
+		} else if err := json.Unmarshal(wire.AmountRao, &epoch.AmountRao); err != nil {
+			return fmt.Errorf("decode epoch amount_rao: %w", err)
+		}
+	}
+	*self = AccountEpoch(epoch)
+	return nil
 }
 
 // AccountCurrentEpoch is the open epoch, not yet finalized, and the bytes

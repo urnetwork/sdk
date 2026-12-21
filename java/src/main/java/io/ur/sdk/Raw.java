@@ -2076,6 +2076,7 @@ public interface Raw extends Library {
   void urnet_flush_glog();
   Pointer urnet_format_alpha(long a0);
   Pointer urnet_format_alpha_amount(long a0);
+  Pointer urnet_format_epoch_share(long a0, long a1);
   Pointer urnet_format_points(double a0);
   Pointer urnet_format_rank(long a0);
   Pointer urnet_format_share_bps(long a0);

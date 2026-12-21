@@ -3849,6 +3849,8 @@ def bind(lib):
     lib.urnet_format_alpha.restype = c_void_p
     lib.urnet_format_alpha_amount.argtypes = [c_int64]
     lib.urnet_format_alpha_amount.restype = c_void_p
+    lib.urnet_format_epoch_share.argtypes = [c_int64, c_int64]
+    lib.urnet_format_epoch_share.restype = c_void_p
     lib.urnet_format_points.argtypes = [c_double]
     lib.urnet_format_points.restype = c_void_p
     lib.urnet_format_rank.argtypes = [c_int64]
