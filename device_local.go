@@ -7363,6 +7363,7 @@ func (self *DeviceLocal) Close() {
 				<-self.authPublication.Done()
 			}
 			self.lifecycleWorkers.Wait()
+			self.windowIdentityStoreGenerations.close()
 			// Every provider/window encryption worker has joined before the
 			// pin array and serialization owner surrender their root claim.
 			self.peerKeyPinStore.Close()

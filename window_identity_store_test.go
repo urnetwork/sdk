@@ -125,6 +125,54 @@ func TestWindowIdentityStoreRestoresOnlyFirstDestinationGeneration(t *testing.T)
 	}
 }
 
+// A replacement load can still be waiting when the device joins. The
+// previous snapshot must be gone by then and a new owner's write must stand.
+func TestDeviceLocalJoinFinishesWindowIdentityClear(t *testing.T) {
+	fixture := testingAuthClientShapeSpace(t)
+	fixture.startLocal(t)
+	device := fixture.localDevice
+	store := device.windowIdentityStore.ForSpecsFingerprint("same-destination")
+	store.StoreWindowClientIdentities([]*connect.WindowClientIdentity{testWindowIdentity(t)})
+	generations := device.windowIdentityStoreGenerations
+	first := generations.Next(store)
+	if identities := first.LoadWindowClientIdentities(); len(identities) != 1 {
+		t.Fatal("missing first destination snapshot")
+	}
+	replacement := generations.Next(store)
+
+	join, cancel := context.WithTimeout(t.Context(), testingScaled(5*time.Second))
+	defer cancel()
+	if err := device.CloseAndWait(join); err != nil {
+		t.Fatal(err)
+	}
+	if identities := store.LoadWindowClientIdentities(); len(identities) != 0 {
+		t.Error("device joined with its previous destination snapshot still present")
+	}
+	next := testWindowIdentity(t)
+	store.StoreWindowClientIdentities([]*connect.WindowClientIdentity{next})
+	replacement.LoadWindowClientIdentities()
+	if identities := store.LoadWindowClientIdentities(); len(identities) != 1 || identities[0].ClientId != next.ClientId {
+		t.Fatal("a delayed load cleared the next owner's snapshot after device join")
+	}
+}
+
+// A load that lost the race to the first live write must not erase it.
+func TestWindowIdentityStoreDelayedLoadKeepsLiveSnapshot(t *testing.T) {
+	store, _, _ := newTestIdentityStore(t)
+	scoped := store.ForSpecsFingerprint("same-destination")
+	generations := newWindowIdentityStoreGenerations()
+	generations.Next(scoped)
+	replacement := generations.Next(scoped)
+	live := testWindowIdentity(t)
+	replacement.StoreWindowClientIdentities([]*connect.WindowClientIdentity{live})
+	if identities := replacement.LoadWindowClientIdentities(); len(identities) != 0 {
+		t.Fatal("replacement restored a live identity")
+	}
+	if identities := scoped.LoadWindowClientIdentities(); len(identities) != 1 || identities[0].ClientId != live.ClientId {
+		t.Fatal("a delayed load cleared its own live snapshot")
+	}
+}
+
 // TestProviderSpecsFingerprint pins the canonical fingerprint: order
 // independent, spec sensitive.
 func TestProviderSpecsFingerprint(t *testing.T) {
