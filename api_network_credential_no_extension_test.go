@@ -19,7 +19,9 @@ func apiCredentialCases() []apiCredentialCase {
 	if err != nil {
 		panic(err)
 	}
-	return []apiCredentialCase{
+	// the agent key calls' cases are with their tests
+	// (api_agent_key_calls_test.go)
+	return append([]apiCredentialCase{
 		// sign-in and public routes
 		{"AuthLogin", "POST /auth/login", "/auth/login", sendsCurrent, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*AuthLoginResult]) { api.AuthLogin(&AuthLoginArgs{}, cb) })
@@ -657,18 +659,6 @@ func apiCredentialCases() []apiCredentialCase {
 		{"DeleteApiKey", "POST /account/api-key/remove", "/account/api-key/remove", sendsNetwork, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*DeleteApiKeyResult]) { api.DeleteApiKey(&DeleteApiKeyArgs{}, cb) })
 		}},
-		// agent keys (api_agent_key.go)
-		{"RevokeApiKey", "POST /account/api-key/revoke", "/account/api-key/revoke", sendsNetwork, func(ctx context.Context, api *Api) error {
-			return awaitApiCall(func(cb connect.ApiCallback[*RevokeApiKeyResult]) { api.RevokeApiKey(&RevokeApiKeyArgs{}, cb) })
-		}},
-		{"SetApiKeyPolicy", "POST /account/api-key/policy", "/account/api-key/policy", sendsNetwork, func(ctx context.Context, api *Api) error {
-			return awaitApiCall(func(cb connect.ApiCallback[*SetApiKeyPolicyResult]) {
-				api.SetApiKeyPolicy(&SetApiKeyPolicyArgs{}, cb)
-			})
-		}},
-		{"GetApiKeyUsage", "GET /account/usage", "/account/usage", sendsNetwork, func(ctx context.Context, api *Api) error {
-			return awaitApiCall(func(cb connect.ApiCallback[*GetApiKeyUsageResult]) { api.GetApiKeyUsage(nil, cb) })
-		}},
 		{"SnNetworkWalletMappingChallengeSyncWithContext", "POST /sn/wallet/network-consent", "/sn/wallet/network-consent", sendsNetwork, func(ctx context.Context, api *Api) error {
 			_, err := api.SnNetworkWalletMappingChallengeSyncWithContext(ctx, &SnNetworkWalletMappingChallengeArgs{})
 			return err
@@ -699,7 +689,7 @@ func apiCredentialCases() []apiCredentialCase {
 			_, err := api.NetworkRefreshSyncWithContextAndJwt(ctx, api.networkCredential())
 			return err
 		}},
-	}
+	}, apiAgentKeyCredentialCases()...)
 }
 
 // Every SDK call on an API that holds both credentials, as the apps' does once
