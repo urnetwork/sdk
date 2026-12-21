@@ -607,6 +607,12 @@ type deviceLocalExtenderSettings struct {
 	HelloUrl string
 	// The client jwt, read at each activation so a refresh is picked up.
 	ByJwt func() string
+	// What the operator said of that token, which every loop of the role that posts
+	// with it shares (connect.ExtenderTokenRefusal): once the operator refuses it, as
+	// it does when the network removes this client, none posts with it again. The
+	// provider fills it with the one its own ping reports use, so it outlives a role
+	// that is replaced. Nil leaves each loop its own.
+	TokenRefusal *connect.ExtenderTokenRefusal
 
 	// The strategy configuration every activation is posted through. The role
 	// builds a direct-only strategy from it: an activation that crossed an

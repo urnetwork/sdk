@@ -502,6 +502,7 @@ func (self *deviceLocalExtender) startServing(tcpListener net.Listener) {
 	reporterSettings.Log = self.log
 	reporterSettings.ApiUrl = extenderReporterApiUrl(settings)
 	reporterSettings.ByJwt = settings.ByJwt
+	reporterSettings.TokenRefusal = settings.TokenRefusal
 	reporterSettings.ClientStrategy = self.clientStrategy
 	if settings.ConfigurePingReporter != nil {
 		settings.ConfigurePingReporter(reporterSettings)
@@ -1003,6 +1004,7 @@ func (self *deviceLocalExtender) measurementSettings(settings *extender.Extender
 	lagSettings.Certificate = self.measurementCert
 	lagSettings.ApiUrl = self.settings.ApiUrl
 	lagSettings.ByJwt = self.settings.ByJwt
+	lagSettings.TokenRefusal = self.settings.TokenRefusal
 	lagSettings.ClientStrategy = self.clientStrategy
 	if configureExtenderLagLifecycle != nil {
 		configureExtenderLagLifecycle(lagSettings)
@@ -1528,6 +1530,7 @@ func (self *deviceLocalExtender) startActivator() {
 	settings.ApiUrl = self.settings.ApiUrl
 	settings.HelloUrl = self.settings.HelloUrl
 	settings.ByJwt = self.settings.ByJwt
+	settings.TokenRefusal = self.settings.TokenRefusal
 	settings.ClientStrategy = self.clientStrategy
 	settings.PublicKey = self.publicKey
 	settings.TcpPort = self.settings.TcpPort
@@ -1644,6 +1647,14 @@ func (self *deviceLocalExtender) currentActivator() *connect.ExtenderActivator {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return self.activator
+}
+
+// Says the token the role posts with changed (deviceLocalProvider.SetByJwt), so an
+// activation the operator refused the last one for goes out under this one at once.
+func (self *deviceLocalExtender) tokenChanged() {
+	if activator := self.currentActivator(); activator != nil {
+		activator.TokenChanged()
+	}
 }
 
 // Logs the camouflage's standing when it changed (EXTENDER-UPDATE2 §3.3). Its counts

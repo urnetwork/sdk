@@ -92,6 +92,10 @@ type deviceLocalProvider struct {
 	// (deviceLocalExtenderSettings.ContinueFromSavedActivations). Taken with
 	// extenderLock.
 	extenderSavedActivationsSpent bool
+	// what the operator said of this provider's token, for every loop that posts to it
+	// about extenders: the role's, and the ping reports
+	// (deviceLocalExtenderSettings.TokenRefusal). Immutable after construction.
+	extenderTokenRefusal *connect.ExtenderTokenRefusal
 	// extenderSettingsConfigure, when set, adjusts the extender role's
 	// settings before it is built. Tests bind ephemeral carrier ports and
 	// point the activation at an in-process operator through it.
@@ -433,6 +437,7 @@ func newDeviceLocalProviderWithOverrides(
 		modePreferences:           maps.Clone(modePreferences),
 		transportPolicyVersion:    1,
 		clientLimitBackoff:        clientLimitBackoff,
+		extenderTokenRefusal:      connect.NewExtenderTokenRefusal(),
 		migrateConnectTimeout:     migrateSettings.MigrateConnectTimeout,
 		migrateMaxScheduleDelay:   migrateSettings.MigrateMaxScheduleDelay,
 		residentMoveTracker:       residentMoveTracker,
@@ -1552,10 +1557,19 @@ func (self *deviceLocalProvider) LocalUserNat() *connect.LocalUserNat {
 }
 
 func (self *deviceLocalProvider) SetByJwt(byJwt string) {
+	extender, changed := self.setAuthByJwt(byJwt)
+	if changed && extender != nil {
+		extender.tokenChanged()
+	}
+}
+
+// Installs the token on the provider's transports, and answers the running extender
+// role, which reads it at its next post. False once the provider is closed.
+func (self *deviceLocalProvider) setAuthByJwt(byJwt string) (*deviceLocalExtender, bool) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	if self.closed {
-		return
+		return nil, false
 	}
 	info := connect.ClientInfoFromContext(self.ctx)
 	if self.auth != nil {
@@ -1578,6 +1592,7 @@ func (self *deviceLocalProvider) SetByJwt(byJwt string) {
 		self.clientOob.SetByJwt(byJwt)
 	}
 	self.platformTransport.SetAuth(auth)
+	return self.extender, true
 }
 
 func closeMigratablePlatformTransportAndWait(transport migratablePlatformTransport) {
@@ -2112,6 +2127,7 @@ func (self *deviceLocalProvider) extenderSettings() (*deviceLocalExtenderSetting
 		ApiUrl:                 networkSpace.apiUrl,
 		HelloUrl:               networkSpace.apiUrl,
 		ByJwt:                  self.byJwt,
+		TokenRefusal:           self.extenderTokenRefusal,
 		ClientStrategySettings: self.clientStrategySettings,
 		DialContext:            connectSettings.DialContext,
 		DialPacketContext:      packetDialer.DialContext,
@@ -2281,6 +2297,7 @@ func (self *deviceLocalProvider) updateProbeAttestor() {
 	// a getter, so the refresh SetByJwt hands the transports reaches the
 	// next report as well
 	reporterSettings.ByJwt = self.byJwt
+	reporterSettings.TokenRefusal = self.extenderTokenRefusal
 	// the space's strategy, which every other api call of this provider takes
 	reporterSettings.ClientStrategy = self.clientStrategy
 	if configure != nil {
