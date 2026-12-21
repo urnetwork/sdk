@@ -3181,10 +3181,12 @@ func newDeviceLocalWithOverridesForPlatform(
 	// but provide mode none -- what every app build is -- probes to rank only.
 	// A hosted device enables none: it never provides, and its space is shared
 	// across unrelated customers, whose probes it would attest -- and report --
-	// in this tenant's name. Nor does a device in a space on an extender host:
-	// the space probes nothing, and the host's own device attests the host's
-	// probes.
-	if provider != nil && !settings.HostedIncompatible && !networkSpace.readsExtenderHost() {
+	// in this tenant's name. Every other provider attests, each under its own
+	// key (B5), the space choosing where so that its probes take its own
+	// path: a device in a space on an extender host attests on the host's
+	// network client when the two dial alike, and through a runner of its
+	// own space when they do not (extenderProbeAttestationPath).
+	if provider != nil && !settings.HostedIncompatible {
 		provider.enableProbeAttestor(log, settings.providerPingReporterSettings)
 	}
 
