@@ -882,7 +882,7 @@ func (self *scratchTransferPair) retained() scratchTransferRetained {
 		heapByteCount:       int64(samples[0].Value.Uint64()),
 		stackByteCount:      int64(samples[1].Value.Uint64()),
 		goroutineCount:      memoryBoundIosBubbleGoroutineCount(self.t),
-		ledgerUsedByteCount: self.memory.root.UsedByteCount(),
+		ledgerUsedByteCount: self.memory.root.HeldByteCount(),
 		poolFreeByteCount:   connect.GetMessagePoolAggregateStats().RetainedByteCount,
 		queuedPackCount:     self.device.MemoryOwnerCensus().QueuedPacks,
 	}
