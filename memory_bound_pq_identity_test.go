@@ -175,17 +175,16 @@ func memoryBoundPqHeapByteCount() int64 {
 // reads back the extender directory its storage keeps, whatever the app's post
 // quantum setting. A PQ-on client's feed (the iOS client is a feed client
 // with its stream held open) brings each record with the directory signer's
-// proof, 4,662 bytes a record (G8), and the directory stores the record whole,
-// up to MaxActiveRecordCount of them (64 at the tunnel's 32 MiB, 512 before
-// that cap followed the memory budget); in log mode nothing reads a proof
-// again once its record applied. So what the stored proofs add to a start's
+// proof, 4,662 bytes a record (G8). The directory stored the record whole, up
+// to MaxActiveRecordCount of them (64 at the tunnel's 32 MiB, 512 before that
+// cap followed the memory budget): at 512 records the proofs added 5.59 MB of
+// allocation to a start and 2.40 MB retained. In log mode nothing reads a
+// proof again once its record applied, so the directory now drops each at its
+// check and stores none (connect 4580c79c). What stored proofs add to a start's
 // build of the space, allocated and retained, is a count no ledger charges and
 // must fit memoryBoundIosUnledgeredByteCount, at an eighth of the cap, half
 // of it and the cap.
 func TestMemoryBoundPqIosSpaceStartReadsStoredDirectoryProofs(t *testing.T) {
-	t.Skip("UNBOUNDED on main: a space's start reads back every stored directory record's post-quantum proof (G8), " +
-		"whatever the post quantum setting, and nothing charges it: at 512 records 5.59 MB more allocated (7.06 MB in all) " +
-		"and 2.40 MB more retained; at the 12-16 pins 8.07 MB more allocated (9.61 MB)")
 	if runIsolatedLoadTest(t) {
 		return
 	}
