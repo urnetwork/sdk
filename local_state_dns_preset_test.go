@@ -26,7 +26,7 @@ import (
 // no selection.
 func testingWriteVersion2DnsResolverSettings(t *testing.T, localStorageDir string, dnsResolverSettings *DnsResolverSettings) {
 	t.Helper()
-	legacy := CopyDnsResolverSettings(dnsResolverSettings)
+	legacy := copyDnsResolverSettings(dnsResolverSettings)
 	data, err := json.Marshal(&struct {
 		EnableRemoteDoh       bool
 		EnableLocalDoh        bool

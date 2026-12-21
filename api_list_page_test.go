@@ -245,7 +245,9 @@ func testingListPageDevices(count int) []*NetworkClientInfo {
 }
 
 func testingListPagePoints(count int) []*AccountPoint {
-	events := []string{AccountPointEventPayout, AccountPointEventPayoutLinkedAccount, AccountPointEventPayoutMultiplier, AccountPointEventPayoutReliability}
+	// the AccountPointEvent values (account_points_view_controller.go), which the
+	// iOS network extension's binding (ios_extension) leaves out
+	events := []string{"payout", "payout_linked_account", "payout_multiplier", "payout_reliability"}
 	points := []*AccountPoint{}
 	for i := range count {
 		points = append(points, &AccountPoint{AccountPointId: NewId(), Event: events[i%len(events)], PointValue: int64(1_000_000 * (1 + i%7))})
