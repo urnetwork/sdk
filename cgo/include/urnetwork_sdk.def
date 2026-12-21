@@ -118,6 +118,7 @@ EXPORTS
 	urnet_api_get_account_points
 	urnet_api_get_account_sign_in_required_cause
 	urnet_api_get_account_wallets
+	urnet_api_get_api_key_usage
 	urnet_api_get_auth_logout_cause
 	urnet_api_get_by_jwt
 	urnet_api_get_client_info
@@ -182,6 +183,7 @@ EXPORTS
 	urnet_api_report_stripe_purchase
 	urnet_api_request_jwt_refresh
 	urnet_api_requote_crypto_payment
+	urnet_api_revoke_api_key
 	urnet_api_revoke_network_session
 	urnet_api_revoke_other_network_sessions
 	urnet_api_revoke_proxy_open_vpn_profiles
@@ -189,6 +191,7 @@ EXPORTS
 	urnet_api_rotate_proxy_exit
 	urnet_api_rotate_proxy_exit_sync
 	urnet_api_send_feedback
+	urnet_api_set_api_key_policy
 	urnet_api_set_by_jwt
 	urnet_api_set_client_info
 	urnet_api_set_emoji_tag

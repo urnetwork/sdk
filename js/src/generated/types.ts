@@ -876,12 +876,14 @@ export interface RemoveNetworkClientResult {
 
 export interface CreateApiKeyArgs {
   name: string;
+  agent?: AgentKeyPolicyArgs | null;
 }
 
 export interface CreateApiKeyResult {
   id?: string | null;
   api_key?: string;
   name?: string;
+  agent?: AgentKeyPolicy | null;
   error?: ApiError | null;
 }
 
@@ -889,6 +891,7 @@ export interface PublicAccountApiKey {
   id: string | null;
   name: string;
   create_time: string | null;
+  agent?: AgentKeyPolicy | null;
 }
 
 export interface ListApiKeysResult {
@@ -901,6 +904,81 @@ export interface DeleteApiKeyArgs {
 }
 
 export interface DeleteApiKeyResult {
+  error?: ApiError | null;
+}
+
+export interface AgentKeyPolicyArgs {
+  spend_cap_day_usd?: number;
+  spend_cap_month_usd?: number;
+  byte_cap_day_gib?: number;
+  byte_cap_month_gib?: number;
+  locations?: string[] | null;
+  expire_time?: string | null;
+  payment_cap_usd?: number;
+}
+
+export interface AgentKeyPolicy {
+  api_key_id: string | null;
+  spend_cap_day_nano_usd?: number;
+  spend_cap_month_nano_usd?: number;
+  byte_cap_day?: number;
+  byte_cap_month?: number;
+  locations?: string[] | null;
+  expire_time?: string | null;
+  revoke_time?: string | null;
+  payment_cap_nano_usd?: number;
+  update_time: string | null;
+}
+
+export interface RevokeApiKeyArgs {
+  id: string | null;
+}
+
+export interface RevokeApiKeyResult {
+  revoke_time?: string | null;
+  removed_client_count: number;
+  error?: ApiError | null;
+}
+
+export interface SetApiKeyPolicyArgs {
+  id: string | null;
+  policy: AgentKeyPolicyArgs | null;
+}
+
+export interface SetApiKeyPolicyResult {
+  policy?: AgentKeyPolicy | null;
+  error?: ApiError | null;
+}
+
+export interface GetApiKeyUsageArgs {
+  key?: string | null;
+  from?: string;
+  to?: string;
+}
+
+export interface ApiKeyUsagePurchase {
+  transaction_id: string;
+  sku_id: string;
+  amount_usd: number;
+}
+
+export interface ApiKeyUsageDay {
+  key: string | null;
+  day: string;
+  byte_count: number;
+  enclave_hours: number;
+  model_calls: number;
+  charge_usd: number;
+  searches: number;
+  purchase_count: number;
+  purchase_usd: number;
+  purchases?: ApiKeyUsagePurchase[] | null;
+}
+
+export interface GetApiKeyUsageResult {
+  from?: string;
+  to?: string;
+  days: ApiKeyUsageDay[] | null;
   error?: ApiError | null;
 }
 

@@ -1462,6 +1462,8 @@ typedef void (*urnet_get_account_payments_cb)(void* user_data, const char* resul
 typedef void (*urnet_get_account_points_cb)(void* user_data, const char* result_json, const char* err_param);
 /* GetAccountWalletsCallback */
 typedef void (*urnet_get_account_wallets_cb)(void* user_data, const char* result_json, const char* err_param);
+/* GetApiKeyUsageCallback */
+typedef void (*urnet_get_api_key_usage_cb)(void* user_data, const char* result_json, const char* err_param);
 /* GetByClientJwtCallback */
 typedef void (*urnet_get_by_client_jwt_cb)(void* user_data, const char* result, bool ok_param);
 /* GetByJwtCallback */
@@ -1654,6 +1656,8 @@ typedef void (*urnet_remove_auth_cb)(void* user_data, const char* result_json, c
 typedef void (*urnet_remove_network_client_cb)(void* user_data, const char* result_json, const char* err_param);
 /* RemoveWalletCallback */
 typedef void (*urnet_remove_wallet_cb)(void* user_data, const char* result_json, const char* err_param);
+/* RevokeApiKeyCallback */
+typedef void (*urnet_revoke_api_key_cb)(void* user_data, const char* result_json, const char* err_param);
 /* RevokeProxyOpenVpnProfilesCallback */
 typedef void (*urnet_revoke_proxy_open_vpn_profiles_cb)(void* user_data, const char* result_json, const char* err_param);
 /* RotateProxyExitCallback */
@@ -1670,6 +1674,8 @@ typedef void (*urnet_send_feedback_cb)(void* user_data, const char* result_json,
 typedef void (*urnet_session_operation_cb)(void* user_data, uint64_t result, const char* err_param);
 /* SessionSignOutCallback */
 typedef void (*urnet_session_sign_out_cb)(void* user_data, uint64_t p0, const char* p1);
+/* SetApiKeyPolicyCallback */
+typedef void (*urnet_set_api_key_policy_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SetEmojiTagCallback */
 typedef void (*urnet_set_emoji_tag_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SetNetworkLeaderboardPublicCallback */
@@ -1959,6 +1965,7 @@ void urnet_api_get_account_payments(uint64_t self, urnet_get_account_payments_cb
 void urnet_api_get_account_points(uint64_t self, urnet_get_account_points_cb callback_result, void* callback_user_data);
 char* urnet_api_get_account_sign_in_required_cause(uint64_t self);
 void urnet_api_get_account_wallets(uint64_t self, urnet_get_account_wallets_cb callback_result, void* callback_user_data);
+void urnet_api_get_api_key_usage(uint64_t self, const char* args_json, urnet_get_api_key_usage_cb callback_result, void* callback_user_data);
 char* urnet_api_get_auth_logout_cause(uint64_t self);
 char* urnet_api_get_by_jwt(uint64_t self);
 char* urnet_api_get_client_info(uint64_t self);
@@ -2023,6 +2030,7 @@ void urnet_api_remove_wallet(uint64_t self, const char* remove_wallet_json, urne
 void urnet_api_report_stripe_purchase(uint64_t self, const char* args_json, urnet_verify_stripe_checkout_cb callback_result, void* callback_user_data);
 void urnet_api_request_jwt_refresh(uint64_t self);
 void urnet_api_requote_crypto_payment(uint64_t self, const char* args_json, urnet_crypto_payment_intent_cb callback_result, void* callback_user_data);
+void urnet_api_revoke_api_key(uint64_t self, const char* args_json, urnet_revoke_api_key_cb callback_result, void* callback_user_data);
 void urnet_api_revoke_network_session(uint64_t self, const char* args_json, urnet_session_operation_cb callback_result, void* callback_user_data);
 void urnet_api_revoke_other_network_sessions(uint64_t self, const char* args_json, urnet_session_operation_cb callback_result, void* callback_user_data);
 void urnet_api_revoke_proxy_open_vpn_profiles(uint64_t self, const char* args_json, urnet_revoke_proxy_open_vpn_profiles_cb callback_result, void* callback_user_data);
@@ -2030,6 +2038,7 @@ char* urnet_api_revoke_proxy_open_vpn_profiles_sync(uint64_t self, const char* a
 void urnet_api_rotate_proxy_exit(uint64_t self, const char* args_json, urnet_rotate_proxy_exit_cb callback_result, void* callback_user_data);
 char* urnet_api_rotate_proxy_exit_sync(uint64_t self, const char* args_json, char** out_error);
 void urnet_api_send_feedback(uint64_t self, const char* send_feedback_json, urnet_send_feedback_cb callback_result, void* callback_user_data);
+void urnet_api_set_api_key_policy(uint64_t self, const char* args_json, urnet_set_api_key_policy_cb callback_result, void* callback_user_data);
 void urnet_api_set_by_jwt(uint64_t self, const char* by_jwt);
 void urnet_api_set_client_info(uint64_t self, const char* info_json);
 void urnet_api_set_emoji_tag(uint64_t self, const char* args_json, urnet_set_emoji_tag_cb callback_result, void* callback_user_data);
@@ -4418,9 +4427,59 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   = AdvancedSummaryItem | null[]
  */
 
+/* AgentKeyPolicy (json):
+ *   api_key_id: string (uuid) | null
+ *   spend_cap_day_nano_usd?: number
+ *   spend_cap_month_nano_usd?: number
+ *   byte_cap_day?: number
+ *   byte_cap_month?: number
+ *   locations?: StringList | null
+ *   expire_time?: string (rfc3339) | null
+ *   revoke_time?: string (rfc3339) | null
+ *   payment_cap_nano_usd?: number
+ *   update_time: string (rfc3339) | null
+ */
+
+/* AgentKeyPolicyArgs (json):
+ *   spend_cap_day_usd?: number
+ *   spend_cap_month_usd?: number
+ *   byte_cap_day_gib?: number
+ *   byte_cap_month_gib?: number
+ *   locations?: StringList | null
+ *   expire_time?: string (rfc3339) | null
+ *   payment_cap_usd?: number
+ */
+
 /* ApiError (json):
  *   code?: string
  *   message: string
+ */
+
+/* ApiKeyUsageDay (json):
+ *   key: string (uuid) | null
+ *   day: string
+ *   byte_count: number
+ *   enclave_hours: number
+ *   model_calls: number
+ *   charge_usd: number
+ *   searches: number
+ *   purchase_count: number
+ *   purchase_usd: number
+ *   purchases?: ApiKeyUsagePurchaseList | null
+ */
+
+/* ApiKeyUsageDayList (json):
+ *   = ApiKeyUsageDay | null[]
+ */
+
+/* ApiKeyUsagePurchase (json):
+ *   transaction_id: string
+ *   sku_id: string
+ *   amount_usd: number
+ */
+
+/* ApiKeyUsagePurchaseList (json):
+ *   = ApiKeyUsagePurchase | null[]
  */
 
 /* AuthCodeCreateArgs (json):
@@ -5196,12 +5255,14 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* CreateApiKeyArgs (json):
  *   name: string
+ *   agent?: AgentKeyPolicyArgs | null
  */
 
 /* CreateApiKeyResult (json):
  *   id?: string (uuid) | null
  *   api_key?: string
  *   name?: string
+ *   agent?: AgentKeyPolicy | null
  *   error?: ApiError | null
  */
 
@@ -6179,6 +6240,19 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* GetAccountWalletsResult (json):
  *   wallets: AccountWalletsList | null
+ */
+
+/* GetApiKeyUsageArgs (json):
+ *   key?: string (uuid) | null
+ *   from?: string
+ *   to?: string
+ */
+
+/* GetApiKeyUsageResult (json):
+ *   from?: string
+ *   to?: string
+ *   days: ApiKeyUsageDayList | null
+ *   error?: ApiError | null
  */
 
 /* GetLeaderboardArgs (json):
@@ -7605,6 +7679,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   id: string (uuid) | null
  *   name: string
  *   create_time: string (rfc3339) | null
+ *   agent?: AgentKeyPolicy | null
  */
 
 /* PublicAccountApiKeyList (json):
@@ -7918,6 +7993,16 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   error?: RemoveWalletError | null
  */
 
+/* RevokeApiKeyArgs (json):
+ *   id: string (uuid) | null
+ */
+
+/* RevokeApiKeyResult (json):
+ *   revoke_time?: string (rfc3339) | null
+ *   removed_client_count: number
+ *   error?: ApiError | null
+ */
+
 /* RevokeNetworkSessionArgs (json):
  *   session_id: string (uuid) | null
  *   operation_id: string (uuid) | null
@@ -7969,6 +8054,16 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   GoroutineCount: number
  *   StackStartingByteCount: number
  *   MemoryLimitByteCount: number
+ */
+
+/* SetApiKeyPolicyArgs (json):
+ *   id: string (uuid) | null
+ *   policy: AgentKeyPolicyArgs | null
+ */
+
+/* SetApiKeyPolicyResult (json):
+ *   policy?: AgentKeyPolicy | null
+ *   error?: ApiError | null
  */
 
 /* SetEmojiTagArgs (json):

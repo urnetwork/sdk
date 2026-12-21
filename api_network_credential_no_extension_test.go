@@ -657,6 +657,18 @@ func apiCredentialCases() []apiCredentialCase {
 		{"DeleteApiKey", "POST /account/api-key/remove", "/account/api-key/remove", sendsNetwork, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*DeleteApiKeyResult]) { api.DeleteApiKey(&DeleteApiKeyArgs{}, cb) })
 		}},
+		// agent keys (api_agent_key.go)
+		{"RevokeApiKey", "POST /account/api-key/revoke", "/account/api-key/revoke", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*RevokeApiKeyResult]) { api.RevokeApiKey(&RevokeApiKeyArgs{}, cb) })
+		}},
+		{"SetApiKeyPolicy", "POST /account/api-key/policy", "/account/api-key/policy", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*SetApiKeyPolicyResult]) {
+				api.SetApiKeyPolicy(&SetApiKeyPolicyArgs{}, cb)
+			})
+		}},
+		{"GetApiKeyUsage", "GET /account/usage", "/account/usage", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*GetApiKeyUsageResult]) { api.GetApiKeyUsage(nil, cb) })
+		}},
 		{"SnNetworkWalletMappingChallengeSyncWithContext", "POST /sn/wallet/network-consent", "/sn/wallet/network-consent", sendsNetwork, func(ctx context.Context, api *Api) error {
 			_, err := api.SnNetworkWalletMappingChallengeSyncWithContext(ctx, &SnNetworkWalletMappingChallengeArgs{})
 			return err
