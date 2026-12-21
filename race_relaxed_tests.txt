@@ -1,0 +1,45 @@
+# The tests whose assertions the race detector skips or relaxes: the scratch
+# device and log upload memory ceilings, the device-local load tests' heap
+# bounds and the deadlines and gvisor-wedge allowance they take only under
+# -race, and the stored proofs' allocation bound. The race detector doubles
+# stacks, drops a quarter of sync.Pool puts and adds its own allocations, so
+# these judge their bounds only without it. test.sh runs them once more
+# without -race, in a process of their own, so every suite run judges them.
+# The two window monitor tests run only under -race and skip in that pass.
+#
+# TestRaceRelaxedTestsRunWithoutRace (race_relaxed_tests_test.go) keeps this
+# list exactly the tests that reach a declaration of a file built only with or
+# only without -race (raceEnabled), and names the line to add or remove.
+#
+# <package directory, relative to sdk> <test>
+. TestDeviceLocalConnectedProviderLocationsReadTheClientUnderTheStateLock
+. TestDeviceLocalIoLoopEndToEnd
+. TestDeviceLocalLifecycleChurn
+. TestDeviceLocalLoadStability
+. TestDeviceLocalMemoryCeiling
+. TestDeviceLocalMemoryTargetUnderLoad
+. TestDeviceLocalMuxSecurityLoadStability
+. TestDeviceLocalProviderMemoryUnderLoad
+. TestDeviceLocalRouteLocalOverloadBackpressure
+. TestDeviceLocalRouteLocalOverloadBackpressureSeesALostSegment
+. TestDeviceLocalRpcWindowMonitorReadsTheClientUnderTheStateLock
+. TestDeviceLocalSyntheticDeviceRemoteMemorySoak
+. TestMemoryAutotune
+. TestMemoryBoundIosSpaceStartHoldsNoStoredPostQuantumProof
+. TestMemoryBoundScratchConnectGridPointList
+. TestMemoryBoundScratchDeviceLogConcurrentLinesIos
+. TestMemoryBoundScratchDeviceLogLineIos
+. TestMemoryBoundScratchDeviceMemoryBrakeSampleIos
+. TestMemoryBoundScratchDeviceMemoryReportWriteIos
+. TestMemoryBoundScratchDeviceMemorySampleIos
+. TestMemoryBoundScratchDevicePacketStatsEpochIos
+. TestMemoryBoundScratchDeviceRpcBlockActionWindowNotificationsIos
+. TestMemoryBoundScratchDeviceRpcDnsLookupWindowNotificationsIos
+. TestMemoryBoundScratchDeviceRpcNotificationsIos
+. TestMemoryBoundScratchDeviceRpcSessionsIos
+. TestMemoryBoundScratchDeviceRpcStatusBurstIos
+. TestMemoryBoundScratchDeviceRpcStatusCallsIos
+. TestMemoryBoundScratchDeviceStatusSnapshotsIos
+. TestMemoryBoundScratchDeviceTrafficWindowEpochsIos
+. TestMemoryBrakePoolTrimEdgesCostASampleNothing
+. TestUploadLogsZipMemoryIsTheZipsWriterAndBuffers
