@@ -1151,6 +1151,57 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SOLANA_WALLET_FAILURE_USER_REJECTED "user_rejected"
 #define URNET_SOLANA_WALLET_FAILURE_WALLET "wallet_error"
 #define URNET_SOLANA_WALLET_FAILURE_WALLET_APP_NOT_FOUND "wallet_app_not_found"
+#define URNET_SPLIT_APPS_NOTE_APP_RULES "app_rules"
+#define URNET_SPLIT_APPS_NOTE_HOSTS_ONLY "hosts_only"
+#define URNET_SPLIT_APP_ID_KIND_ANDROID_PACKAGE "android_package"
+#define URNET_SPLIT_APP_ID_KIND_APPLE_SIGNING_ID "apple_signing_id"
+#define URNET_SPLIT_APP_ID_KIND_LINUX_DESKTOP_ID "linux_desktop_id"
+#define URNET_SPLIT_APP_ID_KIND_WINDOWS_EXE_PATH "windows_exe_path"
+#define URNET_SPLIT_APP_MODE_ALLOWLIST "allowlist"
+#define URNET_SPLIT_APP_MODE_DENYLIST "denylist"
+#define URNET_SPLIT_APP_MODE_NONE "none"
+#define URNET_SPLIT_AVAILABILITY_AVAILABLE "available"
+#define URNET_SPLIT_AVAILABILITY_UNAVAILABLE "unavailable"
+#define URNET_SPLIT_AVAILABILITY_UNKNOWN ""
+#define URNET_SPLIT_HOST_ERROR_BAD_NAME "bad_name"
+#define URNET_SPLIT_HOST_ERROR_BAD_RANGE "bad_range"
+#define URNET_SPLIT_HOST_ERROR_BAD_WILDCARD "bad_wildcard"
+#define URNET_SPLIT_HOST_ERROR_COVERED "covered"
+#define URNET_SPLIT_HOST_ERROR_DUPLICATE "duplicate"
+#define URNET_SPLIT_HOST_ERROR_NONE ""
+#define URNET_SPLIT_HOST_ERROR_NOT_ASCII "not_ascii"
+#define URNET_SPLIT_MODE_ALLOW "allow"
+#define URNET_SPLIT_MODE_BLOCK "block"
+#define URNET_SPLIT_MODE_BYPASS "bypass"
+#define URNET_SPLIT_MODE_DEFAULT ""
+#define URNET_SPLIT_MODE_INCLUDE "include"
+#define URNET_SPLIT_MODE_PIN "pin"
+#define URNET_SPLIT_MODE_TUNNEL "tunnel"
+#define URNET_SPLIT_PLATFORM_ANDROID "android"
+#define URNET_SPLIT_PLATFORM_IOS "ios"
+#define URNET_SPLIT_PLATFORM_LINUX "linux"
+#define URNET_SPLIT_PLATFORM_MACOS "macos"
+#define URNET_SPLIT_PLATFORM_WINDOWS "windows"
+#define URNET_SPLIT_PRESET_GOOGLE_MEET "google-meet"
+#define URNET_SPLIT_PRESET_MICROSOFT_TEAMS "microsoft-teams"
+#define URNET_SPLIT_QUICK_KIND_BLOCK "block"
+#define URNET_SPLIT_QUICK_KIND_ROUTE "route"
+#define URNET_SPLIT_QUICK_LABEL_ALLOW "allow"
+#define URNET_SPLIT_QUICK_LABEL_BLOCK "block"
+#define URNET_SPLIT_QUICK_LABEL_BYPASS "bypass"
+#define URNET_SPLIT_QUICK_LABEL_REMOVE_ALLOW "remove_allow"
+#define URNET_SPLIT_QUICK_LABEL_REMOVE_BLOCK "remove_block"
+#define URNET_SPLIT_QUICK_LABEL_REMOVE_BYPASS "remove_bypass"
+#define URNET_SPLIT_QUICK_LABEL_REMOVE_TUNNEL "remove_tunnel"
+#define URNET_SPLIT_QUICK_LABEL_TUNNEL "tunnel"
+#define URNET_SPLIT_RULE_KIND_APP "app"
+#define URNET_SPLIT_RULE_KIND_HOST "host"
+#define URNET_SPLIT_RULE_KIND_MIXED "mixed"
+#define URNET_SPLIT_RULE_KIND_NONE ""
+#define URNET_SPLIT_RULE_ORIGIN_DEFAULT "default"
+#define URNET_SPLIT_RULE_ORIGIN_IMPORT "import"
+#define URNET_SPLIT_RULE_ORIGIN_PRESET_PREFIX "preset:"
+#define URNET_SPLIT_RULE_ORIGIN_USER ""
 #define URNET_STAY_ON_EXIT_NONE "none"
 #define URNET_STAY_ON_EXIT_OFFER "offer"
 #define URNET_STAY_ON_EXIT_STAYING "staying"
@@ -1275,6 +1326,8 @@ typedef void (*urnet_advanced_settings_cb)(void* user_data, const char* snapshot
 typedef void (*urnet_allow_foreground_change_cb)(void* user_data, bool allow_foreground);
 /* AllowProductUpdatesListener */
 typedef void (*urnet_allow_product_updates_cb)(void* user_data, bool p0);
+/* AppSplitListener */
+typedef void (*urnet_app_split_cb)(void* user_data, const char* snapshot_json);
 /* AppearanceChangeListener */
 typedef void (*urnet_appearance_change_cb)(void* user_data, const char* appearance);
 /* AuthCodeCreateCallback */
@@ -1751,6 +1804,10 @@ typedef void (*urnet_sn_wallet_disconnect_code_cb)(void* user_data, const char* 
 typedef void (*urnet_sn_wallet_disconnect_recheck_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SolanaPaymentIntentCallback */
 typedef void (*urnet_solana_payment_intent_cb)(void* user_data, const char* result_json, const char* err_param);
+/* SplitRulesListener */
+typedef void (*urnet_split_rules_cb)(void* user_data, const char* snapshot_json);
+/* SplitTunnelAdapter */
+typedef void (*urnet_split_tunnel_adapter_cb)(void* user_data, const char* plan_json);
 /* StripeCreateCheckoutSessionCallback */
 typedef void (*urnet_stripe_create_checkout_session_cb)(void* user_data, const char* result_json, const char* err_param);
 /* StripeCreateCustomerPortalCallback */
@@ -2086,6 +2143,18 @@ void urnet_api_wallet_balance(uint64_t self, urnet_wallet_balance_cb callback_re
 void urnet_api_wallet_circle_init(uint64_t self, urnet_wallet_circle_init_cb callback_result, void* callback_user_data);
 void urnet_api_wallet_circle_transfer_out(uint64_t self, const char* wallet_circle_transfer_out_json, urnet_wallet_circle_transfer_out_cb callback_result, void* callback_user_data);
 void urnet_api_wallet_validate_address(uint64_t self, const char* wallet_validate_address_json, urnet_wallet_validate_address_cb callback_result, void* callback_user_data);
+
+/* ----- AppSplitViewController ----- */
+
+uint64_t urnet_app_split_view_controller_add_listener(uint64_t self, urnet_app_split_cb listener_app_split_changed, void* listener_user_data);
+void urnet_app_split_view_controller_block_action_overrides_changed(uint64_t self, const char* overrides_json);
+void urnet_app_split_view_controller_close(uint64_t self);
+char* urnet_app_split_view_controller_get_snapshot(uint64_t self);
+bool urnet_app_split_view_controller_set_app_mode(uint64_t self, const char* app_id, const char* mode);
+void urnet_app_split_view_controller_set_capabilities(uint64_t self, const char* capabilities_json);
+void urnet_app_split_view_controller_set_installed_apps(uint64_t self, const char* apps_json);
+void urnet_app_split_view_controller_start(uint64_t self);
+void urnet_app_split_view_controller_stop(uint64_t self);
 
 /* ----- AsyncLocalState ----- */
 
@@ -2669,6 +2738,7 @@ void urnet_device_local_notify_network_change(uint64_t self);
 uint64_t urnet_device_local_open_account_preferences_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_account_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_advanced_settings_view_controller(uint64_t self);
+uint64_t urnet_device_local_open_app_split_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_block_action_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_client_contract_details_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_client_session_view_controller(uint64_t self);
@@ -2694,6 +2764,8 @@ uint64_t urnet_device_local_open_provider_speed_check_view_controller(uint64_t s
 uint64_t urnet_device_local_open_provider_status_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_proxy_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_referral_code_view_controller(uint64_t self);
+uint64_t urnet_device_local_open_split_rules_view_controller(uint64_t self);
+uint64_t urnet_device_local_open_split_tunnel_enforcement(uint64_t self);
 uint64_t urnet_device_local_open_subscription_balance_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_wallet_view_controller(uint64_t self);
 int64_t urnet_device_local_probe_all_exits(uint64_t self);
@@ -2833,6 +2905,7 @@ int64_t urnet_device_remote_migrate_exit(uint64_t self, const char* exit_client_
 uint64_t urnet_device_remote_open_account_preferences_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_account_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_advanced_settings_view_controller(uint64_t self);
+uint64_t urnet_device_remote_open_app_split_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_block_action_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_client_contract_details_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_client_session_view_controller(uint64_t self);
@@ -2858,6 +2931,8 @@ uint64_t urnet_device_remote_open_provider_speed_check_view_controller(uint64_t 
 uint64_t urnet_device_remote_open_provider_status_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_proxy_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_referral_code_view_controller(uint64_t self);
+uint64_t urnet_device_remote_open_split_rules_view_controller(uint64_t self);
+uint64_t urnet_device_remote_open_split_tunnel_enforcement(uint64_t self);
 uint64_t urnet_device_remote_open_subscription_balance_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_wallet_view_controller(uint64_t self);
 int64_t urnet_device_remote_probe_all_exits(uint64_t self);
@@ -3049,6 +3124,7 @@ char* urnet_local_state_load_default_location(uint64_t self, char** out_error);
 uint64_t urnet_local_state_load_device_local_key_material(uint64_t self, char** out_error);
 char* urnet_local_state_load_provide_secret_keys(uint64_t self, char** out_error);
 bool urnet_local_state_logout(uint64_t self, char** out_error);
+bool urnet_local_state_migrate_split_tunnel_rules(uint64_t self, const char* capabilities_json, const char* legacy_bypass_app_ids_json, char** out_error);
 char* urnet_local_state_parse_by_jwt(uint64_t self, char** out_error);
 uint64_t urnet_local_state_read_connect_location(uint64_t self, char** out_error);
 uint64_t urnet_local_state_read_default_location(uint64_t self, char** out_error);
@@ -3605,6 +3681,36 @@ bool urnet_socket_set_read_deadline_millis(uint64_t self, int64_t t, char** out_
 bool urnet_socket_set_write_deadline_millis(uint64_t self, int64_t t, char** out_error);
 int64_t urnet_socket_write(uint64_t self, const uint8_t* data, int32_t data_len, char** out_error);
 
+/* ----- SplitRulesViewController ----- */
+
+uint64_t urnet_split_rules_view_controller_add_listener(uint64_t self, urnet_split_rules_cb listener_split_rules_changed, void* listener_user_data);
+char* urnet_split_rules_view_controller_apply_preset(uint64_t self, const char* preset_id);
+void urnet_split_rules_view_controller_block_action_overrides_changed(uint64_t self, const char* overrides_json);
+char* urnet_split_rules_view_controller_check_host(uint64_t self, const char* host);
+void urnet_split_rules_view_controller_close(uint64_t self);
+char* urnet_split_rules_view_controller_create_host_rule(uint64_t self, const char* hosts_json, const char* mode);
+char* urnet_split_rules_view_controller_editor_choices_for(uint64_t self, const char* action_json);
+char* urnet_split_rules_view_controller_get_snapshot(uint64_t self);
+char* urnet_split_rules_view_controller_quick_actions_for(uint64_t self, const char* action_json);
+void urnet_split_rules_view_controller_remove_rule(uint64_t self, const char* rule_id);
+char* urnet_split_rules_view_controller_route_locally(uint64_t self, const char* action_json);
+char* urnet_split_rules_view_controller_run_quick_action(uint64_t self, const char* action_json, const char* kind);
+void urnet_split_rules_view_controller_set_capabilities(uint64_t self, const char* capabilities_json);
+void urnet_split_rules_view_controller_start(uint64_t self);
+void urnet_split_rules_view_controller_stop(uint64_t self);
+bool urnet_split_rules_view_controller_update_host_rule(uint64_t self, const char* rule_id, const char* hosts_json, const char* mode);
+char* urnet_split_rules_view_controller_validate_host(uint64_t self, const char* raw, const char* existing_json);
+
+/* ----- SplitTunnelEnforcement ----- */
+
+void urnet_split_tunnel_enforcement_block_action_overrides_changed(uint64_t self, const char* overrides_json);
+void urnet_split_tunnel_enforcement_close(uint64_t self);
+char* urnet_split_tunnel_enforcement_get_plan(uint64_t self);
+void urnet_split_tunnel_enforcement_set_adapter(uint64_t self, urnet_split_tunnel_adapter_cb adapter_apply_split_tunnel_plan, void* adapter_user_data);
+void urnet_split_tunnel_enforcement_set_capabilities(uint64_t self, const char* capabilities_json);
+void urnet_split_tunnel_enforcement_start(uint64_t self);
+void urnet_split_tunnel_enforcement_stop(uint64_t self);
+
 /* ----- Sub ----- */
 
 void urnet_sub_close(uint64_t self);
@@ -3994,6 +4100,10 @@ char* urnet_new_sn_chain_settings(void);
 uint64_t urnet_new_sn_fleet_claim(uint64_t api, const char* settings_json, urnet_sn_fleet_claim_store_load_sn_fleet_coldkey_phrase_cb store_load_sn_fleet_coldkey_phrase, urnet_sn_fleet_claim_store_load_sn_fleet_hotkey_seed_cb store_load_sn_fleet_hotkey_seed, urnet_sn_fleet_claim_store_save_sn_fleet_hotkey_seed_cb store_save_sn_fleet_hotkey_seed, void* store_user_data);
 uint64_t urnet_new_sn_fleet_device_for_local(uint64_t api, uint64_t device, urnet_sn_fleet_device_store_load_sn_fleet_device_state_cb store_load_sn_fleet_device_state, urnet_sn_fleet_device_store_save_sn_fleet_device_state_cb store_save_sn_fleet_device_state, void* store_user_data);
 uint64_t urnet_new_sn_fleet_device_for_remote(uint64_t api, uint64_t device, urnet_sn_fleet_device_store_load_sn_fleet_device_state_cb store_load_sn_fleet_device_state, urnet_sn_fleet_device_store_save_sn_fleet_device_state_cb store_save_sn_fleet_device_state, void* store_user_data);
+char* urnet_new_split_app_rule(const char* app_id, const char* app_id_kind, const char* mode);
+char* urnet_new_split_host_rule(const char* hosts_json, const char* mode);
+char* urnet_new_split_tunnel_capabilities(const char* platform, int64_t os_major_version);
+char* urnet_new_split_tunnel_plan(const char* overrides_json, const char* capabilities_json);
 uint64_t urnet_new_subscription_balance_view_controller(uint64_t api);
 uint64_t urnet_new_subscription_pro_tracker(void);
 uint64_t urnet_new_subscription_state_tracker(uint64_t api, bool crypto_pay_supported);
@@ -4107,6 +4217,17 @@ bool urnet_sn_top_close_to_line(const char* label, double margin);
 bool urnet_sn_wallet_disconnectable(const char* result_json);
 bool urnet_sn_wallet_has_wallet(const char* result_json);
 char* urnet_solana_wallet_failure_for(const char* source, const char* code, const char* wallet_name);
+bool urnet_split_app_id_matches(const char* app_id_kind, const char* rule_app_id, const char* observed_app_id);
+char* urnet_split_host_decision(const char* overrides_json, const char* host);
+bool urnet_split_host_resolves_natively(const char* overrides_json, const char* name);
+char* urnet_split_presets(void);
+char* urnet_split_rule_kind_of(const char* override_json);
+char* urnet_split_rule_mode_of(const char* override_json);
+char* urnet_split_rule_origin_preset(const char* preset_id);
+bool urnet_split_tunnel_app_held_by_kill_switch(const char* plan_json, const char* app_id, bool kill_switch, bool tunnel_connected);
+bool urnet_split_tunnel_app_outside(const char* plan_json, const char* app_id);
+bool urnet_split_tunnel_app_resolves_natively(const char* plan_json, const char* app_id);
+char* urnet_split_tunnel_default_bypass_apps(const char* app_id_kind);
 char* urnet_store_paywall_for(bool billing_unavailable, bool product_unavailable, const char* billing_country);
 int64_t urnet_stripe_yearly_trial_days(const char* prices_json);
 char* urnet_subscription_state_for(const char* balance_json, const char* details_json, bool crypto_pay_supported, int64_t now_millis);
@@ -4130,6 +4251,7 @@ char* urnet_validate_control_doh_url(const char* doh_url);
 char* urnet_validate_dns_preset_personal_id(const char* preset_id, const char* personal_id);
 char* urnet_validate_email_change_address(const char* email);
 char* urnet_validate_emoji_tag(const char* tag);
+char* urnet_validate_split_rule_host(const char* raw, const char* existing_json);
 bool urnet_validate_ss58(const char* address);
 /* error id: "" on success, else the refusal's id or URNET_ERROR_ID_INTERNAL */
 char* urnet_validate_vless_settings(const char* settings_json);
@@ -4421,6 +4543,23 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* ApiError (json):
  *   code?: string
  *   message: string
+ */
+
+/* AppSplitSnapshot (json):
+ *   Version: number
+ *   Loaded: boolean
+ *   Supported: boolean
+ *   Availability: string
+ *   UnavailableReason: string
+ *   CanAddRule: boolean
+ *   Modes: StringList | null
+ *   AppMode: string
+ *   IncludeNotice: boolean
+ *   ChildProcesses: boolean
+ *   Rows: SplitAppRowList | null
+ *   BypassCount: number
+ *   IncludeCount: number
+ *   PinCount: number
  */
 
 /* AuthCodeCreateArgs (json):
@@ -4852,6 +4991,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   AppIds: StringList | null
  *   BlockOverride: BlockOverride | null
  *   RouteOverride: RouteOverride | null
+ *   AppIdKind: string
+ *   Origin: string
+ *   ModifiedTime: number
  */
 
 /* BlockActionOverrideList (json):
@@ -8753,6 +8895,145 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   failure: string
  *   message_key: string
  *   wallet_name?: string
+ */
+
+/* SplitAppRow (json):
+ *   AppId: string
+ *   Name: string
+ *   Installed: boolean
+ *   Mode: string
+ *   Origin: string
+ *   Active: boolean
+ *   Modes: StringList | null
+ */
+
+/* SplitAppRowList (json):
+ *   = SplitAppRow | null[]
+ */
+
+/* SplitEditorChoices (json):
+ *   Hosts: StringList | null
+ *   WildcardChoices: StringList | null
+ *   Selected: StringList | null
+ */
+
+/* SplitHostCheck (json):
+ *   Matched: boolean
+ *   Mode: string
+ *   RuleId: string
+ *   BlockRuleId: string
+ *   RouteRuleId: string
+ *   Allowed: boolean
+ */
+
+/* SplitHostRuleRow (json):
+ *   RuleId: string
+ *   Hosts: StringList | null
+ *   Mode: string
+ *   Origin: string
+ *   PresetId: string
+ *   ModifiedTime: number
+ */
+
+/* SplitHostRuleRowList (json):
+ *   = SplitHostRuleRow | null[]
+ */
+
+/* SplitHostValidation (json):
+ *   Normalized: string
+ *   Error: string
+ *   CoveredBy: string
+ *   Note: string
+ *   Accepted: boolean
+ */
+
+/* SplitInstalledApp (json):
+ *   AppId: string
+ *   Name: string
+ */
+
+/* SplitInstalledAppList (json):
+ *   = SplitInstalledApp | null[]
+ */
+
+/* SplitPreset (json):
+ *   PresetId: string
+ *   Name: string
+ *   Hosts: StringList | null
+ *   SourceUrl: string
+ */
+
+/* SplitPresetList (json):
+ *   = SplitPreset | null[]
+ */
+
+/* SplitPresetRow (json):
+ *   PresetId: string
+ *   Name: string
+ *   Hosts: StringList | null
+ *   SourceUrl: string
+ *   Applied: boolean
+ */
+
+/* SplitPresetRowList (json):
+ *   = SplitPresetRow | null[]
+ */
+
+/* SplitQuickAction (json):
+ *   Enabled: boolean
+ *   Active: boolean
+ *   RuleId: string
+ *   Label: string
+ */
+
+/* SplitQuickActions (json):
+ *   Hosts: StringList | null
+ *   Block: SplitQuickAction | null
+ *   Route: SplitQuickAction | null
+ */
+
+/* SplitRulesSnapshot (json):
+ *   Version: number
+ *   Loaded: boolean
+ *   Rules: SplitHostRuleRowList | null
+ *   EditorModes: StringList | null
+ *   Presets: SplitPresetRowList | null
+ *   CanCreateRule: boolean
+ *   AppsNote: string
+ *   BypassCount: number
+ *   TunnelCount: number
+ *   PinCount: number
+ *   BlockCount: number
+ *   AllowCount: number
+ */
+
+/* SplitTunnelCapabilities (json):
+ *   Platform: string
+ *   AppIdKind: string
+ *   AppBypass: boolean
+ *   AppInclude: boolean
+ *   AppPin: boolean
+ *   AppChildProcesses: boolean
+ *   HostRules: boolean
+ *   AppSplitAvailability: string
+ *   AppSplitUnavailableReason: string
+ *   SelfAppIds: StringList | null
+ */
+
+/* SplitTunnelPlan (json):
+ *   Generation: number
+ *   AppMode: string
+ *   BypassAppIds: StringList | null
+ *   TunnelAppIds: StringList | null
+ *   PinnedAppIds: StringList | null
+ *   AppIdKind: string
+ *   AppChildProcesses: boolean
+ *   BypassDnsNative: boolean
+ *   KillSwitchHoldsTunnelOnly: boolean
+ *   EnforceWhileCapturing: boolean
+ *   Ipv6FollowsDecisions: boolean
+ *   ChangedAppIds: StringList | null
+ *   HostRulesChanged: boolean
  */
 
 /* StayOnExit (json):

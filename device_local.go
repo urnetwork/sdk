@@ -1909,8 +1909,12 @@ type DeviceLocal struct {
 	// insertion ordered, unique by override id
 	blockActionOverrides []*BlockActionOverride
 	// the platform flow-owner resolver for per-app pinning; re-applied to
-	// every multi client the device builds
+	// every multi client the device builds, filtered to the pinned apps
+	// (pinnedOnlyFlowOwnerLookup)
 	flowOwnerLookup FlowOwnerLookup
+	// the pinned app ids the installed lookup answers for, from the
+	// overrides; the lookup is installed only while this is non-empty
+	flowOwnerPinnedAppIds []string
 	// Client and provider carrier policies are restored before either side
 	// constructs a platform transport. They survive destination rebuilds and
 	// are cloned at every public boundary.
@@ -7055,8 +7059,8 @@ func (self *DeviceLocal) applyDestination(
 			// re-apply the platform flow-owner resolver so per-app pinning
 			// survives reconnects (SetFlowOwnerLookup stores it here for
 			// exactly this moment)
-			if self.flowOwnerLookup != nil {
-				applyFlowOwnerLookup(multi, self.tunnelNat, self.flowOwnerLookup)
+			if lookup := pinnedOnlyFlowOwnerLookup(self.flowOwnerLookup, self.flowOwnerPinnedAppIds); lookup != nil {
+				applyFlowOwnerLookup(multi, self.tunnelNat, lookup)
 			}
 			// re-apply the runtime reliability override for the same reason:
 			// the override lives on the multi client, and this is a fresh
@@ -8745,6 +8749,12 @@ func addConnectPacketStats(out *connect.PacketStats, add *connect.PacketStats) {
 // of a "Route locally" rule (NewRouteLocallyOverride): connect routes an
 // allowed safety drop locally, and that allow exists only for the rule's local
 // route, so it goes with the route.
+//
+// A host bypass carries the allow wherever it is stored without one (owner,
+// 2026-12-21: "Kill switch ON: excluded apps and hosts GO OUT"): a plain local
+// route, as the apps wrote bypass rules before split_tunnel_rule.go, routes
+// its safety drops locally too, as the canonical bypass does, and its stored
+// bytes never change. An explicit block on the rule is kept.
 func connectBlockActionOverrides(overrides []*BlockActionOverride, hostedIncompatible bool) []*connect.BlockActionOverride {
 	connectOverrides := []*connect.BlockActionOverride{}
 	for _, override := range overrides {
@@ -8757,6 +8767,9 @@ func connectBlockActionOverrides(overrides []*BlockActionOverride, hostedIncompa
 		}
 		if override.BlockOverride != nil && !(hostedIncompatible && isRouteLocallyOverride(override)) {
 			connectOverride.BlockOverride = &connect.BlockOverride{Block: override.BlockOverride.Block}
+		} else if override.BlockOverride == nil && !hostedIncompatible &&
+			override.RouteOverride != nil && override.RouteOverride.Local {
+			connectOverride.BlockOverride = &connect.BlockOverride{Block: false}
 		}
 		if override.RouteOverride != nil {
 			local := override.RouteOverride.Local && !hostedIncompatible
@@ -9177,10 +9190,18 @@ func (self *DeviceLocal) GetBlockActions() *BlockActionWindow {
 }
 
 // must be called with `stateLock`.
-// applies the overrides to the live client
+// applies the overrides to the live client, and installs the flow-owner
+// lookup again when the pinned apps changed: installed only while an app is
+// pinned, and answering only for the pinned apps
 func (self *DeviceLocal) updateBlockActionOverridesWithLock() {
+	pinnedAppIds := pinnedAppIdsOf(self.blockActionOverrides)
+	pinnedChanged := !slices.Equal(pinnedAppIds, self.flowOwnerPinnedAppIds)
+	self.flowOwnerPinnedAppIds = pinnedAppIds
 	if multi, ok := self.remoteUserNatClient.(*connect.RemoteUserNatMultiClient); ok {
 		multi.SetBlockActionOverrides(connectBlockActionOverrides(self.blockActionOverrides, self.settings.HostedIncompatible))
+		if pinnedChanged && self.flowOwnerLookup != nil {
+			applyFlowOwnerLookup(multi, self.tunnelNat, pinnedOnlyFlowOwnerLookup(self.flowOwnerLookup, pinnedAppIds))
+		}
 	}
 }
 
@@ -9259,7 +9280,9 @@ func (self *DeviceLocal) GetBlockActionOverrides() *BlockActionOverrideList {
 
 // GetLocalOverrideAppIds derives the app include/exclude sets from the
 // overrides with app ids. app rules are enforced by the platform's per-app
-// tunnel routing (currently Android), not the packet path
+// tunnel routing, not the packet path. Kept for the apps that read it until
+// they adopt the split tunnel plan (split_tunnel_plan.go), which every
+// platform's adapter applies
 func (self *DeviceLocal) GetLocalOverrideAppIds() *OverrideLocalAppIds {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -9307,8 +9330,15 @@ func (self *DeviceLocal) GetPinnedAppIds() *StringList {
 	defer self.stateLock.Unlock()
 
 	pinned := NewStringList()
+	pinned.addAll(pinnedAppIdsOf(self.blockActionOverrides)...)
+	return pinned
+}
+
+// The app ids pin rules hold to one exit, in rule order, each once.
+func pinnedAppIdsOf(overrides []*BlockActionOverride) []string {
+	var pinned []string
 	seen := map[string]bool{}
-	for _, override := range self.blockActionOverrides {
+	for _, override := range overrides {
 		if override.RouteOverride == nil || !override.RouteOverride.Pin || override.AppIds == nil {
 			continue
 		}
@@ -9321,7 +9351,7 @@ func (self *DeviceLocal) GetPinnedAppIds() *StringList {
 		for _, appId := range override.AppIds.getAll() {
 			if !seen[appId] {
 				seen[appId] = true
-				pinned.Add(appId)
+				pinned = append(pinned, appId)
 			}
 		}
 	}

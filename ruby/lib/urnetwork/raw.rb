@@ -16,6 +16,7 @@ module URnetwork
       callback :urnet_advanced_settings_cb, [:pointer, :string], :void
       callback :urnet_allow_foreground_change_cb, [:pointer, :bool], :void
       callback :urnet_allow_product_updates_cb, [:pointer, :bool], :void
+      callback :urnet_app_split_cb, [:pointer, :string], :void
       callback :urnet_appearance_change_cb, [:pointer, :string], :void
       callback :urnet_auth_code_create_cb, [:pointer, :string, :string], :void
       callback :urnet_auth_code_login_cb, [:pointer, :string, :string], :void
@@ -261,6 +262,8 @@ module URnetwork
       callback :urnet_sn_wallet_disconnect_code_cb, [:pointer, :string, :string], :void
       callback :urnet_sn_wallet_disconnect_recheck_cb, [:pointer, :string, :string], :void
       callback :urnet_solana_payment_intent_cb, [:pointer, :string, :string], :void
+      callback :urnet_split_rules_cb, [:pointer, :string], :void
+      callback :urnet_split_tunnel_adapter_cb, [:pointer, :string], :void
       callback :urnet_stripe_create_checkout_session_cb, [:pointer, :string, :string], :void
       callback :urnet_stripe_create_customer_portal_cb, [:pointer, :string, :string], :void
       callback :urnet_stripe_payment_intent_cb, [:pointer, :string, :string], :void
@@ -574,6 +577,15 @@ module URnetwork
       attach_function :urnet_api_wallet_circle_init, [:uint64, :urnet_wallet_circle_init_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_wallet_circle_transfer_out, [:uint64, :string, :urnet_wallet_circle_transfer_out_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_wallet_validate_address, [:uint64, :string, :urnet_wallet_validate_address_cb, :pointer], :void, blocking: true
+      attach_function :urnet_app_split_view_controller_add_listener, [:uint64, :urnet_app_split_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_app_split_view_controller_block_action_overrides_changed, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_app_split_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_app_split_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
+      attach_function :urnet_app_split_view_controller_set_app_mode, [:uint64, :string, :string], :bool, blocking: true
+      attach_function :urnet_app_split_view_controller_set_capabilities, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_app_split_view_controller_set_installed_apps, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_app_split_view_controller_start, [:uint64], :void, blocking: true
+      attach_function :urnet_app_split_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_async_local_state_close, [:uint64], :void, blocking: true
       attach_function :urnet_async_local_state_get_by_client_jwt, [:uint64, :urnet_get_by_client_jwt_cb, :pointer], :void, blocking: true
       attach_function :urnet_async_local_state_get_by_jwt, [:uint64, :urnet_get_by_jwt_cb, :pointer], :void, blocking: true
@@ -1082,6 +1094,7 @@ module URnetwork
       attach_function :urnet_device_local_open_account_preferences_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_account_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_advanced_settings_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_device_local_open_app_split_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_block_action_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_client_contract_details_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_client_session_view_controller, [:uint64], :uint64, blocking: true
@@ -1107,6 +1120,8 @@ module URnetwork
       attach_function :urnet_device_local_open_provider_status_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_proxy_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_referral_code_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_device_local_open_split_rules_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_device_local_open_split_tunnel_enforcement, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_subscription_balance_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_wallet_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_probe_all_exits, [:uint64], :int64, blocking: true
@@ -1234,6 +1249,7 @@ module URnetwork
       attach_function :urnet_device_remote_open_account_preferences_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_account_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_advanced_settings_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_device_remote_open_app_split_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_block_action_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_client_contract_details_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_client_session_view_controller, [:uint64], :uint64, blocking: true
@@ -1259,6 +1275,8 @@ module URnetwork
       attach_function :urnet_device_remote_open_provider_status_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_proxy_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_referral_code_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_device_remote_open_split_rules_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_device_remote_open_split_tunnel_enforcement, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_subscription_balance_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_wallet_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_probe_all_exits, [:uint64], :int64, blocking: true
@@ -1423,6 +1441,7 @@ module URnetwork
       attach_function :urnet_local_state_load_device_local_key_material, [:uint64, :pointer], :uint64, blocking: true
       attach_function :urnet_local_state_load_provide_secret_keys, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_local_state_logout, [:uint64, :pointer], :bool, blocking: true
+      attach_function :urnet_local_state_migrate_split_tunnel_rules, [:uint64, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_local_state_parse_by_jwt, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_local_state_read_connect_location, [:uint64, :pointer], :uint64, blocking: true
       attach_function :urnet_local_state_read_default_location, [:uint64, :pointer], :uint64, blocking: true
@@ -1862,6 +1881,30 @@ module URnetwork
       attach_function :urnet_socket_set_read_deadline_millis, [:uint64, :int64, :pointer], :bool, blocking: true
       attach_function :urnet_socket_set_write_deadline_millis, [:uint64, :int64, :pointer], :bool, blocking: true
       attach_function :urnet_socket_write, [:uint64, :pointer, :int32, :pointer], :int64, blocking: true
+      attach_function :urnet_split_rules_view_controller_add_listener, [:uint64, :urnet_split_rules_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_split_rules_view_controller_apply_preset, [:uint64, :string], :pointer, blocking: true
+      attach_function :urnet_split_rules_view_controller_block_action_overrides_changed, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_split_rules_view_controller_check_host, [:uint64, :string], :pointer, blocking: true
+      attach_function :urnet_split_rules_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_split_rules_view_controller_create_host_rule, [:uint64, :string, :string], :pointer, blocking: true
+      attach_function :urnet_split_rules_view_controller_editor_choices_for, [:uint64, :string], :pointer, blocking: true
+      attach_function :urnet_split_rules_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
+      attach_function :urnet_split_rules_view_controller_quick_actions_for, [:uint64, :string], :pointer, blocking: true
+      attach_function :urnet_split_rules_view_controller_remove_rule, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_split_rules_view_controller_route_locally, [:uint64, :string], :pointer, blocking: true
+      attach_function :urnet_split_rules_view_controller_run_quick_action, [:uint64, :string, :string], :pointer, blocking: true
+      attach_function :urnet_split_rules_view_controller_set_capabilities, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_split_rules_view_controller_start, [:uint64], :void, blocking: true
+      attach_function :urnet_split_rules_view_controller_stop, [:uint64], :void, blocking: true
+      attach_function :urnet_split_rules_view_controller_update_host_rule, [:uint64, :string, :string, :string], :bool, blocking: true
+      attach_function :urnet_split_rules_view_controller_validate_host, [:uint64, :string, :string], :pointer, blocking: true
+      attach_function :urnet_split_tunnel_enforcement_block_action_overrides_changed, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_split_tunnel_enforcement_close, [:uint64], :void, blocking: true
+      attach_function :urnet_split_tunnel_enforcement_get_plan, [:uint64], :pointer, blocking: true
+      attach_function :urnet_split_tunnel_enforcement_set_adapter, [:uint64, :urnet_split_tunnel_adapter_cb, :pointer], :void, blocking: true
+      attach_function :urnet_split_tunnel_enforcement_set_capabilities, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_split_tunnel_enforcement_start, [:uint64], :void, blocking: true
+      attach_function :urnet_split_tunnel_enforcement_stop, [:uint64], :void, blocking: true
       attach_function :urnet_sub_close, [:uint64], :void, blocking: true
       attach_function :urnet_subscription_balance_view_controller_add_purchase_confirmation_listener, [:uint64, :urnet_purchase_confirmation_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_subscription_balance_view_controller_add_subscription_balance_change_listener, [:uint64, :urnet_subscription_balance_change_cb, :pointer], :uint64, blocking: true
@@ -2219,6 +2262,10 @@ module URnetwork
       attach_function :urnet_new_sn_fleet_claim, [:uint64, :string, :urnet_sn_fleet_claim_store_load_sn_fleet_coldkey_phrase_cb, :urnet_sn_fleet_claim_store_load_sn_fleet_hotkey_seed_cb, :urnet_sn_fleet_claim_store_save_sn_fleet_hotkey_seed_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_new_sn_fleet_device_for_local, [:uint64, :uint64, :urnet_sn_fleet_device_store_load_sn_fleet_device_state_cb, :urnet_sn_fleet_device_store_save_sn_fleet_device_state_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_new_sn_fleet_device_for_remote, [:uint64, :uint64, :urnet_sn_fleet_device_store_load_sn_fleet_device_state_cb, :urnet_sn_fleet_device_store_save_sn_fleet_device_state_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_new_split_app_rule, [:string, :string, :string], :pointer, blocking: true
+      attach_function :urnet_new_split_host_rule, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_new_split_tunnel_capabilities, [:string, :int64], :pointer, blocking: true
+      attach_function :urnet_new_split_tunnel_plan, [:string, :string], :pointer, blocking: true
       attach_function :urnet_new_subscription_balance_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_new_subscription_pro_tracker, [], :uint64, blocking: true
       attach_function :urnet_new_subscription_state_tracker, [:uint64, :bool], :uint64, blocking: true
@@ -2332,6 +2379,17 @@ module URnetwork
       attach_function :urnet_sn_wallet_disconnectable, [:string], :bool, blocking: true
       attach_function :urnet_sn_wallet_has_wallet, [:string], :bool, blocking: true
       attach_function :urnet_solana_wallet_failure_for, [:string, :string, :string], :pointer, blocking: true
+      attach_function :urnet_split_app_id_matches, [:string, :string, :string], :bool, blocking: true
+      attach_function :urnet_split_host_decision, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_split_host_resolves_natively, [:string, :string], :bool, blocking: true
+      attach_function :urnet_split_presets, [], :pointer, blocking: true
+      attach_function :urnet_split_rule_kind_of, [:string], :pointer, blocking: true
+      attach_function :urnet_split_rule_mode_of, [:string], :pointer, blocking: true
+      attach_function :urnet_split_rule_origin_preset, [:string], :pointer, blocking: true
+      attach_function :urnet_split_tunnel_app_held_by_kill_switch, [:string, :string, :bool, :bool], :bool, blocking: true
+      attach_function :urnet_split_tunnel_app_outside, [:string, :string], :bool, blocking: true
+      attach_function :urnet_split_tunnel_app_resolves_natively, [:string, :string], :bool, blocking: true
+      attach_function :urnet_split_tunnel_default_bypass_apps, [:string], :pointer, blocking: true
       attach_function :urnet_store_paywall_for, [:bool, :bool, :string], :pointer, blocking: true
       attach_function :urnet_stripe_yearly_trial_days, [:string], :int64, blocking: true
       attach_function :urnet_subscription_state_for, [:string, :string, :bool, :int64], :pointer, blocking: true
@@ -2353,6 +2411,7 @@ module URnetwork
       attach_function :urnet_validate_dns_preset_personal_id, [:string, :string], :pointer, blocking: true
       attach_function :urnet_validate_email_change_address, [:string], :pointer, blocking: true
       attach_function :urnet_validate_emoji_tag, [:string], :pointer, blocking: true
+      attach_function :urnet_validate_split_rule_host, [:string, :string], :pointer, blocking: true
       attach_function :urnet_validate_ss58, [:string], :bool, blocking: true
       attach_function :urnet_validate_vless_settings, [:string], :pointer, blocking: true
       attach_function :urnet_verify_payout_proof_hex, [:string, :string, :string], :bool, blocking: true

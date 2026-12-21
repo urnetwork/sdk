@@ -57,6 +57,17 @@ type ViewControllerManager interface {
 
 	OpenBlockActionViewController() *BlockActionViewController
 
+	// the split rules screen, its editor, presets and the inspector's quick
+	// actions (split_rules_view_controller.go)
+	OpenSplitRulesViewController() *SplitRulesViewController
+
+	// the app rules screen (app_split_view_controller.go)
+	OpenAppSplitViewController() *AppSplitViewController
+
+	// the plans a platform's split tunnel adapter applies
+	// (split_tunnel_enforcement.go)
+	OpenSplitTunnelEnforcement() *SplitTunnelEnforcement
+
 	// the dns screen's live lookup list (dns_lookup_view_controller.go)
 	OpenDnsLookupViewController() *DnsLookupViewController
 
@@ -228,6 +239,24 @@ func (self *viewControllerManager) OpenBlockActionViewController() *BlockActionV
 	vc := newBlockActionViewController(self.ctx, self.device)
 	self.openViewController(vc)
 	return vc
+}
+
+func (self *viewControllerManager) OpenSplitRulesViewController() *SplitRulesViewController {
+	vc := newSplitRulesViewController(self.ctx, self.device)
+	self.openViewController(vc)
+	return vc
+}
+
+func (self *viewControllerManager) OpenAppSplitViewController() *AppSplitViewController {
+	vc := newAppSplitViewController(self.ctx, self.device)
+	self.openViewController(vc)
+	return vc
+}
+
+func (self *viewControllerManager) OpenSplitTunnelEnforcement() *SplitTunnelEnforcement {
+	enforcement := newSplitTunnelEnforcement(self.ctx, self.device)
+	self.openViewController(enforcement)
+	return enforcement
 }
 
 func (self *viewControllerManager) OpenDnsLookupViewController() *DnsLookupViewController {

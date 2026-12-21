@@ -17,6 +17,7 @@ public interface Raw extends Library {
   interface urnet_advanced_settings_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_allow_foreground_change_cb extends Callback { void invoke(Pointer a0, byte a1); }
   interface urnet_allow_product_updates_cb extends Callback { void invoke(Pointer a0, byte a1); }
+  interface urnet_app_split_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_appearance_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_auth_code_create_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_auth_code_login_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
@@ -262,6 +263,8 @@ public interface Raw extends Library {
   interface urnet_sn_wallet_disconnect_code_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sn_wallet_disconnect_recheck_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_solana_payment_intent_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_split_rules_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_split_tunnel_adapter_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_stripe_create_checkout_session_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_stripe_create_customer_portal_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_stripe_payment_intent_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
@@ -575,6 +578,15 @@ public interface Raw extends Library {
   void urnet_api_wallet_circle_init(long a0, urnet_wallet_circle_init_cb a1, Pointer a2);
   void urnet_api_wallet_circle_transfer_out(long a0, String a1, urnet_wallet_circle_transfer_out_cb a2, Pointer a3);
   void urnet_api_wallet_validate_address(long a0, String a1, urnet_wallet_validate_address_cb a2, Pointer a3);
+  long urnet_app_split_view_controller_add_listener(long a0, urnet_app_split_cb a1, Pointer a2);
+  void urnet_app_split_view_controller_block_action_overrides_changed(long a0, String a1);
+  void urnet_app_split_view_controller_close(long a0);
+  Pointer urnet_app_split_view_controller_get_snapshot(long a0);
+  byte urnet_app_split_view_controller_set_app_mode(long a0, String a1, String a2);
+  void urnet_app_split_view_controller_set_capabilities(long a0, String a1);
+  void urnet_app_split_view_controller_set_installed_apps(long a0, String a1);
+  void urnet_app_split_view_controller_start(long a0);
+  void urnet_app_split_view_controller_stop(long a0);
   void urnet_async_local_state_close(long a0);
   void urnet_async_local_state_get_by_client_jwt(long a0, urnet_get_by_client_jwt_cb a1, Pointer a2);
   void urnet_async_local_state_get_by_jwt(long a0, urnet_get_by_jwt_cb a1, Pointer a2);
@@ -1083,6 +1095,7 @@ public interface Raw extends Library {
   long urnet_device_local_open_account_preferences_view_controller(long a0);
   long urnet_device_local_open_account_view_controller(long a0);
   long urnet_device_local_open_advanced_settings_view_controller(long a0);
+  long urnet_device_local_open_app_split_view_controller(long a0);
   long urnet_device_local_open_block_action_view_controller(long a0);
   long urnet_device_local_open_client_contract_details_view_controller(long a0);
   long urnet_device_local_open_client_session_view_controller(long a0);
@@ -1108,6 +1121,8 @@ public interface Raw extends Library {
   long urnet_device_local_open_provider_status_view_controller(long a0);
   long urnet_device_local_open_proxy_view_controller(long a0);
   long urnet_device_local_open_referral_code_view_controller(long a0);
+  long urnet_device_local_open_split_rules_view_controller(long a0);
+  long urnet_device_local_open_split_tunnel_enforcement(long a0);
   long urnet_device_local_open_subscription_balance_view_controller(long a0);
   long urnet_device_local_open_wallet_view_controller(long a0);
   long urnet_device_local_probe_all_exits(long a0);
@@ -1235,6 +1250,7 @@ public interface Raw extends Library {
   long urnet_device_remote_open_account_preferences_view_controller(long a0);
   long urnet_device_remote_open_account_view_controller(long a0);
   long urnet_device_remote_open_advanced_settings_view_controller(long a0);
+  long urnet_device_remote_open_app_split_view_controller(long a0);
   long urnet_device_remote_open_block_action_view_controller(long a0);
   long urnet_device_remote_open_client_contract_details_view_controller(long a0);
   long urnet_device_remote_open_client_session_view_controller(long a0);
@@ -1260,6 +1276,8 @@ public interface Raw extends Library {
   long urnet_device_remote_open_provider_status_view_controller(long a0);
   long urnet_device_remote_open_proxy_view_controller(long a0);
   long urnet_device_remote_open_referral_code_view_controller(long a0);
+  long urnet_device_remote_open_split_rules_view_controller(long a0);
+  long urnet_device_remote_open_split_tunnel_enforcement(long a0);
   long urnet_device_remote_open_subscription_balance_view_controller(long a0);
   long urnet_device_remote_open_wallet_view_controller(long a0);
   long urnet_device_remote_probe_all_exits(long a0);
@@ -1424,6 +1442,7 @@ public interface Raw extends Library {
   long urnet_local_state_load_device_local_key_material(long a0, PointerByReference a1);
   Pointer urnet_local_state_load_provide_secret_keys(long a0, PointerByReference a1);
   byte urnet_local_state_logout(long a0, PointerByReference a1);
+  byte urnet_local_state_migrate_split_tunnel_rules(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_local_state_parse_by_jwt(long a0, PointerByReference a1);
   long urnet_local_state_read_connect_location(long a0, PointerByReference a1);
   long urnet_local_state_read_default_location(long a0, PointerByReference a1);
@@ -1863,6 +1882,30 @@ public interface Raw extends Library {
   byte urnet_socket_set_read_deadline_millis(long a0, long a1, PointerByReference a2);
   byte urnet_socket_set_write_deadline_millis(long a0, long a1, PointerByReference a2);
   long urnet_socket_write(long a0, Pointer a1, int a2, PointerByReference a3);
+  long urnet_split_rules_view_controller_add_listener(long a0, urnet_split_rules_cb a1, Pointer a2);
+  Pointer urnet_split_rules_view_controller_apply_preset(long a0, String a1);
+  void urnet_split_rules_view_controller_block_action_overrides_changed(long a0, String a1);
+  Pointer urnet_split_rules_view_controller_check_host(long a0, String a1);
+  void urnet_split_rules_view_controller_close(long a0);
+  Pointer urnet_split_rules_view_controller_create_host_rule(long a0, String a1, String a2);
+  Pointer urnet_split_rules_view_controller_editor_choices_for(long a0, String a1);
+  Pointer urnet_split_rules_view_controller_get_snapshot(long a0);
+  Pointer urnet_split_rules_view_controller_quick_actions_for(long a0, String a1);
+  void urnet_split_rules_view_controller_remove_rule(long a0, String a1);
+  Pointer urnet_split_rules_view_controller_route_locally(long a0, String a1);
+  Pointer urnet_split_rules_view_controller_run_quick_action(long a0, String a1, String a2);
+  void urnet_split_rules_view_controller_set_capabilities(long a0, String a1);
+  void urnet_split_rules_view_controller_start(long a0);
+  void urnet_split_rules_view_controller_stop(long a0);
+  byte urnet_split_rules_view_controller_update_host_rule(long a0, String a1, String a2, String a3);
+  Pointer urnet_split_rules_view_controller_validate_host(long a0, String a1, String a2);
+  void urnet_split_tunnel_enforcement_block_action_overrides_changed(long a0, String a1);
+  void urnet_split_tunnel_enforcement_close(long a0);
+  Pointer urnet_split_tunnel_enforcement_get_plan(long a0);
+  void urnet_split_tunnel_enforcement_set_adapter(long a0, urnet_split_tunnel_adapter_cb a1, Pointer a2);
+  void urnet_split_tunnel_enforcement_set_capabilities(long a0, String a1);
+  void urnet_split_tunnel_enforcement_start(long a0);
+  void urnet_split_tunnel_enforcement_stop(long a0);
   void urnet_sub_close(long a0);
   long urnet_subscription_balance_view_controller_add_purchase_confirmation_listener(long a0, urnet_purchase_confirmation_cb a1, Pointer a2);
   long urnet_subscription_balance_view_controller_add_subscription_balance_change_listener(long a0, urnet_subscription_balance_change_cb a1, Pointer a2);
@@ -2220,6 +2263,10 @@ public interface Raw extends Library {
   long urnet_new_sn_fleet_claim(long a0, String a1, urnet_sn_fleet_claim_store_load_sn_fleet_coldkey_phrase_cb a2, urnet_sn_fleet_claim_store_load_sn_fleet_hotkey_seed_cb a3, urnet_sn_fleet_claim_store_save_sn_fleet_hotkey_seed_cb a4, Pointer a5);
   long urnet_new_sn_fleet_device_for_local(long a0, long a1, urnet_sn_fleet_device_store_load_sn_fleet_device_state_cb a2, urnet_sn_fleet_device_store_save_sn_fleet_device_state_cb a3, Pointer a4);
   long urnet_new_sn_fleet_device_for_remote(long a0, long a1, urnet_sn_fleet_device_store_load_sn_fleet_device_state_cb a2, urnet_sn_fleet_device_store_save_sn_fleet_device_state_cb a3, Pointer a4);
+  Pointer urnet_new_split_app_rule(String a0, String a1, String a2);
+  Pointer urnet_new_split_host_rule(String a0, String a1);
+  Pointer urnet_new_split_tunnel_capabilities(String a0, long a1);
+  Pointer urnet_new_split_tunnel_plan(String a0, String a1);
   long urnet_new_subscription_balance_view_controller(long a0);
   long urnet_new_subscription_pro_tracker();
   long urnet_new_subscription_state_tracker(long a0, byte a1);
@@ -2333,6 +2380,17 @@ public interface Raw extends Library {
   byte urnet_sn_wallet_disconnectable(String a0);
   byte urnet_sn_wallet_has_wallet(String a0);
   Pointer urnet_solana_wallet_failure_for(String a0, String a1, String a2);
+  byte urnet_split_app_id_matches(String a0, String a1, String a2);
+  Pointer urnet_split_host_decision(String a0, String a1);
+  byte urnet_split_host_resolves_natively(String a0, String a1);
+  Pointer urnet_split_presets();
+  Pointer urnet_split_rule_kind_of(String a0);
+  Pointer urnet_split_rule_mode_of(String a0);
+  Pointer urnet_split_rule_origin_preset(String a0);
+  byte urnet_split_tunnel_app_held_by_kill_switch(String a0, String a1, byte a2, byte a3);
+  byte urnet_split_tunnel_app_outside(String a0, String a1);
+  byte urnet_split_tunnel_app_resolves_natively(String a0, String a1);
+  Pointer urnet_split_tunnel_default_bypass_apps(String a0);
   Pointer urnet_store_paywall_for(byte a0, byte a1, String a2);
   long urnet_stripe_yearly_trial_days(String a0);
   Pointer urnet_subscription_state_for(String a0, String a1, byte a2, long a3);
@@ -2354,6 +2412,7 @@ public interface Raw extends Library {
   Pointer urnet_validate_dns_preset_personal_id(String a0, String a1);
   Pointer urnet_validate_email_change_address(String a0);
   Pointer urnet_validate_emoji_tag(String a0);
+  Pointer urnet_validate_split_rule_host(String a0, String a1);
   byte urnet_validate_ss58(String a0);
   Pointer urnet_validate_vless_settings(String a0);
   byte urnet_verify_payout_proof_hex(String a0, String a1, String a2);
