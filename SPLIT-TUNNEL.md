@@ -353,7 +353,7 @@ Android's adoption is mostly deleting: the policy, partition, input validation, 
 - a packet to a destination a host bypass decides, by address or by a name a native answer gave the address, leaves through the provider's local nat, the same nat the kill-switch-off local route uses;
 - everything else stays held, as before.
 
-DNS is claimed ahead of the destination, as the mux does, so a name answers the same way in both states. TCP/53 stays held while held (native answers fit UDP). An address keeps the name a native answer gave it for `LearnedNameTtl` (30 min). A flow opened in one state does not move to the next: connecting or disconnecting starts it again on the new path, as any route change does.
+DNS is claimed ahead of the destination, as the mux does, so a name answers the same way in both states. TCP/53 stays held while held (native answers fit UDP). An address keeps the name a native answer gave it for `LearnedNameTtl` (30 min), at most 1024 addresses. A flow opened in one state does not move to the next: connecting or disconnecting starts it again on the new path, as any route change does.
 
 **Which states and platforms this covers.** The held bypass works where the tunnel keeps capturing while the kill switch holds traffic: Apple's packet tunnel and Android's VpnService. Windows (WFP Armed) and Linux (nft floor) hold traffic with a firewall and no tunnel, so no packet reaches the sdk; their firewalls lift `BypassHostRoutes`, and a bypass by name stays held there (a known limit, in their reports).
 
