@@ -135,30 +135,11 @@ func unroutedSdkApiUrls(urls []*sdkApiUrl, routes map[string]*regexp.Regexp) []*
 // routes them. While the pinned server does not route one it is logged, not
 // failed, so the sdk can lead the server by one deploy, as the spec does.
 // Remove an entry, with the spec's marker, once the pinned server routes it.
-var sdkApiUrlsPlannedOnServer = map[string]bool{
-	// the Top 200 claim's routes, which the server gains after the sdk and the
-	// provider that call them
-	"/sn/fleet/authorization":     true,
-	"/sn/fleet/claim":             true,
-	"/sn/fleet/device":            true,
-	"/sn/fleet/device/binding":    true,
-	"/sn/fleet/device/leave":      true,
-	"/sn/fleet/device/signature":  true,
-	"/sn/fleet/hotkey-signatures": true,
-	"/sn/fleet/top-up":            true,
-	// the payout wallet disconnect, the account email change and the
-	// Microsoft sign-in start, on server branches until they deploy
-	"/sn/wallet/disconnect-code": true,
-	"/sn/wallet/disconnect":      true,
-	"/auth/email-change":         true,
-	"/auth/email-change/confirm": true,
-	"/auth/email-change/cancel":  true,
-	"/auth/microsoft/start":      true,
-	// the sign-in methods and Sign in with X, on server branches until they
-	// deploy (2026-12-06)
-	"/auth/sign-in-methods": true,
-	"/auth/x/start":         true,
-}
+// Empty since 2026-12-21: server main routes all 16 urls it held, and
+// production serves them (owner 2026-12-21). They were the Top 200 claim's
+// routes, the payout wallet disconnect, the account email change, and the
+// Microsoft, X and sign-in methods routes.
+var sdkApiUrlsPlannedOnServer = map[string]bool{}
 
 // splitPlannedSdkApiUrls separates the unrouted urls that are planned on the
 // server from the ones to report.
