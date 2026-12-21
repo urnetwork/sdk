@@ -219,7 +219,7 @@ The platform opens `SplitTunnelEnforcement` where it enforces: Android's VpnServ
 | Android | yes | yes | API 29+ (`getConnectionOwnerUid`) | uid | yes |
 | iOS | no (per-app VPN is MDM-only) | no | no | – | yes |
 | macOS | 15+ (NETransparentProxy) | no (needs MDM per-app VPN) | no (no flow owner in the packet tunnel) | helpers | yes |
-| Windows | yes, while the driver loads | yes, while the driver loads | no until FlowOwner answers new TCP flows | yes | yes |
+| Windows | yes, while the driver loads | yes, while the driver loads | yes, while the driver loads (FlowOwner names each new flow's process at its first packet) | yes | yes |
 | Linux | yes, while cgroup v2 + nft socket cgroupv2 | yes (include slice) | no (sock_diag → cgroup not built) | cgroup | yes |
 
 The screens show only what this says. No app forks on its platform. Runtime availability is the adapter's:
@@ -327,7 +327,7 @@ Android's adoption is mostly deleting: the policy, partition, input validation, 
 - **Windows.**
   - The driver is still unsigned, so app rules stay unavailable on retail installs. R1 must land with its test before a signed driver ships.
   - dnscache attributes lookups to svchost, so excluded apps' DNS stays tunnel-side unless the driver redirects their own port-53 sockets.
-  - FlowOwner misses most new TCP flows, so pin stays off on Windows.
+  - App pin (owner 2026-12-21): FlowOwner answers each new flow from a connection table read that starts after the flow's first packet (a TCP connection is in the table before its SYN leaves; a UDP socket is bound before its first datagram), waiting at most 25 ms on the packet path. It had answered from a read about a second old and missed most new TCP flows.
 - **macOS.**
   - Include is impossible without MDM.
   - The proxy must run whenever the tunnel captures, not only while connected (decision 2). Apple adopted this.
@@ -419,7 +419,7 @@ What each app could not do once it adopted the sdk and phase 1b. Each is an OS l
   - stay held in Exclude mode while the kill switch holds.
 - A rule change resets the moved apps' IPv4 TCP connections. IPv6 and UDP sockets are not reset, so they keep their path until they reconnect.
 - While the kill switch holds with no tunnel (WFP Armed), the firewall lifts only addresses and ranges (`BypassHostRoutes`). A host rule by name stays held there.
-- App pin is off. FlowOwner snapshots the connection tables about once a second, so it would miss most new TCP flows of a pinned app. Pin needs per-flow process attribution, from the driver or from ETW (a follow-up).
+- App pin, like the other app modes, is offered only while the driver loads. FlowOwner reads the connection tables when a new flow's first packet arrives, so a UDP socket that sends once and closes before that read, or a flow whose process the service cannot open, is not pinned and takes an exit as an unpinned flow. A read that takes longer than 25 ms also leaves its flow unpinned.
 
 **Linux.**
 - App rules apply to apps opened from their launcher copies ("(outside VPN)", "(VPN only)"). Nothing resets a running app's sockets on a rule change, so an app already running keeps its path until it is opened again from its copy.
