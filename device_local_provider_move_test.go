@@ -197,6 +197,23 @@ func waitTestProviderMigration(t *testing.T, provider *deviceLocalProvider) {
 	receiveTestProviderMove(t, done, "the migration worker did not finish")
 }
 
+// Whether a transport of `group` still runs, for a read that must not wait.
+// The group's Done mints a fresh channel that a goroutine closes only once it
+// sees the joined group, so a read of it that does not wait finds it open
+// even after the group closed. Each transport's own Done closes as that
+// transport's run returns, and the group's CloseAndWait returns only after
+// every one closed.
+func testProviderMoveGroupRunning(group *connect.FamilyPlatformTransportGroup) bool {
+	for _, transport := range group.Transports() {
+		select {
+		case <-transport.Done():
+		default:
+			return true
+		}
+	}
+	return false
+}
+
 // A whole move over real transports: the provider's transport group reached
 // by name takes an advisory move to a target address served by another edge.
 // The replacement group dials the target with the platform hostname kept for
@@ -270,12 +287,7 @@ func TestDeviceLocalProviderMoveSwapsToTheTargetMakeBeforeBreak(t *testing.T) {
 	// close before this test reads the request
 	oldOpenAtArrival := make(chan bool, 16)
 	checkOldOpen := func() {
-		select {
-		case <-oldGroup.Done():
-			oldOpenAtArrival <- false
-		default:
-			oldOpenAtArrival <- true
-		}
+		oldOpenAtArrival <- testProviderMoveGroupRunning(oldGroup)
 	}
 	edgeAtTarget.beforeUpgrade.Store(&checkOldOpen)
 
@@ -874,18 +886,25 @@ const testProviderMoveHostV4 = "connect-v4.space.example"
 
 // A packet connection for an H3 carrier that records every destination and
 // sends only to loopback, so a dial to a documentation address leaves the
-// machine as nothing.
+// machine as nothing. A send for which `flag` holds, read as it is sent, is
+// also recorded apart.
 type testProviderMoveRecordingPacketConn struct {
 	net.PacketConn
-	stateLock sync.Mutex
-	addresses []string
+	flag             func() bool
+	stateLock        sync.Mutex
+	addresses        []string
+	flaggedAddresses []string
 }
 
 func (self *testProviderMoveRecordingPacketConn) WriteTo(packet []byte, addr net.Addr) (int, error) {
+	flagged := self.flag != nil && self.flag()
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		self.addresses = append(self.addresses, addr.String())
+		if flagged {
+			self.flaggedAddresses = append(self.flaggedAddresses, addr.String())
+		}
 	}()
 	if udpAddr, ok := addr.(*net.UDPAddr); !ok || !udpAddr.IP.IsLoopback() {
 		return len(packet), nil
@@ -893,9 +912,14 @@ func (self *testProviderMoveRecordingPacketConn) WriteTo(packet []byte, addr net
 	return self.PacketConn.WriteTo(packet, addr)
 }
 
-// An H3 packet connection factory over recording connections, and the
-// destinations every connection it made sent to.
-func newTestProviderMoveRecordingFactory() (func(context.Context) (net.PacketConn, error), func() []string) {
+// An H3 packet connection factory over recording connections, the
+// destinations every connection it made sent to, and the destinations of the
+// sends for which `flag`, when set, held as they were sent.
+func newTestProviderMoveRecordingFactory(flag func() bool) (
+	func(context.Context) (net.PacketConn, error),
+	func() []string,
+	func() []string,
+) {
 	var stateLock sync.Mutex
 	packetConns := []*testProviderMoveRecordingPacketConn{}
 	factory := func(context.Context) (net.PacketConn, error) {
@@ -903,13 +927,13 @@ func newTestProviderMoveRecordingFactory() (func(context.Context) (net.PacketCon
 		if err != nil {
 			return nil, err
 		}
-		recording := &testProviderMoveRecordingPacketConn{PacketConn: packetConn}
+		recording := &testProviderMoveRecordingPacketConn{PacketConn: packetConn, flag: flag}
 		stateLock.Lock()
 		defer stateLock.Unlock()
 		packetConns = append(packetConns, recording)
 		return recording, nil
 	}
-	dialedAddresses := func() []string {
+	collect := func(read func(packetConn *testProviderMoveRecordingPacketConn) []string) []string {
 		stateLock.Lock()
 		defer stateLock.Unlock()
 		addresses := []string{}
@@ -917,12 +941,22 @@ func newTestProviderMoveRecordingFactory() (func(context.Context) (net.PacketCon
 			func() {
 				packetConn.stateLock.Lock()
 				defer packetConn.stateLock.Unlock()
-				addresses = append(addresses, packetConn.addresses...)
+				addresses = append(addresses, read(packetConn)...)
 			}()
 		}
 		return addresses
 	}
-	return factory, dialedAddresses
+	dialedAddresses := func() []string {
+		return collect(func(packetConn *testProviderMoveRecordingPacketConn) []string {
+			return packetConn.addresses
+		})
+	}
+	flaggedAddresses := func() []string {
+		return collect(func(packetConn *testProviderMoveRecordingPacketConn) []string {
+			return packetConn.flaggedAddresses
+		})
+	}
+	return factory, dialedAddresses, flaggedAddresses
 }
 
 // On a space with an alt url (EXTENDER.md L4) the provider's family
@@ -971,7 +1005,7 @@ func TestDeviceLocalProviderMoveOnAltMovesH1AndKeepsH3OnAlt(t *testing.T) {
 
 	// tied tiers, so H3 runs beside H1 whenever it may dial
 	modePreferences := map[connect.TransportMode]int{connect.TransportModeH1: 1, connect.TransportModeH3: 1}
-	oldFactory, oldH3Addresses := newTestProviderMoveRecordingFactory()
+	oldFactory, oldH3Addresses, _ := newTestProviderMoveRecordingFactory(nil)
 	settings := connect.DefaultPlatformTransportSettings()
 	settings.EnableH1Plus = false
 	settings.ReconnectTimeout = 50 * time.Millisecond
@@ -1003,18 +1037,6 @@ func TestDeviceLocalProviderMoveOnAltMovesH1AndKeepsH3OnAlt(t *testing.T) {
 		platformTransportMonitor:      connect.NewMonitor(),
 		sendResidentMoveResultForTest: reports.observe,
 	}
-	// the replacement generation sends its H3 packets through a factory of
-	// its own, so its destinations are told apart from the old generation's
-	replacementFactory, replacementH3Addresses := newTestProviderMoveRecordingFactory()
-	provider.newPlatformTransport = func(
-		auth *connect.ClientAuth,
-		targetMode connect.TransportMode,
-		settings *connect.PlatformTransportSettings,
-	) migratablePlatformTransport {
-		settingsValue := *settings
-		settingsValue.H3PacketConnFactory = replacementFactory
-		return provider.newProviderPlatformTransport(auth, targetMode, &settingsValue)
-	}
 	old := provider.newProviderPlatformTransport(auth, connect.TransportModeAuto, settings)
 	provider.platformTransport = old
 	defer old.Close()
@@ -1032,6 +1054,36 @@ func TestDeviceLocalProviderMoveOnAltMovesH1AndKeepsH3OnAlt(t *testing.T) {
 		t.Fatal("the provider did not connect")
 	}
 
+	// the replacement generation sends its H3 packets through a factory of
+	// its own, so its destinations are told apart from the old generation's.
+	// The move is not concluded before its replacement arrived, and until it
+	// is, the replacement's H3 waits. The provider concludes the move only
+	// after it has closed and joined the old transports, so a send while one
+	// of them still runs is a send during the move. Each send is read as it
+	// is sent: once the target edge answers, the move can conclude and the H3
+	// dial alt before this test reads anything.
+	replacementFactory, replacementH3Addresses, replacementH3AddressesDuringMove := newTestProviderMoveRecordingFactory(
+		func() bool { return testProviderMoveGroupRunning(oldGroup) },
+	)
+	provider.newPlatformTransport = func(
+		auth *connect.ClientAuth,
+		targetMode connect.TransportMode,
+		settings *connect.PlatformTransportSettings,
+	) migratablePlatformTransport {
+		settingsValue := *settings
+		settingsValue.H3PacketConnFactory = replacementFactory
+		return provider.newProviderPlatformTransport(auth, targetMode, &settingsValue)
+	}
+	// make before break: whether the old transports still ran when the
+	// replacement reached the target edge, read at the arrival itself, since
+	// once the edge answers, the replacement connects and the old transports
+	// may close before this test reads the request
+	oldRunningAtArrival := make(chan bool, 16)
+	checkOldRunning := func() {
+		oldRunningAtArrival <- testProviderMoveGroupRunning(oldGroup)
+	}
+	edgeAtTarget.beforeUpgrade.Store(&checkOldRunning)
+
 	provider.handleControlFrames(
 		connect.SourceId(connect.ControlId),
 		[]*protocol.Frame{testProviderMoveFrame(protocol.ResidentMoveKind_ResidentMoveKindAdvisory, connect.NewId(), testProviderMoveTarget)},
@@ -1041,18 +1093,14 @@ func TestDeviceLocalProviderMoveOnAltMovesH1AndKeepsH3OnAlt(t *testing.T) {
 	if request.host != testProviderMoveHostV4 || request.serverName != testProviderMoveHostV4 || request.moveVersion != "1" {
 		t.Fatalf("target edge upgrade = %+v", request)
 	}
-	// the move is not concluded before its replacement arrived, and until it
-	// is, the replacement's H3 waits
-	if got := replacementH3Addresses(); 0 < len(got) {
-		t.Fatalf("the replacement's H3 sent to %v during the move", got)
-	}
-	select {
-	case <-oldGroup.Done():
+	if !<-oldRunningAtArrival {
 		t.Fatal("the old transports closed before the replacement reached the target")
-	default:
 	}
 	receiveTestProviderMove(t, oldGroup.Done(), "the old transports did not close after the arrival")
 	waitTestProviderMigration(t, provider)
+	if got := replacementH3AddressesDuringMove(); 0 < len(got) {
+		t.Fatalf("the replacement's H3 sent to %v during the move", got)
+	}
 
 	// the move concluded: the replacement's H3 dials alt again, never the
 	// target the arrival made preferred
