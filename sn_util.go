@@ -139,9 +139,9 @@ func AlphaFromRao(rao int64) float64 {
 	return float64(rao) / float64(SnRaoPerAlpha)
 }
 
-// FormatAlphaAmount renders rao as alpha with four decimals: "3.2410". An
-// amount that is not zero never reads as zero: under 0.0001 α it shows its
-// exact digits instead, "0.00004" (1 rao is "0.000000001"). Zero is "0.0000".
+// Rao as alpha with four decimals: "3.2410". An amount that is not zero
+// never reads as zero: under 0.0001 α it shows its exact digits instead,
+// "0.00004" (1 rao is "0.000000001"). Zero is "0.0000".
 func FormatAlphaAmount(rao int64) string {
 	sign := ""
 	// unsigned, so the most negative amount has a magnitude too
@@ -168,8 +168,8 @@ func FormatAlphaAmount(rao int64) string {
 	return fmt.Sprintf("%s%d.%04d", sign, whole, tenThousandths)
 }
 
-// FormatAlpha renders rao with the symbol: "3.2410 SN25α". A nonzero amount
-// never reads as zero (FormatAlphaAmount).
+// Rao as alpha with the symbol: "3.2410 SN25α". A nonzero amount never reads
+// as zero (FormatAlphaAmount).
 func FormatAlpha(rao int64) string {
 	return FormatAlphaAmount(rao) + " " + SnAlphaSymbol
 }
@@ -179,8 +179,8 @@ func FormatShareBps(shareBps int64) string {
 	return fmt.Sprintf("%.2f%%", float64(shareBps)/100)
 }
 
-// FormatEpochShare renders an epoch's share of the operator pool as the
-// epoch history shows it, from AccountEpoch.ShareBps and AmountRao:
+// An epoch's share of the operator pool as the epoch history shows it, from
+// AccountEpoch.ShareBps and AmountRao:
 //   - "0.71%" from its basis points;
 //   - "<0.01%" for a share under one basis point that paid an amount. The
 //     server rounds a settlement v2 epoch's share down to whole basis points,
