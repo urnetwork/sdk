@@ -6,6 +6,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"golang.org/x/net/proxy"
+
 	"github.com/urnetwork/connect"
 )
 
@@ -173,18 +175,46 @@ func TestNetworkSpaceOnAnExtenderHostRunsItsOwnWithoutAHost(t *testing.T) {
 	}
 }
 
-// A device whose space is on a host attests no probes: its space probes
-// nothing, and the host's own device attests the host's probes. A device in
-// the host attests as every provider does.
-func TestDeviceOnAnExtenderHostAttestsNoProbes(t *testing.T) {
+// Every provider of a space on a host attests (B5), always on its own dial
+// path: a space that dials as the host does -- here both direct, through the
+// same dialer -- hands its provider's attestor to the host's space, whose
+// network client attests it beside the host's own; a space behind a proxy the
+// host does not use attests through a runner of its own, over the host's
+// directory and its own strategy, and never through the host's client, whose
+// probes measure the host's path. A device in the host attests as every
+// provider does.
+func TestDeviceOnAnExtenderHostAttestsOnItsOwnPath(t *testing.T) {
+	testEnableUrlSpaceExtenderNetwork(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	host := NewNetworkSpaceWithUrls(ctx, testUrlSpaceApiUrl, testUrlSpacePlatformUrl, testExtenderHostStrategySettings())
+	hostSettings := testExtenderHostStrategySettings()
+	host := NewNetworkSpaceWithUrls(ctx, testUrlSpaceApiUrl, testUrlSpacePlatformUrl, hostSettings)
 	defer host.close()
-	onHost := NewNetworkSpaceWithUrlsOnExtenderHost(ctx, testUrlSpaceApiUrl, testUrlSpacePlatformUrl, testExtenderHostStrategySettings(), host)
-	defer onHost.close()
+	hostClient := host.getExtenderNetworkClient()
+	if hostClient == nil {
+		t.Fatal("the host runs no network client")
+	}
+	// the same dialer and no proxy: the host's path
+	samePathSettings := testExtenderHostStrategySettings()
+	samePathSettings.DialContextSettings = hostSettings.DialContextSettings
+	samePath := NewNetworkSpaceWithUrlsOnExtenderHost(ctx, testUrlSpaceApiUrl, testUrlSpacePlatformUrl, samePathSettings, host)
+	defer samePath.close()
+	// the same dialer through a proxy of its own
+	proxiedSettings := testExtenderHostStrategySettings()
+	proxiedSettings.DialContextSettings = hostSettings.DialContextSettings
+	proxiedSettings.ProxySettings = &connect.ProxySettings{
+		Network: "tcp",
+		Address: "198.51.100.7:1080",
+		Auth:    &proxy.Auth{User: "slot-1", Password: "synthetic"},
+	}
+	proxied := NewNetworkSpaceWithUrlsOnExtenderHost(ctx, testUrlSpaceApiUrl, testUrlSpacePlatformUrl, proxiedSettings, host)
+	defer proxied.close()
+	if samePath.extenderHost != host || proxied.extenderHost != host {
+		t.Fatal("a space built on the host does not read it")
+	}
 
-	attests := func(networkSpace *NetworkSpace) bool {
+	provide := func(networkSpace *NetworkSpace) *connect.ExtenderProbeAttestor {
+		t.Helper()
 		settings := testExtenderStatusDeviceSettings()
 		settings.AllowProvider = true
 		settings.ProvideExtenderEnabled = false
@@ -192,7 +222,8 @@ func TestDeviceOnAnExtenderHostAttestsNoProbes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer device.Close()
+		t.Cleanup(device.Close)
+		device.SetProvideMode(ProvideModePublic)
 		provider := func() *deviceLocalProvider {
 			device.stateLock.Lock()
 			defer device.stateLock.Unlock()
@@ -201,14 +232,86 @@ func TestDeviceOnAnExtenderHostAttestsNoProbes(t *testing.T) {
 		if provider == nil {
 			t.Fatal("the device runs no provider")
 		}
-		provider.stateLock.Lock()
-		defer provider.stateLock.Unlock()
-		return provider.probeAttestorEnabled
+		attestor := func() *connect.ExtenderProbeAttestor {
+			provider.stateLock.Lock()
+			defer provider.stateLock.Unlock()
+			return provider.probeAttestor
+		}()
+		if attestor == nil {
+			t.Fatal("a providing device installed no attestor")
+		}
+		return attestor
 	}
-	if !attests(host) {
-		t.Fatal("a provider in the host attests no probes")
+	hostAttestor := provide(host)
+	samePathAttestor := provide(samePath)
+	proxiedAttestor := provide(proxied)
+
+	// the host's client attests the host's provider and the one that dials
+	// alike, and not the one behind its own proxy
+	expected := []*connect.ExtenderProbeAttestor{hostAttestor, samePathAttestor}
+	if attestors := hostClient.ProbeAttestors(); !slices.Equal(attestors, expected) {
+		t.Fatalf("the host's network client attests %v, expected the host's and the same path's %v", attestors, expected)
 	}
-	if attests(onHost) {
-		t.Fatal("a provider in a space on the host attests probes its space never makes")
+	if samePath.extenderProbeAttestation != nil {
+		t.Fatal("a space on the host's path runs a runner of its own")
+	}
+	// the proxied space attests through its own runner, on its own path
+	proxied.stateLock.Lock()
+	proxiedAttestation := proxied.extenderProbeAttestation
+	proxied.stateLock.Unlock()
+	if proxiedAttestation == nil {
+		t.Fatal("a space behind its own proxy attests nowhere")
+	}
+	if attestors := proxiedAttestation.Attestors(); !slices.Equal(attestors, []*connect.ExtenderProbeAttestor{proxiedAttestor}) {
+		t.Fatalf("the proxied space's runner attests %v, expected its own provider", attestors)
+	}
+
+	// a provider that stops leaves the others attesting
+	samePath.clearExtenderProbeAttestor(samePathAttestor)
+	proxied.clearExtenderProbeAttestor(proxiedAttestor)
+	if attestors := hostClient.ProbeAttestors(); !slices.Equal(attestors, []*connect.ExtenderProbeAttestor{hostAttestor}) {
+		t.Fatalf("after the guests stopped the host's network client attests %v, expected the host's alone", attestors)
+	}
+	if attestors := proxiedAttestation.Attestors(); len(attestors) != 0 {
+		t.Fatalf("after its provider stopped the proxied space's runner attests %v", attestors)
+	}
+}
+
+// Two strategies dial along one path only with the same proxy -- network,
+// address and credentials -- or none for both, through the same dialer.
+func TestSpaceDialPathsMatch(t *testing.T) {
+	dialer := &connect.DialContextSettings{}
+	otherDialer := &connect.DialContextSettings{}
+	proxySettings := func(address string, user string) *connect.ProxySettings {
+		settings := &connect.ProxySettings{Network: "tcp", Address: address}
+		if user != "" {
+			settings.Auth = &proxy.Auth{User: user, Password: "synthetic"}
+		}
+		return settings
+	}
+	strategySettings := func(dialContextSettings *connect.DialContextSettings, proxySettings *connect.ProxySettings) *connect.ClientStrategySettings {
+		settings := connect.DefaultClientStrategySettings()
+		settings.DialContextSettings = dialContextSettings
+		settings.ProxySettings = proxySettings
+		return settings
+	}
+	for _, c := range []struct {
+		name  string
+		a     *connect.ClientStrategySettings
+		b     *connect.ClientStrategySettings
+		match bool
+	}{
+		{name: "both direct", a: strategySettings(dialer, nil), b: strategySettings(dialer, nil), match: true},
+		{name: "one proxy", a: strategySettings(dialer, proxySettings("198.51.100.7:1080", "")), b: strategySettings(dialer, proxySettings("198.51.100.7:1080", "")), match: true},
+		{name: "one proxy and user", a: strategySettings(dialer, proxySettings("198.51.100.7:1080", "slot-1")), b: strategySettings(dialer, proxySettings("198.51.100.7:1080", "slot-1")), match: true},
+		{name: "direct and proxied", a: strategySettings(dialer, nil), b: strategySettings(dialer, proxySettings("198.51.100.7:1080", "")), match: false},
+		{name: "two proxies", a: strategySettings(dialer, proxySettings("198.51.100.7:1080", "")), b: strategySettings(dialer, proxySettings("198.51.100.8:1080", "")), match: false},
+		{name: "two proxy users", a: strategySettings(dialer, proxySettings("198.51.100.7:1080", "slot-1")), b: strategySettings(dialer, proxySettings("198.51.100.7:1080", "slot-2")), match: false},
+		{name: "a user and none", a: strategySettings(dialer, proxySettings("198.51.100.7:1080", "slot-1")), b: strategySettings(dialer, proxySettings("198.51.100.7:1080", "")), match: false},
+		{name: "two dialers", a: strategySettings(dialer, nil), b: strategySettings(otherDialer, nil), match: false},
+	} {
+		if match := spaceDialPathsMatch(c.a, c.b); match != c.match {
+			t.Errorf("%s: match = %t, expected %t", c.name, match, c.match)
+		}
 	}
 }
