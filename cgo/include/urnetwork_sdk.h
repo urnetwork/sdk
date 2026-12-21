@@ -3850,6 +3850,7 @@ char* urnet_find_provider_carriers_args_for_location(const char* location_json);
 void urnet_flush_glog(void);
 char* urnet_format_alpha(int64_t rao);
 char* urnet_format_alpha_amount(int64_t rao);
+char* urnet_format_epoch_share(int64_t share_bps, int64_t amount_rao);
 char* urnet_format_points(double points);
 char* urnet_format_rank(int64_t rank);
 char* urnet_format_share_bps(int64_t share_bps);
@@ -4202,6 +4203,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   end_millis: number
  *   points: number
  *   share_bps: number
+ *   amount_rao: number
  *   rank?: number
  *   served_byte_count: number
  */

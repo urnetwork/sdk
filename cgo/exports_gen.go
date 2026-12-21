@@ -20188,6 +20188,13 @@ func urnet_format_alpha_amount(rao C.int64_t) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_format_epoch_share
+func urnet_format_epoch_share(shareBps C.int64_t, amountRao C.int64_t) *C.char {
+	defer cgoGuard("urnet_format_epoch_share")
+	r0 := sdk.FormatEpochShare(int64(shareBps), int64(amountRao))
+	return cString(string(r0))
+}
+
 //export urnet_format_points
 func urnet_format_points(points C.double) *C.char {
 	defer cgoGuard("urnet_format_points")

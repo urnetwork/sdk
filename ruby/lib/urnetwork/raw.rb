@@ -2075,6 +2075,7 @@ module URnetwork
       attach_function :urnet_flush_glog, [], :void, blocking: true
       attach_function :urnet_format_alpha, [:int64], :pointer, blocking: true
       attach_function :urnet_format_alpha_amount, [:int64], :pointer, blocking: true
+      attach_function :urnet_format_epoch_share, [:int64, :int64], :pointer, blocking: true
       attach_function :urnet_format_points, [:double], :pointer, blocking: true
       attach_function :urnet_format_rank, [:int64], :pointer, blocking: true
       attach_function :urnet_format_share_bps, [:int64], :pointer, blocking: true

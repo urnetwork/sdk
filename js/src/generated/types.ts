@@ -1204,6 +1204,7 @@ export interface AccountEpoch {
   end_millis: number;
   points: number;
   share_bps: number;
+  amount_rao: number;
   rank?: number;
   served_byte_count: number;
 }

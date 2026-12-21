@@ -139,17 +139,28 @@ func AlphaFromRao(rao int64) float64 {
 	return float64(rao) / float64(SnRaoPerAlpha)
 }
 
-// FormatAlphaAmount renders rao as alpha with four decimals: "3.2410".
+// Rao as alpha with four decimals: "3.2410". An amount that is not zero
+// never reads as zero: under 0.0001 α it shows its exact digits instead,
+// "0.00004" (1 rao is "0.000000001"). Zero is "0.0000".
 func FormatAlphaAmount(rao int64) string {
 	sign := ""
+	// unsigned, so the most negative amount has a magnitude too
+	magnitude := uint64(rao)
 	if rao < 0 {
 		sign = "-"
-		rao = -rao
+		magnitude = -magnitude
 	}
-	whole := rao / SnRaoPerAlpha
-	frac := rao % SnRaoPerAlpha
-	// round half up to 1e-4 alpha (1e5 rao)
-	tenThousandths := (frac + 50_000) / 100_000
+	raoPerAlpha := uint64(SnRaoPerAlpha)
+	// 1e-4 alpha, the step of four decimals
+	step := raoPerAlpha / 10_000
+	if 0 < magnitude && magnitude < step {
+		// every digit of the rao, without the trailing zeros
+		return fmt.Sprintf("%s0.%s", sign, strings.TrimRight(fmt.Sprintf("%09d", magnitude), "0"))
+	}
+	whole := magnitude / raoPerAlpha
+	frac := magnitude % raoPerAlpha
+	// round half up to 1e-4 alpha
+	tenThousandths := (frac + step/2) / step
 	if tenThousandths == 10_000 {
 		whole += 1
 		tenThousandths = 0
@@ -157,7 +168,8 @@ func FormatAlphaAmount(rao int64) string {
 	return fmt.Sprintf("%s%d.%04d", sign, whole, tenThousandths)
 }
 
-// FormatAlpha renders rao with the symbol: "3.2410 SN25α".
+// Rao as alpha with the symbol: "3.2410 SN25α". A nonzero amount never reads
+// as zero (FormatAlphaAmount).
 func FormatAlpha(rao int64) string {
 	return FormatAlphaAmount(rao) + " " + SnAlphaSymbol
 }
@@ -165,6 +177,25 @@ func FormatAlpha(rao int64) string {
 // FormatShareBps renders basis points as a percentage: 71 -> "0.71%".
 func FormatShareBps(shareBps int64) string {
 	return fmt.Sprintf("%.2f%%", float64(shareBps)/100)
+}
+
+// An epoch's share of the operator pool as the epoch history shows it, from
+// AccountEpoch.ShareBps and AmountRao:
+//   - "0.71%" from its basis points;
+//   - "<0.01%" for a share under one basis point that paid an amount. The
+//     server rounds a settlement v2 epoch's share down to whole basis points,
+//     so a network with under 0.01% of the epoch has share_bps 0 beside its
+//     amount, and it was paid;
+//   - "0%" for no share, so a true zero reads apart from a tiny one.
+func FormatEpochShare(shareBps int64, amountRao int64) string {
+	switch {
+	case 0 < shareBps:
+		return FormatShareBps(shareBps)
+	case 0 < amountRao:
+		return "<0.01%"
+	default:
+		return "0%"
+	}
 }
 
 // snColdkeyBytes decodes a Bittensor address to its 32-byte public key.

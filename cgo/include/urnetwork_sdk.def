@@ -1154,6 +1154,7 @@ EXPORTS
 	urnet_flush_glog
 	urnet_format_alpha
 	urnet_format_alpha_amount
+	urnet_format_epoch_share
 	urnet_format_points
 	urnet_format_rank
 	urnet_format_share_bps

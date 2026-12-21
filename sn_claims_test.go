@@ -1185,7 +1185,7 @@ func TestSnUtilities(t *testing.T) {
 	}
 	for rao, want := range map[int64]string{
 		0: "0.0000", 3_241_000_000: "3.2410", 3_241_049_999: "3.2410", 3_241_050_000: "3.2411",
-		999_999_950_000: "1000.0000", 1: "0.0000", -1_500_000_000: "-1.5000",
+		999_999_950_000: "1000.0000", 1: "0.000000001", -1_500_000_000: "-1.5000",
 	} {
 		if got := FormatAlphaAmount(rao); got != want {
 			t.Fatalf("FormatAlphaAmount(%d) = %q want %q", rao, got, want)
