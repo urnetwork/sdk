@@ -546,6 +546,9 @@ type PublicAccountApiKey struct {
 	Id         *Id    `json:"id"`
 	Name       string `json:"name"`
 	CreateTime *Time  `json:"create_time"`
+	// an agent key's policy, its revoke included (api_agent_key.go); nil for
+	// a key without one
+	Agent *AgentKeyPolicy `json:"agent,omitempty"`
 }
 
 type PublicAccountApiKeyList struct {

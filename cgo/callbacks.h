@@ -227,6 +227,8 @@ typedef void (*urnet_get_account_points_cb)(void* user_data, const char* result_
 void urnet_invoke_get_account_points(urnet_get_account_points_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_get_account_wallets_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_get_account_wallets(urnet_get_account_wallets_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_get_api_key_usage_cb)(void* user_data, const char* result_json, const char* err_param);
+void urnet_invoke_get_api_key_usage(urnet_get_api_key_usage_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_get_by_client_jwt_cb)(void* user_data, const char* result, bool ok_param);
 void urnet_invoke_get_by_client_jwt(urnet_get_by_client_jwt_cb cb, void* user_data, const char* result, bool ok_param);
 typedef void (*urnet_get_by_jwt_cb)(void* user_data, const char* result, bool ok_param);
@@ -421,6 +423,8 @@ typedef void (*urnet_remove_network_client_cb)(void* user_data, const char* resu
 void urnet_invoke_remove_network_client(urnet_remove_network_client_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_remove_wallet_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_remove_wallet(urnet_remove_wallet_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_revoke_api_key_cb)(void* user_data, const char* result_json, const char* err_param);
+void urnet_invoke_revoke_api_key(urnet_revoke_api_key_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_revoke_proxy_open_vpn_profiles_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_revoke_proxy_open_vpn_profiles(urnet_revoke_proxy_open_vpn_profiles_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_rotate_proxy_exit_cb)(void* user_data, const char* result_json, const char* err_param);
@@ -437,6 +441,8 @@ typedef void (*urnet_session_operation_cb)(void* user_data, uint64_t result, con
 void urnet_invoke_session_operation(urnet_session_operation_cb cb, void* user_data, uint64_t result, const char* err_param);
 typedef void (*urnet_session_sign_out_cb)(void* user_data, uint64_t p0, const char* p1);
 void urnet_invoke_session_sign_out(urnet_session_sign_out_cb cb, void* user_data, uint64_t p0, const char* p1);
+typedef void (*urnet_set_api_key_policy_cb)(void* user_data, const char* result_json, const char* err_param);
+void urnet_invoke_set_api_key_policy(urnet_set_api_key_policy_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_set_emoji_tag_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_set_emoji_tag(urnet_set_emoji_tag_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_set_network_leaderboard_public_cb)(void* user_data, const char* result_json, const char* err_param);

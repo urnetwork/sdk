@@ -114,6 +114,7 @@ public interface Raw extends Library {
   interface urnet_get_account_payments_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_get_account_points_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_get_account_wallets_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_get_api_key_usage_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_get_by_client_jwt_cb extends Callback { void invoke(Pointer a0, String a1, byte a2); }
   interface urnet_get_by_jwt_cb extends Callback { void invoke(Pointer a0, String a1, byte a2); }
   interface urnet_get_instance_id_cb extends Callback { void invoke(Pointer a0, String a1, byte a2); }
@@ -210,6 +211,7 @@ public interface Raw extends Library {
   interface urnet_remove_auth_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_remove_network_client_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_remove_wallet_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_revoke_api_key_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_revoke_proxy_open_vpn_profiles_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_rotate_proxy_exit_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_route_local_change_cb extends Callback { void invoke(Pointer a0, byte a1); }
@@ -218,6 +220,7 @@ public interface Raw extends Library {
   interface urnet_send_feedback_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_session_operation_cb extends Callback { void invoke(Pointer a0, long a1, String a2); }
   interface urnet_session_sign_out_cb extends Callback { void invoke(Pointer a0, long a1, String a2); }
+  interface urnet_set_api_key_policy_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_set_emoji_tag_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_set_network_leaderboard_public_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_set_network_referral_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
@@ -451,6 +454,7 @@ public interface Raw extends Library {
   void urnet_api_get_account_points(long a0, urnet_get_account_points_cb a1, Pointer a2);
   Pointer urnet_api_get_account_sign_in_required_cause(long a0);
   void urnet_api_get_account_wallets(long a0, urnet_get_account_wallets_cb a1, Pointer a2);
+  void urnet_api_get_api_key_usage(long a0, String a1, urnet_get_api_key_usage_cb a2, Pointer a3);
   Pointer urnet_api_get_auth_logout_cause(long a0);
   Pointer urnet_api_get_by_jwt(long a0);
   Pointer urnet_api_get_client_info(long a0);
@@ -515,6 +519,7 @@ public interface Raw extends Library {
   void urnet_api_report_stripe_purchase(long a0, String a1, urnet_verify_stripe_checkout_cb a2, Pointer a3);
   void urnet_api_request_jwt_refresh(long a0);
   void urnet_api_requote_crypto_payment(long a0, String a1, urnet_crypto_payment_intent_cb a2, Pointer a3);
+  void urnet_api_revoke_api_key(long a0, String a1, urnet_revoke_api_key_cb a2, Pointer a3);
   void urnet_api_revoke_network_session(long a0, String a1, urnet_session_operation_cb a2, Pointer a3);
   void urnet_api_revoke_other_network_sessions(long a0, String a1, urnet_session_operation_cb a2, Pointer a3);
   void urnet_api_revoke_proxy_open_vpn_profiles(long a0, String a1, urnet_revoke_proxy_open_vpn_profiles_cb a2, Pointer a3);
@@ -522,6 +527,7 @@ public interface Raw extends Library {
   void urnet_api_rotate_proxy_exit(long a0, String a1, urnet_rotate_proxy_exit_cb a2, Pointer a3);
   Pointer urnet_api_rotate_proxy_exit_sync(long a0, String a1, PointerByReference a2);
   void urnet_api_send_feedback(long a0, String a1, urnet_send_feedback_cb a2, Pointer a3);
+  void urnet_api_set_api_key_policy(long a0, String a1, urnet_set_api_key_policy_cb a2, Pointer a3);
   void urnet_api_set_by_jwt(long a0, String a1);
   void urnet_api_set_client_info(long a0, String a1);
   void urnet_api_set_emoji_tag(long a0, String a1, urnet_set_emoji_tag_cb a2, Pointer a3);

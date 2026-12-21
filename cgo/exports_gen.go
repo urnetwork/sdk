@@ -1773,6 +1773,27 @@ func (self *cAdapterGetAccountWalletsCallback) Result(result *sdk.GetAccountWall
 	}
 }
 
+type cAdapterGetApiKeyUsageCallback struct {
+	cbResult C.urnet_get_api_key_usage_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterGetApiKeyUsageCallback) Result(result *sdk.GetApiKeyUsageResult, errParam error) {
+	defer cgoGuard("urnet_get_api_key_usage_cb")
+	result_ := cJson(result, "urnet_get_api_key_usage_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cError(errParam)
+	}
+	C.urnet_invoke_get_api_key_usage(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
 type cAdapterGetByClientJwtCallback struct {
 	cbResult C.urnet_get_by_client_jwt_cb
 	userData unsafe.Pointer
@@ -3197,6 +3218,27 @@ func (self *cAdapterRemoveWalletCallback) Result(result *sdk.RemoveWalletResult,
 	}
 }
 
+type cAdapterRevokeApiKeyCallback struct {
+	cbResult C.urnet_revoke_api_key_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterRevokeApiKeyCallback) Result(result *sdk.RevokeApiKeyResult, errParam error) {
+	defer cgoGuard("urnet_revoke_api_key_cb")
+	result_ := cJson(result, "urnet_revoke_api_key_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cError(errParam)
+	}
+	C.urnet_invoke_revoke_api_key(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
 type cAdapterRevokeProxyOpenVpnProfilesCallback struct {
 	cbResult C.urnet_revoke_proxy_open_vpn_profiles_cb
 	userData unsafe.Pointer
@@ -3327,6 +3369,27 @@ func (self *cAdapterSessionSignOutCallback) Result(p0 *sdk.SessionSignOutResult,
 	C.urnet_invoke_session_sign_out(self.cbResult, self.userData, p0_, p1_)
 	if p1_ != nil {
 		cStringFree(p1_)
+	}
+}
+
+type cAdapterSetApiKeyPolicyCallback struct {
+	cbResult C.urnet_set_api_key_policy_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterSetApiKeyPolicyCallback) Result(result *sdk.SetApiKeyPolicyResult, errParam error) {
+	defer cgoGuard("urnet_set_api_key_policy_cb")
+	result_ := cJson(result, "urnet_set_api_key_policy_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cError(errParam)
+	}
+	C.urnet_invoke_set_api_key_policy(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
 	}
 }
 
@@ -6557,6 +6620,27 @@ func urnet_api_get_account_wallets(self C.uint64_t, callback_result C.urnet_get_
 	self_.GetAccountWallets(callback_)
 }
 
+//export urnet_api_get_api_key_usage
+func urnet_api_get_api_key_usage(self C.uint64_t, args *C.char, callback_result C.urnet_get_api_key_usage_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_get_api_key_usage")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_get_api_key_usage")
+	if !ok {
+		return
+	}
+	var args_ *sdk.GetApiKeyUsageArgs
+	if args != nil {
+		args_ = &sdk.GetApiKeyUsageArgs{}
+		if !goJson(args, args_, "urnet_api_get_api_key_usage") {
+			return
+		}
+	}
+	var callback_ sdk.GetApiKeyUsageCallback
+	if callback_result != nil {
+		callback_ = &cAdapterGetApiKeyUsageCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.GetApiKeyUsage(args_, callback_)
+}
+
 //export urnet_api_get_auth_logout_cause
 func urnet_api_get_auth_logout_cause(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_api_get_auth_logout_cause")
@@ -7575,6 +7659,27 @@ func urnet_api_requote_crypto_payment(self C.uint64_t, args *C.char, callback_re
 	self_.RequoteCryptoPayment(args_, callback_)
 }
 
+//export urnet_api_revoke_api_key
+func urnet_api_revoke_api_key(self C.uint64_t, args *C.char, callback_result C.urnet_revoke_api_key_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_revoke_api_key")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_revoke_api_key")
+	if !ok {
+		return
+	}
+	var args_ *sdk.RevokeApiKeyArgs
+	if args != nil {
+		args_ = &sdk.RevokeApiKeyArgs{}
+		if !goJson(args, args_, "urnet_api_revoke_api_key") {
+			return
+		}
+	}
+	var callback_ sdk.RevokeApiKeyCallback
+	if callback_result != nil {
+		callback_ = &cAdapterRevokeApiKeyCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.RevokeApiKey(args_, callback_)
+}
+
 //export urnet_api_revoke_network_session
 func urnet_api_revoke_network_session(self C.uint64_t, args *C.char, callback_result C.urnet_session_operation_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_api_revoke_network_session")
@@ -7728,6 +7833,27 @@ func urnet_api_send_feedback(self C.uint64_t, sendFeedback *C.char, callback_res
 		callback_ = &cAdapterSendFeedbackCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.SendFeedback(sendFeedback_, callback_)
+}
+
+//export urnet_api_set_api_key_policy
+func urnet_api_set_api_key_policy(self C.uint64_t, args *C.char, callback_result C.urnet_set_api_key_policy_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_set_api_key_policy")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_set_api_key_policy")
+	if !ok {
+		return
+	}
+	var args_ *sdk.SetApiKeyPolicyArgs
+	if args != nil {
+		args_ = &sdk.SetApiKeyPolicyArgs{}
+		if !goJson(args, args_, "urnet_api_set_api_key_policy") {
+			return
+		}
+	}
+	var callback_ sdk.SetApiKeyPolicyCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSetApiKeyPolicyCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.SetApiKeyPolicy(args_, callback_)
 }
 
 //export urnet_api_set_by_jwt

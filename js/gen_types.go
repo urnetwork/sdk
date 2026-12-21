@@ -164,6 +164,17 @@ func generateTypes() ([]byte, error) {
 		sdk.ListApiKeysResult{},
 		sdk.DeleteApiKeyArgs{},
 		sdk.DeleteApiKeyResult{},
+		// agent keys (api_agent_key.go)
+		sdk.AgentKeyPolicyArgs{},
+		sdk.AgentKeyPolicy{},
+		sdk.RevokeApiKeyArgs{},
+		sdk.RevokeApiKeyResult{},
+		sdk.SetApiKeyPolicyArgs{},
+		sdk.SetApiKeyPolicyResult{},
+		sdk.GetApiKeyUsageArgs{},
+		sdk.ApiKeyUsagePurchase{},
+		sdk.ApiKeyUsageDay{},
+		sdk.GetApiKeyUsageResult{},
 		// UR protocol (subnet 25) earnings
 		sdk.SnChainSettings{},
 		sdk.SnError{},
@@ -334,6 +345,10 @@ func goTypeToTypeScript(t reflect.Type) string {
 			return "RegionGroup[]"
 		case "sdk.PublicAccountApiKeyList":
 			return "PublicAccountApiKey[]"
+		case "sdk.ApiKeyUsageDayList":
+			return "ApiKeyUsageDay[]"
+		case "sdk.ApiKeyUsagePurchaseList":
+			return "ApiKeyUsagePurchase[]"
 		case "sdk.Int64List":
 			return "number[]"
 		case "sdk.SnWalletList":

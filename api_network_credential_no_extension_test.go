@@ -15,7 +15,9 @@ import (
 // binding (ios_extension) leaves out: crash reports, the Protocol leaderboard,
 // Top 200 claims, the claim relay and the payout wallet disconnect.
 func apiCredentialNoExtensionCases() []apiCredentialCase {
-	return []apiCredentialCase{
+	// the agent key calls' cases are with their tests
+	// (api_agent_key_calls_test.go)
+	return append([]apiCredentialCase{
 		// a crash or hang report the user chose to send
 		// (crash_report_view_controller.go): a Client route on the server
 		{"sendCrashReport", "POST /client/crash-reports", "/client/crash-reports", sendsCurrent, func(ctx context.Context, api *Api) error {
@@ -105,5 +107,5 @@ func apiCredentialNoExtensionCases() []apiCredentialCase {
 			_, err := api.snFleetTopUp(ctx)
 			return err
 		}},
-	}
+	}, apiAgentKeyCredentialCases()...)
 }

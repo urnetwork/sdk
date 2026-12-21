@@ -112,6 +112,7 @@ pub type urnet_generate_seedphrase_cb = Option<unsafe extern "C" fn(*mut c_void,
 pub type urnet_get_account_payments_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_get_account_points_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_get_account_wallets_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
+pub type urnet_get_api_key_usage_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_get_by_client_jwt_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, bool) -> ()>;
 pub type urnet_get_by_jwt_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, bool) -> ()>;
 pub type urnet_get_instance_id_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, bool) -> ()>;
@@ -208,6 +209,7 @@ pub type urnet_remote_change_cb = Option<unsafe extern "C" fn(*mut c_void, bool)
 pub type urnet_remove_auth_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_remove_network_client_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_remove_wallet_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
+pub type urnet_revoke_api_key_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_revoke_proxy_open_vpn_profiles_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_rotate_proxy_exit_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_route_local_change_cb = Option<unsafe extern "C" fn(*mut c_void, bool) -> ()>;
@@ -216,6 +218,7 @@ pub type urnet_selected_provider_location_change_cb = Option<unsafe extern "C" f
 pub type urnet_send_feedback_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_session_operation_cb = Option<unsafe extern "C" fn(*mut c_void, u64, *const c_char) -> ()>;
 pub type urnet_session_sign_out_cb = Option<unsafe extern "C" fn(*mut c_void, u64, *const c_char) -> ()>;
+pub type urnet_set_api_key_policy_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_set_emoji_tag_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_set_network_leaderboard_public_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_set_network_referral_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
@@ -451,6 +454,7 @@ pub struct Raw {
     pub urnet_api_get_account_points: unsafe extern "C" fn(u64, urnet_get_account_points_cb, *mut c_void) -> (),
     pub urnet_api_get_account_sign_in_required_cause: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_api_get_account_wallets: unsafe extern "C" fn(u64, urnet_get_account_wallets_cb, *mut c_void) -> (),
+    pub urnet_api_get_api_key_usage: unsafe extern "C" fn(u64, *const c_char, urnet_get_api_key_usage_cb, *mut c_void) -> (),
     pub urnet_api_get_auth_logout_cause: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_api_get_by_jwt: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_api_get_client_info: unsafe extern "C" fn(u64) -> *mut c_char,
@@ -515,6 +519,7 @@ pub struct Raw {
     pub urnet_api_report_stripe_purchase: unsafe extern "C" fn(u64, *const c_char, urnet_verify_stripe_checkout_cb, *mut c_void) -> (),
     pub urnet_api_request_jwt_refresh: unsafe extern "C" fn(u64) -> (),
     pub urnet_api_requote_crypto_payment: unsafe extern "C" fn(u64, *const c_char, urnet_crypto_payment_intent_cb, *mut c_void) -> (),
+    pub urnet_api_revoke_api_key: unsafe extern "C" fn(u64, *const c_char, urnet_revoke_api_key_cb, *mut c_void) -> (),
     pub urnet_api_revoke_network_session: unsafe extern "C" fn(u64, *const c_char, urnet_session_operation_cb, *mut c_void) -> (),
     pub urnet_api_revoke_other_network_sessions: unsafe extern "C" fn(u64, *const c_char, urnet_session_operation_cb, *mut c_void) -> (),
     pub urnet_api_revoke_proxy_open_vpn_profiles: unsafe extern "C" fn(u64, *const c_char, urnet_revoke_proxy_open_vpn_profiles_cb, *mut c_void) -> (),
@@ -522,6 +527,7 @@ pub struct Raw {
     pub urnet_api_rotate_proxy_exit: unsafe extern "C" fn(u64, *const c_char, urnet_rotate_proxy_exit_cb, *mut c_void) -> (),
     pub urnet_api_rotate_proxy_exit_sync: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_api_send_feedback: unsafe extern "C" fn(u64, *const c_char, urnet_send_feedback_cb, *mut c_void) -> (),
+    pub urnet_api_set_api_key_policy: unsafe extern "C" fn(u64, *const c_char, urnet_set_api_key_policy_cb, *mut c_void) -> (),
     pub urnet_api_set_by_jwt: unsafe extern "C" fn(u64, *const c_char) -> (),
     pub urnet_api_set_client_info: unsafe extern "C" fn(u64, *const c_char) -> (),
     pub urnet_api_set_emoji_tag: unsafe extern "C" fn(u64, *const c_char, urnet_set_emoji_tag_cb, *mut c_void) -> (),
@@ -2586,6 +2592,7 @@ impl Raw {
             urnet_api_get_account_points: unsafe { *library.get(b"urnet_api_get_account_points\0")? },
             urnet_api_get_account_sign_in_required_cause: unsafe { *library.get(b"urnet_api_get_account_sign_in_required_cause\0")? },
             urnet_api_get_account_wallets: unsafe { *library.get(b"urnet_api_get_account_wallets\0")? },
+            urnet_api_get_api_key_usage: unsafe { *library.get(b"urnet_api_get_api_key_usage\0")? },
             urnet_api_get_auth_logout_cause: unsafe { *library.get(b"urnet_api_get_auth_logout_cause\0")? },
             urnet_api_get_by_jwt: unsafe { *library.get(b"urnet_api_get_by_jwt\0")? },
             urnet_api_get_client_info: unsafe { *library.get(b"urnet_api_get_client_info\0")? },
@@ -2650,6 +2657,7 @@ impl Raw {
             urnet_api_report_stripe_purchase: unsafe { *library.get(b"urnet_api_report_stripe_purchase\0")? },
             urnet_api_request_jwt_refresh: unsafe { *library.get(b"urnet_api_request_jwt_refresh\0")? },
             urnet_api_requote_crypto_payment: unsafe { *library.get(b"urnet_api_requote_crypto_payment\0")? },
+            urnet_api_revoke_api_key: unsafe { *library.get(b"urnet_api_revoke_api_key\0")? },
             urnet_api_revoke_network_session: unsafe { *library.get(b"urnet_api_revoke_network_session\0")? },
             urnet_api_revoke_other_network_sessions: unsafe { *library.get(b"urnet_api_revoke_other_network_sessions\0")? },
             urnet_api_revoke_proxy_open_vpn_profiles: unsafe { *library.get(b"urnet_api_revoke_proxy_open_vpn_profiles\0")? },
@@ -2657,6 +2665,7 @@ impl Raw {
             urnet_api_rotate_proxy_exit: unsafe { *library.get(b"urnet_api_rotate_proxy_exit\0")? },
             urnet_api_rotate_proxy_exit_sync: unsafe { *library.get(b"urnet_api_rotate_proxy_exit_sync\0")? },
             urnet_api_send_feedback: unsafe { *library.get(b"urnet_api_send_feedback\0")? },
+            urnet_api_set_api_key_policy: unsafe { *library.get(b"urnet_api_set_api_key_policy\0")? },
             urnet_api_set_by_jwt: unsafe { *library.get(b"urnet_api_set_by_jwt\0")? },
             urnet_api_set_client_info: unsafe { *library.get(b"urnet_api_set_client_info\0")? },
             urnet_api_set_emoji_tag: unsafe { *library.get(b"urnet_api_set_emoji_tag\0")? },

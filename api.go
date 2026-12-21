@@ -5003,13 +5003,19 @@ func (self *Api) RevokeProxyOpenVpnProfilesSync(args *RevokeProxyOpenVpnProfiles
 
 type CreateApiKeyArgs struct {
 	Name string `json:"name"`
+	// creates an agent key with this policy (api_agent_key.go). Nil creates an
+	// API key as before, with no caps, live until it is deleted.
+	Agent *AgentKeyPolicyArgs `json:"agent,omitempty"`
 }
 
 type CreateApiKeyResult struct {
-	Id     *Id       `json:"id,omitempty"`
-	ApiKey string    `json:"api_key,omitempty"`
-	Name   string    `json:"name,omitempty"`
-	Error  *ApiError `json:"error,omitempty"`
+	Id     *Id    `json:"id,omitempty"`
+	ApiKey string `json:"api_key,omitempty"`
+	Name   string `json:"name,omitempty"`
+	// the new agent key's policy as the server keeps it; nil for an API key
+	// without one
+	Agent *AgentKeyPolicy `json:"agent,omitempty"`
+	Error *ApiError       `json:"error,omitempty"`
 }
 
 type CreateApiKeyCallback connect.ApiCallback[*CreateApiKeyResult]
@@ -5018,7 +5024,8 @@ type CreateApiKeyCallback connect.ApiCallback[*CreateApiKeyResult]
 // operation: a request whose answer is lost is retried with the call's
 // idempotency key, and is answered with the key it minted, rather than minting
 // a second and leaving the first live with nobody holding it. A user who tries
-// again calls again, with a new key.
+// again calls again, with a new key. An agent key (Agent) mints no keys: the
+// server answers it 403.
 func (self *Api) CreateApiKey(args *CreateApiKeyArgs, callback CreateApiKeyCallback) {
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(

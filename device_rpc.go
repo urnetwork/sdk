@@ -11085,6 +11085,7 @@ func newDeviceRemoteHttpResponseWithLimit(requestId connect.Id, bodyBytes []byte
 			// and one refused before sending never reached the server
 			httpResponse.Error.TimedOut = apiErrorTimedOut(err)
 			httpResponse.Error.NotSent = apiErrorNotSent(err)
+			httpResponse.Error.OverResponseCap = errors.Is(err, connect.ErrHttpResponseBodyTooLarge)
 		}
 	}
 	return httpResponse
@@ -11098,9 +11099,12 @@ func newDeviceRemoteHttpResponseWithLimit(requestId connect.Id, bodyBytes []byte
 // an error that reports Timeout(), so an operation that ends on it reads as
 // in progress, and a refusal before sending is a connect.RequestNotSentError.
 // Every other failure, and an answer from a device process that predates the
-// fields, is the untyped message, as before.
+// fields, is the untyped message, as before. An answer over the device
+// process's response cap also holds connect.ErrHttpResponseBodyTooLarge, as
+// a direct request's failure does, with its text and kind as before.
 func (self *DeviceRemoteHttpResponse) toError() error {
 	if self.Error != nil {
+		var err error
 		switch {
 		case self.Error.StatusCode != 0:
 			return &connect.HttpStatusError{
@@ -11112,9 +11116,14 @@ func (self *DeviceRemoteHttpResponse) toError() error {
 		case self.Error.NotSent:
 			return &connect.RequestNotSentError{Err: errors.New(self.Error.Error)}
 		case self.Error.TimedOut:
-			return &deviceRemoteHttpTimeoutError{message: self.Error.Error}
+			err = &deviceRemoteHttpTimeoutError{message: self.Error.Error}
+		default:
+			err = fmt.Errorf("%s", self.Error.Error)
 		}
-		return fmt.Errorf("%s", self.Error.Error)
+		if self.Error.OverResponseCap {
+			return &deviceRemoteHttpOverCapError{cause: err}
+		}
+		return err
 	}
 	return nil
 }
@@ -11131,6 +11140,21 @@ func (self *deviceRemoteHttpTimeoutError) Error() string {
 
 func (self *deviceRemoteHttpTimeoutError) Timeout() bool {
 	return true
+}
+
+// A forwarded request whose answer was over the device process's response
+// cap: the failure as it crossed (cause), its text and kind, and errors.Is
+// sees connect.ErrHttpResponseBodyTooLarge.
+type deviceRemoteHttpOverCapError struct {
+	cause error
+}
+
+func (self *deviceRemoteHttpOverCapError) Error() string {
+	return self.cause.Error()
+}
+
+func (self *deviceRemoteHttpOverCapError) Unwrap() []error {
+	return []error{self.cause, connect.ErrHttpResponseBodyTooLarge}
 }
 
 // A forwarded request whose answer the remote stopped waiting for: its
@@ -11165,6 +11189,10 @@ type DeviceRemoteHttpResponseError struct {
 	// was refused before any of it was sent
 	TimedOut bool
 	NotSent  bool
+	// a request whose answer was over the device process's response cap
+	// (connect.ErrHttpResponseBodyTooLarge). Gob drops it for a peer that
+	// predates it, and the failure is its message alone, as before.
+	OverResponseCap bool
 }
 
 type deviceLocalRpcManager struct {

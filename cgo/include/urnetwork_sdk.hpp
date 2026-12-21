@@ -1485,7 +1485,11 @@ struct ConnectLocation;
 struct AdvancedSettingsSnapshot;
 struct AdvancedSpeedRow;
 struct AdvancedSummaryItem;
+struct AgentKeyPolicy;
+struct AgentKeyPolicyArgs;
 struct ApiError;
+struct ApiKeyUsageDay;
+struct ApiKeyUsagePurchase;
 struct AppSplitSnapshot;
 struct AuthCodeCreateArgs;
 struct AuthCodeCreateError;
@@ -1671,6 +1675,8 @@ struct FindProvidersResult;
 struct GenerateSeedphraseArgs;
 struct GenerateSeedphraseResult;
 struct GetAccountWalletsResult;
+struct GetApiKeyUsageArgs;
+struct GetApiKeyUsageResult;
 struct GetLeaderboardArgs;
 struct GetNetworkAccountPaymentsError;
 struct GetNetworkAccountPaymentsResult;
@@ -1840,6 +1846,8 @@ struct RemoveNetworkClientResult;
 struct RemoveWalletArgs;
 struct RemoveWalletError;
 struct RemoveWalletResult;
+struct RevokeApiKeyArgs;
+struct RevokeApiKeyResult;
 struct RevokeNetworkSessionArgs;
 struct RevokeOtherNetworkSessionsArgs;
 struct RevokeProxyOpenVpnProfilesArgs;
@@ -1849,6 +1857,8 @@ struct RotateProxyExitArgs;
 struct RotateProxyExitError;
 struct RotateProxyExitResult;
 struct RuntimeMemoryStats;
+struct SetApiKeyPolicyArgs;
+struct SetApiKeyPolicyResult;
 struct SetEmojiTagArgs;
 struct SetEmojiTagError;
 struct SetEmojiTagResult;
@@ -2033,6 +2043,8 @@ using AccountWalletsList = std::vector<AccountWallet>;
 using AdvancedCarrierList = std::vector<AdvancedCarrier>;
 using AdvancedSpeedRowList = std::vector<AdvancedSpeedRow>;
 using AdvancedSummaryItemList = std::vector<AdvancedSummaryItem>;
+using ApiKeyUsageDayList = std::vector<ApiKeyUsageDay>;
+using ApiKeyUsagePurchaseList = std::vector<ApiKeyUsagePurchase>;
 using BlockActionList = std::vector<BlockAction>;
 using BlockActionOverrideList = std::vector<BlockActionOverride>;
 using BlockedLocationsList = std::vector<BlockedLocation>;
@@ -2414,9 +2426,51 @@ struct AdvancedSummaryItem {
 	std::optional<ConnectLocation> fixed_ip_backup;
 };
 
+struct AgentKeyPolicy {
+	std::optional<std::string> api_key_id;
+	std::optional<int64_t> spend_cap_day_nano_usd;
+	std::optional<int64_t> spend_cap_month_nano_usd;
+	std::optional<int64_t> byte_cap_day;
+	std::optional<int64_t> byte_cap_month;
+	std::optional<StringList> locations;
+	std::optional<std::string> expire_time;
+	std::optional<std::string> revoke_time;
+	std::optional<int64_t> payment_cap_nano_usd;
+	std::optional<std::string> update_time;
+};
+
+struct AgentKeyPolicyArgs {
+	std::optional<double> spend_cap_day_usd;
+	std::optional<double> spend_cap_month_usd;
+	std::optional<double> byte_cap_day_gib;
+	std::optional<double> byte_cap_month_gib;
+	std::optional<StringList> locations;
+	std::optional<std::string> expire_time;
+	std::optional<double> payment_cap_usd;
+};
+
 struct ApiError {
 	std::optional<std::string> code;
 	std::string message{};
+};
+
+struct ApiKeyUsageDay {
+	std::optional<std::string> key;
+	std::string day{};
+	int64_t byte_count{};
+	double enclave_hours{};
+	int64_t model_calls{};
+	double charge_usd{};
+	int64_t searches{};
+	int64_t purchase_count{};
+	double purchase_usd{};
+	std::optional<ApiKeyUsagePurchaseList> purchases;
+};
+
+struct ApiKeyUsagePurchase {
+	std::string transaction_id{};
+	std::string sku_id{};
+	double amount_usd{};
 };
 
 struct AppSplitSnapshot {
@@ -3273,12 +3327,14 @@ struct CreateAccountWalletResult {
 
 struct CreateApiKeyArgs {
 	std::string name{};
+	std::optional<AgentKeyPolicyArgs> agent;
 };
 
 struct CreateApiKeyResult {
 	std::optional<std::string> id;
 	std::optional<std::string> api_key;
 	std::optional<std::string> name;
+	std::optional<AgentKeyPolicy> agent;
 	std::optional<ApiError> error;
 };
 
@@ -4208,6 +4264,19 @@ struct GenerateSeedphraseResult {
 
 struct GetAccountWalletsResult {
 	std::optional<AccountWalletsList> wallets;
+};
+
+struct GetApiKeyUsageArgs {
+	std::optional<std::string> key;
+	std::optional<std::string> from;
+	std::optional<std::string> to;
+};
+
+struct GetApiKeyUsageResult {
+	std::optional<std::string> from;
+	std::optional<std::string> to;
+	std::optional<ApiKeyUsageDayList> days;
+	std::optional<ApiError> error;
 };
 
 struct GetLeaderboardArgs {
@@ -5417,6 +5486,7 @@ struct PublicAccountApiKey {
 	std::optional<std::string> id;
 	std::string name{};
 	std::optional<std::string> create_time;
+	std::optional<AgentKeyPolicy> agent;
 };
 
 struct RedeemBalanceCodeArgs {
@@ -5679,6 +5749,16 @@ struct RemoveWalletResult {
 	std::optional<RemoveWalletError> error;
 };
 
+struct RevokeApiKeyArgs {
+	std::optional<std::string> id;
+};
+
+struct RevokeApiKeyResult {
+	std::optional<std::string> revoke_time;
+	int64_t removed_client_count{};
+	std::optional<ApiError> error;
+};
+
 struct RevokeNetworkSessionArgs {
 	std::optional<std::string> session_id;
 	std::optional<std::string> operation_id;
@@ -5725,6 +5805,16 @@ struct RuntimeMemoryStats {
 	int64_t GoroutineCount{};
 	int64_t StackStartingByteCount{};
 	int64_t MemoryLimitByteCount{};
+};
+
+struct SetApiKeyPolicyArgs {
+	std::optional<std::string> id;
+	std::optional<AgentKeyPolicyArgs> policy;
+};
+
+struct SetApiKeyPolicyResult {
+	std::optional<AgentKeyPolicy> policy;
+	std::optional<ApiError> error;
 };
 
 struct SetEmojiTagArgs {
@@ -7156,8 +7246,16 @@ inline void to_json(nlohmann::json& j, const AdvancedSpeedRow& v);
 inline void from_json(const nlohmann::json& j, AdvancedSpeedRow& v);
 inline void to_json(nlohmann::json& j, const AdvancedSummaryItem& v);
 inline void from_json(const nlohmann::json& j, AdvancedSummaryItem& v);
+inline void to_json(nlohmann::json& j, const AgentKeyPolicy& v);
+inline void from_json(const nlohmann::json& j, AgentKeyPolicy& v);
+inline void to_json(nlohmann::json& j, const AgentKeyPolicyArgs& v);
+inline void from_json(const nlohmann::json& j, AgentKeyPolicyArgs& v);
 inline void to_json(nlohmann::json& j, const ApiError& v);
 inline void from_json(const nlohmann::json& j, ApiError& v);
+inline void to_json(nlohmann::json& j, const ApiKeyUsageDay& v);
+inline void from_json(const nlohmann::json& j, ApiKeyUsageDay& v);
+inline void to_json(nlohmann::json& j, const ApiKeyUsagePurchase& v);
+inline void from_json(const nlohmann::json& j, ApiKeyUsagePurchase& v);
 inline void to_json(nlohmann::json& j, const AppSplitSnapshot& v);
 inline void from_json(const nlohmann::json& j, AppSplitSnapshot& v);
 inline void to_json(nlohmann::json& j, const AuthCodeCreateArgs& v);
@@ -7528,6 +7626,10 @@ inline void to_json(nlohmann::json& j, const GenerateSeedphraseResult& v);
 inline void from_json(const nlohmann::json& j, GenerateSeedphraseResult& v);
 inline void to_json(nlohmann::json& j, const GetAccountWalletsResult& v);
 inline void from_json(const nlohmann::json& j, GetAccountWalletsResult& v);
+inline void to_json(nlohmann::json& j, const GetApiKeyUsageArgs& v);
+inline void from_json(const nlohmann::json& j, GetApiKeyUsageArgs& v);
+inline void to_json(nlohmann::json& j, const GetApiKeyUsageResult& v);
+inline void from_json(const nlohmann::json& j, GetApiKeyUsageResult& v);
 inline void to_json(nlohmann::json& j, const GetLeaderboardArgs& v);
 inline void from_json(const nlohmann::json& j, GetLeaderboardArgs& v);
 inline void to_json(nlohmann::json& j, const GetNetworkAccountPaymentsError& v);
@@ -7866,6 +7968,10 @@ inline void to_json(nlohmann::json& j, const RemoveWalletError& v);
 inline void from_json(const nlohmann::json& j, RemoveWalletError& v);
 inline void to_json(nlohmann::json& j, const RemoveWalletResult& v);
 inline void from_json(const nlohmann::json& j, RemoveWalletResult& v);
+inline void to_json(nlohmann::json& j, const RevokeApiKeyArgs& v);
+inline void from_json(const nlohmann::json& j, RevokeApiKeyArgs& v);
+inline void to_json(nlohmann::json& j, const RevokeApiKeyResult& v);
+inline void from_json(const nlohmann::json& j, RevokeApiKeyResult& v);
 inline void to_json(nlohmann::json& j, const RevokeNetworkSessionArgs& v);
 inline void from_json(const nlohmann::json& j, RevokeNetworkSessionArgs& v);
 inline void to_json(nlohmann::json& j, const RevokeOtherNetworkSessionsArgs& v);
@@ -7884,6 +7990,10 @@ inline void to_json(nlohmann::json& j, const RotateProxyExitResult& v);
 inline void from_json(const nlohmann::json& j, RotateProxyExitResult& v);
 inline void to_json(nlohmann::json& j, const RuntimeMemoryStats& v);
 inline void from_json(const nlohmann::json& j, RuntimeMemoryStats& v);
+inline void to_json(nlohmann::json& j, const SetApiKeyPolicyArgs& v);
+inline void from_json(const nlohmann::json& j, SetApiKeyPolicyArgs& v);
+inline void to_json(nlohmann::json& j, const SetApiKeyPolicyResult& v);
+inline void from_json(const nlohmann::json& j, SetApiKeyPolicyResult& v);
 inline void to_json(nlohmann::json& j, const SetEmojiTagArgs& v);
 inline void from_json(const nlohmann::json& j, SetEmojiTagArgs& v);
 inline void to_json(nlohmann::json& j, const SetEmojiTagError& v);
@@ -9620,6 +9730,160 @@ inline void from_json(const nlohmann::json& j, AdvancedSummaryItem& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const AgentKeyPolicy& v) {
+	j = nlohmann::json::object();
+	if (v.api_key_id) {
+		j["api_key_id"] = *v.api_key_id;
+	}
+	if (v.spend_cap_day_nano_usd) {
+		j["spend_cap_day_nano_usd"] = *v.spend_cap_day_nano_usd;
+	}
+	if (v.spend_cap_month_nano_usd) {
+		j["spend_cap_month_nano_usd"] = *v.spend_cap_month_nano_usd;
+	}
+	if (v.byte_cap_day) {
+		j["byte_cap_day"] = *v.byte_cap_day;
+	}
+	if (v.byte_cap_month) {
+		j["byte_cap_month"] = *v.byte_cap_month;
+	}
+	if (v.locations) {
+		j["locations"] = *v.locations;
+	}
+	if (v.expire_time) {
+		j["expire_time"] = *v.expire_time;
+	}
+	if (v.revoke_time) {
+		j["revoke_time"] = *v.revoke_time;
+	}
+	if (v.payment_cap_nano_usd) {
+		j["payment_cap_nano_usd"] = *v.payment_cap_nano_usd;
+	}
+	if (v.update_time) {
+		j["update_time"] = *v.update_time;
+	}
+}
+inline void from_json(const nlohmann::json& j, AgentKeyPolicy& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("api_key_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.api_key_id = std::move(tmp);
+	}
+	if (auto it = j.find("spend_cap_day_nano_usd"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.spend_cap_day_nano_usd = std::move(tmp);
+	}
+	if (auto it = j.find("spend_cap_month_nano_usd"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.spend_cap_month_nano_usd = std::move(tmp);
+	}
+	if (auto it = j.find("byte_cap_day"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.byte_cap_day = std::move(tmp);
+	}
+	if (auto it = j.find("byte_cap_month"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.byte_cap_month = std::move(tmp);
+	}
+	if (auto it = j.find("locations"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.locations = std::move(tmp);
+	}
+	if (auto it = j.find("expire_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.expire_time = std::move(tmp);
+	}
+	if (auto it = j.find("revoke_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.revoke_time = std::move(tmp);
+	}
+	if (auto it = j.find("payment_cap_nano_usd"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.payment_cap_nano_usd = std::move(tmp);
+	}
+	if (auto it = j.find("update_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.update_time = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const AgentKeyPolicyArgs& v) {
+	j = nlohmann::json::object();
+	if (v.spend_cap_day_usd) {
+		j["spend_cap_day_usd"] = *v.spend_cap_day_usd;
+	}
+	if (v.spend_cap_month_usd) {
+		j["spend_cap_month_usd"] = *v.spend_cap_month_usd;
+	}
+	if (v.byte_cap_day_gib) {
+		j["byte_cap_day_gib"] = *v.byte_cap_day_gib;
+	}
+	if (v.byte_cap_month_gib) {
+		j["byte_cap_month_gib"] = *v.byte_cap_month_gib;
+	}
+	if (v.locations) {
+		j["locations"] = *v.locations;
+	}
+	if (v.expire_time) {
+		j["expire_time"] = *v.expire_time;
+	}
+	if (v.payment_cap_usd) {
+		j["payment_cap_usd"] = *v.payment_cap_usd;
+	}
+}
+inline void from_json(const nlohmann::json& j, AgentKeyPolicyArgs& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("spend_cap_day_usd"); it != j.end() && !it->is_null()) {
+		double tmp{};
+		it->get_to(tmp);
+		v.spend_cap_day_usd = std::move(tmp);
+	}
+	if (auto it = j.find("spend_cap_month_usd"); it != j.end() && !it->is_null()) {
+		double tmp{};
+		it->get_to(tmp);
+		v.spend_cap_month_usd = std::move(tmp);
+	}
+	if (auto it = j.find("byte_cap_day_gib"); it != j.end() && !it->is_null()) {
+		double tmp{};
+		it->get_to(tmp);
+		v.byte_cap_day_gib = std::move(tmp);
+	}
+	if (auto it = j.find("byte_cap_month_gib"); it != j.end() && !it->is_null()) {
+		double tmp{};
+		it->get_to(tmp);
+		v.byte_cap_month_gib = std::move(tmp);
+	}
+	if (auto it = j.find("locations"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.locations = std::move(tmp);
+	}
+	if (auto it = j.find("expire_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.expire_time = std::move(tmp);
+	}
+	if (auto it = j.find("payment_cap_usd"); it != j.end() && !it->is_null()) {
+		double tmp{};
+		it->get_to(tmp);
+		v.payment_cap_usd = std::move(tmp);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const ApiError& v) {
 	j = nlohmann::json::object();
 	if (v.code) {
@@ -9638,6 +9902,84 @@ inline void from_json(const nlohmann::json& j, ApiError& v) {
 	}
 	if (auto it = j.find("message"); it != j.end() && !it->is_null()) {
 		it->get_to(v.message);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const ApiKeyUsageDay& v) {
+	j = nlohmann::json::object();
+	if (v.key) {
+		j["key"] = *v.key;
+	}
+	j["day"] = v.day;
+	j["byte_count"] = v.byte_count;
+	j["enclave_hours"] = v.enclave_hours;
+	j["model_calls"] = v.model_calls;
+	j["charge_usd"] = v.charge_usd;
+	j["searches"] = v.searches;
+	j["purchase_count"] = v.purchase_count;
+	j["purchase_usd"] = v.purchase_usd;
+	if (v.purchases) {
+		j["purchases"] = *v.purchases;
+	}
+}
+inline void from_json(const nlohmann::json& j, ApiKeyUsageDay& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("key"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.key = std::move(tmp);
+	}
+	if (auto it = j.find("day"); it != j.end() && !it->is_null()) {
+		it->get_to(v.day);
+	}
+	if (auto it = j.find("byte_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.byte_count);
+	}
+	if (auto it = j.find("enclave_hours"); it != j.end() && !it->is_null()) {
+		it->get_to(v.enclave_hours);
+	}
+	if (auto it = j.find("model_calls"); it != j.end() && !it->is_null()) {
+		it->get_to(v.model_calls);
+	}
+	if (auto it = j.find("charge_usd"); it != j.end() && !it->is_null()) {
+		it->get_to(v.charge_usd);
+	}
+	if (auto it = j.find("searches"); it != j.end() && !it->is_null()) {
+		it->get_to(v.searches);
+	}
+	if (auto it = j.find("purchase_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.purchase_count);
+	}
+	if (auto it = j.find("purchase_usd"); it != j.end() && !it->is_null()) {
+		it->get_to(v.purchase_usd);
+	}
+	if (auto it = j.find("purchases"); it != j.end() && !it->is_null()) {
+		ApiKeyUsagePurchaseList tmp{};
+		it->get_to(tmp);
+		v.purchases = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const ApiKeyUsagePurchase& v) {
+	j = nlohmann::json::object();
+	j["transaction_id"] = v.transaction_id;
+	j["sku_id"] = v.sku_id;
+	j["amount_usd"] = v.amount_usd;
+}
+inline void from_json(const nlohmann::json& j, ApiKeyUsagePurchase& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("transaction_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.transaction_id);
+	}
+	if (auto it = j.find("sku_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.sku_id);
+	}
+	if (auto it = j.find("amount_usd"); it != j.end() && !it->is_null()) {
+		it->get_to(v.amount_usd);
 	}
 }
 
@@ -13687,6 +14029,9 @@ inline void from_json(const nlohmann::json& j, CreateAccountWalletResult& v) {
 inline void to_json(nlohmann::json& j, const CreateApiKeyArgs& v) {
 	j = nlohmann::json::object();
 	j["name"] = v.name;
+	if (v.agent) {
+		j["agent"] = *v.agent;
+	}
 }
 inline void from_json(const nlohmann::json& j, CreateApiKeyArgs& v) {
 	if (!j.is_object()) {
@@ -13694,6 +14039,11 @@ inline void from_json(const nlohmann::json& j, CreateApiKeyArgs& v) {
 	}
 	if (auto it = j.find("name"); it != j.end() && !it->is_null()) {
 		it->get_to(v.name);
+	}
+	if (auto it = j.find("agent"); it != j.end() && !it->is_null()) {
+		AgentKeyPolicyArgs tmp{};
+		it->get_to(tmp);
+		v.agent = std::move(tmp);
 	}
 }
 
@@ -13707,6 +14057,9 @@ inline void to_json(nlohmann::json& j, const CreateApiKeyResult& v) {
 	}
 	if (v.name) {
 		j["name"] = *v.name;
+	}
+	if (v.agent) {
+		j["agent"] = *v.agent;
 	}
 	if (v.error) {
 		j["error"] = *v.error;
@@ -13730,6 +14083,11 @@ inline void from_json(const nlohmann::json& j, CreateApiKeyResult& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.name = std::move(tmp);
+	}
+	if (auto it = j.find("agent"); it != j.end() && !it->is_null()) {
+		AgentKeyPolicy tmp{};
+		it->get_to(tmp);
+		v.agent = std::move(tmp);
 	}
 	if (auto it = j.find("error"); it != j.end() && !it->is_null()) {
 		ApiError tmp{};
@@ -17867,6 +18225,80 @@ inline void from_json(const nlohmann::json& j, GetAccountWalletsResult& v) {
 		AccountWalletsList tmp{};
 		it->get_to(tmp);
 		v.wallets = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const GetApiKeyUsageArgs& v) {
+	j = nlohmann::json::object();
+	if (v.key) {
+		j["key"] = *v.key;
+	}
+	if (v.from) {
+		j["from"] = *v.from;
+	}
+	if (v.to) {
+		j["to"] = *v.to;
+	}
+}
+inline void from_json(const nlohmann::json& j, GetApiKeyUsageArgs& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("key"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.key = std::move(tmp);
+	}
+	if (auto it = j.find("from"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.from = std::move(tmp);
+	}
+	if (auto it = j.find("to"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.to = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const GetApiKeyUsageResult& v) {
+	j = nlohmann::json::object();
+	if (v.from) {
+		j["from"] = *v.from;
+	}
+	if (v.to) {
+		j["to"] = *v.to;
+	}
+	if (v.days) {
+		j["days"] = *v.days;
+	}
+	if (v.error) {
+		j["error"] = *v.error;
+	}
+}
+inline void from_json(const nlohmann::json& j, GetApiKeyUsageResult& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("from"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.from = std::move(tmp);
+	}
+	if (auto it = j.find("to"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.to = std::move(tmp);
+	}
+	if (auto it = j.find("days"); it != j.end() && !it->is_null()) {
+		ApiKeyUsageDayList tmp{};
+		it->get_to(tmp);
+		v.days = std::move(tmp);
+	}
+	if (auto it = j.find("error"); it != j.end() && !it->is_null()) {
+		ApiError tmp{};
+		it->get_to(tmp);
+		v.error = std::move(tmp);
 	}
 }
 
@@ -23475,6 +23907,9 @@ inline void to_json(nlohmann::json& j, const PublicAccountApiKey& v) {
 	if (v.create_time) {
 		j["create_time"] = *v.create_time;
 	}
+	if (v.agent) {
+		j["agent"] = *v.agent;
+	}
 }
 inline void from_json(const nlohmann::json& j, PublicAccountApiKey& v) {
 	if (!j.is_object()) {
@@ -23492,6 +23927,11 @@ inline void from_json(const nlohmann::json& j, PublicAccountApiKey& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.create_time = std::move(tmp);
+	}
+	if (auto it = j.find("agent"); it != j.end() && !it->is_null()) {
+		AgentKeyPolicy tmp{};
+		it->get_to(tmp);
+		v.agent = std::move(tmp);
 	}
 }
 
@@ -24555,6 +24995,52 @@ inline void from_json(const nlohmann::json& j, RemoveWalletResult& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const RevokeApiKeyArgs& v) {
+	j = nlohmann::json::object();
+	if (v.id) {
+		j["id"] = *v.id;
+	}
+}
+inline void from_json(const nlohmann::json& j, RevokeApiKeyArgs& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.id = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const RevokeApiKeyResult& v) {
+	j = nlohmann::json::object();
+	if (v.revoke_time) {
+		j["revoke_time"] = *v.revoke_time;
+	}
+	j["removed_client_count"] = v.removed_client_count;
+	if (v.error) {
+		j["error"] = *v.error;
+	}
+}
+inline void from_json(const nlohmann::json& j, RevokeApiKeyResult& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("revoke_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.revoke_time = std::move(tmp);
+	}
+	if (auto it = j.find("removed_client_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.removed_client_count);
+	}
+	if (auto it = j.find("error"); it != j.end() && !it->is_null()) {
+		ApiError tmp{};
+		it->get_to(tmp);
+		v.error = std::move(tmp);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const RevokeNetworkSessionArgs& v) {
 	j = nlohmann::json::object();
 	if (v.session_id) {
@@ -24765,6 +25251,56 @@ inline void from_json(const nlohmann::json& j, RuntimeMemoryStats& v) {
 	}
 	if (auto it = j.find("MemoryLimitByteCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.MemoryLimitByteCount);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SetApiKeyPolicyArgs& v) {
+	j = nlohmann::json::object();
+	if (v.id) {
+		j["id"] = *v.id;
+	}
+	if (v.policy) {
+		j["policy"] = *v.policy;
+	}
+}
+inline void from_json(const nlohmann::json& j, SetApiKeyPolicyArgs& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.id = std::move(tmp);
+	}
+	if (auto it = j.find("policy"); it != j.end() && !it->is_null()) {
+		AgentKeyPolicyArgs tmp{};
+		it->get_to(tmp);
+		v.policy = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SetApiKeyPolicyResult& v) {
+	j = nlohmann::json::object();
+	if (v.policy) {
+		j["policy"] = *v.policy;
+	}
+	if (v.error) {
+		j["error"] = *v.error;
+	}
+}
+inline void from_json(const nlohmann::json& j, SetApiKeyPolicyResult& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("policy"); it != j.end() && !it->is_null()) {
+		AgentKeyPolicy tmp{};
+		it->get_to(tmp);
+		v.policy = std::move(tmp);
+	}
+	if (auto it = j.find("error"); it != j.end() && !it->is_null()) {
+		ApiError tmp{};
+		it->get_to(tmp);
+		v.error = std::move(tmp);
 	}
 }
 
@@ -31062,6 +31598,7 @@ using GenerateSeedphraseCallback = std::function<void(std::optional<GenerateSeed
 using GetAccountPaymentsCallback = std::function<void(std::optional<GetNetworkAccountPaymentsResult> result, std::optional<std::string> err_param)>;
 using GetAccountPointsCallback = std::function<void(std::optional<AccountPointsResult> result, std::optional<std::string> err_param)>;
 using GetAccountWalletsCallback = std::function<void(std::optional<GetAccountWalletsResult> result, std::optional<std::string> err_param)>;
+using GetApiKeyUsageCallback = std::function<void(std::optional<GetApiKeyUsageResult> result, std::optional<std::string> err_param)>;
 using GetByClientJwtCallback = std::function<void(std::string result, bool ok_param)>;
 using GetByJwtCallback = std::function<void(std::string result, bool ok_param)>;
 using GetInstanceIdCallback = std::function<void(std::string result, bool ok_param)>;
@@ -31158,6 +31695,7 @@ using RemoteChangeListener = std::function<void(bool remote_connected)>;
 using RemoveAuthCallback = std::function<void(std::optional<RemoveAuthResult> result, std::optional<std::string> err_param)>;
 using RemoveNetworkClientCallback = std::function<void(std::optional<RemoveNetworkClientResult> result, std::optional<std::string> err_param)>;
 using RemoveWalletCallback = std::function<void(std::optional<RemoveWalletResult> result, std::optional<std::string> err_param)>;
+using RevokeApiKeyCallback = std::function<void(std::optional<RevokeApiKeyResult> result, std::optional<std::string> err_param)>;
 using RevokeProxyOpenVpnProfilesCallback = std::function<void(std::optional<RevokeProxyOpenVpnProfilesResult> result, std::optional<std::string> err_param)>;
 using RotateProxyExitCallback = std::function<void(std::optional<RotateProxyExitResult> result, std::optional<std::string> err_param)>;
 using RouteLocalChangeListener = std::function<void(bool route_local)>;
@@ -31166,6 +31704,7 @@ using SelectedProviderLocationChangeListener = std::function<void()>;
 using SendFeedbackCallback = std::function<void(std::optional<FeedbackSendResult> result, std::optional<std::string> err_param)>;
 using SessionOperationCallback = std::function<void(SessionOperationResult result, std::optional<std::string> err_param)>;
 using SessionSignOutCallback = std::function<void(SessionSignOutResult p0, std::optional<std::string> p1)>;
+using SetApiKeyPolicyCallback = std::function<void(std::optional<SetApiKeyPolicyResult> result, std::optional<std::string> err_param)>;
 using SetEmojiTagCallback = std::function<void(std::optional<SetEmojiTagResult> result, std::optional<std::string> err_param)>;
 using SetNetworkLeaderboardPublicCallback = std::function<void(std::optional<SetNetworkRankingPublicResult> result, std::optional<std::string> err_param)>;
 using SetNetworkReferralCallback = std::function<void(std::optional<SetNetworkReferralResult> result, std::optional<std::string> err_param)>;
@@ -31628,6 +32167,7 @@ public:
 	void getAccountPoints(GetAccountPointsCallback callback) const;
 	std::string getAccountSignInRequiredCause() const;
 	void getAccountWallets(GetAccountWalletsCallback callback) const;
+	void getApiKeyUsage(const std::optional<GetApiKeyUsageArgs>& args, GetApiKeyUsageCallback callback) const;
 	std::string getAuthLogoutCause() const;
 	std::string getByJwt() const;
 	std::optional<ClientInfo> getClientInfo() const;
@@ -31692,6 +32232,7 @@ public:
 	void reportStripePurchase(const std::optional<VerifyStripeCheckoutArgs>& args, VerifyStripeCheckoutCallback callback) const;
 	void requestJwtRefresh() const;
 	void requoteCryptoPayment(const std::optional<CryptoPaymentStatusArgs>& args, CryptoPaymentIntentCallback callback) const;
+	void revokeApiKey(const std::optional<RevokeApiKeyArgs>& args, RevokeApiKeyCallback callback) const;
 	void revokeNetworkSession(const std::optional<RevokeNetworkSessionArgs>& args, SessionOperationCallback callback) const;
 	void revokeOtherNetworkSessions(const std::optional<RevokeOtherNetworkSessionsArgs>& args, SessionOperationCallback callback) const;
 	void revokeProxyOpenVpnProfiles(const std::optional<RevokeProxyOpenVpnProfilesArgs>& args, RevokeProxyOpenVpnProfilesCallback callback) const;
@@ -31699,6 +32240,7 @@ public:
 	void rotateProxyExit(const std::optional<RotateProxyExitArgs>& args, RotateProxyExitCallback callback) const;
 	std::optional<RotateProxyExitResult> rotateProxyExitSync(const std::optional<RotateProxyExitArgs>& args) const;
 	void sendFeedback(const std::optional<FeedbackSendArgs>& send_feedback, SendFeedbackCallback callback) const;
+	void setApiKeyPolicy(const std::optional<SetApiKeyPolicyArgs>& args, SetApiKeyPolicyCallback callback) const;
 	void setByJwt(const std::string& by_jwt) const;
 	void setClientInfo(const std::optional<ClientInfo>& info) const;
 	void setEmojiTag(const std::optional<SetEmojiTagArgs>& args, SetEmojiTagCallback callback) const;
@@ -36656,6 +37198,42 @@ inline void oneshot_get_account_wallets(void* user_data, const char* result_json
 	delete f;
 }
 
+inline void retained_get_api_key_usage(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<GetApiKeyUsageCallback*>(user_data);
+	try {
+		std::optional<GetApiKeyUsageResult> result_v;
+		if (result_json) {
+			result_v = parseJson<GetApiKeyUsageResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_get_api_key_usage(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<GetApiKeyUsageCallback*>(user_data);
+	try {
+		std::optional<GetApiKeyUsageResult> result_v;
+		if (result_json) {
+			result_v = parseJson<GetApiKeyUsageResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_get_by_client_jwt(void* user_data, const char* result, bool ok_param) {
 	auto* f = static_cast<GetByClientJwtCallback*>(user_data);
 	try {
@@ -39274,6 +39852,42 @@ inline void oneshot_remove_wallet(void* user_data, const char* result_json, cons
 	delete f;
 }
 
+inline void retained_revoke_api_key(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<RevokeApiKeyCallback*>(user_data);
+	try {
+		std::optional<RevokeApiKeyResult> result_v;
+		if (result_json) {
+			result_v = parseJson<RevokeApiKeyResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_revoke_api_key(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<RevokeApiKeyCallback*>(user_data);
+	try {
+		std::optional<RevokeApiKeyResult> result_v;
+		if (result_json) {
+			result_v = parseJson<RevokeApiKeyResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_revoke_proxy_open_vpn_profiles(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<RevokeProxyOpenVpnProfilesCallback*>(user_data);
 	try {
@@ -39503,6 +40117,42 @@ inline void oneshot_session_sign_out(void* user_data, uint64_t p0, const char* p
 			p1_v = std::string(p1);
 		}
 		(*f)(std::move(p0_v), std::move(p1_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_set_api_key_policy(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<SetApiKeyPolicyCallback*>(user_data);
+	try {
+		std::optional<SetApiKeyPolicyResult> result_v;
+		if (result_json) {
+			result_v = parseJson<SetApiKeyPolicyResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_set_api_key_policy(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<SetApiKeyPolicyCallback*>(user_data);
+	try {
+		std::optional<SetApiKeyPolicyResult> result_v;
+		if (result_json) {
+			result_v = parseJson<SetApiKeyPolicyResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -44194,6 +44844,16 @@ inline void Api::getAccountWallets(GetAccountWalletsCallback callback) const {
 	auto* callback_fn = callback ? new GetAccountWalletsCallback(std::move(callback)) : nullptr;
 	urnet_api_get_account_wallets(handle(), callback_fn ? &detail::oneshot_get_account_wallets : nullptr, callback_fn);
 }
+inline void Api::getApiKeyUsage(const std::optional<GetApiKeyUsageArgs>& args, GetApiKeyUsageCallback callback) const {
+	std::string args_json;
+	const char* args_c = nullptr;
+	if (args) {
+		args_json = nlohmann::json(*args).dump();
+		args_c = args_json.c_str();
+	}
+	auto* callback_fn = callback ? new GetApiKeyUsageCallback(std::move(callback)) : nullptr;
+	urnet_api_get_api_key_usage(handle(), args_c, callback_fn ? &detail::oneshot_get_api_key_usage : nullptr, callback_fn);
+}
 inline std::string Api::getAuthLogoutCause() const {
 	char* r_c = urnet_api_get_auth_logout_cause(handle());
 	return detail::takeString(r_c);
@@ -44595,6 +45255,16 @@ inline void Api::requoteCryptoPayment(const std::optional<CryptoPaymentStatusArg
 	auto* callback_fn = callback ? new CryptoPaymentIntentCallback(std::move(callback)) : nullptr;
 	urnet_api_requote_crypto_payment(handle(), args_c, callback_fn ? &detail::oneshot_crypto_payment_intent : nullptr, callback_fn);
 }
+inline void Api::revokeApiKey(const std::optional<RevokeApiKeyArgs>& args, RevokeApiKeyCallback callback) const {
+	std::string args_json;
+	const char* args_c = nullptr;
+	if (args) {
+		args_json = nlohmann::json(*args).dump();
+		args_c = args_json.c_str();
+	}
+	auto* callback_fn = callback ? new RevokeApiKeyCallback(std::move(callback)) : nullptr;
+	urnet_api_revoke_api_key(handle(), args_c, callback_fn ? &detail::oneshot_revoke_api_key : nullptr, callback_fn);
+}
 inline void Api::revokeNetworkSession(const std::optional<RevokeNetworkSessionArgs>& args, SessionOperationCallback callback) const {
 	std::string args_json;
 	const char* args_c = nullptr;
@@ -44680,6 +45350,16 @@ inline void Api::sendFeedback(const std::optional<FeedbackSendArgs>& send_feedba
 	}
 	auto* callback_fn = callback ? new SendFeedbackCallback(std::move(callback)) : nullptr;
 	urnet_api_send_feedback(handle(), send_feedback_c, callback_fn ? &detail::oneshot_send_feedback : nullptr, callback_fn);
+}
+inline void Api::setApiKeyPolicy(const std::optional<SetApiKeyPolicyArgs>& args, SetApiKeyPolicyCallback callback) const {
+	std::string args_json;
+	const char* args_c = nullptr;
+	if (args) {
+		args_json = nlohmann::json(*args).dump();
+		args_c = args_json.c_str();
+	}
+	auto* callback_fn = callback ? new SetApiKeyPolicyCallback(std::move(callback)) : nullptr;
+	urnet_api_set_api_key_policy(handle(), args_c, callback_fn ? &detail::oneshot_set_api_key_policy : nullptr, callback_fn);
 }
 inline void Api::setByJwt(const std::string& by_jwt) const {
 	urnet_api_set_by_jwt(handle(), by_jwt.c_str());
