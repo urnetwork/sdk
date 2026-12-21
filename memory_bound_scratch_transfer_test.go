@@ -441,6 +441,13 @@ func TestMemoryBoundScratchTransferReceivePackOutOfOrder(t *testing.T) {
 // operations at their barrier and returns how many the path admitted and the
 // bytes live at the baseline that the held operations took over (the
 // provider's wires); then the measure at the barrier.
+//
+// The first count runs twice, and its first round is not judged: a fresh
+// process grows its Ps' stack caches as they first need each stack size, by up
+// to two 32-KiB spans more than the round's goroutines hold, and builds what it
+// builds once, about 13 KB of heap. Read as the first round's own, that put 9
+// runs in 100 of the sends behind a stalled route past the allowance, all in
+// that round and all by the spans.
 func runScratchTransferInFlight(
 	t *testing.T,
 	operation string,
@@ -453,11 +460,12 @@ func runScratchTransferInFlight(
 	}
 	scratchTransferSetIosProcess(t)
 	rounds := []scratchTransferInFlight{}
-	for _, n := range scratchTransferInFlightCounts {
+	warmUpCount := scratchTransferInFlightCounts[0]
+	for i, n := range append([]int{warmUpCount}, scratchTransferInFlightCounts...) {
 		synctest.Test(t, func(t *testing.T) {
 			pair := newScratchTransferPair(t)
 			pair.establish()
-			if n == scratchTransferInFlightCounts[0] {
+			if i == 0 {
 				logScratchTransferSettings(t, pair)
 			}
 			round := scratchTransferInFlight{operationCount: n}
@@ -471,7 +479,8 @@ func runScratchTransferInFlight(
 			rounds = append(rounds, round)
 		})
 	}
-	judgeScratchTransferInFlight(t, operation, goroutineBound, rounds)
+	t.Logf("[scratch-transfer] %s warm-up %s", operation, rounds[0])
+	judgeScratchTransferInFlight(t, operation, goroutineBound, rounds[1:])
 }
 
 // The device sends n tcp packets while its provider's acknowledgements are
