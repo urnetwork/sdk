@@ -1096,11 +1096,17 @@ func TestDeviceLocalProviderExtenderStatsFollowTheRelay(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { listener.Close() })
+	// each connection the destination accepts: the role's forward dial
+	accepted := make(chan struct{}, 8)
 	go func() {
 		for {
 			conn, err := listener.Accept()
 			if err != nil {
 				return
+			}
+			select {
+			case accepted <- struct{}{}:
+			default:
 			}
 			go func() {
 				defer conn.Close()
@@ -1148,7 +1154,10 @@ func TestDeviceLocalProviderExtenderStatsFollowTheRelay(t *testing.T) {
 	// one relayed session: each chunk is answered before the next is sent, so
 	// a chunk is one read on each side, and the answer is written by the
 	// endpoint only after the relay counted the chunk, so every count has
-	// landed when the read returns
+	// landed when the read returns. The first chunk waits for the role's
+	// forward dial, which it makes once it has taken the stream over from its
+	// http server: a chunk that came before was split there, the server's
+	// background read holding its first byte, and relayed as two reads.
 	connectSettings := connect.DefaultConnectSettings()
 	connectSettings.ConnectTimeout = 10 * time.Second
 	connectSettings.TlsTimeout = 10 * time.Second
@@ -1177,6 +1186,11 @@ func TestDeviceLocalProviderExtenderStatsFollowTheRelay(t *testing.T) {
 	defer conn.Close()
 	if err := conn.SetDeadline(time.Now().Add(20 * time.Second)); err != nil {
 		t.Fatal(err)
+	}
+	select {
+	case <-accepted:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the role did not dial the destination")
 	}
 	ingressChunk := bytes.Repeat([]byte("i"), ingressChunkByteCount)
 	egressChunk := make([]byte, egressChunkByteCount)

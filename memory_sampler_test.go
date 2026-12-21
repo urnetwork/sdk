@@ -417,8 +417,15 @@ func TestMobileMetricNanosConvertsSecondsAndRejectsOtherKinds(t *testing.T) {
 // What the memory sampler holds, itself with its runtime reader and its ring,
 // is in MemoryUsed, in its total and in the startup trace's ledger total, while
 // the device runs. When the device closes the ring is released, and the samples
-// it held are counted until the drain after the join takes them.
+// it held are counted until the drain after the join takes them. It runs in
+// a fresh process: the trace's total holds what the process's pools keep free,
+// which the test reads again after the trace's sample, and in a process that
+// ran tests before it, work they left behind moved the pools between the two
+// reads.
 func TestDeviceLocalMemoryUsedCountsTheMemorySampler(t *testing.T) {
+	if scratchDeviceInFreshProcess(t) {
+		return
+	}
 	device := scratchDeviceNewIosDevice(t, scratchDeviceNewSpace(t), scratchDeviceKeyMaterial(t), nil)
 	if device.memorySampler == nil {
 		t.Fatal("the iOS device made no memory sampler")
