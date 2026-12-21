@@ -1,5 +1,3 @@
-//go:build !ios_extension
-
 package sdk
 
 import (
@@ -181,27 +179,5 @@ func TestApiMoneyOperationCarriesItsOwnKey(t *testing.T) {
 		if len(seen) != 4 || seen[0] == "" || seen[1] == "" || seen[1] == seen[0] || seen[2] == "" || seen[2] == seen[1] || seen[3] != seen[2] {
 			t.Errorf("%s: keys %v, want a key of its own for each operation, the user trying again included, and the resend carrying its operation's", c.path, seen)
 		}
-	}
-}
-
-// The calls of TestApiMoneyOperationCarriesItsOwnKey that the iOS network
-// extension's binding (ios_extension) leaves out: the claim relay's Claim now
-// and a Top 200 claim's top-up.
-func apiMoneyOperationNoExtensionTestCases(ctx context.Context) []apiMoneyOperationTestCase {
-	return []apiMoneyOperationTestCase{
-		{
-			path: "/sn/claim-relay/claim-now",
-			call: func(api *Api) error {
-				_, err := api.SnClaimRelayClaimNowSyncWithContext(ctx, &SnClaimRelayClaimNowArgs{ColdkeySs58: "synthetic-coldkey"})
-				return err
-			},
-		},
-		{
-			path: "/sn/fleet/top-up",
-			call: func(api *Api) error {
-				_, err := api.snFleetTopUp(ctx)
-				return err
-			},
-		},
 	}
 }

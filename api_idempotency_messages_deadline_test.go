@@ -1,5 +1,3 @@
-//go:build !ios_extension
-
 // The deadline of the api's message and code calls (the server's group A
 // routes). The test shortens the call's operation (idempotentOperationSettings),
 // so it builds only against an sdk with operations (connect api_idempotency.go).

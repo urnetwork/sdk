@@ -1,5 +1,3 @@
-//go:build !ios_extension
-
 package sdk
 
 import (
@@ -412,49 +410,6 @@ func TestCredentialNamesClientReadsClaimsLikeTheServer(t *testing.T) {
 			connect.AssertEqual(t, credentialNamesClient(c.byJwt), c.client)
 			connect.AssertEqual(t, isNetworkCredential(c.byJwt), !c.client && c.byJwt != "")
 		})
-	}
-}
-
-// Every route an Api method requests has a case in apiCredentialCases, so that
-// table is the SDK's complete call map. A new API call fails here until its
-// route and credential are pinned there.
-func TestApiCredentialCasesCoverEverySdkRoute(t *testing.T) {
-	covered := map[string]bool{}
-	for _, c := range apiCredentialCases() {
-		_, routePath, _ := strings.Cut(c.route, " ")
-		covered[routePath] = true
-	}
-	routeLiteral := regexp.MustCompile(`"(?:%s)?(/[A-Za-z0-9_%./-]*[A-Za-z][A-Za-z0-9_%./-]*)(?:\?[^"]*)?"`)
-	files, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	routeCount := 0
-	for _, file := range files {
-		if strings.HasSuffix(file, "_test.go") {
-			continue
-		}
-		source, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(string(source), "func (self *Api) ") {
-			continue
-		}
-		for i, line := range strings.Split(string(source), "\n") {
-			if strings.HasPrefix(strings.TrimSpace(line), "//") || !strings.Contains(line, "self.apiUrl") {
-				continue
-			}
-			for _, match := range routeLiteral.FindAllStringSubmatch(line, -1) {
-				routeCount += 1
-				if !covered[match[1]] {
-					t.Errorf("%s:%d: the route %s has no case in apiCredentialCases", file, i+1, match[1])
-				}
-			}
-		}
-	}
-	if routeCount < 80 {
-		t.Fatalf("found only %d API routes in the sdk source; the scan is broken", routeCount)
 	}
 }
 

@@ -1,5 +1,3 @@
-//go:build !ios_extension
-
 // The idempotency keys of the sign-up and of three account changes, seen from
 // the server's side of the wire: an email change's confirmation, the payout
 // wallet's disconnect and a preferences change (the server's routes that no
@@ -80,32 +78,6 @@ func apiIdempotencyAccountChangeTestCalls(t *testing.T) []*apiIdempotencyMessage
 			},
 		},
 	}, apiIdempotencyAccountChangeNoExtensionTestCalls(t)...)
-}
-
-// The calls of apiIdempotencyAccountChangeTestCalls that the iOS network
-// extension's binding (ios_extension) leaves out: the wallet disconnect.
-func apiIdempotencyAccountChangeNoExtensionTestCalls(t *testing.T) []*apiIdempotencyMessageTestCall {
-	return []*apiIdempotencyMessageTestCall{
-		{
-			name:   "wallet disconnect",
-			path:   "/sn/wallet/disconnect",
-			answer: `{"disconnected":true}`,
-			call: func(ctx context.Context, api *Api) error {
-				callback, results := connect.NewBlockingApiCallback[*SnWalletDisconnectResult](ctx)
-				api.SnWalletDisconnect("123456", callback)
-				return apiIdempotencyMessageTestAwait(t, results)
-			},
-		},
-		{
-			name:   "wallet disconnect with a context",
-			path:   "/sn/wallet/disconnect",
-			answer: `{"disconnected":true}`,
-			call: func(ctx context.Context, api *Api) error {
-				_, err := api.SnWalletDisconnectSyncWithContext(ctx, "123456")
-				return err
-			},
-		},
-	}
 }
 
 // One call of a sign-up, an email change confirmation, a wallet disconnect or

@@ -1,5 +1,3 @@
-//go:build !ios_extension
-
 package sdk
 
 // What a process's logs keep, on disk and in memory, as lives and log lines
@@ -26,8 +24,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/urnetwork/connect"
 )
 
 // A restart loop of 12, 96 and 480 lives, each leaving an INFO, a WARNING
@@ -107,38 +103,4 @@ func TestMemoryBoundLogRetentionKeepsTwelveLivesWithin32Mib(t *testing.T) {
 	}
 	fileCount, processCount, byteCount := logFiles()
 	t.Logf("%d short and %d long lives: %d files of %d lives, %d bytes kept", lives, 3*settings.MaxProcessCount, fileCount, processCount, byteCount)
-}
-
-// The tails of INFO files of 64 KiB, 1 MiB and 8 MiB of log lines: each tail
-// holds at most MaxLineCount lines read from at most the last MaxByteCount
-// bytes, the newest lines, whatever the file's size.
-func TestMemoryBoundLogTailsReadAFixedEndOfEveryFile(t *testing.T) {
-	dir := t.TempDir()
-	settings := defaultLogTailSettings()
-	line := strings.Repeat("x", 99) + "\n"
-	for i, byteCount := range []int{64 * 1024, 1024 * 1024, 8 * 1024 * 1024} {
-		name := fmt.Sprintf("URnetworkVPN.host.user.log.INFO.20261216-0400%02d.%d", i, 7000+i)
-		path := filepath.Join(dir, name)
-		content := strings.Repeat(line, byteCount/len(line)-1) + fmt.Sprintf("synthetic last line %d\n", i)
-		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
-			t.Fatal(err)
-		}
-		tails := logTailsOf([]*LogFileInfo{{Source: "app", Name: name, Path: path, ModifiedMillis: int64(i)}}, settings, connect.NewNoopLogger())
-		if tails.Len() != 1 {
-			t.Fatalf("%d bytes of log: %d tails", byteCount, tails.Len())
-		}
-		tail := tails.Get(0)
-		lines := tail.Lines.getAll()
-		tailByteCount := 0
-		for _, line := range lines {
-			tailByteCount += len(line) + 1
-		}
-		if settings.MaxLineCount < len(lines) || int64(tailByteCount) > settings.MaxByteCount {
-			t.Fatalf("%d bytes of log: the tail holds %d lines of %d bytes, past %d lines and %d bytes",
-				byteCount, len(lines), tailByteCount, settings.MaxLineCount, settings.MaxByteCount)
-		}
-		if len(lines) == 0 || lines[len(lines)-1] != fmt.Sprintf("synthetic last line %d", i) {
-			t.Fatalf("%d bytes of log: the tail does not end with the file's last line", byteCount)
-		}
-	}
 }

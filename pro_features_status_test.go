@@ -1,5 +1,3 @@
-//go:build !ios_extension
-
 package sdk
 
 // pro_features_status_test.go -- the Pro features in use notice
@@ -82,16 +80,6 @@ func TestProFeaturesConstants(t *testing.T) {
 		if pin[0] != pin[1] {
 			t.Errorf("%s = %q, want %q", name, pin[0], pin[1])
 		}
-	}
-}
-
-// The pins of TestProFeaturesConstants that the iOS network extension's
-// binding (ios_extension) leaves out: the Pro features screen's errors.
-func proFeaturesNoExtensionConstantPins() map[string][2]string {
-	return map[string][2]string{
-		"ProFeaturesErrorNone":           {ProFeaturesErrorNone, ""},
-		"ProFeaturesErrorSignInRequired": {ProFeaturesErrorSignInRequired, "sign_in_required"},
-		"ProFeaturesErrorLoadFailed":     {ProFeaturesErrorLoadFailed, "load_failed"},
 	}
 }
 
