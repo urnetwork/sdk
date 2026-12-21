@@ -195,6 +195,11 @@ type deviceRpcSettings struct {
 	// Test only: the remote syncs as one that predates answers in pieces
 	// (DeviceRemoteSyncRequest.HttpResponseChunks).
 	testingPredatesHttpResponseChunks bool
+	// Test hook: runs on a device process's request worker once it is done
+	// taking the body of a request in pieces, with whether it took it
+	// (device_rpc_http_request_chunk.go). Nothing of a body not taken is held
+	// by then.
+	testingAfterHttpRequestBodyTaken func(requestId connect.Id, taken bool)
 
 	// Called by each sync with no lock held, after the device's state is in
 	// and before the space takes the post quantum setting of the profile it
@@ -231,6 +236,13 @@ type deviceRpcSettings struct {
 	// one answer are unanswered at once, when the remote takes answers in
 	// pieces (device_rpc_http_chunk.go). Non-positive HttpChunkByteCount sends
 	// every answer whole; HttpChunkMaxInFlight is at least 1.
+	//
+	// HttpChunkByteCount is also the piece of a request's body: a remote sends
+	// a body larger than its piece in pieces, which the device process takes
+	// one at a time, in pieces of its own HttpChunkByteCount, once its memory
+	// has room for the body (device_rpc_http_request_chunk.go). Non-positive
+	// in a remote sends every body whole, and in a device process takes a
+	// body in pieces as one piece.
 	HttpChunkByteCount   int
 	HttpChunkMaxInFlight int
 	// RequireRemoteApi makes the DeviceRemote fail closed while its rpc service
@@ -620,6 +632,10 @@ type DeviceRemote struct {
 	// only while its request waits (device_rpc_http_chunk.go). Guarded by
 	// stateLock
 	httpResponseBodies map[connect.Id]*deviceRemoteHttpBody
+	// the bodies of the requests the device process takes in pieces, by
+	// request, each until its last piece is taken or its request ends
+	// (device_rpc_http_request_chunk.go). Guarded by stateLock
+	httpRequestBodies map[connect.Id][]byte
 	// Set by tests to pause a request after it registers and before it receives.
 	testingBeforeHttpResponseWait func(connect.Id)
 
@@ -630,6 +646,10 @@ type DeviceRemote struct {
 	// When set, the name UploadLogs asks the device process for a reported upload
 	// under, so a test can stand in for a device process that predates it.
 	testingUploadLogsWithResultMethodName string
+	// When set, the name a POST asks the device process to take its body in
+	// pieces under, so a test can stand in for a device process that predates
+	// pieces.
+	testingHttpPostRawChunkedMethodName string
 	// Admission control is taken before an HTTP request is encoded onto the RPC
 	// stream. This bounds the response-channel map and prevents the extension
 	// from decoding more requests than it can actively service.
@@ -927,6 +947,7 @@ func newDeviceRemoteWithOverrides(
 		authLogoutListeners:                      connect.NewCallbackList[AuthLogoutListener](),
 		authPublication:                          authPublication,
 		httpResponseChannels:                     map[connect.Id]chan *DeviceRemoteHttpResponse{},
+		httpRequestBodies:                        map[connect.Id][]byte{},
 		requestIdPendingUploadLogs:               map[connect.Id]*pendingUploadLogs{},
 
 		providerPacketStatsChangeListeners:            map[connect.Id]PacketStatsChangeListener{},
@@ -1591,6 +1612,7 @@ func (self *DeviceRemote) run() {
 				}
 				clear(self.httpResponseChannels)
 				clear(self.httpResponseBodies)
+				clear(self.httpRequestBodies)
 			}()
 			// an upload this generation carried can no longer report back through it
 			self.endPendingUploadLogs(service)
@@ -5955,9 +5977,19 @@ func (self *DeviceRemote) httpPostRaw(ctx context.Context, requestUrl string, re
 			RequestBodyBytes: requestBodyBytes,
 			ByJwt:            byJwt,
 		}
+		// a body larger than a piece goes in pieces, which the device process
+		// takes once its memory has room for the body
+		// (device_rpc_http_request_chunk.go)
+		chunkByteCount := self.settings.HttpChunkByteCount
+		chunked := 0 < chunkByteCount && chunkByteCount < len(requestBodyBytes)
+		if chunked {
+			httpRequest.RequestBodyBytes = nil
+			httpRequest.ChunkedByteCount = len(requestBodyBytes)
+		}
 
 		httpResponseChannel := make(chan *DeviceRemoteHttpResponse, 1)
 		defer self.removeHttpResponseChannel(httpRequestId, httpResponseChannel)
+		defer self.removeHttpRequestBody(httpRequestId)
 
 		var err error
 		func() {
@@ -5977,13 +6009,38 @@ func (self *DeviceRemote) httpPostRaw(ctx context.Context, requestUrl string, re
 			// without stateLock (device_remote_rpc_unlocked.go), and the
 			// deferred removal unregisters a request that failed
 			self.httpResponseChannels[httpRequestId] = httpResponseChannel
+			if chunked {
+				// as the response, so the device process finds the body
+				if self.httpRequestBodies == nil {
+					self.httpRequestBodies = map[connect.Id][]byte{}
+				}
+				self.httpRequestBodies[httpRequestId] = requestBodyBytes
+			}
 		}()
 		if err == nil {
-			err = rpcCallHttpVoid(service, "DeviceLocalRpc.HttpPostRaw", httpRequest, func() {
+			cleanup := func() {
 				self.closeServiceInstance(service)
-			})
+			}
+			if chunked {
+				chunkedMethodName := "DeviceLocalRpc.HttpPostRawChunked"
+				if self.testingHttpPostRawChunkedMethodName != "" {
+					chunkedMethodName = self.testingHttpPostRawChunkedMethodName
+				}
+				err = rpcCallHttpVoid(service, chunkedMethodName, httpRequest, cleanup)
+				if rpcMissingMethodError(err) {
+					// a device process that predates pieces takes the body whole
+					self.removeHttpRequestBody(httpRequestId)
+					httpRequest.ChunkedByteCount = 0
+					httpRequest.RequestBodyBytes = requestBodyBytes
+					err = rpcCallHttpVoid(service, "DeviceLocalRpc.HttpPostRaw", httpRequest, cleanup)
+				}
+			} else {
+				err = rpcCallHttpVoid(service, "DeviceLocalRpc.HttpPostRaw", httpRequest, cleanup)
+			}
 			// Encoding is complete once the forward RPC returns; do not retain a
-			// request body for the entire remote fetch/response lifetime.
+			// request body for the entire remote fetch/response lifetime. A body
+			// in pieces is held for the device process until it takes the last
+			// piece or the request ends.
 			httpRequest.RequestBodyBytes = nil
 			requestBodyBytes = nil
 		}
@@ -6020,7 +6077,8 @@ func (self *DeviceRemote) httpPostRaw(ctx context.Context, requestUrl string, re
 }
 
 // Streams cannot cross the rpc as readers. Buffer one bounded request and send
-// it through the same HttpPostRaw RPC used by every other SDK API call. In the
+// it as every other SDK API call's POST goes (httpPostRaw): a body larger than
+// a piece in pieces the device process takes once it has room for it. In the
 // extension mode this inherits RequireRemoteApi and therefore cannot fall back
 // to a page-side upload if the device service is unavailable.
 func (self *DeviceRemote) httpPostStreamRaw(ctx context.Context, requestUrl string, body io.Reader, byJwt string) ([]byte, error) {
@@ -6134,6 +6192,14 @@ func (self *DeviceRemote) acquireHttp(ctx context.Context) (release func(), ok b
 	case <-self.ctx.Done():
 		return func() {}, false
 	}
+}
+
+// Lets go of the body of a request the device process takes in pieces, if it
+// still holds it.
+func (self *DeviceRemote) removeHttpRequestBody(requestId connect.Id) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	delete(self.httpRequestBodies, requestId)
 }
 
 func (self *DeviceRemote) removeHttpResponseChannel(
@@ -11028,6 +11094,10 @@ type DeviceRemoteHttpRequest struct {
 	RequestUrl       string
 	RequestBodyBytes []byte
 	ByJwt            string
+	// the size of a body that the device process takes in pieces, with
+	// RequestBodyBytes empty (DeviceLocalRpc.HttpPostRawChunked); 0 for a body
+	// that is here
+	ChunkedByteCount int
 }
 
 //gomobile:noexport
@@ -16089,6 +16159,12 @@ func (self *DeviceLocalRpc) acquireHttpDelivery() (release func(), ok bool) {
 	}
 }
 
+// A POST whose body came whole, with the request. The body is read already, so
+// it is counted in the device's connect ledger from here until its POST
+// returns, waits for nothing, and is never refused for its size within the
+// body limit (owner 2026-12-21; device_rpc_http_request_chunk.go). A remote
+// sends a body larger than a piece in pieces (HttpPostRawChunked), unless the
+// remote predates them.
 func (self *DeviceLocalRpc) HttpPostRaw(httpRequest *DeviceRemoteHttpRequest, _ RpcVoid) error {
 	if self.settings.httpMaxBodyBytes() < len(httpRequest.RequestBodyBytes) {
 		httpRequest.RequestBodyBytes = nil
@@ -16099,48 +16175,68 @@ func (self *DeviceLocalRpc) HttpPostRaw(httpRequest *DeviceRemoteHttpRequest, _ 
 	if !ok {
 		return fmt.Errorf("device rpc http concurrency limit reached")
 	}
+	releaseFetch := sync.OnceFunc(release)
+	uncountBody := self.countHttpRequestBody(len(httpRequest.RequestBodyBytes))
 
 	self.workers.Add(1)
 	go connect.HandleError(func() {
 		defer self.workers.Done()
-		fetchReleased := false
-		defer func() {
-			if !fetchReleased {
-				release()
-			}
-		}()
-
-		requestCtx := connect.WithClientInfo(self.ctx, httpRequest.ClientInfo)
-		if httpRequest.IdempotencyKey != "" {
-			// the remote's key, so every attempt the strategy sends, and the
-			// remote's retry of an operation that got no answer, carry it
-			requestCtx = connect.WithIdempotencyKey(requestCtx, httpRequest.IdempotencyKey)
-		}
-		bodyBytes, err := connect.HttpPostWithStrategyRaw(
-			requestCtx,
-			self.deviceLocal.clientStrategy,
-			httpRequest.RequestUrl,
-			httpRequest.RequestBodyBytes,
-			httpRequest.ByJwt,
-		)
-		httpRequest.RequestBodyBytes = nil
-
-		httpResponse := newDeviceRemoteHttpResponseWithLimit(httpRequest.RequestId, bodyBytes, err, self.settings.httpMaxBodyBytes())
-		bodyBytes = nil
-		releaseDelivery, ok := self.acquireHttpDelivery()
-		if !ok {
-			return
-		}
-		release()
-		fetchReleased = true
-		defer releaseDelivery()
-		// deliver directly on this per-request goroutine rather than via the
-		// state-notification queue (sendLoop): http responses must not head-of-line
-		// block — or be blocked by — coalescing state notifications, and they are
-		// independent request/reply pairs that need no coalescing or ordering
-		self.deliverHttpResponse(httpResponse)
+		// given back on every way out, a panic too
+		defer releaseFetch()
+		defer uncountBody()
+		self.postHttpRaw(httpRequest, httpRequest.RequestBodyBytes, uncountBody, releaseFetch)
 	})
 	return nil
+}
+
+// Sends a relayed POST with its body and hands its answer to the app. The
+// body's count in the device's connect ledger goes back with uncountBody once
+// the POST returns. Runs on the request's worker, which holds a fetch slot,
+// given back with releaseFetch once the answer has its delivery slot; both
+// may be called more than once.
+func (self *DeviceLocalRpc) postHttpRaw(
+	httpRequest *DeviceRemoteHttpRequest,
+	requestBodyBytes []byte,
+	uncountBody func(),
+	releaseFetch func(),
+) {
+	requestCtx := connect.WithClientInfo(self.ctx, httpRequest.ClientInfo)
+	if httpRequest.IdempotencyKey != "" {
+		// the remote's key, so every attempt the strategy sends, and the
+		// remote's retry of an operation that got no answer, carry it
+		requestCtx = connect.WithIdempotencyKey(requestCtx, httpRequest.IdempotencyKey)
+	}
+	bodyBytes, err := connect.HttpPostWithStrategyRaw(
+		requestCtx,
+		self.deviceLocal.clientStrategy,
+		httpRequest.RequestUrl,
+		requestBodyBytes,
+		httpRequest.ByJwt,
+	)
+	httpRequest.RequestBodyBytes = nil
+	requestBodyBytes = nil
+	uncountBody()
+
+	self.answerHttpRaw(httpRequest.RequestId, bodyBytes, err, releaseFetch)
+}
+
+// Hands the app the answer to a relayed request, the body or the error, once
+// it has a delivery slot. Runs on the request's worker, which holds a fetch
+// slot, given back with releaseFetch once the answer has its delivery slot.
+func (self *DeviceLocalRpc) answerHttpRaw(requestId connect.Id, bodyBytes []byte, err error, releaseFetch func()) {
+	httpResponse := newDeviceRemoteHttpResponseWithLimit(requestId, bodyBytes, err, self.settings.httpMaxBodyBytes())
+	bodyBytes = nil
+	releaseDelivery, ok := self.acquireHttpDelivery()
+	if !ok {
+		return
+	}
+	releaseFetch()
+	defer releaseDelivery()
+	// deliver directly on this per-request goroutine rather than via the
+	// state-notification queue (sendLoop): http responses must not head-of-line
+	// block — or be blocked by — coalescing state notifications, and they are
+	// independent request/reply pairs that need no coalescing or ordering
+	self.deliverHttpResponse(httpResponse)
 }
 
 func (self *DeviceLocalRpc) HttpGetRaw(httpRequest *DeviceRemoteHttpRequest, _ RpcVoid) error {
