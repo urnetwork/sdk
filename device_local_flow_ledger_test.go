@@ -79,6 +79,9 @@ func TestDeviceLocalMemoryTotalHoldsWhatItsLedgersCount(t *testing.T) {
 	fixture := testingAuthClientShapeSpace(t)
 	settings := defaultDeviceLocalSettingsWithMemoryTargetForPlatformPolicy(iosPacketTunnelMemoryTargetByteCount, "ios", false)
 	settings.DisableLogging = true
+	// no provider: its carrier dials count in the dial ledger (64 KiB and 16
+	// KiB) and move the pools between the test's two reads
+	settings.AllowProvider = false
 	settings.GeneratorFunc = func([]*connect.ProviderSpec) connect.MultiClientGenerator {
 		return &memoryBoundIosFlowPathEmptyGenerator{}
 	}
