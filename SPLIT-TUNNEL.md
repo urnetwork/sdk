@@ -260,9 +260,8 @@ Two more, decided after the adopters landed (2026-12-21):
    - Both systems resolve names through one system-wide resolver: mDNSResponder on macOS, dnscache on Windows. Neither the sdk nor the adapter can tell which app asked, so the lookup is held like any other.
    - While held, an excluded app still reaches:
      - addresses it already has;
-     - on macOS, what it opens by name, which the proxy resolves natively;
-     - on Windows, names it looks up on its own port-53 sockets rather than through dnscache;
-     - names a host rule bypasses (phase 1b).
+     - on macOS, what it opens by name, which the proxy resolves natively, and names a host rule bypasses (phase 1b's held bypass);
+     - on Windows, names it looks up on its own port-53 sockets rather than through dnscache. A bypass by name stays held there (WFP Armed, below).
    - Lookups through Linux's nss-resolve hit the same limit (below, "Known limits per platform").
 
 ## 7. What Android already has and how the sdk adopts it
