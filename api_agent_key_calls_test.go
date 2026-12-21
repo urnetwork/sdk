@@ -19,8 +19,6 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
@@ -395,11 +393,12 @@ func TestGetApiKeyUsageOverTheCapSaysWhatReadsLess(t *testing.T) {
 // usage read sends and the calls' routes are the server's (server
 // model/agent_key_model.go, model/agent_usage_model.go,
 // api/handlers/agent_handlers.go, api/api.go), compared as sets of names.
-// Reads the sibling server checkout read-only; without one it skips with a
-// note on stderr.
+// Reads them at the server route pin's commit, as
+// TestAgentKeyWireMatchesTheServer does; it fails when the server repository
+// beside the sdk is missing or does not hold the commit.
 func TestAgentKeyCallWireMatchesTheServer(t *testing.T) {
-	serverDir := agentKeyTestServerDir(t)
-	testAgentKeyWireMatchesTheServer(t, serverDir, agentKeyTestWire{
+	serverSources := readServerRoutePin(t).serverSources(t)
+	testAgentKeyWireMatchesTheServer(t, serverSources, agentKeyTestWire{
 		types: []agentKeyTestWireType{
 			{serverType: "model.RevokeApiKeyArgs", sdkType: reflect.TypeFor[RevokeApiKeyArgs]()},
 			{serverType: "model.RevokeApiKeyResult", sdkType: reflect.TypeFor[RevokeApiKeyResult](), answers: []string{agentKeyTestRevokeJson, agentKeyTestRevokeRefusalJson}},
@@ -419,10 +418,7 @@ func TestAgentKeyCallWireMatchesTheServer(t *testing.T) {
 	})
 
 	// the query the usage handler reads
-	handlerSource, err := os.ReadFile(filepath.Join(serverDir, "api", "handlers", "agent_handlers.go"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	handlerSource := serverSources("api/handlers/agent_handlers.go")
 	_, usageHandler, found := strings.Cut(string(handlerSource), "func GetApiKeyUsage(")
 	if !found {
 		t.Fatal("the server has no GetApiKeyUsage handler")

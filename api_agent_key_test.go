@@ -4,10 +4,11 @@ package sdk
 // calls that carry it, against a local server that answers in the server's
 // shapes: what each call sends (its method, path, credential, body, and the
 // create's idempotency key) and what each decodes, and the policy's json.
-// TestAgentKeyWireMatchesTheServer reads the server's types and routes beside
-// the sdk, and holds the sdk's types, the answers below and the requests the
-// tests expect to them, so a field or route the server gains, drops or
-// renames fails there. The helpers here serve the agent key calls' tests too
+// TestAgentKeyWireMatchesTheServer reads the server's types and routes at the
+// server route pin's commit (api_server_route_pin_test.go), and holds the sdk's
+// types, the answers below and the requests the tests expect to them, so a
+// field or route the server gains, drops or renames fails there once the pin
+// moves to it. The helpers here serve the agent key calls' tests too
 // (api_agent_key_calls_test.go), which the iOS network extension's build
 // leaves out with the calls.
 
@@ -23,8 +24,6 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
@@ -555,15 +554,16 @@ func testAnswerJsonNames(t *testing.T, path []string, answers ...string) []strin
 }
 
 // The json names of the server's struct types, by "package.Type", read from
-// the go sources at the paths, each "package/file.go" under serverDir. A field
-// without a json tag has its Go name, as encoding/json gives it; "-" is none.
-func testServerJsonNames(t *testing.T, serverDir string, paths ...string) map[string][]string {
+// the go sources at the paths, each "package/file.go" from the server
+// repository's root, as serverSources reads them. A field without a json tag
+// has its Go name, as encoding/json gives it; "-" is none.
+func testServerJsonNames(t *testing.T, serverSources func(path string) []byte, paths ...string) map[string][]string {
 	t.Helper()
 	typeNames := map[string][]string{}
 	fileSet := token.NewFileSet()
 	for _, path := range paths {
 		packageName, _, _ := strings.Cut(path, "/")
-		file, err := parser.ParseFile(fileSet, filepath.Join(serverDir, filepath.FromSlash(path)), nil, parser.SkipObjectResolution)
+		file, err := parser.ParseFile(fileSet, path, serverSources(path), parser.SkipObjectResolution)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -634,27 +634,14 @@ type agentKeyTestWireRefusal struct {
 	answer          string
 }
 
-// The server checkout beside the sdk, which the wire tests read read-only.
-// Without one the test skips with a note on stderr.
-func agentKeyTestServerDir(t *testing.T) string {
-	t.Helper()
-	serverDir := filepath.Join("..", "server")
-	if _, err := os.Stat(filepath.Join(serverDir, "model", "agent_key_model.go")); err != nil {
-		message := fmt.Sprintf("the agent key wire check needs the server repo beside the sdk (%s): %s", serverDir, err)
-		fmt.Fprintf(os.Stderr, "NOTE: %s; skipping (check out ../server to run it)\n", message)
-		t.Skip(message)
-	}
-	return serverDir
-}
-
 // The json names of a server type of the agent keys, "package.Type" (server
 // model/agent_key_model.go, model/agent_usage_model.go,
 // model/account_api_key_model.go, controller/account_api_key_controller.go).
-func agentKeyTestServerNames(t *testing.T, serverDir string) func(serverType string) []string {
+func agentKeyTestServerNames(t *testing.T, serverSources func(path string) []byte) func(serverType string) []string {
 	t.Helper()
 	serverNames := testServerJsonNames(
 		t,
-		serverDir,
+		serverSources,
 		"model/agent_key_model.go",
 		"model/agent_usage_model.go",
 		"model/account_api_key_model.go",
@@ -664,20 +651,21 @@ func agentKeyTestServerNames(t *testing.T, serverDir string) func(serverType str
 		t.Helper()
 		names, ok := serverNames[serverType]
 		if !ok {
-			t.Fatalf("the server has no type %s in the files read; it moved, or the sdk needs it no more", serverType)
+			t.Fatalf("the pinned server has no type %s in the files read; it moved, or the sdk needs it no more", serverType)
 		}
 		return names
 	}
 }
 
-// Fails unless wire is the server's: each sdk type, and each answer that
-// holds it, has the json names of its server type; each refusal's error has
-// its server error type's, a message the sdk's ApiError holds; and the server
-// routes each path for its method alone (server api/api.go). Returns the
-// json names of the server's types, as agentKeyTestServerNames.
-func testAgentKeyWireMatchesTheServer(t *testing.T, serverDir string, wire agentKeyTestWire) func(serverType string) []string {
+// Fails unless wire is the server's, in the server's sources serverSources
+// reads: each sdk type, and each answer that holds it, has the json names of
+// its server type; each refusal's error has its server error type's, a message
+// the sdk's ApiError holds; and the server routes each path for its method
+// alone (server api/api.go). Returns the json names of the server's types, as
+// agentKeyTestServerNames.
+func testAgentKeyWireMatchesTheServer(t *testing.T, serverSources func(path string) []byte, wire agentKeyTestWire) func(serverType string) []string {
 	t.Helper()
-	lookup := agentKeyTestServerNames(t, serverDir)
+	lookup := agentKeyTestServerNames(t, serverSources)
 	for _, c := range wire.types {
 		want := lookup(c.serverType)
 		if names := testJsonTagNames(c.sdkType); !slices.Equal(names, want) {
@@ -703,10 +691,7 @@ func testAgentKeyWireMatchesTheServer(t *testing.T, serverDir string, wire agent
 		}
 	}
 
-	routesSource, err := os.ReadFile(filepath.Join(serverDir, "api", "api.go"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	routesSource := serverSources("api/api.go")
 	for _, route := range wire.routes {
 		method, path, _ := strings.Cut(route, " ")
 		pattern := regexp.MustCompile(`NewRoute\("([A-Z]+)",\s*"` + regexp.QuoteMeta(path) + `"`)
@@ -725,11 +710,12 @@ func testAgentKeyWireMatchesTheServer(t *testing.T, serverDir string, wire agent
 // answers the tests above serve and the requests they expect, and the routes,
 // are the server's (server model/agent_key_model.go,
 // model/account_api_key_model.go, controller/account_api_key_controller.go,
-// api/api.go), compared as sets of names. Reads the sibling server checkout
-// read-only; without one it skips with a note on stderr.
+// api/api.go), compared as sets of names. Reads them at the server route pin's
+// commit from the server repository beside the sdk, with git; it fails when
+// that repository is missing or does not hold the commit.
 func TestAgentKeyWireMatchesTheServer(t *testing.T) {
-	serverDir := agentKeyTestServerDir(t)
-	lookup := testAgentKeyWireMatchesTheServer(t, serverDir, agentKeyTestWire{
+	serverSources := readServerRoutePin(t).serverSources(t)
+	lookup := testAgentKeyWireMatchesTheServer(t, serverSources, agentKeyTestWire{
 		types: []agentKeyTestWireType{
 			{serverType: "model.AgentKeyPolicyArgs", sdkType: reflect.TypeFor[AgentKeyPolicyArgs]()},
 			{serverType: "model.AgentKeyPolicy", sdkType: reflect.TypeFor[AgentKeyPolicy](), answers: []string{agentKeyTestPolicyJson}},
