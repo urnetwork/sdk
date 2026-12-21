@@ -6,6 +6,7 @@
 package sdk
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -204,4 +205,20 @@ func TestNetworkMenuSaysTheDevicesAreTooLong(t *testing.T) {
 	connect.AssertEqual(t, snapshot.Peers.Len(), 0)
 	paths, _ := server.requests()
 	connect.AssertEqual(t, paths, []string{"/network/clients"})
+}
+
+// testingListPagePoints (api_list_page_test.go) names the events of its points
+// by value, so that it builds in the iOS network extension's binding
+// (ios_extension), which leaves out the AccountPointEvent constants. Each
+// value is its constant's: a changed constant fails here instead of leaving
+// the fixture's points on an event the server no longer records.
+func TestListPagePointsEventsAreTheAccountPointEvents(t *testing.T) {
+	want := []string{AccountPointEventPayout, AccountPointEventPayoutLinkedAccount, AccountPointEventPayoutMultiplier, AccountPointEventPayoutReliability}
+	events := []string{}
+	for _, point := range testingListPagePoints(len(want)) {
+		events = append(events, point.Event)
+	}
+	if !slices.Equal(events, want) {
+		t.Fatalf("testingListPagePoints events %q, want the AccountPointEvent constants %q", events, want)
+	}
 }
