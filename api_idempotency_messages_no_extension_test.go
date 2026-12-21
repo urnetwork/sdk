@@ -17,7 +17,7 @@ import (
 // The sign-in, password reset, email change, disconnect code, auth code and
 // feedback calls.
 func apiIdempotencyMessageTestCalls(t *testing.T) []*apiIdempotencyMessageTestCall {
-	return []*apiIdempotencyMessageTestCall{
+	return append([]*apiIdempotencyMessageTestCall{
 		{
 			name:   "sign-in",
 			path:   "/auth/login-with-password",
@@ -57,15 +57,6 @@ func apiIdempotencyMessageTestCalls(t *testing.T) []*apiIdempotencyMessageTestCa
 			},
 		},
 		{
-			name:   "disconnect code",
-			path:   "/sn/wallet/disconnect-code",
-			answer: `{"sent_to":["s…@example.com"],"expires_at_millis":1791244800000}`,
-			call: func(ctx context.Context, api *Api) error {
-				_, err := api.SnWalletDisconnectCodeSyncWithContext(ctx)
-				return err
-			},
-		},
-		{
 			name:   "auth code",
 			path:   "/auth/code-create",
 			answer: `{"auth_code":"synthetic","duration_minutes":5,"uses":1}`,
@@ -83,6 +74,22 @@ func apiIdempotencyMessageTestCalls(t *testing.T) []*apiIdempotencyMessageTestCa
 				callback, results := connect.NewBlockingApiCallback[*FeedbackSendResult](ctx)
 				api.SendFeedback(&FeedbackSendArgs{Uses: &FeedbackSendUses{Personal: true}, Needs: &FeedbackSendNeeds{Other: "synthetic"}, StarCount: 5}, callback)
 				return apiIdempotencyMessageTestAwait(t, results)
+			},
+		},
+	}, apiIdempotencyMessageNoExtensionTestCalls()...)
+}
+
+// The calls of apiIdempotencyMessageTestCalls that the iOS network extension's
+// binding (ios_extension) leaves out: the disconnect code.
+func apiIdempotencyMessageNoExtensionTestCalls() []*apiIdempotencyMessageTestCall {
+	return []*apiIdempotencyMessageTestCall{
+		{
+			name:   "disconnect code",
+			path:   "/sn/wallet/disconnect-code",
+			answer: `{"sent_to":["s…@example.com"],"expires_at_millis":1791244800000}`,
+			call: func(ctx context.Context, api *Api) error {
+				_, err := api.SnWalletDisconnectCodeSyncWithContext(ctx)
+				return err
 			},
 		},
 	}

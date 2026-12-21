@@ -27,7 +27,7 @@ import (
 // entry points each), and the preferences change that mails a confirmation.
 func apiIdempotencyAccountChangeTestCalls(t *testing.T) []*apiIdempotencyMessageTestCall {
 	confirmed := `{"current_confirmed":true,"new_confirmed":true,"complete":true,"email":"new@example.com","other_sessions_signed_out":true}`
-	return []*apiIdempotencyMessageTestCall{
+	return append([]*apiIdempotencyMessageTestCall{
 		{
 			name:   "sign-up",
 			path:   "/auth/network-create",
@@ -70,6 +70,23 @@ func apiIdempotencyAccountChangeTestCalls(t *testing.T) []*apiIdempotencyMessage
 			},
 		},
 		{
+			name:   "preferences change",
+			path:   "/preferences/set-preferences",
+			answer: `{"preferences":{"product_updates":true,"product_updates_email":{"email":"synthetic@example.com"}}}`,
+			call: func(ctx context.Context, api *Api) error {
+				callback, results := connect.NewBlockingApiCallback[*AccountPreferencesSetResult](ctx)
+				api.AccountPreferencesUpdate(NewProductUpdatesSetArgs(true, "synthetic@example.com", ProductUpdatesSurfaceSettings, EventPlatformAndroid, "synthetic", "en-US"), callback)
+				return apiIdempotencyMessageTestAwait(t, results)
+			},
+		},
+	}, apiIdempotencyAccountChangeNoExtensionTestCalls(t)...)
+}
+
+// The calls of apiIdempotencyAccountChangeTestCalls that the iOS network
+// extension's binding (ios_extension) leaves out: the wallet disconnect.
+func apiIdempotencyAccountChangeNoExtensionTestCalls(t *testing.T) []*apiIdempotencyMessageTestCall {
+	return []*apiIdempotencyMessageTestCall{
+		{
 			name:   "wallet disconnect",
 			path:   "/sn/wallet/disconnect",
 			answer: `{"disconnected":true}`,
@@ -86,16 +103,6 @@ func apiIdempotencyAccountChangeTestCalls(t *testing.T) []*apiIdempotencyMessage
 			call: func(ctx context.Context, api *Api) error {
 				_, err := api.SnWalletDisconnectSyncWithContext(ctx, "123456")
 				return err
-			},
-		},
-		{
-			name:   "preferences change",
-			path:   "/preferences/set-preferences",
-			answer: `{"preferences":{"product_updates":true,"product_updates_email":{"email":"synthetic@example.com"}}}`,
-			call: func(ctx context.Context, api *Api) error {
-				callback, results := connect.NewBlockingApiCallback[*AccountPreferencesSetResult](ctx)
-				api.AccountPreferencesUpdate(NewProductUpdatesSetArgs(true, "synthetic@example.com", ProductUpdatesSurfaceSettings, EventPlatformAndroid, "synthetic", "en-US"), callback)
-				return apiIdempotencyMessageTestAwait(t, results)
 			},
 		},
 	}
