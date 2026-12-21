@@ -444,7 +444,7 @@ func unpackDnsLookup(packed string) *DnsLookup {
 		AnswerCount: int(fields.int()),
 		Source: programString(fields.take(int(fields.uvarint())),
 			DnsLookupSourceResolver, DnsLookupSourceFailover, DnsLookupSourceFallback,
-			DnsLookupSourceBlocker, DnsLookupSourceLocal, ""),
+			DnsLookupSourceBlocker, DnsLookupSourceLocal, DnsLookupSourceNative, ""),
 		PresetId: fields.string(),
 		Server:   fields.string(),
 	}

@@ -123,7 +123,7 @@ type AppSplitListener interface {
 type AppSplitViewController struct {
 	ctx    context.Context
 	cancel context.CancelFunc
-	device Device
+	store  splitRuleStore
 
 	overridesSub Sub
 
@@ -131,25 +131,27 @@ type AppSplitViewController struct {
 	capabilities  *SplitTunnelCapabilities
 	overrides     *BlockActionOverrideList
 	installedApps []*SplitInstalledApp
-	loaded        bool
-	snapshot      *AppSplitSnapshot
-	versions      snapshotVersions
+	// the platform has listed its installed apps (SetInstalledApps)
+	installedListed bool
+	loaded          bool
+	snapshot        *AppSplitSnapshot
+	versions        snapshotVersions
 
 	listeners *connect.CallbackList[AppSplitListener]
 }
 
-func newAppSplitViewController(ctx context.Context, device Device) *AppSplitViewController {
+func newAppSplitViewController(ctx context.Context, store splitRuleStore) *AppSplitViewController {
 	cancelCtx, cancel := context.WithCancel(ctx)
 	vc := &AppSplitViewController{
 		ctx:          cancelCtx,
 		cancel:       cancel,
-		device:       device,
+		store:        store,
 		capabilities: NewSplitTunnelCapabilities("", 0),
 		overrides:    NewBlockActionOverrideList(),
 		listeners:    connect.NewCallbackList[AppSplitListener](),
 	}
-	vc.overridesSub = device.AddBlockActionOverridesChangeListener(vc)
-	vc.BlockActionOverridesChanged(device.GetBlockActionOverrides())
+	vc.overridesSub = store.AddBlockActionOverridesChangeListener(vc)
+	vc.BlockActionOverridesChanged(store.GetBlockActionOverrides())
 	return vc
 }
 
@@ -187,6 +189,7 @@ func (self *AppSplitViewController) SetCapabilities(capabilities *SplitTunnelCap
 func (self *AppSplitViewController) SetInstalledApps(apps *SplitInstalledAppList) {
 	self.update(func() {
 		self.installedApps = nil
+		self.installedListed = apps != nil
 		if apps != nil {
 			for _, app := range apps.getAll() {
 				if app != nil && app.AppId != "" {
@@ -264,6 +267,13 @@ func (self *AppSplitViewController) snapshotWithLock() *AppSplitSnapshot {
 		key := splitAppIdKey(capabilities.AppIdKind, decision.appId)
 		ruledKeys[key] = true
 		name, installed := installedNames[key]
+		if !installed && self.installedListed && decision.origin == SplitRuleOriginDefault {
+			// a built-in default for an app this device does not have: no row,
+			// so no platform filters the defaults itself. The rule is kept,
+			// and its row comes back when the app is installed. A user's rule
+			// for an app since removed keeps its row, so it can be cleared
+			continue
+		}
 		if !installed || name == "" {
 			name = decision.appId
 		}
@@ -410,18 +420,18 @@ func (self *AppSplitViewController) SetAppMode(appId string, mode string) bool {
 			continue
 		}
 		if len(rest) == 0 && (override.Hosts == nil || override.Hosts.Len() == 0) {
-			self.device.RemoveBlockActionOverride(override.OverrideId)
+			self.store.RemoveBlockActionOverride(override.OverrideId)
 			continue
 		}
 		remaining := *override
 		remaining.AppIds = NewStringList()
 		remaining.AppIds.addAll(rest...)
-		self.device.AddBlockActionOverride(&remaining)
+		self.store.AddBlockActionOverride(&remaining)
 	}
 
 	if mode == SplitModeDefault {
 		if keepId != nil {
-			self.device.RemoveBlockActionOverride(keepId)
+			self.store.RemoveBlockActionOverride(keepId)
 		}
 		return true
 	}
@@ -432,6 +442,6 @@ func (self *AppSplitViewController) SetAppMode(appId string, mode string) bool {
 	if rule == nil {
 		return false
 	}
-	self.device.AddBlockActionOverride(rule)
+	self.store.AddBlockActionOverride(rule)
 	return true
 }

@@ -27,6 +27,7 @@ package sdk
 // same sets.
 
 import (
+	"net/netip"
 	"slices"
 	"strings"
 )
@@ -247,6 +248,14 @@ type SplitTunnelPlan struct {
 	ChangedAppIds *StringList
 	// the host rules changed since the last plan
 	HostRulesChanged bool
+
+	// The addresses and ranges (canonical: an address, or a masked range)
+	// the host rules bypass, block-free: what a firewall floor lifts while the
+	// kill switch holds traffic with no window and no packet reaches the sdk
+	// (Windows' WFP, Linux's nft floor). A bypass by name cannot be lifted
+	// there; inside a capturing tunnel the sdk routes names and addresses
+	// alike (connect SplitBypass)
+	BypassHostRoutes *StringList
 }
 
 // The plan the rules make on a platform. App rules in another platform's
@@ -270,26 +279,32 @@ func NewSplitTunnelPlan(overrides *BlockActionOverrideList, capabilities *SplitT
 		EnforceWhileCapturing:     true,
 		Ipv6FollowsDecisions:      true,
 		ChangedAppIds:             NewStringList(),
+		BypassHostRoutes:          NewStringList(),
 	}
+	plan.BypassHostRoutes.addAll(splitBypassHostRoutes(overrides)...)
 	if !capabilities.HasAppRules() {
 		return plan
 	}
 
 	decisions := splitAppDecisions(overrides, capabilities)
 	var bypass, include, pinned []string
+	// an app a rule includes, pinned or not
+	anyIncluded := false
 	for _, decision := range decisions {
 		switch decision.mode {
 		case SplitModeBypass:
 			bypass = append(bypass, decision.appId)
 		case SplitModeInclude:
 			include = append(include, decision.appId)
+			anyIncluded = true
 		case SplitModePin:
 			pinned = append(pinned, decision.appId)
+			anyIncluded = anyIncluded || decision.included
 		}
 	}
 
 	switch {
-	case capabilities.AppInclude && 0 < len(include):
+	case capabilities.AppInclude && anyIncluded:
 		// Android's allowlist: the included apps, and the pinned apps, which
 		// use the tunnel like any other (a pin is placement, not membership)
 		plan.AppMode = SplitAppModeAllowlist
@@ -305,22 +320,47 @@ func NewSplitTunnelPlan(overrides *BlockActionOverrideList, capabilities *SplitT
 	return plan
 }
 
-// One app's decision: the first rule that names it.
+// One app's decision (splitAppDecisions).
 type splitAppDecision struct {
-	appId  string
-	mode   string
-	ruleId string
-	origin string
+	appId string
+	mode  string
+	// a pinned app a rule also includes: it counts as an include for the
+	// allowlist, as Android's localOverrideAppIds counted it
+	included bool
+	ruleId   string
+	origin   string
 }
 
-// The decision of every app the rules name in the platform's identity, in rule
-// order, the platform's own apps left out.
+// The decision of every app the rules name in the platform's identity, in the
+// order the rules first name them, the platform's own apps left out.
+//
+// Android's precedence (localOverrideAppIds with pinnedAppIdsOf), which every
+// platform now shares, for an app more than one rule names:
+//   - its membership is the first rule naming it that is not a pin: a local
+//     route bypasses it, a remote route includes it, and a rule both local
+//     and pinned bypasses it (local wins over a pin);
+//   - a pin rule naming it pins it, in any order, unless it is bypassed.
+//
+// So [pin X, include X] includes and pins X (the allowlist, with X in it,
+// pinned), [pin X, bypass X] bypasses X, and [include X, bypass X] includes X.
+// The device keeps one rule per app on every write (splitOneRulePerApp), so
+// two rules for one app come only from rules stored before that.
 func splitAppDecisions(overrides *BlockActionOverrideList, capabilities *SplitTunnelCapabilities) []*splitAppDecision {
 	var decisions []*splitAppDecision
 	if overrides == nil {
 		return decisions
 	}
-	seen := map[string]bool{}
+	type appRules struct {
+		appId            string
+		membership       string
+		membershipRuleId string
+		membershipOrigin string
+		pinned           bool
+		pinRuleId        string
+		pinOrigin        string
+	}
+	var keys []string
+	appRulesByKey := map[string]*appRules{}
 	for _, override := range overrides.getAll() {
 		if override == nil || override.AppIds == nil || !capabilities.ownsAppIdKind(override.AppIdKind) {
 			continue
@@ -334,23 +374,159 @@ func splitAppDecisions(overrides *BlockActionOverrideList, capabilities *SplitTu
 			ruleId = override.OverrideId.String()
 		}
 		for _, appId := range override.AppIds.getAll() {
+			if appId == "" || capabilities.isSelf(appId) {
+				continue
+			}
 			key := splitAppIdKey(capabilities.AppIdKind, appId)
-			if appId == "" || seen[key] {
-				continue
+			rules, ok := appRulesByKey[key]
+			if !ok {
+				rules = &appRules{appId: appId}
+				appRulesByKey[key] = rules
+				keys = append(keys, key)
 			}
-			seen[key] = true
-			if capabilities.isSelf(appId) {
-				continue
+			if mode == SplitModePin {
+				if !rules.pinned {
+					rules.pinned = true
+					rules.pinRuleId = ruleId
+					rules.pinOrigin = override.Origin
+				}
+			} else if rules.membership == "" {
+				rules.membership = mode
+				rules.membershipRuleId = ruleId
+				rules.membershipOrigin = override.Origin
 			}
-			decisions = append(decisions, &splitAppDecision{
-				appId:  appId,
-				mode:   mode,
-				ruleId: ruleId,
-				origin: override.Origin,
-			})
 		}
 	}
+	for _, key := range keys {
+		rules := appRulesByKey[key]
+		decision := &splitAppDecision{appId: rules.appId}
+		switch {
+		case rules.membership == SplitModeBypass:
+			decision.mode = SplitModeBypass
+			decision.ruleId = rules.membershipRuleId
+			decision.origin = rules.membershipOrigin
+		case rules.pinned:
+			decision.mode = SplitModePin
+			decision.included = rules.membership == SplitModeInclude
+			decision.ruleId = rules.pinRuleId
+			decision.origin = rules.pinOrigin
+		default:
+			decision.mode = rules.membership
+			decision.ruleId = rules.membershipRuleId
+			decision.origin = rules.membershipOrigin
+		}
+		decisions = append(decisions, decision)
+	}
 	return decisions
+}
+
+// Keeps one rule per app as a rule is written, so two rules can no longer
+// decide one app differently on two platforms (owner, 2026-12-21): the apps of
+// a written app rule leave every other app rule of the same identity, and a
+// rule left naming no app is removed. The newest write wins, as a user's last
+// choice does, and two concurrent writes for one app leave one rule. Rules
+// with hosts are left as they are (the migration splits mixed rules).
+// `current` already holds `added`.
+func splitOneRulePerApp(current []*BlockActionOverrideRpc, added *BlockActionOverrideRpc) []*BlockActionOverrideRpc {
+	if added == nil || len(added.AppIds) == 0 || 0 < len(added.Hosts) {
+		return current
+	}
+	out := make([]*BlockActionOverrideRpc, 0, len(current))
+	for _, override := range current {
+		if override == added || override == nil || len(override.AppIds) == 0 || 0 < len(override.Hosts) {
+			out = append(out, override)
+			continue
+		}
+		kind := added.AppIdKind
+		if kind == "" {
+			kind = override.AppIdKind
+		} else if override.AppIdKind != "" && override.AppIdKind != kind {
+			// another platform's identity
+			out = append(out, override)
+			continue
+		}
+		var rest []string
+		for _, appId := range override.AppIds {
+			named := false
+			for _, addedAppId := range added.AppIds {
+				if appId != "" && splitAppIdKey(kind, appId) == splitAppIdKey(kind, addedAppId) {
+					named = true
+					break
+				}
+			}
+			if !named {
+				rest = append(rest, appId)
+			}
+		}
+		switch {
+		case len(rest) == len(override.AppIds):
+			out = append(out, override)
+		case len(rest) == 0:
+			// it named only the written rule's apps
+		default:
+			remaining := *override
+			remaining.AppIds = rest
+			out = append(out, &remaining)
+		}
+	}
+	return out
+}
+
+// The address values of the host rules a bypass decides, canonical, sorted,
+// each once: what a firewall lifts while the kill switch holds traffic with
+// no window, where the sdk sees no packet (Windows' WFP floor, Linux's nft
+// floor; owner decision 2). Names are left out, since a firewall cannot match
+// a name. A value a block rule's address or range overlaps is left out too,
+// since a block wins (SplitHostDecision).
+func splitBypassHostRoutes(overrides *BlockActionOverrideList) []string {
+	if overrides == nil {
+		return nil
+	}
+	var blocked []netip.Prefix
+	for _, override := range overrides.getAll() {
+		if override == nil || override.Hosts == nil || override.BlockOverride == nil || !override.BlockOverride.Block {
+			continue
+		}
+		for _, value := range override.Hosts.getAll() {
+			if prefix, err := parseSplitAddrOrPrefix(strings.TrimSpace(value)); err == nil {
+				blocked = append(blocked, prefix)
+			}
+		}
+	}
+	seen := map[string]bool{}
+	var routes []string
+	for _, override := range overrides.getAll() {
+		if override == nil || override.Hosts == nil || SplitRuleKindOf(override) != SplitRuleKindHost ||
+			SplitRuleModeOf(override) != SplitModeBypass {
+			continue
+		}
+		for _, value := range override.Hosts.getAll() {
+			prefix, err := parseSplitAddrOrPrefix(strings.TrimSpace(value))
+			if err != nil {
+				continue
+			}
+			overlapped := false
+			for _, block := range blocked {
+				if block.Overlaps(prefix) {
+					overlapped = true
+					break
+				}
+			}
+			if overlapped {
+				continue
+			}
+			route := prefix.String()
+			if prefix.IsSingleIP() {
+				route = prefix.Addr().String()
+			}
+			if !seen[route] {
+				seen[route] = true
+				routes = append(routes, route)
+			}
+		}
+	}
+	slices.Sort(routes)
+	return routes
 }
 
 // Whether an app's traffic leaves outside the tunnel under the plan: a bypass
@@ -452,6 +628,10 @@ func splitPlanKey(plan *SplitTunnelPlan) string {
 	}
 	if plan.AppChildProcesses {
 		b.WriteString("|children")
+	}
+	b.WriteString("|")
+	if plan.BypassHostRoutes != nil {
+		b.WriteString(strings.Join(plan.BypassHostRoutes.getAll(), "\x00"))
 	}
 	return b.String()
 }

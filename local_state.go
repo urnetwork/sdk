@@ -54,6 +54,9 @@ type LocalState struct {
 
 	localStorageDir string
 	authStateLock   sync.Mutex
+	// the device-less split rule store (split_rule_store.go), made on first use
+	splitRuleStoreLock sync.Mutex
+	splitRuleStore     *localStateSplitRuleStore
 	// Serializes this process's reads and writes of `.extender_network_keys`
 	// (local_state_extender.go), whose write replaces the whole document.
 	extenderNetworkKeysLock sync.Mutex

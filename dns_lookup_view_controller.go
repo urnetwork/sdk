@@ -34,6 +34,8 @@ const (
 	dnsLookupKeySourceLocal    = "dns_lookup_source_local"
 	dnsLookupKeySourceFallback = "fast_dns_on_connect"
 	dnsLookupKeySourceBlocker  = "dns_builtin_blocker_label"
+	// the split rule mode's own words: the name bypassed the VPN
+	dnsLookupKeySourceNative = "bypass_vpn"
 )
 
 type DnsLookupsListener interface {
@@ -372,6 +374,8 @@ func DescribeDnsLookup(dnsLookup *DnsLookup) *DnsLookupSummary {
 		summary.SourceKey = dnsLookupKeySourceBlocker
 	case DnsLookupSourceLocal:
 		summary.SourceKey = dnsLookupKeySourceLocal
+	case DnsLookupSourceNative:
+		summary.SourceKey = dnsLookupKeySourceNative
 	}
 	return summary
 }

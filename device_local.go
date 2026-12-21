@@ -772,6 +772,9 @@ type DeviceLocalSettings struct {
 	PlatformPlacement connect.PlatformPlacement `json:"-"`
 	// Diagnostic-only injection of the existing allocator-error return path.
 	testingTakeLocalAddress func() (netip.Addr, bool)
+	// the native resolver of the split tunnel bypass (connect SplitBypass);
+	// nil uses the platform's
+	testingNativeLookup connect.NativeLookupFunction
 	// The device's lans for the experimental tunnel address, in place of the
 	// host's interfaces, so a test can place a device on a given network.
 	testingLocalIpv4Networks func() []netip.Prefix
@@ -1819,6 +1822,11 @@ type DeviceLocal struct {
 	// destination change, and the blocker (with its enabled state) survives
 	// the rebuilds and is re-wired into the fresh instances.
 	blocker connect.Blocker
+	// the split tunnel bypass (connect split_bypass.go): native DNS for the
+	// names a host bypass decides, and the bypass while the kill switch holds
+	// traffic with no window. Nil on a hosted device, which never routes
+	// locally. Lives as long as the device
+	splitBypass *connect.SplitBypass
 	// keeps the blocker's data set current from the network while the
 	// blocker is enabled (device_local_blocker_update.go). nil on a hosted
 	// device, on a space without local state, and while connect has no
@@ -2682,6 +2690,15 @@ func newDeviceLocalWithOverridesForPlatform(
 	blocker := connect.NewBlockerWithDefaults()
 	blocker.SetEnabled(settings.DefaultBlockerEnabled)
 
+	// a hosted device never sends its own traffic from the host (CODESTYLE
+	// "Hosted devices"), so it has no bypass
+	var splitBypass *connect.SplitBypass
+	if !settings.HostedIncompatible {
+		splitBypassSettings := connect.DefaultSplitBypassSettings()
+		splitBypassSettings.NativeLookup = settings.testingNativeLookup
+		splitBypass = connect.NewSplitBypass(ctx, splitBypassSettings)
+	}
+
 	if !settings.UseExperimentalTunnelAddress {
 		var ok bool
 		takeLocalAddress := connect.TakeLocalIpv4Address
@@ -2770,6 +2787,7 @@ func newDeviceLocalWithOverridesForPlatform(
 		remoteUserNatProviderLocalUserNat:        nil,
 		remoteUserNatProvider:                    nil,
 		blocker:                                  blocker,
+		splitBypass:                              splitBypass,
 		routeLocal:                               defaultRouteLocal,
 		canShowRatingDialog:                      settings.DefaultCanShowRatingDialog,
 		canPromptIntroFunnel:                     settings.DefaultCanShowIntroFunnel,
@@ -6974,6 +6992,11 @@ func (self *DeviceLocal) applyDestination(
 				multi.SetServerNameLookup(upgradeMux)
 				// the mux blocks ad/tracker hostnames at the dns layer
 				upgradeMux.SetBlocker(self.blocker)
+				// the names a host bypass decides resolve natively, never
+				// through the tunnel's resolver (owner, 2026-12-21)
+				if self.splitBypass != nil {
+					upgradeMux.SetSplitBypass(self.splitBypass)
+				}
 				// while no exit can carry v6, AAAA answers empty so apps do not
 				// blackhole on a v6 address the tunnel cannot route (IPV6.md B6)
 				upgradeMux.SetIpv6Unroutable(multi.Ipv6Unroutable)
@@ -7396,15 +7419,24 @@ type deviceLocalSendRoute struct {
 	upgradeMux          *connect.UpgradeMux
 	routeLocal          bool
 	provider            *deviceLocalProvider
+	// set while the kill switch holds traffic with no window (route local off,
+	// no remote client): what a host bypass decides still leaves through the
+	// provider's local nat, and every other packet stays held
+	heldBypass *connect.SplitBypass
 }
 
 // must be called with `stateLock`
 func (self *DeviceLocal) updateSendRouteWithLock() {
+	var heldBypass *connect.SplitBypass
+	if !self.routeLocal && self.remoteUserNatClient == nil && self.provider != nil {
+		heldBypass = self.splitBypass
+	}
 	self.sendRoute.Store(&deviceLocalSendRoute{
 		remoteUserNatClient: self.remoteUserNatClient,
 		upgradeMux:          self.upgradeMux,
 		routeLocal:          self.routeLocal,
 		provider:            self.provider,
+		heldBypass:          heldBypass,
 	})
 }
 
@@ -7478,7 +7510,38 @@ func (self *DeviceLocal) sendPacket(packet []byte) bool {
 		} else {
 			return false
 		}
+	} else if route.heldBypass != nil {
+		return self.sendHeldBypass(route, source, packet)
 	} else {
+		return false
+	}
+}
+
+// Sends one packet while the kill switch holds traffic with no window (owner,
+// 2026-12-21: the kill switch protects only traffic meant for the tunnel): a
+// destination a host bypass decides leaves through the provider's local nat,
+// a query for a bypassed name is answered natively, and the rest stays held.
+// Takes the packet on success only, like the local nat.
+func (self *DeviceLocal) sendHeldBypass(route *deviceLocalSendRoute, source connect.TransferPath, packet []byte) bool {
+	switch route.heldBypass.ClassifyHeld(source, protocol.ProvideMode_Network, packet, self.receive) {
+	case connect.SplitBypassHeldLocal:
+		localUserNat := route.provider.LocalUserNat()
+		if localUserNat == nil {
+			return false
+		}
+		success := localUserNat.SendPacket(
+			source,
+			protocol.ProvideMode_Network,
+			packet,
+			self.settings.SendTimeout,
+		)
+		if success {
+			self.localFallbackEgressPacketCount.Add(1)
+			self.localFallbackEgressByteCount.Add(int64(len(packet)))
+		}
+		return success
+	default:
+		// held, or a query the bypass answers: the caller keeps the packet
 		return false
 	}
 }
@@ -7584,6 +7647,19 @@ func (self *DeviceLocal) sendPacketsWithRoutePolicy(packets [][]byte, nativeIngr
 				self.settings.SendTimeout,
 			)
 		}
+	}
+	if !tunnelOnly && route.heldBypass != nil {
+		// the kill switch holds traffic with no window: only what a host
+		// bypass decides leaves (sendHeldBypass)
+		sentPacketCount := 0
+		for _, packet := range packets {
+			if self.sendHeldBypass(route, source, packet) {
+				sentPacketCount += 1
+			} else {
+				connect.MessagePoolReturn(packet)
+			}
+		}
+		return sentPacketCount
 	}
 	if !tunnelOnly && route.routeLocal && route.provider != nil {
 		if localUserNat := route.provider.LocalUserNat(); localUserNat != nil {
@@ -7830,6 +7906,13 @@ func (self *DeviceLocal) close() {
 
 	self.closed = true
 	self.cancel()
+	if self.splitBypass != nil {
+		splitBypass := self.splitBypass
+		splitBypass.Close()
+		self.startLifecycleWorkerWithLock(func() {
+			_ = splitBypass.CloseAndWait(context.Background())
+		})
+	}
 
 	// return the address to the pool only when it was drawn from it (i.e. the
 	// experimental random 10.x address was not used); mirrors the allocation in
@@ -9197,6 +9280,10 @@ func (self *DeviceLocal) updateBlockActionOverridesWithLock() {
 	pinnedAppIds := pinnedAppIdsOf(self.blockActionOverrides)
 	pinnedChanged := !slices.Equal(pinnedAppIds, self.flowOwnerPinnedAppIds)
 	self.flowOwnerPinnedAppIds = pinnedAppIds
+	if self.splitBypass != nil {
+		// the same rules as the multi client's, held or not
+		self.splitBypass.SetBlockActionOverrides(connectBlockActionOverrides(self.blockActionOverrides, self.settings.HostedIncompatible))
+	}
 	if multi, ok := self.remoteUserNatClient.(*connect.RemoteUserNatMultiClient); ok {
 		multi.SetBlockActionOverrides(connectBlockActionOverrides(self.blockActionOverrides, self.settings.HostedIncompatible))
 		if pinnedChanged && self.flowOwnerLookup != nil {

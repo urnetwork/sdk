@@ -376,6 +376,7 @@ var testingDnsLookupLocalizationKeys = []string{
 	"dns_lookup_source_local",
 	"fast_dns_on_connect",
 	"dns_builtin_blocker_label",
+	"bypass_vpn",
 	"dns_provider_default",
 	"dns_provider_custom",
 	"dns_provider_regional",
@@ -391,7 +392,7 @@ var testingDnsLookupLocalizationKeys = []string{
 func TestDnsLookupLocalizationKeysExistInTheStore(t *testing.T) {
 	returned := map[string]bool{}
 	for _, result := range []string{DnsLookupResultAnswered, DnsLookupResultNoRecords, DnsLookupResultBlocked, DnsLookupResultFailed, DnsLookupResultTruncated} {
-		for _, source := range []string{"", DnsLookupSourceResolver, DnsLookupSourceFailover, DnsLookupSourceFallback, DnsLookupSourceBlocker, DnsLookupSourceLocal} {
+		for _, source := range []string{"", DnsLookupSourceResolver, DnsLookupSourceFailover, DnsLookupSourceFallback, DnsLookupSourceBlocker, DnsLookupSourceLocal, DnsLookupSourceNative} {
 			for _, presetId := range []string{"", DnsPresetIdDefault, DnsPresetIdRegionalPrefix + "cn"} {
 				summary := DescribeDnsLookup(&DnsLookup{Result: result, Source: source, PresetId: presetId})
 				for _, key := range []string{summary.ResultKey, summary.SourceKey} {

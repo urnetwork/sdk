@@ -22120,6 +22120,34 @@ func urnet_local_state_migrate_split_tunnel_rules(self C.uint64_t, capabilities 
 	return C.bool(true)
 }
 
+//export urnet_local_state_open_app_split_view_controller
+func urnet_local_state_open_app_split_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_local_state_open_app_split_view_controller")
+	self_, ok := resolveHandle[*sdk.LocalState](uint64(self), "urnet_local_state_open_app_split_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenAppSplitViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_local_state_open_split_rules_view_controller
+func urnet_local_state_open_split_rules_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_local_state_open_split_rules_view_controller")
+	self_, ok := resolveHandle[*sdk.LocalState](uint64(self), "urnet_local_state_open_split_rules_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenSplitRulesViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_local_state_parse_by_jwt
 func urnet_local_state_parse_by_jwt(self C.uint64_t, outError **C.char) *C.char {
 	defer cgoGuard("urnet_local_state_parse_by_jwt")

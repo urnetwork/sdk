@@ -82,7 +82,11 @@ Hosts follow connect's merge, which is order-independent (`SplitHostDecision`):
 
 Apps:
 
-- Per app, the first rule that names it decides (the sdk's and Android's dedup). Mode changes go through `AppSplitViewController.SetAppMode`, which keeps one rule per app.
+- Per app, Android's precedence (its `localOverrideAppIds` with `pinnedAppIdsOf`), for every platform (phase 1b, `splitAppDecisions`):
+  - the app's membership is the first rule naming it that is not a pin: a local route bypasses it, a remote route includes it, and a rule both local and pinned bypasses it;
+  - a pin rule naming it pins it, in any order, unless it is bypassed;
+  - so `[pin X, include X]` and `[include X, pin X]` both make the allowlist with X in it, pinned; `[pin X, bypass X]` bypasses X; `[include X, bypass X]` includes X. Phase 1 had let a first pin take the app's slot, which no allowlist followed.
+- One rule per app, on every write (`splitOneRulePerApp`): a written app rule's apps leave every other app rule of the same identity, and a rule left naming nothing is removed, in the device's `AddBlockActionOverride` and the device-less store alike. The newest write wins, and a double create (Android's only way to two rules) leaves one. Two rules for one app come only from rules stored before; the precedence above reads them as Android did. Mode changes go through `AppSplitViewController.SetAppMode`.
 - Allowlist: when any app is included (and the platform can include), only the included apps and the pinned apps use the tunnel. Bypass rules then have no effect, and the screen says so (`IncludeNotice`) and draws them inactive (R4).
 
 ### Validation and the shared host checker
@@ -124,6 +128,8 @@ Both open from the view controller manager on a DeviceLocal or DeviceRemote, and
 - Values that the apps map to their own strings: modes, origins, preset ids, labels, reason codes and notes.
 
 Writes go one rule at a time (`AddBlockActionOverride`, which replaces a rule with the same id, and `RemoveBlockActionOverride`). A DeviceRemote that has not heard the device's list yet therefore adds to it instead of replacing it. Rules can be made while disconnected on every platform, which fixes R8 (Windows refused host rules without a session) and Apple's "Connect once to load" gate.
+
+**With no device at all (phase 1b).** `LocalState.OpenSplitRulesViewController()` and `LocalState.OpenAppSplitViewController()` open the same two screens over the space's stored rules (`split_rule_store.go`), for an app that makes its device only for a session: Windows' SdkHost and the Linux GUI, which showed "Connect once to load" before the first connect of a run. Their writes are per rule and one rule per app, as a device's, go straight to `.block_action_overrides`, and are dropped while the space is signed out. A device reads them when it is created (`Load`). Close them with their own `Close`. Use the device's screens while a device of the space runs in the same process, since that device keeps its own list. Android and Apple create their DeviceRemote at app start, connected or not, so they do not hit this and keep the device's screens.
 
 ### SplitRulesViewController: the split rules screen, its editor, its presets and the inspector
 
@@ -172,6 +178,7 @@ This replaces:
   - `Active`;
   - `Modes`, the row's choices.
 - Counts per mode.
+- A built-in default (`Origin default`) for an app that is not installed has no row once the platform has listed its apps (phase 1b): no platform filters the twelve Android defaults itself. The rule is kept, and its row comes back when the app is installed. A user's rule for an app since removed keeps its row (`Installed` false), so it can be cleared. Before `SetInstalledApps` every rule has its row.
 
 **Actions:** `SetCapabilities`, `SetInstalledApps` (the platform's list), and `SetAppMode(appId, mode)`, where Default removes the rule.
 
@@ -201,6 +208,7 @@ The platform opens `SplitTunnelEnforcement` where it enforces: Android's VpnServ
   - `Ipv6FollowsDecisions`.
 - `ChangedAppIds`: the apps whose decision changed since the last plan; `*` means the mode moved into or out of allowlist. The adapter resets their open connections.
 - `HostRulesChanged`.
+- `BypassHostRoutes` (phase 1b): the addresses and ranges the host rules bypass, canonical and sorted, without names and without what a block rule's address or range overlaps. A firewall floor that holds traffic with no tunnel (Windows' WFP Armed state, Linux's nft floor), where no packet reaches the sdk, lifts these for decision 2. A bypass by name cannot be lifted there; inside a capturing tunnel the sdk routes names and addresses alike (below).
 
 **The derivation is Android's** (`tunnelAppSplit`, `vpnPacketFlowMode`), now every platform's: in allowlist mode, the included apps and the pinned apps use the tunnel, and the platform's own apps are never in a set. The pure helpers `SplitTunnelAppOutside`, `SplitTunnelAppHeldByKillSwitch` and `SplitTunnelAppResolvesNatively` give every firewall and every test the same answers.
 
@@ -232,7 +240,7 @@ Windows' lookup, which answered the owner of every attributable flow, pins nothi
    - Recommended because a tunnel-side answer is exit-geo and can send a local connection to a far CDN node.
    - The cost: the bypassed names are visible to the local resolver. That is inherent in bypassing.
    - Apps: each adapter (Android already; macOS's proxy dials by hostname; Linux redirects to a daemon forwarder; Windows: the driver and dnscache limit, see risks).
-   - Hosts: the sdk, phase 1b.
+   - Hosts: the sdk, phase 1b (below, "Phase 1b: native DNS and the held bypass").
 2. **The kill switch on: excluded apps and hosts go out. The kill switch protects only traffic meant for the VPN.**
    - Recommended because otherwise a bypass silently stops working when the kill switch is on.
    - The cost: those apps and hosts leak by design. That is what bypass means.
@@ -286,10 +294,11 @@ Android's adoption is mostly deleting: the policy, partition, input validation, 
 ## 9. Phases
 
 1. **sdk core (this branch, merged once the sdk suite passes).** The model, precedence, validation, host checker, presets, migration, plan, enforcement, the two view controllers, the R2 device filter, decision 2's host translation, and the c abi and bindings regenerated. Deterministic tests are listed below. About 1 day.
-2. **sdk/connect packet path (phase 1b, SPLITUNIFY).** About 1–2 days, with connect tests.
-   - Names a bypass decides resolve over the device's local sockets on the tunnel's DNS path (decision 1 for hosts).
+2. **sdk/connect packet path (phase 1b, done, see "Phase 1b: native DNS and the held bypass").**
+   - Names a bypass decides resolve with the device's own resolver on the tunnel's DNS path (decision 1 for hosts).
    - While the kill switch holds traffic with no window (no multi client), bypass-host traffic routes locally and bypassed names resolve natively (decision 2 in the held state).
-   - The sdk cannot attribute lookups that reach the stand-in through a system resolver (mDNSResponder, dnscache). Native DNS for excluded *apps* while held stays each adapter's.
+   - The sdk cannot attribute lookups that reach the stand-in through a system resolver (mDNSResponder, dnscache). Native DNS for excluded *apps* while held stays each adapter's (the contract below).
+   - With it: Android's app precedence, one rule per app on every write, no rows for uninstalled defaults, the screens with no device, and `BypassHostRoutes`.
 3. **Adoption, in parallel, on `feat/split-unify-1221` in each app repo** (SPLIT-ANDROID, SPLIT-WIN, SPLIT-APPLE, SPLIT-LINUX). Each adopter:
    - calls the migration;
    - draws both view controllers;
@@ -326,6 +335,39 @@ Android's adoption is mostly deleting: the policy, partition, input validation, 
 - **Windows:** the VM build; the host harness for `BuildFilterSet` with excluded paths and allowlist mode; FlowOwner unit tests.
 - **macOS/iOS:** a type-check of the changed files; the Go root tests the Apple branch carries.
 - **Linux:** the mini unit run (`AppSplit`, `NativeDns`, `IncludeMode`), and `g++ -fsyntax-only` in the 22.04 container.
+
+## Phase 1b: native DNS and the held bypass (connect `split_bypass.go`, sdk wiring)
+
+**One `connect.SplitBypass` per device**, for the device's life, with the same overrides as the multi client (`connectBlockActionOverrides`). A hosted device has none, so nothing of this reaches its local route.
+
+**Native DNS (decision 1).** The upgrade mux answers a query whose name a host bypass decides with the device's own resolver, ahead of the tunnel's resolver, the blocker and the ipv6 answer, over UDP and TCP (`UpgradeMux.SetSplitBypass`). Its addresses go into the mux's reverse index before the answer goes out, so the multi client's local route matches the destination by the name, as before. The lookup is recorded with source `native` (the screens draw the `bypass_vpn` string).
+
+- **The device's own resolver** is the platform's, the one the device's calls to the operator's services use (connect `dialResolver`): the OS resolver on Android and Apple, whose lookups from the tunnel's own process leave outside the tunnel; on Windows and Linux the egress-bound in-process resolver, which asks the physical link's resolvers on sockets that leave outside the tunnel. Neither comes back into the tunnel.
+- **Addresses only.** A and AAAA ask it; other types for a bypassed name (HTTPS, SVCB, TXT) answer empty, since the tunnel's answer would carry the exit's address hints, and the client falls back to A and AAAA. A miss answers empty NOERROR; a failure answers SERVFAIL. Neither falls back to the tunnel.
+- **A block wins.** A name a block rule also matches is not resolved natively, as connect merges.
+- **The blocker.** A bypassed name skips the ad blocker, as phase 1 made the bypass's traffic skip it ("bypass means as if URnetwork were off"). This follows the owner's pending answer on that question.
+- **Answers** carry `NativeAnswerTtl` (60 s), at most `MaxNativeAnswerAddrs` (16) addresses so they fit UDP/53, and at most `MaxInflightNativeLookups` (32) lookups run at once; a query past that is dropped and retried (`connect.SplitBypassSettings`).
+
+**The held bypass (decision 2 in the held state).** While the kill switch holds traffic with no window (route local off, no remote client), the device's send path asks `SplitBypass.ClassifyHeld` for each packet:
+- a UDP/53 query for a bypassed name is answered natively, as a reply from the server it was sent to; every other query stays held, so a tunnelled name never resolves in the clear while held (the 10136 sweep);
+- a packet to a destination a host bypass decides, by address or by a name a native answer gave the address, leaves through the provider's local nat, the same nat the kill-switch-off local route uses;
+- everything else stays held, as before.
+
+DNS is claimed ahead of the destination, as the mux does, so a name answers the same way in both states. TCP/53 stays held while held (native answers fit UDP). An address keeps the name a native answer gave it for `LearnedNameTtl` (30 min). A flow opened in one state does not move to the next: connecting or disconnecting starts it again on the new path, as any route change does.
+
+**Which states and platforms this covers.** The held bypass works where the tunnel keeps capturing while the kill switch holds traffic: Apple's packet tunnel and Android's VpnService. Windows (WFP Armed) and Linux (nft floor) hold traffic with a firewall and no tunnel, so no packet reaches the sdk; their firewalls lift `BypassHostRoutes`, and a bypass by name stays held there (a known limit, in their reports).
+
+### The adapter contract for excluded apps' DNS
+
+The sdk answers natively only names a host rule bypasses. It cannot tell which app made a lookup that reaches the tunnel's DNS through the system resolver (mDNSResponder, dnscache, systemd-resolved), so it cannot answer an excluded app's lookups natively, and while held it holds them like any other. Each adapter makes the apps its plan sends outside the tunnel (`SplitTunnelAppResolvesNatively`) resolve natively, in every state, the kill switch's held state included:
+
+- **Android:** an excluded package is outside the VpnService, its DNS included, so it resolves on the underlying network. Nothing more to do. Lockdown ("Block connections without VPN") blocks excluded apps; the app says so.
+- **macOS:** the transparent proxy dials a flow's `remoteHostname` on the physical interface, so a flow by name resolves natively, connected or held (the proxy runs whenever the tunnel captures). A lookup the app makes itself through mDNSResponder reaches the tunnel's DNS: answered by the tunnel while connected, held while held, unless a host rule bypasses the name. Known limit.
+- **iOS:** no app rules.
+- **Windows:** the WFP permits an excluded app's own port-53 sockets in every state. Lookups through dnscache stay on the tunnel's resolver while connected, resolve natively in Include mode with no tunnel, and stay blocked in Exclude mode while held. Known limit.
+- **Linux:** the daemon redirects the excluded slice's :53 to its loopback forwarder, which asks the native resolvers, in every state.
+
+An adapter that cannot do this for a state reports it as a known limit, never silently.
 
 ## 10. Tests (sdk, phase 1)
 
@@ -364,6 +406,26 @@ Each test names the platform behaviour it pins, through the shared functions wit
 | `TestSplitTunnelKillSwitchLetsLegacyBypassHostOut` | decision 2 on a real connect multi client, legacy rule; hosted still never local |
 | `TestSplitTunnelKillSwitchLetsBypassHostOutAndBlockWins` | decision 2 with the canonical bypass; block wins |
 
+Phase 1b's tests (each fails before its change, checked on a copy with only that change taken out):
+
+| test | pins |
+|---|---|
+| connect `TestSplitBypassNameResolvesNativelyNeverThroughTheTunnel` | a bypassed name (A, AAAA, either family) answers natively, never starts a tunnel flight, skips the blocker, is named in the reverse index; HTTPS answers empty |
+| connect `TestSplitBypassTunnelledNameNeverResolvesNatively` | leak: a tunnelled, blocked or pinned name, or a look-alike, goes to the tunnel's resolver and never to the native one |
+| connect `TestSplitBypassTcpQueryResolvesNatively` | the TCP fallback |
+| connect `TestSplitBypassNativeMissAndFailureNeverFallBackToTheTunnel` | a miss is empty NOERROR, a failure SERVFAIL |
+| connect `TestSplitBypassNativeAnswerRoutesTheDestinationLocally` | composed mux + multi client: the natively answered address leaves the local nat by name, nothing to a provider |
+| connect `TestSplitBypassHeldLetsOnlyBypassOut` | held: only bypassed names answered and bypass destinations local; tunnelled names and destinations, and a block, held |
+| connect `TestSplitBypassWithoutLocalRouteBypassesNothing` | no local route (hosted): nothing bypasses |
+| `TestSplitTunnelKillSwitchHeldLetsOnlyBypassedHostsOut` | a real device held by the kill switch: the bypassed host resolves natively and reaches a local origin; a tunnelled name and destination stay held |
+| `TestSplitTunnelBypassedNameResolvesNativelyWhileConnected` | the device wires the bypass into its mux |
+| `TestSplitTunnelHostedDeviceHasNoHeldBypass` | the hosted-device sweep |
+| `TestSplitTunnelPlanListsBypassHostRoutesForFirewallFloors` | `BypassHostRoutes` |
+| `TestSplitTunnelAppPinFirstKeepsAndroidMembership` | Android's app precedence |
+| `TestSplitTunnelEveryWriteKeepsOneRulePerApp` | one rule per app on every write |
+| `TestSplitTunnelUninstalledDefaultsHaveNoRow` | no rows for uninstalled defaults |
+| `TestSplitTunnelScreensEditStoredRulesWithNoDevice` | both screens over the stored rules, applied by the next device; no writes after sign-out |
+
 ## API
 
 The adopters' reference, with the C abi names, is the job's `SDK-API.md`; it is kept in step with this list.
@@ -383,6 +445,8 @@ The adopters' reference, with the C abi names, is the job's `SDK-API.md`; it is 
   - `SplitTunnelAdapter.ApplySplitTunnelPlan(plan)`;
   - `device.OpenSplitTunnelEnforcement()` with `SetCapabilities`, `SetAdapter`, `GetPlan`.
 - **Migration:** `LocalState.MigrateSplitTunnelRules(capabilities, legacyBypassAppIds)`.
+- **No device yet (phase 1b):** `LocalState.OpenSplitRulesViewController()`, `LocalState.OpenAppSplitViewController()`.
+- **Plan (phase 1b):** `SplitTunnelPlan.BypassHostRoutes`.
 - **View controllers:**
   - `device.OpenSplitRulesViewController()`: `GetSnapshot`, `AddListener`, `SetCapabilities`, `ValidateHost`, `CheckHost`, `CreateHostRule`, `UpdateHostRule`, `RemoveRule`, `ApplyPreset`, `EditorChoicesFor`, `QuickActionsFor`, `RunQuickAction`, `RouteLocally`.
   - `device.OpenAppSplitViewController()`: `GetSnapshot`, `AddListener`, `SetCapabilities`, `SetInstalledApps`, `SetAppMode`.

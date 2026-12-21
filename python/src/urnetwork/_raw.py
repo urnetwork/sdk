@@ -2580,6 +2580,10 @@ def bind(lib):
     lib.urnet_local_state_logout.restype = c_bool
     lib.urnet_local_state_migrate_split_tunnel_rules.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_local_state_migrate_split_tunnel_rules.restype = c_bool
+    lib.urnet_local_state_open_app_split_view_controller.argtypes = [c_uint64]
+    lib.urnet_local_state_open_app_split_view_controller.restype = c_uint64
+    lib.urnet_local_state_open_split_rules_view_controller.argtypes = [c_uint64]
+    lib.urnet_local_state_open_split_rules_view_controller.restype = c_uint64
     lib.urnet_local_state_parse_by_jwt.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_local_state_parse_by_jwt.restype = c_void_p
     lib.urnet_local_state_read_connect_location.argtypes = [c_uint64, POINTER(c_void_p)]

@@ -531,6 +531,8 @@ func (self *DeviceLocal) changeBlockActionOverride(override *BlockActionOverride
 		if added != nil {
 			current = removeBlockActionOverrideRpc(current, added.OverrideId)
 			current = append(current, added)
+			// one rule per app, whoever writes (splitOneRulePerApp)
+			current = splitOneRulePerApp(current, added)
 		} else {
 			current = removeBlockActionOverrideRpc(current, id.toConnectId())
 		}

@@ -447,6 +447,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_DNS_LOOKUP_SOURCE_FAILOVER "failover"
 #define URNET_DNS_LOOKUP_SOURCE_FALLBACK "fallback"
 #define URNET_DNS_LOOKUP_SOURCE_LOCAL "local"
+#define URNET_DNS_LOOKUP_SOURCE_NATIVE "native"
 #define URNET_DNS_LOOKUP_SOURCE_RESOLVER "resolver"
 #define URNET_DNS_PICK_KIND_CUSTOM "custom"
 #define URNET_DNS_PICK_KIND_DEFAULT "default"
@@ -3125,6 +3126,8 @@ uint64_t urnet_local_state_load_device_local_key_material(uint64_t self, char** 
 char* urnet_local_state_load_provide_secret_keys(uint64_t self, char** out_error);
 bool urnet_local_state_logout(uint64_t self, char** out_error);
 bool urnet_local_state_migrate_split_tunnel_rules(uint64_t self, const char* capabilities_json, const char* legacy_bypass_app_ids_json, char** out_error);
+uint64_t urnet_local_state_open_app_split_view_controller(uint64_t self);
+uint64_t urnet_local_state_open_split_rules_view_controller(uint64_t self);
 char* urnet_local_state_parse_by_jwt(uint64_t self, char** out_error);
 uint64_t urnet_local_state_read_connect_location(uint64_t self, char** out_error);
 uint64_t urnet_local_state_read_default_location(uint64_t self, char** out_error);
@@ -9034,6 +9037,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   Ipv6FollowsDecisions: boolean
  *   ChangedAppIds: StringList | null
  *   HostRulesChanged: boolean
+ *   BypassHostRoutes: StringList | null
  */
 
 /* StayOnExit (json):
