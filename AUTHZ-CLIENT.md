@@ -193,11 +193,17 @@ It lists first the differences the SDK must decide: an administration route
 or class added, removed or changed, a removed route (the SDK may call it),
 and a class the SDK does not know.
 
-`test.sh` runs `check` against the server beside the SDK (`../server`, at its
-`HEAD`) right after the gofmt gate, and prints the report whether or not the
-server is in step. In RUN-ALL and the nightly that server is server main, so
-every SDK suite run says whether server main has moved past the pin. The
-suite never fails on the report, because the route tests read only the pin.
+Right after the gofmt gate, `test.sh` builds the tool and runs it against the
+server beside the SDK (`../server`):
+- `verify` fails the suite when the pin is not the route table of its own
+  commit: a pin edited by hand, or its commit line moved without `update`. The
+  content of a commit never changes, so a server merge cannot change this
+  verdict. When the server is missing or lacks the commit, `verify` cannot
+  tell (exit 2) and the suite goes on.
+- `check` (at the server's `HEAD`) prints the report whether or not the server
+  is in step. In RUN-ALL and the nightly that server is server main, so every
+  SDK suite run says whether server main has moved past the pin. The suite
+  never fails on the report, because the route tests read only the pin.
 
 ## The connect spec pin
 
@@ -243,10 +249,12 @@ failure exits 1. It lists the operations (`METHOD path`, marked when
 other parts of the spec that were added (`+`), removed (`-`) or changed (`~`)
 from the pin to connect.
 
-`test.sh` runs `check` against the connect beside the SDK (`../connect`, at
-its `HEAD`) right after the route report, and prints the report whether or not
-connect is in step. The suite never fails on it, because the js client and its
-checks read only the pin.
+Right after the route pin, `test.sh` does the same for this pin against the
+connect beside the SDK (`../connect`). `verify` fails the suite when the copy
+is not connect's spec at the pin's commit, byte for byte, and goes on when it
+cannot tell. `check` reports whether connect, at its `HEAD`, has moved past the
+pin; the suite never fails on it, because the js client and its checks read
+only the pin.
 
 ## What the apps must change
 

@@ -60,29 +60,56 @@ fi
     printf 'SDK gofmt gate: %d tracked Go files are gofmt-clean, %d generated skipped\n' $#checked_go_files $#generated_go_files
 ) || exit $?
 
-# The server route pin's drift report (AUTHZ-CLIENT.md, "The server route
-# pin"). The route tests compare the sdk with the server at the pinned commit
-# and never read the server beside the sdk, so this only reports whether that
-# server, at its HEAD, has moved past the pin; the suite goes on whatever it
-# finds. In RUN-ALL and the nightly the server beside the sdk is server main.
+# The pins (AUTHZ-CLIENT.md, "The server route pin" and "The connect spec
+# pin"). The route tests compare the sdk with the server at its pinned commit,
+# and the js client is generated from the pinned copy of connect's spec; neither
+# reads the checkout beside the sdk. For each pin, in the repository beside the
+# sdk:
+# - verify fails the suite when the pin is not what its tool writes at the
+#   pin's own commit: a pin edited by hand, or a commit moved without its pin.
+#   A commit's content never changes, so no merge beside the sdk changes this
+#   verdict. When that repository is missing or lacks the commit, verify cannot
+#   tell, and the suite goes on.
+# - check only reports whether that repository, at its HEAD, has moved past the
+#   pin; the suite goes on whatever it finds. In RUN-ALL and the nightly the
+#   server and connect beside the sdk are their main.
+# The tools are built, not run with go run, which turns every failure into
+# exit 1: here verify's 1 (the pin is broken) and 2 (cannot tell) differ.
 (
-    cd "$sdk_dir" || exit 0
-    if ! go run ./tools/serverroutepin -server "${sdk_dir:h}/server" check; then
-        echo "SDK server route pin: ${sdk_dir:h}/server is not in step with the pin, or could not be checked (above); the route tests read only the pin, so the suite goes on"
-    fi
-)
-
-# The connect spec pin's drift report (AUTHZ-CLIENT.md, "The connect spec
-# pin"). The js client is generated from, and checked against, the sdk's pinned
-# copy of connect's api/bringyour.yml and never the connect beside the sdk, so
-# this only reports whether that connect, at its HEAD, has moved past the pin;
-# the suite goes on whatever it finds.
-(
-    cd "$sdk_dir" || exit 0
-    if ! go run ./tools/connectspecpin -connect "${sdk_dir:h}/connect" check; then
-        echo "SDK connect spec pin: ${sdk_dir:h}/connect is not in step with the pin, or could not be checked (above); the js client reads only the pin, so the suite goes on"
-    fi
-)
+    cd "$sdk_dir" || exit $?
+    pin_tools=$(mktemp -d) || exit $?
+    broken=0
+    pin_report() {
+        local tool=$1 name=$2 repository_flag=$3 repository=$4 reader=$5
+        if [[ ! -d tools/$tool ]]; then
+            echo "SDK $name: there is no tools/$tool, so the pin was not checked"
+            return
+        fi
+        if ! go build -o "$pin_tools/$tool" "./tools/$tool"; then
+            echo "SDK $name: tools/$tool does not build, so the pin cannot be verified" >&2
+            broken=1
+            return
+        fi
+        "$pin_tools/$tool" "$repository_flag" "$repository" verify
+        case $? in
+            0) ;;
+            1)
+                echo "SDK $name: the pin is not what tools/$tool writes at its own commit (above); move it with the tool, not by hand" >&2
+                broken=1
+                ;;
+            *)
+                echo "SDK $name: $repository could not verify the pin (above), so the suite goes on"
+                ;;
+        esac
+        if ! "$pin_tools/$tool" "$repository_flag" "$repository" check; then
+            echo "SDK $name: $repository is not in step with the pin, or could not be checked (above); $reader only the pin, so the suite goes on"
+        fi
+    }
+    pin_report serverroutepin "server route pin" -server "${sdk_dir:h}/server" "the route tests read"
+    pin_report connectspecpin "connect spec pin" -connect "${sdk_dir:h}/connect" "the js client and its checks read"
+    rm -rf "$pin_tools"
+    exit $broken
+) || exit $?
 
 # root sdk module
 # Run the public-surface smoke on its own so a load/constructor regression is
