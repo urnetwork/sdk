@@ -520,14 +520,37 @@ func scratchDeviceRpcTunnel(t *testing.T) (*DeviceLocal, *scratchDeviceRpcApp) {
 	return device, app
 }
 
-// The tunnel's rpc allocations while run runs, per count, with the sites.
-func scratchDeviceRpcMeasure(count int, run func()) (float64, float64, []*scratchDeviceAllocSite) {
+// The tunnel's rpc allocations while run runs, per count, with the sites, and
+// the bytes of the pool arrays left out of them.
+//
+// A collection empties every sync.Pool, and a pool's next use makes its
+// per-processor array again (sync.(*Pool).pinSlow), such as the tls record
+// buffers' and gob encoder buffers' pools on the rpc's path. That is the
+// collection's cost, not a call's, and how many collections fall in the
+// window follows the host's speed, not the calls: the tunnel's test process
+// runs over the 32 MiB it sets as its limit (28 to 40 MiB live), so it
+// collects back to back, 3 to 11 times in a window of 200 status calls that
+// passed on a loaded host. Counted, the arrays were 712 to 1,800 bytes of a
+// window that passed and 3,160 to 3,816 of one that failed, GetTunnelStarted
+// at 169 to 173 bytes a call against its ceiling of 166. Without them it
+// cost 149 to 154, what its ceiling was measured at (151), so the arrays are
+// left out and the ceilings stay as they were. A pool's other allocations
+// stay counted: its New, and the buffers a call takes again after a
+// collection. What this does not see is the array of a pool made new for
+// every call.
+func scratchDeviceRpcMeasure(count int, run func()) (byteCount float64, objectCount float64, sites []*scratchDeviceAllocSite, poolArrayByteCount int64) {
 	before := scratchDeviceReadAllocProfile()
 	run()
 	after := scratchDeviceReadAllocProfile()
-	sites := scratchDeviceSitesThrough(scratchDeviceWithoutHelpers(after.since(before)), scratchDeviceRpcServerFunctions...)
+	for _, site := range scratchDeviceSitesThrough(scratchDeviceWithoutHelpers(after.since(before)), scratchDeviceRpcServerFunctions...) {
+		if scratchDeviceStackHas(site.functions, "sync.(*Pool).pinSlow") {
+			poolArrayByteCount += site.allocBytes
+		} else {
+			sites = append(sites, site)
+		}
+	}
 	allocBytes, allocObjects, _ := scratchDeviceSitesSum(sites)
-	return float64(allocBytes) / float64(count), float64(allocObjects) / float64(count), sites
+	return float64(allocBytes) / float64(count), float64(allocObjects) / float64(count), sites, poolArrayByteCount
 }
 
 // The status calls and the sync, each made 200 times after 20 to warm the
@@ -558,13 +581,13 @@ func TestMemoryBoundScratchDeviceRpcStatusCallsIos(t *testing.T) {
 		method := c.name
 		app.do(fmt.Sprintf("calls %s %d", method, warmCount), "^called 0 errors$")
 		goroutinesBefore := scratchDeviceRpcGoroutines()
-		byteCount, objectCount, sites := scratchDeviceRpcMeasure(count, func() {
+		byteCount, objectCount, sites, poolArrayByteCount := scratchDeviceRpcMeasure(count, func() {
 			app.do(fmt.Sprintf("calls %s %d", method, count), "^called 0 errors$")
 		})
 		goroutinesAfter := scratchDeviceRpcGoroutines()
 		allSites = append(allSites, sites...)
-		t.Logf("%s: %s and %.1f objects a call; goroutines %d before, %d after; top call sites:\n%s",
-			method, scratchDeviceKib(byteCount), objectCount, goroutinesBefore, goroutinesAfter,
+		t.Logf("%s: %.1f bytes and %.1f objects a call (%d bytes of pool arrays left out); goroutines %d before, %d after; top call sites:\n%s",
+			method, byteCount, objectCount, poolArrayByteCount, goroutinesBefore, goroutinesAfter,
 			scratchDeviceTopCallSites(sites, 8))
 		judgeScratchDeviceCeiling(t, "a call of "+method+" in the tunnel", byteCount, c.measuredByteCount)
 		if goroutinesBefore < goroutinesAfter {
@@ -589,7 +612,7 @@ func TestMemoryBoundScratchDeviceRpcStatusBurstIos(t *testing.T) {
 	const rounds = 16
 	app.do(fmt.Sprintf("burst GetWindowStatus %d", burstCount), "^bursted 0 errors$")
 	goroutinesBefore := scratchDeviceRpcGoroutines()
-	byteCount, objectCount, sites := scratchDeviceRpcMeasure(burstCount*rounds, func() {
+	byteCount, objectCount, sites, _ := scratchDeviceRpcMeasure(burstCount*rounds, func() {
 		for range rounds {
 			app.do(fmt.Sprintf("burst GetWindowStatus %d", burstCount), "^bursted 0 errors$")
 		}
@@ -627,7 +650,7 @@ func TestMemoryBoundScratchDeviceRpcNotificationsIos(t *testing.T) {
 		notify()
 	}
 	const count = 200
-	byteCount, objectCount, sites := scratchDeviceRpcMeasure(count, func() {
+	byteCount, objectCount, sites, _ := scratchDeviceRpcMeasure(count, func() {
 		for range count {
 			notify()
 		}
