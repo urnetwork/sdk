@@ -299,6 +299,10 @@ added (`+`) and removed (`-`) from the pin to localizations, or the new order
 when only the order changed. The order matters: a base language the store
 ships only with a region takes the order of its first such locale.
 
+`test.sh` runs `verify` and `check` against the localizations beside the SDK
+(`../localizations`) right after the connect spec pin. `verify` fails the
+suite on exit 1 and goes on when it cannot tell; `check` only reports.
+
 ## What the apps must change
 
 **Nothing is required.** None of the App admin call sites in AUTHZ1 §7 builds

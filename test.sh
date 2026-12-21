@@ -60,9 +60,10 @@ fi
     printf 'SDK gofmt gate: %d tracked Go files are gofmt-clean, %d generated skipped\n' $#checked_go_files $#generated_go_files
 ) || exit $?
 
-# The pins (AUTHZ-CLIENT.md, "The server route pin" and "The connect spec
-# pin"). The route tests compare the sdk with the server at its pinned commit,
-# and the js client is generated from the pinned copy of connect's spec; neither
+# The pins (AUTHZ-CLIENT.md, "The server route pin", "The connect spec pin" and
+# "The localizations LOCALES pin"). The route tests compare the sdk with the
+# server at its pinned commit, the js client is generated from the pinned copy
+# of connect's spec, and the region order table from the pinned LOCALES; none
 # reads the checkout beside the sdk. For each pin, in the repository beside the
 # sdk:
 # - verify fails the suite when the pin is not what its tool writes at the
@@ -72,7 +73,7 @@ fi
 #   tell, and the suite goes on.
 # - check only reports whether that repository, at its HEAD, has moved past the
 #   pin; the suite goes on whatever it finds. In RUN-ALL and the nightly the
-#   server and connect beside the sdk are their main.
+#   server, connect and localizations beside the sdk are their main.
 # The tools are built, not run with go run, which turns every failure into
 # exit 1: here verify's 1 (the pin is broken) and 2 (cannot tell) differ.
 (
@@ -107,6 +108,7 @@ fi
     }
     pin_report serverroutepin "server route pin" -server "${sdk_dir:h}/server" "the route tests read"
     pin_report connectspecpin "connect spec pin" -connect "${sdk_dir:h}/connect" "the js client and its checks read"
+    pin_report localespin "localizations LOCALES pin" -localizations "${sdk_dir:h}/localizations" "the region order table and its test read"
     rm -rf "$pin_tools"
     exit $broken
 ) || exit $?
