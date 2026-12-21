@@ -157,6 +157,9 @@ their verdict. The pin moves only in an SDK commit (owner decision,
   - every route there is an admin route of the pinned server, or a planned
     one (`sdkApiUrlsPlannedOnServer`);
   - a class the SDK does not know fails.
+- `TestSdkApiUrlsMatchServerRoutes` requires every URL the SDK calls (every
+  `fmt.Sprintf("%s/...", apiUrl)` in its sources) to be a route of the pinned
+  server, of any method, or a planned one.
 
 To move the pin, run these from the SDK repo. The server repository must be
 at `../server` and hold the commit: the tool reads it with `git show`, never
@@ -166,7 +169,7 @@ server repository.
 ```sh
 go run ./tools/serverroutepin check origin/main   # what changed since the pin
 go run ./tools/serverroutepin update <server commit on main>
-go test -run '^TestApiAdminRoutesMatchTheServer$' .
+go test -run '^(TestApiAdminRoutesMatchTheServer|TestSdkApiUrlsMatchServerRoutes)$' .
 ```
 
 Decide the credential of each administration route the check lists, in
