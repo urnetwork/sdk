@@ -54,7 +54,7 @@ const (
 // apiAdminRouteAccess is the App admin and Network only classes of server
 // api/route_authz.go, keyed the same way ("METHOD pattern"). Every other route
 // takes any credential. TestApiAdminRoutesMatchTheServer compares the two
-// tables when the server checkout is beside the sdk.
+// tables at the pinned server commit (testdata/server-route-pin.txt).
 var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"GET /lag/drift-test":                     apiRouteAccessNetwork,
 	"POST /lag/drift-test":                    apiRouteAccessNetwork,
