@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-//go:generate sh -c "go run ./tools/ingresscodes | go -C tools/regionorder run . -store ../../../localizations/gen/store.mjs -out ../../connection_region_order_table.go"
+//go:generate sh -c "go run ./tools/ingresscodes | go -C tools/regionorder run . -locales ../../testdata/localizations-locales-pin.txt -out ../../connection_region_order_table.go"
 
 // ConnectionRegionOrder returns the connection region picker's codes in the
 // order every app shows them: Other / Undisclosed ("") first, then the regions

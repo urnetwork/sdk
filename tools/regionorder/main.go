@@ -9,10 +9,13 @@
 // The sdk's go:generate (connection_region_order.go) runs it:
 //
 //	go run ./tools/ingresscodes | go -C tools/regionorder run . \
-//		-store ../../../localizations/gen/store.mjs -out ../../connection_region_order_table.go
+//		-locales ../../testdata/localizations-locales-pin.txt -out ../../connection_region_order_table.go
 //
-// Run it again when a region or a shipped language changes: the sdk's tests
-// fail until the table covers both.
+// The shipped languages are the sdk's pin of the localizations store's
+// LOCALES (tools/localespin; AUTHZ-CLIENT.md, "The localizations LOCALES
+// pin"), never a localizations checkout, so the table is the same wherever it
+// is generated. Run it again when a region changes or the pin moves: the sdk's
+// tests fail until the table covers both.
 package main
 
 import (
@@ -23,7 +26,6 @@ import (
 	"go/format"
 	"io"
 	"os"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -33,20 +35,20 @@ import (
 )
 
 func main() {
-	store := flag.String("store", "", "the localizations store's gen/store.mjs, whose LOCALES are the shipped languages")
+	localesPath := flag.String("locales", "", "the sdk's pin of the localizations store's LOCALES, the shipped languages (testdata/localizations-locales-pin.txt)")
 	codesPath := flag.String("codes", "-", "the regions, one code a line (tools/ingresscodes); - reads stdin")
 	out := flag.String("out", "", "the table to write")
 	flag.Parse()
-	if *store == "" || *out == "" {
+	if *localesPath == "" || *out == "" {
 		flag.Usage()
 		os.Exit(2)
 	}
 
-	source, err := os.ReadFile(*store)
+	source, err := os.ReadFile(*localesPath)
 	if err != nil {
 		fail(err)
 	}
-	locales, err := storeLocales(string(source))
+	locales, err := pinnedLocales(string(source))
 	if err != nil {
 		fail(err)
 	}
@@ -86,22 +88,22 @@ func fail(err error) {
 	os.Exit(1)
 }
 
-var localesPattern = regexp.MustCompile(`(?s)export const LOCALES = \[(.*?)\];`)
-var quotedPattern = regexp.MustCompile(`"([^"]+)"`)
-
-// storeLocales reads the store's LOCALES (gen/store.mjs), its shipped
-// languages as BCP 47 tags ("zh" is Simplified Chinese).
-func storeLocales(source string) ([]string, error) {
-	match := localesPattern.FindStringSubmatch(source)
-	if match == nil {
-		return nil, fmt.Errorf("the store names no LOCALES")
-	}
+// The pin's shipped languages, in the store's order, as BCP 47 tags ("zh" is
+// Simplified Chinese): every line but its comments and its localizations
+// commit (tools/localespin writes it).
+func pinnedLocales(source string) ([]string, error) {
 	var locales []string
-	for _, quoted := range quotedPattern.FindAllStringSubmatch(match[1], -1) {
-		locales = append(locales, quoted[1])
+	for _, line := range strings.Split(strings.TrimSuffix(source, "\n"), "\n") {
+		if strings.HasPrefix(line, "#") || strings.HasPrefix(line, "localizations ") {
+			continue
+		}
+		if line == "" || strings.ContainsAny(line, " \t\"") {
+			return nil, fmt.Errorf("the pin has a line that is not a language: %q", line)
+		}
+		locales = append(locales, line)
 	}
 	if len(locales) == 0 {
-		return nil, fmt.Errorf("the store's LOCALES are empty")
+		return nil, fmt.Errorf("the pin ships no language")
 	}
 	return locales, nil
 }

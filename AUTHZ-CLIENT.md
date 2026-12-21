@@ -193,11 +193,115 @@ It lists first the differences the SDK must decide: an administration route
 or class added, removed or changed, a removed route (the SDK may call it),
 and a class the SDK does not know.
 
-`test.sh` runs `check` against the server beside the SDK (`../server`, at its
-`HEAD`) right after the gofmt gate, and prints the report whether or not the
-server is in step. In RUN-ALL and the nightly that server is server main, so
-every SDK suite run says whether server main has moved past the pin. The
-suite never fails on the report, because the route tests read only the pin.
+Right after the gofmt gate, `test.sh` builds the tool and runs it against the
+server beside the SDK (`../server`):
+- `verify` fails the suite when the pin is not the route table of its own
+  commit: a pin edited by hand, or its commit line moved without `update`. The
+  content of a commit never changes, so a server merge cannot change this
+  verdict. When the server is missing or lacks the commit, `verify` cannot
+  tell (exit 2) and the suite goes on.
+- `check` (at the server's `HEAD`) prints the report whether or not the server
+  is in step. In RUN-ALL and the nightly that server is server main, so every
+  SDK suite run says whether server main has moved past the pin. The suite
+  never fails on the report, because the route tests read only the pin.
+
+## The connect spec pin
+
+The SDK's js API client (`js/src/generated/openapi.ts` and `client.ts`) is
+generated from one pinned copy of connect's `api/bringyour.yml`, never from a
+connect checkout beside it. A connect merge alone does not change the client
+or the verdict of the checks on it. The pin moves only in an SDK commit (owner
+decision, 2026-12-21).
+
+- `js/connect-spec-pin/bringyour.yml` is the pin: connect's spec at one
+  connect commit, byte for byte. `js/connect-spec-pin/pin.txt` holds that
+  commit. `tools/connectspecpin` writes both; do not edit either by hand.
+- `make generate_openapi` and `make check_openapi` in `js/` (and so
+  `check_generated` in `test.sh`) read the copy, as do the js tests
+  `openapi_drift`, `openapi_public_api` and `generated_freshness`. Each file
+  `gen_openapi.go` writes records the sha256 of the spec it was generated
+  from, so a pin moved or edited without generating again fails
+  `check_openapi`.
+- The Go wire tests `TestOpenVpnWireMatchesTheConnectSpec` and
+  `TestResidentialLockWireMatchesTheConnectSpec` read the copy too. A field or
+  value connect's spec gains without the SDK fails them when the pin moves,
+  not when connect merges.
+
+To move the pin, run these from the SDK repo. The connect repository must be
+at `../connect` and hold the commit: the tool reads it with `git show`, never
+from its working tree, and never fetches. `-connect <dir>` names another
+connect repository.
+
+```sh
+go run ./tools/connectspecpin check origin/main   # what changed since the pin
+go run ./tools/connectspecpin update <connect commit on main>
+make -C js generate_openapi check_openapi
+```
+
+Commit the pin and the generated client together. To review a pin change, run
+`go run ./tools/connectspecpin verify`: it reads the spec again at the pin's
+own commit and exits 1 if the copy differs by a byte.
+
+`check` reports drift, with the exit codes of `tools/serverroutepin check`:
+- 0 when connect's spec at the ref (`HEAD` by default) is the pinned copy;
+- 1 when it differs;
+- 2 when it cannot tell, for example when the repository lacks the commit.
+
+As with the route tool, these are the built tool's codes; through `go run` any
+failure exits 1. It lists the operations (`METHOD path`, marked when
+`x-internal` leaves them out of the client), the component schemas and the
+other parts of the spec that were added (`+`), removed (`-`) or changed (`~`)
+from the pin to connect.
+
+Right after the route pin, `test.sh` does the same for this pin against the
+connect beside the SDK (`../connect`). `verify` fails the suite when the copy
+is not connect's spec at the pin's commit, byte for byte, and goes on when it
+cannot tell. `check` reports whether connect, at its `HEAD`, has moved past the
+pin; the suite never fails on it, because the js client and its checks read
+only the pin.
+
+## The localizations LOCALES pin
+
+This pin is not about credentials. It sits here with the SDK's other pins
+because it works the same way. The connection region order table
+(`connection_region_order_table.go`) holds an order for every language the
+apps ship: the LOCALES of the localizations store (`gen/store.mjs`). The SDK
+reads those languages from one pinned list, never from a localizations
+checkout beside it. A localizations merge alone does not change the table or
+the verdict of its test. The pin moves only in an SDK commit (owner decision,
+2026-12-21).
+
+- `testdata/localizations-locales-pin.txt` is the pin. It holds the
+  localizations commit, then the store's LOCALES at that commit, in its order,
+  one a line. `tools/localespin` writes it; do not edit it by hand.
+- `tools/regionorder` generates the table from the pin (`-locales`, through
+  the `go:generate` in `connection_region_order.go`).
+- `TestConnectionRegionOrderTableCoversEveryShippedLanguage` requires the
+  table to order every language of the pin.
+
+To move the pin, run these from the SDK repo. The localizations repository
+must be at `../localizations` and hold the commit: the tool reads it with
+`git show`, never from its working tree, and never fetches.
+`-localizations <dir>` names another localizations repository.
+
+```sh
+go run ./tools/localespin check origin/main   # what changed since the pin
+go run ./tools/localespin update <localizations commit on main>
+go generate ./...
+go test -run '^TestConnectionRegionOrder' .
+```
+
+Commit the pin and the generated table together. `go run ./tools/localespin
+verify` exits 1 if the pin is not the LOCALES of its own commit.
+
+`check` exits 0, 1 or 2 like the other pins' tools. It lists the languages
+added (`+`) and removed (`-`) from the pin to localizations, or the new order
+when only the order changed. The order matters: a base language the store
+ships only with a region takes the order of its first such locale.
+
+`test.sh` runs `verify` and `check` against the localizations beside the SDK
+(`../localizations`) right after the connect spec pin. `verify` fails the
+suite on exit 1 and goes on when it cannot tell; `check` only reports.
 
 ## What the apps must change
 

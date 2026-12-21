@@ -3,7 +3,7 @@
 # tab, and its credential class. The sdk's route tests read this pin, not a
 # server checkout. Written by go run ./tools/serverroutepin update <server
 # commit>; do not edit it by hand (AUTHZ-CLIENT.md, "The server route pin").
-server 6df1cb0ea0614437e38cc866e83115de61be22e9
+server 6acf3c374b804f395d65837ba0fb11534406c4e1
 GET /\.well-known/jwks\.json	Public
 GET /\.well-known/oauth-authorization-server	Public
 GET /\.well-known/openid-configuration	Public
@@ -34,16 +34,8 @@ GET /auth/x/callback	Public
 GET /auth/x/start	Public
 GET /blocker/update	Public
 GET /clock	Public
-GET /competition/healthz	Public
-GET /competition/info	Public
-GET /competition/leaderboard	Public
-GET /competition/readyz	Public
-GET /competition/round/([^/]+)/providers.yml	Public
-GET /competition/score/([^/]+)	Public
-GET /competition/v2/events	Public
 GET /competition/v2/rounds/([^/]+)/decisions	Public
 GET /competition/v2/rounds/([^/]+)/result	Public
-GET /competition/v2/score/([^/]+)	Public
 GET /connect	Public
 GET /device/adopt-code/([^/]+)/qr.png	Public
 GET /device/associations	Network
@@ -176,21 +168,6 @@ POST /auth/wallet-challenge	Public
 POST /auth/wallet-nonce	Public
 POST /client/crash-reports	Client
 POST /client/events	Client
-POST /competition/close-staging-round	Public
-POST /competition/generate-round	Public
-POST /competition/generate-staging-round	Public
-POST /competition/score	Public
-POST /competition/v2/holds	Public
-POST /competition/v2/official-review-imports	Public
-POST /competition/v2/receipts	Public
-POST /competition/v2/review-handoff-imports	Public
-POST /competition/v2/rounds/([^/]+)/incidents	Public
-POST /competition/v2/rounds/([^/]+)/reviews	Public
-POST /competition/v2/rounds/([^/]+)/seal	Public
-POST /competition/v2/score	Public
-POST /competition/v2/score/preflight	Public
-POST /competition/v2/source-handoffs	Public
-POST /competition/v2/source/([^/]+)/readiness	Public
 POST /connect	Public
 POST /connect/control	Client
 POST /device/add	Network

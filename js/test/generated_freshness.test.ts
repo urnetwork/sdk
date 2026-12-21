@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const jsDir = fileURLToPath(new URL("..", import.meta.url));
-const spec = fileURLToPath(new URL("../../../connect/api/bringyour.yml", import.meta.url));
+// the sdk's pinned copy of connect's spec (AUTHZ-CLIENT.md, "The connect spec pin")
+const spec = fileURLToPath(new URL("../connect-spec-pin/bringyour.yml", import.meta.url));
 const outputs = ["types.ts", "openapi.ts", "client.ts"];
 const generated = join(jsDir, "src/generated");
 const sourceAvailable = existsSync(spec) && existsSync(join(jsDir, "gen_types.go"));

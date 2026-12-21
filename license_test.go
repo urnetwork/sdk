@@ -3,7 +3,6 @@ package sdk
 import (
 	"os"
 	"os/exec"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -134,34 +133,18 @@ func TestGetLicensesFiltersByApp(t *testing.T) {
 	}
 }
 
-// license.yml must match the SDK's Go modules and licenses/extra.yml. The
-// app repos' entries are checked only when that sibling is checked out, and
-// each app's build runs its own check.
+// license.yml must match the SDK's own Go modules and licenses/extra.yml
+// (-check sdk). The apps' entries are not checked here: each app's build runs
+// -check for its own target (go -C ../sdk run ./licenses -check <app>), and
+// so does the nightly's license list gate. The sdk suite reads no app checkout
+// beside the sdk, so an app's dependency change alone does not change its
+// verdict (owner 2026-12-21).
 func TestLicenseYmlUpToDate(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs go list for every SDK build target")
 	}
-	check := func(target string) {
-		cmd := exec.Command("go", "run", "./licenses", "-check", target)
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Errorf("-check %s: %v\n%s", target, err, out)
-		}
+	out, err := exec.Command("go", "run", "./licenses", "-check", "sdk").CombinedOutput()
+	if err != nil {
+		t.Errorf("-check sdk: %v\n%s", err, out)
 	}
-	check("sdk")
-
-	siblings := map[string]string{
-		"apple":     "apple",
-		"web":       filepath.Join("mmm", "ur.io"),
-		"extension": "extension",
-	}
-	for target, repo := range siblings {
-		if _, err := os.Stat(filepath.Join("..", repo)); err != nil {
-			t.Logf("%s is not checked out; not checking its entries", repo)
-			continue
-		}
-		check(target)
-	}
-	// android resolves with gradle, which needs the android toolchain; its
-	// build runs the check
 }
