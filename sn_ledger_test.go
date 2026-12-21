@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // The v2 balances the apps show (VERSION2-FINAL.md §11, CL-2): the accounts

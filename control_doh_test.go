@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 // The bootstrap DoH servers of a space (control_doh.go): the values, the url
 // check and its error ids, the in-place save, the share, and a space whose api
 // is reachable only once a working server is named.

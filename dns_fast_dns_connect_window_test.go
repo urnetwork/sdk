@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // Fast DNS on connect answers DNS over the local network only while the

@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // A hosted (cloud) device never dials a server a user names. Besides the VLESS

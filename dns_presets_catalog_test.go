@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // The built-in dns preset catalog (connect ADBLOCK3RD A3, A4, D4, O9, O15 and

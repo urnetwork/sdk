@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // The dns selection in the saved record (connect ADBLOCK3RD E2, E3, E4, E5,

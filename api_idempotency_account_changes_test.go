@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 // The idempotency keys of the sign-up and of three account changes, seen from
 // the server's side of the wire: an email change's confirmation, the payout
 // wallet's disconnect and a preferences change (the server's routes that no

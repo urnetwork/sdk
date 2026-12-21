@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 // The hotspot proxy's devices through the device api (hotspot_proxy_devices.go,
 // PROXY-DEVICES.md): a device reaches the devices of the proxy its process
 // attached, a remote reaches them across the device rpc with the notify

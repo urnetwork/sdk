@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // The dns selection, status and blocked count across the device rpc (connect

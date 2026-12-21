@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // The device's two traffic windows (BlockActionWindowMaxCount entries over

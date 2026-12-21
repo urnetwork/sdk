@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 // A read answer that a newer change overtook is not recorded
 // (deviceRemoteReadRpc, device_remote_rpc_unlocked.go).
 //
