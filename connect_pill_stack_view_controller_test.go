@@ -436,9 +436,13 @@ func TestConnectPillStackViewControllerToggleShowsTheToast(t *testing.T) {
 	if timers.count() != 1 || timers.timers[0].timeout != 3*time.Second {
 		t.Fatalf("%d toast timers, want one of 3 s", timers.count())
 	}
-	// the controller does not write the profile: the app applies the choice
+	// the controller does not write the profile: the app applies the choice.
+	// The pill shows it from the tap
 	if profile := device.GetPerformanceProfile(); profile.WindowType != WindowTypeAuto {
 		t.Fatalf("the tap wrote window type %q", profile.WindowType)
+	}
+	if mode := testingConnectPill(vc.GetSnapshot().Pills, ConnectPillKindMode); mode.LabelKey != "connect_pill_speed" {
+		t.Fatalf("after the tap: mode pill %+v", *mode)
 	}
 	device.SetPerformanceProfile(testingProfileWithWindowType(windowType, true))
 	if mode := testingConnectPill(vc.GetSnapshot().Pills, ConnectPillKindMode); mode.LabelKey != "connect_pill_speed" {
@@ -556,4 +560,31 @@ func TestCloseConcreteConnectPillStackViewControllerReleasesOwnership(t *testing
 	device.CloseConnectViewController(connectViewController)
 
 	requireNoOwnedViewControllers(t, device)
+}
+
+// A second tap before the device reports the app's write switches back, as the
+// pill already shows the first tap's mode; the device's next report of its
+// profile is what the pill shows after.
+func TestConnectPillStackViewControllerSecondTapBeforeTheDeviceReportsSwitchesBack(t *testing.T) {
+	device, _, vc, _, _ := newTestingConnectPillStack(t)
+	vc.SetAccountPro(true)
+
+	if windowType := vc.ToggleMode(); windowType != WindowTypeSpeed {
+		t.Fatalf("first tap: %q, want speed", windowType)
+	}
+	if windowType := vc.ToggleMode(); windowType != WindowTypeAuto {
+		t.Fatalf("second tap before the device reported: %q, want auto", windowType)
+	}
+	if snapshot := vc.GetSnapshot(); snapshot.ToastKey != "connect_pill_toast_auto" || snapshot.ToastId != 2 {
+		t.Fatalf("after the second tap: toast %q id %d", snapshot.ToastKey, snapshot.ToastId)
+	}
+	if mode := testingConnectPill(vc.GetSnapshot().Pills, ConnectPillKindMode); mode.LabelKey != "connect_pill_quality" {
+		t.Fatalf("after the second tap: mode pill %+v", *mode)
+	}
+
+	// the device's report wins over what the taps showed
+	device.SetPerformanceProfile(testingProfileWithWindowType(WindowTypeSpeed, true))
+	if mode := testingConnectPill(vc.GetSnapshot().Pills, ConnectPillKindMode); mode.LabelKey != "connect_pill_speed" {
+		t.Fatalf("the device reported Speed: mode pill %+v", *mode)
+	}
 }

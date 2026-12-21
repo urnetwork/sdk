@@ -44,8 +44,10 @@ package sdk
 // connection status and its two notices); the app tells it the plan
 // (SetAccountPro) and its platform (SetPlatform). The mode switch does not
 // write the profile: the app applies the window type ToggleMode returns
-// through its connect drawer, which stays the profile's one writer, and the
-// pill follows the device's profile when it changes. Listeners hear each
+// through its connect drawer, which stays the profile's one writer. The pill
+// shows the new mode from the tap, and follows each report of the device's
+// profile after it (a remote device reports a write once the device process
+// applied it). Listeners hear each
 // change of the snapshot on the goroutine that made it, never with the
 // controller's lock held. Safe for concurrent use.
 
@@ -512,8 +514,9 @@ func (self *ConnectPillStackViewController) SetPlatform(platform string) {
 // returns that window type (WindowTypeSpeed from Auto, WindowTypeAuto from
 // Speed), which the app applies through its connect drawer, as a choice there
 // would be (the profile's one writer). "" while the mode pill does not show:
-// nothing switches and no toast shows. The pill shows the new mode once the
-// device's profile has it.
+// nothing switches and no toast shows. The pill shows the new mode at once, so
+// a second tap before the device reports the app's write switches back; the
+// device's next report of its profile replaces it.
 func (self *ConnectPillStackViewController) ToggleMode() string {
 	var windowType string
 	var stopToast func() bool
@@ -529,6 +532,7 @@ func (self *ConnectPillStackViewController) ToggleMode() string {
 			return
 		}
 		windowType = ConnectPillNextWindowType(self.inputs.windowType)
+		self.inputs.windowType = windowType
 		self.toastId += 1
 		self.toastKey = ConnectPillToastKeyFor(windowType)
 		stopToast = self.stopToast
