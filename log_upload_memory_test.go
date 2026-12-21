@@ -1,13 +1,18 @@
 package sdk
 
-// The deflate writer of a log upload's zip (log_upload_memory.go): one for the
-// upload, its own and gone with it.
+// The memory of a log upload's zip (log_upload_memory.go): one deflate writer
+// for the upload, its own and gone with it; and on a device with a ledger the
+// zip's memory held in the device's connect ledger while it zips, waited for
+// while the ledger has no room, and given back once the zip is written or
+// has failed.
 
 import (
 	"bytes"
 	"compress/flate"
+	"context"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -138,4 +143,243 @@ func TestUploadLogsZipMakesOneDeflateWriterAndKeepsNoneAfter(t *testing.T) {
 				upload, keptByteCount)
 		}
 	}
+}
+
+// The folder of a file the upload leaves out while it plans its zip, before
+// it makes the zip's writer: not a folder name.
+const testingUploadLogsLeftOutSource = "Left Out"
+
+// A device at the iOS 32-MiB target with its 1-MiB connect ledger (its carriers
+// dial a closed port, each holding a dial's room while it fails), whose upload
+// logs call planned while its zip plans and before it makes the zip's writer,
+// with a log root holding an app's log file, and whose api reports each post
+// to the returned channel.
+func newTestingUploadLogsLedgerDevice(t *testing.T, planned func()) (*DeviceLocal, *connect.TransferMemoryBudget, chan struct{}) {
+	t.Helper()
+	restoreTestingLogDir(t)
+	root := t.TempDir()
+	writeTestingUploadLogFile(t, filepath.Join(root, "app"), "urnetwork.host.user.log.INFO.20260901-000000.808",
+		strings.Repeat("app line while the tunnel is up\n", 256), time.Now().Add(-time.Hour))
+	if err := SetLogDirForProcess(root, "extension"); err != nil {
+		t.Fatalf("SetLogDirForProcess: %v", err)
+	}
+
+	settings := dialLedgerTestSettings(dialLedgerTestMib, false)
+	settings.DisableLogging = false
+	settings.ClientSettings.Log = newTestingUploadLogsMemoryLogger(
+		fmt.Sprintf("[log]upload leaves out a file of folder %q", testingUploadLogsLeftOutSource),
+		func(string) { planned() },
+	)
+	device := newSettingsOwnershipDevice(t, testingAuthClientShapeSpace(t), settings, true)
+	ledger := device.transferMemory.dialBudget()
+	if ledger == nil || ledger.TotalByteCount() != dialLedgerTestMib {
+		t.Fatalf("the device has no connect ledger of %d", dialLedgerTestMib)
+	}
+	postedChannel := make(chan struct{}, 4)
+	device.GetApi().setHttpPostStreamRaw(func(ctx context.Context, requestUrl string, body io.Reader, byJwt string) ([]byte, error) {
+		if _, err := io.Copy(io.Discard, body); err != nil {
+			return nil, err
+		}
+		postedChannel <- struct{}{}
+		return []byte("{}"), nil
+	})
+	return device, ledger, postedChannel
+}
+
+// The files of another process an upload carries: one the plan leaves out
+// (testingUploadLogsLeftOutSource), and the files given, closed when the test
+// ends.
+func testingUploadLogsFiles(t *testing.T, files ...*UploadLogsFile) *UploadLogsFileList {
+	t.Helper()
+	leftOut, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { leftOut.Close() })
+	list := NewUploadLogsFileList()
+	list.Add(&UploadLogsFile{
+		Source:         testingUploadLogsLeftOutSource,
+		Name:           "urnetwork.host.user.log.INFO.20260901-000000.909",
+		FileDescriptor: int64(leftOut.Fd()),
+	})
+	for _, file := range files {
+		list.Add(file)
+	}
+	return list
+}
+
+// Waits until the ledger holds nothing admitted, its carriers' failing dials
+// aside, and counts no more than countedByteCount: it then reserves the whole
+// ledger at once. With hold the reservation is kept, and otherwise given back.
+func testingAwaitUploadLogsLedgerFree(t *testing.T, ledger *connect.TransferMemoryBudget, countedByteCount ByteCount, hold bool) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		if ledger.CountedByteCount() <= countedByteCount && ledger.TryReserve(ledger.TotalByteCount()) {
+			if !hold {
+				ledger.Release(ledger.TotalByteCount())
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			stats := ledger.Stats()
+			t.Fatalf("the ledger still holds %d admitted and %d counted, want nothing admitted and at most %d counted",
+				stats.UsedByteCount, stats.CountedByteCount, countedByteCount)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// What the ledger held when the zip had planned, before it made its writer.
+type testingUploadLogsLedgerSample struct {
+	stats connect.TransferMemoryBudgetStats
+	usage *DeviceLocalMemoryUsage
+}
+
+// While a device's upload zips, the device's connect ledger holds its memory:
+// at the iOS 32-MiB target, all of the 1-MiB ledger, and the rest counted
+// beside it. The device's memory usage reports it in the ledger's use. Once
+// the zip is written the ledger holds nothing of it, and the post goes on.
+// Before, the ledger held nothing while the zip's deflate writer and its
+// history, 1,075,840 bytes, were made and written.
+func TestDeviceLocalUploadLogsHoldTheZipsMemoryInTheConnectLedger(t *testing.T) {
+	sampleChannel := make(chan testingUploadLogsLedgerSample, 1)
+	var device *DeviceLocal
+	var ledger *connect.TransferMemoryBudget
+	// the zip plans in the test's goroutine, which UploadLogsWithFiles runs in
+	device, ledger, postedChannel := newTestingUploadLogsLedgerDevice(t, func() {
+		select {
+		case sampleChannel <- testingUploadLogsLedgerSample{stats: ledger.Stats(), usage: device.MemoryUsed()}:
+		default:
+		}
+	})
+	countedByteCount := ledger.CountedByteCount()
+
+	if err := device.UploadLogsWithFiles(NewId().String(), testingUploadLogsFiles(t), nil); err != nil {
+		t.Fatalf("UploadLogsWithFiles = %v", err)
+	}
+	var sample testingUploadLogsLedgerSample
+	select {
+	case sample = <-sampleChannel:
+	default:
+		t.Fatal("the upload's zip did not plan")
+	}
+	if sample.stats.UsedByteCount != sample.stats.TotalByteCount || sample.stats.CountedByteCount <= countedByteCount {
+		t.Errorf("while the upload zipped the ledger held %d of its %d admitted and %d counted (%d before): want all of it admitted, and the rest of the zip's memory counted beside it",
+			sample.stats.UsedByteCount, sample.stats.TotalByteCount, sample.stats.CountedByteCount, countedByteCount)
+	}
+	if sample.usage.DialLedgerUsedByteCount != sample.usage.DialLedgerBudgetByteCount {
+		t.Errorf("while the upload zipped the device's memory usage reported %d of the connect ledger's %d in use",
+			sample.usage.DialLedgerUsedByteCount, sample.usage.DialLedgerBudgetByteCount)
+	}
+	select {
+	case <-postedChannel:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the upload was not posted")
+	}
+	testingAwaitUploadLogsLedgerFree(t, ledger, countedByteCount, false)
+}
+
+// While the device's connect ledger has no room, an upload waits for it
+// before it plans its zip and makes the zip's writer; it goes on once the room
+// is free. Before, it zipped at once beside whatever filled the ledger.
+func TestDeviceLocalUploadLogsWaitForRoomInTheConnectLedger(t *testing.T) {
+	plannedChannel := make(chan struct{}, 1)
+	device, ledger, postedChannel := newTestingUploadLogsLedgerDevice(t, func() {
+		select {
+		case plannedChannel <- struct{}{}:
+		default:
+		}
+	})
+	countedByteCount := ledger.CountedByteCount()
+	// the whole ledger, held by the test
+	testingAwaitUploadLogsLedgerFree(t, ledger, countedByteCount, true)
+
+	files := testingUploadLogsFiles(t)
+	uploadDone := make(chan error, 1)
+	go func() {
+		uploadDone <- device.UploadLogsWithFiles(NewId().String(), files, nil)
+	}()
+	select {
+	case <-plannedChannel:
+		t.Fatal("the upload zipped while the ledger had no room")
+	case <-postedChannel:
+		t.Fatal("the upload was posted while the ledger had no room")
+	case err := <-uploadDone:
+		t.Fatalf("the upload ended with %v while the ledger had no room", err)
+	case <-time.After(2 * time.Second):
+	}
+
+	ledger.Release(ledger.TotalByteCount())
+	select {
+	case <-plannedChannel:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the upload still waits after the ledger's room was freed")
+	}
+	select {
+	case err := <-uploadDone:
+		if err != nil {
+			t.Fatalf("UploadLogsWithFiles = %v", err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the upload did not end")
+	}
+	select {
+	case <-postedChannel:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the upload was not posted")
+	}
+	testingAwaitUploadLogsLedgerFree(t, ledger, countedByteCount, false)
+}
+
+// An upload whose zip fails part way, here on a file of another process that
+// cannot be read, gives the ledger back all it held for the zip. Before, the
+// zip held nothing in the ledger.
+func TestDeviceLocalUploadLogsThatFailGiveTheConnectLedgerBack(t *testing.T) {
+	sampleChannel := make(chan connect.TransferMemoryBudgetStats, 1)
+	var ledger *connect.TransferMemoryBudget
+	// the zip plans in the test's goroutine, which UploadLogsWithFiles runs in
+	device, ledger, postedChannel := newTestingUploadLogsLedgerDevice(t, func() {
+		select {
+		case sampleChannel <- ledger.Stats():
+		default:
+		}
+	})
+	countedByteCount := ledger.CountedByteCount()
+
+	// open to write only: it is a regular file, so the plan takes it, and its
+	// first read fails
+	unreadablePath := filepath.Join(t.TempDir(), "gui.log")
+	if err := os.WriteFile(unreadablePath, []byte(strings.Repeat("gui line\n", 64)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	unreadable, err := os.OpenFile(unreadablePath, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unreadable.Close()
+	files := testingUploadLogsFiles(t, &UploadLogsFile{
+		Source:         "gui",
+		Name:           "urnetwork.host.user.log.INFO.20260901-000000.910",
+		FileDescriptor: int64(unreadable.Fd()),
+	})
+
+	if err := device.UploadLogsWithFiles(NewId().String(), files, nil); err == nil {
+		t.Fatal("UploadLogsWithFiles = nil, want the failed read's error")
+	}
+	select {
+	case stats := <-sampleChannel:
+		if stats.UsedByteCount != stats.TotalByteCount || stats.CountedByteCount <= countedByteCount {
+			t.Errorf("while the upload zipped the ledger held %d of its %d admitted and %d counted (%d before): want all of it admitted, and the rest counted beside it",
+				stats.UsedByteCount, stats.TotalByteCount, stats.CountedByteCount, countedByteCount)
+		}
+	default:
+		t.Fatal("the upload's zip did not plan")
+	}
+	select {
+	case <-postedChannel:
+		t.Fatal("a failed zip was posted")
+	default:
+	}
+	testingAwaitUploadLogsLedgerFree(t, ledger, countedByteCount, false)
 }
