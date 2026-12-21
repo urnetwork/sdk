@@ -359,6 +359,7 @@ func scratchDeviceStartRpcApp(t *testing.T, device *DeviceLocal) *scratchDeviceR
 	if err := device.SetRpcServer(keyMaterial.GetServerPem(), keyMaterial.GetClientCertPem(), hostPort); err != nil {
 		t.Fatal(err)
 	}
+	scratchDeviceWaitRpcListening(t, device)
 	configJson, err := json.Marshal(&scratchDeviceRpcAppConfig{
 		HostPort:      hostPort,
 		ClientPem:     keyMaterial.GetClientPem(),
@@ -422,6 +423,36 @@ func scratchDeviceStartRpcApp(t *testing.T, device *DeviceLocal) *scratchDeviceR
 		command.Wait()
 	})
 	return app
+}
+
+// Waits until the device's rpc listener holds its port. SetRpcServer returns
+// before the listener binds: the rpc manager's goroutine binds it at its
+// first accept. The app dials once, as soon as it starts, so a bind that came
+// after it was refused. The wait reads the listener's own state, before the
+// app starts and before anything is measured; its timeout only names a
+// listener that never binds.
+func scratchDeviceWaitRpcListening(t *testing.T, device *DeviceLocal) {
+	t.Helper()
+	var listener *WebsocketDeviceRpcListener
+	device.stateLock.Lock()
+	if device.deviceLocalRpcManager != nil {
+		listener, _ = device.deviceLocalRpcManager.listener.(*WebsocketDeviceRpcListener)
+	}
+	device.stateLock.Unlock()
+	if listener == nil {
+		t.Fatal("the device has no websocket rpc listener")
+	}
+	listening := func() bool {
+		listener.stateLock.Lock()
+		defer listener.stateLock.Unlock()
+		return listener.started
+	}
+	for deadline := time.Now().Add(30 * time.Second); !listening(); {
+		if deadline.Before(time.Now()) {
+			t.Fatal("the device's rpc listener did not bind in 30s")
+		}
+		time.Sleep(time.Millisecond)
+	}
 }
 
 // Sends a command and waits for its answer, which must match want. The wait
