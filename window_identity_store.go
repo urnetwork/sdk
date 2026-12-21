@@ -227,13 +227,14 @@ func (self *scopedLocalStateWindowIdentityStore) LoadWindowClientIdentities() []
 // Later generators start with fresh derived clients, so an asynchronously
 // retiring predecessor cannot deactivate a client the replacement just
 // restored. Store calls are serialized and rejected once their generation is
-// stale; a later generation also clears the old snapshot before recording its
-// first live set.
+// stale. A replacement clears the old snapshot unless its first live set
+// already replaced it.
 type windowIdentityStoreGenerations struct {
 	mutex          sync.Mutex
 	storeMutex     sync.Mutex
 	generation     uint64
 	restoreClaimed bool
+	pendingClear   connect.MultiClientIdentityStore
 }
 
 type generationWindowIdentityStore struct {
@@ -256,6 +257,9 @@ func (self *windowIdentityStoreGenerations) Next(store connect.MultiClientIdenti
 	self.generation += 1
 	allowRestore := !self.restoreClaimed
 	self.restoreClaimed = true
+	if !allowRestore {
+		self.pendingClear = store
+	}
 	return &generationWindowIdentityStore{
 		owner:        self,
 		store:        store,
@@ -270,13 +274,44 @@ func (self *windowIdentityStoreGenerations) isCurrent(generation uint64) bool {
 	return self.generation == generation
 }
 
-func (self *generationWindowIdentityStore) StoreWindowClientIdentities(identities []*connect.WindowClientIdentity) {
-	self.owner.storeMutex.Lock()
-	defer self.owner.storeMutex.Unlock()
-	if !self.owner.isCurrent(self.generation) {
+// The device joins the generator's writer, but the optional load can
+// outlive it. Wait for an admitted clear or perform it here, then leave
+// late callbacks with no authority over the next device's storage.
+func (self *windowIdentityStoreGenerations) close() {
+	if self == nil {
 		return
 	}
-	self.store.StoreWindowClientIdentities(identities)
+	self.storeMutex.Lock()
+	defer self.storeMutex.Unlock()
+	self.mutex.Lock()
+	self.generation += 1
+	pending := self.pendingClear
+	self.pendingClear = nil
+	self.mutex.Unlock()
+	if pending != nil {
+		connect.HandleError(func() { pending.StoreWindowClientIdentities(nil) })
+	}
+}
+
+// Either the first live snapshot or the initial clear replaces the prior
+// generation. A delayed clear cannot erase a snapshot already stored.
+func (self *generationWindowIdentityStore) storeSnapshot(identities []*connect.WindowClientIdentity, initialClear bool) {
+	self.owner.storeMutex.Lock()
+	defer self.owner.storeMutex.Unlock()
+	self.owner.mutex.Lock()
+	current := self.owner.generation == self.generation && (!initialClear || self.owner.pendingClear != nil)
+	if current {
+		self.owner.pendingClear = nil
+	}
+	self.owner.mutex.Unlock()
+	if current {
+		self.store.StoreWindowClientIdentities(identities)
+	}
+}
+
+// A live snapshot replaces the complete set, including an empty one.
+func (self *generationWindowIdentityStore) StoreWindowClientIdentities(identities []*connect.WindowClientIdentity) {
+	self.storeSnapshot(identities, false)
 }
 
 func (self *generationWindowIdentityStore) LoadWindowClientIdentities() []*connect.WindowClientIdentity {
@@ -288,11 +323,7 @@ func (self *generationWindowIdentityStore) LoadWindowClientIdentitiesContext(ctx
 		return nil
 	}
 	if !self.allowRestore {
-		// NewClient identity loading runs before this generation can Record a
-		// live identity, so this cannot erase a newer snapshot from itself.
-		// Serialization puts the clear after any already-running predecessor
-		// write and before this generation's first Record.
-		self.StoreWindowClientIdentities(nil)
+		self.storeSnapshot(nil, true)
 		return nil
 	}
 
