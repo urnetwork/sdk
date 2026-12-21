@@ -1,9 +1,8 @@
-//go:build !ios_extension
-
 package sdk
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -202,12 +201,8 @@ func TestCryptoPayConstants(t *testing.T) {
 		"EventStoreBitcoin":                 {EventStoreBitcoin, "bitcoin"},
 		"EventStoreEthereum":                {EventStoreEthereum, "ethereum"},
 		"SubscriptionStoreCrypto":           {SubscriptionStoreCrypto, "crypto"},
-		"CryptoInvoicePhaseNone":            {CryptoInvoicePhaseNone, "none"},
-		"CryptoInvoicePhaseStarting":        {CryptoInvoicePhaseStarting, "starting"},
-		"CryptoInvoicePhaseOpen":            {CryptoInvoicePhaseOpen, "open"},
-		"CryptoInvoicePhasePaid":            {CryptoInvoicePhasePaid, "paid"},
-		"CryptoInvoicePhaseFailed":          {CryptoInvoicePhaseFailed, "failed"},
 	}
+	maps.Copy(pins, cryptoPayNoExtensionConstantPins())
 	for name, pin := range pins {
 		if pin[0] != pin[1] {
 			t.Errorf("%s = %q, want %q", name, pin[0], pin[1])

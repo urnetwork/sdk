@@ -18,21 +18,6 @@ import (
 	"github.com/urnetwork/connect"
 )
 
-type ConnectionStatus = string
-
-const (
-	Disconnected   string = "DISCONNECTED"
-	Connecting     string = "CONNECTING"
-	DestinationSet string = "DESTINATION_SET"
-	Connected      string = "CONNECTED"
-	// ConnectFailed is the window honesty layer's terminal outcome: the
-	// connect window hit its outcome deadline twice with zero providers Added
-	// (WindowExpandEvent.Failed / WindowStatus.Failed). The app renders a
-	// failure state with a Retry; the session itself is still standing, so a
-	// provider that lands later flips this back to Connecting/Connected.
-	ConnectFailed string = "CONNECT_FAILED"
-)
-
 // The values of LocationMatch.Match: whether the providers in use are in the
 // selected location, or in its region or country because it has none. A
 // fallback value is the LocationType of the location shown instead.
@@ -1400,37 +1385,6 @@ func (self *ConnectGrid) resize() {
 
 	self.sideLength = sideLength
 	self.gridPoints = gridPoints
-}
-
-// gridConnectionStatus is the status shown for a connected grid.
-//
-// A window is Connected when it reaches its minimum size. The minimum (4 for
-// the mobile quality window, 2 for a quality or speed profile) is not capped by
-// the number of providers the selected location has, so in a location with
-// fewer providers than the minimum the window can never be satisfied, and the
-// status stayed Connecting with every provider of the location already active.
-// When the active providers cover the location's provider count, there is no
-// provider left to connect to, and the status is Connected.
-// A location without a provider count (best available, a group, a client id)
-// relies on the window minimum alone.
-func gridConnectionStatus(
-	minSatisfied bool,
-	failed bool,
-	activeProviderCount int,
-	locationProviderCount int32,
-) ConnectionStatus {
-	// the satisfied cases, the rule the device's post-quantum notice also
-	// reads (connectionSatisfied)
-	if connectionSatisfied(minSatisfied, activeProviderCount, locationProviderCount) {
-		return Connected
-	}
-	if failed {
-		// the window honesty layer's terminal outcome: zero Added past
-		// both deadlines. Checked after the satisfied cases so a recovered
-		// window's satisfied state always wins.
-		return ConnectFailed
-	}
-	return Connecting
 }
 
 // connect.MonitorEventFunction

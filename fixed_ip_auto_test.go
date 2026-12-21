@@ -1,5 +1,3 @@
-//go:build !ios_extension
-
 package sdk
 
 // Fixed IP in Auto (owner 2026-12-08: "Allow it in Auto"): the drawer's Fixed

@@ -1,5 +1,3 @@
-//go:build !ios_extension
-
 package sdk
 
 import (
@@ -26,6 +24,13 @@ func moneyTestAwait[R any](t *testing.T, results chan connect.ApiCallbackResult[
 	}
 }
 
+// A call of TestApiMoneyOperationCarriesItsOwnKey: the route it requests, and
+// the call.
+type apiMoneyOperationTestCase struct {
+	path string
+	call func(api *Api) error
+}
+
 // Each call of a payment start, a purchase report or a money request of the
 // network is one operation, a user's action, with an idempotency key of its
 // own (connect.NewIdempotentOperation). A request of the call whose
@@ -37,10 +42,7 @@ func moneyTestAwait[R any](t *testing.T, results chan connect.ApiCallbackResult[
 // the helpers of api_idempotency_test.go and api_network_credential_test.go.
 func TestApiMoneyOperationCarriesItsOwnKey(t *testing.T) {
 	ctx := context.Background()
-	for _, c := range []struct {
-		path string
-		call func(api *Api) error
-	}{
+	for _, c := range append([]apiMoneyOperationTestCase{
 		{
 			path: "/stripe/payment-intent",
 			call: func(api *Api) error {
@@ -134,21 +136,7 @@ func TestApiMoneyOperationCarriesItsOwnKey(t *testing.T) {
 				return err
 			},
 		},
-		{
-			path: "/sn/claim-relay/claim-now",
-			call: func(api *Api) error {
-				_, err := api.SnClaimRelayClaimNowSyncWithContext(ctx, &SnClaimRelayClaimNowArgs{ColdkeySs58: "synthetic-coldkey"})
-				return err
-			},
-		},
-		{
-			path: "/sn/fleet/top-up",
-			call: func(api *Api) error {
-				_, err := api.snFleetTopUp(ctx)
-				return err
-			},
-		},
-	} {
+	}, apiMoneyOperationNoExtensionTestCases(ctx)...) {
 		keys := &apiIdempotencyTestKeys{}
 		_, api := newTestApi(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != c.path {

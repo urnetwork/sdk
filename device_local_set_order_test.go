@@ -1,11 +1,8 @@
-//go:build !ios_extension
-
 package sdk
 
 import (
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/urnetwork/connect"
 )
@@ -67,55 +64,6 @@ func TestDeviceLocalListsSetsInIdOrder(t *testing.T) {
 		}) {
 			t.Fatal("the provide secret keys are not listed in mode order")
 		}
-	}
-}
-
-// The contract details screen over a remote reads the rows again each time it
-// is told that they changed, and each read tells the rows when its answer is
-// not the last one. While no contract moves, the first answer is the last
-// change, so the reads end: the circle of read, tell and read again must not
-// run on what did not change.
-//
-// The test is the controller's run loop without its throttle: it takes each
-// asked recompute, waits for the reads it started and for the tells they made,
-// and counts the recomputes until none is asked for.
-func TestContractDetailsReadsEndWhileNoContractMoves(t *testing.T) {
-	pair := newTestingBlockActionWindowPair(t)
-	testing_addIdleContracts(pair.device, 100)
-
-	vc := newContractDetailsViewController(pair.remote.ctx, pair.remote, false)
-	defer vc.Close()
-	listener := &contractDetailsViewControllerListener{vc}
-	vc.subs = append(vc.subs,
-		pair.remote.AddEgressContractDetailsChangeListener(listener),
-		pair.remote.AddIngressContractDetailsChangeListener(listener),
-	)
-	testingDeviceRemoteWritesDelivered(t, pair.remote)
-
-	// one recompute finds nothing, and the one its reads ask for finds the rows
-	const recomputeMaxCount = 3
-	recomputeCount := 0
-	vc.scheduleUpdate()
-	for recomputeCount <= recomputeMaxCount {
-		asked := false
-		select {
-		case <-vc.notify:
-			asked = true
-		default:
-		}
-		if !asked {
-			break
-		}
-		recomputeCount += 1
-		testingDeviceRemoteReadsEnded(t, pair.remote, func() {
-			vc.recompute(time.Now())
-		})
-	}
-	if recomputeMaxCount < recomputeCount {
-		t.Fatalf("the rows were read again %d times and once more was asked for, with no contract moving", recomputeCount)
-	}
-	if rows := vc.GetContractRows(); rows.Len() != 200 {
-		t.Fatalf("%d rows, want one for each of the 200 peers", rows.Len())
 	}
 }
 

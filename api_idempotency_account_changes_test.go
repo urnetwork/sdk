@@ -1,5 +1,3 @@
-//go:build !ios_extension
-
 // The idempotency keys of the sign-up and of three account changes, seen from
 // the server's side of the wire: an email change's confirmation, the payout
 // wallet's disconnect and a preferences change (the server's routes that no
@@ -27,7 +25,7 @@ import (
 // entry points each), and the preferences change that mails a confirmation.
 func apiIdempotencyAccountChangeTestCalls(t *testing.T) []*apiIdempotencyMessageTestCall {
 	confirmed := `{"current_confirmed":true,"new_confirmed":true,"complete":true,"email":"new@example.com","other_sessions_signed_out":true}`
-	return []*apiIdempotencyMessageTestCall{
+	return append([]*apiIdempotencyMessageTestCall{
 		{
 			name:   "sign-up",
 			path:   "/auth/network-create",
@@ -70,25 +68,6 @@ func apiIdempotencyAccountChangeTestCalls(t *testing.T) []*apiIdempotencyMessage
 			},
 		},
 		{
-			name:   "wallet disconnect",
-			path:   "/sn/wallet/disconnect",
-			answer: `{"disconnected":true}`,
-			call: func(ctx context.Context, api *Api) error {
-				callback, results := connect.NewBlockingApiCallback[*SnWalletDisconnectResult](ctx)
-				api.SnWalletDisconnect("123456", callback)
-				return apiIdempotencyMessageTestAwait(t, results)
-			},
-		},
-		{
-			name:   "wallet disconnect with a context",
-			path:   "/sn/wallet/disconnect",
-			answer: `{"disconnected":true}`,
-			call: func(ctx context.Context, api *Api) error {
-				_, err := api.SnWalletDisconnectSyncWithContext(ctx, "123456")
-				return err
-			},
-		},
-		{
 			name:   "preferences change",
 			path:   "/preferences/set-preferences",
 			answer: `{"preferences":{"product_updates":true,"product_updates_email":{"email":"synthetic@example.com"}}}`,
@@ -98,7 +77,7 @@ func apiIdempotencyAccountChangeTestCalls(t *testing.T) []*apiIdempotencyMessage
 				return apiIdempotencyMessageTestAwait(t, results)
 			},
 		},
-	}
+	}, apiIdempotencyAccountChangeNoExtensionTestCalls(t)...)
 }
 
 // One call of a sign-up, an email change confirmation, a wallet disconnect or
