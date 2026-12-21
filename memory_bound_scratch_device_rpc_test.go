@@ -463,7 +463,18 @@ func (self *scratchDeviceRpcApp) awaitSkipping(want string, skip string) string 
 
 // The tunnel's process for an rpc test: the iOS 32/32 device, connected to the
 // best available location as a tunnel start restores it, its rpc listener, and
-// the app with its session dialed.
+// the app with its session dialed and answered once.
+//
+// The answer, as the app's remote's first sync gets one, is the session's first
+// write in the tunnel, before anything is measured. A session's writer takes
+// its 16 KiB scratch at its first write (connect's FramedMessageConn), and one
+// that has written nothing takes it at its first keepalive, KeepAliveTimeout
+// (5 s) after it was accepted. Reading the heap profile at every allocation
+// takes seconds, so without the answer where that keepalive fell, and whose
+// cost its scratch was counted in, followed how fast the host ran: on a loaded
+// host it fell inside the session TestMemoryBoundScratchDeviceRpcSessionsIos
+// opens, 16,384 bytes more than that session costs and past both of its
+// ceilings, with the very code they were measured on.
 func scratchDeviceRpcTunnel(t *testing.T) (*DeviceLocal, *scratchDeviceRpcApp) {
 	t.Helper()
 	scratchDeviceProfileEveryAllocation()
@@ -474,6 +485,7 @@ func scratchDeviceRpcTunnel(t *testing.T) (*DeviceLocal, *scratchDeviceRpcApp) {
 	device.SetConnectLocation(&ConnectLocation{ConnectLocationId: &ConnectLocationId{BestAvailable: true}})
 	app := scratchDeviceStartRpcApp(t, device)
 	app.do("dial", "^dialed$")
+	app.do("calls GetTunnelStarted 1", "^called 0 errors$")
 	return device, app
 }
 
