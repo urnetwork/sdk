@@ -10,6 +10,7 @@ package sdk
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"os"
 	"testing"
 
@@ -65,24 +66,32 @@ func loadProFeaturesVectors(t *testing.T) *proFeaturesVectors {
 // platforms'.
 func TestProFeaturesConstants(t *testing.T) {
 	pins := map[string][2]string{
-		"ProFeatureSocksProxy":           {ProFeatureSocksProxy, "socks_proxy"},
-		"ProFeatureWireguardProxy":       {ProFeatureWireguardProxy, "wireguard_proxy"},
-		"ProFeatureOpenVpnProxy":         {ProFeatureOpenVpnProxy, "openvpn_proxy"},
-		"ProFeaturesPromptNone":          {ProFeaturesPromptNone, ""},
-		"ProFeaturesPromptUpgrade":       {ProFeaturesPromptUpgrade, "upgrade"},
-		"ProFeaturesPromptStopped":       {ProFeaturesPromptStopped, "stopped"},
-		"ProFeaturesNoticeNone":          {ProFeaturesNoticeNone, ""},
-		"ProFeaturesNoticePost":          {ProFeaturesNoticePost, "post"},
-		"ProFeaturesNoticeUpdate":        {ProFeaturesNoticeUpdate, "update"},
-		"ProFeaturesNoticeRemove":        {ProFeaturesNoticeRemove, "remove"},
-		"ProFeaturesErrorNone":           {ProFeaturesErrorNone, ""},
-		"ProFeaturesErrorSignInRequired": {ProFeaturesErrorSignInRequired, "sign_in_required"},
-		"ProFeaturesErrorLoadFailed":     {ProFeaturesErrorLoadFailed, "load_failed"},
+		"ProFeatureSocksProxy":     {ProFeatureSocksProxy, "socks_proxy"},
+		"ProFeatureWireguardProxy": {ProFeatureWireguardProxy, "wireguard_proxy"},
+		"ProFeatureOpenVpnProxy":   {ProFeatureOpenVpnProxy, "openvpn_proxy"},
+		"ProFeaturesPromptNone":    {ProFeaturesPromptNone, ""},
+		"ProFeaturesPromptUpgrade": {ProFeaturesPromptUpgrade, "upgrade"},
+		"ProFeaturesPromptStopped": {ProFeaturesPromptStopped, "stopped"},
+		"ProFeaturesNoticeNone":    {ProFeaturesNoticeNone, ""},
+		"ProFeaturesNoticePost":    {ProFeaturesNoticePost, "post"},
+		"ProFeaturesNoticeUpdate":  {ProFeaturesNoticeUpdate, "update"},
+		"ProFeaturesNoticeRemove":  {ProFeaturesNoticeRemove, "remove"},
 	}
+	maps.Copy(pins, proFeaturesNoExtensionConstantPins())
 	for name, pin := range pins {
 		if pin[0] != pin[1] {
 			t.Errorf("%s = %q, want %q", name, pin[0], pin[1])
 		}
+	}
+}
+
+// The pins of TestProFeaturesConstants that the iOS network extension's
+// binding (ios_extension) leaves out: the Pro features screen's errors.
+func proFeaturesNoExtensionConstantPins() map[string][2]string {
+	return map[string][2]string{
+		"ProFeaturesErrorNone":           {ProFeaturesErrorNone, ""},
+		"ProFeaturesErrorSignInRequired": {ProFeaturesErrorSignInRequired, "sign_in_required"},
+		"ProFeaturesErrorLoadFailed":     {ProFeaturesErrorLoadFailed, "load_failed"},
 	}
 }
 

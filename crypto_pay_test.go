@@ -4,6 +4,7 @@ package sdk
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -202,16 +203,24 @@ func TestCryptoPayConstants(t *testing.T) {
 		"EventStoreBitcoin":                 {EventStoreBitcoin, "bitcoin"},
 		"EventStoreEthereum":                {EventStoreEthereum, "ethereum"},
 		"SubscriptionStoreCrypto":           {SubscriptionStoreCrypto, "crypto"},
-		"CryptoInvoicePhaseNone":            {CryptoInvoicePhaseNone, "none"},
-		"CryptoInvoicePhaseStarting":        {CryptoInvoicePhaseStarting, "starting"},
-		"CryptoInvoicePhaseOpen":            {CryptoInvoicePhaseOpen, "open"},
-		"CryptoInvoicePhasePaid":            {CryptoInvoicePhasePaid, "paid"},
-		"CryptoInvoicePhaseFailed":          {CryptoInvoicePhaseFailed, "failed"},
 	}
+	maps.Copy(pins, cryptoPayNoExtensionConstantPins())
 	for name, pin := range pins {
 		if pin[0] != pin[1] {
 			t.Errorf("%s = %q, want %q", name, pin[0], pin[1])
 		}
+	}
+}
+
+// The pins of TestCryptoPayConstants that the iOS network extension's binding
+// (ios_extension) leaves out: the crypto invoice screen's phases.
+func cryptoPayNoExtensionConstantPins() map[string][2]string {
+	return map[string][2]string{
+		"CryptoInvoicePhaseNone":     {CryptoInvoicePhaseNone, "none"},
+		"CryptoInvoicePhaseStarting": {CryptoInvoicePhaseStarting, "starting"},
+		"CryptoInvoicePhaseOpen":     {CryptoInvoicePhaseOpen, "open"},
+		"CryptoInvoicePhasePaid":     {CryptoInvoicePhasePaid, "paid"},
+		"CryptoInvoicePhaseFailed":   {CryptoInvoicePhaseFailed, "failed"},
 	}
 }
 

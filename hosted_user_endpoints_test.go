@@ -12,6 +12,7 @@ package sdk
 import (
 	"context"
 	"errors"
+	"maps"
 	"net"
 	"net/netip"
 	"reflect"
@@ -423,7 +424,6 @@ func TestHostedDeviceRpcCarriesNoUserEndpoints(t *testing.T) {
 	userEndpointTypes := map[reflect.Type]bool{
 		reflect.TypeOf(VlessSettings{}):                  true,
 		reflect.TypeOf(NetExtender{}):                    true,
-		reflect.TypeOf(ExtenderSettings{}):               true,
 		reflect.TypeOf(NetworkSpaceValues{}):             true,
 		reflect.TypeOf(connect.VlessConfig{}):            true,
 		reflect.TypeOf(connect.ExtenderConfig{}):         true,
@@ -431,6 +431,7 @@ func TestHostedDeviceRpcCarriesNoUserEndpoints(t *testing.T) {
 		reflect.TypeOf(connect.ClientStrategySettings{}): true,
 		reflect.TypeOf(protocol.ExtenderShare{}):         true,
 	}
+	maps.Copy(userEndpointTypes, hostedNoExtensionUserEndpointTypes())
 	// walks one type, with the types on the current path to stop at a cycle
 	var carriesUserEndpoint func(valueType reflect.Type, pathTypes map[reflect.Type]bool) bool
 	carriesUserEndpoint = func(valueType reflect.Type, pathTypes map[reflect.Type]bool) bool {
@@ -480,5 +481,14 @@ func TestHostedDeviceRpcCarriesNoUserEndpoints(t *testing.T) {
 		if !walkedMethodNames[methodName] {
 			t.Errorf("the walk did not reach DeviceLocalRpc.%s", methodName)
 		}
+	}
+}
+
+// The types of TestHostedDeviceRpcCarriesNoUserEndpoints that the iOS network
+// extension's binding (ios_extension) leaves out: the extender screen's
+// settings.
+func hostedNoExtensionUserEndpointTypes() map[reflect.Type]bool {
+	return map[reflect.Type]bool{
+		reflect.TypeOf(ExtenderSettings{}): true,
 	}
 }
