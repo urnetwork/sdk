@@ -71,6 +71,10 @@ const (
 	// URnetwork on the device itself: the locally served resolver.arpa zone,
 	// and an empty AAAA while no exit carries ipv6.
 	DnsLookupSourceLocal = connect.DnsLookupSourceLocal
+	// The device's own resolver, outside the tunnel, for a name a split
+	// tunnel bypass decides (owner, 2026-12-21: bypassed names resolve
+	// natively).
+	DnsLookupSourceNative = connect.DnsLookupSourceNative
 )
 
 type DnsLookupWindowChangeListener interface {

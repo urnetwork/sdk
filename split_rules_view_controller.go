@@ -172,7 +172,7 @@ type SplitEditorChoices struct {
 type SplitRulesViewController struct {
 	ctx    context.Context
 	cancel context.CancelFunc
-	device Device
+	store  splitRuleStore
 
 	overridesSub Sub
 
@@ -186,18 +186,18 @@ type SplitRulesViewController struct {
 	listeners *connect.CallbackList[SplitRulesListener]
 }
 
-func newSplitRulesViewController(ctx context.Context, device Device) *SplitRulesViewController {
+func newSplitRulesViewController(ctx context.Context, store splitRuleStore) *SplitRulesViewController {
 	cancelCtx, cancel := context.WithCancel(ctx)
 	vc := &SplitRulesViewController{
 		ctx:          cancelCtx,
 		cancel:       cancel,
-		device:       device,
+		store:        store,
 		capabilities: NewSplitTunnelCapabilities("", 0),
 		overrides:    NewBlockActionOverrideList(),
 		listeners:    connect.NewCallbackList[SplitRulesListener](),
 	}
-	vc.overridesSub = device.AddBlockActionOverridesChangeListener(vc)
-	vc.BlockActionOverridesChanged(device.GetBlockActionOverrides())
+	vc.overridesSub = store.AddBlockActionOverridesChangeListener(vc)
+	vc.BlockActionOverridesChanged(store.GetBlockActionOverrides())
 	return vc
 }
 
@@ -362,7 +362,7 @@ func (self *SplitRulesViewController) createHostRule(hosts *StringList, mode str
 	if rule == nil {
 		return ""
 	}
-	self.device.AddBlockActionOverride(rule)
+	self.store.AddBlockActionOverride(rule)
 	return rule.OverrideId.String()
 }
 
@@ -375,21 +375,21 @@ func (self *SplitRulesViewController) UpdateHostRule(ruleId string, hosts *Strin
 		return false
 	}
 	if hosts == nil || hosts.Len() == 0 {
-		self.device.RemoveBlockActionOverride(existing.OverrideId)
+		self.store.RemoveBlockActionOverride(existing.OverrideId)
 		return true
 	}
 	rule := newSplitHostRule(existing.OverrideId, hosts, mode, existing.Origin, time.Now())
 	if rule == nil {
 		return false
 	}
-	self.device.AddBlockActionOverride(rule)
+	self.store.AddBlockActionOverride(rule)
 	return true
 }
 
 // Removes a rule, host or app, by id.
 func (self *SplitRulesViewController) RemoveRule(ruleId string) {
 	if rule := self.ruleById(ruleId); rule != nil {
-		self.device.RemoveBlockActionOverride(rule.OverrideId)
+		self.store.RemoveBlockActionOverride(rule.OverrideId)
 	}
 }
 

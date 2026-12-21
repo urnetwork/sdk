@@ -501,6 +501,7 @@ inline constexpr const char* DnsLookupSourceBlocker = "blocker";
 inline constexpr const char* DnsLookupSourceFailover = "failover";
 inline constexpr const char* DnsLookupSourceFallback = "fallback";
 inline constexpr const char* DnsLookupSourceLocal = "local";
+inline constexpr const char* DnsLookupSourceNative = "native";
 inline constexpr const char* DnsLookupSourceResolver = "resolver";
 inline constexpr const char* DnsPickKindCustom = "custom";
 inline constexpr const char* DnsPickKindDefault = "default";
@@ -6552,6 +6553,7 @@ struct SplitTunnelPlan {
 	bool Ipv6FollowsDecisions{};
 	std::optional<StringList> ChangedAppIds;
 	bool HostRulesChanged{};
+	std::optional<StringList> BypassHostRoutes;
 };
 
 struct StayOnExit {
@@ -28465,6 +28467,9 @@ inline void to_json(nlohmann::json& j, const SplitTunnelPlan& v) {
 		j["ChangedAppIds"] = *v.ChangedAppIds;
 	}
 	j["HostRulesChanged"] = v.HostRulesChanged;
+	if (v.BypassHostRoutes) {
+		j["BypassHostRoutes"] = *v.BypassHostRoutes;
+	}
 }
 inline void from_json(const nlohmann::json& j, SplitTunnelPlan& v) {
 	if (!j.is_object()) {
@@ -28516,6 +28521,11 @@ inline void from_json(const nlohmann::json& j, SplitTunnelPlan& v) {
 	}
 	if (auto it = j.find("HostRulesChanged"); it != j.end() && !it->is_null()) {
 		it->get_to(v.HostRulesChanged);
+	}
+	if (auto it = j.find("BypassHostRoutes"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.BypassHostRoutes = std::move(tmp);
 	}
 }
 
@@ -32680,6 +32690,8 @@ public:
 	std::optional<ProvideSecretKeyList> loadProvideSecretKeys() const;
 	void logout() const;
 	void migrateSplitTunnelRules(const std::optional<SplitTunnelCapabilities>& capabilities, const std::optional<StringList>& legacy_bypass_app_ids) const;
+	AppSplitViewController openAppSplitViewController() const;
+	SplitRulesViewController openSplitRulesViewController() const;
 	std::optional<ByJwt> parseByJwt() const;
 	LocalStateLocationReadResult readConnectLocation() const;
 	LocalStateLocationReadResult readDefaultLocation() const;
@@ -48894,6 +48906,14 @@ inline void LocalState::migrateSplitTunnelRules(const std::optional<SplitTunnelC
 	if (!ok) {
 		throw Error("urnet: urnet_local_state_migrate_split_tunnel_rules failed");
 	}
+}
+inline AppSplitViewController LocalState::openAppSplitViewController() const {
+	AppSplitViewController r(urnet_local_state_open_app_split_view_controller(handle()));
+	return r;
+}
+inline SplitRulesViewController LocalState::openSplitRulesViewController() const {
+	SplitRulesViewController r(urnet_local_state_open_split_rules_view_controller(handle()));
+	return r;
 }
 inline std::optional<ByJwt> LocalState::parseByJwt() const {
 	char* err_c = nullptr;

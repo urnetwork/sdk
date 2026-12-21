@@ -1443,6 +1443,8 @@ public interface Raw extends Library {
   Pointer urnet_local_state_load_provide_secret_keys(long a0, PointerByReference a1);
   byte urnet_local_state_logout(long a0, PointerByReference a1);
   byte urnet_local_state_migrate_split_tunnel_rules(long a0, String a1, String a2, PointerByReference a3);
+  long urnet_local_state_open_app_split_view_controller(long a0);
+  long urnet_local_state_open_split_rules_view_controller(long a0);
   Pointer urnet_local_state_parse_by_jwt(long a0, PointerByReference a1);
   long urnet_local_state_read_connect_location(long a0, PointerByReference a1);
   long urnet_local_state_read_default_location(long a0, PointerByReference a1);

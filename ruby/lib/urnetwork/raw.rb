@@ -1442,6 +1442,8 @@ module URnetwork
       attach_function :urnet_local_state_load_provide_secret_keys, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_local_state_logout, [:uint64, :pointer], :bool, blocking: true
       attach_function :urnet_local_state_migrate_split_tunnel_rules, [:uint64, :string, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_local_state_open_app_split_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_local_state_open_split_rules_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_local_state_parse_by_jwt, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_local_state_read_connect_location, [:uint64, :pointer], :uint64, blocking: true
       attach_function :urnet_local_state_read_default_location, [:uint64, :pointer], :uint64, blocking: true
