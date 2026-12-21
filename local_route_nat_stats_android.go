@@ -36,6 +36,10 @@ type LocalRouteNatStats struct {
 	// of those refusals, the ones a parent (the transfer root) made while the
 	// nat ledger had room
 	ParentLedgerRefusalCount int64
+	// egress packets dropped because their open flow's send queue was full,
+	// its upstream not reading: the nat never waits on one flow, and a TCP
+	// source resends what was dropped
+	FlowQueueFullDropCount int64
 	// open flows a flow cap closed to make room
 	UdpFlowLimitEvictionCount  int64
 	TcpFlowLimitEvictionCount  int64
@@ -71,6 +75,7 @@ func (self *DeviceLocal) LocalRouteNatStats() *LocalRouteNatStats {
 		IcmpFlowLedgerRefusalCount: int64(natStats.IcmpFlowLedgerRefusalCount),
 		PacketLedgerRefusalCount:   int64(natStats.PacketLedgerRefusalCount),
 		ParentLedgerRefusalCount:   int64(natStats.ParentLedgerRefusalCount),
+		FlowQueueFullDropCount:     int64(natStats.FlowQueueFullDropCount),
 		UdpFlowLimitEvictionCount:  int64(natStats.UdpFlowLimitEvictionCount),
 		TcpFlowLimitEvictionCount:  int64(natStats.TcpFlowLimitEvictionCount),
 		IcmpFlowLimitEvictionCount: int64(natStats.IcmpFlowLimitEvictionCount),
