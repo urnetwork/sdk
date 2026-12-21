@@ -199,6 +199,50 @@ server is in step. In RUN-ALL and the nightly that server is server main, so
 every SDK suite run says whether server main has moved past the pin. The
 suite never fails on the report, because the route tests read only the pin.
 
+## The connect spec pin
+
+The SDK's js API client (`js/src/generated/openapi.ts` and `client.ts`) is
+generated from one pinned copy of connect's `api/bringyour.yml`, never from a
+connect checkout beside it. A connect merge alone does not change the client
+or the verdict of the checks on it. The pin moves only in an SDK commit (owner
+decision, 2026-12-21).
+
+- `js/connect-spec-pin/bringyour.yml` is the pin: connect's spec at one
+  connect commit, byte for byte. `js/connect-spec-pin/pin.txt` holds that
+  commit. `tools/connectspecpin` writes both; do not edit either by hand.
+- `make generate_openapi` and `make check_openapi` in `js/` (and so
+  `check_generated` in `test.sh`) read the copy, as do the js tests
+  `openapi_drift`, `openapi_public_api` and `generated_freshness`. Each file
+  `gen_openapi.go` writes records the sha256 of the spec it was generated
+  from, so a pin moved or edited without generating again fails
+  `check_openapi`.
+
+To move the pin, run these from the SDK repo. The connect repository must be
+at `../connect` and hold the commit: the tool reads it with `git show`, never
+from its working tree, and never fetches. `-connect <dir>` names another
+connect repository.
+
+```sh
+go run ./tools/connectspecpin check origin/main   # what changed since the pin
+go run ./tools/connectspecpin update <connect commit on main>
+make -C js generate_openapi check_openapi
+```
+
+Commit the pin and the generated client together. To review a pin change, run
+`go run ./tools/connectspecpin verify`: it reads the spec again at the pin's
+own commit and exits 1 if the copy differs by a byte.
+
+`check` reports drift, with the exit codes of `tools/serverroutepin check`:
+- 0 when connect's spec at the ref (`HEAD` by default) is the pinned copy;
+- 1 when it differs;
+- 2 when it cannot tell, for example when the repository lacks the commit.
+
+As with the route tool, these are the built tool's codes; through `go run` any
+failure exits 1. It lists the operations (`METHOD path`, marked when
+`x-internal` leaves them out of the client), the component schemas and the
+other parts of the spec that were added (`+`), removed (`-`) or changed (`~`)
+from the pin to connect.
+
 ## What the apps must change
 
 **Nothing is required.** None of the App admin call sites in AUTHZ1 §7 builds

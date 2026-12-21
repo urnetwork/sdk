@@ -1,24 +1,23 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 // The generated api client (src/generated/openapi.ts + client.ts) is
-// committed; it must equal a fresh generation from the spec of record,
-// connect/api/bringyour.yml, beside sdk in the monoroot. Without connect
-// (an npm consumer, a lone sdk checkout) there is nothing to compare to and
-// the check is skipped.
+// committed; it must equal a fresh generation from the sdk's pinned copy of
+// the spec of record, connect-spec-pin/bringyour.yml: connect's
+// api/bringyour.yml at the commit in connect-spec-pin/pin.txt, never a connect
+// checkout, so a connect merge alone does not change the verdict
+// (AUTHZ-CLIENT.md, "The connect spec pin").
 
 const jsDir = fileURLToPath(new URL("..", import.meta.url));
-const specUrl = new URL("../../../connect/api/bringyour.yml", import.meta.url);
-const specMissing = !existsSync(specUrl);
-const skip = specMissing ? "connect/api/bringyour.yml is not checked out beside sdk" : false;
+const specUrl = new URL("../connect-spec-pin/bringyour.yml", import.meta.url);
 
 const header = (relative: string) => readFileSync(new URL(relative, import.meta.url), "utf8").slice(0, 600);
 
-test("generated client was generated from the current spec", { skip }, () => {
+test("generated client was generated from the pinned spec", () => {
   const sha = createHash("sha256").update(readFileSync(specUrl)).digest("hex");
   for (const file of ["../src/generated/openapi.ts", "../src/generated/client.ts"]) {
     const match = header(file).match(/^\/\/ spec sha256: ([0-9a-f]{64})$/m);
@@ -26,12 +25,12 @@ test("generated client was generated from the current spec", { skip }, () => {
     assert.equal(
       match[1],
       sha,
-      `${file} is stale: connect/api/bringyour.yml changed. Run \`make generate_openapi\` in sdk/js and commit the result.`,
+      `${file} is stale: the pinned spec (connect-spec-pin/bringyour.yml) changed. Run \`make generate_openapi\` in sdk/js and commit the result with the pin.`,
     );
   }
 });
 
-test("generated client equals a fresh generation", { skip, timeout: 180000 }, () => {
+test("generated client equals a fresh generation", { timeout: 180000 }, () => {
   try {
     execFileSync("go", ["run", "gen_openapi.go", "-check"], {
       cwd: jsDir,

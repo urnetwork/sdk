@@ -1,0 +1,7 @@
+# The connect commit whose api/bringyour.yml is bringyour.yml beside this
+# file, byte for byte. The sdk's js client is generated from that copy and
+# checked against it (js/Makefile generate_openapi, check_openapi), never
+# against a connect checkout. Written by go run ./tools/connectspecpin update
+# <connect commit>; do not edit either file by hand (AUTHZ-CLIENT.md, "The
+# connect spec pin").
+connect 0d50c81d7250543300e25135d8830323a62cb5f4

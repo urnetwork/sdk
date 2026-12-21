@@ -141,9 +141,9 @@ for mod in "$sdk_dir"/*(N/); do
 done
 
 # js package: the committed OpenAPI client and TypeScript types must match the
-# connect spec beside the sdk and the sdk's Go types (check_generated), then the
-# package tests (node --test via the package script): fetch_retry + the wasm
-# surface guard
+# sdk's pinned copy of the connect spec (js/connect-spec-pin) and the sdk's Go
+# types (check_generated), then the package tests (node --test via the package
+# script): fetch_retry + the wasm surface guard
 if [[ -f js/package.json ]]; then
     pushd js
     make check_generated
