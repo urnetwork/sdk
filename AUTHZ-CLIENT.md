@@ -243,6 +243,11 @@ failure exits 1. It lists the operations (`METHOD path`, marked when
 other parts of the spec that were added (`+`), removed (`-`) or changed (`~`)
 from the pin to connect.
 
+`test.sh` runs `check` against the connect beside the SDK (`../connect`, at
+its `HEAD`) right after the route report, and prints the report whether or not
+connect is in step. The suite never fails on it, because the js client and its
+checks read only the pin.
+
 ## What the apps must change
 
 **Nothing is required.** None of the App admin call sites in AUTHZ1 §7 builds

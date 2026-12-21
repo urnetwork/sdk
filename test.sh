@@ -72,6 +72,18 @@ fi
     fi
 )
 
+# The connect spec pin's drift report (AUTHZ-CLIENT.md, "The connect spec
+# pin"). The js client is generated from, and checked against, the sdk's pinned
+# copy of connect's api/bringyour.yml and never the connect beside the sdk, so
+# this only reports whether that connect, at its HEAD, has moved past the pin;
+# the suite goes on whatever it finds.
+(
+    cd "$sdk_dir" || exit 0
+    if ! go run ./tools/connectspecpin -connect "${sdk_dir:h}/connect" check; then
+        echo "SDK connect spec pin: ${sdk_dir:h}/connect is not in step with the pin, or could not be checked (above); the js client reads only the pin, so the suite goes on"
+    fi
+)
+
 # root sdk module
 # Run the public-surface smoke on its own so a load/constructor regression is
 # reported before the longer race-enabled suite. The full command below runs it
