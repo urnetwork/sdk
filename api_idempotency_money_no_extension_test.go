@@ -13,7 +13,7 @@ import (
 // extension's binding (ios_extension) leaves out: the claim relay's Claim now
 // and a Top 200 claim's top-up.
 func apiMoneyOperationNoExtensionTestCases(ctx context.Context) []apiMoneyOperationTestCase {
-	return []apiMoneyOperationTestCase{
+	return append([]apiMoneyOperationTestCase{
 		{
 			path: "/sn/claim-relay/claim-now",
 			call: func(api *Api) error {
@@ -21,12 +21,5 @@ func apiMoneyOperationNoExtensionTestCases(ctx context.Context) []apiMoneyOperat
 				return err
 			},
 		},
-		{
-			path: "/sn/fleet/top-up",
-			call: func(api *Api) error {
-				_, err := api.snFleetTopUp(ctx)
-				return err
-			},
-		},
-	}
+	}, apiMoneyOperationNoJsTestCases(ctx)...)
 }

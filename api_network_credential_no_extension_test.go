@@ -18,11 +18,6 @@ func apiCredentialNoExtensionCases() []apiCredentialCase {
 	// the agent key calls' cases are with their tests
 	// (api_agent_key_calls_test.go)
 	return append([]apiCredentialCase{
-		// a crash or hang report the user chose to send
-		// (crash_report_view_controller.go): a Client route on the server
-		{"sendCrashReport", "POST /client/crash-reports", "/client/crash-reports", sendsCurrent, func(ctx context.Context, api *Api) error {
-			return api.sendCrashReport(ctx, []byte("{}"))
-		}},
 		// the Protocol leaderboard: public with optional auth, and the
 		// caller's detail
 		{"SnTop", "GET /sn/top", "/sn/top", sendsCurrent, func(ctx context.Context, api *Api) error {
@@ -32,28 +27,6 @@ func apiCredentialNoExtensionCases() []apiCredentialCase {
 		}},
 		{"SnTopMe", "GET /sn/top/me", "/sn/top/me", sendsCurrent, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*SnTopMeResult]) { api.SnTopMe(cb) })
-		}},
-		// a device's own part of a Top 200 claim (sn_fleet_api.go), whose
-		// handlers take a client token only
-		{"snFleetDeviceWork", "GET /sn/fleet/device", "/sn/fleet/device", sendsCurrent, func(ctx context.Context, api *Api) error {
-			_, err := api.snFleetDeviceWork(ctx, false)
-			return err
-		}},
-		{"snFleetDeviceWorkNeedConsent", "GET /sn/fleet/device", "/sn/fleet/device", sendsCurrent, func(ctx context.Context, api *Api) error {
-			_, err := api.snFleetDeviceWork(ctx, true)
-			return err
-		}},
-		{"snFleetDeviceSignature", "POST /sn/fleet/device/signature", "/sn/fleet/device/signature", sendsCurrent, func(ctx context.Context, api *Api) error {
-			_, err := api.snFleetDeviceSignature(ctx, &snFleetDeviceSignatureArgs{})
-			return err
-		}},
-		{"snFleetDeviceBinding", "GET /sn/fleet/device/binding", "/sn/fleet/device/binding", sendsCurrent, func(ctx context.Context, api *Api) error {
-			_, err := api.snFleetDeviceBinding(ctx)
-			return err
-		}},
-		{"snFleetDeviceLeave", "POST /sn/fleet/device/leave", "/sn/fleet/device/leave", sendsCurrent, func(ctx context.Context, api *Api) error {
-			_, err := api.snFleetDeviceLeave(ctx, &snFleetDeviceLeaveArgs{})
-			return err
 		}},
 		// the claim relay (sn_claim_relay.go): the network's coldkeys, which
 		// its claims only ever pay. The apps show it and tap Claim now on a
@@ -90,22 +63,5 @@ func apiCredentialNoExtensionCases() []apiCredentialCase {
 			_, err := api.SnWalletDisconnectSyncWithContext(ctx, "123456")
 			return err
 		}},
-		// the network's own part of a Top 200 claim (sn_fleet_api.go)
-		{"snFleetClaimStatus", "GET /sn/fleet/claim", "/sn/fleet/claim", sendsNetwork, func(ctx context.Context, api *Api) error {
-			_, err := api.snFleetClaimStatus(ctx)
-			return err
-		}},
-		{"snFleetAuthorize", "POST /sn/fleet/authorization", "/sn/fleet/authorization", sendsNetwork, func(ctx context.Context, api *Api) error {
-			_, err := api.snFleetAuthorize(ctx, &snFleetAuthorizationArgs{})
-			return err
-		}},
-		{"snFleetHotkeySignatures", "POST /sn/fleet/hotkey-signatures", "/sn/fleet/hotkey-signatures", sendsNetwork, func(ctx context.Context, api *Api) error {
-			_, err := api.snFleetHotkeySignatures(ctx, &snFleetHotkeySignaturesArgs{})
-			return err
-		}},
-		{"snFleetTopUp", "POST /sn/fleet/top-up", "/sn/fleet/top-up", sendsNetwork, func(ctx context.Context, api *Api) error {
-			_, err := api.snFleetTopUp(ctx)
-			return err
-		}},
-	}, apiAgentKeyCredentialCases()...)
+	}, append(apiAgentKeyCredentialCases(), apiCredentialNoJsCases()...)...)
 }
