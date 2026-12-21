@@ -51,6 +51,14 @@ func TestMemoryOwnerCensusPrivateExclusiveAndSanitized(t *testing.T) {
 	if err := json.Unmarshal(data, &report); err != nil {
 		t.Fatal(err)
 	}
+	// the bytes are json.Encoder's: v1's encoding of the report, and a newline
+	var want strings.Builder
+	if err := json.NewEncoder(&want).Encode(&report); err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != want.String() {
+		t.Fatalf("the census's file is not json.Encoder's bytes:\n%s\nwant\n%s", data, want.String())
+	}
 	if report.Schema != 1 || report.UnixMillis <= 0 || report.Before.RuntimeBytes == 0 ||
 		report.Owners.BlockActions != 1 || report.Owners.BlockActionSlots != 8 {
 		t.Fatalf("incomplete report: %+v", report)
