@@ -26,6 +26,11 @@ const (
 	providerMemoryTestStatsByteCount    ByteCount = 1024
 )
 
+// The room the nat ledger keeps free after each of those fixed claims: a NAT,
+// a provider or a stats registration is admitted only when this much stays
+// free after it (Connect reserveNatFixedMemory, 14,136 bytes).
+var providerMemoryTestFixedClaimRoomByteCount = connect.NatFixedClaimProgressByteCount()
+
 // Owns all retry and retirement work until cleanup shuts admission and joins it.
 func providerMemoryTestDevice(t *testing.T, target ByteCount) (*DeviceLocal, *connect.Client) {
 	t.Helper()
@@ -84,8 +89,10 @@ func TestDeviceLocalProviderMemoryRequiredStatsAdmissionRetries(t *testing.T) {
 	for _, targetMiB := range []ByteCount{20, 28} {
 		device, _ := providerMemoryTestDevice(t, targetMiB*1024*1024)
 		memory := device.transferMemory
-		// Exactly enough for NAT+provider, but not the required subscription.
-		held := memory.root.TotalByteCount() - providerMemoryTestNatByteCount - providerMemoryTestProviderByteCount
+		// Exactly enough for NAT+provider and the room they leave, but not the
+		// required subscription.
+		held := memory.root.TotalByteCount() - providerMemoryTestNatByteCount - providerMemoryTestProviderByteCount -
+			providerMemoryTestFixedClaimRoomByteCount
 		if !memory.client.TryReserve(held) {
 			t.Fatal("sibling fill failed")
 		}
