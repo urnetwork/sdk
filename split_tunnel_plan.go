@@ -118,6 +118,11 @@ func NewSplitTunnelCapabilities(platform string, osMajorVersion int) *SplitTunne
 		capabilities.AppIdKind = SplitAppIdKindWindowsExePath
 		capabilities.AppBypass = true
 		capabilities.AppInclude = true
+		// the service's flow-owner lookup names each new flow's process at
+		// its first packet (windows Service/FlowOwner.h); offered, like the
+		// other app modes, only while the split-tunnel driver loads
+		// (AppSplitAvailability)
+		capabilities.AppPin = true
 		capabilities.AppChildProcesses = true
 	case SplitPlatformLinux:
 		capabilities.AppIdKind = SplitAppIdKindLinuxDesktopId

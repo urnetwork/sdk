@@ -175,8 +175,8 @@ func TestSplitTunnelMacosHostModesAndPresets(t *testing.T) {
 }
 
 // Every platform: the app rules screen offers only what the platform can
-// enforce, from the capabilities alone: Android bypass, include and pin;
-// Windows and Linux bypass and include; macOS 15 bypass; iOS no screen.
+// enforce, from the capabilities alone: Android and Windows bypass, include
+// and pin; Linux bypass and include; macOS 15 bypass; iOS no screen.
 func TestSplitTunnelViewControllerOptionsPerCapabilities(t *testing.T) {
 	device := testingSplitDevice(t)
 	for _, c := range []struct {
@@ -187,7 +187,7 @@ func TestSplitTunnelViewControllerOptionsPerCapabilities(t *testing.T) {
 	}{
 		{SplitPlatformAndroid, 33, true, []string{SplitModeBypass, SplitModeInclude, SplitModePin}},
 		{SplitPlatformAndroid, 28, true, []string{SplitModeBypass, SplitModeInclude}},
-		{SplitPlatformWindows, 10, true, []string{SplitModeBypass, SplitModeInclude}},
+		{SplitPlatformWindows, 10, true, []string{SplitModeBypass, SplitModeInclude, SplitModePin}},
 		{SplitPlatformLinux, 0, true, []string{SplitModeBypass, SplitModeInclude}},
 		{SplitPlatformMacos, 15, true, []string{SplitModeBypass}},
 		{SplitPlatformMacos, 14, false, nil},
@@ -213,6 +213,66 @@ func TestSplitTunnelViewControllerOptionsPerCapabilities(t *testing.T) {
 		}
 		device.CloseViewController(rules)
 		device.CloseViewController(vc)
+	}
+}
+
+// Windows: app pin (owner 2026-12-21), now that the service's flow-owner
+// lookup names each new flow's process at its first packet. A pin rule puts
+// the exe in the plan's pinned apps without changing the app mode (a pin is
+// placement, not membership), and, like bypass and include, pin is offered
+// only while the split-tunnel driver loads: unavailable, no pin can be set
+// and a kept pin rule shows inactive. Before, Windows offered no pin and its
+// plan named no pinned app.
+func TestSplitTunnelWindowsAppPinWhileTheDriverLoads(t *testing.T) {
+	game := `C:\Apps\Game\game.exe`
+	chat := `C:\Apps\Chat\chat.exe`
+	capabilities := NewSplitTunnelCapabilities(SplitPlatformWindows, 10)
+	if !capabilities.AppPin {
+		t.Fatal("windows offers no app pin")
+	}
+	plan := NewSplitTunnelPlan(testingSplitOverrides(
+		NewSplitAppRule(game, SplitAppIdKindWindowsExePath, SplitModePin),
+	), capabilities)
+	if got := testingSplitStrings(plan.PinnedAppIds); !reflect.DeepEqual(got, []string{game}) {
+		t.Fatalf("pinned apps = %v, want the pinned exe", got)
+	}
+	if plan.AppMode != SplitAppModeNone || SplitTunnelAppOutside(plan, game) {
+		t.Fatalf("a pin changed membership: app mode %q, outside %t", plan.AppMode, SplitTunnelAppOutside(plan, game))
+	}
+
+	device := testingSplitDevice(t)
+	vc := device.OpenAppSplitViewController()
+	defer device.CloseViewController(vc)
+	available := NewSplitTunnelCapabilities(SplitPlatformWindows, 10)
+	available.AppSplitAvailability = SplitAvailabilityAvailable
+	vc.SetCapabilities(available)
+	if !vc.SetAppMode(game, SplitModePin) {
+		t.Fatal("the driver loads and the app screen refuses a pin")
+	}
+	rowOf := func(appId string) *SplitAppRow {
+		for _, row := range vc.GetSnapshot().Rows.getAll() {
+			if SplitAppIdMatches(SplitAppIdKindWindowsExePath, row.AppId, appId) {
+				return row
+			}
+		}
+		return nil
+	}
+	if row := rowOf(game); row == nil || row.Mode != SplitModePin || !row.Active {
+		t.Fatalf("the pinned exe's row = %+v", row)
+	}
+
+	unavailable := NewSplitTunnelCapabilities(SplitPlatformWindows, 10)
+	unavailable.AppSplitAvailability = SplitAvailabilityUnavailable
+	unavailable.AppSplitUnavailableReason = "not_signed"
+	vc.SetCapabilities(unavailable)
+	if vc.SetAppMode(chat, SplitModePin) {
+		t.Fatal("a pin was set with no driver")
+	}
+	if vc.GetSnapshot().CanAddRule {
+		t.Fatal("rules can be added with no driver")
+	}
+	if row := rowOf(game); row == nil || row.Mode != SplitModePin || row.Active {
+		t.Fatalf("with no driver the kept pin row = %+v, want kept and inactive", row)
 	}
 }
 
