@@ -127,6 +127,36 @@ if [[ $? != 0 ]]; then
     exit 1
 fi
 
+# Run the race-relaxed tests next, without -race, each package directory in
+# its own process. The race detector doubles goroutine stacks, drops a quarter
+# of sync.Pool puts and adds its own allocations, so these tests skip or relax
+# their memory ceilings, heap bounds and deadlines under -race, and only a run
+# without it judges them. race_relaxed_tests.txt lists them, and
+# TestRaceRelaxedTestsRunWithoutRace keeps the list complete. -race=false
+# overrides a -race in GOFLAGS. It goes before the script's arguments, since a
+# -args among them hands what follows to the test binary, so a -race among
+# the arguments still wins.
+race_relaxed_list="$sdk_dir/race_relaxed_tests.txt"
+typeset -A race_relaxed_dir_names
+if [[ -f "$race_relaxed_list" ]]; then
+    while IFS=' ' read -r test_dir test_name || [[ -n "$test_dir" ]]; do
+        [[ -n "$test_dir" && "$test_dir" != \#* ]] || continue
+        race_relaxed_dir_names[$test_dir]+="${race_relaxed_dir_names[$test_dir]:+|}$test_name"
+    done < "$race_relaxed_list"
+fi
+# the sdk has race-relaxed tests, so finding none there means the list broke;
+# a module without the list, as the launcher's own test fixtures are, has none
+if (( ${#race_relaxed_dir_names} == 0 )) && [[ "$(cd "$sdk_dir" && go list -m)" == github.com/urnetwork/sdk ]]; then
+    echo "SDK race-relaxed test list names no tests: $race_relaxed_list" >&2
+    exit 1
+fi
+for d in ${(ok)race_relaxed_dir_names}; do
+    (
+        cd "$sdk_dir/$d" || exit $?
+        go test "${sdk_test_runtime_args[@]}" -timeout 0 -v -race=false -run "^(${race_relaxed_dir_names[$d]})\$" "$@"
+    ) || exit $?
+done
+
 # Match the test command's package-loading flags. Go applies GOFLAGS itself,
 # including test-only flags that go list correctly ignores. Consume test flag
 # values so a pattern such as `-run -tags` is not mistaken for a build flag.

@@ -210,11 +210,18 @@ func scratchDeviceSettledRuntime() scratchDeviceRuntime {
 // count took in the runtime's own allocations, 16 bytes to 5.6 KB, for a
 // collection before the second read, for the storage runtime/metrics reads
 // into, for a goroutine's first wait on a processor and for a new thread, and
-// an op that allocates nothing measured more than nothing.
+// an op that allocates nothing measured more than nothing. A thread is the
+// runtime's even on one processor: when a call blocks in a write (a log line
+// to the parent's pipe, which a loaded host reads late), the runtime hands
+// the processor to an idle thread, and starts one when it has none, its m,
+// g0, signal g and profile stacks 5,576 bytes on the heap, 2.8 bytes a line
+// over 2,000 lines. So the calls find spare threads started before they are
+// counted.
 func scratchDeviceAllocationsPerCall(count int, op func()) (byteCount float64, objectCount float64) {
 	var before runtime.MemStats
 	var after runtime.MemStats
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	scratchDeviceStartSpareThreads(2)
 	runtime.GC()
 	runtime.GC()
 	runtime.ReadMemStats(&before)
@@ -224,6 +231,28 @@ func scratchDeviceAllocationsPerCall(count int, op func()) (byteCount float64, o
 	runtime.ReadMemStats(&after)
 	return float64(after.TotalAlloc-before.TotalAlloc) / float64(count),
 		float64(after.Mallocs-before.Mallocs) / float64(count)
+}
+
+// Leaves the runtime at least spareCount idle threads. Each goroutine locks a
+// thread of its own until all are locked, so the runtime starts the threads
+// it lacks, and then lets its thread go idle, where the runtime keeps it for
+// the next processor it hands off.
+func scratchDeviceStartSpareThreads(spareCount int) {
+	var locked sync.WaitGroup
+	var done sync.WaitGroup
+	locked.Add(spareCount)
+	release := make(chan struct{})
+	for range spareCount {
+		done.Go(func() {
+			runtime.LockOSThread()
+			defer runtime.UnlockOSThread()
+			locked.Done()
+			<-release
+		})
+	}
+	locked.Wait()
+	close(release)
+	done.Wait()
 }
 
 // Records every allocation in the heap profile from now on. Call first in a
