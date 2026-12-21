@@ -250,6 +250,20 @@ Windows' lookup, which answered the owner of every attributable flow, pins nothi
    - The cost: the precedence footgun. One included app moves every other app out, which the screen states and draws.
 4. **Rules stay per device, wiped on logout, for now.** The model is sync-ready (`AppIdKind`, `Origin`, `ModifiedTime`, stable ids), so network-wide sync needs no format change. Sync also needs deletion tombstones, a separate record, when it comes.
 
+Two more, decided after the adopters landed (2026-12-21):
+
+5. **A bypassed host also skips the ad blocker, as if URnetwork were off.** The owner kept it.
+   - Its traffic skips the blocker since phase 1, and its name lookups since phase 1b: they resolve natively, never through the blocker or the chosen DNS.
+   - A block rule still wins over a bypass, as connect merges.
+   - The DNS settings' blocker note says that bypassed sites are not checked.
+6. **While the kill switch holds traffic, an excluded app's own name lookups stay held on macOS and Windows.** The owner accepted it as an OS limit: no DNS leaks.
+   - Both systems resolve names through one system-wide resolver: mDNSResponder on macOS, dnscache on Windows. Neither the sdk nor the adapter can tell which app asked, so the lookup is held like any other.
+   - While held, an excluded app still reaches:
+     - addresses it already has;
+     - on macOS, what it opens by name, which the proxy resolves natively, and names a host rule bypasses (phase 1b's held bypass);
+     - on Windows, names it looks up on its own port-53 sockets rather than through dnscache. A bypass by name stays held there (WFP Armed, below).
+   - Lookups through Linux's nss-resolve hit the same limit (below, "Known limits per platform").
+
 ## 7. What Android already has and how the sdk adopts it
 
 | Android today | sdk equivalent |
@@ -325,7 +339,7 @@ Android's adoption is mostly deleting: the policy, partition, input validation, 
   - Include mode needs the include slice and an inverse mark.
 - **All platforms.**
   - Bypass is unencrypted by URnetwork by design (classical and PQ).
-  - A host bypass now also skips the ad blocker. That is the consistent reading of "as if URnetwork were off".
+  - A host bypass now also skips the ad blocker. That is the consistent reading of "as if URnetwork were off" (decision 5).
   - Behaviour changes ship with the next nightly once each app merges. Phase 1 alone changes two things: the kill switch with legacy host bypass rules (decision 2), and Windows' implicit pins (R2).
 
 ### Test plan per platform (compile checks only for apps, per the no-app-tests rule)
@@ -345,7 +359,7 @@ Android's adoption is mostly deleting: the policy, partition, input validation, 
 - **The device's own resolver** is the platform's, the one the device's calls to the operator's services use (connect `dialResolver`): the OS resolver on Android and Apple, whose lookups from the tunnel's own process leave outside the tunnel; on Windows and Linux the egress-bound in-process resolver, which asks the physical link's resolvers on sockets that leave outside the tunnel. Neither comes back into the tunnel.
 - **Addresses only.** A and AAAA ask it; other types for a bypassed name (HTTPS, SVCB, TXT) answer empty, since the tunnel's answer would carry the exit's address hints, and the client falls back to A and AAAA. A miss answers empty NOERROR; a failure answers SERVFAIL. Neither falls back to the tunnel.
 - **A block wins.** A name a block rule also matches is not resolved natively, as connect merges.
-- **The blocker.** A bypassed name skips the ad blocker, as phase 1 made the bypass's traffic skip it ("bypass means as if URnetwork were off"). This follows the owner's pending answer on that question.
+- **The blocker.** A bypassed name skips the ad blocker, as phase 1 made the bypass's traffic skip it ("bypass means as if URnetwork were off"). The owner kept it (decision 5).
 - **Answers** carry `NativeAnswerTtl` (60 s), at most `MaxNativeAnswerAddrs` (16) addresses so they fit UDP/53, and at most `MaxInflightNativeLookups` (32) lookups run at once; a query past that is dropped and retried (`connect.SplitBypassSettings`).
 
 **The held bypass (decision 2 in the held state).** While the kill switch holds traffic with no window (route local off, no remote client), the device's send path asks `SplitBypass.ClassifyHeld` for each packet:
@@ -362,12 +376,61 @@ DNS is claimed ahead of the destination, as the mux does, so a name answers the 
 The sdk answers natively only names a host rule bypasses. It cannot tell which app made a lookup that reaches the tunnel's DNS through the system resolver (mDNSResponder, dnscache, systemd-resolved), so it cannot answer an excluded app's lookups natively, and while held it holds them like any other. Each adapter makes the apps its plan sends outside the tunnel (`SplitTunnelAppResolvesNatively`) resolve natively, in every state, the kill switch's held state included:
 
 - **Android:** an excluded package is outside the VpnService, its DNS included, so it resolves on the underlying network. Nothing more to do. Lockdown ("Block connections without VPN") blocks excluded apps; the app says so.
-- **macOS:** the transparent proxy dials a flow's `remoteHostname` on the physical interface, so a flow by name resolves natively, connected or held (the proxy runs whenever the tunnel captures). A lookup the app makes itself through mDNSResponder reaches the tunnel's DNS: answered by the tunnel while connected, held while held, unless a host rule bypasses the name. Known limit.
+- **macOS:** the transparent proxy dials a flow's `remoteHostname` on the physical interface, so a flow by name resolves natively, connected or held (the proxy runs whenever the tunnel captures). A lookup the app makes itself through mDNSResponder reaches the tunnel's DNS: answered by the tunnel while connected, held while held, unless a host rule bypasses the name. Known limit, accepted (decision 6).
 - **iOS:** no app rules.
-- **Windows:** the WFP permits an excluded app's own port-53 sockets in every state. Lookups through dnscache stay on the tunnel's resolver while connected, resolve natively in Include mode with no tunnel, and stay blocked in Exclude mode while held. Known limit.
-- **Linux:** the daemon redirects the excluded slice's :53 to its loopback forwarder, which asks the native resolvers, in every state.
+- **Windows:** the WFP permits an excluded app's own port-53 sockets in every state. Lookups through dnscache stay on the tunnel's resolver while connected, resolve natively in Include mode with no tunnel, and stay blocked in Exclude mode while held. Known limit, accepted (decision 6).
+- **Linux:** the daemon redirects the excluded slice's :53 to its loopback forwarder, which asks the native resolvers, in every state. A lookup through nss-resolve's varlink socket sends no :53, so it is the same limit as decision 6.
 
 An adapter that cannot do this for a state reports it as a known limit, never silently.
+
+## Known limits per platform (the adopters' reports, 2026-12-21)
+
+What each app could not do once it adopted the sdk and phase 1b. Each is an OS limit, or a follow-up named here. The screens draw only what the capability matrix offers, so none of this appears as a control that does nothing.
+
+**Every platform.**
+- A bypassed host skips the ad blocker, its traffic and its name lookups alike (decision 5). A block rule still wins.
+- URnetwork does not encrypt bypassed traffic, classically or with PQ. That is what a bypass is.
+- A rule change reaches connections already open only where the platform can reset them (below). Elsewhere they keep their path until they reconnect.
+
+**Android.**
+- With the system's "Block connections without VPN" on, Android itself blocks every app outside the VPN, bypassed and not-included apps alike. The app shows `app_split_lockdown_note`.
+- App pin needs API 29 or later (`getConnectionOwnerUid`). Below that, a pin has no per-app effect.
+- Host rules (bypass, use tunnel, pin, block, allow) act only on traffic inside the tunnel, never on an app outside it.
+- Android has no API to reset another app's open sockets when a rule changes. The plan applies to the rebuilt VPN interface.
+- Apps outside the VPN resolve natively, Private DNS included, since their DNS is outside the VpnService too. No DNS limit.
+
+**macOS.**
+- App bypass needs macOS 15 or later (the transparent proxy).
+- There is no app include (it needs MDM per-app VPN) and no app pin (the packet tunnel has no flow owner).
+- A newly excluded app's connections already open in the tunnel stay there until they reconnect. The proxy sees only new flows.
+- An excluded app's own lookups go through mDNSResponder to the tunnel's DNS (decision 6):
+  - while connected, the tunnel's DNS answers them, so an app that then connects by address goes out directly, to the address the tunnel gave;
+  - while the kill switch holds traffic, they are held.
+- Only flows opened by name resolve natively, in the proxy's relay.
+
+**iOS, and macOS before 15.**
+- Host rules only. Per-app VPN is MDM-only.
+
+**Windows.**
+- Per-app rules need the signed split-tunnel driver. Until Microsoft signs it, app rules do not apply on retail installs: the screen says so, and the rules are kept. The firewall part works without the driver.
+- Lookups through dnscache are not per-app (decision 6). An excluded app's own port-53 sockets go out natively in every state. Its dnscache lookups:
+  - use the tunnel's resolver while connected;
+  - resolve natively in Include mode with no tunnel;
+  - stay held in Exclude mode while the kill switch holds.
+- A rule change resets the moved apps' IPv4 TCP connections. IPv6 and UDP sockets are not reset, so they keep their path until they reconnect.
+- While the kill switch holds with no tunnel (WFP Armed), the firewall lifts only addresses and ranges (`BypassHostRoutes`). A host rule by name stays held there.
+- App pin is off. FlowOwner snapshots the connection tables about once a second, so it would miss most new TCP flows of a pinned app. Pin needs per-flow process attribution, from the driver or from ETW (a follow-up).
+
+**Linux.**
+- App rules apply to apps opened from their launcher copies ("(outside VPN)", "(VPN only)"). Nothing resets a running app's sockets on a rule change, so an app already running keeps its path until it is opened again from its copy.
+- Flatpak and Snap apps are not offered: they leave the slice.
+- App rules need cgroup v2 and nftables with the `socket cgroupv2` match. The daemon probes for both, and the rules are kept when either is missing.
+- Exclusion matches only the tunnel owner's apps; other users' apps stay in the tunnel. Forwarded traffic (containers, VMs) stays in the tunnel in both modes.
+- An excluded app's queries on :53 resolve natively in every state, through the daemon's forwarder. Lookups through nss-resolve's varlink socket (distributions whose nsswitch uses `resolve`) send no :53:
+  - they get the tunnel's answer while connected;
+  - they stay held while the kill switch holds (decision 6).
+- While the kill switch holds with no tunnel (the nft floor), only `BypassHostRoutes` are lifted. A host rule by name stays held there.
+- App pin: no. There is no flow attribution yet; sock_diag to a cgroup to an app scope is feasible later.
 
 ## 10. Tests (sdk, phase 1)
 
