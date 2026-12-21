@@ -161,9 +161,10 @@ func TestMemoryBoundScratchTransferSendPackReliable(t *testing.T) {
 }
 
 // The device's send of one udp packet, which the multi client channel sends
-// without transfer acknowledgement.
+// without transfer acknowledgement: 0 B/op. It allocated 736 B/op while each
+// send made a new SendPack (704 B) and left the sequence loop an accounting
+// record of its own (connect Client.takeSendPack, noAckFastPathAccounting).
 func TestMemoryBoundScratchTransferSendPackNoAck(t *testing.T) {
-	t.Skip("UNBOUNDED on main: send pack noack: 736 B/op (its SendPack, 704 B), 21 in flight per stalled sequence retain 25-187 KB (SendInFlightNoAckRouteBlocked), charged 0")
 	runScratchTransferPerOperation(t, "send pack noack", func(t *testing.T, pair *scratchTransferPair, meter *scratchTransferMeter) {
 		scratchTransferSendWindows(t, pair, meter, false, scratchTransferWindowOperationCount, false)
 	})
@@ -179,9 +180,10 @@ func TestMemoryBoundScratchTransferSendPackBurst(t *testing.T) {
 
 // The device's processing of its provider's acknowledgements: per Pack
 // acknowledged. Each window's 16 sends reach the provider outside the window,
-// and its acknowledgements reach the device inside it.
+// and its acknowledgements reach the device inside it: 0 B/op. It allocated
+// 29-88 B/op while each acknowledgement published the lane version map again
+// (connect setLogicalLaneVersionWithLock).
 func TestMemoryBoundScratchTransferAckReceive(t *testing.T) {
-	t.Skip("UNBOUNDED on main: ack receive: 55-88 B/op (publishLogicalLaneVersionsWithLock copies the lane version map, 48 B), 1 in flight (the receive pump), charged 0")
 	runScratchTransferPerOperation(t, "ack receive", func(t *testing.T, pair *scratchTransferPair, meter *scratchTransferMeter) {
 		sentCount := pair.deviceAckCount.Load() + pair.deviceAckErrorCount.Load()
 		ackMessageCount := 0
