@@ -1,5 +1,6 @@
 //go:build !ios_extension && !sidecar_http && !js
 
+// Exercise member page admission and publication with a native owner and a controlled transport.
 package sdk
 
 import (
@@ -40,6 +41,7 @@ type testTeamPageRead struct {
 	jwt   string
 }
 
+// Keep the real sign-in and rejection paths without scheduled credential reads.
 func newTestTeamPageRead(t *testing.T) *testTeamPageRead {
 	t.Helper()
 	settings := DefaultSidecarSettings()
@@ -49,8 +51,10 @@ func newTestTeamPageRead(t *testing.T) *testTeamPageRead {
 	})
 	api := newApi(t.Context(), nil, teamMemberTestApiUrl)
 	t.Cleanup(api.Close)
-	// Some fixtures attach LocalState to exercise durable rejection. Only the
-	// GET and the rejection transaction participate in these tests.
+	// Even a dormant token worker reads the credential after sign-in. Join it
+	// before that wake so only the test can contend with the nonblocking capture.
+	api.tokenManager.Close()
+	testingAwaitAuthBoundary(t, api.tokenManager.done)
 	api.networkRenewer = nil
 	api.setHttpPostRaw(func(context.Context, string, []byte, string) ([]byte, error) {
 		return nil, errors.New("the fixture has no POST transport")
@@ -138,18 +142,35 @@ func awaitTestTeamPageLock(t *testing.T, frame string, finished <-chan testTeamP
 	}
 }
 
-// The public entry rejects an unenrolled native owner before sending anything.
+// A busy credential blocks capture. Once free, the same public read must reject the missing network.
 func TestSidecarTeamMemberReadRequiresVerifiedLocalOwner(t *testing.T) {
 	fixture := newTestTeamPageRead(t)
 	fixture.api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) {
 		t.Error("the unenrolled owner reached its transport")
 		return []byte("{}"), nil
 	})
+	fixture.api.setHttpPostRaw(func(context.Context, string, []byte, string) ([]byte, error) {
+		t.Error("the unenrolled owner attempted a write")
+		return nil, errors.New("unexpected write")
+	})
 	team := fixture.owner.Team()
-	answer := fixture.answer(team.MembersForMemberWithApi(fixture.api, teamTestMemberId, ""))
-	if answer.Ok || answer.Code != sidecarTeamCodeWrongNetwork || team.currentApi() != nil {
-		t.Fatal("the public path did not refuse a missing local network")
+	target := fixture.api.captureNetworkTarget()
+	requireRefusal := func(answer sidecarTeamMembersAnswer, wantCode string) {
+		t.Helper()
+		installed := team.currentApi() != nil
+		intact := fixture.api.captureNetworkTarget() == target && fixture.api.GetByJwt() == fixture.jwt
+		if answer.Ok || answer.Code != wantCode || installed || !intact {
+			t.Fatalf("want %q, got ok=%t code=%q installed=%t credential intact=%t", wantCode, answer.Ok, answer.Code, installed, intact)
+		}
 	}
+	busy := func() sidecarTeamMembersAnswer {
+		fixture.api.mutex.Lock()
+		defer fixture.api.mutex.Unlock()
+		return fixture.answer(team.MembersForMemberWithApi(fixture.api, teamTestMemberId, ""))
+	}()
+	requireRefusal(busy, sidecarTeamCodeSessionChanged)
+	answer := fixture.answer(team.MembersForMemberWithApi(fixture.api, teamTestMemberId, ""))
+	requireRefusal(answer, sidecarTeamCodeWrongNetwork)
 }
 
 // Closing the original store cancels the request context used for native capture.
