@@ -337,24 +337,40 @@ func TestCrashReportPromptShowsOnlyWhenACrashReportWaits(t *testing.T) {
 	t.Run("a crash signed out, then signed in", func(t *testing.T) {
 		clock := &crashReportTestClock{now: crashReportTestNow}
 		settings := crashReportTestSettings()
-		// the poll waits for the test's word
-		poll := make(chan time.Time)
-		settings.after = func(time.Duration) <-chan time.Time { return poll }
+		// The report count can be visible before the credential poll starts.
+		// Keep the session signed out until the poll requests its first timer.
+		pollRequested := make(chan time.Duration, 1)
+		poll := make(chan time.Time, 1)
+		var firstPoll sync.Once
+		settings.after = func(interval time.Duration) <-chan time.Time {
+			firstPoll.Do(func() { pollRequested <- interval })
+			return poll
+		}
 		store := newCrashReportTestStore(t, settings, clock)
 		store.AddMetricKitDiagnosticPayload(crashReportTestPayload(1, 0, 0), 0, crashReportTestEndMillis)
 		session := false
 		vc := newCrashReportTestController(store, sender, &session, sessionLock)
 		defer vc.Close()
 		vc.Start()
-		snapshot := waitForCrashReportSnapshot(t, vc, func(s *CrashReportSnapshot) bool { return s.ReportCount == 1 })
-		if snapshot.ShowPrompt {
-			t.Fatalf("asks with no session: %+v", snapshot)
+		select {
+		case interval := <-pollRequested:
+			if interval != settings.CredentialPollInterval {
+				t.Fatalf("poll interval = %s, want %s", interval, settings.CredentialPollInterval)
+			}
+		case <-time.After(testingScaled(10 * time.Second)):
+			t.Fatal("the signed-out controller never requested a credential poll")
+		}
+		if snapshot := vc.GetSnapshot(); snapshot.ShowPrompt || snapshot.ReportCount != 1 || snapshot.SendingCount != 0 {
+			t.Fatalf("signed-out snapshot: %+v", snapshot)
 		}
 		sessionLock.Lock()
 		session = true
 		sessionLock.Unlock()
 		poll <- time.Time{}
-		waitForCrashReportSnapshot(t, vc, func(s *CrashReportSnapshot) bool { return s.ShowPrompt })
+		snapshot := waitForCrashReportSnapshot(t, vc, func(s *CrashReportSnapshot) bool { return s.ShowPrompt })
+		if snapshot.ReportCount != 1 || snapshot.SendingCount != 0 {
+			t.Fatalf("signed-in snapshot: %+v", snapshot)
+		}
 	})
 
 	t.Run("a crash that comes after the start", func(t *testing.T) {
