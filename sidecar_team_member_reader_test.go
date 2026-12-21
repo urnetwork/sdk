@@ -142,15 +142,21 @@ func awaitTestTeamPageLock(t *testing.T, frame string, finished <-chan testTeamP
 	}
 }
 
-// A busy credential blocks capture. Once free, the same public read must reject the missing network.
+// A busy credential refuses capture immediately. Once free, the read must reject the missing network.
 func TestSidecarTeamMemberReadRequiresVerifiedLocalOwner(t *testing.T) {
 	fixture := newTestTeamPageRead(t)
+	select {
+	case <-fixture.api.tokenManager.done:
+	default:
+		t.Fatal("the credential worker can still contend with member capture")
+	}
+	var sends atomic.Int32
 	fixture.api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) {
-		t.Error("the unenrolled owner reached its transport")
+		sends.Add(1)
 		return []byte("{}"), nil
 	})
 	fixture.api.setHttpPostRaw(func(context.Context, string, []byte, string) ([]byte, error) {
-		t.Error("the unenrolled owner attempted a write")
+		sends.Add(1)
 		return nil, errors.New("unexpected write")
 	})
 	team := fixture.owner.Team()
@@ -159,16 +165,34 @@ func TestSidecarTeamMemberReadRequiresVerifiedLocalOwner(t *testing.T) {
 		t.Helper()
 		installed := team.currentApi() != nil
 		intact := fixture.api.captureNetworkTarget() == target && fixture.api.GetByJwt() == fixture.jwt
-		if answer.Ok || answer.Code != wantCode || installed || !intact {
-			t.Fatalf("want %q, got ok=%t code=%q installed=%t credential intact=%t", wantCode, answer.Ok, answer.Code, installed, intact)
+		if answer.Ok || answer.Code != wantCode || installed || !intact || sends.Load() != 0 {
+			t.Fatalf("want %q, got ok=%t code=%q installed=%t credential intact=%t sends=%d",
+				wantCode, answer.Ok, answer.Code, installed, intact, sends.Load())
 		}
 	}
-	busy := func() sidecarTeamMembersAnswer {
+	// Release before joining even if capture regresses to a blocking lock.
+	busy := func() testTeamPageReply {
+		t.Helper()
+		done := make(chan struct{})
+		var reply testTeamPageReply
 		fixture.api.mutex.Lock()
-		defer fixture.api.mutex.Unlock()
-		return fixture.answer(team.MembersForMemberWithApi(fixture.api, teamTestMemberId, ""))
+		defer func() {
+			fixture.api.mutex.Unlock()
+			testingAwaitAuthBoundary(t, done)
+		}()
+		go func() {
+			defer close(done)
+			reply.data, reply.err = team.MembersForMemberWithApi(fixture.api, teamTestMemberId, "")
+		}()
+		select {
+		case <-done:
+			return reply
+		case <-time.After(testSidecarTimeout):
+			t.Fatal("the member read waited for a busy credential")
+			return testTeamPageReply{}
+		}
 	}()
-	requireRefusal(busy, sidecarTeamCodeSessionChanged)
+	requireRefusal(fixture.answer(busy.data, busy.err), sidecarTeamCodeSessionChanged)
 	answer := fixture.answer(team.MembersForMemberWithApi(fixture.api, teamTestMemberId, ""))
 	requireRefusal(answer, sidecarTeamCodeWrongNetwork)
 }
