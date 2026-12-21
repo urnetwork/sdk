@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // Phase 1b of the split tunnel unification (SPLIT-TUNNEL.md "Phase 1b"),
