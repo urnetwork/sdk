@@ -326,16 +326,25 @@ type NetworkSpace struct {
 	// new ones, and two interleaved would leave a client nobody closes. Taken
 	// before the state lock, never inside it.
 	extenderRestartLock sync.Mutex
-	// The attesting provider of the device that provides in this space, and
-	// the reporter its probes go to (connect/DESIGNNOTES4.md §1, GEOMAP §2.5).
-	// Nil while no device in the space provides: a provider installs the pair
-	// when its provide mode leaves none and clears it when the mode returns
-	// to none or it closes. The space keeps the pair rather than leaving it
-	// on the client alone, because a settings change replaces the client in
-	// place (K6) and the replacement must attest exactly as the one it
-	// replaced, no more and no less.
-	extenderProbeAttestor *connect.ExtenderProbeAttestor
-	extenderProbeReporter *connect.ExtenderPingReporter
+	// The attesting provider of every device that provides in this space, in
+	// the order installed, each with the reporter its probes go to
+	// (connect/DESIGNNOTES4.md §1, GEOMAP §2.5). Empty while no device in the
+	// space provides: a provider installs its pair when its provide mode
+	// leaves none and clears it when the mode returns to none or it closes.
+	// Every provider attests its own pings (B5): on the space's network client
+	// the first attests in the probe pass and every other through the
+	// client's paced runner. The space keeps the pairs rather than leaving
+	// them on the client alone, because a settings change replaces the client
+	// in place (K6) and the replacement must attest exactly as the one it
+	// replaced, no more and no less. A space on an extender host keeps them
+	// too and attests them where its own path is measured
+	// (extenderProbeAttestationPath).
+	extenderProbeAttestors []*spaceExtenderProbeAttestor
+	// The runner of a space on an extender host whose dial path is not the
+	// host's (extenderProbeAttestationPath): it attests the providers of this
+	// space over the host's directory through this space's own strategy. Nil
+	// until one of them installs, and for every other space.
+	extenderProbeAttestation *connect.ExtenderProbeAttestation
 	// The extender identity of a space with no local state (B1): the seed an
 	// embedder supplied through the device's key material, else one generated
 	// at first use. A space with local state keeps `.extender_key` instead,
@@ -514,40 +523,194 @@ func (self *NetworkSpace) getExtenderNetworkClient() *connect.ExtenderNetworkCli
 	return self.extenderNetworkClient
 }
 
-// Installs the attesting provider, and the reporter its probes go to, on the
-// refresh loop this space runs now and on every replacement a settings change
-// builds (K6), a space with no loop yet keeping the pair for its first. Only a
-// providing device calls this, when its provide mode leaves none: a device
-// that does not provide never identifies itself to an extender. The client
-// is written under the space lock, which orders an install, a clear and a
-// replacement, so none of them can land between another's read and its write.
+// One attesting provider of a space and where its pings are reported.
+type spaceExtenderProbeAttestor struct {
+	attestor *connect.ExtenderProbeAttestor
+	reporter *connect.ExtenderPingReporter
+}
+
+// Where the providers of a space have their probes attested, which is always
+// on the dial path of the space itself, since a ping is the claim of the
+// provider whose path it measured (GEOMAP §2.5):
+//   - a space that runs its own stack attests them on its network client;
+//   - a space on an extender host whose dial path is the host's -- the same
+//     proxy, or both direct, through the same dialer -- hands them to the
+//     host's space, whose network client then attests them beside its own;
+//   - a space on an extender host with a path of its own, such as each slot
+//     of the sn miner behind its own proxy (connect#227), attests them through
+//     a runner of its own (connect.ExtenderProbeAttestation), over the host's
+//     directory and its own strategy, so each probe takes the provider's own
+//     path. It never rides the host's path, which measures somewhere else.
+type spaceExtenderProbeAttestationPath int
+
+const (
+	spaceExtenderProbeAttestationOwnClient spaceExtenderProbeAttestationPath = iota
+	spaceExtenderProbeAttestationHost
+	spaceExtenderProbeAttestationOwnRunner
+)
+
+// Where this space's providers attest (spaceExtenderProbeAttestationPath).
+// Fixed at construction, since both the host and the strategy settings are.
+func (self *NetworkSpace) extenderProbeAttestationPath() spaceExtenderProbeAttestationPath {
+	switch {
+	case self.extenderHost == nil:
+		return spaceExtenderProbeAttestationOwnClient
+	case spaceDialPathsMatch(self.clientStrategySettings, self.extenderHost.clientStrategySettings):
+		return spaceExtenderProbeAttestationHost
+	default:
+		return spaceExtenderProbeAttestationOwnRunner
+	}
+}
+
+// Whether two strategies dial along one path: the same socks proxy -- network,
+// address and credentials, since a proxy may pick its exit by the user it
+// is given -- or none for both, through the same dialer settings.
+func spaceDialPathsMatch(a *connect.ClientStrategySettings, b *connect.ClientStrategySettings) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	if a.DialContextSettings != b.DialContextSettings {
+		return false
+	}
+	aProxy, bProxy := a.ProxySettings, b.ProxySettings
+	if aProxy == nil || bProxy == nil {
+		return aProxy == nil && bProxy == nil
+	}
+	if aProxy.Network != bProxy.Network || aProxy.Address != bProxy.Address {
+		return false
+	}
+	if aProxy.Auth == nil || bProxy.Auth == nil {
+		return aProxy.Auth == nil && bProxy.Auth == nil
+	}
+	return aProxy.Auth.User == bProxy.Auth.User && aProxy.Auth.Password == bProxy.Auth.Password
+}
+
+// Installs one attesting provider, and the reporter its probes go to, beside
+// any already installed: every provider of the space attests (B5), where its
+// own path is measured (extenderProbeAttestationPath). On a space that runs its
+// own stack the pair goes onto the refresh loop this space runs now and onto
+// every replacement a settings change builds (K6), a space with no loop yet
+// keeping it for its first. Only a providing device calls this, when its
+// provide mode leaves none: a device that does not provide never identifies
+// itself to an extender. The client is written under the space lock, which
+// orders an install, a clear and a replacement, so none of them can land
+// between another's read and its write.
 func (self *NetworkSpace) setExtenderProbeAttestor(
 	attestor *connect.ExtenderProbeAttestor,
 	reporter *connect.ExtenderPingReporter,
 ) {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	self.extenderProbeAttestor = attestor
-	self.extenderProbeReporter = reporter
-	if self.extenderNetworkClient != nil {
-		self.extenderNetworkClient.SetProbeAttestor(attestor, reporter)
+	if attestor == nil {
+		return
+	}
+	path := self.extenderProbeAttestationPath()
+	probeAttestation := func() *connect.ExtenderProbeAttestation {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.closed {
+			return nil
+		}
+		installed := false
+		for _, probeAttestor := range self.extenderProbeAttestors {
+			if probeAttestor.attestor == attestor {
+				probeAttestor.reporter = reporter
+				installed = true
+			}
+		}
+		if !installed {
+			self.extenderProbeAttestors = append(self.extenderProbeAttestors, &spaceExtenderProbeAttestor{
+				attestor: attestor,
+				reporter: reporter,
+			})
+		}
+		switch path {
+		case spaceExtenderProbeAttestationOwnClient:
+			if self.extenderNetworkClient != nil {
+				self.extenderNetworkClient.AddProbeAttestor(attestor, reporter)
+			}
+		case spaceExtenderProbeAttestationOwnRunner:
+			if self.extenderProbeAttestation == nil {
+				self.extenderProbeAttestation = self.newExtenderProbeAttestationWithLock()
+			}
+			return self.extenderProbeAttestation
+		}
+		return nil
+	}()
+	switch path {
+	case spaceExtenderProbeAttestationHost:
+		// the host's space keeps the pair, so its replacements attest it too
+		self.extenderHost.setExtenderProbeAttestor(attestor, reporter)
+	case spaceExtenderProbeAttestationOwnRunner:
+		if probeAttestation != nil {
+			probeAttestation.Add(attestor, reporter)
+		}
 	}
 }
 
+// The runner of a space on an extender host with a dial path of its own: the
+// host's directory, which it only reads, this space's own strategy, and the
+// window and pacing this space's network client would have. Nil where this
+// space would run no network client -- the switch is off, or it has no
+// extender dns name -- since the runner probes extenders as the client does.
+func (self *NetworkSpace) newExtenderProbeAttestationWithLock() *connect.ExtenderProbeAttestation {
+	values := self.values
+	if extenderNetworkClientDisabled.Load() || !extenderNetworkClientRuns(&self.key, &values) {
+		return nil
+	}
+	settings := connect.ExtenderProbeAttestationSettingsFor(spaceExtenderNetworkClientSettings(
+		&self.key,
+		&values,
+		ExtenderRoleFeed,
+		self.apiUrl,
+		self.log,
+	))
+	return connect.NewExtenderProbeAttestation(
+		self.ctx,
+		self.extenderHost.extenderDirectory,
+		self.clientStrategy.ConnectSettings(),
+		settings,
+	)
+}
+
 // Clears the attestor a provider installed, when its provide mode returns to
-// none or it closes, and nothing installed after it: of two devices that
-// share a space, the one that stops must not leave the other ranking only.
+// none or it closes, and only that one: of two devices that share a space,
+// the one that stops must not stop the other attesting.
 func (self *NetworkSpace) clearExtenderProbeAttestor(attestor *connect.ExtenderProbeAttestor) {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	if attestor == nil || self.extenderProbeAttestor != attestor {
+	if attestor == nil {
 		return
 	}
-	self.extenderProbeAttestor = nil
-	self.extenderProbeReporter = nil
-	if self.extenderNetworkClient != nil {
-		self.extenderNetworkClient.SetProbeAttestor(nil, nil)
+	path := self.extenderProbeAttestationPath()
+	probeAttestation := func() *connect.ExtenderProbeAttestation {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		installed := slices.ContainsFunc(self.extenderProbeAttestors, func(probeAttestor *spaceExtenderProbeAttestor) bool {
+			return probeAttestor.attestor == attestor
+		})
+		if !installed {
+			return nil
+		}
+		self.extenderProbeAttestors = slices.DeleteFunc(slices.Clone(self.extenderProbeAttestors), func(probeAttestor *spaceExtenderProbeAttestor) bool {
+			return probeAttestor.attestor == attestor
+		})
+		if path == spaceExtenderProbeAttestationOwnClient && self.extenderNetworkClient != nil {
+			self.extenderNetworkClient.RemoveProbeAttestor(attestor)
+		}
+		return self.extenderProbeAttestation
+	}()
+	switch path {
+	case spaceExtenderProbeAttestationHost:
+		self.extenderHost.clearExtenderProbeAttestor(attestor)
+	case spaceExtenderProbeAttestationOwnRunner:
+		if probeAttestation != nil {
+			probeAttestation.Remove(attestor)
+		}
 	}
+}
+
+// The attesting providers this space keeps, in the order installed.
+func (self *NetworkSpace) extenderProbeAttestorsValue() []*spaceExtenderProbeAttestor {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return slices.Clone(self.extenderProbeAttestors)
 }
 
 // A copy of this space's values. The extender fields are replaced in place by
@@ -1257,9 +1420,12 @@ func (self *NetworkSpace) restartExtenderNetwork(resetId string) {
 			}
 			self.extenderNetworkClient = networkClient
 			// the replacement attests exactly as the client it replaced did,
-			// in the same scope, so a provider's close cannot land in between
-			if networkClient != nil && self.extenderProbeAttestor != nil {
-				networkClient.SetProbeAttestor(self.extenderProbeAttestor, self.extenderProbeReporter)
+			// every provider in the same order, in the same scope, so a
+			// provider's close cannot land in between
+			if networkClient != nil {
+				for _, probeAttestor := range self.extenderProbeAttestors {
+					networkClient.AddProbeAttestor(probeAttestor.attestor, probeAttestor.reporter)
+				}
 			}
 			return true
 		}()
@@ -1553,8 +1719,11 @@ func NewNetworkSpaceWithUrls(
 // `ClientStrategySettings.ExtenderDirectoryReadOnly`): the outcomes of its own
 // dials stay with it, since they are evidence of its own path, which may be a
 // proxy the host does not dial through. A device in the space presents no
-// extender identity and attests no probes, and the provider extender role
-// does not run there: those are the host's.
+// extender identity, and the provider extender role does not run there: those
+// are the host's. Its providers attest their own probes on their own path
+// (extenderProbeAttestationPath): on the host's network client when the two
+// spaces dial alike, else through a paced runner of this space over the
+// host's directory.
 //
 // For a process that runs many providers on one host, each through its own
 // proxy, such as the sn miner's slots, so the process runs one extender stack
@@ -2118,6 +2287,19 @@ func (self *NetworkSpace) close() {
 		}()
 		if extenderNetworkClient != nil {
 			extenderNetworkClient.Close()
+		}
+		// the runner of a space on a host reads the host's directory and dials
+		// through this space's strategy, so it is joined before the strategy
+		// closes
+		probeAttestation := func() *connect.ExtenderProbeAttestation {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			probeAttestation := self.extenderProbeAttestation
+			self.extenderProbeAttestation = nil
+			return probeAttestation
+		}()
+		if probeAttestation != nil {
+			probeAttestation.Close()
 		}
 		// the node writes into the directory too, so it is joined before it.
 		// Taking it out under the lock keeps a concurrent role swap from

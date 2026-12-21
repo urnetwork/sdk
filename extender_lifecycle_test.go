@@ -364,19 +364,33 @@ func TestExtenderStatusRpcListenerSubscriptionLifecycle(t *testing.T) {
 	connect.AssertEqual(t, status.ExtenderStatus.Extenders[0].Ip, "192.0.2.1")
 }
 
-// The attesting provider and the reporter a space keeps for its network
-// client (GEOMAP §2.5), read under the lock the space writes them under.
+// The attesting provider installed last in a space, and the reporter its
+// probes go to (GEOMAP §2.5), nil for none, read under the lock the space
+// writes them under.
 func testNetworkSpaceProbeAttestor(
 	networkSpace *NetworkSpace,
 ) (*connect.ExtenderProbeAttestor, *connect.ExtenderPingReporter) {
-	networkSpace.stateLock.Lock()
-	defer networkSpace.stateLock.Unlock()
-	return networkSpace.extenderProbeAttestor, networkSpace.extenderProbeReporter
+	probeAttestors := networkSpace.extenderProbeAttestorsValue()
+	if len(probeAttestors) == 0 {
+		return nil, nil
+	}
+	last := probeAttestors[len(probeAttestors)-1]
+	return last.attestor, last.reporter
 }
 
-// Fails unless the network client carries exactly this attestor and reporter,
-// nil for none. The client reports the pair it uses through ProbeAttestor, so
-// the comparison is by identity against what the probe pass will sign with.
+// The attesting providers a space keeps, in the order installed.
+func testNetworkSpaceProbeAttestors(networkSpace *NetworkSpace) []*connect.ExtenderProbeAttestor {
+	attestors := []*connect.ExtenderProbeAttestor{}
+	for _, probeAttestor := range networkSpace.extenderProbeAttestorsValue() {
+		attestors = append(attestors, probeAttestor.attestor)
+	}
+	return attestors
+}
+
+// Fails unless the network client carries exactly this attestor and reporter
+// as its only one, nil for none. The client reports the pair it uses through
+// ProbeAttestor, so the comparison is by identity against what the probe pass
+// will sign with.
 func testAssertExtenderNetworkClientProbeAttestor(
 	t *testing.T,
 	networkClient *connect.ExtenderNetworkClient,
@@ -390,6 +404,13 @@ func testAssertExtenderNetworkClientProbeAttestor(
 	}
 	if installedReporter != reporter {
 		t.Fatalf("the network client carries reporter %p, expected %p", installedReporter, reporter)
+	}
+	expected := []*connect.ExtenderProbeAttestor{}
+	if attestor != nil {
+		expected = append(expected, attestor)
+	}
+	if attestors := networkClient.ProbeAttestors(); !slices.Equal(attestors, expected) {
+		t.Fatalf("the network client carries attestors %v, expected %v", attestors, expected)
 	}
 }
 
@@ -506,9 +527,11 @@ func TestDeviceLocalProviderInstallsItsProbeAttestor(t *testing.T) {
 // Only a provider identifies itself to an extender (THREAT-MODEL.md §4): a
 // device with no provider installs no attestor, and neither does a hosted
 // device, which never provides and whose space is shared across unrelated
-// customers. Of two providing devices in one space the later attests, and the
-// earlier one closing -- a device replaced at a re-login, say -- leaves the
-// later one's in place rather than leaving the space ranking only.
+// customers. Of two providing devices in one space both attest, each with its
+// own attestor (B5), the earlier in the probe pass and the later through the
+// client's runner; and the earlier one closing -- a device replaced at a
+// re-login, say -- leaves the later one's in place, now attesting in the
+// pass, rather than leaving the space ranking only.
 func TestDeviceLocalProbeAttestorBelongsToOneProvider(t *testing.T) {
 	testEnableExtenderManualHostsNetwork(t)
 	_, networkSpace := testExtenderStatusSpace(t)
@@ -562,7 +585,13 @@ func TestDeviceLocalProbeAttestorBelongsToOneProvider(t *testing.T) {
 	if earlierAttestor == nil || laterAttestor == nil || earlierAttestor == laterAttestor {
 		t.Fatal("each provider did not install an attestor of its own")
 	}
-	testAssertExtenderNetworkClientProbeAttestor(t, networkClient, laterAttestor, laterReporter)
+	both := []*connect.ExtenderProbeAttestor{earlierAttestor, laterAttestor}
+	if attestors := testNetworkSpaceProbeAttestors(networkSpace); !slices.Equal(attestors, both) {
+		t.Fatalf("the space keeps attestors %v, expected both providers' %v", attestors, both)
+	}
+	if attestors := networkClient.ProbeAttestors(); !slices.Equal(attestors, both) {
+		t.Fatalf("the network client carries attestors %v, expected both providers' %v", attestors, both)
+	}
 
 	if err := earlier.CloseAndWait(context.Background()); err != nil {
 		t.Fatal(err)
