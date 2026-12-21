@@ -1,7 +1,6 @@
 package sdk
 
 import (
-	"archive/zip"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -341,7 +340,9 @@ func ExportDiagnosticBundle(destPath string, opts *ExportOptions) (*ExportResult
 	}
 	defer zipFile.Close()
 
-	zipWriter := zip.NewWriter(zipFile)
+	// one deflate writer for the bundle's entries, gone with it
+	// (log_upload_memory.go)
+	zipWriter := newSharedDeflateZipWriter(zipFile)
 
 	// os.Create has already truncated or created destPath, so from here on a
 	// returned error must not leave a half-written zip behind for the platform

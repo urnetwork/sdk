@@ -10635,7 +10635,7 @@ func (self *DeviceLocal) UploadLogs(feedbackId string, callback UploadLogsCallba
 	// the network extension's memory report as of now goes in the zip
 	// (memory_report.go)
 	writeExtensionMemoryReport("upload-logs")
-	return uploadLogs(self.GetApi(), self.log, feedbackId, nil, callback)
+	return uploadLogs(self.GetApi(), self.log, feedbackId, nil, self.uploadLogsMemory(), callback)
 }
 
 // UploadLogs, with the log files of another process (uploadLogsFiles) in the
@@ -10657,7 +10657,7 @@ func (self *DeviceLocal) UploadLogsWithFiles(feedbackId string, uploadLogsFiles 
 	if uploadLogsFiles != nil {
 		uploadLogsFileValues = uploadLogsFiles.getAll()
 	}
-	return uploadLogs(self.GetApi(), self.log, feedbackId, uploadLogsFileValues, callback)
+	return uploadLogs(self.GetApi(), self.log, feedbackId, uploadLogsFileValues, self.uploadLogsMemory(), callback)
 }
 
 // DiagnosticManifestJson returns the device-side half of the exported bundle's
