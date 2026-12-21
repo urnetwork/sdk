@@ -163,14 +163,6 @@ entries:
     spdx: MIT
     copyright: Copyright (c) 2013-2022 Niels Lohmann
     text_file: texts/MIT.txt
-  - name: Windows Implementation Libraries (WIL)
-    kind: software
-    origin: vendored
-    apps: [windows]
-    url: https://github.com/microsoft/wil
-    spdx: MIT
-    copyright: Copyright (c) Microsoft Corporation
-    text_file: texts/MIT.txt
   - name: QR Code generator library (C++)
     version: 1.8.0
     kind: software

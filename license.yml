@@ -4543,14 +4543,6 @@ entries:
     spdx: ISC
     copyright: Copyright (c) 2016, Contributors
     text: 852bf81203aa
-  - name: Windows Implementation Libraries (WIL)
-    kind: software
-    origin: extra
-    apps: [windows]
-    url: https://github.com/microsoft/wil
-    spdx: MIT
-    copyright: Copyright (c) Microsoft Corporation
-    text: 25c4576db4a9
   - name: Wintun
     version: 0.14.1
     kind: software
