@@ -20,8 +20,10 @@ package sdk
 // The answers are small json, read through the api's request seams like every
 // other answer: counted in the strategy's ledger and read under its response
 // cap (connect MaxHttpResponseBodyBytes, 2 MiB). A usage answer grows with
-// its range and the network's keys, about 250 bytes a key a day; one past the
-// cap fails, and a shorter range or one key reads it.
+// its range and the network's keys, about 250 bytes a key a day, and the
+// server does not page it: an answer past the cap fails, with an error that
+// names the cap and says to read a narrower range or one key (owner
+// 2026-12-21: the cap holds).
 //
 // gomobile binds no pointer to a number, so each optional number is a value
 // with a Has flag beside it. The json is the server's: the json tag names the
@@ -30,6 +32,7 @@ package sdk
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 
@@ -338,7 +341,8 @@ type GetApiKeyUsageCallback connect.ApiCallback[*GetApiKeyUsageResult]
 // network's sign-in sees every key's, or one key's; an API key sees its own
 // alone, and asking for another key's is refused in Error, as is a range the
 // server cannot read. Args may be nil: every key the caller may see, over the
-// last 30 days.
+// last 30 days. An answer over the response cap fails with an error that
+// names the cap and says to read a narrower range or one key.
 func (self *Api) GetApiKeyUsage(args *GetApiKeyUsageArgs, callback GetApiKeyUsageCallback) {
 	runAsyncApiRequest[*GetApiKeyUsageResult](callback, func(callback connect.ApiCallback[*GetApiKeyUsageResult]) {
 		query := url.Values{}
@@ -363,7 +367,29 @@ func (self *Api) GetApiKeyUsage(args *GetApiKeyUsageArgs, callback GetApiKeyUsag
 			requestUrl,
 			self.GetByJwt(),
 			&GetApiKeyUsageResult{},
-			callback,
+			connect.NewApiCallback(func(result *GetApiKeyUsageResult, err error) {
+				callback.Result(result, apiKeyUsageReadError(err))
+			}),
 		)
 	})
+}
+
+// What a usage read fails with: an answer over the response cap
+// (connect.ErrHttpResponseBodyTooLarge, which a remote device's failure holds
+// too, DeviceRemoteHttpResponse.toError) names the cap and that a narrower
+// range or one key reads less, and any other failure is as it was.
+func apiKeyUsageReadError(err error) error {
+	if !errors.Is(err, connect.ErrHttpResponseBodyTooLarge) {
+		return err
+	}
+	maxByteCount := connect.DefaultClientStrategySettings().MaxHttpResponseBodyBytes
+	maxText := fmt.Sprintf("%d-byte", maxByteCount)
+	if mib := int64(1024 * 1024); maxByteCount%mib == 0 {
+		maxText = fmt.Sprintf("%d MiB", maxByteCount/mib)
+	}
+	return fmt.Errorf(
+		"the usage answer is over the %s response cap; read a narrower range (From, To) or one key (ApiKeyId): %w",
+		maxText,
+		err,
+	)
 }

@@ -582,6 +582,84 @@ func TestGetApiKeyUsageCallRoundTrip(t *testing.T) {
 	}
 }
 
+// A usage answer over the response cap (connect MaxHttpResponseBodyBytes)
+// fails, and the error names the cap and says what reads less: a narrower
+// range or one key (owner 2026-12-21). It holds connect's error, read
+// directly and through a remote device, whose rpc carries the device
+// process's failure; any other failure is as it was. The transport tries an
+// answer over its cap three times, about 15 seconds, before it fails.
+func TestGetApiKeyUsageOverTheCapSaysWhatReadsLess(t *testing.T) {
+	maxByteCount := connect.DefaultClientStrategySettings().MaxHttpResponseBodyBytes
+	var answer strings.Builder
+	answer.WriteString(`{"from": "2026-11-21", "to": "2026-12-21", "days": [`)
+	for i := 0; int64(answer.Len()) <= maxByteCount; i += 1 {
+		if 0 < i {
+			answer.WriteString(",")
+		}
+		fmt.Fprintf(&answer, `{"key": "%s", "day": "2026-12-20", "byte_count": %d, "enclave_hours": 0, "model_calls": 0, "charge_usd": 0, "searches": 0, "purchase_count": 0, "purchase_usd": 0}`, agentKeyTestKeyId, i)
+	}
+	answer.WriteString(`]}`)
+
+	requireSaysWhatReadsLess := func(name string, result *GetApiKeyUsageResult, err error) {
+		t.Helper()
+		if result != nil || err == nil {
+			t.Errorf("%s: result %+v, err %v; want the cap's failure", name, result, err)
+			return
+		}
+		for _, text := range []string{"over the 2 MiB response cap", "a narrower range (From, To)", "one key (ApiKeyId)"} {
+			if !strings.Contains(err.Error(), text) {
+				t.Errorf("%s: the error %q does not say %q", name, err, text)
+			}
+		}
+		if !errors.Is(err, connect.ErrHttpResponseBodyTooLarge) {
+			t.Errorf("%s: %v does not hold connect.ErrHttpResponseBodyTooLarge", name, err)
+		}
+	}
+
+	networkJwt := credentialTestNetworkJwt(t, credentialTestNetworkId)
+	api, requests := newAgentKeyTestApi(t, networkJwt, map[string]agentKeyTestAnswer{
+		"/account/usage": {status: http.StatusOK, body: answer.String()},
+	})
+	result, err := agentKeyTestAwait(t, func(callback connect.ApiCallback[*GetApiKeyUsageResult]) {
+		api.GetApiKeyUsage(&GetApiKeyUsageArgs{From: "2026-11-21", To: "2026-12-21"}, callback)
+	})
+	requireSaysWhatReadsLess("read directly", result, err)
+	if len(requests) == 0 {
+		t.Error("read directly: the server read no request")
+	}
+	// the transport's own failure, as the device process's api has it
+	directFailure := errors.Unwrap(err)
+	if directFailure == nil {
+		t.Fatalf("read directly: %v wraps no failure", err)
+	}
+
+	otherFailure := errors.New("synthetic failure")
+	for _, c := range []struct {
+		name    string
+		failure error
+	}{
+		// the device process's failure, across the rpc's wire
+		{"through a remote device", gobRoundTrip(t, newDeviceRemoteHttpResponse(connect.NewId(), nil, directFailure)).toError()},
+		{"another failure", otherFailure},
+	} {
+		_, api := newTestApi(t, http.NotFoundHandler())
+		api.SetByJwt(networkJwt)
+		api.setHttpGetRaw(func(ctx context.Context, requestUrl string, byJwt string) ([]byte, error) {
+			return nil, c.failure
+		})
+		result, err := agentKeyTestAwait(t, func(callback connect.ApiCallback[*GetApiKeyUsageResult]) {
+			api.GetApiKeyUsage(nil, callback)
+		})
+		if c.failure == otherFailure {
+			if result != nil || err != otherFailure {
+				t.Errorf("%s: result %+v, err %v; want the failure as it was", c.name, result, err)
+			}
+			continue
+		}
+		requireSaysWhatReadsLess(c.name, result, err)
+	}
+}
+
 // A key created with a policy sends it as agent, with the create's
 // idempotency key as before, and decodes the policy the server keeps; a key
 // created without one sends what it sent before the policy, its name alone.
