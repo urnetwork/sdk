@@ -2003,6 +2003,7 @@ urnet_sidecar_compute_statement <- SidecarCompute.Statement
 urnet_sidecar_compute_storage_estimate <- SidecarCompute.StorageEstimate
 urnet_sidecar_compute_store_purchase <- SidecarCompute.StorePurchase
 urnet_sidecar_compute_subscribe <- SidecarCompute.Subscribe
+urnet_sidecar_compute_suggestions <- SidecarCompute.Suggestions
 urnet_sidecar_compute_terms <- SidecarCompute.Terms
 urnet_sidecar_compute_tiers <- SidecarCompute.Tiers
 urnet_sidecar_compute_upsell <- SidecarCompute.Upsell

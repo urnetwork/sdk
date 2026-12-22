@@ -2141,6 +2141,7 @@ module URnetwork
       attach_function :urnet_sidecar_compute_storage_estimate, [:uint64, :int64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_store_purchase, [:uint64, :uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_subscribe, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_compute_suggestions, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_terms, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_tiers, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_upsell, [:uint64, :string, :pointer], :pointer, blocking: true
