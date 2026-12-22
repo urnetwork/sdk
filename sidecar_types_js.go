@@ -246,6 +246,39 @@ type SidecarErasure struct {
 	NextTryMillis int64 `json:"next_try_millis,omitempty"`
 	// The bound on its finish, in unix milliseconds; 0 below the limit.
 	FinishMillis int64 `json:"finish_millis,omitempty"`
+	// What Erasures alone fills in, an event leaving it out: a file's erasure names the file, as this device names it;
+	// when it was erased, in unix milliseconds, and by which device.
+	Path            string `json:"path,omitempty"`
+	ErasedAtMillis  int64  `json:"erased_at_millis,omitempty"`
+	EraserSidecarId *Id    `json:"eraser_sidecar_id,omitempty"`
+	// Whether Holders was worked out: false while what it rests on could not be read.
+	HoldersKnown bool `json:"holders_known,omitempty"`
+	// Each device that could read what was erased and is not known to have synced since. Shown beside
+	// SidecarErasures.UnknownCopies, since no list of devices names a copy made outside UR.
+	Holders *SidecarErasureHolderList `json:"holders,omitempty"`
+}
+
+// A device that may still hold a copy of what an erasure destroyed (§11.12's holders row). json in the C ABI and js.
+type SidecarErasureHolder struct {
+	SidecarId *Id `json:"sidecar_id"`
+	// Whose device, nil when the network's log no longer names one.
+	MemberId *Id `json:"member_id,omitempty"`
+	// The newest moment it is known to have been in sync, in unix milliseconds; 0 when none is known.
+	LastSyncMillis int64 `json:"last_sync_millis,omitempty"`
+	// It lost its access since, so it does not sync again.
+	Removed bool `json:"removed,omitempty"`
+}
+
+// An erasure's holders.
+type SidecarErasureHolderList struct {
+	exportedList[*SidecarErasureHolder]
+}
+
+// An empty list.
+func NewSidecarErasureHolderList() *SidecarErasureHolderList {
+	return &SidecarErasureHolderList{
+		exportedList: *newExportedList[*SidecarErasureHolder](),
+	}
 }
 
 // App-implemented: called on a Go thread with each event, in order.

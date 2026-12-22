@@ -214,6 +214,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarResult{},
 		sdk.SidecarEvent{},
 		sdk.SidecarErasure{},
+		sdk.SidecarErasureHolder{},
 		sdk.SidecarStorageStatus{},
 		sdk.SidecarDevice{},
 		sdk.SidecarRevokePlan{},
@@ -237,6 +238,10 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarDropLineage{},
 		sdk.SidecarDrop{},
 		sdk.SidecarDrops{},
+		// and a file's erasure (sidecar §11.12): its preview, its answer, and a repo's erasures
+		sdk.SidecarFileErasePreview{},
+		sdk.SidecarFileErased{},
+		sdk.SidecarErasures{},
 		// Storage() (sidecar §18.5; owner decision 816): a migration with its repos and clashes, and a pairing
 		sdk.SidecarMigration{},
 		sdk.SidecarMigrationRepo{},
