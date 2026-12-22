@@ -412,6 +412,32 @@ func (self *SidecarHarness) Launch(harness string, specJson string) (string, err
 	})
 }
 
+// What a managed host may run for one type of work (DESIGN-COMPUTE §40.16), as
+// Models().Picker answers it for this device: options is {task, all}. The
+// host's own settings, hardware and local model decide the rows, and only the
+// view that manages the host reads them.
+func (self *SidecarHarness) RemoteModels(harness string, optionsJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		var options sidecar.HarnessRemoteModels
+		if !sidecarManagedDecode(optionsJson, &options) || sidecar.PickerTask(options.Task).Label() == "" {
+			return "", errSidecarHarnessRequest
+		}
+		view := self.management().active(harness)
+		if view == nil || view.session != "" {
+			return "", errSidecarHarnessAgent
+		}
+		response, err := self.managedCall(view.life, view, "models", &options)
+		if err != nil {
+			return "", err
+		}
+		if response.Picker == nil || response.Picker.Task != sidecar.PickerTask(options.Task) {
+			return "", errSidecarHarnessRequest
+		}
+		data, err := json.Marshal(response.Picker)
+		return string(data), err
+	})
+}
+
 // Route only a managed id. Even after disconnect, a previously managed
 // id cannot select one of the local Harness's agents.
 func (self *SidecarHarness) sendManaged(id, mode, text string) (bool, error) {

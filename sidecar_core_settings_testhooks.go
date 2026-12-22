@@ -49,6 +49,20 @@ func NewSidecarLocalWithMailSettingsForTest(t testing.TB, space *NetworkSpace, k
 	})
 }
 
+// NewSidecarLocalWithDnsWatchForTest is NewSidecarLocalWithCoreSettingsForTest with the zone watch of a host class that
+// stays up on watch, whose default asks the public resolvers and is refused in a test binary.
+func NewSidecarLocalWithDnsWatchForTest(t testing.TB, space *NetworkSpace, keyStore SidecarKeyStore,
+	presenceSigner SidecarPresenceSigner, settings *SidecarSettings, adjust func(*sidecar.SidecarSettings), watch *sidecar.DnsWatchComponentSettings) (*Sidecar, error) {
+	t.Helper()
+	if !testing.Testing() {
+		panic("NewSidecarLocalWithDnsWatchForTest runs only in a test binary")
+	}
+	return traceWithReturnError(func() (*Sidecar, error) {
+		return newSidecarLocal(context.Background(), space, keyStore, presenceSigner, settings,
+			&sidecarLocalOptions{adjustCoreSettings: adjust, dnsWatchSettings: watch})
+	})
+}
+
 // NewSidecarLocalWithSearchWindowObserverForTest reports the real time used to set each SDK background window's deadline.
 // The caller owns starts and keeps it open. A ready receiver or buffer gets the sample without delaying the SDK.
 func NewSidecarLocalWithSearchWindowObserverForTest(t testing.TB, space *NetworkSpace, keyStore SidecarKeyStore,
