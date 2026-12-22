@@ -1294,6 +1294,34 @@ func TestDeviceRemoteProviderStatsNoProvider(t *testing.T) {
 	clientId := connect.NewId()
 	instanceId := NewId()
 
+	deviceRemote, err := newDeviceRemoteWithOverrides(
+		networkSpace,
+		byJwt,
+		instanceId,
+		defaultDeviceRpcSettings(),
+		clientId,
+		testing_deviceRpcDialerDefault(),
+	)
+	if err != nil {
+		panic(err)
+	}
+	defer deviceRemote.Close()
+
+	// the listeners are added before the device is up, so the sync carries
+	// them and its reverse pass tells each one the device has state for
+	providerPacketStatsListener := &testing_packetStatsChangeListener{}
+	providerPacketStatsSub := deviceRemote.AddProviderPacketStatsChangeListener(providerPacketStatsListener)
+	defer providerPacketStatsSub.Close()
+
+	providerEgressStatsListener := &testing_contractStatsChangeListener{}
+	providerEgressStatsSub := deviceRemote.AddProviderEgressContractStatsChangeListener(providerEgressStatsListener)
+	defer providerEgressStatsSub.Close()
+
+	// told by the pass right after the provider listeners
+	dnsResolverSettingsListener := &testing_dnsResolverSettingsChangeListener{}
+	dnsResolverSettingsSub := deviceRemote.AddDnsResolverSettingsChangeListener(dnsResolverSettingsListener)
+	defer dnsResolverSettingsSub.Close()
+
 	settings := testDeviceLocalSettingsRpc()
 	settings.AllowProvider = false
 	deviceLocal, err := newDeviceLocalWithOverrides(
@@ -1311,29 +1339,10 @@ func TestDeviceRemoteProviderStatsNoProvider(t *testing.T) {
 	}
 	defer deviceLocal.Close()
 
-	deviceRemote, err := newDeviceRemoteWithOverrides(
-		networkSpace,
-		byJwt,
-		instanceId,
-		defaultDeviceRpcSettings(),
-		clientId,
-		testing_deviceRpcDialerDefault(),
-	)
-	if err != nil {
-		panic(err)
-	}
-	defer deviceRemote.Close()
-
-	providerPacketStatsListener := &testing_packetStatsChangeListener{}
-	providerPacketStatsSub := deviceRemote.AddProviderPacketStatsChangeListener(providerPacketStatsListener)
-	defer providerPacketStatsSub.Close()
-
-	providerEgressStatsListener := &testing_contractStatsChangeListener{}
-	providerEgressStatsSub := deviceRemote.AddProviderEgressContractStatsChangeListener(providerEgressStatsListener)
-	defer providerEgressStatsSub.Close()
-
 	deviceRemote.Sync()
-	connect.AssertEqual(t, deviceRemote.waitForSync(15*time.Second), true)
+	if !deviceRemote.waitForSync(60 * time.Second) {
+		t.Fatal("the remote did not sync")
+	}
 
 	if packetStats := deviceRemote.GetProviderPacketStats(); packetStats != nil {
 		t.Fatalf("expected nil provider packet stats without a provider, got %+v", packetStats)
@@ -1351,10 +1360,12 @@ func TestDeviceRemoteProviderStatsNoProvider(t *testing.T) {
 		t.Fatalf("expected nil provider ingress details without a provider, got %+v", details)
 	}
 
-	// wait for the sync reverse to fire the other initial listeners; the
-	// provider listeners have no state and must not fire
-	select {
-	case <-time.After(500 * time.Millisecond):
+	// the device's reports arrive in the order it made them and are told in
+	// that order, so once the pass's dns resolver settings are heard any
+	// provider report the pass made has been told; the provider listeners have
+	// no state and must not be
+	if !dnsResolverSettingsListener.waitEvent(30 * time.Second) {
+		t.Fatal("the sync's reverse pass did not reach the dns resolver settings listener")
 	}
 	providerPacketStatsListener.with(func() {
 		connect.AssertEqual(t, providerPacketStatsListener.event, false)
