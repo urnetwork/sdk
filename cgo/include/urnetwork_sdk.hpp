@@ -41101,6 +41101,7 @@ public:
 	std::string prune(const std::string& spec_json) const;
 	std::string prunePlan(const std::string& spec_json) const;
 	void registerRemoteKey(const std::string& reference, bool confirmed) const;
+	std::string remoteModels(const std::string& harness, const std::string& options_json) const;
 	void respondQuestion(const std::string& agent, const std::string& run, const std::string& response_json) const;
 	void respondUi(const std::string& request_id, const std::string& response_json) const;
 	std::string reviewFirstPass(const std::string& agent_id, const std::string& run_id, int64_t revision) const;
@@ -64013,6 +64014,14 @@ inline void SidecarHarness::registerRemoteKey(const std::string& reference, bool
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_harness_register_remote_key failed");
 	}
+}
+inline std::string SidecarHarness::remoteModels(const std::string& harness, const std::string& options_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_remote_models(handle(), harness.c_str(), options_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
 }
 inline void SidecarHarness::respondQuestion(const std::string& agent, const std::string& run, const std::string& response_json) const {
 	char* err_c = nullptr;

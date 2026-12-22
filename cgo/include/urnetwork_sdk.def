@@ -2172,6 +2172,7 @@ EXPORTS
 	urnet_sidecar_harness_prune
 	urnet_sidecar_harness_prune_plan
 	urnet_sidecar_harness_register_remote_key
+	urnet_sidecar_harness_remote_models
 	urnet_sidecar_harness_respond_question
 	urnet_sidecar_harness_respond_ui
 	urnet_sidecar_harness_review_first_pass

@@ -35295,6 +35295,21 @@ func urnet_sidecar_harness_register_remote_key(self C.uint64_t, reference *C.cha
 	return C.bool(true)
 }
 
+//export urnet_sidecar_harness_remote_models
+func urnet_sidecar_harness_remote_models(self C.uint64_t, harness *C.char, optionsJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_harness_remote_models")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_remote_models")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.RemoteModels(goString(harness), goString(optionsJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_harness_respond_question
 func urnet_sidecar_harness_respond_question(self C.uint64_t, agent *C.char, run *C.char, responseJson *C.char, outError **C.char) C.bool {
 	defer cgoGuard("urnet_sidecar_harness_respond_question")

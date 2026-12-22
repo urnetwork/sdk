@@ -4099,6 +4099,8 @@ def bind(lib):
     lib.urnet_sidecar_harness_prune_plan.restype = c_void_p
     lib.urnet_sidecar_harness_register_remote_key.argtypes = [c_uint64, c_char_p, c_bool, POINTER(c_void_p)]
     lib.urnet_sidecar_harness_register_remote_key.restype = c_bool
+    lib.urnet_sidecar_harness_remote_models.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_harness_remote_models.restype = c_void_p
     lib.urnet_sidecar_harness_respond_question.argtypes = [c_uint64, c_char_p, c_char_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_harness_respond_question.restype = c_bool
     lib.urnet_sidecar_harness_respond_ui.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]

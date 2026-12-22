@@ -2140,6 +2140,7 @@ urnet_sidecar_harness_prompt <- SidecarHarness.Prompt
 urnet_sidecar_harness_prune <- SidecarHarness.Prune
 urnet_sidecar_harness_prune_plan <- SidecarHarness.PrunePlan
 urnet_sidecar_harness_register_remote_key <- SidecarHarness.RegisterRemoteKey
+urnet_sidecar_harness_remote_models <- SidecarHarness.RemoteModels
 urnet_sidecar_harness_respond_question <- SidecarHarness.RespondQuestion
 urnet_sidecar_harness_respond_ui <- SidecarHarness.RespondUi
 urnet_sidecar_harness_review_first_pass <- SidecarHarness.ReviewFirstPass
