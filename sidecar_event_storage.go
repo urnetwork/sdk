@@ -8,16 +8,18 @@ import "math"
 // A missing holder id and a zero deadline mean none. The queue count describes
 // pending writes. Only the migration inventory supplies migration bytes.
 type SidecarStorageStatus struct {
-	Mode               string `json:"mode"`
-	Holder             string `json:"holder,omitempty"`
-	HolderId           *Id    `json:"holder_id,omitempty"`
-	HolderThis         bool   `json:"holder_this,omitempty"`
-	HolderEnclave      bool   `json:"holder_enclave,omitempty"`
-	HolderProvider     string `json:"holder_provider,omitempty"`
-	HolderEndMillis    int64  `json:"holder_end_millis,omitempty"`
-	HolderCloud        string `json:"holder_cloud,omitempty"`
-	HolderAccount      string `json:"holder_account,omitempty"`
-	GraceKind          string `json:"grace_kind,omitempty"`
+	Mode            string `json:"mode"`
+	Holder          string `json:"holder,omitempty"`
+	HolderId        *Id    `json:"holder_id,omitempty"`
+	HolderThis      bool   `json:"holder_this,omitempty"`
+	HolderEnclave   bool   `json:"holder_enclave,omitempty"`
+	HolderProvider  string `json:"holder_provider,omitempty"`
+	HolderEndMillis int64  `json:"holder_end_millis,omitempty"`
+	HolderCloud     string `json:"holder_cloud,omitempty"`
+	HolderAccount   string `json:"holder_account,omitempty"`
+	GraceKind       string `json:"grace_kind,omitempty"`
+	// A lapse whose payment is known not to have gone through, which ST14 then says. False says nothing of the payment.
+	GracePaymentFailed bool   `json:"grace_payment_failed,omitempty"`
 	GraceEndMillis     int64  `json:"grace_end_millis,omitempty"`
 	GraceWarningMillis int64  `json:"grace_warning_millis,omitempty"`
 	Clearable          bool   `json:"clearable,omitempty"`
@@ -43,35 +45,36 @@ type SidecarStorageStatus struct {
 // The storage object on the daemon's event wire. The JS and mobile builds
 // cannot import the daemon's type.
 type sidecarControlEventStorage struct {
-	Mode            string `json:"mode"`
-	Holder          string `json:"holder,omitempty"`
-	HolderId        *Id    `json:"holder_id,omitempty"`
-	HolderThis      bool   `json:"holder_this,omitempty"`
-	HolderEnclave   bool   `json:"holder_enclave,omitempty"`
-	HolderProvider  string `json:"holder_provider,omitempty"`
-	HolderEndMs     int64  `json:"holder_end_ms,omitempty"`
-	HolderCloud     string `json:"holder_cloud,omitempty"`
-	HolderAccount   string `json:"holder_account,omitempty"`
-	GraceKind       string `json:"grace_kind,omitempty"`
-	GraceEndMs      int64  `json:"grace_end_ms,omitempty"`
-	GraceWarningMs  int64  `json:"grace_warning_ms,omitempty"`
-	Clearable       bool   `json:"clearable,omitempty"`
-	Backup          bool   `json:"backup,omitempty"`
-	BackupRecovery  bool   `json:"backup_recovery,omitempty"`
-	StoreBytes      int64  `json:"store_bytes,omitempty"`
-	CapBytes        int64  `json:"cap_bytes,omitempty"`
-	DiskBytes       int64  `json:"disk_bytes,omitempty"`
-	FreeBytes       int64  `json:"free_bytes,omitempty"`
-	Full            bool   `json:"full,omitempty"`
-	CacheBytes      int64  `json:"cache_bytes,omitempty"`
-	CacheCapBytes   int64  `json:"cache_cap_bytes,omitempty"`
-	Queued          int    `json:"queued,omitempty"`
-	HolderReachable bool   `json:"holder_reachable,omitempty"`
-	MigrationBytes  int64  `json:"migration_bytes,omitempty"`
-	Migrations      int    `json:"migrations,omitempty"`
-	Migration       string `json:"migration,omitempty"`
-	Paired          int    `json:"paired,omitempty"`
-	PairingPending  bool   `json:"pairing_pending,omitempty"`
+	Mode               string `json:"mode"`
+	Holder             string `json:"holder,omitempty"`
+	HolderId           *Id    `json:"holder_id,omitempty"`
+	HolderThis         bool   `json:"holder_this,omitempty"`
+	HolderEnclave      bool   `json:"holder_enclave,omitempty"`
+	HolderProvider     string `json:"holder_provider,omitempty"`
+	HolderEndMs        int64  `json:"holder_end_ms,omitempty"`
+	HolderCloud        string `json:"holder_cloud,omitempty"`
+	HolderAccount      string `json:"holder_account,omitempty"`
+	GraceKind          string `json:"grace_kind,omitempty"`
+	GracePaymentFailed bool   `json:"grace_payment_failed,omitempty"`
+	GraceEndMs         int64  `json:"grace_end_ms,omitempty"`
+	GraceWarningMs     int64  `json:"grace_warning_ms,omitempty"`
+	Clearable          bool   `json:"clearable,omitempty"`
+	Backup             bool   `json:"backup,omitempty"`
+	BackupRecovery     bool   `json:"backup_recovery,omitempty"`
+	StoreBytes         int64  `json:"store_bytes,omitempty"`
+	CapBytes           int64  `json:"cap_bytes,omitempty"`
+	DiskBytes          int64  `json:"disk_bytes,omitempty"`
+	FreeBytes          int64  `json:"free_bytes,omitempty"`
+	Full               bool   `json:"full,omitempty"`
+	CacheBytes         int64  `json:"cache_bytes,omitempty"`
+	CacheCapBytes      int64  `json:"cache_cap_bytes,omitempty"`
+	Queued             int    `json:"queued,omitempty"`
+	HolderReachable    bool   `json:"holder_reachable,omitempty"`
+	MigrationBytes     int64  `json:"migration_bytes,omitempty"`
+	Migrations         int    `json:"migrations,omitempty"`
+	Migration          string `json:"migration,omitempty"`
+	Paired             int    `json:"paired,omitempty"`
+	PairingPending     bool   `json:"pairing_pending,omitempty"`
 }
 
 func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
@@ -89,6 +92,7 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		HolderCloud:        self.HolderCloud,
 		HolderAccount:      self.HolderAccount,
 		GraceKind:          self.GraceKind,
+		GracePaymentFailed: self.GracePaymentFailed,
 		GraceEndMillis:     self.GraceEndMs,
 		GraceWarningMillis: self.GraceWarningMs,
 		Clearable:          self.Clearable,
