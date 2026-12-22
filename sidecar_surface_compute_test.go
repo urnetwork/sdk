@@ -178,6 +178,8 @@ var sdkComputeMethodDesign = []sdkComputeMethod{
 	{"SidecarConnections", "Connect", "(json string, listener listener) error", "CONN-M13-10"},
 	{"SidecarConnections", "AddFeature", "(label string, feature string, listener listener) error", "CONN-M13-10"},
 	{"SidecarConnections", "Disconnect", "(label string) error", "CONN-M13-10"},
+	{"SidecarConnections", "LeavePlan", "() (string, error)", "MODEL-7"},
+	{"SidecarConnections", "Leave", "(planJson string, anyway bool) (string, error)", "MODEL-7"},
 	{"SidecarConnections", "Answer", "(requestId string, json string) error", "CONN-M13-10"},
 	{"SidecarConnections", "UseHere", "(label string, listener listener) error", "CONN-M13-10"},
 	{"SidecarConnections", "Replace", "(label string, listener listener) error", "CONN-M13-10"},
