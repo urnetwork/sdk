@@ -2146,6 +2146,7 @@ struct SidecarPrivacyCaveat;
 struct SidecarPrivacyPreview;
 struct SidecarPrivacyRow;
 struct SidecarPrivacySnapshot;
+struct SidecarPrivacyStore;
 struct SidecarRecoveryResult;
 struct SidecarRepoAnnouncement;
 struct SidecarRepoChange;
@@ -2433,6 +2434,7 @@ using SidecarOneTimeCodeList = std::vector<SidecarOneTimeCode>;
 using SidecarPairingList = std::vector<SidecarPairing>;
 using SidecarPrivacyCaveatList = std::vector<SidecarPrivacyCaveat>;
 using SidecarPrivacyRowList = std::vector<SidecarPrivacyRow>;
+using SidecarPrivacyStoreList = std::vector<SidecarPrivacyStore>;
 using SidecarRevokeItemList = std::vector<SidecarRevokeItem>;
 using SidecarSearchHitList = std::vector<SidecarSearchHit>;
 using SidecarSendDomainList = std::vector<SidecarSendDomain>;
@@ -6999,6 +7001,23 @@ struct SidecarPrivacySnapshot {
 	std::optional<SidecarPrivacyRowList> Entries;
 	std::optional<SidecarPrivacyRowList> Saved;
 	std::optional<SidecarPrivacyPreview> Preview;
+	std::optional<SidecarPrivacyStoreList> Stores;
+	bool StoresRemaining{};
+	bool StoresIncomplete{};
+	std::optional<StringList> StoresUnsearched;
+};
+
+struct SidecarPrivacyStore {
+	std::string Harness{};
+	std::string Kind{};
+	std::string Path{};
+	int64_t Count{};
+	int64_t Left{};
+	bool Sealed{};
+	std::string State{};
+	std::string Reason{};
+	bool CanRedact{};
+	int64_t Version{};
 };
 
 struct SidecarRecoveryResult {
@@ -7136,6 +7155,8 @@ struct SidecarSendDomain {
 	std::optional<std::string> outcome;
 	std::optional<int64_t> retry_after_millis;
 	std::optional<int64_t> retry_at_millis;
+	std::optional<std::string> limit_key;
+	std::optional<int64_t> limit_count;
 	std::optional<int32_t> reply_code;
 	std::optional<int32_t> tls_level;
 	std::optional<std::string> tls_label;
@@ -9357,6 +9378,8 @@ inline void to_json(nlohmann::json& j, const SidecarPrivacyRow& v);
 inline void from_json(const nlohmann::json& j, SidecarPrivacyRow& v);
 inline void to_json(nlohmann::json& j, const SidecarPrivacySnapshot& v);
 inline void from_json(const nlohmann::json& j, SidecarPrivacySnapshot& v);
+inline void to_json(nlohmann::json& j, const SidecarPrivacyStore& v);
+inline void from_json(const nlohmann::json& j, SidecarPrivacyStore& v);
 inline void to_json(nlohmann::json& j, const SidecarRecoveryResult& v);
 inline void from_json(const nlohmann::json& j, SidecarRecoveryResult& v);
 inline void to_json(nlohmann::json& j, const SidecarRepoAnnouncement& v);
@@ -31524,6 +31547,14 @@ inline void to_json(nlohmann::json& j, const SidecarPrivacySnapshot& v) {
 	if (v.Preview) {
 		j["Preview"] = *v.Preview;
 	}
+	if (v.Stores) {
+		j["Stores"] = *v.Stores;
+	}
+	j["StoresRemaining"] = v.StoresRemaining;
+	j["StoresIncomplete"] = v.StoresIncomplete;
+	if (v.StoresUnsearched) {
+		j["StoresUnsearched"] = *v.StoresUnsearched;
+	}
 }
 inline void from_json(const nlohmann::json& j, SidecarPrivacySnapshot& v) {
 	if (!j.is_object()) {
@@ -31573,6 +31604,71 @@ inline void from_json(const nlohmann::json& j, SidecarPrivacySnapshot& v) {
 		SidecarPrivacyPreview tmp{};
 		it->get_to(tmp);
 		v.Preview = std::move(tmp);
+	}
+	if (auto it = j.find("Stores"); it != j.end() && !it->is_null()) {
+		SidecarPrivacyStoreList tmp{};
+		it->get_to(tmp);
+		v.Stores = std::move(tmp);
+	}
+	if (auto it = j.find("StoresRemaining"); it != j.end() && !it->is_null()) {
+		it->get_to(v.StoresRemaining);
+	}
+	if (auto it = j.find("StoresIncomplete"); it != j.end() && !it->is_null()) {
+		it->get_to(v.StoresIncomplete);
+	}
+	if (auto it = j.find("StoresUnsearched"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.StoresUnsearched = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SidecarPrivacyStore& v) {
+	j = nlohmann::json::object();
+	j["Harness"] = v.Harness;
+	j["Kind"] = v.Kind;
+	j["Path"] = v.Path;
+	j["Count"] = v.Count;
+	j["Left"] = v.Left;
+	j["Sealed"] = v.Sealed;
+	j["State"] = v.State;
+	j["Reason"] = v.Reason;
+	j["CanRedact"] = v.CanRedact;
+	j["Version"] = v.Version;
+}
+inline void from_json(const nlohmann::json& j, SidecarPrivacyStore& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Harness"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Harness);
+	}
+	if (auto it = j.find("Kind"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Kind);
+	}
+	if (auto it = j.find("Path"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Path);
+	}
+	if (auto it = j.find("Count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Count);
+	}
+	if (auto it = j.find("Left"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Left);
+	}
+	if (auto it = j.find("Sealed"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Sealed);
+	}
+	if (auto it = j.find("State"); it != j.end() && !it->is_null()) {
+		it->get_to(v.State);
+	}
+	if (auto it = j.find("Reason"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Reason);
+	}
+	if (auto it = j.find("CanRedact"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CanRedact);
+	}
+	if (auto it = j.find("Version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Version);
 	}
 }
 
@@ -32349,6 +32445,12 @@ inline void to_json(nlohmann::json& j, const SidecarSendDomain& v) {
 	if (v.retry_at_millis) {
 		j["retry_at_millis"] = *v.retry_at_millis;
 	}
+	if (v.limit_key) {
+		j["limit_key"] = *v.limit_key;
+	}
+	if (v.limit_count) {
+		j["limit_count"] = *v.limit_count;
+	}
 	if (v.reply_code) {
 		j["reply_code"] = *v.reply_code;
 	}
@@ -32409,6 +32511,16 @@ inline void from_json(const nlohmann::json& j, SidecarSendDomain& v) {
 		int64_t tmp{};
 		it->get_to(tmp);
 		v.retry_at_millis = std::move(tmp);
+	}
+	if (auto it = j.find("limit_key"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.limit_key = std::move(tmp);
+	}
+	if (auto it = j.find("limit_count"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.limit_count = std::move(tmp);
 	}
 	if (auto it = j.find("reply_code"); it != j.end() && !it->is_null()) {
 		int32_t tmp{};
@@ -41340,8 +41452,11 @@ public:
 	std::string flag(const std::string& request_json) const;
 	std::string list(const std::string& request_json) const;
 	std::string read(const std::string& message_id) const;
+	std::string reportSpam(const std::string& message_id, bool notice_seen) const;
 	std::string search(const std::string& request_json) const;
 	std::string sends(const std::string& request_json) const;
+	std::string setSpamReportSettings(const std::string& request_json) const;
+	std::string spamReportSettings() const;
 	std::string state() const;
 	std::string status() const;
 	std::string unsubscribe(const std::string& message_id) const;
@@ -41449,7 +41564,9 @@ public:
 	void erase(int64_t version, int64_t index) const;
 	std::optional<SidecarPrivacySnapshot> getSnapshot() const;
 	void preview(int64_t version, const uint8_t* value, int32_t value_len) const;
+	void redactStore(int64_t version, int64_t index, bool all) const;
 	void refresh() const;
+	void searchStores(int64_t version, int64_t index) const;
 	void start() const;
 	void stop() const;
 };
@@ -41528,7 +41645,9 @@ public:
 	std::string list() const;
 	std::string preview(const uint8_t* value, int32_t value_len) const;
 	std::string redact(const uint8_t* value, int32_t value_len) const;
+	std::string redactStores(const std::string& entry_ids_json, const std::string& store_ids_json) const;
 	std::string savedSecrets() const;
+	std::string stores(const std::string& entry_ids_json) const;
 };
 
 class SidecarRemoteHarnesses final : public detail::Handle {
@@ -65047,6 +65166,14 @@ inline std::string SidecarMailInbox::read(const std::string& message_id) const {
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarMailInbox::reportSpam(const std::string& message_id, bool notice_seen) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_mail_inbox_report_spam(handle(), message_id.c_str(), notice_seen, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarMailInbox::search(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_mail_inbox_search(handle(), request_json.c_str(), &err_c);
@@ -65058,6 +65185,22 @@ inline std::string SidecarMailInbox::search(const std::string& request_json) con
 inline std::string SidecarMailInbox::sends(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_mail_inbox_sends(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarMailInbox::setSpamReportSettings(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_mail_inbox_set_spam_report_settings(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarMailInbox::spamReportSettings() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_mail_inbox_spam_report_settings(handle(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -65515,6 +65658,16 @@ inline void SidecarPrivacyViewController::preview(int64_t version, const uint8_t
 		throw Error("urnet: urnet_sidecar_privacy_view_controller_preview failed");
 	}
 }
+inline void SidecarPrivacyViewController::redactStore(int64_t version, int64_t index, bool all) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_privacy_view_controller_redact_store(handle(), version, index, all, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_privacy_view_controller_redact_store failed");
+	}
+}
 inline void SidecarPrivacyViewController::refresh() const {
 	char* err_c = nullptr;
 	bool ok = urnet_sidecar_privacy_view_controller_refresh(handle(), &err_c);
@@ -65523,6 +65676,16 @@ inline void SidecarPrivacyViewController::refresh() const {
 	}
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_privacy_view_controller_refresh failed");
+	}
+}
+inline void SidecarPrivacyViewController::searchStores(int64_t version, int64_t index) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_privacy_view_controller_search_stores(handle(), version, index, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_privacy_view_controller_search_stores failed");
 	}
 }
 inline void SidecarPrivacyViewController::start() const {
@@ -66030,9 +66193,25 @@ inline std::string SidecarRedactions::redact(const uint8_t* value, int32_t value
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarRedactions::redactStores(const std::string& entry_ids_json, const std::string& store_ids_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_redactions_redact_stores(handle(), entry_ids_json.c_str(), store_ids_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarRedactions::savedSecrets() const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_redactions_saved_secrets(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarRedactions::stores(const std::string& entry_ids_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_redactions_stores(handle(), entry_ids_json.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}

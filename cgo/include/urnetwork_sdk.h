@@ -4502,8 +4502,11 @@ uint64_t urnet_sidecar_mail_inbox_add_listener(uint64_t self, urnet_sidecar_mail
 char* urnet_sidecar_mail_inbox_flag(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_inbox_list(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_inbox_read(uint64_t self, const char* message_id, char** out_error);
+char* urnet_sidecar_mail_inbox_report_spam(uint64_t self, const char* message_id, bool notice_seen, char** out_error);
 char* urnet_sidecar_mail_inbox_search(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_inbox_sends(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_mail_inbox_set_spam_report_settings(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_mail_inbox_spam_report_settings(uint64_t self, char** out_error);
 char* urnet_sidecar_mail_inbox_state(uint64_t self, char** out_error);
 char* urnet_sidecar_mail_inbox_status(uint64_t self, char** out_error);
 char* urnet_sidecar_mail_inbox_unsubscribe(uint64_t self, const char* message_id, char** out_error);
@@ -4587,7 +4590,9 @@ bool urnet_sidecar_privacy_view_controller_decide(uint64_t self, int64_t version
 bool urnet_sidecar_privacy_view_controller_erase(uint64_t self, int64_t version, int64_t index, char** out_error);
 char* urnet_sidecar_privacy_view_controller_get_snapshot(uint64_t self);
 bool urnet_sidecar_privacy_view_controller_preview(uint64_t self, int64_t version, const uint8_t* value, int32_t value_len, char** out_error);
+bool urnet_sidecar_privacy_view_controller_redact_store(uint64_t self, int64_t version, int64_t index, bool all, char** out_error);
 bool urnet_sidecar_privacy_view_controller_refresh(uint64_t self, char** out_error);
+bool urnet_sidecar_privacy_view_controller_search_stores(uint64_t self, int64_t version, int64_t index, char** out_error);
 void urnet_sidecar_privacy_view_controller_start(uint64_t self);
 void urnet_sidecar_privacy_view_controller_stop(uint64_t self);
 
@@ -4657,7 +4662,9 @@ bool urnet_sidecar_redactions_erase_saved_secret(uint64_t self, const char* show
 char* urnet_sidecar_redactions_list(uint64_t self, char** out_error);
 char* urnet_sidecar_redactions_preview(uint64_t self, const uint8_t* value, int32_t value_len, char** out_error);
 char* urnet_sidecar_redactions_redact(uint64_t self, const uint8_t* value, int32_t value_len, char** out_error);
+char* urnet_sidecar_redactions_redact_stores(uint64_t self, const char* entry_ids_json, const char* store_ids_json, char** out_error);
 char* urnet_sidecar_redactions_saved_secrets(uint64_t self, char** out_error);
+char* urnet_sidecar_redactions_stores(uint64_t self, const char* entry_ids_json, char** out_error);
 
 /* ----- SidecarRemoteHarnesses ----- */
 
@@ -10313,6 +10320,27 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   Entries: SidecarPrivacyRowList | null
  *   Saved: SidecarPrivacyRowList | null
  *   Preview: SidecarPrivacyPreview | null
+ *   Stores: SidecarPrivacyStoreList | null
+ *   StoresRemaining: boolean
+ *   StoresIncomplete: boolean
+ *   StoresUnsearched: StringList | null
+ */
+
+/* SidecarPrivacyStore (json):
+ *   Harness: string
+ *   Kind: string
+ *   Path: string
+ *   Count: number
+ *   Left: number
+ *   Sealed: boolean
+ *   State: string
+ *   Reason: string
+ *   CanRedact: boolean
+ *   Version: number
+ */
+
+/* SidecarPrivacyStoreList (json):
+ *   = SidecarPrivacyStore | null[]
  */
 
 /* SidecarRecoveryResult (json):
@@ -10458,6 +10486,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   outcome?: string
  *   retry_after_millis?: number
  *   retry_at_millis?: number
+ *   limit_key?: string
+ *   limit_count?: number
  *   reply_code?: number
  *   tls_level?: number
  *   tls_label?: string

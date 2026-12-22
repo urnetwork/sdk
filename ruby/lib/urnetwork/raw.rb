@@ -2372,8 +2372,11 @@ module URnetwork
       attach_function :urnet_sidecar_mail_inbox_flag, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_inbox_list, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_inbox_read, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_mail_inbox_report_spam, [:uint64, :string, :bool, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_inbox_search, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_inbox_sends, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_mail_inbox_set_spam_report_settings, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_mail_inbox_spam_report_settings, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_inbox_state, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_inbox_status, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_inbox_unsubscribe, [:uint64, :string, :pointer], :pointer, blocking: true
@@ -2433,7 +2436,9 @@ module URnetwork
       attach_function :urnet_sidecar_privacy_view_controller_erase, [:uint64, :int64, :int64, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_privacy_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_privacy_view_controller_preview, [:uint64, :int64, :pointer, :int32, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_privacy_view_controller_redact_store, [:uint64, :int64, :int64, :bool, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_privacy_view_controller_refresh, [:uint64, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_privacy_view_controller_search_stores, [:uint64, :int64, :int64, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_privacy_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_privacy_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_private_inputs_add, [:uint64, :pointer, :int32, :bool, :bool, :pointer], :bool, blocking: true
@@ -2494,7 +2499,9 @@ module URnetwork
       attach_function :urnet_sidecar_redactions_list, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_redactions_preview, [:uint64, :pointer, :int32, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_redactions_redact, [:uint64, :pointer, :int32, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_redactions_redact_stores, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_redactions_saved_secrets, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_redactions_stores, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_remote_harnesses_add_listener, [:uint64, :urnet_sidecar_remote_harnesses_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_remote_harnesses_add_listener_for_member, [:uint64, :string, :urnet_sidecar_remote_harnesses_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_remote_harnesses_attach, [:uint64, :string, :string, :pointer], :pointer, blocking: true

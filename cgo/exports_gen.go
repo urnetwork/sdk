@@ -37147,6 +37147,21 @@ func urnet_sidecar_mail_inbox_read(self C.uint64_t, messageId *C.char, outError 
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_mail_inbox_report_spam
+func urnet_sidecar_mail_inbox_report_spam(self C.uint64_t, messageId *C.char, noticeSeen C.bool, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_inbox_report_spam")
+	self_, ok := resolveHandle[*sdk.SidecarMailInbox](uint64(self), "urnet_sidecar_mail_inbox_report_spam")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.ReportSpam(goString(messageId), bool(noticeSeen))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_mail_inbox_search
 func urnet_sidecar_mail_inbox_search(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_mail_inbox_search")
@@ -37170,6 +37185,36 @@ func urnet_sidecar_mail_inbox_sends(self C.uint64_t, requestJson *C.char, outErr
 		return nil
 	}
 	r0, err := self_.Sends(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_mail_inbox_set_spam_report_settings
+func urnet_sidecar_mail_inbox_set_spam_report_settings(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_inbox_set_spam_report_settings")
+	self_, ok := resolveHandle[*sdk.SidecarMailInbox](uint64(self), "urnet_sidecar_mail_inbox_set_spam_report_settings")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.SetSpamReportSettings(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_mail_inbox_spam_report_settings
+func urnet_sidecar_mail_inbox_spam_report_settings(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_inbox_spam_report_settings")
+	self_, ok := resolveHandle[*sdk.SidecarMailInbox](uint64(self), "urnet_sidecar_mail_inbox_spam_report_settings")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.SpamReportSettings()
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil
@@ -38033,6 +38078,21 @@ func urnet_sidecar_privacy_view_controller_preview(self C.uint64_t, version C.in
 	return C.bool(true)
 }
 
+//export urnet_sidecar_privacy_view_controller_redact_store
+func urnet_sidecar_privacy_view_controller_redact_store(self C.uint64_t, version C.int64_t, index C.int64_t, all C.bool, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_privacy_view_controller_redact_store")
+	self_, ok := resolveHandle[*sdk.SidecarPrivacyViewController](uint64(self), "urnet_sidecar_privacy_view_controller_redact_store")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.RedactStore(int64(version), int(int64(index)), bool(all))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
 //export urnet_sidecar_privacy_view_controller_refresh
 func urnet_sidecar_privacy_view_controller_refresh(self C.uint64_t, outError **C.char) C.bool {
 	defer cgoGuard("urnet_sidecar_privacy_view_controller_refresh")
@@ -38041,6 +38101,21 @@ func urnet_sidecar_privacy_view_controller_refresh(self C.uint64_t, outError **C
 		return C.bool(false)
 	}
 	err := self_.Refresh()
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_privacy_view_controller_search_stores
+func urnet_sidecar_privacy_view_controller_search_stores(self C.uint64_t, version C.int64_t, index C.int64_t, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_privacy_view_controller_search_stores")
+	self_, ok := resolveHandle[*sdk.SidecarPrivacyViewController](uint64(self), "urnet_sidecar_privacy_view_controller_search_stores")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.SearchStores(int64(version), int(int64(index)))
 	if err != nil {
 		setErrorOut(outError, err)
 		return C.bool(false)
@@ -38937,6 +39012,21 @@ func urnet_sidecar_redactions_redact(self C.uint64_t, value *C.uint8_t, value_le
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_redactions_redact_stores
+func urnet_sidecar_redactions_redact_stores(self C.uint64_t, entryIdsJson *C.char, storeIdsJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_redactions_redact_stores")
+	self_, ok := resolveHandle[*sdk.SidecarRedactions](uint64(self), "urnet_sidecar_redactions_redact_stores")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.RedactStores(goString(entryIdsJson), goString(storeIdsJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_redactions_saved_secrets
 func urnet_sidecar_redactions_saved_secrets(self C.uint64_t, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_redactions_saved_secrets")
@@ -38945,6 +39035,21 @@ func urnet_sidecar_redactions_saved_secrets(self C.uint64_t, outError **C.char) 
 		return nil
 	}
 	r0, err := self_.SavedSecrets()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_redactions_stores
+func urnet_sidecar_redactions_stores(self C.uint64_t, entryIdsJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_redactions_stores")
+	self_, ok := resolveHandle[*sdk.SidecarRedactions](uint64(self), "urnet_sidecar_redactions_stores")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Stores(goString(entryIdsJson))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil
