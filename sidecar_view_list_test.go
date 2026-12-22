@@ -317,6 +317,134 @@ func TestSidecarListKeepsWhatThePersonReads(t *testing.T) {
 	})
 }
 
+// A row at an edge that moves past the rows beyond it leaves the window, which
+// has none of the rows between.
+func TestSidecarListLetsGoOfARowThatMovedAway(t *testing.T) {
+	for _, newestFirst := range []bool{false, true} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			source := newSidecarCountingTestSource(1000)
+			view := newSidecarTestListView(t, ownerCtx, source, sidecarTestListSettings(80, 40), newestFirst)
+			view.Start()
+			sidecarViewSettle()
+			for range 5 {
+				view.act(view.list.loadOlder)
+			}
+			view.act(view.list.loadNewer)
+			move := func(from int, to int) {
+				row := source.rowAt(from)
+				row.Place = to
+				view.act(func() { view.list.put(row) })
+			}
+			check := func(what string, first int, last int) {
+				t.Helper()
+				gotFirst, gotLast, count := view.places()
+				if newestFirst {
+					gotFirst, gotLast = gotLast, gotFirst
+				}
+				if list := view.app.read().List; gotFirst != first || gotLast != last || count != last-first+1 || !list.HasOlder || !list.HasNewer {
+					t.Fatalf("%s: %d rows, %d to %d, %+v", what, count, gotFirst, gotLast, *list)
+				}
+			}
+			check("in the middle", 800, 879)
+			move(879, 1000)
+			check("the newest row became the newest of all", 800, 878)
+			move(800, -1)
+			check("the oldest row became the oldest of all", 801, 878)
+			// with none left to read on from, the newest page is shown
+			for place := 802; place < 879; place += 1 {
+				view.do(func() { view.list.remove(source.rowAt(place).Key) })
+			}
+			move(801, 2000)
+			if first, last, count := view.places(); min(first, last) != 960 || max(first, last) != 999 || count != 40 {
+				t.Fatalf("all of them left: %d rows, %d to %d", count, first, last)
+			}
+			view.Close()
+		})
+	}
+}
+
+// A page asked for from a row that was let go of while it was read is dropped,
+// since it would leave a gap in the window. The edge stays there to be asked.
+func TestSidecarListDropsAPageThatNoLongerJoins(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newSidecarCountingTestSource(1000)
+		view := newSidecarTestListView(t, ownerCtx, source, sidecarTestListSettings(80, 40), false)
+		view.Start()
+		sidecarViewSettle()
+		view.act(view.list.loadOlder)
+		source.set(func(source *sidecarCountingSource[sidecarTestRow]) { source.delay = time.Second })
+		view.do(view.list.loadOlder)
+		synctest.Wait()
+		// the person scrolls back to the newest end, where a new row takes the
+		// place of the oldest
+		view.do(func() { view.list.setAtNewest(true) })
+		source.set(func(source *sidecarCountingSource[sidecarTestRow]) { source.rowCount += 1 })
+		view.act(func() { view.list.put(source.rowAt(1000)) })
+		list := view.app.read().List
+		if first, last, count := view.places(); first != 921 || last != 1000 || count != 80 || !list.HasOlder || list.Older != SidecarListIdle {
+			t.Fatalf("%d rows, %d to %d, %+v", count, first, last, *list)
+		}
+		view.act(view.list.loadOlder)
+		if first, last, count := view.places(); first != 881 || last != 960 || count != 80 {
+			t.Fatalf("asked again: %d rows, %d to %d", count, first, last)
+		}
+		view.Close()
+	})
+}
+
+// Text that comes while a page is read is kept when it goes on from the page's,
+// with no other read, and never brings back the rest of the row as the window
+// held it before.
+func TestSidecarListJoinsTextToThePageRead(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newSidecarCountingTestSource(200)
+		text := "one"
+		value := 0
+		rowAt := source.rowAt
+		source.rowAt = func(i int) *sidecarTestRow {
+			row := rowAt(i)
+			if i == 199 {
+				row.Value = value
+				row.text = sidecarTextOf(text)
+			}
+			return row
+		}
+		view := newSidecarTestListView(t, ownerCtx, source, sidecarTestListSettings(100, 40), false)
+		view.Start()
+		sidecarViewSettle()
+		key := rowAt(199).Key
+		source.set(func(source *sidecarCountingSource[sidecarTestRow]) { source.delay = time.Second })
+		// a refresh whose page has pageText, while piece is said to come at at
+		refresh := func(pageText string, pageValue int, at int, piece string) (readCount int) {
+			before, _, _ := source.counts()
+			source.set(func(*sidecarCountingSource[sidecarTestRow]) { text, value = pageText, pageValue })
+			view.do(func() { view.list.refresh(false) })
+			synctest.Wait()
+			view.act(func() { view.list.appendText(key, at, piece) })
+			after, _, _ := source.counts()
+			return after - before
+		}
+		check := func(what string, wantText string, wantValue int) {
+			t.Helper()
+			if got := view.holder.texts[key]; got != wantText || view.list.row(key).Value != wantValue {
+				t.Fatalf("%s: %q with %d", what, got, view.list.row(key).Value)
+			}
+		}
+		if reads := refresh("one", 1, 3, " two"); reads != 1 {
+			t.Fatalf("%d reads for a page whose text goes on", reads)
+		}
+		check("it goes on", "one two", 1)
+		if reads := refresh("one two", 2, -1, " six"); reads != 1 {
+			t.Fatalf("%d reads for a page whose text goes on", reads)
+		}
+		check("it goes on from an end that is not told", "one two six", 2)
+		// the source set the text anew, and the piece is of the new one
+		refresh("ten eleven!", 3, 10, "!")
+		check("another text", "ten eleven!", 3)
+		view.Close()
+	})
+}
+
 // A row that did not change is the same value after a refresh, and no change is
 // told; one that did crosses alone.
 func TestSidecarListKeepsRowsThatDidNotChange(t *testing.T) {
@@ -788,7 +916,8 @@ func TestSidecarListFollowsALiveSource(t *testing.T) {
 					}
 				case 5:
 					if random.IntN(8) == 0 {
-						view.do(func() { view.list.refresh(random.IntN(2) == 0) })
+						asked := random.IntN(2) == 0
+						view.do(func() { view.list.refresh(asked) })
 					}
 				case 6:
 					if random.IntN(20) == 0 {
