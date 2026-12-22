@@ -2055,9 +2055,12 @@ EXPORTS
 	urnet_sidecar_connections_answer
 	urnet_sidecar_connections_connect
 	urnet_sidecar_connections_disconnect
+	urnet_sidecar_connections_dismiss_replace
 	urnet_sidecar_connections_list
+	urnet_sidecar_connections_replace
 	urnet_sidecar_connections_services
 	urnet_sidecar_connections_services_with_disclosures
+	urnet_sidecar_connections_to_replace
 	urnet_sidecar_connections_use_here
 	urnet_sidecar_directory_announce_repo
 	urnet_sidecar_directory_get
@@ -2169,6 +2172,7 @@ EXPORTS
 	urnet_sidecar_harness_prune
 	urnet_sidecar_harness_prune_plan
 	urnet_sidecar_harness_register_remote_key
+	urnet_sidecar_harness_remote_models
 	urnet_sidecar_harness_respond_question
 	urnet_sidecar_harness_respond_ui
 	urnet_sidecar_harness_review_first_pass

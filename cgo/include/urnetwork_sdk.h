@@ -4238,9 +4238,12 @@ bool urnet_sidecar_connections_add_feature(uint64_t self, const char* label, con
 bool urnet_sidecar_connections_answer(uint64_t self, const char* request_id, const char* answer_json, char** out_error);
 bool urnet_sidecar_connections_connect(uint64_t self, const char* request_json, urnet_sidecar_connect_cb listener_connect_ended, void* listener_user_data, char** out_error);
 bool urnet_sidecar_connections_disconnect(uint64_t self, const char* label, char** out_error);
+bool urnet_sidecar_connections_dismiss_replace(uint64_t self, const char* label, char** out_error);
 char* urnet_sidecar_connections_list(uint64_t self, char** out_error);
+bool urnet_sidecar_connections_replace(uint64_t self, const char* label, urnet_sidecar_connect_cb listener_connect_ended, void* listener_user_data, char** out_error);
 char* urnet_sidecar_connections_services(uint64_t self, char** out_error);
 char* urnet_sidecar_connections_services_with_disclosures(uint64_t self, const char* locale, char** out_error);
+char* urnet_sidecar_connections_to_replace(uint64_t self, char** out_error);
 bool urnet_sidecar_connections_use_here(uint64_t self, const char* label, urnet_sidecar_connect_cb listener_connect_ended, void* listener_user_data, char** out_error);
 
 /* ----- SidecarDirectory ----- */
@@ -4340,6 +4343,7 @@ bool urnet_sidecar_harness_prompt(uint64_t self, const char* agent_id, const cha
 char* urnet_sidecar_harness_prune(uint64_t self, const char* spec_json, char** out_error);
 char* urnet_sidecar_harness_prune_plan(uint64_t self, const char* spec_json, char** out_error);
 bool urnet_sidecar_harness_register_remote_key(uint64_t self, const char* reference, bool confirmed, char** out_error);
+char* urnet_sidecar_harness_remote_models(uint64_t self, const char* harness, const char* options_json, char** out_error);
 bool urnet_sidecar_harness_respond_question(uint64_t self, const char* agent, const char* run, const char* response_json, char** out_error);
 bool urnet_sidecar_harness_respond_ui(uint64_t self, const char* request_id, const char* response_json, char** out_error);
 char* urnet_sidecar_harness_review_first_pass(uint64_t self, const char* agent_id, const char* run_id, int64_t revision, char** out_error);
