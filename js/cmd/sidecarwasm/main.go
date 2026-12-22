@@ -126,10 +126,12 @@ type pageNetwork struct {
 	settings     *sidecar.SidecarSettings
 	instance     *sidecar.SidecarInstance
 	local        *sidecar.Sidecar
-	worker       *sidecarworker.Worker
-	supportLog   *pageSupportLog
-	tlsGroup     *sidecarworker.TlsGroupGate
-	unlockOnce   sync.Once
+	// local's SidecarHost; nil for a quick burner's
+	host       *pageHost
+	worker     *sidecarworker.Worker
+	supportLog *pageSupportLog
+	tlsGroup   *sidecarworker.TlsGroupGate
+	unlockOnce sync.Once
 	// a quick burner's, which answers in place of worker; nil for a page Worker
 	burner *sidecarworker.QuickBurner
 	// the parts the leg registers, started once the network opened; none for a quick burner
@@ -226,7 +228,8 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 	}
 	memberDevice := config.MemberDevice && pageLegName == "sidecar_page"
 	supportLog := newPageSupportLog(settings, memberDevice)
-	local, tlsGroup, err := newPageSidecar(self.ctx, &pageHost{instance: instance, networkId: hostNetworkId, keyStore: keyStore}, settings)
+	host := &pageHost{instance: instance, networkId: hostNetworkId, keyStore: keyStore}
+	local, tlsGroup, err := newPageSidecar(self.ctx, host, settings)
 	if err != nil {
 		supportLog.Close()
 		instance.Close()
@@ -239,6 +242,7 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 		settings:     settings,
 		instance:     instance,
 		local:        local,
+		host:         host,
 		supportLog:   supportLog,
 		tlsGroup:     tlsGroup,
 	}
