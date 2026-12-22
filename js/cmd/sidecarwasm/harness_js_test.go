@@ -174,6 +174,10 @@ func (self *pageHarnessTestRuns) TaintReasons(runId sidecar.Id) []sidecar.RunTai
 	return append([]sidecar.RunTaintReason{}, self.taints[runId]...)
 }
 
+func (self *pageHarnessTestRuns) FlagAuto(ctx context.Context, runId sidecar.Id) error {
+	return nil
+}
+
 func (self *pageHarnessTestRuns) AutoFlagged(runId sidecar.Id) (bool, error) {
 	return false, nil
 }
