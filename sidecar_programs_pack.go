@@ -69,7 +69,7 @@ func (self *SidecarPrograms) packRequest(method string, request *sidecar.Program
 		case sidecar.DaemonMethodPackGet:
 			return sidecarProgramsJson(settings.GetPack(self.ctx(), request.Reference, request.Offer, true))
 		case sidecar.DaemonMethodPackList:
-			return sidecarProgramsJson(settings.InstalledPacks(self.ctx(), request.Input))
+			return sidecarProgramsJson(settings.ShownPacks(self.ctx(), request.Input))
 		}
 		return "", errSidecarProgramsRequest
 	}
