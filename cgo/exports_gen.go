@@ -33634,6 +33634,21 @@ func urnet_sidecar_compute_spend(self C.uint64_t, requestJson *C.char, outError 
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_compute_statement
+func urnet_sidecar_compute_statement(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_compute_statement")
+	self_, ok := resolveHandle[*sdk.SidecarCompute](uint64(self), "urnet_sidecar_compute_statement")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Statement(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_compute_storage_estimate
 func urnet_sidecar_compute_storage_estimate(self C.uint64_t, addedBytes C.int64_t, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_compute_storage_estimate")

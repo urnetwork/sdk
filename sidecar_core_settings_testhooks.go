@@ -56,3 +56,15 @@ func NewSidecarEvsForTest(t testing.TB, client *sidecar.EvsClient) *SidecarEvs {
 	t.Cleanup(evs.close)
 	return evs
 }
+
+// NewSidecarModelsForTest gives a hosted test the Settings > Models an app reads over a core it runs itself, as the
+// phones do. The caller owns the core, which outlives the test's use of the accessor.
+func NewSidecarModelsForTest(t testing.TB, core *sidecar.Sidecar) *SidecarModels {
+	t.Helper()
+	if !testing.Testing() {
+		panic("NewSidecarModelsForTest runs only in a test binary")
+	}
+	models := newSidecarModels(&sidecarComputeArgs{ctx: t.Context(), local: core})
+	t.Cleanup(models.close)
+	return models
+}

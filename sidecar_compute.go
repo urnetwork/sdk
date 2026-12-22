@@ -13,6 +13,8 @@
 //	AnswerOverrun(provider, answer)
 //	                        keep, stop or resume the provider shown in the app
 //	Charges(requestJson)    a page of charges, every id named on this device; remote: compute.charges
+//	Statement(requestJson)  §9.13's statement of a month and its lots, its ids named on this device; remote:
+//	                        compute.statement
 //	Subscribe, BuyCredits   a monthly tier, a card checkout or a crypto invoice
 //	StorePurchase(api, market, purchaseJson)
 //	                        a StoreKit transaction or a Play purchase reported through the app's own Api with the
@@ -409,6 +411,7 @@ const (
 	sidecarControlMethodComputeOverruns      = "compute.overruns"
 	sidecarControlMethodComputeAnswerOverrun = "compute.overruns.answer"
 	sidecarControlMethodComputeCharges       = "compute.charges"
+	sidecarControlMethodComputeStatement     = "compute.statement"
 	sidecarControlMethodComputeSpend         = "compute.spend"
 	sidecarControlMethodComputeBudgetRaise   = "compute.budget.raise"
 )
@@ -470,6 +473,11 @@ type sidecarControlComputeRedeemParams struct {
 type sidecarControlComputeChargesParams struct {
 	Network string `json:"network,omitempty"`
 	Cursor  string `json:"cursor,omitempty"`
+}
+
+type sidecarControlComputeStatementParams struct {
+	Network string `json:"network,omitempty"`
+	Month   string `json:"month"`
 }
 
 type sidecarControlComputeSpendParams struct {
@@ -604,6 +612,35 @@ func (self *SidecarCompute) Charges(requestJson string) (string, error) {
 			return self.remoteJson(remote, sidecarControlMethodComputeCharges, &sidecarControlComputeChargesParams{Network: sidecarSupportNetwork(remote), Cursor: request.Cursor}, false)
 		}
 		return sidecarComputeJson(client.Charges(self.ctx(), request.Cursor))
+	})
+}
+
+// Statement's request.
+type sidecarComputeStatementRequest struct {
+	// YYYY-MM, a UTC month.
+	Month string `json:"month"`
+}
+
+// A UTC month's statement, JSON (§9.13): its charges by day, kind, model, enclave, member and agent, each row's typed
+// units with its cache writes among them (§50.11), and the lots bought or redeemed, every id named on this device. A
+// month in another form is refused before anything is asked.
+func (self *SidecarCompute) Statement(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &sidecarComputeStatementRequest{}
+		if err := sidecarComputeDecode(requestJson, request); err != nil {
+			return "", err
+		}
+		if _, err := time.Parse("2006-01", request.Month); err != nil {
+			return "", errSidecarComputeRequest
+		}
+		client, remote, err := self.backend()
+		if err != nil {
+			return "", err
+		}
+		if remote != nil {
+			return self.remoteJson(remote, sidecarControlMethodComputeStatement, &sidecarControlComputeStatementParams{Network: sidecarSupportNetwork(remote), Month: request.Month}, false)
+		}
+		return sidecarComputeJson(client.Statement(self.ctx(), request.Month))
 	})
 }
 

@@ -85,7 +85,12 @@ func (self *SidecarHarness) PendingQuestions(agent string, run string) (string, 
 			return "", errSidecarHarnessRequest
 		}
 		var pending []*sidecar.HarnessQuestionRequest
-		if self.harness != nil {
+		if asked, managed, err := self.managedQuestions(agentId, runId, nil); managed {
+			if err != nil {
+				return "", err
+			}
+			pending = asked
+		} else if self.harness != nil {
 			pending = self.harness.PendingQuestions(agentId, runId)
 		} else {
 			request := &sidecarControlHarnessEventsParams{Network: self.network(), Agent: agentId.String()}
@@ -127,6 +132,9 @@ func (self *SidecarHarness) RespondQuestion(agent string, run string, responseJs
 		response := &sidecar.HarnessQuestionResponse{}
 		if err := sidecarComputeDecode(responseJson, response); err != nil || response.Id == (sidecar.Id{}) || len(response.Answers) == 0 {
 			return errSidecarHarnessRequest
+		}
+		if _, managed, err := self.managedQuestions(agentId, runId, response); managed {
+			return err
 		}
 		if self.harness != nil {
 			return self.harness.AnswerQuestion(agentId, runId, response)

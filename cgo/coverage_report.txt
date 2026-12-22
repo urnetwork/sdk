@@ -1999,6 +1999,7 @@ urnet_sidecar_compute_redeem <- SidecarCompute.Redeem
 urnet_sidecar_compute_request <- SidecarCompute.Request
 urnet_sidecar_compute_reserve <- SidecarCompute.Reserve
 urnet_sidecar_compute_spend <- SidecarCompute.Spend
+urnet_sidecar_compute_statement <- SidecarCompute.Statement
 urnet_sidecar_compute_storage_estimate <- SidecarCompute.StorageEstimate
 urnet_sidecar_compute_store_purchase <- SidecarCompute.StorePurchase
 urnet_sidecar_compute_subscribe <- SidecarCompute.Subscribe

@@ -40935,6 +40935,7 @@ public:
 	void request(const std::string& action) const;
 	std::string reserve(const std::string& enclave, bool on) const;
 	std::string spend(const std::string& request_json) const;
+	std::string statement(const std::string& request_json) const;
 	std::string storageEstimate(int64_t added_bytes) const;
 	std::string storePurchase(const Api& api, const std::string& market, const std::string& purchase_json) const;
 	std::string subscribe(const std::string& tier) const;
@@ -63112,6 +63113,14 @@ inline std::string SidecarCompute::reserve(const std::string& enclave, bool on) 
 inline std::string SidecarCompute::spend(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_compute_spend(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarCompute::statement(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_compute_statement(handle(), request_json.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
