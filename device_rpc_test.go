@@ -468,17 +468,49 @@ func TestDeviceRemoteFull(t *testing.T) {
 			deviceRemote.Shuffle()
 
 			// the device's reports of the burst of writes above can land after
-			// them, each told and kept as it lands, the last one last
-			testingDeviceRemoteConverges(deviceRemote.GetConnectLocation, location)
-			connect.AssertEqual(t, deviceRemote.GetCanShowRatingDialog(), true)
-			connect.AssertEqual(t, deviceRemote.GetCanRefer(), true)
-			connect.AssertEqual(t, deviceRemote.GetRouteLocal(), !settings.DefaultRouteLocal)
-			connect.AssertNotEqual(t, deviceRemote.GetPerformanceProfile(), nil)
-			connect.AssertEqual(t, deviceRemote.GetProvideMode(), ProvideModeStream)
-			connect.AssertEqual(t, deviceRemote.GetProvidePaused(), true)
-			connect.AssertEqual(t, deviceRemote.GetOffline(), true)
-			connect.AssertEqual(t, deviceRemote.GetVpnInterfaceWhileOffline(), true)
-			connect.AssertEqual(t, deviceRemote.GetConnectLocation(), location)
+			// them, each told and kept as it lands, the last one last: every
+			// answer settles, and until then any of them can be an earlier one
+			type answers struct {
+				canShowRatingDialog      bool
+				canRefer                 bool
+				routeLocal               bool
+				hasPerformanceProfile    bool
+				provideMode              ProvideMode
+				providePaused            bool
+				offline                  bool
+				vpnInterfaceWhileOffline bool
+				connectLocation          *ConnectLocation
+			}
+			remoteAnswers := func() answers {
+				return answers{
+					canShowRatingDialog:      deviceRemote.GetCanShowRatingDialog(),
+					canRefer:                 deviceRemote.GetCanRefer(),
+					routeLocal:               deviceRemote.GetRouteLocal(),
+					hasPerformanceProfile:    deviceRemote.GetPerformanceProfile() != nil,
+					provideMode:              deviceRemote.GetProvideMode(),
+					providePaused:            deviceRemote.GetProvidePaused(),
+					offline:                  deviceRemote.GetOffline(),
+					vpnInterfaceWhileOffline: deviceRemote.GetVpnInterfaceWhileOffline(),
+					connectLocation:          deviceRemote.GetConnectLocation(),
+				}
+			}
+			written := answers{
+				canShowRatingDialog:      true,
+				canRefer:                 true,
+				routeLocal:               !settings.DefaultRouteLocal,
+				hasPerformanceProfile:    true,
+				provideMode:              ProvideModeStream,
+				providePaused:            true,
+				offline:                  true,
+				vpnInterfaceWhileOffline: true,
+				connectLocation:          location,
+			}
+			remoteAnswersWritten := func() {
+				if !testingDeviceRemoteConverges(remoteAnswers, written) {
+					t.Fatalf("the remote answered %+v, want what was written: %+v", remoteAnswers(), written)
+				}
+			}
+			remoteAnswersWritten()
 
 			// the writes reach the device in the background, in order
 			testingDeviceRemoteWritesDelivered(t, deviceRemote)
@@ -493,18 +525,7 @@ func TestDeviceRemoteFull(t *testing.T) {
 			connect.AssertEqual(t, deviceLocal.GetVpnInterfaceWhileOffline(), true)
 			connect.AssertEqual(t, deviceLocal.GetConnectLocation(), location)
 
-			// the device's reports of the burst of writes above can land after
-			// them, each told and kept as it lands, the last one last
-			testingDeviceRemoteConverges(deviceRemote.GetConnectLocation, location)
-			connect.AssertEqual(t, deviceRemote.GetCanShowRatingDialog(), true)
-			connect.AssertEqual(t, deviceRemote.GetCanRefer(), true)
-			connect.AssertEqual(t, deviceRemote.GetRouteLocal(), !settings.DefaultRouteLocal)
-			connect.AssertNotEqual(t, deviceRemote.GetPerformanceProfile(), nil)
-			connect.AssertEqual(t, deviceRemote.GetProvideMode(), ProvideModeStream)
-			connect.AssertEqual(t, deviceRemote.GetProvidePaused(), true)
-			connect.AssertEqual(t, deviceRemote.GetOffline(), true)
-			connect.AssertEqual(t, deviceRemote.GetVpnInterfaceWhileOffline(), true)
-			connect.AssertEqual(t, deviceRemote.GetConnectLocation(), location)
+			remoteAnswersWritten()
 
 			// each listener hears its change, told on the remote's goroutines
 			for _, heard := range []struct {
