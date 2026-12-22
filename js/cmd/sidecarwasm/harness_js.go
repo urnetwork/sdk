@@ -64,6 +64,7 @@ func startPageHarness(network *pageNetwork) (pageComponent, error) {
 		Harness: harness, Continue: network.local.SessionContinue, Port: pageHarnessEventPort{},
 		Remote:     network.local.NewPageHarnessRemote(),
 		RemoteList: network.local.RemoteHarnessList, WatchRemote: network.local.WatchRemoteHarnesses,
+		Picker: network.local.InferTaskPicker, SetPick: network.local.SetInferTaskPick,
 	})
 }
 

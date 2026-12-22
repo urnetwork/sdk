@@ -283,7 +283,7 @@ func (self *Sidecar) pairWithDeviceApi(ctx context.Context, remote sidecarBacken
 	if err != nil {
 		return "", err
 	}
-	child, err := mintSidecarChildForParent(ctx, deviceApi, deviceJwt, parentClientId)
+	child, err := mintSidecarChildForParent(ctx, deviceApi, deviceJwt, parentClientId, nil)
 	if err != nil {
 		return "", err
 	}

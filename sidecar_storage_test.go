@@ -112,6 +112,17 @@ func (self *testStorageBackend) setCache(ctx context.Context, choice string, byt
 	return self.currentStatus(), nil
 }
 
+func (self *testStorageBackend) keepOffline(ctx context.Context, repoId *Id, keep *bool) (bool, error) {
+	call := "kept"
+	if keep != nil {
+		call = "keep " + strconv.FormatBool(*keep)
+	}
+	if err := self.record(call); err != nil {
+		return false, err
+	}
+	return keep == nil || *keep, nil
+}
+
 func (self *testStorageBackend) setBackup(ctx context.Context, enabled bool) (*SidecarStorageStatus, error) {
 	if err := self.record("backup"); err != nil {
 		return nil, err
@@ -398,16 +409,20 @@ func TestSidecarStorageActsMapCountsAndRefusals(t *testing.T) {
 
 	// §18.5's counts: a cap 0 none; a cache cap 0 none and -1 the class's default; any other negative refused unsent
 	for _, c := range []struct {
-		act  func(callback SidecarResultCallback)
-		call string
+		act   func(callback SidecarResultCallback)
+		call  string
+		value string
 	}{
 		{act: func(callback SidecarResultCallback) { storage.SetCap(0, callback) }, call: "cap none 0"},
 		{act: func(callback SidecarResultCallback) { storage.SetCap(5<<30, callback) }, call: "cap bytes 5368709120"},
 		{act: func(callback SidecarResultCallback) { storage.SetCacheCap(0, callback) }, call: "cache none 0"},
 		{act: func(callback SidecarResultCallback) { storage.SetCacheCap(-1, callback) }, call: "cache default 0"},
 		{act: func(callback SidecarResultCallback) { storage.SetCacheCap(1<<30, callback) }, call: "cache bytes 1073741824"},
+		{act: func(callback SidecarResultCallback) { storage.SetKeepOffline(NewId(), true, callback) }, call: "keep true", value: "true"},
+		{act: func(callback SidecarResultCallback) { storage.SetKeepOffline(NewId(), false, callback) }, call: "keep false", value: "false"},
+		{act: func(callback SidecarResultCallback) { storage.KeepsOffline(NewId(), callback) }, call: "kept", value: "true"},
 	} {
-		if result := resultOf(c.act); !result.Ok {
+		if result := resultOf(c.act); !result.Ok || result.Value != c.value {
 			t.Errorf("%s: %+v", c.call, result)
 		}
 		if acts := backend.acts(); len(acts) == 0 || acts[len(acts)-1] != c.call {
@@ -418,6 +433,7 @@ func TestSidecarStorageActsMapCountsAndRefusals(t *testing.T) {
 	for _, act := range []func(callback SidecarResultCallback){
 		func(callback SidecarResultCallback) { storage.SetCap(-1, callback) },
 		func(callback SidecarResultCallback) { storage.SetCacheCap(-2, callback) },
+		func(callback SidecarResultCallback) { storage.SetKeepOffline(nil, true, callback) },
 		func(callback SidecarResultCallback) { storage.SetStoreIndexer(NewId(), NewId(), callback) },
 		func(callback SidecarResultCallback) { storage.Migrations().Start(nil, nil, callback) },
 		func(callback SidecarResultCallback) { storage.Migrations().Resolve(NewId(), "", callback) },
