@@ -9,6 +9,8 @@ package sdk
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"slices"
 	"testing"
 
 	"github.com/urnetwork/sidecar"
@@ -45,10 +47,25 @@ func TestSidecarHarnessControlWireMatchesTheDaemon(t *testing.T) {
 		}
 	}
 	agent := &sidecar.HarnessAgentParams{}
-	strict("harness.agent", &sidecarControlHarnessAgentParams{Network: "n", Agent: "a", Name: "helper", Model: "m",
-		Instructions: "Fix the test.", RunBudgetUsd: "0.25"}, agent)
-	if agent.Instructions != "Fix the test." || agent.RunBudgetUsd != "0.25" {
-		t.Errorf("the daemon reads %+v", agent)
+	strict("harness.agent", &sidecarControlHarnessAgentParams{Network: "n", Agent: "a", Name: "helper", Model: "m"}, agent)
+	spec := &sidecarHarnessAgentSpec{}
+	if err := sidecarComputeDecode(`{"model":"m","tools":["read"],"instructions":"Only read.","budget":{"run":0.25}}`, spec); err != nil {
+		t.Fatal(err)
+	}
+	narrowed, opened := &sidecar.HarnessAgentParams{}, func() *sidecarControlHarnessAgentParams {
+		params, err := spec.remoteParams("n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return params
+	}()
+	strict("harness.agent", opened, narrowed)
+	if !slices.Equal(narrowed.Tools, []string{"read"}) || narrowed.Instructions != "Only read." || narrowed.RunBudgetUsd != "0.25" {
+		t.Errorf("the app's agent opens with %+v", narrowed)
+	}
+	spec.Budget.Day = 1
+	if _, err := spec.remoteParams("n"); !errors.Is(err, errSidecarHarnessRequest) {
+		t.Errorf("a day's budget, which the daemon does not take, was dropped: %v", err)
 	}
 	prompt := &sidecar.HarnessPromptParams{}
 	strict("harness.prompt", &sidecarControlHarnessPromptParams{Network: "n", Agent: "a", Text: "hi", Mode: sidecarHarnessModeSteer}, prompt)
