@@ -8,7 +8,8 @@
 // which re-seals the token in the keychain and installs it (Store()'s re-seal); a confirmed rejection the session's
 // Api found current (IsAuthLogoutCurrent at the transition) goes to the core as a logout of the token it held, which
 // the core reads as session_ended for a revoked session and parent_lost otherwise, dropping one that names an older
-// generation's client (D-SDK-14).
+// generation's client (D-SDK-14). When connect reports the credential refused, the core asks the session for a refresh
+// at once (RequestRefresh), whose next one on schedule may be days away.
 //
 // The session holds a token only once EnrollWithDevice minted the child in this process. After a restart the child's
 // token is sealed in the core's keychain and no host holds it, so the host offers no TokenSource and the core's own
@@ -33,9 +34,10 @@ var errSidecarSessionEmpty = errors.New("the sidecar's api session holds no toke
 // The core finds a source's optional interfaces by assertion at run time, where a missing method only falls back, so
 // the session's are each checked here, at compile time.
 var (
-	_ sidecar.SidecarTokenSource       = (*sidecarApiSession)(nil)
-	_ sidecar.SidecarTokenSourceSigner = (*sidecarApiSession)(nil)
-	_ sidecar.SidecarTokenSourceLogout = (*sidecarApiSession)(nil)
+	_ sidecar.SidecarTokenSource        = (*sidecarApiSession)(nil)
+	_ sidecar.SidecarTokenSourceSigner  = (*sidecarApiSession)(nil)
+	_ sidecar.SidecarTokenSourceLogout  = (*sidecarApiSession)(nil)
+	_ sidecar.SidecarTokenSourceRefresh = (*sidecarApiSession)(nil)
 )
 
 // The child token's session.
@@ -139,6 +141,12 @@ func (self *sidecarApiSession) SetDpopSigner(signer sidecar.SidecarDpopSigner) e
 		self.api.StartJwtRefresh()
 	}
 	return nil
+}
+
+// Refreshes the child's token as soon as the refresher can, with the core's proof. See
+// sidecar.SidecarTokenSourceRefresh.
+func (self *sidecarApiSession) RequestRefresh() {
+	self.api.RequestJwtRefresh()
 }
 
 // Calls callback with each confirmed rejection of the session's token that its Api found current at the transition,
