@@ -2283,6 +2283,7 @@ EXPORTS
 	urnet_sidecar_mail_inbox_flag
 	urnet_sidecar_mail_inbox_list
 	urnet_sidecar_mail_inbox_read
+	urnet_sidecar_mail_inbox_search
 	urnet_sidecar_mail_inbox_state
 	urnet_sidecar_mail_inbox_status
 	urnet_sidecar_mail_inbox_unsubscribe

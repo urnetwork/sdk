@@ -37147,6 +37147,21 @@ func urnet_sidecar_mail_inbox_read(self C.uint64_t, messageId *C.char, outError 
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_mail_inbox_search
+func urnet_sidecar_mail_inbox_search(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_inbox_search")
+	self_, ok := resolveHandle[*sdk.SidecarMailInbox](uint64(self), "urnet_sidecar_mail_inbox_search")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Search(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_mail_inbox_state
 func urnet_sidecar_mail_inbox_state(self C.uint64_t, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_mail_inbox_state")

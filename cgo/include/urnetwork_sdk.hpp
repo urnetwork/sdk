@@ -6958,6 +6958,7 @@ struct SidecarPrivacyPreview {
 	bool Sample{};
 	std::optional<SidecarPrivacyRowList> Places;
 	std::optional<SidecarPrivacyCaveatList> Caveats;
+	bool NeverLeft{};
 	int64_t Version{};
 };
 
@@ -31356,6 +31357,7 @@ inline void to_json(nlohmann::json& j, const SidecarPrivacyPreview& v) {
 	if (v.Caveats) {
 		j["Caveats"] = *v.Caveats;
 	}
+	j["NeverLeft"] = v.NeverLeft;
 	j["Version"] = v.Version;
 }
 inline void from_json(const nlohmann::json& j, SidecarPrivacyPreview& v) {
@@ -31394,6 +31396,9 @@ inline void from_json(const nlohmann::json& j, SidecarPrivacyPreview& v) {
 		SidecarPrivacyCaveatList tmp{};
 		it->get_to(tmp);
 		v.Caveats = std::move(tmp);
+	}
+	if (auto it = j.find("NeverLeft"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NeverLeft);
 	}
 	if (auto it = j.find("Version"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Version);
@@ -41326,6 +41331,7 @@ public:
 	std::string flag(const std::string& request_json) const;
 	std::string list(const std::string& request_json) const;
 	std::string read(const std::string& message_id) const;
+	std::string search(const std::string& request_json) const;
 	std::string state() const;
 	std::string status() const;
 	std::string unsubscribe(const std::string& message_id) const;
@@ -65024,6 +65030,14 @@ inline std::string SidecarMailInbox::list(const std::string& request_json) const
 inline std::string SidecarMailInbox::read(const std::string& message_id) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_mail_inbox_read(handle(), message_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarMailInbox::search(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_mail_inbox_search(handle(), request_json.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
