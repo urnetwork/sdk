@@ -45,8 +45,13 @@ type pageComponentRegistration struct {
 	configure func(settings *sidecar.SidecarSettings) error
 	// Adjusts a full member device's settings, after configure; nil for none.
 	configureMember func(settings *sidecar.SidecarSettings) error
+	// Adjusts a quick burner's settings, the one step a burner takes; nil for none, so a part adds nothing to a burner
+	// unless it says so here or in startBurner.
+	configureBurner func(settings *sidecar.SidecarSettings) error
 	// Starts the part on the opened network; nil for a part that only configures.
 	start func(network *pageNetwork) (pageComponent, error)
+	// Starts the part on an opened quick burner; nil for none.
+	startBurner func(network *pageNetwork) (pageComponent, error)
 	// Whether op is one of the page's operations the part answers; nil for none.
 	operations func(op string) bool
 }
@@ -111,6 +116,35 @@ func configurePageComponents(registrations []*pageComponentRegistration, setting
 		}
 	}
 	return nil
+}
+
+// Runs each registration's configureBurner on a quick burner's settings, in order. The first error is the open's.
+func configurePageBurnerComponents(registrations []*pageComponentRegistration, settings *sidecar.SidecarSettings) error {
+	for _, registration := range registrations {
+		if registration.configureBurner == nil {
+			continue
+		}
+		if err := registration.configureBurner(settings); err != nil {
+			return fmt.Errorf("page component %s: %w", registration.name, err)
+		}
+	}
+	return nil
+}
+
+// Starts each part a quick burner takes, in order; one that does not start is recorded and the rest start regardless.
+func startPageBurnerComponents(registrations []*pageComponentRegistration, network *pageNetwork) []*pageComponentEntry {
+	entries := []*pageComponentEntry{}
+	for _, registration := range registrations {
+		if registration.startBurner == nil {
+			continue
+		}
+		entry := &pageComponentEntry{name: registration.name}
+		if component, err := registration.startBurner(network); err == nil && component != nil {
+			entry.component, entry.started = component, true
+		}
+		entries = append(entries, entry)
+	}
+	return entries
 }
 
 // Starts each registration's part on network, in order; one that does not start is recorded and the rest start

@@ -263,15 +263,27 @@ func (self *pageStorageActs) act(args map[string]string) error {
 	if args["confirmed"] != "yes" || args["number"] == "" {
 		return sidecar.ErrStorageJoinUnknown
 	}
-	for _, candidate := range self.core.StoreJoinStatus().Candidates {
-		if !candidate.Verified || candidate.Declined || candidate.SafetyNumber != args["number"] {
+	return answerPageStore(self.core, args["number"], args["decision"])
+}
+
+// The part of the core that joins a store.
+type pageStoreJoiner interface {
+	StoreJoinStatus() *sidecar.StorageJoinStatus
+	ConfirmStoreJoin(holderId sidecar.Id, number string, origin sidecar.SidecarActOrigin) error
+	DeclineStoreJoin(holderId sidecar.Id, origin sidecar.SidecarActOrigin) error
+}
+
+// The person's word on the store that shows number, among those core found, verified and still offers.
+func answerPageStore(core pageStoreJoiner, number string, decision string) error {
+	for _, candidate := range core.StoreJoinStatus().Candidates {
+		if number == "" || !candidate.Verified || candidate.Declined || candidate.SafetyNumber != number {
 			continue
 		}
-		switch args["decision"] {
-		case "same":
-			return self.core.ConfirmStoreJoin(candidate.HolderId, args["number"], sidecar.SidecarActConfirmed)
-		case "different":
-			return self.core.DeclineStoreJoin(candidate.HolderId, sidecar.SidecarActConfirmed)
+		switch decision {
+		case sidecarworker.QuickBurnerStoreSame:
+			return core.ConfirmStoreJoin(candidate.HolderId, number, sidecar.SidecarActConfirmed)
+		case sidecarworker.QuickBurnerStoreDifferent:
+			return core.DeclineStoreJoin(candidate.HolderId, sidecar.SidecarActConfirmed)
 		}
 	}
 	return sidecar.ErrStorageJoinUnknown

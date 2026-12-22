@@ -1,7 +1,8 @@
 //go:build js && wasm && sidecar_page && !ios_extension && !sidecar_http
 
 // ur.io's page Worker's stores (sidecar DESIGN §18.8's Islands, §18.10; D-SDK-36, D-SOCK-18; owner decision 816), a full
-// member device's alone: an extension's Worker, a page with no member operations and a quick burner link or take none.
+// member device's: an extension's Worker and a page with no member operations link or take none. A quick burner takes
+// only the sockets part, by which it reaches the store that holds its member's mailbox: no engine, no disk and no island.
 //
 //	configure  before the network's Sidecar is made, hands the core the storage service's engines, evs and gkm, and the
 //	           origin private file system as its disk (storage_opfs_js.go). On Community with no store indexer the
@@ -48,14 +49,18 @@ func init() {
 		name:            pageStorePartName,
 		configureMember: configurePageStores,
 		start:           startPageStores,
+		startBurner:     startPageStores,
 	})
 	pageWaitingStores = (*pageNetwork).waitingStores
+	pageAnswerStore = func(network *pageNetwork, number string, decision string) error {
+		return answerPageStore(network.local, number, decision)
+	}
 }
 
 // Whether this browser is enrolled on a Community network whose store another device holds, and has not joined it.
 func (self *pageNetwork) awaitsStore() bool {
 	status := self.local.Status()
-	return self.memberDevice && !self.ephemeral && self.local.Identity() != nil &&
+	return (self.memberDevice || self.ephemeral) && self.local.Identity() != nil &&
 		status.State != sidecar.SidecarStateRevoked && status.State != sidecar.SidecarStateLocked &&
 		self.local.StorageMode() == sidecar.StorageModeNetwork && self.local.StoreJoinStatus().Joined == nil
 }
@@ -100,7 +105,7 @@ type pageStores struct {
 // Adds the Sidecar's sockets part once it has a Community network, which a browser not yet enrolled gets while its page
 // is open, and an upgraded or lapsed one while it runs.
 func startPageStores(network *pageNetwork) (pageComponent, error) {
-	if network == nil || network.local == nil || network.ephemeral || !network.memberDevice {
+	if network == nil || network.local == nil || (!network.memberDevice && !network.ephemeral) {
 		return nil, errPageView
 	}
 	ctx, cancel := context.WithCancel(network.ctx)

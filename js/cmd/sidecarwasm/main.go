@@ -132,7 +132,7 @@ type pageNetwork struct {
 	unlockOnce   sync.Once
 	// a quick burner's, which answers in place of worker; nil for a page Worker
 	burner *sidecarworker.QuickBurner
-	// the parts the leg registers, started once the network opened; none for a quick burner
+	// the parts the leg registers, started once the network opened; for a quick burner, those that name it alone
 	components []*pageComponentEntry
 
 	replicaLock sync.Mutex
@@ -190,10 +190,12 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 		return nil, err
 	}
 	memberDevice := config.MemberDevice && !config.Burner && pageLegName == "sidecar_page"
-	if !config.Burner {
-		if err := configurePageComponents(pageComponentRegistrations, settings, memberDevice); err != nil {
+	if config.Burner {
+		if err := configurePageBurnerComponents(pageComponentRegistrations, settings); err != nil {
 			return nil, err
 		}
+	} else if err := configurePageComponents(pageComponentRegistrations, settings, memberDevice); err != nil {
+		return nil, err
 	}
 	// §18.4's browsers row: the page Worker keeps 128 MiB of search cache in its own store, the burner its buckets in
 	// memory (SDK-M10-04)
