@@ -250,7 +250,7 @@ func TestDeviceLocalTransferHierarchyNatGenerationsAndTelemetry(t *testing.T) {
 	connect.AssertEqual(t, usage.TransferRootUsedByteCount, natBytes+1024)
 	connect.AssertEqual(t, usage.NatUsedByteCount, natBytes)
 	connect.AssertEqual(t, usage.PackQueueUsedByteCount, ByteCount(1024))
-	connect.AssertEqual(t, usage.TotalByteCount, natBytes+1024+usage.poolRetainedByteCount())
+	connect.AssertEqual(t, usage.TotalByteCount, natBytes+1024+usage.poolRetainedByteCount()+usage.ExtenderDirectoryByteCount)
 	pack.Release(1024)
 	device.applyProvideMemorySharesWithLock(true)
 	device.applyProvideMemorySharesWithLock(false)
