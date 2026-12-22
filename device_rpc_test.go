@@ -480,10 +480,8 @@ func TestDeviceRemoteFull(t *testing.T) {
 			connect.AssertEqual(t, deviceRemote.GetVpnInterfaceWhileOffline(), true)
 			connect.AssertEqual(t, deviceRemote.GetConnectLocation(), location)
 
-			// wait for event callbacks on goroutines to run
-			select {
-			case <-time.After(500 * time.Millisecond):
-			}
+			// the writes reach the device in the background, in order
+			testingDeviceRemoteWritesDelivered(t, deviceRemote)
 
 			connect.AssertEqual(t, deviceLocal.GetCanShowRatingDialog(), true)
 			connect.AssertEqual(t, deviceLocal.GetCanRefer(), true)
@@ -508,29 +506,25 @@ func TestDeviceRemoteFull(t *testing.T) {
 			connect.AssertEqual(t, deviceRemote.GetVpnInterfaceWhileOffline(), true)
 			connect.AssertEqual(t, deviceRemote.GetConnectLocation(), location)
 
-			provideChangeListener.with(func() {
-				connect.AssertEqual(t, provideChangeListener.event, true)
-			})
-			providePausedChangeListener.with(func() {
-				connect.AssertEqual(t, providePausedChangeListener.event, true)
-			})
-			offlineChangeListener.with(func() {
-				connect.AssertEqual(t, offlineChangeListener.event, true)
-			})
-			connectChangeListener.with(func() {
-				connect.AssertEqual(t, connectChangeListener.event, true)
-			})
-			routeLocalChangeListener.with(func() {
-				connect.AssertEqual(t, routeLocalChangeListener.event, true)
-			})
-			connectLocationChangeListener.with(func() {
-				connect.AssertEqual(t, connectLocationChangeListener.event, true)
-			})
-			provideSecretKeysListener.with(func() {
-				connect.AssertEqual(t, provideSecretKeysListener.event, true)
-			})
+			// each listener hears its change, told on the remote's goroutines
+			for _, heard := range []struct {
+				name     string
+				listener *testing_listener
+			}{
+				{name: "provide", listener: &provideChangeListener.testing_listener},
+				{name: "provide paused", listener: &providePausedChangeListener.testing_listener},
+				{name: "offline", listener: &offlineChangeListener.testing_listener},
+				{name: "connect", listener: &connectChangeListener.testing_listener},
+				{name: "route local", listener: &routeLocalChangeListener.testing_listener},
+				{name: "connect location", listener: &connectLocationChangeListener.testing_listener},
+				{name: "provide secret keys", listener: &provideSecretKeysListener.testing_listener},
+				{name: "performance profile", listener: &performanceProfileChangeListener.testing_listener},
+			} {
+				if !heard.listener.waitEvent(30 * time.Second) {
+					t.Fatalf("the %s listener heard nothing", heard.name)
+				}
+			}
 			performanceProfileChangeListener.with(func() {
-				connect.AssertEqual(t, performanceProfileChangeListener.event, true)
 				connect.AssertNotEqual(t, performanceProfileChangeListener.performanceProfile, nil)
 			})
 			// FIXME one difference with remote sync later versus now is that the monitor doesn't getted called with empty events
