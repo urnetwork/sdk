@@ -144,15 +144,18 @@ func (self *sidecarTestMemory) edit(ctx context.Context, edit *sidecarMemoryEdit
 type sidecarTestMemoryPage struct {
 	*SidecarMemoryViewController
 	t      *testing.T
+	member *sidecarTestMember
 	memory *sidecarTestMemory
 	app    *sidecarTestApp[SidecarMemorySnapshot]
 	holder sidecarTestHolder[SidecarMemoryRow]
 }
 
 func newSidecarTestMemoryPage(t *testing.T, ownerCtx context.Context, memory *sidecarTestMemory) *sidecarTestMemoryPage {
+	member := &sidecarTestMember{}
 	self := &sidecarTestMemoryPage{
-		SidecarMemoryViewController: newSidecarMemoryViewController(ownerCtx, memory, defaultSidecarViewSettings(), defaultSidecarListSettings()),
+		SidecarMemoryViewController: newSidecarMemoryViewController(ownerCtx, member, memory, defaultSidecarViewSettings(), defaultSidecarListSettings()),
 		t:                           t,
+		member:                      member,
 		memory:                      memory,
 	}
 	self.app = &sidecarTestApp[SidecarMemorySnapshot]{
@@ -440,6 +443,33 @@ func TestSidecarMemoryShowsWhyThereIsNone(t *testing.T) {
 		check(nil, SidecarReadEmpty, SidecarStaleNone)
 		check(errSidecarRemoteOffline, SidecarReadEmpty, SidecarStaleOffline)
 		check(&sidecarReadError{state: SidecarReadUnavailable}, SidecarReadUnavailable, SidecarStaleNone)
+		page.Close()
+	})
+}
+
+// Once another member is signed in, the page shows none of it and changes none
+// of it, and the memory that was read is let go of.
+func TestSidecarMemoryEndsWithItsMember(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		memory := newSidecarTestMemory(300)
+		page := newSidecarTestMemoryPage(t, ownerCtx, memory)
+		page.Start()
+		shown := page.settle()
+		reads := memory.readCount
+		page.member.gone.Store(true)
+		snapshot := page.GetSnapshotSince(shown.Version)
+		if snapshot.Read.State != SidecarReadNotAllowed || snapshot.List.Count != 0 || snapshot.Rows.Len() != 0 ||
+			snapshot.Revision != "" || snapshot.PreferenceCount != 0 || snapshot.CanAct {
+			t.Fatalf("%+v %+v", *snapshot, *snapshot.List)
+		}
+		page.Erase("entry-000299", 1)
+		page.EraseAll(shown.Revision)
+		page.SetEnabled(false)
+		page.Refresh()
+		page.settle()
+		if memory.editCount != 0 || memory.readCount != reads || page.pages.answer != nil {
+			t.Fatalf("%d edits and %d reads for a member who left", memory.editCount, memory.readCount-reads)
+		}
 		page.Close()
 	})
 }

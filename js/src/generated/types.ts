@@ -1667,3 +1667,74 @@ export interface SidecarPairing {
   since_millis?: number;
 }
 
+export interface SidecarReadState {
+  state: string;
+  stale: string;
+  can_retry: boolean;
+  refreshing: boolean;
+  updated_at_millis: number;
+  error_id: string;
+}
+
+export interface SidecarListWindow {
+  count: number;
+  total_count: number;
+  has_older: boolean;
+  has_newer: boolean;
+  older: string;
+  newer: string;
+  reset: boolean;
+  edits: SidecarListEdit[] | null;
+}
+
+export interface SidecarListEdit {
+  start: number;
+  removed: number;
+  added: number;
+}
+
+export interface SidecarTextEdit {
+  key: string;
+  append: boolean;
+  drop: boolean;
+  text: string;
+}
+
+export interface SidecarMemorySnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  enabled: boolean;
+  preference_count: number;
+  success_count: number;
+  repair_count: number;
+  kind: string;
+  query: string;
+  no_match: boolean;
+  revision: string;
+  can_act: boolean;
+  act: string;
+  act_key: string;
+  failed_act: string;
+  failed_key: string;
+  failed_reason: string;
+  list: SidecarListWindow | null;
+  rows: SidecarMemoryRow[] | null;
+}
+
+export interface SidecarMemoryRow {
+  key: string;
+  version: number;
+  kind: string;
+  text: string;
+  why: string;
+  how: string;
+  passed_check: string;
+  untrusted: boolean;
+  ambiguous: boolean;
+  run_id: string;
+  message_id: string;
+  time_millis: number;
+  can_change: boolean;
+  text_byte_limit: number;
+}
+
