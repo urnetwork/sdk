@@ -703,6 +703,7 @@ export interface AuthNetworkClientError {
   no_residential_supply?: boolean;
   wg_preshared_key_unavailable?: boolean;
   openvpn_unavailable?: boolean;
+  reason?: string;
   code?: string;
   message: string;
   client_limit_prompt?: string;

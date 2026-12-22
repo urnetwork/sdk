@@ -175,6 +175,7 @@ module URnetwork
       callback :urnet_peers_cb, [:pointer, :string], :void
       callback :urnet_performance_profile_change_cb, [:pointer, :string], :void
       callback :urnet_physical_footprint_source_cb, [:pointer], :int64
+      callback :urnet_plan_change_cb, [:pointer], :void
       callback :urnet_points_leaderboard_cb, [:pointer], :void
       callback :urnet_post_quantum_identity_cb, [:pointer], :void
       callback :urnet_post_quantum_unavailable_change_cb, [:pointer, :string], :void
@@ -284,6 +285,8 @@ module URnetwork
       callback :urnet_subscription_create_payment_id_cb, [:pointer, :string, :string], :void
       callback :urnet_subscription_details_cb, [:pointer, :string, :string], :void
       callback :urnet_subscription_jwt_out_of_sync_cb, [:pointer, :bool], :void
+      callback :urnet_subscription_plan_change_cb, [:pointer, :string, :string], :void
+      callback :urnet_subscription_plan_change_preview_cb, [:pointer, :string, :string], :void
       callback :urnet_subscription_state_cb, [:pointer], :void
       callback :urnet_system_stop_notice_cb, [:pointer], :void
       callback :urnet_throughput_cb, [:pointer], :void
@@ -570,6 +573,8 @@ module URnetwork
       attach_function :urnet_api_subscription_balance_for_storefront, [:uint64, :string, :urnet_subscription_balance_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_subscription_create_payment_id, [:uint64, :string, :urnet_subscription_create_payment_id_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_subscription_details, [:uint64, :urnet_subscription_details_cb, :pointer], :void, blocking: true
+      attach_function :urnet_api_subscription_plan_change, [:uint64, :string, :urnet_subscription_plan_change_cb, :pointer], :void, blocking: true
+      attach_function :urnet_api_subscription_plan_change_preview, [:uint64, :string, :urnet_subscription_plan_change_preview_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_unlink_referral_network, [:uint64, :urnet_unlink_referral_network_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_upgrade_guest, [:uint64, :string, :urnet_upgrade_guest_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_upgrade_guest_existing, [:uint64, :string, :urnet_upgrade_guest_existing_cb, :pointer], :void, blocking: true
@@ -1077,6 +1082,7 @@ module URnetwork
       attach_function :urnet_device_local_close_locations_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_local_close_manage_devices_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_local_close_peer_view_controller, [:uint64, :uint64], :void, blocking: true
+      attach_function :urnet_device_local_close_plan_change_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_local_close_points_leaderboard_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_local_close_post_quantum_identity_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_local_close_provider_locations_view_controller, [:uint64, :uint64], :void, blocking: true
@@ -1141,6 +1147,7 @@ module URnetwork
       attach_function :urnet_device_local_open_manage_devices_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_network_user_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_peer_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_device_local_open_plan_change_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_points_leaderboard_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_post_quantum_identity_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_provide_view_controller, [:uint64], :uint64, blocking: true
@@ -1253,6 +1260,7 @@ module URnetwork
       attach_function :urnet_device_remote_close_locations_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_remote_close_manage_devices_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_remote_close_peer_view_controller, [:uint64, :uint64], :void, blocking: true
+      attach_function :urnet_device_remote_close_plan_change_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_remote_close_points_leaderboard_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_remote_close_post_quantum_identity_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_remote_close_provider_locations_view_controller, [:uint64, :uint64], :void, blocking: true
@@ -1298,6 +1306,7 @@ module URnetwork
       attach_function :urnet_device_remote_open_manage_devices_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_network_user_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_peer_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_device_remote_open_plan_change_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_points_leaderboard_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_post_quantum_identity_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_provide_view_controller, [:uint64], :uint64, blocking: true
@@ -1690,6 +1699,13 @@ module URnetwork
       attach_function :urnet_peer_view_controller_get_peers, [:uint64], :pointer, blocking: true
       attach_function :urnet_peer_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_peer_view_controller_stop, [:uint64], :void, blocking: true
+      attach_function :urnet_plan_change_view_controller_add_plan_change_listener, [:uint64, :urnet_plan_change_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_plan_change_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_plan_change_view_controller_get_state, [:uint64], :pointer, blocking: true
+      attach_function :urnet_plan_change_view_controller_open, [:uint64], :void, blocking: true
+      attach_function :urnet_plan_change_view_controller_pay, [:uint64], :void, blocking: true
+      attach_function :urnet_plan_change_view_controller_start, [:uint64], :void, blocking: true
+      attach_function :urnet_plan_change_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_points_leaderboard_view_controller_add_points_leaderboard_listener, [:uint64, :urnet_points_leaderboard_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_points_leaderboard_view_controller_close, [:uint64], :void, blocking: true
       attach_function :urnet_points_leaderboard_view_controller_first_loaded_position, [:uint64], :int64, blocking: true
@@ -1999,13 +2015,19 @@ module URnetwork
       attach_function :urnet_subscription_pro_tracker_reset, [:uint64], :void, blocking: true
       attach_function :urnet_subscription_pro_tracker_set_jwt, [:uint64, :string], :bool, blocking: true
       attach_function :urnet_subscription_state_tracker_add_subscription_state_listener, [:uint64, :urnet_subscription_state_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_subscription_state_tracker_asks_before_sign_out, [:uint64], :bool, blocking: true
       attach_function :urnet_subscription_state_tracker_close, [:uint64], :void, blocking: true
       attach_function :urnet_subscription_state_tracker_close_other_plan_notice, [:uint64], :void, blocking: true
+      attach_function :urnet_subscription_state_tracker_get_buy_pro_offer, [:uint64, :string], :pointer, blocking: true
+      attach_function :urnet_subscription_state_tracker_get_guest_sign_in, [:uint64], :pointer, blocking: true
+      attach_function :urnet_subscription_state_tracker_get_guest_sign_in_code_user_auth, [:uint64, :string], :pointer, blocking: true
       attach_function :urnet_subscription_state_tracker_get_other_plan_notice, [:uint64], :pointer, blocking: true
       attach_function :urnet_subscription_state_tracker_get_payment_failed_notice, [:uint64], :pointer, blocking: true
+      attach_function :urnet_subscription_state_tracker_get_plan_note, [:uint64, :bool, :bool], :pointer, blocking: true
       attach_function :urnet_subscription_state_tracker_get_pro_ending, [:uint64], :pointer, blocking: true
       attach_function :urnet_subscription_state_tracker_get_state, [:uint64], :pointer, blocking: true
       attach_function :urnet_subscription_state_tracker_get_trial_status, [:uint64], :pointer, blocking: true
+      attach_function :urnet_subscription_state_tracker_put_off_guest_sign_in, [:uint64], :void, blocking: true
       attach_function :urnet_subscription_state_tracker_refresh, [:uint64], :void, blocking: true
       attach_function :urnet_subscription_state_tracker_trial_reminder_plan, [:uint64, :bool, :string], :pointer, blocking: true
       attach_function :urnet_subscription_state_tracker_update_balance, [:uint64, :string], :void, blocking: true
@@ -2077,6 +2099,8 @@ module URnetwork
       attach_function :urnet_build_inline_checkout_bridge_url, [:string], :pointer, blocking: true
       attach_function :urnet_build_pay_sheet_url, [:string, :string, :string], :pointer, blocking: true
       attach_function :urnet_build_solana_payment_url, [:string, :pointer], :pointer, blocking: true
+      attach_function :urnet_buy_pro_offer_for, [:string, :string, :string, :bool, :int64], :pointer, blocking: true
+      attach_function :urnet_buy_pro_plan_note_for, [:string, :bool, :bool, :bool, :int64], :pointer, blocking: true
       attach_function :urnet_can_be_fixed_ip_backup, [:string], :bool, blocking: true
       attach_function :urnet_can_exclude_exit_location, [:string], :bool, blocking: true
       attach_function :urnet_can_favorite_location, [:string], :bool, blocking: true
@@ -2213,10 +2237,14 @@ module URnetwork
       attach_function :urnet_get_tunnel_local_prefix_length_ipv6, [], :int64, blocking: true
       attach_function :urnet_google_sign_in_failure_message, [:string, :string, :int64, :string], :pointer, blocking: true
       attach_function :urnet_gossip_url, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_guest_sign_in_code_user_auth, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_guest_sign_in_for, [:string], :pointer, blocking: true
       attach_function :urnet_has_regional_dns_recommendation, [:string], :bool, blocking: true
       attach_function :urnet_host_base_name, [:string], :pointer, blocking: true
       attach_function :urnet_host_wildcard_choices, [:string], :pointer, blocking: true
       attach_function :urnet_host_wildcard_choices_list, [:string], :pointer, blocking: true
+      attach_function :urnet_hosted_proxies_status_for, [:string], :pointer, blocking: true
+      attach_function :urnet_hosted_proxies_status_for_refusal, [:string], :pointer, blocking: true
       attach_function :urnet_hotspot_proxy_device_link, [:string], :pointer, blocking: true
       attach_function :urnet_hotspot_proxy_device_notification_tag, [:string], :pointer, blocking: true
       attach_function :urnet_id_from_bytes, [:pointer, :int32, :pointer], :pointer, blocking: true
@@ -2296,6 +2324,7 @@ module URnetwork
       attach_function :urnet_new_onboarding_step_shown_event, [:string, :int64, :int64], :pointer, blocking: true
       attach_function :urnet_new_onboarding_step_skipped_event, [:string, :int64, :int64], :pointer, blocking: true
       attach_function :urnet_new_paywall_shown_event, [:string, :string, :bool], :pointer, blocking: true
+      attach_function :urnet_new_plan_change_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_new_platform_device_remote, [:uint64, :string, :string, :string, :string, :pointer], :uint64, blocking: true
       attach_function :urnet_new_pro_features_notice_tracker, [], :uint64, blocking: true
       attach_function :urnet_new_product_updates_set_args, [:bool, :string, :string, :string, :string, :string], :pointer, blocking: true

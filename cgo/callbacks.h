@@ -353,6 +353,8 @@ typedef void (*urnet_performance_profile_change_cb)(void* user_data, const char*
 void urnet_invoke_performance_profile_change(urnet_performance_profile_change_cb cb, void* user_data, const char* performance_profile_json);
 typedef int64_t (*urnet_physical_footprint_source_cb)(void* user_data);
 int64_t urnet_invoke_physical_footprint_source(urnet_physical_footprint_source_cb cb, void* user_data);
+typedef void (*urnet_plan_change_cb)(void* user_data);
+void urnet_invoke_plan_change(urnet_plan_change_cb cb, void* user_data);
 typedef void (*urnet_points_leaderboard_cb)(void* user_data);
 void urnet_invoke_points_leaderboard(urnet_points_leaderboard_cb cb, void* user_data);
 typedef void (*urnet_post_quantum_identity_cb)(void* user_data);
@@ -571,6 +573,10 @@ typedef void (*urnet_subscription_details_cb)(void* user_data, const char* resul
 void urnet_invoke_subscription_details(urnet_subscription_details_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_subscription_jwt_out_of_sync_cb)(void* user_data, bool server_is_pro);
 void urnet_invoke_subscription_jwt_out_of_sync(urnet_subscription_jwt_out_of_sync_cb cb, void* user_data, bool server_is_pro);
+typedef void (*urnet_subscription_plan_change_cb)(void* user_data, const char* result_json, const char* err_param);
+void urnet_invoke_subscription_plan_change(urnet_subscription_plan_change_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_subscription_plan_change_preview_cb)(void* user_data, const char* result_json, const char* err_param);
+void urnet_invoke_subscription_plan_change_preview(urnet_subscription_plan_change_preview_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_subscription_state_cb)(void* user_data);
 void urnet_invoke_subscription_state(urnet_subscription_state_cb cb, void* user_data);
 typedef void (*urnet_system_stop_notice_cb)(void* user_data);
