@@ -646,6 +646,53 @@ func TestSidecarReaderKeepsWhatIsShown(t *testing.T) {
 	})
 }
 
+// A source that changes faster than it answers is shown all the same: the read
+// that is out answers, and one more has the last change. The person's own ask
+// does not wait for it.
+func TestSidecarReaderFollowsAFastSource(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		view := newSidecarTestView(ownerCtx, sidecarViewHooks[sidecarTestState]{})
+		var changeCount, readCount atomic.Int64
+		reader := &sidecarReader[sidecarTestState, int64]{
+			view:   view,
+			readOf: func(state *sidecarTestState) *sidecarRead { return &state.read },
+			read: func(ctx context.Context) (int64, error) {
+				readCount.Add(1)
+				count := changeCount.Load()
+				return count, sidecarViewWait(ctx, 30*time.Millisecond)
+			},
+			set: func(state *sidecarTestState, answer int64) bool {
+				state.count = int(answer)
+				return false
+			},
+		}
+		for range 100 {
+			changeCount.Add(1)
+			view.do(func() { reader.ask(false) })
+			time.Sleep(10 * time.Millisecond)
+			if 40 < changeCount.Load() && view.current().count == 0 {
+				t.Fatal("nothing is shown while the source changes")
+			}
+		}
+		sidecarViewSettle()
+		if count := view.current().count; count != 100 {
+			t.Errorf("change %d of 100 is shown", count)
+		}
+		if reads := readCount.Load(); 36 < reads {
+			t.Errorf("%d reads of 30ms in a second", reads)
+		}
+		reads := readCount.Load()
+		view.do(func() { reader.ask(false) })
+		view.do(func() { reader.ask(true) })
+		view.do(func() { reader.ask(true) })
+		sidecarViewSettle()
+		if now := readCount.Load(); now != reads+3 {
+			t.Errorf("%d reads for three asks, of which the last counts", now-reads)
+		}
+		view.Close()
+	})
+}
+
 // A text shares what it has with the values before it: what is read out is what
 // was added, however it was cut, and never half a character.
 func TestSidecarTextAppends(t *testing.T) {

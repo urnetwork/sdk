@@ -23,6 +23,12 @@ package sdk
 // A controller opens from its *Sidecar, not from a device's manager: a desktop
 // and the web have a Sidecar and no Device while disconnected.
 //
+// Go compiles a generic type once for each layout of its type arguments, and all
+// pointers have one. So the machinery here is generic over pointers (the
+// sidecarShared types, whose S and R are a *state and a *row), and one copy of it
+// serves every controller, which counts in ur.io's page Worker. A controller
+// writes the names without Shared, over the types themselves.
+//
 // Nothing here imports the sidecar core, so the js builds have it as well.
 
 import (
@@ -69,15 +75,18 @@ type sidecarViewMember interface {
 // for: nothing was written.
 var errSidecarViewLeft = errors.New("the signed in member changed")
 
-// What a controller does as it is shown and hidden. Each may be nil.
-type sidecarViewHooks[S any] struct {
+// What a controller does as it is shown and hidden, over its state's type.
+type sidecarViewHooks[S any] = sidecarSharedViewHooks[*S]
+
+// Each may be nil.
+type sidecarSharedViewHooks[S any] struct {
 	// Whose data the view shows; nil for a view that shows no member's. Once it
 	// is not current the view has left: its state is the one it opened with,
 	// for good, and it reads and writes nothing more. The app opens another.
 	member sidecarViewMember
 	// Set in the state of a view that left what its screen shows then, such as
 	// a read that is not allowed. Called with the state's lock held.
-	left func(state *S)
+	left func(state S)
 	// Subscribe to the sources (keep) and read them. On the goroutine, at each
 	// Start.
 	start func()
@@ -88,19 +97,21 @@ type sidecarViewHooks[S any] struct {
 	// place, and the fields. Called with the state's lock held, so it only
 	// clears: inside Stop and Close, before they return, and again after the
 	// actions made before them have run.
-	forget func(state *S)
+	forget func(state S)
 }
 
 // A state given to an app, by its version.
-type sidecarViewHeld[S any] struct {
+type sidecarSharedViewHeld[S any] struct {
 	version int64
-	state   *S
+	state   S
 }
 
-// The common part of a sidecar view controller, over the state S. Start, Stop,
-// Close, listen, do, change, current and since are safe for concurrent use. The
-// rest is for the view's goroutine.
-type sidecarView[S any] struct {
+// The common part of a sidecar view controller, over its state's type.
+type sidecarView[S any] = sidecarSharedView[*S]
+
+// Start, Stop, Close, listen, do, change, current and since are safe for
+// concurrent use. The rest is for the view's goroutine.
+type sidecarSharedView[S any] struct {
 	// the owner's lifetime, a Sidecar's: a write outlives the screen
 	ownerCtx context.Context
 	// ends at Close
@@ -108,7 +119,7 @@ type sidecarView[S any] struct {
 	cancel context.CancelFunc
 
 	settings *sidecarViewSettings
-	hooks    sidecarViewHooks[S]
+	hooks    sidecarSharedViewHooks[S]
 
 	listeners *connect.CallbackList[func()]
 
@@ -124,8 +135,8 @@ type sidecarView[S any] struct {
 	stateMonitor *connect.Monitor
 	// 1 at first: 0 is an app that holds nothing
 	version int64
-	state   *S
-	held    []sidecarViewHeld[S]
+	state   S
+	held    []sidecarSharedViewHeld[S]
 	// the state the view opened with, and whether it is back at it for good
 	opening S
 	left    bool
@@ -137,8 +148,12 @@ type sidecarView[S any] struct {
 
 // A view that runs until it closes or its owner's ctx ends.
 func newSidecarView[S any](ownerCtx context.Context, settings *sidecarViewSettings, state S, hooks sidecarViewHooks[S]) *sidecarView[S] {
+	return newSidecarSharedView(ownerCtx, settings, &state, hooks)
+}
+
+func newSidecarSharedView[S any](ownerCtx context.Context, settings *sidecarViewSettings, state S, hooks sidecarSharedViewHooks[S]) *sidecarSharedView[S] {
 	ctx, cancel := context.WithCancel(ownerCtx)
-	self := &sidecarView[S]{
+	self := &sidecarSharedView[S]{
 		ownerCtx:     ownerCtx,
 		ctx:          ctx,
 		cancel:       cancel,
@@ -148,7 +163,7 @@ func newSidecarView[S any](ownerCtx context.Context, settings *sidecarViewSettin
 		workMonitor:  connect.NewMonitor(),
 		stateMonitor: connect.NewMonitor(),
 		version:      1,
-		state:        &state,
+		state:        state,
 		opening:      state,
 		asks:         map[*sidecarViewAsks]bool{},
 	}
@@ -164,7 +179,7 @@ func newSidecarView[S any](ownerCtx context.Context, settings *sidecarViewSettin
 
 // Follows the sources, from now until Stop or Close. Called again it does
 // nothing.
-func (self *sidecarView[S]) Start() {
+func (self *sidecarSharedView[S]) Start() {
 	func() {
 		self.workLock.Lock()
 		defer self.workLock.Unlock()
@@ -183,7 +198,7 @@ func (self *sidecarView[S]) Start() {
 
 // Stops following, as when the screen is hidden: the subscriptions end and an
 // answer still out is dropped. The snapshot stays, less what forget clears.
-func (self *sidecarView[S]) Stop() {
+func (self *sidecarSharedView[S]) Stop() {
 	stopped := func() bool {
 		self.workLock.Lock()
 		defer self.workLock.Unlock()
@@ -204,7 +219,7 @@ func (self *sidecarView[S]) Stop() {
 // from anywhere, a listener included. The actions made before it still run, and
 // their writes finish; reads are canceled. No listener is called after it, save
 // one whose call was already being made.
-func (self *sidecarView[S]) Close() {
+func (self *sidecarSharedView[S]) Close() {
 	closed, stopOwner := func() (bool, func() bool) {
 		self.workLock.Lock()
 		defer self.workLock.Unlock()
@@ -226,7 +241,7 @@ func (self *sidecarView[S]) Close() {
 }
 
 // Adds the listener of a controller's AddListener, by its one method.
-func (self *sidecarView[S]) listen(changed func()) Sub {
+func (self *sidecarSharedView[S]) listen(changed func()) Sub {
 	callbackId := self.listeners.Add(changed)
 	return newSub(func() {
 		self.listeners.Remove(callbackId)
@@ -235,7 +250,7 @@ func (self *sidecarView[S]) listen(changed func()) Sub {
 
 // Queues an action, or what a source said, for the goroutine. After Close it
 // does nothing.
-func (self *sidecarView[S]) do(action func()) {
+func (self *sidecarSharedView[S]) do(action func()) {
 	queued := func() bool {
 		self.workLock.Lock()
 		defer self.workLock.Unlock()
@@ -252,7 +267,7 @@ func (self *sidecarView[S]) do(action func()) {
 
 // The goroutine: the actions in the order made. It ends once the view closed
 // and the actions made before that have run.
-func (self *sidecarView[S]) run() {
+func (self *sidecarSharedView[S]) run() {
 	for {
 		notify := self.workMonitor.NotifyChannel()
 		actions, closed := func() ([]func(), bool) {
@@ -277,7 +292,7 @@ func (self *sidecarView[S]) run() {
 }
 
 // The goroutine's part of Stop, and the last action of a closed view.
-func (self *sidecarView[S]) stopFollowing() {
+func (self *sidecarSharedView[S]) stopFollowing() {
 	subs := self.subs
 	self.subs = nil
 	for _, sub := range subs {
@@ -295,7 +310,7 @@ func (self *sidecarView[S]) stopFollowing() {
 }
 
 // Clears what forget clears, and the states remembered for the apps with it.
-func (self *sidecarView[S]) forgetState() {
+func (self *sidecarSharedView[S]) forgetState() {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.held = nil
@@ -305,36 +320,36 @@ func (self *sidecarView[S]) forgetState() {
 }
 
 // Keeps a subscription until Stop or Close.
-func (self *sidecarView[S]) keep(sub Sub) {
+func (self *sidecarSharedView[S]) keep(sub Sub) {
 	self.subs = append(self.subs, sub)
 }
 
 // Changes the state: change is given a copy to set fields of, with the lock
 // held, so it computes nothing long and calls nothing outside. The listeners
 // hear of it when the copy differs from the state before.
-func (self *sidecarView[S]) change(change func(state *S)) {
+func (self *sidecarSharedView[S]) change(change func(state S)) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.changeWithLock(change)
 }
 
-func (self *sidecarView[S]) changeWithLock(change func(state *S)) {
+func (self *sidecarSharedView[S]) changeWithLock(change func(state S)) {
 	if self.left {
 		return
 	}
-	next := *self.state
-	change(&next)
-	if reflect.DeepEqual(&next, self.state) {
+	next := sidecarCopyOf(self.state)
+	change(next)
+	if reflect.DeepEqual(next, self.state) {
 		return
 	}
-	self.state = &next
+	self.state = next
 	self.version += 1
 	self.stateMonitor.NotifyAll()
 }
 
 // Whether the member the view opened for is current. When not, the view leaves:
 // what it holds is cleared, and nothing sets its state again.
-func (self *sidecarView[S]) checkMember() bool {
+func (self *sidecarSharedView[S]) checkMember() bool {
 	if self.hooks.member == nil || self.hooks.member.current() {
 		return true
 	}
@@ -346,21 +361,28 @@ func (self *sidecarView[S]) checkMember() bool {
 	self.left = true
 	self.held = nil
 	if self.hooks.forget != nil {
-		last := *self.state
-		self.hooks.forget(&last)
+		self.hooks.forget(sidecarCopyOf(self.state))
 	}
-	next := self.opening
+	next := sidecarCopyOf(self.opening)
 	if self.hooks.left != nil {
-		self.hooks.left(&next)
+		self.hooks.left(next)
 	}
-	self.state = &next
+	self.state = next
 	self.version += 1
 	self.stateMonitor.NotifyAll()
 	return false
 }
 
+// A copy of what pointer leads to: its fields, not what is behind them.
+func sidecarCopyOf[P any](pointer P) P {
+	value := reflect.ValueOf(pointer).Elem()
+	copied := reflect.New(value.Type())
+	copied.Elem().Set(value)
+	return copied.Interface().(P)
+}
+
 // The state now, only to be read.
-func (self *sidecarView[S]) current() *S {
+func (self *sidecarSharedView[S]) current() S {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return self.state
@@ -369,7 +391,7 @@ func (self *sidecarView[S]) current() *S {
 // The state now and its version, for a snapshot, and the state the app has at
 // version, nil when that is not remembered. The state now is remembered until
 // the app asks from a later one.
-func (self *sidecarView[S]) since(version int64) (now *S, nowVersion int64, held *S) {
+func (self *sidecarSharedView[S]) since(version int64) (now S, nowVersion int64, held S) {
 	self.checkMember()
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -389,13 +411,13 @@ func (self *sidecarView[S]) since(version int64) (now *S, nowVersion int64, held
 		if self.settings.HeldVersionCount <= len(self.held) {
 			self.held = slices.Delete(self.held, 0, len(self.held)-self.settings.HeldVersionCount+1)
 		}
-		self.held = append(self.held, sidecarViewHeld[S]{version: self.version, state: self.state})
+		self.held = append(self.held, sidecarSharedViewHeld[S]{version: self.version, state: self.state})
 	}
 	return self.state, self.version, held
 }
 
 // Tells the listeners of each change, coalesced, never with a lock held.
-func (self *sidecarView[S]) runPublish() {
+func (self *sidecarSharedView[S]) runPublish() {
 	toldVersion := int64(1)
 	for {
 		notify, version := func() (chan struct{}, int64) {
@@ -455,7 +477,7 @@ func (self *sidecarViewAsks) asking() bool {
 // the member changed. A read must end when its ctx does. Called on the view's
 // goroutine.
 func sidecarViewAsk[S any, T any](
-	view *sidecarView[S],
+	view *sidecarSharedView[S],
 	asks *sidecarViewAsks,
 	read func(ctx context.Context) (T, error),
 	done func(answer T, err error),
@@ -552,7 +574,7 @@ func (self *sidecarViewSends) run() {
 // written, and done has errSidecarViewLeft; the answer of a write already made
 // still reaches it.
 func sidecarViewSend[S any, T any](
-	view *sidecarView[S],
+	view *sidecarSharedView[S],
 	sends *sidecarViewSends,
 	write func(ctx context.Context) (T, error),
 	done func(answer T, err error),
