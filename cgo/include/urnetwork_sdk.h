@@ -4316,6 +4316,7 @@ bool urnet_sidecar_files_draft(uint64_t self, const char* session_id, const char
 char* urnet_sidecar_files_export(uint64_t self, const char* session_id, const char* action, char** out_error);
 char* urnet_sidecar_files_find(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_files_leave(uint64_t self, const char* session_id, char** out_error);
+char* urnet_sidecar_files_mentions(uint64_t self, const char* run_id, char** out_error);
 char* urnet_sidecar_files_open(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_files_save(uint64_t self, const char* session_id, const char* text, const char* choice, char** out_error);
 char* urnet_sidecar_files_status(uint64_t self, const char* session_id, char** out_error);
@@ -4440,6 +4441,7 @@ void urnet_sidecar_mail_check_send(uint64_t self, const char* draft_json, urnet_
 void urnet_sidecar_mail_create_address_on_approval(uint64_t self, const char* local_part, urnet_sidecar_mail_approval_cb listener_on_mail_approval, void* listener_user_data, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_create_burner(uint64_t self, const char* site, urnet_sidecar_burner_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_decide_block(uint64_t self, const char* key, const char* decision, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+void urnet_sidecar_mail_disable_network_mail(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_enable_network_mail(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_finish_block_batch(uint64_t self, urnet_sidecar_block_batch_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_finish_reviewed_block_batch(uint64_t self, const char* review, urnet_sidecar_block_batch_cb callback_result, void* callback_user_data);
@@ -9735,6 +9737,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   account?: string
  *   machine_type: string
  *   confidential?: string
+ *   label?: string
+ *   holder?: string
+ *   disclosure?: string
  *   image?: string
  *   egress_path?: string
  *   monthly_micros: number
@@ -9759,6 +9764,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   reason?: string
  *   sidecar_id?: string (uuid) | null
  *   enclave_id?: string (uuid) | null
+ *   label?: string
+ *   holder?: string
  *   holds_store?: boolean
  *   monthly_micros?: number
  *   code?: string
