@@ -136,15 +136,19 @@ func clientLimitPromptForPlan(plan clientLimitPlan) string {
 }
 
 // clientLimitPromptForRefusal is the prompt of a refused auth-client: an upgrade
-// when the server says one lifts the refusal (upgrade_required, which a Pro-only
-// feature also sets and the same upgrade flow lifts), a free slot when it is a
-// client limit no upgrade lifts (client_limit_exceeded alone: a Pro network at
-// the Pro limit, an Embed plan's allowance, the top-level client cap), and
-// nothing for any other refusal.
+// when the reason is that hosted proxies are part of Pro, whatever the flags
+// say, or when the server says one lifts the refusal (upgrade_required, which a
+// Pro-only feature also sets and the same upgrade flow lifts), a free slot when
+// it is a client limit no upgrade lifts (client_limit_exceeded alone: a Pro
+// network at the Pro limit, an Embed plan's allowance, the top-level client
+// cap), and nothing for any other refusal.
 func clientLimitPromptForRefusal(refusal *AuthNetworkClientError) string {
 	switch {
 	case refusal == nil:
 		return ClientLimitPromptNone
+	case refusal.Reason == AuthNetworkClientReasonProxyProRequired:
+		// no freed slot lifts it, so it never reads as a limit
+		return ClientLimitPromptUpgrade
 	case refusal.UpgradeRequired:
 		return ClientLimitPromptUpgrade
 	case refusal.ClientLimitExceeded:

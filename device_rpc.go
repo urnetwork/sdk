@@ -90,7 +90,9 @@ type deviceRpcSettings struct {
 	// fixed pace.
 	RpcReconnectFailureMaxTimeout time.Duration
 	// The wait after the host refuses a dial for good (deviceRpcDialRefused),
-	// doubling with each refusal in a row up to RpcRefusedReconnectMaxTimeout.
+	// doubling with each refusal in a row up to RpcRefusedReconnectMaxTimeout,
+	// and after it refuses one for the network's plan
+	// (deviceRpcDialPlanRefused), without doubling.
 	// Only a new dialer ends it early. Non-positive waits a refusal out like
 	// any failure.
 	RpcRefusedReconnectTimeout    time.Duration
@@ -1251,7 +1253,7 @@ func deviceRpcAttemptErrorResult(err error) string {
 	if errors.Is(err, net.ErrClosed) || errors.Is(err, io.ErrClosedPipe) {
 		return "closed"
 	}
-	if deviceRpcDialRefused(err) {
+	if deviceRpcDialRefused(err) || deviceRpcDialPlanRefused(err) {
 		return "refused"
 	}
 	var rpcError deviceRpcServerError
@@ -1291,10 +1293,12 @@ func (self *DeviceRemote) run() {
 		handleCtx, handleCancel := context.WithCancel(self.ctx)
 		notify := self.reconnectMonitor.NotifyChannel()
 		var resetNotify <-chan struct{}
-		// what the attempt came to: none without a dialer, else refused,
+		// what the attempt came to: none without a dialer, else refused (for
+		// good, or for the network's plan),
 		// synced, or failed
 		attempted := false
 		refused := false
+		planRefused := false
 		attemptSynced := false
 
 		func() {
@@ -1316,6 +1320,7 @@ func (self *DeviceRemote) run() {
 			if err != nil {
 				logDeviceRpcAttempt(self.log, "dial", deviceRpcAttemptErrorResult(err))
 				refused = deviceRpcDialRefused(err)
+				planRefused = deviceRpcDialPlanRefused(err)
 				return
 			}
 			if forwardConn == nil || reverseConn == nil {
@@ -1627,12 +1632,15 @@ func (self *DeviceRemote) run() {
 			backoff.synced()
 		case refused:
 			backoff.refused()
+		case planRefused:
+			backoff.planRefused()
 		default:
 			backoff.failed()
 		}
 		wait, stateWakes := backoff.wait()
 		if !stateWakes {
-			// a retry with the same dialer gets the same answer
+			// a retry with the same dialer gets the same answer, or does until
+			// the network's plan changes
 			self.log.Infof("[dr]device rpc dial refused; next attempt in %s", wait)
 			notify = nil
 		}

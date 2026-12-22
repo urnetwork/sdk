@@ -24,6 +24,11 @@ import (
 // the remotes of removed hosted proxies retried /device-rpc about 2.7 times a
 // second each, at the fixed pace, for minutes.
 //
+// A dial refused while the network's plan has no hosted proxies
+// (deviceRpcDialPlanRefused) waits RpcRefusedReconnectTimeout each time, without
+// doubling: an upgrade changes the answer for the same dialer, and nothing tells
+// the remote of it.
+//
 // An attempt that syncs, and a new dialer, start again from
 // RpcReconnectTimeout. Owned by the run goroutine.
 type deviceRemoteReconnectBackoff struct {
@@ -68,6 +73,12 @@ func (self *deviceRemoteReconnectBackoff) refused() {
 	}
 	self.refusalCount += 1
 	self.failureCount = 0
+}
+
+// The host refused the dial for the network's plan, which can change.
+func (self *deviceRemoteReconnectBackoff) planRefused() {
+	self.refusalCount = 0
+	self.refused()
 }
 
 // The wait from the start of the last attempt to the start of the next, and
@@ -137,4 +148,13 @@ func deviceRpcDialRefused(err error) bool {
 	default:
 		return false
 	}
+}
+
+// Whether the host refused the dial for the network's plan: the upgrade was
+// answered 403, which /device-rpc answers only while the plan has no hosted
+// proxies (code proxy_pro_required, server proxy/hosted_proxy_plan.go). As for a
+// refusal for good, only a framed upgrade's refusal carries its status.
+func deviceRpcDialPlanRefused(err error) bool {
+	var upgradeErr *connect.HTTPUpgradeError
+	return errors.As(err, &upgradeErr) && upgradeErr != nil && upgradeErr.StatusCode == http.StatusForbidden
 }
