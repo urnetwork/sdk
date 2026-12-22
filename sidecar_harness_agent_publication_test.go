@@ -77,6 +77,8 @@ func TestSidecarHarnessLateRepliesDoNotResurrectClosedAgent(t *testing.T) {
 	pollFresh := make(chan struct{}, 1)
 	pollFreshClosed := make(chan struct{})
 	var oldClosed atomic.Bool
+	// the daemon lists the continued agent
+	var freshOpen atomic.Bool
 	var stalePolls atomic.Int64
 	backend := &tool1HarnessPublicationBackend{
 		model:               newTool1HarnessPublicationGate(),
@@ -98,6 +100,16 @@ func TestSidecarHarnessLateRepliesDoNotResurrectClosedAgent(t *testing.T) {
 					return errors.New("fixture control requires the confirmed app act")
 				}
 				switch method {
+				case sidecar.HarnessDaemonMethodAgents:
+					reply := sidecar.HarnessAgentsReply{Agents: []*sidecar.HarnessAgentState{}}
+					if !oldClosed.Load() {
+						reply.Agents = append(reply.Agents, &sidecar.HarnessAgentState{Agent: oldAgent.String(), Run: oldRun.String()})
+					}
+					if freshOpen.Load() {
+						reply.Agents = append(reply.Agents, &sidecar.HarnessAgentState{Agent: freshAgent.String(), Run: freshRun.String()})
+					}
+					*result.(*sidecar.HarnessAgentsReply) = reply
+					return nil
 				case sidecarControlMethodHarnessAgent:
 					if oldClosed.Load() {
 						return errors.New("the original fixture agent is closed")
@@ -125,6 +137,9 @@ func TestSidecarHarnessLateRepliesDoNotResurrectClosedAgent(t *testing.T) {
 					}
 					if agent == oldAgent {
 						oldClosed.Store(true)
+					}
+					if agent == freshAgent {
+						freshOpen.Store(false)
 					}
 					return nil
 				case sidecarControlMethodHarnessEvents:
@@ -214,6 +229,7 @@ func TestSidecarHarnessLateRepliesDoNotResurrectClosedAgent(t *testing.T) {
 		t.Fatal("a continuation published an agent already closed by its other valid ID spelling")
 	}
 	tool1AwaitProbe(t, ctx, pollFresh, "legitimate new agent poll")
+	freshOpen.Store(true)
 	agentsJson, err := view.Agents()
 	var agents []*sidecarHarnessAgentState
 	if err != nil || json.Unmarshal([]byte(agentsJson), &agents) != nil || len(agents) != 1 ||
