@@ -117,6 +117,10 @@ type SidecarSendDomain struct {
 	RetryAfterMillis int64 `json:"retry_after_millis,omitempty"`
 	// GetSendResult, deferred: when it is tried again, in unix milliseconds.
 	RetryAtMillis int64 `json:"retry_at_millis,omitempty"`
+	// GetSendResult, deferred by a daily limit the network has used up: the limit's §20.4 key and its number, for an
+	// app that words the line in the person's language. Copy names them in English.
+	LimitKey   string `json:"limit_key,omitempty"`
+	LimitCount int64  `json:"limit_count,omitempty"`
 	// GetSendResult, refused: the MX's reply code, such as 550; 0 where it gave none.
 	ReplyCode int32 `json:"reply_code,omitempty"`
 	// GetSendResult: the TLS level the send reached, 1 to 4 for §14.4's TL1 to TL4; 0 for none.
@@ -306,6 +310,7 @@ func sidecarSendResultDomainsOf(result *sidecar.SmtpSendResult, now time.Time) *
 		if domain.Outcome == SidecarSendOutcomeDeferred {
 			if limitCopy := sidecarSendDayLimitCopy(outcome.DayLimit); limitCopy != "" {
 				domain.Copy = limitCopy + " " + domain.Copy
+				domain.LimitKey, domain.LimitCount = outcome.DayLimit.Key, outcome.DayLimit.Count
 			}
 		}
 		list.Add(domain)
@@ -425,31 +430,13 @@ func sidecarSendResultCopy(domain *SidecarSendDomain, now time.Time) string {
 	return ""
 }
 
-// Why a message waits for the next day, ahead of deferred's line: the daily limit the network has used up, by its
-// number. None for no limit, or one this sdk does not know.
+// Why a message waits for the next day, ahead of deferred's line: the daily limit the network has used up, in the
+// words every limit is told in (sidecar.LimitSentence). None for no limit, or one this sdk does not know.
 func sidecarSendDayLimitCopy(limit *sidecar.SmtpDayLimit) string {
-	if limit == nil || limit.Count <= 0 {
+	if limit == nil || limit.Count <= 0 || !sidecar.LimitKeyKnown(limit.Key) {
 		return ""
 	}
-	allowed := ""
-	switch limit.Key {
-	case sidecar.SmtpDayLimitConnections:
-		// one a recipient domain of each message
-		allowed = fmt.Sprintf("%d sends", limit.Count)
-		if limit.Count == 1 {
-			allowed = "1 send"
-		}
-	case sidecar.SmtpDayLimitRecipients:
-		allowed = fmt.Sprintf("%d recipients", limit.Count)
-		if limit.Count == 1 {
-			allowed = "1 recipient"
-		}
-	case sidecar.SmtpDayLimitBytes:
-		allowed = sidecarSendByteCopy(limit.Count, false) + " of mail"
-	default:
-		return ""
-	}
-	return fmt.Sprintf("Your network has reached its plan's limit of %s a day.", allowed)
+	return sidecar.LimitSentence(&sidecar.QuotaRefusal{LimitKey: limit.Key, Limit: limit.Count, Used: limit.Count})
 }
 
 // The size and the cap as a person reads them (the file's comment): the cap rounded down and the size up.
@@ -457,41 +444,9 @@ func sidecarSendSizesCopy(byteCount int64, capByteCount int64) (string, string) 
 	return sidecarSendByteCopy(byteCount, true), sidecarSendByteCopy(capByteCount, false)
 }
 
-// A byte count in the smallest of bytes, KB (whole) and MB or GB (to a tenth) that holds it under 1,000, rounded up
-// or down at that precision. Rounding up past 999 of a unit reads in the next.
+// A byte count as every size a person reads is written (sidecar.ByteCountWords).
 func sidecarSendByteCopy(byteCount int64, roundUp bool) string {
-	byteCount = max(byteCount, 0)
-	type byteUnit struct {
-		name string
-		// the bytes in one of the unit, and in one step of the precision shown
-		unitByteCount int64
-		stepByteCount int64
-	}
-	units := []byteUnit{
-		{name: "bytes", unitByteCount: 1, stepByteCount: 1},
-		{name: "KB", unitByteCount: 1000, stepByteCount: 1000},
-		{name: "MB", unitByteCount: 1000 * 1000, stepByteCount: 100 * 1000},
-		{name: "GB", unitByteCount: 1000 * 1000 * 1000, stepByteCount: 100 * 1000 * 1000},
-	}
-	for i, unit := range units {
-		steps := byteCount / unit.stepByteCount
-		if roundUp && byteCount%unit.stepByteCount != 0 {
-			steps += 1
-		}
-		stepsPerUnit := unit.unitByteCount / unit.stepByteCount
-		if i < len(units)-1 && 1000*stepsPerUnit <= steps {
-			continue
-		}
-		switch {
-		case unit.unitByteCount == 1 && steps == 1:
-			return "1 byte"
-		case stepsPerUnit == 1:
-			return fmt.Sprintf("%d %s", steps, unit.name)
-		default:
-			return fmt.Sprintf("%d.%d %s", steps/stepsPerUnit, steps%stepsPerUnit, unit.name)
-		}
-	}
-	return ""
+	return sidecar.ByteCountWords(byteCount, roundUp)
 }
 
 // A delay as a person reads it after "about": a minute, minutes, or hours and tens of minutes, rounded up.
