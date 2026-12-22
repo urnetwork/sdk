@@ -69,6 +69,18 @@ func NewSidecarModelsForTest(t testing.TB, core *sidecar.Sidecar) *SidecarModels
 	return models
 }
 
+// NewSidecarRedactionsForTest gives a hosted test the redactions an app lists and decides over a core it runs itself,
+// as the phones do. The caller owns the core, which outlives the test's use of the accessor.
+func NewSidecarRedactionsForTest(t testing.TB, core *sidecar.Sidecar) *SidecarRedactions {
+	t.Helper()
+	if !testing.Testing() {
+		panic("NewSidecarRedactionsForTest runs only in a test binary")
+	}
+	redactions := newSidecarRedactions(&sidecarComputeArgs{ctx: t.Context(), local: core})
+	t.Cleanup(redactions.close)
+	return redactions
+}
+
 // NewSidecarApprovalsForTest gives a hosted test the approvals an app shows and signs over a core it runs itself, as
 // the phones do. The caller owns the core, which outlives the test's use of the accessor.
 func NewSidecarApprovalsForTest(t testing.TB, core *sidecar.Sidecar) *SidecarApprovals {
