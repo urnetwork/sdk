@@ -39,13 +39,17 @@
 //	                          signed by this device or proposed for the other admins' cosigns. A member the server denied
 //	                          already goes straight to the signature; a signature that fails answers signature_owed,
 //	                          since members still encrypt to the member's devices until one lands
-//	CreateAuthKey(json)       {"duration_seconds", "max_uses", "tags", "ephemeral", "pre_approved"}: POST
+//	CreateAuthKey(json)       {"name", "duration_seconds", "max_uses", "tags", "ephemeral", "pre_approved"}: POST
 //	                          /network/auth-keys (TM2, TM4); the answer's auth_key is shown once, and is what a QR code
 //	                          or an MDM profile carries. pre_approved answers not_built: its bundle carries a
 //	                          Delegation's seeds this device must sign, which this sdk does not yet, and a key marked
-//	                          pre-approved without one would only wait as any other
+//	                          pre-approved without one would only wait as any other. name, optional, never leaves the
+//	                          team's devices: it is filed under the new key's id in the network's encrypted config
+//	                          (QD-1763), from which the state names the key on every device that reads the config; the
+//	                          key stands where filing it failed, name_unsaved saying so. Over ur daemon a name answers
+//	                          not_built and makes no key
 //	RevokeAuthKey(json)       {"auth_key_id"}: POST /network/auth-key-revoke, with whether a copy of a pre-approved key's
-//	                          bundle still admits until its Delegation ends
+//	                          bundle still admits until its Delegation ends; the key's name goes from the config too
 //	CreateOauthClient(json)   {"scopes"}: POST /network/oauth-clients (TM2), its client_secret shown once
 //	RevokeOauthClient(json)   {"oauth_client_id"}: POST /network/oauth-client-revoke
 //	AddIdp(json)              {"issuer", "client_id", "client_auth", "client_secret"}: POST /network/idp (TM8), the
@@ -785,21 +789,31 @@ type sidecarTeamAuthKeyAnswer struct {
 	// ur-authkey-<id>-<secret>, shown once.
 	AuthKey      string `json:"auth_key,omitempty"`
 	ExpireMillis int64  `json:"expire_millis,omitempty"`
+	// Why the key has no name although the request gave one: the key was made and stands.
+	NameUnsaved string `json:"name_unsaved,omitempty"`
+}
+
+// POST /network/auth-keys' body, which has no name for the key (§7.5).
+type sidecarTeamAuthKeyRequest struct {
+	DurationSeconds int64    `json:"duration_seconds"`
+	MaxUses         int      `json:"max_uses"`
+	Tags            []string `json:"tags,omitempty"`
+	Ephemeral       bool     `json:"ephemeral,omitempty"`
+	PreApproved     bool     `json:"pre_approved,omitempty"`
 }
 
 // A new auth key (sidecar_team_actions.go's comment).
 func (self *SidecarTeam) CreateAuthKey(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		request := &struct {
-			DurationSeconds int64    `json:"duration_seconds"`
-			MaxUses         int      `json:"max_uses"`
-			Tags            []string `json:"tags,omitempty"`
-			Ephemeral       bool     `json:"ephemeral,omitempty"`
-			PreApproved     bool     `json:"pre_approved,omitempty"`
+		named := &struct {
+			Name string `json:"name,omitempty"`
+			sidecarTeamAuthKeyRequest
 		}{}
-		if err := sidecarTeamDecode(requestJson, request); err != nil {
+		if err := sidecarTeamDecode(requestJson, named); err != nil {
 			return "", err
 		}
+		// the route's body is the request without the name, which no server is sent
+		request := &named.sidecarTeamAuthKeyRequest
 		answer := &sidecarTeamAuthKeyAnswer{}
 		if request.PreApproved {
 			return self.answer(answer, &sidecarTeamRefusal{
@@ -811,6 +825,14 @@ func (self *SidecarTeam) CreateAuthKey(requestJson string) (string, error) {
 			if !sidecarTeamTagIdValid(tag) {
 				return self.answer(answer, sidecarTeamRequestRefusal("a key's tags are tag ids, 32 lowercase hex characters each"))
 			}
+		}
+		// a name that could never be filed is refused before the key exists, whose secret is shown once
+		name, err := sidecar.ConfigAuthKeyNameOf(named.Name, nil)
+		if err != nil {
+			return self.answer(answer, sidecarTeamRequestRefusal(err.Error()))
+		}
+		if name != "" && !self.core.namesAuthKeys() {
+			return self.answer(answer, &sidecarTeamRefusal{Code: sidecarTeamCodeNotBuilt, Message: errSidecarTeamAuthKeyNames.Error() + ": nothing was made"})
 		}
 		body, err := sidecarTeamBody(request)
 		if err != nil {
@@ -833,8 +855,20 @@ func (self *SidecarTeam) CreateAuthKey(requestJson string) (string, error) {
 			return self.answer(answer, self.routeRefusal(result.Error))
 		}
 		answer.AuthKeyId, answer.AuthKey, answer.ExpireMillis = result.AuthKeyId, result.AuthKey, sidecarTeamMillis(result.ExpireTime)
+		if name != "" && result.AuthKeyId != nil {
+			if err := self.nameAuthKey(result.AuthKeyId, name); err != nil {
+				answer.NameUnsaved = self.boundedMessage(err.Error())
+			}
+		}
 		return self.answer(answer, nil)
 	})
+}
+
+// Files authKeyId's name in the network's encrypted config, or removes it for an empty one, in a call's own time.
+func (self *SidecarTeam) nameAuthKey(authKeyId *Id, name string) error {
+	ctx, cancel := self.callCtx()
+	defer cancel()
+	return self.core.nameAuthKey(ctx, sidecar.Id(authKeyId.id), name)
 }
 
 // RevokeAuthKey's answer.
@@ -877,6 +911,10 @@ func (self *SidecarTeam) RevokeAuthKey(requestJson string) (string, error) {
 			return self.answer(answer, self.routeRefusal(result.Error))
 		}
 		answer.BundleStillAdmits, answer.Note = result.BundleStillAdmits, self.boundedMessage(result.Note)
+		if _, ok := self.core.authKeyNames()[sidecar.Id(request.AuthKeyId.id)]; ok {
+			// the key is ended either way; a name left behind labels nothing, and the config's bound drops it in time
+			_ = self.nameAuthKey(request.AuthKeyId, "")
+		}
 		return self.answer(answer, nil)
 	})
 }

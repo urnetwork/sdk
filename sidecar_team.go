@@ -303,9 +303,11 @@ type sidecarTeamDevice struct {
 
 // One unexpired auth key, without its secret.
 type sidecarTeamAuthKey struct {
-	AuthKeyId     *Id  `json:"auth_key_id"`
-	CreatorUserId *Id  `json:"creator_user_id,omitempty"`
-	Mine          bool `json:"mine,omitempty"`
+	AuthKeyId *Id `json:"auth_key_id"`
+	// What the network's encrypted config calls it, which the server does not know (QD-1763).
+	Name          string `json:"name,omitempty"`
+	CreatorUserId *Id    `json:"creator_user_id,omitempty"`
+	Mine          bool   `json:"mine,omitempty"`
 	// Opaque tag ids, 32 lowercase hex characters each.
 	Tags         []string `json:"tags"`
 	CreateMillis int64    `json:"create_millis,omitempty"`
@@ -1165,12 +1167,14 @@ func (self *SidecarTeam) readAuthKeys(ctx context.Context, api *Api, credential 
 		return []*sidecarTeamAuthKey{}, refusal
 	}
 	authKeys := []*sidecarTeamAuthKey{}
+	names := self.core.authKeyNames()
 	for _, key := range result.AuthKeys {
 		if key == nil || key.AuthKeyId == nil {
 			continue
 		}
 		authKeys = append(authKeys, &sidecarTeamAuthKey{
 			AuthKeyId:     key.AuthKeyId,
+			Name:          names[sidecar.Id(key.AuthKeyId.id)],
 			CreatorUserId: key.Creator,
 			Mine:          key.Creator != nil && credential.userId != nil && key.Creator.Cmp(credential.userId) == 0,
 			Tags:          append([]string{}, key.Tags...),

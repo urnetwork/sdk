@@ -40,6 +40,13 @@ type sidecarTeamCore interface {
 	planMemberRevoke(ctx context.Context, memberId sidecar.Id) (*sidecarTeamRevokePlan, error)
 	// Signs and posts the MemberRevoke of memberId, the person having confirmed it in the app's UI.
 	signMemberRevoke(ctx context.Context, memberId sidecar.Id) (*sidecarTeamRevocation, error)
+	// The auth keys the network's encrypted config names, nil where this backend reads none.
+	authKeyNames() map[sidecar.Id]string
+	// Whether nameAuthKey can file a name, asked before the key it is for is made.
+	namesAuthKeys() bool
+	// Names authKeyId in the encrypted config, or removes its name for an empty one, the person having confirmed it in
+	// the app's UI. errSidecarTeamAuthKeyNames where this backend files none.
+	nameAuthKey(ctx context.Context, authKeyId sidecar.Id, name string) error
 }
 
 // The members of one verified config state.
@@ -78,6 +85,9 @@ type sidecarTeamRevocation struct {
 
 // What a team core answers once its Sidecar is gone.
 var errSidecarTeamNoCore = errors.New("team: this Sidecar has no core, local or remote")
+
+// What a core that cannot file an auth key's name in the network's encrypted config answers.
+var errSidecarTeamAuthKeyNames = errors.New("team: this connection to ur daemon files no auth key names")
 
 // The bound ids of ids.
 func sidecarTeamIdsOf(ids []sidecar.Id) []*Id {
@@ -222,6 +232,22 @@ type sidecarControlMemberRevokePlanReply struct {
 	ReposRotating []*Id  `json:"repos_rotating"`
 }
 
+// See sidecarTeamCore: the names of the head this device last verified.
+func (self *sidecarTeamLocalCore) authKeyNames() map[sidecar.Id]string {
+	names, _ := self.local.AuthKeyNames()
+	return names
+}
+
+// See sidecarTeamCore.
+func (self *sidecarTeamLocalCore) namesAuthKeys() bool {
+	return true
+}
+
+// See sidecarTeamCore.
+func (self *sidecarTeamLocalCore) nameAuthKey(ctx context.Context, authKeyId sidecar.Id, name string) error {
+	return self.local.SetAuthKeyName(ctx, authKeyId, name, sidecar.SidecarActConfirmed)
+}
+
 // admin.members.act's reply, as urMemberRevokeActReply names it.
 type sidecarControlMemberRevokeActReply struct {
 	EntryVersion uint64 `json:"entry_version,omitempty"`
@@ -300,6 +326,21 @@ func (self *sidecarTeamRemoteCore) signMemberRevoke(ctx context.Context, memberI
 	return &sidecarTeamRevocation{EntryVersion: reply.EntryVersion, ProposalId: reply.ProposalId, Pending: reply.Pending}, nil
 }
 
+// See sidecarTeamCore: ur daemon answers no config names here.
+func (self *sidecarTeamRemoteCore) authKeyNames() map[sidecar.Id]string {
+	return nil
+}
+
+// See sidecarTeamCore.
+func (self *sidecarTeamRemoteCore) namesAuthKeys() bool {
+	return false
+}
+
+// See sidecarTeamCore: ur daemon has no method that files one.
+func (self *sidecarTeamRemoteCore) nameAuthKey(ctx context.Context, authKeyId sidecar.Id, name string) error {
+	return errSidecarTeamAuthKeyNames
+}
+
 // A closed Sidecar's side: it knows no network and signs nothing.
 type sidecarTeamNoCore struct{}
 
@@ -321,4 +362,19 @@ func (self *sidecarTeamNoCore) planMemberRevoke(ctx context.Context, memberId si
 // See sidecarTeamCore.
 func (self *sidecarTeamNoCore) signMemberRevoke(ctx context.Context, memberId sidecar.Id) (*sidecarTeamRevocation, error) {
 	return nil, errSidecarTeamNoCore
+}
+
+// See sidecarTeamCore.
+func (self *sidecarTeamNoCore) authKeyNames() map[sidecar.Id]string {
+	return nil
+}
+
+// See sidecarTeamCore.
+func (self *sidecarTeamNoCore) namesAuthKeys() bool {
+	return false
+}
+
+// See sidecarTeamCore.
+func (self *sidecarTeamNoCore) nameAuthKey(ctx context.Context, authKeyId sidecar.Id, name string) error {
+	return errSidecarTeamNoCore
 }
