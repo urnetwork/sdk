@@ -277,6 +277,152 @@ func TestSnFleetClaimViewNeverSpendsWithoutATap(t *testing.T) {
 	}
 }
 
+// The ways a claim is paid for, each with what the claim does next once it may pay.
+type testingFleetViewPayment struct {
+	fixture func(t *testing.T) *testingFleetClaim
+	// the screen the tap is on, and the free authorizations the claim sends
+	screen         string
+	authorizations int
+	goesOn         func(view *testingFleetView) bool
+}
+
+func testingFleetViewPayments() map[string]*testingFleetViewPayment {
+	claimWith := func(set func(fixture *testingFleetClaim)) func(t *testing.T) *testingFleetClaim {
+		return func(t *testing.T) *testingFleetClaim {
+			t.Helper()
+			fixture := newTestingFleetClaim(t)
+			set(fixture)
+			return fixture
+		}
+	}
+	registers := func(view *testingFleetView) bool { return 0 < len(view.chain.registers) }
+	shows := func(screen string) func(view *testingFleetView) bool {
+		return func(view *testingFleetView) bool { return view.vc.GetSnapshot().Screen == screen && !view.spent() }
+	}
+	return map[string]*testingFleetViewPayment{
+		"with the TAO on the key": {claimWith(func(*testingFleetClaim) {}), SnFleetClaimScreenReady, 1, registers},
+		"with a sale": {claimWith(func(fixture *testingFleetClaim) {
+			fixture.chain.free, fixture.chain.canConvert, fixture.chain.alpha = 0, true, 9_000_000_000
+		}), SnFleetClaimScreenReady, 1, func(view *testingFleetView) bool { return 0 < view.chain.converts }},
+		"with a sale of everything": {claimWith(func(fixture *testingFleetClaim) {
+			fixture.chain.free, fixture.chain.canConvert, fixture.chain.takesAll, fixture.chain.alpha = 0, true, true, 3_000_000_000
+		}), SnFleetClaimScreenReady, 1, shows(SnFleetClaimScreenConvertAll)},
+		"with the top-up": {claimWith(func(fixture *testingFleetClaim) {
+			fixture.chain.free, fixture.server.status.TopUp.Available = 0, true
+		}), SnFleetClaimScreenReady, 1, func(view *testingFleetView) bool { return 0 < view.server.topUps }},
+		"from a wallet": {claimWith(func(fixture *testingFleetClaim) {
+			fixture.store.phrase = ""
+		}), SnFleetClaimScreenReady, 1, shows(SnFleetClaimScreenRegisterInWallet)},
+		"again, for a lost spot": {func(t *testing.T) *testingFleetClaim {
+			t.Helper()
+			fixture := newTestingFleetTappedClaim(t)
+			fixture.chain.owned = true
+			return fixture
+		}, SnFleetClaimScreenClaimAgain, 0, registers},
+	}
+}
+
+// Taps the claim, and signs in the wallet when the key is in one.
+func (self *testingFleetView) claimTapped(name string, screen string) {
+	self.t.Helper()
+	self.vc.SetScreenVisible(true)
+	self.vc.claimStep()
+	self.expect(name+", before the tap", screen)
+	self.moveTo(self.clock.Add(defaultSnFleetClaimViewSettings().TapPause))
+	self.vc.Tap()
+	self.vc.claimStep()
+	if self.store.phrase == "" {
+		sign := self.expect(name+", the message", SnFleetClaimScreenSignInWallet)
+		self.vc.SubmitWalletSignature(testingFleetWalletSign(self.t, testingFleetColdkeySeed, sign.WalletMessage))
+		self.vc.claimStep()
+	}
+	self.authorizedOnServer()
+}
+
+// Until the window the server states, a tap sends the free authorization and nothing
+// else, whatever would pay for the spot, for days, over restarts and with every button
+// pressed again. The window can be the one after the next epoch's start.
+func TestSnFleetClaimViewOnlyAuthorizesBeforeTheWindow(t *testing.T) {
+	for name, payment := range testingFleetViewPayments() {
+		view := newTestingFleetView(t, payment.fixture(t))
+		const days = 7
+		view.server.status.RegisterAfterBlock = int64(view.chain.block) + days*7200 - testingFleetViewHalfStep
+		view.server.status.RegisterBeforeBlock = view.server.status.RegisterAfterBlock + 16_200
+		opens := view.clock.Add(days * 24 * time.Hour)
+		view.claimTapped(name, payment.screen)
+		free := func(when string) {
+			t.Helper()
+			waiting := view.expect(name+", "+when, SnFleetClaimScreenWaitingToRegister)
+			if waiting.TitleId != "top200_claim_window_title" || waiting.BodyId != "top200_claim_window_body" || waiting.DateMillis != opens.UnixMilli() || waiting.WalletCommand != "" || waiting.ActionEnabled {
+				t.Fatalf("%s, %s: %+v", name, when, waiting)
+			}
+			if view.spent() || len(view.server.authorizations) != payment.authorizations || payment.authorizations < view.coldkey.signed {
+				t.Fatalf("%s, %s: spent %v, %d authorizations, %d signed", name, when, view.spent(), len(view.server.authorizations), view.coldkey.signed)
+			}
+		}
+		free("tapped")
+		for range days - 1 {
+			view.open()
+			view.vc.SetScreenVisible(true)
+			view.run(23 * time.Hour)
+			view.vc.Tap()
+			view.vc.CheckNow()
+			view.run(time.Hour)
+			free("a day later")
+		}
+		view.run(23 * time.Hour)
+		free("an hour before")
+
+		// it was the window that held it
+		if !view.runUntil(2*time.Hour, func() bool { return payment.goesOn(view) }) {
+			t.Fatalf("%s: it didn't go on in the window: %+v", name, view.vc.GetSnapshot())
+		}
+		if view.clock.Before(opens.Add(-5 * time.Minute)) {
+			t.Fatalf("%s: it went on at %v, and the window opened at %v", name, view.clock, opens)
+		}
+	}
+}
+
+// In the window, and none of the network's devices can sign: a tap sends the free
+// authorization and nothing else, whatever would pay for the spot, and the screen says
+// what's missing. A server that doesn't count them reads the same.
+func TestSnFleetClaimViewPaysNothingWithoutADevice(t *testing.T) {
+	for name, payment := range testingFleetViewPayments() {
+		view := newTestingFleetView(t, payment.fixture(t))
+		view.server.status.Counts = snFleetDeviceCounts{}
+		view.claimTapped(name, payment.screen)
+		free := func(when string, bodyId string) {
+			t.Helper()
+			missing := view.expect(name+", "+when, SnFleetClaimScreenNeedsDevice)
+			if missing.TitleId != "top200_claim_needs_device_title" || missing.BodyId != bodyId || missing.WalletCommand != "" || missing.ActionEnabled {
+				t.Fatalf("%s, %s: %+v", name, when, missing)
+			}
+			if view.spent() || len(view.server.authorizations) != payment.authorizations || payment.authorizations < view.coldkey.signed {
+				t.Fatalf("%s, %s: spent %v, %d authorizations, %d signed", name, when, view.spent(), len(view.server.authorizations), view.coldkey.signed)
+			}
+		}
+		free("tapped", "top200_claim_needs_device_online")
+		for range 3 {
+			view.open()
+			view.vc.SetScreenVisible(true)
+			view.run(11 * time.Hour)
+			view.vc.Tap()
+			view.vc.CheckNow()
+			view.run(time.Hour)
+			free("half a day later", "top200_claim_needs_device_online")
+		}
+		view.server.status.Counts.StillToUpdate, view.server.status.NoDevice = 2, true
+		view.run(time.Hour)
+		free("devices to update", "top200_claim_needs_device_update")
+
+		// it was the device that held it
+		view.server.status.Counts, view.server.status.NoDevice = snFleetDeviceCounts{Checked: 1}, false
+		if !view.runUntil(time.Hour, func() bool { return payment.goesOn(view) }) {
+			t.Fatalf("%s: it didn't go on with a device: %+v", name, view.vc.GetSnapshot())
+		}
+	}
+}
+
 // A second tap on "Claim your spot" can land on the button that sells everything, which
 // takes none until it has been there for a moment. The tile's button never is that one.
 func TestSnFleetClaimViewDoubleTapSellsNothing(t *testing.T) {
