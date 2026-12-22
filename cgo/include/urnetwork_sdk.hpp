@@ -6734,6 +6734,7 @@ struct SidecarHumanInputSnapshot {
 	int64_t PendingCount{};
 	bool CanSubmit{};
 	std::string Agent{};
+	std::string AgentName{};
 	std::string Task{};
 	std::string Tool{};
 	std::string Call{};
@@ -30118,6 +30119,7 @@ inline void to_json(nlohmann::json& j, const SidecarHumanInputSnapshot& v) {
 	j["PendingCount"] = v.PendingCount;
 	j["CanSubmit"] = v.CanSubmit;
 	j["Agent"] = v.Agent;
+	j["AgentName"] = v.AgentName;
 	j["Task"] = v.Task;
 	j["Tool"] = v.Tool;
 	j["Call"] = v.Call;
@@ -30147,6 +30149,9 @@ inline void from_json(const nlohmann::json& j, SidecarHumanInputSnapshot& v) {
 	}
 	if (auto it = j.find("Agent"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Agent);
+	}
+	if (auto it = j.find("AgentName"); it != j.end() && !it->is_null()) {
+		it->get_to(v.AgentName);
 	}
 	if (auto it = j.find("Task"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Task);

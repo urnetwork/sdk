@@ -48,6 +48,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/urnetwork/connect"
 
@@ -147,6 +148,8 @@ type sidecarHarnessSettings struct {
 type sidecarHarnessHost struct {
 	workspaceDirectory string
 	mobile             bool
+	// The device's IANA zone, as the app told it. Nil or "" where it is not known.
+	timeZone func() string
 
 	stateLock  sync.Mutex
 	foreground bool
@@ -171,7 +174,24 @@ func (self *sidecarHarnessHost) Foreground() bool {
 	return self.foreground
 }
 
+// The zone the person's phone shows, which Go itself can't read there. A name this build has no rules for is unknown.
+func (self *sidecarHarnessHost) TimeZone() *time.Location {
+	if self.timeZone == nil {
+		return nil
+	}
+	name := self.timeZone()
+	if name == "" {
+		return nil
+	}
+	zone, err := time.LoadLocation(name)
+	if err != nil {
+		return nil
+	}
+	return zone
+}
+
 var _ sidecar.HarnessHost = (*sidecarHarnessHost)(nil)
+var _ sidecar.HarnessZoneHost = (*sidecarHarnessHost)(nil)
 
 // A Harness on args with settingsJson's settings: the Sidecar's own Harness in process, its host set to the app's, or
 // the daemon's on the remote backend.
@@ -180,7 +200,7 @@ func newSidecarHarness(args *sidecarComputeArgs, settingsJson string) (*SidecarH
 	if err := sidecarComputeDecode(settingsJson, settings); err != nil {
 		return nil, errSidecarHarnessRequest
 	}
-	host := &sidecarHarnessHost{workspaceDirectory: settings.WorkspaceDirectory, mobile: settings.Mobile, foreground: true}
+	host := &sidecarHarnessHost{workspaceDirectory: settings.WorkspaceDirectory, mobile: settings.Mobile, timeZone: args.timeZone, foreground: true}
 	if settings.Foreground != nil {
 		host.foreground = *settings.Foreground
 	}
