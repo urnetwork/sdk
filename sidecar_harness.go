@@ -1131,9 +1131,9 @@ type sidecarControlHarnessAgentParams struct {
 	Agent                   string               `json:"agent,omitempty"`
 	Name                    string               `json:"name,omitempty"`
 	Model                   string               `json:"model,omitempty"`
+	Instructions            string               `json:"instructions,omitempty"`
 	RunBudgetUsd            string               `json:"run_budget_usd,omitempty"`
 	Tools                   []string             `json:"tools,omitempty"`
-	Instructions            string               `json:"instructions,omitempty"`
 }
 
 // What harness.agent answers.
