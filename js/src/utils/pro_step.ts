@@ -9,8 +9,9 @@
  *     (ProStepInput.status null, ProStepInput.readFailed);
  *   - once ur.io was opened to pay, the step does not sell again until the
  *     network has Pro, the user says that nothing was paid, ur.io says so, or
- *     the time a real payment can take has passed. A payment that arrives late
- *     must not become a second one.
+ *     PRO_PURCHASE_WAIT_MILLIS have passed. A payment that arrives late must not
+ *     become a second one, and nobody is kept from paying: the user can say that
+ *     nothing was paid at any time, also after ur.io said otherwise.
  *
  * The caller keeps the purchase (ProPurchase is plain JSON) and the user's "Not
  * now", reads the plan, and draws. No clock is read here, and no price, trial
@@ -53,10 +54,11 @@ const SECOND_MILLIS = 1000;
 const MINUTE_MILLIS = 60 * SECOND_MILLIS;
 const HOUR_MILLIS = 60 * MINUTE_MILLIS;
 
-/** ur.io opened and nothing heard: the step sells again after this. */
-export const PRO_PURCHASE_OPENED_MILLIS = HOUR_MILLIS;
-/** A payment that ur.io said is being confirmed: the step sells again after this. */
-export const PRO_PURCHASE_REPORTED_MILLIS = 24 * HOUR_MILLIS;
+/**
+ * How long a purchase is waited for, from when ur.io was opened, or from when it
+ * said that the payment is being confirmed: the step sells again after this.
+ */
+export const PRO_PURCHASE_WAIT_MILLIS = HOUR_MILLIS;
 /** After this, "checking" becomes "unconfirmed". */
 export const PRO_PURCHASE_CONFIRM_MILLIS = 2 * MINUTE_MILLIS;
 
@@ -103,15 +105,14 @@ function isTime(value: unknown): value is number {
  * The purchase the caller kept, while it is still waited for: null for another
  * network's, for one whose time has passed, and for anything that is no
  * purchase. A clock that was set back does not end the wait, except one that is
- * off by more than the longest wait.
+ * off by more than the wait itself.
  */
 export function proPurchaseFrom(stored: unknown, networkId: string, now: number): ProPurchase | null {
   if (typeof stored !== "object" || stored === null || networkId === "") return null;
   const { networkId: storedNetworkId, openedAt, reportedAt } = stored as Partial<Record<keyof ProPurchase, unknown>>;
   if (storedNetworkId !== networkId || !isTime(openedAt) || !isTime(reportedAt)) return null;
   const since = 0 < reportedAt ? reportedAt : openedAt;
-  const wait = 0 < reportedAt ? PRO_PURCHASE_REPORTED_MILLIS : PRO_PURCHASE_OPENED_MILLIS;
-  if (now - since >= wait || since - now > PRO_PURCHASE_REPORTED_MILLIS) return null;
+  if (now - since >= PRO_PURCHASE_WAIT_MILLIS || since - now > PRO_PURCHASE_WAIT_MILLIS) return null;
   return { networkId, openedAt, reportedAt };
 }
 
@@ -140,7 +141,11 @@ export interface ProStep {
    * offered. Never while a purchase is waited for.
    */
   sells: boolean;
-  /** "I haven't paid" is offered, which ends the purchase. Never after ur.io said otherwise. */
+  /**
+   * "I haven't paid" is offered, which ends the purchase, so that the step sells
+   * again at once. It is there from the start for as long as a purchase is waited
+   * for, whatever ur.io said of it.
+   */
   asksNotPaid: boolean;
   /** When a surface in view reads the plan again, in milliseconds; 0 for not by itself. */
   askAgainMillis: number;
@@ -160,10 +165,9 @@ function noStep(): ProStep {
 }
 
 function purchaseStep(purchase: ProPurchase, now: number): ProStep {
-  const step = noStep();
+  const step = { ...noStep(), asksNotPaid: true };
   if (purchase.reportedAt === 0) {
     step.step = PRO_STEP_PAYING;
-    step.asksNotPaid = true;
     step.askAgainMillis = PAYING_ASK_MILLIS;
   } else if (now - purchase.reportedAt < PRO_PURCHASE_CONFIRM_MILLIS) {
     step.step = PRO_STEP_CHECKING;

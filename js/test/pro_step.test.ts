@@ -2,9 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { registerTsResolve } from "./ts-resolve.ts";
 
-// The Pro step between a sign-in and Connect. The two rules that matter most: a
-// plan that was not read keeps nobody from Connect, and a payment that arrives
-// late is never offered to be made a second time.
+// The Pro step between a sign-in and Connect. The rules that matter most: a plan
+// that was not read keeps nobody from Connect; while a payment can still arrive,
+// the step does not offer to make it a second time by itself; and nobody is kept
+// from paying.
 
 registerTsResolve();
 const pro = await import("../src/utils/pro_step.ts");
@@ -82,35 +83,43 @@ test("pro step: a plan that was not read keeps nobody from Connect", () => {
   }
 });
 
-test("pro step: ur.io opened to pay offers no second purchase", () => {
-  const purchase = proPurchaseStarted(NETWORK, NOW);
-  const step = proStepFor({ ...input, purchase, now: NOW + 59 * MINUTE });
-  assert.equal(step.step, "paying");
-  assert.equal(step.sells, false);
-  assert.equal(step.asksNotPaid, true);
-  assert.ok(0 < step.askAgainMillis);
+// what the step says of `kept` at `now`, with the caller's copy read back
+// from storage each time
+const stepAt = (kept: object, now: number, readFailed = false) =>
+  proStepFor({ ...input, purchase: proPurchaseFrom(JSON.parse(JSON.stringify(kept)), NETWORK, now), readFailed, now });
+
+test("pro step: ur.io opened to pay sells again after an hour, or as soon as the user has not paid", () => {
+  const opened = proPurchaseStarted(NETWORK, NOW);
+  for (const after of [0, 59 * MINUTE, HOUR - 1]) {
+    const step = stepAt(opened, NOW + after);
+    assert.equal(step.step, "paying", `${after}`);
+    assert.equal(step.sells, false, `${after}`);
+    assert.equal(step.asksNotPaid, true, `${after}`);
+    assert.ok(0 < step.askAgainMillis, `${after}`);
+  }
+  assert.deepEqual(stepAt(opened, NOW + HOUR), { ...NO_STEP, step: "pro_required", sells: true });
 });
 
-test("pro step: a payment that arrives late is never offered twice", () => {
-  const reported = proPurchaseReported(proPurchaseStarted(NETWORK, NOW), NETWORK, NETWORK, NOW + 5 * MINUTE);
+test("pro step: a reported payment sells again after an hour, or as soon as the user has not paid", () => {
   const reportedAt = NOW + 5 * MINUTE;
+  const reported = proPurchaseReported(proPurchaseStarted(NETWORK, NOW), NETWORK, NETWORK, reportedAt)!;
   for (const [after, name] of [
     [0, "checking"],
     [2 * MINUTE - 1, "checking"],
     [2 * MINUTE, "unconfirmed"],
-    [24 * HOUR - 1, "unconfirmed"],
+    [HOUR - 1, "unconfirmed"],
   ] as const) {
-    const now = reportedAt + after;
-    // as the caller has it: read back from storage each time
-    const purchase = proPurchaseFrom(JSON.parse(JSON.stringify(reported)), NETWORK, now);
     for (const readFailed of [false, true]) {
-      const step = proStepFor({ ...input, purchase, readFailed, now });
+      const step = stepAt(reported, reportedAt + after, readFailed);
       assert.equal(step.step, name, `${after}`);
       assert.equal(step.sells, false, `${after}`);
-      assert.equal(step.asksNotPaid, false, `${after}`);
+      assert.equal(step.asksNotPaid, true, `${after}`);
       assert.ok(0 < step.askAgainMillis, `${after}`);
     }
   }
+  assert.deepEqual(stepAt(reported, reportedAt + HOUR), { ...NO_STEP, step: "pro_required", sells: true });
+  // a plan that cannot be read then keeps nobody from paying either
+  assert.equal(stepAt(reported, reportedAt + HOUR, true).sells, true);
 });
 
 test("pro step: Pro seen ends the purchase and goes on to Connect", () => {
@@ -154,11 +163,11 @@ test("pro purchase: how long it is waited for", () => {
   assert.deepEqual(proPurchaseFrom(opened, NETWORK, NOW + HOUR - 1), opened);
   assert.equal(proPurchaseFrom(opened, NETWORK, NOW + HOUR), null);
   const reported = proPurchaseReported(opened, NETWORK, NETWORK, NOW + MINUTE);
-  assert.deepEqual(proPurchaseFrom(reported, NETWORK, NOW + MINUTE + 24 * HOUR - 1), reported);
-  assert.equal(proPurchaseFrom(reported, NETWORK, NOW + MINUTE + 24 * HOUR), null);
+  assert.deepEqual(proPurchaseFrom(reported, NETWORK, NOW + MINUTE + HOUR - 1), reported);
+  assert.equal(proPurchaseFrom(reported, NETWORK, NOW + MINUTE + HOUR), null);
   // a clock set back a little keeps waiting; one that is far off does not hold it for years
   assert.deepEqual(proPurchaseFrom(opened, NETWORK, NOW - HOUR), opened);
-  assert.equal(proPurchaseFrom(opened, NETWORK, NOW - 25 * HOUR), null);
+  assert.equal(proPurchaseFrom(opened, NETWORK, NOW - HOUR - 1), null);
 });
 
 test("pro purchase: anything that is no purchase is none", () => {
