@@ -2062,12 +2062,14 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_registered_presence_key_ids(long a0, String a1, String a2, long a3, PointerByReference a4);
   long urnet_sidecar_remote_harnesses(long a0);
   byte urnet_sidecar_remove_network_disclosure(long a0, String a1, PointerByReference a2);
+  void urnet_sidecar_review_sign_out(long a0, urnet_sidecar_result_cb a1, Pointer a2);
   void urnet_sidecar_run_window(long a0, String a1, long a2, urnet_sidecar_result_cb a3, Pointer a4);
   void urnet_sidecar_set_disclosure_locale(long a0, String a1);
   void urnet_sidecar_set_foreground(long a0, byte a1);
   void urnet_sidecar_set_forwarding_device(long a0, long a1);
   void urnet_sidecar_set_push_token(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
   void urnet_sidecar_sign_edge_login(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
+  void urnet_sidecar_sign_out_device(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_start_over_as_new_device(long a0, urnet_sidecar_result_cb a1, Pointer a2);
   long urnet_sidecar_storage(long a0);
   long urnet_sidecar_support(long a0);

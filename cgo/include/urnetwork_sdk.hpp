@@ -40828,12 +40828,14 @@ public:
 	std::optional<StringList> registeredPresenceKeyIds(const std::string& network_id, const std::string& member_id, int64_t generation) const;
 	SidecarRemoteHarnesses remoteHarnesses() const;
 	void removeNetworkDisclosure(const std::string& id) const;
+	void reviewSignOut(SidecarResultCallback callback) const;
 	void runWindow(const std::string& kind, int64_t budget_millis, SidecarResultCallback callback) const;
 	void setDisclosureLocale(const std::string& locale) const;
 	void setForeground(bool on) const;
 	void setForwardingDevice(const Device& device) const;
 	void setPushToken(const std::string& platform, const std::string& token, SidecarResultCallback callback) const;
 	void signEdgeLogin(const std::string& origin, const std::string& nonce_base64, SidecarResultCallback callback) const;
+	void signOutDevice(const std::string& review, SidecarResultCallback callback) const;
 	void startOverAsNewDevice(SidecarResultCallback callback) const;
 	SidecarStorage storage() const;
 	SidecarSupport support() const;
@@ -62562,6 +62564,10 @@ inline void Sidecar::removeNetworkDisclosure(const std::string& id) const {
 		throw Error("urnet: urnet_sidecar_remove_network_disclosure failed");
 	}
 }
+inline void Sidecar::reviewSignOut(SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_review_sign_out(handle(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
 inline void Sidecar::runWindow(const std::string& kind, int64_t budget_millis, SidecarResultCallback callback) const {
 	if (!handle()) {
 		return;
@@ -62585,6 +62591,10 @@ inline void Sidecar::setPushToken(const std::string& platform, const std::string
 inline void Sidecar::signEdgeLogin(const std::string& origin, const std::string& nonce_base64, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_sign_edge_login(handle(), origin.c_str(), nonce_base64.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void Sidecar::signOutDevice(const std::string& review, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_sign_out_device(handle(), review.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
 inline void Sidecar::startOverAsNewDevice(SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;

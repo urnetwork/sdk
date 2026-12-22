@@ -3727,6 +3727,8 @@ def bind(lib):
     lib.urnet_sidecar_remote_harnesses.restype = c_uint64
     lib.urnet_sidecar_remove_network_disclosure.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_remove_network_disclosure.restype = c_bool
+    lib.urnet_sidecar_review_sign_out.argtypes = [c_uint64, urnet_sidecar_result_cb, c_void_p]
+    lib.urnet_sidecar_review_sign_out.restype = None
     lib.urnet_sidecar_run_window.argtypes = [c_uint64, c_char_p, c_int64, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_run_window.restype = None
     lib.urnet_sidecar_set_disclosure_locale.argtypes = [c_uint64, c_char_p]
@@ -3739,6 +3741,8 @@ def bind(lib):
     lib.urnet_sidecar_set_push_token.restype = None
     lib.urnet_sidecar_sign_edge_login.argtypes = [c_uint64, c_char_p, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_sign_edge_login.restype = None
+    lib.urnet_sidecar_sign_out_device.argtypes = [c_uint64, c_char_p, urnet_sidecar_result_cb, c_void_p]
+    lib.urnet_sidecar_sign_out_device.restype = None
     lib.urnet_sidecar_start_over_as_new_device.argtypes = [c_uint64, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_start_over_as_new_device.restype = None
     lib.urnet_sidecar_storage.argtypes = [c_uint64]
