@@ -277,11 +277,9 @@ func TestDeviceForwardingCommunityTakesTheRolesPagesInTheComponent(t *testing.T)
 	rpc := &DeviceLocalRpc{deviceLocal: device}
 	var standing *DeviceRemoteForwardingCommunityStanding
 	page := testingForwardCommunityVectorsPage(forward.role.vectors, networkId)
-	// An otherwise usable page cannot carry a socket-only reach answer across
-	// the device channel. Refuse the whole page before advancing the log.
-	claim := &sidecar.ForwarderCommunityPairedFrame{
-		SidecarId: sidecar.Id(connect.NewId()), Answered: true, Address: "10.64.0.9", Routes: []string{"192.0.2.0/24"},
-	}
+	// An otherwise usable page cannot carry a reach answer its device did not
+	// sign. Refuse the whole page before advancing the log.
+	claim := &sidecar.ForwarderCommunityPairedFrame{SidecarId: sidecar.Id(connect.NewId()), SignedReach: []byte("an answer in the clear")}
 	page.Paired = [][]byte{claim.Marshal()}
 	if err := rpc.ForwardingCommunity(page, &standing); !errors.Is(err, sidecar.ErrForwarderCommunityRefused) || standing != nil {
 		t.Fatalf("unsigned paired answer: %+v, %v", standing, err)
