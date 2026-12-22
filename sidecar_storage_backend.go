@@ -156,6 +156,8 @@ type sidecarStorageLocalBackend struct {
 	local *sidecar.Sidecar
 	// Admits an act that writes the state directory or reads the store, which the Sidecar's Close joins.
 	beginWork func() (func(), bool)
+	// The migrations' acts, each a job that ends with the Sidecar.
+	jobs *sidecar.StorageMigrationJobs
 }
 
 // The core's refusal of err as the sdk's, the error unchanged where it is no refusal.
@@ -163,7 +165,7 @@ func sidecarStorageLocalErr(err error) error {
 	if err == nil {
 		return nil
 	}
-	if errors.Is(err, sidecar.ErrStorageChoice) {
+	if errors.Is(err, sidecar.ErrStorageChoice) || errors.Is(err, sidecar.ErrStorageMigrateParams) {
 		return &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: err.Error()}
 	}
 	if refusal := sidecar.StorageActRefusal(err); refusal != nil {
