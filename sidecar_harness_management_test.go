@@ -75,6 +75,12 @@ func (self *testManagedHarness) call(ctx context.Context, method string, params 
 		if self.refuse {
 			return sidecar.ErrHarnessRpcRefused
 		}
+	case "models":
+		var asked sidecar.HarnessRemoteModels
+		if p.View == "" || json.Unmarshal(p.Body, &asked) != nil {
+			return sidecar.ErrHarnessRpcRefused
+		}
+		response.Picker = &sidecar.InferPicker{Task: sidecar.PickerTask(asked.Task), Pick: "local-example"}
 	case "questions", "answer_question":
 		var question sidecar.HarnessRemoteQuestion
 		if p.View == "" || json.Unmarshal(p.Body, &question) != nil || question.Agent != self.row.Id || question.Run != self.row.Run ||
@@ -161,6 +167,34 @@ func TestSidecarHarnessManagementLease(t *testing.T) {
 	defer backend.lock.Unlock()
 	if backend.wrong || backend.mutations != 1 || !slices.Equal(backend.commands, []string{"prompt", "steer", "follow_up", "abort", "prompt"}) {
 		t.Fatalf("commands=%v launched=%d fallback=%v", backend.commands, backend.mutations, backend.wrong)
+	}
+}
+
+// PICK-17. A managed host's picker is read by the view that manages it, for a type of work there is, and by nothing
+// once that view is gone.
+func TestSidecarHarnessRemoteModels(t *testing.T) {
+	backend := &testManagedHarness{row: sidecar.HarnessManageAgent{Id: sidecar.NewId(), Run: sidecar.NewId()}, handle: sidecar.NewId().String()}
+	view := newSidecarHarnessOver(&sidecarComputeArgs{ctx: t.Context(), remote: backend}, nil, &sidecarHarnessHost{}, nil)
+	const target = "enclave:studio"
+	if _, err := view.RemoteModels(target, `{"task":"files"}`); !errors.Is(err, errSidecarHarnessAgent) {
+		t.Fatalf("read a host nobody manages: %v", err)
+	}
+	if err := view.Manage(target); err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := view.RemoteModels(target, `{"task":"files","all":true}`)
+	picker := &sidecar.InferPicker{}
+	if err != nil || json.Unmarshal([]byte(encoded), picker) != nil || picker.Task != sidecar.PickerFiles || picker.Pick != "local-example" {
+		t.Fatalf("the host's picker: %s, %v", encoded, err)
+	}
+	for _, bad := range []string{`{}`, `{"task":"poetry"}`, `{"task":"files","network":"other"}`, `[]`} {
+		if _, err := view.RemoteModels(target, bad); !errors.Is(err, errSidecarHarnessRequest) {
+			t.Errorf("%s: %v", bad, err)
+		}
+	}
+	view.Unmanage(target)
+	if _, err := view.RemoteModels(target, `{"task":"files"}`); !errors.Is(err, errSidecarHarnessAgent) {
+		t.Fatalf("read after the view closed: %v", err)
 	}
 }
 
