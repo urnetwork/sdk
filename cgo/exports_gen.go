@@ -605,6 +605,20 @@ func (self *cAdapterBittensorConvertEstimateCallback) Result(result *sdk.Bittens
 	}
 }
 
+type cAdapterBittensorConvertListener struct {
+	cbBittensorConvertChanged C.urnet_bittensor_convert_cb
+	userData                  unsafe.Pointer
+}
+
+func (self *cAdapterBittensorConvertListener) BittensorConvertChanged(snapshot *sdk.BittensorConvertSnapshot) {
+	defer cgoGuard("urnet_bittensor_convert_cb")
+	snapshot_ := cJson(snapshot, "urnet_bittensor_convert_cb")
+	C.urnet_invoke_bittensor_convert(self.cbBittensorConvertChanged, self.userData, snapshot_)
+	if snapshot_ != nil {
+		cStringFree(snapshot_)
+	}
+}
+
 type cAdapterBittensorConvertReceiptCallback struct {
 	cbResult C.urnet_bittensor_convert_receipt_cb
 	userData unsafe.Pointer
@@ -3727,6 +3741,20 @@ func (self *cAdapterSnFleetClaimCallback) Result(result *sdk.SnFleetClaimState, 
 	}
 	if errParam_ != nil {
 		cStringFree(errParam_)
+	}
+}
+
+type cAdapterSnFleetClaimListener struct {
+	cbSnFleetClaimChanged C.urnet_sn_fleet_claim_listener_cb
+	userData              unsafe.Pointer
+}
+
+func (self *cAdapterSnFleetClaimListener) SnFleetClaimChanged(snapshot *sdk.SnFleetClaimSnapshot) {
+	defer cgoGuard("urnet_sn_fleet_claim_listener_cb")
+	snapshot_ := cJson(snapshot, "urnet_sn_fleet_claim_listener_cb")
+	C.urnet_invoke_sn_fleet_claim_listener(self.cbSnFleetClaimChanged, self.userData, snapshot_)
+	if snapshot_ != nil {
+		cStringFree(snapshot_)
 	}
 }
 
@@ -9233,6 +9261,115 @@ func urnet_bittensor_convert_submit(settings *C.char, mnemonic *C.char, estimate
 	sdk.BittensorConvertSubmit(settings_, goString(mnemonic), estimate_, callback_)
 }
 
+//export urnet_bittensor_convert_view_controller_add_listener
+func urnet_bittensor_convert_view_controller_add_listener(self C.uint64_t, listener_bittensor_convert_changed C.urnet_bittensor_convert_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_bittensor_convert_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.BittensorConvertViewController](uint64(self), "urnet_bittensor_convert_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.BittensorConvertListener
+	if listener_bittensor_convert_changed != nil {
+		listener_ = &cAdapterBittensorConvertListener{cbBittensorConvertChanged: listener_bittensor_convert_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_bittensor_convert_view_controller_check_now
+func urnet_bittensor_convert_view_controller_check_now(self C.uint64_t) {
+	defer cgoGuard("urnet_bittensor_convert_view_controller_check_now")
+	self_, ok := resolveHandle[*sdk.BittensorConvertViewController](uint64(self), "urnet_bittensor_convert_view_controller_check_now")
+	if !ok {
+		return
+	}
+	self_.CheckNow()
+}
+
+//export urnet_bittensor_convert_view_controller_close
+func urnet_bittensor_convert_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_bittensor_convert_view_controller_close")
+	self_, ok := resolveHandle[*sdk.BittensorConvertViewController](uint64(self), "urnet_bittensor_convert_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_bittensor_convert_view_controller_confirm
+func urnet_bittensor_convert_view_controller_confirm(self C.uint64_t) {
+	defer cgoGuard("urnet_bittensor_convert_view_controller_confirm")
+	self_, ok := resolveHandle[*sdk.BittensorConvertViewController](uint64(self), "urnet_bittensor_convert_view_controller_confirm")
+	if !ok {
+		return
+	}
+	self_.Confirm()
+}
+
+//export urnet_bittensor_convert_view_controller_get_snapshot
+func urnet_bittensor_convert_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_bittensor_convert_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.BittensorConvertViewController](uint64(self), "urnet_bittensor_convert_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_bittensor_convert_view_controller_get_snapshot")
+}
+
+//export urnet_bittensor_convert_view_controller_set_amount
+func urnet_bittensor_convert_view_controller_set_amount(self C.uint64_t, text *C.char) {
+	defer cgoGuard("urnet_bittensor_convert_view_controller_set_amount")
+	self_, ok := resolveHandle[*sdk.BittensorConvertViewController](uint64(self), "urnet_bittensor_convert_view_controller_set_amount")
+	if !ok {
+		return
+	}
+	self_.SetAmount(goString(text))
+}
+
+//export urnet_bittensor_convert_view_controller_start
+func urnet_bittensor_convert_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_bittensor_convert_view_controller_start")
+	self_, ok := resolveHandle[*sdk.BittensorConvertViewController](uint64(self), "urnet_bittensor_convert_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_bittensor_convert_view_controller_start_over
+func urnet_bittensor_convert_view_controller_start_over(self C.uint64_t) {
+	defer cgoGuard("urnet_bittensor_convert_view_controller_start_over")
+	self_, ok := resolveHandle[*sdk.BittensorConvertViewController](uint64(self), "urnet_bittensor_convert_view_controller_start_over")
+	if !ok {
+		return
+	}
+	self_.StartOver()
+}
+
+//export urnet_bittensor_convert_view_controller_stop
+func urnet_bittensor_convert_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_bittensor_convert_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.BittensorConvertViewController](uint64(self), "urnet_bittensor_convert_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_bittensor_convert_view_controller_use_max
+func urnet_bittensor_convert_view_controller_use_max(self C.uint64_t) {
+	defer cgoGuard("urnet_bittensor_convert_view_controller_use_max")
+	self_, ok := resolveHandle[*sdk.BittensorConvertViewController](uint64(self), "urnet_bittensor_convert_view_controller_use_max")
+	if !ok {
+		return
+	}
+	self_.UseMax()
+}
+
 //export urnet_bittensor_convert_wait
 func urnet_bittensor_convert_wait(settings *C.char, submission *C.char, callback_result C.urnet_bittensor_convert_receipt_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_bittensor_convert_wait")
@@ -9857,6 +9994,21 @@ func urnet_bittensor_wallet_session_set_challenge(self C.uint64_t, result *C.cha
 		}
 	}
 	err := self_.SetChallenge(result_, int64(nowMillis))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_bittensor_wallet_session_set_fleet_authorization
+func urnet_bittensor_wallet_session_set_fleet_authorization(self C.uint64_t, message *C.char, coldkeySs58 *C.char, nowMillis C.int64_t, outError **C.char) C.bool {
+	defer cgoGuard("urnet_bittensor_wallet_session_set_fleet_authorization")
+	self_, ok := resolveHandle[*sdk.BittensorWalletSession](uint64(self), "urnet_bittensor_wallet_session_set_fleet_authorization")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.SetFleetAuthorization(goString(message), goString(coldkeySs58), int64(nowMillis))
 	if err != nil {
 		setErrorOut(outError, err)
 		return C.bool(false)
@@ -25501,6 +25653,50 @@ func urnet_new_async_local_state(localStorageHome *C.char) C.uint64_t {
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_new_bittensor_convert_view_controller
+func urnet_new_bittensor_convert_view_controller(device C.uint64_t, store_add_key C.urnet_bittensor_local_key_store_add_key_cb, store_delete_key C.urnet_bittensor_local_key_store_delete_key_cb, store_key_address C.urnet_bittensor_local_key_store_key_address_cb, store_key_phrase C.urnet_bittensor_local_key_store_key_phrase_cb, store_read_note C.urnet_bittensor_local_key_store_read_note_cb, store_write_note C.urnet_bittensor_local_key_store_write_note_cb, store_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_new_bittensor_convert_view_controller")
+	var device_ sdk.Device
+	if device != 0 {
+		var ok bool
+		device_, ok = resolveHandle[sdk.Device](uint64(device), "urnet_new_bittensor_convert_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	var store_ sdk.BittensorLocalKeyStore
+	if store_add_key != nil {
+		store_ = &cAdapterBittensorLocalKeyStore{cbAddKey: store_add_key, cbDeleteKey: store_delete_key, cbKeyAddress: store_key_address, cbKeyPhrase: store_key_phrase, cbReadNote: store_read_note, cbWriteNote: store_write_note, userData: store_user_data}
+	}
+	r0 := sdk.NewBittensorConvertViewController(device_, store_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_new_bittensor_convert_view_controller_for_network_space
+func urnet_new_bittensor_convert_view_controller_for_network_space(networkSpace C.uint64_t, store_add_key C.urnet_bittensor_local_key_store_add_key_cb, store_delete_key C.urnet_bittensor_local_key_store_delete_key_cb, store_key_address C.urnet_bittensor_local_key_store_key_address_cb, store_key_phrase C.urnet_bittensor_local_key_store_key_phrase_cb, store_read_note C.urnet_bittensor_local_key_store_read_note_cb, store_write_note C.urnet_bittensor_local_key_store_write_note_cb, store_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_new_bittensor_convert_view_controller_for_network_space")
+	var networkSpace_ *sdk.NetworkSpace
+	if networkSpace != 0 {
+		var ok bool
+		networkSpace_, ok = resolveHandle[*sdk.NetworkSpace](uint64(networkSpace), "urnet_new_bittensor_convert_view_controller_for_network_space")
+		if !ok {
+			return 0
+		}
+	}
+	var store_ sdk.BittensorLocalKeyStore
+	if store_add_key != nil {
+		store_ = &cAdapterBittensorLocalKeyStore{cbAddKey: store_add_key, cbDeleteKey: store_delete_key, cbKeyAddress: store_key_address, cbKeyPhrase: store_key_phrase, cbReadNote: store_read_note, cbWriteNote: store_write_note, userData: store_user_data}
+	}
+	r0 := sdk.NewBittensorConvertViewControllerForNetworkSpace(networkSpace_, store_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_new_bittensor_local_key_flow
 func urnet_new_bittensor_local_key_flow(api C.uint64_t, networkId *C.char, store_add_key C.urnet_bittensor_local_key_store_add_key_cb, store_delete_key C.urnet_bittensor_local_key_store_delete_key_cb, store_key_address C.urnet_bittensor_local_key_store_key_address_cb, store_key_phrase C.urnet_bittensor_local_key_store_key_phrase_cb, store_read_note C.urnet_bittensor_local_key_store_read_note_cb, store_write_note C.urnet_bittensor_local_key_store_write_note_cb, store_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_new_bittensor_local_key_flow")
@@ -26331,6 +26527,50 @@ func urnet_new_sn_fleet_claim(api C.uint64_t, settings *C.char, store_load_sn_fl
 		store_ = &cAdapterSnFleetClaimStore{cbLoadSnFleetColdkeyPhrase: store_load_sn_fleet_coldkey_phrase, cbLoadSnFleetHotkeySeed: store_load_sn_fleet_hotkey_seed, cbSaveSnFleetHotkeySeed: store_save_sn_fleet_hotkey_seed, userData: store_user_data}
 	}
 	r0 := sdk.NewSnFleetClaim(api_, settings_, store_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_new_sn_fleet_claim_view_controller
+func urnet_new_sn_fleet_claim_view_controller(device C.uint64_t, store_load_sn_fleet_coldkey_phrase C.urnet_sn_fleet_claim_store_load_sn_fleet_coldkey_phrase_cb, store_load_sn_fleet_hotkey_seed C.urnet_sn_fleet_claim_store_load_sn_fleet_hotkey_seed_cb, store_save_sn_fleet_hotkey_seed C.urnet_sn_fleet_claim_store_save_sn_fleet_hotkey_seed_cb, store_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_new_sn_fleet_claim_view_controller")
+	var device_ sdk.Device
+	if device != 0 {
+		var ok bool
+		device_, ok = resolveHandle[sdk.Device](uint64(device), "urnet_new_sn_fleet_claim_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	var store_ sdk.SnFleetClaimStore
+	if store_load_sn_fleet_coldkey_phrase != nil {
+		store_ = &cAdapterSnFleetClaimStore{cbLoadSnFleetColdkeyPhrase: store_load_sn_fleet_coldkey_phrase, cbLoadSnFleetHotkeySeed: store_load_sn_fleet_hotkey_seed, cbSaveSnFleetHotkeySeed: store_save_sn_fleet_hotkey_seed, userData: store_user_data}
+	}
+	r0 := sdk.NewSnFleetClaimViewController(device_, store_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_new_sn_fleet_claim_view_controller_for_network_space
+func urnet_new_sn_fleet_claim_view_controller_for_network_space(networkSpace C.uint64_t, store_load_sn_fleet_coldkey_phrase C.urnet_sn_fleet_claim_store_load_sn_fleet_coldkey_phrase_cb, store_load_sn_fleet_hotkey_seed C.urnet_sn_fleet_claim_store_load_sn_fleet_hotkey_seed_cb, store_save_sn_fleet_hotkey_seed C.urnet_sn_fleet_claim_store_save_sn_fleet_hotkey_seed_cb, store_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_new_sn_fleet_claim_view_controller_for_network_space")
+	var networkSpace_ *sdk.NetworkSpace
+	if networkSpace != 0 {
+		var ok bool
+		networkSpace_, ok = resolveHandle[*sdk.NetworkSpace](uint64(networkSpace), "urnet_new_sn_fleet_claim_view_controller_for_network_space")
+		if !ok {
+			return 0
+		}
+	}
+	var store_ sdk.SnFleetClaimStore
+	if store_load_sn_fleet_coldkey_phrase != nil {
+		store_ = &cAdapterSnFleetClaimStore{cbLoadSnFleetColdkeyPhrase: store_load_sn_fleet_coldkey_phrase, cbLoadSnFleetHotkeySeed: store_load_sn_fleet_hotkey_seed, cbSaveSnFleetHotkeySeed: store_save_sn_fleet_hotkey_seed, userData: store_user_data}
+	}
+	r0 := sdk.NewSnFleetClaimViewControllerForNetworkSpace(networkSpace_, store_)
 	if r0 == nil {
 		return 0
 	}
@@ -30107,6 +30347,153 @@ func urnet_sn_fleet_claim_tap(self C.uint64_t, callback_result C.urnet_sn_fleet_
 		callback_ = &cAdapterSnFleetClaimCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.Tap(callback_)
+}
+
+//export urnet_sn_fleet_claim_view_controller_add_listener
+func urnet_sn_fleet_claim_view_controller_add_listener(self C.uint64_t, listener_sn_fleet_claim_changed C.urnet_sn_fleet_claim_listener_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sn_fleet_claim_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SnFleetClaimViewController](uint64(self), "urnet_sn_fleet_claim_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SnFleetClaimListener
+	if listener_sn_fleet_claim_changed != nil {
+		listener_ = &cAdapterSnFleetClaimListener{cbSnFleetClaimChanged: listener_sn_fleet_claim_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sn_fleet_claim_view_controller_check_now
+func urnet_sn_fleet_claim_view_controller_check_now(self C.uint64_t) {
+	defer cgoGuard("urnet_sn_fleet_claim_view_controller_check_now")
+	self_, ok := resolveHandle[*sdk.SnFleetClaimViewController](uint64(self), "urnet_sn_fleet_claim_view_controller_check_now")
+	if !ok {
+		return
+	}
+	self_.CheckNow()
+}
+
+//export urnet_sn_fleet_claim_view_controller_clear_device
+func urnet_sn_fleet_claim_view_controller_clear_device(self C.uint64_t) {
+	defer cgoGuard("urnet_sn_fleet_claim_view_controller_clear_device")
+	self_, ok := resolveHandle[*sdk.SnFleetClaimViewController](uint64(self), "urnet_sn_fleet_claim_view_controller_clear_device")
+	if !ok {
+		return
+	}
+	self_.ClearDevice()
+}
+
+//export urnet_sn_fleet_claim_view_controller_close
+func urnet_sn_fleet_claim_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sn_fleet_claim_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SnFleetClaimViewController](uint64(self), "urnet_sn_fleet_claim_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sn_fleet_claim_view_controller_get_snapshot
+func urnet_sn_fleet_claim_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sn_fleet_claim_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SnFleetClaimViewController](uint64(self), "urnet_sn_fleet_claim_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sn_fleet_claim_view_controller_get_snapshot")
+}
+
+//export urnet_sn_fleet_claim_view_controller_leave
+func urnet_sn_fleet_claim_view_controller_leave(self C.uint64_t) {
+	defer cgoGuard("urnet_sn_fleet_claim_view_controller_leave")
+	self_, ok := resolveHandle[*sdk.SnFleetClaimViewController](uint64(self), "urnet_sn_fleet_claim_view_controller_leave")
+	if !ok {
+		return
+	}
+	self_.Leave()
+}
+
+//export urnet_sn_fleet_claim_view_controller_rejoin
+func urnet_sn_fleet_claim_view_controller_rejoin(self C.uint64_t) {
+	defer cgoGuard("urnet_sn_fleet_claim_view_controller_rejoin")
+	self_, ok := resolveHandle[*sdk.SnFleetClaimViewController](uint64(self), "urnet_sn_fleet_claim_view_controller_rejoin")
+	if !ok {
+		return
+	}
+	self_.Rejoin()
+}
+
+//export urnet_sn_fleet_claim_view_controller_set_device
+func urnet_sn_fleet_claim_view_controller_set_device(self C.uint64_t, device C.uint64_t) {
+	defer cgoGuard("urnet_sn_fleet_claim_view_controller_set_device")
+	self_, ok := resolveHandle[*sdk.SnFleetClaimViewController](uint64(self), "urnet_sn_fleet_claim_view_controller_set_device")
+	if !ok {
+		return
+	}
+	var device_ sdk.Device
+	if device != 0 {
+		var ok bool
+		device_, ok = resolveHandle[sdk.Device](uint64(device), "urnet_sn_fleet_claim_view_controller_set_device")
+		if !ok {
+			return
+		}
+	}
+	self_.SetDevice(device_)
+}
+
+//export urnet_sn_fleet_claim_view_controller_set_screen_visible
+func urnet_sn_fleet_claim_view_controller_set_screen_visible(self C.uint64_t, visible C.bool) {
+	defer cgoGuard("urnet_sn_fleet_claim_view_controller_set_screen_visible")
+	self_, ok := resolveHandle[*sdk.SnFleetClaimViewController](uint64(self), "urnet_sn_fleet_claim_view_controller_set_screen_visible")
+	if !ok {
+		return
+	}
+	self_.SetScreenVisible(bool(visible))
+}
+
+//export urnet_sn_fleet_claim_view_controller_start
+func urnet_sn_fleet_claim_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sn_fleet_claim_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SnFleetClaimViewController](uint64(self), "urnet_sn_fleet_claim_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sn_fleet_claim_view_controller_stop
+func urnet_sn_fleet_claim_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sn_fleet_claim_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SnFleetClaimViewController](uint64(self), "urnet_sn_fleet_claim_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_sn_fleet_claim_view_controller_submit_wallet_signature
+func urnet_sn_fleet_claim_view_controller_submit_wallet_signature(self C.uint64_t, signature *C.char) {
+	defer cgoGuard("urnet_sn_fleet_claim_view_controller_submit_wallet_signature")
+	self_, ok := resolveHandle[*sdk.SnFleetClaimViewController](uint64(self), "urnet_sn_fleet_claim_view_controller_submit_wallet_signature")
+	if !ok {
+		return
+	}
+	self_.SubmitWalletSignature(goString(signature))
+}
+
+//export urnet_sn_fleet_claim_view_controller_tap
+func urnet_sn_fleet_claim_view_controller_tap(self C.uint64_t) {
+	defer cgoGuard("urnet_sn_fleet_claim_view_controller_tap")
+	self_, ok := resolveHandle[*sdk.SnFleetClaimViewController](uint64(self), "urnet_sn_fleet_claim_view_controller_tap")
+	if !ok {
+		return
+	}
+	self_.Tap()
 }
 
 //export urnet_sn_fleet_device_check
