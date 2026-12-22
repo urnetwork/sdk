@@ -34,17 +34,20 @@ type SidecarHumanInputSnapshot struct {
 	PendingCount int
 	CanSubmit    bool
 	Agent        string
-	Task         string
-	Tool         string
-	Call         string
-	Tainted      bool
-	Destination  string
-	Warning      string
-	Provider     string
-	Label        string
-	Egress       string
-	NotAfterMs   int64
-	Fields       *SidecarHumanInputFieldList
+	// The agent's name in its run, as "Asked by your agent build-helper, not by ur" quotes it (DESIGN-COMPUTE §37.20).
+	// The agent's own words, empty where it has none: show Agent then.
+	AgentName   string
+	Task        string
+	Tool        string
+	Call        string
+	Tainted     bool
+	Destination string
+	Warning     string
+	Provider    string
+	Label       string
+	Egress      string
+	NotAfterMs  int64
+	Fields      *SidecarHumanInputFieldList
 }
 
 // The app re-reads the snapshot on a change.
@@ -342,6 +345,7 @@ func (self *SidecarHumanInputViewController) GetSnapshot() *SidecarHumanInputSna
 	request := prompt.request
 	view.PendingCount = len(self.source.queue)
 	view.Agent = request.AgentId.String()
+	view.AgentName = request.AgentName
 	view.Task = request.Task
 	view.Tool = request.Tool
 	view.Call = request.Call
