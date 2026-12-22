@@ -1,7 +1,7 @@
 //go:build sidecar_testhooks && linux && !android && !sdk_mobile_bind && !ios_extension && !sidecar_http
 
-// What a hosted test of a home's devices (HOME-9 to HOME-11) gives its apps before they open: a mail component on the
-// test world's resolver, and a VPN device whose forwarding is released.
+// What a hosted test of a home's devices (HOME-9) gives its apps before they open: a mail component on the test world's
+// resolver.
 package sdk
 
 import (
@@ -41,13 +41,4 @@ func NewSidecarLocalWithMailSettingsForTest(t testing.TB, space *NetworkSpace, k
 		return newSidecarLocal(context.Background(), space, keyStore, presenceSigner, settings,
 			&sidecarLocalOptions{adjustCoreSettings: adjust, componentFactories: map[string]sidecarComponentFactory{SidecarComponentMail: open}})
 	})
-}
-
-// EnableForwardingForTest opens the release gate of a device's forwarding, which a hosted test runs before a release does.
-func EnableForwardingForTest(t testing.TB, settings *DeviceLocalSettings) {
-	t.Helper()
-	if !testing.Testing() {
-		panic("EnableForwardingForTest runs only in a test binary")
-	}
-	settings.setBridgeReleaseGates(true, false, false)
 }
