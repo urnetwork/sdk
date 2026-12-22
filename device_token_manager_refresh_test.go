@@ -3,6 +3,7 @@ package sdk
 import (
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -15,6 +16,8 @@ import (
 // via the pending flag. Without it — the monitor's edge alone — the request is lost:
 // NotifyAll closes a channel the loop has already stopped listening to, and the loop goes
 // back to sleep for the full timeout (in production, ~16 days).
+//
+// Runs in a synctest bubble: the slow work then ends only once the second request is in.
 func runRefreshLoop(levelTriggered bool) int {
 	waiting := make(chan struct{}, 4)
 	working := make(chan struct{}, 4)
@@ -74,7 +77,10 @@ func runRefreshLoop(levelTriggered bool) int {
 // TestEdgeTriggerAloneLosesTheRequest is the CONTROL: it proves the bug was real. With the
 // monitor's edge alone, the request made during an in-flight refresh is dropped.
 func TestEdgeTriggerAloneLosesTheRequest(t *testing.T) {
-	refreshes := runRefreshLoop(false)
+	refreshes := 0
+	synctest.Test(t, func(t *testing.T) {
+		refreshes = runRefreshLoop(false)
+	})
 
 	if refreshes != 1 {
 		t.Fatalf("edge-only: got %d refreshes, expected the second request to be LOST (1)", refreshes)
@@ -87,7 +93,10 @@ func TestEdgeTriggerAloneLosesTheRequest(t *testing.T) {
 // new `pro` claim. Dropping it meant the claim stayed stale for ~16 days, and nothing
 // anywhere said so.
 func TestRefreshRequestSurvivesAnInFlightRefresh(t *testing.T) {
-	refreshes := runRefreshLoop(true)
+	refreshes := 0
+	synctest.Test(t, func(t *testing.T) {
+		refreshes = runRefreshLoop(true)
+	})
 
 	if refreshes != 2 {
 		t.Fatalf("level-triggered: got %d refreshes, want 2 — the request made during an in-flight refresh was dropped", refreshes)
