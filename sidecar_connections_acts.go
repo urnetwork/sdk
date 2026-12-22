@@ -223,7 +223,7 @@ func (self *SidecarConnections) Connect(requestJson string, listener SidecarConn
 		}
 		features := request.Features
 		if len(features) == 0 {
-			services, err := local.ConnectionServices(self.ctx())
+			services, err := sidecar.SettledConnectionRead(self.ctx(), local, local.ConnectionServices)
 			if err != nil {
 				return err
 			}
@@ -247,7 +247,7 @@ func (self *SidecarConnections) AddFeature(label string, feature string, listene
 		if err != nil {
 			return err
 		}
-		view, err := local.ConnectionViewByLabel(self.ctx(), label)
+		view, err := sidecarConnectionView(self.ctx(), local, label)
 		if err != nil {
 			return err
 		}
@@ -263,12 +263,19 @@ func (self *SidecarConnections) UseHere(label string, listener SidecarConnectLis
 		if err != nil {
 			return err
 		}
-		view, err := local.ConnectionViewByLabel(self.ctx(), label)
+		view, err := sidecarConnectionView(self.ctx(), local, label)
 		if err != nil {
 			return err
 		}
 		return self.begin(local, host, &sidecar.ConnectArgs{Origin: sidecar.SidecarActConfirmed, Purpose: sidecar.ConnectPurposeUseHere,
 			RepoId: view.RepoId}, listener)
+	})
+}
+
+// The member's connection labeled label, read again while only what the read rests on moved.
+func sidecarConnectionView(ctx context.Context, local *sidecar.Sidecar, label string) (*sidecar.ConnectionView, error) {
+	return sidecar.SettledConnectionRead(ctx, local, func(ctx context.Context) (*sidecar.ConnectionView, error) {
+		return local.ConnectionViewByLabel(ctx, label)
 	})
 }
 
@@ -286,7 +293,7 @@ func (self *SidecarConnections) begin(local *sidecar.Sidecar, host SidecarConnec
 	}
 	go func() {
 		connected, err := sidecarConnectRun(ctx, flow, host, func(label string) (*sidecar.ConnectionView, error) {
-			return local.ConnectionViewByLabel(ctx, label)
+			return sidecarConnectionView(ctx, local, label)
 		})
 		if listener != nil {
 			listener.ConnectEnded(sidecarConnectReply(connected, err))
@@ -372,7 +379,7 @@ func (self *SidecarConnections) Disconnect(label string) error {
 			return err
 		}
 		ctx := self.ctx()
-		view, err := local.ConnectionViewByLabel(ctx, label)
+		view, err := sidecarConnectionView(ctx, local, label)
 		if err != nil {
 			return err
 		}

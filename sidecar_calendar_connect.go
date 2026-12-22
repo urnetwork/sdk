@@ -83,7 +83,7 @@ func (self *SidecarCalendar) Connect(requestJson string, listener SidecarConnect
 		if err != nil {
 			return err
 		}
-		view, err := local.ConnectionViewByLabel(self.ctx(), request.Connection)
+		view, err := sidecarConnectionView(self.ctx(), local, request.Connection)
 		if errors.Is(err, sidecar.ErrConnectionNotFound) || (err == nil && (view == nil || view.Service != string(request.Form))) {
 			return &sidecarCalendarRefusalError{code: sidecar.DaemonCalendarCodeNoConnection}
 		}

@@ -70,7 +70,7 @@ func readSidecarConnectionMetadata[T any](connections *SidecarConnections, read 
 		if err := checkOwner(); err != nil {
 			return "", err
 		}
-		metadata, readErr := read(ctx)
+		metadata, readErr := sidecar.SettledConnectionRead(ctx, connections.args.local, read)
 		var reply string
 		if readErr == nil {
 			data, err := json.Marshal(metadata)
