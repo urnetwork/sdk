@@ -4011,6 +4011,8 @@ def bind(lib):
     lib.urnet_sidecar_evs_read_head.restype = None
     lib.urnet_sidecar_evs_read_version.argtypes = [c_uint64, c_char_p, c_char_p, c_int64, urnet_sidecar_bytes_cb, c_void_p]
     lib.urnet_sidecar_evs_read_version.restype = None
+    lib.urnet_sidecar_evs_verified_since.argtypes = [c_uint64, c_char_p, c_char_p]
+    lib.urnet_sidecar_evs_verified_since.restype = c_int64
     lib.urnet_sidecar_evs_write.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_uint8), c_int32, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_evs_write.restype = None
     lib.urnet_sidecar_files_add_listener.argtypes = [c_uint64, urnet_sidecar_files_cb, c_void_p]

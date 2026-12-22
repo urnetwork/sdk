@@ -2204,6 +2204,7 @@ public interface Raw extends Library {
   void urnet_sidecar_evs_history(long a0, String a1, String a2, urnet_sidecar_history_cb a3, Pointer a4);
   void urnet_sidecar_evs_read_head(long a0, String a1, String a2, urnet_sidecar_bytes_cb a3, Pointer a4);
   void urnet_sidecar_evs_read_version(long a0, String a1, String a2, long a3, urnet_sidecar_bytes_cb a4, Pointer a5);
+  long urnet_sidecar_evs_verified_since(long a0, String a1, String a2);
   void urnet_sidecar_evs_write(long a0, String a1, String a2, Pointer a3, int a4, String a5, urnet_sidecar_result_cb a6, Pointer a7);
   long urnet_sidecar_files_add_listener(long a0, urnet_sidecar_files_cb a1, Pointer a2);
   byte urnet_sidecar_files_attach_editor(long a0, long a1, urnet_file_editor_guard_cb a2, Pointer a3);

@@ -1063,6 +1063,13 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_CODE_REVOKE_SELF "REVOKE_SELF"
 #define URNET_SIDECAR_CODE_REVOKE_SINCE "REVOKE_SINCE"
 #define URNET_SIDECAR_CODE_REVOKE_STALE "REVOKE_STALE"
+#define URNET_SIDECAR_CODE_SIGN_OUT_CHANGED "SIGN_OUT_CHANGED"
+#define URNET_SIDECAR_CODE_SIGN_OUT_LOCAL_ONLY "SIGN_OUT_LOCAL_ONLY"
+#define URNET_SIDECAR_CODE_SIGN_OUT_NOT_ENROLLED "SIGN_OUT_NOT_ENROLLED"
+#define URNET_SIDECAR_CODE_SIGN_OUT_NOT_READY "SIGN_OUT_NOT_READY"
+#define URNET_SIDECAR_CODE_SIGN_OUT_PENDING "SIGN_OUT_PENDING"
+#define URNET_SIDECAR_CODE_SIGN_OUT_RETRY "SIGN_OUT_RETRY"
+#define URNET_SIDECAR_CODE_SIGN_OUT_UNVERIFIED "SIGN_OUT_UNVERIFIED"
 #define URNET_SIDECAR_CODE_START_OVER_INSTANCE_LOST "START_OVER_INSTANCE_LOST"
 #define URNET_SIDECAR_CODE_START_OVER_LOCAL_ONLY "START_OVER_LOCAL_ONLY"
 #define URNET_SIDECAR_CODE_START_OVER_LOCKED "START_OVER_LOCKED"
@@ -4293,6 +4300,7 @@ void urnet_sidecar_evs_erasures(uint64_t self, const char* repo_id, urnet_sideca
 void urnet_sidecar_evs_history(uint64_t self, const char* repo_id, const char* path, urnet_sidecar_history_cb callback_result, void* callback_user_data);
 void urnet_sidecar_evs_read_head(uint64_t self, const char* repo_id, const char* path, urnet_sidecar_bytes_cb callback_result, void* callback_user_data);
 void urnet_sidecar_evs_read_version(uint64_t self, const char* repo_id, const char* path, int64_t version, urnet_sidecar_bytes_cb callback_result, void* callback_user_data);
+int64_t urnet_sidecar_evs_verified_since(uint64_t self, const char* repo_id, const char* ref_id);
 void urnet_sidecar_evs_write(uint64_t self, const char* repo_id, const char* path, const uint8_t* data, int32_t data_len, const char* versioning, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 
 /* ----- SidecarFiles ----- */

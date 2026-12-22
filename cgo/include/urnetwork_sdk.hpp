@@ -1101,6 +1101,13 @@ inline constexpr const char* SidecarCodeRevokeRefused = "REVOKE_REFUSED";
 inline constexpr const char* SidecarCodeRevokeSelf = "REVOKE_SELF";
 inline constexpr const char* SidecarCodeRevokeSince = "REVOKE_SINCE";
 inline constexpr const char* SidecarCodeRevokeStale = "REVOKE_STALE";
+inline constexpr const char* SidecarCodeSignOutChanged = "SIGN_OUT_CHANGED";
+inline constexpr const char* SidecarCodeSignOutLocalOnly = "SIGN_OUT_LOCAL_ONLY";
+inline constexpr const char* SidecarCodeSignOutNotEnrolled = "SIGN_OUT_NOT_ENROLLED";
+inline constexpr const char* SidecarCodeSignOutNotReady = "SIGN_OUT_NOT_READY";
+inline constexpr const char* SidecarCodeSignOutPending = "SIGN_OUT_PENDING";
+inline constexpr const char* SidecarCodeSignOutRetry = "SIGN_OUT_RETRY";
+inline constexpr const char* SidecarCodeSignOutUnverified = "SIGN_OUT_UNVERIFIED";
 inline constexpr const char* SidecarCodeStartOverInstanceLost = "START_OVER_INSTANCE_LOST";
 inline constexpr const char* SidecarCodeStartOverLocalOnly = "START_OVER_LOCAL_ONLY";
 inline constexpr const char* SidecarCodeStartOverLocked = "START_OVER_LOCKED";
@@ -41045,6 +41052,7 @@ public:
 	void history(const std::string& repo_id, const std::string& path, SidecarHistoryCallback callback) const;
 	void readHead(const std::string& repo_id, const std::string& path, SidecarBytesCallback callback) const;
 	void readVersion(const std::string& repo_id, const std::string& path, int64_t version, SidecarBytesCallback callback) const;
+	int64_t verifiedSince(const std::string& repo_id, const std::string& ref_id) const;
 	void write(const std::string& repo_id, const std::string& path, const uint8_t* data, int32_t data_len, const std::string& versioning, SidecarResultCallback callback) const;
 };
 
@@ -63629,6 +63637,10 @@ inline void SidecarEvs::readHead(const std::string& repo_id, const std::string& 
 inline void SidecarEvs::readVersion(const std::string& repo_id, const std::string& path, int64_t version, SidecarBytesCallback callback) const {
 	auto* callback_fn = callback ? new SidecarBytesCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_evs_read_version(handle(), repo_id.c_str(), path.c_str(), version, callback_fn ? &detail::oneshot_sidecar_bytes : nullptr, callback_fn);
+}
+inline int64_t SidecarEvs::verifiedSince(const std::string& repo_id, const std::string& ref_id) const {
+	int64_t r = urnet_sidecar_evs_verified_since(handle(), repo_id.c_str(), ref_id.c_str());
+	return r;
 }
 inline void SidecarEvs::write(const std::string& repo_id, const std::string& path, const uint8_t* data, int32_t data_len, const std::string& versioning, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
