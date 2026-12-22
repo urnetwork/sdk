@@ -2224,6 +2224,7 @@ public final class RawImpl implements Raw {
     Pointer urnet_sidecar_team_scim_changes(long a0, String a1, PointerByReference a2);
     void urnet_sidecar_team_set_api(long a0, long a1);
     Pointer urnet_sidecar_team_set_scim_token(long a0, String a1, PointerByReference a2);
+    Pointer urnet_sidecar_team_set_sso_required(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_team_state(long a0, PointerByReference a1);
     Pointer urnet_sidecar_team_switch_network(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_team_verify_domain(long a0, String a1, PointerByReference a2);
@@ -2423,9 +2424,9 @@ public final class RawImpl implements Raw {
     Pointer urnet_copy_dns_resolver_settings(String a0);
     Pointer urnet_create_payment_reference();
     long urnet_crypto_asset_decimals(String a0);
-    Pointer urnet_crypto_asset_icon_key(String a0);
   }
   public interface Part8 extends Library {
+    Pointer urnet_crypto_asset_icon_key(String a0);
     Pointer urnet_crypto_asset_label(String a0);
     Pointer urnet_crypto_asset_label_key(String a0);
     Pointer urnet_crypto_asset_lines_for(String a0);
@@ -2725,9 +2726,9 @@ public final class RawImpl implements Raw {
     Pointer urnet_short_ss58(String a0);
     Pointer urnet_sidecar_instance_for_network(String a0);
     Pointer urnet_sign_in_error_text(String a0, String a1);
-    Pointer urnet_sign_in_refusal_text(String a0);
   }
   public interface Part9 extends Library {
+    Pointer urnet_sign_in_refusal_text(String a0);
     Pointer urnet_sign_in_stack(String a0, String a1);
     double urnet_sn_claim_gas_top_up_tao(long a0);
     byte urnet_sn_claim_needs_gas(byte a0, byte a1, double a2);
@@ -5014,6 +5015,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_sidecar_team_scim_changes(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_scim_changes(a0, a1, a2); }
   public void urnet_sidecar_team_set_api(long a0, long a1) { part7.urnet_sidecar_team_set_api(a0, a1); }
   public Pointer urnet_sidecar_team_set_scim_token(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_set_scim_token(a0, a1, a2); }
+  public Pointer urnet_sidecar_team_set_sso_required(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_set_sso_required(a0, a1, a2); }
   public Pointer urnet_sidecar_team_state(long a0, PointerByReference a1) { return part7.urnet_sidecar_team_state(a0, a1); }
   public Pointer urnet_sidecar_team_switch_network(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_switch_network(a0, a1, a2); }
   public Pointer urnet_sidecar_team_verify_domain(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_verify_domain(a0, a1, a2); }
@@ -5213,7 +5215,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_copy_dns_resolver_settings(String a0) { return part7.urnet_copy_dns_resolver_settings(a0); }
   public Pointer urnet_create_payment_reference() { return part7.urnet_create_payment_reference(); }
   public long urnet_crypto_asset_decimals(String a0) { return part7.urnet_crypto_asset_decimals(a0); }
-  public Pointer urnet_crypto_asset_icon_key(String a0) { return part7.urnet_crypto_asset_icon_key(a0); }
+  public Pointer urnet_crypto_asset_icon_key(String a0) { return part8.urnet_crypto_asset_icon_key(a0); }
   public Pointer urnet_crypto_asset_label(String a0) { return part8.urnet_crypto_asset_label(a0); }
   public Pointer urnet_crypto_asset_label_key(String a0) { return part8.urnet_crypto_asset_label_key(a0); }
   public Pointer urnet_crypto_asset_lines_for(String a0) { return part8.urnet_crypto_asset_lines_for(a0); }
@@ -5513,7 +5515,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_short_ss58(String a0) { return part8.urnet_short_ss58(a0); }
   public Pointer urnet_sidecar_instance_for_network(String a0) { return part8.urnet_sidecar_instance_for_network(a0); }
   public Pointer urnet_sign_in_error_text(String a0, String a1) { return part8.urnet_sign_in_error_text(a0, a1); }
-  public Pointer urnet_sign_in_refusal_text(String a0) { return part8.urnet_sign_in_refusal_text(a0); }
+  public Pointer urnet_sign_in_refusal_text(String a0) { return part9.urnet_sign_in_refusal_text(a0); }
   public Pointer urnet_sign_in_stack(String a0, String a1) { return part9.urnet_sign_in_stack(a0, a1); }
   public double urnet_sn_claim_gas_top_up_tao(long a0) { return part9.urnet_sn_claim_gas_top_up_tao(a0); }
   public byte urnet_sn_claim_needs_gas(byte a0, byte a1, double a2) { return part9.urnet_sn_claim_needs_gas(a0, a1, a2); }

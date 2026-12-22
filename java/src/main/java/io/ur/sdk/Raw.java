@@ -2598,6 +2598,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_team_scim_changes(long a0, String a1, PointerByReference a2);
   void urnet_sidecar_team_set_api(long a0, long a1);
   Pointer urnet_sidecar_team_set_scim_token(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_team_set_sso_required(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_state(long a0, PointerByReference a1);
   Pointer urnet_sidecar_team_switch_network(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_verify_domain(long a0, String a1, PointerByReference a2);

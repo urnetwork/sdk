@@ -205,6 +205,7 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /network/domain-verify":       apiRouteAccessNetwork,
 	"POST /network/domain-remove":       apiRouteAccessNetwork,
 	"POST /network/scim-token":          apiRouteAccessNetwork,
+	"POST /network/sso-required":        apiRouteAccessNetwork,
 	"GET /network/scim-changes":         apiRouteAccessNetwork,
 	"GET /network/oauth-clients":        apiRouteAccessNetwork,
 	"POST /network/oauth-clients":       apiRouteAccessNetwork,

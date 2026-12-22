@@ -33,7 +33,7 @@
 //	                          names the team and the role the invite names, which an admitting device signs
 //	PlanRemoveMember(json)    {"member_id"}: the MemberRevoke's plan from the verified log, for the app to show before the
 //	                          person confirms: the role, whether k of n sign, the devices it revokes, the agents that stay,
-//	                          the repos that rotate
+//	                          the repos that rotate, and that the member's devices keep what they had downloaded
 //	RemoveMember(json)        {"member_id"}, the person having confirmed the plan: POST /network/member-remove, the
 //	                          server's denial at once, with what it ended; then the MemberRevoke, which is the removal,
 //	                          signed by this device or proposed for the other admins' cosigns. A member the server denied
@@ -56,6 +56,8 @@
 //	                          Owner's; the state names the IdP from here on in this session, never its secret
 //	SetScimToken(json)        {"remove"}: POST /network/scim-token (TM8), a new SCIM bearer shown once with the URL the
 //	                          IdP calls, or SCIM turned off; the Owner's
+//	SetSsoRequired(json)      {"required"}: POST /network/sso-required (TM8), whether the team refuses every sign-in but
+//	                          its IdP's, refused until the Owner has signed in through the IdP once; the Owner's
 //	ScimChanges(json)         {"after"}: a page of the team's queued SCIM changes after that change_id
 //	AddDomain(json)           {"domain"}: POST /network/domain-add (TM9), with the TXT record to publish
 //	VerifyDomain(json)        {"domain"}: POST /network/domain-verify, which looks the TXT record up
@@ -687,6 +689,9 @@ func (self *SidecarTeam) PlanRemoveMember(requestJson string) (string, error) {
 		if err != nil {
 			return self.answer(answer, self.coreRefusal(err))
 		}
+		if plan != nil {
+			plan.KeepsNote = sidecarTeamRemovedKeepsNote
+		}
 		answer.Plan = plan
 		// a plan changes nothing, so it tells no listener
 		answer.Ok = true
@@ -1102,6 +1107,54 @@ func (self *SidecarTeam) SetScimToken(requestJson string) (string, error) {
 		self.learn(func(session *sidecarTeamSession) {
 			session.scim = &sidecarTeamScim{On: result.ScimOn, Url: result.ScimUrl}
 		})
+		return self.answer(answer, nil)
+	})
+}
+
+// SetSsoRequired's answer.
+type sidecarTeamSsoAnswer struct {
+	sidecarTeamRefusal
+	// The rule after the call, and whether the call changed it.
+	SsoRequired bool `json:"sso_required"`
+	Changed     bool `json:"changed,omitempty"`
+}
+
+// Whether the team signs in only through its IdP (sidecar_team_actions.go's comment). A request without required is
+// refused here, since it would end the rule.
+func (self *SidecarTeam) SetSsoRequired(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &struct {
+			Required *bool `json:"required"`
+		}{}
+		if err := sidecarTeamDecode(requestJson, request); err != nil {
+			return "", err
+		}
+		answer := &sidecarTeamSsoAnswer{}
+		if request.Required == nil {
+			return self.answer(answer, sidecarTeamRequestRefusal("Say whether the team requires its provider's sign-in."))
+		}
+		body, err := sidecarTeamBody(request)
+		if err != nil {
+			return "", err
+		}
+		result := &struct {
+			SsoRequired bool                   `json:"sso_required"`
+			Changed     bool                   `json:"changed,omitempty"`
+			Error       *sidecarTeamRouteError `json:"error,omitempty"`
+		}{}
+		ctx, cancel := self.callCtx()
+		defer cancel()
+		if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
+			return api.teamSsoRequired(ctx, body)
+		}, result); refusal != nil {
+			return self.answer(answer, refusal)
+		}
+		if result.Error != nil {
+			return self.answer(answer, self.routeRefusal(result.Error))
+		}
+		answer.SsoRequired, answer.Changed = result.SsoRequired, result.Changed
+		// the settings read answers the rule, so the state is read again and nothing is kept here
+		self.learn(func(*sidecarTeamSession) {})
 		return self.answer(answer, nil)
 	})
 }

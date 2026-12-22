@@ -68,7 +68,10 @@ func openIndexedDb(name string) (*indexedDb, error) {
 	if factory.IsUndefined() || factory.IsNull() {
 		return nil, fmt.Errorf("%w: no IndexedDB", errBrowserCall)
 	}
-	request := factory.Call("open", name, indexedDbVersion)
+	request, err := requestIndexedDb(factory, name)
+	if err != nil {
+		return nil, err
+	}
 	upgrade := js.FuncOf(func(this js.Value, args []js.Value) any {
 		// a versionchange transaction is open only during this event, so the stores are made here, without waiting
 		database := request.Get("result")
@@ -88,6 +91,17 @@ func openIndexedDb(name string) (*indexedDb, error) {
 		return nil, err
 	}
 	return &indexedDb{database: database}, nil
+}
+
+// The request that opens name. A browser that blocks the origin's storage throws instead of answering one, which
+// syscall/js raises as a panic, so the Worker says it cannot open rather than end.
+func requestIndexedDb(factory js.Value, name string) (request js.Value, returnErr error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			returnErr = fmt.Errorf("%w: the browser blocks this origin's storage", errBrowserCall)
+		}
+	}()
+	return factory.Call("open", name, indexedDbVersion), nil
 }
 
 // A transaction over one object store. readwrite ones ask for durability strict, so they commit once on the disk.

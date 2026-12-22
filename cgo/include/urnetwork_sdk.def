@@ -2549,6 +2549,7 @@ EXPORTS
 	urnet_sidecar_team_scim_changes
 	urnet_sidecar_team_set_api
 	urnet_sidecar_team_set_scim_token
+	urnet_sidecar_team_set_sso_required
 	urnet_sidecar_team_state
 	urnet_sidecar_team_switch_network
 	urnet_sidecar_team_verify_domain

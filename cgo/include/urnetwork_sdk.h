@@ -4790,6 +4790,7 @@ char* urnet_sidecar_team_revoke_oauth_client(uint64_t self, const char* request_
 char* urnet_sidecar_team_scim_changes(uint64_t self, const char* request_json, char** out_error);
 void urnet_sidecar_team_set_api(uint64_t self, uint64_t api);
 char* urnet_sidecar_team_set_scim_token(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_set_sso_required(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_state(uint64_t self, char** out_error);
 char* urnet_sidecar_team_switch_network(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_verify_domain(uint64_t self, const char* request_json, char** out_error);
@@ -10265,6 +10266,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   Sample: boolean
  *   Places: SidecarPrivacyRowList | null
  *   Caveats: SidecarPrivacyCaveatList | null
+ *   NeverLeft: boolean
  *   Version: number
  */
 
