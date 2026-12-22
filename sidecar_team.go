@@ -45,9 +45,9 @@
 // The team's settings are read only where a check can say, without waiting on the network, that the view is still the
 // signed Owner's or Admin's: on a local enrollment. Through ur daemon they stay unavailable (fail closed), since its
 // events cannot fence a later State against a role-only change (AN-124). DESIGN-UI.md's roles with address ranges
-// (TM5, TM6) and the access-rule editor (TM7) are not designed yet, and an auth key's role and name with them; a pre-approved key's bundle and an
-// invite link's fragment need the device's Delegation and join secret, which the core does not keep yet, so both are
-// refused or left out. The state keeps room for each. Safe for concurrent use.
+// (TM5, TM6) and the access-rule editor (TM7) are not designed yet, and an auth key's role with them; an invite link's
+// fragment needs the device's join secret, which the core does not keep yet, so it is left out. The state keeps room for
+// each. Safe for concurrent use.
 
 package sdk
 
