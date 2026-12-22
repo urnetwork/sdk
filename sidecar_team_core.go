@@ -73,6 +73,8 @@ type sidecarTeamRevokePlan struct {
 	AgentIds []*Id `json:"agent_ids"`
 	// The repos that need a new generation before their next write.
 	ReposRotating []*Id `json:"repos_rotating"`
+	// What the removal can't take back, for the app to show before the person confirms (F9, §10.8).
+	KeepsNote string `json:"keeps_note"`
 }
 
 // What signing a MemberRevoke did.
@@ -84,6 +86,9 @@ type sidecarTeamRevocation struct {
 	// Signed and kept, its post going again.
 	Pending bool `json:"pending,omitempty"`
 }
+
+// What a removed member's devices keep, in the words a lost device's removal has (D-SDK-30).
+const sidecarTeamRemovedKeepsNote = "Their devices will get nothing new from this network. They keep what they had already downloaded."
 
 // What a team core answers once its Sidecar is gone.
 var errSidecarTeamNoCore = errors.New("team: this Sidecar has no core, local or remote")
