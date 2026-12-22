@@ -415,9 +415,12 @@ func (self *SidecarPlans) SetGateway(id, harness string, on bool) error {
 // Notify outside the state lock after a committed change.
 func (self *SidecarPlans) completed(err error) error {
 	if err != nil {
+		// A daemon's refusal arrives as its words alone.
 		var control *sidecarControlError
-		if errors.As(err, &control) && control.Message == sidecar.ErrPlanSigninDark.Error() {
-			return sidecar.ErrPlanSigninDark
+		if errors.As(err, &control) {
+			if safe := sidecar.PlanControlErrorOf(control.Message); safe != nil {
+				return safe
+			}
 		}
 		return sidecar.PlanControlError(err)
 	}
