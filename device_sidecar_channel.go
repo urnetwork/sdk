@@ -1,11 +1,13 @@
 // The device channel (§18.6's Setup and Mirror; D-SDK-1, D-SDK-3, D-SDK-13, D-SDK-32, DP1, owner decision 197;
-// SDK-M8-07): forwarding's three setup calls between the sidecar role and the app's VPN component, and the bridge
+// SDK-M8-07): forwarding's four setup calls between the sidecar role and the app's VPN component, and the bridge
 // status mirror.
 //
 //	keys       ForwardingKeys(networkId): the component's public halves (C0), nothing else
 //	hand-off   ForwardingHandOff(bytes): the sidecar role's hand-off (S6 to C7), which the component checks itself
 //	witness    ForwardingWitness(networkId, pin, fork): the app's witnessed pin, a hint the component's Forwarder
 //	           follows to and judges itself
+//	names      ForwardingNameZones(networkId, zones): the zones the component's names answer under (§12.9) once they
+//	           differ from the hand-off's, since the network's label may land, and its alias change, after a setup
 //	status     GetBridgeStatus and AddBridgeStatusChangeListener: the device role's state with each forwarding role's
 //	           fields, read-only; with them the device client's network's maps and the forwards the component runs,
 //	           each with its ports, target and end, which the sidecar role lists, since the component runs them and
@@ -21,7 +23,8 @@
 // and listed in its method table, so an older peer answers it unknown and DeviceRpcVersion stays 3. No state,
 // delegation or key crosses: the component compiles its own state, signs its own links, and its private keys never
 // leave it, while the sidecar's never enter it (KeysStayPut). Nothing the channel carries can lower a posture: a
-// witness is a hint, a status is read-only, a hand-off the component did not verify is refused (DP1), and a listed set
+// witness is a hint, a status is read-only, a hand-off the component did not verify is refused (DP1), a zone names no
+// address, the addresses being the component's own compile's, and a listed set
 // moves no posture: the listeners rule admits a flow only from a source the component's own compiled listener rows
 // name, so a set opens nothing those rows do not, and an empty one, or none, admits nothing by the rule.
 //
@@ -88,9 +91,18 @@ type deviceForwardingChannel interface {
 	forwardingWitness(networkId connect.Id, pin *bridge.AuthPin, fork bool) error
 }
 
+// What the sidecar role asks of the device for private names (§12.9), where a device answers it: one that does not keeps
+// the zones its hand-off named. Go only.
+type deviceForwardingNameZonesChannel interface {
+	// The zones networkId's names answer under from now on.
+	forwardingNameZones(networkId connect.Id, zones []string) error
+}
+
 var (
-	_ deviceForwardingChannel = (*DeviceLocal)(nil)
-	_ deviceForwardingChannel = (*DeviceRemote)(nil)
+	_ deviceForwardingChannel          = (*DeviceLocal)(nil)
+	_ deviceForwardingChannel          = (*DeviceRemote)(nil)
+	_ deviceForwardingNameZonesChannel = (*DeviceLocal)(nil)
+	_ deviceForwardingNameZonesChannel = (*DeviceRemote)(nil)
 )
 
 // Why a device answers no forwarding call.
@@ -145,6 +157,15 @@ func (self *DeviceLocal) forwardingWitness(networkId connect.Id, pin *bridge.Aut
 	return host.witness(networkId, pin, fork)
 }
 
+// See deviceForwardingNameZonesChannel.
+func (self *DeviceLocal) forwardingNameZones(networkId connect.Id, zones []string) error {
+	host, err := self.forwardingChannelHost("forwardingNameZones")
+	if err != nil {
+		return err
+	}
+	return host.nameZones(networkId, zones)
+}
+
 // ForwardingKeys' argument and answer on the device RPC: the network, and the encoded bridge.ForwardingKeys. RPC
 // plumbing, named with the DeviceRemote prefix mobileexports keeps out of the bindings, as every RPC message type is.
 type DeviceRemoteForwardingKeysArgs struct {
@@ -160,11 +181,16 @@ type DeviceRemoteForwardingHandOff struct {
 	HandOff []byte
 }
 
-// ForwardingWitness's argument: the network, the encoded bridge.AuthPin, and whether the sidecar role found a fork.
+// What the sidecar role tells the component of a network, ForwardingWitness's argument and ForwardingNameZones's. Each
+// call reads its own fields.
 type DeviceRemoteForwardingWitness struct {
 	NetworkId connect.Id
-	Pin       []byte
-	Fork      bool
+	// ForwardingWitness's: the encoded bridge.AuthPin, and whether the sidecar role found a fork.
+	Pin  []byte
+	Fork bool
+	// ForwardingNameZones's: the zones the component's names answer under. They hold the network's label, so no log
+	// names them (I-13).
+	NameZones []string
 }
 
 // The device RPC's ForwardingKeys (the file's comment).
@@ -206,6 +232,14 @@ func (self *DeviceLocalRpc) ForwardingWitness(args *DeviceRemoteForwardingWitnes
 		return errors.New("the witnessed pin does not decode")
 	}
 	return self.deviceLocal.forwardingWitness(args.NetworkId, pin, args.Fork)
+}
+
+// The device RPC's ForwardingNameZones (the file's comment). A refusal names no zone.
+func (self *DeviceLocalRpc) ForwardingNameZones(args *DeviceRemoteForwardingWitness, _ RpcVoid) error {
+	if args == nil {
+		return errors.New("name zones name a network")
+	}
+	return self.deviceLocal.forwardingNameZones(args.NetworkId, args.NameZones)
 }
 
 // One call to the VPN component, which an older peer answers unknown without the RPC closing.
@@ -268,6 +302,12 @@ func (self *DeviceRemote) forwardingWitness(networkId connect.Id, pin *bridge.Au
 		return err
 	}
 	_, err = deviceRemoteForwardingCall[RpcVoid](self, "DeviceLocalRpc.ForwardingWitness", &DeviceRemoteForwardingWitness{NetworkId: networkId, Pin: encoded, Fork: fork})
+	return err
+}
+
+// See deviceForwardingNameZonesChannel.
+func (self *DeviceRemote) forwardingNameZones(networkId connect.Id, zones []string) error {
+	_, err := deviceRemoteForwardingCall[RpcVoid](self, "DeviceLocalRpc.ForwardingNameZones", &DeviceRemoteForwardingWitness{NetworkId: networkId, NameZones: zones})
 	return err
 }
 

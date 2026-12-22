@@ -2487,6 +2487,7 @@ module URnetwork
       attach_function :urnet_sidecar_programs_unshare_all, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_programs_update, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_redactions_decide, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_redactions_display, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_redactions_drop, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_redactions_erase_saved_secret, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_redactions_list, [:uint64, :pointer], :pointer, blocking: true
