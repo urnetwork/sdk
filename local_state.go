@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"slices"
 	"sync"
+	"sync/atomic"
 
 	"github.com/urnetwork/connect"
 )
@@ -68,6 +69,9 @@ type LocalState struct {
 	// credential clears it. Credential renewal changes neither.
 	signInGeneration uint64
 	signedOut        bool
+	// The two as one number, for a reader that must not wait for the lock, which
+	// is held across file writes (setSignInMarkWithLock).
+	signInMark atomic.Uint64
 	// Tests hold a non-mutating preparation before final API publication.
 	// Installed before constructors start; invoked without either auth lock.
 	testingAfterDeviceAuthPrepare func(*deviceAuthPublicationGate)
