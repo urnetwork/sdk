@@ -3887,6 +3887,8 @@ def bind(lib):
     lib.urnet_sidecar_compute_store_purchase.restype = c_void_p
     lib.urnet_sidecar_compute_subscribe.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_compute_subscribe.restype = c_void_p
+    lib.urnet_sidecar_compute_suggestions.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_compute_suggestions.restype = c_void_p
     lib.urnet_sidecar_compute_terms.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_compute_terms.restype = c_void_p
     lib.urnet_sidecar_compute_tiers.argtypes = [c_uint64, POINTER(c_void_p)]
