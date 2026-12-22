@@ -926,7 +926,7 @@ func TestNoFetchWithNoOpenView(t *testing.T) {
 }
 
 // RevokeRepo's result reads hidden, the open view shows the private marker in the announcement's place at once, and
-// a refusal reads neither Ok nor hidden; the core's backend, which has no RevokeRepo yet, signs nothing.
+// a refusal reads neither Ok nor hidden; the core's backend, on a sidecar that hosts no directory, signs nothing.
 func TestRevokeReadsHidden(t *testing.T) {
 	store := newTestDirectoryStore()
 	repoId := sidecar.NewId()
@@ -982,13 +982,13 @@ func TestRevokeReadsHidden(t *testing.T) {
 		t.Errorf("%d revocations reached the core", len(store.revoked))
 	}
 
-	// the core has no RevokeRepo yet: over its own backend the call is refused, never answered hidden
+	// a sidecar that hosts no directory refuses the call over the core's own backend, never answering hidden
 	world := newTestSidecarWorld(t)
 	local := world.open(t)
 	coreDirectory := newTestSidecarDirectory(t, &sidecarDirectoryCoreBackend{local: local.Core()})
-	unbuilt := testDirectoryAct(t, func(callback SidecarResultCallback) { coreDirectory.RevokeRepo(boundRepoId, callback) })
-	if unbuilt.Ok || unbuilt.Value != "" || unbuilt.Message == "" {
-		t.Errorf("the core's backend answered a revocation: %+v", unbuilt)
+	unhosted := testDirectoryAct(t, func(callback SidecarResultCallback) { coreDirectory.RevokeRepo(boundRepoId, callback) })
+	if unhosted.Ok || unhosted.Value != "" || unhosted.Message == "" {
+		t.Errorf("the core's backend answered a revocation: %+v", unhosted)
 	}
 }
 
