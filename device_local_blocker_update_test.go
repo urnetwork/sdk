@@ -104,6 +104,21 @@ func blockerUpdateTestDevice(t *testing.T, fixture *testingAuthClientShape, bloc
 	return device
 }
 
+// Waits for the live device's updater to apply an update. The device's join
+// gives an applied update back (releaseTrafficState), so what the update does
+// is judged before it.
+func blockerUpdateTestAwaitApplied(t *testing.T, device *DeviceLocal) {
+	t.Helper()
+	timeout := time.After(30 * time.Second)
+	for device.MemoryUsed().BlockerByteCount == 0 {
+		select {
+		case <-time.After(5 * time.Millisecond):
+		case <-timeout:
+			t.Fatal("the fetched update was not applied")
+		}
+	}
+}
+
 type blockerUpdateTestGet struct {
 	requestUrl string
 	byJwt      string
@@ -197,12 +212,13 @@ func TestDeviceLocalBlockerUpdateWiring(t *testing.T) {
 	}
 	connect.AssertEqual(t, "", get.byJwt)
 
-	// the device's join ends the updater after the check it is in, so the
-	// swap and the cache are in place once it returns
-	testingJoinPreferenceDevice(t, device)
+	blockerUpdateTestAwaitApplied(t, device)
 	connect.AssertEqual(t, true, device.blocker.Enabled())
 	connect.AssertEqual(t, true, device.blocker.BlockHost("network-only.example"))
 	connect.AssertEqual(t, true, device.blocker.BlockHost("sub.network-only.example"))
+	// the device's join ends the updater after the check it is in, so the
+	// cache and the next check time are in place once it returns
+	testingJoinPreferenceDevice(t, device)
 	cached, err := os.ReadFile(filepath.Join(fixture.localState.localStorageDir, "blocker_update.bin"))
 	if err != nil {
 		t.Fatal(err)
@@ -262,9 +278,7 @@ func TestDeviceLocalMemoryUsedCountsTheAppliedBlockerUpdate(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("no fetch after the blocker was turned on")
 	}
-	// the join ends the updater after the check it is in, so the update is
-	// applied once it returns
-	testingJoinPreferenceDevice(t, device)
+	blockerUpdateTestAwaitApplied(t, device)
 	connect.AssertEqual(t, true, device.blocker.BlockHost("network-only.example"))
 
 	blockerByteCount, totalByteCount := readUsage()
@@ -274,6 +288,42 @@ func TestDeviceLocalMemoryUsedCountsTheAppliedBlockerUpdate(t *testing.T) {
 	if totalByteCount < blockerByteCount {
 		t.Fatalf("the total %d leaves out the update's %d bytes", totalByteCount, blockerByteCount)
 	}
+}
+
+// A closed device gives back the update its blocker applied: joined, it counts
+// no byte of the file and its blocker, still on, reads the built-in list. The
+// cached file stays for the next device. Root cause: the updater ended with
+// the device and left the blocker the update, so a closed device held and
+// counted the file, up to 2 MiB, for as long as an app referenced it.
+func TestDeviceLocalCloseGivesBackTheAppliedBlockerUpdate(t *testing.T) {
+	privateKey := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{9}, ed25519.SeedSize))
+	version := time.Now().Add(time.Hour).Unix()
+	file := blockerUpdateTestFile(t, privateKey, version, []string{"network-only.example"})
+
+	_, fixture := testingPreferenceSpaceAt(t, t.TempDir())
+	fixture.seedDistinctLogin(t)
+	fixture.api.setHttpGetRaw(func(ctx context.Context, requestUrl string, byJwt string) ([]byte, error) {
+		if !strings.Contains(requestUrl, "/blocker/") {
+			return nil, errors.New("no network in this test")
+		}
+		return bytes.Clone(file), nil
+	})
+	device := blockerUpdateTestDevice(t, fixture, blockerUpdateTestTrusted(privateKey))
+	device.SetBlockerEnabled(true)
+	blockerUpdateTestAwaitApplied(t, device)
+	connect.AssertEqual(t, true, device.blocker.BlockHost("network-only.example"))
+
+	testingJoinPreferenceDevice(t, device)
+	if usage := device.MemoryUsed(); usage.BlockerByteCount != 0 {
+		t.Errorf("CLOSED_DEVICE_COUNTED: the closed device counts %d bytes of the blocker's update, want none", usage.BlockerByteCount)
+	}
+	connect.AssertEqual(t, false, device.blocker.BlockHost("network-only.example"))
+	connect.AssertEqual(t, true, device.GetBlockerEnabled())
+	cached, err := os.ReadFile(filepath.Join(fixture.localState.localStorageDir, "blocker_update.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	connect.AssertEqual(t, true, bytes.Equal(file, cached))
 }
 
 // A hosted device or a space without local state gets no updater, even with a

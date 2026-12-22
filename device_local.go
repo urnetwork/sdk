@@ -7829,13 +7829,14 @@ func (self *DeviceLocal) waitLifecycleWorkers() {
 
 // Gives back what the device holds for the traffic it carried, once the
 // workers that fill and read it have joined: the tunnel nat's flows and their
-// tables, and the traffic windows. Nothing reads any of it after the close
-// (an app's screens read their view controllers' own copies, and the device
-// rpc has ended), and an app can reference a closed device long after it has
-// replaced it.
+// tables, the traffic windows, and the update the blocker applied. Nothing
+// reads any of it after the close (an app's screens read their view
+// controllers' own copies, and the device rpc has ended), and an app can
+// reference a closed device long after it has replaced it.
 func (self *DeviceLocal) releaseTrafficState() {
 	self.tunnelNat.Close()
 	self.releaseTrafficWindows()
+	self.blockerUpdater.ReleaseUpdate()
 }
 
 // WaitForClose gives mobile owners a bounded join after Close. A timeout is a
