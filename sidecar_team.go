@@ -135,7 +135,8 @@ const (
 	sidecarTeamCodeSessionChanged = "session_changed"
 	// The person's role does not permit the route (RolePermissionRefused, or the route's own 403); still signed in.
 	sidecarTeamCodeRole = "role"
-	// The network is not on the team tier, a 402 QuotaRefusal that an upgrade lifts.
+	// A limit that a purchase lifts, a 402 QuotaRefusal: the team tier the network is not on, or a seat (§20.9). The
+	// message is the limit's sentence (sidecar.LimitSentence).
 	sidecarTeamCodeUpgrade = "upgrade"
 	// The server confirmed the credential is no longer good, a 401: sign in again.
 	sidecarTeamCodeSignedOut = "signed_out"
@@ -402,8 +403,10 @@ type sidecarTeamRefusal struct {
 	Ok      bool   `json:"ok"`
 	Code    string `json:"code,omitempty"`
 	Message string `json:"message,omitempty"`
-	// An upgrade's QuotaRefusal names the limit it lifts.
+	// A QuotaRefusal's limit and its number, for an app that words it in the person's language; Message names both in
+	// English.
 	LimitKey string `json:"limit_key,omitempty"`
+	Limit    int64  `json:"limit,omitempty"`
 	// The wait a 429 asks for, in milliseconds.
 	RetryAfterMs int64 `json:"retry_after_ms,omitempty"`
 }
@@ -832,19 +835,15 @@ func (self *SidecarTeam) refusalOf(err error) *sidecarTeamRefusal {
 	case http.StatusUnauthorized:
 		refusal.Code = sidecarTeamCodeSignedOut
 	case http.StatusPaymentRequired, http.StatusTooManyRequests:
-		quota := &struct {
-			LimitKey     string `json:"limit_key"`
-			RetryAfterMs int64  `json:"retry_after_ms"`
-			Upgrade      bool   `json:"upgrade"`
-		}{}
+		quota := &sidecar.QuotaRefusal{}
 		refusal.Code = sidecarTeamCodeRateLimited
 		if json.Unmarshal(status.Body, quota) == nil {
-			refusal.LimitKey = quota.LimitKey
-			refusal.RetryAfterMs = max(quota.RetryAfterMs, 0)
+			refusal.LimitKey, refusal.Limit = quota.LimitKey, quota.Limit
+			refusal.RetryAfterMs = int64(quota.RetryAfterMs)
 			if quota.Upgrade || status.StatusCode == http.StatusPaymentRequired {
 				refusal.Code = sidecarTeamCodeUpgrade
 			}
-			refusal.Message = ""
+			refusal.Message = sidecar.LimitSentence(quota)
 		} else if status.StatusCode == http.StatusPaymentRequired {
 			refusal.Code = sidecarTeamCodeUpgrade
 		}
