@@ -311,7 +311,7 @@ func testFullCoreEvent(t *testing.T, kind sidecar.SidecarEventKind, generation i
 				field.Set(reflect.ValueOf(&sidecar.SidecarStorageState{
 					Mode: "network", Holder: "store", HolderId: &holder, HolderThis: true,
 					HolderEnclave: true, HolderProvider: "provider", HolderEnd: at.Add(time.Minute),
-					HolderCloud: "gcp", HolderAccount: "project", GraceKind: "chosen", GracePaymentFailed: true,
+					HolderCloud: "gcp", HolderAccount: "project", GraceKind: "chosen",
 					GraceEnd: at.Add(time.Hour), GraceWarning: at, Clearable: true,
 					Backup: true, BackupRecovery: true, StoreBytes: 100, CapBytes: 101,
 					DiskBytes: 102, FreeBytes: 103, Full: true, CacheBytes: 104,
