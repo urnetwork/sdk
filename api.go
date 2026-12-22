@@ -105,6 +105,9 @@ type Api struct {
 	// it in memory only); guarded by mutex
 	accountSignInNoticePending bool
 	accountSignInNoticeStore   *LocalState
+	// the LocalState that keeps the other-plan notice the user closed
+	// (local_state_other_plan.go); guarded by mutex
+	closedOtherPlanNoticeStore *LocalState
 	// the operations whose POSTs carry an idempotency key: one per call of a
 	// keyed route, which the app makes for each action it starts; inside the
 	// call, a request whose outcome is unknown is retried with the call's key
@@ -2310,6 +2313,34 @@ type SubscriptionBalanceResult struct {
 	// (SubscriptionState.PaymentFailed). nil when no payment is failing, and
 	// from an older server.
 	PaymentPastDue *PaymentPastDue `json:"payment_past_due,omitempty"`
+
+	// ----- a crypto payment beside another plan -----
+	// CryptoOtherPlan is the other plan of a network whose crypto payment was
+	// credited while that plan renewed: we turned its renewal off, or the user
+	// has to. Apps show the other-plan notice from it
+	// (SubscriptionState.OtherPlan). nil when there is nothing to say, and from
+	// an older server.
+	CryptoOtherPlan *CryptoOtherPlan `json:"crypto_other_plan,omitempty"`
+}
+
+// The plan beside a credited crypto payment
+// (SubscriptionBalanceResult.CryptoOtherPlan).
+type CryptoOtherPlan struct {
+	// the store that bills it: stripe | apple | google | gamma
+	Store string `json:"store"`
+	// it is a free trial
+	Trial bool `json:"trial,omitempty"`
+	// true: we turned its renewal off because of the crypto payment. false: it
+	// still renews, and only the user can stop it.
+	RenewalOff bool `json:"renewal_off"`
+	// when the crypto payment was credited, RFC 3339
+	CreditTime string `json:"credit_time"`
+	// when its paid time or trial ends, RFC 3339; while it renews, also its
+	// next charge
+	EndTime string `json:"end_time,omitempty"`
+	// where the user cancels it: the store's subscription page, and ur.io's
+	// Manage subscription for stripe
+	ManageUrl string `json:"manage_url,omitempty"`
 }
 
 // A payment that did not go through, which the store is retrying

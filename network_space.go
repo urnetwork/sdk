@@ -1071,6 +1071,9 @@ func newNetworkSpaceWithConnectSettingsAndApiAlt(
 		// a seedphrase sign-up whose answer was lost resumes after a restart
 		// (api_sign_up_resume.go)
 		api.setSignUpStore(asyncLocalState.localState)
+		// the other-plan notice the user closed stays closed after a restart
+		// (local_state_other_plan.go)
+		api.setClosedOtherPlanNoticeStore(asyncLocalState.localState)
 	}
 	// the account's always use extenders setting is in force on the space's
 	// strategy from its start, for the app's own api calls as much as for a
