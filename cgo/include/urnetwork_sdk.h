@@ -4112,12 +4112,14 @@ bool urnet_sidecar_register_presence_key(uint64_t self, const char* network_id, 
 char* urnet_sidecar_registered_presence_key_ids(uint64_t self, const char* network_id, const char* member_id, int64_t generation, char** out_error);
 uint64_t urnet_sidecar_remote_harnesses(uint64_t self);
 bool urnet_sidecar_remove_network_disclosure(uint64_t self, const char* id, char** out_error);
+void urnet_sidecar_review_sign_out(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_run_window(uint64_t self, const char* kind, int64_t budget_millis, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_set_disclosure_locale(uint64_t self, const char* locale);
 void urnet_sidecar_set_foreground(uint64_t self, bool on);
 void urnet_sidecar_set_forwarding_device(uint64_t self, uint64_t device);
 void urnet_sidecar_set_push_token(uint64_t self, const char* platform, const char* token, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_sign_edge_login(uint64_t self, const char* origin, const char* nonce_base64, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+void urnet_sidecar_sign_out_device(uint64_t self, const char* review, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_start_over_as_new_device(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 uint64_t urnet_sidecar_storage(uint64_t self);
 uint64_t urnet_sidecar_support(uint64_t self);

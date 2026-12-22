@@ -2431,6 +2431,7 @@ EXPORTS
 	urnet_sidecar_remote_harnesses_list_for_member
 	urnet_sidecar_remote_harnesses_manage
 	urnet_sidecar_remove_network_disclosure
+	urnet_sidecar_review_sign_out
 	urnet_sidecar_run_window
 	urnet_sidecar_search_acknowledge_indexer
 	urnet_sidecar_search_drop_cache
@@ -2449,6 +2450,7 @@ EXPORTS
 	urnet_sidecar_set_forwarding_device
 	urnet_sidecar_set_push_token
 	urnet_sidecar_sign_edge_login
+	urnet_sidecar_sign_out_device
 	urnet_sidecar_socket_listener_accept
 	urnet_sidecar_socket_listener_close
 	urnet_sidecar_socket_listener_get_addr

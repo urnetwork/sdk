@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -153,6 +154,9 @@ type testTeamCore struct {
 	revocation   *sidecarTeamRevocation
 	signErr      error
 	calls        []string
+	// the config's auth key names, nil for a core that files none, and what filing one answers
+	keyNames   map[sidecar.Id]string
+	keyNameErr error
 	// the server whose requests a signature counts, so a test sees the denial came first
 	server             *teamTestServer
 	requestsBeforeSign int
@@ -191,6 +195,31 @@ func (self *testTeamCore) signMemberRevoke(ctx context.Context, memberId sidecar
 		return nil, self.signErr
 	}
 	return self.revocation, nil
+}
+
+func (self *testTeamCore) authKeyNames() map[sidecar.Id]string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return maps.Clone(self.keyNames)
+}
+
+func (self *testTeamCore) namesAuthKeys() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.keyNames != nil
+}
+
+func (self *testTeamCore) nameAuthKey(ctx context.Context, authKeyId sidecar.Id, name string) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.calls = append(self.calls, "name "+authKeyId.String()+" "+name)
+	if self.keyNameErr != nil {
+		return self.keyNameErr
+	}
+	if self.keyNames[authKeyId] = name; name == "" {
+		delete(self.keyNames, authKeyId)
+	}
+	return nil
 }
 
 func (self *testTeamCore) taken() []string {
@@ -440,6 +469,7 @@ func TestSidecarTeamStateOfAPersonalNetworkReadsNoTeamParts(t *testing.T) {
 	connect.AssertEqual(t, state.Team, false)
 	connect.AssertEqual(t, state.MemberId == nil, true)
 	connect.AssertEqual(t, state.Tier, "pro")
+	connect.AssertEqual(t, state.InviteNotice, "Create a team to add people")
 	connect.AssertEqual(t, state.Role, "")
 	connect.AssertEqual(t, len(state.Members), 0)
 	connect.AssertEqual(t, len(state.Devices), 1)
@@ -874,6 +904,80 @@ func TestSidecarTeamActionRefusals(t *testing.T) {
 	}
 	if requests := server.take(); len(requests) != 0 {
 		t.Fatalf("refused requests were sent: %v", teamTestRoutes(requests))
+	}
+}
+
+// QD-1763: a key's name is filed in the network's encrypted config under the id the server answered, and never sent;
+// the state names the key from the config, a revoke removes the name, and a name that cannot be filed is refused before
+// the key is made, whose secret is shown once.
+func TestSidecarTeamAuthKeyNameStaysInTheConfig(t *testing.T) {
+	const keyName = "CI runners"
+	keyId := teamTestSidecarId(t, teamTestAuthKeyId)
+	listed := `{"auth_keys":[{"auth_key_id":"` + teamTestAuthKeyId + `","tags":[],"create_time":"2026-12-01T12:00:00Z","expire_time":"2026-12-30T12:00:00Z","uses":0,"max_uses":1}]}`
+	create := func(name string) string {
+		return `{"name":"` + name + `","duration_seconds":3600,"max_uses":1}`
+	}
+	server := newTeamTestServer()
+	teamTestServeTeam(server)
+	server.set("GET /network/auth-keys", 0, listed)
+	server.set("POST /network/auth-keys", 0, `{"auth_key_id":"`+teamTestAuthKeyId+`","auth_key":"ur-authkey-testbearer"}`)
+	server.set("POST /network/auth-key-revoke", 0, `{"bundle_still_admits":false}`)
+	core := &testTeamCore{keyNames: map[sidecar.Id]string{}}
+	team, _, _ := newTestTeamWithApi(t, server, core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+
+	answer := teamTestAnswerOf(t)(team.CreateAuthKey(create(" " + keyName + " ")))
+	connect.AssertEqual(t, answer["ok"], true)
+	connect.AssertEqual(t, answer["auth_key"], "ur-authkey-testbearer")
+	connect.AssertEqual(t, answer["name_unsaved"], nil)
+	connect.AssertEqual(t, core.authKeyNames()[keyId], keyName)
+	sent := 0
+	for _, request := range server.take() {
+		if request.method+" "+request.path == "POST /network/auth-keys" {
+			sent++
+			connect.AssertEqual(t, request.body, `{"duration_seconds":3600,"max_uses":1}`)
+		}
+	}
+	connect.AssertEqual(t, sent, 1)
+	state := teamTestRead(t, team)
+	connect.AssertEqual(t, len(state.AuthKeys), 1)
+	connect.AssertEqual(t, state.AuthKeys[0].Name, keyName)
+	connect.AssertEqual(t, state.InviteNotice, "")
+
+	connect.AssertEqual(t, teamTestAnswerOf(t)(team.RevokeAuthKey(`{"auth_key_id":"` + teamTestAuthKeyId + `"}`))["ok"], true)
+	connect.AssertEqual(t, len(core.authKeyNames()), 0)
+	connect.AssertEqual(t, teamTestRead(t, team).AuthKeys[0].Name, "")
+
+	// the key stands where filing its name failed, and the answer says so beside the secret
+	core.stateLock.Lock()
+	core.keyNameErr = errors.New("the config did not take it")
+	core.stateLock.Unlock()
+	answer = teamTestAnswerOf(t)(team.CreateAuthKey(create(keyName)))
+	connect.AssertEqual(t, answer["ok"], true)
+	connect.AssertEqual(t, answer["auth_key"], "ur-authkey-testbearer")
+	connect.AssertEqual(t, answer["name_unsaved"], "the config did not take it")
+
+	// refused with nothing sent: a name no config takes, and any name over a backend that files none
+	server.take()
+	unnamed, _, _ := newTestTeamWithApi(t, server, &testTeamCore{}, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	server.take()
+	for _, refused := range []struct {
+		team *SidecarTeam
+		name string
+		code string
+	}{
+		{team: team, name: strings.Repeat("n", 65), code: sidecarTeamCodeRequest},
+		{team: team, name: `two\nlines`, code: sidecarTeamCodeRequest},
+		{team: unnamed, name: keyName, code: sidecarTeamCodeNotBuilt},
+	} {
+		answer := teamTestAnswerOf(t)(refused.team.CreateAuthKey(create(refused.name)))
+		if answer["ok"] != false || answer["code"] != refused.code || answer["auth_key"] != nil {
+			t.Errorf("naming a key %q answered %v, not %s", refused.name, answer, refused.code)
+		}
+	}
+	for _, request := range server.take() {
+		if request.method == "POST" {
+			t.Errorf("a refused name sent %s %s", request.method, request.path)
+		}
 	}
 }
 

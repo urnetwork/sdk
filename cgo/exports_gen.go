@@ -32485,6 +32485,20 @@ func urnet_sidecar_remove_network_disclosure(self C.uint64_t, id *C.char, outErr
 	return C.bool(true)
 }
 
+//export urnet_sidecar_review_sign_out
+func urnet_sidecar_review_sign_out(self C.uint64_t, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_review_sign_out")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_review_sign_out")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.ReviewSignOut(callback_)
+}
+
 //export urnet_sidecar_run_window
 func urnet_sidecar_run_window(self C.uint64_t, kind *C.char, budgetMillis C.int64_t, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_sidecar_run_window")
@@ -32563,6 +32577,20 @@ func urnet_sidecar_sign_edge_login(self C.uint64_t, origin *C.char, nonceBase64 
 		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.SignEdgeLogin(goString(origin), goString(nonceBase64), callback_)
+}
+
+//export urnet_sidecar_sign_out_device
+func urnet_sidecar_sign_out_device(self C.uint64_t, review *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_sign_out_device")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_sign_out_device")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.SignOutDevice(goString(review), callback_)
 }
 
 //export urnet_sidecar_start_over_as_new_device

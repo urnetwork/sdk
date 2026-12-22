@@ -208,6 +208,9 @@ type SidecarTeam struct {
 	session *sidecarTeamSession
 }
 
+// QD-1766's sentence for a personal network.
+const sidecarTeamInviteNotice = "Create a team to add people"
+
 // One AddListener's listener.
 type sidecarTeamListen struct {
 	listener SidecarTeamListener
@@ -238,6 +241,9 @@ type sidecarTeamState struct {
 	Sso bool `json:"sso,omitempty"`
 	// The network's plan: free (Community), pro or team; empty until read.
 	Tier string `json:"tier,omitempty"`
+	// What the people pickers of a new group (B15) and Add people (B17) say beside the owner alone in a personal
+	// network, where only a Team invites (QD-1766); empty in a team and until the plan is read.
+	InviteNotice string `json:"invite_notice,omitempty"`
 	// The person's role in the team (owner, admin, network_admin, it_admin, billing_admin, auditor or member); empty
 	// outside a team and until read.
 	Role string `json:"role,omitempty"`
@@ -303,9 +309,11 @@ type sidecarTeamDevice struct {
 
 // One unexpired auth key, without its secret.
 type sidecarTeamAuthKey struct {
-	AuthKeyId     *Id  `json:"auth_key_id"`
-	CreatorUserId *Id  `json:"creator_user_id,omitempty"`
-	Mine          bool `json:"mine,omitempty"`
+	AuthKeyId *Id `json:"auth_key_id"`
+	// What the network's encrypted config calls it, which the server does not know (QD-1763).
+	Name          string `json:"name,omitempty"`
+	CreatorUserId *Id    `json:"creator_user_id,omitempty"`
+	Mine          bool   `json:"mine,omitempty"`
 	// Opaque tag ids, 32 lowercase hex characters each.
 	Tags         []string `json:"tags"`
 	CreateMillis int64    `json:"create_millis,omitempty"`
@@ -906,6 +914,9 @@ func (self *SidecarTeam) read(ctx context.Context, api *Api) *sidecarTeamState {
 	if state.Tier == "team" {
 		state.Team = true
 	}
+	if !state.Team && state.Tier != "" {
+		state.InviteNotice = sidecarTeamInviteNotice
+	}
 
 	var partsLock sync.Mutex
 	part := func(name string, read func() *sidecarTeamRefusal) func() {
@@ -1165,12 +1176,14 @@ func (self *SidecarTeam) readAuthKeys(ctx context.Context, api *Api, credential 
 		return []*sidecarTeamAuthKey{}, refusal
 	}
 	authKeys := []*sidecarTeamAuthKey{}
+	names := self.core.authKeyNames()
 	for _, key := range result.AuthKeys {
 		if key == nil || key.AuthKeyId == nil {
 			continue
 		}
 		authKeys = append(authKeys, &sidecarTeamAuthKey{
 			AuthKeyId:     key.AuthKeyId,
+			Name:          names[sidecar.Id(key.AuthKeyId.id)],
 			CreatorUserId: key.Creator,
 			Mine:          key.Creator != nil && credential.userId != nil && key.Creator.Cmp(credential.userId) == 0,
 			Tags:          append([]string{}, key.Tags...),
