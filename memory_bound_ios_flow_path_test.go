@@ -521,10 +521,10 @@ func memoryBoundIosFlowPathUnskip() bool {
 // (connect MultiClientSettings.FlowMemoryBudget, FlowGenerationByteCount
 // 3,712 B, which covers the largest flow an exit has taken: these wait for one
 // and hold less) while its flow table holds it. The table's cap is a plain
-// count, the tunnel nat's (1,169 at 32 MiB). With it this passes 10 of 10 runs:
+// count, the tunnel nat's (1,169 at 32 MiB). With it this passes 20 of 20 runs:
 // the ledgers count 416,000 bytes for the 100 flows, 371,200 of them their
-// generations, and the flows retain 196-198 KB less; 1,248,000 bytes for the
-// 300, which retain 579-724 KB less.
+// generations, and the flows retain 165-237 KB less; 1,248,000 bytes for the
+// 300 (1,259,712 in one run), which retain 557-724 KB less, 120 KB in that run.
 //
 // On the base (connect 26a4aac4, sdk 70ef2052) this fails 10 of 10 runs, and
 // nothing is charged: the 100 flows retain 405-444 KB and the 300
@@ -811,12 +811,12 @@ func memoryBoundIosFlowPathWaitForWindow(t *testing.T, device *DeviceLocal, list
 // never refused (connect, owner 2026-12-19: count all, limit the big), so the
 // window takes both rounds' packets as they come, past the share's total:
 // the rounds' counts are logged, and only a first round that takes nothing
-// fails. With it this passes 10 of 10 runs, the window filled to 5 or 6
-// exits: the hold's 400 flows retain 590-626 KB less than the ledgers count;
-// the first round takes its 100 packets, counts 1,135,200-1,142,472 bytes and
-// retains 220-322 KB less; the second takes all 300, counts
-// 3,309,744-3,319,264 bytes and retains 1,047-1,214 KB less; the flows' ledger
-// then counts 5,962,784-6,144,752 bytes of its 524,288, and the device's flow
+// fails. With it this passes 20 of 20 runs, the window filled to 5 or 6
+// exits: the hold's 400 flows retain 478-627 KB less than the ledgers count;
+// the first round takes its 100 packets, counts 1,135,200-1,339,856 bytes and
+// retains 130-382 KB less; the second takes all 300, counts
+// 2,954,400-3,514,480 bytes and retains 726-1,488 KB less; the flows' ledger
+// then counts 5,962,784-6,144,800 bytes of its 524,288, and the device's flow
 // opener neither admits nor drops a new flow. An exit's count covers one that
 // has not acknowledged the packet, and these acknowledge it, so they hold less.
 // (The strict charging refused the races the share could not fund: the first
