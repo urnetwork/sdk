@@ -78,9 +78,9 @@
 //
 // What the screens still lack (sdk-mail-wiring's report): unread counts and every message list (sdk-mail-read);
 // people's names and invitations (the server's member routes, sdk-team-surface); and DESIGN-UI.md's newer Burner rules:
-// per-site cards with their notes and category notes and Rotate's password history (sdk-ui-mail-cards), the dated line with the old address that B13 puts in a category's notes among them, which no
-// core record holds yet (address_history carries the address and its date meanwhile): State's categories and sites
-// keep room for them. Passkeys are sidecar_mail_passkeys.go's. Nothing here logs an address, a password, a code or a
+// per-site cards with their notes and category notes and Rotate's password history (sdk-ui-mail-cards), the dated
+// line with the old address that B13 puts in a category's notes among them, which no core record holds yet
+// (address_history carries the address and its date meanwhile): State's categories and sites keep room for them. Passkeys are sidecar_mail_passkeys.go's. Nothing here logs an address, a password, a code or a
 // secret (I-7, I-13). Safe for concurrent use.
 
 package sdk
