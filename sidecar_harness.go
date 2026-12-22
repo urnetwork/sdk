@@ -907,6 +907,7 @@ func (self *SidecarHarness) deliver(generation *sidecarHarnessListening, event *
 			spawned, _ = self.harness.Agent(id)
 		}
 	}
+	self.followRemoteChild(generation, event)
 	delta := event.Type == sidecar.HarnessEventMessageUpdate
 	queues := func() []*sidecarHarnessListenerQueue {
 		self.stateLock.Lock()
@@ -929,6 +930,57 @@ func (self *SidecarHarness) deliver(generation *sidecarHarnessListening, event *
 	for _, queue := range queues {
 		queue.offer(string(encoded), delta)
 	}
+}
+
+// Follows a child that an agent of the daemon's launched, as an in-process view attaches to one. The daemon feeds each
+// agent's events on their own, so its parent's feed tells only that the child started and that it closed.
+func (self *SidecarHarness) followRemoteChild(generation *sidecarHarnessListening, event *sidecar.HarnessEvent) {
+	if self.harness != nil || event.Enclave != "" ||
+		event.Type != sidecar.HarnessEventAgentSpawned && event.Type != sidecar.HarnessEventAgentExited {
+		return
+	}
+	child, where := &sidecarControlHarnessAgentReply{launched: true}, ""
+	event.Decode("child", &child.Agent)
+	event.Decode("name", &child.Name)
+	event.Decode("model", &child.Model)
+	event.Decode("run", &child.Run)
+	event.Decode("where", &where)
+	if _, err := sidecar.ParseId(child.Agent); err != nil || where != sidecar.HarnessLaunchWhereLocal {
+		return
+	}
+	started := func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		known := self.remoteAgents[child.Agent]
+		if event.Type == sidecar.HarnessEventAgentExited {
+			if known != nil {
+				known.exited = true
+			}
+			return false
+		}
+		if known != nil || self.listening != generation {
+			return false
+		}
+		self.remoteAgents[child.Agent] = child
+		return true
+	}()
+	if started {
+		self.pollRemote(child.Agent)
+	}
+}
+
+// Forgets a launched child whose feed ended: closed says the feed itself did, else the daemon no longer knows the
+// child, which counts once its parent's feed told that it closed. An agent the view opened stays until Close.
+func (self *SidecarHarness) forgetRemoteChild(agentId string, closed bool) bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	child := self.remoteAgents[agentId]
+	if child == nil || !child.launched || !closed && !child.exited {
+		return false
+	}
+	delete(self.remoteAgents, agentId)
+	delete(self.remoteAgentStops, agentId)
+	return true
 }
 
 // The remote backend.
@@ -1114,6 +1166,10 @@ func (self *SidecarHarness) pollRemote(agentId string) {
 				return
 			}
 			if err != nil {
+				var refusal *sidecarControlError
+				if errors.As(err, &refusal) && self.forgetRemoteChild(agentId, false) {
+					return
+				}
 				failures += 1
 				continue
 			}
@@ -1133,6 +1189,7 @@ func (self *SidecarHarness) pollRemote(agentId string) {
 			}
 			after = reply.Next
 			if reply.Closed {
+				self.forgetRemoteChild(agentId, true)
 				return
 			}
 		}
@@ -1169,6 +1226,11 @@ type sidecarControlHarnessAgentReply struct {
 	Strength        sidecar.HarnessStrength       `json:"harness,omitempty"`
 	Created         bool                          `json:"created"`
 	Running         bool                          `json:"running"`
+
+	// a child that an agent of the view's launched, followed until it closes
+	launched bool
+	// its parent's feed told that it closed
+	exited bool
 }
 
 // What harness.prompt takes.
