@@ -45,7 +45,11 @@ func TestSidecarHarnessControlWireMatchesTheDaemon(t *testing.T) {
 		}
 	}
 	agent := &sidecar.HarnessAgentParams{}
-	strict("harness.agent", &sidecarControlHarnessAgentParams{Network: "n", Agent: "a", Name: "helper", Model: "m"}, agent)
+	strict("harness.agent", &sidecarControlHarnessAgentParams{Network: "n", Agent: "a", Name: "helper", Model: "m",
+		Instructions: "Fix the test.", RunBudgetUsd: "0.25"}, agent)
+	if agent.Instructions != "Fix the test." || agent.RunBudgetUsd != "0.25" {
+		t.Errorf("the daemon reads %+v", agent)
+	}
 	prompt := &sidecar.HarnessPromptParams{}
 	strict("harness.prompt", &sidecarControlHarnessPromptParams{Network: "n", Agent: "a", Text: "hi", Mode: sidecarHarnessModeSteer}, prompt)
 	events := &sidecar.HarnessEventsParams{}
