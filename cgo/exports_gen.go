@@ -38832,6 +38832,21 @@ func urnet_sidecar_redactions_decide(self C.uint64_t, decisionsJson *C.char, out
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_redactions_display
+func urnet_sidecar_redactions_display(self C.uint64_t, text *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_redactions_display")
+	self_, ok := resolveHandle[*sdk.SidecarRedactions](uint64(self), "urnet_sidecar_redactions_display")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Display(goString(text))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_redactions_drop
 func urnet_sidecar_redactions_drop(self C.uint64_t, askId *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_redactions_drop")

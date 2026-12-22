@@ -2488,6 +2488,7 @@ public interface Raw extends Library {
   byte urnet_sidecar_programs_unshare_all(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_programs_update(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_redactions_decide(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_redactions_display(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_redactions_drop(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_redactions_erase_saved_secret(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_redactions_list(long a0, PointerByReference a1);

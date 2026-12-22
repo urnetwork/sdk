@@ -4579,6 +4579,8 @@ def bind(lib):
     lib.urnet_sidecar_programs_update.restype = c_void_p
     lib.urnet_sidecar_redactions_decide.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_redactions_decide.restype = c_void_p
+    lib.urnet_sidecar_redactions_display.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_redactions_display.restype = c_void_p
     lib.urnet_sidecar_redactions_drop.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_redactions_drop.restype = c_void_p
     lib.urnet_sidecar_redactions_erase_saved_secret.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]

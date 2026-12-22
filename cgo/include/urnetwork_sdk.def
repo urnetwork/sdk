@@ -2423,6 +2423,7 @@ EXPORTS
 	urnet_sidecar_recover_with_code
 	urnet_sidecar_redactions
 	urnet_sidecar_redactions_decide
+	urnet_sidecar_redactions_display
 	urnet_sidecar_redactions_drop
 	urnet_sidecar_redactions_erase_saved_secret
 	urnet_sidecar_redactions_list
