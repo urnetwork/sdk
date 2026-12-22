@@ -2055,9 +2055,12 @@ EXPORTS
 	urnet_sidecar_connections_answer
 	urnet_sidecar_connections_connect
 	urnet_sidecar_connections_disconnect
+	urnet_sidecar_connections_dismiss_replace
 	urnet_sidecar_connections_list
+	urnet_sidecar_connections_replace
 	urnet_sidecar_connections_services
 	urnet_sidecar_connections_services_with_disclosures
+	urnet_sidecar_connections_to_replace
 	urnet_sidecar_connections_use_here
 	urnet_sidecar_directory_announce_repo
 	urnet_sidecar_directory_get
@@ -2169,6 +2172,7 @@ EXPORTS
 	urnet_sidecar_harness_prune
 	urnet_sidecar_harness_prune_plan
 	urnet_sidecar_harness_register_remote_key
+	urnet_sidecar_harness_remote_models
 	urnet_sidecar_harness_respond_question
 	urnet_sidecar_harness_respond_ui
 	urnet_sidecar_harness_review_first_pass
@@ -2470,12 +2474,14 @@ EXPORTS
 	urnet_sidecar_storage_export
 	urnet_sidecar_storage_get_mail_store_receiver
 	urnet_sidecar_storage_import
+	urnet_sidecar_storage_keeps_offline
 	urnet_sidecar_storage_migrations
 	urnet_sidecar_storage_pairings
 	urnet_sidecar_storage_refresh
 	urnet_sidecar_storage_set_backup
 	urnet_sidecar_storage_set_cache_cap
 	urnet_sidecar_storage_set_cap
+	urnet_sidecar_storage_set_keep_offline
 	urnet_sidecar_storage_set_mail_store_receiver
 	urnet_sidecar_storage_set_store_indexer
 	urnet_sidecar_storage_state
@@ -2539,6 +2545,7 @@ EXPORTS
 	urnet_sidecar_team_scim_changes
 	urnet_sidecar_team_set_api
 	urnet_sidecar_team_set_scim_token
+	urnet_sidecar_team_set_sso_required
 	urnet_sidecar_team_state
 	urnet_sidecar_team_switch_network
 	urnet_sidecar_team_verify_domain
