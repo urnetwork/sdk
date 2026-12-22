@@ -11,6 +11,11 @@ type sidecarManagedHarnesses struct{}
 // Retain the ordinary HTTP text path.
 func (self *SidecarHarness) sendManaged(id, mode, text string) (bool, error) { return false, nil }
 
+// No other device's run is open on this leg.
+func (self *SidecarHarness) managedAct(id, operation string, params, reading any) (bool, error) {
+	return false, nil
+}
+
 // Retain the ordinary HTTP UI path.
 func (self *SidecarHarness) respondManaged(response *sidecar.HarnessUiResponse) (bool, error) {
 	return false, nil
@@ -51,6 +56,11 @@ func (self *SidecarHarness) Unmanage(harness string) { trace(func() {}) }
 
 // No managed id can be registered on this leg.
 func (self *SidecarHarness) managedId(agent string) bool { return false }
+
+// Without a management link every question is this device's own.
+func (self *SidecarHarness) managedQuestions(agentId, runId sidecar.Id, response *sidecar.HarnessQuestionResponse) ([]*sidecar.HarnessQuestionRequest, bool, error) {
+	return nil, false, nil
+}
 
 // The HTTP client has no enrolled device key or control channel.
 func (self *SidecarHarness) PreviewRemoteKey() (string, error) {

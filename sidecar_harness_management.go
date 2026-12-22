@@ -434,6 +434,39 @@ func (self *SidecarHarness) sendManaged(id, mode, text string) (bool, error) {
 	return true, err
 }
 
+// Sends a person's own act on a managed run to the device that holds it and
+// decodes the reading. known is false for an agent of this device.
+func (self *SidecarHarness) managedAct(id, operation string, params, reading any) (known bool, err error) {
+	self.stateLock.Lock()
+	state := self.managed
+	self.stateLock.Unlock()
+	if state == nil {
+		return false, nil
+	}
+	state.lock.Lock()
+	view, known := state.agents[id]
+	state.lock.Unlock()
+	if !known {
+		return false, nil
+	}
+	// a session the person only joined belongs to someone else's run
+	if view == nil || view.life.Err() != nil || view.joined || view.pack {
+		return true, errSidecarHarnessAgent
+	}
+	raw, err := json.Marshal(params)
+	if err != nil {
+		return true, errSidecarHarnessRequest
+	}
+	reply, err := self.managedCall(view.life, view, operation, &sidecar.HarnessRemotePersonAct{Agent: id, Params: raw})
+	if err != nil || reading == nil {
+		return true, err
+	}
+	if json.Unmarshal(reply.Reading, reading) != nil {
+		return true, errSidecarHarnessAgent
+	}
+	return true, nil
+}
+
 // Only the originating view may answer this request. A local answer
 // never follows an unavailable link or a previous response.
 func (self *SidecarHarness) respondManaged(response *sidecar.HarnessUiResponse) (bool, error) {
@@ -457,6 +490,35 @@ func (self *SidecarHarness) respondManaged(response *sidecar.HarnessUiResponse) 
 	}
 	_, err := self.managedCall(view.life, view, "respond_ui", response)
 	return true, err
+}
+
+// What a managed agent still asks on its run, through the view that shows it, once the person's response, if any, is
+// sent. False for an agent of this device's own.
+func (self *SidecarHarness) managedQuestions(agentId, runId sidecar.Id, response *sidecar.HarnessQuestionResponse) ([]*sidecar.HarnessQuestionRequest, bool, error) {
+	self.stateLock.Lock()
+	state := self.managed
+	self.stateLock.Unlock()
+	if state == nil {
+		return nil, false, nil
+	}
+	state.lock.Lock()
+	view, known := state.agents[agentId.String()]
+	state.lock.Unlock()
+	if !known {
+		return nil, false, nil
+	}
+	if view == nil || view.life.Err() != nil || view.joined {
+		return nil, true, errSidecarHarnessAgent
+	}
+	operation := "questions"
+	if response != nil {
+		operation = "answer_question"
+	}
+	reply, err := self.managedCall(view.life, view, operation, &sidecar.HarnessRemoteQuestion{Agent: agentId, Run: runId, Response: response})
+	if err != nil {
+		return nil, true, err
+	}
+	return reply.Questions, true, nil
 }
 
 // Open one event reader for this view. A subsequent selection replaces

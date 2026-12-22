@@ -4203,6 +4203,7 @@ char* urnet_sidecar_compute_redeem(uint64_t self, const char* code, char** out_e
 bool urnet_sidecar_compute_request(uint64_t self, const char* action, char** out_error);
 char* urnet_sidecar_compute_reserve(uint64_t self, const char* enclave, bool on, char** out_error);
 char* urnet_sidecar_compute_spend(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_compute_statement(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_compute_storage_estimate(uint64_t self, int64_t added_bytes, char** out_error);
 char* urnet_sidecar_compute_store_purchase(uint64_t self, uint64_t api, const char* market, const char* purchase_json, char** out_error);
 char* urnet_sidecar_compute_subscribe(uint64_t self, const char* tier, char** out_error);
