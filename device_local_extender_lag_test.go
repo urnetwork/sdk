@@ -698,6 +698,66 @@ func TestDeviceLocalProviderExtenderMeasurementsToggleWithinTheHold(t *testing.T
 	}
 }
 
+// Holds the first line a device logs of turning measurements off, which it
+// writes with the setting stored and not yet applied to the role.
+type testProvideMeasurementOffLogger struct {
+	connect.Logger
+	stored     chan struct{}
+	release    chan struct{}
+	storedOnce sync.Once
+}
+
+func (self *testProvideMeasurementOffLogger) Infof(format string, args ...any) {
+	if fmt.Sprintf(format, args...) == "[device]measurements enabled = false\n" {
+		self.storedOnce.Do(func() {
+			close(self.stored)
+			<-self.release
+		})
+	}
+}
+
+// Of two changes of the setting made at once, the one stored last is the one
+// the role is left with, whichever is applied last: here off is stored, on is
+// stored and applied, and only then is off applied.
+func TestDeviceLocalProviderExtenderMeasurementsFollowTheSettingStoredLast(t *testing.T) {
+	testShortenExtenderLagLifecycle(t)
+	logger := &testProvideMeasurementOffLogger{
+		Logger:  connect.NewNoopLogger(),
+		stored:  make(chan struct{}),
+		release: make(chan struct{}),
+	}
+	fixture, _ := newTestProvideMeasurementFixtureWithHold(t, nil, func(settings *DeviceLocalSettings) {
+		settings.DisableLogging = false
+		settings.ClientSettings.Log = logger
+	}, time.Hour)
+	role := fixture.extender()
+
+	applied := make(chan struct{})
+	go func() {
+		defer close(applied)
+		fixture.device.SetMeasurementsEnabled(false)
+	}()
+	select {
+	case <-logger.stored:
+	case <-time.After(60 * time.Second):
+		close(logger.release)
+		t.Fatal("the setting was not stored")
+	}
+	fixture.device.SetMeasurementsEnabled(true)
+	close(logger.release)
+	select {
+	case <-applied:
+	case <-time.After(60 * time.Second):
+		t.Fatal("the setting was not applied")
+	}
+	if !fixture.device.GetMeasurementsEnabled() {
+		t.Fatal("the setting stored last did not stand")
+	}
+	if !role.measurementCert.Enabled() {
+		t.Fatal("the role is left with measurements off, and the setting is on")
+	}
+}
+
 // A role that starts with the setting off tells the operator once the setting
 // has stayed off for the hold since it was set, so restarting the role can't
 // cut the hold short (lag.dev/PLAN.md C4): one set a moment ago isn't told at
