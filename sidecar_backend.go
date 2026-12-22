@@ -144,6 +144,8 @@ type sidecarControlForwardingWitnessReply struct {
 	Fork      bool   `json:"fork"`
 	// Why a setup is due, empty when none is.
 	SetupDue string `json:"setup_due,omitempty"`
+	// The zones the component's names answer under (§12.9), empty before the network's label is known.
+	NameZones []string `json:"name_zones,omitempty"`
 }
 
 // events's params (QD-821).

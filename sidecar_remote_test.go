@@ -1304,7 +1304,7 @@ func TestRemoteForwardingRelay(t *testing.T) {
 			return &sidecar.DaemonForwardingSetupReply{HandOff: encoded}, nil, true
 		case sidecar.DaemonMethodForwardingWitness:
 			encoded, _ := proto.Marshal(pin)
-			return &sidecar.DaemonForwardingWitnessReply{Pin: encoded, Witnessed: true, SetupDue: "foreign_revocation"}, nil, true
+			return &sidecar.DaemonForwardingWitnessReply{Pin: encoded, Witnessed: true, SetupDue: "foreign_revocation", NameZones: []string{"a7q2m9x4k1.zone.example"}}, nil, true
 		}
 		return nil, nil, false
 	}
@@ -1315,7 +1315,8 @@ func TestRemoteForwardingRelay(t *testing.T) {
 		t.Fatalf("the hand-off: %v (%v)", got, err)
 	}
 	witness, err := remote.relayForwardingWitness(context.Background())
-	if err != nil || !witness.Witnessed || witness.Fork || witness.SetupDue != "foreign_revocation" || !proto.Equal(witness.Pin, pin) {
+	if err != nil || !witness.Witnessed || witness.Fork || witness.SetupDue != "foreign_revocation" || !proto.Equal(witness.Pin, pin) ||
+		!slices.Equal(witness.NameZones, []string{"a7q2m9x4k1.zone.example"}) {
 		t.Fatalf("the witness: %+v (%v)", witness, err)
 	}
 	if _, err := remote.relayForwardingSetup(context.Background(), keys, true); err != nil {
