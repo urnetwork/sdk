@@ -113,6 +113,8 @@ type Sidecar struct {
 	// held across one build of the waiting components, so a second waits for the first to finish: an
 	// EnrollWithDevice that returns finds them built, whichever started them. Taken before stateLock, never inside it.
 	deferredBuildLock sync.Mutex
+	// under deferredBuildLock: the last build found the store not open yet (addDeferredComponentsAtStore)
+	deferredAtStore bool
 	// Serializes the app's reports to the local core and to its search and Harness surfaces.
 	foregroundLock     sync.Mutex
 	foregroundReported bool
@@ -264,6 +266,8 @@ func newSidecarLocal(
 	if err := applySidecarServiceUrls(networkSpace, coreSettings); err != nil {
 		return nil, err
 	}
+	// on Community this app's device holds its own island, served by these while the app is open (D-REPO-10)
+	coreSettings.Connect.StorageEngines = newSidecarStorageEngines(coreSettings.Storage.MemoryByteCount)
 	if options.adjustCoreSettings != nil {
 		options.adjustCoreSettings(coreSettings)
 	}
@@ -403,8 +407,9 @@ func newSidecarLocal(
 	// the key store's wrap of U, as ur daemon opens it at start. A store that is locked, failed or lost creates
 	// nothing and leaves the core Locked or Unenrolled(keystore_lost); the app calls Unlock("") once it can answer
 	local.Unlock(nil)
-	self.localWork.Add(1)
+	self.localWork.Add(2)
 	go self.addDeferredComponentsOnceIdentified(local, options.deferredComponentsBuilt)
+	go self.addDeferredComponentsAtStore(local)
 	ready = true
 	return self, nil
 }
@@ -424,6 +429,35 @@ func (self *Sidecar) addDeferredComponentsOnceIdentified(local *sidecar.Sidecar,
 	}()
 	if didBuild && built != nil {
 		built()
+	}
+}
+
+// Builds the components whose store was not open when they were first built, at each event until the Sidecar ends: on
+// Community the core opens this device's island a moment after it adopts the identity, at an enrollment and at each
+// start, and a component built in between has no store to reach.
+func (self *Sidecar) addDeferredComponentsAtStore(local *sidecar.Sidecar) {
+	defer self.localWork.Done()
+	opened := make(chan struct{}, 1)
+	remove := local.AddEventCallback(func(event sidecar.SidecarEvent) {
+		select {
+		case opened <- struct{}{}:
+		default:
+		}
+	})
+	defer remove()
+	for {
+		// taken after a build under way ends, so a store that opened during it is seen
+		self.deferredBuildLock.Lock()
+		waits := self.deferredAtStore
+		self.deferredBuildLock.Unlock()
+		if waits {
+			self.addDeferredComponents(local)
+		}
+		select {
+		case <-opened:
+		case <-self.ctx.Done():
+			return
+		}
 	}
 }
 
@@ -463,9 +497,11 @@ func (self *Sidecar) addDeferredComponents(local *sidecar.Sidecar) []string {
 	defer self.deferredBuildLock.Unlock()
 	// Every local member host follows its verified configuration, including one whose
 	// exported components use only sockets, mail or forwarding.
-	if replica, err := local.OpenMemberReplica(self.ctx); err == nil {
+	replica, err := local.OpenMemberReplica(self.ctx)
+	if err == nil {
 		replica.SetPresenceCheck(sidecarPresenceCheckOf(self.presenceSigner))
 	}
+	atStore := errors.Is(err, sidecar.ErrStorageStoreUnreachable)
 	names := func() []string {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
@@ -477,10 +513,12 @@ func (self *Sidecar) addDeferredComponents(local *sidecar.Sidecar) []string {
 	for _, name := range names {
 		if err := self.addComponent(local, name); err != nil {
 			waiting = append(waiting, name)
+			atStore = atStore || errors.Is(err, sidecar.ErrStorageStoreUnreachable)
 		} else if self.componentsNotify != nil {
 			self.componentsNotify.offer()
 		}
 	}
+	self.deferredAtStore = atStore
 	if 0 < len(waiting) {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
