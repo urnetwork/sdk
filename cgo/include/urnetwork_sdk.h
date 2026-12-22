@@ -9984,6 +9984,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   PendingCount: number
  *   CanSubmit: boolean
  *   Agent: string
+ *   AgentName: string
  *   Task: string
  *   Tool: string
  *   Call: string
