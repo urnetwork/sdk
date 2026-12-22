@@ -115,8 +115,6 @@ var (
 	errSidecarDirectoryUnavailable = errors.New("the directory is unavailable: the sidecar closed or the call was cancelled")
 	// The network has no team directory now: it is personal, or its directory does not stand yet.
 	errSidecarDirectoryNone = errors.New("this network has no team directory")
-	// The core has no RevokeRepo yet (RECORD-M6-20): nothing was signed, and the announcement stands.
-	errSidecarDirectoryRevokeUnbuilt = errors.New("revoking a repo's announcement is not built in the core yet (RECORD-M6-20): nothing was signed")
 	// §5.8 has no control method for the call (RECORD-M6-23): nothing was sent.
 	errSidecarDirectoryRemoteMethod = errors.New("the daemon's control mode has no method for this directory call yet: nothing was sent")
 )
@@ -534,12 +532,14 @@ func (self *sidecarDirectoryCoreBackend) announceRepo(ctx context.Context, args 
 	return write.Warnings, nil
 }
 
-// See sidecarDirectoryBackend. The core has no RevokeRepo yet, so this signs nothing and says so.
+// See sidecarDirectoryBackend. The app's own confirmation is the person's (§5.8), and an app has no harness above it.
 func (self *sidecarDirectoryCoreBackend) revokeRepo(ctx context.Context, repoId sidecar.Id) error {
-	if _, err := self.client(); err != nil {
+	client, err := self.client()
+	if err != nil {
 		return err
 	}
-	return errSidecarDirectoryRevokeUnbuilt
+	_, err = client.RevokeRepo(ctx, &sidecar.DirectoryRevokeArgs{RepoId: repoId, Confirmed: true})
+	return err
 }
 
 // §5.8's ur directory methods a remote-mode Sidecar calls, as CORE-M6-02 named them; sidecar_directory_test.go holds
