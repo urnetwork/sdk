@@ -61,6 +61,13 @@ package sdk
 // or the api's, and the error that ends a wait ends the upload or the post,
 // with nothing held.
 //
+// An upload that no longer waits goes on once its device closes: the zip to
+// its end, and the post, which runs on the api, for as long as the network
+// takes. What it holds then is no longer the device's: as the device closes it
+// becomes a count among the API work of the device's strategy (connect
+// ClientStrategy.CountApiMemory), which the closed device's ledger gives up
+// and the next device's takes over (uploadLogsPart).
+//
 // A process with no device, or a device with no ledger (no memory target, a
 // desktop), zips and posts at once, counted nowhere: the platforms differ only
 // by their budgets.
@@ -95,6 +102,9 @@ type uploadLogsMemory struct {
 	ctx      context.Context
 	ledger   *connect.TransferMemoryBudget
 	backstop *connect.MemoryBackstop
+	// the strategy that counts what the upload holds once ctx ends, with the
+	// ledger's owner; nil leaves it in the ledger
+	strategy *connect.ClientStrategy
 	// what the post holds for its connection's handshake
 	// (ClientStrategySettings.ApiTlsHandshakeMemoryByteCount) and for its
 	// stream (ApiRequestMemoryByteCount)
@@ -119,7 +129,9 @@ func newUploadLogsMemory(ctx context.Context, ledger *connect.TransferMemoryBudg
 // The device's connect ledger and backstop, for an upload that runs on the
 // device; the waits end when the device closes.
 func (self *DeviceLocal) uploadLogsMemory() *uploadLogsMemory {
-	return newUploadLogsMemory(self.ctx, self.transferMemory.dialBudget(), self.transferMemory.memoryBackstop())
+	memory := newUploadLogsMemory(self.ctx, self.transferMemory.dialBudget(), self.transferMemory.memoryBackstop())
+	memory.strategy = self.clientStrategy
+	return memory
 }
 
 // Waits for the zip's memory, as large work, and returns its release, which
@@ -129,7 +141,43 @@ func (self *uploadLogsMemory) reserve() (release func(), err error) {
 	if self == nil || self.ledger == nil {
 		return func() {}, nil
 	}
-	return connect.ReserveLargeWorkMemory(self.ctx, self.ledger, self.backstop, uploadLogsZipMemoryByteCount)
+	zip, err := self.reservePart(self.ctx, uploadLogsZipMemoryByteCount)
+	if err != nil {
+		return func() {}, err
+	}
+	return zip.release, nil
+}
+
+// Waits within ctx for a part of byteCount, as large work, in the ledger; or
+// the error that ended the wait, with nothing held.
+func (self *uploadLogsMemory) reservePart(ctx context.Context, byteCount ByteCount) (*uploadLogsPart, error) {
+	release, err := connect.ReserveLargeWorkMemory(ctx, self.ledger, self.backstop, byteCount)
+	if err != nil {
+		return nil, err
+	}
+	return self.newPart(byteCount, release), nil
+}
+
+// A part of byteCount counted in the ledger, as small work.
+func (self *uploadLogsMemory) countPart(byteCount ByteCount) *uploadLogsPart {
+	return self.newPart(byteCount, self.countInLedger(byteCount))
+}
+
+func (self *uploadLogsMemory) countInLedger(byteCount ByteCount) (uncount func()) {
+	self.ledger.Count(byteCount)
+	return func() {
+		self.ledger.Uncount(byteCount)
+	}
+}
+
+func (self *uploadLogsMemory) newPart(byteCount ByteCount, giveBack func()) *uploadLogsPart {
+	part := &uploadLogsPart{
+		memory:    self,
+		byteCount: byteCount,
+		giveBack:  giveBack,
+	}
+	part.stopLeave = context.AfterFunc(self.ctx, part.leave)
+	return part
 }
 
 // httpPostStreamRaw, holding the post's memory while each call runs (see the
@@ -160,69 +208,91 @@ func (self *uploadLogsMemory) reservePost(ctx context.Context) (postCtx context.
 	defer cancel()
 	stop := context.AfterFunc(self.ctx, cancel)
 	defer stop()
-	releaseHandshake, err := connect.ReserveLargeWorkMemory(waitCtx, self.ledger, self.backstop, self.postHandshakeByteCount)
+	handshake, err := self.reservePart(waitCtx, self.postHandshakeByteCount)
 	if err != nil {
 		return ctx, func() {}, err
 	}
-	self.ledger.Count(self.postStreamByteCount)
-	post := &uploadLogsPostMemory{
-		memory:           self,
-		releaseHandshake: releaseHandshake,
-	}
-	return httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: post.gotConn}), post.release, nil
+	stream := self.countPart(self.postStreamByteCount)
+	// A later connection of the post, one net/http dials again when its first
+	// was refused before it carried the stream, is covered by the count.
+	postCtx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		GotConn: func(httptrace.GotConnInfo) {
+			handshake.count()
+		},
+	})
+	return postCtx, func() {
+		handshake.release()
+		stream.release()
+	}, nil
 }
 
-// What one post holds in its upload's ledger (reservePost). Safe for
-// concurrent use.
-type uploadLogsPostMemory struct {
-	memory *uploadLogsMemory
-	// gives back the handshake's reservation; may be called more than once
-	releaseHandshake func()
+// What one part of an upload holds, its zip, its post's handshake or its
+// post's stream: in the ledger, reserved or counted, and among the strategy's
+// API work once the ledger's owner closes with the part still running. Safe
+// for concurrent use.
+type uploadLogsPart struct {
+	memory    *uploadLogsMemory
+	byteCount ByteCount
+	// ends the watch of the owner's close
+	stopLeave func() bool
 
 	stateLock sync.Mutex
-	// the handshake's reservation became a count
-	connected bool
-	released  bool
+	// gives back what the part holds, where it holds it now; called once
+	giveBack func()
+	// the part left the ledger with the ledger's owner
+	left     bool
+	released bool
 }
 
-// The post's connection is up: its handshake's reservation becomes a count of
-// the same size, counted before the reservation goes so the ledger never
-// shows less. A later connection of the post, one net/http dials again when
-// its first was refused before it carried the stream, is covered by the count.
-func (self *uploadLogsPostMemory) gotConn(httptrace.GotConnInfo) {
-	converted := func() bool {
+// The part's reservation becomes a count of the ledger. Nothing once the part
+// left the ledger or was released.
+func (self *uploadLogsPart) count() {
+	self.move(false, self.memory.countInLedger)
+}
+
+// The ledger's owner closed: the part goes on, counted among the strategy's
+// API work.
+func (self *uploadLogsPart) leave() {
+	if self.memory.strategy != nil {
+		self.move(true, self.memory.strategy.CountApiMemory)
+	}
+}
+
+// Holds the part as take does, taken before what it held goes back, so the
+// memory is always held somewhere.
+func (self *uploadLogsPart) move(leave bool, take func(byteCount ByteCount) (giveBack func())) {
+	giveBack := func() func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		if self.connected || self.released {
-			return false
+		if self.left || self.released {
+			return nil
 		}
-		self.connected = true
-		// the ledger calls back nothing
-		self.memory.ledger.Count(self.memory.postHandshakeByteCount)
-		return true
+		self.left = leave
+		previous := self.giveBack
+		// the ledgers call back nothing
+		self.giveBack = take(self.byteCount)
+		return previous
 	}()
-	if converted {
-		self.releaseHandshake()
+	if giveBack != nil {
+		giveBack()
 	}
 }
 
-// The post returned: what it holds goes back. Safe to call more than once.
-func (self *uploadLogsPostMemory) release() {
-	connected, released := func() (bool, bool) {
+// The part ended: what it holds goes back. Safe to call more than once.
+func (self *uploadLogsPart) release() {
+	self.stopLeave()
+	giveBack := func() func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		released := self.released
+		if self.released {
+			return nil
+		}
 		self.released = true
-		return self.connected, released
+		return self.giveBack
 	}()
-	if released {
-		return
+	if giveBack != nil {
+		giveBack()
 	}
-	self.releaseHandshake()
-	if connected {
-		self.memory.ledger.Uncount(self.memory.postHandshakeByteCount)
-	}
-	self.memory.ledger.Uncount(self.memory.postStreamByteCount)
 }
 
 // A zip writer to w whose deflate entries share one deflate writer, made at

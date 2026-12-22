@@ -2546,8 +2546,9 @@ func newDeviceLocalWithOverridesForPlatform(
 			if flows != nil {
 				charged += flows.HeldByteCount()
 			}
-			// what the process's pools hold free, as MemoryUsed counts it
-			return charged + connect.GetPoolRetainedStats().TotalByteCount()
+			// what the process's pools hold free, and the API requests no
+			// device's ledger has, as MemoryUsed counts them
+			return charged + connect.GetPoolRetainedStats().TotalByteCount() + connect.UnownedApiMemoryByteCount()
 		}
 		// and its samples read the backstop too, so a crossing of its line
 		// empties the pools though no new work asks (memory_backstop.go)
@@ -3582,6 +3583,11 @@ type DeviceLocalMemoryUsage struct {
 	SendItemPoolRetainedByteCount    int64
 	DecodedPackPoolRetainedByteCount int64
 	QuicFreeListRetainedByteCount    int64
+	// What API requests in flight hold that outlived the device whose connect
+	// ledger they were in, until the next device's takes them over (connect
+	// UnownedApiMemoryByteCount). The process's, as the pools are. Part of
+	// TotalByteCount.
+	UnownedApiByteCount int64
 
 	ClientSendByteCount    int64
 	ClientReceiveByteCount int64
@@ -3700,6 +3706,7 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 	usage.SendItemPoolRetainedByteCount = int64(pools.SendItemPoolByteCount)
 	usage.DecodedPackPoolRetainedByteCount = int64(pools.DecodedPackPoolByteCount)
 	usage.QuicFreeListRetainedByteCount = int64(pools.QuicFreeListByteCount)
+	usage.UnownedApiByteCount = int64(connect.UnownedApiMemoryByteCount())
 	if self.peerKeyPinStore != nil {
 		pins := self.peerKeyPinStore.Stats()
 		usage.PeerKeyPinCount = pins.PeerCount
@@ -3753,7 +3760,7 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 	}
 	usage.TotalByteCount = usage.DnsByteCount + usage.BlockerByteCount +
 		usage.RpcQueueUsedByteCount + usage.TrafficWindowByteCount + usage.MemorySamplerByteCount +
-		usage.poolRetainedByteCount() +
+		usage.poolRetainedByteCount() + usage.UnownedApiByteCount +
 		usage.ClientSendByteCount + usage.ClientReceiveByteCount +
 		usage.ProviderSendByteCount + usage.ProviderReceiveByteCount +
 		usage.PlatformTransportUsedByteCount
@@ -3768,7 +3775,7 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 		}
 		usage.TotalByteCount = usage.DnsByteCount + usage.BlockerByteCount +
 			usage.RpcQueueUsedByteCount + usage.TrafficWindowByteCount + usage.MemorySamplerByteCount +
-			usage.poolRetainedByteCount() +
+			usage.poolRetainedByteCount() + usage.UnownedApiByteCount +
 			usage.TransferRootUsedByteCount + usage.TransferRootCountedByteCount +
 			usage.DialLedgerUsedByteCount + usage.DialLedgerCountedByteCount +
 			flowLedgerUsedByteCount + usage.FlowLedgerCountedByteCount +
@@ -7887,12 +7894,18 @@ func (self *DeviceLocal) close() {
 	if self.networkRetry != nil {
 		self.networkRetry.close()
 	}
-	// the strategy's API answers no longer read into this device's ledger
-	if dial := self.transferMemory.dialBudget(); dial != nil && self.clientStrategy != nil {
-		self.clientStrategy.ReleaseResponseBodyBudget(dial)
-	}
+	// before the ledger, so what waited for its turn over this device's line
+	// goes on with neither
 	if backstop := self.transferMemory.memoryBackstop(); backstop != nil && self.clientStrategy != nil {
 		self.clientStrategy.ReleaseMemoryBackstop(backstop)
+	}
+	// The strategy's API work is no longer this device's: its answers no longer
+	// read into the device's ledger, and what its requests in flight hold
+	// leaves it now, for the next device's (connect
+	// net_http_api_ledger_handover.go). Those that are this device's end with
+	// its context; the space's own, and those the platform needs, go on.
+	if dial := self.transferMemory.dialBudget(); dial != nil && self.clientStrategy != nil {
+		self.clientStrategy.ReleaseResponseBodyBudget(dial)
 	}
 	// the space's policy no longer follows this device
 	if !self.settings.HostedIncompatible {

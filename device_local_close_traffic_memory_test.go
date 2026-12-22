@@ -18,9 +18,9 @@ import (
 // A device of each platform's policy carries flows of its own tun and of a tun
 // its host mapped, as an app's stack and a host's gVisor tun send them, fills
 // its traffic windows, and closes. Once it has joined it counts nothing but
-// the process's pools, which every device of the process counts, and the
-// memory sampler's samples, which it keeps for the drain its owner makes after
-// the join: the tunnel nat gives back the flows of the tun that never unmaps
+// the process's pools and the API requests no device's ledger has, which every
+// device of the process counts, and the memory sampler's samples, which it
+// keeps for the drain its owner makes after the join: the tunnel nat gives back the flows of the tun that never unmaps
 // and the tables of both, and the traffic windows go. Work that arrives after
 // the join, an epoch the multi client was handing over and a packet already
 // past the route, counts nothing either.
@@ -106,8 +106,8 @@ func TestDeviceLocalCloseGivesBackWhatItsTrafficHeld(t *testing.T) {
 				"connect ledger":         usage.DialLedgerUsedByteCount + usage.DialLedgerCountedByteCount,
 				"flows' ledger":          usage.FlowLedgerCountedByteCount,
 				"carriers":               usage.PlatformTransportUsedByteCount,
-				"total less the pools and the sampler": usage.TotalByteCount -
-					usage.poolRetainedByteCount() - usage.MemorySamplerByteCount,
+				"total less the process's and the sampler": usage.TotalByteCount -
+					usage.poolRetainedByteCount() - usage.UnownedApiByteCount - usage.MemorySamplerByteCount,
 			} {
 				if byteCount != 0 {
 					t.Errorf("CLOSED_DEVICE_COUNTED: %s: %s: %s counts %d bytes, want none", c.name, what, name, byteCount)

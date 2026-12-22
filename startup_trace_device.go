@@ -36,7 +36,7 @@ func (self *DeviceLocal) startupTraceDeviceSample(sample *startupTraceDeviceSamp
 	rpcQueueByteCount, _, _ := self.rpcQueueMemory.stats()
 	// what is neither of the named ledgers below
 	otherByteCount := blockerByteCount + rpcQueueByteCount + self.trafficWindowByteCount.Load() +
-		self.memorySampler.byteCount() + int64(connect.GetPoolRetainedStats().TotalByteCount())
+		self.memorySampler.byteCount() + int64(connect.GetPoolRetainedStats().TotalByteCount()+connect.UnownedApiMemoryByteCount())
 	if self.transferMemory != nil {
 		// each ledger's admitted and counted memory, as MemoryUsed sums a
 		// device with a transfer root

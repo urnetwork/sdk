@@ -333,7 +333,9 @@ type memoryReportLedger struct {
 	SendItemPoolRetainedByteCount    int64 `json:"send_item_pool_free_bytes"`
 	DecodedPackPoolRetainedByteCount int64 `json:"decoded_pack_pool_free_bytes"`
 	QuicFreeListRetainedByteCount    int64 `json:"quic_free_list_bytes"`
-	PoolTrimCount                    int64 `json:"pool_trims"`
+	// what API requests in flight hold between two devices' ledgers
+	UnownedApiByteCount int64 `json:"unowned_api_bytes"`
+	PoolTrimCount       int64 `json:"pool_trims"`
 	// and how often the process's brakes emptied them, at the Go soft limit
 	// and at the headroom cap's floor (memory_brake_pool_trim.go)
 	SoftLimitPoolTrimCount     int64 `json:"soft_limit_pool_trims"`
@@ -502,6 +504,7 @@ func (self *DeviceLocal) memoryReportView() memoryReportDeviceView {
 		SendItemPoolRetainedByteCount:    usage.SendItemPoolRetainedByteCount,
 		DecodedPackPoolRetainedByteCount: usage.DecodedPackPoolRetainedByteCount,
 		QuicFreeListRetainedByteCount:    usage.QuicFreeListRetainedByteCount,
+		UnownedApiByteCount:              usage.UnownedApiByteCount,
 		PoolTrimCount:                    self.transferMemory.memoryBackstop().Stats().PoolTrimCount,
 		SoftLimitPoolTrimCount:           memoryBrakeSoftLimitPoolTrim.trimCount.Load(),
 		HeadroomFloorPoolTrimCount:       memoryBrakeHeadroomFloorPoolTrim.trimCount.Load(),
