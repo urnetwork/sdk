@@ -71,6 +71,8 @@ type sidecarTeamRevokePlan struct {
 	AgentIds []*Id `json:"agent_ids"`
 	// The repos that need a new generation before their next write.
 	ReposRotating []*Id `json:"repos_rotating"`
+	// What becomes of the member's connected services, for the admin to read first (sidecar.MemberRemovalNotice).
+	Notice string `json:"notice"`
 }
 
 // What signing a MemberRevoke did.
@@ -108,6 +110,7 @@ func sidecarTeamRevokePlanOf(plan *sidecar.MemberRevokePlan) *sidecarTeamRevokeP
 		DeviceIds:     sidecarTeamIdsOf(plan.DeviceIds),
 		AgentIds:      sidecarTeamIdsOf(plan.AgentIds),
 		ReposRotating: sidecarTeamIdsOf(plan.ReposRotating),
+		Notice:        sidecar.MemberRemovalNotice,
 	}
 }
 
@@ -304,6 +307,7 @@ func (self *sidecarTeamRemoteCore) planMemberRevoke(ctx context.Context, memberI
 		DeviceIds:     slices.DeleteFunc(slices.Clone(reply.DeviceIds), func(id *Id) bool { return id == nil }),
 		AgentIds:      slices.DeleteFunc(slices.Clone(reply.AgentIds), func(id *Id) bool { return id == nil }),
 		ReposRotating: slices.DeleteFunc(slices.Clone(reply.ReposRotating), func(id *Id) bool { return id == nil }),
+		Notice:        sidecar.MemberRemovalNotice,
 	}
 	if plan.MemberId == nil {
 		plan.MemberId = newId([16]byte(memberId))
