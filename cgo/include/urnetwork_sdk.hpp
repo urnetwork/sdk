@@ -6958,6 +6958,7 @@ struct SidecarPrivacyPreview {
 	bool Sample{};
 	std::optional<SidecarPrivacyRowList> Places;
 	std::optional<SidecarPrivacyCaveatList> Caveats;
+	bool NeverLeft{};
 	int64_t Version{};
 };
 
@@ -31356,6 +31357,7 @@ inline void to_json(nlohmann::json& j, const SidecarPrivacyPreview& v) {
 	if (v.Caveats) {
 		j["Caveats"] = *v.Caveats;
 	}
+	j["NeverLeft"] = v.NeverLeft;
 	j["Version"] = v.Version;
 }
 inline void from_json(const nlohmann::json& j, SidecarPrivacyPreview& v) {
@@ -31394,6 +31396,9 @@ inline void from_json(const nlohmann::json& j, SidecarPrivacyPreview& v) {
 		SidecarPrivacyCaveatList tmp{};
 		it->get_to(tmp);
 		v.Caveats = std::move(tmp);
+	}
+	if (auto it = j.find("NeverLeft"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NeverLeft);
 	}
 	if (auto it = j.find("Version"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Version);
