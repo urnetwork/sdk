@@ -43,7 +43,7 @@ func TestDeviceLocalFlowLedgerIsASliceOfItsOwnOutOfTheRoot(t *testing.T) {
 		t.Fatal("the root's owners and the flows did not each fill their own")
 	}
 	usage := device.MemoryUsed()
-	if usage.TotalByteCount != usage.DnsByteCount+usage.BlockerByteCount+usage.MemorySamplerByteCount+usage.poolRetainedByteCount()+
+	if usage.TotalByteCount != usage.DnsByteCount+usage.BlockerByteCount+usage.MemorySamplerByteCount+usage.poolRetainedByteCount()+usage.ExtenderDirectoryByteCount+
 		usage.TransferRootUsedByteCount+usage.TransferRootCountedByteCount+
 		usage.DialLedgerUsedByteCount+usage.DialLedgerCountedByteCount+
 		int64(flows.TotalByteCount())+usage.FlowLedgerCountedByteCount+usage.PlatformTransportUsedByteCount {
@@ -171,7 +171,7 @@ func TestDeviceLocalMemoryUsedWithoutAFlowsLedger(t *testing.T) {
 	}()
 	if want := usage.DnsByteCount + usage.BlockerByteCount +
 		usage.RpcQueueUsedByteCount + usage.TrafficWindowByteCount + usage.MemorySamplerByteCount +
-		usage.poolRetainedByteCount() +
+		usage.poolRetainedByteCount() + usage.ExtenderDirectoryByteCount +
 		usage.TransferRootUsedByteCount + usage.TransferRootCountedByteCount +
 		usage.DialLedgerUsedByteCount + usage.DialLedgerCountedByteCount +
 		usage.PlatformTransportUsedByteCount; usage.TotalByteCount != want {

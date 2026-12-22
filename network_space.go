@@ -1771,6 +1771,26 @@ func (self *NetworkSpace) extenderStackHost(networkHost string) *NetworkSpace {
 	return host
 }
 
+// What the extender directory this space reads holds, counted by the directory
+// itself (connect ExtenderDirectory.HeldByteCount): the space's own, or its
+// extender host's. The directory is the space's, which exists before any
+// device and can be shared by several, so no device's ledger is charged for
+// it; each open device on the space reports it (DeviceLocal.MemoryUsed), as it
+// does the process's pools. Zero without a directory; a closed one counts
+// little but itself. It takes no lock.
+func (self *NetworkSpace) extenderDirectoryByteCount() int64 {
+	if self == nil {
+		return 0
+	}
+	if self.extenderHost != nil {
+		return self.extenderHost.extenderDirectoryByteCount()
+	}
+	if self.extenderDirectory == nil {
+		return 0
+	}
+	return self.extenderDirectory.HeldByteCount()
+}
+
 // Whether this space reads another space's extender stack and runs none of
 // its own (NewNetworkSpaceWithUrlsOnExtenderHost).
 func (self *NetworkSpace) readsExtenderHost() bool {

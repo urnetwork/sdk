@@ -947,9 +947,16 @@ func TestMemoryBoundIosHeldFlowsReleasedWhenTheWindowConnectsStayInTheLedgers(t 
 // ownIpPacketFlow) 0.7 KB, sendPacketGroup's member and parse slices 0.6 KB,
 // the send attempt's closures, SYN retry request and admission 0.5 KB, the
 // tunnel nat 0.3 KB, and the path and flow tables' growth 0.3 KB.
+//
+// With one path a flow, the batch's groups found without a map, the send's
+// callbacks on the stack and the generation, parsed group and Ip4Path packed
+// (connect fix/first-offer-memory-1222) it still fails, 3 of 3: 5,656-5,662
+// and 2,914-2,915 bytes a flow, 3.6 KB and 0.9 KB past the bound. The
+// generation alone is 1,024 of them, and a new destination's affinity group,
+// ip association and block action entries are most of the rest.
 func TestMemoryBoundIosNewFlowFirstOfferAllocatesAtMostOnePacketClass(t *testing.T) {
 	if !memoryBoundIosFlowPathUnskip() {
-		t.Skip("UNBOUNDED on main: a new flow's first offer allocates 6.8 KB (new destination) or 3.9 KB (known destination), " +
+		t.Skip("UNBOUNDED on main: a new flow's first offer allocates 5.7 KB (new destination) or 2.9 KB (known destination), " +
 			"past the 2-KiB packet class the packet pressure gate accounts for it")
 	}
 	if runIsolatedLoadTest(t) {

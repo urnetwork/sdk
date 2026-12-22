@@ -338,6 +338,8 @@ type memoryReportLedger struct {
 	// and at the headroom cap's floor (memory_brake_pool_trim.go)
 	SoftLimitPoolTrimCount     int64 `json:"soft_limit_pool_trims"`
 	HeadroomFloorPoolTrimCount int64 `json:"headroom_floor_pool_trims"`
+	// what the space's extender directory holds
+	ExtenderDirectoryByteCount int64 `json:"extender_directory_bytes"`
 }
 
 // The brake: the session's device's state and thresholds, and this process's
@@ -502,6 +504,7 @@ func (self *DeviceLocal) memoryReportView() memoryReportDeviceView {
 		SendItemPoolRetainedByteCount:    usage.SendItemPoolRetainedByteCount,
 		DecodedPackPoolRetainedByteCount: usage.DecodedPackPoolRetainedByteCount,
 		QuicFreeListRetainedByteCount:    usage.QuicFreeListRetainedByteCount,
+		ExtenderDirectoryByteCount:       usage.ExtenderDirectoryByteCount,
 		PoolTrimCount:                    self.transferMemory.memoryBackstop().Stats().PoolTrimCount,
 		SoftLimitPoolTrimCount:           memoryBrakeSoftLimitPoolTrim.trimCount.Load(),
 		HeadroomFloorPoolTrimCount:       memoryBrakeHeadroomFloorPoolTrim.trimCount.Load(),
