@@ -128,6 +128,39 @@ func TestSidecarHumanInputDialog(t *testing.T) {
 	}
 }
 
+// A value asked afresh because its name is saved for another destination
+// may serve the run, but the dialog neither offers nor takes a Save of it.
+func TestSidecarHumanInputTakenName(t *testing.T) {
+	source := &sidecarInputDialogs{ctx: t.Context(), listeners: connect.NewCallbackList[func()]()}
+	view := (&Sidecar{host: &sdkSidecarHost{human: source}}).OpenHumanInputViewController()
+	defer view.Close()
+	view.Start()
+	source.queue = []*sidecarInputPrompt{{
+		ctx: t.Context(), ready: make(chan struct{}),
+		request: sidecar.HumanInputRequest{
+			RequestId: sidecar.NewId(), Destination: sidecar.HumanDestination{Origin: "https://demo.example:443"},
+			Fields: []sidecar.HumanInputField{{Kind: "token", Label: "taken"}, {Kind: "token", Label: "new"}}, SavedNames: []string{"taken"},
+		},
+	}}
+	shown := view.GetSnapshot()
+	if shown.Fields.Len() != 2 || shown.Fields.Get(0).CanSave || !shown.Fields.Get(0).CanUseForRun || !shown.Fields.Get(1).CanSave {
+		t.Fatalf("the dialog offers %+v and %+v", shown.Fields.Get(0), shown.Fields.Get(1))
+	}
+	submit := func(save bool) error {
+		input := NewSidecarPrivateInputs()
+		if err := errors.Join(input.Add([]byte("synthetic-one"), !save, save), input.Add([]byte("synthetic-two"), false, true)); err != nil {
+			t.Fatal(err)
+		}
+		return view.Submit(shown.Version, input)
+	}
+	if err := submit(true); !errors.Is(err, sidecar.ErrHumanInputField) {
+		t.Fatalf("a save over a taken name: %v", err)
+	}
+	if err := submit(false); err != nil {
+		t.Fatalf("the same dialog, kept for the run: %v", err)
+	}
+}
+
 // Same account alone cannot identify a broker after reconnection.
 func TestSidecarHumanInputOwner(t *testing.T) {
 	identity := sidecar.SidecarIdentity{NetworkId: sidecar.NewId(), SidecarId: sidecar.NewId(), Generation: 1, IdentityPublicKey: []byte("synthetic")}
