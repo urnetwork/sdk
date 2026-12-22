@@ -295,8 +295,11 @@ func (self *sidecarHarnessAgentSpec) remoteParams(network string) (*sidecarContr
 		SingleAttempt: self.SingleAttempt, PlanFirst: self.PlanFirst, Mentor: self.Mentor, MentorLabelAcknowledged: self.MentorLabelAcknowledged,
 		Fallback: self.Fallback, Tools: self.Tools, Instructions: self.Instructions}
 	if self.Budget != nil {
-		if self.Budget.Day != 0 || self.Budget.Month != 0 || self.Budget.Run < 0 {
+		if self.Budget.Run < 0 || self.Budget.Day < 0 || self.Budget.Month < 0 {
 			return nil, errSidecarHarnessRequest
+		}
+		if self.Budget.Day != 0 || self.Budget.Month != 0 {
+			return nil, errSidecarHarnessRemoteUnbuilt
 		}
 		if 0 < self.Budget.Run {
 			// the daemon refuses a part of a cent

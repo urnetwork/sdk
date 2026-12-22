@@ -65,7 +65,7 @@ func TestSidecarHarnessControlWireMatchesTheDaemon(t *testing.T) {
 		t.Errorf("the app's agent opens with %+v", narrowed)
 	}
 	spec.Budget.Day = 1
-	if _, err := spec.remoteParams("n"); !errors.Is(err, errSidecarHarnessRequest) {
+	if _, err := spec.remoteParams("n"); !errors.Is(err, errSidecarHarnessRemoteUnbuilt) {
 		t.Errorf("a day's budget, which the daemon does not take, was dropped: %v", err)
 	}
 	prompt := &sidecar.HarnessPromptParams{}
