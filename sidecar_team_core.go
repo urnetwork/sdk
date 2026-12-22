@@ -65,14 +65,14 @@ type sidecarTeamRevokePlan struct {
 	AdminSet bool `json:"admin_set,omitempty"`
 	// The admins' signatures it needs, this device's the first; more than one goes as a proposal others cosign.
 	Signatures int `json:"signatures"`
+	// What becomes of the member's connected services, for the admin to read first (sidecar.MemberRemovalNotice).
+	Notice string `json:"notice"`
 	// The member's untagged devices it revokes.
 	DeviceIds []*Id `json:"device_ids"`
 	// The tagged agents the member sponsors, which stay with their tags' grants.
 	AgentIds []*Id `json:"agent_ids"`
 	// The repos that need a new generation before their next write.
 	ReposRotating []*Id `json:"repos_rotating"`
-	// What becomes of the member's connected services, for the admin to read first (sidecar.MemberRemovalNotice).
-	Notice string `json:"notice"`
 }
 
 // What signing a MemberRevoke did.
