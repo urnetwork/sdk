@@ -257,6 +257,10 @@ void urnet_invoke_connect_location_change(urnet_connect_location_change_cb cb, v
 	cb(user_data, location_json);
 }
 
+void urnet_invoke_connect_pill_stack(urnet_connect_pill_stack_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
+}
+
 void urnet_invoke_connect_snapshot(urnet_connect_snapshot_cb cb, void* user_data, const char* snapshot_json) {
 	cb(user_data, snapshot_json);
 }

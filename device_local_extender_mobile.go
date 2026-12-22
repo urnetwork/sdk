@@ -63,6 +63,10 @@ func (self *deviceLocalExtender) portMappingEnabled() bool {
 	return false
 }
 
+// No role, so no activation to tell.
+func (self *deviceLocalExtender) tokenChanged() {
+}
+
 // No role, so no key to replace (C2c).
 func (self *deviceLocalExtender) identityPublicKey() []byte {
 	return nil

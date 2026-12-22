@@ -251,6 +251,11 @@ type deviceLocalExtender struct {
 	// it, restored when the role closes, and whether it was replaced (D26)
 	previousMaxActiveRecordCount int
 	maxActiveRecordCountReplaced bool
+	// the probe gate's verifier of peer extenders from the space directory,
+	// and its release when the role closes (GEOMAP §2.4,
+	// ExtenderDirectory.ServeProbePeers); nil before the role serves
+	probePeerVerifier func(publicKey []byte) bool
+	releaseProbePeers func()
 
 	// whether this role has asked for a key of the network's own (C2c), which
 	// it does at most once
@@ -422,6 +427,10 @@ func (self *deviceLocalExtender) startServing(tcpListener net.Listener) {
 	// must refuse the gossip service rather than queue it (A8)
 	nodeRuns := settings.NetworkSpace.setExtenderNodeRole(self.listener, nil) != nil
 	self.setNodeRuns(nodeRuns)
+	// the peers that ping this extender are judged by the space directory,
+	// which keeps the keys of the records it lets go for room while the role
+	// serves (GEOMAP §2.4)
+	self.probePeerVerifier, self.releaseProbePeers = settings.NetworkSpace.extenderDirectory.ServeProbePeers()
 
 	// the measurement certificate the server's lifecycle keeps and the
 	// activation asks for (lag.dev/PLAN.md C4)
@@ -493,6 +502,7 @@ func (self *deviceLocalExtender) startServing(tcpListener net.Listener) {
 	reporterSettings.Log = self.log
 	reporterSettings.ApiUrl = extenderReporterApiUrl(settings)
 	reporterSettings.ByJwt = settings.ByJwt
+	reporterSettings.TokenRefusal = settings.TokenRefusal
 	reporterSettings.ClientStrategy = self.clientStrategy
 	if settings.ConfigurePingReporter != nil {
 		settings.ConfigurePingReporter(reporterSettings)
@@ -756,8 +766,9 @@ func (self *deviceLocalExtender) serverSettings(nodeRuns bool) *extender.Extende
 	}
 	settings.FeedConnHandler = self.feedServer.Serve
 	// a peer that pings this extender is judged against the records the
-	// operator vouched for, the same directory the feed serves (GEOMAP §2.4)
-	settings.ProbePeerVerifier = self.directory().IsActiveKey
+	// operator vouched for, the same directory the feed serves (GEOMAP §2.4):
+	// those it holds, and those its caps let go for room alone
+	settings.ProbePeerVerifier = self.probePeerVerifier
 	// a bind failure is not a user-visible error: it disables that carrier,
 	// is logged once by the server, and appears in the status (G2, F3)
 	settings.ListenErrorHandler = func(carrier string, err error) {
@@ -993,6 +1004,7 @@ func (self *deviceLocalExtender) measurementSettings(settings *extender.Extender
 	lagSettings.Certificate = self.measurementCert
 	lagSettings.ApiUrl = self.settings.ApiUrl
 	lagSettings.ByJwt = self.settings.ByJwt
+	lagSettings.TokenRefusal = self.settings.TokenRefusal
 	lagSettings.ClientStrategy = self.clientStrategy
 	if configureExtenderLagLifecycle != nil {
 		configureExtenderLagLifecycle(lagSettings)
@@ -1518,6 +1530,7 @@ func (self *deviceLocalExtender) startActivator() {
 	settings.ApiUrl = self.settings.ApiUrl
 	settings.HelloUrl = self.settings.HelloUrl
 	settings.ByJwt = self.settings.ByJwt
+	settings.TokenRefusal = self.settings.TokenRefusal
 	settings.ClientStrategy = self.clientStrategy
 	settings.PublicKey = self.publicKey
 	settings.TcpPort = self.settings.TcpPort
@@ -1634,6 +1647,14 @@ func (self *deviceLocalExtender) currentActivator() *connect.ExtenderActivator {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return self.activator
+}
+
+// Says the token the role posts with changed (deviceLocalProvider.SetByJwt), so an
+// activation the operator refused the last one for goes out under this one at once.
+func (self *deviceLocalExtender) tokenChanged() {
+	if activator := self.currentActivator(); activator != nil {
+		activator.TokenChanged()
+	}
 }
 
 // Logs the camouflage's standing when it changed (EXTENDER-UPDATE2 §3.3). Its counts
@@ -1954,6 +1975,9 @@ func (self *deviceLocalExtender) Close() {
 		self.clientStrategy.Close()
 		if self.maxActiveRecordCountReplaced {
 			self.directory().SetMaxActiveRecordCount(self.previousMaxActiveRecordCount)
+		}
+		if self.releaseProbePeers != nil {
+			self.releaseProbePeers()
 		}
 	})
 }

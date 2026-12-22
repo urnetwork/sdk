@@ -85,6 +85,7 @@ func (self *testExtenderClock) advance(d time.Duration) {
 type testProvideExtenderPost struct {
 	ipVersion int
 	args      *connect.ExtenderActivateArgs
+	byJwt     string
 }
 
 // testProvideExtenderOperator serves `/network/extender-activate` and
@@ -102,6 +103,8 @@ type testProvideExtenderOperator struct {
 
 	stateLock     sync.Mutex
 	clientAddress string
+	// a token the operator answers 401, as it does a removed client's; "" for none
+	refusedJwt string
 	// non-empty refuses every activation with this message
 	refusal string
 	// refuses every activation of a public key, by its hex, with its message,
@@ -209,10 +212,16 @@ func (self *testProvideExtenderOperator) familyHandler(ipVersion int) http.Handl
 			refusal = keyRefusal
 		}
 		self.postCounts[ipVersion] += 1
+		byJwt := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		tokenRefused := byJwt != "" && byJwt == self.refusedJwt
 		self.stateLock.Unlock()
 		select {
-		case self.posts <- &testProvideExtenderPost{ipVersion: ipVersion, args: args}:
+		case self.posts <- &testProvideExtenderPost{ipVersion: ipVersion, args: args, byJwt: byJwt}:
 		default:
+		}
+		if tokenRefused {
+			http.Error(w, "Not authorized.", http.StatusUnauthorized)
+			return
 		}
 
 		if refusal != "" {
@@ -343,6 +352,13 @@ func (self *testProvideExtenderOperator) setPublishedIp(ipVersion int, ip string
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.publishedIps[ipVersion] = ip
+}
+
+// Answers 401 to every activation made with `refusedJwt`, "" for none.
+func (self *testProvideExtenderOperator) setRefusedJwt(refusedJwt string) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.refusedJwt = refusedJwt
 }
 
 func (self *testProvideExtenderOperator) setRefusal(refusal string) {
@@ -601,6 +617,10 @@ func (self *testProvideExtenderFixture) configureExtender(settings *deviceLocalE
 	settings.RequestTimeout = 20 * time.Second
 	settings.Now = self.clock.Now
 	settings.IpVersionSupported = func(ipVersion int) bool { return true }
+	settings.ConfigureActivator = func(activatorSettings *connect.ExtenderActivatorSettings) {
+		// the post a revocation owes goes at once, which is what a test here waits on
+		activatorSettings.RevokedPostJitter = -1
+	}
 }
 
 // The loopback form of a carrier bind address, so a test never binds a
@@ -925,6 +945,50 @@ func TestDeviceLocalProviderExtenderReactivatesOnRevocation(t *testing.T) {
 		entry.State != connect.ExtenderStateActive {
 		t.Fatalf("the re-activated address is %+v, expected active", entry)
 	}
+}
+
+// Once the network removes this device's client the operator refuses its token: one post
+// hears so, and every loop of the role stops with it. A new token activates every family
+// at once.
+func TestDeviceLocalProviderExtenderStopsOnARefusedTokenUntilItChanges(t *testing.T) {
+	fixture := newTestProvideExtenderFixture(t, nil)
+	fixture.waitPass()
+	fixture.waitPost()
+	fixture.waitPost()
+	fixture.waitStatus("activated", func(status *ExtenderProvideStatus) bool {
+		return status.ActivatedV4 && status.ActivatedV6
+	})
+	provider := func() *deviceLocalProvider {
+		fixture.device.stateLock.Lock()
+		defer fixture.device.stateLock.Unlock()
+		return fixture.device.provider
+	}()
+
+	fixture.operator.setRefusedJwt("removed-client-token")
+	provider.SetByJwt("removed-client-token")
+	fixture.step(24 * time.Hour)
+	if post := fixture.waitPost(); post.byJwt != "removed-client-token" {
+		t.Fatalf("posted with %q", post.byJwt)
+	}
+	fixture.waitStatus("refused", func(status *ExtenderProvideStatus) bool {
+		return !status.ActivatedV4 && !status.ActivatedV6
+	})
+	if !provider.extenderTokenRefusal.Refused("removed-client-token", fixture.clock.Now()) {
+		t.Fatal("the role kept the operator's word to itself")
+	}
+	if posts := fixture.operator.postCount(4) + fixture.operator.postCount(6); posts != 3 {
+		t.Fatalf("posts = %d, expected the two that activated and the one refused", posts)
+	}
+
+	provider.SetByJwt("signed-in-again-token")
+	for range 2 {
+		if post := fixture.waitPost(); post.byJwt != "signed-in-again-token" {
+			t.Fatalf("posted with %q", post.byJwt)
+		}
+	}
+	fixture.waitStatus("activated again", func(status *ExtenderProvideStatus) bool {
+		return status.ActivatedV4 && status.ActivatedV6
+	})
 }
 
 // A revocation that stands, because the operator refuses the re-activation, is

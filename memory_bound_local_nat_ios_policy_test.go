@@ -548,12 +548,14 @@ func memoryBoundIosNatMultiClientProfileOf(t *testing.T) memoryBoundIosNatMultiC
 //
 // Each new flow is followed by a datagram on an anchor flow. The nat admits
 // packets on one dispatch shard in order, so the anchor's upstream reading
-// that datagram orders the test after the nat's admission of the new flow: a
-// flow it admitted has dialed or will, a flow it refused never does. A
-// ledgered nat charges a flow's claim when it admits it, so the root tells the
-// two apart; a nat without a ledger refuses no flow, its caps evict the least
-// recently active one, never the anchor, which every new flow refreshes. The
-// waits are on those events, with a failsafe.
+// that datagram orders the test after the nat's admission of the new flow,
+// though not after a udp flow's open, which is on a goroutine of its own. A
+// flow the nat holds reads its opening datagram on its upstream; a flow its
+// ledger refused, at admission or as its open grew its claim, is in the nat's
+// ledger refusal count and holds no upstream. A nat without a ledger refuses
+// no flow, its caps evict the least recently active one, never the anchor,
+// which every new flow refreshes. The waits are on those events, with a
+// failsafe.
 //
 // The reference claims are connect's own for a flow of the nat's profile,
 // taken from a nat of that profile given a ledger
@@ -661,47 +663,62 @@ func TestMemoryBoundIosDeviceLocalNatMultiClientLocalRouteStaysInTheDeviceLedger
 	waitEvent(upstreams.dials, net.JoinHostPort(anchorIp.String(), "443"), "the anchor's dial")
 	ledgered := profile.udpClaim/2 <= memory.root.UsedByteCount()-rootBefore
 
-	// An admitted flow holds its upstream once that upstream has read the
-	// flow's opening datagram, for udp, or has been dialed, for tcp, whose syn
-	// carries nothing. A udp flow of a nat with readiness workers (the fallback
-	// nat's profile) dials twice over an in-memory upstream, which the workers
-	// cannot poll: it closes the first at once and reads the second on its own
-	// worker (connect UdpSequence.startSharedSocket), which reads the opening.
-	// Each flow has its own address, so an event for another address is one
-	// of those first sockets, or a udp flow's dial seen in the tcp round.
-	waitOpen := func(events chan string, want string, what string) {
+	// A held flow holds its upstream once that upstream has read the flow's
+	// opening datagram, for udp, or has been dialed, for tcp, whose syn
+	// carries nothing. The nat refuses a tcp flow when it admits it. A udp
+	// flow of a nat with readiness workers (the fallback nat's profile) opens
+	// on a goroutine of its own, and over an in-memory upstream, which the
+	// workers cannot poll, grows its claim there to its own reader's and runs
+	// it on that upstream (connect UdpSequence.openSharedSocket), so the
+	// ledger may refuse it after the anchor's datagram, and after its dial;
+	// the nat closes that upstream before it counts the refusal. Each flow
+	// has its own address, so an event for another address is a udp flow's
+	// dial seen in the tcp round.
+	waitHeldOrRefused := func(events chan string, want string, refusals func() uint64, refusedBefore uint64, what string) bool {
 		t.Helper()
+		poll := time.NewTicker(time.Millisecond)
+		defer poll.Stop()
+		failsafe := time.After(eventTimeout)
 		for {
+			if refusedBefore < refusals() {
+				return false
+			}
 			select {
 			case got := <-events:
 				if got == want {
-					return
+					return true
 				}
-			case <-time.After(eventTimeout):
-				t.Fatalf("%s: nothing after %v", what, eventTimeout)
+			case <-poll.C:
+			case <-failsafe:
+				t.Fatalf("%s: neither open nor refused after %v", what, eventTimeout)
 			}
 		}
 	}
-	drive := func(name string, flowCount int, packet memoryBoundIosNatPacket, opened chan string, sourcePortBase int, destinationIp net.IP, destinationPortBase int, claim ByteCount) int {
+	udpRefusals := func() uint64 {
+		stats, _ := device.localRouteNatStats()
+		return stats.UdpFlowLedgerRefusalCount
+	}
+	tcpRefusals := func() uint64 {
+		stats, _ := device.localRouteNatStats()
+		return stats.TcpFlowLedgerRefusalCount
+	}
+	drive := func(name string, flowCount int, packet memoryBoundIosNatPacket, opened chan string, refusals func() uint64, sourcePortBase int, destinationIp net.IP, destinationPortBase int) int {
 		t.Helper()
 		admittedCount := 0
 		for i := range flowCount {
-			before := memory.root.UsedByteCount()
+			refusedBefore := refusals()
 			destinationPort := destinationPortBase + i
 			send(packet(tunIp, sourcePortBase+i, destinationIp, destinationPort))
 			barrier()
-			if ledgered && memory.root.UsedByteCount()-before < claim/2 {
-				// refused at admission: it never dials
-				continue
+			if waitHeldOrRefused(opened, net.JoinHostPort(destinationIp.String(), fmt.Sprint(destinationPort)), refusals, refusedBefore, fmt.Sprintf("%s flow %d's upstream", name, i)) {
+				admittedCount += 1
 			}
-			waitOpen(opened, net.JoinHostPort(destinationIp.String(), fmt.Sprint(destinationPort)), fmt.Sprintf("%s flow %d's upstream", name, i))
-			admittedCount += 1
 		}
 		return admittedCount
 	}
 	// the anchor is one of the udp flows
-	admittedUdpCount := 1 + drive("udp", udpFlowCount, memoryBoundIosNatUdpPacket, upstreams.openings, 30000, udpDestinationIp, 10000, profile.udpClaim)
-	admittedTcpCount := drive("tcp", tcpFlowCount, memoryBoundIosNatTcpPacket, upstreams.dials, 40000, tcpDestinationIp, 20000, profile.tcpClaim)
+	admittedUdpCount := 1 + drive("udp", udpFlowCount, memoryBoundIosNatUdpPacket, upstreams.openings, udpRefusals, 30000, udpDestinationIp, 10000)
+	admittedTcpCount := drive("tcp", tcpFlowCount, memoryBoundIosNatTcpPacket, upstreams.dials, tcpRefusals, 40000, tcpDestinationIp, 20000)
 
 	// past a cap each new flow evicted one; wait for their upstreams to close
 	heldUdpCount := min(profile.udpGlobalLimit, admittedUdpCount)

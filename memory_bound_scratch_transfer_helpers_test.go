@@ -32,6 +32,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"reflect"
 	"runtime"
 	"runtime/metrics"
 	"slices"
@@ -666,9 +667,35 @@ func scratchTransferPoolClasses() map[int]scratchTransferPoolClass {
 	return classes
 }
 
+// Leaves the runtime's shared cache of wait records (sudogs) with enough for
+// every P. A goroutine that blocks takes a record for each channel it waits
+// on from its P's cache, or from the shared one when its P has none, or else
+// allocates it, and the record then stays cached: the runtime's start, not an
+// operation's cost. In about one run in seventy the windows' goroutines moved
+// to a P that had none, and up to eight records of 112 bytes read as the
+// operations' own. One wait on more channels than a P caches (128) leaves the
+// rest shared. Called in the bubble, before a window's counters.
+func warmScratchTransferWaitRecords() {
+	const processorWaitRecordCount = 128
+	wake := make(chan struct{})
+	cases := make([]reflect.SelectCase, (runtime.GOMAXPROCS(0)+1)*processorWaitRecordCount)
+	for i := range cases {
+		cases[i] = reflect.SelectCase{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(wake)}
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		reflect.Select(cases)
+	}()
+	synctest.Wait()
+	close(wake)
+	<-done
+}
+
 // Begins a window. The profile and pool reads come before the counters, so
 // their allocations stay outside the window.
 func (self *scratchTransferMeter) begin() {
+	warmScratchTransferWaitRecords()
 	if scratchTransferSitesEnabled() {
 		self.profile = readScratchTransferProfile()
 	}
@@ -855,7 +882,7 @@ func (self *scratchTransferPair) retained() scratchTransferRetained {
 		heapByteCount:       int64(samples[0].Value.Uint64()),
 		stackByteCount:      int64(samples[1].Value.Uint64()),
 		goroutineCount:      memoryBoundIosBubbleGoroutineCount(self.t),
-		ledgerUsedByteCount: self.memory.root.UsedByteCount(),
+		ledgerUsedByteCount: self.memory.root.HeldByteCount(),
 		poolFreeByteCount:   connect.GetMessagePoolAggregateStats().RetainedByteCount,
 		queuedPackCount:     self.device.MemoryOwnerCensus().QueuedPacks,
 	}
@@ -883,6 +910,11 @@ func (self scratchTransferInFlight) retainedByteCount() int64 {
 // What the device's transfer root holds for the held operations.
 func (self scratchTransferInFlight) chargedByteCount() int64 {
 	return int64(self.held.ledgerUsedByteCount - self.before.ledgerUsedByteCount)
+}
+
+// What the held operations retain past what the ledger holds for them.
+func (self scratchTransferInFlight) unchargedByteCount() int64 {
+	return self.retainedByteCount() - self.chargedByteCount()
 }
 
 // The bubble's goroutines the held operations added.

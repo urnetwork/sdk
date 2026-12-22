@@ -41,6 +41,7 @@ import (
 	"os/exec"
 	"regexp"
 	"runtime"
+	"runtime/debug"
 	"runtime/metrics"
 	"runtime/pprof"
 	"slices"
@@ -216,14 +217,23 @@ func scratchDeviceSettledRuntime() scratchDeviceRuntime {
 // the processor to an idle thread, and starts one when it has none, its m,
 // g0, signal g and profile stacks 5,576 bytes on the heap, 2.8 bytes a line
 // over 2,000 lines. So the calls find spare threads started before they are
-// counted.
+// counted. The scavenger is the runtime's too: after a collection it returns
+// free pages to the system in the background, woken by sysmon up to 10 ms
+// later, and the first time it sleeps between rounds its timer grows the
+// processor's timer heap from room for two timers to four, 64 bytes. In a
+// fresh process the collections here are its first, so that sleep fell
+// inside 8 of 1,500 counts of the brake's 400 samples
+// (TestMemoryBoundScratchDeviceMemoryBrakeSampleIos, ceiling 0) with the host
+// loaded, and inside every count that lasted past the wake. So the second
+// collection is FreeOSMemory's, which returns every free page before the
+// calls: the scavenger, woken, finds none, and parks without its timer.
 func scratchDeviceAllocationsPerCall(count int, op func()) (byteCount float64, objectCount float64) {
 	var before runtime.MemStats
 	var after runtime.MemStats
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	scratchDeviceStartSpareThreads(2)
 	runtime.GC()
-	runtime.GC()
+	debug.FreeOSMemory()
 	runtime.ReadMemStats(&before)
 	for range count {
 		op()
