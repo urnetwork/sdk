@@ -207,14 +207,21 @@ type SidecarMemoryViewController struct {
 	acts   sidecarViewSends
 }
 
-// The memory page of this Sidecar's member. It ends with Close, or with the
-// Sidecar.
-func (self *Sidecar) OpenMemoryViewController() *SidecarMemoryViewController {
-	return newSidecarMemoryViewController(self.ctx, newSidecarMemorySource(self), defaultSidecarViewSettings(), defaultSidecarListSettings())
+// The memory page of the member signed in to api. It ends with Close, or with
+// the Sidecar.
+func (self *Sidecar) OpenMemoryViewController(api *Api) *SidecarMemoryViewController {
+	return newSidecarMemoryViewController(
+		self.ctx,
+		newSidecarViewMember(self, api),
+		newSidecarMemorySource(self),
+		defaultSidecarViewSettings(),
+		defaultSidecarListSettings(),
+	)
 }
 
 func newSidecarMemoryViewController(
 	ownerCtx context.Context,
+	member sidecarViewMember,
 	source sidecarMemorySource,
 	settings *sidecarViewSettings,
 	listSettings *sidecarListSettings,
@@ -224,6 +231,11 @@ func newSidecarMemoryViewController(
 		pages:  &sidecarMemoryPages{source: source},
 	}
 	self.sidecarView = newSidecarView(ownerCtx, settings, sidecarMemoryState{}, sidecarViewHooks[sidecarMemoryState]{
+		member: member,
+		left: func(state *sidecarMemoryState) {
+			state.read.hidden = SidecarReadNotAllowed
+			self.pages.keep(nil)
+		},
 		start: func() {
 			self.pages.keep(nil)
 			self.list.open()
