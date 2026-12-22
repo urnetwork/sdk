@@ -295,7 +295,86 @@ func TestSidecarConnectionsActsEndAtClose(t *testing.T) {
 			t.Errorf("%s on a closed Sidecar: %v", name, err)
 		}
 	}
+	if _, err := connections.LeavePlan(); !errors.Is(err, sidecar.ErrSidecarClosed) {
+		t.Errorf("what leaving ends on a closed Sidecar: %v", err)
+	}
+	if _, err := connections.Leave(`{"connections":[]}`, false); !errors.Is(err, sidecar.ErrSidecarClosed) {
+		t.Errorf("a leave on a closed Sidecar: %v", err)
+	}
 	if _, err := connections.ToReplace(); !errors.Is(err, sidecar.ErrSidecarClosed) {
 		t.Errorf("what to replace on a closed Sidecar: %v", err)
+	}
+}
+
+// Hears a change of the person's plans.
+type testSidecarPlansChanged struct {
+	changed int
+}
+
+func (self *testSidecarPlansChanged) PlansChanged() { self.changed += 1 }
+
+func (self *testSidecarPlansChanged) PlanLimit(eventJson string) {}
+
+// The person's own Leave in an app on a desktop's daemon: the screen reads what would end, and the Leave sends exactly what
+// it showed as the person's confirmed act; the plans' screen hears of it. A login that was not ended comes back with what
+// came of each, a refusal that did nothing is an error by its code, and a plan that does not read sends nothing.
+func TestSidecarConnectionsLeaveSendsWhatItShowed(t *testing.T) {
+	connection, login, link := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
+	plan := &sidecar.ConnectionLeavePlan{
+		Connections: []*sidecar.ConnectionDisconnectPlan{{RepoId: connection, Label: "personal", Links: []*sidecar.CalendarLinkView{{RepoId: link}}}},
+		Plans:       []*sidecar.PlanEndPlan{{PlanId: sidecar.PlanIdChatGpt, RepoId: login, How: sidecar.PlanEndRevoked}},
+		Links:       []*sidecar.CalendarLinkToReplace{},
+	}
+	ended := &sidecar.ConnectionLeaving{Plans: []*sidecar.PlanEnded{{PlanId: sidecar.PlanIdChatGpt, RepoId: login, Revoked: true, Deleted: true}}}
+	partly := &sidecar.DaemonConnectionRefusalReply{Refusal: &sidecar.DaemonConnectionRefusal{Code: sidecar.DaemonConnectionCodeNotRevoked},
+		Left: &sidecar.ConnectionLeaving{Plans: []*sidecar.PlanEnded{{PlanId: sidecar.PlanIdChatGpt, RepoId: login}}}}
+	changed := &sidecar.DaemonConnectionRefusalReply{Refusal: &sidecar.DaemonConnectionRefusal{Code: sidecar.DaemonConnectionCodeChanged}}
+	daemon := newTestModelsDaemon(map[string][]any{
+		sidecar.DaemonMethodConnectionsLeavePlan: {plan},
+		sidecar.DaemonMethodConnectionsLeave:     {changed, partly, ended},
+	})
+	owner := &Sidecar{remote: daemon}
+	heard := &testSidecarPlansChanged{}
+	t.Cleanup(owner.Plans().close)
+	owner.Plans().AddListener(heard)
+	connections := owner.Connections()
+
+	shown, err := connections.LeavePlan()
+	if err != nil || !strings.Contains(shown, login.String()) || !strings.Contains(shown, connection.String()) {
+		t.Fatalf("what leaving ends: %s, %v", shown, err)
+	}
+	for _, unread := range []string{"", "[]", "{}", `{"plans":[]}`} {
+		if _, err := connections.Leave(unread, false); !errors.Is(err, errSidecarConnectRequest) {
+			t.Errorf("a leave of %q: %v", unread, err)
+		}
+	}
+	if calls := daemon.taken(sidecar.DaemonMethodConnectionsLeave); len(calls) != 0 {
+		t.Fatalf("a plan that does not read was sent: %+v", calls)
+	}
+	var refused *sidecarConnectionsRefusalError
+	if _, err := connections.Leave(shown, false); !errors.As(err, &refused) || refused.code != sidecar.DaemonConnectionCodeChanged || heard.changed != 0 {
+		t.Fatalf("a leave of what changed since: %v, heard %d", err, heard.changed)
+	}
+	answer, err := connections.Leave(shown, false)
+	reply := &sidecar.DaemonConnectionRefusalReply{}
+	if err != nil || json.Unmarshal([]byte(answer), reply) != nil || reply.Refusal == nil || reply.Refusal.Code != sidecar.DaemonConnectionCodeNotRevoked ||
+		reply.Left == nil || len(reply.Left.Plans) != 1 || reply.Left.Plans[0].Deleted {
+		t.Fatalf("a login that was not ended: %s, %v", answer, err)
+	}
+	answer, err = connections.Leave(shown, true)
+	left := &sidecar.ConnectionLeaving{}
+	if err != nil || json.Unmarshal([]byte(answer), left) != nil || len(left.Plans) != 1 || !left.Plans[0].Deleted || heard.changed != 2 {
+		t.Fatalf("the leave: %s, %v, heard %d", answer, err, heard.changed)
+	}
+	calls := daemon.taken(sidecar.DaemonMethodConnectionsLeave)
+	if len(calls) != 3 {
+		t.Fatalf("the leaves sent: %+v", calls)
+	}
+	for index, call := range calls {
+		params := &sidecar.DaemonConnectionLeaveParams{}
+		if err := json.Unmarshal(call.params, params); err != nil || !call.confirmed || params.Network != daemon.network() ||
+			!slices.Equal(params.RepoIds, []sidecar.Id{connection, login}) || !slices.Equal(params.LinkRepoIds, []sidecar.Id{link}) || params.Anyway != (index == 2) {
+			t.Errorf("leave %d sent %s confirmed %v: %v", index, call.params, call.confirmed, err)
+		}
 	}
 }
