@@ -277,6 +277,7 @@ public interface Raw extends Library {
   interface urnet_sidecar_mail_inbox_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_mail_place_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_mail_records_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_sidecar_memory_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_migration_list_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_models_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_models_pull_cb extends Callback { void invoke(Pointer a0, String a1); }
@@ -2049,6 +2050,7 @@ public interface Raw extends Library {
   byte urnet_sidecar_open_disclosure(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_open_disclosure_shown(long a0, String a1, long a2, long a3, String a4, PointerByReference a5);
   long urnet_sidecar_open_human_input_view_controller(long a0);
+  long urnet_sidecar_open_memory_view_controller(long a0, long a1);
   long urnet_sidecar_open_other_device_reader(long a0, long a1, String a2, String a3, String a4, PointerByReference a5);
   long urnet_sidecar_open_privacy_view_controller(long a0);
   long urnet_sidecar_open_run_privacy_view_controller(long a0, String a1);
@@ -2366,6 +2368,21 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_mail_inbox_status(long a0, PointerByReference a1);
   Pointer urnet_sidecar_mail_inbox_unsubscribe(long a0, String a1, PointerByReference a2);
   void urnet_sidecar_mail_inbox_wake(long a0, urnet_sidecar_result_cb a1, Pointer a2);
+  long urnet_sidecar_memory_view_controller_add_listener(long a0, urnet_sidecar_memory_cb a1, Pointer a2);
+  void urnet_sidecar_memory_view_controller_change_preference(long a0, String a1, long a2, String a3);
+  void urnet_sidecar_memory_view_controller_close(long a0);
+  void urnet_sidecar_memory_view_controller_erase(long a0, String a1, long a2);
+  void urnet_sidecar_memory_view_controller_erase_all(long a0, String a1);
+  Pointer urnet_sidecar_memory_view_controller_get_snapshot(long a0);
+  Pointer urnet_sidecar_memory_view_controller_get_snapshot_since(long a0, long a1);
+  void urnet_sidecar_memory_view_controller_load_newer(long a0);
+  void urnet_sidecar_memory_view_controller_load_older(long a0);
+  void urnet_sidecar_memory_view_controller_refresh(long a0);
+  void urnet_sidecar_memory_view_controller_search(long a0, String a1, String a2);
+  void urnet_sidecar_memory_view_controller_set_at_newest(long a0, byte a1);
+  void urnet_sidecar_memory_view_controller_set_enabled(long a0, byte a1);
+  void urnet_sidecar_memory_view_controller_start(long a0);
+  void urnet_sidecar_memory_view_controller_stop(long a0);
   void urnet_sidecar_migrations_list(long a0, urnet_sidecar_migration_list_cb a1, Pointer a2);
   void urnet_sidecar_migrations_pause(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_migrations_resolve(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);

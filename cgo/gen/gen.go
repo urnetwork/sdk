@@ -217,6 +217,7 @@ var behavioralTypes = map[string]bool{
 	"SidecarHumanInputViewController": true,
 	"SidecarPrivateInputs":            true,
 	"SidecarPrivacyViewController":    true,
+	"SidecarMemoryViewController":     true,
 	"SidecarSshSession":               true,
 	"SidecarSupport":                  true,
 	// Local settings access survives a closed foreground Harness.
