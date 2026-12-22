@@ -350,11 +350,12 @@ type sidecarHarnessTestRuns struct {
 	runs      map[sidecar.Id]*sidecar.RunFile
 	reasons   map[sidecar.Id][]sidecar.RunTaintReason
 	marks     map[sidecar.Id][]string
+	flagged   map[sidecar.Id]bool
 }
 
 func newSidecarHarnessTestRuns() *sidecarHarnessTestRuns {
 	return &sidecarHarnessTestRuns{runs: map[sidecar.Id]*sidecar.RunFile{}, reasons: map[sidecar.Id][]sidecar.RunTaintReason{},
-		marks: map[sidecar.Id][]string{}}
+		marks: map[sidecar.Id][]string{}, flagged: map[sidecar.Id]bool{}}
 }
 
 func (self *sidecarHarnessTestRuns) Create(ctx context.Context, run *sidecar.RunFile) error {
@@ -413,6 +414,19 @@ func (self *sidecarHarnessTestRuns) Marks(runId sidecar.Id) ([]string, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return slices.Clone(self.marks[runId]), nil
+}
+
+func (self *sidecarHarnessTestRuns) FlagAuto(ctx context.Context, runId sidecar.Id) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.flagged[runId] = true
+	return nil
+}
+
+func (self *sidecarHarnessTestRuns) AutoFlagged(runId sidecar.Id) (bool, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.flagged[runId], nil
 }
 
 // A world for the sdk Harness: a root Harness over the scripted router, the test journal, the skill and a run store,
