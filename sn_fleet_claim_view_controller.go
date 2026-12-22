@@ -32,6 +32,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -210,6 +211,8 @@ type SnFleetClaimViewController struct {
 
 	// one save at a time, each of the newest note
 	noteLock sync.Mutex
+	// the last save failed, so the file holds an older one
+	noteUnsaved atomic.Bool
 
 	stateLock sync.Mutex
 	closed    bool
@@ -634,6 +637,9 @@ func (self *SnFleetClaimViewController) hasSpotKey() bool {
 // The claim's one pass, when one is due. It answers when the next one is.
 func (self *SnFleetClaimViewController) claimStep() time.Time {
 	self.pinNetwork()
+	if self.noteUnsaved.Load() {
+		self.saveNote()
+	}
 	hasSpotKey := self.hasSpotKey()
 	owner := self.owner()
 	now := self.now()
@@ -740,7 +746,8 @@ func (self *SnFleetClaimViewController) claimPassed(pass snFleetClaimPass, claim
 	if 0 < claim.CurrentEpoch {
 		self.deviceWork.currentEpoch = claim.CurrentEpoch
 	}
-	if starts := claim.schedule.blockMillis(claim.schedule.NextEpochStartBlock, now.UnixMilli()); 0 < starts {
+	if starts := claim.schedule.blockMillis(claim.schedule.NextEpochStartBlock, now.UnixMilli()); 0 < starts &&
+		(self.deviceWork.nextEpochStart.IsZero() || !snFleetClaimSameMoment(self.deviceWork.nextEpochStart.UnixMilli(), starts)) {
 		self.deviceWork.nextEpochStart = time.UnixMilli(starts)
 	}
 	registerMillis := claim.schedule.blockMillis(claim.schedule.RegisterAfterBlock, now.UnixMilli())
@@ -765,7 +772,7 @@ func (self *SnFleetClaimViewController) claimPassed(pass snFleetClaimPass, claim
 		if !keep {
 			state.claim = *claim
 		}
-		if 0 < registerMillis {
+		if 0 < registerMillis && !snFleetClaimSameMoment(state.registerMillis, registerMillis) {
 			state.registerMillis = registerMillis
 		}
 		state.nextLookAtMillis = work.nextLook.UnixMilli()
@@ -813,11 +820,16 @@ func (self *SnFleetClaimViewController) forgetClaimAgainWithLock() bool {
 	return had
 }
 
-// The notification's moment, from a pass that can say. One that moved less than a minute
-// is the same moment, read again.
+// Whether two reads of a moment are of the same one. The chain's head moves in blocks and
+// the clock doesn't, so each read says it a few seconds apart, and a date near its rounding
+// would go back and forth.
+func snFleetClaimSameMoment(aMillis int64, bMillis int64) bool {
+	return aMillis != 0 && bMillis != 0 && (time.Duration(aMillis-bMillis)*time.Millisecond).Abs() < time.Minute
+}
+
+// The notification's moment, from a pass that can say.
 func (self *snFleetClaimViewState) remind(atMillis int64) {
-	moved := time.Duration(atMillis-self.remindAtMillis) * time.Millisecond
-	if self.remindKnown && atMillis != 0 && self.remindAtMillis != 0 && moved.Abs() < time.Minute {
+	if self.remindKnown && snFleetClaimSameMoment(self.remindAtMillis, atMillis) {
 		return
 	}
 	self.remindKnown = true
@@ -1088,8 +1100,8 @@ func (self *SnFleetClaimViewController) loadNote(networkId connect.Id) snFleetCl
 	return note
 }
 
-// Saves the note as it is now. One that can't be saved costs a tap or a retry later,
-// never a spend.
+// Saves the note as it is now. One that can't be saved is tried again with the next look:
+// the old one could still hold a tap that was used up.
 func (self *SnFleetClaimViewController) saveNote() {
 	self.noteLock.Lock()
 	defer self.noteLock.Unlock()
@@ -1098,7 +1110,5 @@ func (self *SnFleetClaimViewController) saveNote() {
 		defer self.stateLock.Unlock()
 		return json.Marshal(&self.note)
 	}()
-	if err == nil {
-		self.noteFile.save(string(encoded))
-	}
+	self.noteUnsaved.Store(err != nil || !self.noteFile.save(string(encoded)))
 }

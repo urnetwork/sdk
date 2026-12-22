@@ -34,8 +34,12 @@ type testingFleetView struct {
 	listening   int
 }
 
-// A controller over a claim nobody tapped, with a day's window that is open, an epoch
-// that starts in three days, and no screen showing.
+// Five minutes of blocks. Moments on the screen are rounded up to ten minutes, and one in
+// the middle of them reads the same whichever block it was read at.
+const testingFleetViewHalfStep = 25
+
+// A controller over a claim nobody tapped, in its register window, with an epoch that
+// starts in three days, and no screen showing.
 func newTestingFleetView(t *testing.T, fixture *testingFleetClaim) *testingFleetView {
 	t.Helper()
 	self := &testingFleetView{
@@ -49,7 +53,7 @@ func newTestingFleetView(t *testing.T, fixture *testingFleetClaim) *testingFleet
 		providing:         true,
 	}
 	fixture.server.status.RegisterBeforeBlock = int64(fixture.chain.block) + 3*7200
-	fixture.server.status.NextEpochStartBlock = int64(fixture.chain.block) + 3*7200
+	fixture.server.status.NextEpochStartBlock = int64(fixture.chain.block) + 3*7200 - testingFleetViewHalfStep
 	fixture.server.status.CurrentBlock = int64(fixture.chain.block)
 	self.open()
 	return self
@@ -84,7 +88,8 @@ func (self *testingFleetView) attach() {
 }
 
 func (self *testingFleetView) moveTo(clock time.Time) {
-	blocks := int64(clock.Sub(self.clock) / (snBlockSeconds * time.Second))
+	blocksAt := func(at time.Time) int64 { return int64(at.Sub(testingFleetViewStart) / (snBlockSeconds * time.Second)) }
+	blocks := blocksAt(clock) - blocksAt(self.clock)
 	self.chain.block += uint64(blocks)
 	self.server.status.CurrentBlock += blocks
 	self.clock = clock
@@ -93,12 +98,25 @@ func (self *testingFleetView) moveTo(clock time.Time) {
 // Lets the controller go on by itself for that long.
 func (self *testingFleetView) run(span time.Duration) {
 	self.t.Helper()
+	self.runUntil(span, func() bool { return false })
+}
+
+// And no longer than until the condition holds. It says whether it does.
+func (self *testingFleetView) runUntil(span time.Duration, reached func() bool) bool {
+	self.t.Helper()
 	end := self.clock.Add(span)
 	for i := 0; ; i += 1 {
 		if 20_000 < i {
 			self.t.Fatal("it never rests")
 		}
-		claimNext, deviceNext := self.vc.claimStep(), self.vc.deviceStep()
+		if reached() {
+			return true
+		}
+		claimNext := self.vc.claimStep()
+		if reached() {
+			return true
+		}
+		deviceNext := self.vc.deviceStep()
 		if self.vc.work.look || self.vc.work.tap != nil {
 			continue
 		}
@@ -112,7 +130,7 @@ func (self *testingFleetView) run(span time.Duration) {
 			self.moveTo(next)
 		}
 		if !self.clock.Before(end) {
-			return
+			return reached()
 		}
 	}
 }
@@ -315,13 +333,14 @@ func TestSnFleetClaimViewResumesInTheNextRun(t *testing.T) {
 	// before the window: the authorization is on the server, and that is the tap
 	fixture := newTestingFleetClaim(t)
 	view := newTestingFleetView(t, fixture)
-	fixture.server.status.RegisterAfterBlock = int64(fixture.chain.block) + 7200
+	fixture.server.status.RegisterAfterBlock = int64(fixture.chain.block) + 7200 - testingFleetViewHalfStep
 	view.vc.SetScreenVisible(true)
 	view.vc.claimStep()
 	view.vc.Tap()
 	view.vc.claimStep()
 	waiting := view.expect("a day early", SnFleetClaimScreenWaitingToRegister)
-	if waiting.DateMillis != view.clock.Add(24*time.Hour).UnixMilli() || waiting.RemindAtMillis != waiting.DateMillis || view.spent() {
+	opens := view.clock.Add(24*time.Hour - 5*time.Minute)
+	if waiting.DateMillis != view.clock.Add(24*time.Hour).UnixMilli() || waiting.RemindAtMillis != opens.UnixMilli() || view.spent() {
 		t.Fatalf("%+v", waiting)
 	}
 	view.authorizedOnServer()
@@ -331,11 +350,12 @@ func TestSnFleetClaimViewResumesInTheNextRun(t *testing.T) {
 		t.Fatal("before the window")
 	}
 	// it wakes when the window opens, with no screen showing
-	view.run(2 * time.Hour)
+	if !view.runUntil(2*time.Hour, view.spent) || view.clock.Before(opens) || opens.Add(3*time.Minute).Before(view.clock) {
+		t.Fatalf("registered %d times at %v, and the window opened at %v", len(view.chain.registers), view.clock, opens)
+	}
 	view.expect("in the window", SnFleetClaimScreenRegistering)
 
 	// closed while the registration was in the pool: the pool has it, and it's waited for
-	registers := len(view.chain.registers)
 	view.chain.registerErr = errSnFleetTransactionPending
 	view.open()
 	view.run(time.Minute)
@@ -346,8 +366,8 @@ func TestSnFleetClaimViewResumesInTheNextRun(t *testing.T) {
 	view.open()
 	view.run(time.Hour)
 	view.expect("landed", SnFleetClaimScreenChoosingDevices)
-	if registers != 1 || len(view.chain.registers) != sent {
-		t.Fatalf("registered %d times, then %d", registers, len(view.chain.registers)-sent)
+	if len(view.chain.registers) != sent {
+		t.Fatalf("registered %d more times", len(view.chain.registers)-sent)
 	}
 }
 
@@ -393,6 +413,21 @@ func TestSnFleetClaimViewClaimAgainPaysOnce(t *testing.T) {
 		t.Fatalf("registered %d times, then %d", registers, len(view.chain.registers))
 	}
 
+	// a disk that is full right when the tap is used up is written once it isn't
+	view.clock = view.clock.Add(time.Minute)
+	view.vc.Tap()
+	view.vc.noteFile.dir = filepath.Join(view.dir, snFleetClaimViewFileName)
+	view.vc.claimStep()
+	if !strings.Contains(view.noteText(), "claim_again") || len(view.chain.registers) != 2 {
+		t.Fatalf("CONTROL FAILED: note %s, registered %d times", view.noteText(), len(view.chain.registers))
+	}
+	view.vc.noteFile.dir = view.dir
+	view.run(3 * time.Hour)
+	view.expect("not landed again", SnFleetClaimScreenClaimAgain)
+	if strings.Contains(view.noteText(), "claim_again") || len(view.chain.registers) != 2 {
+		t.Fatalf("note %s, registered %d times", view.noteText(), len(view.chain.registers))
+	}
+
 	// one that landed uses the tap up too: losing the spot once more takes another
 	view.clock = view.clock.Add(time.Minute)
 	view.vc.Tap()
@@ -403,7 +438,7 @@ func TestSnFleetClaimViewClaimAgainPaysOnce(t *testing.T) {
 	view.chain.registered, view.server.status.Registered = false, false
 	view.run(time.Hour)
 	view.expect("lost once more", SnFleetClaimScreenClaimAgain)
-	if len(view.chain.registers) != 2 {
+	if len(view.chain.registers) != 3 {
 		t.Fatalf("registered %d times", len(view.chain.registers))
 	}
 }
@@ -601,7 +636,12 @@ func TestSnFleetClaimViewReminder(t *testing.T) {
 	view.clock = view.clock.Add(6*time.Hour + 7*time.Second)
 	view.chain.block += 6 * 300
 	view.server.status.CurrentBlock += 6 * 300
+	reads := view.server.statusReads
+	view.vc.CheckNow()
 	view.vc.claimStep()
+	if view.server.statusReads == reads {
+		t.Fatal("it didn't look")
+	}
 	if same := view.vc.GetSnapshot(); same.RemindAtMillis != opens {
 		t.Fatalf("moved by %d ms", same.RemindAtMillis-opens)
 	}

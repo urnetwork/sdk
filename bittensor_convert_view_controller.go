@@ -814,6 +814,9 @@ func (self *BittensorConvertViewController) wait(note *bittensorConvertNote) tim
 		default:
 			return self.now().Add(self.settings.Retry)
 		}
+		if screen == BittensorConvertScreenUnknown {
+			code = BittensorConvertErrorOutcomeUnknown
+		}
 	}
 	self.clearNote(note)
 	self.stateLock.Lock()

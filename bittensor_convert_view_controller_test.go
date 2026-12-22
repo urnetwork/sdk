@@ -46,7 +46,7 @@ func newTestingConvertChain() *testingConvertChain {
 	return &testingConvertChain{
 		stakeRao:   10_000_000_000,
 		submitSent: true,
-		receipt:    &BittensorConvertReceipt{Error: &SnError{Code: BittensorConvertErrorOutcomeUnknown}},
+		receipt:    &BittensorConvertReceipt{Error: &SnError{Code: "rpc_unavailable"}},
 	}
 }
 
