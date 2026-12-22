@@ -164,6 +164,40 @@ func TestSidecarCloudSetupCreateWaitsForApproval(t *testing.T) {
 	testSidecarCloudSetupWait(t, sidecarCloudPendingApproval)
 }
 
+// The name an app's person gave an agents' enclave goes with the create of the plan they confirmed, whatever the app
+// makes of its sheet meanwhile.
+func TestSidecarCloudSetupCreateNamesTheEnclave(t *testing.T) {
+	names := make(chan string, 1)
+	daemon := newTestCloudDaemon(func(method string, params json.RawMessage, confirmed bool) (any, error) {
+		switch method {
+		case sidecarControlMethodCloudPlan:
+			args := &sidecar.CloudPlanArgs{}
+			if err := json.Unmarshal(params, args); err != nil {
+				return nil, err
+			}
+			return testCloudPlanReply(args), nil
+		case sidecarControlMethodCloudCreate:
+			request := &sidecar.CloudCreateParams{}
+			if err := json.Unmarshal(params, request); err != nil {
+				return nil, err
+			}
+			names <- request.Name
+		}
+		return nil, errors.New("no cloud here")
+	})
+	setup := newSidecarCloudSetup(&sidecarComputeArgs{remote: daemon}, nil)
+	spec := testCloudSpec()
+	spec.Kind, spec.Name = sidecar.CloudKindAgentsEnclave, "build1"
+	plan := testCloudPlan(t, setup, spec)
+	spec.Name, plan.Spec.Name = "build2", "build3"
+	listener := newTestCloudListener()
+	setup.Create(plan.PlanId, listener)
+	if name := <-names; name != "build1" {
+		t.Fatalf("the create named the enclave %q", name)
+	}
+	setup.running.Wait()
+}
+
 // An open admission card keeps the listener attached.
 func TestSidecarCloudSetupCreateWaitsForTheAdmission(t *testing.T) {
 	testSidecarCloudSetupWait(t, sidecarCloudPendingAdmission)

@@ -98,6 +98,9 @@ type SidecarCloudSpec struct {
 	Cloud string `json:"cloud"`
 	// indexer | indexer_enclave | agents_enclave
 	Kind string `json:"kind"`
+	// An agents' enclave's name, one word no other enclave of the member has; empty lets the wizard name it. Refused for
+	// the other kinds.
+	Name string `json:"name,omitempty"`
 	// Community: designate it the store indexer, the store on its persistent disk.
 	Store bool `json:"store,omitempty"`
 	// An indexer's services (§7.9): mail, mirror, search; none is search alone.
@@ -288,6 +291,7 @@ var (
 // What Create needs from a plan, independent of the app's copy.
 type sidecarCloudPlanned struct {
 	args          *sidecar.CloudPlanArgs
+	name          string
 	services      []string
 	store         bool
 	monthlyMicros int64
@@ -709,6 +713,7 @@ func (self *SidecarCloudSetup) plan(spec *SidecarCloudSpec) (*SidecarCloudPlan, 
 	}
 	planned := &sidecarCloudPlanned{
 		args:     &sidecar.CloudPlanArgs{Cloud: answered.Cloud, Kind: answered.Kind, Shape: answered.Shape, Region: answered.Region, DataDiskGiB: answered.DataDiskGiB},
+		name:     spec.Name,
 		services: spec.Services.getAll(), store: spec.Store, monthlyMicros: plan.MonthlyMicros,
 		expiresAt: now.Add(self.settings.PlanLifetime), madeAt: now,
 	}
