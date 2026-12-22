@@ -189,6 +189,8 @@ func TestSidecarConnectionsActsRefuseFailClosed(t *testing.T) {
 			"connect":    connections.Connect(`{"service":"google"}`, nil),
 			"add":        connections.AddFeature("personal", "mail", nil),
 			"here":       connections.UseHere("personal", nil),
+			"replace":    connections.Replace("personal", nil),
+			"dismiss":    connections.DismissReplace("personal"),
 			"disconnect": connections.Disconnect("personal"),
 			"answer":     connections.Answer("request", `{}`),
 		} {
@@ -207,6 +209,7 @@ func TestSidecarConnectionsActsRefuseFailClosed(t *testing.T) {
 		"connect": connections.Connect(`{"service":"google"}`, nil),
 		"add":     connections.AddFeature("personal", "mail", nil),
 		"here":    connections.UseHere("personal", nil),
+		"replace": connections.Replace("personal", nil),
 	} {
 		if !errors.Is(err, errSidecarConnectNoHost) {
 			t.Errorf("%s without a browser seam: %v", name, err)
@@ -255,11 +258,16 @@ func TestSidecarConnectionsActsEndAtClose(t *testing.T) {
 		"connect":    connections.Connect(`{"service":"google"}`, nil),
 		"add":        connections.AddFeature("personal", "mail", nil),
 		"here":       connections.UseHere("personal", nil),
+		"replace":    connections.Replace("personal", nil),
+		"dismiss":    connections.DismissReplace("personal"),
 		"disconnect": connections.Disconnect("personal"),
 		"answer":     connections.Answer("request", `{}`),
 	} {
 		if !errors.Is(err, sidecar.ErrSidecarClosed) {
 			t.Errorf("%s on a closed Sidecar: %v", name, err)
 		}
+	}
+	if _, err := connections.ToReplace(); !errors.Is(err, sidecar.ErrSidecarClosed) {
+		t.Errorf("what to replace on a closed Sidecar: %v", err)
 	}
 }

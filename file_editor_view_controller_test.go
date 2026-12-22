@@ -62,7 +62,7 @@ func TestFileEditorViewSelection(t *testing.T) {
 	words := fileViewSelect("some words", "local", false)
 	link := fileViewSelect("ur://test.example/docs/a", "local", true)
 	file := fileViewSelect("a.md", "local", false)
-	if words.Query != "some words" || words.AgentId != "local" || link.AgentId != "" || link.Host != "" || file.Path != "a.md" || file.AgentId != "local" {
+	if words.Query != "some words" || words.AgentId != "local" || link.AgentId != "local" || link.Host != "" || file.Path != "a.md" || file.AgentId != "local" {
 		t.Fatal("scope")
 	}
 }
