@@ -2207,6 +2207,7 @@ public interface Raw extends Library {
   void urnet_sidecar_evs_history(long a0, String a1, String a2, urnet_sidecar_history_cb a3, Pointer a4);
   void urnet_sidecar_evs_read_head(long a0, String a1, String a2, urnet_sidecar_bytes_cb a3, Pointer a4);
   void urnet_sidecar_evs_read_version(long a0, String a1, String a2, long a3, urnet_sidecar_bytes_cb a4, Pointer a5);
+  long urnet_sidecar_evs_verified_since(long a0, String a1, String a2);
   void urnet_sidecar_evs_write(long a0, String a1, String a2, Pointer a3, int a4, String a5, urnet_sidecar_result_cb a6, Pointer a7);
   long urnet_sidecar_files_add_listener(long a0, urnet_sidecar_files_cb a1, Pointer a2);
   byte urnet_sidecar_files_attach_editor(long a0, long a1, urnet_file_editor_guard_cb a2, Pointer a3);
@@ -2216,6 +2217,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_files_export(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_files_find(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_files_leave(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_files_mentions(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_files_open(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_files_save(long a0, String a1, String a2, String a3, PointerByReference a4);
   Pointer urnet_sidecar_files_status(long a0, String a1, PointerByReference a2);
@@ -2316,6 +2318,7 @@ public interface Raw extends Library {
   void urnet_sidecar_mail_create_address_on_approval(long a0, String a1, urnet_sidecar_mail_approval_cb a2, Pointer a3, urnet_sidecar_result_cb a4, Pointer a5);
   void urnet_sidecar_mail_create_burner(long a0, String a1, urnet_sidecar_burner_cb a2, Pointer a3);
   void urnet_sidecar_mail_decide_block(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
+  void urnet_sidecar_mail_disable_network_mail(long a0, urnet_sidecar_result_cb a1, Pointer a2);
   void urnet_sidecar_mail_enable_network_mail(long a0, urnet_sidecar_result_cb a1, Pointer a2);
   void urnet_sidecar_mail_finish_block_batch(long a0, urnet_sidecar_block_batch_cb a1, Pointer a2);
   void urnet_sidecar_mail_finish_reviewed_block_batch(long a0, String a1, urnet_sidecar_block_batch_cb a2, Pointer a3);
@@ -2370,6 +2373,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_mail_inbox_flag(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_inbox_list(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_inbox_read(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_mail_inbox_search(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_inbox_state(long a0, PointerByReference a1);
   Pointer urnet_sidecar_mail_inbox_status(long a0, PointerByReference a1);
   Pointer urnet_sidecar_mail_inbox_unsubscribe(long a0, String a1, PointerByReference a2);

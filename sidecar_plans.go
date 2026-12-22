@@ -113,7 +113,7 @@ func (self *SidecarPlans) listWithRead(read func(context.Context) ([]*sidecar.Pl
 		if views == nil {
 			views = []*sidecar.PlanView{}
 		}
-		return views, sidecar.PlanControlError(err)
+		return views, sidecarPlanRefusal(err)
 	})
 	if err != nil {
 		return "", err
@@ -412,17 +412,21 @@ func (self *SidecarPlans) SetGateway(id, harness string, on bool) error {
 	})
 }
 
+// Why a plan's call was refused, as the person may read it. A daemon's refusal arrives as its words alone.
+func sidecarPlanRefusal(err error) error {
+	var control *sidecarControlError
+	if errors.As(err, &control) {
+		if safe := sidecar.PlanControlErrorOf(control.Message); safe != nil {
+			return safe
+		}
+	}
+	return sidecar.PlanControlError(err)
+}
+
 // Notify outside the state lock after a committed change.
 func (self *SidecarPlans) completed(err error) error {
 	if err != nil {
-		// A daemon's refusal arrives as its words alone.
-		var control *sidecarControlError
-		if errors.As(err, &control) {
-			if safe := sidecar.PlanControlErrorOf(control.Message); safe != nil {
-				return safe
-			}
-		}
-		return sidecar.PlanControlError(err)
+		return sidecarPlanRefusal(err)
 	}
 	for _, listener := range self.listeners.Get() {
 		connect.HandleError(listener.PlansChanged)
