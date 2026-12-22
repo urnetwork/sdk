@@ -12,9 +12,9 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// A remote agent starts with the tools, instructions and run budget its person set. A spec the daemon cannot hold the
-// agent to, a budget by day or month, is refused before anything is sent: an agent never starts with more than its
-// person chose.
+// A remote agent starts with the tools, instructions and run budget its person set. A budget by day or month, which the
+// daemon cannot hold the agent to, is refused before anything is sent: an agent never starts with more than its person
+// chose.
 func TestSidecarHarnessRemoteAgentKeepsItsSpec(t *testing.T) {
 	sent := []*sidecar.HarnessAgentParams{}
 	agent, run := sidecar.NewId(), sidecar.NewId()
@@ -39,15 +39,16 @@ func TestSidecarHarnessRemoteAgentKeepsItsSpec(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, spec := range []string{`{"model":"m","budget":{"day":1}}`, `{"model":"m","tools":["read"],"budget":{"month":1}}`} {
-		if _, err := view.NewAgent(spec); !errors.Is(err, errSidecarHarnessRemoteUnbuilt) || len(sent) != 0 {
+	for _, spec := range []string{`{"model":"m","budget":{"day":1}}`, `{"model":"m","budget":{"month":1}}`} {
+		if _, err := view.NewAgent(spec); !errors.Is(err, errSidecarHarnessRequest) || len(sent) != 0 {
 			t.Fatalf("%s: %v after %d calls", spec, err, len(sent))
 		}
 	}
 	if _, err := view.NewAgent(`{"model":"m","name":"fix","tools":["read"],"instructions":"Fix the test.","budget":{"run":0.25}}`); err != nil {
 		t.Fatal(err)
 	}
-	if len(sent) != 1 || !slices.Equal(sent[0].Tools, []string{"read"}) || sent[0].Instructions != "Fix the test." || sent[0].RunBudgetUsd != "0.25" || sent[0].Name != "fix" {
+	if len(sent) != 1 || sent[0].Instructions != "Fix the test." || sent[0].RunBudgetUsd != "0.25" || sent[0].Name != "fix" ||
+		!slices.Equal(sent[0].Tools, []string{"read"}) {
 		t.Fatalf("the daemon was sent %+v", sent)
 	}
 }
