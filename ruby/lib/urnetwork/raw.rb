@@ -256,6 +256,8 @@ module URnetwork
       callback :urnet_sidecar_drops_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_erasures_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_event_cb, [:pointer, :string], :void
+      callback :urnet_sidecar_file_erase_preview_cb, [:pointer, :string, :string], :void
+      callback :urnet_sidecar_file_erased_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_files_cb, [:pointer, :string], :void
       callback :urnet_sidecar_forward_key_store_delete_secret_cb, [:pointer, :string], :int64
       callback :urnet_sidecar_forward_key_store_get_secret_cb, [:pointer, :string], :pointer
@@ -2202,7 +2204,9 @@ module URnetwork
       attach_function :urnet_sidecar_evs_drop_history, [:uint64, :string, :string, :string, :bool, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_evs_drop_history_preview, [:uint64, :string, :string, :bool, :urnet_sidecar_drop_preview_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_evs_drops, [:uint64, :string, :urnet_sidecar_drops_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_evs_erase_file, [:uint64, :string, :string, :string, :string, :urnet_sidecar_file_erased_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_evs_erasures, [:uint64, :string, :urnet_sidecar_erasures_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_evs_file_erase_preview, [:uint64, :string, :string, :urnet_sidecar_file_erase_preview_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_evs_history, [:uint64, :string, :string, :urnet_sidecar_history_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_evs_read_head, [:uint64, :string, :string, :urnet_sidecar_bytes_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_evs_read_version, [:uint64, :string, :string, :int64, :urnet_sidecar_bytes_cb, :pointer], :void, blocking: true
@@ -2433,7 +2437,9 @@ module URnetwork
       attach_function :urnet_sidecar_privacy_view_controller_erase, [:uint64, :int64, :int64, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_privacy_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_privacy_view_controller_preview, [:uint64, :int64, :pointer, :int32, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_privacy_view_controller_redact_store, [:uint64, :int64, :int64, :bool, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_privacy_view_controller_refresh, [:uint64, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_privacy_view_controller_search_stores, [:uint64, :int64, :int64, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_privacy_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_privacy_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_private_inputs_add, [:uint64, :pointer, :int32, :bool, :bool, :pointer], :bool, blocking: true
@@ -2494,7 +2500,9 @@ module URnetwork
       attach_function :urnet_sidecar_redactions_list, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_redactions_preview, [:uint64, :pointer, :int32, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_redactions_redact, [:uint64, :pointer, :int32, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_redactions_redact_stores, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_redactions_saved_secrets, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_redactions_stores, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_remote_harnesses_add_listener, [:uint64, :urnet_sidecar_remote_harnesses_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_remote_harnesses_add_listener_for_member, [:uint64, :string, :urnet_sidecar_remote_harnesses_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_remote_harnesses_attach, [:uint64, :string, :string, :pointer], :pointer, blocking: true

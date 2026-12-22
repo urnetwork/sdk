@@ -255,6 +255,8 @@ pub type urnet_sidecar_drop_preview_cb = Option<unsafe extern "C" fn(*mut c_void
 pub type urnet_sidecar_drops_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_sidecar_erasures_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_sidecar_event_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
+pub type urnet_sidecar_file_erase_preview_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
+pub type urnet_sidecar_file_erased_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_sidecar_files_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_sidecar_forward_key_store_delete_secret_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> i64>;
 pub type urnet_sidecar_forward_key_store_get_secret_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_char>;
@@ -2203,7 +2205,9 @@ pub struct Raw {
     pub urnet_sidecar_evs_drop_history: unsafe extern "C" fn(u64, *const c_char, *const c_char, *const c_char, bool, urnet_sidecar_result_cb, *mut c_void) -> (),
     pub urnet_sidecar_evs_drop_history_preview: unsafe extern "C" fn(u64, *const c_char, *const c_char, bool, urnet_sidecar_drop_preview_cb, *mut c_void) -> (),
     pub urnet_sidecar_evs_drops: unsafe extern "C" fn(u64, *const c_char, urnet_sidecar_drops_cb, *mut c_void) -> (),
+    pub urnet_sidecar_evs_erase_file: unsafe extern "C" fn(u64, *const c_char, *const c_char, *const c_char, *const c_char, urnet_sidecar_file_erased_cb, *mut c_void) -> (),
     pub urnet_sidecar_evs_erasures: unsafe extern "C" fn(u64, *const c_char, urnet_sidecar_erasures_cb, *mut c_void) -> (),
+    pub urnet_sidecar_evs_file_erase_preview: unsafe extern "C" fn(u64, *const c_char, *const c_char, urnet_sidecar_file_erase_preview_cb, *mut c_void) -> (),
     pub urnet_sidecar_evs_history: unsafe extern "C" fn(u64, *const c_char, *const c_char, urnet_sidecar_history_cb, *mut c_void) -> (),
     pub urnet_sidecar_evs_read_head: unsafe extern "C" fn(u64, *const c_char, *const c_char, urnet_sidecar_bytes_cb, *mut c_void) -> (),
     pub urnet_sidecar_evs_read_version: unsafe extern "C" fn(u64, *const c_char, *const c_char, i64, urnet_sidecar_bytes_cb, *mut c_void) -> (),
@@ -2434,7 +2438,9 @@ pub struct Raw {
     pub urnet_sidecar_privacy_view_controller_erase: unsafe extern "C" fn(u64, i64, i64, *mut *mut c_char) -> bool,
     pub urnet_sidecar_privacy_view_controller_get_snapshot: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_sidecar_privacy_view_controller_preview: unsafe extern "C" fn(u64, i64, *const u8, i32, *mut *mut c_char) -> bool,
+    pub urnet_sidecar_privacy_view_controller_redact_store: unsafe extern "C" fn(u64, i64, i64, bool, *mut *mut c_char) -> bool,
     pub urnet_sidecar_privacy_view_controller_refresh: unsafe extern "C" fn(u64, *mut *mut c_char) -> bool,
+    pub urnet_sidecar_privacy_view_controller_search_stores: unsafe extern "C" fn(u64, i64, i64, *mut *mut c_char) -> bool,
     pub urnet_sidecar_privacy_view_controller_start: unsafe extern "C" fn(u64) -> (),
     pub urnet_sidecar_privacy_view_controller_stop: unsafe extern "C" fn(u64) -> (),
     pub urnet_sidecar_private_inputs_add: unsafe extern "C" fn(u64, *const u8, i32, bool, bool, *mut *mut c_char) -> bool,
@@ -2495,7 +2501,9 @@ pub struct Raw {
     pub urnet_sidecar_redactions_list: unsafe extern "C" fn(u64, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_redactions_preview: unsafe extern "C" fn(u64, *const u8, i32, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_redactions_redact: unsafe extern "C" fn(u64, *const u8, i32, *mut *mut c_char) -> *mut c_char,
+    pub urnet_sidecar_redactions_redact_stores: unsafe extern "C" fn(u64, *const c_char, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_redactions_saved_secrets: unsafe extern "C" fn(u64, *mut *mut c_char) -> *mut c_char,
+    pub urnet_sidecar_redactions_stores: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_remote_harnesses_add_listener: unsafe extern "C" fn(u64, urnet_sidecar_remote_harnesses_cb, *mut c_void) -> u64,
     pub urnet_sidecar_remote_harnesses_add_listener_for_member: unsafe extern "C" fn(u64, *const c_char, urnet_sidecar_remote_harnesses_cb, *mut c_void) -> u64,
     pub urnet_sidecar_remote_harnesses_attach: unsafe extern "C" fn(u64, *const c_char, *const c_char, *mut *mut c_char) -> *mut c_char,
@@ -4974,7 +4982,9 @@ impl Raw {
             urnet_sidecar_evs_drop_history: unsafe { *library.get(b"urnet_sidecar_evs_drop_history\0")? },
             urnet_sidecar_evs_drop_history_preview: unsafe { *library.get(b"urnet_sidecar_evs_drop_history_preview\0")? },
             urnet_sidecar_evs_drops: unsafe { *library.get(b"urnet_sidecar_evs_drops\0")? },
+            urnet_sidecar_evs_erase_file: unsafe { *library.get(b"urnet_sidecar_evs_erase_file\0")? },
             urnet_sidecar_evs_erasures: unsafe { *library.get(b"urnet_sidecar_evs_erasures\0")? },
+            urnet_sidecar_evs_file_erase_preview: unsafe { *library.get(b"urnet_sidecar_evs_file_erase_preview\0")? },
             urnet_sidecar_evs_history: unsafe { *library.get(b"urnet_sidecar_evs_history\0")? },
             urnet_sidecar_evs_read_head: unsafe { *library.get(b"urnet_sidecar_evs_read_head\0")? },
             urnet_sidecar_evs_read_version: unsafe { *library.get(b"urnet_sidecar_evs_read_version\0")? },
@@ -5205,7 +5215,9 @@ impl Raw {
             urnet_sidecar_privacy_view_controller_erase: unsafe { *library.get(b"urnet_sidecar_privacy_view_controller_erase\0")? },
             urnet_sidecar_privacy_view_controller_get_snapshot: unsafe { *library.get(b"urnet_sidecar_privacy_view_controller_get_snapshot\0")? },
             urnet_sidecar_privacy_view_controller_preview: unsafe { *library.get(b"urnet_sidecar_privacy_view_controller_preview\0")? },
+            urnet_sidecar_privacy_view_controller_redact_store: unsafe { *library.get(b"urnet_sidecar_privacy_view_controller_redact_store\0")? },
             urnet_sidecar_privacy_view_controller_refresh: unsafe { *library.get(b"urnet_sidecar_privacy_view_controller_refresh\0")? },
+            urnet_sidecar_privacy_view_controller_search_stores: unsafe { *library.get(b"urnet_sidecar_privacy_view_controller_search_stores\0")? },
             urnet_sidecar_privacy_view_controller_start: unsafe { *library.get(b"urnet_sidecar_privacy_view_controller_start\0")? },
             urnet_sidecar_privacy_view_controller_stop: unsafe { *library.get(b"urnet_sidecar_privacy_view_controller_stop\0")? },
             urnet_sidecar_private_inputs_add: unsafe { *library.get(b"urnet_sidecar_private_inputs_add\0")? },
@@ -5266,7 +5278,9 @@ impl Raw {
             urnet_sidecar_redactions_list: unsafe { *library.get(b"urnet_sidecar_redactions_list\0")? },
             urnet_sidecar_redactions_preview: unsafe { *library.get(b"urnet_sidecar_redactions_preview\0")? },
             urnet_sidecar_redactions_redact: unsafe { *library.get(b"urnet_sidecar_redactions_redact\0")? },
+            urnet_sidecar_redactions_redact_stores: unsafe { *library.get(b"urnet_sidecar_redactions_redact_stores\0")? },
             urnet_sidecar_redactions_saved_secrets: unsafe { *library.get(b"urnet_sidecar_redactions_saved_secrets\0")? },
+            urnet_sidecar_redactions_stores: unsafe { *library.get(b"urnet_sidecar_redactions_stores\0")? },
             urnet_sidecar_remote_harnesses_add_listener: unsafe { *library.get(b"urnet_sidecar_remote_harnesses_add_listener\0")? },
             urnet_sidecar_remote_harnesses_add_listener_for_member: unsafe { *library.get(b"urnet_sidecar_remote_harnesses_add_listener_for_member\0")? },
             urnet_sidecar_remote_harnesses_attach: unsafe { *library.get(b"urnet_sidecar_remote_harnesses_attach\0")? },

@@ -257,6 +257,8 @@ public interface Raw extends Library {
   interface urnet_sidecar_drops_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_erasures_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_event_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_sidecar_file_erase_preview_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_sidecar_file_erased_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_files_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_forward_key_store_delete_secret_cb extends Callback { long invoke(Pointer a0, String a1); }
   interface urnet_sidecar_forward_key_store_get_secret_cb extends Callback { Pointer invoke(Pointer a0, String a1); }
@@ -2203,7 +2205,9 @@ public interface Raw extends Library {
   void urnet_sidecar_evs_drop_history(long a0, String a1, String a2, String a3, byte a4, urnet_sidecar_result_cb a5, Pointer a6);
   void urnet_sidecar_evs_drop_history_preview(long a0, String a1, String a2, byte a3, urnet_sidecar_drop_preview_cb a4, Pointer a5);
   void urnet_sidecar_evs_drops(long a0, String a1, urnet_sidecar_drops_cb a2, Pointer a3);
+  void urnet_sidecar_evs_erase_file(long a0, String a1, String a2, String a3, String a4, urnet_sidecar_file_erased_cb a5, Pointer a6);
   void urnet_sidecar_evs_erasures(long a0, String a1, urnet_sidecar_erasures_cb a2, Pointer a3);
+  void urnet_sidecar_evs_file_erase_preview(long a0, String a1, String a2, urnet_sidecar_file_erase_preview_cb a3, Pointer a4);
   void urnet_sidecar_evs_history(long a0, String a1, String a2, urnet_sidecar_history_cb a3, Pointer a4);
   void urnet_sidecar_evs_read_head(long a0, String a1, String a2, urnet_sidecar_bytes_cb a3, Pointer a4);
   void urnet_sidecar_evs_read_version(long a0, String a1, String a2, long a3, urnet_sidecar_bytes_cb a4, Pointer a5);
@@ -2434,7 +2438,9 @@ public interface Raw extends Library {
   byte urnet_sidecar_privacy_view_controller_erase(long a0, long a1, long a2, PointerByReference a3);
   Pointer urnet_sidecar_privacy_view_controller_get_snapshot(long a0);
   byte urnet_sidecar_privacy_view_controller_preview(long a0, long a1, Pointer a2, int a3, PointerByReference a4);
+  byte urnet_sidecar_privacy_view_controller_redact_store(long a0, long a1, long a2, byte a3, PointerByReference a4);
   byte urnet_sidecar_privacy_view_controller_refresh(long a0, PointerByReference a1);
+  byte urnet_sidecar_privacy_view_controller_search_stores(long a0, long a1, long a2, PointerByReference a3);
   void urnet_sidecar_privacy_view_controller_start(long a0);
   void urnet_sidecar_privacy_view_controller_stop(long a0);
   byte urnet_sidecar_private_inputs_add(long a0, Pointer a1, int a2, byte a3, byte a4, PointerByReference a5);
@@ -2495,7 +2501,9 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_redactions_list(long a0, PointerByReference a1);
   Pointer urnet_sidecar_redactions_preview(long a0, Pointer a1, int a2, PointerByReference a3);
   Pointer urnet_sidecar_redactions_redact(long a0, Pointer a1, int a2, PointerByReference a3);
+  Pointer urnet_sidecar_redactions_redact_stores(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_redactions_saved_secrets(long a0, PointerByReference a1);
+  Pointer urnet_sidecar_redactions_stores(long a0, String a1, PointerByReference a2);
   long urnet_sidecar_remote_harnesses_add_listener(long a0, urnet_sidecar_remote_harnesses_cb a1, Pointer a2);
   long urnet_sidecar_remote_harnesses_add_listener_for_member(long a0, String a1, urnet_sidecar_remote_harnesses_cb a2, Pointer a3);
   Pointer urnet_sidecar_remote_harnesses_attach(long a0, String a1, String a2, PointerByReference a3);

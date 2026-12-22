@@ -2101,7 +2101,9 @@ EXPORTS
 	urnet_sidecar_evs_drop_history
 	urnet_sidecar_evs_drop_history_preview
 	urnet_sidecar_evs_drops
+	urnet_sidecar_evs_erase_file
 	urnet_sidecar_evs_erasures
+	urnet_sidecar_evs_file_erase_preview
 	urnet_sidecar_evs_history
 	urnet_sidecar_evs_read_head
 	urnet_sidecar_evs_read_version
@@ -2366,7 +2368,9 @@ EXPORTS
 	urnet_sidecar_privacy_view_controller_erase
 	urnet_sidecar_privacy_view_controller_get_snapshot
 	urnet_sidecar_privacy_view_controller_preview
+	urnet_sidecar_privacy_view_controller_redact_store
 	urnet_sidecar_privacy_view_controller_refresh
+	urnet_sidecar_privacy_view_controller_search_stores
 	urnet_sidecar_privacy_view_controller_start
 	urnet_sidecar_privacy_view_controller_stop
 	urnet_sidecar_private_inputs_add
@@ -2430,7 +2434,9 @@ EXPORTS
 	urnet_sidecar_redactions_list
 	urnet_sidecar_redactions_preview
 	urnet_sidecar_redactions_redact
+	urnet_sidecar_redactions_redact_stores
 	urnet_sidecar_redactions_saved_secrets
+	urnet_sidecar_redactions_stores
 	urnet_sidecar_register_presence_key
 	urnet_sidecar_registered_presence_key_ids
 	urnet_sidecar_remote_harnesses
