@@ -218,6 +218,7 @@ func TestSidecarConnectionsActsRefuseFailClosed(t *testing.T) {
 			"add":        connections.AddFeature("personal", "mail", nil),
 			"here":       connections.UseHere("personal", nil),
 			"replace":    connections.Replace("personal", nil),
+			"dismiss":    connections.DismissReplace("personal"),
 			"disconnect": connections.Disconnect("personal"),
 			"answer":     connections.Answer("request", `{}`),
 		} {
@@ -286,11 +287,15 @@ func TestSidecarConnectionsActsEndAtClose(t *testing.T) {
 		"add":        connections.AddFeature("personal", "mail", nil),
 		"here":       connections.UseHere("personal", nil),
 		"replace":    connections.Replace("personal", nil),
+		"dismiss":    connections.DismissReplace("personal"),
 		"disconnect": connections.Disconnect("personal"),
 		"answer":     connections.Answer("request", `{}`),
 	} {
 		if !errors.Is(err, sidecar.ErrSidecarClosed) {
 			t.Errorf("%s on a closed Sidecar: %v", name, err)
 		}
+	}
+	if _, err := connections.ToReplace(); !errors.Is(err, sidecar.ErrSidecarClosed) {
+		t.Errorf("what to replace on a closed Sidecar: %v", err)
 	}
 }

@@ -15,10 +15,15 @@
 //	AddFeature(label, feature, listener)
 //	                         one more feature of the connection labeled label, by the same sign-in
 //	UseHere(label, listener) the connection another platform made, made usable on this device by its own sign-in (§25.7)
+//	ToReplace()              the connections a revoked device could read (§25.7's A lost device), a JSON array: each one's
+//	                         label, service and account, the device lost, whether its tokens were written anew since, and
+//	                         the pages where the person removes the app first at a provider that ends no single token
 //	Replace(label, listener) the connection signed in again as the same account once everything a lost device held of it is
 //	                         ended (§25.7's A lost device), from any of the person's devices whichever made it (QD-1659):
-//	                         every token ended at the provider before the page opens, or, at a provider that ends no
-//	                         single token, the pages where the person removes the app first, in the page's request
+//	                         every token ended at the provider before the page opens (not_revoked where one could not be,
+//	                         no page opened then), or, at a provider that ends no single token, the pages where the person
+//	                         removes the app first, in the page's request
+//	DismissReplace(label)    the person's answer that the connection need not be replaced: it leaves ToReplace here
 //	Disconnect(label)        the connection's tokens ended, the calendar links that name it removed with its repo
 //	                         (§25.6): what ur disconnect does once the person confirmed it, here confirmed in the app's
 //	                         UI; not_revoked where a token could not be ended, nothing removed
@@ -334,7 +339,8 @@ func (self *SidecarConnections) Replace(label string, listener SidecarConnectLis
 		if err != nil {
 			return err
 		}
-		replacing, err := replace.Begin(ctx, &sidecar.ConnectionReplaceArgs{Origin: sidecar.SidecarActConfirmed, RepoId: view.RepoId})
+		replacing, err := replace.Begin(ctx, &sidecar.ConnectionReplaceArgs{Origin: sidecar.SidecarActConfirmed, RepoId: view.RepoId,
+			AndroidScheme: true})
 		if err != nil {
 			return err
 		}
@@ -346,6 +352,46 @@ func (self *SidecarConnections) Replace(label string, listener SidecarConnectLis
 			return sidecarConnectRun(ctx, replacing.Flow, replacing.Pages, host, view)
 		})
 		return nil
+	})
+}
+
+// The connections a revoked device could read, as the app offers to replace them (see the file header).
+func (self *SidecarConnections) ToReplace() (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		local, err := self.local()
+		if err != nil {
+			return "", err
+		}
+		replace, err := local.ConnectionReplace()
+		if err != nil {
+			return "", err
+		}
+		offers, err := sidecar.SettledConnectionRead(self.ctx(), local, replace.Offers)
+		if err != nil {
+			return "", err
+		}
+		data, err := json.Marshal(offers)
+		return string(data), err
+	})
+}
+
+// The person's answer that the connection labeled label need not be replaced (see the file header).
+func (self *SidecarConnections) DismissReplace(label string) error {
+	return traceWithError(func() error {
+		local, err := self.local()
+		if err != nil {
+			return err
+		}
+		ctx := self.ctx()
+		view, err := sidecarConnectionView(ctx, local, label)
+		if err != nil {
+			return err
+		}
+		replace, err := local.ConnectionReplace()
+		if err != nil {
+			return err
+		}
+		return replace.Dismiss(ctx, sidecar.SidecarActConfirmed, view.RepoId)
 	})
 }
 

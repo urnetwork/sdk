@@ -265,9 +265,12 @@ func (self *SidecarCompute) Request(action string) error {
 	})
 }
 
-// The action JSON includes the refusal reason, onboarding and this
-// device's purchase and link capabilities. A bare kind denotes a balance
-// refusal, without assuming the device may buy credits or open a link.
+// The action JSON includes the refusal reason, onboarding, and the build's
+// distribution (ClientDistribution*) with the storefront its store reports,
+// which decide whether it sells credits and links to web checkout. An app
+// that names no distribution states the two itself, as can_buy_credits and
+// can_link. A bare kind denotes a balance refusal, without assuming the
+// device may buy credits or open a link.
 func (self *SidecarCompute) Upsell(action string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		input := sidecar.ComputeAction{Action: action, Reason: "balance"}

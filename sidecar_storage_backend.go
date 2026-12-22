@@ -7,8 +7,8 @@
 //	        StorageExport and StorageImport over a directory the core opens. A refusal is the core's own
 //	        (StorageActRefusal), its code and words unchanged
 //	remote  ur daemon's storage methods (§5.8), named here since a mobile build links none of the daemon's code, and
-//	        held to the root's by sidecar_storage_remote_test.go. storage.status, storage.cache, storage.export and
-//	        storage.migrations go plain; storage.cap, storage.designate, storage.import, storage.migrate,
+//	        held to the root's by sidecar_storage_remote_test.go. storage.status, storage.cache, storage.keep,
+//	        storage.export and storage.migrations go plain; storage.cap, storage.designate, storage.import, storage.migrate,
 //	        storage.pause, storage.resume, storage.pair and storage.unpair go confirmed. A reply's refusal,
 //	        {refusal: {code, message}}, is the answer; a daemon's rpc error is the call's
 //
@@ -31,6 +31,7 @@ import (
 const (
 	sidecarControlMethodStorageStatus       = "storage.status"
 	sidecarControlMethodStorageCache        = "storage.cache"
+	sidecarControlMethodStorageKeep         = "storage.keep"
 	sidecarControlMethodStorageCap          = "storage.cap"
 	sidecarControlMethodStorageDesignate    = "storage.designate"
 	sidecarControlMethodStorageExport       = "storage.export"
@@ -74,6 +75,18 @@ type sidecarControlStorageCacheParams struct {
 	ByteCount int64  `json:"byte_count,omitempty"`
 }
 
+// storage.keep's params, and what its keep says.
+type sidecarControlStorageKeepParams struct {
+	Network string `json:"network,omitempty"`
+	RepoId  string `json:"repo_id"`
+	Keep    string `json:"keep,omitempty"`
+}
+
+const (
+	sidecarControlStorageKeepOn  = "on"
+	sidecarControlStorageKeepOff = "off"
+)
+
 // storage.cap's params.
 type sidecarControlStorageCapParams struct {
 	Network   string `json:"network,omitempty"`
@@ -100,6 +113,8 @@ type sidecarControlStorageReply struct {
 	Refusal *sidecarControlStorageRefusal `json:"refusal,omitempty"`
 	// storage.status alone: this device is an Owner's (QD-1877), which the bar reads (sidecar_storage_bar.go).
 	OwnerDevice bool `json:"owner_device,omitempty"`
+	// storage.keep alone: the device keeps the repo offline.
+	KeptOffline bool `json:"kept_offline,omitempty"`
 }
 
 // The status, or the refusal, or errSidecarStorageReply for neither.
@@ -194,6 +209,25 @@ func (self *sidecarStorageLocalBackend) setCache(ctx context.Context, choice str
 		return nil, sidecarStorageLocalErr(err)
 	}
 	return self.status(ctx)
+}
+
+// See sidecarStorageBackend.
+func (self *sidecarStorageLocalBackend) keepOffline(ctx context.Context, repoId *Id, keep *bool) (bool, error) {
+	kept := false
+	err := self.work(func() error {
+		if keep != nil {
+			if err := self.local.SetStorageKeepOffline(sidecar.Id(repoId.id), *keep); err != nil {
+				return err
+			}
+		}
+		var err error
+		kept, err = self.local.StorageKeepsOffline(sidecar.Id(repoId.id))
+		return err
+	})
+	if err != nil {
+		return false, sidecarStorageLocalErr(err)
+	}
+	return kept, nil
 }
 
 // See sidecarStorageBackend.
@@ -348,6 +382,25 @@ func (self *sidecarStorageRemoteBackend) setCap(ctx context.Context, choice stri
 func (self *sidecarStorageRemoteBackend) setCache(ctx context.Context, choice string, byteCount int64) (*SidecarStorageStatus, error) {
 	params := &sidecarControlStorageCacheParams{Network: self.network(), Cache: choice, ByteCount: byteCount}
 	return self.callStatus(ctx, sidecarControlMethodStorageCache, params, false)
+}
+
+// See sidecarStorageBackend.
+func (self *sidecarStorageRemoteBackend) keepOffline(ctx context.Context, repoId *Id, keep *bool) (bool, error) {
+	params := &sidecarControlStorageKeepParams{Network: self.network(), RepoId: repoId.String()}
+	if keep != nil {
+		params.Keep = sidecarControlStorageKeepOff
+		if *keep {
+			params.Keep = sidecarControlStorageKeepOn
+		}
+	}
+	reply := &sidecarControlStorageReply{}
+	if err := self.remote.call(ctx, sidecarControlMethodStorageKeep, params, false, reply); err != nil {
+		return false, err
+	}
+	if _, err := reply.answer(); err != nil {
+		return false, err
+	}
+	return reply.KeptOffline, nil
 }
 
 // See sidecarStorageBackend: no daemon holds a phone's switch.
