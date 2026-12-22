@@ -2,11 +2,12 @@
 
 package sdk
 
-// The storage component on every host (QD-1887): this sdk links no storage engines, yet the core's storage component
-// asks api for the network's limits at each generation and each LimitsRefreshInterval, so an app learns its tier as a
-// daemon does: Pro reads hosted with the store in use known, so T56's history may leave the device, and Community's
-// island turns D-PROTO-25's restricted sessions on while no store opens here. The api is in process; the clock is
-// real time but for the refresh waits, which the test releases. Synthetic values only.
+// The storage component on every host (QD-1887): the core's storage component asks api for the network's limits at each
+// generation and each LimitsRefreshInterval, so an app learns its tier as a daemon does: Pro reads hosted with the
+// store in use known, so T56's history may leave the device, and Community's island turns D-PROTO-25's restricted
+// sessions on, which a host handed no storage engines does while no store opens there. The api is in process; the
+// clock is real time but for the refresh waits, which the test releases. An app's own island, on the engines this sdk
+// hands the core, is sidecar_storage_engines_test.go's. Synthetic values only.
 
 import (
 	"context"
@@ -110,7 +111,7 @@ func (self testStorageLimitsPlatform) RoundTrip(request *http.Request) (*http.Re
 	return reply.Result(), nil
 }
 
-// A local Sidecar, composed as an app's with no storage engines, enrolls; its generation asks api for the limits on
+// A local Sidecar, composed as an app's with its storage engines taken away, enrolls; its generation asks api for the limits on
 // the child's token and keeps the tier.
 func TestSdkLocalSidecarWithNoEnginesLearnsItsStorageTier(t *testing.T) {
 	networkId, parentId, childId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
@@ -145,18 +146,19 @@ func TestSdkLocalSidecarWithNoEnginesLearnsItsStorageTier(t *testing.T) {
 		asks += 1
 		return http.StatusOK, &sidecar.QuotaLimits{Tier: tier, Limits: map[string]int64{}}
 	}))
-	engines := true
+	engines := false
 	local := newTestSidecarWorld(t).openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
 		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
 			settings.Connect.Platform = testStorageLimitsPlatform{api: api}
 			settings.Clock = clock
 			settings.Storage.Device.LimitsRefreshInterval = testStorageLimitsInterval
 			engines = settings.Connect.StorageEngines != nil
+			settings.Connect.StorageEngines = nil
 		},
 		hostCredentialStores: func() []sidecar.SidecarHostCredentialStore { return nil },
 	})
-	if engines {
-		t.Fatal("the sdk handed the core storage engines")
+	if !engines {
+		t.Fatal("the sdk handed the core no storage engines")
 	}
 	awaitTestSidecarState(t, local, sidecar.SidecarStateUnenrolled, "")
 	core := local.Core()
