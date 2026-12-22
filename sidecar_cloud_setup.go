@@ -121,6 +121,11 @@ type SidecarCloudPlan struct {
 	MachineType string `json:"machine_type"`
 	// The selected family uses sev-snp or tdx. Empty for a plain indexer or an unknown family.
 	Confidential string `json:"confidential,omitempty"`
+	// An enclave's label (ComputeLabelA1's or ComputeLabelAp's word), who holds its machine and the label's line, each
+	// from the policy (CL5). Empty for a plain indexer, and where the policy pins no image for the machine.
+	Label      string `json:"label,omitempty"`
+	Holder     string `json:"holder,omitempty"`
+	Disclosure string `json:"disclosure,omitempty"`
 	// The published image or AMI and its version; "" until cloud-images publishes them (incomplete).
 	Image string `json:"image,omitempty"`
 	// The egress-only path; "" until the adapters say (incomplete).
@@ -157,13 +162,17 @@ type SidecarCloudResource struct {
 	State string `json:"state"`
 	// creating's: invite | create | boot | enroll | evidence | admit | designate
 	Step string `json:"step,omitempty"`
-	// A stop the cloud made, in its own words; the engine reads none yet (incomplete).
+	// A stop the cloud made, in its own words; empty where the cloud says nothing of it.
 	Reason string `json:"reason,omitempty"`
 	// Once enrolled.
 	SidecarId *Id `json:"sidecar_id,omitempty"`
 	// The enclave's id when the stack names one.
-	EnclaveId  *Id  `json:"enclave_id,omitempty"`
-	HoldsStore bool `json:"holds_store,omitempty"`
+	EnclaveId *Id `json:"enclave_id,omitempty"`
+	// An enclave's label and who holds its machine, in SidecarCloudPlan's words, once a device verified its evidence
+	// (CL10).
+	Label      string `json:"label,omitempty"`
+	Holder     string `json:"holder,omitempty"`
+	HoldsStore bool   `json:"holds_store,omitempty"`
 	// Its plan's estimate, for a create this Sidecar ran; 0 otherwise.
 	MonthlyMicros int64 `json:"monthly_micros,omitempty"`
 	// failed: a CLOUD_ code.
@@ -687,6 +696,7 @@ func (self *SidecarCloudSetup) plan(spec *SidecarCloudSpec) (*SidecarCloudPlan, 
 	plan := &SidecarCloudPlan{PlanId: sidecarIdOfValue(planId), Spec: spec, MachineType: answered.MachineType}
 	if spec.Kind == sidecar.CloudKindIndexerEnclave || spec.Kind == sidecar.CloudKindAgentsEnclave {
 		plan.Confidential = sidecar.CloudEnclaveMachine(spec.Cloud, answered.MachineType)
+		plan.Label, plan.Holder, plan.Disclosure = string(answered.Label), answered.Holder, answered.Disclosure
 	}
 	if price := answered.Price; price != nil {
 		hours := self.settings.MonthHours
@@ -842,6 +852,7 @@ func sidecarCloudResourceOf(status *sidecar.CloudStackStatus) *SidecarCloudResou
 	resource := &SidecarCloudResource{
 		ResourceId: sidecarIdOfValue(record.StackId), Cloud: record.Cloud, Region: record.Region, Kind: record.Kind,
 		Size: record.Shape, DiskByteCount: record.DataDiskGiB << 30, HoldsStore: record.Store,
+		Label: string(status.Label), Holder: status.Holder,
 	}
 	if record.Resources != nil {
 		resource.Account = record.Resources.Account
@@ -861,7 +872,7 @@ func sidecarCloudResourceOf(status *sidecar.CloudStackStatus) *SidecarCloudResou
 	case status.Vm.State == "gone":
 		resource.State = sidecarCloudStateDeleted
 	default:
-		resource.State = status.Vm.State
+		resource.State, resource.Reason = status.Vm.State, status.Vm.Reason
 	}
 	if status.Code != "" {
 		resource.State, resource.Code, resource.Message = sidecarCloudStateFailed, status.Code, status.Message
