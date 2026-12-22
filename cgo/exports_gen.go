@@ -33997,6 +33997,25 @@ func urnet_sidecar_connections_list(self C.uint64_t, outError **C.char) *C.char 
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_connections_replace
+func urnet_sidecar_connections_replace(self C.uint64_t, label *C.char, listener_connect_ended C.urnet_sidecar_connect_cb, listener_user_data unsafe.Pointer, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_connections_replace")
+	self_, ok := resolveHandle[*sdk.SidecarConnections](uint64(self), "urnet_sidecar_connections_replace")
+	if !ok {
+		return C.bool(false)
+	}
+	var listener_ sdk.SidecarConnectListener
+	if listener_connect_ended != nil {
+		listener_ = &cAdapterSidecarConnectListener{cbConnectEnded: listener_connect_ended, userData: listener_user_data}
+	}
+	err := self_.Replace(goString(label), listener_)
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
 //export urnet_sidecar_connections_services
 func urnet_sidecar_connections_services(self C.uint64_t, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_connections_services")

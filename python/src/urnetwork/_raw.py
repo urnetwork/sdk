@@ -3927,6 +3927,8 @@ def bind(lib):
     lib.urnet_sidecar_connections_disconnect.restype = c_bool
     lib.urnet_sidecar_connections_list.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_connections_list.restype = c_void_p
+    lib.urnet_sidecar_connections_replace.argtypes = [c_uint64, c_char_p, urnet_sidecar_connect_cb, c_void_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_connections_replace.restype = c_bool
     lib.urnet_sidecar_connections_services.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_connections_services.restype = c_void_p
     lib.urnet_sidecar_connections_services_with_disclosures.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]

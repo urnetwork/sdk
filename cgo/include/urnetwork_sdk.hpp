@@ -1101,6 +1101,13 @@ inline constexpr const char* SidecarCodeRevokeRefused = "REVOKE_REFUSED";
 inline constexpr const char* SidecarCodeRevokeSelf = "REVOKE_SELF";
 inline constexpr const char* SidecarCodeRevokeSince = "REVOKE_SINCE";
 inline constexpr const char* SidecarCodeRevokeStale = "REVOKE_STALE";
+inline constexpr const char* SidecarCodeSignOutChanged = "SIGN_OUT_CHANGED";
+inline constexpr const char* SidecarCodeSignOutLocalOnly = "SIGN_OUT_LOCAL_ONLY";
+inline constexpr const char* SidecarCodeSignOutNotEnrolled = "SIGN_OUT_NOT_ENROLLED";
+inline constexpr const char* SidecarCodeSignOutNotReady = "SIGN_OUT_NOT_READY";
+inline constexpr const char* SidecarCodeSignOutPending = "SIGN_OUT_PENDING";
+inline constexpr const char* SidecarCodeSignOutRetry = "SIGN_OUT_RETRY";
+inline constexpr const char* SidecarCodeSignOutUnverified = "SIGN_OUT_UNVERIFIED";
 inline constexpr const char* SidecarCodeStartOverInstanceLost = "START_OVER_INSTANCE_LOST";
 inline constexpr const char* SidecarCodeStartOverLocalOnly = "START_OVER_LOCAL_ONLY";
 inline constexpr const char* SidecarCodeStartOverLocked = "START_OVER_LOCKED";
@@ -40979,6 +40986,7 @@ public:
 	void connect(const std::string& request_json, SidecarConnectListener listener) const;
 	void disconnect(const std::string& label) const;
 	std::string list() const;
+	void replace(const std::string& label, SidecarConnectListener listener) const;
 	std::string services() const;
 	std::string servicesWithDisclosures(const std::string& locale) const;
 	void useHere(const std::string& label, SidecarConnectListener listener) const;
@@ -63320,6 +63328,23 @@ inline std::string SidecarConnections::list() const {
 		detail::throwError(err_c);
 	}
 	return detail::takeString(r_c);
+}
+inline void SidecarConnections::replace(const std::string& label, SidecarConnectListener listener) const {
+	std::shared_ptr<SidecarConnectListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarConnectListener>(std::move(listener));
+	}
+	if (listener_fn) {
+		retain(listener_fn);
+	}
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_connections_replace(handle(), label.c_str(), listener_fn ? &detail::retained_sidecar_connect : nullptr, listener_fn.get(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_connections_replace failed");
+	}
 }
 inline std::string SidecarConnections::services() const {
 	char* err_c = nullptr;

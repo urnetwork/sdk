@@ -90,12 +90,13 @@ func TestSidecarConnectHostCallbackOnce(t *testing.T) {
 	callback := "https://oauth.ur.example/cb/google?code=synthetic&state=synthetic"
 	host := &testSidecarConnectHost{callback: callback}
 	flow := &testSidecarConnectFlow{result: &sidecar.ConnectResult{FeaturesOff: []string{"mail"}}}
-	connected, err := sidecarConnectRun(context.Background(), flow, host, nil)
+	connected, err := sidecarConnectRun(context.Background(), flow, []*sidecar.ServiceRevocationPage{{Url: "https://myapps.example"}}, host, nil)
 	if err != nil || !slices.Equal(flow.completed, []string{callback}) || flow.waited != 0 || flow.closed != 1 || len(host.opened) != 1 {
 		t.Fatalf("a phone's sign-in: %v, completed %v, waited %d, closed %d, opened %v", err, flow.completed, flow.waited, flow.closed, host.opened)
 	}
 	open := &sidecarConnectOpen{}
-	if err := json.Unmarshal([]byte(host.opened[0]), open); err != nil || open.Url != flow.AuthorizationUrl() || open.RedirectUri != flow.RedirectUri() {
+	if err := json.Unmarshal([]byte(host.opened[0]), open); err != nil || open.Url != flow.AuthorizationUrl() || open.RedirectUri != flow.RedirectUri() ||
+		len(open.Pages) != 1 || open.Pages[0].Url != "https://myapps.example" {
 		t.Fatalf("the host was handed %s", host.opened[0])
 	}
 	reply := sidecarConnectReply(connected, nil)
@@ -105,7 +106,7 @@ func TestSidecarConnectHostCallbackOnce(t *testing.T) {
 
 	left := &testSidecarConnectHost{}
 	leftFlow := &testSidecarConnectFlow{result: &sidecar.ConnectResult{}}
-	if _, err := sidecarConnectRun(context.Background(), leftFlow, left, nil); !errors.Is(err, sidecar.ErrConnectDeclined) || len(leftFlow.completed) != 0 ||
+	if _, err := sidecarConnectRun(context.Background(), leftFlow, nil, left, nil); !errors.Is(err, sidecar.ErrConnectDeclined) || len(leftFlow.completed) != 0 ||
 		leftFlow.closed != 1 {
 		t.Fatalf("a sign-in left: %v, completed %v", err, leftFlow.completed)
 	}
@@ -115,7 +116,7 @@ func TestSidecarConnectHostCallbackOnce(t *testing.T) {
 
 	desktop := &testSidecarConnectHost{callback: "https://elsewhere.example/cb?code=planted"}
 	desktopFlow := &testSidecarConnectFlow{loopback: &sidecar.ConnectLoopback{}, result: &sidecar.ConnectResult{}}
-	if _, err := sidecarConnectRun(context.Background(), desktopFlow, desktop, nil); err != nil || desktopFlow.waited != 1 ||
+	if _, err := sidecarConnectRun(context.Background(), desktopFlow, nil, desktop, nil); err != nil || desktopFlow.waited != 1 ||
 		len(desktopFlow.completed) != 0 || len(desktop.opened) != 1 || desktopFlow.closed != 1 {
 		t.Fatalf("a desktop's sign-in: %v, waited %d, completed %v", err, desktopFlow.waited, desktopFlow.completed)
 	}
@@ -155,6 +156,33 @@ func TestSidecarConnectionsAuthorizeAndroid(t *testing.T) {
 	}
 }
 
+// revokeAccess() through the host: Authorize asked with revoke and the account, never for a token; an account the phone does
+// not hold is nothing to end, and any other answer leaves the grant standing for the person to end again.
+func TestSidecarConnectionsRevokeAndroid(t *testing.T) {
+	host := &testSidecarConnectHost{authorize: `{}`}
+	var revoker sidecar.ConnectAccessRevoker = &sidecarConnectAuthorizer{host: host}
+	request := &sidecar.ConnectRevokeAccessRequest{Service: "google", ClientId: "synthetic.apps.example", Account: "bo@mail.example", Scopes: []string{"calendar"}}
+	if err := revoker.RevokeAccess(context.Background(), request); err != nil {
+		t.Fatalf("the grant's end: %v", err)
+	}
+	asked := map[string]any{}
+	if err := json.Unmarshal([]byte(host.authorized[0]), &asked); err != nil || asked["revoke"] != true || asked["account"] != "bo@mail.example" ||
+		asked["client_id"] != "synthetic.apps.example" {
+		t.Fatalf("the host was asked %s", host.authorized[0])
+	}
+	for answer, want := range map[string]error{
+		`{"error":"account_missing"}`:  sidecar.ErrConnectAccountMissing,
+		`{"error":"consent_required"}`: sidecar.ErrConnectDeclined,
+		`{"access_token":"planted"}`:   sidecar.ErrConnectDeclined,
+		`not json`:                     sidecar.ErrConnectDeclined,
+	} {
+		host.authorize = answer
+		if err := revoker.RevokeAccess(context.Background(), request); !errors.Is(err, want) {
+			t.Errorf("%s answered %v, want %v", answer, err, want)
+		}
+	}
+}
+
 // The redirect is the definition's App Link only where the app says its Auth Tab holds oauth.ur.io's verified App Link;
 // absent or false, the private-use scheme.
 func TestAndroidAppLinkOnlyWhenVerified(t *testing.T) {
@@ -189,6 +217,7 @@ func TestSidecarConnectionsActsRefuseFailClosed(t *testing.T) {
 			"connect":    connections.Connect(`{"service":"google"}`, nil),
 			"add":        connections.AddFeature("personal", "mail", nil),
 			"here":       connections.UseHere("personal", nil),
+			"replace":    connections.Replace("personal", nil),
 			"disconnect": connections.Disconnect("personal"),
 			"answer":     connections.Answer("request", `{}`),
 		} {
@@ -207,6 +236,7 @@ func TestSidecarConnectionsActsRefuseFailClosed(t *testing.T) {
 		"connect": connections.Connect(`{"service":"google"}`, nil),
 		"add":     connections.AddFeature("personal", "mail", nil),
 		"here":    connections.UseHere("personal", nil),
+		"replace": connections.Replace("personal", nil),
 	} {
 		if !errors.Is(err, errSidecarConnectNoHost) {
 			t.Errorf("%s without a browser seam: %v", name, err)
@@ -255,6 +285,7 @@ func TestSidecarConnectionsActsEndAtClose(t *testing.T) {
 		"connect":    connections.Connect(`{"service":"google"}`, nil),
 		"add":        connections.AddFeature("personal", "mail", nil),
 		"here":       connections.UseHere("personal", nil),
+		"replace":    connections.Replace("personal", nil),
 		"disconnect": connections.Disconnect("personal"),
 		"answer":     connections.Answer("request", `{}`),
 	} {

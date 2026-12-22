@@ -1063,6 +1063,13 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_CODE_REVOKE_SELF "REVOKE_SELF"
 #define URNET_SIDECAR_CODE_REVOKE_SINCE "REVOKE_SINCE"
 #define URNET_SIDECAR_CODE_REVOKE_STALE "REVOKE_STALE"
+#define URNET_SIDECAR_CODE_SIGN_OUT_CHANGED "SIGN_OUT_CHANGED"
+#define URNET_SIDECAR_CODE_SIGN_OUT_LOCAL_ONLY "SIGN_OUT_LOCAL_ONLY"
+#define URNET_SIDECAR_CODE_SIGN_OUT_NOT_ENROLLED "SIGN_OUT_NOT_ENROLLED"
+#define URNET_SIDECAR_CODE_SIGN_OUT_NOT_READY "SIGN_OUT_NOT_READY"
+#define URNET_SIDECAR_CODE_SIGN_OUT_PENDING "SIGN_OUT_PENDING"
+#define URNET_SIDECAR_CODE_SIGN_OUT_RETRY "SIGN_OUT_RETRY"
+#define URNET_SIDECAR_CODE_SIGN_OUT_UNVERIFIED "SIGN_OUT_UNVERIFIED"
 #define URNET_SIDECAR_CODE_START_OVER_INSTANCE_LOST "START_OVER_INSTANCE_LOST"
 #define URNET_SIDECAR_CODE_START_OVER_LOCAL_ONLY "START_OVER_LOCAL_ONLY"
 #define URNET_SIDECAR_CODE_START_OVER_LOCKED "START_OVER_LOCKED"
@@ -4239,6 +4246,7 @@ bool urnet_sidecar_connections_answer(uint64_t self, const char* request_id, con
 bool urnet_sidecar_connections_connect(uint64_t self, const char* request_json, urnet_sidecar_connect_cb listener_connect_ended, void* listener_user_data, char** out_error);
 bool urnet_sidecar_connections_disconnect(uint64_t self, const char* label, char** out_error);
 char* urnet_sidecar_connections_list(uint64_t self, char** out_error);
+bool urnet_sidecar_connections_replace(uint64_t self, const char* label, urnet_sidecar_connect_cb listener_connect_ended, void* listener_user_data, char** out_error);
 char* urnet_sidecar_connections_services(uint64_t self, char** out_error);
 char* urnet_sidecar_connections_services_with_disclosures(uint64_t self, const char* locale, char** out_error);
 bool urnet_sidecar_connections_use_here(uint64_t self, const char* label, urnet_sidecar_connect_cb listener_connect_ended, void* listener_user_data, char** out_error);
