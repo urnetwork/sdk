@@ -389,6 +389,22 @@ func TestEvictedStoreStartsFresh(t *testing.T) {
 	}
 }
 
+// A browser that blocks the origin's storage throws from indexedDB.open. The Worker answers that the network did not
+// open, so the page can say so, and opens it once the person allows storage.
+func TestBlockedStorageDoesNotEndTheWorker(t *testing.T) {
+	control := testFakeIndexedDb(t)
+	name := indexedDbNetworkName(testDatabaseNamePrefix(t), sidecar.NewId())
+	control.Set("blocked", true)
+	defer control.Set("blocked", false)
+	if _, err := openIndexedDb(name); !errors.Is(err, errBrowserCall) {
+		t.Errorf("a blocked database opened: %v", err)
+	}
+	control.Set("blocked", false)
+	if _, err := openIndexedDb(name); err != nil {
+		t.Errorf("the database did not open once storage was allowed: %v", err)
+	}
+}
+
 // Two networks' instances, each loaded before either writes, each record their own network, as an enrollment in one
 // tab beside an enrollment in another does: both records stand, since each network's database holds its own instance
 // document. Over one document shared by both, the second write would have dropped the first one's network
