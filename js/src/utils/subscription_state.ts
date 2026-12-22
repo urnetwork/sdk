@@ -6,9 +6,11 @@
  * Pro-ending notice (owner, 2026-12-15, the monetize spec D4): a year of Pro
  * that will not renew on its own, from 14 days before it ends
  * (`proEndingBannerShows`, `proEndingNotificationDue`). And the other-plan
- * notice (owner, 2026-12-22), after a crypto payment was credited beside
+ * notice (owner, 2026-12-22), after a crypto or card payment was credited beside
  * another plan: we turned that plan's renewal off, or the user has to cancel it
- * (`otherPlanNoticeShows`).
+ * (`otherPlanNoticeShows`). And, of the same day, when a guest is asked to add a
+ * sign-in (`guestSignInFor`) and the button that sells Pro beside the plan
+ * (`buyProOfferFor`).
  *
  * This is the TypeScript twin of `sdk/subscription_state.go`:
  * `subscriptionStateFor` is Go's `SubscriptionStateFor`. The Go version is
@@ -46,7 +48,40 @@ export const OtherPlanMessageRenewsApple = "other_plan_renews_apple";
 export const OtherPlanMessageRenewsGoogle = "other_plan_renews_google";
 export const OtherPlanMessageRenewsCard = "other_plan_renews_card";
 export const OtherPlanMessageRenewsGamma = "other_plan_renews_gamma";
+/** The same after a card payment. */
+export const OtherPlanCardMessageRenewalOff = "other_plan_card_renewal_off";
+export const OtherPlanCardMessageRenewsApple = "other_plan_card_renews_apple";
+export const OtherPlanCardMessageRenewsGoogle = "other_plan_card_renews_google";
+export const OtherPlanCardMessageRenewsGamma = "other_plan_card_renews_gamma";
 export const OtherPlanActionCancel = "other_plan_cancel";
+
+/** What the button that sells Pro does (BuyProOffer.kind). */
+export const BuyProKindGetPro = "get_pro";
+export const BuyProKindAddYear = "add_year";
+export const BuyProKindChangeToYearly = "change_to_yearly";
+
+/** The localizations keys of that button and of the line under it. */
+export const BuyProLabelGetPro = "get_pro";
+export const BuyProLabelRenew = "crypto_term_renew";
+export const BuyProLabelAddYear = "buy_pro_add_year";
+export const BuyProLabelChangeToYearly = "buy_pro_change_to_yearly";
+export const BuyProNoteNewYear = "buy_pro_new_year_note";
+export const BuyProNoteDifference = "buy_pro_difference_note";
+export const BuyProNoteNewPlan = "buy_pro_new_plan_note";
+
+/** When a guest is asked to add a sign-in (guestSignInFor). */
+export const GuestSignInBeforePayment = "before_payment";
+export const GuestSignInAfterPayment = "after_payment";
+
+/** The localizations keys of the request after a payment; the title is also its button. */
+export const GuestSignInTitle = "add_a_sign_in_method";
+export const GuestSignInBody = "guest_paid_add_sign_in_body";
+export const GuestSignInPutOff = "not_now";
+
+/** The localizations keys of the question before a guest that has paid signs out; its first button is GuestSignInTitle. */
+export const GuestSignOutTitle = "guest_paid_sign_out_title";
+export const GuestSignOutBody = "guest_paid_sign_out_body";
+export const GuestSignOutAnyway = "guest_paid_sign_out_anyway";
 
 export interface PaymentFailedNotice {
   /** the store retrying the payment: "stripe" */
@@ -96,9 +131,9 @@ export interface ProEndingStatus {
   notificationAllowed: boolean;
 }
 
-/** The other plan beside a credited crypto payment (Go's OtherPlanNotice). */
+/** The other plan beside a credited payment (Go's OtherPlanNotice). */
 export interface OtherPlanNotice {
-  /** names the plan's store and the crypto payment: keep it when the user closes the notice, for otherPlanNoticeShows */
+  /** names the plan's store and the payment: keep it when the user closes the notice, for otherPlanNoticeShows */
   id: string;
   /** the store that bills the other plan: stripe | apple | google | gamma */
   store: string;
@@ -119,8 +154,22 @@ export interface SubscriptionState {
   trialKnown: boolean;
   /** a year of Pro that will not renew on its own; null while Pro renews, is in a trial or is not a year, and while the details are not read */
   proEnding: ProEndingStatus | null;
-  /** the other plan beside a credited crypto payment, also a closed one (otherPlanNoticeShows); null for none */
+  /** the other plan beside a credited payment, also a closed one (otherPlanNoticeShows); null for none */
   otherPlan: OtherPlanNotice | null;
+  /** when the guest is asked to add a sign-in: GuestSignIn*, "" for never. The page itself keeps that the user put it off. */
+  guestSignIn: string;
+}
+
+/** The button that sells Pro beside the plan (Go's BuyProOffer). */
+export interface BuyProOffer {
+  /** BuyProKind* */
+  kind: string;
+  /** the button's localizations key */
+  labelKey: string;
+  /** the localizations key of the line under it, "" for none */
+  noteKey: string;
+  /** only a coin can pay for it: the button opens the crypto payment, not the plans */
+  cryptoOnly: boolean;
 }
 
 type Loose = Record<string, any> | null | undefined;
@@ -149,8 +198,10 @@ function millis(value: unknown): number {
  *
  * - The payment failed notice is the balance's payment_past_due, except of a
  *   store the other-plan notice speaks for.
- * - The other-plan notice is the balance's crypto_other_plan (otherPlanFor),
- *   also one the user closed (otherPlanNoticeShows).
+ * - The other-plan notice is the balance's crypto_other_plan or card_other_plan
+ *   (otherPlanFor), also one the user closed (otherPlanNoticeShows).
+ *   closedOtherPlanId is the id of the one closed last: when both have something
+ *   to say, closing one shows the other.
  * - The trial is the first details entry in a free trial that ends after
  *   nowMillis, while the balance shows a plan (current_subscription). It
  *   renews unless the store said renewal is off.
@@ -163,6 +214,7 @@ export function subscriptionStateFor(
   details: Loose,
   cryptoPaySupported: boolean,
   nowMillis: number,
+  closedOtherPlanId = "",
 ): SubscriptionState {
   const state: SubscriptionState = {
     paymentFailed: null,
@@ -170,12 +222,14 @@ export function subscriptionStateFor(
     trialKnown: false,
     proEnding: null,
     otherPlan: null,
+    guestSignIn: "",
   };
   if (!balance) return state;
 
-  state.otherPlan = otherPlanFor(balance);
+  state.otherPlan = otherPlanFor(balance, closedOtherPlanId);
+  state.guestSignIn = guestSignInFor(balance);
   const pastDue = field(balance, "payment_past_due");
-  if (pastDue && state.otherPlan?.store !== storeKey(field(pastDue, "store"))) {
+  if (pastDue && !otherPlanSpeaksFor(balance, storeKey(field(pastDue, "store")))) {
     const cryptoAssets = field(balance, "crypto_assets");
     const firstCharge = field(pastDue, "first_charge") === true;
     state.paymentFailed = {
@@ -361,9 +415,15 @@ export function proEndingNotificationDue(ending: ProEndingStatus | null | undefi
 // ----- the other-plan notice -----
 //
 // Go's subscription_state_other_plan.go, rule for rule (its file comment has
-// the rules): the balance's crypto_other_plan, which the server sends only once
-// the crypto payment is credited. A web page is sold in no app store, so it may
-// link to every store's page.
+// the rules): the balance's crypto_other_plan and card_other_plan, which the
+// server sends only once the payment is credited. A web page is sold in no app
+// store, so it may link to every store's page.
+
+const OTHER_PLAN_CARD_RENEWS_MESSAGES: ReadonlyMap<string, string> = new Map([
+  ["apple", OtherPlanCardMessageRenewsApple],
+  ["google", OtherPlanCardMessageRenewsGoogle],
+  ["gamma", OtherPlanCardMessageRenewsGamma],
+]);
 
 const OTHER_PLAN_RENEWS_MESSAGES: ReadonlyMap<string, string> = new Map([
   ["stripe", OtherPlanMessageRenewsCard],
@@ -372,16 +432,19 @@ const OTHER_PLAN_RENEWS_MESSAGES: ReadonlyMap<string, string> = new Map([
   ["gamma", OtherPlanMessageRenewsGamma],
 ]);
 
-/** The other-plan notice the balance calls for, null for none. A closed one is still returned. */
-function otherPlanFor(balance: Loose): OtherPlanNotice | null {
-  const plan = field(balance, "crypto_other_plan");
+/** The notice for one payment's other plan, null for none, with that payment's sentences. */
+function otherPlanNoticeFor(
+  plan: Loose,
+  renewalOffMessage: string,
+  renewsMessages: ReadonlyMap<string, string>,
+): OtherPlanNotice | null {
   if (!plan) return null;
   const creditTimeMillis = millis(field(plan, "credit_time"));
   // no payment is credited
   if (creditTimeMillis <= 0) return null;
   const store = storeKey(field(plan, "store"));
   const renewalOff = field(plan, "renewal_off") === true;
-  const messageKey = renewalOff ? OtherPlanMessageRenewalOff : OTHER_PLAN_RENEWS_MESSAGES.get(store);
+  const messageKey = renewalOff ? renewalOffMessage : renewsMessages.get(store);
   if (messageKey === undefined) return null;
   const cancelUrl = renewalOff ? "" : httpsUrl(field(plan, "manage_url"));
   return {
@@ -394,13 +457,148 @@ function otherPlanFor(balance: Loose): OtherPlanNotice | null {
   };
 }
 
+/** The notices of the balance's payments, in the order they show, closed ones too. */
+function otherPlanNotices(balance: Loose): OtherPlanNotice[] {
+  const notices = [
+    otherPlanNoticeFor(field(balance, "crypto_other_plan"), OtherPlanMessageRenewalOff, OTHER_PLAN_RENEWS_MESSAGES),
+    otherPlanNoticeFor(field(balance, "card_other_plan"), OtherPlanCardMessageRenewalOff, OTHER_PLAN_CARD_RENEWS_MESSAGES),
+  ].filter((notice): notice is OtherPlanNotice => notice !== null);
+  return notices.sort((a, b) => {
+    if (a.renewalOff !== b.renewalOff) return b.renewalOff ? -1 : 1;
+    const order = otherPlanCreditMillis(a.id) - otherPlanCreditMillis(b.id);
+    return a.renewalOff ? order : -order;
+  });
+}
+
+/**
+ * The other-plan notice the balance calls for: the first that shows after the
+ * user closed closedId, else the first closed one; null for none.
+ */
+function otherPlanFor(balance: Loose, closedId: string): OtherPlanNotice | null {
+  const notices = otherPlanNotices(balance);
+  return notices.find((notice) => otherPlanNoticeShows(notice, closedId)) ?? notices[0] ?? null;
+}
+
+/** Whether an other-plan notice of the balance, closed or not, is about store. */
+function otherPlanSpeaksFor(balance: Loose, store: string): boolean {
+  return otherPlanNotices(balance).some((notice) => notice.store === store);
+}
+
+/** The payment's credit time in a notice's id, 0 for "". */
+function otherPlanCreditMillis(noticeId: string): number {
+  const value = noticeId.slice(noticeId.indexOf("@") + 1);
+  return /^\d+$/.test(value) ? Number(value) : 0;
+}
+
 /**
  * Whether the other-plan notice shows: always while the other plan still
- * renews, and until the user closes it once we turned the renewal off.
- * closedId is the id of the notice closed last, "" for none. Go's
- * OtherPlanNoticeShows.
+ * renews, and until the user closes it, or one of a later payment, once we
+ * turned the renewal off. closedId is the id of the notice closed last, "" for
+ * none. Go's OtherPlanNoticeShows.
  */
 export function otherPlanNoticeShows(notice: OtherPlanNotice | null | undefined, closedId: string): boolean {
   if (!notice) return false;
-  return !notice.renewalOff || notice.id !== closedId;
+  if (!notice.renewalOff) return true;
+  return notice.id !== closedId && otherPlanCreditMillis(closedId) <= otherPlanCreditMillis(notice.id);
+}
+
+// ----- the guest's sign-in -----
+
+/**
+ * When the balance's network is asked to add a sign-in: before a payment while
+ * the server doesn't take a guest's (GuestSignInBeforePayment), after one, right
+ * away and at every visit until a sign-in is added (GuestSignInAfterPayment), ""
+ * for never. Go's GuestSignInFor.
+ */
+export function guestSignInFor(balance: Loose): string {
+  if (!balance) return "";
+  if (field(balance, "paid_without_sign_in") === true) return GuestSignInAfterPayment;
+  if (field(balance, "guest") === true && field(balance, "guest_can_pay") !== true) return GuestSignInBeforePayment;
+  return "";
+}
+
+/**
+ * The email or phone of the account whose code is still to be entered, "" for
+ * none: it was added after the payment and its code never was, so the request
+ * opens on that code, not on the choice of a sign-in again. Go's
+ * GuestSignInCodeUserAuth.
+ */
+export function guestSignInCodeUserAuth(balance: Loose, user: Loose): string {
+  if (field(balance, "paid_without_sign_in") !== true || field(balance, "guest") === true) return "";
+  const userAuths = field(user, "user_auths");
+  if (!Array.isArray(userAuths)) return "";
+  for (const userAuth of userAuths) {
+    const address = String(field(userAuth, "user_auth") ?? "");
+    if (address) return address;
+  }
+  return "";
+}
+
+// ----- the button that sells Pro beside the plan -----
+//
+// Go's subscription_state_buy_pro.go, rule for rule (its file comment has the
+// rules), for a page that sells every way to pay.
+
+/**
+ * The localizations key of the line under the button that buys a plan on the
+ * plans, "" for none: the plan starts when the time already paid for ends
+ * (paid_time_end). A year says so however it is paid for, a month for a card,
+ * the only way to pay for one. Go's BuyProPlanNoteFor.
+ */
+export function buyProPlanNoteFor(balance: Loose, yearly: boolean, card: boolean, nowMillis: number): string {
+  if (!(nowMillis < millis(field(balance, "paid_time_end")))) return "";
+  if (yearly) return BuyProNoteNewYear;
+  return card ? BuyProNoteNewPlan : "";
+}
+
+/**
+ * The button for the shown plan ("pro" | "free" | "unknown") with the balance
+ * and the details at nowMillis, either of them null while not yet read; null for
+ * no button. Go's BuyProOfferFor.
+ */
+export function buyProOfferFor(
+  shownPlan: string,
+  balance: Loose,
+  details: Loose,
+  nowMillis: number,
+): BuyProOffer | null {
+  if (shownPlan !== "pro") {
+    return { kind: BuyProKindGetPro, labelKey: BuyProLabelGetPro, noteKey: "", cryptoOnly: false };
+  }
+  if (field(balance, "payment_past_due")) return null;
+  const subscriptions = field(details, "subscriptions");
+  const windows = (Array.isArray(subscriptions) ? subscriptions : []).filter((detail: Loose) => {
+    if (!detail) return false;
+    const endMillis = knownMillis(field(detail, "end_time"));
+    return endMillis === null || nowMillis < endMillis;
+  });
+  const renewing = windows.filter(windowRenews);
+  const cards = renewing.filter((detail: Loose) => storeKey(field(detail, "store")) === "stripe");
+  const monthly = cards.find((detail: Loose) => storeKey(field(detail, "cadence")) === "monthly");
+  // the notice after a crypto payment asks to end the card plan; after a card payment the later card plan goes on
+  const cryptoOther = otherPlanNoticeFor(
+    field(balance, "crypto_other_plan"),
+    OtherPlanMessageRenewalOff,
+    OTHER_PLAN_RENEWS_MESSAGES,
+  );
+  if (monthly && cryptoOther?.store !== "stripe") {
+    return {
+      kind: BuyProKindChangeToYearly,
+      labelKey: BuyProLabelChangeToYearly,
+      // a month bought beside other paid time keeps its days: the year costs its full price and starts after them
+      noteKey: field(monthly, "paid_ahead") === true ? BuyProNoteNewYear : BuyProNoteDifference,
+      cryptoOnly: false,
+    };
+  }
+  // the store said that a card plan renews: the server refuses a second card year
+  const cryptoOnly = cards.some((detail: Loose) => typeof field(detail, "auto_renew") === "boolean");
+  const cryptoAssets = field(balance, "crypto_assets");
+  if (cryptoOnly && !(Array.isArray(cryptoAssets) && 0 < cryptoAssets.length)) return null;
+  return {
+    kind: BuyProKindAddYear,
+    // Renew when Pro ends by itself; Add a year when a store renews it, or it is not known whether one does
+    labelKey: 0 < windows.length && renewing.length === 0 ? BuyProLabelRenew : BuyProLabelAddYear,
+    noteKey: nowMillis < millis(field(balance, "paid_time_end")) ? BuyProNoteNewYear : "",
+    cryptoOnly,
+  };
 }

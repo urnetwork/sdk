@@ -2269,6 +2269,13 @@ type SubscriptionBalanceResult struct {
 	 * False from an older server.
 	 */
 	Guest bool `json:"guest,omitempty"`
+	// GuestCanPay - the server takes a guest's payment before a sign-in is
+	// added (GuestSignInFor). Sent while Guest is true; false from an older
+	// server, which refuses it.
+	GuestCanPay bool `json:"guest_can_pay,omitempty"`
+	// PaidWithoutSignIn - the network has no login method and holds something
+	// it paid for, so it is asked to add one.
+	PaidWithoutSignIn bool `json:"paid_without_sign_in,omitempty"`
 
 	// ----- the onboarding plan fields (onboarding_api.go) -----
 	// PriceTier is the caller's regional price tier (an estimate unless the
@@ -2321,19 +2328,33 @@ type SubscriptionBalanceResult struct {
 	// (SubscriptionState.OtherPlan). nil when there is nothing to say, and from
 	// an older server.
 	CryptoOtherPlan *CryptoOtherPlan `json:"crypto_other_plan,omitempty"`
+	// CardOtherPlan is the same after a card payment: the plan that renewed
+	// when it was credited.
+	CardOtherPlan *CryptoOtherPlan `json:"card_other_plan,omitempty"`
+
+	// ----- buying more Pro while Pro runs -----
+	// PaidTimeEnd is when a year bought now with a card or a coin would start,
+	// RFC 3339, while time already paid for pushes it back; "" when nothing
+	// does (only a trial, a grant or a grace period is left), and from an older
+	// server.
+	PaidTimeEnd string `json:"paid_time_end,omitempty"`
+	// StoreOverlapAdded - the server adds the days an App Store or Google Play
+	// year runs beside time already paid for to that time's end, so no paid
+	// time is lost. False from an older server.
+	StoreOverlapAdded bool `json:"store_overlap_added,omitempty"`
 }
 
-// The plan beside a credited crypto payment
-// (SubscriptionBalanceResult.CryptoOtherPlan).
+// The plan beside a credited crypto or card payment
+// (SubscriptionBalanceResult.CryptoOtherPlan and CardOtherPlan).
 type CryptoOtherPlan struct {
 	// the store that bills it: stripe | apple | google | gamma
 	Store string `json:"store"`
 	// it is a free trial
 	Trial bool `json:"trial,omitempty"`
-	// true: we turned its renewal off because of the crypto payment. false: it
-	// still renews, and only the user can stop it.
+	// true: we turned its renewal off because of the payment. false: it still
+	// renews, and only the user can stop it.
 	RenewalOff bool `json:"renewal_off"`
-	// when the crypto payment was credited, RFC 3339
+	// when the payment was credited, RFC 3339
 	CreditTime string `json:"credit_time"`
 	// when its paid time or trial ends, RFC 3339; while it renews, also its
 	// next charge

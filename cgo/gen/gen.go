@@ -143,6 +143,7 @@ var behavioralTypes = map[string]bool{
 	"ConnectPillStackViewController":      true,
 	"ContractViewController":              true,
 	"CryptoInvoiceViewController":         true,
+	"PlanChangeViewController":            true,
 	"SplitRulesViewController":            true,
 	"SplitTunnelEnforcement":              true,
 	"SubscriptionBalanceViewController":   true,

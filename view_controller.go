@@ -91,6 +91,8 @@ type ViewControllerManager interface {
 
 	OpenCryptoInvoiceViewController() *CryptoInvoiceViewController
 
+	OpenPlanChangeViewController() *PlanChangeViewController
+
 	// Deprecated: use the split client/provider entry points below.
 	OpenContractDetailsViewController() *ContractDetailsViewController
 	OpenClientContractDetailsViewController() *ContractDetailsViewController
@@ -319,6 +321,14 @@ func (self *viewControllerManager) OpenProviderStatusViewController() *ProviderS
 // a sign-out clears). Owned by this manager until closed.
 func (self *viewControllerManager) OpenCryptoInvoiceViewController() *CryptoInvoiceViewController {
 	vc := newCryptoInvoiceViewController(self.ctx, self.device.GetApi(), deviceLocalStorageDir(self.device))
+	self.openViewController(vc)
+	return vc
+}
+
+// Opens the controller of the screen that changes a monthly card plan to yearly.
+// Owned by this manager until closed.
+func (self *viewControllerManager) OpenPlanChangeViewController() *PlanChangeViewController {
+	vc := newPlanChangeViewController(self.ctx, self.device.GetApi())
 	self.openViewController(vc)
 	return vc
 }
