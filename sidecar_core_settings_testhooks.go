@@ -92,3 +92,15 @@ func NewSidecarApprovalsForTest(t testing.TB, core *sidecar.Sidecar) *SidecarApp
 	t.Cleanup(approvals.close)
 	return approvals
 }
+
+// NewSidecarComputeForTest gives a hosted test the compute screen an app reads and answers over a core it runs itself,
+// as the phones do. The caller owns the core, which outlives the test's use of the accessor.
+func NewSidecarComputeForTest(t testing.TB, core *sidecar.Sidecar) *SidecarCompute {
+	t.Helper()
+	if !testing.Testing() {
+		panic("NewSidecarComputeForTest runs only in a test binary")
+	}
+	compute := newSidecarCompute(&sidecarComputeArgs{ctx: t.Context(), local: core})
+	t.Cleanup(compute.close)
+	return compute
+}
