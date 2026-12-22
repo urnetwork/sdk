@@ -34678,6 +34678,17 @@ func urnet_sidecar_evs_read_version(self C.uint64_t, repoId *C.char, path *C.cha
 	self_.ReadVersion(goId(repoId, "urnet_sidecar_evs_read_version"), goString(path), int64(version), callback_)
 }
 
+//export urnet_sidecar_evs_verified_since
+func urnet_sidecar_evs_verified_since(self C.uint64_t, repoId *C.char, refId *C.char) C.int64_t {
+	defer cgoGuard("urnet_sidecar_evs_verified_since")
+	self_, ok := resolveHandle[*sdk.SidecarEvs](uint64(self), "urnet_sidecar_evs_verified_since")
+	if !ok {
+		return 0
+	}
+	r0 := self_.VerifiedSince(goId(repoId, "urnet_sidecar_evs_verified_since"), goId(refId, "urnet_sidecar_evs_verified_since"))
+	return C.int64_t(r0)
+}
+
 //export urnet_sidecar_evs_write
 func urnet_sidecar_evs_write(self C.uint64_t, repoId *C.char, path *C.char, data *C.uint8_t, data_len C.int32_t, versioning *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_sidecar_evs_write")

@@ -181,6 +181,8 @@ func applySidecarHostClass(settings *SidecarSettings, coreSettings *sidecar.Side
 		}
 		sidecar.ApplyAppHostStorageSettings(coreSettings.Storage)
 		coreSettings.Storage.OsBackup = hostClass.osBackup
+		// a phone's find names the repos whose names it does not hold (Q-FILE-8)
+		sidecar.ApplyNamesCacheEvsSettings(coreSettings.Evs, "on this phone")
 	}
 	return hostClass, nil
 }

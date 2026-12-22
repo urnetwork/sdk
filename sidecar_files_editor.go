@@ -103,11 +103,31 @@ func (self *SidecarFiles) call(method string, args *sidecar.FileEditorCall) (*si
 	return answer, nil
 }
 
-// Only a path or words may select a card. A draft is reopened by Open.
+// The links of a run's nodes, for the chips a session draws on its own
+// text. A tap passes a link's run, node and place to Card.
+func (self *SidecarFiles) Mentions(runId string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		if runId == "" {
+			return "", errors.New("invalid run")
+		}
+		answer, err := self.call("files.mentions", &sidecar.FileEditorCall{FileOpenArgs: sidecar.FileOpenArgs{Run: runId}})
+		if err != nil {
+			return "", err
+		}
+		mentions := answer.Mentions
+		if mentions == nil {
+			mentions = []*sidecar.FileMention{}
+		}
+		data, err := json.Marshal(mentions)
+		return string(data), err
+	})
+}
+
+// A path, words or a tapped mention select a card. A draft is reopened by Open.
 func (self *SidecarFiles) Card(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		var args sidecar.FileOpenArgs
-		if err := sidecarComputeDecode(requestJson, &args); err != nil || (args.Path == "") == (args.Query == "") || args.DraftId != "" || args.Restore {
+		if err := sidecarComputeDecode(requestJson, &args); err != nil || !args.SelectsCard() || args.DraftId != "" || args.Restore {
 			return "", errors.New("invalid card selection")
 		}
 		answer, err := self.call("files.card", &sidecar.FileEditorCall{FileOpenArgs: args})

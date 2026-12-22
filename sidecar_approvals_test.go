@@ -855,14 +855,13 @@ func TestDecideRemoteGoesConfirmed(t *testing.T) {
 	}
 }
 
-// The control methods and fields the remote backend sends and reads are cli's ur approve's and the root's app request
-// and devices methods', read from their source since cli is package main and the root's method files build on no
+// The control methods and fields the remote backend sends and reads are cli's ur approve's and the root's list, app
+// request and devices methods', read from their source since cli is package main and the root's method files build on no
 // mobile leg, so a renamed method or field fails here rather than at the daemon, which reads params strictly.
 func TestApprovalsControlWireMatchesUr(t *testing.T) {
 	cliDirectory := filepath.Join("..", "sidecar", "cli")
 	cli := testSidecarDeclarations(t, filepath.Join(cliDirectory, "cmd_approve.go"), filepath.Join(cliDirectory, "cmd_approve_request.go"))
 	for own, name := range map[string]string{
-		sidecarControlMethodApprovalsList:        "urMethodApprovalsList",
 		sidecarControlMethodApprovalsDecide:      "urMethodApprovalsDecide",
 		sidecarControlMethodApprovalsCleanupList: "urMethodApprovalsCleanupList",
 	} {
@@ -871,8 +870,6 @@ func TestApprovalsControlWireMatchesUr(t *testing.T) {
 		}
 	}
 	for declaration, fields := range map[string][]string{
-		"urApprovalItem":             {`json:"approval_id"`, `json:"kind"`, `json:"sidecar_id,omitempty"`, `json:"member_id,omitempty"`, `json:"position,omitempty"`, `json:"safety_number,omitempty"`, `json:"decisions"`},
-		"urApprovalsReply":           {`json:"items"`},
 		"urDecideParams":             {`json:"approval_id"`, `json:"decision"`},
 		"urApprovalRevokePlanParams": {`json:"approval_id"`},
 		"urCleanupListReply":         {`json:"admission_count"`, `json:"admission_cap"`, `json:"members"`, `json:"presence,omitempty"`},
@@ -886,8 +883,9 @@ func TestApprovalsControlWireMatchesUr(t *testing.T) {
 		}
 	}
 	root := testSidecarDeclarations(t, filepath.Join("..", "sidecar", "daemon_devices.go"), filepath.Join("..", "sidecar", "daemon_approvals_app.go"),
-		filepath.Join("..", "sidecar", "daemon_approvals.go"))
+		filepath.Join("..", "sidecar", "daemon_approvals.go"), filepath.Join("..", "sidecar", "daemon_approval_requests.go"))
 	for own, name := range map[string]string{
+		sidecarControlMethodApprovalsList:         "DaemonMethodApprovalsList",
 		sidecarControlMethodDevicesList:           "DaemonMethodDevicesList",
 		sidecarControlMethodDevicesPreview:        "DaemonMethodDevicesPreview",
 		sidecarControlMethodDevicesRevoke:         "DaemonMethodDevicesRevoke",
@@ -901,6 +899,8 @@ func TestApprovalsControlWireMatchesUr(t *testing.T) {
 		}
 	}
 	for declaration, fields := range map[string][]string{
+		"DaemonApprovalItem":         {`json:"approval_id"`, `json:"kind"`, `json:"sidecar_id,omitempty"`, `json:"member_id,omitempty"`, `json:"position,omitempty"`, `json:"safety_number,omitempty"`, `json:"decisions"`},
+		"DaemonApprovalsReply":       {`json:"items"`},
 		"DaemonDeviceRefusal":        {`json:"code"`, `json:"position,omitempty"`},
 		"DaemonDevice":               {`json:"sidecar_id"`, `json:"name,omitempty"`, `json:"this,omitempty"`, `json:"read_only,omitempty"`, `json:"ephemeral,omitempty"`, `json:"state"`, `json:"admitted_at_ms,omitempty"`, `json:"last_change_ms,omitempty"`},
 		"DaemonDevicesListParams":    {`json:"network,omitempty"`},

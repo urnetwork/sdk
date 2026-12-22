@@ -5,7 +5,6 @@ package sdk
 
 import (
 	"context"
-	"fmt"
 	"testing"
 	"time"
 
@@ -25,26 +24,17 @@ func NewSidecarLocalWithCoreSettingsForTest(t testing.TB, space *NetworkSpace, k
 	})
 }
 
-// NewSidecarLocalWithMailForTest opens a native app whose mail component runs on mail, as a host that receives mail for its
-// network sets it.
-func NewSidecarLocalWithMailForTest(t testing.TB, space *NetworkSpace, keyStore SidecarKeyStore,
-	presenceSigner SidecarPresenceSigner, settings *SidecarSettings, mail *sidecar.MailSettings) (*Sidecar, error) {
+// NewSidecarLocalWithDnsWatchForTest is NewSidecarLocalWithCoreSettingsForTest with the zone watch of a host class that
+// stays up on watch, whose default asks the public resolvers and is refused in a test binary.
+func NewSidecarLocalWithDnsWatchForTest(t testing.TB, space *NetworkSpace, keyStore SidecarKeyStore,
+	presenceSigner SidecarPresenceSigner, settings *SidecarSettings, adjust func(*sidecar.SidecarSettings), watch *sidecar.DnsWatchComponentSettings) (*Sidecar, error) {
 	t.Helper()
 	if !testing.Testing() {
-		panic("NewSidecarLocalWithMailForTest runs only in a test binary")
+		panic("NewSidecarLocalWithDnsWatchForTest runs only in a test binary")
 	}
 	return traceWithReturnError(func() (*Sidecar, error) {
-		return newSidecarLocal(context.Background(), space, keyStore, presenceSigner, settings, &sidecarLocalOptions{
-			componentFactories: map[string]sidecarComponentFactory{
-				SidecarComponentMail: func(ctx context.Context, local *sidecar.Sidecar, settings *SidecarSettings) (sidecar.SidecarComponent, error) {
-					// the first call makes the client on mail, and the app's own then answers it
-					if _, err := local.MailWith(mail); err != nil {
-						return nil, fmt.Errorf("%w: %w", errSidecarComponentNotEnrolled, err)
-					}
-					return newSidecarMailComponent(ctx, local, settings)
-				},
-			},
-		})
+		return newSidecarLocal(context.Background(), space, keyStore, presenceSigner, settings,
+			&sidecarLocalOptions{adjustCoreSettings: adjust, dnsWatchSettings: watch})
 	})
 }
 
@@ -115,4 +105,16 @@ func NewSidecarApprovalsForTest(t testing.TB, core *sidecar.Sidecar) *SidecarApp
 	approvals := newSidecarApprovals(t.Context(), &sidecarApprovalsCoreBackend{local: core}, defaultSidecarApprovalsSettings(), nil)
 	t.Cleanup(approvals.close)
 	return approvals
+}
+
+// NewSidecarComputeForTest gives a hosted test the compute screen an app reads and answers over a core it runs itself,
+// as the phones do. The caller owns the core, which outlives the test's use of the accessor.
+func NewSidecarComputeForTest(t testing.TB, core *sidecar.Sidecar) *SidecarCompute {
+	t.Helper()
+	if !testing.Testing() {
+		panic("NewSidecarComputeForTest runs only in a test binary")
+	}
+	compute := newSidecarCompute(&sidecarComputeArgs{ctx: t.Context(), local: core})
+	t.Cleanup(compute.close)
+	return compute
 }
