@@ -2716,9 +2716,10 @@ func newDeviceLocalWithOverridesForPlatform(
 	}
 
 	// the platform tun sends from these addresses for the device's life, so
-	// they are held before any packet and never released; the table's flows
-	// are charged to the device's tunnel nat share, which caps it, and the
-	// nat's line of a tun that sends before its Map goes to the device's log
+	// they are held before any packet and never released: the nat closes with
+	// the device (releaseTrafficState). The table's flows are charged to the
+	// device's tunnel nat share, which caps it, and the nat's line of a tun
+	// that sends before its Map goes to the device's log
 	tunnelNat := connect.NewTunnelNatWithSettings(deviceTunnelNatSettings(transferMemory, log))
 	if _, err := tunnelNat.Map([]netip.Addr{tunnelLocalAddress, tunnelLocalAddressIpv6}); err != nil {
 		if !settings.UseExperimentalTunnelAddress {
@@ -7797,6 +7798,7 @@ func (self *DeviceLocal) Close() {
 				<-self.authPublication.Done()
 			}
 			self.waitLifecycleWorkers()
+			self.releaseTrafficState()
 			// Every provider/window encryption worker has joined before the
 			// pin array and serialization owner surrender their root claim.
 			self.peerKeyPinStore.Close()
@@ -7823,6 +7825,18 @@ func (self *DeviceLocal) waitLifecycleWorkers() {
 	if self.blockerUpdater != nil {
 		<-self.blockerUpdater.Done()
 	}
+}
+
+// Gives back what the device holds for the traffic it carried, once the
+// workers that fill and read it have joined: the tunnel nat's flows and their
+// tables, the traffic windows, and the update the blocker applied. Nothing
+// reads any of it after the close (an app's screens read their view
+// controllers' own copies, and the device rpc has ended), and an app can
+// reference a closed device long after it has replaced it.
+func (self *DeviceLocal) releaseTrafficState() {
+	self.tunnelNat.Close()
+	self.releaseTrafficWindows()
+	self.blockerUpdater.ReleaseUpdate()
 }
 
 // WaitForClose gives mobile owners a bounded join after Close. A timeout is a
@@ -9103,6 +9117,11 @@ func (self *DeviceLocal) updateBlockActions(blockActions []*connect.BlockAction)
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
+		// an epoch the multi client was handing over as the device closed,
+		// which the join does not wait for
+		if self.closed {
+			return
+		}
 		for _, blockAction := range blockActions {
 			entry := blockActionEntry{blockAction: self.blockActionFromConnectWithLock(blockAction)}
 			entry.time = entry.blockAction.Time
