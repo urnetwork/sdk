@@ -1063,6 +1063,13 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_CODE_REVOKE_SELF "REVOKE_SELF"
 #define URNET_SIDECAR_CODE_REVOKE_SINCE "REVOKE_SINCE"
 #define URNET_SIDECAR_CODE_REVOKE_STALE "REVOKE_STALE"
+#define URNET_SIDECAR_CODE_SIGN_OUT_CHANGED "SIGN_OUT_CHANGED"
+#define URNET_SIDECAR_CODE_SIGN_OUT_LOCAL_ONLY "SIGN_OUT_LOCAL_ONLY"
+#define URNET_SIDECAR_CODE_SIGN_OUT_NOT_ENROLLED "SIGN_OUT_NOT_ENROLLED"
+#define URNET_SIDECAR_CODE_SIGN_OUT_NOT_READY "SIGN_OUT_NOT_READY"
+#define URNET_SIDECAR_CODE_SIGN_OUT_PENDING "SIGN_OUT_PENDING"
+#define URNET_SIDECAR_CODE_SIGN_OUT_RETRY "SIGN_OUT_RETRY"
+#define URNET_SIDECAR_CODE_SIGN_OUT_UNVERIFIED "SIGN_OUT_UNVERIFIED"
 #define URNET_SIDECAR_CODE_START_OVER_INSTANCE_LOST "START_OVER_INSTANCE_LOST"
 #define URNET_SIDECAR_CODE_START_OVER_LOCAL_ONLY "START_OVER_LOCAL_ONLY"
 #define URNET_SIDECAR_CODE_START_OVER_LOCKED "START_OVER_LOCKED"
@@ -4697,12 +4704,14 @@ void urnet_sidecar_storage_can_set_up_mail_store(uint64_t self, urnet_sidecar_re
 void urnet_sidecar_storage_export(uint64_t self, const char* dir, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_get_mail_store_receiver(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_import(uint64_t self, const char* dir, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+void urnet_sidecar_storage_keeps_offline(uint64_t self, const char* repo_id, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 uint64_t urnet_sidecar_storage_migrations(uint64_t self);
 uint64_t urnet_sidecar_storage_pairings(uint64_t self);
 void urnet_sidecar_storage_refresh(uint64_t self);
 void urnet_sidecar_storage_set_backup(uint64_t self, bool enabled, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_set_cache_cap(uint64_t self, int64_t byte_count, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_set_cap(uint64_t self, int64_t byte_count, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+void urnet_sidecar_storage_set_keep_offline(uint64_t self, const char* repo_id, bool keep, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_set_mail_store_receiver(uint64_t self, const char* expected, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_set_store_indexer(uint64_t self, const char* sidecar_id, const char* enclave_id, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 char* urnet_sidecar_storage_state(uint64_t self);

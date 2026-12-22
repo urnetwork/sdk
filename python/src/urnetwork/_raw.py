@@ -4645,6 +4645,8 @@ def bind(lib):
     lib.urnet_sidecar_storage_get_mail_store_receiver.restype = None
     lib.urnet_sidecar_storage_import.argtypes = [c_uint64, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_storage_import.restype = None
+    lib.urnet_sidecar_storage_keeps_offline.argtypes = [c_uint64, c_char_p, urnet_sidecar_result_cb, c_void_p]
+    lib.urnet_sidecar_storage_keeps_offline.restype = None
     lib.urnet_sidecar_storage_migrations.argtypes = [c_uint64]
     lib.urnet_sidecar_storage_migrations.restype = c_uint64
     lib.urnet_sidecar_storage_pairings.argtypes = [c_uint64]
@@ -4657,6 +4659,8 @@ def bind(lib):
     lib.urnet_sidecar_storage_set_cache_cap.restype = None
     lib.urnet_sidecar_storage_set_cap.argtypes = [c_uint64, c_int64, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_storage_set_cap.restype = None
+    lib.urnet_sidecar_storage_set_keep_offline.argtypes = [c_uint64, c_char_p, c_bool, urnet_sidecar_result_cb, c_void_p]
+    lib.urnet_sidecar_storage_set_keep_offline.restype = None
     lib.urnet_sidecar_storage_set_mail_store_receiver.argtypes = [c_uint64, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_storage_set_mail_store_receiver.restype = None
     lib.urnet_sidecar_storage_set_store_indexer.argtypes = [c_uint64, c_char_p, c_char_p, urnet_sidecar_result_cb, c_void_p]

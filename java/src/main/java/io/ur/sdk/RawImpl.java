@@ -2147,12 +2147,14 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_storage_export(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3);
     void urnet_sidecar_storage_get_mail_store_receiver(long a0, Raw.urnet_sidecar_result_cb a1, Pointer a2);
     void urnet_sidecar_storage_import(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3);
+    void urnet_sidecar_storage_keeps_offline(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3);
     long urnet_sidecar_storage_migrations(long a0);
     long urnet_sidecar_storage_pairings(long a0);
     void urnet_sidecar_storage_refresh(long a0);
     void urnet_sidecar_storage_set_backup(long a0, byte a1, Raw.urnet_sidecar_result_cb a2, Pointer a3);
     void urnet_sidecar_storage_set_cache_cap(long a0, long a1, Raw.urnet_sidecar_result_cb a2, Pointer a3);
     void urnet_sidecar_storage_set_cap(long a0, long a1, Raw.urnet_sidecar_result_cb a2, Pointer a3);
+    void urnet_sidecar_storage_set_keep_offline(long a0, String a1, byte a2, Raw.urnet_sidecar_result_cb a3, Pointer a4);
     void urnet_sidecar_storage_set_mail_store_receiver(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3);
     void urnet_sidecar_storage_set_store_indexer(long a0, String a1, String a2, Raw.urnet_sidecar_result_cb a3, Pointer a4);
     Pointer urnet_sidecar_storage_state(long a0);
@@ -2422,10 +2424,10 @@ public final class RawImpl implements Raw {
     byte urnet_crypto_asset_sells(String a0, String a1, String a2);
     Pointer urnet_crypto_asset_ticker(String a0);
     Pointer urnet_crypto_checkout_url(String a0, String a1, String a2);
-    Pointer urnet_crypto_paid_asset(String a0, String a1);
-    Pointer urnet_crypto_payment_event_product(String a0);
   }
   public interface Part8 extends Library {
+    Pointer urnet_crypto_paid_asset(String a0, String a1);
+    Pointer urnet_crypto_payment_event_product(String a0);
     Pointer urnet_crypto_payment_qr_text(String a0, String a1, String a2);
     byte urnet_crypto_payment_shows_memo(String a0, String a1);
     Pointer urnet_crypto_payment_steps(String a0, String a1, long a2, long a3);
@@ -2724,10 +2726,10 @@ public final class RawImpl implements Raw {
     Pointer urnet_sn_claims_read_error_kind(String a0, String a1);
     Pointer urnet_sn_claims_total_after_read(String a0, byte a1, long a2);
     Pointer urnet_sn_claims_total_read_started(String a0);
-    Pointer urnet_sn_ctf_client_of(String a0);
-    Pointer urnet_sn_ctf_client_of_response(long a0, String a1, byte a2);
   }
   public interface Part9 extends Library {
+    Pointer urnet_sn_ctf_client_of(String a0);
+    Pointer urnet_sn_ctf_client_of_response(long a0, String a1, byte a2);
     Pointer urnet_sn_fleet_binding_digest(String a0, PointerByReference a1);
     void urnet_sn_gas_balance_for(String a0, String a1, Raw.urnet_sn_gas_balance_cb a2, Pointer a3);
     void urnet_sn_ledger_accounts_for(String a0, String a1, Raw.urnet_sn_ledger_accounts_cb a2, Pointer a3);
@@ -4927,12 +4929,14 @@ public final class RawImpl implements Raw {
   public void urnet_sidecar_storage_export(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part7.urnet_sidecar_storage_export(a0, a1, a2, a3); }
   public void urnet_sidecar_storage_get_mail_store_receiver(long a0, Raw.urnet_sidecar_result_cb a1, Pointer a2) { part7.urnet_sidecar_storage_get_mail_store_receiver(a0, a1, a2); }
   public void urnet_sidecar_storage_import(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part7.urnet_sidecar_storage_import(a0, a1, a2, a3); }
+  public void urnet_sidecar_storage_keeps_offline(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part7.urnet_sidecar_storage_keeps_offline(a0, a1, a2, a3); }
   public long urnet_sidecar_storage_migrations(long a0) { return part7.urnet_sidecar_storage_migrations(a0); }
   public long urnet_sidecar_storage_pairings(long a0) { return part7.urnet_sidecar_storage_pairings(a0); }
   public void urnet_sidecar_storage_refresh(long a0) { part7.urnet_sidecar_storage_refresh(a0); }
   public void urnet_sidecar_storage_set_backup(long a0, byte a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part7.urnet_sidecar_storage_set_backup(a0, a1, a2, a3); }
   public void urnet_sidecar_storage_set_cache_cap(long a0, long a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part7.urnet_sidecar_storage_set_cache_cap(a0, a1, a2, a3); }
   public void urnet_sidecar_storage_set_cap(long a0, long a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part7.urnet_sidecar_storage_set_cap(a0, a1, a2, a3); }
+  public void urnet_sidecar_storage_set_keep_offline(long a0, String a1, byte a2, Raw.urnet_sidecar_result_cb a3, Pointer a4) { part7.urnet_sidecar_storage_set_keep_offline(a0, a1, a2, a3, a4); }
   public void urnet_sidecar_storage_set_mail_store_receiver(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part7.urnet_sidecar_storage_set_mail_store_receiver(a0, a1, a2, a3); }
   public void urnet_sidecar_storage_set_store_indexer(long a0, String a1, String a2, Raw.urnet_sidecar_result_cb a3, Pointer a4) { part7.urnet_sidecar_storage_set_store_indexer(a0, a1, a2, a3, a4); }
   public Pointer urnet_sidecar_storage_state(long a0) { return part7.urnet_sidecar_storage_state(a0); }
@@ -5202,8 +5206,8 @@ public final class RawImpl implements Raw {
   public byte urnet_crypto_asset_sells(String a0, String a1, String a2) { return part7.urnet_crypto_asset_sells(a0, a1, a2); }
   public Pointer urnet_crypto_asset_ticker(String a0) { return part7.urnet_crypto_asset_ticker(a0); }
   public Pointer urnet_crypto_checkout_url(String a0, String a1, String a2) { return part7.urnet_crypto_checkout_url(a0, a1, a2); }
-  public Pointer urnet_crypto_paid_asset(String a0, String a1) { return part7.urnet_crypto_paid_asset(a0, a1); }
-  public Pointer urnet_crypto_payment_event_product(String a0) { return part7.urnet_crypto_payment_event_product(a0); }
+  public Pointer urnet_crypto_paid_asset(String a0, String a1) { return part8.urnet_crypto_paid_asset(a0, a1); }
+  public Pointer urnet_crypto_payment_event_product(String a0) { return part8.urnet_crypto_payment_event_product(a0); }
   public Pointer urnet_crypto_payment_qr_text(String a0, String a1, String a2) { return part8.urnet_crypto_payment_qr_text(a0, a1, a2); }
   public byte urnet_crypto_payment_shows_memo(String a0, String a1) { return part8.urnet_crypto_payment_shows_memo(a0, a1); }
   public Pointer urnet_crypto_payment_steps(String a0, String a1, long a2, long a3) { return part8.urnet_crypto_payment_steps(a0, a1, a2, a3); }
@@ -5502,8 +5506,8 @@ public final class RawImpl implements Raw {
   public Pointer urnet_sn_claims_read_error_kind(String a0, String a1) { return part8.urnet_sn_claims_read_error_kind(a0, a1); }
   public Pointer urnet_sn_claims_total_after_read(String a0, byte a1, long a2) { return part8.urnet_sn_claims_total_after_read(a0, a1, a2); }
   public Pointer urnet_sn_claims_total_read_started(String a0) { return part8.urnet_sn_claims_total_read_started(a0); }
-  public Pointer urnet_sn_ctf_client_of(String a0) { return part8.urnet_sn_ctf_client_of(a0); }
-  public Pointer urnet_sn_ctf_client_of_response(long a0, String a1, byte a2) { return part8.urnet_sn_ctf_client_of_response(a0, a1, a2); }
+  public Pointer urnet_sn_ctf_client_of(String a0) { return part9.urnet_sn_ctf_client_of(a0); }
+  public Pointer urnet_sn_ctf_client_of_response(long a0, String a1, byte a2) { return part9.urnet_sn_ctf_client_of_response(a0, a1, a2); }
   public Pointer urnet_sn_fleet_binding_digest(String a0, PointerByReference a1) { return part9.urnet_sn_fleet_binding_digest(a0, a1); }
   public void urnet_sn_gas_balance_for(String a0, String a1, Raw.urnet_sn_gas_balance_cb a2, Pointer a3) { part9.urnet_sn_gas_balance_for(a0, a1, a2, a3); }
   public void urnet_sn_ledger_accounts_for(String a0, String a1, Raw.urnet_sn_ledger_accounts_cb a2, Pointer a3) { part9.urnet_sn_ledger_accounts_for(a0, a1, a2, a3); }
