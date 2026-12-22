@@ -127,6 +127,11 @@ func (self *sidecarText) from(start int) string {
 	return string(self.bytesFrom(start))
 }
 
+// The bytes come so far, with those of a character that is not whole yet.
+func (self *sidecarText) end() int {
+	return self.byteCount + len(self.partial)
+}
+
 // Whether this is before with more at its end, or before itself, as is known
 // without reading either.
 func (self *sidecarText) extends(before *sidecarText) bool {
@@ -172,16 +177,16 @@ func NewSidecarTextEditList() *SidecarTextEditList {
 
 // The edits that take the texts an app holds, those of the rows of held, to the
 // ones of now; every text whole when held is nil. R is a sidecarTextRow.
-func sidecarTextEditsOf[R any](now *sidecarWindow[R], held *sidecarWindow[R]) *SidecarTextEditList {
+func sidecarTextEditsOf[R any](now *sidecarSharedWindow[R], held *sidecarSharedWindow[R]) *SidecarTextEditList {
 	edits := NewSidecarTextEditList()
-	var heldRows []*R
+	var heldRows []R
 	if held != nil {
 		heldRows = held.rows
 	}
 	// the two go mostly in step, so a row is looked for after the last one found
 	heldNext := 0
 	for _, row := range now.rows {
-		if heldNext < len(heldRows) && heldRows[heldNext] == row {
+		if heldNext < len(heldRows) && any(heldRows[heldNext]) == any(row) {
 			heldNext += 1
 			continue
 		}
@@ -200,7 +205,7 @@ func sidecarTextEditsOf[R any](now *sidecarWindow[R], held *sidecarWindow[R]) *S
 	}
 	nowNext := 0
 	for _, row := range heldRows {
-		if nowNext < len(now.rows) && now.rows[nowNext] == row {
+		if nowNext < len(now.rows) && any(now.rows[nowNext]) == any(row) {
 			nowNext += 1
 			continue
 		}

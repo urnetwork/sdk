@@ -131,11 +131,11 @@ func (self *sidecarRead) answer(empty bool) {
 // Sets an answer in state, with set, and its read's state with it. The time it
 // came is set when it changed something, so a refresh that found nothing new is
 // no change, and wakes no app.
-func sidecarReadAnswered[S any](state *S, readOf func(state *S) *sidecarRead, answeredAt time.Time, set func() (empty bool)) {
-	before := *state
+func sidecarReadAnswered[S any](state S, readOf func(state S) *sidecarRead, answeredAt time.Time, set func() (empty bool)) {
+	before := sidecarCopyOf(state)
 	empty := set()
 	readOf(state).answer(empty)
-	if !reflect.DeepEqual(state, &before) {
+	if !reflect.DeepEqual(state, before) {
 		readOf(state).updatedAtMillis = answeredAt.UnixMilli()
 	}
 }
@@ -198,42 +198,61 @@ func (self *sidecarRead) snapshot() *SidecarReadState {
 
 // One read a screen shows whole, such as a settings page: asked again with ask,
 // its answer set in the state beside its sidecarRead. For a list that can grow,
-// sidecarList. For the view's goroutine alone.
-type sidecarReader[S any, T any] struct {
-	view *sidecarView[S]
+// sidecarList. For the view's goroutine alone. S is the state's type, and T the
+// answer's, a pointer unless there is a reason.
+type sidecarReader[S any, T any] = sidecarSharedReader[*S, T]
+
+type sidecarSharedReader[S any, T any] struct {
+	view *sidecarSharedView[S]
 	// where the read's state is in the controller's
-	readOf func(state *S) *sidecarRead
+	readOf func(state S) *sidecarRead
 	read   func(ctx context.Context) (T, error)
 	// sets the answer in the state, and says whether it is empty
-	set func(state *S, answer T) (empty bool)
+	set func(state S, answer T) (empty bool)
 
-	asks       sidecarViewAsks
+	asks sidecarViewAsks
+	// asked again quietly while a read was out
+	askNext    bool
 	answeredAt time.Time
 }
 
-// Reads again. asked is whether the person asked, and sees that it runs; a
-// change the source told of is read quietly. A refusal that hides what is held
-// clears it with the view's forget.
-func (self *sidecarReader[S, T]) ask(asked bool) {
-	self.view.change(func(state *S) {
+// Reads again. asked is whether the person asked, and sees that it runs; it
+// replaces a read that is out, so another question is asked this way too. A
+// change the source told of is read quietly, once the read that is out has
+// answered: else a source that changes faster than it answers would show
+// nothing. A refusal that hides what is held clears it with the view's forget.
+func (self *sidecarSharedReader[S, T]) ask(asked bool) {
+	if !asked && self.asks.asking() {
+		self.askNext = true
+		return
+	}
+	self.askNext = false
+	self.view.change(func(state S) {
 		self.readOf(state).begin(asked)
 	})
 	sidecarViewAsk(self.view, &self.asks, self.read, func(answer T, err error) {
-		if err != nil {
-			hidden := false
-			self.view.change(func(state *S) {
-				hidden = self.readOf(state).fail(err, self.answeredAt)
-			})
-			if hidden {
-				self.view.forgetState()
-			}
-			return
+		self.answered(answer, err)
+		if self.askNext {
+			self.ask(false)
 		}
-		self.answeredAt = time.Now()
-		self.view.change(func(state *S) {
-			sidecarReadAnswered(state, self.readOf, self.answeredAt, func() bool {
-				return self.set(state, answer)
-			})
+	})
+}
+
+func (self *sidecarSharedReader[S, T]) answered(answer T, err error) {
+	if err != nil {
+		hidden := false
+		self.view.change(func(state S) {
+			hidden = self.readOf(state).fail(err, self.answeredAt)
+		})
+		if hidden {
+			self.view.forgetState()
+		}
+		return
+	}
+	self.answeredAt = time.Now()
+	self.view.change(func(state S) {
+		sidecarReadAnswered(state, self.readOf, self.answeredAt, func() bool {
+			return self.set(state, answer)
 		})
 	})
 }
