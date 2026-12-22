@@ -68,3 +68,15 @@ func NewSidecarModelsForTest(t testing.TB, core *sidecar.Sidecar) *SidecarModels
 	t.Cleanup(models.close)
 	return models
 }
+
+// NewSidecarApprovalsForTest gives a hosted test the approvals an app shows and signs over a core it runs itself, as
+// the phones do. The caller owns the core, which outlives the test's use of the accessor.
+func NewSidecarApprovalsForTest(t testing.TB, core *sidecar.Sidecar) *SidecarApprovals {
+	t.Helper()
+	if !testing.Testing() {
+		panic("NewSidecarApprovalsForTest runs only in a test binary")
+	}
+	approvals := newSidecarApprovals(t.Context(), &sidecarApprovalsCoreBackend{local: core}, defaultSidecarApprovalsSettings(), nil)
+	t.Cleanup(approvals.close)
+	return approvals
+}
