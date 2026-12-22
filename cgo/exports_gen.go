@@ -33687,6 +33687,21 @@ func urnet_sidecar_compute_subscribe(self C.uint64_t, tier *C.char, outError **C
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_compute_suggestions
+func urnet_sidecar_compute_suggestions(self C.uint64_t, state *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_compute_suggestions")
+	self_, ok := resolveHandle[*sdk.SidecarCompute](uint64(self), "urnet_sidecar_compute_suggestions")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Suggestions(goString(state))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_compute_terms
 func urnet_sidecar_compute_terms(self C.uint64_t, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_compute_terms")

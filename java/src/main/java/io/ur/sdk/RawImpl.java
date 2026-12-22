@@ -1763,6 +1763,7 @@ public final class RawImpl implements Raw {
     Pointer urnet_sidecar_compute_storage_estimate(long a0, long a1, PointerByReference a2);
     Pointer urnet_sidecar_compute_store_purchase(long a0, long a1, String a2, String a3, PointerByReference a4);
     Pointer urnet_sidecar_compute_subscribe(long a0, String a1, PointerByReference a2);
+    Pointer urnet_sidecar_compute_suggestions(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_compute_terms(long a0, PointerByReference a1);
     Pointer urnet_sidecar_compute_tiers(long a0, PointerByReference a1);
     Pointer urnet_sidecar_compute_upsell(long a0, String a1, PointerByReference a2);
@@ -1819,9 +1820,9 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_evs_drop_history_preview(long a0, String a1, String a2, byte a3, Raw.urnet_sidecar_drop_preview_cb a4, Pointer a5);
     void urnet_sidecar_evs_drops(long a0, String a1, Raw.urnet_sidecar_drops_cb a2, Pointer a3);
     void urnet_sidecar_evs_erasures(long a0, String a1, Raw.urnet_sidecar_erasures_cb a2, Pointer a3);
-    void urnet_sidecar_evs_history(long a0, String a1, String a2, Raw.urnet_sidecar_history_cb a3, Pointer a4);
   }
   public interface Part6 extends Library {
+    void urnet_sidecar_evs_history(long a0, String a1, String a2, Raw.urnet_sidecar_history_cb a3, Pointer a4);
     void urnet_sidecar_evs_read_head(long a0, String a1, String a2, Raw.urnet_sidecar_bytes_cb a3, Pointer a4);
     void urnet_sidecar_evs_read_version(long a0, String a1, String a2, long a3, Raw.urnet_sidecar_bytes_cb a4, Pointer a5);
     void urnet_sidecar_evs_write(long a0, String a1, String a2, Pointer a3, int a4, String a5, Raw.urnet_sidecar_result_cb a6, Pointer a7);
@@ -2121,9 +2122,9 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_search_set_conditions(long a0, byte a1, byte a2, byte a3);
     void urnet_sidecar_search_set_foreground(long a0, byte a1);
     void urnet_sidecar_search_set_policy(long a0, String a1, String a2, Raw.urnet_sidecar_result_cb a3, Pointer a4);
-    void urnet_sidecar_search_set_remote(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3);
   }
   public interface Part7 extends Library {
+    void urnet_sidecar_search_set_remote(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3);
     void urnet_sidecar_search_handle_cancel(long a0);
     void urnet_sidecar_search_handle_more(long a0, long a1);
     long urnet_sidecar_socket_listener_accept(long a0, long a1, PointerByReference a2);
@@ -2423,9 +2424,9 @@ public final class RawImpl implements Raw {
     Pointer urnet_crypto_payment_qr_text(String a0, String a1, String a2);
     byte urnet_crypto_payment_shows_memo(String a0, String a1);
     Pointer urnet_crypto_payment_steps(String a0, String a1, long a2, long a3);
-    Pointer urnet_crypto_payment_tab_coin(String a0, String a1, String a2);
   }
   public interface Part8 extends Library {
+    Pointer urnet_crypto_payment_tab_coin(String a0, String a1, String a2);
     Pointer urnet_crypto_payment_tab_id(String a0);
     Pointer urnet_crypto_payment_tabs(String a0, String a1, String a2);
     Pointer urnet_crypto_payment_uri_scheme(String a0);
@@ -2725,9 +2726,9 @@ public final class RawImpl implements Raw {
     Pointer urnet_sn_fleet_binding_digest(String a0, PointerByReference a1);
     void urnet_sn_gas_balance_for(String a0, String a1, Raw.urnet_sn_gas_balance_cb a2, Pointer a3);
     void urnet_sn_ledger_accounts_for(String a0, String a1, Raw.urnet_sn_ledger_accounts_cb a2, Pointer a3);
-    Pointer urnet_sn_ledger_claim_outcomes_for(String a0, String a1, String a2, String a3, PointerByReference a4);
   }
   public interface Part9 extends Library {
+    Pointer urnet_sn_ledger_claim_outcomes_for(String a0, String a1, String a2, String a3, PointerByReference a4);
     Pointer urnet_sn_ledger_claim_outcomes_of(String a0, String a1, PointerByReference a2);
     Pointer urnet_sn_ledger_claim_transactions_for(String a0, String a1, PointerByReference a2);
     Pointer urnet_sn_ledger_claim_transactions_for_payer(String a0, String a1, String a2, PointerByReference a3);
@@ -4543,6 +4544,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_sidecar_compute_storage_estimate(long a0, long a1, PointerByReference a2) { return part5.urnet_sidecar_compute_storage_estimate(a0, a1, a2); }
   public Pointer urnet_sidecar_compute_store_purchase(long a0, long a1, String a2, String a3, PointerByReference a4) { return part5.urnet_sidecar_compute_store_purchase(a0, a1, a2, a3, a4); }
   public Pointer urnet_sidecar_compute_subscribe(long a0, String a1, PointerByReference a2) { return part5.urnet_sidecar_compute_subscribe(a0, a1, a2); }
+  public Pointer urnet_sidecar_compute_suggestions(long a0, String a1, PointerByReference a2) { return part5.urnet_sidecar_compute_suggestions(a0, a1, a2); }
   public Pointer urnet_sidecar_compute_terms(long a0, PointerByReference a1) { return part5.urnet_sidecar_compute_terms(a0, a1); }
   public Pointer urnet_sidecar_compute_tiers(long a0, PointerByReference a1) { return part5.urnet_sidecar_compute_tiers(a0, a1); }
   public Pointer urnet_sidecar_compute_upsell(long a0, String a1, PointerByReference a2) { return part5.urnet_sidecar_compute_upsell(a0, a1, a2); }
@@ -4599,7 +4601,7 @@ public final class RawImpl implements Raw {
   public void urnet_sidecar_evs_drop_history_preview(long a0, String a1, String a2, byte a3, Raw.urnet_sidecar_drop_preview_cb a4, Pointer a5) { part5.urnet_sidecar_evs_drop_history_preview(a0, a1, a2, a3, a4, a5); }
   public void urnet_sidecar_evs_drops(long a0, String a1, Raw.urnet_sidecar_drops_cb a2, Pointer a3) { part5.urnet_sidecar_evs_drops(a0, a1, a2, a3); }
   public void urnet_sidecar_evs_erasures(long a0, String a1, Raw.urnet_sidecar_erasures_cb a2, Pointer a3) { part5.urnet_sidecar_evs_erasures(a0, a1, a2, a3); }
-  public void urnet_sidecar_evs_history(long a0, String a1, String a2, Raw.urnet_sidecar_history_cb a3, Pointer a4) { part5.urnet_sidecar_evs_history(a0, a1, a2, a3, a4); }
+  public void urnet_sidecar_evs_history(long a0, String a1, String a2, Raw.urnet_sidecar_history_cb a3, Pointer a4) { part6.urnet_sidecar_evs_history(a0, a1, a2, a3, a4); }
   public void urnet_sidecar_evs_read_head(long a0, String a1, String a2, Raw.urnet_sidecar_bytes_cb a3, Pointer a4) { part6.urnet_sidecar_evs_read_head(a0, a1, a2, a3, a4); }
   public void urnet_sidecar_evs_read_version(long a0, String a1, String a2, long a3, Raw.urnet_sidecar_bytes_cb a4, Pointer a5) { part6.urnet_sidecar_evs_read_version(a0, a1, a2, a3, a4, a5); }
   public void urnet_sidecar_evs_write(long a0, String a1, String a2, Pointer a3, int a4, String a5, Raw.urnet_sidecar_result_cb a6, Pointer a7) { part6.urnet_sidecar_evs_write(a0, a1, a2, a3, a4, a5, a6, a7); }
@@ -4899,7 +4901,7 @@ public final class RawImpl implements Raw {
   public void urnet_sidecar_search_set_conditions(long a0, byte a1, byte a2, byte a3) { part6.urnet_sidecar_search_set_conditions(a0, a1, a2, a3); }
   public void urnet_sidecar_search_set_foreground(long a0, byte a1) { part6.urnet_sidecar_search_set_foreground(a0, a1); }
   public void urnet_sidecar_search_set_policy(long a0, String a1, String a2, Raw.urnet_sidecar_result_cb a3, Pointer a4) { part6.urnet_sidecar_search_set_policy(a0, a1, a2, a3, a4); }
-  public void urnet_sidecar_search_set_remote(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part6.urnet_sidecar_search_set_remote(a0, a1, a2, a3); }
+  public void urnet_sidecar_search_set_remote(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part7.urnet_sidecar_search_set_remote(a0, a1, a2, a3); }
   public void urnet_sidecar_search_handle_cancel(long a0) { part7.urnet_sidecar_search_handle_cancel(a0); }
   public void urnet_sidecar_search_handle_more(long a0, long a1) { part7.urnet_sidecar_search_handle_more(a0, a1); }
   public long urnet_sidecar_socket_listener_accept(long a0, long a1, PointerByReference a2) { return part7.urnet_sidecar_socket_listener_accept(a0, a1, a2); }
@@ -5199,7 +5201,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_crypto_payment_qr_text(String a0, String a1, String a2) { return part7.urnet_crypto_payment_qr_text(a0, a1, a2); }
   public byte urnet_crypto_payment_shows_memo(String a0, String a1) { return part7.urnet_crypto_payment_shows_memo(a0, a1); }
   public Pointer urnet_crypto_payment_steps(String a0, String a1, long a2, long a3) { return part7.urnet_crypto_payment_steps(a0, a1, a2, a3); }
-  public Pointer urnet_crypto_payment_tab_coin(String a0, String a1, String a2) { return part7.urnet_crypto_payment_tab_coin(a0, a1, a2); }
+  public Pointer urnet_crypto_payment_tab_coin(String a0, String a1, String a2) { return part8.urnet_crypto_payment_tab_coin(a0, a1, a2); }
   public Pointer urnet_crypto_payment_tab_id(String a0) { return part8.urnet_crypto_payment_tab_id(a0); }
   public Pointer urnet_crypto_payment_tabs(String a0, String a1, String a2) { return part8.urnet_crypto_payment_tabs(a0, a1, a2); }
   public Pointer urnet_crypto_payment_uri_scheme(String a0) { return part8.urnet_crypto_payment_uri_scheme(a0); }
@@ -5499,7 +5501,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_sn_fleet_binding_digest(String a0, PointerByReference a1) { return part8.urnet_sn_fleet_binding_digest(a0, a1); }
   public void urnet_sn_gas_balance_for(String a0, String a1, Raw.urnet_sn_gas_balance_cb a2, Pointer a3) { part8.urnet_sn_gas_balance_for(a0, a1, a2, a3); }
   public void urnet_sn_ledger_accounts_for(String a0, String a1, Raw.urnet_sn_ledger_accounts_cb a2, Pointer a3) { part8.urnet_sn_ledger_accounts_for(a0, a1, a2, a3); }
-  public Pointer urnet_sn_ledger_claim_outcomes_for(String a0, String a1, String a2, String a3, PointerByReference a4) { return part8.urnet_sn_ledger_claim_outcomes_for(a0, a1, a2, a3, a4); }
+  public Pointer urnet_sn_ledger_claim_outcomes_for(String a0, String a1, String a2, String a3, PointerByReference a4) { return part9.urnet_sn_ledger_claim_outcomes_for(a0, a1, a2, a3, a4); }
   public Pointer urnet_sn_ledger_claim_outcomes_of(String a0, String a1, PointerByReference a2) { return part9.urnet_sn_ledger_claim_outcomes_of(a0, a1, a2); }
   public Pointer urnet_sn_ledger_claim_transactions_for(String a0, String a1, PointerByReference a2) { return part9.urnet_sn_ledger_claim_transactions_for(a0, a1, a2); }
   public Pointer urnet_sn_ledger_claim_transactions_for_payer(String a0, String a1, String a2, PointerByReference a3) { return part9.urnet_sn_ledger_claim_transactions_for_payer(a0, a1, a2, a3); }

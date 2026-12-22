@@ -2141,6 +2141,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_compute_storage_estimate(long a0, long a1, PointerByReference a2);
   Pointer urnet_sidecar_compute_store_purchase(long a0, long a1, String a2, String a3, PointerByReference a4);
   Pointer urnet_sidecar_compute_subscribe(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_compute_suggestions(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_compute_terms(long a0, PointerByReference a1);
   Pointer urnet_sidecar_compute_tiers(long a0, PointerByReference a1);
   Pointer urnet_sidecar_compute_upsell(long a0, String a1, PointerByReference a2);

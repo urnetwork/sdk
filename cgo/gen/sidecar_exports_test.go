@@ -633,6 +633,7 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 		"SidecarCompute.StorePurchase", "SidecarCompute.Redeem", "SidecarCompute.Subscribe", "SidecarCompute.RaiseBudget",
 		"SidecarCompute.Spend", "SidecarCompute.BuyCredits", "SidecarCompute.Paygo", "SidecarCompute.Reserve",
 		"SidecarCompute.Request", "SidecarCompute.Upsell", "SidecarCompute.NotNow", "SidecarCompute.StorageEstimate",
+		"SidecarCompute.Suggestions",
 		"Sidecar.Plans", "Sidecar.ModelEgresses", "SidecarPlans.Connect", "SidecarPlans.CancelSignIn", "SidecarPlans.AddListener",
 		"SidecarPlans.AddMachineListener", "SidecarPlans.DisconnectMachine", "SidecarPlans.SendCode",
 		"SidecarPlans.Machines", "SidecarPlans.SetupMachine", "SidecarPlans.SetMachineSandbox",
