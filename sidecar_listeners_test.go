@@ -449,7 +449,7 @@ func TestSidecarListenersLocalBackend(t *testing.T) {
 	if err := listeners.Refresh("not an id"); !errors.Is(err, sidecar.ErrListenersDeviceNotFound) {
 		t.Errorf("a device no id names: %v", err)
 	}
-	// "map it" needs the enclave's container socket from its live answer, and then a root session, which the sdk lacks
+	// "map it" needs the enclave's container socket from its live answer
 	if err := listeners.Map(sidecar.NewId().String(), 8000, "tcp"); !errors.Is(err, sidecar.ErrListenersMapNoEntry) {
 		t.Errorf("a map of no container socket: %v", err)
 	}

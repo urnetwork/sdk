@@ -7,7 +7,6 @@ package sdk
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"math"
 
 	"github.com/urnetwork/sidecar"
@@ -193,21 +192,9 @@ func (self *SidecarPrograms) remotePack(method string, request any, confirmed bo
 	return string(result), nil
 }
 
-// One call to the daemon with a session of its own and no bound, for an act that waits for a person or for work with
-// times of its own: the shared session answers nothing else meanwhile, and ends at its bound.
+// See sidecarCallApart.
 func (self *SidecarPrograms) callApart(ctx context.Context, method string, params any, confirmed bool, result any) error {
-	dialer, ok := self.args.remote.(interface {
-		dialOwn(ctx context.Context) (sidecarControlChannel, error)
-	})
-	if !ok {
-		return self.args.remote.call(ctx, method, params, confirmed, result)
-	}
-	channel, err := dialer.dialOwn(ctx)
-	if err != nil {
-		return errors.Join(errSidecarRemoteOffline, err)
-	}
-	defer channel.close()
-	return channel.call(ctx, method, params, confirmed, result)
+	return sidecarCallApart(ctx, self.args.remote, method, params, confirmed, result)
 }
 
 // Confirm one action from the current private installation. Approval to
