@@ -2317,6 +2317,7 @@ module URnetwork
       attach_function :urnet_sidecar_mail_create_address_on_approval, [:uint64, :string, :urnet_sidecar_mail_approval_cb, :pointer, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_create_burner, [:uint64, :string, :urnet_sidecar_burner_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_decide_block, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_mail_disable_network_mail, [:uint64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_enable_network_mail, [:uint64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_finish_block_batch, [:uint64, :urnet_sidecar_block_batch_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_finish_reviewed_block_batch, [:uint64, :string, :urnet_sidecar_block_batch_cb, :pointer], :void, blocking: true
@@ -2371,6 +2372,7 @@ module URnetwork
       attach_function :urnet_sidecar_mail_inbox_flag, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_inbox_list, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_inbox_read, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_mail_inbox_search, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_inbox_state, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_inbox_status, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_inbox_unsubscribe, [:uint64, :string, :pointer], :pointer, blocking: true

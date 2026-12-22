@@ -41259,6 +41259,7 @@ public:
 	void createAddressOnApproval(const std::string& local_part, SidecarMailApprovalListener listener, SidecarResultCallback callback) const;
 	void createBurner(const std::string& site, SidecarBurnerCallback callback) const;
 	void decideBlock(const std::string& key, const std::string& decision, SidecarResultCallback callback) const;
+	void disableNetworkMail(SidecarResultCallback callback) const;
 	void enableNetworkMail(SidecarResultCallback callback) const;
 	void finishBlockBatch(SidecarBlockBatchCallback callback) const;
 	void finishReviewedBlockBatch(const std::string& review, SidecarBlockBatchCallback callback) const;
@@ -41325,6 +41326,7 @@ public:
 	std::string flag(const std::string& request_json) const;
 	std::string list(const std::string& request_json) const;
 	std::string read(const std::string& message_id) const;
+	std::string search(const std::string& request_json) const;
 	std::string state() const;
 	std::string status() const;
 	std::string unsubscribe(const std::string& message_id) const;
@@ -64658,6 +64660,10 @@ inline void SidecarMail::decideBlock(const std::string& key, const std::string& 
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_mail_decide_block(handle(), key.c_str(), decision.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
+inline void SidecarMail::disableNetworkMail(SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_mail_disable_network_mail(handle(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
 inline void SidecarMail::enableNetworkMail(SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_mail_enable_network_mail(handle(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
@@ -65020,6 +65026,14 @@ inline std::string SidecarMailInbox::list(const std::string& request_json) const
 inline std::string SidecarMailInbox::read(const std::string& message_id) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_mail_inbox_read(handle(), message_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarMailInbox::search(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_mail_inbox_search(handle(), request_json.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}

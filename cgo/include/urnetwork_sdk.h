@@ -4441,6 +4441,7 @@ void urnet_sidecar_mail_check_send(uint64_t self, const char* draft_json, urnet_
 void urnet_sidecar_mail_create_address_on_approval(uint64_t self, const char* local_part, urnet_sidecar_mail_approval_cb listener_on_mail_approval, void* listener_user_data, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_create_burner(uint64_t self, const char* site, urnet_sidecar_burner_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_decide_block(uint64_t self, const char* key, const char* decision, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+void urnet_sidecar_mail_disable_network_mail(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_enable_network_mail(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_finish_block_batch(uint64_t self, urnet_sidecar_block_batch_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_finish_reviewed_block_batch(uint64_t self, const char* review, urnet_sidecar_block_batch_cb callback_result, void* callback_user_data);
@@ -4501,6 +4502,7 @@ uint64_t urnet_sidecar_mail_inbox_add_listener(uint64_t self, urnet_sidecar_mail
 char* urnet_sidecar_mail_inbox_flag(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_inbox_list(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_inbox_read(uint64_t self, const char* message_id, char** out_error);
+char* urnet_sidecar_mail_inbox_search(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_inbox_state(uint64_t self, char** out_error);
 char* urnet_sidecar_mail_inbox_status(uint64_t self, char** out_error);
 char* urnet_sidecar_mail_inbox_unsubscribe(uint64_t self, const char* message_id, char** out_error);

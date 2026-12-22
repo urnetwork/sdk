@@ -4239,6 +4239,8 @@ def bind(lib):
     lib.urnet_sidecar_mail_create_burner.restype = None
     lib.urnet_sidecar_mail_decide_block.argtypes = [c_uint64, c_char_p, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_mail_decide_block.restype = None
+    lib.urnet_sidecar_mail_disable_network_mail.argtypes = [c_uint64, urnet_sidecar_result_cb, c_void_p]
+    lib.urnet_sidecar_mail_disable_network_mail.restype = None
     lib.urnet_sidecar_mail_enable_network_mail.argtypes = [c_uint64, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_mail_enable_network_mail.restype = None
     lib.urnet_sidecar_mail_finish_block_batch.argtypes = [c_uint64, urnet_sidecar_block_batch_cb, c_void_p]
@@ -4347,6 +4349,8 @@ def bind(lib):
     lib.urnet_sidecar_mail_inbox_list.restype = c_void_p
     lib.urnet_sidecar_mail_inbox_read.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_mail_inbox_read.restype = c_void_p
+    lib.urnet_sidecar_mail_inbox_search.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_mail_inbox_search.restype = c_void_p
     lib.urnet_sidecar_mail_inbox_state.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_mail_inbox_state.restype = c_void_p
     lib.urnet_sidecar_mail_inbox_status.argtypes = [c_uint64, POINTER(c_void_p)]
