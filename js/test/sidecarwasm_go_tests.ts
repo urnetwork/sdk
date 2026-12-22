@@ -22,8 +22,11 @@ export function runSidecarWasmGoTests(names: string[], tags: string[] = [], leg:
       stdio: ["ignore", "inherit", "inherit"],
     });
     const goroot = execFileSync(goCommand, ["env", "GOROOT"], {cwd: jsDirectory}).toString().trim();
+    // Node 24's V8 runs out of memory and aborts the process while its optimizer compiles the page leg's largest
+    // function, the sidecar package's init of about 1 MB, whatever the tests did (Chrome 147's compiles it). The tests
+    // read what the program does and not how fast, so the baseline compiler alone runs them.
     const run = spawnSync(process.execPath, [
-      join(jsDirectory, "test", "sidecarwasm_harness.mjs"), wasmPath, join(goroot, "lib", "wasm", "wasm_exec.js"),
+      "--liftoff-only", join(jsDirectory, "test", "sidecarwasm_harness.mjs"), wasmPath, join(goroot, "lib", "wasm", "wasm_exec.js"),
       "-test.v", "-test.count=1", "-test.run", `^(${names.join("|")})$`,
     ], {cwd: jsDirectory, encoding: "utf8", timeout: 600000});
     const output = `${run.stdout}${run.stderr}`;
