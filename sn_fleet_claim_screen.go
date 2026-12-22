@@ -215,10 +215,8 @@ type snFleetClaimViewState struct {
 	busy bool
 	// the claim, as the last pass left it
 	claim SnFleetClaimState
-	// when the server's next epoch starts and when registering opens, unix
-	// milliseconds, 0 when no pass could say
-	nextEpochMillis int64
-	registerMillis  int64
+	// when registering opens, unix milliseconds, 0 when no pass could say
+	registerMillis int64
 
 	remindKnown    bool
 	remindAtMillis int64

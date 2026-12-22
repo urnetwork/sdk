@@ -874,6 +874,9 @@ func (self *bittensorChainEngine) convertSubmitWith(ctx context.Context, signer 
 			return refuse(newSnError(BittensorConvertErrorNotKept, "This device couldn't save the conversion, so nothing was sent."))
 		}
 	}
+	if self.onSend != nil {
+		self.onSend(submission.TxHash)
+	}
 	// whatever comes of it, what a sheet draws next reads the chain again
 	defer forgetConvertState()
 	if err := self.chain.Submit(ctx, signed.signed); err != nil {

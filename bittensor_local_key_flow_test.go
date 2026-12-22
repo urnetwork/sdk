@@ -1548,6 +1548,7 @@ func TestBittensorLocalKeyFlowForgetNetwork(t *testing.T) {
 	run.flow.submitWords(first, second, true)
 	run.flow.ReminderScheduled(bittensorLocalKeyFlowTestNowMillis + 1)
 	run.flow.ReminderDelivered()
+	run.store.WriteNote(bittensorLocalKeyFlowTestNetwork, bittensorLocalKeyNotePendingConvert, `{"tx_hash":"0x1"}`)
 	if len(run.store.notes) == 0 {
 		t.Fatal("CONTROL FAILED: nothing is noted")
 	}
@@ -1734,14 +1735,14 @@ func TestBittensorLocalKeyCardStates(t *testing.T) {
 			State: BittensorLocalKeyStateSaveLaterNotLinked, ShowsKeyPath: true, Address: key, StoredAddress: key, OffersFinishSetup: true, OffersKeyScreen: true, OffersWallet: true, BackupReminder: true, FundsDisclaimer: BittensorFundsDisclaimerFull, ClaimFundsDisclaimer: BittensorFundsDisclaimerNone,
 		}},
 		{"save later, not linked, another consent", owner(bittensorLocalKeyCardInputs{consentRead: bittensorLocalKeyConsentActive, consentAddress: other, storedAddress: key}), BittensorLocalKeyCard{
-			State: BittensorLocalKeyStateSaveLaterNotLinked, ShowsKeyPath: true, Address: other, StoredAddress: key, OffersFinishSetup: true, OffersKeyScreen: true, OffersWallet: true, BackupReminder: true, ReplacesPayoutWallet: true, FundsDisclaimer: BittensorFundsDisclaimerFull, ClaimFundsDisclaimer: BittensorFundsDisclaimerNone,
+			State: BittensorLocalKeyStateSaveLaterNotLinked, ShowsKeyPath: true, Address: other, StoredAddress: key, OffersFinishSetup: true, OffersConvert: true, OffersKeyScreen: true, OffersWallet: true, BackupReminder: true, ReplacesPayoutWallet: true, FundsDisclaimer: BittensorFundsDisclaimerFull, ClaimFundsDisclaimer: BittensorFundsDisclaimerNone,
 		}},
 		{"save later, linked", owner(bittensorLocalKeyCardInputs{consentRead: bittensorLocalKeyConsentActive, consentAddress: key, storedAddress: key}), BittensorLocalKeyCard{
-			State: BittensorLocalKeyStateSaveLaterLinked, Address: key, StoredAddress: key, OffersKeyScreen: true, OffersWallet: true, BackupReminder: true, FundsDisclaimer: BittensorFundsDisclaimerFull, ClaimFundsDisclaimer: BittensorFundsDisclaimerNone,
+			State: BittensorLocalKeyStateSaveLaterLinked, Address: key, StoredAddress: key, OffersConvert: true, OffersKeyScreen: true, OffersWallet: true, BackupReminder: true, FundsDisclaimer: BittensorFundsDisclaimerFull, ClaimFundsDisclaimer: BittensorFundsDisclaimerNone,
 			PaysKeyOnThisDevice: true,
 		}},
 		{"save later, linked, saved and kept", owner(bittensorLocalKeyCardInputs{consentRead: bittensorLocalKeyConsentActive, consentAddress: key, storedAddress: key, savedAddress: key}), BittensorLocalKeyCard{
-			State: BittensorLocalKeyStateSaveLaterLinked, Address: key, StoredAddress: key, OffersKeyScreen: true, OffersWallet: true, KeySaved: true, FundsDisclaimer: BittensorFundsDisclaimerFull, ClaimFundsDisclaimer: BittensorFundsDisclaimerNone,
+			State: BittensorLocalKeyStateSaveLaterLinked, Address: key, StoredAddress: key, OffersConvert: true, OffersKeyScreen: true, OffersWallet: true, KeySaved: true, FundsDisclaimer: BittensorFundsDisclaimerFull, ClaimFundsDisclaimer: BittensorFundsDisclaimerNone,
 			PaysKeyOnThisDevice: true,
 		}},
 		{"saved and deleted", owner(bittensorLocalKeyCardInputs{consentRead: bittensorLocalKeyConsentActive, consentAddress: key, deletedAddress: key}), BittensorLocalKeyCard{
@@ -1763,7 +1764,7 @@ func TestBittensorLocalKeyCardStates(t *testing.T) {
 			State: BittensorLocalKeyStateElsewhere, Address: other, OwnerOnly: true, ReplacesPayoutWallet: true, FundsDisclaimer: BittensorFundsDisclaimerFundsOnly, ClaimFundsDisclaimer: BittensorFundsDisclaimerNone,
 		}},
 		{"not the owner, linked here", bittensorLocalKeyCardInputs{networkId: network, consentRead: bittensorLocalKeyConsentActive, consentAddress: key, storedAddress: key}, BittensorLocalKeyCard{
-			State: BittensorLocalKeyStateSaveLaterLinked, Address: key, StoredAddress: key, OwnerOnly: true, OffersKeyScreen: true, BackupReminder: true, FundsDisclaimer: BittensorFundsDisclaimerFull, ClaimFundsDisclaimer: BittensorFundsDisclaimerNone,
+			State: BittensorLocalKeyStateSaveLaterLinked, Address: key, StoredAddress: key, OwnerOnly: true, OffersConvert: true, OffersKeyScreen: true, BackupReminder: true, FundsDisclaimer: BittensorFundsDisclaimerFull, ClaimFundsDisclaimer: BittensorFundsDisclaimerNone,
 			PaysKeyOnThisDevice: true,
 		}},
 		{"the store cannot answer", owner(bittensorLocalKeyCardInputs{consentRead: bittensorLocalKeyConsentActive, consentAddress: key, storeUnavailable: true}), BittensorLocalKeyCard{
@@ -1782,7 +1783,7 @@ func TestBittensorLocalKeyCardStates(t *testing.T) {
 			State: BittensorLocalKeyStateConsentUnavailable, FundsDisclaimer: BittensorFundsDisclaimerNone, ClaimFundsDisclaimer: BittensorFundsDisclaimerFundsOnly,
 		}},
 		{"the consent cannot be read, a key here", owner(bittensorLocalKeyCardInputs{consentRead: bittensorLocalKeyConsentUnavailable, storedAddress: key}), BittensorLocalKeyCard{
-			State: BittensorLocalKeyStateConsentUnavailable, Address: key, StoredAddress: key, OffersKeyScreen: true, BackupReminder: true, FundsDisclaimer: BittensorFundsDisclaimerFull, ClaimFundsDisclaimer: BittensorFundsDisclaimerNone,
+			State: BittensorLocalKeyStateConsentUnavailable, Address: key, StoredAddress: key, OffersConvert: true, OffersKeyScreen: true, BackupReminder: true, FundsDisclaimer: BittensorFundsDisclaimerFull, ClaimFundsDisclaimer: BittensorFundsDisclaimerNone,
 		}},
 	} {
 		t.Run(row.name, func(t *testing.T) {

@@ -521,6 +521,10 @@ func (self *BittensorConvertViewController) open() (time.Time, bool) {
 	}()
 	note, known := self.readNote()
 	switch {
+	case !known && address == BittensorLocalKeyStoreAbsent:
+		// no key was ever here to send with
+		self.show(BittensorConvertScreenNoKey, "")
+		return time.Time{}, false
 	case !known || address == BittensorLocalKeyStoreUnavailable:
 		return self.unavailable(bittensorConvertErrorStore), false
 	case note != nil && note.TxHash == "":
@@ -744,9 +748,10 @@ func (self *BittensorConvertViewController) submit(estimate *BittensorConvertEst
 		self.waitFor(kept)
 		return self.now()
 	}
-	// nothing was sent
 	if kept != nil {
-		self.clearNote(kept)
+		// nothing was sent, and only this one had the turn to write a note. A write that
+		// failed is written over too
+		self.dropNote()
 	}
 	code := BittensorConvertErrorRefused
 	if submission.Error != nil {
@@ -857,6 +862,12 @@ func (self *BittensorConvertViewController) writeNote(note *bittensorConvertNote
 	defer bittensorConvertSending.noteLock.Unlock()
 	self.store.WriteNote(self.networkId, bittensorLocalKeyNotePendingConvert, string(encoded))
 	return self.store.ReadNote(self.networkId, bittensorLocalKeyNotePendingConvert) == string(encoded)
+}
+
+func (self *BittensorConvertViewController) dropNote() {
+	bittensorConvertSending.noteLock.Lock()
+	defer bittensorConvertSending.noteLock.Unlock()
+	self.store.WriteNote(self.networkId, bittensorLocalKeyNotePendingConvert, "")
 }
 
 // Removes the note, unless another conversion's is there by now.
