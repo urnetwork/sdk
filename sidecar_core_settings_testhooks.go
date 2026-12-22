@@ -5,7 +5,6 @@ package sdk
 
 import (
 	"context"
-	"fmt"
 	"testing"
 	"time"
 
@@ -22,30 +21,6 @@ func NewSidecarLocalWithCoreSettingsForTest(t testing.TB, space *NetworkSpace, k
 	return traceWithReturnError(func() (*Sidecar, error) {
 		return newSidecarLocal(context.Background(), space, keyStore, presenceSigner, settings,
 			&sidecarLocalOptions{adjustCoreSettings: adjust})
-	})
-}
-
-// NewSidecarLocalWithMailSettingsForTest opens a native app whose mail runs under mail's settings: what an operator's
-// release sets for every app, such as the day from which DMARC reports are known to be whole, without which no app
-// suggests a policy step. mail is asked again each time the app builds its mail component.
-func NewSidecarLocalWithMailSettingsForTest(t testing.TB, space *NetworkSpace, keyStore SidecarKeyStore,
-	presenceSigner SidecarPresenceSigner, settings *SidecarSettings, mail func() *sidecar.MailSettings) (*Sidecar, error) {
-	t.Helper()
-	if !testing.Testing() {
-		panic("NewSidecarLocalWithMailSettingsForTest runs only in a test binary")
-	}
-	return traceWithReturnError(func() (*Sidecar, error) {
-		return newSidecarLocal(context.Background(), space, keyStore, presenceSigner, settings, &sidecarLocalOptions{
-			componentFactories: map[string]sidecarComponentFactory{
-				SidecarComponentMail: func(ctx context.Context, local *sidecar.Sidecar, settings *SidecarSettings) (sidecar.SidecarComponent, error) {
-					// the app's own factory then finds the client made here, as it does one made before a relaunch
-					if _, err := local.MailWith(mail()); err != nil {
-						return nil, fmt.Errorf("%w: %w", errSidecarComponentNotEnrolled, err)
-					}
-					return newSidecarMailComponent(ctx, local, settings)
-				},
-			},
-		})
 	})
 }
 
