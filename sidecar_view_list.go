@@ -711,12 +711,11 @@ func (self *sidecarList[S, R]) applySaid(window *sidecarWindow[R], saidRows map[
 func (self *sidecarList[S, R]) putRow(window *sidecarWindow[R], row *R) {
 	accepted := self.accepted(window.rows, row)
 	if i := sidecarRowIndex(window.rows, sidecarRowKey(row)); 0 <= i {
-		inPlace := (i == 0 || self.compareShown(window.rows[i-1], accepted) < 0) &&
-			(i == len(window.rows)-1 || self.compareShown(accepted, window.rows[i+1]) < 0)
-		if inPlace {
+		if self.compareShown(window.rows[i], accepted) == 0 {
 			window.rows[i] = accepted
 			return
 		}
+		// it moved: past an edge it may leave rows out between the window and it
 		window.rows = slices.Delete(window.rows, i, i+1)
 	}
 	at := sort.Search(len(window.rows), func(i int) bool {
