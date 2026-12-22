@@ -590,6 +590,26 @@ func TestSidecarReadShowsWhatIsTrue(t *testing.T) {
 	}
 }
 
+// A listener that closes the controller is the last one told, though a change
+// has others to tell.
+func TestSidecarViewTellsNoOneOnceClosed(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		view := newSidecarTestView(ownerCtx, sidecarViewHooks[sidecarTestState]{})
+		var calls atomic.Int64
+		for range 3 {
+			view.listen(func() {
+				calls.Add(1)
+				view.Close()
+			})
+		}
+		view.change(func(state *sidecarTestState) { state.count += 1 })
+		sidecarViewSettle()
+		if calls := calls.Load(); calls != 1 {
+			t.Fatalf("%d calls, of which the first closed", calls)
+		}
+	})
+}
+
 // One read shown whole: a refresh that found nothing new is no change, a failed
 // one keeps what is shown, and a refusal that hides it clears it.
 func TestSidecarReaderKeepsWhatIsShown(t *testing.T) {
@@ -688,6 +708,28 @@ func TestSidecarReaderFollowsAFastSource(t *testing.T) {
 		sidecarViewSettle()
 		if now := readCount.Load(); now != reads+3 {
 			t.Errorf("%d reads for three asks, of which the last counts", now-reads)
+		}
+		// what is dropped is neither shown nor read again
+		dones := 0
+		reader.done = func(err error) { dones += 1 }
+		changeCount.Add(1)
+		reads = readCount.Load()
+		view.do(func() {
+			reader.ask(true)
+			reader.ask(false)
+		})
+		view.do(reader.drop)
+		sidecarViewSettle()
+		if now := readCount.Load(); 1 < now-reads || dones != 0 || view.current().count != 100 || view.current().read.refreshing {
+			t.Errorf("%d reads and %d answers after a drop, %+v", now-reads, dones, *view.current())
+		}
+		view.do(func() {
+			reader.ask(false)
+			reader.ask(false)
+		})
+		sidecarViewSettle()
+		if dones != 2 || view.current().count != 101 {
+			t.Errorf("%d answers for two asks, change %d", dones, view.current().count)
 		}
 		view.Close()
 	})
