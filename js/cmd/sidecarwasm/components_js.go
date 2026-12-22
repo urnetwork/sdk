@@ -7,8 +7,9 @@
 // sidecar_http leg, which the extension's Worker keeps, no file registers one, so a network there opens as it did
 // before the page leg.
 //
-// A part's configure adjusts the network's settings before its Sidecar is made, in registration order, and an error
-// there fails the open: a network missing a part its leg registers is not opened at all. Its start runs once the
+// A part's configure adjusts the network's settings before its Sidecar is made, in registration order, its
+// configureMember those of a full member device's alone, and an error in either fails the open: a network missing a part
+// its leg registers is not opened at all. Its start runs once the
 // Worker over the Sidecar is made; a part that does not start is recorded as unavailable in the network's status, with
 // no reason text, which could name a path or a value (I-13), and leaves what it serves refusing while the rest of the
 // network runs, as the root's compute components do (compute_sidecar.go). The network closes the parts that started
@@ -42,6 +43,8 @@ type pageComponentRegistration struct {
 	name string
 	// Adjusts the network's settings before its Sidecar is made; nil for none.
 	configure func(settings *sidecar.SidecarSettings) error
+	// Adjusts a full member device's settings, after configure; nil for none.
+	configureMember func(settings *sidecar.SidecarSettings) error
 	// Starts the part on the opened network; nil for a part that only configures.
 	start func(network *pageNetwork) (pageComponent, error)
 	// Whether op is one of the page's operations the part answers; nil for none.
@@ -64,7 +67,8 @@ func registerPageComponent(registration *pageComponentRegistration) {
 	registered := slices.ContainsFunc(pageComponentRegistrations, func(other *pageComponentRegistration) bool {
 		return other.name == registration.name
 	})
-	if registration.name == "" || (registration.configure == nil && registration.start == nil) || registered {
+	idle := registration.configure == nil && registration.configureMember == nil && registration.start == nil
+	if registration.name == "" || idle || registered {
 		panic(fmt.Sprintf("page component %q registered twice or with nothing to do", registration.name))
 	}
 	pageComponentRegistrations = append(pageComponentRegistrations, registration)
@@ -89,14 +93,21 @@ type pageComponentView struct {
 	State string `json:"state"`
 }
 
-// Runs each registration's configure on settings, in order. The first error is the open's.
-func configurePageComponents(registrations []*pageComponentRegistration, settings *sidecar.SidecarSettings) error {
+// Runs each registration's configure on settings, in order, and on a full member device's its configureMember after it.
+// The first error is the open's.
+func configurePageComponents(registrations []*pageComponentRegistration, settings *sidecar.SidecarSettings, memberDevice bool) error {
 	for _, registration := range registrations {
-		if registration.configure == nil {
-			continue
+		steps := []func(settings *sidecar.SidecarSettings) error{registration.configure}
+		if memberDevice {
+			steps = append(steps, registration.configureMember)
 		}
-		if err := registration.configure(settings); err != nil {
-			return fmt.Errorf("page component %s: %w", registration.name, err)
+		for _, configure := range steps {
+			if configure == nil {
+				continue
+			}
+			if err := configure(settings); err != nil {
+				return fmt.Errorf("page component %s: %w", registration.name, err)
+			}
 		}
 	}
 	return nil

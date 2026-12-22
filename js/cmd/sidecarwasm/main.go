@@ -189,8 +189,9 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 	if err := applyPageServiceUrls(settings, config.Urls); err != nil {
 		return nil, err
 	}
+	memberDevice := config.MemberDevice && !config.Burner && pageLegName == "sidecar_page"
 	if !config.Burner {
-		if err := configurePageComponents(pageComponentRegistrations, settings); err != nil {
+		if err := configurePageComponents(pageComponentRegistrations, settings, memberDevice); err != nil {
 			return nil, err
 		}
 	}
@@ -224,7 +225,6 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 			hostNetworkId = &networkId
 		}
 	}
-	memberDevice := config.MemberDevice && pageLegName == "sidecar_page"
 	supportLog := newPageSupportLog(settings, memberDevice)
 	local, tlsGroup, err := newPageSidecar(self.ctx, &pageHost{instance: instance, networkId: hostNetworkId, keyStore: keyStore}, settings)
 	if err != nil {
