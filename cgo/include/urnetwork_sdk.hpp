@@ -5709,6 +5709,12 @@ struct ReliabilityMetrics {
 	int64_t NoReceiveSynRemovals2Signaled{};
 	int64_t NoReceiveSynRemovals3Silent{};
 	int64_t NoReceiveSynRemovals3Signaled{};
+	int64_t UnhealthyRemovals1Silent{};
+	int64_t UnhealthyRemovals1Signaled{};
+	int64_t UnhealthyRemovals2Silent{};
+	int64_t UnhealthyRemovals2Signaled{};
+	int64_t UnhealthyRemovals3Silent{};
+	int64_t UnhealthyRemovals3Signaled{};
 };
 
 struct ReliabilitySettings {
@@ -24673,6 +24679,12 @@ inline void to_json(nlohmann::json& j, const ReliabilityMetrics& v) {
 	j["NoReceiveSynRemovals2Signaled"] = v.NoReceiveSynRemovals2Signaled;
 	j["NoReceiveSynRemovals3Silent"] = v.NoReceiveSynRemovals3Silent;
 	j["NoReceiveSynRemovals3Signaled"] = v.NoReceiveSynRemovals3Signaled;
+	j["UnhealthyRemovals1Silent"] = v.UnhealthyRemovals1Silent;
+	j["UnhealthyRemovals1Signaled"] = v.UnhealthyRemovals1Signaled;
+	j["UnhealthyRemovals2Silent"] = v.UnhealthyRemovals2Silent;
+	j["UnhealthyRemovals2Signaled"] = v.UnhealthyRemovals2Signaled;
+	j["UnhealthyRemovals3Silent"] = v.UnhealthyRemovals3Silent;
+	j["UnhealthyRemovals3Signaled"] = v.UnhealthyRemovals3Signaled;
 }
 inline void from_json(const nlohmann::json& j, ReliabilityMetrics& v) {
 	if (!j.is_object()) {
@@ -24830,6 +24842,24 @@ inline void from_json(const nlohmann::json& j, ReliabilityMetrics& v) {
 	}
 	if (auto it = j.find("NoReceiveSynRemovals3Signaled"); it != j.end() && !it->is_null()) {
 		it->get_to(v.NoReceiveSynRemovals3Signaled);
+	}
+	if (auto it = j.find("UnhealthyRemovals1Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.UnhealthyRemovals1Silent);
+	}
+	if (auto it = j.find("UnhealthyRemovals1Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.UnhealthyRemovals1Signaled);
+	}
+	if (auto it = j.find("UnhealthyRemovals2Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.UnhealthyRemovals2Silent);
+	}
+	if (auto it = j.find("UnhealthyRemovals2Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.UnhealthyRemovals2Signaled);
+	}
+	if (auto it = j.find("UnhealthyRemovals3Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.UnhealthyRemovals3Silent);
+	}
+	if (auto it = j.find("UnhealthyRemovals3Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.UnhealthyRemovals3Signaled);
 	}
 }
 

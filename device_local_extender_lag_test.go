@@ -48,7 +48,8 @@ import (
 // request on and add the extender's id to the activations it answered (N4).
 // The plain api url, which the measurement routes are on, is a server of the
 // test's: it answers the certificate route (A8) with a certificate issued at
-// once for the request an activation carried. The fixture's hello host, which
+// once for the request an activation carried, or with its withdrawal once an
+// activation said the owner opted out (C9). The fixture's hello host, which
 // its loop barrier counts, is never read by the measurement.
 
 // The origin a browser on lag.dev sends (M2).
@@ -141,7 +142,8 @@ func (self *testProvideMeasurementOperator) setTargets(v4Url string, v6Url strin
 
 // A server that passes each request to the operator's host of the family and
 // adds the extender's id to an activation the operator answered, issuing at
-// once for the request the activation carried.
+// once for the request the activation carried, and withdrawing what it issued
+// when the activation says the owner opted out.
 func (self *testProvideMeasurementOperator) front(ipVersion int) string {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		self.stateLock.Lock()
@@ -182,7 +184,11 @@ func (self *testProvideMeasurementOperator) front(ipVersion int) string {
 				if resultBytes, err := json.Marshal(result); err == nil {
 					responseBytes = resultBytes
 				}
-				if args.MeasurementCsr != "" {
+				// before the answer, as the operator does, and the opt-out wins
+				// over a request beside it (C9)
+				if args.MeasurementDisabled {
+					self.withdraw()
+				} else if args.MeasurementCsr != "" {
 					self.issue(args.MeasurementCsr)
 				}
 			}
@@ -236,20 +242,38 @@ func (self *testProvideMeasurementOperator) issue(csr string) {
 	}
 }
 
+// Withdraws the certificate of an extender whose owner opted out (C9), which
+// the certificate route then answers until a request arrives without the
+// opt-out. An extender that never asked has nothing to withdraw.
+func (self *testProvideMeasurementOperator) withdraw() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.certResult["state"] == "none" {
+		return
+	}
+	self.certResult = map[string]any{
+		"state":  "withdrawn",
+		"names":  self.certResult["names"],
+		"reason": "the owner opted out of measurement",
+	}
+}
+
 func (self *testProvideMeasurementOperator) certPollCount() int {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return self.certPolls
 }
 
-// A short certificate poll for one test: a read once the request has landed,
-// and soon after on a backoff.
+// A short certificate poll for one test: a read soon after a pass asks, and
+// then on a backoff. The poll gives a request up once the backoff reaches its
+// max, so the max outlasts the post that carries it on a loaded machine, as the
+// default's half hour outlasts any post.
 func testShortenExtenderLagLifecycle(t *testing.T) {
 	t.Helper()
 	configureExtenderLagLifecycle = func(settings *extender.ExtenderLagLifecycleSettings) {
 		settings.CertOfferPollTimeout = 20 * time.Millisecond
 		settings.CertPollMinBackoff = 20 * time.Millisecond
-		settings.CertPollMaxBackoff = 200 * time.Millisecond
+		settings.CertPollMaxBackoff = 10 * time.Second
 	}
 	t.Cleanup(func() {
 		configureExtenderLagLifecycle = nil
