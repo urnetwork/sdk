@@ -103,10 +103,10 @@ func TestSidecarMailPlaceModes(t *testing.T) {
 		}
 	}
 	for name, backend := range map[string]sidecarMailBackend{
-		"an unknown place": &testMailPlaceBackend{testMailBackend: &testMailBackend{}, place: &sidecar.MailPlace{Kind: "somewhere"}},
-		"no place":         &testMailPlaceBackend{testMailBackend: &testMailBackend{}},
-		"a failing core":   &testMailPlaceBackend{testMailBackend: &testMailBackend{}, placeErr: sidecar.ErrMailUnbound},
-		"no core":          &sidecarMailCoreBackend{},
+		"an unknown place":           &testMailPlaceBackend{testMailBackend: &testMailBackend{}, place: &sidecar.MailPlace{Kind: "somewhere"}},
+		"no place":                   &testMailPlaceBackend{testMailBackend: &testMailBackend{}},
+		"a failing core":             &testMailPlaceBackend{testMailBackend: &testMailBackend{}, placeErr: sidecar.ErrMailUnbound},
+		"no core":                    &sidecarMailCoreBackend{},
 		"a backend that cannot tell": &testMailBackend{},
 	} {
 		place := testMailPlace(t, newTestSidecarMail(t, backend))
