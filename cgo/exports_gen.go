@@ -26715,6 +26715,20 @@ func urnet_order_connected_provider_locations(locations *C.char) *C.char {
 	return cJson(r0, "urnet_order_connected_provider_locations")
 }
 
+//export urnet_other_plan_notice_shows
+func urnet_other_plan_notice_shows(notice *C.char, closedId *C.char) C.bool {
+	defer cgoGuard("urnet_other_plan_notice_shows")
+	var notice_ *sdk.OtherPlanNotice
+	if notice != nil {
+		notice_ = &sdk.OtherPlanNotice{}
+		if !goJson(notice, notice_, "urnet_other_plan_notice_shows") {
+			return C.bool(false)
+		}
+	}
+	r0 := sdk.OtherPlanNoticeShows(notice_, goString(closedId))
+	return C.bool(r0)
+}
+
 //export urnet_packet_batch_ip_protocol
 func urnet_packet_batch_ip_protocol(self C.uint64_t, index C.int64_t) C.int64_t {
 	defer cgoGuard("urnet_packet_batch_ip_protocol")
@@ -31570,6 +31584,30 @@ func urnet_subscription_state_tracker_close(self C.uint64_t) {
 		return
 	}
 	self_.Close()
+}
+
+//export urnet_subscription_state_tracker_close_other_plan_notice
+func urnet_subscription_state_tracker_close_other_plan_notice(self C.uint64_t) {
+	defer cgoGuard("urnet_subscription_state_tracker_close_other_plan_notice")
+	self_, ok := resolveHandle[*sdk.SubscriptionStateTracker](uint64(self), "urnet_subscription_state_tracker_close_other_plan_notice")
+	if !ok {
+		return
+	}
+	self_.CloseOtherPlanNotice()
+}
+
+//export urnet_subscription_state_tracker_get_other_plan_notice
+func urnet_subscription_state_tracker_get_other_plan_notice(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_subscription_state_tracker_get_other_plan_notice")
+	self_, ok := resolveHandle[*sdk.SubscriptionStateTracker](uint64(self), "urnet_subscription_state_tracker_get_other_plan_notice")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetOtherPlanNotice()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_subscription_state_tracker_get_other_plan_notice")
 }
 
 //export urnet_subscription_state_tracker_get_payment_failed_notice

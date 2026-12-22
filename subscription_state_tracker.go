@@ -3,18 +3,20 @@
 package sdk
 
 // SubscriptionStateTracker keeps the subscription state (subscription_state.go)
-// for an app: the payment failed notice from the balance the app already
-// reads, and the free trial and the Pro-ending notice from GET
-// /subscription/details, which it reads itself when due, so an app needs no
-// details read of its own for them. The app feeds it every balance it reads (UpdateBalance),
-// asks it to read the details again when a screen that shows the plan opens
-// (Refresh), shows GetState, and applies TrialReminderPlan to its local
-// notification after each change (SubscriptionStateListener).
+// for an app: the payment failed notice and the other-plan notice from the
+// balance the app already reads, and the free trial and the Pro-ending notice
+// from GET /subscription/details, which it reads itself when due, so an app
+// needs no details read of its own for them. The app feeds it every balance it
+// reads (UpdateBalance), asks it to read the details again when a screen that
+// shows the plan opens (Refresh), shows GetState, applies TrialReminderPlan to
+// its local notification after each change (SubscriptionStateListener), and
+// tells it when the user closes the other-plan notice (CloseOtherPlanNotice).
 //
 // The details are read while the balance shows a plan:
 //   - when none have been read, and after Refresh;
-//   - when the balance's plan, stores or failing payment change since the
-//     last read (a purchase, a cancel, a refund, a conversion);
+//   - when the balance's plan, stores, failing payment or other plan change
+//     since the last read (a purchase, a cancel, a refund, a conversion, a
+//     renewal we turned off);
 //   - DetailsRefreshInterval after the last read, so a renewal switch turned
 //     off in a store reaches the app;
 //   - after a trial they hold has ended, to learn whether it converted;
@@ -26,6 +28,7 @@ package sdk
 // no read. Safe for concurrent use; listeners are called outside the lock.
 
 import (
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -69,6 +72,9 @@ type SubscriptionStateTracker struct {
 	// reads GET /subscription/details; answers on any goroutine
 	readDetails func(callback SubscriptionDetailsCallback)
 	now         func() time.Time
+	// keeps the Id of the other-plan notice the user closed, across restarts;
+	// nil keeps it for this tracker's life only
+	closedOtherPlan *LocalState
 
 	stateLock sync.Mutex
 	balance   *SubscriptionBalanceResult
@@ -84,6 +90,10 @@ type SubscriptionStateTracker struct {
 	detailsStale bool
 	state        *SubscriptionState
 	closed       bool
+	// the Id of the other-plan notice the user closed last, read from
+	// closedOtherPlan when a notice that can be closed first comes
+	closedOtherPlanId     string
+	closedOtherPlanIdRead bool
 
 	listeners *connect.CallbackList[SubscriptionStateListener]
 }
@@ -92,7 +102,7 @@ type SubscriptionStateTracker struct {
 // api. cryptoPaySupported: this app sells crypto (no App Store or Google Play
 // build does), so the payment failed notice may offer it.
 func NewSubscriptionStateTracker(api *Api, cryptoPaySupported bool) *SubscriptionStateTracker {
-	return newSubscriptionStateTracker(
+	tracker := newSubscriptionStateTracker(
 		func(callback SubscriptionDetailsCallback) {
 			api.SubscriptionDetails(callback)
 		},
@@ -100,6 +110,8 @@ func NewSubscriptionStateTracker(api *Api, cryptoPaySupported bool) *Subscriptio
 		time.Now,
 		defaultSubscriptionStateTrackerSettings(),
 	)
+	tracker.closedOtherPlan = api.getClosedOtherPlanNoticeStore()
+	return tracker
 }
 
 func newSubscriptionStateTracker(
@@ -119,7 +131,8 @@ func newSubscriptionStateTracker(
 }
 
 // What identifies the balance's subscription for the details: its plan's
-// store, every store billing it, and its failing payment. Details read for
+// store, every store billing it, its failing payment, and the plan beside a
+// crypto payment, whose renewal the details then show off. Details read for
 // another key are stale.
 func subscriptionStateBalanceKey(balance *SubscriptionBalanceResult) string {
 	if balance == nil {
@@ -141,6 +154,9 @@ func subscriptionStateBalanceKey(balance *SubscriptionBalanceResult) string {
 	}
 	if pastDue := balance.PaymentPastDue; pastDue != nil {
 		parts = append(parts, "past_due="+pastDue.Store+"@"+pastDue.FailTime)
+	}
+	if otherPlan := balance.CryptoOtherPlan; otherPlan != nil {
+		parts = append(parts, fmt.Sprintf("other_plan=%s@%s,%t", otherPlan.Store, otherPlan.CreditTime, otherPlan.RenewalOff))
 	}
 	return strings.Join(parts, ";")
 }
@@ -204,6 +220,9 @@ func (self *SubscriptionStateTracker) updateLocked(now time.Time) (changed bool,
 		self.detailsGeneration += 1
 	}
 	state := SubscriptionStateFor(self.balance, self.details, self.cryptoPaySupported, now.UnixMilli())
+	if state.OtherPlan != nil && !OtherPlanNoticeShows(state.OtherPlan, self.closedOtherPlanIdLocked()) {
+		state.OtherPlan = nil
+	}
 	if !reflect.DeepEqual(state, self.state) {
 		self.state = state
 		changed = true
@@ -302,6 +321,47 @@ func (self *SubscriptionStateTracker) GetTrialStatus() *TrialStatus {
 // notification are due is ProEndingBannerShows and ProEndingNotificationDue.
 func (self *SubscriptionStateTracker) GetProEnding() *ProEndingStatus {
 	return self.GetState().ProEnding
+}
+
+// The other-plan notice to show now, nil for none, and for one the user closed.
+func (self *SubscriptionStateTracker) GetOtherPlanNotice() *OtherPlanNotice {
+	return self.GetState().OtherPlan
+}
+
+// The Id of the other-plan notice the user closed last, "" for none. stateLock
+// must be held.
+func (self *SubscriptionStateTracker) closedOtherPlanIdLocked() string {
+	if !self.closedOtherPlanIdRead {
+		self.closedOtherPlanIdRead = true
+		if self.closedOtherPlan != nil {
+			self.closedOtherPlanId = self.closedOtherPlan.closedOtherPlanNoticeId()
+		}
+	}
+	return self.closedOtherPlanId
+}
+
+// CloseOtherPlanNotice closes the other-plan notice: the user read that we
+// turned the other plan's renewal off. It leaves the state at once and stays
+// closed on this device, after a restart too. Nothing while the other plan
+// still renews: that notice goes when the plan is canceled.
+func (self *SubscriptionStateTracker) CloseOtherPlanNotice() {
+	closedId := ""
+	self.update(func(now time.Time) {
+		notice := self.state.OtherPlan
+		if notice == nil || !notice.RenewalOff {
+			return
+		}
+		closedId = notice.Id
+		self.closedOtherPlanId = closedId
+		self.closedOtherPlanIdRead = true
+	})
+	if closedId == "" || self.closedOtherPlan == nil {
+		return
+	}
+	if err := self.closedOtherPlan.setClosedOtherPlanNoticeId(closedId); err != nil {
+		// closed for this run; it shows again after a restart
+		connect.DefaultLogger().Infof("[sub]the closed other-plan notice was not stored: %s\n", err)
+	}
 }
 
 // TrialReminderPlan is what the app does with its trial reminder now (see
