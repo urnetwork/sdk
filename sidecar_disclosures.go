@@ -15,7 +15,8 @@
 //	                           acknowledgments that cover this sidecar hold, whose, whether a use is covered now and
 //	                           whether its lines are marked changed, and the network's acknowledgment where the
 //	                           network's compute block holds one (who gave it, when, whether it is taken and covers
-//	                           now); in the locale SetDisclosureLocale set, else English.
+//	                           now); in the locale SetDisclosureLocale set, else English. "staging" is true while the
+//	                           app shows its staging banner.
 //	                           It remembers per id the version, locale and revision it returned, which the acts below
 //	                           take. The core's policy_unavailable error where the device holds no verified policy,
 //	                           never an empty list. Locally the core's ComputeDisclosures; remotely
