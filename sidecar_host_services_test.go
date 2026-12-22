@@ -8,6 +8,8 @@ package sdk
 // server stands in for api; every wait is on a channel.
 
 import (
+	"bytes"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"io"
@@ -254,7 +256,8 @@ func TestApiSessionHoldsNoNetworkCredential(t *testing.T) {
 	ctx, deviceApi := newTestApi(t, server)
 	deviceToken := dpopTestClientToken(t)
 	deviceApi.SetByJwt(deviceToken)
-	result, err := mintSidecarChild(ctx, deviceApi)
+	clientPublicKey := bytes.Repeat([]byte{7}, ed25519.PublicKeySize)
+	result, err := mintSidecarChild(ctx, deviceApi, clientPublicKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,7 +266,7 @@ func TestApiSessionHoldsNoNetworkCredential(t *testing.T) {
 	}
 	request := server.await(t, "/network/auth-client")
 	body := &sidecarChildMintArgs{}
-	if err := json.Unmarshal(request.body, body); err != nil || !body.AdminRefused || !body.StrictExp || !body.DeclaresNoEgress {
+	if err := json.Unmarshal(request.body, body); err != nil || !body.AdminRefused || !body.StrictExp || !body.DeclaresNoEgress || !bytes.Equal(body.ClientPublicKey, clientPublicKey) {
 		t.Fatalf("the mint's body %s: %v", request.body, err)
 	}
 	if request.authorization != "Bearer "+deviceToken || request.proof != "" {
@@ -292,7 +295,7 @@ func TestApiSessionHoldsNoNetworkCredential(t *testing.T) {
 		})
 		refusingCtx, refusingApi := newTestApi(t, refusing)
 		refusingApi.SetByJwt(deviceToken)
-		if result, err := mintSidecarChild(refusingCtx, refusingApi); err == nil {
+		if result, err := mintSidecarChild(refusingCtx, refusingApi, clientPublicKey); err == nil {
 			t.Fatalf("a refused mint answered %v", result)
 		}
 	}
