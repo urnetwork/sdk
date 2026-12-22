@@ -4650,6 +4650,7 @@ char* urnet_sidecar_programs_update(uint64_t self, const char* request_json, cha
 /* ----- SidecarRedactions ----- */
 
 char* urnet_sidecar_redactions_decide(uint64_t self, const char* decisions_json, char** out_error);
+char* urnet_sidecar_redactions_display(uint64_t self, const char* text, char** out_error);
 char* urnet_sidecar_redactions_drop(uint64_t self, const char* ask_id, char** out_error);
 bool urnet_sidecar_redactions_erase_saved_secret(uint64_t self, const char* shown_json, char** out_error);
 char* urnet_sidecar_redactions_list(uint64_t self, char** out_error);
@@ -9781,6 +9782,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* SidecarCloudSpec (json):
  *   cloud: string
  *   kind: string
+ *   name?: string
  *   store?: boolean
  *   services?: StringList | null
  *   region: string

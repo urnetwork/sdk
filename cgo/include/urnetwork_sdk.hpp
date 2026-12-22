@@ -6475,6 +6475,7 @@ struct SidecarCleanupWorker {
 struct SidecarCloudSpec {
 	std::string cloud{};
 	std::string kind{};
+	std::optional<std::string> name;
 	std::optional<bool> store;
 	std::optional<StringList> services;
 	std::string region{};
@@ -28531,6 +28532,9 @@ inline void to_json(nlohmann::json& j, const SidecarCloudSpec& v) {
 	j = nlohmann::json::object();
 	j["cloud"] = v.cloud;
 	j["kind"] = v.kind;
+	if (v.name) {
+		j["name"] = *v.name;
+	}
 	if (v.store) {
 		j["store"] = *v.store;
 	}
@@ -28552,6 +28556,11 @@ inline void from_json(const nlohmann::json& j, SidecarCloudSpec& v) {
 	}
 	if (auto it = j.find("kind"); it != j.end() && !it->is_null()) {
 		it->get_to(v.kind);
+	}
+	if (auto it = j.find("name"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.name = std::move(tmp);
 	}
 	if (auto it = j.find("store"); it != j.end() && !it->is_null()) {
 		bool tmp{};
@@ -41512,6 +41521,7 @@ public:
 	SidecarRedactions() = default;
 	explicit SidecarRedactions(uint64_t h) : detail::Handle(h) {}
 	std::string decide(const std::string& decisions_json) const;
+	std::string display(const std::string& text) const;
 	std::string drop(const std::string& ask_id) const;
 	void eraseSavedSecret(const std::string& shown_json) const;
 	std::string list() const;
@@ -65956,6 +65966,14 @@ inline std::string SidecarPrograms::update(const std::string& request_json) cons
 inline std::string SidecarRedactions::decide(const std::string& decisions_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_redactions_decide(handle(), decisions_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarRedactions::display(const std::string& text) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_redactions_display(handle(), text.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
