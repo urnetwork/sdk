@@ -1441,11 +1441,10 @@ func TestDeviceRemoteLastKnownValues(t *testing.T) {
 
 	deviceRemote.Sync()
 
-	deviceRemote.waitForSync(5 * time.Second)
-
-	// wait for event callbacks on goroutines to run
-	select {
-	case <-time.After(500 * time.Millisecond):
+	// the device applies the sync's state before it answers, and the remote
+	// keeps the answer as its last known state before it is synced
+	if !deviceRemote.waitForSync(60 * time.Second) {
+		t.Fatal("the remote did not sync")
 	}
 
 	connect.AssertEqual(t, deviceLocal.GetProvideControlMode(), ProvideControlModeManual)
