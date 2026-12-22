@@ -1,0 +1,234 @@
+//go:build !ios_extension && !js
+
+package sdk
+
+// An app's own island (sidecar_storage_engines.go; owner decision 816; DESIGN §7.9's local row, §11.13.1): on Community
+// with no store indexer a phone enrolled as a device client's child signs its own store's Genesis, keeps its repos in
+// its own container with its own evs and gkm, and reads them back after the app closes, reopens, and finds no api at
+// all. The api is in process and counts what an island must never send it: a config log call, a token exchange, an evs
+// or gkm request. Synthetic values only.
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/protocol/bridge"
+)
+
+// A Community network's api for one child: its binding and limits, and every other request it was sent.
+type testIslandApi struct {
+	http.Handler
+
+	stateLock sync.Mutex
+	offline   bool
+	others    []string
+}
+
+func newTestIslandApi(networkId sidecar.Id, childId sidecar.Id, childToken string) *testIslandApi {
+	self := &testIslandApi{}
+	routes := http.NewServeMux()
+	routes.Handle("POST /sidecar/bind", newTestSessionServer(func(request testSessionRequest) (int, any) {
+		var args struct {
+			Binding []byte `json:"binding"`
+		}
+		if request.authorization != "Bearer "+childToken || json.Unmarshal(request.body, &args) != nil {
+			return http.StatusUnauthorized, nil
+		}
+		binding, err := sidecar.VerifySidecarIdentityBinding(args.Binding)
+		if err != nil || binding == nil || binding.NetworkId != networkId || binding.ClientId != childId {
+			return http.StatusBadRequest, nil
+		}
+		return http.StatusOK, map[string]int64{"generation": binding.Generation}
+	}))
+	routes.Handle("GET /sidecar/limits", newTestSessionServer(func(request testSessionRequest) (int, any) {
+		return http.StatusOK, &sidecar.QuotaLimits{Tier: "free", Limits: map[string]int64{}}
+	}))
+	self.Handler = http.HandlerFunc(func(reply http.ResponseWriter, request *http.Request) {
+		_, pattern := routes.Handler(request)
+		self.stateLock.Lock()
+		offline := self.offline
+		if pattern == "" {
+			self.others = append(self.others, request.Method+" "+request.URL.Host+request.URL.Path)
+		}
+		self.stateLock.Unlock()
+		if offline {
+			http.Error(reply, "offline", http.StatusServiceUnavailable)
+			return
+		}
+		routes.ServeHTTP(reply, request)
+	})
+	return self
+}
+
+// The requests that carry a network's content, log or tokens, which an island sends no one.
+func (self *testIslandApi) contentCalls() []string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	calls := []string{}
+	for _, call := range self.others {
+		for _, part := range []string{"/network/config", "/oauth/", "/evs/", "/gkm/", "evs.", "gkm."} {
+			if strings.Contains(call, part) {
+				calls = append(calls, call)
+				break
+			}
+		}
+	}
+	return calls
+}
+
+func TestSdkPhoneHoldsItsOwnIsland(t *testing.T) {
+	networkId, parentId, childId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
+	childToken := testSidecarChildToken(t, networkId.String(), childId.String(), 0)
+	api := newTestIslandApi(networkId, childId, childToken)
+	world := newTestSidecarWorld(t)
+	open := func() *Sidecar {
+		settings := DefaultSidecarSettings()
+		settings.HostClass = SidecarHostClassIos
+		settings.Components.Add(SidecarComponentEvs)
+		return world.openWith(t, settings, &sidecarLocalOptions{
+			adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
+				settings.Connect.Platform = testStorageLimitsPlatform{api: api}
+			},
+			hostCredentialStores: func() []sidecar.SidecarHostCredentialStore { return nil },
+		})
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+	defer cancel()
+
+	phone := open()
+	awaitTestSidecarState(t, phone, sidecar.SidecarStateUnenrolled, "")
+	core := phone.Core()
+	if err := core.Enroll(ctx, &sidecar.SidecarEnrollCredential{
+		ParentClientId: parentId,
+		MintChild: func(context.Context, []byte) (*sidecar.SidecarAuthClientResult, error) {
+			return &sidecar.SidecarAuthClientResult{
+				ByClientJwt: childToken, ClientId: childId, AdminRefused: true, StrictExp: true,
+			}, nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// the files the app shows attach once the island the core just made is open, with no call of the app's
+	awaitTestIslandFiles(t, ctx, phone)
+	genesis := awaitTestIslandStanding(t, ctx, core)
+	identity := core.Identity()
+	if !bytes.Equal(genesis.GetOwnerSidecarId(), identity.SidecarId.Bytes()) || !bytes.Equal(genesis.GetNetworkId(), networkId.Bytes()) {
+		t.Fatal("the island's Genesis does not name this phone as its network's first device")
+	}
+	if mode := core.StorageMode(); mode != sidecar.StorageModeIsland {
+		t.Fatalf("the phone's store is %q", mode)
+	}
+
+	contents := []byte("a note no server ever holds")
+	repo := requireTestIslandResult(t, ctx, "create a repo", func(callback SidecarResultCallback) {
+		phone.GetEvs().CreateRepo("general", "notes", false, callback)
+	})
+	repoId, err := ParseId(repo.Value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireTestIslandResult(t, ctx, "write a note", func(callback SidecarResultCallback) {
+		phone.GetEvs().Write(repoId, "note.txt", contents, "", callback)
+	})
+	world.close(t, phone)
+
+	// the app reopens with no api answering: the island needs none
+	api.stateLock.Lock()
+	api.offline = true
+	api.stateLock.Unlock()
+	phone = open()
+	core = phone.Core()
+	awaitTestIslandFiles(t, ctx, phone)
+	reopened := awaitTestIslandStanding(t, ctx, core)
+	if !bytes.Equal(reopened.GetConfigRepoId(), genesis.GetConfigRepoId()) {
+		t.Fatal("the reopened phone stands on another island")
+	}
+	read := make(chan *SidecarBytes, 1)
+	phone.GetEvs().ReadHead(repoId, "note.txt", testIslandBytesCallback(func(file *SidecarBytes, err error) { read <- file }))
+	select {
+	case file := <-read:
+		if file == nil || !file.Ok || !bytes.Equal(file.Data, contents) {
+			t.Fatalf("the reopened phone's note: %+v", file)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if calls := api.contentCalls(); len(calls) != 0 {
+		t.Fatalf("the island's phone sent out %q", calls)
+	}
+}
+
+// Waits until the app's evs component is attached.
+func awaitTestIslandFiles(t *testing.T, ctx context.Context, phone *Sidecar) {
+	t.Helper()
+	changed := make(chan struct{}, 1)
+	sub := phone.AddComponentsListener(testFuncComponentsListener(func() {
+		select {
+		case changed <- struct{}{}:
+		default:
+		}
+	}))
+	defer sub.Close()
+	for phone.component(SidecarComponentEvs) == nil {
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			t.Fatalf("the phone's files never attached: %v", ctx.Err())
+		}
+	}
+}
+
+// Waits until the core's member replica stands on its store's verified log, and answers that log's Genesis.
+func awaitTestIslandStanding(t *testing.T, ctx context.Context, core *sidecar.Sidecar) *bridge.Genesis {
+	t.Helper()
+	for {
+		replica, changed := core.WatchMemberReplica()
+		if follower := core.ConfigFollower(); replica != nil && follower != nil {
+			client, err := follower.WaitStanding(ctx)
+			if err != nil {
+				t.Fatalf("the island's config: %v (%+v)", err, follower.Status())
+			}
+			return client.State().Genesis()
+		}
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			t.Fatalf("no member replica: %v", ctx.Err())
+		}
+	}
+}
+
+type testIslandResultCallback func(result *SidecarResult, err error)
+
+func (self testIslandResultCallback) Result(result *SidecarResult, err error) {
+	self(result, err)
+}
+
+type testIslandBytesCallback func(file *SidecarBytes, err error)
+
+func (self testIslandBytesCallback) Result(file *SidecarBytes, err error) {
+	self(file, err)
+}
+
+// Makes one app call and answers its result, which must be Ok.
+func requireTestIslandResult(t *testing.T, ctx context.Context, what string, call func(callback SidecarResultCallback)) *SidecarResult {
+	t.Helper()
+	answered := make(chan *SidecarResult, 1)
+	call(testIslandResultCallback(func(result *SidecarResult, err error) { answered <- result }))
+	select {
+	case result := <-answered:
+		if result == nil || !result.Ok {
+			t.Fatalf("%s: %+v", what, result)
+		}
+		return result
+	case <-ctx.Done():
+		t.Fatalf("%s: %v", what, ctx.Err())
+		return nil
+	}
+}
