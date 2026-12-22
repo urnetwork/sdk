@@ -136,6 +136,10 @@ func (self *Sidecar) enrollWithDeviceApi(ctx context.Context, deviceApi *Api) (s
 			}
 			return result, nil
 		},
+		// the child of a tap whose bind got no answer, which the core checked when it was minted
+		UseChild: func(result *sidecar.SidecarAuthClientResult) {
+			session.install(result.ByClientJwt)
+		},
 	})
 	if err != nil {
 		if previous != nil && errors.Is(err, sidecar.ErrSidecarBindingPending) && local.Enrollment().Generation != before.Generation {
