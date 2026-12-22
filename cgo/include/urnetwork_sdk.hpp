@@ -3632,6 +3632,7 @@ struct DeviceLocalMemoryUsage {
 	int64_t SendItemPoolRetainedByteCount{};
 	int64_t DecodedPackPoolRetainedByteCount{};
 	int64_t QuicFreeListRetainedByteCount{};
+	int64_t UnownedApiByteCount{};
 	int64_t ExtenderDirectoryByteCount{};
 	int64_t ClientSendByteCount{};
 	int64_t ClientReceiveByteCount{};
@@ -15431,6 +15432,7 @@ inline void to_json(nlohmann::json& j, const DeviceLocalMemoryUsage& v) {
 	j["SendItemPoolRetainedByteCount"] = v.SendItemPoolRetainedByteCount;
 	j["DecodedPackPoolRetainedByteCount"] = v.DecodedPackPoolRetainedByteCount;
 	j["QuicFreeListRetainedByteCount"] = v.QuicFreeListRetainedByteCount;
+	j["UnownedApiByteCount"] = v.UnownedApiByteCount;
 	j["ExtenderDirectoryByteCount"] = v.ExtenderDirectoryByteCount;
 	j["ClientSendByteCount"] = v.ClientSendByteCount;
 	j["ClientReceiveByteCount"] = v.ClientReceiveByteCount;
@@ -15555,6 +15557,9 @@ inline void from_json(const nlohmann::json& j, DeviceLocalMemoryUsage& v) {
 	}
 	if (auto it = j.find("QuicFreeListRetainedByteCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.QuicFreeListRetainedByteCount);
+	}
+	if (auto it = j.find("UnownedApiByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.UnownedApiByteCount);
 	}
 	if (auto it = j.find("ExtenderDirectoryByteCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ExtenderDirectoryByteCount);

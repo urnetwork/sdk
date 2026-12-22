@@ -2546,9 +2546,11 @@ func newDeviceLocalWithOverridesForPlatform(
 			if flows != nil {
 				charged += flows.HeldByteCount()
 			}
-			// what the process's pools hold free and what the space's extender
-			// directory holds, as MemoryUsed counts them
-			return charged + connect.GetPoolRetainedStats().TotalByteCount() + networkSpace.extenderDirectoryByteCount()
+			// what the process's pools hold free, the API requests no device's
+			// ledger has, and what the space's extender directory holds, as
+			// MemoryUsed counts them
+			return charged + connect.GetPoolRetainedStats().TotalByteCount() + connect.UnownedApiMemoryByteCount() +
+				networkSpace.extenderDirectoryByteCount()
 		}
 		// and its samples read the backstop too, so a crossing of its line
 		// empties the pools though no new work asks (memory_backstop.go)
@@ -3583,6 +3585,11 @@ type DeviceLocalMemoryUsage struct {
 	SendItemPoolRetainedByteCount    int64
 	DecodedPackPoolRetainedByteCount int64
 	QuicFreeListRetainedByteCount    int64
+	// What API requests in flight hold that outlived the device whose connect
+	// ledger they were in, until the next device's takes them over (connect
+	// UnownedApiMemoryByteCount). The process's, as the pools are. Part of
+	// TotalByteCount.
+	UnownedApiByteCount int64
 	// What the extender directory of the device's network space holds: its
 	// records, addresses and indexes (connect
 	// ExtenderDirectory.HeldByteCount). The directory is the space's, so every
@@ -3717,6 +3724,7 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 	usage.SendItemPoolRetainedByteCount = int64(pools.SendItemPoolByteCount)
 	usage.DecodedPackPoolRetainedByteCount = int64(pools.DecodedPackPoolByteCount)
 	usage.QuicFreeListRetainedByteCount = int64(pools.QuicFreeListByteCount)
+	usage.UnownedApiByteCount = int64(connect.UnownedApiMemoryByteCount())
 	usage.ExtenderDirectoryByteCount = self.extenderDirectoryByteCount()
 	if self.peerKeyPinStore != nil {
 		pins := self.peerKeyPinStore.Stats()
@@ -3771,7 +3779,7 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 	}
 	usage.TotalByteCount = usage.DnsByteCount + usage.BlockerByteCount +
 		usage.RpcQueueUsedByteCount + usage.TrafficWindowByteCount + usage.MemorySamplerByteCount +
-		usage.poolRetainedByteCount() + usage.ExtenderDirectoryByteCount +
+		usage.poolRetainedByteCount() + usage.UnownedApiByteCount + usage.ExtenderDirectoryByteCount +
 		usage.ClientSendByteCount + usage.ClientReceiveByteCount +
 		usage.ProviderSendByteCount + usage.ProviderReceiveByteCount +
 		usage.PlatformTransportUsedByteCount
@@ -3786,7 +3794,7 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 		}
 		usage.TotalByteCount = usage.DnsByteCount + usage.BlockerByteCount +
 			usage.RpcQueueUsedByteCount + usage.TrafficWindowByteCount + usage.MemorySamplerByteCount +
-			usage.poolRetainedByteCount() + usage.ExtenderDirectoryByteCount +
+			usage.poolRetainedByteCount() + usage.UnownedApiByteCount + usage.ExtenderDirectoryByteCount +
 			usage.TransferRootUsedByteCount + usage.TransferRootCountedByteCount +
 			usage.DialLedgerUsedByteCount + usage.DialLedgerCountedByteCount +
 			flowLedgerUsedByteCount + usage.FlowLedgerCountedByteCount +
@@ -3846,6 +3854,12 @@ func applyDeviceLocalWindowClientSettings(settings *connect.MultiClientSettings,
 		settings.NeverRouteLocally = true
 		// the host learns of a refused port 25 packet, with nothing of it
 		settings.NeverLocalSmtpAttempt = deviceLocalSettings.HostedSmtpAttempt
+		// the host runs the exits of many devices, and pings on the shared
+		// wall-clock boundaries leave it as one burst. Each exit pings at its
+		// own offset in the rest interval instead (connect
+		// MultiClientSettings.CPingJitter), as its transports do
+		// (windowPlatformTransportSettings); apps keep the aligned pings
+		settings.CPingJitter = settings.CPingRestTimeout
 	}
 	// an app's windows leave a stalled exit in seconds while the device's
 	// link delivers (app_window_exit_timers.go)
@@ -7905,7 +7919,11 @@ func (self *DeviceLocal) close() {
 	if self.networkRetry != nil {
 		self.networkRetry.close()
 	}
-	// the strategy's API answers no longer read into this device's ledger
+	// The strategy's API work is no longer this device's: its answers no longer
+	// read into the device's ledger, and what its requests in flight hold
+	// leaves it now, for the next device's (connect
+	// net_http_api_ledger_handover.go). Those that are this device's end with
+	// its context; the space's own, and those the platform needs, go on.
 	if dial := self.transferMemory.dialBudget(); dial != nil && self.clientStrategy != nil {
 		self.clientStrategy.ReleaseResponseBodyBudget(dial)
 	}
