@@ -14,6 +14,12 @@
 //	AddFeature(label, feature, listener)
 //	                         one more feature of the connection labeled label, by the same sign-in
 //	UseHere(label, listener) the connection another platform made, made usable on this device by its own sign-in (§25.7)
+//	ToReplace()              the connections a revoked device could read (§25.7's A lost device), a JSON array: each one's
+//	                         label, service and account, the device lost, whether its tokens were written anew since, and
+//	                         the pages where the person removes the app first at a provider that ends no single token
+//	Replace(label, listener) the connection's tokens ended at the provider, then the same account signed in again through
+//	                         the app's browser seam; not_revoked where a token could not be ended, no page opened then
+//	DismissReplace(label)    the person's answer that the connection need not be replaced: it leaves ToReplace here
 //	Disconnect(label)        the connection's tokens ended, the calendar links that name it removed with its repo
 //	                         (§25.6): what ur disconnect does once the person confirmed it, here confirmed in the app's
 //	                         UI; not_revoked where a token could not be ended, nothing removed
@@ -272,6 +278,82 @@ func (self *SidecarConnections) UseHere(label string, listener SidecarConnectLis
 	})
 }
 
+// The connections a revoked device could read, as the app offers to replace them (see the file header).
+func (self *SidecarConnections) ToReplace() (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		local, err := self.local()
+		if err != nil {
+			return "", err
+		}
+		replace, err := local.ConnectionReplace()
+		if err != nil {
+			return "", err
+		}
+		offers, err := sidecar.SettledConnectionRead(self.ctx(), local, replace.Offers)
+		if err != nil {
+			return "", err
+		}
+		data, err := json.Marshal(offers)
+		return string(data), err
+	})
+}
+
+// The connection labeled label replaced after a device that could read it was lost, the person's act in the app.
+func (self *SidecarConnections) Replace(label string, listener SidecarConnectListener) error {
+	return traceWithError(func() error {
+		local, host, err := self.signIn()
+		if err != nil {
+			return err
+		}
+		ctx := self.ctx()
+		view, err := sidecarConnectionView(ctx, local, label)
+		if err != nil {
+			return err
+		}
+		replace, err := local.ConnectionReplace()
+		if err != nil {
+			return err
+		}
+		replacing, err := replace.Begin(ctx, &sidecar.ConnectionReplaceArgs{Origin: sidecar.SidecarActConfirmed, RepoId: view.RepoId,
+			AndroidScheme: true})
+		if err != nil {
+			return err
+		}
+		if replacing.Flow == nil {
+			// an Android phone's Google connection: AuthorizationClient answered for the same account, with no page
+			go func() {
+				connected, err := sidecarConnectionView(ctx, local, label)
+				if listener != nil {
+					listener.ConnectEnded(sidecarConnectReply(&sidecar.DaemonConnectionConnected{Connection: connected, FeaturesOff: []string{}}, err))
+				}
+			}()
+			return nil
+		}
+		sidecarConnectStart(ctx, local, host, replacing.Flow, listener)
+		return nil
+	})
+}
+
+// The person's answer that the connection labeled label need not be replaced (see the file header).
+func (self *SidecarConnections) DismissReplace(label string) error {
+	return traceWithError(func() error {
+		local, err := self.local()
+		if err != nil {
+			return err
+		}
+		ctx := self.ctx()
+		view, err := sidecarConnectionView(ctx, local, label)
+		if err != nil {
+			return err
+		}
+		replace, err := local.ConnectionReplace()
+		if err != nil {
+			return err
+		}
+		return replace.Dismiss(ctx, sidecar.SidecarActConfirmed, view.RepoId)
+	})
+}
+
 // The member's connection labeled label, read again while only what the read rests on moved.
 func sidecarConnectionView(ctx context.Context, local *sidecar.Sidecar, label string) (*sidecar.ConnectionView, error) {
 	return sidecar.SettledConnectionRead(ctx, local, func(ctx context.Context) (*sidecar.ConnectionView, error) {
@@ -291,6 +373,12 @@ func (self *SidecarConnections) begin(local *sidecar.Sidecar, host SidecarConnec
 	if err != nil {
 		return err
 	}
+	sidecarConnectStart(ctx, local, host, flow, listener)
+	return nil
+}
+
+// Runs flow through the host on its own goroutine, the listener told once how it ended.
+func sidecarConnectStart(ctx context.Context, local *sidecar.Sidecar, host SidecarConnectHost, flow *sidecar.ConnectFlow, listener SidecarConnectListener) {
 	go func() {
 		connected, err := sidecarConnectRun(ctx, flow, host, func(label string) (*sidecar.ConnectionView, error) {
 			return sidecarConnectionView(ctx, local, label)
@@ -299,7 +387,6 @@ func (self *SidecarConnections) begin(local *sidecar.Sidecar, host SidecarConnec
 			listener.ConnectEnded(sidecarConnectReply(connected, err))
 		}
 	}()
-	return nil
 }
 
 // A sign-in as the SDK runs it: *sidecar.ConnectFlow, or a test's.

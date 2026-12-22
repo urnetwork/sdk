@@ -1177,6 +1177,10 @@ func (self *SidecarHarness) pollRemote(agentId string) {
 			self.stateLock.Lock()
 			if current := self.remoteAgents[agentId]; current != nil && generation == self.listening && ctx.Err() == nil {
 				current.RunActivity = reply.RunActivity
+				// a daemon of an earlier release names none
+				if reply.Model != "" {
+					current.Model = reply.Model
+				}
 			}
 			self.stateLock.Unlock()
 			for _, raw := range reply.Events {
@@ -1252,6 +1256,7 @@ type sidecarControlHarnessEventsParams struct {
 // What harness.events answers: each event's JSON as emitted, the seq to ask after next, and whether the agent closed.
 type sidecarControlHarnessEventsReply struct {
 	RunActivity *sidecar.HarnessRunActivity `json:"run_activity,omitempty"`
+	Model       string                      `json:"model,omitempty"`
 	Events      []json.RawMessage           `json:"events"`
 	Next        uint64                      `json:"next"`
 	Gap         bool                        `json:"gap,omitempty"`

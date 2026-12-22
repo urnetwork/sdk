@@ -1101,6 +1101,13 @@ inline constexpr const char* SidecarCodeRevokeRefused = "REVOKE_REFUSED";
 inline constexpr const char* SidecarCodeRevokeSelf = "REVOKE_SELF";
 inline constexpr const char* SidecarCodeRevokeSince = "REVOKE_SINCE";
 inline constexpr const char* SidecarCodeRevokeStale = "REVOKE_STALE";
+inline constexpr const char* SidecarCodeSignOutChanged = "SIGN_OUT_CHANGED";
+inline constexpr const char* SidecarCodeSignOutLocalOnly = "SIGN_OUT_LOCAL_ONLY";
+inline constexpr const char* SidecarCodeSignOutNotEnrolled = "SIGN_OUT_NOT_ENROLLED";
+inline constexpr const char* SidecarCodeSignOutNotReady = "SIGN_OUT_NOT_READY";
+inline constexpr const char* SidecarCodeSignOutPending = "SIGN_OUT_PENDING";
+inline constexpr const char* SidecarCodeSignOutRetry = "SIGN_OUT_RETRY";
+inline constexpr const char* SidecarCodeSignOutUnverified = "SIGN_OUT_UNVERIFIED";
 inline constexpr const char* SidecarCodeStartOverInstanceLost = "START_OVER_INSTANCE_LOST";
 inline constexpr const char* SidecarCodeStartOverLocalOnly = "START_OVER_LOCAL_ONLY";
 inline constexpr const char* SidecarCodeStartOverLocked = "START_OVER_LOCKED";
@@ -40978,9 +40985,12 @@ public:
 	void answer(const std::string& request_id, const std::string& answer_json) const;
 	void connect(const std::string& request_json, SidecarConnectListener listener) const;
 	void disconnect(const std::string& label) const;
+	void dismissReplace(const std::string& label) const;
 	std::string list() const;
+	void replace(const std::string& label, SidecarConnectListener listener) const;
 	std::string services() const;
 	std::string servicesWithDisclosures(const std::string& locale) const;
+	std::string toReplace() const;
 	void useHere(const std::string& label, SidecarConnectListener listener) const;
 };
 
@@ -41045,6 +41055,7 @@ public:
 	void history(const std::string& repo_id, const std::string& path, SidecarHistoryCallback callback) const;
 	void readHead(const std::string& repo_id, const std::string& path, SidecarBytesCallback callback) const;
 	void readVersion(const std::string& repo_id, const std::string& path, int64_t version, SidecarBytesCallback callback) const;
+	int64_t verifiedSince(const std::string& repo_id, const std::string& ref_id) const;
 	void write(const std::string& repo_id, const std::string& path, const uint8_t* data, int32_t data_len, const std::string& versioning, SidecarResultCallback callback) const;
 };
 
@@ -41098,6 +41109,7 @@ public:
 	std::string prune(const std::string& spec_json) const;
 	std::string prunePlan(const std::string& spec_json) const;
 	void registerRemoteKey(const std::string& reference, bool confirmed) const;
+	std::string remoteModels(const std::string& harness, const std::string& options_json) const;
 	void respondQuestion(const std::string& agent, const std::string& run, const std::string& response_json) const;
 	void respondUi(const std::string& request_id, const std::string& response_json) const;
 	std::string reviewFirstPass(const std::string& agent_id, const std::string& run_id, int64_t revision) const;
@@ -41530,12 +41542,14 @@ public:
 	void export_(const std::string& dir, SidecarResultCallback callback) const;
 	void getMailStoreReceiver(SidecarResultCallback callback) const;
 	void import(const std::string& dir, SidecarResultCallback callback) const;
+	void keepsOffline(const std::string& repo_id, SidecarResultCallback callback) const;
 	SidecarMigrations migrations() const;
 	SidecarPairings pairings() const;
 	void refresh() const;
 	void setBackup(bool enabled, SidecarResultCallback callback) const;
 	void setCacheCap(int64_t byte_count, SidecarResultCallback callback) const;
 	void setCap(int64_t byte_count, SidecarResultCallback callback) const;
+	void setKeepOffline(const std::string& repo_id, bool keep, SidecarResultCallback callback) const;
 	void setMailStoreReceiver(const std::string& expected, SidecarResultCallback callback) const;
 	void setStoreIndexer(const std::string& sidecar_id, const std::string& enclave_id, SidecarResultCallback callback) const;
 	std::string state() const;
@@ -63313,6 +63327,16 @@ inline void SidecarConnections::disconnect(const std::string& label) const {
 		throw Error("urnet: urnet_sidecar_connections_disconnect failed");
 	}
 }
+inline void SidecarConnections::dismissReplace(const std::string& label) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_connections_dismiss_replace(handle(), label.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_connections_dismiss_replace failed");
+	}
+}
 inline std::string SidecarConnections::list() const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_connections_list(handle(), &err_c);
@@ -63320,6 +63344,23 @@ inline std::string SidecarConnections::list() const {
 		detail::throwError(err_c);
 	}
 	return detail::takeString(r_c);
+}
+inline void SidecarConnections::replace(const std::string& label, SidecarConnectListener listener) const {
+	std::shared_ptr<SidecarConnectListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarConnectListener>(std::move(listener));
+	}
+	if (listener_fn) {
+		retain(listener_fn);
+	}
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_connections_replace(handle(), label.c_str(), listener_fn ? &detail::retained_sidecar_connect : nullptr, listener_fn.get(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_connections_replace failed");
+	}
 }
 inline std::string SidecarConnections::services() const {
 	char* err_c = nullptr;
@@ -63332,6 +63373,14 @@ inline std::string SidecarConnections::services() const {
 inline std::string SidecarConnections::servicesWithDisclosures(const std::string& locale) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_connections_services_with_disclosures(handle(), locale.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarConnections::toReplace() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_connections_to_replace(handle(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -63629,6 +63678,10 @@ inline void SidecarEvs::readHead(const std::string& repo_id, const std::string& 
 inline void SidecarEvs::readVersion(const std::string& repo_id, const std::string& path, int64_t version, SidecarBytesCallback callback) const {
 	auto* callback_fn = callback ? new SidecarBytesCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_evs_read_version(handle(), repo_id.c_str(), path.c_str(), version, callback_fn ? &detail::oneshot_sidecar_bytes : nullptr, callback_fn);
+}
+inline int64_t SidecarEvs::verifiedSince(const std::string& repo_id, const std::string& ref_id) const {
+	int64_t r = urnet_sidecar_evs_verified_since(handle(), repo_id.c_str(), ref_id.c_str());
+	return r;
 }
 inline void SidecarEvs::write(const std::string& repo_id, const std::string& path, const uint8_t* data, int32_t data_len, const std::string& versioning, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
@@ -63975,6 +64028,14 @@ inline void SidecarHarness::registerRemoteKey(const std::string& reference, bool
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_harness_register_remote_key failed");
 	}
+}
+inline std::string SidecarHarness::remoteModels(const std::string& harness, const std::string& options_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_remote_models(handle(), harness.c_str(), options_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
 }
 inline void SidecarHarness::respondQuestion(const std::string& agent, const std::string& run, const std::string& response_json) const {
 	char* err_c = nullptr;
@@ -66112,6 +66173,10 @@ inline void SidecarStorage::import(const std::string& dir, SidecarResultCallback
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_storage_import(handle(), dir.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
+inline void SidecarStorage::keepsOffline(const std::string& repo_id, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_storage_keeps_offline(handle(), repo_id.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
 inline SidecarMigrations SidecarStorage::migrations() const {
 	SidecarMigrations r(urnet_sidecar_storage_migrations(handle()));
 	return r;
@@ -66134,6 +66199,10 @@ inline void SidecarStorage::setCacheCap(int64_t byte_count, SidecarResultCallbac
 inline void SidecarStorage::setCap(int64_t byte_count, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_storage_set_cap(handle(), byte_count, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void SidecarStorage::setKeepOffline(const std::string& repo_id, bool keep, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_storage_set_keep_offline(handle(), repo_id.c_str(), keep, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
 inline void SidecarStorage::setMailStoreReceiver(const std::string& expected, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;

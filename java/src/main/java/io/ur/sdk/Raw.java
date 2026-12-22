@@ -2161,9 +2161,12 @@ public interface Raw extends Library {
   byte urnet_sidecar_connections_answer(long a0, String a1, String a2, PointerByReference a3);
   byte urnet_sidecar_connections_connect(long a0, String a1, urnet_sidecar_connect_cb a2, Pointer a3, PointerByReference a4);
   byte urnet_sidecar_connections_disconnect(long a0, String a1, PointerByReference a2);
+  byte urnet_sidecar_connections_dismiss_replace(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_connections_list(long a0, PointerByReference a1);
+  byte urnet_sidecar_connections_replace(long a0, String a1, urnet_sidecar_connect_cb a2, Pointer a3, PointerByReference a4);
   Pointer urnet_sidecar_connections_services(long a0, PointerByReference a1);
   Pointer urnet_sidecar_connections_services_with_disclosures(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_connections_to_replace(long a0, PointerByReference a1);
   byte urnet_sidecar_connections_use_here(long a0, String a1, urnet_sidecar_connect_cb a2, Pointer a3, PointerByReference a4);
   void urnet_sidecar_directory_announce_repo(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
   Pointer urnet_sidecar_directory_get(long a0, String a1);
@@ -2204,6 +2207,7 @@ public interface Raw extends Library {
   void urnet_sidecar_evs_history(long a0, String a1, String a2, urnet_sidecar_history_cb a3, Pointer a4);
   void urnet_sidecar_evs_read_head(long a0, String a1, String a2, urnet_sidecar_bytes_cb a3, Pointer a4);
   void urnet_sidecar_evs_read_version(long a0, String a1, String a2, long a3, urnet_sidecar_bytes_cb a4, Pointer a5);
+  long urnet_sidecar_evs_verified_since(long a0, String a1, String a2);
   void urnet_sidecar_evs_write(long a0, String a1, String a2, Pointer a3, int a4, String a5, urnet_sidecar_result_cb a6, Pointer a7);
   long urnet_sidecar_files_add_listener(long a0, urnet_sidecar_files_cb a1, Pointer a2);
   byte urnet_sidecar_files_attach_editor(long a0, long a1, urnet_file_editor_guard_cb a2, Pointer a3);
@@ -2245,6 +2249,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_harness_prune(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_harness_prune_plan(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_harness_register_remote_key(long a0, String a1, byte a2, PointerByReference a3);
+  Pointer urnet_sidecar_harness_remote_models(long a0, String a1, String a2, PointerByReference a3);
   byte urnet_sidecar_harness_respond_question(long a0, String a1, String a2, String a3, PointerByReference a4);
   byte urnet_sidecar_harness_respond_ui(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_harness_review_first_pass(long a0, String a1, String a2, long a3, PointerByReference a4);
@@ -2521,12 +2526,14 @@ public interface Raw extends Library {
   void urnet_sidecar_storage_export(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_storage_get_mail_store_receiver(long a0, urnet_sidecar_result_cb a1, Pointer a2);
   void urnet_sidecar_storage_import(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
+  void urnet_sidecar_storage_keeps_offline(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   long urnet_sidecar_storage_migrations(long a0);
   long urnet_sidecar_storage_pairings(long a0);
   void urnet_sidecar_storage_refresh(long a0);
   void urnet_sidecar_storage_set_backup(long a0, byte a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_storage_set_cache_cap(long a0, long a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_storage_set_cap(long a0, long a1, urnet_sidecar_result_cb a2, Pointer a3);
+  void urnet_sidecar_storage_set_keep_offline(long a0, String a1, byte a2, urnet_sidecar_result_cb a3, Pointer a4);
   void urnet_sidecar_storage_set_mail_store_receiver(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_storage_set_store_indexer(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
   Pointer urnet_sidecar_storage_state(long a0);

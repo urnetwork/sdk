@@ -106,6 +106,8 @@ test("the page Worker's Go tests pass on the sidecar_page leg, and the sidecar_h
     "TestPageLegWorkerOpensWithItsConnect",
     "TestPageConnectOpensTheBrowsersSocket",
     "TestPageOverlayLinkIsOneDevices",
+    "TestPageTrustsPublicAuthorities",
+    "TestPageApprovalGateWaitsForAdmission",
   ];
   const page = runSidecarWasmGoTests(pageNames, [], "sidecar_page");
   for (const [name, ok] of page.passed) {
