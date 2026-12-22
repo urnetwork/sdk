@@ -268,3 +268,33 @@ func TestAppDeviceWindowTransportsPingOnTheWallClockBoundary(t *testing.T) {
 		}
 	}
 }
+
+// Root cause: the exits of a hosted device's windows kept connect's default
+// ping jitter of zero, so every idle exit of every proxy host pinged its
+// provider on the same wall-clock boundary. Each now pings at its own offset,
+// spread over the whole rest between its pings (connect
+// TestJitteredExitsSpreadTheirPings).
+func TestHostedDeviceWindowExitsSpreadTheirPings(t *testing.T) {
+	hosted := DefaultLowMemoryDeviceLocalSettings()
+	hosted.HostedIncompatible = true
+	settings := connect.DefaultMultiClientSettings()
+	applyDeviceLocalWindowClientSettings(settings, hosted)
+	if settings.CPingRestTimeout <= 0 || settings.CPingJitter != settings.CPingRestTimeout {
+		t.Fatalf("hosted window exits: ping jitter %s, want their %s rest", settings.CPingJitter, settings.CPingRestTimeout)
+	}
+	if want := connect.DefaultMultiClientSettings().CPingRestTimeout; settings.CPingRestTimeout != want {
+		t.Fatalf("hosted window exits rest %s between pings, want connect's %s", settings.CPingRestTimeout, want)
+	}
+}
+
+// The exits of an app's windows keep every ping on a wall-clock boundary, where
+// it shares a phone's radio wakeups.
+func TestAppDeviceWindowExitsPingOnTheWallClockBoundary(t *testing.T) {
+	for _, platform := range appWindowExitTimersTestPlatforms {
+		settings := connect.DefaultMultiClientSettings()
+		applyDeviceLocalWindowClientSettings(settings, defaultDeviceLocalSettingsForPlatform(platform))
+		if settings.CPingJitter != 0 {
+			t.Errorf("%s window exits: ping jitter %s, want none", platform, settings.CPingJitter)
+		}
+	}
+}
