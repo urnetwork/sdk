@@ -870,7 +870,7 @@ func (self *DeviceLocal) SetMeasurementsEnabled(measurementsEnabled bool) {
 	provider := self.provider
 	self.stateLock.Unlock()
 	if provider != nil {
-		provider.setExtenderMeasurementsEnabled(measurementsEnabled)
+		provider.applyExtenderMeasurementsEnabled()
 	}
 }
 

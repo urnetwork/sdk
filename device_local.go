@@ -3033,7 +3033,7 @@ func newDeviceLocalWithOverridesForPlatform(
 			deviceLocal.extenderProvideMonitor.NotifyAll()
 		}
 		// the role reads the measurements setting as it starts, and a change
-		// reaches a running role through setExtenderMeasurementsEnabled
+		// reaches a running role through applyExtenderMeasurementsEnabled
 		// (lag.dev/PLAN.md C4)
 		provider.extenderMeasurementsEnabled = deviceLocal.GetMeasurementsEnabled
 		// the role reads the router port mapping setting as it starts, and a
