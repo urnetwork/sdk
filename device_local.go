@@ -3410,7 +3410,7 @@ func tunnelDnsAddressesWithDefault(
 //gomobile:noexport
 func (self *DeviceLocal) SetUpgradeMuxSettings(settings *connect.UpgradeMuxSettings) {
 	if self.setUpgradeMuxSettingsWithSelection(settings, "", "") {
-		self.dnsResolverStatusChanged(self.GetDnsResolverStatus())
+		self.dnsResolverStatusChanged()
 	}
 }
 
@@ -7163,7 +7163,7 @@ func (self *DeviceLocal) applyDestination(
 		self.connectChanged(connectEnabled)
 		self.windowStatusChanged(self.GetWindowStatus())
 		// the rebuild replaced the mux, and the dns resolver status with it
-		self.dnsResolverStatusChanged(self.GetDnsResolverStatus())
+		self.dnsResolverStatusChanged()
 		// the rebuild reset the window; the watch emits the reset levels if
 		// they changed
 		self.notifyTransportDelay()
@@ -10512,7 +10512,7 @@ func (self *DeviceLocal) applyDnsResolverSettingsWithLock(dnsResolverSettings *D
 	return func() {
 		self.dnsResolverSettingsChanged(self.GetDnsResolverSettings())
 		if statusChanged {
-			self.dnsResolverStatusChanged(self.GetDnsResolverStatus())
+			self.dnsResolverStatusChanged()
 		}
 	}, nil
 }

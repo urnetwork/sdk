@@ -285,6 +285,27 @@ func TestDeviceLocalProviderCarrierRebuildRetriesUntilTheGroupConnects(t *testin
 	provider.migrateConnectTimeout = 200 * time.Millisecond
 	provider.carrierRebuildRetryTimeout = 100 * time.Millisecond
 	provider.carrierRebuildRetryMaxTimeout = time.Second
+	// the retry's group waits in its builder until the test has read what
+	// carries the provider without it, then connects, so the connect timeout
+	// never runs against the test
+	checked := make(chan struct{})
+	release := sync.OnceFunc(func() { close(checked) })
+	defer release()
+	build := provider.newPlatformTransport
+	buildCount := 0
+	provider.newPlatformTransport = func(
+		auth *connect.ClientAuth,
+		targetMode connect.TransportMode,
+		settings *connect.PlatformTransportSettings,
+	) migratablePlatformTransport {
+		next := build(auth, targetMode, settings)
+		buildCount += 1
+		if 1 < buildCount {
+			<-checked
+			next.(*fakeMigratablePlatformTransport).connect()
+		}
+		return next
+	}
 
 	provider.setProvideMode(ProvideModePublic)
 	first := receiveCarrierShapeBuild(t, builds, "provide on")
@@ -308,8 +329,7 @@ func TestDeviceLocalProviderCarrierRebuildRetriesUntilTheGroupConnects(t *testin
 	if second.withheld.WithheldByteCount != 0 {
 		t.Fatalf("the retried group was built while its claims were withheld: %+v", second.withheld)
 	}
-	receiveMigrationWait(t, second.transport, "the retry")
-	second.transport.connect()
+	release()
 	if !waitProviderCondition(15*time.Second, func() bool {
 		provider.stateLock.Lock()
 		defer provider.stateLock.Unlock()

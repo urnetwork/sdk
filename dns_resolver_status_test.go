@@ -9,8 +9,10 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
+	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"golang.org/x/net/dns/dnsmessage"
@@ -359,4 +361,68 @@ func (self testingDnsLogVerbose) Enabled() bool    { return true }
 func (self testingDnsLogVerbose) Info(args ...any) { self.logger.record(fmt.Sprint(args...)) }
 func (self testingDnsLogVerbose) Infof(format string, args ...any) {
 	self.logger.record(fmt.Sprintf(format, args...))
+}
+
+// A device logger that holds one line back until the test releases it.
+type testingDnsHeldLineLogger struct {
+	*testingDnsLogLogger
+	line    string
+	held    chan struct{}
+	release chan struct{}
+}
+
+func (self *testingDnsHeldLineLogger) Infof(format string, args ...any) {
+	self.testingDnsLogLogger.Infof(format, args...)
+	if strings.Contains(fmt.Sprintf(format, args...), self.line) {
+		close(self.held)
+		<-self.release
+	}
+}
+
+// A failing resolver starts its verification before the failing state is
+// published, so the verification can be published first. The listeners then
+// got the older status last, and the app and the device rpc's remote kept a
+// refused resolver id as not verified. Here the failing state is held at its
+// log line until the verification is in.
+func TestDeviceLocalDnsResolverStatusIsPublishedInOrder(t *testing.T) {
+	testingWithDnsPresetCatalog(t)
+	settings := DefaultDeviceLocalSettings()
+	synctest.Test(t, func(t *testing.T) {
+		logger := &testingDnsHeldLineLogger{
+			testingDnsLogLogger: &testingDnsLogLogger{},
+			line:                "state=failing verification=none",
+			held:                make(chan struct{}),
+			release:             make(chan struct{}),
+		}
+		device := &DeviceLocal{
+			ctx:                              t.Context(),
+			log:                              logger,
+			settings:                         settings,
+			dnsResolver:                      newDnsResolverStatusTracker(),
+			dnsResolverStatusChangeListeners: connect.NewCallbackList[DnsResolverStatusChangeListener](),
+		}
+		device.testingDnsResolverProbe = func(context.Context, *connect.UpgradeMux, string) []connect.DnsResolverProbeResult {
+			<-logger.held
+			return []connect.DnsResolverProbeResult{testingProbeResult(dnsmessage.RCodeRefused, nil)}
+		}
+		listener := newTestingDnsResolverStatusListener()
+		sub := device.AddDnsResolverStatusChangeListener(listener)
+		defer sub.Close()
+		upgradeMux, _ := testingDnsResolverFakeMux(device)
+		device.dnsResolver.setSelection("gamma-personal", "abc123")
+
+		go device.dnsResolverHealthChanged(upgradeMux, connect.DnsResolverHealth{State: connect.DnsResolverHealthFailing})
+		// the verification is in, and the failing state is still held
+		synctest.Wait()
+		connect.AssertEqual(t, device.GetDnsResolverStatus().Verification, DnsResolverVerificationRejected)
+		close(logger.release)
+		synctest.Wait()
+
+		close(listener.statuses)
+		verifications := []string{}
+		for status := range listener.statuses {
+			verifications = append(verifications, status.Verification)
+		}
+		connect.AssertEqual(t, verifications, []string{DnsResolverVerificationNone, DnsResolverVerificationRejected})
+	})
 }
