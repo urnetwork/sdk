@@ -607,6 +607,115 @@ func TestSidecarEvsChangeListenerFiresOncePerCommit(t *testing.T) {
 	}
 }
 
+// A store the device joins replaces the core's client: the calls go to the new one, and a listener added before the join
+// hears one gap and then the new store's commits, its lease moved with it and nothing of it left on the old client.
+// Between the two clients, while no replica runs, nothing moves (START-2 store).
+func TestSidecarEvsFollowsTheStoreTheDeviceJoined(t *testing.T) {
+	first, second := newTestSidecarEvsBackend(), newTestSidecarEvsBackend()
+	joining := &testSidecarEvsJoin{testSidecarEvsBackend: first, replica: first, changed: make(chan struct{})}
+	evs := newSidecarEvs(context.Background(), joining, defaultSidecarEvsSettings())
+	t.Cleanup(evs.close)
+	evs.watchReplica = joining.watch
+	settled := make(chan bool, 4)
+	evs.leaseSettled = func(repoId sidecar.Id, kept bool) {
+		settled <- kept
+	}
+	awaitLease := func() {
+		t.Helper()
+		select {
+		case kept := <-settled:
+			if !kept {
+				t.Fatal("the repo's lease was not kept")
+			}
+		case <-time.After(testSidecarTimeout):
+			t.Fatal("the repo was never leased")
+		}
+	}
+	repoId := testEvsRepoId(9)
+	listener := &testRepoChangeListener{changes: make(chan *SidecarRepoChange, 16)}
+	sub := evs.AddRepoChangeListener(repoId, listener)
+	awaitLease()
+	testEvsWrite(t, evs, repoId, "island.txt", []byte("x"), "")
+	if change := listener.next(t); change.Version != 1 || change.Gap {
+		t.Fatalf("before the join %+v", change)
+	}
+
+	joining.move(first, nil)
+	joining.move(second, second)
+	awaitLease()
+	if change := listener.next(t); !change.Gap || change.RepoId.String() != repoId.String() || change.RefId != nil {
+		t.Fatalf("the join's gap %+v", change)
+	}
+	testEvsWrite(t, evs, repoId, "joined.txt", []byte("x"), "")
+	if change := listener.next(t); change.Version != 1 || change.Gap {
+		t.Fatalf("after the join %+v", change)
+	}
+	id := sidecar.Id(repoId.id)
+	for name, want := range map[*testSidecarEvsBackend][4]int{first: {1, 1, 0, 1}, second: {1, 0, 1, 1}} {
+		name.stateLock.Lock()
+		got := [4]int{name.leaseCount[id], name.leaseEnded[id], len(name.listeners), name.writeCount}
+		name.stateLock.Unlock()
+		if got != want {
+			t.Fatalf("leases, ended leases, listeners and writes %v, want %v", got, want)
+		}
+	}
+	sub.Close()
+	second.stateLock.Lock()
+	defer second.stateLock.Unlock()
+	if len(second.listeners) != 0 {
+		t.Fatalf("%d listeners after a Close", len(second.listeners))
+	}
+}
+
+// A core whose client a join replaces: the calls go to the backend that runs now, as sidecarEvsClientBackend's do.
+type testSidecarEvsJoin struct {
+	*testSidecarEvsBackend
+	joinLock sync.Mutex
+	backend  *testSidecarEvsBackend
+	replica  *testSidecarEvsBackend
+	changed  chan struct{}
+}
+
+// The replica that runs now, nil for none, and the signal of the next change.
+func (self *testSidecarEvsJoin) watch() (any, <-chan struct{}) {
+	self.joinLock.Lock()
+	defer self.joinLock.Unlock()
+	if self.replica == nil {
+		return nil, self.changed
+	}
+	return self.replica, self.changed
+}
+
+// Runs replica from here on, with the calls going to backend.
+func (self *testSidecarEvsJoin) move(backend *testSidecarEvsBackend, replica *testSidecarEvsBackend) {
+	self.joinLock.Lock()
+	defer self.joinLock.Unlock()
+	self.backend, self.replica = backend, replica
+	close(self.changed)
+	self.changed = make(chan struct{})
+}
+
+func (self *testSidecarEvsJoin) current() *testSidecarEvsBackend {
+	self.joinLock.Lock()
+	defer self.joinLock.Unlock()
+	if self.backend == nil {
+		return self.testSidecarEvsBackend
+	}
+	return self.backend
+}
+
+func (self *testSidecarEvsJoin) Write(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsWriteArgs) (*sidecar.EvsWriteResult, error) {
+	return self.current().Write(ctx, repoId, args)
+}
+
+func (self *testSidecarEvsJoin) Subscribe(ctx context.Context, repoId sidecar.Id) (func(), error) {
+	return self.current().Subscribe(ctx, repoId)
+}
+
+func (self *testSidecarEvsJoin) AddRepoChangeListener(repoId sidecar.Id, listener sidecar.EvsRepoChangeFunction) func() {
+	return self.current().AddRepoChangeListener(repoId, listener)
+}
+
 // A listener that falls a full queue behind hears what was queued and then one gap for its repo, never a change twice.
 func TestSidecarEvsListenerHearsAGapForWhatAFullQueueMissed(t *testing.T) {
 	backend := newTestSidecarEvsBackend()

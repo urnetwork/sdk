@@ -41,6 +41,9 @@
 // resources keep theirs, so hints, and on phones wakes, follow the repo. A listener that falls its queue behind hears
 // one gap for the repo in place of what it missed, and reads again.
 //
+// A store the device joins (§7.9) replaces the core's client, so each call goes to the client that runs then, and the
+// listeners and their leases move to the new one, each hearing one gap for the repo.
+//
 // Paths are the person's own and go only between the app and its core on this device: nothing here logs one (I-13).
 // Safe for concurrent use.
 
@@ -52,6 +55,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -164,14 +169,27 @@ type sidecarEvsBackend interface {
 // sidecarEvsBackend over the core's client.
 type sidecarEvsClientBackend struct {
 	client *sidecar.EvsClient
+	// The client of the member replica that runs now, nil for none yet: a store the device joined replaces the replica
+	// and its client. nil where client is the only one.
+	current func() *sidecar.EvsClient
 	// D-SDK-29's check (sidecar_evs_drop.go), on the verified state the composition that built client gives it: nil
 	// until a host composes one, and every preview, drop and cancel is refused meanwhile.
 	dropGate *sidecarEvsDropGate
 }
 
+// The client a call goes to: the running replica's, else the first one, whose retired store then refuses the call.
+func (self *sidecarEvsClientBackend) evs() *sidecar.EvsClient {
+	if self.current != nil {
+		if client := self.current(); client != nil {
+			return client
+		}
+	}
+	return self.client
+}
+
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) CreateRepo(ctx context.Context, args *sidecar.EvsCreateRepoArgs) (sidecar.Id, error) {
-	repo, err := self.client.CreateRepo(ctx, args)
+	repo, err := self.evs().CreateRepo(ctx, args)
 	if err != nil {
 		return sidecar.Id{}, err
 	}
@@ -180,32 +198,32 @@ func (self *sidecarEvsClientBackend) CreateRepo(ctx context.Context, args *sidec
 
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) ReadHead(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsReadArgs, out io.Writer) (*sidecar.EvsFileInfo, error) {
-	return self.client.Repo(repoId).ReadHead(ctx, args, out)
+	return self.evs().Repo(repoId).ReadHead(ctx, args, out)
 }
 
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) ReadVersion(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsReadArgs, out io.Writer) (*sidecar.EvsFileInfo, error) {
-	return self.client.Repo(repoId).ReadVersion(ctx, args, out)
+	return self.evs().Repo(repoId).ReadVersion(ctx, args, out)
 }
 
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) History(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsReadArgs) (*sidecar.EvsHistory, error) {
-	return self.client.Repo(repoId).History(ctx, args)
+	return self.evs().Repo(repoId).History(ctx, args)
 }
 
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) Write(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsWriteArgs) (*sidecar.EvsWriteResult, error) {
-	return self.client.Repo(repoId).Write(ctx, args)
+	return self.evs().Repo(repoId).Write(ctx, args)
 }
 
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) Erasures(ctx context.Context, repoId sidecar.Id) ([]*sidecar.SidecarErasure, error) {
-	return self.client.Repo(repoId).Erasures(ctx)
+	return self.evs().Repo(repoId).Erasures(ctx)
 }
 
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) Subscribe(ctx context.Context, repoId sidecar.Id) (func(), error) {
-	subscription, err := self.client.Repo(repoId).Subscribe(ctx, &sidecar.EvsSubscribeArgs{})
+	subscription, err := self.evs().Repo(repoId).Subscribe(ctx, &sidecar.EvsSubscribeArgs{})
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +232,7 @@ func (self *sidecarEvsClientBackend) Subscribe(ctx context.Context, repoId sidec
 
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) AddRepoChangeListener(repoId sidecar.Id, listener sidecar.EvsRepoChangeFunction) func() {
-	return self.client.AddRepoChangeListener(&repoId, listener)
+	return self.evs().AddRepoChangeListener(&repoId, listener)
 }
 
 // See sidecarEvsBackend.
@@ -224,22 +242,22 @@ func (self *sidecarEvsClientBackend) MayDrop(repoId sidecar.Id, act sidecarEvsDr
 
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) DropHistoryPreview(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsDropPreviewArgs) (*sidecar.EvsDropPreview, error) {
-	return self.client.Repo(repoId).DropHistoryPreview(ctx, args)
+	return self.evs().Repo(repoId).DropHistoryPreview(ctx, args)
 }
 
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) DropHistory(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsDropHistoryArgs) (*sidecar.EvsDropHistoryResult, error) {
-	return self.client.Repo(repoId).DropHistory(ctx, args)
+	return self.evs().Repo(repoId).DropHistory(ctx, args)
 }
 
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) CancelDrop(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsCancelDropArgs) (*sidecar.EvsCancelDropResult, error) {
-	return self.client.Repo(repoId).CancelDrop(ctx, args)
+	return self.evs().Repo(repoId).CancelDrop(ctx, args)
 }
 
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) Drops(ctx context.Context, repoId sidecar.Id) ([]*sidecar.EvsDrop, error) {
-	repo := self.client.Repo(repoId)
+	repo := self.evs().Repo(repoId)
 	known, err := repo.KnownPaths(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -377,8 +395,14 @@ type SidecarEvs struct {
 	settings *sidecarEvsSettings
 	// The stock component only serves the enrolled member after its anchor has verified.
 	core *sidecar.Sidecar
+	// The member replica that runs now, nil between two, and a signal for the next change; nil where nothing replaces
+	// the backend's client. A store the device joins replaces it, and the listeners and leases follow (followReplica).
+	watchReplica func() (any, <-chan struct{})
+	followOnce   sync.Once
 
 	stateLock sync.Mutex
+	// counts the replicas the listeners were bound to, so a lease taken on one that has gone is taken again
+	bindingCount uint64
 	// each repo's lease, taken at its first listener and ended at close
 	repoIdLeases map[sidecar.Id]func()
 	// repos whose lease is being taken
@@ -450,6 +474,14 @@ func (self *Sidecar) GetEvs() *SidecarEvs {
 		if self.evs == nil {
 			backend := &sidecarEvsClientBackend{client: component.Client()}
 			if local := self.local; local != nil {
+				backend.current = func() *sidecar.EvsClient {
+					if replica := local.MemberReplica(); replica != nil {
+						if component := replica.EvsComponent(); component != nil {
+							return component.Client()
+						}
+					}
+					return nil
+				}
 				backend.dropGate = newSidecarEvsDropGate(func() sidecar.GkmAuthView {
 					if follower := local.ConfigFollower(); follower != nil {
 						if config := follower.Client(); config != nil {
@@ -463,6 +495,15 @@ func (self *Sidecar) GetEvs() *SidecarEvs {
 			}
 			self.evs = newSidecarEvs(self.ctx, backend, self.evsSettings)
 			self.evs.core = self.local
+			if local := self.local; local != nil {
+				self.evs.watchReplica = func() (any, <-chan struct{}) {
+					replica, changed := local.WatchMemberReplica()
+					if replica == nil {
+						return nil, changed
+					}
+					return replica, changed
+				}
+			}
 		}
 		return self.evs
 	})
@@ -874,17 +915,14 @@ func (self *SidecarEvs) AddRepoChangeListener(repoId *Id, listener SidecarRepoCh
 			dispatch.close()
 			return newSub(func() {})
 		}
-		removeListener := self.backend.AddRepoChangeListener(coreRepoId, func(change *sidecar.EvsRepoChange) {
-			if _, err := self.callCtx(); err == nil {
-				dispatch.offer(change)
-			}
-		})
+		self.follow()
+		self.listen(dispatch)
 		self.lease(coreRepoId)
 		var once sync.Once
 		return newSub(func() {
 			once.Do(func() {
-				removeListener()
 				dispatch.close()
+				dispatch.setRemove(nil)
 				self.stateLock.Lock()
 				defer self.stateLock.Unlock()
 				delete(self.dispatches, dispatch)
@@ -897,17 +935,78 @@ func (self *SidecarEvs) AddRepoChangeListener(repoId *Id, listener SidecarRepoCh
 	return sub
 }
 
+// Hears repoId's changes from the client that runs now for dispatch, in place of the one it heard before.
+func (self *SidecarEvs) listen(dispatch *sidecarRepoChangeDispatch) {
+	dispatch.setRemove(self.backend.AddRepoChangeListener(dispatch.repoId, func(change *sidecar.EvsRepoChange) {
+		if _, err := self.callCtx(); err == nil {
+			dispatch.offer(change)
+		}
+	}))
+}
+
+// Follows the member replica from the first listener on: a store the device joins runs its content under a new replica,
+// and a listener left on the old one would hear nothing more.
+func (self *SidecarEvs) follow() {
+	if self.watchReplica == nil {
+		return
+	}
+	self.followOnce.Do(func() {
+		bound, _ := self.watchReplica()
+		go self.followReplica(bound)
+	})
+}
+
+// Moves every listener and lease to each new replica, with a gap for what came between, and takes a lease that failed
+// again as the replica changes, until ctx ends.
+func (self *SidecarEvs) followReplica(bound any) {
+	for {
+		current, changed := self.watchReplica()
+		if current != nil {
+			moved := current != bound
+			bound = current
+			dispatches, leases := func() ([]*sidecarRepoChangeDispatch, []func()) {
+				self.stateLock.Lock()
+				defer self.stateLock.Unlock()
+				leases := []func(){}
+				if moved {
+					self.bindingCount += 1
+					for _, endLease := range self.repoIdLeases {
+						leases = append(leases, endLease)
+					}
+					clear(self.repoIdLeases)
+				}
+				return slices.Collect(maps.Keys(self.dispatches)), leases
+			}()
+			for _, endLease := range leases {
+				endLease()
+			}
+			for _, dispatch := range dispatches {
+				if moved {
+					self.listen(dispatch)
+					dispatch.offerGap()
+				}
+				self.lease(dispatch.repoId)
+			}
+		}
+		select {
+		case <-self.ctx.Done():
+			return
+		case <-changed:
+		}
+	}
+}
+
 // Takes repoId's lease once, on a goroutine of its own, since a lease answers once evs did: kept until close. A lease
 // that fails is taken again at the repo's next listener.
 func (self *SidecarEvs) lease(repoId sidecar.Id) {
-	leasing := func() bool {
+	binding, leasing := func() (uint64, bool) {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		if self.closed || self.leasingRepoIds[repoId] || self.repoIdLeases[repoId] != nil {
-			return false
+			return 0, false
 		}
 		self.leasingRepoIds[repoId] = true
-		return true
+		return self.bindingCount, true
 	}()
 	if !leasing {
 		return
@@ -929,10 +1028,15 @@ func (self *SidecarEvs) lease(repoId sidecar.Id) {
 			}
 			return self.backend.Subscribe(ctx, repoId)
 		})
+		moved := false
 		kept, settled := func() (bool, func(sidecar.Id, bool)) {
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()
 			delete(self.leasingRepoIds, repoId)
+			if binding != self.bindingCount && !self.closed {
+				moved = true
+				return false, nil
+			}
 			if err != nil || endLease == nil || self.closed {
 				return false, self.leaseSettled
 			}
@@ -944,6 +1048,10 @@ func (self *SidecarEvs) lease(repoId sidecar.Id) {
 		}
 		if settled != nil {
 			settled(repoId, kept)
+		}
+		if moved {
+			// the client it was taken on went meanwhile
+			self.lease(repoId)
 		}
 	}()
 }
@@ -960,6 +1068,40 @@ type sidecarRepoChangeDispatch struct {
 	missed atomic.Bool
 	// set by close: no listener call starts after it
 	closed atomic.Bool
+
+	removeLock sync.Mutex
+	// takes this delivery off the client it hears, nil for none
+	remove func()
+}
+
+// Keeps remove, what takes this delivery off the client it hears now, and takes it off the one before. A closed
+// delivery keeps none.
+func (self *sidecarRepoChangeDispatch) setRemove(remove func()) {
+	removes := func() []func() {
+		self.removeLock.Lock()
+		defer self.removeLock.Unlock()
+		before := self.remove
+		self.remove = remove
+		if self.closed.Load() {
+			self.remove = nil
+			return []func(){before, remove}
+		}
+		return []func(){before}
+	}()
+	for _, remove := range removes {
+		if remove != nil {
+			remove()
+		}
+	}
+}
+
+// Offers a gap with no ref: what this delivery missed is not known, so its app reads the repo again.
+func (self *sidecarRepoChangeDispatch) offerGap() {
+	select {
+	case self.changes <- &SidecarRepoChange{RepoId: newId([16]byte(self.repoId)), Gap: true}:
+	default:
+		self.missed.Store(true)
+	}
 }
 
 // A delivery running until ctx ends or close.
