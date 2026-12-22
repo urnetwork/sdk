@@ -1084,7 +1084,7 @@ func newNetworkSpaceWithConnectSettingsAndApiAlt(
 // is built from, whose resolver signals each dial through the client the
 // device sets (setExtenderWebRtcDialClient) to the rendezvous id the
 // extender's verified record carries. The signaling opens the directory's
-// webrtc gate only while a client is set, so the carrier is a second path of
+// webrtc gate only while that client is connected, so the carrier is a second path of
 // a device with an exchange connection and never its first contact. Nil
 // without a directory.
 func newSpaceExtenderWebRtcDial(
