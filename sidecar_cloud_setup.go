@@ -179,6 +179,8 @@ type SidecarCloudResource struct {
 	Label      string `json:"label,omitempty"`
 	Holder     string `json:"holder,omitempty"`
 	HoldsStore bool   `json:"holds_store,omitempty"`
+	// Whether this device may move the enclave to a newer image (Update).
+	UpdateOffered bool `json:"update_offered,omitempty"`
 	// Its plan's estimate, for a create this Sidecar ran; 0 otherwise.
 	MonthlyMicros int64 `json:"monthly_micros,omitempty"`
 	// failed: a CLOUD_ code.
@@ -861,7 +863,7 @@ func sidecarCloudResourceOf(status *sidecar.CloudStackStatus) *SidecarCloudResou
 	resource := &SidecarCloudResource{
 		ResourceId: sidecarIdOfValue(record.StackId), Cloud: record.Cloud, Region: record.Region, Kind: record.Kind,
 		Size: record.Shape, DiskByteCount: record.DataDiskGiB << 30, HoldsStore: record.Store,
-		Label: string(status.Label), Holder: status.Holder,
+		Label: string(status.Label), Holder: status.Holder, UpdateOffered: status.Update,
 	}
 	if record.Resources != nil {
 		resource.Account = record.Resources.Account

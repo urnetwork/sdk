@@ -13,7 +13,8 @@ import (
 )
 
 // The card of a machine in the person's cloud says what the wizard said of it, the label and the holder together, and
-// neither where the wizard said neither: a machine whose evidence no device has verified has nobody named (D-TEE-2).
+// neither where the wizard said neither: a machine whose evidence no device has verified has nobody named (D-TEE-2). It
+// offers an image update where the wizard does, and nowhere else.
 func TestSidecarCloudMachineShowsItsHolderWithItsLabel(t *testing.T) {
 	verified, unverified := sidecar.NewId(), sidecar.NewId()
 	daemon := newTestCloudDaemon(func(method string, params json.RawMessage, confirmed bool) (any, error) {
@@ -29,6 +30,7 @@ func TestSidecarCloudMachineShowsItsHolderWithItsLabel(t *testing.T) {
 		}}
 		if *asked.StackId == verified {
 			status.Record.Step, status.Label, status.Holder = sidecar.CloudStepDesignate, sidecar.ComputeLabelA1, "Google Cloud"
+			status.Update = true
 		}
 		return status, nil
 	})
@@ -40,6 +42,9 @@ func TestSidecarCloudMachineShowsItsHolderWithItsLabel(t *testing.T) {
 		resource, err := answered()
 		if err != nil || resource == nil || resource.Region != "us-central1" || resource.Label != want[0] || resource.Holder != want[1] {
 			t.Errorf("the card reads %+v, %v, wanted %q held by %q", resource, err, want[0], want[1])
+		}
+		if resource != nil && resource.UpdateOffered != (stackId == verified) {
+			t.Errorf("the card of %s offers an update: %t", stackId, resource.UpdateOffered)
 		}
 	}
 }
