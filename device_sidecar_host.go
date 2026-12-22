@@ -146,11 +146,20 @@ type deviceForwardLinkClient struct {
 }
 
 var _ connect.UserNatBatchClient = (*deviceForwardLinkClient)(nil)
+var _ sidecardevice.BridgeTcpResetCloser = (*deviceForwardLinkClient)(nil)
 
 func (self *deviceForwardLinkClient) Close() {
 	self.closeOnce.Do(func() {
 		self.cancel()
 		self.RemoteUserNatMultiClient.Close()
+	})
+}
+
+// A revocation's close: the sender's open tcp connections are reset first.
+func (self *deviceForwardLinkClient) CloseWithTcpReset() {
+	self.closeOnce.Do(func() {
+		defer self.cancel()
+		self.RemoteUserNatMultiClient.CloseWithTcpReset()
 	})
 }
 
