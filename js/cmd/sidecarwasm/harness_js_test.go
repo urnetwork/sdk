@@ -420,6 +420,12 @@ func TestPageHarnessOperationsReachThePart(t *testing.T) {
 	if reply := pageHarnessTestCall(t, entries, `{"id":"o1","op":"harness_prompt","agent":"x","text":"hi","origin":"unknown"}`, nil); reply["ok"] != false || reply["code"] != "invalid" {
 		t.Fatalf("a request naming an origin: %v", reply)
 	}
+	// the picker's operations reach the part too (PICK-17), which answers them unavailable with no picker of its own
+	for _, request := range []string{`{"id":"m1","op":"harness_models","task":"files"}`, `{"id":"m1","op":"harness_pick","task":"files","combination":""}`} {
+		if reply := pageHarnessTestCall(t, entries, request, nil); reply["ok"] != false || reply["code"] != "unavailable" || reply["id"] != "m1" {
+			t.Fatalf("%s with no picker: %v", request, reply)
+		}
+	}
 	// harness_continue reaches the part too, which answers it unavailable with no continuer, and names no enclave
 	if reply := pageHarnessTestCall(t, entries, `{"id":"k1","op":"harness_continue","run":"`+sidecar.NewId().String()+`"}`, nil); reply["ok"] != false || reply["code"] != "unavailable" || reply["id"] != "k1" {
 		t.Fatalf("harness_continue with no continuer: %v", reply)
