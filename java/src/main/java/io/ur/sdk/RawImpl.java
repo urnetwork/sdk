@@ -1783,9 +1783,12 @@ public final class RawImpl implements Raw {
     byte urnet_sidecar_connections_answer(long a0, String a1, String a2, PointerByReference a3);
     byte urnet_sidecar_connections_connect(long a0, String a1, Raw.urnet_sidecar_connect_cb a2, Pointer a3, PointerByReference a4);
     byte urnet_sidecar_connections_disconnect(long a0, String a1, PointerByReference a2);
+    byte urnet_sidecar_connections_dismiss_replace(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_connections_list(long a0, PointerByReference a1);
+    byte urnet_sidecar_connections_replace(long a0, String a1, Raw.urnet_sidecar_connect_cb a2, Pointer a3, PointerByReference a4);
     Pointer urnet_sidecar_connections_services(long a0, PointerByReference a1);
     Pointer urnet_sidecar_connections_services_with_disclosures(long a0, String a1, PointerByReference a2);
+    Pointer urnet_sidecar_connections_to_replace(long a0, PointerByReference a1);
     byte urnet_sidecar_connections_use_here(long a0, String a1, Raw.urnet_sidecar_connect_cb a2, Pointer a3, PointerByReference a4);
     void urnet_sidecar_directory_announce_repo(long a0, String a1, String a2, Raw.urnet_sidecar_result_cb a3, Pointer a4);
     Pointer urnet_sidecar_directory_get(long a0, String a1);
@@ -4567,9 +4570,12 @@ public final class RawImpl implements Raw {
   public byte urnet_sidecar_connections_answer(long a0, String a1, String a2, PointerByReference a3) { return part5.urnet_sidecar_connections_answer(a0, a1, a2, a3); }
   public byte urnet_sidecar_connections_connect(long a0, String a1, Raw.urnet_sidecar_connect_cb a2, Pointer a3, PointerByReference a4) { return part5.urnet_sidecar_connections_connect(a0, a1, a2, a3, a4); }
   public byte urnet_sidecar_connections_disconnect(long a0, String a1, PointerByReference a2) { return part5.urnet_sidecar_connections_disconnect(a0, a1, a2); }
+  public byte urnet_sidecar_connections_dismiss_replace(long a0, String a1, PointerByReference a2) { return part5.urnet_sidecar_connections_dismiss_replace(a0, a1, a2); }
   public Pointer urnet_sidecar_connections_list(long a0, PointerByReference a1) { return part5.urnet_sidecar_connections_list(a0, a1); }
+  public byte urnet_sidecar_connections_replace(long a0, String a1, Raw.urnet_sidecar_connect_cb a2, Pointer a3, PointerByReference a4) { return part5.urnet_sidecar_connections_replace(a0, a1, a2, a3, a4); }
   public Pointer urnet_sidecar_connections_services(long a0, PointerByReference a1) { return part5.urnet_sidecar_connections_services(a0, a1); }
   public Pointer urnet_sidecar_connections_services_with_disclosures(long a0, String a1, PointerByReference a2) { return part5.urnet_sidecar_connections_services_with_disclosures(a0, a1, a2); }
+  public Pointer urnet_sidecar_connections_to_replace(long a0, PointerByReference a1) { return part5.urnet_sidecar_connections_to_replace(a0, a1); }
   public byte urnet_sidecar_connections_use_here(long a0, String a1, Raw.urnet_sidecar_connect_cb a2, Pointer a3, PointerByReference a4) { return part5.urnet_sidecar_connections_use_here(a0, a1, a2, a3, a4); }
   public void urnet_sidecar_directory_announce_repo(long a0, String a1, String a2, Raw.urnet_sidecar_result_cb a3, Pointer a4) { part5.urnet_sidecar_directory_announce_repo(a0, a1, a2, a3, a4); }
   public Pointer urnet_sidecar_directory_get(long a0, String a1) { return part5.urnet_sidecar_directory_get(a0, a1); }
