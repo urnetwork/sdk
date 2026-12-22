@@ -2245,6 +2245,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_harness_prune(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_harness_prune_plan(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_harness_register_remote_key(long a0, String a1, byte a2, PointerByReference a3);
+  Pointer urnet_sidecar_harness_remote_models(long a0, String a1, String a2, PointerByReference a3);
   byte urnet_sidecar_harness_respond_question(long a0, String a1, String a2, String a3, PointerByReference a4);
   byte urnet_sidecar_harness_respond_ui(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_harness_review_first_pass(long a0, String a1, String a2, long a3, PointerByReference a4);

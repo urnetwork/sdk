@@ -2244,6 +2244,7 @@ module URnetwork
       attach_function :urnet_sidecar_harness_prune, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_prune_plan, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_register_remote_key, [:uint64, :string, :bool, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_harness_remote_models, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_respond_question, [:uint64, :string, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_harness_respond_ui, [:uint64, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_harness_review_first_pass, [:uint64, :string, :string, :int64, :pointer], :pointer, blocking: true
