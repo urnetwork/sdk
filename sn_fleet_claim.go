@@ -647,6 +647,17 @@ func (self *SnFleetClaim) step(ctx context.Context, pass snFleetClaimPass) *SnFl
 		state.Stage = SnFleetClaimStageClosed
 		return state
 	}
+	if status.NoDevice == nil {
+		// A server of the release before, as some still are while a new one rolls out. It
+		// doesn't know whether a device can fill the spot, and names a window for
+		// registering that can open too soon, so nothing is signed on its word. What was
+		// tapped goes on with a later answer
+		if mode == snFleetClaimModeTap || status.AuthorizationMessage != "" {
+			return snFleetClaimFail(state, SnFleetClaimErrorServer, "This server can't take the claim yet.")
+		}
+		state.Stage = SnFleetClaimStageClosed
+		return state
+	}
 	if status.ConsentColdkey == "" {
 		state.Stage = SnFleetClaimStageNoConsent
 		return state
@@ -911,12 +922,17 @@ func (self *SnFleetClaim) register(ctx context.Context, pass snFleetClaimPass, s
 	// the chain's own head, which the server's read may trail
 	state.schedule.CurrentBlock = int64(block)
 	// said days before registering opens, so there's time to update a device
-	if status.NoDevice {
+	if *status.NoDevice {
 		return snFleetClaimNeedsDevice(state)
 	}
 	// a new UID is immune for 3 days and can then be replaced, and its binding can
 	// be up to 7 days away, so the server names when registering is safe
-	if int64(block) < status.RegisterAfterBlock || status.RegisterBeforeBlock < int64(block) {
+	if status.RegisterAfterBlock <= int64(block) && status.RegisterBeforeBlock < int64(block) {
+		// it named none, as when it can't read the chain, or one that just ended. The next
+		// one's date comes with a later answer
+		return chainFail()
+	}
+	if int64(block) < status.RegisterAfterBlock {
 		state.Stage = SnFleetClaimStageWaitingRegisterWindow
 		state.RegisterAfterBlock = status.RegisterAfterBlock
 		state.RetryAfterSeconds = snFleetClaimRetryLong

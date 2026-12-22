@@ -201,6 +201,7 @@ func newTestingFleetClaim(t *testing.T) *testingFleetClaim {
 			CurrentEpoch:        4,
 			RegisterAfterBlock:  1000,
 			RegisterBeforeBlock: 2000,
+			NoDevice:            new(bool),
 			Counts:              snFleetDeviceCounts{Checked: 1},
 		}},
 		store:   &testingFleetClaimStore{phrase: testingFleetClaimPhrase},
@@ -547,9 +548,23 @@ func TestSnFleetClaimRegisterWaits(t *testing.T) {
 		t.Fatal("the authorization should not wait")
 	}
 
-	late := newTestingFleetClaim(t)
-	late.chain.block = 2001
-	testingFleetExpectStage(t, late.claim.TapSync(context.Background()), SnFleetClaimStageWaitingRegisterWindow)
+	// past its window, or with none while the server can't read the chain, there's no
+	// date to wait for: it's asked again
+	for name, set := range map[string]func(fixture *testingFleetClaim){
+		"past the window": func(fixture *testingFleetClaim) { fixture.chain.block = 2001 },
+		"no window": func(fixture *testingFleetClaim) {
+			status := fixture.server.status
+			status.CurrentBlock, status.NextEpochStartBlock, status.RegisterAfterBlock, status.RegisterBeforeBlock = 0, 0, 0, 0
+		},
+	} {
+		late := newTestingFleetClaim(t)
+		set(late)
+		state := late.claim.TapSync(context.Background())
+		testingFleetExpectStage(t, state, SnFleetClaimStageFailed)
+		if state.ErrorCode != SnFleetClaimErrorChain || late.spent() || len(late.server.authorizations) != 1 {
+			t.Fatalf("%s: %+v", name, state)
+		}
+	}
 
 	spike := newTestingFleetClaim(t)
 	spike.chain.burn = uint64(SnFleetClaimMaxBurnRao) + 1

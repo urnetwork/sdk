@@ -772,7 +772,7 @@ func (self *SnFleetClaimViewController) claimPassed(pass snFleetClaimPass, claim
 		if !keep {
 			state.claim = *claim
 		}
-		if 0 < registerMillis && !snFleetClaimSameMoment(state.registerMillis, registerMillis) {
+		if !unreachable && 0 < registerMillis && !snFleetClaimSameMoment(state.registerMillis, registerMillis) {
 			state.registerMillis = registerMillis
 		}
 		state.nextLookAtMillis = work.nextLook.UnixMilli()

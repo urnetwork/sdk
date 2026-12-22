@@ -185,7 +185,7 @@ func TestSnFleetClaimSpendsNothingWithoutADevice(t *testing.T) {
 	early := newTestingFleetTappedClaim(t)
 	early.chain.block = 999
 	testingFleetExpectStage(t, early.claim.AdvanceSync(ctx), SnFleetClaimStageWaitingRegisterWindow)
-	early.server.status.NoDevice = true
+	*early.server.status.NoDevice = true
 	testingFleetExpectStage(t, early.claim.AdvanceSync(ctx), SnFleetClaimStageNeedsDevice)
 }
 

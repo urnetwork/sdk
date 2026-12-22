@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -386,15 +387,11 @@ func TestSnFleetClaimViewOnlyAuthorizesBeforeTheWindow(t *testing.T) {
 
 // In the window, and none of the network's devices can sign: a tap sends the free
 // authorization and nothing else, whatever would pay for the spot, and the screen says
-// what's missing. A server that doesn't count them reads the same.
+// what's missing.
 func TestSnFleetClaimViewPaysNothingWithoutADevice(t *testing.T) {
 	for name, payment := range testingFleetViewPayments() {
 		view := newTestingFleetView(t, payment.fixture(t))
-		counts := snFleetDeviceCounts{}
-		if err := json.Unmarshal([]byte(`{"chosen":0,"ready":0,"bound":0,"refused":0,"still_to_update":0}`), &counts); err != nil {
-			t.Fatal(err)
-		}
-		view.server.status.Counts = counts
+		view.server.status.Counts = snFleetDeviceCounts{}
 		view.claimTapped(name, payment.screen)
 		free := func(when string, bodyId string) {
 			t.Helper()
@@ -416,14 +413,138 @@ func TestSnFleetClaimViewPaysNothingWithoutADevice(t *testing.T) {
 			view.run(time.Hour)
 			free("half a day later", "top200_claim_needs_device_online")
 		}
-		view.server.status.Counts.StillToUpdate, view.server.status.NoDevice = 2, true
+		view.server.status.Counts.StillToUpdate, *view.server.status.NoDevice = 2, true
 		view.run(time.Hour)
 		free("devices to update", "top200_claim_needs_device_update")
 
 		// it was the device that held it
-		view.server.status.Counts, view.server.status.NoDevice = snFleetDeviceCounts{Checked: 1}, false
+		view.server.status.Counts, *view.server.status.NoDevice = snFleetDeviceCounts{Checked: 1}, false
 		if !view.runUntil(time.Hour, func() bool { return payment.goesOn(view) }) {
 			t.Fatalf("%s: it didn't go on with a device: %+v", name, view.vc.GetSnapshot())
+		}
+	}
+}
+
+// The claim as the server of the release before answers it: it can't tell whether a device
+// could fill the spot, and its window for registering is open. ready adds what the server
+// says since, for a network with a device that can.
+func testingFleetOldServerStatus(t *testing.T, status *snFleetClaimStatus, ready bool) *snFleetClaimStatus {
+	t.Helper()
+	text := func(value string) string {
+		encoded, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(encoded)
+	}
+	noDevice, checked := "", ""
+	if ready {
+		noDevice, checked = `"no_device":false,`, `,"checked":1`
+	}
+	answer := fmt.Sprintf(
+		`{"binding_open":true,"claim_prompt":true,"consent_coldkey":%s,"chain_id":%d,"netuid":%d,"coordinator":%s,"authorization_message":%s,"registered":false,"uid":0,"current_epoch":%d,"current_block":%d,"next_epoch_start_block":%d,"register_after_block":%d,"register_before_block":%d,%s"counts":{"chosen":0,"ready":0,"bound":0,"refused":0,"still_to_update":0%s},"top_up":{"used":false,"available":%v,"landed":false}}`,
+		text(status.ConsentColdkey), status.ChainId, status.Netuid, text(status.Coordinator), text(status.AuthorizationMessage),
+		status.CurrentEpoch, status.CurrentBlock, status.NextEpochStartBlock, status.RegisterAfterBlock, status.RegisterBeforeBlock,
+		noDevice, checked, status.TopUp.Available,
+	)
+	old := &snFleetClaimStatus{}
+	if err := json.Unmarshal([]byte(answer), old); err != nil {
+		t.Fatal(err)
+	}
+	return old
+}
+
+// Nothing is signed, sent or paid on the word of a server of the release before, whatever
+// would pay for the spot and however often it's asked. The same answer with what the
+// server says since goes on.
+func TestSnFleetClaimViewWaitsForANewServer(t *testing.T) {
+	for name, payment := range testingFleetViewPayments() {
+		view := newTestingFleetView(t, payment.fixture(t))
+		saves := view.store.saves
+		view.server.status = testingFleetOldServerStatus(t, view.server.status, false)
+		for range 4 {
+			view.vc.SetScreenVisible(true)
+			view.run(30 * time.Minute)
+			view.vc.Tap()
+			view.vc.CheckNow()
+			view.run(30 * time.Minute)
+			snapshot := view.vc.GetSnapshot()
+			switch {
+			case payment.authorizations == 0:
+				// it was tapped before, so it's tried again
+				if snapshot.Screen != SnFleetClaimScreenFailed || snapshot.BodyId != "top200_claim_error_server" {
+					t.Fatalf("%s: %+v", name, snapshot)
+				}
+			case snapshot.Screen != SnFleetClaimScreenClosed || snapshot.TitleId != "earnings_top200_claiming_soon" || snapshot.Action != SnFleetClaimActionNone || snapshot.TileTaps:
+				t.Fatalf("%s: %+v", name, snapshot)
+			}
+			view.open()
+		}
+		if view.spent() || len(view.server.authorizations) != 0 || view.coldkey.signed != 0 || view.store.saves != saves {
+			t.Fatalf("%s: spent %v, %d authorizations, %d signed, %d saves", name, view.spent(), len(view.server.authorizations), view.coldkey.signed, view.store.saves-saves)
+		}
+
+		view.server.status = testingFleetOldServerStatus(t, view.server.status, true)
+		view.claimTapped(name, payment.screen)
+		if !view.runUntil(time.Hour, func() bool { return payment.goesOn(view) }) {
+			t.Fatalf("%s: it didn't go on with the new server: %+v", name, view.vc.GetSnapshot())
+		}
+	}
+}
+
+// Old and new servers answer in turns while a release rolls out. A tap, and a wallet's
+// signature, that an old one answers go on with the next new answer, and a claim that
+// waits keeps its screen and its notification.
+func TestSnFleetClaimViewOnServersInTurns(t *testing.T) {
+	for name, phrase := range map[string]string{"a key on this device": testingFleetClaimPhrase, "a key in a wallet": ""} {
+		fixture := newTestingFleetClaim(t)
+		fixture.store.phrase = phrase
+		view := newTestingFleetView(t, fixture)
+		opens := int64(view.chain.block) + 7200 - testingFleetViewHalfStep
+		answers := func(old bool) {
+			// an old one's window is open already
+			view.server.status.NoDevice, view.server.status.RegisterAfterBlock = new(bool), opens
+			if old {
+				view.server.status.NoDevice, view.server.status.RegisterAfterBlock = nil, 1000
+			}
+		}
+		answers(false)
+		view.vc.SetScreenVisible(true)
+		view.vc.claimStep()
+		view.expect(name, SnFleetClaimScreenReady)
+		if phrase == "" {
+			view.vc.Tap()
+			view.vc.claimStep()
+			sign := view.expect(name, SnFleetClaimScreenSignInWallet)
+			answers(true)
+			view.vc.SubmitWalletSignature(testingFleetWalletSign(t, testingFleetColdkeySeed, sign.WalletMessage))
+		} else {
+			answers(true)
+			view.vc.Tap()
+		}
+		view.vc.claimStep()
+		if failed := view.expect(name+", an old answer to the tap", SnFleetClaimScreenFailed); failed.BodyId != "top200_claim_error_server" || len(view.server.authorizations) != 0 {
+			t.Fatalf("%s: %+v", name, failed)
+		}
+		answers(false)
+		if !view.runUntil(10*time.Minute, func() bool { return len(view.server.authorizations) == 1 }) {
+			t.Fatalf("%s: the tap was forgotten", name)
+		}
+		view.authorizedOnServer()
+		waiting := view.expect(name+", a new answer", SnFleetClaimScreenWaitingToRegister)
+		view.run(2 * time.Minute)
+		answers(true)
+		reads := view.server.statusReads
+		view.vc.CheckNow()
+		view.run(10 * time.Minute)
+		if view.server.statusReads == reads {
+			t.Fatalf("%s: no old server was asked", name)
+		}
+		if kept := view.expect(name+", an old answer while it waits", SnFleetClaimScreenWaitingToRegister); kept.DateMillis != waiting.DateMillis || kept.RemindAtMillis == 0 || kept.RemindAtMillis != waiting.RemindAtMillis {
+			t.Fatalf("%s: %+v, and before %+v", name, kept, waiting)
+		}
+		if view.spent() || len(view.server.authorizations) != 1 {
+			t.Fatalf("%s: spent %v, %d authorizations", name, view.spent(), len(view.server.authorizations))
 		}
 	}
 }
