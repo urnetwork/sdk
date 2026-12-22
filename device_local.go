@@ -2546,8 +2546,9 @@ func newDeviceLocalWithOverridesForPlatform(
 			if flows != nil {
 				charged += flows.HeldByteCount()
 			}
-			// what the process's pools hold free, as MemoryUsed counts it
-			return charged + connect.GetPoolRetainedStats().TotalByteCount()
+			// what the process's pools hold free and what the space's extender
+			// directory holds, as MemoryUsed counts them
+			return charged + connect.GetPoolRetainedStats().TotalByteCount() + networkSpace.extenderDirectoryByteCount()
 		}
 		// and its samples read the backstop too, so a crossing of its line
 		// empties the pools though no new work asks (memory_backstop.go)
@@ -3032,7 +3033,7 @@ func newDeviceLocalWithOverridesForPlatform(
 			deviceLocal.extenderProvideMonitor.NotifyAll()
 		}
 		// the role reads the measurements setting as it starts, and a change
-		// reaches a running role through setExtenderMeasurementsEnabled
+		// reaches a running role through applyExtenderMeasurementsEnabled
 		// (lag.dev/PLAN.md C4)
 		provider.extenderMeasurementsEnabled = deviceLocal.GetMeasurementsEnabled
 		// the role reads the router port mapping setting as it starts, and a
@@ -3409,7 +3410,7 @@ func tunnelDnsAddressesWithDefault(
 //gomobile:noexport
 func (self *DeviceLocal) SetUpgradeMuxSettings(settings *connect.UpgradeMuxSettings) {
 	if self.setUpgradeMuxSettingsWithSelection(settings, "", "") {
-		self.dnsResolverStatusChanged(self.GetDnsResolverStatus())
+		self.dnsResolverStatusChanged()
 	}
 }
 
@@ -3582,6 +3583,12 @@ type DeviceLocalMemoryUsage struct {
 	SendItemPoolRetainedByteCount    int64
 	DecodedPackPoolRetainedByteCount int64
 	QuicFreeListRetainedByteCount    int64
+	// What the extender directory of the device's network space holds: its
+	// records, addresses and indexes (connect
+	// ExtenderDirectory.HeldByteCount). The directory is the space's, so every
+	// open device on one space counts the same bytes, and a closed device
+	// counts none of them. Part of TotalByteCount.
+	ExtenderDirectoryByteCount int64
 
 	ClientSendByteCount    int64
 	ClientReceiveByteCount int64
@@ -3682,6 +3689,16 @@ func (self *DeviceLocalMemoryUsage) poolRetainedByteCount() int64 {
 		self.DecodedPackPoolRetainedByteCount + self.QuicFreeListRetainedByteCount
 }
 
+// What the device reports of its space's extender directory: all it holds while
+// the device is open, and nothing from its close on, since the directory is the
+// space's and goes on without it.
+func (self *DeviceLocal) extenderDirectoryByteCount() int64 {
+	if self.networkSpace == nil || self.GetDone() {
+		return 0
+	}
+	return self.networkSpace.extenderDirectoryByteCount()
+}
+
 // MemoryUsed samples the tracked memory accounting of this device's areas
 func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 	self.stateLock.Lock()
@@ -3700,6 +3717,7 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 	usage.SendItemPoolRetainedByteCount = int64(pools.SendItemPoolByteCount)
 	usage.DecodedPackPoolRetainedByteCount = int64(pools.DecodedPackPoolByteCount)
 	usage.QuicFreeListRetainedByteCount = int64(pools.QuicFreeListByteCount)
+	usage.ExtenderDirectoryByteCount = self.extenderDirectoryByteCount()
 	if self.peerKeyPinStore != nil {
 		pins := self.peerKeyPinStore.Stats()
 		usage.PeerKeyPinCount = pins.PeerCount
@@ -3753,7 +3771,7 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 	}
 	usage.TotalByteCount = usage.DnsByteCount + usage.BlockerByteCount +
 		usage.RpcQueueUsedByteCount + usage.TrafficWindowByteCount + usage.MemorySamplerByteCount +
-		usage.poolRetainedByteCount() +
+		usage.poolRetainedByteCount() + usage.ExtenderDirectoryByteCount +
 		usage.ClientSendByteCount + usage.ClientReceiveByteCount +
 		usage.ProviderSendByteCount + usage.ProviderReceiveByteCount +
 		usage.PlatformTransportUsedByteCount
@@ -3768,7 +3786,7 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 		}
 		usage.TotalByteCount = usage.DnsByteCount + usage.BlockerByteCount +
 			usage.RpcQueueUsedByteCount + usage.TrafficWindowByteCount + usage.MemorySamplerByteCount +
-			usage.poolRetainedByteCount() +
+			usage.poolRetainedByteCount() + usage.ExtenderDirectoryByteCount +
 			usage.TransferRootUsedByteCount + usage.TransferRootCountedByteCount +
 			usage.DialLedgerUsedByteCount + usage.DialLedgerCountedByteCount +
 			flowLedgerUsedByteCount + usage.FlowLedgerCountedByteCount +
@@ -7145,7 +7163,7 @@ func (self *DeviceLocal) applyDestination(
 		self.connectChanged(connectEnabled)
 		self.windowStatusChanged(self.GetWindowStatus())
 		// the rebuild replaced the mux, and the dns resolver status with it
-		self.dnsResolverStatusChanged(self.GetDnsResolverStatus())
+		self.dnsResolverStatusChanged()
 		// the rebuild reset the window; the watch emits the reset levels if
 		// they changed
 		self.notifyTransportDelay()
@@ -10494,7 +10512,7 @@ func (self *DeviceLocal) applyDnsResolverSettingsWithLock(dnsResolverSettings *D
 	return func() {
 		self.dnsResolverSettingsChanged(self.GetDnsResolverSettings())
 		if statusChanged {
-			self.dnsResolverStatusChanged(self.GetDnsResolverStatus())
+			self.dnsResolverStatusChanged()
 		}
 	}, nil
 }

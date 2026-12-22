@@ -83,7 +83,7 @@ func TestDeviceLocalTransferMemorySnapshotConcurrentPackDrain(t *testing.T) {
 			usage.TransferRootUsedByteCount != usage.TransferRootReservedByteCount-usage.TransferRootReleasedByteCount ||
 			usage.PackQueueUsedByteCount > usage.PackQueueCapacityByteCount ||
 			usage.ClientReceiveByteCount != usage.PackQueueUsedByteCount ||
-			usage.TotalByteCount != usage.TransferRootUsedByteCount+usage.poolRetainedByteCount() {
+			usage.TotalByteCount != usage.TransferRootUsedByteCount+usage.poolRetainedByteCount()+usage.ExtenderDirectoryByteCount {
 			t.Fatalf("Pack, its client group and its root were not one coherent sample: %+v", usage)
 		}
 	}

@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	mathrand "math/rand/v2"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -21,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -633,26 +635,52 @@ func testLoopbackAddress(address string) string {
 	return net.JoinHostPort("127.0.0.1", port)
 }
 
-// One free tcp port on loopback. The kernel cycles ephemeral assignments, so
-// successive calls return distinct ports.
-func testFreeTcpPort(t *testing.T) int {
+// The ports the tests bind themselves: below the range the kernel picks from
+// for a bind to port 0 (10240 up on the nightly's host), so another process's
+// such bind cannot take a port between the check that it is free and the
+// test's bind.
+const (
+	testPortMin = 2048
+	testPortEnd = 10240
+)
+
+// The last port handed out, from a random start so processes side by side
+// rarely look at the same one.
+var testPortCursor = func() *atomic.Uint64 {
+	cursor := &atomic.Uint64{}
+	cursor.Store(uint64(mathrand.IntN(testPortEnd - testPortMin)))
+	return cursor
+}()
+
+// The next port that `bind` can take on loopback. Successive calls return
+// distinct ports.
+func testFreePort(t *testing.T, bind func(address string) (io.Closer, error)) int {
 	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	for range testPortEnd - testPortMin {
+		port := testPortMin + int(testPortCursor.Add(1)%(testPortEnd-testPortMin))
+		if bound, err := bind(fmt.Sprintf("127.0.0.1:%d", port)); err == nil {
+			bound.Close()
+			return port
+		}
 	}
-	defer listener.Close()
-	return listener.Addr().(*net.TCPAddr).Port
+	t.Fatal("no free port on loopback")
+	return 0
 }
 
+// One free tcp port on loopback.
+func testFreeTcpPort(t *testing.T) int {
+	t.Helper()
+	return testFreePort(t, func(address string) (io.Closer, error) {
+		return net.Listen("tcp", address)
+	})
+}
+
+// One free udp port on loopback.
 func testFreeUdpPort(t *testing.T) int {
 	t.Helper()
-	packetConn, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer packetConn.Close()
-	return packetConn.LocalAddr().(*net.UDPAddr).Port
+	return testFreePort(t, func(address string) (io.Closer, error) {
+		return net.ListenPacket("udp", address)
+	})
 }
 
 type testProvideExtenderStatusListener struct {

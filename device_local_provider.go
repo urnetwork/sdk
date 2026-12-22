@@ -2156,11 +2156,12 @@ func (self *deviceLocalProvider) signalingManager() *connect.WebRtcManager {
 	return nil
 }
 
-// Applies the measurements setting to the running role at once
-// (lag.dev/PLAN.md C4). Taken with the role's start and stop, so a role being
-// built is given the change once it stands; a role built later reads the
-// setting as it starts.
-func (self *deviceLocalProvider) setExtenderMeasurementsEnabled(measurementsEnabled bool) {
+// Applies the device's measurements setting, as it stands now, to the running
+// role at once (lag.dev/PLAN.md C4). Taken with the role's start and stop, so a
+// role being built is given the change once it stands; a role built later reads
+// the setting as it starts. The setting is read here rather than passed: of two
+// changes made at once, the one stored first may be applied last.
+func (self *deviceLocalProvider) applyExtenderMeasurementsEnabled() {
 	self.extenderLock.Lock()
 	defer self.extenderLock.Unlock()
 	extender := func() *deviceLocalExtender {
@@ -2168,8 +2169,8 @@ func (self *deviceLocalProvider) setExtenderMeasurementsEnabled(measurementsEnab
 		defer self.stateLock.Unlock()
 		return self.extender
 	}()
-	if extender != nil {
-		extender.setMeasurementsEnabled(measurementsEnabled)
+	if extender != nil && self.extenderMeasurementsEnabled != nil {
+		extender.setMeasurementsEnabled(self.extenderMeasurementsEnabled())
 	}
 }
 

@@ -5745,6 +5745,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   SendItemPoolRetainedByteCount: number
  *   DecodedPackPoolRetainedByteCount: number
  *   QuicFreeListRetainedByteCount: number
+ *   ExtenderDirectoryByteCount: number
  *   ClientSendByteCount: number
  *   ClientReceiveByteCount: number
  *   ClientReceiveHeadRecoveryBudgetByteCount: number
@@ -8100,6 +8101,12 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   NoReceiveSynRemovals2Signaled: number
  *   NoReceiveSynRemovals3Silent: number
  *   NoReceiveSynRemovals3Signaled: number
+ *   UnhealthyRemovals1Silent: number
+ *   UnhealthyRemovals1Signaled: number
+ *   UnhealthyRemovals2Silent: number
+ *   UnhealthyRemovals2Signaled: number
+ *   UnhealthyRemovals3Silent: number
+ *   UnhealthyRemovals3Signaled: number
  */
 
 /* ReliabilitySettings (json):
