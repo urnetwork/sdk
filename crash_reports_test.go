@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -562,7 +563,8 @@ func TestCrashReportLimitsHold(t *testing.T) {
 }
 
 // A report is at most ReportMaxByteCount bytes: one larger keeps the threads
-// the crash is attributed to, and says it was truncated.
+// that fit, the one the crash is attributed to first, and says it was
+// truncated.
 func TestCrashReportSizeIsBounded(t *testing.T) {
 	clock := &crashReportTestClock{now: crashReportTestNow}
 	settings := crashReportTestSettings()
@@ -614,8 +616,24 @@ func TestCrashReportSizeIsBounded(t *testing.T) {
 	if err := json.Unmarshal(content, &report); err != nil {
 		t.Fatal(err)
 	}
-	if !report.Truncated || len(report.CallStacks) != 1 || !report.CallStacks[0].ThreadAttributed {
+	if !report.Truncated || len(report.CallStacks) == 0 || !report.CallStacks[0].ThreadAttributed {
 		t.Fatalf("the oversized report kept %d stacks, truncated %t", len(report.CallStacks), report.Truncated)
+	}
+	// whole threads, and as many as fit
+	for i, stack := range report.CallStacks {
+		if n := crashReportTestDepth(stack.Frames); n != 40 {
+			t.Fatalf("stack %d kept %d frames of 40", i, n)
+		}
+	}
+	if room := settings.ReportMaxByteCount - len(content); len(content)/len(report.CallStacks) < room {
+		t.Fatalf("%d stacks in %d bytes leave room for another in %d", len(report.CallStacks), len(content), settings.ReportMaxByteCount)
+	}
+
+	// one whose attributed thread does not fit is not kept
+	small := crashReportTestSettings()
+	small.ReportMaxByteCount = 2 * 1024
+	if n := newCrashReportTestStore(t, small, clock).AddMetricKitDiagnosticPayload(string(payload), 0, crashReportTestEndMillis); n != 0 {
+		t.Fatalf("a report without its attributed thread was kept: %d", n)
 	}
 
 	// the frame bounds hold too
@@ -641,6 +659,94 @@ func TestCrashReportSizeIsBounded(t *testing.T) {
 	}
 	if !report.Truncated || 100 < frameCount || 3 < len(report.CallStacks) || !report.CallStacks[0].ThreadAttributed {
 		t.Fatalf("frames %d, stacks %d, truncated %t", frameCount, len(report.CallStacks), report.Truncated)
+	}
+}
+
+// The number of frames down the first path of a call stack.
+func crashReportTestDepth(frames []*crashReportFrame) int {
+	depth := 0
+	for 0 < len(frames) {
+		depth += 1
+		frames = frames[0].SubFrames
+	}
+	return depth
+}
+
+// A hang is the main thread's, and the system may attribute it to the threads
+// that ran meanwhile. A report over the size keeps the main thread: without it
+// the report of a hang cannot say what hung. The first hang a user sent
+// (iOS 27.3 beta) was attributed to four worker threads, and the report held
+// only those.
+func TestCrashReportOverTheSizeKeepsTheMainThreadOfAHang(t *testing.T) {
+	// one path of frames, the outermost first
+	thread := func(attributed bool, outermost string, mark int) map[string]any {
+		frames := []any{}
+		for i := 39; 0 <= i; i -= 1 {
+			name := "URnetwork"
+			if i == 0 {
+				name = outermost
+			}
+			frame := map[string]any{
+				"binaryUUID":                  "3983C40F-EE4F-3AC1-B771-E83A79D9521E",
+				"offsetIntoBinaryTextSegment": 1000*mark + i,
+				"sampleCount":                 1,
+				"binaryName":                  name,
+			}
+			if 0 < len(frames) {
+				frame["subFrames"] = frames
+			}
+			frames = []any{frame}
+		}
+		return map[string]any{"threadAttributed": attributed, "callStackRootFrames": frames}
+	}
+	const mainThread = 50
+	callStacks := []any{}
+	for i := 0; i < 100; i += 1 {
+		if i == mainThread {
+			callStacks = append(callStacks, thread(false, "dyld", i))
+		} else {
+			callStacks = append(callStacks, thread(i == 70 || i == 80, "libsystem_pthread.dylib", i))
+		}
+	}
+	payload, err := json.Marshal(map[string]any{
+		"hangDiagnostics": []any{map[string]any{
+			"diagnosticMetaData": map[string]any{"appVersion": "2026.12.8", "hangDuration": "1 sec"},
+			"callStackTree":      map[string]any{"callStackPerThread": false, "callStacks": callStacks},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	settings := crashReportTestSettings()
+	settings.ReportMaxByteCount = 32 * 1024
+	clock := &crashReportTestClock{now: crashReportTestNow}
+	store := newCrashReportTestStore(t, settings, clock)
+	if n := store.AddMetricKitDiagnosticPayload(string(payload), 0, crashReportTestEndMillis); n != 1 {
+		t.Fatalf("kept %d reports, want 1", n)
+	}
+	pending, _ := store.entries()
+	content, err := store.read(pending[0].ReportId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.ReportMaxByteCount < len(content) {
+		t.Fatalf("the report is %d bytes, over %d", len(content), settings.ReportMaxByteCount)
+	}
+	var report crashReport
+	if err := json.Unmarshal(content, &report); err != nil {
+		t.Fatal(err)
+	}
+	marks := []uint64{}
+	for _, stack := range report.CallStacks {
+		marks = append(marks, stack.Frames[0].Offset/1000)
+	}
+	// the attributed threads, the main thread, then the others from the first
+	if len(marks) < 4 || !slices.Equal(marks[:4], []uint64{70, 80, mainThread, 0}) {
+		t.Fatalf("the report kept threads %v, want the attributed 70 and 80, the main thread %d, then the others", marks, mainThread)
+	}
+	if !report.Truncated {
+		t.Fatal("the report does not say that threads were left out")
 	}
 }
 
