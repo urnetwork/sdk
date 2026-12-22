@@ -134,6 +134,10 @@ type extenderSeedSettings struct {
 	ControlProbe func(ctx context.Context) error
 	// When set, replaces the mirror pass. Nil is connect's.
 	MirrorPass func(ctx context.Context, request *extenderSeedMirrorRequest) *extenderSeedMirrorResult
+	// testingJoinedPass, when set, runs each time a caller joins the pass in
+	// flight, with stateLock held, before the caller waits for it; production
+	// never sets it.
+	testingJoinedPass func()
 }
 
 func defaultExtenderSeedSettings() *extenderSeedSettings {
@@ -543,6 +547,9 @@ func (self *spaceExtenderSeed) joinPass() *extenderSeedPass {
 		return nil
 	}
 	if self.pass != nil {
+		if joined := self.settings.testingJoinedPass; joined != nil {
+			joined()
+		}
 		return self.pass
 	}
 	passCtx, passCancel := context.WithTimeout(self.ctx, self.settings.PassTimeout)
