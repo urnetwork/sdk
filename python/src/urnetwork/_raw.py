@@ -4791,6 +4791,8 @@ def bind(lib):
     lib.urnet_sidecar_team_set_api.restype = None
     lib.urnet_sidecar_team_set_scim_token.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_team_set_scim_token.restype = c_void_p
+    lib.urnet_sidecar_team_set_sso_required.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_team_set_sso_required.restype = c_void_p
     lib.urnet_sidecar_team_state.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_team_state.restype = c_void_p
     lib.urnet_sidecar_team_switch_network.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
