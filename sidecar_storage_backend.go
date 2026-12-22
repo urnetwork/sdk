@@ -156,6 +156,8 @@ type sidecarStorageLocalBackend struct {
 	local *sidecar.Sidecar
 	// Admits an act that writes the state directory or reads the store, which the Sidecar's Close joins.
 	beginWork func() (func(), bool)
+	// The migrations' acts, each a job that ends with the Sidecar.
+	jobs *sidecar.StorageMigrationJobs
 }
 
 // The core's refusal of err as the sdk's, the error unchanged where it is no refusal.
@@ -163,7 +165,7 @@ func sidecarStorageLocalErr(err error) error {
 	if err == nil {
 		return nil
 	}
-	if errors.Is(err, sidecar.ErrStorageChoice) {
+	if errors.Is(err, sidecar.ErrStorageChoice) || errors.Is(err, sidecar.ErrStorageMigrateParams) {
 		return &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: err.Error()}
 	}
 	if refusal := sidecar.StorageActRefusal(err); refusal != nil {
@@ -273,14 +275,15 @@ func sidecarStorageLocalFolderOf(dir string, folders SidecarStorageFolders) (sid
 	return sidecarStorageLocalFolder(dir)
 }
 
-// See sidecarStorageBackend. Only the holder writes its export: refused before the folder is touched elsewhere.
+// See sidecarStorageBackend. The store this device holds, or the network's that another device holds, which its holder
+// hands to an Owner's consented device alone; refused before the folder is touched for any other.
 func (self *sidecarStorageLocalBackend) export(ctx context.Context, dir string, folders SidecarStorageFolders, progress func(*sidecarStorageExport)) (*sidecarStorageExport, error) {
 	state := self.local.StorageStatus()
 	switch {
 	case state.Mode == sidecarStorageModeHosted:
 		return nil, &sidecarStorageRefusal{code: sidecarStorageRefused, message: "a hosted network's store is URnetwork's: exporting it is not built"}
-	case !state.HolderThis:
-		return nil, &sidecarStorageRefusal{code: sidecarStorageNotDriver, message: "only the device that holds the store exports it"}
+	case !state.HolderThis && state.Mode == sidecarStorageModeIsland:
+		return nil, &sidecarStorageRefusal{code: sidecarStorageNotDriver, message: "only the device that holds an island's store exports it"}
 	}
 	folder, err := sidecarStorageLocalFolderOf(dir, folders)
 	if err != nil {
