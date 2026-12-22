@@ -1701,7 +1701,10 @@ func TestDeviceRemoteSecurityPolicyStats(t *testing.T) {
 	defer deviceRemote.Close()
 
 	deviceRemote.Sync()
-	deviceRemote.waitForSync(5 * time.Second)
+	// with no session the stats answer empty and read nothing
+	if !deviceRemote.waitForSync(60 * time.Second) {
+		t.Fatal("the remote did not sync")
+	}
 
 	deviceRemote.egressSecurityPolicy().Stats(false)
 	deviceRemote.ingressSecurityPolicy().Stats(false)
