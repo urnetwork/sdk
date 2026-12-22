@@ -5024,6 +5024,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   no_residential_supply?: boolean
  *   wg_preshared_key_unavailable?: boolean
  *   openvpn_unavailable?: boolean
+ *   retry_after_seconds?: number
  *   reason?: string
  *   code?: string
  *   message: string

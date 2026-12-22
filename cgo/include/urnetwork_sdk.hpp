@@ -2871,6 +2871,7 @@ struct AuthNetworkClientError {
 	std::optional<bool> no_residential_supply;
 	std::optional<bool> wg_preshared_key_unavailable;
 	std::optional<bool> openvpn_unavailable;
+	std::optional<int64_t> retry_after_seconds;
 	std::optional<std::string> reason;
 	std::optional<std::string> code;
 	std::string message{};
@@ -11615,6 +11616,9 @@ inline void to_json(nlohmann::json& j, const AuthNetworkClientError& v) {
 	if (v.openvpn_unavailable) {
 		j["openvpn_unavailable"] = *v.openvpn_unavailable;
 	}
+	if (v.retry_after_seconds) {
+		j["retry_after_seconds"] = *v.retry_after_seconds;
+	}
 	if (v.reason) {
 		j["reason"] = *v.reason;
 	}
@@ -11657,6 +11661,11 @@ inline void from_json(const nlohmann::json& j, AuthNetworkClientError& v) {
 		bool tmp{};
 		it->get_to(tmp);
 		v.openvpn_unavailable = std::move(tmp);
+	}
+	if (auto it = j.find("retry_after_seconds"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.retry_after_seconds = std::move(tmp);
 	}
 	if (auto it = j.find("reason"); it != j.end() && !it->is_null()) {
 		std::string tmp{};

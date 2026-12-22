@@ -1215,6 +1215,10 @@ type AuthNetworkClientError struct {
 	// host serves OpenVPN right now; nothing was created and neither the cap
 	// nor the creation rate was spent: try again in a few minutes
 	OpenVpnUnavailable bool `json:"openvpn_unavailable,omitempty"`
+	// the hosted proxy creation rate refused: the seconds until the network may
+	// create again, 1 to 60. 0 for the active proxy cap, which time does not
+	// free, and for any other refusal
+	RetryAfterSeconds int `json:"retry_after_seconds,omitempty"`
 	// why a plan refused the request, where the flags above do not say:
 	// AuthNetworkClientReasonProxyProRequired for a hosted proxy that needs Pro
 	// (HostedProxiesStatusForRefusal says what to show). Decide on it before the
