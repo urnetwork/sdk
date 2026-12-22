@@ -263,7 +263,8 @@ func TestApiSessionHoldsNoNetworkCredential(t *testing.T) {
 	}
 }
 
-// §18.4's budgets by host class, an app's own budget in their place where it sets one, and an unknown class refused.
+// §18.4's budgets by host class, an app's own budget in their place where it sets one, a desktop's whole authorization
+// log (§7.9's retain row), and an unknown class refused.
 func TestHostClassBudgets(t *testing.T) {
 	for _, c := range []struct {
 		class  string
@@ -277,6 +278,9 @@ func TestHostClassBudgets(t *testing.T) {
 		hostClass, err := applySidecarHostClass(&SidecarSettings{HostClass: c.class}, coreSettings)
 		if err != nil || hostClass.name != c.class || coreSettings.MemoryBudgetByteCount != c.budget {
 			t.Errorf("%s: %v, budget %d", c.class, err, coreSettings.MemoryBudgetByteCount)
+		}
+		if coreSettings.RetainFullAuthLog != (c.class == SidecarHostClassDesktop) {
+			t.Errorf("%s keeps the whole authorization log: %t", c.class, coreSettings.RetainFullAuthLog)
 		}
 		coreSettings = sidecar.DefaultSidecarSettings()
 		if _, err := applySidecarHostClass(&SidecarSettings{HostClass: c.class, MemoryBudgetByteCount: 7 * 1024 * 1024}, coreSettings); err != nil || coreSettings.MemoryBudgetByteCount != 7*1024*1024 {
