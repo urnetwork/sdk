@@ -161,9 +161,10 @@ func TestMemoryBoundScratchTransferSendPackReliable(t *testing.T) {
 }
 
 // The device's send of one udp packet, which the multi client channel sends
-// without transfer acknowledgement.
+// without transfer acknowledgement: 0 B/op. It allocated 736 B/op while each
+// send made a new SendPack (704 B) and left the sequence loop an accounting
+// record of its own (connect Client.takeSendPack, noAckFastPathAccounting).
 func TestMemoryBoundScratchTransferSendPackNoAck(t *testing.T) {
-	t.Skip("UNBOUNDED on main: send pack noack: 736 B/op (its SendPack, 704 B), 21 in flight per stalled sequence retain 25-187 KB (SendInFlightNoAckRouteBlocked), charged 0")
 	runScratchTransferPerOperation(t, "send pack noack", func(t *testing.T, pair *scratchTransferPair, meter *scratchTransferMeter) {
 		scratchTransferSendWindows(t, pair, meter, false, scratchTransferWindowOperationCount, false)
 	})
@@ -179,9 +180,10 @@ func TestMemoryBoundScratchTransferSendPackBurst(t *testing.T) {
 
 // The device's processing of its provider's acknowledgements: per Pack
 // acknowledged. Each window's 16 sends reach the provider outside the window,
-// and its acknowledgements reach the device inside it.
+// and its acknowledgements reach the device inside it: 0 B/op. It allocated
+// 29-88 B/op while each acknowledgement published the lane version map again
+// (connect setLogicalLaneVersionWithLock).
 func TestMemoryBoundScratchTransferAckReceive(t *testing.T) {
-	t.Skip("UNBOUNDED on main: ack receive: 55-88 B/op (publishLogicalLaneVersionsWithLock copies the lane version map, 48 B), 1 in flight (the receive pump), charged 0")
 	runScratchTransferPerOperation(t, "ack receive", func(t *testing.T, pair *scratchTransferPair, meter *scratchTransferMeter) {
 		sentCount := pair.deviceAckCount.Load() + pair.deviceAckErrorCount.Load()
 		ackMessageCount := 0
@@ -509,11 +511,12 @@ func TestMemoryBoundScratchTransferSendInFlightUnacked(t *testing.T) {
 // The device sends n udp packets while its carrier's write queue is full (a
 // stalled carrier, the route's channel full): each send waits for no room, and
 // what the device takes in waits in its sequence before the write. NoAck
-// traffic holds no resend item, so nothing of it is charged for retention.
-// What it retains must still fit its ledger charges, and it starts no
-// goroutine for it.
+// traffic holds no resend item, so nothing of it is reserved; each Pack is
+// counted from its admission until its write returns (connect
+// SendPack.countQueued). What it retains must fit that count, and it starts no
+// goroutine for it. 21 Packs count 58.8 KB and retain 24-104 KB, the writer's
+// stack included; they counted nothing before.
 func TestMemoryBoundScratchTransferSendInFlightNoAckRouteBlocked(t *testing.T) {
-	t.Skip("UNBOUNDED on main: send noack route blocked: 2.8 KB/op held (its 2-KiB root and 704-B SendPack) and up to 96 KiB of the writer's stack, 21 in flight at n=64..1024 retain 25-187 KB, charged 0")
 	runScratchTransferInFlight(t, "send noack route blocked", 0, func(t *testing.T, pair *scratchTransferPair, n int, baseline func()) (int, int64) {
 		// the carrier's queue is full
 		for len(pair.deviceOut) < cap(pair.deviceOut) {
@@ -562,9 +565,13 @@ func TestMemoryBoundScratchTransferReceiveInFlightAtTun(t *testing.T) {
 
 // n provider Packs reach the device without the first, so the rest wait
 // behind its gap. What the device holds must fit its ledger charges, and it
-// starts no goroutine for them.
+// starts no goroutine for them. Each held Pack is charged its roots and its
+// owner; its place in the receive queue and its selective acknowledgement are
+// counted (connect transferQueue.countIndexWithLock,
+// sequenceAckWindow.countAcksWithLock). Uncounted, they put 255 held Packs 80
+// KB past their charge whenever the message pool had no root to reuse, about
+// one run in 200; reuse hid them in the rest.
 func TestMemoryBoundScratchTransferReceiveInFlightBehindGap(t *testing.T) {
-	t.Skip("UNBOUNDED on main: receive held behind gap: 63 held at n=64 retain 89-481 KB, 699 at n=1024 retain 0.25-1.56 MB, charged 130-345 KB and 0.45-3.08 MB; 1/10 runs over (n=64: 481 KB retained, 345 KB charged, 98 KiB of it stack)")
 	runScratchTransferInFlight(t, "receive held behind gap", 0, func(t *testing.T, pair *scratchTransferPair, n int, baseline func()) (int, int64) {
 		wires := pair.peerPacksUpTo(n)
 		// the first is lost on the path
