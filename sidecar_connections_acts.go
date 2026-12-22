@@ -10,15 +10,19 @@
 //	                         and the listener told once how it ended. Features none named are every feature the
 //	                         network's policy lists for the service. app_link: an Android app's Auth Tab holds the
 //	                         verified App Link of oauth.ur.io, so the redirect is the definition's App Link; absent or
-//	                         false, its private-use scheme (§25.5's Android row, Q-CONN-6)
+//	                         false, its private-use scheme (§25.5's Android row, Q-CONN-6). A service whose Android
+//	                         client has no page, Google's, signs in through the host's Authorize instead
 //	AddFeature(label, feature, listener)
 //	                         one more feature of the connection labeled label, by the same sign-in
 //	UseHere(label, listener) the connection another platform made, made usable on this device by its own sign-in (§25.7)
 //	ToReplace()              the connections a revoked device could read (§25.7's A lost device), a JSON array: each one's
 //	                         label, service and account, the device lost, whether its tokens were written anew since, and
 //	                         the pages where the person removes the app first at a provider that ends no single token
-//	Replace(label, listener) the connection's tokens ended at the provider, then the same account signed in again through
-//	                         the app's browser seam; not_revoked where a token could not be ended, no page opened then
+//	Replace(label, listener) the connection signed in again as the same account once everything a lost device held of it is
+//	                         ended (§25.7's A lost device), from any of the person's devices whichever made it (QD-1659):
+//	                         every token ended at the provider before the page opens (not_revoked where one could not be,
+//	                         no page opened then), or, at a provider that ends no single token, the pages where the person
+//	                         removes the app first, in the page's request
 //	DismissReplace(label)    the person's answer that the connection need not be replaced: it leaves ToReplace here
 //	Disconnect(label)        the connection's tokens ended, the calendar links that name it removed with its repo
 //	                         (§25.6): what ur disconnect does once the person confirmed it, here confirmed in the app's
@@ -29,11 +33,13 @@
 //	                         ErrConnectionRequestNotFound where no card waits under the id
 //
 // The browser seam is the one the app sets with Sidecar.SetConnectHost (sidecar_compute_host.go): its Open runs a
-// sign-in's page, on requestJson {"url", "redirect_uri", "expires_at_ms"}, answering the callback its session captured,
+// sign-in's page, on requestJson {"url", "redirect_uri", "expires_at_ms", "pages"}, answering the callback its session captured,
 // once ("" on a desktop, whose loopback takes the redirect; an error where the person left); its Authorize is Android's
 // AuthorizationClient, on {"service", "client_id", "account", "scopes", "interactive"}, answering {"access_token",
 // "expires_in_seconds", "scopes"} or {"error": "consent_required" | "account_missing" | "declined"}, which this file's
-// hand-off (sidecarConnectHostAdapter) installs as the core's ConnectAuthorizer.
+// hand-off (sidecarConnectHostAdapter) installs as the core's ConnectAuthorizer; with "revoke": true beside the account and
+// scopes it runs AuthorizationClient's revokeAccess() instead (Disconnect and Replace), answering {} once the account's grant
+// is ended.
 //
 // Each act is the person's in the app's UI (D-CORE-13), filed with the core as their confirmed act. The listener hears
 // the end once, as JSON: {"connection": {...}, "features_off": [...]} where the sign-in connected, else {"refusal":
@@ -75,6 +81,8 @@ type sidecarConnectOpen struct {
 	Url         string `json:"url"`
 	RedirectUri string `json:"redirect_uri"`
 	ExpiresAtMs int64  `json:"expires_at_ms"`
+	// Replace, at a provider that ends no single token: where the person removes the app before they sign in here.
+	Pages []*sidecar.ServiceRevocationPage `json:"pages,omitempty"`
 }
 
 // Connect's json.
@@ -167,6 +175,43 @@ func (self *sidecarConnectAuthorizer) Authorize(ctx context.Context, request *si
 		ExpiresIn:   time.Duration(authorized.ExpiresInSeconds) * time.Second,
 		Scopes:      authorized.Scopes,
 	}, nil
+}
+
+// See sidecar.ConnectAccessRevoker: revokeAccess() behind the host's Authorize, asked with "revoke" (see the file header).
+// A phone that holds no such account answers account_missing, which the core reads as nothing to end here.
+func (self *sidecarConnectAuthorizer) RevokeAccess(ctx context.Context, request *sidecar.ConnectRevokeAccessRequest) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	encoded, err := json.Marshal(map[string]any{
+		"service":   request.Service,
+		"client_id": request.ClientId,
+		"account":   request.Account,
+		"scopes":    request.Scopes,
+		"revoke":    true,
+	})
+	if err != nil {
+		return err
+	}
+	answer, err := self.host.Authorize(string(encoded))
+	if err != nil {
+		return fmt.Errorf("%w: %w", sidecar.ErrConnectDeclined, err)
+	}
+	revoked := &struct {
+		Error string `json:"error"`
+	}{}
+	decoder := json.NewDecoder(bytes.NewReader([]byte(answer)))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(revoked); err != nil {
+		return fmt.Errorf("%w: the host's answer does not read", sidecar.ErrConnectDeclined)
+	}
+	switch revoked.Error {
+	case "":
+		return nil
+	case "account_missing":
+		return sidecar.ErrConnectAccountMissing
+	}
+	return sidecar.ErrConnectDeclined
 }
 
 // The Sidecar's context, which its Close ends; a Sidecar made with none, as a test makes one, never ends.
@@ -274,31 +319,11 @@ func (self *SidecarConnections) UseHere(label string, listener SidecarConnectLis
 			return err
 		}
 		return self.begin(local, host, &sidecar.ConnectArgs{Origin: sidecar.SidecarActConfirmed, Purpose: sidecar.ConnectPurposeUseHere,
-			RepoId: view.RepoId}, listener)
+			RepoId: view.RepoId, Label: label}, listener)
 	})
 }
 
-// The connections a revoked device could read, as the app offers to replace them (see the file header).
-func (self *SidecarConnections) ToReplace() (string, error) {
-	return traceWithReturnError(func() (string, error) {
-		local, err := self.local()
-		if err != nil {
-			return "", err
-		}
-		replace, err := local.ConnectionReplace()
-		if err != nil {
-			return "", err
-		}
-		offers, err := sidecar.SettledConnectionRead(self.ctx(), local, replace.Offers)
-		if err != nil {
-			return "", err
-		}
-		data, err := json.Marshal(offers)
-		return string(data), err
-	})
-}
-
-// The connection labeled label replaced after a device that could read it was lost, the person's act in the app.
+// The connection labeled label replaced, the person's act in the app (see the file header).
 func (self *SidecarConnections) Replace(label string, listener SidecarConnectListener) error {
 	return traceWithError(func() error {
 		local, host, err := self.signIn()
@@ -319,18 +344,34 @@ func (self *SidecarConnections) Replace(label string, listener SidecarConnectLis
 		if err != nil {
 			return err
 		}
-		if replacing.Flow == nil {
-			// an Android phone's Google connection: AuthorizationClient answered for the same account, with no page
-			go func() {
-				connected, err := sidecarConnectionView(ctx, local, label)
-				if listener != nil {
-					listener.ConnectEnded(sidecarConnectReply(&sidecar.DaemonConnectionConnected{Connection: connected, FeaturesOff: []string{}}, err))
-				}
-			}()
-			return nil
-		}
-		sidecarConnectStart(ctx, local, host, replacing.Flow, listener)
+		self.run(local, listener, func(view func(label string) (*sidecar.ConnectionView, error)) (*sidecar.DaemonConnectionConnected, error) {
+			if replacing.Flow == nil {
+				// an Android phone's Google connection, usable again already
+				return sidecarConnectShown(label, nil, view), nil
+			}
+			return sidecarConnectRun(ctx, replacing.Flow, replacing.Pages, host, view)
+		})
 		return nil
+	})
+}
+
+// The connections a revoked device could read, as the app offers to replace them (see the file header).
+func (self *SidecarConnections) ToReplace() (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		local, err := self.local()
+		if err != nil {
+			return "", err
+		}
+		replace, err := local.ConnectionReplace()
+		if err != nil {
+			return "", err
+		}
+		offers, err := sidecar.SettledConnectionRead(self.ctx(), local, replace.Offers)
+		if err != nil {
+			return "", err
+		}
+		data, err := json.Marshal(offers)
+		return string(data), err
 	})
 }
 
@@ -370,23 +411,72 @@ func (self *SidecarConnections) begin(local *sidecar.Sidecar, host SidecarConnec
 	}
 	ctx := self.ctx()
 	flow, err := connector.Begin(ctx, args)
+	if errors.Is(err, sidecar.ErrConnectAuthorizationClient) {
+		return self.authorize(local, connector, args, listener)
+	}
 	if err != nil {
 		return err
 	}
-	sidecarConnectStart(ctx, local, host, flow, listener)
+	self.run(local, listener, func(view func(label string) (*sidecar.ConnectionView, error)) (*sidecar.DaemonConnectionConnected, error) {
+		return sidecarConnectRun(ctx, flow, nil, host, view)
+	})
 	return nil
 }
 
-// Runs flow through the host on its own goroutine, the listener told once how it ended.
-func sidecarConnectStart(ctx context.Context, local *sidecar.Sidecar, host SidecarConnectHost, flow *sidecar.ConnectFlow, listener SidecarConnectListener) {
+// Runs a sign-in to its end on its own goroutine, handing it the consenting member's view of a connection by its label,
+// and tells the listener once how it ended.
+func (self *SidecarConnections) run(local *sidecar.Sidecar, listener SidecarConnectListener,
+	signIn func(view func(label string) (*sidecar.ConnectionView, error)) (*sidecar.DaemonConnectionConnected, error)) {
 	go func() {
-		connected, err := sidecarConnectRun(ctx, flow, host, func(label string) (*sidecar.ConnectionView, error) {
-			return sidecarConnectionView(ctx, local, label)
+		connected, err := signIn(func(label string) (*sidecar.ConnectionView, error) {
+			return sidecarConnectionView(self.ctx(), local, label)
 		})
 		if listener != nil {
 			listener.ConnectEnded(sidecarConnectReply(connected, err))
 		}
 	}()
+}
+
+// args's sign-in where this phone's client has no page (§25.5's Android row): the host's AuthorizationClient, on its own
+// goroutine since the person may be reading its consent. A feature is not added this way, and is refused.
+func (self *SidecarConnections) authorize(local *sidecar.Sidecar, connector *sidecar.Connector, args *sidecar.ConnectArgs, listener SidecarConnectListener) error {
+	ctx := self.ctx()
+	switch args.Purpose {
+	case sidecar.ConnectPurposeNew:
+		self.run(local, listener, func(view func(label string) (*sidecar.ConnectionView, error)) (*sidecar.DaemonConnectionConnected, error) {
+			result, err := connector.ConnectAndroid(ctx, &sidecar.ConnectAndroidArgs{Origin: args.Origin, Service: args.ServiceId,
+				Features: args.Features, Label: args.Label, Egress: args.Egress})
+			if err != nil {
+				return nil, err
+			}
+			return sidecarConnectShown(result.Entry.Connection.Label, result.FeaturesOff, view), nil
+		})
+		return nil
+	case sidecar.ConnectPurposeUseHere:
+		client, err := local.ConnectionClient()
+		if err != nil {
+			return err
+		}
+		self.run(local, listener, func(view func(label string) (*sidecar.ConnectionView, error)) (*sidecar.DaemonConnectionConnected, error) {
+			if _, err := client.UseHere(ctx, &sidecar.ConnectionUseHereArgs{Origin: args.Origin, RepoId: args.RepoId}); err != nil {
+				return nil, err
+			}
+			return sidecarConnectShown(args.Label, nil, view), nil
+		})
+		return nil
+	}
+	return sidecar.ErrConnectAuthorizationClient
+}
+
+// What the app is told of a connection that stands: its view where it reads, and the features left off.
+func sidecarConnectShown(label string, featuresOff []string, view func(label string) (*sidecar.ConnectionView, error)) *sidecar.DaemonConnectionConnected {
+	connected := &sidecar.DaemonConnectionConnected{FeaturesOff: append([]string{}, featuresOff...)}
+	if view != nil {
+		if shown, err := view(label); err == nil {
+			connected.Connection = shown
+		}
+	}
+	return connected
 }
 
 // A sign-in as the SDK runs it: *sidecar.ConnectFlow, or a test's.
@@ -401,11 +491,11 @@ type sidecarConnectFlow interface {
 }
 
 // Runs flow's page through host once: on a desktop the loopback takes the redirect and host only opens the page; else
-// the callback host's session captured completes the flow, once. The connection it made is read back as the
-// consenting member's view (view).
-func sidecarConnectRun(ctx context.Context, flow sidecarConnectFlow, host SidecarConnectHost, view func(label string) (*sidecar.ConnectionView, error)) (*sidecar.DaemonConnectionConnected, error) {
+// the callback host's session captured completes the flow, once. pages are where the person removes the app first, for a
+// Replace. The connection it made is read back as the consenting member's view (view).
+func sidecarConnectRun(ctx context.Context, flow sidecarConnectFlow, pages []*sidecar.ServiceRevocationPage, host SidecarConnectHost, view func(label string) (*sidecar.ConnectionView, error)) (*sidecar.DaemonConnectionConnected, error) {
 	defer flow.Close()
-	open := &sidecarConnectOpen{Url: flow.AuthorizationUrl(), RedirectUri: flow.RedirectUri()}
+	open := &sidecarConnectOpen{Url: flow.AuthorizationUrl(), RedirectUri: flow.RedirectUri(), Pages: pages}
 	if request := flow.Request(); request != nil {
 		open.ExpiresAtMs = request.ExpiresAt().UnixMilli()
 	}
@@ -432,13 +522,10 @@ func sidecarConnectRun(ctx context.Context, flow sidecarConnectFlow, host Sideca
 	if err != nil {
 		return nil, err
 	}
-	connected := &sidecar.DaemonConnectionConnected{FeaturesOff: append([]string{}, result.FeaturesOff...)}
-	if result.Entry != nil && result.Entry.Connection != nil && view != nil {
-		if shown, err := view(result.Entry.Connection.Label); err == nil {
-			connected.Connection = shown
-		}
+	if result.Entry == nil || result.Entry.Connection == nil {
+		return sidecarConnectShown("", result.FeaturesOff, nil), nil
 	}
-	return connected, nil
+	return sidecarConnectShown(result.Entry.Connection.Label, result.FeaturesOff, view), nil
 }
 
 // The listener's JSON for an end: the connection, or the refusal (see the file header).

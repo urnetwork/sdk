@@ -65,6 +65,8 @@ type sidecarTeamRevokePlan struct {
 	AdminSet bool `json:"admin_set,omitempty"`
 	// The admins' signatures it needs, this device's the first; more than one goes as a proposal others cosign.
 	Signatures int `json:"signatures"`
+	// What becomes of the member's connected services, for the admin to read first (sidecar.MemberRemovalNotice).
+	Notice string `json:"notice"`
 	// The member's untagged devices it revokes.
 	DeviceIds []*Id `json:"device_ids"`
 	// The tagged agents the member sponsors, which stay with their tags' grants.
@@ -113,6 +115,7 @@ func sidecarTeamRevokePlanOf(plan *sidecar.MemberRevokePlan) *sidecarTeamRevokeP
 		DeviceIds:     sidecarTeamIdsOf(plan.DeviceIds),
 		AgentIds:      sidecarTeamIdsOf(plan.AgentIds),
 		ReposRotating: sidecarTeamIdsOf(plan.ReposRotating),
+		Notice:        sidecar.MemberRemovalNotice,
 	}
 }
 
@@ -309,6 +312,7 @@ func (self *sidecarTeamRemoteCore) planMemberRevoke(ctx context.Context, memberI
 		DeviceIds:     slices.DeleteFunc(slices.Clone(reply.DeviceIds), func(id *Id) bool { return id == nil }),
 		AgentIds:      slices.DeleteFunc(slices.Clone(reply.AgentIds), func(id *Id) bool { return id == nil }),
 		ReposRotating: slices.DeleteFunc(slices.Clone(reply.ReposRotating), func(id *Id) bool { return id == nil }),
+		Notice:        sidecar.MemberRemovalNotice,
 	}
 	if plan.MemberId == nil {
 		plan.MemberId = newId([16]byte(memberId))

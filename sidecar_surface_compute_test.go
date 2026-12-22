@@ -180,6 +180,7 @@ var sdkComputeMethodDesign = []sdkComputeMethod{
 	{"SidecarConnections", "Disconnect", "(label string) error", "CONN-M13-10"},
 	{"SidecarConnections", "Answer", "(requestId string, json string) error", "CONN-M13-10"},
 	{"SidecarConnections", "UseHere", "(label string, listener listener) error", "CONN-M13-10"},
+	{"SidecarConnections", "Replace", "(label string, listener listener) error", "CONN-M13-10"},
 	{"Sidecar", "SetConnectHost", "(host SidecarConnectHost)", "CSURF-M11-01"},
 	{"SidecarConnectHost", "Open", "(json string) (string, error)", "CSURF-M11-01"},
 	{"SidecarConnectHost", "Authorize", "(json string) (string, error)", "CSURF-M11-01"},
@@ -232,7 +233,7 @@ var sdkComputeMethodUnbuilt = []string{
 	"SidecarCalendar.Connect", "SidecarCalendar.List", "SidecarCalendar.Undo",
 	"SidecarConnections.Services", "SidecarConnections.Connect",
 	"SidecarConnections.AddFeature", "SidecarConnections.Disconnect", "SidecarConnections.Answer",
-	"SidecarConnections.UseHere",
+	"SidecarConnections.UseHere", "SidecarConnections.Replace",
 	"SidecarListeners.Map",
 	"SidecarAutoApprovals.Settings", "SidecarAutoApprovals.SetSettings", "SidecarAutoApprovals.Digest",
 }
