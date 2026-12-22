@@ -115,6 +115,24 @@ func (self *testPackRemote) dialOwn(context.Context) (sidecarControlChannel, err
 
 func (self *testPackSession) close() { self.remote.closed++ }
 
+// "map it" waits for its person's approval, so it takes a session of its own too (DESIGN-COMPUTE 26.4; ENC-1).
+func TestSidecarListenersMapWaitsApart(t *testing.T) {
+	remote := &testPackRemote{testingListenersDaemon: newTestingListenersDaemon(nil), own: newTestingListenersDaemon(nil)}
+	remote.own.handle = func(_ context.Context, method string, _ json.RawMessage, confirmed bool) (any, error) {
+		if method != sidecarControlMethodListenersMap || !confirmed {
+			t.Errorf("%s went confirmed %t", method, confirmed)
+		}
+		return true, nil
+	}
+	listeners := newSidecarListeners(&sidecarComputeArgs{ctx: t.Context(), remote: remote})
+	if err := listeners.Map(sidecar.NewId().String(), 8000, "tcp"); err != nil {
+		t.Fatal(err)
+	}
+	if remote.opened != 1 || remote.closed != 1 || len(remote.taken()) != 0 {
+		t.Fatalf("%d sessions opened, %d closed, %d calls on the shared one", remote.opened, remote.closed, len(remote.taken()))
+	}
+}
+
 // A pack call that waits for the person's decision takes a session of its own, so the app's other calls go on.
 func TestProgramsPackWaitsApart(t *testing.T) {
 	remote := &testPackRemote{testingListenersDaemon: newTestingListenersDaemon(nil), own: newTestingListenersDaemon(nil)}
