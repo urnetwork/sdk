@@ -1282,6 +1282,7 @@ func TestServerNetworkRoutesWithoutAnSdkCallCarryTheNetworkCredential(t *testing
 		"POST /mail/records/check",
 		"POST /mail/records/repair",
 		"POST /mail/enable",
+		"POST /mail/disable",
 		"GET /mail/status",
 		"GET /smtp/status",
 		"GET /abuse/status",
