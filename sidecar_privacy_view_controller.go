@@ -73,7 +73,9 @@ type SidecarPrivacyPreview struct {
 	Sample           bool
 	Places           *SidecarPrivacyRowList
 	Caveats          *SidecarPrivacyCaveatList
-	Version          int64
+	// Nothing on record says that the text left the person's devices in the clear, or could have.
+	NeverLeft bool
+	Version   int64
 }
 
 // A single application snapshot. A missing vault is independent of an
@@ -467,7 +469,8 @@ func (self *SidecarPrivacyViewController) Preview(version int64, value []byte) e
 		version = state.snapshot.Version + 2
 		view := &SidecarPrivacyPreview{PlaceCount: preview.PlaceCount, RunCount: preview.RunCount, ExportCount: len(preview.Exports),
 			Sample: preview.Sample, Complete: preview.PlacesCounted, Standalone: preview.Standalone,
-			FileRepositories: NewStringList(), Places: &SidecarPrivacyRowList{}, Caveats: sidecarPrivacyCaveats(preview.Caveats), Version: version}
+			FileRepositories: NewStringList(), Places: &SidecarPrivacyRowList{}, Caveats: sidecarPrivacyCaveats(preview.Caveats),
+			NeverLeft: preview.NeverLeft, Version: version}
 		for _, repo := range preview.FileRepositories {
 			view.FileRepositories.Add(repo)
 		}
