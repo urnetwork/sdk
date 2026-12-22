@@ -450,6 +450,11 @@ func TestMemoryBoundScratchTransferReceivePackOutOfOrder(t *testing.T) {
 // builds once, about 13 KB of heap. Read as the first round's own, that put 9
 // runs in 100 of the sends behind a stalled route past the allowance, all in
 // that round and all by the spans.
+//
+// A later round can still take two such spans, about one in 100 with other
+// processes busy. A judged round past the allowance is measured again, twice at
+// most, and the least is judged: what the operations hold is in every
+// measurement, and the runtime's spans are not.
 func runScratchTransferInFlight(
 	t *testing.T,
 	operation string,
@@ -463,14 +468,14 @@ func runScratchTransferInFlight(
 	scratchTransferSetIosProcess(t)
 	rounds := []scratchTransferInFlight{}
 	warmUpCount := scratchTransferInFlightCounts[0]
-	for i, n := range append([]int{warmUpCount}, scratchTransferInFlightCounts...) {
+	measure := func(n int, logSettings bool) scratchTransferInFlight {
+		round := scratchTransferInFlight{operationCount: n}
 		synctest.Test(t, func(t *testing.T) {
 			pair := newScratchTransferPair(t)
 			pair.establish()
-			if i == 0 {
+			if logSettings {
 				logScratchTransferSettings(t, pair)
 			}
-			round := scratchTransferInFlight{operationCount: n}
 			var takenOver int64
 			round.admittedCount, takenOver = load(t, pair, n, func() {
 				round.before = pair.retained()
@@ -478,8 +483,22 @@ func runScratchTransferInFlight(
 			round.held = pair.retained()
 			// bytes live at the baseline that the held operations took over
 			round.held.heapByteCount += takenOver
-			rounds = append(rounds, round)
 		})
+		return round
+	}
+	rounds = append(rounds, measure(warmUpCount, true))
+	for _, n := range scratchTransferInFlightCounts {
+		round := measure(n, false)
+		for range 2 {
+			if round.unchargedByteCount() <= scratchTransferRetainedAllowanceByteCount {
+				break
+			}
+			t.Logf("[scratch-transfer] %s measured again after %s", operation, round)
+			if again := measure(n, false); again.unchargedByteCount() < round.unchargedByteCount() {
+				round = again
+			}
+		}
+		rounds = append(rounds, round)
 	}
 	t.Logf("[scratch-transfer] %s warm-up %s", operation, rounds[0])
 	judgeScratchTransferInFlight(t, operation, goroutineBound, rounds[1:])

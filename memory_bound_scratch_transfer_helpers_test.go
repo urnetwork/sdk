@@ -912,6 +912,11 @@ func (self scratchTransferInFlight) chargedByteCount() int64 {
 	return int64(self.held.ledgerUsedByteCount - self.before.ledgerUsedByteCount)
 }
 
+// What the held operations retain past what the ledger holds for them.
+func (self scratchTransferInFlight) unchargedByteCount() int64 {
+	return self.retainedByteCount() - self.chargedByteCount()
+}
+
 // The bubble's goroutines the held operations added.
 func (self scratchTransferInFlight) goroutineCount() int {
 	return self.held.goroutineCount - self.before.goroutineCount
