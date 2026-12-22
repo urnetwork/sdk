@@ -423,6 +423,8 @@ type sidecarForwardingWitness struct {
 	Fork      bool
 	// Why a setup is due, a sidecar.ForwardingSetupReason's text; empty when none is.
 	SetupDue string
+	// The zones the component's names answer under, empty before the network's label is known or from an older daemon.
+	NameZones []string
 }
 
 // Relays forwarding's witness hint from the daemon. Go only: SDK-M8-07 hands it to the VPN component.
@@ -439,5 +441,5 @@ func (self *Sidecar) relayForwardingWitness(ctx context.Context) (*sidecarForwar
 	if err := proto.Unmarshal(reply.Pin, pin); err != nil {
 		return nil, errors.New("the daemon's witnessed pin does not read")
 	}
-	return &sidecarForwardingWitness{Pin: pin, Witnessed: reply.Witnessed, Fork: reply.Fork, SetupDue: reply.SetupDue}, nil
+	return &sidecarForwardingWitness{Pin: pin, Witnessed: reply.Witnessed, Fork: reply.Fork, SetupDue: reply.SetupDue, NameZones: reply.NameZones}, nil
 }
