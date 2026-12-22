@@ -287,6 +287,11 @@ func TestHostedDeviceWindowExitsSpreadTheirPings(t *testing.T) {
 	}
 }
 
+// The platforms whose apps build DeviceLocal windows. Declared here because
+// this file is built for ios too; app_window_exit_timers_test.go, which reads
+// it as well, is not.
+var appWindowExitTimersTestPlatforms = []string{"ios", "android", "darwin", "windows", "linux"}
+
 // The exits of an app's windows keep every ping on a wall-clock boundary, where
 // it shares a phone's radio wakeups.
 func TestAppDeviceWindowExitsPingOnTheWallClockBoundary(t *testing.T) {
