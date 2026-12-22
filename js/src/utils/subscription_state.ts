@@ -5,7 +5,10 @@
  * store's free trial. The web shows no trial reminder; the apps do. And the
  * Pro-ending notice (owner, 2026-12-15, the monetize spec D4): a year of Pro
  * that will not renew on its own, from 14 days before it ends
- * (`proEndingBannerShows`, `proEndingNotificationDue`).
+ * (`proEndingBannerShows`, `proEndingNotificationDue`). And the other-plan
+ * notice (owner, 2026-12-22), after a crypto payment was credited beside
+ * another plan: we turned that plan's renewal off, or the user has to cancel it
+ * (`otherPlanNoticeShows`).
  *
  * This is the TypeScript twin of `sdk/subscription_state.go`:
  * `subscriptionStateFor` is Go's `SubscriptionStateFor`. The Go version is
@@ -33,6 +36,17 @@ export const TrialStatusMessageNoRenew = "trial_status_no_renew";
 /** The Pro-ending banner's and notification's localizations keys: the title with {date}, the body. */
 export const ProEndingTitle = "pro_ending_title";
 export const ProEndingBody = "pro_ending_body";
+
+/**
+ * The other-plan notice's localizations keys: we turned the other plan's
+ * renewal off, or it still renews, a whole sentence per store; and the action.
+ */
+export const OtherPlanMessageRenewalOff = "other_plan_renewal_off";
+export const OtherPlanMessageRenewsApple = "other_plan_renews_apple";
+export const OtherPlanMessageRenewsGoogle = "other_plan_renews_google";
+export const OtherPlanMessageRenewsCard = "other_plan_renews_card";
+export const OtherPlanMessageRenewsGamma = "other_plan_renews_gamma";
+export const OtherPlanActionCancel = "other_plan_cancel";
 
 export interface PaymentFailedNotice {
   /** the store retrying the payment: "stripe" */
@@ -82,6 +96,22 @@ export interface ProEndingStatus {
   notificationAllowed: boolean;
 }
 
+/** The other plan beside a credited crypto payment (Go's OtherPlanNotice). */
+export interface OtherPlanNotice {
+  /** names the plan's store and the crypto payment: keep it when the user closes the notice, for otherPlanNoticeShows */
+  id: string;
+  /** the store that bills the other plan: stripe | apple | google | gamma */
+  store: string;
+  /** we turned its renewal off: the notice can be closed and has no action. Otherwise it still renews, and can't be closed. */
+  renewalOff: boolean;
+  /** the sentence's localizations key (OtherPlanMessage*) */
+  messageKey: string;
+  /** what the action opens, https only: the page where the plan is canceled; "" for no action */
+  cancelUrl: string;
+  /** cancelUrl is ur.io's own Manage subscription */
+  cancelOnUrIo: boolean;
+}
+
 export interface SubscriptionState {
   paymentFailed: PaymentFailedNotice | null;
   trial: TrialStatus | null;
@@ -89,6 +119,8 @@ export interface SubscriptionState {
   trialKnown: boolean;
   /** a year of Pro that will not renew on its own; null while Pro renews, is in a trial or is not a year, and while the details are not read */
   proEnding: ProEndingStatus | null;
+  /** the other plan beside a credited crypto payment, also a closed one (otherPlanNoticeShows); null for none */
+  otherPlan: OtherPlanNotice | null;
 }
 
 type Loose = Record<string, any> | null | undefined;
@@ -115,7 +147,10 @@ function millis(value: unknown): number {
  * details (GET /subscription/details) at nowMillis. Either may be null while
  * not yet read. cryptoPaySupported: the page sells crypto.
  *
- * - The payment failed notice is the balance's payment_past_due.
+ * - The payment failed notice is the balance's payment_past_due, except of a
+ *   store the other-plan notice speaks for.
+ * - The other-plan notice is the balance's crypto_other_plan (otherPlanFor),
+ *   also one the user closed (otherPlanNoticeShows).
  * - The trial is the first details entry in a free trial that ends after
  *   nowMillis, while the balance shows a plan (current_subscription). It
  *   renews unless the store said renewal is off.
@@ -129,11 +164,18 @@ export function subscriptionStateFor(
   cryptoPaySupported: boolean,
   nowMillis: number,
 ): SubscriptionState {
-  const state: SubscriptionState = { paymentFailed: null, trial: null, trialKnown: false, proEnding: null };
+  const state: SubscriptionState = {
+    paymentFailed: null,
+    trial: null,
+    trialKnown: false,
+    proEnding: null,
+    otherPlan: null,
+  };
   if (!balance) return state;
 
+  state.otherPlan = otherPlanFor(balance);
   const pastDue = field(balance, "payment_past_due");
-  if (pastDue) {
+  if (pastDue && state.otherPlan?.store !== storeKey(field(pastDue, "store"))) {
     const cryptoAssets = field(balance, "crypto_assets");
     const firstCharge = field(pastDue, "first_charge") === true;
     state.paymentFailed = {
@@ -314,4 +356,51 @@ export function proEndingBannerShows(
 export function proEndingNotificationDue(ending: ProEndingStatus | null | undefined, nowMillis: number): boolean {
   if (!ending || !ending.notificationAllowed) return false;
   return ending.noticeTimeMillis <= nowMillis && nowMillis < ending.endTimeMillis;
+}
+
+// ----- the other-plan notice -----
+//
+// Go's subscription_state_other_plan.go, rule for rule (its file comment has
+// the rules): the balance's crypto_other_plan, which the server sends only once
+// the crypto payment is credited. A web page is sold in no app store, so it may
+// link to every store's page.
+
+const OTHER_PLAN_RENEWS_MESSAGES: ReadonlyMap<string, string> = new Map([
+  ["stripe", OtherPlanMessageRenewsCard],
+  ["apple", OtherPlanMessageRenewsApple],
+  ["google", OtherPlanMessageRenewsGoogle],
+  ["gamma", OtherPlanMessageRenewsGamma],
+]);
+
+/** The other-plan notice the balance calls for, null for none. A closed one is still returned. */
+function otherPlanFor(balance: Loose): OtherPlanNotice | null {
+  const plan = field(balance, "crypto_other_plan");
+  if (!plan) return null;
+  const creditTimeMillis = millis(field(plan, "credit_time"));
+  // no payment is credited
+  if (creditTimeMillis <= 0) return null;
+  const store = storeKey(field(plan, "store"));
+  const renewalOff = field(plan, "renewal_off") === true;
+  const messageKey = renewalOff ? OtherPlanMessageRenewalOff : OTHER_PLAN_RENEWS_MESSAGES.get(store);
+  if (messageKey === undefined) return null;
+  const cancelUrl = renewalOff ? "" : httpsUrl(field(plan, "manage_url"));
+  return {
+    id: `${store}@${creditTimeMillis}`,
+    store,
+    renewalOff,
+    messageKey,
+    cancelUrl,
+    cancelOnUrIo: cancelUrl !== "" && store === "stripe",
+  };
+}
+
+/**
+ * Whether the other-plan notice shows: always while the other plan still
+ * renews, and until the user closes it once we turned the renewal off.
+ * closedId is the id of the notice closed last, "" for none. Go's
+ * OtherPlanNoticeShows.
+ */
+export function otherPlanNoticeShows(notice: OtherPlanNotice | null | undefined, closedId: string): boolean {
+  if (!notice) return false;
+  return !notice.renewalOff || notice.id !== closedId;
 }

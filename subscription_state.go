@@ -22,6 +22,9 @@ package sdk
 //   - The Pro-ending notice (owner 2026-12-15, monetize spec D4): a year of
 //     Pro that will not renew on its own, a banner from 14 days before it
 //     ends and at most one local notification (subscription_state_pro_ending.go).
+//   - The other-plan notice (owner 2026-12-22), after a crypto payment was
+//     credited beside another plan: we turned that plan's renewal off, or the
+//     user has to cancel it (subscription_state_other_plan.go).
 //
 // The apps hold a SubscriptionStateTracker (subscription_state_tracker.go),
 // which keeps the state from the balance they already read and the details it
@@ -35,6 +38,7 @@ package sdk
 import (
 	"fmt"
 	"hash/fnv"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -134,6 +138,10 @@ type SubscriptionState struct {
 	// balance's crypto term; nil while Pro renews, is in a trial, or is not a
 	// year, and while the details are not read (proEndingFor)
 	ProEnding *ProEndingStatus
+	// the other plan beside a credited crypto payment, whose renewal we turned
+	// off or the user has to cancel; nil for none, and from the tracker once
+	// the user closed it (otherPlanFor)
+	OtherPlan *OtherPlanNotice
 }
 
 // Whether a url is one an app may open: https only.
@@ -159,7 +167,11 @@ func subscriptionStateMillis(value string) int64 {
 // cryptoPaySupported: this app sells crypto (no App Store or Google Play
 // build does).
 //
-//   - The payment failed notice is the balance's payment_past_due.
+//   - The payment failed notice is the balance's payment_past_due, except of a
+//     store the other-plan notice speaks for.
+//   - The other-plan notice is the balance's crypto_other_plan
+//     (subscription_state_other_plan.go), also one the user closed
+//     (OtherPlanNoticeShows).
 //   - The trial is the first details entry in a free trial that ends after
 //     nowMillis, while the balance shows a plan (current_subscription). A
 //     balance with no plan means the trial ended without being paid or was
@@ -174,11 +186,25 @@ func SubscriptionStateFor(
 	cryptoPaySupported bool,
 	nowMillis int64,
 ) *SubscriptionState {
+	appStore := subscriptionStateAppStore(cryptoPaySupported, runtime.GOOS)
+	return subscriptionStateFor(balance, details, cryptoPaySupported, appStore, nowMillis)
+}
+
+// SubscriptionStateFor in a build of appStore (subscriptionStateAppStore).
+func subscriptionStateFor(
+	balance *SubscriptionBalanceResult,
+	details *SubscriptionDetailsResult,
+	cryptoPaySupported bool,
+	appStore string,
+	nowMillis int64,
+) *SubscriptionState {
 	state := &SubscriptionState{}
 	if balance == nil {
 		return state
 	}
-	if pastDue := balance.PaymentPastDue; pastDue != nil {
+	state.OtherPlan = otherPlanFor(balance, appStore)
+	if pastDue := balance.PaymentPastDue; pastDue != nil &&
+		!(state.OtherPlan != nil && state.OtherPlan.Store == proEndingStoreKey(pastDue.Store)) {
 		notice := &PaymentFailedNotice{
 			Store:            pastDue.Store,
 			FailTimeMillis:   subscriptionStateMillis(pastDue.FailTime),
