@@ -33,6 +33,7 @@ package sdk
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -86,8 +87,22 @@ type networkRetryClock struct {
 func defaultNetworkRetryClock() networkRetryClock {
 	return networkRetryClock{
 		now: time.Now,
+		// The stop also lets go of callback. The runtime can keep a stopped
+		// timer, and all its function reaches, for the whole of its time: here
+		// a closed device for up to MaxInterval.
 		afterFunc: func(timeout time.Duration, callback func()) func() bool {
-			return time.AfterFunc(timeout, callback).Stop
+			held := &atomic.Pointer[func()]{}
+			held.Store(&callback)
+			timer := time.AfterFunc(timeout, func() {
+				if callback := held.Load(); callback != nil {
+					(*callback)()
+				}
+			})
+			return func() bool {
+				stopped := timer.Stop()
+				held.Store(nil)
+				return stopped
+			}
 		},
 	}
 }
