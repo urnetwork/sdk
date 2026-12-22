@@ -1212,6 +1212,13 @@ type AuthNetworkClientError struct {
 	// host serves OpenVPN right now; nothing was created and neither the cap
 	// nor the creation rate was spent: try again in a few minutes
 	OpenVpnUnavailable bool `json:"openvpn_unavailable,omitempty"`
+	// why a plan refused the request, where the flags above do not say:
+	// AuthNetworkClientReasonProxyProRequired for a hosted proxy that needs Pro
+	// (HostedProxiesStatusForRefusal says what to show). Decide on it before the
+	// flags: UpgradeRequired is set beside it and ClientLimitExceeded is not,
+	// since no freed slot lifts it. Empty for any other refusal, and from a
+	// server before it.
+	Reason string `json:"reason,omitempty"`
 	// SessionErrorCodeLimitReached: the network holds its cap of active
 	// sessions and the new client's session would go over it
 	// (api_session_limit.go); else empty
@@ -1219,7 +1226,7 @@ type AuthNetworkClientError struct {
 	Message string `json:"message"`
 	// What an app offers for this refusal, set by the sdk from the fields
 	// above and never sent by the server (client_limit_status.go):
-	// ClientLimitPromptUpgrade with UpgradeRequired,
+	// ClientLimitPromptUpgrade with UpgradeRequired or the Reason above,
 	// ClientLimitPromptRemoveClient for a client limit no upgrade lifts, and
 	// ClientLimitPromptNone for any other refusal.
 	ClientLimitPrompt string `json:"client_limit_prompt,omitempty"`
