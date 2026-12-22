@@ -27,6 +27,16 @@
 //	Disconnect(label)        the connection's tokens ended, the calendar links that name it removed with its repo
 //	                         (§25.6): what ur disconnect does once the person confirmed it, here confirmed in the app's
 //	                         UI; not_revoked where a token could not be ended, nothing removed
+//	LeavePlan()              what the person's own Leave would end (§25.7's Leave and removal row, §30.6), JSON {"plans",
+//	                         "connections", "links"}: every plan login and every connection as its Disconnect would go, and
+//	                         the calendar links whose app passwords the person revokes at their providers. The screen shows
+//	                         all of it before it asks
+//	Leave(planJson, anyway)  the person's own Leave, confirmed in the app's UI: ends exactly what planJson, LeavePlan's
+//	                         answer as the screen showed it, lists; refused as changed, with nothing ended, where a
+//	                         connection, a login or a link stands that it does not list. JSON {"connections", "plans",
+//	                         "links"} of what came of each; {"refusal": {"code": "not_revoked" | "no_copy"}, "left": {...}}
+//	                         where a login was not ended, for the screen to ask again with anyway or to name the device
+//	                         that can. It ends the person's logins and no membership: an Admin removes a member (DESIGN F9)
 //	Answer(requestId, json)  the person's answer to an agent's connection_request card (the core's oauth_request.go),
 //	                         json {"answer": "connected" | "declined" | "disclosure_required", "label"}: connected names
 //	                         the member's connection that now holds what the card asked, which the core holds it to;
@@ -44,7 +54,8 @@
 // Each act is the person's in the app's UI (D-CORE-13), filed with the core as their confirmed act. The listener hears
 // the end once, as JSON: {"connection": {...}, "features_off": [...]} where the sign-in connected, else {"refusal":
 // {"code", ...}}, the daemon's shapes (oauth_daemon.go), so an app reads one shape from either. A remote backend answers
-// ErrSidecarComputeNotBuilt for every act, as for List: on a desktop with a daemon the person runs ur connect. A reading
+// ErrSidecarComputeNotBuilt for every act but LeavePlan and Leave, which it hands its daemon, as for List: on a desktop with
+// a daemon the person runs ur connect. A reading
 // for Disconnect: the plan is read and carried out in one call, so the links removed are those standing then, which
 // the app's screen lists beside the connection. Safe for concurrent use.
 
@@ -573,6 +584,118 @@ func (self *SidecarConnections) Disconnect(label string) error {
 			LinkRepoIds: linkRepoIds})
 		return err
 	})
+}
+
+// What the person's own Leave would end now, for the screen to show before it asks (see the file header).
+func (self *SidecarConnections) LeavePlan() (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		plan := &sidecar.ConnectionLeavePlan{}
+		if remote := self.remote(); remote != nil {
+			if refusal, err := sidecarConnectionsCall(self.ctx(), remote, sidecar.DaemonMethodConnectionsLeavePlan,
+				&sidecar.DaemonConnectionsParams{Network: sidecarSupportNetwork(remote)}, false, plan); err != nil {
+				return "", err
+			} else if refusal != nil {
+				return "", &sidecarConnectionsRefusalError{code: refusal.Refusal.Code}
+			}
+		} else {
+			local, err := self.local()
+			if err != nil {
+				return "", err
+			}
+			leave, err := local.ConnectionLeave()
+			if err != nil {
+				return "", err
+			}
+			if plan, err = sidecar.SettledConnectionRead(self.ctx(), local, leave.Plan); err != nil {
+				return "", err
+			}
+		}
+		data, err := json.Marshal(plan)
+		return string(data), err
+	})
+}
+
+// The person's own Leave of what planJson lists, their act in the app (see the file header).
+func (self *SidecarConnections) Leave(planJson string, anyway bool) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		plan := &sidecar.ConnectionLeavePlan{}
+		if err := json.Unmarshal([]byte(planJson), plan); err != nil || plan.Connections == nil {
+			return "", errSidecarConnectRequest
+		}
+		left := &sidecar.ConnectionLeaving{}
+		var refusal *sidecar.DaemonConnectionRefusalReply
+		if remote := self.remote(); remote != nil {
+			var err error
+			if refusal, err = sidecarConnectionsCall(self.ctx(), remote, sidecar.DaemonMethodConnectionsLeave, &sidecar.DaemonConnectionLeaveParams{
+				Network: sidecarSupportNetwork(remote), RepoIds: plan.RepoIds(), LinkRepoIds: plan.LinkRepoIds(), Anyway: anyway}, true, left); err != nil {
+				return "", err
+			}
+		} else {
+			local, err := self.local()
+			if err != nil {
+				return "", err
+			}
+			leave, err := local.ConnectionLeave()
+			if err != nil {
+				return "", err
+			}
+			left, err = leave.Leave(self.ctx(), &sidecar.ConnectionLeaveArgs{Origin: sidecar.SidecarActConfirmed, RepoIds: plan.RepoIds(),
+				LinkRepoIds: plan.LinkRepoIds(), Anyway: anyway})
+			if err != nil {
+				if refusal = sidecar.NewDaemonConnectionRefusalReply(err); refusal == nil {
+					return "", err
+				}
+				refusal.Left = left
+			}
+		}
+		var reply any = left
+		if refusal != nil {
+			if refusal.Left == nil {
+				return "", &sidecarConnectionsRefusalError{code: refusal.Refusal.Code}
+			}
+			reply = refusal
+		}
+		if self.owner != nil {
+			// a login that ended leaves the plans' screen too
+			self.owner.Plans().completed(nil)
+		}
+		data, err := json.Marshal(reply)
+		return string(data), err
+	})
+}
+
+// The daemon behind a remote backend, nil where the core runs in process.
+func (self *SidecarConnections) remote() sidecarBackend {
+	if self.args == nil || self.args.local != nil {
+		return nil
+	}
+	return self.args.remote
+}
+
+// A refusal with nothing done, by the code the daemon and the core name it by.
+type sidecarConnectionsRefusalError struct {
+	code string
+}
+
+// Names the code alone.
+func (self *sidecarConnectionsRefusalError) Error() string {
+	return "connections: refused: " + self.code
+}
+
+// One connections method through remote: a refusal's reply, else the answer into result.
+func sidecarConnectionsCall(ctx context.Context, remote sidecarBackend, method string, params any, confirmed bool, result any) (*sidecar.DaemonConnectionRefusalReply, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	raw := json.RawMessage{}
+	if err := remote.call(ctx, method, params, confirmed, &raw); err != nil {
+		return nil, err
+	}
+	refusal := &sidecar.DaemonConnectionRefusalReply{}
+	if json.Unmarshal(raw, refusal) == nil && refusal.Refusal != nil && refusal.Refusal.Code != "" {
+		return refusal, nil
+	}
+	return nil, json.Unmarshal(raw, result)
 }
 
 // The person's answer to an agent's connection_request card, their act in the app (see the file header).
