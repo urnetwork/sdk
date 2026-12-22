@@ -73,6 +73,8 @@ typedef void (*urnet_auth_wallet_challenge_cb)(void* user_data, const char* resu
 void urnet_invoke_auth_wallet_challenge(urnet_auth_wallet_challenge_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_bittensor_convert_estimate_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_bittensor_convert_estimate(urnet_bittensor_convert_estimate_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_bittensor_convert_cb)(void* user_data, const char* snapshot_json);
+void urnet_invoke_bittensor_convert(urnet_bittensor_convert_cb cb, void* user_data, const char* snapshot_json);
 typedef void (*urnet_bittensor_convert_receipt_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_bittensor_convert_receipt(urnet_bittensor_convert_receipt_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_bittensor_convert_submit_cb)(void* user_data, const char* result_json, const char* err_param);
@@ -481,6 +483,8 @@ typedef void (*urnet_sn_epoch_cb)(void* user_data, const char* result_json, cons
 void urnet_invoke_sn_epoch(urnet_sn_epoch_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sn_fleet_claim_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_sn_fleet_claim(urnet_sn_fleet_claim_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_sn_fleet_claim_listener_cb)(void* user_data, const char* snapshot_json);
+void urnet_invoke_sn_fleet_claim_listener(urnet_sn_fleet_claim_listener_cb cb, void* user_data, const char* snapshot_json);
 typedef char* (*urnet_sn_fleet_claim_store_load_sn_fleet_coldkey_phrase_cb)(void* user_data, const char* network_id);
 char* urnet_invoke_sn_fleet_claim_store_load_sn_fleet_coldkey_phrase(urnet_sn_fleet_claim_store_load_sn_fleet_coldkey_phrase_cb cb, void* user_data, const char* network_id);
 typedef char* (*urnet_sn_fleet_claim_store_load_sn_fleet_hotkey_seed_cb)(void* user_data, const char* network_id);

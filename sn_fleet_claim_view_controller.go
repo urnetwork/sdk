@@ -795,12 +795,15 @@ func (self *SnFleetClaimViewController) claimPassed(pass snFleetClaimPass, claim
 
 // A pass has begun something that takes a while.
 func (self *SnFleetClaimViewController) progressed(claim *SnFleetClaimState) {
+	// this can be the first state a run shows
+	owner := self.owner()
 	saveNote := func() bool {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		self.work.progressed = true
 		self.changeWithLock(func(state *snFleetClaimViewState) {
 			state.loaded = true
+			state.owner = owner
 			state.claim = *claim
 			state.remind(claim.RemindAtMillis)
 		})

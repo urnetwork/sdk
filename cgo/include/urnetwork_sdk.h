@@ -183,6 +183,11 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_BALANCE_CODE_REDEEM_OUTCOME_UNKNOWN "unknown"
 #define URNET_BALANCE_CODE_REDEEM_OUTCOME_WELCOME_OFFER "welcome_offer"
 #define URNET_BITTENSOR_CHAIN_ERROR_WRONG_CHAIN "bittensor_wrong_chain"
+#define URNET_BITTENSOR_CONVERT_ACTION_CONFIRM "confirm"
+#define URNET_BITTENSOR_CONVERT_ACTION_DONE "done"
+#define URNET_BITTENSOR_CONVERT_ACTION_NONE ""
+#define URNET_BITTENSOR_CONVERT_ACTION_RETRY "retry"
+#define URNET_BITTENSOR_CONVERT_ACTION_START_OVER "start_over"
 #define URNET_BITTENSOR_CONVERT_ERROR_AMOUNT_TOO_HIGH "convert_amount_too_high"
 #define URNET_BITTENSOR_CONVERT_ERROR_AMOUNT_TOO_LOW "convert_amount_too_low"
 #define URNET_BITTENSOR_CONVERT_ERROR_BALANCE_TOO_LOW "convert_balance_too_low"
@@ -190,12 +195,22 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_BITTENSOR_CONVERT_ERROR_FAILED "convert_failed"
 #define URNET_BITTENSOR_CONVERT_ERROR_KEY_MISMATCH "convert_key_mismatch"
 #define URNET_BITTENSOR_CONVERT_ERROR_NOTHING_TO_CONVERT "convert_nothing_to_convert"
+#define URNET_BITTENSOR_CONVERT_ERROR_NOT_KEPT "convert_not_kept"
 #define URNET_BITTENSOR_CONVERT_ERROR_OUTCOME_UNKNOWN "convert_outcome_unknown"
 #define URNET_BITTENSOR_CONVERT_ERROR_PENDING "convert_already_pending"
 #define URNET_BITTENSOR_CONVERT_ERROR_PRICE_IMPACT "convert_price_impact_too_high"
 #define URNET_BITTENSOR_CONVERT_ERROR_PRICE_MOVED "convert_price_moved"
 #define URNET_BITTENSOR_CONVERT_ERROR_REFUSED "convert_refused"
 #define URNET_BITTENSOR_CONVERT_ERROR_RUNTIME_CHANGED "convert_runtime_changed"
+#define URNET_BITTENSOR_CONVERT_SCREEN_DONE "done"
+#define URNET_BITTENSOR_CONVERT_SCREEN_FAILED "failed"
+#define URNET_BITTENSOR_CONVERT_SCREEN_FORM "form"
+#define URNET_BITTENSOR_CONVERT_SCREEN_LOADING "loading"
+#define URNET_BITTENSOR_CONVERT_SCREEN_NO_KEY "no_key"
+#define URNET_BITTENSOR_CONVERT_SCREEN_SENDING "sending"
+#define URNET_BITTENSOR_CONVERT_SCREEN_UNAVAILABLE "unavailable"
+#define URNET_BITTENSOR_CONVERT_SCREEN_UNKNOWN "unknown"
+#define URNET_BITTENSOR_CONVERT_SCREEN_WAITING "waiting"
 #define URNET_BITTENSOR_FUNDS_DISCLAIMER_FULL "bittensor_funds_disclaimer"
 #define URNET_BITTENSOR_FUNDS_DISCLAIMER_FUNDS_ONLY "bittensor_funds_disclaimer_funds_only"
 #define URNET_BITTENSOR_FUNDS_DISCLAIMER_NONE ""
@@ -283,6 +298,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_BITTENSOR_WALLET_PURPOSE_CONNECT "connect"
 #define URNET_BITTENSOR_WALLET_PURPOSE_CONSENT "consent"
 #define URNET_BITTENSOR_WALLET_PURPOSE_CREATE "create"
+#define URNET_BITTENSOR_WALLET_PURPOSE_FLEET "fleet"
 #define URNET_BITTENSOR_WALLET_PURPOSE_LOGIN "login"
 #define URNET_BITTENSOR_WALLET_STATE_AWAITING_WALLET "awaiting_wallet"
 #define URNET_BITTENSOR_WALLET_STATE_CANCELLED "cancelled"
@@ -1055,6 +1071,21 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SN_ERROR_CODE_SERVER "server_error"
 #define URNET_SN_ERROR_CODE_SIGNATURE_MISMATCH "signature_mismatch"
 #define URNET_SN_ERROR_CODE_WALLET_BLOCKED "wallet_blocked"
+#define URNET_SN_FLEET_CLAIM_ACTION_COPY_COMMAND "copy_command"
+#define URNET_SN_FLEET_CLAIM_ACTION_NONE ""
+#define URNET_SN_FLEET_CLAIM_ACTION_SEE_BOARD "see_board"
+#define URNET_SN_FLEET_CLAIM_ACTION_SET_UP_PAYOUTS "set_up_payouts"
+#define URNET_SN_FLEET_CLAIM_ACTION_SIGN_IN_WALLET "sign_in_wallet"
+#define URNET_SN_FLEET_CLAIM_ACTION_TAP "tap"
+#define URNET_SN_FLEET_CLAIM_DEVICE_ACTION_LEAVE "leave"
+#define URNET_SN_FLEET_CLAIM_DEVICE_ACTION_NONE ""
+#define URNET_SN_FLEET_CLAIM_DEVICE_ACTION_REJOIN "rejoin"
+#define URNET_SN_FLEET_CLAIM_DEVICE_IN "in"
+#define URNET_SN_FLEET_CLAIM_DEVICE_JOINING "joining"
+#define URNET_SN_FLEET_CLAIM_DEVICE_LEAVE_FAILED "leave_failed"
+#define URNET_SN_FLEET_CLAIM_DEVICE_LEFT "left"
+#define URNET_SN_FLEET_CLAIM_DEVICE_NONE ""
+#define URNET_SN_FLEET_CLAIM_DEVICE_STOPPED "stopped"
 #define URNET_SN_FLEET_CLAIM_ERROR_AUTHORIZATION_REFUSED "authorization_refused"
 #define URNET_SN_FLEET_CLAIM_ERROR_BAD_BINDING "bad_binding"
 #define URNET_SN_FLEET_CLAIM_ERROR_BAD_MANIFEST "bad_manifest"
@@ -1062,16 +1093,45 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SN_FLEET_CLAIM_ERROR_HOTKEY_OWNED_ELSEWHERE "hotkey_owned_elsewhere"
 #define URNET_SN_FLEET_CLAIM_ERROR_REGISTRATION_CLOSED "registration_closed"
 #define URNET_SN_FLEET_CLAIM_ERROR_SECRET_STORE "secret_store_failed"
+#define URNET_SN_FLEET_CLAIM_ERROR_SECRET_STORE_ABSENT "secret_store_absent"
 #define URNET_SN_FLEET_CLAIM_ERROR_SERVER "server_unavailable"
+#define URNET_SN_FLEET_CLAIM_ERROR_SESSION_CHANGED "session_changed"
 #define URNET_SN_FLEET_CLAIM_ERROR_TOP_UP_REFUSED "top_up_refused"
 #define URNET_SN_FLEET_CLAIM_ERROR_WALLET_SIGNATURE "wallet_signature_invalid"
 #define URNET_SN_FLEET_CLAIM_MAX_BURN_RAO 5000000
+#define URNET_SN_FLEET_CLAIM_REMINDER_BODY_ID "top200_claim_reminder_body"
+#define URNET_SN_FLEET_CLAIM_REMINDER_TITLE_ID "top200_claim_reminder_title"
+#define URNET_SN_FLEET_CLAIM_SCREEN_APPROVE_KEY "approve_key"
+#define URNET_SN_FLEET_CLAIM_SCREEN_CHOOSING_DEVICES "choosing_devices"
+#define URNET_SN_FLEET_CLAIM_SCREEN_CLAIMED "claimed"
+#define URNET_SN_FLEET_CLAIM_SCREEN_CLAIM_AGAIN "claim_again"
+#define URNET_SN_FLEET_CLAIM_SCREEN_CLOSED "closed"
+#define URNET_SN_FLEET_CLAIM_SCREEN_CONVERTING "converting"
+#define URNET_SN_FLEET_CLAIM_SCREEN_CONVERT_ALL "convert_all"
+#define URNET_SN_FLEET_CLAIM_SCREEN_ELSEWHERE "elsewhere"
+#define URNET_SN_FLEET_CLAIM_SCREEN_FAILED "failed"
+#define URNET_SN_FLEET_CLAIM_SCREEN_LOADING "loading"
+#define URNET_SN_FLEET_CLAIM_SCREEN_NEEDS_DEVICE "needs_device"
+#define URNET_SN_FLEET_CLAIM_SCREEN_NEEDS_FUNDS "needs_funds"
+#define URNET_SN_FLEET_CLAIM_SCREEN_NOT_PROMPTED "not_prompted"
+#define URNET_SN_FLEET_CLAIM_SCREEN_NO_PAYOUT_KEY "no_payout_key"
+#define URNET_SN_FLEET_CLAIM_SCREEN_OWNER_ONLY "owner_only"
+#define URNET_SN_FLEET_CLAIM_SCREEN_PUBLISHING "publishing"
+#define URNET_SN_FLEET_CLAIM_SCREEN_READY "ready"
+#define URNET_SN_FLEET_CLAIM_SCREEN_REGISTERING "registering"
+#define URNET_SN_FLEET_CLAIM_SCREEN_REGISTER_IN_WALLET "register_in_wallet"
+#define URNET_SN_FLEET_CLAIM_SCREEN_SIGN_IN_WALLET "sign_in_wallet"
+#define URNET_SN_FLEET_CLAIM_SCREEN_WAITING_COST "waiting_cost"
+#define URNET_SN_FLEET_CLAIM_SCREEN_WAITING_DEVICES "waiting_devices"
+#define URNET_SN_FLEET_CLAIM_SCREEN_WAITING_TOP_UP "waiting_top_up"
+#define URNET_SN_FLEET_CLAIM_SCREEN_WAITING_TO_REGISTER "waiting_to_register"
 #define URNET_SN_FLEET_CLAIM_STAGE_BOUND "bound"
 #define URNET_SN_FLEET_CLAIM_STAGE_CHOOSING_DEVICES "choosing_devices"
 #define URNET_SN_FLEET_CLAIM_STAGE_CLOSED "closed"
 #define URNET_SN_FLEET_CLAIM_STAGE_CONVERTING "converting"
 #define URNET_SN_FLEET_CLAIM_STAGE_FAILED "failed"
 #define URNET_SN_FLEET_CLAIM_STAGE_HOTKEY_ELSEWHERE "hotkey_elsewhere"
+#define URNET_SN_FLEET_CLAIM_STAGE_NEEDS_DEVICE "needs_device"
 #define URNET_SN_FLEET_CLAIM_STAGE_NEEDS_FUNDS "needs_funds"
 #define URNET_SN_FLEET_CLAIM_STAGE_NEEDS_TAP "needs_tap"
 #define URNET_SN_FLEET_CLAIM_STAGE_NEEDS_WALLET_AUTHORIZATION "needs_wallet_authorization"
@@ -1084,6 +1144,10 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SN_FLEET_CLAIM_STAGE_WAITING_MIRROR "waiting_mirror"
 #define URNET_SN_FLEET_CLAIM_STAGE_WAITING_REGISTER_WINDOW "waiting_register_window"
 #define URNET_SN_FLEET_CLAIM_STAGE_WAITING_TOP_UP "waiting_top_up"
+#define URNET_SN_FLEET_CLAIM_TAP_REASON_AGAIN "again"
+#define URNET_SN_FLEET_CLAIM_TAP_REASON_CONVERT_ALL "convert_all"
+#define URNET_SN_FLEET_CLAIM_TAP_REASON_FIRST "first"
+#define URNET_SN_FLEET_CLAIM_TAP_REASON_NEW_KEY "new_key"
 #define URNET_SN_FLEET_DEVICE_ACTION_NONE "none"
 #define URNET_SN_FLEET_DEVICE_ACTION_PINNED "pinned"
 #define URNET_SN_FLEET_DEVICE_ACTION_REFUSED "refused"
@@ -1386,6 +1450,8 @@ typedef void (*urnet_auth_verify_send_cb)(void* user_data, const char* result_js
 typedef void (*urnet_auth_wallet_challenge_cb)(void* user_data, const char* result_json, const char* err_param);
 /* BittensorConvertEstimateCallback */
 typedef void (*urnet_bittensor_convert_estimate_cb)(void* user_data, const char* result_json, const char* err_param);
+/* BittensorConvertListener */
+typedef void (*urnet_bittensor_convert_cb)(void* user_data, const char* snapshot_json);
 /* BittensorConvertReceiptCallback */
 typedef void (*urnet_bittensor_convert_receipt_cb)(void* user_data, const char* result_json, const char* err_param);
 /* BittensorConvertSubmitCallback */
@@ -1784,6 +1850,8 @@ typedef void (*urnet_sn_ctf_client_cb)(void* user_data, const char* result_json,
 typedef void (*urnet_sn_epoch_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SnFleetClaimCallback */
 typedef void (*urnet_sn_fleet_claim_cb)(void* user_data, const char* result_json, const char* err_param);
+/* SnFleetClaimListener */
+typedef void (*urnet_sn_fleet_claim_listener_cb)(void* user_data, const char* snapshot_json);
 /* SnFleetClaimStore */
 typedef char* (*urnet_sn_fleet_claim_store_load_sn_fleet_coldkey_phrase_cb)(void* user_data, const char* network_id);
 typedef char* (*urnet_sn_fleet_claim_store_load_sn_fleet_hotkey_seed_cb)(void* user_data, const char* network_id);
@@ -2199,6 +2267,19 @@ void urnet_async_local_state_parse_by_jwt(uint64_t self, urnet_parse_by_jwt_cb c
 void urnet_async_local_state_set_by_client_jwt(uint64_t self, const char* by_client_jwt, urnet_commit_cb callback_complete, void* callback_user_data);
 void urnet_async_local_state_set_by_jwt(uint64_t self, const char* by_jwt, urnet_commit_cb callback_complete, void* callback_user_data);
 
+/* ----- BittensorConvertViewController ----- */
+
+uint64_t urnet_bittensor_convert_view_controller_add_listener(uint64_t self, urnet_bittensor_convert_cb listener_bittensor_convert_changed, void* listener_user_data);
+void urnet_bittensor_convert_view_controller_check_now(uint64_t self);
+void urnet_bittensor_convert_view_controller_close(uint64_t self);
+void urnet_bittensor_convert_view_controller_confirm(uint64_t self);
+char* urnet_bittensor_convert_view_controller_get_snapshot(uint64_t self);
+void urnet_bittensor_convert_view_controller_set_amount(uint64_t self, const char* text);
+void urnet_bittensor_convert_view_controller_start(uint64_t self);
+void urnet_bittensor_convert_view_controller_start_over(uint64_t self);
+void urnet_bittensor_convert_view_controller_stop(uint64_t self);
+void urnet_bittensor_convert_view_controller_use_max(uint64_t self);
+
 /* ----- BittensorLocalKeyFlow ----- */
 
 uint64_t urnet_bittensor_local_key_flow_add_bittensor_local_key_flow_listener(uint64_t self, urnet_bittensor_local_key_flow_cb listener_bittensor_local_key_flow_changed, void* listener_user_data);
@@ -2251,6 +2332,7 @@ char* urnet_bittensor_wallet_session_platform(uint64_t self);
 char* urnet_bittensor_wallet_session_proof(uint64_t self);
 char* urnet_bittensor_wallet_session_purpose(uint64_t self);
 bool urnet_bittensor_wallet_session_set_challenge(uint64_t self, const char* result_json, int64_t now_millis, char** out_error);
+bool urnet_bittensor_wallet_session_set_fleet_authorization(uint64_t self, const char* message, const char* coldkey_ss58, int64_t now_millis, char** out_error);
 bool urnet_bittensor_wallet_session_set_network_consent_challenge(uint64_t self, const char* result_json, int64_t now_millis, char** out_error);
 void urnet_bittensor_wallet_session_set_wallet_connect_project_id(uint64_t self, const char* project_id);
 char* urnet_bittensor_wallet_session_sign_request(uint64_t self, char** out_error);
@@ -3708,6 +3790,22 @@ void urnet_sn_fleet_claim_refresh(uint64_t self, urnet_sn_fleet_claim_cb callbac
 void urnet_sn_fleet_claim_submit_wallet_authorization(uint64_t self, const char* signature, urnet_sn_fleet_claim_cb callback_result, void* callback_user_data);
 void urnet_sn_fleet_claim_tap(uint64_t self, urnet_sn_fleet_claim_cb callback_result, void* callback_user_data);
 
+/* ----- SnFleetClaimViewController ----- */
+
+uint64_t urnet_sn_fleet_claim_view_controller_add_listener(uint64_t self, urnet_sn_fleet_claim_listener_cb listener_sn_fleet_claim_changed, void* listener_user_data);
+void urnet_sn_fleet_claim_view_controller_check_now(uint64_t self);
+void urnet_sn_fleet_claim_view_controller_clear_device(uint64_t self);
+void urnet_sn_fleet_claim_view_controller_close(uint64_t self);
+char* urnet_sn_fleet_claim_view_controller_get_snapshot(uint64_t self);
+void urnet_sn_fleet_claim_view_controller_leave(uint64_t self);
+void urnet_sn_fleet_claim_view_controller_rejoin(uint64_t self);
+void urnet_sn_fleet_claim_view_controller_set_device(uint64_t self, uint64_t device);
+void urnet_sn_fleet_claim_view_controller_set_screen_visible(uint64_t self, bool visible);
+void urnet_sn_fleet_claim_view_controller_start(uint64_t self);
+void urnet_sn_fleet_claim_view_controller_stop(uint64_t self);
+void urnet_sn_fleet_claim_view_controller_submit_wallet_signature(uint64_t self, const char* signature);
+void urnet_sn_fleet_claim_view_controller_tap(uint64_t self);
+
 /* ----- SnFleetDevice ----- */
 
 void urnet_sn_fleet_device_check(uint64_t self, urnet_sn_fleet_device_check_cb callback_result, void* callback_user_data);
@@ -4094,6 +4192,8 @@ char* urnet_network_user_email_sign_in(const char* user_json);
 char* urnet_new_alert_data_low_shown_event(void);
 char* urnet_new_alert_pro_ending_shown_event(void);
 uint64_t urnet_new_async_local_state(const char* local_storage_home);
+uint64_t urnet_new_bittensor_convert_view_controller(uint64_t device, urnet_bittensor_local_key_store_add_key_cb store_add_key, urnet_bittensor_local_key_store_delete_key_cb store_delete_key, urnet_bittensor_local_key_store_key_address_cb store_key_address, urnet_bittensor_local_key_store_key_phrase_cb store_key_phrase, urnet_bittensor_local_key_store_read_note_cb store_read_note, urnet_bittensor_local_key_store_write_note_cb store_write_note, void* store_user_data);
+uint64_t urnet_new_bittensor_convert_view_controller_for_network_space(uint64_t network_space, urnet_bittensor_local_key_store_add_key_cb store_add_key, urnet_bittensor_local_key_store_delete_key_cb store_delete_key, urnet_bittensor_local_key_store_key_address_cb store_key_address, urnet_bittensor_local_key_store_key_phrase_cb store_key_phrase, urnet_bittensor_local_key_store_read_note_cb store_read_note, urnet_bittensor_local_key_store_write_note_cb store_write_note, void* store_user_data);
 uint64_t urnet_new_bittensor_local_key_flow(uint64_t api, const char* network_id, urnet_bittensor_local_key_store_add_key_cb store_add_key, urnet_bittensor_local_key_store_delete_key_cb store_delete_key, urnet_bittensor_local_key_store_key_address_cb store_key_address, urnet_bittensor_local_key_store_key_phrase_cb store_key_phrase, urnet_bittensor_local_key_store_read_note_cb store_read_note, urnet_bittensor_local_key_store_write_note_cb store_write_note, void* store_user_data);
 uint64_t urnet_new_bittensor_wallet_session(const char* wallet_id, const char* platform, const char* purpose, const char* redirect_link, char** out_error);
 uint64_t urnet_new_client_event_queue(uint64_t network_space, const char* platform, const char* app_version, const char* locale);
@@ -4152,6 +4252,8 @@ uint64_t urnet_new_sign_in_manage_devices_view_controller(uint64_t api, const ch
 char* urnet_new_signup_optout_changed_event(bool product_updates);
 char* urnet_new_sn_chain_settings(void);
 uint64_t urnet_new_sn_fleet_claim(uint64_t api, const char* settings_json, urnet_sn_fleet_claim_store_load_sn_fleet_coldkey_phrase_cb store_load_sn_fleet_coldkey_phrase, urnet_sn_fleet_claim_store_load_sn_fleet_hotkey_seed_cb store_load_sn_fleet_hotkey_seed, urnet_sn_fleet_claim_store_save_sn_fleet_hotkey_seed_cb store_save_sn_fleet_hotkey_seed, void* store_user_data);
+uint64_t urnet_new_sn_fleet_claim_view_controller(uint64_t device, urnet_sn_fleet_claim_store_load_sn_fleet_coldkey_phrase_cb store_load_sn_fleet_coldkey_phrase, urnet_sn_fleet_claim_store_load_sn_fleet_hotkey_seed_cb store_load_sn_fleet_hotkey_seed, urnet_sn_fleet_claim_store_save_sn_fleet_hotkey_seed_cb store_save_sn_fleet_hotkey_seed, void* store_user_data);
+uint64_t urnet_new_sn_fleet_claim_view_controller_for_network_space(uint64_t network_space, urnet_sn_fleet_claim_store_load_sn_fleet_coldkey_phrase_cb store_load_sn_fleet_coldkey_phrase, urnet_sn_fleet_claim_store_load_sn_fleet_hotkey_seed_cb store_load_sn_fleet_hotkey_seed, urnet_sn_fleet_claim_store_save_sn_fleet_hotkey_seed_cb store_save_sn_fleet_hotkey_seed, void* store_user_data);
 uint64_t urnet_new_sn_fleet_device_for_local(uint64_t api, uint64_t device, urnet_sn_fleet_device_store_load_sn_fleet_device_state_cb store_load_sn_fleet_device_state, urnet_sn_fleet_device_store_save_sn_fleet_device_state_cb store_save_sn_fleet_device_state, void* store_user_data);
 uint64_t urnet_new_sn_fleet_device_for_remote(uint64_t api, uint64_t device, urnet_sn_fleet_device_store_load_sn_fleet_device_state_cb store_load_sn_fleet_device_state, urnet_sn_fleet_device_store_save_sn_fleet_device_state_cb store_save_sn_fleet_device_state, void* store_user_data);
 char* urnet_new_split_app_rule(const char* app_id, const char* app_id_kind, const char* mode);
@@ -4957,6 +5059,40 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   error?: SnError | null
  */
 
+/* BittensorConvertSnapshot (json):
+ *   version: number
+ *   screen: string
+ *   title_id: string
+ *   body_id: string
+ *   amount_text: string
+ *   amount_generation: number
+ *   can_edit: boolean
+ *   can_use_max: boolean
+ *   balance_text: string
+ *   tao_balance_text: string
+ *   max_text: string
+ *   price_text: string
+ *   receive_text: string
+ *   minimum_text: string
+ *   fee_text: string
+ *   estimating: boolean
+ *   has_estimate: boolean
+ *   fee_note_id: string
+ *   remainder_note_id: string
+ *   remainder_text: string
+ *   error_id: string
+ *   error_text: string
+ *   error_code: string
+ *   action: string
+ *   action_label_id: string
+ *   action_enabled: boolean
+ *   busy: boolean
+ *   sold_text: string
+ *   received_text: string
+ *   transaction_hash: string
+ *   funds_disclaimer: string
+ */
+
 /* BittensorConvertSubmission (json):
  *   tx_hash?: string
  *   coldkey_ss58?: string
@@ -4981,6 +5117,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   offers_wallet: boolean
  *   offers_finish_setup: boolean
  *   offers_key_screen: boolean
+ *   offers_convert: boolean
  *   replaces_payout_wallet: boolean
  *   owner_only: boolean
  *   payouts_start_next_epoch: boolean
@@ -8616,8 +8753,55 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   message: string
  */
 
+/* SnFleetClaimSnapshot (json):
+ *   version: number
+ *   loaded: boolean
+ *   screen: string
+ *   title_id: string
+ *   body_id: string
+ *   detail_id: string
+ *   warning_id: string
+ *   action: string
+ *   action_label_id: string
+ *   action_enabled: boolean
+ *   tile_taps: boolean
+ *   busy: boolean
+ *   date_millis: number
+ *   amount_text: string
+ *   address_text: string
+ *   sold_text: string
+ *   received_text: string
+ *   shows_progress: boolean
+ *   chosen: number
+ *   ready: number
+ *   bound: number
+ *   refused: number
+ *   still_to_update: number
+ *   wallet_message: string
+ *   wallet_address: string
+ *   wallet_command: string
+ *   guide_url: string
+ *   hotkey_address: string
+ *   registered: boolean
+ *   uid: number
+ *   current_epoch: number
+ *   device_state: string
+ *   device_text_id: string
+ *   device_date_millis: number
+ *   device_action: string
+ *   device_action_label_id: string
+ *   device_busy: boolean
+ *   remind_known: boolean
+ *   remind_at_millis: number
+ *   next_look_at_millis: number
+ *   funds_disclaimer: string
+ *   stage: string
+ *   error_code: string
+ */
+
 /* SnFleetClaimState (json):
  *   stage: string
+ *   tap_reason?: string
  *   error_code?: string
  *   error_message?: string
  *   retry_after_seconds?: number
@@ -8629,6 +8813,10 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   uid?: number
  *   wallet_message?: string
  *   burn_limit_rao?: number
+ *   register_cost_rao?: number
+ *   funds_needed_rao?: number
+ *   convert_all_alpha_rao?: number
+ *   convert_all_tao_rao?: number
  *   register_after_block?: number
  *   current_epoch?: number
  *   chosen: number
@@ -8636,6 +8824,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   bound: number
  *   refused: number
  *   still_to_update: number
+ *   checked: number
  *   top_up_used: boolean
  *   funds_disclaimer: string
  *   remind_at_millis?: number
