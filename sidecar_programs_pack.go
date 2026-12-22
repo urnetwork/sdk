@@ -243,7 +243,11 @@ func (self *SidecarPrograms) ControlPack(requestJson string) (string, error) {
 			}
 		} else {
 			request.Network = network
-			if err := self.args.remote.call(self.ctx(), sidecar.DaemonMethodPackControl, request, true, &result); err != nil {
+			call := self.args.remote.call
+			if request.Waits() {
+				call = self.callApart
+			}
+			if err := call(self.ctx(), sidecar.DaemonMethodPackControl, request, true, &result); err != nil {
 				return "", err
 			}
 		}

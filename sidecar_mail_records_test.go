@@ -134,6 +134,12 @@ func (self *testMailRecordsBackend) networkMail(ctx context.Context, enable bool
 	return "off", nil
 }
 
+// The app's off switch reaches its own call.
+func (self *testMailRecordsBackend) networkMailOff(ctx context.Context) (string, error) {
+	self.actions = append(self.actions, "disable")
+	return "off", nil
+}
+
 // Changing the network mail service must leave the local receiver setting alone.
 func TestMailRecordsNetworkMailIsSeparateFromReceiving(t *testing.T) {
 	if sidecarNetworkMailState(false, false) != "unknown" || sidecarNetworkMailState(false, true) != "off" ||
@@ -151,6 +157,11 @@ func TestMailRecordsNetworkMailIsSeparateFromReceiving(t *testing.T) {
 	mail.EnableNetworkMail(enable)
 	if result, err := enable.await(t); err != nil || !result.Ok || result.Value != "on" || !slices.Equal(backend.actions, []string{"status", "enable"}) {
 		t.Fatal("enable did not take the explicit route", err)
+	}
+	disable := newTestEvsCallback[*SidecarResult]()
+	mail.DisableNetworkMail(disable)
+	if result, err := disable.await(t); err != nil || !result.Ok || result.Value != "off" || !slices.Equal(backend.actions, []string{"status", "enable", "disable"}) {
+		t.Fatal("disable did not take the explicit route", err)
 	}
 }
 

@@ -1101,6 +1101,13 @@ inline constexpr const char* SidecarCodeRevokeRefused = "REVOKE_REFUSED";
 inline constexpr const char* SidecarCodeRevokeSelf = "REVOKE_SELF";
 inline constexpr const char* SidecarCodeRevokeSince = "REVOKE_SINCE";
 inline constexpr const char* SidecarCodeRevokeStale = "REVOKE_STALE";
+inline constexpr const char* SidecarCodeSignOutChanged = "SIGN_OUT_CHANGED";
+inline constexpr const char* SidecarCodeSignOutLocalOnly = "SIGN_OUT_LOCAL_ONLY";
+inline constexpr const char* SidecarCodeSignOutNotEnrolled = "SIGN_OUT_NOT_ENROLLED";
+inline constexpr const char* SidecarCodeSignOutNotReady = "SIGN_OUT_NOT_READY";
+inline constexpr const char* SidecarCodeSignOutPending = "SIGN_OUT_PENDING";
+inline constexpr const char* SidecarCodeSignOutRetry = "SIGN_OUT_RETRY";
+inline constexpr const char* SidecarCodeSignOutUnverified = "SIGN_OUT_UNVERIFIED";
 inline constexpr const char* SidecarCodeStartOverInstanceLost = "START_OVER_INSTANCE_LOST";
 inline constexpr const char* SidecarCodeStartOverLocalOnly = "START_OVER_LOCAL_ONLY";
 inline constexpr const char* SidecarCodeStartOverLocked = "START_OVER_LOCKED";
@@ -41534,12 +41541,14 @@ public:
 	void export_(const std::string& dir, SidecarResultCallback callback) const;
 	void getMailStoreReceiver(SidecarResultCallback callback) const;
 	void import(const std::string& dir, SidecarResultCallback callback) const;
+	void keepsOffline(const std::string& repo_id, SidecarResultCallback callback) const;
 	SidecarMigrations migrations() const;
 	SidecarPairings pairings() const;
 	void refresh() const;
 	void setBackup(bool enabled, SidecarResultCallback callback) const;
 	void setCacheCap(int64_t byte_count, SidecarResultCallback callback) const;
 	void setCap(int64_t byte_count, SidecarResultCallback callback) const;
+	void setKeepOffline(const std::string& repo_id, bool keep, SidecarResultCallback callback) const;
 	void setMailStoreReceiver(const std::string& expected, SidecarResultCallback callback) const;
 	void setStoreIndexer(const std::string& sidecar_id, const std::string& enclave_id, SidecarResultCallback callback) const;
 	std::string state() const;
@@ -66159,6 +66168,10 @@ inline void SidecarStorage::import(const std::string& dir, SidecarResultCallback
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_storage_import(handle(), dir.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
+inline void SidecarStorage::keepsOffline(const std::string& repo_id, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_storage_keeps_offline(handle(), repo_id.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
 inline SidecarMigrations SidecarStorage::migrations() const {
 	SidecarMigrations r(urnet_sidecar_storage_migrations(handle()));
 	return r;
@@ -66181,6 +66194,10 @@ inline void SidecarStorage::setCacheCap(int64_t byte_count, SidecarResultCallbac
 inline void SidecarStorage::setCap(int64_t byte_count, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_storage_set_cap(handle(), byte_count, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void SidecarStorage::setKeepOffline(const std::string& repo_id, bool keep, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_storage_set_keep_offline(handle(), repo_id.c_str(), keep, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
 inline void SidecarStorage::setMailStoreReceiver(const std::string& expected, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
