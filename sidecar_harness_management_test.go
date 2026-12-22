@@ -25,6 +25,9 @@ type testManagedHarness struct {
 	mutations int
 	wrong     bool
 	refuse    bool
+	// what the managed agent still asks, and the answers it was sent
+	questions []*sidecar.HarnessQuestionRequest
+	answers   []*sidecar.HarnessQuestionResponse
 }
 
 // Bound by the paired daemon, not by launch input.
@@ -72,6 +75,21 @@ func (self *testManagedHarness) call(ctx context.Context, method string, params 
 		if self.refuse {
 			return sidecar.ErrHarnessRpcRefused
 		}
+	case "questions", "answer_question":
+		var question sidecar.HarnessRemoteQuestion
+		if p.View == "" || json.Unmarshal(p.Body, &question) != nil || question.Agent != self.row.Id || question.Run != self.row.Run ||
+			(question.Response != nil) != (p.Operation == "answer_question") {
+			self.wrong = true
+			return sidecar.ErrHarnessRpcRefused
+		}
+		if self.refuse {
+			return sidecar.ErrHarnessRpcRefused
+		}
+		if question.Response != nil {
+			self.answers = append(self.answers, question.Response)
+			self.questions = slices.DeleteFunc(self.questions, func(asked *sidecar.HarnessQuestionRequest) bool { return asked.Id == question.Response.Id })
+		}
+		response.Questions = self.questions
 	case "unmanage", "watch", "events":
 		if p.View == "" {
 			self.wrong = true
@@ -143,6 +161,62 @@ func TestSidecarHarnessManagementLease(t *testing.T) {
 	defer backend.lock.Unlock()
 	if backend.wrong || backend.mutations != 1 || !slices.Equal(backend.commands, []string{"prompt", "steer", "follow_up", "abort", "prompt"}) {
 		t.Fatalf("commands=%v launched=%d fallback=%v", backend.commands, backend.mutations, backend.wrong)
+	}
+}
+
+// The view that watches a managed agent shows what it asks and sends the person's one answer. A refusal, or a view that
+// ended, never falls back to an agent of this device's own.
+func TestSidecarHarnessManagementQuestions(t *testing.T) {
+	backend := &testManagedHarness{row: sidecar.HarnessManageAgent{Id: sidecar.NewId(), Run: sidecar.NewId()}, handle: sidecar.NewId().String(), launched: sidecar.NewId().String()}
+	asked := &sidecar.HarnessQuestionRequest{Id: sidecar.NewId(), AgentId: backend.row.Id, RunId: backend.row.Run}
+	backend.questions = []*sidecar.HarnessQuestionRequest{asked}
+	view := newSidecarHarnessOver(&sidecarComputeArgs{ctx: t.Context(), remote: backend}, nil, &sidecarHarnessHost{}, nil)
+	const target = "enclave:studio"
+	agent, run := backend.row.Id.String(), backend.row.Run.String()
+	if err := view.Manage(target); err != nil {
+		t.Fatal(err)
+	}
+	shown := func() []*sidecar.HarnessQuestionRequest {
+		t.Helper()
+		encoded, err := view.PendingQuestions(agent, run)
+		if err != nil {
+			t.Fatal(err)
+		}
+		questions := []*sidecar.HarnessQuestionRequest{}
+		if err := json.Unmarshal([]byte(encoded), &questions); err != nil {
+			t.Fatal(err)
+		}
+		return questions
+	}
+	if questions := shown(); len(questions) != 1 || questions[0].Id != asked.Id {
+		t.Fatalf("the view shows %+v", questions)
+	}
+	encoded, err := json.Marshal(&sidecar.HarnessQuestionResponse{Id: asked.Id, Answers: []sidecar.HarnessQuestionAnswer{{Question: 0, Choices: []int{1}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	backend.refuse = true
+	if err := view.RespondQuestion(agent, run, string(encoded)); !errors.Is(err, sidecar.ErrHarnessRpcRefused) {
+		t.Fatalf("a refused answer returned %v", err)
+	}
+	backend.refuse = false
+	if err := view.RespondQuestion(agent, run, string(encoded)); err != nil {
+		t.Fatal(err)
+	}
+	if questions := shown(); len(questions) != 0 {
+		t.Fatalf("after the answer the view shows %+v", questions)
+	}
+	view.Unmanage(target)
+	if _, err := view.PendingQuestions(agent, run); err == nil {
+		t.Fatal("a view that ended still shows questions")
+	}
+	if err := view.RespondQuestion(agent, run, string(encoded)); err == nil {
+		t.Fatal("a view that ended still answers")
+	}
+	backend.lock.Lock()
+	defer backend.lock.Unlock()
+	if backend.wrong || len(backend.answers) != 1 || backend.answers[0].Id != asked.Id || !slices.Equal(backend.answers[0].Answers[0].Choices, []int{1}) {
+		t.Fatalf("the agent got %+v, fallback=%v", backend.answers, backend.wrong)
 	}
 }
 

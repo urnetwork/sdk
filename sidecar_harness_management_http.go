@@ -11,6 +11,11 @@ type sidecarManagedHarnesses struct{}
 // Retain the ordinary HTTP text path.
 func (self *SidecarHarness) sendManaged(id, mode, text string) (bool, error) { return false, nil }
 
+// No other device's run is open on this leg.
+func (self *SidecarHarness) managedAct(id, operation string, params, reading any) (bool, error) {
+	return false, nil
+}
+
 // Retain the ordinary HTTP UI path.
 func (self *SidecarHarness) respondManaged(response *sidecar.HarnessUiResponse) (bool, error) {
 	return false, nil
