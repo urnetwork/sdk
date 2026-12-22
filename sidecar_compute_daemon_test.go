@@ -27,6 +27,7 @@ func TestComputeControlWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodComputeRedeem:        sidecar.DaemonMethodComputeRedeem,
 		sidecarControlMethodComputeRequest:       sidecar.DaemonMethodComputeRequest,
 		sidecarControlMethodComputeCharges:       sidecar.DaemonMethodComputeCharges,
+		sidecarControlMethodComputeStatement:     sidecar.DaemonMethodComputeStatement,
 		sidecarControlMethodComputeSpend:         sidecar.DaemonMethodComputeSpend,
 		sidecarControlMethodComputeBudgetRaise:   sidecar.DaemonMethodComputeBudgetRaise,
 		sidecarControlMethodComputeTerms:         sidecar.DaemonMethodComputeTerms,
@@ -80,6 +81,11 @@ func TestComputeControlWireMatchesTheDaemon(t *testing.T) {
 	strict("redeem", &sidecarControlComputeRedeemParams{Network: "n", Code: "TESTCODE0001"}, redeem)
 	charges := &sidecar.DaemonComputeChargesParams{}
 	strict("charges", &sidecarControlComputeChargesParams{Network: "n", Cursor: "c"}, charges)
+	statement := &sidecar.DaemonComputeStatementParams{}
+	strict("statement", &sidecarControlComputeStatementParams{Network: "n", Month: "2026-12"}, statement)
+	if statement.Month != "2026-12" || statement.Network != "n" || confirms[sidecarControlMethodComputeStatement] {
+		t.Errorf("the daemon reads the statement %+v, a read that asks for no confirmation", statement)
+	}
 	spend := &sidecar.DaemonComputeSpendParams{}
 	strict("spend", &sidecarControlComputeSpendParams{Network: "n", By: "agent"}, spend)
 	if invoice.Asset != "btc" || invoice.Usd != 10 || redeem.Code != "TESTCODE0001" || charges.Cursor != "c" || spend.By != "agent" || spend.Network != "n" {
