@@ -69,6 +69,7 @@ func TestMailInboxLocalBackendAnswersTheCore(t *testing.T) {
 		"list":    func() (string, error) { return inbox.List(`{"inboxes":true}`) },
 		"archive": func() (string, error) { return inbox.List(`{"folder":"archive"}`) },
 		"read":    func() (string, error) { return inbox.Read(testMailInboxMessage(1).Id) },
+		"sends":   func() (string, error) { return inbox.Sends(`{"open":true}`) },
 		"flag": func() (string, error) {
 			return inbox.Flag(`{"ids":["` + testMailInboxMessage(1).Id + `"],"seen":true}`)
 		},
