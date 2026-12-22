@@ -33,7 +33,7 @@
 //	                          names the team and the role the invite names, which an admitting device signs
 //	PlanRemoveMember(json)    {"member_id"}: the MemberRevoke's plan from the verified log, for the app to show before the
 //	                          person confirms: the role, whether k of n sign, the devices it revokes, the agents that stay,
-//	                          the repos that rotate
+//	                          the repos that rotate, and that the member's devices keep what they had downloaded
 //	RemoveMember(json)        {"member_id"}, the person having confirmed the plan: POST /network/member-remove, the
 //	                          server's denial at once, with what it ended; then the MemberRevoke, which is the removal,
 //	                          signed by this device or proposed for the other admins' cosigns. A member the server denied
@@ -688,6 +688,9 @@ func (self *SidecarTeam) PlanRemoveMember(requestJson string) (string, error) {
 		plan, err := self.core.planMemberRevoke(ctx, sidecar.Id(memberId.id))
 		if err != nil {
 			return self.answer(answer, self.coreRefusal(err))
+		}
+		if plan != nil {
+			plan.KeepsNote = sidecarTeamRemovedKeepsNote
 		}
 		answer.Plan = plan
 		// a plan changes nothing, so it tells no listener

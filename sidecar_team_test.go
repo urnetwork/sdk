@@ -1125,6 +1125,8 @@ func TestSidecarTeamPlanRemoveMemberReadsTheVerifiedLog(t *testing.T) {
 	connect.AssertEqual(t, planned["role"], "admin")
 	connect.AssertEqual(t, planned["admin_set"], true)
 	connect.AssertEqual(t, planned["signatures"], float64(2))
+	// the app says before the person confirms that nothing already read is taken back
+	connect.AssertEqual(t, planned["keeps_note"], sidecarTeamRemovedKeepsNote)
 	connect.AssertEqual(t, core.taken(), []string{"plan " + teamTestOtherMemberId})
 	connect.AssertEqual(t, len(server.take()), 0)
 
