@@ -172,29 +172,38 @@ func (self *SidecarHarness) Continue(specJson string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		history, err := self.historyOf()
+		continued, err := self.continueRun(self.ctx(), spec)
 		if err != nil {
 			return "", err
-		}
-		if spec.Enclave != "" {
-			review := spec.Confirmed
-			if review == nil || review.RunId != spec.RunId || review.Enclave == nil ||
-				review.Enclave.Target.Name != spec.Enclave || review.Enclave.ConfirmationId == (sidecar.Id{}) {
-				return "", sidecar.ErrSessionContinueEnclave
-			}
-		} else if spec.Confirmed != nil {
-			return "", sidecar.ErrSessionEnclaveConfirm
-		}
-		continued, err := history.Continue(self.ctx(), spec)
-		if err != nil {
-			return "", err
-		}
-		if spec.Enclave == "" && self.harness != nil {
-			if agent, ok := self.harness.Agent(continued.AgentId); ok {
-				// the person is attached to its run while a listener is added, as to an agent NewAgent starts
-				self.attachWhileListened(agent)
-			}
 		}
 		return continued.NewRunId.String(), nil
 	})
+}
+
+// See Continue.
+func (self *SidecarHarness) continueRun(ctx context.Context, spec *sidecar.SessionContinueSpec) (*sidecar.SessionContinued, error) {
+	history, err := self.historyOf()
+	if err != nil {
+		return nil, err
+	}
+	if spec.Enclave != "" {
+		review := spec.Confirmed
+		if review == nil || review.RunId != spec.RunId || review.Enclave == nil ||
+			review.Enclave.Target.Name != spec.Enclave || review.Enclave.ConfirmationId == (sidecar.Id{}) {
+			return nil, sidecar.ErrSessionContinueEnclave
+		}
+	} else if spec.Confirmed != nil {
+		return nil, sidecar.ErrSessionEnclaveConfirm
+	}
+	continued, err := history.Continue(ctx, spec)
+	if err != nil {
+		return nil, err
+	}
+	if spec.Enclave == "" && self.harness != nil {
+		if agent, ok := self.harness.Agent(continued.AgentId); ok {
+			// the person is attached to its run while a listener is added, as to an agent NewAgent starts
+			self.attachWhileListened(agent)
+		}
+	}
+	return continued, nil
 }

@@ -480,31 +480,34 @@ type sidecarHarnessAgentState struct {
 // The agents' state, JSON: each agent's id, name, model, run, whether it is at work and whether its run is tainted.
 func (self *SidecarHarness) Agents() (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		states := []*sidecarHarnessAgentState{}
-		if self.harness == nil {
-			func() {
-				self.stateLock.Lock()
-				defer self.stateLock.Unlock()
-				for _, reply := range self.remoteAgents {
-					states = append(states, &sidecarHarnessAgentState{Agent: reply.Agent, Task: reply.Task, Name: reply.Name, Model: reply.Model, Strength: reply.Strength, HarnessSettings: reply.HarnessSettings,
-						Run: reply.Run, Running: reply.Running, RunActivity: reply.RunActivity})
-				}
-			}()
-		} else {
-			for _, agent := range self.harness.Agents() {
-				tokens, window := sidecar.HarnessAgentContext(self.ctx(), agent)
-				activity, _ := self.harness.RunActivityState(agent.Id(), agent.Run().Id())
-				states = append(states, &sidecarHarnessAgentState{Agent: agent.Id().String(), Task: sidecar.HarnessAgentTask(agent), Name: agent.Name(),
-					Model: sidecar.HarnessAgentModel(agent), Strength: sidecar.HarnessAgentStrength(agent), HarnessSettings: sidecar.HarnessAgentSettings(agent), Run: agent.Run().Id().String(), Running: agent.Running(),
-					Tainted: agent.Run().Tainted(), ContextTokens: tokens, ContextWindow: window, RunActivity: activity})
-			}
-		}
-		encoded, err := json.Marshal(states)
+		encoded, err := json.Marshal(self.agentStates())
 		if err != nil {
 			return "", err
 		}
 		return string(encoded), nil
 	})
+}
+
+// The agents open in this Harness, or that this view knows of on the remote backend. Read from memory.
+func (self *SidecarHarness) agentStates() []*sidecarHarnessAgentState {
+	states := []*sidecarHarnessAgentState{}
+	if self.harness == nil {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		for _, reply := range self.remoteAgents {
+			states = append(states, &sidecarHarnessAgentState{Agent: reply.Agent, Task: reply.Task, Name: reply.Name, Model: reply.Model, Strength: reply.Strength, HarnessSettings: reply.HarnessSettings,
+				Run: reply.Run, Running: reply.Running, RunActivity: reply.RunActivity})
+		}
+		return states
+	}
+	for _, agent := range self.harness.Agents() {
+		tokens, window := sidecar.HarnessAgentContext(self.ctx(), agent)
+		activity, _ := self.harness.RunActivityState(agent.Id(), agent.Run().Id())
+		states = append(states, &sidecarHarnessAgentState{Agent: agent.Id().String(), Task: sidecar.HarnessAgentTask(agent), Name: agent.Name(),
+			Model: sidecar.HarnessAgentModel(agent), Strength: sidecar.HarnessAgentStrength(agent), HarnessSettings: sidecar.HarnessAgentSettings(agent), Run: agent.Run().Id().String(), Running: agent.Running(),
+			Tainted: agent.Run().Tainted(), ContextTokens: tokens, ContextWindow: window, RunActivity: activity})
+	}
+	return states
 }
 
 // Compacts agentId's context now, with instructions for its summary, while it is idle (DESIGN-UI.md's T11; §7.4);
