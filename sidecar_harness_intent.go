@@ -3,7 +3,9 @@
 package sdk
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"unicode/utf8"
 
 	"github.com/urnetwork/sidecar"
@@ -97,7 +99,7 @@ func (self *SidecarHarness) PendingQuestions(agent string, run string) (string, 
 			var reply struct {
 				Questions []*sidecar.HarnessQuestionRequest `json:"questions"`
 			}
-			if err := self.remote().call(self.ctx(), sidecarControlMethodHarnessEvents, request, true, &reply); err != nil {
+			if err := self.lookRemote(request, &reply); err != nil {
 				return "", err
 			}
 			if request.Network != self.network() {
@@ -115,6 +117,37 @@ func (self *SidecarHarness) PendingQuestions(agent string, run string) (string, 
 		}
 		return sidecarHarnessJson(pending)
 	})
+}
+
+// Reads an agent's events once, on a session of its own. The daemon takes a
+// session that reads a run's events for the person watching it as long as the
+// session lasts, so a look on the app's shared session would leave the run
+// someone to ask until the app closes, whoever is there.
+func (self *SidecarHarness) lookRemote(params *sidecarControlHarnessEventsParams, reply any) error {
+	remote := self.remote()
+	dialer, ownSession := remote.(interface {
+		dialOwn(ctx context.Context) (sidecarControlChannel, error)
+	})
+	if !ownSession {
+		return remote.call(self.ctx(), sidecarControlMethodHarnessEvents, params, true, reply)
+	}
+	callTimeout := defaultSidecarRemoteSettings().CallTimeout
+	if backend, ok := remote.(*sidecarRemoteBackend); ok {
+		callTimeout = backend.settings.CallTimeout
+	}
+	ctx, cancel := context.WithTimeout(self.ctx(), callTimeout)
+	defer cancel()
+	channel, err := dialer.dialOwn(ctx)
+	if err != nil {
+		return errors.Join(errSidecarRemoteOffline, err)
+	}
+	defer channel.close()
+	err = channel.call(ctx, sidecarControlMethodHarnessEvents, params, true, reply)
+	var refusal *sidecarControlError
+	if err == nil || errors.As(err, &refusal) {
+		return err
+	}
+	return errors.Join(errSidecarRemoteOffline, err)
 }
 
 // Submit the person's choices to their exact agent, run and question.
