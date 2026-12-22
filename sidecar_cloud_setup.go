@@ -168,8 +168,10 @@ type SidecarCloudResource struct {
 	SidecarId *Id `json:"sidecar_id,omitempty"`
 	// The enclave's id when the stack names one.
 	EnclaveId *Id `json:"enclave_id,omitempty"`
-	// An enclave's label, in SidecarCloudPlan.Label's words, once a device verified its evidence (CL10).
+	// An enclave's label and who holds its machine, in SidecarCloudPlan's words, once a device verified its evidence
+	// (CL10).
 	Label      string `json:"label,omitempty"`
+	Holder     string `json:"holder,omitempty"`
 	HoldsStore bool   `json:"holds_store,omitempty"`
 	// Its plan's estimate, for a create this Sidecar ran; 0 otherwise.
 	MonthlyMicros int64 `json:"monthly_micros,omitempty"`
@@ -849,7 +851,8 @@ func sidecarCloudResourceOf(status *sidecar.CloudStackStatus) *SidecarCloudResou
 	}
 	resource := &SidecarCloudResource{
 		ResourceId: sidecarIdOfValue(record.StackId), Cloud: record.Cloud, Region: record.Region, Kind: record.Kind,
-		Size: record.Shape, DiskByteCount: record.DataDiskGiB << 30, HoldsStore: record.Store, Label: string(status.Label),
+		Size: record.Shape, DiskByteCount: record.DataDiskGiB << 30, HoldsStore: record.Store,
+		Label: string(status.Label), Holder: status.Holder,
 	}
 	if record.Resources != nil {
 		resource.Account = record.Resources.Account
