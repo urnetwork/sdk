@@ -1648,6 +1648,7 @@ EXPORTS
 	urnet_normalize_product_updates_email
 	urnet_normalize_referral_code
 	urnet_order_connected_provider_locations
+	urnet_other_plan_notice_shows
 	urnet_packet_batch_get
 	urnet_packet_batch_ip_protocol
 	urnet_packet_batch_ip_version
@@ -2061,6 +2062,8 @@ EXPORTS
 	urnet_subscription_state_for
 	urnet_subscription_state_tracker_add_subscription_state_listener
 	urnet_subscription_state_tracker_close
+	urnet_subscription_state_tracker_close_other_plan_notice
+	urnet_subscription_state_tracker_get_other_plan_notice
 	urnet_subscription_state_tracker_get_payment_failed_notice
 	urnet_subscription_state_tracker_get_pro_ending
 	urnet_subscription_state_tracker_get_state

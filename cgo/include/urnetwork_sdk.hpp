@@ -791,6 +791,12 @@ inline constexpr const char* OnboardingOfferStateExpired = "expired";
 inline constexpr const char* OnboardingOfferStateRedeemed = "redeemed";
 inline constexpr const char* OpenVpnTransportTcp = "tcp";
 inline constexpr const char* OpenVpnTransportUdp = "udp";
+inline constexpr const char* OtherPlanActionCancel = "other_plan_cancel";
+inline constexpr const char* OtherPlanMessageRenewalOff = "other_plan_renewal_off";
+inline constexpr const char* OtherPlanMessageRenewsApple = "other_plan_renews_apple";
+inline constexpr const char* OtherPlanMessageRenewsCard = "other_plan_renews_card";
+inline constexpr const char* OtherPlanMessageRenewsGamma = "other_plan_renews_gamma";
+inline constexpr const char* OtherPlanMessageRenewsGoogle = "other_plan_renews_google";
 inline constexpr int64_t PasswordMinLength = 12;
 inline constexpr const char* PaySheetDisclosureCharge = "charge";
 inline constexpr const char* PaySheetDisclosureNone = "";
@@ -1622,6 +1628,7 @@ struct CreateProxyWgConfigError;
 struct CreateProxyWgConfigResult;
 struct CryptoAssetLines;
 struct CryptoInvoiceState;
+struct CryptoOtherPlan;
 struct CryptoPaymentAsset;
 struct CryptoPaymentAssetsResult;
 struct CryptoPaymentCoin;
@@ -1795,6 +1802,7 @@ struct OnboardingFeedbackTokenResult;
 struct OnboardingOffer;
 struct OnboardingOfferIssueArgs;
 struct OnboardingOfferIssueResult;
+struct OtherPlanNotice;
 struct OverrideLocalAppIds;
 struct PacketStats;
 struct PaySheetDisclosure;
@@ -3487,6 +3495,15 @@ struct CryptoInvoiceState {
 	std::string error_message{};
 };
 
+struct CryptoOtherPlan {
+	std::string store{};
+	std::optional<bool> trial;
+	bool renewal_off{};
+	std::string credit_time{};
+	std::optional<std::string> end_time;
+	std::optional<std::string> manage_url;
+};
+
 struct CryptoPaymentAsset {
 	std::string asset{};
 	std::optional<StringList> plans;
@@ -5165,6 +5182,15 @@ struct OnboardingOfferIssueResult {
 	std::optional<OnboardingOffer> offer;
 	bool created{};
 	std::optional<OnboardingError> error;
+};
+
+struct OtherPlanNotice {
+	std::string Id{};
+	std::string Store{};
+	bool RenewalOff{};
+	std::string MessageKey{};
+	std::string CancelUrl{};
+	bool CancelOnUrIo{};
 };
 
 struct OverrideLocalAppIds {
@@ -6848,6 +6874,7 @@ struct SubscriptionBalanceResult {
 	std::optional<CryptoPaymentAssetList> crypto_unavailable_assets;
 	std::optional<CryptoTerm> crypto_term;
 	std::optional<PaymentPastDue> payment_past_due;
+	std::optional<CryptoOtherPlan> crypto_other_plan;
 };
 
 struct SubscriptionCreatePaymentIdArgs {
@@ -6901,6 +6928,7 @@ struct SubscriptionState {
 	std::optional<TrialStatus> Trial;
 	bool TrialKnown{};
 	std::optional<ProEndingStatus> ProEnding;
+	std::optional<OtherPlanNotice> OtherPlan;
 };
 
 struct ThroughputSample {
@@ -7548,6 +7576,8 @@ inline void to_json(nlohmann::json& j, const CryptoAssetLines& v);
 inline void from_json(const nlohmann::json& j, CryptoAssetLines& v);
 inline void to_json(nlohmann::json& j, const CryptoInvoiceState& v);
 inline void from_json(const nlohmann::json& j, CryptoInvoiceState& v);
+inline void to_json(nlohmann::json& j, const CryptoOtherPlan& v);
+inline void from_json(const nlohmann::json& j, CryptoOtherPlan& v);
 inline void to_json(nlohmann::json& j, const CryptoPaymentAsset& v);
 inline void from_json(const nlohmann::json& j, CryptoPaymentAsset& v);
 inline void to_json(nlohmann::json& j, const CryptoPaymentAssetsResult& v);
@@ -7894,6 +7924,8 @@ inline void to_json(nlohmann::json& j, const OnboardingOfferIssueArgs& v);
 inline void from_json(const nlohmann::json& j, OnboardingOfferIssueArgs& v);
 inline void to_json(nlohmann::json& j, const OnboardingOfferIssueResult& v);
 inline void from_json(const nlohmann::json& j, OnboardingOfferIssueResult& v);
+inline void to_json(nlohmann::json& j, const OtherPlanNotice& v);
+inline void from_json(const nlohmann::json& j, OtherPlanNotice& v);
 inline void to_json(nlohmann::json& j, const OverrideLocalAppIds& v);
 inline void from_json(const nlohmann::json& j, OverrideLocalAppIds& v);
 inline void to_json(nlohmann::json& j, const PacketStats& v);
@@ -14736,6 +14768,51 @@ inline void from_json(const nlohmann::json& j, CryptoInvoiceState& v) {
 	}
 	if (auto it = j.find("error_message"); it != j.end() && !it->is_null()) {
 		it->get_to(v.error_message);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const CryptoOtherPlan& v) {
+	j = nlohmann::json::object();
+	j["store"] = v.store;
+	if (v.trial) {
+		j["trial"] = *v.trial;
+	}
+	j["renewal_off"] = v.renewal_off;
+	j["credit_time"] = v.credit_time;
+	if (v.end_time) {
+		j["end_time"] = *v.end_time;
+	}
+	if (v.manage_url) {
+		j["manage_url"] = *v.manage_url;
+	}
+}
+inline void from_json(const nlohmann::json& j, CryptoOtherPlan& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("store"); it != j.end() && !it->is_null()) {
+		it->get_to(v.store);
+	}
+	if (auto it = j.find("trial"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.trial = std::move(tmp);
+	}
+	if (auto it = j.find("renewal_off"); it != j.end() && !it->is_null()) {
+		it->get_to(v.renewal_off);
+	}
+	if (auto it = j.find("credit_time"); it != j.end() && !it->is_null()) {
+		it->get_to(v.credit_time);
+	}
+	if (auto it = j.find("end_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.end_time = std::move(tmp);
+	}
+	if (auto it = j.find("manage_url"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.manage_url = std::move(tmp);
 	}
 }
 
@@ -22404,6 +22481,39 @@ inline void from_json(const nlohmann::json& j, OnboardingOfferIssueResult& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const OtherPlanNotice& v) {
+	j = nlohmann::json::object();
+	j["Id"] = v.Id;
+	j["Store"] = v.Store;
+	j["RenewalOff"] = v.RenewalOff;
+	j["MessageKey"] = v.MessageKey;
+	j["CancelUrl"] = v.CancelUrl;
+	j["CancelOnUrIo"] = v.CancelOnUrIo;
+}
+inline void from_json(const nlohmann::json& j, OtherPlanNotice& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Id);
+	}
+	if (auto it = j.find("Store"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Store);
+	}
+	if (auto it = j.find("RenewalOff"); it != j.end() && !it->is_null()) {
+		it->get_to(v.RenewalOff);
+	}
+	if (auto it = j.find("MessageKey"); it != j.end() && !it->is_null()) {
+		it->get_to(v.MessageKey);
+	}
+	if (auto it = j.find("CancelUrl"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CancelUrl);
+	}
+	if (auto it = j.find("CancelOnUrIo"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CancelOnUrIo);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const OverrideLocalAppIds& v) {
 	j = nlohmann::json::object();
 	if (v.Included) {
@@ -29936,6 +30046,9 @@ inline void to_json(nlohmann::json& j, const SubscriptionBalanceResult& v) {
 	if (v.payment_past_due) {
 		j["payment_past_due"] = *v.payment_past_due;
 	}
+	if (v.crypto_other_plan) {
+		j["crypto_other_plan"] = *v.crypto_other_plan;
+	}
 }
 inline void from_json(const nlohmann::json& j, SubscriptionBalanceResult& v) {
 	if (!j.is_object()) {
@@ -30017,6 +30130,11 @@ inline void from_json(const nlohmann::json& j, SubscriptionBalanceResult& v) {
 		PaymentPastDue tmp{};
 		it->get_to(tmp);
 		v.payment_past_due = std::move(tmp);
+	}
+	if (auto it = j.find("crypto_other_plan"); it != j.end() && !it->is_null()) {
+		CryptoOtherPlan tmp{};
+		it->get_to(tmp);
+		v.crypto_other_plan = std::move(tmp);
 	}
 }
 
@@ -30227,6 +30345,9 @@ inline void to_json(nlohmann::json& j, const SubscriptionState& v) {
 	if (v.ProEnding) {
 		j["ProEnding"] = *v.ProEnding;
 	}
+	if (v.OtherPlan) {
+		j["OtherPlan"] = *v.OtherPlan;
+	}
 }
 inline void from_json(const nlohmann::json& j, SubscriptionState& v) {
 	if (!j.is_object()) {
@@ -30249,6 +30370,11 @@ inline void from_json(const nlohmann::json& j, SubscriptionState& v) {
 		ProEndingStatus tmp{};
 		it->get_to(tmp);
 		v.ProEnding = std::move(tmp);
+	}
+	if (auto it = j.find("OtherPlan"); it != j.end() && !it->is_null()) {
+		OtherPlanNotice tmp{};
+		it->get_to(tmp);
+		v.OtherPlan = std::move(tmp);
 	}
 }
 
@@ -34238,6 +34364,8 @@ public:
 	explicit SubscriptionStateTracker(uint64_t h) : detail::Handle(h) {}
 	Sub addSubscriptionStateListener(SubscriptionStateListener listener) const;
 	void close() const;
+	void closeOtherPlanNotice() const;
+	std::optional<OtherPlanNotice> getOtherPlanNotice() const;
 	std::optional<PaymentFailedNotice> getPaymentFailedNotice() const;
 	std::optional<ProEndingStatus> getProEnding() const;
 	std::optional<SubscriptionState> getState() const;
@@ -52932,6 +53060,17 @@ inline Sub SubscriptionStateTracker::addSubscriptionStateListener(SubscriptionSt
 inline void SubscriptionStateTracker::close() const {
 	urnet_subscription_state_tracker_close(handle());
 }
+inline void SubscriptionStateTracker::closeOtherPlanNotice() const {
+	urnet_subscription_state_tracker_close_other_plan_notice(handle());
+}
+inline std::optional<OtherPlanNotice> SubscriptionStateTracker::getOtherPlanNotice() const {
+	char* r_c = urnet_subscription_state_tracker_get_other_plan_notice(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<OtherPlanNotice>(r_s->c_str());
+}
 inline std::optional<PaymentFailedNotice> SubscriptionStateTracker::getPaymentFailedNotice() const {
 	char* r_c = urnet_subscription_state_tracker_get_payment_failed_notice(handle());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -55441,6 +55580,16 @@ inline std::optional<ConnectedProviderLocationList> orderConnectedProviderLocati
 		return std::nullopt;
 	}
 	return detail::parseJson<ConnectedProviderLocationList>(r_s->c_str());
+}
+inline bool otherPlanNoticeShows(const std::optional<OtherPlanNotice>& notice, const std::string& closed_id) {
+	std::string notice_json;
+	const char* notice_c = nullptr;
+	if (notice) {
+		notice_json = nlohmann::json(*notice).dump();
+		notice_c = notice_json.c_str();
+	}
+	bool r = urnet_other_plan_notice_shows(notice_c, closed_id.c_str());
+	return r;
 }
 inline std::optional<BittensorChallengeMessage> parseBittensorChallengeMessage(const std::string& message) {
 	char* err_c = nullptr;
