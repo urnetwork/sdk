@@ -3693,7 +3693,7 @@ func (self *DeviceLocalMemoryUsage) poolRetainedByteCount() int64 {
 // the device is open, and nothing from its close on, since the directory is the
 // space's and goes on without it.
 func (self *DeviceLocal) extenderDirectoryByteCount() int64 {
-	if self.GetDone() {
+	if self.networkSpace == nil || self.GetDone() {
 		return 0
 	}
 	return self.networkSpace.extenderDirectoryByteCount()
