@@ -459,6 +459,35 @@ func (self *SidecarHarness) respondManaged(response *sidecar.HarnessUiResponse) 
 	return true, err
 }
 
+// What a managed agent still asks on its run, through the view that shows it, once the person's response, if any, is
+// sent. False for an agent of this device's own.
+func (self *SidecarHarness) managedQuestions(agentId, runId sidecar.Id, response *sidecar.HarnessQuestionResponse) ([]*sidecar.HarnessQuestionRequest, bool, error) {
+	self.stateLock.Lock()
+	state := self.managed
+	self.stateLock.Unlock()
+	if state == nil {
+		return nil, false, nil
+	}
+	state.lock.Lock()
+	view, known := state.agents[agentId.String()]
+	state.lock.Unlock()
+	if !known {
+		return nil, false, nil
+	}
+	if view == nil || view.life.Err() != nil || view.joined {
+		return nil, true, errSidecarHarnessAgent
+	}
+	operation := "questions"
+	if response != nil {
+		operation = "answer_question"
+	}
+	reply, err := self.managedCall(view.life, view, operation, &sidecar.HarnessRemoteQuestion{Agent: agentId, Run: runId, Response: response})
+	if err != nil {
+		return nil, true, err
+	}
+	return reply.Questions, true, nil
+}
+
 // Open one event reader for this view. A subsequent selection replaces
 // the earlier remote subscription on the shared channel.
 func (self *SidecarHarness) Watch(harness string, optionsJson string) error {
