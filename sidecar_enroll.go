@@ -44,6 +44,9 @@ type sidecarChildMintArgs struct {
 	AdminRefused     bool       `json:"admin_refused"`
 	StrictExp        bool       `json:"strict_exp"`
 	DeclaresNoEgress bool       `json:"declares_no_egress"`
+	// The ClientKey the child will bind, by which a repeat after a lost answer is the same child's. None where the
+	// child is another host's.
+	ClientPublicKey []byte `json:"client_public_key,omitempty"`
 }
 
 // Its answer.
@@ -125,7 +128,7 @@ func (self *Sidecar) enrollWithDeviceApi(ctx context.Context, deviceApi *Api) (s
 	err = local.Enroll(ctx, &sidecar.SidecarEnrollCredential{
 		ParentClientId: sidecar.Id(parentClientId),
 		MintChild: func(ctx context.Context, clientPublicKey []byte) (*sidecar.SidecarAuthClientResult, error) {
-			result, err := mintSidecarChildForParent(ctx, deviceApi, deviceJwt, parentClientId)
+			result, err := mintSidecarChildForParent(ctx, deviceApi, deviceJwt, parentClientId, clientPublicKey)
 			if err != nil {
 				return nil, err
 			}
@@ -194,7 +197,7 @@ func mintSidecarChild(ctx context.Context, deviceApi *Api) (*sidecar.SidecarAuth
 	if err != nil {
 		return nil, err
 	}
-	return mintSidecarChildForParent(ctx, deviceApi, deviceJwt, parentClientId)
+	return mintSidecarChildForParent(ctx, deviceApi, deviceJwt, parentClientId, nil)
 }
 
 func sidecarDeviceParent(deviceJwt string) (connect.Id, error) {
@@ -206,7 +209,8 @@ func sidecarDeviceParent(deviceJwt string) (connect.Id, error) {
 }
 
 // Mints against the same device token that supplied the recorded parent, even if the device signs in again meanwhile.
-func mintSidecarChildForParent(ctx context.Context, deviceApi *Api, deviceJwt string, parentClientId connect.Id) (*sidecar.SidecarAuthClientResult, error) {
+// api answers a repeat for the same clientPublicKey with the child it already made; nil names none.
+func mintSidecarChildForParent(ctx context.Context, deviceApi *Api, deviceJwt string, parentClientId connect.Id, clientPublicKey []byte) (*sidecar.SidecarAuthClientResult, error) {
 	rawPost := deviceApi.getHttpPostRaw()
 	withCodedError := func(ctx context.Context, url string, body []byte, byJwt string) ([]byte, error) {
 		encoded, err := rawPost(ctx, url, body, byJwt)
@@ -254,6 +258,7 @@ func mintSidecarChildForParent(ctx context.Context, deviceApi *Api, deviceJwt st
 			AdminRefused:     true,
 			StrictExp:        true,
 			DeclaresNoEgress: true,
+			ClientPublicKey:  clientPublicKey,
 		},
 		deviceJwt,
 		&sidecarChildMintResult{},
