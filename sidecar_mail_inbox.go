@@ -45,6 +45,17 @@
 //	                     "kept"}: each message as a list's with "match", confirmed, near for a typo's or possible;
 //	                     complete, every message searched and named; kept, the receiver was away (GetMailPlace has its
 //	                     line). A blank text is MAIL_INVALID
+//	Sends(json)          {"open", "cursor", "limit"}: the person's sends and what became of each (QD-1749, QD-1750),
+//	                     newest first: the Sent folder's copies a page at a time, for the outcomes on the copy in Sent
+//	                     (B12), or with "open" the sends still on their way or needing the person alone, in one answer,
+//	                     for B1's row and the Outbox. Answers {"ok": true, "sends", "next_cursor", "more", "untold",
+//	                     "unreadable"}: each send's "send_id" as GetSendResult takes it, its "message" as a list's, and
+//	                     "domains", an outcome a recipient domain with §18.5's copy, as GetSendResult answers them. Its
+//	                     "state" is needs_attention, on_its_way or sent; unread where its record could not be read now,
+//	                     as "untold" says of the answer; and left out where the mailbox keeps no outcome, as for mail
+//	                     inside the network, a mail client's submission and a send past 30 days. The mail_send event is
+//	                     the cue to read again. No draft is in it: no device keeps one. A Sent copy that List or Read
+//	                     answers names its own "send_id"
 //	Flag(json)           {"ids", "seen", "flagged", "trash", "archive", "verdict"}: each field given changes on every
 //	                     message named, archive true moving it into the Archive folder (B12's Archive button) and
 //	                     false back to inbox (its undo), verdict spam, not_spam (B20's Not spam, which teaches the
@@ -166,6 +177,29 @@ type sidecarMailInboxSearchAnswer struct {
 	Messages []*sidecar.MailSearchMessage `json:"messages"`
 	Complete bool                         `json:"complete"`
 	Kept     bool                         `json:"kept,omitempty"`
+}
+
+// Sends' answer, its sends named even when there are none.
+type sidecarMailInboxSendsAnswer struct {
+	Ok    bool                    `json:"ok"`
+	Sends []*sidecarMailInboxSend `json:"sends"`
+	// What the next page's cursor is; "" after the last, and always with open.
+	NextCursor string `json:"next_cursor,omitempty"`
+	// With open: more are open than one answer holds, the newest kept.
+	More bool `json:"more,omitempty"`
+	// Some outcomes could not be read now.
+	Untold bool `json:"untold,omitempty"`
+	// Records the core passed over as unreadable, never shown.
+	Unreadable int `json:"unreadable"`
+}
+
+// One send of it (sidecar.MailSendEntry), each domain as GetSendResult answers one, its copy among it.
+type sidecarMailInboxSend struct {
+	SendId     *sidecar.Id               `json:"send_id,omitempty"`
+	State      string                    `json:"state,omitempty"`
+	TimeMillis uint64                    `json:"time_millis"`
+	Message    *sidecar.MailInboxMessage `json:"message,omitempty"`
+	Domains    []*SidecarSendDomain      `json:"domains"`
 }
 
 // The answer to a read or an action that ended in err.
@@ -446,6 +480,37 @@ func (self *SidecarMailInbox) Search(requestJson string) (string, error) {
 			answer := &sidecarMailInboxSearchAnswer{Ok: true, Messages: page.Messages, Complete: page.Complete, Kept: page.Kept}
 			if answer.Messages == nil {
 				answer.Messages = []*sidecar.MailSearchMessage{}
+			}
+			return answer, true
+		})
+	})
+}
+
+// The person's sends and what became of each (the file's comment). Changes nothing, so tells no listener.
+func (self *SidecarMailInbox) Sends(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &sidecarMailSendsRequest{}
+		if err := sidecarMailInboxDecode(requestJson, request); err != nil {
+			return "", err
+		}
+		if _, err := request.parse(); err != nil {
+			return sidecarMailBookJson(sidecarMailInboxRefusal(err))
+		}
+		return self.answer(false, func(ctx context.Context, backend sidecarMailReadBackend) (any, bool) {
+			page, err := backend.listSends(ctx, request)
+			if err != nil {
+				return sidecarMailInboxRefusal(err), false
+			}
+			answer := &sidecarMailInboxSendsAnswer{
+				Ok: true, Sends: []*sidecarMailInboxSend{}, NextCursor: page.NextCursor, More: page.More, Untold: page.Untold, Unreadable: page.Unreadable,
+			}
+			now := time.Now()
+			for _, send := range page.Sends {
+				domains := sidecarSendResultDomainsOf(&sidecar.SmtpSendResult{Domains: send.Domains}, now).getAll()
+				answer.Sends = append(answer.Sends, &sidecarMailInboxSend{
+					SendId: send.SendId, State: send.State, TimeMillis: send.TimeMillis, Message: send.Message,
+					Domains: append([]*SidecarSendDomain{}, domains...),
+				})
 			}
 			return answer, true
 		})

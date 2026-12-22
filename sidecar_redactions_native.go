@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -62,6 +63,70 @@ func (self *SidecarRedactions) Decide(decisionsJson string) (string, error) {
 	})
 }
 
+// The files attached harnesses keep themselves on this device that hold a value of the redacted entries named, a json
+// array of ids, each with what a "Redact there too" beside it would do. A redaction's own answer has the first of them;
+// call this until checked is true or remaining no longer falls. Nothing is changed.
+func (self *SidecarRedactions) Stores(entryIdsJson string) (string, error) {
+	return self.stores(sidecar.RedactionsDaemonMethodStores, entryIdsJson, "")
+}
+
+// The person's answer for the stores named, a json array of ids from Stores or a redaction's answer, for these entries
+// this once: each is rewritten in place, or waits until its harness's session ends. The list then says which.
+func (self *SidecarRedactions) RedactStores(entryIdsJson string, storeIdsJson string) (string, error) {
+	return self.stores(sidecar.RedactionsDaemonMethodStoresRedact, entryIdsJson, storeIdsJson)
+}
+
+// One call about harnesses' own files. storeIdsJson is read for an answer alone.
+func (self *SidecarRedactions) stores(method string, entryIdsJson string, storeIdsJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		answer := method == sidecar.RedactionsDaemonMethodStoresRedact
+		var entryIds, storeIds []string
+		if json.Unmarshal([]byte(entryIdsJson), &entryIds) != nil || len(entryIds) == 0 || slices.Contains(entryIds, "") ||
+			answer && (json.Unmarshal([]byte(storeIdsJson), &storeIds) != nil || len(storeIds) == 0 || slices.Contains(storeIds, "")) {
+			return "", sidecar.ErrRedactionAnswer
+		}
+		if !self.available() {
+			return "", sidecar.ErrSidecarClosed
+		}
+		var view *sidecar.RedactionStoresView
+		var err error
+		switch {
+		case self.args.local != nil && answer:
+			view, err = self.args.local.RedactStores(self.ctx, entryIds, storeIds)
+		case self.args.local != nil:
+			view, err = self.args.local.RedactionStores(self.ctx, entryIds)
+		case self.args.remote != nil:
+			remote := self.args.remote
+			scope := sidecarAutoApprovalsRemoteScopeOf(remote)
+			if scope.closed {
+				return "", sidecar.ErrSidecarClosed
+			}
+			if scope.network == "" {
+				return "", errors.New("redactions require a paired network")
+			}
+			var params any = &sidecar.RedactionsStoresParams{Network: scope.network, EntryIds: entryIds}
+			if answer {
+				params = &sidecar.RedactionsStoresRedactParams{Network: scope.network, EntryIds: entryIds, StoreIds: storeIds}
+			}
+			view = &sidecar.RedactionStoresView{}
+			err = remote.call(self.ctx, method, params, answer, view)
+			if err == nil && scope != sidecarAutoApprovalsRemoteScopeOf(remote) {
+				return "", sidecar.ErrSidecarClosed
+			}
+		default:
+			return "", ErrSidecarComputeNotBuilt
+		}
+		if err != nil {
+			return "", err
+		}
+		if !self.available() {
+			return "", sidecar.ErrSidecarClosed
+		}
+		data, err := json.Marshal(view)
+		return string(data), err
+	})
+}
+
 // Drops one open question, keeping its remaining values as written.
 func (self *SidecarRedactions) Drop(askId string) (string, error) {
 	return self.call(sidecar.RedactionsDaemonMethodDrop, nil, nil, askId)
@@ -97,7 +162,7 @@ func (self *SidecarRedactions) call(method string, value []byte, decisions []*si
 			case sidecar.RedactionsDaemonMethodDisplay:
 				result, err = self.args.local.RedactedDisplay(value)
 			case sidecar.RedactionsDaemonMethodDecide:
-				result, err = list.Decide(decisions)
+				result, err = self.args.local.DecideRedactions(self.ctx, decisions)
 			case sidecar.RedactionsDaemonMethodDrop:
 				result, err = list.Drop(ask)
 			default:
