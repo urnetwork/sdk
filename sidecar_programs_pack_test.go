@@ -142,6 +142,32 @@ func TestProgramsPackWaitsApart(t *testing.T) {
 	}
 }
 
+// An install answers after its first run, so it too has a session of its own, and a preview does not.
+func TestProgramsTemplateInstallsApart(t *testing.T) {
+	remote := &testPackRemote{testingListenersDaemon: newTestingListenersDaemon(nil), own: newTestingListenersDaemon(nil)}
+	var shared, apart []string
+	remote.handle = func(_ context.Context, method string, _ json.RawMessage, _ bool) (any, error) {
+		shared = append(shared, method)
+		return map[string]any{}, nil
+	}
+	remote.own.handle = func(_ context.Context, method string, _ json.RawMessage, confirmed bool) (any, error) {
+		apart = append(apart, method)
+		if !confirmed {
+			return nil, errors.New("not confirmed")
+		}
+		return map[string]any{}, nil
+	}
+	programs := newSidecarPrograms(&sidecarComputeArgs{ctx: t.Context(), remote: remote})
+	_, previewErr := programs.Preview(`{"template":"guardrails","repository":"acme/service"}`)
+	_, installErr := programs.Install(`{"template":"guardrails","repository":"acme/service","preview_sha256":"synthetic-preview"}`)
+	if err := errors.Join(previewErr, installErr); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(shared, " ") != "program.template.preview" || strings.Join(apart, " ") != "program.template.install" || remote.opened != 1 || remote.closed != 1 {
+		t.Fatalf("shared %v, apart %v, %d sessions opened, %d closed", shared, apart, remote.opened, remote.closed)
+	}
+}
+
 func TestProgramsPackPersonalRefusals(t *testing.T) {
 	daemon := newTestingListenersDaemon(nil)
 	calls := 0

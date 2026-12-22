@@ -56,14 +56,15 @@ func (self *SidecarPrograms) templateRequest(requestJson string, install bool) (
 	if remote == nil {
 		return "", errSidecarProgramsNoCore
 	}
-	method := "program.template.preview"
+	method, call := "program.template.preview", remote.call
 	if install {
-		method = "program.template.install"
+		// once approved, it answers after the first run, whose checks have times of their own
+		method, call = "program.template.install", self.callApart
 	}
 	network := sidecarSupportNetwork(remote)
 	request.Network = network
 	var result json.RawMessage
-	if err := remote.call(self.ctx(), method, request, install, &result); err != nil {
+	if err := call(self.ctx(), method, request, install, &result); err != nil {
 		return "", err
 	}
 	if sidecarSupportNetwork(remote) != network || request.DraftChange && !templateSettingsResponse(request, install, result) {
