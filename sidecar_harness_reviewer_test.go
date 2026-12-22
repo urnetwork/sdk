@@ -160,11 +160,10 @@ func TestSidecarHarnessReviewerUnpaired(t *testing.T) {
 	if len(channel.calls) != 1 || channel.calls[0] != first.NetworkId.String() {
 		t.Fatalf("asked for %q, want the daemon's network", channel.calls)
 	}
-	channel.networks = []sidecarControlNetworkStatus{second}
+	// a status is applied after its own call has ended, so one read earlier can
+	// move the app to another network while this call is answered
 	channel.during = func() {
-		if err := backend.refresh(t.Context()); err != nil {
-			t.Fatal(err)
-		}
+		backend.applyStatusAt(&sidecarControlStatus{Networks: []sidecarControlNetworkStatus{second}}, false, false, backend.revision())
 	}
 	if raw, err := view.Reviewers(); raw != "" || !errors.Is(err, errSidecarHarnessSearchNetworkChanged) {
 		t.Fatalf("kept %q of another network: %v", raw, err)
