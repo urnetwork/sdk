@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"slices"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -220,11 +221,11 @@ func (self *SidecarPrograms) ControlPack(requestJson string) (string, error) {
 			return "", errSidecarProgramsRequest
 		}
 		if request.Action == "raise" && (request.AmountNanoUsd == 0 || request.AmountNanoUsd > math.MaxInt64) ||
-			request.Action != "stop" && request.Action != "retry" && request.Action != "pull" && request.Action != "raise" {
+			!slices.Contains([]string{"stop", "wake", "retry", "setup", "pull", "raise"}, request.Action) {
 			return "", errSidecarProgramsRequest
 		}
 		network := sidecarSupportNetwork(self.args.remote)
-		item, err := self.reviewedPack(request.Input, network)
+		item, err := self.controlledPack(request, network)
 		if err != nil {
 			return "", err
 		}
