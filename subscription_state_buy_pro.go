@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // The button that sells Pro beside the plan (SubscriptionStateTracker.GetBuyProOffer),
