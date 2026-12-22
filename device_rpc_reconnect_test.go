@@ -572,72 +572,81 @@ func testingDestinationCommandCount(state *DeviceRemoteState) int {
 }
 
 // TestDeviceRemotePacesFailedDialAttempts verifies a missing local extension
-// cannot cause randomly clustered reconnect work.
+// cannot cause randomly clustered reconnect work. The pace runs from an
+// attempt's start and the dialer sees it later, so on a real clock a slow first
+// attempt brings two dials closer together than the pace.
 func TestDeviceRemotePacesFailedDialAttempts(t *testing.T) {
-	reconnectTimeout := 40 * time.Millisecond
-	deviceRemote, dialer, done := testingNewFailingDeviceRemote(reconnectTimeout)
-	defer func() {
-		deviceRemote.cancel()
-		<-done
-	}()
+	synctest.Test(t, func(t *testing.T) {
+		reconnectTimeout := 40 * time.Millisecond
+		deviceRemote, dialer, done := testingNewFailingDeviceRemote(reconnectTimeout)
+		defer func() {
+			deviceRemote.cancel()
+			<-done
+		}()
 
-	previousTime := testingReceiveDeviceRpcAttempt(t, dialer.attemptTimes, time.Second)
-	for range 3 {
-		attemptTime := testingReceiveDeviceRpcAttempt(t, dialer.attemptTimes, time.Second)
-		if elapsed := attemptTime.Sub(previousTime); elapsed < reconnectTimeout {
-			t.Fatalf("failed dials were %s apart, want at least %s", elapsed, reconnectTimeout)
+		previousTime := testingReceiveDeviceRpcAttempt(t, dialer.attemptTimes, time.Second)
+		for range 3 {
+			attemptTime := testingReceiveDeviceRpcAttempt(t, dialer.attemptTimes, time.Second)
+			if elapsed := attemptTime.Sub(previousTime); elapsed < reconnectTimeout {
+				t.Fatalf("failed dials were %s apart, want at least %s", elapsed, reconnectTimeout)
+			}
+			previousTime = attemptTime
 		}
-		previousTime = attemptTime
-	}
+	})
 }
 
 // TestDeviceRemoteSyncBypassesFailedDialPacing verifies an explicit lifecycle
 // wake still attempts immediately instead of adding page-load latency.
 func TestDeviceRemoteSyncBypassesFailedDialPacing(t *testing.T) {
-	reconnectTimeout := 500 * time.Millisecond
-	deviceRemote, dialer, done := testingNewFailingDeviceRemote(reconnectTimeout)
-	defer func() {
-		deviceRemote.cancel()
-		<-done
-	}()
+	synctest.Test(t, func(t *testing.T) {
+		reconnectTimeout := 500 * time.Millisecond
+		deviceRemote, dialer, done := testingNewFailingDeviceRemote(reconnectTimeout)
+		defer func() {
+			deviceRemote.cancel()
+			<-done
+		}()
 
-	firstTime := testingReceiveDeviceRpcAttempt(t, dialer.attemptTimes, time.Second)
-	deviceRemote.Sync()
-	secondTime := testingReceiveDeviceRpcAttempt(t, dialer.attemptTimes, time.Second)
-	if elapsed := secondTime.Sub(firstTime); elapsed >= reconnectTimeout {
-		t.Fatalf("explicit sync waited %s for reconnect pace %s", elapsed, reconnectTimeout)
-	}
+		firstTime := testingReceiveDeviceRpcAttempt(t, dialer.attemptTimes, time.Second)
+		deviceRemote.Sync()
+		secondTime := testingReceiveDeviceRpcAttempt(t, dialer.attemptTimes, time.Second)
+		if elapsed := secondTime.Sub(firstTime); elapsed >= reconnectTimeout {
+			t.Fatalf("explicit sync waited %s for reconnect pace %s", elapsed, reconnectTimeout)
+		}
+	})
 }
 
 // TestDeviceLocalRpcManagerPacesRepeatedAcceptErrors verifies a persistent
-// listener error cannot reuse an expired deadline and hot-spin.
+// listener error cannot reuse an expired deadline and hot-spin. The bubble's
+// clock is for the same reason as in TestDeviceRemotePacesFailedDialAttempts.
 func TestDeviceLocalRpcManagerPacesRepeatedAcceptErrors(t *testing.T) {
-	reconnectTimeout := 40 * time.Millisecond
-	settings := defaultDeviceRpcSettings()
-	settings.DisableLogging = true
-	settings.RpcReconnectTimeout = reconnectTimeout
-	listener := &testingFailingDeviceRpcListener{
-		attemptTimes: make(chan time.Time, 16),
-	}
-	deviceLocal := &DeviceLocal{
-		log: settings.logger(),
-	}
-	manager := newDeviceLocalRpcManager(
-		context.Background(),
-		deviceLocal,
-		settings,
-		listener,
-	)
-	defer manager.Close()
-
-	previousTime := testingReceiveDeviceRpcAttempt(t, listener.attemptTimes, time.Second)
-	for range 3 {
-		attemptTime := testingReceiveDeviceRpcAttempt(t, listener.attemptTimes, time.Second)
-		if elapsed := attemptTime.Sub(previousTime); elapsed < reconnectTimeout {
-			t.Fatalf("accept errors were %s apart, want at least %s", elapsed, reconnectTimeout)
+	synctest.Test(t, func(t *testing.T) {
+		reconnectTimeout := 40 * time.Millisecond
+		settings := defaultDeviceRpcSettings()
+		settings.DisableLogging = true
+		settings.RpcReconnectTimeout = reconnectTimeout
+		listener := &testingFailingDeviceRpcListener{
+			attemptTimes: make(chan time.Time, 16),
 		}
-		previousTime = attemptTime
-	}
+		deviceLocal := &DeviceLocal{
+			log: settings.logger(),
+		}
+		manager := newDeviceLocalRpcManager(
+			context.Background(),
+			deviceLocal,
+			settings,
+			listener,
+		)
+		defer manager.Close()
+
+		previousTime := testingReceiveDeviceRpcAttempt(t, listener.attemptTimes, time.Second)
+		for range 3 {
+			attemptTime := testingReceiveDeviceRpcAttempt(t, listener.attemptTimes, time.Second)
+			if elapsed := attemptTime.Sub(previousTime); elapsed < reconnectTimeout {
+				t.Fatalf("accept errors were %s apart, want at least %s", elapsed, reconnectTimeout)
+			}
+			previousTime = attemptTime
+		}
+	})
 }
 
 // Changed error text within one listener outage must not restart its log streak.
