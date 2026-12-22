@@ -622,6 +622,8 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 		// a listen's grant lifetime and its end (owner decision 687, QD-1419), and the clock check that ends its
 		// streams whose grant lapsed while the device slept (owner decision 803, QD-1427)
 		"SidecarSockets.ListenExpires", "SidecarSocketListener.GetGrantExpiresMillis", "Sidecar.CheckClock",
+		// a paired device's service (DESIGN §9.9's Pairing, CO-48)
+		"SidecarSockets.DialPaired",
 		// the authorization features' prompt (CACL-M11-03) and a desktop app's discovery (owner decision 778)
 		"Sidecar.GetAuthFeatures", "Sidecar.TurnOnAuthFeature", "Sidecar.GetDiscovery", "SidecarDiscovery.List",
 		"SidecarDiscovery.Share", "SidecarDiscovery.Set",
