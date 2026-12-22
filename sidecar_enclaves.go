@@ -9,8 +9,10 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -20,6 +22,7 @@ import (
 type SidecarEnclaves struct {
 	terminal        *sidecarSshControl
 	args            *sidecarComputeArgs
+	settings        *sidecarEnclavesSettings
 	stateLock       sync.Mutex
 	mailbox         *sidecar.EnclaveMailboxPlan
 	mailboxPlanning bool
@@ -31,7 +34,36 @@ type SidecarEnclaves struct {
 
 // The wrapper over args. It runs under the Sidecar's stateLock, so it only builds.
 func newSidecarEnclaves(args *sidecarComputeArgs) *SidecarEnclaves {
-	return &SidecarEnclaves{args: args}
+	return &SidecarEnclaves{args: args, settings: defaultSidecarEnclavesSettings()}
+}
+
+// The enclaves' bounds.
+type sidecarEnclavesSettings struct {
+	// How long a create, start, stop or removal may run on its own control session: 15 minutes. It waits for the
+	// person's approval, which they may give on another device.
+	ActCallTimeout time.Duration
+}
+
+// The defaults, the only place one is set.
+func defaultSidecarEnclavesSettings() *sidecarEnclavesSettings {
+	return &sidecarEnclavesSettings{ActCallTimeout: 15 * time.Minute}
+}
+
+// Nobody answered the act's approval within ActCallTimeout.
+var errSidecarEnclaveUnanswered = errors.New("nobody approved it in time, so nothing changed: ask again when someone can answer")
+
+// One confirmed act of the daemon's. It waits for an approval, so it runs on a control session of its own: the app's
+// other calls neither wait for it nor bound it.
+func (self *SidecarEnclaves) act(ctx context.Context, method string, params any, result any) error {
+	err := sidecarCloudCall(ctx, self.args.remote, self.settings.ActCallTimeout, method, params, true, result)
+	var refusal *sidecarControlError
+	switch {
+	case err == nil || errors.As(err, &refusal) || errors.Is(err, errSidecarRemoteOffline):
+		return err
+	case errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil:
+		return errors.Join(errSidecarEnclaveUnanswered, err)
+	}
+	return errors.Join(errSidecarRemoteOffline, err)
 }
 
 // The daemon uses the network selected by this backend. All actions
@@ -261,7 +293,7 @@ func (self *SidecarEnclaves) launch(planJson string, start bool) (string, error)
 		}
 		result.EnclaveId = review.EnclaveId.String()
 	} else {
-		if err := self.args.remote.call(ctx, "enclave.launch", request, true, result); err != nil {
+		if err := self.act(ctx, "enclave.launch", request, result); err != nil {
 			return "", err
 		}
 		if result.EnclaveId != review.EnclaveId.String() {
@@ -337,7 +369,7 @@ func (self *SidecarEnclaves) change(reviewJson string, remove bool) error {
 		return lifecycle.ConfirmChange(ctx, *review, sidecar.SidecarActConfirmed)
 	}
 	request := &sidecarEnclaveChange{Network: sidecarSupportNetwork(self.args.remote), EnclaveId: review.Target.EnclaveId, Remove: remove, Review: review}
-	return self.args.remote.call(ctx, "enclave.change", request, true, &struct{}{})
+	return self.act(ctx, "enclave.change", request, &struct{}{})
 }
 
 // Preview the exact personal mailbox and reader. A conflicting concurrent

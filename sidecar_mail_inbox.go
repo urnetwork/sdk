@@ -34,7 +34,10 @@
 //	Read(id)             one message, its id as a list names it (B12): {"ok": true, "read": {...}} with its headers,
 //	                     its text alone, never an HTML part, so no remote image loads (Q-UI-21), its attachments as
 //	                     links, its label's stated basis ("tls_statement"), its code and "reply_from", the address a
-//	                     reply goes out from. A read marks nothing seen: the app's Flag or MarkSeen does
+//	                     reply goes out from. A read marks nothing seen: the app's Flag or MarkSeen does. Beside it
+//	                     "links", the web addresses of its text a tap may open once the person says so (QD-1745), as
+//	                     this device reads the text it shows: {"start", "end"} in UTF-16 units, "url" as written and
+//	                     "host" in ASCII; an address that hides whose it is has none and stays text
 //	Flag(json)           {"ids", "seen", "flagged", "trash", "archive", "verdict"}: each field given changes on every
 //	                     message named, archive true moving it into the Archive folder (B12's Archive button) and
 //	                     false back to inbox (its undo), verdict spam, not_spam (B20's Not spam, which teaches the
@@ -131,6 +134,8 @@ type sidecarMailInboxAnswer struct {
 	Message string `json:"message,omitempty"`
 	// Read's message.
 	Read *sidecar.MailInboxRead `json:"read,omitempty"`
+	// Read's addresses a tap may open, in the text's order.
+	Links []*sidecar.MailWebLink `json:"links,omitempty"`
 	// Flag's teaching of the mailbox's filter.
 	Taught      int `json:"taught,omitempty"`
 	TeachFailed int `json:"teach_failed,omitempty"`
@@ -406,7 +411,7 @@ func (self *SidecarMailInbox) Read(messageId string) (string, error) {
 			if err != nil {
 				return sidecarMailInboxRefusal(err), false
 			}
-			return &sidecarMailInboxAnswer{Ok: true, Read: read}, true
+			return &sidecarMailInboxAnswer{Ok: true, Read: read, Links: sidecar.MailWebLinks(read.Text, nil)}, true
 		})
 	})
 }

@@ -6,8 +6,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -104,6 +106,95 @@ func testEnclaveController(t *testing.T) (*SidecarEnclaves, *testEnclaveBackend)
 	t.Helper()
 	backend := &testEnclaveBackend{t: t, id: sidecar.NewId(), guest: sidecar.NewId(), member: sidecar.NewId()}
 	return newSidecarEnclaves(&sidecarComputeArgs{ctx: t.Context(), remote: backend}), backend
+}
+
+// The paired backend with a daemon that also opens sessions of a wrapper's own, on which it answers acts.
+type testEnclaveDaemon struct {
+	*testEnclaveBackend
+	acted   []string
+	bounds  []time.Duration
+	opened  int
+	closed  int
+	silent  bool
+	dialErr error
+}
+
+func (self *testEnclaveDaemon) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	if confirmed {
+		self.t.Errorf("%s ran on the session the app's other calls share", method)
+	}
+	return self.testEnclaveBackend.call(ctx, method, params, confirmed, result)
+}
+
+func (self *testEnclaveDaemon) dialOwn(context.Context) (sidecarControlChannel, error) {
+	if self.dialErr != nil {
+		return nil, self.dialErr
+	}
+	self.opened++
+	return &testEnclaveSession{daemon: self}, nil
+}
+
+type testEnclaveSession struct {
+	daemon *testEnclaveDaemon
+}
+
+func (self *testEnclaveSession) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	deadline, _ := ctx.Deadline()
+	self.daemon.acted = append(self.daemon.acted, method)
+	self.daemon.bounds = append(self.daemon.bounds, time.Until(deadline))
+	if self.daemon.silent {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	return self.daemon.testEnclaveBackend.call(ctx, method, params, confirmed, result)
+}
+
+func (self *testEnclaveSession) close() { self.daemon.closed++ }
+
+// A create waits for a person's approval, given on whichever device they have: it outlasts the bound of the app's
+// other calls and holds none of them up, and an approval nobody gave is not told as a daemon that is gone (TIER-1).
+func TestSidecarEnclavesActWaitsForApproval(t *testing.T) {
+	_, backend := testEnclaveController(t)
+	daemon := &testEnclaveDaemon{testEnclaveBackend: backend}
+	controller := newSidecarEnclaves(&sidecarComputeArgs{ctx: t.Context(), remote: daemon})
+	launch := func() error {
+		plan, err := controller.LaunchPlan(`{"name":"studio","role":"indexer","shape":"cpu-1","provider":"cathedral"}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = controller.Create(plan)
+		return err
+	}
+	if err := launch(); err != nil {
+		t.Fatal(err)
+	}
+	review, err := controller.ChangePlan(backend.id.String(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := controller.Delete(review); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(daemon.acted, []string{"enclave.launch", "enclave.change"}) || daemon.opened != 2 || daemon.closed != 2 {
+		t.Fatalf("the acts %v opened %d sessions of their own and closed %d", daemon.acted, daemon.opened, daemon.closed)
+	}
+	for index, bound := range daemon.bounds {
+		if bound <= defaultSidecarRemoteSettings().CallTimeout {
+			t.Errorf("%s has %s for the person to answer", daemon.acted[index], bound)
+		}
+	}
+
+	daemon.silent, controller.settings.ActCallTimeout = true, 20*time.Millisecond
+	if err := launch(); !errors.Is(err, errSidecarEnclaveUnanswered) || errors.Is(err, errSidecarRemoteOffline) {
+		t.Fatalf("an approval nobody gave answered %v", err)
+	}
+	daemon.dialErr = errors.New("no socket")
+	if err := launch(); !errors.Is(err, errSidecarRemoteOffline) || errors.Is(err, errSidecarEnclaveUnanswered) {
+		t.Fatalf("a daemon that is gone answered %v", err)
+	}
+	if daemon.opened != 3 || daemon.closed != 3 {
+		t.Fatalf("%d sessions opened and %d closed", daemon.opened, daemon.closed)
+	}
 }
 
 // A missing or unknown daemon answer never presents an app-selected default.
