@@ -157,7 +157,7 @@ type SidecarCloudResource struct {
 	State string `json:"state"`
 	// creating's: invite | create | boot | enroll | evidence | admit | designate
 	Step string `json:"step,omitempty"`
-	// A stop the cloud made, in its own words; the engine reads none yet (incomplete).
+	// A stop the cloud made, in its own words; empty where the cloud says nothing of it.
 	Reason string `json:"reason,omitempty"`
 	// Once enrolled.
 	SidecarId *Id `json:"sidecar_id,omitempty"`
@@ -861,7 +861,7 @@ func sidecarCloudResourceOf(status *sidecar.CloudStackStatus) *SidecarCloudResou
 	case status.Vm.State == "gone":
 		resource.State = sidecarCloudStateDeleted
 	default:
-		resource.State = status.Vm.State
+		resource.State, resource.Reason = status.Vm.State, status.Vm.Reason
 	}
 	if status.Code != "" {
 		resource.State, resource.Code, resource.Message = sidecarCloudStateFailed, status.Code, status.Message
