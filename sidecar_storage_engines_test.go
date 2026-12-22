@@ -49,6 +49,10 @@ func newTestIslandApi(networkId sidecar.Id, childId sidecar.Id, childToken strin
 	routes.Handle("GET /sidecar/limits", newTestSessionServer(func(request testSessionRequest) (int, any) {
 		return http.StatusOK, &sidecar.QuotaLimits{Tier: "free", Limits: map[string]int64{}}
 	}))
+	// format 2 is open in api's own stores, which an island's store does not follow
+	routes.Handle("GET /sidecar/sync/core", newTestSessionServer(func(request testSessionRequest) (int, any) {
+		return http.StatusOK, map[string]any{"version": "1", "gates": []string{sidecar.EvsFormat2GateName}, "min_secure_version": 0, "revoked": false}
+	}))
 	self.Handler = http.HandlerFunc(func(reply http.ResponseWriter, request *http.Request) {
 		_, pattern := routes.Handler(request)
 		self.stateLock.Lock()
