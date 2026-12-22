@@ -70,7 +70,7 @@ func readSidecarConnectionMetadata[T any](connections *SidecarConnections, read 
 		if err := checkOwner(); err != nil {
 			return "", err
 		}
-		metadata, readErr := sidecar.SettledConnectionRead(ctx, connections.args.local, read)
+		metadata, readErr := settledSidecarConnectionRead(ctx, connections.args.local, read)
 		var reply string
 		if readErr == nil {
 			data, err := json.Marshal(metadata)
@@ -89,6 +89,15 @@ func readSidecarConnectionMetadata[T any](connections *SidecarConnections, read 
 		return "", err
 	}
 	return "", sidecar.ErrConnectionRefused
+}
+
+// A read of the app's own core, again while the network's state moves under it. An app paired with a daemon has no core:
+// its read is one call, which the daemon answers.
+func settledSidecarConnectionRead[T any](ctx context.Context, local *sidecar.Sidecar, read func(context.Context) (T, error)) (T, error) {
+	if local == nil {
+		return read(ctx)
+	}
+	return sidecar.SettledConnectionRead(ctx, local, read)
 }
 
 // Checks the captured public close flag before the context, which teardown can cancel later.
