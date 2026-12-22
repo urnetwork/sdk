@@ -1,0 +1,162 @@
+{
+  "_comment": "Shared vectors for what an app, ur.io and the extension say about hosted proxies once they are part of Pro. sdk/hosted_proxies_status_test.go (Go) and js/test/hosted_proxies.test.ts (TypeScript) replay every vector here, so the two implementations cannot drift. status: result is the GET /network/proxies answer as the server sends it, null for no answer; its plan's hosted_proxies is absent before the rule is in force and from an older server. want is HostedProxiesStatus (end_time in unix epoch milliseconds) with the list's proxy_count, and notice_prompt, the Pro features notice (ProFeaturesStatus.prompt) for the same answer. refusal: error is a refused POST /network/auth-client's error, null for none; its reason decides, whatever the flags beside it, and client_limit_prompt is what the Go sdk has an app offer for it (AuthNetworkClientError.ClientLimitPrompt). embed_address is where a network that runs many proxies asks about the Embed plan. Client ids and times are synthetic.",
+  "status": [
+    {
+      "name": "not in force, an HTTPS proxy: every text as before",
+      "result": {"clients": [{"client_id": "0194b1c0-0000-7000-8000-000000000001"}], "plan": {"pro": false, "pro_features_enforced": true}},
+      "want": {"prompt": "", "embed_address": "", "end_time": 0, "part_of_pro": false, "entry": "", "proxy_count": 1, "notice_prompt": ""}
+    },
+    {
+      "name": "not in force, a SOCKS proxy: the notice as before",
+      "result": {"clients": [{"client_id": "0194b1c0-0000-7000-8000-000000000001", "pro_features": ["socks_proxy"]}], "plan": {"pro": false, "pro_features_enforced": true}},
+      "want": {"prompt": "", "embed_address": "", "end_time": 0, "part_of_pro": false, "entry": "", "proxy_count": 1, "notice_prompt": "stopped"}
+    },
+    {
+      "name": "not in force, enforcement off, a SOCKS proxy: the notice as before",
+      "result": {"clients": [{"client_id": "0194b1c0-0000-7000-8000-000000000001", "pro_features": ["socks_proxy"]}], "plan": {"pro": false, "pro_features_enforced": false}},
+      "want": {"prompt": "", "embed_address": "", "end_time": 0, "part_of_pro": false, "entry": "", "proxy_count": 1, "notice_prompt": "upgrade"}
+    },
+    {
+      "name": "an empty hosted_proxies reads as not in force",
+      "result": {"clients": [{"client_id": "0194b1c0-0000-7000-8000-000000000001"}], "plan": {"pro": false, "pro_features_enforced": true, "hosted_proxies": ""}},
+      "want": {"prompt": "", "embed_address": "", "end_time": 0, "part_of_pro": false, "entry": "", "proxy_count": 1, "notice_prompt": ""}
+    },
+    {
+      "name": "an end time without hosted_proxies promises nothing",
+      "result": {"clients": [{"client_id": "0194b1c0-0000-7000-8000-000000000001"}], "plan": {"pro": false, "pro_features_enforced": true, "hosted_proxies_end_time": "2030-01-31T09:00:00Z"}},
+      "want": {"prompt": "", "embed_address": "", "end_time": 0, "part_of_pro": false, "entry": "", "proxy_count": 1, "notice_prompt": ""}
+    },
+    {
+      "name": "a server before the plan: every text as before",
+      "result": {"clients": [{"client_id": "0194b1c0-0000-7000-8000-000000000001", "pro_features": ["socks_proxy"]}]},
+      "want": {"prompt": "", "embed_address": "", "end_time": 0, "part_of_pro": false, "entry": "", "proxy_count": 1, "notice_prompt": ""}
+    },
+    {
+      "name": "no answer: every text as before",
+      "result": null,
+      "want": {"prompt": "", "embed_address": "", "end_time": 0, "part_of_pro": false, "entry": "", "proxy_count": 0, "notice_prompt": ""}
+    },
+    {
+      "name": "Pro: nothing to say, and the free plan's words go",
+      "result": {"clients": [{"client_id": "0194b1c0-0000-7000-8000-000000000001", "pro_features": ["socks_proxy"]}], "plan": {"pro": true, "pro_features_enforced": true, "hosted_proxies": "included"}},
+      "want": {"prompt": "", "embed_address": "", "end_time": 0, "part_of_pro": true, "entry": "site", "proxy_count": 1, "notice_prompt": ""}
+    },
+    {
+      "name": "included without Pro, an Embed allowance: nothing to say",
+      "result": {"clients": [{"client_id": "0194b1c0-0000-7000-8000-000000000001"}], "plan": {"pro": false, "pro_features_enforced": true, "hosted_proxies": "included"}},
+      "want": {"prompt": "", "embed_address": "", "end_time": 0, "part_of_pro": true, "entry": "site", "proxy_count": 1, "notice_prompt": ""}
+    },
+    {
+      "name": "included without Pro, a SOCKS proxy: SOCKS stopped, HTTPS did not",
+      "result": {"clients": [{"client_id": "0194b1c0-0000-7000-8000-000000000001", "pro_features": ["socks_proxy"]}], "plan": {"pro": false, "pro_features_enforced": true, "hosted_proxies": "included"}},
+      "want": {"prompt": "", "embed_address": "", "end_time": 0, "part_of_pro": true, "entry": "site", "proxy_count": 1, "notice_prompt": "stopped"}
+    },
+    {
+      "name": "grace, an HTTPS proxy: it works until the date",
+      "result": {"clients": [{"client_id": "0194b1c0-0000-7000-8000-000000000001"}], "plan": {"pro": false, "pro_features_enforced": true, "hosted_proxies": "grace", "hosted_proxies_end_time": "2030-01-31T09:00:00Z"}},
+      "want": {"prompt": "grace", "embed_address": "ur.io/embed", "end_time": 1896080400000, "part_of_pro": true, "entry": "site", "proxy_count": 1, "notice_prompt": "hosted_proxies_grace"}
+    },
+    {
+      "name": "grace, a SOCKS proxy, enforcement on: SOCKS stopped, HTTPS works until the date",
+      "result": {"clients": [{"client_id": "0194b1c0-0000-7000-8000-000000000001", "pro_features": ["socks_proxy"]}], "plan": {"pro": false, "pro_features_enforced": true, "hosted_proxies": "grace", "hosted_proxies_end_time": "2030-01-31T09:00:00Z"}},
+      "want": {"prompt": "grace", "embed_address": "ur.io/embed", "end_time": 1896080400000, "part_of_pro": true, "entry": "site", "proxy_count": 1, "notice_prompt": "stopped_grace"}
+    },
+    {
+      "name": "grace, a SOCKS proxy, enforcement off: all of it works until the date",
+      "result": {"clients": [{"client_id": "0194b1c0-0000-7000-8000-000000000001", "pro_features": ["socks_proxy"]}], "plan": {"pro": false, "pro_features_enforced": false, "hosted_proxies": "grace", "hosted_proxies_end_time": "2030-01-31T09:00:00Z"}},
+      "want": {"prompt": "grace", "embed_address": "ur.io/embed", "end_time": 1896080400000, "part_of_pro": true, "entry": "site", "proxy_count": 1, "notice_prompt": "hosted_proxies_grace"}
+    },
+    {
+      "name": "grace, no proxy: a surface that offers one says it, no notice does",
+      "result": {"clients": [], "plan": {"pro": false, "pro_features_enforced": true, "hosted_proxies": "grace", "hosted_proxies_end_time": "2030-01-31T09:00:00Z"}},
+      "want": {"prompt": "grace", "embed_address": "ur.io/embed", "end_time": 1896080400000, "part_of_pro": true, "entry": "site", "proxy_count": 0, "notice_prompt": ""}
+    },
+    {
+      "name": "grace, an end time with an offset and a fraction",
+      "result": {"clients": [{"client_id": "0194b1c0-0000-7000-8000-000000000001"}], "plan": {"pro": false, "pro_features_enforced": true, "hosted_proxies": "grace", "hosted_proxies_end_time": "2030-01-31T10:30:00.25+01:30"}},
+      "want": {"prompt": "grace", "embed_address": "ur.io/embed", "end_time": 1896080400250, "part_of_pro": true, "entry": "site", "proxy_count": 1, "notice_prompt": "hosted_proxies_grace"}
+    },
+    {
+      "name": "grace without its end time: no date is promised",
+      "result": {"clients": [{"client_id": "0194b1c0-0000-7000-8000-000000000001"}], "plan": {"pro": false, "pro_features_enforced": true, "hosted_proxies": "grace"}},
+      "want": {"prompt": "", "embed_address": "", "end_time": 0, "part_of_pro": true, "entry": "site", "proxy_count": 1, "notice_prompt": ""}
+    },
+    {
+      "name": "grace beside a live Pro: Pro wins",
+      "result": {"clients": [{"client_id": "0194b1c0-0000-7000-8000-000000000001"}], "plan": {"pro": true, "pro_features_enforced": true, "hosted_proxies": "grace", "hosted_proxies_end_time": "2030-01-31T09:00:00Z"}},
+      "want": {"prompt": "", "embed_address": "", "end_time": 0, "part_of_pro": true, "entry": "site", "proxy_count": 1, "notice_prompt": ""}
+    },
+    {
+      "name": "pro_required, an HTTPS proxy that stopped",
+      "result": {"clients": [{"client_id": "0194b1c0-0000-7000-8000-000000000001"}], "plan": {"pro": false, "pro_features_enforced": true, "hosted_proxies": "pro_required"}},
+      "want": {"prompt": "pro_required", "embed_address": "ur.io/embed", "end_time": 0, "part_of_pro": true, "entry": "upgrade", "proxy_count": 1, "notice_prompt": "hosted_proxies_pro_required"}
+    },
+    {
+      "name": "pro_required, SOCKS and WireGuard proxies: one notice, for all of it",
+      "result": {"clients": [{"client_id": "0194b1c0-0000-7000-8000-000000000001", "pro_features": ["socks_proxy", "wireguard_proxy"]}, {"client_id": "0194b1c0-0000-7000-8000-000000000002"}], "plan": {"pro": false, "pro_features_enforced": true, "hosted_proxies": "pro_required"}},
+      "want": {"prompt": "pro_required", "embed_address": "ur.io/embed", "end_time": 0, "part_of_pro": true, "entry": "upgrade", "proxy_count": 2, "notice_prompt": "hosted_proxies_pro_required"}
+    },
+    {
+      "name": "pro_required, no proxy: a surface that offers one says it, no notice does",
+      "result": {"clients": [], "plan": {"pro": false, "pro_features_enforced": true, "hosted_proxies": "pro_required"}},
+      "want": {"prompt": "pro_required", "embed_address": "ur.io/embed", "end_time": 0, "part_of_pro": true, "entry": "upgrade", "proxy_count": 0, "notice_prompt": ""}
+    },
+    {
+      "name": "pro_required, an end time beside it is not said",
+      "result": {"clients": [{"client_id": "0194b1c0-0000-7000-8000-000000000001"}], "plan": {"pro": false, "pro_features_enforced": true, "hosted_proxies": "pro_required", "hosted_proxies_end_time": "2030-01-31T09:00:00Z"}},
+      "want": {"prompt": "pro_required", "embed_address": "ur.io/embed", "end_time": 0, "part_of_pro": true, "entry": "upgrade", "proxy_count": 1, "notice_prompt": "hosted_proxies_pro_required"}
+    },
+    {
+      "name": "pro_required beside a live Pro: Pro wins",
+      "result": {"clients": [{"client_id": "0194b1c0-0000-7000-8000-000000000001"}], "plan": {"pro": true, "pro_features_enforced": true, "hosted_proxies": "pro_required"}},
+      "want": {"prompt": "", "embed_address": "", "end_time": 0, "part_of_pro": true, "entry": "site", "proxy_count": 1, "notice_prompt": ""}
+    },
+    {
+      "name": "a word this sdk does not know: no prompt, and no claim about the free plan",
+      "result": {"clients": [{"client_id": "0194b1c0-0000-7000-8000-000000000001"}], "plan": {"pro": false, "pro_features_enforced": true, "hosted_proxies": "paused"}},
+      "want": {"prompt": "", "embed_address": "", "end_time": 0, "part_of_pro": true, "entry": "site", "proxy_count": 1, "notice_prompt": ""}
+    }
+  ],
+  "refusal": [
+    {
+      "name": "the rule's refusal: no client limit, so nothing asks for a freed slot",
+      "error": {"client_limit_exceeded": false, "upgrade_required": true, "reason": "proxy_pro_required", "message": "Hosted proxies are part of Pro."},
+      "want": {"prompt": "pro_required", "embed_address": "ur.io/embed", "part_of_pro": true, "entry": "upgrade", "client_limit_prompt": "upgrade"}
+    },
+    {
+      "name": "the reason decides with a client limit flag beside it",
+      "error": {"client_limit_exceeded": true, "upgrade_required": true, "reason": "proxy_pro_required", "message": "Hosted proxies are part of Pro."},
+      "want": {"prompt": "pro_required", "embed_address": "ur.io/embed", "part_of_pro": true, "entry": "upgrade", "client_limit_prompt": "upgrade"}
+    },
+    {
+      "name": "the reason decides alone",
+      "error": {"reason": "proxy_pro_required", "message": "Hosted proxies are part of Pro."},
+      "want": {"prompt": "pro_required", "embed_address": "ur.io/embed", "part_of_pro": true, "entry": "upgrade", "client_limit_prompt": "upgrade"}
+    },
+    {
+      "name": "another Pro-only feature: an upgrade, and nothing about hosted proxies as a whole",
+      "error": {"client_limit_exceeded": false, "upgrade_required": true, "message": "synthetic"},
+      "want": {"prompt": "", "embed_address": "", "part_of_pro": false, "entry": "", "client_limit_prompt": "upgrade"}
+    },
+    {
+      "name": "a limit an upgrade lifts, without the reason",
+      "error": {"client_limit_exceeded": true, "upgrade_required": true, "message": "synthetic"},
+      "want": {"prompt": "", "embed_address": "", "part_of_pro": false, "entry": "", "client_limit_prompt": "upgrade"}
+    },
+    {
+      "name": "a limit no upgrade lifts",
+      "error": {"client_limit_exceeded": true, "message": "synthetic"},
+      "want": {"prompt": "", "embed_address": "", "part_of_pro": false, "entry": "", "client_limit_prompt": "remove_client"}
+    },
+    {
+      "name": "a reason this sdk does not know leaves the flags to decide",
+      "error": {"client_limit_exceeded": false, "upgrade_required": true, "reason": "another_reason", "message": "synthetic"},
+      "want": {"prompt": "", "embed_address": "", "part_of_pro": false, "entry": "", "client_limit_prompt": "upgrade"}
+    },
+    {
+      "name": "no refusal",
+      "error": null,
+      "want": {"prompt": "", "embed_address": "", "part_of_pro": false, "entry": "", "client_limit_prompt": ""}
+    }
+  ]
+}

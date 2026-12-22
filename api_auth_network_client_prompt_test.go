@@ -172,6 +172,15 @@ func TestClientLimitPromptForRefusal(t *testing.T) {
 		{refusal: &AuthNetworkClientError{ClientLimitExceeded: true, UpgradeRequired: true}, prompt: ClientLimitPromptUpgrade},
 		// a Pro-only feature: the same upgrade flow lifts it
 		{refusal: &AuthNetworkClientError{UpgradeRequired: true}, prompt: ClientLimitPromptUpgrade},
+		// hosted proxies are part of Pro: the reason decides before the flags, so
+		// it never asks for a freed slot
+		{refusal: &AuthNetworkClientError{Reason: AuthNetworkClientReasonProxyProRequired, UpgradeRequired: true}, prompt: ClientLimitPromptUpgrade},
+		{refusal: &AuthNetworkClientError{Reason: AuthNetworkClientReasonProxyProRequired}, prompt: ClientLimitPromptUpgrade},
+		{refusal: &AuthNetworkClientError{Reason: AuthNetworkClientReasonProxyProRequired, ClientLimitExceeded: true}, prompt: ClientLimitPromptUpgrade},
+		// a reason this sdk does not know leaves the flags to decide
+		{refusal: &AuthNetworkClientError{Reason: "another_reason", UpgradeRequired: true}, prompt: ClientLimitPromptUpgrade},
+		{refusal: &AuthNetworkClientError{Reason: "another_reason", ClientLimitExceeded: true}, prompt: ClientLimitPromptRemoveClient},
+		{refusal: &AuthNetworkClientError{Reason: "another_reason"}, prompt: ClientLimitPromptNone},
 		{refusal: &AuthNetworkClientError{ClientLimitExceeded: true}, prompt: ClientLimitPromptRemoveClient},
 		{refusal: &AuthNetworkClientError{Message: "Invalid location"}, prompt: ClientLimitPromptNone},
 	}

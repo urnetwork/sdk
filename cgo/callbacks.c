@@ -137,6 +137,10 @@ void urnet_invoke_bittensor_convert_estimate(urnet_bittensor_convert_estimate_cb
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_bittensor_convert(urnet_bittensor_convert_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
+}
+
 void urnet_invoke_bittensor_convert_receipt(urnet_bittensor_convert_receipt_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	cb(user_data, result_json, err_param);
 }
@@ -693,6 +697,10 @@ int64_t urnet_invoke_physical_footprint_source(urnet_physical_footprint_source_c
 	return cb(user_data);
 }
 
+void urnet_invoke_plan_change(urnet_plan_change_cb cb, void* user_data) {
+	cb(user_data);
+}
+
 void urnet_invoke_points_leaderboard(urnet_points_leaderboard_cb cb, void* user_data) {
 	cb(user_data);
 }
@@ -953,6 +961,10 @@ void urnet_invoke_sn_fleet_claim(urnet_sn_fleet_claim_cb cb, void* user_data, co
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_sn_fleet_claim_listener(urnet_sn_fleet_claim_listener_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
+}
+
 char* urnet_invoke_sn_fleet_claim_store_load_sn_fleet_coldkey_phrase(urnet_sn_fleet_claim_store_load_sn_fleet_coldkey_phrase_cb cb, void* user_data, const char* network_id) {
 	return cb(user_data, network_id);
 }
@@ -1123,6 +1135,14 @@ void urnet_invoke_subscription_details(urnet_subscription_details_cb cb, void* u
 
 void urnet_invoke_subscription_jwt_out_of_sync(urnet_subscription_jwt_out_of_sync_cb cb, void* user_data, bool server_is_pro) {
 	cb(user_data, server_is_pro);
+}
+
+void urnet_invoke_subscription_plan_change(urnet_subscription_plan_change_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_subscription_plan_change_preview(urnet_subscription_plan_change_preview_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
 }
 
 void urnet_invoke_subscription_state(urnet_subscription_state_cb cb, void* user_data) {
