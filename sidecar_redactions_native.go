@@ -27,6 +27,25 @@ func (self *SidecarRedactions) Redact(value []byte) (string, error) {
 	return self.call(sidecar.RedactionsDaemonMethodRedact, value, nil, "")
 }
 
+// Text the app drew before a redaction, as it may draw it now: the app sends each text it holds of a run when the
+// run's redaction event reaches its listener, and draws the answer in its place. Nothing is recorded.
+func (self *SidecarRedactions) Display(text string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		if text == "" {
+			return "", nil
+		}
+		encoded, err := self.call(sidecar.RedactionsDaemonMethodDisplay, []byte(text), nil, "")
+		if err != nil {
+			return "", err
+		}
+		display := &sidecar.RedactionDisplay{}
+		if err := json.Unmarshal([]byte(encoded), display); err != nil {
+			return "", err
+		}
+		return display.Text, nil
+	})
+}
+
 // The person's answers on a run card, as a json array of entry_id and answer.
 func (self *SidecarRedactions) Decide(decisionsJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
@@ -75,6 +94,8 @@ func (self *SidecarRedactions) call(method string, value []byte, decisions []*si
 				result, err = self.args.local.PreviewRedaction(self.ctx, value)
 			case sidecar.RedactionsDaemonMethodRedact:
 				result, err = self.args.local.RedactValue(self.ctx, value)
+			case sidecar.RedactionsDaemonMethodDisplay:
+				result, err = self.args.local.RedactedDisplay(value)
 			case sidecar.RedactionsDaemonMethodDecide:
 				result, err = list.Decide(decisions)
 			case sidecar.RedactionsDaemonMethodDrop:
@@ -98,7 +119,7 @@ func (self *SidecarRedactions) call(method string, value []byte, decisions []*si
 			switch method {
 			case sidecar.RedactionsDaemonMethodList:
 				params = &sidecar.RedactionsListParams{Network: scope.network}
-			case sidecar.RedactionsDaemonMethodPreview, sidecar.RedactionsDaemonMethodRedact:
+			case sidecar.RedactionsDaemonMethodPreview, sidecar.RedactionsDaemonMethodRedact, sidecar.RedactionsDaemonMethodDisplay:
 				secret := bytes.Clone(value)
 				defer clear(secret)
 				params = &sidecar.RedactionsValueParams{Network: scope.network, Value: secret}
@@ -109,12 +130,15 @@ func (self *SidecarRedactions) call(method string, value []byte, decisions []*si
 			default:
 				return "", sidecar.ErrRedactionAnswer
 			}
-			confirmed := method != sidecar.RedactionsDaemonMethodList && method != sidecar.RedactionsDaemonMethodPreview
+			confirmed := method != sidecar.RedactionsDaemonMethodList && method != sidecar.RedactionsDaemonMethodPreview &&
+				method != sidecar.RedactionsDaemonMethodDisplay
 			switch method {
 			case sidecar.RedactionsDaemonMethodList:
 				result = &sidecar.RedactionListView{}
 			case sidecar.RedactionsDaemonMethodPreview:
 				result = &sidecar.RedactionPreview{}
+			case sidecar.RedactionsDaemonMethodDisplay:
+				result = &sidecar.RedactionDisplay{}
 			default:
 				result = &sidecar.RedactionDecided{}
 			}
