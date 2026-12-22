@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"slices"
 	"sync"
 
 	"github.com/urnetwork/connect"
@@ -48,6 +49,29 @@ type SidecarPrivacyCaveat struct {
 	AtMs     int64
 	Possible bool
 	Rotate   bool
+}
+
+// One file an attached harness keeps itself that holds a redacted value, or one the person had redacted there too
+// (T39): State and Reason are sidecar's RedactionStore values. CanRedact offers "Redact there too", asked each time.
+type SidecarPrivacyStore struct {
+	Harness string
+	Kind    string
+	// Its path on this device, the value itself masked.
+	Path  string
+	Count int
+	// Places that keep the value, since the harness reads them itself.
+	Left int
+	// It stands in reasoning its provider sealed, so the session may not resume.
+	Sealed    bool
+	State     string
+	Reason    string
+	CanRedact bool
+	Version   int64
+}
+
+// The files of one answer, then the ones still waiting or done.
+type SidecarPrivacyStoreList struct {
+	exportedList[*SidecarPrivacyStore]
 }
 
 // The ordered caveats for one row or a preview.
@@ -94,6 +118,13 @@ type SidecarPrivacySnapshot struct {
 	Entries             *SidecarPrivacyRowList
 	Saved               *SidecarPrivacyRowList
 	Preview             *SidecarPrivacyPreview
+	// The attached harnesses' own files for the newest redaction here. More of them may be found by SearchStores
+	// while StoresRemaining is set, and may hold it unfound while StoresIncomplete is.
+	Stores           *SidecarPrivacyStoreList
+	StoresRemaining  bool
+	StoresIncomplete bool
+	// The harnesses that met the value and keep files that can't be searched.
+	StoresUnsearched *StringList
 }
 
 // A new version can be read. Several field changes produce one callback.
@@ -116,6 +147,10 @@ type sidecarPrivacyState struct {
 	saved     []sidecar.HumanSecret
 	selection []byte
 	scope     sidecarAutoApprovalsRemoteScope
+	// the entries of the newest redaction, what it named, and the id of each store shown
+	storeEntryIds []string
+	stores        *sidecar.RedactionStoresView
+	storeIds      []string
 }
 
 // One operation at a time. No lock is held during reads, writes, or
@@ -336,6 +371,7 @@ func (self *SidecarPrivacyViewController) read(operation *SidecarRedactions, sta
 	raw, err := operation.List()
 	var list sidecar.RedactionListView
 	view.ListUnavailable = err != nil || json.Unmarshal([]byte(raw), &list) != nil
+	view.addStores(state, list.Stores, version)
 	if !view.ListUnavailable {
 		view.DeviceOnly = list.DeviceOnly
 		view.RewritePending = view.RewritePending || list.HistoryRewritePending
@@ -389,6 +425,125 @@ func (self *SidecarPrivacyViewController) read(operation *SidecarRedactions, sta
 	return nil
 }
 
+// Lists the files the newest redaction named, then what the person accepted before. A file accepted since reads as the
+// list has it.
+func (self *SidecarPrivacySnapshot) addStores(state *sidecarPrivacyState, accepted []*sidecar.RedactionStore, version int64) {
+	self.Stores, self.StoresUnsearched = &SidecarPrivacyStoreList{}, NewStringList()
+	state.storeIds = nil
+	stores := []*sidecar.RedactionStore{}
+	if state.stores != nil {
+		stores = append(stores, state.stores.Stores...)
+		// an answer with no list at all looked at nothing yet
+		self.StoresRemaining, self.StoresIncomplete = state.stores.Remaining != 0 || state.stores.Stores == nil, !state.stores.Checked
+		for _, name := range state.stores.Unsearched {
+			self.StoresUnsearched.Add(name)
+		}
+	}
+	for _, store := range append(stores, accepted...) {
+		if store == nil || slices.Contains(state.storeIds, store.Id) {
+			continue
+		}
+		if store.State != sidecar.RedactionStoreOffered {
+			if index := slices.IndexFunc(accepted, func(other *sidecar.RedactionStore) bool { return other != nil && other.Id == store.Id }); 0 <= index {
+				store = accepted[index]
+			}
+		}
+		self.Stores.Add(&SidecarPrivacyStore{Harness: store.Name, Kind: store.Kind, Path: store.Path, Count: store.Count, Left: store.Left, Sealed: store.Sealed,
+			State: store.State, Reason: store.Reason, CanRedact: store.State == sidecar.RedactionStoreOffered, Version: version})
+		state.storeIds = append(state.storeIds, store.Id)
+	}
+}
+
+// Keeps what a redaction's answer named of the harnesses' own files, for the next read to list.
+func (self *sidecarPrivacyState) takeStores(entryIds []string, view *sidecar.RedactionStoresView) {
+	self.storeEntryIds, self.stores = entryIds, view
+}
+
+// Looks through the harnesses' own files for the redacted value at index of Entries, or, with an index below 0, on
+// through them for the newest redaction here.
+func (self *SidecarPrivacyViewController) SearchStores(version int64, index int) error {
+	if version <= 0 {
+		return sidecar.ErrRedactionAnswer
+	}
+	return self.perform(version, func(operation *SidecarRedactions, state *sidecarPrivacyState) error {
+		if 0 <= index {
+			if index >= len(state.records) || state.records[index].canRedact {
+				return sidecar.ErrRedactionAnswer
+			}
+			state.takeStores([]string{state.records[index].id}, nil)
+		}
+		entryIds, err := json.Marshal(state.storeEntryIds)
+		if err != nil {
+			return err
+		}
+		return self.answerStores(operation, state, func() (string, error) { return operation.Stores(string(entryIds)) })
+	})
+}
+
+// "Redact there too": the person's answer for the file at index, or with all, for every one of its harness's offered
+// here. One its harness still has open is rewritten when that session ends.
+func (self *SidecarPrivacyViewController) RedactStore(version int64, index int, all bool) error {
+	if version <= 0 {
+		return sidecar.ErrRedactionAnswer
+	}
+	return self.perform(version, func(operation *SidecarRedactions, state *sidecarPrivacyState) error {
+		if index < 0 || index >= len(state.storeIds) || state.stores == nil {
+			return sidecar.ErrRedactionAnswer
+		}
+		offers := map[string]*sidecar.RedactionStore{}
+		for _, store := range state.stores.Stores {
+			if store != nil && store.State == sidecar.RedactionStoreOffered {
+				offers[store.Id] = store
+			}
+		}
+		chosen := offers[state.storeIds[index]]
+		if chosen == nil {
+			return sidecar.ErrRedactionAnswer
+		}
+		ids := []string{chosen.Id}
+		if all {
+			for _, id := range state.storeIds {
+				if store := offers[id]; store != nil && store != chosen && store.Harness == chosen.Harness {
+					ids = append(ids, id)
+				}
+			}
+		}
+		storeIds, err := json.Marshal(ids)
+		if err != nil {
+			return err
+		}
+		entryIds, err := json.Marshal(state.storeEntryIds)
+		if err != nil {
+			return err
+		}
+		remaining, checked, unsearched := state.stores.Remaining, state.stores.Checked, state.stores.Unsearched
+		err = self.answerStores(operation, state, func() (string, error) { return operation.RedactStores(string(entryIds), string(storeIds)) })
+		if err == nil {
+			// the answer names the files alone: what the search did not reach is as it was
+			state.stores.Remaining, state.stores.Checked, state.stores.Unsearched = remaining, checked, unsearched
+			state.snapshot.StoresRemaining, state.snapshot.StoresIncomplete = remaining != 0, !checked
+			for _, name := range unsearched {
+				state.snapshot.StoresUnsearched.Add(name)
+			}
+		}
+		return err
+	})
+}
+
+// Runs a call that answers with stores, and reads the screen again with them.
+func (self *SidecarPrivacyViewController) answerStores(operation *SidecarRedactions, state *sidecarPrivacyState, call func() (string, error)) error {
+	encoded, err := call()
+	if err != nil {
+		return err
+	}
+	view := &sidecar.RedactionStoresView{}
+	if json.Unmarshal([]byte(encoded), view) != nil {
+		return sidecar.ErrRedactionAnswer
+	}
+	state.takeStores(state.storeEntryIds, view)
+	return self.read(operation, state)
+}
+
 // Reads new questions, cancelling any previous selection.
 func (self *SidecarPrivacyViewController) Refresh() error {
 	return self.perform(0, self.read)
@@ -430,6 +585,9 @@ func (self *SidecarPrivacyViewController) Decide(version int64, index int, keep 
 			return sidecar.ErrRedactionAnswer
 		}
 		state.snapshot.RewritePending = state.snapshot.RewritePending || decided.HistoryRewritePending
+		if !keep {
+			state.takeStores(decided.EntryIds, decided.Stores)
+		}
 		return self.read(operation, state)
 	})
 }
@@ -503,6 +661,7 @@ func (self *SidecarPrivacyViewController) ConfirmPreview(version int64, confirm 
 				return sidecar.ErrRedactionAnswer
 			}
 			state.snapshot.RewritePending = decided.HistoryRewritePending
+			state.takeStores(decided.EntryIds, decided.Stores)
 		}
 		return self.read(operation, state)
 	})
