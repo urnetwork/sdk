@@ -152,14 +152,22 @@ func newSidecarRemote(ctx context.Context, presenceSigner SidecarPresenceSigner,
 		backend.networkId = options.menuNetworkId
 		return self, nil
 	}
-	go disclosures.followRemotePolicyWakes(cancelCtx)
 	if !options.noStatusPoll {
-		go backend.run()
+		self.followRemote(backend)
+		return self, nil
 	}
-	if !options.noStatusPoll || options.followEvents {
+	go disclosures.followRemotePolicyWakes(cancelCtx)
+	if options.followEvents {
 		go backend.followEvents()
 	}
 	return self, nil
+}
+
+// Follows the daemon until the Sidecar closes: its policies, its status and its events. Called once.
+func (self *Sidecar) followRemote(backend *sidecarRemoteBackend) {
+	go self.disclosures.followRemotePolicyWakes(self.ctx)
+	go backend.run()
+	go backend.followEvents()
 }
 
 // The core event a ring event of the daemon stands for, so the dispatch delivers it as it delivers the local backend's
@@ -268,7 +276,12 @@ func (self *Sidecar) pairWithDeviceApi(ctx context.Context, remote sidecarBacken
 	if deviceApi == nil {
 		return "", errors.New("the device holds no client token to mint the daemon's client with")
 	}
-	deviceJwt := deviceApi.GetByJwt()
+	return self.pairWithDeviceJwt(ctx, remote, deviceApi, deviceApi.GetByJwt())
+}
+
+// pairWithDeviceApi on a client token given apart from the Api, as a desktop that is signed in and not connected has
+// it: its Api holds the network's credential, and its LocalState the token of the client the sign-in registered.
+func (self *Sidecar) pairWithDeviceJwt(ctx context.Context, remote sidecarBackend, deviceApi *Api, deviceJwt string) (string, error) {
 	if deviceJwt == "" {
 		return "", errors.New("the device holds no client token to mint the daemon's client with")
 	}
