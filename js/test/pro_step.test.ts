@@ -16,6 +16,7 @@ const {
   proPurchaseReported,
   proPurchaseFrom,
   proOfferFor,
+  proOfferAt,
   proOfferPriceText,
   proOfferTermsValues,
 } = pro;
@@ -179,6 +180,7 @@ const PRICES = { currency: "USD", yearly_usd: 40, yearly_trial_days: 14, offer_e
 const WELCOME = {
   state: "active",
   expires_at: new Date(NOW + HOUR).toISOString(),
+  percent_off: 25,
   first_year_usd: 30,
 };
 
@@ -187,6 +189,8 @@ test("pro offer: the trial and the price are the server's", () => {
   assert.deepEqual(offer, {
     yearlyPrice: 40,
     firstYearPrice: 0,
+    percentOff: 0,
+    offerEndTime: 0,
     currency: "USD",
     trialDays: 14,
     buttonKey: "start_free_trial",
@@ -209,14 +213,45 @@ test("pro offer: the welcome offer's first year, only while checkout applies it"
   const eligible = { ...PRICES, offer_eligible: true };
   const offer = proOfferFor(eligible, WELCOME, NOW);
   assert.equal(offer?.termsKey, "offer_terms_first_year");
+  assert.equal(offer?.buttonKey, "offer_cta_start_trial_percent_off");
+  assert.equal(offer?.percentOff, 25);
+  // its own end, as the server sent it: nothing here starts it over
+  assert.equal(offer?.offerEndTime, NOW + HOUR);
   assert.deepEqual(proOfferTermsValues(offer!, "en"), { days: "14", offer_price: "$30", regular_price: "$40" });
 
   const noTrial = proOfferFor({ ...eligible, yearly_trial_days: 0 }, WELCOME, NOW);
   assert.equal(noTrial?.termsKey, "plan_terms_first_year_price");
+  assert.equal(noTrial?.buttonKey, "get_pro");
   assert.deepEqual(proOfferTermsValues(noTrial!, "en"), { first_year_price: "$30", yearly_price: "$40" });
 
-  // checkout takes nothing off
-  assert.equal(proOfferFor(PRICES, WELCOME, NOW)?.termsKey, "plan_terms_yearly");
+  // checkout takes nothing off: the regular price, and no word of the offer
+  assert.deepEqual(proOfferFor(PRICES, WELCOME, NOW), proOfferFor(PRICES, null, NOW));
+});
+
+test("pro offer: the regional tier's first year, in its own numbers", () => {
+  const regional = { ...PRICES, yearly_usd: 4, offer_eligible: true };
+  const offer = proOfferFor(regional, { ...WELCOME, first_year_usd: 3 }, NOW);
+  assert.deepEqual(proOfferTermsValues(offer!, "en"), { days: "14", offer_price: "$3", regular_price: "$4" });
+});
+
+test("pro offer: a percent that is not known is not said, and the price is all the same", () => {
+  for (const percent of [undefined, null, 0, -5, 100, Number.NaN]) {
+    const offer = proOfferFor({ ...PRICES, offer_eligible: true }, { ...WELCOME, percent_off: percent }, NOW);
+    assert.equal(offer?.percentOff, 0, String(percent));
+    assert.equal(offer?.buttonKey, "start_free_trial", String(percent));
+    assert.equal(offer?.termsKey, "offer_terms_first_year", String(percent));
+  }
+});
+
+test("pro offer: kept past the welcome offer's end, it is the regular price with the same trial", () => {
+  const offer = proOfferFor({ ...PRICES, offer_eligible: true }, WELCOME, NOW)!;
+  assert.equal(proOfferAt(offer, NOW + HOUR - 1), offer);
+  for (const now of [NOW + HOUR, NOW + 48 * HOUR]) {
+    assert.deepEqual(proOfferAt(offer, now), proOfferFor(PRICES, null, NOW));
+  }
+  // one without an end stays as it is
+  const regular = proOfferFor(PRICES, null, NOW)!;
+  assert.equal(proOfferAt(regular, NOW + 48 * HOUR), regular);
 });
 
 test("pro offer: a first year whose price is not known states no price", () => {
@@ -232,6 +267,7 @@ test("pro offer: a first year whose price is not known states no price", () => {
   ]) {
     const offer = proOfferFor(eligible, welcome, NOW);
     assert.equal(offer?.termsKey, "", JSON.stringify(welcome));
+    assert.equal(offer?.percentOff, 0, JSON.stringify(welcome));
     assert.equal(offer?.buttonKey, "start_free_trial");
     assert.deepEqual(proOfferTermsValues(offer!, "en"), {});
   }

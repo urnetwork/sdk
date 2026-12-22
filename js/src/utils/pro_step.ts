@@ -213,6 +213,7 @@ export interface ProWelcomeOffer {
   state?: string | null;
   expires_at?: string | null;
   redeemed_at?: string | null;
+  percent_off?: number | null;
   first_year_usd?: number | null;
 }
 
@@ -224,16 +225,27 @@ export type ProOfferTermsKey =
   | "plan_terms_first_year_price"
   | "";
 
+/** The button's text keys. With the welcome offer it says the percent: `{percent}`, ProOffer.percentOff. */
+export type ProOfferButtonKey = "start_free_trial" | "get_pro" | "offer_cta_start_trial_percent_off";
+
 /** What a year of Pro costs the network, in the server's numbers. */
 export interface ProOffer {
   /** What the plan renews at, a year. */
   yearlyPrice: number;
   /** What the first year costs with the welcome offer; 0 for no offer. */
   firstYearPrice: number;
+  /** What the welcome offer takes off the first year, in percent; 0 for no offer, or when the server did not say. */
+  percentOff: number;
+  /**
+   * When the welcome offer ends, in unix epoch milliseconds; 0 for no offer. The
+   * offer is issued once and its end never moves. A surface says it as a date
+   * and time, with no countdown.
+   */
+  offerEndTime: number;
   currency: string;
   /** The free trial the year starts with, in days; 0 for none. */
   trialDays: number;
-  buttonKey: "start_free_trial" | "get_pro";
+  buttonKey: ProOfferButtonKey;
   /**
    * The text that says the price and the trial; its values come from
    * proOfferTermsValues. "" when the first year's price is not known: checkout
@@ -246,10 +258,45 @@ function price(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) && 0 < value ? value : 0;
 }
 
-function firstYearPrice(offer: ProWelcomeOffer | null | undefined, now: number): number {
-  if (!offer || offer.state !== "active" || offer.redeemed_at) return 0;
-  const expires = typeof offer.expires_at === "string" ? parseRfc3339(offer.expires_at) : null;
-  return expires !== null && now < expires ? price(offer.first_year_usd) : 0;
+/** What the welcome offer takes off a year of Pro. */
+interface WelcomeTerms {
+  firstYearPrice: number;
+  percentOff: number;
+  endTime: number;
+}
+
+const NO_WELCOME: WelcomeTerms = { firstYearPrice: 0, percentOff: 0, endTime: 0 };
+
+function welcomeTerms(offer: ProWelcomeOffer | null | undefined, now: number): WelcomeTerms {
+  if (!offer || offer.state !== "active" || offer.redeemed_at) return NO_WELCOME;
+  const endTime = typeof offer.expires_at === "string" ? parseRfc3339(offer.expires_at) : null;
+  const first = price(offer.first_year_usd);
+  if (endTime === null || endTime <= now || first === 0) return NO_WELCOME;
+  const percent = price(offer.percent_off);
+  return { firstYearPrice: first, percentOff: percent < 100 ? percent : 0, endTime };
+}
+
+function yearOfPro(yearlyPrice: number, currency: string, trialDays: number, welcome: WelcomeTerms): ProOffer {
+  const first = 0 < welcome.firstYearPrice;
+  const trial = 0 < trialDays;
+  let buttonKey: ProOfferButtonKey = trial ? "start_free_trial" : "get_pro";
+  if (trial && 0 < welcome.percentOff) buttonKey = "offer_cta_start_trial_percent_off";
+  let termsKey: ProOfferTermsKey;
+  if (trial) {
+    termsKey = first ? "offer_terms_first_year" : "plan_terms_yearly";
+  } else {
+    termsKey = first ? "plan_terms_first_year_price" : "plan_terms_yearly_billed_today";
+  }
+  return {
+    yearlyPrice,
+    firstYearPrice: welcome.firstYearPrice,
+    percentOff: welcome.percentOff,
+    offerEndTime: welcome.endTime,
+    currency,
+    trialDays,
+    buttonKey,
+    termsKey,
+  };
 }
 
 /**
@@ -266,26 +313,21 @@ export function proOfferFor(
   const yearlyPrice = price(prices.yearly_usd);
   const currency = typeof prices.currency === "string" ? prices.currency : "";
   if (yearlyPrice === 0 || !/^[A-Za-z]{3}$/.test(currency)) return null;
-  const trialDays = Math.floor(price(prices.yearly_trial_days));
   // the offer counts only where checkout applies it
   const eligible = prices.offer_eligible === true;
-  const first = eligible ? firstYearPrice(onboardingOffer, now) : 0;
-  let termsKey: ProOfferTermsKey;
-  if (eligible && first === 0) {
-    termsKey = "";
-  } else if (0 < trialDays) {
-    termsKey = 0 < first ? "offer_terms_first_year" : "plan_terms_yearly";
-  } else {
-    termsKey = 0 < first ? "plan_terms_first_year_price" : "plan_terms_yearly_billed_today";
-  }
-  return {
-    yearlyPrice,
-    firstYearPrice: first,
-    currency: currency.toUpperCase(),
-    trialDays,
-    buttonKey: 0 < trialDays ? "start_free_trial" : "get_pro",
-    termsKey,
-  };
+  const welcome = eligible ? welcomeTerms(onboardingOffer, now) : NO_WELCOME;
+  const offer = yearOfPro(yearlyPrice, currency.toUpperCase(), Math.floor(price(prices.yearly_trial_days)), welcome);
+  return eligible && welcome.firstYearPrice === 0 ? { ...offer, termsKey: "" } : offer;
+}
+
+/**
+ * `offer`, which the caller kept, as it stands at `now`: from the moment the
+ * welcome offer ends, a year costs its regular price, with the same trial. A
+ * surface that stays open looks again at `offerEndTime`.
+ */
+export function proOfferAt(offer: ProOffer, now: number): ProOffer {
+  if (offer.offerEndTime === 0 || now < offer.offerEndTime) return offer;
+  return yearOfPro(offer.yearlyPrice, offer.currency, offer.trialDays, NO_WELCOME);
 }
 
 /** An amount in the reader's language: whole amounts without decimals ("$40"), others with the currency's own. */
