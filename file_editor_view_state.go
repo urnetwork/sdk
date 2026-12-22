@@ -23,11 +23,12 @@ type fileViewSelection struct {
 	NamesOnly bool   `json:"names_only,omitempty"`
 }
 
-// The caller supplies the current workspace. A repository URL is independent of it.
+// The caller supplies the current session. A repository URL means the same file in every session, and the session it is
+// opened from still holds the open and the save.
 func fileViewSelect(words, agent string, exact bool) fileViewSelection {
 	value := strings.TrimSpace(words)
 	if strings.HasPrefix(value, "ur://") {
-		return fileViewSelection{Path: value}
+		return fileViewSelection{Path: value, AgentId: agent}
 	}
 	dot := strings.LastIndexByte(value, '.')
 	if exact || strings.Contains(value, "/") || dot >= 0 && dot < len(value)-1 && strings.IndexFunc(value, unicode.IsSpace) < 0 {
@@ -49,6 +50,13 @@ type fileViewRevision struct {
 	Version             string `json:"version"`
 	Text                string `json:"text"`
 	ReadOnly            string `json:"read_only,omitempty"`
+	// What a save made: the file's name, its version there and how much changed.
+	Name          string   `json:"name,omitempty"`
+	Location      string   `json:"location,omitempty"`
+	VersionNumber uint64   `json:"version_number,omitempty"`
+	AddedCount    int      `json:"added_count,omitempty"`
+	RemovedCount  int      `json:"removed_count,omitempty"`
+	Told          []string `json:"told,omitempty"`
 }
 
 // The full versioned state the apps draw. Text is unsaved and must never be persisted in a UI state bundle.

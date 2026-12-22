@@ -4245,9 +4245,12 @@ bool urnet_sidecar_connections_add_feature(uint64_t self, const char* label, con
 bool urnet_sidecar_connections_answer(uint64_t self, const char* request_id, const char* answer_json, char** out_error);
 bool urnet_sidecar_connections_connect(uint64_t self, const char* request_json, urnet_sidecar_connect_cb listener_connect_ended, void* listener_user_data, char** out_error);
 bool urnet_sidecar_connections_disconnect(uint64_t self, const char* label, char** out_error);
+bool urnet_sidecar_connections_dismiss_replace(uint64_t self, const char* label, char** out_error);
 char* urnet_sidecar_connections_list(uint64_t self, char** out_error);
+bool urnet_sidecar_connections_replace(uint64_t self, const char* label, urnet_sidecar_connect_cb listener_connect_ended, void* listener_user_data, char** out_error);
 char* urnet_sidecar_connections_services(uint64_t self, char** out_error);
 char* urnet_sidecar_connections_services_with_disclosures(uint64_t self, const char* locale, char** out_error);
+char* urnet_sidecar_connections_to_replace(uint64_t self, char** out_error);
 bool urnet_sidecar_connections_use_here(uint64_t self, const char* label, urnet_sidecar_connect_cb listener_connect_ended, void* listener_user_data, char** out_error);
 
 /* ----- SidecarDirectory ----- */
@@ -4348,6 +4351,7 @@ bool urnet_sidecar_harness_prompt(uint64_t self, const char* agent_id, const cha
 char* urnet_sidecar_harness_prune(uint64_t self, const char* spec_json, char** out_error);
 char* urnet_sidecar_harness_prune_plan(uint64_t self, const char* spec_json, char** out_error);
 bool urnet_sidecar_harness_register_remote_key(uint64_t self, const char* reference, bool confirmed, char** out_error);
+char* urnet_sidecar_harness_remote_models(uint64_t self, const char* harness, const char* options_json, char** out_error);
 bool urnet_sidecar_harness_respond_question(uint64_t self, const char* agent, const char* run, const char* response_json, char** out_error);
 bool urnet_sidecar_harness_respond_ui(uint64_t self, const char* request_id, const char* response_json, char** out_error);
 char* urnet_sidecar_harness_review_first_pass(uint64_t self, const char* agent_id, const char* run_id, int64_t revision, char** out_error);
@@ -4705,12 +4709,14 @@ void urnet_sidecar_storage_can_set_up_mail_store(uint64_t self, urnet_sidecar_re
 void urnet_sidecar_storage_export(uint64_t self, const char* dir, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_get_mail_store_receiver(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_import(uint64_t self, const char* dir, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+void urnet_sidecar_storage_keeps_offline(uint64_t self, const char* repo_id, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 uint64_t urnet_sidecar_storage_migrations(uint64_t self);
 uint64_t urnet_sidecar_storage_pairings(uint64_t self);
 void urnet_sidecar_storage_refresh(uint64_t self);
 void urnet_sidecar_storage_set_backup(uint64_t self, bool enabled, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_set_cache_cap(uint64_t self, int64_t byte_count, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_set_cap(uint64_t self, int64_t byte_count, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+void urnet_sidecar_storage_set_keep_offline(uint64_t self, const char* repo_id, bool keep, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_set_mail_store_receiver(uint64_t self, const char* expected, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_set_store_indexer(uint64_t self, const char* sidecar_id, const char* enclave_id, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 char* urnet_sidecar_storage_state(uint64_t self);

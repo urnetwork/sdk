@@ -25,6 +25,9 @@ func TestSidecarStorageRemoteMethodsAreTheDaemons(t *testing.T) {
 	for local, root := range map[string]string{
 		sidecarControlMethodStorageStatus:       sidecar.DaemonMethodStorageStatus,
 		sidecarControlMethodStorageCache:        sidecar.DaemonMethodStorageCache,
+		sidecarControlMethodStorageKeep:         sidecar.DaemonMethodStorageKeep,
+		sidecarControlStorageKeepOn:             sidecar.DaemonStorageKeepOn,
+		sidecarControlStorageKeepOff:            sidecar.DaemonStorageKeepOff,
 		sidecarControlMethodStorageCap:          sidecar.DaemonMethodStorageCap,
 		sidecarControlMethodStorageDesignate:    sidecar.DaemonMethodStorageDesignate,
 		sidecarControlMethodStorageExport:       sidecar.DaemonMethodStorageExport,
@@ -187,6 +190,23 @@ func TestSidecarStorageRemoteSendsEachCallAsTheDaemonTakesIt(t *testing.T) {
 	daemon.last(t, sidecar.DaemonMethodStorageCache, false, cacheParams)
 	if cacheParams.Cache != "default" || cacheParams.ByteCount != 0 {
 		t.Fatalf("cache params %+v", cacheParams)
+	}
+
+	// a repo kept offline: plain, the reply saying whether it is
+	repoId := NewId()
+	daemon.on(sidecar.DaemonMethodStorageKeep,
+		&sidecar.DaemonStorageReply{Storage: &sidecar.DaemonStorageState{Mode: "network"}, KeptOffline: true},
+		&sidecar.DaemonStorageReply{Refusal: &sidecar.DaemonStorageRefusal{Code: sidecar.StorageRefusalRefused, Message: "no such repo"}})
+	if result := act(func(callback SidecarResultCallback) { storage.SetKeepOffline(repoId, true, callback) }); !result.Ok || result.Value != "true" {
+		t.Fatalf("keep offline: %+v", result)
+	}
+	keepParams := &sidecar.DaemonStorageKeepParams{}
+	daemon.last(t, sidecar.DaemonMethodStorageKeep, false, keepParams)
+	if keepParams.RepoId != sidecar.Id(repoId.id) || keepParams.Keep != sidecar.DaemonStorageKeepOn {
+		t.Fatalf("keep params %+v", keepParams)
+	}
+	if result := act(func(callback SidecarResultCallback) { storage.KeepsOffline(repoId, callback) }); result.Ok || result.Code != sidecar.StorageRefusalRefused {
+		t.Fatalf("a refused repo: %+v", result)
 	}
 
 	// the store indexer: confirmed, naming its subject

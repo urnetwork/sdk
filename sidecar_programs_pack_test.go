@@ -168,6 +168,56 @@ func TestProgramsTemplateInstallsApart(t *testing.T) {
 	}
 }
 
+// A Retry starts a machine and a pull request waits for its approval, so each takes a session of its own as a Get does,
+// and a Stop goes over the shared one (IMP-5).
+func TestProgramsPackControlWaitsApart(t *testing.T) {
+	digest := sidecar.ProgramSha256{7}
+	for action, want := range map[string]struct {
+		before string
+		after  string
+		over   string
+	}{
+		"retry": {before: "failed", after: "waking", over: "apart"},
+		"pull":  {before: "ready", after: "ready", over: "apart"},
+		"stop":  {before: "ready", after: "stopped", over: "shared"},
+	} {
+		remote := &testPackRemote{testingListenersDaemon: newTestingListenersDaemon(nil), own: newTestingListenersDaemon(nil)}
+		card := testPackCard()
+		card.Phase = want.before
+		offered := sidecar.ProgramImportAction{Action: action, Review: digest}
+		if action == "pull" {
+			// the proposal's type is the core's own, so the test reads one as the app does
+			if err := json.Unmarshal([]byte(`{"action":"pull","branch":"change","pull":{"branch":"change"},"review":"`+digest.String()+`"}`), &offered); err != nil {
+				t.Fatal(err)
+			}
+		}
+		card.Live.Actions = []sidecar.ProgramImportAction{offered}
+		var over []string
+		answer := func(session string) func(context.Context, string, json.RawMessage, bool) (any, error) {
+			return func(_ context.Context, method string, _ json.RawMessage, _ bool) (any, error) {
+				if method != sidecar.DaemonMethodPackControl {
+					return []*sidecar.ProgramImportProgress{card}, nil
+				}
+				over = append(over, session)
+				card.Phase, card.Live.Actions = want.after, nil
+				return card, nil
+			}
+		}
+		remote.handle, remote.own.handle = answer("shared"), answer("apart")
+		programs := newSidecarPrograms(&sidecarComputeArgs{ctx: t.Context(), remote: remote})
+		if _, err := programs.ControlPack(`{"input":"sample","action":"` + action + `","review":"` + digest.String() + `"}`); err != nil {
+			t.Errorf("%s: %v", action, err)
+		}
+		opened := 0
+		if want.over == "apart" {
+			opened = 1
+		}
+		if strings.Join(over, " ") != want.over || remote.opened != opened || remote.closed != opened {
+			t.Errorf("%s went over %v, want %s, with %d sessions opened and %d closed", action, over, want.over, remote.opened, remote.closed)
+		}
+	}
+}
+
 func TestProgramsPackPersonalRefusals(t *testing.T) {
 	daemon := newTestingListenersDaemon(nil)
 	calls := 0

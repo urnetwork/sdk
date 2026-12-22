@@ -2160,9 +2160,12 @@ module URnetwork
       attach_function :urnet_sidecar_connections_answer, [:uint64, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_connections_connect, [:uint64, :string, :urnet_sidecar_connect_cb, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_connections_disconnect, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_connections_dismiss_replace, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_connections_list, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_connections_replace, [:uint64, :string, :urnet_sidecar_connect_cb, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_connections_services, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_connections_services_with_disclosures, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_connections_to_replace, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_connections_use_here, [:uint64, :string, :urnet_sidecar_connect_cb, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_directory_announce_repo, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_directory_get, [:uint64, :string], :pointer, blocking: true
@@ -2245,6 +2248,7 @@ module URnetwork
       attach_function :urnet_sidecar_harness_prune, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_prune_plan, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_register_remote_key, [:uint64, :string, :bool, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_harness_remote_models, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_respond_question, [:uint64, :string, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_harness_respond_ui, [:uint64, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_harness_review_first_pass, [:uint64, :string, :string, :int64, :pointer], :pointer, blocking: true
@@ -2521,12 +2525,14 @@ module URnetwork
       attach_function :urnet_sidecar_storage_export, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_get_mail_store_receiver, [:uint64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_import, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_storage_keeps_offline, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_migrations, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_storage_pairings, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_storage_refresh, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_storage_set_backup, [:uint64, :bool, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_set_cache_cap, [:uint64, :int64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_set_cap, [:uint64, :int64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_storage_set_keep_offline, [:uint64, :string, :bool, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_set_mail_store_receiver, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_set_store_indexer, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_state, [:uint64], :pointer, blocking: true

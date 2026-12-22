@@ -11,9 +11,10 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// Read and enable bind to the same selected network as the other mail calls.
+// Read, enable and disable bind to the same selected network as the other mail calls.
 type sidecarNetworkMailBackend interface {
 	networkMail(ctx context.Context, enable bool) (string, error)
+	networkMailOff(ctx context.Context) (string, error)
 }
 
 // Unknown is never a prompt to create another mailbox.
@@ -52,6 +53,31 @@ func (self *sidecarMailCoreBackend) networkMail(ctx context.Context, enable bool
 	return sidecarNetworkMailState(status.Enabled, status.Network != nil), nil
 }
 
+// Turn the network's mail off through the core.
+func (self *sidecarMailCoreBackend) networkMailOff(ctx context.Context) (string, error) {
+	if self.client == nil {
+		return "", sidecar.ErrMailUnbound
+	}
+	if err := self.client.Disable(ctx); err != nil {
+		return "", err
+	}
+	return "off", nil
+}
+
+// Turn the network's mail off through the daemon's mail.disable. Only a reply that says it is off confirms the change.
+func (self *sidecarMailRemoteBackend) networkMailOff(ctx context.Context) (string, error) {
+	var result *struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if err := self.remote.call(ctx, "mail.disable", &sidecarControlMailParams{Network: self.network()}, true, &result); err != nil {
+		return "", sidecarMailRemoteErr(err, "turn mail off through its daemon")
+	}
+	if result == nil || result.Enabled == nil || *result.Enabled {
+		return "", errSidecarMailReadEmpty
+	}
+	return "off", nil
+}
+
 // Use the daemon's existing mail.status and mail.enable. A malformed or absent reply never confirms a change.
 func (self *sidecarMailRemoteBackend) networkMail(ctx context.Context, enable bool) (string, error) {
 	params := &sidecarControlMailParams{Network: self.network()}
@@ -81,7 +107,7 @@ func (self *sidecarMailRemoteBackend) networkMail(ctx context.Context, enable bo
 }
 
 // Never infer network status from the presence of a local listener.
-func (self *SidecarMail) networkMail(enable bool, callback SidecarResultCallback) {
+func (self *SidecarMail) networkMail(callback SidecarResultCallback, call func(ctx context.Context, backend sidecarNetworkMailBackend) (string, error)) {
 	sidecarMailAnswer(self, func(ctx context.Context) *SidecarResult {
 		if err := self.callErr(); err != nil {
 			return sidecarMailResultOf("", err)
@@ -90,17 +116,36 @@ func (self *SidecarMail) networkMail(enable bool, callback SidecarResultCallback
 		if !ok {
 			return sidecarMailResultOf("", errSidecarMailUnavailable)
 		}
-		value, err := backend.networkMail(ctx, enable)
+		value, err := call(ctx, backend)
 		return sidecarMailResultOf(value, err)
 	}, connect.ApiCallback[*SidecarResult](callback))
 }
 
 // Return on, off or unknown in Value. This read cannot enable mail.
 func (self *SidecarMail) GetNetworkMailState(callback SidecarResultCallback) {
-	trace(func() { self.networkMail(false, callback) })
+	trace(func() {
+		self.networkMail(callback, func(ctx context.Context, backend sidecarNetworkMailBackend) (string, error) {
+			return backend.networkMail(ctx, false)
+		})
+	})
 }
 
 // Explicitly enable network mail after the owner confirms the change.
 func (self *SidecarMail) EnableNetworkMail(callback SidecarResultCallback) {
-	trace(func() { self.networkMail(true, callback) })
+	trace(func() {
+		self.networkMail(callback, func(ctx context.Context, backend sidecarNetworkMailBackend) (string, error) {
+			return backend.networkMail(ctx, true)
+		})
+	})
+}
+
+// Explicitly turn network mail off after the owner confirms the change: the
+// network's addresses take no mail from then on, and its messages stay. Value
+// is off.
+func (self *SidecarMail) DisableNetworkMail(callback SidecarResultCallback) {
+	trace(func() {
+		self.networkMail(callback, func(ctx context.Context, backend sidecarNetworkMailBackend) (string, error) {
+			return backend.networkMailOff(ctx)
+		})
+	})
 }

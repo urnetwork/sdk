@@ -3925,12 +3925,18 @@ def bind(lib):
     lib.urnet_sidecar_connections_connect.restype = c_bool
     lib.urnet_sidecar_connections_disconnect.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_connections_disconnect.restype = c_bool
+    lib.urnet_sidecar_connections_dismiss_replace.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_connections_dismiss_replace.restype = c_bool
     lib.urnet_sidecar_connections_list.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_connections_list.restype = c_void_p
+    lib.urnet_sidecar_connections_replace.argtypes = [c_uint64, c_char_p, urnet_sidecar_connect_cb, c_void_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_connections_replace.restype = c_bool
     lib.urnet_sidecar_connections_services.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_connections_services.restype = c_void_p
     lib.urnet_sidecar_connections_services_with_disclosures.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_connections_services_with_disclosures.restype = c_void_p
+    lib.urnet_sidecar_connections_to_replace.argtypes = [c_uint64, POINTER(c_void_p)]
+    lib.urnet_sidecar_connections_to_replace.restype = c_void_p
     lib.urnet_sidecar_connections_use_here.argtypes = [c_uint64, c_char_p, urnet_sidecar_connect_cb, c_void_p, POINTER(c_void_p)]
     lib.urnet_sidecar_connections_use_here.restype = c_bool
     lib.urnet_sidecar_directory_announce_repo.argtypes = [c_uint64, c_char_p, c_char_p, urnet_sidecar_result_cb, c_void_p]
@@ -4095,6 +4101,8 @@ def bind(lib):
     lib.urnet_sidecar_harness_prune_plan.restype = c_void_p
     lib.urnet_sidecar_harness_register_remote_key.argtypes = [c_uint64, c_char_p, c_bool, POINTER(c_void_p)]
     lib.urnet_sidecar_harness_register_remote_key.restype = c_bool
+    lib.urnet_sidecar_harness_remote_models.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_harness_remote_models.restype = c_void_p
     lib.urnet_sidecar_harness_respond_question.argtypes = [c_uint64, c_char_p, c_char_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_harness_respond_question.restype = c_bool
     lib.urnet_sidecar_harness_respond_ui.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
@@ -4647,6 +4655,8 @@ def bind(lib):
     lib.urnet_sidecar_storage_get_mail_store_receiver.restype = None
     lib.urnet_sidecar_storage_import.argtypes = [c_uint64, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_storage_import.restype = None
+    lib.urnet_sidecar_storage_keeps_offline.argtypes = [c_uint64, c_char_p, urnet_sidecar_result_cb, c_void_p]
+    lib.urnet_sidecar_storage_keeps_offline.restype = None
     lib.urnet_sidecar_storage_migrations.argtypes = [c_uint64]
     lib.urnet_sidecar_storage_migrations.restype = c_uint64
     lib.urnet_sidecar_storage_pairings.argtypes = [c_uint64]
@@ -4659,6 +4669,8 @@ def bind(lib):
     lib.urnet_sidecar_storage_set_cache_cap.restype = None
     lib.urnet_sidecar_storage_set_cap.argtypes = [c_uint64, c_int64, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_storage_set_cap.restype = None
+    lib.urnet_sidecar_storage_set_keep_offline.argtypes = [c_uint64, c_char_p, c_bool, urnet_sidecar_result_cb, c_void_p]
+    lib.urnet_sidecar_storage_set_keep_offline.restype = None
     lib.urnet_sidecar_storage_set_mail_store_receiver.argtypes = [c_uint64, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_storage_set_mail_store_receiver.restype = None
     lib.urnet_sidecar_storage_set_store_indexer.argtypes = [c_uint64, c_char_p, c_char_p, urnet_sidecar_result_cb, c_void_p]

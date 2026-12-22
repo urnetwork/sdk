@@ -26,10 +26,19 @@ func NewSidecarCloudSetupForTest(t testing.TB, core *sidecar.Sidecar) *SidecarCl
 	if !testing.Testing() {
 		panic("NewSidecarCloudSetupForTest runs only in a test binary")
 	}
+	return NewSidecarOverCoreForTest(t, core).CloudSetup()
+}
+
+// An app over a core the test runs itself, for a hosted test of what a phone's app shows and does beside its approvals:
+// its accessors, and the browser its test sets. The caller owns the core, which outlives the test's use of the app.
+func NewSidecarOverCoreForTest(t testing.TB, core *sidecar.Sidecar) *Sidecar {
+	t.Helper()
+	if !testing.Testing() {
+		panic("NewSidecarOverCoreForTest runs only in a test binary")
+	}
 	app := &Sidecar{ctx: t.Context(), local: core}
-	setup := app.CloudSetup()
-	t.Cleanup(setup.close)
-	return setup
+	t.Cleanup(app.CloudSetup().close)
+	return app
 }
 
 // Counts the days an app's compute view shows by clock, for a hosted test that moves its ledger ahead of the machine's
