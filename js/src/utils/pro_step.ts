@@ -208,6 +208,7 @@ export interface ProPrices {
   currency?: string | null;
   yearly_usd?: number | null;
   yearly_trial_days?: number | null;
+  yearly_trial_used?: boolean | null;
   offer_eligible?: boolean | null;
   error?: unknown;
 }
@@ -226,8 +227,11 @@ export type ProOfferTermsKey =
   | "plan_terms_yearly"
   | "offer_terms_first_year"
   | "plan_terms_yearly_billed_today"
-  | "plan_terms_first_year_price"
+  | "plan_terms_first_year_billed_today"
   | "";
+
+/** The small line's text keys: the rule beside a free trial, or that the account already had its one. */
+export type ProOfferNoteKey = "trial_rule_note" | "trial_used_account_note" | "";
 
 /** The button's text keys. With the welcome offer it says the percent: `{percent}`, ProOffer.percentOff. */
 export type ProOfferButtonKey = "start_free_trial" | "get_pro" | "offer_cta_start_trial_percent_off";
@@ -256,6 +260,8 @@ export interface ProOffer {
    * takes something off, and the numbers here would not be what it charges.
    */
   termsKey: ProOfferTermsKey;
+  /** The small line under the terms: each card and each account gets one free trial. "" for no line. */
+  noteKey: ProOfferNoteKey;
 }
 
 function price(value: unknown): number {
@@ -280,7 +286,13 @@ function welcomeTerms(offer: ProWelcomeOffer | null | undefined, now: number): W
   return { firstYearPrice: first, percentOff: percent < 100 ? percent : 0, endTime };
 }
 
-function yearOfPro(yearlyPrice: number, currency: string, trialDays: number, welcome: WelcomeTerms): ProOffer {
+function yearOfPro(
+  yearlyPrice: number,
+  currency: string,
+  trialDays: number,
+  noteKey: ProOfferNoteKey,
+  welcome: WelcomeTerms,
+): ProOffer {
   const first = 0 < welcome.firstYearPrice;
   const trial = 0 < trialDays;
   let buttonKey: ProOfferButtonKey = trial ? "start_free_trial" : "get_pro";
@@ -289,7 +301,7 @@ function yearOfPro(yearlyPrice: number, currency: string, trialDays: number, wel
   if (trial) {
     termsKey = first ? "offer_terms_first_year" : "plan_terms_yearly";
   } else {
-    termsKey = first ? "plan_terms_first_year_price" : "plan_terms_yearly_billed_today";
+    termsKey = first ? "plan_terms_first_year_billed_today" : "plan_terms_yearly_billed_today";
   }
   return {
     yearlyPrice,
@@ -300,6 +312,7 @@ function yearOfPro(yearlyPrice: number, currency: string, trialDays: number, wel
     trialDays,
     buttonKey,
     termsKey,
+    noteKey,
   };
 }
 
@@ -320,7 +333,11 @@ export function proOfferFor(
   // the offer counts only where checkout applies it
   const eligible = prices.offer_eligible === true;
   const welcome = eligible ? welcomeTerms(onboardingOffer, now) : NO_WELCOME;
-  const offer = yearOfPro(yearlyPrice, currency.toUpperCase(), Math.floor(price(prices.yearly_trial_days)), welcome);
+  const trialDays = Math.floor(price(prices.yearly_trial_days));
+  let noteKey: ProOfferNoteKey = "";
+  if (0 < trialDays) noteKey = "trial_rule_note";
+  else if (prices.yearly_trial_used === true) noteKey = "trial_used_account_note";
+  const offer = yearOfPro(yearlyPrice, currency.toUpperCase(), trialDays, noteKey, welcome);
   return eligible && welcome.firstYearPrice === 0 ? { ...offer, termsKey: "" } : offer;
 }
 
@@ -331,7 +348,7 @@ export function proOfferFor(
  */
 export function proOfferAt(offer: ProOffer, now: number): ProOffer {
   if (offer.offerEndTime === 0 || now < offer.offerEndTime) return offer;
-  return yearOfPro(offer.yearlyPrice, offer.currency, offer.trialDays, NO_WELCOME);
+  return yearOfPro(offer.yearlyPrice, offer.currency, offer.trialDays, offer.noteKey, NO_WELCOME);
 }
 
 /** An amount in the reader's language: whole amounts without decimals ("$40"), others with the currency's own. */
@@ -357,7 +374,7 @@ export function proOfferTermsValues(offer: ProOffer, language: string): Record<s
       return { days, offer_price: first, regular_price: yearly };
     case "plan_terms_yearly_billed_today":
       return { yearly_price: yearly };
-    case "plan_terms_first_year_price":
+    case "plan_terms_first_year_billed_today":
       return { first_year_price: first, yearly_price: yearly };
     default:
       return {};
