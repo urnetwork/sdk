@@ -38,13 +38,15 @@ package sdk
 //     what it charges itself. The change of a card plan has nothing to do with it.
 //   - Pro from anywhere else: a button once the server adds the days that
 //     would run beside the time already paid for (store_overlap_added), so
-//     nobody loses paid time.
+//     nobody loses paid time. It reads Renew or Add a year by the same rule as
+//     everywhere else.
 //
 // js/src/utils/subscription_state.ts is the TypeScript twin, and
 // js/test/buy_pro_offer_vectors.json holds the vectors both replay.
 
 import (
 	"runtime"
+	"slices"
 )
 
 // What the button does (BuyProOffer.Kind).
@@ -116,13 +118,11 @@ func buyProOfferFor(
 		return buyProStoreOffer(balance, windows, appStore)
 	}
 
-	renews := false
 	cardRenews := false
 	for _, window := range windows {
 		if !proEndingWindowRenews(window) {
 			continue
 		}
-		renews = true
 		if proEndingStoreKey(window.Store) != otherPlanStoreStripe {
 			continue
 		}
@@ -146,12 +146,8 @@ func buyProOfferFor(
 	}
 	offer := &BuyProOffer{
 		Kind:       BuyProKindAddYear,
-		LabelKey:   BuyProLabelRenew,
+		LabelKey:   buyProYearLabel(windows),
 		CryptoOnly: cardRenews,
-	}
-	if renews || len(windows) == 0 {
-		// a store renews it, or it is not known whether one does
-		offer.LabelKey = BuyProLabelAddYear
 	}
 	if balance != nil && nowMillis < subscriptionStateMillis(balance.PaidTimeEnd) {
 		offer.NoteKey = BuyProNoteNewYear
@@ -207,7 +203,17 @@ func buyProStoreOffer(balance *SubscriptionBalanceResult, windows []*Subscriptio
 	if balance == nil || !balance.StoreOverlapAdded || buyProStoreBills(balance, appStore) {
 		return nil
 	}
-	return &BuyProOffer{Kind: BuyProKindAddYear, LabelKey: BuyProLabelAddYear}
+	return &BuyProOffer{Kind: BuyProKindAddYear, LabelKey: buyProYearLabel(windows)}
+}
+
+// The label of the button that buys one more year: Renew when Pro ends by
+// itself, Add a year when a store renews it, or when it is not known whether
+// one does.
+func buyProYearLabel(windows []*SubscriptionDetail) string {
+	if len(windows) == 0 || slices.ContainsFunc(windows, proEndingWindowRenews) {
+		return BuyProLabelAddYear
+	}
+	return BuyProLabelRenew
 }
 
 // The details' entries whose time has not ended.
