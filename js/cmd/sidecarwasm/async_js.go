@@ -37,9 +37,56 @@ func browserErrorName(value js.Value) string {
 	return value.Type().String()
 }
 
+// A failure of a browser call, by the browser's own name for it.
+type browserCallError struct {
+	name string
+}
+
+// The failure as errBrowserCall's, with the browser's name.
+func (self *browserCallError) Error() string {
+	return errBrowserCall.Error() + ": " + self.name
+}
+
+// errBrowserCall, which every caller tests for.
+func (self *browserCallError) Unwrap() error {
+	return errBrowserCall
+}
+
 // A failure carrying the browser's error name.
 func browserError(value js.Value) error {
-	return fmt.Errorf("%w: %s", errBrowserCall, browserErrorName(value))
+	return &browserCallError{name: browserErrorName(value)}
+}
+
+// The browser's name of the failure err carries, "" for one that is no browser call's.
+func browserErrorNameOf(err error) string {
+	var callError *browserCallError
+	if errors.As(err, &callError) {
+		return callError.name
+	}
+	return ""
+}
+
+// What call answers, or the exception it threw, which syscall/js raises as a panic, as its failure.
+func callBrowser(call func() js.Value) (value js.Value, returnErr error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			thrown, ok := recovered.(js.Error)
+			if !ok {
+				panic(recovered)
+			}
+			returnErr = browserError(thrown.Value)
+		}
+	}()
+	return call(), nil
+}
+
+// Waits for the promise call answers, an exception it threw being a failure too. From a goroutine, never a callback.
+func awaitBrowserCall(call func() js.Value) (js.Value, error) {
+	promise, err := callBrowser(call)
+	if err != nil {
+		return js.Undefined(), err
+	}
+	return awaitPromise(promise)
 }
 
 // Waits for a promise to settle, from a goroutine, never a callback.

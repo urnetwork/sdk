@@ -36,8 +36,8 @@
 // holds its own island on Community with no store indexer, through the engines this sdk hands the core
 // (sidecar_storage_engines.go), and never the network store. The core's storage component asks api for the limits at
 // each generation on this sdk's hosts too (QD-1887), so an app knows its tier as a daemon does: its history,
-// restricted sessions and grace notices follow it. D-SDK-36's browser islands are a note only (M13a), and the js leg
-// has no Storage() yet.
+// restricted sessions and grace notices follow it. The js leg has no Storage(): D-SDK-36's browser island is
+// js/cmd/sidecarwasm's own (storage_engines_js.go), and its acts there are storage_acts_js.go's.
 
 package sdk
 
