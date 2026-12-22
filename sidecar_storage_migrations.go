@@ -144,6 +144,7 @@ func (self *sidecarStorageLocalBackend) migrations(ctx context.Context) ([]*Side
 	if err != nil {
 		return nil, sidecarStorageLocalErr(err)
 	}
+	self.local.NameStorageMigrations(records)
 	migrations := make([]*SidecarMigration, 0, len(records))
 	for _, record := range records {
 		// no act of this app drives it yet (the file's comment)
