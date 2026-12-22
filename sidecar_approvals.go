@@ -1008,6 +1008,7 @@ func sidecarApprovalsRemoteCodeOf(refusal *sidecarControlError) string {
 		{sidecar.ErrSidecarApprovalDecision, SidecarCodeApprovalNotEligible},
 		{sidecar.ErrSidecarApprovalNotEligible, SidecarCodeApprovalNotEligible},
 		{sidecar.ErrSidecarApprovalAuthority, SidecarCodeApprovalAuthority},
+		{sidecar.ErrSidecarAdmissionAdmin, SidecarCodeApprovalAuthority},
 		{sidecar.ErrSidecarActPresence, SidecarCodeRevokeCancelled},
 		{sidecar.ErrSidecarActRefused, SidecarCodeRevokeRefused},
 		{sidecar.ErrSidecarActNoAuthority, SidecarCodeUnavailable},
