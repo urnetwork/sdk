@@ -137,3 +137,10 @@ func (self *viewControllerManager) ClosePlanChangeViewController(vc *PlanChangeV
 		self.CloseViewController(vc)
 	}
 }
+
+// Closes a trial question controller this manager opened; nil is a no-op.
+func (self *viewControllerManager) CloseTrialQuestionViewController(vc *TrialQuestionViewController) {
+	if vc != nil {
+		self.CloseViewController(vc)
+	}
+}

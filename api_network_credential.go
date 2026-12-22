@@ -102,6 +102,7 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	// (server AUTHZ1.md section 12)
 	"POST /stripe/payment-intent":             apiRouteAccessAppAdmin,
 	"POST /subscription/stripe/payment-sheet": apiRouteAccessAppAdmin,
+	"POST /subscription/stripe/trial-answer":  apiRouteAccessAppAdmin,
 	"POST /pay/gamma/intent":                  apiRouteAccessAppAdmin,
 	"POST /pay/gift/gamma-intent":             apiRouteAccessAppAdmin,
 	"GET /pay/gift/gamma-orders":              apiRouteAccessAppAdmin,

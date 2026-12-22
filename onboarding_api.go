@@ -503,6 +503,9 @@ type StripePricesResult struct {
 	// a server before 2026-12-08 does not send it. The monthly plan has none.
 	// Plan surfaces read it through StripeYearlyTrialDays.
 	YearlyTrialDays int `json:"yearly_trial_days"`
+	// the account had its one free trial, at any store; YearlyTrialDays is then
+	// 0. Plan surfaces read it through StripeTrialNoteKey.
+	YearlyTrialUsed bool `json:"yearly_trial_used"`
 	// the welcome-offer coupon, when the caller's offer is redeemable (yearly only)
 	OnboardingCouponId string           `json:"onboarding_coupon_id,omitempty"`
 	OfferEligible      bool             `json:"offer_eligible"`

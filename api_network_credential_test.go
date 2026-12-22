@@ -559,6 +559,11 @@ func apiCredentialCases() []apiCredentialCase {
 				api.StripePaymentSheet(&StripePaymentSheetArgs{}, cb)
 			})
 		}},
+		{"StripeTrialAnswer", "POST /subscription/stripe/trial-answer", "/subscription/stripe/trial-answer", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*StripeTrialAnswerResult]) {
+				api.StripeTrialAnswer(&StripeTrialAnswerArgs{}, cb)
+			})
+		}},
 		{"SubscriptionPlanChangePreview", "POST /subscription/stripe/plan-change/preview", "/subscription/stripe/plan-change/preview", sendsNetwork, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*SubscriptionPlanChangePreviewResult]) {
 				api.SubscriptionPlanChangePreview(&SubscriptionPlanChangePreviewArgs{}, cb)

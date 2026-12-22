@@ -68,6 +68,14 @@ func TestApiMoneyOperationCarriesItsOwnKey(t *testing.T) {
 			},
 		},
 		{
+			path: "/subscription/stripe/trial-answer",
+			call: func(api *Api) error {
+				callback, results := connect.NewBlockingApiCallback[*StripeTrialAnswerResult](ctx)
+				api.StripeTrialAnswer(&StripeTrialAnswerArgs{SubscriptionId: "sub_synthetic", Subscribe: true}, callback)
+				return moneyTestAwait(t, results, "the trial answer").Error
+			},
+		},
+		{
 			path: "/wallet/circle-init",
 			call: func(api *Api) error {
 				callback, results := connect.NewBlockingApiCallback[*WalletCircleInitResult](ctx)

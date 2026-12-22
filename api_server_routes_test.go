@@ -143,6 +143,8 @@ var sdkApiUrlsPlannedOnServer = map[string]bool{
 	// the change of a monthly card plan to yearly (plan_change_api.go)
 	"/subscription/stripe/plan-change/preview": true,
 	"/subscription/stripe/plan-change":         true,
+	// the answer after a free trial that didn't start (stripe_trial_answer_api.go)
+	"/subscription/stripe/trial-answer": true,
 }
 
 // splitPlannedSdkApiUrls separates the unrouted urls that are planned on the

@@ -1326,6 +1326,47 @@ export interface PlanChangeViewController {
   pay(): void;
 }
 
+/** What the question after a free trial that didn't start draws. The keys are localizations keys, "" for no text. */
+export interface TrialQuestionState {
+  /**
+   * none: there is no question. asking: the question is shown, with the pay
+   * button and "Not now". answering: the answer is on its way. confirm: the
+   * bank asks for a confirmation at confirm_url, and "Not now" takes the yes
+   * back. After the others the screen closes: subscribed: the plan is paid
+   * for. other_plan: another plan already bills the account, and nothing was
+   * charged. closed: there is no plan, and text_key is the notice.
+   */
+  phase: "none" | "asking" | "answering" | "confirm" | "subscribed" | "other_plan" | "closed";
+  title_key: string;
+  /** the question, or what happened to the last try */
+  text_key: string;
+  /** what is paid when: {first_year_price} is amount_due, {yearly_price} is renew_price */
+  terms_key: string;
+  /** what a yes charges now, the pay button's {amount} */
+  amount_due: PlanChangePrice | null;
+  /** what each later year costs */
+  renew_price: PlanChangePrice | null;
+  /** the page of the bank's confirmation, in "confirm" */
+  confirm_url: string;
+}
+
+/** TrialQuestionViewController — asks whether to subscribe now, after a free trial that didn't start. */
+export interface TrialQuestionViewController {
+  /** Releases ownership once; await to join teardown without blocking browser events. An answer that was sent stays sent. */
+  close(): Promise<void>;
+  start(): void;
+  stop(): void;
+
+  getState(): TrialQuestionState;
+  addTrialQuestionListener(cb: (state: TrialQuestionState) => void): Unsubscribe;
+  /** the answer of /subscription/verify-stripe-checkout; false when it has no question to ask, and the page shows its error */
+  open(report: object): boolean;
+  /** charges the amount shown; ignored in every phase but "asking", so a double click pays once */
+  subscribe(): void;
+  /** stays without a plan; also when the screen is dismissed without a button */
+  notNow(): void;
+}
+
 /** AccountPreferencesViewController — the product-updates preference and the epoch earnings email switch. */
 export interface AccountPreferencesViewController {
   /** Releases ownership once; await to join teardown without blocking browser events. */
@@ -1688,6 +1729,8 @@ export interface AccountHost {
   openAccountDeletionViewController(): AccountDeletionViewController;
   /** the screen that changes a monthly card plan to yearly */
   openPlanChangeViewController(): PlanChangeViewController;
+  /** the question after a free trial that didn't start */
+  openTrialQuestionViewController(): TrialQuestionViewController;
   openPointsLeaderboardViewController(): PointsLeaderboardViewController;
 
   getNetworkClients(): Promise<any>;
