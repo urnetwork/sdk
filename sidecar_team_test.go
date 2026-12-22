@@ -497,7 +497,7 @@ func TestSidecarTeamStateNamesRefusedParts(t *testing.T) {
 		t.Errorf("members: %+v", members)
 	}
 	oauth := teamTestUnavailable(state, sidecarTeamPartOauthClients)
-	if oauth == nil || oauth.Code != sidecarTeamCodeUpgrade || oauth.LimitKey != "team" {
+	if oauth == nil || oauth.Code != sidecarTeamCodeUpgrade || oauth.LimitKey != "team" || oauth.Message != "This needs the Team plan." {
 		t.Errorf("oauth clients: %+v", oauth)
 	}
 	if dns := teamTestUnavailable(state, sidecarTeamPartDns); dns == nil || dns.Code != sidecarTeamCodeUnavailable {
