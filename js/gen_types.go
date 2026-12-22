@@ -242,6 +242,13 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarMigrationRepo{},
 		sdk.SidecarMigrationClash{},
 		sdk.SidecarPairing{},
+		// what the sidecar screens' controllers share in their snapshots, then each controller's own
+		sdk.SidecarReadState{},
+		sdk.SidecarListWindow{},
+		sdk.SidecarListEdit{},
+		sdk.SidecarTextEdit{},
+		sdk.SidecarMemorySnapshot{},
+		sdk.SidecarMemoryRow{},
 	}
 
 	for _, t := range types {
@@ -437,6 +444,10 @@ func goTypeToTypeScript(t reflect.Type) string {
 			// ranked beside them
 			return "PointsLeaderboardRow & { points_leaderboard_public: boolean; ranked: boolean }"
 		default:
+			// the sidecar's lists, each named for its element
+			if element, ok := strings.CutSuffix(t.Name(), "List"); ok && strings.HasPrefix(element, "Sidecar") {
+				return element + "[]"
+			}
 			return t.Name()
 		}
 	}
