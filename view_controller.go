@@ -8,12 +8,6 @@ import (
 	// "github.com/urnetwork/glog"
 )
 
-type ViewController interface {
-	Close()
-	Start()
-	Stop()
-}
-
 type ViewControllerManager interface {
 	// Private prompts are answered only on a local device with a signer.
 	OpenSidecarHumanInputViewController(owner *Sidecar) *SidecarHumanInputViewController
