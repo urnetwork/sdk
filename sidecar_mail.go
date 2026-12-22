@@ -106,8 +106,8 @@ func defaultSidecarMailSettings() *sidecarMailSettings {
 
 // The refusal codes of SidecarMail's results (the file's comment). A format value: apps read them.
 const (
-	// The Sidecar closed, the call's context ended, no daemon answered, or this host's core or daemon has no such
-	// call yet.
+	// The Sidecar closed, the call's context ended, no daemon answered, this host's core or daemon has no such call
+	// yet, or this device waits for the mail's keys.
 	sidecarMailCodeUnavailable = "MAIL_UNAVAILABLE"
 	// The core or the daemon refused the call, or the local backend's SetReceiverEnabled (owner decision 197).
 	sidecarMailCodeRefused = "MAIL_REFUSED"
@@ -401,6 +401,8 @@ func sidecarMailCodeOf(err error) string {
 		errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded),
 		errors.Is(err, errSidecarRemoteOffline), errors.Is(err, errSidecarRemoteClosed),
 		errors.Is(err, sidecar.ErrMailUnbound), errors.Is(err, sidecar.ErrMailSendUnavailable),
+		// the repo's key is not here yet: a device just admitted waits for another of its person's to send it
+		errors.Is(err, sidecar.ErrGkmUnavailable),
 		errors.Is(err, sidecar.ErrApprovalNoLookup), errors.As(err, &notLanded), errors.Is(err, errSidecarMailReadEmpty):
 		return sidecarMailCodeUnavailable
 	case errors.Is(err, errSidecarMailReceiverLocal):
@@ -454,6 +456,7 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 		{sidecar.ErrMailConfigGroupChanged, sidecarMailCodeGroupChanged},
 		{sidecar.ErrMailSendUnavailable, sidecarMailCodeUnavailable},
 		{sidecar.ErrMailUnbound, sidecarMailCodeUnavailable},
+		{sidecar.ErrGkmUnavailable, sidecarMailCodeUnavailable},
 		{sidecar.ErrApprovalNoLookup, sidecarMailCodeUnavailable},
 		{sidecar.ErrMailConfigNotSynced, sidecarMailCodeUnavailable},
 		{sidecar.ErrMailConfigUnseated, sidecarMailCodeUnavailable},
