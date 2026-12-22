@@ -102,6 +102,7 @@ func TestTrackerBuyProOffer(t *testing.T) {
 	end := time.Date(2027, 1, 5, 10, 0, 0, 0, time.UTC)
 	paidUntil := func(paidTimeEnd string) *SubscriptionBalanceResult {
 		balance := subscriptionStateTestBalance("stripe", false)
+		balance.StoreOverlapAdded = true
 		balance.PaidTimeEnd = paidTimeEnd
 		return balance
 	}

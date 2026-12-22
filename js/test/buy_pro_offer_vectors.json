@@ -86,7 +86,8 @@
           "confirmations_required": 1,
           "quote_ttl_seconds": 900
         }
-      ]
+      ],
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -117,7 +118,8 @@
     "app_store": "",
     "crypto_pay_supported": true,
     "balance": {
-      "paid_time_end": "2027-06-01T00:00:00Z"
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -144,7 +146,8 @@
     "crypto_pay_supported": true,
     "balance": {
       "paid_time_end": "2027-06-01T00:00:00Z",
-      "crypto_assets": []
+      "crypto_assets": [],
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -180,7 +183,8 @@
           "confirmations_required": 1,
           "quote_ttl_seconds": 900
         }
-      ]
+      ],
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -221,7 +225,8 @@
           "confirmations_required": 1,
           "quote_ttl_seconds": 900
         }
-      ]
+      ],
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -262,7 +267,8 @@
           "confirmations_required": 1,
           "quote_ttl_seconds": 900
         }
-      ]
+      ],
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -292,7 +298,9 @@
     "shown_plan": "pro",
     "app_store": "",
     "crypto_pay_supported": true,
-    "balance": {},
+    "balance": {
+      "store_overlap_added": true
+    },
     "details": {
       "subscriptions": [
         {
@@ -332,7 +340,8 @@
           "confirmations_required": 1,
           "quote_ttl_seconds": 900
         }
-      ]
+      ],
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -374,7 +383,8 @@
           "confirmations_required": 1,
           "quote_ttl_seconds": 900
         }
-      ]
+      ],
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -416,7 +426,8 @@
           "confirmations_required": 1,
           "quote_ttl_seconds": 900
         }
-      ]
+      ],
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -465,7 +476,8 @@
         "credit_time": "2026-12-22T15:00:00Z",
         "end_time": "2027-01-05T10:00:00Z",
         "manage_url": "https://ur.io/app/subscription"
-      }
+      },
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -524,7 +536,8 @@
         "renewal_off": true,
         "credit_time": "2026-12-22T15:00:00Z",
         "end_time": "2027-01-05T10:00:00Z"
-      }
+      },
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -583,7 +596,8 @@
         "renewal_off": true,
         "credit_time": "2026-12-22T15:00:00Z",
         "end_time": "2027-01-05T10:00:00Z"
-      }
+      },
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -635,7 +649,8 @@
           "confirmations_required": 1,
           "quote_ttl_seconds": 900
         }
-      ]
+      ],
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -676,7 +691,8 @@
           "confirmations_required": 1,
           "quote_ttl_seconds": 900
         }
-      ]
+      ],
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -728,7 +744,8 @@
           "confirmations_required": 1,
           "quote_ttl_seconds": 900
         }
-      ]
+      ],
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -769,7 +786,8 @@
           "confirmations_required": 1,
           "quote_ttl_seconds": 900
         }
-      ]
+      ],
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -810,7 +828,8 @@
           "confirmations_required": 1,
           "quote_ttl_seconds": 900
         }
-      ]
+      ],
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -850,7 +869,8 @@
           "confirmations_required": 1,
           "quote_ttl_seconds": 900
         }
-      ]
+      ],
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -890,7 +910,8 @@
           "confirmations_required": 1,
           "quote_ttl_seconds": 900
         }
-      ]
+      ],
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -934,7 +955,8 @@
           "confirmations_required": 1,
           "quote_ttl_seconds": 900
         }
-      ]
+      ],
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -975,7 +997,8 @@
           "confirmations_required": 1,
           "quote_ttl_seconds": 900
         }
-      ]
+      ],
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -1000,7 +1023,7 @@
     }
   },
   {
-    "name": "an older server: no line",
+    "name": "nothing says when the paid time ends: no line",
     "now": "2026-12-23T00:00:00Z",
     "shown_plan": "pro",
     "app_store": "",
@@ -1015,7 +1038,8 @@
           "confirmations_required": 1,
           "quote_ttl_seconds": 900
         }
-      ]
+      ],
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -1056,7 +1080,8 @@
           "confirmations_required": 1,
           "quote_ttl_seconds": 900
         }
-      ]
+      ],
+      "store_overlap_added": true
     },
     "details": null,
     "want": {
@@ -1067,19 +1092,14 @@
     }
   },
   {
-    "name": "no details, no balance: Add a year",
+    "name": "no balance yet: nothing",
     "now": "2026-12-23T00:00:00Z",
     "shown_plan": "pro",
     "app_store": "",
     "crypto_pay_supported": true,
     "balance": null,
     "details": null,
-    "want": {
-      "kind": "add_year",
-      "label_key": "buy_pro_add_year",
-      "note_key": "",
-      "crypto_only": false
-    }
+    "want": null
   },
   {
     "name": "only an ended entry in the details: as if there were none",
@@ -1098,7 +1118,8 @@
           "confirmations_required": 1,
           "quote_ttl_seconds": 900
         }
-      ]
+      ],
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -1142,7 +1163,8 @@
       ],
       "payment_past_due": {
         "store": "stripe"
-      }
+      },
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -1210,7 +1232,8 @@
           "confirmations_required": 1,
           "quote_ttl_seconds": 900
         }
-      ]
+      ],
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -1246,7 +1269,8 @@
           "confirmations_required": 1,
           "quote_ttl_seconds": 900
         }
-      ]
+      ],
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -1287,7 +1311,8 @@
           "confirmations_required": 1,
           "quote_ttl_seconds": 900
         }
-      ]
+      ],
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -1601,7 +1626,8 @@
           "confirmations_required": 1,
           "quote_ttl_seconds": 900
         }
-      ]
+      ],
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -1637,7 +1663,8 @@
           "confirmations_required": 1,
           "quote_ttl_seconds": 900
         }
-      ]
+      ],
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -1678,7 +1705,8 @@
           "confirmations_required": 1,
           "quote_ttl_seconds": 900
         }
-      ]
+      ],
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -1950,7 +1978,8 @@
     "app_store": "",
     "crypto_pay_supported": true,
     "balance": {
-      "paid_time_end": "2027-06-01T00:00:00Z"
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "store_overlap_added": true
     },
     "details": {
       "subscriptions": [
@@ -1973,5 +2002,258 @@
       "note_key": "buy_pro_new_year_note",
       "crypto_only": false
     }
+  },
+  {
+    "name": "an older server, a crypto year: nothing, the new year would start at once",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "solana",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": null
+  },
+  {
+    "name": "an older server, a monthly card plan: nothing, it has no route for the change",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "monthly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": null
+  },
+  {
+    "name": "an older server, a card year the user cancelled: nothing",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": true,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": null
+  },
+  {
+    "name": "an older server, a card year, not known whether it renews: nothing",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": null,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": null
+  },
+  {
+    "name": "App Store build, its monthly plan, an older server: nothing",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "apple",
+    "crypto_pay_supported": false,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "apple",
+          "plan": "supporter",
+          "cadence": "monthly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": null
+  },
+  {
+    "name": "Google Play build, its monthly plan, an older server: nothing",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "google",
+    "crypto_pay_supported": false,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "google",
+          "plan": "supporter",
+          "cadence": "monthly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": null
+  },
+  {
+    "name": "a server that says it adds no overlap: nothing",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": false
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "solana",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": null
   }
 ]

@@ -565,6 +565,8 @@ export function buyProOfferFor(
   if (shownPlan !== "pro") {
     return { kind: BuyProKindGetPro, labelKey: BuyProLabelGetPro, noteKey: "", cryptoOnly: false };
   }
+  // an older server starts a new year at once, beside the days already paid for
+  if (field(balance, "store_overlap_added") !== true) return null;
   if (field(balance, "payment_past_due")) return null;
   const subscriptions = field(details, "subscriptions");
   const windows = (Array.isArray(subscriptions) ? subscriptions : []).filter((detail: Loose) => {

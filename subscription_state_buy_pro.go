@@ -27,6 +27,9 @@ package sdk
 //   - No button when nothing could be sold: a coin alone while no coin is
 //     offered; and while a payment is failing, as the payment failed notice
 //     has the ways to pay.
+//   - No button for someone with Pro against an older server, which doesn't say
+//     store_overlap_added: there a new year starts at once, so the days already
+//     paid for would be paid twice, and the change to yearly has no route.
 //
 // An App Store or Google Play build sells its own store's plan alone, and a
 // store counts its year from the day of the purchase. So its button never says
@@ -36,10 +39,9 @@ package sdk
 //     twice. One the user turned off: Renew, which turns it on again.
 //   - This store's monthly plan: Change to yearly, by the store, which shows
 //     what it charges itself. The change of a card plan has nothing to do with it.
-//   - Pro from anywhere else: a button once the server adds the days that
-//     would run beside the time already paid for (store_overlap_added), so
-//     nobody loses paid time. It reads Renew or Add a year by the same rule as
-//     everywhere else.
+//   - Pro from anywhere else: the server adds the days that run beside the time
+//     already paid for (store_overlap_added), so nobody loses paid time. It
+//     reads Renew or Add a year by the same rule as everywhere else.
 //
 // js/src/utils/subscription_state.ts is the TypeScript twin, and
 // js/test/buy_pro_offer_vectors.json holds the vectors both replay.
@@ -110,7 +112,7 @@ func buyProOfferFor(
 	if shownPlan != ShownPlanPro {
 		return &BuyProOffer{Kind: BuyProKindGetPro, LabelKey: BuyProLabelGetPro}
 	}
-	if balance != nil && balance.PaymentPastDue != nil {
+	if balance == nil || !balance.StoreOverlapAdded || balance.PaymentPastDue != nil {
 		return nil
 	}
 	windows := buyProWindows(details, nowMillis)
@@ -149,7 +151,7 @@ func buyProOfferFor(
 		LabelKey:   buyProYearLabel(windows),
 		CryptoOnly: cardRenews,
 	}
-	if balance != nil && nowMillis < subscriptionStateMillis(balance.PaidTimeEnd) {
+	if nowMillis < subscriptionStateMillis(balance.PaidTimeEnd) {
 		offer.NoteKey = BuyProNoteNewYear
 	}
 	return offer
@@ -200,7 +202,7 @@ func buyProStoreOffer(balance *SubscriptionBalanceResult, windows []*Subscriptio
 		}
 		return nil
 	}
-	if balance == nil || !balance.StoreOverlapAdded || buyProStoreBills(balance, appStore) {
+	if buyProStoreBills(balance, appStore) {
 		return nil
 	}
 	return &BuyProOffer{Kind: BuyProKindAddYear, LabelKey: buyProYearLabel(windows)}
