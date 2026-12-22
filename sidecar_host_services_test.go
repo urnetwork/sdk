@@ -141,6 +141,40 @@ func TestSignerInstalledBeforeRefresh(t *testing.T) {
 	}
 }
 
+// The core's request refreshes the token the session holds now, with the signer's proof, and not only at the schedule's
+// point, which is a week away for this one.
+func TestSessionRefreshesOnTheCoresRequest(t *testing.T) {
+	refreshes := atomic.Int64{}
+	server := newTestSessionServer(func(request testSessionRequest) (int, any) {
+		refresh := int(refreshes.Add(1))
+		return http.StatusOK, map[string]string{"by_jwt": testSidecarChildToken(t, credentialTestNetworkId, credentialTestClientId, refresh)}
+	})
+	ctx, deviceApi := newTestApi(t, server)
+	session := newSidecarApiSession(deviceApi.newSession(ctx))
+	t.Cleanup(session.close)
+	installed := make(chan string, 8)
+	defer session.AddByJwtCallback(func(byJwt string) { installed <- byJwt })()
+	session.install(testSidecarChildToken(t, credentialTestNetworkId, credentialTestClientId, 0))
+	signer, publicKey := dpopTestSigner(t)
+	if err := session.SetDpopSigner(sidecar.SidecarDpopSigner(signer)); err != nil {
+		t.Fatal(err)
+	}
+	// the refresher's first refresh, as it starts
+	server.await(t, "/auth/refresh")
+	first := ""
+	select {
+	case first = <-installed:
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("the first refresh installed nothing")
+	}
+	session.RequestRefresh()
+	request := server.await(t, "/auth/refresh")
+	if request.authorization != "Bearer "+first {
+		t.Fatal("the refresh did not present the session's token")
+	}
+	requireDpopTestProof(t, request.proof, publicKey, http.MethodGet, session.api.apiUrl+"/auth/refresh", first)
+}
+
 // Without the core's signer no refresh of the child token is sent at all, and a session holding no token refuses the
 // signer, so the core's own refresher keeps the token (D-CORE-8).
 func TestNoRefreshSentWithoutSigner(t *testing.T) {
