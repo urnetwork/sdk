@@ -325,6 +325,7 @@ type sidecarControlMailVaultPutParams struct {
 	Title     *string                      `json:"title,omitempty"`
 	Username  *string                      `json:"username,omitempty"`
 	Password  *string                      `json:"password,omitempty"`
+	Rotate    bool                         `json:"rotate,omitempty"`
 	Urls      *[]string                    `json:"urls,omitempty"`
 	Notes     *string                      `json:"notes,omitempty"`
 	Totp      *sidecarControlMailVaultTotp `json:"totp,omitempty"`
@@ -432,7 +433,7 @@ func (self *sidecarMailRemoteBackend) vaultEntry(ctx context.Context, entryId si
 func (self *sidecarMailRemoteBackend) updateVaultEntry(ctx context.Context, update *sidecar.MailVaultEntryUpdate) (*SidecarVaultEntry, error) {
 	params := &sidecarControlMailVaultPutParams{
 		Network: self.network(), Address: update.Address, Title: update.Title, Username: update.Username,
-		Password: update.Password, Urls: update.Urls, Notes: update.Notes, ClearTotp: update.ClearTotp,
+		Password: update.Password, Rotate: update.Rotate, Urls: update.Urls, Notes: update.Notes, ClearTotp: update.ClearTotp,
 	}
 	if update.EntryId != (sidecar.Id{}) {
 		params.EntryId = newId([16]byte(update.EntryId))

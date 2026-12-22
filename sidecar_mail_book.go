@@ -51,9 +51,11 @@
 //	                         and its passkey's public parts, {"credential_id", "rp_id", "user_handle", "user_name",
 //	                         "created_millis"}, never its private key
 //	PutEntry(json)           {"entry_id", "address", "title", "username", "password", "urls", "notes", "totp",
-//	                         "clear_totp"}: only the fields given change, an empty one included; no entry_id makes an
-//	                         entry (B6's edits, B8's login for an existing category). totp is {"secret_base32",
-//	                         "algorithm", "digits", "period"}, every field given (RFC 6238; the core defaults none)
+//	                         "clear_totp", "rotate"}: only the fields given change, an empty one included; no entry_id
+//	                         makes an entry (B6's edits, B8's login for an existing category). totp is
+//	                         {"secret_base32", "algorithm", "digits", "period"}, every field given (RFC 6238; the core
+//	                         defaults none). rotate says the password given replaces the site's (B7): the old one is
+//	                         also written into the entry's notes, on a line of its own under today's date
 //	DeleteEntry(entryId)     shreds the entry's every version (owner decision 61)
 //	Codes(sinceMillis)       the one-time codes, newest first (B1's and B6's live code); the app reads them again at
 //	                         each one's expires_millis, since State does not change with them
@@ -76,10 +78,9 @@
 //
 // What the screens still lack (sdk-mail-wiring's report): unread counts and every message list (sdk-mail-read);
 // people's names and invitations (the server's member routes, sdk-team-surface); and DESIGN-UI.md's newer Burner rules:
-// per-site cards with their notes and category notes, Rotate's password history and dated notes line
-// (sdk-ui-mail-cards), the dated line with the old address that B13 puts in a category's notes among them, which no
-// core record holds yet (address_history carries the address and its date meanwhile): State's categories and sites
-// keep room for them. Passkeys are sidecar_mail_passkeys.go's. Nothing here logs an address, a password, a code or a
+// per-site cards with their notes and category notes and Rotate's password history (sdk-ui-mail-cards), the dated
+// line with the old address that B13 puts in a category's notes among them, which no core record holds yet
+// (address_history carries the address and its date meanwhile): State's categories and sites keep room for them. Passkeys are sidecar_mail_passkeys.go's. Nothing here logs an address, a password, a code or a
 // secret (I-7, I-13). Safe for concurrent use.
 
 package sdk
@@ -1195,6 +1196,7 @@ type sidecarMailBookPutRequest struct {
 	Title     *string                     `json:"title,omitempty"`
 	Username  *string                     `json:"username,omitempty"`
 	Password  *string                     `json:"password,omitempty"`
+	Rotate    bool                        `json:"rotate,omitempty"`
 	Urls      *[]string                   `json:"urls,omitempty"`
 	Notes     *string                     `json:"notes,omitempty"`
 	Totp      *sidecarMailBookTotpRequest `json:"totp,omitempty"`
@@ -1216,7 +1218,7 @@ type sidecarMailBookTotpRequest struct {
 // that does not decode or an algorithm no word names.
 func (self *sidecarMailBookPutRequest) update() (*sidecar.MailVaultEntryUpdate, error) {
 	update := &sidecar.MailVaultEntryUpdate{
-		Address: self.Address, Title: self.Title, Username: self.Username, Password: self.Password, Notes: self.Notes,
+		Address: self.Address, Title: self.Title, Username: self.Username, Password: self.Password, Rotate: self.Rotate, Notes: self.Notes,
 		Urls: self.Urls, ClearTotp: self.ClearTotp,
 	}
 	if self.EntryId != nil {
