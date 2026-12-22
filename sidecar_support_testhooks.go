@@ -18,3 +18,18 @@ func NewSidecarSupportForTest(t testing.TB, core *sidecar.Sidecar) *SidecarSuppo
 	app := &Sidecar{ctx: t.Context(), local: core}
 	return app.Support()
 }
+
+// Counts the days an app's compute view shows by clock, for a hosted test that moves its ledger ahead of the machine's
+// time. The app has no compute listener yet.
+func SetSidecarComputeClockForTest(t testing.TB, compute *SidecarCompute, clock sidecar.Clock) {
+	t.Helper()
+	if !testing.Testing() {
+		panic("SetSidecarComputeClockForTest runs only in a test binary")
+	}
+	compute.stateLock.Lock()
+	defer compute.stateLock.Unlock()
+	if compute.watch != nil {
+		t.Fatal("the app watches its compute already")
+	}
+	compute.clock = clock
+}

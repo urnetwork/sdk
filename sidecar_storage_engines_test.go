@@ -49,6 +49,10 @@ func newTestIslandApi(networkId sidecar.Id, childId sidecar.Id, childToken strin
 	routes.Handle("GET /sidecar/limits", newTestSessionServer(func(request testSessionRequest) (int, any) {
 		return http.StatusOK, &sidecar.QuotaLimits{Tier: "free", Limits: map[string]int64{}}
 	}))
+	// format 2 is open in api's own stores, which an island's store does not follow
+	routes.Handle("GET /sidecar/sync/core", newTestSessionServer(func(request testSessionRequest) (int, any) {
+		return http.StatusOK, map[string]any{"version": "1", "gates": []string{sidecar.EvsFormat2GateName}, "min_secure_version": 0, "revoked": false}
+	}))
 	self.Handler = http.HandlerFunc(func(reply http.ResponseWriter, request *http.Request) {
 		_, pattern := routes.Handler(request)
 		self.stateLock.Lock()
@@ -136,6 +140,19 @@ func TestSdkPhoneHoldsItsOwnIsland(t *testing.T) {
 	requireTestIslandResult(t, ctx, "write a note", func(callback SidecarResultCallback) {
 		phone.GetEvs().Write(repoId, "note.txt", contents, "", callback)
 	})
+	// the phone is its network's only device, so its person's policy is saved on it or nowhere
+	policy := []byte(`{"grants": [{"src": ["autogroup:member"], "dst": ["mail:*"], "allow": ["listen", "send"]}]}`)
+	plan, err := core.PlanAclPolicy(ctx, policy)
+	if err != nil {
+		t.Fatalf("preview a policy on the island: %v", err)
+	}
+	saved, err := core.SaveAclPolicy(ctx, policy, plan.Digest, sidecar.SidecarActConfirmed)
+	if err != nil {
+		t.Fatalf("save a policy on the island: %v", err)
+	}
+	if _, err := core.ConfigFollower().Client().WaitFor(ctx, saved.GetVersion()); err != nil {
+		t.Fatalf("follow the island's policy: %v", err)
+	}
 	world.close(t, phone)
 
 	// the app reopens with no api answering: the island needs none
