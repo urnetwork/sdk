@@ -249,6 +249,7 @@ type testingFleetServer struct {
 	work       *snFleetDeviceWork
 	workErr    error
 	workAsked  []bool
+	workArgs   []snFleetDeviceWorkArgs
 	signatures []*snFleetDeviceSignatureArgs
 	signErr    error
 	// the order of everything that happened, for ordering checks
@@ -258,9 +259,14 @@ type testingFleetServer struct {
 	binding *snFleetDeviceBinding
 	leaves  []*snFleetDeviceLeaveArgs
 	leave   func(args *snFleetDeviceLeaveArgs) *snFleetDeviceLeaveResult
+	// the leave can't be sent
+	leaveErr error
 
-	status          *snFleetClaimStatus
-	statusErr       error
+	status      *snFleetClaimStatus
+	statusErr   error
+	statusReads int
+	// runs inside a read of the claim, as the world changes under a step
+	onStatus        func()
 	authorizations  []*snFleetAuthorizationArgs
 	authorizeResult *snFleetAuthorizationResult
 	hotkeySigned    []*snFleetHotkeySignaturesArgs
@@ -280,10 +286,11 @@ func (self *testingFleetServer) snFleetByJwt() string {
 	return token
 }
 
-func (self *testingFleetServer) snFleetDeviceWork(_ context.Context, needConsent bool) (*snFleetDeviceWork, error) {
+func (self *testingFleetServer) snFleetDeviceWork(_ context.Context, args *snFleetDeviceWorkArgs) (*snFleetDeviceWork, error) {
 	self.lock.Lock()
 	defer self.lock.Unlock()
-	self.workAsked = append(self.workAsked, needConsent)
+	self.workAsked = append(self.workAsked, args.NeedConsent)
+	self.workArgs = append(self.workArgs, *args)
 	if self.workErr != nil {
 		return nil, self.workErr
 	}
@@ -324,6 +331,9 @@ func (self *testingFleetServer) snFleetDeviceLeave(_ context.Context, args *snFl
 	self.lock.Lock()
 	defer self.lock.Unlock()
 	self.leaves = append(self.leaves, args)
+	if self.leaveErr != nil {
+		return nil, self.leaveErr
+	}
 	if self.leave != nil {
 		return self.leave(args), nil
 	}
@@ -333,6 +343,10 @@ func (self *testingFleetServer) snFleetDeviceLeave(_ context.Context, args *snFl
 func (self *testingFleetServer) snFleetClaimStatus(context.Context) (*snFleetClaimStatus, error) {
 	self.lock.Lock()
 	defer self.lock.Unlock()
+	self.statusReads += 1
+	if self.onStatus != nil {
+		self.onStatus()
+	}
 	if self.statusErr != nil {
 		return nil, self.statusErr
 	}

@@ -80,13 +80,18 @@ type testingFleetClaimChain struct {
 	block      uint64
 	uid        int64
 	registered bool
-	burn       uint64
-	fee        uint64
-	free       uint64
+	// a coldkey owns the hotkey: it was registered once
+	owned bool
+	burn  uint64
+	fee   uint64
+	free  uint64
 	// a sale that pays for it, when the key can make one
 	canConvert bool
-	published  *[32]byte
-	readErr    error
+	// that sale takes all there is, and this is how much
+	takesAll  bool
+	alpha     int64
+	published *[32]byte
+	readErr   error
 
 	converts    int
 	registers   []uint64
@@ -94,9 +99,12 @@ type testingFleetClaimChain struct {
 	writeErr    error
 	// what the registration's own checks say, before anything is signed
 	registerErr error
-	seeds       [][32]byte
-	phrases     []string
-	uidReads    int
+	// runs inside a write, as the world changes under a step
+	onWrite  func()
+	seeds    [][32]byte
+	phrases  []string
+	uidReads int
+	plans    int
 }
 
 func (self *testingFleetClaimChain) Block(context.Context) (uint64, error) {
@@ -108,13 +116,19 @@ func (self *testingFleetClaimChain) HotkeyUid(context.Context, uint16, [32]byte)
 	return self.uid, self.registered, self.readErr
 }
 
+func (self *testingFleetClaimChain) HotkeyOwned(context.Context, [32]byte) (bool, error) {
+	return self.owned || self.registered, self.readErr
+}
+
 func (self *testingFleetClaimChain) BurnPlan(context.Context, [32]byte) (*snFleetBurnPlan, error) {
 	if self.readErr != nil {
 		return nil, self.readErr
 	}
-	plan := &snFleetBurnPlan{BurnRao: self.burn, FeeRao: self.fee, Covered: self.burn+self.fee+500 <= self.free}
+	self.plans += 1
+	plan := &snFleetBurnPlan{BurnRao: self.burn, FeeRao: self.fee}
+	plan.cover(self.free, 500)
 	if self.canConvert && !plan.Covered {
-		plan.Convert = &BittensorConvertEstimateResult{CanConvert: true}
+		plan.Convert = &BittensorConvertEstimateResult{CanConvert: true, StakeRao: self.alpha, ExpectedNetTaoRao: self.alpha / 100, takesAll: self.takesAll}
 	}
 	return plan, nil
 }
@@ -132,12 +146,18 @@ func (self *testingFleetClaimChain) ConvertForBurn(_ context.Context, phrase str
 	}
 	self.phrases = append(self.phrases, phrase)
 	self.converts += 1
+	if self.onWrite != nil {
+		self.onWrite()
+	}
 	return self.writeErr
 }
 
 func (self *testingFleetClaimChain) RegisterLimit(_ context.Context, phrase string, _ uint16, _ [32]byte, limitRao uint64) error {
 	self.phrases = append(self.phrases, phrase)
 	self.registers = append(self.registers, limitRao)
+	if self.onWrite != nil {
+		self.onWrite()
+	}
 	if self.registerErr != nil {
 		return self.registerErr
 	}
@@ -181,6 +201,7 @@ func newTestingFleetClaim(t *testing.T) *testingFleetClaim {
 			CurrentEpoch:        4,
 			RegisterAfterBlock:  1000,
 			RegisterBeforeBlock: 2000,
+			Counts:              snFleetDeviceCounts{Checked: 1},
 		}},
 		store:   &testingFleetClaimStore{phrase: testingFleetClaimPhrase},
 		chain:   &testingFleetClaimChain{block: 1500, burn: 500_000, fee: 2_000_000, free: 10_000_000},
