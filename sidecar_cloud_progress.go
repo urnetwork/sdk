@@ -24,7 +24,7 @@ func (self *SidecarCloudSetup) runCreate(ctx context.Context, stackId sidecar.Id
 		resource.ResourceId = sidecarIdOfValue(stackId)
 		monthlyMicros = planned.monthlyMicros
 		request = &sidecar.CloudCreateParams{
-			NewStackId: &stackId, Plan: *planned.args, Services: slices.Clone(planned.services), Store: planned.store,
+			NewStackId: &stackId, Plan: *planned.args, Name: planned.name, Services: slices.Clone(planned.services), Store: planned.store,
 		}
 		tell(resource)
 	}
