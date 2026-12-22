@@ -31,6 +31,48 @@ func TestSidecarRedactionsNative(t *testing.T) {
 	}
 }
 
+// An app reads the harnesses' own files and answers for them over the paired control path, the answer alone confirmed, and
+// nothing malformed is sent.
+func TestSidecarRedactionStoresRemote(t *testing.T) {
+	store := &sidecar.RedactionStore{Id: "0011223344556677", Harness: "claude", Name: "Claude Code", Kind: sidecar.RedactionStoreTranscript,
+		Path: "/home/dana/.claude/projects/app/s.jsonl", Count: 2, EntryIds: []string{"0123456789"}, State: sidecar.RedactionStoreOffered}
+	daemon := newTestComputeDaemon(map[string]any{
+		sidecar.RedactionsDaemonMethodStores:       &sidecar.RedactionStoresView{Stores: []*sidecar.RedactionStore{store}, Checked: true},
+		sidecar.RedactionsDaemonMethodStoresRedact: &sidecar.RedactionStoresView{Stores: []*sidecar.RedactionStore{store}},
+	})
+	controller := (&Sidecar{remote: daemon}).Redactions()
+	for _, malformed := range []func() (string, error){
+		func() (string, error) { return controller.Stores("") },
+		func() (string, error) { return controller.Stores("[]") },
+		func() (string, error) { return controller.Stores(`[""]`) },
+		func() (string, error) { return controller.RedactStores(`["0123456789"]`, "[]") },
+		func() (string, error) { return controller.RedactStores("[]", `["0011223344556677"]`) },
+	} {
+		if _, err := malformed(); !errors.Is(err, sidecar.ErrRedactionAnswer) {
+			t.Fatal(err)
+		}
+	}
+	encoded, err := controller.Stores(`["0123456789"]`)
+	var view sidecar.RedactionStoresView
+	if err != nil || json.Unmarshal([]byte(encoded), &view) != nil || !view.Checked || len(view.Stores) != 1 || view.Stores[0].Path != store.Path {
+		t.Fatalf("the stores read %s: %v", encoded, err)
+	}
+	if _, err := controller.RedactStores(`["0123456789"]`, `["0011223344556677"]`); err != nil {
+		t.Fatal(err)
+	}
+	calls := daemon.taken()
+	if len(calls) != 2 || calls[0].confirmed || !calls[1].confirmed {
+		t.Fatalf("%d calls were made, or the wrong one was confirmed", len(calls))
+	}
+	var params sidecar.RedactionsStoresRedactParams
+	if json.Unmarshal(calls[1].params, &params) != nil || params.Network != "the paired network" || len(params.EntryIds) != 1 || len(params.StoreIds) != 1 {
+		t.Fatalf("the answer sent %s", calls[1].params)
+	}
+	if _, err := (&Sidecar{}).Redactions().Stores(`["0123456789"]`); !errors.Is(err, ErrSidecarComputeNotBuilt) {
+		t.Fatal(err)
+	}
+}
+
 // The paired control path confirms writes only and refuses malformed answers before dispatch.
 func TestSidecarRedactionsRemote(t *testing.T) {
 	daemon := newTestComputeDaemon(map[string]any{
