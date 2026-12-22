@@ -345,7 +345,9 @@ func (self *Sidecar) Storage() *SidecarStorage {
 		var backend sidecarStorageBackend
 		switch {
 		case local != nil:
-			backend = &sidecarStorageLocalBackend{local: local, beginWork: self.beginStorageWork}
+			backend = &sidecarStorageLocalBackend{
+				local: local, beginWork: self.beginStorageWork, jobs: sidecar.NewStorageMigrationJobs(self.ctx, self.beginStorageWork),
+			}
 		case remote != nil:
 			backend = &sidecarStorageRemoteBackend{remote: remote, exportPollInterval: settings.ExportPollInterval, after: time.After}
 		default:

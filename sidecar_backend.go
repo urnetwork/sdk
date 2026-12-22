@@ -785,6 +785,24 @@ func (self *sidecarRemoteBackend) dialOwn(ctx context.Context) (sidecarControlCh
 	return self.dial(ctx)
 }
 
+// One call to the daemon with a session of its own and no bound, for an act that waits for a person or for work with
+// times of its own: the shared session answers nothing else meanwhile, and ends at its bound. A backend that opens no
+// session of its own takes the shared one's.
+func sidecarCallApart(ctx context.Context, remote sidecarBackend, method string, params any, confirmed bool, result any) error {
+	dialer, ok := remote.(interface {
+		dialOwn(ctx context.Context) (sidecarControlChannel, error)
+	})
+	if !ok {
+		return remote.call(ctx, method, params, confirmed, result)
+	}
+	channel, err := dialer.dialOwn(ctx)
+	if err != nil {
+		return errors.Join(errSidecarRemoteOffline, err)
+	}
+	defer channel.close()
+	return channel.call(ctx, method, params, confirmed, result)
+}
+
 // One call within timeout, dialing a session when none is open. A session that fails is dropped and the backend reads
 // offline, so the next call dials again; a daemon's refusal keeps the session.
 func (self *sidecarRemoteBackend) callBounded(ctx context.Context, timeout time.Duration, method string, params any, confirmed bool, result any) error {

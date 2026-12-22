@@ -20,7 +20,8 @@
 //	                           answers matching runs newest first from held session text on this device, with
 //	                           incomplete status, through the app's local core or its local daemon.
 //	ExpireOldestBlobs(cap)     the warning's one tap, network, member or "" for the cap it warns at: the oldest blobs
-//	                           expired until history is under 70% of that cap, every node kept; the person's act, which
+//	                           expired until history is under 70% of that cap, every node kept, and none at a hosted
+//	                           network's storage, whose use no erasure lowers at once; the person's act, which
 //	                           the app calls only from the tap
 //	SetAutoExpire(on)          the switch that does so again at each cap, the person's act
 //	PrunePlan(specJson)        {run, scope: all|context|blobs} or {entries}: what a prune erases and what it cuts, the
