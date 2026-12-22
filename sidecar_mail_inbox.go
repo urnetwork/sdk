@@ -34,7 +34,17 @@
 //	Read(id)             one message, its id as a list names it (B12): {"ok": true, "read": {...}} with its headers,
 //	                     its text alone, never an HTML part, so no remote image loads (Q-UI-21), its attachments as
 //	                     links, its label's stated basis ("tls_statement"), its code and "reply_from", the address a
-//	                     reply goes out from. A read marks nothing seen: the app's Flag or MarkSeen does
+//	                     reply goes out from. A read marks nothing seen: the app's Flag or MarkSeen does. Beside it
+//	                     "links", the web addresses of its text a tap may open once the person says so (QD-1745), as
+//	                     this device reads the text it shows: {"start", "end"} in UTF-16 units, "url" as written and
+//	                     "host" in ASCII; an address that hides whose it is has none and stays text
+//	Search(json)         {"text", "spam", "trash", "older", "limit"}: the messages a search finds (B3, B4, B5), spam and
+//	                     trash left out unless asked, over the latest months, or with "older" the whole mailbox, which
+//	                     the network's indexer may answer. A device paired with the network's mail receiver searches
+//	                     there, and while that is away over what it kept. Answers {"ok": true, "messages", "complete",
+//	                     "kept"}: each message as a list's with "match", confirmed, near for a typo's or possible;
+//	                     complete, every message searched and named; kept, the receiver was away (GetMailPlace has its
+//	                     line). A blank text is MAIL_INVALID
 //	Flag(json)           {"ids", "seen", "flagged", "trash", "archive", "verdict"}: each field given changes on every
 //	                     message named, archive true moving it into the Archive folder (B12's Archive button) and
 //	                     false back to inbox (its undo), verdict spam, not_spam (B20's Not spam, which teaches the
@@ -131,6 +141,8 @@ type sidecarMailInboxAnswer struct {
 	Message string `json:"message,omitempty"`
 	// Read's message.
 	Read *sidecar.MailInboxRead `json:"read,omitempty"`
+	// Read's addresses a tap may open, in the text's order.
+	Links []*sidecar.MailWebLink `json:"links,omitempty"`
 	// Flag's teaching of the mailbox's filter.
 	Taught      int `json:"taught,omitempty"`
 	TeachFailed int `json:"teach_failed,omitempty"`
@@ -146,6 +158,14 @@ type sidecarMailInboxPageAnswer struct {
 	NextCursor string `json:"next_cursor,omitempty"`
 	// Records the core passed over as unreadable, never shown.
 	Unreadable int `json:"unreadable"`
+}
+
+// Search's answer, its messages named even when there are none.
+type sidecarMailInboxSearchAnswer struct {
+	Ok       bool                         `json:"ok"`
+	Messages []*sidecar.MailSearchMessage `json:"messages"`
+	Complete bool                         `json:"complete"`
+	Kept     bool                         `json:"kept,omitempty"`
 }
 
 // The answer to a read or an action that ended in err.
@@ -406,7 +426,28 @@ func (self *SidecarMailInbox) Read(messageId string) (string, error) {
 			if err != nil {
 				return sidecarMailInboxRefusal(err), false
 			}
-			return &sidecarMailInboxAnswer{Ok: true, Read: read}, true
+			return &sidecarMailInboxAnswer{Ok: true, Read: read, Links: sidecar.MailWebLinks(read.Text, nil)}, true
+		})
+	})
+}
+
+// The messages a search finds (the file's comment). Changes nothing, so tells no listener.
+func (self *SidecarMailInbox) Search(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &sidecarMailSearchRequest{}
+		if err := sidecarMailInboxDecode(requestJson, request); err != nil {
+			return "", err
+		}
+		return self.answer(false, func(ctx context.Context, backend sidecarMailReadBackend) (any, bool) {
+			page, err := backend.searchMessages(ctx, request)
+			if err != nil {
+				return sidecarMailInboxRefusal(err), false
+			}
+			answer := &sidecarMailInboxSearchAnswer{Ok: true, Messages: page.Messages, Complete: page.Complete, Kept: page.Kept}
+			if answer.Messages == nil {
+				answer.Messages = []*sidecar.MailSearchMessage{}
+			}
+			return answer, true
 		})
 	})
 }

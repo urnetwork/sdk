@@ -24,6 +24,20 @@ func NewSidecarLocalWithCoreSettingsForTest(t testing.TB, space *NetworkSpace, k
 	})
 }
 
+// NewSidecarLocalWithDnsWatchForTest is NewSidecarLocalWithCoreSettingsForTest with the zone watch of a host class that
+// stays up on watch, whose default asks the public resolvers and is refused in a test binary.
+func NewSidecarLocalWithDnsWatchForTest(t testing.TB, space *NetworkSpace, keyStore SidecarKeyStore,
+	presenceSigner SidecarPresenceSigner, settings *SidecarSettings, adjust func(*sidecar.SidecarSettings), watch *sidecar.DnsWatchComponentSettings) (*Sidecar, error) {
+	t.Helper()
+	if !testing.Testing() {
+		panic("NewSidecarLocalWithDnsWatchForTest runs only in a test binary")
+	}
+	return traceWithReturnError(func() (*Sidecar, error) {
+		return newSidecarLocal(context.Background(), space, keyStore, presenceSigner, settings,
+			&sidecarLocalOptions{adjustCoreSettings: adjust, dnsWatchSettings: watch})
+	})
+}
+
 // NewSidecarLocalWithSearchWindowObserverForTest reports the real time used to set each SDK background window's deadline.
 // The caller owns starts and keeps it open. A ready receiver or buffer gets the sample without delaying the SDK.
 func NewSidecarLocalWithSearchWindowObserverForTest(t testing.TB, space *NetworkSpace, keyStore SidecarKeyStore,
@@ -91,4 +105,16 @@ func NewSidecarApprovalsForTest(t testing.TB, core *sidecar.Sidecar) *SidecarApp
 	approvals := newSidecarApprovals(t.Context(), &sidecarApprovalsCoreBackend{local: core}, defaultSidecarApprovalsSettings(), nil)
 	t.Cleanup(approvals.close)
 	return approvals
+}
+
+// NewSidecarComputeForTest gives a hosted test the compute screen an app reads and answers over a core it runs itself,
+// as the phones do. The caller owns the core, which outlives the test's use of the accessor.
+func NewSidecarComputeForTest(t testing.TB, core *sidecar.Sidecar) *SidecarCompute {
+	t.Helper()
+	if !testing.Testing() {
+		panic("NewSidecarComputeForTest runs only in a test binary")
+	}
+	compute := newSidecarCompute(&sidecarComputeArgs{ctx: t.Context(), local: core})
+	t.Cleanup(compute.close)
+	return compute
 }

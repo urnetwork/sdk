@@ -412,11 +412,19 @@ func newSidecarLocal(
 	// the key store's wrap of U, as ur daemon opens it at start. A store that is locked, failed or lost creates
 	// nothing and leaves the core Locked or Unenrolled(keystore_lost); the app calls Unlock("") once it can answer
 	local.Unlock(nil)
-	self.localWork.Add(2)
+	self.localWork.Add(3)
 	go self.addDeferredComponentsOnceIdentified(local, options.deferredComponentsBuilt)
 	go self.addDeferredComponentsAtStore(local)
+	go self.followApprovalNotices(local)
 	ready = true
 	return self, nil
+}
+
+// Leases the approval notices of the logs this app decides from until the Sidecar ends, so that a request raises
+// approval_pending while the app runs and wakes it by its push token while it does not (§16.6, §18.7).
+func (self *Sidecar) followApprovalNotices(local *sidecar.Sidecar) {
+	defer self.localWork.Done()
+	local.FollowApprovalNotices(self.ctx)
 }
 
 // Builds the components that waited, once the core holds an identity, unless the Sidecar ends first, then calls built
