@@ -7,7 +7,7 @@ package sdk
 //
 // The device's ledgers are sized from its memory target as if the target
 // were all the process had to hold, but the process's Go total also carries
-// memory no ledger charges: the network space, the api and its DoH
+// memory no ledger charges: the rest of the network space, the api and its DoH
 // resolvers, goroutine stacks, the flow table. On the
 // owner's phone that untracked memory was about 26 MiB of a 32-MiB Go soft
 // limit when the tunnel started, and when the window connected and the held
@@ -33,8 +33,10 @@ package sdk
 // steady brake's cut, below which the window starves), and the root's total.
 // The ledgers are the device's own: the transfer root, the dial ledger, the dns
 // share and the carriers' budget, and with them what the process's pools hold
-// free (connect GetPoolRetainedStats). The other ledgers' charges come off the
-// cap because they hold real memory beside the root's, and may grow on their own;
+// free (connect GetPoolRetainedStats) and what the space's extender directory
+// holds (connect ExtenderDirectory.HeldByteCount). The other ledgers' charges
+// come off the cap because they hold real memory beside the root's, and may
+// grow on their own;
 // the root is the ledger that grows with the held flows. So the root may hold
 // what it holds now and grow by the room left under the line, and the cap
 // binds only while the Go total is within the root's unused share of the line:

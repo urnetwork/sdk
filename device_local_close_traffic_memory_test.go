@@ -106,6 +106,7 @@ func TestDeviceLocalCloseGivesBackWhatItsTrafficHeld(t *testing.T) {
 				"connect ledger":         usage.DialLedgerUsedByteCount + usage.DialLedgerCountedByteCount,
 				"flows' ledger":          usage.FlowLedgerCountedByteCount,
 				"carriers":               usage.PlatformTransportUsedByteCount,
+				"extender directory":     usage.ExtenderDirectoryByteCount,
 				"total less the pools and the sampler": usage.TotalByteCount -
 					usage.poolRetainedByteCount() - usage.MemorySamplerByteCount,
 			} {
