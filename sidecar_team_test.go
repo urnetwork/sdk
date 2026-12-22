@@ -596,6 +596,7 @@ func TestSidecarTeamActionsReachTheirRoutes(t *testing.T) {
 	server.set("POST /network/oauth-clients", 0, `{"oauth_client_id":"`+teamTestOauthId+`","client_id":"ur-oauth-test","client_secret":"ur_sk_testsecret","scopes":["auth_keys"]}`)
 	server.set("POST /network/oauth-client-revoke", 0, `{"oauth_client_id":"`+teamTestOauthId+`"}`)
 	server.set("POST /network/scim-token", 0, `{"scim_bearer":"ur-scim-testbearer","scim_url":"https://api.example/scim/v2/test/","scim_on":true}`)
+	server.set("POST /network/sso-required", 0, `{"sso_required":true,"changed":true}`)
 	server.set("GET /network/scim-changes", 0, `{"changes":[{"change_id":"`+teamTestChangeId+`","network_id":"`+credentialTestNetworkId+`","member_id":"`+teamTestOtherMemberId+`","kind":"member_revoke","detail":{"email":"priya@team-test.example","role":"member"},"create_time":"2026-11-30T11:00:00Z"}],"more":true}`)
 	server.set("GET /network/admin-events", 0, `{"events":[{"seq":7,"event_time":"2026-11-30T11:30:00Z","actor_kind":"user","actor_id":"`+credentialTestUserId+`","action":"member.invite_create","target_kind":"member_invite","target_id":"`+teamTestInviteId+`","result":"ok","prev_sha256":"`+strings.Repeat("0", 64)+`","chain_sha256":"`+strings.Repeat("1", 64)+`"}],"more":false}`)
 	server.set("POST /network/audit-webhook", 0, `{"webhook_id":"`+teamTestWebhookId+`","signing_key":"test-signing-key","webhooks":[{"webhook_id":"`+teamTestWebhookId+`","url":"https://siem.example/hook","delivered_seq":7}]}`)
@@ -672,6 +673,12 @@ func TestSidecarTeamActionsReachTheirRoutes(t *testing.T) {
 			check: func(answer map[string]any) {
 				connect.AssertEqual(t, answer["scim_bearer"], "ur-scim-testbearer")
 				connect.AssertEqual(t, answer["scim_on"], true)
+			}},
+		{route: "POST /network/sso-required", body: `{"required":true}`,
+			run: func() (string, error) { return team.SetSsoRequired(`{"required":true}`) },
+			check: func(answer map[string]any) {
+				connect.AssertEqual(t, answer["sso_required"], true)
+				connect.AssertEqual(t, answer["changed"], true)
 			}},
 		{route: "GET /network/scim-changes", rawQuery: "after=" + teamTestChangeId,
 			run: func() (string, error) { return team.ScimChanges(`{"after":"` + teamTestChangeId + `"}`) },
@@ -883,6 +890,7 @@ func TestSidecarTeamActionRefusals(t *testing.T) {
 		{sidecarTeamCodeRequest, func() (string, error) { return team.CreateOauthClient(`{"scopes":[]}`) }},
 		{sidecarTeamCodeRequest, func() (string, error) { return team.RevokeOauthClient(`{}`) }},
 		{sidecarTeamCodeRequest, func() (string, error) { return team.AddIdp(`{"issuer":"https://idp.example"}`) }},
+		{sidecarTeamCodeRequest, func() (string, error) { return team.SetSsoRequired(`{}`) }},
 		{sidecarTeamCodeRequest, func() (string, error) { return team.AddDomain(`{"domain":" "}`) }},
 		{sidecarTeamCodeRequest, func() (string, error) { return team.AddAuditWebhook(`{}`) }},
 		{sidecarTeamCodeRequest, func() (string, error) { return team.RemoveAuditWebhook(`{}`) }},

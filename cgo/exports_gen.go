@@ -40439,6 +40439,21 @@ func urnet_sidecar_team_set_scim_token(self C.uint64_t, requestJson *C.char, out
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_team_set_sso_required
+func urnet_sidecar_team_set_sso_required(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_team_set_sso_required")
+	self_, ok := resolveHandle[*sdk.SidecarTeam](uint64(self), "urnet_sidecar_team_set_sso_required")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.SetSsoRequired(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_team_state
 func urnet_sidecar_team_state(self C.uint64_t, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_team_state")

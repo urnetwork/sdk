@@ -41682,6 +41682,7 @@ public:
 	std::string scimChanges(const std::string& request_json) const;
 	void setApi(const Api& api) const;
 	std::string setScimToken(const std::string& request_json) const;
+	std::string setSsoRequired(const std::string& request_json) const;
 	std::string state() const;
 	std::string switchNetwork(const std::string& request_json) const;
 	std::string verifyDomain(const std::string& request_json) const;
@@ -66729,6 +66730,14 @@ inline void SidecarTeam::setApi(const Api& api) const {
 inline std::string SidecarTeam::setScimToken(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_team_set_scim_token(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarTeam::setSsoRequired(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_team_set_sso_required(handle(), request_json.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
