@@ -502,6 +502,48 @@ func TestSidecarHarnessPromptEmitsJsonEvents(t *testing.T) {
 	}
 }
 
+// "By 5 pm" on a phone is 5 pm where the person is. Go has no local zone there, so the app's own is the only one.
+func TestSidecarHarnessDeadlineInThePhonesZone(t *testing.T) {
+	zone := ""
+	world := newSidecarHarnessTestWorld(t, nil, true)
+	world.view.host.timeZone = func() string { return zone }
+	agentId, err := world.view.NewAgent(`{"name":"helper","model":"` + sidecarHarnessTestModel + `"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := sidecar.ParseId(agentId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent, _ := world.harness.Agent(id)
+	for _, name := range []string{"Asia/Tokyo", "America/Chicago"} {
+		zone = name
+		world.router.script(sidecarHarnessTestText("Done."))
+		if err := agent.Prompt(t.Context(), "Sort my notes by 5 pm", nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := agent.WaitForIdle(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		location, err := time.LoadLocation(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := world.view.Deadline(agentId)
+		var reading sidecar.HarnessDeadline
+		if err != nil || json.Unmarshal([]byte(raw), &reading) != nil {
+			t.Fatalf("the deadline read %s: %v", raw, err)
+		}
+		if due := reading.Due.In(location); reading.Source != sidecar.HarnessDeadlinePerson || due.Format(time.Kitchen) != "5:00PM" {
+			t.Fatalf("by 5 pm in %s became %s, set by %q", name, due, reading.Source)
+		}
+	}
+	world.view.host.timeZone = func() string { return "Nowhere/Unknown" }
+	if world.view.host.TimeZone() != nil {
+		t.Fatal("an unknown zone's name became a zone")
+	}
+}
+
 // RespondUi answers a disclosure request only by declining it: an acknowledgment is refused, the request still waiting,
 // and a cancel declines it, failing the call that waits on it with disclosure_required; a confirm is answered whole.
 func TestSidecarHarnessRespondUiDeclinesDisclosureOnly(t *testing.T) {
