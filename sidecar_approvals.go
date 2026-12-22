@@ -1235,7 +1235,7 @@ func (self *sidecarApprovalsCoreBackend) decide(ctx context.Context, item *Sidec
 		if client == nil {
 			return "", errSidecarApprovalUnknown
 		}
-		_, err := client.Decide(ctx, &sidecar.DirectoryDecideArgs{RequestId: id, Approve: decision == SidecarDecisionApprove})
+		_, err := client.Decide(ctx, &sidecar.DirectoryDecideArgs{RequestId: id, Approve: decision == SidecarDecisionApprove, Check: check})
 		return "", err
 	}
 	return "", errSidecarApprovalUnknown
