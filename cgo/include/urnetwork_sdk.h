@@ -732,6 +732,12 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_ONBOARDING_OFFER_STATE_REDEEMED "redeemed"
 #define URNET_OPEN_VPN_TRANSPORT_TCP "tcp"
 #define URNET_OPEN_VPN_TRANSPORT_UDP "udp"
+#define URNET_OTHER_PLAN_ACTION_CANCEL "other_plan_cancel"
+#define URNET_OTHER_PLAN_MESSAGE_RENEWAL_OFF "other_plan_renewal_off"
+#define URNET_OTHER_PLAN_MESSAGE_RENEWS_APPLE "other_plan_renews_apple"
+#define URNET_OTHER_PLAN_MESSAGE_RENEWS_CARD "other_plan_renews_card"
+#define URNET_OTHER_PLAN_MESSAGE_RENEWS_GAMMA "other_plan_renews_gamma"
+#define URNET_OTHER_PLAN_MESSAGE_RENEWS_GOOGLE "other_plan_renews_google"
 #define URNET_O_AUTH_PLATFORM_ANDROID "android"
 #define URNET_O_AUTH_PLATFORM_IOS "ios"
 #define URNET_O_AUTH_PLATFORM_LINUX "linux"
@@ -3812,6 +3818,8 @@ bool urnet_subscription_pro_tracker_set_jwt(uint64_t self, const char* by_jwt);
 
 uint64_t urnet_subscription_state_tracker_add_subscription_state_listener(uint64_t self, urnet_subscription_state_cb listener_subscription_state_changed, void* listener_user_data);
 void urnet_subscription_state_tracker_close(uint64_t self);
+void urnet_subscription_state_tracker_close_other_plan_notice(uint64_t self);
+char* urnet_subscription_state_tracker_get_other_plan_notice(uint64_t self);
 char* urnet_subscription_state_tracker_get_payment_failed_notice(uint64_t self);
 char* urnet_subscription_state_tracker_get_pro_ending(uint64_t self);
 char* urnet_subscription_state_tracker_get_state(uint64_t self);
@@ -4175,6 +4183,7 @@ char* urnet_normalize_email_change_code(const char* code);
 char* urnet_normalize_product_updates_email(const char* email);
 char* urnet_normalize_referral_code(const char* code);
 char* urnet_order_connected_provider_locations(const char* locations_json);
+bool urnet_other_plan_notice_shows(const char* notice_json, const char* closed_id);
 char* urnet_parse_bittensor_challenge_message(const char* message, char** out_error);
 char* urnet_parse_bittensor_wallet_return(const char* uri, const char* redirect_link, char** out_error);
 char* urnet_parse_checkout_redirect(const char* uri, char** out_error);
@@ -5578,6 +5587,15 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   refreshing: boolean
  *   error_code: string
  *   error_message: string
+ */
+
+/* CryptoOtherPlan (json):
+ *   store: string
+ *   trial?: boolean
+ *   renewal_off: boolean
+ *   credit_time: string
+ *   end_time?: string
+ *   manage_url?: string
  */
 
 /* CryptoPaymentAsset (json):
@@ -7327,6 +7345,15 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* OpenVpnProfileList (json):
  *   = OpenVpnProfile | null[]
+ */
+
+/* OtherPlanNotice (json):
+ *   Id: string
+ *   Store: string
+ *   RenewalOff: boolean
+ *   MessageKey: string
+ *   CancelUrl: string
+ *   CancelOnUrIo: boolean
  */
 
 /* OverrideLocalAppIds (json):
@@ -9356,6 +9383,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   crypto_unavailable_assets?: CryptoPaymentAssetList | null
  *   crypto_term?: CryptoTerm | null
  *   payment_past_due?: PaymentPastDue | null
+ *   crypto_other_plan?: CryptoOtherPlan | null
  */
 
 /* SubscriptionCreatePaymentIdArgs (json):
@@ -9412,6 +9440,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   Trial: TrialStatus | null
  *   TrialKnown: boolean
  *   ProEnding: ProEndingStatus | null
+ *   OtherPlan: OtherPlanNotice | null
  */
 
 /* SubscriptionTrial (json):
