@@ -10,13 +10,30 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
+// The network a reviewer call is bound to: the paired one, else the one the
+// daemon's status named, as an app opened on a daemon that `ur` enrolled
+// follows it.
+func (self *SidecarHarness) reviewerNetwork() string {
+	if backend, ok := self.args.remote.(*sidecarRemoteBackend); ok {
+		return backend.computeSelection().network
+	}
+	return self.network()
+}
+
 // Every daemon operation is restricted to this member on a confirmed
 // native path. A remote rebinding invalidates any returned preview.
 func (self *SidecarHarness) reviewerCall(request *sidecar.HarnessReviewerParams, reply any) error {
 	if self.args == nil || self.args.remote == nil {
 		return errSidecarHarnessNoCore
 	}
-	network := self.network()
+	network := self.reviewerNetwork()
+	if backend, ok := self.args.remote.(*sidecarRemoteBackend); ok && network == "" {
+		// the app may ask before its first read of the status
+		if err := backend.refresh(self.ctx()); err != nil {
+			return err
+		}
+		network = self.reviewerNetwork()
+	}
 	if network == "" {
 		return errSidecarHarnessRequest
 	}
@@ -24,7 +41,7 @@ func (self *SidecarHarness) reviewerCall(request *sidecar.HarnessReviewerParams,
 	if err := self.remote().call(self.ctx(), sidecar.HarnessDaemonMethodReviewer, request, true, reply); err != nil {
 		return err
 	}
-	if self.network() != network {
+	if self.reviewerNetwork() != network {
 		return errSidecarHarnessSearchNetworkChanged
 	}
 	return nil
