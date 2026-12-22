@@ -13,7 +13,7 @@ import (
 )
 
 // An app over the daemon follows the children its agent launches, as one in process does: each child is listed and its
-// own events reach the listener, until it closes. The agent the person opened stays listed.
+// own events reach the listener, until it closes. The agent the person opened stays listed, on the model its run moved to.
 func TestSidecarHarnessFollowsRemoteChildren(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -45,7 +45,7 @@ func TestSidecarHarnessFollowsRemoteChildren(t *testing.T) {
 		return &tool1ControlProbe{invoke: func(callCtx context.Context, method string, params any, confirmed bool, result any) error {
 			switch method {
 			case sidecarControlMethodHarnessAgent:
-				*result.(*sidecarControlHarnessAgentReply) = sidecarControlHarnessAgentReply{Agent: lead.String(), Name: "lead"}
+				*result.(*sidecarControlHarnessAgentReply) = sidecarControlHarnessAgentReply{Agent: lead.String(), Name: "lead", Model: "fixture-model"}
 				return nil
 			case sidecarControlMethodHarnessEvents:
 			default:
@@ -55,7 +55,7 @@ func TestSidecarHarnessFollowsRemoteChildren(t *testing.T) {
 			polled <- args.Agent
 			switch {
 			case args.Agent == lead.String() && args.After == 0:
-				*reply = sidecarControlHarnessEventsReply{Events: leadEvents, Next: 4}
+				*reply = sidecarControlHarnessEventsReply{Events: leadEvents, Next: 4, Model: "fixture-backup"}
 			case args.Agent == child.String() && args.After == 0:
 				*reply = sidecarControlHarnessEventsReply{Events: childEvents, Next: 1}
 			case args.Agent == child.String():
@@ -105,7 +105,7 @@ func TestSidecarHarnessFollowsRemoteChildren(t *testing.T) {
 		}
 		return names
 	}
-	if names := listed(); names[child.String()] != "kept on fixture-model" || names[lead.String()] == "" || names[away.String()] != "" {
+	if names := listed(); names[child.String()] != "kept on fixture-model" || names[lead.String()] != "lead on fixture-backup" || names[away.String()] != "" {
 		t.Fatalf("the view lists %v", names)
 	}
 	close(closeChild)

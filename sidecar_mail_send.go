@@ -303,6 +303,11 @@ func sidecarSendResultDomainsOf(result *sidecar.SmtpSendResult, now time.Time) *
 			domain.TlsLabel = sidecarSendTlsLabelOf(outcome.TlsLevel)
 		}
 		domain.Copy = sidecarSendResultCopy(domain, now)
+		if domain.Outcome == SidecarSendOutcomeDeferred {
+			if limitCopy := sidecarSendDayLimitCopy(outcome.DayLimit); limitCopy != "" {
+				domain.Copy = limitCopy + " " + domain.Copy
+			}
+		}
 		list.Add(domain)
 	}
 	return list
@@ -418,6 +423,33 @@ func sidecarSendResultCopy(domain *SidecarSendDomain, now time.Time) string {
 		return fmt.Sprintf("Couldn't send to %s.", domain.Domain)
 	}
 	return ""
+}
+
+// Why a message waits for the next day, ahead of deferred's line: the daily limit the network has used up, by its
+// number. None for no limit, or one this sdk does not know.
+func sidecarSendDayLimitCopy(limit *sidecar.SmtpDayLimit) string {
+	if limit == nil || limit.Count <= 0 {
+		return ""
+	}
+	allowed := ""
+	switch limit.Key {
+	case sidecar.SmtpDayLimitConnections:
+		// one a recipient domain of each message
+		allowed = fmt.Sprintf("%d sends", limit.Count)
+		if limit.Count == 1 {
+			allowed = "1 send"
+		}
+	case sidecar.SmtpDayLimitRecipients:
+		allowed = fmt.Sprintf("%d recipients", limit.Count)
+		if limit.Count == 1 {
+			allowed = "1 recipient"
+		}
+	case sidecar.SmtpDayLimitBytes:
+		allowed = sidecarSendByteCopy(limit.Count, false) + " of mail"
+	default:
+		return ""
+	}
+	return fmt.Sprintf("Your network has reached its plan's limit of %s a day.", allowed)
 }
 
 // The size and the cap as a person reads them (the file's comment): the cap rounded down and the size up.
@@ -636,6 +668,8 @@ type sidecarControlMailDomainOutcome struct {
 	RetryAfterMillis int64  `json:"retry_after_ms"`
 	UpdateTimeMillis int64  `json:"update_time_ms"`
 	TlsLevel         uint32 `json:"tls_level"`
+	// absent from a daemon that predates it, and where no limit holds the message
+	DayLimit *sidecar.SmtpDayLimit `json:"day_limit"`
 }
 
 // The core's result the reply carries, its domains in order, an update time of 0 or less unknown.
@@ -654,6 +688,7 @@ func (self *sidecarControlMailSendResultReply) smtpSendResult() *sidecar.SmtpSen
 			ReplyCode:    domain.ReplyCode,
 			RetryAfter:   sidecarControlMillisDuration(domain.RetryAfterMillis),
 			TlsLevel:     sidecar.SmtpTlsLevel(domain.TlsLevel),
+			DayLimit:     domain.DayLimit,
 		}
 		if 0 < domain.UpdateTimeMillis {
 			outcome.UpdateTime = time.UnixMilli(domain.UpdateTimeMillis)

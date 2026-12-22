@@ -103,10 +103,10 @@ func TestSidecarMailPlaceModes(t *testing.T) {
 		}
 	}
 	for name, backend := range map[string]sidecarMailBackend{
-		"an unknown place": &testMailPlaceBackend{testMailBackend: &testMailBackend{}, place: &sidecar.MailPlace{Kind: "somewhere"}},
-		"no place":         &testMailPlaceBackend{testMailBackend: &testMailBackend{}},
-		"a failing core":   &testMailPlaceBackend{testMailBackend: &testMailBackend{}, placeErr: sidecar.ErrMailUnbound},
-		"no core":          &sidecarMailCoreBackend{},
+		"an unknown place":           &testMailPlaceBackend{testMailBackend: &testMailBackend{}, place: &sidecar.MailPlace{Kind: "somewhere"}},
+		"no place":                   &testMailPlaceBackend{testMailBackend: &testMailBackend{}},
+		"a failing core":             &testMailPlaceBackend{testMailBackend: &testMailBackend{}, placeErr: sidecar.ErrMailUnbound},
+		"no core":                    &sidecarMailCoreBackend{},
 		"a backend that cannot tell": &testMailBackend{},
 	} {
 		place := testMailPlace(t, newTestSidecarMail(t, backend))
@@ -162,6 +162,24 @@ func TestSidecarMailPlaceOverTheDaemon(t *testing.T) {
 	enabled = true
 	if place := testMailPlace(t, mail); !place.Ok || place.Mode != SidecarMailPlaceStore {
 		t.Fatalf("the daemon's own store answered %+v", place)
+	}
+}
+
+// A device just admitted waits for the mail's keys. Its app says the mail is not there yet, never that it refused.
+func TestSidecarMailKeyNotHereYetIsUnavailable(t *testing.T) {
+	waiting := fmt.Errorf("%w: no generation of the repo is held", sidecar.ErrGkmUnavailable)
+	for _, err := range []error{waiting, fmt.Errorf("a category: %w", waiting), &sidecarControlError{Code: sidecarControlCodeFailed, Message: waiting.Error()}} {
+		if code := sidecarMailCodeOf(err); code != sidecarMailCodeUnavailable {
+			t.Errorf("%v reads %q", err, code)
+		}
+	}
+	backend := &testMailBackend{}
+	backend.createErr = waiting
+	mail := newTestSidecarMail(t, backend)
+	burner := newTestEvsCallback[*SidecarBurner]()
+	mail.CreateBurner("shop.example", burner)
+	if result, err := burner.await(t); err != nil || result.Ok || result.Code != sidecarMailCodeUnavailable {
+		t.Errorf("a category made before the keys came answered %+v, %v", result, err)
 	}
 }
 
