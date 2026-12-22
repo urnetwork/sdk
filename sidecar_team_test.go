@@ -157,6 +157,9 @@ type testTeamCore struct {
 	// the config's auth key names, nil for a core that files none, and what filing one answers
 	keyNames   map[sidecar.Id]string
 	keyNameErr error
+	// makes an invite's link, as an Owner's or Admin's device does; and what it made one of
+	invites bool
+	issues  []*sidecar.MemberInviteIssue
 	// the server whose requests a signature counts, so a test sees the denial came first
 	server             *teamTestServer
 	requestsBeforeSign int
@@ -220,6 +223,16 @@ func (self *testTeamCore) nameAuthKey(ctx context.Context, authKeyId sidecar.Id,
 		delete(self.keyNames, authKeyId)
 	}
 	return nil
+}
+
+func (self *testTeamCore) inviteLink(ctx context.Context, issue *sidecar.MemberInviteIssue, role string) (string, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.issues = append(self.issues, issue)
+	if !self.invites {
+		return "", sidecar.ErrMemberInviteIssuer
+	}
+	return issue.Bearer + "#synthetic-" + role, nil
 }
 
 func (self *testTeamCore) taken() []string {
@@ -526,6 +539,28 @@ func TestSidecarTeamStateNamesRefusedParts(t *testing.T) {
 		t.Errorf("after the rejection: %+v", network)
 	}
 	connect.AssertEqual(t, len(server.take()), 0)
+}
+
+// INST-9: an Owner's or Admin's device answers an invitation with the link it made of the bearer, at the role and the
+// end api gave the invite, and the bearer stays apart from it.
+func TestSidecarTeamInviteAnswersThisDevicesLink(t *testing.T) {
+	server := newTeamTestServer()
+	teamTestServeTeam(server)
+	core := &testTeamCore{network: teamTestConnectId(t, credentialTestNetworkId), networkKnown: true, invites: true}
+	_, api := newTestApi(t, server)
+	api.SetByJwt(teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	team := newTestTeam(t, core)
+	team.SetApi(api)
+
+	answer := teamTestAnswerOf(t)(team.Invite(`{"email":"priya@team-test.example","role":"auditor"}`))
+	connect.AssertEqual(t, answer["ok"], true)
+	connect.AssertEqual(t, answer["fragment"], true)
+	connect.AssertEqual(t, answer["invite"], "ur-invite-testbearer")
+	connect.AssertEqual(t, answer["link"], "ur-invite-testbearer#synthetic-auditor")
+	if len(core.issues) != 1 || core.issues[0].Role != bridge.MemberRole_MEMBER_ROLE_AUDITOR ||
+		!core.issues[0].ExpireTime.Equal(time.Date(2026, time.December, 7, 12, 0, 0, 0, time.UTC)) {
+		t.Errorf("the device made the links of %+v", core.issues)
+	}
 }
 
 // Without an Api, or with an Api that holds only a device's client token, as an embed backend's device does, the
@@ -1381,17 +1416,20 @@ func TestSidecarTeamRemoteCoreCallsTheDaemonsMemberMethods(t *testing.T) {
 func TestSidecarTeamRemoteMemberMethodsMatchUr(t *testing.T) {
 	cli := testSidecarDeclarations(t, filepath.Join("..", "sidecar", "cli", "cmd_admin.go"))
 	for own, name := range map[string]string{
-		sidecarControlMethodAdminMemberPlan: "urMethodAdminMemberPlan",
-		sidecarControlMethodAdminMemberAct:  "urMethodAdminMemberAct",
+		sidecarControlMethodAdminMemberPlan:       "urMethodAdminMemberPlan",
+		sidecarControlMethodAdminMemberAct:        "urMethodAdminMemberAct",
+		sidecarControlMethodAdminMemberInviteLink: "urMethodAdminMemberInviteLink",
 	} {
 		if !strings.Contains(cli[name], strconv.Quote(own)) {
 			t.Errorf("%s is not %q: %s", name, own, cli[name])
 		}
 	}
 	for declaration, fields := range map[string][]string{
-		"urMemberRevokeParams":    {`json:"member_id"`},
-		"urMemberRevokePlanReply": {`json:"member_id"`, `json:"role"`, `json:"admin_set,omitempty"`, `json:"signatures"`, `json:"device_ids"`, `json:"agent_ids"`, `json:"repos_rotating"`},
-		"urMemberRevokeActReply":  {`json:"entry_version,omitempty"`, `json:"proposal_id,omitempty"`, `json:"pending,omitempty"`},
+		"urMemberRevokeParams":     {`json:"member_id"`},
+		"urMemberRevokePlanReply":  {`json:"member_id"`, `json:"role"`, `json:"admin_set,omitempty"`, `json:"signatures"`, `json:"device_ids"`, `json:"agent_ids"`, `json:"repos_rotating"`},
+		"urMemberRevokeActReply":   {`json:"entry_version,omitempty"`, `json:"proposal_id,omitempty"`, `json:"pending,omitempty"`},
+		"urMemberInviteLinkParams": {`json:"invite_bearer"`, `json:"role"`, `json:"expire_ms"`},
+		"urMemberInviteLinkReply":  {`json:"link"`},
 	} {
 		for _, field := range fields {
 			if !strings.Contains(cli[declaration], field) {

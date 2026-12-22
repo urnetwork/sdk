@@ -21,10 +21,11 @@
 //	Members(json)             {"after"}: a page of the team's people after that member_id, the first for none (TM1)
 //	Invite(json)              {"email", "role", "expire_days"}: POST /network/member-invite (TM2, B17), role one of the
 //	                          seven and member for none, expire_days InviteDefaultExpireDays for none. The answer's invite
-//	                          is the bearer alone, for the invitee; fragment says whether it carries the link's
-//	                          client-only fragment, never yet, since the join secret it holds is the inviting device's to
-//	                          keep until the admission and the core keeps none: the invitee's first device waits for an
-//	                          admin's approval (TM3) rather than being admitted from the invite
+//	                          is the bearer alone. link is what the app gives the person to send: the bearer with the
+//	                          client-only fragment this device made and keeps the join secret of (§7.5's invite block),
+//	                          by which it later asks about the invitee's first device. A device that makes none, since
+//	                          only an Owner's or Admin's does, answers no link and fragment false: the invitee's first
+//	                          device then waits for an admin's approval (TM3)
 //	MembersForMember(expectedMemberId, json), InviteForMember(expectedMemberId, json)
 //	                          the corresponding actions bound to the configured sign-in for that member and this
 //	                          Sidecar's network, for work queued by the app
@@ -510,7 +511,10 @@ type sidecarTeamInviteAnswer struct {
 	// ur-invite-<invite_id>-<secret>, for the invitee alone, shown once.
 	Invite       string `json:"invite,omitempty"`
 	ExpireMillis int64  `json:"expire_millis,omitempty"`
-	// The invite carries the link's client-only fragment; never yet (sidecar_team_actions.go's comment).
+	// The invite with the client-only fragment this device made, for the invitee alone, shown once; empty where this
+	// device makes none (sidecar_team_actions.go's comment).
+	Link string `json:"link,omitempty"`
+	// Whether there is a Link.
 	Fragment bool `json:"fragment"`
 }
 
@@ -580,6 +584,13 @@ func (self *SidecarTeam) invite(requestJson string, expectedMemberId *string) (s
 			return self.answer(answer, &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "the answer carried no invite: invite the person again"})
 		}
 		answer.InviteId, answer.Invite, answer.ExpireMillis = result.InviteId, result.InviteBearer, sidecarTeamMillis(result.ExpireTime)
+		if role, err := sidecar.MemberInviteRole(request.Role); err == nil && result.ExpireTime != nil {
+			// the invite stands at api whatever this answers, so a device that makes no link fails nothing
+			link, err := self.core.inviteLink(ctx, &sidecar.MemberInviteIssue{Bearer: result.InviteBearer, Role: role, ExpireTime: *result.ExpireTime}, request.Role)
+			if err == nil {
+				answer.Link, answer.Fragment = link, link != ""
+			}
+		}
 		return self.answer(answer, nil)
 	})
 }
