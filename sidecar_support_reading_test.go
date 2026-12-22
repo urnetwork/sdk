@@ -476,7 +476,7 @@ func newTestSupportPagingRemote(t *testing.T, owner *testTeamEnrolledOwner) (*Si
 	channel := &testSupportPagingChannel{
 		network: networkId.String(),
 		testSupportDaemon: newTestSupportDaemon(map[string]any{
-			sidecarControlMethodPair:   &sidecarControlPairReply{NetworkId: newId(networkId), Generation: identity.Generation},
+			sidecarControlMethodPair: &sidecarControlPairReply{NetworkId: newId(networkId), Generation: identity.Generation},
 			sidecarControlMethodStatus: &sidecarControlStatus{Networks: []sidecarControlNetworkStatus{{
 				NetworkId: newId(networkId), SidecarId: newId(identity.SidecarId), Generation: identity.Generation, State: sidecarRemoteStateOffline,
 			}}},
