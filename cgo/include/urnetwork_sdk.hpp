@@ -1231,6 +1231,9 @@ inline constexpr const char* SidecarStorageStoreExport = "export";
 inline constexpr const char* SidecarStorageStoreHosted = "hosted";
 inline constexpr const char* SidecarStorageStoreIsland = "island";
 inline constexpr const char* SidecarStorageStoreNetwork = "network";
+inline constexpr const char* SidecarSuggestionBot = "bot";
+inline constexpr const char* SidecarSuggestionBurner = "burner";
+inline constexpr const char* SidecarSuggestionCompute = "compute";
 inline constexpr const char* SidecarWakeClassEvs = "evs";
 inline constexpr const char* SidecarWakeClassSupport = "support";
 inline constexpr const char* SignInMethodApple = "apple";
@@ -6734,6 +6737,7 @@ struct SidecarHumanInputSnapshot {
 	int64_t PendingCount{};
 	bool CanSubmit{};
 	std::string Agent{};
+	std::string AgentName{};
 	std::string Task{};
 	std::string Tool{};
 	std::string Call{};
@@ -30118,6 +30122,7 @@ inline void to_json(nlohmann::json& j, const SidecarHumanInputSnapshot& v) {
 	j["PendingCount"] = v.PendingCount;
 	j["CanSubmit"] = v.CanSubmit;
 	j["Agent"] = v.Agent;
+	j["AgentName"] = v.AgentName;
 	j["Task"] = v.Task;
 	j["Tool"] = v.Tool;
 	j["Call"] = v.Call;
@@ -30147,6 +30152,9 @@ inline void from_json(const nlohmann::json& j, SidecarHumanInputSnapshot& v) {
 	}
 	if (auto it = j.find("Agent"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Agent);
+	}
+	if (auto it = j.find("AgentName"); it != j.end() && !it->is_null()) {
+		it->get_to(v.AgentName);
 	}
 	if (auto it = j.find("Task"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Task);
@@ -40936,6 +40944,7 @@ public:
 	std::string storageEstimate(int64_t added_bytes) const;
 	std::string storePurchase(const Api& api, const std::string& market, const std::string& purchase_json) const;
 	std::string subscribe(const std::string& tier) const;
+	std::string suggestions(const std::string& state) const;
 	std::string terms() const;
 	std::string tiers() const;
 	std::string upsell(const std::string& action) const;
@@ -63141,6 +63150,14 @@ inline std::string SidecarCompute::storePurchase(const Api& api, const std::stri
 inline std::string SidecarCompute::subscribe(const std::string& tier) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_compute_subscribe(handle(), tier.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarCompute::suggestions(const std::string& state) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_compute_suggestions(handle(), state.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}

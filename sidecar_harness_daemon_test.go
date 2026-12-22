@@ -26,6 +26,7 @@ func TestSidecarHarnessControlWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodHarnessRespondUi:   sidecar.HarnessDaemonMethodRespondUi,
 		sidecarControlMethodHarnessClose:       sidecar.HarnessDaemonMethodClose,
 		sidecarControlMethodHarnessModelSwitch: sidecar.HarnessDaemonMethodModelSwitch,
+		sidecarControlMethodHarnessCompact:     sidecar.HarnessDaemonMethodCompact,
 		sidecarHarnessModePrompt:               sidecar.HarnessPromptModePrompt,
 		sidecarHarnessModeSteer:                sidecar.HarnessPromptModeSteer,
 		sidecarHarnessModeFollowUp:             sidecar.HarnessPromptModeFollowUp,
@@ -80,6 +81,11 @@ func TestSidecarHarnessControlWireMatchesTheDaemon(t *testing.T) {
 	if agent.Name != "helper" || prompt.Mode != sidecarHarnessModeSteer || events.After != 7 || respond.Response == nil ||
 		respond.Response.Confirmed == nil || !*respond.Response.Confirmed || closing.Agent != "a" {
 		t.Errorf("the daemon reads %+v %+v %+v %+v %+v", agent, prompt, events, respond, closing)
+	}
+	compact := &sidecar.HarnessCompactParams{}
+	strict("harness.compact", &sidecarControlHarnessCompactParams{Network: "n", Agent: "a", Instructions: "Keep the totals."}, compact)
+	if compact.Agent != "a" || compact.Instructions != "Keep the totals." {
+		t.Errorf("the daemon reads %+v", compact)
 	}
 	modelSwitch := &sidecar.HarnessModelSwitchParams{}
 	strict("harness.model_switch", &sidecarControlHarnessModelSwitchParams{Network: "n", Agent: "a", Model: "m", Confirm: true}, modelSwitch)
