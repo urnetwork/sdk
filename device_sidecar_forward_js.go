@@ -61,6 +61,10 @@ func (self *deviceLocalForwardingHost) witness(networkId connect.Id, pin *bridge
 	return errDeviceBridgeBrowser
 }
 
+func (self *deviceLocalForwardingHost) nameZones(networkId connect.Id, zones []string) error {
+	return errDeviceBridgeBrowser
+}
+
 func (self *deviceLocalForwardingHost) community(page *DeviceRemoteForwardingCommunity) (*DeviceRemoteForwardingCommunityStanding, error) {
 	return nil, errDeviceBridgeBrowser
 }

@@ -484,7 +484,7 @@ func (self *deviceLocalForwardingHost) startRoles(deps *deviceForwardingDeps) {
 		if deps.ctx.Err() != nil {
 			return
 		}
-		if err := role.restart(deps); err != nil {
+		if err := role.restartKept(deps); err != nil {
 			self.log.Infof("[forward]%s no forwarder runs yet: %v\n", role.networkId, err)
 		}
 	}
@@ -573,6 +573,9 @@ func (self *deviceLocalForwardingHost) handOff(handOff *bridge.ForwardingHandOff
 	if err != nil {
 		return err
 	}
+	if err := sidecar.CheckForwarderNameZones(handOff.GetNameZones(), role.settings.Forwarder); err != nil {
+		return fmt.Errorf("%w: %w", errDeviceForwardHandOffRefused, err)
+	}
 	if err := role.openStore(true); err != nil {
 		return err
 	}
@@ -582,8 +585,18 @@ func (self *deviceLocalForwardingHost) handOff(handOff *bridge.ForwardingHandOff
 	} else if err := self.owner.addRole(networkId, store, bridgeSettings); err != nil {
 		return err
 	}
+	role.setupLock.Lock()
+	defer role.setupLock.Unlock()
 	if err := role.keys.setToken(handOff.GetForwardClientJwt()); err != nil {
 		return err
+	}
+	if len(handOff.GetNameZones()) == 0 {
+		// a sidecar role whose label table is not open yet, or an older one, names no zone: a network's label never
+		// changes (§12.5), so the ones kept go on answering
+		if kept, err := role.readSetup(); err == nil && 0 < len(kept.GetNameZones()) {
+			handOff = proto.Clone(handOff).(*bridge.ForwardingHandOff)
+			handOff.NameZones = kept.GetNameZones()
+		}
 	}
 	if err := role.writeSetup(handOff); err != nil {
 		return err
@@ -614,6 +627,30 @@ func (self *deviceLocalForwardingHost) witness(networkId connect.Id, pin *bridge
 		return errDeviceBridgeLegacy
 	}
 	return role.witness(pin, fork)
+}
+
+// The zones networkId's names answer under from now on (§12.9, §18.6's names row): the network's label landed, or its
+// alias was chosen, changed or released, after the hand-off. Refused with none, since a label known once stays, and
+// before a hand-off, which carries them.
+func (self *deviceLocalForwardingHost) nameZones(networkId connect.Id, zones []string) error {
+	if err := self.beginWork(); err != nil {
+		return err
+	}
+	defer self.work.Done()
+	role, err := self.role(networkId, false)
+	if err != nil {
+		return err
+	}
+	if role == nil {
+		return errDeviceBridgeLegacy
+	}
+	if len(zones) == 0 {
+		return fmt.Errorf("%w: none", sidecar.ErrForwarderNameZones)
+	}
+	if err := sidecar.CheckForwarderNameZones(zones, role.settings.Forwarder); err != nil {
+		return err
+	}
+	return role.setNameZones(zones)
 }
 
 // Every role's status, in the order the networks joined.
@@ -684,6 +721,9 @@ func (self *deviceLocalForwardingHost) wipe(role *deviceLocalForwarding) {
 	self.wipes.Add(1)
 	go func() {
 		defer self.wipes.Done()
+		// no zones written behind the wipe
+		role.setupLock.Lock()
+		defer role.setupLock.Unlock()
 		role.stop()
 		if err := role.keys.wipe(); err != nil {
 			self.log.Infof("[forward]%s the wipe left keys: %v\n", role.networkId, err)
@@ -717,6 +757,10 @@ type deviceLocalForwarding struct {
 	log         connect.Logger
 	linkCtx     context.Context
 	cancelLinks context.CancelFunc
+
+	// one change of the kept hand-off at a time, held until the Forwarder runs on it: a hand-off, the start's and the
+	// zones' changes; taken before stateLock and never by the Forwarder's goroutine
+	setupLock sync.Mutex
 
 	stateLock sync.Mutex
 	// the sealed store and the Forwarder's view of it, nil until the root key reads Present
@@ -828,8 +872,42 @@ func (self *deviceLocalForwarding) readSetup() (*bridge.ForwardingHandOff, error
 	return setup, nil
 }
 
+// Keeps zones in the hand-off the store holds, so a restart of the component answers under them, and gives them to the
+// Forwarder running, whose next compile answers under them (sidecar.Forwarder.SetNameZones). The zones kept already are
+// not written again.
+func (self *deviceLocalForwarding) setNameZones(zones []string) error {
+	self.setupLock.Lock()
+	defer self.setupLock.Unlock()
+	setup, err := self.readSetup()
+	if err != nil {
+		return err
+	}
+	if setup == nil {
+		return errors.New("no hand-off is kept")
+	}
+	if !slices.Equal(setup.GetNameZones(), zones) {
+		setup.NameZones = slices.Clone(zones)
+		if err := self.writeSetup(setup); err != nil {
+			return err
+		}
+	}
+	forwarder := self.currentForwarder()
+	if forwarder == nil {
+		// the next one starts under them
+		return nil
+	}
+	return forwarder.SetNameZones(zones)
+}
+
+// restart on the hand-off kept, for the device's start.
+func (self *deviceLocalForwarding) restartKept(deps *deviceForwardingDeps) error {
+	self.setupLock.Lock()
+	defer self.setupLock.Unlock()
+	return self.restart(deps)
+}
+
 // Stops the running Forwarder and its loops, then runs a new one on the kept hand-off and token over deps: what a
-// hand-off and the device's start call. Nothing runs without a hand-off, a token and a client key set.
+// hand-off and the device's start call, under setupLock. Nothing runs without a hand-off, a token and a client key set.
 func (self *deviceLocalForwarding) restart(deps *deviceForwardingDeps) error {
 	self.stop()
 	if err := self.openStore(false); err != nil {
@@ -939,6 +1017,7 @@ func (self *deviceLocalForwarding) restart(deps *deviceForwardingDeps) error {
 		Store:         self.forwarderStore,
 		Keys:          self.keys,
 		Sink:          self.sink,
+		NameZones:     setup.GetNameZones(),
 		Emit: func(event sidecar.SidecarEvent) {
 			self.forwarderEvent(event, deps.statusChanged)
 		},
