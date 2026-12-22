@@ -9,6 +9,7 @@
 //	          harness process above the caller binds before outside mail goes out, which an app's process has none of
 //	read      ReadMessage; mail.read, alike
 //	unread    Unread; mail.unread, a plain read of counts
+//	search    SearchMessages; mail.search, sent as mail.list is
 //	flags     SetMessageFlags; mail.flags, a Confirm method the backend sends confirmed, the bound call being the
 //	          person's act in the app's UI (D-CORE-13), so no MCP session or hook flags mail through it (Q-MAILCAL-4);
 //	          the archive label among them (QD-1477), which both backends take as the core's MailInboxFlags.Archive
@@ -36,6 +37,7 @@ const (
 	sidecarControlMethodMailList   = "mail.list"
 	sidecarControlMethodMailRead   = "mail.read"
 	sidecarControlMethodMailUnread = "mail.unread"
+	sidecarControlMethodMailSearch = "mail.search"
 	sidecarControlMethodMailFlags  = "mail.flags"
 	sidecarControlMethodMailStatus = "mail.status"
 )
@@ -81,6 +83,18 @@ func (self *sidecarMailListRequest) parse() (*sidecar.MailInboxSelect, *sidecar.
 	return selection, args, nil
 }
 
+// A search a backend runs: its words, and what it covers beside the inboxes' latest months.
+type sidecarMailSearchRequest struct {
+	Text string `json:"text"`
+	// Spam and Trash, which a search leaves out unless asked.
+	Spam  bool `json:"spam,omitempty"`
+	Trash bool `json:"trash,omitempty"`
+	// "Search older mail" (B5): the whole mailbox, which the network's indexer may answer.
+	Older bool `json:"older,omitempty"`
+	// The most messages; 0 for the core's page size.
+	Limit int `json:"limit,omitempty"`
+}
+
 // Mail's status as the inbox shows it: mail's own, this device's receiver's and whether a mail indexer stands, with
 // §15.6's prompt while none does (MailClient.Status). Names no host or key.
 type sidecarMailStatus struct {
@@ -108,6 +122,7 @@ type sidecarMailReadBackend interface {
 	listMessages(ctx context.Context, request *sidecarMailListRequest) (*sidecar.MailInboxPage, error)
 	readMessage(ctx context.Context, ref sidecar.MailMessageRef) (*sidecar.MailInboxRead, error)
 	unread(ctx context.Context) (*sidecar.MailInboxUnread, error)
+	searchMessages(ctx context.Context, request *sidecarMailSearchRequest) (*sidecar.MailSearchPage, error)
 	setFlags(ctx context.Context, refs []sidecar.MailMessageRef, flags *sidecar.MailInboxFlags) (*sidecar.MailInboxFlagsResult, error)
 	status(ctx context.Context) (*sidecarMailStatus, error)
 	// A revision that rises at each new message this host's core writes, and a channel that closes at the next; a nil
@@ -206,6 +221,16 @@ func (self *sidecarMailCoreBackend) unread(ctx context.Context) (*sidecar.MailIn
 	return self.client.Unread(ctx)
 }
 
+// See sidecarMailReadBackend.
+func (self *sidecarMailCoreBackend) searchMessages(ctx context.Context, request *sidecarMailSearchRequest) (*sidecar.MailSearchPage, error) {
+	if self.client == nil {
+		return nil, sidecar.ErrMailUnbound
+	}
+	return self.client.SearchMessages(ctx, &sidecar.MailSearchArgs{
+		Text: request.Text, IncludeSpam: request.Spam, IncludeTrash: request.Trash, More: request.Older, PageSize: request.Limit,
+	})
+}
+
 // See sidecarMailReadBackend: the person's act in the app's UI, which reaches the core's flag writer directly.
 func (self *sidecarMailCoreBackend) setFlags(ctx context.Context, refs []sidecar.MailMessageRef, flags *sidecar.MailInboxFlags) (*sidecar.MailInboxFlagsResult, error) {
 	if self.client == nil {
@@ -247,6 +272,12 @@ func (self *sidecarMailCoreBackend) hints() (uint64, <-chan struct{}) {
 type sidecarControlMailListParams struct {
 	Network string `json:"network,omitempty"`
 	sidecarMailListRequest
+}
+
+// mail.search's params: the request's words with the pairing's network.
+type sidecarControlMailSearchParams struct {
+	Network string `json:"network,omitempty"`
+	sidecarMailSearchRequest
 }
 
 // mail.read's params and reply.
@@ -319,6 +350,19 @@ func (self *sidecarMailRemoteBackend) unread(ctx context.Context) (*sidecar.Mail
 	var reply *sidecar.MailInboxUnread
 	if err := self.remote.call(ctx, sidecarControlMethodMailUnread, &sidecarControlMailParams{Network: self.network()}, false, &reply); err != nil {
 		return nil, sidecarMailRemoteErr(err, "count unread mail through its daemon")
+	}
+	if reply == nil {
+		return nil, errSidecarMailReadEmpty
+	}
+	return reply, nil
+}
+
+// See sidecarMailReadBackend: the daemon's mail.search, a plain read sent unconfirmed.
+func (self *sidecarMailRemoteBackend) searchMessages(ctx context.Context, request *sidecarMailSearchRequest) (*sidecar.MailSearchPage, error) {
+	var reply *sidecar.MailSearchPage
+	params := &sidecarControlMailSearchParams{Network: self.network(), sidecarMailSearchRequest: *request}
+	if err := self.remote.call(ctx, sidecarControlMethodMailSearch, params, false, &reply); err != nil {
+		return nil, sidecarMailRemoteErr(err, "search mail through its daemon")
 	}
 	if reply == nil {
 		return nil, errSidecarMailReadEmpty

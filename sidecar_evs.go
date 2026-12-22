@@ -2,10 +2,10 @@
 
 // SidecarEvs (§18.5, D-SDK-2; SDK-M8-03, SDK-M10-05): an app's calls on its network's evs repos, each a thin mapping
 // onto the core's EvsClient: CreateRepo with its private flag (owner decision 181), ReadHead, ReadVersion, History with
-// format 2's states, Write of at most 1 MiB on a file-mode ref with its versioning setting, AddRepoChangeListener and
-// Erasures, and the drop calls (sidecar_evs_drop.go). Tokens are derived and decrypted in the core, so nothing here
-// touches a key, and every check the core makes stands behind each call: nothing here skips one, and beside its own
-// bounds this layer adds one, D-SDK-29's, before the drop calls reach the core.
+// format 2's states, Write of at most 1 MiB on a file-mode ref with its versioning setting, AddRepoChangeListener,
+// VerifiedSince and Erasures, and the drop calls (sidecar_evs_drop.go). Tokens are derived and decrypted in the core, so
+// nothing here touches a key, and every check the core makes stands behind each call: nothing here skips one, and
+// beside its own bounds this layer adds one, D-SDK-29's, before the drop calls reach the core.
 //
 // Every call answers once, on a Go thread, through its callback: Ok when it did what it asked, else a refusal with
 // §18.5's code where one exists and a message for a person, whether the core refused, the Sidecar closed under it,
@@ -148,6 +148,8 @@ type sidecarEvsBackend interface {
 	Write(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsWriteArgs) (*sidecar.EvsWriteResult, error)
 	// sidecar.EvsRepo.Erasures of repoId.
 	Erasures(ctx context.Context, repoId sidecar.Id) ([]*sidecar.SidecarErasure, error)
+	// sidecar.EvsRepo.VerifiedSince of repoId's ref.
+	VerifiedSince(repoId sidecar.Id, refId sidecar.Id) time.Time
 	// Leases every ref of repoId whole (sidecar.EvsRepo.Subscribe), answering what ends the lease.
 	Subscribe(ctx context.Context, repoId sidecar.Id) (func(), error)
 	// sidecar.EvsClient.AddRepoChangeListener for repoId.
@@ -219,6 +221,11 @@ func (self *sidecarEvsClientBackend) Write(ctx context.Context, repoId sidecar.I
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) Erasures(ctx context.Context, repoId sidecar.Id) ([]*sidecar.SidecarErasure, error) {
 	return self.evs().Repo(repoId).Erasures(ctx)
+}
+
+// See sidecarEvsBackend.
+func (self *sidecarEvsClientBackend) VerifiedSince(repoId sidecar.Id, refId sidecar.Id) time.Time {
+	return self.evs().Repo(repoId).VerifiedSince(refId)
 }
 
 // See sidecarEvsBackend.
@@ -933,6 +940,22 @@ func (self *SidecarEvs) AddRepoChangeListener(repoId *Id, listener SidecarRepoCh
 		return newSub(func() {})
 	}
 	return sub
+}
+
+// When this device last took repoId's ref at its newest version with the versions between unchecked, more than it reads
+// to catch up (§11.9), in unix milliseconds: evs_gap's time, read later. 0 when it checked every version, or never read
+// the ref.
+func (self *SidecarEvs) VerifiedSince(repoId *Id, refId *Id) int64 {
+	since, err := traceWithReturn(func() int64 {
+		if repoId == nil || refId == nil {
+			return 0
+		}
+		return sidecarMillisOf(self.backend.VerifiedSince(sidecar.Id(repoId.id), sidecar.Id(refId.id)))
+	})
+	if err != nil {
+		return 0
+	}
+	return since
 }
 
 // Hears repoId's changes from the client that runs now for dispatch, in place of the one it heard before.

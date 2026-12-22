@@ -29,6 +29,8 @@ type testMailReadBackend struct {
 	flagRefs   [][]sidecar.MailMessageRef
 	flagged    []*sidecar.MailInboxFlags
 	unreadRead int
+	found      *sidecar.MailSearchPage
+	searches   []*sidecarMailSearchRequest
 	hint       *testMailHint
 }
 
@@ -104,6 +106,13 @@ func (self *testMailReadBackend) unread(ctx context.Context) (*sidecar.MailInbox
 	}
 	copied := *self.counts
 	return &copied, nil
+}
+
+func (self *testMailReadBackend) searchMessages(ctx context.Context, request *sidecarMailSearchRequest) (*sidecar.MailSearchPage, error) {
+	self.readLock.Lock()
+	defer self.readLock.Unlock()
+	self.searches = append(self.searches, request)
+	return self.found, self.readErr
 }
 
 func (self *testMailReadBackend) setFlags(ctx context.Context, refs []sidecar.MailMessageRef, flags *sidecar.MailInboxFlags) (*sidecar.MailInboxFlagsResult, error) {
