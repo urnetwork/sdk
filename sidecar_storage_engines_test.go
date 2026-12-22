@@ -140,6 +140,19 @@ func TestSdkPhoneHoldsItsOwnIsland(t *testing.T) {
 	requireTestIslandResult(t, ctx, "write a note", func(callback SidecarResultCallback) {
 		phone.GetEvs().Write(repoId, "note.txt", contents, "", callback)
 	})
+	// the phone is its network's only device, so its person's policy is saved on it or nowhere
+	policy := []byte(`{"grants": [{"src": ["autogroup:member"], "dst": ["mail:*"], "allow": ["listen", "send"]}]}`)
+	plan, err := core.PlanAclPolicy(ctx, policy)
+	if err != nil {
+		t.Fatalf("preview a policy on the island: %v", err)
+	}
+	saved, err := core.SaveAclPolicy(ctx, policy, plan.Digest, sidecar.SidecarActConfirmed)
+	if err != nil {
+		t.Fatalf("save a policy on the island: %v", err)
+	}
+	if _, err := core.ConfigFollower().Client().WaitFor(ctx, saved.GetVersion()); err != nil {
+		t.Fatalf("follow the island's policy: %v", err)
+	}
 	world.close(t, phone)
 
 	// the app reopens with no api answering: the island needs none
