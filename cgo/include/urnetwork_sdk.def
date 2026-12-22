@@ -2474,12 +2474,14 @@ EXPORTS
 	urnet_sidecar_storage_export
 	urnet_sidecar_storage_get_mail_store_receiver
 	urnet_sidecar_storage_import
+	urnet_sidecar_storage_keeps_offline
 	urnet_sidecar_storage_migrations
 	urnet_sidecar_storage_pairings
 	urnet_sidecar_storage_refresh
 	urnet_sidecar_storage_set_backup
 	urnet_sidecar_storage_set_cache_cap
 	urnet_sidecar_storage_set_cap
+	urnet_sidecar_storage_set_keep_offline
 	urnet_sidecar_storage_set_mail_store_receiver
 	urnet_sidecar_storage_set_store_indexer
 	urnet_sidecar_storage_state
