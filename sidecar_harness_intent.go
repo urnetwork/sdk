@@ -85,10 +85,11 @@ func (self *SidecarHarness) PendingQuestions(agent string, run string) (string, 
 			return "", errSidecarHarnessRequest
 		}
 		var pending []*sidecar.HarnessQuestionRequest
-		if known, err := self.managedAct(agentId.String(), "ur_questions", &sidecar.HarnessRunQuestions{Run: runId}, &pending); known {
+		if asked, managed, err := self.managedQuestions(agentId, runId, nil); managed {
 			if err != nil {
 				return "", err
 			}
+			pending = asked
 		} else if self.harness != nil {
 			pending = self.harness.PendingQuestions(agentId, runId)
 		} else {
@@ -132,7 +133,7 @@ func (self *SidecarHarness) RespondQuestion(agent string, run string, responseJs
 		if err := sidecarComputeDecode(responseJson, response); err != nil || response.Id == (sidecar.Id{}) || len(response.Answers) == 0 {
 			return errSidecarHarnessRequest
 		}
-		if known, err := self.managedAct(agentId.String(), "ur_questions", &sidecar.HarnessRunQuestions{Run: runId, Response: response}, nil); known {
+		if _, managed, err := self.managedQuestions(agentId, runId, response); managed {
 			return err
 		}
 		if self.harness != nil {
