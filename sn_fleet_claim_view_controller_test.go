@@ -7,6 +7,7 @@ package sdk
 
 import (
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -389,7 +390,11 @@ func TestSnFleetClaimViewOnlyAuthorizesBeforeTheWindow(t *testing.T) {
 func TestSnFleetClaimViewPaysNothingWithoutADevice(t *testing.T) {
 	for name, payment := range testingFleetViewPayments() {
 		view := newTestingFleetView(t, payment.fixture(t))
-		view.server.status.Counts = snFleetDeviceCounts{}
+		counts := snFleetDeviceCounts{}
+		if err := json.Unmarshal([]byte(`{"chosen":0,"ready":0,"bound":0,"refused":0,"still_to_update":0}`), &counts); err != nil {
+			t.Fatal(err)
+		}
+		view.server.status.Counts = counts
 		view.claimTapped(name, payment.screen)
 		free := func(when string, bodyId string) {
 			t.Helper()
