@@ -150,6 +150,11 @@ type dnsResolverStatusTracker struct {
 	verifyMux  *connect.UpgradeMux
 	verifyKey  string
 	verifyTime time.Time
+
+	// whether a goroutine is publishing the status, and whether it changed
+	// since that one read it (dnsResolverStatusChanged)
+	publishing     bool
+	publishPending bool
 }
 
 // A device starts on URnetwork's default dns, with no resolver.
@@ -443,12 +448,47 @@ func (self *DeviceLocal) GetDnsBlockedCount() int64 {
 	return int64(count)
 }
 
-// Logs the status and hands it to the listeners, each its own copy. Called
-// with no lock held.
-func (self *DeviceLocal) dnsResolverStatusChanged(status *DnsResolverStatus) {
-	if status == nil {
+// Publishes the status as it stands. One goroutine publishes at a time, and a
+// change made meanwhile is published by that one next, so listeners never get
+// an older status after a newer one and the last they get is the current one:
+// a health change and the verification it starts publish from two goroutines.
+// Called with no lock held, and none is held while a listener runs, so a
+// listener may change the status.
+func (self *DeviceLocal) dnsResolverStatusChanged() {
+	begin := func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.dnsResolver.publishPending = true
+		if self.dnsResolver.publishing {
+			return false
+		}
+		self.dnsResolver.publishing = true
+		return true
+	}()
+	if !begin {
 		return
 	}
+	for {
+		status := func() *DnsResolverStatus {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			if !self.dnsResolver.publishPending {
+				self.dnsResolver.publishing = false
+				return nil
+			}
+			self.dnsResolver.publishPending = false
+			return self.dnsResolver.status()
+		}()
+		if status == nil {
+			return
+		}
+		status.BlockedCount = self.GetDnsBlockedCount()
+		self.publishDnsResolverStatus(status)
+	}
+}
+
+// Logs the status and hands it to the listeners, each its own copy.
+func (self *DeviceLocal) publishDnsResolverStatus(status *DnsResolverStatus) {
 	if self.log != nil {
 		personal := "no"
 		if preset := currentDnsPresetCatalog().preset(status.PresetId); preset != nil && preset.personalId != nil {
@@ -496,20 +536,13 @@ func (self *DeviceLocal) dnsResolverMuxChangedWithLock(upgradeMux *connect.Upgra
 // The mux's health callback, which connect calls outside its locks on every
 // state change.
 func (self *DeviceLocal) dnsResolverHealthChanged(upgradeMux *connect.UpgradeMux, health connect.DnsResolverHealth) {
-	status := func() *DnsResolverStatus {
+	changed := func() bool {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		if self.closed {
-			return nil
-		}
-		if !self.dnsResolverHealthChangedWithLock(upgradeMux, health) {
-			return nil
-		}
-		return self.dnsResolver.status()
+		return !self.closed && self.dnsResolverHealthChangedWithLock(upgradeMux, health)
 	}()
-	if status != nil {
-		status.BlockedCount = self.GetDnsBlockedCount()
-		self.dnsResolverStatusChanged(status)
+	if changed {
+		self.dnsResolverStatusChanged()
 	}
 }
 
@@ -547,17 +580,13 @@ func (self *DeviceLocal) startDnsResolverVerifyWithLock(upgradeMux *connect.Upgr
 	ctx := self.ctx
 	self.startLifecycleWorkerWithLock(func() {
 		verification := dnsResolverVerificationOf(selection.preset, probe(ctx, upgradeMux, name))
-		status := func() *DnsResolverStatus {
+		changed := func() bool {
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()
-			if self.closed || !self.dnsResolver.verified(upgradeMux, key, verification) {
-				return nil
-			}
-			return self.dnsResolver.status()
+			return !self.closed && self.dnsResolver.verified(upgradeMux, key, verification)
 		}()
-		if status != nil {
-			status.BlockedCount = self.GetDnsBlockedCount()
-			self.dnsResolverStatusChanged(status)
+		if changed {
+			self.dnsResolverStatusChanged()
 		}
 	})
 }
