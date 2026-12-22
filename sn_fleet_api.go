@@ -162,8 +162,9 @@ type snFleetClaimStatus struct {
 	RegisterAfterBlock  int64 `json:"register_after_block"`
 	RegisterBeforeBlock int64 `json:"register_before_block"`
 	// nobody could fill a spot: no device can be chosen, and each has had its turn to ask
-	// since the authorization. Counts.Checked says it for the moment of registering
-	NoDevice bool `json:"no_device"`
+	// since the authorization. Counts.Checked says it for the moment of registering. nil
+	// from a server of the release before, which doesn't say
+	NoDevice *bool `json:"no_device"`
 	// the newest generation, nil before the first
 	Manifest *snFleetManifestState `json:"manifest,omitempty"`
 	// the bindings waiting for the hotkey's signature

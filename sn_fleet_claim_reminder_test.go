@@ -68,12 +68,12 @@ func TestSnFleetClaimRemindsWhenTheRegisterWindowOpens(t *testing.T) {
 	tapped.chain.block += 300
 	testingFleetExpectRemindAt(t, "an hour later", tapped.claim.AdvanceSync(ctx), nowMillis+testingFleetBlocksMillis(7200))
 
-	// past the window's end, until the server names the next one: an hour on
+	// past the window's end, until the server names the next one, there's no moment to name
 	late := newTestingFleetRemindClaim(t)
 	late.chain.block = 2001
 	state = late.claim.TapSync(ctx)
-	testingFleetExpectStage(t, state, SnFleetClaimStageWaitingRegisterWindow)
-	testingFleetExpectRemindAt(t, "past the window", state, nowMillis+time.Hour.Milliseconds())
+	testingFleetExpectStage(t, state, SnFleetClaimStageFailed)
+	testingFleetExpectRemindAt(t, "past the window", state, 0)
 }
 
 // A top-up or a conversion landing, a burn spike passing and a wallet's registration
