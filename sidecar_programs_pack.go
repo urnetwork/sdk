@@ -183,25 +183,31 @@ func (self *SidecarPrograms) remotePack(method string, request any, confirmed bo
 	call := remote.call
 	switch method {
 	case sidecar.DaemonMethodPackGet, sidecar.DaemonMethodPackUpdate, sidecar.DaemonMethodPackRemove:
-		// each waits for the person's decision, which may be on another device, and then for the enclave: it has a
-		// session of its own with no bound, since the shared one answers nothing else meanwhile and ends at its bound
-		dialer, ok := remote.(interface {
-			dialOwn(ctx context.Context) (sidecarControlChannel, error)
-		})
-		if ok {
-			channel, err := dialer.dialOwn(self.ctx())
-			if err != nil {
-				return "", errors.Join(errSidecarRemoteOffline, err)
-			}
-			defer channel.close()
-			call = channel.call
-		}
+		// each waits for the person's decision, which may be on another device, and then for the enclave
+		call = self.callApart
 	}
 	var result json.RawMessage
 	if err := call(self.ctx(), method, request, confirmed, &result); err != nil {
 		return "", err
 	}
 	return string(result), nil
+}
+
+// One call to the daemon with a session of its own and no bound, for an act that waits for a person or for work with
+// times of its own: the shared session answers nothing else meanwhile, and ends at its bound.
+func (self *SidecarPrograms) callApart(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	dialer, ok := self.args.remote.(interface {
+		dialOwn(ctx context.Context) (sidecarControlChannel, error)
+	})
+	if !ok {
+		return self.args.remote.call(ctx, method, params, confirmed, result)
+	}
+	channel, err := dialer.dialOwn(ctx)
+	if err != nil {
+		return errors.Join(errSidecarRemoteOffline, err)
+	}
+	defer channel.close()
+	return channel.call(ctx, method, params, confirmed, result)
 }
 
 // Confirm one action from the current private installation. Approval to
