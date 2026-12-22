@@ -34831,6 +34831,21 @@ func urnet_sidecar_files_leave(self C.uint64_t, sessionId *C.char, outError **C.
 	return C.bool(true)
 }
 
+//export urnet_sidecar_files_mentions
+func urnet_sidecar_files_mentions(self C.uint64_t, runId *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_files_mentions")
+	self_, ok := resolveHandle[*sdk.SidecarFiles](uint64(self), "urnet_sidecar_files_mentions")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Mentions(goString(runId))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_files_open
 func urnet_sidecar_files_open(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_files_open")
@@ -36315,6 +36330,20 @@ func urnet_sidecar_mail_decide_block(self C.uint64_t, key *C.char, decision *C.c
 	self_.DecideBlock(goString(key), goString(decision), callback_)
 }
 
+//export urnet_sidecar_mail_disable_network_mail
+func urnet_sidecar_mail_disable_network_mail(self C.uint64_t, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_mail_disable_network_mail")
+	self_, ok := resolveHandle[*sdk.SidecarMail](uint64(self), "urnet_sidecar_mail_disable_network_mail")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.DisableNetworkMail(callback_)
+}
+
 //export urnet_sidecar_mail_enable_network_mail
 func urnet_sidecar_mail_enable_network_mail(self C.uint64_t, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_sidecar_mail_enable_network_mail")
@@ -37111,6 +37140,21 @@ func urnet_sidecar_mail_inbox_read(self C.uint64_t, messageId *C.char, outError 
 		return nil
 	}
 	r0, err := self_.Read(goString(messageId))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_mail_inbox_search
+func urnet_sidecar_mail_inbox_search(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_inbox_search")
+	self_, ok := resolveHandle[*sdk.SidecarMailInbox](uint64(self), "urnet_sidecar_mail_inbox_search")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Search(goString(requestJson))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil
