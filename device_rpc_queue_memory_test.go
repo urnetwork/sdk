@@ -563,7 +563,7 @@ func TestDeviceLocalMemoryUsedCountsTheRpcQueues(t *testing.T) {
 		}
 		// the root, dial and flow ledgers each hold what they admit and what
 		// small work counts in them, as MemoryUsed sums them
-		if others := usage.DnsByteCount + usage.BlockerByteCount + usage.TrafficWindowByteCount + usage.MemorySamplerByteCount + usage.poolRetainedByteCount() +
+		if others := usage.DnsByteCount + usage.BlockerByteCount + usage.TrafficWindowByteCount + usage.MemorySamplerByteCount + usage.poolRetainedByteCount() + usage.ExtenderDirectoryByteCount +
 			usage.TransferRootUsedByteCount + usage.TransferRootCountedByteCount +
 			usage.DialLedgerUsedByteCount + usage.DialLedgerCountedByteCount +
 			int64(device.transferMemory.flowBudget().UsedByteCount()) + usage.FlowLedgerCountedByteCount +

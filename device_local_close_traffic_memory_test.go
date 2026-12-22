@@ -20,10 +20,11 @@ import (
 // its traffic windows, and closes. Once it has joined it counts nothing but
 // the process's pools and the API requests no device's ledger has, which every
 // device of the process counts, and the memory sampler's samples, which it
-// keeps for the drain its owner makes after the join: the tunnel nat gives back the flows of the tun that never unmaps
-// and the tables of both, and the traffic windows go. Work that arrives after
-// the join, an epoch the multi client was handing over and a packet already
-// past the route, counts nothing either.
+// keeps for the drain its owner makes after the join: the tunnel nat gives back
+// the flows of the tun that never unmaps and the tables of both, and the
+// traffic windows go. Work that arrives after the join, an epoch the multi
+// client was handing over and a packet already past the route, counts nothing
+// either.
 //
 // Root cause: the tunnel nat and the windows had no end. A nat's tables keep
 // their size and their count, 352 bytes for each flow they have held, until a
@@ -106,6 +107,7 @@ func TestDeviceLocalCloseGivesBackWhatItsTrafficHeld(t *testing.T) {
 				"connect ledger":         usage.DialLedgerUsedByteCount + usage.DialLedgerCountedByteCount,
 				"flows' ledger":          usage.FlowLedgerCountedByteCount,
 				"carriers":               usage.PlatformTransportUsedByteCount,
+				"extender directory":     usage.ExtenderDirectoryByteCount,
 				"total less the process's and the sampler": usage.TotalByteCount -
 					usage.poolRetainedByteCount() - usage.UnownedApiByteCount - usage.MemorySamplerByteCount,
 			} {

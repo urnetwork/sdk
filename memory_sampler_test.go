@@ -441,7 +441,7 @@ func TestDeviceLocalMemoryUsedCountsTheMemorySampler(t *testing.T) {
 	}
 	// the root, dial and flow ledgers each hold what they admit and what small
 	// work counts in them, as MemoryUsed sums them
-	others := usage.DnsByteCount + usage.BlockerByteCount + usage.RpcQueueUsedByteCount + usage.TrafficWindowByteCount + usage.poolRetainedByteCount() +
+	others := usage.DnsByteCount + usage.BlockerByteCount + usage.RpcQueueUsedByteCount + usage.TrafficWindowByteCount + usage.poolRetainedByteCount() + usage.ExtenderDirectoryByteCount +
 		usage.TransferRootUsedByteCount + usage.TransferRootCountedByteCount +
 		usage.DialLedgerUsedByteCount + usage.DialLedgerCountedByteCount +
 		int64(device.transferMemory.flowBudget().UsedByteCount()) + usage.FlowLedgerCountedByteCount +
@@ -455,7 +455,7 @@ func TestDeviceLocalMemoryUsedCountsTheMemorySampler(t *testing.T) {
 	device.startupTraceDeviceSample(&sample)
 	rpcQueueByteCount, _, _ := device.rpcQueueMemory.stats()
 	rest := int64(device.blockerUpdater.HeldByteCount()) + rpcQueueByteCount + device.trafficWindowByteCount.Load() +
-		int64(connect.GetPoolRetainedStats().TotalByteCount())
+		int64(connect.GetPoolRetainedStats().TotalByteCount()) + device.extenderDirectoryByteCount()
 	named := sample.dnsByteCount + sample.rootByteCount + sample.dialByteCount + sample.flowsByteCount + sample.carrierByteCount
 	if other := sample.ledgerByteCount - named; other != rest+samplerByteCount+ringByteCount {
 		t.Errorf("the startup trace's total holds %d beside its named ledgers, want %d and the sampler's %d", other, rest, samplerByteCount+ringByteCount)

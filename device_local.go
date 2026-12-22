@@ -2546,9 +2546,11 @@ func newDeviceLocalWithOverridesForPlatform(
 			if flows != nil {
 				charged += flows.HeldByteCount()
 			}
-			// what the process's pools hold free, and the API requests no
-			// device's ledger has, as MemoryUsed counts them
-			return charged + connect.GetPoolRetainedStats().TotalByteCount() + connect.UnownedApiMemoryByteCount()
+			// what the process's pools hold free, the API requests no device's
+			// ledger has, and what the space's extender directory holds, as
+			// MemoryUsed counts them
+			return charged + connect.GetPoolRetainedStats().TotalByteCount() + connect.UnownedApiMemoryByteCount() +
+				networkSpace.extenderDirectoryByteCount()
 		}
 		// and its samples read the backstop too, so a crossing of its line
 		// empties the pools though no new work asks (memory_backstop.go)
@@ -3588,6 +3590,12 @@ type DeviceLocalMemoryUsage struct {
 	// UnownedApiMemoryByteCount). The process's, as the pools are. Part of
 	// TotalByteCount.
 	UnownedApiByteCount int64
+	// What the extender directory of the device's network space holds: its
+	// records, addresses and indexes (connect
+	// ExtenderDirectory.HeldByteCount). The directory is the space's, so every
+	// open device on one space counts the same bytes, and a closed device
+	// counts none of them. Part of TotalByteCount.
+	ExtenderDirectoryByteCount int64
 
 	ClientSendByteCount    int64
 	ClientReceiveByteCount int64
@@ -3688,6 +3696,16 @@ func (self *DeviceLocalMemoryUsage) poolRetainedByteCount() int64 {
 		self.DecodedPackPoolRetainedByteCount + self.QuicFreeListRetainedByteCount
 }
 
+// What the device reports of its space's extender directory: all it holds while
+// the device is open, and nothing from its close on, since the directory is the
+// space's and goes on without it.
+func (self *DeviceLocal) extenderDirectoryByteCount() int64 {
+	if self.networkSpace == nil || self.GetDone() {
+		return 0
+	}
+	return self.networkSpace.extenderDirectoryByteCount()
+}
+
 // MemoryUsed samples the tracked memory accounting of this device's areas
 func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 	self.stateLock.Lock()
@@ -3707,6 +3725,7 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 	usage.DecodedPackPoolRetainedByteCount = int64(pools.DecodedPackPoolByteCount)
 	usage.QuicFreeListRetainedByteCount = int64(pools.QuicFreeListByteCount)
 	usage.UnownedApiByteCount = int64(connect.UnownedApiMemoryByteCount())
+	usage.ExtenderDirectoryByteCount = self.extenderDirectoryByteCount()
 	if self.peerKeyPinStore != nil {
 		pins := self.peerKeyPinStore.Stats()
 		usage.PeerKeyPinCount = pins.PeerCount
@@ -3760,7 +3779,7 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 	}
 	usage.TotalByteCount = usage.DnsByteCount + usage.BlockerByteCount +
 		usage.RpcQueueUsedByteCount + usage.TrafficWindowByteCount + usage.MemorySamplerByteCount +
-		usage.poolRetainedByteCount() + usage.UnownedApiByteCount +
+		usage.poolRetainedByteCount() + usage.UnownedApiByteCount + usage.ExtenderDirectoryByteCount +
 		usage.ClientSendByteCount + usage.ClientReceiveByteCount +
 		usage.ProviderSendByteCount + usage.ProviderReceiveByteCount +
 		usage.PlatformTransportUsedByteCount
@@ -3775,7 +3794,7 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 		}
 		usage.TotalByteCount = usage.DnsByteCount + usage.BlockerByteCount +
 			usage.RpcQueueUsedByteCount + usage.TrafficWindowByteCount + usage.MemorySamplerByteCount +
-			usage.poolRetainedByteCount() + usage.UnownedApiByteCount +
+			usage.poolRetainedByteCount() + usage.UnownedApiByteCount + usage.ExtenderDirectoryByteCount +
 			usage.TransferRootUsedByteCount + usage.TransferRootCountedByteCount +
 			usage.DialLedgerUsedByteCount + usage.DialLedgerCountedByteCount +
 			flowLedgerUsedByteCount + usage.FlowLedgerCountedByteCount +
