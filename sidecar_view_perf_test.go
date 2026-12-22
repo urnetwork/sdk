@@ -27,11 +27,13 @@ func TestSidecarListChangeCost(t *testing.T) {
 			source := newSidecarCountingTestSource(rowCount)
 			view := newSidecarTestListView(t, ownerCtx, source, defaultSidecarListSettings(), false)
 			view.Start()
-			for range 5 {
-				sidecarViewSettle()
-				view.do(view.list.loadOlder)
+			sidecarViewSettle()
+			for range 3 {
+				view.act(view.list.loadOlder)
 			}
-			view.act(func() { view.list.setAtNewest(true) })
+			if count := len(view.current().window.rows); count != 200 {
+				t.Fatalf("the window has %d rows", count)
+			}
 			reads, _, _ := source.counts()
 			view.app.keepNone = true
 			change = sidecarBindingCost{}
