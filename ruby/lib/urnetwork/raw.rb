@@ -2215,6 +2215,7 @@ module URnetwork
       attach_function :urnet_sidecar_files_export, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_files_find, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_files_leave, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_files_mentions, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_files_open, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_files_save, [:uint64, :string, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_files_status, [:uint64, :string, :pointer], :pointer, blocking: true

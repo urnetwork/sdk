@@ -2216,6 +2216,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_files_export(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_files_find(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_files_leave(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_files_mentions(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_files_open(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_files_save(long a0, String a1, String a2, String a3, PointerByReference a4);
   Pointer urnet_sidecar_files_status(long a0, String a1, PointerByReference a2);

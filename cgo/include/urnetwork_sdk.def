@@ -2115,6 +2115,7 @@ EXPORTS
 	urnet_sidecar_files_export
 	urnet_sidecar_files_find
 	urnet_sidecar_files_leave
+	urnet_sidecar_files_mentions
 	urnet_sidecar_files_open
 	urnet_sidecar_files_save
 	urnet_sidecar_files_status

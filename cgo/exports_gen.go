@@ -34820,6 +34820,21 @@ func urnet_sidecar_files_leave(self C.uint64_t, sessionId *C.char, outError **C.
 	return C.bool(true)
 }
 
+//export urnet_sidecar_files_mentions
+func urnet_sidecar_files_mentions(self C.uint64_t, runId *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_files_mentions")
+	self_, ok := resolveHandle[*sdk.SidecarFiles](uint64(self), "urnet_sidecar_files_mentions")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Mentions(goString(runId))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_files_open
 func urnet_sidecar_files_open(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_files_open")

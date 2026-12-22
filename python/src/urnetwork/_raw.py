@@ -4035,6 +4035,8 @@ def bind(lib):
     lib.urnet_sidecar_files_find.restype = c_void_p
     lib.urnet_sidecar_files_leave.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_files_leave.restype = c_bool
+    lib.urnet_sidecar_files_mentions.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_files_mentions.restype = c_void_p
     lib.urnet_sidecar_files_open.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_files_open.restype = c_void_p
     lib.urnet_sidecar_files_save.argtypes = [c_uint64, c_char_p, c_char_p, c_char_p, POINTER(c_void_p)]

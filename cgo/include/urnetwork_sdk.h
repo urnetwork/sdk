@@ -4315,6 +4315,7 @@ bool urnet_sidecar_files_draft(uint64_t self, const char* session_id, const char
 char* urnet_sidecar_files_export(uint64_t self, const char* session_id, const char* action, char** out_error);
 char* urnet_sidecar_files_find(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_files_leave(uint64_t self, const char* session_id, char** out_error);
+char* urnet_sidecar_files_mentions(uint64_t self, const char* run_id, char** out_error);
 char* urnet_sidecar_files_open(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_files_save(uint64_t self, const char* session_id, const char* text, const char* choice, char** out_error);
 char* urnet_sidecar_files_status(uint64_t self, const char* session_id, char** out_error);
@@ -9735,6 +9736,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   account?: string
  *   machine_type: string
  *   confidential?: string
+ *   label?: string
+ *   holder?: string
+ *   disclosure?: string
  *   image?: string
  *   egress_path?: string
  *   monthly_micros: number
@@ -9759,6 +9763,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   reason?: string
  *   sidecar_id?: string (uuid) | null
  *   enclave_id?: string (uuid) | null
+ *   label?: string
+ *   holder?: string
  *   holds_store?: boolean
  *   monthly_micros?: number
  *   code?: string
