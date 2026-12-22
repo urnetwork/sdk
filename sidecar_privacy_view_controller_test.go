@@ -198,6 +198,100 @@ func TestSidecarPrivacySelection(t *testing.T) {
 	}
 }
 
+// "Redact there too" is offered beside each file a redaction's answer names, sends the ids of the files the person chose
+// alone, and a stale view sends nothing (DESIGN-COMPUTE §37.13; D-SCRUB-8).
+func TestSidecarPrivacyStores(t *testing.T) {
+	view, daemon := newTestPrivacyView(t)
+	store := func(id string, name string, state string) *sidecar.RedactionStore {
+		return &sidecar.RedactionStore{Id: id, Harness: strings.ToLower(name), Name: name, Kind: sidecar.RedactionStoreTranscript, Path: "/h/" + id,
+			Count: 2, State: state, EntryIds: []string{"first"}}
+	}
+	found := []*sidecar.RedactionStore{store("one", "Claude Code", sidecar.RedactionStoreOffered), store("two", "Claude Code", sidecar.RedactionStoreOffered),
+		store("three", "Codex", sidecar.RedactionStoreOffered), store("four", "Codex", sidecar.RedactionStoreRefused)}
+	reply := func(method string, value any) {
+		daemon.stateLock.Lock()
+		defer daemon.stateLock.Unlock()
+		daemon.replies[method] = value
+	}
+	reply(sidecar.RedactionsDaemonMethodDecide, &sidecar.RedactionDecided{EntryIds: []string{"first"}, Stores: &sidecar.RedactionStoresView{Stores: found[:1], Remaining: 3}})
+	reply(sidecar.RedactionsDaemonMethodStores, &sidecar.RedactionStoresView{Stores: found, Checked: true, Unsearched: []string{"Gemini CLI"}})
+	if view.GetSnapshot().Stores.Len() != 0 || view.RedactStore(view.GetSnapshot().Version, 0, false) == nil {
+		t.Fatal("a store was offered before any redaction")
+	}
+	if err := view.Decide(view.GetSnapshot().Version, 0, false, false); err != nil {
+		t.Fatal(err)
+	}
+	decided := view.GetSnapshot()
+	if decided.Stores.Len() != 1 || !decided.StoresRemaining || !decided.StoresIncomplete {
+		t.Fatal("the redaction's own answer named no store, or reads as whole")
+	}
+	if err := view.SearchStores(decided.Version, -1); err != nil {
+		t.Fatal(err)
+	}
+	searched := view.GetSnapshot()
+	if searched.Stores.Len() != 4 || searched.StoresRemaining || searched.StoresIncomplete || !searched.StoresUnsearched.Contains("Gemini CLI") ||
+		!searched.Stores.Get(0).CanRedact || searched.Stores.Get(3).CanRedact || searched.Stores.Get(0).Path != "/h/one" {
+		t.Fatal("the search is not what the screen lists")
+	}
+	count := len(daemon.taken())
+	if view.RedactStore(decided.Version, 0, false) == nil || view.RedactStore(searched.Version, 3, false) == nil || view.RedactStore(searched.Version, 4, false) == nil ||
+		len(daemon.taken()) != count {
+		t.Fatal("a stale view, a refused store or none was answered for")
+	}
+	for _, all := range []bool{false, true} {
+		version := view.GetSnapshot().Version
+		reply(sidecar.RedactionsDaemonMethodStoresRedact, &sidecar.RedactionStoresView{Stores: found})
+		count = len(daemon.taken())
+		if err := view.RedactStore(version, 0, all); err != nil {
+			t.Fatal(err)
+		}
+		calls := daemon.taken()
+		var params sidecar.RedactionsStoresRedactParams
+		want := "one"
+		if all {
+			want = "one two"
+		}
+		if !calls[count].confirmed || json.Unmarshal(calls[count].params, &params) != nil || strings.Join(params.StoreIds, " ") != want || strings.Join(params.EntryIds, " ") != "first" {
+			t.Fatalf("the answer sent %s", calls[count].params)
+		}
+	}
+	if after := view.GetSnapshot(); after.StoresIncomplete || !after.StoresUnsearched.Contains("Gemini CLI") {
+		t.Fatal("an answer forgot what the search had said")
+	}
+	// a value redacted earlier is looked for by its row, and one still asked about is not
+	reply(sidecar.RedactionsDaemonMethodList, &sidecar.RedactionListView{Entries: []*sidecar.RedactionEntry{
+		{Id: "first", Rule: "vendor", State: sidecar.RedactionStateAsked, AskId: "same"}, {Id: "earlier", Rule: "vendor", State: sidecar.RedactionStateRedact}}})
+	if err := view.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	count = len(daemon.taken())
+	if err := view.SearchStores(view.GetSnapshot().Version, 1); err != nil {
+		t.Fatal(err)
+	}
+	var searchedFor sidecar.RedactionsStoresParams
+	if calls := daemon.taken(); calls[count].confirmed || json.Unmarshal(calls[count].params, &searchedFor) != nil || strings.Join(searchedFor.EntryIds, " ") != "earlier" {
+		t.Fatalf("the row's search sent %s", calls[count].params)
+	}
+	// one accepted before reads as the list has it
+	waiting := store("one", "Claude Code", sidecar.RedactionStoreWaiting)
+	reply(sidecar.RedactionsDaemonMethodStoresRedact, &sidecar.RedactionStoresView{Stores: append([]*sidecar.RedactionStore{waiting}, found[1:]...)})
+	done := store("one", "Claude Code", sidecar.RedactionStoreRedacted)
+	reply(sidecar.RedactionsDaemonMethodList, &sidecar.RedactionListView{Stores: []*sidecar.RedactionStore{done}})
+	if err := view.RedactStore(view.GetSnapshot().Version, 0, false); err != nil {
+		t.Fatal(err)
+	}
+	if row := view.GetSnapshot().Stores.Get(0); row.State != sidecar.RedactionStoreRedacted || row.CanRedact || view.GetSnapshot().Stores.Len() != 4 {
+		t.Fatalf("a rewritten store reads %+v", row)
+	}
+	reply(sidecar.RedactionsDaemonMethodList, &sidecar.RedactionListView{Entries: []*sidecar.RedactionEntry{{Id: "first", State: sidecar.RedactionStateAsked, AskId: "same"}}})
+	if err := view.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	if view.SearchStores(view.GetSnapshot().Version, 0) == nil {
+		t.Fatal("a value still asked about was looked for")
+	}
+}
+
 // The owner can change synchronously in a callback. Also check that an
 // unavailable vault does not disable the independent decision list.
 func TestSidecarPrivacySwitchDuringAction(t *testing.T) {
