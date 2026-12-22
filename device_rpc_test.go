@@ -336,14 +336,10 @@ func TestDeviceRemotePostQuantumIdentity(t *testing.T) {
 	}()
 	deviceLocal.RemoveDestination()
 
-	// wait for event callbacks on goroutines to run
-	select {
-	case <-time.After(500 * time.Millisecond):
+	// told on the remote's goroutines once the device's report lands
+	if !providerIdentityChangeListener.waitEvent(30 * time.Second) {
+		t.Fatal("the provider identity listener heard nothing")
 	}
-
-	providerIdentityChangeListener.with(func() {
-		connect.AssertEqual(t, providerIdentityChangeListener.event, true)
-	})
 }
 
 func TestDeviceRemoteFull(t *testing.T) {
