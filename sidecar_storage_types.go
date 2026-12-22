@@ -133,7 +133,7 @@ func NewSidecarMigrationRepoList() *SidecarMigrationRepoList {
 type SidecarMigrationClash struct {
 	// What Resolve names: a detected clash's id, else the repo id of the clash its run raised.
 	ClashId *Id `json:"clash_id"`
-	// Detection's clash (name, singleton, diverged), else one a repo's run raised (no_admin, mismatch, no_room).
+	// Detection's clash (name, singleton, diverged), else one a repo's run raised (no_admin, mismatch, no_room, refused).
 	Detected bool   `json:"detected,omitempty"`
 	Reason   string `json:"reason"`
 	// The source's repo, and the destination's it meets.

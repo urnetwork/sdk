@@ -209,20 +209,18 @@ func sidecarTeamMemberRouteRefusal(err error) *sidecarTeamRefusal {
 		refusal.Code, refusal.Message = sidecarTeamCodeRequest, "the team route refused the request"
 	case http.StatusPaymentRequired, http.StatusTooManyRequests:
 		refusal.Code, refusal.Message = sidecarTeamCodeRateLimited, "the team route asked to wait"
-		quota := struct {
-			LimitKey     string `json:"limit_key"`
-			RetryAfterMs int64  `json:"retry_after_ms"`
-			Upgrade      bool   `json:"upgrade"`
-		}{}
+		quota := sidecar.QuotaRefusal{}
 		validQuota := json.Unmarshal(status.Body, &quota) == nil
-		if validQuota {
-			if quota.LimitKey == "team" {
-				refusal.LimitKey = "team"
-			}
-			refusal.RetryAfterMs = max(quota.RetryAfterMs, 0)
-		}
 		if status.StatusCode == http.StatusPaymentRequired || validQuota && quota.Upgrade {
 			refusal.Code, refusal.Message = sidecarTeamCodeUpgrade, "the team route requires an upgrade"
+		}
+		if validQuota {
+			refusal.RetryAfterMs = int64(quota.RetryAfterMs)
+			if sidecar.LimitKeyKnown(quota.LimitKey) {
+				// a key of the table is no credential, and its sentence is this build's
+				refusal.LimitKey, refusal.Limit = quota.LimitKey, quota.Limit
+				refusal.Message = sidecar.LimitSentence(&quota)
+			}
 		}
 	}
 	return refusal
