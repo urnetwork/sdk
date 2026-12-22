@@ -208,6 +208,9 @@ type SidecarTeam struct {
 	session *sidecarTeamSession
 }
 
+// QD-1766's sentence for a personal network.
+const sidecarTeamInviteNotice = "Create a team to add people"
+
 // One AddListener's listener.
 type sidecarTeamListen struct {
 	listener SidecarTeamListener
@@ -238,6 +241,9 @@ type sidecarTeamState struct {
 	Sso bool `json:"sso,omitempty"`
 	// The network's plan: free (Community), pro or team; empty until read.
 	Tier string `json:"tier,omitempty"`
+	// What the people pickers of a new group (B15) and Add people (B17) say beside the owner alone in a personal
+	// network, where only a Team invites (QD-1766); empty in a team and until the plan is read.
+	InviteNotice string `json:"invite_notice,omitempty"`
 	// The person's role in the team (owner, admin, network_admin, it_admin, billing_admin, auditor or member); empty
 	// outside a team and until read.
 	Role string `json:"role,omitempty"`
@@ -907,6 +913,9 @@ func (self *SidecarTeam) read(ctx context.Context, api *Api) *sidecarTeamState {
 	// an API key names no membership: the tier says whether this network is a team
 	if state.Tier == "team" {
 		state.Team = true
+	}
+	if !state.Team && state.Tier != "" {
+		state.InviteNotice = sidecarTeamInviteNotice
 	}
 
 	var partsLock sync.Mutex

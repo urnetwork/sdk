@@ -469,6 +469,7 @@ func TestSidecarTeamStateOfAPersonalNetworkReadsNoTeamParts(t *testing.T) {
 	connect.AssertEqual(t, state.Team, false)
 	connect.AssertEqual(t, state.MemberId == nil, true)
 	connect.AssertEqual(t, state.Tier, "pro")
+	connect.AssertEqual(t, state.InviteNotice, "Create a team to add people")
 	connect.AssertEqual(t, state.Role, "")
 	connect.AssertEqual(t, len(state.Members), 0)
 	connect.AssertEqual(t, len(state.Devices), 1)
@@ -940,6 +941,7 @@ func TestSidecarTeamAuthKeyNameStaysInTheConfig(t *testing.T) {
 	state := teamTestRead(t, team)
 	connect.AssertEqual(t, len(state.AuthKeys), 1)
 	connect.AssertEqual(t, state.AuthKeys[0].Name, keyName)
+	connect.AssertEqual(t, state.InviteNotice, "")
 
 	connect.AssertEqual(t, teamTestAnswerOf(t)(team.RevokeAuthKey(`{"auth_key_id":"` + teamTestAuthKeyId + `"}`))["ok"], true)
 	connect.AssertEqual(t, len(core.authKeyNames()), 0)
