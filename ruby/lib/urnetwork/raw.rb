@@ -66,6 +66,7 @@ module URnetwork
       callback :urnet_connect_admission_cb, [:pointer, :string], :void
       callback :urnet_connect_change_cb, [:pointer, :bool], :void
       callback :urnet_connect_location_change_cb, [:pointer, :string], :void
+      callback :urnet_connect_pill_stack_cb, [:pointer, :string], :void
       callback :urnet_connect_snapshot_cb, [:pointer, :string], :void
       callback :urnet_connect_start_gate_cb, [:pointer], :void
       callback :urnet_connected_provider_location_change_cb, [:pointer], :void
@@ -756,6 +757,14 @@ module URnetwork
       attach_function :urnet_connect_grid_get_width, [:uint64], :int64, blocking: true
       attach_function :urnet_connect_grid_get_window_current_size, [:uint64], :int64, blocking: true
       attach_function :urnet_connect_grid_get_window_target_size, [:uint64], :int64, blocking: true
+      attach_function :urnet_connect_pill_stack_view_controller_add_listener, [:uint64, :urnet_connect_pill_stack_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_connect_pill_stack_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_connect_pill_stack_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
+      attach_function :urnet_connect_pill_stack_view_controller_set_account_pro, [:uint64, :bool], :void, blocking: true
+      attach_function :urnet_connect_pill_stack_view_controller_set_platform, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_connect_pill_stack_view_controller_start, [:uint64], :void, blocking: true
+      attach_function :urnet_connect_pill_stack_view_controller_stop, [:uint64], :void, blocking: true
+      attach_function :urnet_connect_pill_stack_view_controller_toggle_mode, [:uint64], :pointer, blocking: true
       attach_function :urnet_connect_start_gate_add_change_listener, [:uint64, :urnet_connect_start_gate_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_connect_start_gate_admit_connect, [:uint64, :string, :urnet_connect_admission_cb, :pointer], :pointer, blocking: true
       attach_function :urnet_connect_start_gate_cancel_start_wait, [:uint64], :void, blocking: true
@@ -1044,6 +1053,7 @@ module URnetwork
       attach_function :urnet_device_local_clear_sn_wallet_cache, [:uint64], :void, blocking: true
       attach_function :urnet_device_local_close_block_action_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_local_close_client_session_view_controller, [:uint64, :uint64], :void, blocking: true
+      attach_function :urnet_device_local_close_connect_pill_stack_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_local_close_connect_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_local_close_contract_details_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_local_close_contract_view_controller, [:uint64, :uint64], :void, blocking: true
@@ -1104,6 +1114,7 @@ module URnetwork
       attach_function :urnet_device_local_open_block_action_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_client_contract_details_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_client_session_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_device_local_open_connect_pill_stack_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_connect_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_contract_details_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_contract_view_controller, [:uint64], :uint64, blocking: true
@@ -1218,6 +1229,7 @@ module URnetwork
       attach_function :urnet_device_remote_clear_sn_wallet_cache, [:uint64], :void, blocking: true
       attach_function :urnet_device_remote_close_block_action_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_remote_close_client_session_view_controller, [:uint64, :uint64], :void, blocking: true
+      attach_function :urnet_device_remote_close_connect_pill_stack_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_remote_close_connect_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_remote_close_contract_details_view_controller, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_device_remote_close_contract_view_controller, [:uint64, :uint64], :void, blocking: true
@@ -1259,6 +1271,7 @@ module URnetwork
       attach_function :urnet_device_remote_open_block_action_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_client_contract_details_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_client_session_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_device_remote_open_connect_pill_stack_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_connect_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_contract_details_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_contract_view_controller, [:uint64], :uint64, blocking: true
@@ -2056,6 +2069,9 @@ module URnetwork
       attach_function :urnet_connect_dot_tone_for, [:string, :string], :pointer, blocking: true
       attach_function :urnet_connect_link_url, [:string, :string, :string], :pointer, blocking: true
       attach_function :urnet_connect_main_control_for, [:bool, :bool, :bool, :bool, :bool], :pointer, blocking: true
+      attach_function :urnet_connect_pill_next_window_type, [:string], :pointer, blocking: true
+      attach_function :urnet_connect_pill_stack_for, [:string], :pointer, blocking: true
+      attach_function :urnet_connect_pill_toast_key_for, [:string], :pointer, blocking: true
       attach_function :urnet_connect_status_notice_for, [:bool], :pointer, blocking: true
       attach_function :urnet_connection_region_order, [:string, :string, :string], :pointer, blocking: true
       attach_function :urnet_copy_dns_resolver_settings, [:string], :pointer, blocking: true
@@ -2218,6 +2234,7 @@ module URnetwork
       attach_function :urnet_new_client_info_with_distribution, [:string, :string, :string], :pointer, blocking: true
       attach_function :urnet_new_client_limit_notice_tracker, [], :uint64, blocking: true
       attach_function :urnet_new_connect_first_event, [], :pointer, blocking: true
+      attach_function :urnet_new_connect_pill_stack_state, [], :pointer, blocking: true
       attach_function :urnet_new_crash_report_store, [:string, :string], :uint64, blocking: true
       attach_function :urnet_new_crypto_invoice_view_controller, [:uint64, :string], :uint64, blocking: true
       attach_function :urnet_new_device_local, [:uint64, :string, :string, :string, :string, :string, :string, :pointer], :uint64, blocking: true

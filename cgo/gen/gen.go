@@ -140,6 +140,7 @@ var behavioralTypes = map[string]bool{
 	"BlockedLocationsViewController":      true,
 	"DnsLookupViewController":             true,
 	"ConnectViewController":               true,
+	"ConnectPillStackViewController":      true,
 	"ContractViewController":              true,
 	"CryptoInvoiceViewController":         true,
 	"SplitRulesViewController":            true,

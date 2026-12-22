@@ -28,6 +28,10 @@ type ViewControllerManager interface {
 
 	OpenConnectViewController() *ConnectViewController
 
+	// the connect screen's pill stack, top right, following the connect
+	// screen's controller (connect_pill_stack_view_controller.go)
+	OpenConnectPillStackViewController(connectViewController *ConnectViewController) *ConnectPillStackViewController
+
 	OpenWalletViewController() *WalletViewController
 
 	OpenProvideViewController() *ProvideViewController
@@ -161,6 +165,12 @@ func (self *viewControllerManager) OpenConnectViewController() *ConnectViewContr
 	vm := newConnectViewController(self.ctx, self.device)
 	self.openViewController(vm)
 	return vm
+}
+
+func (self *viewControllerManager) OpenConnectPillStackViewController(connectViewController *ConnectViewController) *ConnectPillStackViewController {
+	vc := newConnectPillStackViewController(self.ctx, self.device, connectViewController)
+	self.openViewController(vc)
+	return vc
 }
 
 func (self *viewControllerManager) OpenWalletViewController() *WalletViewController {

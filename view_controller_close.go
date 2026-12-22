@@ -15,6 +15,13 @@ func (self *viewControllerManager) CloseConnectViewController(vc *ConnectViewCon
 	}
 }
 
+// Closes a pill stack controller this manager opened; nil is a no-op.
+func (self *viewControllerManager) CloseConnectPillStackViewController(vc *ConnectPillStackViewController) {
+	if vc != nil {
+		self.CloseViewController(vc)
+	}
+}
+
 func (self *viewControllerManager) CloseContractViewController(vc *ContractViewController) {
 	if vc != nil {
 		self.CloseViewController(vc)
