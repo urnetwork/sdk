@@ -107,21 +107,21 @@ func TestSidecarSupportEraseRecordLocalReachesTheCore(t *testing.T) {
 	}
 }
 
-// The control methods and params the remote backend sends are cli's, read from its source since cli is package main, so
-// a renamed method or field fails here rather than at the daemon, which reads params strictly.
+// The control methods and params the remote backend sends are the daemon's, read from the core's source, so a renamed
+// method or field fails here rather than at the daemon, which reads params strictly.
 func TestSupportEraseWireMatchesUr(t *testing.T) {
-	cli := testSidecarDeclarations(t, filepath.Join("..", "sidecar", "cli", "cmd_support_erase.go"))
+	daemon := testSidecarDeclarations(t, filepath.Join("..", "sidecar", "support_daemon.go"))
 	for own, name := range map[string]string{
-		sidecarControlMethodSupportErase:         "urMethodSupportErase",
-		sidecarControlMethodSupportEraseProgress: "urMethodSupportEraseProgress",
+		sidecarControlMethodSupportErase:         "DaemonMethodSupportErase",
+		sidecarControlMethodSupportEraseProgress: "DaemonMethodSupportEraseProgress",
 	} {
-		if !strings.Contains(cli[name], strconv.Quote(own)) {
-			t.Errorf("%s is not %q: %s", name, own, cli[name])
+		if !strings.Contains(daemon[name], strconv.Quote(own)) {
+			t.Errorf("%s is not %q: %s", name, own, daemon[name])
 		}
 	}
 	for _, field := range []string{`json:"network,omitempty"`, `json:"entry,omitempty"`, `json:"erasure_id,omitempty"`} {
-		if !strings.Contains(cli["urSupportEraseParams"], field) {
-			t.Errorf("urSupportEraseParams lacks %s", field)
+		if !strings.Contains(daemon["DaemonSupportEraseParams"], field) {
+			t.Errorf("DaemonSupportEraseParams lacks %s", field)
 		}
 	}
 }
