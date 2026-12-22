@@ -39366,6 +39366,20 @@ func urnet_sidecar_storage_import(self C.uint64_t, dir *C.char, callback_result 
 	self_.Import(goString(dir), callback_)
 }
 
+//export urnet_sidecar_storage_keeps_offline
+func urnet_sidecar_storage_keeps_offline(self C.uint64_t, repoId *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_storage_keeps_offline")
+	self_, ok := resolveHandle[*sdk.SidecarStorage](uint64(self), "urnet_sidecar_storage_keeps_offline")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.KeepsOffline(goId(repoId, "urnet_sidecar_storage_keeps_offline"), callback_)
+}
+
 //export urnet_sidecar_storage_migrations
 func urnet_sidecar_storage_migrations(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_storage_migrations")
@@ -39444,6 +39458,20 @@ func urnet_sidecar_storage_set_cap(self C.uint64_t, byteCount C.int64_t, callbac
 		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.SetCap(int64(byteCount), callback_)
+}
+
+//export urnet_sidecar_storage_set_keep_offline
+func urnet_sidecar_storage_set_keep_offline(self C.uint64_t, repoId *C.char, keep C.bool, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_storage_set_keep_offline")
+	self_, ok := resolveHandle[*sdk.SidecarStorage](uint64(self), "urnet_sidecar_storage_set_keep_offline")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.SetKeepOffline(goId(repoId, "urnet_sidecar_storage_set_keep_offline"), bool(keep), callback_)
 }
 
 //export urnet_sidecar_storage_set_mail_store_receiver

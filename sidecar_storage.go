@@ -13,6 +13,8 @@
 //	Status             §5.4's SidecarStorageState as SidecarStorageStatus (storage.status)
 //	SetCap             this device's cap on the store it holds: 0 none (storage.cap, confirmed)
 //	SetCacheCap        the cache of a store another device holds: 0 none, -1 the host class's default (storage.cache)
+//	SetKeepOffline     whether that cache keeps a repo offline, evicting nothing of it, and KeepsOffline, whether it
+//	                   does (storage.keep)
 //	SetStoreIndexer    an Owner's designation of the network's store indexer (storage.designate, confirmed)
 //	Export             the held store, sealed, into a folder; resumable; Value the bytes written (storage.export)
 //	Import             checks an export's manifest (storage.import, confirmed)
@@ -195,6 +197,8 @@ type sidecarStorageBackend interface {
 	status(ctx context.Context) (*SidecarStorageStatus, error)
 	setCap(ctx context.Context, choice string, byteCount int64) (*SidecarStorageStatus, error)
 	setCache(ctx context.Context, choice string, byteCount int64) (*SidecarStorageStatus, error)
+	// Keeps repoId offline on this device or stops, where keep is set, and answers whether it is kept.
+	keepOffline(ctx context.Context, repoId *Id, keep *bool) (bool, error)
 	setBackup(ctx context.Context, enabled bool) (*SidecarStorageStatus, error)
 	setStoreIndexer(ctx context.Context, sidecarId *Id, enclaveId *Id, signer SidecarPresenceSigner) (*SidecarStorageStatus, error)
 	// Runs the export to its end, progress called as it moves; folders, where set, opens dir.
@@ -735,6 +739,30 @@ func (self *SidecarStorage) SetCacheCap(byteCount int64, callback SidecarResultC
 			self.applyStatus(status)
 		}
 		self.answer(callback, "", err)
+		return nil
+	})
+}
+
+// Keeps a repo offline on this device, or stops, at once: this device's cache of a store another device holds never
+// evicts it (storage.keep). STORAGE_REFUSED where this device caches no other device's store, or knows no such repo.
+func (self *SidecarStorage) SetKeepOffline(repoId *Id, keep bool, callback SidecarResultCallback) {
+	self.keepOffline(repoId, &keep, callback)
+}
+
+// Whether this device keeps a repo offline (SetKeepOffline): the result's Value is "true" or "false".
+func (self *SidecarStorage) KeepsOffline(repoId *Id, callback SidecarResultCallback) {
+	self.keepOffline(repoId, nil, callback)
+}
+
+// See SetKeepOffline and KeepsOffline, whose keep is nil.
+func (self *SidecarStorage) keepOffline(repoId *Id, keep *bool, callback SidecarResultCallback) {
+	if repoId == nil {
+		self.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "name a repo"})
+		return
+	}
+	self.run1(func(ctx context.Context) error {
+		kept, err := self.backend.keepOffline(ctx, repoId, keep)
+		self.answer(callback, strconv.FormatBool(kept), err)
 		return nil
 	})
 }
