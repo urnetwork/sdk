@@ -3846,6 +3846,12 @@ func applyDeviceLocalWindowClientSettings(settings *connect.MultiClientSettings,
 		settings.NeverRouteLocally = true
 		// the host learns of a refused port 25 packet, with nothing of it
 		settings.NeverLocalSmtpAttempt = deviceLocalSettings.HostedSmtpAttempt
+		// the host runs the exits of many devices, and pings on the shared
+		// wall-clock boundaries leave it as one burst. Each exit pings at its
+		// own offset in the rest interval instead (connect
+		// MultiClientSettings.CPingJitter), as its transports do
+		// (windowPlatformTransportSettings); apps keep the aligned pings
+		settings.CPingJitter = settings.CPingRestTimeout
 	}
 	// an app's windows leave a stalled exit in seconds while the device's
 	// link delivers (app_window_exit_timers.go)
