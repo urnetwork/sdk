@@ -92,3 +92,18 @@ func NewSidecarApprovalsForTest(t testing.TB, core *sidecar.Sidecar) *SidecarApp
 	t.Cleanup(approvals.close)
 	return approvals
 }
+
+// NewForwardingDeviceSettingsForTest gives a hosted test the settings of the VPN component a phone's app runs its private
+// network through, with the bridge the release gate still closes. stateDir and keyStore are the component's own, never
+// the app's.
+func NewForwardingDeviceSettingsForTest(t testing.TB, stateDir string, keyStore SidecarForwardKeyStore) *DeviceLocalSettings {
+	t.Helper()
+	if !testing.Testing() {
+		panic("NewForwardingDeviceSettingsForTest runs only in a test binary")
+	}
+	settings := DefaultDeviceLocalSettings()
+	settings.setBridgeReleaseGates(true, true, false)
+	settings.ForwardStateDir = stateDir
+	settings.SetForwardKeyStore(keyStore)
+	return settings
+}
