@@ -3837,6 +3837,16 @@ func (self *cAdapterSidecarConnectedAppsListener) OnConnectedAppsChanged() {
 	C.urnet_invoke_sidecar_connected_apps(self.cbOnConnectedAppsChanged, self.userData)
 }
 
+type cAdapterSidecarDaemonListener struct {
+	cbOnSidecarDaemonChanged C.urnet_sidecar_daemon_cb
+	userData                 unsafe.Pointer
+}
+
+func (self *cAdapterSidecarDaemonListener) OnSidecarDaemonChanged() {
+	defer cgoGuard("urnet_sidecar_daemon_cb")
+	C.urnet_invoke_sidecar_daemon(self.cbOnSidecarDaemonChanged, self.userData)
+}
+
 type cAdapterSidecarDeviceListCallback struct {
 	cbResult C.urnet_sidecar_device_list_cb
 	userData unsafe.Pointer
@@ -9192,6 +9202,36 @@ func urnet_api_open_referral_code_view_controller(self C.uint64_t) C.uint64_t {
 		return 0
 	}
 	r0 := self_.OpenReferralCodeViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_api_open_sidecar_daemon
+func urnet_api_open_sidecar_daemon(self C.uint64_t, localState C.uint64_t, presenceSigner_get_attestation C.urnet_sidecar_presence_signer_get_attestation_cb, presenceSigner_sign_with_presence C.urnet_sidecar_presence_signer_sign_with_presence_cb, presenceSigner_user_data unsafe.Pointer, settings *C.char) C.uint64_t {
+	defer cgoGuard("urnet_api_open_sidecar_daemon")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_open_sidecar_daemon")
+	if !ok {
+		return 0
+	}
+	var localState_ *sdk.LocalState
+	if localState != 0 {
+		var ok bool
+		localState_, ok = resolveHandle[*sdk.LocalState](uint64(localState), "urnet_api_open_sidecar_daemon")
+		if !ok {
+			return 0
+		}
+	}
+	var presenceSigner_ sdk.SidecarPresenceSigner
+	if presenceSigner_get_attestation != nil {
+		presenceSigner_ = &cAdapterSidecarPresenceSigner{cbGetAttestation: presenceSigner_get_attestation, cbSignWithPresence: presenceSigner_sign_with_presence, userData: presenceSigner_user_data}
+	}
+	settings_ := sdk.DefaultSidecarDaemonSettings()
+	if !goJson(settings, settings_, "urnet_api_open_sidecar_daemon") {
+		return 0
+	}
+	r0 := self_.OpenSidecarDaemon(localState_, presenceSigner_, settings_)
 	if r0 == nil {
 		return 0
 	}
@@ -14625,6 +14665,16 @@ func urnet_default_referral_snapshot() *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_default_referral_snapshot")
+}
+
+//export urnet_default_sidecar_daemon_settings
+func urnet_default_sidecar_daemon_settings() *C.char {
+	defer cgoGuard("urnet_default_sidecar_daemon_settings")
+	r0 := sdk.DefaultSidecarDaemonSettings()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_default_sidecar_daemon_settings")
 }
 
 //export urnet_default_sidecar_settings
@@ -33986,6 +34036,89 @@ func urnet_sidecar_connections_use_here(self C.uint64_t, label *C.char, listener
 		return C.bool(false)
 	}
 	return C.bool(true)
+}
+
+//export urnet_sidecar_daemon_add_listener
+func urnet_sidecar_daemon_add_listener(self C.uint64_t, listener_on_sidecar_daemon_changed C.urnet_sidecar_daemon_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_daemon_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarDaemon](uint64(self), "urnet_sidecar_daemon_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarDaemonListener
+	if listener_on_sidecar_daemon_changed != nil {
+		listener_ = &cAdapterSidecarDaemonListener{cbOnSidecarDaemonChanged: listener_on_sidecar_daemon_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_daemon_close
+func urnet_sidecar_daemon_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_daemon_close")
+	self_, ok := resolveHandle[*sdk.SidecarDaemon](uint64(self), "urnet_sidecar_daemon_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_daemon_get_sidecar
+func urnet_sidecar_daemon_get_sidecar(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_daemon_get_sidecar")
+	self_, ok := resolveHandle[*sdk.SidecarDaemon](uint64(self), "urnet_sidecar_daemon_get_sidecar")
+	if !ok {
+		return 0
+	}
+	r0 := self_.GetSidecar()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_daemon_get_snapshot
+func urnet_sidecar_daemon_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_daemon_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarDaemon](uint64(self), "urnet_sidecar_daemon_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_daemon_get_snapshot")
+}
+
+//export urnet_sidecar_daemon_pair
+func urnet_sidecar_daemon_pair(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_daemon_pair")
+	self_, ok := resolveHandle[*sdk.SidecarDaemon](uint64(self), "urnet_sidecar_daemon_pair")
+	if !ok {
+		return
+	}
+	self_.Pair()
+}
+
+//export urnet_sidecar_daemon_restart
+func urnet_sidecar_daemon_restart(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_daemon_restart")
+	self_, ok := resolveHandle[*sdk.SidecarDaemon](uint64(self), "urnet_sidecar_daemon_restart")
+	if !ok {
+		return
+	}
+	self_.Restart()
+}
+
+//export urnet_sidecar_daemon_retry
+func urnet_sidecar_daemon_retry(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_daemon_retry")
+	self_, ok := resolveHandle[*sdk.SidecarDaemon](uint64(self), "urnet_sidecar_daemon_retry")
+	if !ok {
+		return
+	}
+	self_.Retry()
 }
 
 //export urnet_sidecar_directory_announce_repo
