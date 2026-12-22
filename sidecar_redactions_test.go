@@ -39,6 +39,7 @@ func TestSidecarRedactionsRemote(t *testing.T) {
 		sidecar.RedactionsDaemonMethodRedact:  &sidecar.RedactionDecided{HistoryRewritePending: true},
 		sidecar.RedactionsDaemonMethodDecide:  &sidecar.RedactionDecided{},
 		sidecar.RedactionsDaemonMethodDrop:    &sidecar.RedactionDecided{},
+		sidecar.RedactionsDaemonMethodDisplay: &sidecar.RedactionDisplay{Text: "a [REDACTED:redact:0a1b2c3d] line"},
 	})
 	controller := (&Sidecar{remote: daemon}).Redactions()
 	if _, err := controller.Decide("[]"); !errors.Is(err, sidecar.ErrRedactionAnswer) {
@@ -63,16 +64,22 @@ func TestSidecarRedactionsRemote(t *testing.T) {
 	if _, err := controller.Drop("fixture"); err != nil {
 		t.Fatal(err)
 	}
+	if shown, err := controller.Display(""); err != nil || shown != "" {
+		t.Fatalf("no text is drawn as %q, %v", shown, err)
+	}
+	if shown, err := controller.Display("synthetic"); err != nil || shown != "a [REDACTED:redact:0a1b2c3d] line" {
+		t.Fatalf("the text is drawn as %q, %v", shown, err)
+	}
 	calls := daemon.taken()
-	if len(calls) != 5 || string(value) != "synthetic" {
+	if len(calls) != 6 || string(value) != "synthetic" {
 		t.Fatal("wrong call count or caller's value overwritten")
 	}
 	for i, call := range calls {
 		var params sidecar.RedactionsValueParams
-		if json.Unmarshal(call.params, &params) != nil || params.Network != "the paired network" || call.confirmed != (i >= 2) {
+		if json.Unmarshal(call.params, &params) != nil || params.Network != "the paired network" || call.confirmed != (i >= 2 && i != 5) {
 			t.Fatalf("incorrect pairing or confirmation for %s", call.method)
 		}
-		if bytes.Equal(params.Value, value) != (i == 1 || i == 2) {
+		if bytes.Equal(params.Value, value) != (i == 1 || i == 2 || i == 5) {
 			t.Fatalf("wrong value ownership for %s", call.method)
 		}
 	}

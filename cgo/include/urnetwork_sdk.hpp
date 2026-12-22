@@ -6488,6 +6488,9 @@ struct SidecarCloudPlan {
 	std::optional<std::string> account;
 	std::string machine_type{};
 	std::optional<std::string> confidential;
+	std::optional<std::string> label;
+	std::optional<std::string> holder;
+	std::optional<std::string> disclosure;
 	std::optional<std::string> image;
 	std::optional<std::string> egress_path;
 	int64_t monthly_micros{};
@@ -6512,6 +6515,8 @@ struct SidecarCloudResource {
 	std::optional<std::string> reason;
 	std::optional<std::string> sidecar_id;
 	std::optional<std::string> enclave_id;
+	std::optional<std::string> label;
+	std::optional<std::string> holder;
 	std::optional<bool> holds_store;
 	std::optional<int64_t> monthly_micros;
 	std::optional<std::string> code;
@@ -6953,6 +6958,7 @@ struct SidecarPrivacyPreview {
 	bool Sample{};
 	std::optional<SidecarPrivacyRowList> Places;
 	std::optional<SidecarPrivacyCaveatList> Caveats;
+	bool NeverLeft{};
 	int64_t Version{};
 };
 
@@ -28585,6 +28591,15 @@ inline void to_json(nlohmann::json& j, const SidecarCloudPlan& v) {
 	if (v.confidential) {
 		j["confidential"] = *v.confidential;
 	}
+	if (v.label) {
+		j["label"] = *v.label;
+	}
+	if (v.holder) {
+		j["holder"] = *v.holder;
+	}
+	if (v.disclosure) {
+		j["disclosure"] = *v.disclosure;
+	}
 	if (v.image) {
 		j["image"] = *v.image;
 	}
@@ -28627,6 +28642,21 @@ inline void from_json(const nlohmann::json& j, SidecarCloudPlan& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.confidential = std::move(tmp);
+	}
+	if (auto it = j.find("label"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.label = std::move(tmp);
+	}
+	if (auto it = j.find("holder"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.holder = std::move(tmp);
+	}
+	if (auto it = j.find("disclosure"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.disclosure = std::move(tmp);
 	}
 	if (auto it = j.find("image"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
@@ -28688,6 +28718,12 @@ inline void to_json(nlohmann::json& j, const SidecarCloudResource& v) {
 	}
 	if (v.enclave_id) {
 		j["enclave_id"] = *v.enclave_id;
+	}
+	if (v.label) {
+		j["label"] = *v.label;
+	}
+	if (v.holder) {
+		j["holder"] = *v.holder;
 	}
 	if (v.holds_store) {
 		j["holds_store"] = *v.holds_store;
@@ -28753,6 +28789,16 @@ inline void from_json(const nlohmann::json& j, SidecarCloudResource& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.enclave_id = std::move(tmp);
+	}
+	if (auto it = j.find("label"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.label = std::move(tmp);
+	}
+	if (auto it = j.find("holder"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.holder = std::move(tmp);
 	}
 	if (auto it = j.find("holds_store"); it != j.end() && !it->is_null()) {
 		bool tmp{};
@@ -31311,6 +31357,7 @@ inline void to_json(nlohmann::json& j, const SidecarPrivacyPreview& v) {
 	if (v.Caveats) {
 		j["Caveats"] = *v.Caveats;
 	}
+	j["NeverLeft"] = v.NeverLeft;
 	j["Version"] = v.Version;
 }
 inline void from_json(const nlohmann::json& j, SidecarPrivacyPreview& v) {
@@ -31349,6 +31396,9 @@ inline void from_json(const nlohmann::json& j, SidecarPrivacyPreview& v) {
 		SidecarPrivacyCaveatList tmp{};
 		it->get_to(tmp);
 		v.Caveats = std::move(tmp);
+	}
+	if (auto it = j.find("NeverLeft"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NeverLeft);
 	}
 	if (auto it = j.find("Version"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Version);
@@ -41071,6 +41121,7 @@ public:
 	std::string export_(const std::string& session_id, const std::string& action) const;
 	std::string find(const std::string& request_json) const;
 	void leave(const std::string& session_id) const;
+	std::string mentions(const std::string& run_id) const;
 	std::string open(const std::string& request_json) const;
 	std::string save(const std::string& session_id, const std::string& text, const std::string& choice) const;
 	std::string status(const std::string& session_id) const;
@@ -41213,6 +41264,7 @@ public:
 	void createAddressOnApproval(const std::string& local_part, SidecarMailApprovalListener listener, SidecarResultCallback callback) const;
 	void createBurner(const std::string& site, SidecarBurnerCallback callback) const;
 	void decideBlock(const std::string& key, const std::string& decision, SidecarResultCallback callback) const;
+	void disableNetworkMail(SidecarResultCallback callback) const;
 	void enableNetworkMail(SidecarResultCallback callback) const;
 	void finishBlockBatch(SidecarBlockBatchCallback callback) const;
 	void finishReviewedBlockBatch(const std::string& review, SidecarBlockBatchCallback callback) const;
@@ -41279,6 +41331,7 @@ public:
 	std::string flag(const std::string& request_json) const;
 	std::string list(const std::string& request_json) const;
 	std::string read(const std::string& message_id) const;
+	std::string search(const std::string& request_json) const;
 	std::string state() const;
 	std::string status() const;
 	std::string unsubscribe(const std::string& message_id) const;
@@ -41629,6 +41682,7 @@ public:
 	std::string scimChanges(const std::string& request_json) const;
 	void setApi(const Api& api) const;
 	std::string setScimToken(const std::string& request_json) const;
+	std::string setSsoRequired(const std::string& request_json) const;
 	std::string state() const;
 	std::string switchNetwork(const std::string& request_json) const;
 	std::string verifyDomain(const std::string& request_json) const;
@@ -63763,6 +63817,14 @@ inline void SidecarFiles::leave(const std::string& session_id) const {
 		throw Error("urnet: urnet_sidecar_files_leave failed");
 	}
 }
+inline std::string SidecarFiles::mentions(const std::string& run_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_files_mentions(handle(), run_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarFiles::open(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_files_open(handle(), request_json.c_str(), &err_c);
@@ -64603,6 +64665,10 @@ inline void SidecarMail::decideBlock(const std::string& key, const std::string& 
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_mail_decide_block(handle(), key.c_str(), decision.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
+inline void SidecarMail::disableNetworkMail(SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_mail_disable_network_mail(handle(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
 inline void SidecarMail::enableNetworkMail(SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_mail_enable_network_mail(handle(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
@@ -64965,6 +65031,14 @@ inline std::string SidecarMailInbox::list(const std::string& request_json) const
 inline std::string SidecarMailInbox::read(const std::string& message_id) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_mail_inbox_read(handle(), message_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarMailInbox::search(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_mail_inbox_search(handle(), request_json.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -66656,6 +66730,14 @@ inline void SidecarTeam::setApi(const Api& api) const {
 inline std::string SidecarTeam::setScimToken(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_team_set_scim_token(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarTeam::setSsoRequired(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_team_set_sso_required(handle(), request_json.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}

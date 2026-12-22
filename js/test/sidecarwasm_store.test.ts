@@ -16,6 +16,7 @@ const names = [
   "TestIndexedDbAppendSyncsWhole",
   "TestKeychainOpensAndReopens",
   "TestEvictedStoreStartsFresh",
+  "TestBlockedStorageDoesNotEndTheWorker",
   "TestNetworkDatabasesKeepTheirOwnInstances",
   "TestPageWorkerSettingsCarryTheWasmPassCost",
   "TestAwaitPromiseLeavesTheEventLoopRunning",

@@ -20,6 +20,8 @@ func TestSidecarTeamOwnerForMemberWithApi(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
 	defer cancel()
 	owner := newTestTeamEnrolledOwner(t, ctx, nil)
+	// the check answers false at a lock the replica's own start holds
+	awaitTestTeamInviteScope(t, ctx, owner)
 	api, jwt, gets := owner.api(t, ctx, nil)
 	team := owner.local.Team()
 	reader := any(team).(ownerReader)

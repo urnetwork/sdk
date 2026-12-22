@@ -68,7 +68,7 @@ func (self *SidecarPlans) googlePlan(method, host, code string, sandbox *bool) e
 		return errSidecarModelsNoCore
 	}
 	if err != nil {
-		return sidecar.PlanControlError(err)
+		return sidecarPlanRefusal(err)
 	}
 	if !answer.ValidFor(host) || answer.NeedsCode && (method == sidecar.DaemonMethodPlanDisconnect || method == sidecar.DaemonMethodPlanSandbox || code != "") {
 		return sidecar.ErrPlanSigninRefused
@@ -104,7 +104,7 @@ func (self *SidecarPlans) Machines() (string, error) {
 			return "", errSidecarModelsNoCore
 		}
 		if err != nil {
-			return "", sidecar.PlanControlError(err)
+			return "", sidecarPlanRefusal(err)
 		}
 		seen := map[string]bool{}
 		for _, row := range rows {

@@ -22,6 +22,7 @@ package sdk
 //	POST /network/oauth-client-revoke    teamOauthClientRevoke
 //	POST /network/idp                    teamIdpCreate
 //	POST /network/scim-token             teamScimToken
+//	POST /network/sso-required           teamSsoRequired
 //	GET  /network/scim-changes           teamScimChanges(after)
 //	POST /network/domain-add             teamDomainAdd
 //	POST /network/domain-verify          teamDomainVerify
@@ -246,6 +247,11 @@ func (self *Api) teamIdpCreate(ctx context.Context, requestBody []byte) ([]byte,
 // POST /network/scim-token {remove}: a new SCIM bearer, or SCIM turned off; the Owner's.
 func (self *Api) teamScimToken(ctx context.Context, requestBody []byte) ([]byte, error) {
 	return self.teamPost(ctx, fmt.Sprintf("%s/network/scim-token", self.apiUrl), requestBody)
+}
+
+// POST /network/sso-required {required}: whether the team refuses every sign-in but its IdP's; the Owner's.
+func (self *Api) teamSsoRequired(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/sso-required", self.apiUrl), requestBody)
 }
 
 // GET /network/scim-changes?after=<change_id>: a page of the team's queued SCIM changes.
