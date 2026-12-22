@@ -1186,7 +1186,24 @@ type ReliabilityMetrics struct {
 	NoReceiveSynRemovals2Signaled int64
 	NoReceiveSynRemovals3Silent   int64
 	NoReceiveSynRemovals3Signaled int64
+
+	// The exits the window's resize pass removed as unhealthy, with no
+	// verdict, broken down the same way: by the distinct destinations the exit
+	// was silent to and by whether its provider signaled. Zero from a device
+	// process built before they were counted.
+	UnhealthyRemovals1Silent   int64
+	UnhealthyRemovals1Signaled int64
+	UnhealthyRemovals2Silent   int64
+	UnhealthyRemovals2Signaled int64
+	UnhealthyRemovals3Silent   int64
+	UnhealthyRemovals3Signaled int64
 }
+
+// connect.VerdictRemovalUnhealthy, by its place after the verdicts: a connect
+// from before the reason was counted has no such name, and Count answers zero
+// for a reason it does not have, so the sdk builds and reads right beside
+// either.
+const verdictRemovalUnhealthy = connect.VerdictRemovalNoReceiveSyn + 1
 
 // GetReliabilityMetrics reports what provider failures have cost since the
 // last reset. Safe to call while disconnected, which reads back as zeros.
@@ -1246,6 +1263,12 @@ func reliabilityMetricsFromConnect(s *connect.ReliabilityMetricsSnapshot) *Relia
 		NoReceiveSynRemovals2Signaled:         int64(s.VerdictRemovals.Count(connect.VerdictRemovalNoReceiveSyn, 2, true)),
 		NoReceiveSynRemovals3Silent:           int64(s.VerdictRemovals.Count(connect.VerdictRemovalNoReceiveSyn, 3, false)),
 		NoReceiveSynRemovals3Signaled:         int64(s.VerdictRemovals.Count(connect.VerdictRemovalNoReceiveSyn, 3, true)),
+		UnhealthyRemovals1Silent:              int64(s.VerdictRemovals.Count(verdictRemovalUnhealthy, 1, false)),
+		UnhealthyRemovals1Signaled:            int64(s.VerdictRemovals.Count(verdictRemovalUnhealthy, 1, true)),
+		UnhealthyRemovals2Silent:              int64(s.VerdictRemovals.Count(verdictRemovalUnhealthy, 2, false)),
+		UnhealthyRemovals2Signaled:            int64(s.VerdictRemovals.Count(verdictRemovalUnhealthy, 2, true)),
+		UnhealthyRemovals3Silent:              int64(s.VerdictRemovals.Count(verdictRemovalUnhealthy, 3, false)),
+		UnhealthyRemovals3Signaled:            int64(s.VerdictRemovals.Count(verdictRemovalUnhealthy, 3, true)),
 	}
 }
 
