@@ -2116,6 +2116,7 @@ EXPORTS
 	urnet_sidecar_files_export
 	urnet_sidecar_files_find
 	urnet_sidecar_files_leave
+	urnet_sidecar_files_mentions
 	urnet_sidecar_files_open
 	urnet_sidecar_files_save
 	urnet_sidecar_files_status
@@ -2259,6 +2260,7 @@ EXPORTS
 	urnet_sidecar_mail_create_address_on_approval
 	urnet_sidecar_mail_create_burner
 	urnet_sidecar_mail_decide_block
+	urnet_sidecar_mail_disable_network_mail
 	urnet_sidecar_mail_enable_network_mail
 	urnet_sidecar_mail_finish_block_batch
 	urnet_sidecar_mail_finish_reviewed_block_batch
@@ -2281,6 +2283,7 @@ EXPORTS
 	urnet_sidecar_mail_inbox_flag
 	urnet_sidecar_mail_inbox_list
 	urnet_sidecar_mail_inbox_read
+	urnet_sidecar_mail_inbox_search
 	urnet_sidecar_mail_inbox_state
 	urnet_sidecar_mail_inbox_status
 	urnet_sidecar_mail_inbox_unsubscribe
