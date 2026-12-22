@@ -38,10 +38,13 @@ func (self *SidecarHarness) ChangeDeadline(agentId, runId, changeJson string) (s
 
 // Person actions always take the confirmed path. Tools have no binding to this method.
 func (self *SidecarHarness) deadlineAction(params *sidecar.HarnessDeadlineParams) (string, error) {
-	var clock *sidecar.HarnessDeadline
-	if self.harness == nil {
+	clock := &sidecar.HarnessDeadline{}
+	if known, err := self.managedAct(params.Agent, "ur_deadline", params, clock); known {
+		if err != nil {
+			return "", err
+		}
+	} else if self.harness == nil {
 		params.Network = self.network()
-		clock = &sidecar.HarnessDeadline{}
 		if err := self.remote().call(self.ctx(), "harness.deadline", params, true, clock); err != nil {
 			return "", err
 		}
@@ -84,10 +87,13 @@ func (self *SidecarHarness) ReviewFirstPass(agentId, runId string, revision int6
 
 // The daemon and in-process path use the same ownership and revision checks.
 func (self *SidecarHarness) runCard(params *sidecar.HarnessDeadlineParams) (string, error) {
-	var card *sidecar.HarnessRunCard
-	if self.harness == nil {
+	card := &sidecar.HarnessRunCard{}
+	if known, err := self.managedAct(params.Agent, "ur_deadline", params, card); known {
+		if err != nil {
+			return "", err
+		}
+	} else if self.harness == nil {
 		params.Network = self.network()
-		card = &sidecar.HarnessRunCard{}
 		if err := self.remote().call(self.ctx(), "harness.deadline", params, true, card); err != nil {
 			return "", err
 		}

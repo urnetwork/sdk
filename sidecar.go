@@ -130,6 +130,9 @@ type Sidecar struct {
 	// ends the core's event callback
 	removeEventCallback func()
 	closed              bool
+	// The device's IANA zone, as the app last told the network space's Api: "" while it has not. Nil on the remote
+	// backend, whose daemon reads its own.
+	timeZone func() string
 	// the components the factories built, by name, each attached to the core
 	components map[string]sidecar.SidecarComponent
 	// the names whose factories wait for the core's enrollment, in the settings' order
@@ -361,6 +364,9 @@ func newSidecarLocal(
 		evsSettings:        evsSettings,
 		socketsSettings:    socketsSettings,
 		supportLog:         supportLog,
+	}
+	if api := networkSpace.GetApi(); api != nil {
+		self.timeZone = api.GetMailLocaleTimeZone
 	}
 	stateDirOwner = nil // Close now owns release, including after a failed component startup.
 	ready := false
@@ -799,12 +805,14 @@ type sidecarComputeArgs struct {
 	harnessWorkCtx context.Context
 	// The owner's close flag also fences admission while event removal is in progress.
 	harnessWorkClosed func() bool
+	// See Sidecar.timeZone.
+	timeZone func() string
 }
 
 // This Sidecar's args, read under stateLock.
 func (self *Sidecar) computeArgs() *sidecarComputeArgs {
 	local, remote := self.backends()
-	return &sidecarComputeArgs{ctx: self.ctx, local: local, remote: remote, support: self.supportLog}
+	return &sidecarComputeArgs{ctx: self.ctx, local: local, remote: remote, support: self.supportLog, timeZone: self.timeZone}
 }
 
 // What a compute wrapper implements, in its area's file, to end what it holds at the Sidecar's Close.
