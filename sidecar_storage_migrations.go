@@ -16,11 +16,10 @@
 // Each act's answer is a SidecarResult whose Value is the migration's state after it; the state's migrations are read
 // again. Progress comes as storage events, which the controller turns into a fresh List.
 //
-// Incomplete: the local backend lists the core's own migrations (StorageMigrationEngine.List) and answers every act
-// UNAVAILABLE. The acts run the migration as a job that outlives the call, which ur daemon's job layer does
-// (daemon_storage_migrate.go: the jobs, a held store's migrations driven on its holder, a whole move's refusal, a
-// review's approval); that layer links into no app host yet, and an app's own runner beside it would be a second
-// copy of its rules. A store held elsewhere lists only this device's records locally.
+// The local backend's acts are the core's (StorageMigrationJobs), which ur daemon answers by too: each runs the
+// migration as a job that outlives the call and ends with the Sidecar, a later Start or Resume going on from its record,
+// and a store another device holds has its migrations listed and driven on that holder. Before enrollment, or while the
+// store is locked, List is empty and an act answers UNAVAILABLE.
 
 package sdk
 
@@ -32,8 +31,8 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// The local backend's acts, until the job layer links into app hosts (the file's comment).
-const sidecarStorageMigrationActsNotBuilt = "moving a store from this app is not built yet: move it from ur daemon"
+// An act before this app's sidecar is enrolled and unlocked, or as it closes.
+const sidecarStorageMigrationNotOpen = "this device has no open store to move from"
 
 // A Storage's migrations. Safe for concurrent use.
 type SidecarMigrations struct {
@@ -133,39 +132,65 @@ func (self *SidecarMigrations) Resume(migrationId *Id, callback SidecarResultCal
 	})
 }
 
-// See sidecarStorageBackend: the core's own records.
+// See sidecarStorageBackend: the core's own records, and those of the store's holder.
 func (self *sidecarStorageLocalBackend) migrations(ctx context.Context) ([]*SidecarMigration, error) {
-	engine := self.local.StorageMigrations()
-	if engine == nil {
+	list, err := self.jobs.List(ctx, self.local)
+	if errors.Is(err, sidecar.ErrSidecarNoIdentity) {
 		// before enrollment, or while the store is locked: no record to read
 		return []*SidecarMigration{}, nil
 	}
-	records, err := engine.List()
 	if err != nil {
 		return nil, sidecarStorageLocalErr(err)
 	}
-	self.local.NameStorageMigrations(records)
-	migrations := make([]*SidecarMigration, 0, len(records))
-	for _, record := range records {
-		// no act of this app drives it yet (the file's comment)
-		migrations = append(migrations, sidecarStorageMigrationOfCore(record, false))
+	migrations := make([]*SidecarMigration, 0, len(list.Migrations))
+	for _, state := range list.Migrations {
+		migrations = append(migrations, sidecarStorageMigrationOfJob(state))
 	}
 	return migrations, nil
 }
 
-// See sidecarStorageBackend: not built in an app host (the file's comment).
+// One of the core's migrations as this app drives it.
+func sidecarStorageMigrationOfJob(state *sidecar.StorageMigrationJobState) *SidecarMigration {
+	migration := sidecarStorageMigrationOfCore(state.Migration, true)
+	migration.Running = state.Running
+	migration.HeldElsewhere = state.HolderId != nil
+	if migration.Message == "" {
+		migration.Message = state.JobError
+	}
+	return migration
+}
+
+// An act's answer: the migration after it, or its refusal.
+func sidecarStorageMigrationAnswer(state *sidecar.StorageMigrationJobState, err error) (*SidecarMigration, error) {
+	if errors.Is(err, sidecar.ErrSidecarNoIdentity) || errors.Is(err, sidecar.ErrStorageStoreUnreachable) {
+		return nil, &sidecarStorageRefusal{code: SidecarCodeUnavailable, message: sidecarStorageMigrationNotOpen}
+	}
+	if err != nil {
+		return nil, sidecarStorageLocalErr(err)
+	}
+	return sidecarStorageMigrationOfJob(state), nil
+}
+
+// See sidecarStorageBackend: the person's act in the app.
 func (self *sidecarStorageLocalBackend) migrate(ctx context.Context, args *sidecarStorageMigrateArgs) (*SidecarMigration, error) {
-	return nil, &sidecarStorageRefusal{code: SidecarCodeUnavailable, message: sidecarStorageMigrationActsNotBuilt}
+	params := &sidecar.StorageMigrateParams{
+		MigrationId: sidecarCoreIdOf(args.migrationId), ClashId: sidecarCoreIdOf(args.clashId),
+		Choice: sidecar.SidecarMigrationResolution(args.choice),
+	}
+	if args.destinationId != nil {
+		params.Destination = args.destinationId.String()
+	}
+	return sidecarStorageMigrationAnswer(self.jobs.Migrate(ctx, self.local, params, sidecar.SidecarActConfirmed))
 }
 
-// See sidecarStorageBackend: not built in an app host.
+// See sidecarStorageBackend: the person's act in the app.
 func (self *sidecarStorageLocalBackend) pause(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
-	return nil, &sidecarStorageRefusal{code: SidecarCodeUnavailable, message: sidecarStorageMigrationActsNotBuilt}
+	return sidecarStorageMigrationAnswer(self.jobs.Pause(ctx, self.local, *sidecarCoreIdOf(migrationId), sidecar.SidecarActConfirmed))
 }
 
-// See sidecarStorageBackend: not built in an app host.
+// See sidecarStorageBackend: the person's act in the app.
 func (self *sidecarStorageLocalBackend) resume(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
-	return nil, &sidecarStorageRefusal{code: SidecarCodeUnavailable, message: sidecarStorageMigrationActsNotBuilt}
+	return sidecarStorageMigrationAnswer(self.jobs.Resume(ctx, self.local, *sidecarCoreIdOf(migrationId), sidecar.SidecarActConfirmed))
 }
 
 // A store as the source and destination name it, and its holder's row among the choices.
