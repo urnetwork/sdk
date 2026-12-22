@@ -1540,6 +1540,11 @@ func (self *deviceLocalExtender) startActivator() {
 		settings.DnsTld = self.settings.DnsTld
 	}
 	settings.Carriers = self.server.Carriers
+	if self.webRtcManager != nil {
+		// the operator tests the webrtc carrier through this device's client, so a
+		// post that offers it waits for that client's connection (G3)
+		settings.WebRtcSignaling = self.webRtcManager.ExtenderCarrierSignaling
+	}
 	// the operator probes each port that actually bound and the record lists
 	// them, so a privileged bind that failed is never advertised (L2); a port
 	// the router forwards is offered as the router forwards it in the posts of
