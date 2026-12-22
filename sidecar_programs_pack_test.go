@@ -95,6 +95,53 @@ func TestProgramsPackPersonalCalls(t *testing.T) {
 	}
 }
 
+// A paired app that opens sessions beside its shared one.
+type testPackRemote struct {
+	*testingListenersDaemon
+	own    *testingListenersDaemon
+	opened int
+	closed int
+}
+
+type testPackSession struct {
+	*testingListenersDaemon
+	remote *testPackRemote
+}
+
+func (self *testPackRemote) dialOwn(context.Context) (sidecarControlChannel, error) {
+	self.opened++
+	return &testPackSession{testingListenersDaemon: self.own, remote: self}, nil
+}
+
+func (self *testPackSession) close() { self.remote.closed++ }
+
+// A pack call that waits for the person's decision takes a session of its own, so the app's other calls go on.
+func TestProgramsPackWaitsApart(t *testing.T) {
+	remote := &testPackRemote{testingListenersDaemon: newTestingListenersDaemon(nil), own: newTestingListenersDaemon(nil)}
+	var shared, apart []string
+	keep := func(calls *[]string) func(context.Context, string, json.RawMessage, bool) (any, error) {
+		return func(_ context.Context, method string, _ json.RawMessage, _ bool) (any, error) {
+			*calls = append(*calls, method)
+			return true, nil
+		}
+	}
+	remote.handle, remote.own.handle = keep(&shared), keep(&apart)
+	programs := newSidecarPrograms(&sidecarComputeArgs{ctx: t.Context(), remote: remote})
+	reviewed := `{"input":"sample","reviewed":"` + strings.Repeat("a", 64) + `"}`
+	_, getErr := programs.Get(`{"reference":{"name":"sample","task":"build","values":{}},"offer":{"provider":"hippius","label":"AP","price_per_hour":120000000}}`)
+	_, updateErr := programs.Update(reviewed)
+	_, reviewErr := programs.ReviewPackRemoval("sample")
+	if err := errors.Join(getErr, updateErr, reviewErr, programs.Remove(reviewed)); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(apart, " "); got != "import.get import.update import.remove" || strings.Join(shared, " ") != "import.removal" {
+		t.Fatalf("apart %s, shared %v", got, shared)
+	}
+	if remote.opened != 3 || remote.closed != 3 {
+		t.Fatalf("%d sessions opened, %d closed", remote.opened, remote.closed)
+	}
+}
+
 func TestProgramsPackPersonalRefusals(t *testing.T) {
 	daemon := newTestingListenersDaemon(nil)
 	calls := 0

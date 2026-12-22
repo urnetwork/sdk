@@ -26,7 +26,7 @@
 //	RespondUi(id, json)       a select's, confirm's or input's answer, {value, confirmed, cancelled}; a disclosure only
 //	                          declined, never acknowledged (§2.8): its acknowledgment is AckDisclosure's, the person's
 //	                          own act after the app showed its whole text; remote: harness.respond_ui
-//	Compact(id, instructions) the context compacted now, while the agent is idle (T11); local only
+//	Compact(id, instructions) the context compacted now, while the agent is idle (T11)
 //	SetForeground(on)         the app's lifecycle: agents answer only in the foreground, pause at an item boundary
 //	                          when the app leaves, and take up from where they left when it comes back (§6.5, §20.7)
 //
@@ -65,6 +65,7 @@ const (
 	sidecarControlMethodHarnessClose     = "harness.close"
 	// what a model switch costs the run's cache, asked without confirm so it changes nothing
 	sidecarControlMethodHarnessModelSwitch = "harness.model_switch"
+	sidecarControlMethodHarnessCompact     = "harness.compact"
 
 	sidecarHarnessModePrompt   = "prompt"
 	sidecarHarnessModeSteer    = "steer"
@@ -549,15 +550,15 @@ func (self *SidecarHarness) Agents() (string, error) {
 	})
 }
 
-// Compacts agentId's context now, with instructions for its summary, while it is idle (DESIGN-UI.md's T11; §7.4);
-// the remote backend's daemon takes no compaction yet.
+// Compacts agentId's context now, with instructions for its summary, while it is idle (DESIGN-UI.md's T11; §7.4).
 func (self *SidecarHarness) Compact(agentId string, instructions string) error {
 	return traceWithError(func() error {
 		if self.managedId(agentId) {
 			return errSidecarHarnessAgent
 		}
 		if self.harness == nil {
-			return errSidecarHarnessRemoteUnbuilt
+			params := &sidecarControlHarnessCompactParams{Network: self.network(), Agent: agentId, Instructions: instructions}
+			return self.remote().call(self.ctx(), sidecarControlMethodHarnessCompact, params, true, &json.RawMessage{})
 		}
 		agent, err := self.agent(agentId)
 		if err != nil {
@@ -1206,6 +1207,13 @@ type sidecarControlHarnessRespondUiParams struct {
 type sidecarControlHarnessCloseParams struct {
 	Network string `json:"network,omitempty"`
 	Agent   string `json:"agent"`
+}
+
+// What harness.compact takes.
+type sidecarControlHarnessCompactParams struct {
+	Network      string `json:"network,omitempty"`
+	Agent        string `json:"agent"`
+	Instructions string `json:"instructions,omitempty"`
 }
 
 // What harness.model_switch takes: without confirm it only answers the switch's cost.

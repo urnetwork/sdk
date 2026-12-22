@@ -50,7 +50,7 @@ func TestSidecarHumanInputDialog(t *testing.T) {
 	}))
 	defer sub.Close()
 	for _, decision := range []string{"submit", "decline", "cancel"} {
-		request := &sidecar.HumanInputRequest{DeviceId: sidecar.NewId(), RequestId: sidecar.NewId(), RunId: sidecar.NewId(), AgentId: sidecar.NewId(),
+		request := &sidecar.HumanInputRequest{DeviceId: sidecar.NewId(), RequestId: sidecar.NewId(), RunId: sidecar.NewId(), AgentId: sidecar.NewId(), AgentName: "demo-helper",
 			Tainted: true, Destination: sidecar.HumanDestination{Origin: "https://demo.example:443"}, Call: "stand-in",
 			Fields: []sidecar.HumanInputField{{Kind: "code", Label: "demo"}, {Kind: "text", Label: "saved", Saved: true}}}
 		ctx, cancel := context.WithCancel(t.Context())
@@ -73,7 +73,7 @@ func TestSidecarHumanInputDialog(t *testing.T) {
 		}
 		initial := view.GetSnapshot()
 		if initial.Fields.Len() != 2 || initial.Fields.Get(0).CanSave || !initial.Fields.Get(1).Saved ||
-			!initial.Tainted || initial.Call != "stand-in" {
+			!initial.Tainted || initial.Call != "stand-in" || initial.AgentName != "demo-helper" || initial.Agent != request.AgentId.String() {
 			cancel()
 			t.Fatal("incomplete or unsafe dialog")
 		}

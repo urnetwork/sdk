@@ -1193,6 +1193,9 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_STORAGE_STORE_HOSTED "hosted"
 #define URNET_SIDECAR_STORAGE_STORE_ISLAND "island"
 #define URNET_SIDECAR_STORAGE_STORE_NETWORK "network"
+#define URNET_SIDECAR_SUGGESTION_BOT "bot"
+#define URNET_SIDECAR_SUGGESTION_BURNER "burner"
+#define URNET_SIDECAR_SUGGESTION_COMPUTE "compute"
 #define URNET_SIDECAR_WAKE_CLASS_EVS "evs"
 #define URNET_SIDECAR_WAKE_CLASS_SUPPORT "support"
 #define URNET_SIGN_IN_METHOD_APPLE "apple"
@@ -4207,6 +4210,7 @@ char* urnet_sidecar_compute_statement(uint64_t self, const char* request_json, c
 char* urnet_sidecar_compute_storage_estimate(uint64_t self, int64_t added_bytes, char** out_error);
 char* urnet_sidecar_compute_store_purchase(uint64_t self, uint64_t api, const char* market, const char* purchase_json, char** out_error);
 char* urnet_sidecar_compute_subscribe(uint64_t self, const char* tier, char** out_error);
+char* urnet_sidecar_compute_suggestions(uint64_t self, const char* state, char** out_error);
 char* urnet_sidecar_compute_terms(uint64_t self, char** out_error);
 char* urnet_sidecar_compute_tiers(uint64_t self, char** out_error);
 char* urnet_sidecar_compute_upsell(uint64_t self, const char* action, char** out_error);
@@ -9984,6 +9988,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   PendingCount: number
  *   CanSubmit: boolean
  *   Agent: string
+ *   AgentName: string
  *   Task: string
  *   Tool: string
  *   Call: string

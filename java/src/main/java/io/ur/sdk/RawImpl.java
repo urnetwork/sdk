@@ -1764,6 +1764,7 @@ public final class RawImpl implements Raw {
     Pointer urnet_sidecar_compute_storage_estimate(long a0, long a1, PointerByReference a2);
     Pointer urnet_sidecar_compute_store_purchase(long a0, long a1, String a2, String a3, PointerByReference a4);
     Pointer urnet_sidecar_compute_subscribe(long a0, String a1, PointerByReference a2);
+    Pointer urnet_sidecar_compute_suggestions(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_compute_terms(long a0, PointerByReference a1);
     Pointer urnet_sidecar_compute_tiers(long a0, PointerByReference a1);
     Pointer urnet_sidecar_compute_upsell(long a0, String a1, PointerByReference a2);
@@ -4545,6 +4546,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_sidecar_compute_storage_estimate(long a0, long a1, PointerByReference a2) { return part5.urnet_sidecar_compute_storage_estimate(a0, a1, a2); }
   public Pointer urnet_sidecar_compute_store_purchase(long a0, long a1, String a2, String a3, PointerByReference a4) { return part5.urnet_sidecar_compute_store_purchase(a0, a1, a2, a3, a4); }
   public Pointer urnet_sidecar_compute_subscribe(long a0, String a1, PointerByReference a2) { return part5.urnet_sidecar_compute_subscribe(a0, a1, a2); }
+  public Pointer urnet_sidecar_compute_suggestions(long a0, String a1, PointerByReference a2) { return part5.urnet_sidecar_compute_suggestions(a0, a1, a2); }
   public Pointer urnet_sidecar_compute_terms(long a0, PointerByReference a1) { return part5.urnet_sidecar_compute_terms(a0, a1); }
   public Pointer urnet_sidecar_compute_tiers(long a0, PointerByReference a1) { return part5.urnet_sidecar_compute_tiers(a0, a1); }
   public Pointer urnet_sidecar_compute_upsell(long a0, String a1, PointerByReference a2) { return part5.urnet_sidecar_compute_upsell(a0, a1, a2); }
