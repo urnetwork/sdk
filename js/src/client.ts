@@ -18,6 +18,8 @@ export * from "./sign_up_resume";
 // what is said about hosted proxies once they are part of Pro, for the browser
 // extension's service worker, whose proxy is one
 export * from "./utils/hosted_proxies";
+// what it shows between a sign-in and Connect then, and what Pro costs
+export * from "./utils/pro_step";
 export {
   URNetworkApiClient,
   createURNetworkApiClient,
