@@ -40978,9 +40978,12 @@ public:
 	void answer(const std::string& request_id, const std::string& answer_json) const;
 	void connect(const std::string& request_json, SidecarConnectListener listener) const;
 	void disconnect(const std::string& label) const;
+	void dismissReplace(const std::string& label) const;
 	std::string list() const;
+	void replace(const std::string& label, SidecarConnectListener listener) const;
 	std::string services() const;
 	std::string servicesWithDisclosures(const std::string& locale) const;
+	std::string toReplace() const;
 	void useHere(const std::string& label, SidecarConnectListener listener) const;
 };
 
@@ -63313,6 +63316,16 @@ inline void SidecarConnections::disconnect(const std::string& label) const {
 		throw Error("urnet: urnet_sidecar_connections_disconnect failed");
 	}
 }
+inline void SidecarConnections::dismissReplace(const std::string& label) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_connections_dismiss_replace(handle(), label.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_connections_dismiss_replace failed");
+	}
+}
 inline std::string SidecarConnections::list() const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_connections_list(handle(), &err_c);
@@ -63320,6 +63333,23 @@ inline std::string SidecarConnections::list() const {
 		detail::throwError(err_c);
 	}
 	return detail::takeString(r_c);
+}
+inline void SidecarConnections::replace(const std::string& label, SidecarConnectListener listener) const {
+	std::shared_ptr<SidecarConnectListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarConnectListener>(std::move(listener));
+	}
+	if (listener_fn) {
+		retain(listener_fn);
+	}
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_connections_replace(handle(), label.c_str(), listener_fn ? &detail::retained_sidecar_connect : nullptr, listener_fn.get(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_connections_replace failed");
+	}
 }
 inline std::string SidecarConnections::services() const {
 	char* err_c = nullptr;
@@ -63332,6 +63362,14 @@ inline std::string SidecarConnections::services() const {
 inline std::string SidecarConnections::servicesWithDisclosures(const std::string& locale) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_connections_services_with_disclosures(handle(), locale.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarConnections::toReplace() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_connections_to_replace(handle(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
