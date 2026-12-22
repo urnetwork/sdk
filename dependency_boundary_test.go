@@ -1048,7 +1048,8 @@ func TestTheSidecarWasmRuleFindsWhatAFixturePlants(t *testing.T) {
 
 // The sidecar module (sidecar §18.10's Imports, D-SDK-20, R-SDK-4, DESIGN-DETAILS 4.2.3), file by file on every leg: in
 // the root package a sidecar-role file, sidecar*.go, may import the sidecar root, protocol, protocol/bridge and device,
-// and carries !ios_extension, since the tunnel runs forwarding alone; a forwarding file, device_sidecar*.go, imports
+// and carries !ios_extension, since the tunnel runs forwarding alone, and sidecar_storage_engines.go the storage engines
+// too; a forwarding file, device_sidecar*.go, imports
 // device, protocol/bridge and the sidecar root, whose forwarding files it names, untagged, since the tunnel links it; no
 // other file of a package this repository builds imports a sidecar package, the page Worker's main aside, which its own
 // leg holds to the root and protocol (TestTheSidecarWasmLegLinksNoSdkAndConnectOnlyThroughOperatorCore). On the ios_extension leg a sidecar-role
@@ -1077,6 +1078,14 @@ var (
 	sidecarImportRoleTestAllowed = []string{
 		sidecarImportModulePath + "/sidecartest/t4cell",
 		sidecarImportModulePath + "/sidecartest/forwardcell",
+	}
+	// What the one file that builds an app's own island imports beside the role's: evs's and gkm's engines (owner
+	// decision 816, D-REPO-10). No other file of this module may link an engine.
+	sidecarImportEnginesName    = "sidecar_storage_engines.go"
+	sidecarImportEnginesAllowed = []string{
+		sidecarImportModulePath + "/evsservice",
+		sidecarImportModulePath + "/evsservice/dropverify",
+		sidecarImportModulePath + "/gkmservice",
 	}
 )
 
@@ -1266,6 +1275,9 @@ func sidecarImportFindings(t *testing.T, repositoryRoot string, leg messagingBou
 				kind, allowed = "device", sidecarImportDeviceAllowed
 			case strings.HasPrefix(name, "sidecar"):
 				kind, allowed = "role", sidecarImportRoleAllowed
+				if name == sidecarImportEnginesName {
+					allowed = slices.Concat(allowed, sidecarImportEnginesAllowed)
+				}
 			}
 		}
 		for _, spec := range parsed.Imports {
