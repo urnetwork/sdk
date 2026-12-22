@@ -24,7 +24,10 @@
 //	Resource(resourceId, callback)   one stack's record and its VM's state (cloud.status), CL10's read
 //	Status(callback)                 each stack with a credential on this device (cloud.stacks)
 //	Start, Stop, Resize, Delete      the person's acts, confirmed: cloud.start, cloud.stop, cloud.resize and
-//	                                 cloud.delete (Delete's withStore the person's "Delete the store too")
+//	                                 cloud.delete (Delete's withStore the person's "Delete the store too"). An
+//	                                 enclave's Start is its next incarnation, whose steps Resume follows
+//	Update(resourceId, callback)     the person's act: an enclave moved to the newest image (cloud.update), its steps
+//	                                 followed by Resume; CLOUD_SIGN_IN until SignInTo's sign-in on this device
 //	SetCloudKeyHost(host)            the app's hardware key (the Secure Enclave, StrongBox) for each stack's key, which
 //	                                 the local wizard's keyring then uses in place of a software key; the remote
 //	                                 backend's daemon keeps its own (sidecar_cloud_key.go)
@@ -247,6 +250,7 @@ const (
 	sidecarControlMethodCloudSignInBegin = "cloud.sign_in_begin"
 	sidecarControlMethodCloudSignInEnd   = "cloud.sign_in_end"
 	sidecarControlMethodCloudCreate      = "cloud.create"
+	sidecarControlMethodCloudUpdate      = "cloud.update"
 	sidecarControlMethodCloudStart       = "cloud.start"
 	sidecarControlMethodCloudStop        = "cloud.stop"
 	sidecarControlMethodCloudResize      = "cloud.resize"
@@ -992,7 +996,21 @@ func (self *SidecarCloudSetup) act(resourceId *Id, check error, callback Sidecar
 	}()
 }
 
-// Starts the stack's VM: the person's act, as a start bills their account.
+// Moves the stack's enclave to the newest image, make before break: the person's act. It answers once the update has
+// begun, and Resume follows it; the enclave runs on until its successor is verified and admitted, and as it was where
+// that is refused. CLOUD_SIGN_IN asks for SignInTo first, since the kept credential makes no VM; CLOUD_HOLDS_STORE for the
+// store to be moved first; CLOUD_NOT_OFFERED where this cloud or kind has no such move.
+func (self *SidecarCloudSetup) Update(resourceId *Id, callback SidecarResultCallback) {
+	self.act(resourceId, nil, callback, func(ctx context.Context, wizard *sidecar.CloudWizard, stackId sidecar.Id) error {
+		_, err := wizard.BeginUpdate(ctx, stackId)
+		return err
+	}, func(network string, stackId sidecar.Id) (string, any) {
+		return sidecarControlMethodCloudUpdate, &sidecarControlCloudStackParams{Network: network, StackId: &stackId}
+	})
+}
+
+// Starts the stack's VM: the person's act, as a start bills their account. An enclave's is its next incarnation: it
+// answers once that has begun, and Resume follows it; one that runs is left alone.
 func (self *SidecarCloudSetup) Start(resourceId *Id, callback SidecarResultCallback) {
 	self.act(resourceId, nil, callback, func(ctx context.Context, wizard *sidecar.CloudWizard, stackId sidecar.Id) error {
 		return wizard.Start(ctx, stackId)
