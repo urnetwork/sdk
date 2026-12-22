@@ -9,6 +9,7 @@ package sdk
 // and the core's; the platform is a closed loopback port, so nothing leaves the machine.
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -119,6 +120,13 @@ func TestEnrollWithDeviceHandsTheSessionTheCoreSigner(t *testing.T) {
 	mint := deviceServer.seen()[0]
 	if mint.path != "/network/auth-client" || mint.authorization != "Bearer "+deviceToken {
 		t.Fatalf("the mint: %s on %q", mint.path, mint.authorization)
+	}
+	// the mint names the ClientKey the child binds, so a repeat after a lost answer is the same child's
+	var minted struct {
+		ClientPublicKey []byte `json:"client_public_key"`
+	}
+	if json.Unmarshal(mint.body, &minted) != nil || !bytes.Equal(minted.ClientPublicKey, identity.ClientPublicKey) {
+		t.Fatal("the mint does not name the sidecar's own ClientKey")
 	}
 	// the generation handed the core's signer to the session: its first refresh carries the ClientKey's proof
 	refresh := deviceServer.await(t, "/auth/refresh")
