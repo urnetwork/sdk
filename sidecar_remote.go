@@ -236,6 +236,7 @@ func sidecarCoreEventOf(event *sidecarControlEvent) sidecar.SidecarEvent {
 			HolderCloud:     storage.HolderCloud,
 			HolderAccount:   storage.HolderAccount,
 			GraceKind:       storage.GraceKind,
+			GraceReason:     storage.GraceReason,
 			GraceEnd:        timeOf(storage.GraceEndMs),
 			GraceWarning:    timeOf(storage.GraceWarningMs),
 			Clearable:       storage.Clearable,

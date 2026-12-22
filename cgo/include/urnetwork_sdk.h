@@ -10502,6 +10502,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   holder_cloud?: string
  *   holder_account?: string
  *   grace_kind?: string
+ *   grace_reason?: string
  *   grace_end_millis?: number
  *   grace_warning_millis?: number
  *   clearable?: boolean

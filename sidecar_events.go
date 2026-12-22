@@ -196,6 +196,7 @@ func sidecarStorageStatusOf(state *sidecar.SidecarStorageState) *SidecarStorageS
 		HolderCloud:     state.HolderCloud,
 		HolderAccount:   state.HolderAccount,
 		GraceKind:       state.GraceKind,
+		GraceReason:     state.GraceReason,
 		GraceEndMs:      sidecarMillisOf(state.GraceEnd),
 		GraceWarningMs:  sidecarMillisOf(state.GraceWarning),
 		Clearable:       state.Clearable,

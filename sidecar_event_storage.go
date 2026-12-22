@@ -7,6 +7,9 @@ import "math"
 // SidecarStorageStatus is the snapshot carried by a storage event (§5.4, §18.5).
 // A missing holder id and a zero deadline mean none. The queue count describes
 // pending writes. Only the migration inventory supplies migration bytes.
+// GraceReason is payment_failed where a failed payment began a lapse, on an
+// Owner's or a Billing admin's device alone, and empty for every other reason,
+// which the app does not name (DESIGN-UI.md ST14).
 type SidecarStorageStatus struct {
 	Mode               string `json:"mode"`
 	Holder             string `json:"holder,omitempty"`
@@ -18,6 +21,7 @@ type SidecarStorageStatus struct {
 	HolderCloud        string `json:"holder_cloud,omitempty"`
 	HolderAccount      string `json:"holder_account,omitempty"`
 	GraceKind          string `json:"grace_kind,omitempty"`
+	GraceReason        string `json:"grace_reason,omitempty"`
 	GraceEndMillis     int64  `json:"grace_end_millis,omitempty"`
 	GraceWarningMillis int64  `json:"grace_warning_millis,omitempty"`
 	Clearable          bool   `json:"clearable,omitempty"`
@@ -56,6 +60,7 @@ type sidecarControlEventStorage struct {
 	HolderCloud     string `json:"holder_cloud,omitempty"`
 	HolderAccount   string `json:"holder_account,omitempty"`
 	GraceKind       string `json:"grace_kind,omitempty"`
+	GraceReason     string `json:"grace_reason,omitempty"`
 	GraceEndMs      int64  `json:"grace_end_ms,omitempty"`
 	GraceWarningMs  int64  `json:"grace_warning_ms,omitempty"`
 	Clearable       bool   `json:"clearable,omitempty"`
@@ -95,6 +100,7 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		HolderCloud:        self.HolderCloud,
 		HolderAccount:      self.HolderAccount,
 		GraceKind:          self.GraceKind,
+		GraceReason:        self.GraceReason,
 		GraceEndMillis:     self.GraceEndMs,
 		GraceWarningMillis: self.GraceWarningMs,
 		Clearable:          self.Clearable,

@@ -6652,6 +6652,7 @@ struct SidecarStorageStatus {
 	std::optional<std::string> holder_cloud;
 	std::optional<std::string> holder_account;
 	std::optional<std::string> grace_kind;
+	std::optional<std::string> grace_reason;
 	std::optional<int64_t> grace_end_millis;
 	std::optional<int64_t> grace_warning_millis;
 	std::optional<bool> clearable;
@@ -29525,6 +29526,9 @@ inline void to_json(nlohmann::json& j, const SidecarStorageStatus& v) {
 	if (v.grace_kind) {
 		j["grace_kind"] = *v.grace_kind;
 	}
+	if (v.grace_reason) {
+		j["grace_reason"] = *v.grace_reason;
+	}
 	if (v.grace_end_millis) {
 		j["grace_end_millis"] = *v.grace_end_millis;
 	}
@@ -29646,6 +29650,11 @@ inline void from_json(const nlohmann::json& j, SidecarStorageStatus& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.grace_kind = std::move(tmp);
+	}
+	if (auto it = j.find("grace_reason"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.grace_reason = std::move(tmp);
 	}
 	if (auto it = j.find("grace_end_millis"); it != j.end() && !it->is_null()) {
 		int64_t tmp{};

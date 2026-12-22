@@ -1385,6 +1385,7 @@ export interface SidecarStorageStatus {
   holder_cloud?: string;
   holder_account?: string;
   grace_kind?: string;
+  grace_reason?: string;
   grace_end_millis?: number;
   grace_warning_millis?: number;
   clearable?: boolean;
