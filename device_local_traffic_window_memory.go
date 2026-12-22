@@ -28,7 +28,9 @@ import (
 // (heapObjectByteCount). The strings an entry takes from a fixed set, a
 // lookup's record type, result, response code and source and an action's
 // reason, are the program's own and counted for none; an entry unpacks them to
-// the same ones. The count and age bounds are those of the settings.
+// the same ones. The count and age bounds are those of the settings. Entries
+// age out as new ones come or a getter reads, so a closed device, which has
+// neither, gives its windows back when it joins (releaseTrafficWindows).
 
 // One block action of the window, unpacked or packed.
 type blockActionEntry struct {
@@ -115,6 +117,18 @@ func (self *DeviceLocal) packUnwatchedDnsLookups() {
 		return
 	}
 	self.dnsLookups.pack()
+	self.trafficWindowChangedWithLock()
+}
+
+// Gives back both windows of a closed device, which takes no entry from then
+// on (updateBlockActions, updateDnsLookups). Run once the device's workers
+// have joined, so no rpc still sends a remote the emptied windows. No listener
+// is told: the device closed the view controllers that listen.
+func (self *DeviceLocal) releaseTrafficWindows() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.blockActions = nil
+	self.dnsLookups.clear()
 	self.trafficWindowChangedWithLock()
 }
 
