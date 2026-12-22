@@ -10,6 +10,7 @@
 //	read      ReadMessage; mail.read, alike
 //	unread    Unread; mail.unread, a plain read of counts
 //	search    SearchMessages; mail.search, sent as mail.list is
+//	sends     ListSends; mail.sends, a plain read as mail.send_result is
 //	flags     SetMessageFlags; mail.flags, a Confirm method the backend sends confirmed, the bound call being the
 //	          person's act in the app's UI (D-CORE-13), so no MCP session or hook flags mail through it (Q-MAILCAL-4);
 //	          the archive label among them (QD-1477), which both backends take as the core's MailInboxFlags.Archive
@@ -38,6 +39,7 @@ const (
 	sidecarControlMethodMailRead   = "mail.read"
 	sidecarControlMethodMailUnread = "mail.unread"
 	sidecarControlMethodMailSearch = "mail.search"
+	sidecarControlMethodMailSends  = "mail.sends"
 	sidecarControlMethodMailFlags  = "mail.flags"
 	sidecarControlMethodMailStatus = "mail.status"
 )
@@ -95,6 +97,35 @@ type sidecarMailSearchRequest struct {
 	Limit int `json:"limit,omitempty"`
 }
 
+// A list of the member's sends a backend reads: the Sent folder's from a page's place, or the open ones.
+type sidecarMailSendsRequest struct {
+	// The sends on their way or needing the person alone, in one answer that takes no cursor.
+	Open bool `json:"open,omitempty"`
+	// A next_cursor an earlier page answered; "" for the newest.
+	Cursor string `json:"cursor,omitempty"`
+	// The most sends; 0 for the core's bound.
+	Limit int `json:"limit,omitempty"`
+}
+
+// The core's list args of the request, or its refusal: a cursor out of shape or beside open, or a negative limit.
+func (self *sidecarMailSendsRequest) parse() (*sidecar.MailSendListArgs, error) {
+	if self.Limit < 0 {
+		return nil, fmt.Errorf("%w: a page's limit is not negative", sidecar.ErrMailClientInvalid)
+	}
+	args := &sidecar.MailSendListArgs{Open: self.Open, Limit: self.Limit}
+	if self.Cursor != "" {
+		after, err := sidecar.ParseMailListCursor(self.Cursor)
+		if err != nil {
+			return nil, err
+		}
+		args.After = after
+	}
+	if args.Open && args.After != nil {
+		return nil, fmt.Errorf("%w: the open sends come in one answer", sidecar.ErrMailClientInvalid)
+	}
+	return args, nil
+}
+
 // Mail's status as the inbox shows it: mail's own, this device's receiver's and whether a mail indexer stands, with
 // §15.6's prompt while none does (MailClient.Status). Names no host or key.
 type sidecarMailStatus struct {
@@ -123,6 +154,7 @@ type sidecarMailReadBackend interface {
 	readMessage(ctx context.Context, ref sidecar.MailMessageRef) (*sidecar.MailInboxRead, error)
 	unread(ctx context.Context) (*sidecar.MailInboxUnread, error)
 	searchMessages(ctx context.Context, request *sidecarMailSearchRequest) (*sidecar.MailSearchPage, error)
+	listSends(ctx context.Context, request *sidecarMailSendsRequest) (*sidecar.MailSendPage, error)
 	setFlags(ctx context.Context, refs []sidecar.MailMessageRef, flags *sidecar.MailInboxFlags) (*sidecar.MailInboxFlagsResult, error)
 	status(ctx context.Context) (*sidecarMailStatus, error)
 	// A revision that rises at each new message this host's core writes, and a channel that closes at the next; a nil
@@ -231,6 +263,18 @@ func (self *sidecarMailCoreBackend) searchMessages(ctx context.Context, request 
 	})
 }
 
+// See sidecarMailReadBackend: MailClient.ListSends over the request's parsed words.
+func (self *sidecarMailCoreBackend) listSends(ctx context.Context, request *sidecarMailSendsRequest) (*sidecar.MailSendPage, error) {
+	if self.client == nil {
+		return nil, sidecar.ErrMailUnbound
+	}
+	args, err := request.parse()
+	if err != nil {
+		return nil, err
+	}
+	return self.client.ListSends(ctx, args)
+}
+
 // See sidecarMailReadBackend: the person's act in the app's UI, which reaches the core's flag writer directly.
 func (self *sidecarMailCoreBackend) setFlags(ctx context.Context, refs []sidecar.MailMessageRef, flags *sidecar.MailInboxFlags) (*sidecar.MailInboxFlagsResult, error) {
 	if self.client == nil {
@@ -278,6 +322,30 @@ type sidecarControlMailListParams struct {
 type sidecarControlMailSearchParams struct {
 	Network string `json:"network,omitempty"`
 	sidecarMailSearchRequest
+}
+
+// mail.sends' params: the request's words with the pairing's network.
+type sidecarControlMailSendsParams struct {
+	Network string `json:"network,omitempty"`
+	sidecarMailSendsRequest
+}
+
+// mail.sends' reply (sidecar.DaemonMailSendsReply), which phones' builds, linking no daemon, cannot read.
+type sidecarControlMailSendsReply struct {
+	Sends      []*sidecarControlMailSend `json:"sends"`
+	NextCursor string                    `json:"next_cursor,omitempty"`
+	More       bool                      `json:"more,omitempty"`
+	Untold     bool                      `json:"untold,omitempty"`
+	Unreadable int                       `json:"unreadable"`
+}
+
+// One send of it (sidecar.DaemonMailSendsEntry), its outcomes as mail.send_result's.
+type sidecarControlMailSend struct {
+	SendId     *sidecar.Id                        `json:"send_id,omitempty"`
+	State      string                             `json:"state,omitempty"`
+	TimeMillis uint64                             `json:"time_millis"`
+	Message    *sidecar.MailInboxMessage          `json:"message,omitempty"`
+	Domains    []*sidecarControlMailDomainOutcome `json:"domains"`
 }
 
 // mail.read's params and reply.
@@ -330,6 +398,34 @@ func (self *sidecarMailRemoteBackend) listMessages(ctx context.Context, request 
 		reply.Messages = []*sidecar.MailInboxMessage{}
 	}
 	return reply, nil
+}
+
+// See sidecarMailReadBackend: the daemon's mail.sends, a plain read sent unconfirmed.
+func (self *sidecarMailRemoteBackend) listSends(ctx context.Context, request *sidecarMailSendsRequest) (*sidecar.MailSendPage, error) {
+	if _, err := request.parse(); err != nil {
+		return nil, err
+	}
+	var reply *sidecarControlMailSendsReply
+	params := &sidecarControlMailSendsParams{Network: self.network(), sidecarMailSendsRequest: *request}
+	if err := self.remote.call(ctx, sidecarControlMethodMailSends, params, false, &reply); err != nil {
+		return nil, sidecarMailRemoteErr(err, "list sends through its daemon")
+	}
+	if reply == nil {
+		return nil, errSidecarMailReadEmpty
+	}
+	page := &sidecar.MailSendPage{
+		Sends: []*sidecar.MailSendEntry{}, NextCursor: reply.NextCursor, More: reply.More, Untold: reply.Untold, Unreadable: reply.Unreadable,
+	}
+	for _, send := range reply.Sends {
+		if send == nil {
+			continue
+		}
+		page.Sends = append(page.Sends, &sidecar.MailSendEntry{
+			SendId: send.SendId, State: send.State, TimeMillis: send.TimeMillis, Message: send.Message,
+			Domains: (&sidecarControlMailSendResultReply{Domains: send.Domains}).smtpSendResult().Domains,
+		})
+	}
+	return page, nil
 }
 
 // See sidecarMailReadBackend: the daemon's mail.read, a plain read sent unconfirmed.
