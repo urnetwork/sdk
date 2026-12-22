@@ -12,6 +12,7 @@ registerTsResolve();
 const hosted = await import("../src/utils/hosted_proxies.ts");
 const { proFeaturesStatusFor, ...features } = await import("../src/utils/pro_features.ts");
 const utils = await import("../src/utils/index.ts");
+const client = await import("../src/client.ts");
 
 const { hostedProxiesStatusFor, hostedProxiesStatusForRefusal } = hosted;
 
@@ -108,4 +109,13 @@ test("hosted proxies status tolerates an unreadable date and nulls", () => {
   assert.equal(hostedProxiesStatusFor({ plan: null }).partOfPro, false);
   assert.equal(hostedProxiesStatusFor({ plan: { hosted_proxies: null } }).partOfPro, false);
   assert.equal(hostedProxiesStatusForRefusal(undefined).prompt, "");
+});
+
+// The browser extension's service worker imports the client entry alone, so the
+// rule and its names are there too, the same ones as the package root's.
+test("the client entry exports the whole rule", () => {
+  for (const [name, value] of Object.entries(hosted)) {
+    assert.equal((client as Record<string, unknown>)[name], value, name);
+    assert.equal((utils as Record<string, unknown>)[name], value, name);
+  }
 });
