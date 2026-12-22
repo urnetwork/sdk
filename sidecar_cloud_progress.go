@@ -118,7 +118,7 @@ func (self *SidecarCloudSetup) createProgress(ctx context.Context, stackId sidec
 	if result == nil || result.Record == nil || result.Record.StackId != stackId {
 		return nil, nil, fmt.Errorf("%w: the wizard answered another stack", sidecar.ErrCloud)
 	}
-	status := &sidecar.CloudStackStatus{StackId: stackId, Record: result.Record, Running: result.Running, Pending: result.Pending}
+	status := &sidecar.CloudStackStatus{StackId: stackId, Record: result.Record, Label: result.Label, Running: result.Running, Pending: result.Pending}
 	return status, result.SignIn, nil
 }
 
