@@ -85,11 +85,25 @@ func TestExtenderSeedConcurrentCallersShareOnePass(t *testing.T) {
 		<-release
 		return serve(ctx, request)
 	}}
-	space, clock := newTestSeedLifecycleSpace(t, mirrorPass, nil)
+	callerCount := 4
+	joins := make(chan struct{}, callerCount)
+	space, clock := newTestSeedLifecycleSpace(t, mirrorPass, func(settings *extenderSeedSettings) {
+		settings.testingJoinedPass = func() {
+			select {
+			case joins <- struct{}{}:
+			default:
+			}
+		}
+	})
+	// a failed wait below still ends the pass, so the space can close
+	var releaseOnce sync.Once
+	releasePass := func() {
+		releaseOnce.Do(func() { close(release) })
+	}
+	t.Cleanup(releasePass)
 	envelopeBytes = testSeedBytes(t, testSeedEnvelope(t, clock.Now(), testSeedBundleSpec{}))
 	seed := space.getExtenderSeed()
 
-	callerCount := 4
 	results := make(chan bool, callerCount)
 	go func() {
 		results <- seed.obtainExtenderControlReach(context.Background())
@@ -100,9 +114,15 @@ func TestExtenderSeedConcurrentCallersShareOnePass(t *testing.T) {
 			results <- seed.obtainExtenderControlReach(context.Background())
 		}()
 	}
-	// the joiners are waiting on the pass in flight; let them all arrive
-	time.Sleep(50 * time.Millisecond)
-	close(release)
+	// the pass ends once every joiner holds it
+	for range callerCount - 1 {
+		select {
+		case <-joins:
+		case <-time.After(10 * time.Second):
+			t.Fatal("a caller did not join the pass in flight")
+		}
+	}
+	releasePass()
 	for range callerCount {
 		if !<-results {
 			t.Error("a caller of the shared pass saw no reach")
