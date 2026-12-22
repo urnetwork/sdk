@@ -2133,13 +2133,15 @@ func TestDeviceRpcSetRpcServerIdempotent(t *testing.T) {
 	}
 	defer deviceLocal.Close()
 
+	// the remote dials nothing until its transport is set, as an app's
+	// (NewDeviceRemoteWithDefaults)
 	deviceRemote, err := newDeviceRemoteWithOverrides(
 		networkSpace,
 		byJwt,
 		instanceId,
 		settings,
 		clientId,
-		testing_deviceRpcDialer(settings),
+		nil,
 	)
 	if err != nil {
 		panic(err)
@@ -2150,15 +2152,20 @@ func TestDeviceRpcSetRpcServerIdempotent(t *testing.T) {
 	sub := deviceRemote.AddRemoteChangeListener(counter)
 	defer sub.Close()
 
-	deviceRemote.Sync()
-	connect.AssertEqual(t, deviceRemote.waitForSync(5*time.Second), true)
-
-	// record the transport config on both sides (may rebind/reconnect once)
+	// record the transport config on both sides before the session starts: the
+	// device's first rebinds its listener, and the remote's first sets its
+	// dialer, so the session the remote syncs is the one the test watches
 	connect.AssertEqual(t, deviceLocal.SetRpcServer("", "", hostPort), nil)
 	connect.AssertEqual(t, deviceRemote.SetRpcServer("", "", hostPort), nil)
-	deviceRemote.waitForSync(5 * time.Second)
-	select {
-	case <-time.After(1 * time.Second):
+	deviceRemote.Sync()
+	if !deviceRemote.waitForSync(60 * time.Second) {
+		t.Fatal("the remote did not sync")
+	}
+	// the session's connect is told after the sync is published
+	if !testing_waitFor(30*time.Second, func() bool {
+		return 0 < counter.count()
+	}) {
+		t.Fatal("the remote did not tell its connect")
 	}
 
 	baseline := counter.count()
