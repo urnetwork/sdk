@@ -616,7 +616,7 @@ func TestSidecarStorageLocalIsTheCoresOnceEvsRuns(t *testing.T) {
 	if migrations, err := list.await(t); err != nil || migrations == nil || migrations.Len() != 0 {
 		t.Fatalf("migrations: %v %v", migrations, err)
 	}
-	// an app's migration act is not built: UNAVAILABLE, nothing moved
+	// before enrollment there is no store to move from: UNAVAILABLE, nothing moved
 	start := newTestEvsCallback[*SidecarResult]()
 	storage.Migrations().Start(NewId(), nil, start)
 	if result, err := start.await(t); err != nil || result.Ok || result.Code != SidecarCodeUnavailable {

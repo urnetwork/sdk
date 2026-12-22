@@ -41377,6 +41377,7 @@ public:
 	std::string list(const std::string& request_json) const;
 	std::string read(const std::string& message_id) const;
 	std::string search(const std::string& request_json) const;
+	std::string sends(const std::string& request_json) const;
 	std::string state() const;
 	std::string status() const;
 	std::string unsubscribe(const std::string& message_id) const;
@@ -65085,6 +65086,14 @@ inline std::string SidecarMailInbox::read(const std::string& message_id) const {
 inline std::string SidecarMailInbox::search(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_mail_inbox_search(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarMailInbox::sends(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_mail_inbox_sends(handle(), request_json.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
