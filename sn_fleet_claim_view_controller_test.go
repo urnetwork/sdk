@@ -613,11 +613,10 @@ func TestSnFleetClaimViewRetriesATap(t *testing.T) {
 		t.Fatalf("%d tries in 8 minutes", tries)
 	}
 	view.server.statusErr = nil
-	view.run(10 * time.Minute)
-	view.expect("the server is back", SnFleetClaimScreenRegistering)
-	if len(view.chain.registers) == 0 {
+	if !view.runUntil(10*time.Minute, view.spent) {
 		t.Fatal("the tap was forgotten")
 	}
+	view.expect("the server is back", SnFleetClaimScreenRegistering)
 
 	// much later a tap is asked for again
 	late := newTestingFleetView(t, newTestingFleetClaim(t))
