@@ -1,9 +1,10 @@
 //go:build js && wasm && sidecar_page
 
 // The main on the sidecar_page leg, ur.io's page Worker's from M13a (DESIGN §18.10, owner decision 794): the apps' leg
-// of the root, its compute families and the full connect client among it, with the server engines' hosts left out
-// (host_*.go carries !sidecar_page). The Sidecar is the apps' NewSidecar, its compute components constructed as it
-// starts (compute_sidecar.go). It takes no host component: the Harness's joins at first use (compute_js.go).
+// of the root, its compute families, the storage service's hosts and the full connect client among it. The Sidecar is
+// the apps' NewSidecar, its compute components constructed as it starts (compute_sidecar.go). It takes no host
+// component: the Harness's joins at first use (compute_js.go), and a member browser's stores and sockets are
+// storage_engines_js.go's.
 //
 // URnetwork's own hosts it reaches over HTTPS as the sidecar_http leg does (DESIGN-COMPUTE §7.5): api through the
 // browser's fetch, net/http's js transport, since connect's client strategy dials sockets a page cannot open. Everything

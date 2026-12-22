@@ -13,7 +13,10 @@
 //	storageImport        app_storage_import's request and the files the person picked: the export checked whole, writing
 //	                     nothing, as every device checks one (sidecar's StorageImport)
 //
-// Each act needs this browser's admission with full rights, read again at each. A browser island does not pair (D-SDK-40),
+// Each act needs this browser's admission with full rights, read again at each. app_storage_join alone is also a waiting
+// browser's, whose network keeps its store on another device: nothing admits it before the person compared that store's
+// number (D-SOCK-18), the answer only chooses the store to follow, and that store's device admits it by a signature of
+// its own. A browser island does not pair (D-SDK-40),
 // so no act here does. A refusal is a code alone: STORAGE_ ones as sidecar's acts name them, never a name, a path or the
 // browser's own words (I-13). The page sees sealed bytes and nothing else of the store.
 
@@ -110,6 +113,8 @@ type pageStorageActs struct {
 	settings *pageStorageFolderSettings
 	// the member whose device this browser is, admitted with full rights
 	member func(write bool) (sidecar.Id, error)
+	// whether this browser waits for a store another device holds, which it may choose before any device admitted it
+	waiting func() bool
 	// the directory tar parts are staged in, opened for one export at a time
 	staging func() (*opfsRoot, error)
 	cancel  context.CancelFunc
@@ -127,7 +132,7 @@ func startPageStorageActs(network *pageNetwork) (pageComponent, error) {
 	stagingName := network.networkId.String() + ".export"
 	ctx, cancel := context.WithCancel(network.ctx)
 	self := &pageStorageActs{
-		core: network.local, settings: defaultPageStorageFolderSettings(), member: network.viewMember,
+		core: network.local, settings: defaultPageStorageFolderSettings(), member: network.viewMember, waiting: network.awaitsStore,
 		staging: func() (*opfsRoot, error) {
 			root, err := pageStorageFs().OpenStorageRoot(stagingName)
 			if err != nil {
@@ -220,7 +225,7 @@ func (self *pageStorageActs) request(raw []byte, operations map[string][]string)
 	if !ok {
 		return args, sidecarworker.CodeInvalid
 	}
-	if member, err := self.member(true); err != nil || member == (sidecar.Id{}) {
+	if member, err := self.member(true); (err != nil || member == (sidecar.Id{})) && (args["op"] != "app_storage_join" || !self.waiting()) {
 		return args, sidecarworker.CodeUnavailable
 	}
 	return args, ""
@@ -410,14 +415,7 @@ func (self *pageStorageActs) importFrom(ctx context.Context, files js.Value) (*p
 type pageJoinView struct {
 	Stage string `json:"stage"`
 	// The person's number for each store found and verified, those declined left out.
-	Numbers []*pageJoinNumber `json:"numbers,omitempty"`
-}
-
-// One store by the number the person compares.
-type pageJoinNumber struct {
-	Number string `json:"number"`
-	// The person said it is the same, and the store has yet to admit this browser.
-	Confirmed bool `json:"confirmed,omitempty"`
+	Numbers []*sidecarworker.AdmissionStore `json:"numbers,omitempty"`
 }
 
 // status without a holder's identity or the join's own words.
@@ -431,7 +429,7 @@ func pageJoinViewOf(status *sidecar.StorageJoinStatus) *pageJoinView {
 	}
 	for _, candidate := range status.Candidates {
 		if candidate.Verified && !candidate.Declined && candidate.SafetyNumber != "" {
-			view.Numbers = append(view.Numbers, &pageJoinNumber{Number: candidate.SafetyNumber, Confirmed: candidate.Confirmed})
+			view.Numbers = append(view.Numbers, &sidecarworker.AdmissionStore{Number: candidate.SafetyNumber, Confirmed: candidate.Confirmed})
 		}
 	}
 	return view

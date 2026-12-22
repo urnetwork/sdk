@@ -20,15 +20,27 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/evsservice"
 	"github.com/urnetwork/sidecar/evsservice/dropverify"
 	"github.com/urnetwork/sidecar/gkmservice"
+
+	"github.com/urnetwork/sdk/js/sidecarworker"
 )
 
 // The part's name in the network's status.
 const pageStorePartName = "stores"
+
+type pageStoreSettings struct {
+	// How long a browser that waits for a store another device holds rests between two looks for it, while the page asks.
+	ListInterval time.Duration
+}
+
+func defaultPageStoreSettings() *pageStoreSettings {
+	return &pageStoreSettings{ListInterval: 10 * time.Second}
+}
 
 // Registers the part, which a full member device's network takes.
 func init() {
@@ -37,6 +49,29 @@ func init() {
 		configureMember: configurePageStores,
 		start:           startPageStores,
 	})
+	pageWaitingStores = (*pageNetwork).waitingStores
+}
+
+// Whether this browser is enrolled on a Community network whose store another device holds, and has not joined it.
+func (self *pageNetwork) awaitsStore() bool {
+	status := self.local.Status()
+	return self.memberDevice && !self.ephemeral && self.local.Identity() != nil &&
+		status.State != sidecar.SidecarStateRevoked && status.State != sidecar.SidecarStateLocked &&
+		self.local.StorageMode() == sidecar.StorageModeNetwork && self.local.StoreJoinStatus().Joined == nil
+}
+
+// The stores a waiting browser found, looking again where it found none: a store its device just made is in no earlier
+// list, and the page asks while the person has it open, as an app that comes back to the front does.
+func (self *pageNetwork) waitingStores() []*sidecarworker.AdmissionStore {
+	if !self.awaitsStore() {
+		return nil
+	}
+	status := self.local.StoreJoinStatus()
+	stores := pageJoinViewOf(status).Numbers
+	if len(stores) == 0 && defaultPageStoreSettings().ListInterval <= time.Since(status.ListedAt) {
+		self.local.RefreshStoreJoin()
+	}
+	return stores
 }
 
 // The origin's stores, the program's one: a network opened again shares its files' handles.

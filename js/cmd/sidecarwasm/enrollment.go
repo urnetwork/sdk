@@ -69,6 +69,9 @@ func (self *pageNetwork) enroll(ctx context.Context, code string) error {
 	})
 }
 
+// The stores a waiting browser may join, where this leg reaches any (storage_engines_js.go); nil on the HTTP leg.
+var pageWaitingStores func(network *pageNetwork) []*sidecarworker.AdmissionStore
+
 func (self *pageNetwork) admission() *sidecarworker.AdmissionView {
 	status := self.local.Status()
 	view := &sidecarworker.AdmissionView{State: "unenrolled"}
@@ -105,6 +108,9 @@ func (self *pageNetwork) admission() *sidecarworker.AdmissionView {
 					view.VaultId = vault.String()
 				}
 			}
+		}
+		if view.State == "waiting" && pageWaitingStores != nil {
+			view.Stores = pageWaitingStores(self)
 		}
 	}
 	return view

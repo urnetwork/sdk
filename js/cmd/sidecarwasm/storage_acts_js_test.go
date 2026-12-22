@@ -126,7 +126,8 @@ func testActs(t *testing.T, core *testActsCore, partByteCount int64) *pageStorag
 	t.Cleanup(cancel)
 	return &pageStorageActs{
 		core: core, settings: settings, ctx: ctx, cancel: cancel,
-		member: func(write bool) (sidecar.Id, error) { return sidecar.Id{9}, nil },
+		member:  func(write bool) (sidecar.Id, error) { return sidecar.Id{9}, nil },
+		waiting: func() bool { return false },
 		staging: func() (*opfsRoot, error) {
 			root, err := stores.OpenStorageRoot(testOpfsStore)
 			if err != nil {
@@ -491,6 +492,16 @@ func TestStorageActsAreThePersons(t *testing.T) {
 	call(`"op":"app_storage_cap","cap":"none","confirmed":true`, "unavailable", "")
 	if code := exportCode(request); code != "unavailable" {
 		t.Errorf("an export by no admitted device: %s", code)
+	}
+	// a browser whose network keeps its store on another device chooses that store first, and does nothing else
+	const join = `"op":"app_storage_join","number":"22222","decision":"same","confirmed":true`
+	call(join, "unavailable", "")
+	acts.waiting = func() bool { return true }
+	call(join, "", "same 5 22222 true")
+	call(`"op":"app_storage_join","number":"33333","decision":"same","confirmed":true`, "invalid", "")
+	call(`"op":"app_storage_cap","cap":"none","confirmed":true`, "unavailable", "")
+	if code := exportCode(request); code != "unavailable" {
+		t.Errorf("an export by a waiting browser: %s", code)
 	}
 }
 
