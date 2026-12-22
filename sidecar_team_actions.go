@@ -687,7 +687,9 @@ func (self *SidecarTeam) PlanRemoveMember(requestJson string) (string, error) {
 		if err != nil {
 			return self.answer(answer, self.coreRefusal(err))
 		}
-		plan.KeepsNote = sidecarTeamRemovedKeepsNote
+		if plan != nil {
+			plan.KeepsNote = sidecarTeamRemovedKeepsNote
+		}
 		answer.Plan = plan
 		// a plan changes nothing, so it tells no listener
 		answer.Ok = true
