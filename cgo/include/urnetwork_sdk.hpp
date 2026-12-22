@@ -41055,6 +41055,7 @@ public:
 	void history(const std::string& repo_id, const std::string& path, SidecarHistoryCallback callback) const;
 	void readHead(const std::string& repo_id, const std::string& path, SidecarBytesCallback callback) const;
 	void readVersion(const std::string& repo_id, const std::string& path, int64_t version, SidecarBytesCallback callback) const;
+	int64_t verifiedSince(const std::string& repo_id, const std::string& ref_id) const;
 	void write(const std::string& repo_id, const std::string& path, const uint8_t* data, int32_t data_len, const std::string& versioning, SidecarResultCallback callback) const;
 };
 
@@ -63677,6 +63678,10 @@ inline void SidecarEvs::readHead(const std::string& repo_id, const std::string& 
 inline void SidecarEvs::readVersion(const std::string& repo_id, const std::string& path, int64_t version, SidecarBytesCallback callback) const {
 	auto* callback_fn = callback ? new SidecarBytesCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_evs_read_version(handle(), repo_id.c_str(), path.c_str(), version, callback_fn ? &detail::oneshot_sidecar_bytes : nullptr, callback_fn);
+}
+inline int64_t SidecarEvs::verifiedSince(const std::string& repo_id, const std::string& ref_id) const {
+	int64_t r = urnet_sidecar_evs_verified_since(handle(), repo_id.c_str(), ref_id.c_str());
+	return r;
 }
 inline void SidecarEvs::write(const std::string& repo_id, const std::string& path, const uint8_t* data, int32_t data_len, const std::string& versioning, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;

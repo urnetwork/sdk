@@ -4303,6 +4303,7 @@ void urnet_sidecar_evs_erasures(uint64_t self, const char* repo_id, urnet_sideca
 void urnet_sidecar_evs_history(uint64_t self, const char* repo_id, const char* path, urnet_sidecar_history_cb callback_result, void* callback_user_data);
 void urnet_sidecar_evs_read_head(uint64_t self, const char* repo_id, const char* path, urnet_sidecar_bytes_cb callback_result, void* callback_user_data);
 void urnet_sidecar_evs_read_version(uint64_t self, const char* repo_id, const char* path, int64_t version, urnet_sidecar_bytes_cb callback_result, void* callback_user_data);
+int64_t urnet_sidecar_evs_verified_since(uint64_t self, const char* repo_id, const char* ref_id);
 void urnet_sidecar_evs_write(uint64_t self, const char* repo_id, const char* path, const uint8_t* data, int32_t data_len, const char* versioning, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 
 /* ----- SidecarFiles ----- */

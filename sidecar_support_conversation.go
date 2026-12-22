@@ -160,7 +160,8 @@ type sidecarControlSupportParams struct {
 	SecretConfirmed bool                         `json:"secret_confirmed,omitempty"`
 	Agents          string                       `json:"agents,omitempty"`
 	AgentLogs       string                       `json:"agent_logs,omitempty"`
-	// support.state_watch: the revision the caller last read, 0 for none
+	// support.state_watch: the revision the caller last read, 0 for none; support.watch: the one its last reply named, 0
+	// to begin now
 	Revision uint64 `json:"revision,omitempty"`
 	// support.page: the cursor the page before answered, empty for the first page, and the most items, 0 for the core's
 	// SupportSettings.PageItemCount
@@ -212,7 +213,8 @@ type sidecarControlSupportListReply struct {
 
 // support.watch's reply, as urSupportWatchReply names it.
 type sidecarControlSupportWatchReply struct {
-	Updates []*sidecarControlSupportWatchLine `json:"updates"`
+	Updates  []*sidecarControlSupportWatchLine `json:"updates"`
+	Revision uint64                            `json:"revision,omitempty"`
 }
 
 // One update of support.watch's, as urSupportWatchLine names it.
@@ -696,6 +698,8 @@ func (self *SidecarSupport) watchRemote(ctx context.Context, remote sidecarBacke
 		dialOwn(ctx context.Context) (sidecarControlChannel, error)
 	})
 	failureCount := 0
+	// what the daemon's last answer reached, so an update told between two calls is in the next
+	revision := uint64(0)
 	for ctx.Err() == nil {
 		if 0 < failureCount {
 			wait := self.settings.WatchRetryMinInterval
@@ -711,7 +715,7 @@ func (self *SidecarSupport) watchRemote(ctx context.Context, remote sidecarBacke
 		}
 		callCtx, cancel := context.WithTimeout(ctx, self.settings.WatchCallTimeout)
 		reply := &sidecarControlSupportWatchReply{}
-		params := &sidecarControlSupportParams{Network: sidecarSupportNetwork(remote)}
+		params := &sidecarControlSupportParams{Network: sidecarSupportNetwork(remote), Revision: revision}
 		var err error
 		if !ownSession {
 			err = remote.call(callCtx, sidecarControlMethodSupportWatch, params, false, reply)
@@ -737,7 +741,7 @@ func (self *SidecarSupport) watchRemote(ctx context.Context, remote sidecarBacke
 			failureCount += 1
 			continue
 		}
-		failureCount = 0
+		failureCount, revision = 0, reply.Revision
 		for _, line := range reply.Updates {
 			if line != nil && line.Update != nil && ctx.Err() == nil {
 				tell(line.Update)

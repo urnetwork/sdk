@@ -52,6 +52,8 @@ type testSidecarEvsBackend struct {
 	hook func(ctx context.Context, call string) error
 	// format 2's half (sidecar_evs_drop_test.go): versioning asked, dry runs, drops and D-SDK-29's answer
 	drop testEvsDropFake
+	// VerifiedSince by ref
+	refIdGaps map[sidecar.Id]time.Time
 }
 
 type testEvsListener struct {
@@ -196,6 +198,12 @@ func (self *testSidecarEvsBackend) Write(ctx context.Context, repoId sidecar.Id,
 		listener(change)
 	}
 	return result, nil
+}
+
+func (self *testSidecarEvsBackend) VerifiedSince(repoId sidecar.Id, refId sidecar.Id) time.Time {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.refIdGaps[refId]
 }
 
 func (self *testSidecarEvsBackend) Erasures(ctx context.Context, repoId sidecar.Id) ([]*sidecar.SidecarErasure, error) {
@@ -765,6 +773,23 @@ func TestSidecarEvsErasuresFields(t *testing.T) {
 	}
 	if second := result.Erasures.Get(1); second.State != "done" || second.NextTryMillis != 0 || second.FinishMillis != 0 {
 		t.Errorf("second %+v", second)
+	}
+}
+
+// VerifiedSince is the time of the ref's newest gap, and 0 for a ref with none and for a call that names no ref.
+func TestSidecarEvsVerifiedSinceIsTheRefsNewestGap(t *testing.T) {
+	backend := newTestSidecarEvsBackend()
+	backend.refIdGaps = map[sidecar.Id]time.Time{{0x71}: time.UnixMilli(1_800_000_060_000)}
+	evs := newTestSidecarEvs(t, backend, nil)
+	repoId := testEvsRepoId(9)
+	if since := evs.VerifiedSince(repoId, newId([16]byte{0x71})); since != 1_800_000_060_000 {
+		t.Errorf("the ref's gap is at %d", since)
+	}
+	if since := evs.VerifiedSince(repoId, newId([16]byte{0x72})); since != 0 {
+		t.Errorf("a ref with no gap has one at %d", since)
+	}
+	if since := evs.VerifiedSince(repoId, nil); since != 0 {
+		t.Errorf("no ref has a gap at %d", since)
 	}
 }
 
