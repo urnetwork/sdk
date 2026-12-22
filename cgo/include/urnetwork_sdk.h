@@ -10512,6 +10512,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   disk_byte_count?: number
  *   disk_free_byte_count?: number
  *   full?: boolean
+ *   format2?: boolean
+ *   format2_purge?: boolean
+ *   format2_drop?: boolean
  *   cache_byte_count?: number
  *   cache_cap_byte_count?: number
  *   queued_count?: number

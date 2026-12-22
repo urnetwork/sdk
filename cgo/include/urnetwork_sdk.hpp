@@ -6662,6 +6662,9 @@ struct SidecarStorageStatus {
 	std::optional<int64_t> disk_byte_count;
 	std::optional<int64_t> disk_free_byte_count;
 	std::optional<bool> full;
+	std::optional<bool> format2;
+	std::optional<bool> format2_purge;
+	std::optional<bool> format2_drop;
 	std::optional<int64_t> cache_byte_count;
 	std::optional<int64_t> cache_cap_byte_count;
 	std::optional<int32_t> queued_count;
@@ -29552,6 +29555,15 @@ inline void to_json(nlohmann::json& j, const SidecarStorageStatus& v) {
 	if (v.full) {
 		j["full"] = *v.full;
 	}
+	if (v.format2) {
+		j["format2"] = *v.format2;
+	}
+	if (v.format2_purge) {
+		j["format2_purge"] = *v.format2_purge;
+	}
+	if (v.format2_drop) {
+		j["format2_drop"] = *v.format2_drop;
+	}
 	if (v.cache_byte_count) {
 		j["cache_byte_count"] = *v.cache_byte_count;
 	}
@@ -29684,6 +29696,21 @@ inline void from_json(const nlohmann::json& j, SidecarStorageStatus& v) {
 		bool tmp{};
 		it->get_to(tmp);
 		v.full = std::move(tmp);
+	}
+	if (auto it = j.find("format2"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.format2 = std::move(tmp);
+	}
+	if (auto it = j.find("format2_purge"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.format2_purge = std::move(tmp);
+	}
+	if (auto it = j.find("format2_drop"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.format2_drop = std::move(tmp);
 	}
 	if (auto it = j.find("cache_byte_count"); it != j.end() && !it->is_null()) {
 		int64_t tmp{};
