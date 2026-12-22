@@ -759,8 +759,9 @@ func (self *SidecarCompute) Redeem(code string) (string, error) {
 
 // A raise of an agent's or a gateway grant's budget for a day, a month or a run, filed as kind 21 for the person to
 // approve on an approval-capable device (§16.3): JSON, done once the approved raise reached the broker, or
-// approval_pending with the approval's id. Refused before anything is filed while kind 21's effect is not in this
-// build (BAL-M12-16).
+// approval_pending with the approval's id. A caller that waits asks again with that id as approval_id, and hears what
+// became of it, a denial too; a request without one asks the person anew once a raise ended or was denied. Refused
+// before anything is filed while kind 21's effect is not in this build (BAL-M12-16).
 func (self *SidecarCompute) RaiseBudget(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		args := &sidecar.ComputeBudgetRaiseArgs{}
