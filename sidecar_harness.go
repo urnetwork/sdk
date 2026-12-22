@@ -267,6 +267,24 @@ type sidecarHarnessAgentSpec struct {
 	} `json:"budget,omitempty"`
 }
 
+// What the daemon opens the agent with. It takes a budget for the agent's run, to the cent, and none for a day or a
+// month, so a spec that names one is refused rather than opened without it.
+func (self *sidecarHarnessAgentSpec) remoteParams(network string) (*sidecarControlHarnessAgentParams, error) {
+	params := &sidecarControlHarnessAgentParams{Task: self.Task, Hedge: self.Hedge, Network: network, Name: self.Name, Model: self.Model,
+		SingleAttempt: self.SingleAttempt, PlanFirst: self.PlanFirst, Mentor: self.Mentor, MentorLabelAcknowledged: self.MentorLabelAcknowledged,
+		Fallback: self.Fallback, Tools: self.Tools, Instructions: self.Instructions}
+	if self.Budget != nil {
+		if self.Budget.Day != 0 || self.Budget.Month != 0 || self.Budget.Run < 0 {
+			return nil, errSidecarHarnessRequest
+		}
+		if 0 < self.Budget.Run {
+			// the daemon refuses a part of a cent
+			params.RunBudgetUsd = strconv.FormatFloat(self.Budget.Run, 'f', -1, 64)
+		}
+	}
+	return params, nil
+}
+
 // USD as nano-USD, rounded down; 0 for none.
 func sidecarHarnessNanoUsd(usd float64) uint64 {
 	if !(0 < usd) {
@@ -283,23 +301,13 @@ func (self *SidecarHarness) NewAgent(specJson string) (string, error) {
 			return "", errSidecarHarnessRequest
 		}
 		if self.harness == nil {
+			params, err := spec.remoteParams(self.network())
+			if err != nil {
+				return "", err
+			}
 			publication := self.beginRemoteAgentPublication()
 			defer self.endRemoteAgentPublication(publication)
 			reply := &sidecarControlHarnessAgentReply{}
-			runBudgetUsd := ""
-			if budget := spec.Budget; budget != nil {
-				if 0 < budget.Run {
-					runBudgetUsd = strconv.FormatFloat(budget.Run, 'f', -1, 64)
-				}
-				if 0 < budget.Day || 0 < budget.Month {
-					return "", errSidecarHarnessRemoteUnbuilt
-				}
-			}
-			if len(spec.Tools) != 0 {
-				// never an agent with more tools than its person chose
-				return "", errSidecarHarnessRemoteUnbuilt
-			}
-			params := &sidecarControlHarnessAgentParams{Instructions: spec.Instructions, RunBudgetUsd: runBudgetUsd, Task: spec.Task, Hedge: spec.Hedge, Network: self.network(), Name: spec.Name, Model: spec.Model, SingleAttempt: spec.SingleAttempt, PlanFirst: spec.PlanFirst, Mentor: spec.Mentor, MentorLabelAcknowledged: spec.MentorLabelAcknowledged, Fallback: spec.Fallback}
 			if err := self.remote().call(self.ctx(), sidecarControlMethodHarnessAgent, params, true, reply); err != nil {
 				return "", err
 			}
@@ -1125,6 +1133,7 @@ type sidecarControlHarnessAgentParams struct {
 	Model                   string               `json:"model,omitempty"`
 	Instructions            string               `json:"instructions,omitempty"`
 	RunBudgetUsd            string               `json:"run_budget_usd,omitempty"`
+	Tools                   []string             `json:"tools,omitempty"`
 }
 
 // What harness.agent answers.
