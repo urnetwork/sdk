@@ -273,14 +273,15 @@ func sidecarStorageLocalFolderOf(dir string, folders SidecarStorageFolders) (sid
 	return sidecarStorageLocalFolder(dir)
 }
 
-// See sidecarStorageBackend. Only the holder writes its export: refused before the folder is touched elsewhere.
+// See sidecarStorageBackend. The store this device holds, or the network's that another device holds, which its holder
+// hands to an Owner's consented device alone; refused before the folder is touched for any other.
 func (self *sidecarStorageLocalBackend) export(ctx context.Context, dir string, folders SidecarStorageFolders, progress func(*sidecarStorageExport)) (*sidecarStorageExport, error) {
 	state := self.local.StorageStatus()
 	switch {
 	case state.Mode == sidecarStorageModeHosted:
 		return nil, &sidecarStorageRefusal{code: sidecarStorageRefused, message: "a hosted network's store is URnetwork's: exporting it is not built"}
-	case !state.HolderThis:
-		return nil, &sidecarStorageRefusal{code: sidecarStorageNotDriver, message: "only the device that holds the store exports it"}
+	case !state.HolderThis && state.Mode == sidecarStorageModeIsland:
+		return nil, &sidecarStorageRefusal{code: sidecarStorageNotDriver, message: "only the device that holds an island's store exports it"}
 	}
 	folder, err := sidecarStorageLocalFolderOf(dir, folders)
 	if err != nil {
