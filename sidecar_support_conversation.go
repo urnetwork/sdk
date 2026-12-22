@@ -42,6 +42,8 @@
 //	                           daemon's
 //	Settings()                 the person's switches and the network's restrictions; remote: support.settings
 //	SetSettings(settingsJson)  sets the person's switches from the app's UI; remote: the Confirm method support.set
+//	AutomaticReports(), SetAutomaticReports(requestJson), PreviewAutomaticReports(code)
+//	                           the person's grants of automatic failure reports (sidecar_support_auto.go)
 //	AddListener(listener)      support_update's enumerated fields, which taint nothing (§28.9); remote: support.watch
 //	                           long-polled on a session of its own, so the backend's call session stays free, until the
 //	                           Sub or the Sidecar closes; and a change of Settings as an update of type settings with
@@ -160,6 +162,11 @@ type sidecarControlSupportParams struct {
 	SecretConfirmed bool                         `json:"secret_confirmed,omitempty"`
 	Agents          string                       `json:"agents,omitempty"`
 	AgentLogs       string                       `json:"agent_logs,omitempty"`
+	// support.auto_preview: one of the support log's codes; support.auto_set: on or off, one agent by name, the days
+	Code  string `json:"code,omitempty"`
+	Auto  string `json:"auto,omitempty"`
+	Agent string `json:"agent,omitempty"`
+	Days  int    `json:"days,omitempty"`
 	// support.state_watch: the revision the caller last read, 0 for none; support.watch: the one its last reply named, 0
 	// to begin now
 	Revision uint64 `json:"revision,omitempty"`
