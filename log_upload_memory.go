@@ -63,10 +63,12 @@ package sdk
 //
 // An upload that no longer waits goes on once its device closes: the zip to
 // its end, and the post, which runs on the api, for as long as the network
-// takes. What it holds then is no longer the device's: as the device closes it
-// becomes a count among the API work of the device's strategy (connect
-// ClientStrategy.CountApiMemory), which the closed device's ledger gives up
-// and the next device's takes over (uploadLogsPart).
+// takes. What it holds then is no longer the device's: the end of the device's
+// context has it become a count among the API work of the device's strategy
+// (connect ClientStrategy.CountApiMemory), which the closed device's ledger
+// gives up and the next device's takes over (uploadLogsPart). That runs beside
+// the close and not in it, so the ledger can show it for a moment after the
+// close returns.
 //
 // A process with no device, or a device with no ledger (no memory target, a
 // desktop), zips and posts at once, counted nowhere: the platforms differ only

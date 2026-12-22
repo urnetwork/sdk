@@ -7913,11 +7913,6 @@ func (self *DeviceLocal) close() {
 	if self.networkRetry != nil {
 		self.networkRetry.close()
 	}
-	// before the ledger, so what waited for its turn over this device's line
-	// goes on with neither
-	if backstop := self.transferMemory.memoryBackstop(); backstop != nil && self.clientStrategy != nil {
-		self.clientStrategy.ReleaseMemoryBackstop(backstop)
-	}
 	// The strategy's API work is no longer this device's: its answers no longer
 	// read into the device's ledger, and what its requests in flight hold
 	// leaves it now, for the next device's (connect
@@ -7925,6 +7920,9 @@ func (self *DeviceLocal) close() {
 	// its context; the space's own, and those the platform needs, go on.
 	if dial := self.transferMemory.dialBudget(); dial != nil && self.clientStrategy != nil {
 		self.clientStrategy.ReleaseResponseBodyBudget(dial)
+	}
+	if backstop := self.transferMemory.memoryBackstop(); backstop != nil && self.clientStrategy != nil {
+		self.clientStrategy.ReleaseMemoryBackstop(backstop)
 	}
 	// the space's policy no longer follows this device
 	if !self.settings.HostedIncompatible {
