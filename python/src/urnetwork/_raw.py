@@ -3925,12 +3925,18 @@ def bind(lib):
     lib.urnet_sidecar_connections_connect.restype = c_bool
     lib.urnet_sidecar_connections_disconnect.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_connections_disconnect.restype = c_bool
+    lib.urnet_sidecar_connections_dismiss_replace.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_connections_dismiss_replace.restype = c_bool
     lib.urnet_sidecar_connections_list.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_connections_list.restype = c_void_p
+    lib.urnet_sidecar_connections_replace.argtypes = [c_uint64, c_char_p, urnet_sidecar_connect_cb, c_void_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_connections_replace.restype = c_bool
     lib.urnet_sidecar_connections_services.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_connections_services.restype = c_void_p
     lib.urnet_sidecar_connections_services_with_disclosures.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_connections_services_with_disclosures.restype = c_void_p
+    lib.urnet_sidecar_connections_to_replace.argtypes = [c_uint64, POINTER(c_void_p)]
+    lib.urnet_sidecar_connections_to_replace.restype = c_void_p
     lib.urnet_sidecar_connections_use_here.argtypes = [c_uint64, c_char_p, urnet_sidecar_connect_cb, c_void_p, POINTER(c_void_p)]
     lib.urnet_sidecar_connections_use_here.restype = c_bool
     lib.urnet_sidecar_directory_announce_repo.argtypes = [c_uint64, c_char_p, c_char_p, urnet_sidecar_result_cb, c_void_p]
@@ -4093,6 +4099,8 @@ def bind(lib):
     lib.urnet_sidecar_harness_prune_plan.restype = c_void_p
     lib.urnet_sidecar_harness_register_remote_key.argtypes = [c_uint64, c_char_p, c_bool, POINTER(c_void_p)]
     lib.urnet_sidecar_harness_register_remote_key.restype = c_bool
+    lib.urnet_sidecar_harness_remote_models.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_harness_remote_models.restype = c_void_p
     lib.urnet_sidecar_harness_respond_question.argtypes = [c_uint64, c_char_p, c_char_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_harness_respond_question.restype = c_bool
     lib.urnet_sidecar_harness_respond_ui.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]

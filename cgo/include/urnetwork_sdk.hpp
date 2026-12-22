@@ -40985,9 +40985,12 @@ public:
 	void answer(const std::string& request_id, const std::string& answer_json) const;
 	void connect(const std::string& request_json, SidecarConnectListener listener) const;
 	void disconnect(const std::string& label) const;
+	void dismissReplace(const std::string& label) const;
 	std::string list() const;
+	void replace(const std::string& label, SidecarConnectListener listener) const;
 	std::string services() const;
 	std::string servicesWithDisclosures(const std::string& locale) const;
+	std::string toReplace() const;
 	void useHere(const std::string& label, SidecarConnectListener listener) const;
 };
 
@@ -41105,6 +41108,7 @@ public:
 	std::string prune(const std::string& spec_json) const;
 	std::string prunePlan(const std::string& spec_json) const;
 	void registerRemoteKey(const std::string& reference, bool confirmed) const;
+	std::string remoteModels(const std::string& harness, const std::string& options_json) const;
 	void respondQuestion(const std::string& agent, const std::string& run, const std::string& response_json) const;
 	void respondUi(const std::string& request_id, const std::string& response_json) const;
 	std::string reviewFirstPass(const std::string& agent_id, const std::string& run_id, int64_t revision) const;
@@ -63322,6 +63326,16 @@ inline void SidecarConnections::disconnect(const std::string& label) const {
 		throw Error("urnet: urnet_sidecar_connections_disconnect failed");
 	}
 }
+inline void SidecarConnections::dismissReplace(const std::string& label) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_connections_dismiss_replace(handle(), label.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_connections_dismiss_replace failed");
+	}
+}
 inline std::string SidecarConnections::list() const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_connections_list(handle(), &err_c);
@@ -63329,6 +63343,23 @@ inline std::string SidecarConnections::list() const {
 		detail::throwError(err_c);
 	}
 	return detail::takeString(r_c);
+}
+inline void SidecarConnections::replace(const std::string& label, SidecarConnectListener listener) const {
+	std::shared_ptr<SidecarConnectListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarConnectListener>(std::move(listener));
+	}
+	if (listener_fn) {
+		retain(listener_fn);
+	}
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_connections_replace(handle(), label.c_str(), listener_fn ? &detail::retained_sidecar_connect : nullptr, listener_fn.get(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_connections_replace failed");
+	}
 }
 inline std::string SidecarConnections::services() const {
 	char* err_c = nullptr;
@@ -63341,6 +63372,14 @@ inline std::string SidecarConnections::services() const {
 inline std::string SidecarConnections::servicesWithDisclosures(const std::string& locale) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_connections_services_with_disclosures(handle(), locale.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarConnections::toReplace() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_connections_to_replace(handle(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -63984,6 +64023,14 @@ inline void SidecarHarness::registerRemoteKey(const std::string& reference, bool
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_harness_register_remote_key failed");
 	}
+}
+inline std::string SidecarHarness::remoteModels(const std::string& harness, const std::string& options_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_remote_models(handle(), harness.c_str(), options_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
 }
 inline void SidecarHarness::respondQuestion(const std::string& agent, const std::string& run, const std::string& response_json) const {
 	char* err_c = nullptr;

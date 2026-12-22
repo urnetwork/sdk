@@ -48,6 +48,10 @@ var (
 func newPageSettings() *sidecar.SidecarSettings {
 	settings := sidecar.DefaultSidecarSettings()
 	settings.KeychainSettings.ApplyWasmPassCost()
+	// the picker says of a local model that the person's computers run it (DESIGN-COMPUTE §40.16)
+	infer := *settings.Infer
+	infer.BrowserTab = true
+	settings.Infer = &infer
 	return settings
 }
 

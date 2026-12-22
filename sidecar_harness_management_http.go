@@ -46,6 +46,11 @@ func (self *SidecarHarness) Launch(harness string, specJson string) (string, err
 	return traceWithReturnError(func() (string, error) { return "", ErrSidecarComputeNotBuilt })
 }
 
+// No other host's models can be read on this leg.
+func (self *SidecarHarness) RemoteModels(harness string, optionsJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) { return "", ErrSidecarComputeNotBuilt })
+}
+
 // No native subscription is available.
 func (self *SidecarHarness) Watch(harness string, optionsJson string) error {
 	return traceWithError(func() error { return ErrSidecarComputeNotBuilt })
