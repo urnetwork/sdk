@@ -14,6 +14,8 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"reflect"
 	"runtime"
 	"slices"
 	"sync"
@@ -79,13 +81,19 @@ func (self *sidecarCountingSource[R]) counts() (readCount int, rowCount int, byt
 
 // How many of the rows given are still held by something.
 func (self *sidecarCountingSource[R]) heldRowCount() int {
-	runtime.GC()
-	runtime.GC()
 	self.lock.Lock()
 	defer self.lock.Unlock()
+	return sidecarHeldCount(self.givenRows)
+}
+
+// How many of values something still holds.
+func sidecarHeldCount[T any](values []weak.Pointer[T]) int {
+	// the second pass frees what the first one's finalizers let go
+	runtime.GC()
+	runtime.GC()
 	held := 0
-	for _, row := range self.givenRows {
-		if row.Value() != nil {
+	for _, value := range values {
+		if value.Value() != nil {
 			held += 1
 		}
 	}
@@ -283,6 +291,51 @@ func sidecarTestJson(t *testing.T, value any) string {
 		t.Fatal(err)
 	}
 	return string(content)
+}
+
+// What an app pays to read a snapshot, by binding. On the C ABI and in a page it
+// crosses once, as json. With gomobile the app holds a reference and each field
+// and each row it reads is a call, which copies a string each time.
+type sidecarBindingCost struct {
+	jsonByteCount   int
+	callCount       int
+	stringByteCount int
+}
+
+// The cost of reading every field of a snapshot once, as a holder does.
+func sidecarBindingCostOf(t *testing.T, snapshot any) sidecarBindingCost {
+	t.Helper()
+	cost := sidecarBindingCost{jsonByteCount: len(sidecarTestJson(t, snapshot))}
+	var read func(value reflect.Value)
+	read = func(value reflect.Value) {
+		if value.Kind() == reflect.String {
+			cost.stringByteCount += value.Len()
+		}
+		if value.Kind() != reflect.Pointer || value.IsNil() || value.Elem().Kind() != reflect.Struct {
+			return
+		}
+		if get := value.MethodByName("Get"); get.IsValid() {
+			count := int(value.MethodByName("Len").Call(nil)[0].Int())
+			cost.callCount += 1 + count
+			for i := range count {
+				read(get.Call([]reflect.Value{reflect.ValueOf(i)})[0])
+			}
+			return
+		}
+		fields := value.Elem()
+		for i := range fields.NumField() {
+			if fields.Type().Field(i).IsExported() {
+				cost.callCount += 1
+				read(fields.Field(i))
+			}
+		}
+	}
+	read(reflect.ValueOf(snapshot))
+	return cost
+}
+
+func (self sidecarBindingCost) String() string {
+	return fmt.Sprintf("%d B of json; with gomobile %d calls and %d B of strings", self.jsonByteCount, self.callCount, self.stringByteCount)
 }
 
 // What one update costs in allocations and in bytes allocated, from the

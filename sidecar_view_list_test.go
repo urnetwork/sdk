@@ -524,6 +524,60 @@ func TestSidecarListEditsLeadToTheRowsNow(t *testing.T) {
 	}
 }
 
+// The pages of an answer that came whole are those of a source with a cursor,
+// for each row to start from, one that is gone included, and rows of one place
+// stay in one order.
+func TestSidecarPageOfAWholeAnswer(t *testing.T) {
+	compare := func(a *sidecarTestRow, b *sidecarTestRow) int { return a.Place - b.Place }
+	rows := []*sidecarTestRow{}
+	for i := range 9 {
+		// three to a place, and none at places 1, 3 and 5
+		rows = append(rows, &sidecarTestRow{Key: fmt.Sprint("k", i), Place: 2 * (i / 3)})
+	}
+	shuffled := slices.Clone(rows)
+	rand.New(rand.NewPCG(1, 2)).Shuffle(len(shuffled), func(i int, j int) {
+		shuffled[i], shuffled[j] = shuffled[j], shuffled[i]
+	})
+	from := append([]*sidecarTestRow{nil, {Key: "gone", Place: -1}, {Key: "gone", Place: 1}, {Key: "k1a", Place: 0}, {Key: "gone", Place: 9}}, rows...)
+	for _, from := range from {
+		for _, older := range []bool{false, true} {
+			for _, inclusive := range []bool{false, true} {
+				for _, rowCount := range []int{1, 4, 20} {
+					request := &sidecarPageRequest[sidecarTestRow]{from: from, older: older, inclusive: inclusive, rowCount: rowCount}
+					want := slices.DeleteFunc(slices.Clone(rows), func(row *sidecarTestRow) bool {
+						if from == nil {
+							return false
+						}
+						order := sidecarCompareRows(compare, row, from)
+						if older {
+							order = -order
+						}
+						return order < 0 || order == 0 && !inclusive
+					})
+					more := rowCount < len(want)
+					if more && older {
+						want = want[len(want)-rowCount:]
+					} else if more {
+						want = want[:rowCount]
+					}
+					for _, answer := range [][]*sidecarTestRow{rows, shuffled} {
+						page := sidecarPageOf(answer, request, compare)
+						if !slices.Equal(sidecarTestKeys(page.rows), sidecarTestKeys(want)) || page.more != more || page.totalCount != len(rows) {
+							t.Fatalf("from %+v older %t inclusive %t: %v more %t, want %v more %t",
+								from, older, inclusive, sidecarTestKeys(page.rows), page.more, sidecarTestKeys(want), more)
+						}
+						for _, row := range page.rows {
+							if slices.Contains(answer, row) {
+								t.Fatal("a page has the source's own row, which the list writes to")
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
 func sidecarTestKeys(rows []*sidecarTestRow) []string {
 	keys := []string{}
 	for _, row := range rows {

@@ -66,6 +66,7 @@ type Sidecar struct {
 	remote         *sidecarRemoteBackend
 	channel        *sidecarPortChannel
 	events         chan *SidecarEvent
+	sidecarPageCore
 
 	stateLock sync.Mutex
 	listeners map[int]SidecarEventListener
@@ -258,7 +259,9 @@ func (self *Sidecar) Close() {
 		return
 	}
 	self.remote.close()
-	self.channel.close()
+	if self.channel != nil {
+		self.channel.close()
+	}
 	self.cancel()
 }
 

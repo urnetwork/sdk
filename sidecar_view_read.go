@@ -57,7 +57,8 @@ type SidecarReadState struct {
 }
 
 // Why a source could not answer. A source returns it for what the screen tells
-// apart; any other error is a failed read with no id.
+// apart; any other error is a failed read with no id, offline when no daemon
+// answers (sidecarIsOffline).
 type sidecarReadError struct {
 	// SidecarReadUnavailable, SidecarReadNotAllowed or SidecarReadLocked, which
 	// hide what is held; "" for a read that failed
@@ -78,6 +79,12 @@ func (self *sidecarReadError) Error() string {
 		return self.state
 	}
 	return SidecarReadFailed
+}
+
+// Whether a read or a write failed for want of a connection.
+func sidecarIsOffline(err error) bool {
+	var readError *sidecarReadError
+	return errors.Is(err, errSidecarRemoteOffline) || errors.As(err, &readError) && readError.offline
 }
 
 // The state of a read inside a controller's state. The zero value is a read
@@ -137,7 +144,7 @@ func sidecarReadAnswered[S any](state *S, readOf func(state *S) *sidecarRead, an
 // Whether what is held is hidden now.
 func (self *sidecarRead) fail(err error, answeredAt time.Time) bool {
 	self.failed = true
-	self.offline = false
+	self.offline = sidecarIsOffline(err)
 	self.refreshing = false
 	self.errorId = ""
 	self.hidden = ""
@@ -147,7 +154,6 @@ func (self *sidecarRead) fail(err error, answeredAt time.Time) bool {
 	var readError *sidecarReadError
 	if errors.As(err, &readError) {
 		self.hidden = readError.state
-		self.offline = readError.offline
 		self.errorId = readError.id
 	}
 	if self.hidden != "" {

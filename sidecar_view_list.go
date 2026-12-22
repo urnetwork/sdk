@@ -129,6 +129,9 @@ type sidecarPage[R any] struct {
 	more bool
 	// how many the whole list has, for "of 1,240"; 0 when not known
 	totalCount int
+	// what the source says beside the rows, such as counts or a switch, for the
+	// config's setFacts; nil for nothing
+	facts any
 }
 
 // Where the rows come from. A read runs off the view's goroutine and ends when
@@ -168,7 +171,7 @@ const (
 	sidecarListLoadNewer
 )
 
-// What a list is made of. Every field is needed but newestFirst.
+// What a list is made of. Every field is needed but newestFirst and setFacts.
 type sidecarListConfig[S any, R any] struct {
 	source   sidecarListSource[R]
 	settings *sidecarListSettings
@@ -180,6 +183,9 @@ type sidecarListConfig[S any, R any] struct {
 	// the newest row is shown first, as in a mailbox, not last, as in a
 	// conversation
 	newestFirst bool
+	// sets a page's facts in the state, in the one change that sets its rows;
+	// nil when no page has any
+	setFacts func(state *S, facts any)
 }
 
 // A windowed list of a controller. For the view's goroutine alone, as its
@@ -399,6 +405,11 @@ func (self *sidecarList[S, R]) answered(
 	if err == nil {
 		self.answeredAt = time.Now()
 	}
+	setFacts := func(state *S) {
+		if page.facts != nil && self.setFacts != nil {
+			self.setFacts(state, page.facts)
+		}
+	}
 	self.view.change(func(state *S) {
 		window := self.windowOf(state)
 		window.older = sidecarListEdgeAfter(window.older, false)
@@ -414,11 +425,13 @@ func (self *sidecarList[S, R]) answered(
 			}
 		case load == sidecarListLoadOpen || load == sidecarListLoadRefresh:
 			sidecarReadAnswered(state, self.readOf, self.answeredAt, func() bool {
+				setFacts(state)
 				self.replaceRows(window, request, page)
 				self.applySaid(window, saidRows)
 				return window.empty()
 			})
 		case !moved:
+			setFacts(state)
 			self.joinRows(window, request, page)
 			self.applySaid(window, saidRows)
 			self.readOf(state).empty = window.empty()
@@ -521,10 +534,54 @@ func (self *sidecarList[S, R]) compareShown(a *R, b *R) int {
 	if self.newestFirst {
 		a, b = b, a
 	}
-	if order := self.compare(a, b); order != 0 {
+	return sidecarCompareRows(self.compare, a, b)
+}
+
+// The older row first, and by key where compare calls them equal, so that the
+// order is the same in every page and window.
+func sidecarCompareRows[R any](compare func(a *R, b *R) int, a *R, b *R) int {
+	if order := compare(a, b); order != 0 {
 		return order
 	}
 	return strings.Compare(sidecarRowKey(a), sidecarRowKey(b))
+}
+
+// The page asked for out of an answer that came whole, for a source with no
+// cursor. compare is the list's. The rows given are copies, so the source keeps
+// its answer for the next page: what it holds is that one answer, which it lets
+// go at Stop.
+func sidecarPageOf[R any](rows []*R, request *sidecarPageRequest[R], compare func(a *R, b *R) int) *sidecarPage[R] {
+	if !slices.IsSortedFunc(rows, func(a *R, b *R) int { return sidecarCompareRows(compare, a, b) }) {
+		rows = slices.Clone(rows)
+		slices.SortFunc(rows, func(a *R, b *R) int { return sidecarCompareRows(compare, a, b) })
+	}
+	page := &sidecarPage[R]{totalCount: len(rows)}
+	if request.from != nil {
+		at, found := slices.BinarySearchFunc(rows, request.from, func(row *R, from *R) int {
+			return sidecarCompareRows(compare, row, from)
+		})
+		if found && request.inclusive == request.older {
+			at += 1
+		}
+		if request.older {
+			rows = rows[:at]
+		} else {
+			rows = rows[at:]
+		}
+	}
+	page.more = request.rowCount < len(rows)
+	if page.more {
+		if request.older {
+			rows = rows[len(rows)-request.rowCount:]
+		} else {
+			rows = rows[:request.rowCount]
+		}
+	}
+	for _, row := range rows {
+		given := *row
+		page.rows = append(page.rows, &given)
+	}
+	return page
 }
 
 // The rows as they are shown, one for each key; nil for none.
