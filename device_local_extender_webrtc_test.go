@@ -43,6 +43,15 @@ func newTestWebRtcSignalingManager(t *testing.T) *connect.WebRtcManager {
 	return manager
 }
 
+// Gives a client a route, as its connection to the platform does. Nothing arrives
+// on it.
+func testConnectClient(client *connect.Client) {
+	client.RouteManager().UpdateTransport(
+		connect.NewReceiveGatewayTransport(),
+		[]connect.Route{make(chan []byte)},
+	)
+}
+
 // The device setting is on by default (owner, 2026-11-11), in the settings
 // every app, the c abi and the sn miner start from.
 func TestProvideExtenderWebRtcIsOnByDefault(t *testing.T) {
@@ -78,6 +87,7 @@ func TestDeviceLocalProviderExtenderServesTheWebRtcCarrierByDefault(t *testing.T
 	if settings.SignalingManager() != providerManager {
 		t.Fatal("the role signals through another manager than the provider client's")
 	}
+	testConnectClient(fixture.device.provider.Client())
 
 	fixture.waitPass()
 	expectedCarriers := []string{
@@ -101,6 +111,51 @@ func TestDeviceLocalProviderExtenderServesTheWebRtcCarrierByDefault(t *testing.T
 	if !providerManager.HasExtenderCarrierAnswerer() {
 		t.Fatal("the role installed no answerer on the provider client's manager")
 	}
+}
+
+// Root cause: the role posted its activation as soon as its listeners were bound,
+// ahead of its client's connection to the platform, which is how the operator reaches
+// it for the webrtc test (connect/EXTENDER.md G3, S8). Observable: a role with webrtc
+// alone posts nothing with no connection, and posts the carrier once connected.
+func TestDeviceLocalProviderExtenderOffersWebRtcOnceItsClientIsConnected(t *testing.T) {
+	tcpPort := testFreeTcpPort(t)
+	testHoldTcpPort(t, tcpPort)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	client := connect.NewClientWithDefaults(ctx, connect.NewId(), connect.NewNoContractClientOob())
+	defer client.Close()
+	fixture := newTestProvideExtenderFixtureWithOptions(t, &testProvideExtenderFixtureOptions{
+		webRtc: true,
+		configure: func(settings *deviceLocalExtenderSettings) {
+			settings.TcpPort = tcpPort
+			settings.SignalingManager = client.WebRtcManager
+			testTcpRetry(settings, make(chan time.Duration, 16), make(chan time.Time))
+		},
+	})
+
+	fixture.waitPass()
+	// the second pass begins once the first is over
+	fixture.step(time.Minute)
+	select {
+	case post := <-fixture.operator.posts:
+		t.Fatalf("v%d posted %v with the client not connected", post.ipVersion, post.args.Carriers)
+	default:
+	}
+
+	// a role still connecting is setting up, not failed
+	fixture.waitStatus("waiting for the connection", func(status *ExtenderProvideStatus) bool {
+		return status.State == ExtenderProvideStateSettingUp && status.LastActivationError != ""
+	})
+
+	testConnectClient(client)
+	for range 2 {
+		if post := fixture.waitPost(); !slices.Contains(post.args.Carriers, connect.ExtenderCarrierWebRtc) {
+			t.Fatalf("v%d carriers = %v, expected webrtc", post.ipVersion, post.args.Carriers)
+		}
+	}
+	fixture.waitStatus("activated", func(status *ExtenderProvideStatus) bool {
+		return status.ActivatedV4 && status.ActivatedV6
+	})
 }
 
 // Root cause: a role off for want of tcp 443 can never be accepted, however
@@ -261,8 +316,8 @@ func (self *testOfferAnswererStub) AnswerWebRtcExtenderOffer(
 // Root cause: no device dialed the webrtc carrier: nothing installed a
 // carrier on a device's connect settings or opened its directory (S8).
 // Observable: a space's strategy carries the carrier; once the device's
-// provider client exists the space signals through it and the directory lists
-// the carrier, and once the device closes, it does not.
+// provider client exists the space signals through it, once that client is
+// connected the directory lists the carrier, and once the device closes, it does not.
 func TestDeviceLocalSignalsItsWebRtcExtenderDialsThroughItsProviderClient(t *testing.T) {
 	fixture := newTestProvideExtenderFixture(t, nil)
 	space := fixture.networkSpace
@@ -272,8 +327,15 @@ func TestDeviceLocalSignalsItsWebRtcExtenderDialsThroughItsProviderClient(t *tes
 	if space.extenderWebRtcDial == nil {
 		t.Fatal("the space has no webrtc dial signaling")
 	}
-	if !space.extenderWebRtcDial.HasClient() || !space.extenderDirectory.WebRtcCarrierEnabled() {
-		t.Fatal("the device's provider client is not what its webrtc dials signal through")
+	if !space.extenderWebRtcDial.HasClient() || space.extenderDirectory.WebRtcCarrierEnabled() {
+		t.Fatal("the device's provider client is not what its webrtc dials wait for")
+	}
+	testConnectClient(fixture.device.provider.Client())
+	for deadline := time.Now().Add(60 * time.Second); !space.extenderDirectory.WebRtcCarrierEnabled(); {
+		if deadline.Before(time.Now()) {
+			t.Fatal("the connected provider client is not what the webrtc dials signal through")
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 	if err := fixture.device.CloseAndWait(context.Background()); err != nil {
 		t.Fatal(err)
