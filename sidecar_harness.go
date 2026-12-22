@@ -45,6 +45,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -285,7 +286,20 @@ func (self *SidecarHarness) NewAgent(specJson string) (string, error) {
 			publication := self.beginRemoteAgentPublication()
 			defer self.endRemoteAgentPublication(publication)
 			reply := &sidecarControlHarnessAgentReply{}
-			params := &sidecarControlHarnessAgentParams{Task: spec.Task, Hedge: spec.Hedge, Network: self.network(), Name: spec.Name, Model: spec.Model, SingleAttempt: spec.SingleAttempt, PlanFirst: spec.PlanFirst, Mentor: spec.Mentor, MentorLabelAcknowledged: spec.MentorLabelAcknowledged, Fallback: spec.Fallback}
+			runBudgetUsd := ""
+			if budget := spec.Budget; budget != nil {
+				if 0 < budget.Run {
+					runBudgetUsd = strconv.FormatFloat(budget.Run, 'f', -1, 64)
+				}
+				if 0 < budget.Day || 0 < budget.Month {
+					return "", errSidecarHarnessRemoteUnbuilt
+				}
+			}
+			if len(spec.Tools) != 0 {
+				// never an agent with more tools than its person chose
+				return "", errSidecarHarnessRemoteUnbuilt
+			}
+			params := &sidecarControlHarnessAgentParams{Instructions: spec.Instructions, RunBudgetUsd: runBudgetUsd, Task: spec.Task, Hedge: spec.Hedge, Network: self.network(), Name: spec.Name, Model: spec.Model, SingleAttempt: spec.SingleAttempt, PlanFirst: spec.PlanFirst, Mentor: spec.Mentor, MentorLabelAcknowledged: spec.MentorLabelAcknowledged, Fallback: spec.Fallback}
 			if err := self.remote().call(self.ctx(), sidecarControlMethodHarnessAgent, params, true, reply); err != nil {
 				return "", err
 			}
@@ -1109,6 +1123,8 @@ type sidecarControlHarnessAgentParams struct {
 	Agent                   string               `json:"agent,omitempty"`
 	Name                    string               `json:"name,omitempty"`
 	Model                   string               `json:"model,omitempty"`
+	Instructions            string               `json:"instructions,omitempty"`
+	RunBudgetUsd            string               `json:"run_budget_usd,omitempty"`
 }
 
 // What harness.agent answers.
