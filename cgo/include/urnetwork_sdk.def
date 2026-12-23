@@ -2056,6 +2056,8 @@ EXPORTS
 	urnet_sidecar_connections_connect
 	urnet_sidecar_connections_disconnect
 	urnet_sidecar_connections_dismiss_replace
+	urnet_sidecar_connections_leave
+	urnet_sidecar_connections_leave_plan
 	urnet_sidecar_connections_list
 	urnet_sidecar_connections_replace
 	urnet_sidecar_connections_services
@@ -2236,6 +2238,7 @@ EXPORTS
 	urnet_sidecar_mail_book_check_address
 	urnet_sidecar_mail_book_codes
 	urnet_sidecar_mail_book_create_address
+	urnet_sidecar_mail_book_create_admin_inbox
 	urnet_sidecar_mail_book_create_category
 	urnet_sidecar_mail_book_create_group
 	urnet_sidecar_mail_book_create_passkey

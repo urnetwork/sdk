@@ -3927,6 +3927,10 @@ def bind(lib):
     lib.urnet_sidecar_connections_disconnect.restype = c_bool
     lib.urnet_sidecar_connections_dismiss_replace.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_connections_dismiss_replace.restype = c_bool
+    lib.urnet_sidecar_connections_leave.argtypes = [c_uint64, c_char_p, c_bool, POINTER(c_void_p)]
+    lib.urnet_sidecar_connections_leave.restype = c_void_p
+    lib.urnet_sidecar_connections_leave_plan.argtypes = [c_uint64, POINTER(c_void_p)]
+    lib.urnet_sidecar_connections_leave_plan.restype = c_void_p
     lib.urnet_sidecar_connections_list.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_connections_list.restype = c_void_p
     lib.urnet_sidecar_connections_replace.argtypes = [c_uint64, c_char_p, urnet_sidecar_connect_cb, c_void_p, POINTER(c_void_p)]
@@ -4305,6 +4309,8 @@ def bind(lib):
     lib.urnet_sidecar_mail_book_codes.restype = c_void_p
     lib.urnet_sidecar_mail_book_create_address.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_mail_book_create_address.restype = c_void_p
+    lib.urnet_sidecar_mail_book_create_admin_inbox.argtypes = [c_uint64, POINTER(c_void_p)]
+    lib.urnet_sidecar_mail_book_create_admin_inbox.restype = c_void_p
     lib.urnet_sidecar_mail_book_create_category.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_mail_book_create_category.restype = c_void_p
     lib.urnet_sidecar_mail_book_create_group.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]

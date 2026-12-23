@@ -41157,6 +41157,8 @@ public:
 	void connect(const std::string& request_json, SidecarConnectListener listener) const;
 	void disconnect(const std::string& label) const;
 	void dismissReplace(const std::string& label) const;
+	std::string leave(const std::string& plan_json, bool anyway) const;
+	std::string leavePlan() const;
 	std::string list() const;
 	void replace(const std::string& label, SidecarConnectListener listener) const;
 	std::string services() const;
@@ -41424,6 +41426,7 @@ public:
 	std::string checkAddress(const std::string& local_part) const;
 	std::string codes(int64_t since_millis) const;
 	std::string createAddress(const std::string& request_json) const;
+	std::string createAdminInbox() const;
 	std::string createCategory(const std::string& request_json) const;
 	std::string createGroup(const std::string& request_json) const;
 	std::string createPasskey(const std::string& request_json) const;
@@ -63521,6 +63524,22 @@ inline void SidecarConnections::dismissReplace(const std::string& label) const {
 		throw Error("urnet: urnet_sidecar_connections_dismiss_replace failed");
 	}
 }
+inline std::string SidecarConnections::leave(const std::string& plan_json, bool anyway) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_connections_leave(handle(), plan_json.c_str(), anyway, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarConnections::leavePlan() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_connections_leave_plan(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarConnections::list() const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_connections_list(handle(), &err_c);
@@ -64982,6 +65001,14 @@ inline std::string SidecarMailBook::codes(int64_t since_millis) const {
 inline std::string SidecarMailBook::createAddress(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_mail_book_create_address(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarMailBook::createAdminInbox() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_mail_book_create_admin_inbox(handle(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}

@@ -33997,6 +33997,36 @@ func urnet_sidecar_connections_dismiss_replace(self C.uint64_t, label *C.char, o
 	return C.bool(true)
 }
 
+//export urnet_sidecar_connections_leave
+func urnet_sidecar_connections_leave(self C.uint64_t, planJson *C.char, anyway C.bool, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_connections_leave")
+	self_, ok := resolveHandle[*sdk.SidecarConnections](uint64(self), "urnet_sidecar_connections_leave")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Leave(goString(planJson), bool(anyway))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_connections_leave_plan
+func urnet_sidecar_connections_leave_plan(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_connections_leave_plan")
+	self_, ok := resolveHandle[*sdk.SidecarConnections](uint64(self), "urnet_sidecar_connections_leave_plan")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.LeavePlan()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_connections_list
 func urnet_sidecar_connections_list(self C.uint64_t, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_connections_list")
@@ -36810,6 +36840,21 @@ func urnet_sidecar_mail_book_create_address(self C.uint64_t, requestJson *C.char
 		return nil
 	}
 	r0, err := self_.CreateAddress(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_mail_book_create_admin_inbox
+func urnet_sidecar_mail_book_create_admin_inbox(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_book_create_admin_inbox")
+	self_, ok := resolveHandle[*sdk.SidecarMailBook](uint64(self), "urnet_sidecar_mail_book_create_admin_inbox")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.CreateAdminInbox()
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil

@@ -2162,6 +2162,8 @@ public interface Raw extends Library {
   byte urnet_sidecar_connections_connect(long a0, String a1, urnet_sidecar_connect_cb a2, Pointer a3, PointerByReference a4);
   byte urnet_sidecar_connections_disconnect(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_connections_dismiss_replace(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_connections_leave(long a0, String a1, byte a2, PointerByReference a3);
+  Pointer urnet_sidecar_connections_leave_plan(long a0, PointerByReference a1);
   Pointer urnet_sidecar_connections_list(long a0, PointerByReference a1);
   byte urnet_sidecar_connections_replace(long a0, String a1, urnet_sidecar_connect_cb a2, Pointer a3, PointerByReference a4);
   Pointer urnet_sidecar_connections_services(long a0, PointerByReference a1);
@@ -2351,6 +2353,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_mail_book_check_address(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_codes(long a0, long a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_create_address(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_mail_book_create_admin_inbox(long a0, PointerByReference a1);
   Pointer urnet_sidecar_mail_book_create_category(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_create_group(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_create_passkey(long a0, String a1, PointerByReference a2);

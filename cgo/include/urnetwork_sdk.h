@@ -4246,6 +4246,8 @@ bool urnet_sidecar_connections_answer(uint64_t self, const char* request_id, con
 bool urnet_sidecar_connections_connect(uint64_t self, const char* request_json, urnet_sidecar_connect_cb listener_connect_ended, void* listener_user_data, char** out_error);
 bool urnet_sidecar_connections_disconnect(uint64_t self, const char* label, char** out_error);
 bool urnet_sidecar_connections_dismiss_replace(uint64_t self, const char* label, char** out_error);
+char* urnet_sidecar_connections_leave(uint64_t self, const char* plan_json, bool anyway, char** out_error);
+char* urnet_sidecar_connections_leave_plan(uint64_t self, char** out_error);
 char* urnet_sidecar_connections_list(uint64_t self, char** out_error);
 bool urnet_sidecar_connections_replace(uint64_t self, const char* label, urnet_sidecar_connect_cb listener_connect_ended, void* listener_user_data, char** out_error);
 char* urnet_sidecar_connections_services(uint64_t self, char** out_error);
@@ -4477,6 +4479,7 @@ char* urnet_sidecar_mail_book_burn_category(uint64_t self, const char* request_j
 char* urnet_sidecar_mail_book_check_address(uint64_t self, const char* local_part, char** out_error);
 char* urnet_sidecar_mail_book_codes(uint64_t self, int64_t since_millis, char** out_error);
 char* urnet_sidecar_mail_book_create_address(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_mail_book_create_admin_inbox(uint64_t self, char** out_error);
 char* urnet_sidecar_mail_book_create_category(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_create_group(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_create_passkey(uint64_t self, const char* request_json, char** out_error);
