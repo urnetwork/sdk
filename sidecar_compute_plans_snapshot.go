@@ -214,6 +214,9 @@ type SidecarComputePurchase struct {
 	// be paid again: the person sees for themselves whether they came.
 	HasBalance     bool  `json:"has_balance"`
 	BalanceNanoUsd int64 `json:"balance_nano_usd"`
+	// For one that went through: the checkout page of another payment may still be
+	// open, and takes money again. Say to close it. No app can close it itself.
+	PageOpen bool `json:"page_open"`
 }
 
 // A coin's invoice, shown exactly as given: the amount and the address are what
@@ -461,7 +464,7 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 			PurchaseId: purchase.purchaseId, State: purchaseState, MoneyMoved: purchase.money, ErrorId: purchase.errorId,
 			Plan: purchase.plan, Credits: purchase.credits, Method: purchase.method, Url: purchase.url,
 			LimitCredits: purchase.limitCredits, LimitMillis: purchase.limitMillis, CheckErrorId: self.checkErrorId,
-			AgainMillis: self.againMillis, CanPayAgain: purchase.canPayAgain(),
+			AgainMillis: self.againMillis, CanPayAgain: purchase.canPayAgain(), PageOpen: purchase.pageOpen,
 		},
 		Credits:        self.credits,
 		CreditsLowered: self.creditsLowered,

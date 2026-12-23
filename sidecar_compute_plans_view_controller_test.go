@@ -641,7 +641,7 @@ func TestSidecarComputePaidAndRefusedStaysUntilPayAgain(t *testing.T) {
 			snapshot := second.ready(SidecarComputeActPlan)
 			connect.AssertEqual(t, []string{snapshot.Purchase.State, snapshot.Button.StorePrice}, []string{SidecarComputePurchaseNone, "mini 9,99 €"})
 			connect.AssertEqual(t, source.acts(), acts)
-			connect.AssertEqual(t, second.vc.SavedState(), "")
+			connect.AssertEqual(t, second.savedPayment(), (*sidecarComputeSavedPayment)(nil))
 
 			// support put it right meanwhile
 			source.set(func(source *testComputePlansSource) {
@@ -932,7 +932,7 @@ func TestSidecarComputeExpiredPageIsHeldTenMinutes(t *testing.T) {
 				holder.vc.Proceed("")
 				purchase := holder.ready(act).Purchase
 				connect.AssertEqual(t, []any{purchase.State, purchase.MoneyMoved, purchase.CanPayAgain}, []any{SidecarComputePurchaseNotPaid, SidecarComputeMoneyNo, false})
-				connect.AssertEqual(t, holder.vc.SavedState(), "")
+				connect.AssertEqual(t, holder.savedPayment(), (*sidecarComputeSavedPayment)(nil))
 			}
 			connect.AssertEqual(t, source.acts(), acts)
 		}

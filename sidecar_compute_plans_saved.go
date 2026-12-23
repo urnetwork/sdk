@@ -15,7 +15,8 @@ package sdk
 // One that took money and did not go through stays until the person says to pay
 // again.
 // One that waited for a guest's sign-in opens once more after it, while the
-// person is still about it.
+// person is still about it. One that the sheets went on from is still looked for,
+// for its day.
 
 import (
 	"encoding/json"
@@ -27,6 +28,20 @@ type sidecarComputeSaved struct {
 	// T67's choices, by the kind of enclave
 	Drafts  map[string]sidecarComputeLaunchDraft `json:"drafts"`
 	Payment *sidecarComputeSavedPayment          `json:"payment"`
+	// what the sheets went on from and still look for
+	Earlier []*sidecarComputeSavedEarlier `json:"earlier"`
+}
+
+type sidecarComputeSavedEarlier struct {
+	NetworkId  string `json:"network_id"`
+	LeftMillis int64  `json:"left_millis"`
+	Plan       string `json:"plan"`
+	Credits    int64  `json:"credits"`
+	Method     string `json:"method"`
+	// its checkout page takes money until then, 0 for always
+	Page          bool                        `json:"page"`
+	ExpiresMillis int64                       `json:"expires_millis"`
+	Before        *sidecarComputeSavedAmounts `json:"before"`
 }
 
 type sidecarComputeSavedPayment struct {
@@ -60,13 +75,33 @@ type sidecarComputeSavedAmounts struct {
 	CreditExpireMillis int64 `json:"credit_expire_millis"`
 }
 
+func (self *sidecarComputeAmounts) saved() *sidecarComputeSavedAmounts {
+	if self == nil {
+		return nil
+	}
+	return &sidecarComputeSavedAmounts{BalanceNanoUsd: self.balanceNanoUsd, CreditExpireMillis: self.creditExpireMillis}
+}
+
+func (self *sidecarComputeSavedAmounts) restored() *sidecarComputeAmounts {
+	if self == nil {
+		return nil
+	}
+	return &sidecarComputeAmounts{balanceNanoUsd: self.BalanceNanoUsd, creditExpireMillis: self.CreditExpireMillis}
+}
+
 // What the app keeps over a restart, for RestoreState, "" for nothing. Kept at
 // each change: the same text comes until something of it moved. From memory, on
 // any thread.
 func (self *SidecarComputePlansViewController) SavedState() string {
 	state := self.current()
 	saved := sidecarComputeSaved{Drafts: state.launch.drafts, Payment: state.savedPayment()}
-	if len(saved.Drafts) == 0 && saved.Payment == nil {
+	for _, earlier := range state.earlier {
+		saved.Earlier = append(saved.Earlier, &sidecarComputeSavedEarlier{
+			NetworkId: earlier.networkId, LeftMillis: earlier.leftTime.UnixMilli(), Plan: earlier.plan, Credits: earlier.credits,
+			Method: earlier.method, Page: earlier.page, ExpiresMillis: earlier.expiresMillis, Before: earlier.before.saved(),
+		})
+	}
+	if len(saved.Drafts) == 0 && saved.Payment == nil && len(saved.Earlier) == 0 {
 		return ""
 	}
 	encoded, err := json.Marshal(saved)
@@ -85,11 +120,8 @@ func (self *sidecarComputePlansState) savedPayment() *sidecarComputeSavedPayment
 		NetworkId: purchase.networkId, StartMillis: purchase.startTime.UnixMilli(), State: purchase.state, MoneyMoved: purchase.money, ErrorId: purchase.errorId,
 		PageEnded: purchase.pageEnded,
 		Plan:      purchase.plan, Credits: purchase.credits, Method: purchase.method, OfferId: purchase.offerId,
-		Url: purchase.url, Invoice: self.invoice.shown(false), ExpiresMillis: self.expiresMillis,
+		Url: purchase.url, Invoice: self.invoice.shown(false), ExpiresMillis: self.expiresMillis, Before: self.before.saved(),
 		Sheet: self.sheet, Action: self.action, ReturnSheet: self.launch.returnSheet,
-	}
-	if before := self.before; before != nil {
-		payment.Before = &sidecarComputeSavedAmounts{BalanceNanoUsd: before.balanceNanoUsd, CreditExpireMillis: before.creditExpireMillis}
 	}
 	return payment
 }
@@ -110,7 +142,32 @@ func (self *SidecarComputePlansViewController) RestoreState(text string) {
 		if saved.Payment != nil {
 			self.restorePayment(saved.Payment)
 		}
+		self.restoreEarlier(saved.Earlier)
 	})
+}
+
+func (self *SidecarComputePlansViewController) restoreEarlier(saved []*sidecarComputeSavedEarlier) {
+	if 0 < len(self.current().earlier) {
+		return
+	}
+	now := time.Now()
+	restored := []sidecarComputeEarlier{}
+	for _, earlier := range saved {
+		if earlier == nil {
+			continue
+		}
+		// a clock set back counts from now
+		age := max(0, now.Sub(time.UnixMilli(earlier.LeftMillis)))
+		restored = append(restored, sidecarComputeEarlier{
+			plan: earlier.Plan, credits: earlier.Credits, method: earlier.Method, networkId: earlier.NetworkId,
+			before: earlier.Before.restored(), page: earlier.Page, expiresMillis: earlier.ExpiresMillis, leftTime: now.Add(-age),
+		})
+	}
+	if 0 < len(restored) {
+		self.change(func(state *sidecarComputePlansState) {
+			state.earlier = restored
+		})
+	}
 }
 
 func (self *SidecarComputePlansViewController) restorePayment(payment *sidecarComputeSavedPayment) {
@@ -180,9 +237,7 @@ func (self *SidecarComputePlansViewController) restorePayment(payment *sidecarCo
 		state.purchase = purchase
 		state.invoice = invoice
 		state.expiresMillis = payment.ExpiresMillis
-		if before := payment.Before; before != nil {
-			state.before = &sidecarComputeAmounts{balanceNanoUsd: before.BalanceNanoUsd, creditExpireMillis: before.CreditExpireMillis}
-		}
+		state.before = payment.Before.restored()
 		switch payment.Sheet {
 		case SidecarComputeSheetPlans, SidecarComputeSheetUpgrade, SidecarComputeSheetCredits:
 		default:
