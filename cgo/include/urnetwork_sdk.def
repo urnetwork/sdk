@@ -1973,6 +1973,7 @@ EXPORTS
 	urnet_sidecar_approvals_get_devices
 	urnet_sidecar_approvals_get_pending
 	urnet_sidecar_approvals_preview_revoke_device
+	urnet_sidecar_approvals_read_file
 	urnet_sidecar_approvals_revoke_device
 	urnet_sidecar_areas
 	urnet_sidecar_auto_approvals
@@ -2103,7 +2104,9 @@ EXPORTS
 	urnet_sidecar_evs_drop_history
 	urnet_sidecar_evs_drop_history_preview
 	urnet_sidecar_evs_drops
+	urnet_sidecar_evs_erase_file
 	urnet_sidecar_evs_erasures
+	urnet_sidecar_evs_file_erase_preview
 	urnet_sidecar_evs_history
 	urnet_sidecar_evs_read_head
 	urnet_sidecar_evs_read_version
@@ -2177,6 +2180,7 @@ EXPORTS
 	urnet_sidecar_harness_prune_plan
 	urnet_sidecar_harness_register_remote_key
 	urnet_sidecar_harness_remote_models
+	urnet_sidecar_harness_request_management
 	urnet_sidecar_harness_respond_question
 	urnet_sidecar_harness_respond_ui
 	urnet_sidecar_harness_review_first_pass
@@ -2503,6 +2507,7 @@ EXPORTS
 	urnet_sidecar_support_add_listener
 	urnet_sidecar_support_add_notification_listener
 	urnet_sidecar_support_add_state_listener
+	urnet_sidecar_support_automatic_reports
 	urnet_sidecar_support_conversation
 	urnet_sidecar_support_delete
 	urnet_sidecar_support_discard
@@ -2519,8 +2524,10 @@ EXPORTS
 	urnet_sidecar_support_message_set_secret_confirmed
 	urnet_sidecar_support_message_set_text
 	urnet_sidecar_support_new_message
+	urnet_sidecar_support_preview_automatic_reports
 	urnet_sidecar_support_resend
 	urnet_sidecar_support_send
+	urnet_sidecar_support_set_automatic_reports
 	urnet_sidecar_support_set_settings
 	urnet_sidecar_support_settings
 	urnet_sidecar_support_state
