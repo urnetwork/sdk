@@ -52,6 +52,8 @@ type sidecarSignOutReview struct {
 	Queued int `json:"queued"`
 	// The app offers to move the only copies before it asks for the confirmation.
 	OfferMove bool `json:"offer_move"`
+	// The shared inboxes whose keys may go with the device, none in most sign-outs: the app shows each one's notice.
+	Inboxes []*sidecarTeamRevokeInbox `json:"inboxes,omitempty"`
 	// What SignOutDevice takes.
 	Review string `json:"review"`
 }
@@ -120,6 +122,9 @@ func sidecarSignOutReviewOf(review *sidecar.SidecarLogoutReview) (string, error)
 	}
 	for _, repo := range review.OnlyCopies {
 		bound.OnlyCopies = append(bound.OnlyCopies, sidecarSignOutRepo{RepoId: repo.RepoId.String(), Kind: repo.Kind.String()})
+	}
+	for _, inbox := range review.Inboxes {
+		bound.Inboxes = append(bound.Inboxes, sidecarTeamRevokeInboxOf(inbox))
 	}
 	encoded, err := json.Marshal(bound)
 	return string(encoded), err

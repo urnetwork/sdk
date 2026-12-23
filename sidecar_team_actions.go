@@ -37,8 +37,12 @@
 //	                          names the team and the role the invite names, which an admitting device signs
 //	PlanRemoveMember(json)    {"member_id"}: the MemberRevoke's plan from the verified log, for the app to show before the
 //	                          person confirms: the role, whether k of n sign, the devices it revokes, the agents that stay,
-//	                          the repos that rotate, and that the member's devices keep what they had downloaded
-//	RemoveMember(json)        {"member_id"}, the person having confirmed the plan: POST /network/member-remove, the
+//	                          the repos that rotate, the shared inboxes whose keys may go with the devices, each with
+//	                          what to do first, and that the member's devices keep what they had downloaded
+//	RemoveMember(json)        {"member_id", "lose_inboxes"}, the person having confirmed the plan: refused as inbox_keys,
+//	                          with nothing done and the plan beside it, while a shared inbox would lose its keys with
+//	                          the member's devices, unless lose_inboxes says the person read that and removes the member
+//	                          all the same; then POST /network/member-remove, the
 //	                          server's denial at once, with what it ended; then the MemberRevoke, which is the removal,
 //	                          signed by this device or proposed for the other admins' cosigns. A member the server denied
 //	                          already goes straight to the signature; a signature that fails answers signature_owed,
@@ -102,6 +106,9 @@ const sidecarTeamNoSuchMemberMessage = "No such member of the team."
 
 // What RemoveMember answers when the server's denial stands and the MemberRevoke could not be signed.
 const sidecarTeamCodeSignatureOwed = "signature_owed"
+
+// What RemoveMember answers, nothing done, while a shared inbox would lose its keys with the member's devices.
+const sidecarTeamCodeInboxKeys = "inbox_keys"
 
 // The error object a route's answer may carry: a code where the route names one, and its message.
 type sidecarTeamRouteError struct {
@@ -685,18 +692,23 @@ type sidecarTeamPlanAnswer struct {
 	Plan *sidecarTeamRevokePlan `json:"plan,omitempty"`
 }
 
-// The member id a removal names, or the refusal of a request naming none.
-func sidecarTeamMemberIdOf(requestJson string) (*Id, *sidecarTeamRefusal, error) {
-	request := &struct {
-		MemberId *Id `json:"member_id"`
-	}{}
+// A removal's request.
+type sidecarTeamRemoveRequest struct {
+	MemberId *Id `json:"member_id"`
+	// RemoveMember's: the person read which shared inboxes lose their keys and removes the member all the same.
+	LoseInboxes bool `json:"lose_inboxes"`
+}
+
+// The removal a request asks for, or the refusal of one naming no member.
+func sidecarTeamRemoveRequestOf(requestJson string) (*sidecarTeamRemoveRequest, *sidecarTeamRefusal, error) {
+	request := &sidecarTeamRemoveRequest{}
 	if err := sidecarTeamDecode(requestJson, request); err != nil {
 		return nil, nil, err
 	}
 	if request.MemberId == nil {
 		return nil, sidecarTeamRequestRefusal("a removal names its member_id"), nil
 	}
-	return request.MemberId, nil, nil
+	return request, nil, nil
 }
 
 // The refusal of a member-device call that failed.
@@ -710,7 +722,7 @@ func (self *SidecarTeam) coreRefusal(err error) *sidecarTeamRefusal {
 // The MemberRevoke's plan (sidecar_team_actions.go's comment). Reads only the verified log: nothing is sent.
 func (self *SidecarTeam) PlanRemoveMember(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		memberId, refusal, err := sidecarTeamMemberIdOf(requestJson)
+		request, refusal, err := sidecarTeamRemoveRequestOf(requestJson)
 		if err != nil {
 			return "", err
 		}
@@ -720,7 +732,7 @@ func (self *SidecarTeam) PlanRemoveMember(requestJson string) (string, error) {
 		}
 		ctx, cancel := self.callCtx()
 		defer cancel()
-		plan, err := self.core.planMemberRevoke(ctx, sidecar.Id(memberId.id))
+		plan, err := self.core.planMemberRevoke(ctx, sidecar.Id(request.MemberId.id))
 		if err != nil {
 			return self.answer(answer, self.coreRefusal(err))
 		}
@@ -749,6 +761,8 @@ type sidecarTeamRemoveAnswer struct {
 	// A revoked key was pre-approved: a copy of its bundle admits devices until its Delegation ends.
 	BundleStillAdmits bool   `json:"bundle_still_admits,omitempty"`
 	Note              string `json:"note,omitempty"`
+	// The plan that holds the removal, beside the code inbox_keys.
+	Plan *sidecarTeamRevokePlan `json:"plan,omitempty"`
 	// What signing the MemberRevoke did; nil while it is owed.
 	Revocation *sidecarTeamRevocation `json:"revocation,omitempty"`
 }
@@ -756,7 +770,7 @@ type sidecarTeamRemoveAnswer struct {
 // The member's removal, the person having confirmed its plan (sidecar_team_actions.go's comment).
 func (self *SidecarTeam) RemoveMember(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		memberId, refusal, err := sidecarTeamMemberIdOf(requestJson)
+		request, refusal, err := sidecarTeamRemoveRequestOf(requestJson)
 		if err != nil {
 			return "", err
 		}
@@ -764,6 +778,7 @@ func (self *SidecarTeam) RemoveMember(requestJson string) (string, error) {
 		if refusal != nil {
 			return self.answer(answer, refusal)
 		}
+		memberId := request.MemberId
 		body, err := sidecarTeamBody(&struct {
 			MemberId *Id `json:"member_id"`
 		}{MemberId: memberId})
@@ -782,6 +797,18 @@ func (self *SidecarTeam) RemoveMember(requestJson string) (string, error) {
 		}{}
 		ctx, cancel := self.callCtx()
 		defer cancel()
+		if _, refusal := self.credentialOf(self.currentApi()); refusal != nil {
+			return self.answer(answer, refusal)
+		}
+		if !request.LoseInboxes {
+			// before the server ends the member's credentials: their devices hand no key on after it. A plan that can't be
+			// read holds nothing here, since the signature looks again
+			if plan, err := self.core.planMemberRevoke(ctx, sidecar.Id(memberId.id)); err == nil && plan != nil && plan.heldBy() != "" {
+				plan.KeepsNote = sidecarTeamRemovedKeepsNote
+				answer.MemberId, answer.Plan = memberId, plan
+				return self.answer(answer, &sidecarTeamRefusal{Code: sidecarTeamCodeInboxKeys, Message: self.boundedMessage(plan.heldBy())})
+			}
+		}
 		if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
 			return api.teamMemberRemove(ctx, body)
 		}, result); refusal != nil {
@@ -800,7 +827,7 @@ func (self *SidecarTeam) RemoveMember(requestJson string) (string, error) {
 			answer.DeletedApiKeyCount = result.DeletedApiKeyCount
 			answer.BundleStillAdmits, answer.Note = result.BundleStillAdmits, self.boundedMessage(result.Note)
 		}
-		revocation, err := self.core.signMemberRevoke(ctx, sidecar.Id(memberId.id))
+		revocation, err := self.core.signMemberRevoke(ctx, sidecar.Id(memberId.id), request.LoseInboxes)
 		if err != nil {
 			// the denial stands; the removal is owed until a MemberRevoke lands
 			refusal := self.coreRefusal(err)
