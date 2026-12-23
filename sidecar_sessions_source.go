@@ -303,8 +303,42 @@ type sidecarSessionHarnessLink struct {
 	sub     Sub
 }
 
-// See sidecarSessionsSource.
-func (self *sidecarSessionsHarnessSource) join(ctx context.Context, deviceId string, runId string, receive func(message *sidecarSessionMessage)) (sidecarSessionLink, error) {
+// See sidecarSessionsSource. A harness that does not answer lists nothing, and is no error.
+func (self *sidecarSessionsHarnessSource) elsewhere(ctx context.Context) ([]sidecarSessionElsewhere, error) {
+	harnesses := &sidecarHarnessesListSource{owner: self.owner, person: self.person}
+	answer, err := harnesses.list(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return sidecarSessionsElsewhereOf(answer), nil
+}
+
+// The sessions that the harnesses say are open there. An enclave is no device that is known here, so its own name, as a
+// call to it takes it, stands for one.
+func sidecarSessionsElsewhereOf(answer *sidecarHarnessesAnswer) []sidecarSessionElsewhere {
+	open := []sidecarSessionElsewhere{}
+	for _, harness := range answer.rows {
+		deviceId, _ := strings.CutPrefix(harness.Key, sidecarSessionHolderDevice)
+		for _, agent := range harness.Agents.values {
+			if agent.RunId == "" || agent.Status == SidecarHarnessAgentOffline {
+				continue
+			}
+			open = append(open, sidecarSessionElsewhere{
+				harnessId:   harness.Key,
+				harnessName: harness.Name,
+				deviceId:    deviceId,
+				agentId:     agent.AgentId,
+				name:        agent.Name,
+				runId:       agent.RunId,
+			})
+		}
+	}
+	return open
+}
+
+// See sidecarSessionsSource. A device is joined, for prompts alone; an enclave has no holder but the member, so its one
+// session is attached.
+func (self *sidecarSessionsHarnessSource) join(ctx context.Context, harnessId string, runId string, receive func(message *sidecarSessionMessage)) (sidecarSessionLink, error) {
 	harness, err := self.harness()
 	if err != nil {
 		return nil, err
@@ -312,8 +346,12 @@ func (self *sidecarSessionsHarnessSource) join(ctx context.Context, deviceId str
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	link := &sidecarSessionHarnessLink{harness: harness, holder: sidecarSessionHolderDevice + deviceId}
-	if link.agentId, err = harness.Join(link.holder, runId); err != nil {
+	link := &sidecarSessionHarnessLink{harness: harness, holder: harnessId}
+	open := harness.Join
+	if !strings.HasPrefix(harnessId, sidecarSessionHolderDevice) {
+		open = harness.Attach
+	}
+	if link.agentId, err = open(harnessId, runId); err != nil {
 		return nil, err
 	}
 	link.sub = harness.AddListener(&sidecarSessionHarnessListener{

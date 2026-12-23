@@ -231,6 +231,52 @@ func TestSidecarSessionsRowSaysWhereItRanAndItsContext(t *testing.T) {
 	}
 }
 
+func TestSidecarSessionsOfOtherHarnesses(t *testing.T) {
+	desk := sidecarSessionElsewhere{harnessId: "device:" + testSessionsElsewhere, harnessName: "desk", deviceId: testSessionsElsewhere, agentId: "e1", name: "triage", runId: "r1"}
+	box := sidecarSessionElsewhere{harnessId: "enclave:build-box", harnessName: "build-box", deviceId: "enclave:build-box", agentId: "e2", name: "release-notes", runId: "z"}
+	scope := testSessionsScope(sidecarSessionAgent{agentId: "a1", runId: "r3"})
+	scope.elsewhere = []sidecarSessionElsewhere{desk, box,
+		// an agent here has this one open, and it is this device that knows
+		{harnessId: "enclave:build-box", harnessName: "build-box", deviceId: "enclave:build-box", agentId: "e3", runId: "r3"}}
+	sessions := testSessions(scope,
+		// the record does not know yet that it is held
+		testSessionRun("r1", 9),
+		testSessionRun("r2", 8),
+		testSessionRun("r3", 7),
+	)
+	// one that the record does not list is the newest, as one that is only starting
+	if keys := testSessionKeys(sessions); keys != "z r1 r2 r3" {
+		t.Fatalf("the rows are %s", keys)
+	}
+	row := sessions.row(0)
+	if row.Action != SidecarSessionActionJoin || row.HarnessId != "enclave:build-box" || row.HarnessAgentId != "e2" || row.HolderName != "build-box" ||
+		row.DeviceName != "build-box" || row.Label != "release-notes" || row.LastMillis != 0 || row.Here || row.InUseHere {
+		t.Errorf("an enclave's session: %+v", *row)
+	}
+	row = sessions.row(1)
+	if row.Action != SidecarSessionActionJoin || row.HarnessId != "device:"+testSessionsElsewhere || row.HarnessAgentId != "e1" ||
+		row.HolderDeviceId != testSessionsElsewhere || row.HolderName != "desk" || row.LastMillis != 9 {
+		t.Errorf("a session that its harness says is open: %+v", *row)
+	}
+	if row = sessions.row(2); row.Action != SidecarSessionActionSwitch || row.HarnessId != "" || row.HolderName != "" {
+		t.Errorf("a session that nothing has open: %+v", *row)
+	}
+	if row = sessions.row(3); row.Action != SidecarSessionActionOpen || row.HarnessId != "" {
+		t.Errorf("a session that an agent here has open: %+v", *row)
+	}
+	devices := []string{}
+	for _, device := range sessions.devices().values {
+		devices = append(devices, fmt.Sprintf("%s %d", device.Name, device.Count))
+	}
+	if text := strings.Join(devices, ", "); text != "desk 3, build-box 1" {
+		t.Errorf("the places are %s", text)
+	}
+	alone := newSidecarSessions(scope, newSidecarSessionRuns([]sidecarSessionRun{testSessionRun("r1", 9)}).on("enclave:build-box"), "enclave:build-box")
+	if keys := testSessionKeys(alone); keys != "z" {
+		t.Errorf("the enclave's own rows are %s", keys)
+	}
+}
+
 func TestSidecarPercentOf(t *testing.T) {
 	for _, test := range []struct{ part, whole, percent int64 }{
 		{0, 1, 0}, {29, 100, 29}, {1, 3, 33}, {999, 1000, 99}, {5, 5, 100}, {9, 5, 100},

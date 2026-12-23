@@ -163,6 +163,9 @@ func sidecarHarnessRowOf(entry *sidecar.RemoteHarnessListEntry) (*SidecarHarness
 		if agent.Id == (sidecar.Id{}) || agentIds[agent.Id] || shown.Name == "" || agent.Run == (sidecar.Id{}) && !offline {
 			return nil, false
 		}
+		if agent.Run != (sidecar.Id{}) {
+			shown.RunId = agent.Run.String()
+		}
 		switch agent.Status {
 		case sidecar.AgentStateWorking:
 			row.Status = SidecarHarnessWorking

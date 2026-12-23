@@ -84,6 +84,8 @@ type SidecarHarnessAgentRow struct {
 	Model string `json:"model"`
 	// a SidecarHarnessAgent* value
 	Status string `json:"status"`
+	// the session it has open, "" for none
+	RunId string `json:"run_id"`
 }
 
 type SidecarHarnessAgentRowList struct {

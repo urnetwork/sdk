@@ -24,6 +24,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -166,7 +167,11 @@ type SidecarSessionRow struct {
 	ContextWindow   int64 `json:"context_window"`
 	ContextPercent  int64 `json:"context_percent"`
 	ContextNearFull bool  `json:"context_near_full"`
-	// the other device that holds it now, "" for none
+	// the other harness that has it open now, "" for none: "device:" and an id or "enclave:" and a name, as a call to it
+	// takes it, with its agent there where that is known
+	HarnessId      string `json:"harness_id"`
+	HarnessAgentId string `json:"harness_agent_id"`
+	// the device that is, an enclave's harness id where its device is not known, and the harness's name
 	HolderDeviceId string `json:"holder_device_id"`
 	HolderName     string `json:"holder_name"`
 	// a SidecarSessionAction* value
@@ -259,11 +264,12 @@ type SidecarSessionSwitch struct {
 	Cut bool `json:"cut"`
 }
 
-// A session another device runs, watched from here. Its messages are JoinRows.
+// A session another harness runs, watched from here. Its messages are JoinRows.
 type SidecarSessionJoin struct {
 	Key   string `json:"key"`
 	Label string `json:"label"`
-	// the device that runs it
+	// the harness that runs it, and the device that is
+	HarnessId  string `json:"harness_id"`
 	DeviceId   string `json:"device_id"`
 	DeviceName string `json:"device_name"`
 	// a SidecarSessionJoin* value
@@ -393,8 +399,10 @@ type sidecarSessionsSource interface {
 	plan(ctx context.Context, runId string, model string) (*sidecarSessionPlan, error)
 	// goes on with the run, and names the agent here that does, "" when it is not known
 	continueRun(ctx context.Context, runId string, model string) (agentId string, err error)
-	// links to the device that runs it. Its messages come to receive until close, and nil when the link ends
-	join(ctx context.Context, deviceId string, runId string, receive func(message *sidecarSessionMessage)) (sidecarSessionLink, error)
+	// the sessions open on the member's other harnesses, which are asked: it may take longer than the record
+	elsewhere(ctx context.Context) ([]sidecarSessionElsewhere, error)
+	// links to the harness that runs it. Its messages come to receive until close, and nil when the link ends
+	join(ctx context.Context, harnessId string, runId string, receive func(message *sidecarSessionMessage)) (sidecarSessionLink, error)
 }
 
 // One message of a joined session, whole.
@@ -531,10 +539,11 @@ type SidecarSessionsViewController struct {
 	source   sidecarSessionsSource
 	settings *sidecarSessionsSettings
 
-	reads      sidecarViewAsks
-	agentReads sidecarViewAsks
-	answeredAt time.Time
-	scope      sidecarSessionsScope
+	reads          sidecarViewAsks
+	agentReads     sidecarViewAsks
+	elsewhereReads sidecarViewAsks
+	answeredAt     time.Time
+	scope          sidecarSessionsScope
 	// the runs of the last read, nil before one, and those of the device chosen
 	runs      *sidecarSessionRuns
 	shownRuns *sidecarSessionRuns
@@ -811,7 +820,7 @@ func (self *SidecarSessionsViewController) Choose(key string, version int64) {
 		}
 		// the row as it is now, which the app cannot have written to
 		row := self.sessions.row(index)
-		if row.Action != shown.Action || row.HolderDeviceId != shown.HolderDeviceId || row.AgentId != shown.AgentId {
+		if row.Action != shown.Action || row.HarnessId != shown.HarnessId || row.AgentId != shown.AgentId {
 			return
 		}
 		switch row.Action {
@@ -1000,6 +1009,23 @@ func (self *SidecarSessionsViewController) readSessions(asked bool) {
 		}
 		self.show(false)
 		self.place(read.sidecarSessionsRead, err)
+		if err == nil {
+			self.readElsewhere()
+		}
+	})
+}
+
+// Asks the member's other harnesses for the sessions open there. The rows are shown before they answer, and stay as the
+// record has them where they do not.
+func (self *SidecarSessionsViewController) readElsewhere() {
+	sidecarViewAsk(self.sidecarView, &self.elsewhereReads, self.source.elsewhere, func(elsewhere []sidecarSessionElsewhere, err error) {
+		if err != nil {
+			elsewhere = nil
+		}
+		if !slices.Equal(elsewhere, self.scope.elsewhere) {
+			self.scope.elsewhere = elsewhere
+			self.show(false)
+		}
 	})
 }
 
@@ -1122,7 +1148,7 @@ func (self *SidecarSessionsViewController) place(read *sidecarSessionsRead, err 
 	}
 	row := sessions.row(index)
 	switch {
-	case row.HolderDeviceId != "":
+	case row.HarnessId != "":
 		self.refuseSwitch(SidecarSessionErrorHeld)
 	case row.AgentId != "":
 		self.endSwitch()
@@ -1274,6 +1300,7 @@ func (self *SidecarSessionsViewController) openJoin(row *SidecarSessionRow) {
 		state.join = &SidecarSessionJoin{
 			Key:        row.Key,
 			Label:      row.Label,
+			HarnessId:  row.HarnessId,
 			DeviceId:   row.HolderDeviceId,
 			DeviceName: row.HolderName,
 			State:      SidecarSessionJoinConnecting,
@@ -1286,7 +1313,7 @@ func (self *SidecarSessionsViewController) openJoin(row *SidecarSessionRow) {
 		})
 	}
 	sidecarViewSend(self.sidecarView, &self.joinSends, func(context.Context) (struct{}, error) {
-		link, err := self.source.join(joined.ctx, row.HolderDeviceId, row.Key, receive)
+		link, err := self.source.join(joined.ctx, row.HarnessId, row.Key, receive)
 		joined.link = link
 		return struct{}{}, err
 	}, func(_ struct{}, err error) {
