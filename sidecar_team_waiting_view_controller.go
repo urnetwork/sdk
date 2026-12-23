@@ -1,0 +1,641 @@
+//go:build !ios_extension
+
+package sdk
+
+// sidecar_team_waiting_view_controller.go -- the devices that wait to be let in
+// (DESIGN-UI.md's TM3): every admission this device knows of, and the request of
+// the one the person opened, with its safety number and its approval.
+//
+//   - A device is let in by a person who compared its number with the one it
+//     shows. api's word for whose device it is proves nothing, so a request is
+//     approved once its number was compared, and a device that changes undoes the
+//     comparison. One at a time: nothing here approves several (Q-UI-114).
+//   - An approval reads what waits again and signs only the very device that was
+//     shown.
+//   - An admission this person may not approve is shown with why. Who may is the
+//     core's to say, and every verifier's.
+
+import (
+	"cmp"
+	"context"
+	"slices"
+	"sync"
+	"time"
+)
+
+// Why a waiting device is not this person's to approve
+// (SidecarTeamWaitingRow.ReasonId).
+const (
+	// an Owner, Admin or IT admin approves it, or its own member where the
+	// network lets members add their own devices
+	SidecarTeamWaitingOther = "other_approver"
+	// signed here, and it takes another admin's signature too
+	SidecarTeamWaitingSigned = "signed"
+	// no safety number is known, so there is nothing to compare
+	SidecarTeamWaitingNoNumber = "no_number"
+	// the open request is no longer there: answered elsewhere, or withdrawn
+	SidecarTeamWaitingGone = "gone"
+)
+
+// What the last approval did (SidecarTeamWaitingSnapshot.ApprovedId).
+const (
+	SidecarTeamApprovedOwn = "own"
+	// a colleague's device, which reads their personal projects once they confirm it
+	// on one of their own
+	SidecarTeamApprovedColleague = "colleague"
+	// signed here, and it waits for another admin
+	SidecarTeamApprovedSigned = "signed"
+)
+
+// The digits of a safety number, and of each group of it as it is shown.
+const (
+	sidecarSafetyNumberDigitCount = 60
+	sidecarSafetyNumberGroupCount = 5
+)
+
+// Whether a safety number can be compared: 60 ASCII digits, and nothing else.
+func sidecarSafetyNumberValid(safetyNumber string) bool {
+	if len(safetyNumber) != sidecarSafetyNumberDigitCount {
+		return false
+	}
+	for i := range len(safetyNumber) {
+		if safetyNumber[i] < '0' || '9' < safetyNumber[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// A safety number as it is read out and compared: 12 groups of 5 digits. None
+// for one that cannot be compared, so it is never shown as one that can.
+func sidecarSafetyNumberGroups(safetyNumber string) []string {
+	if !sidecarSafetyNumberValid(safetyNumber) {
+		return nil
+	}
+	groups := []string{}
+	for start := 0; start < len(safetyNumber); start += sidecarSafetyNumberGroupCount {
+		groups = append(groups, safetyNumber[start:start+sidecarSafetyNumberGroupCount])
+	}
+	return groups
+}
+
+// A device that waits. Comparable: an approval signs one that is still the same
+// in every field.
+type sidecarTeamAdmission struct {
+	// the item's id
+	id        string
+	sidecarId string
+	memberId  string
+	// as the Team lists its member, "" for not known
+	memberEmail string
+	// it would be this person's own device
+	mine         bool
+	raisedMillis int64
+	safetyNumber string
+	// how many admins signed, and how many it takes; 0 for one signature
+	signatureCount   int64
+	signaturesNeeded int64
+	// this device's signature counts, and has not been given
+	approvable bool
+	signed     bool
+}
+
+// An admission is paged as a list's row is, and shown as another
+// (SidecarTeamWaitingRow), which has the version.
+func (self *sidecarTeamAdmission) rowKey() string {
+	return self.id
+}
+
+func (self *sidecarTeamAdmission) rowVersion() *int64 {
+	return nil
+}
+
+// The one raised last first: it is the device the person has in hand.
+func sidecarTeamAdmissionCompare(a *sidecarTeamAdmission, b *sidecarTeamAdmission) int {
+	return cmp.Compare(a.raisedMillis, b.raisedMillis)
+}
+
+// Hears the snapshot change. On a Go thread, so hop to the UI's.
+type SidecarTeamWaitingViewListener interface {
+	TeamWaitingChanged()
+}
+
+// One waiting device.
+type SidecarTeamWaitingRow struct {
+	// its request's id
+	Key     string `json:"key"`
+	Version int64  `json:"version"`
+
+	SidecarId string `json:"sidecar_id"`
+	MemberId  string `json:"member_id"`
+	// the member's address, "" for not known; shown as it is
+	MemberEmail string `json:"member_email"`
+	// it would be the person's own device, and not a colleague's
+	Mine         bool  `json:"mine"`
+	RaisedMillis int64 `json:"raised_millis"`
+	// how many admins signed, and how many it takes; 0 where one is enough
+	SignatureCount   int64 `json:"signature_count"`
+	SignaturesNeeded int64 `json:"signatures_needed"`
+
+	// "" where the person may approve it, else a SidecarTeamWaiting* value or
+	// SidecarTeamNotOffline
+	ReasonId string `json:"reason_id"`
+}
+
+func (self *SidecarTeamWaitingRow) rowKey() string {
+	return self.Key
+}
+
+func (self *SidecarTeamWaitingRow) rowVersion() *int64 {
+	return &self.Version
+}
+
+// The rows of a snapshot.
+type SidecarTeamWaitingRowList struct {
+	exportedList[*SidecarTeamWaitingRow]
+}
+
+// The request the person opened.
+type SidecarTeamWaitingRequest struct {
+	// what an action names
+	Id  int64                  `json:"id"`
+	Row *SidecarTeamWaitingRow `json:"row"`
+	// 12 groups of 5 digits, for three lines of four; none where no number is
+	// known
+	SafetyNumber *StringList `json:"safety_number"`
+	// the person said that the device shows the same number
+	Compared   bool `json:"compared"`
+	CanApprove bool `json:"can_approve"`
+	// SidecarTeamStepConfirm, SidecarTeamStepSending or SidecarTeamStepFailed
+	StateId      string `json:"state_id"`
+	ErrorId      string `json:"error_id"`
+	ErrorMessage string `json:"error_message"`
+}
+
+// The waiting list as it is now.
+type SidecarTeamWaitingSnapshot struct {
+	Version int64                      `json:"version"`
+	Read    *SidecarReadState          `json:"read"`
+	List    *SidecarListWindow         `json:"list"`
+	Rows    *SidecarTeamWaitingRowList `json:"rows"`
+	Request *SidecarTeamWaitingRequest `json:"request"`
+	// what the last approval did, a SidecarTeamApproved* value, until the next
+	// request opens or the screen goes; "" for none
+	ApprovedId string `json:"approved_id"`
+	// why a device cannot be refused, for the line that says so
+	RefuseReasonId string `json:"refuse_reason_id"`
+}
+
+// The waiting list's source.
+type sidecarTeamWaitingSource interface {
+	sidecarTeamSource
+	// Tells what waits when it may have changed, until the answer closes. Nothing
+	// is told while it cannot be read.
+	listenAdmissions(changed func(admissions []sidecarTeamAdmission)) Sub
+	// What waits now.
+	admissions(ctx context.Context) ([]sidecarTeamAdmission, error)
+	// Signs the admission of id, once.
+	approve(ctx context.Context, id string) error
+}
+
+// What waits, whole: where the list's window is read from. Safe for concurrent
+// use.
+type sidecarTeamWaitingQueue struct {
+	source sidecarTeamWaitingSource
+
+	stateLock sync.Mutex
+	known     bool
+	// the oldest first, as a page is read; the list shows them the other way
+	admissions []*sidecarTeamAdmission
+	byId       map[string]*sidecarTeamAdmission
+	offline    bool
+}
+
+func (self *sidecarTeamWaitingQueue) set(admissions []sidecarTeamAdmission) error {
+	byId := map[string]*sidecarTeamAdmission{}
+	ordered := make([]*sidecarTeamAdmission, 0, len(admissions))
+	for i := range admissions {
+		admission := &admissions[i]
+		if admission.id == "" || byId[admission.id] != nil {
+			return &sidecarTeamError{code: SidecarTeamErrorFailed}
+		}
+		byId[admission.id] = admission
+		ordered = append(ordered, admission)
+	}
+	slices.SortFunc(ordered, func(a *sidecarTeamAdmission, b *sidecarTeamAdmission) int {
+		return sidecarCompareRows(sidecarTeamAdmissionCompare, a, b)
+	})
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.known = true
+	self.admissions, self.byId = ordered, byId
+	return nil
+}
+
+// Forgets what waits, so the next read asks for it.
+func (self *sidecarTeamWaitingQueue) drop() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.known = false
+}
+
+// The admission of id as it waits now, nil for none, and whether that is known.
+func (self *sidecarTeamWaitingQueue) now(id string) (*sidecarTeamAdmission, bool) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.byId[id], self.known
+}
+
+// Tells whether offline is new.
+func (self *sidecarTeamWaitingQueue) setOffline(offline bool) bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	moved := self.offline != offline
+	self.offline = offline
+	return moved
+}
+
+// Why the admission is not the person's to approve now, "" where it is.
+func (self *sidecarTeamAdmission) reason(offline bool) string {
+	switch {
+	case self.signed:
+		return SidecarTeamWaitingSigned
+	case !self.approvable:
+		return SidecarTeamWaitingOther
+	case !sidecarSafetyNumberValid(self.safetyNumber):
+		return SidecarTeamWaitingNoNumber
+	case offline:
+		return SidecarTeamNotOffline
+	}
+	return ""
+}
+
+func (self *sidecarTeamAdmission) row(offline bool) *SidecarTeamWaitingRow {
+	return &SidecarTeamWaitingRow{
+		Key:              self.id,
+		SidecarId:        self.sidecarId,
+		MemberId:         self.memberId,
+		MemberEmail:      self.memberEmail,
+		Mine:             self.mine,
+		RaisedMillis:     self.raisedMillis,
+		SignatureCount:   self.signatureCount,
+		SignaturesNeeded: self.signaturesNeeded,
+		ReasonId:         self.reason(offline),
+	}
+}
+
+// Whether what the person compared is the same in later: the number, the device
+// and whose it is said to be.
+func (self *sidecarTeamAdmission) comparesAs(later *sidecarTeamAdmission) bool {
+	return self.safetyNumber == later.safetyNumber && self.sidecarId == later.sidecarId &&
+		self.memberId == later.memberId && self.memberEmail == later.memberEmail && self.mine == later.mine
+}
+
+// See sidecarListSource.
+func (self *sidecarTeamWaitingQueue) readPage(ctx context.Context, request *sidecarPageRequest[SidecarTeamWaitingRow]) (*sidecarPage[SidecarTeamWaitingRow], error) {
+	known, offline := func() (bool, bool) {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		return self.known, self.offline
+	}()
+	if !known {
+		admissions, err := self.source.admissions(ctx)
+		if err == nil {
+			err = self.set(admissions)
+		}
+		if err != nil {
+			return nil, sidecarTeamReadError(err, offline)
+		}
+	}
+	asked := &sidecarPageRequest[sidecarTeamAdmission]{inclusive: request.inclusive, older: request.older, rowCount: request.rowCount}
+	if request.from != nil {
+		asked.from = &sidecarTeamAdmission{id: request.from.Key, raisedMillis: request.from.RaisedMillis}
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	found := sidecarPageOf(self.admissions, asked, sidecarTeamAdmissionCompare)
+	page := &sidecarPage[SidecarTeamWaitingRow]{more: found.more, totalCount: found.totalCount}
+	for _, admission := range found.rows {
+		page.rows = append(page.rows, admission.row(self.offline))
+	}
+	return page, nil
+}
+
+// The request the person opened, as they last saw its device.
+type sidecarTeamWaitingRequest struct {
+	id        int64
+	admission sidecarTeamAdmission
+	// the device waits no longer
+	gone     bool
+	compared bool
+	step     string
+	err      *sidecarTeamError
+}
+
+type sidecarTeamWaitingState struct {
+	read       sidecarRead
+	window     sidecarWindow[SidecarTeamWaitingRow]
+	teamRead   sidecarRead
+	facts      *sidecarTeamFacts
+	request    *sidecarTeamWaitingRequest
+	approvedId string
+}
+
+// The controller. Safe for concurrent use.
+type SidecarTeamWaitingViewController struct {
+	*sidecarView[sidecarTeamWaitingState]
+	source sidecarTeamWaitingSource
+
+	// the goroutine's own
+	reading *sidecarTeamReading[sidecarTeamWaitingState]
+	queue   *sidecarTeamWaitingQueue
+	list    *sidecarList[sidecarTeamWaitingState, SidecarTeamWaitingRow]
+	sends   sidecarViewSends
+	nextId  int64
+}
+
+// The devices waiting for the person signed in to api. Close it with the screen.
+func (self *Sidecar) OpenTeamWaitingViewController(api *Api) *SidecarTeamWaitingViewController {
+	return newSidecarTeamWaitingViewController(self.ctx, newSidecarTeamViewSource(self, api), newSidecarViewPersonMember(self, api))
+}
+
+func newSidecarTeamWaitingViewController(ctx context.Context, source sidecarTeamWaitingSource, member sidecarViewMember) *SidecarTeamWaitingViewController {
+	self := &SidecarTeamWaitingViewController{
+		source: source,
+		queue:  &sidecarTeamWaitingQueue{source: source},
+	}
+	self.sidecarView = newSidecarView(ctx, defaultSidecarViewSettings(), sidecarTeamWaitingState{}, sidecarViewHooks[sidecarTeamWaitingState]{
+		member: member,
+		left: func(state *sidecarTeamWaitingState) {
+			state.read.fail(sidecarTeamReadError(errSidecarViewLeft, false), time.Time{})
+		},
+		start: self.start,
+		stop:  self.stop,
+	})
+	self.list = newSidecarList(self.sidecarView, sidecarListConfig[sidecarTeamWaitingState, SidecarTeamWaitingRow]{
+		source:   self.queue,
+		settings: defaultSidecarListSettings(),
+		windowOf: func(state *sidecarTeamWaitingState) *sidecarWindow[SidecarTeamWaitingRow] { return &state.window },
+		readOf:   func(state *sidecarTeamWaitingState) *sidecarRead { return &state.read },
+		compare: func(a *SidecarTeamWaitingRow, b *SidecarTeamWaitingRow) int {
+			return cmp.Compare(a.RaisedMillis, b.RaisedMillis)
+		},
+		newestFirst: true,
+	})
+	self.reading = &sidecarTeamReading[sidecarTeamWaitingState]{
+		view:    self.sidecarView,
+		source:  source,
+		readOf:  func(state *sidecarTeamWaitingState) *sidecarRead { return &state.teamRead },
+		factsOf: func(state *sidecarTeamWaitingState) **sidecarTeamFacts { return &state.facts },
+		moved:   self.factsMoved,
+	}
+	return self
+}
+
+// Listens for changes of the snapshot, until the answer closes.
+func (self *SidecarTeamWaitingViewController) AddListener(listener SidecarTeamWaitingViewListener) Sub {
+	return self.listen(listener.TeamWaitingChanged)
+}
+
+func (self *SidecarTeamWaitingViewController) start() {
+	self.reading.start()
+	self.list.open()
+	self.keep(self.source.listenAdmissions(func(admissions []sidecarTeamAdmission) {
+		self.do(func() {
+			self.heard(admissions)
+		})
+	}))
+}
+
+// A comparison is of the number on the screen now, so its request ends with it,
+// and so does what was approved. One being sent answers for itself.
+func (self *SidecarTeamWaitingViewController) stop() {
+	self.closeRequest()
+	self.change(func(state *sidecarTeamWaitingState) {
+		state.approvedId = ""
+	})
+}
+
+func (self *SidecarTeamWaitingViewController) closeRequest() {
+	if request := self.current().request; request != nil && request.step != SidecarTeamStepSending {
+		self.setRequest(nil)
+	}
+}
+
+func (self *SidecarTeamWaitingViewController) setRequest(request *sidecarTeamWaitingRequest) {
+	self.change(func(state *sidecarTeamWaitingState) {
+		state.request = request
+	})
+}
+
+func (self *SidecarTeamWaitingViewController) heard(admissions []sidecarTeamAdmission) {
+	self.take(admissions)
+	self.list.refresh(false)
+}
+
+// Holds what waits as it was just read, and shows the open request's device as it
+// is in it.
+func (self *SidecarTeamWaitingViewController) take(admissions []sidecarTeamAdmission) {
+	if self.queue.set(admissions) != nil {
+		self.queue.drop()
+	}
+	request := self.current().request
+	if request == nil || request.step == SidecarTeamStepSending {
+		return
+	}
+	admission, known := self.queue.now(request.admission.id)
+	if !known {
+		return
+	}
+	next := *request
+	next.gone = admission == nil
+	if admission != nil {
+		next.compared = request.compared && request.admission.comparesAs(admission)
+		next.admission = *admission
+	}
+	if next != *request {
+		self.setRequest(&next)
+	}
+}
+
+func (self *SidecarTeamWaitingViewController) factsMoved(facts *sidecarTeamFacts) {
+	if self.queue.setOffline(facts.standing.offline) && self.list.opened {
+		self.list.refresh(false)
+	}
+}
+
+// Reads what waits again, as the person asked.
+func (self *SidecarTeamWaitingViewController) Refresh() {
+	self.do(func() {
+		self.queue.drop()
+		self.list.refresh(true)
+		self.source.refresh()
+	})
+}
+
+// Reads the rows after and before the ones held.
+func (self *SidecarTeamWaitingViewController) LoadOlder() {
+	self.do(self.list.loadOlder)
+}
+
+func (self *SidecarTeamWaitingViewController) LoadNewer() {
+	self.do(self.list.loadNewer)
+}
+
+// Whether the list is scrolled to its top.
+func (self *SidecarTeamWaitingViewController) SetAtNewest(atNewest bool) {
+	self.do(func() {
+		self.list.setAtNewest(atNewest)
+	})
+}
+
+// Opens the request of the row key. One whose approval is being sent stays.
+func (self *SidecarTeamWaitingViewController) OpenRequest(key string) {
+	self.do(func() {
+		admission, _ := self.queue.now(key)
+		if request := self.current().request; admission == nil || request != nil && request.step == SidecarTeamStepSending {
+			return
+		}
+		self.nextId += 1
+		request := &sidecarTeamWaitingRequest{id: self.nextId, admission: *admission, step: SidecarTeamStepConfirm}
+		self.change(func(state *sidecarTeamWaitingState) {
+			state.request, state.approvedId = request, ""
+		})
+	})
+}
+
+// Leaves the request id, unless its approval is being sent.
+func (self *SidecarTeamWaitingViewController) CloseRequest(id int64) {
+	self.do(func() {
+		if request := self.current().request; request != nil && request.id == id {
+			self.closeRequest()
+		}
+	})
+}
+
+// Why the request cannot be approved now, "" where it can once it was compared.
+func (self *sidecarTeamWaitingState) requestReason() string {
+	if self.request.gone {
+		return SidecarTeamWaitingGone
+	}
+	return self.request.admission.reason(self.facts != nil && self.facts.standing.offline)
+}
+
+// The person says that the device shows the number of the request id, or takes it
+// back.
+func (self *SidecarTeamWaitingViewController) SetCompared(id int64, compared bool) {
+	self.do(func() {
+		state := self.current()
+		if state.request == nil || state.request.id != id || state.request.step == SidecarTeamStepSending || state.requestReason() != "" {
+			return
+		}
+		next := *state.request
+		next.compared, next.step, next.err = compared, SidecarTeamStepConfirm, nil
+		self.setRequest(&next)
+	})
+}
+
+func (self *sidecarTeamWaitingState) canApprove() bool {
+	return self.request != nil && self.request.compared && self.request.step != SidecarTeamStepSending && self.requestReason() == ""
+}
+
+// Approves the request id, once its number was compared: the device as it was
+// shown, or none.
+func (self *SidecarTeamWaitingViewController) Approve(id int64) {
+	self.do(func() {
+		state := self.current()
+		if !state.canApprove() || state.request.id != id {
+			return
+		}
+		sending := *state.request
+		sending.step, sending.err = SidecarTeamStepSending, nil
+		self.setRequest(&sending)
+		expected := sending.admission
+		sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) ([]sidecarTeamAdmission, error) {
+			admissions, err := self.source.admissions(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if !slices.Contains(admissions, expected) {
+				return admissions, &sidecarTeamError{code: SidecarTeamErrorChanged}
+			}
+			if err := self.source.approve(ctx, expected.id); err != nil {
+				return nil, err
+			}
+			// a read that fails says nothing of what was signed
+			admissions, _ = self.source.admissions(ctx)
+			return admissions, nil
+		}, func(admissions []sidecarTeamAdmission, err error) {
+			self.approved(&sending, err)
+			if admissions == nil {
+				self.queue.drop()
+			} else {
+				self.take(admissions)
+			}
+			self.list.refresh(false)
+		})
+	})
+}
+
+func (self *SidecarTeamWaitingViewController) approved(sent *sidecarTeamWaitingRequest, err error) {
+	if err != nil {
+		// the number is compared again before another try
+		failed := *sent
+		failed.compared, failed.step, failed.err = false, SidecarTeamStepFailed, sidecarTeamErrorOf(err)
+		self.setRequest(&failed)
+		return
+	}
+	approvedId := SidecarTeamApprovedColleague
+	switch {
+	case sent.admission.signatureCount+1 < sent.admission.signaturesNeeded:
+		approvedId = SidecarTeamApprovedSigned
+	case sent.admission.mine:
+		approvedId = SidecarTeamApprovedOwn
+	}
+	self.change(func(state *sidecarTeamWaitingState) {
+		state.request, state.approvedId = nil, approvedId
+	})
+}
+
+func (self *sidecarTeamWaitingState) requestSnapshot() *SidecarTeamWaitingRequest {
+	if self.request == nil {
+		return nil
+	}
+	row := self.request.admission.row(false)
+	row.ReasonId = self.requestReason()
+	request := &SidecarTeamWaitingRequest{
+		Id:           self.request.id,
+		Row:          row,
+		SafetyNumber: NewStringList(),
+		Compared:     self.request.compared,
+		CanApprove:   self.canApprove(),
+		StateId:      self.request.step,
+	}
+	request.SafetyNumber.addAll(sidecarSafetyNumberGroups(self.request.admission.safetyNumber)...)
+	request.ErrorId, request.ErrorMessage = self.request.err.snapshot()
+	return request
+}
+
+// The snapshot now, whole.
+func (self *SidecarTeamWaitingViewController) GetSnapshot() *SidecarTeamWaitingSnapshot {
+	return self.GetSnapshotSince(0)
+}
+
+// The snapshot now, its rows as what changed since the version the app holds.
+func (self *SidecarTeamWaitingViewController) GetSnapshotSince(version int64) *SidecarTeamWaitingSnapshot {
+	state, nowVersion, held := self.since(version)
+	var heldWindow *sidecarWindow[SidecarTeamWaitingRow]
+	if held != nil {
+		heldWindow = &held.window
+	}
+	rows := &SidecarTeamWaitingRowList{}
+	return &SidecarTeamWaitingSnapshot{
+		Version:        nowVersion,
+		Read:           sidecarTeamReadState(&state.read),
+		List:           sidecarListWindowOf(&state.window, heldWindow, rows.Add),
+		Rows:           rows,
+		Request:        state.requestSnapshot(),
+		ApprovedId:     state.approvedId,
+		RefuseReasonId: SidecarViewNotBuilt,
+	}
+}
