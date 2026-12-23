@@ -1033,12 +1033,16 @@ inline constexpr const char* PurchaseConfirmationStateConfirmed = "confirmed";
 inline constexpr const char* PurchaseConfirmationStateIdle = "idle";
 inline constexpr const char* PurchaseConfirmationStateWaitingForConfirmation = "waiting_for_confirmation";
 inline constexpr const char* PurchaseErrorClassAbandoned = "abandoned";
+inline constexpr const char* PurchaseErrorCodeAlreadySubscribed = "already_subscribed";
 inline constexpr const char* PurchaseErrorCodeAssetUnavailable = "asset_unavailable";
 inline constexpr const char* PurchaseErrorCodeCardDeclined = "card_declined";
 inline constexpr const char* PurchaseErrorCodeGuestSignInRequired = "guest_sign_in_required";
 inline constexpr const char* PurchaseErrorCodeIncorrectCvc = "incorrect_cvc";
+inline constexpr const char* PurchaseErrorCodePaymentUnknown = "payment_unknown";
 inline constexpr const char* PurchaseErrorCodeQuoteExpired = "quote_expired";
 inline constexpr const char* PurchaseErrorCodeSandboxPurchase = "sandbox_purchase";
+inline constexpr const char* PurchaseErrorCodeTrialNeedsCard = "trial_needs_card";
+inline constexpr const char* PurchaseErrorCodeTrialUsed = "trial_used";
 inline constexpr const char* PurchaseErrorCodeUnderpaid = "underpaid";
 inline constexpr int64_t PurchaseReportGeneration = 2;
 inline constexpr const char* PurchaseReportOutcomeCredited = "credited";
@@ -1403,6 +1407,12 @@ inline constexpr const char* StripeItemData1Tib = "data_1tib";
 inline constexpr const char* StripeItemProMonthly = "pro_monthly";
 inline constexpr const char* StripeItemProYearly = "pro_yearly";
 inline constexpr const char* StripeRedirectOnCompletionNever = "never";
+inline constexpr const char* StripeTrialAnswerStatusClosed = "closed";
+inline constexpr const char* StripeTrialAnswerStatusConfirm = "confirm";
+inline constexpr const char* StripeTrialAnswerStatusSubscribed = "subscribed";
+inline constexpr const char* StripeTrialQuestionReasonAccount = "account";
+inline constexpr const char* StripeTrialQuestionReasonCard = "card";
+inline constexpr const char* StripeTrialQuestionReasonNoCard = "no_card";
 inline constexpr const char* StripeUiModeEmbedded = "embedded";
 inline constexpr const char* StripeUiModeHosted = "hosted";
 inline constexpr int64_t SubprotocolReservedLimit = 1024;
@@ -1435,6 +1445,13 @@ inline constexpr const char* TransportTypeH1 = "h1";
 inline constexpr const char* TransportTypeH3 = "h3";
 inline constexpr const char* TransportTypeP2p = "p2p";
 inline constexpr const char* TransportTypeUnknown = "unknown";
+inline constexpr const char* TrialQuestionPhaseAnswering = "answering";
+inline constexpr const char* TrialQuestionPhaseAsking = "asking";
+inline constexpr const char* TrialQuestionPhaseClosed = "closed";
+inline constexpr const char* TrialQuestionPhaseConfirm = "confirm";
+inline constexpr const char* TrialQuestionPhaseNone = "none";
+inline constexpr const char* TrialQuestionPhaseOtherPlan = "other_plan";
+inline constexpr const char* TrialQuestionPhaseSubscribed = "subscribed";
 inline constexpr const char* TrialReminderActionCancel = "cancel";
 inline constexpr const char* TrialReminderActionNone = "none";
 inline constexpr const char* TrialReminderActionSchedule = "schedule";
@@ -1586,6 +1603,7 @@ class SplitTunnelEnforcement;
 class SubscriptionBalanceViewController;
 class SubscriptionProTracker;
 class SubscriptionStateTracker;
+class TrialQuestionViewController;
 class Tunnel;
 class TunnelStartBackoff;
 class VpnSystemStop;
@@ -2120,6 +2138,9 @@ struct StripePaymentIntent;
 struct StripePaymentSheetArgs;
 struct StripePaymentSheetResult;
 struct StripePricesResult;
+struct StripeTrialAnswerArgs;
+struct StripeTrialAnswerResult;
+struct StripeTrialQuestion;
 struct SubprotocolStats;
 struct Subscription;
 struct WinbackOffer;
@@ -2148,6 +2169,7 @@ struct TransportPacketStats;
 struct TransportSettings;
 struct TransportShare;
 struct TransportStatus;
+struct TrialQuestionState;
 struct TrialReminder;
 struct TrialReminderPlan;
 struct TunnelDnsSetting;
@@ -7079,9 +7101,31 @@ struct StripePricesResult {
 	double monthly_usd{};
 	std::string publishable_key{};
 	int64_t yearly_trial_days{};
+	bool yearly_trial_used{};
 	std::optional<std::string> onboarding_coupon_id;
 	bool offer_eligible{};
 	std::optional<OnboardingError> error;
+};
+
+struct StripeTrialAnswerArgs {
+	std::string subscription_id{};
+	bool subscribe{};
+	std::optional<SubscriptionPrice> amount_due;
+};
+
+struct StripeTrialAnswerResult {
+	std::optional<std::string> status;
+	std::optional<std::string> confirm_url;
+	std::optional<OnboardingError> error;
+};
+
+struct StripeTrialQuestion {
+	std::string subscription_id{};
+	std::string reason{};
+	std::string plan{};
+	std::optional<SubscriptionPrice> amount_due;
+	std::optional<SubscriptionPrice> renew_price;
+	std::string answer_before{};
 };
 
 struct SubprotocolStats {
@@ -7316,6 +7360,16 @@ struct TransportStatus {
 	std::string auto_constraint{};
 };
 
+struct TrialQuestionState {
+	std::string phase{};
+	std::string title_key{};
+	std::string text_key{};
+	std::string terms_key{};
+	std::optional<SubscriptionPrice> amount_due;
+	std::optional<SubscriptionPrice> renew_price;
+	std::string confirm_url{};
+};
+
 struct TrialReminder {
 	std::string Id{};
 	int64_t FireTimeMillis{};
@@ -7473,6 +7527,7 @@ struct VerifyStorePurchaseResult {
 	std::string status{};
 	std::optional<std::string> expiry_time;
 	std::optional<OnboardingError> error;
+	std::optional<StripeTrialQuestion> trial_question;
 	std::optional<std::string> invoice_id;
 };
 
@@ -8605,6 +8660,12 @@ inline void to_json(nlohmann::json& j, const StripePaymentSheetResult& v);
 inline void from_json(const nlohmann::json& j, StripePaymentSheetResult& v);
 inline void to_json(nlohmann::json& j, const StripePricesResult& v);
 inline void from_json(const nlohmann::json& j, StripePricesResult& v);
+inline void to_json(nlohmann::json& j, const StripeTrialAnswerArgs& v);
+inline void from_json(const nlohmann::json& j, StripeTrialAnswerArgs& v);
+inline void to_json(nlohmann::json& j, const StripeTrialAnswerResult& v);
+inline void from_json(const nlohmann::json& j, StripeTrialAnswerResult& v);
+inline void to_json(nlohmann::json& j, const StripeTrialQuestion& v);
+inline void from_json(const nlohmann::json& j, StripeTrialQuestion& v);
 inline void to_json(nlohmann::json& j, const SubprotocolStats& v);
 inline void from_json(const nlohmann::json& j, SubprotocolStats& v);
 inline void to_json(nlohmann::json& j, const Subscription& v);
@@ -8661,6 +8722,8 @@ inline void to_json(nlohmann::json& j, const TransportShare& v);
 inline void from_json(const nlohmann::json& j, TransportShare& v);
 inline void to_json(nlohmann::json& j, const TransportStatus& v);
 inline void from_json(const nlohmann::json& j, TransportStatus& v);
+inline void to_json(nlohmann::json& j, const TrialQuestionState& v);
+inline void from_json(const nlohmann::json& j, TrialQuestionState& v);
 inline void to_json(nlohmann::json& j, const TrialReminder& v);
 inline void from_json(const nlohmann::json& j, TrialReminder& v);
 inline void to_json(nlohmann::json& j, const TrialReminderPlan& v);
@@ -30672,6 +30735,7 @@ inline void to_json(nlohmann::json& j, const StripePricesResult& v) {
 	j["monthly_usd"] = v.monthly_usd;
 	j["publishable_key"] = v.publishable_key;
 	j["yearly_trial_days"] = v.yearly_trial_days;
+	j["yearly_trial_used"] = v.yearly_trial_used;
 	if (v.onboarding_coupon_id) {
 		j["onboarding_coupon_id"] = *v.onboarding_coupon_id;
 	}
@@ -30708,6 +30772,9 @@ inline void from_json(const nlohmann::json& j, StripePricesResult& v) {
 	if (auto it = j.find("yearly_trial_days"); it != j.end() && !it->is_null()) {
 		it->get_to(v.yearly_trial_days);
 	}
+	if (auto it = j.find("yearly_trial_used"); it != j.end() && !it->is_null()) {
+		it->get_to(v.yearly_trial_used);
+	}
 	if (auto it = j.find("onboarding_coupon_id"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
 		it->get_to(tmp);
@@ -30720,6 +30787,105 @@ inline void from_json(const nlohmann::json& j, StripePricesResult& v) {
 		OnboardingError tmp{};
 		it->get_to(tmp);
 		v.error = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const StripeTrialAnswerArgs& v) {
+	j = nlohmann::json::object();
+	j["subscription_id"] = v.subscription_id;
+	j["subscribe"] = v.subscribe;
+	if (v.amount_due) {
+		j["amount_due"] = *v.amount_due;
+	}
+}
+inline void from_json(const nlohmann::json& j, StripeTrialAnswerArgs& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("subscription_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.subscription_id);
+	}
+	if (auto it = j.find("subscribe"); it != j.end() && !it->is_null()) {
+		it->get_to(v.subscribe);
+	}
+	if (auto it = j.find("amount_due"); it != j.end() && !it->is_null()) {
+		SubscriptionPrice tmp{};
+		it->get_to(tmp);
+		v.amount_due = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const StripeTrialAnswerResult& v) {
+	j = nlohmann::json::object();
+	if (v.status) {
+		j["status"] = *v.status;
+	}
+	if (v.confirm_url) {
+		j["confirm_url"] = *v.confirm_url;
+	}
+	if (v.error) {
+		j["error"] = *v.error;
+	}
+}
+inline void from_json(const nlohmann::json& j, StripeTrialAnswerResult& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("status"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.status = std::move(tmp);
+	}
+	if (auto it = j.find("confirm_url"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.confirm_url = std::move(tmp);
+	}
+	if (auto it = j.find("error"); it != j.end() && !it->is_null()) {
+		OnboardingError tmp{};
+		it->get_to(tmp);
+		v.error = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const StripeTrialQuestion& v) {
+	j = nlohmann::json::object();
+	j["subscription_id"] = v.subscription_id;
+	j["reason"] = v.reason;
+	j["plan"] = v.plan;
+	if (v.amount_due) {
+		j["amount_due"] = *v.amount_due;
+	}
+	if (v.renew_price) {
+		j["renew_price"] = *v.renew_price;
+	}
+	j["answer_before"] = v.answer_before;
+}
+inline void from_json(const nlohmann::json& j, StripeTrialQuestion& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("subscription_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.subscription_id);
+	}
+	if (auto it = j.find("reason"); it != j.end() && !it->is_null()) {
+		it->get_to(v.reason);
+	}
+	if (auto it = j.find("plan"); it != j.end() && !it->is_null()) {
+		it->get_to(v.plan);
+	}
+	if (auto it = j.find("amount_due"); it != j.end() && !it->is_null()) {
+		SubscriptionPrice tmp{};
+		it->get_to(tmp);
+		v.amount_due = std::move(tmp);
+	}
+	if (auto it = j.find("renew_price"); it != j.end() && !it->is_null()) {
+		SubscriptionPrice tmp{};
+		it->get_to(tmp);
+		v.renew_price = std::move(tmp);
+	}
+	if (auto it = j.find("answer_before"); it != j.end() && !it->is_null()) {
+		it->get_to(v.answer_before);
 	}
 }
 
@@ -31815,6 +31981,51 @@ inline void from_json(const nlohmann::json& j, TransportStatus& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const TrialQuestionState& v) {
+	j = nlohmann::json::object();
+	j["phase"] = v.phase;
+	j["title_key"] = v.title_key;
+	j["text_key"] = v.text_key;
+	j["terms_key"] = v.terms_key;
+	if (v.amount_due) {
+		j["amount_due"] = *v.amount_due;
+	}
+	if (v.renew_price) {
+		j["renew_price"] = *v.renew_price;
+	}
+	j["confirm_url"] = v.confirm_url;
+}
+inline void from_json(const nlohmann::json& j, TrialQuestionState& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("phase"); it != j.end() && !it->is_null()) {
+		it->get_to(v.phase);
+	}
+	if (auto it = j.find("title_key"); it != j.end() && !it->is_null()) {
+		it->get_to(v.title_key);
+	}
+	if (auto it = j.find("text_key"); it != j.end() && !it->is_null()) {
+		it->get_to(v.text_key);
+	}
+	if (auto it = j.find("terms_key"); it != j.end() && !it->is_null()) {
+		it->get_to(v.terms_key);
+	}
+	if (auto it = j.find("amount_due"); it != j.end() && !it->is_null()) {
+		SubscriptionPrice tmp{};
+		it->get_to(tmp);
+		v.amount_due = std::move(tmp);
+	}
+	if (auto it = j.find("renew_price"); it != j.end() && !it->is_null()) {
+		SubscriptionPrice tmp{};
+		it->get_to(tmp);
+		v.renew_price = std::move(tmp);
+	}
+	if (auto it = j.find("confirm_url"); it != j.end() && !it->is_null()) {
+		it->get_to(v.confirm_url);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const TrialReminder& v) {
 	j = nlohmann::json::object();
 	j["Id"] = v.Id;
@@ -32465,6 +32676,9 @@ inline void to_json(nlohmann::json& j, const VerifyStorePurchaseResult& v) {
 	if (v.error) {
 		j["error"] = *v.error;
 	}
+	if (v.trial_question) {
+		j["trial_question"] = *v.trial_question;
+	}
 	if (v.invoice_id) {
 		j["invoice_id"] = *v.invoice_id;
 	}
@@ -32485,6 +32699,11 @@ inline void from_json(const nlohmann::json& j, VerifyStorePurchaseResult& v) {
 		OnboardingError tmp{};
 		it->get_to(tmp);
 		v.error = std::move(tmp);
+	}
+	if (auto it = j.find("trial_question"); it != j.end() && !it->is_null()) {
+		StripeTrialQuestion tmp{};
+		it->get_to(tmp);
+		v.trial_question = std::move(tmp);
 	}
 	if (auto it = j.find("invoice_id"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
@@ -33149,6 +33368,7 @@ using StripeCreateCustomerPortalCallback = std::function<void(std::optional<Stri
 using StripePaymentIntentCallback = std::function<void(std::optional<StripeCreatePaymentIntentResult> result, std::optional<std::string> err_param)>;
 using StripePaymentSheetCallback = std::function<void(std::optional<StripePaymentSheetResult> result, std::optional<std::string> err_param)>;
 using StripePricesCallback = std::function<void(std::optional<StripePricesResult> result, std::optional<std::string> err_param)>;
+using StripeTrialAnswerCallback = std::function<void(std::optional<StripeTrialAnswerResult> result, std::optional<std::string> err_param)>;
 using SubprotocolListener = std::function<void(int64_t subprotocol_id, std::string source_client_id, const uint8_t* message_bytes, int32_t message_bytes_len)>;
 using SubprotocolsQueryCallback = std::function<void(std::optional<IntList> subprotocol_ids, bool ok_param)>;
 using SubscriptionBalanceCallback = std::function<void(std::optional<SubscriptionBalanceResult> result, std::optional<std::string> err_param)>;
@@ -33166,6 +33386,7 @@ using ThroughputListener = std::function<void()>;
 using TransportDelayChangeListener = std::function<void(std::optional<TransportDelay> delay)>;
 using TransportSettingsChangeListener = std::function<void(std::optional<TransportSettings> transport_settings)>;
 using TransportStatusChangeListener = std::function<void(std::optional<TransportStatus> transport_status)>;
+using TrialQuestionListener = std::function<void()>;
 using TunnelChangeListener = std::function<void(bool tunnel_started)>;
 using UnlinkReferralNetworkCallback = std::function<void(std::optional<UnlinkReferralNetworkResult> result, std::optional<std::string> err_param)>;
 using UnpaidByteCountListener = std::function<void(int64_t p0)>;
@@ -33663,6 +33884,7 @@ public:
 	void stripeCreateCustomerPortal(const std::optional<StripeCreateCustomerPortalArgs>& args, StripeCreateCustomerPortalCallback callback) const;
 	void stripePaymentSheet(const std::optional<StripePaymentSheetArgs>& args, StripePaymentSheetCallback callback) const;
 	void stripePrices(const std::string& storefront_country, StripePricesCallback callback) const;
+	void stripeTrialAnswer(const std::optional<StripeTrialAnswerArgs>& args, StripeTrialAnswerCallback callback) const;
 	void subscriptionBalance(SubscriptionBalanceCallback callback) const;
 	void subscriptionBalanceForStorefront(const std::string& storefront_country, SubscriptionBalanceCallback callback) const;
 	void subscriptionCreatePaymentId(const std::optional<SubscriptionCreatePaymentIdArgs>& create_payment_id, SubscriptionCreatePaymentIdCallback callback) const;
@@ -34163,6 +34385,7 @@ public:
 	void closeProxyViewController(const ProxyViewController& vc) const;
 	void closeReferralCodeViewController(const ReferralCodeViewController& vc) const;
 	void closeRpcServer() const;
+	void closeTrialQuestionViewController(const TrialQuestionViewController& vc) const;
 	void closeViewController(ViewController vc) const;
 	void connectSnWallet(const std::string& coldkey_ss58, const std::string& signature, const std::string& message, SnConnectWalletCallback callback) const;
 	void disableSubprotocol(int64_t subprotocol_id) const;
@@ -34233,6 +34456,7 @@ public:
 	SplitRulesViewController openSplitRulesViewController() const;
 	SplitTunnelEnforcement openSplitTunnelEnforcement() const;
 	SubscriptionBalanceViewController openSubscriptionBalanceViewController() const;
+	TrialQuestionViewController openTrialQuestionViewController() const;
 	WalletViewController openWalletViewController() const;
 	int64_t probeAllExits() const;
 	bool probeSuiteRunning() const;
@@ -34378,6 +34602,7 @@ public:
 	void closeProviderStatusViewController(const ProviderStatusViewController& vc) const;
 	void closeProxyViewController(const ProxyViewController& vc) const;
 	void closeReferralCodeViewController(const ReferralCodeViewController& vc) const;
+	void closeTrialQuestionViewController(const TrialQuestionViewController& vc) const;
 	void closeViewController(ViewController vc) const;
 	void connectSnWallet(const std::string& coldkey_ss58, const std::string& signature, const std::string& message, SnConnectWalletCallback callback) const;
 	bool dropExit(const std::string& exit_client_id) const;
@@ -34430,6 +34655,7 @@ public:
 	SplitRulesViewController openSplitRulesViewController() const;
 	SplitTunnelEnforcement openSplitTunnelEnforcement() const;
 	SubscriptionBalanceViewController openSubscriptionBalanceViewController() const;
+	TrialQuestionViewController openTrialQuestionViewController() const;
 	WalletViewController openWalletViewController() const;
 	int64_t probeAllExits() const;
 	bool probeSuiteRunning() const;
@@ -35484,6 +35710,20 @@ public:
 	void refresh() const;
 	std::optional<TrialReminderPlan> trialReminderPlan(bool enabled, const std::string& scheduled_reminder_id) const;
 	void updateBalance(const std::optional<SubscriptionBalanceResult>& balance) const;
+};
+
+class TrialQuestionViewController final : public detail::Handle {
+public:
+	TrialQuestionViewController() = default;
+	explicit TrialQuestionViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addTrialQuestionListener(TrialQuestionListener listener) const;
+	void close() const;
+	std::optional<TrialQuestionState> getState() const;
+	void notNow() const;
+	bool open(const std::optional<VerifyStorePurchaseResult>& report) const;
+	void start() const;
+	void stop() const;
+	void subscribe() const;
 };
 
 class Tunnel final : public detail::Handle {
@@ -43258,6 +43498,42 @@ inline void oneshot_stripe_prices(void* user_data, const char* result_json, cons
 	delete f;
 }
 
+inline void retained_stripe_trial_answer(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<StripeTrialAnswerCallback*>(user_data);
+	try {
+		std::optional<StripeTrialAnswerResult> result_v;
+		if (result_json) {
+			result_v = parseJson<StripeTrialAnswerResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_stripe_trial_answer(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<StripeTrialAnswerCallback*>(user_data);
+	try {
+		std::optional<StripeTrialAnswerResult> result_v;
+		if (result_json) {
+			result_v = parseJson<StripeTrialAnswerResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_subprotocol(void* user_data, int64_t subprotocol_id, const char* source_client_id, const uint8_t* message_bytes, int32_t message_bytes_len) {
 	auto* f = static_cast<SubprotocolListener*>(user_data);
 	try {
@@ -43703,6 +43979,26 @@ inline void oneshot_transport_status_change(void* user_data, const char* transpo
 			transport_status_v = parseJson<TransportStatus>(transport_status_json);
 		}
 		(*f)(std::move(transport_status_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_trial_question(void* user_data) {
+	auto* f = static_cast<TrialQuestionListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_trial_question(void* user_data) {
+	auto* f = static_cast<TrialQuestionListener*>(user_data);
+	try {
+		(*f)();
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -47297,6 +47593,16 @@ inline void Api::stripePrices(const std::string& storefront_country, StripePrice
 	auto* callback_fn = callback ? new StripePricesCallback(std::move(callback)) : nullptr;
 	urnet_api_stripe_prices(handle(), storefront_country.c_str(), callback_fn ? &detail::oneshot_stripe_prices : nullptr, callback_fn);
 }
+inline void Api::stripeTrialAnswer(const std::optional<StripeTrialAnswerArgs>& args, StripeTrialAnswerCallback callback) const {
+	std::string args_json;
+	const char* args_c = nullptr;
+	if (args) {
+		args_json = nlohmann::json(*args).dump();
+		args_c = args_json.c_str();
+	}
+	auto* callback_fn = callback ? new StripeTrialAnswerCallback(std::move(callback)) : nullptr;
+	urnet_api_stripe_trial_answer(handle(), args_c, callback_fn ? &detail::oneshot_stripe_trial_answer : nullptr, callback_fn);
+}
 inline void Api::subscriptionBalance(SubscriptionBalanceCallback callback) const {
 	auto* callback_fn = callback ? new SubscriptionBalanceCallback(std::move(callback)) : nullptr;
 	urnet_api_subscription_balance(handle(), callback_fn ? &detail::oneshot_subscription_balance : nullptr, callback_fn);
@@ -49096,6 +49402,9 @@ inline void DeviceLocal::closeReferralCodeViewController(const ReferralCodeViewC
 inline void DeviceLocal::closeRpcServer() const {
 	urnet_device_local_close_rpc_server(handle());
 }
+inline void DeviceLocal::closeTrialQuestionViewController(const TrialQuestionViewController& vc) const {
+	urnet_device_local_close_trial_question_view_controller(handle(), vc.handle());
+}
 inline void DeviceLocal::closeViewController(ViewController vc) const {
 	std::shared_ptr<ViewController> vc_fn;
 	if ((static_cast<bool>(vc.close) || static_cast<bool>(vc.start) || static_cast<bool>(vc.stop))) {
@@ -49443,6 +49752,10 @@ inline SplitTunnelEnforcement DeviceLocal::openSplitTunnelEnforcement() const {
 }
 inline SubscriptionBalanceViewController DeviceLocal::openSubscriptionBalanceViewController() const {
 	SubscriptionBalanceViewController r(urnet_device_local_open_subscription_balance_view_controller(handle()));
+	return r;
+}
+inline TrialQuestionViewController DeviceLocal::openTrialQuestionViewController() const {
+	TrialQuestionViewController r(urnet_device_local_open_trial_question_view_controller(handle()));
 	return r;
 }
 inline WalletViewController DeviceLocal::openWalletViewController() const {
@@ -50057,6 +50370,9 @@ inline void DeviceRemote::closeProxyViewController(const ProxyViewController& vc
 inline void DeviceRemote::closeReferralCodeViewController(const ReferralCodeViewController& vc) const {
 	urnet_device_remote_close_referral_code_view_controller(handle(), vc.handle());
 }
+inline void DeviceRemote::closeTrialQuestionViewController(const TrialQuestionViewController& vc) const {
+	urnet_device_remote_close_trial_question_view_controller(handle(), vc.handle());
+}
 inline void DeviceRemote::closeViewController(ViewController vc) const {
 	std::shared_ptr<ViewController> vc_fn;
 	if ((static_cast<bool>(vc.close) || static_cast<bool>(vc.start) || static_cast<bool>(vc.stop))) {
@@ -50309,6 +50625,10 @@ inline SplitTunnelEnforcement DeviceRemote::openSplitTunnelEnforcement() const {
 }
 inline SubscriptionBalanceViewController DeviceRemote::openSubscriptionBalanceViewController() const {
 	SubscriptionBalanceViewController r(urnet_device_remote_open_subscription_balance_view_controller(handle()));
+	return r;
+}
+inline TrialQuestionViewController DeviceRemote::openTrialQuestionViewController() const {
+	TrialQuestionViewController r(urnet_device_remote_open_trial_question_view_controller(handle()));
 	return r;
 }
 inline WalletViewController DeviceRemote::openWalletViewController() const {
@@ -54588,6 +54908,50 @@ inline void SubscriptionStateTracker::updateBalance(const std::optional<Subscrip
 	}
 	urnet_subscription_state_tracker_update_balance(handle(), balance_c);
 }
+inline Sub TrialQuestionViewController::addTrialQuestionListener(TrialQuestionListener listener) const {
+	std::shared_ptr<TrialQuestionListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<TrialQuestionListener>(std::move(listener));
+	}
+	Sub r(urnet_trial_question_view_controller_add_trial_question_listener(handle(), listener_fn ? &detail::retained_trial_question : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void TrialQuestionViewController::close() const {
+	urnet_trial_question_view_controller_close(handle());
+}
+inline std::optional<TrialQuestionState> TrialQuestionViewController::getState() const {
+	char* r_c = urnet_trial_question_view_controller_get_state(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<TrialQuestionState>(r_s->c_str());
+}
+inline void TrialQuestionViewController::notNow() const {
+	urnet_trial_question_view_controller_not_now(handle());
+}
+inline bool TrialQuestionViewController::open(const std::optional<VerifyStorePurchaseResult>& report) const {
+	std::string report_json;
+	const char* report_c = nullptr;
+	if (report) {
+		report_json = nlohmann::json(*report).dump();
+		report_c = report_json.c_str();
+	}
+	bool r = urnet_trial_question_view_controller_open(handle(), report_c);
+	return r;
+}
+inline void TrialQuestionViewController::start() const {
+	urnet_trial_question_view_controller_start(handle());
+}
+inline void TrialQuestionViewController::stop() const {
+	urnet_trial_question_view_controller_stop(handle());
+}
+inline void TrialQuestionViewController::subscribe() const {
+	urnet_trial_question_view_controller_subscribe(handle());
+}
 inline void Tunnel::cancel() const {
 	urnet_tunnel_cancel(handle());
 }
@@ -57058,6 +57422,10 @@ inline std::optional<TransferPath> newTransferPath(const std::string& source_id,
 	}
 	return detail::parseJson<TransferPath>(r_s->c_str());
 }
+inline TrialQuestionViewController newTrialQuestionViewController(const Api& api) {
+	TrialQuestionViewController r(urnet_new_trial_question_view_controller(api.handle()));
+	return r;
+}
 inline Tunnel newTunnel() {
 	Tunnel r(urnet_new_tunnel());
 	return r;
@@ -58034,6 +58402,26 @@ inline std::optional<StringList> splitTunnelDefaultBypassApps(const std::string&
 }
 inline std::string storePaywallFor(bool billing_unavailable, bool product_unavailable, const std::string& billing_country) {
 	char* r_c = urnet_store_paywall_for(billing_unavailable, product_unavailable, billing_country.c_str());
+	return detail::takeString(r_c);
+}
+inline std::string stripeTrialNoteKey(const std::optional<StripePricesResult>& prices) {
+	std::string prices_json;
+	const char* prices_c = nullptr;
+	if (prices) {
+		prices_json = nlohmann::json(*prices).dump();
+		prices_c = prices_json.c_str();
+	}
+	char* r_c = urnet_stripe_trial_note_key(prices_c);
+	return detail::takeString(r_c);
+}
+inline std::string stripeTrialRefusalKey(const std::optional<VerifyStorePurchaseResult>& report) {
+	std::string report_json;
+	const char* report_c = nullptr;
+	if (report) {
+		report_json = nlohmann::json(*report).dump();
+		report_c = report_json.c_str();
+	}
+	char* r_c = urnet_stripe_trial_refusal_key(report_c);
 	return detail::takeString(r_c);
 }
 inline int64_t stripeYearlyTrialDays(const std::optional<StripePricesResult>& prices) {
