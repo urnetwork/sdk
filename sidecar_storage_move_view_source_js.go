@@ -37,3 +37,17 @@ func (self sidecarStorageMoveNoSource) pause(ctx context.Context, migration *Sid
 func (self sidecarStorageMoveNoSource) resume(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
 	return nil, errSidecarViewUnavailable
 }
+
+// What a page's sources of moving and pairing a store have in common.
+type sidecarStorageNoSource struct{}
+
+func (self sidecarStorageNoSource) follow(ctx context.Context, changed func()) {
+}
+
+func (self sidecarStorageNoSource) refresh(ctx context.Context) error {
+	return errSidecarViewUnavailable
+}
+
+func (self sidecarStorageNoSource) owns(ctx context.Context) (bool, error) {
+	return false, errSidecarViewUnavailable
+}

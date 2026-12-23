@@ -127,5 +127,392 @@
       "rows.can_change",
       "rows.text_byte_limit"
     ]
+  },
+  "storage": {
+    "params": [],
+    "actions": {
+      "dismissNotice": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "where",
+      "where.id",
+      "where.holder_name",
+      "where.provider_name",
+      "where.cloud_id",
+      "where.account_name",
+      "where.holder_this",
+      "where.holder_reachable",
+      "where.ends_at_millis",
+      "where.grace_id",
+      "where.grace_ends_at_millis",
+      "part",
+      "part.id",
+      "part.used_byte_count",
+      "part.cap_byte_count",
+      "part.disk_byte_count",
+      "part.disk_free_byte_count",
+      "sync",
+      "sync.state_id",
+      "sync.holder_name",
+      "sync.queued_count",
+      "full_holder_name",
+      "backup",
+      "backup.on",
+      "backup.applied",
+      "keys_missing",
+      "can_pair",
+      "paired_count",
+      "can_choose_indexer",
+      "can_export",
+      "export_waits_for_name",
+      "export",
+      "export.state_id",
+      "export.object_count",
+      "export.byte_count",
+      "export.written_byte_count",
+      "export.kept_byte_count",
+      "export.error_id",
+      "export.error_text",
+      "unread_part_ids",
+      "act_id",
+      "notice_id",
+      "notice_act_id",
+      "notice_text"
+    ]
+  },
+  "support": {
+    "params": [],
+    "actions": {
+      "acknowledgeNotice": {
+        "params": [
+          {
+            "name": "text_version",
+            "kind": "integer"
+          },
+          {
+            "name": "text_revision",
+            "kind": "integer"
+          },
+          {
+            "name": "locale",
+            "kind": "text"
+          }
+        ]
+      },
+      "clearReply": {
+        "params": []
+      },
+      "closeErasure": {
+        "params": []
+      },
+      "closeNotice": {
+        "params": []
+      },
+      "delete": {
+        "params": [
+          {
+            "name": "entry",
+            "kind": "text"
+          }
+        ]
+      },
+      "discard": {
+        "params": [
+          {
+            "name": "client_ref",
+            "kind": "text"
+          }
+        ]
+      },
+      "eraseRecord": {
+        "params": [
+          {
+            "name": "entry",
+            "kind": "text"
+          }
+        ]
+      },
+      "keepEditing": {
+        "params": []
+      },
+      "loadNewer": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "markSeen": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "openedNotice": {
+        "params": [
+          {
+            "name": "text_version",
+            "kind": "integer"
+          },
+          {
+            "name": "text_revision",
+            "kind": "integer"
+          },
+          {
+            "name": "locale",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "replyTo": {
+        "params": [
+          {
+            "name": "entry",
+            "kind": "text"
+          }
+        ]
+      },
+      "resend": {
+        "params": [
+          {
+            "name": "client_ref",
+            "kind": "text"
+          }
+        ]
+      },
+      "restore": {
+        "params": [
+          {
+            "name": "saved_json",
+            "kind": "text"
+          }
+        ]
+      },
+      "save": {
+        "params": [],
+        "answers": true
+      },
+      "search": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      },
+      "send": {
+        "params": []
+      },
+      "sendAnyway": {
+        "params": []
+      },
+      "setAgents": {
+        "params": [
+          {
+            "name": "may_write",
+            "kind": "bool"
+          },
+          {
+            "name": "may_attach",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setAtNewest": {
+        "params": [
+          {
+            "name": "at_newest",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setDraft": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "setFilter": {
+        "params": [
+          {
+            "name": "status_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "showNewest": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.kind_id",
+      "rows.entry",
+      "rows.sender_id",
+      "rows.agent_name",
+      "rows.shows_sender",
+      "rows.text",
+      "rows.at_millis",
+      "rows.unread",
+      "rows.files",
+      "rows.files.name",
+      "rows.files.type_id",
+      "rows.files.byte_count",
+      "rows.files.key",
+      "rows.files.path",
+      "rows.has_bundle",
+      "rows.bundle_event_count",
+      "rows.bundle_byte_count",
+      "rows.ends_item",
+      "rows.status_id",
+      "rows.fixed_version",
+      "rows.outbox_id",
+      "rows.client_ref",
+      "rows.can_reply",
+      "rows.can_delete",
+      "rows.can_resend",
+      "rows.can_discard",
+      "shows_days",
+      "shows_filters",
+      "counts",
+      "counts.message_count",
+      "counts.unread_count",
+      "counts.received_count",
+      "counts.in_progress_count",
+      "counts.fixed_count",
+      "counts.not_planned_count",
+      "counts.closed_count",
+      "filter_status_id",
+      "query",
+      "banner_id",
+      "composer_id",
+      "closed_reason_id",
+      "can_send",
+      "sending",
+      "draft",
+      "draft_version",
+      "reply_entry",
+      "refusal_id",
+      "refusal_detail",
+      "retry_at_millis",
+      "notice",
+      "notice.version",
+      "notice.id",
+      "notice.text_version",
+      "notice.text_revision",
+      "notice.locale",
+      "notice.label_text",
+      "notice.summary",
+      "notice.exposed",
+      "notice.private",
+      "notice.asks",
+      "notice.asks_text",
+      "notice.acknowledged",
+      "notice.covered",
+      "notice.changed",
+      "notice_busy",
+      "notice_error_id",
+      "notice_waits",
+      "asks_secret",
+      "secret_class_id",
+      "secret_file_name",
+      "attached",
+      "attached.version",
+      "attached.files",
+      "attached.files.name",
+      "attached.files.type_id",
+      "attached.files.byte_count",
+      "attached.files.key",
+      "attached.files.path",
+      "attached.files_checked",
+      "attached.bundle_checked",
+      "attached.checked_count",
+      "attach_open",
+      "selection",
+      "selection.version",
+      "selection.files",
+      "selection.files.name",
+      "selection.files.type_id",
+      "selection.files.byte_count",
+      "selection.files.key",
+      "selection.files.path",
+      "selection.files_checked",
+      "selection.bundle_checked",
+      "selection.checked_count",
+      "selection_busy",
+      "selection_error_id",
+      "selection_error_name",
+      "file_max_count",
+      "bundle",
+      "bundle.read",
+      "bundle.read.state",
+      "bundle.read.stale",
+      "bundle.read.can_retry",
+      "bundle.read.refreshing",
+      "bundle.read.updated_at_millis",
+      "bundle.read.error_id",
+      "bundle.event_count",
+      "bundle.omitted_count",
+      "bundle.first_at_millis",
+      "bundle.last_at_millis",
+      "bundle.text",
+      "agents",
+      "agents.known",
+      "agents.may_write",
+      "agents.may_attach",
+      "agents.network_write_off",
+      "agents.network_attach_off",
+      "agents.busy",
+      "busy_ids",
+      "failed_act_id",
+      "failed_id",
+      "erasure",
+      "erasure.state_id",
+      "erasure.entry",
+      "erasure.entry_count",
+      "erasure.erased_count",
+      "erasure.team_keeps_row"
+    ]
   }
 }

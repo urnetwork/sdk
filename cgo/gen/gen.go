@@ -293,6 +293,8 @@ var behavioralTypes = map[string]bool{
 	// its reads and its listeners.
 	"SidecarApprovalsViewController":      true,
 	"SidecarAutoApprovalsViewController":  true,
+	"SidecarCloudMachinesViewController":  true,
+	"SidecarCloudSetupViewController":     true,
 	"SidecarConnectionsViewController":    true,
 	"SidecarDisclosuresViewController":    true,
 	"SidecarOtherDevicesViewController":   true,

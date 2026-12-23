@@ -1068,7 +1068,7 @@ func TestSidecarSupportViewDeletesThenOffersToErase(t *testing.T) {
 	}
 	testSupportShown(t, source, func(t *testing.T, tab *testSupport) {
 		// nothing is offered before a delete
-		tab.EraseRecord()
+		tab.EraseRecord("41")
 		connect.AssertEqual(t, tab.settled().Erasure.StateId, SidecarSupportErasureNone)
 
 		tab.ReplyTo("41")
@@ -1082,8 +1082,8 @@ func TestSidecarSupportViewDeletesThenOffersToErase(t *testing.T) {
 		connect.AssertEqual(t, snapshot.Erasure.Entry, "41")
 		connect.AssertEqual(t, len(source.erased), 0)
 
-		tab.EraseRecord()
-		tab.EraseRecord()
+		tab.EraseRecord("41")
+		tab.EraseRecord("41")
 		synctest.Wait()
 		connect.AssertEqual(t, tab.app.read().Erasure.StateId, SidecarSupportErasureRuns)
 		snapshot = tab.settled()
@@ -1093,6 +1093,23 @@ func TestSidecarSupportViewDeletesThenOffersToErase(t *testing.T) {
 		connect.AssertEqual(t, source.erased, []string{"41"})
 		tab.CloseErasure()
 		connect.AssertEqual(t, tab.settled().Erasure.StateId, SidecarSupportErasureNone)
+	})
+}
+
+// The person confirms for the item they were asked about, though another's
+// delete ends meanwhile.
+func TestSidecarSupportViewErasesOnlyTheItemItOffered(t *testing.T) {
+	source := testSupportConversation()
+	testSupportShown(t, source, func(t *testing.T, tab *testSupport) {
+		tab.Delete("41")
+		connect.AssertEqual(t, tab.settled().Erasure.Entry, "41")
+		tab.Delete("40")
+		tab.EraseRecord("41")
+		connect.AssertEqual(t, tab.settled().Erasure.Entry, "40")
+		tab.EraseRecord("41")
+		snapshot := tab.settled()
+		connect.AssertEqual(t, snapshot.Erasure.StateId, SidecarSupportErasureOffered)
+		connect.AssertEqual(t, source.erased, []string{"41"})
 	})
 }
 
