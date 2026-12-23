@@ -232,8 +232,8 @@ func sidecarLeftOpenItemOf(entry *sidecar.ThreadReviewRow, names *sidecarLeftOpe
 	}
 	row.CanRestore = row.State == SidecarLeftOpenStateDropped && 0 < row.RestoreUntilMillis
 	if item.isOpen() {
-		// a pull request is decided on its host
-		row.CanFinish = row.What != "pull_request"
+		// a pull request is decided on its host, and an open jj change with jj, in its own repository
+		row.CanFinish = row.What != "pull_request" && row.What != "change"
 		row.CanDrop = entry.Question == nil
 		row.CanRecommend = row.Kind == SidecarLeftOpenQuestion && (entry.Default != "" || entry.Question != nil && !slices.ContainsFunc(entry.Question.Questions, func(question sidecar.HarnessQuestion) bool {
 			return question.Recommended == nil || *question.Recommended < 0 || len(question.Options) <= *question.Recommended
