@@ -206,7 +206,18 @@ func stagedProject(language, out string) string {
 		}
 		textFile(p, s)
 	}
+	if language == "python" {
+		stampEgressVersion(filepath.Join(stage, "src/urnetwork_egress/__init__.py"))
+	}
 	return stage
+}
+
+// The egress in the Python package says its version to the user and to the api.
+func stampEgressVersion(file string) {
+	const source = `VERSION = "0.0.0-dev"`
+	s := string(read(file))
+	require(strings.Count(s, source) == 1, "%s does not have one %s line", file, source)
+	textFile(file, strings.Replace(s, source, fmt.Sprintf("VERSION = %q", languageVersion("python", packageVersion())), 1))
 }
 func stageRustRelease(stage, assets string, m nativeManifest) {
 	public := publicNative(m)

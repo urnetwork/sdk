@@ -9,8 +9,8 @@ Three artifacts, one behaviour:
 
 | Artifact | Run it |
 | --- | --- |
-| `bringyour/egress` on Docker Hub | `docker run --network host -e UR_AGENT_KEY bringyour/egress` (Linux) |
-| `@urnetwork/egress` on npm | `npx @urnetwork/egress` |
+| `bringyour/egress` on Docker Hub | Not published yet |
+| `@urnetwork/egress` on npm | Not published yet |
 | `urnetwork` on PyPI | `pip install urnetwork`, then `urnetwork-egress` or `python -m urnetwork_egress` |
 
 They are built from this directory (the Go egress and the Dockerfile here,
@@ -50,7 +50,7 @@ revoke, not the egress: a revoked agent key's proxies end within a minute
 
 ```sh
 export UR_AGENT_KEY=…   # or: egress --key-file ~/.config/ur/agent-key
-npx @urnetwork/egress --country de
+urnetwork-egress --country de
 curl -x http://127.0.0.1:8080 https://api.bringyour.com/my-ip-info
 curl -x socks5h://127.0.0.1:1080 https://api.bringyour.com/my-ip-info
 ```

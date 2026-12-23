@@ -88,6 +88,9 @@ func checkPackage(language, out string) {
 		}
 		command(temp, e, python, "-m", "pip", "install", "--no-index", "--find-links", filepath.Join(out, "artifacts"), "--pre", packageName)
 		command(temp, e, python, path("packaging/smoke_python.py"))
+		egress := `import importlib.metadata as m, urnetwork_egress as e
+if e.VERSION != m.version("urnetwork"): raise SystemExit("the egress says version " + e.VERSION)`
+		command(temp, e, python, "-c", egress)
 	case "java":
 		// Maven may select a different JDK from PATH, including its wrapper default.
 		// Keep its JAVA_HOME semantics; validate the selected JVM against the package.
