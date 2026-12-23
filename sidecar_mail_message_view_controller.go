@@ -29,6 +29,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // What a person can do with a message, beside the SidecarMailChange* values
