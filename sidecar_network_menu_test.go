@@ -6,6 +6,7 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -53,7 +54,7 @@ func TestNetworkMenuDesktopDaemon(t *testing.T) {
 		return nil, nil, false
 	}
 	daemon.start()
-	vc := api.openNetworkMenuWithDaemon(nil, sidecarRemoteOptions{dial: sidecarDaemonSocketDial(daemon.socketPath, testRemoteDaemonVersion)})
+	vc := api.openNetworkMenuWithDaemon(nil, nil, sidecarRemoteOptions{dial: sidecarDaemonSocketDial(daemon.socketPath, testRemoteDaemonVersion)})
 	defer vc.Close()
 	listener := newTestingNetworkMenuListener()
 	defer vc.AddNetworkMenuChangeListener(listener).Close()
@@ -98,7 +99,7 @@ func TestNetworkMenuDesktopDaemonWrongNetwork(t *testing.T) {
 	daemon := newTestRemoteDaemon(t, testRemoteSocketPath(t))
 	daemon.set("online", "", 1)
 	daemon.start()
-	vc := api.openNetworkMenuWithDaemon(nil, sidecarRemoteOptions{dial: sidecarDaemonSocketDial(daemon.socketPath, testRemoteDaemonVersion)})
+	vc := api.openNetworkMenuWithDaemon(nil, nil, sidecarRemoteOptions{dial: sidecarDaemonSocketDial(daemon.socketPath, testRemoteDaemonVersion)})
 	defer vc.Close()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -358,5 +359,36 @@ func TestNetworkMenuWatchesOnlyPublishedListeners(t *testing.T) {
 			json.Unmarshal(call.params, &params) != nil || params.IncludeOwnView {
 			t.Fatalf("unexpected menu call: %s %s", call.method, call.params)
 		}
+	}
+}
+
+// A sandboxed app names the directory of its app-group socket, where the daemon serves the same menu.
+func TestNetworkMenuDaemonSocketDirectory(t *testing.T) {
+	api := newTestingNetworkMenuApi(t, NewId(), testingNetworkMenuNetworkJwt)
+	networkId, ok := credentialNetworkId(api.GetByJwt())
+	if !ok {
+		t.Fatal("missing network")
+	}
+	server := &testingNetworkMenuServer{}
+	server.install(t, api)
+	settings := DefaultSidecarSettings()
+	socketPath := testRemoteSocketPath(t)
+	settings.DaemonSocketDir = filepath.Dir(socketPath)
+	socketPath, err := sidecarDaemonSocketPath(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	daemon := newTestRemoteDaemon(t, socketPath)
+	daemon.networkId = sidecar.Id(networkId)
+	daemon.start()
+	dialed := make(chan struct{}, 8)
+	daemon.onConnect = func() { dialed <- struct{}{} }
+	vc := api.OpenNetworkMenuViewControllerWithDaemonSettings(nil, settings)
+	defer vc.Close()
+	vc.MenuOpened()
+	select {
+	case <-dialed:
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("the menu did not reach the daemon in the named directory")
 	}
 }

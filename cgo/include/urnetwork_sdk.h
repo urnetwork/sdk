@@ -1140,6 +1140,10 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_DISCOVERY_OWN "own"
 #define URNET_SIDECAR_DISCOVERY_PROXY "proxy"
 #define URNET_SIDECAR_DISCOVERY_UNHIDE "unhide"
+#define URNET_SIDECAR_ENROLLMENT_NONE "none"
+#define URNET_SIDECAR_ENROLLMENT_OTHER "other"
+#define URNET_SIDECAR_ENROLLMENT_THIS "this"
+#define URNET_SIDECAR_ENROLLMENT_UNKNOWN "unknown"
 #define URNET_SIDECAR_FORWARD_KEY_STORE_FAILED 0
 #define URNET_SIDECAR_FORWARD_KEY_STORE_LOCKED 4
 #define URNET_SIDECAR_FORWARD_KEY_STORE_OK 1
@@ -2503,6 +2507,7 @@ uint64_t urnet_api_open_locations_view_controller(uint64_t self);
 uint64_t urnet_api_open_manage_devices_view_controller(uint64_t self);
 uint64_t urnet_api_open_network_menu_view_controller(uint64_t self);
 uint64_t urnet_api_open_network_menu_view_controller_with_daemon(uint64_t self, uint64_t local_state);
+uint64_t urnet_api_open_network_menu_view_controller_with_daemon_settings(uint64_t self, uint64_t local_state, const char* settings_json);
 uint64_t urnet_api_open_network_menu_view_controller_with_sidecar(uint64_t self, uint64_t sidecar_instance);
 uint64_t urnet_api_open_points_leaderboard_view_controller(uint64_t self);
 uint64_t urnet_api_open_pro_features_view_controller(uint64_t self);
@@ -4144,6 +4149,7 @@ char* urnet_sidecar_get_component_state(uint64_t self, const char* name, char** 
 uint64_t urnet_sidecar_get_directory(uint64_t self);
 uint64_t urnet_sidecar_get_discovery(uint64_t self);
 char* urnet_sidecar_get_enrollment(uint64_t self);
+char* urnet_sidecar_get_enrollment_relation(uint64_t self, uint64_t device);
 uint64_t urnet_sidecar_get_evs(uint64_t self);
 uint64_t urnet_sidecar_get_mail(uint64_t self);
 bool urnet_sidecar_get_paused(uint64_t self);

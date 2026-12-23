@@ -16,16 +16,23 @@ import (
 // Uses the signed-in network on this app's daemon. Without that network's
 // enrollment the menu continues to show the api's devices alone.
 func (self *Api) OpenNetworkMenuViewControllerWithDaemon(localState *LocalState) *NetworkMenuViewController {
-	return self.openNetworkMenuWithDaemon(localState, sidecarRemoteOptions{})
+	return self.openNetworkMenuWithDaemon(localState, nil, sidecarRemoteOptions{})
+}
+
+// OpenNetworkMenuViewControllerWithDaemon on the daemon socket settings name. A sandboxed macOS app reaches the daemon
+// only in its app-group container (DaemonSocketDir): the default socket is outside its sandbox, and the menu would
+// show no daemon section, as if there were no daemon.
+func (self *Api) OpenNetworkMenuViewControllerWithDaemonSettings(localState *LocalState, settings *SidecarSettings) *NetworkMenuViewController {
+	return self.openNetworkMenuWithDaemon(localState, settings, sidecarRemoteOptions{})
 }
 
 // A menu opening owns only a read subscription. App navigation always
 // acquires its own session, rechecking the credential and enrollment.
-func (self *Api) openNetworkMenuWithDaemon(localState *LocalState, options sidecarRemoteOptions) *NetworkMenuViewController {
+func (self *Api) openNetworkMenuWithDaemon(localState *LocalState, daemonSettings *SidecarSettings, options sidecarRemoteOptions) *NetworkMenuViewController {
 	settings := defaultNetworkMenuSettings()
 	settings.localState = localState
 	settings.openSections = func(ctx context.Context) *networkMenuSections {
-		owner := self.openDesktopSidecar(ctx, localState, options)
+		owner := self.openDesktopSidecar(ctx, localState, daemonSettings, options)
 		if owner == nil {
 			return nil
 		}
@@ -40,12 +47,15 @@ func (self *Api) openNetworkMenuWithDaemon(localState *LocalState, options sidec
 // No enrollment or confirmation is performed here. The daemon can require
 // presence for a change, in which case a desktop without a signer refuses it.
 func (self *Api) OpenDesktopSidecar(localState *LocalState) *Sidecar {
-	return self.openDesktopSidecar(self.ctx, localState, sidecarRemoteOptions{})
+	return self.openDesktopSidecar(self.ctx, localState, nil, sidecarRemoteOptions{})
 }
 
 // Install the selection before the first status read. A daemon's default
 // network may be a different account.
-func (self *Api) openDesktopSidecar(ctx context.Context, localState *LocalState, options sidecarRemoteOptions) *Sidecar {
+func (self *Api) openDesktopSidecar(ctx context.Context, localState *LocalState, settings *SidecarSettings, options sidecarRemoteOptions) *Sidecar {
+	if settings == nil {
+		settings = DefaultSidecarSettings()
+	}
 	jwt := self.GetByJwt()
 	networkId, knownNetwork := credentialNetworkId(jwt)
 	clientId, knownClient := desktopClientId(jwt, localState)
@@ -53,7 +63,7 @@ func (self *Api) openDesktopSidecar(ctx context.Context, localState *LocalState,
 		return nil
 	}
 	options.menuNetworkId = newId(networkId)
-	owner, err := newSidecarRemote(ctx, nil, DefaultSidecarSettings(), &options)
+	owner, err := newSidecarRemote(ctx, nil, settings, &options)
 	if err != nil {
 		return nil
 	}
