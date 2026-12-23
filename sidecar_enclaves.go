@@ -255,7 +255,8 @@ func (self *SidecarEnclaves) LaunchPlan(specJson string) (string, error) {
 	})
 }
 
-// The application confirmed the exact new enclave shown by LaunchPlan.
+// The application confirmed the exact new enclave shown by LaunchPlan. One whose review says needs_key, the network's
+// indexer, takes the sign-in of the Owner or Admin the device belongs to, on the Api given to Team().SetApi.
 func (self *SidecarEnclaves) Create(planJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) { return self.launch(planJson, false) })
 }
