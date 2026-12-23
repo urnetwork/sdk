@@ -37,8 +37,8 @@ func (self *sidecarHarnessPlanSource) work() (*SidecarHarnessWork, error) {
 		return nil, &sidecarReadError{state: SidecarReadUnavailable}
 	}
 	work, err := harness.Work(self.agentId, self.runId)
-	if errors.Is(err, errSidecarHarnessWorkLocal) {
-		err = &sidecarReadError{state: SidecarReadUnavailable}
+	if errors.Is(err, errSidecarRemoteNoMethod) {
+		err = &sidecarReadError{state: SidecarReadUnavailable, id: SidecarErrorUnsupported}
 	}
 	return work, err
 }
@@ -80,8 +80,8 @@ func (self *sidecarHarnessPlanSource) items(ctx context.Context, goalRevision in
 }
 
 func (self *sidecarHarnessPlanSource) hasGoal(work *SidecarHarnessWork, goalRevision int64) bool {
-	update, err := work.harness.WorkState(work.agentId, work.runId)
-	return err == nil && update != nil && update.Work != nil && update.Work.GoalRevision == uint64(goalRevision)
+	view, err := work.view()
+	return err == nil && view.Work != nil && view.Work.GoalRevision == uint64(goalRevision)
 }
 
 func (self *sidecarHarnessPlanSource) earlierGoals(ctx context.Context, before int64) ([]byte, error) {

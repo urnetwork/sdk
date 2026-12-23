@@ -111,6 +111,42 @@ func TestSidecarHarnessWorkAnswersAlikeOnBothBackends(t *testing.T) {
 	}
 }
 
+// A plan's page reads its items from either backend, for the run's own goal alone, and shows an older daemon's refusal
+// by its id.
+func TestSidecarPlanPageReadsAlikeOnBothBackends(t *testing.T) {
+	world := newTestHarnessBothWorld(t)
+	agent, work := testSidecarHarnessWorkAgent(t, world.local, "planner")
+	testSidecarHarnessWorkPrompt(t, world.local, world.router, agent,
+		sidecarHarnessTestToolCall("plan", sidecar.AgentToolWorkPlan, `{"goal":"Review items","done":"Review every item","first_pass":["review"],"deadline":"in an hour","steps":[{"id":"review","title":"Review","state":"doing"}]}`),
+		sidecarHarnessTestToolCall("items", sidecar.AgentToolWorkItems, `{"step":"review","total":1,"items":[{"id":"one","name":"One","state":"todo"}]}`))
+	want, err := work.Items(`{"step":"review"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	goalRevision := int64(readSidecarHarnessWorkTest[sidecarHarnessWorkState](t, work.State).Work.GoalRevision)
+	sourceOf := func(view *SidecarHarness) *sidecarHarnessPlanSource {
+		return &sidecarHarnessPlanSource{owner: &Sidecar{openedHarness: view}, agentId: agent.Id().String(), runId: agent.Run().Id().String()}
+	}
+	for name, view := range world.views() {
+		source := sourceOf(view)
+		if items, err := source.items(t.Context(), goalRevision, []byte(`{"step":"review"}`)); err != nil || string(items) != want {
+			t.Errorf("%s: %s, %v, want %s", name, items, err, want)
+		}
+		if items, err := source.items(t.Context(), goalRevision+1, []byte(`{"step":"review"}`)); err == nil || items != nil {
+			t.Errorf("%s read another goal's step: %s", name, items)
+		}
+	}
+	older, err := newSidecarHarness(&sidecarComputeArgs{ctx: t.Context(), remote: newTestComputeDaemon(nil)}, "{}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var unread *sidecarReadError
+	if _, err := sourceOf(older).items(t.Context(), goalRevision, []byte(`{"step":"review"}`)); !errors.As(err, &unread) ||
+		unread.state != SidecarReadUnavailable || unread.id != SidecarErrorUnsupported {
+		t.Errorf("an older daemon's items: %v", err)
+	}
+}
+
 // A listener hears the state it opened on, the newest report after it, and then the agent's close, on both backends.
 func TestSidecarHarnessWorkFollowsAlikeOnBothBackends(t *testing.T) {
 	for name := range (&testHarnessBothWorld{}).views() {

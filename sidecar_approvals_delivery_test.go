@@ -225,7 +225,7 @@ func TestReviewDeliveryDecidesWhatItShowed(t *testing.T) {
 	if review == nil || review.GetItem().Text != item.Text {
 		t.Fatal("the delivery did not open as it was shown")
 	}
-	decide := func(review *SidecarDeliveryReview) bool {
+	decide := func(review *SidecarDeliveryDecision) bool {
 		return awaitTestApprovalsResult(t, func(callback SidecarResultCallback) {
 			review.Decide(SidecarDecisionDeny, callback)
 		}).Ok

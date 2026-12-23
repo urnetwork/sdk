@@ -336,7 +336,7 @@ var behavioralTypes = map[string]bool{
 	"SidecarPersonalDisclosureReview":   true,
 	"SidecarAutoApprovalSettingsReview": true,
 	// A held delivery with the evidence of what was shown, which its json never carries.
-	"SidecarDeliveryReview": true,
+	"SidecarDeliveryDecision": true,
 	// The native Connected apps controller holds the Sidecar's selected API and its subscriptions.
 	"SidecarConnectedApps": true,
 	// The public names' sign-in controller (DESIGN-UI BR5) holds the Sidecar's core or daemon and its subscriptions.

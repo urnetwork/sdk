@@ -11,15 +11,15 @@ import (
 )
 
 // A held delivery as it was read, and the decision on exactly that. Safe for concurrent use.
-type SidecarDeliveryReview struct {
+type SidecarDeliveryDecision struct {
 	approvals *SidecarApprovals
 	item      *SidecarApprovalItem
 }
 
 // The pending delivery of approvalId, read now within ReadTimeout on the caller's thread. Nil when it waits no more,
 // could not be read, or takes no answer on this device.
-func (self *SidecarApprovals) ReviewDelivery(approvalId *Id) *SidecarDeliveryReview {
-	review, err := traceWithReturn(func() *SidecarDeliveryReview {
+func (self *SidecarApprovals) ReviewDelivery(approvalId *Id) *SidecarDeliveryDecision {
+	review, err := traceWithReturn(func() *SidecarDeliveryDecision {
 		if self == nil || approvalId == nil {
 			return nil
 		}
@@ -30,7 +30,7 @@ func (self *SidecarApprovals) ReviewDelivery(approvalId *Id) *SidecarDeliveryRev
 		for _, item := range pending.getAll() {
 			// bindDeliveries leaves no evidence on an id that two rows share
 			if item.ApprovalId != nil && sidecar.Id(item.ApprovalId.id) == sidecar.Id(approvalId.id) && item.delivery != nil {
-				return &SidecarDeliveryReview{approvals: self, item: item}
+				return &SidecarDeliveryDecision{approvals: self, item: item}
 			}
 		}
 		return nil
@@ -42,11 +42,11 @@ func (self *SidecarApprovals) ReviewDelivery(approvalId *Id) *SidecarDeliveryRev
 }
 
 // What to show the person.
-func (self *SidecarDeliveryReview) GetItem() *SidecarApprovalItem {
+func (self *SidecarDeliveryDecision) GetItem() *SidecarApprovalItem {
 	return self.item
 }
 
 // Send anyway or Don't send, on the item GetItem showed. A delivery that changed since is refused.
-func (self *SidecarDeliveryReview) Decide(decision string, callback SidecarResultCallback) {
+func (self *SidecarDeliveryDecision) Decide(decision string, callback SidecarResultCallback) {
 	self.approvals.DecideDelivery(self.item, decision, callback)
 }

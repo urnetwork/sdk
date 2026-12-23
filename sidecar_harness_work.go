@@ -89,22 +89,27 @@ type sidecarHarnessWorkClosed struct {
 // Revision zero means no report. A null work field at a later revision is a clear.
 func (self *SidecarHarnessWork) State() (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		if err := self.check(); err != nil {
-			return "", err
-		}
-		if self.remote != nil {
-			state, err := self.remote.state(self.ctx)
-			if err != nil {
-				return "", err
-			}
-			return self.json(state)
-		}
-		update, err := self.harness.WorkState(self.agentId, self.runId)
+		state, err := self.view()
 		if err != nil {
 			return "", err
 		}
-		return self.json(self.snapshot(update))
+		return self.json(state)
 	})
+}
+
+// The run as it is now, from either backend. Never nil without an error.
+func (self *SidecarHarnessWork) view() (*sidecarHarnessWorkState, error) {
+	if err := self.check(); err != nil {
+		return nil, err
+	}
+	if self.remote != nil {
+		return self.remote.state(self.ctx)
+	}
+	update, err := self.harness.WorkState(self.agentId, self.runId)
+	if err != nil {
+		return nil, err
+	}
+	return self.snapshot(update), nil
 }
 
 // Subscribe sends an initial state, then the latest accepted work updates.
