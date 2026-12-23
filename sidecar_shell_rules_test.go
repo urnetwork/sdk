@@ -6,6 +6,7 @@ package sdk
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/urnetwork/connect"
@@ -218,6 +219,96 @@ func TestSidecarShellLanding(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A link to a section: its tab in every bar that has it, as it was left, and never an error where it has none.
+func TestSidecarShellLandingOfASection(t *testing.T) {
+	inPlace := func(tabId string) sidecarShellLanding { return sidecarShellLanding{tabId: tabId} }
+	asATap := sidecarShellLanding{tabId: "connect", tap: true}
+	for _, test := range []struct {
+		link    string
+		closed  sidecarShellLanding
+		preview sidecarShellLanding
+		open    sidecarShellLanding
+	}{
+		{"open_burner", asATap, inPlace("burner"), inPlace("burner")},
+		{"open_bot", asATap, inPlace("bot"), inPlace("bot")},
+		{"open_support", inPlace("support"), inPlace("support"), inPlace("support")},
+		{"open_account", inPlace("account"), inPlace("account"), inPlace("account")},
+		// no section of these links
+		{"open_leaderboard", inPlace("connect"), inPlace("connect"), inPlace("connect")},
+		{"open_connect", inPlace("connect"), inPlace("connect"), inPlace("connect")},
+		{"open_", inPlace("connect"), inPlace("connect"), inPlace("connect")},
+	} {
+		t.Run(test.link, func(t *testing.T) {
+			connect.AssertEqual(t, testShellClosed.landing(test.link), test.closed)
+			connect.AssertEqual(t, testShellPreview.landing(test.link), test.preview)
+			connect.AssertEqual(t, testShellOpen.landing(test.link), test.open)
+			for _, gate := range []sidecarShellGate{testShellClosed, testShellOpen, testShellPreview} {
+				tabId := gate.landing(test.link).tabId
+				connect.AssertEqual(t, gate.tabAfterChange(tabId), tabId)
+			}
+		})
+	}
+}
+
+func TestSidecarShellSectionForAddress(t *testing.T) {
+	for _, sectionId := range []string{"burner", "bot", "support", "account"} {
+		for _, address := range []string{
+			"https://ur.io/app/" + sectionId,
+			"https://ur.io/app/" + sectionId + "/",
+			"https://ur.io/de/app/" + sectionId,
+			"https://ur.io/zh/app/" + sectionId + "/",
+			"HTTPS://UR.io/app/" + sectionId,
+			"urnetwork://open/" + sectionId,
+			"urnetwork://open/" + sectionId + "/",
+			"URnetwork://Open/" + sectionId,
+			"ur://open/" + sectionId,
+			"ur://open/" + sectionId + "/",
+			// what else is in a query or a fragment changes nothing, however long
+			"https://ur.io/app/" + sectionId + "?auth_code=example&open=account#bot",
+			"https://ur.io/app/" + sectionId + "#/app/bot?x",
+			"https://ur.io/app/" + sectionId + "?x=" + strings.Repeat("a", 1<<20),
+			"urnetwork://open/" + sectionId + "?id=example#x",
+		} {
+			if got := SidecarShellSectionForAddress(address); got != sectionId {
+				t.Errorf("%.80s means %q, not %q", address, got, sectionId)
+			}
+		}
+	}
+	for _, address := range []string{
+		"", "burner", "/app/burner", "app/burner", "open", "://", "https://", "https:", "?", "#", " https://ur.io/app/burner", "https://ur.io/app/burner ",
+		"https:/ur.io/app/burner", "https:ur.io/app/burner", "//ur.io/app/burner", "urnetwork:open/burner", "\x00\xff",
+		// pages ur.io keeps, and sections it has not
+		"https://ur.io", "https://ur.io/", "https://ur.io/app", "https://ur.io/app/", "https://ur.io/de/app", "https://ur.io/burner", "https://ur.io/de/burner",
+		"https://ur.io/app/connect", "https://ur.io/app/leaderboard", "https://ur.io/app/cli", "https://ur.io/app/burner/x", "https://ur.io/app/burners",
+		"https://ur.io/app/Burner", "https://ur.io/APP/burner", "https://ur.io/app?open=burner",
+		"https://ur.io/app/" + strings.Repeat("burner/", 1<<16), "https://ur.io/app/" + strings.Repeat("a", 1<<20),
+		// no language
+		"https://ur.io/d/app/burner", "https://ur.io/deu/app/burner", "https://ur.io/DE/app/burner", "https://ur.io/zh-hans/app/burner",
+		"https://ur.io/../app/burner", "https://ur.io/12/app/burner", "https://ur.io/de/en/app/burner", "https://ur.io/\u00e9/app/burner",
+		// slashes and letters written another way
+		"https://ur.io//app/burner", "https://ur.io/app//burner", "https://ur.io/app/burner//", "https://ur.io/app/%62urner", "https://ur.io/app%2Fburner",
+		"https://ur.io/app\\burner", "https://ur.io/app/./burner", "https://ur.io/app/bot/../burner", "https://ur.io/app/burner;x", "urnetwork://open//burner",
+		// another host
+		"https://ur.io@evil.example/app/burner", "https://x@ur.io/app/burner", "https://ur.io:444/app/burner", "https://ur.io:443/app/burner",
+		"https://ur.io./app/burner", "https://ur.io.evil.example/app/burner", "https://evil-ur.io/app/burner", "https://app.ur.io/app/burner",
+		"https://ur.io\\@evil.example/app/burner", "https://evil.example/https://ur.io/app/burner", "https://evil.example?https://ur.io/app/burner",
+		"https:///app/burner", "https://open/burner", "urnetwork://ur.io/app/burner", "urnetwork://onboarding/connect", "urnetwork://widgets/connect",
+		"urnetwork://open.x/burner", "urnetwork://open:1/burner", "urnetwork://x@open/burner",
+		// another scheme
+		"http://ur.io/app/burner", "http://ur.io/c?open=burner", "ftp://ur.io/app/burner", "javascript://ur.io/app/burner", "intent://open/burner",
+		"urnetworks://open/burner", "xurnetwork://open/burner",
+		// the own scheme with less or more than a section
+		"urnetwork://open", "urnetwork://open/", "urnetwork://open?burner", "urnetwork://open/burner/x", "urnetwork://open/connect", "urnetwork://open/%62ot",
+		"ur://open", "ur://open/", "ur://open/connect", "ur://open?burner", "ur://onboarding/connect", "ur://burner",
+		// ur.io/c, which released Android apps claim, never carries a section
+		"https://ur.io/c", "https://ur.io/c?open=burner", "https://ur.io/c?onboarding=connect", "https://ur.io/de/c?open=burner", "https://ur.io/cli?open=burner",
+	} {
+		if got := SidecarShellSectionForAddress(address); got != "" {
+			t.Errorf("%.80q means %q", address, got)
+		}
 	}
 }
 

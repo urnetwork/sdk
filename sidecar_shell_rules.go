@@ -151,6 +151,9 @@ const sidecarShellLinkOnboardingPrefix = "onboarding_"
 // The notice of a program that finished opens it: this and the program's id.
 const sidecarShellLinkProgramPrefix = "program:"
 
+// A link to one of the four sections arrives as this and what SidecarShellSectionForAddress says it means.
+const sidecarShellLinkOpenPrefix = "open_"
+
 // Whether the build and the signed-in account show the sidecar's tabs (QD-1707, QD-2136). In a test channel's build
 // only an admitted member whose network the server has the sidecar open for opens them, whatever the switch says; in any
 // other the network's availability does, or the developer switch where the build has one.
@@ -314,6 +317,17 @@ func (self sidecarShellGate) landing(link string) sidecarShellLanding {
 		}
 		return sidecarShellLanding{tabId: SidecarShellTabConnect}
 	}
+	if sectionId, ok := strings.CutPrefix(link, sidecarShellLinkOpenPrefix); ok {
+		if !sidecarShellIsSection(sectionId) {
+			return sidecarShellLanding{tabId: SidecarShellTabConnect}
+		}
+		// the section's tab in any bar that has it: the preview's Burner and Bot explain, and Support is the survey's tab
+		// until the shell opens
+		if self.tabAfterChange(sectionId) != sectionId {
+			return connect
+		}
+		return sidecarShellLanding{tabId: sectionId}
+	}
 	if id, ok := strings.CutPrefix(link, sidecarShellLinkProgramPrefix); ok {
 		// the text comes from outside the app: only an id opens a page
 		programId, err := ParseId(id)
@@ -350,6 +364,60 @@ func (self sidecarShellGate) landing(link string) sidecarShellLanding {
 	default:
 		return sidecarShellLanding{tabId: SidecarShellTabConnect}
 	}
+}
+
+// Whether a link can mean this section: a tab's id, but for Connect's, which has a link of its own, and Leaderboard's.
+func sidecarShellIsSection(sectionId string) bool {
+	switch sectionId {
+	case SidecarShellTabBurner, SidecarShellTabBot, SidecarShellTabSupport, SidecarShellTabAccount:
+		return true
+	}
+	return false
+}
+
+// The section a web address or one of the apps' own links means, a SidecarShellTab* value: Burner, Bot, Support or
+// Account; "" for any other address. It needs no sign-in: the app keeps the answer until IsSettled, then asks Land for
+// "open_" and the section. These mean one, with or without a slash at the end:
+//
+//   - https://ur.io/app/burner, and the same under a language of two letters, https://ur.io/de/app/burner
+//   - urnetwork://open/burner, and ur://open/burner on Android
+//
+// The address comes from outside the app, so each form is matched as it is written: nothing is decoded, and another
+// host, a port or a name before the host is another address. The query and the fragment are never read, since a
+// sign-in's code can be there; an app must not log or show them either.
+func SidecarShellSectionForAddress(address string) string {
+	address, _, _ = strings.Cut(address, "#")
+	address, _, _ = strings.Cut(address, "?")
+	scheme, rest, _ := strings.Cut(address, "://")
+	host, path, _ := strings.Cut(rest, "/")
+	host = strings.ToLower(host)
+	path = strings.TrimSuffix(path, "/")
+	sectionId := ""
+	switch strings.ToLower(scheme) {
+	case "urnetwork", "ur":
+		if host == "open" {
+			sectionId = path
+		}
+	case "https":
+		if host != "ur.io" {
+			return ""
+		}
+		if language, inLanguage, ok := strings.Cut(path, "/"); ok && sidecarShellIsLanguage(language) {
+			path = inLanguage
+		}
+		if inApp, ok := strings.CutPrefix(path, "app/"); ok {
+			sectionId = inApp
+		}
+	}
+	if !sidecarShellIsSection(sectionId) {
+		return ""
+	}
+	return sectionId
+}
+
+// A language's part of ur.io's paths: two small letters.
+func sidecarShellIsLanguage(part string) bool {
+	return len(part) == 2 && 'a' <= part[0] && part[0] <= 'z' && 'a' <= part[1] && part[1] <= 'z'
 }
 
 // Where the survey is: Account's Settings while the shell is open (Q-UI-16), else the Support tab's screen, put on
