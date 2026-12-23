@@ -235,7 +235,9 @@ public interface Raw extends Library {
   interface urnet_sidecar_agents_on_notification_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_agents_on_thread_message_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_approval_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_sidecar_approvals_view_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_areas_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_sidecar_auto_approvals_view_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_badges_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_block_batch_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_block_history_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
@@ -304,6 +306,7 @@ public interface Raw extends Library {
   interface urnet_sidecar_search_cb extends Callback { void invoke(Pointer a0, String a1, String a2, byte a3); }
   interface urnet_sidecar_send_check_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_send_result_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_sidecar_shell_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_ssh_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_storage_bar_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_storage_cb extends Callback { void invoke(Pointer a0); }
@@ -625,6 +628,7 @@ public interface Raw extends Library {
   long urnet_api_open_points_leaderboard_view_controller(long a0);
   long urnet_api_open_pro_features_view_controller(long a0);
   long urnet_api_open_referral_code_view_controller(long a0);
+  long urnet_api_open_sidecar_shell_view_controller(long a0);
   Pointer urnet_api_pending_sign_up(long a0, byte a1);
   void urnet_api_redeem_balance_code(long a0, String a1, urnet_redeem_balance_code_cb a2, Pointer a3);
   void urnet_api_redeem_balance_code_and_classify(long a0, String a1, urnet_redeem_balance_code_and_classify_cb a2, Pointer a3);
@@ -2046,6 +2050,8 @@ public interface Raw extends Library {
   long urnet_sidecar_models(long a0);
   Pointer urnet_sidecar_network_disclosures(long a0, PointerByReference a1);
   long urnet_sidecar_new_harness(long a0, String a1, PointerByReference a2);
+  long urnet_sidecar_open_approvals_view_controller(long a0, long a1);
+  long urnet_sidecar_open_auto_approvals_view_controller(long a0, long a1);
   long urnet_sidecar_open_confirmed_root_ssh(long a0, String a1, byte a2, urnet_sidecar_ssh_cb a3, Pointer a4, PointerByReference a5);
   byte urnet_sidecar_open_disclosure(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_open_disclosure_shown(long a0, String a1, long a2, long a3, String a4, PointerByReference a5);
@@ -2094,9 +2100,38 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_approvals_get_pending(long a0);
   void urnet_sidecar_approvals_preview_revoke_device(long a0, String a1, String a2, long a3, long a4, urnet_sidecar_revoke_plan_cb a5, Pointer a6);
   void urnet_sidecar_approvals_revoke_device(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
+  long urnet_sidecar_approvals_view_controller_add_listener(long a0, urnet_sidecar_approvals_view_cb a1, Pointer a2);
+  void urnet_sidecar_approvals_view_controller_close(long a0);
+  void urnet_sidecar_approvals_view_controller_close_detail(long a0);
+  void urnet_sidecar_approvals_view_controller_decide(long a0, long a1, String a2);
+  void urnet_sidecar_approvals_view_controller_dismiss_outcome(long a0);
+  Pointer urnet_sidecar_approvals_view_controller_get_snapshot(long a0);
+  Pointer urnet_sidecar_approvals_view_controller_get_snapshot_since(long a0, long a1);
+  void urnet_sidecar_approvals_view_controller_load_newer(long a0);
+  void urnet_sidecar_approvals_view_controller_load_older(long a0);
+  void urnet_sidecar_approvals_view_controller_open(long a0, String a1);
+  void urnet_sidecar_approvals_view_controller_refresh(long a0);
+  void urnet_sidecar_approvals_view_controller_set_at_newest(long a0, byte a1);
+  void urnet_sidecar_approvals_view_controller_set_compared(long a0, long a1, byte a2);
+  void urnet_sidecar_approvals_view_controller_set_event_on(long a0, long a1, byte a2);
+  void urnet_sidecar_approvals_view_controller_start(long a0);
+  void urnet_sidecar_approvals_view_controller_stop(long a0);
   Pointer urnet_sidecar_auto_approvals_history(long a0, PointerByReference a1);
   byte urnet_sidecar_auto_approvals_set_settings(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_auto_approvals_settings(long a0, PointerByReference a1);
+  long urnet_sidecar_auto_approvals_view_controller_add_listener(long a0, urnet_sidecar_auto_approvals_view_cb a1, Pointer a2);
+  void urnet_sidecar_auto_approvals_view_controller_cancel_review(long a0);
+  void urnet_sidecar_auto_approvals_view_controller_close(long a0);
+  void urnet_sidecar_auto_approvals_view_controller_dismiss_notice(long a0);
+  Pointer urnet_sidecar_auto_approvals_view_controller_get_snapshot(long a0);
+  Pointer urnet_sidecar_auto_approvals_view_controller_get_snapshot_since(long a0, long a1);
+  void urnet_sidecar_auto_approvals_view_controller_load_newer(long a0);
+  void urnet_sidecar_auto_approvals_view_controller_load_older(long a0);
+  void urnet_sidecar_auto_approvals_view_controller_refresh(long a0);
+  void urnet_sidecar_auto_approvals_view_controller_save(long a0, long a1);
+  void urnet_sidecar_auto_approvals_view_controller_set_mode(long a0, String a1);
+  void urnet_sidecar_auto_approvals_view_controller_start(long a0);
+  void urnet_sidecar_auto_approvals_view_controller_stop(long a0);
   long urnet_sidecar_calendar_add_listener(long a0, String a1, urnet_sidecar_calendar_cb a2, Pointer a3, PointerByReference a4);
   Pointer urnet_sidecar_calendar_check_link(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_calendar_connect(long a0, String a1, urnet_sidecar_connect_cb a2, Pointer a3, PointerByReference a4);
@@ -2517,6 +2552,25 @@ public interface Raw extends Library {
   void urnet_sidecar_search_set_remote(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_search_handle_cancel(long a0);
   void urnet_sidecar_search_handle_more(long a0, long a1);
+  long urnet_sidecar_shell_view_controller_add_listener(long a0, urnet_sidecar_shell_cb a1, Pointer a2);
+  void urnet_sidecar_shell_view_controller_attach_sidecar(long a0, long a1);
+  void urnet_sidecar_shell_view_controller_close(long a0);
+  long urnet_sidecar_shell_view_controller_get_sign_in_id(long a0);
+  Pointer urnet_sidecar_shell_view_controller_get_snapshot(long a0);
+  Pointer urnet_sidecar_shell_view_controller_get_snapshot_since(long a0, long a1);
+  byte urnet_sidecar_shell_view_controller_is_open(long a0);
+  Pointer urnet_sidecar_shell_view_controller_land(long a0, String a1);
+  Pointer urnet_sidecar_shell_view_controller_land_survey(long a0);
+  byte urnet_sidecar_shell_view_controller_reads_api(long a0, long a1);
+  void urnet_sidecar_shell_view_controller_refresh_availability(long a0);
+  void urnet_sidecar_shell_view_controller_set_beta(long a0, String a1, long a2);
+  void urnet_sidecar_shell_view_controller_set_build(long a0, byte a1, byte a2);
+  void urnet_sidecar_shell_view_controller_set_developer_shell(long a0, byte a1);
+  void urnet_sidecar_shell_view_controller_start(long a0);
+  void urnet_sidecar_shell_view_controller_stop(long a0);
+  Pointer urnet_sidecar_shell_view_controller_tab_after_gate_change(long a0, String a1);
+  Pointer urnet_sidecar_shell_view_controller_tab_for_screen(long a0, String a1);
+  Pointer urnet_sidecar_shell_view_controller_tab_tap(long a0, String a1, String a2, byte a3);
   long urnet_sidecar_socket_listener_accept(long a0, long a1, PointerByReference a2);
   byte urnet_sidecar_socket_listener_close(long a0, PointerByReference a1);
   Pointer urnet_sidecar_socket_listener_get_addr(long a0);

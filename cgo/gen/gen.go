@@ -256,6 +256,11 @@ var behavioralTypes = map[string]bool{
 	// The cloud setup wizard's calls (sidecar §18.5's CloudSetup(), D-SDK-38; STORAGE-814 T73) hold the Sidecar's core
 	// or daemon, the plans Plan answered and each running create's end.
 	"SidecarCloudSetup": true,
+	// The shell's own controller, and those of the storage, cloud, support and settings screens: each holds its state,
+	// its reads and its listeners.
+	"SidecarApprovalsViewController":     true,
+	"SidecarAutoApprovalsViewController": true,
+	"SidecarShellViewController":         true,
 	// the crash report prompt and its store (crash_reports.go)
 	"CrashReportViewController": true,
 	"CrashReportStore":          true,
@@ -299,6 +304,13 @@ var skipTypes = map[string]string{
 	// notifications (tunnel_connect_once.go): windows and linux read the
 	// tunnel state from their own service
 	"TunnelConnectOnce": "apple VPN status notifications (gomobile only)",
+	// the phone apps' host of their own Sidecar (sidecar_app_host.go): a
+	// desktop app's runs in ur daemon
+	"SidecarAppHost":              "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarAppHostListener":      "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarAppHostSettings":      "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarAppHostSnapshot":      "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarPresenceSignerSource": "a phone app's host of its Sidecar (gomobile only)",
 }
 
 var skipTypePatterns = []*regexp.Regexp{
@@ -348,6 +360,9 @@ var skipFuncs = map[string]string{
 	"ExportClientIdentityJson":           "macOS app provider handoff (gomobile only)",
 	// the apple apps' once per connect decision, see skipTypes
 	"NewTunnelConnectOnce": "apple VPN status notifications (gomobile only)",
+	// the phone apps' host of their own Sidecar, see skipTypes
+	"NewSidecarAppHost":             "a phone app's host of its Sidecar (gomobile only)",
+	"DefaultSidecarAppHostSettings": "a phone app's host of its Sidecar (gomobile only)",
 	// the api's own credential rejection rule, kept from the apps
 	// (gomobile:noexport): an error parameter maps since ApiErrorKindFor
 	"ConfirmedClientRefreshRejection": "the api's credential rejection rule (gomobile:noexport)",

@@ -471,8 +471,12 @@ typedef void (*urnet_sidecar_agents_on_thread_message_cb)(void* user_data, const
 void urnet_invoke_sidecar_agents_on_thread_message(urnet_sidecar_agents_on_thread_message_cb cb, void* user_data, const char* message_json);
 typedef void (*urnet_sidecar_approval_cb)(void* user_data, const char* pending_json);
 void urnet_invoke_sidecar_approval(urnet_sidecar_approval_cb cb, void* user_data, const char* pending_json);
+typedef void (*urnet_sidecar_approvals_view_cb)(void* user_data);
+void urnet_invoke_sidecar_approvals_view(urnet_sidecar_approvals_view_cb cb, void* user_data);
 typedef void (*urnet_sidecar_areas_cb)(void* user_data, const char* areas_json);
 void urnet_invoke_sidecar_areas(urnet_sidecar_areas_cb cb, void* user_data, const char* areas_json);
+typedef void (*urnet_sidecar_auto_approvals_view_cb)(void* user_data);
+void urnet_invoke_sidecar_auto_approvals_view(urnet_sidecar_auto_approvals_view_cb cb, void* user_data);
 typedef void (*urnet_sidecar_badges_cb)(void* user_data, const char* badges_json);
 void urnet_invoke_sidecar_badges(urnet_sidecar_badges_cb cb, void* user_data, const char* badges_json);
 typedef void (*urnet_sidecar_block_batch_cb)(void* user_data, const char* result_json, const char* err_param);
@@ -607,6 +611,8 @@ typedef void (*urnet_sidecar_send_check_cb)(void* user_data, const char* result_
 void urnet_invoke_sidecar_send_check(urnet_sidecar_send_check_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sidecar_send_result_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_sidecar_send_result(urnet_sidecar_send_result_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_sidecar_shell_cb)(void* user_data);
+void urnet_invoke_sidecar_shell(urnet_sidecar_shell_cb cb, void* user_data);
 typedef void (*urnet_sidecar_ssh_cb)(void* user_data, const char* event_json);
 void urnet_invoke_sidecar_ssh(urnet_sidecar_ssh_cb cb, void* user_data, const char* event_json);
 typedef void (*urnet_sidecar_storage_bar_cb)(void* user_data);
