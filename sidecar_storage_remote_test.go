@@ -30,8 +30,6 @@ func TestSidecarStorageRemoteMethodsAreTheDaemons(t *testing.T) {
 		sidecarControlStorageKeepOff:            sidecar.DaemonStorageKeepOff,
 		sidecarControlMethodStorageCap:          sidecar.DaemonMethodStorageCap,
 		sidecarControlMethodStorageFormat2:      sidecar.DaemonMethodStorageFormat2,
-		sidecarControlStorageFormat2On:          sidecar.DaemonStorageFormat2On,
-		sidecarControlStorageFormat2Off:         sidecar.DaemonStorageFormat2Off,
 		sidecarControlMethodStorageDesignate:    sidecar.DaemonMethodStorageDesignate,
 		sidecarControlMethodStorageExport:       sidecar.DaemonMethodStorageExport,
 		sidecarControlMethodStorageImport:       sidecar.DaemonMethodStorageImport,
@@ -60,6 +58,11 @@ func TestSidecarStorageRemoteMethodsAreTheDaemons(t *testing.T) {
 		if local != root {
 			t.Errorf("the sdk says %q where the root says %q", local, root)
 		}
+	}
+	// the words of format 2's switch are those of keep's, which the rows above hold once
+	if sidecarControlStorageFormat2On != sidecar.DaemonStorageFormat2On || sidecarControlStorageFormat2Off != sidecar.DaemonStorageFormat2Off {
+		t.Errorf("the sdk switches format 2 with %q and %q, the root with %q and %q", sidecarControlStorageFormat2On, sidecarControlStorageFormat2Off,
+			sidecar.DaemonStorageFormat2On, sidecar.DaemonStorageFormat2Off)
 	}
 }
 
