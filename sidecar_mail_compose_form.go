@@ -59,7 +59,7 @@ type sidecarMailComposeLimits struct {
 	// own bound.
 	ReferenceMaxCount int
 	// The most files that go with one message, 50, and the most bytes of them
-	// together, 35 MiB: the core's own bounds.
+	// together, 35 MB: the core's own bounds.
 	FileMaxCount      int
 	FilesMaxByteCount int64
 }
@@ -75,7 +75,7 @@ func defaultSidecarMailComposeLimits() *sidecarMailComposeLimits {
 		MessageIdMaxByteCount: 256,
 		ReferenceMaxCount:     20,
 		FileMaxCount:          50,
-		FilesMaxByteCount:     35 * 1024 * 1024,
+		FilesMaxByteCount:     35 * 1000 * 1000,
 	}
 }
 

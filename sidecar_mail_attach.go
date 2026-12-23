@@ -8,7 +8,8 @@ package sdk
 //   - The app has the person choose a file with the system's own dialog, and names
 //     it here by a path that it can read until the snapshot's row is no longer
 //     Reading. It is copied beside the draft, sealed, so what goes out is what was
-//     chosen, and it goes with the draft: sent, discarded or taken off.
+//     chosen, and it goes with the draft: sent, discarded or taken off. A system
+//     that gives no path has the app make a copy, which AttachCopy removes.
 //   - How much one message takes is on the screen before a file is chosen
 //     (FilesMaxByteCount, FileMaxCount). A file past it is not attached, and the
 //     snapshot says which one. What a recipient's mail server takes is the check's
@@ -22,6 +23,7 @@ package sdk
 import (
 	"context"
 	"errors"
+	"os"
 	"slices"
 	"strconv"
 
@@ -95,25 +97,46 @@ func sidecarMailFilesEqual(a []*sidecar.MailDraftFile, b []*sidecar.MailDraftFil
 // Attaches a file: the name the person knows it by, and where the app can read it.
 // It is a row of Files at once. A snapshot that says CanAttach is false takes none.
 func (self *SidecarMailComposeViewController) AttachFile(name string, path string) {
+	self.attach(name, path, func() {})
+}
+
+// As AttachFile, for a copy at path that the app made for this alone. It is removed
+// once it is attached, or was not. An app copies no more than one byte past
+// FilesMaxByteCount of a file that is longer: that one is refused as it is.
+func (self *SidecarMailComposeViewController) AttachCopy(name string, path string) {
+	remove := func() { os.Remove(path) }
+	// also where the screen is closed already
+	context.AfterFunc(self.ctx, remove)
+	self.attach(name, path, remove)
+}
+
+// done is called at least once, when path is not read any more.
+func (self *SidecarMailComposeViewController) attach(name string, path string, done func()) {
 	self.act(func() {
 		source, ok := self.source.(sidecarMailAttachSource)
 		if !ok || !self.canAttach() {
+			done()
 			return
 		}
 		self.attachErrorId, self.attachErrorName = "", ""
 		line := sidecarMailLine(name)
 		if self.settings.Limits.FileMaxCount <= len(self.form.files)+len(self.attaching) {
 			self.attachErrorId, self.attachErrorName = SidecarMailAttachTooMany, line
+			done()
 			return
 		}
 		self.attachCount += 1
 		ctx, cancel := context.WithCancel(self.ctx)
 		attaching := &sidecarMailAttaching{id: "reading:" + strconv.Itoa(self.attachCount), name: line, ctx: ctx, cancel: cancel}
+		// attached, refused, taken off, or the screen closed
+		context.AfterFunc(ctx, done)
 		self.attaching = append(self.attaching, attaching)
 		key := self.key
 		self.outbox.holdFiles(key)
 		sidecarViewSend(self.sidecarView, &self.attaches, func(ctx context.Context) (*sidecar.MailDraftFile, error) {
 			ctx, cancel := context.WithTimeout(ctx, self.settings.AttachTimeout)
+			// a system removes no file that is still open
+			defer done()
 			defer cancel()
 			defer context.AfterFunc(attaching.ctx, cancel)()
 			if err := attaching.ctx.Err(); err != nil {

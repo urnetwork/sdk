@@ -110,7 +110,7 @@ func TestMailAttachGoesWithTheMessage(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		files, compose := newTestMailFiles(t, ctx)
 		snapshot := compose.rest()
-		if !snapshot.CanAttach || snapshot.FileMaxCount != 50 || snapshot.FilesMaxByteCount != 35*1024*1024 || snapshot.FilesOnReceiver {
+		if !snapshot.CanAttach || snapshot.FileMaxCount != 50 || snapshot.FilesMaxByteCount != 35*1000*1000 || snapshot.FilesOnReceiver {
 			t.Fatalf("a message without files says %+v", snapshot)
 		}
 		files.hold = make(chan struct{})
@@ -220,6 +220,57 @@ func TestMailAttachHiddenAndPaired(t *testing.T) {
 		snapshot := there.act(there.Start, func() { there.Write(testMailSam) }, func() { there.AttachFile("a.pdf", "/a") })
 		if snapshot.CanAttach || !snapshot.FilesOnReceiver || snapshot.Receiver != "Home Mac" || snapshot.Files.Len() != 0 || paired.fileCount() != 0 {
 			t.Errorf("a paired device says %+v", snapshot)
+		}
+	})
+}
+
+// A copy that the app made is gone once it is attached, and where it is refused, taken off, or the screen closes. The
+// person's own file stays.
+func TestMailAttachCopy(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		files, compose := newTestMailFiles(t, ctx)
+		compose.rest()
+		copied := func(name string) string {
+			path := filepath.Join(t.TempDir(), name)
+			if err := os.WriteFile(path, []byte("lease"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			return path
+		}
+		gone := func(path string) bool {
+			_, err := os.Stat(path)
+			return errors.Is(err, os.ErrNotExist)
+		}
+		own, first := copied("own.pdf"), copied("first.pdf")
+		snapshot := compose.act(func() {
+			compose.AttachFile("own.pdf", own)
+			compose.AttachCopy("first.pdf", first)
+		})
+		if snapshot.Files.Len() != 2 || gone(own) || !gone(first) {
+			t.Errorf("attached: %s, own gone %t, copy gone %t", testMailAttached(snapshot), gone(own), gone(first))
+		}
+		files.hold = make(chan struct{})
+		second := copied("second.pdf")
+		snapshot = compose.act(func() { compose.AttachCopy("second.pdf", second) })
+		if gone(second) {
+			t.Error("a copy goes before it is read")
+		}
+		for _, file := range snapshot.Files.getAll() {
+			if file.Reading {
+				compose.act(func() { compose.RemoveFile(file.Id) })
+			}
+		}
+		close(files.hold)
+		if snapshot = compose.act(); !gone(second) || snapshot.Files.Len() != 2 {
+			t.Errorf("taken off: %s, copy gone %t", testMailAttached(snapshot), gone(second))
+		}
+		compose.Close()
+		sidecarViewSettle()
+		late := copied("late.pdf")
+		compose.AttachCopy("late.pdf", late)
+		sidecarViewSettle()
+		if !gone(late) || gone(own) {
+			t.Errorf("after the screen closed: copy gone %t, own gone %t", gone(late), gone(own))
 		}
 	})
 }
