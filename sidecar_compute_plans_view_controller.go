@@ -331,8 +331,7 @@ type SidecarComputePlansViewController struct {
 	launchAsks         sidecarViewAsks
 	launchSends        sidecarViewSends
 	// the terms in review, which are started exactly as they came
-	plan   *sidecarComputeLaunchPlan
-	member sidecarComputeMember
+	plan *sidecarComputeLaunchPlan
 }
 
 // What the app read from its store so far, for one handoff.
