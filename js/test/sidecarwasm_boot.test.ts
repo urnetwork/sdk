@@ -95,6 +95,7 @@ test("on the sidecar_page leg sidecar.wasm boots in Node and publishes sidecar.V
 // and an overlay link one device's alone; and the sidecar_http leg taking no part.
 test("the page Worker's Go tests pass on the sidecar_page leg, and the sidecar_http leg takes no part", {timeout: 900000}, () => {
   const pageNames = [
+    "TestPageHeapStaysWithinItsBudget",
     "TestPageWorkerBeforeOpen",
     "TestPageWorkerOpensUnenrolled",
     "TestBrowserBindsMarkedClientAndWaitsForAdmission",
