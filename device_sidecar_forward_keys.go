@@ -11,7 +11,8 @@
 //	fwd.<net8>.<slot>.id       key_set_id, 16 B, then once handed off the delegation_id, 32 B
 //	fwd.<net8>.root            the forwarding root key, 32 B random, which seals the store's files
 //	fwd.<net8>.token           F's jwt, replaced at each refresh
-//	fwd.<net8>.floor           u64be(n) || A_n, 40 B: the highest pin the posture committed
+//	fwd.<net8>.floor           u64be(n) || A_n, 40 B: the highest pin the posture committed; floor.<genesis8> for that
+//	                           of another store the component moved to (deviceForwardStoreNames)
 //
 // net8 is the network id's first 8 bytes, hex. Keys are generated only at a setup (C0): a store answering anything but
 // Present leaves forwarding pending and never resets it (§5.9's table), and only the sidecar's own sign-out wipes them.
@@ -42,6 +43,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 
 	"google.golang.org/protobuf/encoding/protowire"
@@ -505,12 +507,15 @@ func (self *deviceForwardKeys) setToken(byJwt string) error {
 	return self.secrets.put(self.name("token"), []byte(byJwt))
 }
 
-// The posture's floor (DESIGN-DETAILS 4.2.5's restart row) in fwd.<net8>.floor: none while absent, an error that
+// The item the first store's floor is in. Format value.
+const deviceForwardFloorItem = "floor"
+
+// The posture's floor (DESIGN-DETAILS 4.2.5's restart row) in fwd.<net8>.<item>: none while absent, an error that
 // keeps the posture pending while the store cannot answer.
-func (self *deviceForwardKeys) floor() *sidecardevice.PostureFloor {
+func (self *deviceForwardKeys) floor(item string) *sidecardevice.PostureFloor {
 	return &sidecardevice.PostureFloor{
 		Load: func() (uint64, []byte, error) {
-			value, status := self.secrets.get(self.name("floor"))
+			value, status := self.secrets.get(self.name(item))
 			switch {
 			case status == deviceForwardSecretAbsent:
 				return 0, nil, nil
@@ -525,14 +530,14 @@ func (self *deviceForwardKeys) floor() *sidecardevice.PostureFloor {
 			if len(chain) != sha256.Size {
 				return errors.New("a floor's chain is 32 bytes")
 			}
-			return self.secrets.put(self.name("floor"), append(binary.BigEndian.AppendUint64(nil, n), chain...))
+			return self.secrets.put(self.name(item), append(binary.BigEndian.AppendUint64(nil, n), chain...))
 		},
 	}
 }
 
 // The sidecar's own sign-out (4.2.6's wiped): every item of this network goes, the floor and the root key last, so a
 // kill leaves nothing that opens or seals.
-func (self *deviceForwardKeys) wipe() error {
+func (self *deviceForwardKeys) wipe(floorItems []string) error {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	for _, slot := range []string{deviceForwardSlotNext, deviceForwardSlotCurrent} {
@@ -540,7 +545,7 @@ func (self *deviceForwardKeys) wipe() error {
 			return err
 		}
 	}
-	for _, item := range []string{"promoting", "token", "floor", "root"} {
+	for _, item := range slices.Concat([]string{"promoting", "token"}, floorItems, []string{"root"}) {
 		if err := self.secrets.remove(self.name(item)); err != nil {
 			return err
 		}
