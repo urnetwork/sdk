@@ -102,7 +102,7 @@ func TestMobileMemoryReclaimerGatesTargetFlightAndCooldown(t *testing.T) {
 		cooldown:                time.Minute,
 		now:                     func() time.Time { return now },
 		sample:                  func() mobileMemoryReclaimSnapshot { return snapshot },
-		reclaim:                 func() { reclaimCount += 1 },
+		reclaim:                 func(bool) { reclaimCount += 1 },
 	}
 
 	snapshot = mobileMemoryReclaimSnapshot{runtimeByteCount: 20}
@@ -346,7 +346,7 @@ func TestMobileMemoryReclaimerReclaimsUnderSettledOwnership(t *testing.T) {
 		cooldown:           time.Minute,
 		now:                func() time.Time { return now },
 		sample:             func() mobileMemoryReclaimSnapshot { return snapshot },
-		reclaim:            func() { reclaimCount += 1 },
+		reclaim:            func(bool) { reclaimCount += 1 },
 	}
 
 	// First quiet attempt: many owners, no prior observation. Defer once.
