@@ -150,6 +150,8 @@ type sidecarShellBarState struct {
 	destinationName  string
 	skippedRepoNames []string
 	endsAtMillis     int64
+	// this device is a phone
+	phone bool
 }
 
 // What the snapshot is made of.
@@ -565,7 +567,7 @@ func (self sidecarShellBarState) snapshot(version int64) *SidecarShellBar {
 	// shared between snapshots; clipped, so that an app's Add never writes to it
 	bar.SkippedRepoNames.values = slices.Clip(self.skippedRepoNames)
 	bar.EndsAtMillis = self.endsAtMillis
-	bar.ActionId = sidecarShellBarAction(self.kindId)
+	bar.ActionId = sidecarShellBarAction(self.kindId, self.phone)
 	if bar.ActionId != SidecarShellBarActionNone {
 		bar.ScreenId = SidecarShellScreenStorageMove
 	}

@@ -439,14 +439,21 @@ func (self sidecarShellCount) badge() (count int64, over bool) {
 	}
 }
 
-// The migration bar's action for its kind (ST1): the design's Move, Open and Review.
-func sidecarShellBarAction(kindId string) string {
+// The migration bar's action for its kind (ST1): the design's Move, Open and Review. A phone's store can't be moved
+// yet, so there it opens the page that says so.
+func sidecarShellBarAction(kindId string, phone bool) string {
 	switch kindId {
 	case "waiting", "countdown":
+		if phone {
+			return SidecarShellBarActionOpen
+		}
 		return SidecarShellBarActionMove
 	case "moving":
 		return SidecarShellBarActionOpen
 	case "skipped":
+		if phone {
+			return SidecarShellBarActionOpen
+		}
 		return SidecarShellBarActionReview
 	default:
 		return SidecarShellBarActionNone
