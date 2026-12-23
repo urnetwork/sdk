@@ -3,8 +3,9 @@
 // The device channel's Community call (device_sidecar_channel_community.go; STORAGE-814 T62; D-SDK-35): an older
 // extension answers it unknown, which is unreachable, the RPC staying up; over the RPC a page and the standing carry
 // every byte; in the component a role's page reaches the Forwarder of a network api marked local_store, which follows
-// it to its tip, while a component api has not marked takes none; and the role hands its pages before each witness,
-// to a device that answers the call alone, and none at a fork.
+// it to its tip, while a component api has not marked takes none; and the role hands its pages before each witness, at
+// once when a pairing is made or ended and sooner again after a part stayed behind, to a device that answers the call
+// alone, and none at a fork.
 
 package sdk
 
@@ -15,6 +16,7 @@ import (
 	"crypto/sha256"
 	"encoding/gob"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -350,6 +352,10 @@ type testingCommunityCore struct {
 	page      *sidecar.ForwarderCommunityPage
 	runs      int
 	standings []*sidecar.ForwarderCommunityStanding
+	// a part of each run stays behind
+	left bool
+	// told of each run, where a test waits for one
+	ran chan struct{}
 }
 
 func (self *testingCommunityCore) HandForwardingCommunity(ctx context.Context, networkId sidecar.Id, settings *sidecar.ForwardingCommunityHandSettings, hand sidecar.ForwardingCommunityHand) (*sidecar.ForwardingCommunityHandResult, error) {
@@ -363,7 +369,17 @@ func (self *testingCommunityCore) HandForwardingCommunity(ctx context.Context, n
 	}
 	self.stateLock.Lock()
 	self.standings = append(self.standings, standing)
+	left := self.left
 	self.stateLock.Unlock()
+	if self.ran != nil {
+		select {
+		case self.ran <- struct{}{}:
+		case <-ctx.Done():
+		}
+	}
+	if left {
+		return &sidecar.ForwardingCommunityHandResult{Standing: standing, Incomplete: []string{"paired"}}, sidecar.ErrForwardingCommunityIncomplete
+	}
 	return &sidecar.ForwardingCommunityHandResult{Standing: standing}, nil
 }
 
@@ -462,5 +478,81 @@ func TestDeviceForwardingCommunityHandedBeforeTheWitness(t *testing.T) {
 	}
 	if olderCore.runs != 0 || len(older.witnesses) != 1 {
 		t.Fatalf("an older component: %d runs, %d witnesses", olderCore.runs, len(older.witnesses))
+	}
+}
+
+// A pairing made or ended hands the component the paired set at once, not at the next interval, and a storage event
+// that leaves the number of paired devices as it was hands nothing.
+func TestDeviceForwardingCommunityHandedAtAPairing(t *testing.T) {
+	core := &testingCommunityCore{
+		testingSetupCore: &testingSetupCore{networkId: sidecar.Id(connect.NewId()), witnessPin: &bridge.AuthPin{Version: 5}},
+		page:             &sidecar.ForwarderCommunityPage{Paired: [][]byte{nil}},
+		ran:              make(chan struct{}),
+	}
+	local := testingCommunitySidecar(t, core, &testingCommunityChannel{
+		testingForwardingChannel: &testingForwardingChannel{},
+		standing:                 &DeviceRemoteForwardingCommunityStanding{Community: true},
+	})
+	local.forwardingState().settings.WitnessInterval = time.Hour
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go local.runForwardingWitness(ctx)
+	waitRun := func(when string) {
+		t.Helper()
+		select {
+		case <-core.ran:
+		case <-time.After(testSidecarTimeout):
+			t.Fatalf("no page was handed %s", when)
+		}
+	}
+	waitRun("at the loop's start")
+	for _, pairedCount := range []int{1, 0} {
+		local.events.offerFresh(sidecar.SidecarEvent{Kind: sidecar.SidecarEventStorage, Storage: &sidecar.SidecarStorageState{Paired: pairedCount}})
+		waitRun(fmt.Sprintf("with %d devices paired", pairedCount))
+	}
+
+	wake := &sidecarForwardingWitnessWake{wake: make(chan struct{}, 1)}
+	for _, step := range []struct {
+		event *SidecarEvent
+		woken bool
+	}{
+		{event: &SidecarEvent{Kind: string(sidecar.SidecarEventStorage)}},
+		{event: &SidecarEvent{Kind: string(sidecar.SidecarEventStorage), Storage: &SidecarStorageStatus{PairedCount: 2}}, woken: true},
+		{event: &SidecarEvent{Kind: string(sidecar.SidecarEventStorage), Storage: &SidecarStorageStatus{PairedCount: 2, QueuedCount: 7}}},
+		{event: &SidecarEvent{Kind: string(sidecar.SidecarEventStorage), Storage: &SidecarStorageStatus{PairedCount: 1}}, woken: true},
+	} {
+		wake.SidecarEventReceived(step.event)
+		if woken := len(wake.wake) != 0; woken != step.woken {
+			t.Errorf("woken %t by %+v", woken, step.event.Storage)
+		}
+		wake.wake = make(chan struct{}, 1)
+	}
+}
+
+// A run that leaves a part behind, as a paired device's answer that had not filed the pairing yet, comes again sooner,
+// each wait twice the last and none past the interval; one that handed all waits the interval.
+func TestDeviceForwardingCommunityLeftBehindRunsSooner(t *testing.T) {
+	core := &testingCommunityCore{
+		testingSetupCore: &testingSetupCore{networkId: sidecar.Id(connect.NewId()), witnessPin: &bridge.AuthPin{Version: 5}},
+		page:             &sidecar.ForwarderCommunityPage{Paired: [][]byte{nil}},
+		left:             true,
+	}
+	local := testingCommunitySidecar(t, core, &testingCommunityChannel{
+		testingForwardingChannel: &testingForwardingChannel{},
+		standing:                 &DeviceRemoteForwardingCommunityStanding{Community: true},
+	})
+	forwarding := local.forwardingState()
+	forwarding.settings.WitnessInterval, forwarding.settings.CommunityRetryInterval = 70*time.Second, 10*time.Second
+	waits := []time.Duration{}
+	for _, left := range []bool{true, true, true, true, false, true} {
+		core.stateLock.Lock()
+		core.left = left
+		core.stateLock.Unlock()
+		local.sendForwardingWitness(t.Context())
+		waits = append(waits, forwarding.nextWitness())
+	}
+	wanted := []time.Duration{10 * time.Second, 20 * time.Second, 40 * time.Second, 70 * time.Second, 70 * time.Second, 10 * time.Second}
+	if !slices.Equal(waits, wanted) {
+		t.Fatalf("the loop waits %v, want %v", waits, wanted)
 	}
 }

@@ -21,12 +21,15 @@
 //	          Android, DeviceRemote over the device RPC to the Apple extensions): a role that has none since its start,
 //	          as after a restart before the app enrolls again, runs nothing, since no other bound call names the device
 //	          (DESIGN-DETAILS 4.7: setup has no other app-facing API; question sdk-m8-04-setup-device-at-start)
-//	community on a Community network, at each witness and before it, the core's pages from its store to the component
+//	community on a Community network, at each witness and before it, and at once when the devices the island is paired
+//	          with change in number, the core's pages from its store to the component
 //	          (Sidecar.HandForwardingCommunity; device_sidecar_channel_community.go; STORAGE-814 T62, D-SDK-35), where
 //	          the core and the device both answer it: what the component lacks of the log, its bases' rows and heads,
 //	          gkm's statements and the paired devices' signed answers, so a narrowing reaches the component at the role's next
 //	          run. Pro and Team hand nothing; a run the component did not take whole leaves the rest to the next, the
-//	          component keeping its last state; a fork found hands nothing
+//	          component keeping its last state, and that next run comes sooner, CommunityRetryInterval after it and
+//	          twice as long each time up to WitnessInterval: a device paired just now may not have filed the pairing
+//	          yet, or be off; a fork found hands nothing
 //
 // The core's setup refuses where its host installed no setup sources (ErrForwardingSetupUnavailable), which an app
 // host's core does not yet compose (its config follower, gkm and statement poster, as for evs): the run reports it and
@@ -84,6 +87,9 @@ type sidecarForwardingSetupSettings struct {
 	SetupTimeout time.Duration
 	// How often the witness hint is read and sent while the role knows the device: 5 min.
 	WitnessInterval time.Duration
+	// How soon a Community hand-off that left a part behind runs again, twice as long after each such run and never
+	// longer than WitnessInterval: 10 s.
+	CommunityRetryInterval time.Duration
 	// The Community hand-off's run (sidecar.ForwardingCommunityHandSettings); nil takes its defaults.
 	Community *sidecar.ForwardingCommunityHandSettings
 }
@@ -91,8 +97,9 @@ type sidecarForwardingSetupSettings struct {
 // The defaults, a fresh value each call.
 func defaultSidecarForwardingSetupSettings() *sidecarForwardingSetupSettings {
 	return &sidecarForwardingSetupSettings{
-		SetupTimeout:    3 * time.Minute,
-		WitnessInterval: 5 * time.Minute,
+		SetupTimeout:           3 * time.Minute,
+		WitnessInterval:        5 * time.Minute,
+		CommunityRetryInterval: 10 * time.Second,
 	}
 }
 
@@ -118,24 +125,59 @@ type sidecarForwarding struct {
 	// a hand-off the component did not take, held in memory alone and handed again at each witness until it is: the
 	// device RPC was down or the component's process restarting (§18.6's after row)
 	pendingHandOff *bridge.ForwardingHandOff
-	// wakes the witness loop at once: a head_alarm the core raised
+	// the last Community hand-off left a part behind, and how long the witness loop waited after such runs in a row
+	communityLeft  bool
+	communityRetry time.Duration
+	// wakes the witness loop at once: a head_alarm the core raised, or a pairing made or ended
 	wake chan struct{}
 }
 
 // The witness loop's wake on the Sidecar's events: a head_alarm, which may be a fork the core found, sends the witness
-// at once rather than at the next interval, so the component holds pending on it promptly. Never blocks.
+// at once rather than at the next interval, so the component holds pending on it promptly; and a pairing made or ended
+// hands the component the paired set at once, which opens and closes the way to that device. Never blocks.
 type sidecarForwardingWitnessWake struct {
 	wake chan struct{}
+
+	stateLock sync.Mutex
+	// the devices the island was paired with at the last storage event
+	pairedCount int32
 }
 
 func (self *sidecarForwardingWitnessWake) SidecarEventReceived(event *SidecarEvent) {
-	if event == nil || event.Kind != string(sidecar.SidecarEventHeadAlarm) {
+	if event == nil || event.Kind != string(sidecar.SidecarEventHeadAlarm) && !self.pairedMoved(event) {
 		return
 	}
 	select {
 	case self.wake <- struct{}{}:
 	default:
 	}
+}
+
+// Whether event says that the number of devices the island is paired with is another than at the last one.
+func (self *sidecarForwardingWitnessWake) pairedMoved(event *SidecarEvent) bool {
+	if event.Kind != string(sidecar.SidecarEventStorage) || event.Storage == nil {
+		return false
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.pairedCount == event.Storage.PairedCount {
+		return false
+	}
+	self.pairedCount = event.Storage.PairedCount
+	return true
+}
+
+// How long the witness loop waits after the run it just made: WitnessInterval, or the community row's shorter wait
+// where that run left a part behind.
+func (self *sidecarForwarding) nextWitness() time.Duration {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if !self.communityLeft || self.settings.CommunityRetryInterval <= 0 {
+		self.communityRetry = 0
+		return self.settings.WitnessInterval
+	}
+	self.communityRetry = min(max(2*self.communityRetry, self.settings.CommunityRetryInterval), self.settings.WitnessInterval)
+	return self.communityRetry
 }
 
 // Hands handOff to device and keeps it for the next witness while the component is unreachable or its directory
@@ -398,8 +440,8 @@ func (self *Sidecar) raiseForwardingRevoked(networkId sidecar.Id) {
 	})
 }
 
-// Sends the witness hint while the role knows the device: every WitnessInterval and at each head_alarm, and a due
-// setup found then runs.
+// Sends the witness hint while the role knows the device: every WitnessInterval, at each head_alarm and at each pairing
+// made or ended, and a due setup found then runs.
 func (self *Sidecar) runForwardingWitness(ctx context.Context) {
 	forwarding := self.forwardingState()
 	if self.events != nil {
@@ -421,7 +463,7 @@ func (self *Sidecar) runForwardingWitness(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-forwarding.wake:
-		case <-time.After(forwarding.settings.WitnessInterval):
+		case <-time.After(forwarding.nextWitness()):
 		}
 	}
 }
@@ -511,7 +553,7 @@ func (self *Sidecar) handForwardingCommunity(ctx context.Context, core sidecarFo
 	if !ok {
 		return nil
 	}
-	result, _ := communityCore.HandForwardingCommunity(ctx, networkId, self.forwardingState().settings.Community, func(ctx context.Context, page *sidecar.ForwarderCommunityPage) (*sidecar.ForwarderCommunityStanding, error) {
+	result, err := communityCore.HandForwardingCommunity(ctx, networkId, self.forwardingState().settings.Community, func(ctx context.Context, page *sidecar.ForwarderCommunityPage) (*sidecar.ForwarderCommunityStanding, error) {
 		carried, err := channel.forwardingCommunity(deviceRemoteForwardingCommunityOf(connect.Id(networkId), page))
 		if err != nil {
 			return nil, err
@@ -519,6 +561,10 @@ func (self *Sidecar) handForwardingCommunity(ctx context.Context, core sidecarFo
 		return deviceForwardCommunityStandingOf(carried)
 	})
 	// a part not handed waits for the next run (result.Incomplete), the component keeping its last state meanwhile
+	forwarding := self.forwardingState()
+	forwarding.stateLock.Lock()
+	defer forwarding.stateLock.Unlock()
+	forwarding.communityLeft = errors.Is(err, sidecar.ErrForwardingCommunityIncomplete)
 	return result
 }
 
