@@ -1,6 +1,8 @@
 package sdk
 
 import (
+	"sync/atomic"
+
 	"github.com/urnetwork/connect"
 )
 
@@ -69,6 +71,11 @@ type deviceRemoteWrites struct {
 	keySequences map[string]uint64
 	// the last write the last sync took
 	syncedSequence uint64
+	// counts the write rpcs as each is about to be sent. A report reads it as
+	// it arrives, without stateLock (device_remote_held_reports.go)
+	sent atomic.Uint64
+	// `sent` as the latest rpc of each key was about to be sent
+	keySents map[string]uint64
 	// notified as the writer ends
 	idleMonitor *connect.Monitor
 }
@@ -204,6 +211,19 @@ func (self *DeviceRemote) takeWriteWithLock() *deviceRemoteQueuedWrite {
 	return write
 }
 
+// Counts a write of `key` as its rpc is about to be sent. Must be called with
+// stateLock.
+func (self *DeviceRemote) sendingWriteWithLock(key string) {
+	sent := self.writes.sent.Add(1)
+	if key == "" {
+		return
+	}
+	if self.writes.keySents == nil {
+		self.writes.keySents = map[string]uint64{}
+	}
+	self.writes.keySents[key] = sent
+}
+
 // Delivers a queued write and settles it, and returns what to run once the
 // locks are released. Must be called with commandLock and stateLock.
 func (self *DeviceRemote) deliverWriteWithLock(write *deviceRemoteQueuedWrite) func() {
@@ -216,6 +236,7 @@ func (self *DeviceRemote) deliverWriteWithLock(write *deviceRemoteQueuedWrite) f
 		// next, carries it
 		err = errDeviceRemoteNoService
 	} else {
+		self.sendingWriteWithLock(write.key)
 		err = deviceRemoteRpcVoid(self, write.call)
 	}
 	var after func()
