@@ -27,11 +27,20 @@ type testingSetupCore struct {
 	due        sidecar.ForwardingSetupReason
 	confirmed  int
 	setUpKeys  []*bridge.ForwardingKeys
+	// what the next setups fail with, one each
+	setUpErrs  []error
 	witnessPin *bridge.AuthPin
 	fork       bool
 	// the zones the network's names answer under, and who is told when they move
 	nameZones          []string
 	nameZonesCallbacks connect.CallbackList[func()]
+	// who is told when the component may lack something
+	changeCallbacks connect.CallbackList[func()]
+}
+
+func (self *testingSetupCore) AddForwardingCallback(callback func()) func() {
+	callbackId := self.changeCallbacks.Add(callback)
+	return func() { self.changeCallbacks.Remove(callbackId) }
 }
 
 func (self *testingSetupCore) PrivateNameZones() []string {
@@ -81,6 +90,11 @@ func (self *testingSetupCore) SetUpForwarding(ctx context.Context, networkId sid
 	defer self.stateLock.Unlock()
 	if self.due == sidecar.ForwardingSetupForeignRevocation {
 		return nil, sidecar.ErrForwardingSetupNeedsConfirm
+	}
+	if 0 < len(self.setUpErrs) {
+		err := self.setUpErrs[0]
+		self.setUpErrs = self.setUpErrs[1:]
+		return nil, err
 	}
 	self.setUpKeys = append(self.setUpKeys, keys)
 	self.due = sidecar.ForwardingSetupNotDue
@@ -324,6 +338,39 @@ func TestSetupRunsAfterEnrollment(t *testing.T) {
 	// nothing due: no second setup
 	if err := local.runForwardingSetup(false); err != nil || len(core.setUpKeys) != 1 {
 		t.Errorf("a setup ran with nothing due: %v", err)
+	}
+}
+
+// A setup that fails goes again by itself after a short wait, not at the next witness, until the component has its keys.
+func TestSetupGoesAgainAfterAFailure(t *testing.T) {
+	core := &testingSetupCore{networkId: sidecar.NewId(), due: sidecar.ForwardingSetupNoneLive, witnessPin: &bridge.AuthPin{Version: 3},
+		setUpErrs: []error{sidecar.ErrForwardingSetupIncomplete, sidecar.ErrForwardingSetupUnavailable}}
+	device := &testingAttachedForwardingDevice{
+		testingForwardingChannel: &testingForwardingChannel{keys: &bridge.ForwardingKeys{KeySetId: connect.NewId().Bytes()}},
+		handed:                   make(chan struct{}, 1),
+	}
+	local := testingCommunitySidecar(t, core, device)
+	settings := local.forwardingState().settings
+	settings.WitnessInterval, settings.RetryInterval = time.Hour, time.Millisecond
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		local.runForwardingWitness(ctx)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+	select {
+	case <-device.handed:
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("the component never got its keys after two failed setups")
+	}
+	core.stateLock.Lock()
+	defer core.stateLock.Unlock()
+	if len(core.setUpErrs) != 0 || len(core.setUpKeys) != 1 {
+		t.Errorf("%d failures were left and %d setups ran", len(core.setUpErrs), len(core.setUpKeys))
 	}
 }
 

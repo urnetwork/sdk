@@ -389,6 +389,8 @@ func TestSidecarDataCrossesAsJson(t *testing.T) {
 		// SidecarEvs's format 2 answers (SDK-M10-05): a version's row, the dry run and its lineages, and the drops
 		"SidecarBytes", "SidecarHistory", "SidecarHistoryVersion", "SidecarHistoryVersionList",
 		"SidecarDropPreview", "SidecarDropLineage", "SidecarDropLineageList", "SidecarDrop", "SidecarDropList", "SidecarDrops",
+		// a file's erasure and the devices that may still hold a copy (sidecar §11.12)
+		"SidecarFileErasePreview", "SidecarFileErased", "SidecarErasureHolder", "SidecarErasureHolderList",
 		// the authorization features' prompt (CACL-M11-02, CACL-M11-03)
 		"SidecarAuthFeature", "SidecarAuthFeatures",
 		// Storage()'s (§18.5; owner decision 816)
@@ -410,6 +412,7 @@ func TestSidecarDataCrossesAsJson(t *testing.T) {
 		"SidecarDropLineageList":    sdk.NewSidecarDropLineageList(),
 		"SidecarDropList":           sdk.NewSidecarDropList(),
 		"SidecarHistoryVersionList": sdk.NewSidecarHistoryVersionList(),
+		"SidecarErasureHolderList":  sdk.NewSidecarErasureHolderList(),
 		// a list whose name lacks the List suffix
 		"SidecarAuthFeatures": sdk.NewSidecarAuthFeatures(),
 		// Storage()'s

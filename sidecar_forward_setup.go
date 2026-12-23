@@ -21,15 +21,18 @@
 //	          Android, DeviceRemote over the device RPC to the Apple extensions): a role that has none since its start,
 //	          as after a restart before the app enrolls again, runs nothing, since no other bound call names the device
 //	          (DESIGN-DETAILS 4.7: setup has no other app-facing API; question sdk-m8-04-setup-device-at-start)
-//	community on a Community network, at each witness and before it, and at once when the devices the island is paired
-//	          with change in number, the core's pages from its store to the component
+//	again     a setup that failed, and Community pages the component did not take whole, go again after RetryInterval,
+//	          doubling to WitnessInterval, and at once when the core tells that something moved (AddForwardingCallback:
+//	          its setup was installed, or a Community network's log applied an entry), or when the devices the island
+//	          is paired with change in number, since a peer that unpaired this device files nothing here. A setup's end
+//	          runs the loop at once, since only a component that has its keys can take a page. A failure is logged,
+//	          naming no key
+//	community on a Community network, at each witness and before it, the core's pages from its store to the component
 //	          (Sidecar.HandForwardingCommunity; device_sidecar_channel_community.go; STORAGE-814 T62, D-SDK-35), where
 //	          the core and the device both answer it: what the component lacks of the log, its bases' rows and heads,
 //	          gkm's statements and the paired devices' signed answers, so a narrowing reaches the component at the role's next
 //	          run. Pro and Team hand nothing; a run the component did not take whole leaves the rest to the next, the
-//	          component keeping its last state, and that next run comes sooner, CommunityRetryInterval after it and
-//	          twice as long each time up to WitnessInterval: a device paired just now may not have filed the pairing
-//	          yet, or be off; a fork found hands nothing
+//	          component keeping its last state; a fork found hands nothing
 //
 // The core's setup refuses where its host installed no setup sources (ErrForwardingSetupUnavailable), which an app
 // host's core does not yet compose (its config follower, gkm and statement poster, as for evs): the run reports it and
@@ -72,6 +75,14 @@ type sidecarForwardingCommunityCore interface {
 
 var _ sidecarForwardingCommunityCore = (*sidecar.Sidecar)(nil)
 
+// What the core tells of the moments a component may lack something it holds: *sidecar.Sidecar, or a test's.
+type sidecarForwardingChangesCore interface {
+	// Calls callback, which must not block, at each such moment, until the answer is called.
+	AddForwardingCallback(callback func()) func()
+}
+
+var _ sidecarForwardingChangesCore = (*sidecar.Sidecar)(nil)
+
 // What the core tells of the zones a component's names answer under (§12.9): *sidecar.Sidecar, or a test's.
 type sidecarForwardingNamesCore interface {
 	// Calls callback, which must not block, when PrivateNameZones may read differently, until the answer is called.
@@ -87,9 +98,8 @@ type sidecarForwardingSetupSettings struct {
 	SetupTimeout time.Duration
 	// How often the witness hint is read and sent while the role knows the device: 5 min.
 	WitnessInterval time.Duration
-	// How soon a Community hand-off that left a part behind runs again, twice as long after each such run and never
-	// longer than WitnessInterval: 10 s.
-	CommunityRetryInterval time.Duration
+	// The first wait before what a run left undone goes again, doubled each time up to WitnessInterval: 2 s.
+	RetryInterval time.Duration
 	// The Community hand-off's run (sidecar.ForwardingCommunityHandSettings); nil takes its defaults.
 	Community *sidecar.ForwardingCommunityHandSettings
 }
@@ -97,9 +107,9 @@ type sidecarForwardingSetupSettings struct {
 // The defaults, a fresh value each call.
 func defaultSidecarForwardingSetupSettings() *sidecarForwardingSetupSettings {
 	return &sidecarForwardingSetupSettings{
-		SetupTimeout:           3 * time.Minute,
-		WitnessInterval:        5 * time.Minute,
-		CommunityRetryInterval: 10 * time.Second,
+		SetupTimeout:    3 * time.Minute,
+		WitnessInterval: 5 * time.Minute,
+		RetryInterval:   2 * time.Second,
 	}
 }
 
@@ -125,16 +135,35 @@ type sidecarForwarding struct {
 	// a hand-off the component did not take, held in memory alone and handed again at each witness until it is: the
 	// device RPC was down or the component's process restarting (§18.6's after row)
 	pendingHandOff *bridge.ForwardingHandOff
-	// the last Community hand-off left a part behind, and how long the witness loop waited after such runs in a row
-	communityLeft  bool
-	communityRetry time.Duration
-	// wakes the witness loop at once: a head_alarm the core raised, or a pairing made or ended
+	// a setup the witness loop started is under way, and the last one it started failed
+	settingUp   bool
+	setupFailed bool
+	// the last Community pages did not go whole
+	communityUndone bool
+	// wakes the witness loop at once: a head_alarm the core raised, or a setup's end
 	wake chan struct{}
+	// tells the witness loop that a setup failed, which it starts again after a wait
+	failed chan struct{}
+}
+
+// Wakes the witness loop at once. Never blocks.
+func (self *sidecarForwarding) wakeLoop() {
+	select {
+	case self.wake <- struct{}{}:
+	default:
+	}
+}
+
+// Whether the last run left something the loop takes up again by itself. A setup under way tells of its own end.
+func (self *sidecarForwarding) undone() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.device != nil && !self.settingUp && (self.setupFailed || self.communityUndone)
 }
 
 // The witness loop's wake on the Sidecar's events: a head_alarm, which may be a fork the core found, sends the witness
 // at once rather than at the next interval, so the component holds pending on it promptly; and a pairing made or ended
-// hands the component the paired set at once, which opens and closes the way to that device. Never blocks.
+// hands the component the paired set, which closes the way to a device that unpaired this one. Never blocks.
 type sidecarForwardingWitnessWake struct {
 	wake chan struct{}
 
@@ -165,19 +194,6 @@ func (self *sidecarForwardingWitnessWake) pairedMoved(event *SidecarEvent) bool 
 	}
 	self.pairedCount = event.Storage.PairedCount
 	return true
-}
-
-// How long the witness loop waits after the run it just made: WitnessInterval, or the community row's shorter wait
-// where that run left a part behind.
-func (self *sidecarForwarding) nextWitness() time.Duration {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	if !self.communityLeft || self.settings.CommunityRetryInterval <= 0 {
-		self.communityRetry = 0
-		return self.settings.WitnessInterval
-	}
-	self.communityRetry = min(max(2*self.communityRetry, self.settings.CommunityRetryInterval), self.settings.WitnessInterval)
-	return self.communityRetry
 }
 
 // Hands handOff to device and keeps it for the next witness while the component is unreachable or its directory
@@ -243,7 +259,7 @@ func (self *Sidecar) forwardingState() *sidecarForwarding {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	if self.forwarding == nil {
-		self.forwarding = &sidecarForwarding{settings: defaultSidecarForwardingSetupSettings(), wake: make(chan struct{}, 1)}
+		self.forwarding = &sidecarForwarding{settings: defaultSidecarForwardingSetupSettings(), wake: make(chan struct{}, 1), failed: make(chan struct{}, 1)}
 	}
 	return self.forwarding
 }
@@ -273,6 +289,7 @@ func (self *Sidecar) SetForwardingDevice(device Device) {
 		forwarding.pendingHandOff = nil
 		forwarding.sentOnce = false
 		forwarding.sentNameZones = nil
+		forwarding.setupFailed, forwarding.communityUndone = false, false
 		forwarding.device = channel
 	}
 	if forwarding.cancel == nil {
@@ -281,10 +298,7 @@ func (self *Sidecar) SetForwardingDevice(device Device) {
 		go self.runForwardingWitness(ctx)
 		return
 	}
-	select {
-	case forwarding.wake <- struct{}{}:
-	default:
-	}
+	forwarding.wakeLoop()
 }
 
 // The network the setup is for, and the core: the local backend's, or the test's; on the remote backend the paired
@@ -311,6 +325,18 @@ func (self *Sidecar) forwardingNetwork() (sidecar.Id, sidecarForwardingSetupCore
 		return sidecar.Id{}, nil, errors.New("the sidecar has enrolled in no network yet")
 	}
 	return *named.NetworkId(), core, nil
+}
+
+// The core that tells when the component may lack something: the local backend's or a test's, nil for one that does not.
+func (self *Sidecar) forwardingChangesCore() sidecarForwardingChangesCore {
+	if core := self.forwardingState().core; core != nil {
+		changes, _ := core.(sidecarForwardingChangesCore)
+		return changes
+	}
+	if local, _ := self.backends(); local != nil {
+		return local
+	}
+	return nil
 }
 
 // The core that tells of name zones: the local backend's or a test's, nil for one that tells none, as on the remote
@@ -440,8 +466,39 @@ func (self *Sidecar) raiseForwardingRevoked(networkId sidecar.Id) {
 	})
 }
 
-// Sends the witness hint while the role knows the device: every WitnessInterval, at each head_alarm and at each pairing
-// made or ended, and a due setup found then runs.
+// Starts a due setup beside the witness loop, one at a time, and tells the loop how it ended.
+func (self *Sidecar) startForwardingSetup() {
+	forwarding := self.forwardingState()
+	forwarding.stateLock.Lock()
+	defer forwarding.stateLock.Unlock()
+	if forwarding.settingUp {
+		return
+	}
+	forwarding.settingUp = true
+	go func() {
+		err := self.runForwardingSetup(false)
+		// another signer's revocation waits for the person, not for a repeat
+		failed := err != nil && !errors.Is(err, sidecar.ErrForwardingSetupNeedsConfirm)
+		forwarding.stateLock.Lock()
+		forwarding.settingUp, forwarding.setupFailed = false, failed
+		forwarding.stateLock.Unlock()
+		switch {
+		case failed:
+			if self.ctx.Err() == nil {
+				connect.DefaultLogger().Warningf("[bridge]the VPN component is not set up yet: %v", err)
+			}
+			select {
+			case forwarding.failed <- struct{}{}:
+			default:
+			}
+		case err == nil:
+			forwarding.wakeLoop()
+		}
+	}()
+}
+
+// Sends the witness hint while the role knows the device: every WitnessInterval, at each head_alarm and when the core
+// tells that something moved, and a due setup found then runs. What a run leaves undone goes again sooner.
 func (self *Sidecar) runForwardingWitness(ctx context.Context) {
 	forwarding := self.forwardingState()
 	if self.events != nil {
@@ -449,21 +506,33 @@ func (self *Sidecar) runForwardingWitness(ctx context.Context) {
 		defer remove()
 	}
 	if core := self.forwardingNamesCore(); core != nil {
-		remove := core.AddNameZonesCallback(func() {
-			select {
-			case forwarding.wake <- struct{}{}:
-			default:
-			}
-		})
+		remove := core.AddNameZonesCallback(forwarding.wakeLoop)
 		defer remove()
 	}
+	if core := self.forwardingChangesCore(); core != nil {
+		remove := core.AddForwardingCallback(forwarding.wakeLoop)
+		defer remove()
+	}
+	retry := time.Duration(0)
 	for {
 		self.sendForwardingWitness(ctx)
-		select {
-		case <-ctx.Done():
-			return
-		case <-forwarding.wake:
-		case <-time.After(forwarding.nextWitness()):
+		for waiting := true; waiting; {
+			wait := forwarding.settings.WitnessInterval
+			if forwarding.undone() {
+				retry = min(max(2*retry, forwarding.settings.RetryInterval), wait)
+				wait = retry
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-forwarding.failed:
+				// waits again, now for the retry
+				continue
+			case <-forwarding.wake:
+				retry = 0
+			case <-time.After(wait):
+			}
+			waiting = false
 		}
 	}
 }
@@ -502,14 +571,18 @@ func (self *Sidecar) sendForwardingWitness(ctx context.Context) bool {
 	if !fork && pin != nil {
 		if due == "" {
 			if !forwarding.deliverPending(device) && forwardingDeviceNeedsHandOff(device, networkId) {
-				go self.runForwardingSetup(false)
+				self.startForwardingSetup()
+			} else {
+				forwarding.stateLock.Lock()
+				forwarding.setupFailed = false
+				forwarding.stateLock.Unlock()
 			}
 		} else {
 			// An obsolete token must not survive a signed withdrawal, rotation or change of client generation.
 			forwarding.stateLock.Lock()
 			forwarding.pendingHandOff = nil
 			forwarding.stateLock.Unlock()
-			go self.runForwardingSetup(false)
+			self.startForwardingSetup()
 		}
 	}
 	if !fork && pin != nil {
@@ -564,7 +637,9 @@ func (self *Sidecar) handForwardingCommunity(ctx context.Context, core sidecarFo
 	forwarding := self.forwardingState()
 	forwarding.stateLock.Lock()
 	defer forwarding.stateLock.Unlock()
-	forwarding.communityLeft = errors.Is(err, sidecar.ErrForwardingCommunityIncomplete)
+	if forwarding.device == device {
+		forwarding.communityUndone = err != nil
+	}
 	return result
 }
 
