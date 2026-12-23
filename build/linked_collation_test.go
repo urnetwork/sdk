@@ -20,8 +20,12 @@ import (
 // may collate. The forwarding extension also excludes the language tables.
 //
 // Elsewhere sidecar needs the pinned case folding and charset decoders
-// (design §11.14), and fetch parses the host's language tag. Check each
-// incoming edge so a new caller cannot hide behind an existing dependency.
+// (design §11.14), and fetch parses the host's language tag. An import
+// refuses two file names that a volume ignoring case would make one
+// (program_import_tree.go, design §43.5), which takes the full folding:
+// sidecar's other folds drop marks or join full-width letters too. Check
+// each incoming edge so a new caller cannot hide behind an existing
+// dependency.
 func TestLibrariesLinkNoCollation(t *testing.T) {
 	const (
 		sidecar   = "github.com/urnetwork/sidecar"
@@ -41,7 +45,7 @@ func TestLibrariesLinkNoCollation(t *testing.T) {
 	}
 	sidecarFiles := map[string][]string{
 		language:  {"fetch_get.go"},
-		cases:     {"attest_policy_production_deny.go", "evs_index_normalize.go", "git_path.go", "git_worktree.go", "harness_git_path.go", "program_list.go"},
+		cases:     {"attest_policy_production_deny.go", "evs_index_normalize.go", "git_path.go", "git_worktree.go", "harness_git_path.go", "program_import_tree.go", "program_list.go"},
 		htmlIndex: {"evs_index_extract_mail.go"},
 		charset:   {"fetch_extract.go", "fetch_extract_feed.go", "fetch_extract_html.go"},
 	}
