@@ -491,6 +491,10 @@ func (self *sidecarMailDesk) flag(kind string, mail *sidecarDeskMail) {
 	if flags == nil || mail == nil {
 		return
 	}
+	if kind == SidecarMailChangeToInbox && mail.spam {
+		// only the other verdict takes it out of Spam for certain
+		flags.verdict = sidecarDeskVerdictNotSpam
+	}
 	self.do(func() {
 		self.send(&sidecarMailChange{kind: kind, flags: flags, mail: mail})
 	})

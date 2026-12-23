@@ -332,6 +332,7 @@ func TestMailMessageActs(t *testing.T) {
 		// a copy of what was sent is in no inbox
 		{sidecarDeskMail{sent: true}, true, "reply forward trash", "flag unread"},
 		{sidecarDeskMail{spam: true}, true, "not_spam trash", "flag unread"},
+		{sidecarDeskMail{spam: true, verdict: sidecarDeskVerdictSpam}, true, "to_inbox trash", "flag unread"},
 		{sidecarDeskMail{trash: true, spam: true, archived: true}, true, "put_back", "flag unread"},
 	} {
 		text := func(acts []*SidecarMailAct) string {

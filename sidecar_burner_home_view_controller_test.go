@@ -252,6 +252,32 @@ func testMailFirstBook() *sidecarDeskBook {
 	return book
 }
 
+// All inboxes stands over more than one inbox, and otherwise says nothing that
+// the one does not (B1).
+func TestBurnerHomeAllInboxesFromTheSecondOn(t *testing.T) {
+	for _, vector := range []struct {
+		change func(book *sidecarDeskBook)
+		text   string
+	}{
+		{func(book *sidecarDeskBook) {}, "all 5, main sam@net.example 5"},
+		{func(book *sidecarDeskBook) { book.groups = nil }, "main sam@net.example 5"},
+		// a group that is kept out of it leaves the one
+		{func(book *sidecarDeskBook) { book.groups[0].inAllInboxes = false }, "main sam@net.example 5"},
+	} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			box := newTestMailHome(4)
+			box.book.addresses = slices.DeleteFunc(box.book.addresses, func(address *sidecarDeskAddress) bool { return address.address == testMailAdmin })
+			vector.change(box.book)
+			home := newTestBurnerHome(t, ownerCtx, box)
+			defer home.Close()
+			home.act(home.Start)
+			if got := home.inboxText(); got != vector.text {
+				t.Errorf("the inboxes are %s, not %s", got, vector.text)
+			}
+		})
+	}
+}
+
 func TestBurnerHomeListsWhatIsThePersons(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		box := newTestMailHome(4)
