@@ -26,6 +26,7 @@ type testMailIndexer struct {
 	status     *sidecarDeskStatus
 	statusErr  error
 	allowed    bool
+	allowErr   error
 	store      *sidecarDeskStore
 	storeErr   error
 	machines   []*sidecarDeskMachine
@@ -72,7 +73,7 @@ func (self *testMailIndexer) readStatus(ctx context.Context) (*sidecarDeskStatus
 func (self *testMailIndexer) canSetUpStore(ctx context.Context) (bool, error) {
 	self.lock.Lock()
 	defer self.lock.Unlock()
-	return self.allowed, nil
+	return self.allowed, self.allowErr
 }
 
 func (self *testMailIndexer) readStore(ctx context.Context) (*sidecarDeskStore, error) {
@@ -234,6 +235,25 @@ func TestMailIndexerWays(t *testing.T) {
 				t.Errorf("%s: asks %q and has %q", test.name, snapshot.Ask, testIndexerOptions(snapshot))
 			}
 			view.Close()
+		})
+	}
+}
+
+// A member who may not read whether a store can be set up here is told once: whom
+// to ask. An Owner is told that it cannot be read.
+func TestMailIndexerTellsAMemberOnce(t *testing.T) {
+	for role, state := range map[string]string{"member": SidecarReadContent, "owner": SidecarReadNotAllowed} {
+		sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+			source := newTestMailIndexer(SidecarMailIndexerNone)
+			source.allowErr = &sidecarReadError{state: SidecarReadNotAllowed}
+			source.book.people = []*sidecarDeskPerson{{memberId: "01", role: role, me: true}}
+			source.book.place = &sidecarDeskPlace{mode: sidecarDeskPlaceStore}
+			view := source.start(ctx)
+			defer view.Close()
+			if snapshot := view.GetSnapshot(); snapshot.OptionsRead.State != state || snapshot.Options.Len() != 0 ||
+				(snapshot.Ask == SidecarBurnerAskAdmin) != (role == "member") {
+				t.Errorf("a %s is asked %q beside %+v", role, snapshot.Ask, snapshot.OptionsRead)
+			}
 		})
 	}
 }
