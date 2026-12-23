@@ -10,6 +10,8 @@
 //	read      ReadMessage; mail.read, alike
 //	sent      ReadSent and ReadSentPicture, a message as it was sent and a picture inside it; mail.read_sent and
 //	          mail.read_picture, alike
+//	file      OpenFile, one file of it; mail.read_file in parts, over a session of its own, since a large one takes
+//	          minutes
 //	unread    Unread; mail.unread, a plain read of counts
 //	flags     SetMessageFlags; mail.flags, a Confirm method the backend sends confirmed, the bound call being the
 //	          person's act in the app's UI (D-CORE-13), so no MCP session or hook flags mail through it (Q-MAILCAL-4);
@@ -27,6 +29,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 
 	"github.com/urnetwork/connect"
 
@@ -43,6 +46,7 @@ const (
 
 	sidecarControlMethodMailReadSent    = "mail.read_sent"
 	sidecarControlMethodMailReadPicture = "mail.read_picture"
+	sidecarControlMethodMailReadFile    = "mail.read_file"
 )
 
 // A list a backend reads: the folder by its word, a selection, and the page's place and size. Its words parse
@@ -114,6 +118,8 @@ type sidecarMailReadBackend interface {
 	readMessage(ctx context.Context, ref sidecar.MailMessageRef) (*sidecar.MailInboxRead, error)
 	readSent(ctx context.Context, ref sidecar.MailMessageRef) (*sidecar.MailSentMessage, error)
 	readSentPicture(ctx context.Context, ref sidecar.MailMessageRef, number int) (*sidecar.MailSentImage, error)
+	// writes the file's bytes to out
+	readSentFile(ctx context.Context, ref sidecar.MailMessageRef, number int, out io.Writer) error
 	unread(ctx context.Context) (*sidecar.MailInboxUnread, error)
 	setFlags(ctx context.Context, refs []sidecar.MailMessageRef, flags *sidecar.MailInboxFlags) (*sidecar.MailInboxFlagsResult, error)
 	status(ctx context.Context) (*sidecarMailStatus, error)
@@ -222,6 +228,29 @@ func (self *sidecarMailCoreBackend) readSentPicture(ctx context.Context, ref sid
 }
 
 // See sidecarMailReadBackend.
+func (self *sidecarMailCoreBackend) readSentFile(ctx context.Context, ref sidecar.MailMessageRef, number int, out io.Writer) error {
+	if self.client == nil {
+		return sidecar.ErrMailUnbound
+	}
+	opened, err := self.client.OpenFile(ctx, ref, number)
+	if err != nil {
+		return err
+	}
+	defer opened.Close()
+	for reader := opened.Bytes.Reader(); ctx.Err() == nil; {
+		if _, err := io.CopyN(out, reader, sidecarMailFilePartByteCount); errors.Is(err, io.EOF) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+	}
+	return ctx.Err()
+}
+
+// How much of a file is written between two looks at whether anyone still wants it.
+const sidecarMailFilePartByteCount = 1024 * 1024
+
+// See sidecarMailReadBackend.
 func (self *sidecarMailCoreBackend) unread(ctx context.Context) (*sidecar.MailInboxUnread, error) {
 	if self.client == nil {
 		return nil, sidecar.ErrMailUnbound
@@ -298,6 +327,21 @@ type sidecarControlMailPictureReply struct {
 	Data []byte `json:"data"`
 	// ur never shows it
 	Refused bool `json:"refused"`
+}
+
+// mail.read_file's params and reply.
+type sidecarControlMailFileParams struct {
+	sidecarControlMailReadParams
+	File   int   `json:"file"`
+	Offset int64 `json:"offset"`
+}
+
+type sidecarControlMailFileReply struct {
+	// ur is still reading it: ask again
+	Waiting bool                  `json:"waiting"`
+	File    *sidecar.MailSentFile `json:"file"`
+	Offset  int64                 `json:"offset"`
+	Data    []byte                `json:"data"`
 }
 
 // mail.flags' params.
@@ -385,6 +429,48 @@ func (self *sidecarMailRemoteBackend) readSentPicture(ctx context.Context, ref s
 	}
 	reply.MailSentImage.Data = reply.Data
 	return &reply.MailSentImage, nil
+}
+
+// See sidecarMailReadBackend: the daemon's mail.read_file, one part after another, on a session of its own where the
+// backend has them, so the app's other calls do not wait for a file.
+func (self *sidecarMailRemoteBackend) readSentFile(ctx context.Context, ref sidecar.MailMessageRef, number int, out io.Writer) error {
+	call := func(ctx context.Context, params any, reply any) error {
+		return self.remote.call(ctx, sidecarControlMethodMailReadFile, params, false, reply)
+	}
+	if dialer, ok := self.remote.(interface {
+		dialOwn(ctx context.Context) (sidecarControlChannel, error)
+	}); ok {
+		channel, err := dialer.dialOwn(ctx)
+		if err != nil {
+			return err
+		}
+		defer channel.close()
+		call = func(ctx context.Context, params any, reply any) error {
+			return channel.call(ctx, sidecarControlMethodMailReadFile, params, false, reply)
+		}
+	}
+	for offset := int64(0); ; {
+		reply := &sidecarControlMailFileReply{}
+		params := &sidecarControlMailFileParams{
+			sidecarControlMailReadParams: sidecarControlMailReadParams{Network: self.network(), Id: ref.String()}, File: number, Offset: offset,
+		}
+		if err := call(ctx, params, reply); err != nil {
+			return sidecarRemoteKnown(sidecarMailRemoteErr(err, "read a message's file through its daemon"), sidecar.ErrMailViewEntryAbsent)
+		}
+		if reply.Waiting {
+			continue
+		}
+		end := offset + int64(len(reply.Data))
+		if reply.File == nil || reply.Offset != offset || reply.File.ByteCount < end || end == offset && end != reply.File.ByteCount {
+			return errSidecarMailReadEmpty
+		}
+		if _, err := out.Write(reply.Data); err != nil {
+			return err
+		}
+		if offset = end; offset == reply.File.ByteCount {
+			return nil
+		}
+	}
 }
 
 // See sidecarMailReadBackend: the daemon's mail.unread, a plain read sent unconfirmed.

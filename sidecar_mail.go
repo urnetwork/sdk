@@ -91,6 +91,9 @@ type sidecarMailSettings struct {
 	// paired receiver and the state's read after it, within the window an OS gives a background push: 25 s, as
 	// Support().Wake's.
 	WakeTimeout time.Duration
+	// The longest one file of a message takes to be read and written (sidecar_mail_file.go): 12 min, a little more than
+	// the core and its daemon give it.
+	FileTimeout time.Duration
 }
 
 // The defaults, a fresh value each call.
@@ -101,6 +104,7 @@ func defaultSidecarMailSettings() *sidecarMailSettings {
 		BookRefreshInterval:  30 * time.Second,
 		InboxRefreshInterval: 30 * time.Second,
 		WakeTimeout:          25 * time.Second,
+		FileTimeout:          12 * time.Minute,
 	}
 }
 

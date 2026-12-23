@@ -175,14 +175,23 @@ type sidecarDeskSent struct {
 	// a SidecarMailLeftOut* value
 	leftOut         string
 	webPictureCount int
+	// what it came with, whether or not it has HTML, and how many those are in all
+	files     []*SidecarMailFile
+	fileCount int
 }
 
-// The core's message as an app draws it, nil for one with no HTML.
+// The core's message as an app draws it: no blocks for one with no HTML.
 func sidecarDeskSentOf(message *sidecar.MailSentMessage) *sidecarDeskSent {
-	if message == nil || !message.Html {
+	if message == nil {
 		return nil
 	}
-	sent := &sidecarDeskSent{blocks: NewSidecarMailBlockList(), links: make([]*SidecarMailLink, len(message.Links))}
+	sent := &sidecarDeskSent{blocks: NewSidecarMailBlockList(), links: make([]*SidecarMailLink, len(message.Links)), fileCount: message.FileCount}
+	for _, file := range message.Files {
+		sent.files = append(sent.files, sidecarMailFileOf(file))
+	}
+	if !message.Html {
+		return sent
+	}
 	switch leftOut := message.LeftOut; {
 	case message.Broken:
 		sent.leftOut = SidecarMailLeftOutText
@@ -292,7 +301,8 @@ func (self *SidecarMailLink) equal(link *SidecarMailLink) bool {
 // What reads a message as it was sent, for a source that can. Each call ends when
 // its ctx does.
 type sidecarMailSentSource interface {
-	// nil for a message with no HTML, and for one this device does not hold
+	// no blocks for a message with no HTML; nil for one this device does not hold, or
+	// where the ur it asks can not say
 	readSent(ctx context.Context, id string) (*sidecarDeskSent, error)
 	// a picture that came inside the message
 	readSentPicture(ctx context.Context, id string, number int) (*SidecarMailPictureCopy, error)

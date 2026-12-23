@@ -5,6 +5,7 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"strings"
 	"sync"
 	"testing"
@@ -113,6 +114,10 @@ func (self *testMailReadBackend) readSent(ctx context.Context, ref sidecar.MailM
 
 func (self *testMailReadBackend) readSentPicture(ctx context.Context, ref sidecar.MailMessageRef, number int) (*sidecar.MailSentImage, error) {
 	return nil, sidecar.ErrMailSentPicture
+}
+
+func (self *testMailReadBackend) readSentFile(ctx context.Context, ref sidecar.MailMessageRef, number int, out io.Writer) error {
+	return sidecar.ErrMailClientInvalid
 }
 
 func (self *testMailReadBackend) setFlags(ctx context.Context, refs []sidecar.MailMessageRef, flags *sidecar.MailInboxFlags) (*sidecar.MailInboxFlagsResult, error) {

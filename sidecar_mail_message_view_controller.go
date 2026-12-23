@@ -170,6 +170,8 @@ type sidecarDeskMessage struct {
 	// each on one line, in the message's order
 	headers []*SidecarMailHeader
 	files   []*SidecarMailFile
+	// how many files it came with, where that is more than are listed
+	fileCount int
 	// what the receiver's label rests on
 	labelStatement string
 	replyFrom      string
@@ -244,6 +246,9 @@ type SidecarMailMessageViewController struct {
 	// ends the reads of the message's pictures; nil for none
 	pictureCtx   context.Context
 	dropPictures context.CancelFunc
+
+	// the file last read for the person
+	file sidecarMailFileSlot
 }
 
 // A read and what it was read under.
@@ -271,11 +276,13 @@ func newSidecarMailMessageViewController(
 		member: desk.source,
 		left: func(state *sidecarMailMessageState) {
 			state.read.hidden = SidecarReadNotAllowed
+			self.file.set(nil)
 		},
 		start: self.start,
 		stop:  self.stop,
 		forget: func(state *sidecarMailMessageState) {
 			if state.read.hidden != "" {
+				self.file.set(nil)
 				state.message = nil
 				state.content = nil
 				state.sent = nil
@@ -326,6 +333,7 @@ func (self *SidecarMailMessageViewController) ShowMessage(id string) {
 		}
 		self.asks.drop()
 		self.forgetPictures()
+		self.file.set(nil)
 		self.answeredAt = time.Time{}
 		self.readDesk = nil
 		self.readRevision = 0
@@ -354,7 +362,7 @@ func (self *SidecarMailMessageViewController) ShowAsText(on bool) {
 // the message went is SidecarMailPictureFailed.
 func (self *SidecarMailMessageViewController) ReadPicture(id string, number int, callback SidecarMailPictureCallback) {
 	failed := &SidecarMailPictureCopy{Number: number, ErrorId: SidecarMailPictureFailed}
-	self.do(func() {
+	self.doOrClosed(func() {
 		state := self.current()
 		source, ok := self.source.(sidecarMailSentSource)
 		if !ok || state.id != id || !state.sent.hasPicture(number) || !self.checkMember() {
@@ -387,6 +395,8 @@ func (self *SidecarMailMessageViewController) ReadPicture(id string, number int,
 			}
 			callback.Result(picture, nil)
 		}()
+	}, func() {
+		callback.Result(failed, nil)
 	})
 }
 
@@ -519,7 +529,8 @@ func (self *SidecarMailMessageViewController) ask(asked bool) {
 		case <-ctx.Done():
 			return answer, ctx.Err()
 		case sent := <-sent:
-			answer.takeSent(sent)
+			_, canRead := self.source.(sidecarMailFileSource)
+			answer.takeSent(sent, canRead)
 		}
 		return answer, nil
 	}, self.take)
@@ -546,9 +557,24 @@ func (self *SidecarMailMessageViewController) askSent(ctx context.Context, id st
 	return answer
 }
 
-func (self *sidecarMailMessageAnswer) takeSent(sent *sidecarDeskSent) {
+func (self *sidecarMailMessageAnswer) takeSent(sent *sidecarDeskSent, canRead bool) {
+	if sent == nil {
+		return
+	}
+	if 0 < len(sent.files) {
+		// the same files as beside the text, looked into and with their numbers
+		self.message.files = sent.files
+		self.message.fileCount = sent.fileCount
+		self.fileByteCount = 0
+		for i, file := range sent.files {
+			file.Key = strconv.Itoa(i)
+			if !canRead {
+				file.Number, file.CanSave, file.CanOpen = 0, false, false
+			}
+			self.fileByteCount += file.ByteCount
+		}
+	}
 	switch {
-	case sent == nil:
 	case sent.blocks.Len() == 0 || sent.leftOut == SidecarMailLeftOutText:
 		self.content.LeftOut = sent.leftOut
 	default:
@@ -576,6 +602,7 @@ func (self *sidecarMailMessageAnswer) take(message *sidecarDeskMessage, settings
 			Name:      sidecarMailLine(file.Name),
 			Type:      sidecarMailLine(file.Type),
 			Kind:      sidecarMailFileKindOf(file.Type),
+			Format:    sidecarMailNameFormatOf(sidecarMailLine(file.Name)),
 			ByteCount: file.ByteCount,
 		})
 		self.fileByteCount += file.ByteCount
@@ -595,6 +622,10 @@ func (self *SidecarMailMessageViewController) take(answer *sidecarMailMessageAns
 			self.forgetState()
 		}
 		return
+	}
+	if answer.message == nil {
+		// erased, and what was written of it goes too
+		self.file.set(nil)
 	}
 	self.answeredAt = time.Now()
 	self.readDesk = answer.desk
@@ -806,7 +837,7 @@ func (self *sidecarMailMessageState) snapshot(settings *sidecarMailMessageSettin
 	if self.message == nil || self.mail == nil {
 		return snapshot
 	}
-	snapshot.FileCount = len(self.message.files)
+	snapshot.FileCount = max(self.message.fileCount, len(self.message.files))
 	snapshot.FilesByKind = settings.FileMediumCount <= snapshot.FileCount
 	snapshot.CanSearchFiles = settings.FileLargeCount <= snapshot.FileCount
 	mail := self.mail

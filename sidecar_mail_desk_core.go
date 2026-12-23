@@ -13,6 +13,7 @@ package sdk
 import (
 	"context"
 	"errors"
+	"io"
 	"math"
 	"slices"
 	"strings"
@@ -421,6 +422,30 @@ func (self *sidecarMailOwnerSource) readSentPicture(ctx context.Context, id stri
 		}
 		return &SidecarMailPictureCopy{Number: number, Type: image.Type, Width: image.Width, Height: image.Height, Data: image.Data}, nil
 	})
+}
+
+// See sidecarMailFileSource. It takes the time a file needs, not a call's.
+func (self *sidecarMailOwnerSource) readSentFile(ctx context.Context, id string, number int, out io.Writer) error {
+	ref, err := sidecar.ParseMailMessageRef(id)
+	if err != nil {
+		return err
+	}
+	mail, err := self.mail(ctx)
+	if err == nil {
+		var backend sidecarMailReadBackend
+		if backend, err = mail.readBackend(); err == nil {
+			ctx, cancel := context.WithTimeout(ctx, mail.settings.FileTimeout)
+			defer cancel()
+			err = backend.readSentFile(ctx, ref, number, out)
+		}
+	}
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, sidecar.ErrMailViewEntryAbsent):
+		return errSidecarMailFileGone
+	}
+	return sidecarMailReadErrorOf(err)
 }
 
 func sidecarDeskMessageOf(read *sidecar.MailInboxRead) *sidecarDeskMessage {

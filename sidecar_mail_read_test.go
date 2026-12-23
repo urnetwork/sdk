@@ -3,7 +3,9 @@
 package sdk
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -207,6 +209,63 @@ func TestMailInboxRemoteCallsTheDaemon(t *testing.T) {
 	if seen[sidecarControlMethodMailList] != 2 || seen[sidecarControlMethodMailRead] != 2 || seen[sidecarControlMethodMailFlags] != 3 ||
 		seen[sidecarControlMethodMailUnread] != 1 || seen[sidecarControlMethodMailStatus] != 1 || !archiveListed || !archiveFlagged {
 		t.Errorf("the daemon saw %v, the archive listed %t and flagged %t", seen, archiveListed, archiveFlagged)
+	}
+}
+
+// A file comes from the daemon in parts, unconfirmed, each asked for where the last ended and again while ur still
+// reads it; one whose message was erased says so, and a part that does not fit is refused.
+func TestMailFileFromTheDaemon(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	message := testMailInboxMessage(1)
+	data := []byte("a synthetic file in three parts")
+	waited := false
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		if request.Method != sidecarControlMethodMailReadFile {
+			return nil, nil, false
+		}
+		params := &sidecarControlMailFileParams{}
+		if err := json.Unmarshal(request.Params, params); err != nil || params.Id != message.Id || request.UrConfirmed {
+			t.Errorf("asked with %s, confirmed %t", request.Params, request.UrConfirmed)
+		}
+		reply := &sidecarControlMailFileReply{File: &sidecar.MailSentFile{Number: params.File, ByteCount: int64(len(data))}, Offset: params.Offset}
+		switch params.File {
+		case 1:
+			if params.Offset == 12 && !waited {
+				waited = true
+				return &sidecarControlMailFileReply{Waiting: true}, nil, true
+			}
+			reply.Data = data[params.Offset:min(params.Offset+12, int64(len(data)))]
+		case 2:
+			return nil, &sidecar.DaemonRpcError{Code: -32000, Message: sidecar.ErrMailViewEntryAbsent.Error()}, true
+		case 3:
+			// another place than was asked for
+			reply.Offset, reply.Data = 5, data
+		case 4:
+			// it would never end
+			reply.Data = nil
+		case 5:
+			reply.File.ByteCount = 0
+		}
+		return reply, nil, true
+	}
+	daemon.start()
+	remote, _, _ := openTestRemoteSidecar(t, socketPath)
+	source := &sidecarMailOwnerSource{owner: remote}
+	for number, want := range map[int]error{1: nil, 2: errSidecarMailFileGone, 5: nil} {
+		out := &bytes.Buffer{}
+		if err := source.readSentFile(t.Context(), message.Id, number, out); !errors.Is(err, want) || number == 1 && !bytes.Equal(out.Bytes(), data) {
+			t.Errorf("file %d is %q: %v", number, out.Bytes(), err)
+		}
+	}
+	for _, number := range []int{3, 4} {
+		out := &bytes.Buffer{}
+		if err := source.readSentFile(t.Context(), message.Id, number, out); err == nil || out.Len() != 0 {
+			t.Errorf("file %d is %q", number, out.Bytes())
+		}
+	}
+	if !waited {
+		t.Error("nothing was waited for")
 	}
 }
 

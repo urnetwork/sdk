@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"sync"
@@ -69,6 +70,11 @@ type testMailbox struct {
 	// how long a picture takes, and the pictures read, by their numbers
 	pictureDelay time.Duration
 	pictureReads []int
+	// what a file's reading waits for and answers with, and the files read, by their
+	// numbers
+	fileDelay time.Duration
+	fileErr   error
+	fileReads []int
 	// the messages read, by their numbers
 	messageReads []int
 	// what the next Unsubscribe comes to, and the messages it was asked for
@@ -383,6 +389,23 @@ func (self *testMailbox) readSentPicture(ctx context.Context, id string, number 
 		return nil, err
 	}
 	return &SidecarMailPictureCopy{Number: number, Type: "image/png", Width: 2, Height: 1, Data: []byte{1, 2, 3}}, nil
+}
+
+// A file's bytes are its message's id and its number.
+func (self *testMailbox) readSentFile(ctx context.Context, id string, number int, out io.Writer) error {
+	var delay time.Duration
+	var fileErr error
+	self.do(func() {
+		self.fileReads = append(self.fileReads, number)
+		delay, fileErr = self.fileDelay, self.fileErr
+	})
+	if _, err := fmt.Fprintf(out, "%s %d", id, number); err != nil {
+		return err
+	}
+	if err := sidecarViewWait(ctx, delay); err != nil {
+		return err
+	}
+	return fileErr
 }
 
 func (self *testMailbox) unsubscribe(ctx context.Context, id string) (string, error) {
