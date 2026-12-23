@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The device's raw compute routes (DESIGN-COMPUTE §14.3, §48.9). Each

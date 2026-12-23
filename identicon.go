@@ -17,7 +17,7 @@
 // post_quantum_identity.go WITHOUT a tag -- device_local.go needs them in both
 // builds, and they cost only sha256 and base32, which are linked anyway.
 
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 package sdk
 

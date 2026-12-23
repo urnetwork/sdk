@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // One rule for a new password's length on every app (owner 2026-12-08: "Fix

@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The single sign-on stack of every app's sign-in screen and its "Add sign-in

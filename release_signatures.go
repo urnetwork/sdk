@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // release signatures: the check the macOS and Linux apps run on an update
 // before they install it. The rules, the built-in keys and the built-in
 // policy are connect/releasesig's, the same as the provider program's, so

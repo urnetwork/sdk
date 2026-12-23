@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The exit diagnostics file: why the app's earlier processes ended, one line

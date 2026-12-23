@@ -1,0 +1,404 @@
+//go:build !ios_extension && (!js || sidecar_page)
+
+package sdk
+
+// Pending approvals over items that stand in, ported from Android's
+// PendingApprovalsTest and PendingApprovalInventoryTest, with the decisions it
+// did not have.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/urnetwork/connect"
+)
+
+type testApprovalsSource struct {
+	stateLock sync.Mutex
+	changed   func()
+	cards     []*sidecarApprovalCard
+	err       error
+	readCount int
+	delay     time.Duration
+	answer    sidecarApprovalAnswer
+	answerErr error
+	decided   []string
+	selected  [][]int64
+	proofs    []any
+}
+
+func (self *testApprovalsSource) set(change func()) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	change()
+}
+
+func (self *testApprovalsSource) say(change func()) {
+	self.set(change)
+	self.changed()
+}
+
+func (self *testApprovalsSource) follow(ctx context.Context, changed func()) {
+	self.set(func() { self.changed = changed })
+}
+
+func (self *testApprovalsSource) pending(ctx context.Context) (cards []*sidecarApprovalCard, err error) {
+	self.set(func() {
+		self.readCount += 1
+		// a new value each time, as a read gives
+		for _, card := range self.cards {
+			read := *card
+			cards = append(cards, &read)
+		}
+		err = self.err
+	})
+	return
+}
+
+func (self *testApprovalsSource) decide(ctx context.Context, card *sidecarApprovalCard, decision string, eventIndexes []int64) (answer sidecarApprovalAnswer, err error) {
+	if err := sidecarViewWait(ctx, self.delay); err != nil {
+		return sidecarApprovalAnswer{}, err
+	}
+	self.set(func() {
+		self.decided = append(self.decided, card.row.Key+" "+decision)
+		self.selected = append(self.selected, eventIndexes)
+		self.proofs = append(self.proofs, card.proof)
+		answer, err = self.answer, self.answerErr
+		if answer.outcomeId == SidecarApprovalsOutcomeDone && err == nil {
+			cards := []*sidecarApprovalCard{}
+			for _, held := range self.cards {
+				if held.row.Key != card.row.Key {
+					cards = append(cards, held)
+				}
+			}
+			self.cards = cards
+		}
+	})
+	return
+}
+
+func testApprovalCard(key string, rank int, atMillis int64, eventCount int) *sidecarApprovalCard {
+	card := &sidecarApprovalCard{
+		row: SidecarApprovalRow{Key: key, KindId: "request", ActionId: "mail_send", AtMillis: atMillis, EventCount: int64(eventCount), CanDecide: true, rank: rank},
+		detail: SidecarApprovalDetail{
+			Key: key, KindId: "request", ActionId: "mail_send", AtMillis: atMillis, Text: "send " + key,
+			Fields: NewSidecarApprovalFieldList(), Flags: NewStringList(), Events: NewSidecarApprovalEventList(), Workers: NewSidecarApprovalWorkerList(),
+			CanApprove: true, CanDeny: true,
+		},
+		proof: "proof of " + key,
+	}
+	for i := range eventCount {
+		index := int64(i)
+		card.eventIndexes = append(card.eventIndexes, index)
+		card.detail.Events.Add(&SidecarApprovalEvent{Index: index, OperationId: "add", Title: fmt.Sprintf("event %d", i), Fields: NewSidecarApprovalFieldList(), Flags: NewStringList()})
+	}
+	return card
+}
+
+type testApprovals struct {
+	*SidecarApprovalsViewController
+	source *testApprovalsSource
+	member *testShownMember
+	app    *sidecarTestApp[SidecarApprovalsSnapshot]
+	holder sidecarTestHolder[SidecarApprovalRow]
+}
+
+func (self *testApprovals) ApprovalsViewChanged() {
+	self.app.changed()
+}
+
+func (self *testApprovals) settled() *SidecarApprovalsSnapshot {
+	sidecarViewSettle()
+	return self.app.read()
+}
+
+func (self *testApprovals) keys() []string {
+	self.settled()
+	keys := []string{}
+	for _, row := range self.holder.rows {
+		keys = append(keys, row.Key)
+	}
+	return keys
+}
+
+func testApprovalsShown(t *testing.T, cards []*sidecarApprovalCard, test func(t *testing.T, page *testApprovals)) {
+	t.Helper()
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		page := &testApprovals{
+			source: &testApprovalsSource{cards: cards, answer: sidecarApprovalAnswer{outcomeId: SidecarApprovalsOutcomeDone}, delay: time.Second},
+			member: &testShownMember{},
+		}
+		page.SidecarApprovalsViewController = newSidecarApprovalsViewController(ownerCtx, page.member, page.source, defaultSidecarViewSettings(), defaultSidecarListSettings())
+		page.app = &sidecarTestApp[SidecarApprovalsSnapshot]{
+			t:         t,
+			since:     page.GetSnapshotSince,
+			versionOf: func(snapshot *SidecarApprovalsSnapshot) int64 { return snapshot.Version },
+			apply: func(snapshot *SidecarApprovalsSnapshot) {
+				page.holder.apply(t, snapshot.List, snapshot.Rows.getAll(), nil)
+			},
+		}
+		page.AddListener(page)
+		page.Start()
+		page.settled()
+		test(t, page)
+		page.app.checkGiven()
+	})
+}
+
+func TestSidecarApprovalsViewOrder(t *testing.T) {
+	testApprovalsShown(t, []*sidecarApprovalCard{
+		testApprovalCard("access", 2, 90, 0),
+		testApprovalCard("request-1", 1, 10, 0), testApprovalCard("request-2", 1, 20, 0),
+		testApprovalCard("device", 0, 5, 0),
+	}, func(t *testing.T, page *testApprovals) {
+		// who may enter first, then what an agent asks, the newest of each first
+		connect.AssertEqual(t, page.keys(), []string{"device", "request-2", "request-1", "access"})
+		connect.AssertEqual(t, page.settled().Read.State, SidecarReadContent)
+	})
+}
+
+// A queue that could not be read is never an empty one.
+func TestSidecarApprovalsViewAFailedReadIsNotEmpty(t *testing.T) {
+	testApprovalsShown(t, nil, func(t *testing.T, page *testApprovals) {
+		connect.AssertEqual(t, page.settled().Read.State, SidecarReadEmpty)
+	})
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := &testApprovalsSource{err: errors.New("no answer")}
+		vc := newSidecarApprovalsViewController(ownerCtx, nil, source, defaultSidecarViewSettings(), defaultSidecarListSettings())
+		vc.Start()
+		sidecarViewSettle()
+		connect.AssertEqual(t, vc.GetSnapshot().Read.State, SidecarReadFailed)
+		connect.AssertEqual(t, vc.GetSnapshot().Read.CanRetry, true)
+	})
+}
+
+func TestSidecarApprovalsViewDecides(t *testing.T) {
+	cards := []*sidecarApprovalCard{testApprovalCard("a", 1, 2, 0), testApprovalCard("b", 1, 1, 0)}
+	testApprovalsShown(t, cards, func(t *testing.T, page *testApprovals) {
+		// nothing is decided from the list
+		page.Decide(0, "approve")
+		page.Open("a")
+		detail := page.settled().Detail
+		connect.AssertEqual(t, detail.Text, "send a")
+		// a decision the item does not offer, or on another version of it
+		page.Decide(detail.Version, "revoke")
+		page.Decide(detail.Version+1, "approve")
+		page.settled()
+		connect.AssertEqual(t, len(page.source.decided), 0)
+
+		// two touches decide once, and what the app does to its copy decides nothing
+		held := page.GetSnapshot().Detail
+		held.Text = "send something else"
+		held.CanRevoke = true
+		page.Decide(detail.Version, "approve")
+		page.Decide(detail.Version, "deny")
+		synctest.Wait()
+		connect.AssertEqual(t, page.app.read().DecidingId, "approve")
+		snapshot := page.settled()
+		connect.AssertEqual(t, page.source.decided, []string{"a approve"})
+		connect.AssertEqual(t, page.source.proofs, []any{"proof of a"})
+		connect.AssertEqual(t, snapshot.OutcomeId, SidecarApprovalsOutcomeDone)
+		connect.AssertEqual(t, snapshot.Detail == nil, true)
+		connect.AssertEqual(t, page.keys(), []string{"b"})
+		page.DismissOutcome()
+		connect.AssertEqual(t, page.settled().OutcomeId, SidecarApprovalsOutcomeNone)
+	})
+}
+
+// An item that changed or left while it was read closes, and is not decided.
+func TestSidecarApprovalsViewAnItemThatChangedCloses(t *testing.T) {
+	testApprovalsShown(t, []*sidecarApprovalCard{testApprovalCard("a", 1, 1, 0)}, func(t *testing.T, page *testApprovals) {
+		page.Open("a")
+		version := page.settled().Detail.Version
+		// read again and the same: it stays
+		page.source.say(func() {})
+		connect.AssertEqual(t, page.settled().Detail.Version, version)
+
+		page.source.say(func() {
+			changed := testApprovalCard("a", 1, 1, 0)
+			changed.detail.Text = "send something else"
+			page.source.cards = []*sidecarApprovalCard{changed}
+		})
+		snapshot := page.settled()
+		connect.AssertEqual(t, snapshot.Detail == nil, true)
+		connect.AssertEqual(t, snapshot.ClosedId, SidecarApprovalsClosedChanged)
+		page.Decide(version, "approve")
+		page.settled()
+		connect.AssertEqual(t, len(page.source.decided), 0)
+
+		page.Open("a")
+		connect.AssertEqual(t, page.settled().ClosedId, SidecarApprovalsClosedNone)
+		page.source.say(func() { page.source.cards = nil })
+		connect.AssertEqual(t, page.settled().ClosedId, SidecarApprovalsClosedChanged)
+		page.Open("a")
+		connect.AssertEqual(t, page.settled().Detail == nil, true)
+	})
+}
+
+func TestSidecarApprovalsViewOutcomes(t *testing.T) {
+	for _, test := range []struct {
+		answer    sidecarApprovalAnswer
+		err       error
+		outcomeId string
+		stays     bool
+	}{
+		{answer: sidecarApprovalAnswer{outcomeId: SidecarApprovalsOutcomeCosign}, outcomeId: SidecarApprovalsOutcomeCosign},
+		{answer: sidecarApprovalAnswer{outcomeId: SidecarApprovalsOutcomeChanged}, outcomeId: SidecarApprovalsOutcomeChanged},
+		// the person can try again
+		{answer: sidecarApprovalAnswer{outcomeId: SidecarApprovalsOutcomePresence}, outcomeId: SidecarApprovalsOutcomePresence, stays: true},
+		{answer: sidecarApprovalAnswer{outcomeId: SidecarApprovalsOutcomeNotHere}, outcomeId: SidecarApprovalsOutcomeNotHere, stays: true},
+		{answer: sidecarApprovalAnswer{outcomeId: SidecarApprovalsOutcomeRefused, text: "why"}, outcomeId: SidecarApprovalsOutcomeRefused, stays: true},
+		// a lost answer is not asked again
+		{err: errors.New("the answer was lost"), outcomeId: SidecarApprovalsOutcomeUnknown},
+	} {
+		t.Run(test.outcomeId, func(t *testing.T) {
+			testApprovalsShown(t, []*sidecarApprovalCard{testApprovalCard("a", 1, 1, 0)}, func(t *testing.T, page *testApprovals) {
+				page.source.set(func() { page.source.answer, page.source.answerErr = test.answer, test.err })
+				page.Open("a")
+				page.Decide(page.settled().Detail.Version, "deny")
+				snapshot := page.settled()
+				connect.AssertEqual(t, snapshot.OutcomeId, test.outcomeId)
+				connect.AssertEqual(t, snapshot.OutcomeText, test.answer.text)
+				connect.AssertEqual(t, snapshot.Detail != nil, test.stays)
+				connect.AssertEqual(t, snapshot.DecidingId, "")
+				connect.AssertEqual(t, len(page.source.decided), 1)
+			})
+		})
+	}
+}
+
+// The events the person left on are the ones that go, by their own indexes.
+func TestSidecarApprovalsViewCalendarEvents(t *testing.T) {
+	testApprovalsShown(t, []*sidecarApprovalCard{testApprovalCard("a", 1, 1, 3), testApprovalCard("b", 1, 2, 2)}, func(t *testing.T, page *testApprovals) {
+		page.Open("a")
+		detail := page.settled().Detail
+		connect.AssertEqual(t, detail.OnCount, int64(3))
+		page.SetEventOn(1, false)
+		page.SetEventOn(9, false)
+		next := page.settled().Detail
+		connect.AssertEqual(t, next.OnCount, int64(2))
+		connect.AssertEqual(t, next.Events.Get(1).On, false)
+		connect.AssertEqual(t, next.Version > detail.Version, true)
+		// the switches moved since that version was shown
+		page.Decide(detail.Version, "approve")
+		page.settled()
+		connect.AssertEqual(t, len(page.source.decided), 0)
+
+		page.SetEventOn(0, false)
+		page.SetEventOn(2, false)
+		detail = page.settled().Detail
+		connect.AssertEqual(t, detail.CanApprove, false)
+		connect.AssertEqual(t, detail.OffersApprove, true)
+		connect.AssertEqual(t, detail.CanDeny, true)
+		page.SetEventOn(2, true)
+		page.SetEventOn(0, true)
+		page.Decide(page.settled().Detail.Version, "approve")
+		page.settled()
+		connect.AssertEqual(t, page.source.selected[0], []int64{0, 2})
+
+		// all of them is the whole of it
+		page.Open("b")
+		page.Decide(page.settled().Detail.Version, "approve")
+		page.settled()
+		connect.AssertEqual(t, page.source.selected[1] == nil, true)
+	})
+}
+
+// A device is let in only once the person says they compared its number, and each
+// opening asks again.
+func TestSidecarApprovalsViewComparesFirst(t *testing.T) {
+	card := testApprovalCard("a", 0, 1, 0)
+	card.detail.KindId = SidecarApprovalKindAdmission
+	card.detail.SafetyNumber = "12345 67890"
+	testApprovalsShown(t, []*sidecarApprovalCard{card, testApprovalCard("b", 1, 1, 0)}, func(t *testing.T, page *testApprovals) {
+		page.Open("a")
+		detail := page.settled().Detail
+		connect.AssertEqual(t, detail.AsksCompare, true)
+		connect.AssertEqual(t, detail.OffersApprove, true)
+		connect.AssertEqual(t, detail.CanApprove, false)
+		connect.AssertEqual(t, detail.CanDeny, true)
+		page.Decide(detail.Version, "approve")
+		// said of another version of it
+		page.SetCompared(detail.Version+1, true)
+		connect.AssertEqual(t, page.settled().Detail.Compared, false)
+
+		page.SetCompared(detail.Version, true)
+		compared := page.settled().Detail
+		connect.AssertEqual(t, compared.Compared, true)
+		connect.AssertEqual(t, compared.CanApprove, true)
+		page.CloseDetail()
+		page.Open("a")
+		detail = page.settled().Detail
+		connect.AssertEqual(t, detail.CanApprove, false)
+		connect.AssertEqual(t, len(page.source.decided), 0)
+
+		page.SetCompared(detail.Version, true)
+		page.Decide(page.settled().Detail.Version, "approve")
+		page.settled()
+		connect.AssertEqual(t, page.source.decided, []string{"a approve"})
+
+		page.Open("b")
+		detail = page.settled().Detail
+		connect.AssertEqual(t, detail.AsksCompare, false)
+		connect.AssertEqual(t, detail.CanApprove, true)
+	})
+}
+
+func TestSidecarApprovalsViewDropsEverythingOnceThePersonLeft(t *testing.T) {
+	testApprovalsShown(t, []*sidecarApprovalCard{testApprovalCard("a", 1, 1, 0)}, func(t *testing.T, page *testApprovals) {
+		page.Open("a")
+		version := page.settled().Detail.Version
+		page.member.left.Store(true)
+		page.Decide(version, "approve")
+		snapshot := page.settled()
+		connect.AssertEqual(t, snapshot.Read.State, SidecarReadNotAllowed)
+		connect.AssertEqual(t, snapshot.Detail == nil, true)
+		connect.AssertEqual(t, len(page.holder.rows), 0)
+		connect.AssertEqual(t, len(page.source.decided), 0)
+	})
+}
+
+func TestSidecarSafetyNumberLines(t *testing.T) {
+	number := strings.Repeat("12345", 12)
+	line := "12345 12345 12345 12345"
+	connect.AssertEqual(t, sidecarSafetyNumberLines(number), line+"\n"+line+"\n"+line)
+	for _, digits := range []string{"", number[1:], number + "1", strings.Replace(number, "1", "x", 1)} {
+		connect.AssertEqual(t, sidecarSafetyNumberLines(digits), "")
+	}
+}
+
+// 1,000 items are held as a window and given as what changed.
+func TestSidecarApprovalsViewPerf(t *testing.T) {
+	cards := []*sidecarApprovalCard{}
+	for i := range 1000 {
+		cards = append(cards, testApprovalCard(fmt.Sprintf("item-%04d", i), 1, int64(i), 0))
+	}
+	testApprovalsShown(t, cards, func(t *testing.T, page *testApprovals) {
+		connect.AssertEqual(t, len(page.holder.rows), defaultSidecarListSettings().PageRowCount)
+		connect.AssertEqual(t, page.source.readCount, 1)
+		testWindowGrown(func() int { return len(page.keys()) }, func() { page.source.say(func() {}) })
+		firstReadCount, callCount, rowCount := page.source.readCount, page.app.calls(), page.holder.addedRowCount
+		for i := range 1000 {
+			page.source.say(func() {
+				changed := *cards[999]
+				changed.row.DeviceName = fmt.Sprintf("device %d", i)
+				page.source.cards = append(append([]*sidecarApprovalCard{}, cards[:999]...), &changed)
+			})
+			time.Sleep(time.Millisecond)
+		}
+		page.settled()
+		connect.AssertEqual(t, page.holder.rows[0].DeviceName, "device 999")
+		readCount := page.source.readCount - firstReadCount
+		callCount, rowCount = page.app.calls()-callCount, page.holder.addedRowCount-rowCount
+		t.Logf("1,000 changes: %d reads, %d calls, %d rows given", readCount, callCount, rowCount)
+		if 8 < readCount || 16 < callCount || 20 < rowCount {
+			t.Errorf("1,000 changes were %d reads, %d calls and %d rows", readCount, callCount, rowCount)
+		}
+	})
+}

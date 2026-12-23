@@ -1,0 +1,138 @@
+//go:build !ios_extension && !js
+
+package sdk
+
+// Pending approvals over a Sidecar: what an item shows, and that a decision is
+// made on the very item that was shown.
+
+import (
+	"context"
+	"testing"
+
+	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar"
+)
+
+func testApprovalsCoreSource(t *testing.T, items ...*SidecarApprovalItem) (*sidecarApprovalsCoreSource, *testApprovalsBackend) {
+	t.Helper()
+	local := newTestSidecarWorld(t).open(t)
+	backend := &testApprovalsBackend{}
+	local.stateLock.Lock()
+	local.approvalsBackend = backend
+	local.stateLock.Unlock()
+	backend.set(items...)
+	return &sidecarApprovalsCoreSource{owner: local}, backend
+}
+
+func testApprovalRequest(text string) *SidecarApprovalItem {
+	return &SidecarApprovalItem{
+		ApprovalId: NewId(), Kind: SidecarApprovalKindRequest, SidecarId: NewId(), Action: "mail_send", Uses: 1, RaisedMillis: 7, Text: text,
+		Decisions: newSidecarDecisionList([]string{SidecarDecisionApprove, SidecarDecisionDeny}),
+		source:    sidecarApprovalSourceRequest,
+	}
+}
+
+// An item whose words changed under its id is not decided, and the one that was
+// shown is, once.
+func TestSidecarApprovalsSourceDecidesWhatWasShown(t *testing.T) {
+	item := testApprovalRequest("send one")
+	source, backend := testApprovalsCoreSource(t, item)
+	cards, err := source.pending(context.Background())
+	if err != nil || len(cards) != 1 {
+		t.Fatalf("read %v, %v", cards, err)
+	}
+	changed := *item
+	changed.Text = "send another"
+	backend.set(&changed)
+	answer, err := source.decide(context.Background(), cards[0], SidecarDecisionApprove, nil)
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, answer.outcomeId, SidecarApprovalsOutcomeChanged)
+	connect.AssertEqual(t, len(backend.decided), 0)
+
+	// from another source under the same id
+	moved := *item
+	moved.source = sidecarApprovalSourceAuthority
+	backend.set(&moved)
+	answer, _ = source.decide(context.Background(), cards[0], SidecarDecisionApprove, nil)
+	connect.AssertEqual(t, answer.outcomeId, SidecarApprovalsOutcomeChanged)
+	connect.AssertEqual(t, len(backend.decided), 0)
+
+	backend.set(item)
+	answer, _ = source.decide(context.Background(), cards[0], SidecarDecisionApprove, nil)
+	connect.AssertEqual(t, answer.outcomeId, SidecarApprovalsOutcomeDone)
+	connect.AssertEqual(t, backend.decided, []string{item.ApprovalId.String() + " " + SidecarDecisionApprove})
+
+	// the core may list it a while longer; it was decided here
+	backend.set(item)
+	cards, err = source.pending(context.Background())
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, len(cards), 0)
+}
+
+func TestSidecarApprovalsSourceSelectsEvents(t *testing.T) {
+	item := testApprovalRequest("")
+	item.Action = "calendar_write"
+	item.Calendar = sidecarCalendarCardsOf(testSidecarCalendarCards(3))
+	source, backend := testApprovalsCoreSource(t, item)
+	cards, err := source.pending(context.Background())
+	if err != nil || len(cards) != 1 {
+		t.Fatalf("read %v, %v", cards, err)
+	}
+	connect.AssertEqual(t, cards[0].eventIndexes, []int64{0, 1, 2})
+	fields := map[string]*SidecarApprovalField{}
+	for _, field := range cards[0].detail.Events.Get(0).Fields.getAll() {
+		fields[field.LabelId] = field
+	}
+	connect.AssertEqual(t, *fields[SidecarApprovalFieldTitle], SidecarApprovalField{LabelId: SidecarApprovalFieldTitle, Text: "Event", Before: "Before", Changes: true})
+	connect.AssertEqual(t, fields[SidecarApprovalFieldSubject].Text, "Dinner")
+	connect.AssertEqual(t, fields[SidecarApprovalFieldLocation] == nil, true)
+
+	answer, err := source.decide(context.Background(), cards[0], SidecarDecisionApprove, []int64{0, 2})
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, answer.outcomeId, SidecarApprovalsOutcomeDone)
+	connect.AssertEqual(t, backend.selections, [][]uint32{{0, 2}})
+}
+
+// Two items of one id are not a choice between them, one with no id takes no
+// decision, and a device with no number to compare is not let in.
+func TestSidecarApprovalsSourceOffersNoUnsafeDecision(t *testing.T) {
+	first := testApprovalRequest("one")
+	second := *first
+	second.Text = "two"
+	refused := testApprovalRequest("three")
+	refused.ApprovalId = nil
+	refused.Refused = "too\u202e old"
+	admission := testApprovalRequest("")
+	admission.Kind = SidecarApprovalKindAdmission
+	admission.SafetyNumber = "12345"
+	cards := sidecarApprovalCardsOf([]*SidecarApprovalItem{first, &second, refused, admission}, nil)
+	keys := map[string]bool{}
+	for _, card := range cards {
+		keys[card.row.Key] = true
+	}
+	connect.AssertEqual(t, len(keys), 4)
+	for _, card := range cards[:3] {
+		connect.AssertEqual(t, card.row.CanDecide, false)
+		connect.AssertEqual(t, card.detail.CanApprove || card.detail.CanDeny || card.detail.CanRevoke, false)
+	}
+	connect.AssertEqual(t, cards[2].detail.RefusedText, "too old")
+	connect.AssertEqual(t, cards[3].detail.CanApprove, false)
+	connect.AssertEqual(t, cards[3].detail.CanDeny, true)
+}
+
+func TestSidecarApprovalAnswers(t *testing.T) {
+	for _, test := range []struct {
+		result    *SidecarResult
+		outcomeId string
+	}{
+		{&SidecarResult{Ok: true}, SidecarApprovalsOutcomeDone},
+		{&SidecarResult{Ok: true, Value: sidecarAuthorityPendingPrefix + "1"}, SidecarApprovalsOutcomeCosign},
+		{sidecarApprovalsResultOf("", errSidecarApprovalUnknown), SidecarApprovalsOutcomeChanged},
+		{sidecarApprovalsResultOf("", errSidecarApprovalDecided), SidecarApprovalsOutcomeChanged},
+		{sidecarApprovalsResultOf("", errSidecarPresenceRefused), SidecarApprovalsOutcomePresence},
+		{sidecarApprovalsResultOf("", errSidecarApprovalDecision), SidecarApprovalsOutcomeNotHere},
+		{sidecarApprovalsResultOf("", sidecar.ErrSidecarActRefused), SidecarApprovalsOutcomeRefused},
+	} {
+		connect.AssertEqual(t, sidecarApprovalAnswerOf(test.result).outcomeId, test.outcomeId)
+	}
+}

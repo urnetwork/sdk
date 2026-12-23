@@ -1,4 +1,4 @@
-//go:build !sdk_mobile_bind
+//go:build !sdk_mobile_bind && !sidecar_page
 
 package sdk
 

@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 // View controller for the dns screen's live lookup list (dns_lookup.go). It
 // keeps the device's recent lookups inside the window the block action view

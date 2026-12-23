@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 // view controller for the identity key screens.
 // Surfaces the device's own public identity key (and its canonical display

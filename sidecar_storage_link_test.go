@@ -42,6 +42,8 @@ func TestSidecarStorageFilesKeepToTheirLegs(t *testing.T) {
 		// the controller's files build; the types always do but on the extension
 		controller bool
 		types      bool
+		// the web app's page, where the screens' controllers read the Worker
+		page bool
 	}{
 		{os: "android", arch: "arm64", tags: []string{"sdk_mobile_bind"}, controller: true, types: true},
 		{os: "ios", arch: "arm64", tags: []string{"sdk_mobile_bind", "ios"}, controller: true, types: true},
@@ -52,6 +54,7 @@ func TestSidecarStorageFilesKeepToTheirLegs(t *testing.T) {
 		{os: "linux", arch: "amd64", controller: true, types: true},
 		{os: "windows", arch: "amd64", controller: true, types: true},
 		{os: "js", arch: "wasm", types: true},
+		{os: "js", arch: "wasm", tags: []string{"sidecar_page"}, types: true, page: true},
 	} {
 		buildContext := build.Default
 		buildContext.GOOS = leg.os
@@ -63,8 +66,13 @@ func TestSidecarStorageFilesKeepToTheirLegs(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := leg.controller
-			if name == "sidecar_storage_types.go" {
+			switch {
+			case name == "sidecar_storage_types.go":
 				want = leg.types
+			case strings.HasSuffix(name, "_js.go"):
+				want = leg.page
+			case name == "sidecar_storage_rules.go" || strings.HasSuffix(name, "_view_controller.go"):
+				want = leg.controller || leg.page
 			}
 			if included != want {
 				t.Errorf("%s included=%t for %s/%s %v, want %t", name, included, leg.os, leg.arch, leg.tags, want)

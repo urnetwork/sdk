@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // api_list_page.go -- the lists the server answers a page at a time:

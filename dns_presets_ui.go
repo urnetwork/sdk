@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 // What the dns screens call for the third-party presets (dns_presets.go,
 // connect ADBLOCK3RD A5, F1, F2): the picks in the screen's order, the

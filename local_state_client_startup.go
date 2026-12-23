@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Startup selects one coherent client credential before API or provider
 // publication. Admin credentials never participate in provider selection.
 package sdk

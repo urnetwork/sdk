@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // device_local_provide_share.go -- the share limits a device's provider runs

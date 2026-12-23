@@ -43,10 +43,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strconv"
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/urnetwork/connect"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -156,6 +159,8 @@ type sidecarStorageUnavailable struct {
 	Part    string `json:"part"`
 	Code    string `json:"code,omitempty"`
 	Message string `json:"message,omitempty"`
+	// Its daemon did not answer.
+	offline bool
 }
 
 // State's JSON.
@@ -186,8 +191,10 @@ type sidecarStoragePairings struct {
 type sidecarStorageMigrateArgs struct {
 	migrationId   *Id
 	destinationId *Id
-	clashId       *Id
-	choice        string
+	// the plan's hosted store, one of several choices
+	hosted  bool
+	clashId *Id
+	choice  string
 }
 
 // What Storage() reaches: the core in this process, or ur daemon. Each answers a *sidecarStorageRefusal for a refusal.
@@ -241,9 +248,15 @@ type SidecarStorage struct {
 	// held across one apply of the backup switch (sidecar_storage_backup.go), never under stateLock
 	backupLock sync.Mutex
 
+	// Each end of a read, whatever it found.
+	readMonitor *connect.Monitor
+
 	stateLock sync.Mutex
 	state     sidecarStorageState
+	// State's answer, "" until it is asked for after a change.
 	stateJson string
+	// What the listeners last heard of. What it points at is never written again.
+	told      sidecarStorageState
 	listeners map[*sidecarStorageListen]struct{}
 	// The clash's migration, as the last list read it, which a raised clash's answer names.
 	clashMigrations map[[16]byte][16]byte
@@ -288,11 +301,12 @@ func newSidecarStorageIdle(ctx context.Context, backend sidecarStorageBackend, e
 		after:           time.After,
 		now:             time.Now,
 		wake:            make(chan struct{}, 1),
+		readMonitor:     connect.NewMonitor(),
 		listeners:       map[*sidecarStorageListen]struct{}{},
 		clashMigrations: map[[16]byte][16]byte{},
 	}
 	self.state = sidecarStorageState{Migrations: []*SidecarMigration{}, Pairings: []*SidecarPairing{}, Candidates: []*SidecarDevice{}}
-	self.stateJson = self.encodeWithLock()
+	self.told = self.toldWithLock()
 	self.migrationsView = &SidecarMigrations{storage: self}
 	self.pairingsView = &SidecarPairings{storage: self}
 	if events != nil {
@@ -421,6 +435,7 @@ func (self *SidecarStorage) Refresh() {
 
 // One read of every part: the status first, since the others' refusals depend on its mode.
 func (self *SidecarStorage) read() {
+	defer self.readMonitor.NotifyAll()
 	ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout)
 	defer cancel()
 	unavailable := []*sidecarStorageUnavailable{}
@@ -486,7 +501,7 @@ func sidecarStorageClashMigrations(migrations []*SidecarMigration) map[[16]byte]
 
 // err as the part's unavailable row: a refusal's code and words, else a fault's words, cut.
 func (self *SidecarStorage) unavailableOf(part string, err error) *sidecarStorageUnavailable {
-	row := &sidecarStorageUnavailable{Part: part, Code: SidecarCodeUnavailable, Message: self.cut(err.Error())}
+	row := &sidecarStorageUnavailable{Part: part, Code: SidecarCodeUnavailable, Message: self.cut(err.Error()), offline: sidecarIsOffline(err)}
 	var refusal *sidecarStorageRefusal
 	if errors.As(err, &refusal) {
 		row.Code, row.Message = refusal.code, self.cut(refusal.message)
@@ -524,7 +539,7 @@ func (self *SidecarStorage) applyStatus(status *SidecarStorageStatus) {
 	self.applyBackup()
 }
 
-// Changes the state under the lock and tells each listener once the JSON differs; the bar reads it again, its listeners
+// Changes the state under the lock and tells each listener once State's answer differs; the bar reads it again, its listeners
 // hearing a change of its answer.
 func (self *SidecarStorage) update(change func(state *sidecarStorageState)) {
 	self.updateAt(0, change)
@@ -543,11 +558,12 @@ func (self *SidecarStorage) updateAt(floorMillis int64, change func(state *sidec
 		}
 		change(&self.state)
 		bar, barOk, barMillis = self.beginBarWithLock(floorMillis)
-		encoded := self.encodeWithLock()
-		if encoded == self.stateJson {
+		told := self.toldWithLock()
+		if reflect.DeepEqual(&told, &self.told) {
 			return nil
 		}
-		self.stateJson = encoded
+		self.told = told
+		self.stateJson = ""
 		listeners := []SidecarStorageListener{}
 		for listen := range self.listeners {
 			listeners = append(listeners, listen.listener)
@@ -560,15 +576,22 @@ func (self *SidecarStorage) updateAt(floorMillis int64, change func(state *sidec
 	self.finishBar(bar, barOk, barMillis)
 }
 
-// The state as JSON. Called with stateLock held.
-func (self *SidecarStorage) encodeWithLock() string {
+// The state with what State adds to it. The parts are replaced and never written to, so one of them that did not
+// change compares at once, however long it is. Called with stateLock held.
+func (self *SidecarStorage) toldWithLock() sidecarStorageState {
 	state := self.state
 	state.PairingControls = state.pairingControls(self.now().UnixMilli())
-	if self.export != nil {
-		export := *self.export
-		state.Export = &export
-	}
+	state.Export = self.export
 	state.BackupApplied = self.backupApplied && self.backupAppliedIncluded
+	if len(state.Unavailable) == 0 {
+		state.Unavailable = nil
+	}
+	return state
+}
+
+// The state as JSON. Called with stateLock held.
+func (self *SidecarStorage) encodeWithLock() string {
+	state := self.toldWithLock()
 	encoded, err := json.Marshal(&state)
 	if err != nil {
 		return `{"status":null,"migrations":[],"pairings":[],"candidates":[]}`
@@ -584,6 +607,9 @@ func (self *SidecarStorage) State() string {
 		// A click can land after expiry and before the next daemon event.
 		if self.state.PairingOpen && self.state.PairingOpenUntilMillis <= self.now().UnixMilli() {
 			return self.encodeWithLock()
+		}
+		if self.stateJson == "" {
+			self.stateJson = self.encodeWithLock()
 		}
 		return self.stateJson
 	})
