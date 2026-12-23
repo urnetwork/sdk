@@ -144,3 +144,36 @@ func TestQuietReclaimDropsTheCachesOverThePhysicalLine(t *testing.T) {
 
 	resolver.assertResolves(t, "page.example.test", 2, 2)
 }
+
+// The address association table is in no budget, and at its limits it is the
+// largest of what a pause could keep. The quiet reclaim drops it (connect's
+// TestIpAssocQuietShedDropsTheMatrixAlone has each memory tier's limits); the
+// page after the pause builds it anew.
+func TestQuietReclaimDropsTheAddressTable(t *testing.T) {
+	settings := connect.DefaultIpAssocSettings()
+	settings.ActivityGranule = time.Millisecond
+	settings.PacketAssociationTime = 10 * time.Second
+	settings.ClusterEpoch = 5 * time.Millisecond
+	ipAssoc := connect.NewIpAssoc(t.Context(), settings)
+	defer ipAssoc.Close()
+	site := netip.MustParseAddr("192.0.2.41")
+	associate := func() {
+		t.Helper()
+		for _, addr := range []netip.Addr{site, netip.MustParseAddr("192.0.2.42")} {
+			ipAssoc.AddEgressPacket(&connect.IpPath{Version: 4, Protocol: connect.IpProtocolUdp, DestinationIp: addr.AsSlice()})
+		}
+		for deadline := time.Now().Add(30 * time.Second); len(ipAssoc.GetClusterAddrs(site)) == 0; time.Sleep(time.Millisecond) {
+			if deadline.Before(time.Now()) {
+				t.Fatal("the two addresses were not associated")
+			}
+		}
+	}
+	associate()
+
+	quietReclaimAt(t, currentMobileRuntimeReclaimTarget()+1, mobilePhysicalPressureByteCount.Load())
+
+	if addrs := ipAssoc.GetClusterAddrs(site); 0 < len(addrs) {
+		t.Fatalf("the quiet reclaim kept the address table: %v", addrs)
+	}
+	associate()
+}

@@ -112,10 +112,14 @@ type mobileMemoryReclaimer struct {
 	cooldown                time.Duration
 	now                     func() time.Time
 	sample                  func() mobileMemoryReclaimSnapshot
-	// reclaim returns what the pools and the collector hold free. shedCaches
-	// also drops the recoverable caches (connect.ShedMemory).
+	// reclaim returns what the pools and the collector hold free, and the
+	// state no budget counts (connect.ShedQuietMemory). shedCaches also drops
+	// the recoverable caches (connect.ShedMemory).
 	reclaim         func(shedCaches bool)
 	lastReclaimTime time.Time
+	// Whether the last reclaim dropped the caches. One that kept them does not
+	// hold off a reclaim under physical pressure for the cooldown.
+	lastReclaimShedCaches bool
 	// The previous quiet attempt's owner count, valid while observed. Owners
 	// that have not grown by more than maxPoolOutstanding between two quiet
 	// attempts are settled (stranded or long-lived), not a burst in flight.
@@ -156,7 +160,7 @@ func (self *mobileMemoryReclaimer) attempt() mobileMemoryReclaimResult {
 		}
 	}
 	now := self.now()
-	if !self.lastReclaimTime.IsZero() {
+	if !self.lastReclaimTime.IsZero() && (self.lastReclaimShedCaches || !physicalPressure) {
 		remaining := self.cooldown - now.Sub(self.lastReclaimTime)
 		if 0 < remaining {
 			return mobileMemoryReclaimResult{
@@ -167,6 +171,7 @@ func (self *mobileMemoryReclaimer) attempt() mobileMemoryReclaimResult {
 	}
 	self.reclaim(physicalPressure)
 	self.lastReclaimTime = now
+	self.lastReclaimShedCaches = physicalPressure
 	self.poolOutstandingObserved = false
 	return mobileMemoryReclaimResult{outcome: mobileMemoryReclaimed}
 }
@@ -186,13 +191,14 @@ func mobileMemorySnapshot() mobileMemoryReclaimSnapshot {
 // newMobileMemoryReclaimer is the process's quiet reclaim. Every pause in the
 // traffic longer than mobileIdleMemoryTrimDelay runs it while the Go runtime is
 // over its line, which on a small budget is most pauses in which a page is
-// read. It therefore returns only memory that nothing uses. The resolver's
-// answers, its warm connections, the idle API connections and the names of the
-// known addresses are small, bounded and counted in the budget, and the next
-// page needs all of them: without them it starts with new connections through
-// the tunnel and asks for every name again. They go only when the process
-// itself is over the physical line, and on the OS's own memory warning
-// (FreeMemory).
+// read. It therefore returns only memory that nothing uses, and the address
+// association table, which no budget counts and live traffic rebuilds
+// (connect.ShedQuietMemory). The resolver's answers, its warm connections, the
+// idle API connections and the names of the known addresses are small, bounded
+// and counted in the budget, and the next page needs all of them: without them
+// it starts with new connections through the tunnel and asks for every name
+// again. They go only when the process itself is over the physical line, and on
+// the OS's own memory warning (FreeMemory).
 func newMobileMemoryReclaimer() *mobileMemoryReclaimer {
 	return &mobileMemoryReclaimer{
 		targetByteCount:         currentMobileRuntimeReclaimTarget,
@@ -206,6 +212,8 @@ func newMobileMemoryReclaimer() *mobileMemoryReclaimer {
 			before := runtimeTotalByteCount()
 			if shedCaches {
 				connect.ShedMemory()
+			} else {
+				connect.ShedQuietMemory()
 			}
 			droppedByteCount := rebuildMessagePools(
 				true,
@@ -220,8 +228,10 @@ func newMobileMemoryReclaimer() *mobileMemoryReclaimer {
 			// this pass made a material drop but still ended above a Go or
 			// physical ceiling, allow one later sampler/host crossing to arm
 			// another pass. The reclaimer cooldown keeps those attempts at
-			// least a minute apart; once a pass is immaterial the latches stay
-			// armed and an irreducible floor cannot create a GC loop.
+			// least a minute apart, but for a pass under physical pressure
+			// after one that kept the caches; once a pass is immaterial the
+			// latches stay armed and an irreducible floor cannot create a GC
+			// loop.
 			if mobileMemoryPressureShouldRearm(
 				before,
 				after,
