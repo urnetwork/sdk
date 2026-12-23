@@ -166,9 +166,9 @@ func TestDeviceLocalStartupHeadroomCutsOnlyTheRootsLiveTotal(t *testing.T) {
 	const mib = memoryBrakeTestMib
 	process := &memoryBrakeTestProcess{}
 	process.softLimitByteCount.Store(32 * mib)
-	// below the Go total line, above the soft limit less its 2-MiB margin:
-	// no room for the root, and nothing engages the brake
-	process.goTotalByteCount.Store(31*mib + mib/2)
+	// room for the whole root, until the test has read its budgets: the brake
+	// samples from the device's construction on
+	process.goTotalByteCount.Store(20 * mib)
 	var rootTotal atomic.Int64
 	sampled := make(chan struct{}, 1)
 	device := memoryBrakeHeadroomTestDevice(t, func(sample memoryBrakeSample, rootTotalByteCount ByteCount) {
@@ -206,6 +206,9 @@ func TestDeviceLocalStartupHeadroomCutsOnlyTheRootsLiveTotal(t *testing.T) {
 	dialTotal := memory.dialBudget().TotalByteCount()
 	carrierTotal := device.platformTransportBudget.Stats().TotalByteCount
 
+	// below the Go total line, above the soft limit less its 2-MiB margin:
+	// no room for the root, and nothing engages the brake
+	process.goTotalByteCount.Store(31*mib + mib/2)
 	floor := memoryBrakeShareByteCount(nominal, device.settings.memoryBrake.HeadroomRootFloorFraction)
 	waitFor("no room under the soft limit", floor)
 	for range 4 {
