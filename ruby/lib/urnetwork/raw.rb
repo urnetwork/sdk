@@ -1694,6 +1694,7 @@ module URnetwork
       attach_function :urnet_microsoft_sign_in_attempt_start_url, [:uint64, :string], :pointer, blocking: true
       attach_function :urnet_network_menu_view_controller_add_network_menu_change_listener, [:uint64, :urnet_network_menu_change_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_network_menu_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_network_menu_view_controller_get_row, [:uint64, :string], :pointer, blocking: true
       attach_function :urnet_network_menu_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
       attach_function :urnet_network_menu_view_controller_menu_closed, [:uint64], :void, blocking: true
       attach_function :urnet_network_menu_view_controller_menu_opened, [:uint64], :void, blocking: true

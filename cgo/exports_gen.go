@@ -25867,6 +25867,20 @@ func urnet_network_menu_view_controller_close(self C.uint64_t) {
 	self_.Close()
 }
 
+//export urnet_network_menu_view_controller_get_row
+func urnet_network_menu_view_controller_get_row(self C.uint64_t, key *C.char) *C.char {
+	defer cgoGuard("urnet_network_menu_view_controller_get_row")
+	self_, ok := resolveHandle[*sdk.NetworkMenuViewController](uint64(self), "urnet_network_menu_view_controller_get_row")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetRow(goString(key))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_network_menu_view_controller_get_row")
+}
+
 //export urnet_network_menu_view_controller_get_snapshot
 func urnet_network_menu_view_controller_get_snapshot(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_network_menu_view_controller_get_snapshot")

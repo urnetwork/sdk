@@ -771,6 +771,26 @@ inline constexpr const char* NetworkMenuBadgeWaiting = "waiting";
 inline constexpr const char* NetworkMenuErrorLoadFailed = "load_failed";
 inline constexpr const char* NetworkMenuErrorNone = "";
 inline constexpr const char* NetworkMenuErrorSignInRequired = "sign_in_required";
+inline constexpr const char* NetworkMenuLineDevice = "device";
+inline constexpr const char* NetworkMenuLineDevicesFailed = "devices_failed";
+inline constexpr const char* NetworkMenuLineGroup = "group";
+inline constexpr const char* NetworkMenuLineLeftOpen = "left_open";
+inline constexpr const char* NetworkMenuLineLeftOpenLoading = "left_open_loading";
+inline constexpr const char* NetworkMenuLineLeftOpenNone = "left_open_none";
+inline constexpr const char* NetworkMenuLineLeftOpenUnavailable = "left_open_unavailable";
+inline constexpr const char* NetworkMenuLineListener = "listener";
+inline constexpr const char* NetworkMenuLineLoading = "loading";
+inline constexpr const char* NetworkMenuLineMore = "more";
+inline constexpr const char* NetworkMenuLineNone = "none";
+inline constexpr const char* NetworkMenuLineOffline = "offline";
+inline constexpr const char* NetworkMenuLinePairDevice = "pair_device";
+inline constexpr const char* NetworkMenuLineProgram = "program";
+inline constexpr const char* NetworkMenuLineProgramsEmpty = "programs_empty";
+inline constexpr const char* NetworkMenuLineProgramsFailed = "programs_failed";
+inline constexpr const char* NetworkMenuLineReviewInApp = "review_in_app";
+inline constexpr const char* NetworkMenuLineSignInRequired = "sign_in_required";
+inline constexpr const char* NetworkMenuLineSync = "sync";
+inline constexpr const char* NetworkMenuLineThisDevice = "this_device";
 inline constexpr const char* NetworkMenuListenersFailed = "failed";
 inline constexpr const char* NetworkMenuListenersLoading = "loading";
 inline constexpr const char* NetworkMenuListenersReviewInApp = "review_in_app";
@@ -787,6 +807,21 @@ inline constexpr const char* NetworkMenuProgramsLoading = "loading";
 inline constexpr const char* NetworkMenuProgramsShown = "shown";
 inline constexpr const char* NetworkMenuProgramsSignedOut = "signed_out";
 inline constexpr const char* NetworkMenuProgramsUnavailable = "unavailable";
+inline constexpr const char* NetworkMenuRowCopy = "copy";
+inline constexpr const char* NetworkMenuRowLabel = "label";
+inline constexpr const char* NetworkMenuRowOpen = "open";
+inline constexpr const char* NetworkMenuRowSeparator = "separator";
+inline constexpr const char* NetworkMenuScreenBridge = "bridge";
+inline constexpr const char* NetworkMenuScreenPairedDevices = "paired_devices";
+inline constexpr const char* NetworkMenuScreenProgram = "program";
+inline constexpr const char* NetworkMenuScreenPrograms = "programs";
+inline constexpr const char* NetworkMenuScreenStorage = "storage";
+inline constexpr const char* NetworkMenuScreenThreads = "threads";
+inline constexpr const char* NetworkMenuSectionDevices = "devices";
+inline constexpr const char* NetworkMenuSectionLeftOpen = "left_open";
+inline constexpr const char* NetworkMenuSectionListeners = "listeners";
+inline constexpr const char* NetworkMenuSectionPrograms = "programs";
+inline constexpr const char* NetworkMenuSectionTop = "top";
 inline constexpr const char* NetworkMenuThreadsLoading = "loading";
 inline constexpr const char* NetworkMenuThreadsReady = "ready";
 inline constexpr const char* NetworkMenuThreadsUnavailable = "unavailable";
@@ -2703,6 +2738,7 @@ struct NetworkMenuDevice;
 struct NetworkMenuListenerEntry;
 struct NetworkMenuListenerGroup;
 struct NetworkMenuProgram;
+struct NetworkMenuRow;
 struct NetworkMenuSnapshot;
 struct NetworkNameCheckSnapshot;
 struct NetworkPeer;
@@ -3251,6 +3287,7 @@ using NetworkMenuDeviceList = std::vector<NetworkMenuDevice>;
 using NetworkMenuListenerEntryList = std::vector<NetworkMenuListenerEntry>;
 using NetworkMenuListenerGroupList = std::vector<NetworkMenuListenerGroup>;
 using NetworkMenuProgramList = std::vector<NetworkMenuProgram>;
+using NetworkMenuRowList = std::vector<NetworkMenuRow>;
 using NetworkPeerList = std::vector<NetworkPeer>;
 using NetworkSpaceList = std::vector<nlohmann::json>;
 using NetworkUserUserAuthList = std::vector<NetworkUserUserAuth>;
@@ -6232,6 +6269,30 @@ struct NetworkMenuProgram {
 	std::string Ended{};
 };
 
+struct NetworkMenuRow {
+	std::string Key{};
+	std::string SectionId{};
+	std::string KindId{};
+	std::string LineId{};
+	std::string Name{};
+	std::string Detail{};
+	bool Paired{};
+	std::string BadgeId{};
+	std::string Rule{};
+	int64_t Count{};
+	std::string HolderId{};
+	bool Offline{};
+	std::optional<NetworkMenuProgram> Program;
+	int64_t QuestionCount{};
+	int64_t WorkCount{};
+	int64_t ProblemCount{};
+	bool Amber{};
+	std::string CopyText{};
+	std::string ScreenId{};
+	std::string TargetId{};
+	int64_t ThreadVersion{};
+};
+
 struct NetworkMenuSnapshot {
 	bool ShowPairDevice{};
 	bool ShowSyncStatus{};
@@ -6257,6 +6318,7 @@ struct NetworkMenuSnapshot {
 	int64_t ThreadProblems{};
 	bool ThreadAmber{};
 	int64_t ThreadVersion{};
+	std::optional<NetworkMenuRowList> Rows;
 	int64_t Version{};
 };
 
@@ -11784,6 +11846,8 @@ void to_json(nlohmann::json& j, const NetworkMenuListenerGroup& v);
 void from_json(const nlohmann::json& j, NetworkMenuListenerGroup& v);
 void to_json(nlohmann::json& j, const NetworkMenuProgram& v);
 void from_json(const nlohmann::json& j, NetworkMenuProgram& v);
+void to_json(nlohmann::json& j, const NetworkMenuRow& v);
+void from_json(const nlohmann::json& j, NetworkMenuRow& v);
 void to_json(nlohmann::json& j, const NetworkMenuSnapshot& v);
 void from_json(const nlohmann::json& j, NetworkMenuSnapshot& v);
 void to_json(nlohmann::json& j, const NetworkNameCheckSnapshot& v);
@@ -25935,6 +25999,103 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, NetworkMenuProgram&
 	}
 }
 
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const NetworkMenuRow& v) {
+	j = nlohmann::json::object();
+	j["Key"] = v.Key;
+	j["SectionId"] = v.SectionId;
+	j["KindId"] = v.KindId;
+	j["LineId"] = v.LineId;
+	j["Name"] = v.Name;
+	j["Detail"] = v.Detail;
+	j["Paired"] = v.Paired;
+	j["BadgeId"] = v.BadgeId;
+	j["Rule"] = v.Rule;
+	j["Count"] = v.Count;
+	j["HolderId"] = v.HolderId;
+	j["Offline"] = v.Offline;
+	if (v.Program) {
+		j["Program"] = *v.Program;
+	}
+	j["QuestionCount"] = v.QuestionCount;
+	j["WorkCount"] = v.WorkCount;
+	j["ProblemCount"] = v.ProblemCount;
+	j["Amber"] = v.Amber;
+	j["CopyText"] = v.CopyText;
+	j["ScreenId"] = v.ScreenId;
+	j["TargetId"] = v.TargetId;
+	j["ThreadVersion"] = v.ThreadVersion;
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, NetworkMenuRow& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Key"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Key);
+	}
+	if (auto it = j.find("SectionId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SectionId);
+	}
+	if (auto it = j.find("KindId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.KindId);
+	}
+	if (auto it = j.find("LineId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.LineId);
+	}
+	if (auto it = j.find("Name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Name);
+	}
+	if (auto it = j.find("Detail"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Detail);
+	}
+	if (auto it = j.find("Paired"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Paired);
+	}
+	if (auto it = j.find("BadgeId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.BadgeId);
+	}
+	if (auto it = j.find("Rule"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Rule);
+	}
+	if (auto it = j.find("Count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Count);
+	}
+	if (auto it = j.find("HolderId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.HolderId);
+	}
+	if (auto it = j.find("Offline"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Offline);
+	}
+	if (auto it = j.find("Program"); it != j.end() && !it->is_null()) {
+		NetworkMenuProgram tmp{};
+		it->get_to(tmp);
+		v.Program = std::move(tmp);
+	}
+	if (auto it = j.find("QuestionCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.QuestionCount);
+	}
+	if (auto it = j.find("WorkCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.WorkCount);
+	}
+	if (auto it = j.find("ProblemCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ProblemCount);
+	}
+	if (auto it = j.find("Amber"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Amber);
+	}
+	if (auto it = j.find("CopyText"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CopyText);
+	}
+	if (auto it = j.find("ScreenId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ScreenId);
+	}
+	if (auto it = j.find("TargetId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TargetId);
+	}
+	if (auto it = j.find("ThreadVersion"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ThreadVersion);
+	}
+}
+
 URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const NetworkMenuSnapshot& v) {
 	j = nlohmann::json::object();
 	j["ShowPairDevice"] = v.ShowPairDevice;
@@ -25969,6 +26130,9 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const NetworkMenuSnapshot& 
 	j["ThreadProblems"] = v.ThreadProblems;
 	j["ThreadAmber"] = v.ThreadAmber;
 	j["ThreadVersion"] = v.ThreadVersion;
+	if (v.Rows) {
+		j["Rows"] = *v.Rows;
+	}
 	j["Version"] = v.Version;
 }
 URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, NetworkMenuSnapshot& v) {
@@ -26054,6 +26218,11 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, NetworkMenuSnapshot
 	}
 	if (auto it = j.find("ThreadVersion"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ThreadVersion);
+	}
+	if (auto it = j.find("Rows"); it != j.end() && !it->is_null()) {
+		NetworkMenuRowList tmp{};
+		it->get_to(tmp);
+		v.Rows = std::move(tmp);
 	}
 	if (auto it = j.find("Version"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Version);
@@ -51423,6 +51592,7 @@ public:
 	explicit NetworkMenuViewController(uint64_t h) : detail::Handle(h) {}
 	Sub addNetworkMenuChangeListener(NetworkMenuChangeListener listener) const;
 	void close() const;
+	std::optional<NetworkMenuRow> getRow(const std::string& key) const;
 	std::optional<NetworkMenuSnapshot> getSnapshot() const;
 	void menuClosed() const;
 	void menuOpened() const;
@@ -73733,6 +73903,14 @@ URNETWORK_SDK_INLINE Sub NetworkMenuViewController::addNetworkMenuChangeListener
 }
 URNETWORK_SDK_INLINE void NetworkMenuViewController::close() const {
 	urnet_network_menu_view_controller_close(handle());
+}
+URNETWORK_SDK_INLINE std::optional<NetworkMenuRow> NetworkMenuViewController::getRow(const std::string& key) const {
+	char* r_c = urnet_network_menu_view_controller_get_row(handle(), key.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<NetworkMenuRow>(r_s->c_str());
 }
 URNETWORK_SDK_INLINE std::optional<NetworkMenuSnapshot> NetworkMenuViewController::getSnapshot() const {
 	char* r_c = urnet_network_menu_view_controller_get_snapshot(handle());

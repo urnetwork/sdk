@@ -1695,6 +1695,7 @@ public interface Raw extends Library {
   Pointer urnet_microsoft_sign_in_attempt_start_url(long a0, String a1);
   long urnet_network_menu_view_controller_add_network_menu_change_listener(long a0, urnet_network_menu_change_cb a1, Pointer a2);
   void urnet_network_menu_view_controller_close(long a0);
+  Pointer urnet_network_menu_view_controller_get_row(long a0, String a1);
   Pointer urnet_network_menu_view_controller_get_snapshot(long a0);
   void urnet_network_menu_view_controller_menu_closed(long a0);
   void urnet_network_menu_view_controller_menu_opened(long a0);

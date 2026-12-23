@@ -723,6 +723,26 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_NETWORK_MENU_ERROR_LOAD_FAILED "load_failed"
 #define URNET_NETWORK_MENU_ERROR_NONE ""
 #define URNET_NETWORK_MENU_ERROR_SIGN_IN_REQUIRED "sign_in_required"
+#define URNET_NETWORK_MENU_LINE_DEVICE "device"
+#define URNET_NETWORK_MENU_LINE_DEVICES_FAILED "devices_failed"
+#define URNET_NETWORK_MENU_LINE_GROUP "group"
+#define URNET_NETWORK_MENU_LINE_LEFT_OPEN "left_open"
+#define URNET_NETWORK_MENU_LINE_LEFT_OPEN_LOADING "left_open_loading"
+#define URNET_NETWORK_MENU_LINE_LEFT_OPEN_NONE "left_open_none"
+#define URNET_NETWORK_MENU_LINE_LEFT_OPEN_UNAVAILABLE "left_open_unavailable"
+#define URNET_NETWORK_MENU_LINE_LISTENER "listener"
+#define URNET_NETWORK_MENU_LINE_LOADING "loading"
+#define URNET_NETWORK_MENU_LINE_MORE "more"
+#define URNET_NETWORK_MENU_LINE_NONE "none"
+#define URNET_NETWORK_MENU_LINE_OFFLINE "offline"
+#define URNET_NETWORK_MENU_LINE_PAIR_DEVICE "pair_device"
+#define URNET_NETWORK_MENU_LINE_PROGRAM "program"
+#define URNET_NETWORK_MENU_LINE_PROGRAMS_EMPTY "programs_empty"
+#define URNET_NETWORK_MENU_LINE_PROGRAMS_FAILED "programs_failed"
+#define URNET_NETWORK_MENU_LINE_REVIEW_IN_APP "review_in_app"
+#define URNET_NETWORK_MENU_LINE_SIGN_IN_REQUIRED "sign_in_required"
+#define URNET_NETWORK_MENU_LINE_SYNC "sync"
+#define URNET_NETWORK_MENU_LINE_THIS_DEVICE "this_device"
 #define URNET_NETWORK_MENU_LISTENERS_FAILED "failed"
 #define URNET_NETWORK_MENU_LISTENERS_LOADING "loading"
 #define URNET_NETWORK_MENU_LISTENERS_REVIEW_IN_APP "review_in_app"
@@ -739,6 +759,21 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_NETWORK_MENU_PROGRAM_GROUP_OFFLINE "offline"
 #define URNET_NETWORK_MENU_PROGRAM_GROUP_WAITING "waiting"
 #define URNET_NETWORK_MENU_PROGRAM_GROUP_WORKING "working"
+#define URNET_NETWORK_MENU_ROW_COPY "copy"
+#define URNET_NETWORK_MENU_ROW_LABEL "label"
+#define URNET_NETWORK_MENU_ROW_OPEN "open"
+#define URNET_NETWORK_MENU_ROW_SEPARATOR "separator"
+#define URNET_NETWORK_MENU_SCREEN_BRIDGE "bridge"
+#define URNET_NETWORK_MENU_SCREEN_PAIRED_DEVICES "paired_devices"
+#define URNET_NETWORK_MENU_SCREEN_PROGRAM "program"
+#define URNET_NETWORK_MENU_SCREEN_PROGRAMS "programs"
+#define URNET_NETWORK_MENU_SCREEN_STORAGE "storage"
+#define URNET_NETWORK_MENU_SCREEN_THREADS "threads"
+#define URNET_NETWORK_MENU_SECTION_DEVICES "devices"
+#define URNET_NETWORK_MENU_SECTION_LEFT_OPEN "left_open"
+#define URNET_NETWORK_MENU_SECTION_LISTENERS "listeners"
+#define URNET_NETWORK_MENU_SECTION_PROGRAMS "programs"
+#define URNET_NETWORK_MENU_SECTION_TOP "top"
 #define URNET_NETWORK_MENU_THREADS_LOADING "loading"
 #define URNET_NETWORK_MENU_THREADS_READY "ready"
 #define URNET_NETWORK_MENU_THREADS_UNAVAILABLE "unavailable"
@@ -4381,6 +4416,7 @@ char* urnet_microsoft_sign_in_attempt_start_url(uint64_t self, const char* api_u
 
 uint64_t urnet_network_menu_view_controller_add_network_menu_change_listener(uint64_t self, urnet_network_menu_change_cb listener_network_menu_changed, void* listener_user_data);
 void urnet_network_menu_view_controller_close(uint64_t self);
+char* urnet_network_menu_view_controller_get_row(uint64_t self, const char* key);
 char* urnet_network_menu_view_controller_get_snapshot(uint64_t self);
 void urnet_network_menu_view_controller_menu_closed(uint64_t self);
 void urnet_network_menu_view_controller_menu_opened(uint64_t self);
@@ -9611,6 +9647,34 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   = NetworkMenuProgram | null[]
  */
 
+/* NetworkMenuRow (json):
+ *   Key: string
+ *   SectionId: string
+ *   KindId: string
+ *   LineId: string
+ *   Name: string
+ *   Detail: string
+ *   Paired: boolean
+ *   BadgeId: string
+ *   Rule: string
+ *   Count: number
+ *   HolderId: string
+ *   Offline: boolean
+ *   Program: NetworkMenuProgram | null
+ *   QuestionCount: number
+ *   WorkCount: number
+ *   ProblemCount: number
+ *   Amber: boolean
+ *   CopyText: string
+ *   ScreenId: string
+ *   TargetId: string
+ *   ThreadVersion: number
+ */
+
+/* NetworkMenuRowList (json):
+ *   = NetworkMenuRow | null[]
+ */
+
 /* NetworkMenuSnapshot (json):
  *   ShowPairDevice: boolean
  *   ShowSyncStatus: boolean
@@ -9636,6 +9700,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   ThreadProblems: number
  *   ThreadAmber: boolean
  *   ThreadVersion: number
+ *   Rows: NetworkMenuRowList | null
  *   Version: number
  */
 

@@ -2964,6 +2964,8 @@ def bind(lib):
     lib.urnet_network_menu_view_controller_add_network_menu_change_listener.restype = c_uint64
     lib.urnet_network_menu_view_controller_close.argtypes = [c_uint64]
     lib.urnet_network_menu_view_controller_close.restype = None
+    lib.urnet_network_menu_view_controller_get_row.argtypes = [c_uint64, c_char_p]
+    lib.urnet_network_menu_view_controller_get_row.restype = c_void_p
     lib.urnet_network_menu_view_controller_get_snapshot.argtypes = [c_uint64]
     lib.urnet_network_menu_view_controller_get_snapshot.restype = c_void_p
     lib.urnet_network_menu_view_controller_menu_closed.argtypes = [c_uint64]
