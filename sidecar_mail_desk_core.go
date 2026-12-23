@@ -617,7 +617,7 @@ func sidecarDeskBookOf(state *sidecarMailBookState) *sidecarDeskBook {
 			createdMillis: site.CreatedMillis, updatedMillis: site.UpdatedMillis, burned: site.State == sidecarDeskCategoryBurned,
 		}
 	}
-	book := &sidecarDeskBook{coverage: state.Coverage}
+	book := &sidecarDeskBook{coverage: state.Coverage, noTools: !sidecarMailHasTools}
 	if place := state.Place; place != nil {
 		book.place = &sidecarDeskPlace{
 			mode: place.Mode, receiver: place.Receiver, receiverClientId: idText(place.ReceiverClientId),

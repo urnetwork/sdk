@@ -30,6 +30,12 @@
     ],
     "left_out": {
       "setSendWhenApproved": "the page has no gate of its own that finishes what a person approves"
+    },
+    "lists": {
+      "inbox_list": "inboxes",
+      "group_list": "groups",
+      "category_list": "categories",
+      "burned_list": "burned"
     }
   },
   "mailList": {
@@ -65,6 +71,9 @@
     ],
     "left_out": {
       "unsubscribe": "a browser cannot ask a list's own server"
+    },
+    "lists": {
+      "file_list": "files"
     }
   },
   "mailSearch": {
@@ -78,7 +87,11 @@
       "setScope",
       "setText",
       "setTime"
-    ]
+    ],
+    "lists": {
+      "scope_list": "scopes",
+      "list": "matches"
+    }
   },
   "mailCategory": {
     "unversioned": [
@@ -118,6 +131,10 @@
       "setPasswordRules": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
       "newPassword": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
       "rotatePassword": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them"
+    },
+    "lists": {
+      "login_list": "logins",
+      "mail_list": "mail"
     }
   },
   "newCategory": {
@@ -131,6 +148,9 @@
     "left_out": {
       "addPassword": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
       "newPassword": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them"
+    },
+    "lists": {
+      "choice_list": "choices"
     }
   },
   "mailGroup": {
@@ -148,7 +168,11 @@
       "searchPeople",
       "searchPersons",
       "showGroup"
-    ]
+    ],
+    "lists": {
+      "person_list": "persons",
+      "mail_list": "mail"
+    }
   },
   "newGroup": {
     "unversioned": [

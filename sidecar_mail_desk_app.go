@@ -20,6 +20,9 @@ import (
 // What the codes of an Unsubscribe's own refusals begin with.
 const sidecarMailUnsubscribeCodePrefix = "MAIL_UNSUBSCRIBE_"
 
+// The device has the mail tools and settings, and the blocking of senders.
+const sidecarMailHasTools = true
+
 // The person's own device shows what a login holds.
 const sidecarMailGivesSecrets = true
 
