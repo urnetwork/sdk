@@ -36,7 +36,8 @@ func TestSidecarSessionsCostIsTheSameAtEverySize(t *testing.T) {
 			if screen.settled(); len(screen.rows.rows) != 50 {
 				t.Fatalf("it opens with %d rows", len(screen.rows.rows))
 			}
-			if _, byteCounts[count] = screen.app.lastSnapshot(); 64*1024 < byteCounts[count] {
+			// all of it, as an app that opens now reads it: the last snapshot may be only what the agents' answer changed
+			if byteCounts[count] = len(sidecarTestJson(t, screen.GetSnapshotSince(0))); 64*1024 < byteCounts[count] {
 				t.Errorf("the first page is %d bytes", byteCounts[count])
 			}
 			screen.calls("read")

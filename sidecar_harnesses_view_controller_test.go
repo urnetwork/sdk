@@ -435,7 +435,8 @@ func TestSidecarHarnessesCostIsTheSameAtEverySize(t *testing.T) {
 			screen := openTestHarnesses(t, ownerCtx, source)
 			screen.Start()
 			snapshot := screen.settled()
-			_, byteCounts[count] = screen.app.lastSnapshot()
+			// all of it, as an app that opens now reads it: the last snapshot may be only a part
+			byteCounts[count] = len(sidecarTestJson(t, screen.GetSnapshotSince(0)))
 			if calls := source.take(); calls != "list" || len(screen.rows.rows) != 50 || snapshot.List.TotalCount != count || screen.rows.rows[0].Name != "host 000000" {
 				t.Fatalf("it opens with %q and %d rows of %d", calls, len(screen.rows.rows), snapshot.List.TotalCount)
 			}

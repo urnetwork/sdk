@@ -637,7 +637,7 @@ func TestSidecarLeftOpenOneChangeCrossesAlone(t *testing.T) {
 		source := newTestLeftOpenSource(itemsAt(0)...)
 		screen := openTestLeftOpen(t, ownerCtx, source)
 		screen.settled()
-		if _, byteCount := screen.app.lastSnapshot(); 64*1024 < byteCount {
+		if byteCount := len(sidecarTestJson(t, screen.GetSnapshotSince(0))); 64*1024 < byteCount {
 			t.Errorf("the first page is %d bytes", byteCount)
 		}
 		// a read again takes in a page more, until the window is full
