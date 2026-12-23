@@ -13,11 +13,15 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
 
 // What the codes of an Unsubscribe's own refusals begin with.
 const sidecarMailUnsubscribeCodePrefix = "MAIL_UNSUBSCRIBE_"
+
+// The person's own device shows what a login holds.
+const sidecarMailGivesSecrets = true
 
 // A device asks a list's own server to stop its mail.
 const sidecarMailUnsubscribes = true
@@ -169,4 +173,54 @@ func (self *sidecarMailOwnerSource) readTeam(ctx context.Context, memberIds []st
 		after = last
 	}
 	return team, nil
+}
+
+// See sidecarBurnerHomeSource: the name of the person signed in to the api.
+func (self *sidecarMailOwnerSource) readProfileName(ctx context.Context) (string, error) {
+	if self.api == nil {
+		return "", nil
+	}
+	type answer struct {
+		name string
+		err  error
+	}
+	answers := make(chan answer, 1)
+	self.api.GetNetworkUser(connect.NewApiCallback(func(result *GetNetworkUserResult, err error) {
+		read := answer{err: err}
+		if err == nil && result != nil && result.NetworkUser != nil {
+			read.name = result.NetworkUser.UserName
+		}
+		select {
+		case answers <- read:
+		default:
+		}
+	}))
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	case read := <-answers:
+		return read.name, read.err
+	}
+}
+
+// See sidecarMailCategorySource: only this device's own book draws one, so with
+// ur's daemon it is not available.
+func (self *sidecarMailOwnerSource) drawPassword(ctx context.Context, rules *sidecarDeskPasswordRules) (string, error) {
+	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (string, error) {
+		backend, local := mail.backend.(*sidecarMailCoreBackend)
+		if !local || backend == nil || backend.client == nil {
+			return "", &sidecarReadError{state: SidecarReadUnavailable, id: sidecarMailCodeUnavailable}
+		}
+		classes := []string{"lowercase"}
+		if rules.capital {
+			classes = append(classes, "uppercase")
+		}
+		if rules.digits {
+			classes = append(classes, "digits")
+		}
+		if rules.symbols {
+			classes = append(classes, "symbols")
+		}
+		return backend.client.GenerateBookPassword(ctx, rules.length, classes)
+	})
 }

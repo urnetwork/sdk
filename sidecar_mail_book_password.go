@@ -1,4 +1,4 @@
-//go:build !ios_extension && (!js || sidecar_page)
+//go:build !ios_extension && !js
 
 // Burner's local password generator for the B7 preview and redraw (AN-9).
 

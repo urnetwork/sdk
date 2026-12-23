@@ -1,5 +1,205 @@
 {
   "memory": {
-    "unversioned": ["loadNewer", "loadOlder", "refresh", "search", "setAtNewest", "setEnabled"]
+    "unversioned": [
+      "loadNewer",
+      "loadOlder",
+      "refresh",
+      "search",
+      "setAtNewest",
+      "setEnabled"
+    ]
+  },
+  "burnerHome": {
+    "unversioned": [
+      "checkNameAgain",
+      "checkNewInboxAgain",
+      "closeNewInbox",
+      "createAddress",
+      "createInbox",
+      "editName",
+      "editNewInbox",
+      "loadMoreBurned",
+      "loadMoreCategories",
+      "openNewInbox",
+      "refresh",
+      "saveNewInboxSettings",
+      "search",
+      "setBurnedOpen",
+      "setNewInboxSettings",
+      "setProfileName"
+    ],
+    "left_out": {
+      "setSendWhenApproved": "the page has no gate of its own that finishes what a person approves"
+    }
+  },
+  "mailList": {
+    "unversioned": [
+      "change",
+      "dismissNotice",
+      "goToNewest",
+      "loadNewer",
+      "loadOlder",
+      "lookFurther",
+      "narrow",
+      "neighborKey",
+      "refresh",
+      "setAtNewest",
+      "setTimeZone",
+      "showAllInboxes",
+      "showCategory",
+      "showFolder",
+      "showGroup",
+      "showInbox",
+      "undo"
+    ]
+  },
+  "mailMessage": {
+    "unversioned": [
+      "change",
+      "dismissNotice",
+      "loadMoreFiles",
+      "refresh",
+      "searchFiles",
+      "showMessage",
+      "undo"
+    ],
+    "left_out": {
+      "unsubscribe": "a browser cannot ask a list's own server"
+    }
+  },
+  "mailSearch": {
+    "unversioned": [
+      "allowDownload",
+      "answerNotice",
+      "clear",
+      "loadMore",
+      "refresh",
+      "searchOlder",
+      "setScope",
+      "setText",
+      "setTime"
+    ]
+  },
+  "mailCategory": {
+    "unversioned": [
+      "burn",
+      "closeAddressRotation",
+      "dismissTask",
+      "hideUses",
+      "loadMoreLogins",
+      "moveLogin",
+      "openAddressRotation",
+      "refresh",
+      "rotateAddress",
+      "searchLogins",
+      "setPaused",
+      "setStopNow",
+      "setTimeZone",
+      "showCategory",
+      "showUses"
+    ],
+    "left_out": {
+      "reveal": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "hideReveal": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "unlocked": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "revealedText": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "openLoginForm": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "closeLoginForm": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "editLoginName": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "editLoginUsername": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "editLoginPassword": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "editLoginNotes": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "showLoginNotes": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "loginNotes": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "saveLogin": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "openPasswordRotation": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "closePasswordRotation": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "redrawPassword": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "setPasswordRules": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "newPassword": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "rotatePassword": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them"
+    }
+  },
+  "newCategory": {
+    "unversioned": [
+      "create",
+      "editSite",
+      "loadMore",
+      "refresh",
+      "search"
+    ],
+    "left_out": {
+      "addPassword": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "newPassword": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them"
+    }
+  },
+  "mailGroup": {
+    "unversioned": [
+      "addChosen",
+      "choosePerson",
+      "closeAddPeople",
+      "delete",
+      "dismissTask",
+      "loadMorePeople",
+      "loadMorePersons",
+      "openAddPeople",
+      "refresh",
+      "removePerson",
+      "searchPeople",
+      "searchPersons",
+      "showGroup"
+    ]
+  },
+  "newGroup": {
+    "unversioned": [
+      "choosePerson",
+      "create",
+      "editAddress",
+      "editName",
+      "loadMorePeople",
+      "refresh",
+      "searchPeople",
+      "setPrivate"
+    ]
+  },
+  "mailCompose": {
+    "unversioned": [
+      "checkAgain",
+      "continue",
+      "discard",
+      "edit",
+      "enterRecipients",
+      "forward",
+      "refresh",
+      "removeRecipient",
+      "reply",
+      "retryOutcomes",
+      "send",
+      "setFrom",
+      "setQuoteLine",
+      "setRecipientText",
+      "setSubject",
+      "setText",
+      "write"
+    ],
+    "left_out": {
+      "setSendWhenApproved": "the page has no gate of its own that finishes what a person approves"
+    }
+  },
+  "mailOutbox": {
+    "unversioned": [
+      "remove"
+    ]
+  },
+  "mailInboxEdit": {
+    "unversioned": [
+      "delete",
+      "dismissTask",
+      "editName",
+      "refresh",
+      "save",
+      "setInAllInboxes",
+      "showInbox"
+    ]
   }
 }

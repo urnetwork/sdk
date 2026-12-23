@@ -443,6 +443,9 @@ func (self *sidecarMailOwnerSource) readCodes(ctx context.Context, sinceMillis i
 		}
 		own := []*sidecarDeskCode{}
 		for _, code := range codes {
+			if code.Source == sidecarOneTimeCodeSourceVault && !sidecarMailGivesSecrets {
+				continue
+			}
 			made := &sidecarDeskCode{
 				code: code.Code, fromLogin: code.Source == sidecarOneTimeCodeSourceVault, address: code.Address,
 				timeMillis: code.TimeMillis, expiresMillis: code.ExpiresMillis,

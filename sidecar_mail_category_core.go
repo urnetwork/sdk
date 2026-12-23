@@ -67,6 +67,9 @@ func (self *sidecarMailOwnerSource) readSecret(ctx context.Context, entryId stri
 }
 
 func (self *sidecarMailOwnerSource) readSecrets(ctx context.Context, entryId string) (*sidecarDeskSecrets, error) {
+	if !sidecarMailGivesSecrets {
+		return nil, sidecarMailReadErrorOf(errSidecarMailNotLanded("show what a login holds"))
+	}
 	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (*sidecarDeskSecrets, error) {
 		id, err := sidecar.ParseId(entryId)
 		if err != nil {
@@ -109,28 +112,6 @@ func (self *sidecarMailOwnerSource) readUses(ctx context.Context, entryId string
 			})
 		}
 		return uses, nil
-	})
-}
-
-// See sidecarMailCategorySource: only this device's own book draws one, so with
-// ur's daemon it is not available.
-func (self *sidecarMailOwnerSource) drawPassword(ctx context.Context, rules *sidecarDeskPasswordRules) (string, error) {
-	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (string, error) {
-		backend, local := mail.backend.(*sidecarMailCoreBackend)
-		if !local || backend == nil || backend.client == nil {
-			return "", &sidecarReadError{state: SidecarReadUnavailable, id: sidecarMailCodeUnavailable}
-		}
-		classes := []string{"lowercase"}
-		if rules.capital {
-			classes = append(classes, "uppercase")
-		}
-		if rules.digits {
-			classes = append(classes, "digits")
-		}
-		if rules.symbols {
-			classes = append(classes, "symbols")
-		}
-		return backend.client.GenerateBookPassword(ctx, rules.length, classes)
 	})
 }
 
