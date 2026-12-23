@@ -304,6 +304,15 @@ const sidecarControlCodeTimeout = -32003
 // JSON-RPC's method not found: a daemon from before a method.
 const sidecarControlCodeMethodNotFound = -32601
 
+// The daemon's codes for a refusal a screen tells apart (the root's DaemonRpcNotAllowed, DaemonRpcNotAvailable and
+// DaemonRpcWaiting): the person or this device may not have it, this device has no such thing, and it waits for another
+// of the person's devices.
+const (
+	sidecarControlCodeNotAllowed   = -32020
+	sidecarControlCodeNotAvailable = -32021
+	sidecarControlCodeWaiting      = -32022
+)
+
 // The daemon's refusal of one call: its JSON-RPC error.
 type sidecarControlError struct {
 	Code    int
