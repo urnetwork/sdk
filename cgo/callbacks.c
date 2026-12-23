@@ -1611,6 +1611,13 @@ void urnet_invoke_sidecar_account_rows_view(urnet_sidecar_account_rows_view_cb c
 	cb(user_data);
 }
 
+void urnet_invoke_sidecar_agent_settings_view(urnet_sidecar_agent_settings_view_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_sidecar_agents_on_agents_changed(urnet_sidecar_agents_on_agents_changed_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;
@@ -1745,6 +1752,20 @@ void urnet_invoke_sidecar_components(urnet_sidecar_components_cb cb, void* user_
 }
 
 void urnet_invoke_sidecar_compute(urnet_sidecar_compute_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
+void urnet_invoke_sidecar_compute_plans(urnet_sidecar_compute_plans_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
+void urnet_invoke_sidecar_compute_view(urnet_sidecar_compute_view_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;
 	}
@@ -2059,6 +2080,27 @@ void urnet_invoke_sidecar_migration_list(urnet_sidecar_migration_list_cb cb, voi
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_sidecar_model_picker_view(urnet_sidecar_model_picker_view_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
+void urnet_invoke_sidecar_model_providers_view(urnet_sidecar_model_providers_view_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
+void urnet_invoke_sidecar_model_settings_view(urnet_sidecar_model_settings_view_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_sidecar_models(urnet_sidecar_models_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;
@@ -2120,6 +2162,13 @@ void urnet_invoke_sidecar_pairing_list(urnet_sidecar_pairing_list_cb cb, void* u
 		return;
 	}
 	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_sidecar_personal_plans_view(urnet_sidecar_personal_plans_view_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
 }
 
 void urnet_invoke_sidecar_plan_machine(urnet_sidecar_plan_machine_cb cb, void* user_data, const char* event_json) {
