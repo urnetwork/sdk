@@ -6,7 +6,9 @@
 package sdk
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
@@ -49,69 +51,61 @@ func (self *SidecarPlans) DisconnectMachine(id, host string) error {
 // The registered system browser is not a Google login holder. Personal
 // code entry happens in the app and travels over the private link.
 func (self *SidecarPlans) googlePlan(method, host, code string, sandbox *bool) error {
-	machine, parseErr := sidecar.ParseId(host)
-	if parseErr != nil || machine == (sidecar.Id{}) || machine.String() != host {
-		return sidecar.ErrPlanSigninRefused
-	}
-	if err := self.ctx.Err(); err != nil {
+	answer, err := self.googlePlanChallenge(self.ctx, method, host, code, sandbox)
+	if err != nil || answer == nil {
 		return err
 	}
+	raw, err := json.Marshal(answer)
+	if err != nil {
+		return sidecar.ErrPlanSigninRefused
+	}
+	for _, listener := range self.machines.Get() {
+		connect.HandleError(func() { listener.PlanMachine(string(raw)) })
+	}
+	return nil
+}
+
+// The machine's request for a code, nil when the act was completed.
+func (self *SidecarPlans) googlePlanChallenge(ctx context.Context, method, host, code string, sandbox *bool) (*sidecar.GooglePlanChallenge, error) {
+	machine, parseErr := sidecar.ParseId(host)
+	if parseErr != nil || machine == (sidecar.Id{}) || machine.String() != host {
+		return nil, sidecar.ErrPlanSigninRefused
+	}
+	if err := errors.Join(self.ctx.Err(), ctx.Err()); err != nil {
+		return nil, err
+	}
+	ctx, cancel := sidecarWithEither(self.ctx, ctx)
+	defer cancel()
 	args := &sidecar.DaemonPlanParams{Id: sidecar.PlanIdGoogle, Host: host, Code: code, SandboxEnabled: sandbox}
 	answer := &sidecar.GooglePlanChallenge{}
 	var err error
 	if local := self.args.local; local != nil {
-		answer, err = local.GooglePlanControl(self.ctx, sidecar.SidecarActConfirmed, method, args)
+		answer, err = local.GooglePlanControl(ctx, sidecar.SidecarActConfirmed, method, args)
 	} else if remote := self.args.remote; remote != nil {
 		args.Network = sidecarSupportNetwork(remote)
-		err = remote.call(self.ctx, method, args, true, answer)
+		err = remote.call(ctx, method, args, true, answer)
 	} else {
-		return errSidecarModelsNoCore
+		return nil, errSidecarModelsNoCore
 	}
 	if err != nil {
-		return sidecar.PlanControlError(err)
+		return nil, sidecarPlanControlError(err)
 	}
 	if !answer.ValidFor(host) || answer.NeedsCode && (method == sidecar.DaemonMethodPlanDisconnect || method == sidecar.DaemonMethodPlanSandbox || code != "") {
-		return sidecar.ErrPlanSigninRefused
+		return nil, sidecar.ErrPlanSigninRefused
 	}
 	if answer.NeedsCode {
-		raw, err := json.Marshal(answer)
-		if err != nil {
-			return sidecar.ErrPlanSigninRefused
-		}
-		for _, listener := range self.machines.Get() {
-			connect.HandleError(func() { listener.PlanMachine(string(raw)) })
-		}
-		return nil
+		return answer, nil
 	}
-	return self.completed(nil)
+	return nil, self.completed(nil)
 }
 
 // List verified run hosts, including machines with no Google login.
 // Read through a closed type so a newer daemon cannot add a private field.
 func (self *SidecarPlans) Machines() (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		if err := self.ctx.Err(); err != nil {
-			return "", err
-		}
-		rows := []*sidecar.GooglePlanMachineView{}
-		var err error
-		if local := self.args.local; local != nil {
-			rows, err = local.GooglePlanMachines(self.ctx, sidecar.SidecarActConfirmed)
-		} else if remote := self.args.remote; remote != nil {
-			args := &sidecar.DaemonPlanParams{Network: sidecarSupportNetwork(remote), Id: sidecar.PlanIdGoogle}
-			err = remote.call(self.ctx, sidecar.DaemonMethodPlanMachines, args, true, &rows)
-		} else {
-			return "", errSidecarModelsNoCore
-		}
+		rows, err := self.machineViews(self.ctx)
 		if err != nil {
-			return "", sidecar.PlanControlError(err)
-		}
-		seen := map[string]bool{}
-		for _, row := range rows {
-			if !row.Valid() || seen[row.MachineId] {
-				return "", sidecar.ErrPlanSigninRefused
-			}
-			seen[row.MachineId] = true
+			return "", err
 		}
 		if rows == nil {
 			return "[]", nil
@@ -119,6 +113,36 @@ func (self *SidecarPlans) Machines() (string, error) {
 		raw, err := json.Marshal(rows)
 		return string(raw), err
 	})
+}
+
+// Machines for a caller whose read ends with ctx.
+func (self *SidecarPlans) machineViews(ctx context.Context) ([]*sidecar.GooglePlanMachineView, error) {
+	if err := errors.Join(self.ctx.Err(), ctx.Err()); err != nil {
+		return nil, err
+	}
+	ctx, cancel := sidecarWithEither(self.ctx, ctx)
+	defer cancel()
+	rows := []*sidecar.GooglePlanMachineView{}
+	var err error
+	if local := self.args.local; local != nil {
+		rows, err = local.GooglePlanMachines(ctx, sidecar.SidecarActConfirmed)
+	} else if remote := self.args.remote; remote != nil {
+		args := &sidecar.DaemonPlanParams{Network: sidecarSupportNetwork(remote), Id: sidecar.PlanIdGoogle}
+		err = remote.call(ctx, sidecar.DaemonMethodPlanMachines, args, true, &rows)
+	} else {
+		return nil, errSidecarModelsNoCore
+	}
+	if err != nil {
+		return nil, sidecarPlanControlError(err)
+	}
+	seen := map[string]bool{}
+	for _, row := range rows {
+		if !row.Valid() || seen[row.MachineId] {
+			return nil, sidecar.ErrPlanSigninRefused
+		}
+		seen[row.MachineId] = true
+	}
+	return rows, nil
 }
 
 // Set up the plan container only on an eligible agents' enclave selected

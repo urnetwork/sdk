@@ -68,8 +68,7 @@ func sidecarPresentPlan(host SidecarConnectHost, page *sidecar.PlanPresentation)
 		}
 		return answer, nil
 	}
-	target, err := url.Parse(page.Url)
-	if err != nil || target.Scheme != "https" || target.Hostname() == "" || target.User != nil {
+	if !sidecarPlanAddress(page.Url) {
 		return "", sidecar.ErrPlanSigninRefused
 	}
 	request, err := json.Marshal(page)
@@ -83,25 +82,52 @@ func sidecarPresentPlan(host SidecarConnectHost, page *sidecar.PlanPresentation)
 	return answer, nil
 }
 
+// Whether a page of a company is one that a browser may be sent to.
+func sidecarPlanAddress(address string) bool {
+	target, err := url.Parse(address)
+	return err == nil && target.Scheme == "https" && target.Hostname() != "" && target.User == nil
+}
+
 // Re-encode both backends through the same public type. Unknown output
 // fields from a newer daemon cannot introduce a credential into an app.
 func (self *SidecarPlans) List() (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		if err := self.ctx.Err(); err != nil {
-			return "", err
-		}
-		if local := self.args.local; local != nil {
-			return self.listWithRead(local.PlanViews)
-		}
-		if remote := self.args.remote; remote != nil {
-			return self.listWithRead(func(ctx context.Context) ([]*sidecar.PlanView, error) {
-				views := []*sidecar.PlanView{}
-				err := remote.call(ctx, sidecar.DaemonMethodPlanList, &sidecar.DaemonPlanParams{Network: sidecarSupportNetwork(remote)}, false, &views)
-				return views, err
-			})
-		}
-		return "", errSidecarModelsNoCore
+		return self.list(self.ctx)
 	})
+}
+
+// List for a caller whose read ends with ctx.
+func (self *SidecarPlans) list(ctx context.Context) (string, error) {
+	if err := errors.Join(self.ctx.Err(), ctx.Err()); err != nil {
+		return "", err
+	}
+	if local := self.args.local; local != nil {
+		return self.listWithRead(func(ownerCtx context.Context) ([]*sidecar.PlanView, error) {
+			ownerCtx, cancel := sidecarWithEither(ownerCtx, ctx)
+			defer cancel()
+			return local.PlanViews(ownerCtx)
+		})
+	}
+	if remote := self.args.remote; remote != nil {
+		return self.listWithRead(func(ownerCtx context.Context) ([]*sidecar.PlanView, error) {
+			ownerCtx, cancel := sidecarWithEither(ownerCtx, ctx)
+			defer cancel()
+			views := []*sidecar.PlanView{}
+			err := remote.call(ownerCtx, sidecar.DaemonMethodPlanList, &sidecar.DaemonPlanParams{Network: sidecarSupportNetwork(remote)}, false, &views)
+			return views, err
+		})
+	}
+	return "", errSidecarModelsNoCore
+}
+
+// A ctx of ctx's that ends when other does as well.
+func sidecarWithEither(ctx context.Context, other context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(other, cancel)
+	return ctx, func() {
+		stop()
+		cancel()
+	}
 }
 
 // Guard a listing with the same owner lifetime as other connected accounts.
@@ -113,7 +139,7 @@ func (self *SidecarPlans) listWithRead(read func(context.Context) ([]*sidecar.Pl
 		if views == nil {
 			views = []*sidecar.PlanView{}
 		}
-		return views, sidecar.PlanControlError(err)
+		return views, sidecarPlanControlError(err)
 	})
 	if err != nil {
 		return "", err
@@ -229,12 +255,41 @@ func (self *SidecarPlans) signin(id string, replace bool) error {
 	if id != sidecar.PlanIdChatGpt && id != sidecar.PlanIdGrok {
 		return sidecar.ErrPlanSigninRefused
 	}
+	return self.signinPresented(self.ctx, id, replace, false, self.hostPresenter())
+}
+
+// Shows the pages of a sign-in with the host Sidecar.SetConnectHost installed,
+// nil without one.
+func (self *SidecarPlans) hostPresenter() sidecar.PlanPresenter {
+	host, _, _ := self.owner.computeHosts()
+	if host == nil {
+		return nil
+	}
+	return func(page *sidecar.PlanPresentation) (string, error) {
+		return sidecarPresentPlan(host, page)
+	}
+}
+
+// Whether a page of the company's own can come back to this app: a phone needs
+// its registered address for that, and a desktop's daemon has its own.
+func (self *SidecarPlans) canReturn() bool {
+	host, _, _ := self.owner.computeHosts()
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return host != nil && (self.args.remote != nil || self.scheme != "")
+}
+
+// A sign-in whose pages present shows, nil for a device that can show none. It
+// ends with ctx. accepted is whether
+// the person went on past Grok's notice for it, else AcceptGrokNotice says so.
+func (self *SidecarPlans) signinPresented(ctx context.Context, id string, replace bool, accepted bool, present sidecar.PlanPresenter) error {
 	self.stateLock.Lock()
 	if self.stopSignin != nil {
 		self.stateLock.Unlock()
 		return sidecar.ErrPlanSigninRefused
 	}
-	scheme, accepted := self.scheme, self.noticeAccepted
+	scheme := self.scheme
+	accepted = accepted || self.noticeAccepted
 	if id == sidecar.PlanIdGrok {
 		if !accepted {
 			self.stateLock.Unlock()
@@ -242,7 +297,7 @@ func (self *SidecarPlans) signin(id string, replace bool) error {
 		}
 		self.noticeAccepted = false
 	}
-	ctx, cancel := context.WithCancel(self.ctx)
+	ctx, cancel := sidecarWithEither(self.ctx, ctx)
 	self.signingIn, self.stopSignin = id, cancel
 	self.stateLock.Unlock()
 
@@ -253,16 +308,15 @@ func (self *SidecarPlans) signin(id string, replace bool) error {
 			self.signingIn, self.stopSignin = "", nil
 			self.stateLock.Unlock()
 		}()
-		return self.presentSignin(ctx, id, scheme, accepted, replace)
+		return self.presentSignin(ctx, id, scheme, accepted, replace, present)
 	}()
 	return self.completed(err)
 }
 
 // The callback and the polling or confirmation request all share this
 // attempt's context. Discard an answer returned by a dismissed host.
-func (self *SidecarPlans) presentSignin(ctx context.Context, id, scheme string, accepted, replace bool) error {
-	host, _, _ := self.owner.computeHosts()
-	if host == nil {
+func (self *SidecarPlans) presentSignin(ctx context.Context, id, scheme string, accepted, replace bool, show sidecar.PlanPresenter) error {
+	if show == nil {
 		return sidecar.ErrPlanSigninPlatform
 	}
 	present := func(page *sidecar.PlanPresentation) (string, error) {
@@ -272,7 +326,7 @@ func (self *SidecarPlans) presentSignin(ctx context.Context, id, scheme string, 
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
-		answer, err := sidecarPresentPlan(host, page)
+		answer, err := show(page)
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
@@ -325,19 +379,22 @@ func sidecarRemotePlanSignin(ctx context.Context, remote sidecarBackend, method 
 
 // The person's confirmed disconnect applies to this account on all devices.
 func (self *SidecarPlans) Disconnect(id string) error {
-	return traceWithError(func() error { return self.change(id, false, false) })
+	return traceWithError(func() error { return self.change(self.ctx, id, false, false) })
 }
 
 // A standing answer to a limit only permits waiting until its reset.
 func (self *SidecarPlans) SetLimitWait(id string, wait bool) error {
-	return traceWithError(func() error { return self.change(id, true, wait) })
+	return traceWithError(func() error { return self.change(self.ctx, id, true, wait) })
 }
 
 // On either backend the core requires the same approval-capable member.
-func (self *SidecarPlans) change(id string, limit, wait bool) error {
-	if err := self.ctx.Err(); err != nil {
+// The act ends with ctx.
+func (self *SidecarPlans) change(ctx context.Context, id string, limit, wait bool) error {
+	if err := errors.Join(self.ctx.Err(), ctx.Err()); err != nil {
 		return err
 	}
+	ctx, cancel := sidecarWithEither(self.ctx, ctx)
+	defer cancel()
 	if id != sidecar.PlanIdChatGpt && id != sidecar.PlanIdGrok {
 		return sidecar.ErrPlanSigninRefused
 	}
@@ -345,19 +402,19 @@ func (self *SidecarPlans) change(id string, limit, wait bool) error {
 	if local := self.args.local; local != nil {
 		end, getErr := local.PlanEnd()
 		if getErr != nil {
-			return sidecar.PlanControlError(getErr)
+			return sidecarPlanControlError(getErr)
 		}
 		if limit {
-			err = end.SetLimitWait(self.ctx, sidecar.SidecarActConfirmed, id, wait)
+			err = end.SetLimitWait(ctx, sidecar.SidecarActConfirmed, id, wait)
 		} else {
-			_, err = end.Disconnect(self.ctx, &sidecar.PlanEndArgs{Origin: sidecar.SidecarActConfirmed, PlanId: id})
+			_, err = end.Disconnect(ctx, &sidecar.PlanEndArgs{Origin: sidecar.SidecarActConfirmed, PlanId: id})
 		}
 	} else if remote := self.args.remote; remote != nil {
 		method := sidecar.DaemonMethodPlanDisconnect
 		if limit {
 			method = sidecar.DaemonMethodPlanWait
 		}
-		err = remote.call(self.ctx, method, &sidecar.DaemonPlanParams{Network: sidecarSupportNetwork(remote), Id: id, Wait: wait}, true, &struct{}{})
+		err = remote.call(ctx, method, &sidecar.DaemonPlanParams{Network: sidecarSupportNetwork(remote), Id: id, Wait: wait}, true, &struct{}{})
 	} else {
 		return errSidecarModelsNoCore
 	}
@@ -376,50 +433,92 @@ func (self *SidecarPlans) GatewayWarning(id, harness string) string {
 	return text
 }
 
+// The desktop's own switches, nil on a device that has none.
+type sidecarPlanGateway interface {
+	SetPlanGateway(context.Context, sidecar.SidecarActOrigin, *sidecar.DaemonPlanGatewayParams) error
+}
+
+// Whether apps of this computer can use a plan: a phone has no such switch.
+func (self *SidecarPlans) hasGateway() bool {
+	if local := self.args.local; local != nil {
+		_, ok := any(local).(sidecarPlanGateway)
+		return ok
+	}
+	return self.args.remote != nil
+}
+
 // This desktop alone. A phone can read reports but lacks the setter.
 func (self *SidecarPlans) SetGateway(id, harness string, on bool) error {
 	return traceWithError(func() error {
-		if err := self.ctx.Err(); err != nil {
-			return err
-		}
-		warning, err := sidecar.PlanGatewayWarning(id, harness)
-		if err != nil {
-			return err
-		}
 		self.stateLock.Lock()
 		shown := self.warning
 		self.warning = ""
 		self.stateLock.Unlock()
-		if on && shown != warning {
-			return sidecar.ErrPlanSigninRefused
-		}
-		args := &sidecar.DaemonPlanGatewayParams{Plan: id, Harness: harness, On: on, Warning: shown}
-		if self.args.local != nil {
-			desktop, ok := any(self.args.local).(interface {
-				SetPlanGateway(context.Context, sidecar.SidecarActOrigin, *sidecar.DaemonPlanGatewayParams) error
-			})
-			if !ok {
-				return sidecar.ErrPlanSigninPlatform
-			}
-			err = desktop.SetPlanGateway(self.ctx, sidecar.SidecarActConfirmed, args)
-		} else if remote := self.args.remote; remote != nil {
-			args.Network = sidecarSupportNetwork(remote)
-			err = remote.call(self.ctx, sidecar.DaemonMethodPlanGateway, args, true, &struct{}{})
-		} else {
-			return errSidecarModelsNoCore
-		}
-		return self.completed(err)
+		return self.setGateway(self.ctx, id, harness, on, shown)
 	})
+}
+
+// Turns a switch, on only for a person who was shown its warning. It ends with
+// ctx.
+func (self *SidecarPlans) setGateway(ctx context.Context, id, harness string, on bool, shown string) error {
+	if err := errors.Join(self.ctx.Err(), ctx.Err()); err != nil {
+		return err
+	}
+	ctx, cancel := sidecarWithEither(self.ctx, ctx)
+	defer cancel()
+	warning, err := sidecar.PlanGatewayWarning(id, harness)
+	if err != nil {
+		return err
+	}
+	if on && shown != warning {
+		return sidecar.ErrPlanSigninRefused
+	}
+	args := &sidecar.DaemonPlanGatewayParams{Plan: id, Harness: harness, On: on, Warning: shown}
+	if self.args.local != nil {
+		desktop, ok := any(self.args.local).(sidecarPlanGateway)
+		if !ok {
+			return sidecar.ErrPlanSigninPlatform
+		}
+		err = desktop.SetPlanGateway(ctx, sidecar.SidecarActConfirmed, args)
+	} else if remote := self.args.remote; remote != nil {
+		args.Network = sidecarSupportNetwork(remote)
+		err = remote.call(ctx, sidecar.DaemonMethodPlanGateway, args, true, &struct{}{})
+	} else {
+		return errSidecarModelsNoCore
+	}
+	return self.completed(err)
+}
+
+// What an app may be told of an error. A daemon tells one of them by its words
+// alone, and that no daemon answers is no refusal.
+func sidecarPlanControlError(err error) error {
+	if errors.Is(err, errSidecarRemoteOffline) {
+		return errSidecarRemoteOffline
+	}
+	var control *sidecarControlError
+	if errors.As(err, &control) {
+		for _, told := range sidecarPlanControlErrors {
+			if control.Message == told.Error() {
+				return told
+			}
+		}
+	}
+	return sidecar.PlanControlError(err)
+}
+
+// The errors that sidecar.PlanControlError passes on, less those that name
+// something of the call's.
+var sidecarPlanControlErrors = []error{
+	sidecar.ErrPlanSigninDark, sidecar.ErrPlanNotConnected, sidecar.ErrPlanNotRevoked, sidecar.ErrPlanWaitingForDevice, sidecar.ErrPlanEndNoCopy,
+	sidecar.ErrPlanOff, sidecar.ErrConnectDeclined, sidecar.ErrPlanSigninExpired, sidecar.ErrPlanSigninPlatform, sidecar.ErrPlanSigninDenied,
+	sidecar.ErrPlanSigninLapsed, sidecar.ErrPlanSigninFailed, sidecar.ErrGooglePlanGateway, sidecar.ErrGooglePlanVersion,
+	sidecar.ErrGooglePlanMachine, sidecar.ErrGooglePlanRestart, sidecar.ErrGooglePlanStopped,
 }
 
 // Notify outside the state lock after a committed change.
 func (self *SidecarPlans) completed(err error) error {
 	if err != nil {
-		var control *sidecarControlError
-		if errors.As(err, &control) && control.Message == sidecar.ErrPlanSigninDark.Error() {
-			return sidecar.ErrPlanSigninDark
-		}
-		return sidecar.PlanControlError(err)
+		return sidecarPlanControlError(err)
 	}
 	for _, listener := range self.listeners.Get() {
 		connect.HandleError(listener.PlansChanged)
