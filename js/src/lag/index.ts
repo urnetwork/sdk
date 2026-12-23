@@ -1,8 +1,8 @@
-// The lag.dev browser SDK (lag.dev/PLAN.md S), as `@urnetwork/sdk/lag`:
+// The lag.dev browser SDK (lag.dev/PLAN.md S), as `urnetwork/lag`:
 // plain TypeScript that never loads the wasm, for a page that needs only
 // fetch, WebSocket and WebCrypto.
 //
-//   import { openLagSession, countryColorHex, extenderColorHex } from "@urnetwork/sdk/lag";
+//   import { openLagSession, countryColorHex, extenderColorHex } from "urnetwork/lag";
 //
 // Colors, names, the protobuf reader and the feed client are S1-S3; the guest
 // session, the api calls, the lag client, its keystream and its statistics

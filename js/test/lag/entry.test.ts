@@ -5,7 +5,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { registerTsResolve } from "../ts-resolve.ts";
 
-// lag.dev/PLAN.md S, decision 13: `@urnetwork/sdk/lag` is plain TypeScript
+// lag.dev/PLAN.md S, decision 13: `urnetwork/lag` is plain TypeScript
 // built like ./client, and never loads the ~66 MB wasm
 const jsDir = fileURLToPath(new URL("../..", import.meta.url));
 const src = join(jsDir, "src");
