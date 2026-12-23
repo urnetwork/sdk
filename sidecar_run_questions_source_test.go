@@ -17,7 +17,7 @@ func testCoreQuestion(change func(request *sidecar.HarnessQuestionRequest)) *sid
 		Id: sidecar.Id{15: 1}, AgentId: sidecar.Id{15: 2}, RunId: sidecar.Id{15: 3},
 		AskedAt: at, Deadline: at.Add(time.Minute), Attended: true, Tainted: true, Working: true,
 		Questions: []sidecar.HarnessQuestion{{
-			Header: "Login", Question: "Which one\u202e first?\nPay\u200cPal \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645", Recommended: &recommended,
+			Header: "Login", Question: "Which one\u202e first? Pay\u200cPal \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645", Recommended: &recommended,
 			Options: []sidecar.HarnessQuestionOption{{Label: "Mail", Description: "A code"}, {Label: "Google", Description: "OAuth", Preview: "a\nb"}},
 		}},
 	}
