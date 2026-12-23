@@ -2417,6 +2417,7 @@ EXPORTS
 	urnet_sidecar_programs_run
 	urnet_sidecar_programs_run_by
 	urnet_sidecar_programs_schedule
+	urnet_sidecar_programs_set_instructions
 	urnet_sidecar_programs_set_pick
 	urnet_sidecar_programs_set_single_attempt
 	urnet_sidecar_programs_share

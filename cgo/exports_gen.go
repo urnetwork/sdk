@@ -38810,6 +38810,21 @@ func urnet_sidecar_programs_schedule(self C.uint64_t, reviewId *C.char, outError
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_programs_set_instructions
+func urnet_sidecar_programs_set_instructions(self C.uint64_t, programId *C.char, version *C.char, agent *C.char, instructions *C.char, confirmed C.bool, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_programs_set_instructions")
+	self_, ok := resolveHandle[*sdk.SidecarPrograms](uint64(self), "urnet_sidecar_programs_set_instructions")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.SetInstructions(goString(programId), goString(version), goString(agent), goString(instructions), bool(confirmed))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_programs_set_pick
 func urnet_sidecar_programs_set_pick(self C.uint64_t, programId *C.char, version *C.char, task *C.char, combination *C.char, acknowledged C.bool, outError **C.char) C.bool {
 	defer cgoGuard("urnet_sidecar_programs_set_pick")

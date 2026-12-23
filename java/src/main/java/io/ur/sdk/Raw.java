@@ -2486,6 +2486,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_programs_run(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_programs_run_by(long a0, String a1, String a2, String a3, PointerByReference a4);
   Pointer urnet_sidecar_programs_schedule(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_programs_set_instructions(long a0, String a1, String a2, String a3, String a4, byte a5, PointerByReference a6);
   byte urnet_sidecar_programs_set_pick(long a0, String a1, String a2, String a3, String a4, byte a5, PointerByReference a6);
   byte urnet_sidecar_programs_set_single_attempt(long a0, String a1, String a2, byte a3, byte a4, PointerByReference a5);
   Pointer urnet_sidecar_programs_share(long a0, String a1, PointerByReference a2);

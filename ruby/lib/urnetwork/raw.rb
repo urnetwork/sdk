@@ -2485,6 +2485,7 @@ module URnetwork
       attach_function :urnet_sidecar_programs_run, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_run_by, [:uint64, :string, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_schedule, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_programs_set_instructions, [:uint64, :string, :string, :string, :string, :bool, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_set_pick, [:uint64, :string, :string, :string, :string, :bool, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_programs_set_single_attempt, [:uint64, :string, :string, :bool, :bool, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_programs_share, [:uint64, :string, :pointer], :pointer, blocking: true

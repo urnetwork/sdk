@@ -4647,6 +4647,7 @@ char* urnet_sidecar_programs_review_trust(uint64_t self, const char* program_id,
 char* urnet_sidecar_programs_run(uint64_t self, const char* program_id, const char* inputs_json, char** out_error);
 char* urnet_sidecar_programs_run_by(uint64_t self, const char* program_id, const char* inputs_json, const char* due, char** out_error);
 char* urnet_sidecar_programs_schedule(uint64_t self, const char* review_id, char** out_error);
+char* urnet_sidecar_programs_set_instructions(uint64_t self, const char* program_id, const char* version, const char* agent, const char* instructions, bool confirmed, char** out_error);
 bool urnet_sidecar_programs_set_pick(uint64_t self, const char* program_id, const char* version, const char* task, const char* combination, bool acknowledged, char** out_error);
 bool urnet_sidecar_programs_set_single_attempt(uint64_t self, const char* program_id, const char* version, bool single_attempt, bool confirmed, char** out_error);
 char* urnet_sidecar_programs_share(uint64_t self, const char* review_id, char** out_error);

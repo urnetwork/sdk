@@ -4573,6 +4573,8 @@ def bind(lib):
     lib.urnet_sidecar_programs_run_by.restype = c_void_p
     lib.urnet_sidecar_programs_schedule.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_programs_schedule.restype = c_void_p
+    lib.urnet_sidecar_programs_set_instructions.argtypes = [c_uint64, c_char_p, c_char_p, c_char_p, c_char_p, c_bool, POINTER(c_void_p)]
+    lib.urnet_sidecar_programs_set_instructions.restype = c_void_p
     lib.urnet_sidecar_programs_set_pick.argtypes = [c_uint64, c_char_p, c_char_p, c_char_p, c_char_p, c_bool, POINTER(c_void_p)]
     lib.urnet_sidecar_programs_set_pick.restype = c_bool
     lib.urnet_sidecar_programs_set_single_attempt.argtypes = [c_uint64, c_char_p, c_char_p, c_bool, c_bool, POINTER(c_void_p)]

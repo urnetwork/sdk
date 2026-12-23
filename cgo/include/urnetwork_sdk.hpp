@@ -42082,6 +42082,7 @@ public:
 	std::string run(const std::string& program_id, const std::string& inputs_json) const;
 	std::string runBy(const std::string& program_id, const std::string& inputs_json, const std::string& due) const;
 	std::string schedule(const std::string& review_id) const;
+	std::string setInstructions(const std::string& program_id, const std::string& version, const std::string& agent, const std::string& instructions, bool confirmed) const;
 	void setPick(const std::string& program_id, const std::string& version, const std::string& task, const std::string& combination, bool acknowledged) const;
 	void setSingleAttempt(const std::string& program_id, const std::string& version, bool single_attempt, bool confirmed) const;
 	std::string share(const std::string& review_id) const;
@@ -66573,6 +66574,14 @@ inline std::string SidecarPrograms::runBy(const std::string& program_id, const s
 inline std::string SidecarPrograms::schedule(const std::string& review_id) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_programs_schedule(handle(), review_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarPrograms::setInstructions(const std::string& program_id, const std::string& version, const std::string& agent, const std::string& instructions, bool confirmed) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_set_instructions(handle(), program_id.c_str(), version.c_str(), agent.c_str(), instructions.c_str(), confirmed, &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
