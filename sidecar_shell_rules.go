@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 // The rules of the apps' shell (DESIGN-UI.md Tabs, A1, ST1): whether the sidecar's tabs show, which tabs and in what
 // order, what a tap on one does, where a link lands, which rows the sidecar adds to Account and Settings, and what each
@@ -96,6 +96,10 @@ const (
 	SidecarShellRowModels             = "models"
 	SidecarShellRowMemory             = "memory"
 	SidecarShellRowDefaultMentor      = "default_mentor"
+	SidecarShellRowWidgets            = "widgets"
+	SidecarShellRowExtenders          = "extenders"
+	SidecarShellRowCheckIp            = "check_ip"
+	SidecarShellRowReview             = "review"
 	SidecarShellRowSurvey             = "survey"
 )
 
@@ -105,6 +109,8 @@ const (
 	SidecarShellGroupPrivacy   = "privacy"
 	SidecarShellGroupDevices   = "devices"
 	SidecarShellGroupAgents    = "agents"
+	// what the phones' and the Mac's Account held before the five tabs. It has no title
+	SidecarShellGroupMore = "more"
 )
 
 // An area's state (Areas; sidecar_areas.go).
@@ -356,7 +362,8 @@ func (self sidecarShellGate) accountRows() []sidecarShellRow {
 	}
 }
 
-// Settings' rows: the sidecar's while the shell is open, with the survey, whose tab the conversation took.
+// Settings' rows: the sidecar's while the shell is open, with those that Account's short list has no place for and the
+// survey, whose tab the conversation took. An app leaves out a row it has no page for.
 func (self sidecarShellGate) settingsRows() []sidecarShellRow {
 	if !self.open() {
 		return nil
@@ -374,6 +381,10 @@ func (self sidecarShellGate) settingsRows() []sidecarShellRow {
 		{id: SidecarShellRowModels, groupId: SidecarShellGroupAgents},
 		{id: SidecarShellRowMemory, groupId: SidecarShellGroupAgents},
 		{id: SidecarShellRowDefaultMentor, groupId: SidecarShellGroupAgents},
+		{id: SidecarShellRowWidgets, groupId: SidecarShellGroupMore},
+		{id: SidecarShellRowExtenders, groupId: SidecarShellGroupMore},
+		{id: SidecarShellRowCheckIp, groupId: SidecarShellGroupMore},
+		{id: SidecarShellRowReview, groupId: SidecarShellGroupMore},
 		{id: SidecarShellRowSurvey},
 	}
 }
