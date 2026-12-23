@@ -64,9 +64,20 @@ func newTestAppOtherMembersDevice() *testAppDevice {
 	return &testAppDevice{networkId: testAppNetworkId, memberId: testAppOtherMemberId, clientId: testAppOtherClientId}
 }
 
+// What the core says in a state of memberId's sidecar: whose it is, unless none is recorded or its keychain is closed.
+func newTestAppCore(memberId string, stateId string, reasonId string) sidecarAppCore {
+	core := sidecarAppCore{stateId: stateId, reasonId: reasonId, enrolled: stateId != "unenrolled" || reasonId != ""}
+	if core.enrolled && stateId != "locked" && reasonId != "keystore_lost" {
+		core.memberId = memberId
+	}
+	return core
+}
+
 // One Sidecar as the host drives it. Every field is under its platform's stateLock.
 type testAppRole struct {
 	platform *testAppPlatform
+	// whose place it opened in
+	memberId string
 	device   *testAppDevice
 	owner    *Sidecar
 
@@ -106,13 +117,21 @@ func (self *testAppRole) finishClose() {
 	synctest.Wait()
 }
 
+// The core is in another state, and hasn't said so.
+func (self *testAppRole) moves(stateId string, reasonId string) {
+	self.platform.settledSet(func() { self.said = newTestAppCore(self.memberId, stateId, reasonId) })
+}
+
 // The core is in another state, and says so.
 func (self *testAppRole) says(stateId string, reasonId string) {
+	self.moves(stateId, reasonId)
+	self.tells()
+}
+
+// The core says that something of its state changed.
+func (self *testAppRole) tells() {
 	var changed func()
-	self.platform.settledSet(func() {
-		self.said.stateId, self.said.reasonId = stateId, reasonId
-		changed = self.changed
-	})
+	self.platform.settledSet(func() { changed = self.changed })
 	changed()
 	synctest.Wait()
 }
@@ -192,6 +211,8 @@ type testAppPlatform struct {
 	claimCount     int
 	// each ask whether the account has a way to sign in, which the test answers
 	guestReads []func(guest bool, err error)
+	// how often the device client of an instance was written down
+	enrolledCount int
 	// how far the phone's clock is ahead of the timers, which stand still while the OS holds the process
 	held time.Duration
 	over bool
@@ -267,6 +288,7 @@ func (self *testAppPlatform) open(account *sidecarAppAccount, instance string, k
 }
 
 func (self *testAppPlatform) setEnrolledUnder(instance string, clientId string) {
+	self.set(func() { self.enrolledCount += 1 })
 	self.phone.setEnrolledUnder(instance, clientId)
 }
 
@@ -310,6 +332,8 @@ type testAppShell struct {
 	open      bool
 	listener  SidecarShellListener
 	attached  *Sidecar
+	// how often it was given a Sidecar
+	givenCount int
 }
 
 func (self *testAppShell) IsOpen() bool {
@@ -329,6 +353,15 @@ func (self *testAppShell) AttachSidecar(owner *Sidecar) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.attached = owner
+	if owner != nil {
+		self.givenCount += 1
+	}
+}
+
+func (self *testAppShell) given() int {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.givenCount
 }
 
 func (self *testAppShell) shows() *Sidecar {
@@ -356,11 +389,36 @@ type testAppHost struct {
 	shell    *testAppShell
 	device   *testAppDevice
 	told     int
+	// each snapshot the app read as it was told
+	read []*SidecarAppHostSnapshot
 }
 
 // See SidecarAppHostListener.
 func (self *testAppHost) HostChanged() {
-	self.platform.set(func() { self.told += 1 })
+	snapshot := self.GetSnapshot()
+	self.platform.set(func() {
+		self.told += 1
+		self.read = append(self.read, snapshot)
+	})
+}
+
+// No snapshot since the last ask led to a Sidecar or named one, and the shell was given none.
+func (self *testAppHost) requireNothingShown(given int) {
+	self.t.Helper()
+	var read []*SidecarAppHostSnapshot
+	self.platform.settledSet(func() { read, self.read = self.read, nil })
+	for _, snapshot := range append(read, self.GetSnapshot()) {
+		if snapshot.SessionId != 0 || snapshot.FillSessionId != 0 || snapshot.SearchSessionId != 0 || snapshot.WakeSessionId != 0 ||
+			snapshot.NetworkId+snapshot.ClientId+snapshot.Instance+snapshot.SidecarId != "" || snapshot.Runs {
+			self.t.Fatalf("a snapshot shows %+v", *snapshot)
+		}
+	}
+	for sessionId := range int64(10) {
+		if self.GetSidecar(sessionId) != nil {
+			self.t.Fatalf("session %d has a Sidecar", sessionId)
+		}
+	}
+	connect.AssertEqual(self.t, self.shell.given(), given)
 }
 
 // Runs test over a host whose shell is open and whose phone is signed in, enrolled and unlocked, with the app in the
@@ -434,15 +492,16 @@ func (self *testAppHost) lastOpen() *testAppOpen {
 // Answers the last open with a core that says this of itself.
 func (self *testAppHost) openedWith(core sidecarAppCore) *testAppRole {
 	self.t.Helper()
-	role := &testAppRole{platform: self.platform, owner: &Sidecar{}, said: core}
-	self.lastOpen().answer <- testAppOpened{role: role}
+	open := self.lastOpen()
+	role := &testAppRole{platform: self.platform, memberId: open.account.memberId.String(), owner: &Sidecar{}, said: core}
+	open.answer <- testAppOpened{role: role}
 	synctest.Wait()
 	return role
 }
 
 func (self *testAppHost) opened(stateId string, reasonId string) *testAppRole {
 	self.t.Helper()
-	return self.openedWith(sidecarAppCore{stateId: stateId, reasonId: reasonId})
+	return self.openedWith(newTestAppCore(self.lastOpen().account.memberId.String(), stateId, reasonId))
 }
 
 // The app comes to the front and its Sidecar opens.
@@ -495,27 +554,31 @@ func TestSidecarAppHostOpensOnlyWithAllItNeeds(t *testing.T) {
 // What each state lets a screen do.
 func TestSidecarAppHostTellsAScreenWhatItMayDo(t *testing.T) {
 	for _, c := range []struct {
-		stateId  string
-		reasonId string
-		runs     bool
-		shows    bool
-		forgets  bool
+		stateId   string
+		reasonId  string
+		runs      bool
+		shows     bool
+		forgets   bool
+		sidecarId string
 	}{
-		{stateId: "online", runs: true, shows: true},
-		{stateId: "offline", runs: true, shows: true},
+		{stateId: "online", runs: true, shows: true, sidecarId: "a-sidecar"},
+		{stateId: "offline", runs: true, shows: true, sidecarId: "a-sidecar"},
+		// whose it is isn't known yet
 		{stateId: "locked"},
-		{stateId: "revoked", forgets: true},
-		{stateId: "unenrolled", reasonId: "session_ended", forgets: true},
-		{stateId: "unenrolled", reasonId: "keystore_lost"},
+		{stateId: "revoked", forgets: true, sidecarId: "a-sidecar"},
+		{stateId: "unenrolled", reasonId: "session_ended", forgets: true, sidecarId: "a-sidecar"},
+		{stateId: "unenrolled", reasonId: "keystore_lost", sidecarId: "a-sidecar"},
 	} {
 		t.Run(c.stateId+c.reasonId, func(t *testing.T) {
 			testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
 				host.SetForeground(true)
-				host.openedWith(sidecarAppCore{stateId: c.stateId, reasonId: c.reasonId, sidecarId: "a-sidecar"})
+				core := newTestAppCore(testAppMemberId, c.stateId, c.reasonId)
+				core.sidecarId = "a-sidecar"
+				host.openedWith(core)
 				connect.AssertEqual(t, host.state(), strings.TrimSuffix(c.stateId+" "+c.reasonId, " "))
 				snapshot := host.GetSnapshot()
 				connect.AssertEqual(t, []bool{snapshot.Runs, snapshot.Shows, snapshot.Forgets}, []bool{c.runs, c.shows, c.forgets})
-				connect.AssertEqual(t, []string{snapshot.CoreStateId, snapshot.CoreReasonId, snapshot.SidecarId}, []string{c.stateId, c.reasonId, "a-sidecar"})
+				connect.AssertEqual(t, []string{snapshot.CoreStateId, snapshot.CoreReasonId, snapshot.SidecarId}, []string{c.stateId, c.reasonId, c.sidecarId})
 
 				host.SetForeground(false)
 				snapshot = host.GetSnapshot()
@@ -754,20 +817,32 @@ func TestSidecarAppHostOpensNoneForASignInThatNamesNobody(t *testing.T) {
 	})
 }
 
-// Another member's sidecar in this person's place: the core names whose it is, or refuses to go on with it. Nothing of
-// it is shown, and only another sign-in asks again.
+// Another member's sidecar in this person's place: the core names whose it is, at once or once it is unlocked, or
+// refuses to go on with it. Nothing of it is shown, run or written down, and only another sign-in asks again.
 func TestSidecarAppHostClosesAnotherMembersSidecar(t *testing.T) {
 	refused := sidecarResultOf("", fmt.Errorf("enroll: %w", sidecar.ErrSidecarOtherMember))
 	connect.AssertEqual(t, refused.Code, SidecarErrorOtherMember)
+	theirs := newTestAppCore(testAppOtherMemberId, "online", "")
+	theirs.sidecarId, theirs.parentClientId = "theirs", testAppClientId
+	locked := newTestAppCore(testAppOtherMemberId, "locked", "")
+	locked.parentClientId = testAppClientId
+	nameless := theirs
+	nameless.stateId, nameless.reasonId, nameless.memberId = "unenrolled", "expired", ""
 	for _, c := range []struct {
 		name string
 		core sidecarAppCore
-		// the core doesn't say whose it is until it is enrolled again
-		refused bool
+		// what it is asked for, and what it says then
+		calls   string
+		answers func(role *testAppRole)
 	}{
-		{name: "named", core: sidecarAppCore{stateId: "online", sidecarId: "theirs", memberId: testAppOtherMemberId}},
-		{name: "refused", core: sidecarAppCore{stateId: "unenrolled", reasonId: "expired"}, refused: true},
-		{name: "refused while it runs", core: sidecarAppCore{stateId: "online", sidecarId: "theirs"}, refused: true},
+		{name: "named", core: theirs},
+		{name: "named once unlocked", core: locked, calls: "unlock", answers: func(role *testAppRole) {
+			role.platform.set(func() { role.said = theirs })
+			role.unlocks[0](&SidecarResult{Ok: true}, nil)
+		}},
+		{name: "refused", core: nameless, calls: "forwarding front clock enroll", answers: func(role *testAppRole) {
+			role.enrolls[0](refused, nil)
+		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
@@ -775,14 +850,16 @@ func TestSidecarAppHostClosesAnotherMembersSidecar(t *testing.T) {
 				host.SetDevice(&testAppDevice{networkId: testAppOtherNetworkId, memberId: testAppMemberId, clientId: testAppClientId})
 				host.SetForeground(true)
 				role := host.openedWith(c.core)
-				if c.refused {
-					role.enrolls[0](refused, nil)
+				if c.answers != nil {
+					connect.AssertEqual(t, role.called(), c.calls)
+					host.requireNothingShown(0)
+					c.answers(role)
 				}
-				connect.AssertEqual(t, role.isClosed(), true)
+				connect.AssertEqual(t, role.called(), "close")
+				host.requireNothingShown(0)
 				connect.AssertEqual(t, host.state(), "unavailable other_sign_in")
 				snapshot := host.GetSnapshot()
-				connect.AssertEqual(t, []bool{snapshot.CanRetry, snapshot.Runs, snapshot.Shows, snapshot.Forgets}, []bool{false, false, false, true})
-				connect.AssertEqual(t, snapshot.SidecarId, "")
+				connect.AssertEqual(t, []bool{snapshot.CanRetry, snapshot.Shows, snapshot.Forgets}, []bool{false, false, true})
 
 				role.finishClose()
 				host.Retry()
@@ -791,6 +868,10 @@ func TestSidecarAppHostClosesAnotherMembersSidecar(t *testing.T) {
 				host.SetForeground(true)
 				connect.AssertEqual(t, host.openCount(), 1)
 				connect.AssertEqual(t, host.state(), "unavailable other_sign_in")
+				// neither as this sign-in's nor as this person's
+				connect.AssertEqual(t, host.platform.phone.enrolledUnder(testAppOtherInstance), testAppOtherClientId)
+				host.platform.settledSet(func() { connect.AssertEqual(t, host.platform.enrolledCount, 0) })
+				connect.AssertEqual(t, host.lastPerson, sidecarAppPerson{})
 
 				host.SetDevice(newTestAppDevice())
 				host.opened("online", "")
@@ -798,6 +879,95 @@ func TestSidecarAppHostClosesAnotherMembersSidecar(t *testing.T) {
 			})
 		})
 	}
+	// api can know better than the core, whose own token named this person
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.platform.phone.setEnrolledUnder(testAppOtherInstance, testAppOtherClientId)
+		host.SetDevice(&testAppDevice{networkId: testAppOtherNetworkId, memberId: testAppMemberId, clientId: testAppClientId})
+		role := host.front("online", "")
+		role.enrolls[0](refused, nil)
+		connect.AssertEqual(t, role.isClosed(), true)
+		connect.AssertEqual(t, host.state(), "unavailable other_sign_in")
+		connect.AssertEqual(t, host.shell.shows() == nil, true)
+		connect.AssertEqual(t, host.platform.phone.enrolledUnder(testAppOtherInstance), testAppOtherClientId)
+	})
+}
+
+// Until the core has said whose it is nobody has the Sidecar, and it is told nothing that would let it run, show or ask
+// anything: it has no shell, screen, browser, device or window, and stays paused.
+func TestSidecarAppHostHandsNothingOverBeforeItKnowsWhoseItIs(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.SetConnectHost(&testAppConnectHost{})
+		host.SetLocale("de-AT")
+		locked := newTestAppCore(testAppMemberId, "locked", "")
+		locked.parentClientId = testAppClientId
+		host.SetForeground(true)
+		role := host.openedWith(locked)
+		connect.AssertEqual(t, role.called(), "unlock")
+		// whatever the app reports meanwhile
+		host.CheckClock()
+		host.SetLocale("fr")
+		host.setShell(host.shell)
+		role.tells()
+		host.SetForeground(false)
+		host.SetWindow(SidecarAppWindowWake, 25000)
+		host.SetWindow(SidecarAppWindowFill, 25000)
+		host.SetForeground(true)
+		connect.AssertEqual(t, role.called(), "")
+		host.requireNothingShown(0)
+		host.platform.settledSet(func() { connect.AssertEqual(t, role.served, sidecarAppServices{}) })
+		connect.AssertEqual(t, host.openCount(), 1)
+
+		role.moves("offline", "")
+		role.unlocks[0](&SidecarResult{Ok: true}, nil)
+		connect.AssertEqual(t, role.called(), "forwarding front clock")
+		connect.AssertEqual(t, host.app() == role.owner, true)
+		connect.AssertEqual(t, host.shell.shows() == role.owner, true)
+		host.platform.settledSet(func() { connect.AssertEqual(t, role.served.locale, "fr") })
+	})
+	// a window's waits for the same
+	for _, kindId := range []string{SidecarAppWindowFill, SidecarAppWindowSearch, SidecarAppWindowWake} {
+		testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+			host.SetWindow(kindId, 25000)
+			role := host.openedWith(newTestAppCore(testAppMemberId, "locked", ""))
+			connect.AssertEqual(t, role.called(), "")
+			host.requireNothingShown(0)
+			role.says("offline", "")
+			connect.AssertEqual(t, host.window(kindId) == role.owner, true)
+		})
+	}
+}
+
+// One that is open and names nobody is nobody's to see. "Try again" opens it anew.
+func TestSidecarAppHostShowsNoneThatNamesNobody(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.SetForeground(true)
+		role := host.openedWith(sidecarAppCore{stateId: "offline", enrolled: true, sidecarId: "whose"})
+		connect.AssertEqual(t, host.state(), "unavailable open_failed")
+		connect.AssertEqual(t, host.GetSnapshot().CanRetry, true)
+		connect.AssertEqual(t, role.called(), "")
+		host.requireNothingShown(0)
+		host.Retry()
+		connect.AssertEqual(t, role.called(), "close")
+		role.finishClose()
+		connect.AssertEqual(t, host.openCount(), 2)
+		host.opened("offline", "")
+		connect.AssertEqual(t, host.state(), "offline")
+	})
+}
+
+// A new identity that was interrupted names nobody until its enrollment is done, which is asked for and shown after.
+func TestSidecarAppHostFinishesAnInterruptedEnrollment(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.SetForeground(true)
+		role := host.openedWith(sidecarAppCore{stateId: "unenrolled", enrolled: true})
+		connect.AssertEqual(t, role.called(), "forwarding front clock enroll")
+		connect.AssertEqual(t, host.state(), "unenrolled")
+		host.requireNothingShown(0)
+		role.moves("offline", "")
+		role.enrolls[0](&SidecarResult{Ok: true, Value: "a-sidecar"}, nil)
+		connect.AssertEqual(t, host.state(), "offline")
+		connect.AssertEqual(t, host.app() == role.owner, true)
+	})
 }
 
 // The state an earlier build named by the network alone is asked whose it is, and is that person's from there on.
@@ -937,7 +1107,7 @@ func TestSidecarAppHostEnrolls(t *testing.T) {
 				// once a session, however often it says that it isn't
 				role.says(c.stateId, c.reasonId)
 				connect.AssertEqual(t, role.called(), "")
-				role.platform.set(func() { role.said.stateId, role.said.reasonId = "offline", "" })
+				role.moves("offline", "")
 				role.enrolls[0](&SidecarResult{Ok: true, Value: "a-sidecar"}, nil)
 				connect.AssertEqual(t, host.state(), "offline")
 				synctest.Wait()
@@ -954,7 +1124,9 @@ func TestSidecarAppHostTakesTheParentTheCoreNames(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
 		host.SetDevice(&testAppDevice{networkId: testAppOtherNetworkId, memberId: testAppMemberId, clientId: testAppClientId})
 		host.SetForeground(true)
-		role := host.openedWith(sidecarAppCore{stateId: "online", parentClientId: testAppClientId})
+		core := newTestAppCore(testAppMemberId, "online", "")
+		core.parentClientId = testAppClientId
+		role := host.openedWith(core)
 		connect.AssertEqual(t, role.called(), "forwarding front clock")
 		synctest.Wait()
 		connect.AssertEqual(t, host.platform.phone.enrolledUnder(testAppOtherInstance), testAppClientId)
@@ -990,7 +1162,7 @@ func TestSidecarAppHostAnEnrollmentThatIsRefused(t *testing.T) {
 func TestSidecarAppHostUnlocksOnce(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
 		role := host.front("locked", "")
-		connect.AssertEqual(t, role.called(), "forwarding front clock unlock")
+		connect.AssertEqual(t, role.called(), "unlock")
 		connect.AssertEqual(t, host.state(), "locked")
 		role.says("locked", "")
 		connect.AssertEqual(t, role.called(), "")
@@ -1000,10 +1172,11 @@ func TestSidecarAppHostUnlocksOnce(t *testing.T) {
 		connect.AssertEqual(t, host.GetSnapshot().Message, "no key")
 		role.says("offline", "")
 		connect.AssertEqual(t, host.state(), "offline")
+		connect.AssertEqual(t, role.called(), "forwarding front clock")
 	})
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
 		role := host.front("locked", "")
-		role.platform.set(func() { role.said.stateId = "offline" })
+		role.moves("offline", "")
 		role.unlocks[0](&SidecarResult{Ok: true, Value: "offline"}, nil)
 		connect.AssertEqual(t, host.state(), "offline")
 	})
@@ -1072,7 +1245,8 @@ func TestSidecarAppHostTriesWhatWasRefusedAgain(t *testing.T) {
 				connect.AssertEqual(t, host.state(), "unavailable keystore_failed")
 				connect.AssertEqual(t, host.GetSnapshot().CanRetry, true)
 				retry(host)
-				connect.AssertEqual(t, role.called(), called+"unlock")
+				// it was never told that the app is in front
+				connect.AssertEqual(t, role.called(), "unlock")
 				connect.AssertEqual(t, host.state(), "locked")
 				connect.AssertEqual(t, host.GetSnapshot().CanRetry, false)
 			})
@@ -1098,12 +1272,13 @@ func TestSidecarAppHostRepeatsNothingElse(t *testing.T) {
 	})
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
 		role := host.front("locked", "")
-		connect.AssertEqual(t, role.called(), "forwarding front clock unlock")
+		connect.AssertEqual(t, role.called(), "unlock")
 		host.Retry()
 		connect.AssertEqual(t, role.called(), "")
-		role.platform.set(func() { role.said.stateId = "online" })
+		role.moves("online", "")
 		role.unlocks[0](&SidecarResult{Ok: true}, nil)
 		connect.AssertEqual(t, host.state(), "online")
+		connect.AssertEqual(t, role.called(), "forwarding front clock")
 		// done
 		host.Retry()
 		connect.AssertEqual(t, role.called(), "")
@@ -1215,7 +1390,7 @@ func TestSidecarAppHostDropsWhatAClosedOneAnswers(t *testing.T) {
 		host.device.clientId = testAppOtherClientId
 		host.SignInChanged()
 		connect.AssertEqual(t, host.state(), "starting")
-		role.platform.set(func() { role.said.stateId = "online" })
+		role.moves("online", "")
 		role.enrolls[0](&SidecarResult{Ok: true}, nil)
 		role.changed()
 		connect.AssertEqual(t, host.state(), "starting")

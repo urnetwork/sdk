@@ -198,7 +198,7 @@ func (self *sidecarAppLocal) core() sidecarAppCore {
 	}
 	var enrollment sidecar.SidecarEnrollment
 	if err := json.Unmarshal([]byte(self.owner.GetEnrollment()), &enrollment); err == nil && enrollment.Enrolled {
-		core.parentClientId, core.memberId = enrollment.ParentClientId, enrollment.MemberId
+		core.enrolled, core.parentClientId, core.memberId = true, enrollment.ParentClientId, enrollment.MemberId
 	}
 	return core
 }

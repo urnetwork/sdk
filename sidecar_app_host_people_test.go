@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -43,6 +44,8 @@ type testAppPhone struct {
 	t      *testing.T
 	world  *testSidecarWorld
 	host   *SidecarAppHost
+	shell  *testAppShell
+	signer *testAppSigner
 	apiUrl string
 
 	stateLock sync.Mutex
@@ -53,19 +56,34 @@ type testAppPhone struct {
 	mintCount int
 }
 
+// Counts what a Sidecar asks of the person.
+type testAppSigner struct {
+	asks atomic.Int64
+}
+
+func (self *testAppSigner) GetAttestation() string {
+	self.asks.Add(1)
+	return ""
+}
+
+func (self *testAppSigner) SignWithPresence(messageBase64 string) string {
+	self.asks.Add(1)
+	return ""
+}
+
 func newTestAppPhone(t *testing.T) *testAppPhone {
 	t.Helper()
 	world := newTestSidecarWorld(t)
 	self := &testAppPhone{
 		sidecarAppPhone: newSidecarAppPhone(&SidecarAppHostSettings{StateRoot: world.stateDir, HostClass: SidecarHostClassAndroid}, world.keyStore, nil),
-		t:               t, world: world, bound: map[sidecar.Id][]string{},
+		t:               t, world: world, shell: &testAppShell{open: true}, signer: &testAppSigner{}, bound: map[sidecar.Id][]string{},
 	}
 	server := httptest.NewServer(http.HandlerFunc(self.serve))
 	t.Cleanup(server.Close)
 	self.apiUrl = server.URL
 	self.host = newSidecarAppHost(DefaultSidecarAppHostSettings(), self)
 	t.Cleanup(self.close)
-	self.host.setShell(&testAppShell{open: true})
+	self.host.setShell(self.shell)
 	self.host.SetUserUnlocked(true)
 	self.host.SetForeground(true)
 	return self
@@ -124,7 +142,7 @@ func (self *testAppPhone) open(account *sidecarAppAccount, instance string, kind
 	settings := self.sidecarSettings(instance, kindId)
 	// the core's part alone, with no component's listener
 	settings.Components = NewStringList()
-	owner, err := newSidecarLocal(context.Background(), self.world.space, self.world.keyStore, nil, settings, &sidecarLocalOptions{
+	owner, err := newSidecarLocal(context.Background(), self.world.space, self.world.keyStore, self.signer, settings, &sidecarLocalOptions{
 		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
 			settings.ApiUrl, settings.PlatformUrl = self.apiUrl, "wss://127.0.0.1:1"
 		},
@@ -219,6 +237,11 @@ func (self *testAppPhone) requireOnePersonEach() {
 		}
 	}
 }
+
+type testAppChanged func()
+
+// See SidecarAppHostListener.
+func (self testAppChanged) HostChanged() { self() }
 
 func testAppMemberClaims(memberId string) gojwt.MapClaims {
 	return gojwt.MapClaims{"network_id": testAppNetworkId, "user_id": NewId().String(), "member_id": memberId}
@@ -321,10 +344,22 @@ func TestSidecarAppHostAnotherMembersStateUnderThisName(t *testing.T) {
 	}
 	move(testAppInstance, testAppOtherMembersInstance)
 
+	given, asks, mints := phone.shell.given(), phone.signer.asks.Load(), phone.mints()
+	var shown atomic.Int64
+	sub := phone.host.AddListener(testAppChanged(func() {
+		if snapshot := phone.host.GetSnapshot(); snapshot.SessionId != 0 || snapshot.SidecarId != "" || snapshot.Runs {
+			shown.Add(1)
+		}
+	}))
 	signedIn := phone.signIn(testAppMemberClaims(testAppOtherMemberId))
 	phone.host.SetDevice(signedIn)
 	phone.until("it is refused", func(snapshot *SidecarAppHostSnapshot) bool { return snapshot.ReasonId == SidecarAppHostOtherSignIn })
 	phone.signOut()
+	// no screen, shell or prompt had it, no client was made for it, and it is not written down as this person's
+	connect.AssertEqual(t, []int64{shown.Load(), phone.signer.asks.Load()}, []int64{0, asks})
+	connect.AssertEqual(t, []int{phone.shell.given(), phone.mints()}, []int{given, mints})
+	connect.AssertEqual(t, phone.enrolledUnder(testAppOtherMembersInstance), "")
+	sub.Close()
 
 	// the core says the same to whoever opens it and asks for an enrollment
 	role, err := phone.open(phone.account(signedIn), testAppOtherMembersInstance, sidecarAppSessionApp)
@@ -336,7 +371,6 @@ func TestSidecarAppHostAnotherMembersStateUnderThisName(t *testing.T) {
 	if result := <-unlocked; result == nil || !result.Ok {
 		t.Fatalf("the keychain stays locked: %+v", result)
 	}
-	mints := phone.mints()
 	if _, err := role.sidecar().enrollWithDeviceApi(t.Context(), signedIn.api); !errors.Is(err, sidecar.ErrSidecarOtherMember) {
 		t.Fatalf("another member's enrollment answered %v", err)
 	}
