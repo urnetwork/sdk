@@ -14,9 +14,13 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
 	"sync/atomic"
 	"time"
+
+	"github.com/urnetwork/connect"
 )
 
 // The refusals a Team screen tells apart, beside the ids a route answers by
@@ -48,6 +52,9 @@ const (
 // ran, or whose check found a lock held.
 const sidecarTeamViewSessionChanged = "session_changed"
 
+// The route's own id for a request it does not take.
+const sidecarTeamViewRequest = "request"
+
 // Why a Team call was refused.
 type sidecarTeamError struct {
 	// a SidecarTeamError* value, or a route's own
@@ -77,11 +84,43 @@ func sidecarTeamErrorOf(err error) *sidecarTeamError {
 	return &sidecarTeamError{code: SidecarTeamErrorFailed}
 }
 
+// The refusal that a team route's status and body are, and the limit it names
+// for one over a limit.
+func sidecarTeamStatusError(status *connect.HttpStatusError) (refusal *sidecarTeamError, limitKey string) {
+	refusal = &sidecarTeamError{code: SidecarTeamErrorFailed, message: string(status.Body)}
+	switch status.StatusCode {
+	case http.StatusUnauthorized:
+		refusal.code = SidecarTeamErrorSignedOut
+	case http.StatusPaymentRequired, http.StatusTooManyRequests:
+		quota := &struct {
+			LimitKey     string `json:"limit_key"`
+			RetryAfterMs int64  `json:"retry_after_ms"`
+			Upgrade      bool   `json:"upgrade"`
+		}{}
+		refusal.code = SidecarTeamErrorLimited
+		if json.Unmarshal(status.Body, quota) == nil {
+			refusal.retryAfterMillis, refusal.message, limitKey = max(quota.RetryAfterMs, 0), "", quota.LimitKey
+		}
+		if quota.Upgrade || status.StatusCode == http.StatusPaymentRequired {
+			refusal.code = SidecarTeamErrorUpgrade
+		}
+	case http.StatusForbidden:
+		// the role gate's own words or the route's: either way the person stays
+		// signed in
+		refusal.code = SidecarTeamErrorRole
+	case http.StatusServiceUnavailable:
+		refusal.code = SidecarTeamErrorUnavailable
+	case http.StatusBadRequest:
+		refusal.code = sidecarTeamViewRequest
+	}
+	return refusal, limitKey
+}
+
 // Whether the same read can be made again and answer: nothing about the person,
 // the network or the role is said by the failure.
 func (self *sidecarTeamError) passing() bool {
 	switch self.code {
-	case SidecarTeamErrorFailed, SidecarTeamErrorLimited, SidecarTeamErrorUnavailable, "request":
+	case SidecarTeamErrorFailed, SidecarTeamErrorLimited, SidecarTeamErrorUnavailable, sidecarTeamViewRequest:
 		return true
 	}
 	return false

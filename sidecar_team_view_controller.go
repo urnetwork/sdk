@@ -192,6 +192,8 @@ type SidecarTeamSnapshot struct {
 	// Add to the team, the page's primary
 	ShowAdd     bool   `json:"show_add"`
 	AddReasonId string `json:"add_reason_id"`
+	// Join a Team, for a person whose network is their own
+	ShowJoin bool `json:"show_join"`
 	// "Plan it with us"
 	ShowServices bool `json:"show_services"`
 	// Delete Team
@@ -586,6 +588,7 @@ func (self *sidecarTeamViewState) setTeam(snapshot *SidecarTeamSnapshot, facts *
 		snapshot.AccountId = SidecarTeamAccountStanding
 	case facts.tier != "":
 		snapshot.AccountId = SidecarTeamAccountPersonal
+		snapshot.ShowJoin = true
 	}
 	if !standing.member {
 		return

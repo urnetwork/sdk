@@ -57,7 +57,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -890,39 +889,10 @@ func (self *SidecarTeam) refusalOf(err error) *sidecarTeamRefusal {
 	if !errors.As(err, &status) {
 		return &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: self.boundedMessage(err.Error())}
 	}
-	refusal := &sidecarTeamRefusal{Message: self.boundedMessage(string(status.Body))}
-	switch status.StatusCode {
-	case http.StatusUnauthorized:
-		refusal.Code = sidecarTeamCodeSignedOut
-	case http.StatusPaymentRequired, http.StatusTooManyRequests:
-		quota := &struct {
-			LimitKey     string `json:"limit_key"`
-			RetryAfterMs int64  `json:"retry_after_ms"`
-			Upgrade      bool   `json:"upgrade"`
-		}{}
-		refusal.Code = sidecarTeamCodeRateLimited
-		if json.Unmarshal(status.Body, quota) == nil {
-			refusal.LimitKey = quota.LimitKey
-			refusal.RetryAfterMs = max(quota.RetryAfterMs, 0)
-			if quota.Upgrade || status.StatusCode == http.StatusPaymentRequired {
-				refusal.Code = sidecarTeamCodeUpgrade
-			}
-			refusal.Message = ""
-		} else if status.StatusCode == http.StatusPaymentRequired {
-			refusal.Code = sidecarTeamCodeUpgrade
-		}
-	case http.StatusForbidden:
-		// the role gate's RolePermissionRefused or the route's own refusal of the caller's role, which its message
-		// names: either way the person stays signed in
-		refusal.Code = sidecarTeamCodeRole
-	case http.StatusServiceUnavailable:
-		refusal.Code = sidecarTeamCodeUnavailable
-	case http.StatusBadRequest:
-		refusal.Code = sidecarTeamCodeRequest
-	default:
-		refusal.Code = sidecarTeamCodeError
+	refusal, limitKey := sidecarTeamStatusError(status)
+	return &sidecarTeamRefusal{
+		Code: refusal.code, Message: self.boundedMessage(refusal.message), LimitKey: limitKey, RetryAfterMs: refusal.retryAfterMillis,
 	}
-	return refusal
 }
 
 // Reads every part of the state with api (the file's comment), each part a route refuses named in Unavailable rather
