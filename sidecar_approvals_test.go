@@ -50,6 +50,8 @@ type testApprovalsAuthority struct {
 	capable    bool
 	suspended  map[sidecar.Id]bool
 	liveKeys   []*bridge.KeyRow
+	// the live keys of the other devices
+	otherKeys  map[sidecar.Id][]*bridge.KeyRow
 	registered map[sidecar.Id][]*bridge.KeyRow
 	covered    map[bridge.SignedType]bool
 	entryTimes map[uint64]time.Time
@@ -131,7 +133,7 @@ func (self *testApprovalsAuthority) LiveKeys(sidecarId sidecar.Id) []*bridge.Key
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	if sidecarId != self.ownId {
-		return nil
+		return slices.Clone(self.otherKeys[sidecarId])
 	}
 	return slices.Clone(self.liveKeys)
 }
