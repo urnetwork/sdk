@@ -1470,6 +1470,8 @@ export interface SidecarSendDomain {
   outcome?: string;
   retry_after_millis?: number;
   retry_at_millis?: number;
+  limit_key?: string;
+  limit_count?: number;
   reply_code?: number;
   tls_level?: number;
   tls_label?: string;
