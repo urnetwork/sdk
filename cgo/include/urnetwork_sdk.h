@@ -6393,7 +6393,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  */
 
 /* ExperimentAssignmentList (json):
- *   = ExperimentAssignment | null[]
+ *   = {[surface: string]: ExperimentAssignment | null}
  */
 
 /* ExportOptions (json):
@@ -7698,9 +7698,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  */
 
 /* PointsLeaderboardMe (json):
- *   Row: PointsLeaderboardRow | null
- *   PointsLeaderboardPublic: boolean
- *   Ranked: boolean
+ *   ...PointsLeaderboardRow (its fields, beside these)
+ *   points_leaderboard_public: boolean
+ *   ranked: boolean
  */
 
 /* PointsLeaderboardResult (json):

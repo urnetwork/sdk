@@ -1571,7 +1571,7 @@ func (g *gen) dataDoc(name string, named *types.Named) string {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "/* %s (json):\n", name)
-	// embedded list types marshal as a raw json array
+	// embedded list types marshal as a raw json array, but for a keyed one
 	for i := 0; i < st.NumFields(); i += 1 {
 		f := st.Field(i)
 		if f.Embedded() {
@@ -1582,7 +1582,11 @@ func (g *gen) dataDoc(name string, named *types.Named) string {
 						elem = g.jsonTypeLabel(named.TypeArgs().At(0))
 					}
 				}
-				fmt.Fprintf(&b, " *   = %s[]\n", elem)
+				if keyedBy := ownJsonShapes[name].keyedBy; keyedBy != "" {
+					fmt.Fprintf(&b, " *   = {[%s: string]: %s}\n", keyedBy, elem)
+				} else {
+					fmt.Fprintf(&b, " *   = %s[]\n", elem)
+				}
 			}
 			continue
 		}
@@ -1603,6 +1607,14 @@ func (g *gen) dataDoc(name string, named *types.Named) string {
 			if slices.Contains(parts[1:], "omitempty") {
 				optional = "?"
 			}
+		}
+		shape := ownJsonShapes[name]
+		if shape.flattened == f.Name() {
+			fmt.Fprintf(&b, " *   ...%s (its fields, beside these)\n", strings.TrimSuffix(g.jsonTypeLabel(f.Type()), " | null"))
+			continue
+		}
+		if declaredName, ok := shape.jsonNames[f.Name()]; ok {
+			jsonName = declaredName
 		}
 		fmt.Fprintf(&b, " *   %s%s: %s\n", jsonName, optional, g.jsonTypeLabel(f.Type()))
 	}
