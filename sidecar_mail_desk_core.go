@@ -406,7 +406,6 @@ func sidecarMailOwnerWrite[T any](
 	return answer, nil
 }
 
-
 // See sidecarBurnerHomeSource.
 func (self *sidecarMailOwnerSource) readStatus(ctx context.Context) (*sidecarDeskStatus, error) {
 	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (*sidecarDeskStatus, error) {
