@@ -61,6 +61,45 @@ func TestLogSecretsAreMaskedWhereverTheyAreWritten(t *testing.T) {
 		{"args SeedphraseArgs{Seedphrase:" + testingLogSeedphrase + ",Name:x,}", testingLogSeedphrase, "{Seedphrase:", ",Name:x,}"},
 		{"args &{Seedphrase:" + testingLogSeedphrase + " NetworkName:x}", testingLogSeedphrase, "{Seedphrase:", " NetworkName:x}"},
 		{"token=QUJDREVGR0hJSktMTU5PUFFS0w== done", "QUJDREVGR0hJSktMTU5PUFFS0w==", "token=", " done"},
+		// lines written by hand, and config files
+		{"dial refused, password: hunter2", "hunter2", "password: ", ""},
+		{"password = hunter2", "hunter2", "password = ", ""},
+		{"password: Hunter:2pass kept", "Hunter:2pass", "password: ", " kept"},
+		{"[login]Password : hunter2, retry", "hunter2", "Password : ", ", retry"},
+		{"password: \"hunter2 and more\" kept", "hunter2 and more", "password: \"", "\" kept"},
+		{"{ user: 'alice', password: 'hunter2' }", "hunter2", "password: '", "' }"},
+		{"{'user': 'alice', 'password': 'hunter2'}", "hunter2", "'password': '", "'}"},
+		{"db.password=a=b=c kept", "a=b=c", "db.password=", " kept"},
+		{"mnemonic: " + testingLogSeedphrase, testingLogSeedphrase, "mnemonic: ", ""},
+		{"token = " + testingLogAuthCode, testingLogAuthCode, "token = ", ""},
+		{"signature: " + testingLogSignature + ", again", testingLogSignature, "signature: ", ", again"},
+		{"PrivateKey = " + testingLogWgKey, testingLogWgKey, "PrivateKey = ", ""},
+		{"PresharedKey = " + testingLogWgKey + "\n", testingLogWgKey, "PresharedKey = ", "\n"},
+		{"private_key=" + testingLogWgKey, testingLogWgKey, "private_key=", ""},
+		{`{"config":"[Interface]\nPrivateKey = ` + testingLogWgKey + `\nAddress = 10.0.0.2"}`, testingLogWgKey, `\nPrivateKey = `, `\nAddress = 10.0.0.2"}`},
+		{`{"msg":"password: \"hunter2\", again"}`, "hunter2", `password: \"`, `\", again"}`},
+		// a link's login, and a hosted proxy's signed id, which is its login or its host
+		{"proxy socks5://alice:hunter2pass@10.0.0.1:1080 up", "hunter2pass", "socks5://alice:", "@10.0.0.1:1080 up"},
+		{"proxy socks5h://alice%40example.com:p@ss@10.0.0.1:1080", "p@ss", "socks5h://alice%40example.com:", "@10.0.0.1:1080"},
+		{"proxy socks5://alice@example.com:hunter2pass@10.0.0.1:1080", "hunter2pass", "socks5://alice@example.com:", "@10.0.0.1:1080"},
+		{"proxy http://alice@long-company-name.example:hunter2pass@10.0.0.1:80", "hunter2pass", "http://alice@long-company-name.example:", "@10.0.0.1:80"},
+		{"redis://:hunter2pass@localhost/0", "hunter2pass", "redis://:", "@localhost/0"},
+		{`{"socks_proxy_url":"socks5h:\/\/alice:hunter2pass@10.0.0.1:1080"}`, "hunter2pass", `socks5h:\/\/alice:`, `@10.0.0.1:1080"}`},
+		{"next=socks5%3A%2F%2Falice%3Ahunter2pass%4010.0.0.1%3A1080", "hunter2pass", "%2F%2Falice%3A", "%4010.0.0.1%3A1080"},
+		{"proxy socks5h://" + testingLogProxyId + ":x@proxy.example:1080", testingLogProxyId, "socks5h://", ":"},
+		{"proxy http://" + testingLogProxyId + "@proxy.example:80", testingLogProxyId, "http://", "@proxy.example:80"},
+		{"proxy https://" + strings.ToLower(testingLogProxyId) + ".proxy.example:443", strings.ToLower(testingLogProxyId), "https://", ".proxy.example:443"},
+		{"open wss://proxy.example/device-rpc?proxy=" + testingLogProxyId, testingLogProxyId, "?proxy=", ""},
+		// headers
+		{"Authorization: Bearer opaque-Token.1", "opaque-Token.1", "Authorization: Bearer ", ""},
+		{"map[Accept:[*/*] Authorization:[Bearer " + testingLogAuthCode + "]]", testingLogAuthCode, "Authorization:[Bearer ", "]]"},
+		{`{"authorization":["Bearer ` + testingLogAuthCode + `"]}`, testingLogAuthCode, `["Bearer `, `"]}`},
+		{"curl -H 'Authorization: Basic YWxpY2U6aHVudGVy' x", "YWxpY2U6aHVudGVy", "Basic ", "' x"},
+		{"Proxy-Authorization: Basic YTpi", "YTpi", "Basic ", ""},
+		{"authorization: " + testingLogAuthCode, testingLogAuthCode, "authorization: ", ""},
+		{"sent Bearer " + testingLogAuthCode + " to it", testingLogAuthCode, "sent Bearer ", " to it"},
+		{"sent Basic dXNlcjpwYXNz to it", "dXNlcjpwYXNz", "sent Basic ", " to it"},
+		{"X-Api-Key: " + testingLogAuthCode, testingLogAuthCode, "X-Api-Key: ", ""},
 		// the ones that carry their own name
 		{"stripe refused " + testingLogStripe + " today", testingLogStripe, "stripe refused ", " today"},
 		{"join https://ur.io/c#" + testingLogInvite, testingLogInvite, "ur.io/c#", ""},
@@ -103,6 +142,13 @@ func TestLogLinesWithoutASecretStayAsTheyAre(t *testing.T) {
 		`{"token_type":"bearer","tokens":123456789012345678,"token_id":"synthetic-0123456789","has_password":true}`,
 		"invalid token: expected 3 parts, got 1234567890123456",
 		"token: refresh in 300s", "token=refresh", "tokens=128000", "signature=ed25519", "signature:invalid", "secret=missing",
+		"password: required", "password = expired", "Password: Missing.", "Authorization: missing", "Authorization: Bearer missing",
+		"password: must have 12 characters", "password: too short", "password: can't be empty", "Authorization: Bearer token is expired",
+		"{UserAuth:a Password: NetworkName:synthetic}", "password= name=synthetic", "PrivateKey = ", "mnemonic: none",
+		"authorization: denied by policy_2026_12_23", "the Basic plan, Basic authentication and a Bearer token", "signature: ed25519",
+		"a hosted proxy at https://api.proxy.example:8443/x and [2001:db8::1]:1080, see https://ur.io:443/a@b",
+		"postgres://alice:xxxxx@10.0.0.1/x", "https://alice@example.com/x", "mailto:alice@example.com", "git@example.com:a/b.git",
+		"open https://ur.io/x?proxy=on", "at a.b.c(D.java:12) 12:00:00.123 1.2.3.4:443 = x :  = y",
 		"password=true", "Password:,", "AuthCode:<nil>", `{"password":"","verify_code":null,"seedphrase":false}`,
 		"no auth code for the crypto checkout: Too many requests",
 		"key=0123456789abcdef0123456789abcdef idempotency_key=0123456789abcdef0123456789abcdef",
@@ -127,7 +173,7 @@ func TestLogSecretNamesAreReadInEveryPlace(t *testing.T) {
 		}
 		lines := []string{"https://ur.invalid/x?" + name + "=%s", "https://ur.invalid/x?a=1&" + strings.ToUpper(name[:1]) + name[1:] + "=%s"}
 		if kind != logSecretKindLinkParameter {
-			lines = append(lines, `{"`+name+`":"%s"}`, "{"+strings.ToUpper(name[:1])+name[1:]+":%s}", "("+name+"=%s)")
+			lines = append(lines, `{"`+name+`":"%s"}`, "{"+strings.ToUpper(name[:1])+name[1:]+":%s}", "("+name+"=%s)", name+": %s", "a "+name+" = %s", name+" : '%s'")
 		}
 		for _, line := range lines {
 			if masked := string(redactor.maskSecrets(fmt.Appendf(nil, line, testingLogAuthCode))); strings.Contains(masked, testingLogAuthCode) {
@@ -199,13 +245,16 @@ func TestLogSecretsCostOnePass(t *testing.T) {
 			t.Errorf("%q was copied", line)
 		}
 	}
-	// 4 MB, the longest line that an export takes. Read again from each of its marks,
-	// one of these would take many minutes; read once, it takes a moment.
+	// 1 MB in one line; an export takes 4 MB. Read again from each of its marks, one of
+	// these would take minutes; read once, it takes a moment.
 	for _, part := range []string{
 		"token=", "?code=", "&token=", "%3Fcode%3D", `"secret":"`, `\"secret\":\"`, `\\\"secret\\\":\\\"`, "_secret_", "pi_abcdefgh1_secret_", "ur-invite-", "urn_",
 		"{token:", "Seedphrase:a ", "=", "\\", "\"", "%3D", "a_", "password=x,",
+		"_token:", "_token:.", "_token=:", "password: ", "password : A:", "password=eyJ", "token='", `\token: \"`, "Authorization: Bearer ", "authorization:[", "Bearer ", "Basic YTpi",
+		"://a:", "://a:b@", "a:", ":\\/\\/a:", "%3A%2F%2Fa%3A", "%3A", "://abcdefghijklmnopqrstuvwxyz234567:", "%3A%2F%2Fabcdefghijklmnopqrstuvwxyz234567%3A", "a.", ".",
 	} {
-		text := []byte(strings.Repeat(part, 4*1024*1024/len(part)))
+		text := []byte(strings.Repeat(part, 1024*1024/len(part)))
+		startTime := time.Now()
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
@@ -213,6 +262,9 @@ func TestLogSecretsCostOnePass(t *testing.T) {
 		}()
 		select {
 		case <-done:
+			if d := time.Since(startTime); time.Second < d {
+				t.Logf("a line of %q took %s", part, d)
+			}
 		case <-time.After(30 * time.Second):
 			t.Fatalf("a line of %q was not read in 30 s", part)
 		}

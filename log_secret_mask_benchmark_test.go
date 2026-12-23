@@ -11,6 +11,8 @@ const (
 	testingLogAuthCode   = "7QKD2M4XWZ5RTLB3VNCJ6HYPAG"
 	testingLogSignature  = "0x9f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a39281706f5e4d3c2b1a0"
 	testingLogStripe     = "pi_3SyntheticIntentAA_secret_SyntheticKey0123456789"
+	testingLogWgKey      = "c3ludGhldGljIGtleSBieXRlcywgbm90IHJlYWwhISE="
+	testingLogProxyId    = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 	testingLogOauthCode  = "4/0AbCdEfGhIjKlMnOpQrStUvWx"
 	testingLogInvite     = "ur-invite-abcdefghijklmnopqrstuvwxy2-abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrst"
 	testingLogApiKey     = "urn_0123456789ABCDEFGHIJKLMNOPQRSTUV0123456789ABCDEFGHIJ"

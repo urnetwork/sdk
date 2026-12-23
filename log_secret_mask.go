@@ -7,7 +7,7 @@ package sdk
 // redacted export and the log uploads run it (redactLine, maskLogLine). A JWT
 // is found by its form instead (connect.LogIdKindToken).
 //
-// A secret is found by the name that the sources write it under, in the three
+// A secret is found by the name that the sources write it under, in the four
 // ways they write one:
 //
 //   - a link's parameter, ?auth_code=<value>, also where the link is itself a
@@ -15,19 +15,26 @@ package sdk
 //   - json, "auth_code":"<value>", also json quoted inside json
 //   - a printed struct, AuthCodeLoginArgs{AuthCode:<value>,}, a bundle
 //     {auth_code=<value>} or a data class (authCode=<value>)
+//   - a line written by hand, or a config file's: password: <value>,
+//     PrivateKey = <value>
 //
 // A name counts only whole, so country_code and "code = 13" are not read as a
 // code, and a bare code or cs counts only as a link's parameter. A name that is
 // also used for other things, such as token, needs a value that looks
-// generated (isLogSecretGenerated). Four secrets carry their own name and are
-// found anywhere: Stripe's client secrets, a Team's invitations, auth keys and
-// SCIM bearers, and api keys.
+// generated (isLogSecretGenerated).
+//
+// The rest are found by where they stand or how they begin: the password of a
+// link's login, socks5://user:<password>@host, and the credential of an
+// Authorization header; a hosted proxy's signed id, which is a login's name or
+// a host's; Stripe's client secrets, a Team's invitations, auth keys and SCIM
+// bearers, and api keys.
 //
 // One pass over the line, which allocates nothing when there is no secret, as
 // in most lines.
 
 import (
 	"bytes"
+	"encoding/base64"
 )
 
 type logSecretKind int
@@ -41,6 +48,8 @@ const (
 	logSecretKindGenerated
 	// as generated, and only as a link's parameter
 	logSecretKindLinkParameter
+	// a header's scheme and its credential
+	logSecretKindAuthorization
 )
 
 // The names, in lower case without "_" and "-", so that auth_code, authCode and
@@ -86,15 +95,23 @@ var logSecretNameKinds = map[string]logSecretKind{
 	"purchasetoken":   logSecretKindGenerated,
 	"secret":          logSecretKindGenerated,
 	"signature":       logSecretKindGenerated,
+	"signedproxyid":   logSecretKindGenerated,
 	"sockettoken":     logSecretKindGenerated,
 	"statustoken":     logSecretKindGenerated,
 	"token":           logSecretKindGenerated,
 	"usertoken":       logSecretKindGenerated,
 	"walletsignature": logSecretKindGenerated,
+	"xaccesstoken":    logSecretKindGenerated,
+	"xapikey":         logSecretKindGenerated,
 
-	// an oauth return's code, and the pay page's client secret
-	"code": logSecretKindLinkParameter,
-	"cs":   logSecretKindLinkParameter,
+	"authorization":      logSecretKindAuthorization,
+	"proxyauthorization": logSecretKindAuthorization,
+
+	// an oauth return's code, the pay page's client secret, and a hosted proxy's
+	// signed id
+	"code":  logSecretKindLinkParameter,
+	"cs":    logSecretKindLinkParameter,
+	"proxy": logSecretKindLinkParameter,
 }
 
 // The longest name as it is written, with its separators.
@@ -104,6 +121,15 @@ const logSecretNameMaxLength = 32
 // Apple's, Google's, Microsoft's and Stripe's is longer.
 const logSecretGeneratedMinLength = 16
 
+// The name of a link's login is kept, unless it is as long as a token.
+const logSecretUserMinLength = 32
+
+// The longest name of a link's login that its password is looked for after.
+const logSecretUserMaxLength = 256
+
+// The length of a hosted proxy's signed id, which its host's name begins with.
+const logSignedProxyIdLength = 58
+
 // Words that stand for no value.
 var logSecretNoValues = map[string]bool{
 	"<nil>": true, "empty": true, "expired": true, "false": true, "invalid": true,
@@ -111,10 +137,24 @@ var logSecretNoValues = map[string]bool{
 	"true": true, "undefined": true, "unset": true,
 }
 
+// Words that go on with a sentence, as in "password: must have 12 characters":
+// they count only after a space.
+var logSecretSentenceWords = map[string]bool{
+	"can": true, "cannot": true, "changed": true, "didn": true, "doesn": true,
+	"expected": true, "failed": true, "incorrect": true, "is": true, "isn": true,
+	"must": true, "not": true, "refused": true, "rejected": true, "too": true,
+	"unchanged": true, "was": true, "wasn": true, "wrong": true,
+}
+
+// The schemes of an Authorization header whose credential is one word.
+var logSecretSchemes = map[string]bool{
+	"apikey": true, "basic": true, "bearer": true, "negotiate": true, "token": true,
+}
+
 // The bytes a secret is looked for at: what stands between a name and its
-// value, and a byte of each secret that carries its own name.
+// value, and a byte of each secret that is found by its form.
 var logSecretMarks = func() (marks [256]bool) {
-	for _, b := range []byte("=:%_u") {
+	for _, b := range []byte("=:%_u.B") {
 		marks[b] = true
 	}
 	return
@@ -126,11 +166,12 @@ var logSecretMarks = func() (marks [256]bool) {
 func (self *logRedactor) maskSecrets(text []byte) []byte {
 	var masked []byte
 	copied := 0
+	scan := logSecretScan{text: text}
 	for i := 0; i < len(text); i += 1 {
 		if !logSecretMarks[text[i]] {
 			continue
 		}
-		start, end := logSecretAt(text, copied, i)
+		start, end := scan.secretAt(copied, i)
 		if start < 0 {
 			continue
 		}
@@ -148,38 +189,66 @@ func (self *logRedactor) maskSecrets(text []byte) []byte {
 	return append(masked, text[copied:]...)
 }
 
+// One pass over a text.
+type logSecretScan struct {
+	text []byte
+	// where the last value that did not look generated ends. A name inside it is
+	// not read for another one, so no part of a long value is read twice.
+	readEnd int
+}
+
 // The secret that the byte at i marks, [start, end), or -1, -1. Nothing before
 // from is a part of it.
-func logSecretAt(text []byte, from int, i int) (int, int) {
+func (self *logSecretScan) secretAt(from int, i int) (int, int) {
+	text := self.text
 	switch text[i] {
-	case '=', ':':
-		return logNamedSecret(text, from, i, i+1)
+	case '=':
+		return self.namedSecret(from, i, i+1)
+	case ':':
+		if start, end := logLinkLogin(text, i, ":", "//", "@"); 0 <= start {
+			return start, end
+		}
+		if start, end := logLinkLogin(text, i, ":", `\/\/`, "@"); 0 <= start {
+			return start, end
+		}
+		return self.namedSecret(from, i, i+1)
 	case '%':
-		// a parameter's = in a link that is itself a parameter
-		if i+2 < len(text) && text[i+1] == '3' && text[i+2]|0x20 == 'd' {
-			return logNamedSecret(text, from, i, i+3)
+		if i+2 < len(text) && text[i+1] == '3' {
+			switch text[i+2] | 0x20 {
+			case 'd':
+				// a parameter's = in a link that is itself a parameter
+				return self.namedSecret(from, i, i+3)
+			case 'a':
+				return logLinkLogin(text, i, "%3a", "%2f%2f", "%40")
+			}
 		}
 	case '_':
 		return logStripeSecret(text, from, i)
 	case 'u':
 		return logPrefixedSecret(text, from, i)
+	case '.':
+		return logSignedProxyHost(text, from, i)
+	case 'B':
+		return logSchemeSecret(text, from, i)
 	}
 	return -1, -1
 }
 
-// The value from valueStart on of the name that ends at nameEnd, when the name
-// is a secret's and the value can be one.
-func logNamedSecret(text []byte, from int, nameEnd int, valueStart int) (int, int) {
-	separator := text[nameEnd]
+// The value from valueStart on of the name that ends before separatorStart, when
+// the name is a secret's and the value can be one.
+func (self *logSecretScan) namedSecret(from int, separatorStart int, valueStart int) (int, int) {
+	text := self.text
+	nameEnd := separatorStart
+	for from < nameEnd && text[nameEnd-1] == ' ' {
+		nameEnd -= 1
+	}
 	// a json name's closing quote, and the backslashes before it when the json
 	// is itself in a string
-	quoted, escapeCount := false, 0
-	if from < nameEnd && text[nameEnd-1] == '"' {
-		quoted = true
+	quoted := from < nameEnd && isLogQuote(text[nameEnd-1])
+	if quoted {
 		nameEnd -= 1
 		for from < nameEnd && text[nameEnd-1] == '\\' {
 			nameEnd -= 1
-			escapeCount += 1
 		}
 	}
 	nameStart := nameEnd
@@ -190,31 +259,43 @@ func logNamedSecret(text []byte, from int, nameEnd int, valueStart int) (int, in
 		}
 	}
 	place, nameStart := logSecretPlaceOf(text, from, nameStart)
-	if place == logSecretPlaceNone || quoted && text[max(nameStart-1, 0)] != '"' {
+	if place == logSecretPlaceNone || quoted && (nameStart == 0 || !isLogQuote(text[nameStart-1])) {
 		return -1, -1
 	}
 	kind := logSecretNameKindOf(text[nameStart:nameEnd])
+	if kind == 0 && nameStart+1 < nameEnd && 0 < nameStart && text[nameStart-1] == '\\' && isLogEscapedSpace(text[nameStart]) {
+		// the first name of a line, in a text that is itself in a string: \npassword
+		kind = logSecretNameKindOf(text[nameStart+1 : nameEnd])
+	}
 	if kind == 0 {
 		return -1, -1
 	}
 
 	if place != logSecretPlaceStruct {
 		start, end := valueStart, logLinkValueEnd(text, valueStart, place == logSecretPlaceEncodedLink)
-		if isLogSecretValue(kind, text[start:end]) && !isLogTokenForm(text, start, end) {
+		if nameEnd == separatorStart && isLogSecretValue(kind, text[start:end]) && !isLogTokenForm(text, start, end) {
 			return start, end
 		}
 		return -1, -1
 	}
-	if kind == logSecretKindLinkParameter {
+	if kind == logSecretKindLinkParameter || text[separatorStart] == '%' {
 		return -1, -1
 	}
+	if kind == logSecretKindAuthorization {
+		return logAuthorizationSecret(text, valueStart)
+	}
 	start := valueStart
-	for start < len(text) && text[start] == ' ' {
+	for start < len(text) && (text[start] == ' ' || text[start] == '\t') {
 		start += 1
 	}
-	if open := start + escapeCount; open < len(text) && text[open] == '"' && isLogBackslashes(text[start:open]) {
+	open := start
+	for open < len(text) && text[open] == '\\' {
+		open += 1
+	}
+	if open < len(text) && isLogQuote(text[open]) {
+		escapeCount := open - start
 		start = open + 1
-		end := logQuotedValueEnd(text, start, escapeCount)
+		end := logQuotedValueEnd(text, start, escapeCount, text[open])
 		value := text[start:end]
 		if kind == logSecretKindGenerated && !isLogSecretGenerated(value) ||
 			len(value) == 0 || isLogMask(value) || isLogTokenForm(text, start, end) {
@@ -222,18 +303,51 @@ func logNamedSecret(text []byte, from int, nameEnd int, valueStart int) (int, in
 		}
 		return start, end
 	}
-	if !quoted && start != valueStart || separator == '%' {
-		// a sentence, as in "invalid token: expected 3 parts"
+	if kind == logSecretKindGenerated {
+		if valueStart < self.readEnd {
+			return -1, -1
+		}
+		end := logStructValueEnd(text, start)
+		if isLogSecretGenerated(text[start:end]) && !isLogTokenForm(text, start, end) {
+			return start, end
+		}
+		self.readEnd = end
 		return -1, -1
 	}
-	end := logStructValueEnd(text, start)
-	if !isLogSecretValue(kind, text[start:end]) || isLogTokenForm(text, start, end) {
+	end := logStructValueEndAny(text, start)
+	value := text[start:end]
+	if !isLogSecretValue(kind, value) || isLogTokenForm(text, start, end) {
+		return -1, -1
+	}
+	if start != valueStart && (isLogSecretSentenceWord(value) || nameEnd == separatorStart && isLogNextField(text[nameStart], value, text[separatorStart])) {
 		return -1, -1
 	}
 	if kind == logSecretKindWords {
 		end = logWordsEnd(text, end)
 	}
 	return start, end
+}
+
+// Whether what stands after a name and a space is the next field: that of a printed
+// struct whose password is empty, as in {Password: NetworkName:x}, where both names
+// have a capital, or that of a line of fields, as in password= name=x.
+func isLogNextField(nameFirst byte, value []byte, separator byte) bool {
+	n := 0
+	for n < len(value) && isLogSecretNameByte(value[n]) {
+		n += 1
+	}
+	if n == 0 || len(value) <= n || value[n] != separator {
+		return false
+	}
+	if separator == '=' {
+		// not the = that pads base64
+		return n+1 < len(value) && value[n+1] != '='
+	}
+	return 'A' <= nameFirst && nameFirst <= 'Z' && 'A' <= value[0] && value[0] <= 'Z'
+}
+
+func isLogSecretSentenceWord(value []byte) bool {
+	return logSecretSentenceWords[logSecretWordOf(value, make([]byte, 0, logSecretNameMaxLength))]
 }
 
 type logSecretPlace int
@@ -254,6 +368,9 @@ func logSecretPlaceOf(text []byte, from int, nameStart int) (logSecretPlace, int
 	if nameStart == from {
 		return logSecretPlaceStruct, nameStart
 	}
+	if b := text[nameStart-1]; '0' <= b && b <= '9' && b != '3' && b != '6' {
+		return logSecretPlaceNone, nameStart
+	}
 	switch text[nameStart-1] {
 	case '?', '&', '#':
 		return logSecretPlaceLink, nameStart
@@ -264,6 +381,7 @@ func logSecretPlaceOf(text []byte, from int, nameStart int) (logSecretPlace, int
 		if before("%23", nameStart) {
 			return logSecretPlaceEncodedLink, nameStart
 		}
+		return logSecretPlaceNone, nameStart
 	case '6':
 		if before("%26", nameStart) {
 			return logSecretPlaceEncodedLink, nameStart
@@ -271,14 +389,13 @@ func logSecretPlaceOf(text []byte, from int, nameStart int) (logSecretPlace, int
 		if before(`\u0026`, nameStart) {
 			return logSecretPlaceLink, nameStart
 		}
+		return logSecretPlaceNone, nameStart
 	case ';':
 		if before("&amp;", nameStart) {
 			return logSecretPlaceLink, nameStart
 		}
-	case ' ', '\t', '"', '\'', '{', '(', '[', ',':
-		return logSecretPlaceStruct, nameStart
 	}
-	return logSecretPlaceNone, nameStart
+	return logSecretPlaceStruct, nameStart
 }
 
 // The kind of a name as it is written, or 0.
@@ -302,9 +419,25 @@ func isLogSecretNameByte(b byte) bool {
 func isLogSecretValue(kind logSecretKind, value []byte) bool {
 	switch kind {
 	case logSecretKindAny, logSecretKindWords:
-		return 0 < len(value) && !logSecretNoValues[string(value)]
+		return 0 < len(value) && !isLogMask(value) && !logSecretNoValues[logSecretWordOf(value, make([]byte, 0, logSecretNameMaxLength))]
 	}
 	return isLogSecretGenerated(value)
+}
+
+// value as a word is looked up, in word: in lower case, without a sentence's
+// marks after it. "" when it is too long to be one.
+func logSecretWordOf(value []byte, word []byte) string {
+	value = bytes.TrimRight(value, ".:!?")
+	if cap(word) < len(value) {
+		return ""
+	}
+	for _, b := range value {
+		if 'A' <= b && b <= 'Z' {
+			b |= 0x20
+		}
+		word = append(word, b)
+	}
+	return string(word)
 }
 
 // Whether a value looks made by a machine and not written by a person: long,
@@ -330,31 +463,31 @@ func isLogSecretGenerated(value []byte) bool {
 }
 
 // Whether connect.ScrubLogIdsFunc finds the value by its form, and names it a
-// token: one that begins eyJ and isn't inside a longer run, as it is after an
-// encoded =, %3D.
+// token: one that begins eyJ, has a token's bytes alone and isn't inside a longer
+// run, as it is after an encoded =, %3D.
 func isLogTokenForm(text []byte, start int, end int) bool {
 	if end-start < logSecretGeneratedMinLength || !bytes.HasPrefix(text[start:end], []byte("eyJ")) {
 		return false
 	}
+	for _, b := range text[start:end] {
+		if !isLogAlphanumericByte(b) && b != '-' && b != '_' && b != '.' {
+			return false
+		}
+	}
 	return start == 0 || !isLogAlphanumericByte(text[start-1]) && text[start-1] != '-' && text[start-1] != '_'
 }
 
-// Whether value is a mask already, <secret:...> or <env-secret>.
+// Whether value is a mask already: <secret:...> or <env-secret>, and the xxxxx
+// and *** that Go writes for a link's password.
 func isLogMask(value []byte) bool {
+	if string(value) == "xxxxx" || string(value) == "***" {
+		return true
+	}
 	if len(value) < 3 || 32 < len(value) || value[0] != '<' || value[len(value)-1] != '>' {
 		return false
 	}
 	for _, b := range value[1 : len(value)-1] {
 		if !('a' <= b && b <= 'z' || '0' <= b && b <= '9' || b == ':' || b == '-') {
-			return false
-		}
-	}
-	return true
-}
-
-func isLogBackslashes(text []byte) bool {
-	for _, b := range text {
-		if b != '\\' {
 			return false
 		}
 	}
@@ -404,6 +537,23 @@ func logStructValueEnd(text []byte, start int) int {
 	return end
 }
 
+// As logStructValueEnd, where an = is a part of the value.
+func logStructValueEndAny(text []byte, start int) int {
+	end := start
+	for end < len(text) && !isLogStructValueEndByte(text[end]) {
+		end += 1
+	}
+	return end
+}
+
+func isLogQuote(b byte) bool {
+	return b == '"' || b == '\''
+}
+
+func isLogEscapedSpace(b byte) bool {
+	return b == 'n' || b == 'r' || b == 't'
+}
+
 func isLogStructValueEndByte(b byte) bool {
 	if b <= ' ' {
 		return true
@@ -433,14 +583,14 @@ func logWordsEnd(text []byte, end int) int {
 
 // Where the quoted value that starts at start ends: at the quote that has the
 // opening quote's backslashes, or at the end of a line that was cut short.
-func logQuotedValueEnd(text []byte, start int, escapeCount int) int {
+func logQuotedValueEnd(text []byte, start int, escapeCount int, quote byte) int {
 	backslashCount := 0
 	for end := start; end < len(text); end += 1 {
 		switch text[end] {
 		case '\\':
 			backslashCount += 1
 			continue
-		case '"':
+		case quote:
 			if backslashCount%(2*(escapeCount+1)) == escapeCount {
 				return end - escapeCount
 			}
@@ -508,6 +658,203 @@ func logPrefixedSecret(text []byte, from int, i int) (int, int) {
 		}
 	}
 	return i, end
+}
+
+// The secret of a link's login that the colon at i marks, whose own forms are
+// colon, slashes and at: behind ://user, the password; at the scheme's own colon,
+// a user's name that is a token, as a hosted proxy's is.
+func logLinkLogin(text []byte, i int, colon string, slashes string, at string) (int, int) {
+	afterColon := i + len(colon)
+	if hasLogPrefixFold(text[afterColon:], slashes) {
+		start := afterColon + len(slashes)
+		end := logLoginPartEnd(text, start, colon, at)
+		if end-start < logSecretUserMinLength || !isLogSecretGenerated(text[start:end]) || isLogTokenForm(text, start, end) ||
+			0 <= bytes.Index(text[start:end], []byte(at)) {
+			return -1, -1
+		}
+		if atStart := end; !hasLogPrefixFold(text[end:], at) {
+			// a host and its port, unless an at comes
+			if !hasLogPrefixFold(text[end:], colon) {
+				return -1, -1
+			}
+			if atStart = logLoginPartEnd(text, end+len(colon), "", at); !hasLogPrefixFold(text[atStart:], at) {
+				return -1, -1
+			}
+		}
+		return start, end
+	}
+	userStart := i
+	for 0 < userStart && i-userStart <= logSecretUserMaxLength && (isLogLoginByte(text[userStart-1]) || text[userStart-1] == '@') {
+		if at != "@" && (hasLogSuffixFold(text[:userStart], slashes) || userStart < i && hasLogSuffixFold(text[:userStart], colon)) {
+			// an encoded slash or colon ends the name too
+			break
+		}
+		userStart -= 1
+	}
+	if !hasLogSuffixFold(text[:userStart], slashes) || !hasLogSuffixFold(text[:userStart-len(slashes)], colon) {
+		return -1, -1
+	}
+	end := logLoginPartEnd(text, afterColon, "", at)
+	if end == afterColon || !hasLogPrefixFold(text[end:], at) || isLogMask(text[afterColon:end]) || isLogTokenForm(text, afterColon, end) {
+		return -1, -1
+	}
+	return afterColon, end
+}
+
+// Where a login's name or password that starts at start ends: at the next colon,
+// where one ends it, at the last at of the login, or where the login can't go on.
+func logLoginPartEnd(text []byte, start int, colon string, at string) int {
+	atStart := -1
+	for i := start; ; i += 1 {
+		if i == len(text) || !isLogLoginByte(text[i]) && text[i] != ':' && text[i] != '@' && text[i] != '<' && text[i] != '>' ||
+			at != "@" && isLogEncodedLoginEnd(text[i:]) {
+			if 0 <= atStart {
+				return atStart
+			}
+			return i
+		}
+		if hasLogPrefixFold(text[i:], at) {
+			atStart = i
+			continue
+		}
+		if colon != "" && atStart < 0 && hasLogPrefixFold(text[i:], colon) {
+			return i
+		}
+	}
+}
+
+// Whether text begins with an encoded byte that no login goes on after: a space,
+// a quote, or one of # & / ?.
+func isLogEncodedLoginEnd(text []byte) bool {
+	if len(text) < 3 || text[0] != '%' {
+		return false
+	}
+	switch text[2] | 0x20 {
+	case '0', '2', '3', '6':
+		return text[1] == '2'
+	case 'f':
+		return text[1] == '2' || text[1] == '3'
+	}
+	return false
+}
+
+// Whether b can stand in a link's login, but for the colon and the at.
+func isLogLoginByte(b byte) bool {
+	if b <= ' ' {
+		return false
+	}
+	switch b {
+	case ':', '@', '/', '?', '#', '"', '\'', '<', '>', '\\', '`', '[', ']', '{', '}':
+		return false
+	}
+	return true
+}
+
+// Whether text begins with prefix, which is in lower case.
+func hasLogPrefixFold(text []byte, prefix string) bool {
+	if len(text) < len(prefix) {
+		return false
+	}
+	for i := range len(prefix) {
+		b := text[i]
+		if 'A' <= b && b <= 'Z' {
+			b |= 0x20
+		}
+		if b != prefix[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func hasLogSuffixFold(text []byte, suffix string) bool {
+	return len(suffix) <= len(text) && hasLogPrefixFold(text[len(text)-len(suffix):], suffix)
+}
+
+// The credential of an Authorization header whose value starts at start, also in
+// the brackets and quotes that a header's list has: Bearer <credential>, or a
+// value without a scheme that looks generated.
+func logAuthorizationSecret(text []byte, start int) (int, int) {
+	for start < len(text) && (text[start] == ' ' || text[start] == '\t' || text[start] == '[' || text[start] == '\\' || isLogQuote(text[start])) {
+		start += 1
+	}
+	end := logStructValueEndAny(text, start)
+	scheme := logSecretWordOf(text[start:end], make([]byte, 0, logSecretNameMaxLength))
+	if logSecretSchemes[scheme] && end < len(text) && text[end] == ' ' {
+		for start = end; start < len(text) && text[start] == ' '; start += 1 {
+		}
+		end = logStructValueEndAny(text, start)
+	} else {
+		scheme = ""
+	}
+	value := text[start:end]
+	secret := isLogSecretGenerated(value) || scheme == "basic" && isLogBasicLogin(value) ||
+		scheme == "bearer" && 8 <= len(value) && !isLogMask(value) && !isLogSmallWord(value)
+	if !secret || isLogTokenForm(text, start, end) {
+		return -1, -1
+	}
+	return start, end
+}
+
+// Whether value is a word in small letters, with a sentence's marks after it.
+func isLogSmallWord(value []byte) bool {
+	for _, b := range bytes.TrimRight(value, ".:!?") {
+		if b < 'a' || 'z' < b {
+			return false
+		}
+	}
+	return true
+}
+
+// The credential after a header's scheme that begins at i, where no name is
+// before it: a Bearer that looks generated, and a Basic that is a login.
+func logSchemeSecret(text []byte, from int, i int) (int, int) {
+	if from < i && isLogAlphanumericByte(text[i-1]) {
+		return -1, -1
+	}
+	basic := bytes.HasPrefix(text[i:], []byte("Basic "))
+	if !basic && !bytes.HasPrefix(text[i:], []byte("Bearer ")) {
+		return -1, -1
+	}
+	start := i + bytes.IndexByte(text[i:], ' ')
+	for start < len(text) && text[start] == ' ' {
+		start += 1
+	}
+	end := logStructValueEnd(text, start)
+	if isLogTokenForm(text, start, end) || !isLogSecretGenerated(text[start:end]) && !(basic && isLogBasicLogin(text[start:end])) {
+		return -1, -1
+	}
+	return start, end
+}
+
+// Whether value is a name and a password in base64, name:password.
+func isLogBasicLogin(value []byte) bool {
+	if logSecretUserMaxLength < len(value) {
+		return false
+	}
+	login := make([]byte, base64.StdEncoding.DecodedLen(len(value)))
+	n, _ := base64.StdEncoding.Decode(login, value)
+	return 0 < bytes.IndexByte(login[:n], ':')
+}
+
+// A hosted proxy's signed id that its host's name begins with, whose dot is at
+// i: https://<signed id>.<host>. Whoever has the id can use the proxy.
+func logSignedProxyHost(text []byte, from int, i int) (int, int) {
+	if i-from < logSignedProxyIdLength || !isLogBase32Byte(text[i-logSignedProxyIdLength]) {
+		return -1, -1
+	}
+	start := i
+	for from < start && i-start <= logSignedProxyIdLength && isLogBase32Byte(text[start-1]) {
+		start -= 1
+	}
+	if i-start != logSignedProxyIdLength || from < start && isLogAlphanumericByte(text[start-1]) || !isLogSecretGenerated(text[start:i]) {
+		return -1, -1
+	}
+	return start, i
+}
+
+func isLogBase32Byte(b byte) bool {
+	return 'a' <= b && b <= 'z' || 'A' <= b && b <= 'Z' || '2' <= b && b <= '7'
 }
 
 func isLogAlphanumericByte(b byte) bool {
