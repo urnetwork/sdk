@@ -218,8 +218,16 @@ var behavioralTypes = map[string]bool{
 	"SidecarPrivateInputs":            true,
 	"SidecarPrivacyViewController":    true,
 	"SidecarMemoryViewController":     true,
-	"SidecarSshSession":               true,
-	"SidecarSupport":                  true,
+	// the models, the providers, and what is paid (DESIGN-UI T4, T7, T47 to T49, T60 to T68, T72 and A6)
+	"SidecarAgentSettingsViewController":  true,
+	"SidecarComputePlansViewController":   true,
+	"SidecarComputeViewController":        true,
+	"SidecarModelPickerViewController":    true,
+	"SidecarModelProvidersViewController": true,
+	"SidecarModelSettingsViewController":  true,
+	"SidecarPersonalPlansViewController":  true,
+	"SidecarSshSession":                   true,
+	"SidecarSupport":                      true,
 	// Local settings access survives a closed foreground Harness.
 	"SidecarHarnessPreferences": true,
 	// A support message the app builds a piece at a time, its files named by their place in the app's own storage
