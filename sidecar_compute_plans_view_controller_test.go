@@ -41,6 +41,9 @@ type testComputePlansSource struct {
 	launchErr   error
 	launchRuns  bool
 	launched    any
+	cloudRows   []sidecarComputeCloudOffer
+	// a daemon's source, which compares clouds only when the person asks
+	cloudsAskOnly bool
 
 	// when set, each read of the plans waits for one value
 	tiersGate chan struct{}

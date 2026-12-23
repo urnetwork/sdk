@@ -30,6 +30,9 @@ type sidecarComputeEnclaveSource interface {
 	machines(ctx context.Context) ([]sidecarComputeMachine, error)
 	// Prices of the clouds the person connected, to compare: none for no answer.
 	clouds(ctx context.Context, role string, shape string) []sidecarComputeCloudOffer
+	// Whether clouds is read only when the person asks, as `ur daemon` has it
+	// (owner decision 1100).
+	cloudsWait() bool
 	// What the device would start. It changes nothing.
 	launchPlan(ctx context.Context, spec sidecarComputeLaunchSpec) (*sidecarComputeLaunchPlan, error)
 	// Starts exactly the plan, after the person's approval on the device.
@@ -130,6 +133,10 @@ type sidecarComputeLaunchState struct {
 	// the listing did not answer, which is not the same as no seller
 	machinesFailed bool
 	clouds         []sidecarComputeCloudOffer
+	// the person asked for clouds, and no read has answered since; and none was
+	// read, for want of that
+	cloudsAsked bool
+	cloudsWait  bool
 
 	drafts      map[string]sidecarComputeLaunchDraft
 	search      string
@@ -342,14 +349,16 @@ func (self *sidecarComputePlansState) launchButton() sidecarComputeButton {
 // -- the sheet
 
 // Opens T67, for the network's mail and search (SidecarComputeSheetIndexer) or
-// for agents (SidecarComputeSheetTask).
+// for agents (SidecarComputeSheetTask), as the person's tap asks. It compares
+// the clouds they connected too.
 func (self *SidecarComputePlansViewController) OpenEnclave(sheet string) {
 	self.do(func() {
-		self.openEnclave(sheet)
+		self.openEnclave(sheet, true)
 	})
 }
 
-func (self *SidecarComputePlansViewController) openEnclave(sheet string) {
+// asked is false where no tap of the person's opens it.
+func (self *SidecarComputePlansViewController) openEnclave(sheet string, asked bool) {
 	role := sidecarComputeRoleOf(sheet)
 	if role == "" || self.current().purchase.running() || self.current().launch.state == SidecarComputeLaunchStarting {
 		return
@@ -364,6 +373,7 @@ func (self *SidecarComputePlansViewController) openEnclave(sheet string) {
 		state.launch.clearReview()
 		state.launch.sellerCount = sidecarComputeSellerPageCount
 		state.launch.search = ""
+		state.launch.cloudsAsked = asked
 	})
 	self.readEnclaves(false)
 }
@@ -373,6 +383,8 @@ type sidecarComputeEnclaveAnswer struct {
 	enclaves []sidecarComputeEnclave
 	reserves []sidecarComputeReserve
 	market   sidecarComputeMarketAnswer
+	// the market was read
+	priced bool
 }
 
 // What a new enclave is chosen from. A saved indexer needs none of it.
@@ -381,6 +393,12 @@ type sidecarComputeMarketAnswer struct {
 	machines       []sidecarComputeMachine
 	machinesFailed bool
 	clouds         []sidecarComputeCloudOffer
+	cloudsWait     bool
+}
+
+// Whether a read now may compare the clouds the person connected.
+func (self *SidecarComputePlansViewController) comparesClouds() bool {
+	return self.current().launch.cloudsAsked || !self.source.cloudsWait()
 }
 
 func (self *SidecarComputePlansViewController) readMarket(ctx context.Context, role string, catalog *sidecarComputeCatalog, compare bool) (sidecarComputeMarketAnswer, error) {
@@ -405,6 +423,7 @@ func (self *SidecarComputePlansViewController) readMarket(ctx context.Context, r
 	}
 	machines, err := self.source.machines(ctx)
 	market.machines, market.machinesFailed = machines, err != nil
+	market.cloudsWait = !compare
 	if compare {
 		for _, shape := range shapes {
 			market.clouds = append(market.clouds, sidecarComputeCloudOffersFor(self.source.clouds(ctx, role, shape), shape)...)
@@ -417,7 +436,9 @@ func (self *SidecarComputePlansViewController) readEnclaves(asked bool) {
 	role := self.current().launch.role
 	self.change(func(state *sidecarComputePlansState) {
 		state.launch.read.begin(asked)
+		state.launch.cloudsAsked = state.launch.cloudsAsked || asked
 	})
+	compare := self.comparesClouds()
 	sidecarViewAsk(self.sidecarView, &self.enclaveAsks, func(ctx context.Context) (sidecarComputeEnclaveAnswer, error) {
 		answer := sidecarComputeEnclaveAnswer{}
 		catalog, err := self.source.tiers(ctx)
@@ -445,11 +466,13 @@ func (self *SidecarComputePlansViewController) readEnclaves(asked bool) {
 		if role == sidecarComputeRoleIndexer && 0 < len(answer.enclaves) {
 			return answer, nil
 		}
-		answer.market, err = self.readMarket(ctx, role, answer.catalog, true)
+		answer.market, err = self.readMarket(ctx, role, answer.catalog, compare)
+		answer.priced = true
 		return answer, err
 	}, func(answer sidecarComputeEnclaveAnswer, err error) {
 		if err != nil {
 			self.change(func(state *sidecarComputePlansState) {
+				state.launch.cloudsAsked = false
 				if state.launch.read.fail(err, self.enclavesAnsweredAt) {
 					state.launch = sidecarComputeLaunchState{role: role, drafts: state.launch.drafts, read: state.launch.read}
 				}
@@ -465,6 +488,8 @@ func (self *SidecarComputePlansViewController) readEnclaves(asked bool) {
 				state.launch.enclaves = answer.enclaves
 				state.launch.reserves = answer.reserves
 				state.launch.setMarket(answer.market)
+				// a saved indexer needs no market: the person's ask is kept for a new one
+				state.launch.cloudsAsked = state.launch.cloudsAsked && !answer.priced
 				return false
 			})
 		})
@@ -476,6 +501,7 @@ func (self *sidecarComputeLaunchState) setMarket(market sidecarComputeMarketAnsw
 	self.machines = market.machines
 	self.machinesFailed = market.machinesFailed
 	self.clouds = market.clouds
+	self.cloudsWait = market.cloudsWait
 }
 
 // Changes what is chosen. Every change takes a review back.
@@ -507,10 +533,12 @@ func (self *SidecarComputePlansViewController) readNewIndexer() {
 	self.change(func(state *sidecarComputePlansState) {
 		state.launch.read = sidecarRead{}
 	})
+	compare := self.comparesClouds()
 	sidecarViewAsk(self.sidecarView, &self.enclaveAsks, func(ctx context.Context) (sidecarComputeMarketAnswer, error) {
-		return self.readMarket(ctx, sidecarComputeRoleIndexer, catalog, true)
+		return self.readMarket(ctx, sidecarComputeRoleIndexer, catalog, compare)
 	}, func(market sidecarComputeMarketAnswer, err error) {
 		self.change(func(state *sidecarComputePlansState) {
+			state.launch.cloudsAsked = false
 			if err != nil {
 				state.launch.read.fail(err, self.enclavesAnsweredAt)
 				return
@@ -612,7 +640,7 @@ type sidecarComputeReviewAnswer struct {
 func (self *SidecarComputePlansViewController) reviewLaunch() {
 	state := self.current()
 	choice := state.launchChoice()
-	clouds := state.launch.clouds
+	clouds, cloudsWait := state.launch.clouds, state.launch.cloudsWait
 	member := self.member
 	self.change(func(state *sidecarComputePlansState) {
 		state.launch.clearReview()
@@ -641,7 +669,7 @@ func (self *SidecarComputePlansViewController) reviewLaunch() {
 			if err != nil {
 				return answer, err
 			}
-			read.clouds = clouds
+			read.clouds, read.cloudsWait = clouds, cloudsWait
 			answer.market = &read
 			market.machines = read.machines
 			if choice.role == sidecarComputeRoleIndexer && read.indexerShape != choice.indexerShape {
