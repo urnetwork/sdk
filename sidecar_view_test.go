@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"reflect"
 	"slices"
 	"strings"
@@ -16,6 +17,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+	"unsafe"
+	"weak"
 )
 
 type sidecarTestState struct {
@@ -475,6 +478,77 @@ func TestSidecarViewDropsTheAnswersOfAMemberWhoLeft(t *testing.T) {
 	})
 }
 
+// Two states are equal where reflect.DeepEqual says so, whatever they are made of.
+func TestSidecarViewEqual(t *testing.T) {
+	type row struct {
+		key  string
+		tags []string
+	}
+	type state struct {
+		sidecarTestState
+		rows  []*row
+		row   *row
+		named map[string]*row
+		at    time.Time
+		any   any
+		share float64
+		pair  [2]*row
+		call  func()
+	}
+	first := &row{key: "first", tags: []string{"a"}}
+	made := func(change func(state *state)) *state {
+		made := &state{rows: []*row{first, {key: "second"}}, row: first, named: map[string]*row{"first": first}, at: time.UnixMilli(1), any: 1}
+		if change != nil {
+			change(made)
+		}
+		return made
+	}
+	base := made(nil)
+	states := []*state{
+		base,
+		made(nil),
+		{},
+		made(func(state *state) { state.count = 1 }),
+		made(func(state *state) { state.names = []string{} }),
+		made(func(state *state) { state.names = []string{"name"} }),
+		made(func(state *state) { state.secret = []byte("secret") }),
+		made(func(state *state) { state.read.errorId = "id" }),
+		made(func(state *state) { state.rows = base.rows }),
+		made(func(state *state) { state.rows = nil }),
+		made(func(state *state) { state.rows = []*row{} }),
+		made(func(state *state) { state.rows = []*row{nil, nil} }),
+		made(func(state *state) { state.rows = []*row{{key: "first", tags: []string{"a"}}, {key: "second"}} }),
+		made(func(state *state) { state.rows = []*row{{key: "first", tags: []string{"b"}}, {key: "second"}} }),
+		made(func(state *state) { state.rows = []*row{{key: "second"}, first} }),
+		made(func(state *state) { state.row = nil }),
+		made(func(state *state) { state.row = &row{key: "first", tags: []string{"a"}} }),
+		made(func(state *state) { state.row = &row{key: "other"} }),
+		made(func(state *state) { state.named = base.named }),
+		made(func(state *state) { state.named = map[string]*row{"first": {key: "other"}} }),
+		made(func(state *state) { state.at = time.UnixMilli(2) }),
+		made(func(state *state) { state.any = int64(1) }),
+		made(func(state *state) { state.any = nil }),
+		made(func(state *state) { state.share = math.NaN() }),
+		made(func(state *state) { state.pair[1] = first }),
+		made(func(state *state) { state.call = func() {} }),
+	}
+	equalCount := 0
+	for i, a := range states {
+		for j, b := range states {
+			equal := sidecarViewEqual(a, b)
+			if equal {
+				equalCount += 1
+			}
+			if equal != reflect.DeepEqual(a, b) && a != b {
+				t.Errorf("states %d and %d: equal %v", i, j, equal)
+			}
+		}
+	}
+	if equalCount <= len(states) || equalCount == len(states)*len(states) {
+		t.Errorf("%d of the pairs are equal", equalCount)
+	}
+}
+
 // Nothing is read while the view is stopped, whatever asks for it: the next start
 // reads.
 func TestSidecarViewReadsNothingWhileStopped(t *testing.T) {
@@ -889,6 +963,24 @@ func TestSidecarTextAppends(t *testing.T) {
 	}
 	if !reflect.DeepEqual(sidecarTextOf(""), sidecarText{}) {
 		t.Fatal("no text is not the empty text")
+	}
+}
+
+// A text copies what it is given and keeps none of it: a row held until its
+// window moves on would keep the whole message it was cut from.
+func TestSidecarTextLetsGoOfWhatItWasGiven(t *testing.T) {
+	texts := []sidecarText{}
+	given := []weak.Pointer[byte]{}
+	for _, end := range []string{"", "\u00e9", "\u00e9"[:1]} {
+		piece := strings.Repeat("x", 100000) + end
+		given = append(given, weak.Make(unsafe.StringData(piece)))
+		texts = append(texts, sidecarTextOf(piece))
+	}
+	if held := sidecarHeldCount(given); held != 0 {
+		t.Errorf("%d of %d strings are held by their texts", held, len(given))
+	}
+	if last := texts[2]; last.byteCount != 100000 || last.end() != 100001 {
+		t.Errorf("%d of %d bytes are whole", last.byteCount, last.end())
 	}
 }
 

@@ -103,9 +103,7 @@ type sidecarMailOutboxSource interface {
 	// Sends a draft: the send's id, by which its outcomes are read. pending is
 	// nil, or hears of the approval that will send it.
 	sendMail(ctx context.Context, draft *sidecarDeskDraft, pending func(approvalId string)) (string, error)
-	// Whether the approval's message is no longer sent by it. False: it was used
-	// already, or none waits.
-	withdrawApproval(approvalId string) bool
+	sidecarMailApprovals
 	// What became of a send at each domain outside the network, in the
 	// recipients' order. One the core knows nothing of is a refusal of
 	// MAIL_INVALID.
@@ -132,6 +130,9 @@ type sidecarMailSend struct {
 	// draft, sending, waiting, on_approval, not_sent for one that was refused, or
 	// sent for one that went out of here
 	stage string
+	// the approval that would send it is being withdrawn, for what the person
+	// asked: nothing else can be asked meanwhile
+	withdrawing bool
 	// of a refusal, "" for none
 	errorId string
 	// an earlier try may have sent it
@@ -226,6 +227,11 @@ type sidecarMailAttempt struct {
 	sends      sidecarViewSends
 	source     sidecarMailOutboxSource
 	approvalId string
+
+	withdrawals sidecarViewSends
+	withdrawing bool
+	// its answer, which came while its approval was being withdrawn; nil for none
+	ended func()
 }
 
 type sidecarMailOutcomeAsks struct {
@@ -335,7 +341,7 @@ func (self *sidecarMailOutbox) start() {
 func (self *sidecarMailOutbox) leave() {
 	for _, attempt := range self.attempts {
 		if attempt.approvalId != "" {
-			attempt.source.withdrawApproval(attempt.approvalId)
+			sidecarMailWithdraw(attempt.source, attempt.approvalId)
 		}
 	}
 	clear(self.attempts)
@@ -399,7 +405,7 @@ func (self *sidecarMailForm) sends(other *sidecarMailForm) bool {
 func (self *sidecarMailOutbox) wait(key string, attempt *sidecarMailAttempt, approvalId string) {
 	held := self.current().find(key)
 	if self.attempts[key] != attempt || held == nil || !self.checkMember() {
-		attempt.source.withdrawApproval(approvalId)
+		sidecarMailWithdraw(attempt.source, approvalId)
 		return
 	}
 	attempt.approvalId = approvalId
@@ -410,6 +416,12 @@ func (self *sidecarMailOutbox) wait(key string, attempt *sidecarMailAttempt, app
 
 func (self *sidecarMailOutbox) end(key string, attempt *sidecarMailAttempt, sendId string, err error) {
 	if self.attempts[key] != attempt {
+		return
+	}
+	if attempt.withdrawing {
+		attempt.ended = func() {
+			self.end(key, attempt, sendId, err)
+		}
 		return
 	}
 	delete(self.attempts, key)
@@ -481,28 +493,52 @@ func (self *sidecarMailOutbox) save(send *sidecarMailSend) {
 func (self *sidecarMailOutbox) edit(key string) {
 	self.do(func() {
 		held := self.current().find(key)
-		if held == nil || held.stage != SidecarMailOutboxWaiting && held.stage != SidecarMailOutboxOnApproval || !self.withdraw(key) {
+		if held == nil || held.stage != SidecarMailOutboxWaiting && held.stage != SidecarMailOutboxOnApproval {
 			return
 		}
-		next := *held
-		next.stage = SidecarMailOutboxDraft
-		next.outside = nil
-		self.put(&next)
+		self.withdraw(held, func() {
+			next := *held
+			next.stage = SidecarMailOutboxDraft
+			next.outside = nil
+			self.put(&next)
+		})
 	})
 }
 
-// Withdraws the approval that would send a message. False: it is used already,
-// and its answer is still this message's.
-func (self *sidecarMailOutbox) withdraw(key string) bool {
-	attempt := self.attempts[key]
+// Runs then once no approval sends a message any more. It is not run where the
+// approval is used already: its answer is still this message's.
+func (self *sidecarMailOutbox) withdraw(held *sidecarMailSend, then func()) {
+	attempt := self.attempts[held.key]
 	switch {
 	case attempt == nil:
-		return true
-	case attempt.approvalId == "" || !attempt.source.withdrawApproval(attempt.approvalId):
-		return false
+		then()
+		return
+	case attempt.approvalId == "" || attempt.withdrawing:
+		return
 	}
-	delete(self.attempts, key)
-	return true
+	attempt.withdrawing = true
+	approvalId := attempt.approvalId
+	withdrawing := *held
+	withdrawing.withdrawing = true
+	self.put(&withdrawing)
+	sidecarViewSend(self.sidecarView, &attempt.withdrawals, func(ctx context.Context) (bool, error) {
+		return attempt.source.withdrawApproval(approvalId), nil
+	}, func(withdrawn bool, err error) {
+		if self.attempts[held.key] != attempt {
+			// the member changed
+			return
+		}
+		attempt.withdrawing = false
+		if withdrawn {
+			delete(self.attempts, held.key)
+			then()
+			return
+		}
+		self.put(held)
+		if attempt.ended != nil {
+			attempt.ended()
+		}
+	})
 }
 
 // The person throws a message away, or is done with one that went. One on its
@@ -510,16 +546,18 @@ func (self *sidecarMailOutbox) withdraw(key string) bool {
 func (self *sidecarMailOutbox) discard(key string) {
 	self.do(func() {
 		held := self.current().find(key)
-		if held == nil || held.stage == SidecarMailOutboxSending || !self.withdraw(key) {
+		if held == nil || held.stage == SidecarMailOutboxSending {
 			return
 		}
-		self.change(func(state *sidecarMailOutboxState) {
-			state.sends = slices.DeleteFunc(slices.Clone(state.sends), func(send *sidecarMailSend) bool { return send.key == key })
+		self.withdraw(held, func() {
+			self.change(func(state *sidecarMailOutboxState) {
+				state.sends = slices.DeleteFunc(slices.Clone(state.sends), func(send *sidecarMailSend) bool { return send.key == key })
+			})
+			if read := self.reads[key]; read != nil {
+				read.asks.drop()
+				delete(self.reads, key)
+			}
 		})
-		if read := self.reads[key]; read != nil {
-			read.asks.drop()
-			delete(self.reads, key)
-		}
 	})
 }
 
@@ -726,7 +764,7 @@ func (self *SidecarMailOutboxViewController) followOutbox() {
 		recipients := send.form.recipients()
 		row := &SidecarMailOutboxRow{
 			Key: send.key, State: state, Kind: send.kind, Recipients: NewStringList(), RecipientCount: len(recipients), Subject: send.form.subject,
-			CanRemove: send.stage != SidecarMailOutboxSending,
+			CanRemove: send.stage != SidecarMailOutboxSending && !send.withdrawing,
 		}
 		row.Recipients.addAll(recipients[:min(len(recipients), self.settings.RecipientCount)]...)
 		rows = append(rows, row)

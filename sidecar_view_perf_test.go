@@ -8,6 +8,7 @@ package sdk
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -61,6 +62,44 @@ func TestSidecarListChangeCost(t *testing.T) {
 	large, change := cost(sidecarTestManyRows)
 	checkSidecarUpdateCost(t, "one row of a list", small, large)
 	t.Logf("one row of a list: %s", change)
+}
+
+// What a change costs with 10 rows held and with 200. One beside the list costs
+// the same. One of a row costs a few copies of the window's pointers more, and
+// the rows that stay as they were are not remembered to be compared.
+func TestSidecarWindowCost(t *testing.T) {
+	cost := func(rowCount int, update func(view *sidecarTestListView, row *sidecarTestRow, i int)) (cost sidecarUpdateCost) {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			source := newSidecarCountingTestSource(rowCount)
+			view := newSidecarTestListView(t, ownerCtx, source, sidecarTestListSettings(200, 200), false)
+			view.Start()
+			sidecarViewSettle()
+			if count := len(view.current().window.rows); count != rowCount {
+				t.Fatalf("the window has %d rows", count)
+			}
+			view.app.keepNone = true
+			cost = measureSidecarUpdate(t, func(i int) {
+				view.act(func() { update(view, source.rowAt(rowCount/2), i) })
+			})
+			view.Close()
+		})
+		return
+	}
+	beside := func(view *sidecarTestListView, row *sidecarTestRow, i int) {
+		view.change(func(state *sidecarTestListState) { state.name = strconv.Itoa(i) })
+	}
+	checkSidecarUpdateCost(t, "a change beside a list", cost(10, beside), cost(200, beside))
+
+	oneRow := func(view *sidecarTestListView, row *sidecarTestRow, i int) {
+		row.Value = -1 - i
+		view.list.put(row)
+	}
+	few, many := cost(10, oneRow), cost(200, oneRow)
+	perRow := (many.byteCount - few.byteCount) / 190
+	t.Logf("one row changed: %.0f B with 10 rows held and %.0f B with 200, %.1f B for each more", few.byteCount, many.byteCount, perRow)
+	if copyCount := perRow / (strconv.IntSize / 8); 4 < copyCount {
+		t.Errorf("one row changed costs %.1f copies of the window", copyCount)
+	}
 }
 
 // A piece of streamed text costs the same after 4 KiB of it as after 2 MiB, and

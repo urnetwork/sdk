@@ -99,6 +99,10 @@ func NewAccountHost(this js.Value, args []js.Value) any {
 		vc := sdk.NewPointsLeaderboardViewControllerWithApi(ctx, api)
 		return jsPointsLeaderboardViewController(vc, vc.Close)
 	})
+	// openAccountRowsViewController(): Account's list with the five tabs, as ur.io/app has it
+	m["openAccountRowsViewController"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		return jsAccountRowsViewController(api)
+	})
 	m["openSubscriptionBalanceViewController"] = js.FuncOf(func(this js.Value, args []js.Value) any {
 		vc := sdk.NewSubscriptionBalanceViewController(api)
 		return jsSubscriptionBalanceViewController(vc, vc.Close)
