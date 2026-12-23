@@ -501,6 +501,8 @@ typedef void (*urnet_sidecar_connect_cb)(void* user_data, const char* result_jso
 void urnet_invoke_sidecar_connect(urnet_sidecar_connect_cb cb, void* user_data, const char* result_json);
 typedef void (*urnet_sidecar_connected_apps_cb)(void* user_data);
 void urnet_invoke_sidecar_connected_apps(urnet_sidecar_connected_apps_cb cb, void* user_data);
+typedef void (*urnet_sidecar_daemon_cb)(void* user_data);
+void urnet_invoke_sidecar_daemon(urnet_sidecar_daemon_cb cb, void* user_data);
 typedef void (*urnet_sidecar_device_list_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_sidecar_device_list(urnet_sidecar_device_list_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sidecar_directory_cb)(void* user_data, const char* page_json);
@@ -607,6 +609,8 @@ typedef void (*urnet_sidecar_send_check_cb)(void* user_data, const char* result_
 void urnet_invoke_sidecar_send_check(urnet_sidecar_send_check_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sidecar_send_result_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_sidecar_send_result(urnet_sidecar_send_result_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_sidecar_shell_cb)(void* user_data);
+void urnet_invoke_sidecar_shell(urnet_sidecar_shell_cb cb, void* user_data);
 typedef void (*urnet_sidecar_ssh_cb)(void* user_data, const char* event_json);
 void urnet_invoke_sidecar_ssh(urnet_sidecar_ssh_cb cb, void* user_data, const char* event_json);
 typedef void (*urnet_sidecar_storage_bar_cb)(void* user_data);

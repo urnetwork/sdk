@@ -1083,6 +1083,40 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_COMPUTE_FINALIZE_FINISH "finish"
 #define URNET_SIDECAR_COMPUTE_FINALIZE_KEEP "keep"
 #define URNET_SIDECAR_COMPUTE_FINALIZE_NONE "none"
+#define URNET_SIDECAR_DAEMON_ACTION_INSTALL "install"
+#define URNET_SIDECAR_DAEMON_ACTION_PAIR "pair"
+#define URNET_SIDECAR_DAEMON_ACTION_RESTART "restart"
+#define URNET_SIDECAR_DAEMON_ACTION_RETRY "retry"
+#define URNET_SIDECAR_DAEMON_ACTION_SIGN_IN "sign_in"
+#define URNET_SIDECAR_DAEMON_ACTION_START "start"
+#define URNET_SIDECAR_DAEMON_ACTION_UNLOCK "unlock"
+#define URNET_SIDECAR_DAEMON_ACTION_UPDATE_APP "update_app"
+#define URNET_SIDECAR_DAEMON_ACTION_UPDATE_UR "update_ur"
+#define URNET_SIDECAR_DAEMON_ERROR_DAEMON_LOST "daemon_lost"
+#define URNET_SIDECAR_DAEMON_ERROR_FAILED "failed"
+#define URNET_SIDECAR_DAEMON_ERROR_PAIR_LIMIT "pair_limit"
+#define URNET_SIDECAR_DAEMON_ERROR_PAIR_REFUSED "pair_refused"
+#define URNET_SIDECAR_DAEMON_ERROR_PAIR_UNREADY "pair_unready"
+#define URNET_SIDECAR_DAEMON_ERROR_RESTART_FAILED "restart_failed"
+#define URNET_SIDECAR_DAEMON_REASON_FAILED "failed"
+#define URNET_SIDECAR_DAEMON_REASON_KEYSTORE_LOST "keystore_lost"
+#define URNET_SIDECAR_DAEMON_REASON_LOCKED "locked"
+#define URNET_SIDECAR_DAEMON_REASON_NOT_INSTALLED "not_installed"
+#define URNET_SIDECAR_DAEMON_REASON_NOT_PAIRED "not_paired"
+#define URNET_SIDECAR_DAEMON_REASON_NO_DAEMON "no_daemon"
+#define URNET_SIDECAR_DAEMON_REASON_NO_DEVICE "no_device"
+#define URNET_SIDECAR_DAEMON_REASON_NO_SIDECAR "no_sidecar"
+#define URNET_SIDECAR_DAEMON_REASON_OTHER_SIGN_IN "other_sign_in"
+#define URNET_SIDECAR_DAEMON_REASON_OTHER_VERSION "other_version"
+#define URNET_SIDECAR_DAEMON_REASON_REFUSED "refused"
+#define URNET_SIDECAR_DAEMON_REASON_REVOKED "revoked"
+#define URNET_SIDECAR_DAEMON_REASON_SIGNED_OUT "signed_out"
+#define URNET_SIDECAR_DAEMON_REASON_START_FAILED "start_failed"
+#define URNET_SIDECAR_DAEMON_REASON_UNSUPPORTED "unsupported"
+#define URNET_SIDECAR_DAEMON_STATE_READY "ready"
+#define URNET_SIDECAR_DAEMON_STATE_RECONNECTING "reconnecting"
+#define URNET_SIDECAR_DAEMON_STATE_STARTING "starting"
+#define URNET_SIDECAR_DAEMON_STATE_UNAVAILABLE "unavailable"
 #define URNET_SIDECAR_DAY_TODAY "today"
 #define URNET_SIDECAR_DAY_WEEK "week"
 #define URNET_SIDECAR_DAY_YESTERDAY "yesterday"
@@ -1106,6 +1140,10 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_DISCOVERY_OWN "own"
 #define URNET_SIDECAR_DISCOVERY_PROXY "proxy"
 #define URNET_SIDECAR_DISCOVERY_UNHIDE "unhide"
+#define URNET_SIDECAR_ENROLLMENT_NONE "none"
+#define URNET_SIDECAR_ENROLLMENT_OTHER "other"
+#define URNET_SIDECAR_ENROLLMENT_THIS "this"
+#define URNET_SIDECAR_ENROLLMENT_UNKNOWN "unknown"
 #define URNET_SIDECAR_FORWARD_KEY_STORE_FAILED 0
 #define URNET_SIDECAR_FORWARD_KEY_STORE_LOCKED 4
 #define URNET_SIDECAR_FORWARD_KEY_STORE_OK 1
@@ -1988,6 +2026,8 @@ typedef void (*urnet_sidecar_compute_cb)(void* user_data);
 typedef void (*urnet_sidecar_connect_cb)(void* user_data, const char* result_json);
 /* SidecarConnectedAppsListener */
 typedef void (*urnet_sidecar_connected_apps_cb)(void* user_data);
+/* SidecarDaemonListener */
+typedef void (*urnet_sidecar_daemon_cb)(void* user_data);
 /* SidecarDeviceListCallback */
 typedef void (*urnet_sidecar_device_list_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarDirectoryListener */
@@ -2467,10 +2507,12 @@ uint64_t urnet_api_open_locations_view_controller(uint64_t self);
 uint64_t urnet_api_open_manage_devices_view_controller(uint64_t self);
 uint64_t urnet_api_open_network_menu_view_controller(uint64_t self);
 uint64_t urnet_api_open_network_menu_view_controller_with_daemon(uint64_t self, uint64_t local_state);
+uint64_t urnet_api_open_network_menu_view_controller_with_daemon_settings(uint64_t self, uint64_t local_state, const char* settings_json);
 uint64_t urnet_api_open_network_menu_view_controller_with_sidecar(uint64_t self, uint64_t sidecar_instance);
 uint64_t urnet_api_open_points_leaderboard_view_controller(uint64_t self);
 uint64_t urnet_api_open_pro_features_view_controller(uint64_t self);
 uint64_t urnet_api_open_referral_code_view_controller(uint64_t self);
+uint64_t urnet_api_open_sidecar_daemon(uint64_t self, uint64_t local_state, urnet_sidecar_presence_signer_get_attestation_cb presence_signer_get_attestation, urnet_sidecar_presence_signer_sign_with_presence_cb presence_signer_sign_with_presence, void* presence_signer_user_data, const char* settings_json);
 char* urnet_api_pending_sign_up(uint64_t self, bool seedphrase);
 void urnet_api_redeem_balance_code(uint64_t self, const char* args_json, urnet_redeem_balance_code_cb callback_result, void* callback_user_data);
 void urnet_api_redeem_balance_code_and_classify(uint64_t self, const char* secret, urnet_redeem_balance_code_and_classify_cb callback_result, void* callback_user_data);
@@ -4107,6 +4149,7 @@ char* urnet_sidecar_get_component_state(uint64_t self, const char* name, char** 
 uint64_t urnet_sidecar_get_directory(uint64_t self);
 uint64_t urnet_sidecar_get_discovery(uint64_t self);
 char* urnet_sidecar_get_enrollment(uint64_t self);
+char* urnet_sidecar_get_enrollment_relation(uint64_t self, uint64_t device);
 uint64_t urnet_sidecar_get_evs(uint64_t self);
 uint64_t urnet_sidecar_get_mail(uint64_t self);
 bool urnet_sidecar_get_paused(uint64_t self);
@@ -4266,6 +4309,16 @@ char* urnet_sidecar_connections_list(uint64_t self, char** out_error);
 char* urnet_sidecar_connections_services(uint64_t self, char** out_error);
 char* urnet_sidecar_connections_services_with_disclosures(uint64_t self, const char* locale, char** out_error);
 bool urnet_sidecar_connections_use_here(uint64_t self, const char* label, urnet_sidecar_connect_cb listener_connect_ended, void* listener_user_data, char** out_error);
+
+/* ----- SidecarDaemon ----- */
+
+uint64_t urnet_sidecar_daemon_add_listener(uint64_t self, urnet_sidecar_daemon_cb listener_on_sidecar_daemon_changed, void* listener_user_data);
+void urnet_sidecar_daemon_close(uint64_t self);
+uint64_t urnet_sidecar_daemon_get_sidecar(uint64_t self);
+char* urnet_sidecar_daemon_get_snapshot(uint64_t self);
+void urnet_sidecar_daemon_pair(uint64_t self);
+void urnet_sidecar_daemon_restart(uint64_t self);
+void urnet_sidecar_daemon_retry(uint64_t self);
 
 /* ----- SidecarDirectory ----- */
 
@@ -5099,6 +5152,7 @@ char* urnet_default_provider_transport_settings(void);
 char* urnet_default_proxy_config(void);
 char* urnet_default_proxy_device_settings(void);
 char* urnet_default_referral_snapshot(void);
+char* urnet_default_sidecar_daemon_settings(void);
 char* urnet_default_sidecar_settings(void);
 char* urnet_default_sign_in_methods(void);
 char* urnet_default_sign_up_resume_settings(void);
@@ -9805,6 +9859,28 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   region: string
  *   size: string
  *   disk_byte_count?: number
+ */
+
+/* SidecarDaemonSettings (json):
+ *   instance?: string
+ *   daemon_socket_dir?: string
+ *   ur_path?: string
+ *   no_start?: boolean
+ * A SidecarDaemonSettings argument is decoded over
+ * urnet_default_sidecar_daemon_settings(): a field it omits keeps its default,
+ * and NULL is the defaults.
+ */
+
+/* SidecarDaemonSnapshot (json):
+ *   version: number
+ *   state: string
+ *   reason: string
+ *   action: string
+ *   busy: string
+ *   action_error: string
+ *   generation: number
+ *   app_version: string
+ *   daemon_version: string
  */
 
 /* SidecarDevice (json):

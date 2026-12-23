@@ -1,0 +1,174 @@
+//go:build !ios_extension && (!js || sidecar_page)
+
+package sdk
+
+// What the storage's status means, ported from Android's
+// StoragePresentationTest and StorageSyncStatusPresentationTest.
+
+import (
+	"reflect"
+	"testing"
+
+	"github.com/urnetwork/connect"
+)
+
+// A status, with what change makes of it.
+func testStorageStatus(mode string, change func(status *SidecarStorageStatus)) *SidecarStorageStatus {
+	status := &SidecarStorageStatus{Mode: mode}
+	switch mode {
+	case SidecarStorageStoreIsland:
+		status.Holder = "fixture-phone"
+		status.HolderThis = true
+		status.HolderReachable = true
+	case SidecarStorageStoreNetwork:
+		status.Holder = "fixture-store"
+	}
+	if change != nil {
+		change(status)
+	}
+	return status
+}
+
+func testNetworkStatus(change func(status *SidecarStorageStatus)) *SidecarStorageStatus {
+	return testStorageStatus(SidecarStorageStoreNetwork, change)
+}
+
+func TestSidecarStorageWhere(t *testing.T) {
+	for name, test := range map[string]struct {
+		status *SidecarStorageStatus
+		where  SidecarStorageWhere
+	}{
+		"each device its own": {
+			testStorageStatus(SidecarStorageStoreIsland, nil),
+			SidecarStorageWhere{Id: SidecarStorageWhereIsland, HolderThis: true, HolderReachable: true},
+		},
+		"a store indexer": {
+			testNetworkStatus(func(status *SidecarStorageStatus) { status.Holder = "\u202efixture\nstore\u202c" }),
+			SidecarStorageWhere{Id: SidecarStorageWhereIndexer, HolderName: "fixture store"},
+		},
+		"a VM in the person's cloud": {
+			testNetworkStatus(func(status *SidecarStorageStatus) {
+				status.HolderCloud, status.HolderAccount = "gcp", "fixture-project"
+			}),
+			SidecarStorageWhere{Id: SidecarStorageWhereCloudVm, HolderName: "fixture-store", CloudId: "gcp", AccountName: "fixture-project"},
+		},
+		"a provider's enclave whose balance ran out": {
+			testNetworkStatus(func(status *SidecarStorageStatus) {
+				status.HolderEnclave, status.HolderProvider, status.HolderEndMillis = true, "fixture-provider", 1_700_000_000_000
+			}),
+			SidecarStorageWhere{Id: SidecarStorageWhereProviderEnclave, HolderName: "fixture-store", ProviderName: "fixture-provider", EndsAtMillis: 1_700_000_000_000},
+		},
+		"a confidential VM in the person's cloud": {
+			testNetworkStatus(func(status *SidecarStorageStatus) {
+				status.Holder, status.HolderEnclave, status.HolderCloud, status.HolderAccount = "", true, "aws", "fixture-account"
+			}),
+			SidecarStorageWhere{Id: SidecarStorageWhereCloudEnclave, CloudId: "aws", AccountName: "fixture-account"},
+		},
+		"hosted, with a date that belongs to nothing": {
+			testStorageStatus(SidecarStorageStoreHosted, func(status *SidecarStorageStatus) { status.GraceEndMillis = 5 }),
+			SidecarStorageWhere{Id: SidecarStorageWhereHosted},
+		},
+		"hosted after a plan ended": {
+			testStorageStatus(SidecarStorageStoreHosted, func(status *SidecarStorageStatus) { status.GraceKind, status.GraceEndMillis = "lapse", 9 }),
+			SidecarStorageWhere{Id: SidecarStorageWhereHosted, GraceId: "lapse", GraceEndsAtMillis: 9},
+		},
+	} {
+		if where := sidecarStorageWhereOf(test.status); where == nil || !reflect.DeepEqual(*where, test.where) {
+			t.Errorf("%s: %+v", name, where)
+		}
+	}
+}
+
+// The sentence has no hole in it.
+func TestSidecarStorageWhereNamesNoHolderItWasNotGiven(t *testing.T) {
+	for name, status := range map[string]*SidecarStorageStatus{
+		"nothing":               nil,
+		"a mode no one knows":   testStorageStatus("cluster", nil),
+		"no name":               testNetworkStatus(func(status *SidecarStorageStatus) { status.Holder = "" }),
+		"a name of marks alone": testNetworkStatus(func(status *SidecarStorageStatus) { status.Holder = " \u202e\u2066 " }),
+		"a cloud no one knows": testNetworkStatus(func(status *SidecarStorageStatus) {
+			status.HolderCloud, status.HolderAccount = "azure", "fixture-project"
+		}),
+		"a cloud with no account":  testNetworkStatus(func(status *SidecarStorageStatus) { status.HolderCloud = "gcp" }),
+		"an enclave of no one":     testNetworkStatus(func(status *SidecarStorageStatus) { status.HolderEnclave = true }),
+		"an enclave of no account": testNetworkStatus(func(status *SidecarStorageStatus) { status.HolderEnclave, status.HolderCloud = true, "gcp" }),
+	} {
+		if where := sidecarStorageWhereOf(status); where != nil {
+			t.Errorf("%s: %+v", name, *where)
+		}
+	}
+}
+
+func TestSidecarStoragePartAndCaps(t *testing.T) {
+	store := sidecarStoragePartOf(testStorageStatus(SidecarStorageStoreIsland, func(status *SidecarStorageStatus) {
+		status.StoreByteCount, status.DiskByteCount, status.DiskFreeByteCount, status.CacheByteCount = 10, 100, 40, 3
+	}))
+	connect.AssertEqual(t, *store, SidecarStoragePart{Id: SidecarStoragePartStore, UsedByteCount: 10, DiskByteCount: 100, DiskFreeByteCount: 40})
+	connect.AssertEqual(t, store.capEffect(0), SidecarStorageCapFits)
+	connect.AssertEqual(t, store.capEffect(11), SidecarStorageCapFits)
+	connect.AssertEqual(t, store.capEffect(10), SidecarStorageCapRefuses)
+
+	cache := sidecarStoragePartOf(testNetworkStatus(func(status *SidecarStorageStatus) {
+		status.StoreByteCount, status.CacheByteCount, status.CacheCapByteCount = 10, 5, 2048
+	}))
+	connect.AssertEqual(t, *cache, SidecarStoragePart{Id: SidecarStoragePartCache, UsedByteCount: 5, CapByteCount: 2048})
+	connect.AssertEqual(t, cache.capEffect(5), SidecarStorageCapLetsGo)
+
+	holder := sidecarStoragePartOf(testNetworkStatus(func(status *SidecarStorageStatus) { status.HolderThis = true }))
+	connect.AssertEqual(t, holder.Id, SidecarStoragePartStore)
+	for name, status := range map[string]*SidecarStorageStatus{
+		"nothing":              nil,
+		"the hosted store":     testStorageStatus(SidecarStorageStoreHosted, func(status *SidecarStorageStatus) { status.HolderThis = true }),
+		"another one's island": testStorageStatus(SidecarStorageStoreIsland, func(status *SidecarStorageStatus) { status.HolderThis = false }),
+	} {
+		if part := sidecarStoragePartOf(status); part != nil {
+			t.Errorf("%s: %+v", name, *part)
+		}
+	}
+}
+
+func TestSidecarStorageSync(t *testing.T) {
+	for name, test := range map[string]struct {
+		change func(status *SidecarStorageStatus)
+		sync   SidecarStorageSync
+	}{
+		"changes wait": {
+			func(status *SidecarStorageStatus) { status.HolderReachable, status.QueuedCount = true, 12 },
+			SidecarStorageSync{StateId: SidecarStorageSyncWaiting, HolderName: "fixture-store", QueuedCount: 12},
+		},
+		"it is away with changes": {
+			func(status *SidecarStorageStatus) { status.QueuedCount = 12 },
+			SidecarStorageSync{StateId: SidecarStorageSyncOffline, HolderName: "fixture-store", QueuedCount: 12},
+		},
+		"it is away": {
+			func(status *SidecarStorageStatus) { status.Holder = " \u202efixture\u202c\nholder\u2069 " },
+			SidecarStorageSync{StateId: SidecarStorageSyncOffline, HolderName: "fixture holder"},
+		},
+	} {
+		if sync := sidecarStorageSyncOf(testNetworkStatus(test.change)); sync == nil || *sync != test.sync {
+			t.Errorf("%s: %+v", name, sync)
+		}
+	}
+	queued := func(status *SidecarStorageStatus) { status.QueuedCount = 3 }
+	for name, status := range map[string]*SidecarStorageStatus{
+		"nothing":               nil,
+		"it is there, no queue": testNetworkStatus(func(status *SidecarStorageStatus) { status.HolderReachable = true }),
+		"a count below none":    testNetworkStatus(func(status *SidecarStorageStatus) { status.QueuedCount = -1 }),
+		"no name":               testNetworkStatus(func(status *SidecarStorageStatus) { status.Holder = " \t " }),
+		"this one holds it":     testNetworkStatus(func(status *SidecarStorageStatus) { status.HolderThis, status.QueuedCount = true, 3 }),
+		"an island":             testStorageStatus(SidecarStorageStoreIsland, queued),
+		"hosted":                testStorageStatus(SidecarStorageStoreHosted, queued),
+	} {
+		if sync := sidecarStorageSyncOf(status); sync != nil {
+			t.Errorf("%s: %+v", name, *sync)
+		}
+	}
+}
+
+func TestSidecarStorageFullHolder(t *testing.T) {
+	full := func(status *SidecarStorageStatus) { status.Full = true }
+	connect.AssertEqual(t, sidecarStorageFullHolder(testNetworkStatus(full)), "fixture-store")
+	connect.AssertEqual(t, sidecarStorageFullHolder(testNetworkStatus(nil)), "")
+	connect.AssertEqual(t, sidecarStorageFullHolder(testStorageStatus(SidecarStorageStoreHosted, full)), "")
+	connect.AssertEqual(t, sidecarStorageFullHolder(nil), "")
+}

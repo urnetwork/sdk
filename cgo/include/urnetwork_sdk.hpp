@@ -1121,6 +1121,40 @@ inline constexpr const char* SidecarComputeFinalizeAcknowledge = "acknowledge";
 inline constexpr const char* SidecarComputeFinalizeFinish = "finish";
 inline constexpr const char* SidecarComputeFinalizeKeep = "keep";
 inline constexpr const char* SidecarComputeFinalizeNone = "none";
+inline constexpr const char* SidecarDaemonActionInstall = "install";
+inline constexpr const char* SidecarDaemonActionPair = "pair";
+inline constexpr const char* SidecarDaemonActionRestart = "restart";
+inline constexpr const char* SidecarDaemonActionRetry = "retry";
+inline constexpr const char* SidecarDaemonActionSignIn = "sign_in";
+inline constexpr const char* SidecarDaemonActionStart = "start";
+inline constexpr const char* SidecarDaemonActionUnlock = "unlock";
+inline constexpr const char* SidecarDaemonActionUpdateApp = "update_app";
+inline constexpr const char* SidecarDaemonActionUpdateUr = "update_ur";
+inline constexpr const char* SidecarDaemonErrorDaemonLost = "daemon_lost";
+inline constexpr const char* SidecarDaemonErrorFailed = "failed";
+inline constexpr const char* SidecarDaemonErrorPairLimit = "pair_limit";
+inline constexpr const char* SidecarDaemonErrorPairRefused = "pair_refused";
+inline constexpr const char* SidecarDaemonErrorPairUnready = "pair_unready";
+inline constexpr const char* SidecarDaemonErrorRestartFailed = "restart_failed";
+inline constexpr const char* SidecarDaemonReasonFailed = "failed";
+inline constexpr const char* SidecarDaemonReasonKeystoreLost = "keystore_lost";
+inline constexpr const char* SidecarDaemonReasonLocked = "locked";
+inline constexpr const char* SidecarDaemonReasonNoDaemon = "no_daemon";
+inline constexpr const char* SidecarDaemonReasonNoDevice = "no_device";
+inline constexpr const char* SidecarDaemonReasonNoSidecar = "no_sidecar";
+inline constexpr const char* SidecarDaemonReasonNotInstalled = "not_installed";
+inline constexpr const char* SidecarDaemonReasonNotPaired = "not_paired";
+inline constexpr const char* SidecarDaemonReasonOtherSignIn = "other_sign_in";
+inline constexpr const char* SidecarDaemonReasonOtherVersion = "other_version";
+inline constexpr const char* SidecarDaemonReasonRefused = "refused";
+inline constexpr const char* SidecarDaemonReasonRevoked = "revoked";
+inline constexpr const char* SidecarDaemonReasonSignedOut = "signed_out";
+inline constexpr const char* SidecarDaemonReasonStartFailed = "start_failed";
+inline constexpr const char* SidecarDaemonReasonUnsupported = "unsupported";
+inline constexpr const char* SidecarDaemonStateReady = "ready";
+inline constexpr const char* SidecarDaemonStateReconnecting = "reconnecting";
+inline constexpr const char* SidecarDaemonStateStarting = "starting";
+inline constexpr const char* SidecarDaemonStateUnavailable = "unavailable";
 inline constexpr const char* SidecarDayToday = "today";
 inline constexpr const char* SidecarDayWeek = "week";
 inline constexpr const char* SidecarDayYesterday = "yesterday";
@@ -1144,6 +1178,10 @@ inline constexpr const char* SidecarDiscoveryOn = "on";
 inline constexpr const char* SidecarDiscoveryOwn = "own";
 inline constexpr const char* SidecarDiscoveryProxy = "proxy";
 inline constexpr const char* SidecarDiscoveryUnhide = "unhide";
+inline constexpr const char* SidecarEnrollmentNone = "none";
+inline constexpr const char* SidecarEnrollmentOther = "other";
+inline constexpr const char* SidecarEnrollmentThis = "this";
+inline constexpr const char* SidecarEnrollmentUnknown = "unknown";
 inline constexpr int64_t SidecarForwardKeyStoreFailed = 0;
 inline constexpr int64_t SidecarForwardKeyStoreLocked = 4;
 inline constexpr int64_t SidecarForwardKeyStoreOk = 1;
@@ -1632,6 +1670,7 @@ class SidecarCloudSetup;
 class SidecarCompute;
 class SidecarConnectedApps;
 class SidecarConnections;
+class SidecarDaemon;
 class SidecarDirectory;
 class SidecarDiscovery;
 class SidecarEnclaves;
@@ -2128,6 +2167,8 @@ struct SidecarCleanupWorker;
 struct SidecarCloudSpec;
 struct SidecarCloudPlan;
 struct SidecarCloudResource;
+struct SidecarDaemonSettings;
+struct SidecarDaemonSnapshot;
 struct SidecarDevice;
 struct SidecarDirectoryCoverage;
 struct SidecarDirectoryField;
@@ -6544,6 +6585,25 @@ struct SidecarCloudResource {
 	std::optional<std::string> message;
 };
 
+struct SidecarDaemonSettings {
+	std::optional<std::string> instance;
+	std::optional<std::string> daemon_socket_dir;
+	std::optional<std::string> ur_path;
+	std::optional<bool> no_start;
+};
+
+struct SidecarDaemonSnapshot {
+	int64_t version{};
+	std::string state{};
+	std::string reason{};
+	std::string action{};
+	std::string busy{};
+	std::string action_error{};
+	int64_t generation{};
+	std::string app_version{};
+	std::string daemon_version{};
+};
+
 struct SidecarDevice {
 	std::optional<std::string> sidecar_id;
 	std::optional<std::string> name;
@@ -9365,6 +9425,10 @@ inline void to_json(nlohmann::json& j, const SidecarCloudPlan& v);
 inline void from_json(const nlohmann::json& j, SidecarCloudPlan& v);
 inline void to_json(nlohmann::json& j, const SidecarCloudResource& v);
 inline void from_json(const nlohmann::json& j, SidecarCloudResource& v);
+inline void to_json(nlohmann::json& j, const SidecarDaemonSettings& v);
+inline void from_json(const nlohmann::json& j, SidecarDaemonSettings& v);
+inline void to_json(nlohmann::json& j, const SidecarDaemonSnapshot& v);
+inline void from_json(const nlohmann::json& j, SidecarDaemonSnapshot& v);
 inline void to_json(nlohmann::json& j, const SidecarDevice& v);
 inline void from_json(const nlohmann::json& j, SidecarDevice& v);
 inline void to_json(nlohmann::json& j, const SidecarDirectoryCoverage& v);
@@ -28875,6 +28939,92 @@ inline void from_json(const nlohmann::json& j, SidecarCloudResource& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const SidecarDaemonSettings& v) {
+	j = nlohmann::json::object();
+	if (v.instance) {
+		j["instance"] = *v.instance;
+	}
+	if (v.daemon_socket_dir) {
+		j["daemon_socket_dir"] = *v.daemon_socket_dir;
+	}
+	if (v.ur_path) {
+		j["ur_path"] = *v.ur_path;
+	}
+	if (v.no_start) {
+		j["no_start"] = *v.no_start;
+	}
+}
+inline void from_json(const nlohmann::json& j, SidecarDaemonSettings& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("instance"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.instance = std::move(tmp);
+	}
+	if (auto it = j.find("daemon_socket_dir"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.daemon_socket_dir = std::move(tmp);
+	}
+	if (auto it = j.find("ur_path"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.ur_path = std::move(tmp);
+	}
+	if (auto it = j.find("no_start"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.no_start = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SidecarDaemonSnapshot& v) {
+	j = nlohmann::json::object();
+	j["version"] = v.version;
+	j["state"] = v.state;
+	j["reason"] = v.reason;
+	j["action"] = v.action;
+	j["busy"] = v.busy;
+	j["action_error"] = v.action_error;
+	j["generation"] = v.generation;
+	j["app_version"] = v.app_version;
+	j["daemon_version"] = v.daemon_version;
+}
+inline void from_json(const nlohmann::json& j, SidecarDaemonSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.version);
+	}
+	if (auto it = j.find("state"); it != j.end() && !it->is_null()) {
+		it->get_to(v.state);
+	}
+	if (auto it = j.find("reason"); it != j.end() && !it->is_null()) {
+		it->get_to(v.reason);
+	}
+	if (auto it = j.find("action"); it != j.end() && !it->is_null()) {
+		it->get_to(v.action);
+	}
+	if (auto it = j.find("busy"); it != j.end() && !it->is_null()) {
+		it->get_to(v.busy);
+	}
+	if (auto it = j.find("action_error"); it != j.end() && !it->is_null()) {
+		it->get_to(v.action_error);
+	}
+	if (auto it = j.find("generation"); it != j.end() && !it->is_null()) {
+		it->get_to(v.generation);
+	}
+	if (auto it = j.find("app_version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.app_version);
+	}
+	if (auto it = j.find("daemon_version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.daemon_version);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const SidecarDevice& v) {
 	j = nlohmann::json::object();
 	if (v.sidecar_id) {
@@ -38837,6 +38987,7 @@ using SidecarComponentsListener = std::function<void()>;
 using SidecarComputeListener = std::function<void()>;
 using SidecarConnectListener = std::function<void(std::string result_json)>;
 using SidecarConnectedAppsListener = std::function<void()>;
+using SidecarDaemonListener = std::function<void()>;
 using SidecarDeviceListCallback = std::function<void(std::optional<SidecarDeviceList> result, std::optional<std::string> err_param)>;
 using SidecarDirectoryListener = std::function<void(std::optional<SidecarDirectoryPage> page)>;
 using SidecarDisclosuresListener = std::function<void()>;
@@ -39446,10 +39597,12 @@ public:
 	ManageDevicesViewController openManageDevicesViewController() const;
 	NetworkMenuViewController openNetworkMenuViewController() const;
 	NetworkMenuViewController openNetworkMenuViewControllerWithDaemon(const LocalState& local_state) const;
+	NetworkMenuViewController openNetworkMenuViewControllerWithDaemonSettings(const LocalState& local_state, const std::optional<SidecarSettings>& settings) const;
 	NetworkMenuViewController openNetworkMenuViewControllerWithSidecar(const Sidecar& sidecar_instance) const;
 	PointsLeaderboardViewController openPointsLeaderboardViewController() const;
 	ProFeaturesViewController openProFeaturesViewController() const;
 	ReferralCodeViewController openReferralCodeViewController() const;
+	SidecarDaemon openSidecarDaemon(const LocalState& local_state, SidecarPresenceSigner presence_signer, const std::optional<SidecarDaemonSettings>& settings) const;
 	std::optional<PendingSignUp> pendingSignUp(bool seedphrase) const;
 	void redeemBalanceCode(const std::optional<RedeemBalanceCodeArgs>& args, RedeemBalanceCodeCallback callback) const;
 	void redeemBalanceCodeAndClassify(const std::string& secret, RedeemBalanceCodeAndClassifyCallback callback) const;
@@ -41156,6 +41309,7 @@ public:
 	SidecarDirectory getDirectory() const;
 	SidecarDiscovery getDiscovery() const;
 	std::string getEnrollment() const;
+	std::string getEnrollmentRelation(const Device& device) const;
 	SidecarEvs getEvs() const;
 	SidecarMail getMail() const;
 	bool getPaused() const;
@@ -41339,6 +41493,19 @@ public:
 	std::string services() const;
 	std::string servicesWithDisclosures(const std::string& locale) const;
 	void useHere(const std::string& label, SidecarConnectListener listener) const;
+};
+
+class SidecarDaemon final : public detail::Handle {
+public:
+	SidecarDaemon() = default;
+	explicit SidecarDaemon(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(SidecarDaemonListener listener) const;
+	void close() const;
+	Sidecar getSidecar() const;
+	std::optional<SidecarDaemonSnapshot> getSnapshot() const;
+	void pair() const;
+	void restart() const;
+	void retry() const;
 };
 
 class SidecarDirectory final : public detail::Handle {
@@ -49039,6 +49206,26 @@ inline void oneshot_sidecar_connected_apps(void* user_data) {
 	delete f;
 }
 
+inline void retained_sidecar_daemon(void* user_data) {
+	auto* f = static_cast<SidecarDaemonListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_daemon(void* user_data) {
+	auto* f = static_cast<SidecarDaemonListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_sidecar_device_list(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SidecarDeviceListCallback*>(user_data);
 	try {
@@ -55605,6 +55792,16 @@ inline NetworkMenuViewController Api::openNetworkMenuViewControllerWithDaemon(co
 	NetworkMenuViewController r(urnet_api_open_network_menu_view_controller_with_daemon(handle(), local_state.handle()));
 	return r;
 }
+inline NetworkMenuViewController Api::openNetworkMenuViewControllerWithDaemonSettings(const LocalState& local_state, const std::optional<SidecarSettings>& settings) const {
+	std::string settings_json;
+	const char* settings_c = nullptr;
+	if (settings) {
+		settings_json = nlohmann::json(*settings).dump();
+		settings_c = settings_json.c_str();
+	}
+	NetworkMenuViewController r(urnet_api_open_network_menu_view_controller_with_daemon_settings(handle(), local_state.handle(), settings_c));
+	return r;
+}
 inline NetworkMenuViewController Api::openNetworkMenuViewControllerWithSidecar(const Sidecar& sidecar_instance) const {
 	NetworkMenuViewController r(urnet_api_open_network_menu_view_controller_with_sidecar(handle(), sidecar_instance.handle()));
 	return r;
@@ -55619,6 +55816,23 @@ inline ProFeaturesViewController Api::openProFeaturesViewController() const {
 }
 inline ReferralCodeViewController Api::openReferralCodeViewController() const {
 	ReferralCodeViewController r(urnet_api_open_referral_code_view_controller(handle()));
+	return r;
+}
+inline SidecarDaemon Api::openSidecarDaemon(const LocalState& local_state, SidecarPresenceSigner presence_signer, const std::optional<SidecarDaemonSettings>& settings) const {
+	std::shared_ptr<SidecarPresenceSigner> presence_signer_fn;
+	if ((static_cast<bool>(presence_signer.get_attestation) || static_cast<bool>(presence_signer.sign_with_presence))) {
+		presence_signer_fn = std::make_shared<SidecarPresenceSigner>(std::move(presence_signer));
+	}
+	std::string settings_json;
+	const char* settings_c = nullptr;
+	if (settings) {
+		settings_json = nlohmann::json(*settings).dump();
+		settings_c = settings_json.c_str();
+	}
+	SidecarDaemon r(urnet_api_open_sidecar_daemon(handle(), local_state.handle(), presence_signer_fn ? &detail::retained_sidecar_presence_signer_get_attestation : nullptr, presence_signer_fn ? &detail::retained_sidecar_presence_signer_sign_with_presence : nullptr, presence_signer_fn.get(), settings_c));
+	if (presence_signer_fn) {
+		r.retain(presence_signer_fn);
+	}
 	return r;
 }
 inline std::optional<PendingSignUp> Api::pendingSignUp(bool seedphrase) const {
@@ -62753,6 +62967,10 @@ inline std::string Sidecar::getEnrollment() const {
 	char* r_c = urnet_sidecar_get_enrollment(handle());
 	return detail::takeString(r_c);
 }
+inline std::string Sidecar::getEnrollmentRelation(const Device& device) const {
+	char* r_c = urnet_sidecar_get_enrollment_relation(handle(), device.handle());
+	return detail::takeString(r_c);
+}
 inline SidecarEvs Sidecar::getEvs() const {
 	SidecarEvs r(urnet_sidecar_get_evs(handle()));
 	return r;
@@ -63731,6 +63949,41 @@ inline void SidecarConnections::useHere(const std::string& label, SidecarConnect
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_connections_use_here failed");
 	}
+}
+inline Sub SidecarDaemon::addListener(SidecarDaemonListener listener) const {
+	std::shared_ptr<SidecarDaemonListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarDaemonListener>(std::move(listener));
+	}
+	Sub r(urnet_sidecar_daemon_add_listener(handle(), listener_fn ? &detail::retained_sidecar_daemon : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void SidecarDaemon::close() const {
+	urnet_sidecar_daemon_close(handle());
+}
+inline Sidecar SidecarDaemon::getSidecar() const {
+	Sidecar r(urnet_sidecar_daemon_get_sidecar(handle()));
+	return r;
+}
+inline std::optional<SidecarDaemonSnapshot> SidecarDaemon::getSnapshot() const {
+	char* r_c = urnet_sidecar_daemon_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SidecarDaemonSnapshot>(r_s->c_str());
+}
+inline void SidecarDaemon::pair() const {
+	urnet_sidecar_daemon_pair(handle());
+}
+inline void SidecarDaemon::restart() const {
+	urnet_sidecar_daemon_restart(handle());
+}
+inline void SidecarDaemon::retry() const {
+	urnet_sidecar_daemon_retry(handle());
 }
 inline void SidecarDirectory::announceRepo(const std::string& repo_id, const std::optional<SidecarRepoAnnouncement>& announcement, SidecarResultCallback callback) const {
 	std::string announcement_json;
@@ -68603,6 +68856,14 @@ inline std::optional<ReferralSnapshot> defaultReferralSnapshot() {
 		return std::nullopt;
 	}
 	return detail::parseJson<ReferralSnapshot>(r_s->c_str());
+}
+inline std::optional<SidecarDaemonSettings> defaultSidecarDaemonSettings() {
+	char* r_c = urnet_default_sidecar_daemon_settings();
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SidecarDaemonSettings>(r_s->c_str());
 }
 inline std::optional<SidecarSettings> defaultSidecarSettings() {
 	char* r_c = urnet_default_sidecar_settings();

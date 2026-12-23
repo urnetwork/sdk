@@ -1,0 +1,421 @@
+//go:build !ios_extension
+
+// The rules of the apps' shell (DESIGN-UI.md Tabs, A1, ST1): whether the sidecar's tabs show, which tabs and in what
+// order, what a tap on one does, where a link lands, which rows the sidecar adds to Account and Settings, and what each
+// tab's badge draws. SidecarShellViewController holds the state and calls these. Nothing here reads, waits or keeps
+// anything, so each rule is tested as a table.
+//
+// Ids are strings each app maps to its own icons, words and screens. A tab's id is its place in the bar, and its
+// screen id the first screen it draws: Support is one tab whose screen is the survey while the shell is closed and the
+// conversation while it is open, and Burner and Bot draw the early access explainer in the preview.
+
+package sdk
+
+import (
+	"slices"
+	"strings"
+)
+
+// The tabs' ids.
+const (
+	SidecarShellTabConnect     = "connect"
+	SidecarShellTabBurner      = "burner"
+	SidecarShellTabBot         = "bot"
+	SidecarShellTabSupport     = "support"
+	SidecarShellTabAccount     = "account"
+	SidecarShellTabLeaderboard = "leaderboard"
+)
+
+// The screens a tab draws first, and those a link opens.
+const (
+	SidecarShellScreenConnect           = "connect"
+	SidecarShellScreenBurner            = "burner"
+	SidecarShellScreenBurnerExplainer   = "burner_explainer"
+	SidecarShellScreenBot               = "bot"
+	SidecarShellScreenBotExplainer      = "bot_explainer"
+	SidecarShellScreenConversation      = "support_conversation"
+	SidecarShellScreenSurvey            = "survey"
+	SidecarShellScreenAccount           = "account"
+	SidecarShellScreenLeaderboard       = "leaderboard"
+	SidecarShellScreenSettings          = "settings"
+	SidecarShellScreenWidgets           = "widgets"
+	SidecarShellScreenUpgradeForBalance = "upgrade_for_balance"
+	SidecarShellScreenUpgradeForEmail   = "upgrade_for_email"
+	SidecarShellScreenEarningsKey       = "earnings_key"
+	SidecarShellScreenNeedsYou          = "needs_you"
+	SidecarShellScreenProviderLocations = "provider_locations"
+	SidecarShellScreenContractStats     = "contract_stats"
+	SidecarShellScreenStorage           = "storage"
+	SidecarShellScreenStorageMove       = "storage_move"
+)
+
+// What a tap on a tab does.
+const (
+	// shows the tab with the screens it last had
+	SidecarShellTapOpen = "open"
+	// goes back to the selected tab's first screen
+	SidecarShellTapPopToRoot = "pop_to_root"
+	// folds the drawer of Connect's first screen
+	SidecarShellTapFoldDrawer = "fold_drawer"
+	// changes nothing
+	SidecarShellTapNone = "none"
+)
+
+// The signed-in account's place in early access, in a test channel's build.
+const (
+	SidecarShellBetaNone = "none"
+	// it may ask, or waits: Burner and Bot draw the explainer
+	SidecarShellBetaOffered = "offered"
+	// it is admitted. The shell opens once the server has the sidecar open for it too, which Go reads: until then Burner
+	// and Bot explain
+	SidecarShellBetaMember = "member"
+)
+
+// The rows the sidecar adds at the top of Account's list, in their order (A1).
+const (
+	SidecarShellRowLeaderboard    = "leaderboard"
+	SidecarShellRowComputeBalance = "compute_balance"
+	SidecarShellRowTeam           = "team"
+	SidecarShellRowBridge         = "bridge"
+	SidecarShellRowConnectedApps  = "connected_apps"
+	SidecarShellRowPlans          = "plans"
+	SidecarShellRowStorage        = "storage"
+)
+
+// The rows it adds to Settings, in their order.
+const (
+	SidecarShellRowPendingApprovals   = "pending_approvals"
+	SidecarShellRowAutomaticApprovals = "automatic_approvals"
+	SidecarShellRowModelProviders     = "model_providers"
+	SidecarShellRowPrivacy            = "privacy"
+	SidecarShellRowDisclosures        = "disclosures"
+	SidecarShellRowOtherDevices       = "other_devices"
+	SidecarShellRowConnectedServices  = "connected_services"
+	SidecarShellRowCalendars          = "calendars"
+	SidecarShellRowAgents             = "agents"
+	SidecarShellRowModels             = "models"
+	SidecarShellRowMemory             = "memory"
+	SidecarShellRowDefaultMentor      = "default_mentor"
+	SidecarShellRowSurvey             = "survey"
+)
+
+// The titled groups of Settings' rows; "" for a row that stands alone.
+const (
+	SidecarShellGroupApprovals = "approvals"
+	SidecarShellGroupPrivacy   = "privacy"
+	SidecarShellGroupDevices   = "devices"
+	SidecarShellGroupAgents    = "agents"
+)
+
+// An area's state (Areas; sidecar_areas.go).
+const (
+	SidecarShellAreaOpen     = "open"
+	SidecarShellAreaOff      = "off"
+	SidecarShellAreaNotBuilt = "not_built"
+	// not read yet, or a backend that cannot say: the area's own screen reads why it is off
+	SidecarShellAreaUnknown = "unknown"
+)
+
+// The status lines' state (ST2).
+const (
+	SidecarShellSyncNone    = "none"
+	SidecarShellSyncWaiting = "waiting"
+	SidecarShellSyncOffline = "offline"
+)
+
+// The migration bar's action (ST1).
+const (
+	SidecarShellBarActionNone   = ""
+	SidecarShellBarActionMove   = "move"
+	SidecarShellBarActionOpen   = "open"
+	SidecarShellBarActionReview = "review"
+)
+
+// The most a badge counts; past it the badge draws this and a plus.
+const sidecarShellBadgeMaxCount = 99
+
+// A campaign email's steps arrive as this and the step.
+const sidecarShellLinkOnboardingPrefix = "onboarding_"
+
+// Whether the build and the signed-in account show the sidecar's tabs (QD-1707, QD-2136). In a test channel's build
+// only an admitted member whose network the server has the sidecar open for opens them, whatever the switch says; in any
+// other the network's availability does, or the developer switch where the build has one.
+type sidecarShellGate struct {
+	developerAllowed bool
+	testChannel      bool
+	developer        bool
+	available        bool
+	beta             string
+}
+
+// Closed unless something opens it.
+func (self sidecarShellGate) open() bool {
+	if self.testChannel {
+		return self.beta == SidecarShellBetaMember && self.available
+	}
+	return self.available || self.developerAllowed && self.developer
+}
+
+// Takes the server's answer to a read, or its failure, for the sign-in held now. A no closes the shell. A read that
+// failed says nothing: the last answer stands, so the tabs stay while the server can't be reached (UI-86).
+func (self *sidecarShellGate) answer(available bool, err error) {
+	if err == nil {
+		self.available = available
+	}
+}
+
+// Starts a sign-in's answers from the one remembered for it. In a test channel only a member's yes is remembered.
+func (self *sidecarShellGate) restart(remembered bool) {
+	self.available = remembered
+	self.beta = SidecarShellBetaNone
+	if remembered {
+		self.beta = SidecarShellBetaMember
+	}
+}
+
+// A test channel's account that may ask or waits, or is admitted where the server is not open yet: the tabs show and
+// Burner and Bot explain.
+func (self sidecarShellGate) preview() bool {
+	return self.testChannel && !self.open() && (self.beta == SidecarShellBetaOffered || self.beta == SidecarShellBetaMember)
+}
+
+// Whether the server's answer counts: always but in a test channel, where it is asked for a member alone.
+func (self sidecarShellGate) asksAvailable() bool {
+	return !self.testChannel || self.beta == SidecarShellBetaMember
+}
+
+// A tab's place and the first screen it draws.
+type sidecarShellPlace struct {
+	tabId    string
+	screenId string
+}
+
+// The bar's tabs in order, and whether each shows its title. Closed, the shipped app's four, icons alone.
+func (self sidecarShellGate) places() (places []sidecarShellPlace, titled bool) {
+	switch {
+	case self.open():
+		return []sidecarShellPlace{
+			{SidecarShellTabConnect, SidecarShellScreenConnect},
+			{SidecarShellTabBurner, SidecarShellScreenBurner},
+			{SidecarShellTabBot, SidecarShellScreenBot},
+			{SidecarShellTabSupport, SidecarShellScreenConversation},
+			{SidecarShellTabAccount, SidecarShellScreenAccount},
+		}, true
+	case self.preview():
+		return []sidecarShellPlace{
+			{SidecarShellTabConnect, SidecarShellScreenConnect},
+			{SidecarShellTabBurner, SidecarShellScreenBurnerExplainer},
+			{SidecarShellTabBot, SidecarShellScreenBotExplainer},
+			{SidecarShellTabSupport, SidecarShellScreenSurvey},
+			{SidecarShellTabAccount, SidecarShellScreenAccount},
+		}, true
+	default:
+		return []sidecarShellPlace{
+			{SidecarShellTabConnect, SidecarShellScreenConnect},
+			{SidecarShellTabAccount, SidecarShellScreenAccount},
+			{SidecarShellTabLeaderboard, SidecarShellScreenLeaderboard},
+			{SidecarShellTabSupport, SidecarShellScreenSurvey},
+		}, false
+	}
+}
+
+// The tab to show once the bar's tabs changed: the same one where it is still there, else Connect.
+func (self sidecarShellGate) tabAfterChange(selectedTabId string) string {
+	places, _ := self.places()
+	if slices.ContainsFunc(places, func(place sidecarShellPlace) bool { return place.tabId == selectedTabId }) {
+		return selectedTabId
+	}
+	return SidecarShellTabConnect
+}
+
+// What a tap on tappedTabId does while selectedTabId shows, atRoot while it shows its first screen.
+func sidecarShellTap(selectedTabId string, tappedTabId string, atRoot bool) string {
+	switch {
+	case selectedTabId != tappedTabId:
+		return SidecarShellTapOpen
+	case !atRoot:
+		return SidecarShellTapPopToRoot
+	case tappedTabId == SidecarShellTabConnect:
+		return SidecarShellTapFoldDrawer
+	default:
+		return SidecarShellTapNone
+	}
+}
+
+// The tab a screen selects when it is reached by any way, as back or a link; "" for a screen that keeps the selected
+// one. Leaderboard is a tab of its own only in the closed shell, where its tab is tapped and never reached another way.
+func sidecarShellTabForScreen(screenId string) string {
+	switch screenId {
+	case SidecarShellScreenConnect:
+		return SidecarShellTabConnect
+	case SidecarShellScreenBurner, SidecarShellScreenBurnerExplainer:
+		return SidecarShellTabBurner
+	case SidecarShellScreenBot, SidecarShellScreenBotExplainer:
+		return SidecarShellTabBot
+	case SidecarShellScreenConversation, SidecarShellScreenSurvey:
+		return SidecarShellTabSupport
+	case SidecarShellScreenAccount:
+		return SidecarShellTabAccount
+	default:
+		return ""
+	}
+}
+
+// Where a link lands: a tab, and the screens put on it in order. An empty tab keeps the selected one.
+type sidecarShellLanding struct {
+	tabId string
+	// the tab is reached as a tap on it reaches it, so Connect's drawer folds; else it shows as it was left
+	tap       bool
+	screenIds []string
+	// the last screen is opened once: where it already shows, it stays
+	once bool
+}
+
+// Where link lands: a home screen widget's, a notification's or a campaign email's name for a place, the same in every
+// app. A place the shell has only while it is open lands on Connect while it is closed, as a notification still shown
+// after it closed. A name no one knows shows Connect as it was left.
+func (self sidecarShellGate) landing(link string) sidecarShellLanding {
+	open := self.open()
+	connect := sidecarShellLanding{tabId: SidecarShellTabConnect, tap: true}
+	account := func(screenIds ...string) sidecarShellLanding {
+		return sidecarShellLanding{tabId: SidecarShellTabAccount, screenIds: screenIds}
+	}
+	if step, ok := strings.CutPrefix(link, sidecarShellLinkOnboardingPrefix); ok {
+		switch step {
+		case "connect":
+			return connect
+		case "widgets":
+			return account(SidecarShellScreenWidgets)
+		case "offer":
+			return account(SidecarShellScreenUpgradeForEmail)
+		case "feedback":
+			return self.survey()
+		}
+		return sidecarShellLanding{tabId: SidecarShellTabConnect}
+	}
+	switch link {
+	case "connect":
+		return connect
+	case "upgrade":
+		connect.screenIds = []string{SidecarShellScreenUpgradeForBalance}
+		return connect
+	case "earnings_key":
+		return sidecarShellLanding{screenIds: []string{SidecarShellScreenEarningsKey}}
+	case "subscription":
+		// the trial's reminder: Settings, where the plan row shows the trial
+		return account(SidecarShellScreenSettings)
+	case "needs_you":
+		if !open {
+			return connect
+		}
+		return sidecarShellLanding{tabId: SidecarShellTabBot, screenIds: []string{SidecarShellScreenNeedsYou}, once: true}
+	case "support":
+		if !open {
+			return connect
+		}
+		return sidecarShellLanding{tabId: SidecarShellTabSupport}
+	case "provider_locations":
+		return sidecarShellLanding{tabId: SidecarShellTabConnect, screenIds: []string{SidecarShellScreenProviderLocations}}
+	case "contract_stats":
+		return sidecarShellLanding{tabId: SidecarShellTabConnect, screenIds: []string{SidecarShellScreenContractStats}}
+	default:
+		return sidecarShellLanding{tabId: SidecarShellTabConnect}
+	}
+}
+
+// Where the survey is: Account's Settings while the shell is open (Q-UI-16), else the Support tab's screen, put on
+// Account as the campaign email's link always reached it.
+func (self sidecarShellGate) survey() sidecarShellLanding {
+	screenIds := []string{SidecarShellScreenSurvey}
+	if self.open() {
+		screenIds = []string{SidecarShellScreenSettings, SidecarShellScreenSurvey}
+	}
+	return sidecarShellLanding{tabId: SidecarShellTabAccount, screenIds: screenIds}
+}
+
+// Account's rows, each with the area whose state it shows; "" for a row no area gates. The preview's bar has no
+// Leaderboard, so Account keeps that row alone.
+func (self sidecarShellGate) accountRows() []sidecarShellRow {
+	leaderboard := sidecarShellRow{id: SidecarShellRowLeaderboard}
+	switch {
+	case self.open():
+		return []sidecarShellRow{
+			leaderboard,
+			{id: SidecarShellRowComputeBalance, areaId: "compute"},
+			{id: SidecarShellRowTeam, areaId: "team"},
+			{id: SidecarShellRowBridge, areaId: "bridge"},
+			{id: SidecarShellRowConnectedApps, areaId: "connected_apps"},
+			{id: SidecarShellRowPlans},
+			// it opens on its own screen: Areas answers not_built for storage, whose sdk calls the core doesn't know of
+			{id: SidecarShellRowStorage},
+		}
+	case self.preview():
+		return []sidecarShellRow{leaderboard}
+	default:
+		return nil
+	}
+}
+
+// Settings' rows: the sidecar's while the shell is open, with the survey, whose tab the conversation took.
+func (self sidecarShellGate) settingsRows() []sidecarShellRow {
+	if !self.open() {
+		return nil
+	}
+	return []sidecarShellRow{
+		{id: SidecarShellRowPendingApprovals, groupId: SidecarShellGroupApprovals},
+		{id: SidecarShellRowAutomaticApprovals, groupId: SidecarShellGroupApprovals},
+		{id: SidecarShellRowModelProviders, groupId: SidecarShellGroupApprovals},
+		{id: SidecarShellRowPrivacy, groupId: SidecarShellGroupPrivacy},
+		{id: SidecarShellRowDisclosures, groupId: SidecarShellGroupPrivacy},
+		{id: SidecarShellRowOtherDevices, groupId: SidecarShellGroupDevices},
+		{id: SidecarShellRowConnectedServices, groupId: SidecarShellGroupDevices},
+		{id: SidecarShellRowCalendars, groupId: SidecarShellGroupDevices},
+		{id: SidecarShellRowAgents, groupId: SidecarShellGroupAgents},
+		{id: SidecarShellRowModels, groupId: SidecarShellGroupAgents},
+		{id: SidecarShellRowMemory, groupId: SidecarShellGroupAgents},
+		{id: SidecarShellRowDefaultMentor, groupId: SidecarShellGroupAgents},
+		{id: SidecarShellRowSurvey},
+	}
+}
+
+// A row, the area whose state it shows, and the group it is under.
+type sidecarShellRow struct {
+	id      string
+	areaId  string
+	groupId string
+}
+
+// An unread count as a source answers it.
+type sidecarShellCount struct {
+	// answered: a count that did not read is not a zero, and draws nothing
+	known bool
+	count int64
+	// the count stopped at a bound, so there may be more
+	partial bool
+}
+
+// What a badge draws: nothing at zero or while the count is unknown, and at most 99, with a plus where there are more.
+func (self sidecarShellCount) badge() (count int64, over bool) {
+	switch {
+	case !self.known || self.count <= 0:
+		return 0, false
+	case sidecarShellBadgeMaxCount < self.count:
+		return sidecarShellBadgeMaxCount, true
+	default:
+		return self.count, self.partial
+	}
+}
+
+// The migration bar's action for its kind (ST1): the design's Move, Open and Review.
+func sidecarShellBarAction(kindId string) string {
+	switch kindId {
+	case "waiting", "countdown":
+		return SidecarShellBarActionMove
+	case "moving":
+		return SidecarShellBarActionOpen
+	case "skipped":
+		return SidecarShellBarActionReview
+	default:
+		return SidecarShellBarActionNone
+	}
+}
