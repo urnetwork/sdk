@@ -9,7 +9,9 @@
 //	          harness process above the caller binds before outside mail goes out, which an app's process has none of
 //	read      ReadMessage; mail.read, alike
 //	sent      ReadSent and ReadSentPicture, a message as it was sent and a picture inside it; mail.read_sent and
-//	          mail.read_picture, alike
+//	          mail.read_picture, alike. LoadSentPictures and ReadLoadedPicture, its pictures from the web;
+//	          mail.load_pictures and mail.read_picture with load, over sessions of their own, since each waits for a
+//	          sender's server
 //	file      OpenFile, one file of it; mail.read_file in parts, over a session of its own, since a large one takes
 //	          minutes
 //	unread    Unread; mail.unread, a plain read of counts
@@ -47,6 +49,8 @@ const (
 	sidecarControlMethodMailReadSent    = "mail.read_sent"
 	sidecarControlMethodMailReadPicture = "mail.read_picture"
 	sidecarControlMethodMailReadFile    = "mail.read_file"
+
+	sidecarControlMethodMailLoadPictures = "mail.load_pictures"
 )
 
 // A list a backend reads: the folder by its word, a selection, and the page's place and size. Its words parse
@@ -118,6 +122,9 @@ type sidecarMailReadBackend interface {
 	readMessage(ctx context.Context, ref sidecar.MailMessageRef) (*sidecar.MailInboxRead, error)
 	readSent(ctx context.Context, ref sidecar.MailMessageRef) (*sidecar.MailSentMessage, error)
 	readSentPicture(ctx context.Context, ref sidecar.MailMessageRef, number int) (*sidecar.MailSentImage, error)
+	// ErrMailSentPicturesOff where the device that has the mail loads none
+	loadSentPictures(ctx context.Context, ref sidecar.MailMessageRef) (sidecar.Id, error)
+	readLoadedPicture(ctx context.Context, ref sidecar.MailMessageRef, load sidecar.Id, number int) (*sidecar.MailSentImage, error)
 	// writes the file's bytes to out
 	readSentFile(ctx context.Context, ref sidecar.MailMessageRef, number int, out io.Writer) error
 	unread(ctx context.Context) (*sidecar.MailInboxUnread, error)
@@ -228,6 +235,22 @@ func (self *sidecarMailCoreBackend) readSentPicture(ctx context.Context, ref sid
 }
 
 // See sidecarMailReadBackend.
+func (self *sidecarMailCoreBackend) loadSentPictures(ctx context.Context, ref sidecar.MailMessageRef) (sidecar.Id, error) {
+	if self.client == nil {
+		return sidecar.Id{}, sidecar.ErrMailUnbound
+	}
+	return self.client.LoadSentPictures(ctx, ref)
+}
+
+// See sidecarMailReadBackend.
+func (self *sidecarMailCoreBackend) readLoadedPicture(ctx context.Context, ref sidecar.MailMessageRef, load sidecar.Id, number int) (*sidecar.MailSentImage, error) {
+	if self.client == nil {
+		return nil, sidecar.ErrMailUnbound
+	}
+	return self.client.ReadLoadedPicture(ctx, ref, load, number)
+}
+
+// See sidecarMailReadBackend.
 func (self *sidecarMailCoreBackend) readSentFile(ctx context.Context, ref sidecar.MailMessageRef, number int, out io.Writer) error {
 	if self.client == nil {
 		return sidecar.ErrMailUnbound
@@ -320,6 +343,14 @@ type sidecarControlMailSentReply struct {
 type sidecarControlMailPictureParams struct {
 	sidecarControlMailReadParams
 	Picture int `json:"picture"`
+	// for one from the web
+	Load *sidecar.Id `json:"load,omitempty"`
+}
+
+// mail.load_pictures' reply.
+type sidecarControlMailLoadReply struct {
+	Load *sidecar.Id `json:"load"`
+	Off  bool        `json:"off"`
 }
 
 type sidecarControlMailPictureReply struct {
@@ -414,11 +445,59 @@ func (self *sidecarMailRemoteBackend) readSent(ctx context.Context, ref sidecar.
 
 // See sidecarMailReadBackend: the daemon's mail.read_picture, alike.
 func (self *sidecarMailRemoteBackend) readSentPicture(ctx context.Context, ref sidecar.MailMessageRef, number int) (*sidecar.MailSentImage, error) {
-	reply := &sidecarControlMailPictureReply{}
 	params := &sidecarControlMailPictureParams{
 		sidecarControlMailReadParams: sidecarControlMailReadParams{Network: self.network(), Id: ref.String()}, Picture: number,
 	}
-	if err := self.remote.call(ctx, sidecarControlMethodMailReadPicture, params, false, reply); err != nil {
+	return sidecarMailRemotePicture(ctx, func(ctx context.Context, method string, params any, reply any) error {
+		return self.remote.call(ctx, method, params, false, reply)
+	}, params)
+}
+
+// See sidecarMailReadBackend: the daemon's mail.load_pictures. A daemon from before the method loads none.
+func (self *sidecarMailRemoteBackend) loadSentPictures(ctx context.Context, ref sidecar.MailMessageRef) (sidecar.Id, error) {
+	call, leave, err := self.ownCall(ctx)
+	if err != nil {
+		return sidecar.Id{}, err
+	}
+	defer leave()
+	reply := &sidecarControlMailLoadReply{}
+	params := &sidecarControlMailReadParams{Network: self.network(), Id: ref.String()}
+	if err := call(ctx, sidecarControlMethodMailLoadPictures, params, reply); err != nil {
+		err = sidecarMailRemoteErr(err, "load a message's pictures through its daemon")
+		if notLanded := (*sidecarMailNotLandedError)(nil); errors.As(err, &notLanded) {
+			return sidecar.Id{}, sidecar.ErrMailSentPicturesOff
+		}
+		return sidecar.Id{}, err
+	}
+	switch {
+	case reply.Off:
+		return sidecar.Id{}, sidecar.ErrMailSentPicturesOff
+	case reply.Load == nil:
+		return sidecar.Id{}, errSidecarMailReadEmpty
+	}
+	return *reply.Load, nil
+}
+
+// See sidecarMailReadBackend: the daemon's mail.read_picture, with the load.
+func (self *sidecarMailRemoteBackend) readLoadedPicture(ctx context.Context, ref sidecar.MailMessageRef, load sidecar.Id, number int) (*sidecar.MailSentImage, error) {
+	call, leave, err := self.ownCall(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	return sidecarMailRemotePicture(ctx, call, &sidecarControlMailPictureParams{
+		sidecarControlMailReadParams: sidecarControlMailReadParams{Network: self.network(), Id: ref.String()}, Picture: number, Load: &load,
+	})
+}
+
+// One mail.read_picture by call.
+func sidecarMailRemotePicture(
+	ctx context.Context,
+	call func(ctx context.Context, method string, params any, reply any) error,
+	params *sidecarControlMailPictureParams,
+) (*sidecar.MailSentImage, error) {
+	reply := &sidecarControlMailPictureReply{}
+	if err := call(ctx, sidecarControlMethodMailReadPicture, params, reply); err != nil {
 		return nil, sidecarMailRemoteErr(err, "show a message's picture through its daemon")
 	}
 	if reply.Refused {

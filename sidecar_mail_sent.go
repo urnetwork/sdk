@@ -16,8 +16,8 @@ package sdk
 //     OtherHost says that its words name another place than it opens. One with a
 //     MailTo opens New message (SidecarMailComposeViewController.WriteFromLink).
 //   - A picture that came inside the message is read by its number, once its place
-//     is in view (ReadPicture). One from the web is a place with its host: nothing
-//     here asks for it.
+//     is in view (ReadPicture). One from the web is a place with its host until the
+//     person asks for them (sidecar_mail_sent_web.go).
 //   - LeftOut is the one line that says what is missing.
 
 import (
@@ -119,7 +119,7 @@ type SidecarMailPicture struct {
 	Width  int `json:"width"`
 	Height int `json:"height"`
 	// it came inside the message, so ReadPicture gives it. Otherwise it is on the
-	// web, at Host
+	// web, at Host, and ReadPicture gives it after LoadPictures
 	Inside bool   `json:"inside"`
 	Host   string `json:"host"`
 }
@@ -265,7 +265,7 @@ func (self *sidecarDeskSent) link(number int) *SidecarMailLink {
 	return self.links[number-1]
 }
 
-// Whether the message has the place of a picture that ReadPicture gives.
+// Whether the message has the place of a picture that came inside it.
 func (self *SidecarMailContent) hasPicture(number int) bool {
 	return self != nil && slices.ContainsFunc(self.Blocks.getAll(), func(block *SidecarMailBlock) bool {
 		return block.Picture != nil && block.Picture.Number == number && block.Picture.Inside

@@ -414,13 +414,61 @@ func (self *sidecarMailOwnerSource) readSentPicture(ctx context.Context, id stri
 			return nil, err
 		}
 		image, err := backend.readSentPicture(ctx, ref, number)
-		if errors.Is(err, sidecar.ErrMailSentPicture) {
-			return &SidecarMailPictureCopy{Number: number, ErrorId: SidecarMailPictureRefused}, nil
+		return sidecarMailPictureCopyOf(number, image, err)
+	})
+}
+
+// The core's picture as an app draws it. One this device never shows is an answer
+// and no error.
+func sidecarMailPictureCopyOf(number int, image *sidecar.MailSentImage, err error) (*SidecarMailPictureCopy, error) {
+	if errors.Is(err, sidecar.ErrMailSentPicture) {
+		return &SidecarMailPictureCopy{Number: number, ErrorId: SidecarMailPictureRefused}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &SidecarMailPictureCopy{Number: number, Type: image.Type, Width: image.Width, Height: image.Height, Data: image.Data}, nil
+}
+
+// See sidecarMailWebPictureSource.
+func (self *sidecarMailOwnerSource) loadPictures(ctx context.Context, id string) (string, error) {
+	ref, err := sidecar.ParseMailMessageRef(id)
+	if err != nil {
+		return "", err
+	}
+	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (string, error) {
+		backend, err := mail.readBackend()
+		if err != nil {
+			return "", err
 		}
+		load, err := backend.loadSentPictures(ctx, ref)
+		if errors.Is(err, sidecar.ErrMailSentPicturesOff) {
+			return "", nil
+		}
+		if err != nil {
+			return "", err
+		}
+		return load.String(), nil
+	})
+}
+
+// See sidecarMailWebPictureSource.
+func (self *sidecarMailOwnerSource) readLoadedPicture(ctx context.Context, id string, load string, number int) (*SidecarMailPictureCopy, error) {
+	ref, err := sidecar.ParseMailMessageRef(id)
+	if err != nil {
+		return nil, err
+	}
+	loadId, err := sidecar.ParseId(load)
+	if err != nil {
+		return nil, err
+	}
+	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (*SidecarMailPictureCopy, error) {
+		backend, err := mail.readBackend()
 		if err != nil {
 			return nil, err
 		}
-		return &SidecarMailPictureCopy{Number: number, Type: image.Type, Width: image.Width, Height: image.Height, Data: image.Data}, nil
+		image, err := backend.readLoadedPicture(ctx, ref, loadId, number)
+		return sidecarMailPictureCopyOf(number, image, err)
 	})
 }
 

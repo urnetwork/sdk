@@ -70,6 +70,16 @@ type testMailbox struct {
 	// how long a picture takes, and the pictures read, by their numbers
 	pictureDelay time.Duration
 	pictureReads []int
+	// the messages whose pictures from the web were asked for, what the next load
+	// answers ("" a name of its own), and what came of each picture read by its
+	// number, how long each takes, and how many were read at once at most
+	pictureLoads []string
+	pictureLoad  func() (string, error)
+	loadedOf     func(number int) (*SidecarMailPictureCopy, error)
+	loadedDelay  time.Duration
+	loadedReads  []int
+	loadedNow    int
+	loadedAtOnce int
 	// what a file's reading waits for and answers with, and the files read, by their
 	// numbers
 	fileDelay time.Duration
@@ -389,6 +399,41 @@ func (self *testMailbox) readSentPicture(ctx context.Context, id string, number 
 		return nil, err
 	}
 	return &SidecarMailPictureCopy{Number: number, Type: "image/png", Width: 2, Height: 1, Data: []byte{1, 2, 3}}, nil
+}
+
+func (self *testMailbox) loadPictures(ctx context.Context, id string) (string, error) {
+	var load func() (string, error)
+	self.do(func() {
+		self.pictureLoads = append(self.pictureLoads, id)
+		load = self.pictureLoad
+	})
+	if load != nil {
+		return load()
+	}
+	return "load of " + id, nil
+}
+
+func (self *testMailbox) readLoadedPicture(ctx context.Context, id string, load string, number int) (*SidecarMailPictureCopy, error) {
+	if load != "load of "+id {
+		return nil, errors.New("another message's load")
+	}
+	var loadedOf func(number int) (*SidecarMailPictureCopy, error)
+	var delay time.Duration
+	self.do(func() {
+		self.loadedReads = append(self.loadedReads, number)
+		self.loadedNow += 1
+		self.loadedAtOnce = max(self.loadedAtOnce, self.loadedNow)
+		loadedOf, delay = self.loadedOf, self.loadedDelay
+	})
+	err := sidecarViewWait(ctx, delay)
+	self.do(func() { self.loadedNow -= 1 })
+	if err != nil {
+		return nil, err
+	}
+	if loadedOf != nil {
+		return loadedOf(number)
+	}
+	return &SidecarMailPictureCopy{Number: number, Type: "image/jpeg", Width: 3, Height: 2, Data: []byte{byte(number)}}, nil
 }
 
 // A file's bytes are its message's id and its number.

@@ -125,7 +125,8 @@ type SidecarMailContent struct {
 	Headers *SidecarMailHeaderList   `json:"headers"`
 	// a SidecarMailLeftOut* value: the one line under the message
 	LeftOut string `json:"left_out"`
-	// the pictures of the message that are on the web, which nothing here asks for
+	// the pictures of the message that are on the web, which nothing asks for until
+	// the person does
 	WebPictureCount int `json:"web_picture_count"`
 }
 
@@ -143,6 +144,9 @@ type SidecarMailMessageSnapshot struct {
 	// ShowAsText is offered, and whether the text shows
 	CanShowAsText bool `json:"can_show_as_text"`
 	AsText        bool `json:"as_text"`
+	// a SidecarMailWebPictures* value, and how many times this page asked for them
+	WebPictures    string `json:"web_pictures"`
+	WebPictureLoad int    `json:"web_picture_load"`
 	// what is attached: those that match the search, the first of them, as the
 	// window says. All of them in all are FileCount, with FileByteCount
 	FileList      *SidecarListWindow   `json:"file_list"`
@@ -191,6 +195,11 @@ type sidecarMailMessageSettings struct {
 	// Size-adaptive display).
 	FileMediumCount int
 	FileLargeCount  int
+	// The pictures from the web asked for at once, as many as the core takes, and
+	// the most bytes held of a message's: 32 MiB. The core lets 20 MiB in, and its
+	// own copy of a picture can be larger than what came.
+	WebPictureAtOnceCount   int
+	WebPicturesMaxByteCount int
 }
 
 func defaultSidecarMailMessageSettings() *sidecarMailMessageSettings {
@@ -199,6 +208,9 @@ func defaultSidecarMailMessageSettings() *sidecarMailMessageSettings {
 		Text:            defaultSidecarMailTextSettings(),
 		FileMediumCount: 13,
 		FileLargeCount:  101,
+
+		WebPictureAtOnceCount:   sidecar.DefaultMailSentWebSettings().AtOnceMaxCount,
+		WebPicturesMaxByteCount: 32 * 1024 * 1024,
 	}
 }
 
@@ -211,6 +223,10 @@ type sidecarMailMessageState struct {
 	// the message as it was sent, nil where only its text can show
 	sent   *SidecarMailContent
 	asText bool
+	// what came of the pictures from the web, "" before they are asked for, and how
+	// many times they were
+	webPictures    string
+	webPictureLoad int
 	// the message with what the person changed since
 	mail          *sidecarDeskMail
 	fileByteCount int64
@@ -247,6 +263,8 @@ type SidecarMailMessageViewController struct {
 	pictureCtx   context.Context
 	dropPictures context.CancelFunc
 
+	// the pictures from the web, once the person asked for them
+	web sidecarMailWebPictures
 	// the file last read for the person
 	file sidecarMailFileSlot
 }
@@ -277,12 +295,15 @@ func newSidecarMailMessageViewController(
 		left: func(state *sidecarMailMessageState) {
 			state.read.hidden = SidecarReadNotAllowed
 			self.file.set(nil)
+			self.web.drop()
 		},
 		start: self.start,
 		stop:  self.stop,
 		forget: func(state *sidecarMailMessageState) {
 			if state.read.hidden != "" {
 				self.file.set(nil)
+				self.web.drop()
+				state.webPictures = ""
 				state.message = nil
 				state.content = nil
 				state.sent = nil
@@ -310,6 +331,8 @@ func (self *SidecarMailMessageViewController) GetSnapshotSince(version int64) *S
 	now, nowVersion, held := self.since(version)
 	snapshot := now.snapshot(self.settings)
 	snapshot.Version = nowVersion
+	_, canLoad := self.source.(sidecarMailWebPictureSource)
+	snapshot.WebPictures = now.shownWebPictures(canLoad)
 	var heldFiles *sidecarWindow[SidecarMailFile]
 	if held != nil {
 		heldFiles = &held.files
@@ -333,6 +356,7 @@ func (self *SidecarMailMessageViewController) ShowMessage(id string) {
 		}
 		self.asks.drop()
 		self.forgetPictures()
+		self.web.drop()
 		self.file.set(nil)
 		self.answeredAt = time.Time{}
 		self.readDesk = nil
@@ -356,16 +380,25 @@ func (self *SidecarMailMessageViewController) ShowAsText(on bool) {
 	})
 }
 
-// Reads a picture that came inside a message, by the message's id and the
-// picture's Number, as its place comes into view. callback hears once, on a Go
-// thread: the picture, or an ErrorId. One that was not read before the screen or
-// the message went is SidecarMailPictureFailed.
+// Reads a picture of the message, by the message's id and the picture's Number,
+// as its place comes into view: one that came inside it, and after LoadPictures
+// one from the web. callback hears once, on a Go thread: the picture, or an
+// ErrorId. One that was not read before the screen or the message went is
+// SidecarMailPictureFailed.
 func (self *SidecarMailMessageViewController) ReadPicture(id string, number int, callback SidecarMailPictureCallback) {
 	failed := &SidecarMailPictureCopy{Number: number, ErrorId: SidecarMailPictureFailed}
 	self.doOrClosed(func() {
 		state := self.current()
 		source, ok := self.source.(sidecarMailSentSource)
-		if !ok || state.id != id || !state.sent.hasPicture(number) || !self.checkMember() {
+		read := func(ctx context.Context) (*SidecarMailPictureCopy, error) {
+			return source.readSentPicture(ctx, id, number)
+		}
+		if ok && !state.sent.hasPicture(number) {
+			loaded := self.web.get(number)
+			ok = loaded != nil
+			read = loaded.wait
+		}
+		if !ok || state.id != id || !self.checkMember() {
 			go callback.Result(failed, nil)
 			return
 		}
@@ -374,9 +407,7 @@ func (self *SidecarMailMessageViewController) ReadPicture(id string, number int,
 		}
 		ctx := self.pictureCtx
 		go func() {
-			picture, err := sidecarViewCall(ctx, func(ctx context.Context) (*SidecarMailPictureCopy, error) {
-				return source.readSentPicture(ctx, id, number)
-			})
+			picture, err := sidecarViewCall(ctx, read)
 			if err != nil || picture == nil {
 				picture = failed
 			}
@@ -483,6 +514,13 @@ func (self *SidecarMailMessageViewController) start() {
 func (self *SidecarMailMessageViewController) stop() {
 	self.showing = false
 	self.forgetPictures()
+	// what came stays, so coming back asks its sender for nothing
+	self.web.stop()
+	if self.current().webPictures == SidecarMailWebPicturesLoading {
+		self.change(func(state *sidecarMailMessageState) {
+			state.webPictures = ""
+		})
+	}
 	if self.reading || self.current().read.failed {
 		// the answer was dropped, or none came: it is read as the screen shows again
 		self.reading = false
@@ -627,6 +665,10 @@ func (self *SidecarMailMessageViewController) take(answer *sidecarMailMessageAns
 		// erased, and what was written of it goes too
 		self.file.set(nil)
 	}
+	sameSent := answer.sent.equal(self.current().sent)
+	if !sameSent {
+		self.web.drop()
+	}
 	self.answeredAt = time.Now()
 	self.readDesk = answer.desk
 	desk := self.desk.current()
@@ -639,8 +681,9 @@ func (self *SidecarMailMessageViewController) take(answer *sidecarMailMessageAns
 			if !answer.content.equal(state.content) {
 				state.content = answer.content
 			}
-			if !answer.sent.equal(state.sent) {
+			if !sameSent {
 				state.sent = answer.sent
+				state.webPictures = ""
 			}
 			state.asText = state.asText && state.sent != nil
 			state.mail = nil
@@ -829,10 +872,13 @@ func (self *sidecarMailMessageState) snapshot(settings *sidecarMailMessageSettin
 		FileQuery:     self.fileQuery,
 		CanShowAsText: self.sent != nil,
 		AsText:        self.asText,
-		Bar:           NewSidecarMailActList(),
-		Menu:          NewSidecarMailActList(),
-		Unsubscribe:   self.unsubscribeOf(),
-		Notice:        self.notice,
+
+		WebPictureLoad: self.webPictureLoad,
+
+		Bar:         NewSidecarMailActList(),
+		Menu:        NewSidecarMailActList(),
+		Unsubscribe: self.unsubscribeOf(),
+		Notice:      self.notice,
 	}
 	if self.message == nil || self.mail == nil {
 		return snapshot

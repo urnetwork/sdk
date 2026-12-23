@@ -116,6 +116,14 @@ func (self *testMailReadBackend) readSentPicture(ctx context.Context, ref sideca
 	return nil, sidecar.ErrMailSentPicture
 }
 
+func (self *testMailReadBackend) loadSentPictures(ctx context.Context, ref sidecar.MailMessageRef) (sidecar.Id, error) {
+	return sidecar.Id{}, sidecar.ErrMailSentPicturesOff
+}
+
+func (self *testMailReadBackend) readLoadedPicture(ctx context.Context, ref sidecar.MailMessageRef, load sidecar.Id, number int) (*sidecar.MailSentImage, error) {
+	return nil, sidecar.ErrMailSentPicture
+}
+
 func (self *testMailReadBackend) readSentFile(ctx context.Context, ref sidecar.MailMessageRef, number int, out io.Writer) error {
 	return sidecar.ErrMailClientInvalid
 }
