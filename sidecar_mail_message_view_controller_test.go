@@ -704,7 +704,12 @@ func TestMailMessageCostsNoMoreWithALongText(t *testing.T) {
 			}
 			// a flag costs no read of the text here: the box says nothing of it
 			message.app.keepNone = true
-			box.do(func() { box.listens = map[int]*testMailListen{} })
+			box.do(func() {
+				box.listens = map[int]*testMailListen{}
+				// or the app would be told of a change's beginning and end at once in
+				// some rounds, and one after the other in others
+				box.flagDelay = time.Second
+			})
 			flag := []string{SidecarMailChangeFlag, SidecarMailChangeUnflag}
 			cost = measureSidecarUpdate(t, func(i int) {
 				message.Change(flag[i%2])
