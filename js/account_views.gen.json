@@ -598,6 +598,134 @@
       "handoffs.proof_id"
     ]
   },
+  "connectedApps": {
+    "params": [],
+    "actions": {
+      "closeChange": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "closeSite": {
+        "params": []
+      },
+      "confirmChange": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "loadEarlier": {
+        "params": []
+      },
+      "loadMore": {
+        "params": []
+      },
+      "openChange": {
+        "params": [
+          {
+            "name": "act_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "openSite": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "setAtStart": {
+        "params": [
+          {
+            "name": "at_start",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setQuery": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "site_count",
+      "paying_count",
+      "size_id",
+      "query",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.section_id",
+      "rows.address",
+      "rows.signed_in_millis",
+      "rows.device_name",
+      "rows.paying",
+      "rows.refreshing",
+      "rows.has_usage",
+      "rows.byte_count",
+      "rows.usage_year",
+      "rows.usage_month",
+      "rows.can_revoke",
+      "rows.can_forget",
+      "site_key",
+      "site",
+      "site.key",
+      "site.version",
+      "site.section_id",
+      "site.address",
+      "site.signed_in_millis",
+      "site.device_name",
+      "site.paying",
+      "site.refreshing",
+      "site.has_usage",
+      "site.byte_count",
+      "site.usage_year",
+      "site.usage_month",
+      "site.can_revoke",
+      "site.can_forget",
+      "change",
+      "change.id",
+      "change.key",
+      "change.address",
+      "change.act_id",
+      "change.state_id"
+    ]
+  },
   "teamJoin": {
     "params": [],
     "actions": {
