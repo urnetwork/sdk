@@ -370,7 +370,20 @@ func TestSidecarStorageMoveElsewhere(t *testing.T) {
 		page.source.show(pending)
 		move = page.settled().Move
 		connect.AssertEqual(t, move.NotHere, true)
+		connect.AssertEqual(t, move.NotHereId, SidecarStorageMoveNotHereDevice)
 		connect.AssertEqual(t, move.CanStart, false)
+		page.StartMove(move.PlanVersion, "")
+		page.settled()
+		connect.AssertEqual(t, len(page.source.acts), 0)
+
+		// a phone's own store waits: the page says so, and offers nothing
+		page.source.set(func() {
+			page.source.value = &sidecarMovesReading{migrations: []*SidecarMigration{pending}, phone: true}
+		})
+		page.Refresh()
+		move = page.settled().Move
+		connect.AssertEqual(t, move.NotHereId, SidecarStorageMoveNotHerePhone)
+		connect.AssertEqual(t, move.CanStart || move.CanPause || move.CanResume, false)
 		page.StartMove(move.PlanVersion, "")
 		page.settled()
 		connect.AssertEqual(t, len(page.source.acts), 0)

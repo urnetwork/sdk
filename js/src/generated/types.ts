@@ -4119,6 +4119,7 @@ export interface SidecarComputeLaunch {
   layout: string;
   search: string;
   seller_count: number;
+  clouds_wait: boolean;
   terms: SidecarComputeLaunchTerms | null;
   disclosure: SidecarComputeDisclosure | null;
 }
@@ -4887,6 +4888,7 @@ export interface SidecarShellLanding {
   tap: boolean;
   screen_ids: string[] | null;
   once: boolean;
+  item_id: string;
 }
 
 export interface SidecarSupportSnapshot {
@@ -5468,6 +5470,7 @@ export interface SidecarStorageMove {
   can_pause: boolean;
   can_resume: boolean;
   not_here: boolean;
+  not_here_id: string;
   error_id: string;
   error_text: string;
 }
@@ -5864,6 +5867,7 @@ export interface SidecarSessionsSnapshot {
   session_count: number;
   devices: SidecarSessionDevice[] | null;
   device_id: string;
+  can_filter: boolean;
   query: string;
   search: string;
   can_retry_search: boolean;
@@ -6177,6 +6181,7 @@ export interface SidecarRunRequest {
   always_wait: boolean;
   always_wait_failed: boolean;
   plan_revision: number;
+  review: SidecarDeliveryReview | null;
   disclosure: SidecarDisclosureText | null;
   disclosure_read: SidecarReadState | null;
   can_answer: boolean;

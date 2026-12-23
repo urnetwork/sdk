@@ -56,6 +56,8 @@ const (
 	// the plan of a run that shows it first, and how it is to change
 	SidecarRunPurposePlanReview = "plan_review"
 	SidecarRunPurposePlanSteer  = "plan_steer"
+	// what the run made did not pass its review, which Review holds (T70)
+	SidecarRunPurposeDeliveryReview = "delivery_review"
 )
 
 // What an option of a request with a purpose does (SidecarRunRequestOption.Choice).
@@ -75,6 +77,8 @@ const (
 	SidecarRunChoiceGo              = "go"
 	SidecarRunChoiceSteer           = "steer"
 	SidecarRunChoiceStop            = "stop"
+	// delivers what did not pass its review
+	SidecarRunChoiceSendAnyway = "send_anyway"
 )
 
 // Why an answer was not taken (SidecarRunRequest.FailedReason).
@@ -142,6 +146,9 @@ type SidecarRunRequest struct {
 	AlwaysWaitFailed bool `json:"always_wait_failed"`
 	// the revision of the plan to review
 	PlanRevision int64 `json:"plan_revision"`
+	// of a delivery review: the verdict, its reasons and what would be sent, all in the reviewer's and the agent's words.
+	// nil where it can only be told as Message, which then has the whole of it
+	Review *SidecarDeliveryReview `json:"review"`
 
 	// nil until it is read, which DisclosureRead tells of. Whole, never cut
 	Disclosure     *SidecarDisclosureText `json:"disclosure"`
@@ -210,6 +217,7 @@ type sidecarRunRequestAsked struct {
 	plan         string
 	resetMillis  int64
 	planRevision int64
+	review       *SidecarDeliveryReview
 
 	disclosureId      string
 	disclosureVersion int64
@@ -411,7 +419,7 @@ func (self *sidecarRunRequestsState) shown(entry *sidecarRunRequestEntry) *Sidec
 		Version:      entry.version,
 		Kind:         request.kind,
 		Purpose:      request.purpose,
-		Untrusted:    request.purpose == SidecarRunPurposeNone,
+		Untrusted:    request.purpose == SidecarRunPurposeNone || request.purpose == SidecarRunPurposeDeliveryReview,
 		Title:        request.title,
 		Message:      request.message,
 		Options:      NewSidecarRunRequestOptionList(),
@@ -425,7 +433,9 @@ func (self *sidecarRunRequestsState) shown(entry *sidecarRunRequestEntry) *Sidec
 		Plan:         request.plan,
 		ResetMillis:  request.resetMillis,
 		PlanRevision: request.planRevision,
-		CanCancel:    !entry.sending && request.kind != SidecarRunRequestConnect,
+		Review:       request.review,
+		// a review has Stop
+		CanCancel:    !entry.sending && request.kind != SidecarRunRequestConnect && request.purpose != SidecarRunPurposeDeliveryReview,
 		Sending:      entry.sending,
 		FailedReason: entry.failedReason,
 	}

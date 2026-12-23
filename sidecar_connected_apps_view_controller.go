@@ -8,6 +8,8 @@ package sdk
 //
 //   - A site is shown by its canonical address alone. An answer that has one that
 //     is none is not shown at all: no address is made to look like another.
+//   - A site's page has what it may charge, what it used and what can be taken
+//     back; its row is one line of it.
 //   - Taking something back names the site it is of, is confirmed, and is sent
 //     once, for what was shown. An answer that is no plain yes is not confirmed,
 //     and is read again, never sent again.
@@ -138,6 +140,10 @@ type SidecarConnectedAppsSnapshot struct {
 	Query  string                      `json:"query"`
 	List   *SidecarListWindow          `json:"list"`
 	Rows   *SidecarConnectedAppRowList `json:"rows"`
+	// the site whose page is open, by its key, "" for none
+	SiteKey string `json:"site_key"`
+	// as it is now, nil once it is not listed any more. Its Version is 0
+	Site   *SidecarConnectedAppRow     `json:"site"`
 	Change *SidecarConnectedAppsChange `json:"change"`
 }
 
@@ -354,7 +360,9 @@ type sidecarConnectedAppsViewState struct {
 	query    string
 	listRead sidecarRead
 	list     sidecarWindow[SidecarConnectedAppRow]
-	change   *sidecarConnectedAppsChange
+	// the site whose page is open
+	siteKey string
+	change  *sidecarConnectedAppsChange
 }
 
 // What the list reads its pages from: set on the view's goroutine, read off it.
@@ -519,14 +527,24 @@ func (self *sidecarConnectedAppsViewState) closeStale() {
 }
 
 func (self *sidecarConnectedAppsViewState) stands(change *sidecarConnectedAppsChange) bool {
-	return self.answer != nil && self.answer.scope != "" && self.answer.scope == change.scope && slices.Contains(self.answer.sites, change.site) &&
-		change.site.offers(change.act, time.Now().UnixMilli())
+	site := self.site(change.site.origin)
+	return site != nil && self.answer.scope != "" && self.answer.scope == change.scope && site.sameTerms(&change.site) &&
+		site.offers(change.act, time.Now().UnixMilli())
+}
+
+// Whether all but what was used is the same. A site uses the balance while the
+// person reads the question.
+func (self *sidecarConnectedAppSite) sameTerms(other *sidecarConnectedAppSite) bool {
+	terms := *other
+	terms.hasUsage, terms.byteCount, terms.usageYear, terms.usageMonth = self.hasUsage, self.byteCount, self.usageYear, self.usageMonth
+	return *self == terms
 }
 
 // Reads the names of the devices once there is one to name that is not known.
 func (self *SidecarConnectedAppsViewController) readNames() {
 	state := self.current()
-	if self.nameAsks.asking() || !slices.ContainsFunc(state.answer.sites, func(site sidecarConnectedAppSite) bool {
+	// the person can sign out while a change is being made, and its end reads again
+	if state.answer == nil || self.nameAsks.asking() || !slices.ContainsFunc(state.answer.sites, func(site sidecarConnectedAppSite) bool {
 		_, known := state.deviceNames[site.clientId]
 		return site.clientId != "" && !known
 	}) {
@@ -644,20 +662,50 @@ func (self *SidecarConnectedAppsViewController) SetAtStart(atStart bool) {
 	self.do(func() { self.list.setAtNewest(atStart) })
 }
 
-// Asks to take back a site's payment or sign-in, as its row at version shows it.
-func (self *SidecarConnectedAppsViewController) OpenChange(key string, version int64, actId string) {
+// Opens the page of a site, in place of the one that is open.
+func (self *SidecarConnectedAppsViewController) OpenSite(key string) {
 	self.do(func() {
-		state := self.current()
-		row := self.list.row(key)
-		if row == nil || row.Version != version || state.answer == nil || state.answer.scope == "" || state.change != nil && state.change.step == SidecarConnectedAppsWorking {
+		if self.current().site(key) == nil {
 			return
 		}
-		i := slices.IndexFunc(state.answer.sites, func(site sidecarConnectedAppSite) bool { return site.origin == key })
-		if i < 0 || !state.answer.sites[i].offers(actId, time.Now().UnixMilli()) {
+		self.change(func(state *sidecarConnectedAppsViewState) {
+			state.siteKey = key
+		})
+	})
+}
+
+func (self *SidecarConnectedAppsViewController) CloseSite() {
+	self.do(func() {
+		self.change(func(state *sidecarConnectedAppsViewState) {
+			state.siteKey = ""
+		})
+	})
+}
+
+// The site of an origin, nil for one that is not listed.
+func (self *sidecarConnectedAppsViewState) site(origin string) *sidecarConnectedAppSite {
+	if self.answer == nil {
+		return nil
+	}
+	i := slices.IndexFunc(self.answer.sites, func(site sidecarConnectedAppSite) bool { return site.origin == origin })
+	if i < 0 {
+		return nil
+	}
+	return &self.answer.sites[i]
+}
+
+// Asks to take back the payment or the sign-in of the site whose page is open. The
+// change names the site as it is now, and is of that alone.
+func (self *SidecarConnectedAppsViewController) OpenChange(actId string) {
+	self.do(func() {
+		state := self.current()
+		site := state.site(state.siteKey)
+		if site == nil || state.answer.scope == "" || !site.offers(actId, time.Now().UnixMilli()) ||
+			state.change != nil && state.change.step == SidecarConnectedAppsWorking {
 			return
 		}
 		self.nextId += 1
-		self.setChange(&sidecarConnectedAppsChange{id: self.nextId, site: state.answer.sites[i], scope: state.answer.scope, act: actId, step: SidecarConnectedAppsConfirm})
+		self.setChange(&sidecarConnectedAppsChange{id: self.nextId, site: *site, scope: state.answer.scope, act: actId, step: SidecarConnectedAppsConfirm})
 	})
 }
 
@@ -729,6 +777,10 @@ func (self *SidecarConnectedAppsViewController) GetSnapshotSince(version int64) 
 		Query:   state.query,
 		List:    sidecarListWindowOf(&state.list, heldList, rows.Add),
 		Rows:    rows,
+		SiteKey: state.siteKey,
+	}
+	if site := state.site(state.siteKey); site != nil {
+		snapshot.Site = site.row(state.nowMillis, state.answer.scope != "", state.deviceNames[site.clientId])
 	}
 	if state.answer != nil {
 		snapshot.SiteCount = int64(len(state.answer.sites))

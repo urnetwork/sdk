@@ -165,6 +165,23 @@ var sidecarRunRequestChoices = map[sidecar.HarnessUiPurpose]map[string]string{
 	sidecar.HarnessUiPurposePlanSteer: {},
 }
 
+var sidecarRunReviewChoices = map[string]string{
+	SidecarDeliveryAnswerStop:       SidecarRunChoiceStop,
+	SidecarDeliveryAnswerSendAnyway: SidecarRunChoiceSendAnyway,
+	SidecarDeliveryAnswerRetry:      SidecarRunChoiceRetry,
+}
+
+// The question of a failed review, nil for any other request.
+func sidecarRunRequestReviewOf(request *sidecar.HarnessUiRequest) *SidecarDeliveryQuestion {
+	encoded, err := json.Marshal(map[string]any{
+		"id": request.Id, "method": request.Method, "title": request.Title, "options": request.Options, "review": request.Review,
+	})
+	if err != nil {
+		return nil
+	}
+	return newSidecarDeliveryQuestion(newSidecarJsonObject(encoded))
+}
+
 // A request as a view holds it, nil for one that no view can answer.
 func sidecarRunRequestAskedOf(request *sidecar.HarnessUiRequest) *sidecarRunRequestAsked {
 	if request == nil || request.Id == "" {
@@ -209,6 +226,15 @@ func sidecarRunRequestAskedOf(request *sidecar.HarnessUiRequest) *sidecarRunRequ
 	asked.plan = facts.Plan
 	asked.resetMillis = facts.ResetAtMs
 	asked.planRevision = int64(facts.PlanRevision)
+	if question := sidecarRunRequestReviewOf(request); question != nil {
+		choices = sidecarRunReviewChoices
+		asked.purpose = SidecarRunPurposeDeliveryReview
+		asked.title = ""
+		asked.message = ""
+		if asked.review = question.Review; asked.review == nil {
+			asked.message = question.Title
+		}
+	}
 	for _, option := range request.Options {
 		// one that shows as something else than it is sent as is not one to choose
 		if option == "" || sidecarSessionLine(option) != option {
