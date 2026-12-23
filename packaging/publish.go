@@ -427,7 +427,9 @@ func publishSwift(artifacts []string, version string) {
 	command(work, environment, "git", append([]string{"add", "--"}, names...)...)
 	command(work, environment, "git", "-c", "user.name=URnetwork Release", "-c", "user.email=support@ur.io", "commit", "--allow-empty", "-m", "SDK "+version)
 	command(work, environment, "git", "tag", version)
-	command(work, environment, "git", "push", "origin", "refs/tags/"+version)
+	// The branch too, so the repository's page shows the newest package.
+	// Fast-forward only, and never one without the other.
+	command(work, environment, "git", "push", "--atomic", "origin", "HEAD", "refs/tags/"+version)
 }
 
 // The artifacts an earlier run did not upload. SDK_PUBLISH_SKIP names the ones

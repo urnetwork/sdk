@@ -47,6 +47,47 @@ func fixturePackage(t *testing.T, name string) (string, string) {
 	markChecked(dir)
 	return dir, p
 }
+
+// The Swift package and the vcpkg port are repositories of ours, empty before
+// the first version. A Swift version that pushed only its tag left the page empty.
+func TestRepositoryPackagesFillAnEmptyRepositoryAndFollowIt(t *testing.T) {
+	isolateCredentials(t)
+	remotes := t.TempDir()
+	git := func(repo string, args ...string) string {
+		return strings.TrimSpace(string(output(filepath.Join(remotes, repo), nil, "git", args...)))
+	}
+	config := filepath.Join(remotes, "gitconfig")
+	textFile(config, fmt.Sprintf("[url %q]\n\tinsteadOf = https://github.com/\n", "file://"+remotes+"/"))
+	t.Setenv("GIT_CONFIG_GLOBAL", config)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	for _, repo := range []string{"urnetwork/sdk-swift.git", "urnetwork/vcpkg-registry.git"} {
+		mkdir(filepath.Join(remotes, repo))
+		git(repo, "init", "--quiet", "--bare", "--initial-branch=main")
+	}
+	for _, version := range []string{"2026.12.22", "2026.12.23"} {
+		manifest := filepath.Join(t.TempDir(), "Package.swift")
+		textFile(manifest, "// "+version)
+		publishSwift([]string{manifest}, version)
+		for _, ref := range []string{"main", version} {
+			if got := git("urnetwork/sdk-swift.git", "show", ref+":Package.swift"); got != "// "+version {
+				t.Errorf("sdk-swift %s after %s: %q", ref, version, got)
+			}
+		}
+		recipes := t.TempDir()
+		jsonWrite(filepath.Join(recipes, "vcpkg/vcpkg.json"), map[string]string{"version-semver": version})
+		jsonWrite(filepath.Join(recipes, "conan/native.json"), map[string]string{})
+		recipesZip := filepath.Join(t.TempDir(), packageName+"-recipes.zip")
+		zipTree(recipes, recipesZip)
+		publishVcpkg([]string{recipesZip}, version)
+		if index := git("urnetwork/vcpkg-registry.git", "show", "main:versions/u-/"+packageName+".json"); !strings.Contains(index, `"`+version+`"`) {
+			t.Errorf("vcpkg-registry after %s: %s", version, index)
+		}
+	}
+	if failure := panicMessage(func() { publishSwift([]string{config}, "2026.12.22") }); !strings.Contains(failure, "tag already exists") {
+		t.Errorf("a second publication of the tag: %q", failure)
+	}
+}
+
 func TestEveryRegistrySkipsWithoutCredentialsBeforeReadingArtifacts(t *testing.T) {
 	isolateCredentials(t)
 	for _, registry := range registryOrder {
