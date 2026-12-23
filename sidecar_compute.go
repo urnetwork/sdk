@@ -441,6 +441,14 @@ var (
 // A refusal api answered with a code, for the methods that answer no JSON: its text names the code alone.
 type sidecarComputeRefusalError struct {
 	code string
+	// for a purchase past a limit, the most that can be bought now, and how long
+	// until something can; 0 when it was not said
+	maxNanoUsd  int64
+	retryMillis int64
+}
+
+func sidecarComputeRefusalErrorOf(refusal *sidecarComputeRefusal) *sidecarComputeRefusalError {
+	return &sidecarComputeRefusalError{code: refusal.Code, maxNanoUsd: refusal.MaxNanoUsd, retryMillis: int64(refusal.RetryAfterMs)}
 }
 
 func (self *sidecarComputeRefusalError) Error() string {
@@ -455,6 +463,7 @@ type sidecarComputeRefusalReply struct {
 type sidecarComputeRefusal struct {
 	Code         string `json:"code"`
 	RetryAfterMs uint32 `json:"retry_after_ms,omitempty"`
+	MaxNanoUsd   int64  `json:"max_nano_usd,omitempty"`
 }
 
 // The params the daemon's methods take, as compute_daemon.go names them; the daemon reads params strictly.
@@ -501,7 +510,7 @@ func (self *SidecarCompute) ctx() context.Context {
 func sidecarComputeRefusalOf(err error) *sidecarComputeRefusalReply {
 	var apiErr *sidecar.SidecarApiError
 	if errors.As(err, &apiErr) && apiErr.Code != "" {
-		return &sidecarComputeRefusalReply{Refusal: &sidecarComputeRefusal{Code: apiErr.Code, RetryAfterMs: apiErr.RetryAfterMs}}
+		return &sidecarComputeRefusalReply{Refusal: &sidecarComputeRefusal{Code: apiErr.Code, RetryAfterMs: apiErr.RetryAfterMs, MaxNanoUsd: apiErr.MaxNanoUsd}}
 	}
 	return nil
 }
@@ -681,7 +690,7 @@ func (self *SidecarCompute) checkout(ctx context.Context, args *sidecar.ComputeC
 			return nil, err
 		}
 		if refusal := sidecarComputeRemoteRefusal(answer); refusal != nil {
-			return nil, &sidecarComputeRefusalError{code: refusal.Code}
+			return nil, sidecarComputeRefusalErrorOf(refusal)
 		}
 		checkout = &sidecar.ComputeCheckout{}
 		if err := json.Unmarshal([]byte(answer), checkout); err != nil {
@@ -697,7 +706,7 @@ func (self *SidecarCompute) checkout(ctx context.Context, args *sidecar.ComputeC
 		}
 		checkout, err = client.Checkout(ctx, args)
 		if refusal := sidecarComputeRefusalOf(err); refusal != nil {
-			return nil, &sidecarComputeRefusalError{code: refusal.Refusal.Code}
+			return nil, sidecarComputeRefusalErrorOf(refusal.Refusal)
 		}
 		if err != nil {
 			return nil, err

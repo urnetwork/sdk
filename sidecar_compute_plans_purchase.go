@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 package sdk
 
@@ -114,6 +114,7 @@ const (
 func sidecarComputeErrorIdOf(code string) string {
 	switch code {
 	case "manage_in_store", "store_tier":
+		// a daemon or a service of before the rule that a payment is taken here
 		return SidecarComputeErrorOtherStore
 	case "monthly_on":
 		return SidecarComputeErrorCurrentPlan
@@ -134,6 +135,25 @@ type sidecarComputeActError struct {
 	id string
 	// the request was refused, or never left, so nothing was done
 	refused bool
+	// past a limit (SidecarComputeErrorBalanceCap, SidecarComputeErrorDailyLimit):
+	// the most that can be bought now, or how long until something can. 0 when
+	// it was not said
+	maxNanoUsd  int64
+	retryMillis int64
+}
+
+// The most dollars that can be bought now after err refused an amount past a
+// limit, and how long until something can; 0 for either that was not said.
+func sidecarComputeLimitOf(err error) (credits int64, retryMillis int64) {
+	var actError *sidecarComputeActError
+	if !errors.As(err, &actError) {
+		return 0, 0
+	}
+	switch actError.id {
+	case SidecarComputeErrorBalanceCap, SidecarComputeErrorDailyLimit:
+		return max(actError.maxNanoUsd, 0) / sidecarComputeNanoUsd, max(actError.retryMillis, 0)
+	}
+	return 0, 0
 }
 
 func (self *sidecarComputeActError) Error() string {
@@ -176,6 +196,10 @@ type sidecarComputePurchase struct {
 	offerId string
 	// the checkout page while the browser has it, to copy when none opened
 	url string
+	// after a refusal past a limit: the most dollars that work now, or when
+	// something works again
+	limitCredits int64
+	limitMillis  int64
 	// the network it is for, and when the person began it
 	networkId   string
 	startMillis int64
@@ -225,8 +249,9 @@ const (
 
 // Which subscription of the store's account the new one takes the place of, ""
 // for none, or why it can't be told. One of another network's is never touched.
-// expectsPro is whether the server says Pro renews in this store.
-func (self *sidecarComputeCatalog) replacement(owned []sidecarComputeStoreOwned, expectsPro bool) (productId string, mode string, errorId string) {
+// expectsPro is whether the server says Pro renews in this store. A plan that
+// another store bills has nothing here to take the place of.
+func (self *sidecarComputeCatalog) replacement(build sidecarComputeBuild, owned []sidecarComputeStoreOwned, expectsPro bool) (productId string, mode string, errorId string) {
 	if self.networkId == "" {
 		return "", "", SidecarComputeErrorFailed
 	}
@@ -246,7 +271,7 @@ func (self *sidecarComputeCatalog) replacement(owned []sidecarComputeStoreOwned,
 		}
 		group = append(group, subscription)
 	}
-	paid := self.paid()
+	paid := self.paidHere(build)
 	switch {
 	case 0 < others:
 		return "", "", SidecarComputeErrorStoreOtherNetwork
@@ -258,6 +283,11 @@ func (self *sidecarComputeCatalog) replacement(owned []sidecarComputeStoreOwned,
 		return "", "", SidecarComputeErrorNone
 	}
 	old := group[0]
+	if other := self.other; paid == nil && other != nil && build.sells(other.market) && old.productId == "compute."+other.tier+".monthly" {
+		// the plan this store still has beside the one in force, whose paid days
+		// that one was given already: the new one's whole price, from now
+		return old.productId, SidecarComputeReplaceFullPrice, SidecarComputeErrorNone
+	}
 	if paid == nil {
 		if old.productId != sidecarComputeStoreProProductId {
 			// the store has a compute plan the server does not know of yet: its

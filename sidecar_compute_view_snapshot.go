@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 package sdk
 
@@ -84,7 +84,7 @@ type SidecarComputeViewSnapshot struct {
 	// The activity: what changed of its rows since the version held.
 	ActivityRead *SidecarReadState            `json:"activity_read"`
 	ChargeList   *SidecarListWindow           `json:"charge_list"`
-	Charges      *SidecarComputeChargeRowList `json:"charges"`
+	Charges      *SidecarComputeChargeRowList `json:"charge_rows"`
 
 	// The web search terms. TermsVersion is AcceptTerms's, "" with no text.
 	TermsRead            *SidecarReadState `json:"terms_read"`

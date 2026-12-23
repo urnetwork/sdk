@@ -62,9 +62,13 @@ func sidecarComputePlansActError(err error, sent bool) error {
 	case errors.Is(err, errSidecarComputeReviewMoved):
 		return &sidecarComputeActError{id: SidecarComputeErrorOfferChanged, refused: true}
 	case errors.As(err, &refusal):
-		return &sidecarComputeActError{id: sidecarComputeErrorIdOf(refusal.code), refused: true}
+		return &sidecarComputeActError{
+			id: sidecarComputeErrorIdOf(refusal.code), refused: true, maxNanoUsd: refusal.maxNanoUsd, retryMillis: refusal.retryMillis,
+		}
 	case errors.As(err, &apiErr) && apiErr.Code != "":
-		return &sidecarComputeActError{id: sidecarComputeErrorIdOf(apiErr.Code), refused: true}
+		return &sidecarComputeActError{
+			id: sidecarComputeErrorIdOf(apiErr.Code), refused: true, maxNanoUsd: apiErr.MaxNanoUsd, retryMillis: int64(apiErr.RetryAfterMs),
+		}
 	}
 	id, _ := sidecarComputeActErrorOf(sidecarComputePlansReadError(err))
 	return &sidecarComputeActError{id: id, refused: !sent}
@@ -74,7 +78,7 @@ func (self *sidecarComputePlansCoreSource) tiers(ctx context.Context) (*sidecarC
 	word, plans, err := self.compute.tiers(ctx)
 	if err == nil {
 		if refusal := sidecarComputeRemoteRefusal(word); refusal != nil {
-			err = &sidecarComputeRefusalError{code: refusal.Code}
+			err = sidecarComputeRefusalErrorOf(refusal)
 		}
 	}
 	if err != nil {
@@ -106,6 +110,9 @@ func sidecarComputeCatalogOf(plans *sidecar.ComputeTiers) (*sidecarComputeCatalo
 			tier: period.Tier, state: period.State, market: period.Market, startMillis: period.StartMs, endMillis: period.EndMs,
 		}
 	}
+	if other := plans.OtherPlan; other != nil {
+		catalog.other = &sidecarComputeOtherPlan{tier: other.Tier, market: other.Market, renewal: other.Renewal, endMillis: other.EndMs}
+	}
 	if paygo := plans.Paygo; paygo != nil {
 		catalog.paygo = &sidecarComputePaygo{
 			state: paygo.State, capNanoUsd: paygo.CapNanoUsd, blockNanoUsd: paygo.BlockNanoUsd, periodAddedNanoUsd: paygo.PeriodBlocksNanoUsd,
@@ -134,7 +141,7 @@ func (self *sidecarComputePlansCoreSource) balance(ctx context.Context) (*sideca
 		var word string
 		word, err = sidecarComputeRemoteJson(ctx, remote, sidecarControlMethodComputeBalance, &sidecarControlComputeParams{Network: sidecarSupportNetwork(remote)}, false)
 		if refusal := sidecarComputeRemoteRefusal(word); err == nil && refusal != nil {
-			err = &sidecarComputeRefusalError{code: refusal.Code}
+			err = sidecarComputeRefusalErrorOf(refusal)
 		}
 		if err == nil {
 			balance = &sidecar.ComputeBalance{}
@@ -238,7 +245,7 @@ func (self *sidecarComputePlansCoreSource) buyCredits(ctx context.Context, credi
 			Network: sidecarSupportNetwork(remote), Asset: method, Usd: credits,
 		}, false)
 		if refusal := sidecarComputeRemoteRefusal(word); err == nil && refusal != nil {
-			err = &sidecarComputeRefusalError{code: refusal.Code}
+			err = sidecarComputeRefusalErrorOf(refusal)
 		}
 		if err == nil {
 			invoice, err = sidecar.ReadComputeInvoice([]byte(word), method, quantity)

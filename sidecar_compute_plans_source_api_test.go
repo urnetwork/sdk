@@ -157,6 +157,12 @@ func TestSidecarComputeApiReadsThePlans(t *testing.T) {
 	want.paygo = &sidecarComputePaygo{state: "off"}
 	want.requests = []sidecarComputeRequest{{memberId: "member", action: "model", plan: "pro", requestedMillis: 7}}
 	connect.AssertEqual(t, catalog, want)
+	service.set("GET /compute/tiers", 0, testComputeApiTiers(14_990_000_000,
+		`,"period":{"tier":"pro","state":"active","market":"stripe","start_ms":10,"end_ms":25},
+		"other_plan":{"tier":"mini","market":"google_play","renewal":"stopping","end_ms":90}`))
+	catalog, err = source.tiers(t.Context())
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, catalog.other, &sidecarComputeOtherPlan{tier: "mini", market: "google_play", renewal: SidecarComputeRenewalStopping, endMillis: 90})
 	connect.AssertEqual(t, len(service.byJwts), 1)
 	connect.AssertEqual(t, service.byJwts["Bearer "+api.GetByJwt()], true)
 
@@ -192,6 +198,8 @@ func TestSidecarComputeApiSubscribe(t *testing.T) {
 			sent: []string{`/compute/checkout {"tier":1}`}, errorId: SidecarComputeErrorFailed},
 		{name: "refused", plan: "mini", status: http.StatusConflict, answer: `{"code":"sales_closed"}`,
 			sent: []string{`/compute/checkout {"tier":1}`}, errorId: SidecarComputeErrorSalesClosed, refused: true},
+		{name: "beside another store's", tiers: testComputeApiTiers(14_990_000_000, `,"period":{"tier":"mini","state":"active","market":"app_store","start_ms":10,"end_ms":25}`),
+			plan: "pro", errorId: SidecarComputeErrorOfferChanged, refused: true},
 		{name: "a lost answer", plan: "mini", status: http.StatusBadGateway, answer: `gateway`,
 			sent: []string{`/compute/checkout {"tier":1}`}, errorId: SidecarComputeErrorFailed},
 	} {
@@ -265,6 +273,18 @@ func TestSidecarComputeApiBuysCredits(t *testing.T) {
 			t.Errorf("%s: an invoice is shown", name)
 		}
 	}
+	service.set("POST /pay/crypto/intent", 0, `{"error":{"code":"daily_limit","message":"past the limit","max_quantity":3}}`)
+	_, _, err = source.buyCredits(t.Context(), 20, CryptoAssetBtc)
+	credits, retryMillis := sidecarComputeLimitOf(err)
+	connect.AssertEqual(t, []int64{credits, retryMillis}, []int64{15, 0})
+	service.set("POST /compute/checkout", http.StatusConflict, `{"code":"balance_cap","retry_after_ms":0,"max_nano_usd":40000000000}`)
+	_, _, err = source.buyCredits(t.Context(), 200, sidecarComputeMethodCard)
+	credits, retryMillis = sidecarComputeLimitOf(err)
+	connect.AssertEqual(t, []int64{credits, retryMillis}, []int64{40, 0})
+	service.set("POST /compute/checkout", http.StatusConflict, `{"code":"daily_limit","retry_after_ms":7000}`)
+	_, _, err = source.buyCredits(t.Context(), 200, sidecarComputeMethodCard)
+	credits, retryMillis = sidecarComputeLimitOf(err)
+	connect.AssertEqual(t, []int64{credits, retryMillis}, []int64{0, 7000})
 	service.set("POST /pay/crypto/intent", 0, `{"error":{"code":"balance_cap","message":"past the limit"}}`)
 	_, _, err = source.buyCredits(t.Context(), 20, CryptoAssetBtc)
 	errorId, refused := sidecarComputeActErrorOf(err)

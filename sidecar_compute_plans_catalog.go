@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 package sdk
 
@@ -13,10 +13,7 @@ package sdk
 
 import (
 	"cmp"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"math"
 	"slices"
 )
@@ -31,7 +28,9 @@ const (
 	sidecarComputeMarketGoogle     = "google_play"
 	sidecarComputeMarketGoogleOnce = "play"
 
-	sidecarComputePeriodEnded = "ended"
+	// its renewal is off, and it lasts until its paid days are over
+	sidecarComputePeriodEnding = "ending"
+	sidecarComputePeriodEnded  = "ended"
 
 	// the network's plan with UR Pro and no compute plan
 	sidecarComputePlanPro = "network_pro"
@@ -72,6 +71,28 @@ type sidecarComputePeriod struct {
 	startMillis int64
 	endMillis   int64
 }
+
+// A compute plan that another store bills, beside the one in force (COMPUTE
+// §48.6). Its paid days were added to that one.
+type sidecarComputeOtherPlan struct {
+	tier   string
+	market string
+	// a SidecarComputeRenewal* value
+	renewal string
+	// its next bill where it renews, else the end of its paid days
+	endMillis int64
+}
+
+// What becomes of a compute plan's renewal in the store that bills it. Keep
+// these untyped so gomobile exports them on every app platform.
+const (
+	// it bills again until the person ends it in its store
+	SidecarComputeRenewalOn = "on"
+	// the service ends it, so the person has nothing to do
+	SidecarComputeRenewalStopping = "stopping"
+	// it bills no more
+	SidecarComputeRenewalOff = "off"
+)
 
 // Pay as you go, which is set up on the web.
 type sidecarComputePaygo struct {
@@ -132,7 +153,9 @@ type sidecarComputeCatalog struct {
 	storageGbMonthNanoUsd int64
 	searchNanoUsd         int64
 	// nil when no compute plan is paid for
-	period   *sidecarComputePeriod
+	period *sidecarComputePeriod
+	// nil when no other store bills a plan beside it
+	other    *sidecarComputeOtherPlan
 	paygo    *sidecarComputePaygo
 	requests []sidecarComputeRequest
 	// the source's own answer this was read from, only given back to it: what a
@@ -235,6 +258,37 @@ func (self *sidecarComputeCatalog) paid() *sidecarComputePeriod {
 		return nil
 	}
 	return self.period
+}
+
+// The compute plan in force when it renews where this build buys, so another one
+// is a change of it: the store prorates it, and no second plan begins. nil when
+// there is none, or when another store bills it.
+func (self *sidecarComputeCatalog) paidHere(build sidecarComputeBuild) *sidecarComputePeriod {
+	if paid := self.paid(); paid != nil && build.sells(paid.market) {
+		return paid
+	}
+	return nil
+}
+
+// The plan in force that another store bills, which a plan bought here takes
+// over from: its paid days are added to the new one, and its renewal ends, by
+// the service, or by the person where the store lets only them. It is said
+// before the person pays. nil for none.
+func (self *sidecarComputeCatalog) takesOver(build sidecarComputeBuild) *sidecarComputeOtherPlan {
+	paid := self.paid()
+	if paid == nil || build.market == "" || self.paidHere(build) != nil {
+		return nil
+	}
+	left := &sidecarComputeOtherPlan{
+		tier: paid.tier, market: sidecarComputeMarketOf(paid.market), renewal: SidecarComputeRenewalStopping, endMillis: paid.endMillis,
+	}
+	switch {
+	case paid.state == sidecarComputePeriodEnding:
+		left.renewal = SidecarComputeRenewalOff
+	case left.market == sidecarComputeMarketApple:
+		left.renewal = SidecarComputeRenewalOn
+	}
+	return left
 }
 
 // The plan in force: the compute plan, else the network's.
@@ -425,9 +479,6 @@ const (
 	SidecarComputeReasonCurrentPlan = "current_plan"
 	// it is smaller than the plan in force. Only a larger one starts now
 	SidecarComputeReasonSmallerPlan = "smaller_plan"
-	// another store sold the plan in force, and it is changed there. The
-	// period's market says which
-	SidecarComputeReasonOtherStore = "other_store"
 	// a store's test build sells nothing
 	SidecarComputeReasonBetaBuild = "beta_build"
 	// this build has no way to sell
@@ -436,16 +487,11 @@ const (
 	SidecarComputeReasonStoreMissing = "store_missing"
 )
 
-// Why the plan can't be bought here now, "" when it can.
+// Why the plan can't be bought here now, "" when it can. A plan another store
+// bills stops nothing (takesOver).
 func (self *sidecarComputeCatalog) planReason(build sidecarComputeBuild, planId string) string {
 	plan := self.plan(planId)
 	paid := self.paid()
-	held := paid
-	if build.direct {
-		// the sdk's Subscribe refuses while any period of a store's is named,
-		// one that ended included
-		held = self.period
-	}
 	switch {
 	case plan == nil || plan.tier == "":
 		return SidecarComputeReasonNoPlan
@@ -459,8 +505,6 @@ func (self *sidecarComputeCatalog) planReason(build sidecarComputeBuild, planId 
 		return SidecarComputeReasonBetaBuild
 	case build.market == "":
 		return SidecarComputeReasonNotSoldHere
-	case held != nil && !build.sells(held.market):
-		return SidecarComputeReasonOtherStore
 	}
 	if paid != nil {
 		current := self.plan(paid.tier)
@@ -479,9 +523,10 @@ func (self *sidecarComputeCatalog) planReason(build sidecarComputeBuild, planId 
 
 // The most a change to the plan can add to this month: the difference of the
 // two prices. The market takes off the part of the month that is gone. 0 when
-// no compute plan is in force.
-func (self *sidecarComputeCatalog) changeNanoUsd(planId string) int64 {
-	paid := self.paid()
+// no compute plan is in force, or another store bills it: the new one then
+// starts with a month of its own.
+func (self *sidecarComputeCatalog) changeNanoUsd(build sidecarComputeBuild, planId string) int64 {
+	paid := self.paidHere(build)
 	if paid == nil {
 		return 0
 	}
@@ -513,15 +558,6 @@ func (self *sidecarComputeCatalog) planOfferId(planId string, storePrice string)
 // The same for credits.
 func (self *sidecarComputeCatalog) creditsOfferId(credits int64, method string) string {
 	return sidecarDigestOf("credits", self.networkId, credits, method)
-}
-
-func sidecarDigestOf(parts ...any) string {
-	digest := sha256.New()
-	for _, part := range parts {
-		// %#v quotes a text, so no two lists of parts are written alike
-		fmt.Fprintf(digest, "%#v\n", part)
-	}
-	return hex.EncodeToString(digest.Sum(nil)[:16])
 }
 
 // Whether the plan may be bought from this catalog on what the person saw of

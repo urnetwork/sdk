@@ -331,6 +331,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarComputePlansSnapshot{},
 		sdk.SidecarComputePlanRow{},
 		sdk.SidecarComputeProRenewal{},
+		sdk.SidecarComputeOtherPlan{},
 		sdk.SidecarComputeButton{},
 		sdk.SidecarComputePurchase{},
 		sdk.SidecarComputeInvoice{},
