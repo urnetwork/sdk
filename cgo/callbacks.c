@@ -2353,6 +2353,13 @@ void urnet_invoke_sidecar_team(urnet_sidecar_team_cb cb, void* user_data) {
 	cb(user_data);
 }
 
+void urnet_invoke_sidecar_thread(urnet_sidecar_thread_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_sidecar_threads(urnet_sidecar_threads_cb cb, void* user_data, const char* review_json) {
 	if (cb == 0) {
 		return;

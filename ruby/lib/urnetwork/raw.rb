@@ -339,6 +339,7 @@ module URnetwork
       callback :urnet_sidecar_support_state_cb, [:pointer, :string], :void
       callback :urnet_sidecar_support_view_cb, [:pointer], :void
       callback :urnet_sidecar_team_cb, [:pointer], :void
+      callback :urnet_sidecar_thread_cb, [:pointer], :void
       callback :urnet_sidecar_threads_cb, [:pointer, :string], :void
       callback :urnet_sidecar_tls_sign_in_cb, [:pointer], :void
       callback :urnet_sidecar_used_at_cb, [:pointer, :string, :string], :void
@@ -2104,6 +2105,7 @@ module URnetwork
       attach_function :urnet_sidecar_open_other_devices_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_privacy_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_run_privacy_view_controller, [:uint64, :string], :uint64, blocking: true
+      attach_function :urnet_sidecar_open_session_thread_view_controller, [:uint64, :uint64, :string, :string], :uint64, blocking: true
       attach_function :urnet_sidecar_open_ssh, [:uint64, :string, :string, :int64, :int64, :urnet_sidecar_ssh_cb, :pointer, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_open_storage_move_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_storage_pairing_view_controller, [:uint64, :uint64], :uint64, blocking: true
@@ -2946,6 +2948,19 @@ module URnetwork
       attach_function :urnet_sidecar_search_set_remote, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_search_handle_cancel, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_search_handle_more, [:uint64, :int64], :void, blocking: true
+      attach_function :urnet_sidecar_session_thread_view_controller_add_listener, [:uint64, :urnet_sidecar_thread_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_session_thread_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_session_thread_view_controller_close_output, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_session_thread_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
+      attach_function :urnet_sidecar_session_thread_view_controller_get_snapshot_since, [:uint64, :int64], :pointer, blocking: true
+      attach_function :urnet_sidecar_session_thread_view_controller_go_to_newest, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_session_thread_view_controller_load_newer, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_session_thread_view_controller_load_older, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_session_thread_view_controller_read_output, [:uint64, :string, :int64], :void, blocking: true
+      attach_function :urnet_sidecar_session_thread_view_controller_refresh, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_session_thread_view_controller_set_at_newest, [:uint64, :bool], :void, blocking: true
+      attach_function :urnet_sidecar_session_thread_view_controller_start, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_session_thread_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_shell_view_controller_add_listener, [:uint64, :urnet_sidecar_shell_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_shell_view_controller_attach_sidecar, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_sidecar_shell_view_controller_close, [:uint64], :void, blocking: true

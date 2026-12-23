@@ -3390,3 +3390,234 @@ export interface SidecarStorageMoveRepoRow {
   text: string;
 }
 
+export interface SidecarThreadSnapshot {
+  version: number;
+  agent_id: string;
+  run_id: string;
+  read: SidecarReadState | null;
+  follow: string;
+  list: SidecarListWindow | null;
+  rows: SidecarThreadRow[] | null;
+  texts: SidecarTextEdit[] | null;
+  waiting: SidecarThreadRow[] | null;
+  running: boolean;
+  compacting: boolean;
+  closed: boolean;
+  run_nano_usd: number;
+  steering: string[] | null;
+  follow_up: string[] | null;
+  waits: SidecarThreadWait[] | null;
+  at_newest: boolean;
+  older_unavailable: boolean;
+  incomplete: boolean;
+  output: SidecarThreadOutput | null;
+}
+
+export interface SidecarThreadRow {
+  key: string;
+  version: number;
+  kind: string;
+  time_millis: number;
+  run_id: string;
+  continues: boolean;
+  writing: boolean;
+  person: boolean;
+  untrusted: boolean;
+  gone: string;
+  tool: SidecarThreadToolView | null;
+  status: SidecarThreadStatusView | null;
+  approval: SidecarThreadApprovalView | null;
+  request: SidecarThreadRequestView | null;
+  plan: SidecarThreadPlanView | null;
+  review: SidecarThreadReviewView | null;
+  result: SidecarThreadResultView | null;
+  line: SidecarThreadLineView | null;
+}
+
+export interface SidecarThreadToolView {
+  call_id: string;
+  name: string;
+  summary: string;
+  state: string;
+  duration_millis: number;
+  omitted_line_count: number;
+  output_byte_count: number;
+  can_read_output: boolean;
+  diff: SidecarThreadDiff | null;
+  search: SidecarThreadSearch | null;
+  job_id: string;
+  job_reason: string;
+  job_error: string;
+  queued_millis: number;
+  parked_on: string;
+  approval_id: string;
+  parked_outcome: string;
+}
+
+export interface SidecarThreadDiff {
+  lines: SidecarThreadDiffLine[] | null;
+  added_count: number;
+  removed_count: number;
+  omitted_line_count: number;
+}
+
+export interface SidecarThreadDiffLine {
+  added: boolean;
+  removed: boolean;
+  text: string;
+}
+
+export interface SidecarThreadSearch {
+  objective: string;
+  queries: string[] | null;
+  results: SidecarThreadSearchResult[] | null;
+  nano_usd: number;
+  disclosure_id: string;
+  disclosure_version: number;
+}
+
+export interface SidecarThreadSearchResult {
+  title: string;
+  url: string;
+  site: string;
+  date: string;
+  excerpt: string;
+}
+
+export interface SidecarThreadStatusView {
+  model: string;
+  label: string;
+  nano_usd: number;
+  run_nano_usd: number;
+  mentor_count: number;
+  mentor_nano_usd: number;
+  attempt: number;
+}
+
+export interface SidecarThreadApprovalView {
+  approval_id: string;
+  approval_kind: string;
+  text: string;
+  shortened: boolean;
+  tainted: boolean;
+  evidence: string[] | null;
+  state: string;
+  automatic: boolean;
+  note: string;
+  call_id: string;
+  parked: boolean;
+  changed: boolean;
+}
+
+export interface SidecarThreadRequestView {
+  request_id: string;
+  method: string;
+  title: string;
+  message: string;
+  options: string[] | null;
+  placeholder: string;
+  disclosure_id: string;
+  disclosure_version: number;
+  closed: boolean;
+  timeout_millis: number;
+  is_delivery_review: boolean;
+}
+
+export interface SidecarThreadPlanView {
+  goal: string;
+  new_goal: boolean;
+  steps: SidecarThreadPlanStep[] | null;
+  total_step_count: number;
+  done_count: number;
+  added_count: number;
+  failed_count: number;
+  skipped_count: number;
+  blocked_count: number;
+  removed_count: number;
+  together_count: number;
+  revision: number;
+  goal_revision: number;
+}
+
+export interface SidecarThreadPlanStep {
+  id: string;
+  title: string;
+  note: string;
+  state: string;
+  changed: boolean;
+}
+
+export interface SidecarThreadReviewView {
+  model: string;
+  nano_usd: number;
+  passed: boolean;
+  severity: string;
+  criteria: string[] | null;
+  reasons: SidecarThreadReviewReason[] | null;
+}
+
+export interface SidecarThreadReviewReason {
+  criterion: string;
+  finding: string;
+  evidence: string;
+}
+
+export interface SidecarThreadResultView {
+  check: string;
+  check_detail: string;
+  attempts: SidecarThreadAttempt[] | null;
+  left_open: SidecarThreadOpen[] | null;
+  remembered: SidecarThreadMemory[] | null;
+  can_retry: boolean;
+}
+
+export interface SidecarThreadAttempt {
+  index: number;
+  status: string;
+  nano_usd: number;
+}
+
+export interface SidecarThreadMemory {
+  id: string;
+  text: string;
+}
+
+export interface SidecarThreadOpen {
+  id: string;
+  open_kind: string;
+  title: string;
+  why: string;
+  next: string;
+  untrusted: boolean;
+  unverified: boolean;
+  can_preview: boolean;
+}
+
+export interface SidecarThreadLineView {
+  what: string;
+  text: string;
+  detail: string;
+  first: number;
+  second: number;
+}
+
+export interface SidecarThreadWait {
+  cause: string;
+  on: string;
+  holds: string;
+  call_id: string;
+  started_millis: number;
+  deadline_millis: number;
+  at_deadline: string;
+}
+
+export interface SidecarThreadOutput {
+  key: string;
+  offset: number;
+  state: string;
+  text: string;
+  next_offset: number;
+  byte_count: number;
+  gone: string;
+}
+

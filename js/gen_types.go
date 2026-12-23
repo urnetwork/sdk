@@ -386,6 +386,28 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarStorageMovePlace{},
 		sdk.SidecarStorageMoveClash{},
 		sdk.SidecarStorageMoveRepoRow{},
+		// a run's thread
+		sdk.SidecarThreadSnapshot{},
+		sdk.SidecarThreadRow{},
+		sdk.SidecarThreadToolView{},
+		sdk.SidecarThreadDiff{},
+		sdk.SidecarThreadDiffLine{},
+		sdk.SidecarThreadSearch{},
+		sdk.SidecarThreadSearchResult{},
+		sdk.SidecarThreadStatusView{},
+		sdk.SidecarThreadApprovalView{},
+		sdk.SidecarThreadRequestView{},
+		sdk.SidecarThreadPlanView{},
+		sdk.SidecarThreadPlanStep{},
+		sdk.SidecarThreadReviewView{},
+		sdk.SidecarThreadReviewReason{},
+		sdk.SidecarThreadResultView{},
+		sdk.SidecarThreadAttempt{},
+		sdk.SidecarThreadMemory{},
+		sdk.SidecarThreadOpen{},
+		sdk.SidecarThreadLineView{},
+		sdk.SidecarThreadWait{},
+		sdk.SidecarThreadOutput{},
 	}
 
 	for _, t := range types {

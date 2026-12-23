@@ -340,6 +340,7 @@ public interface Raw extends Library {
   interface urnet_sidecar_support_state_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_support_view_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_team_cb extends Callback { void invoke(Pointer a0); }
+  interface urnet_sidecar_thread_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_threads_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_tls_sign_in_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_used_at_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
@@ -2105,6 +2106,7 @@ public interface Raw extends Library {
   long urnet_sidecar_open_other_devices_view_controller(long a0, long a1);
   long urnet_sidecar_open_privacy_view_controller(long a0);
   long urnet_sidecar_open_run_privacy_view_controller(long a0, String a1);
+  long urnet_sidecar_open_session_thread_view_controller(long a0, long a1, String a2, String a3);
   long urnet_sidecar_open_ssh(long a0, String a1, String a2, long a3, long a4, urnet_sidecar_ssh_cb a5, Pointer a6, PointerByReference a7);
   long urnet_sidecar_open_storage_move_view_controller(long a0, long a1);
   long urnet_sidecar_open_storage_pairing_view_controller(long a0, long a1);
@@ -2947,6 +2949,19 @@ public interface Raw extends Library {
   void urnet_sidecar_search_set_remote(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_search_handle_cancel(long a0);
   void urnet_sidecar_search_handle_more(long a0, long a1);
+  long urnet_sidecar_session_thread_view_controller_add_listener(long a0, urnet_sidecar_thread_cb a1, Pointer a2);
+  void urnet_sidecar_session_thread_view_controller_close(long a0);
+  void urnet_sidecar_session_thread_view_controller_close_output(long a0);
+  Pointer urnet_sidecar_session_thread_view_controller_get_snapshot(long a0);
+  Pointer urnet_sidecar_session_thread_view_controller_get_snapshot_since(long a0, long a1);
+  void urnet_sidecar_session_thread_view_controller_go_to_newest(long a0);
+  void urnet_sidecar_session_thread_view_controller_load_newer(long a0);
+  void urnet_sidecar_session_thread_view_controller_load_older(long a0);
+  void urnet_sidecar_session_thread_view_controller_read_output(long a0, String a1, long a2);
+  void urnet_sidecar_session_thread_view_controller_refresh(long a0);
+  void urnet_sidecar_session_thread_view_controller_set_at_newest(long a0, byte a1);
+  void urnet_sidecar_session_thread_view_controller_start(long a0);
+  void urnet_sidecar_session_thread_view_controller_stop(long a0);
   long urnet_sidecar_shell_view_controller_add_listener(long a0, urnet_sidecar_shell_cb a1, Pointer a2);
   void urnet_sidecar_shell_view_controller_attach_sidecar(long a0, long a1);
   void urnet_sidecar_shell_view_controller_close(long a0);
