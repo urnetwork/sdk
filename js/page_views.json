@@ -1,5 +1,18 @@
 {
   "memory": {
     "unversioned": ["loadNewer", "loadOlder", "refresh", "search", "setAtNewest", "setEnabled"]
+  },
+  "sessions": {
+    "unversioned": [
+      "retry", "loadOlder", "loadNewer", "setAtNewest", "setDays", "setCurrentAgent", "setDevice", "setQuery", "search",
+      "openRun", "openTaken", "chooseModel", "confirmSwitch", "dismissSwitch"
+    ],
+    "left_out": {
+      "sendToJoined": "the page opens such a session itself, as a whole thread (harnessThread)",
+      "leaveJoined": "the page opens such a session itself, as a whole thread (harnessThread)",
+      "loadOlderJoined": "the page opens such a session itself, as a whole thread (harnessThread)",
+      "loadNewerJoined": "the page opens such a session itself, as a whole thread (harnessThread)",
+      "setAtNewestJoined": "the page opens such a session itself, as a whole thread (harnessThread)"
+    }
   }
 }
