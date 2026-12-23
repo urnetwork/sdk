@@ -17,7 +17,8 @@ import (
 // What a js Sidecar has of the page's Worker.
 type sidecarPageCore struct {
 	core *sidecar.Sidecar
-	// a test's, in place of the core's (sidecar_harness_work_page.go)
+	// a test's in place of the core's, which only a sidecar_testhooks build can set
+	// (sidecar_harness_page_testhooks.go)
 	harness     *sidecar.Harness
 	disclosures *sidecarDisclosureMemory
 	// none: a page only writes its log, and no screen reads it (DESIGN-COMPUTE.md
