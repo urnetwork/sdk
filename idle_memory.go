@@ -112,8 +112,10 @@ type mobileMemoryReclaimer struct {
 	cooldown                time.Duration
 	now                     func() time.Time
 	sample                  func() mobileMemoryReclaimSnapshot
-	reclaim                 func()
-	lastReclaimTime         time.Time
+	// reclaim returns what the pools and the collector hold free. shedCaches
+	// also drops the recoverable caches (connect.ShedMemory).
+	reclaim         func(shedCaches bool)
+	lastReclaimTime time.Time
 	// The previous quiet attempt's owner count, valid while observed. Owners
 	// that have not grown by more than maxPoolOutstanding between two quiet
 	// attempts are settled (stranded or long-lived), not a burst in flight.
@@ -127,9 +129,9 @@ func (self *mobileMemoryReclaimer) attempt() mobileMemoryReclaimResult {
 	if self.physicalTargetByteCount != nil {
 		physicalTargetByteCount = self.physicalTargetByteCount()
 	}
-	if snapshot.runtimeByteCount <= self.targetByteCount() &&
-		(physicalTargetByteCount <= 0 ||
-			snapshot.physicalByteCount <= physicalTargetByteCount) {
+	physicalPressure := 0 < physicalTargetByteCount &&
+		physicalTargetByteCount < snapshot.physicalByteCount
+	if snapshot.runtimeByteCount <= self.targetByteCount() && !physicalPressure {
 		self.poolOutstandingObserved = false
 		return mobileMemoryReclaimResult{outcome: mobileMemoryReclaimBelowTarget}
 	}
@@ -163,7 +165,7 @@ func (self *mobileMemoryReclaimer) attempt() mobileMemoryReclaimResult {
 			}
 		}
 	}
-	self.reclaim()
+	self.reclaim(physicalPressure)
 	self.lastReclaimTime = now
 	self.poolOutstandingObserved = false
 	return mobileMemoryReclaimResult{outcome: mobileMemoryReclaimed}
@@ -181,6 +183,63 @@ func mobileMemorySnapshot() mobileMemoryReclaimSnapshot {
 	}
 }
 
+// newMobileMemoryReclaimer is the process's quiet reclaim. Every pause in the
+// traffic longer than mobileIdleMemoryTrimDelay runs it while the Go runtime is
+// over its line, which on a small budget is most pauses in which a page is
+// read. It therefore returns only memory that nothing uses. The resolver's
+// answers, its warm connections, the idle API connections and the names of the
+// known addresses are small, bounded and counted in the budget, and the next
+// page needs all of them: without them it starts with new connections through
+// the tunnel and asks for every name again. They go only when the process
+// itself is over the physical line, and on the OS's own memory warning
+// (FreeMemory).
+func newMobileMemoryReclaimer() *mobileMemoryReclaimer {
+	return &mobileMemoryReclaimer{
+		targetByteCount:         currentMobileRuntimeReclaimTarget,
+		physicalTargetByteCount: mobilePhysicalPressureByteCount.Load,
+		maxPoolOutstanding:      mobileIdleMemoryMaxOutstandingPoolCount,
+		quietRetry:              mobileIdleMemoryTrimRetryDelay,
+		cooldown:                mobileIdleMemoryTrimCooldown,
+		now:                     time.Now,
+		sample:                  mobileMemorySnapshot,
+		reclaim: func(shedCaches bool) {
+			before := runtimeTotalByteCount()
+			if shedCaches {
+				connect.ShedMemory()
+			}
+			droppedByteCount := rebuildMessagePools(
+				true,
+				mobilePacketPoolWarmByteCount,
+			)
+			after := runtimeTotalByteCount()
+			mobileIdleMemoryTrimBefore.Store(before)
+			mobileIdleMemoryTrimAfter.Store(after)
+			mobileIdleMemoryTrimDropped.Store(int64(droppedByteCount))
+			mobileIdleMemoryTrimCount.Add(1)
+			// A burst can contain more than one generation of garbage. If
+			// this pass made a material drop but still ended above a Go or
+			// physical ceiling, allow one later sampler/host crossing to arm
+			// another pass. The reclaimer cooldown keeps those attempts at
+			// least a minute apart; once a pass is immaterial the latches stay
+			// armed and an irreducible floor cannot create a GC loop.
+			if mobileMemoryPressureShouldRearm(
+				before,
+				after,
+				currentMobileRuntimeReclaimTarget(),
+			) {
+				mobileRuntimePressureArmed.Store(false)
+			}
+			physicalTarget := mobilePhysicalPressureByteCount.Load()
+			if 0 < physicalTarget &&
+				physicalTarget < mobilePhysicalFootprintCurrent.Load() &&
+				int64(automaticIdleMemoryRebuildMinDroppedByteCount) <=
+					max(int64(0), before-after) {
+				mobilePhysicalPressureArmed.Store(false)
+			}
+		},
+	}
+}
+
 func startMobileIdleMemoryTrimmer() {
 	if !mobileRuntime() {
 		return
@@ -188,48 +247,7 @@ func startMobileIdleMemoryTrimmer() {
 	mobileIdleMemoryTrimmerOnce.Do(func() {
 		mobileIdleMemoryTrimmerStarted.Store(true)
 		go connect.HandleError(func() {
-			reclaimer := &mobileMemoryReclaimer{
-				targetByteCount:         currentMobileRuntimeReclaimTarget,
-				physicalTargetByteCount: mobilePhysicalPressureByteCount.Load,
-				maxPoolOutstanding:      mobileIdleMemoryMaxOutstandingPoolCount,
-				quietRetry:              mobileIdleMemoryTrimRetryDelay,
-				cooldown:                mobileIdleMemoryTrimCooldown,
-				now:                     time.Now,
-				sample:                  mobileMemorySnapshot,
-				reclaim: func() {
-					before := runtimeTotalByteCount()
-					connect.ShedMemory()
-					droppedByteCount := rebuildMessagePools(
-						true,
-						mobilePacketPoolWarmByteCount,
-					)
-					after := runtimeTotalByteCount()
-					mobileIdleMemoryTrimBefore.Store(before)
-					mobileIdleMemoryTrimAfter.Store(after)
-					mobileIdleMemoryTrimDropped.Store(int64(droppedByteCount))
-					mobileIdleMemoryTrimCount.Add(1)
-					// A burst can contain more than one generation of garbage. If
-					// this pass made a material drop but still ended above a Go or
-					// physical ceiling, allow one later sampler/host crossing to arm
-					// another pass. The reclaimer cooldown keeps those attempts at
-					// least a minute apart; once a pass is immaterial the latches stay
-					// armed and an irreducible floor cannot create a GC loop.
-					if mobileMemoryPressureShouldRearm(
-						before,
-						after,
-						currentMobileRuntimeReclaimTarget(),
-					) {
-						mobileRuntimePressureArmed.Store(false)
-					}
-					physicalTarget := mobilePhysicalPressureByteCount.Load()
-					if 0 < physicalTarget &&
-						physicalTarget < mobilePhysicalFootprintCurrent.Load() &&
-						int64(automaticIdleMemoryRebuildMinDroppedByteCount) <=
-							max(int64(0), before-after) {
-						mobilePhysicalPressureArmed.Store(false)
-					}
-				},
-			}
+			reclaimer := newMobileMemoryReclaimer()
 			runIdleMemoryTrimmerWithRetry(
 				nil,
 				mobileIdleMemoryActivity,
