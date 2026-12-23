@@ -243,7 +243,9 @@ func (self *logRedactor) domainToken(domain []byte) []byte {
 
 // The part of a file of size bytes that is carried, carriedByteCount bytes: the
 // whole file, or its last bytes from the first line that starts in them.
-func logSpecialFileSection(file io.ReaderAt, size int64, carriedByteCount int64) (io.Reader, error) {
+// With a redactor, what is left there of a private key that begins before them goes
+// masked: the masks of its lines never see its first marker.
+func logSpecialFileSection(file io.ReaderAt, size int64, carriedByteCount int64, redactor *logRedactor) (io.Reader, error) {
 	if size <= carriedByteCount {
 		return io.NewSectionReader(file, 0, size), nil
 	}
@@ -259,6 +261,9 @@ func logSpecialFileSection(file io.ReaderAt, size int64, carriedByteCount int64)
 		if _, err := reader.ReadString('\n'); err != nil && err != io.EOF {
 			return nil, err
 		}
+	}
+	if redactor != nil {
+		return redactor.withoutCutPrivateKey(reader), nil
 	}
 	return reader, nil
 }

@@ -230,7 +230,7 @@ func TestLogSecretsOfHeadersInARedactedExport(t *testing.T) {
 	options.Redact = true
 	options.IncludePlatformLogs = true
 	options.AddPlatformLog("logcat.txt", "GET /account\nAuthorization: Bearer "+jwt+"\nAuthorization: Bearer opaque-Token.1\nCookie: session="+jwt+"; theme=s3cr3t\nAccept: text/plain\n")
-	content := testingExportedPlatformLog(t, options, "logcat.txt")
+	content := testingExportedEntry(t, options, "platform/logcat.txt")
 	for _, secret := range []string{jwt, "eyJ", "c3ludGhldGlj", "opaque-Token.1", "s3cr3t"} {
 		if strings.Contains(content, secret) {
 			t.Errorf("%s is in %q", secret, content)
@@ -243,8 +243,8 @@ func TestLogSecretsOfHeadersInARedactedExport(t *testing.T) {
 	}
 }
 
-// What an export writes of a platform's log.
-func testingExportedPlatformLog(t *testing.T, options *ExportOptions, name string) string {
+// One entry of an export.
+func testingExportedEntry(t *testing.T, options *ExportOptions, name string) string {
 	path := filepath.Join(t.TempDir(), "bundle.zip")
 	if _, err := ExportDiagnosticBundle(path, options); err != nil {
 		t.Fatal(err)
@@ -254,7 +254,7 @@ func testingExportedPlatformLog(t *testing.T, options *ExportOptions, name strin
 		t.Fatal(err)
 	}
 	defer reader.Close()
-	file, err := reader.Open("platform/" + name)
+	file, err := reader.Open(name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -275,7 +275,7 @@ func TestLogSecretsLeaveTheRawExportAsItIs(t *testing.T) {
 		options.Redact = redact
 		options.IncludePlatformLogs = true
 		options.AddPlatformLog("logcat.txt", line+"\n")
-		content := testingExportedPlatformLog(t, options, "logcat.txt")
+		content := testingExportedEntry(t, options, "platform/logcat.txt")
 		if kept := strings.Contains(content, line); kept == redact {
 			t.Errorf("redact %t: %q", redact, content)
 		}
