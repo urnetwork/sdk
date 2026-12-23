@@ -392,12 +392,15 @@ type tunnelAddressTestSend struct {
 	echoTo netip.Addr
 	// the echoes of the device that sent it
 	echoes *tunnelAddressTestEchoes
+	// a socket sent it, which must read the echo too
+	socket bool
 }
 
 // Sends each packet again every 100ms until the provider has it and, for an
-// echo, until the device delivered the echo. Returns the source each label
-// reached the provider from, and fails the test when an address a provider
-// received is not in the tunnel nat's list.
+// echo, until the device delivered the echo and the socket that sent it, if one
+// did, has read it. Returns the source each label reached the provider from, and
+// fails the test when an address a provider received is not in the tunnel nat's
+// list.
 func runTunnelAddressTestSends(t *testing.T, receipts <-chan tunnelAddressTestReceipt, sends []*tunnelAddressTestSend) map[string]netip.Addr {
 	t.Helper()
 	received := map[string]netip.Addr{}
@@ -408,7 +411,13 @@ func runTunnelAddressTestSends(t *testing.T, receipts <-chan tunnelAddressTestRe
 		if !send.echoTo.IsValid() {
 			return true
 		}
-		_, ok := send.echoes.get(send.label)
+		if _, ok := send.echoes.get(send.label); !ok {
+			return false
+		}
+		if !send.socket {
+			return true
+		}
+		_, ok := send.echoes.get("socket read " + send.label)
 		return ok
 	}
 	allDone := func() bool {
@@ -449,7 +458,8 @@ func runTunnelAddressTestSends(t *testing.T, receipts <-chan tunnelAddressTestRe
 			for _, send := range sends {
 				if !done(send) {
 					_, providerHasIt := received[send.label]
-					t.Errorf("%s: the provider has it %t, but no echo came back or it never arrived", send.label, providerHasIt)
+					_, delivered := send.echoes.get(send.label)
+					t.Errorf("%s: the provider has it %t, the device delivered its echo %t, and it is not done: it never arrived, no echo came back or the socket did not read its echo", send.label, providerHasIt, delivered)
 				}
 			}
 			t.FailNow()
@@ -520,6 +530,7 @@ func tunnelAddressTestSocketSend(t *testing.T, ctx context.Context, device *Devi
 		},
 		echoTo: local.Addr().Unmap(),
 		echoes: echoes,
+		socket: true,
 	}
 }
 
@@ -650,15 +661,6 @@ func TestDeviceLocalProvidersReceiveOnlyTunnelNatAddresses(t *testing.T) {
 					t.Errorf("device %d %s left from %s and %s", i, tun, entry, received[label])
 				}
 			}
-		}
-	}
-	// the sockets read their echoes
-	for _, send := range sends {
-		if !strings.Contains(send.label, "socket") {
-			continue
-		}
-		if _, ok := send.echoes.get("socket read " + send.label); !ok {
-			t.Errorf("%s: the socket did not read its echo", send.label)
 		}
 	}
 }
