@@ -767,7 +767,6 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"openGraphFold":       {{"name", pageControllerArgText}},
 			"openRun":             nil,
 			"refresh":             nil,
-			"reviewRefine":        {{"on", pageControllerArgBool}, {"model", pageControllerArgText}},
 			"reviewTrust":         nil,
 			"revoke":              {{"key", pageControllerArgText}},
 			"setAtNewestRun":      {{"at_newest", pageControllerArgBool}},
@@ -806,8 +805,6 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.OpenRun()
 					case "refresh":
 						controller.Refresh()
-					case "reviewRefine":
-						controller.ReviewRefine(args.bool("on"), args.text("model"))
 					case "reviewTrust":
 						controller.ReviewTrust()
 					case "revoke":

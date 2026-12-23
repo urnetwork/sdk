@@ -2323,18 +2323,6 @@
       "refresh": {
         "params": []
       },
-      "reviewRefine": {
-        "params": [
-          {
-            "name": "on",
-            "kind": "bool"
-          },
-          {
-            "name": "model",
-            "kind": "text"
-          }
-        ]
-      },
       "reviewTrust": {
         "params": []
       },

@@ -18,8 +18,11 @@
     "unversioned": [
       "refresh", "loadOlderRuns", "loadNewerRuns", "setAtNewestRun", "setGraphColumns", "openGraphFold", "setFavorite",
       "stopProgram", "unschedule", "revoke", "setNotifies", "openRun", "setInput", "setDueAtMillis", "startRun",
-      "reviewTrust", "reviewRefine", "closeSheet"
+      "reviewTrust", "closeSheet"
     ],
+    "left_out": {
+      "reviewRefine": "the change is signed with the member's own key, which a page has not"
+    },
     "lists": {"runs_list": "runs"}
   },
   "programPlan": {

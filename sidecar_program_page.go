@@ -351,7 +351,7 @@ func newSidecarProgramPage(encoded []byte, programId string, now time.Time) *Sid
 	page.CanSchedule = actions.Contains("schedule") && page.Trusted
 	page.CanUnschedule = actions.Contains("schedule") && page.Times != nil && page.Times.Key != ""
 	page.CanTrust = actions.Contains("trust") && !page.Trusted
-	page.CanRefine = page.IsOwner && refineRead
+	page.CanRefine = page.IsOwner && refineRead && sidecarProgramRefines
 	// an older daemon does not say whether a run ends. One with a deadline does
 	page.CanRunBy = page.CanRun && !object.has("item_deadline_seconds") && !object.flag("open_ended") && (object.has("open_ended") || 0 < page.DeadlineSeconds)
 

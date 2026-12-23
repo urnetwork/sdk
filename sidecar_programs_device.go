@@ -20,6 +20,9 @@ func sidecarProgramScheduleReviewJson(ctx context.Context, schedules *sidecar.Pr
 	return schedules.ReviewForDeviceJSON(ctx, id, draft)
 }
 
+// Whether this core can change how a program's runs are refined.
+const sidecarProgramRefines = true
+
 func sidecarProgramRefine(ctx context.Context, local *sidecar.Sidecar, origin *sidecar.MemberHarnessConfigUpdateArgs, args *sidecar.ProgramRefineArgs) (string, error) {
 	return sidecarProgramsJson(local.RefineProgram(ctx, origin, args))
 }
