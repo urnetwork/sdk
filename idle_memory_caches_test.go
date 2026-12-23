@@ -146,8 +146,9 @@ func TestQuietReclaimDropsTheCachesOverThePhysicalLine(t *testing.T) {
 }
 
 // The address association table is in no budget, and at its limits it is the
-// largest of what a pause could keep. The quiet reclaim drops it, on every
-// memory tier; the page after the pause builds it anew.
+// largest of what a pause could keep. The quiet reclaim drops it (connect's
+// TestIpAssocQuietShedDropsTheMatrixAlone has each memory tier's limits); the
+// page after the pause builds it anew.
 func TestQuietReclaimDropsTheAddressTable(t *testing.T) {
 	settings := connect.DefaultIpAssocSettings()
 	settings.ActivityGranule = time.Millisecond

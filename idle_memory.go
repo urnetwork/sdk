@@ -228,8 +228,10 @@ func newMobileMemoryReclaimer() *mobileMemoryReclaimer {
 			// this pass made a material drop but still ended above a Go or
 			// physical ceiling, allow one later sampler/host crossing to arm
 			// another pass. The reclaimer cooldown keeps those attempts at
-			// least a minute apart; once a pass is immaterial the latches stay
-			// armed and an irreducible floor cannot create a GC loop.
+			// least a minute apart, but for a pass under physical pressure
+			// after one that kept the caches; once a pass is immaterial the
+			// latches stay armed and an irreducible floor cannot create a GC
+			// loop.
 			if mobileMemoryPressureShouldRearm(
 				before,
 				after,
