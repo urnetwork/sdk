@@ -7461,6 +7461,11 @@ type deviceLocalSendRoute struct {
 	heldBypass *connect.SplitBypass
 }
 
+// Whether the route's upgrade mux answers DNS questions itself.
+func (self *deviceLocalSendRoute) answersDns() bool {
+	return self.upgradeMux != nil && self.upgradeMux.AnswersDns()
+}
+
 // must be called with `stateLock`
 func (self *DeviceLocal) updateSendRouteWithLock() {
 	var heldBypass *connect.SplitBypass
@@ -7494,15 +7499,16 @@ func (self *DeviceLocal) sendPacket(packet []byte) bool {
 		}
 		return false
 	}
-	// a new flow's first packet over the rate drops; its sender retries
-	if !self.flowOpenerLimiter.admitPacket(packet) {
-		return false
-	}
 	source := connect.SourceId(self.clientId)
 
 	// read the routing snapshot lock-free; it is rebuilt under `stateLock`
 	// whenever the routing fields change
 	route := self.sendRoute.Load()
+
+	// a new flow's first packet over the rate drops; its sender retries
+	if !self.flowOpenerLimiter.admitPacket(packet, route.answersDns()) {
+		return false
+	}
 
 	if route.upgradeMux != nil {
 		// the mux claims DNS/HTTP and forwards everything else to remoteUserNatClient
@@ -7646,7 +7652,7 @@ func (self *DeviceLocal) sendPacketsWithRoutePolicy(packets [][]byte, nativeIngr
 	}
 	// new flows' first packets over the rate are returned to the pool, before
 	// any route sets up work for them; their senders retry
-	packets = self.flowOpenerLimiter.admitOwnedPacketBatch(packets)
+	packets = self.flowOpenerLimiter.admitOwnedPacketBatch(packets, route.answersDns())
 	if len(packets) == 0 {
 		return 0
 	}
