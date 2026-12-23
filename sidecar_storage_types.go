@@ -114,6 +114,9 @@ type SidecarMigrationRepo struct {
 	// This device can move it; where it cannot, a device that can.
 	Admin         bool `json:"admin"`
 	AdminDeviceId *Id  `json:"admin_device_id,omitempty"`
+	// Another of the person's devices made it, and the move's start makes this one an admin of it too, for good. ST7 says
+	// so before Continue.
+	JoinsAdmins bool `json:"joins_admins,omitempty"`
 	// Where its move stands, and whether its source is freed or a skip left it there.
 	Step     string `json:"step,omitempty"`
 	Finished bool   `json:"finished,omitempty"`
