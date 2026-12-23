@@ -567,6 +567,17 @@ func (self *SidecarComputePlansViewController) Open(sheet string, action string)
 	})
 }
 
+// Opens the plans with one of them chosen (SidecarComputePlanRow.Plan), for a
+// link that names it. It buys nothing. One that can't be bought here stays chosen
+// and says why, and an id of no compute plan opens nothing.
+func (self *SidecarComputePlansViewController) OpenPlan(plan string) {
+	self.do(func() {
+		if slices.Contains(sidecarComputeTiers, plan) {
+			self.open(SidecarComputeSheetPlans, "enclave", plan)
+		}
+	})
+}
+
 // Opens what a member asked for (SidecarComputeRequestRow.Key), for one who may
 // buy. It shows a plan and buys nothing.
 func (self *SidecarComputePlansViewController) OpenRequest(key string) {
@@ -1342,6 +1353,9 @@ func (self *sidecarComputePlansState) button() sidecarComputeButton {
 	case SidecarComputeReasonNone:
 	case SidecarComputeReasonMayNotBuy:
 		return ready(SidecarComputeActRequest)
+	case SidecarComputeReasonNoPrice:
+		// no button: the plan's row says that its price isn't available
+		return sidecarComputeButton{reason: reason}
 	default:
 		return off(act, reason)
 	}

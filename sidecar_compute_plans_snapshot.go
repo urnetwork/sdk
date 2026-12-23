@@ -139,12 +139,34 @@ func NewSidecarComputeProRenewalList() *SidecarComputeProRenewalList {
 	return &SidecarComputeProRenewalList{exportedList: *newExportedList[*SidecarComputeProRenewal]()}
 }
 
+// What a plan's price is (SidecarComputePlanRow.PriceState).
+const (
+	// StorePrice, or MonthNanoUsd where that is ""
+	SidecarComputePriceMonth = "month"
+	// the plan without a price: Community alone
+	SidecarComputePriceFree = "free"
+	// the service did not say it: it isn't available, and the plan isn't free
+	SidecarComputePriceMissing = "missing"
+)
+
+func (self *sidecarComputePlan) priceState() string {
+	switch {
+	case self.plan == "community":
+		return SidecarComputePriceFree
+	case self.monthNanoUsd == 0:
+		return SidecarComputePriceMissing
+	}
+	return SidecarComputePriceMonth
+}
+
 // A plan of T63. Reason says why it can't be bought here
 // (SidecarComputeReason*), "" when it can.
 type SidecarComputePlanRow struct {
-	Plan           string `json:"plan"`
-	Name           string `json:"name"`
-	Compute        bool   `json:"compute"`
+	Plan    string `json:"plan"`
+	Name    string `json:"name"`
+	Compute bool   `json:"compute"`
+	// SidecarComputePrice*. MonthNanoUsd is a price only for "month".
+	PriceState     string `json:"price_state"`
 	MonthNanoUsd   int64  `json:"month_nano_usd"`
 	ComputeCredits int64  `json:"compute_credits"`
 	Current        bool   `json:"current"`
@@ -541,7 +563,7 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 	for i := range catalog.plans {
 		plan := &catalog.plans[i]
 		row := &SidecarComputePlanRow{
-			Plan: plan.plan, Name: plan.name, Compute: plan.tier != "", MonthNanoUsd: plan.monthNanoUsd,
+			Plan: plan.plan, Name: plan.name, Compute: plan.tier != "", PriceState: plan.priceState(), MonthNanoUsd: plan.monthNanoUsd,
 			ComputeCredits: plan.computeCredits, Current: plan.plan == snapshot.CurrentPlan, Chosen: plan.plan == self.chosen,
 			ProductId: self.build.productId(catalog, plan),
 		}
