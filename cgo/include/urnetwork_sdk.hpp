@@ -53010,7 +53010,7 @@ public:
 	void closeNotice() const;
 	void delete_(const std::string& entry) const;
 	void discard(const std::string& client_ref) const;
-	void eraseRecord() const;
+	void eraseRecord(const std::string& entry) const;
 	std::optional<SidecarSupportSnapshot> getSnapshot() const;
 	std::optional<SidecarSupportSnapshot> getSnapshotSince(int64_t version) const;
 	void keepEditing() const;
@@ -81282,8 +81282,8 @@ URNETWORK_SDK_INLINE void SidecarSupportViewController::delete_(const std::strin
 URNETWORK_SDK_INLINE void SidecarSupportViewController::discard(const std::string& client_ref) const {
 	urnet_sidecar_support_view_controller_discard(handle(), client_ref.c_str());
 }
-URNETWORK_SDK_INLINE void SidecarSupportViewController::eraseRecord() const {
-	urnet_sidecar_support_view_controller_erase_record(handle());
+URNETWORK_SDK_INLINE void SidecarSupportViewController::eraseRecord(const std::string& entry) const {
+	urnet_sidecar_support_view_controller_erase_record(handle(), entry.c_str());
 }
 URNETWORK_SDK_INLINE std::optional<SidecarSupportSnapshot> SidecarSupportViewController::getSnapshot() const {
 	char* r_c = urnet_sidecar_support_view_controller_get_snapshot(handle());

@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Support's state as an app follows it (AN-38, AN-50), beside the conversation (sidecar_support_conversation.go):
 //

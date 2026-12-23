@@ -332,13 +332,16 @@ type sidecarControlCloudSignInEndParams struct {
 	Answer   string     `json:"answer"`
 }
 
-// What a sign-in's page is opened on, the browser seam's Open request (sidecar_connections_acts.go's shape). The
-// engine names no redirect: the adapter's url carries its own.
+// What a sign-in's page is opened on, the browser seam's Open request (sidecar_connections_acts.go's shape), with the
+// link that AWS's console comes back by. Google's page comes back to the core's loopback, which its url names.
 type sidecarCloudOpen struct {
 	Url         string `json:"url"`
 	RedirectUri string `json:"redirect_uri"`
 	ExpiresAtMs int64  `json:"expires_at_ms"`
 }
+
+// The stack template's "Return to the app" link, before the values it adds (the core's cloudAwsConfig.ReturnUrl).
+const sidecarCloudAwsReturnUrl = "ur://cloud/aws"
 
 // The wrapper over args, with owner's browser seam. It runs under the Sidecar's stateLock, so it only builds.
 func newSidecarCloudSetup(args *sidecarComputeArgs, owner *Sidecar) *SidecarCloudSetup {
@@ -599,7 +602,11 @@ func (self *SidecarCloudSetup) openSignIn(args *sidecar.CloudSignInBeginArgs, lo
 
 // Opens only the wizard's page. A browser failure never carries the URL into a result.
 func sidecarCloudOpenPage(host SidecarConnectHost, start *sidecar.CloudSignInStart, loopback bool) (string, error) {
-	request, err := json.Marshal(&sidecarCloudOpen{Url: start.Url, ExpiresAtMs: start.ExpiresMs})
+	open := &sidecarCloudOpen{Url: start.Url, ExpiresAtMs: start.ExpiresMs}
+	if start.Cloud == sidecar.CloudAws {
+		open.RedirectUri = sidecarCloudAwsReturnUrl
+	}
+	request, err := json.Marshal(open)
 	if err != nil {
 		return "", err
 	}
@@ -916,27 +923,12 @@ func (self *SidecarCloudSetup) Resource(resourceId *Id, callback SidecarCloudRes
 func (self *SidecarCloudSetup) Status(callback SidecarCloudResourceListCallback) {
 	go func() {
 		result, err := traceWithReturnError(func() (*SidecarCloudResourceList, error) {
-			wizard, remote, err := self.backend()
-			if err != nil {
-				return nil, err
-			}
-			var statuses []*sidecar.CloudStackStatus
-			if remote != nil {
-				params := &sidecarControlCloudStackParams{Network: sidecarSupportNetwork(remote)}
-				err = remote.call(self.ctx(), sidecarControlMethodCloudStacks, params, false, &statuses)
-			} else {
-				statuses, err = wizard.Stacks(self.ctx())
-			}
+			statuses, err := self.statuses(self.ctx())
 			if err != nil {
 				return nil, err
 			}
 			list := NewSidecarCloudResourceList()
 			for _, status := range statuses {
-				if status == nil || status.StackId == (sidecar.Id{}) ||
-					(status.Record == nil && !status.Deleted && status.Code == "") ||
-					(status.Record != nil && (status.Deleted || status.StackId != status.Record.StackId)) {
-					return nil, fmt.Errorf("%w: the wizard answered an invalid stack", sidecar.ErrCloud)
-				}
 				list.Add(sidecarCloudResourceOf(status))
 			}
 			return list, nil
@@ -945,6 +937,32 @@ func (self *SidecarCloudSetup) Status(callback SidecarCloudResourceListCallback)
 			callback.Result(result, err)
 		}
 	}()
+}
+
+// Every credential's stack from either backend, refused whole where one is not of its form.
+func (self *SidecarCloudSetup) statuses(ctx context.Context) ([]*sidecar.CloudStackStatus, error) {
+	wizard, remote, err := self.backend()
+	if err != nil {
+		return nil, err
+	}
+	var statuses []*sidecar.CloudStackStatus
+	if remote != nil {
+		params := &sidecarControlCloudStackParams{Network: sidecarSupportNetwork(remote)}
+		err = remote.call(ctx, sidecarControlMethodCloudStacks, params, false, &statuses)
+	} else {
+		statuses, err = wizard.Stacks(ctx)
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, status := range statuses {
+		if status == nil || status.StackId == (sidecar.Id{}) ||
+			(status.Record == nil && !status.Deleted && status.Code == "") ||
+			(status.Record != nil && (status.Deleted || status.StackId != status.Record.StackId)) {
+			return nil, fmt.Errorf("%w: the wizard answered an invalid stack", sidecar.ErrCloud)
+		}
+	}
+	return statuses, nil
 }
 
 // Runs one of the person's acts on a stack, local or confirmed on the daemon on a session of its own, and answers its

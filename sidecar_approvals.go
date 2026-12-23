@@ -1291,9 +1291,6 @@ const (
 	sidecarControlMethodDevicesRevokeFinish   = "devices.revoke.finish"
 )
 
-// JSON-RPC's method not found: a daemon from before a method.
-const sidecarControlCodeMethodNotFound = -32601
-
 // approvals.list's item, as cli's ur approve answers it.
 type sidecarControlApprovalItem struct {
 	ApprovalId   *Id      `json:"approval_id"`

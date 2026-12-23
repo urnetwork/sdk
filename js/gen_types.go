@@ -388,6 +388,17 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarStorageMovePlace{},
 		sdk.SidecarStorageMoveClash{},
 		sdk.SidecarStorageMoveRepoRow{},
+		// a machine in the person's own cloud (CL1 to CL10)
+		sdk.SidecarCloudSetupSnapshot{},
+		sdk.SidecarCloudKind{},
+		sdk.SidecarCloudChoice{},
+		sdk.SidecarCloudProject{},
+		sdk.SidecarCloudRegion{},
+		sdk.SidecarCloudOffer{},
+		sdk.SidecarCloudPrice{},
+		sdk.SidecarCloudMake{},
+		sdk.SidecarCloudMachinesSnapshot{},
+		sdk.SidecarCloudMachine{},
 	}
 
 	for _, t := range types {

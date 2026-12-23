@@ -2691,7 +2691,7 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_support_view_controller_close_notice(long a0);
     void urnet_sidecar_support_view_controller_delete(long a0, String a1);
     void urnet_sidecar_support_view_controller_discard(long a0, String a1);
-    void urnet_sidecar_support_view_controller_erase_record(long a0);
+    void urnet_sidecar_support_view_controller_erase_record(long a0, String a1);
     Pointer urnet_sidecar_support_view_controller_get_snapshot(long a0);
     Pointer urnet_sidecar_support_view_controller_get_snapshot_since(long a0, long a1);
     void urnet_sidecar_support_view_controller_keep_editing(long a0);
@@ -6012,7 +6012,7 @@ public final class RawImpl implements Raw {
   public void urnet_sidecar_support_view_controller_close_notice(long a0) { part8.urnet_sidecar_support_view_controller_close_notice(a0); }
   public void urnet_sidecar_support_view_controller_delete(long a0, String a1) { part8.urnet_sidecar_support_view_controller_delete(a0, a1); }
   public void urnet_sidecar_support_view_controller_discard(long a0, String a1) { part8.urnet_sidecar_support_view_controller_discard(a0, a1); }
-  public void urnet_sidecar_support_view_controller_erase_record(long a0) { part8.urnet_sidecar_support_view_controller_erase_record(a0); }
+  public void urnet_sidecar_support_view_controller_erase_record(long a0, String a1) { part8.urnet_sidecar_support_view_controller_erase_record(a0, a1); }
   public Pointer urnet_sidecar_support_view_controller_get_snapshot(long a0) { return part8.urnet_sidecar_support_view_controller_get_snapshot(a0); }
   public Pointer urnet_sidecar_support_view_controller_get_snapshot_since(long a0, long a1) { return part8.urnet_sidecar_support_view_controller_get_snapshot_since(a0, a1); }
   public void urnet_sidecar_support_view_controller_keep_editing(long a0) { part8.urnet_sidecar_support_view_controller_keep_editing(a0); }

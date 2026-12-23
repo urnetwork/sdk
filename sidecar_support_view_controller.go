@@ -1406,15 +1406,15 @@ func (self *SidecarSupportViewController) Discard(clientRef string) {
 	})
 }
 
-// Erases the person's own record of the item they deleted, after they said so
-// again: it is another act than Delete.
-func (self *SidecarSupportViewController) EraseRecord() {
+// Erases the person's own record of the item they deleted, entry as Erasure
+// showed it, after they said so again: it is another act than Delete. Once
+// Erasure is about another item this does nothing.
+func (self *SidecarSupportViewController) EraseRecord(entry string) {
 	self.do(func() {
 		state := self.current()
-		if state.erasure.stateId != SidecarSupportErasureOffered && state.erasure.stateId != SidecarSupportErasureFailed {
+		if state.erasedEntry != entry || state.erasure.stateId != SidecarSupportErasureOffered && state.erasure.stateId != SidecarSupportErasureFailed {
 			return
 		}
-		entry := state.erasedEntry
 		self.change(func(state *sidecarSupportViewState) {
 			state.erasure = sidecarSupportErasureState{stateId: SidecarSupportErasureRuns}
 		})

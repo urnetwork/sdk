@@ -68,6 +68,16 @@ const (
 	SidecarStorageMoveActResume = "resume"
 )
 
+// Why a move can't be run from here (SidecarStorageMove.NotHereId).
+const (
+	SidecarStorageMoveNotHereNone = ""
+	// another device drives it, or ur daemon does
+	SidecarStorageMoveNotHereDevice = "device"
+	// this is a phone, whose store no device moves yet: a phone lists its own
+	// store's moves alone, and a computer sees none of them
+	SidecarStorageMoveNotHerePhone = "phone"
+)
+
 // The key of the plan's hosted storage among the places a store can move to.
 const SidecarStorageMoveToHosted = "hosted"
 
@@ -165,8 +175,9 @@ type SidecarStorageMove struct {
 	CanStart  bool `json:"can_start"`
 	CanPause  bool `json:"can_pause"`
 	CanResume bool `json:"can_resume"`
-	// this device may not drive it: another one, or ur daemon, does
-	NotHere bool `json:"not_here"`
+	// this device may not drive it, and why, a SidecarStorageMoveNotHere* value
+	NotHere   bool   `json:"not_here"`
+	NotHereId string `json:"not_here_id"`
 	// why it stopped, in the core's words
 	ErrorId   string `json:"error_id"`
 	ErrorText string `json:"error_text"`
@@ -269,6 +280,8 @@ type sidecarMovesReading struct {
 	// the network store's holder, which drives what this device does not hold
 	holderName      string
 	holderReachable bool
+	// this device is a phone
+	phone bool
 }
 
 func (self *sidecarMovesReading) migration(key string) *SidecarMigration {
@@ -457,6 +470,13 @@ func newSidecarMoveReading(reading *sidecarMovesReading, migration *SidecarMigra
 		},
 	}
 	move := &now.move
+	switch {
+	case !move.NotHere:
+	case reading.phone:
+		move.NotHereId = SidecarStorageMoveNotHerePhone
+	default:
+		move.NotHereId = SidecarStorageMoveNotHereDevice
+	}
 	if migration.Choices != nil {
 		for _, choice := range migration.Choices.getAll() {
 			if choice == nil {

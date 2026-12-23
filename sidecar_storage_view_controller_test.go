@@ -328,6 +328,18 @@ func TestSidecarStorageViewExport(t *testing.T) {
 	})
 }
 
+// A browser has no folder to export into, whatever the store is.
+func TestSidecarStorageViewWithoutExport(t *testing.T) {
+	reading := testNetworkReading(func(status *SidecarStorageStatus) { status.HolderReachable = true })
+	reading.noExport = true
+	testStoragePageShown(t, reading, func(t *testing.T, page *testStoragePage) {
+		connect.AssertEqual(t, page.settled().CanExport, false)
+		page.StartExport("folder")
+		page.settled()
+		connect.AssertEqual(t, len(page.source.acts), 0)
+	})
+}
+
 // Hidden, the page reads nothing. Once the person left, it shows nothing and
 // acts on nothing.
 func TestSidecarStorageViewStopsAndLeaves(t *testing.T) {

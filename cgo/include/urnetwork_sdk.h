@@ -6074,7 +6074,7 @@ void urnet_sidecar_support_view_controller_close_erasure(uint64_t self);
 void urnet_sidecar_support_view_controller_close_notice(uint64_t self);
 void urnet_sidecar_support_view_controller_delete(uint64_t self, const char* entry);
 void urnet_sidecar_support_view_controller_discard(uint64_t self, const char* client_ref);
-void urnet_sidecar_support_view_controller_erase_record(uint64_t self);
+void urnet_sidecar_support_view_controller_erase_record(uint64_t self, const char* entry);
 char* urnet_sidecar_support_view_controller_get_snapshot(uint64_t self);
 char* urnet_sidecar_support_view_controller_get_snapshot_since(uint64_t self, int64_t version);
 void urnet_sidecar_support_view_controller_keep_editing(uint64_t self);
