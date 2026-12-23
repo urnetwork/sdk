@@ -604,6 +604,7 @@ func TestEveryPendingKindMaps(t *testing.T) {
 		ids[kind] = sidecar.NewId()
 	}
 	requestId, workerId, memberId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
+	runId, agentId := sidecar.NewId(), sidecar.NewId()
 	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
 		switch request.Method {
 		case sidecarControlMethodApprovalsList:
@@ -624,7 +625,8 @@ func TestEveryPendingKindMaps(t *testing.T) {
 			}, nil, true
 		case sidecarControlMethodApprovalsAppRequests:
 			return map[string]any{"items": []map[string]any{
-				{"approval_id": requestId, "entry_id": sidecar.NewId(), "sidecar_id": workerId, "kind": "dns_set", "template": true, "text": "request: dns_set",
+				{"approval_id": requestId, "entry_id": sidecar.NewId(), "sidecar_id": workerId, "run_id": runId, "agent_id": agentId, "tainted": true,
+					"kind": "dns_set", "template": true, "text": "request: dns_set",
 					"channel": "device", "decisions": []string{"approve", "deny"}},
 				{"entry_id": sidecar.NewId(), "refused": "the request's bytes do not check", "decisions": []string{}},
 			}}, nil, true
@@ -664,7 +666,8 @@ func TestEveryPendingKindMaps(t *testing.T) {
 	request := testApprovalItem(pending, newId([16]byte(requestId)))
 	if request == nil || request.Kind != SidecarApprovalKindRequest || request.Action != "dns_set" || !request.Template ||
 		request.Channel != "device" || request.Text == "" || !request.Decisions.Contains(SidecarDecisionApprove) ||
-		request.SidecarId == nil || sidecar.Id(request.SidecarId.id) != workerId {
+		request.SidecarId == nil || sidecar.Id(request.SidecarId.id) != workerId || !request.Tainted ||
+		request.RunId == nil || sidecar.Id(request.RunId.id) != runId || request.AgentId == nil || sidecar.Id(request.AgentId.id) != agentId {
 		t.Fatalf("the request: %+v", request)
 	}
 	refusedCount := 0
@@ -684,12 +687,13 @@ func TestEveryPendingKindMaps(t *testing.T) {
 	renderedId, requesterId := sidecar.NewId(), sidecar.NewId()
 	rendered := sidecarRequestItemOf(&sidecar.SidecarRequestItem{
 		ApprovalId: renderedId,
-		Render:     &sidecar.ApprovalRender{ApprovalId: renderedId, KindName: "mail_send", Template: true, RequesterSidecarId: requesterId, Summary: "agent words"},
-		Channel:    protocol.ApprovalChannel_APPROVAL_CHANNEL_PRESENCE,
-		Decisions:  []string{sidecar.SidecarDecisionApprove, sidecar.SidecarDecisionDeny},
+		Render: &sidecar.ApprovalRender{ApprovalId: renderedId, KindName: "mail_send", Template: true, RequesterSidecarId: requesterId, Summary: "agent words",
+			RunId: runId, Tainted: true},
+		Channel:   protocol.ApprovalChannel_APPROVAL_CHANNEL_PRESENCE,
+		Decisions: []string{sidecar.SidecarDecisionApprove, sidecar.SidecarDecisionDeny},
 	})
 	if sidecar.Id(rendered.ApprovalId.id) != renderedId || rendered.Action != "mail_send" || !rendered.Template || rendered.Channel != "presence" ||
-		sidecar.Id(rendered.SidecarId.id) != requesterId || !strings.Contains(rendered.Text, "untrusted text") || rendered.Decisions.Len() != 2 {
+		sidecar.Id(rendered.SidecarId.id) != requesterId || sidecar.Id(rendered.RunId.id) != runId || rendered.AgentId != nil || !rendered.Tainted || !strings.Contains(rendered.Text, "untrusted text") || rendered.Decisions.Len() != 2 {
 		t.Errorf("a rendered request: %+v", rendered)
 	}
 	shownRefused := sidecarRequestItemOf(&sidecar.SidecarRequestItem{Refused: "does not check", Decisions: []string{}})

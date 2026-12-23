@@ -154,6 +154,11 @@ type SidecarApprovalItem struct {
 	SidecarId *Id `json:"sidecar_id,omitempty"`
 	// The member it is about.
 	MemberId *Id `json:"member_id,omitempty"`
+	// request: the run and the agent that ask, nil for one no agent asked, or from an older daemon.
+	RunId   *Id `json:"run_id,omitempty"`
+	AgentId *Id `json:"agent_id,omitempty"`
+	// request: filed in a run that read content from outside, whose words may be another's (TS1).
+	Tainted bool `json:"tainted,omitempty"`
 	// recovery_window and revocation_proposal: §7.9's 32-byte proposal_id.
 	ProposalId []byte `json:"proposal_id,omitempty"`
 	// The entry that opened it: where an alarm's revoke answer revokes from, which PreviewRevokeDevice previews as a
@@ -1173,6 +1178,9 @@ func sidecarRequestItemOf(request *sidecar.SidecarRequestItem) *SidecarApprovalI
 		item.Uses = int64(request.Render.Uses)
 		item.Text = request.Render.Text()
 		item.SidecarId = sidecarIdOfValue(request.Render.RequesterSidecarId)
+		item.RunId = sidecarIdOfValue(request.Render.RunId)
+		item.AgentId = sidecarIdOfValue(request.Render.AgentId)
+		item.Tainted = request.Render.Tainted
 		item.Calendar = sidecarCalendarCardsOf(request.Calendar)
 		if item.Action == sidecarDeliveryReview {
 			item.deliveryCard(sidecarIdOfValue(request.Render.RunId), request.ReviewBinding, false)
@@ -1401,6 +1409,9 @@ type sidecarControlRequestItem struct {
 	EntryId       *Id    `json:"entry_id"`
 	// The requesting sidecar.
 	SidecarId *Id    `json:"sidecar_id,omitempty"`
+	RunId     *Id    `json:"run_id,omitempty"`
+	AgentId   *Id    `json:"agent_id,omitempty"`
+	Tainted   bool   `json:"tainted,omitempty"`
 	Kind      string `json:"kind,omitempty"`
 	Template  bool   `json:"template,omitempty"`
 	// The uses the request names (QD-1010); 0, left out, for none.
@@ -1573,6 +1584,9 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 			ApprovalId: sidecarControlIdOf(request.ApprovalId),
 			Kind:       SidecarApprovalKindRequest,
 			SidecarId:  sidecarControlIdOf(request.SidecarId),
+			RunId:      sidecarControlIdOf(request.RunId),
+			AgentId:    sidecarControlIdOf(request.AgentId),
+			Tainted:    request.Tainted,
 			Action:     request.Kind,
 			Template:   request.Template,
 			Uses:       int64(request.Uses),
