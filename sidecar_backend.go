@@ -318,6 +318,8 @@ func (self *sidecarControlError) Error() string {
 var (
 	// No daemon answers: the backend is offline and starts none (R-SDK-9).
 	errSidecarRemoteOffline = errors.New("no ur daemon answers this instance's control socket")
+	// The same, for a call that never left: a write whose session ends under it may have been made, and this one was not.
+	errSidecarRemoteNotSent = errors.Join(errSidecarRemoteOffline)
 	// The Sidecar closed.
 	errSidecarRemoteClosed = errors.New("the remote-mode sidecar is closed")
 	// A pairing the daemon answered without a network or a generation.
@@ -850,7 +852,7 @@ func (self *sidecarRemoteBackend) callBoundedWhile(ctx context.Context, timeout 
 		if err != nil {
 			self.statusUnreachable = true
 			self.applyOffline()
-			return errors.Join(errSidecarRemoteOffline, err)
+			return errors.Join(errSidecarRemoteNotSent, err)
 		}
 		self.channel = channel
 		self.channelEpoch++

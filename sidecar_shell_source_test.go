@@ -4,6 +4,7 @@ package sdk
 
 import (
 	"context"
+	"sync"
 	"testing"
 
 	"github.com/urnetwork/connect"
@@ -98,6 +99,53 @@ func TestSidecarShellKeepsItsAnswerWithTheAccount(t *testing.T) {
 	bare.api.SetByJwt(credentialTestNetworkJwt(t, credentialTestNetworkId))
 	bare.remember(bare.signInId(), true)
 	connect.AssertEqual(t, bare.remembered(bare.signInId()), false)
+}
+
+// The one line of ur.io's page, in place of a local state.
+type testShellKeep struct {
+	stateLock sync.Mutex
+	account   string
+}
+
+func (self *testShellKeep) getSidecarAvailable(account string) bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return account != "" && self.account == account
+}
+
+func (self *testShellKeep) setSidecarAvailable(account string, available bool) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.account = ""
+	if available {
+		self.account = account
+	}
+	return nil
+}
+
+// A page keeps the yes in its own storage, for the account that was answered.
+func TestSidecarShellKeepsItsAnswerWithThePage(t *testing.T) {
+	keep := &testShellKeep{}
+	started := func(networkId string) *sidecarShellApiSource {
+		source := &sidecarShellApiSource{api: newTestSidecarAvailabilityApi(t), keep: keep}
+		source.api.SetByJwt(credentialTestNetworkJwt(t, networkId))
+		return source
+	}
+	source := started(credentialTestNetworkId)
+	connect.AssertEqual(t, source.remembered(source.signInId()), false)
+	source.remember(source.signInId(), true)
+	reloaded := started(credentialTestNetworkId)
+	connect.AssertEqual(t, reloaded.remembered(reloaded.signInId()), true)
+	other := started(connect.NewId().String())
+	connect.AssertEqual(t, other.remembered(other.signInId()), false)
+
+	// a sign-in that ended keeps nothing
+	signInId := reloaded.signInId()
+	reloaded.api.SetByJwt("")
+	reloaded.remember(signInId, false)
+	connect.AssertEqual(t, source.remembered(source.signInId()), true)
+	source.remember(source.signInId(), false)
+	connect.AssertEqual(t, source.remembered(source.signInId()), false)
 }
 
 func TestSidecarShellNamesItsApi(t *testing.T) {

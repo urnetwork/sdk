@@ -65,6 +65,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -96,6 +97,8 @@ type sidecarApprovalsSettings struct {
 	// How often an open other-device reader samples its sign-in and enrolled actor for a permanent change, so its
 	// invalidation reaches an idle review: 250 ms.
 	OtherDeviceWatchInterval time.Duration
+	// How often an open review of other devices asks the daemon that holds it whether it still stands.
+	OtherDeviceRemoteWatchInterval time.Duration
 }
 
 // The defaults, a fresh value each call.
@@ -106,6 +109,8 @@ func defaultSidecarApprovalsSettings() *sidecarApprovalsSettings {
 		PendingRefreshInterval:   60 * time.Second,
 		DecidedMaxCount:          1024,
 		OtherDeviceWatchInterval: 250 * time.Millisecond,
+		// each is a call on the app's one session with the daemon
+		OtherDeviceRemoteWatchInterval: 2 * time.Second,
 	}
 }
 
@@ -146,7 +151,10 @@ var (
 type SidecarApprovalItem struct {
 	// An app delivery review's navigation target. The proof stays in this process.
 	ReviewRunId *Id `json:"review_run_id,omitempty"`
-	delivery    *sidecarDeliveryCard
+	// What that review says and what waits on it, as fields, beside Text, which stays the whole of the request. Nil for
+	// any other request, and where an older core sends the text alone.
+	DeliveryReview *SidecarDeliveryReview `json:"delivery_review,omitempty"`
+	delivery       *sidecarDeliveryCard
 	// What Decide takes; nil for a request this device shows refused, which takes no decision.
 	ApprovalId *Id `json:"approval_id,omitempty"`
 	// One of the SidecarApprovalKind values, or a kind a later core adds, which an app shows as it shows a kind it
@@ -157,6 +165,11 @@ type SidecarApprovalItem struct {
 	SidecarId *Id `json:"sidecar_id,omitempty"`
 	// The member it is about.
 	MemberId *Id `json:"member_id,omitempty"`
+	// request: the run and the agent that ask, nil for one no agent asked, or from an older daemon.
+	RunId   *Id `json:"run_id,omitempty"`
+	AgentId *Id `json:"agent_id,omitempty"`
+	// request: filed in a run that read content from outside, whose words may be another's (TS1).
+	Tainted bool `json:"tainted,omitempty"`
 	// recovery_window and revocation_proposal: §7.9's 32-byte proposal_id.
 	ProposalId []byte `json:"proposal_id,omitempty"`
 	// The entry that opened it: where an alarm's revoke answer revokes from, which PreviewRevokeDevice previews as a
@@ -772,18 +785,8 @@ func (self *SidecarApprovals) DecideEvents(approvalId *Id, events *Int64List, ca
 // Decide and DecideEvents: selected nil for none.
 func (self *SidecarApprovals) decide(approvalId *Id, decision string, selected []uint32, shown *sidecarDeliveryCard, callback SidecarResultCallback) {
 	trace(func() {
-		var id sidecar.Id
-		named := approvalId != nil
-		if named {
-			id = sidecar.Id(approvalId.id)
-		}
 		sidecarApprovalsAnswer(self, func(ctx context.Context) *SidecarResult {
-			if !named {
-				return sidecarApprovalsResultOf("", cmp.Or(self.callErr(), errSidecarApprovalsArgument))
-			}
-			return self.decideItem(ctx, id, decision, selected, shown, func(item *SidecarApprovalItem) error {
-				return nil
-			})
+			return sidecarApprovalsResultOf(self.decideWithCtx(ctx, approvalId, decision, selected, shown))
 		}, connect.ApiCallback[*SidecarResult](callback))
 	})
 }
@@ -822,6 +825,15 @@ func (self *SidecarApprovals) openAdmission(ctx context.Context, sidecarId sidec
 		self.wakeListeners()
 	}
 	return approvalId, err
+}
+
+func (self *SidecarApprovals) decideWithCtx(ctx context.Context, approvalId *Id, decision string, selected []uint32, shown *sidecarDeliveryCard) (string, error) {
+	if approvalId == nil {
+		return "", cmp.Or(self.callErr(), errSidecarApprovalsArgument)
+	}
+	return self.decideItem(ctx, sidecar.Id(approvalId.id), decision, selected, shown, func(item *SidecarApprovalItem) error {
+		return nil
+	})
 }
 
 // This member's admitted devices, this one first (§5.4's Devices), read within ReadTimeout on the caller's thread. Nil
@@ -1187,9 +1199,14 @@ func sidecarRequestItemOf(request *sidecar.SidecarRequestItem) *SidecarApprovalI
 		item.Uses = int64(request.Render.Uses)
 		item.Text = request.Render.Text()
 		item.SidecarId = sidecarIdOfValue(request.Render.RequesterSidecarId)
+		item.RunId = sidecarIdOfValue(request.Render.RunId)
+		item.AgentId = sidecarIdOfValue(request.Render.AgentId)
+		item.Tainted = request.Render.Tainted
 		item.Calendar = sidecarCalendarCardsOf(request.Calendar)
 		if item.Action == sidecarDeliveryReview {
+			card, _ := json.Marshal(request.Delivery)
 			item.deliveryCard(sidecarIdOfValue(request.Render.RunId), request.ReviewBinding, false)
+			item.deliveryReview(card)
 		}
 	}
 	return item
@@ -1427,12 +1444,16 @@ type sidecarControlRequestsParams struct {
 
 // approvals.app.requests' item.
 type sidecarControlRequestItem struct {
-	ReviewRunId   *Id    `json:"review_run_id,omitempty"`
-	ReviewBinding string `json:"review_binding,omitempty"`
-	ApprovalId    *Id    `json:"approval_id,omitempty"`
-	EntryId       *Id    `json:"entry_id"`
+	ReviewRunId   *Id             `json:"review_run_id,omitempty"`
+	ReviewBinding string          `json:"review_binding,omitempty"`
+	Delivery      json.RawMessage `json:"delivery,omitempty"`
+	ApprovalId    *Id             `json:"approval_id,omitempty"`
+	EntryId       *Id             `json:"entry_id"`
 	// The requesting sidecar.
 	SidecarId *Id    `json:"sidecar_id,omitempty"`
+	RunId     *Id    `json:"run_id,omitempty"`
+	AgentId   *Id    `json:"agent_id,omitempty"`
+	Tainted   bool   `json:"tainted,omitempty"`
 	Kind      string `json:"kind,omitempty"`
 	Template  bool   `json:"template,omitempty"`
 	// The uses the request names (QD-1010); 0, left out, for none.
@@ -1609,6 +1630,9 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 			ApprovalId: sidecarControlIdOf(request.ApprovalId),
 			Kind:       SidecarApprovalKindRequest,
 			SidecarId:  sidecarControlIdOf(request.SidecarId),
+			RunId:      sidecarControlIdOf(request.RunId),
+			AgentId:    sidecarControlIdOf(request.AgentId),
+			Tainted:    request.Tainted,
 			Action:     request.Kind,
 			Template:   request.Template,
 			Uses:       int64(request.Uses),
@@ -1621,6 +1645,7 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 		}
 		if item.Action == sidecarDeliveryReview {
 			item.deliveryCard(sidecarControlIdOf(request.ReviewRunId), request.ReviewBinding, true)
+			item.deliveryReview(request.Delivery)
 		}
 		items = append(items, item)
 	}
@@ -1705,8 +1730,13 @@ func (self *sidecarApprovalsRemoteBackend) devices(ctx context.Context) ([]*Side
 	if err := self.remote.call(ctx, sidecarControlMethodDevicesList, &sidecarControlDevicesParams{Network: self.network()}, false, reply); err != nil {
 		return nil, err
 	}
+	return sidecarDevicesOfControl(reply.Devices), nil
+}
+
+// A daemon's devices, those it named.
+func sidecarDevicesOfControl(replied []*sidecarControlDevice) []*SidecarDevice {
 	devices := []*SidecarDevice{}
-	for _, device := range reply.Devices {
+	for _, device := range replied {
 		if device == nil || device.SidecarId == nil {
 			continue
 		}
@@ -1721,7 +1751,7 @@ func (self *sidecarApprovalsRemoteBackend) devices(ctx context.Context) ([]*Side
 			LastChangeMillis: device.LastChangeMs,
 		})
 	}
-	return devices, nil
+	return devices
 }
 
 // See sidecarApprovalsBackend.
@@ -1737,6 +1767,11 @@ func (self *sidecarApprovalsRemoteBackend) previewRevoke(ctx context.Context, si
 	if err := self.remote.call(ctx, sidecarControlMethodDevicesPreview, params, false, reply); err != nil {
 		return nil, err
 	}
+	return sidecarRevokePlanOfControl(reply)
+}
+
+// A daemon's plan, or its typed refusal as an error.
+func sidecarRevokePlanOfControl(reply *sidecarControlDevicesPreviewReply) (*SidecarRevokePlan, error) {
 	if err := sidecarDeviceRefusalErrOf(reply.Refusal); err != nil {
 		return nil, err
 	}

@@ -283,7 +283,11 @@ func (self *SidecarShellViewController) SetBeta(stateId string, signInId int64) 
 			return
 		}
 		self.follow(signInId)
-		self.change(func(state *sidecarShellState) { state.gate.beta = stateId })
+		self.change(func(state *sidecarShellState) {
+			state.gate.beta = stateId
+			// what is no member's is not asked for
+			state.gate.settled = state.gate.settled || !state.gate.asksAvailable()
+		})
 		if gate := self.current().gate; gate.testChannel {
 			if !gate.asksAvailable() {
 				self.source.remember(signInId, false)

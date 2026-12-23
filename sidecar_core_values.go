@@ -158,6 +158,9 @@ func sidecarResultOf(value string, err error) *SidecarResult {
 	if errors.As(err, &mintRefusal) {
 		return &SidecarResult{Code: mintRefusal.code, Message: mintRefusal.message}
 	}
+	if errors.Is(err, errSidecarRemoteNoMethod) {
+		return &SidecarResult{Code: SidecarErrorUnsupported, Message: "the ur daemon this app uses does not do this yet: update it"}
+	}
 	return &SidecarResult{Message: err.Error()}
 }
 

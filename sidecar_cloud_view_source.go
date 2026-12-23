@@ -206,11 +206,11 @@ func sidecarCloudSpecOf(choice SidecarCloudChoice, services []string) *SidecarCl
 	return spec
 }
 
-// See sidecarCloudSetupViewSource. The core compares AWS's enclaves, from the
-// device it runs on.
+// See sidecarCloudSetupViewSource. The core or the app's daemon compares AWS's
+// enclaves, each from the device it runs on.
 func (self *sidecarCloudCoreSource) compares(choice SidecarCloudChoice) bool {
-	core, _ := self.owner.viewBackends()
-	return core != nil && choice.CloudId == SidecarCloudAmazon && sidecarCloudIsEnclave(choice.KindId) && choice.SizeId != ""
+	core, remote := self.owner.viewBackends()
+	return (core != nil || remote != nil) && choice.CloudId == SidecarCloudAmazon && sidecarCloudIsEnclave(choice.KindId) && choice.SizeId != ""
 }
 
 // See sidecarCloudSetupViewSource.
@@ -221,7 +221,10 @@ func (self *sidecarCloudCoreSource) regions(ctx context.Context, choice SidecarC
 	}
 	choice.RegionId, choice.StoreOn = "", false
 	spec := sidecarCloudSpecOf(choice, nil)
-	data, err := sidecarCloudUntil(ctx, func() ([]byte, error) { return setup.regionPrices(*spec), nil })
+	data, err := sidecarCloudUntil(ctx, func() ([]byte, error) { return setup.regionPrices(*spec) })
+	if errors.Is(err, errSidecarRemoteNoMethod) {
+		return nil, &sidecarReadError{state: SidecarReadUnavailable, id: SidecarErrorUnsupported}
+	}
 	if err != nil {
 		return nil, err
 	}

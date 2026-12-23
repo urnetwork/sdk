@@ -160,6 +160,9 @@ type sidecarShellGate struct {
 	developer        bool
 	available        bool
 	beta             string
+	// it was answered for the sign-in held now, or opened from the answer remembered for it. Until then a link to one of
+	// the sidecar's screens waits
+	settled bool
 }
 
 // Closed unless something opens it.
@@ -173,6 +176,7 @@ func (self sidecarShellGate) open() bool {
 // Takes the server's answer to a read, or its failure, for the sign-in held now. A no closes the shell. A read that
 // failed says nothing: the last answer stands, so the tabs stay while the server can't be reached (UI-86).
 func (self *sidecarShellGate) answer(available bool, err error) {
+	self.settled = true
 	if err == nil {
 		self.available = available
 	}
@@ -181,6 +185,7 @@ func (self *sidecarShellGate) answer(available bool, err error) {
 // Starts a sign-in's answers from the one remembered for it. In a test channel only a member's yes is remembered.
 func (self *sidecarShellGate) restart(remembered bool) {
 	self.available = remembered
+	self.settled = remembered
 	self.beta = SidecarShellBetaNone
 	if remembered {
 		self.beta = SidecarShellBetaMember

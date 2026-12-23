@@ -22,6 +22,8 @@ type sidecarPageCore struct {
 	// 28.7)
 	supportLog *sidecarSupportLog
 	localWork  sync.WaitGroup
+	// made at the first call, under the Sidecar's stateLock
+	programs *SidecarPrograms
 }
 
 var errSidecarPageRemote = errors.New("the page's sidecar has no daemon")
@@ -126,4 +128,14 @@ func (self *Sidecar) beginLocalWork() bool {
 	}
 	self.localWork.Add(1)
 	return true
+}
+
+// The person's programs in the page's core. They end with the Sidecar's ctx.
+func (self *Sidecar) Programs() *SidecarPrograms {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.programs == nil {
+		self.programs = newSidecarPrograms(&sidecarComputeArgs{ctx: self.ctx, local: self.core})
+	}
+	return self.programs
 }

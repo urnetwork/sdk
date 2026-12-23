@@ -13,8 +13,10 @@ import (
 
 // A native network disclosure review belonging to the app sign-in that opened it.
 type sidecarNetworkDisclosureReview struct {
-	signIn      *sidecarDisclosureSignIn
-	review      *sidecar.ComputeNetworkDisclosureReview
+	signIn *sidecarDisclosureSignIn
+	review *sidecar.ComputeNetworkDisclosureReview
+	// in place of review where the daemon holds it
+	remote      *sidecarRemoteReview
 	disclosures string
 }
 
@@ -28,9 +30,9 @@ func (self *Sidecar) openNetworkDisclosureReview(api *Api, expectedNetworkId, ex
 		if self == nil || networkErr != nil || memberErr != nil || expectedGeneration <= 0 {
 			return nil, sidecar.ErrNetworkDisclosureRefused
 		}
-		local, _ := self.backends()
-		if local == nil {
-			return nil, fmt.Errorf("%w: this review needs a local app enrollment", sidecar.ErrNetworkDisclosureRefused)
+		local, remote := self.backends()
+		if local == nil && remote == nil {
+			return nil, fmt.Errorf("%w: this review needs an app enrollment", sidecar.ErrNetworkDisclosureRefused)
 		}
 		signIn := captureSidecarDisclosureSignIn(self, local, api, networkId, memberId)
 		if signIn == nil {
@@ -42,6 +44,16 @@ func (self *Sidecar) openNetworkDisclosureReview(api *Api, expectedNetworkId, ex
 		defer self.localWork.Done()
 		ctx, cancel := signIn.callContext()
 		defer cancel()
+		if signIn.daemon != nil {
+			if signIn.daemon.generation != expectedGeneration {
+				return nil, sidecar.ErrNetworkDisclosureRefused
+			}
+			opened, data, err := openSidecarRemoteDisclosures(ctx, signIn, sidecar.DaemonMethodMemberReviewNetworkDisclosures, locale)
+			if err != nil {
+				return nil, err
+			}
+			return &sidecarNetworkDisclosureReview{signIn: signIn, remote: opened, disclosures: data}, nil
+		}
 		review, list, err := local.CaptureNetworkDisclosureReview(ctx, networkId, memberId, expectedGeneration, locale)
 		if err != nil {
 			return nil, err
@@ -66,6 +78,14 @@ func (self *sidecarNetworkDisclosureReview) getDisclosures() (string, error) {
 		if self == nil || self.signIn == nil || !self.signIn.current() {
 			return "", sidecar.ErrNetworkDisclosureRefused
 		}
+		if self.remote != nil {
+			ctx, cancel := self.signIn.callContext()
+			defer cancel()
+			if err := self.remote.current(ctx, sidecar.ErrNetworkDisclosureRefused); err != nil {
+				return "", err
+			}
+			return self.disclosures, nil
+		}
 		if err := self.review.Current(self.signIn.owner.ctx); err != nil {
 			return "", err
 		}
@@ -87,7 +107,11 @@ func (self *sidecarNetworkDisclosureReview) ackShown(id string, version, revisio
 		if err := self.ack(shown); err != nil {
 			return err
 		}
-		notifySidecarNetworkDisclosure(self.signIn, self.review.EnrollmentCurrent)
+		enrollmentCurrent := self.signIn.current
+		if self.review != nil {
+			enrollmentCurrent = self.review.EnrollmentCurrent
+		}
+		notifySidecarNetworkDisclosure(self.signIn, enrollmentCurrent)
 		return nil
 	})
 }
@@ -101,6 +125,9 @@ func (self *sidecarNetworkDisclosureReview) ack(shown sidecar.ComputeDisclosureS
 	defer owner.localWork.Done()
 	ctx, cancel := self.signIn.callContext()
 	defer cancel()
+	if self.remote != nil {
+		return self.remote.actShown(ctx, sidecar.DaemonMethodMemberReviewNetworkDisclosuresAck, shown, sidecar.ErrNetworkDisclosureUnconfirmed)
+	}
 	_, err := self.review.AckShown(ctx, shown, sidecar.SidecarActConfirmed, self.signIn.current)
 	return err
 }
@@ -124,4 +151,38 @@ func notifySidecarNetworkDisclosure(signIn *sidecarDisclosureSignIn, enrollmentC
 			listener.DisclosuresChanged()
 		})
 	}
+}
+
+// SidecarNetworkDisclosureReview holds the network disclosures on the app sign-in and enrollment that opened them.
+type SidecarNetworkDisclosureReview struct {
+	review *sidecarNetworkDisclosureReview
+}
+
+// OpenNetworkDisclosureReview opens the current signed disclosures for the expected member, network and
+// enrollment. Use the same review when the person confirms the text.
+func (self *Sidecar) OpenNetworkDisclosureReview(api *Api, expectedNetworkId, expectedMemberId string,
+	expectedGeneration int64, locale string) (*SidecarNetworkDisclosureReview, error) {
+	review, err := self.openNetworkDisclosureReview(api, expectedNetworkId, expectedMemberId, expectedGeneration, locale)
+	if err != nil {
+		return nil, err
+	}
+	return &SidecarNetworkDisclosureReview{review: review}, nil
+}
+
+// Disclosures returns the signed disclosure list as JSON with the displayed locale and acknowledgment of each text.
+func (self *SidecarNetworkDisclosureReview) Disclosures() (string, error) {
+	return self.nativeReview().getDisclosures()
+}
+
+// AckShown acknowledges the exact network disclosure the app displayed and its Owner or Admin confirmed.
+// Reopen the review to read the result.
+func (self *SidecarNetworkDisclosureReview) AckShown(id string, version, revision int64, locale string) error {
+	return self.nativeReview().ackShown(id, version, revision, locale)
+}
+
+func (self *SidecarNetworkDisclosureReview) nativeReview() *sidecarNetworkDisclosureReview {
+	if self == nil {
+		return nil
+	}
+	return self.review
 }

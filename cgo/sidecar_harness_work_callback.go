@@ -19,7 +19,6 @@ static inline void harness_work_release(urnet_sidecar_harness_work_release_cb ca
 import "C"
 
 import (
-	"sync"
 	"unsafe"
 
 	"github.com/urnetwork/sdk"
@@ -45,10 +44,17 @@ func (self *sidecarHarnessWorkCallback) HarnessWorkListenerDetached() {
 // The raw handle releases the same subscription as an explicit Sub.Close.
 type sidecarHarnessWorkCallbackSub struct {
 	sdk.Sub
+	calls *listenerCalls
 }
 
 func (self *sidecarHarnessWorkCallbackSub) releaseHandle() {
 	self.Close()
+}
+
+// Runs done after the registration has given its user data back.
+func (self *sidecarHarnessWorkCallbackSub) closeThen(done func()) {
+	self.Close()
+	self.calls.retire(done)
 }
 
 // The ABI entry transfers userdata, including when registration is refused.
@@ -92,10 +98,8 @@ func registerSidecarHarnessWorkCallback(
 	onState func(string),
 	release func(),
 ) (handle uint64, err error) {
-	callback := &sidecarHarnessWorkCallback{onState: onState}
-	if release != nil {
-		callback.release = sync.OnceFunc(release)
-	}
+	calls, release := releasedListenerCalls(release)
+	callback := &sidecarHarnessWorkCallback{onState: onState, release: release}
 	defer func() {
 		if handle == 0 {
 			callback.HarnessWorkListenerDetached()
@@ -109,5 +113,5 @@ func registerSidecarHarnessWorkCallback(
 	if err != nil || sub == nil {
 		return 0, err
 	}
-	return newHandle(&sidecarHarnessWorkCallbackSub{Sub: sub}), nil
+	return newHandle(&sidecarHarnessWorkCallbackSub{Sub: sub, calls: calls}), nil
 }

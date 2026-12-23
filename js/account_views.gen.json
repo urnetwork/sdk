@@ -1,0 +1,587 @@
+{
+  "compute": {
+    "params": [],
+    "actions": {
+      "acceptTerms": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "text"
+          }
+        ]
+      },
+      "clearNotices": {
+        "params": []
+      },
+      "loadNewer": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "redeem": {
+        "params": [
+          {
+            "name": "code",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "setActivityShown": {
+        "params": [
+          {
+            "name": "shown",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setAtNewest": {
+        "params": [
+          {
+            "name": "at_newest",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setBuild": {
+        "params": [
+          {
+            "name": "distribution",
+            "kind": "text"
+          },
+          {
+            "name": "beta",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setReserve": {
+        "params": [
+          {
+            "name": "enclave_id",
+            "kind": "text"
+          },
+          {
+            "name": "revision",
+            "kind": "text"
+          },
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setWindow": {
+        "params": [
+          {
+            "name": "window",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "state",
+      "balance_nano_usd",
+      "available_nano_usd",
+      "held_nano_usd",
+      "promo_nano_usd",
+      "credit_expire_millis",
+      "update_millis",
+      "at_risk_enclave_count",
+      "indexer_days_left",
+      "storage_delete_millis",
+      "storage_days_left",
+      "storage_add_credit",
+      "reserves",
+      "reserves.enclave_id",
+      "reserves.revision",
+      "reserves.name",
+      "reserves.end_millis",
+      "reserves.amount_nano_usd",
+      "reserves.left_nano_usd",
+      "reserves.renew",
+      "reserves.can_change",
+      "reserves.state",
+      "reserves.error_id",
+      "reserves.need_nano_usd",
+      "storage_kept_nano_usd",
+      "storage_target_nano_usd",
+      "storage_byte_count",
+      "storage_funded",
+      "plan_read",
+      "plan_read.state",
+      "plan_read.stale",
+      "plan_read.can_retry",
+      "plan_read.refreshing",
+      "plan_read.updated_at_millis",
+      "plan_read.error_id",
+      "plan",
+      "plan_name",
+      "plan_credits",
+      "plan_market",
+      "plan_renew_millis",
+      "paygo_state",
+      "paygo_block_nano_usd",
+      "paygo_added_nano_usd",
+      "paygo_cap_nano_usd",
+      "pay_act",
+      "window",
+      "spend_read",
+      "spend_read.state",
+      "spend_read.stale",
+      "spend_read.can_retry",
+      "spend_read.refreshing",
+      "spend_read.updated_at_millis",
+      "spend_read.error_id",
+      "spend_day_count",
+      "window_start_millis",
+      "window_end_millis",
+      "first_charge_day",
+      "spend_nano_usd",
+      "spend_refunded_nano_usd",
+      "saved_nano_usd",
+      "days",
+      "days.day",
+      "days.amount_nano_usd",
+      "services",
+      "services.service",
+      "services.amount_nano_usd",
+      "services.refunded_nano_usd",
+      "services.model_count",
+      "services.search_count",
+      "models",
+      "models.key",
+      "models.name",
+      "models.amount_nano_usd",
+      "models.refunded_nano_usd",
+      "models.cached_basis_points",
+      "models.cache_write_tokens",
+      "agent_read",
+      "agent_read.state",
+      "agent_read.stale",
+      "agent_read.can_retry",
+      "agent_read.refreshing",
+      "agent_read.updated_at_millis",
+      "agent_read.error_id",
+      "agents",
+      "agents.key",
+      "agents.name",
+      "agents.amount_nano_usd",
+      "agents.refunded_nano_usd",
+      "agents.cached_basis_points",
+      "agents.cache_write_tokens",
+      "agents_recent_only",
+      "activity_read",
+      "activity_read.state",
+      "activity_read.stale",
+      "activity_read.can_retry",
+      "activity_read.refreshing",
+      "activity_read.updated_at_millis",
+      "activity_read.error_id",
+      "charge_list",
+      "charge_list.count",
+      "charge_list.total_count",
+      "charge_list.has_older",
+      "charge_list.has_newer",
+      "charge_list.older",
+      "charge_list.newer",
+      "charge_list.reset",
+      "charge_list.edits",
+      "charge_list.edits.start",
+      "charge_list.edits.removed",
+      "charge_list.edits.added",
+      "charge_rows",
+      "charge_rows.key",
+      "charge_rows.version",
+      "charge_rows.day",
+      "charge_rows.start_millis",
+      "charge_rows.service",
+      "charge_rows.amount_nano_usd",
+      "charge_rows.model_name",
+      "charge_rows.agent_name",
+      "charge_rows.member_name",
+      "charge_rows.enclave_name",
+      "charge_rows.provider_name",
+      "charge_rows.search_count",
+      "charge_rows.overrun_nano_usd",
+      "charge_rows.budget",
+      "charge_rows.asked_model",
+      "terms_read",
+      "terms_read.state",
+      "terms_read.stale",
+      "terms_read.can_retry",
+      "terms_read.refreshing",
+      "terms_read.updated_at_millis",
+      "terms_read.error_id",
+      "terms_version",
+      "terms_text",
+      "terms_may_accept",
+      "terms_accepted_version",
+      "terms_accepted_millis",
+      "search_accepted",
+      "search_current",
+      "accept_state",
+      "accept_error_id",
+      "redeem_state",
+      "redeem_error_id",
+      "redeemed_nano_usd",
+      "redeemed_expire_millis"
+    ]
+  },
+  "computePlans": {
+    "params": [],
+    "actions": {
+      "advanceSuggestion": {
+        "params": [
+          {
+            "name": "suggestion",
+            "kind": "text"
+          },
+          {
+            "name": "used",
+            "kind": "bool"
+          }
+        ]
+      },
+      "choose": {
+        "params": [
+          {
+            "name": "plan",
+            "kind": "text"
+          }
+        ]
+      },
+      "dismiss": {
+        "params": []
+      },
+      "handoffDone": {
+        "params": [
+          {
+            "name": "handoff_id",
+            "kind": "integer"
+          },
+          {
+            "name": "kind",
+            "kind": "text"
+          },
+          {
+            "name": "outcome",
+            "kind": "text"
+          }
+        ]
+      },
+      "manageRenewal": {
+        "params": [
+          {
+            "name": "market",
+            "kind": "text"
+          }
+        ]
+      },
+      "open": {
+        "params": [
+          {
+            "name": "sheet",
+            "kind": "text"
+          },
+          {
+            "name": "action",
+            "kind": "text"
+          }
+        ]
+      },
+      "openRequest": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "proceed": {
+        "params": [
+          {
+            "name": "offer_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "restoreState": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "savedState": {
+        "params": [],
+        "answers": true
+      },
+      "setBuild": {
+        "params": [
+          {
+            "name": "distribution",
+            "kind": "text"
+          },
+          {
+            "name": "beta",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setCredits": {
+        "params": [
+          {
+            "name": "credits",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setGuest": {
+        "params": [
+          {
+            "name": "guest",
+            "kind": "text"
+          }
+        ]
+      },
+      "setMethod": {
+        "params": [
+          {
+            "name": "method",
+            "kind": "text"
+          }
+        ]
+      },
+      "setProRenewal": {
+        "params": [
+          {
+            "name": "store",
+            "kind": "text"
+          },
+          {
+            "name": "renew_millis",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setProStore": {
+        "params": [
+          {
+            "name": "store",
+            "kind": "text"
+          }
+        ]
+      },
+      "setSuggestion": {
+        "params": [
+          {
+            "name": "suggestion",
+            "kind": "text"
+          }
+        ]
+      },
+      "takeHandoff": {
+        "params": [
+          {
+            "name": "handoff_id",
+            "kind": "integer"
+          }
+        ],
+        "answers": true
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "sheet",
+      "action",
+      "can_dismiss",
+      "raise_cap",
+      "network_plan",
+      "current_plan",
+      "may_buy",
+      "sales_open",
+      "paid_market",
+      "paid_end_millis",
+      "pro_renewals",
+      "pro_renewals.market",
+      "pro_renewals.renew_millis",
+      "manage_state",
+      "takes_over",
+      "takes_over.plan",
+      "takes_over.name",
+      "takes_over.market",
+      "takes_over.renewal",
+      "takes_over.end_millis",
+      "other_plan",
+      "other_plan.plan",
+      "other_plan.name",
+      "other_plan.market",
+      "other_plan.renewal",
+      "other_plan.end_millis",
+      "plans",
+      "plans.plan",
+      "plans.name",
+      "plans.compute",
+      "plans.month_nano_usd",
+      "plans.compute_credits",
+      "plans.current",
+      "plans.chosen",
+      "plans.reason",
+      "plans.product_id",
+      "plans.store_price",
+      "chosen_plan",
+      "change_nano_usd",
+      "enclave_month_nano_usd",
+      "storage_gb_month_nano_usd",
+      "search_nano_usd",
+      "button",
+      "button.act",
+      "button.state",
+      "button.reason",
+      "button.offer_id",
+      "button.nano_usd",
+      "button.store_price",
+      "button.charges_now",
+      "button.sign_in_first",
+      "purchase",
+      "purchase.purchase_id",
+      "purchase.state",
+      "purchase.money_moved",
+      "purchase.error_id",
+      "purchase.plan",
+      "purchase.credits",
+      "purchase.method",
+      "purchase.url",
+      "purchase.limit_credits",
+      "purchase.limit_millis",
+      "credits",
+      "credits_min",
+      "credits_max",
+      "credits_step",
+      "credits_lowered",
+      "credits_method",
+      "methods",
+      "invoice",
+      "invoice.credits",
+      "invoice.asset",
+      "invoice.network",
+      "invoice.network_warning",
+      "invoice.amount",
+      "invoice.address",
+      "invoice.memo",
+      "invoice.wallet_uri",
+      "invoice.qr_text",
+      "invoice.expires_millis",
+      "invoice.expired",
+      "request_state",
+      "request_error_id",
+      "requests",
+      "requests.key",
+      "requests.member_name",
+      "requests.action",
+      "requests.plan",
+      "requests.requested_millis",
+      "launch",
+      "launch.read",
+      "launch.read.state",
+      "launch.read.stale",
+      "launch.read.can_retry",
+      "launch.read.refreshing",
+      "launch.read.updated_at_millis",
+      "launch.read.error_id",
+      "launch.role",
+      "launch.state",
+      "launch.error_id",
+      "launch.name",
+      "launch.shape",
+      "launch.restart_id",
+      "launch.provider",
+      "launch.reserve",
+      "launch.reserve_nano_usd",
+      "launch.shape_more_nano_usd",
+      "launch.offer_count",
+      "launch.layout",
+      "launch.search",
+      "launch.seller_count",
+      "launch.clouds_wait",
+      "launch.terms",
+      "launch.terms.name",
+      "launch.terms.role",
+      "launch.terms.shape",
+      "launch.terms.provider",
+      "launch.terms.label",
+      "launch.terms.region_claim",
+      "launch.terms.egress",
+      "launch.terms.hour_nano_usd",
+      "launch.terms.reserve",
+      "launch.terms.reserve_nano_usd",
+      "launch.terms.restart",
+      "launch.disclosure",
+      "launch.disclosure.id",
+      "launch.disclosure.version",
+      "launch.disclosure.label",
+      "launch.disclosure.asks",
+      "launch.disclosure.summary",
+      "launch.disclosure.exposed_lines",
+      "launch.disclosure.private_lines",
+      "launch.disclosure.shown",
+      "enclaves",
+      "enclaves.enclave_id",
+      "enclaves.name",
+      "enclaves.running",
+      "enclaves.reserved_until_millis",
+      "enclaves.reserve_left_nano_usd",
+      "enclaves.chosen",
+      "shapes",
+      "sellers",
+      "sellers.key",
+      "sellers.provider",
+      "sellers.label",
+      "sellers.region_claim",
+      "sellers.hour_nano_usd",
+      "sellers.reserve_nano_usd",
+      "sellers.more_nano_usd",
+      "sellers.chosen",
+      "sellers.cloud",
+      "sellers.cloud_holder",
+      "sellers.cloud_line",
+      "storage_byte_count",
+      "storage_retention_nano_usd",
+      "storage_month_nano_usd",
+      "suggestion",
+      "handoffs",
+      "handoffs.handoff_id",
+      "handoffs.kind",
+      "handoffs.product_id",
+      "handoffs.account_id",
+      "handoffs.replace_product_id",
+      "handoffs.replace_mode",
+      "handoffs.url",
+      "handoffs.proof_id"
+    ]
+  }
+}

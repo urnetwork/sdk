@@ -11,6 +11,14 @@ import (
 
 type sidecarShellApiSource struct {
 	api *Api
+	// where the yes is kept, nil for the Api's local state
+	keep sidecarShellKeep
+}
+
+// Keeps the account whose network last had the sidecar, as LocalState does. Safe for concurrent use.
+type sidecarShellKeep interface {
+	getSidecarAvailable(account string) bool
+	setSidecarAvailable(account string, available bool) error
 }
 
 // See sidecarShellSource: the generation of the network credential, which each sign-in and sign-out moves and a
@@ -36,9 +44,9 @@ func (self *sidecarShellApiSource) available(ctx context.Context, signInId int64
 	return result.Available, nil
 }
 
-// Where the account's settings are kept and whose they are, while signInId is held: nil and "" for an Api with no local
-// state, whose shell remembers nothing over a restart, and for a credential that names no network.
-func (self *sidecarShellApiSource) kept(signInId int64) (*LocalState, string) {
+// Where the yes is kept and whose it is, while signInId is held: nil and "" for an Api with no local state, whose shell
+// remembers nothing over a restart, and for a credential that names no network.
+func (self *sidecarShellApiSource) kept(signInId int64) (sidecarShellKeep, string) {
 	target := self.api.captureNetworkTarget()
 	if target.byJwt == "" || int64(target.generation) != signInId {
 		return nil, ""
@@ -49,7 +57,14 @@ func (self *sidecarShellApiSource) kept(signInId int64) (*LocalState, string) {
 	}
 	claims, _ := unverifiedCredentialClaims(target.byJwt)
 	userId, _ := claims["user_id"].(string)
-	return self.api.signUps.getStore(), networkId.String() + "/" + userId
+	account := networkId.String() + "/" + userId
+	if self.keep != nil {
+		return self.keep, account
+	}
+	if store := self.api.signUps.getStore(); store != nil {
+		return store, account
+	}
+	return nil, ""
 }
 
 // See sidecarShellSource.

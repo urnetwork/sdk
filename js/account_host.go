@@ -99,6 +99,15 @@ func NewAccountHost(this js.Value, args []js.Value) any {
 		vc := sdk.NewPointsLeaderboardViewControllerWithApi(ctx, api)
 		return jsPointsLeaderboardViewController(vc, vc.Close)
 	})
+	// openSidecarShellViewController(storage): whether the five tabs show, which
+	// they are, and the rows the sidecar adds to Settings; storage is {get, set}
+	// of the one line that the page keeps for it and removes at a sign-out
+	m["openSidecarShellViewController"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		if len(args) < 1 || args[0].Type() != js.TypeObject {
+			return js.Null()
+		}
+		return jsShellViewController(api, args[0])
+	})
 	// openAccountRowsViewController(): Account's list with the five tabs, as ur.io/app has it
 	m["openAccountRowsViewController"] = js.FuncOf(func(this js.Value, args []js.Value) any {
 		return jsAccountRowsViewController(api)
@@ -111,6 +120,16 @@ func NewAccountHost(this js.Value, args []js.Value) any {
 	m["openAccountDeletionViewController"] = js.FuncOf(func(this js.Value, args []js.Value) any {
 		vc := sdk.NewAccountDeletionViewControllerWithApi(ctx, api)
 		return jsAccountDeletionViewController(vc, vc.Close)
+	})
+
+	// openSidecarViewController(name, args?): a sidecar screen's controller over the api
+	// alone (account_controllers.go); null for a name account_views.json lacks
+	m["openSidecarViewController"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		opened := js.Undefined()
+		if 1 < len(args) {
+			opened = args[1]
+		}
+		return openAccountController(api, accountControllerOpeners, stringArg(args, 0), opened)
 	})
 
 	// ── api methods (Promise<result json>) ───────────────────────────────────
