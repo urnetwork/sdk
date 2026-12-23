@@ -645,7 +645,7 @@ func TestProgramsPageStatusRefusedUnlessAdmittedMember(t *testing.T) {
 	for _, memberDevice := range []bool{true, false} {
 		worker := testPageWorker(t)
 		networkId := sidecar.NewId()
-		if _, err := worker.open(&pageOpenConfig{NetworkId: networkId.String(), Urls: testPageServiceUrls(), MemberDevice: memberDevice}); err != nil {
+		if _, err := worker.open(&pageOpenConfig{NetworkId: networkId.String(), MemberId: testMemberId.String(), Urls: testPageServiceUrls(), MemberDevice: memberDevice}); err != nil {
 			t.Fatal(err)
 		}
 		if worker.current().programsAuthorized() == nil {

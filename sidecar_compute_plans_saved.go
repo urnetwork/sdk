@@ -12,6 +12,8 @@ package sdk
 // nothing in it. A store's proof is never in it: the app has that on its own
 // (ReportPurchase). Nothing is charged from what comes back. A payment on its way
 // is only waited for, and an address or a page is checked again before it shows.
+// One that took money and did not go through stays until the person says to pay
+// again.
 // One that waited for a guest's sign-in opens once more after it, while the
 // person is still about it.
 
@@ -32,9 +34,13 @@ type sidecarComputeSavedPayment struct {
 	StartMillis int64  `json:"start_millis"`
 	State       string `json:"state"`
 	MoneyMoved  string `json:"money_moved"`
-	Plan        string `json:"plan"`
-	Credits     int64  `json:"credits"`
-	Method      string `json:"method"`
+	// why one that took money did not go through
+	ErrorId string `json:"error_id"`
+	// its page expired at StartMillis
+	PageEnded bool   `json:"page_ended"`
+	Plan      string `json:"plan"`
+	Credits   int64  `json:"credits"`
+	Method    string `json:"method"`
 	// what the person agreed to, for a payment that waits for a sign-in
 	OfferId string `json:"offer_id"`
 	// the page, or the invoice as it was shown
@@ -76,8 +82,9 @@ func (self *sidecarComputePlansState) savedPayment() *sidecarComputeSavedPayment
 		return nil
 	}
 	payment := &sidecarComputeSavedPayment{
-		NetworkId: purchase.networkId, StartMillis: purchase.startMillis, State: purchase.state, MoneyMoved: purchase.money,
-		Plan: purchase.plan, Credits: purchase.credits, Method: purchase.method, OfferId: purchase.offerId,
+		NetworkId: purchase.networkId, StartMillis: purchase.startTime.UnixMilli(), State: purchase.state, MoneyMoved: purchase.money, ErrorId: purchase.errorId,
+		PageEnded: purchase.pageEnded,
+		Plan:      purchase.plan, Credits: purchase.credits, Method: purchase.method, OfferId: purchase.offerId,
 		Url: purchase.url, Invoice: self.invoice.shown(false), ExpiresMillis: self.expiresMillis,
 		Sheet: self.sheet, Action: self.action, ReturnSheet: self.launch.returnSheet,
 	}
@@ -108,14 +115,20 @@ func (self *SidecarComputePlansViewController) RestoreState(text string) {
 
 func (self *SidecarComputePlansViewController) restorePayment(payment *sidecarComputeSavedPayment) {
 	state := self.current()
-	age := time.Since(time.UnixMilli(payment.StartMillis))
-	if state.purchase.state != SidecarComputePurchaseNone || state.sheet != SidecarComputeSheetNone ||
-		age < 0 || self.settings.SavedPaymentAge < age {
+	if state.purchase.state != SidecarComputePurchaseNone || state.sheet != SidecarComputeSheetNone {
 		return
 	}
+	now := time.Now()
+	age := now.Sub(time.UnixMilli(payment.StartMillis))
+	// a clock set back can't say how long ago it was: it counts from now, which is
+	// later, so what is waited for is never waited for less
+	ageKnown := 0 <= age
+	age = max(age, 0)
+	// one that took money, or may have, is not forgotten for being old
+	kept := false
 	purchase := sidecarComputePurchase{
 		state: payment.State, money: payment.MoneyMoved, plan: payment.Plan, credits: payment.Credits, method: payment.Method,
-		networkId: payment.NetworkId, startMillis: payment.StartMillis, offerId: payment.OfferId,
+		networkId: payment.NetworkId, startTime: now.Add(-age), offerId: payment.OfferId,
 	}
 	var invoice *sidecarComputeInvoice
 	switch payment.State {
@@ -130,17 +143,35 @@ func (self *SidecarComputePlansViewController) restorePayment(payment *sidecarCo
 		}
 	case SidecarComputePurchaseStorePending, SidecarComputePurchaseCrediting:
 	case SidecarComputePurchaseSignIn:
-		if self.settings.SavedSheetAge < age || payment.MoneyMoved != SidecarComputeMoneyNo || payment.NetworkId == "" || payment.OfferId == "" ||
+		if !ageKnown || self.settings.SavedSheetAge < age || payment.MoneyMoved != SidecarComputeMoneyNo || payment.NetworkId == "" || payment.OfferId == "" ||
 			(payment.Plan == "") == (payment.Credits <= 0) {
 			return
 		}
 	case SidecarComputePurchaseChecking, SidecarComputePurchaseStore, SidecarComputePurchaseFailed:
-		// the app closed before the answer came
-		if payment.MoneyMoved != SidecarComputeMoneyUnknown {
+		kept = true
+		switch {
+		case payment.MoneyMoved == SidecarComputeMoneyUnknown:
+			purchase.state, purchase.errorId = SidecarComputePurchaseFailed, SidecarComputeErrorUnanswered
+			if payment.State != SidecarComputePurchaseFailed {
+				// the app closed before the answer came, and no one knows how long
+				// the store went on: it counts from when it is first found open,
+				// which SavedState keeps
+				purchase.startTime = now
+			} else {
+				purchase.pageEnded = payment.PageEnded
+			}
+		case payment.MoneyMoved == SidecarComputeMoneyYes && payment.State == SidecarComputePurchaseFailed:
+			purchase.errorId = SidecarComputeErrorPaidNotAccepted
+			if payment.ErrorId == SidecarComputeErrorPaidOtherNetwork {
+				purchase.errorId = payment.ErrorId
+			}
+		default:
 			return
 		}
-		purchase.state, purchase.errorId = SidecarComputePurchaseFailed, SidecarComputeErrorUnanswered
 	default:
+		return
+	}
+	if !kept && self.settings.SavedPaymentAge < age {
 		return
 	}
 	self.purchaseId += 1
@@ -157,7 +188,7 @@ func (self *SidecarComputePlansViewController) restorePayment(payment *sidecarCo
 		default:
 			return
 		}
-		if self.settings.SavedSheetAge < age || !slices.Contains(sidecarComputeActions, payment.Action) {
+		if !ageKnown || self.settings.SavedSheetAge < age || !slices.Contains(sidecarComputeActions, payment.Action) {
 			return
 		}
 		state.sheet, state.action, state.chosen = payment.Sheet, payment.Action, payment.Plan

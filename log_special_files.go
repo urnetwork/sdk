@@ -183,13 +183,17 @@ func (self *logRedactor) maskSecretLiterals(line string) string {
 // number as a token of this upload or export, <kind:...>; every address, as a
 // token too (redactAddrs); every domain but URnetwork's own, the sites the
 // person looked up, as <domain:...> (owner, 2026-12-08: "Mask them
-// everywhere"); and a network space's secrets as <env-secret>.
+// everywhere"); a network space's secrets as <env-secret>; and every other
+// secret, such as a sign-in code, by the name it is written under (maskSecrets).
 //
 // The line is scanned once for each: one identifier pass, which masks the ids
 // the redacted export masks, and a search by pattern only where a line can
 // hold what it finds (an email the recognizer leaves, an address).
 func (self *logRedactor) maskLogLine(line string) string {
 	text := []byte(self.maskSecretLiterals(line))
+	if self.settings.MaskSecrets {
+		text = self.maskSecrets(text)
+	}
 	text = connect.ScrubDeviceLogLine(text)
 	text = connect.ScrubLogIdsFunc(text, self.maskIdentifier)
 	if bytes.IndexByte(text, '@') >= 0 {
@@ -219,7 +223,9 @@ func (self *logRedactor) domainToken(domain []byte) []byte {
 
 // The part of a file of size bytes that is carried, carriedByteCount bytes: the
 // whole file, or its last bytes from the first line that starts in them.
-func logSpecialFileSection(file io.ReaderAt, size int64, carriedByteCount int64) (io.Reader, error) {
+// With a redactor, what is left there of a private key that begins before them goes
+// masked: the masks of its lines never see its first marker.
+func logSpecialFileSection(file io.ReaderAt, size int64, carriedByteCount int64, redactor *logRedactor) (io.Reader, error) {
 	if size <= carriedByteCount {
 		return io.NewSectionReader(file, 0, size), nil
 	}
@@ -235,6 +241,9 @@ func logSpecialFileSection(file io.ReaderAt, size int64, carriedByteCount int64)
 		if _, err := reader.ReadString('\n'); err != nil && err != io.EOF {
 			return nil, err
 		}
+	}
+	if redactor != nil {
+		return redactor.withoutCutPrivateKey(reader), nil
 	}
 	return reader, nil
 }

@@ -9,9 +9,9 @@ func TestSidecarComputeAndModelBindings(t *testing.T) {
 	controllers := map[string][]string{
 		"ComputePlans": {
 			"OpenEnclave", "SetEnclaveName", "SetEnclaveShape", "ChooseSeller", "SetReserve", "ChooseEnclave",
-			"SearchSellers", "MoreSellers", "SavedState", "RestoreState", "SetMember", "DisclosureShown", "GetSnapshot",
+			"SearchSellers", "MoreSellers", "SavedState", "RestoreState", "DisclosureShown", "GetSnapshot",
 			"GetSnapshotSince", "AddListener", "SetBuild", "SetGuest", "SetProStore", "SetProRenewal", "Open", "OpenRequest", "Choose",
-			"SetCredits", "SetMethod", "Dismiss", "Refresh", "Proceed", "StoreProduct", "StoreSubscription",
+			"SetCredits", "SetMethod", "Dismiss", "Refresh", "Proceed", "PayAgain", "StoreProduct", "StoreSubscription",
 			"ReportPurchase", "TakeHandoff", "HandoffDone", "SetSuggestion", "AdvanceSuggestion",
 		},
 		"Compute": {
@@ -25,7 +25,7 @@ func TestSidecarComputeAndModelBindings(t *testing.T) {
 		},
 		"ModelSettings": {
 			"GetSnapshot", "GetSnapshotSince", "AddListener", "Refresh", "ClearError", "SetDefault", "SetTeeOnly",
-			"SetCacheLonger", "SetResidencyRule", "SetResidencyPlace", "CancelResidency", "SaveResidency", "GetPlaces",
+			"SetCacheLonger", "SetResidencyRule", "SetResidencyPlace", "CancelResidency", "SaveResidency",
 			"EditAllowed", "CancelAllowed", "SetAllowed", "SetAllowedQuery", "LoadMoreAllowed", "SaveAllowed", "AllowEvery",
 			"OpenReset", "CancelReset", "ConfirmReset", "OpenExits", "CloseExits", "ChooseExit",
 		},

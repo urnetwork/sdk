@@ -55,7 +55,6 @@ const names = [
   "TestPageControllersEndWithTheirMember",
   "TestPageControllersAreBoundedAndEndAtSignOut",
   "TestPageControllersOfTheTableOpen",
-  "TestPageControllersPlanReadsTheWorkersHarness",
 ];
 
 test("the page Worker opens, asks, tells and ends a member's view controllers", {timeout: 900000}, () => {
@@ -63,5 +62,13 @@ test("the page Worker opens, asks, tells and ends a member's view controllers", 
   for (const [name, ok] of passed) {
     assert.ok(ok, `${name} did not pass on the sidecar_page leg:\n${output}`);
   }
+  assert.equal(status, 0, output);
+});
+
+// The tag gives the test a Harness of its own to set, which no build of the page has.
+test("the page Worker reads a run's plan from its Harness", {timeout: 900000}, () => {
+  const name = "TestPageControllersPlanReadsTheWorkersHarness";
+  const {status, output, passed} = runSidecarWasmGoTests([name], ["sidecar_testhooks"], "sidecar_page");
+  assert.ok(passed.get(name), `${name} did not pass on the sidecar_page leg:\n${output}`);
   assert.equal(status, 0, output);
 });

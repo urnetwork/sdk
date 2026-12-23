@@ -7,6 +7,7 @@ package sdk
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/urnetwork/connect"
@@ -99,11 +100,33 @@ func TestSidecarStorageWhereNamesNoHolderItWasNotGiven(t *testing.T) {
 	}
 }
 
+func TestSidecarStorageCapChoices(t *testing.T) {
+	const gigabyte = 1_000_000_000
+	for name, test := range map[string]struct {
+		cap, disk int64
+		choices   []int64
+	}{
+		"no cap, a small disk":       {0, 12 * gigabyte, []int64{0, 1 * gigabyte, 2 * gigabyte, 5 * gigabyte, 10 * gigabyte}},
+		"a cap of its own":           {3 * gigabyte, 5 * gigabyte, []int64{0, 1 * gigabyte, 2 * gigabyte, 3 * gigabyte, 5 * gigabyte}},
+		"one of the sizes, once":     {2 * gigabyte, 2 * gigabyte, []int64{0, 1 * gigabyte, 2 * gigabyte}},
+		"a cap larger than its disk": {5 * gigabyte, 2 * gigabyte, []int64{0, 1 * gigabyte, 2 * gigabyte, 5 * gigabyte}},
+		"a disk with room for none":  {0, 100, []int64{0}},
+		"a phone's cache, its disk not known": {2 << 30, 0, []int64{
+			0, 1 * gigabyte, 2 * gigabyte, 2 << 30, 5 * gigabyte, 10 * gigabyte, 20 * gigabyte, 50 * gigabyte, 100 * gigabyte,
+			200 * gigabyte, 500 * gigabyte, 1000 * gigabyte,
+		}},
+	} {
+		if choices := sidecarStorageCapChoices(test.cap, test.disk); !slices.Equal(choices, test.choices) {
+			t.Errorf("%s: %v", name, choices)
+		}
+	}
+}
+
 func TestSidecarStoragePartAndCaps(t *testing.T) {
 	store := sidecarStoragePartOf(testStorageStatus(SidecarStorageStoreIsland, func(status *SidecarStorageStatus) {
 		status.StoreByteCount, status.DiskByteCount, status.DiskFreeByteCount, status.CacheByteCount = 10, 100, 40, 3
 	}))
-	connect.AssertEqual(t, *store, SidecarStoragePart{Id: SidecarStoragePartStore, UsedByteCount: 10, DiskByteCount: 100, DiskFreeByteCount: 40})
+	connect.AssertEqual(t, *store, SidecarStoragePart{Id: SidecarStoragePartStore, UsedByteCount: 10, DiskByteCount: 100, DiskFreeByteCount: 40, CapChoices: store.CapChoices})
 	connect.AssertEqual(t, store.capEffect(0), SidecarStorageCapFits)
 	connect.AssertEqual(t, store.capEffect(11), SidecarStorageCapFits)
 	connect.AssertEqual(t, store.capEffect(10), SidecarStorageCapRefuses)
@@ -111,7 +134,8 @@ func TestSidecarStoragePartAndCaps(t *testing.T) {
 	cache := sidecarStoragePartOf(testNetworkStatus(func(status *SidecarStorageStatus) {
 		status.StoreByteCount, status.CacheByteCount, status.CacheCapByteCount = 10, 5, 2048
 	}))
-	connect.AssertEqual(t, *cache, SidecarStoragePart{Id: SidecarStoragePartCache, UsedByteCount: 5, CapByteCount: 2048})
+	connect.AssertEqual(t, *cache, SidecarStoragePart{Id: SidecarStoragePartCache, UsedByteCount: 5, CapByteCount: 2048, CapChoices: cache.CapChoices})
+	connect.AssertEqual(t, cache.CapChoices.getAll()[:3], []int64{0, 2048, 1_000_000_000})
 	connect.AssertEqual(t, cache.capEffect(5), SidecarStorageCapLetsGo)
 
 	holder := sidecarStoragePartOf(testNetworkStatus(func(status *SidecarStorageStatus) { status.HolderThis = true }))

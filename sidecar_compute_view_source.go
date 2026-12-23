@@ -252,7 +252,7 @@ func sidecarComputeChargesOf(word string, err error) (*sidecarComputeAnswer[Side
 		}
 		// an id that is not there is named as well, with a word for none
 		if charge.CatalogId != "" {
-			read.ModelName = sidecarComputeNameOf(names.Model)
+			read.ModelName = sidecarModelShownName(nil, sidecarComputeNameOf(names.Model))
 		}
 		if charge.AgentId != nil {
 			read.AgentName = sidecarComputeNameOf(names.Agent)
