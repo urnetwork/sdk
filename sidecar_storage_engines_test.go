@@ -183,8 +183,9 @@ func TestSdkPhoneHoldsItsOwnIsland(t *testing.T) {
 	}
 }
 
-// An app on its own island finds the note it just wrote, on a phone and on a desktop: it writes its store's index beside
-// its pushes and keeps the index's newest files as any device of a hosted network does (§11.14; HOME-9).
+// An app on its own island finds the note it just wrote, on a phone and on a desktop, once its person turned on the
+// store's second format in the storage settings: the index's files are of that format, and a store a device holds takes
+// format 1 until then (§11.13.1's Format 2 table; HOME-9).
 func TestSdkIslandFindsItsOwnNote(t *testing.T) {
 	for _, hostClass := range []string{SidecarHostClassIos, SidecarHostClassDesktop} {
 		t.Run(hostClass, func(t *testing.T) {
@@ -229,6 +230,9 @@ func testSdkIslandFindsItsOwnNote(t *testing.T, hostClass string) {
 	awaitTestIslandStanding(t, ctx, core)
 	phone.GetSearch().SetConditions(true, true, false)
 	phone.GetSearch().SetForeground(true)
+	requireTestIslandResult(t, ctx, "turn on storage format 2", func(callback SidecarResultCallback) {
+		phone.Storage().SetFormat2(true, false, false, callback)
+	})
 	repo := requireTestIslandResult(t, ctx, "create a repo", func(callback SidecarResultCallback) {
 		phone.GetEvs().CreateRepo("general", "notes", false, callback)
 	})
