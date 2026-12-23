@@ -56,7 +56,7 @@ type SidecarTemplateForm struct {
 	Repository string `json:"repository"`
 	// when it runs. TimeZone "" is the enclave's own
 	When *SidecarProgramScheduleForm `json:"when"`
-	// the model that drafts, "" for none
+	// the model that drafts, "" for none; only where Template.CanDraft
 	DraftModel string `json:"draft_model"`
 	// the form has all a plan needs. WhenProblem is a SidecarSchedule* value
 	Whole       bool   `json:"whole"`
@@ -411,7 +411,7 @@ func (self *SidecarTemplatesViewController) SetZone(zone string) {
 func (self *SidecarTemplatesViewController) SetDraftModel(reviewVersion int64, model string) {
 	self.choose(reviewVersion, func(draft *sidecarTemplateDraft) bool {
 		draft.draftModel = model
-		return draft.template.Key == "evals" && (model == "" || sidecarModelNameFits(model))
+		return draft.template.CanDraft && (model == "" || sidecarModelNameFits(model))
 	})
 }
 

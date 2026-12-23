@@ -421,6 +421,26 @@ func TestTemplateSaysWhatStopsAnInstall(t *testing.T) {
 	}
 }
 
+// The form says which template can have a model that drafts, and the others take
+// none.
+func TestTemplateSaysWhetherItDrafts(t *testing.T) {
+	for key, can := range map[string]bool{"guardrails": false, "evals": true} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			source := newTestTemplatesSource(SidecarTemplateInstall)
+			source.key = key
+			app := newTestTemplatesApp(t, ownerCtx, source)
+			defer app.vc.Close()
+			app.vc.Start()
+			app.settle()
+			app.vc.Choose(key)
+			app.vc.SetDraftModel(0, "selected-model")
+			form := app.settle().Form
+			connect.AssertEqual(t, can, form.Template.CanDraft)
+			connect.AssertEqual(t, can, form.DraftModel == "selected-model")
+		})
+	}
+}
+
 // Another reviewer, or a model that drafts, is another plan at another price, with
 // its own disclosure to accept; an answer for a plan that is gone changes nothing.
 func TestTemplateChoicesAreEachReviewedAgain(t *testing.T) {
