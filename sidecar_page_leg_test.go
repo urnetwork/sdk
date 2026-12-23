@@ -8,10 +8,11 @@ package sdk
 //
 // A new file with no build line joins every leg, this one too. The test names it, and
 //
-//	go test -run 'TestSidecarPageLeg$' . -args -update-page-leg
+//	go test sidecar_page_leg_test.go -args -update-page-leg
 //
-// writes !sidecar_page into its build line: run it after a merge that brings such files. No other leg has the tag, so
-// no other build changes.
+// writes !sidecar_page into its build line, in this directory, without building the package: run it after a merge that
+// brings such files. No other leg has the tag, so no other build changes. This file therefore uses the standard library
+// alone.
 
 import (
 	"flag"
@@ -96,7 +97,7 @@ func TestSidecarPageLeg(t *testing.T) {
 		extra = sidecarPageLegExtra(t)
 	}
 	if 0 < len(extra) {
-		t.Fatalf("ur.io's page Worker would link these files. Run this test with -args -update-page-leg, or add one that it needs to sidecarPageLegBase: %s", strings.Join(extra, " "))
+		t.Fatalf("ur.io's page Worker would link these files. Run go test sidecar_page_leg_test.go -args -update-page-leg, or add one that it needs to sidecarPageLegBase: %s", strings.Join(extra, " "))
 	}
 }
 
