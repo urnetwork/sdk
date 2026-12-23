@@ -236,6 +236,9 @@ var behavioralTypes = map[string]bool{
 	"SidecarReviewerViewController":        true,
 	"SidecarMentorViewController":          true,
 	"SidecarDeliveriesViewController":      true,
+	"SidecarProgramNoticesViewController":  true,
+	"SidecarSshSession":                    true,
+	"SidecarSupport":                       true,
 	// The Bot's run and all around it: its sessions, harnesses, deadline, questions, requests and approvals, the agents,
 	// the runs in open harnesses and what the Bot left open.
 	"SidecarSessionsViewController":          true,
@@ -1564,7 +1567,7 @@ func (g *gen) callback(named *types.Named) (*callbackInfo, error) {
 		if iface.NumMethods() > 1 {
 			typedefName = "urnet_" + snake(base) + "_" + snake(m.Name()) + "_cb"
 		}
-		if other, ok := callbackTypedefs[typedefName]; ok {
+		if other, ok := callbackTypedefs[typedefName]; ok && other != name {
 			panic(fmt.Sprintf("%s and %s are both %s in C: rename one", other, name, typedefName))
 		}
 		callbackTypedefs[typedefName] = name

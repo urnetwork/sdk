@@ -143,7 +143,7 @@ func (self *SidecarApprovals) decideDeliveryWithCtx(ctx context.Context, shown *
 	}
 	ctx, cancel := context.WithTimeout(ctx, self.settings.CallTimeout)
 	defer cancel()
-	_, err := self.decideWithCtx(ctx, newId([16]byte(snapshot.approval)), decision, nil, snapshot)
+	_, err := self.decideItem(ctx, snapshot.approval, decision, nil, snapshot, func(item *SidecarApprovalItem) error { return nil })
 	switch {
 	case errors.Is(err, sidecar.ErrSidecarActPending):
 		// signed and kept: its post goes again until it lands

@@ -86,6 +86,9 @@ type testProgramSource struct {
 	followed bool
 	heard    func(encoded []byte)
 	changed  func()
+	// "Tell me when it finishes", and a core that doesn't have it
+	notifiesNow bool
+	notifiesErr error
 
 	pageCount int
 	calls     []string
@@ -167,6 +170,22 @@ func (self *testProgramSource) checks(ctx context.Context) ([]byte, error) {
 	page := testTemplateChecks()
 	page["program_id"] = testProgramId(1)
 	return json.Marshal(page)
+}
+
+func (self *testProgramSource) notifies(ctx context.Context) (bool, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.notifiesNow, self.notifiesErr
+}
+
+func (self *testProgramSource) setNotifies(ctx context.Context, notifies bool) (bool, error) {
+	if err := self.act(fmt.Sprintf("notify %t", notifies)); err != nil {
+		return false, err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.notifiesNow = notifies
+	return notifies, nil
 }
 
 func (self *testProgramSource) act(call string) error {
@@ -622,6 +641,56 @@ func TestProgramShowsItsTemplatesChecks(t *testing.T) {
 
 // 5,000 runs are held as one window, and a status changes one row of it, at the
 // same cost whatever the program holds.
+// The member's switch is of the core, and one that can't be read is not off.
+func TestProgramTellsWhenItFinishes(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestProgramSource()
+		source.notifiesErr = errors.New("no harness here")
+		app := newTestProgramApp(t, ownerCtx, source)
+		defer app.vc.Close()
+		app.vc.Start()
+		connect.AssertEqual(t, false, app.settle().CanNotify)
+		app.vc.SetNotifies(true)
+		app.settle()
+		connect.AssertEqual(t, 0, len(source.called()))
+
+		source.set(func(source *testProgramSource) { source.notifiesErr = nil })
+		app.vc.Refresh()
+		snapshot := app.settle()
+		connect.AssertEqual(t, []bool{true, false}, []bool{snapshot.CanNotify, snapshot.Notifies})
+
+		source.set(func(source *testProgramSource) { source.actDelay = 5 * time.Second })
+		app.vc.SetNotifies(false)
+		app.vc.SetNotifies(true)
+		app.vc.SetNotifies(true)
+		snapshot = app.settle()
+		connect.AssertEqual(t, SidecarProgramActNotify, snapshot.Making)
+		connect.AssertEqual(t, true, snapshot.Notifies)
+		time.Sleep(time.Minute)
+		snapshot = app.settle()
+		connect.AssertEqual(t, "", snapshot.Making)
+		connect.AssertEqual(t, true, snapshot.Notifies)
+		connect.AssertEqual(t, []string{"notify true"}, source.called())
+
+		// one that failed is as it was
+		source.set(func(source *testProgramSource) { source.actErr = errors.New("the connection was lost") })
+		app.vc.SetNotifies(false)
+		time.Sleep(time.Minute)
+		snapshot = app.settle()
+		connect.AssertEqual(t, SidecarProgramActNotify, snapshot.Failed)
+		connect.AssertEqual(t, true, snapshot.Notifies)
+		connect.AssertEqual(t, []string{"notify true", "notify false"}, source.called())
+
+		// and one whose answer alone was lost is as the core has it
+		source.set(func(source *testProgramSource) { source.notifiesNow = false })
+		app.vc.SetNotifies(false)
+		time.Sleep(time.Minute)
+		snapshot = app.settle()
+		connect.AssertEqual(t, SidecarProgramActNotify, snapshot.Failed)
+		connect.AssertEqual(t, false, snapshot.Notifies)
+	})
+}
+
 func TestProgramRunsCostLittle(t *testing.T) {
 	cost := func(runCount int) (cost sidecarUpdateCost) {
 		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
