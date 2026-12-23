@@ -55,7 +55,7 @@ func TestSidecarCheckClockIsInEveryGeneratedFile(t *testing.T) {
 		t.Error("the def does not name urnet_sidecar_check_clock")
 	}
 	cpp := testingGeneratedFile(t, "..", "include", "urnetwork_sdk.hpp")
-	if !strings.Contains(cpp, "inline void Sidecar::checkClock() const {\n\turnet_sidecar_check_clock(handle());\n}\n") {
+	if !strings.Contains(cpp, "URNETWORK_SDK_INLINE void Sidecar::checkClock() const {\n\turnet_sidecar_check_clock(handle());\n}\n") {
 		t.Error("the c++ wrapper's Sidecar does not call urnet_sidecar_check_clock on its handle")
 	}
 	exported, _ := testingCoverageReport(t)

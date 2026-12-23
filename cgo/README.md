@@ -15,7 +15,12 @@ Two headers ship with the libraries:
   `urnet::DeviceRemote`, ...; `urnet::Sub` closes on destruction), typed
   structs with json serialization for every data type, `std::function`
   callbacks, and `urnet::Error` exceptions. This is the intended api for the
-  c++ apps; the c header is the stable abi underneath. The exported
+  c++ apps; the c header is the stable abi underneath. Header-only, it costs
+  every including file over a minute of g++ time. An app compiles the functions
+  once instead: it defines `URNETWORK_SDK_DECLARATIONS` for all of its files,
+  and adds one file that defines `URNETWORK_SDK_BODIES` and includes the header.
+
+The exported
 surface tracks what the macOS app uses (the gomobile surface), including the
 device rpc control flow (`urnet_generate_device_rpc_key_material`,
 `urnet_device_local_set_rpc_server`, `urnet_new_device_remote_with_defaults`).

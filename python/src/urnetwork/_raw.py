@@ -845,6 +845,8 @@ def bind(lib):
     lib.urnet_api_open_network_menu_view_controller.restype = c_uint64
     lib.urnet_api_open_network_menu_view_controller_with_daemon.argtypes = [c_uint64, c_uint64]
     lib.urnet_api_open_network_menu_view_controller_with_daemon.restype = c_uint64
+    lib.urnet_api_open_network_menu_view_controller_with_daemon_settings.argtypes = [c_uint64, c_uint64, c_char_p]
+    lib.urnet_api_open_network_menu_view_controller_with_daemon_settings.restype = c_uint64
     lib.urnet_api_open_network_menu_view_controller_with_sidecar.argtypes = [c_uint64, c_uint64]
     lib.urnet_api_open_network_menu_view_controller_with_sidecar.restype = c_uint64
     lib.urnet_api_open_points_leaderboard_view_controller.argtypes = [c_uint64]
@@ -3667,6 +3669,8 @@ def bind(lib):
     lib.urnet_sidecar_get_discovery.restype = c_uint64
     lib.urnet_sidecar_get_enrollment.argtypes = [c_uint64]
     lib.urnet_sidecar_get_enrollment.restype = c_void_p
+    lib.urnet_sidecar_get_enrollment_relation.argtypes = [c_uint64, c_uint64]
+    lib.urnet_sidecar_get_enrollment_relation.restype = c_void_p
     lib.urnet_sidecar_get_evs.argtypes = [c_uint64]
     lib.urnet_sidecar_get_evs.restype = c_uint64
     lib.urnet_sidecar_get_mail.argtypes = [c_uint64]

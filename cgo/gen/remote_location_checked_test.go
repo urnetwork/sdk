@@ -49,7 +49,7 @@ func TestCheckedRemoteLocationGeneratedCppDistinguishesFailureAndNil(t *testing.
 		t.Fatal(err)
 	}
 	cpp := string(bytes)
-	_, tail, found := strings.Cut(cpp, "inline std::optional<ConnectLocation> DeviceRemote::getConnectLocationChecked() const {\n")
+	_, tail, found := strings.Cut(cpp, "URNETWORK_SDK_INLINE std::optional<ConnectLocation> DeviceRemote::getConnectLocationChecked() const {\n")
 	body, _, ended := strings.Cut(tail, "\n}\n")
 	if !found || !ended || !strings.Contains(body, "char* r_c = urnet_device_remote_get_connect_location_checked(handle(), &err_c);") {
 		t.Fatal("fresh C++ generation omitted the checked location call")
@@ -60,7 +60,7 @@ func TestCheckedRemoteLocationGeneratedCppDistinguishesFailureAndNil(t *testing.
 		t.Fatal("generated C++ conflated a failed observation with successful nil")
 	}
 	if !strings.Contains(cpp, "class DeviceRemote final : public Device {\n") ||
-		!strings.Contains(cpp, "inline std::optional<ConnectLocation> Device::getConnectLocation() const {\n") {
+		!strings.Contains(cpp, "URNETWORK_SDK_INLINE std::optional<ConnectLocation> Device::getConnectLocation() const {\n") {
 		t.Fatal("fresh generation removed the inherited legacy current-location getter")
 	}
 	exports, err := os.ReadFile(filepath.Join(output, "include", "urnetwork_sdk.def"))
