@@ -299,8 +299,9 @@ func TestSidecarStorageRemoteSendsEachCallAsTheDaemonTakesIt(t *testing.T) {
 	if result := act(storage.GiveUpImport); !result.Ok {
 		t.Fatalf("giving it up: %+v", result)
 	}
-	if daemon.last(t, sidecar.DaemonMethodStorageImport, true, imported); !imported.GiveUp || imported.Dir != "" {
-		t.Fatalf("giving up asked %+v", imported)
+	givenUp := &sidecar.DaemonStorageImportParams{}
+	if daemon.last(t, sidecar.DaemonMethodStorageImport, true, givenUp); !givenUp.GiveUp || givenUp.Dir != "" {
+		t.Fatalf("giving up asked %+v", givenUp)
 	}
 }
 
