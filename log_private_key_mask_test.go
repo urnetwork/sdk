@@ -46,6 +46,9 @@ func TestLogPrivateKeysAreMaskedOverTheirLines(t *testing.T) {
 			[]string{"config -----BEGIN PRIVATE KEY-----" + mask + `-----END PRIVATE KEY-----\n kept`, "kept 2"}},
 		{[]string{"-----BEGIN PRIVATE KEY-----" + body, body + "-----END PRIVATE KEY----- -----BEGIN PRIVATE KEY-----", body, "-----END PRIVATE KEY-----", "kept 3"},
 			[]string{"-----BEGIN PRIVATE KEY-----" + mask, mask + "-----END PRIVATE KEY----- -----BEGIN PRIVATE KEY-----", mask, "-----END PRIVATE KEY-----", "kept 3"}},
+		// a key whose end is missing, and the next one in its line
+		{[]string{"-----BEGIN PRIVATE KEY----- " + body + " -----BEGIN EC PRIVATE KEY-----" + body + "-----END EC PRIVATE KEY----- kept 4", "kept 5"},
+			[]string{"-----BEGIN PRIVATE KEY-----" + mask + "-----BEGIN EC PRIVATE KEY-----" + mask + "-----END EC PRIVATE KEY----- kept 4", "kept 5"}},
 		// no private key
 		{[]string{"-----BEGIN ", "-----BEGIN PUBLIC KEY-----", body, "-----END PUBLIC KEY-----", "-----END PRIVATE KEY-----", "a PRIVATE KEY", "-----BEGIN PRIVATE KEY"},
 			[]string{"-----BEGIN ", "-----BEGIN PUBLIC KEY-----", body, "-----END PUBLIC KEY-----", "-----END PRIVATE KEY-----", "a PRIVATE KEY", "-----BEGIN PRIVATE KEY"}},
@@ -65,8 +68,32 @@ func TestLogPrivateKeysAreMaskedOverTheirLines(t *testing.T) {
 	}
 }
 
-// A key that was cut off takes its hundred lines and no more, and none of the next
-// log's.
+// A key that begins while another one's end is missing is masked whole, wherever in
+// the other one's lines it stands, and so is a block of 300 lines.
+func TestLogPrivateKeyAfterAnUnfinishedOneIsMaskedWhole(t *testing.T) {
+	const keyLineCount = 300
+	for _, at := range []int{1, 50, 99, 100, logPrivateKeyMaxLineCount - 1, logPrivateKeyMaxLineCount, logPrivateKeyMaxLineCount + 1} {
+		lines := []string{"expected -----BEGIN PRIVATE KEY-----"}
+		for i := 1; i < at; i += 1 {
+			lines = append(lines, "a line of the log")
+		}
+		lines = append(lines, "-----BEGIN PGP PRIVATE KEY BLOCK-----")
+		for range keyLineCount {
+			lines = append(lines, testingLogPrivateKeyBody)
+		}
+		lines = append(lines, "-----END PGP PRIVATE KEY BLOCK-----", "kept 1")
+		masked := testingMaskedLogLines(t, lines...)
+		text := strings.Join(masked, "\n")
+		if strings.Contains(text, testingLogPrivateKeyBody) {
+			t.Errorf("the second key at line %d: %d of its lines stay", at, strings.Count(text, testingLogPrivateKeyBody))
+		}
+		if !strings.HasSuffix(text, "-----BEGIN PGP PRIVATE KEY BLOCK-----\n"+strings.Repeat(logPrivateKeyMask+"\n", keyLineCount)+"-----END PGP PRIVATE KEY BLOCK-----\nkept 1") {
+			t.Errorf("the second key at line %d ends %q", at, masked[len(masked)-2:])
+		}
+	}
+}
+
+// A key that was cut off takes its lines and no more, and none of the next log's.
 func TestLogPrivateKeyWithoutItsEndStopsAfterItsLines(t *testing.T) {
 	lines := []string{"-----BEGIN PRIVATE KEY-----"}
 	for range logPrivateKeyMaxLineCount {
@@ -74,7 +101,7 @@ func TestLogPrivateKeyWithoutItsEndStopsAfterItsLines(t *testing.T) {
 	}
 	lines = append(lines, "kept 1", "kept 2")
 	masked := testingMaskedLogLines(t, lines...)
-	if text := strings.Join(masked, "\n"); strings.Contains(text, testingLogPrivateKeyBody) || !strings.HasSuffix(text, logPrivateKeyMask+"\nkept 1\nkept 2") {
+	if text := strings.Join(masked, "\n"); strings.Count(text, logPrivateKeyMask) != logPrivateKeyMaxLineCount || !strings.HasSuffix(text, logPrivateKeyMask+"\nkept 1\nkept 2") {
 		t.Errorf("%q", text)
 	}
 	redactor := testingLogRedactor(t)
@@ -87,7 +114,7 @@ func TestLogPrivateKeyWithoutItsEndStopsAfterItsLines(t *testing.T) {
 // Read once, a line of nothing but markers takes a moment.
 func TestLogPrivateKeyMarkersCostOnePass(t *testing.T) {
 	for _, part := range []string{
-		"-----BEGIN ", "-----END ", "-----BEGIN PRIVATE KEY-----", "-----BEGIN PRIVATE KEY----------END PRIVATE KEY-----", "-----BEGIN -----END ", "-----BEGIN a-----", "-----",
+		"-----BEGIN ", "-----END ", "-----BEGIN PRIVATE KEY-----", "-----BEGIN PRIVATE KEY----------END PRIVATE KEY-----", "-----BEGIN -----END ", "-----BEGIN a-----", "-----", "-", "-----BEGIN PRIVATE KEY----",
 	} {
 		text := strings.Repeat(part, 1024*1024/len(part))
 		startTime := time.Now()

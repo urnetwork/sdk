@@ -17,8 +17,9 @@ import (
 const logPrivateKeyMask = "<secret:private-key>"
 
 // The most lines after a key's first marker that are masked when its second one
-// is missing: a log was cut there, or a message only names the marker.
-const logPrivateKeyMaxLineCount = 100
+// is missing: a log was cut there, or a message only names the marker. An RSA key
+// of 8192 bits has about 100, and a PGP block with subkeys several times that.
+const logPrivateKeyMaxLineCount = 500
 
 // The longest name of a marker, between BEGIN and its dashes.
 const logPemLabelMaxLength = 64
@@ -51,55 +52,57 @@ func (self *logPrivateKeyLines) maskLine(line string) string {
 	}
 	text := strings.TrimRight(line, "\r\n")
 	masked := &strings.Builder{}
-	writeKey := func(part string) {
-		if strings.TrimSpace(part) != "" {
+	write := func(part string) {
+		if inKey && strings.TrimSpace(part) != "" {
 			part = logPrivateKeyMask
 		}
 		masked.WriteString(part)
 	}
-	for {
-		if inKey {
-			end := strings.Index(text, "-----END ")
-			if end < 0 {
-				writeKey(text)
-				break
-			}
-			writeKey(text[:end])
-			text = text[end:]
+	written := 0
+	for from := 0; ; {
+		start, end, begins := logPrivateKeyMarker(text, from)
+		if start < 0 {
+			break
+		}
+		from = end
+		if begins {
+			// also in an open key, whose own end is missing: this key's lines count anew
+			write(text[written:start])
+			masked.WriteString(text[start:end])
+			written = end
+			inKey = true
+			self.lineCount = logPrivateKeyMaxLineCount
+		} else if inKey {
+			write(text[written:start])
+			written = start
 			inKey = false
 			self.lineCount = 0
 		}
-		markerEnd := logPrivateKeyMarkerEnd(text)
-		if markerEnd < 0 {
-			masked.WriteString(text)
-			break
-		}
-		masked.WriteString(text[:markerEnd])
-		text = text[markerEnd:]
-		inKey = true
-		self.lineCount = logPrivateKeyMaxLineCount
 	}
-	masked.WriteString(line[len(strings.TrimRight(line, "\r\n")):])
+	write(text[written:])
+	masked.WriteString(line[len(text):])
 	return masked.String()
 }
 
-// Where the first marker in text that begins a private key ends, or -1.
-func logPrivateKeyMarkerEnd(text string) int {
-	const begin, dashes = "-----BEGIN ", "-----"
-	for from := 0; ; {
-		i := strings.Index(text[from:], begin)
+// The next marker in text from from on, [start, end), or -1: one that begins a
+// private key, or one that ends anything, of which the first word is enough.
+func logPrivateKeyMarker(text string, from int) (start int, end int, begins bool) {
+	const dashes, begin, finish = "-----", "-----BEGIN ", "-----END "
+	for start = from; ; start += 1 {
+		i := strings.Index(text[start:], dashes)
 		if i < 0 {
-			return -1
+			return -1, -1, false
 		}
-		labelStart := from + i + len(begin)
-		labelLength := strings.Index(text[labelStart:], dashes)
-		if labelLength < 0 {
-			return -1
+		start += i
+		if strings.HasPrefix(text[start:], finish) {
+			return start, start + len(finish), false
 		}
-		label := text[labelStart : labelStart+labelLength]
-		if labelLength <= logPemLabelMaxLength && (strings.Contains(label, "PRIVATE KEY") || strings.HasPrefix(label, "OpenVPN ")) {
-			return labelStart + labelLength + len(dashes)
+		if strings.HasPrefix(text[start:], begin) {
+			labelStart := start + len(begin)
+			label, _, ok := strings.Cut(text[labelStart:min(labelStart+logPemLabelMaxLength+len(dashes), len(text))], dashes)
+			if ok && (strings.Contains(label, "PRIVATE KEY") || strings.HasPrefix(label, "OpenVPN ")) {
+				return start, labelStart + len(label) + len(dashes), true
+			}
 		}
-		from = labelStart + labelLength
 	}
 }
