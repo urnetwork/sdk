@@ -40151,6 +40151,21 @@ func urnet_sidecar_team_checkout(self C.uint64_t, requestJson *C.char, outError 
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_team_checkout_seats
+func urnet_sidecar_team_checkout_seats(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_team_checkout_seats")
+	self_, ok := resolveHandle[*sdk.SidecarTeam](uint64(self), "urnet_sidecar_team_checkout_seats")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.CheckoutSeats(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_team_create_auth_key
 func urnet_sidecar_team_create_auth_key(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_team_create_auth_key")

@@ -4772,6 +4772,7 @@ char* urnet_sidecar_team_audit_webhooks(uint64_t self, char** out_error);
 char* urnet_sidecar_team_change_mail_domain(uint64_t self, const char* expected_member_id, const char* request_json, char** out_error);
 char* urnet_sidecar_team_change_personal_mail_domain(uint64_t self, const char* expected_user_id, const char* request_json, char** out_error);
 char* urnet_sidecar_team_checkout(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_checkout_seats(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_create_auth_key(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_create_oauth_client(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_create_team(uint64_t self, const char* request_json, char** out_error);

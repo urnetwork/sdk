@@ -16,10 +16,14 @@ package sdk
 //	                    that wait. Sent again after a failure of the network, it charges once
 //	RemoveSeats(json)   {"seats", "renews"}: stops that many seats, which nobody holds, renewing at the period's end;
 //	                    renews is what Seats answered, so a second press removes nothing twice
+//	CheckoutSeats(json) {"seats", "ui_mode", "redirect_on_completion"}: where Seats answered checkout, the Stripe
+//	                    Checkout of the team's first further seats, answered as Checkout's is; the Owner's or a
+//	                    Billing admin's too
 //
 // Invite's answer says seats_full where the person it invites will wait, and AcceptInvite's waiting_for_seat where the
-// joining person does, each with the roles that add a seat (approver_roles). A team bought in a store or by x402 adds
-// its seats there: the server refuses it here with seats_not_sold.
+// joining person does, each with the roles that add a seat (approver_roles). A team a store bills buys its first further
+// seats by CheckoutSeats and the rest by a quote. One bought by x402 adds its seats there: the server refuses it here
+// with seats_not_sold.
 
 import (
 	"context"
@@ -108,6 +112,8 @@ type sidecarTeamSeatsAnswer struct {
 	// What one further seat costs, in USD a month, and whether the team can buy one here now.
 	SeatUsd float64 `json:"seat_usd,omitempty"`
 	Sold    bool    `json:"sold"`
+	// The next seat is bought by CheckoutSeats, not by a quote.
+	Checkout bool `json:"checkout,omitempty"`
 	// The person may add and remove seats, and the roles that may.
 	MayApprove    bool     `json:"may_approve"`
 	ApproverRoles []string `json:"approver_roles,omitempty"`
@@ -120,6 +126,7 @@ func (self *SidecarTeam) Seats() (string, error) {
 			Seats         *sidecarTeamSeatsWire `json:"seats"`
 			SeatUsd       float64               `json:"seat_usd"`
 			Sold          bool                  `json:"sold"`
+			Checkout      bool                  `json:"checkout"`
 			MayApprove    bool                  `json:"may_approve"`
 			ApproverRoles []string              `json:"approver_roles"`
 		}{}
@@ -133,7 +140,8 @@ func (self *SidecarTeam) Seats() (string, error) {
 			return self.answer(answer, refusal)
 		}
 		answer.Seats = result.Seats.state(userId)
-		answer.SeatUsd, answer.Sold, answer.MayApprove, answer.ApproverRoles = result.SeatUsd, result.Sold, result.MayApprove, result.ApproverRoles
+		answer.SeatUsd, answer.Sold, answer.Checkout = result.SeatUsd, result.Sold, result.Checkout
+		answer.MayApprove, answer.ApproverRoles = result.MayApprove, result.ApproverRoles
 		return self.answer(answer, nil)
 	})
 }
@@ -220,6 +228,24 @@ func (self *SidecarTeam) ApproveSeats(requestJson string) (string, error) {
 		answer.Seats, answer.LetInCount = result.Seats.state(userId), result.LetInCount
 		self.Refresh()
 		return self.answer(answer, nil)
+	})
+}
+
+// The Stripe Checkout of the team's first further seats (the file's comment).
+func (self *SidecarTeam) CheckoutSeats(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &struct {
+			Seats                int64  `json:"seats"`
+			UiMode               string `json:"ui_mode,omitempty"`
+			RedirectOnCompletion string `json:"redirect_on_completion,omitempty"`
+		}{}
+		if err := sidecarTeamDecode(requestJson, request); err != nil {
+			return "", err
+		}
+		if request.Seats < 1 {
+			return self.answer(&sidecarTeamCheckoutAnswer{}, sidecarTeamRequestRefusal("a checkout names 1 seat or more"))
+		}
+		return self.openCheckout(request, (*Api).teamSeatCheckout)
 	})
 }
 

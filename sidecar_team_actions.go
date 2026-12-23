@@ -356,33 +356,38 @@ func (self *SidecarTeam) Checkout(requestJson string) (string, error) {
 		if err := sidecarTeamDecode(requestJson, request); err != nil {
 			return "", err
 		}
-		body, err := sidecarTeamBody(request)
-		if err != nil {
-			return "", err
-		}
-		result := &struct {
-			UiMode         string                 `json:"ui_mode,omitempty"`
-			CheckoutUrl    string                 `json:"checkout_url,omitempty"`
-			ClientSecret   string                 `json:"client_secret,omitempty"`
-			PublishableKey string                 `json:"publishable_key,omitempty"`
-			SessionId      string                 `json:"session_id,omitempty"`
-			Error          *sidecarTeamRouteError `json:"error,omitempty"`
-		}{}
-		answer := &sidecarTeamCheckoutAnswer{}
-		ctx, cancel := self.callCtx()
-		defer cancel()
-		if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
-			return api.teamCheckout(ctx, body)
-		}, result); refusal != nil {
-			return self.answer(answer, refusal)
-		}
-		if result.Error != nil {
-			return self.answer(answer, self.routeRefusal(result.Error))
-		}
-		answer.UiMode, answer.CheckoutUrl, answer.ClientSecret = result.UiMode, result.CheckoutUrl, result.ClientSecret
-		answer.PublishableKey, answer.SessionId = result.PublishableKey, result.SessionId
-		return self.answer(answer, nil)
+		return self.openCheckout(request, (*Api).teamCheckout)
 	})
+}
+
+// Asks route for a Stripe Checkout and answers it.
+func (self *SidecarTeam) openCheckout(request any, route func(api *Api, ctx context.Context, requestBody []byte) ([]byte, error)) (string, error) {
+	body, err := sidecarTeamBody(request)
+	if err != nil {
+		return "", err
+	}
+	result := &struct {
+		UiMode         string                 `json:"ui_mode,omitempty"`
+		CheckoutUrl    string                 `json:"checkout_url,omitempty"`
+		ClientSecret   string                 `json:"client_secret,omitempty"`
+		PublishableKey string                 `json:"publishable_key,omitempty"`
+		SessionId      string                 `json:"session_id,omitempty"`
+		Error          *sidecarTeamRouteError `json:"error,omitempty"`
+	}{}
+	answer := &sidecarTeamCheckoutAnswer{}
+	ctx, cancel := self.callCtx()
+	defer cancel()
+	if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
+		return route(api, ctx, body)
+	}, result); refusal != nil {
+		return self.answer(answer, refusal)
+	}
+	if result.Error != nil {
+		return self.answer(answer, self.routeRefusal(result.Error))
+	}
+	answer.UiMode, answer.CheckoutUrl, answer.ClientSecret = result.UiMode, result.CheckoutUrl, result.ClientSecret
+	answer.PublishableKey, answer.SessionId = result.PublishableKey, result.SessionId
+	return self.answer(answer, nil)
 }
 
 // SwitchNetwork's answer: the sign-in token for the network switched to, once.

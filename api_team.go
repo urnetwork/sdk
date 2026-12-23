@@ -177,6 +177,12 @@ func (self *Api) teamSeatRemove(ctx context.Context, requestBody []byte) ([]byte
 	return self.teamPost(ctx, fmt.Sprintf("%s/network/team-seat-remove", self.apiUrl), requestBody)
 }
 
+// POST /network/team-seat-checkout {seats, ui_mode, redirect_on_completion}: the Stripe Checkout of the first further
+// seats of a team whose included ones a store bills.
+func (self *Api) teamSeatCheckout(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/team-seat-checkout", self.apiUrl), requestBody)
+}
+
 // POST /auth/network-switch {network_id}: the person's sign-in token for another network it signs in to.
 func (self *Api) teamNetworkSwitch(ctx context.Context, requestBody []byte) ([]byte, error) {
 	return self.teamPost(ctx, fmt.Sprintf("%s/auth/network-switch", self.apiUrl), requestBody)

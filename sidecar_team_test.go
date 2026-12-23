@@ -595,9 +595,10 @@ func TestSidecarTeamActionsReachTheirRoutes(t *testing.T) {
 	seats := `{"paid":3,"renews":3,"used":3,"included":3,"further":0,"period_end_time":"2026-12-31T00:00:00Z","waiting_count":2,"waiting":[` +
 		`{"member_id":"` + teamTestOtherMemberId + `","email":"priya@team-test.example","inviter_user_id":"` + credentialTestUserId + `","create_time":"2026-11-30T11:00:00Z"},` +
 		`{"member_id":"` + teamTestOwedMemberId + `","email":"lena@team-test.example","needs_admission":true,"create_time":"2026-11-30T12:00:00Z"}]}`
-	server.set("GET /network/team-seats", 0, `{"seats":`+seats+`,"seat_usd":10,"sold":true,"may_approve":true,"approver_roles":["owner","billing_admin"]}`)
+	server.set("GET /network/team-seats", 0, `{"seats":`+seats+`,"seat_usd":10,"sold":true,"checkout":true,"may_approve":true,"approver_roles":["owner","billing_admin"]}`)
 	server.set("POST /network/team-seat-quote", 0, `{"order_id":"`+teamTestSeatOrderId+`","expire_time":"2026-12-07T12:00:00Z","seats":1,"amount_cents":750,"renew_cents":1000,"period_end_time":"2026-12-31T00:00:00Z"}`)
 	server.set("POST /network/team-seat-approve", 0, `{"paid":true,"seats":{"paid":4,"renews":4,"used":4,"included":3,"further":1,"waiting_count":1},"let_in_count":1}`)
+	server.set("POST /network/team-seat-checkout", 0, `{"ui_mode":"hosted","checkout_url":"https://checkout.example/seats"}`)
 	server.set("POST /network/team-seat-remove", 0, `{"removed":true,"seats":{"paid":4,"renews":3,"used":3,"included":3,"further":1,"waiting_count":0}}`)
 	server.set("POST /network/auth-keys", 0, `{"auth_key_id":"`+teamTestAuthKeyId+`","auth_key":"ur-authkey-testbearer","expire_time":"2026-12-30T12:00:00Z"}`)
 	server.set("POST /network/auth-key-revoke", 0, `{"bundle_still_admits":false}`)
@@ -655,6 +656,7 @@ func TestSidecarTeamActionsReachTheirRoutes(t *testing.T) {
 				connect.AssertEqual(t, found["needs_admission"], true)
 				connect.AssertEqual(t, answer["seat_usd"], float64(10))
 				connect.AssertEqual(t, answer["sold"], true)
+				connect.AssertEqual(t, answer["checkout"], true)
 				connect.AssertEqual(t, answer["may_approve"], true)
 				connect.AssertEqual(t, answer["approver_roles"], []any{"owner", "billing_admin"})
 			}},
@@ -673,6 +675,11 @@ func TestSidecarTeamActionsReachTheirRoutes(t *testing.T) {
 				connect.AssertEqual(t, held["paid"], float64(4))
 				connect.AssertEqual(t, held["further"], float64(1))
 				connect.AssertEqual(t, answer["let_in_count"], float64(1))
+			}},
+		{route: "POST /network/team-seat-checkout", body: `{"seats":2,"ui_mode":"hosted"}`,
+			run: func() (string, error) { return team.CheckoutSeats(`{"seats":2,"ui_mode":"hosted"}`) },
+			check: func(answer map[string]any) {
+				connect.AssertEqual(t, answer["checkout_url"], "https://checkout.example/seats")
 			}},
 		{route: "POST /network/team-seat-remove", body: `{"seats":1,"renews":4}`,
 			run: func() (string, error) { return team.RemoveSeats(`{"seats":1,"renews":4}`) },
@@ -806,6 +813,7 @@ func TestSidecarTeamSeatsRefuseWhatNamesNothing(t *testing.T) {
 		func() (string, error) { return team.QuoteSeats(`{"seats":-1}`) },
 		func() (string, error) { return team.ApproveSeats(`{}`) },
 		func() (string, error) { return team.RemoveSeats(`{"seats":0,"renews":4}`) },
+		func() (string, error) { return team.CheckoutSeats(`{}`) },
 		// a removal says which seats it was read from
 		func() (string, error) { return team.RemoveSeats(`{"seats":1}`) },
 	} {
