@@ -620,10 +620,11 @@ func TestSidecarStorageLocalIsTheCoresOnceEvsRuns(t *testing.T) {
 	if result, err := backup.await(t); err != nil || result.Ok || result.Code != sidecarStorageRefused {
 		t.Fatalf("a desktop's backup switch: %+v %v", result, err)
 	}
-	// format 2 is the act of whoever holds a store: a desktop that holds none yet turns nothing on
+	// format 2 is the act of whoever holds a store: a desktop that holds none yet, whose store reads as the hosted one
+	// before enrollment, turns nothing on
 	format2 := newTestEvsCallback[*SidecarResult]()
 	storage.SetFormat2(true, true, true, format2)
-	if result, err := format2.await(t); err != nil || result.Ok || result.Code != sidecarStorageNotDriver {
+	if result, err := format2.await(t); err != nil || result.Ok || result.Code != sidecarStorageRefused {
 		t.Fatalf("format 2 on a desktop that holds no store: %+v %v", result, err)
 	}
 	if state := local.Core().StorageStatus(); state.Format2 || state.Format2Purge || state.Format2Drop {
