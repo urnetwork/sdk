@@ -23,6 +23,11 @@
       "storeSubscription": "a browser has no store"
     }
   },
+  "connectedApps": {
+    "unversioned": [
+      "closeChange", "closeSite", "confirmChange", "loadEarlier", "loadMore", "openChange", "openSite", "refresh", "setAtStart", "setQuery"
+    ]
+  },
   "teamJoin": {
     "unversioned": ["join", "openTeam", "refresh", "setInvite"]
   }

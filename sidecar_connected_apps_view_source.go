@@ -1,10 +1,10 @@
-//go:build !ios_extension && !sidecar_http && !js
+//go:build !ios_extension && !sidecar_page
 
 package sdk
 
-// sidecar_connected_apps_view_source.go -- the Connected apps page over this
-// Sidecar's ConnectedApps (sidecar_connected_apps.go), for the member that is
-// signed in to the page's Api.
+// sidecar_connected_apps_view_source.go -- the Connected apps page over
+// ConnectedApps (sidecar_connected_apps.go), for the member that is signed in to
+// the page's Api.
 
 import (
 	"context"
@@ -13,17 +13,20 @@ import (
 )
 
 type sidecarConnectedAppsCoreSource struct {
-	owner *Sidecar
-	api   *Api
+	// the sites, until release lets go of them
+	hold func() (apps *SidecarConnectedApps, release func())
+	api  *Api
 	// the member whose page it is, "" for none
 	memberId string
 }
 
-func newSidecarConnectedAppsViewSource(owner *Sidecar, api *Api) *sidecarConnectedAppsCoreSource {
-	self := &sidecarConnectedAppsCoreSource{owner: owner, api: api}
+func newSidecarConnectedAppsCoreSource(hold func() (*SidecarConnectedApps, func()), api *Api) *sidecarConnectedAppsCoreSource {
+	self := &sidecarConnectedAppsCoreSource{hold: hold, api: api}
 	if api != nil {
-		if person, ok := sidecarViewPersonOf(api.networkCredential()); ok {
-			self.memberId = person.memberId.String()
+		if claims, ok := unverifiedCredentialClaims(api.networkCredential()); ok && claims["client_id"] == nil {
+			if memberId := sidecarConnectedAppsMember(claims); memberId != nil {
+				self.memberId = memberId.String()
+			}
 		}
 	}
 	return self
@@ -31,7 +34,9 @@ func newSidecarConnectedAppsViewSource(owner *Sidecar, api *Api) *sidecarConnect
 
 // See sidecarConnectedAppsSource.
 func (self *sidecarConnectedAppsCoreSource) sites() ([]byte, error) {
-	stateJson, err := self.owner.ConnectedApps().StateForMember(self.memberId)
+	apps, release := self.hold()
+	defer release()
+	stateJson, err := apps.StateForMember(self.memberId)
 	return []byte(stateJson), err
 }
 
@@ -42,18 +47,21 @@ func (self sidecarConnectedAppsCoreListener) OnConnectedAppsChanged() {
 }
 
 func (self *sidecarConnectedAppsCoreSource) listen(changed func()) Sub {
-	apps := self.owner.ConnectedApps()
-	release := apps.holdApi(self.api)
+	apps, release := self.hold()
+	releaseApi := apps.holdApi(self.api)
 	// listening asks for a read
 	sub := apps.AddListener(sidecarConnectedAppsCoreListener(changed))
 	return newSub(func() {
 		sub.Close()
+		releaseApi()
 		release()
 	})
 }
 
 func (self *sidecarConnectedAppsCoreSource) refresh() {
-	self.owner.ConnectedApps().Refresh()
+	apps, release := self.hold()
+	defer release()
+	apps.Refresh()
 }
 
 func (self *sidecarConnectedAppsCoreSource) deviceNames(ctx context.Context) (map[string]string, error) {
@@ -91,9 +99,13 @@ func sidecarConnectedAppsChangeError(answerJson string, err error) error {
 }
 
 func (self *sidecarConnectedAppsCoreSource) revoke(ctx context.Context, scope string, grantId string) error {
-	return sidecarConnectedAppsChangeError(self.owner.ConnectedApps().RevokeForMember(self.memberId, scope, grantId))
+	apps, release := self.hold()
+	defer release()
+	return sidecarConnectedAppsChangeError(apps.RevokeForMember(self.memberId, scope, grantId))
 }
 
 func (self *sidecarConnectedAppsCoreSource) forget(ctx context.Context, scope string, origin string) error {
-	return sidecarConnectedAppsChangeError(self.owner.ConnectedApps().ForgetForMember(self.memberId, scope, origin))
+	apps, release := self.hold()
+	defer release()
+	return sidecarConnectedAppsChangeError(apps.ForgetForMember(self.memberId, scope, origin))
 }

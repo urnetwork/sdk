@@ -1,11 +1,9 @@
-//go:build !ios_extension && (sidecar_http || js)
+//go:build !ios_extension && (sidecar_page || (sidecar_http && !js))
 
 package sdk
 
-// sidecar_connected_apps_view_none.go -- the Connected apps page where no sidecar
-// is linked, as in a page.
-// TODO a page's own source: the sites are the server's, so a page may read them
-// once it is decided what a browser may reach.
+// sidecar_connected_apps_view_none.go -- the Connected apps page where neither a
+// sidecar nor the account's sign-in is, as in the page's Worker.
 
 import (
 	"context"
