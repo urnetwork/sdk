@@ -169,6 +169,10 @@ func TestNugetAndRubyUploadExactCheckedBytes(t *testing.T) {
 			if r.Method != "PUT" || r.Header.Get("X-NuGet-ApiKey") != "nuget-test" {
 				t.Fatal("incorrect NuGet authentication/method")
 			}
+			// nuget.org asks every client that pushes to name its protocol
+			if r.Header.Get("X-NuGet-Protocol-Version") != "4.1.0" {
+				t.Fatal("no NuGet protocol version")
+			}
 			_, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 			if err != nil {
 				t.Fatal(err)

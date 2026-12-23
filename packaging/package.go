@@ -134,6 +134,21 @@ func languageVersion(language, version string) string {
 	}
 	return version
 }
+
+// The name a Ruby of the platform calls itself. RubyGems compares it literally:
+// 64-bit Windows is x64, while Linux and macOS on the same processor are x86_64.
+func gemPlatform(platform string) string {
+	name := map[string]string{
+		"darwin-amd64":  "x86_64-darwin",
+		"darwin-arm64":  "arm64-darwin",
+		"linux-amd64":   "x86_64-linux",
+		"linux-arm64":   "aarch64-linux",
+		"windows-amd64": "x64-mingw-ucrt",
+		"windows-arm64": "aarch64-mingw-ucrt",
+	}[platform]
+	require(name != "", "unsupported Ruby platform: %s", platform)
+	return name
+}
 func wheelPlatform(e library) string {
 	system, arch, _ := strings.Cut(e.Platform, "-")
 	switch system {
@@ -227,12 +242,7 @@ func buildPackage(language string, m nativeManifest, out string) {
 				must(os.RemoveAll(filepath.Join(stage, "build")))
 				command(stage, map[string]string{"SDK_WHEEL_PLATFORM": wheelPlatform(entry)}, buildPython(), "-m", "build", "--wheel", "--outdir", artifacts)
 			} else {
-				system, arch, _ := strings.Cut(entry.Platform, "-")
-				cpu := map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[arch]
-				if arch == "arm64" && system == "darwin" {
-					cpu = "arm64"
-				}
-				platform := cpu + "-" + map[string]string{"darwin": "darwin", "linux": "linux", "windows": "mingw-ucrt"}[system]
+				platform := gemPlatform(entry.Platform)
 				command(stage, map[string]string{"SDK_GEM_PLATFORM": platform}, "gem", "build", "urnetwork.gemspec", "--output", filepath.Join(artifacts, packageName+"-"+languageVersion(language, packageVersion())+"-"+platform+".gem"))
 			}
 		}

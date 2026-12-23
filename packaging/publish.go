@@ -78,7 +78,7 @@ func npmCredentialConfig() string {
 type registryClient struct{ client *http.Client }
 
 func newRegistryClient() registryClient {
-	return registryClient{&http.Client{Timeout: 5 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error {
+	return registryClient{&http.Client{Timeout: 30 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error {
 		return fmt.Errorf("authenticated upload unexpectedly redirected")
 	}}}
 }
@@ -226,7 +226,7 @@ func (c registryClient) publishNuget(artifacts []string) {
 		if strings.HasSuffix(p, ".nupkg") {
 			found = true
 			b, contentType := multipartFile("package", p)
-			c.request("https://www.nuget.org/api/v2/package", "PUT", b, map[string]string{"X-NuGet-ApiKey": os.Getenv("NUGET_API_KEY"), "Content-Type": contentType})
+			c.request("https://www.nuget.org/api/v2/package", "PUT", b, map[string]string{"X-NuGet-ApiKey": os.Getenv("NUGET_API_KEY"), "X-NuGet-Protocol-Version": "4.1.0", "Content-Type": contentType})
 		}
 	}
 	require(found, "missing NuGet package")
