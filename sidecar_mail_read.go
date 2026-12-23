@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Reading mail on SidecarMail's backends (DESIGN.md §15.7, §15.9, §18.5; DESIGN-UI.md's B1, B3, B4, B12, B14 and B20;
 // UI-HANDOFF.md section 5.4's sdk-mail-read): what the Burner inbox (sidecar_mail_inbox.go) and MarkSeen ask, each the

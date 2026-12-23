@@ -16,6 +16,7 @@ import (
 // What a js Sidecar has of the page's Worker.
 type sidecarPageCore struct {
 	core *sidecar.Sidecar
+	sidecarPageMail
 }
 
 var errSidecarPageRemote = errors.New("the page's sidecar has no daemon")

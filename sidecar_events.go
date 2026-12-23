@@ -14,7 +14,6 @@ package sdk
 import (
 	"context"
 	"sync/atomic"
-	"time"
 
 	"github.com/urnetwork/connect"
 
@@ -225,14 +224,6 @@ func sidecarIdOf(id *sidecar.Id) *Id {
 		return nil
 	}
 	return newId([16]byte(*id))
-}
-
-// Unix milliseconds, 0 for the zero time.
-func sidecarMillisOf(t time.Time) int64 {
-	if t.IsZero() {
-		return 0
-	}
-	return t.UnixMilli()
 }
 
 // A copy, nil for none.

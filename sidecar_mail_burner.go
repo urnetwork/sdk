@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // SidecarMail's burner and one-time-code calls (§15.9's app seams, §18.5; SDK-M8-04, wired by sdk-mail-wiring):
 // CreateBurner(site), Burn(address) and GetOneTimeCodes(since), with the pause, resume and listing the book makes

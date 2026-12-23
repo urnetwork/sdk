@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Burner's passkeys (AN-8's B6 and B8; DESIGN.md §15.8, owner decision 917; sdk-ui-mail-passkeys): the two Book calls
 // a platform's passkey provider relays (Android's credential provider, android-ui-autofill), each the person's act,

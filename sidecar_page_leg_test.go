@@ -34,6 +34,7 @@ var sidecarPageLegBase = []string{
 	"exported_list.go",
 	"exported_time.go",
 	"id.go",
+	"id_list.go",
 	"sub.go",
 	"trace.go",
 	"view_controller_interface.go",

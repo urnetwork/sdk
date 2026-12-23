@@ -1,0 +1,172 @@
+//go:build !ios_extension && !js
+
+package sdk
+
+// sidecar_mail_desk_app.go -- what the mail screens ask of the app around this
+// Sidecar's mail: its store on the device, its Team, and a request that leaves for
+// a list's own server. The page's Worker has none of them
+// (sidecar_mail_desk_page_js.go).
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"strings"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// What the codes of an Unsubscribe's own refusals begin with.
+const sidecarMailUnsubscribeCodePrefix = "MAIL_UNSUBSCRIBE_"
+
+// A device asks a list's own server to stop its mail.
+const sidecarMailUnsubscribes = true
+
+// The most pages of the Team's people read for their names: 4, the server's
+// thousand to a page.
+const sidecarMailTeamPageCount = 4
+
+// Who a view's member is and the store their sign-in is kept in, nil for none.
+type sidecarMailStored interface {
+	stored() (store *LocalState, networkId string, memberId string)
+}
+
+// See sidecarMailDeskSource. A device finishes what a person approves where it
+// holds the gate itself, and offers that where it can keep the choice.
+func (self *sidecarMailOwnerSource) readSendWhenApproved(ctx context.Context) (*sidecarDeskSendChoice, error) {
+	mail, err := self.mail(ctx)
+	if err != nil {
+		return nil, err
+	}
+	member, ok := self.sidecarViewMember.(sidecarMailStored)
+	if _, completes := mail.backend.(sidecarMailCompletionBackend); !ok || !completes {
+		return &sidecarDeskSendChoice{}, nil
+	}
+	store, networkId, memberId := member.stored()
+	if store == nil {
+		return &sidecarDeskSendChoice{}, nil
+	}
+	return &sidecarDeskSendChoice{offered: true, on: store.getSendWhenApproved(networkId, memberId)}, nil
+}
+
+// See sidecarMailDeskSource.
+func (self *sidecarMailOwnerSource) setSendWhenApproved(ctx context.Context, on bool) error {
+	member, ok := self.sidecarViewMember.(sidecarMailStored)
+	if !ok {
+		return errSidecarViewLeft
+	}
+	store, networkId, memberId := member.stored()
+	if store == nil {
+		return errSidecarViewLeft
+	}
+	return store.setSendWhenApproved(networkId, memberId, on)
+}
+
+// See sidecarMailDeskSource: the person's tap, which the daemon takes confirmed.
+func (self *sidecarMailOwnerSource) unsubscribe(ctx context.Context, id string) (string, error) {
+	ref, err := sidecar.ParseMailMessageRef(id)
+	if err != nil {
+		return "", sidecarMailRefusalOf(err)
+	}
+	mail, err := self.mail(ctx)
+	if err != nil {
+		return "", sidecarMailRefusalOf(err)
+	}
+	callCtx, cancel := context.WithTimeout(ctx, mail.settings.CallTimeout)
+	defer cancel()
+	backend, err := mail.readBackend()
+	if err != nil {
+		return "", sidecarMailRefusalOf(err)
+	}
+	unsubscriber, ok := backend.(sidecarMailUnsubscribeBackend)
+	if !ok {
+		return "", sidecarMailRefusalOf(errSidecarMailNotLanded("unsubscribe from a list"))
+	}
+	result, err := unsubscriber.unsubscribe(callCtx, ref)
+	if err != nil {
+		refusal := sidecarMailRefusalOf(err)
+		if code := sidecarMailUnsubscribeCodeOf(err); strings.HasPrefix(code, sidecarMailUnsubscribeCodePrefix) {
+			refusal = &sidecarMailRefusal{code: code}
+		}
+		return "", refusal
+	}
+	if result == nil {
+		return "", &sidecarMailRefusal{code: sidecarMailCodeUnsubscribeUncertain, unknown: true}
+	}
+	switch result.State {
+	case sidecar.MailUnsubscribeStateSent:
+		return SidecarMailUnsubscribeSent, nil
+	case sidecar.MailUnsubscribeStateQueued:
+		return SidecarMailUnsubscribeQueued, nil
+	case sidecar.MailUnsubscribeStateRefused:
+		return SidecarMailUnsubscribeRefused, nil
+	}
+	// a state this app does not know is no claim that it went out
+	return "", &sidecarMailRefusal{code: sidecarMailCodeUnsubscribeUncertain, unknown: true}
+}
+
+// See sidecarMailPeopleSource: with no Team standing the person is alone, as far
+// as this device can tell.
+func (self *sidecarMailOwnerSource) readTeam(ctx context.Context, memberIds []string) (*sidecarDeskTeam, error) {
+	if self.api == nil {
+		return nil, &sidecarReadError{id: sidecarTeamCodeCredential}
+	}
+	credential := sidecarTeamCredentialOf(self.api.networkCredential())
+	if credential.networkId == nil {
+		return nil, &sidecarReadError{id: sidecarTeamCodeCredential}
+	}
+	if credential.memberId == nil {
+		return &sidecarDeskTeam{standing: self.owner.GetDirectory() != nil}, nil
+	}
+	team := &sidecarDeskTeam{memberId: credential.memberId.String(), standing: true, names: map[string]string{}}
+	after := ""
+	for range sidecarMailTeamPageCount {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		request := map[string]string{}
+		if after != "" {
+			request["after"] = after
+		}
+		requestJson, err := json.Marshal(request)
+		if err != nil {
+			return nil, err
+		}
+		answerJson, err := self.owner.Team().MembersForMemberWithApi(self.api, team.memberId, string(requestJson))
+		if err != nil {
+			return nil, err
+		}
+		page := &sidecarTeamMembersAnswer{}
+		if err := json.Unmarshal([]byte(answerJson), page); err != nil {
+			return nil, err
+		}
+		if !page.Ok {
+			switch page.Code {
+			case sidecarTeamCodeClosed, sidecarTeamCodeCredential, sidecarTeamCodeRole, sidecarTeamCodeSessionChanged,
+				sidecarTeamCodeSignedOut, sidecarTeamCodeWrongMember, sidecarTeamCodeWrongNetwork:
+				// the person is not that member now, so nothing of the Team is theirs
+				return nil, &sidecarReadError{id: page.Code}
+			}
+			// the names are missing, and who may be chosen is known
+			return team, nil
+		}
+		last := ""
+		for _, member := range page.Members {
+			if member == nil || member.MemberId == nil {
+				continue
+			}
+			last = member.MemberId.String()
+			if _, found := slices.BinarySearch(memberIds, last); found && member.Email != "" {
+				team.names[last] = member.Email
+			}
+			if last == team.memberId {
+				team.canInvite = member.Role == "owner" || member.Role == "admin"
+			}
+		}
+		if !page.More || last == "" || last == after {
+			break
+		}
+		after = last
+	}
+	return team, nil
+}

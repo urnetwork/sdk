@@ -984,9 +984,6 @@ var sidecarRevokeCodes = []string{
 	SidecarCodeRevokeRefused,
 }
 
-// The daemon's FAILED_PRECONDITION, §5.8's network-scoped call with no network to act on.
-const sidecarControlCodeFailedPrecondition = -32004
-
 // A result for a call that answered value or err: Ok on success, and on statements signed and kept whose post goes
 // again (ErrSidecarActPending), which is a decision made; else a refusal with its code. approval_pending:<id> is
 // sidecarResultOf's.
@@ -1290,9 +1287,6 @@ const (
 	sidecarControlMethodDevicesRevokeBegin    = "devices.revoke.begin"
 	sidecarControlMethodDevicesRevokeFinish   = "devices.revoke.finish"
 )
-
-// JSON-RPC's method not found: a daemon from before a method.
-const sidecarControlCodeMethodNotFound = -32601
 
 // approvals.list's item, as cli's ur approve answers it.
 type sidecarControlApprovalItem struct {
