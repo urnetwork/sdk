@@ -194,6 +194,14 @@ func TestSidecarShellLanding(t *testing.T) {
 			sidecarShellLanding{tabId: "connect", tap: true},
 			sidecarShellLanding{tabId: "bot", screenIds: []string{"needs_you"}, once: true},
 		},
+		{
+			"program:01890a5d-ac96-774b-bcce-b302099a8057",
+			sidecarShellLanding{tabId: "connect", tap: true},
+			sidecarShellLanding{tabId: "bot", screenIds: []string{"program"}, itemId: "01890a5d-ac96-774b-bcce-b302099a8057", once: true},
+		},
+		// no program's id
+		{"program:", sidecarShellLanding{tabId: "connect", tap: true}, sidecarShellLanding{tabId: "connect", tap: true}},
+		{"program:../settings", sidecarShellLanding{tabId: "connect", tap: true}, sidecarShellLanding{tabId: "connect", tap: true}},
 		// a name no one knows shows Connect as it was left
 		{"no_such_link", sidecarShellLanding{tabId: "connect"}, sidecarShellLanding{tabId: "connect"}},
 		{"onboarding_no_such_step", sidecarShellLanding{tabId: "connect"}, sidecarShellLanding{tabId: "connect"}},

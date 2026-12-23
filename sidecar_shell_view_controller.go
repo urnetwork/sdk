@@ -134,8 +134,10 @@ type SidecarShellLanding struct {
 	Tap bool `json:"tap"`
 	// the screens to put on it, in order
 	ScreenIds *StringList `json:"screen_ids"`
-	// where the last screen already shows, keep it rather than put a second on it
+	// where the last screen already shows, with the same ItemId, keep it rather than put a second on it
 	Once bool `json:"once"`
+	// what the last screen shows, "" for a screen that is one: the program's id
+	ItemId string `json:"item_id"`
 }
 
 // The bar as its source answers it; the zero value is no bar.
@@ -597,7 +599,7 @@ func (self *SidecarShellViewController) LandSurvey() *SidecarShellLanding {
 }
 
 func (self sidecarShellLanding) landing() *SidecarShellLanding {
-	landing := &SidecarShellLanding{TabId: self.tabId, Tap: self.tap, ScreenIds: NewStringList(), Once: self.once}
+	landing := &SidecarShellLanding{TabId: self.tabId, Tap: self.tap, ScreenIds: NewStringList(), Once: self.once, ItemId: self.itemId}
 	landing.ScreenIds.addAll(self.screenIds...)
 	return landing
 }
