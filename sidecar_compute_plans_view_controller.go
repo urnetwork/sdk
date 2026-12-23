@@ -132,6 +132,10 @@ const (
 	SidecarComputeActPage = "open_page"
 	// read what is missing again
 	SidecarComputeActRetry = "retry"
+	// read whether a payment that was begun went through. It never pays, and
+	// nothing is sold on the sheet until it is known: a quiet button, with Done
+	// as the main one
+	SidecarComputeActCheck = "check"
 )
 
 // Whether the button can be pressed (SidecarComputeButton.State).
@@ -147,10 +151,6 @@ const (
 const (
 	// the plans or the store's prices are being read
 	SidecarComputeReasonLoading = "loading"
-	// paid, and being added
-	SidecarComputeReasonCrediting = "crediting"
-	// the store is finishing it
-	SidecarComputeReasonStorePending = "store_pending"
 	// the request was sent
 	SidecarComputeReasonSent = "sent"
 	// no amount of credits is on sale here
@@ -235,10 +235,17 @@ type sidecarComputePlansState struct {
 
 	credits int64
 	method  string
+	// the most dollars the network can add now, from a refusal that said it, 0
+	// for no more than the catalog says
+	limitCredits int64
 	// the method sells less at once, so the amount was lowered
 	creditsLowered bool
 
 	purchase sidecarComputePurchase
+	// it is being read whether the purchase went through, as the person asked, or
+	// why the last such read did not answer
+	checking     bool
+	checkErrorId string
 	// the balance before the credits were bought, nil when it could not be read
 	before  *sidecarComputeAmounts
 	invoice *sidecarComputeInvoice
@@ -699,9 +706,19 @@ func (self *sidecarComputePlansState) setCredits(credits int64) {
 		self.credits = max(credits, 0)
 		return
 	}
-	if creditRange := self.catalog.creditRange(self.build, self.method); creditRange != nil {
+	if creditRange := self.creditRange(self.method); creditRange != nil {
 		self.credits = creditRange.lowered(credits)
 	}
+}
+
+// What a card, or the coin, can buy now: the catalog's range, up to what the
+// network's limit still lets through.
+func (self *sidecarComputePlansState) creditRange(method string) *sidecarComputeCreditRange {
+	creditRange := self.catalog.creditRange(self.build, method)
+	if creditRange != nil && self.limitCredits != 0 {
+		creditRange.max = creditRange.lowered(self.limitCredits)
+	}
+	return creditRange
 }
 
 // Leaves a page, an invoice or a sign-in that was for another plan, amount or
@@ -716,6 +733,8 @@ func (self *sidecarComputePlansState) payAnotherWay() {
 
 func (self *sidecarComputePlansState) clearPurchase() {
 	self.purchase = sidecarComputePurchase{}
+	self.checking = false
+	self.checkErrorId = SidecarComputeErrorNone
 	self.before = nil
 	self.invoice = nil
 	self.expired = false
@@ -779,6 +798,7 @@ func (self *sidecarComputePlansState) closeSheet() {
 	self.raiseCap = false
 	self.chosen = ""
 	self.storage = nil
+	self.limitCredits = 0
 	if self.launch.state != SidecarComputeLaunchStarting {
 		self.launch.clearReview()
 	}
@@ -787,6 +807,10 @@ func (self *sidecarComputePlansState) closeSheet() {
 	switch self.purchase.state {
 	case SidecarComputePurchaseDone, SidecarComputePurchaseNotPaid, SidecarComputePurchaseFailed, SidecarComputePurchaseStore,
 		SidecarComputePurchaseSignIn:
+		if self.purchase.unsettled() && !self.purchase.paid() {
+			// the next sheet must not sell it again as if nothing had been pressed
+			break
+		}
 		// a store's sheet that is still open tells of its purchase with its proof
 		self.clearPurchase()
 	}
@@ -831,7 +855,7 @@ func (self *SidecarComputePlansViewController) refresh(asked bool) {
 		state.read.begin(asked)
 	})
 	asking := self.current()
-	purchase, before := asking.purchase, asking.before
+	purchase, before, checking := asking.purchase, asking.before, asking.checking
 	type answer struct {
 		catalog *sidecarComputeCatalog
 		amounts *sidecarComputeAmounts
@@ -853,10 +877,17 @@ func (self *SidecarComputePlansViewController) refresh(asked bool) {
 				if state.read.fail(err, self.answeredAt) {
 					state.catalog = nil
 				}
+				if checking {
+					state.checking = false
+					state.checkErrorId, _ = sidecarComputeActErrorOf(err)
+				}
 			})
 		} else {
 			self.setCatalog(read.catalog)
 			self.settle(purchase.purchaseId, read.amounts, asking.expired)
+			if checking {
+				self.checked(purchase.purchaseId)
+			}
 		}
 		if self.refreshAgain {
 			self.refresh(false)
@@ -888,7 +919,7 @@ func (self *SidecarComputePlansViewController) setCatalog(catalog *sidecarComput
 func (self *SidecarComputePlansViewController) settle(purchaseId int64, amounts *sidecarComputeAmounts, expired bool) {
 	state := self.current()
 	purchase := state.purchase
-	if purchase.purchaseId != purchaseId || !purchase.waits() {
+	if purchase.purchaseId != purchaseId || !purchase.waits() && !purchase.unsettled() {
 		return
 	}
 	paid := state.catalog.paid()
@@ -903,6 +934,18 @@ func (self *SidecarComputePlansViewController) settle(purchaseId int64, amounts 
 	default:
 		self.finishPurchase(purchaseId, SidecarComputePurchaseNotPaid, SidecarComputeMoneyNo, SidecarComputeErrorNone)
 	}
+}
+
+// The person asked whether a payment went through, and the plans answered. Where
+// they still don't show one that no one can tell of, the person may pay again,
+// and is told to wait first.
+func (self *SidecarComputePlansViewController) checked(purchaseId int64) {
+	self.change(func(state *sidecarComputePlansState) {
+		state.checking = false
+		if state.purchase.purchaseId == purchaseId && state.purchase.state == SidecarComputePurchaseFailed {
+			state.purchase.checked = true
+		}
+	})
 }
 
 // An action was refused for the balance. It opens a sheet only when the person
@@ -1006,10 +1049,18 @@ func (self *SidecarComputePlansViewController) Proceed(offerId string) {
 				self.readEnclaves(true)
 				return
 			}
-			if state.catalog == nil || state.purchase.waits() {
+			if state.catalog == nil {
 				self.refresh(true)
 			}
 			self.readStore(true)
+		case SidecarComputeActCheck:
+			// the plans and the balance alone: the store is not asked, so nothing
+			// can open that charges
+			self.change(func(state *sidecarComputePlansState) {
+				state.checking = true
+				state.checkErrorId = SidecarComputeErrorNone
+			})
+			self.refresh(true)
 		case SidecarComputeActRequest:
 			if state.sheet != SidecarComputeSheetRequest {
 				self.change(func(state *sidecarComputePlansState) {
@@ -1037,6 +1088,12 @@ func (self *sidecarComputePlansState) button() sidecarComputeButton {
 	}
 	off := func(act string, reason string) sidecarComputeButton {
 		return sidecarComputeButton{act: act, state: SidecarComputeButtonOff, reason: reason}
+	}
+	check := func() sidecarComputeButton {
+		if self.checking {
+			return sidecarComputeButton{act: SidecarComputeActCheck, state: SidecarComputeButtonBusy}
+		}
+		return ready(SidecarComputeActCheck)
 	}
 	act := SidecarComputeActPlan
 	switch self.sheet {
@@ -1069,7 +1126,7 @@ func (self *sidecarComputePlansState) button() sidecarComputeButton {
 	case SidecarComputePurchaseBrowser:
 		if self.expired {
 			// the page is gone, and whether it was paid is still to be read
-			return ready(SidecarComputeActRetry)
+			return check()
 		}
 		return ready(SidecarComputeActPage)
 	case SidecarComputePurchaseInvoice:
@@ -1077,10 +1134,12 @@ func (self *sidecarComputePlansState) button() sidecarComputeButton {
 			return sidecarComputeButton{}
 		}
 		act = SidecarComputeActQuote
-	case SidecarComputePurchaseStorePending:
-		return off(act, SidecarComputeReasonStorePending)
-	case SidecarComputePurchaseCrediting:
-		return off(act, SidecarComputeReasonCrediting)
+	case SidecarComputePurchaseStorePending, SidecarComputePurchaseCrediting:
+		return check()
+	case SidecarComputePurchaseFailed:
+		if self.purchase.unsettled() {
+			return check()
+		}
 	case SidecarComputePurchaseDone:
 		return sidecarComputeButton{}
 	}
@@ -1091,7 +1150,7 @@ func (self *sidecarComputePlansState) button() sidecarComputeButton {
 		return off(act, SidecarComputeReasonLoading)
 	}
 	if act != SidecarComputeActPlan {
-		creditRange := self.catalog.creditRange(self.build, self.method)
+		creditRange := self.creditRange(self.method)
 		switch {
 		case !self.catalog.salesOpen:
 			return off(act, SidecarComputeReasonSalesClosed)
@@ -1423,6 +1482,7 @@ func (self *SidecarComputePlansViewController) offerLess(purchaseId int64, err e
 			state.credits = creditRange.lowered(min(credits, purchase.credits))
 			state.creditsLowered = false
 			purchase.limitCredits = creditRange.lowered(credits)
+			state.limitCredits = purchase.limitCredits
 		case 0 < retryMillis:
 			purchase.limitMillis = time.Now().UnixMilli() + retryMillis
 		}

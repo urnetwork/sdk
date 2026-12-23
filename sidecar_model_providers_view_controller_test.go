@@ -201,6 +201,16 @@ func testProviderAnswered(state string, sinceAnswer int) []string {
 	}
 }
 
+// The row of the provider key, or an empty one.
+func testProviderRow(snapshot *SidecarModelProvidersSnapshot, key string) *SidecarModelProviderRow {
+	for _, row := range snapshot.Rows.getAll() {
+		if row.Key == key {
+			return row
+		}
+	}
+	return &SidecarModelProviderRow{}
+}
+
 func TestSidecarModelProvidersShowWhatWaitsFirst(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newTestProvidersSource()
@@ -218,7 +228,7 @@ func TestSidecarModelProvidersShowWhatWaitsFirst(t *testing.T) {
 		// one asked for
 		connect.AssertEqual(t, asks.Latest, &SidecarModelOverrunRow{
 			Key: asks.Latest.Key, Provider: "saygm", SettleMillis: testProviderMillis, AmountNanoUsd: 2_000_000_000, OverrunNanoUsd: 1_950_000_000,
-			LeftNanoUsd: 50_000_000, Budget: "agent_day", AgentName: "build-helper", Model: "deepseek-r2", AskedModel: "deepseek-v4.1-flash",
+			LeftNanoUsd: 50_000_000, Budget: "agent_day", AgentName: "build-helper", Model: "DeepSeek R2", AskedModel: "DeepSeek V4.1 Flash",
 		})
 		connect.AssertEqual(t, source.counted("overruns"), 0)
 
@@ -322,7 +332,7 @@ func TestSidecarModelProvidersAnswerWhatWasShown(t *testing.T) {
 		review := vc.GetSnapshot().Review
 		connect.AssertEqual(t, []any{review.Name, review.Answer, review.MoveCount, review.StopCount}, []any{"SayGM", SidecarModelProviderStop, 1, 1})
 		connect.AssertEqual(t, []SidecarModelProviderMove{*review.Moves.Get(0), *review.Moves.Get(1)}, []SidecarModelProviderMove{
-			{Model: "saygm-glm-5.2-low", Destination: "Engy"}, {Model: "saygm-glm-5.2-high"},
+			{Model: "GLM-5.2 · low", Destination: "Engy"}, {Model: "GLM-5.2 · high"},
 		})
 
 		// the network's rules changed while it was read
@@ -369,7 +379,9 @@ func TestSidecarModelProvidersAnswerWhatWasShown(t *testing.T) {
 func TestSidecarModelProvidersAnswerFailures(t *testing.T) {
 	for _, test := range []struct {
 		name string
-		err  error
+		// SidecarModelProviderKeep when "", which nothing reviews
+		answer string
+		err    error
 		// what the provider becomes, "" for as it was
 		state    string
 		change   []string
@@ -378,12 +390,23 @@ func TestSidecarModelProvidersAnswerFailures(t *testing.T) {
 		reviewed bool
 	}{
 		{name: "lost reply", err: errors.New("closed"), state: "kept"},
+		{name: "lost reply to a stop", answer: SidecarModelProviderStop, err: errors.New("closed"), state: "stopped"},
 		{name: "another admin stopped it", err: &sidecarComputeActError{id: SidecarModelProviderErrorChanged, refused: true}, state: "stopped", errorId: SidecarModelProviderErrorAnswered},
-		{name: "offline", err: &sidecarReadError{offline: true}, errorId: SidecarComputeErrorOffline, reviewed: true},
-		{name: "offline, and no read", err: &sidecarReadError{offline: true}, readErr: &sidecarReadError{offline: true}, errorId: SidecarComputeErrorOffline, reviewed: true},
-		{name: "refused", err: &sidecarComputeActError{id: "forbidden", refused: true}, errorId: "forbidden", reviewed: true},
+		{name: "offline", err: &sidecarReadError{offline: true}, errorId: SidecarComputeErrorOffline},
+		{name: "offline, a stop", answer: SidecarModelProviderStop, err: &sidecarReadError{offline: true}, errorId: SidecarComputeErrorOffline, reviewed: true},
+		{name: "offline, and no read", err: &sidecarReadError{offline: true}, readErr: &sidecarReadError{offline: true}, errorId: SidecarComputeErrorOffline},
+		{
+			name: "offline, a stop, and no read", answer: SidecarModelProviderStop, err: &sidecarReadError{offline: true},
+			readErr: &sidecarReadError{offline: true}, errorId: SidecarComputeErrorOffline, reviewed: true,
+		},
+		{name: "refused", err: &sidecarComputeActError{id: "forbidden", refused: true}, errorId: "forbidden"},
+		{name: "a refused stop", answer: SidecarModelProviderStop, err: &sidecarComputeActError{id: "forbidden", refused: true}, errorId: "forbidden", reviewed: true},
 		{
 			name: "a new question", err: &sidecarComputeActError{id: SidecarModelProviderErrorChanged, refused: true},
+			change: []string{`"revision":7`, `"revision":9`}, errorId: SidecarModelProviderErrorChanged,
+		},
+		{
+			name: "a new question before a stop", answer: SidecarModelProviderStop, err: &sidecarComputeActError{id: SidecarModelProviderErrorChanged, refused: true},
 			change: []string{`"revision":7`, `"revision":9`}, errorId: SidecarModelProviderErrorChanged, reviewed: true,
 		},
 	} {
@@ -401,9 +424,13 @@ func TestSidecarModelProvidersAnswerFailures(t *testing.T) {
 					source.readErr = test.readErr
 				}
 			})
-			vc.Ask("saygm", SidecarModelProviderKeep)
-			sidecarViewSettle()
-			vc.Answer(vc.GetSnapshot().Review.Revision)
+			if test.answer == "" {
+				vc.Ask("saygm", SidecarModelProviderKeep)
+			} else {
+				vc.Ask("saygm", test.answer)
+				sidecarViewSettle()
+				vc.Answer(vc.GetSnapshot().Review.Revision)
+			}
 			sidecarViewSettle()
 			snapshot := vc.GetSnapshot()
 			if snapshot.ErrorId != test.errorId || (snapshot.Review != nil) != test.reviewed || len(source.answers) != 1 {
@@ -419,26 +446,67 @@ func TestSidecarModelProvidersAnswerFailures(t *testing.T) {
 	}
 }
 
-// The review of a question that another admin answers closes, and says so.
+// Keep using acts at once and once, opens no review, and says that it is on its
+// way until it is answered.
+func TestSidecarModelProvidersKeepActsAtOnce(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestProvidersSource()
+		vc, _ := openTestProviders(ownerCtx, t, source)
+		source.update(func(source *testProvidersSource) {
+			source.delay = 200 * time.Millisecond
+			source.taken = func(source *testProvidersSource, answer sidecarModelProviderAnswer) {
+				source.word = strings.NewReplacer(testProviderAnswered("kept", 0)...).Replace(source.word)
+			}
+		})
+		vc.Ask("saygm", SidecarModelProviderKeep)
+		vc.Ask("saygm", SidecarModelProviderKeep)
+		vc.Ask("saygm", SidecarModelProviderStop)
+		time.Sleep(100 * time.Millisecond)
+		snapshot := vc.GetSnapshot()
+		connect.AssertEqual(t, []any{snapshot.Review == nil, snapshot.Rows.Get(0).Sending, snapshot.Rows.Get(1).Sending}, []any{true, true, false})
+		sidecarViewSettle()
+		snapshot = vc.GetSnapshot()
+		row := snapshot.Rows.Get(0)
+		connect.AssertEqual(t, []any{snapshot.Review == nil, snapshot.ErrorId, row.State, row.Sending}, []any{true, "", SidecarModelProviderKept, false})
+		connect.AssertEqual(t, source.answers, []sidecarModelProviderAnswer{{provider: "saygm", answer: SidecarModelProviderKeep, revision: 7}})
+	})
+}
+
+// A Stop that another admin gave closes the review of one, and says so. After
+// their Keep it can still be given, to what the provider is now.
 func TestSidecarModelProvidersAnsweredElsewhere(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newTestProvidersSource()
 		vc, _ := openTestProviders(ownerCtx, t, source)
-		vc.Ask("saygm", SidecarModelProviderKeep)
+		vc.Ask("saygm", SidecarModelProviderStop)
 		sidecarViewSettle()
-		source.replace(testProviderAnswered("kept", 0)...)
+		source.replace(testProviderAnswered("stopped", 0)...)
 		source.changed()
 		sidecarViewSettle()
 		snapshot := vc.GetSnapshot()
 		connect.AssertEqual(t, []any{snapshot.Review == nil, snapshot.ErrorProvider, snapshot.ErrorId}, []any{true, "saygm", SidecarModelProviderErrorAnswered})
-		row := snapshot.Rows.Get(0)
-		connect.AssertEqual(t, []any{row.State, row.Question, row.CanStop, row.CanKeep}, []any{SidecarModelProviderKept, false, true, false})
-		vc.Ask("saygm", SidecarModelProviderStop)
+		row := testProviderRow(snapshot, "saygm")
+		connect.AssertEqual(t, []any{row.State, row.Question, row.CanStop, row.CanKeep, row.CanResume}, []any{SidecarModelProviderStopped, false, false, false, true})
+		vc.Ask("saygm", SidecarModelProviderResume)
 		sidecarViewSettle()
 		connect.AssertEqual(t, vc.GetSnapshot().ErrorId, "")
 		vc.CancelAnswer()
 		sidecarViewSettle()
 		connect.AssertEqual(t, vc.GetSnapshot().Review == nil, true)
+		connect.AssertEqual(t, source.counted("answer"), 0)
+	})
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestProvidersSource()
+		vc, _ := openTestProviders(ownerCtx, t, source)
+		vc.Ask("saygm", SidecarModelProviderStop)
+		sidecarViewSettle()
+		source.replace(testProviderAnswered("kept", 0)...)
+		source.changed()
+		sidecarViewSettle()
+		snapshot := vc.GetSnapshot()
+		connect.AssertEqual(t, []any{snapshot.Review != nil && snapshot.Review.Changed, snapshot.ErrorId}, []any{true, ""})
+		row := testProviderRow(snapshot, "saygm")
+		connect.AssertEqual(t, []any{row.State, row.Question, row.CanStop, row.CanKeep}, []any{SidecarModelProviderKept, false, true, false})
 		connect.AssertEqual(t, source.counted("answer"), 0)
 	})
 }
@@ -605,8 +673,6 @@ func TestSidecarModelProvidersCosts(t *testing.T) {
 
 		reads := source.counted("providers")
 		vc.Ask("saygm", SidecarModelProviderKeep)
-		sidecarViewSettle()
-		vc.Answer(vc.GetSnapshot().Review.Revision)
 		sidecarViewSettle()
 		connect.AssertEqual(t, []int{source.counted("answer"), source.counted("providers") - reads}, []int{1, 1})
 

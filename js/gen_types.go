@@ -474,6 +474,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarModelTag{},
 		sdk.SidecarModelLocal{},
 		sdk.SidecarModelSession{},
+		sdk.SidecarModelSellers{},
 		sdk.SidecarModelRow{},
 		sdk.SidecarModelMember{},
 		sdk.SidecarModelReview{},

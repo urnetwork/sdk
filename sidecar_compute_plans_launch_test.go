@@ -364,6 +364,7 @@ func TestSidecarComputeNoSellerIsPreselected(t *testing.T) {
 			connect.AssertEqual(t, snapshot.Button.Reason, SidecarComputeReasonChooseSeller)
 			for _, row := range snapshot.Sellers.getAll() {
 				connect.AssertEqual(t, row.Chosen, false)
+				connect.AssertEqual(t, row.ProviderName, sidecarModelProviderName(row.Provider))
 			}
 			if sellerCount == 2 {
 				connect.AssertEqual(t, snapshot.Sellers.Get(1).MoreNanoUsd, int64(1_440_000_000))
@@ -384,6 +385,7 @@ func TestSidecarComputeStartIsWhatWasReviewed(t *testing.T) {
 		holder.vc.Proceed(holder.ready(SidecarComputeActReview).Button.OfferId)
 		snapshot := holder.await("the terms", func(snapshot *SidecarComputePlansSnapshot) bool { return snapshot.Launch.Terms != nil })
 		connect.AssertEqual(t, snapshot.Launch.Terms.Name, "studio")
+		connect.AssertEqual(t, []string{snapshot.Launch.ProviderName, snapshot.Launch.Terms.ProviderName}, []string{"tee-a", "tee-a"})
 		connect.AssertEqual(t, snapshot.Button.Reason, SidecarComputeReasonDisclosure)
 		holder.vc.DisclosureShown("enclave:tee-a", 2)
 		holder.vc.DisclosureShown("enclave:tee-a", 3)
@@ -483,6 +485,37 @@ func TestSidecarComputeReservePaysAndComesBack(t *testing.T) {
 		connect.AssertEqual(t, snapshot.Launch.Provider, "tee-a")
 		holder.vc.Proceed(snapshot.Button.OfferId)
 		connect.AssertEqual(t, holder.ready(SidecarComputeActStart).Button.NanoUsd, int64(4_320_000_000))
+	})
+}
+
+// A member who may not buy asks for the enclave they were about to start by its
+// name. The request itself has the action alone.
+func TestSidecarComputeRequestNamesTheEnclave(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := testComputeEnclaveSource()
+		source.catalog = source.catalog.testWith(func(catalog *sidecarComputeCatalog) { catalog.mayBuy = false })
+		source.amounts = &sidecarComputeAmounts{}
+		holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
+		holder.openTask()
+		holder.vc.ChooseSeller("tee-a")
+		holder.vc.SetReserve(true)
+		holder.settle()
+		holder.vc.Proceed(holder.ready(SidecarComputeActReview).Button.OfferId)
+		snapshot := holder.ready(SidecarComputeActRequest)
+		connect.AssertEqual(t, []string{snapshot.Sheet, snapshot.Action, snapshot.RequestName}, []string{SidecarComputeSheetRequest, "enclave", "studio"})
+		holder.vc.Proceed("")
+		holder.await("sent", func(snapshot *SidecarComputePlansSnapshot) bool {
+			return snapshot.RequestState == SidecarComputeRequestSent
+		})
+		connect.AssertEqual(t, source.counted("request:enclave"), 1)
+
+		// one that no enclave led to has no name
+		holder.vc.Dismiss()
+		holder.vc.Open(SidecarComputeSheetNone, "model")
+		snapshot = holder.await("a request", func(snapshot *SidecarComputePlansSnapshot) bool {
+			return snapshot.Sheet == SidecarComputeSheetRequest && snapshot.Action == "model"
+		})
+		connect.AssertEqual(t, snapshot.RequestName, "")
 	})
 }
 

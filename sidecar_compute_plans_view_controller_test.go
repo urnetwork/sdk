@@ -9,10 +9,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -69,6 +71,18 @@ func (self *testComputePlansSource) counted(name string) int {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return self.counts[name]
+}
+
+// How often each thing but a read was asked for: what a payment, a proof, a
+// request or a launch would add to.
+func (self *testComputePlansSource) acts() map[string]int {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	acts := maps.Clone(self.counts)
+	delete(acts, "tiers")
+	delete(acts, "balance")
+	acts["report"] = len(self.reported)
+	return acts
 }
 
 func (self *testComputePlansSource) set(change func(source *testComputePlansSource)) {
@@ -331,6 +345,11 @@ func TestSidecarComputePlansOpenAtOnce(t *testing.T) {
 		connect.AssertEqual(t, snapshot.ChosenPlan, "mini")
 		connect.AssertEqual(t, snapshot.Button.NanoUsd, int64(14_990_000_000))
 		connect.AssertEqual(t, snapshot.Plans.Len(), 6)
+		choices := []string{}
+		for _, plan := range snapshot.Choices.getAll() {
+			choices = append(choices, plan.Plan)
+		}
+		connect.AssertEqual(t, choices, []string{"mini", "pro", "ultra"})
 		connect.AssertEqual(t, source.counted("tiers"), 1)
 	})
 }
@@ -481,7 +500,104 @@ func TestSidecarComputeLostAnswerOfAChangeInPlace(t *testing.T) {
 			connect.AssertEqual(t, snapshot.Purchase.MoneyMoved, SidecarComputeMoneyUnknown)
 			connect.AssertEqual(t, snapshot.Purchase.ErrorId, SidecarComputeErrorUnanswered)
 			connect.AssertEqual(t, source.counted("subscribe"), 1)
+			connect.AssertEqual(t, snapshot.Button.Act, SidecarComputeActCheck)
 		}
+	})
+}
+
+// "You won't be charged again" beside "Check again" is true: whatever the payment
+// is, the press reads the plans and the balance, and nothing else. No purchase is
+// sent, no proof is reported once more, and no page and no store sheet opens.
+func TestSidecarComputeCheckAgainOnlyReads(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for _, test := range []struct {
+			state   string
+			money   string
+			credits int64
+			// it is still not known after the check, and can be paid again
+			buys bool
+		}{
+			{state: SidecarComputePurchaseCrediting, money: SidecarComputeMoneyYes},
+			{state: SidecarComputePurchaseCrediting, money: SidecarComputeMoneyYes, credits: 25},
+			{state: SidecarComputePurchaseStorePending, money: SidecarComputeMoneyUnknown},
+			{state: SidecarComputePurchaseFailed, money: SidecarComputeMoneyYes},
+			{state: SidecarComputePurchaseFailed, money: SidecarComputeMoneyUnknown, buys: true},
+			{state: SidecarComputePurchaseFailed, money: SidecarComputeMoneyUnknown, credits: 25, buys: true},
+		} {
+			source := newTestComputePlansSource(testComputeCatalog())
+			holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
+			sheet, act, purchase := SidecarComputeSheetPlans, SidecarComputeActPlan, sidecarComputePurchase{plan: "mini"}
+			if test.credits != 0 {
+				sheet, act = SidecarComputeSheetCredits, SidecarComputeActCredits
+				purchase = sidecarComputePurchase{credits: test.credits, method: sidecarComputeMethodCard}
+			}
+			holder.vc.Open(sheet, "enclave")
+			holder.ready(act)
+			holder.vc.do(func() {
+				purchaseId := holder.vc.beginPurchase(purchase)
+				holder.vc.change(func(state *sidecarComputePlansState) {
+					state.before = &sidecarComputeAmounts{balanceNanoUsd: 1_000_000_000}
+				})
+				holder.vc.finishPurchase(purchaseId, test.state, test.money, SidecarComputeErrorNone)
+			})
+			// what the payment itself reads is over
+			synctest.Wait()
+			acts, reads := source.acts(), source.counted("tiers")
+			snapshot := holder.ready(SidecarComputeActCheck)
+			connect.AssertEqual(t, snapshot.Button.OfferId, "")
+			connect.AssertEqual(t, snapshot.Button.NanoUsd, int64(0))
+			connect.AssertEqual(t, snapshot.Button.ChargesNow, false)
+			// a second press before the first is answered is nothing
+			holder.vc.Proceed("")
+			holder.vc.Proceed("")
+			synctest.Wait()
+			connect.AssertEqual(t, source.counted("tiers"), reads+1)
+			connect.AssertEqual(t, source.acts(), acts)
+			snapshot = holder.vc.GetSnapshot()
+			connect.AssertEqual(t, snapshot.Handoffs.Len(), 0)
+			connect.AssertEqual(t, []string{snapshot.Purchase.State, snapshot.Purchase.MoneyMoved}, []string{test.state, test.money})
+			if !test.buys {
+				act = SidecarComputeActCheck
+			}
+			connect.AssertEqual(t, []string{snapshot.Button.Act, snapshot.Button.State}, []string{act, SidecarComputeButtonReady})
+		}
+	})
+}
+
+// A check that does not answer says why, leaves the payment as it stands, and can
+// be pressed again. One that finds the plan says it is on.
+func TestSidecarComputeCheckThatFailsCanBePressedAgain(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestComputePlansSource(testComputeCatalog())
+		holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
+		holder.vc.Open(SidecarComputeSheetPlans, "enclave")
+		holder.ready(SidecarComputeActPlan)
+		holder.vc.do(func() {
+			purchaseId := holder.vc.beginPurchase(sidecarComputePurchase{plan: "mini"})
+			holder.vc.finishPurchase(purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyUnknown, SidecarComputeErrorUnanswered)
+		})
+		holder.ready(SidecarComputeActCheck)
+		source.set(func(source *testComputePlansSource) { source.tiersErr = &sidecarReadError{offline: true} })
+		holder.vc.Proceed("")
+		snapshot := holder.await("why not", func(snapshot *SidecarComputePlansSnapshot) bool { return snapshot.Purchase.CheckErrorId != "" })
+		connect.AssertEqual(t, snapshot.Purchase.CheckErrorId, SidecarComputeErrorOffline)
+		connect.AssertEqual(t, []string{snapshot.Purchase.State, snapshot.Button.Act, snapshot.Button.State},
+			[]string{SidecarComputePurchaseFailed, SidecarComputeActCheck, SidecarComputeButtonReady})
+
+		// closing the sheet does not forget it: the next one can't sell it again
+		// before it was checked
+		holder.vc.Dismiss()
+		holder.vc.Open(SidecarComputeSheetPlans, "enclave")
+		holder.ready(SidecarComputeActCheck)
+
+		source.set(func(source *testComputePlansSource) {
+			source.tiersErr = nil
+			source.catalog = testComputeCatalog().testPaid("mini", "stripe")
+		})
+		holder.vc.Proceed("")
+		snapshot = holder.purchase(SidecarComputePurchaseDone)
+		connect.AssertEqual(t, []string{snapshot.Purchase.MoneyMoved, snapshot.Purchase.CheckErrorId, snapshot.CurrentPlan},
+			[]string{SidecarComputeMoneyYes, SidecarComputeErrorNone, "mini"})
 	})
 }
 
@@ -536,7 +652,7 @@ func TestSidecarComputePaidPlanIsNeverAFailedRead(t *testing.T) {
 			return snapshot.Purchase.State == SidecarComputePurchaseCrediting && snapshot.Purchase.ErrorId == SidecarComputeErrorOffline
 		})
 		connect.AssertEqual(t, snapshot.Purchase.MoneyMoved, SidecarComputeMoneyYes)
-		connect.AssertEqual(t, snapshot.Button.Reason, SidecarComputeReasonCrediting)
+		connect.AssertEqual(t, snapshot.Button.Act, SidecarComputeActCheck)
 		for _, handoff := range snapshot.Handoffs.getAll() {
 			connect.AssertEqual(t, handoff.Kind == SidecarComputeHandoffAcknowledge, false)
 		}
@@ -548,6 +664,8 @@ func TestSidecarComputePaidPlanIsNeverAFailedRead(t *testing.T) {
 		snapshot = holder.purchase(SidecarComputePurchaseDone)
 		connect.AssertEqual(t, snapshot.Purchase.MoneyMoved, SidecarComputeMoneyYes)
 		connect.AssertEqual(t, snapshot.Purchase.Plan, "mini")
+		// Your plan is the one that was paid for, before the plans are read again
+		connect.AssertEqual(t, snapshot.CurrentPlan, "mini")
 		connect.AssertEqual(t, len(source.reported), 3)
 	})
 }

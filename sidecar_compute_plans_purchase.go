@@ -203,6 +203,8 @@ type sidecarComputePurchase struct {
 	// the network it is for, and when the person began it
 	networkId   string
 	startMillis int64
+	// the person asked whether it went through, and the plans did not show it
+	checked bool
 }
 
 // Whether something is on its way that a second press must not repeat.
@@ -223,6 +225,14 @@ func (self *sidecarComputePurchase) holdsSheet() bool {
 // payment failed.
 func (self *sidecarComputePurchase) paid() bool {
 	return self.money == SidecarComputeMoneyYes
+}
+
+// Whether money moved, or may have, for a payment that did not go through: it
+// can be checked, and another is not offered in its place. One that no one can
+// tell of is given up once the person checked it.
+func (self *sidecarComputePurchase) unsettled() bool {
+	return self.state == SidecarComputePurchaseFailed &&
+		(self.money == SidecarComputeMoneyYes || self.money == SidecarComputeMoneyUnknown && !self.checked)
 }
 
 // A subscription the store's account holds, as the app read it from the store.
