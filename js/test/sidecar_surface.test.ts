@@ -16,7 +16,7 @@ const goCommand = process.env.GO ?? "go";
 const source = (relative: string): string => readFileSync(new URL(relative, import.meta.url), "utf8");
 
 const sidecarMethods = ["getState", "getStateReason", "getSidecarId", "addEventListener", "unlock", "setPushToken", "getApprovals", "close"];
-const approvalsMethods = ["getPending", "addPendingListener", "decide", "getDevices", "previewRevokeDevice", "revokeDevice"];
+const approvalsMethods = ["getPending", "addPendingListener", "decide", "getDevices", "nameDevice", "previewRevokeDevice", "revokeDevice"];
 
 test("the sidecar declarations match the wasm runtime's keys", () => {
   const declarations = source("../src/types.ts");

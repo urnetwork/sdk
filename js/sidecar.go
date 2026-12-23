@@ -156,6 +156,13 @@ func jsSidecarApprovals() js.Value {
 		// unknown, never none
 		return js.Null()
 	})
+	m["nameDevice"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		jsSidecarResultCallback(args, 2).Result(&sdk.SidecarResult{
+			Code:    sdk.SidecarCodeApprovalNotEligible,
+			Message: "the extension names no device: name it in an app or with ur devices name",
+		}, nil)
+		return js.Null()
+	})
 	m["previewRevokeDevice"] = js.FuncOf(func(this js.Value, args []js.Value) any {
 		if 4 < len(args) && args[4].Type() == js.TypeFunction {
 			jsInvokeAppCallback(args[4], jsJson(&sdk.SidecarRevokePlan{

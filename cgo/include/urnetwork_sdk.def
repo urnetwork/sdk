@@ -1972,6 +1972,7 @@ EXPORTS
 	urnet_sidecar_approvals_decide_events
 	urnet_sidecar_approvals_get_devices
 	urnet_sidecar_approvals_get_pending
+	urnet_sidecar_approvals_name_device
 	urnet_sidecar_approvals_preview_revoke_device
 	urnet_sidecar_approvals_read_file
 	urnet_sidecar_approvals_revoke_device
