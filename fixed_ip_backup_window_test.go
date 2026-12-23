@@ -54,13 +54,20 @@ type testingFixedIpNetwork struct {
 	// how long the platform takes to answer discovery and a provider by name,
 	// set before the connection
 	answerDelay time.Duration
+	// discovery answers a provider to each window once, again only after the
+	// next setDiscovered, as a platform that reads the window's list, which
+	// offers the window no provider it has; set before the connection
+	offerOnce bool
 
 	stateLock         sync.Mutex
 	clientIdProviders map[connect.Id]*testingFixedIpProvider
 	// what discovery of the connection's destination answers, in order
 	discoveredClientIds []connect.Id
-	listedClientIds     map[connect.Id]bool
-	reachableClientIds  map[connect.Id]bool
+	// under offerOnce, what discovery answered each window, by the rank mode
+	// its requests carry
+	rankModeOfferedClientIds map[string]map[connect.Id]bool
+	listedClientIds          map[connect.Id]bool
+	reachableClientIds       map[connect.Id]bool
 	// the providers of each place or collection, by its id
 	placeIdClientIds  map[connect.Id][]connect.Id
 	excludedClientIds map[connect.Id]bool
@@ -126,6 +133,7 @@ func (self *testingFixedIpNetwork) setDiscovered(clientIds ...connect.Id) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.discoveredClientIds = slices.Clone(clientIds)
+	self.rankModeOfferedClientIds = map[string]map[connect.Id]bool{}
 }
 
 func (self *testingFixedIpNetwork) setPlace(placeId connect.Id, clientIds ...connect.Id) {
@@ -215,9 +223,20 @@ func (self *testingFixedIpNetwork) NextDestinations(count int, excludeDestinatio
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	destinations := map[connect.MultiHopId]connect.DestinationStats{}
+	offeredClientIds := self.rankModeOfferedClientIds[rankMode]
 	for _, clientId := range self.discoveredClientIds {
+		if self.offerOnce && offeredClientIds[clientId] {
+			continue
+		}
 		if self.answerableWithLock(clientId, excludeDestinations) {
 			destinations[connect.RequireMultiHopId(clientId)] = connect.DestinationStats{}
+			if self.offerOnce {
+				if offeredClientIds == nil {
+					offeredClientIds = map[connect.Id]bool{}
+					self.rankModeOfferedClientIds[rankMode] = offeredClientIds
+				}
+				offeredClientIds[clientId] = true
+			}
 		}
 	}
 	return destinations, nil
@@ -484,8 +503,7 @@ func (self *testingFixedIpDevice) waitConnectedTo(t *testing.T, what string, bou
 
 // Waits until the connection reaches exactly the providers clientIds, however
 // many window clients each has, whatever its status: a window larger than its
-// destination's providers reaches some of them more than once, and with fewer
-// providers than its fewest it stays Connecting.
+// destination's providers reaches some of them more than once.
 func (self *testingFixedIpDevice) waitConnectedToProviders(t *testing.T, what string, bound time.Duration, clientIds ...connect.Id) {
 	t.Helper()
 	self.waitConnected(t, what, bound, func() []connect.Id {
