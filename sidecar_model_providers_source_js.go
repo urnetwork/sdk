@@ -10,23 +10,23 @@ import (
 )
 
 type sidecarModelProvidersJsSource struct {
-	*sidecarComputePlansJsSource
+	*sidecarComputeApiMember
 }
 
 func newSidecarModelProvidersSource(owner *Sidecar, api *Api) sidecarModelProvidersSource {
-	return &sidecarModelProvidersJsSource{sidecarComputePlansJsSource: &sidecarComputePlansJsSource{owner: owner}}
+	return &sidecarModelProvidersJsSource{sidecarComputeApiMember: newSidecarComputeApiMember(owner.ctx, api)}
 }
 
 func (self *sidecarModelProvidersJsSource) providers(ctx context.Context) (*sidecarModelProviders, error) {
-	return nil, errSidecarComputePlansJs
+	return nil, errSidecarComputeNoDevice
 }
 
 func (self *sidecarModelProvidersJsSource) overruns(ctx context.Context, cursor string) (*sidecarComputeAnswer[SidecarModelOverrunRow], error) {
-	return nil, errSidecarComputePlansJs
+	return nil, errSidecarComputeNoDevice
 }
 
 func (self *sidecarModelProvidersJsSource) answer(ctx context.Context, answer sidecarModelProviderAnswer) error {
-	return errSidecarComputePlansJs
+	return errSidecarComputeNoDevice
 }
 
 func (self *sidecarModelProvidersJsSource) listen(changed func(), overrun func(provider string)) Sub {

@@ -98,6 +98,8 @@ type sidecarComputeAccountReserve struct {
 	leftNanoUsd   int64
 	renew         bool
 	open          bool
+	// a device changes it, and this page has none
+	fixed bool
 }
 
 // The row as it was shown, for its switch.
@@ -626,7 +628,7 @@ func (self *SidecarComputeViewController) SetReserve(enclaveId string, revision 
 			return
 		}
 		index := slices.IndexFunc(state.account.reserves, func(reserve sidecarComputeAccountReserve) bool {
-			return reserve.enclaveId == enclaveId && reserve.revision() == revision
+			return reserve.enclaveId == enclaveId && reserve.revision() == revision && !reserve.fixed
 		})
 		if index < 0 {
 			self.reserved(enclaveId, on, 0, SidecarComputeErrorOfferChanged)

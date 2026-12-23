@@ -115,17 +115,7 @@ func sidecarComputeServiceOf(service string, kind sidecar.ComputeChargeKind) str
 	case SidecarComputeServiceInference, SidecarComputeServiceEnclaves, SidecarComputeServiceSearch, SidecarComputeServiceAdjustments:
 		return service
 	}
-	switch kind {
-	case 1:
-		return SidecarComputeServiceInference
-	case 2, 3, 4:
-		return SidecarComputeServiceEnclaves
-	case 5:
-		return SidecarComputeServiceAdjustments
-	case 6:
-		return SidecarComputeServiceSearch
-	}
-	return SidecarComputeServiceOther
+	return sidecarComputeKindService(int(kind))
 }
 
 func sidecarComputeFiguresOf(figures *sidecar.ComputeSpendFigures) sidecarComputeFigures {
