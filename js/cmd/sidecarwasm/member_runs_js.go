@@ -81,6 +81,25 @@ func (self *pageNetwork) currentMember(ctx context.Context) (pageRunIdentity, bo
 	return pageRunIdentity{network: identity.NetworkId, member: own.MemberId, device: identity.SidecarId, generation: identity.Generation}, true
 }
 
+// This browser's identity once it is enrolled as a full member device, admitted or not yet: what it needs for getting
+// there. False for a burner, for a browser that was admitted to read only, and for one that is locked or revoked.
+func (self *pageNetwork) enrolledMember(ctx context.Context) (pageRunIdentity, bool) {
+	if ctx.Err() != nil || self.ephemeral || !self.memberDevice || self.Ready(ctx) != nil {
+		return pageRunIdentity{}, false
+	}
+	identity, status := self.local.Identity(), self.local.Status()
+	if identity == nil || identity.NetworkId != self.networkId ||
+		status.State != sidecar.SidecarStateOnline && status.State != sidecar.SidecarStateOffline {
+		return pageRunIdentity{}, false
+	}
+	if replica, _, err := self.standingReplica(); err == nil {
+		if own := self.admittedMember(replica.State()); own != nil && own.Row.GetCapabilities() != 0 {
+			return pageRunIdentity{}, false
+		}
+	}
+	return pageRunIdentity{network: identity.NetworkId, member: self.memberId, device: identity.SidecarId, generation: identity.Generation}, true
+}
+
 // Closing the frame drops both one-use selections and cancels in-flight reads.
 func (self *pageAttachedRuns) close() {
 	self.cancel()

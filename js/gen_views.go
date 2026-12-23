@@ -25,6 +25,10 @@
 //   - Any other is listed under "unversioned", once somebody has read that it only changes what the screen shows, or
 //     that doing it on a page that is behind does no harm.
 //   - One the page cannot or must not ask is listed under "left_out" with why.
+//   - One under "frame" is the key origin's own frame's, which draws what must not reach the page. It may answer a
+//     list of texts.
+//
+// "before_admission" opens a controller in a browser that is enrolled and not admitted, for what it needs to get there.
 //
 // Run it with make generate_views, and make check_views to compare.
 
@@ -102,6 +106,10 @@ func namesWhatWasSeen(name string) bool {
 type pageView struct {
 	Unversioned []string          `json:"unversioned"`
 	LeftOut     map[string]string `json:"left_out,omitempty"`
+	// each one with why the page doesn't have it
+	Frame map[string]string `json:"frame,omitempty"`
+	// why it can't wait for the admission, "" where it does
+	BeforeAdmission string `json:"before_admission,omitempty"`
 	// the rows of a window whose name does not say them: "inbox_list" to "inboxes"
 	Lists map[string]string `json:"lists,omitempty"`
 }
@@ -127,6 +135,8 @@ type viewAction struct {
 type viewController struct {
 	Params  []*viewParam           `json:"params"`
 	Actions map[string]*viewAction `json:"actions"`
+	// the frame's own
+	Frame map[string]*viewAction `json:"frame,omitempty"`
 	// every field the page receives
 	Fields []string `json:"fields"`
 	// each window's rows, but for `x_list` with `x_rows`
@@ -137,6 +147,8 @@ type viewController struct {
 	changed      string
 	// it answers what changed since a version, not only everything
 	since bool
+	// it opens on the enrollment alone
+	beforeAdmission bool
 }
 
 // The sdk's declarations on the page Worker's leg.
@@ -290,7 +302,11 @@ func (self *sdkSource) controller(leg *viewsLeg, name string, view *pageView) (*
 	if open == nil {
 		return nil, fmt.Errorf("%s: *sdk.%s has no %s on the leg of %s", name, leg.owner, opener, leg.goPath)
 	}
-	controller := &viewController{opener: opener, Params: []*viewParam{}, Actions: map[string]*viewAction{}}
+	controller := &viewController{opener: opener, Params: []*viewParam{}, Actions: map[string]*viewAction{},
+		Frame: map[string]*viewAction{}, beforeAdmission: view.BeforeAdmission != ""}
+	if leg != pageLeg && (0 < len(view.Frame) || controller.beforeAdmission) {
+		fail("frame and before_admission are the page Worker's")
+	}
 	params, err := paramsOf(open.Type.Params)
 	if err != nil {
 		fail("%s: %v", opener, err)
@@ -355,9 +371,15 @@ func (self *sdkSource) controller(leg *viewsLeg, name string, view *pageView) (*
 			fail("%s: %v: list it under left_out if the page does without it", action, err)
 			continue
 		}
-		answers, fails, err := resultOf(method.Type.Results)
+		_, framed := view.Frame[action]
+		answers, fails, err := resultOf(method.Type.Results, framed)
 		if err != nil || slices.ContainsFunc(params, func(param *viewParam) bool { return param.api }) {
 			fail("%s: takes or answers what does not cross: list it under left_out if the page does without it", action)
+			continue
+		}
+		if framed {
+			listed[action] = true
+			controller.Frame[action] = &viewAction{Params: params, Answers: answers, method: method.Name.Name, fails: fails}
 			continue
 		}
 		seen := slices.ContainsFunc(params, func(param *viewParam) bool { return namesWhatWasSeen(param.Name) })
@@ -372,7 +394,7 @@ func (self *sdkSource) controller(leg *viewsLeg, name string, view *pageView) (*
 		}
 		controller.Actions[action] = &viewAction{Params: params, Answers: answers, method: method.Name.Name, fails: fails}
 	}
-	for _, action := range append(slices.Clone(view.Unversioned), slices.Collect(maps.Keys(view.LeftOut))...) {
+	for _, action := range slices.Concat(view.Unversioned, slices.Collect(maps.Keys(view.LeftOut)), slices.Collect(maps.Keys(view.Frame))) {
 		if !listed[action] {
 			fail("%s is listed, and the controller has no such action", action)
 		}
@@ -410,8 +432,8 @@ func paramsOf(fields *ast.FieldList) ([]*viewParam, error) {
 	return params, nil
 }
 
-// Whether a method answers a plain value, or an error.
-func resultOf(fields *ast.FieldList) (answers bool, fails bool, err error) {
+// Whether a method answers a plain value, or an error. A list of texts crosses to the frame alone.
+func resultOf(fields *ast.FieldList, framed bool) (answers bool, fails bool, err error) {
 	switch fields.NumFields() {
 	case 0:
 		return false, false, nil
@@ -423,6 +445,9 @@ func resultOf(fields *ast.FieldList) (answers bool, fails bool, err error) {
 			if paramKinds[typed.Name] != "" {
 				return true, false, nil
 			}
+		}
+		if framed && typeName(fields.List[0].Type) == "StringList" {
+			return true, false, nil
 		}
 	}
 	return false, false, errors.New("a result does not cross")
@@ -538,16 +563,23 @@ type %sListener func()
 			params = self.prefix + "Params" + params
 		}
 		fmt.Fprintf(&output, "%q: {\nparams: %s,\nactions: map[string]%sParams{\n", name, params, self.prefix)
-		actions := slices.Sorted(maps.Keys(controller.Actions))
-		for _, action := range actions {
-			fmt.Fprintf(&output, "%q: %s,\n", action, self.goParams(controller.Actions[action].Params))
+		self.goActions(&output, controller.Actions)
+		if 0 < len(controller.Frame) {
+			fmt.Fprintf(&output, "},\nframe: map[string]%sParams{\n", self.prefix)
+			self.goActions(&output, controller.Frame)
 		}
+		opens := ""
+		if controller.beforeAdmission {
+			opens = "beforeAdmission: true,\n"
+		}
+		all := maps.Clone(controller.Actions)
+		maps.Copy(all, controller.Frame)
 		snapshotCall := "GetSnapshot()"
 		if controller.since {
 			snapshotCall = "GetSnapshotSince(version)"
 		}
 		fmt.Fprintf(&output, `},
-open: func(owner *sdk.%[2]s, args %[1]sArgs) *%[1]sCalls {
+%[6]sopen: func(owner *sdk.%[2]s, args %[1]sArgs) *%[1]sCalls {
 	controller := owner.%[3]s(%[4]s)
 	return &%[1]sCalls{
 		lifecycle: controller,
@@ -558,9 +590,9 @@ open: func(owner *sdk.%[2]s, args %[1]sArgs) *%[1]sCalls {
 		},
 		act: func(action string, args %[1]sArgs) (any, error) {
 			switch action {
-`, self.prefix, self.owner, controller.opener, goArgs(controller.openerParams), snapshotCall)
-		for _, name := range actions {
-			action := controller.Actions[name]
+`, self.prefix, self.owner, controller.opener, goArgs(controller.openerParams), snapshotCall, opens)
+		for _, name := range slices.Sorted(maps.Keys(all)) {
+			action := all[name]
 			call := fmt.Sprintf("controller.%s(%s)", action.method, goArgs(action.Params))
 			switch {
 			case action.fails:
@@ -574,6 +606,12 @@ open: func(owner *sdk.%[2]s, args %[1]sArgs) *%[1]sCalls {
 	}
 	output.WriteString("}\n")
 	return format.Source(output.Bytes())
+}
+
+func (self *viewsLeg) goActions(output *bytes.Buffer, actions map[string]*viewAction) {
+	for _, action := range slices.Sorted(maps.Keys(actions)) {
+		fmt.Fprintf(output, "%q: %s,\n", action, self.goParams(actions[action].Params))
+	}
 }
 
 func (self *viewsLeg) goParams(params []*viewParam) string {
