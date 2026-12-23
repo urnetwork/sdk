@@ -1,0 +1,129 @@
+//go:build !ios_extension && !js
+
+package sdk
+
+// sidecar_team_join_view_source_test.go -- the calls of joining a Team as the
+// server sees them, and the invitation's form as the sidecar core has it.
+
+import (
+	"context"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/urnetwork/connect"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// The sdk's own reading of an invitation, for builds with no core, is the core's.
+func TestSidecarTeamInviteIsTheCoresOwn(t *testing.T) {
+	invite := testTeamInvite(9)
+	for _, text := range []string{invite, invite[:len(invite)-1], invite + "a", strings.ToUpper(invite), "ur-invite-", strings.Replace(invite, "-", "_", 1)} {
+		want := ""
+		if parsed, err := sidecar.ParseMemberInvite(text, nil); err == nil {
+			want = parsed.Bearer()
+			parsed.Erase()
+		}
+		if bearer := sidecarTeamInviteOf(text); bearer != want {
+			t.Fatalf("%q is %q, and the core has %q", text, bearer, want)
+		}
+	}
+}
+
+func TestSidecarTeamJoinReachesItsRoutes(t *testing.T) {
+	server := newTeamTestServer()
+	ctx, api := newTestApi(t, server)
+	networkJwt := teamTestNetworkJwt(t, credentialTestNetworkId, "")
+	api.SetByJwt(networkJwt)
+	source := &sidecarTeamJoinApiSource{api: api}
+	switchedJwt := teamTestNetworkJwt(t, credentialTestOtherNetworkId, teamTestMemberId)
+	invite := testTeamInvite(9)
+
+	server.set("GET /network/user", 0, `{"network_user":{"user_id":"`+credentialTestUserId+`","user_auth":"me@team-test.example","network_name":"mine","user_auths":[{"user_auth":"+15550100","auth_type":"phone"},{"user_auth":"me@team-test.example","auth_type":"email"},{"user_auth":"work@team-test.example","auth_type":"email"}]}}`)
+	signIn, err := source.signIn(ctx)
+	if err != nil || !slices.Equal(signIn.addresses, []string{"me@team-test.example", "work@team-test.example"}) || signIn.networkName != "mine" {
+		t.Fatalf("signs in as %+v, %v", signIn, err)
+	}
+
+	server.set("POST /network/member-invite-accept", 0, `{"network_id":"`+credentialTestOtherNetworkId+`","member_id":"`+teamTestMemberId+`","invited_role":"admin"}`)
+	joined, err := source.join(ctx, invite)
+	if err != nil || joined.networkId != credentialTestOtherNetworkId || joined.role != SidecarTeamRoleAdmin {
+		t.Fatalf("joined %+v, %v", joined, err)
+	}
+	server.set("POST /auth/network-switch", 0, `{"by_jwt":"`+switchedJwt+`","network_id":"`+credentialTestOtherNetworkId+`"}`)
+	secret, err := source.open(ctx, joined.networkId)
+	if err != nil || secret.text() != switchedJwt {
+		t.Fatalf("opened %v", err)
+	}
+	requests := server.seen()
+	connect.AssertEqual(t, len(requests), 3)
+	connect.AssertEqual(t, requests[1].body, `{"invite_bearer":"`+invite+`"}`)
+	connect.AssertEqual(t, requests[2].body, `{"network_id":"`+credentialTestOtherNetworkId+`"}`)
+	for _, request := range requests {
+		connect.AssertEqual(t, request.byJwt, networkJwt)
+	}
+
+	// a sign-in of another network than the one joined is not taken
+	server.set("POST /auth/network-switch", 0, `{"by_jwt":"`+networkJwt+`","network_id":"`+credentialTestOtherNetworkId+`"}`)
+	if secret, err := source.open(ctx, joined.networkId); err == nil || secret != nil {
+		t.Fatal("took another network's sign-in")
+	}
+}
+
+func TestSidecarTeamJoinSaysWhyItWasRefused(t *testing.T) {
+	server := newTeamTestServer()
+	ctx, api := newTestApi(t, server)
+	source := &sidecarTeamJoinApiSource{api: api}
+	invite := testTeamInvite(9)
+	refused := func(ctx context.Context) *sidecarTeamError {
+		t.Helper()
+		joined, err := source.join(ctx, invite)
+		if err == nil || joined != nil {
+			t.Fatalf("joined %+v", joined)
+		}
+		return sidecarTeamErrorOf(err)
+	}
+	connect.AssertEqual(t, refused(ctx).code, SidecarTeamErrorSignedOut)
+	connect.AssertEqual(t, len(server.seen()), 0)
+
+	api.SetByJwt(teamTestNetworkJwt(t, credentialTestNetworkId, ""))
+	for _, each := range []struct {
+		status  int
+		body    string
+		code    string
+		message string
+	}{
+		{0, `{"error":{"message":"The invite is for another email address."}}`, "refused", "The invite is for another email address."},
+		{0, `{"error":{"code":"expired","message":"The invite expired."}}`, "expired", "The invite expired."},
+		{0, `{}`, SidecarTeamErrorUnknown, ""},
+		{0, `not json`, SidecarTeamErrorUnknown, ""},
+		{http.StatusForbidden, "An invite is accepted with a person's own sign-in.", SidecarTeamErrorRole, "An invite is accepted with a person's own sign-in."},
+		{http.StatusPaymentRequired, `{"limit_key":"seats"}`, SidecarTeamErrorUpgrade, ""},
+		{http.StatusTooManyRequests, `{"retry_after_ms":1500}`, SidecarTeamErrorLimited, ""},
+		{http.StatusServiceUnavailable, "", SidecarTeamErrorUnavailable, ""},
+	} {
+		server.set("POST /network/member-invite-accept", each.status, each.body)
+		if refusal := refused(ctx); refusal.code != each.code || refusal.message != each.message {
+			t.Fatalf("%d %s is %+v", each.status, each.body, refusal)
+		}
+	}
+	// a call that nobody answered may have joined
+	cancelCtx, cancel := context.WithCancel(ctx)
+	cancel()
+	connect.AssertEqual(t, refused(cancelCtx).code, SidecarTeamErrorUnknown)
+}
+
+// What the app gives a person to send is the link, and its invitation is behind
+// the "#".
+func TestSidecarTeamInviteLink(t *testing.T) {
+	api := newApi(t.Context(), connect.NewClientStrategy(t.Context(), connect.DefaultClientStrategySettings()), "https://api.example")
+	defer api.Close()
+	invite := testTeamInvite(9)
+	connect.AssertEqual(t, api.teamInviteLink(invite), invite)
+	api.linkHostName = connectLinkHostName(NewNetworkSpaceKey("space.example", "main"), &NetworkSpaceValues{LinkHostName: "link.example"})
+	connect.AssertEqual(t, api.teamInviteLink(invite), "https://link.example/c#"+invite)
+	connect.AssertEqual(t, api.teamInviteLink(""), "")
+	connect.AssertEqual(t, sidecarTeamInviteOf(api.teamInviteLink(invite)), invite)
+}

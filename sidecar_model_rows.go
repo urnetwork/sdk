@@ -433,22 +433,3 @@ func sidecarModelPullPercent(progress *sidecar.InferPullProgress) int {
 	done := min(max(progress.DoneByteCount, 0), progress.ByteCount)
 	return int(done * 100 / progress.ByteCount)
 }
-
-// A plan's company as its section names it, or the provider as written.
-func sidecarModelProviderName(provider string) string {
-	switch provider {
-	case "chatgpt":
-		return "ChatGPT"
-	case "grok":
-		return "Grok"
-	case "google":
-		return "Google AI"
-	case "chutes":
-		return "Chutes"
-	case "saygm":
-		return "SayGM"
-	case "engy":
-		return "Engy"
-	}
-	return provider
-}

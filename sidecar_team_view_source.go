@@ -732,7 +732,7 @@ func (self *sidecarTeamCoreSource) addInvite(ctx context.Context, asked *sidecar
 	if err != nil {
 		return nil, sidecarTeamWriteError(err)
 	}
-	return &sidecarTeamMade{secret: newSidecarTeamSecret([]byte(answer.Invite)), expireMillis: answer.ExpireMillis}, nil
+	return &sidecarTeamMade{secret: newSidecarTeamSecret([]byte(self.api.teamInviteLink(answer.Invite))), expireMillis: answer.ExpireMillis}, nil
 }
 
 // See sidecarTeamAddSource.

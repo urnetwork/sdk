@@ -8,9 +8,11 @@ package sdk
 // login or changes one.
 //
 //   - A password, a note or a code is read when the person asks to see it, one at
-//     a time. It is never in a snapshot: RevealedText and NewPassword answer it
-//     while its screen shows, and it is gone at Stop, at any change of the book,
-//     and with the member.
+//     a time, and only after they unlocked the device for it (Unlocked), or what
+//     holds the vault had them do so. It is never in a snapshot: RevealedText and
+//     NewPassword answer it while its screen shows. It is gone after a minute, at
+//     Stop, at any change of the book, and with the member. A new password that
+//     was asked to be set goes too: what is kept over Stop is what came of it.
 //   - One thing is asked for at a time, once, and only the person asks again. What
 //     cannot be taken back names what was shown, and does nothing where the
 //     category is another by then.
@@ -20,6 +22,7 @@ package sdk
 //     snapshot, until Save or Stop.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -36,8 +39,8 @@ const (
 	SidecarMailSecretCode     = "code"
 )
 
-// How a login stands to the category's address (SidecarMailLogin.Group), in the
-// order they show. Keep these untyped so gomobile exports them on every app
+// How a login stands to the category's address (SidecarMailLogin.Group). Keep
+// these untyped so gomobile exports them on every app
 // platform.
 const (
 	// at the category's address now
@@ -116,6 +119,18 @@ func NewSidecarMailLoginList() *SidecarMailLoginList {
 	}
 }
 
+// What the person is to unlock the device for. The app shows the system's own
+// prompt, once for each Number, and answers with Unlocked.
+type SidecarMailUnlock struct {
+	// rises with each ask
+	Number  int64  `json:"number"`
+	EntryId string `json:"entry_id"`
+	// the login's site, for the prompt
+	Name string `json:"name"`
+	// a SidecarMailSecret* value
+	Secret string `json:"secret"`
+}
+
 // The part of a login that shows, without its text (RevealedText).
 type SidecarMailReveal struct {
 	// rises with each reveal, for RevealedText
@@ -168,9 +183,13 @@ type SidecarMailAddressRotation struct {
 type SidecarMailPasswordRotation struct {
 	EntryId string `json:"entry_id"`
 	Name    string `json:"name"`
-	// the password drawn: loading, content once NewPassword answers it, failed, or
-	// unavailable where this device cannot draw one
+	// the password drawn: loading, content once it is, failed, or unavailable
+	// where this device cannot draw one
 	Drawn *SidecarReadState `json:"drawn"`
+	// NewPassword answers it. Not after the screen was hidden: a change asked for
+	// before that stays with its outcome and without its password, which the login
+	// has once it is done
+	HasPassword bool `json:"has_password"`
 	// rises with each password drawn
 	DrawNumber int64 `json:"draw_number"`
 	// what it is drawn from
@@ -178,7 +197,7 @@ type SidecarMailPasswordRotation struct {
 	Capital bool `json:"capital"`
 	Digits  bool `json:"digits"`
 	Symbols bool `json:"symbols"`
-	// another can be drawn: not while the site may have been told of this one
+	// another can be drawn: not while this one may be in the login
 	CanDraw   bool             `json:"can_draw"`
 	CanRotate bool             `json:"can_rotate"`
 	Task      *SidecarMailTask `json:"task"`
@@ -224,13 +243,22 @@ type SidecarMailCategorySnapshot struct {
 	Logins       *SidecarMailLoginList `json:"logins"`
 	// every login, whatever the search shows
 	LoginCount int `json:"login_count"`
-	// the logins are in the order of their groups, one after another
-	LoginsByGroup   bool   `json:"logins_by_group"`
-	CanSearchLogins bool   `json:"can_search_logins"`
-	LoginQuery      string `json:"login_query"`
-	CanAddLogin     bool   `json:"can_add_login"`
-	CanEditLogins   bool   `json:"can_edit_logins"`
+	// the logins are by when they last changed, the latest first and the archived
+	// last, under the headings of LoginDays
+	LoginsByGroup bool `json:"logins_by_group"`
+	// none while they are not. A day is "" where it is not known when a login
+	// changed, and SidecarMailLoginArchived for the last
+	LoginDays       *SidecarMailDayList `json:"login_days"`
+	CanSearchLogins bool                `json:"can_search_logins"`
+	LoginQuery      string              `json:"login_query"`
+	CanAddLogin     bool                `json:"can_add_login"`
+	CanEditLogins   bool                `json:"can_edit_logins"`
+	// why the logins are listed without their secrets, "" where they are not:
+	// SidecarMailSecretsInApp. Each still says what it holds, and none is changed
+	SecretsBlocked string `json:"secrets_blocked"`
 
+	// nil while nothing is to be unlocked
+	Unlock *SidecarMailUnlock `json:"unlock"`
 	// nil while nothing shows
 	Reveal *SidecarMailReveal `json:"reveal"`
 	// nil while the form is closed
@@ -258,11 +286,19 @@ const (
 	SidecarMailCategoryBurned = sidecarDeskCategoryBurned
 )
 
+// Why no secret of a login shows (SecretsBlocked of a category and of a new
+// one). Keep it untyped so gomobile exports it on every app platform.
+const (
+	// this page never holds one (DESIGN.md 18.8): the app shows them
+	SidecarMailSecretsInApp = "in_app"
+)
+
 // The secrets of one login.
-type sidecarDeskSecrets struct {
-	password string
-	notes    string
-	live     bool
+type sidecarDeskSecret struct {
+	// "" for none
+	text string
+	// a code's end, 0 for any other
+	expiresMillis int64
 }
 
 // A change of a login: what is nil stays as it is.
@@ -294,8 +330,12 @@ type sidecarDeskPasswordRules struct {
 // What a category reads and changes.
 type sidecarMailCategorySource interface {
 	readMail(ctx context.Context, request *sidecarDeskMailRequest) (*sidecarDeskMailPage, error)
-	readCodes(ctx context.Context, sinceMillis int64) ([]*sidecarDeskCode, error)
-	readSecrets(ctx context.Context, entryId string) (*sidecarDeskSecrets, error)
+	// Whether what holds the vault asks the person to unlock it, at each secret
+	// that is read. Else the app does. It answers at once.
+	unlocksItself() bool
+	// One secret of one login, a SidecarMailSecret* value. It may take as long as
+	// the person does to unlock it, and ends with ctx.
+	readSecret(ctx context.Context, entryId string, secret string) (*sidecarDeskSecret, error)
 	readUses(ctx context.Context, entryId string) ([]*SidecarMailUse, error)
 	// Draws a password and keeps nothing.
 	drawPassword(ctx context.Context, rules *sidecarDeskPasswordRules) (string, error)
@@ -304,6 +344,10 @@ type sidecarMailCategorySource interface {
 	// Asked again in the same mode, it answers the rotation that stands.
 	rotateAddress(ctx context.Context, address string, stopNow bool) (*sidecarDeskRotated, error)
 	putLogin(ctx context.Context, change *sidecarDeskLoginChange) error
+	// Sets a login's password. The one before goes to the end of its notes after
+	// note, and to its history. Asked again with the password that is set, it is
+	// done. A refusal is unknown where it may have been set.
+	rotatePassword(ctx context.Context, entryId string, password string, note string) error
 }
 
 type sidecarMailCategorySettings struct {
@@ -317,11 +361,14 @@ type sidecarMailCategorySettings struct {
 	LoginLargeCount  int
 	// How long after an answer with no code it is asked for again: 15 s.
 	CodeRetryInterval time.Duration
-	// How far back a login's code is looked for: 10 minutes, as on the home.
-	CodeTimeout time.Duration
-	// A new password's length, and the bounds a person can set: the vault's own.
-	// 20 with every kind of character is past any guess and still accepted by most
-	// sites.
+	// How long a secret shows before it hides by itself: 60 s, time to type a long
+	// one on another device.
+	RevealTimeout time.Duration
+	// How long an ask to unlock stands with the screen hidden, as the system's
+	// prompt can do, and how long after it what was unlocked can still show: 60 s.
+	UnlockTimeout time.Duration
+	// A new password's length (DESIGN-UI.md UI-90), and the bounds a person can
+	// set: the vault's own.
 	PasswordLength    int
 	PasswordLengthMin int
 	PasswordLengthMax int
@@ -334,11 +381,24 @@ func defaultSidecarMailCategorySettings() *sidecarMailCategorySettings {
 		LoginMediumCount:  13,
 		LoginLargeCount:   101,
 		CodeRetryInterval: 15 * time.Second,
-		CodeTimeout:       10 * time.Minute,
-		PasswordLength:    20,
+		RevealTimeout:     60 * time.Second,
+		UnlockTimeout:     60 * time.Second,
+		PasswordLength:    24,
 		PasswordLengthMin: 4,
 		PasswordLengthMax: 64,
 	}
+}
+
+type sidecarMailUnlockState struct {
+	number  int64
+	entryId string
+	secret  string
+	// for the login's form, else for its card
+	form bool
+	// the person did, and the secret did not show since
+	granted bool
+	// it is dropped from then on, zero for no end
+	endsAt time.Time
 }
 
 type sidecarMailRevealState struct {
@@ -375,8 +435,10 @@ type sidecarMailPasswordRotationState struct {
 	entryId    string
 	drawn      sidecarRead
 	drawNumber int64
-	rules      sidecarDeskPasswordRules
-	task       sidecarMailTask
+	// the password went with the screen, and what comes of setting it stays
+	forgotten bool
+	rules     sidecarDeskPasswordRules
+	task      sidecarMailTask
 }
 
 type sidecarMailCategoryState struct {
@@ -391,6 +453,7 @@ type sidecarMailCategoryState struct {
 	logins     sidecarWindow[SidecarMailLogin]
 	loginQuery string
 
+	unlock           *sidecarMailUnlockState
 	reveal           *sidecarMailRevealState
 	form             *sidecarMailLoginFormState
 	addressRotation  *sidecarMailAddressRotationState
@@ -401,6 +464,9 @@ type sidecarMailCategoryState struct {
 
 	mailRead sidecarRead
 	mail     sidecarWindow[SidecarMailRow]
+
+	// the logins' headings are from it
+	today sidecarMailToday
 }
 
 // What a person typed in a login's form.
@@ -416,15 +482,9 @@ type sidecarMailLoginDraft struct {
 	known map[string]bool
 }
 
-// The password drawn, and the attempt to set it. One that was asked for stays the
-// attempt's until that ended, also while the screen is hidden, which no other
-// secret does: the site may have been told of it, and without it the person could
-// be left outside their own account. The app is not given it then (NewPassword).
+// The attempt to set the password drawn, which newPassword holds and nothing else.
 type sidecarMailPasswordAttempt struct {
-	entryId  string
-	password string
-	// it was asked for, and may be in the vault
-	asked bool
+	entryId string
 	// no answer came for it
 	uncertain bool
 }
@@ -442,13 +502,19 @@ type SidecarMailCategoryViewController struct {
 	revealedNumber int64
 	revealedEnds   time.Time
 	loginNotes     string
-	newPassword    string
+	// the password drawn, "" for none. Setting it takes a copy, which is gone with
+	// the vault's answer
+	newPassword string
 	// the screen shows, so its secrets are answered
 	secretsOpen bool
 
 	// the view's goroutine's own
 	revealNumber int64
 	revealAsks   sidecarViewAsks
+	// what shows hides at its end
+	hideWaits    sidecarViewAsks
+	dayAsks      sidecarViewAsks
+	unlockNumber int64
 	notesAsks    sidecarViewAsks
 	usesAsks     sidecarViewAsks
 	drawAsks     sidecarViewAsks
@@ -487,6 +553,7 @@ func newSidecarMailCategoryViewController(
 		member: desk.source,
 		left: func(state *sidecarMailCategoryState) {
 			state.bookRead.hidden = SidecarReadNotAllowed
+			state.unlock = nil
 			self.do(func() {
 				self.draft = nil
 				self.attempt = nil
@@ -597,6 +664,20 @@ func (self *SidecarMailCategoryViewController) DismissTask() {
 	})
 }
 
+// The person's time zone, by its IANA name and its offset from UTC now, which
+// counts where the name is not known. Set it before Start, and as it changes.
+func (self *SidecarMailCategoryViewController) SetTimeZone(name string, offsetSeconds int) {
+	zone := sidecarZoneOf(name, offsetSeconds)
+	self.do(func() {
+		self.change(func(state *sidecarMailCategoryState) {
+			state.today.zone = zone
+		})
+		if self.showing {
+			self.followDay()
+		}
+	})
+}
+
 // Shows the logins whose name, address or username match alone; "" for all.
 func (self *SidecarMailCategoryViewController) SearchLogins(query string) {
 	self.do(func() {
@@ -626,20 +707,98 @@ func (self *SidecarMailCategoryViewController) Reveal(entryId string, secret str
 			return
 		}
 		self.hide()
-		if !self.showing || !self.reveals(entryId, secret) {
-			return
+		if self.showing && self.reveals(entryId, secret) && self.takeUnlock(entryId, secret, false) {
+			self.reveal(entryId, secret)
 		}
-		self.revealNumber += 1
-		number := self.revealNumber
-		self.change(func(state *sidecarMailCategoryState) {
-			state.reveal = &sidecarMailRevealState{number: number, entryId: entryId, secret: secret}
-		})
-		self.readReveal(0)
 	})
 }
 
+func (self *SidecarMailCategoryViewController) reveal(entryId string, secret string) {
+	self.revealNumber += 1
+	number := self.revealNumber
+	self.change(func(state *sidecarMailCategoryState) {
+		state.reveal = &sidecarMailRevealState{number: number, entryId: entryId, secret: secret}
+	})
+	self.readReveal(0)
+}
+
 func (self *SidecarMailCategoryViewController) HideReveal() {
-	self.do(self.hide)
+	self.do(self.closeReveal)
+}
+
+func (self *SidecarMailCategoryViewController) closeReveal() {
+	self.hide()
+	if unlock := self.current().unlock; unlock != nil && !unlock.form {
+		self.setUnlock(nil)
+	}
+}
+
+// What came of the system's prompt for the snapshot's Unlock with this number:
+// whether the person unlocked the device. A device with no lock to ask for counts
+// as unlocked. It may come while the prompt hides the screen.
+func (self *SidecarMailCategoryViewController) Unlocked(number int64, ok bool) {
+	self.do(func() {
+		unlock := self.current().unlock
+		if unlock == nil || unlock.number != number || unlock.granted {
+			return
+		}
+		if !ok {
+			self.setUnlock(nil)
+			return
+		}
+		granted := *unlock
+		granted.granted = true
+		granted.endsAt = time.Now().Add(self.settings.UnlockTimeout)
+		self.setUnlock(&granted)
+		self.useUnlock()
+	})
+}
+
+func (self *SidecarMailCategoryViewController) endUnlock(endsAt time.Time) {
+	unlock := *self.current().unlock
+	unlock.endsAt = endsAt
+	self.setUnlock(&unlock)
+}
+
+func (self *SidecarMailCategoryViewController) setUnlock(unlock *sidecarMailUnlockState) {
+	self.change(func(state *sidecarMailCategoryState) {
+		state.unlock = unlock
+	})
+}
+
+// Takes the unlock there is for a secret, which is for one look, and says whether
+// it can be read. Without one it asks the person, and Unlocked goes on.
+func (self *SidecarMailCategoryViewController) takeUnlock(entryId string, secret string, form bool) bool {
+	if self.source.unlocksItself() {
+		return true
+	}
+	if unlock := self.current().unlock; unlock != nil && unlock.granted && time.Now().Before(unlock.endsAt) &&
+		unlock.entryId == entryId && unlock.secret == secret && unlock.form == form {
+		self.setUnlock(nil)
+		return true
+	}
+	self.unlockNumber += 1
+	self.setUnlock(&sidecarMailUnlockState{
+		number: self.unlockNumber, entryId: entryId, secret: secret, form: form,
+	})
+	return false
+}
+
+// Goes on with what was unlocked, once its screen shows. A form that went with the
+// screen has to be opened again, and does not ask twice.
+func (self *SidecarMailCategoryViewController) useUnlock() {
+	unlock := self.current().unlock
+	switch {
+	case unlock == nil || !unlock.granted || !self.showing:
+	case !time.Now().Before(unlock.endsAt):
+		self.setUnlock(nil)
+	case unlock.form:
+		if form := self.current().form; form != nil && form.entryId == unlock.entryId {
+			self.showLoginNotes()
+		}
+	case self.reveals(unlock.entryId, unlock.secret) && self.takeUnlock(unlock.entryId, unlock.secret, false):
+		self.reveal(unlock.entryId, unlock.secret)
+	}
 }
 
 // The text that shows, for the reveal with number; "" for another, for a code
@@ -708,17 +867,32 @@ func (self *SidecarMailCategoryViewController) Refresh() {
 
 func (self *SidecarMailCategoryViewController) start() {
 	self.showing = true
+	self.followDay()
 	self.openSecrets()
+	if unlock := self.current().unlock; unlock != nil && !unlock.granted {
+		if time.Now().Before(unlock.endsAt) {
+			self.endUnlock(time.Time{})
+		} else {
+			self.setUnlock(nil)
+		}
+	}
 	self.keep(self.desk.follow(func() {
 		self.do(self.followDesk)
 	}))
 	self.followDesk()
-	self.showAttempt()
+}
+
+func (self *SidecarMailCategoryViewController) followDay() {
+	sidecarMailFollowDay(self.sidecarView, &self.dayAsks, func(state *sidecarMailCategoryState) *sidecarMailToday { return &state.today })
 }
 
 func (self *SidecarMailCategoryViewController) stop() {
 	self.showing = false
 	self.draft = nil
+	if unlock := self.current().unlock; unlock != nil && !unlock.granted {
+		// the system's prompt may be what hides the screen
+		self.endUnlock(time.Now().Add(self.settings.UnlockTimeout))
+	}
 	if self.mailReading || self.current().mailRead.failed {
 		self.mailReading = false
 		self.mailRevision = 0
@@ -727,13 +901,20 @@ func (self *SidecarMailCategoryViewController) stop() {
 		// its read ended with the screen, and is asked for again
 		self.closeUses()
 	}
-	if rotation := self.current().passwordRotation; rotation != nil && (self.attempt == nil || !self.attempt.asked || rotation.task.state == SidecarMailTaskDone) {
-		// one the site may have been told of stays, to be asked for again; one
-		// that is set is in the vault
-		self.attempt = nil
-		self.change(func(state *sidecarMailCategoryState) {
-			state.passwordRotation = nil
-		})
+	if rotation := self.current().passwordRotation; rotation != nil {
+		switch rotation.task.state {
+		case SidecarMailTaskRunning, SidecarMailTaskUnknown:
+			// the person is still to learn whether it was set, but the password is gone
+			self.changePasswordRotation(func(rotation *sidecarMailPasswordRotationState) {
+				rotation.forgotten = true
+			})
+		default:
+			// nothing was set, or it is in the login
+			self.attempt = nil
+			self.change(func(state *sidecarMailCategoryState) {
+				state.passwordRotation = nil
+			})
+		}
 	}
 }
 
@@ -772,7 +953,7 @@ func (self *SidecarMailCategoryViewController) clearSecretsWithLock() {
 }
 
 func (self *SidecarMailCategoryViewController) dropAsks() {
-	for _, asks := range []*sidecarViewAsks{&self.revealAsks, &self.notesAsks, &self.usesAsks, &self.drawAsks, &self.mailAsks} {
+	for _, asks := range []*sidecarViewAsks{&self.revealAsks, &self.hideWaits, &self.notesAsks, &self.usesAsks, &self.drawAsks, &self.mailAsks} {
 		asks.drop()
 	}
 }
@@ -793,6 +974,7 @@ func (self *SidecarMailCategoryViewController) followDesk() {
 	}
 	self.checkNewLogin(desk.bookAnswerCount)
 	self.workOutLogins()
+	self.useUnlock()
 	self.readMail()
 }
 
@@ -905,7 +1087,7 @@ func (self *SidecarMailCategoryViewController) ask(
 func (self *SidecarMailCategoryViewController) reveals(entryId string, secret string) bool {
 	state := self.current()
 	site := state.login(entryId)
-	if site == nil || !state.current() || state.busy() {
+	if site == nil || !state.current() || state.busy() || state.book.secretsBlocked != "" {
 		return false
 	}
 	switch secret {
@@ -921,6 +1103,7 @@ func (self *SidecarMailCategoryViewController) reveals(entryId string, secret st
 
 func (self *SidecarMailCategoryViewController) hide() {
 	self.revealAsks.drop()
+	self.hideWaits.drop()
 	func() {
 		self.secretLock.Lock()
 		defer self.secretLock.Unlock()
@@ -941,71 +1124,65 @@ func (self *SidecarMailCategoryViewController) readReveal(wait time.Duration) {
 		return
 	}
 	reveal := *shown
-	type answer struct {
-		text string
-		ends time.Time
-	}
-	sidecarViewAsk(self.sidecarView, &self.revealAsks, func(ctx context.Context) (*answer, error) {
+	sidecarViewAsk(self.sidecarView, &self.revealAsks, func(ctx context.Context) (*sidecarDeskSecret, error) {
 		if err := sidecarViewWait(ctx, wait); err != nil {
 			return nil, err
 		}
-		if reveal.secret == SidecarMailSecretCode {
-			now := time.Now()
-			codes, err := self.source.readCodes(ctx, now.Add(-self.settings.CodeTimeout).UnixMilli())
-			if err != nil {
-				return nil, err
-			}
-			for _, code := range codes {
-				if code.fromLogin && code.entryId == reveal.entryId && now.UnixMilli() < code.expiresMillis {
-					return &answer{text: code.code, ends: time.UnixMilli(code.expiresMillis)}, nil
-				}
-			}
-			return &answer{}, nil
-		}
-		secrets, err := self.source.readSecrets(ctx, reveal.entryId)
-		if err != nil {
-			return nil, err
-		}
-		if reveal.secret == SidecarMailSecretNotes {
-			return &answer{text: secrets.notes}, nil
-		}
-		return &answer{text: secrets.password}, nil
-	}, func(got *answer, err error) {
-		if !self.reveals(reveal.entryId, reveal.secret) {
+		return self.source.readSecret(ctx, reveal.entryId, reveal.secret)
+	}, func(secret *sidecarDeskSecret, err error) {
+		if !self.reveals(reveal.entryId, reveal.secret) || err != nil && SidecarUnlockKindOf(sidecarMailErrorIdOf(err)) == SidecarUnlockKindQuiet {
 			self.hide()
 			return
 		}
-		if err == nil {
-			func() {
-				self.secretLock.Lock()
-				defer self.secretLock.Unlock()
-				self.revealed = got.text
-				self.revealedNumber = reveal.number
-				self.revealedEnds = got.ends
-			}()
-		}
-		self.change(func(state *sidecarMailCategoryState) {
-			if state.reveal == nil {
-				return
-			}
-			next := reveal
-			if err != nil {
-				next.read.fail(err, time.Time{})
-			} else {
-				next.read.answer(got.text == "")
-				if !got.ends.IsZero() {
-					next.expiresMillis = got.ends.UnixMilli()
+		if err != nil {
+			self.change(func(state *sidecarMailCategoryState) {
+				if state.reveal != nil {
+					next := reveal
+					next.read.fail(err, time.Time{})
+					state.reveal = &next
 				}
+			})
+			return
+		}
+		ends := time.Time{}
+		if 0 < secret.expiresMillis {
+			ends = time.UnixMilli(secret.expiresMillis)
+		}
+		func() {
+			self.secretLock.Lock()
+			defer self.secretLock.Unlock()
+			self.revealed = secret.text
+			self.revealedNumber = reveal.number
+			self.revealedEnds = ends
+		}()
+		self.change(func(state *sidecarMailCategoryState) {
+			if state.reveal != nil {
+				next := reveal
+				next.read.answer(secret.text == "")
+				next.expiresMillis = secret.expiresMillis
+				state.reveal = &next
 			}
-			state.reveal = &next
 		})
-		if err == nil && reveal.secret == SidecarMailSecretCode {
+		timeout := self.settings.RevealTimeout
+		switch {
+		case reveal.secret != SidecarMailSecretCode:
+		case !self.source.unlocksItself():
 			// the next one, as this one ends
 			wait := self.settings.CodeRetryInterval
-			if !got.ends.IsZero() {
-				wait = time.Until(got.ends)
+			if !ends.IsZero() {
+				wait = time.Until(ends)
 			}
 			self.readReveal(wait)
+		case !ends.IsZero():
+			// the next one would ask the person again
+			timeout = min(timeout, time.Until(ends))
+		}
+		if !self.hideWaits.asking() {
+			sidecarViewAsk(self.sidecarView, &self.hideWaits, func(ctx context.Context) (bool, error) {
+				return true, sidecarViewWait(ctx, timeout)
+			}, func(waited bool, err error) {
+				self.hide()
+			})
 		}
 	})
 }
@@ -1033,9 +1210,16 @@ func (self *SidecarMailCategoryViewController) workOutLogins() {
 		}
 	}
 	if self.settings.LoginMediumCount <= len(category.sites) {
-		groups := []string{SidecarMailLoginCurrent, SidecarMailLoginEarlier, SidecarMailLoginArchived}
 		slices.SortStableFunc(sites, func(a *sidecarDeskSite, b *sidecarDeskSite) int {
-			return slices.Index(groups, category.groupOf(a)) - slices.Index(groups, category.groupOf(b))
+			archivedA := category.groupOf(a) == SidecarMailLoginArchived
+			archivedB := category.groupOf(b) == SidecarMailLoginArchived
+			switch {
+			case archivedA == archivedB:
+				return cmp.Compare(b.updatedMillis, a.updatedMillis)
+			case archivedA:
+				return 1
+			}
+			return -1
 		})
 	}
 	count := len(sites)
@@ -1059,7 +1243,7 @@ func (self *SidecarMailCategoryViewController) workOutLogins() {
 		if 0 < len(site.urls) {
 			row.Url = sidecarMailLine(site.urls[0])
 		}
-		row.CanRotate = row.Group != SidecarMailLoginArchived && site.hasPassword
+		row.CanRotate = row.Group != SidecarMailLoginArchived && site.hasPassword && self.current().book.secretsBlocked == ""
 		rows = append(rows, row)
 	}
 	window := self.loginKeeper.keep(&state.logins, rows, count)
@@ -1162,6 +1346,17 @@ func (self *sidecarDeskCategory) addressList() []*SidecarMailCategoryAddress {
 }
 
 // The snapshot but for its version and its rows.
+// See SidecarMailCategorySnapshot.LoginDays.
+func (self *sidecarMailCategoryState) loginDay(login *SidecarMailLogin) string {
+	switch {
+	case login.Group == SidecarMailLoginArchived:
+		return SidecarMailLoginArchived
+	case login.UpdatedMillis <= 0:
+		return ""
+	}
+	return self.today.day(login.UpdatedMillis)
+}
+
 func (self *sidecarMailCategoryState) snapshot(settings *sidecarMailCategorySettings) *SidecarMailCategorySnapshot {
 	snapshot := &SidecarMailCategorySnapshot{
 		Read:        self.bookRead.snapshot(),
@@ -1170,6 +1365,7 @@ func (self *sidecarMailCategoryState) snapshot(settings *sidecarMailCategorySett
 		Addresses:   NewSidecarMailCategoryAddressList(),
 		Task:        self.task.snapshot(),
 		Logins:      NewSidecarMailLoginList(),
+		LoginDays:   NewSidecarMailDayList(),
 		LoginQuery:  self.loginQuery,
 		UsedEntryId: self.usedEntryId,
 		Mail:        NewSidecarMailRowList(),
@@ -1200,11 +1396,22 @@ func (self *sidecarMailCategoryState) snapshot(settings *sidecarMailCategorySett
 	if self.vaultOpen() {
 		snapshot.LoginCount = len(category.sites)
 		snapshot.LoginsByGroup = settings.LoginMediumCount <= snapshot.LoginCount
+		if snapshot.LoginsByGroup {
+			for _, login := range self.logins.rows {
+				snapshot.LoginDays.count(self.loginDay(login))
+			}
+		}
 		snapshot.CanSearchLogins = settings.LoginLargeCount <= snapshot.LoginCount
 		snapshot.CanAddLogin = self.canAddLogin()
 		snapshot.CanEditLogins = self.canEditLogins()
+		snapshot.SecretsBlocked = self.book.secretsBlocked
 	}
 	snapshot.MailUnread = self.unread.ofCategory(category.label)
+	if unlock := self.unlock; unlock != nil && !unlock.granted {
+		if site := self.login(unlock.entryId); site != nil {
+			snapshot.Unlock = &SidecarMailUnlock{Number: unlock.number, EntryId: unlock.entryId, Name: site.name(), Secret: unlock.secret}
+		}
+	}
 	if reveal := self.reveal; reveal != nil {
 		snapshot.Reveal = &SidecarMailReveal{
 			Number: reveal.number, EntryId: reveal.entryId, Secret: reveal.secret, Read: reveal.read.snapshot(),

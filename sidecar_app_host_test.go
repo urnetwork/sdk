@@ -190,6 +190,8 @@ type testAppPlatform struct {
 	sharedMemberId string
 	claimErr       error
 	claimCount     int
+	// each ask whether the account has a way to sign in, which the test answers
+	guestReads []func(guest bool, err error)
 	// how far the phone's clock is ahead of the timers, which stand still while the OS holds the process
 	held time.Duration
 	over bool
@@ -270,6 +272,20 @@ func (self *testAppPlatform) setEnrolledUnder(instance string, clientId string) 
 
 func (self *testAppPlatform) checkDeviceClock(device Device) {
 	self.set(func() { self.checked = append(self.checked, device) })
+}
+
+func (self *testAppPlatform) readGuest(device Device, answer func(guest bool, err error)) {
+	self.set(func() { self.guestReads = append(self.guestReads, answer) })
+}
+
+// How often it was read, and the last read's answer.
+func (self *testAppPlatform) guestRead() (count int, answer func(guest bool, err error)) {
+	self.settledSet(func() {
+		if count = len(self.guestReads); 0 < count {
+			answer = self.guestReads[count-1]
+		}
+	})
+	return
 }
 
 func (self *testAppPlatform) now() (now time.Time) {
@@ -505,6 +521,120 @@ func TestSidecarAppHostTellsAScreenWhatItMayDo(t *testing.T) {
 				snapshot = host.GetSnapshot()
 				connect.AssertEqual(t, snapshot.StateId, SidecarAppHostPaused)
 				connect.AssertEqual(t, []bool{snapshot.Runs, snapshot.Shows, snapshot.Forgets}, []bool{false, true, false})
+			})
+		})
+	}
+}
+
+// The app offers what brings the person back where only a new sign-in does, and never signs a guest out.
+func TestSidecarAppHostOffersANewSignIn(t *testing.T) {
+	ended := func(host *testAppHost) { host.front("unenrolled", "session_ended") }
+	unknown := func(host *testAppHost) {
+		host.SetDevice(&testAppDevice{networkId: testAppNetworkId, clientId: testAppClientId})
+		host.SetForeground(true)
+	}
+	for _, c := range []struct {
+		name    string
+		stand   func(host *testAppHost)
+		stateId string
+	}{
+		{name: "the session ended", stand: ended, stateId: "unenrolled session_ended"},
+		{name: "the sign-in names nobody", stand: unknown, stateId: "unavailable person_unknown"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+				c.stand(host)
+				connect.AssertEqual(t, host.state(), c.stateId)
+				// one read each time, whatever else happens, and nothing is offered before the server answers
+				read := func(want int) (answer func(guest bool, err error)) {
+					t.Helper()
+					host.CheckClock()
+					count, answer := host.platform.guestRead()
+					connect.AssertEqual(t, count, want)
+					return answer
+				}
+				offers := func(want string) {
+					t.Helper()
+					connect.AssertEqual(t, host.GetSnapshot().SignInActId, want)
+					connect.AssertEqual(t, host.state(), c.stateId)
+				}
+				answer := read(1)
+				offers("")
+				answer(false, errors.New("offline"))
+				read(1)
+				offers("")
+
+				// the person comes back, and is a guest
+				host.SetForeground(false)
+				connect.AssertEqual(t, host.GetSnapshot().SignInActId, "")
+				host.SetForeground(true)
+				answer = read(2)
+				answer(true, nil)
+				offers(SidecarAppHostActAddSignIn)
+
+				// they add a sign-in in the app, which renews the credential
+				host.SignInChanged()
+				late, answer := answer, read(3)
+				offers(SidecarAppHostActAddSignIn)
+				answer(false, nil)
+				offers(SidecarAppHostActSignInAgain)
+				late(true, nil)
+				offers(SidecarAppHostActSignInAgain)
+
+				// a read that fails takes back nothing the server said
+				host.SignInChanged()
+				read(4)(false, errors.New("offline"))
+				offers(SidecarAppHostActSignInAgain)
+
+				host.SetDevice(nil)
+				connect.AssertEqual(t, host.GetSnapshot().SignInActId, "")
+			})
+		})
+	}
+}
+
+// The new sign-in is there, and its enrollment mends what the last one's end left.
+func TestSidecarAppHostOffersNoSignInAfterANewOne(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.platform.phone.setEnrolledUnder(testAppOtherInstance, testAppOtherClientId)
+		host.SetDevice(&testAppDevice{networkId: testAppOtherNetworkId, memberId: testAppMemberId, clientId: testAppClientId})
+		role := host.front("unenrolled", "session_ended")
+		connect.AssertEqual(t, role.called(), "forwarding front clock enroll")
+		connect.AssertEqual(t, host.state(), "unenrolled session_ended")
+		count, _ := host.platform.guestRead()
+		connect.AssertEqual(t, count, 0)
+	})
+}
+
+// One person's answer never shows a button to the next one.
+func TestSidecarAppHostAnswersANewSignInForItsOwnAccount(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.SetDevice(&testAppDevice{networkId: testAppNetworkId, clientId: testAppClientId})
+		host.SetForeground(true)
+		_, first := host.platform.guestRead()
+		// the next account's sign-in names nobody either
+		host.SetDevice(&testAppDevice{networkId: testAppNetworkId, clientId: testAppOtherClientId})
+		count, second := host.platform.guestRead()
+		connect.AssertEqual(t, count, 2)
+		first(false, nil)
+		connect.AssertEqual(t, host.GetSnapshot().SignInActId, "")
+		second(true, nil)
+		connect.AssertEqual(t, host.GetSnapshot().SignInActId, SidecarAppHostActAddSignIn)
+	})
+}
+
+// Every other state is mended without one, or by nothing the app can offer.
+func TestSidecarAppHostOffersNoSignInElsewhere(t *testing.T) {
+	for _, c := range [][2]string{
+		{"online"}, {"offline"}, {"locked"}, {"revoked"}, {"unenrolled"}, {"unenrolled", "expired"}, {"unenrolled", "refused"},
+		{"unenrolled", "parent_lost"}, {"unenrolled", "keystore_lost"},
+	} {
+		t.Run(strings.Join(c[:], " "), func(t *testing.T) {
+			testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+				host.front(c[0], c[1])
+				count, _ := host.platform.guestRead()
+				connect.AssertEqual(t, count, 0)
+				connect.AssertEqual(t, host.GetSnapshot().SignInActId, "")
 			})
 		})
 	}

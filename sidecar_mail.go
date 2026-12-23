@@ -233,6 +233,8 @@ type sidecarMailBackend interface {
 	pauseBurner(ctx context.Context, address string, paused bool) error
 	burners(ctx context.Context) ([]*sidecarMailBurnerInfo, error)
 	oneTimeCodes(ctx context.Context, since time.Time) ([]*SidecarOneTimeCode, error)
+	// The ones that arrived by mail, none that a login makes.
+	mailedCodes(ctx context.Context, since time.Time) ([]*SidecarOneTimeCode, error)
 	// sidecar_mail_vault.go's calls, each the owner's consented devices' alone.
 	vaultEntries(ctx context.Context) ([]*SidecarVaultEntry, error)
 	vaultEntry(ctx context.Context, entryId sidecar.Id) (*SidecarVaultEntry, error)

@@ -105,6 +105,9 @@ type SidecarDevice struct {
 	ReadOnly bool `json:"read_only,omitempty"`
 	// A quick burner.
 	Ephemeral bool `json:"ephemeral,omitempty"`
+	// It can answer this member's approvals (§16.6): the devices to name where this one can't. False from a daemon
+	// that doesn't say.
+	CanApprove bool `json:"can_approve,omitempty"`
 	// live, pending (suspended while its revocation awaits cosigns), parked, stale or revoked.
 	State string `json:"state"`
 	// In unix milliseconds; 0 for none known.

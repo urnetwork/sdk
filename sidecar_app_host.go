@@ -76,6 +76,15 @@ const (
 	SidecarAppHostKeyStoreLost = "keystore_lost"
 )
 
+// What brings the Sidecar back where only a new sign-in does (SidecarAppHostSnapshot.SignInActId; "" while none is
+// needed, or while the server hasn't said who can have one).
+const (
+	// a guest, who could not come back after a sign-out: adds a way to sign in to the account they have
+	SidecarAppHostActAddSignIn = "add_sign_in"
+	// signs out on this device, once they agreed to that, and in again
+	SidecarAppHostActSignInAgain = "sign_in_again"
+)
+
 // The windows an OS grants an app in the background (SetWindow).
 const (
 	SidecarAppWindowFill   = "fill"
@@ -123,6 +132,8 @@ type SidecarAppHostSnapshot struct {
 	Message  string `json:"message"`
 	// Retry can mend it: show "Try again"
 	CanRetry bool `json:"can_retry"`
+	// the button that mends it where only a new sign-in does, a SidecarAppHostAct*
+	SignInActId string `json:"sign_in_act_id"`
 	// a screen may call the Sidecar; may show what it holds; forgets what it holds, since its person has left. Shows
 	// with Forgets is the next person's Sidecar on its way: a screen starts empty
 	Runs    bool `json:"runs"`
@@ -230,6 +241,8 @@ type sidecarAppPlatform interface {
 	open(account *sidecarAppAccount, instance string, kindId string) (sidecarAppRole, error)
 	setEnrolledUnder(instance string, clientId string)
 	checkDeviceClock(device Device)
+	// asks the server whether the device's account is a guest's, with no way to sign in
+	readGuest(device Device, answer func(guest bool, err error))
 	now() time.Time
 	after(wait time.Duration, call func()) (cancel func())
 }
@@ -290,6 +303,13 @@ type sidecarAppSession struct {
 	unlockRefusal  *sidecarAppRefusal
 }
 
+// How the account can be signed in to again, asked while it needs to be and the app is in front.
+type sidecarAppSignInAsk struct {
+	account *sidecarAppAccount
+	asked   bool
+	actId   string
+}
+
 // A paused Sidecar's leave to run for one window: end once the core gave it.
 type sidecarAppGrant struct {
 	end func()
@@ -336,6 +356,8 @@ type SidecarAppHost struct {
 	session   *sidecarAppSession
 	// whose Sidecar the app had last, zero for none yet: a screen may still hold what is theirs
 	lastPerson sidecarAppPerson
+	// nil while no new sign-in is needed
+	signInAsk *sidecarAppSignInAsk
 	// the instances something still opens or closes, with how many
 	busy map[string]int
 	// the device client each instance is enrolled under, as last read or written
@@ -470,6 +492,10 @@ func (self *SidecarAppHost) SignInChanged() {
 	self.update(func() {
 		self.gateOpen = gateOpen
 		self.account = account
+		if ask := self.signInAsk; ask != nil {
+			// a sign-in that was added renews the credential
+			self.signInAsk = &sidecarAppSignInAsk{account: ask.account, actId: ask.actId}
+		}
 		if !known {
 			self.placeWithLock(place)
 		}
@@ -648,6 +674,7 @@ func (self *SidecarAppHost) update(change func()) {
 	defer self.stateLock.Unlock()
 	change()
 	self.reconcileWithLock()
+	self.askSignInWithLock()
 	if snapshot := self.snapshotWithLock(); *snapshot != *self.snapshot {
 		snapshot.Version += 1
 		self.snapshot = snapshot
@@ -971,6 +998,43 @@ func (self *SidecarAppHost) enrollsWithLock(session *sidecarAppSession) bool {
 	return false
 }
 
+// Asks who can sign in again as soon as only that mends the state, each time the person comes back to it and at each
+// change of the credential: a guest may have added a sign-in since.
+func (self *SidecarAppHost) askSignInWithLock() {
+	_, reasonId, _ := self.stateWithLock(self.session)
+	needed := reasonId == SidecarAppHostPersonUnknown
+	if reasonId == SidecarAppHostSessionEnded {
+		// an earlier sign-in's end is mended by this one's enrollment, which is under way
+		needed = self.enrolledHereWithLock()
+	}
+	if !needed || !self.foreground {
+		self.signInAsk = nil
+		return
+	}
+	ask := self.signInAsk
+	if ask == nil || !ask.account.sameSignIn(self.account) {
+		ask = &sidecarAppSignInAsk{account: self.account}
+		self.signInAsk = ask
+	}
+	if ask.asked {
+		return
+	}
+	ask.asked = true
+	self.step(func() {
+		self.platform.readGuest(ask.account.device, func(guest bool, err error) {
+			self.update(func() {
+				switch {
+				case err != nil:
+				case guest:
+					ask.actId = SidecarAppHostActAddSignIn
+				default:
+					ask.actId = SidecarAppHostActSignInAgain
+				}
+			})
+		})
+	})
+}
+
 func (self *SidecarAppHost) grantWithLock(session *sidecarAppSession, kindId string, until time.Time) {
 	budget := until.Sub(self.platform.now())
 	if budget <= 0 {
@@ -1062,6 +1126,9 @@ func (self *SidecarAppHost) snapshotWithLock() *SidecarAppHostSnapshot {
 	switch snapshot.ReasonId {
 	case SidecarAppHostOpenFailed, SidecarAppHostEnrollRefused, SidecarAppHostKeyStoreFailed:
 		snapshot.CanRetry = true
+	}
+	if self.signInAsk != nil {
+		snapshot.SignInActId = self.signInAsk.actId
 	}
 	switch snapshot.StateId {
 	case SidecarAppHostOnline, SidecarAppHostOffline:

@@ -30,6 +30,8 @@ type testMailDomains struct {
 	recordErr error
 	writeErr  error
 	waiting   time.Duration
+	// what a preview of Fix answers, nil for none
+	previewErr error
 	// changes what a preview of the host answers after the first
 	hostMoves func(host *sidecarDeskMailHost)
 
@@ -140,7 +142,7 @@ func (self *testMailDomains) checkRecords(ctx context.Context) (*sidecarDeskReco
 func (self *testMailDomains) previewFix(ctx context.Context) (*sidecarDeskRecords, error) {
 	self.lock.Lock()
 	defer self.lock.Unlock()
-	return self.preview, nil
+	return self.preview, self.previewErr
 }
 
 func (self *testMailDomains) applyFix(ctx context.Context, reviewId string) (*sidecarDeskRecords, error) {
@@ -343,17 +345,30 @@ func TestMailFixAppliesWhatItShowsOnce(t *testing.T) {
 		records.OpenFix()
 		sidecarViewSettle()
 		fix := records.GetSnapshot().Fix
-		if fix == nil || fix.Changes.Len() != 1 || fix.Replacements.Len() != 1 || !fix.CanApply || fix.Changes.Get(0).PurposeId != SidecarMailRecordSender {
+		if fix == nil || fix.Step != SidecarMailFixStepKey || fix.KeyNumber != 1 || fix.KeyCount != 1 || !fix.CanReplace || fix.CanApply || fix.Changes.Len() != 0 {
 			t.Fatalf("fix is %+v", fix)
 		}
-		if key := fix.Replacements.Get(0); key.PurposeId != SidecarMailRecordSigning || key.Have != "v=DKIM1; p=theirs" {
+		key := fix.Key
+		if key.PurposeId != SidecarMailRecordSigning || key.Have != "v=DKIM1; p=theirs" {
 			t.Fatalf("the key is %+v", key)
 		}
-		records.ApplyFix("another")
+		// the other changes are not applied ahead of their step
+		records.ApplyFix(fix.Id)
 		records.ReplaceKey(fix.Id, "nothing")
+		records.ReplaceKey("another", key.Key)
+		records.SkipKey("another", key.Key)
+		sidecarViewSettle()
+		domains.checkWrites(t)
+		records.SkipKey(fix.Id, key.Key)
+		sidecarViewSettle()
+		fix = records.GetSnapshot().Fix
+		if fix.Step != SidecarMailFixStepChanges || fix.Key != nil || fix.Changes.Len() != 1 || !fix.CanApply || fix.Changes.Get(0).PurposeId != SidecarMailRecordSender {
+			t.Fatalf("after the key it is %+v", fix)
+		}
+		records.ApplyFix("another")
+		records.ReplaceKey(fix.Id, key.Key)
 		records.ApplyFix(fix.Id)
 		records.ApplyFix(fix.Id)
-		records.ReplaceKey(fix.Id, fix.Replacements.Get(0).Key)
 		sidecarViewSettle()
 		domains.checkWrites(t, "fix r1")
 		if snapshot := records.GetSnapshot(); snapshot.Fix != nil || snapshot.Act != SidecarMailRecordsActFix {
@@ -364,11 +379,169 @@ func TestMailFixAppliesWhatItShowsOnce(t *testing.T) {
 		sidecarViewSettle()
 		fix = records.GetSnapshot().Fix
 		domains.do(func() { domains.writeErr = &sidecarMailRefusal{unknown: true} })
-		records.ReplaceKey(fix.Id, fix.Replacements.Get(0).Key)
+		records.ReplaceKey(fix.Id, key.Key)
 		sidecarViewSettle()
 		domains.checkWrites(t, "replace k1")
-		if snapshot := records.GetSnapshot(); snapshot.Fix != nil || snapshot.Task.State != SidecarMailTaskUnknown || snapshot.ActKey != fix.Replacements.Get(0).Key {
+		if snapshot := records.GetSnapshot(); snapshot.Fix != nil || snapshot.Task.State != SidecarMailTaskUnknown || snapshot.ActKey != key.Key {
 			t.Fatalf("with no answer it is %+v, %+v", snapshot, snapshot.Task)
+		}
+	})
+}
+
+// A preview with as many keys to put back as count, k1 first.
+func testMailPreviewOf(count int, reviewId string) *sidecarDeskRecords {
+	preview := testMailPreview()
+	preview.reviewId = reviewId
+	records := preview.domains[0].records[:2]
+	for i := range count {
+		key := testMailRecord(fmt.Sprintf("s%d._domainkey.team.example.", i+1), "TXT", "wrong", "v=DKIM1; p=ours", "v=DKIM1; p=theirs")
+		key.replacement = fmt.Sprintf("k%d", i+1)
+		records = append(records, key)
+	}
+	preview.domains[0].records = records
+	return preview
+}
+
+func TestMailFixTakesOneKeyAtATime(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		domains := newTestMailDomains(testMailPreviewOf(3, "r1").domains...)
+		domains.preview = testMailPreviewOf(3, "r1")
+		records := openTestMailRecords(ctx, domains, "team.example")
+		shows := func(step string, key string, number int, count int) *SidecarMailFix {
+			t.Helper()
+			testMailSettle()
+			fix := records.GetSnapshot().Fix
+			if fix == nil || fix.Step != step || fix.KeyNumber != number || fix.KeyCount != count || (fix.Key == nil) != (key == "") ||
+				fix.Key != nil && fix.Key.Key != key {
+				t.Fatalf("it shows %+v, not %s of %s, %d of %d", fix, step, key, number, count)
+			}
+			return fix
+		}
+		records.OpenFix()
+		first := "s1._domainkey.team.example. TXT"
+		fix := shows(SidecarMailFixStepKey, first, 1, 3)
+
+		// while it is put back it stays, and nothing else can be asked for
+		domains.do(func() { domains.waiting = time.Second })
+		records.ReplaceKey(fix.Id, first)
+		records.ReplaceKey(fix.Id, first)
+		records.SkipKey(fix.Id, first)
+		if fix := shows(SidecarMailFixStepKey, first, 1, 3); fix.CanReplace {
+			t.Fatal("a key is put back twice")
+		}
+		// the servers may still answer the key that was there
+		domains.do(func() { domains.preview = testMailPreviewOf(3, "r2") })
+		time.Sleep(2 * time.Second)
+		domains.checkWrites(t, "replace k1")
+		second := "s2._domainkey.team.example. TXT"
+		fix = shows(SidecarMailFixStepKey, second, 2, 3)
+		records.SkipKey(fix.Id, second)
+		third := "s3._domainkey.team.example. TXT"
+		fix = shows(SidecarMailFixStepKey, third, 3, 3)
+		// one tap more on the last step does not skip this one
+		records.SkipKey(fix.Id, second)
+		shows(SidecarMailFixStepKey, third, 3, 3)
+
+		// another key there by now is asked about, whichever was gone through
+		moved := testMailPreviewOf(3, "r3")
+		moved.domains[0].records[2].have = "v=DKIM1; p=another"
+		domains.do(func() { domains.preview = moved })
+		records.ReplaceKey(fix.Id, third)
+		time.Sleep(2 * time.Second)
+		domains.checkWrites(t, "replace k3")
+		fix = shows(SidecarMailFixStepKey, first, 4, 4)
+		records.SkipKey(fix.Id, first)
+		fix = shows(SidecarMailFixStepChanges, "", 0, 0)
+		records.ApplyFix(fix.Id)
+		time.Sleep(2 * time.Second)
+		domains.checkWrites(t, "fix r3")
+		if records.GetSnapshot().Fix != nil {
+			t.Fatal("it stays once all is asked for")
+		}
+
+		// opened again, it begins again
+		records.OpenFix()
+		shows(SidecarMailFixStepKey, first, 1, 3)
+	})
+}
+
+func TestMailFixClosesOnceNothingIsLeft(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		only := func(count int) *sidecarDeskRecords {
+			preview := testMailPreviewOf(count, "")
+			preview.fixes = nil
+			preview.domains[0].records = preview.domains[0].records[1:]
+			return preview
+		}
+		domains := newTestMailDomains(testMailPreview().domains...)
+		domains.preview = only(1)
+		records := openTestMailRecords(ctx, domains, "team.example")
+		open := func() *SidecarMailFix {
+			records.OpenFix()
+			testMailSettle()
+			fix := records.GetSnapshot().Fix
+			if fix == nil || fix.Step != SidecarMailFixStepKey {
+				t.Fatalf("it is %+v", fix)
+			}
+			return fix
+		}
+		fix := open()
+		records.SkipKey(fix.Id, fix.Key.Key)
+		testMailSettle()
+		if records.GetSnapshot().Fix != nil {
+			t.Fatal("it stays with nothing left")
+		}
+		fix = open()
+		records.ReplaceKey(fix.Id, fix.Key.Key)
+		domains.do(func() { domains.preview = only(0) })
+		testMailSettle()
+		domains.checkWrites(t, "replace k1")
+		if snapshot := records.GetSnapshot(); snapshot.Fix != nil || snapshot.Task.State != SidecarMailTaskDone || snapshot.Act != SidecarMailRecordsActReplace {
+			t.Fatalf("after the last key it is %+v", snapshot)
+		}
+
+		// closed, or gone with the screen, while a key is put back: it does not open
+		// by itself
+		for name, leave := range map[string]func(){
+			"closed": records.CloseFix,
+			"hidden": func() {
+				records.Stop()
+				records.Start()
+			},
+		} {
+			domains.do(func() {
+				domains.preview = only(2)
+				domains.waiting = time.Second
+			})
+			fix = open()
+			records.ReplaceKey(fix.Id, fix.Key.Key)
+			testMailSettle()
+			leave()
+			records.OpenFix()
+			time.Sleep(5 * time.Second)
+			domains.checkWrites(t, "replace k1")
+			if fix := records.GetSnapshot().Fix; fix != nil {
+				t.Fatalf("%s, it is %+v", name, fix)
+			}
+		}
+
+		// what is left could not be read: Retry reads it, past the key
+		domains.do(func() {
+			domains.waiting = 0
+			domains.preview = only(2)
+		})
+		fix = open()
+		domains.do(func() { domains.previewErr = &sidecarReadError{offline: true} })
+		records.ReplaceKey(fix.Id, fix.Key.Key)
+		testMailSettle()
+		if fix := records.GetSnapshot().Fix; fix == nil || fix.Step != SidecarMailFixStepNone || fix.Read.State != SidecarReadFailed {
+			t.Fatalf("with no answer it is %+v", fix)
+		}
+		domains.do(func() { domains.previewErr = nil })
+		records.OpenFix()
+		testMailSettle()
+		if fix := records.GetSnapshot().Fix; fix == nil || fix.KeyNumber != 2 || fix.KeyCount != 2 {
+			t.Fatalf("read again it is %+v", fix)
 		}
 	})
 }
@@ -469,7 +642,7 @@ func TestMailSetUpNeedsItsHostAllowed(t *testing.T) {
 		records.SetUpDomain(testMailCustom, true)
 		sidecarViewSettle()
 		domains.checkWrites(t, "records shop.example delegate+mx")
-		copied := records.GetSnapshot().Copy
+		copied := records.GetSnapshot().CopyRecords
 		if copied == nil || copied.Act != SidecarMailRecordsActSetUp || copied.Loading || copied.Rows.Len() != 2 || !copied.Rows.Get(0).CanCopy {
 			t.Fatalf("to copy is %+v", copied)
 		}
@@ -477,20 +650,20 @@ func TestMailSetUpNeedsItsHostAllowed(t *testing.T) {
 		// away to the DNS host and back: nothing shows before its host is seen again
 		records.Stop()
 		sidecarViewSettle()
-		if copied := records.GetSnapshot().Copy; copied == nil || !copied.Loading || copied.Rows.Len() != 0 {
+		if copied := records.GetSnapshot().CopyRecords; copied == nil || !copied.Loading || copied.Rows.Len() != 0 {
 			t.Fatalf("hidden it is %+v", copied)
 		}
 		records.Start()
 		sidecarViewSettle()
-		if copied := records.GetSnapshot().Copy; copied == nil || copied.Loading || copied.Rows.Len() != 2 {
+		if copied := records.GetSnapshot().CopyRecords; copied == nil || copied.Loading || copied.Rows.Len() != 2 {
 			t.Fatalf("back it is %+v", copied)
 		}
 		domains.do(func() { domains.host.owner = "mta-sts.other.example." })
 		records.Stop()
 		records.Start()
 		sidecarViewSettle()
-		if snapshot := records.GetSnapshot(); snapshot.Copy != nil || snapshot.Page.Host.State != SidecarMailHostFailed {
-			t.Fatalf("with another host it is %+v, %+v", snapshot.Copy, snapshot.Page.Host)
+		if snapshot := records.GetSnapshot(); snapshot.CopyRecords != nil || snapshot.Page.Host.State != SidecarMailHostFailed {
+			t.Fatalf("with another host it is %+v, %+v", snapshot.CopyRecords, snapshot.Page.Host)
 		}
 	})
 }
@@ -507,7 +680,7 @@ func TestMailSetUpStopsWhenItsHostMoved(t *testing.T) {
 		records.SetUpDomain(testMailCustom, false)
 		sidecarViewSettle()
 		domains.checkWrites(t)
-		if snapshot := records.GetSnapshot(); snapshot.Copy != nil || snapshot.Task.ErrorId != SidecarMailErrorRecordsChanged {
+		if snapshot := records.GetSnapshot(); snapshot.CopyRecords != nil || snapshot.Task.ErrorId != SidecarMailErrorRecordsChanged {
 			t.Fatalf("it is %+v, %+v", snapshot, snapshot.Task)
 		}
 	})
@@ -582,7 +755,7 @@ func TestMailPolicyIsManagedAndLetGo(t *testing.T) {
 		records.ManageDomain(testMailCustom)
 		sidecarViewSettle()
 		domains.checkWrites(t, "manage shop.example true", "records shop.example managed")
-		if copied := records.GetSnapshot().Copy; copied.ApplyUrl == "" || copied.ApplyHost != "dns.example" || copied.Provider != "Example DNS" || copied.Rows.Len() != 0 {
+		if copied := records.GetSnapshot().CopyRecords; copied.ApplyUrl == "" || copied.ApplyHost != "dns.example" || copied.Provider != "Example DNS" || copied.Rows.Len() != 0 {
 			t.Fatalf("the page is %+v", copied)
 		}
 
@@ -592,7 +765,7 @@ func TestMailPolicyIsManagedAndLetGo(t *testing.T) {
 		records.Start()
 		sidecarViewSettle()
 		domains.checkWrites(t, "check")
-		if snapshot := records.GetSnapshot(); snapshot.Copy != nil || !snapshot.Checking {
+		if snapshot := records.GetSnapshot(); snapshot.CopyRecords != nil || !snapshot.Checking {
 			t.Fatalf("back it is %+v", snapshot)
 		}
 
@@ -610,7 +783,7 @@ func TestMailPolicyIsManagedAndLetGo(t *testing.T) {
 		records.StopManaging(testMailCustom)
 		sidecarViewSettle()
 		domains.checkWrites(t, "manage shop.example false")
-		if copied := records.GetSnapshot().Copy; copied.Act != SidecarMailRecordsActStop || copied.Rows.Get(0).Type != "TXT" {
+		if copied := records.GetSnapshot().CopyRecords; copied.Act != SidecarMailRecordsActStop || copied.Rows.Get(0).Type != "TXT" {
 			t.Fatalf("to copy is %+v", copied)
 		}
 	})
