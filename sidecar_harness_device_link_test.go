@@ -377,6 +377,9 @@ func TestSidecarHarnessDeviceLinkSaysWhyNot(t *testing.T) {
 		sidecar.HarnessLinkUnlockPrefix + "no_display":    SidecarUnlockNoDisplay,
 		sidecar.HarnessLinkUnlockPrefix + "a_later_ur's":  SidecarUnlockFailed,
 		sidecar.HarnessLinkUnlockPrefix + "a_later_thing": SidecarUnlockFailed,
+		"device_not_standing":                             SidecarHarnessDeniedByDevice,
+		// neither a setting that this app knows nor an unlock's
+		"a_later_setting": "",
 	} {
 		world.device.set(func(device *testLinkDevice) { device.reason = reason })
 		if _, err := world.harness.joinFor(ctx, world.member(), world.name, world.run); sidecarErrorIdOf(err) != id {

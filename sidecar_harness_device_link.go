@@ -248,7 +248,9 @@ func sidecarHarnessLinkError(err error) error {
 	case err == nil:
 		return nil
 	case refusal != nil:
-		return &sidecarReadError{id: sidecarHarnessLinkId(refusal.Reason)}
+		if id := sidecarHarnessLinkId(refusal.Reason); id != "" {
+			return &sidecarReadError{id: id}
+		}
 	case errors.Is(sidecarRemoteKnown(err, sidecar.ErrMemberTeamScopeRefused), sidecar.ErrMemberTeamScopeRefused):
 		return &sidecarReadError{id: SidecarReadNotAllowed}
 	case errors.Is(err, errSidecarRemoteNoMethod), refused != nil && strings.Contains(refused.Message, "do not decode"):
@@ -257,18 +259,15 @@ func sidecarHarnessLinkError(err error) error {
 	return err
 }
 
-// The id of a core's reason. One of a later ur's that this app does not know reads as a prompt that failed.
+// The id of a core's reason, "" for one that this app does not know. An unlock's that it does not know reads as a prompt
+// that failed.
 func sidecarHarnessLinkId(reason string) string {
-	switch reason {
-	case sidecar.RemoteHarnessDeniedByFeature:
-		return SidecarHarnessDeniedByFeature
-	case sidecar.RemoteHarnessDeniedByPolicy:
-		return SidecarHarnessDeniedByPolicy
+	unlock, ok := strings.CutPrefix(reason, sidecar.HarnessLinkUnlockPrefix)
+	if !ok {
+		return sidecarHarnessDeniedByOf(reason)
 	}
-	if unlock, ok := strings.CutPrefix(reason, sidecar.HarnessLinkUnlockPrefix); ok {
-		if id := "UNLOCK_" + strings.ToUpper(unlock); SidecarUnlockKindOf(id) != SidecarUnlockKindNone {
-			return id
-		}
+	if id := "UNLOCK_" + strings.ToUpper(unlock); SidecarUnlockKindOf(id) != SidecarUnlockKindNone {
+		return id
 	}
 	return SidecarUnlockFailed
 }

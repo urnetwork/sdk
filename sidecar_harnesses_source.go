@@ -115,6 +115,8 @@ func sidecarHarnessDeniedByOf(deniedBy string) string {
 		return SidecarHarnessDeniedByFeature
 	case sidecar.RemoteHarnessDeniedByPolicy:
 		return SidecarHarnessDeniedByPolicy
+	case SidecarHarnessDeniedByDevice:
+		return SidecarHarnessDeniedByDevice
 	}
 	return ""
 }

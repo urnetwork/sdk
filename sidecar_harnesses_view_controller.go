@@ -43,13 +43,15 @@ const (
 	SidecarHarnessNotOpen = "not_open"
 )
 
-// Which setting of the network keeps the person's own devices apart (SidecarHarnessesSnapshot.DevicesDeniedBy,
-// SidecarHarnessRow.DeniedBy).
+// What keeps the person's own devices apart (SidecarHarnessesSnapshot.DevicesDeniedBy, SidecarHarnessRow.DeniedBy).
 const (
 	// the network can't do it yet: it isn't open there
 	SidecarHarnessDeniedByFeature = "enclaves_off"
-	// the network has an access policy
+	// the network's access policy has no rule that allows it
 	SidecarHarnessDeniedByPolicy = "access_policy"
+	// one device's alone, never the whole list's: this device or the other is suspended, removed, tagged, read-only or
+	// no longer approved
+	SidecarHarnessDeniedByDevice = "device_not_standing"
 )
 
 // What the rows are limited to (SetFilter), "" for all.

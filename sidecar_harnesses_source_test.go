@@ -48,6 +48,7 @@ func TestSidecarHarnessesAnswerSaysWhatDenies(t *testing.T) {
 	for deniedBy, says := range map[string]string{
 		sidecar.RemoteHarnessDeniedByFeature: SidecarHarnessDeniedByFeature,
 		sidecar.RemoteHarnessDeniedByPolicy:  SidecarHarnessDeniedByPolicy,
+		"device_not_standing":                SidecarHarnessDeniedByDevice,
 		"a later reason":                     "",
 		"":                                   "",
 	} {
