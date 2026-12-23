@@ -505,12 +505,16 @@ typedef void (*urnet_sidecar_connect_cb)(void* user_data, const char* result_jso
 void urnet_invoke_sidecar_connect(urnet_sidecar_connect_cb cb, void* user_data, const char* result_json);
 typedef void (*urnet_sidecar_connected_apps_cb)(void* user_data);
 void urnet_invoke_sidecar_connected_apps(urnet_sidecar_connected_apps_cb cb, void* user_data);
+typedef void (*urnet_sidecar_connections_view_cb)(void* user_data);
+void urnet_invoke_sidecar_connections_view(urnet_sidecar_connections_view_cb cb, void* user_data);
 typedef void (*urnet_sidecar_device_list_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_sidecar_device_list(urnet_sidecar_device_list_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sidecar_directory_cb)(void* user_data, const char* page_json);
 void urnet_invoke_sidecar_directory(urnet_sidecar_directory_cb cb, void* user_data, const char* page_json);
 typedef void (*urnet_sidecar_disclosures_cb)(void* user_data);
 void urnet_invoke_sidecar_disclosures(urnet_sidecar_disclosures_cb cb, void* user_data);
+typedef void (*urnet_sidecar_disclosures_view_cb)(void* user_data);
+void urnet_invoke_sidecar_disclosures_view(urnet_sidecar_disclosures_view_cb cb, void* user_data);
 typedef void (*urnet_sidecar_drop_preview_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_sidecar_drop_preview(urnet_sidecar_drop_preview_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sidecar_drops_cb)(void* user_data, const char* result_json, const char* err_param);
@@ -569,6 +573,8 @@ typedef void (*urnet_sidecar_one_time_codes_cb)(void* user_data, const char* res
 void urnet_invoke_sidecar_one_time_codes(urnet_sidecar_one_time_codes_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sidecar_other_device_invalidation_cb)(void* user_data);
 void urnet_invoke_sidecar_other_device_invalidation(urnet_sidecar_other_device_invalidation_cb cb, void* user_data);
+typedef void (*urnet_sidecar_other_devices_view_cb)(void* user_data);
+void urnet_invoke_sidecar_other_devices_view(urnet_sidecar_other_devices_view_cb cb, void* user_data);
 typedef void (*urnet_sidecar_pairing_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_sidecar_pairing(urnet_sidecar_pairing_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sidecar_pairing_list_cb)(void* user_data, const char* result_json, const char* err_param);

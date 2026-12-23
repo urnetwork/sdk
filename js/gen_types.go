@@ -269,6 +269,18 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarAutoApprovalReview{},
 		// disclosures, other devices and connected services
 		sdk.SidecarDisclosureText{},
+		sdk.SidecarDisclosuresSnapshot{},
+		sdk.SidecarDisclosureRow{},
+		sdk.SidecarDisclosureDetail{},
+		sdk.SidecarOtherDevicesSnapshot{},
+		sdk.SidecarOtherDeviceRow{},
+		sdk.SidecarDeviceRevocation{},
+		sdk.SidecarRevokeRow{},
+		sdk.SidecarConnectionsSnapshot{},
+		sdk.SidecarConnectionRow{},
+		sdk.SidecarConnectionFeature{},
+		sdk.SidecarConnectService{},
+		sdk.SidecarConnectionEnding{},
 		// storage, pairing and a move (ST2 to ST18)
 		sdk.SidecarStorageWhere{},
 		sdk.SidecarStoragePart{},

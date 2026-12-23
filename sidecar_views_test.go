@@ -9,6 +9,9 @@ import "sync/atomic"
 var _ = []ViewController{
 	(*SidecarApprovalsViewController)(nil),
 	(*SidecarAutoApprovalsViewController)(nil),
+	(*SidecarConnectionsViewController)(nil),
+	(*SidecarDisclosuresViewController)(nil),
+	(*SidecarOtherDevicesViewController)(nil),
 }
 
 // Does again until the window, which grows by a page each time it is read again,

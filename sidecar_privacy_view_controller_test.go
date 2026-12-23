@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
 
@@ -115,14 +116,43 @@ func TestSidecarPrivacyQuestionsAndSaved(t *testing.T) {
 	if !row.Recommended || !row.CanKeep || !row.CanRedactAll || row.Version != first.Version || row.Tail != "1234" || first.Entries.Get(3).CanKeep {
 		t.Fatal("wrong order, recommendation or actions")
 	}
+	keys := map[string]bool{}
+	sections := []string{}
+	for _, row := range append(first.Entries.getAll(), first.Saved.getAll()...) {
+		if row.Key == "" || row.Key == "first" || keys[row.Key] {
+			t.Fatalf("a row's key is %q", row.Key)
+		}
+		keys[row.Key] = true
+		sections = append(sections, row.SectionId)
+	}
+	connect.AssertEqual(t, sections, []string{
+		SidecarPrivacySectionQuestions, SidecarPrivacySectionQuestions, SidecarPrivacySectionQuestions, SidecarPrivacySectionDecided, SidecarPrivacySectionSaved,
+	})
 	row.Tail = "changed"
 	if view.GetSnapshot().Entries.Get(0).Tail != "1234" {
 		t.Fatal("borrowed a mutable row")
 	}
+	// the rows stay while the decision is made, with nothing to do on them
+	busyRowCount := 0
+	busy := view.AddListener(testPrivacyChanged(func() {
+		if snapshot := view.GetSnapshot(); snapshot.Busy {
+			for _, row := range append(snapshot.Entries.getAll(), snapshot.Saved.getAll()...) {
+				if row.CanRedact || row.CanKeep || row.CanRedactAll || row.CanErase {
+					t.Error("a row can be decided while another is")
+				}
+				busyRowCount += 1
+			}
+		}
+	}))
 	if err := view.Decide(first.Version, 0, false, true); err != nil {
 		t.Fatal(err)
 	}
+	busy.Close()
+	connect.AssertEqual(t, busyRowCount, 5)
 	second := view.GetSnapshot()
+	if second.Entries.Get(0).Key != first.Entries.Get(0).Key {
+		t.Fatal("a row's key changed with the version")
+	}
 	calls := daemon.taken()
 	var decision sidecar.RedactionsDecideParams
 	if !second.RewritePending || second.Version <= first.Version || len(calls) != 5 || !calls[2].confirmed ||
