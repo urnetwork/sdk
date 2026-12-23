@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -511,15 +512,13 @@ func TestSidecarComputeCheckAgainOnlyReads(t *testing.T) {
 			state   string
 			money   string
 			credits int64
-			// it is still not known after the check, and can be paid again
-			buys bool
 		}{
 			{state: SidecarComputePurchaseCrediting, money: SidecarComputeMoneyYes},
 			{state: SidecarComputePurchaseCrediting, money: SidecarComputeMoneyYes, credits: 25},
 			{state: SidecarComputePurchaseStorePending, money: SidecarComputeMoneyUnknown},
 			{state: SidecarComputePurchaseFailed, money: SidecarComputeMoneyYes},
-			{state: SidecarComputePurchaseFailed, money: SidecarComputeMoneyUnknown, buys: true},
-			{state: SidecarComputePurchaseFailed, money: SidecarComputeMoneyUnknown, credits: 25, buys: true},
+			{state: SidecarComputePurchaseFailed, money: SidecarComputeMoneyUnknown},
+			{state: SidecarComputePurchaseFailed, money: SidecarComputeMoneyUnknown, credits: 25},
 		} {
 			source := newTestComputePlansSource(testComputeCatalog())
 			holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
@@ -553,11 +552,319 @@ func TestSidecarComputeCheckAgainOnlyReads(t *testing.T) {
 			snapshot = holder.vc.GetSnapshot()
 			connect.AssertEqual(t, snapshot.Handoffs.Len(), 0)
 			connect.AssertEqual(t, []string{snapshot.Purchase.State, snapshot.Purchase.MoneyMoved}, []string{test.state, test.money})
-			if !test.buys {
-				act = SidecarComputeActCheck
-			}
-			connect.AssertEqual(t, []string{snapshot.Button.Act, snapshot.Button.State}, []string{act, SidecarComputeButtonReady})
+			// one check never leads to a second payment
+			connect.AssertEqual(t, []string{snapshot.Button.Act, snapshot.Button.State}, []string{SidecarComputeActCheck, SidecarComputeButtonReady})
 		}
+	})
+}
+
+// Begins a payment and leaves it with no one able to tell whether it charged.
+func (self *testComputePlansHolder) loseAnswer(purchase sidecarComputePurchase) {
+	self.t.Helper()
+	self.vc.do(func() {
+		purchaseId := self.vc.beginPurchase(purchase)
+		self.vc.change(func(state *sidecarComputePlansState) {
+			state.before = &sidecarComputeAmounts{balanceNanoUsd: 1_000_000_000}
+		})
+		self.vc.finishPurchase(purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyUnknown, SidecarComputeErrorUnanswered)
+	})
+	synctest.Wait()
+}
+
+// From when a payment whose answer was lost then can be paid again: ten minutes
+// later, as a full minute.
+func testComputeAgainMillis(lostTime time.Time) int64 {
+	return lostTime.Add(10*time.Minute + time.Minute - time.Millisecond).Truncate(time.Minute).UnixMilli()
+}
+
+// The sheet only checks the payment: AgainMillis and CanPayAgain are as said.
+func (self *testComputePlansHolder) onlyChecks(againMillis int64, canPayAgain bool) *SidecarComputePlansSnapshot {
+	self.t.Helper()
+	synctest.Wait()
+	snapshot := self.ready(SidecarComputeActCheck)
+	connect.AssertEqual(self.t, snapshot.Purchase.State, SidecarComputePurchaseFailed)
+	connect.AssertEqual(self.t, []any{snapshot.Purchase.AgainMillis, snapshot.Purchase.CanPayAgain}, []any{againMillis, canPayAgain})
+	return snapshot
+}
+
+// A payment that took money and did not go through is never sold again by itself:
+// not by closing the sheet, choosing another plan or checking it, and not after a
+// restart, however late. The person says to pay again, or a read shows it is on.
+func TestSidecarComputePaidAndRefusedStaysUntilPayAgain(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for _, test := range []struct {
+			status  string
+			errorId string
+		}{
+			{status: PurchaseReportStatusWrongNetwork, errorId: SidecarComputeErrorPaidOtherNetwork},
+			{status: PurchaseReportStatusInvalid, errorId: SidecarComputeErrorPaidNotAccepted},
+		} {
+			source := newTestComputePlansSource(testComputeCatalog())
+			source.reportAnswer = func(report int) (status string, finalize string, err error) {
+				return test.status, "none", nil
+			}
+			refused := func(holder *testComputePlansHolder) *SidecarComputePlansSnapshot {
+				t.Helper()
+				snapshot := holder.onlyChecks(0, true)
+				connect.AssertEqual(t, []string{snapshot.Purchase.MoneyMoved, snapshot.Purchase.ErrorId}, []string{SidecarComputeMoneyYes, test.errorId})
+				return snapshot
+			}
+			first := openTestComputePlans(ownerCtx, t, ClientDistributionPlay, source)
+			first.vc.Open(SidecarComputeSheetPlans, "enclave")
+			first.answerStore()
+			first.ready(SidecarComputeActPlan)
+			first.vc.ReportPurchase(nil, "google_play", "proof-1", "compute.mini.monthly", "{}")
+			first.take(SidecarComputeHandoffForget)
+			refused(first)
+			first.vc.Dismiss()
+			first.vc.Open(SidecarComputeSheetPlans, "model")
+			refused(first)
+			first.vc.Choose("pro")
+			refused(first)
+			first.vc.Proceed("")
+			refused(first)
+			saved := first.vc.SavedState()
+			first.vc.Close()
+
+			time.Sleep(40 * 24 * time.Hour)
+			second := reopenTestComputePlans(ownerCtx, t, ClientDistributionPlay, source, saved)
+			synctest.Wait()
+			connect.AssertEqual(t, second.vc.GetSnapshot().Sheet, SidecarComputeSheetNone)
+			second.vc.Open(SidecarComputeSheetPlans, "enclave")
+			second.answerStore()
+			purchaseId := refused(second).Purchase.PurchaseId
+			acts := source.acts()
+			second.vc.PayAgain(purchaseId + 1)
+			refused(second)
+			second.vc.PayAgain(purchaseId)
+			snapshot := second.ready(SidecarComputeActPlan)
+			connect.AssertEqual(t, []string{snapshot.Purchase.State, snapshot.Button.StorePrice}, []string{SidecarComputePurchaseNone, "mini 9,99 €"})
+			connect.AssertEqual(t, source.acts(), acts)
+			connect.AssertEqual(t, second.vc.SavedState(), "")
+
+			// support put it right meanwhile
+			source.set(func(source *testComputePlansSource) {
+				source.catalog = testComputeCatalog().testPaid("mini", "google_play")
+			})
+			third := reopenTestComputePlans(ownerCtx, t, ClientDistributionPlay, source, saved)
+			connect.AssertEqual(t, third.purchase(SidecarComputePurchaseDone).Purchase.ErrorId, SidecarComputeErrorNone)
+		}
+	})
+}
+
+// A store or a bank can take minutes to send a charge, so a payment that no one
+// can tell of is held for ten of them, over any check, any closed sheet and a
+// restart. A clock set back starts them again and never cuts them short.
+func TestSidecarComputeUnknownPaymentIsHeldTenMinutes(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestComputePlansSource(testComputeCatalog())
+		holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
+		holder.vc.Open(SidecarComputeSheetPlans, "enclave")
+		holder.ready(SidecarComputeActPlan)
+		time.Sleep(20 * time.Second)
+		lostTime := time.Now()
+		holder.loseAnswer(sidecarComputePurchase{plan: "mini"})
+		againMillis := testComputeAgainMillis(lostTime)
+		acts := source.acts()
+		purchaseId := holder.onlyChecks(againMillis, false).Purchase.PurchaseId
+		for range 3 {
+			holder.vc.Proceed("")
+			holder.vc.PayAgain(purchaseId)
+			holder.onlyChecks(againMillis, false)
+			holder.vc.Dismiss()
+			holder.vc.Open(SidecarComputeSheetPlans, "model")
+			holder.onlyChecks(againMillis, false)
+			time.Sleep(3 * time.Minute)
+		}
+
+		saved := holder.vc.SavedState()
+		restarted := reopenTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source, saved)
+		restarted.onlyChecks(againMillis, false)
+		lostMillis := fmt.Sprintf(`"start_millis":%d`, lostTime.UnixMilli())
+		connect.AssertEqual(t, strings.Contains(saved, lostMillis), true)
+		setBack := strings.Replace(saved, lostMillis, fmt.Sprintf(`"start_millis":%d`, lostTime.Add(48*time.Hour).UnixMilli()), 1)
+		backTime := time.Now()
+		back := reopenTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source, setBack)
+		back.vc.Open(SidecarComputeSheetPlans, "enclave")
+		back.onlyChecks(testComputeAgainMillis(backTime), false)
+
+		// the ten minutes are over: it is read, and then the person may
+		time.Sleep(time.Minute)
+		connect.AssertEqual(t, holder.onlyChecks(0, true).Purchase.MoneyMoved, SidecarComputeMoneyUnknown)
+		restarted.onlyChecks(0, true)
+		back.onlyChecks(testComputeAgainMillis(backTime), false)
+		connect.AssertEqual(t, source.acts(), acts)
+		holder.vc.PayAgain(purchaseId)
+		connect.AssertEqual(t, holder.ready(SidecarComputeActPlan).Purchase.State, SidecarComputePurchaseNone)
+		time.Sleep(9 * time.Minute)
+		back.onlyChecks(0, true)
+
+		// a day later it is not waited for any more
+		restarted.vc.Dismiss()
+		time.Sleep(24 * time.Hour)
+		restarted.vc.Open(SidecarComputeSheetPlans, "enclave")
+		restarted.ready(SidecarComputeActPlan)
+		connect.AssertEqual(t, restarted.vc.SavedState(), "")
+	})
+}
+
+// The ten minutes alone release nothing: a read must answer after them, for
+// credits the balance's too.
+func TestSidecarComputeUnknownPaymentNeedsAnAnswer(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for _, test := range []struct {
+			sheet    string
+			act      string
+			purchase sidecarComputePurchase
+			fail     func(source *testComputePlansSource)
+			errorId  string
+		}{
+			{
+				sheet: SidecarComputeSheetPlans, act: SidecarComputeActPlan, purchase: sidecarComputePurchase{plan: "mini"},
+				fail:    func(source *testComputePlansSource) { source.tiersErr = &sidecarReadError{offline: true} },
+				errorId: SidecarComputeErrorOffline,
+			},
+			{
+				sheet: SidecarComputeSheetCredits, act: SidecarComputeActCredits, purchase: sidecarComputePurchase{credits: 25, method: sidecarComputeMethodCard},
+				fail:    func(source *testComputePlansSource) { source.amounts = nil },
+				errorId: SidecarComputeErrorFailed,
+			},
+		} {
+			source := newTestComputePlansSource(testComputeCatalog())
+			holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
+			holder.vc.Open(test.sheet, "enclave")
+			holder.ready(test.act)
+			holder.loseAnswer(test.purchase)
+			amounts := source.amounts
+			source.set(test.fail)
+			time.Sleep(11 * time.Minute)
+			holder.onlyChecks(0, false)
+			holder.vc.Proceed("")
+			connect.AssertEqual(t, holder.onlyChecks(0, false).Purchase.CheckErrorId, test.errorId)
+			source.set(func(source *testComputePlansSource) { source.tiersErr, source.amounts = nil, amounts })
+			holder.vc.Proceed("")
+			connect.AssertEqual(t, holder.onlyChecks(0, true).Purchase.CheckErrorId, SidecarComputeErrorNone)
+		}
+	})
+}
+
+// A store's sheet can stand open for longer than the ten minutes and charge at
+// its end, so they count from when its answer was lost.
+func TestSidecarComputeUnknownPaymentCountsFromTheLostAnswer(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		holder := openTestComputePlans(ownerCtx, t, ClientDistributionPlay, newTestComputePlansSource(testComputeCatalog()))
+		handoff := holder.openStoreSheet()
+		time.Sleep(15 * time.Minute)
+		holder.vc.HandoffDone(handoff.HandoffId, SidecarComputeHandoffBuyInStore, SidecarComputeOutcomeUnknown)
+		holder.onlyChecks(testComputeAgainMillis(time.Now()), false)
+		time.Sleep(9*time.Minute + 59*time.Second)
+		holder.vc.Proceed("")
+		synctest.Wait()
+		connect.AssertEqual(t, holder.vc.GetSnapshot().Purchase.CanPayAgain, false)
+		time.Sleep(2 * time.Second)
+		holder.onlyChecks(0, true)
+	})
+}
+
+// An app that closed while the store's sheet was open can't know when the store
+// charged, so the ten minutes count from when it first finds the payment open.
+// Another restart does not start them again, and a clock set back by an hour
+// makes them no shorter.
+func TestSidecarComputeUnknownPaymentCountsFromTheFirstRestart(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestComputePlansSource(testComputeCatalog())
+		acts := source.acts()
+		startOf := func(saved string) int64 {
+			t.Helper()
+			kept := sidecarComputeSaved{}
+			connect.AssertEqual(t, json.Unmarshal([]byte(saved), &kept), nil)
+			return kept.Payment.StartMillis
+		}
+		// the same, as a device has it whose clock was set back by an hour since
+		setBack := func(saved string) string {
+			t.Helper()
+			startMillis := startOf(saved)
+			shifted := strings.Replace(
+				saved, fmt.Sprintf(`"start_millis":%d`, startMillis), fmt.Sprintf(`"start_millis":%d`, startMillis+time.Hour.Milliseconds()), 1,
+			)
+			connect.AssertEqual(t, startOf(shifted), startMillis+time.Hour.Milliseconds())
+			return shifted
+		}
+		reopen := func(saved string) *testComputePlansHolder {
+			t.Helper()
+			holder := reopenTestComputePlans(ownerCtx, t, ClientDistributionPlay, source, saved)
+			holder.vc.Open(SidecarComputeSheetPlans, "enclave")
+			holder.answerStore()
+			return holder
+		}
+		for _, test := range []struct {
+			// when the clock is set back: before the first restart, or the second
+			first  bool
+			second bool
+		}{
+			{},
+			{first: true},
+			{second: true},
+		} {
+			killed := openTestComputePlans(ownerCtx, t, ClientDistributionPlay, source)
+			killed.openStoreSheet()
+			time.Sleep(15 * time.Minute)
+			saved := killed.vc.SavedState()
+			killed.vc.Close()
+			if test.first {
+				saved = setBack(saved)
+			}
+
+			time.Sleep(20 * time.Second)
+			foundTime := time.Now()
+			first := reopen(saved)
+			first.onlyChecks(testComputeAgainMillis(foundTime), false)
+			saved = first.vc.SavedState()
+			connect.AssertEqual(t, startOf(saved), foundTime.UnixMilli())
+			first.vc.Close()
+			if test.second {
+				saved = setBack(saved)
+			}
+
+			time.Sleep(4 * time.Minute)
+			if test.second {
+				foundTime = time.Now()
+			}
+			second := reopen(saved)
+			second.onlyChecks(testComputeAgainMillis(foundTime), false)
+			connect.AssertEqual(t, startOf(second.vc.SavedState()), foundTime.UnixMilli())
+			time.Sleep(time.Until(foundTime.Add(10*time.Minute - time.Second)))
+			second.vc.Proceed("")
+			synctest.Wait()
+			connect.AssertEqual(t, second.vc.GetSnapshot().Purchase.CanPayAgain, false)
+			time.Sleep(2 * time.Second)
+			second.onlyChecks(0, true)
+			second.vc.Close()
+		}
+		connect.AssertEqual(t, source.acts(), acts)
+	})
+}
+
+// A purchase that was paid and refused is told even when another payment was on
+// the sheets as the answer came: the app keeps its proof for the next start.
+func TestSidecarComputeRefusedProofIsNotForgottenUntold(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestComputePlansSource(testComputeCatalog())
+		source.reportAnswer = func(report int) (status string, finalize string, err error) {
+			return PurchaseReportStatusInvalid, "none", nil
+		}
+		holder := openTestComputePlans(ownerCtx, t, ClientDistributionPlay, source)
+		handoff := holder.openStoreSheet()
+		holder.vc.ReportPurchase(nil, "google_play", "proof-1", "compute.pro.monthly", "{}")
+		synctest.Wait()
+		snapshot := holder.vc.GetSnapshot()
+		connect.AssertEqual(t, []any{len(source.reported), snapshot.Handoffs.Len(), snapshot.Purchase.State}, []any{1, 0, SidecarComputePurchaseStore})
+
+		holder.vc.HandoffDone(handoff.HandoffId, SidecarComputeHandoffBuyInStore, SidecarComputeOutcomeCancelled)
+		holder.vc.ReportPurchase(nil, "google_play", "proof-1", "compute.pro.monthly", "{}")
+		connect.AssertEqual(t, holder.take(SidecarComputeHandoffForget).ProofId, "proof-1")
+		snapshot = holder.purchase(SidecarComputePurchaseFailed)
+		connect.AssertEqual(t, []string{snapshot.Purchase.Plan, snapshot.Purchase.ErrorId}, []string{"pro", SidecarComputeErrorPaidNotAccepted})
 	})
 }
 

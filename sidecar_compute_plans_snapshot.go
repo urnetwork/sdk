@@ -203,6 +203,13 @@ type SidecarComputePurchase struct {
 	LimitMillis  int64 `json:"limit_millis"`
 	// Why the last check of it did not answer (SidecarComputeError*).
 	CheckErrorId string `json:"check_error_id"`
+	// For one that no one can tell of (SidecarComputeMoneyUnknown): it can't be
+	// paid again before this time, a full minute, however often it is checked. 0
+	// once that is past.
+	AgainMillis int64 `json:"again_millis"`
+	// The person may say to pay again (PayAgain): beside the button, never in its
+	// place, and saying that it is a second payment.
+	CanPayAgain bool `json:"can_pay_again"`
 }
 
 // A coin's invoice, shown exactly as given: the amount and the address are what
@@ -450,6 +457,7 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 			PurchaseId: purchase.purchaseId, State: purchaseState, MoneyMoved: purchase.money, ErrorId: purchase.errorId,
 			Plan: purchase.plan, Credits: purchase.credits, Method: purchase.method, Url: purchase.url,
 			LimitCredits: purchase.limitCredits, LimitMillis: purchase.limitMillis, CheckErrorId: self.checkErrorId,
+			AgainMillis: self.againMillis, CanPayAgain: purchase.canPayAgain(),
 		},
 		Credits:        self.credits,
 		CreditsLowered: self.creditsLowered,
