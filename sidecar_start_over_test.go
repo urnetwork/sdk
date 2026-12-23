@@ -5,10 +5,10 @@ package sdk
 // StartOverAsNewDevice end to end on a local Sidecar (QD-1764): a phone enrolls through EnrollWithDevice, its network's
 // keychain wrap is lost, and the bound call starts it over. The answer names the old device, the state listeners read
 // unenrolled with no reason, the old sealed files wait beside the live tree, and the next EnrollWithDevice enrolls a
-// new device of the same network, after which they are gone. A restart between the two still finds the network. The
-// call is refused, changing no file, when nothing was lost, while the store is locked, when the whole key store was
-// lost, once closed, and on the remote backend. Two local servers stand in for api, and the platform is a closed
-// loopback port, so nothing leaves the machine.
+// new device of the same network, after which they are gone. A restart between the two still finds the network, and a
+// phone that lost its whole key store starts over the same way. The call is refused, changing no file, when nothing was
+// lost, while the store is locked, once closed, and on the remote backend. Two local servers stand in for api, and the
+// platform is a closed loopback port, so nothing leaves the machine.
 
 import (
 	"context"
@@ -338,9 +338,40 @@ func TestSidecarStartOverAsNewDeviceSurvivesARestartBeforeEnrolling(t *testing.T
 	world.requireNewDevice(t, reopened, oldSidecarId)
 }
 
+// The usual loss on a phone is the whole key store's, with the network's keychain.wrap still there: the same call answers
+// it, for its own person alone, and the new device opens after a restart.
+func TestSidecarStartOverAsNewDeviceWhereTheKeyStoreIsLost(t *testing.T) {
+	world := newTestStartOverWorld(t)
+	first := world.openPhone(t)
+	awaitTestSidecarState(t, first, sidecar.SidecarStateUnenrolled, "")
+	oldSidecarId := world.enroll(t, first)
+	world.close(t, first)
+	world.keyStore.lose()
+	local := world.openPhone(t)
+	awaitTestSidecarState(t, local, sidecar.SidecarStateUnenrolled, sidecar.SidecarReasonKeystoreLost)
+	world.signIn(t, sidecar.NewId().String())
+	requireTestStartOverRefused(t, world, local, SidecarErrorOtherMember)
+	world.signIn(t, credentialTestUserId)
+
+	if result := world.startOver(t, local); !result.Ok || result.Value != oldSidecarId || result.Code != "" {
+		t.Fatalf("the start over: %+v, the old device %s", result, oldSidecarId)
+	}
+	world.requireWaiting(t, local, oldSidecarId)
+	world.requireNewDevice(t, local, oldSidecarId)
+	newSidecarId := local.GetSidecarId().String()
+	world.close(t, local)
+	reopened := world.openPhone(t)
+	awaitSidecarId := time.Now().Add(testSidecarTimeout)
+	for reopened.GetSidecarId() == nil && time.Now().Before(awaitSidecarId) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if sidecarId := reopened.GetSidecarId(); sidecarId == nil || sidecarId.String() != newSidecarId {
+		t.Fatalf("after a restart the phone names %v, not %s", sidecarId, newSidecarId)
+	}
+}
+
 // With nothing lost the call is refused and changes no file: a phone never enrolled, an enrolled phone whose keychain
-// opens, one whose key store is locked, and one that lost the whole key store, which §5.9's whole-instance rule covers
-// instead. A closed Sidecar refuses before reaching the core.
+// opens and one whose key store is locked. A closed Sidecar refuses before reaching the core.
 func TestSidecarStartOverAsNewDeviceRefusedWhenNothingIsLost(t *testing.T) {
 	world := newTestStartOverWorld(t)
 	local := world.openPhone(t)
@@ -361,13 +392,7 @@ func TestSidecarStartOverAsNewDeviceRefusedWhenNothingIsLost(t *testing.T) {
 	world.close(t, locked)
 	world.keyStore.setMode(testKeyStoreWorking)
 
-	world.keyStore.lose()
-	instanceLost := world.openPhone(t)
-	awaitTestSidecarState(t, instanceLost, sidecar.SidecarStateUnenrolled, sidecar.SidecarReasonKeystoreLost)
-	requireTestStartOverRefused(t, world, instanceLost, SidecarCodeStartOverInstanceLost)
-	world.close(t, instanceLost)
-
-	if result := world.startOver(t, instanceLost); result.Ok || result.Code != SidecarCodeStartOverNotReady {
+	if result := world.startOver(t, locked); result.Ok || result.Code != SidecarCodeStartOverNotReady {
 		t.Fatalf("a closed Sidecar's start over: %+v", result)
 	}
 }
@@ -442,7 +467,6 @@ func TestSidecarStartOverResultCodes(t *testing.T) {
 		{sidecar.ErrSidecarStartOverNothingLost, SidecarCodeStartOverNothingLost},
 		{sidecar.ErrSidecarStoreLocked, SidecarCodeStartOverLocked},
 		{sidecar.ErrSidecarStoreFailed, SidecarCodeStartOverStoreFailed},
-		{sidecar.ErrSidecarKeystoreLost, SidecarCodeStartOverInstanceLost},
 		{sidecar.ErrSidecarRevoked, SidecarCodeStartOverRevoked},
 		{sidecar.ErrSidecarActMode, SidecarCodeStartOverRefused},
 		{fmt.Errorf("start over: %w", sidecar.ErrSidecarOtherMember), SidecarErrorOtherMember},
