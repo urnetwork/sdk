@@ -49,6 +49,8 @@ type SidecarAgentApproval struct {
 	// what came of the last one, a SidecarApprovalsOutcome* value, and the core's own line for one refused
 	OutcomeId   string `json:"outcome_id"`
 	OutcomeText string `json:"outcome_text"`
+	// see SidecarApprovalsSnapshot
+	OutcomePresenceId string `json:"outcome_presence_id"`
 }
 
 type SidecarAgentApprovalList struct {
@@ -115,6 +117,7 @@ type sidecarAgentApprovalEntry struct {
 	decidingId  string
 	outcomeId   string
 	outcomeText string
+	presenceId  string
 }
 
 type sidecarAgentApprovalsState struct {
@@ -248,6 +251,8 @@ func (self *sidecarAgentApprovalEntry) shown() *SidecarAgentApproval {
 		DecidingId:  self.decidingId,
 		OutcomeId:   self.outcomeId,
 		OutcomeText: self.outcomeText,
+
+		OutcomePresenceId: self.presenceId,
 	}
 }
 
@@ -282,6 +287,7 @@ func (self *SidecarAgentApprovalsViewController) Decide(key string, version int6
 			entry.decidingId = decision
 			entry.outcomeId = SidecarApprovalsOutcomeNone
 			entry.outcomeText = ""
+			entry.presenceId = ""
 		})
 		card := entry.card
 		sidecarViewSend(self.sidecarView, &self.decides, func(ctx context.Context) (sidecarApprovalAnswer, error) {
@@ -302,6 +308,7 @@ func (self *SidecarAgentApprovalsViewController) Decide(key string, version int6
 			self.set(key, func(entry *sidecarAgentApprovalEntry) {
 				entry.outcomeId = answer.outcomeId
 				entry.outcomeText = answer.text
+				entry.presenceId = answer.presenceId
 				if answer.outcomeId != SidecarApprovalsOutcomeUnknown {
 					entry.decidingId = ""
 				}
