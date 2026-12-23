@@ -32,6 +32,17 @@ func TestDeviceLocalConsumerHeadRecoveryProfilesAndGenerationOverlap(t *testing.
 			t.Fatalf("%d profile did not create one empty consumer-only child under the unchanged hierarchy: recovery=%d rx=%d",
 				target, recovery.TotalByteCount(), rx.TotalByteCount())
 		}
+		// the provider bounds what it keeps of new sequences with the windows,
+		// and the headroom cap reads it in the root (chargedByteCount)
+		if receive.SuccessorBudget == nil || provider.ReceiveBufferSettings.SuccessorBudget != receive.SuccessorBudget {
+			t.Fatalf("%d profile gave the provider its own bound for kept messages", target)
+		}
+		heldByteCount := memory.root.HeldByteCount()
+		pack.Count(1024)
+		if counted := memory.root.HeldByteCount() - heldByteCount; counted != 1024 {
+			t.Fatalf("%d profile's root holds %d bytes of 1024 kept", target, counted)
+		}
+		pack.Uncount(1024)
 		cloneA := newDeviceClientSettings(&device.settings.ClientSettings, "", nil)
 		cloneB := newDeviceClientSettings(&device.settings.ClientSettings, "", nil)
 		if cloneA.ReceiveBufferSettings.ReceiveHeadRecoveryBudget != recovery || cloneB.ReceiveBufferSettings.ReceiveHeadRecoveryBudget != recovery {
