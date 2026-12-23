@@ -182,8 +182,7 @@ type sidecarAddressSource interface {
 	// made by the approval, and pending is told the approval's id while it waits;
 	// a source that cannot answers as with none, that it waits.
 	createAddress(ctx context.Context, localPart string, pending func(approvalId string)) (string, error)
-	// Whether the approval was withdrawn before it was used. Answers from memory.
-	withdrawApproval(approvalId string) bool
+	sidecarMailApprovals
 }
 
 // What a form is made of.
@@ -212,6 +211,12 @@ type sidecarAddressFormModel[S any] struct {
 	tryNumber int64
 	// the approval that will make the address, "" for none
 	approvalId string
+	// what is done once that approval is withdrawn; nil while it is not being
+	then        func()
+	withdrawals sidecarViewSends
+	// Create's answer, which came while its approval was being withdrawn; nil for
+	// none
+	ended func()
 	// the address made that the list does not show yet, "" for none
 	made string
 }
@@ -236,18 +241,23 @@ func (self *sidecarAddressFormModel[S]) change(change func(form *sidecarAddressF
 // The person typed.
 func (self *sidecarAddressFormModel[S]) edit(text string) {
 	name := SidecarMailNameOf(text)
-	if name == self.form().text {
-		return
-	}
-	if self.form().creating || !self.withdraw() {
-		// the name on its way is the form's until its answer
-		self.change(func(form *sidecarAddressFormState) {
-			form.fillNumber += 1
+	switch {
+	case name == self.form().text && self.then == nil:
+	case self.form().creating:
+		self.restore()
+	default:
+		self.withdraw(func() {
+			self.edited = true
+			self.setText(name, false)
 		})
-		return
 	}
-	self.edited = true
-	self.setText(name, false)
+}
+
+// Puts the name back that is on its way: it is the form's until its answer.
+func (self *sidecarAddressFormModel[S]) restore() {
+	self.change(func(form *sidecarAddressFormState) {
+		form.fillNumber += 1
+	})
 }
 
 // Fills a name in for the person, unless they typed or one is there already.
@@ -361,10 +371,18 @@ func (self *sidecarAddressFormModel[S]) create(finishOnApproval bool) {
 			})
 		})
 	}, func(address string, err error) {
-		if try == self.tryNumber && !errors.Is(err, errSidecarViewLeft) {
+		if try != self.tryNumber || errors.Is(err, errSidecarViewLeft) {
+			return
+		}
+		ended := func() {
 			self.tryNumber += 1
 			self.approvalId = ""
 			self.end(address, err)
+		}
+		if self.then != nil {
+			self.ended = ended
+		} else {
+			ended()
 		}
 	})
 }
@@ -372,7 +390,7 @@ func (self *sidecarAddressFormModel[S]) create(finishOnApproval bool) {
 // The address waits for the approval that makes it.
 func (self *sidecarAddressFormModel[S]) wait(try int64, approvalId string) {
 	if try != self.tryNumber {
-		self.source.withdrawApproval(approvalId)
+		sidecarMailWithdraw(self.source, approvalId)
 		return
 	}
 	self.approvalId = approvalId
@@ -442,26 +460,50 @@ func (self *sidecarAddressFormModel[S]) listed(book *sidecarDeskBook) {
 	}
 }
 
-// Withdraws the approval that would make the address. False: it is used
-// already, and its answer is still this name's.
-func (self *sidecarAddressFormModel[S]) withdraw() bool {
+// Runs then once no approval makes the address any more; of a few asked for
+// meanwhile, the last. None is run where the approval is used already: its answer
+// is still this name's.
+func (self *sidecarAddressFormModel[S]) withdraw(then func()) {
 	if self.approvalId == "" {
-		return true
+		then()
+		return
 	}
-	if !self.source.withdrawApproval(self.approvalId) {
-		return false
+	withdrawing := self.then != nil
+	self.then = then
+	if withdrawing {
+		return
 	}
-	self.approvalId = ""
-	self.tryNumber += 1
-	return true
+	approvalId := self.approvalId
+	sidecarViewSend(self.view, &self.withdrawals, func(ctx context.Context) (bool, error) {
+		return self.source.withdrawApproval(approvalId), nil
+	}, func(withdrawn bool, err error) {
+		if self.approvalId != approvalId {
+			// the member changed
+			return
+		}
+		then, ended := self.then, self.ended
+		self.then, self.ended = nil, nil
+		if withdrawn {
+			self.approvalId = ""
+			self.tryNumber += 1
+			then()
+			return
+		}
+		self.restore()
+		if ended != nil {
+			ended()
+		}
+	})
 }
 
 // The member changed: the approval of theirs makes nothing any more.
 func (self *sidecarAddressFormModel[S]) leave() {
 	if self.approvalId != "" {
-		self.source.withdrawApproval(self.approvalId)
+		sidecarMailWithdraw(self.source, self.approvalId)
 		self.approvalId = ""
 	}
+	self.then = nil
+	self.ended = nil
 	self.tryNumber += 1
 	self.made = ""
 	self.edited = false
@@ -470,15 +512,14 @@ func (self *sidecarAddressFormModel[S]) leave() {
 // Empties the form. A name whose approval is used already stays, until its
 // answer.
 func (self *sidecarAddressFormModel[S]) reset() {
-	if !self.withdraw() {
-		return
-	}
-	self.checks.drop()
-	self.lists.drop()
-	self.tryNumber += 1
-	self.made = ""
-	self.edited = false
-	self.change(func(form *sidecarAddressFormState) {
-		*form = sidecarAddressFormState{suffix: form.suffix, fillNumber: form.fillNumber + 1}
+	self.withdraw(func() {
+		self.checks.drop()
+		self.lists.drop()
+		self.tryNumber += 1
+		self.made = ""
+		self.edited = false
+		self.change(func(form *sidecarAddressFormState) {
+			*form = sidecarAddressFormState{suffix: form.suffix, fillNumber: form.fillNumber + 1}
+		})
 	})
 }

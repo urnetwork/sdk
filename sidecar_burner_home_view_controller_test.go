@@ -33,6 +33,8 @@ type testMailHome struct {
 	approvals bool
 	withdraws bool
 	approve   chan error
+	// how long a withdrawal takes, as where a daemon holds the approval
+	withdrawDelay time.Duration
 
 	statusReads int
 	codeReads   int
@@ -121,6 +123,9 @@ func (self *testMailHome) createAddress(ctx context.Context, localPart string, p
 }
 
 func (self *testMailHome) withdrawApproval(approvalId string) bool {
+	var delay time.Duration
+	self.do(func() { delay = self.withdrawDelay })
+	time.Sleep(delay)
 	self.lock.Lock()
 	defer self.lock.Unlock()
 	self.asked = append(self.asked, "withdraw "+approvalId)
@@ -649,6 +654,68 @@ func TestBurnerHomeCreatesOnApprovalOnlyWhereAsked(t *testing.T) {
 		if now = home.act(); now.Create != nil || home.inboxText() != "all 5, main kim@net.example, admin admin@net.example" {
 			t.Errorf("the approval made %s", home.inboxText())
 		}
+	})
+}
+
+// A daemon takes seconds to withdraw an approval: the person types on, and the
+// name is theirs once it is sure that the other is not made.
+func TestBurnerHomeWaitsForNoWithdrawal(t *testing.T) {
+	waits := func(t *testing.T, ownerCtx context.Context) (*testMailHome, *testBurnerHome) {
+		box := newTestMailHome(4)
+		box.book = testMailFirstBook()
+		box.approvals = true
+		home := newTestBurnerHome(t, ownerCtx, box)
+		home.act(home.Start, func() { home.EditName("sam") })
+		home.act(func() { home.SetSendWhenApproved(true) }, home.CreateAddress)
+		box.takeAsked()
+		box.do(func() { box.withdrawDelay = 5 * time.Second })
+		return box, home
+	}
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		box, home := waits(t, ownerCtx)
+		defer home.Close()
+		now := home.act(func() { home.EditName("k") })
+		if now.Create.Text != "sam" || now.Create.Result != SidecarAddressResultOnApproval || now.Create.CanCreate {
+			t.Errorf("while it is withdrawn the form is %+v", now.Create)
+		}
+		fillNumber := now.Create.FillNumber
+		// typed on, by way of the name that waits, and the screen goes on
+		now = home.act(func() { home.EditName("sam") }, func() { home.EditName("kim") }, func() { home.SetSendWhenApproved(false) })
+		if now.SendWhenApproved || now.Create.FillNumber != fillNumber || box.takeAsked() != "" {
+			t.Errorf("the screen waits for the withdrawal: %+v", now.Create)
+		}
+		time.Sleep(5 * time.Second)
+		now = home.act()
+		if got := box.takeAsked(); got != "withdraw approval" || now.Create.Text != "kim" || now.Create.Result != SidecarAddressResultNone ||
+			now.Create.FillNumber != fillNumber || !now.Create.CanCreate {
+			t.Errorf("it asked %s and shows %+v", got, now.Create)
+		}
+	})
+	// the approval is given while it is being withdrawn: the address is made
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		box, home := waits(t, ownerCtx)
+		defer home.Close()
+		box.do(func() { box.withdraws = false })
+		before := home.act(func() { home.EditName("kim") })
+		box.approve <- nil
+		time.Sleep(5 * time.Second)
+		if now := home.act(); now.Create != nil || home.inboxText() != "all 5, main sam@net.example 5, admin admin@net.example" {
+			t.Errorf("after %+v it shows %s", before.Create, home.inboxText())
+		}
+	})
+	// it is used already and still waits for its answer: the name is put back
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		box, home := waits(t, ownerCtx)
+		defer home.Close()
+		box.do(func() { box.withdraws = false })
+		before := home.act(func() { home.EditName("kim") })
+		time.Sleep(5 * time.Second)
+		now := home.act()
+		if now.Create.Text != "sam" || now.Create.Result != SidecarAddressResultOnApproval || now.Create.FillNumber == before.Create.FillNumber {
+			t.Errorf("a name that is on its way is %+v", now.Create)
+		}
+		box.approve <- nil
+		home.act()
 	})
 }
 

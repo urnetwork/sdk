@@ -545,26 +545,16 @@ func (self *SidecarMailListViewController) open(place string, scope sidecarMailS
 		state.rows = sidecarWindow[SidecarMailRow]{}
 		state.note = sidecarMailPagesNote{}
 	})
-	var pages *sidecarMailPages
-	pages = newSidecarMailPages(self.source, self.settings.Pages, scope, func() []*SidecarMailRow {
+	self.pages = newSidecarMailPages(self.source, self.settings.Pages, scope, func() []*SidecarMailRow {
 		return self.current().rows.rows
-	}, self.desk.current, func(note sidecarMailPagesNote) {
-		self.do(func() {
-			if self.pages == pages {
-				self.change(func(state *sidecarMailListState) {
-					state.note = note
-				})
-			}
-		})
-	})
-	self.pages = pages
+	}, self.desk.current)
 	versionCount := int64(0)
 	if self.list != nil {
 		// a row of both lists is not the same row: each version is given once
 		versionCount = self.list.rowVersion
 	}
 	self.list = newSidecarList(self.sidecarView, sidecarListConfig[sidecarMailListState, SidecarMailRow]{
-		source:   pages,
+		source:   self.pages,
 		settings: self.settings.List,
 		windowOf: func(state *sidecarMailListState) *sidecarWindow[SidecarMailRow] { return &state.rows },
 		readOf:   func(state *sidecarMailListState) *sidecarRead { return &state.read },
@@ -572,6 +562,11 @@ func (self *SidecarMailListViewController) open(place string, scope sidecarMailS
 			return cmp.Compare(a.TimeMillis, b.TimeMillis)
 		},
 		newestFirst: true,
+		setFacts: func(state *sidecarMailListState, facts any) {
+			page := facts.(*sidecarMailPageFacts)
+			page.rename(state.scope, state.book)
+			state.note = page.note
+		},
 	})
 	self.list.rowVersion = versionCount
 	clear(self.changes)
