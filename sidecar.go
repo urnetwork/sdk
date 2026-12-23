@@ -268,6 +268,9 @@ func newSidecarLocal(
 	}
 	// on Community this app's device holds its own island, served by these while the app is open (D-REPO-10)
 	coreSettings.Connect.StorageEngines = newSidecarStorageEngines(coreSettings.Storage.MemoryByteCount)
+	// the app's launches, once the signed policy pins a Cathedral room; no_enclave_provider until then (DESIGN-COMPUTE
+	// §11.7's "The device's source")
+	coreSettings.Enclave.Client.Provision = sidecar.EnclaveBrokerProvision
 	if options.adjustCoreSettings != nil {
 		options.adjustCoreSettings(coreSettings)
 	}
