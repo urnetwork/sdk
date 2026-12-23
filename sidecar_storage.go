@@ -190,6 +190,9 @@ type sidecarStorageMigrateArgs struct {
 	destinationId *Id
 	clashId       *Id
 	choice        string
+	// the answer to a clash's review, in place of a choice, and the items it signs
+	approve  bool
+	approved []string
 }
 
 // What Storage() reaches: the core in this process, or ur daemon. Each answers a *sidecarStorageRefusal for a refusal.
