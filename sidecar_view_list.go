@@ -446,6 +446,7 @@ func (self *sidecarSharedList[S, R]) answered(
 		case err != nil:
 			if hidden = self.readOf(state).fail(err, self.answeredAt); hidden {
 				*window = sidecarSharedWindow[R]{}
+				self.view.forgetIn(state)
 			}
 		case load == sidecarListLoadOpen || load == sidecarListLoadRefresh:
 			sidecarReadAnswered(state, self.readOf, self.answeredAt, func() bool {

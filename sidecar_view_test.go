@@ -475,6 +475,124 @@ func TestSidecarViewDropsTheAnswersOfAMemberWhoLeft(t *testing.T) {
 	})
 }
 
+// Nothing is read while the view is stopped, whatever asks for it: the next start
+// reads.
+func TestSidecarViewReadsNothingWhileStopped(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		readCount := 0
+		var reader *sidecarReader[sidecarTestState, int]
+		view := newSidecarTestView(ownerCtx, sidecarViewHooks[sidecarTestState]{
+			start: func() { reader.ask(false) },
+		})
+		reader = &sidecarReader[sidecarTestState, int]{
+			view:   view,
+			readOf: func(state *sidecarTestState) *sidecarRead { return &state.read },
+			read: func(ctx context.Context) (int, error) {
+				readCount += 1
+				return readCount, nil
+			},
+			set: func(state *sidecarTestState, answer int) bool {
+				state.count = answer
+				return false
+			},
+		}
+		check := func(what string, count int) {
+			t.Helper()
+			sidecarViewSettle()
+			if readCount != count {
+				t.Fatalf("%d reads after %s, not %d", readCount, what, count)
+			}
+		}
+		view.do(func() { reader.ask(false) })
+		check("an ask before the first start", 1)
+		view.Start()
+		check("a start", 2)
+		view.Stop()
+		view.do(func() { reader.ask(false) })
+		check("a quiet ask while stopped", 2)
+		view.do(func() { reader.ask(true) })
+		check("the person's ask while stopped", 2)
+		view.Start()
+		check("another start", 3)
+	})
+}
+
+// A refusal that hides what is held is one change with its clearing.
+func TestSidecarViewHidesAndClearsInOneChange(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		var readErr error
+		view := newSidecarTestView(ownerCtx, sidecarViewHooks[sidecarTestState]{
+			forget: func(state *sidecarTestState) {
+				if state.read.hidden != "" {
+					state.names = nil
+				}
+			},
+		})
+		reader := &sidecarReader[sidecarTestState, []string]{
+			view:   view,
+			readOf: func(state *sidecarTestState) *sidecarRead { return &state.read },
+			read:   func(ctx context.Context) ([]string, error) { return []string{"name"}, readErr },
+			set: func(state *sidecarTestState, answer []string) bool {
+				state.names = answer
+				return false
+			},
+		}
+		view.do(func() { reader.ask(false) })
+		sidecarViewSettle()
+		before, version, _ := view.since(0)
+		if len(before.names) != 1 {
+			t.Fatalf("%+v", *before)
+		}
+		readErr = &sidecarReadError{state: SidecarReadLocked}
+		view.do(func() { reader.ask(false) })
+		sidecarViewSettle()
+		now, nowVersion, held := view.since(version)
+		if now.read.hidden != SidecarReadLocked || now.names != nil || nowVersion != version+1 || held != nil {
+			t.Fatalf("%+v at %d after %d, held %v", *now, nowVersion, version, held)
+		}
+	})
+}
+
+// A read that was dropped and is asked no more is let go of once it ended, with
+// what asked it: a screen that opens one list after another keeps the last.
+func TestSidecarViewLetsGoOfWhatIsAskedNoMore(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		view := newSidecarTestView(ownerCtx, sidecarViewHooks[sidecarTestState]{})
+		view.do(func() {
+			for i := range 10 {
+				asks := &sidecarViewAsks{}
+				sidecarViewAsk(view, asks, func(ctx context.Context) (bool, error) {
+					return true, sidecarViewWait(ctx, time.Second)
+				}, func(answered bool, err error) {
+					if i < 9 {
+						t.Error("answered a read that was dropped")
+					}
+				})
+				if i < 9 {
+					asks.drop()
+				}
+			}
+		})
+		synctest.Wait()
+		count := 0
+		view.do(func() {
+			count = len(view.asks)
+		})
+		synctest.Wait()
+		if count != 1 {
+			t.Errorf("%d reads are remembered with one out", count)
+		}
+		sidecarViewSettle()
+		view.do(func() {
+			count = len(view.asks)
+		})
+		synctest.Wait()
+		if count != 0 {
+			t.Errorf("%d reads are remembered with none out", count)
+		}
+	})
+}
+
 // The states given to apps are remembered as far as the settings say, and those
 // an app has moved on from are let go.
 func TestSidecarViewRemembersWhatAnAppHolds(t *testing.T) {
