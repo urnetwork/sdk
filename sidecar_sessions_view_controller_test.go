@@ -839,6 +839,36 @@ func TestSidecarSessionsADeviceAlone(t *testing.T) {
 	})
 }
 
+// T9: one device alone is a choice of the large size, on more than one device. What was chosen can be taken back at any.
+func TestSidecarSessionsFilterFromTheLargeSize(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for _, one := range []struct {
+			count     int
+			hereCount int
+			canFilter bool
+		}{{100, 50, false}, {101, 50, true}, {101, 0, false}} {
+			runs := []sidecarSessionRun{}
+			for i := range one.count {
+				run := testSessionRun(fmt.Sprintf("r%03d", i), int64(i)+1)
+				if i < one.hereCount {
+					run.deviceId = testSessionsHere
+				}
+				runs = append(runs, run)
+			}
+			screen := openTestSessions(t, ownerCtx, newTestSessionsSource(runs...))
+			screen.Start()
+			if snapshot := screen.settled(); snapshot.CanFilter != one.canFilter || snapshot.SessionCount != one.count {
+				t.Fatalf("%d sessions, %d of them here: %v", snapshot.SessionCount, one.hereCount, snapshot.CanFilter)
+			}
+			screen.SetDevice(testSessionsHere)
+			if !screen.settled().CanFilter {
+				t.Fatalf("a device that was chosen of %d sessions can't be left", one.count)
+			}
+			screen.Close()
+		}
+	})
+}
+
 func TestSidecarSessionsJoin(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newTestSessionsSource(testSessionRun("a", 1, testSessionHeldBy(testSessionsElsewhere)))
