@@ -218,25 +218,41 @@ func TestSidecarPrivacyStores(t *testing.T) {
 	if view.GetSnapshot().Stores.Len() != 0 || view.RedactStore(view.GetSnapshot().Version, 0, false) == nil {
 		t.Fatal("a store was offered before any redaction")
 	}
-	if err := view.Decide(view.GetSnapshot().Version, 0, false, false); err != nil {
-		t.Fatal(err)
+	// a refused action empties the screen, so each redaction here starts by reading it again
+	redact := func() *SidecarPrivacySnapshot {
+		if err := view.Refresh(); err != nil {
+			t.Fatal(err)
+		}
+		if err := view.Decide(view.GetSnapshot().Version, 0, false, false); err != nil {
+			t.Fatal(err)
+		}
+		return view.GetSnapshot()
 	}
-	decided := view.GetSnapshot()
+	search := func(version int64) *SidecarPrivacySnapshot {
+		if err := view.SearchStores(version, -1); err != nil {
+			t.Fatal(err)
+		}
+		return view.GetSnapshot()
+	}
+	decided := redact()
 	if decided.Stores.Len() != 1 || !decided.StoresRemaining || !decided.StoresIncomplete {
 		t.Fatal("the redaction's own answer named no store, or reads as whole")
 	}
-	if err := view.SearchStores(decided.Version, -1); err != nil {
-		t.Fatal(err)
-	}
-	searched := view.GetSnapshot()
+	searched := search(decided.Version)
 	if searched.Stores.Len() != 4 || searched.StoresRemaining || searched.StoresIncomplete || !searched.StoresUnsearched.Contains("Gemini CLI") ||
 		!searched.Stores.Get(0).CanRedact || searched.Stores.Get(3).CanRedact || searched.Stores.Get(0).Path != "/h/one" {
 		t.Fatal("the search is not what the screen lists")
 	}
 	count := len(daemon.taken())
-	if view.RedactStore(decided.Version, 0, false) == nil || view.RedactStore(searched.Version, 3, false) == nil || view.RedactStore(searched.Version, 4, false) == nil ||
-		len(daemon.taken()) != count {
-		t.Fatal("a stale view, a refused store or none was answered for")
+	if view.RedactStore(decided.Version, 0, false) == nil || len(daemon.taken()) != count {
+		t.Fatal("a stale view was answered for")
+	}
+	for _, index := range []int{3, 4, -1} {
+		count = len(daemon.taken())
+		if view.RedactStore(view.GetSnapshot().Version, index, false) == nil || len(daemon.taken()) != count {
+			t.Fatalf("a refused store or none, at %d, was answered for", index)
+		}
+		search(redact().Version)
 	}
 	for _, all := range []bool{false, true} {
 		version := view.GetSnapshot().Version
