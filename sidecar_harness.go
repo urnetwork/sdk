@@ -18,15 +18,15 @@
 //	ModelSwitchCost(id, m)    what switching the agent's run to m costs its cache now, which a person's switch shows
 //	                          before SetModel applies it (DESIGN-SECOND-PASS.md entry 25 §50.6, D-CACHE-29); remote:
 //	                          harness.model_switch without confirm
-//	Agents()                  the bot tab's state: each agent's id, name, model, run, whether it is at work, its parent
-//	                          and whether its run read untrusted content; remote: the agents this view made or reached
+//	Agents()                  the bot tab's state: each open agent's id, name, model, run, whether it is at work, whether
+//	                          its run read untrusted content and its context's size; remote: harness.agents
 //	AddListener(listener)     each agent's §7.6 events as JSON strings (OnEvent), text deltas batched to EventRate a
 //	                          second per agent; while a listener is added the person is attached to the agents' runs,
 //	                          so a run may ask them; remote: a long poll of harness.events per agent
 //	RespondUi(id, json)       a select's, confirm's or input's answer, {value, confirmed, cancelled}; a disclosure only
 //	                          declined, never acknowledged (§2.8): its acknowledgment is AckDisclosure's, the person's
 //	                          own act after the app showed its whole text; remote: harness.respond_ui
-//	Compact(id, instructions) the context compacted now, while the agent is idle (T11); local only
+//	Compact(id, instructions) the context compacted now, while the agent is idle (T11); remote: harness.compact
 //	SetForeground(on)         the app's lifecycle: agents answer only in the foreground, pause at an item boundary
 //	                          when the app leaves, and take up from where they left when it comes back (§6.5, §20.7)
 //
@@ -463,65 +463,78 @@ func (self *SidecarHarness) Close(agentId string) error {
 }
 
 // One agent as Agents names it: what the bot tab's pills, feed and agent card show of it.
-type sidecarHarnessAgentState struct {
-	RunActivity     *sidecar.HarnessRunActivity   `json:"run_activity,omitempty"`
-	Task            string                        `json:"task,omitempty"`
-	HarnessSettings *sidecar.HarnessModelSettings `json:"harness_settings,omitempty"`
-	Agent           string                        `json:"agent"`
-	Name            string                        `json:"name"`
-	Model           string                        `json:"model,omitempty"`
-	Strength        sidecar.HarnessStrength       `json:"harness,omitempty"`
-	Run             string                        `json:"run"`
-	Running         bool                          `json:"running"`
-	// read untrusted content, so its sends wait for the person (§7.8)
-	Tainted bool `json:"tainted"`
-	// the context's tokens and the model's window: the session pill's share and the Compact screen's figure
-	ContextTokens int64 `json:"context_tokens,omitempty"`
-	ContextWindow int64 `json:"context_window,omitempty"`
-}
+type sidecarHarnessAgentState = sidecar.HarnessAgentState
 
-// The agents' state, JSON: each agent's id, name, model, run, whether it is at work and whether its run is tainted.
+// The agents' state, JSON: every open agent of the Harness, its id, name, model, run, whether it is at work, whether
+// its run is tainted, and its context's size.
 func (self *SidecarHarness) Agents() (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		encoded, err := json.Marshal(self.agentStates())
-		if err != nil {
-			return "", err
+		if self.harness == nil {
+			states, err := self.remoteAgentStates()
+			if err != nil {
+				return "", err
+			}
+			return sidecarHarnessJson(states)
 		}
-		return string(encoded), nil
+		return sidecarHarnessJson(self.agentStates())
 	})
 }
 
-// The agents open in this Harness, or that this view knows of on the remote backend. Read from memory.
+// The agents open in this Harness. On the remote backend, the daemon's, or the ones this view knows of where the daemon
+// does not answer or is too old to: a view controller reads them with no lock held.
 func (self *SidecarHarness) agentStates() []*sidecarHarnessAgentState {
-	states := []*sidecarHarnessAgentState{}
-	if self.harness == nil {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		for _, reply := range self.remoteAgents {
-			states = append(states, &sidecarHarnessAgentState{Agent: reply.Agent, Task: reply.Task, Name: reply.Name, Model: reply.Model, Strength: reply.Strength, HarnessSettings: reply.HarnessSettings,
-				Run: reply.Run, Running: reply.Running, RunActivity: reply.RunActivity})
-		}
+	if self.harness != nil {
+		return self.harness.AgentStates(self.ctx())
+	}
+	if states, err := self.remoteAgentStates(); err == nil {
 		return states
 	}
-	for _, agent := range self.harness.Agents() {
-		tokens, window := sidecar.HarnessAgentContext(self.ctx(), agent)
-		activity, _ := self.harness.RunActivityState(agent.Id(), agent.Run().Id())
-		states = append(states, &sidecarHarnessAgentState{Agent: agent.Id().String(), Task: sidecar.HarnessAgentTask(agent), Name: agent.Name(),
-			Model: sidecar.HarnessAgentModel(agent), Strength: sidecar.HarnessAgentStrength(agent), HarnessSettings: sidecar.HarnessAgentSettings(agent), Run: agent.Run().Id().String(), Running: agent.Running(),
-			Tainted: agent.Run().Tainted(), ContextTokens: tokens, ContextWindow: window, RunActivity: activity})
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	states := []*sidecarHarnessAgentState{}
+	for _, reply := range self.remoteAgents {
+		states = append(states, &sidecarHarnessAgentState{
+			RunActivity: reply.RunActivity, Task: reply.Task, HarnessSettings: reply.HarnessSettings, Agent: reply.Agent,
+			Name: reply.Name, Model: reply.Model, Strength: reply.Strength, Run: reply.Run, Running: reply.Running,
+		})
 	}
 	return states
 }
 
-// Compacts agentId's context now, with instructions for its summary, while it is idle (DESIGN-UI.md's T11; §7.4);
-// the remote backend's daemon takes no compaction yet.
+// The daemon's open agents. Each one is reached from here on, so a listener hears it as it hears the agents this view
+// made. One closed from here while the daemon answered is left out.
+func (self *SidecarHarness) remoteAgentStates() ([]*sidecarHarnessAgentState, error) {
+	publication := self.beginRemoteAgentPublication()
+	defer self.endRemoteAgentPublication(publication)
+	reply := &sidecar.HarnessAgentsReply{}
+	params := &sidecar.HarnessAgentsParams{Network: self.network()}
+	if err := sidecarRemoteCall(self.ctx(), self.remote(), sidecar.HarnessDaemonMethodAgents, params, true, reply); err != nil {
+		return nil, err
+	}
+	states := []*sidecarHarnessAgentState{}
+	for _, state := range reply.Agents {
+		if state == nil {
+			continue
+		}
+		agent := &sidecarControlHarnessAgentReply{
+			RunActivity: state.RunActivity, Task: state.Task, HarnessSettings: state.HarnessSettings, Agent: state.Agent,
+			Name: state.Name, Run: state.Run, Model: state.Model, Strength: state.Strength, Running: state.Running,
+		}
+		if self.addRemoteAgent(agent, publication) {
+			states = append(states, state)
+		}
+	}
+	return states, nil
+}
+
+// Compacts agentId's context now, with instructions for its summary, while it is idle (DESIGN-UI.md's T11; §7.4).
 func (self *SidecarHarness) Compact(agentId string, instructions string) error {
 	return traceWithError(func() error {
 		if self.managedId(agentId) {
 			return errSidecarHarnessAgent
 		}
 		if self.harness == nil {
-			return errSidecarHarnessRemoteUnbuilt
+			return self.compactRemote(agentId, instructions)
 		}
 		agent, err := self.agent(agentId)
 		if err != nil {

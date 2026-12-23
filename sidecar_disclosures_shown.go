@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Confirmed acts on the exact disclosure text the app showed (AN-43, DESIGN-COMPUTE §2.8 and §15.3).
 

@@ -2,7 +2,7 @@
 
 // The Team People page's member-bound read (AN-86 of the Android needs; android-ui-account-team's TM1), on an Api the
 // caller passes rather than the one SetApi set, for the member the app expects, under this Sidecar's own verified
-// enrollment (the core's CaptureMemberTeamScope):
+// enrollment (the core's CaptureMemberTeamScope), here or in the ur daemon the Sidecar is attached to:
 //
 //	MembersForMemberWithApi(api, expectedMemberId, json)   {"after"}: a page of the team's people as Members answers it,
 //	                          {"ok", "members", "more"} or {"ok": false, "code", "message"}, each role the signed one
@@ -21,6 +21,10 @@
 // again. A confirmed 401 ends exactly the captured credential, as any admin call's does, and only while the capture
 // holds. A read changes no Team state and tells no listener, and nothing here logs a request, an answer or a credential
 // (I-7, I-13).
+//
+// Over a daemon the scope is the head team.read.scope answered (sidecar_team_reads.go): it is asked again right before
+// the GET and after its reply, and the page's signed roles come from team.read.roles at that same head. Neither call
+// carries the credential. A daemon that does not serve one of them refuses the read with unsupported.
 
 package sdk
 
@@ -45,8 +49,10 @@ type teamMemberReadConfig interface {
 
 // The API, owner and signed member scope of a single Team request.
 type sidecarTeamMemberRead struct {
-	team             *SidecarTeam
-	local            *sidecar.Sidecar
+	team  *SidecarTeam
+	local *sidecar.Sidecar
+	// the daemon that holds the enrollment, where local is nil
+	remote           *sidecarRemoteBackend
 	config           teamMemberReadConfig
 	credential       *sidecarTeamCredential
 	session          *apiTeamMemberSession
@@ -58,14 +64,19 @@ type sidecarTeamMemberRead struct {
 	clientStrategy   *connect.ClientStrategy
 	// The last captureApi failed on a held lock.
 	busy bool
-	// Only a read of the configured API additionally checks SetApi. A cached
-	// settings read keeps a digest in place of the original credential.
+	// A read over a daemon checks its backend here, and only a read of the configured API additionally checks SetApi.
+	// A cached settings read keeps a digest in place of the original credential.
 	configured   func() bool
 	cachedDigest *[sha256.Size]byte
 }
 
 // One page on the opening member's API and this Sidecar's verified local enrollment (the file's comment).
 func (self *SidecarTeam) MembersForMemberWithApi(api *Api, expectedMemberId string, requestJson string) (string, error) {
+	return self.membersForMemberWithApi(context.Background(), api, expectedMemberId, requestJson)
+}
+
+// MembersForMemberWithApi, ended with callerCtx.
+func (self *SidecarTeam) membersForMemberWithApi(callerCtx context.Context, api *Api, expectedMemberId string, requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request := &struct {
 			After *Id `json:"after,omitempty"`
@@ -85,6 +96,7 @@ func (self *SidecarTeam) MembersForMemberWithApi(api *Api, expectedMemberId stri
 		}
 		ctx, cancel := self.memberReadContext(api)
 		defer cancel()
+		defer context.AfterFunc(callerCtx, cancel)()
 		read, refusal := self.captureMemberScope(api, expected, nil)
 		if refusal != nil {
 			return teamMemberReadRefuse(refusal)
@@ -116,8 +128,8 @@ func (self *SidecarTeam) memberReadContext(api *Api) (context.Context, context.C
 	}
 }
 
-// Captures the opening local SDK owner and supplied API credential. A POST caller supplies
-// its installation capture. A nil capture binds the request to the current GET.
+// Captures the opening SDK owner with its backend and supplied API credential. A POST caller supplies
+// its installation capture, and is refused over a daemon. A nil capture binds the request to the current GET.
 func (self *SidecarTeam) captureMemberScope(api *Api, expected *Id, postInstallation *apiHttpPostInstallation) (*sidecarTeamMemberRead, *sidecarTeamRefusal) {
 	owner := self.owner
 	if owner == nil {
@@ -126,16 +138,21 @@ func (self *SidecarTeam) captureMemberScope(api *Api, expected *Id, postInstalla
 	if !owner.stateLock.TryLock() {
 		return nil, teamMemberReadBusy()
 	}
-	local, closed := owner.local, owner.closed
+	local, remote, closed := owner.local, owner.remote, owner.closed
 	owner.stateLock.Unlock()
 	if closed {
 		return nil, teamMemberReadClosed()
 	}
-	if local == nil {
-		return nil, &sidecarTeamRefusal{Code: sidecarTeamCodeUnavailable, Message: "the local member configuration is unavailable"}
-	}
 
 	read := &sidecarTeamMemberRead{team: self, local: local, postInstallation: postInstallation}
+	if local == nil {
+		read.remote, _ = remote.(*sidecarRemoteBackend)
+		if read.remote == nil || postInstallation != nil {
+			return nil, &sidecarTeamRefusal{Code: sidecarTeamCodeUnavailable, Message: "the local member configuration is unavailable"}
+		}
+		// called only with the SDK owner's lock held
+		read.configured = func() bool { return owner.remote == remote }
+	}
 	if !read.captureApi(api) {
 		if api.ctx.Err() != nil {
 			return nil, teamMemberReadClosed()
@@ -152,12 +169,24 @@ func (self *SidecarTeam) captureMemberScope(api *Api, expected *Id, postInstalla
 	if credential.memberId == nil || credential.memberId.Cmp(expected) != 0 {
 		return nil, &sidecarTeamRefusal{Code: sidecarTeamCodeWrongMember, Message: "the api's network credential does not match the expected member"}
 	}
-	networkId := local.NetworkId()
-	if networkId == nil || credential.networkId == nil || sidecar.Id(credential.networkId.id) != *networkId {
+	if !read.sameNetwork(credential.networkId) {
 		return nil, &sidecarTeamRefusal{Code: sidecarTeamCodeWrongNetwork, Message: "the api's network credential does not match the sidecar's network"}
 	}
 	read.credential = credential
 	return read, nil
+}
+
+// Whether the enrollment here, or the one the app follows at the daemon, is on this network.
+func (self *sidecarTeamMemberRead) sameNetwork(networkId *Id) bool {
+	if networkId == nil {
+		return false
+	}
+	if self.local != nil {
+		enrolled := self.local.NetworkId()
+		return enrolled != nil && sidecar.Id(networkId.id) == *enrolled
+	}
+	_, selected := sidecarDaemonEnrollmentOf(self.remote, sidecar.Id(networkId.id), sidecar.Id{})
+	return selected
 }
 
 // Binds the request to its original backing store before the native capture can wait.
@@ -175,12 +204,15 @@ func (self *sidecarTeamMemberRead) cancelOnStoreClose(cancel context.CancelFunc)
 
 // Captures the expected member's verified config under the original request and credential lifetimes.
 func (self *sidecarTeamMemberRead) captureConfig(ctx context.Context, expected *Id) *sidecarTeamRefusal {
-	config, err := self.local.CaptureMemberTeamScope(ctx, sidecar.Id(expected.id))
+	config, err := self.verifiedConfig(ctx, sidecar.Id(expected.id))
 	if self.session.api.ctx.Err() != nil || self.team.ctx.Err() != nil {
 		return teamMemberReadClosed()
 	}
 	if store := self.session.target.store; store != nil && store.ctx.Err() != nil {
 		return teamMemberReadChanged()
+	}
+	if errors.Is(err, errSidecarRemoteNoMethod) {
+		return teamReadUnsupported()
 	}
 	if err != nil || config.NetworkId() != sidecar.Id(self.credential.networkId.id) {
 		return &sidecarTeamRefusal{
@@ -190,6 +222,32 @@ func (self *sidecarTeamMemberRead) captureConfig(ctx context.Context, expected *
 	}
 	self.config = config
 	return nil
+}
+
+// The member's scope in this process, or at the head the daemon answers now.
+func (self *sidecarTeamMemberRead) verifiedConfig(ctx context.Context, memberId sidecar.Id) (teamMemberReadConfig, error) {
+	if self.local != nil {
+		config, err := self.local.CaptureMemberTeamScope(ctx, memberId)
+		if err != nil {
+			return nil, err
+		}
+		return config, nil
+	}
+	enrollment, _ := sidecarDaemonEnrollmentOf(self.remote, sidecar.Id(self.credential.networkId.id), memberId)
+	scope := &teamDaemonReadScope{sidecarDaemonEnrollment: enrollment}
+	pin, err := scope.read(ctx)
+	if err != nil {
+		// a daemon says busy as the scope here does, and its caller reads again
+		return nil, sidecarRemoteKnown(err, sidecar.ErrMemberTeamScopeBusy, sidecar.ErrMemberTeamScopeRefused)
+	}
+	scope.pin = pin
+	return scope, nil
+}
+
+// Whether a daemon's head is still the one the scope was read at. The scope here answers that by itself (Current).
+func (self *sidecarTeamMemberRead) standing(ctx context.Context) bool {
+	remote, ok := self.config.(*teamDaemonReadScope)
+	return !ok || remote.stillStanding(ctx)
 }
 
 // Captures the existing API session and exact backing credential under their publication interlocks. After a false,
@@ -346,7 +404,8 @@ func (self *teamMemberDispatchRefusal) Error() string {
 	return self.refusal.Message
 }
 
-// Rechecks the binding in the per-call GET after the normal client-info lookup has finished.
+// Rechecks the binding in the per-call GET after the normal client-info lookup has finished, a daemon's head first,
+// since that call waits.
 func (self *sidecarTeamMemberRead) guardedSession() *apiTeamMemberSession {
 	session := *self.session
 	get := session.httpGetRaw
@@ -356,6 +415,9 @@ func (self *sidecarTeamMemberRead) guardedSession() *apiTeamMemberSession {
 		}
 	}
 	session.httpGetRaw = func(ctx context.Context, requestUrl string, byJwt string) ([]byte, error) {
+		if !self.standing(ctx) {
+			return nil, &teamMemberDispatchRefusal{refusal: teamMemberReadChanged()}
+		}
 		if refusal := self.refusal(ctx, nil); refusal != nil {
 			return nil, &teamMemberDispatchRefusal{refusal: refusal}
 		}
@@ -371,12 +433,15 @@ func (self *sidecarTeamMemberRead) page(ctx context.Context, after string) (stri
 	}
 	api := self.session.api
 	response, err := api.teamMembersFor(ctx, after, self.guardedSession())
-	if ConfirmedClientRefreshRejection(err) {
-		return self.reject(ctx, confirmedRejectionCause(err))
-	}
 	var guarded *teamMemberDispatchRefusal
 	if errors.As(err, &guarded) {
 		return teamMemberReadRefuse(guarded.refusal)
+	}
+	if !self.standing(ctx) {
+		return teamMemberReadRefuse(teamMemberReadChanged())
+	}
+	if ConfirmedClientRefreshRejection(err) {
+		return self.reject(ctx, confirmedRejectionCause(err))
 	}
 	if err != nil {
 		return self.publish(ctx, &sidecarTeamMembersAnswer{sidecarTeamRefusal: *sidecarTeamMemberRouteRefusal(err)}, nil)
@@ -392,6 +457,11 @@ func (self *sidecarTeamMemberRead) page(ctx context.Context, after string) (stri
 		return self.publish(ctx, &sidecarTeamMembersAnswer{sidecarTeamRefusal: sidecarTeamRefusal{
 			Code: sidecarTeamCodeError, Message: "the team route returned an invalid answer",
 		}}, nil)
+	}
+	if remote, ok := self.config.(*teamDaemonReadScope); ok {
+		if refusal := remote.readRoles(ctx, page.Members); refusal != nil {
+			return teamMemberReadRefuse(refusal)
+		}
 	}
 	answer := &sidecarTeamMembersAnswer{sidecarTeamRefusal: sidecarTeamRefusal{Ok: true}, More: page.More}
 	for _, member := range page.Members {

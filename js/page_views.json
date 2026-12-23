@@ -14,5 +14,35 @@
       "loadNewerJoined": "the page opens such a session itself, as a whole thread (harnessThread)",
       "setAtNewestJoined": "the page opens such a session itself, as a whole thread (harnessThread)"
     }
+  },
+  "storage": {
+    "unversioned": ["dismissNotice", "refresh"],
+    "left_out": {
+      "getCapEffect": "a browser's cap is the core's own",
+      "saveCap": "a browser's cap is the core's own",
+      "setBackupOn": "a phone's backup of the store it holds",
+      "startExport": "a browser has no folder to export into",
+      "resumeExport": "a browser has no folder to export into"
+    }
+  },
+  "support": {
+    "unversioned": [
+      "refresh", "loadOlder", "loadNewer", "showNewest", "setAtNewest", "setFilter", "search", "markSeen",
+      "closeNotice", "setDraft", "replyTo", "clearReply", "send", "sendAnyway", "keepEditing", "save", "restore",
+      "delete", "resend", "discard", "eraseRecord", "closeErasure", "setAgents"
+    ],
+    "left_out": {
+      "setFileRoot": "a file is taken by its path, and a page has none",
+      "addFile": "a file is taken by its path, and a page has none",
+      "removeFile": "a file is taken by its path, and a page has none",
+      "setFilesChecked": "a file is taken by its path, and a page has none",
+      "openAttach": "nothing can be attached on a page",
+      "closeAttach": "nothing can be attached on a page",
+      "attach": "nothing can be attached on a page",
+      "readBundle": "a page only writes its support log",
+      "closeBundle": "a page only writes its support log",
+      "setBundleChecked": "a page only writes its support log",
+      "removeBundle": "a page only writes its support log"
+    }
   }
 }

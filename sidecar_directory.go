@@ -28,9 +28,10 @@
 //	           waits on the directory's erasure runner, and SidecarEvent directory_erasure names one still pending
 //	           past 24 h
 //	remote     a remote-mode Sidecar forwards to §5.8's ur directory methods: directory.list for a view,
-//	           directory.announce and directory.revoke for the repo acts. §5.8 has no method yet for a member's runs
-//	           value by project, the worker setting, filing a request or listing requests (RECORD-M6-23's), so those
-//	           answer unavailable there and sign nothing
+//	           directory.announce and directory.revoke for the repo acts, and directory.request for a person's own
+//	           request, which the daemon refuses under a harness's process. A member's runs value by project, the
+//	           worker setting and the requests' list are not forwarded yet: those answer unavailable there and sign
+//	           nothing
 //	repo id    GetRepoId (sidecar_search_remote_host.go) answers the directory's own repo id, the core's on the local
 //	           backend. On the remote backend it is the directory status the daemon's last answer to a listing gave
 //	           for the network the listing named (directory.list's directory_id; owner decision 628): nil before a
@@ -117,8 +118,10 @@ var (
 	errSidecarDirectoryNone = errors.New("this network has no team directory")
 	// The core has no RevokeRepo yet (RECORD-M6-20): nothing was signed, and the announcement stands.
 	errSidecarDirectoryRevokeUnbuilt = errors.New("revoking a repo's announcement is not built in the core yet (RECORD-M6-20): nothing was signed")
-	// §5.8 has no control method for the call (RECORD-M6-23): nothing was sent.
-	errSidecarDirectoryRemoteMethod = errors.New("the daemon's control mode has no method for this directory call yet: nothing was sent")
+	// A daemon's answer that names neither a request nor an approval.
+	errSidecarDirectoryRequestUnnamed = errors.New("the daemon named no request")
+	// The call is not forwarded to a daemon: nothing was sent.
+	errSidecarDirectoryRemoteMethod = errors.New("this directory call does not reach the daemon yet: nothing was sent")
 )
 
 // What List keeps, and whether the person allowed the view's metered bytes. json in the C ABI and js.
@@ -548,6 +551,7 @@ const (
 	sidecarControlMethodDirectoryList     = "directory.list"
 	sidecarControlMethodDirectoryAnnounce = "directory.announce"
 	sidecarControlMethodDirectoryRevoke   = "directory.revoke"
+	sidecarControlMethodDirectoryRequest  = "directory.request"
 )
 
 // directory.list's untrusted argument that returns prose.
@@ -607,6 +611,25 @@ type sidecarControlDirectoryAnnounceReply struct {
 type sidecarControlDirectoryRevokeParams struct {
 	Network string     `json:"network,omitempty"`
 	RepoId  sidecar.Id `json:"repo_id"`
+}
+
+// directory.request's params: a person's own request, its target as repo:<id>, worker:<id> or the socket's name token.
+type sidecarControlDirectoryRequestParams struct {
+	Network            string      `json:"network,omitempty"`
+	Target             string      `json:"target"`
+	Role               string      `json:"role,omitempty"`
+	Ports              []uint32    `json:"ports,omitempty"`
+	Reason             string      `json:"reason,omitempty"`
+	SocketToken        []byte      `json:"socket_token,omitempty"`
+	GrantExpiresMillis int64       `json:"grant_expires_millis,omitempty"`
+	LifetimeMillis     int64       `json:"lifetime_millis,omitempty"`
+	AnnouncementId     *sidecar.Id `json:"announcement_id,omitempty"`
+}
+
+// directory.request's reply, as far as this file reads it: the request filed, or the approval its filing waits for.
+type sidecarControlDirectoryRequestReply struct {
+	RequestId  sidecar.Id
+	ApprovalId *sidecar.Id `json:"approval_id,omitempty"`
 }
 
 // sidecarDirectoryBackend over a daemon's control mode. It holds nothing of the directory: every listing is the
@@ -720,9 +743,56 @@ func (self *sidecarDirectoryRemoteBackend) setWorker(ctx context.Context, enable
 	return errSidecarDirectoryRemoteMethod
 }
 
-// See sidecarDirectoryBackend.
+// See sidecarDirectoryBackend. Sent as confirmed, as announceRepo is: the call is the person's act in the app's UI.
 func (self *sidecarDirectoryRemoteBackend) request(ctx context.Context, ask *sidecar.DirectoryRequestAsk) (sidecar.Id, error) {
-	return sidecar.Id{}, errSidecarDirectoryRemoteMethod
+	params, err := sidecarControlDirectoryRequestOf(ask)
+	if err != nil {
+		return sidecar.Id{}, err
+	}
+	params.Network = self.network()
+	reply := &sidecarControlDirectoryRequestReply{}
+	err = sidecarRemoteCall(ctx, self.remote, sidecarControlMethodDirectoryRequest, params, true, reply)
+	if sidecarRemoteParamUnknown(err) {
+		return sidecar.Id{}, errSidecarRemoteNoMethod
+	}
+	if err != nil {
+		return sidecar.Id{}, err
+	}
+	if reply.ApprovalId != nil {
+		return sidecar.Id{}, &sidecar.ApprovalPendingError{ApprovalId: *reply.ApprovalId}
+	}
+	if reply.RequestId == (sidecar.Id{}) {
+		return sidecar.Id{}, errSidecarDirectoryRequestUnnamed
+	}
+	return reply.RequestId, nil
+}
+
+// The control call that asks exactly what ask asks.
+func sidecarControlDirectoryRequestOf(ask *sidecar.DirectoryRequestAsk) (*sidecarControlDirectoryRequestParams, error) {
+	params := &sidecarControlDirectoryRequestParams{
+		Ports: ask.Target.GetTcpPorts(), Reason: ask.Reason, SocketToken: ask.Target.GetSocketToken(),
+		GrantExpiresMillis: ask.GrantExpiresMillis, LifetimeMillis: ask.NotAfter.Milliseconds(), AnnouncementId: ask.AnnouncementId,
+	}
+	if repoIdBytes := ask.Target.GetRepoId(); repoIdBytes != nil {
+		repoId, err := sidecar.IdFromBytes(repoIdBytes)
+		if err != nil {
+			return nil, err
+		}
+		params.Target = "repo:" + repoId.String()
+		for name, role := range sidecarAccessRoles {
+			if uint32(role) == ask.Role {
+				params.Role = name
+			}
+		}
+	}
+	if sidecarIdBytes := ask.Target.GetSidecarId(); sidecarIdBytes != nil {
+		workerSidecarId, err := sidecar.IdFromBytes(sidecarIdBytes)
+		if err != nil {
+			return nil, err
+		}
+		params.Target = "worker:" + workerSidecarId.String()
+	}
+	return params, nil
 }
 
 // See sidecarDirectoryBackend.

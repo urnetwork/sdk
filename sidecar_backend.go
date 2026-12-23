@@ -301,6 +301,9 @@ const sidecarControlCodeConfirmationRequired = -32001
 // !ios && !android, so phones' builds, which link no daemon client, read the number here.
 const sidecarControlCodeTimeout = -32003
 
+// JSON-RPC's method not found: a daemon from before a method.
+const sidecarControlCodeMethodNotFound = -32601
+
 // The daemon's refusal of one call: its JSON-RPC error.
 type sidecarControlError struct {
 	Code    int

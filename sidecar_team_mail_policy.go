@@ -80,10 +80,7 @@ func (self *SidecarTeam) takeMailPolicyReview() (*sidecarTeamMailPolicyReview, u
 // Recheck a daemon's signed head outside locks, then the enrollment and
 // bound sign-in, including the two HTTP installations, without waiting.
 func (self *sidecarTeamMemberRead) mailPolicyCurrent(ctx context.Context) bool {
-	if remote, ok := self.config.(*teamDaemonReadScope); ok && !remote.stillStanding(ctx) {
-		return false
-	}
-	return self.refusal(ctx, nil) == nil
+	return self.standing(ctx) && self.refusal(ctx, nil) == nil
 }
 
 // Pin both route publications. The ordinary read fences GET and the caller

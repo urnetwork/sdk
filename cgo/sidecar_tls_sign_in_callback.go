@@ -27,11 +27,18 @@ func (self *sidecarTlsSignInCallback) TlsSignInListenerDetached() {
 // Releasing the raw subscription retires its native registration.
 type sidecarTlsSignInCallbackSub struct {
 	sdk.Sub
+	calls *listenerCalls
 }
 
 // Unsubscribes when the raw handle is released.
 func (self *sidecarTlsSignInCallbackSub) releaseHandle() {
 	self.Close()
+}
+
+// Runs done after the registration has given its user data back.
+func (self *sidecarTlsSignInCallbackSub) closeThen(done func()) {
+	self.Close()
+	self.calls.retire(done)
 }
 
 // Transfers user data at the native entry, including when registration is refused.
@@ -53,6 +60,7 @@ func cAddSidecarTlsSignInListener(
 
 // Gives the native listener the independent lifetime of its subscription.
 func addSidecarTlsSignInListener(handle uint64, changed, release func()) (subscription uint64) {
+	calls, release := releasedListenerCalls(release)
 	callback := &sidecarTlsSignInCallback{changed: changed, release: release}
 	defer func() {
 		if subscription == 0 {
@@ -70,5 +78,5 @@ func addSidecarTlsSignInListener(handle uint64, changed, release func()) (subscr
 	} else {
 		callback.TlsSignInListenerDetached()
 	}
-	return newHandle(&sidecarTlsSignInCallbackSub{Sub: controller.AddListener(listener)})
+	return newHandle(&sidecarTlsSignInCallbackSub{Sub: controller.AddListener(listener), calls: calls})
 }

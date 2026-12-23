@@ -24,6 +24,8 @@ var (
 type sidecarPendingApprovalsReview struct {
 	signIn  *sidecarDisclosureSignIn
 	pending *sidecar.MemberPendingApprovals
+	// where the daemon holds the review
+	remote  *sidecarRemoteReview
 	encoded string
 }
 
@@ -40,9 +42,9 @@ func (self *Sidecar) getPendingForMemberWithApi(api *Api, expectedNetworkId stri
 		if !self.stateLock.TryLock() {
 			return nil, errSidecarPendingApprovalsChanged
 		}
-		local, settings, closed := self.local, self.approvalsSettings, self.closed
+		local, remote, settings, closed := self.local, self.remote, self.approvalsSettings, self.closed
 		self.stateLock.Unlock()
-		if closed || local == nil {
+		if closed || local == nil && remote == nil {
 			return nil, errSidecarPendingApprovalsUnavailable
 		}
 		signIn := captureSidecarDisclosureSignIn(self, local, api, networkId, memberId)
@@ -59,6 +61,9 @@ func (self *Sidecar) getPendingForMemberWithApi(api *Api, expectedNetworkId stri
 		if signIn.store != nil {
 			stopStore := context.AfterFunc(signIn.store.ctx, cancel)
 			defer stopStore()
+		}
+		if signIn.daemon != nil {
+			return openSidecarRemotePendingApprovals(ctx, signIn)
 		}
 		scope, err := local.CaptureMemberTeamScope(ctx, memberId)
 		if !signIn.current() {
@@ -89,11 +94,42 @@ func (self *Sidecar) getPendingForMemberWithApi(api *Api, expectedNetworkId stri
 // Decisions describe the displayed row's eligibility. The review signs nothing.
 func (self *sidecarPendingApprovalsReview) json() (string, error) {
 	return traceWithReturnError(func() (string, error) {
+		if self != nil && self.remote != nil {
+			ctx, cancel := self.signIn.callContext()
+			defer cancel()
+			if err := self.remote.current(ctx, errSidecarPendingApprovalsChanged); err != nil {
+				return "", err
+			}
+			return self.encoded, nil
+		}
 		if !self.current() {
 			return "", errSidecarPendingApprovalsChanged
 		}
 		return self.encoded, nil
 	})
+}
+
+// Opens the review in the daemon, whose cards take the same presentation as the app's own core's.
+func openSidecarRemotePendingApprovals(ctx context.Context, signIn *sidecarDisclosureSignIn) (*sidecarPendingApprovalsReview, error) {
+	reply := &sidecar.MemberReviewPendingReply{}
+	opened, err := openSidecarRemoteReview(ctx, signIn, sidecar.DaemonMethodMemberReviewPending, &sidecar.MemberReviewOpenParams{}, reply)
+	if errors.Is(err, errSidecarDisclosureSignInChanged) || errors.Is(err, sidecar.ErrMemberTeamScopeRefused) {
+		return nil, errSidecarPendingApprovalsChanged
+	}
+	if errors.Is(err, errSidecarRemoteNoMethod) || err != nil && !sidecarRemoteRefused(err) {
+		return nil, err
+	}
+	if err != nil {
+		return nil, errSidecarPendingApprovalsUnavailable
+	}
+	opened.reviewId = reply.Review
+	encoded, err := encodeSidecarPendingApprovals(ctx, signIn.current, sidecarPendingApprovalsPresentationOf(&sidecar.MemberPendingApprovals{
+		Authority: reply.Authority, AuthorityStatus: reply.AuthorityStatus, RecordStatus: reply.RecordStatus, DirectoryStatus: reply.DirectoryStatus,
+	}))
+	if err != nil {
+		return nil, err
+	}
+	return &sidecarPendingApprovalsReview{signIn: signIn, remote: opened, encoded: encoded}, nil
 }
 
 // Checks the source under the original API, backing store and SDK owner binding at publication.
@@ -164,4 +200,28 @@ func sidecarPendingApprovalsPresentationOf(pending *sidecar.MemberPendingApprova
 		answer.Authority.Items = append(answer.Authority.Items, card)
 	}
 	return answer
+}
+
+// SidecarPendingApprovalsReview holds the pending authority inventory on the app sign-in that opened it.
+type SidecarPendingApprovalsReview struct {
+	review *sidecarPendingApprovalsReview
+}
+
+// GetPendingForMemberWithApi opens the authority inventory for the expected network and member's local enrollment.
+// It uses the app's opening signed-in API.
+func (self *Sidecar) GetPendingForMemberWithApi(api *Api, expectedNetworkId string, expectedMemberId string) (*SidecarPendingApprovalsReview, error) {
+	review, err := self.getPendingForMemberWithApi(api, expectedNetworkId, expectedMemberId)
+	if err != nil {
+		return nil, err
+	}
+	return &SidecarPendingApprovalsReview{review: review}, nil
+}
+
+// Json returns the authority cards and independent coverage for authority, record and directory.
+// Each group's status is complete, unavailable, or not_applicable. Decisions describe eligibility on the shown card.
+func (self *SidecarPendingApprovalsReview) Json() (string, error) {
+	if self == nil {
+		return "", errSidecarPendingApprovalsChanged
+	}
+	return self.review.json()
 }

@@ -1,0 +1,26 @@
+{
+  "compute": {
+    "unversioned": ["clearNotices", "loadNewer", "loadOlder", "redeem", "refresh", "setActivityShown", "setAtNewest", "setBuild", "setWindow"]
+  },
+  "computePlans": {
+    "unversioned": [
+      "advanceSuggestion", "choose", "dismiss", "handoffDone", "manageRenewal", "open", "openRequest", "proceed", "refresh", "restoreState",
+      "savedState", "setBuild", "setCredits", "setGuest", "setMethod", "setProRenewal", "setProStore", "setSuggestion", "takeHandoff"
+    ],
+    "left_out": {
+      "chooseEnclave": "an enclave is started by a device the network approved",
+      "chooseSeller": "an enclave is started by a device the network approved",
+      "disclosureShown": "an enclave's terms are shown by a device the network approved",
+      "moreSellers": "an enclave is started by a device the network approved",
+      "openEnclave": "an enclave is started by a device the network approved",
+      "reportPurchase": "a browser has no store",
+      "searchSellers": "an enclave is started by a device the network approved",
+      "setEnclaveName": "an enclave is started by a device the network approved",
+      "setEnclaveShape": "an enclave is started by a device the network approved",
+      "setMember": "for the terms of an enclave, which a browser does not start",
+      "setReserve": "an enclave is started by a device the network approved",
+      "storeProduct": "a browser has no store",
+      "storeSubscription": "a browser has no store"
+    }
+  }
+}

@@ -17,6 +17,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"sync"
@@ -30,6 +31,7 @@ const (
 	SidecarProgramActUnschedule = "unschedule"
 	SidecarProgramActRevoke     = "revoke"
 	SidecarProgramActAttempts   = "attempts"
+	SidecarProgramActNotify     = "notify"
 )
 
 // What is open over the page (SidecarProgramSnapshot.Sheet).
@@ -49,6 +51,8 @@ type sidecarProgramSource interface {
 	follow(changed func(), heard func(encoded []byte)) (Sub, error)
 	// what its template's checks found
 	checks(ctx context.Context) ([]byte, error)
+	// whether this member is told when it finishes
+	notifies(ctx context.Context) (bool, error)
 
 	// each once, for a person who asked
 	favorite(ctx context.Context, favorite bool) error
@@ -56,6 +60,8 @@ type sidecarProgramSource interface {
 	unschedule(ctx context.Context) error
 	revoke(ctx context.Context, shareId string) error
 	setSingleAttempt(ctx context.Context, version string, singleAttempt bool) error
+	// answers what the core has then
+	setNotifies(ctx context.Context, notifies bool) (bool, error)
 	// due is zero for the program's own deadline
 	run(ctx context.Context, inputs map[string]string, due time.Time) ([]byte, error)
 	reviewTrust(ctx context.Context) ([]byte, error)
@@ -118,6 +124,10 @@ type SidecarProgramSnapshot struct {
 	Checks *SidecarTemplateChecks `json:"checks"`
 	// the live status could not start: it is unavailable until Refresh
 	StatusFailed bool `json:"status_failed"`
+	// "Tell me when it finishes", this member's own; and whether it is known here.
+	// Where it is not, the switch is unavailable, not off
+	Notifies  bool `json:"notifies"`
+	CanNotify bool `json:"can_notify"`
 
 	// how many runs there are, the form that gives their list, a SidecarSize* value,
 	// and those held, the newest first
@@ -152,6 +162,10 @@ type sidecarProgramState struct {
 	page         *SidecarProgramPage
 	checks       *SidecarTemplateChecks
 	statusFailed bool
+	notifies     bool
+	canNotify    bool
+	// what the person's act sets, while it is made
+	notifiesNext bool
 
 	runCount int
 	runs     sidecarWindow[SidecarProgramRun]
@@ -212,6 +226,9 @@ type SidecarProgramViewController struct {
 	// the template's checks are read once for each look at the page
 	checks     sidecarViewAsks
 	checksRead bool
+	// so is the member's own switch
+	notices     sidecarViewAsks
+	noticesRead bool
 
 	acts sidecarViewSends
 	// what a favorite sets, while it is being made
@@ -290,7 +307,10 @@ func (self *SidecarProgramViewController) GetSnapshotSince(version int64) *Sidec
 		RunCount: state.runCount, RunsSize: sidecarSizeOf(state.runCount), Runs: NewSidecarProgramRunList(),
 		Making: state.making, MakingKey: state.makingKey, Failed: state.failed, FailedKey: state.failedKey,
 		Sheet: state.sheet, Review: state.review.snapshot(state.sheet == SidecarProgramSheetTrust || state.sheet == SidecarProgramSheetRefine, true),
-		StartedRunId: state.startedRunId,
+		StartedRunId: state.startedRunId, Notifies: state.notifies, CanNotify: state.canNotify,
+	}
+	if state.making == SidecarProgramActNotify {
+		snapshot.Notifies = state.notifiesNext
 	}
 	if state.sheet == SidecarProgramSheetRun && state.page != nil {
 		snapshot.Form = &SidecarProgramRunForm{
@@ -365,6 +385,7 @@ func (self *SidecarProgramViewController) start() {
 		self.runs.refresh(false)
 	}
 	self.checksRead = false
+	self.noticesRead = false
 	self.follow()
 	self.tick()
 	self.ask(false)
@@ -405,6 +426,7 @@ func (self *SidecarProgramViewController) Refresh() {
 			state.failedKey = ""
 		})
 		self.checksRead = false
+		self.noticesRead = false
 		self.follow()
 		self.ask(true)
 	})
@@ -521,6 +543,7 @@ func (self *SidecarProgramViewController) setPage(page *SidecarProgramPage) {
 		self.closeSheet()
 	}
 	self.readChecks()
+	self.readNotices()
 }
 
 // The page to draw: with the newest status, and the act that is being made.
@@ -591,6 +614,26 @@ func (self *SidecarProgramViewController) readChecks() {
 		}
 		self.change(func(state *sidecarProgramState) {
 			state.checks = checks
+		})
+	})
+}
+
+func (self *SidecarProgramViewController) readNotices() {
+	if self.noticesRead || self.current().making == SidecarProgramActNotify {
+		return
+	}
+	self.noticesRead = true
+	sidecarViewAsk(self.sidecarView, &self.notices, self.source.notifies, func(notifies bool, err error) {
+		if err != nil {
+			// asked again with the next page only where it can come back: a core without
+			// it is asked once
+			readErr := &sidecarReadError{}
+			self.noticesRead = !errors.As(err, &readErr) || !readErr.offline
+			return
+		}
+		self.change(func(state *sidecarProgramState) {
+			state.notifies = notifies
+			state.canNotify = true
 		})
 	})
 }
@@ -692,6 +735,35 @@ func (self *SidecarProgramViewController) SetParallelAttempts(version string, pa
 				return self.source.setSingleAttempt(ctx, version, !parallel)
 			}, func() {})
 		}
+	})
+}
+
+// Whether this member is told, on this device, when the program's goal is done or
+// its run stops or fails.
+func (self *SidecarProgramViewController) SetNotifies(notifies bool) {
+	self.do(func() {
+		state := self.current()
+		if !self.canAct() || !state.canNotify || state.notifies == notifies {
+			return
+		}
+		// one that is being read is of before this, and the next page asks what the
+		// core has
+		self.notices.drop()
+		self.noticesRead = false
+		self.change(func(state *sidecarProgramState) {
+			state.notifiesNext = notifies
+		})
+		self.send(SidecarProgramActNotify, "", func(ctx context.Context) error {
+			set, err := self.source.setNotifies(ctx, notifies)
+			if err == nil && set != notifies {
+				return errSidecarReview
+			}
+			return err
+		}, func() {
+			self.change(func(state *sidecarProgramState) {
+				state.notifies = notifies
+			})
+		})
 	})
 }
 

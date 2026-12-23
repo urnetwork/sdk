@@ -65,8 +65,8 @@ var (
 	testComputeApple  = sidecarComputeBuildOf(ClientDistributionAppStore, false)
 )
 
-// A plan can be bought by one who may, where the plan in force renews, and only
-// up. Every refusal has its own reason, so no button is off without one.
+// A plan can be bought by one who may, whichever store bills the plan in force,
+// and only up. Every refusal has its own reason, so no button is off without one.
 func TestSidecarComputePlanReasonsUseCurrentRights(t *testing.T) {
 	plans := testComputeCatalog()
 	connect.AssertEqual(t, plans.currentPlan(), "team")
@@ -82,8 +82,10 @@ func TestSidecarComputePlanReasonsUseCurrentRights(t *testing.T) {
 		{catalog: mini, build: testComputeDirect, plan: "mini", reason: SidecarComputeReasonCurrentPlan},
 		{catalog: mini, build: testComputeDirect, plan: "team", reason: SidecarComputeReasonNoPlan},
 		{catalog: mini, build: testComputeDirect, plan: "unknown", reason: SidecarComputeReasonNoPlan},
-		{catalog: mini, build: testComputePlay, plan: "pro", reason: SidecarComputeReasonOtherStore},
-		{catalog: plans.testPaid("mini", "app_store"), build: testComputeDirect, plan: "pro", reason: SidecarComputeReasonOtherStore},
+		{catalog: mini, build: testComputePlay, plan: "pro"},
+		{catalog: plans.testPaid("mini", "app_store"), build: testComputeDirect, plan: "pro"},
+		{catalog: plans.testPaid("mini", "app_store"), build: testComputeDirect, plan: "mini", reason: SidecarComputeReasonCurrentPlan},
+		{catalog: plans.testPaid("pro", "app_store"), build: testComputeDirect, plan: "mini", reason: SidecarComputeReasonSmallerPlan},
 		{catalog: plans.testPaid("pro", "stripe"), build: testComputeDirect, plan: "mini", reason: SidecarComputeReasonSmallerPlan},
 		{catalog: mini.testWith(func(catalog *sidecarComputeCatalog) { catalog.mayBuy = false }), build: testComputeDirect, plan: "pro", reason: SidecarComputeReasonMayNotBuy},
 		{catalog: mini.testWith(func(catalog *sidecarComputeCatalog) { catalog.salesOpen = false }), build: testComputeDirect, plan: "pro", reason: SidecarComputeReasonSalesClosed},
@@ -97,9 +99,7 @@ func TestSidecarComputePlanReasonsUseCurrentRights(t *testing.T) {
 	}
 }
 
-// A stripe plan that ended is no plan in force. One that a store sold and that
-// ended still names its store, which the sdk's Subscribe refuses, so the sheet
-// says so before the press.
+// A plan that ended is no plan in force, whichever store sold it.
 func TestSidecarComputePlanEndedPeriod(t *testing.T) {
 	ended := func(market string) *sidecarComputeCatalog {
 		catalog := testComputeCatalog().testPaid("pro", market)
@@ -108,9 +108,43 @@ func TestSidecarComputePlanEndedPeriod(t *testing.T) {
 	}
 	connect.AssertEqual(t, ended("stripe").currentPlan(), "team")
 	connect.AssertEqual(t, ended("stripe").planReason(testComputeDirect, "mini"), SidecarComputeReasonNone)
-	connect.AssertEqual(t, ended("app_store").planReason(testComputeDirect, "mini"), SidecarComputeReasonOtherStore)
+	connect.AssertEqual(t, ended("app_store").planReason(testComputeDirect, "mini"), SidecarComputeReasonNone)
 	connect.AssertEqual(t, ended("stripe").planReason(testComputePlay, "mini"), SidecarComputeReasonNone)
-	connect.AssertEqual(t, ended("stripe").changeNanoUsd("ultra"), int64(0))
+	connect.AssertEqual(t, ended("stripe").changeNanoUsd(testComputeDirect, "ultra"), int64(0))
+	connect.AssertEqual(t, ended("app_store").takesOver(testComputeDirect) == nil, true)
+}
+
+// A plan bought where another store bills the one in force takes over from it.
+// What is said before the payment is that plan, its store and its days, and who
+// ends its renewal: the service, or the person in the App Store. The new plan
+// begins with its whole price, and only a change in the same store is prorated.
+func TestSidecarComputeTakesOverFromAnotherStore(t *testing.T) {
+	plans := testComputeCatalog()
+	ending := func(catalog *sidecarComputeCatalog) *sidecarComputeCatalog {
+		catalog.period.state = "ending"
+		return catalog
+	}
+	for i, test := range []struct {
+		catalog *sidecarComputeCatalog
+		build   sidecarComputeBuild
+		left    *sidecarComputeOtherPlan
+		change  int64
+	}{
+		{catalog: plans, build: testComputeDirect},
+		{catalog: plans.testPaid("mini", "stripe"), build: testComputeDirect, change: 15_000_000_000},
+		{catalog: plans.testPaid("mini", "play"), build: testComputePlay, change: 15_000_000_000},
+		{catalog: plans.testPaid("mini", "app_store"), build: testComputeDirect, left: &sidecarComputeOtherPlan{"mini", "app_store", "on", 25}},
+		{catalog: plans.testPaid("mini", "google_play"), build: testComputeDirect, left: &sidecarComputeOtherPlan{"mini", "google_play", "stopping", 25}},
+		{catalog: plans.testPaid("mini", "play"), build: testComputeApple, left: &sidecarComputeOtherPlan{"mini", "google_play", "stopping", 25}},
+		{catalog: plans.testPaid("mini", "stripe"), build: testComputePlay, left: &sidecarComputeOtherPlan{"mini", "stripe", "stopping", 25}},
+		{catalog: ending(plans.testPaid("mini", "app_store")), build: testComputePlay, left: &sidecarComputeOtherPlan{"mini", "app_store", "off", 25}},
+		{catalog: plans.testPaid("mini", "stripe"), build: sidecarComputeBuildOf("unknown", false)},
+	} {
+		connect.AssertEqual(t, test.catalog.takesOver(test.build), test.left)
+		if change := test.catalog.changeNanoUsd(test.build, "pro"); change != test.change {
+			t.Errorf("case %d: a change adds %d, want %d", i, change, test.change)
+		}
+	}
 }
 
 // A plan this version does not know is not shown, and closes nothing. The app
@@ -247,7 +281,7 @@ func TestSidecarComputeStoresOnlyOfferTheMatchingMonthlyProduct(t *testing.T) {
 		connect.AssertEqual(t, plans.planReason(build, "mini"), SidecarComputeReasonNone)
 		connect.AssertEqual(t, upgrade.planReason(build, "pro"), SidecarComputeReasonNone)
 		connect.AssertEqual(t, upgrade.planReason(build, "mini"), SidecarComputeReasonCurrentPlan)
-		connect.AssertEqual(t, plans.testPaid("mini", "stripe").planReason(build, "pro"), SidecarComputeReasonOtherStore)
+		connect.AssertEqual(t, plans.testPaid("mini", "stripe").planReason(build, "pro"), SidecarComputeReasonNone)
 		for _, productId := range []string{"compute.credits_10", "team", "supporter", "compute.mini.yearly", "compute.pro.monthly", ""} {
 			changed := plans.testWith(func(catalog *sidecarComputeCatalog) {
 				catalog.plans[2].playProductId = productId
@@ -309,7 +343,7 @@ func TestSidecarComputeReplacementNeedsOnePurchaseOfThisNetwork(t *testing.T) {
 		{catalog: upgrade, owned: []sidecarComputeStoreOwned{unnamed}, errorId: SidecarComputeErrorStoreOtherNetwork},
 		{catalog: plans.testWith(func(catalog *sidecarComputeCatalog) { catalog.networkId = "" }), errorId: SidecarComputeErrorFailed},
 	} {
-		productId, mode, errorId := test.catalog.replacement(test.owned, test.expectsPro)
+		productId, mode, errorId := test.catalog.replacement(testComputePlay, test.owned, test.expectsPro)
 		if productId != test.productId || mode != test.mode || errorId != test.errorId {
 			t.Errorf("case %d: %q %q %q, want %q %q %q", i, productId, mode, errorId, test.productId, test.mode, test.errorId)
 		}
@@ -435,7 +469,9 @@ func TestSidecarComputeCatalogOfTheCoresAnswer(t *testing.T) {
 	connect.AssertEqual(t, catalog.networkId, networkId.String())
 	connect.AssertEqual(t, catalog.currentPlan(), "mini")
 	connect.AssertEqual(t, catalog.planReason(testComputePlay, "pro"), SidecarComputeReasonNone)
-	connect.AssertEqual(t, catalog.changeNanoUsd("pro"), int64(15_000_000_000))
+	connect.AssertEqual(t, catalog.changeNanoUsd(testComputePlay, "pro"), int64(15_000_000_000))
+	// Google Play bills the plan, so one bought elsewhere starts a month of its own
+	connect.AssertEqual(t, catalog.changeNanoUsd(testComputeDirect, "pro"), int64(0))
 	connect.AssertEqual(t, *catalog.creditRange(testComputeDirect, "card"), sidecarComputeCreditRange{min: 5, max: 500, step: 5})
 	connect.AssertEqual(t, catalog.shapeMonths[0].monthNanoUsd, int64(4_380_000_000))
 	connect.AssertEqual(t, catalog.sellers[0].reserveNanoUsd, int64(4_320_000_000))

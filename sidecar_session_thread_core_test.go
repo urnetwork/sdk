@@ -186,6 +186,8 @@ func TestSidecarThreadPerfDeltaDelay(t *testing.T) {
 		}
 	}}
 	defer view.AddListener(app).Close()
+	// as each answer does, this one comes in a turn, which a thread that opens a moment late begins with
+	sidecarHarnessPerfEmit(t, world.harness, watched, sidecar.NewHarnessEvent(sidecar.HarnessEventTurnStart))
 	view.Start()
 	others := []sidecar.Id{}
 	for range agentCount - 1 {

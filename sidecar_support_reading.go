@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Conversation's paged form and MarkRead (AN-46, AN-47) read or mark the same person's enrolled support view.
 // A Support handle keeps the original reading scope after its first page. Once that scope ends, the screen opens
@@ -87,10 +87,8 @@ func (self *SidecarSupport) readingBackend() *sidecarComputeArgs {
 	owner := self.sidecar
 	owner.stateLock.Lock()
 	defer owner.stateLock.Unlock()
-	if owner.closed {
-		return &sidecarComputeArgs{}
-	}
-	return &sidecarComputeArgs{local: owner.local, remote: owner.remote}
+	local, remote := owner.openBackendsWithLock()
+	return &sidecarComputeArgs{local: local, remote: remote}
 }
 
 // Returns a stable reference to the screen's original reading. A mark always requires a page the screen owns. ctx ends
@@ -202,17 +200,11 @@ func (self *SidecarSupport) commitReadingWithOwner(ctx context.Context, reading 
 		return sidecar.ErrSupportUnavailable
 	}
 	defer owner.stateLock.Unlock()
-	if owner.closed || owner.local != reading.local || ctx.Err() != nil {
+	if local, _ := owner.openBackendsWithLock(); local == nil || local != reading.local || ctx.Err() != nil {
 		return sidecar.ErrSupportUnavailable
 	}
-	if reading.account == nil && owner.forwarding != nil {
-		if !owner.forwarding.stateLock.TryLock() {
-			return sidecar.ErrSupportUnavailable
-		}
-		defer owner.forwarding.stateLock.Unlock()
-		if owner.forwarding.device != nil {
-			return sidecar.ErrSupportUnavailable
-		}
+	if reading.account == nil {
+		return owner.withoutDeviceWithLock(commit)
 	}
 	return commit()
 }

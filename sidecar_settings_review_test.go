@@ -1,4 +1,4 @@
-//go:build sdk_mobile_bind && !ios_extension && !sidecar_http && !js
+//go:build !ios_extension && !sidecar_http && !js
 
 package sdk
 
@@ -9,7 +9,7 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-func TestMobileSettingsReviewRejectsUnboundHandles(t *testing.T) {
+func TestSidecarSettingsReviewRejectsUnboundHandles(t *testing.T) {
 	local := &Sidecar{local: &sidecar.Sidecar{}}
 	for _, review := range []*SidecarAutoApprovalSettingsReview{nil, {}} {
 		if got := review.GetSettingsJson(); got != "" {
@@ -59,7 +59,7 @@ func TestMobileSettingsReviewRejectsUnboundHandles(t *testing.T) {
 	}
 }
 
-func TestMobileSettingsReviewRetainsOpeningActor(t *testing.T) {
+func TestSidecarSettingsReviewRetainsOpeningActor(t *testing.T) {
 	world := newTestTeamPageRead(t)
 	local := world.owner.Core()
 	networkId := teamTestSidecarId(t, credentialTestNetworkId)
