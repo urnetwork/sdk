@@ -18,8 +18,11 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// The fake evs backend with its holder away: reads record their args and answer offline, a write is queued, a create
-// answers offline.
+// The path whose newest change is this device's own and waits for the holder.
+const testStorageAwayOwnPath = "notes/mine.txt"
+
+// The fake evs backend with its holder away: reads record their args and answer offline, but for the one path with a
+// change that waits, a write is queued, a create answers offline.
 type testStorageAwayBackend struct {
 	*testSidecarEvsBackend
 	holderId sidecar.Id
@@ -36,6 +39,12 @@ func (self *testStorageAwayBackend) ReadHead(ctx context.Context, repoId sidecar
 	self.stateLock.Lock()
 	self.reads = append(self.reads, args)
 	self.stateLock.Unlock()
+	if args.Path == testStorageAwayOwnPath {
+		if _, err := io.WriteString(out, "my own change"); err != nil {
+			return nil, err
+		}
+		return &sidecar.EvsFileInfo{Queued: &sidecar.EvsQueued{QueueId: sidecar.NewId(), Count: 1}}, nil
+	}
 	return nil, self.offline()
 }
 
@@ -49,6 +58,16 @@ func (self *testStorageAwayBackend) Write(ctx context.Context, repoId sidecar.Id
 
 func (self *testStorageAwayBackend) CreateRepo(ctx context.Context, args *sidecar.EvsCreateRepoArgs) (sidecar.Id, error) {
 	return sidecar.Id{}, self.offline()
+}
+
+func TestSidecarStorageAwayReadsBackTheChangeThatWaits(t *testing.T) {
+	evs := newTestSidecarEvs(t, &testStorageAwayBackend{testSidecarEvsBackend: newTestSidecarEvsBackend(), holderId: sidecar.NewId()}, nil)
+	read := newTestEvsCallback[*SidecarBytes]()
+	evs.ReadHead(testEvsRepoId(4), testStorageAwayOwnPath, read)
+	file, err := read.await(t)
+	if err != nil || !file.Ok || !file.Queued || string(file.Data) != "my own change" || file.Version != 0 || file.SignerSidecarId != nil {
+		t.Fatalf("a change that waits reads back as %+v, %v", file, err)
+	}
 }
 
 func TestSidecarStorageAwayFromTheHolderAnswersOfflineAndQueued(t *testing.T) {

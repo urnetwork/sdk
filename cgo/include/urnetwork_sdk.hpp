@@ -6444,6 +6444,7 @@ struct SidecarBytes {
 	std::optional<int64_t> commit_version;
 	std::optional<int64_t> time_millis;
 	std::optional<std::string> signer_sidecar_id;
+	std::optional<bool> queued;
 	std::optional<std::string> code;
 	std::optional<std::string> message;
 };
@@ -28327,6 +28328,9 @@ inline void to_json(nlohmann::json& j, const SidecarBytes& v) {
 	if (v.signer_sidecar_id) {
 		j["signer_sidecar_id"] = *v.signer_sidecar_id;
 	}
+	if (v.queued) {
+		j["queued"] = *v.queued;
+	}
 	if (v.code) {
 		j["code"] = *v.code;
 	}
@@ -28365,6 +28369,11 @@ inline void from_json(const nlohmann::json& j, SidecarBytes& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.signer_sidecar_id = std::move(tmp);
+	}
+	if (auto it = j.find("queued"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.queued = std::move(tmp);
 	}
 	if (auto it = j.find("code"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
