@@ -197,9 +197,23 @@ type indexedDbListed struct {
 
 // Every key starting with prefix, in IndexedDB's key order, which for these ASCII paths is byte order.
 func (self *indexedDb) list(store string, prefix string) ([]indexedDbListed, error) {
-	transaction, err := self.transaction(store, false)
+	listed := []indexedDbListed{}
+	err := self.walk(store, prefix, func(item indexedDbListed) error {
+		listed = append(listed, item)
+		return nil
+	})
 	if err != nil {
 		return nil, err
+	}
+	return listed, nil
+}
+
+// Visits every key starting with prefix in list's order, one at a time in one transaction, until visit answers an
+// error. visit must not wait on the browser.
+func (self *indexedDb) walk(store string, prefix string, visit func(item indexedDbListed) error) error {
+	transaction, err := self.transaction(store, false)
+	if err != nil {
+		return err
 	}
 	keyRange := js.Global().Get("IDBKeyRange").Call("bound", prefix, prefix+indexedDbKeyRangeEnd)
 	request := transaction.Call("objectStore", store).Call("openCursor", keyRange)
@@ -222,22 +236,23 @@ func (self *indexedDb) list(store string, prefix string) ([]indexedDbListed, err
 	defer failed.Release()
 	request.Set("onsuccess", stepped)
 	request.Set("onerror", failed)
-	listed := []indexedDbListed{}
 	for {
 		// the goroutine this wakes runs before the event returns, so continue lands while the transaction is active
 		step := <-steps
 		if step.err != nil {
-			return nil, step.err
+			return step.err
 		}
 		cursor := step.value
 		if cursor.IsNull() || cursor.IsUndefined() {
-			return listed, nil
+			return nil
 		}
 		byteCount := int64(-1)
 		if value := cursor.Get("value"); value.Type() == js.TypeObject {
 			byteCount = int64(value.Get("byteLength").Int())
 		}
-		listed = append(listed, indexedDbListed{key: cursor.Get("key").String(), byteCount: byteCount})
+		if err := visit(indexedDbListed{key: cursor.Get("key").String(), byteCount: byteCount}); err != nil {
+			return err
+		}
 		cursor.Call("continue")
 	}
 }
