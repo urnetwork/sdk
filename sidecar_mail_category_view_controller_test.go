@@ -430,7 +430,7 @@ func TestMailCategoryShows(t *testing.T) {
 		if len(requests) != 1 || requests[0].category != testMailLabel || requests[0].limit != 3 {
 			t.Fatalf("asked for %+v", requests)
 		}
-		if len(vault.secretReads) != 0 || vault.codeReads != 0 {
+		if len(testMailHeld(vault, &vault.secretReads)) != 0 || testMailHeld(vault, &vault.codeReads) != 0 {
 			t.Fatal("a secret was read that nobody asked for")
 		}
 
@@ -482,7 +482,7 @@ func TestMailCategoryRevealsWhatWasAskedFor(t *testing.T) {
 		}
 		category.Start()
 		testMailSettle()
-		if category.GetSnapshot().Reveal != nil || category.RevealedText(reveal.Number) != "" || len(vault.secretReads) != 1 {
+		if category.GetSnapshot().Reveal != nil || category.RevealedText(reveal.Number) != "" || len(testMailHeld(vault, &vault.secretReads)) != 1 {
 			t.Fatal("the password came back by itself")
 		}
 
@@ -500,8 +500,8 @@ func TestMailCategoryRevealsWhatWasAskedFor(t *testing.T) {
 		testMailReveal(category, "66666666-6666-6666-6666-666666666666", SidecarMailSecretPassword)
 		testMailReveal(category, testMailLogin, "passkey")
 		testMailSettle()
-		if category.GetSnapshot().Reveal != nil || len(vault.secretReads) != 2 {
-			t.Fatalf("read %q", vault.secretReads)
+		if category.GetSnapshot().Reveal != nil || len(testMailHeld(vault, &vault.secretReads)) != 2 {
+			t.Fatalf("read %q", testMailHeld(vault, &vault.secretReads))
 		}
 	})
 }
@@ -663,14 +663,14 @@ func TestMailCategoryCodeEndsAndTheNextComes(t *testing.T) {
 		if reveal := category.GetSnapshot().Reveal; reveal.Read.State != SidecarReadEmpty || category.RevealedText(reveal.Number) != "" {
 			t.Fatalf("a code that ended shows: %+v", reveal.Read)
 		}
-		reads := vault.codeReads
+		reads := testMailHeld(vault, &vault.codeReads)
 		time.Sleep(16 * time.Second)
-		if vault.codeReads != reads+1 {
-			t.Fatalf("read %d times more", vault.codeReads-reads)
+		if testMailHeld(vault, &vault.codeReads) != reads+1 {
+			t.Fatalf("read %d times more", testMailHeld(vault, &vault.codeReads)-reads)
 		}
 		category.HideReveal()
 		time.Sleep(time.Minute)
-		if vault.codeReads != reads+1 {
+		if testMailHeld(vault, &vault.codeReads) != reads+1 {
 			t.Fatal("a code nobody sees is read")
 		}
 	})
@@ -744,7 +744,7 @@ func TestMailCategoryNeverAsksAgainByItself(t *testing.T) {
 			{fmt.Errorf("a failure of no kind"), SidecarMailTask{State: SidecarMailTaskUnknown}},
 		} {
 			vault.do(func() { vault.writeErr = vector.err })
-			bookReads := vault.bookReads
+			bookReads := testMailHeld(vault, &vault.bookReads)
 			category.SetPaused(true)
 			sidecarViewSettle()
 			time.Sleep(time.Hour)
@@ -752,7 +752,7 @@ func TestMailCategoryNeverAsksAgainByItself(t *testing.T) {
 			if task := category.GetSnapshot().Task; *task != vector.task {
 				t.Fatalf("%v is %+v", vector.err, task)
 			}
-			if vault.bookReads == bookReads {
+			if testMailHeld(vault, &vault.bookReads) == bookReads {
 				t.Fatal("what stands was not read again")
 			}
 			category.DismissTask()
@@ -778,7 +778,7 @@ func TestMailCategoryIsClosedWhereTheVaultIs(t *testing.T) {
 		if snapshot.VaultErrorId != "MAIL_NOT_CONSENTED" || snapshot.Logins.Len() != 0 || snapshot.CanAddLogin || snapshot.CanEditLogins {
 			t.Fatalf("it shows %+v", snapshot)
 		}
-		if snapshot.Reveal != nil || snapshot.Form != nil || snapshot.PasswordRotation != nil || len(vault.secretReads) != 0 {
+		if snapshot.Reveal != nil || snapshot.Form != nil || snapshot.PasswordRotation != nil || len(testMailHeld(vault, &vault.secretReads)) != 0 {
 			t.Fatal("a login opened that cannot be read")
 		}
 		if !snapshot.CanManage {
@@ -831,8 +831,8 @@ func TestMailCategoryKeepsSecretsOutOfAPage(t *testing.T) {
 		if now := category.GetSnapshot(); now.Unlock != nil || now.Reveal != nil || now.Form != nil || now.PasswordRotation != nil {
 			t.Errorf("it opened %+v", now)
 		}
-		if len(vault.secretReads) != 0 {
-			t.Errorf("secrets were read %d times", len(vault.secretReads))
+		if len(testMailHeld(vault, &vault.secretReads)) != 0 {
+			t.Errorf("secrets were read %d times", len(testMailHeld(vault, &vault.secretReads)))
 		}
 		vault.checkWrites(t)
 
@@ -887,7 +887,7 @@ func TestMailCategoryLoginForm(t *testing.T) {
 		category.EditLoginNotes("typed before they were seen")
 		testMailSettle()
 		form := category.GetSnapshot().Form
-		if form.Username != "shopper" || !form.HasPassword || form.Notes != nil || form.CanSave || len(vault.secretReads) != 0 {
+		if form.Username != "shopper" || !form.HasPassword || form.Notes != nil || form.CanSave || len(testMailHeld(vault, &vault.secretReads)) != 0 {
 			t.Fatalf("the form is %+v", form)
 		}
 		testMailShowNotes(category)
@@ -1082,7 +1082,7 @@ func TestMailCategoryRotatesAPassword(t *testing.T) {
 		category.SetPasswordRules(500, false, true, false)
 		category.RedrawPassword()
 		sidecarViewSettle()
-		if rules := vault.rules[len(vault.rules)-1]; rules != (sidecarDeskPasswordRules{length: 64, digits: true}) {
+		if rules := testMailHeld(vault, &vault.rules); rules[len(rules)-1] != (sidecarDeskPasswordRules{length: 64, digits: true}) {
 			t.Fatalf("it drew by %+v", rules)
 		}
 		password := category.NewPassword()
@@ -1134,7 +1134,7 @@ func TestMailCategoryKeepsAPasswordThatMayBeSet(t *testing.T) {
 		category.RedrawPassword()
 		category.SetPasswordRules(8, true, true, true)
 		sidecarViewSettle()
-		if vault.draws != 1 || category.NewPassword() != "drawn 1" {
+		if testMailHeld(vault, &vault.draws) != 1 || category.NewPassword() != "drawn 1" {
 			t.Fatal("another password was drawn")
 		}
 
@@ -1257,7 +1257,9 @@ func TestMailCategoryFindsThePasswordThatWasSet(t *testing.T) {
 		if len(vault.takeWrites()) != 1 || category.GetSnapshot().PasswordRotation.Task.State != SidecarMailTaskDone {
 			t.Fatalf("it is %+v", category.GetSnapshot().PasswordRotation.Task)
 		}
-		if notes := vault.secrets[testMailLogin].notes; strings.Count(notes, testMailPassword) != 1 {
+		notes := ""
+		vault.do(func() { notes = vault.secrets[testMailLogin].notes })
+		if strings.Count(notes, testMailPassword) != 1 {
 			t.Fatalf("the notes are %q", notes)
 		}
 
@@ -1560,7 +1562,7 @@ func TestMailCategoryUnlockHidesTheScreen(t *testing.T) {
 		time.Sleep(10 * time.Second)
 		category.Unlocked(number, true)
 		testMailSettle()
-		if len(vault.secretReads) != 0 {
+		if len(testMailHeld(vault, &vault.secretReads)) != 0 {
 			t.Fatal("a hidden screen read the password")
 		}
 		category.Start()
@@ -1652,8 +1654,8 @@ func TestMailCategoryLeavesTheUnlockToTheVault(t *testing.T) {
 			t.Fatal("a code that ended shows")
 		}
 		time.Sleep(5 * time.Minute)
-		if vault.codeReads != 1 {
-			t.Fatalf("the person was asked %d times for one press", vault.codeReads)
+		if testMailHeld(vault, &vault.codeReads) != 1 {
+			t.Fatalf("the person was asked %d times for one press", testMailHeld(vault, &vault.codeReads))
 		}
 
 		// they said no: it closes. Any other end is said, and not tried again
@@ -1665,11 +1667,11 @@ func TestMailCategoryLeavesTheUnlockToTheVault(t *testing.T) {
 				t.Fatalf("after %s it shows %+v", errorId, category.GetSnapshot().Reveal.Read)
 			}
 		}
-		reads := len(vault.secretReads)
+		reads := len(testMailHeld(vault, &vault.secretReads))
 		vault.do(func() { vault.secretErr = &sidecarReadError{id: SidecarUnlockOtherAsked} })
 		category.Reveal(testMailLogin, SidecarMailSecretPassword)
 		time.Sleep(5 * time.Minute)
-		if reveal := category.GetSnapshot().Reveal; reveal == nil || reveal.Read.ErrorId != SidecarUnlockOtherAsked || len(vault.secretReads) != reads+1 {
+		if reveal := category.GetSnapshot().Reveal; reveal == nil || reveal.Read.ErrorId != SidecarUnlockOtherAsked || len(testMailHeld(vault, &vault.secretReads)) != reads+1 {
 			t.Fatalf("where something else asked it shows %+v", reveal)
 		}
 	})
@@ -1706,7 +1708,7 @@ func TestMailCategoryUnlocksTheFormsNotes(t *testing.T) {
 		category.ShowLoginNotes()
 		testMailSettle()
 		unlock := category.GetSnapshot().Unlock
-		if unlock == nil || unlock.Secret != SidecarMailSecretNotes || category.LoginNotes() != "" || len(vault.secretReads) != 0 {
+		if unlock == nil || unlock.Secret != SidecarMailSecretNotes || category.LoginNotes() != "" || len(testMailHeld(vault, &vault.secretReads)) != 0 {
 			t.Fatalf("for the form's notes it asks %+v", unlock)
 		}
 		category.Unlocked(unlock.Number, true)

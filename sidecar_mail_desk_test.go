@@ -176,6 +176,14 @@ func (self *testMailbox) do(change func()) {
 	change()
 }
 
+// What a double's field holds now, read under its lock: a call that comes later
+// may still write it, however long the test waited.
+func testMailHeld[T any](double interface{ do(change func()) }, field *T) T {
+	var held T
+	double.do(func() { held = *field })
+	return held
+}
+
 // Tells those that listen that the inbox changed, or the book.
 func (self *testMailbox) tell(book bool) {
 	listens := []*testMailListen{}
@@ -517,8 +525,8 @@ func TestMailDeskSendWhenApproved(t *testing.T) {
 			t.Error("a choice taken back counted on")
 		}
 		desk.setSendWhenApproved(true)
-		if sidecarViewSettle(); !slices.Equal(box.choices, []bool{true, false, true}) || !box.choice.on {
-			t.Errorf("the device was told %v", box.choices)
+		if sidecarViewSettle(); !slices.Equal(testMailHeld(box, &box.choices), []bool{true, false, true}) || !testMailHeld(box, &box.choice).on {
+			t.Errorf("the device was told %v", testMailHeld(box, &box.choices))
 		}
 		// one that the device could not keep shows as it was
 		box.do(func() { box.choiceErr = errors.New("full") })
@@ -529,7 +537,7 @@ func TestMailDeskSendWhenApproved(t *testing.T) {
 		box.do(func() { box.choiceErr = nil })
 		desk.setSendWhenApproved(false)
 		desk.setSendWhenApproved(true)
-		if sidecarViewSettle(); !desk.current().finishesOnApproval() || !box.choice.on {
+		if sidecarViewSettle(); !desk.current().finishesOnApproval() || !testMailHeld(box, &box.choice).on {
 			t.Error("a choice made again was not kept")
 		}
 		// a later visit has it, and another member nothing of it
@@ -545,7 +553,7 @@ func TestMailDeskSendWhenApproved(t *testing.T) {
 			box.choices = nil
 		})
 		desk.setSendWhenApproved(false)
-		if sidecarViewSettle(); len(box.choices) != 0 || desk.current().finishesOnApproval() {
+		if sidecarViewSettle(); len(testMailHeld(box, &box.choices)) != 0 || desk.current().finishesOnApproval() {
 			t.Error("another member has the choice, or changed it")
 		}
 	})
@@ -557,7 +565,7 @@ func TestMailDeskSendWhenApproved(t *testing.T) {
 		defer desk.Close()
 		defer sub.Close()
 		desk.setSendWhenApproved(true)
-		if sidecarViewSettle(); desk.current().finishesOnApproval() || desk.current().choice.offered || len(box.choices) != 0 {
+		if sidecarViewSettle(); desk.current().finishesOnApproval() || desk.current().choice.offered || len(testMailHeld(box, &box.choices)) != 0 {
 			t.Errorf("a device that cannot do it has %+v", desk.current().choice)
 		}
 	})

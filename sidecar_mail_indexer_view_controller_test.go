@@ -324,7 +324,7 @@ func TestMailIndexerMachine(t *testing.T) {
 		}
 		view.ReviewStop(testIndexerEnclave)
 		sidecarViewWaitABit()
-		if view.GetSnapshot().Review != nil || source.reviews != 0 {
+		if view.GetSnapshot().Review != nil || testMailHeld(source, &source.reviews) != 0 {
 			t.Fatal("an act was reviewed while offline")
 		}
 		view.Close()
@@ -444,6 +444,8 @@ func TestMailIndexerReserve(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		source := newTestMailIndexer(SidecarMailIndexerStanding)
 		source.unfunded = true
+		// the second press comes while the first is on its way
+		source.waiting = 100 * time.Millisecond
 		view := source.start(ctx)
 		view.SetReserve(testIndexerEnclave, true)
 		view.SetReserve(testIndexerEnclave, true)
@@ -465,8 +467,11 @@ func TestMailIndexerSearch(t *testing.T) {
 		if snapshot.Search.Len() != 2 || snapshot.Search.Get(0).State != "online" || snapshot.Search.Get(1).State != "" {
 			t.Fatalf("who answers is %+v", snapshot.Search.getAll())
 		}
+		// the second press comes while the first is on its way
+		source.do(func() { source.waiting = 100 * time.Millisecond })
 		view.AllowSearch(testIndexerMember, true)
 		view.AllowSearch(testIndexerMember, true)
+		sidecarViewWaitABit()
 		// a device of one's own needs no leave, and nothing changes what stands
 		view.AllowSearch("", true)
 		view.AllowSearch(testIndexerMember, false)
@@ -493,16 +498,16 @@ func TestMailIndexerRefreshes(t *testing.T) {
 		view := source.start(ctx)
 		version := view.GetSnapshot().Version
 		time.Sleep(3 * time.Minute)
-		if source.statusReads != 4 || source.machineReads != 4 {
-			t.Errorf("in three minutes it read the status %d times and the machines %d", source.statusReads, source.machineReads)
+		if testMailHeld(source, &source.statusReads) != 4 || testMailHeld(source, &source.machineReads) != 4 {
+			t.Errorf("in three minutes it read the status %d times and the machines %d", testMailHeld(source, &source.statusReads), testMailHeld(source, &source.machineReads))
 		}
 		if view.GetSnapshot().Version != version {
 			t.Error("a refresh that found nothing new is a change")
 		}
 		view.Stop()
 		time.Sleep(10 * time.Minute)
-		if source.statusReads != 4 {
-			t.Errorf("hidden it read the status %d times", source.statusReads)
+		if testMailHeld(source, &source.statusReads) != 4 {
+			t.Errorf("hidden it read the status %d times", testMailHeld(source, &source.statusReads))
 		}
 		view.Close()
 	})

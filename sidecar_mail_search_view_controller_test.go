@@ -32,6 +32,8 @@ type testMailSearch struct {
 	mode     string
 	allowed  []string
 	allowErr error
+	// how long an answer to the notice is on its way
+	allowDelay time.Duration
 }
 
 func newTestMailSearch(count int) *testMailSearch {
@@ -61,10 +63,15 @@ func (self *testMailSearch) readSearchMode(ctx context.Context) (string, error) 
 }
 
 func (self *testMailSearch) allowSearch(ctx context.Context, memberId string, allow bool) error {
-	self.lock.Lock()
-	defer self.lock.Unlock()
-	self.allowed = append(self.allowed, fmt.Sprintf("%s %t", memberId, allow))
-	return self.allowErr
+	var delay time.Duration
+	self.do(func() {
+		self.allowed = append(self.allowed, fmt.Sprintf("%s %t", memberId, allow))
+		delay = self.allowDelay
+	})
+	if err := sidecarViewWait(ctx, delay); err != nil {
+		return err
+	}
+	return testMailHeld(self, &self.allowErr)
 }
 
 func (self *testMailSearch) start(ctx context.Context) *SidecarMailSearchViewController {
@@ -252,8 +259,8 @@ func TestMailSearchPages(t *testing.T) {
 			view.LoadMore()
 			view.LoadMore()
 			time.Sleep(time.Second)
-			if run.mores != i+1 {
-				t.Fatalf("it asked for more %d times, not %d", run.mores, i+1)
+			if testMailHeld(source, &run.mores) != i+1 {
+				t.Fatalf("it asked for more %d times, not %d", testMailHeld(source, &run.mores), i+1)
 			}
 			run.deliver(pageOf(3000+1000*i, 50))
 		}
@@ -376,26 +383,29 @@ func TestMailSearchNotice(t *testing.T) {
 		view.AnswerNotice(notice.Number, true)
 		view.AnswerNotice(notice.Number+1, false)
 		time.Sleep(time.Second)
-		if len(source.allowed) != 0 {
-			t.Fatalf("it answered %q", source.allowed)
+		if len(testMailHeld(source, &source.allowed)) != 0 {
+			t.Fatalf("it answered %q", testMailHeld(source, &source.allowed))
 		}
 		run.deliver(noticeOf("nas", "Ana"))
 		notice = view.GetSnapshot().Notice
 		if !notice.CanAllow || notice.Device != "nas" || notice.Member != "Ana" || notice.Inbox != testMailFamily {
 			t.Fatalf("the notice is %+v", notice)
 		}
-		source.do(func() { source.allowErr = &sidecarMailRefusal{code: "SEARCH_REFUSED"} })
+		// pressed twice while it is on its way it is answered once
+		source.do(func() {
+			source.allowErr, source.allowDelay = &sidecarMailRefusal{code: "SEARCH_REFUSED"}, 100*time.Millisecond
+		})
 		view.AnswerNotice(notice.Number, true)
 		view.AnswerNotice(notice.Number, true)
 		time.Sleep(time.Second)
-		if task := view.GetSnapshot().Notice.Task; task.State != SidecarMailTaskRefused || len(source.allowed) != 1 || source.runCount() != 2 {
-			t.Fatalf("refused it is %+v after %q", task, source.allowed)
+		if task := view.GetSnapshot().Notice.Task; task.State != SidecarMailTaskRefused || len(testMailHeld(source, &source.allowed)) != 1 || source.runCount() != 2 {
+			t.Fatalf("refused it is %+v after %q", task, testMailHeld(source, &source.allowed))
 		}
 		source.do(func() { source.allowErr = nil })
 		view.AnswerNotice(notice.Number, false)
 		time.Sleep(time.Second)
-		if !slices.Equal(source.allowed, []string{"02 true", "02 false"}) || source.runCount() != 3 || !source.last().query.older {
-			t.Fatalf("answered %q it ran %d searches", source.allowed, source.runCount())
+		if !slices.Equal(testMailHeld(source, &source.allowed), []string{"02 true", "02 false"}) || source.runCount() != 3 || !source.last().query.older {
+			t.Fatalf("answered %q it ran %d searches", testMailHeld(source, &source.allowed), source.runCount())
 		}
 		view.Close()
 	})

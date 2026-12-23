@@ -190,7 +190,7 @@ func TestMailMessagePictures(t *testing.T) {
 		defer message.Close()
 		pictures := &testMailPictures{pictures: make(chan *SidecarMailPictureCopy, 8)}
 		message.act(message.show(2), message.Start)
-		if len(box.pictureReads) != 0 {
+		if len(testMailHeld(box, &box.pictureReads)) != 0 {
 			t.Error("a picture was read that nobody asked for")
 		}
 		message.ReadPicture(testMailId(2), 1, pictures)
@@ -209,8 +209,8 @@ func TestMailMessagePictures(t *testing.T) {
 		if picture := pictures.take(t); picture.ErrorId != SidecarMailPictureFailed {
 			t.Error("another message's picture was read")
 		}
-		if !slices.Equal(box.pictureReads, []int{1}) {
-			t.Errorf("it read %v", box.pictureReads)
+		if !slices.Equal(testMailHeld(box, &box.pictureReads), []int{1}) {
+			t.Errorf("it read %v", testMailHeld(box, &box.pictureReads))
 		}
 		box.do(func() { box.pictureDelay = 10 * time.Second })
 		for name, leave := range map[string]func(){
