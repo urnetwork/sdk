@@ -386,13 +386,13 @@ func TestSidecarEnclaveSourceIsAssignedAndClosed(t *testing.T) {
 	assigned := false
 	local := newTestSidecarWorld(t).openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
 		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
-			assigned = settings.Enclave.Client.Provision != nil
+			assigned = settings.Enclave.Client.Provision != nil && settings.Enclave.Client.IndexerKeys != nil
 			settings.ApiUrl, settings.PlatformUrl = "http://127.0.0.1:1", "wss://127.0.0.1:1"
 		},
 		hostCredentialStores: func() []sidecar.SidecarHostCredentialStore { return nil },
 	})
 	if !assigned {
-		t.Fatal("the sdk gives its core no enclave source")
+		t.Fatal("the sdk gives its core no enclave source, or no way to an indexer's key")
 	}
 	awaitTestSidecarState(t, local, sidecar.SidecarStateUnenrolled, "")
 	refused := &sidecar.EnclaveNoProviderError{}

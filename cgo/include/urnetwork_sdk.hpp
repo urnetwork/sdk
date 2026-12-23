@@ -42254,10 +42254,12 @@ public:
 	std::string addIdp(const std::string& request_json) const;
 	Sub addListener(SidecarTeamListener listener) const;
 	std::string adminEvents(const std::string& request_json) const;
+	std::string approveSeats(const std::string& request_json) const;
 	std::string auditWebhooks() const;
 	std::string changeMailDomain(const std::string& expected_member_id, const std::string& request_json) const;
 	std::string changePersonalMailDomain(const std::string& expected_user_id, const std::string& request_json) const;
 	std::string checkout(const std::string& request_json) const;
+	std::string checkoutSeats(const std::string& request_json) const;
 	std::string createAuthKey(const std::string& request_json) const;
 	std::string createOauthClient(const std::string& request_json) const;
 	std::string createTeam(const std::string& request_json) const;
@@ -42270,13 +42272,16 @@ public:
 	std::string membersForMemberWithApi(const Api& api, const std::string& expected_member_id, const std::string& request_json) const;
 	std::string networks() const;
 	std::string planRemoveMember(const std::string& request_json) const;
+	std::string quoteSeats(const std::string& request_json) const;
 	void refresh() const;
 	std::string removeAuditWebhook(const std::string& request_json) const;
 	std::string removeDomain(const std::string& request_json) const;
 	std::string removeMember(const std::string& request_json) const;
+	std::string removeSeats(const std::string& request_json) const;
 	std::string revokeAuthKey(const std::string& request_json) const;
 	std::string revokeOauthClient(const std::string& request_json) const;
 	std::string scimChanges(const std::string& request_json) const;
+	std::string seats() const;
 	void setApi(const Api& api) const;
 	std::string setScimToken(const std::string& request_json) const;
 	std::string setSsoRequired(const std::string& request_json) const;
@@ -67346,6 +67351,14 @@ inline std::string SidecarTeam::adminEvents(const std::string& request_json) con
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarTeam::approveSeats(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_team_approve_seats(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarTeam::auditWebhooks() const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_team_audit_webhooks(handle(), &err_c);
@@ -67373,6 +67386,14 @@ inline std::string SidecarTeam::changePersonalMailDomain(const std::string& expe
 inline std::string SidecarTeam::checkout(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_team_checkout(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarTeam::checkoutSeats(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_team_checkout_seats(handle(), request_json.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -67470,6 +67491,14 @@ inline std::string SidecarTeam::planRemoveMember(const std::string& request_json
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarTeam::quoteSeats(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_team_quote_seats(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline void SidecarTeam::refresh() const {
 	urnet_sidecar_team_refresh(handle());
 }
@@ -67497,6 +67526,14 @@ inline std::string SidecarTeam::removeMember(const std::string& request_json) co
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarTeam::removeSeats(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_team_remove_seats(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarTeam::revokeAuthKey(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_team_revoke_auth_key(handle(), request_json.c_str(), &err_c);
@@ -67516,6 +67553,14 @@ inline std::string SidecarTeam::revokeOauthClient(const std::string& request_jso
 inline std::string SidecarTeam::scimChanges(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_team_scim_changes(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarTeam::seats() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_team_seats(handle(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
