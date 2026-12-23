@@ -53,6 +53,7 @@ func deviceForwardCommunityReaders(
 		ConfigRepoId: configRepoId,
 		Store:        store,
 		Settings:     role.settings.Community,
+		Clock:        clock,
 	})
 	if err != nil {
 		return nil, err

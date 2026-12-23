@@ -32,7 +32,9 @@ func init() {
 	registerPageComponent(&pageComponentRegistration{
 		name:      pageConnectPartName,
 		configure: configurePageConnect,
-		start:     startPageConnect,
+		// a quick burner reads its mailbox on a client generation of its own, and takes no overlay and no witness
+		configureBurner: configurePageConnect,
+		start:           startPageConnect,
 	})
 }
 
