@@ -510,7 +510,7 @@ func newTestSupportPagingRemote(t *testing.T, owner *testTeamEnrolledOwner) (*Si
 		return channel, nil
 	}, defaultSidecarRemoteSettings(), nil, nil)
 	t.Cleanup(backend.close)
-	if _, err := backend.pair(t.Context(), "synthetic-pair"); err != nil {
+	if _, err := backend.pair(t.Context(), "synthetic-pair", ""); err != nil {
 		t.Fatal("the remote SDK did not accept the injected pairing reply")
 	}
 	if err := backend.refresh(t.Context()); err != nil {

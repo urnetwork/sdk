@@ -698,7 +698,7 @@ func TestRemotePairingToAnotherNetworkPassesTheFloor(t *testing.T) {
 		defer daemon.stateLock.Unlock()
 		daemon.networkId, daemon.sidecarId, daemon.generation = sidecar.NewId(), other, 0
 	}()
-	if reply, err := backend.pair(context.Background(), "a-synthetic-child-token"); err != nil || reply.Generation != 1 {
+	if reply, err := backend.pair(context.Background(), "a-synthetic-child-token", ""); err != nil || reply.Generation != 1 {
 		t.Fatalf("the pairing: %+v %v", reply, err)
 	}
 	if err := backend.refresh(context.Background()); err != nil {
@@ -721,7 +721,7 @@ func TestPairedRemoteLogoutClearsTheIdentity(t *testing.T) {
 			daemon.set("online", "", 3)
 			daemon.start()
 			remote, backend, events := openTestRemoteSidecar(t, socketPath)
-			if _, err := backend.pair(t.Context(), "synthetic-child-token"); err != nil {
+			if _, err := backend.pair(t.Context(), "synthetic-child-token", ""); err != nil {
 				t.Fatal(err)
 			}
 			if err := backend.refresh(t.Context()); err != nil {
@@ -800,7 +800,7 @@ func TestPairedRemoteRecoversTheSameIdentityAfterACoreOutage(t *testing.T) {
 	daemon.set("online", "", 3)
 	daemon.start()
 	remote, backend, events := openTestRemoteSidecar(t, socketPath)
-	if _, err := backend.pair(t.Context(), "synthetic-child-token"); err != nil {
+	if _, err := backend.pair(t.Context(), "synthetic-child-token", ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := backend.refresh(t.Context()); err != nil {

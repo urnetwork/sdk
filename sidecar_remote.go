@@ -287,6 +287,11 @@ func (self *Sidecar) pairWithDeviceApi(ctx context.Context, remote sidecarBacken
 	if err != nil {
 		return "", err
 	}
+	// the invite the person accepted in this app, by which a daemon that enrolls now joins the Team
+	invite, joined, err := self.teamJoinOf(deviceJwt)
+	if err != nil {
+		return "", err
+	}
 	child, err := mintSidecarChildForParent(ctx, deviceApi, deviceJwt, parentClientId, nil)
 	if err != nil {
 		return "", err
@@ -302,7 +307,7 @@ func (self *Sidecar) pairWithDeviceApi(ctx context.Context, remote sidecarBacken
 		removeChild()
 		return "", errSidecarRemoteChildMarks
 	}
-	pair, err := remote.pair(ctx, child.ByClientJwt)
+	pair, err := remote.pair(ctx, child.ByClientJwt, invite)
 	// the daemon holds the child's token now, or nobody does
 	child.ByClientJwt = ""
 	if err != nil {
@@ -314,6 +319,7 @@ func (self *Sidecar) pairWithDeviceApi(ctx context.Context, remote sidecarBacken
 		}
 		return "", err
 	}
+	joined()
 	// The daemon committed this child. Observation failure leaves the binding standing.
 	readyCtx, cancel := context.WithTimeout(ctx, backend.settings.CallTimeout)
 	defer cancel()

@@ -33,8 +33,11 @@
 //	                          the corresponding actions bound to the configured sign-in for that member and this
 //	                          Sidecar's network, for work queued by the app
 //	AcceptInvite(json)        {"invite"}: the invitee's side, POST /network/member-invite-accept with the bearer alone,
-//	                          the client-only fragment split off and erased before anything is sent (§7.5); the answer
-//	                          names the team and the role the invite names, which an admitting device signs
+//	                          the client-only fragment split off before anything is sent (§7.5); the answer names the
+//	                          team and the role the invite names, which an admitting device signs. The link waits in
+//	                          the app's secret store for the Team's EnrollWithDevice, which joins by it and erases it,
+//	                          the app stopped in between or not; invite_kept false says it does not wait there, and
+//	                          the person opens it again (sidecar_team_join.go)
 //	PlanRemoveMember(json)    {"member_id"}: the MemberRevoke's plan from the verified log, for the app to show before the
 //	                          person confirms: the role, whether k of n sign, the devices it revokes, the agents that stay,
 //	                          the repos that rotate, the shared inboxes whose keys may go with the devices, each with
@@ -47,6 +50,9 @@
 //	                          signed by this device or proposed for the other admins' cosigns. A member the server denied
 //	                          already goes straight to the signature; a signature that fails answers signature_owed,
 //	                          since members still encrypt to the member's devices until one lands
+//	PlanChangeRole(json), ChangeRole(json), MemberProposals(), ApproveMemberProposal(json)
+//	                          a member's role, and the other admins' yes to a change of the team's people, signed on the
+//	                          member device (sidecar_team_roles.go)
 //	CreateAuthKey(json)       {"name", "duration_seconds", "max_uses", "tags", "ephemeral", "pre_approved"}: POST
 //	                          /network/auth-keys (TM2, TM4); the answer's auth_key is shown once, and is what a QR code
 //	                          or an MDM profile carries. pre_approved admits devices with nobody to approve them: this
@@ -633,10 +639,15 @@ type sidecarTeamAcceptAnswer struct {
 	// one frees (§20.9).
 	WaitingForSeat bool     `json:"waiting_for_seat,omitempty"`
 	ApproverRoles  []string `json:"approver_roles,omitempty"`
+	// The invite waits in the app's secret store for the team's EnrollWithDevice, which joins by it; beside a refusal
+	// that names the team, a member's next device's. False where this Sidecar is the team's own, or where the store did
+	// not take it or the app gave none: the device then enrolls with nobody told who it is, unless the person opens the
+	// link in this app again first.
+	InviteKept bool `json:"invite_kept"`
 }
 
 // Joins the team an invite names, with the person's own sign-in (sidecar_team_actions.go's comment). The invite's
-// client-only fragment never leaves this call.
+// client-only fragment goes to the app's secret store alone (sidecar_team_join.go).
 func (self *SidecarTeam) AcceptInvite(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request := &struct {
@@ -646,7 +657,8 @@ func (self *SidecarTeam) AcceptInvite(requestJson string) (string, error) {
 			return "", err
 		}
 		answer := &sidecarTeamAcceptAnswer{}
-		invite, err := sidecar.ParseMemberInvite(strings.TrimSpace(request.Invite), nil)
+		link := strings.TrimSpace(request.Invite)
+		invite, err := sidecar.ParseMemberInvite(link, nil)
 		request.Invite = ""
 		if err != nil {
 			return self.answer(answer, sidecarTeamRequestRefusal("the invite is malformed"))
@@ -678,12 +690,28 @@ func (self *SidecarTeam) AcceptInvite(requestJson string) (string, error) {
 			return self.answer(answer, refusal)
 		}
 		if result.Error != nil {
+			// one who is in the team already joins their next device by the invite shown last, whose team api names
+			answer.NetworkId, answer.InviteKept = result.NetworkId, self.keepJoin(result.NetworkId, link)
 			return self.answer(answer, self.routeRefusal(result.Error))
 		}
 		answer.NetworkId, answer.MemberId, answer.InvitedRole = result.NetworkId, result.MemberId, result.InvitedRole
 		answer.WaitingForSeat, answer.ApproverRoles = result.WaitingForSeat, result.ApproverRoles
+		answer.InviteKept = self.keepJoin(result.NetworkId, link)
 		return self.answer(answer, nil)
 	})
+}
+
+// Keeps the link the person joined networkId by for that network's EnrollWithDevice, and says whether it did.
+func (self *SidecarTeam) keepJoin(networkId *Id, link string) bool {
+	if networkId == nil || self.owner == nil {
+		return false
+	}
+	if own, ok := self.core.networkId(); ok && own == networkId.toConnectId() {
+		// this device is the team's already
+		return false
+	}
+	joins := self.owner.teamJoins()
+	return joins != nil && joins.keep(networkId.toConnectId(), link) == nil
 }
 
 // PlanRemoveMember's answer.

@@ -956,7 +956,7 @@ func (self *testTlsSignInDaemon) refresh(ctx context.Context) error {
 	return nil
 }
 
-func (self *testTlsSignInDaemon) pair(ctx context.Context, childJwt string) (*sidecarControlPairReply, error) {
+func (self *testTlsSignInDaemon) pair(ctx context.Context, childJwt string, invite string) (*sidecarControlPairReply, error) {
 	return nil, errors.New("this daemon pairs nothing")
 }
 

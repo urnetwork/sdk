@@ -487,7 +487,7 @@ func TestRequestRemoteTemplateListsItsUses(t *testing.T) {
 	}
 	daemon.start()
 	remote, backend, _ := openTestRemoteSidecar(t, socketPath)
-	if _, err := backend.pair(t.Context(), "a-synthetic-child-token"); err != nil {
+	if _, err := backend.pair(t.Context(), "a-synthetic-child-token", ""); err != nil {
 		t.Fatal(err)
 	}
 	approvals := remote.GetApprovals()
@@ -694,7 +694,7 @@ func TestRequestRemoteDesktopOverTheAppMethods(t *testing.T) {
 	daemon.start()
 	remote, backend, _ := openTestRemoteSidecar(t, socketPath)
 	// the pairing names the daemon's network
-	if _, err := backend.pair(t.Context(), "a-synthetic-child-token"); err != nil {
+	if _, err := backend.pair(t.Context(), "a-synthetic-child-token", ""); err != nil {
 		t.Fatal(err)
 	}
 	network := backend.network()
@@ -768,7 +768,7 @@ func openTestRemoteSidecarSigning(t *testing.T, socketPath string, signer Sideca
 	}
 	t.Cleanup(func() { testingCloseAndJoin(t, "remote", remote) })
 	backend := remote.remote.(*sidecarRemoteBackend)
-	if _, err := backend.pair(t.Context(), "a-synthetic-child-token"); err != nil {
+	if _, err := backend.pair(t.Context(), "a-synthetic-child-token", ""); err != nil {
 		t.Fatal(err)
 	}
 	return remote, backend

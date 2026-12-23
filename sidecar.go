@@ -127,6 +127,8 @@ type Sidecar struct {
 	instance *sidecar.SidecarInstance
 	// the remote backend (sidecar_backend.go, sidecar_remote.go); nil on the local one
 	remote sidecarBackend
+	// where a remote backend's app keeps the invites its person accepted; nil for none (sidecar_team_join.go)
+	remoteTeamJoins *sidecarTeamJoins
 	// ends the core's event callback
 	removeEventCallback func()
 	closed              bool
