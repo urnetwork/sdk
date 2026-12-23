@@ -507,6 +507,20 @@ func TestStorageActsAreThePersons(t *testing.T) {
 
 // The page is shown a store to join by the number the person compares, never by its holder.
 func TestStorageActsShowAJoinByItsNumber(t *testing.T) {
+	for _, waits := range []struct {
+		mode   sidecar.StorageMode
+		joined *sidecar.StorageJoinCandidate
+		want   bool
+	}{
+		{sidecar.StorageModeIsland, nil, true},
+		{sidecar.StorageModeNetwork, nil, true},
+		{sidecar.StorageModeNetwork, &sidecar.StorageJoinCandidate{}, false},
+		{sidecar.StorageModeHosted, nil, false},
+	} {
+		if got := pageMayJoinStore(waits.mode, &sidecar.StorageJoinStatus{Joined: waits.joined}); got != waits.want {
+			t.Errorf("a browser on %s, joined %t, may join a store: %t", waits.mode, waits.joined != nil, got)
+		}
+	}
 	view, err := json.Marshal(pageJoinViewOf(&sidecar.StorageJoinStatus{Stage: sidecar.StorageJoinCompare, Candidates: []*sidecar.StorageJoinCandidate{
 		{HolderId: sidecar.Id{4}, Verified: true, SafetyNumber: "11111", Confirmed: true},
 		{HolderId: sidecar.Id{5}, Verified: true, SafetyNumber: "22222", Declined: true},

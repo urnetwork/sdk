@@ -57,12 +57,19 @@ func init() {
 	}
 }
 
-// Whether this browser is enrolled on a Community network whose store another device holds, and has not joined it.
+// Whether this browser is enrolled on a Community network and has joined no store of it: a quick burner, which holds no
+// island, and a member's browser before its own island admits it, which finds a store either way.
 func (self *pageNetwork) awaitsStore() bool {
 	status := self.local.Status()
 	return (self.memberDevice || self.ephemeral) && self.local.Identity() != nil &&
 		status.State != sidecar.SidecarStateRevoked && status.State != sidecar.SidecarStateLocked &&
-		self.local.StorageMode() == sidecar.StorageModeNetwork && self.local.StoreJoinStatus().Joined == nil
+		pageMayJoinStore(self.local.StorageMode(), self.local.StoreJoinStatus())
+}
+
+// Whether a browser may still join a store it finds. A Community device reads island until it joined one, also where it
+// holds no island of its own (§11.13.1).
+func pageMayJoinStore(mode sidecar.StorageMode, status *sidecar.StorageJoinStatus) bool {
+	return mode != sidecar.StorageModeHosted && status.Joined == nil
 }
 
 // The stores a waiting browser found, looking again where it found none: a store its device just made is in no earlier
