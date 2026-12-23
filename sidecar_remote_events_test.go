@@ -298,6 +298,8 @@ func testFullCoreEvent(t *testing.T, kind sidecar.SidecarEventKind, generation i
 			field.SetInt(int64(100 + i))
 		case reflect.Uint64:
 			field.SetUint(uint64(200 + i))
+		case reflect.Bool:
+			field.SetBool(true)
 		case reflect.Uint32:
 			// a set of bits, such as AuthFeatures, each value one the event names
 			field.SetUint(uint64(1 + i%8))
@@ -341,7 +343,8 @@ func testFullCoreEvent(t *testing.T, kind sidecar.SidecarEventKind, generation i
 	event.Kind = kind
 	event.Generation = generation
 	if kind == sidecar.SidecarEventState {
-		event.State, event.Reason = sidecar.SidecarStateOnline, ""
+		// one the idle time locked reaches no listener (TestAnIdleLockedDaemonReadsAsOffline)
+		event.State, event.Reason, event.IdleLocked = sidecar.SidecarStateOnline, "", false
 	}
 	return event
 }

@@ -62,6 +62,10 @@ func (self *sidecarMailOwnerSource) checkSend(ctx context.Context, draft *sideca
 
 // See sidecarMailOutboxSource.
 func (self *sidecarMailOwnerSource) sendMail(ctx context.Context, draft *sidecarDeskDraft, pending func(approvalId string)) (string, error) {
+	// the Outbox outlives its Sidecar, so its own ctx names no keychain (sidecar_use.go)
+	if user := sidecarViewUserOf(self.owner.ctx); user != nil {
+		user.use(ctx, true)
+	}
 	mail, err := self.mail(ctx)
 	if err != nil {
 		return "", sidecarMailRefusalOf(err)

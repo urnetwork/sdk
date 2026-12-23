@@ -374,7 +374,7 @@ func (self *sidecarHarnessThreadSource) part(ctx context.Context, request *sidec
 // What a screen tells apart of the core's errors: a vault that is locked. The rest
 // is a read that failed.
 func sidecarThreadLocalError(core *sidecar.Sidecar, err error) error {
-	if core.Status().State == sidecar.SidecarStateLocked {
+	if status := core.Status(); status.State == sidecar.SidecarStateLocked && !status.IdleLocked {
 		return &sidecarReadError{state: SidecarReadLocked}
 	}
 	return err

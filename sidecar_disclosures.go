@@ -224,7 +224,7 @@ func (self *sidecarDisclosuresSubscription) followPolicy(
 		default:
 		}
 		acceptance := currentAcceptance()
-		snapshot, err := read(self.ctx)
+		snapshot, err := read(sidecarQuiet(self.ctx))
 		if err == nil && snapshot != nil {
 			if latest := currentAcceptance(); latest != acceptance {
 				if latest.matches(snapshot) {
