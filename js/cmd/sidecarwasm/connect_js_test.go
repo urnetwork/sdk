@@ -172,11 +172,10 @@ func TestPageLegWorkerOpensWithItsConnect(t *testing.T) {
 	}
 }
 
-// An enrolled network's client generation opens the browser's WebSocket at the platform's url, and the first message it
-// sends is its own token, in band.
-func TestPageConnectOpensTheBrowsersSocket(t *testing.T) {
-	sockets := installTestPageWebSocket(t)
-	networkId, clientId := sidecar.NewId(), sidecar.NewId()
+// Opens networkId on worker and enrolls it, over an api that binds any client: the token it was minted.
+func testEnrollNetwork(t *testing.T, worker *pageWorker, networkId sidecar.Id) string {
+	t.Helper()
+	clientId := sidecar.NewId()
 	claims := fmt.Sprintf(`{"network_id":%q,"client_id":%q,"device_id":%q,"iat":%d,"exp":%d,"strict_exp":true,"admin_refused":true,"declares_no_egress":true}`,
 		networkId, clientId, sidecar.NewId(), time.Now().Unix(), time.Now().Add(7*24*time.Hour).Unix())
 	encode := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
@@ -202,12 +201,19 @@ func TestPageConnectOpensTheBrowsersSocket(t *testing.T) {
 		js.Global().Delete("urnetworkSidecarMint")
 		mint.Release()
 	})
-	worker := testPageWorker(t)
 	testOpenNetwork(t, worker, networkId)
 	if reply := testPageReply(t, worker, `{"op":"enroll","id":"1","code":"one-time"}`); !reply.Ok {
 		raw, _ := json.Marshal(reply)
 		t.Fatalf("enroll: %s", raw)
 	}
+	return token
+}
+
+// An enrolled network's client generation opens the browser's WebSocket at the platform's url, and the first message it
+// sends is its own token, in band.
+func TestPageConnectOpensTheBrowsersSocket(t *testing.T) {
+	sockets := installTestPageWebSocket(t)
+	token := testEnrollNetwork(t, testPageWorker(t), sidecar.NewId())
 	select {
 	case socket := <-sockets:
 		if socket.url != testPageServiceUrls().Platform {

@@ -2,6 +2,13 @@
   "memory": {
     "unversioned": ["loadNewer", "loadOlder", "refresh", "search", "setAtNewest", "setEnabled"]
   },
+  "runPlan": {
+    "unversioned": [
+      "refresh", "loadEarlier", "openStep", "closeStep", "setItemsState", "setItemsSearch", "setItemsCell",
+      "setItemsCellCount", "loadNextItems", "loadPreviousItems", "refreshItems", "setItemsAtStart"
+    ],
+    "lists": {"items.list": "items.rows"}
+  },
   "storage": {
     "unversioned": ["dismissNotice", "refresh"],
     "left_out": {
