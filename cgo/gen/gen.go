@@ -185,7 +185,9 @@ var behavioralTypes = map[string]bool{
 	// sdk.Sidecar's handles (sidecar §18.5's Gate table, SDK-M8-06): each holds a lock-guarded core or a daemon
 	// session and its listeners, so it crosses as a handle with its methods. SidecarSearch and SidecarSearchHandle
 	// joined with M10's search API (SDK-M10-01).
-	"Sidecar":               true,
+	"Sidecar": true,
+	// A desktop app's hold on ur daemon (sidecar_daemon.go): its looks, its listeners and the Sidecar it hands out.
+	"SidecarDaemon":         true,
 	"SidecarEvs":            true,
 	"SidecarMail":           true,
 	"SidecarSockets":        true,
@@ -220,6 +222,8 @@ var behavioralTypes = map[string]bool{
 	"SidecarMemoryViewController":     true,
 	"SidecarSshSession":               true,
 	"SidecarSupport":                  true,
+	// Account's list
+	"SidecarAccountRowsViewController": true,
 	// Local settings access survives a closed foreground Harness.
 	"SidecarHarnessPreferences": true,
 	// A support message the app builds a piece at a time, its files named by their place in the app's own storage
@@ -231,6 +235,22 @@ var behavioralTypes = map[string]bool{
 	// (sdk-mail-read), each over its SidecarMail's backend with its listeners and its refresh.
 	"SidecarMailBook":  true,
 	"SidecarMailInbox": true,
+	// Burner's screens' controllers: each holds its state, its reads and its listeners.
+	"SidecarBurnerHomeViewController":   true,
+	"SidecarMailBlockedViewController":  true,
+	"SidecarMailCategoryViewController": true,
+	"SidecarMailCleanupViewController":  true,
+	"SidecarMailComposeViewController":  true,
+	"SidecarMailGroupViewController":    true,
+	"SidecarMailIndexerViewController":  true,
+	"SidecarMailListViewController":     true,
+	"SidecarMailMessageViewController":  true,
+	"SidecarMailOutboxViewController":   true,
+	"SidecarMailRecordsViewController":  true,
+	"SidecarMailSearchViewController":   true,
+	"SidecarMailToolsViewController":    true,
+	"SidecarNewCategoryViewController":  true,
+	"SidecarNewGroupViewController":     true,
 	// The Account and Team screens' view controller (UI-HANDOFF.md section 5.4's sdk-team-surface): the person's Api,
 	// the team's state, its listeners and its reader.
 	"SidecarTeam": true,
@@ -258,7 +278,16 @@ var behavioralTypes = map[string]bool{
 	"SidecarCloudSetup": true,
 	// The shell's own controller, and those of the storage, cloud, support and settings screens: each holds its state,
 	// its reads and its listeners.
-	"SidecarShellViewController": true,
+	"SidecarApprovalsViewController":      true,
+	"SidecarAutoApprovalsViewController":  true,
+	"SidecarConnectionsViewController":    true,
+	"SidecarDisclosuresViewController":    true,
+	"SidecarOtherDevicesViewController":   true,
+	"SidecarShellViewController":          true,
+	"SidecarStorageMoveViewController":    true,
+	"SidecarStoragePairingViewController": true,
+	"SidecarStorageViewController":        true,
+	"SidecarSupportViewController":        true,
 	// the crash report prompt and its store (crash_reports.go)
 	"CrashReportViewController": true,
 	"CrashReportStore":          true,
@@ -289,6 +318,8 @@ var skipTypes = map[string]string{
 	"SidecarStorageBackupHost": "a phone's storage host; see SidecarStorage.SetBackupHost",
 	// the apps' hardware key for a cloud stack, whose setter skipMethods names with the reason
 	"SidecarCloudKeyHost": "an app's hardware key host; see SidecarCloudSetup.SetCloudKeyHost",
+	// a sandboxed macOS app's way to start ur, whose setter skipMethods names with the reason
+	"SidecarDaemonStarter": "a sandboxed app's own start; see SidecarDaemon.SetStarter",
 	// the macOS app's provider and its handoff with the packet tunnel
 	// (docs/MACOS-APP-PROVIDER.md): windows and linux run one provider
 	// process, their service, so there is nothing to hand off
@@ -302,6 +333,13 @@ var skipTypes = map[string]string{
 	// notifications (tunnel_connect_once.go): windows and linux read the
 	// tunnel state from their own service
 	"TunnelConnectOnce": "apple VPN status notifications (gomobile only)",
+	// the phone apps' host of their own Sidecar (sidecar_app_host.go): a
+	// desktop app's runs in ur daemon
+	"SidecarAppHost":              "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarAppHostListener":      "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarAppHostSettings":      "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarAppHostSnapshot":      "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarPresenceSignerSource": "a phone app's host of its Sidecar (gomobile only)",
 }
 
 var skipTypePatterns = []*regexp.Regexp{
@@ -321,7 +359,8 @@ var keepTypes = map[string]bool{}
 var jsonParamDefaults = map[string]string{
 	"DeviceLocalSettings": "DefaultDeviceLocalSettings",
 	// a zero SidecarSettings names no instance; NewSidecarLocal and NewSidecarRemote take it over its defaults
-	"SidecarSettings": "DefaultSidecarSettings",
+	"SidecarSettings":       "DefaultSidecarSettings",
+	"SidecarDaemonSettings": "DefaultSidecarDaemonSettings",
 }
 
 var skipFuncs = map[string]string{
@@ -351,6 +390,9 @@ var skipFuncs = map[string]string{
 	"ExportClientIdentityJson":           "macOS app provider handoff (gomobile only)",
 	// the apple apps' once per connect decision, see skipTypes
 	"NewTunnelConnectOnce": "apple VPN status notifications (gomobile only)",
+	// the phone apps' host of their own Sidecar, see skipTypes
+	"NewSidecarAppHost":             "a phone app's host of its Sidecar (gomobile only)",
+	"DefaultSidecarAppHostSettings": "a phone app's host of its Sidecar (gomobile only)",
 	// the api's own credential rejection rule, kept from the apps
 	// (gomobile:noexport): an error parameter maps since ApiErrorKindFor
 	"ConfirmedClientRefreshRejection": "the api's credential rejection rule (gomobile:noexport)",
@@ -365,6 +407,7 @@ var skipFuncPatterns = []*regexp.Regexp{
 var skipMethods = map[string]string{
 	"SidecarFiles.AttachEditorWithHost": "DESIGN-COMPUTE §39.19 platform picker, installed by native apps",
 	"Sidecar.SetFileHost":               "DESIGN-COMPUTE §39.19 platform picker, installed by native apps",
+	"SidecarDaemon.SetStarter":          "the sandboxed macOS app's start of ur (gomobile only): windows and linux apps start it themselves",
 	// A JSON copy cannot carry the SDK's private comparison evidence.
 	"SidecarApprovals.DecideDelivery": "private approval evidence stays on the issued SDK item (native mobile only)",
 	// the apple apps' MetricKit payloads (crash_reports.go): the store's
@@ -478,6 +521,8 @@ type gen struct {
 
 	// callback interfaces referenced by emitted functions
 	callbacks map[string]*types.Named
+	// the interface each callback typedef is made for: a second of one name would be a header that doesn't compile
+	callbackTypedefs map[string]string
 	// data types referenced by emitted functions (for the header reference docs)
 	dataTypes map[string]*types.Named
 	// tags per data type struct
@@ -554,14 +599,15 @@ func loadWithConfig(config packages.Config) (*gen, error) {
 		return nil, err
 	}
 	g := &gen{
-		pkg:             pkg,
-		scope:           pkg.Scope(),
-		sourceDirectory: ".",
-		errorType:       types.Universe.Lookup("error").Type(),
-		callbacks:       map[string]*types.Named{},
-		dataTypes:       map[string]*types.Named{},
-		cNames:          map[string]string{},
-		deviceDerived:   map[string]bool{},
+		pkg:              pkg,
+		scope:            pkg.Scope(),
+		sourceDirectory:  ".",
+		errorType:        types.Universe.Lookup("error").Type(),
+		callbacks:        map[string]*types.Named{},
+		callbackTypedefs: map[string]string{},
+		dataTypes:        map[string]*types.Named{},
+		cNames:           map[string]string{},
+		deviceDerived:    map[string]bool{},
 	}
 	if obj := g.scope.Lookup("Device"); obj != nil {
 		if named, ok := types.Unalias(obj.Type()).(*types.Named); ok {
@@ -1482,6 +1528,10 @@ func (g *gen) callback(named *types.Named) (*callbackInfo, error) {
 		if iface.NumMethods() > 1 {
 			typedefName = "urnet_" + snake(base) + "_" + snake(m.Name()) + "_cb"
 		}
+		if other, ok := g.callbackTypedefs[typedefName]; ok {
+			panic(fmt.Sprintf("%s and %s are both %s in C: rename one", other, name, typedefName))
+		}
+		g.callbackTypedefs[typedefName] = name
 
 		cm := &callbackMethod{
 			name:        m.Name(),

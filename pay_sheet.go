@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The ur.io pay page (mmm/ur.io /app/pay-sheet, react PaySheet.jsx): the

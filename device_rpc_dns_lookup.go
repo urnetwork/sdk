@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The dns lookup window over the device rpc (dns_lookup.go). It mirrors like
 // the block action window: the local device's window callback is forwarded
 // over the reverse rpc as the full window, coalesced to the last value, and

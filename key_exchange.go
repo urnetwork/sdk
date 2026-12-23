@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // key_exchange.go — the space's key exchange policy (connect

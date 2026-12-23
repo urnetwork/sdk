@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The Java crash file: an Android app's Java and Kotlin crashes, in its log

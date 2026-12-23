@@ -184,7 +184,7 @@ func TestSidecarConnectedAppsListenerTransfersNativeCapture(t *testing.T) {
 	var wrapper strings.Builder
 	g.hppCallable(&wrapper, add, controller)
 	for _, want := range []string{
-		"inline Sub SidecarConnectedApps::addListener(SidecarConnectedAppsListener listener) const",
+		"URNETWORK_SDK_INLINE Sub SidecarConnectedApps::addListener(SidecarConnectedAppsListener listener) const",
 		"&detail::retained_sidecar_connected_apps, listener_fn.release()",
 		"delete static_cast<SidecarConnectedAppsListener*>(user_data)",
 	} {
@@ -228,7 +228,7 @@ func TestSidecarTlsSignInListenerTransfersNativeCapture(t *testing.T) {
 	var wrapper strings.Builder
 	g.hppCallable(&wrapper, add, controller)
 	for _, want := range []string{
-		"inline Sub SidecarTlsSignIn::addListener(SidecarTlsSignInListener listener) const",
+		"URNETWORK_SDK_INLINE Sub SidecarTlsSignIn::addListener(SidecarTlsSignInListener listener) const",
 		"&detail::retained_sidecar_tls_sign_in, listener_fn.release()",
 		"delete static_cast<SidecarTlsSignInListener*>(user_data)",
 	} {
@@ -304,7 +304,7 @@ func TestSidecarHarnessWorkTransfersNativeCapture(t *testing.T) {
 		t.Errorf("Work.Subscribe does not guard the receiver and transfer the capture:\n%s", cpp)
 	}
 	for _, want := range []string{
-		"inline Sub SidecarHarnessWork::subscribe(SidecarHarnessWorkListener listener) const",
+		"URNETWORK_SDK_INLINE Sub SidecarHarnessWork::subscribe(SidecarHarnessWorkListener listener) const",
 		"&detail::owned_sidecar_harness_work",
 		"&detail::release_sidecar_harness_work",
 		"detail::throwError(err_c)",
@@ -326,7 +326,7 @@ func TestSidecarHarnessWorkCallbackHasOnlyItsPrivateAdapter(t *testing.T) {
 	g.hppTrampolines(&output, callback)
 	trampoline := output.String()
 	for _, fragment := range []string{
-		"inline void owned_sidecar_harness_work(void* user_data, const char* state_json) noexcept",
+		"URNETWORK_SDK_INLINE void owned_sidecar_harness_work(void* user_data, const char* state_json) noexcept",
 		"std::string(state_json ? state_json : \"\")",
 		"catch (...)",
 		"delete static_cast<SidecarHarnessWorkListener*>(user_data)",
@@ -679,13 +679,13 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 // shared result callbacks, its generated trampoline must not echo exceptions.
 func TestRecoveryCodeCppCallbackDoesNotLogExceptionContents(t *testing.T) {
 	hpp := testingGeneratedFile(t, "..", "include", "urnetwork_sdk.hpp")
-	_, trampoline, found := strings.Cut(hpp, "inline void private_oneshot_sidecar_result(")
+	_, trampoline, found := strings.Cut(hpp, "URNETWORK_SDK_INLINE void private_oneshot_sidecar_result(")
 	trampoline, _, closed := strings.Cut(trampoline, "\n}\n")
 	if !found || !closed || !strings.Contains(trampoline, "delete f;") ||
 		!strings.Contains(trampoline, "urnet callback failed") || strings.Contains(trampoline, "e.what()") {
 		t.Fatal("the private one-shot trampoline must release the callback without echoing the exception")
 	}
-	_, method, found := strings.Cut(hpp, "inline void SidecarApprovals::createRecoveryCode(")
+	_, method, found := strings.Cut(hpp, "URNETWORK_SDK_INLINE void SidecarApprovals::createRecoveryCode(")
 	method, _, closed = strings.Cut(method, "\n}\n")
 	if !found || !closed || !strings.Contains(method, "&detail::private_oneshot_sidecar_result") ||
 		!strings.Contains(method, "nullptr") {

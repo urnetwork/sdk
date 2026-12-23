@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // Network payout consent (CONSENT.md): the network owner signs once with the

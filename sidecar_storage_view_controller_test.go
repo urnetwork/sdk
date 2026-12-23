@@ -1,0 +1,372 @@
+//go:build !ios_extension && (!js || sidecar_page)
+
+package sdk
+
+// Account > Storage over a storage that stands in, ported from Android's
+// StorageScreenModelTest.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/urnetwork/connect"
+)
+
+type testStoragePageSource struct {
+	stateLock sync.Mutex
+	changed   func()
+	value     *sidecarStorageReading
+	err       error
+	owner     bool
+	readCount int
+	refreshes int
+	refreshed error
+	// what was asked, and its answer after a second
+	acts   []string
+	result *SidecarResult
+	actErr error
+	// what the act leaves
+	then func()
+}
+
+func (self *testStoragePageSource) set(change func()) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	change()
+}
+
+// Shows reading, as a storage that changed does.
+func (self *testStoragePageSource) show(reading *sidecarStorageReading, err error) {
+	var changed func()
+	self.set(func() {
+		self.value, self.err = reading, err
+		changed = self.changed
+	})
+	changed()
+}
+
+func (self *testStoragePageSource) follow(ctx context.Context, changed func()) {
+	self.set(func() { self.changed = changed })
+	context.AfterFunc(ctx, func() {
+		self.set(func() { self.changed = func() {} })
+	})
+	changed()
+}
+
+func (self *testStoragePageSource) reading() (reading *sidecarStorageReading, err error) {
+	self.set(func() {
+		self.readCount += 1
+		reading, err = self.value, self.err
+	})
+	return
+}
+
+func (self *testStoragePageSource) refresh(ctx context.Context) (err error) {
+	if err := sidecarViewWait(ctx, time.Second); err != nil {
+		return err
+	}
+	self.set(func() {
+		self.refreshes += 1
+		err = self.refreshed
+	})
+	return
+}
+
+func (self *testStoragePageSource) owns(ctx context.Context) (owner bool, err error) {
+	self.set(func() { owner = self.owner })
+	return
+}
+
+func (self *testStoragePageSource) act(ctx context.Context, act string) (result *SidecarResult, err error) {
+	if err := sidecarViewWait(ctx, time.Second); err != nil {
+		return nil, err
+	}
+	self.set(func() {
+		self.acts = append(self.acts, act)
+		result, err = self.result, self.actErr
+		if self.then != nil {
+			self.then()
+		}
+	})
+	return
+}
+
+func (self *testStoragePageSource) setCap(ctx context.Context, partId string, byteCount int64) (*SidecarResult, error) {
+	return self.act(ctx, fmt.Sprintf("cap %s %d", partId, byteCount))
+}
+
+func (self *testStoragePageSource) setBackup(ctx context.Context, on bool) (*SidecarResult, error) {
+	return self.act(ctx, fmt.Sprintf("backup %t", on))
+}
+
+func (self *testStoragePageSource) export(dir string) {
+	self.set(func() {
+		self.acts = append(self.acts, "export "+dir)
+		next := *self.value
+		next.export = &SidecarStorageExport{StateId: SidecarStorageExportRunning}
+		next.exportDir = dir
+		self.value = &next
+	})
+}
+
+type testStoragePage struct {
+	*SidecarStorageViewController
+	source *testStoragePageSource
+	member *testShownMember
+	app    *sidecarTestApp[SidecarStorageSnapshot]
+}
+
+func (self *testStoragePage) StorageViewChanged() {
+	self.app.changed()
+}
+
+func (self *testStoragePage) settled() *SidecarStorageSnapshot {
+	sidecarViewSettle()
+	return self.app.read()
+}
+
+func testStoragePageShown(t *testing.T, reading *sidecarStorageReading, test func(t *testing.T, page *testStoragePage)) {
+	t.Helper()
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		page := &testStoragePage{
+			source: &testStoragePageSource{value: reading, owner: true, result: &SidecarResult{Ok: true}},
+			member: &testShownMember{},
+		}
+		page.SidecarStorageViewController = newSidecarStorageViewController(ownerCtx, page.member, page.source, defaultSidecarViewSettings())
+		page.app = &sidecarTestApp[SidecarStorageSnapshot]{
+			t:         t,
+			since:     page.GetSnapshotSince,
+			versionOf: func(snapshot *SidecarStorageSnapshot) int64 { return snapshot.Version },
+		}
+		page.AddListener(page)
+		page.Start()
+		page.settled()
+		test(t, page)
+		page.app.checkGiven()
+	})
+}
+
+func testIslandReading() *sidecarStorageReading {
+	return &sidecarStorageReading{
+		status: testStorageStatus(SidecarStorageStoreIsland, func(status *SidecarStorageStatus) {
+			status.StoreByteCount, status.PairedCount = 10, 2
+		}),
+		canPair: true,
+		backup:  &SidecarStorageBackup{},
+	}
+}
+
+func testNetworkReading(change func(status *SidecarStorageStatus)) *sidecarStorageReading {
+	return &sidecarStorageReading{status: testNetworkStatus(change)}
+}
+
+func TestSidecarStorageViewShows(t *testing.T) {
+	testStoragePageShown(t, nil, func(t *testing.T, page *testStoragePage) {
+		connect.AssertEqual(t, page.settled().Read.State, SidecarReadLoading)
+
+		page.source.show(testIslandReading(), nil)
+		snapshot := page.settled()
+		connect.AssertEqual(t, snapshot.Read.State, SidecarReadContent)
+		connect.AssertEqual(t, snapshot.Where.Id, SidecarStorageWhereIsland)
+		connect.AssertEqual(t, snapshot.Part.Id, SidecarStoragePartStore)
+		connect.AssertEqual(t, snapshot.CanPair, true)
+		connect.AssertEqual(t, snapshot.PairedCount, int64(2))
+		connect.AssertEqual(t, snapshot.CanChooseIndexer, true)
+		connect.AssertEqual(t, snapshot.CanExport, true)
+		connect.AssertEqual(t, snapshot.ExportWaitsForName, "")
+		connect.AssertEqual(t, snapshot.Sync == nil, true)
+		connect.AssertEqual(t, *snapshot.Backup, SidecarStorageBackup{})
+
+		page.source.show(testNetworkReading(func(status *SidecarStorageStatus) { status.QueuedCount, status.Full = 3, true }), nil)
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.Sync.StateId, SidecarStorageSyncOffline)
+		connect.AssertEqual(t, snapshot.FullHolderName, "fixture-store")
+		connect.AssertEqual(t, snapshot.ExportWaitsForName, "fixture-store")
+		connect.AssertEqual(t, snapshot.Backup == nil, true)
+
+		// hosted storage has no cap of this device's, and no indexer to choose
+		page.source.show(&sidecarStorageReading{status: testStorageStatus(SidecarStorageStoreHosted, nil)}, nil)
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.Part == nil, true)
+		connect.AssertEqual(t, snapshot.CanChooseIndexer, false)
+		connect.AssertEqual(t, snapshot.CanExport, false)
+	})
+}
+
+// A storage that is not here says so, and offers nothing. One that did not
+// answer offers Retry; what was read stays under a later failure.
+func TestSidecarStorageViewReads(t *testing.T) {
+	testStoragePageShown(t, nil, func(t *testing.T, page *testStoragePage) {
+		page.source.show(nil, errSidecarViewUnavailable)
+		snapshot := page.settled()
+		connect.AssertEqual(t, snapshot.Read.State, SidecarReadUnavailable)
+		connect.AssertEqual(t, snapshot.Where == nil, true)
+		connect.AssertEqual(t, snapshot.CanChooseIndexer, false)
+
+		page.source.show(nil, errors.New("no answer"))
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.Read.State, SidecarReadFailed)
+		connect.AssertEqual(t, snapshot.Read.CanRetry, true)
+
+		page.source.show(testIslandReading(), nil)
+		connect.AssertEqual(t, page.settled().Read.State, SidecarReadContent)
+
+		page.source.set(func() { page.source.refreshed = &sidecarReadError{offline: true} })
+		page.Refresh()
+		synctest.Wait()
+		connect.AssertEqual(t, page.app.read().Read.Refreshing, true)
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.Read.Refreshing, false)
+		connect.AssertEqual(t, snapshot.Read.State, SidecarReadContent)
+		connect.AssertEqual(t, snapshot.Read.Stale, SidecarStaleOffline)
+
+		// an old status is shown, and nothing is done with it
+		page.source.show(testIslandReading(), &sidecarReadError{id: "FAILED"})
+		connect.AssertEqual(t, page.settled().Read.Stale, SidecarStaleRefreshFailed)
+		page.SaveCap(SidecarStoragePartStore, 100)
+		page.settled()
+		connect.AssertEqual(t, len(page.source.acts), 0)
+	})
+}
+
+// Each cap is saved only where this device has that part, once.
+func TestSidecarStorageViewSavesACap(t *testing.T) {
+	testStoragePageShown(t, testIslandReading(), func(t *testing.T, page *testStoragePage) {
+		page.settled()
+		connect.AssertEqual(t, page.GetCapEffect(10), SidecarStorageCapRefuses)
+		page.SaveCap(SidecarStoragePartCache, 100)
+		page.SaveCap(SidecarStoragePartStore, -1)
+		page.SaveCap(SidecarStoragePartStore, 0)
+		page.settled()
+		connect.AssertEqual(t, len(page.source.acts), 0)
+
+		page.SaveCap(SidecarStoragePartStore, 100)
+		page.SaveCap(SidecarStoragePartStore, 200)
+		page.SetBackupOn(true)
+		synctest.Wait()
+		connect.AssertEqual(t, page.app.read().ActId, SidecarStorageActCap)
+		snapshot := page.settled()
+		connect.AssertEqual(t, page.source.acts, []string{"cap store 100"})
+		connect.AssertEqual(t, snapshot.ActId, "")
+		connect.AssertEqual(t, snapshot.NoticeId, "")
+
+		// a refusal says why until it is seen
+		page.source.set(func() { page.source.result = &SidecarResult{Code: "STORAGE_CAP", Message: "too \u202esmall"} })
+		page.SaveCap(SidecarStoragePartStore, 1)
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.NoticeId, SidecarStorageNoticeRefused)
+		connect.AssertEqual(t, snapshot.NoticeActId, SidecarStorageActCap)
+		connect.AssertEqual(t, snapshot.NoticeText, "too small")
+		page.DismissNotice()
+		connect.AssertEqual(t, page.settled().NoticeId, "")
+	})
+}
+
+// The switch shows what the storage says, not what was tapped, and an act whose
+// answer was lost is not made again.
+func TestSidecarStorageViewBackup(t *testing.T) {
+	testStoragePageShown(t, testIslandReading(), func(t *testing.T, page *testStoragePage) {
+		page.settled()
+		page.source.set(func() {
+			page.source.then = func() {
+				next := *page.source.value
+				next.backup = &SidecarStorageBackup{On: true, Applied: true}
+				page.source.value = &next
+			}
+		})
+		page.SetBackupOn(false)
+		page.SetBackupOn(true)
+		synctest.Wait()
+		connect.AssertEqual(t, page.app.read().Backup.On, false)
+		connect.AssertEqual(t, *page.settled().Backup, SidecarStorageBackup{On: true, Applied: true})
+
+		page.source.set(func() {
+			page.source.then = nil
+			page.source.actErr = errors.New("no answer")
+			page.source.refreshes = 0
+		})
+		page.SetBackupOn(false)
+		snapshot := page.settled()
+		connect.AssertEqual(t, snapshot.NoticeId, SidecarStorageNoticeCheck)
+		connect.AssertEqual(t, snapshot.Backup.On, true)
+		connect.AssertEqual(t, page.source.acts, []string{"backup true", "backup false"})
+		connect.AssertEqual(t, page.source.refreshes, 1)
+	})
+}
+
+func TestSidecarStorageViewExport(t *testing.T) {
+	testStoragePageShown(t, testNetworkReading(nil), func(t *testing.T, page *testStoragePage) {
+		// it waits for the holder
+		page.settled()
+		page.StartExport("folder")
+		page.settled()
+		connect.AssertEqual(t, len(page.source.acts), 0)
+
+		page.source.show(testNetworkReading(func(status *SidecarStorageStatus) { status.HolderReachable = true }), nil)
+		page.settled()
+		page.StartExport("")
+		page.StartExport("folder")
+		page.StartExport("other")
+		connect.AssertEqual(t, page.settled().Export.StateId, SidecarStorageExportRunning)
+		connect.AssertEqual(t, page.source.acts, []string{"export folder"})
+
+		page.source.set(func() {
+			next := *page.source.value
+			next.export = &SidecarStorageExport{StateId: SidecarStorageExportFailed, ErrorId: "STORAGE_NO_ROOM"}
+			page.source.value = &next
+		})
+		page.Refresh()
+		page.settled()
+		page.ResumeExport()
+		connect.AssertEqual(t, page.settled().Export.StateId, SidecarStorageExportRunning)
+		connect.AssertEqual(t, page.source.acts, []string{"export folder", "export folder"})
+	})
+}
+
+// Hidden, the page reads nothing. Once the person left, it shows nothing and
+// acts on nothing.
+func TestSidecarStorageViewStopsAndLeaves(t *testing.T) {
+	testStoragePageShown(t, testIslandReading(), func(t *testing.T, page *testStoragePage) {
+		page.settled()
+		page.Stop()
+		sidecarViewSettle()
+		readCount := page.source.readCount
+		page.source.show(testNetworkReading(nil), nil)
+		connect.AssertEqual(t, page.settled().Where.Id, SidecarStorageWhereIsland)
+		connect.AssertEqual(t, page.source.readCount, readCount)
+		page.Start()
+		connect.AssertEqual(t, page.settled().Where.Id, SidecarStorageWhereIndexer)
+
+		page.member.left.Store(true)
+		page.SaveCap(SidecarStoragePartCache, 100)
+		snapshot := page.settled()
+		connect.AssertEqual(t, snapshot.Read.State, SidecarReadNotAllowed)
+		connect.AssertEqual(t, snapshot.Where == nil, true)
+		connect.AssertEqual(t, len(page.source.acts), 0)
+	})
+}
+
+// A store that says "changed" a thousand times while the page is busy, as in a
+// move, is read once and drawn once.
+func TestSidecarStorageViewPerf(t *testing.T) {
+	testStoragePageShown(t, testIslandReading(), func(t *testing.T, page *testStoragePage) {
+		page.settled()
+		readCount, callCount := page.source.readCount, page.app.calls()
+		busy := make(chan struct{})
+		page.do(func() { <-busy })
+		for i := range 1000 {
+			page.source.show(testNetworkReading(func(status *SidecarStorageStatus) {
+				status.HolderReachable, status.QueuedCount = true, int32(1000-i)
+			}), nil)
+		}
+		close(busy)
+		connect.AssertEqual(t, page.settled().Sync.QueuedCount, int64(1))
+		connect.AssertEqual(t, page.source.readCount-readCount, 1)
+		connect.AssertEqual(t, page.app.calls()-callCount, 1)
+	})
+}

@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Deleting a person's account and deleting a Team are distinct requests.
 // Both stay bound to the network sign-in that initiated the request, even
 // with a device active or a second login installed before dispatch.

@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // socket_tunnel_only.go — sockets that leave the device only through the

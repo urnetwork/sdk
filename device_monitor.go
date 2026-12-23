@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Security-policy monitoring is an explicit diagnostic facility. Normal app
 // devices do not start it: polling a DeviceRemote performs blocking RPC,
 // snapshots the policy maps, and writes logs even while the app is backgrounded.
