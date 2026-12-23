@@ -1,0 +1,1227 @@
+//go:build !ios_extension && (!js || sidecar_page)
+
+package sdk
+
+// sidecar_burner_home_view_controller.go -- Burner's home: the indexer's line,
+// the inboxes, groups and categories with their unread counts and live codes,
+// creating the person's first address, and New inbox (DESIGN-UI.md B1, B2 and
+// B9; Q-UI-5, Q-UI-8, Q-UI-82).
+//
+// The book and the counts are the desk's (sidecar_mail_desk.go), so the way back
+// to the home reads nothing that did not change. The home reads the mail's
+// status and the one-time codes itself, while it shows.
+//
+// What the sources did not say is never guessed: a home whose addresses or
+// people could not be read asks nobody to create an address, one whose mail is
+// on another device says whose, and an indexer whose state is not known offers
+// no setup, since a person could buy a second.
+//
+// One-time codes are secrets with a short life: they are held only while the
+// screen shows, and one past its end is not in the snapshot.
+
+import (
+	"cmp"
+	"context"
+	"slices"
+	"strings"
+	"time"
+)
+
+// What the home is (SidecarBurnerHomeSnapshot.Body). Keep these untyped so
+// gomobile exports them on every app platform.
+const (
+	// nothing is known yet, or it could not be read: Read says which
+	SidecarBurnerHomeNone = ""
+	// the lists, with Create your address above them when Create is set
+	SidecarBurnerHomeMail = "mail"
+	// the mail is on another device, which this one is not paired with: Receiver
+	SidecarBurnerHomeElsewhere = "elsewhere"
+	// mail is not on for the network
+	SidecarBurnerHomeOff = "off"
+)
+
+// Who can set an indexer up where none stands (SidecarBurnerHomeSnapshot
+// .IndexerAsk). Keep these untyped so gomobile exports them on every app
+// platform.
+const (
+	// the person's role is not known, or an indexer stands
+	SidecarBurnerAskNone = ""
+	// the person can: an Owner or an Admin
+	SidecarBurnerAskSetUp = "set_up"
+	SidecarBurnerAskAdmin = "ask_admin"
+)
+
+// What became of a new inbox's settings (SidecarNewInbox.Settings). Keep these
+// untyped so gomobile exports them on every app platform.
+const (
+	SidecarNewInboxSettingsNone   = ""
+	SidecarNewInboxSettingsSaving = "saving"
+	// the inbox stands and its settings were not saved: SaveNewInboxSettings
+	SidecarNewInboxSettingsFailed = "failed"
+)
+
+// Called when the home changed. Read GetSnapshotSince; the call says nothing
+// more, and comes on a Go thread.
+type SidecarBurnerHomeListener interface {
+	BurnerHomeChanged()
+}
+
+// All inboxes, one of the person's, or a group.
+type SidecarBurnerInboxRow struct {
+	// the address, "all" for All inboxes
+	Key     string `json:"key"`
+	Version int64  `json:"version"`
+	// a SidecarMailInbox* value
+	Kind string `json:"kind"`
+	// "" for All inboxes
+	Address string `json:"address"`
+	// what it is called, "" for All inboxes
+	Name string `json:"name"`
+	// nil where it is not known
+	Unread *SidecarMailCount `json:"unread"`
+	// false: no receiver takes its mail
+	Receives bool `json:"receives"`
+	// a group's repo, for SidecarMailListViewController.ShowGroup
+	RepoId string `json:"repo_id"`
+	// a group's people: whether the person is one, the first others by the name
+	// before their @, and how many more there are
+	You         bool        `json:"you"`
+	People      *StringList `json:"people"`
+	OthersCount int         `json:"others_count"`
+	// the person may add and remove a group's people
+	Manages bool `json:"manages"`
+}
+
+func (self *SidecarBurnerInboxRow) rowKey() string {
+	return self.Key
+}
+
+func (self *SidecarBurnerInboxRow) rowVersion() *int64 {
+	return &self.Version
+}
+
+type SidecarBurnerInboxRowList struct {
+	exportedList[*SidecarBurnerInboxRow]
+}
+
+func NewSidecarBurnerInboxRowList() *SidecarBurnerInboxRowList {
+	return &SidecarBurnerInboxRowList{
+		exportedList: *newExportedList[*SidecarBurnerInboxRow](),
+	}
+}
+
+// One category, with what its logins hold and never their values.
+type SidecarBurnerCategoryRow struct {
+	// its label
+	Key     string `json:"key"`
+	Version int64  `json:"version"`
+	// the address its sites are given now, or its domain where it has none
+	Address string `json:"address"`
+	// the first sites' names, and how many more there are
+	Sites          *StringList `json:"sites"`
+	MoreSitesCount int         `json:"more_sites_count"`
+	SiteCount      int         `json:"site_count"`
+	HasPassword    bool        `json:"has_password"`
+	HasPasskey     bool        `json:"has_passkey"`
+	HasCode        bool        `json:"has_code"`
+	HasNotes       bool        `json:"has_notes"`
+	Paused         bool        `json:"paused"`
+	Burned         bool        `json:"burned"`
+	// nil where it is not known
+	Unread *SidecarMailCount `json:"unread"`
+}
+
+func (self *SidecarBurnerCategoryRow) rowKey() string {
+	return self.Key
+}
+
+func (self *SidecarBurnerCategoryRow) rowVersion() *int64 {
+	return &self.Version
+}
+
+type SidecarBurnerCategoryRowList struct {
+	exportedList[*SidecarBurnerCategoryRow]
+}
+
+func NewSidecarBurnerCategoryRowList() *SidecarBurnerCategoryRowList {
+	return &SidecarBurnerCategoryRowList{
+		exportedList: *newExportedList[*SidecarBurnerCategoryRow](),
+	}
+}
+
+// One live one-time code. Never logged, and gone when the screen hides.
+type SidecarBurnerCode struct {
+	// the category it shows under
+	CategoryKey string `json:"category_key"`
+	// the site it is for, "" where the category has one or it is not known
+	Site string `json:"site"`
+	// as it is copied, and as a person reads it
+	Code     string `json:"code"`
+	CodeText string `json:"code_text"`
+	// when it began and when it ends, 0 for a message's code, which says no end
+	StartMillis int64 `json:"start_millis"`
+	EndMillis   int64 `json:"end_millis"`
+}
+
+type SidecarBurnerCodeList struct {
+	exportedList[*SidecarBurnerCode]
+}
+
+func NewSidecarBurnerCodeList() *SidecarBurnerCodeList {
+	return &SidecarBurnerCodeList{
+		exportedList: *newExportedList[*SidecarBurnerCode](),
+	}
+}
+
+// New inbox (B9).
+type SidecarNewInbox struct {
+	Form *SidecarAddressForm `json:"form"`
+	// what it is to be called, "" for its address, and whether All inboxes takes
+	// its mail
+	DisplayName  string `json:"display_name"`
+	InAllInboxes bool   `json:"in_all_inboxes"`
+	// a SidecarNewInboxSettings* value, and why it failed
+	Settings        string `json:"settings"`
+	SettingsErrorId string `json:"settings_error_id"`
+	// the inbox made whose settings were not saved, "" for none
+	Address string `json:"address"`
+}
+
+type SidecarBurnerHomeSnapshot struct {
+	Version int64 `json:"version"`
+	// of the address book
+	Read *SidecarReadState `json:"read"`
+	// a SidecarBurnerHome* value
+	Body string `json:"body"`
+	// whose device the mail is on, nil where it is this one's
+	Receiver *SidecarMailReceiver `json:"receiver"`
+
+	// a SidecarMailIndexer* value, and a SidecarBurnerAsk* value where none stands
+	Indexer    string `json:"indexer"`
+	IndexerAsk string `json:"indexer_ask"`
+	// the network's storage is full, so mail waits
+	StorageFull bool `json:"storage_full"`
+
+	// Create your address (B2), nil where the person has one or that is not known
+	Create *SidecarAddressForm `json:"create"`
+	// New inbox (B9), nil while it is closed
+	NewInbox    *SidecarNewInbox `json:"new_inbox"`
+	CanAddInbox bool             `json:"can_add_inbox"`
+	// The person's own choice for this device, off until they make it: an address
+	// that waits for their approval is made the moment they give it, and a message
+	// goes out. Offered where this device can do that: SetSendWhenApproved
+	OffersSendWhenApproved bool `json:"offers_send_when_approved"`
+	SendWhenApproved       bool `json:"send_when_approved"`
+	// there is an address to write from
+	CanWrite bool `json:"can_write"`
+
+	// what the lists are searched for, "" for everything
+	Query string `json:"query"`
+	// how many there are of each before a search
+	InboxCount    int `json:"inbox_count"`
+	GroupCount    int `json:"group_count"`
+	CategoryCount int `json:"category_count"`
+	BurnedCount   int `json:"burned_count"`
+
+	// the person's inboxes, All inboxes first
+	InboxList *SidecarListWindow         `json:"inbox_list"`
+	Inboxes   *SidecarBurnerInboxRowList `json:"inboxes"`
+	GroupList *SidecarListWindow         `json:"group_list"`
+	Groups    *SidecarBurnerInboxRowList `json:"groups"`
+	// those that are not burned
+	CategoryList *SidecarListWindow            `json:"category_list"`
+	Categories   *SidecarBurnerCategoryRowList `json:"categories"`
+	// the burned ones, none until SetBurnedOpen
+	BurnedOpen bool                          `json:"burned_open"`
+	BurnedList *SidecarListWindow            `json:"burned_list"`
+	Burned     *SidecarBurnerCategoryRowList `json:"burned"`
+	Codes      *SidecarBurnerCodeList        `json:"codes"`
+
+	// why a list could not be read, "" where it was: a MAIL_ code. LoginsErrorId
+	// is the sites and what they hold
+	InboxesErrorId    string `json:"inboxes_error_id"`
+	GroupsErrorId     string `json:"groups_error_id"`
+	CategoriesErrorId string `json:"categories_error_id"`
+	LoginsErrorId     string `json:"logins_error_id"`
+}
+
+// One one-time code as a source gives it.
+type sidecarDeskCode struct {
+	code string
+	// a login's, which entryId names, or a message's
+	fromLogin bool
+	entryId   string
+	// where the message came
+	address string
+	// when it was made or received, and when it ends, 0 for not known
+	timeMillis    int64
+	expiresMillis int64
+}
+
+// What of an inbox a person sets; nil keeps what it has.
+type sidecarDeskPreferenceChange struct {
+	displayName  *string
+	inAllInboxes *bool
+}
+
+// What the home reads and writes beside the desk. Each call ends when its ctx
+// does.
+type sidecarBurnerHomeSource interface {
+	sidecarAddressSource
+	readStatus(ctx context.Context) (*sidecarDeskStatus, error)
+	// The codes made or received since, newest first.
+	readCodes(ctx context.Context, sinceMillis int64) ([]*sidecarDeskCode, error)
+	setPreference(ctx context.Context, address string, change *sidecarDeskPreferenceChange) error
+}
+
+type sidecarBurnerHomeSettings struct {
+	View *sidecarViewSettings
+	Form *sidecarAddressFormSettings
+	// How often the status is read again while the home shows, since no source
+	// tells a change of it (AN-54): each minute.
+	StatusRefreshInterval time.Duration
+	// How long a code from a message counts as live: 10 minutes, since the core
+	// gives it no end.
+	MailCodeTimeout time.Duration
+	// The soonest the codes are read again after an answer: 1 s, so a clock that
+	// disagrees with the source's never makes the home read without rest.
+	CodeRereadInterval time.Duration
+	// How long after a failed read of the codes they are read again: 15 s.
+	CodeRetryInterval time.Duration
+	// The live codes under one category: 3.
+	CategoryCodeCount int
+	// The sites named in one category's row: 2, the rest counted.
+	CategorySiteCount int
+	// The people named in one group's row, the person among them: 3, the rest
+	// counted.
+	GroupPeopleCount int
+	// The categories shown at first, and more at each LoadMoreCategories: 100,
+	// more than fit on any screen.
+	CategoryPageCount int
+}
+
+func defaultSidecarBurnerHomeSettings() *sidecarBurnerHomeSettings {
+	return &sidecarBurnerHomeSettings{
+		View:                  defaultSidecarViewSettings(),
+		Form:                  defaultSidecarAddressFormSettings(),
+		StatusRefreshInterval: 60 * time.Second,
+		MailCodeTimeout:       10 * time.Minute,
+		CodeRereadInterval:    time.Second,
+		CodeRetryInterval:     15 * time.Second,
+		CategoryCodeCount:     3,
+		CategorySiteCount:     2,
+		GroupPeopleCount:      3,
+		CategoryPageCount:     100,
+	}
+}
+
+type sidecarNewInboxState struct {
+	open            bool
+	form            sidecarAddressFormState
+	displayName     string
+	outOfAllInboxes bool
+	settings        string
+	settingsErrorId string
+	address         string
+}
+
+type sidecarBurnerHomeState struct {
+	// the desk's
+	bookRead    sidecarRead
+	book        *sidecarDeskBook
+	bookCurrent bool
+	unread      *sidecarDeskUnread
+	choice      sidecarDeskSendChoice
+
+	statusRead sidecarRead
+	// the last status read, for whether mail is on and storage full
+	status *sidecarDeskStatus
+	// a SidecarMailIndexer* value: only what the last read said
+	indexer string
+	codes   []*SidecarBurnerCode
+
+	create   sidecarAddressFormState
+	newInbox sidecarNewInboxState
+
+	query      string
+	burnedOpen bool
+
+	inboxes       sidecarWindow[SidecarBurnerInboxRow]
+	groups        sidecarWindow[SidecarBurnerInboxRow]
+	categories    sidecarWindow[SidecarBurnerCategoryRow]
+	burned        sidecarWindow[SidecarBurnerCategoryRow]
+	inboxCount    int
+	groupCount    int
+	categoryCount int
+	burnedCount   int
+}
+
+// Burner's home. Its methods return at once and are safe for concurrent use.
+type SidecarBurnerHomeViewController struct {
+	*sidecarView[sidecarBurnerHomeState]
+	source   sidecarBurnerHomeSource
+	desk     *sidecarMailDesk
+	settings *sidecarBurnerHomeSettings
+
+	// the view's goroutine's own
+	inboxKeeper    sidecarRowKeeper[SidecarBurnerInboxRow]
+	groupKeeper    sidecarRowKeeper[SidecarBurnerInboxRow]
+	categoryKeeper sidecarRowKeeper[SidecarBurnerCategoryRow]
+	burnedKeeper   sidecarRowKeeper[SidecarBurnerCategoryRow]
+	createForm     *sidecarAddressFormModel[sidecarBurnerHomeState]
+	newInboxForm   *sidecarAddressFormModel[sidecarBurnerHomeState]
+	profileName    string
+	// the categories and the burned ones shown
+	categoryLimit int
+	burnedLimit   int
+	// the categories by their labels, and the logins by their ids, of the book
+	// they were made from
+	codeBook   *sidecarDeskBook
+	codePlaces map[string]*sidecarDeskCodePlace
+
+	// the desk's, as the codes were last asked for, 0 for never
+	inboxRevision int64
+	statusAsks    sidecarViewAsks
+	statusReadAt  time.Time
+	statusWaits   sidecarViewAsks
+	codeAsks      sidecarViewAsks
+	codeWaits     sidecarViewAsks
+	codesRead     []*sidecarDeskCode
+	settingsSends sidecarViewSends
+}
+
+func newSidecarBurnerHomeViewController(
+	ctx context.Context,
+	source sidecarBurnerHomeSource,
+	desk *sidecarMailDesk,
+	settings *sidecarBurnerHomeSettings,
+) *SidecarBurnerHomeViewController {
+	self := &SidecarBurnerHomeViewController{
+		source:        source,
+		desk:          desk,
+		settings:      settings,
+		categoryLimit: settings.CategoryPageCount,
+		burnedLimit:   settings.CategoryPageCount,
+	}
+	self.sidecarView = newSidecarView(ctx, settings.View, sidecarBurnerHomeState{
+		indexer: SidecarMailIndexerLoading,
+	}, sidecarViewHooks[sidecarBurnerHomeState]{
+		member: desk.source,
+		left: func(state *sidecarBurnerHomeState) {
+			state.bookRead.hidden = SidecarReadNotAllowed
+			self.do(self.leave)
+		},
+		start: self.start,
+		stop: func() {
+			self.codesRead = nil
+		},
+		forget: func(state *sidecarBurnerHomeState) {
+			state.codes = nil
+		},
+	})
+	self.createForm = newSidecarAddressFormModel(self.sidecarView, sidecarAddressFormConfig[sidecarBurnerHomeState]{
+		source:   source,
+		settings: settings.Form,
+		formOf:   func(state *sidecarBurnerHomeState) *sidecarAddressFormState { return &state.create },
+		answered: func(address string) { desk.readBook() },
+	})
+	self.newInboxForm = newSidecarAddressFormModel(self.sidecarView, sidecarAddressFormConfig[sidecarBurnerHomeState]{
+		source:   source,
+		settings: settings.Form,
+		formOf:   func(state *sidecarBurnerHomeState) *sidecarAddressFormState { return &state.newInbox.form },
+		answered: self.newInboxAnswered,
+	})
+	return self
+}
+
+func (self *SidecarBurnerHomeViewController) AddListener(listener SidecarBurnerHomeListener) Sub {
+	return self.listen(listener.BurnerHomeChanged)
+}
+
+// The whole home as it is now.
+func (self *SidecarBurnerHomeViewController) GetSnapshot() *SidecarBurnerHomeSnapshot {
+	return self.GetSnapshotSince(0)
+}
+
+// The home as it is now, its lists as what changed since the version the app
+// holds; 0 for none.
+func (self *SidecarBurnerHomeViewController) GetSnapshotSince(version int64) *SidecarBurnerHomeSnapshot {
+	now, nowVersion, held := self.since(version)
+	snapshot := now.snapshot()
+	snapshot.Version = nowVersion
+	if held == nil {
+		held = &sidecarBurnerHomeState{}
+		snapshot.fillLists(now, held)
+		for _, list := range []*SidecarListWindow{snapshot.InboxList, snapshot.GroupList, snapshot.CategoryList, snapshot.BurnedList} {
+			list.Reset = true
+		}
+		return snapshot
+	}
+	snapshot.fillLists(now, held)
+	return snapshot
+}
+
+func (self *SidecarBurnerHomeSnapshot) fillLists(now *sidecarBurnerHomeState, held *sidecarBurnerHomeState) {
+	self.InboxList = sidecarListWindowOf(&now.inboxes, &held.inboxes, func(row *SidecarBurnerInboxRow) { self.Inboxes.Add(row) })
+	self.GroupList = sidecarListWindowOf(&now.groups, &held.groups, func(row *SidecarBurnerInboxRow) { self.Groups.Add(row) })
+	self.CategoryList = sidecarListWindowOf(&now.categories, &held.categories, func(row *SidecarBurnerCategoryRow) { self.Categories.Add(row) })
+	self.BurnedList = sidecarListWindowOf(&now.burned, &held.burned, func(row *SidecarBurnerCategoryRow) { self.Burned.Add(row) })
+}
+
+// The profile's name, which Create your address suggests one from until the
+// person types.
+func (self *SidecarBurnerHomeViewController) SetProfileName(name string) {
+	self.do(func() {
+		self.profileName = name
+		self.suggest()
+	})
+}
+
+// The person types the name of their first address (B2).
+func (self *SidecarBurnerHomeViewController) EditName(text string) {
+	self.do(func() {
+		self.createForm.edit(text)
+	})
+}
+
+// Checks the name again, where it could not be.
+func (self *SidecarBurnerHomeViewController) CheckNameAgain() {
+	self.do(self.createForm.checkAgain)
+}
+
+// See SidecarMailComposeViewController.SetSendWhenApproved: one choice for both.
+func (self *SidecarBurnerHomeViewController) SetSendWhenApproved(on bool) {
+	self.desk.setSendWhenApproved(on)
+	self.do(func() {
+		self.takeDesk()
+	})
+}
+
+// Create address. An approval makes it by itself only with the snapshot's
+// SendWhenApproved.
+func (self *SidecarBurnerHomeViewController) CreateAddress() {
+	self.do(func() {
+		if self.current().firstRun() {
+			self.createForm.create(self.desk.current().finishesOnApproval())
+		}
+	})
+}
+
+// Add inbox: opens New inbox (B9).
+func (self *SidecarBurnerHomeViewController) OpenNewInbox() {
+	self.do(func() {
+		if self.current().canAddInbox() {
+			self.change(func(state *sidecarBurnerHomeState) {
+				state.newInbox.open = true
+			})
+		}
+	})
+}
+
+func (self *SidecarBurnerHomeViewController) EditNewInbox(text string) {
+	self.do(func() {
+		self.newInboxForm.edit(text)
+	})
+}
+
+func (self *SidecarBurnerHomeViewController) CheckNewInboxAgain() {
+	self.do(self.newInboxForm.checkAgain)
+}
+
+// What the new inbox is called, "" for its address, and whether All inboxes
+// takes its mail.
+func (self *SidecarBurnerHomeViewController) SetNewInboxSettings(displayName string, inAllInboxes bool) {
+	self.do(func() {
+		if self.current().newInbox.settings == SidecarNewInboxSettingsSaving {
+			return
+		}
+		self.change(func(state *sidecarBurnerHomeState) {
+			state.newInbox.displayName = displayName
+			state.newInbox.outOfAllInboxes = !inAllInboxes
+		})
+	})
+}
+
+// Create inbox. See CreateAddress.
+func (self *SidecarBurnerHomeViewController) CreateInbox() {
+	self.do(func() {
+		if state := self.current(); state.newInbox.open && state.newInbox.address == "" && state.canAddInbox() {
+			self.newInboxForm.create(self.desk.current().finishesOnApproval())
+		}
+	})
+}
+
+// Saves the settings of the inbox that was made, where they were not.
+func (self *SidecarBurnerHomeViewController) SaveNewInboxSettings() {
+	self.do(func() {
+		if state := self.current(); state.newInbox.settings == SidecarNewInboxSettingsFailed {
+			self.saveNewInbox(state.newInbox.address)
+		}
+	})
+}
+
+// Closes New inbox. An address already on its way is still made, and one that
+// waits for an approval that would make it is withdrawn.
+func (self *SidecarBurnerHomeViewController) CloseNewInbox() {
+	self.do(self.closeNewInbox)
+}
+
+// Shows the inboxes, groups and categories that match alone; "" for all.
+func (self *SidecarBurnerHomeViewController) Search(query string) {
+	self.do(func() {
+		self.categoryLimit = self.settings.CategoryPageCount
+		self.burnedLimit = self.settings.CategoryPageCount
+		sidecarViewSet(self.sidecarView, func(state *sidecarBurnerHomeState) {
+			state.query = strings.TrimSpace(query)
+			self.workOut(state)
+		})
+	})
+}
+
+func (self *SidecarBurnerHomeViewController) LoadMoreCategories() {
+	self.do(func() {
+		if self.current().categories.hasOlder {
+			self.categoryLimit += self.settings.CategoryPageCount
+			sidecarViewSet(self.sidecarView, self.workOut)
+		}
+	})
+}
+
+// Shows the burned categories below the others.
+func (self *SidecarBurnerHomeViewController) SetBurnedOpen(open bool) {
+	self.do(func() {
+		self.burnedLimit = self.settings.CategoryPageCount
+		sidecarViewSet(self.sidecarView, func(state *sidecarBurnerHomeState) {
+			state.burnedOpen = open
+			self.workOut(state)
+		})
+	})
+}
+
+func (self *SidecarBurnerHomeViewController) LoadMoreBurned() {
+	self.do(func() {
+		if self.current().burned.hasOlder {
+			self.burnedLimit += self.settings.CategoryPageCount
+			sidecarViewSet(self.sidecarView, self.workOut)
+		}
+	})
+}
+
+// Reads everything again, for the person's Retry or pull.
+func (self *SidecarBurnerHomeViewController) Refresh() {
+	self.do(func() {
+		self.desk.retry()
+		self.readStatus(true)
+		self.readCodes()
+	})
+}
+
+func (self *SidecarBurnerHomeViewController) start() {
+	self.keep(self.desk.follow(func() {
+		self.do(self.deskChanged)
+	}))
+	if self.settings.StatusRefreshInterval <= time.Since(self.statusReadAt) {
+		// what it said that long ago is no claim to make now
+		self.change(func(state *sidecarBurnerHomeState) {
+			state.indexer = SidecarMailIndexerLoading
+		})
+	}
+	self.takeDesk()
+	self.readStatus(false)
+	self.readCodes()
+	self.createForm.checkAgain()
+	self.newInboxForm.checkAgain()
+}
+
+// The member changed: what they had asked for makes nothing any more.
+func (self *SidecarBurnerHomeViewController) leave() {
+	self.createForm.leave()
+	self.newInboxForm.leave()
+	self.codesRead = nil
+	self.codeBook = nil
+	self.codePlaces = nil
+}
+
+func (self *SidecarBurnerHomeViewController) deskChanged() {
+	// the first answers are not a change: the home reads the rest at its start
+	hadBook := self.current().book != nil
+	hadMail := 0 < self.inboxRevision
+	bookChanged, mailChanged := self.takeDesk()
+	bookChanged = bookChanged && hadBook
+	if bookChanged {
+		// the coverage and the mail's status change with it
+		self.readStatus(false)
+	}
+	if bookChanged || mailChanged && hadMail {
+		// a new message can have brought a code
+		self.readCodes()
+	}
+}
+
+// Takes over what the desk holds: whether its book is another, and whether the
+// mail changed.
+func (self *SidecarBurnerHomeViewController) takeDesk() (bookChanged bool, mailChanged bool) {
+	if !self.checkMember() {
+		return false, false
+	}
+	desk := self.desk.current()
+	before := self.current()
+	bookChanged = before.book != desk.book
+	unreadChanged := before.unread != desk.unread
+	mailChanged = self.inboxRevision != desk.inboxRevision
+	self.inboxRevision = desk.inboxRevision
+	sidecarViewSet(self.sidecarView, func(state *sidecarBurnerHomeState) {
+		state.bookRead = desk.bookRead
+		state.book = desk.book
+		state.bookCurrent = desk.bookCurrent
+		state.unread = desk.unread
+		state.choice = desk.choice
+		if bookChanged || unreadChanged {
+			self.workOut(state)
+		}
+	})
+	if bookChanged {
+		if zone := desk.book.zone(); zone != "" {
+			self.createForm.setSuffix("@" + zone)
+			self.newInboxForm.setSuffix("@" + zone)
+		}
+		self.createForm.listed(desk.book)
+		self.newInboxForm.listed(desk.book)
+	}
+	if bookChanged {
+		self.showCodes()
+	}
+	self.suggest()
+	return bookChanged, mailChanged
+}
+
+// Fills Create your address in, once the book says there is none.
+func (self *SidecarBurnerHomeViewController) suggest() {
+	if self.current().firstRun() {
+		self.createForm.suggest(sidecarMailSuggestedName(self.profileName))
+	}
+}
+
+func (self *SidecarBurnerHomeViewController) readStatus(asked bool) {
+	self.statusWaits.drop()
+	self.change(func(state *sidecarBurnerHomeState) {
+		state.statusRead.begin(asked)
+	})
+	sidecarViewAsk(self.sidecarView, &self.statusAsks, self.source.readStatus, func(status *sidecarDeskStatus, err error) {
+		now := time.Now()
+		self.change(func(state *sidecarBurnerHomeState) {
+			if err != nil {
+				// whether mail is on stays as it was read last. The indexer's line claims
+				// only what the last read said
+				state.statusRead.fail(err, self.statusReadAt)
+				state.indexer = SidecarMailIndexerUnknown
+				return
+			}
+			state.statusRead.answer(false)
+			state.status = status
+			state.indexer = status.indexer
+		})
+		if err == nil {
+			self.statusReadAt = now
+		}
+		sidecarViewAsk(self.sidecarView, &self.statusWaits, func(ctx context.Context) (bool, error) {
+			return true, sidecarViewWait(ctx, self.settings.StatusRefreshInterval)
+		}, func(passed bool, err error) {
+			if err == nil {
+				self.readStatus(false)
+			}
+		})
+	})
+}
+
+func (self *SidecarBurnerHomeViewController) readCodes() {
+	sidecarViewAsk(self.sidecarView, &self.codeAsks, func(ctx context.Context) ([]*sidecarDeskCode, error) {
+		return self.source.readCodes(ctx, max(time.Now().Add(-self.settings.MailCodeTimeout).UnixMilli(), 0))
+	}, func(codes []*sidecarDeskCode, err error) {
+		self.codesRead = codes
+		if err != nil {
+			self.codesRead = nil
+		}
+		self.showCodes()
+		wait := self.settings.CodeRetryInterval
+		if err == nil {
+			nowMillis := time.Now().UnixMilli()
+			end := int64(0)
+			for _, code := range codes {
+				if codeEnd := self.settings.codeEnd(code); nowMillis < codeEnd && (end == 0 || codeEnd < end) {
+					end = codeEnd
+				}
+			}
+			if end == 0 {
+				// none is live: the next one comes with new mail or a change of the book
+				self.codeWaits.drop()
+				return
+			}
+			wait = max(time.Duration(end-nowMillis)*time.Millisecond, self.settings.CodeRereadInterval)
+		}
+		sidecarViewAsk(self.sidecarView, &self.codeWaits, func(ctx context.Context) (bool, error) {
+			return true, sidecarViewWait(ctx, wait)
+		}, func(passed bool, err error) {
+			if err == nil {
+				// one that just ended is gone at once
+				self.showCodes()
+				self.readCodes()
+			}
+		})
+	})
+}
+
+// When a code stops being shown: at its own end, or for a message's code a while
+// after it came. 0 where nothing says that it is live.
+func (self *sidecarBurnerHomeSettings) codeEnd(code *sidecarDeskCode) int64 {
+	switch {
+	case 0 < code.expiresMillis:
+		return code.expiresMillis
+	case code.fromLogin || code.timeMillis <= 0:
+		return 0
+	}
+	return code.timeMillis + self.MailCodeTimeout.Milliseconds()
+}
+
+// Where the codes of one login or one address show.
+type sidecarDeskCodePlace struct {
+	category *sidecarDeskCategory
+	// the login's site, nil for an address
+	site *sidecarDeskSite
+	// the category has more than one site, so a code says whose it is
+	many bool
+}
+
+// Finds what category each live code is of, by its login or by the address it
+// came to.
+func (self *SidecarBurnerHomeViewController) showCodes() {
+	state := self.current()
+	if state.book != self.codeBook {
+		self.codeBook = state.book
+		self.codePlaces = state.book.codePlaces()
+	}
+	nowMillis := time.Now().UnixMilli()
+	codes := []*SidecarBurnerCode{}
+	counts := map[string]int{}
+	for _, code := range self.codesRead {
+		if self.settings.codeEnd(code) <= nowMillis {
+			continue
+		}
+		place := self.codePlaces["login "+code.entryId]
+		if place == nil {
+			_, domain, _ := strings.Cut(strings.ToLower(code.address), "@")
+			label, _, _ := strings.Cut(domain, ".")
+			if place = self.codePlaces["domain "+domain]; place == nil {
+				place = self.codePlaces["label "+label]
+			}
+		}
+		if place == nil || counts[place.category.label] == self.settings.CategoryCodeCount {
+			continue
+		}
+		counts[place.category.label] += 1
+		shown := &SidecarBurnerCode{
+			CategoryKey: place.category.label,
+			Code:        code.code,
+			CodeText:    sidecarMailCodeText(code.code),
+			EndMillis:   code.expiresMillis,
+		}
+		if code.expiresMillis != 0 {
+			shown.StartMillis = code.timeMillis
+		}
+		if place.site != nil && place.many {
+			shown.Site = place.site.name()
+		}
+		codes = append(codes, shown)
+	}
+	if len(codes) == 0 {
+		codes = nil
+	}
+	self.change(func(state *sidecarBurnerHomeState) {
+		state.codes = codes
+	})
+}
+
+// The categories that can have a live code, by their logins, domains and labels.
+// A burned one has none. A paused one's logins still work.
+func (self *sidecarDeskBook) codePlaces() map[string]*sidecarDeskCodePlace {
+	places := map[string]*sidecarDeskCodePlace{}
+	if self == nil {
+		return places
+	}
+	for _, category := range self.categories {
+		if category.state != sidecarDeskCategoryLive && category.state != sidecarDeskCategoryPaused {
+			continue
+		}
+		sites := category.liveSites()
+		for _, site := range sites {
+			if site.entryId != "" {
+				places["login "+site.entryId] = &sidecarDeskCodePlace{category: category, site: site, many: 1 < len(sites)}
+			}
+		}
+		place := &sidecarDeskCodePlace{category: category}
+		places["label "+strings.ToLower(category.label)] = place
+		if category.domain != "" {
+			places["domain "+strings.ToLower(category.domain)] = place
+		}
+	}
+	return places
+}
+
+func (self *sidecarDeskCategory) liveSites() []*sidecarDeskSite {
+	sites := []*sidecarDeskSite{}
+	for _, site := range self.sites {
+		if !site.burned {
+			sites = append(sites, site)
+		}
+	}
+	return sites
+}
+
+func (self *SidecarBurnerHomeViewController) newInboxAnswered(address string) {
+	self.desk.readBook()
+	if address == "" {
+		return
+	}
+	state := self.current()
+	if strings.TrimSpace(state.newInbox.displayName) == "" && !state.newInbox.outOfAllInboxes || !state.newInbox.open {
+		// it is as every new inbox is
+		self.closeNewInbox()
+		return
+	}
+	self.saveNewInbox(address)
+}
+
+// Saves the settings chosen for an inbox that was made. The inbox is never made
+// again.
+func (self *SidecarBurnerHomeViewController) saveNewInbox(address string) {
+	newInbox := self.current().newInbox
+	change := &sidecarDeskPreferenceChange{}
+	if name := strings.TrimSpace(newInbox.displayName); name != "" {
+		change.displayName = &name
+	}
+	if newInbox.outOfAllInboxes {
+		inAllInboxes := false
+		change.inAllInboxes = &inAllInboxes
+	}
+	self.change(func(state *sidecarBurnerHomeState) {
+		state.newInbox.address = address
+		state.newInbox.settings = SidecarNewInboxSettingsSaving
+		state.newInbox.settingsErrorId = ""
+	})
+	sidecarViewSend(self.sidecarView, &self.settingsSends, func(ctx context.Context) (bool, error) {
+		return true, self.source.setPreference(ctx, address, change)
+	}, func(saved bool, err error) {
+		self.desk.readBook()
+		if self.current().newInbox.address != address {
+			// it was closed meanwhile
+			return
+		}
+		if err == nil {
+			self.closeNewInbox()
+			return
+		}
+		self.change(func(state *sidecarBurnerHomeState) {
+			state.newInbox.settings = SidecarNewInboxSettingsFailed
+			state.newInbox.settingsErrorId = sidecarMailErrorIdOf(err)
+		})
+	})
+}
+
+func (self *SidecarBurnerHomeViewController) closeNewInbox() {
+	self.newInboxForm.reset()
+	self.change(func(state *sidecarBurnerHomeState) {
+		state.newInbox = sidecarNewInboxState{form: state.newInbox.form}
+	})
+}
+
+// Works the lists out from the book, the counts and the search of a state that is
+// being changed.
+func (self *SidecarBurnerHomeViewController) workOut(state *sidecarBurnerHomeState) {
+	query := strings.ToLower(state.query)
+	state.inboxCount, state.groupCount, state.categoryCount, state.burnedCount = 0, 0, 0, 0
+
+	inboxes := []*SidecarBurnerInboxRow{}
+	groups := []*SidecarBurnerInboxRow{}
+	// the rows shown, and how many match
+	categories := []*SidecarBurnerCategoryRow{}
+	burned := []*SidecarBurnerCategoryRow{}
+	matchCount := 0
+	burnedMatchCount := 0
+	if book := state.book; state.body() != SidecarBurnerHomeElsewhere && book != nil {
+		if book.notMine() == "" {
+			for _, row := range book.inboxRows(state.unread) {
+				state.inboxCount += 1
+				if sidecarMailMatches(query, row.Name, row.Address) {
+					inboxes = append(inboxes, row)
+				}
+			}
+		}
+		if !book.misses(sidecarDeskPartGroups) {
+			for _, row := range book.groupRows(state.unread, self.settings.GroupPeopleCount) {
+				state.groupCount += 1
+				if sidecarMailMatches(query, append(slices.Clone(row.People.getAll()), row.Name, row.Address)...) {
+					groups = append(groups, row)
+				}
+			}
+		}
+		if !book.misses(sidecarDeskPartCategories) {
+			for _, category := range book.categories {
+				isBurned := category.state == sidecarDeskCategoryBurned
+				if isBurned {
+					state.burnedCount += 1
+				} else {
+					state.categoryCount += 1
+				}
+				switch {
+				case !category.matches(query):
+				case !isBurned:
+					matchCount += 1
+					if matchCount <= self.categoryLimit {
+						categories = append(categories, category.row(state.unread, self.settings.CategorySiteCount))
+					}
+				case state.burnedOpen:
+					burnedMatchCount += 1
+					if burnedMatchCount <= self.burnedLimit {
+						burned = append(burned, category.row(state.unread, self.settings.CategorySiteCount))
+					}
+				}
+			}
+		}
+	}
+	state.inboxes = self.inboxKeeper.keep(&state.inboxes, inboxes, len(inboxes))
+	state.groups = self.groupKeeper.keep(&state.groups, groups, len(groups))
+	state.categories = self.categoryKeeper.keep(&state.categories, categories, matchCount)
+	state.burned = self.burnedKeeper.keep(&state.burned, burned, burnedMatchCount)
+}
+
+// Whether one of texts has the query in it, given in lower case.
+func sidecarMailMatches(query string, texts ...string) bool {
+	return query == "" || slices.ContainsFunc(texts, func(text string) bool {
+		return strings.Contains(strings.ToLower(text), query)
+	})
+}
+
+func (self *sidecarDeskCategory) matches(query string) bool {
+	if sidecarMailMatches(query, self.label, self.currentAddress) || sidecarMailMatches(query, self.addresses...) {
+		return true
+	}
+	return slices.ContainsFunc(self.sites, func(site *sidecarDeskSite) bool {
+		return !site.burned && sidecarMailMatches(query, append(slices.Clone(site.urls), site.title, site.username)...)
+	})
+}
+
+// The person's inboxes as rows, All inboxes first once they have an address of
+// their own (B2 lists admin@ alone).
+func (self *sidecarDeskBook) inboxRows(unread *sidecarDeskUnread) []*SidecarBurnerInboxRow {
+	rows := []*SidecarBurnerInboxRow{}
+	if self.hasOwn() {
+		rows = append(rows, &SidecarBurnerInboxRow{
+			Key: SidecarMailInboxAll, Kind: SidecarMailInboxAll, Unread: unread.ofInboxes(), Receives: true, People: NewStringList(),
+		})
+	}
+	for _, inbox := range self.inboxes(unread) {
+		rows = append(rows, &SidecarBurnerInboxRow{
+			Key:      inbox.address,
+			Kind:     inbox.kind,
+			Address:  inbox.address,
+			Name:     self.inboxName(inbox.address),
+			Unread:   unread.ofAddress(inbox.address),
+			Receives: inbox.known,
+			People:   NewStringList(),
+		})
+	}
+	return rows
+}
+
+// Whether the person has an address of their own.
+func (self *sidecarDeskBook) hasOwn() bool {
+	return slices.ContainsFunc(self.addresses, func(address *sidecarDeskAddress) bool {
+		return address.mine && address.kind == sidecarDeskKindId
+	})
+}
+
+// The person's groups as rows. People are named by the part of their address
+// before the @, since the core has no names (AN-12): those with one address of
+// their own, the rest counted.
+func (self *sidecarDeskBook) groupRows(unread *sidecarDeskUnread, peopleCount int) []*SidecarBurnerInboxRow {
+	kinds := map[string]string{}
+	for _, address := range self.addresses {
+		kinds[address.address] = address.kind
+	}
+	zone := self.zone()
+	rows := []*SidecarBurnerInboxRow{}
+	for _, group := range self.ownGroups() {
+		row := &SidecarBurnerInboxRow{
+			Key:         group.address,
+			Kind:        SidecarMailInboxGroup,
+			Address:     group.address,
+			Name:        self.inboxName(group.address),
+			Unread:      unread.ofAddress(group.address),
+			Receives:    group.known,
+			RepoId:      group.repoId,
+			You:         group.you(),
+			People:      NewStringList(),
+			OthersCount: len(group.members),
+			Manages:     group.manages,
+		}
+		nameCount := peopleCount
+		if row.You {
+			nameCount -= 1
+			row.OthersCount -= 1
+		}
+		for _, member := range group.members {
+			if member.me || nameCount <= row.People.Len() {
+				continue
+			}
+			own := ""
+			for _, address := range member.addresses {
+				if kinds[address] == sidecarDeskKindId {
+					if own != "" {
+						own = ""
+						break
+					}
+					own = address
+				}
+			}
+			if own != "" {
+				row.People.Add(sidecarMailLine(strings.TrimSuffix(own, "@"+zone)))
+				row.OthersCount -= 1
+			}
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+func (self *sidecarDeskCategory) row(unread *sidecarDeskUnread, siteCount int) *SidecarBurnerCategoryRow {
+	row := &SidecarBurnerCategoryRow{
+		Key:     self.label,
+		Address: cmp.Or(self.currentAddress, self.domain),
+		Sites:   NewStringList(),
+		Paused:  self.state == sidecarDeskCategoryPaused,
+		Burned:  self.state == sidecarDeskCategoryBurned,
+		Unread:  unread.ofCategory(self.label),
+	}
+	if row.Address == "" && 0 < len(self.addresses) {
+		row.Address = self.addresses[len(self.addresses)-1]
+	}
+	names := []string{}
+	for _, site := range self.liveSites() {
+		row.SiteCount += 1
+		row.HasPassword = row.HasPassword || site.hasPassword
+		row.HasPasskey = row.HasPasskey || site.hasPasskey
+		row.HasCode = row.HasCode || site.hasCode
+		row.HasNotes = row.HasNotes || site.hasNotes
+		if name := site.name(); name != "" && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	for _, name := range names[:min(siteCount, len(names))] {
+		row.Sites.Add(name)
+	}
+	row.MoreSitesCount = len(names) - row.Sites.Len()
+	return row
+}
+
+// What the home is, by what was read.
+func (self *sidecarBurnerHomeState) body() string {
+	book := self.book
+	if book == nil || self.bookRead.hidden != "" {
+		return SidecarBurnerHomeNone
+	}
+	if book.place != nil && book.place.mode == sidecarDeskPlaceElsewhere {
+		return SidecarBurnerHomeElsewhere
+	}
+	switch code, missing := book.unavailable[sidecarDeskPartAddresses]; {
+	case code == sidecarMailErrorNoMailbox:
+		return SidecarBurnerHomeOff
+	case missing || 0 < len(book.addresses):
+		return SidecarBurnerHomeMail
+	case book.place != nil && book.place.mode == sidecarDeskPlaceOff:
+		return SidecarBurnerHomeOff
+	case self.status != nil && !self.status.enabled:
+		// with no address at all, the status says whether mail is off. Alone it does
+		// not: offline it can be a word from before the first answer
+		return SidecarBurnerHomeOff
+	case self.status == nil && !self.statusRead.failed:
+		// until it says, nobody is asked for an address
+		return SidecarBurnerHomeNone
+	}
+	return SidecarBurnerHomeMail
+}
+
+// The person has no address of their own, which is known: whose each is, and
+// that the mail is here to make one in.
+func (self *sidecarBurnerHomeState) firstRun() bool {
+	return self.body() == SidecarBurnerHomeMail && self.book.notMine() == "" && !self.book.misses(sidecarDeskPartPlace) && !self.book.hasOwn()
+}
+
+func (self *sidecarBurnerHomeState) canAddInbox() bool {
+	return self.body() == SidecarBurnerHomeMail && self.book.notMine() == "" && !self.book.misses(sidecarDeskPartPlace) && self.book.hasOwn()
+}
+
+// Who can set an indexer up, by a book read since it last changed.
+func (self *sidecarBurnerHomeState) indexerAsk() string {
+	if self.indexer != SidecarMailIndexerNone || self.book == nil || !self.bookCurrent {
+		return SidecarBurnerAskNone
+	}
+	return self.book.indexerAsk()
+}
+
+// The snapshot but for its version and its lists.
+func (self *sidecarBurnerHomeState) snapshot() *SidecarBurnerHomeSnapshot {
+	snapshot := &SidecarBurnerHomeSnapshot{
+		Read:        self.bookRead.snapshot(),
+		Body:        self.body(),
+		Indexer:     self.indexer,
+		IndexerAsk:  self.indexerAsk(),
+		StorageFull: self.status != nil && self.status.storageFull,
+		CanAddInbox: self.canAddInbox(),
+
+		OffersSendWhenApproved: self.choice.offered,
+		SendWhenApproved:       self.choice.on,
+
+		CanWrite:      0 < self.inboxCount,
+		Query:         self.query,
+		InboxCount:    self.inboxCount,
+		GroupCount:    self.groupCount,
+		CategoryCount: self.categoryCount,
+		BurnedCount:   self.burnedCount,
+		Inboxes:       NewSidecarBurnerInboxRowList(),
+		Groups:        NewSidecarBurnerInboxRowList(),
+		Categories:    NewSidecarBurnerCategoryRowList(),
+		BurnedOpen:    self.burnedOpen,
+		Burned:        NewSidecarBurnerCategoryRowList(),
+		Codes:         NewSidecarBurnerCodeList(),
+	}
+	if snapshot.Body == SidecarBurnerHomeNone && snapshot.Read.State == SidecarReadContent {
+		snapshot.Read.State = SidecarReadLoading
+	}
+	for _, code := range self.codes {
+		snapshot.Codes.Add(code)
+	}
+	if self.firstRun() {
+		snapshot.Create = self.create.snapshot()
+	}
+	if self.newInbox.open {
+		snapshot.NewInbox = &SidecarNewInbox{
+			Form:            self.newInbox.form.snapshot(),
+			DisplayName:     self.newInbox.displayName,
+			InAllInboxes:    !self.newInbox.outOfAllInboxes,
+			Settings:        self.newInbox.settings,
+			SettingsErrorId: self.newInbox.settingsErrorId,
+			Address:         self.newInbox.address,
+		}
+	}
+	if book := self.book; book != nil {
+		snapshot.Receiver = book.place.receiverOf()
+		snapshot.InboxesErrorId = book.notMine()
+		snapshot.GroupsErrorId = book.unavailable[sidecarDeskPartGroups]
+		snapshot.CategoriesErrorId = book.unavailable[sidecarDeskPartCategories]
+		if 0 < len(book.categories) {
+			// with no categories there are no logins to miss
+			snapshot.LoginsErrorId = book.unavailable[sidecarDeskPartVault]
+		}
+	}
+	return snapshot
+}
