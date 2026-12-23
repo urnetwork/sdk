@@ -19,6 +19,12 @@ const isolatedLoadTestEnv = "URNETWORK_SDK_ISOLATED_LOAD_TEST"
 // child so the caller executes its test body exactly once.
 func runIsolatedLoadTest(t *testing.T) bool {
 	t.Helper()
+	return runIsolatedLoadTestWithEnv(t)
+}
+
+// As runIsolatedLoadTest, with environ added to the child's environment.
+func runIsolatedLoadTestWithEnv(t *testing.T, environ ...string) bool {
+	t.Helper()
 	if os.Getenv(isolatedLoadTestEnv) == t.Name() {
 		return false
 	}
@@ -28,7 +34,8 @@ func runIsolatedLoadTest(t *testing.T) bool {
 		"-test.run=^"+regexp.QuoteMeta(t.Name())+"$",
 		"-test.v",
 	)
-	cmd.Env = append(os.Environ(), isolatedLoadTestEnv+"="+t.Name())
+	// the last of two entries of one name counts
+	cmd.Env = append(append(os.Environ(), environ...), isolatedLoadTestEnv+"="+t.Name())
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("isolated load test failed: %v\n%s", err, output)

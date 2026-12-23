@@ -15,7 +15,7 @@ package sdk
 // client's settings and budgets), and the tunnel nat. A phone carries no
 // extender role (device_local_extender_mobile.go), so there is none to bound.
 //
-// Each test runs in a fresh process of this binary (runIsolatedLoadTest), so
+// Each test runs in a fresh process of this binary (runProviderScratchTest), so
 // goroutines earlier tests left behind neither allocate in its window nor
 // hold heap in its readings. Two kinds:
 //   - an operation's allocation: the heap bytes one run of it allocates,
@@ -36,6 +36,7 @@ package sdk
 import (
 	"net"
 	"net/netip"
+	"strconv"
 	"testing"
 
 	"github.com/urnetwork/connect"
@@ -53,6 +54,27 @@ import (
 //     goroutine was added. A load that adds no goroutine read -32 to +64 KiB
 //     (local route udp flows in flight, tunnel nat flows held).
 const providerScratchInFlightAllowance = (16 + 64) * 1024
+
+// The processors a test's process runs on: one, so that a reading is the same
+// on any host, as for the device's scratch (scratchDeviceProcessorCount). The
+// runtime hands out goroutine stacks from 32-KiB spans it keeps for each
+// processor, and all of a span counts as stacks while one stack in it is in
+// use. So the same goroutines read more the more processors they started on:
+// four downloads' 24 goroutines 96 KiB of stacks on 1 processor, 64 to 192 on
+// an iPhone's 6 and 64 to 288 on 10, the most an iPad has.
+//
+// The median of each load is the same on 1 and 6 processors, within 5% of its
+// bound. In 30 runs of each test, no load went past 0.90 of its bound on 1
+// processor, 0.92 on 6 and 1.01 on 10.
+const providerScratchProcessorCount = 1
+
+// Runs the calling test's body in a process of its own (runIsolatedLoadTest),
+// on providerScratchProcessorCount processors, and reports whether the caller
+// should return because that process ran it.
+func runProviderScratchTest(t *testing.T) bool {
+	t.Helper()
+	return runIsolatedLoadTestWithEnv(t, "GOMAXPROCS="+strconv.Itoa(providerScratchProcessorCount))
+}
 
 // A loopback peer's own cost for each connection it accepts and holds: the
 // net.TCPConn, its netFD and poll.FD, and the two addresses, about 0.5 KiB.
@@ -74,7 +96,7 @@ func providerScratchGoroutineBound(chargedBytes int64) int {
 // A new UDP flow on the local route: its datagram, the flow's socket and
 // registration with the shared reader, and the echo's return.
 func TestMemoryBoundScratchProviderLocalRouteUdpFlowOpenAllocation(t *testing.T) {
-	if runIsolatedLoadTest(t) {
+	if runProviderScratchTest(t) {
 		return
 	}
 	const warmCount, count = 4, 16
@@ -95,7 +117,7 @@ func TestMemoryBoundScratchProviderLocalRouteUdpFlowOpenAllocation(t *testing.T)
 
 // One datagram and its echo on an open local-route UDP flow.
 func TestMemoryBoundScratchProviderLocalRouteUdpDatagramAllocation(t *testing.T) {
-	if runIsolatedLoadTest(t) {
+	if runProviderScratchTest(t) {
 		return
 	}
 	const warmCount, count = 16, 256
@@ -118,7 +140,7 @@ func TestMemoryBoundScratchProviderLocalRouteUdpDatagramAllocation(t *testing.T)
 // 4-KiB claim (connect UdpBufferSettings.FlowMemoryByteCount). They share the
 // nat's readers, so they add no goroutine.
 func TestMemoryBoundScratchProviderLocalRouteUdpFlowsInFlight(t *testing.T) {
-	if runIsolatedLoadTest(t) {
+	if runProviderScratchTest(t) {
 		return
 	}
 	const offered = 384
@@ -153,7 +175,7 @@ func TestMemoryBoundScratchProviderLocalRouteUdpFlowsInFlight(t *testing.T) {
 // ten in all, within the 17 the nat ledger holds at a flow's lifetime claim
 // with its goroutines' stacks (connect TcpBufferSettings.FlowStackByteCount).
 func TestMemoryBoundScratchProviderLocalRouteTcpFlowOpenAllocation(t *testing.T) {
-	if runIsolatedLoadTest(t) {
+	if runProviderScratchTest(t) {
 		return
 	}
 	const warmCount, count = 2, 8
@@ -174,7 +196,7 @@ func TestMemoryBoundScratchProviderLocalRouteTcpFlowOpenAllocation(t *testing.T)
 // One 512-byte segment and its echo on an established local-route TCP flow,
 // with the ACKs that keep it moving.
 func TestMemoryBoundScratchProviderLocalRouteTcpSegmentAllocation(t *testing.T) {
-	if runIsolatedLoadTest(t) {
+	if runProviderScratchTest(t) {
 		return
 	}
 	const warmCount, count = 16, 128
@@ -195,7 +217,7 @@ func TestMemoryBoundScratchProviderLocalRouteTcpSegmentAllocation(t *testing.T) 
 // Local-route TCP flows whose dials are held at the device's local dial seam,
 // more SYNs offered than the nat ledger admits.
 func TestMemoryBoundScratchProviderLocalRouteTcpDialsInFlight(t *testing.T) {
-	if runIsolatedLoadTest(t) {
+	if runProviderScratchTest(t) {
 		return
 	}
 	const offered = 64
@@ -228,7 +250,7 @@ func TestMemoryBoundScratchProviderLocalRouteTcpDialsInFlight(t *testing.T) {
 // Established local-route TCP flows held idle at a peer that reads nothing,
 // more SYNs offered than the nat ledger admits.
 func TestMemoryBoundScratchProviderLocalRouteTcpFlowsInFlight(t *testing.T) {
-	if runIsolatedLoadTest(t) {
+	if runProviderScratchTest(t) {
 		return
 	}
 	const offered = 64
@@ -268,7 +290,7 @@ func TestMemoryBoundScratchProviderLocalRouteTcpFlowsInFlight(t *testing.T) {
 // Local-route TCP flows each holding a 24-KiB download the device has
 // received and not acknowledged: the return path's replay owners.
 func TestMemoryBoundScratchProviderLocalRouteTcpDownloadsInFlight(t *testing.T) {
-	if runIsolatedLoadTest(t) {
+	if runProviderScratchTest(t) {
 		return
 	}
 	const flowCount = 4
@@ -311,7 +333,7 @@ func TestMemoryBoundScratchProviderLocalRouteTcpDownloadsInFlight(t *testing.T) 
 // Providing turned on and back off: the exit nat and provider graph built by
 // the device, then closed and joined.
 func TestMemoryBoundScratchProviderProvideCycleAllocation(t *testing.T) {
-	if runIsolatedLoadTest(t) {
+	if runProviderScratchTest(t) {
 		return
 	}
 	const warmCount, count = 1, 4
@@ -330,7 +352,7 @@ func TestMemoryBoundScratchProviderProvideCycleAllocation(t *testing.T) {
 // What the device holds while providing over what it holds paused: the exit
 // nat, the provider, their workers and the security policy's tables.
 func TestMemoryBoundScratchProviderProvidingOverPausedInFlight(t *testing.T) {
-	if runIsolatedLoadTest(t) {
+	if runProviderScratchTest(t) {
 		return
 	}
 	ios := newProviderScratchIos(t)
@@ -344,7 +366,7 @@ func TestMemoryBoundScratchProviderProvidingOverPausedInFlight(t *testing.T) {
 // One datagram from a source through the provider and its exit nat, and the
 // echo's return through the provider client to the source's route.
 func TestMemoryBoundScratchProviderUdpDatagramAllocation(t *testing.T) {
-	if runIsolatedLoadTest(t) {
+	if runProviderScratchTest(t) {
 		return
 	}
 	const warmCount, count = 16, 256
@@ -368,7 +390,7 @@ func TestMemoryBoundScratchProviderUdpDatagramAllocation(t *testing.T) {
 // A new source's first datagram through the provider and its echo's return:
 // the source's lifecycle, its exit flow, and its return path.
 func TestMemoryBoundScratchProviderSourceOpenAllocation(t *testing.T) {
-	if runIsolatedLoadTest(t) {
+	if runProviderScratchTest(t) {
 		return
 	}
 	const warmCount, count = 2, 10
@@ -399,7 +421,7 @@ func TestMemoryBoundScratchProviderSourceOpenAllocation(t *testing.T) {
 // baseline, starts the exit nat's shared readers, which the nat's fixed claim
 // paid for before the baseline too.
 func TestMemoryBoundScratchProviderSourcesInFlight(t *testing.T) {
-	if runIsolatedLoadTest(t) {
+	if runProviderScratchTest(t) {
 		return
 	}
 	const offered = 192
@@ -441,7 +463,7 @@ func TestMemoryBoundScratchProviderSourcesInFlight(t *testing.T) {
 // Established TCP flows of one source through the provider, held idle at a
 // peer that reads nothing, more SYNs offered than the nat ledger admits.
 func TestMemoryBoundScratchProviderTcpFlowsInFlight(t *testing.T) {
-	if runIsolatedLoadTest(t) {
+	if runProviderScratchTest(t) {
 		return
 	}
 	const offered = 32
@@ -489,7 +511,7 @@ func TestMemoryBoundScratchProviderTcpFlowsInFlight(t *testing.T) {
 // TCP flows of one source through the provider whose dials are held at the
 // device's provider dial seam, more SYNs offered than the nat ledger admits.
 func TestMemoryBoundScratchProviderTcpDialsInFlight(t *testing.T) {
-	if runIsolatedLoadTest(t) {
+	if runProviderScratchTest(t) {
 		return
 	}
 	const offered = 32
@@ -562,7 +584,7 @@ func providerScratchTunnelNatPackets(count int) [][]byte {
 // A new flow's first datagram through the tunnel nat: its draw of an address
 // and port, and its entries in the flow tables.
 func TestMemoryBoundScratchProviderTunnelNatFlowOpenAllocation(t *testing.T) {
-	if runIsolatedLoadTest(t) {
+	if runProviderScratchTest(t) {
 		return
 	}
 	const warmCount, count = 64, 1024
@@ -588,7 +610,7 @@ func TestMemoryBoundScratchProviderTunnelNatFlowOpenAllocation(t *testing.T) {
 // Tunnel nat flows held, twice its cap offered: a full table evicts, so the
 // flows held stay at its cap.
 func TestMemoryBoundScratchProviderTunnelNatFlowsInFlight(t *testing.T) {
-	if runIsolatedLoadTest(t) {
+	if runProviderScratchTest(t) {
 		return
 	}
 	ios := newProviderScratchIos(t)
