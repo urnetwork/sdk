@@ -8,11 +8,13 @@ package main
 import (
 	"syscall/js"
 	"testing"
+	"time"
 )
 
 func TestPlanChangeWasmBindsTheStateAndActions(t *testing.T) {
 	host := NewAccountHost(js.Null(), []js.Value{js.ValueOf("http://127.0.0.1:9"), js.ValueOf("ws://127.0.0.1:9"), js.ValueOf("")}).(js.Value)
-	defer awaitApiPromise(t, host.Call("close"))
+	// called at the end: a closed host's controller changes nothing
+	defer func() { awaitApiPromise(t, host.Call("close")) }()
 	vc := host.Call("openPlanChangeViewController")
 	defer vc.Call("close")
 	for _, method := range []string{"start", "stop", "close", "getState", "addPlanChangeListener", "open", "pay"} {
@@ -54,6 +56,11 @@ func TestPlanChangeWasmBindsTheStateAndActions(t *testing.T) {
 		t.Fatalf("a listener's subscription is a %s", unsubscribe.Type())
 	}
 	vc.Call("open")
-	check(<-phases, "loading")
+	select {
+	case state := <-phases:
+		check(state, "loading")
+	case <-time.After(2 * time.Second):
+		t.Fatal("the listener got no state")
+	}
 	unsubscribe.Invoke()
 }
