@@ -45,6 +45,11 @@ type SidecarStorageStatus struct {
 	Migration          string `json:"migration,omitempty"`
 	PairedCount        int32  `json:"paired_count,omitempty"`
 	PairingPending     bool   `json:"pairing_pending,omitempty"`
+	// The store an export brought back beside the one in use: "unfinished", a restore that stopped, which the same Import
+	// goes on with; "words", waiting for the 12 words; "window", the words given and the 72 hours running; "" for none.
+	Restored string `json:"restored,omitempty"`
+	// When its export was taken.
+	RestoredExportMillis int64 `json:"restored_export_millis,omitempty"`
 }
 
 // The storage object on the daemon's event wire. The JS and mobile builds
@@ -83,6 +88,8 @@ type sidecarControlEventStorage struct {
 	Migration       string `json:"migration,omitempty"`
 	Paired          int    `json:"paired,omitempty"`
 	PairingPending  bool   `json:"pairing_pending,omitempty"`
+	Restored        string `json:"restored,omitempty"`
+	RestoredMs      int64  `json:"restored_export_ms,omitempty"`
 }
 
 func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
@@ -124,5 +131,7 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		Migration:          self.Migration,
 		PairedCount:        int32(min(max(self.Paired, 0), math.MaxInt32)),
 		PairingPending:     self.PairingPending,
+
+		Restored: self.Restored, RestoredExportMillis: self.RestoredMs,
 	}
 }

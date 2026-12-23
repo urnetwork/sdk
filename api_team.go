@@ -248,7 +248,16 @@ func (self *Api) teamAuthKeys(ctx context.Context) ([]byte, error) {
 
 // POST /network/auth-keys {duration_seconds, max_uses, tags, ephemeral, pre_approved}.
 func (self *Api) teamAuthKeyCreate(ctx context.Context, requestBody []byte) ([]byte, error) {
-	return self.teamPost(ctx, fmt.Sprintf("%s/network/auth-keys", self.apiUrl), requestBody)
+	return self.teamAuthKeyCreateFor(ctx, requestBody, nil)
+}
+
+// Makes a key with the captured session when one is supplied.
+func (self *Api) teamAuthKeyCreateFor(ctx context.Context, requestBody []byte, session *apiTeamMemberSession) ([]byte, error) {
+	requestUrl := fmt.Sprintf("%s/network/auth-keys", self.apiUrl)
+	if session != nil {
+		return session.send(ctx, requestUrl, requestBody)
+	}
+	return self.teamPost(ctx, requestUrl, requestBody)
 }
 
 // POST /network/auth-key-revoke {auth_key_id}.

@@ -2440,6 +2440,8 @@ public final class RawImpl implements Raw {
   }
   public interface Part8 extends Library {
     Pointer urnet_collapse_host_names_list(String a0);
+  }
+  public interface Part8 extends Library {
     long urnet_compare_points_leaderboard_keys(String a0, String a1, String a2);
     long urnet_compare_points_leaderboard_rows(String a0, String a1, String a2);
     long urnet_compare_points_leaderboard_values(String a0, String a1, String a2);
@@ -2746,6 +2748,8 @@ public final class RawImpl implements Raw {
   }
   public interface Part9 extends Library {
     byte urnet_set_extender_network_client_enabled(byte a0);
+  }
+  public interface Part9 extends Library {
     void urnet_set_extender_store_read_only(byte a0);
     byte urnet_set_ios_memory_policy_for_testing(byte a0);
     byte urnet_set_log_dir(String a0, PointerByReference a1);
