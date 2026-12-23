@@ -447,6 +447,35 @@ func TestSidecarMemoryShowsWhyThereIsNone(t *testing.T) {
 	})
 }
 
+// An edit that ends once the page is hidden is shown at the next Start. Until
+// then nothing more is read, and the memory is not held.
+func TestSidecarMemoryEditEndsWhileHidden(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		memory := newSidecarTestMemory(300)
+		memory.delay = time.Second
+		page := newSidecarTestMemoryPage(t, ownerCtx, memory)
+		page.Start()
+		shown := page.settle()
+		reads := memory.readCount
+		row := shown.Rows.Get(0)
+		page.Erase(row.Key, row.Version)
+		page.Stop()
+		page.settle()
+		if memory.editCount != 1 || memory.readCount != reads || page.pages.answer != nil {
+			t.Fatalf("%d edits, %d reads and %v held while hidden", memory.editCount, memory.readCount-reads, page.pages.answer != nil)
+		}
+		if act := page.GetSnapshot().Act; act != "" {
+			t.Fatalf("%s goes on", act)
+		}
+		page.Start()
+		now := page.settle()
+		if memory.readCount != reads+1 || now.SuccessCount+now.PreferenceCount+now.RepairCount != 299 || page.pages.answer == nil {
+			t.Fatalf("%d reads after the next start, %+v", memory.readCount-reads, *now)
+		}
+		page.Close()
+	})
+}
+
 // Once another member is signed in, the page shows none of it and changes none
 // of it, and the memory that was read is let go of.
 func TestSidecarMemoryEndsWithItsMember(t *testing.T) {

@@ -366,6 +366,19 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarWorkSegment{},
 		sdk.SidecarWorkWait{},
 		sdk.SidecarWorkStatus{},
+		// the shell: its tabs, bar, sync status and where a link lands
+		sdk.SidecarShellSnapshot{},
+		sdk.SidecarShellTab{},
+		sdk.SidecarShellRow{},
+		sdk.SidecarShellArea{},
+		sdk.SidecarShellBar{},
+		sdk.SidecarShellSync{},
+		sdk.SidecarShellLanding{},
+		// disclosures, other devices and connected services
+		// storage, pairing and a move (ST2 to ST18)
+		sdk.SidecarStorageWhere{},
+		sdk.SidecarStoragePart{},
+		sdk.SidecarStorageSync{},
 	}
 
 	for _, t := range types {

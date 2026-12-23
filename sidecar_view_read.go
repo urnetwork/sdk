@@ -258,7 +258,9 @@ func (self *sidecarSharedReader[S, T]) answered(answer T, err error) {
 	if err != nil {
 		hidden := false
 		self.view.change(func(state S) {
-			hidden = self.readOf(state).fail(err, self.answeredAt)
+			if hidden = self.readOf(state).fail(err, self.answeredAt); hidden {
+				self.view.forgetIn(state)
+			}
 		})
 		if hidden {
 			self.view.forgetState()
