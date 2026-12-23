@@ -1286,6 +1286,7 @@ func (self *sidecarApprovalsCoreBackend) devices(ctx context.Context) ([]*Sideca
 			This:             memberDevice.This,
 			ReadOnly:         memberDevice.ReadOnly,
 			Ephemeral:        memberDevice.Ephemeral,
+			CanApprove:       memberDevice.CanApprove,
 			State:            memberDevice.State,
 			AdmittedMillis:   sidecarMillisOf(memberDevice.AdmittedAt),
 			LastChangeMillis: sidecarMillisOf(memberDevice.LastChange),
@@ -1499,6 +1500,7 @@ type sidecarControlDevice struct {
 	This         bool   `json:"this,omitempty"`
 	ReadOnly     bool   `json:"read_only,omitempty"`
 	Ephemeral    bool   `json:"ephemeral,omitempty"`
+	CanApprove   bool   `json:"can_approve,omitempty"`
 	State        string `json:"state"`
 	AdmittedAtMs int64  `json:"admitted_at_ms,omitempty"`
 	LastChangeMs int64  `json:"last_change_ms,omitempty"`
@@ -1746,6 +1748,7 @@ func sidecarDevicesOfControl(replied []*sidecarControlDevice) []*SidecarDevice {
 			This:             device.This,
 			ReadOnly:         device.ReadOnly,
 			Ephemeral:        device.Ephemeral,
+			CanApprove:       device.CanApprove,
 			State:            device.State,
 			AdmittedMillis:   device.AdmittedAtMs,
 			LastChangeMillis: device.LastChangeMs,
