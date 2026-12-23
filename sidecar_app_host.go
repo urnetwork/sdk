@@ -59,7 +59,9 @@ const (
 	// the network is outside the preview (D-TRUST-3)
 	SidecarAppHostNotPreview = "not_preview"
 	// the sign-in doesn't say who it is of, which only a new one mends
-	SidecarAppHostPersonUnknown  = "person_unknown"
+	SidecarAppHostPersonUnknown = "person_unknown"
+	// the sidecar in this person's place is another member's of the network, which asking again won't mend
+	SidecarAppHostOtherSignIn    = "other_sign_in"
 	SidecarAppHostEnrollRefused  = "enroll_refused"
 	SidecarAppHostKeyStoreFailed = "keystore_failed"
 	SidecarAppHostOpenFailed     = "open_failed"
@@ -202,6 +204,8 @@ type sidecarAppCore struct {
 	sidecarId string
 	// the device client it is enrolled under, "" while the core doesn't know
 	parentClientId string
+	// the member whose sidecar it is, "" while the core doesn't know
+	memberId string
 }
 
 // What the app does for its Sidecar, and the person's language: the same for each one the host opens.
@@ -354,6 +358,8 @@ type SidecarAppHost struct {
 
 	sessionId int64
 	session   *sidecarAppSession
+	// the sign-in whose place the core said is another member's, nil for none. It opens nothing more in this process
+	othersAccount *sidecarAppAccount
 	// whose Sidecar the app had last, zero for none yet: a screen may still hold what is theirs
 	lastPerson sidecarAppPerson
 	// nil while no new sign-in is needed
@@ -739,7 +745,8 @@ func (self *SidecarAppHost) reconcileWithLock() {
 // What is to be open now, "" for nothing.
 func (self *SidecarAppHost) wantedWithLock() string {
 	switch {
-	case self.closed || !self.gateOpen || !self.unlocked || self.account == nil || self.account.namesNobody():
+	case self.closed || !self.gateOpen || !self.unlocked || self.account == nil || self.account.namesNobody() ||
+		self.othersAccount.sameSignIn(self.account):
 		return ""
 	case self.foreground, self.pausesWithLock():
 		return sidecarAppSessionApp
@@ -882,6 +889,9 @@ func (self *SidecarAppHost) read(session *sidecarAppSession, set func()) {
 			set()
 		}
 		session.core = &core
+		if core.memberId != "" && core.memberId != session.account.memberId.String() {
+			self.othersAccount = session.account
+		}
 		self.lastPerson = session.account.person()
 		if core.parentClientId != "" {
 			self.setEnrolledWithLock(session.instance, core.parentClientId)
@@ -967,6 +977,11 @@ func (self *SidecarAppHost) followWithLock() {
 			role.enroll(device, func(result *SidecarResult, err error) {
 				self.read(session, func() {
 					session.enrollRefusal = sidecarAppRefusalOf(result, err)
+					if session.enrollRefusal != nil && session.enrollRefusal.code == SidecarErrorOtherMember {
+						// the Sidecar closes, whatever its state: what it holds is the other person's
+						self.othersAccount = session.account
+						return
+					}
 					session.enrollRefusedOffline = session.core.stateId == SidecarAppHostOffline
 					if session.enrollRefusal == nil {
 						self.setEnrolledWithLock(session.instance, session.account.clientId)
@@ -1141,7 +1156,7 @@ func (self *SidecarAppHost) snapshotWithLock() *SidecarAppHostSnapshot {
 	case SidecarAppHostUnenrolled:
 		snapshot.Forgets = snapshot.ReasonId == SidecarAppHostSessionEnded
 	case SidecarAppHostUnavailable:
-		snapshot.Forgets = snapshot.ReasonId == SidecarAppHostPersonUnknown
+		snapshot.Forgets = snapshot.ReasonId == SidecarAppHostPersonUnknown || snapshot.ReasonId == SidecarAppHostOtherSignIn
 	}
 	if self.lastPersonLeftWithLock() {
 		snapshot.Forgets = true
@@ -1163,6 +1178,8 @@ func (self *SidecarAppHost) stateWithLock(session *sidecarAppSession) (stateId s
 		return SidecarAppHostNotSignedIn, "", ""
 	case self.account.namesNobody():
 		return SidecarAppHostUnavailable, SidecarAppHostPersonUnknown, ""
+	case self.othersAccount.sameSignIn(self.account):
+		return SidecarAppHostUnavailable, SidecarAppHostOtherSignIn, ""
 	case !self.foreground:
 		return SidecarAppHostPaused, "", ""
 	case !self.unlocked:

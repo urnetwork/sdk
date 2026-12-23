@@ -8,6 +8,7 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -48,6 +49,8 @@ type testAppPhone struct {
 	owners    []*Sidecar
 	// the members whose clients api bound to each sidecar
 	bound map[sidecar.Id][]string
+	// how many children api minted
+	mintCount int
 }
 
 func newTestAppPhone(t *testing.T) *testAppPhone {
@@ -84,6 +87,9 @@ func (self *testAppPhone) serve(w http.ResponseWriter, r *http.Request) {
 	reply := map[string]any{}
 	switch r.URL.Path {
 	case "/network/auth-client":
+		self.stateLock.Lock()
+		self.mintCount += 1
+		self.stateLock.Unlock()
 		child := maps.Clone(claims)
 		child["client_id"], child["strict_exp"] = sidecar.NewId().String(), true
 		reply = map[string]any{"by_client_jwt": credentialTestJwt(self.t, child), "client_id": child["client_id"], "admin_refused": true, "strict_exp": true}
@@ -106,6 +112,12 @@ func (self *testAppPhone) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 	}
 	json.NewEncoder(w).Encode(reply)
+}
+
+func (self *testAppPhone) mints() int {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.mintCount
 }
 
 func (self *testAppPhone) open(account *sidecarAppAccount, instance string, kindId string) (sidecarAppRole, error) {
@@ -294,6 +306,48 @@ func TestSidecarAppHostAnOwnerKeepsTheirsAsTheNetworkBecomesATeam(t *testing.T) 
 		connect.AssertEqual(t, phone.sidecarOf(team), owners)
 		phone.requireOnePersonEach()
 	}
+}
+
+// A state directory that came under another member's name is refused by its own client token, whatever the name says, and
+// stays that person's.
+func TestSidecarAppHostAnotherMembersStateUnderThisName(t *testing.T) {
+	phone := newTestAppPhone(t)
+	first := phone.sidecarOf(testAppMemberClaims(testAppMemberId))
+	phone.signOut()
+	move := func(from string, to string) {
+		if err := os.Rename(phone.stateDir(from), phone.stateDir(to)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	move(testAppInstance, testAppOtherMembersInstance)
+
+	signedIn := phone.signIn(testAppMemberClaims(testAppOtherMemberId))
+	phone.host.SetDevice(signedIn)
+	phone.until("it is refused", func(snapshot *SidecarAppHostSnapshot) bool { return snapshot.ReasonId == SidecarAppHostOtherSignIn })
+	phone.signOut()
+
+	// the core says the same to whoever opens it and asks for an enrollment
+	role, err := phone.open(phone.account(signedIn), testAppOtherMembersInstance, sidecarAppSessionApp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlocked := make(chan *SidecarResult, 1)
+	role.unlock(func(result *SidecarResult, err error) { unlocked <- result })
+	if result := <-unlocked; result == nil || !result.Ok {
+		t.Fatalf("the keychain stays locked: %+v", result)
+	}
+	mints := phone.mints()
+	if _, err := role.sidecar().enrollWithDeviceApi(t.Context(), signedIn.api); !errors.Is(err, sidecar.ErrSidecarOtherMember) {
+		t.Fatalf("another member's enrollment answered %v", err)
+	}
+	connect.AssertEqual(t, phone.mints(), mints)
+	closed := make(chan struct{})
+	role.close(func() { close(closed) })
+	<-closed
+
+	move(testAppOtherMembersInstance, testAppInstance)
+	connect.AssertEqual(t, phone.sidecarOf(testAppMemberClaims(testAppMemberId)), first)
+	phone.requireOnePersonEach()
 }
 
 // Whom the phone takes the sign-in for.

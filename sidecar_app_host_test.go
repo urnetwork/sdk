@@ -754,6 +754,52 @@ func TestSidecarAppHostOpensNoneForASignInThatNamesNobody(t *testing.T) {
 	})
 }
 
+// Another member's sidecar in this person's place: the core names whose it is, or refuses to go on with it. Nothing of
+// it is shown, and only another sign-in asks again.
+func TestSidecarAppHostClosesAnotherMembersSidecar(t *testing.T) {
+	refused := sidecarResultOf("", fmt.Errorf("enroll: %w", sidecar.ErrSidecarOtherMember))
+	connect.AssertEqual(t, refused.Code, SidecarErrorOtherMember)
+	for _, c := range []struct {
+		name string
+		core sidecarAppCore
+		// the core doesn't say whose it is until it is enrolled again
+		refused bool
+	}{
+		{name: "named", core: sidecarAppCore{stateId: "online", sidecarId: "theirs", memberId: testAppOtherMemberId}},
+		{name: "refused", core: sidecarAppCore{stateId: "unenrolled", reasonId: "expired"}, refused: true},
+		{name: "refused while it runs", core: sidecarAppCore{stateId: "online", sidecarId: "theirs"}, refused: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+				host.platform.phone.setEnrolledUnder(testAppOtherInstance, testAppOtherClientId)
+				host.SetDevice(&testAppDevice{networkId: testAppOtherNetworkId, memberId: testAppMemberId, clientId: testAppClientId})
+				host.SetForeground(true)
+				role := host.openedWith(c.core)
+				if c.refused {
+					role.enrolls[0](refused, nil)
+				}
+				connect.AssertEqual(t, role.isClosed(), true)
+				connect.AssertEqual(t, host.state(), "unavailable other_sign_in")
+				snapshot := host.GetSnapshot()
+				connect.AssertEqual(t, []bool{snapshot.CanRetry, snapshot.Runs, snapshot.Shows, snapshot.Forgets}, []bool{false, false, false, true})
+				connect.AssertEqual(t, snapshot.SidecarId, "")
+
+				role.finishClose()
+				host.Retry()
+				host.SetForeground(false)
+				host.SetWindow(SidecarAppWindowFill, 25000)
+				host.SetForeground(true)
+				connect.AssertEqual(t, host.openCount(), 1)
+				connect.AssertEqual(t, host.state(), "unavailable other_sign_in")
+
+				host.SetDevice(newTestAppDevice())
+				host.opened("online", "")
+				connect.AssertEqual(t, host.state(), "online")
+			})
+		})
+	}
+}
+
 // The state an earlier build named by the network alone is asked whose it is, and is that person's from there on.
 func TestSidecarAppHostAnEarlierBuildsState(t *testing.T) {
 	for _, c := range []struct {
