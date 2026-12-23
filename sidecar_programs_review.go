@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // The program controller's private checks and evaluation sheets. A fresh
 // snapshot supplies the exact entry, finding and action the person can take.
@@ -6,6 +6,7 @@ package sdk
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 
 	"github.com/urnetwork/sidecar"
@@ -20,16 +21,21 @@ type sidecarTemplateReviewParams struct {
 
 // Reads the installed checks and the actions available on this device.
 func (self *SidecarPrograms) TemplateChecks(programId string) (string, error) {
-	return traceWithReturnError(func() (string, error) { return self.templateReview(programId, false) })
+	return self.templateReviewWithCtx(self.ctx(), programId, false)
 }
 
 // Reads measured results and any compared drafts. No new model work starts.
 func (self *SidecarPrograms) TemplateReport(programId string) (string, error) {
-	return traceWithReturnError(func() (string, error) { return self.templateReview(programId, true) })
+	return self.templateReviewWithCtx(self.ctx(), programId, true)
+}
+
+// Either, ended by ctx as well, for a view that closes before the answer.
+func (self *SidecarPrograms) templateReviewWithCtx(ctx context.Context, programId string, report bool) (string, error) {
+	return traceWithReturnError(func() (string, error) { return self.templateReview(ctx, programId, report) })
 }
 
 // Only the selected controller's member is eligible.
-func (self *SidecarPrograms) templateReview(programId string, report bool) (string, error) {
+func (self *SidecarPrograms) templateReview(ctx context.Context, programId string, report bool) (string, error) {
 	id, err := sidecarProgramsId(programId)
 	if err != nil {
 		return "", err
@@ -40,9 +46,9 @@ func (self *SidecarPrograms) templateReview(programId string, report bool) (stri
 			return "", err
 		}
 		if report {
-			return sidecarProgramsJson(standing.TemplateReport(self.ctx(), id))
+			return sidecarProgramsJson(standing.TemplateReport(ctx, id))
 		}
-		return sidecarProgramsJson(standing.TemplateChecks(self.ctx(), id))
+		return sidecarProgramsJson(standing.TemplateChecks(ctx, id))
 	}
 	remote := self.args.remote
 	if remote == nil {
@@ -54,7 +60,7 @@ func (self *SidecarPrograms) templateReview(programId string, report bool) (stri
 	}
 	request := &sidecarTemplateReviewParams{Network: sidecarSupportNetwork(remote), ProgramId: &id}
 	var reply json.RawMessage
-	if err := remote.call(self.ctx(), method, request, false, &reply); err != nil {
+	if err := remote.call(ctx, method, request, false, &reply); err != nil {
 		return "", err
 	}
 	return string(reply), nil

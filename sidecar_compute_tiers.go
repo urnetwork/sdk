@@ -4,7 +4,9 @@
 package sdk
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	"github.com/urnetwork/sidecar"
@@ -45,7 +47,7 @@ type sidecarControlComputeRequest struct {
 // clears any previous offer. A background upsell cannot refresh it.
 func (self *SidecarCompute) Tiers() (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		word, plans, err := self.tiers()
+		word, plans, err := self.tiers(self.ctx())
 		reviews := map[sidecar.ComputeTier]*sidecar.ComputeTierReview{}
 		for _, level := range []sidecar.ComputeTier{sidecar.ComputeTierMini, sidecar.ComputeTierPro, sidecar.ComputeTierUltra} {
 			if review := plans.Review(level); review != nil {
@@ -61,21 +63,21 @@ func (self *SidecarCompute) Tiers() (string, error) {
 
 // Bind local prices to the enrolled network, never an id from the
 // server response. Only the remote control daemon supplies its own id.
-func (self *SidecarCompute) tiers() (string, *sidecar.ComputeTiers, error) {
+func (self *SidecarCompute) tiers(ctx context.Context) (string, *sidecar.ComputeTiers, error) {
 	client, remote, err := self.backend()
 	if err != nil {
 		return "", nil, err
 	}
 	if remote == nil {
 		network := self.args.local.NetworkId()
-		plans, err := client.Tiers(self.ctx())
+		plans, err := client.Tiers(ctx)
 		if err != nil {
 			word, err := sidecarComputeJson(nil, err)
 			return word, nil, err
 		}
 		return sidecarLocalComputeTiers(plans, network, self.args.local.NetworkId())
 	}
-	word, err := self.remoteJson(remote, sidecarControlMethodComputeTiers, &sidecarControlComputeParams{Network: sidecarSupportNetwork(remote)}, false)
+	word, err := sidecarComputeRemoteJson(ctx, remote, sidecarControlMethodComputeTiers, &sidecarControlComputeParams{Network: sidecarSupportNetwork(remote)}, false)
 	if err != nil || sidecarComputeRemoteRefusal(word) != nil {
 		return word, nil, err
 	}
@@ -116,28 +118,43 @@ func (self *SidecarCompute) Subscribe(tier string) (string, error) {
 		reviewed := self.reviews[level]
 		self.reviews = nil
 		self.stateLock.Unlock()
-		word, plans, err := self.tiers()
+		checkout, _, err := self.subscribe(self.ctx(), level, reviewed)
 		if err != nil {
 			return "", err
 		}
-		if refusal := sidecarComputeRemoteRefusal(word); refusal != nil {
-			return "", &sidecarComputeRefusalError{code: refusal.Code}
-		}
-		if !plans.MayBuy {
-			return "", &sidecarComputeRefusalError{code: "may_not_buy"}
-		}
-		if !plans.SalesOpen {
-			return "", &sidecarComputeRefusalError{code: "sales_closed"}
-		}
-		if plans.Period != nil && plans.Period.Market != "stripe" {
-			return "", &sidecarComputeRefusalError{code: "manage_in_store"}
-		}
-		current := plans.Review(level)
-		if current == nil || reviewed == nil || *reviewed != *current {
-			return "", errSidecarComputeRequest
-		}
-		return self.checkout(&sidecar.ComputeCheckoutArgs{Tier: level}, plans)
+		return checkout.Url, nil
 	})
+}
+
+// The plan is not what was reviewed: its price, the network or the paid
+// period moved. Nothing was sent.
+var errSidecarComputeReviewMoved = fmt.Errorf("%w: the plan is not the one reviewed", errSidecarComputeRequest)
+
+// Subscribe from the exact offer the person saw. sent is whether the
+// checkout was asked for: before that nothing can have been charged.
+func (self *SidecarCompute) subscribe(ctx context.Context, level sidecar.ComputeTier, reviewed *sidecar.ComputeTierReview) (checkout *sidecar.ComputeCheckout, sent bool, err error) {
+	word, plans, err := self.tiers(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	if refusal := sidecarComputeRemoteRefusal(word); refusal != nil {
+		return nil, false, &sidecarComputeRefusalError{code: refusal.Code}
+	}
+	if !plans.MayBuy {
+		return nil, false, &sidecarComputeRefusalError{code: "may_not_buy"}
+	}
+	if !plans.SalesOpen {
+		return nil, false, &sidecarComputeRefusalError{code: "sales_closed"}
+	}
+	if plans.Period != nil && plans.Period.Market != "stripe" {
+		return nil, false, &sidecarComputeRefusalError{code: "manage_in_store"}
+	}
+	current := plans.Review(level)
+	if current == nil || reviewed == nil || *reviewed != *current {
+		return nil, false, errSidecarComputeReviewMoved
+	}
+	checkout, err = self.checkout(ctx, &sidecar.ComputeCheckoutArgs{Tier: level}, plans)
+	return checkout, true, err
 }
 
 // A card checkout or an invoice in a supported coin. This never sends a
@@ -280,7 +297,7 @@ func (self *SidecarCompute) Upsell(action string) (string, error) {
 		if input.Onboarding || input.Reason != "balance" || sidecar.ComputeSuggestedPlan(input.Action, "") == "" {
 			return sidecarComputeJson(&sidecar.ComputeUpsell{}, nil)
 		}
-		word, tiers, err := self.tiers()
+		word, tiers, err := self.tiers(self.ctx())
 		if err != nil || sidecarComputeRemoteRefusal(word) != nil {
 			return word, err
 		}

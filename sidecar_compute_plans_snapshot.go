@@ -1,0 +1,605 @@
+//go:build !ios_extension
+
+package sdk
+
+// sidecar_compute_plans_snapshot.go -- what an app draws of the plan sheets
+// (DESIGN-UI T63 to T68). Ids, amounts and times, never sentences. Money is
+// in nano-USD, except StorePrice, which is the store's own text.
+
+import (
+	"strings"
+)
+
+// The plan sheets at one moment. Immutable.
+type SidecarComputePlansSnapshot struct {
+	// Rises at every change, and is never 0.
+	Version int64 `json:"version"`
+	// The read of the plans. It never hides a payment.
+	Read *SidecarReadState `json:"read"`
+
+	// The sheet to show (SidecarComputeSheet*), "" for none.
+	Sheet string `json:"sheet"`
+	// What needed compute, "" when no sheet is open: model, enclave, search or
+	// storage.
+	Action string `json:"action"`
+	// The sheet can be closed now.
+	CanDismiss bool `json:"can_dismiss"`
+	// Pay as you go reached its limit, which is raised on the web.
+	RaiseCap bool `json:"raise_cap"`
+
+	NetworkPlan string `json:"network_plan"`
+	// The plan in force: the compute plan's, else the network's.
+	CurrentPlan string `json:"current_plan"`
+	MayBuy      bool   `json:"may_buy"`
+	SalesOpen   bool   `json:"sales_open"`
+	// The compute plan being paid for: the market that renews it (stripe,
+	// app_store, google_play) and when its month ends. "" and 0 for none.
+	PaidMarket    string `json:"paid_market"`
+	PaidEndMillis int64  `json:"paid_end_millis"`
+
+	// UR Pro's renewals that go on beside the compute plan, which includes Pro.
+	// None before a compute plan is paid for. ManageRenewal opens where one is
+	// ended. ManageState is a SidecarComputeAction*.
+	ProRenewals *SidecarComputeProRenewalList `json:"pro_renewals"`
+	ManageState string                        `json:"manage_state"`
+
+	Plans      *SidecarComputePlanRowList `json:"plans"`
+	ChosenPlan string                     `json:"chosen_plan"`
+	// The most a change to the chosen plan adds to this month, 0 when no compute
+	// plan is in force.
+	ChangeNanoUsd int64 `json:"change_nano_usd"`
+
+	// The prices beside the plans, 0 when not known.
+	EnclaveMonthNanoUsd   int64 `json:"enclave_month_nano_usd"`
+	StorageGbMonthNanoUsd int64 `json:"storage_gb_month_nano_usd"`
+	SearchNanoUsd         int64 `json:"search_nano_usd"`
+
+	// The one button of the sheet.
+	Button *SidecarComputeButton `json:"button"`
+	// The last payment, also while no sheet is open.
+	Purchase *SidecarComputePurchase `json:"purchase"`
+
+	// Credits to buy, in dollars, and what is on sale with the method.
+	Credits        int64 `json:"credits"`
+	CreditsMin     int64 `json:"credits_min"`
+	CreditsMax     int64 `json:"credits_max"`
+	CreditsStep    int64 `json:"credits_step"`
+	CreditsLowered bool  `json:"credits_lowered"`
+	// card, or a coin's id (CryptoAsset*).
+	CreditsMethod string      `json:"credits_method"`
+	Methods       *StringList `json:"methods"`
+	// A coin's invoice, nil for none.
+	Invoice *SidecarComputeInvoice `json:"invoice"`
+
+	// Asking those who may buy (SidecarComputeRequest*).
+	RequestState   string `json:"request_state"`
+	RequestErrorId string `json:"request_error_id"`
+	// What members asked for, for one who may buy.
+	Requests *SidecarComputeRequestRowList `json:"requests"`
+
+	// T67, nil while its sheet is not open: what is chosen, the saved enclaves,
+	// the shapes to choose from, and the sellers of the shape, the cheapest first.
+	Launch   *SidecarComputeLaunch         `json:"launch"`
+	Enclaves *SidecarComputeEnclaveRowList `json:"enclaves"`
+	Shapes   *StringList                   `json:"shapes"`
+	Sellers  *SidecarComputeSellerRowList  `json:"sellers"`
+
+	// What keeping a file costs, all 0 for none.
+	StorageByteCount        int64 `json:"storage_byte_count"`
+	StorageRetentionNanoUsd int64 `json:"storage_retention_nano_usd"`
+	StorageMonthNanoUsd     int64 `json:"storage_month_nano_usd"`
+
+	// The first suggestion to show (SidecarComputeSuggestion*). The app keeps it.
+	Suggestion string `json:"suggestion"`
+
+	// What the app is asked to do, the first first.
+	Handoffs *SidecarComputeHandoffList `json:"handoffs"`
+}
+
+type SidecarComputeProRenewal struct {
+	// stripe, app_store or google_play
+	Market      string `json:"market"`
+	RenewMillis int64  `json:"renew_millis"`
+}
+
+type SidecarComputeProRenewalList struct {
+	exportedList[*SidecarComputeProRenewal]
+}
+
+func NewSidecarComputeProRenewalList() *SidecarComputeProRenewalList {
+	return &SidecarComputeProRenewalList{exportedList: *newExportedList[*SidecarComputeProRenewal]()}
+}
+
+// A plan of T63. Reason says why it can't be bought here
+// (SidecarComputeReason*), "" when it can.
+type SidecarComputePlanRow struct {
+	Plan           string `json:"plan"`
+	Name           string `json:"name"`
+	Compute        bool   `json:"compute"`
+	MonthNanoUsd   int64  `json:"month_nano_usd"`
+	ComputeCredits int64  `json:"compute_credits"`
+	Current        bool   `json:"current"`
+	Chosen         bool   `json:"chosen"`
+	Reason         string `json:"reason"`
+	// The store's product and its own price, "" where no store sells it.
+	ProductId  string `json:"product_id"`
+	StorePrice string `json:"store_price"`
+}
+
+type SidecarComputePlanRowList struct {
+	exportedList[*SidecarComputePlanRow]
+}
+
+func NewSidecarComputePlanRowList() *SidecarComputePlanRowList {
+	return &SidecarComputePlanRowList{exportedList: *newExportedList[*SidecarComputePlanRow]()}
+}
+
+type SidecarComputeButton struct {
+	// SidecarComputeAct*, "" for no button
+	Act string `json:"act"`
+	// SidecarComputeButton*
+	State string `json:"state"`
+	// Why it is off (SidecarComputeReason*).
+	Reason string `json:"reason"`
+	// What pressing it agrees to, handed back with Proceed.
+	OfferId string `json:"offer_id"`
+	// The price to show on it, 0 for none.
+	NanoUsd    int64  `json:"nano_usd"`
+	StorePrice string `json:"store_price"`
+	// Pressing it charges at once: say so before it is pressed.
+	ChargesNow bool `json:"charges_now"`
+	// The network is a guest's, and pressing it asks for a sign-in, after which
+	// the same payment goes on by itself: say why before it is pressed.
+	SignInFirst bool `json:"sign_in_first"`
+}
+
+type SidecarComputePurchase struct {
+	// Which payment it is, 0 for none.
+	PurchaseId int64 `json:"purchase_id"`
+	// SidecarComputePurchase*
+	State string `json:"state"`
+	// Whether it took money (SidecarComputeMoney*): what is said first.
+	MoneyMoved string `json:"money_moved"`
+	// Why it stands where it does (SidecarComputeError*).
+	ErrorId string `json:"error_id"`
+	Plan    string `json:"plan"`
+	Credits int64  `json:"credits"`
+	Method  string `json:"method"`
+	// The checkout page while it is open, to copy when no browser opened.
+	Url string `json:"url"`
+}
+
+// A coin's invoice, shown exactly as given: the amount and the address are what
+// a wallet must send.
+type SidecarComputeInvoice struct {
+	Credits        int64  `json:"credits"`
+	Asset          string `json:"asset"`
+	Network        string `json:"network"`
+	NetworkWarning string `json:"network_warning"`
+	Amount         string `json:"amount"`
+	Address        string `json:"address"`
+	Memo           string `json:"memo"`
+	// What a wallet opens, and the code's text. Each is "" when it did not check
+	// out, and the address and the amount are then copied.
+	WalletUri     string `json:"wallet_uri"`
+	QrText        string `json:"qr_text"`
+	ExpiresMillis int64  `json:"expires_millis"`
+	Expired       bool   `json:"expired"`
+}
+
+type SidecarComputeRequestRow struct {
+	// OpenRequest's
+	Key string `json:"key"`
+	// The member as this device names them, "" when it can't: say that a member
+	// asked, never their id.
+	MemberName      string `json:"member_name"`
+	Action          string `json:"action"`
+	Plan            string `json:"plan"`
+	RequestedMillis int64  `json:"requested_millis"`
+}
+
+type SidecarComputeRequestRowList struct {
+	exportedList[*SidecarComputeRequestRow]
+}
+
+func NewSidecarComputeRequestRowList() *SidecarComputeRequestRowList {
+	return &SidecarComputeRequestRowList{exportedList: *newExportedList[*SidecarComputeRequestRow]()}
+}
+
+// T67 as it stands.
+type SidecarComputeLaunch struct {
+	Read *SidecarReadState `json:"read"`
+	// indexer, or agents
+	Role string `json:"role"`
+	// SidecarComputeLaunch*
+	State string `json:"state"`
+	// SidecarComputeError*
+	ErrorId string `json:"error_id"`
+
+	Name  string `json:"name"`
+	Shape string `json:"shape"`
+	// The saved enclave that is started again, "" for a new one.
+	RestartId string `json:"restart_id"`
+	// The seller the person chose, "" until they do.
+	Provider string `json:"provider"`
+	// The month is set aside, and what that takes, 0 while no seller is chosen.
+	Reserve        bool  `json:"reserve"`
+	ReserveNanoUsd int64 `json:"reserve_nano_usd"`
+	// What the shape costs a month above the smallest one, 0 for nothing.
+	ShapeMoreNanoUsd int64 `json:"shape_more_nano_usd"`
+
+	// How many offers there are over every shape, and how to lay them out:
+	// small, medium by shape, large with a search.
+	OfferCount int64  `json:"offer_count"`
+	Layout     string `json:"layout"`
+	// The sellers of the shape that match the search, of which Sellers has the
+	// first.
+	Search      string `json:"search"`
+	SellerCount int64  `json:"seller_count"`
+
+	// What the device would start, nil outside of a review.
+	Terms *SidecarComputeLaunchTerms `json:"terms"`
+	// The text to read and accept first, nil for none.
+	Disclosure *SidecarComputeDisclosure `json:"disclosure"`
+}
+
+// How T67 lays out its offers.
+const (
+	SidecarComputeLayoutSmall  = "small"
+	SidecarComputeLayoutMedium = "medium"
+	SidecarComputeLayoutLarge  = "large"
+)
+
+// The terms the device answered: what is started, and nothing else is.
+type SidecarComputeLaunchTerms struct {
+	Name     string `json:"name"`
+	Role     string `json:"role"`
+	Shape    string `json:"shape"`
+	Provider string `json:"provider"`
+	// The unnamed holder's label, "" for a holder that is named.
+	Label string `json:"label"`
+	// Where the holder says it is, which proves nothing.
+	RegionClaim    string `json:"region_claim"`
+	Egress         string `json:"egress"`
+	HourNanoUsd    int64  `json:"hour_nano_usd"`
+	Reserve        bool   `json:"reserve"`
+	ReserveNanoUsd int64  `json:"reserve_nano_usd"`
+	// It goes on where the saved enclave was.
+	Restart bool `json:"restart"`
+}
+
+// A provider's signed disclosure, in the language it was signed in. The app
+// says when it is on the screen (DisclosureShown).
+type SidecarComputeDisclosure struct {
+	Id           string      `json:"id"`
+	Version      int64       `json:"version"`
+	Label        string      `json:"label"`
+	Asks         string      `json:"asks"`
+	Summary      string      `json:"summary"`
+	ExposedLines *StringList `json:"exposed_lines"`
+	PrivateLines *StringList `json:"private_lines"`
+	Shown        bool        `json:"shown"`
+}
+
+type SidecarComputeEnclaveRow struct {
+	// ChooseEnclave's
+	EnclaveId string `json:"enclave_id"`
+	Name      string `json:"name"`
+	Running   bool   `json:"running"`
+	// Its month is set aside until then, 0 for not, with what is left of it.
+	ReservedUntilMillis int64 `json:"reserved_until_millis"`
+	ReserveLeftNanoUsd  int64 `json:"reserve_left_nano_usd"`
+	Chosen              bool  `json:"chosen"`
+}
+
+type SidecarComputeEnclaveRowList struct {
+	exportedList[*SidecarComputeEnclaveRow]
+}
+
+func NewSidecarComputeEnclaveRowList() *SidecarComputeEnclaveRowList {
+	return &SidecarComputeEnclaveRowList{exportedList: *newExportedList[*SidecarComputeEnclaveRow]()}
+}
+
+// A seller to choose, or with Cloud set the price of a cloud the person
+// connected, which opens that cloud's setup and is never chosen here.
+type SidecarComputeSellerRow struct {
+	Key string `json:"key"`
+	// ChooseSeller's, "" for a connected cloud
+	Provider    string `json:"provider"`
+	Label       string `json:"label"`
+	RegionClaim string `json:"region_claim"`
+	HourNanoUsd int64  `json:"hour_nano_usd"`
+	// 30 days of it, and how much that is above the cheapest row.
+	ReserveNanoUsd int64 `json:"reserve_nano_usd"`
+	MoreNanoUsd    int64 `json:"more_nano_usd"`
+	Chosen         bool  `json:"chosen"`
+	// aws or gcp, "" for a seller; its holder's name, and what the holder could
+	// do (SidecarComputeCloud*).
+	Cloud       string `json:"cloud"`
+	CloudHolder string `json:"cloud_holder"`
+	CloudLine   string `json:"cloud_line"`
+}
+
+type SidecarComputeSellerRowList struct {
+	exportedList[*SidecarComputeSellerRow]
+}
+
+func NewSidecarComputeSellerRowList() *SidecarComputeSellerRowList {
+	return &SidecarComputeSellerRowList{exportedList: *newExportedList[*SidecarComputeSellerRow]()}
+}
+
+// One thing only the app can do (SidecarComputeHandoff*). Take it with
+// TakeHandoff, and say how it went with HandoffDone.
+type SidecarComputeHandoff struct {
+	HandoffId int64  `json:"handoff_id"`
+	Kind      string `json:"kind"`
+	// buy_in_store: the product, and the account id to buy it for. The
+	// subscription it takes the place of, "" for none, and how that is charged
+	// (SidecarComputeReplace*).
+	ProductId        string `json:"product_id"`
+	AccountId        string `json:"account_id"`
+	ReplaceProductId string `json:"replace_product_id"`
+	ReplaceMode      string `json:"replace_mode"`
+	// open_url
+	Url string `json:"url"`
+	// finish, acknowledge, forget: ReportPurchase's
+	ProofId string `json:"proof_id"`
+}
+
+type SidecarComputeHandoffList struct {
+	exportedList[*SidecarComputeHandoff]
+}
+
+func NewSidecarComputeHandoffList() *SidecarComputeHandoffList {
+	return &SidecarComputeHandoffList{exportedList: *newExportedList[*SidecarComputeHandoff]()}
+}
+
+// The plan sheets now. From memory, on any thread.
+func (self *SidecarComputePlansViewController) GetSnapshot() *SidecarComputePlansSnapshot {
+	return self.GetSnapshotSince(0)
+}
+
+// The same: nothing here is long enough to send in parts.
+func (self *SidecarComputePlansViewController) GetSnapshotSince(heldVersion int64) *SidecarComputePlansSnapshot {
+	state, version, _ := self.since(heldVersion)
+	return state.snapshot(version)
+}
+
+// The shape whose month stands for an enclave's beside the plans (§48.4).
+const sidecarComputeSummaryShape = "cpu-1"
+
+func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePlansSnapshot {
+	button := self.button()
+	purchase := self.purchase
+	purchaseState := purchase.state
+	if purchaseState == SidecarComputePurchaseSignIn && self.guest == SidecarComputeGuestNo {
+		// signed in: nothing more is asked of the person
+		purchaseState = SidecarComputePurchaseChecking
+	}
+	snapshot := &SidecarComputePlansSnapshot{
+		Version:     version,
+		Read:        self.read.snapshot(),
+		Sheet:       self.sheet,
+		Action:      self.action,
+		CanDismiss:  !purchase.holdsSheet(),
+		RaiseCap:    self.raiseCap,
+		ProRenewals: NewSidecarComputeProRenewalList(),
+		Plans:       NewSidecarComputePlanRowList(),
+		ChosenPlan:  self.chosen,
+		Button: &SidecarComputeButton{
+			Act: button.act, State: button.state, Reason: button.reason, OfferId: button.offerId,
+			NanoUsd: button.nanoUsd, StorePrice: button.storePrice, ChargesNow: button.chargesNow,
+			SignInFirst: button.signInFirst,
+		},
+		Purchase: &SidecarComputePurchase{
+			PurchaseId: purchase.purchaseId, State: purchaseState, MoneyMoved: purchase.money, ErrorId: purchase.errorId,
+			Plan: purchase.plan, Credits: purchase.credits, Method: purchase.method, Url: purchase.url,
+		},
+		Credits:        self.credits,
+		CreditsLowered: self.creditsLowered,
+		CreditsMethod:  self.method,
+		Methods:        NewStringList(),
+		RequestState:   self.requestState,
+		ManageState:    self.manageState,
+		RequestErrorId: self.requestErrorId,
+		Requests:       NewSidecarComputeRequestRowList(),
+		Enclaves:       NewSidecarComputeEnclaveRowList(),
+		Shapes:         NewStringList(),
+		Sellers:        NewSidecarComputeSellerRowList(),
+		Suggestion:     self.suggestion,
+		Invoice:        self.invoice.shown(self.expired),
+		Handoffs:       NewSidecarComputeHandoffList(),
+	}
+	if sidecarComputeRoleOf(self.sheet) != "" {
+		self.addLaunch(snapshot)
+	}
+	if storage := self.storage; storage != nil {
+		snapshot.StorageByteCount = storage.byteCount
+		snapshot.StorageRetentionNanoUsd = storage.retentionNanoUsd
+		snapshot.StorageMonthNanoUsd = storage.monthNanoUsd
+	}
+	for _, handoff := range self.handoffs {
+		snapshot.Handoffs.Add(&SidecarComputeHandoff{
+			HandoffId: handoff.handoffId, Kind: handoff.kind, ProductId: handoff.productId, AccountId: handoff.accountId,
+			ReplaceProductId: handoff.replaceProductId, ReplaceMode: handoff.replaceMode, Url: handoff.url, ProofId: handoff.proofId,
+		})
+	}
+	catalog := self.catalog
+	if catalog == nil {
+		return snapshot
+	}
+	snapshot.NetworkPlan = catalog.networkPlan
+	snapshot.CurrentPlan = catalog.currentPlan()
+	snapshot.MayBuy = catalog.mayBuy
+	snapshot.SalesOpen = catalog.salesOpen
+	snapshot.ChangeNanoUsd = catalog.changeNanoUsd(self.chosen)
+	snapshot.StorageGbMonthNanoUsd = catalog.storageGbMonthNanoUsd
+	snapshot.SearchNanoUsd = catalog.searchNanoUsd
+	for _, month := range catalog.shapeMonths {
+		if month.shape == sidecarComputeSummaryShape && snapshot.EnclaveMonthNanoUsd == 0 {
+			snapshot.EnclaveMonthNanoUsd = month.monthNanoUsd
+		}
+	}
+	if paid := catalog.paid(); paid != nil {
+		snapshot.PaidMarket = sidecarComputeMarketOf(paid.market)
+		snapshot.PaidEndMillis = paid.endMillis
+	}
+	for _, renewal := range catalog.proRenewals(self.proRenewals) {
+		snapshot.ProRenewals.Add(&SidecarComputeProRenewal{Market: renewal.market, RenewMillis: renewal.renewMillis})
+	}
+	for i := range catalog.plans {
+		plan := &catalog.plans[i]
+		row := &SidecarComputePlanRow{
+			Plan: plan.plan, Name: plan.name, Compute: plan.tier != "", MonthNanoUsd: plan.monthNanoUsd,
+			ComputeCredits: plan.computeCredits, Current: plan.plan == snapshot.CurrentPlan, Chosen: plan.plan == self.chosen,
+			ProductId: self.build.productId(catalog, plan),
+		}
+		if row.Compute {
+			row.Reason = catalog.planReason(self.build, plan.plan)
+			row.StorePrice = self.storePrices[row.ProductId]
+		}
+		snapshot.Plans.Add(row)
+	}
+	if creditRange := catalog.creditRange(self.build, self.method); creditRange != nil {
+		snapshot.CreditsMin = creditRange.min
+		snapshot.CreditsMax = creditRange.max
+		snapshot.CreditsStep = creditRange.step
+	}
+	for _, method := range append([]string{sidecarComputeMethodCard}, sidecarComputeCoins...) {
+		if catalog.creditRange(self.build, method) != nil {
+			snapshot.Methods.Add(method)
+		}
+	}
+	if catalog.mayBuy {
+		for _, request := range catalog.requests {
+			if catalog.requestPrompt(self.build, request).sheet == SidecarComputeSheetNone {
+				// the network's plan covers it now
+				continue
+			}
+			snapshot.Requests.Add(&SidecarComputeRequestRow{
+				Key: request.key(), MemberName: request.memberName, Action: request.action,
+				Plan: request.plan, RequestedMillis: request.requestedMillis,
+			})
+		}
+	}
+	return snapshot
+}
+
+func (self *sidecarComputePlansState) addLaunch(snapshot *SidecarComputePlansSnapshot) {
+	launch := &self.launch
+	draft, restart, shape := launch.draft(), launch.restarting(), self.launchShape()
+	shown := &SidecarComputeLaunch{
+		Read: launch.read.snapshot(), Role: launch.role, State: launch.state, ErrorId: launch.errorId,
+		Name: draft.Name, Shape: shape, Reserve: launch.reserve(), Search: launch.search, Layout: SidecarComputeLayoutSmall,
+	}
+	snapshot.Launch = shown
+	if restart != nil {
+		shown.RestartId = restart.enclaveId
+		shown.Name = restart.name
+	}
+	choice := self.launchChoice()
+	if choice != nil {
+		shown.Provider = choice.offer.seller.provider
+		if choice.reserve {
+			shown.ReserveNanoUsd = choice.offer.seller.reserveNanoUsd
+		}
+	}
+	if launch.role == sidecarComputeRoleIndexer && restart == nil {
+		shown.ShapeMoreNanoUsd = self.catalog.shapeMoreNanoUsd(shape)
+	}
+	for i := range launch.enclaves {
+		enclave := &launch.enclaves[i]
+		row := &SidecarComputeEnclaveRow{
+			EnclaveId: enclave.enclaveId, Name: enclave.name, Running: enclave.running(),
+			Chosen: restart != nil && restart.enclaveId == enclave.enclaveId,
+		}
+		if month := enclave.reservedMonth(launch.reserves); month != nil {
+			row.ReservedUntilMillis = month.endMillis
+			row.ReserveLeftNanoUsd = month.leftNanoUsd
+		}
+		snapshot.Enclaves.Add(row)
+	}
+
+	market := self.launchMarket()
+	shapes := self.launchShapes()
+	snapshot.Shapes.addAll(shapes...)
+	for _, other := range shapes {
+		shown.OfferCount += int64(len(market.offers(other, nil)))
+	}
+	switch {
+	case 100 < shown.OfferCount:
+		shown.Layout = SidecarComputeLayoutLarge
+	case 12 < shown.OfferCount:
+		shown.Layout = SidecarComputeLayoutMedium
+	}
+	offers := market.offers(shape, restart)
+	search := strings.ToLower(strings.TrimSpace(launch.search))
+	for i := range offers {
+		offer := &offers[i]
+		row := &SidecarComputeSellerRow{
+			Key: offer.key(), Provider: offer.seller.provider, HourNanoUsd: offer.hourNanoUsd(),
+			ReserveNanoUsd: offer.hourNanoUsd() * sidecarComputeReserveHours,
+			MoreNanoUsd:    (offer.hourNanoUsd() - offers[0].hourNanoUsd()) * sidecarComputeReserveHours,
+			Chosen:         choice != nil && offer.cloud == nil && offer.seller.provider == choice.offer.seller.provider,
+		}
+		if offer.machine != nil {
+			row.Label = offer.machine.label
+			row.RegionClaim = offer.machine.regionClaim
+		}
+		if cloud := offer.cloud; cloud != nil {
+			row.Label = cloud.label
+			row.RegionClaim = cloud.regionClaim
+			row.Cloud = cloud.cloud
+			row.CloudHolder = cloud.holder
+			row.CloudLine = cloud.holderLine(shape)
+		}
+		if !strings.Contains(strings.ToLower(row.Provider+" "+row.CloudHolder), search) {
+			continue
+		}
+		shown.SellerCount += 1
+		if shown.SellerCount <= int64(launch.sellerCount) {
+			snapshot.Sellers.Add(row)
+		}
+	}
+
+	if terms := launch.terms; terms != nil {
+		shown.Terms = &SidecarComputeLaunchTerms{
+			Name: terms.name, Role: terms.role, Shape: terms.shape, Provider: terms.provider, Label: terms.label,
+			RegionClaim: terms.regionClaim, Egress: terms.egress, HourNanoUsd: terms.hourNanoUsd,
+			Reserve: terms.reserveMonth, ReserveNanoUsd: terms.reserveNanoUsd, Restart: launch.restart,
+		}
+	}
+	if disclosure := launch.disclosure; disclosure != nil {
+		shown.Disclosure = &SidecarComputeDisclosure{
+			Id: disclosure.id, Version: disclosure.version, Label: disclosure.label, Asks: disclosure.asks,
+			Summary: disclosure.summary, ExposedLines: NewStringList(), PrivateLines: NewStringList(), Shown: launch.disclosureShown,
+		}
+		shown.Disclosure.ExposedLines.addAll(disclosure.exposed...)
+		shown.Disclosure.PrivateLines.addAll(disclosure.private...)
+	}
+}
+
+// How much more a month the shape costs than the smallest one, 0 when it does
+// not or the catalog has no one price for each.
+func (self *sidecarComputeCatalog) shapeMoreNanoUsd(shape string) int64 {
+	if self == nil {
+		return 0
+	}
+	monthOf := func(shape string) int64 {
+		month := int64(0)
+		for _, price := range self.shapeMonths {
+			if price.shape == shape {
+				if month != 0 {
+					return 0
+				}
+				month = price.monthNanoUsd
+			}
+		}
+		return month
+	}
+	base, month := monthOf(sidecarComputeSummaryShape), monthOf(shape)
+	if base <= 0 || month <= base {
+		return 0
+	}
+	return month - base
+}

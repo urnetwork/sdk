@@ -5,6 +5,7 @@
 package sdk
 
 import (
+	"context"
 	"encoding/json"
 
 	"github.com/urnetwork/sidecar"
@@ -23,16 +24,7 @@ func (self *SidecarCompute) Overruns(requestJson string) (string, error) {
 		if err := sidecarComputeDecode(requestJson, request); err != nil {
 			return "", err
 		}
-		client, remote, err := self.backend()
-		if err != nil {
-			return "", err
-		}
-		var result string
-		if remote != nil {
-			result, err = self.remoteJson(remote, sidecarControlMethodComputeOverruns, &sidecarControlComputeChargesParams{Network: sidecarSupportNetwork(remote), Cursor: request.Cursor}, false)
-		} else {
-			result, err = sidecarComputeJson(client.Overruns(self.ctx(), request.Cursor))
-		}
+		result, err := self.overruns(self.ctx(), request.Cursor)
 		if err != nil {
 			return "", err
 		}
@@ -54,6 +46,19 @@ func (self *SidecarCompute) Overruns(requestJson string) (string, error) {
 		self.providerQuestions = questions
 		return result, nil
 	})
+}
+
+// One page's JSON, for the cursor, "" for the newest.
+func (self *SidecarCompute) overruns(ctx context.Context, cursor string) (string, error) {
+	client, remote, err := self.backend()
+	if err != nil {
+		return "", err
+	}
+	if remote != nil {
+		params := &sidecarControlComputeChargesParams{Network: sidecarSupportNetwork(remote), Cursor: cursor}
+		return sidecarComputeRemoteJson(ctx, remote, sidecarControlMethodComputeOverruns, params, false)
+	}
+	return sidecarComputeJson(client.Overruns(ctx, cursor))
 }
 
 // The app's confirmed choice on a provider it displayed. A new choice
@@ -78,10 +83,6 @@ func (self *SidecarCompute) AnswerOverrun(provider string, answer string) error 
 		default:
 			return sidecar.ErrComputeProviderChoice
 		}
-		client, remote, err := self.backend()
-		if err != nil {
-			return err
-		}
 		decision := sidecar.ComputeProviderDecision{Provider: provider, Answer: answer, Revision: displayed.Revision}
 		if answer == "stop" {
 			if !displayed.StopPreview.Complete(provider) {
@@ -89,25 +90,9 @@ func (self *SidecarCompute) AnswerOverrun(provider string, answer string) error 
 			}
 			decision.PolicyRevision = displayed.StopPreview.PolicyRevision
 		}
-		finish := self.beginChange()
-		changed := false
-		defer func() { finish(changed) }()
-		if remote != nil {
-			params := &struct {
-				Network string `json:"network,omitempty"`
-				sidecar.ComputeProviderDecision
-			}{Network: sidecarSupportNetwork(remote), ComputeProviderDecision: decision}
-			result, err := self.remoteJson(remote, sidecarControlMethodComputeAnswerOverrun, params, true)
-			if err != nil {
-				return err
-			}
-			if refusal := sidecarComputeRemoteRefusal(result); refusal != nil {
-				return &sidecarComputeRefusalError{code: refusal.Code}
-			}
-		} else if err := client.AnswerOverrun(self.ctx(), decision, sidecar.SidecarActConfirmed); err != nil {
+		if err := self.answerOverrun(self.ctx(), decision); err != nil {
 			return err
 		}
-		changed = true
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		if self.providerQuestions[provider].Revision == displayed.Revision {
@@ -115,4 +100,33 @@ func (self *SidecarCompute) AnswerOverrun(provider string, answer string) error 
 		}
 		return nil
 	})
+}
+
+// Sends a choice as it was confirmed. The core checks it again against what the
+// provider is now, and takes one that it already has.
+func (self *SidecarCompute) answerOverrun(ctx context.Context, decision sidecar.ComputeProviderDecision) error {
+	client, remote, err := self.backend()
+	if err != nil {
+		return err
+	}
+	finish := self.beginChange()
+	changed := false
+	defer func() { finish(changed) }()
+	if remote != nil {
+		params := &struct {
+			Network string `json:"network,omitempty"`
+			sidecar.ComputeProviderDecision
+		}{Network: sidecarSupportNetwork(remote), ComputeProviderDecision: decision}
+		result, err := sidecarComputeRemoteJson(ctx, remote, sidecarControlMethodComputeAnswerOverrun, params, true)
+		if err != nil {
+			return err
+		}
+		if refusal := sidecarComputeRemoteRefusal(result); refusal != nil {
+			return &sidecarComputeRefusalError{code: refusal.Code}
+		}
+	} else if err := client.AnswerOverrun(ctx, decision, sidecar.SidecarActConfirmed); err != nil {
+		return err
+	}
+	changed = true
+	return nil
 }

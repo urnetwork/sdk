@@ -14,14 +14,14 @@ import (
 // A fresh editor with a native cursor in a multibyte line.
 func testFileViewEditor(text string) *fileViewEditor {
 	file := &fileViewRevision{SessionId: "held", Text: text, Path: "a.md", EditByteCount: 128}
-	return &fileViewEditor{fileViewState: fileViewState{Text: text, Revision: file}}
+	return &fileViewEditor{fileViewState: fileViewState{Revision: file}, buffer: newFileViewBuffer(text)}
 }
 
 // A pair of Unicode values that share leading UTF-8 bytes cannot
 // leave a partial rune in history. The search wraps in UTF-16 units.
 func TestFileEditorViewHistoryAndFind(t *testing.T) {
 	file := testFileViewEditor("😀 é é")
-	if !file.edit("😄 ê é", 6) || !file.history(false) || file.Text != "😀 é é" || !file.history(true) || file.Text != "😄 ê é" {
+	if !file.edit("😄 ê é", 6) || !file.history(false) || file.buffer.text() != "😀 é é" || !file.history(true) || file.buffer.text() != "😄 ê é" {
 		t.Fatal("history")
 	}
 	file.find("É", false)
@@ -45,7 +45,7 @@ func TestFileEditorViewConflict(t *testing.T) {
 	if file.saved(&fileViewRevision{SessionId: "other", State: "saved"}) {
 		t.Fatal("wrong session")
 	}
-	if !file.saved(&fileViewRevision{SessionId: "held", State: "conflict", Text: "merge"}) || file.Text != "mine" || file.editable() {
+	if !file.saved(&fileViewRevision{SessionId: "held", State: "conflict", Text: "merge"}) || file.buffer.text() != "mine" || file.editable() {
 		t.Fatal("lost conflict")
 	}
 	if !file.saved(&fileViewRevision{SessionId: "held", State: "waiting", Text: "mine"}) || !file.Dirty || file.pending {
@@ -78,6 +78,8 @@ type testFileView struct {
 	leaves     chan string
 	exports    atomic.Int32
 	changed    chan struct{}
+	// the answer of Card in place of a.md, for a case of its own
+	cards atomic.Pointer[string]
 }
 
 // Start with no queued user operations.
@@ -127,7 +129,12 @@ func (self *testFileView) OnFileEditorChanged() {
 func (self *testFileView) valid() bool { return !self.revoked.Load() }
 
 // Only a.md is an authorized preview.
-func (self *testFileView) Card(string) (string, error) { return `{"cards":[{"path":"a.md"}]}`, nil }
+func (self *testFileView) Card(string) (string, error) {
+	if cards := self.cards.Load(); cards != nil {
+		return *cards, nil
+	}
+	return `{"cards":[{"path":"a.md"}]}`, nil
+}
 
 // The guest can answer after sign-out.
 func (self *testFileView) Open(string) (string, error) {

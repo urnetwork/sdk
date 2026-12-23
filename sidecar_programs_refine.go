@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // T14's two-phase owner action over the local vault or the authenticated control session.
 package sdk
@@ -34,7 +34,7 @@ func (self *SidecarPrograms) Refine(programId string, on bool, model string, rev
 			if review != "" {
 				origin = &sidecar.MemberHarnessConfigUpdateArgs{Origin: sidecar.SidecarActConfirmed}
 			}
-			return sidecarProgramsJson(self.args.local.RefineProgram(self.ctx(), origin, &sidecar.ProgramRefineArgs{Program: id, On: on, Model: model, Review: review}))
+			return sidecarProgramRefine(self.ctx(), self.args.local, origin, &sidecar.ProgramRefineArgs{Program: id, On: on, Model: model, Review: review})
 		}
 		_, remote, err := self.backend()
 		if err != nil {
