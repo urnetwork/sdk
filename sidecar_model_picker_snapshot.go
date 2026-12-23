@@ -88,6 +88,19 @@ type SidecarModelLocal struct {
 	RateDevice      string `json:"rate_device"`
 }
 
+// The verified sellers that a run of one model could start at, from one read of
+// the catalog. Each pair of prices is one seller's own offer, per million tokens.
+type SidecarModelSellers struct {
+	Count int `json:"count"`
+	// the offer with the lowest input price
+	FromProviderName            string `json:"from_provider_name"`
+	FromInputNanoUsdPerMillion  int64  `json:"from_input_nano_usd_per_million"`
+	FromOutputNanoUsdPerMillion int64  `json:"from_output_nano_usd_per_million"`
+	// the offer with the highest
+	ToInputNanoUsdPerMillion  int64 `json:"to_input_nano_usd_per_million"`
+	ToOutputNanoUsdPerMillion int64 `json:"to_output_nano_usd_per_million"`
+}
+
 // An open session of a harness that takes a whole task.
 type SidecarModelSession struct {
 	// what opens its review, "" while it can't take a task
@@ -154,6 +167,8 @@ type SidecarModelRow struct {
 	// several verified sellers serve it, and any of them may
 	SellerEligible bool `json:"seller_eligible"`
 	AnySeller      bool `json:"any_seller"`
+	// what those sellers ask, nil while no two of them could take a run
+	Sellers *SidecarModelSellers `json:"sellers"`
 }
 
 func (self *SidecarModelRow) rowKey() string {
@@ -513,9 +528,32 @@ func (self *sidecarModelPickerState) row(picker *sidecar.InferPicker, entry *sid
 	if rules := self.rules.open(); rules != nil && rules.Placement && sidecarModelSingle(entry) {
 		row.AnySeller = slices.Contains(rules.AnySeller, entry.Id)
 		row.SellerEligible = row.AnySeller || worker.SellerEligible && worker.Signed && worker.Kind == sidecar.InferCatalogKindTee && row.CanPick
+		row.Sellers = sidecarModelSellersOf(worker)
 	}
 	row.Fix = sidecarModelFixOf(entry, row.OnDevice)
 	return row
+}
+
+// What the sellers of a signed model in a TEE ask. A count or a price that no
+// catalog of sellers can have says nothing.
+func sidecarModelSellersOf(worker *sidecar.InferModelsEntry) *SidecarModelSellers {
+	sellers := worker.Sellers
+	if sellers == nil || !worker.SellerEligible || !worker.Signed || worker.Kind != sidecar.InferCatalogKindTee || worker.Unavailable != "" || sellers.Count < 2 {
+		return nil
+	}
+	for _, price := range []sidecar.InferModelsSellerPrice{sellers.Lowest, sellers.Highest} {
+		if price.InputNanoUsdPerMillion <= 0 || price.OutputNanoUsdPerMillion <= 0 {
+			return nil
+		}
+	}
+	return &SidecarModelSellers{
+		Count:                       sellers.Count,
+		FromProviderName:            sidecarShownText(sidecarModelProviderName(sellers.Lowest.Provider)),
+		FromInputNanoUsdPerMillion:  sellers.Lowest.InputNanoUsdPerMillion,
+		FromOutputNanoUsdPerMillion: sellers.Lowest.OutputNanoUsdPerMillion,
+		ToInputNanoUsdPerMillion:    sellers.Highest.InputNanoUsdPerMillion,
+		ToOutputNanoUsdPerMillion:   sellers.Highest.OutputNanoUsdPerMillion,
+	}
 }
 
 func sidecarModelGroupOf(entry *sidecar.InferPickerRow) string {
