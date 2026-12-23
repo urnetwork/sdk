@@ -90,6 +90,8 @@ const (
 type sidecarSessionsSettings struct {
 	// The most sessions listed with no headings. 12 is the design's small size: about a screen.
 	PlainRowCount int
+	// The fewest sessions that can be narrowed to one device. 101 is the design's large size (T9).
+	FilterRowCount int
 	// The share of the model's window from which the current session's meter warns, in percent. 90 as in the bot (Q-UI-37).
 	ContextWarnPercent int
 	// How long the words rest before a search runs. 300ms is past the gap between two keys and short of a wait.
@@ -110,6 +112,7 @@ func defaultSidecarSessionsSettings() *sidecarSessionsSettings {
 	list.RefreshInterval = 0
 	return &sidecarSessionsSettings{
 		PlainRowCount:        12,
+		FilterRowCount:       101,
 		ContextWarnPercent:   90,
 		SearchDelay:          300 * time.Millisecond,
 		JoinMessageCount:     400,
@@ -320,6 +323,8 @@ type SidecarSessionsSnapshot struct {
 	// the devices they last ran on, and the one chosen, "" for all
 	Devices  *SidecarSessionDeviceList `json:"devices"`
 	DeviceId string                    `json:"device_id"`
+	// there are enough sessions, on more than one device, to choose one; or one is chosen
+	CanFilter bool `json:"can_filter"`
 
 	// the words the rows are for, and a SidecarSessionSearch* value
 	Query          string `json:"query"`
@@ -673,6 +678,7 @@ func (self *SidecarSessionsViewController) GetSnapshotSince(version int64) *Side
 		device := *now.devices.Get(i)
 		snapshot.Devices.Add(&device)
 	}
+	snapshot.CanFilter = now.deviceId != "" || self.settings.FilterRowCount <= now.sessionCount && 1 < now.devices.Len()
 	if now.switching != nil {
 		switching := *now.switching
 		snapshot.Switching = &switching
