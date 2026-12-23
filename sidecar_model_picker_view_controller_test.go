@@ -502,6 +502,42 @@ func TestSidecarModelPickerTeeOnly(t *testing.T) {
 	})
 }
 
+// What the sellers ask stands beside the switch as the catalog gave it, a pair
+// from one seller. Nothing stands there when a price or the count can't be true,
+// or the policy vouches for no such choice.
+func TestSidecarModelPickerSellerPrices(t *testing.T) {
+	asked := func(change func(entry *sidecar.InferModelsEntry)) *SidecarModelSellers {
+		return sidecarModelSellersOf(testModelEntry("ptest-model-27b", "tee", "AP", func(entry *sidecar.InferModelsEntry) {
+			entry.SellerEligible = true
+			entry.Sellers = &sidecar.InferModelsSellers{
+				Count:   3,
+				Lowest:  sidecar.InferModelsSellerPrice{Name: "nearai-model-27b", Provider: "nearai", InputNanoUsdPerMillion: 30_000_000, OutputNanoUsdPerMillion: 1_250_000_000},
+				Highest: sidecar.InferModelsSellerPrice{Name: "ptest-model-27b", Provider: "ptest", InputNanoUsdPerMillion: 100_000_000, OutputNanoUsdPerMillion: 900_000_000},
+			}
+			change(entry)
+		}))
+	}
+	connect.AssertEqual(t, asked(func(entry *sidecar.InferModelsEntry) {}), &SidecarModelSellers{
+		Count: 3, FromProviderName: sidecarModelProviderName("nearai"),
+		FromInputNanoUsdPerMillion: 30_000_000, FromOutputNanoUsdPerMillion: 1_250_000_000,
+		ToInputNanoUsdPerMillion: 100_000_000, ToOutputNanoUsdPerMillion: 900_000_000,
+	})
+	for name, change := range map[string]func(entry *sidecar.InferModelsEntry){
+		"no sellers":         func(entry *sidecar.InferModelsEntry) { entry.Sellers = nil },
+		"one seller":         func(entry *sidecar.InferModelsEntry) { entry.Sellers.Count = 1 },
+		"no price":           func(entry *sidecar.InferModelsEntry) { entry.Sellers.Lowest.InputNanoUsdPerMillion = 0 },
+		"a price below zero": func(entry *sidecar.InferModelsEntry) { entry.Sellers.Highest.OutputNanoUsdPerMillion = -1 },
+		"no choice":          func(entry *sidecar.InferModelsEntry) { entry.SellerEligible = false },
+		"unsigned":           func(entry *sidecar.InferModelsEntry) { entry.Signed = false },
+		"not in a TEE":       func(entry *sidecar.InferModelsEntry) { entry.Kind = sidecar.InferCatalogKindDirect },
+		"refused":            func(entry *sidecar.InferModelsEntry) { entry.Unavailable = "not allowed" },
+	} {
+		if sellers := asked(change); sellers != nil {
+			t.Errorf("%s shows %+v", name, sellers)
+		}
+	}
+}
+
 // A daemon that knows no placement offers no sellers. Any seller is only for a
 // signed model in a TEE that several serve, and can always be taken back.
 func TestSidecarModelPickerSellers(t *testing.T) {
