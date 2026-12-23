@@ -24,6 +24,7 @@ type sidecarPageCore struct {
 	localWork  sync.WaitGroup
 	// made at the first call, under the Sidecar's stateLock
 	programs *SidecarPrograms
+	sidecarPageMail
 }
 
 var errSidecarPageRemote = errors.New("the page's sidecar has no daemon")

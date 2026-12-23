@@ -222,30 +222,3 @@ func (self *SidecarSearch) RunBackgroundSync(budgetMillis int64, callback Sideca
 		return sidecarSearchResultOf(self.backend.runBackgroundSync(windowCtx))
 	}, callback)
 }
-
-// The core's foreground setter, which SEARCH-M10-33 adds to sidecar.Sidecar (plan-SEARCH-foreground-signal).
-type sidecarSearchForegroundSetter interface {
-	SetSearchForeground(foreground bool)
-}
-
-// See sidecarSearchBackend.
-func (self *sidecarSearchCoreBackend) setPolicy(ctx context.Context, repoId *sidecar.Id, policy string) error {
-	return self.local.SetSearchPolicy(repoId, policy)
-}
-
-// See sidecarSearchBackend.
-func (self *sidecarSearchCoreBackend) setConditions(unmetered bool, charging bool, lowPower bool) {
-	self.local.SetSearchConditions(unmetered, charging, lowPower)
-}
-
-// See sidecarSearchBackend: the core's setter once it has one; until then the report stays with the sdk's host.
-func (self *sidecarSearchCoreBackend) setForeground(foreground bool) {
-	if setter, ok := any(self.local).(sidecarSearchForegroundSetter); ok {
-		setter.SetSearchForeground(foreground)
-	}
-}
-
-// See sidecarSearchBackend: ctx's deadline is the window's budget.
-func (self *sidecarSearchCoreBackend) runBackgroundSync(ctx context.Context) error {
-	return self.local.RunSearchBackgroundSync(ctx)
-}
