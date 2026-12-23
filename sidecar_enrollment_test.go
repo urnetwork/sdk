@@ -30,6 +30,13 @@ func requireTestSidecarEnrollment(t *testing.T, local *Sidecar, want sidecar.Sid
 	}
 }
 
+func requireTestSidecarEnrollmentRelation(t *testing.T, local *Sidecar, deviceApi *Api, want string) {
+	t.Helper()
+	if relation := local.GetEnrollmentRelation(&testSidecarEnrollmentDevice{api: deviceApi}); relation != want {
+		t.Fatalf("the enrollment relation is %q, want %q", relation, want)
+	}
+}
+
 func TestSidecarEnrollmentTracksParentAcrossReopen(t *testing.T) {
 	world := newTestSidecarWorld(t)
 	core := httptest.NewServer(newTestSessionServer(func(request testSessionRequest) (int, any) {
@@ -86,6 +93,8 @@ func TestSidecarEnrollmentTracksParentAcrossReopen(t *testing.T) {
 	ctx, deviceApi := newTestApi(t, device)
 	local := openTestEnrollingSidecar(t, world, core.URL)
 	requireTestSidecarEnrollment(t, local, sidecar.SidecarEnrollment{})
+	deviceApi.SetByJwt(firstParentToken)
+	requireTestSidecarEnrollmentRelation(t, local, deviceApi, SidecarEnrollmentNone)
 	enroll := func(token string) string {
 		deviceApi.SetByJwt(token)
 		callback, results := testSidecarResultCallback()
@@ -107,8 +116,20 @@ func TestSidecarEnrollmentTracksParentAcrossReopen(t *testing.T) {
 		t.Fatal("the re-pair created a new sidecar identity")
 	}
 	requireTestSidecarEnrollment(t, local, sidecar.SidecarEnrollment{Enrolled: true, ParentClientId: secondParent.String(), Generation: 2})
+	requireTestSidecarEnrollmentRelation(t, local, deviceApi, SidecarEnrollmentThis)
+	deviceApi.SetByJwt(firstParentToken)
+	requireTestSidecarEnrollmentRelation(t, local, deviceApi, SidecarEnrollmentOther)
+	deviceApi.SetByJwt("")
+	requireTestSidecarEnrollmentRelation(t, local, deviceApi, SidecarEnrollmentUnknown)
+	requireTestSidecarEnrollmentRelation(t, local, nil, SidecarEnrollmentUnknown)
+	deviceApi.SetByJwt(secondParentToken)
+	if local.GetEnrollmentRelation(nil) != SidecarEnrollmentUnknown {
+		t.Fatal("no device has an enrollment relation")
+	}
 	world.close(t, local)
 	requireTestSidecarEnrollment(t, local, sidecar.SidecarEnrollment{})
+	// a closed handle cannot say, which is not the same as no enrollment
+	requireTestSidecarEnrollmentRelation(t, local, deviceApi, SidecarEnrollmentUnknown)
 
 	reopen := func() *Sidecar {
 		return world.openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
@@ -155,4 +176,43 @@ func TestSidecarEnrollmentTracksParentAcrossReopen(t *testing.T) {
 	}
 	local = reopen()
 	requireTestSidecarEnrollment(t, local, sidecar.SidecarEnrollment{Enrolled: true, Generation: 2})
+	// a record that names no parent is never taken for this sign-in's
+	requireTestSidecarEnrollmentRelation(t, local, deviceApi, SidecarEnrollmentOther)
+}
+
+// The daemon says whose child it is, and one that does not answer is unknown, never unenrolled.
+func TestSidecarRemoteEnrollmentRelation(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	parent := sidecar.NewId()
+	_, deviceApi := newTestApi(t, http.NotFoundHandler())
+	deviceApi.SetByJwt(credentialTestJwt(t, gojwt.MapClaims{
+		"network_id": credentialTestNetworkId, "user_id": credentialTestUserId,
+		"client_id": parent.String(), "device_id": credentialTestDeviceId,
+	}))
+	remote, _, _ := openTestRemoteSidecar(t, socketPath)
+	requireTestSidecarEnrollmentRelation(t, remote, deviceApi, SidecarEnrollmentUnknown)
+
+	enrollment := sidecar.SidecarEnrollment{Version: sidecar.SidecarEnrollmentVersion}
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		if request.Method != sidecar.DaemonMethodSidecarEnrollment {
+			return nil, nil, false
+		}
+		return enrollment, nil, true
+	}
+	setEnrollment := func(next sidecar.SidecarEnrollment) {
+		daemon.stateLock.Lock()
+		defer daemon.stateLock.Unlock()
+		enrollment = next
+	}
+	daemon.start()
+	requireTestSidecarEnrollmentRelation(t, remote, deviceApi, SidecarEnrollmentNone)
+	setEnrollment(sidecar.SidecarEnrollment{Version: 1, Enrolled: true, ParentClientId: sidecar.NewId().String(), Generation: 1})
+	requireTestSidecarEnrollmentRelation(t, remote, deviceApi, SidecarEnrollmentOther)
+	setEnrollment(sidecar.SidecarEnrollment{Version: 1, Enrolled: true, ParentClientId: parent.String(), Generation: 2})
+	requireTestSidecarEnrollmentRelation(t, remote, deviceApi, SidecarEnrollmentThis)
+	setEnrollment(sidecar.SidecarEnrollment{Version: 1, Enrolled: true, ParentClientId: "not an id", Generation: 2})
+	requireTestSidecarEnrollmentRelation(t, remote, deviceApi, SidecarEnrollmentUnknown)
+	daemon.stop()
+	requireTestSidecarEnrollmentRelation(t, remote, deviceApi, SidecarEnrollmentUnknown)
 }
