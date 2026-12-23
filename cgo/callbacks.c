@@ -1975,6 +1975,13 @@ void urnet_invoke_sidecar_mail_group(urnet_sidecar_mail_group_cb cb, void* user_
 	cb(user_data);
 }
 
+void urnet_invoke_sidecar_mail_inbox_edit(urnet_sidecar_mail_inbox_edit_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_sidecar_mail_inbox(urnet_sidecar_mail_inbox_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;

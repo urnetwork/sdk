@@ -1506,11 +1506,8 @@ export interface SidecarBurnerCategoryRow {
 
 export interface SidecarBurnerCode {
   category_key: string;
-  site: string;
   code: string;
   code_text: string;
-  start_millis: number;
-  end_millis: number;
 }
 
 export interface SidecarNewInbox {
@@ -1627,6 +1624,13 @@ export interface SidecarMailLogin {
   updated_millis: number;
 }
 
+export interface SidecarMailUnlock {
+  number: number;
+  entry_id: string;
+  name: string;
+  secret: string;
+}
+
 export interface SidecarMailReveal {
   number: number;
   entry_id: string;
@@ -1660,6 +1664,7 @@ export interface SidecarMailPasswordRotation {
   entry_id: string;
   name: string;
   drawn: SidecarReadState | null;
+  has_password: boolean;
   draw_number: number;
   length: number;
   capital: boolean;
@@ -1691,10 +1696,13 @@ export interface SidecarMailCategorySnapshot {
   logins: SidecarMailLogin[] | null;
   login_count: number;
   logins_by_group: boolean;
+  login_days: SidecarMailDay[] | null;
   can_search_logins: boolean;
   login_query: string;
   can_add_login: boolean;
   can_edit_logins: boolean;
+  secrets_blocked: string;
+  unlock: SidecarMailUnlock | null;
   reveal: SidecarMailReveal | null;
   form: SidecarMailLoginForm | null;
   address_rotation: SidecarMailAddressRotation | null;
@@ -1706,6 +1714,24 @@ export interface SidecarMailCategorySnapshot {
   mail_list: SidecarListWindow | null;
   mail_read: SidecarReadState | null;
   mail_unread: SidecarMailCount | null;
+}
+
+export interface SidecarMailInboxEditSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  address: string;
+  kind: string;
+  name: string;
+  fill_number: number;
+  in_all_inboxes: boolean;
+  can_edit: boolean;
+  settings_error_id: string;
+  can_save: boolean;
+  can_delete: boolean;
+  only: boolean;
+  deleted: boolean;
+  act: string;
+  task: SidecarMailTask | null;
 }
 
 export interface SidecarMailCleanupCard {
@@ -2002,6 +2028,7 @@ export interface SidecarMailRow {
   code_text: string;
   spam_reason: string;
   spam_percent: number;
+  can_not_spam: boolean;
 }
 
 export interface SidecarMailDay {
@@ -2037,6 +2064,7 @@ export interface SidecarMailListSnapshot {
   chips: SidecarMailChip[] | null;
   chip: string;
   can_manage: boolean;
+  can_edit_inbox: boolean;
   receiver: SidecarMailReceiver | null;
   read: SidecarReadState | null;
   list: SidecarListWindow | null;
@@ -2147,6 +2175,7 @@ export interface SidecarNewCategorySnapshot {
   read: SidecarReadState | null;
   receiver: SidecarMailReceiver | null;
   vault_error_id: string;
+  secrets_blocked: string;
   coverage: string;
   can_create: boolean;
   task: SidecarMailTask | null;
@@ -2288,7 +2317,11 @@ export interface SidecarMailCopy {
 export interface SidecarMailFix {
   read: SidecarReadState | null;
   id: string;
-  replacements: SidecarMailDnsRecord[] | null;
+  step: string;
+  key: SidecarMailDnsRecord | null;
+  key_number: number;
+  key_count: number;
+  can_replace: boolean;
   changes: SidecarMailDnsRecord[] | null;
   can_apply: boolean;
 }
@@ -2445,6 +2478,7 @@ export interface SidecarMailToolsSnapshot {
   cleanup_count: number;
   calendar_read: SidecarReadState | null;
   calendars: SidecarMailCalendar[] | null;
+  events_mode_id: string;
 }
 
 export interface SidecarSearchQuery {

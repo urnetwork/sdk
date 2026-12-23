@@ -286,6 +286,7 @@ public interface Raw extends Library {
   interface urnet_sidecar_mail_cleanup_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_mail_compose_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_mail_group_cb extends Callback { void invoke(Pointer a0); }
+  interface urnet_sidecar_mail_inbox_edit_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_mail_inbox_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_mail_indexer_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_mail_list_cb extends Callback { void invoke(Pointer a0); }
@@ -2091,6 +2092,7 @@ public interface Raw extends Library {
   long urnet_sidecar_open_mail_cleanup_view_controller(long a0, long a1);
   long urnet_sidecar_open_mail_compose_view_controller(long a0, long a1);
   long urnet_sidecar_open_mail_group_view_controller(long a0, long a1);
+  long urnet_sidecar_open_mail_inbox_edit_view_controller(long a0, long a1);
   long urnet_sidecar_open_mail_indexer_view_controller(long a0, long a1);
   long urnet_sidecar_open_mail_list_view_controller(long a0, long a1);
   long urnet_sidecar_open_mail_message_view_controller(long a0, long a1);
@@ -2567,11 +2569,13 @@ public interface Raw extends Library {
   void urnet_sidecar_mail_category_view_controller_set_password_rules(long a0, long a1, byte a2, byte a3, byte a4);
   void urnet_sidecar_mail_category_view_controller_set_paused(long a0, byte a1);
   void urnet_sidecar_mail_category_view_controller_set_stop_now(long a0, byte a1);
+  void urnet_sidecar_mail_category_view_controller_set_time_zone(long a0, String a1, long a2);
   void urnet_sidecar_mail_category_view_controller_show_category(long a0, String a1);
   void urnet_sidecar_mail_category_view_controller_show_login_notes(long a0);
   void urnet_sidecar_mail_category_view_controller_show_uses(long a0, String a1);
   void urnet_sidecar_mail_category_view_controller_start(long a0);
   void urnet_sidecar_mail_category_view_controller_stop(long a0);
+  void urnet_sidecar_mail_category_view_controller_unlocked(long a0, long a1, byte a2);
   long urnet_sidecar_mail_cleanup_view_controller_add_listener(long a0, urnet_sidecar_mail_cleanup_cb a1, Pointer a2);
   void urnet_sidecar_mail_cleanup_view_controller_back(long a0);
   void urnet_sidecar_mail_cleanup_view_controller_block_sender(long a0, String a1);
@@ -2638,6 +2642,18 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_mail_inbox_status(long a0, PointerByReference a1);
   Pointer urnet_sidecar_mail_inbox_unsubscribe(long a0, String a1, PointerByReference a2);
   void urnet_sidecar_mail_inbox_wake(long a0, urnet_sidecar_result_cb a1, Pointer a2);
+  long urnet_sidecar_mail_inbox_edit_view_controller_add_listener(long a0, urnet_sidecar_mail_inbox_edit_cb a1, Pointer a2);
+  void urnet_sidecar_mail_inbox_edit_view_controller_close(long a0);
+  void urnet_sidecar_mail_inbox_edit_view_controller_delete(long a0, String a1);
+  void urnet_sidecar_mail_inbox_edit_view_controller_dismiss_task(long a0);
+  void urnet_sidecar_mail_inbox_edit_view_controller_edit_name(long a0, String a1);
+  Pointer urnet_sidecar_mail_inbox_edit_view_controller_get_snapshot(long a0);
+  void urnet_sidecar_mail_inbox_edit_view_controller_refresh(long a0);
+  void urnet_sidecar_mail_inbox_edit_view_controller_save(long a0);
+  void urnet_sidecar_mail_inbox_edit_view_controller_set_in_all_inboxes(long a0, byte a1);
+  void urnet_sidecar_mail_inbox_edit_view_controller_show_inbox(long a0, String a1);
+  void urnet_sidecar_mail_inbox_edit_view_controller_start(long a0);
+  void urnet_sidecar_mail_inbox_edit_view_controller_stop(long a0);
   long urnet_sidecar_mail_indexer_view_controller_add_listener(long a0, urnet_sidecar_mail_indexer_cb a1, Pointer a2);
   void urnet_sidecar_mail_indexer_view_controller_allow_search(long a0, String a1, byte a2);
   void urnet_sidecar_mail_indexer_view_controller_close(long a0);
@@ -2723,6 +2739,7 @@ public interface Raw extends Library {
   void urnet_sidecar_mail_records_view_controller_search_records(long a0, String a1);
   void urnet_sidecar_mail_records_view_controller_set_up_domain(long a0, String a1, byte a2);
   void urnet_sidecar_mail_records_view_controller_show_domain(long a0, String a1);
+  void urnet_sidecar_mail_records_view_controller_skip_key(long a0, String a1, String a2);
   void urnet_sidecar_mail_records_view_controller_start(long a0);
   void urnet_sidecar_mail_records_view_controller_stop(long a0);
   void urnet_sidecar_mail_records_view_controller_stop_managing(long a0, String a1);
@@ -3636,6 +3653,7 @@ public interface Raw extends Library {
   Pointer urnet_short_ss58(String a0);
   Pointer urnet_sidecar_instance_for_network(String a0);
   Pointer urnet_sidecar_mail_name_of(String a0);
+  Pointer urnet_sidecar_unlock_kind_of(String a0);
   Pointer urnet_sign_in_error_text(String a0, String a1);
   Pointer urnet_sign_in_refusal_text(String a0);
   Pointer urnet_sign_in_stack(String a0, String a1);
