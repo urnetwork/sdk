@@ -7038,6 +7038,9 @@ struct SidecarPrivacyCaveat {
 struct SidecarPrivacyPreview {
 	int64_t PlaceCount{};
 	int64_t RunCount{};
+	int64_t MemoryCount{};
+	int64_t ThreadCount{};
+	int64_t OtherCount{};
 	int64_t ExportCount{};
 	std::optional<StringList> FileRepositories;
 	bool Complete{};
@@ -31911,6 +31914,9 @@ inline void to_json(nlohmann::json& j, const SidecarPrivacyPreview& v) {
 	j = nlohmann::json::object();
 	j["PlaceCount"] = v.PlaceCount;
 	j["RunCount"] = v.RunCount;
+	j["MemoryCount"] = v.MemoryCount;
+	j["ThreadCount"] = v.ThreadCount;
+	j["OtherCount"] = v.OtherCount;
 	j["ExportCount"] = v.ExportCount;
 	if (v.FileRepositories) {
 		j["FileRepositories"] = *v.FileRepositories;
@@ -31936,6 +31942,15 @@ inline void from_json(const nlohmann::json& j, SidecarPrivacyPreview& v) {
 	}
 	if (auto it = j.find("RunCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.RunCount);
+	}
+	if (auto it = j.find("MemoryCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.MemoryCount);
+	}
+	if (auto it = j.find("ThreadCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ThreadCount);
+	}
+	if (auto it = j.find("OtherCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.OtherCount);
 	}
 	if (auto it = j.find("ExportCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ExportCount);
@@ -41965,6 +41980,7 @@ public:
 	void replaceMailRecordKey(const std::string& replacement, SidecarMailRecordsCallback callback) const;
 	void send(const std::optional<SidecarDraft>& draft, SidecarResultCallback callback) const;
 	void sendOnApproval(const std::optional<SidecarDraft>& draft, SidecarMailApprovalListener listener, SidecarResultCallback callback) const;
+	void setContactAddresses(const std::optional<StringList>& addresses, SidecarResultCallback callback) const;
 	void setReceiverEnabled(bool enabled, SidecarResultCallback callback) const;
 	void unblock(const std::string& key, SidecarResultCallback callback) const;
 	void unsubscribeOnApproval(const std::string& message_id, SidecarMailApprovalListener listener, SidecarResultCallback callback) const;
@@ -65631,6 +65647,16 @@ inline void SidecarMail::sendOnApproval(const std::optional<SidecarDraft>& draft
 			result(std::move(value), std::move(error));
 		});
 	urnet_sidecar_mail_send_on_approval(handle(), draft_c, listener_fn ? &detail::retained_sidecar_mail_approval : nullptr, listener_fn.get(), callback_fn ? &detail::private_oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void SidecarMail::setContactAddresses(const std::optional<StringList>& addresses, SidecarResultCallback callback) const {
+	std::string addresses_json;
+	const char* addresses_c = nullptr;
+	if (addresses) {
+		addresses_json = nlohmann::json(*addresses).dump();
+		addresses_c = addresses_json.c_str();
+	}
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_mail_set_contact_addresses(handle(), addresses_c, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
 inline void SidecarMail::setReceiverEnabled(bool enabled, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
