@@ -15,8 +15,8 @@ import (
 	"syscall/js"
 	"testing"
 
-	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sdk/js/sidecarworker"
+	"github.com/urnetwork/sidecar"
 )
 
 // The export's directory the fake core writes, as a store names one.
