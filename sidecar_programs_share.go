@@ -37,6 +37,8 @@ type sidecarControlProgramShareReviewParams struct {
 	Proposal  string   `json:"proposal,omitempty"`
 	Citations []string `json:"citations,omitempty"`
 	Binary    []string `json:"binary,omitempty"`
+	// What the person says of an import on its page.
+	Description string `json:"description,omitempty"`
 }
 
 // program.share's params, as the daemon reads them.
@@ -62,6 +64,9 @@ type sidecarProgramsShareOptions struct {
 	Proposal  string   `json:"proposal,omitempty"`
 	Citations []string `json:"citations,omitempty"`
 	Binary    []string `json:"binary,omitempty"`
+	// What the person typed on the Share page of an import, which has no description of its own: anyone with the link
+	// sees it. Refused for any other program.
+	Description string `json:"description,omitempty"`
 }
 
 // The local core's shares, or the remote backend to call; one of them.
@@ -76,8 +81,8 @@ func (self *SidecarPrograms) shareBackend() (*sidecar.ProgramShares, sidecarBack
 	return nil, nil, errSidecarProgramsNoCore
 }
 
-// Reviews the program's share, options JSON (proposal, history, citations and binary, "" for none): the sheet with its review
-// id, JSON (sidecar.ProgramShareReview). Nothing is written.
+// Reviews the program's share, options JSON (proposal, history, citations, binary and an import's description, "" for
+// none): the sheet with its review id, JSON (sidecar.ProgramShareReview). Nothing is written.
 func (self *SidecarPrograms) ReviewShare(programId string, optionsJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		id, err := sidecarProgramsId(programId)
@@ -96,14 +101,14 @@ func (self *SidecarPrograms) ReviewShare(programId string, optionsJson string) (
 		if remote != nil {
 			var result json.RawMessage
 			params := &sidecarControlProgramShareReviewParams{Network: sidecarSupportNetwork(remote), Program: id.String(),
-				Goal: options.Goal, History: options.History, Proposal: options.Proposal, Citations: options.Citations, Binary: options.Binary}
+				Goal: options.Goal, History: options.History, Proposal: options.Proposal, Citations: options.Citations, Binary: options.Binary, Description: options.Description}
 			if err := remote.call(self.ctx(), sidecarControlMethodProgramShareReview, params, true, &result); err != nil {
 				return "", err
 			}
 			return string(result), nil
 		}
 		return sidecarProgramsJson(shares.Review(self.ctx(), &sidecar.ProgramShareArgs{ProgramId: id, Goal: options.Goal,
-			History: options.History, Proposal: options.Proposal, Citations: options.Citations, Binary: options.Binary}, true))
+			History: options.History, Proposal: options.Proposal, Citations: options.Citations, Binary: options.Binary, Description: options.Description}, true))
 	})
 }
 

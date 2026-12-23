@@ -2161,6 +2161,8 @@ module URnetwork
       attach_function :urnet_sidecar_connections_connect, [:uint64, :string, :urnet_sidecar_connect_cb, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_connections_disconnect, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_connections_dismiss_replace, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_connections_leave, [:uint64, :string, :bool, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_connections_leave_plan, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_connections_list, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_connections_replace, [:uint64, :string, :urnet_sidecar_connect_cb, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_connections_services, [:uint64, :pointer], :pointer, blocking: true
@@ -2433,7 +2435,9 @@ module URnetwork
       attach_function :urnet_sidecar_privacy_view_controller_erase, [:uint64, :int64, :int64, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_privacy_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_privacy_view_controller_preview, [:uint64, :int64, :pointer, :int32, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_privacy_view_controller_redact_store, [:uint64, :int64, :int64, :bool, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_privacy_view_controller_refresh, [:uint64, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_privacy_view_controller_search_stores, [:uint64, :int64, :int64, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_privacy_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_privacy_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_private_inputs_add, [:uint64, :pointer, :int32, :bool, :bool, :pointer], :bool, blocking: true
@@ -2494,7 +2498,9 @@ module URnetwork
       attach_function :urnet_sidecar_redactions_list, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_redactions_preview, [:uint64, :pointer, :int32, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_redactions_redact, [:uint64, :pointer, :int32, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_redactions_redact_stores, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_redactions_saved_secrets, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_redactions_stores, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_remote_harnesses_add_listener, [:uint64, :urnet_sidecar_remote_harnesses_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_remote_harnesses_add_listener_for_member, [:uint64, :string, :urnet_sidecar_remote_harnesses_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_remote_harnesses_attach, [:uint64, :string, :string, :pointer], :pointer, blocking: true
@@ -2537,6 +2543,7 @@ module URnetwork
       attach_function :urnet_sidecar_storage_set_backup, [:uint64, :bool, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_set_cache_cap, [:uint64, :int64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_set_cap, [:uint64, :int64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_storage_set_format2, [:uint64, :bool, :bool, :bool, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_set_keep_offline, [:uint64, :string, :bool, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_set_mail_store_receiver, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_set_store_indexer, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true

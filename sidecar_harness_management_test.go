@@ -302,3 +302,56 @@ func TestSidecarHarnessDeviceKey(t *testing.T) {
 		}
 	}
 }
+
+// A request to another member names one device and an end, and nothing of a
+// view or a target.
+type testManagedHarnessRequest struct {
+	sidecarBackend
+	t     *testing.T
+	asks  []sidecar.HarnessManagementAsk
+	reply *sidecar.HarnessManagementRequest
+}
+
+// The selected hosted network is fixed before the action.
+func (self *testManagedHarnessRequest) network() string { return "example" }
+
+// Keep what the daemon was asked and give the prepared answer.
+func (self *testManagedHarnessRequest) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	p := params.(*sidecar.HarnessRemoteParams)
+	ask := sidecar.HarnessManagementAsk{}
+	if method != sidecar.HarnessDaemonMethodRemote || !confirmed || p.Network != "example" || p.Harness != "" || p.View != "" ||
+		p.Operation != sidecar.HarnessRemoteRequestManage || json.Unmarshal(p.Body, &ask) != nil {
+		self.t.Fatal("the request left the person's control")
+	}
+	self.asks = append(self.asks, ask)
+	result.(*sidecar.HarnessRemoteReply).Request = self.reply
+	return nil
+}
+
+// The app reads the state as it stands, and a wrong device, end or answer is
+// refused.
+func TestSidecarHarnessRequestManagement(t *testing.T) {
+	device := sidecar.NewId().String()
+	backend := &testManagedHarnessRequest{t: t, reply: &sidecar.HarnessManagementRequest{Device: device, State: sidecar.HarnessManagementWaiting, ExpiresMs: 9, ApprovalId: "approval"}}
+	view := newSidecarHarnessOver(&sidecarComputeArgs{ctx: t.Context(), remote: backend}, nil, &sidecarHarnessHost{}, nil)
+	raw, err := view.RequestManagement(device, 9)
+	var request sidecar.HarnessManagementRequest
+	if err != nil || json.Unmarshal([]byte(raw), &request) != nil || request != *backend.reply {
+		t.Fatalf("the request reads %q, %v", raw, err)
+	}
+	if len(backend.asks) != 1 || backend.asks[0] != (sidecar.HarnessManagementAsk{Device: device, ExpiresMs: 9}) {
+		t.Fatalf("the daemon was asked %+v", backend.asks)
+	}
+	for _, wrong := range []string{"", "desktop", "device:" + device, sidecar.Id{}.String()} {
+		if _, err := view.RequestManagement(wrong, 9); err == nil {
+			t.Fatalf("asked about %q", wrong)
+		}
+	}
+	if _, err := view.RequestManagement(device, -1); err == nil || len(backend.asks) != 1 {
+		t.Fatal("asked with an end before any time")
+	}
+	backend.reply = &sidecar.HarnessManagementRequest{Device: sidecar.NewId().String(), State: sidecar.HarnessManagementGranted}
+	if raw, err := view.RequestManagement(device, 0); err == nil {
+		t.Fatalf("another device's answer reads %q", raw)
+	}
+}
