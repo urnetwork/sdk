@@ -292,6 +292,9 @@ var behavioralTypes = map[string]bool{
 	// its reads and its listeners.
 	"SidecarApprovalsViewController":     true,
 	"SidecarAutoApprovalsViewController": true,
+	"SidecarConnectionsViewController":   true,
+	"SidecarDisclosuresViewController":   true,
+	"SidecarOtherDevicesViewController":  true,
 	"SidecarShellViewController":         true,
 	// the crash report prompt and its store (crash_reports.go)
 	"CrashReportViewController": true,

@@ -1751,7 +1751,7 @@ void urnet_invoke_sidecar_connected_apps(urnet_sidecar_connected_apps_cb cb, voi
 	cb(user_data);
 }
 
-void urnet_invoke_sidecar_daemon(urnet_sidecar_daemon_cb cb, void* user_data) {
+void urnet_invoke_sidecar_connections_view(urnet_sidecar_connections_view_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;
 	}
@@ -1773,6 +1773,13 @@ void urnet_invoke_sidecar_directory(urnet_sidecar_directory_cb cb, void* user_da
 }
 
 void urnet_invoke_sidecar_disclosures(urnet_sidecar_disclosures_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
+void urnet_invoke_sidecar_disclosures_view(urnet_sidecar_disclosures_view_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;
 	}
@@ -1969,6 +1976,13 @@ void urnet_invoke_sidecar_one_time_codes(urnet_sidecar_one_time_codes_cb cb, voi
 }
 
 void urnet_invoke_sidecar_other_device_invalidation(urnet_sidecar_other_device_invalidation_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
+void urnet_invoke_sidecar_other_devices_view(urnet_sidecar_other_devices_view_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;
 	}

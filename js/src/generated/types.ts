@@ -1937,6 +1937,157 @@ export interface SidecarDisclosureText {
   changed: boolean;
 }
 
+export interface SidecarDisclosuresSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  network_read: SidecarReadState | null;
+  list: SidecarListWindow | null;
+  rows: SidecarDisclosureRow[] | null;
+  detail: SidecarDisclosureDetail | null;
+  notice_id: string;
+}
+
+export interface SidecarDisclosureRow {
+  key: string;
+  version: number;
+  group_id: string;
+  disclosure_id: string;
+  label_text: string;
+  summary: string;
+  standing_id: string;
+  changed: boolean;
+}
+
+export interface SidecarDisclosureDetail {
+  version: number;
+  key: string;
+  group_id: string;
+  standing_id: string;
+  text: SidecarDisclosureText | null;
+  can_acknowledge: boolean;
+  acknowledging: boolean;
+  acknowledged_at_millis: number;
+  acknowledged_device_name: string;
+}
+
+export interface SidecarOtherDevicesSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  list: SidecarListWindow | null;
+  rows: SidecarOtherDeviceRow[] | null;
+  revocation: SidecarDeviceRevocation | null;
+  outcome_id: string;
+  outcome_name: string;
+}
+
+export interface SidecarOtherDeviceRow {
+  key: string;
+  version: number;
+  name: string;
+  state_id: string;
+  read_only: boolean;
+  ephemeral: boolean;
+  admitted_at_millis: number;
+  changed_at_millis: number;
+  can_revoke: boolean;
+}
+
+export interface SidecarDeviceRevocation {
+  version: number;
+  device_key: string;
+  device_name: string;
+  step_id: string;
+  reason_id: string;
+  held_at_millis: number;
+  since_n: number;
+  since_at_millis: number;
+  list: SidecarListWindow | null;
+  rows: SidecarRevokeRow[] | null;
+  void_count: number;
+  park_count: number;
+  reseal_count: number;
+  stands_count: number;
+  key_count: number;
+  key_on_count: number;
+  signature_count: number;
+  asks_presence: boolean;
+  no_presence: boolean;
+  can_revoke: boolean;
+  refusal_id: string;
+  refusal_text: string;
+}
+
+export interface SidecarRevokeRow {
+  key: string;
+  version: number;
+  effect_id: string;
+  kind_id: string;
+  name: string;
+  id_text: string;
+  can_choose: boolean;
+  on: boolean;
+}
+
+export interface SidecarConnectionsSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  list: SidecarListWindow | null;
+  rows: SidecarConnectionRow[] | null;
+  can_connect: boolean;
+  services_read: SidecarReadState | null;
+  services: SidecarConnectService[] | null;
+  service: SidecarConnectService | null;
+  act_id: string;
+  act_key: string;
+  disclosure_id: string;
+  ending: SidecarConnectionEnding | null;
+  notice_id: string;
+  notice_name: string;
+  notice_error_id: string;
+  notice_text: string;
+  page_url: string;
+}
+
+export interface SidecarConnectionRow {
+  key: string;
+  version: number;
+  label: string;
+  service_id: string;
+  service_name: string;
+  account_name: string;
+  state_id: string;
+  reason_id: string;
+  features: SidecarConnectionFeature[] | null;
+  direct: boolean;
+  connected_at_millis: number;
+  refreshed_at_millis: number;
+}
+
+export interface SidecarConnectionFeature {
+  id: string;
+  words: string;
+  on: boolean;
+  can_add: boolean;
+}
+
+export interface SidecarConnectService {
+  id: string;
+  name: string;
+  features: SidecarConnectionFeature[] | null;
+  summary: string;
+  disclosure_id: string;
+}
+
+export interface SidecarConnectionEnding {
+  version: number;
+  key: string;
+  label: string;
+  account_name: string;
+  calendar_names: string[] | null;
+  failed: boolean;
+  not_revoked: boolean;
+}
+
 export interface SidecarStorageWhere {
   id: string;
   holder_name: string;
