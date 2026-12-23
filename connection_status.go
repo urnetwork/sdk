@@ -23,15 +23,15 @@ const (
 
 // gridConnectionStatus is the status shown for a connected grid.
 //
-// A window is Connected when it reaches its minimum size. The minimum (4 for
-// the mobile quality window, 2 for a quality or speed profile) is not capped by
-// the number of providers the selected location has, so in a location with
-// fewer providers than the minimum the window can never be satisfied, and the
-// status stayed Connecting with every provider of the location already active.
-// When the active providers cover the location's provider count, there is no
-// provider left to connect to, and the status is Connected.
+// A window is Connected when it reaches its minimum size, or when it holds a
+// usable exit and its last search found no other (connect
+// ip_remote_multi_client_search.go). The minimum (4 for the mobile quality
+// window, 2 for a quality or speed profile) is not capped by the number of
+// providers the selected location has. When the active providers cover the
+// location's provider count, there is no provider left to connect to, and the
+// status is Connected whatever the window says.
 // A location without a provider count (best available, a group, a client id)
-// relies on the window minimum alone.
+// relies on the window alone.
 func gridConnectionStatus(
 	minSatisfied bool,
 	failed bool,
