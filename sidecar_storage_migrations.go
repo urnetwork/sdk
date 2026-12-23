@@ -269,7 +269,7 @@ func sidecarStorageMigrationOfCore(record *sidecar.SidecarMigration, driver bool
 		}
 		row := &SidecarMigrationRepo{
 			RepoId: sidecarIdOfValue(repo.RepoId), Name: repo.Name, ObjectCount: repo.ObjectCount, ByteCount: repo.ByteCount,
-			Vault: repo.Vault, Admin: repo.Movable(), AdminDeviceId: sidecarIdOf(repo.AdminDeviceId), Step: string(repo.Step),
+			Vault: repo.Vault, Admin: repo.Movable(), AdminDeviceId: sidecarIdOf(repo.AdminDeviceId), JoinsAdmins: repo.JoinsAdmins(), Step: string(repo.Step),
 			Finished: repo.Finished(), ClashId: sidecarIdOf(repo.ClashId), Message: repo.Error,
 		}
 		if repo.Kind != 0 {
@@ -329,6 +329,7 @@ type sidecarControlStorageMigrationRepo struct {
 	Vault         bool   `json:"vault,omitempty"`
 	Admin         bool   `json:"admin"`
 	AdminDeviceId *Id    `json:"admin_device_id,omitempty"`
+	JoinsAdmins   bool   `json:"joins_admins,omitempty"`
 	Step          string `json:"step"`
 	Finished      bool   `json:"finished,omitempty"`
 	Error         string `json:"error,omitempty"`
@@ -484,7 +485,7 @@ func (self *sidecarControlStorageMigration) bound() *SidecarMigration {
 		}
 		row := &SidecarMigrationRepo{
 			RepoId: repo.RepoId, Name: repo.Name, Kind: repo.Kind, ObjectCount: repo.ObjectCount, ByteCount: repo.ByteCount,
-			Vault: repo.Vault, Admin: repo.Admin, AdminDeviceId: repo.AdminDeviceId, Step: repo.Step,
+			Vault: repo.Vault, Admin: repo.Admin, AdminDeviceId: repo.AdminDeviceId, JoinsAdmins: repo.JoinsAdmins, Step: repo.Step,
 			Finished: repo.Finished, Message: repo.Error,
 		}
 		if repo.RepoId != nil {

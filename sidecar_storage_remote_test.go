@@ -377,7 +377,7 @@ func TestSidecarStorageRemoteMigrationsDecodeTheDaemons(t *testing.T) {
 		Choices: []sidecar.DaemonStorageStore{{Mode: "network", HolderId: &destinationId, Name: "indexer"}},
 		Driver:  &driverId,
 		Repos: []*sidecar.DaemonStorageMigrationRepo{{RepoId: repoId, Name: "notes", Kind: "general", ObjectCount: 2, ByteCount: 10,
-			Admin: true, Step: "done", Finished: true}},
+			Admin: true, JoinsAdmins: true, Step: "done", Finished: true}},
 		Clashes: []*sidecar.DaemonStorageMigrationClash{{Clash: clashId.String(), Detected: true, RepoId: repoId, Reason: "name",
 			Choices: []string{"keep-both", "merge", "skip"}, KeepBothName: "notes (phone)", Order: 1, Open: true}},
 		ByteCount: 10, RoomByteCount: -1, FinishedByteCount: 10,
@@ -395,7 +395,7 @@ func TestSidecarStorageRemoteMigrationsDecodeTheDaemons(t *testing.T) {
 	if migration.MigrationId.id != migrationId || !migration.Driver || migration.Source != "island" || migration.SourceName != "phone" ||
 		migration.Choices.Len() != 1 || migration.Choices.Get(0).SidecarId.id != destinationId || migration.MovedByteCount != 10 ||
 		migration.RoomByteCount != -1 || clash.ClashId.id != clashId || clash.Choices.Len() != 3 || !clash.Open ||
-		repo.ClashId == nil || repo.ClashId.id != clashId || !repo.Finished {
+		repo.ClashId == nil || repo.ClashId.id != clashId || !repo.Finished || !repo.JoinsAdmins {
 		t.Fatalf("the migration: %+v", migration)
 	}
 
