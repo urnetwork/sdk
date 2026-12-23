@@ -7038,6 +7038,9 @@ struct SidecarPrivacyCaveat {
 struct SidecarPrivacyPreview {
 	int64_t PlaceCount{};
 	int64_t RunCount{};
+	int64_t MemoryCount{};
+	int64_t ThreadCount{};
+	int64_t OtherCount{};
 	int64_t ExportCount{};
 	std::optional<StringList> FileRepositories;
 	bool Complete{};
@@ -31911,6 +31914,9 @@ inline void to_json(nlohmann::json& j, const SidecarPrivacyPreview& v) {
 	j = nlohmann::json::object();
 	j["PlaceCount"] = v.PlaceCount;
 	j["RunCount"] = v.RunCount;
+	j["MemoryCount"] = v.MemoryCount;
+	j["ThreadCount"] = v.ThreadCount;
+	j["OtherCount"] = v.OtherCount;
 	j["ExportCount"] = v.ExportCount;
 	if (v.FileRepositories) {
 		j["FileRepositories"] = *v.FileRepositories;
@@ -31936,6 +31942,15 @@ inline void from_json(const nlohmann::json& j, SidecarPrivacyPreview& v) {
 	}
 	if (auto it = j.find("RunCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.RunCount);
+	}
+	if (auto it = j.find("MemoryCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.MemoryCount);
+	}
+	if (auto it = j.find("ThreadCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ThreadCount);
+	}
+	if (auto it = j.find("OtherCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.OtherCount);
 	}
 	if (auto it = j.find("ExportCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ExportCount);
@@ -42284,8 +42299,11 @@ public:
 	Sub addListener(SidecarStorageListener listener) const;
 	std::string bar() const;
 	void canSetUpMailStore(SidecarResultCallback callback) const;
+	void confirmStoreJoin(const std::string& holder_id, const std::string& safety_number, SidecarResultCallback callback) const;
+	void declineStoreJoin(const std::string& holder_id, SidecarResultCallback callback) const;
 	void export_(const std::string& dir, SidecarResultCallback callback) const;
 	void getMailStoreReceiver(SidecarResultCallback callback) const;
+	void getStoreJoin(bool refresh, SidecarResultCallback callback) const;
 	void giveUpImport(SidecarResultCallback callback) const;
 	void import(const std::string& dir, SidecarResultCallback callback) const;
 	void keepsOffline(const std::string& repo_id, SidecarResultCallback callback) const;
@@ -67206,6 +67224,14 @@ inline void SidecarStorage::canSetUpMailStore(SidecarResultCallback callback) co
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_storage_can_set_up_mail_store(handle(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
+inline void SidecarStorage::confirmStoreJoin(const std::string& holder_id, const std::string& safety_number, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_storage_confirm_store_join(handle(), holder_id.c_str(), safety_number.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void SidecarStorage::declineStoreJoin(const std::string& holder_id, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_storage_decline_store_join(handle(), holder_id.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
 inline void SidecarStorage::export_(const std::string& dir, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_storage_export(handle(), dir.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
@@ -67213,6 +67239,10 @@ inline void SidecarStorage::export_(const std::string& dir, SidecarResultCallbac
 inline void SidecarStorage::getMailStoreReceiver(SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_storage_get_mail_store_receiver(handle(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void SidecarStorage::getStoreJoin(bool refresh, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_storage_get_store_join(handle(), refresh, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
 inline void SidecarStorage::giveUpImport(SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
