@@ -350,8 +350,8 @@ func TestSidecarConnectedAppsAPaymentEndsAtItsHour(t *testing.T) {
 		now := time.Now().UnixMilli()
 		source := newTestConnectedAppsSource(t, testSite("plain.example", nil), testPayingSite("first.example", now+time.Hour.Milliseconds()), testPayingSite("second.example", now+2*time.Hour.Milliseconds()))
 		view := openTestConnectedAppsView(t, ownerCtx, source)
-		row := view.row("first.example")
-		view.OpenChange(row.Key, row.Version, SidecarConnectedAppsRevoke)
+		view.OpenSite("https://first.example")
+		view.OpenChange(SidecarConnectedAppsRevoke)
 		testConnectedAppsSettle()
 		if view.GetSnapshot().Change == nil {
 			t.Fatal("nothing to confirm")
@@ -378,14 +378,17 @@ func TestSidecarConnectedAppsTakesBackWhatWasConfirmedOnce(t *testing.T) {
 		view := openTestConnectedAppsView(t, ownerCtx, source)
 		for act, did := range map[string]string{SidecarConnectedAppsRevoke: "revoke:scope:" + testSiteGrant, SidecarConnectedAppsForget: "forget:scope:https://shop.example"} {
 			source.set(func(source *testConnectedAppsSource) { source.acts = nil })
-			row := view.row("shop.example")
-			view.OpenChange(row.Key, row.Version+100, act)
-			view.OpenChange(row.Key, row.Version, "delete")
+			// a site whose page is not open is not asked about, nor anything else of one
+			// that is
+			view.OpenSite("https://other.example")
+			view.OpenChange(act)
+			view.OpenSite("https://shop.example")
+			view.OpenChange("delete")
 			testConnectedAppsSettle()
 			if view.GetSnapshot().Change != nil {
 				t.Fatal("asks about what was not shown")
 			}
-			view.OpenChange(row.Key, row.Version, act)
+			view.OpenChange(act)
 			testConnectedAppsSettle()
 			change := view.GetSnapshot().Change
 			if change == nil || change.Address != "shop.example" || change.StateId != SidecarConnectedAppsConfirm || source.did() != "" {
@@ -403,9 +406,10 @@ func TestSidecarConnectedAppsTakesBackWhatWasConfirmedOnce(t *testing.T) {
 				t.Fatalf("did %s: %+v", source.did(), change)
 			}
 			view.CloseChange(change.Id)
+			view.CloseSite()
 			testConnectedAppsSettle()
-			if view.GetSnapshot().Change != nil {
-				t.Fatal("a change that was closed is shown")
+			if snapshot := view.GetSnapshot(); snapshot.Change != nil || snapshot.Site != nil {
+				t.Fatal("a change or a page that was closed is shown")
 			}
 		}
 		if row := view.row("plain.example"); row.CanRevoke || !row.CanForget {
@@ -421,9 +425,9 @@ func TestSidecarConnectedAppsDropsAConfirmationOfSomethingElse(t *testing.T) {
 		site := testPayingSite("shop.example", later)
 		source := newTestConnectedAppsSource(t, site)
 		view := openTestConnectedAppsView(t, ownerCtx, source)
-		row := view.row("shop.example")
+		view.OpenSite("https://shop.example")
 		open := func() *SidecarConnectedAppsChange {
-			view.OpenChange(row.Key, row.Version, SidecarConnectedAppsRevoke)
+			view.OpenChange(SidecarConnectedAppsRevoke)
 			testConnectedAppsSettle()
 			return view.GetSnapshot().Change
 		}
@@ -450,9 +454,40 @@ func TestSidecarConnectedAppsDropsAConfirmationOfSomethingElse(t *testing.T) {
 			source.state["unavailable"] = []any{map[string]any{"part": "grants", "code": "offline"}}
 		})
 		testConnectedAppsSettle()
-		if row = view.row("shop.example"); row.CanRevoke || open() != nil {
+		if view.GetSnapshot().Site.CanRevoke || open() != nil {
 			t.Fatal("a part of an answer can be changed")
 		}
+	})
+}
+
+// A site's page follows the site, whatever the search shows, and has nothing of one
+// that is not listed any more. What a site uses while the person is asked does not
+// close the question.
+func TestSidecarConnectedAppsSitePage(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		site := testPayingSite("shop.example", time.Now().Add(time.Hour).UnixMilli())
+		source := newTestConnectedAppsSource(t, site, testSite("plain.example", nil))
+		view := openTestConnectedAppsView(t, ownerCtx, source)
+		view.OpenSite("https://shop.example")
+		view.SetQuery("plain")
+		testConnectedAppsSettle()
+		snapshot := view.GetSnapshot()
+		if view.shown() != "plain.example" || snapshot.SiteKey != "https://shop.example" || snapshot.Site == nil || !snapshot.Site.Paying || !snapshot.Site.CanRevoke {
+			t.Fatalf("shows %s and the page of %+v", view.shown(), snapshot.Site)
+		}
+		view.OpenChange(SidecarConnectedAppsRevoke)
+		testConnectedAppsSettle()
+		source.set(func(source *testConnectedAppsSource) { site["charge"].(map[string]any)["month_byte_count"] = 4096 })
+		testConnectedAppsSettle()
+		if snapshot := view.GetSnapshot(); snapshot.Change == nil || snapshot.Site.ByteCount != 4096 {
+			t.Fatalf("after more was used: %+v of %+v", snapshot.Change, snapshot.Site)
+		}
+		source.set(func(source *testConnectedAppsSource) { source.show("scope", testSite("plain.example", nil)) })
+		testConnectedAppsSettle()
+		if snapshot := view.GetSnapshot(); snapshot.Site != nil || snapshot.SiteKey != "https://shop.example" || snapshot.Change != nil {
+			t.Fatalf("a site that has gone is %+v", snapshot.Site)
+		}
+		view.app.checkGiven()
 	})
 }
 
@@ -463,8 +498,8 @@ func TestSidecarConnectedAppsNeverRepeatsAChange(t *testing.T) {
 		source := newTestConnectedAppsSource(t, testPayingSite("shop.example", time.Now().Add(time.Hour).UnixMilli()))
 		source.actErr = errors.New("unknown_grant")
 		view := openTestConnectedAppsView(t, ownerCtx, source)
-		row := view.row("shop.example")
-		view.OpenChange(row.Key, row.Version, SidecarConnectedAppsRevoke)
+		view.OpenSite("https://shop.example")
+		view.OpenChange(SidecarConnectedAppsRevoke)
 		testConnectedAppsSettle()
 		view.ConfirmChange(view.GetSnapshot().Change.Id)
 		testConnectedAppsSettle()
@@ -486,8 +521,8 @@ func TestSidecarConnectedAppsEndsWithThePerson(t *testing.T) {
 		source := newTestConnectedAppsSource(t, testPayingSite("shop.example", time.Now().Add(time.Hour).UnixMilli()))
 		source.delay = 10 * time.Second
 		view := openTestConnectedAppsView(t, ownerCtx, source)
-		row := view.row("shop.example")
-		view.OpenChange(row.Key, row.Version, SidecarConnectedAppsForget)
+		view.OpenSite("https://shop.example")
+		view.OpenChange(SidecarConnectedAppsForget)
 		testConnectedAppsSettle()
 		view.ConfirmChange(view.GetSnapshot().Change.Id)
 		testConnectedAppsSettle()
@@ -503,6 +538,25 @@ func TestSidecarConnectedAppsEndsWithThePerson(t *testing.T) {
 			t.Fatal("still listens once closed")
 		}
 		view.app.checkGiven()
+	})
+}
+
+// The person signs out while a change is being made. Its answer finds nothing to
+// read again.
+func TestSidecarConnectedAppsAnswersAfterTheSignOut(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestConnectedAppsSource(t, testPayingSite("shop.example", time.Now().Add(time.Hour).UnixMilli()))
+		view := openTestConnectedAppsView(t, ownerCtx, source)
+		view.member.leave()
+		done := false
+		view.do(func() {
+			view.readSites()
+			done = true
+		})
+		testConnectedAppsSettle()
+		if !done || view.GetSnapshot().Read.State != SidecarReadUnavailable {
+			t.Fatal("the read after the sign-out did not end")
+		}
 	})
 }
 

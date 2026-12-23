@@ -377,8 +377,8 @@ func TestSidecarTeamViewTellsWhatTheNetworkIs(t *testing.T) {
 				if snapshot.AccountId != test.account {
 					t.Fatalf("account %q, want %q", snapshot.AccountId, test.account)
 				}
-				if member := test.account == SidecarTeamAccountMember; snapshot.Sections.Len() == 0 == member || snapshot.ShowDelete != member {
-					t.Fatalf("shows %s, delete %t", testTeamRows(snapshot), snapshot.ShowDelete)
+				if member := test.account == SidecarTeamAccountMember; snapshot.Sections.Len() == 0 == member || snapshot.ShowDelete != member || snapshot.ShowJoin != (test.account == SidecarTeamAccountPersonal) {
+					t.Fatalf("shows %s, delete %t, join %t", testTeamRows(snapshot), snapshot.ShowDelete, snapshot.ShowJoin)
 				}
 			})
 		})

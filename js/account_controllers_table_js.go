@@ -13,6 +13,8 @@ func (self accountControllerListener) ComputePlansChanged() { self() }
 
 func (self accountControllerListener) ComputeViewChanged() { self() }
 
+func (self accountControllerListener) TeamJoinChanged() { self() }
+
 // Every controller the page may open.
 var accountControllerOpeners = map[string]*accountControllerOpener{
 	"compute": {
@@ -141,6 +143,39 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 						controller.SetSuggestion(args.text("suggestion"))
 					case "takeHandoff":
 						return controller.TakeHandoff(args.integer("handoff_id")), nil
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"teamJoin": {
+		params: nil,
+		actions: map[string]accountControllerParams{
+			"join":      {{"text", accountControllerArgText}},
+			"openTeam":  nil,
+			"refresh":   nil,
+			"setInvite": {{"text", accountControllerArgText}},
+		},
+		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
+			controller := owner.OpenSidecarTeamJoinViewController()
+			return &accountControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args accountControllerArgs) (any, error) {
+					switch action {
+					case "join":
+						controller.Join(args.text("text"))
+					case "openTeam":
+						controller.OpenTeam()
+					case "refresh":
+						controller.Refresh()
+					case "setInvite":
+						controller.SetInvite(args.text("text"))
 					}
 					return nil, nil
 				},

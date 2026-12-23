@@ -428,6 +428,15 @@ func TestSidecarBridgeSignInRoutesAndInvites(t *testing.T) {
 	})
 }
 
+// The parts of a save, each with what became of it.
+func testBridgeParts(save *SidecarBridgeSignInSave) string {
+	parts := []string{}
+	for _, part := range save.Parts.getAll() {
+		parts = append(parts, part.Id+"="+part.StateId)
+	}
+	return strings.Join(parts, " ")
+}
+
 // One save writes invites, then paths, then the sign-in, each once.
 func TestSidecarBridgeSignInSavesItsPartsInOrder(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
@@ -440,14 +449,15 @@ func TestSidecarBridgeSignInSavesItsPartsInOrder(t *testing.T) {
 		view.OpenSave()
 		sidecarViewSettle()
 		save := view.GetSnapshot().Save
-		if !save.Invites || !save.Routes || !save.SignIn || save.EndsCharges || source.did() != "" {
+		if testBridgeParts(save) != "invites=left routes=left sign_in=left" || save.EndsCharges || source.did() != "" {
 			t.Fatalf("shown as %+v", save)
 		}
 		view.ConfirmSave(save.Id)
 		view.ConfirmSave(save.Id)
 		sidecarViewSettle()
 		want := `invites:tls/443/inbox:me@inbox.example routes:tls/443/inbox:[{"prefix":"/","mode":"required"},{"prefix":"/help","mode":"optional"}] sign_in:tls/443/inbox:invited:ask`
-		if snapshot := view.GetSnapshot(); source.did() != want || snapshot.Save.StateId != SidecarBridgeStepDone || snapshot.Edited || snapshot.AudienceId != SidecarBridgeAudienceInvited {
+		if snapshot := view.GetSnapshot(); source.did() != want || snapshot.Save.StateId != SidecarBridgeStepDone || snapshot.Edited || snapshot.AudienceId != SidecarBridgeAudienceInvited ||
+			testBridgeParts(snapshot.Save) != "invites=done routes=done sign_in=done" {
 			t.Fatalf("did %s: %+v", source.did(), snapshot.Save)
 		}
 		view.app.checkGiven()
@@ -461,7 +471,7 @@ func TestSidecarBridgeSignInAsksForTheGrantThatPathsNeed(t *testing.T) {
 		source.answers = []*sidecarBridgeSignInAnswer{{Ok: true, Rules: "saved", GrantNeeded: true}}
 		view := openTestBridgeSignInView(t, ownerCtx, source)
 		view.SetRouteMode("/", SidecarBridgeRouteOptional)
-		if save := view.save(); save.StateId != SidecarBridgeStepDone || !strings.HasSuffix(source.did(), " sign_in:tls/443/inbox:members-device:ask") {
+		if save := view.save(); testBridgeParts(save) != "routes=done sign_in=done" || !strings.HasSuffix(source.did(), " sign_in:tls/443/inbox:members-device:ask") {
 			t.Fatalf("did %s: %+v", source.did(), save)
 		}
 
@@ -489,7 +499,8 @@ func TestSidecarBridgeSignInStopsAtARefusal(t *testing.T) {
 		view.AddInvites("me@inbox.example")
 		save := view.save()
 		snapshot := view.GetSnapshot()
-		if save.StateId != SidecarBridgeStepFailed || save.PartId != SidecarBridgePartRoutes || save.ErrorId != "not_config_writer" || strings.Contains(source.did(), "sign_in") {
+		if save.StateId != SidecarBridgeStepFailed || save.PartId != SidecarBridgePartRoutes || save.ErrorId != "not_config_writer" || strings.Contains(source.did(), "sign_in") ||
+			testBridgeParts(save) != "invites=done routes=failed sign_in=left" {
 			t.Fatalf("did %s: %+v", source.did(), save)
 		}
 		if !snapshot.Edited || snapshot.AudienceId != SidecarBridgeAudienceAccounts || testBridgeRoutes(snapshot) != "/=required /help=required*" || snapshot.Invites.Get(0).Edited {
@@ -512,7 +523,7 @@ func TestSidecarBridgeSignInApprovalAndCharges(t *testing.T) {
 		view := openTestBridgeSignInView(t, ownerCtx, source)
 		view.SetVisitorsPay(SidecarBridgePayOff)
 		save := view.save()
-		if save.StateId != SidecarBridgeSaveApproval || save.ApprovalId != "example" || !save.EndsCharges || !save.SignIn || strings.Count(source.did(), "sign_in") != 1 {
+		if save.StateId != SidecarBridgeSaveApproval || save.ApprovalId != "example" || !save.EndsCharges || testBridgeParts(save) != "sign_in=approval" || strings.Count(source.did(), "sign_in") != 1 {
 			t.Fatalf("did %s: %+v", source.did(), save)
 		}
 		// another read of the names is no word to go on

@@ -9,9 +9,11 @@ package sdk
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A log whose events are first to last, and the Team's webhooks.
@@ -19,6 +21,8 @@ type testTeamAuditSource struct {
 	*testTeamSource
 	first int64
 	last  int64
+	// when an event was, one second after the other where it is nil
+	millisOf func(seq int64) int64
 	// events added while a page is read, for a log that never rests
 	growth     int64
 	eventsErr  error
@@ -53,7 +57,11 @@ func (self *testTeamAuditSource) events(ctx context.Context, after int64, count 
 	rows := []*SidecarTeamAuditRow{}
 	seq := max(after+1, self.first)
 	for ; seq <= self.last && len(rows) < count; seq += 1 {
-		rows = append(rows, &SidecarTeamAuditRow{Key: sidecarTeamAuditKey(seq), Seq: seq, EventMillis: seq * 1000, ActionId: "member.add", ResultId: "ok"})
+		eventMillis := seq * 1000
+		if self.millisOf != nil {
+			eventMillis = self.millisOf(seq)
+		}
+		rows = append(rows, &SidecarTeamAuditRow{Key: sidecarTeamAuditKey(seq), Seq: seq, EventMillis: eventMillis, ActionId: "member.add", ResultId: "ok"})
 	}
 	self.eventCount += len(rows)
 	more := seq <= self.last
@@ -190,6 +198,44 @@ func TestSidecarTeamAuditScrolls(t *testing.T) {
 		view.mustShow(501, 700)
 		view.OpenNewest()
 		view.mustShow(651, 700)
+	})
+}
+
+// The events shown are grouped by the person's own days, and again as the next day
+// begins there.
+func TestSidecarTeamAuditDays(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		days := func(view *testTeamAuditView) string {
+			sidecarViewSettle()
+			shown, count := []string{}, 0
+			for _, day := range view.GetSnapshot().Days.getAll() {
+				shown = append(shown, fmt.Sprintf("%s=%d", day.Day, day.Count))
+				count += day.Count
+			}
+			if count != len(view.holder.rows) {
+				t.Fatalf("%s of %d rows", strings.Join(shown, " "), len(view.holder.rows))
+			}
+			return strings.Join(shown, " ")
+		}
+		// the test's clock begins at midnight UTC. The events are six hours apart,
+		// the newest an hour ago
+		start := time.Now()
+		source := newTestTeamAuditSource(1, 12)
+		source.millisOf = func(seq int64) int64 { return start.Add(-time.Hour - time.Duration(12-seq)*6*time.Hour).UnixMilli() }
+		view := openTestTeamAuditView(t, ownerCtx, source)
+		if shown := days(view); shown != "yesterday=4 week=8" {
+			t.Fatalf("in UTC: %s", shown)
+		}
+		// it is three hours before midnight there
+		view.SetTimeZone("", -3*60*60)
+		if shown := days(view); shown != "today=4 yesterday=4 week=4" {
+			t.Fatalf("three hours west: %s", shown)
+		}
+		time.Sleep(3 * time.Hour)
+		if shown := days(view); shown != "yesterday=4 week=8" {
+			t.Fatalf("after midnight: %s", shown)
+		}
+		view.app.checkGiven()
 	})
 }
 

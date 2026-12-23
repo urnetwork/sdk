@@ -77,6 +77,10 @@ const (
 	SidecarBridgePartSignIn  = "sign_in"
 )
 
+// A part of a save that is not written, nor tried
+// (SidecarBridgeSignInPart.StateId), beside the save's own states.
+const SidecarBridgePartLeft = "left"
+
 // Where a save is (SidecarBridgeSignInSave.StateId), beside
 // SidecarBridgeStepConfirm, SidecarBridgeStepWorking, SidecarBridgeStepDone,
 // SidecarBridgeStepChanged and SidecarBridgeStepFailed.
@@ -156,15 +160,26 @@ type SidecarBridgeSignInInviteList struct {
 	exportedList[*SidecarBridgeSignInInvite]
 }
 
+// One part of a save, and what became of it.
+type SidecarBridgeSignInPart struct {
+	// a SidecarBridgePart* value
+	Id string `json:"id"`
+	// SidecarBridgePartLeft, SidecarBridgeStepWorking, SidecarBridgeStepDone, or
+	// the save's StateId for the part that the save ended at
+	StateId string `json:"state_id"`
+}
+
+type SidecarBridgeSignInPartList struct {
+	exportedList[*SidecarBridgeSignInPart]
+}
+
 // A save of what was edited.
 type SidecarBridgeSignInSave struct {
 	Id int64 `json:"id"`
 	// a SidecarBridgeStep* or SidecarBridgeSave* value
 	StateId string `json:"state_id"`
-	// which parts are left to write
-	Invites bool `json:"invites"`
-	Routes  bool `json:"routes"`
-	SignIn  bool `json:"sign_in"`
+	// each part that was edited, in the order they are written
+	Parts *SidecarBridgeSignInPartList `json:"parts"`
 	// it ends what visitors agreed to pay
 	EndsCharges bool `json:"ends_charges"`
 	// the part it is at, or ended at
@@ -396,6 +411,8 @@ type sidecarBridgeSave struct {
 	name        *sidecarBridgeName
 	edits       sidecarBridgeEdits
 	endsCharges bool
+	// the parts that are written
+	written []string
 
 	step       string
 	part       string
@@ -821,6 +838,7 @@ func (self *SidecarBridgeSignInViewController) write(save *sidecarBridgeSave) {
 			return
 		}
 		written := next
+		written.written = append(slices.Clip(next.written), part)
 		switch part {
 		case SidecarBridgePartInvites:
 			written.edits.invites = nil
@@ -935,10 +953,31 @@ func (self *SidecarBridgeSignInViewController) GetSnapshot() *SidecarBridgeSignI
 	if save := state.save; save != nil {
 		snapshot.Save = &SidecarBridgeSignInSave{
 			Id: save.id, StateId: save.step, PartId: save.part, ApprovalId: save.approvalId, ErrorId: save.errorId, EndsCharges: save.endsCharges,
-			Invites: save.edits.invites != nil, Routes: save.edits.routes != nil, SignIn: save.edits.signIn != nil,
+			Parts: save.parts(),
 		}
 	}
 	return snapshot
+}
+
+// The parts of the save with what became of each.
+func (self *sidecarBridgeSave) parts() *SidecarBridgeSignInPartList {
+	left := map[string]bool{
+		SidecarBridgePartInvites: self.edits.invites != nil,
+		SidecarBridgePartRoutes:  self.edits.routes != nil,
+		SidecarBridgePartSignIn:  self.edits.signIn != nil,
+	}
+	parts := &SidecarBridgeSignInPartList{}
+	for _, id := range []string{SidecarBridgePartInvites, SidecarBridgePartRoutes, SidecarBridgePartSignIn} {
+		switch {
+		case left[id] && id == self.part:
+			parts.Add(&SidecarBridgeSignInPart{Id: id, StateId: self.step})
+		case left[id]:
+			parts.Add(&SidecarBridgeSignInPart{Id: id, StateId: SidecarBridgePartLeft})
+		case slices.Contains(self.written, id):
+			parts.Add(&SidecarBridgeSignInPart{Id: id, StateId: SidecarBridgeStepDone})
+		}
+	}
+	return parts
 }
 
 // The name's address, "" unless it is an https one of this name alone.
