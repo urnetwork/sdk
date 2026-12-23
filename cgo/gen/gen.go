@@ -218,8 +218,24 @@ var behavioralTypes = map[string]bool{
 	"SidecarPrivateInputs":            true,
 	"SidecarPrivacyViewController":    true,
 	"SidecarMemoryViewController":     true,
-	"SidecarSshSession":               true,
-	"SidecarSupport":                  true,
+	// The Bot's programs and what is reviewed there: the list, a program, a run's plan, a schedule, what leaves and
+	// arrives as a file, templates, skills, the reviewer, the mentor and the deliveries that wait.
+	"SidecarProgramsViewController":        true,
+	"SidecarProgramViewController":         true,
+	"SidecarPlanViewController":            true,
+	"SidecarProgramScheduleViewController": true,
+	"SidecarProgramArchiveViewController":  true,
+	"SidecarProgramImportViewController":   true,
+	"SidecarTemplatesViewController":       true,
+	"SidecarTemplateResultsViewController": true,
+	"SidecarSkillsViewController":          true,
+	"SidecarSkillGetViewController":        true,
+	"SidecarSkillImportViewController":     true,
+	"SidecarReviewerViewController":        true,
+	"SidecarMentorViewController":          true,
+	"SidecarDeliveriesViewController":      true,
+	"SidecarSshSession":                    true,
+	"SidecarSupport":                       true,
 	// Local settings access survives a closed foreground Harness.
 	"SidecarHarnessPreferences": true,
 	// A support message the app builds a piece at a time, its files named by their place in the app's own storage
