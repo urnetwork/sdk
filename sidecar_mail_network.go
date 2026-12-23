@@ -17,6 +17,11 @@ type sidecarNetworkMailBackend interface {
 	networkMailOff(ctx context.Context) (string, error)
 }
 
+// A backend that can make its device the network's receiver.
+type sidecarMailReceiverBackend interface {
+	receiveNetworkMail(ctx context.Context) (string, error)
+}
+
 // Unknown is never a prompt to create another mailbox.
 func sidecarNetworkMailState(enabled, known bool) string {
 	if enabled {
@@ -53,6 +58,21 @@ func (self *sidecarMailCoreBackend) networkMail(ctx context.Context, enable bool
 	return sidecarNetworkMailState(status.Enabled, status.Network != nil), nil
 }
 
+// The person's choice of this app's device as the receiver, which the core refuses while another still receives.
+func (self *sidecarMailCoreBackend) receiveNetworkMail(ctx context.Context) (string, error) {
+	if self.client == nil {
+		return "", sidecar.ErrMailUnbound
+	}
+	result, err := self.client.ChooseReceiverHere(ctx, sidecar.SidecarActConfirmed)
+	if err != nil {
+		return "", err
+	}
+	if result == nil || result.EnabledTime.UnixMilli() <= 0 {
+		return "", errSidecarMailReadEmpty
+	}
+	return "on", nil
+}
+
 // Turn the network's mail off through the core.
 func (self *sidecarMailCoreBackend) networkMailOff(ctx context.Context) (string, error) {
 	if self.client == nil {
@@ -78,20 +98,34 @@ func (self *sidecarMailRemoteBackend) networkMailOff(ctx context.Context) (strin
 	return "off", nil
 }
 
+// The person's choice of the daemon's device as the receiver. A daemon that does not know the choice refuses it.
+func (self *sidecarMailRemoteBackend) receiveNetworkMail(ctx context.Context) (string, error) {
+	params := &struct {
+		sidecarControlMailParams
+		Here bool `json:"here"`
+	}{sidecarControlMailParams: sidecarControlMailParams{Network: self.network()}, Here: true}
+	return self.enableNetworkMail(ctx, params)
+}
+
+// mail.enable's answer. A malformed or absent reply never confirms a change.
+func (self *sidecarMailRemoteBackend) enableNetworkMail(ctx context.Context, params any) (string, error) {
+	var result *struct {
+		EnabledTimeMillis int64 `json:"enabled_time_ms"`
+	}
+	if err := self.remote.call(ctx, "mail.enable", params, true, &result); err != nil {
+		return "", sidecarMailRemoteErr(err, "enable mail through its daemon")
+	}
+	if result == nil || result.EnabledTimeMillis <= 0 {
+		return "", errSidecarMailReadEmpty
+	}
+	return "on", nil
+}
+
 // Use the daemon's existing mail.status and mail.enable. A malformed or absent reply never confirms a change.
 func (self *sidecarMailRemoteBackend) networkMail(ctx context.Context, enable bool) (string, error) {
 	params := &sidecarControlMailParams{Network: self.network()}
 	if enable {
-		var result *struct {
-			EnabledTimeMillis int64 `json:"enabled_time_ms"`
-		}
-		if err := self.remote.call(ctx, "mail.enable", params, true, &result); err != nil {
-			return "", sidecarMailRemoteErr(err, "enable mail through its daemon")
-		}
-		if result == nil || result.EnabledTimeMillis <= 0 {
-			return "", errSidecarMailReadEmpty
-		}
-		return "on", nil
+		return self.enableNetworkMail(ctx, params)
 	}
 	var status *struct {
 		Enabled      *bool `json:"enabled"`
@@ -135,6 +169,21 @@ func (self *SidecarMail) EnableNetworkMail(callback SidecarResultCallback) {
 	trace(func() {
 		self.networkMail(callback, func(ctx context.Context, backend sidecarNetworkMailBackend) (string, error) {
 			return backend.networkMail(ctx, true)
+		})
+	})
+}
+
+// Make this device the one that receives the network's mail, after the owner confirms that the device that did is
+// gone: a Community network's mail lives on its receiver, so this device starts a new mailbox. Refused while another
+// of the network's devices still receives. Value is on.
+func (self *SidecarMail) ReceiveNetworkMailHere(callback SidecarResultCallback) {
+	trace(func() {
+		self.networkMail(callback, func(ctx context.Context, backend sidecarNetworkMailBackend) (string, error) {
+			receiver, ok := backend.(sidecarMailReceiverBackend)
+			if !ok {
+				return "", errSidecarMailUnavailable
+			}
+			return receiver.receiveNetworkMail(ctx)
 		})
 	})
 }
