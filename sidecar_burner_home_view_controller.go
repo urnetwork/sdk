@@ -1010,11 +1010,11 @@ func (self *sidecarDeskCategory) matches(query string) bool {
 	})
 }
 
-// The person's inboxes as rows, All inboxes first once they have an address of
-// their own (B2 lists admin@ alone).
+// The person's inboxes as rows, All inboxes first where it shows more than the
+// one of theirs (B2 lists admin@ alone).
 func (self *sidecarDeskBook) inboxRows(unread *sidecarDeskUnread) []*SidecarBurnerInboxRow {
 	rows := []*SidecarBurnerInboxRow{}
-	if self.hasOwn() {
+	if self.hasOwn() && 1 < len(self.allInboxesChips(unread)) {
 		rows = append(rows, &SidecarBurnerInboxRow{
 			Key: SidecarMailInboxAll, Kind: SidecarMailInboxAll, Unread: unread.ofInboxes(), Receives: true, People: NewStringList(),
 		})

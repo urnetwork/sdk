@@ -9,6 +9,7 @@ package sdk
 
 import (
 	"context"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -28,6 +29,43 @@ func (self *Sidecar) OpenNewCategoryViewController(api *Api) *SidecarNewCategory
 }
 
 // See sidecarMailCategorySource.
+//
+// The app holds the vault, so it asks the person.
+func (self *sidecarMailOwnerSource) unlocksItself() bool {
+	return false
+}
+
+// How far back a login's code is looked for, as on the home.
+const sidecarMailLoginCodeTimeout = 10 * time.Minute
+
+// See sidecarMailCategorySource.
+func (self *sidecarMailOwnerSource) readSecret(ctx context.Context, entryId string, secret string) (*sidecarDeskSecret, error) {
+	if secret == SidecarMailSecretCode {
+		now := time.Now()
+		codes, err := self.readCodes(ctx, now.Add(-sidecarMailLoginCodeTimeout).UnixMilli())
+		if err != nil {
+			return nil, err
+		}
+		for _, code := range codes {
+			if code.fromLogin && code.entryId == entryId && now.UnixMilli() < code.expiresMillis {
+				return &sidecarDeskSecret{text: code.code, expiresMillis: code.expiresMillis}, nil
+			}
+		}
+		return &sidecarDeskSecret{}, nil
+	}
+	secrets, err := self.readSecrets(ctx, entryId)
+	if err != nil {
+		return nil, err
+	}
+	switch secret {
+	case SidecarMailSecretPassword:
+		return &sidecarDeskSecret{text: secrets.password}, nil
+	case SidecarMailSecretNotes:
+		return &sidecarDeskSecret{text: secrets.notes}, nil
+	}
+	return nil, errSidecarMailReadEmpty
+}
+
 func (self *sidecarMailOwnerSource) readSecrets(ctx context.Context, entryId string) (*sidecarDeskSecrets, error) {
 	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (*sidecarDeskSecrets, error) {
 		id, err := sidecar.ParseId(entryId)
@@ -46,6 +84,11 @@ func (self *sidecarMailOwnerSource) readSecrets(ctx context.Context, entryId str
 			password: entry.Password, notes: entry.Notes, live: entry.State != sidecarDeskCategoryBurned,
 		}, nil
 	})
+}
+
+// See sidecarMailCategorySource.
+func (self *sidecarMailOwnerSource) rotatePassword(ctx context.Context, entryId string, password string, note string) error {
+	return sidecarMailRotatePassword(ctx, entryId, password, note, self.readSecrets, self.putLogin)
 }
 
 // See sidecarMailCategorySource.

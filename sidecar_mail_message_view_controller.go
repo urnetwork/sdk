@@ -561,6 +561,10 @@ func sidecarMailBarOf(mail *sidecarDeskMail, canReply bool) []*SidecarMailAct {
 	switch {
 	case mail.trash:
 		add(SidecarMailChangePutBack)
+	case mail.spam && mail.verdict == sidecarDeskVerdictSpam:
+		// the person said so themselves: it only goes back
+		add(SidecarMailChangeToInbox)
+		add(SidecarMailChangeTrash)
 	case mail.spam:
 		add(SidecarMailChangeNotSpam)
 		add(SidecarMailChangeTrash)
