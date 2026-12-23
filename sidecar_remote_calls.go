@@ -104,17 +104,12 @@ func (self *sidecarRemoteSession) dials() bool {
 }
 
 func (self *sidecarRemoteSession) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
-	dialer, ok := self.remote.(sidecarRemoteDialer)
-	if !ok {
+	if _, ok := self.remote.(sidecarRemoteDialer); !ok {
 		// a host with one session: the call takes its turn on it
 		return sidecarRemoteCall(ctx, self.remote, method, params, confirmed, result)
 	}
-	if self.channel == nil {
-		channel, err := dialer.dialOwn(ctx)
-		if err != nil {
-			return errors.Join(errSidecarRemoteOffline, err)
-		}
-		self.channel = channel
+	if err := self.open(ctx); err != nil {
+		return err
 	}
 	err := sidecarRemoteError(self.channel.call(ctx, method, params, confirmed, result))
 	if err != nil && !sidecarRemoteRefused(err) {
@@ -122,6 +117,20 @@ func (self *sidecarRemoteSession) call(ctx context.Context, method string, param
 		return errors.Join(errSidecarRemoteOffline, err)
 	}
 	return err
+}
+
+// Dials where the next call would. An error is that nothing was asked.
+func (self *sidecarRemoteSession) open(ctx context.Context) error {
+	dialer, ok := self.remote.(sidecarRemoteDialer)
+	if !ok || self.channel != nil {
+		return nil
+	}
+	channel, err := dialer.dialOwn(ctx)
+	if err != nil {
+		return errors.Join(errSidecarRemoteOffline, err)
+	}
+	self.channel = channel
+	return nil
 }
 
 func (self *sidecarRemoteSession) close() {
