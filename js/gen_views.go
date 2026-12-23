@@ -102,6 +102,8 @@ func namesWhatWasSeen(name string) bool {
 type pageView struct {
 	Unversioned []string          `json:"unversioned"`
 	LeftOut     map[string]string `json:"left_out,omitempty"`
+	// the rows of a window whose name does not say them: "inbox_list" to "inboxes"
+	Lists map[string]string `json:"lists,omitempty"`
 }
 
 // One plain value, as text, bool, integer or number.
@@ -127,6 +129,8 @@ type viewController struct {
 	Actions map[string]*viewAction `json:"actions"`
 	// every field the page receives
 	Fields []string `json:"fields"`
+	// each window's rows, but for `x_list` with `x_rows`
+	Lists map[string]string `json:"lists,omitempty"`
 
 	opener       string
 	openerParams []*viewParam
@@ -328,6 +332,10 @@ func (self *sdkSource) controller(leg *viewsLeg, name string, view *pageView) (*
 		if !controller.since && slices.ContainsFunc(fields, windowed) {
 			fail("%s has a windowed list, and the controller no GetSnapshotSince(version)", snapshot)
 		}
+		controller.Lists = view.Lists
+		if err := checkNames(fields, view.Lists); err != nil {
+			fail("%s: %v", snapshot, err)
+		}
 	}
 	listed := map[string]bool{}
 	for _, method := range self.methods[typed] {
@@ -418,6 +426,34 @@ func resultOf(fields *ast.FieldList) (answers bool, fails bool, err error) {
 		}
 	}
 	return false, false, errors.New("a result does not cross")
+}
+
+// The page lays an answer over what it holds by its fields' names alone (ur.io's connection/snapshot.js): the rows of
+// `x_list` are `x_rows` or what lists says, and it keeps its `x` where `keep_x` is true.
+func checkNames(fields []string, lists map[string]string) error {
+	failures := []error{}
+	windows := map[string]bool{}
+	for _, field := range fields {
+		if window, ok := strings.CutSuffix(field, ".edits"); ok && strings.HasSuffix(window, "list") {
+			windows[window] = true
+			rows, named := lists[window]
+			if !named {
+				rows = strings.TrimSuffix(window, "list") + "rows"
+			}
+			if !slices.Contains(fields, rows) || !named && strings.Contains(window, ".") {
+				failures = append(failures, fmt.Errorf("name the rows of %s under lists", window))
+			}
+		}
+		if kept, ok := strings.CutPrefix(field, "keep_"); ok && !slices.Contains(fields, kept) {
+			failures = append(failures, fmt.Errorf("%s names no field that is kept", field))
+		}
+	}
+	for _, window := range slices.Sorted(maps.Keys(lists)) {
+		if !windows[window] {
+			failures = append(failures, fmt.Errorf("%s is under lists, and is no window", window))
+		}
+	}
+	return errors.Join(failures...)
 }
 
 // Every field of the type's JSON, as a path. A list is its element's.
