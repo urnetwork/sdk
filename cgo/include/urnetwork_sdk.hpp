@@ -2091,6 +2091,9 @@ struct SidecarAccessDecision;
 struct SidecarAccessRequest;
 struct SidecarAlias;
 struct SidecarAnnouncement;
+struct SidecarApprovalFile;
+struct SidecarApprovalFileCard;
+struct SidecarApprovalFiles;
 struct SidecarCalendarApprovalCards;
 struct SidecarCleanupList;
 struct SidecarApprovalItem;
@@ -2409,6 +2412,7 @@ using SidecarAccessDecisionList = std::vector<SidecarAccessDecision>;
 using SidecarAccessRequestList = std::vector<SidecarAccessRequest>;
 using SidecarAliasList = std::vector<SidecarAlias>;
 using SidecarAnnouncementList = std::vector<SidecarAnnouncement>;
+using SidecarApprovalFileCardList = std::vector<SidecarApprovalFileCard>;
 using SidecarApprovalList = std::vector<SidecarApprovalItem>;
 using SidecarAuthFeatures = std::vector<SidecarAuthFeature>;
 using SidecarBlockCardList = std::vector<SidecarBlockCard>;
@@ -6286,6 +6290,28 @@ struct SidecarAnnouncement {
 	std::optional<int32_t> untrusted_withheld;
 };
 
+struct SidecarApprovalFile {
+	int64_t index{};
+	std::string name{};
+	std::string type{};
+	std::optional<std::string> text;
+	std::optional<std::string> image;
+};
+
+struct SidecarApprovalFileCard {
+	int64_t index{};
+	std::string name{};
+	std::string type{};
+	int64_t byte_count{};
+	std::string sha256{};
+	std::optional<bool> in_text;
+};
+
+struct SidecarApprovalFiles {
+	std::optional<SidecarApprovalFileCardList> files;
+	std::optional<std::string> withheld;
+};
+
 struct SidecarCalendarApprovalCards {
 	std::string label{};
 	std::string host{};
@@ -6323,6 +6349,7 @@ struct SidecarApprovalItem {
 	std::optional<SidecarAccessRequest> access_request;
 	std::optional<SidecarCleanupList> cleanup;
 	std::optional<SidecarCalendarApprovalCards> calendar;
+	std::optional<SidecarApprovalFiles> files;
 	std::optional<StringList> decisions;
 };
 
@@ -9311,6 +9338,12 @@ inline void to_json(nlohmann::json& j, const SidecarAlias& v);
 inline void from_json(const nlohmann::json& j, SidecarAlias& v);
 inline void to_json(nlohmann::json& j, const SidecarAnnouncement& v);
 inline void from_json(const nlohmann::json& j, SidecarAnnouncement& v);
+inline void to_json(nlohmann::json& j, const SidecarApprovalFile& v);
+inline void from_json(const nlohmann::json& j, SidecarApprovalFile& v);
+inline void to_json(nlohmann::json& j, const SidecarApprovalFileCard& v);
+inline void from_json(const nlohmann::json& j, SidecarApprovalFileCard& v);
+inline void to_json(nlohmann::json& j, const SidecarApprovalFiles& v);
+inline void from_json(const nlohmann::json& j, SidecarApprovalFiles& v);
 inline void to_json(nlohmann::json& j, const SidecarCalendarApprovalCards& v);
 inline void from_json(const nlohmann::json& j, SidecarCalendarApprovalCards& v);
 inline void to_json(nlohmann::json& j, const SidecarCleanupList& v);
@@ -27493,6 +27526,105 @@ inline void from_json(const nlohmann::json& j, SidecarAnnouncement& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const SidecarApprovalFile& v) {
+	j = nlohmann::json::object();
+	j["index"] = v.index;
+	j["name"] = v.name;
+	j["type"] = v.type;
+	if (v.text) {
+		j["text"] = *v.text;
+	}
+	if (v.image) {
+		j["image"] = *v.image;
+	}
+}
+inline void from_json(const nlohmann::json& j, SidecarApprovalFile& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("index"); it != j.end() && !it->is_null()) {
+		it->get_to(v.index);
+	}
+	if (auto it = j.find("name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.name);
+	}
+	if (auto it = j.find("type"); it != j.end() && !it->is_null()) {
+		it->get_to(v.type);
+	}
+	if (auto it = j.find("text"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.text = std::move(tmp);
+	}
+	if (auto it = j.find("image"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.image = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SidecarApprovalFileCard& v) {
+	j = nlohmann::json::object();
+	j["index"] = v.index;
+	j["name"] = v.name;
+	j["type"] = v.type;
+	j["byte_count"] = v.byte_count;
+	j["sha256"] = v.sha256;
+	if (v.in_text) {
+		j["in_text"] = *v.in_text;
+	}
+}
+inline void from_json(const nlohmann::json& j, SidecarApprovalFileCard& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("index"); it != j.end() && !it->is_null()) {
+		it->get_to(v.index);
+	}
+	if (auto it = j.find("name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.name);
+	}
+	if (auto it = j.find("type"); it != j.end() && !it->is_null()) {
+		it->get_to(v.type);
+	}
+	if (auto it = j.find("byte_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.byte_count);
+	}
+	if (auto it = j.find("sha256"); it != j.end() && !it->is_null()) {
+		it->get_to(v.sha256);
+	}
+	if (auto it = j.find("in_text"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.in_text = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SidecarApprovalFiles& v) {
+	j = nlohmann::json::object();
+	if (v.files) {
+		j["files"] = *v.files;
+	}
+	if (v.withheld) {
+		j["withheld"] = *v.withheld;
+	}
+}
+inline void from_json(const nlohmann::json& j, SidecarApprovalFiles& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("files"); it != j.end() && !it->is_null()) {
+		SidecarApprovalFileCardList tmp{};
+		it->get_to(tmp);
+		v.files = std::move(tmp);
+	}
+	if (auto it = j.find("withheld"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.withheld = std::move(tmp);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const SidecarCalendarApprovalCards& v) {
 	j = nlohmann::json::object();
 	j["label"] = v.label;
@@ -27637,6 +27769,9 @@ inline void to_json(nlohmann::json& j, const SidecarApprovalItem& v) {
 	if (v.calendar) {
 		j["calendar"] = *v.calendar;
 	}
+	if (v.files) {
+		j["files"] = *v.files;
+	}
 	if (v.decisions) {
 		j["decisions"] = *v.decisions;
 	}
@@ -27732,6 +27867,11 @@ inline void from_json(const nlohmann::json& j, SidecarApprovalItem& v) {
 		SidecarCalendarApprovalCards tmp{};
 		it->get_to(tmp);
 		v.calendar = std::move(tmp);
+	}
+	if (auto it = j.find("files"); it != j.end() && !it->is_null()) {
+		SidecarApprovalFiles tmp{};
+		it->get_to(tmp);
+		v.files = std::move(tmp);
 	}
 	if (auto it = j.find("decisions"); it != j.end() && !it->is_null()) {
 		StringList tmp{};
@@ -41359,6 +41499,7 @@ public:
 	std::optional<SidecarDeviceList> getDevices() const;
 	std::optional<SidecarApprovalList> getPending() const;
 	void previewRevokeDevice(const std::string& sidecar_id, const std::string& reason, int64_t lost_at_millis, int64_t since_n, SidecarRevokePlanCallback callback) const;
+	std::optional<SidecarApprovalFile> readFile(const std::string& approval_id, int64_t index) const;
 	void revokeDevice(const std::string& plan_id, const std::optional<SidecarRevokeItemList>& revoke_keys, SidecarResultCallback callback) const;
 };
 
@@ -41596,6 +41737,7 @@ public:
 	std::string prunePlan(const std::string& spec_json) const;
 	void registerRemoteKey(const std::string& reference, bool confirmed) const;
 	std::string remoteModels(const std::string& harness, const std::string& options_json) const;
+	std::string requestManagement(const std::string& device, int64_t expires_millis) const;
 	void respondQuestion(const std::string& agent, const std::string& run, const std::string& response_json) const;
 	void respondUi(const std::string& request_id, const std::string& response_json) const;
 	std::string reviewFirstPass(const std::string& agent_id, const std::string& run_id, int64_t revision) const;
@@ -42058,6 +42200,7 @@ public:
 	Sub addListener(SidecarSupportListener listener) const;
 	Sub addNotificationListener(SidecarSupportNotificationListener listener) const;
 	Sub addStateListener(SidecarSupportStateListener listener) const;
+	std::string automaticReports() const;
 	std::string conversation(const std::string& request_json) const;
 	void delete_(const std::string& entry) const;
 	void discard(const std::string& client_ref) const;
@@ -42066,8 +42209,10 @@ public:
 	std::string logs(const std::string& request_json) const;
 	void markRead(const std::string& entry, int64_t seq) const;
 	SidecarSupportMessage newMessage() const;
+	std::string previewAutomaticReports(const std::string& code) const;
 	std::string resend(const std::string& client_ref) const;
 	std::string send(const std::string& request_json) const;
+	std::string setAutomaticReports(const std::string& request_json) const;
 	void setSettings(const std::string& settings_json) const;
 	std::string settings() const;
 	std::string state() const;
@@ -63334,6 +63479,18 @@ inline void SidecarApprovals::previewRevokeDevice(const std::string& sidecar_id,
 	auto* callback_fn = callback ? new SidecarRevokePlanCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_approvals_preview_revoke_device(handle(), sidecar_id.c_str(), reason.c_str(), lost_at_millis, since_n, callback_fn ? &detail::oneshot_sidecar_revoke_plan : nullptr, callback_fn);
 }
+inline std::optional<SidecarApprovalFile> SidecarApprovals::readFile(const std::string& approval_id, int64_t index) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_approvals_read_file(handle(), approval_id.c_str(), index, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SidecarApprovalFile>(r_s->c_str());
+}
 inline void SidecarApprovals::revokeDevice(const std::string& plan_id, const std::optional<SidecarRevokeItemList>& revoke_keys, SidecarResultCallback callback) const {
 	std::string revoke_keys_json;
 	const char* revoke_keys_c = nullptr;
@@ -64632,6 +64789,14 @@ inline void SidecarHarness::registerRemoteKey(const std::string& reference, bool
 inline std::string SidecarHarness::remoteModels(const std::string& harness, const std::string& options_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_harness_remote_models(handle(), harness.c_str(), options_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarHarness::requestManagement(const std::string& device, int64_t expires_millis) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_request_management(handle(), device.c_str(), expires_millis, &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -66933,6 +67098,14 @@ inline Sub SidecarSupport::addStateListener(SidecarSupportStateListener listener
 	}
 	return r;
 }
+inline std::string SidecarSupport::automaticReports() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_support_automatic_reports(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarSupport::conversation(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_support_conversation(handle(), request_json.c_str(), &err_c);
@@ -66999,6 +67172,14 @@ inline SidecarSupportMessage SidecarSupport::newMessage() const {
 	SidecarSupportMessage r(urnet_sidecar_support_new_message(handle()));
 	return r;
 }
+inline std::string SidecarSupport::previewAutomaticReports(const std::string& code) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_support_preview_automatic_reports(handle(), code.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarSupport::resend(const std::string& client_ref) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_support_resend(handle(), client_ref.c_str(), &err_c);
@@ -67010,6 +67191,14 @@ inline std::string SidecarSupport::resend(const std::string& client_ref) const {
 inline std::string SidecarSupport::send(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_support_send(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarSupport::setAutomaticReports(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_support_set_automatic_reports(handle(), request_json.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}

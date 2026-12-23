@@ -32980,6 +32980,24 @@ func urnet_sidecar_approvals_preview_revoke_device(self C.uint64_t, sidecarId *C
 	self_.PreviewRevokeDevice(goId(sidecarId, "urnet_sidecar_approvals_preview_revoke_device"), goString(reason), int64(lostAtMillis), int64(sinceN), callback_)
 }
 
+//export urnet_sidecar_approvals_read_file
+func urnet_sidecar_approvals_read_file(self C.uint64_t, approvalId *C.char, index C.int64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_approvals_read_file")
+	self_, ok := resolveHandle[*sdk.SidecarApprovals](uint64(self), "urnet_sidecar_approvals_read_file")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.ReadFile(goId(approvalId, "urnet_sidecar_approvals_read_file"), int64(index))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_approvals_read_file")
+}
+
 //export urnet_sidecar_approvals_revoke_device
 func urnet_sidecar_approvals_revoke_device(self C.uint64_t, planId *C.char, revokeKeys *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_sidecar_approvals_revoke_device")
@@ -35429,6 +35447,21 @@ func urnet_sidecar_harness_remote_models(self C.uint64_t, harness *C.char, optio
 		return nil
 	}
 	r0, err := self_.RemoteModels(goString(harness), goString(optionsJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_harness_request_management
+func urnet_sidecar_harness_request_management(self C.uint64_t, device *C.char, expiresMillis C.int64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_harness_request_management")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_request_management")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.RequestManagement(goString(device), int64(expiresMillis))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil
@@ -39843,6 +39876,21 @@ func urnet_sidecar_support_add_state_listener(self C.uint64_t, listener_on_state
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_sidecar_support_automatic_reports
+func urnet_sidecar_support_automatic_reports(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_support_automatic_reports")
+	self_, ok := resolveHandle[*sdk.SidecarSupport](uint64(self), "urnet_sidecar_support_automatic_reports")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.AutomaticReports()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_support_conversation
 func urnet_sidecar_support_conversation(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_support_conversation")
@@ -39962,6 +40010,21 @@ func urnet_sidecar_support_new_message(self C.uint64_t) C.uint64_t {
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_sidecar_support_preview_automatic_reports
+func urnet_sidecar_support_preview_automatic_reports(self C.uint64_t, code *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_support_preview_automatic_reports")
+	self_, ok := resolveHandle[*sdk.SidecarSupport](uint64(self), "urnet_sidecar_support_preview_automatic_reports")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.PreviewAutomaticReports(goString(code))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_support_resend
 func urnet_sidecar_support_resend(self C.uint64_t, clientRef *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_support_resend")
@@ -39985,6 +40048,21 @@ func urnet_sidecar_support_send(self C.uint64_t, requestJson *C.char, outError *
 		return nil
 	}
 	r0, err := self_.Send(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_support_set_automatic_reports
+func urnet_sidecar_support_set_automatic_reports(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_support_set_automatic_reports")
+	self_, ok := resolveHandle[*sdk.SidecarSupport](uint64(self), "urnet_sidecar_support_set_automatic_reports")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.SetAutomaticReports(goString(requestJson))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil
