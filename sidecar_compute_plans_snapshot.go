@@ -37,9 +37,11 @@ type SidecarComputePlansSnapshot struct {
 	PaidMarket    string `json:"paid_market"`
 	PaidEndMillis int64  `json:"paid_end_millis"`
 
-	// UR Pro's renewals that go on beside a compute plan bought here, and are
-	// ended where they were bought: say so before the purchase.
+	// UR Pro's renewals that go on beside the compute plan, which includes Pro.
+	// None before a compute plan is paid for. ManageRenewal opens where one is
+	// ended. ManageState is a SidecarComputeAction*.
 	ProRenewals *SidecarComputeProRenewalList `json:"pro_renewals"`
+	ManageState string                        `json:"manage_state"`
 
 	Plans      *SidecarComputePlanRowList `json:"plans"`
 	ChosenPlan string                     `json:"chosen_plan"`
@@ -398,6 +400,7 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 		CreditsMethod:  self.method,
 		Methods:        NewStringList(),
 		RequestState:   self.requestState,
+		ManageState:    self.manageState,
 		RequestErrorId: self.requestErrorId,
 		Requests:       NewSidecarComputeRequestRowList(),
 		Enclaves:       NewSidecarComputeEnclaveRowList(),
@@ -441,7 +444,7 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 		snapshot.PaidMarket = sidecarComputeMarketOf(paid.market)
 		snapshot.PaidEndMillis = paid.endMillis
 	}
-	for _, renewal := range catalog.proRenewals(self.build, self.proRenewals) {
+	for _, renewal := range catalog.proRenewals(self.proRenewals) {
 		snapshot.ProRenewals.Add(&SidecarComputeProRenewal{Market: renewal.market, RenewMillis: renewal.renewMillis})
 	}
 	for i := range catalog.plans {

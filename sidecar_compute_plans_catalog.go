@@ -15,6 +15,7 @@ import (
 	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"math"
 	"slices"
@@ -137,6 +138,54 @@ type sidecarComputeCatalog struct {
 	// the source's own answer this was read from, only given back to it: what a
 	// plan is bought by is the answer that was shown
 	origin any
+}
+
+// The price list as the sheets use it. The rest of it is for others.
+type sidecarComputePriceList struct {
+	Credits *struct {
+		StepNanoUsd      int64 `json:"step_nano_usd"`
+		CardMinNanoUsd   int64 `json:"card_min_nano_usd"`
+		CardMaxNanoUsd   int64 `json:"card_max_nano_usd"`
+		CryptoMinNanoUsd int64 `json:"crypto_min_nano_usd"`
+		CryptoMaxNanoUsd int64 `json:"crypto_max_nano_usd"`
+	} `json:"credits"`
+	EnclaveOffers []struct {
+		Shape          string `json:"shape_id"`
+		Provider       string `json:"provider"`
+		HourNanoUsd    int64  `json:"hour_nano_usd"`
+		ReserveNanoUsd int64  `json:"reserve_nano_usd"`
+	} `json:"enclave_offers"`
+	Enclaves []struct {
+		Shape        string `json:"shape_id"`
+		MonthNanoUsd int64  `json:"month_nano_usd"`
+	} `json:"enclaves"`
+	StorageGbMonthNanoUsd int64 `json:"storage_gb_month_nano_usd"`
+	SearchNanoUsd         int64 `json:"search_nano_usd"`
+}
+
+// Reads the price list into the catalog as it is made. A range a sheet can't use
+// is told apart where it is offered (creditRange).
+func (self *sidecarComputeCatalog) setPrices(priceList json.RawMessage) error {
+	prices := &sidecarComputePriceList{}
+	if err := json.Unmarshal(priceList, prices); err != nil {
+		return err
+	}
+	self.storageGbMonthNanoUsd, self.searchNanoUsd = prices.StorageGbMonthNanoUsd, prices.SearchNanoUsd
+	if credits := prices.Credits; credits != nil {
+		self.credits = &sidecarComputeCreditPrices{
+			stepNanoUsd: credits.StepNanoUsd, cardMinNanoUsd: credits.CardMinNanoUsd, cardMaxNanoUsd: credits.CardMaxNanoUsd,
+			cryptoMinNanoUsd: credits.CryptoMinNanoUsd, cryptoMaxNanoUsd: credits.CryptoMaxNanoUsd,
+		}
+	}
+	for _, offer := range prices.EnclaveOffers {
+		self.sellers = append(self.sellers, sidecarComputeSeller{
+			shape: offer.Shape, provider: offer.Provider, hourNanoUsd: offer.HourNanoUsd, reserveNanoUsd: offer.ReserveNanoUsd,
+		})
+	}
+	for _, month := range prices.Enclaves {
+		self.shapeMonths = append(self.shapeMonths, sidecarComputeShapeMonth{shape: month.Shape, monthNanoUsd: month.MonthNanoUsd})
+	}
+	return nil
 }
 
 // The catalog with only the plans that can be shown: named, priced and alone
@@ -314,15 +363,18 @@ type sidecarComputeProRenewal struct {
 	renewMillis int64
 }
 
-// The renewals of UR Pro that a compute plan bought here leaves running, the
-// next first. Each is ended where it was bought. None once a compute plan is in
-// force, or for a network without Pro.
-func (self *sidecarComputeCatalog) proRenewals(build sidecarComputeBuild, renewals []sidecarComputeProRenewal) []sidecarComputeProRenewal {
-	if self.paid() != nil || self.networkPlan != sidecarComputePlanPro {
+// The renewals of UR Pro that go on beside the compute plan in force, which
+// includes Pro, the next first. Each is ended where it was bought, and the
+// plan's own store ended its own. Nothing is said before a compute plan is paid
+// for ("Paying is always easy"), nor to a person who may not buy.
+func (self *sidecarComputeCatalog) proRenewals(renewals []sidecarComputeProRenewal) []sidecarComputeProRenewal {
+	paid := self.paid()
+	if paid == nil || !self.mayBuy {
 		return nil
 	}
+	market := sidecarComputeMarketOf(paid.market)
 	kept := slices.DeleteFunc(slices.Clone(renewals), func(renewal sidecarComputeProRenewal) bool {
-		return renewal.market == build.market
+		return renewal.market == market
 	})
 	slices.SortFunc(kept, func(a sidecarComputeProRenewal, b sidecarComputeProRenewal) int {
 		return cmp.Or(cmp.Compare(a.renewMillis, b.renewMillis), cmp.Compare(a.market, b.market))
@@ -519,6 +571,54 @@ type sidecarComputePrompt struct {
 	plan string
 	// pay as you go reached its cap, which is raised on the web
 	raiseCap bool
+}
+
+// Which sheet the action needs, where no core is linked to say it: the core's
+// own rule (ComputeTiers.Upsell), which a test holds this to. asked is whether
+// the person opened it: something then always opens, also while pay as you go
+// covers it.
+func (self *sidecarComputeCatalog) actionPrompt(build sidecarComputeBuild, action string, asked bool) sidecarComputePrompt {
+	if !slices.Contains(sidecarComputeActions, action) {
+		return sidecarComputePrompt{}
+	}
+	raiseCap := false
+	if paygo := self.paygo; paygo != nil && paygo.state == "on" {
+		covered := 0 < paygo.blockNanoUsd && paygo.blockNanoUsd <= paygo.capNanoUsd-paygo.periodAddedNanoUsd
+		if covered && !asked {
+			return sidecarComputePrompt{}
+		}
+		raiseCap = !covered && self.mayBuy && build.direct
+	}
+	paid := self.paid()
+	next := ""
+	switch {
+	case paid == nil && action == "model":
+		next = "pro"
+	case paid == nil:
+		next = "mini"
+	case paid.tier == "mini":
+		next = "pro"
+	case paid.tier == "pro":
+		next = "ultra"
+	case paid.tier == "ultra":
+		next = "credits"
+	default:
+		return sidecarComputePrompt{}
+	}
+	prompt := sidecarComputePrompt{plan: next, raiseCap: raiseCap}
+	switch {
+	case !self.mayBuy:
+		prompt.sheet = SidecarComputeSheetRequest
+	case paid == nil:
+		prompt.sheet = SidecarComputeSheetPlans
+	case next != "credits":
+		prompt.sheet = SidecarComputeSheetUpgrade
+	case self.creditRange(build, sidecarComputeMethodCard) != nil:
+		prompt.sheet = SidecarComputeSheetCredits
+	default:
+		prompt.sheet, prompt.plan = SidecarComputeSheetRenewal, paid.tier
+	}
+	return prompt
 }
 
 // What a member's request opens for one who may buy. It shows a plan and

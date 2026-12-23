@@ -20,6 +20,7 @@ import (
 type sidecarComputePlansCoreSource struct {
 	*sidecarNetworkMember
 	compute *SidecarCompute
+	api     *Api
 }
 
 func newSidecarComputePlansSource(owner *Sidecar, api *Api) sidecarComputePlansSource {
@@ -27,7 +28,7 @@ func newSidecarComputePlansSource(owner *Sidecar, api *Api) sidecarComputePlansS
 }
 
 func newSidecarComputePlansCoreSource(owner *Sidecar, api *Api) *sidecarComputePlansCoreSource {
-	return &sidecarComputePlansCoreSource{sidecarNetworkMember: newSidecarNetworkMember(owner, api), compute: owner.Compute()}
+	return &sidecarComputePlansCoreSource{sidecarNetworkMember: newSidecarNetworkMember(owner, api), compute: owner.Compute(), api: api}
 }
 
 // What a read's error tells the sheet.
@@ -82,40 +83,15 @@ func (self *sidecarComputePlansCoreSource) tiers(ctx context.Context) (*sidecarC
 	return sidecarComputeCatalogOf(plans)
 }
 
-// The price list as the sheets use it. The rest of it is for others.
-type sidecarComputePriceList struct {
-	Credits *struct {
-		StepNanoUsd      int64 `json:"step_nano_usd"`
-		CardMinNanoUsd   int64 `json:"card_min_nano_usd"`
-		CardMaxNanoUsd   int64 `json:"card_max_nano_usd"`
-		CryptoMinNanoUsd int64 `json:"crypto_min_nano_usd"`
-		CryptoMaxNanoUsd int64 `json:"crypto_max_nano_usd"`
-	} `json:"credits"`
-	EnclaveOffers []struct {
-		Shape          string `json:"shape_id"`
-		Provider       string `json:"provider"`
-		HourNanoUsd    int64  `json:"hour_nano_usd"`
-		ReserveNanoUsd int64  `json:"reserve_nano_usd"`
-	} `json:"enclave_offers"`
-	Enclaves []struct {
-		Shape        string `json:"shape_id"`
-		MonthNanoUsd int64  `json:"month_nano_usd"`
-	} `json:"enclaves"`
-	StorageGbMonthNanoUsd int64 `json:"storage_gb_month_nano_usd"`
-	SearchNanoUsd         int64 `json:"search_nano_usd"`
-}
-
 func sidecarComputeCatalogOf(plans *sidecar.ComputeTiers) (*sidecarComputeCatalog, error) {
 	if plans == nil || plans.NetworkId == nil {
 		return nil, errSidecarComputeRequest
 	}
-	prices := &sidecarComputePriceList{}
-	if err := json.Unmarshal(plans.PriceList, prices); err != nil {
-		return nil, err
-	}
 	catalog := &sidecarComputeCatalog{
-		networkId: plans.NetworkId.String(), networkPlan: plans.NetworkPlan, salesOpen: plans.SalesOpen, mayBuy: plans.MayBuy,
-		storageGbMonthNanoUsd: prices.StorageGbMonthNanoUsd, searchNanoUsd: prices.SearchNanoUsd, origin: plans,
+		networkId: plans.NetworkId.String(), networkPlan: plans.NetworkPlan, salesOpen: plans.SalesOpen, mayBuy: plans.MayBuy, origin: plans,
+	}
+	if err := catalog.setPrices(plans.PriceList); err != nil {
+		return nil, err
 	}
 	for _, plan := range plans.Plans {
 		if plan != nil {
@@ -124,20 +100,6 @@ func sidecarComputeCatalogOf(plans *sidecar.ComputeTiers) (*sidecarComputeCatalo
 				appleProductId: plan.AppStoreProductId, playProductId: plan.PlayProductId,
 			})
 		}
-	}
-	if credits := prices.Credits; credits != nil {
-		catalog.credits = &sidecarComputeCreditPrices{
-			stepNanoUsd: credits.StepNanoUsd, cardMinNanoUsd: credits.CardMinNanoUsd, cardMaxNanoUsd: credits.CardMaxNanoUsd,
-			cryptoMinNanoUsd: credits.CryptoMinNanoUsd, cryptoMaxNanoUsd: credits.CryptoMaxNanoUsd,
-		}
-	}
-	for _, offer := range prices.EnclaveOffers {
-		catalog.sellers = append(catalog.sellers, sidecarComputeSeller{
-			shape: offer.Shape, provider: offer.Provider, hourNanoUsd: offer.HourNanoUsd, reserveNanoUsd: offer.ReserveNanoUsd,
-		})
-	}
-	for _, month := range prices.Enclaves {
-		catalog.shapeMonths = append(catalog.shapeMonths, sidecarComputeShapeMonth{shape: month.Shape, monthNanoUsd: month.MonthNanoUsd})
 	}
 	if period := plans.Period; period != nil {
 		catalog.period = &sidecarComputePeriod{
@@ -294,6 +256,10 @@ func (self *sidecarComputePlansCoreSource) buyCredits(ctx context.Context, credi
 
 func (self *sidecarComputePlansCoreSource) request(ctx context.Context, action string) error {
 	return sidecarComputePlansActError(self.compute.Request(action), true)
+}
+
+func (self *sidecarComputePlansCoreSource) managePage(ctx context.Context) (string, error) {
+	return sidecarComputeStripePage(ctx, self.api)
 }
 
 func (self *sidecarComputePlansCoreSource) notNow(ctx context.Context, action string) error {

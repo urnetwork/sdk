@@ -117,6 +117,9 @@ type SidecarComputeReserveRow struct {
 	LeftNanoUsd   int64  `json:"left_nano_usd"`
 	// As set, and at once as switched.
 	Renew bool `json:"renew"`
+	// Whether SetReserve can change it here: on ur.io only a device of the
+	// member's can.
+	CanChange bool `json:"can_change"`
 	// The last switch (SidecarComputeAction*), why it failed, and what was
 	// missing for the month.
 	State       string `json:"state"`
@@ -274,6 +277,7 @@ func (self *sidecarComputeViewState) addAccount(snapshot *SidecarComputeViewSnap
 		row := &SidecarComputeReserveRow{
 			EnclaveId: reserve.enclaveId, Revision: reserve.revision(), Name: reserve.name, EndMillis: reserve.endMillis,
 			AmountNanoUsd: reserve.amountNanoUsd, LeftNanoUsd: reserve.leftNanoUsd, Renew: reserve.renew,
+			CanChange: !reserve.fixed,
 		}
 		if self.reserveId == reserve.enclaveId {
 			row.State, row.ErrorId, row.NeedNanoUsd = self.reserveState, self.reserveErrorId, self.needNanoUsd

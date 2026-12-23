@@ -88,6 +88,8 @@ type sidecarComputePlansSource interface {
 	// payment.
 	buyCredits(ctx context.Context, credits int64, method string) (*sidecarComputePage, *sidecarComputeInvoiceAnswer, error)
 	request(ctx context.Context, action string) error
+	// Stripe's page where a subscription is ended.
+	managePage(ctx context.Context) (url string, err error)
 	notNow(ctx context.Context, action string) error
 	// What keeping the bytes costs, nil when it is too little to say. From
 	// memory.
@@ -209,6 +211,8 @@ type sidecarComputePlansState struct {
 	proStore string
 	// where UR Pro renews, one for each market
 	proRenewals []sidecarComputeProRenewal
+	// opening the page where one is ended
+	manageState string
 
 	read    sidecarRead
 	catalog *sidecarComputeCatalog
@@ -491,6 +495,40 @@ func (self *SidecarComputePlansViewController) SetProRenewal(store string, renew
 			}
 			state.proRenewals = renewals
 		})
+	})
+}
+
+// Opens the page where a renewal is ended, by its market
+// (SidecarComputeProRenewal.Market). It ends nothing by itself.
+func (self *SidecarComputePlansViewController) ManageRenewal(market string) {
+	setState := func(manageState string) {
+		self.change(func(state *sidecarComputePlansState) {
+			state.manageState = manageState
+		})
+	}
+	open := func(url string) {
+		setState(SidecarComputeActionNone)
+		self.handOff(sidecarComputeHandoff{kind: SidecarComputeHandoffOpenUrl, url: url})
+	}
+	self.do(func() {
+		switch market {
+		case sidecarComputeMarketApple:
+			open(accountDeletionAppStoreSubscriptionsUrl)
+		case sidecarComputeMarketGoogle:
+			open(accountDeletionGooglePlaySubscriptionsUrl)
+		case sidecarComputeMarketStripe:
+			if self.current().manageState == SidecarComputeActionSending {
+				return
+			}
+			setState(SidecarComputeActionSending)
+			sidecarViewSend(self.sidecarView, &self.otherSends, self.source.managePage, func(url string, err error) {
+				if err != nil || !sidecarComputeUrlOpens(url) {
+					setState(SidecarComputeActionFailed)
+					return
+				}
+				open(url)
+			})
+		}
 	})
 }
 
@@ -1712,7 +1750,15 @@ func (self *SidecarComputePlansViewController) HandoffDone(handoffId int64, kind
 				self.storeRead(store, outcome)
 			}
 		case SidecarComputeHandoffOpenUrl:
-			if outcome == SidecarComputeOutcomeFailed && purchase.state == SidecarComputePurchaseBrowser {
+			if outcome != SidecarComputeOutcomeFailed {
+				return
+			}
+			if purchase.state != SidecarComputePurchaseBrowser {
+				// a renewal's page, and nothing here opens one
+				self.change(func(state *sidecarComputePlansState) {
+					state.manageState = SidecarComputeActionFailed
+				})
+			} else {
 				self.movePurchase(purchase.purchaseId, func(_ *sidecarComputePlansState, purchase *sidecarComputePurchase) {
 					purchase.errorId = SidecarComputeErrorNoBrowser
 				})

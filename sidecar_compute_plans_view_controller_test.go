@@ -31,6 +31,7 @@ type testComputePlansSource struct {
 	subscribeAnswer func(plan string) (*sidecarComputePage, error)
 	creditsAnswer   func(credits int64, method string) (*sidecarComputePage, *sidecarComputeInvoiceAnswer, error)
 	requestErr      error
+	manageErr       error
 	reportAnswer    func(report int) (status string, finalize string, err error)
 
 	// T67's (sidecar_compute_plans_launch_test.go)
@@ -134,6 +135,11 @@ func (self *testComputePlansSource) request(ctx context.Context, action string) 
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return self.requestErr
+}
+
+func (self *testComputePlansSource) managePage(ctx context.Context) (string, error) {
+	self.count("manage")
+	return "https://billing.example/subscriptions", self.manageErr
 }
 
 func (self *testComputePlansSource) notNow(ctx context.Context, action string) error {
@@ -622,24 +628,28 @@ func TestSidecarComputeStorePriceIsTheStoresOwn(t *testing.T) {
 	})
 }
 
-// UR Pro that renews where this build can't end it is told before a compute plan
-// is bought, and never the build's own.
+// UR Pro that goes on renewing beside a compute plan is told once the plan is
+// paid for, never before ("Paying is always easy"), to those who may buy.
 func TestSidecarComputeProRenewalsAreTold(t *testing.T) {
 	pro := testComputeCatalog().testWith(func(catalog *sidecarComputeCatalog) { catalog.networkPlan = sidecarComputePlanPro })
 	for _, test := range []struct {
-		distribution string
-		catalog      *sidecarComputeCatalog
-		markets      []string
+		catalog *sidecarComputeCatalog
+		markets []string
 	}{
-		{distribution: ClientDistributionPlay, catalog: pro, markets: []string{sidecarComputeMarketApple, sidecarComputeMarketStripe}},
-		{distribution: ClientDistributionAppStore, catalog: pro, markets: []string{sidecarComputeMarketGoogle, sidecarComputeMarketStripe}},
-		{distribution: ClientDistributionLinux, catalog: pro, markets: []string{sidecarComputeMarketGoogle, sidecarComputeMarketApple}},
-		// no Pro, and a compute plan that took its place
-		{distribution: ClientDistributionLinux, catalog: testComputeCatalog()},
-		{distribution: ClientDistributionLinux, catalog: pro.testPaid("mini", sidecarComputeMarketStripe)},
+		{catalog: pro.testPaid("mini", sidecarComputeMarketGoogle), markets: []string{sidecarComputeMarketApple, sidecarComputeMarketStripe}},
+		{catalog: pro.testPaid("mini", sidecarComputeMarketApple), markets: []string{sidecarComputeMarketGoogle, sidecarComputeMarketStripe}},
+		{catalog: testComputeCatalog().testPaid("mini", sidecarComputeMarketStripe), markets: []string{sidecarComputeMarketGoogle, sidecarComputeMarketApple}},
+		// before a compute plan is paid for, after one ended, and to a person who
+		// can end nothing
+		{catalog: pro},
+		{catalog: testComputeCatalog()},
+		{catalog: pro.testPaid("mini", sidecarComputeMarketStripe).testWith(func(catalog *sidecarComputeCatalog) {
+			catalog.period.state = sidecarComputePeriodEnded
+		})},
+		{catalog: pro.testPaid("mini", sidecarComputeMarketStripe).testWith(func(catalog *sidecarComputeCatalog) { catalog.mayBuy = false })},
 	} {
 		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
-			holder := openTestComputePlans(ownerCtx, t, test.distribution, newTestComputePlansSource(test.catalog))
+			holder := openTestComputePlans(ownerCtx, t, ClientDistributionLinux, newTestComputePlansSource(test.catalog))
 			holder.vc.SetProRenewal("stripe", 5_000)
 			holder.vc.SetProRenewal("apple", 9_000)
 			holder.vc.SetProRenewal("google", 2_000)
@@ -661,6 +671,47 @@ func TestSidecarComputeProRenewalsAreTold(t *testing.T) {
 			connect.AssertEqual(t, holder.vc.GetSnapshot().ProRenewals.Len(), 0)
 		})
 	}
+}
+
+// Each renewal has the page where it is ended: the store's own, or one Stripe
+// makes at the press. One that can't be opened says so, and can be pressed again.
+func TestSidecarComputeManageRenewal(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestComputePlansSource(testComputeCatalog().testPaid("mini", sidecarComputeMarketStripe))
+		holder := openTestComputePlans(ownerCtx, t, ClientDistributionLinux, source)
+		sidecarViewSettle()
+		for _, test := range []struct {
+			market string
+			url    string
+		}{
+			{market: sidecarComputeMarketApple, url: "https://apps.apple.com/account/subscriptions"},
+			{market: sidecarComputeMarketGoogle, url: "https://play.google.com/store/account/subscriptions"},
+			{market: sidecarComputeMarketStripe, url: "https://billing.example/subscriptions"},
+		} {
+			holder.vc.ManageRenewal(test.market)
+			sidecarViewSettle()
+			connect.AssertEqual(t, holder.take(SidecarComputeHandoffOpenUrl).Url, test.url)
+			connect.AssertEqual(t, holder.vc.GetSnapshot().ManageState, SidecarComputeActionNone)
+		}
+		connect.AssertEqual(t, source.counts["manage"], 1)
+		holder.vc.ManageRenewal("manual")
+		sidecarViewSettle()
+		connect.AssertEqual(t, holder.vc.GetSnapshot().Handoffs.Len(), 0)
+
+		// Stripe makes no page
+		source.manageErr = errors.New("no page")
+		holder.vc.ManageRenewal(sidecarComputeMarketStripe)
+		sidecarViewSettle()
+		connect.AssertEqual(t, holder.vc.GetSnapshot().ManageState, SidecarComputeActionFailed)
+		connect.AssertEqual(t, holder.vc.GetSnapshot().Handoffs.Len(), 0)
+
+		// and nothing here opens one
+		holder.vc.ManageRenewal(sidecarComputeMarketApple)
+		holder.vc.HandoffDone(holder.take(SidecarComputeHandoffOpenUrl).HandoffId, SidecarComputeHandoffOpenUrl, SidecarComputeOutcomeFailed)
+		holder.settle()
+		connect.AssertEqual(t, holder.vc.GetSnapshot().ManageState, SidecarComputeActionFailed)
+		connect.AssertEqual(t, holder.vc.GetSnapshot().Purchase.State, SidecarComputePurchaseNone)
+	})
 }
 
 // A store that does not answer says so on the button, which reads it again.

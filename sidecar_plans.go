@@ -10,11 +10,28 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"runtime"
 	"sync"
 
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
+
+// The private-use scheme that ChatGPT's page comes back to a phone by, as
+// network.ur:/cb/chatgpt: ur.network reversed, the apps' own (RFC 8252 section
+// 7.1). Android's manifest and iOS's Info.plist register it, and no other
+// address is taken. Untyped, so gomobile exports it.
+const SidecarPlanAppScheme = "network.ur"
+
+// The scheme of a build for goos: a phone's. A desktop's page comes back to the
+// daemon's own loopback, and ur.io starts no sign-in.
+func sidecarPlanAppScheme(goos string) string {
+	switch goos {
+	case "android", "ios":
+		return SidecarPlanAppScheme
+	}
+	return ""
+}
 
 // A subscription to the person's account changes and newly seen limits.
 type SidecarPlansListener interface {
@@ -25,14 +42,15 @@ type SidecarPlansListener interface {
 // One controller per Sidecar. Each host and backend call runs outside its
 // state lock. Its context closes with the owning Sidecar.
 type SidecarPlans struct {
-	machines       *connect.CallbackList[SidecarPlanMachineListener]
-	owner          *Sidecar
-	args           *sidecarComputeArgs
-	ctx            context.Context
-	cancel         context.CancelFunc
-	listeners      *connect.CallbackList[SidecarPlansListener]
-	stateLock      sync.Mutex
+	machines  *connect.CallbackList[SidecarPlanMachineListener]
+	owner     *Sidecar
+	args      *sidecarComputeArgs
+	ctx       context.Context
+	cancel    context.CancelFunc
+	listeners *connect.CallbackList[SidecarPlansListener]
+	// a phone's return address (sidecarPlanAppScheme), "" elsewhere
 	scheme         string
+	stateLock      sync.Mutex
 	noticeAccepted bool
 	signingIn      string
 	stopSignin     context.CancelFunc
@@ -47,7 +65,7 @@ func newSidecarPlans(args *sidecarComputeArgs, owner *Sidecar) *SidecarPlans {
 		parent = context.Background()
 	}
 	ctx, cancel := context.WithCancel(parent)
-	return &SidecarPlans{machines: connect.NewCallbackList[SidecarPlanMachineListener](), args: args, owner: owner, ctx: ctx, cancel: cancel, listeners: connect.NewCallbackList[SidecarPlansListener](), limits: map[string]int64{}}
+	return &SidecarPlans{machines: connect.NewCallbackList[SidecarPlanMachineListener](), scheme: sidecarPlanAppScheme(runtime.GOOS), args: args, owner: owner, ctx: ctx, cancel: cancel, listeners: connect.NewCallbackList[SidecarPlansListener](), limits: map[string]int64{}}
 }
 
 // End an active sign-in or read.
@@ -192,17 +210,6 @@ func (self *SidecarPlans) AcceptGrokNotice() {
 	})
 }
 
-// A phone's registered, reversed-domain private-use URI scheme. The core
-// checks it and requires the exact scheme:/cb/chatgpt callback on return.
-func (self *SidecarPlans) SetAppScheme(scheme string) {
-	traceWithError(func() error {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		self.scheme = scheme
-		return nil
-	})
-}
-
 // Connect on this device using the host Sidecar.SetConnectHost installed.
 // A machine selector is reserved for the person's managed Google runtime.
 func (self *SidecarPlans) Connect(id, host string) error {
@@ -274,8 +281,6 @@ func (self *SidecarPlans) hostPresenter() sidecar.PlanPresenter {
 // its registered address for that, and a desktop's daemon has its own.
 func (self *SidecarPlans) canReturn() bool {
 	host, _, _ := self.owner.computeHosts()
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
 	return host != nil && (self.args.remote != nil || self.scheme != "")
 }
 
@@ -288,7 +293,6 @@ func (self *SidecarPlans) signinPresented(ctx context.Context, id string, replac
 		self.stateLock.Unlock()
 		return sidecar.ErrPlanSigninRefused
 	}
-	scheme := self.scheme
 	accepted = accepted || self.noticeAccepted
 	if id == sidecar.PlanIdGrok {
 		if !accepted {
@@ -308,14 +312,14 @@ func (self *SidecarPlans) signinPresented(ctx context.Context, id string, replac
 			self.signingIn, self.stopSignin = "", nil
 			self.stateLock.Unlock()
 		}()
-		return self.presentSignin(ctx, id, scheme, accepted, replace, present)
+		return self.presentSignin(ctx, id, accepted, replace, present)
 	}()
 	return self.completed(err)
 }
 
 // The callback and the polling or confirmation request all share this
 // attempt's context. Discard an answer returned by a dismissed host.
-func (self *SidecarPlans) presentSignin(ctx context.Context, id, scheme string, accepted, replace bool, show sidecar.PlanPresenter) error {
+func (self *SidecarPlans) presentSignin(ctx context.Context, id string, accepted, replace bool, show sidecar.PlanPresenter) error {
 	if show == nil {
 		return sidecar.ErrPlanSigninPlatform
 	}
@@ -334,7 +338,7 @@ func (self *SidecarPlans) presentSignin(ctx context.Context, id, scheme string, 
 	}
 	var err error
 	if local := self.args.local; local != nil {
-		err = local.PresentPlanSignin(ctx, &sidecar.PlanSigninArgs{Origin: sidecar.SidecarActConfirmed, PlanId: id, NoticeAccepted: accepted, AppScheme: scheme}, replace, present)
+		err = local.PresentPlanSignin(ctx, &sidecar.PlanSigninArgs{Origin: sidecar.SidecarActConfirmed, PlanId: id, NoticeAccepted: accepted, AppScheme: self.scheme}, replace, present)
 	} else if remote := self.args.remote; remote != nil {
 		method := sidecar.DaemonMethodPlanConnect
 		if replace {
