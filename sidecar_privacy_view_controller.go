@@ -36,8 +36,13 @@ type SidecarPrivacyRow struct {
 	CanRedactAll  bool
 	CanErase      bool
 	Recommended   bool
-	Caveats       *SidecarPrivacyCaveatList
-	Version       int64
+	// How far a redaction came across the person's devices: "Redacting: waits for dana-phone", then "Redacted from 14
+	// places on 3 devices". Empty until a device has said so.
+	Progress string
+	// What else it took out of history, a model provider's encrypted reasoning. Empty for nothing.
+	Reasoning string
+	Caveats   *SidecarPrivacyCaveatList
+	Version   int64
 }
 
 // One prior recipient. Possible is set for tentative delivery evidence.
@@ -151,6 +156,8 @@ type sidecarPrivacyState struct {
 	storeEntryIds []string
 	stores        *sidecar.RedactionStoresView
 	storeIds      []string
+	// the answer given in this operation turned a value to redact, until the read after it
+	answered bool
 }
 
 // One operation at a time. No lock is held during reads, writes, or
@@ -362,19 +369,21 @@ func sidecarPrivacyCaveats(caveats []sidecar.RedactionCaveat) *SidecarPrivacyCav
 // Read each list independently. Read-only metadata is all a saved row
 // can contain. The full signed destination stays with the SDK.
 func (self *SidecarPrivacyViewController) read(operation *SidecarRedactions, state *sidecarPrivacyState) error {
+	defer func() { state.answered = false }()
 	clear(state.selection)
 	state.selection = nil
 	state.records = nil
 	state.saved = nil
 	version := state.snapshot.Version + 2
-	view := SidecarPrivacySnapshot{Run: self.run, DeviceOnly: true, Entries: &SidecarPrivacyRowList{}, Saved: &SidecarPrivacyRowList{}, RewritePending: state.snapshot.RewritePending}
+	view := SidecarPrivacySnapshot{Run: self.run, DeviceOnly: true, Entries: &SidecarPrivacyRowList{}, Saved: &SidecarPrivacyRowList{}, RewritePending: state.snapshot.RewritePending || state.answered}
 	raw, err := operation.List()
 	var list sidecar.RedactionListView
 	view.ListUnavailable = err != nil || json.Unmarshal([]byte(raw), &list) != nil
 	view.addStores(state, list.Stores, version)
 	if !view.ListUnavailable {
 		view.DeviceOnly = list.DeviceOnly
-		view.RewritePending = view.RewritePending || list.HistoryRewritePending
+		// the list says when every device's history is rewritten; an answer just given may not have reached it
+		view.RewritePending = state.answered || list.HistoryRewritePending
 		view.RescanPending = list.RescanPending
 		view.TeamDeliveryPending = list.TeamDeliveryPending
 		runs := map[string]string{}
@@ -400,6 +409,9 @@ func (self *SidecarPrivacyViewController) read(operation *SidecarRedactions, sta
 					Kept: entry.State == sidecar.RedactionStateKept, CanRedact: pending || entry.State == sidecar.RedactionStateKept, CanKeep: pending,
 					CanRedactAll: pending && entry.AskId != "", Recommended: pending && entry.RedactRecommended(),
 					Caveats: sidecarPrivacyCaveats(entry.Caveats()), Version: version,
+				}
+				if progress := list.Progress[entry.Id]; progress != nil {
+					row.Progress, row.Reasoning = progress.Text(), progress.ReasoningText()
 				}
 				if entry.FirstSeenRunId != nil {
 					row.Run = entry.FirstSeenRunId.String()
@@ -584,7 +596,7 @@ func (self *SidecarPrivacyViewController) Decide(version int64, index int, keep 
 		if json.Unmarshal([]byte(result), &decided) != nil {
 			return sidecar.ErrRedactionAnswer
 		}
-		state.snapshot.RewritePending = state.snapshot.RewritePending || decided.HistoryRewritePending
+		state.answered = decided.HistoryRewritePending
 		if !keep {
 			state.takeStores(decided.EntryIds, decided.Stores)
 		}
@@ -660,7 +672,7 @@ func (self *SidecarPrivacyViewController) ConfirmPreview(version int64, confirm 
 			if json.Unmarshal([]byte(result), &decided) != nil {
 				return sidecar.ErrRedactionAnswer
 			}
-			state.snapshot.RewritePending = decided.HistoryRewritePending
+			state.answered = decided.HistoryRewritePending
 			state.takeStores(decided.EntryIds, decided.Stores)
 		}
 		return self.read(operation, state)

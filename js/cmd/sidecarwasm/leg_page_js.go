@@ -1,15 +1,16 @@
 //go:build js && wasm && sidecar_page
 
 // The main on the sidecar_page leg, ur.io's page Worker's from M13a (DESIGN §18.10, owner decision 794): the apps' leg
-// of the root, its compute families and the full connect client among it, with the server engines' hosts left out
-// (host_*.go carries !sidecar_page). The Sidecar is the apps' NewSidecar, its compute components constructed as it
-// starts (compute_sidecar.go). It takes no host component: the Harness's joins at first use (compute_js.go).
+// of the root, its compute families, the storage service's hosts and the full connect client among it. The Sidecar is
+// the apps' NewSidecar, its compute components constructed as it starts (compute_sidecar.go). It takes no host
+// component: the Harness's joins at first use (compute_js.go), and a member browser's stores and sockets are
+// storage_engines_js.go's.
 //
 // URnetwork's own hosts it reaches over HTTPS as the sidecar_http leg does (DESIGN-COMPUTE §7.5): api through the
 // browser's fetch, net/http's js transport, since connect's client strategy dials sockets a page cannot open. Everything
 // else goes over C4: the connect part (connect_js.go) puts the browser's WebSocket under the network's connections and
-// sets the platform. A quick burner takes no part, so it keeps this file's platform, which opens no client generation:
-// it makes no connection to the platform, and nothing falls back to a socket.
+// sets the platform, a quick burner's too, whose mailbox on Community only evs/store reaches (D-SOCK-18). Where no part
+// set one the network keeps this file's platform, which opens no client generation: nothing falls back to a socket.
 //
 // The network signs, seals and opens nothing until an answer named the browser's TLS group X25519MLKEM768 (§18.8's tls
 // row; owner decision 821's answer 4): newPageSidecar puts the network's gate (sidecarworker's TlsGroupGate) under
@@ -37,7 +38,7 @@ import (
 const pageLegName = "sidecar_page"
 
 var (
-	// What a client generation answers where no part set a platform: a quick burner's.
+	// What a client generation answers where no part set a platform.
 	errPageNoCarrier = errors.New("this network has no carrier for a client generation")
 	// A platform a part set that does not carry api's requests, which a page sends only by its fetch.
 	errPageNoApiTransport = errors.New("this network's platform carries no api transport")

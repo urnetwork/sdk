@@ -146,6 +146,33 @@ func TestSidecarPrivacyQuestionsAndSaved(t *testing.T) {
 	}
 }
 
+// A redaction's row says how far it came across the person's devices, in the words `ur redactions` prints, and history
+// stops reading as unwritten once the list says that every device rewrote it (DESIGN-COMPUTE §37.9; SCRUB-10, SCRUB-12).
+func TestSidecarPrivacyRedactionProgress(t *testing.T) {
+	view, daemon := newTestPrivacyView(t)
+	list := func(pending bool, progress *sidecar.RedactionProgress) *SidecarPrivacySnapshot {
+		func() {
+			daemon.stateLock.Lock()
+			defer daemon.stateLock.Unlock()
+			daemon.replies[sidecar.RedactionsDaemonMethodList] = &sidecar.RedactionListView{HistoryRewritePending: pending,
+				Entries:  []*sidecar.RedactionEntry{{Id: "first", Rule: "vendor", State: sidecar.RedactionStateRedact}},
+				Progress: map[string]*sidecar.RedactionProgress{"first": progress}}
+		}()
+		if err := view.Refresh(); err != nil {
+			t.Fatal(err)
+		}
+		return view.GetSnapshot()
+	}
+	waits := list(true, &sidecar.RedactionProgress{PlaceCount: 14, DeviceCount: 3, WaitingFor: []sidecar.RedactionHolder{{SidecarId: sidecar.NewId(), Name: "dana-phone"}}})
+	if row := waits.Entries.Get(0); !waits.RewritePending || row.Progress != "Redacting: waits for dana-phone" || row.Reasoning != "" {
+		t.Fatalf("a redaction that waits reads %+v", row)
+	}
+	done := list(false, &sidecar.RedactionProgress{Done: true, PlaceCount: 14, DeviceCount: 3, ReasoningCount: 2})
+	if row := done.Entries.Get(0); done.RewritePending || row.Progress != "Redacted from 14 places on 3 devices" || !strings.Contains(row.Reasoning, "dropped from 2 places") {
+		t.Fatalf("a finished redaction reads %+v", row)
+	}
+}
+
 // A selection never enters the snapshot. Canceled, stale and switched
 // sessions cannot later confirm it, and the owned bytes are cleared.
 func TestSidecarPrivacySelection(t *testing.T) {
