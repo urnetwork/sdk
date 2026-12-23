@@ -388,7 +388,7 @@ func TestMailComposeIsCheckedOnceTheTypingRests(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		post := newTestMailPost()
 		post.book = testMailOwnBook(testMailSam)
-		post.checked = testMailTooLarge("plain.example")
+		post.do(func() { post.checked = testMailTooLarge("plain.example") })
 		compose := newTestMailCompose(t, ctx, post)
 		compose.act(compose.Start, func() { compose.Write("") })
 		compose.act(compose.typeIn(sidecarMailFieldText, "t"))
@@ -483,8 +483,10 @@ func TestMailComposeSends(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		compose := newTestMailWritten(t, ctx)
 		post := compose.post
-		post.checked = testMailTooLarge("plain.example")
-		post.outcomes["SEND-1"] = testMailOutcome(SidecarMailOutcomeQueued)
+		post.do(func() {
+			post.checked = testMailTooLarge("plain.example")
+			post.outcomes["SEND-1"] = testMailOutcome(SidecarMailOutcomeQueued)
+		})
 		compose.rest()
 		now := compose.act(compose.Send)
 		if !now.Sending || !now.Locked || now.CanSend || now.CanEdit || now.CanDiscard || now.Lines.Len() != 0 {
@@ -590,13 +592,13 @@ func TestMailComposeWaitsForAnApproval(t *testing.T) {
 			t.Error("the choice does not show")
 		}
 		compose.act(compose.Send)
-		posted := post.sends[0]
+		posted := testMailHeld(post, &post.sends)[0]
 		now = compose.act(func() { posted.pending("approval") })
 		if !now.OnApproval || !now.Locked || now.CanSend || !now.CanEdit || now.CanDiscard || posted.draft.text != "other" {
 			t.Errorf("the approval sends it as %+v", now)
 		}
 		now = compose.act(compose.Edit)
-		if withdrawn := strings.Join(post.withdrawn, " "); withdrawn != "approval" || now.Locked {
+		if withdrawn := strings.Join(testMailHeld(post, &post.withdrawn), " "); withdrawn != "approval" || now.Locked {
 			t.Errorf("Edit withdrew %q", withdrawn)
 		}
 		// the same message all along
@@ -608,7 +610,7 @@ func TestMailComposeWaitsForAnApproval(t *testing.T) {
 			compose.SetSendWhenApproved(false)
 			compose.Send()
 		})
-		if posted = post.sends[1]; posted.pending != nil {
+		if posted = testMailHeld(post, &post.sends)[1]; posted.pending != nil {
 			t.Error("the approval would send it after the person took the choice back")
 		}
 	})
