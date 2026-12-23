@@ -85,6 +85,8 @@ type SidecarFeedAgent struct {
 	HostName string `json:"host_name"`
 	Harness  string `json:"harness"`
 	Model    string `json:"model"`
+	// the model as every screen names it, "" where Model is
+	ModelName string `json:"model_name"`
 	// a SidecarAgentState* value
 	State    string `json:"state"`
 	Activity string `json:"activity"`
@@ -367,6 +369,7 @@ func sidecarFeedAgentOf(agent *sidecarFeedAgent) *SidecarFeedAgent {
 		HostName:        agent.hostName,
 		Harness:         agent.harness,
 		Model:           agent.model,
+		ModelName:       sidecarModelShownName(nil, agent.model),
 		State:           agent.state,
 		Activity:        agent.activity,
 		Task:            agent.task,

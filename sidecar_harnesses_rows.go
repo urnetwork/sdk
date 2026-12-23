@@ -115,6 +115,7 @@ func sidecarHarnessRowOf(entry *sidecar.RemoteHarnessListEntry) (*SidecarHarness
 			Model:   sidecarSessionLine(agent.Model),
 			Status:  string(agent.Status),
 		}
+		shown.ModelName = sidecarModelShownName(nil, shown.Model)
 		offline := agent.Status == sidecar.AgentStateOffline
 		if agent.Id == (sidecar.Id{}) || agentIds[agent.Id] || shown.Name == "" || agent.Run == (sidecar.Id{}) && !offline {
 			return nil, false

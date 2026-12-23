@@ -9,7 +9,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"slices"
 	"strings"
 	"sync"
 
@@ -151,22 +150,7 @@ func (self *sidecarBotRunHarnessSource) agents(ctx context.Context) ([]*sidecarB
 	if err != nil {
 		return nil, err
 	}
-	agents := []*sidecarBotRunAgent{}
-	for _, state := range harness.agentStates() {
-		agents = append(agents, &sidecarBotRunAgent{
-			agentId:       state.Agent,
-			runId:         state.Run,
-			name:          sidecarSessionLine(state.Name),
-			model:         state.Model,
-			task:          state.Task,
-			strengthId:    string(state.Strength),
-			running:       state.Running,
-			tainted:       state.Tainted,
-			contextTokens: max(0, state.ContextTokens),
-			contextWindow: max(0, state.ContextWindow),
-		})
-	}
-	return agents, nil
+	return sidecarBotRunAgentsOf(harness.agentStates()), nil
 }
 
 // See sidecarBotRunSource.
@@ -187,74 +171,6 @@ func (self *sidecarBotRunHarnessSource) models(ctx context.Context) (*sidecarBot
 	return sidecarBotRunModelsOf(settings, listing), nil
 }
 
-// The models as the settings of now let them run: they can refuse one before the next listing says so.
-func sidecarBotRunModelsOf(settings *sidecar.InferModelsSettings, listing *sidecar.InferModelsListing) *sidecarBotRunModels {
-	models := &sidecarBotRunModels{
-		picks:        settings.Picks,
-		defaultModel: settings.Default,
-		teamFloor:    settings.McpReadRule == sidecar.ComputeModelRuleFloor,
-		teeOnly:      settings.TeeOnly || settings.McpReadRule == sidecar.ComputeModelRuleTeeOnly,
-	}
-	switch settings.McpReadRule {
-	case "", sidecar.ComputeModelRuleFloor, sidecar.ComputeModelRuleTeeOnly:
-		models.unreadable = settings.Unreadable
-	default:
-		// a rule that this version does not know
-		models.unreadable = true
-	}
-	for _, listed := range listing.Entries {
-		if listed == nil || listed.Name == "" {
-			continue
-		}
-		entry := &sidecarBotRunModelEntry{
-			name:     listed.Name,
-			names:    slices.Clone(listed.Names),
-			provider: listed.Provider,
-			seen:     sidecarBotModelSeenOf(listed.Label),
-			attached: sidecarModelSessionEntry(listed) || sidecarBotAttachedName(listed.Name),
-			ready: listed.Kind == sidecar.InferCatalogKindLocal && listed.Signed && listed.Local != nil &&
-				listed.Local.State == sidecar.InferPullFileWhole,
-		}
-		if listed.Alias != "" {
-			entry.names = append(entry.names, listed.Alias)
-		}
-		for _, effort := range listed.Efforts {
-			entry.efforts = append(entry.efforts, string(effort))
-		}
-		switch listed.RefusedBy {
-		case "":
-		case sidecar.ComputeModelRuleFloor:
-			entry.refused = SidecarBotHoldTeam
-		case sidecar.ComputeModelRuleTeeOnly:
-			entry.refused = SidecarBotHoldTeeOnly
-		default:
-			entry.refused = SidecarBotHoldRefused
-		}
-		entry.usable = !models.unreadable && listed.Unavailable == "" && listed.RefusedBy == "" &&
-			(entry.attached || sidecarModelAllowed(listed, settings.Allow) && (!models.teeOnly || sidecarModelTeeAllowed(listed)))
-		models.entries = append(models.entries, entry)
-		// it is recommended by any of its names
-		if listing.Recommended != "" && (listed.Name == listing.Recommended || slices.Contains(entry.names, listing.Recommended)) {
-			models.recommended = listed.Name
-		}
-	}
-	return models
-}
-
-func sidecarBotModelSeenOf(label sidecar.ComputeLabel) string {
-	switch label {
-	case sidecar.ComputeLabelLocal:
-		return SidecarBotModelSeenDevice
-	case sidecar.ComputeLabelA1, sidecar.ComputeLabelA2:
-		return SidecarBotModelSeenTee
-	case sidecar.ComputeLabelAp:
-		return SidecarBotModelSeenTrusted
-	case sidecar.ComputeLabelNone:
-		return SidecarBotModelSeenProvider
-	}
-	return SidecarBotModelSeenUnknown
-}
-
 // See sidecarBotRunSource.
 func (self *sidecarBotRunHarnessSource) activity(ctx context.Context) (*sidecarBotRunActivity, error) {
 	listJson, err := self.owner.Agents().List()
@@ -265,15 +181,7 @@ func (self *sidecarBotRunHarnessSource) activity(ctx context.Context) (*sidecarB
 	if err := json.Unmarshal([]byte(listJson), list); err != nil {
 		return nil, err
 	}
-	activity := &sidecarBotRunActivity{}
-	for _, agent := range list.Agents {
-		if agent == nil || agent.Retired != "" || agent.State == "" || agent.State == string(sidecar.AgentStateOffline) {
-			continue
-		}
-		activity.agentCount += 1
-		activity.wait = activity.wait || agent.State == string(sidecar.AgentStateWaiting)
-	}
-	return activity, nil
+	return sidecarBotRunActivityOf(list), nil
 }
 
 // See sidecarBotRunSource.
@@ -308,20 +216,6 @@ func (self *sidecarBotRunHarnessSource) firstPass(ctx context.Context, agentId s
 		return false, err
 	}
 	return sidecarBotFirstPassReady(card, runId), nil
-}
-
-func sidecarBotFirstPassReady(card *sidecar.HarnessRunCard, runId string) bool {
-	if card == nil || card.Clock.Run.String() != runId || card.Reviewed || card.Clock.FirstReady.IsZero() {
-		return false
-	}
-	firsts := []sidecar.HarnessPassResult{}
-	for _, result := range card.Results {
-		if result.Index == 0 {
-			firsts = append(firsts, result)
-		}
-	}
-	return len(firsts) == 1 && firsts[0].Stage == "delivered" && firsts[0].Checks == "passed" && firsts[0].Notice &&
-		firsts[0].At.Equal(card.Clock.FirstReady)
 }
 
 // What a write that failed says of itself. The daemon's refusal is its answer, and a call that never left was not made:
@@ -401,22 +295,6 @@ func (self *sidecarBotRunHarnessSource) switchCost(ctx context.Context, agentId 
 		return nil, err
 	}
 	return sidecarBotSwitchOf(cost)
-}
-
-func sidecarBotSwitchOf(cost *sidecar.HarnessModelSwitchCost) (*sidecarBotRunSwitch, error) {
-	shown := &sidecarBotRunSwitch{
-		fromModel:     cost.From,
-		toModel:       cost.To,
-		contextTokens: int64(cost.ContextTokens),
-		cachedPercent: int64(cost.CachedPercent),
-		writeNanoUsd:  int64(cost.WriteNanoUsd),
-		readNanoUsd:   int64(cost.ReadNanoUsd),
-	}
-	if min(shown.contextTokens, shown.cachedPercent, shown.writeNanoUsd, shown.readNanoUsd) < 0 || 100 < shown.cachedPercent {
-		// a price that cannot be is not shown
-		return nil, &sidecarReadError{}
-	}
-	return shown, nil
 }
 
 // See sidecarBotRunSource.

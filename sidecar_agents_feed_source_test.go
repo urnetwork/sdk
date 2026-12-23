@@ -74,7 +74,11 @@ func TestSidecarFeedThreadsOfKeepWhoWroteWhat(t *testing.T) {
 
 func TestSidecarFeedListenerReadsWhatTheCoreTells(t *testing.T) {
 	heard := []sidecarFeedMessage{}
-	listener := &sidecarFeedListener{heard: func(message sidecarFeedMessage) { heard = append(heard, message) }, changed: func() {}}
+	listener := &sidecarFeedListener{heard: func(message *sidecar.AgentThreadMessage) {
+		if shown, ok := sidecarFeedHeardMessageOf(message); ok {
+			heard = append(heard, shown)
+		}
+	}, changed: func() {}}
 	tell := func(message *sidecar.AgentThreadMessage) {
 		encoded, err := json.Marshal(message)
 		if err != nil {

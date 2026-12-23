@@ -2,6 +2,30 @@
   "memory": {
     "unversioned": ["loadNewer", "loadOlder", "refresh", "search", "setAtNewest", "setEnabled"]
   },
+  "botRun": {
+    "unversioned": [
+      "retry", "setAgent", "setTask", "setFallback", "setSingleAttempt", "setDraft", "send", "queue", "dismissNotice",
+      "stopTurn", "runCommand", "screenOpened", "chooseModel", "chooseLocalModel", "cancelModel", "openCompact",
+      "closeCompact", "compact", "firstPassTold"
+    ],
+    "left_out": {
+      "setForeground": "the Worker holds the harness in the foreground while the page is open"
+    }
+  },
+  "runQuestions": {
+    "unversioned": ["retry", "setAgent", "choose", "setOther", "send", "sendRecommended"]
+  },
+  "runRequests": {
+    "unversioned": [
+      "retry", "setAgent", "choose", "confirm", "setText", "sendText", "cancel", "setAlwaysWait", "readDisclosure"
+    ]
+  },
+  "attachedRuns": {
+    "unversioned": [
+      "retry", "loadOlder", "loadNewer", "setAtNewest", "search", "openRun", "closeRun", "answer", "steer", "switchTo",
+      "stopRun", "send", "cancelSend", "searchSessions", "retryDisclosure"
+    ]
+  },
   "sessions": {
     "unversioned": [
       "retry", "loadOlder", "loadNewer", "setAtNewest", "setDays", "setCurrentAgent", "setDevice", "setQuery", "search",
@@ -13,6 +37,48 @@
       "loadOlderJoined": "the page opens such a session itself, as a whole thread (harnessThread)",
       "loadNewerJoined": "the page opens such a session itself, as a whole thread (harnessThread)",
       "setAtNewestJoined": "the page opens such a session itself, as a whole thread (harnessThread)"
+    }
+  },
+  "agentApprovals": {
+    "unversioned": ["retry", "setAgent"],
+    "left_out": {
+      "decide": "a decision takes the Worker's confirmation, and the passkey for the page's own requests (approval_decide)"
+    }
+  },
+  "runDeadline": {
+    "unversioned": ["retry", "setAgent"]
+  },
+  "harnesses": {
+    "unversioned": ["retry", "loadOlder", "loadNewer", "setAtNewest", "search"],
+    "left_out": {
+      "reviewKey": "a browser has no key for SSH",
+      "decideKey": "a browser has no key for SSH"
+    }
+  },
+  "agentsFeed": {
+    "unversioned": [
+      "retry", "loadOlder", "loadNewer", "setAtNewest", "loadMoreAgents", "loadPreviousAgents", "setAgentsAtStart",
+      "setShowAll", "setHost", "setQuery", "openItem", "closeItem", "setDraft", "chooseMention", "messageAgent", "send",
+      "dismissSendOutcome"
+    ],
+    "lists": {
+      "agent_list": "agents"
+    }
+  },
+  "agent": {
+    "unversioned": ["retry", "openThread", "closeThread"]
+  },
+  "agentInstructions": {
+    "unversioned": ["retry", "setDraft", "discardDraft"]
+  },
+  "leftOpen": {
+    "unversioned": [
+      "retry", "loadOlder", "loadNewer", "setAtNewest", "setLooking", "search", "openItem", "openProblem", "openWork",
+      "back", "finishAll", "dropAll", "retryReview", "loadOlderOfReview", "loadNewerOfReview", "setAtNewestOfReview",
+      "searchReview", "setAnswer", "choose", "setOther"
+    ],
+    "lists": {
+      "review.list": "review.rows"
     }
   },
   "storage": {

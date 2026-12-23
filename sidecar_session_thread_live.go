@@ -901,6 +901,7 @@ func (self *sidecarThreadLive) answeredWithLock(event *sidecarThreadEvent, messa
 		status.Model = sidecarThreadWords(message.Model)
 	}
 	status.Model = cmp.Or(status.Model, self.pendingModel)
+	status.ModelName = sidecarModelShownName(nil, status.Model)
 	status.Label = self.labels[status.Model]
 	status.setMeter(self.meter)
 	self.pendingNanoUsd, self.pendingModel = 0, ""
@@ -985,11 +986,11 @@ func (self *sidecarThreadCallState) applyTo(row *SidecarThreadRow, tool *Sidecar
 	}
 	if self.parked {
 		tool.ParkedOn = self.parkedOn
-		tool.ApprovalId = self.approvalId
 		tool.Needs, tool.NeedsOf = "", ""
 		if self.outcome == "" || self.outcome == "changed" || self.needs == SidecarThreadNeedsPrivateInputNotHere {
 			tool.Needs, tool.NeedsOf = self.needs, self.needsOf
 		}
+		tool.ApprovalId = self.approvalId
 		tool.ParkedOutcome = self.outcome
 		switch self.outcome {
 		case "", "changed":
@@ -1087,9 +1088,9 @@ func (self *sidecarThreadLive) jobWithLock(event *sidecarThreadEvent) {
 		hasOutput:  state.hasOutput,
 		parked:     state.parked,
 		parkedOn:   state.parkedOn,
-		approvalId: state.approvalId,
 		needs:      state.needs,
 		needsOf:    state.needsOf,
+		approvalId: state.approvalId,
 		outcome:    state.outcome,
 	}
 	if event.Output != "" {
@@ -1099,7 +1100,6 @@ func (self *sidecarThreadLive) jobWithLock(event *sidecarThreadEvent) {
 	self.callChangedWithLock(state)
 }
 
-// A call waits, for an approval mostly, while the agent goes on, or that ended.
 // What a call waits for. An id that this release has no name for is none.
 func sidecarThreadNeedsOf(need string, needOf string) (string, string) {
 	switch need {
@@ -1112,6 +1112,7 @@ func sidecarThreadNeedsOf(need string, needOf string) (string, string) {
 	return "", ""
 }
 
+// A call waits, for an approval mostly, while the agent goes on, or that ended.
 func (self *sidecarThreadLive) parkedWithLock(event *sidecarThreadEvent) {
 	parked := event.Parked
 	if parked == nil || parked.Call == "" {
@@ -1120,8 +1121,8 @@ func (self *sidecarThreadLive) parkedWithLock(event *sidecarThreadEvent) {
 	state := self.callStateWithLock(parked.Call)
 	state.parked = true
 	state.parkedOn = sidecarThreadWords(parked.WaitingOn)
-	state.approvalId = ""
 	state.needs, state.needsOf = sidecarThreadNeedsOf(parked.Need, parked.NeedOf)
+	state.approvalId = ""
 	if strings.Trim(parked.Approval, "0-") != "" {
 		state.approvalId = parked.Approval
 	}
@@ -1164,9 +1165,9 @@ func (self *sidecarThreadLive) approvalAskedWithLock(event *sidecarThreadEvent) 
 			Shortened: event.Text == "" || 0 < event.Omitted,
 			Tainted:   event.Tainted,
 			Evidence:  sidecarThreadWordList(event.Evidence),
-		},
 			// the snapshot has them, once they are read
 			AnswerDevices: NewStringList(),
+		},
 	})
 }
 
@@ -1348,7 +1349,6 @@ func (self *sidecarThreadLive) workedWithLock(event *sidecarThreadEvent) {
 	}
 }
 
-func (self *sidecarThreadLive) waitWithLock(event *sidecarThreadEvent) {
 // A plan's step by its title: the core names it by the id the agent gave it, which shows only where the plan that has
 // it was not seen.
 func (self *sidecarThreadLive) stepTitleWithLock(stepId string) string {
@@ -1362,6 +1362,7 @@ func (self *sidecarThreadLive) stepTitleWithLock(stepId string) string {
 	return sidecarThreadWords(stepId)
 }
 
+func (self *sidecarThreadLive) waitWithLock(event *sidecarThreadEvent) {
 	wait := &sidecarThreadWaiting{}
 	if len(event.Wait) == 0 || !sidecarThreadDecode(event.Wait, wait) || wait.Id == 0 {
 		return

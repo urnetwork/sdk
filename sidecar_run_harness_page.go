@@ -13,90 +13,60 @@ import (
 
 // See sidecarRunHarness.
 type sidecarPageRunHarness struct {
-	core    *sidecar.Sidecar
-	harness *sidecar.Harness
+	*sidecarPageHarness
 }
 
 func sidecarRunHarnessOf(owner *Sidecar) (sidecarRunHarness, error) {
-	if core, _ := owner.viewBackends(); core != nil {
-		if harness, err := core.Harness(); err == nil {
-			return &sidecarPageRunHarness{core: core, harness: harness}, nil
-		}
+	page, err := sidecarPageHarnessOf(owner)
+	if err != nil {
+		return nil, err
 	}
-	return nil, &sidecarReadError{state: SidecarReadUnavailable}
+	return &sidecarPageRunHarness{sidecarPageHarness: page}, nil
 }
 
 // See sidecarRunHarness.
 func (self *sidecarPageRunHarness) runIdOf(agentId string) string {
-	if id, err := sidecar.ParseId(agentId); err == nil {
-		if agent, ok := self.harness.Agent(id); ok {
-			return agent.Run().Id().String()
-		}
+	if agent, err := self.agent(agentId); err == nil {
+		return agent.Run().Id().String()
 	}
 	return ""
 }
 
 // See sidecarRunHarness.
 func (self *sidecarPageRunHarness) watch(agentId string, receive func(event *sidecar.HarnessEvent), behind func()) Sub {
-	watch := &sidecarPageRunWatch{run: self, agentId: agentId, receive: receive, behind: behind}
-	watch.listen()
-	watch.attach()
-	return newSub(watch.close)
-}
-
-// One listener of an agent's events. The harness ends one whose queue is full, so it listens again and says that events
-// were lost. Safe for concurrent use.
-type sidecarPageRunWatch struct {
-	run     *sidecarPageRunHarness
-	agentId string
-	receive func(event *sidecar.HarnessEvent)
-	behind  func()
-
-	stateLock   sync.Mutex
-	closed      bool
-	unsubscribe func()
-	// ends that the person counts as attached to the run
-	detach func()
-}
-
-func (self *sidecarPageRunWatch) listen() {
-	unsubscribe := self.run.harness.SubscribeUntilBehind(self.offer, func() {
-		if self.isClosed() {
+	person := &sidecarPagePerson{run: self, agentId: agentId}
+	person.attach()
+	events := listenSidecarPageEvents(self.harness, func(event *sidecar.HarnessEvent) {
+		if event.Agent != agentId {
 			return
 		}
-		self.listen()
-		self.behind()
+		if event.Type == sidecar.HarnessEventAgentStart {
+			// it may be another run now
+			person.attach()
+		}
+		receive(event)
+	}, func() {
+		person.attach()
+		behind()
 	})
-	self.stateLock.Lock()
-	closed := self.closed
-	if !closed {
-		self.unsubscribe = unsubscribe
-	}
-	self.stateLock.Unlock()
-	if closed {
-		unsubscribe()
-	}
+	return newSub(func() {
+		events.close()
+		person.close()
+	})
 }
 
-func (self *sidecarPageRunWatch) isClosed() bool {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	return self.closed
+// The person at one agent, who counts as attached to its run, so that it may ask them. Safe for concurrent use.
+type sidecarPagePerson struct {
+	run     *sidecarPageRunHarness
+	agentId string
+
+	stateLock sync.Mutex
+	closed    bool
+	detach    func()
 }
 
-func (self *sidecarPageRunWatch) offer(event *sidecar.HarnessEvent) {
-	if event.Agent != self.agentId || event.Type == sidecar.HarnessEventMessageUpdate || self.isClosed() {
-		return
-	}
-	if event.Type == sidecar.HarnessEventAgentStart {
-		// it may be another run now
-		self.attach()
-	}
-	self.receive(event)
-}
-
-// Attaches the person to the agent's run of now, so that it may ask them.
-func (self *sidecarPageRunWatch) attach() {
+// Attaches the person to the agent's run of now.
+func (self *sidecarPagePerson) attach() {
 	runId, err := sidecar.ParseId(self.run.runIdOf(self.agentId))
 	if err != nil || runId == (sidecar.Id{}) {
 		return
@@ -113,14 +83,11 @@ func (self *sidecarPageRunWatch) attach() {
 	}
 }
 
-func (self *sidecarPageRunWatch) close() {
+func (self *sidecarPagePerson) close() {
 	self.stateLock.Lock()
-	unsubscribe, detach := self.unsubscribe, self.detach
-	self.closed, self.unsubscribe, self.detach = true, nil, nil
+	detach := self.detach
+	self.closed, self.detach = true, nil
 	self.stateLock.Unlock()
-	if unsubscribe != nil {
-		unsubscribe()
-	}
 	if detach != nil {
 		detach()
 	}
@@ -160,13 +127,9 @@ func (self *sidecarPageRunHarness) answerRequest(response *sidecar.HarnessUiResp
 	return self.harness.UiBroker().Respond(response)
 }
 
-// See sidecarRunHarness. The language that the page chose does not reach here yet, so the text is the policy's own.
+// See sidecarRunHarness.
 func (self *sidecarPageRunHarness) disclosure(ctx context.Context, id string) (*SidecarDisclosureText, error) {
-	list, err := self.core.ComputeDisclosures(ctx, "")
-	if err != nil {
-		return nil, err
-	}
-	return sidecarDisclosureTextIn(list, id)
+	return readSidecarDisclosureText(ctx, self.owner, id)
 }
 
 // See sidecarRunHarness. The person confirmed it on the page.

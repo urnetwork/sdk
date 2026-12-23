@@ -82,6 +82,8 @@ type SidecarHarnessAgentRow struct {
 	// a person's or a model's text
 	Name  string `json:"name"`
 	Model string `json:"model"`
+	// the model as every screen names it, "" where Model is
+	ModelName string `json:"model_name"`
 	// a SidecarHarnessAgent* value
 	Status string `json:"status"`
 	// the session it has open, "" for none

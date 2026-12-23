@@ -36,11 +36,11 @@ func TestSidecarRunRequestPricesAreTheOptions(t *testing.T) {
 	asked := sidecarRunRequestAskedOf(&sidecar.HarnessUiRequest{
 		Id: "1", Method: sidecar.HarnessUiSelect, Options: []string{"a", "b"}, Purpose: sidecar.HarnessUiPurposePaidModel,
 		Facts: &sidecar.HarnessUiFacts{Prices: []sidecar.HarnessUiPrice{
-			{Option: "b", Model: "engy-b", InputNanoUsdPerMillion: 1, CachedInputNanoUsdPerMillion: 2, OutputNanoUsdPerMillion: 3},
+			{Option: "b", Model: "chutes-qwen3.8-27b", InputNanoUsdPerMillion: 1, CachedInputNanoUsdPerMillion: 2, OutputNanoUsdPerMillion: 3},
 			{Option: "c", Model: "engy-c", InputNanoUsdPerMillion: 9},
 		}},
 	})
-	want := SidecarRunRequestOption{Option: "b", Label: "b", HasPrice: true, Model: "engy-b", InputNanoUsdPerMillion: 1, CachedInputNanoUsdPerMillion: 2, OutputNanoUsdPerMillion: 3}
+	want := SidecarRunRequestOption{Option: "b", Label: "b", HasPrice: true, Model: "chutes-qwen3.8-27b", ModelName: "Qwen3.8 27B", InputNanoUsdPerMillion: 1, CachedInputNanoUsdPerMillion: 2, OutputNanoUsdPerMillion: 3}
 	if asked == nil || len(asked.options) != 2 || asked.options[0].HasPrice || *asked.options[1] != want {
 		t.Fatalf("it is %+v", asked)
 	}

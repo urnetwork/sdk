@@ -251,6 +251,9 @@ type SidecarSessionSwitch struct {
 	// the model it goes on with, "" while the person has to choose one, and the one it used
 	Model    string `json:"model"`
 	OldModel string `json:"old_model"`
+	// both as every screen names them, "" where they are
+	ModelName    string `json:"model_name"`
+	OldModelName string `json:"old_model_name"`
 	// this device can run the old one
 	OldModelHere bool `json:"old_model_here"`
 	// what comes over: it has read outside content, it is private, its use is limited
@@ -1235,6 +1238,8 @@ func (self *SidecarSessionsViewController) planSwitch() {
 			if plan.oldModelHere || model != "" {
 				switching.Model = plan.model
 			}
+			switching.ModelName = sidecarModelShownName(nil, switching.Model)
+			switching.OldModelName = sidecarModelShownName(nil, switching.OldModel)
 			switching.Tainted = plan.tainted
 			switching.Private = plan.private
 			switching.LimitedUse = plan.limitedUse

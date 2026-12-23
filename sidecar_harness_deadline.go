@@ -111,7 +111,7 @@ func (self *SidecarHarness) runCardOf(params *sidecar.HarnessDeadlineParams) (*s
 			return nil, err
 		}
 	}
-	if card.Agent.String() != params.Agent || card.Clock.Run == (sidecar.Id{}) || params.Run != (sidecar.Id{}) && params.Run != card.Clock.Run {
+	if !sidecarRunCardAnswers(card, params) {
 		return nil, errors.New("the run card changed")
 	}
 	return card, nil

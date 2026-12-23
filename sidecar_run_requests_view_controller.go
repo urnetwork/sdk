@@ -100,6 +100,7 @@ type SidecarRunRequestOption struct {
 	// of a paid model with its shown name, for a million tokens of each kind. HasPrice says there is one, a price of nothing included
 	HasPrice                     bool   `json:"has_price"`
 	Model                        string `json:"model"`
+	ModelName                    string `json:"model_name"`
 	InputNanoUsdPerMillion       int64  `json:"input_nano_usd_per_million"`
 	CachedInputNanoUsdPerMillion int64  `json:"cached_input_nano_usd_per_million"`
 	OutputNanoUsdPerMillion      int64  `json:"output_nano_usd_per_million"`
@@ -134,11 +135,12 @@ type SidecarRunRequest struct {
 
 	// of a purpose, those it has: the model and the provider, why a call failed, and who can add credit where the
 	// person cannot
-	Model    string `json:"model"`
-	Provider string `json:"provider"`
-	Code     string `json:"code"`
-	Reason   string `json:"reason"`
-	Buyer    string `json:"buyer"`
+	Model     string `json:"model"`
+	ModelName string `json:"model_name"`
+	Provider  string `json:"provider"`
+	Code      string `json:"code"`
+	Reason    string `json:"reason"`
+	Buyer     string `json:"buyer"`
 	// the plan at its limit, and when that ends, 0 where the company did not say
 	Plan        string `json:"plan"`
 	ResetMillis int64  `json:"reset_millis"`
@@ -428,6 +430,7 @@ func (self *sidecarRunRequestsState) shown(entry *sidecarRunRequestEntry) *Sidec
 		Placeholder:  request.placeholder,
 		Text:         entry.text,
 		Model:        request.model,
+		ModelName:    sidecarModelShownName(nil, request.model),
 		Provider:     request.provider,
 		Code:         request.code,
 		Reason:       request.reason,

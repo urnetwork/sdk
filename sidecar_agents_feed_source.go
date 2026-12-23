@@ -1,70 +1,52 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
 // sidecar_agents_feed_source.go -- the member's agents, the threads the person sees and the person's messages, from the
-// core or the daemon, through the surface that serves both.
+// core's answers. sidecar_agents_feed_source_opened.go and sidecar_agents_feed_source_page.go ask for them.
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"time"
 
 	"github.com/urnetwork/sidecar"
 )
 
+// What answers for the member's agents. An error of a read says where the reads stand.
+type sidecarAgentsCalls interface {
+	list(ctx context.Context) (*sidecar.AgentList, error)
+	// agent "" for them all
+	graph(ctx context.Context, agent string, retired bool) (*sidecar.AgentsGraph, error)
+	// threadId "" for all that the person sees
+	inbox(ctx context.Context, threadId string) (*sidecar.AgentPersonInbox, error)
+	// tells of each message and each change until ctx ends or the Sub is closed
+	watch(ctx context.Context, heard func(message *sidecar.AgentThreadMessage), changed func()) (Sub, error)
+	// as the person: they confirmed it on the screen. toName "" for every agent
+	send(ctx context.Context, toName string, body string) error
+}
+
 // See sidecarAgentsFeedSource.
 type sidecarAgentsFeedCoreSource struct {
-	owner *Sidecar
+	calls sidecarAgentsCalls
 }
 
 // The feed of the member's agents. It ends with Close, or with the Sidecar.
 func (self *Sidecar) OpenAgentsFeedViewController(api *Api) *SidecarAgentsFeedViewController {
-	return newSidecarAgentsFeedViewController(self.ctx, &sidecarAgentsFeedCoreSource{owner: self}, newSidecarViewMember(self, api),
+	return newSidecarAgentsFeedViewController(self.ctx, &sidecarAgentsFeedCoreSource{calls: newSidecarAgentsCalls(self)}, newSidecarViewMember(self, api),
 		defaultSidecarAgentsFeedSettings())
 }
 
 // The agents answered something this build cannot place, so none of it is shown.
 var errSidecarAgentsAnswer = errors.New("the agents' answer cannot be read")
 
-// The agents' surface with its calls ended by ctx. nil for a Sidecar that is closed.
-func sidecarAgentsWithin(ctx context.Context, owner *Sidecar) *SidecarAgents {
-	agents := owner.Agents()
-	if agents == nil {
-		return nil
-	}
-	args := *agents.args
-	args.ctx = ctx
-	return &SidecarAgents{args: &args, settings: agents.settings}
-}
-
-func sidecarAgentsReadError(err error) error {
-	if errors.Is(err, errSidecarAgentsNoCore) || errors.Is(err, ErrSidecarComputeNotBuilt) {
-		return &sidecarReadError{state: SidecarReadUnavailable}
-	}
-	return err
-}
-
-func sidecarAgentsRead(ctx context.Context, owner *Sidecar, call func(agents *SidecarAgents) (string, error), answer any) error {
-	agents := sidecarAgentsWithin(ctx, owner)
-	if agents == nil {
-		return &sidecarReadError{state: SidecarReadUnavailable}
-	}
-	answerJson, err := call(agents)
-	if err != nil {
-		return sidecarAgentsReadError(err)
-	}
-	return json.Unmarshal([]byte(answerJson), answer)
-}
-
 // See sidecarAgentsFeedSource.
 func (self *sidecarAgentsFeedCoreSource) follow(ctx context.Context, began func(), heard func(message sidecarFeedMessage), changed func()) error {
-	agents := self.owner.Agents()
-	if agents == nil {
-		return errSidecarAgentsNoCore
-	}
-	sub, err := agents.AddListener(&sidecarFeedListener{heard: heard, changed: changed})
+	sub, err := self.calls.watch(ctx, func(message *sidecar.AgentThreadMessage) {
+		if shown, ok := sidecarFeedHeardMessageOf(message); ok {
+			heard(shown)
+		}
+	}, changed)
 	if err != nil {
 		return err
 	}
@@ -74,32 +56,10 @@ func (self *sidecarAgentsFeedCoreSource) follow(ctx context.Context, began func(
 	return ctx.Err()
 }
 
-type sidecarFeedListener struct {
-	heard   func(message sidecarFeedMessage)
-	changed func()
-}
-
-func (self *sidecarFeedListener) OnThreadMessage(messageJson string) {
-	message := &sidecar.AgentThreadMessage{}
-	if json.Unmarshal([]byte(messageJson), message) != nil {
-		return
-	}
-	if shown, ok := sidecarFeedHeardMessageOf(message); ok {
-		self.heard(shown)
-	}
-}
-
-// The feed shows the message itself.
-func (self *sidecarFeedListener) OnNotification(notificationJson string) {}
-
-func (self *sidecarFeedListener) OnAgentsChanged() {
-	self.changed()
-}
-
 // See sidecarAgentsFeedSource.
 func (self *sidecarAgentsFeedCoreSource) agents(ctx context.Context) (*sidecarFeedAgents, error) {
-	answer := &sidecar.AgentList{}
-	if err := sidecarAgentsRead(ctx, self.owner, (*SidecarAgents).List, answer); err != nil {
+	answer, err := self.calls.list(ctx)
+	if err != nil {
 		return nil, err
 	}
 	return sidecarFeedAgentsOf(answer.Agents, answer.More, time.Now())
@@ -166,10 +126,8 @@ func sidecarFeedMillisOf(text string) int64 {
 
 // See sidecarAgentsFeedSource.
 func (self *sidecarAgentsFeedCoreSource) retired(ctx context.Context) ([]sidecarFeedAgent, error) {
-	answer := &sidecar.AgentsGraph{}
-	if err := sidecarAgentsRead(ctx, self.owner, func(agents *SidecarAgents) (string, error) {
-		return agents.Graph(`{"retired":true}`)
-	}, answer); err != nil {
+	answer, err := self.calls.graph(ctx, "", true)
+	if err != nil {
 		return nil, err
 	}
 	if answer.Nodes == nil {
@@ -189,10 +147,8 @@ func (self *sidecarAgentsFeedCoreSource) retired(ctx context.Context) ([]sidecar
 
 // See sidecarAgentsFeedSource.
 func (self *sidecarAgentsFeedCoreSource) threads(ctx context.Context) ([]sidecarFeedThread, error) {
-	answer := &sidecar.AgentPersonInbox{}
-	if err := sidecarAgentsRead(ctx, self.owner, func(agents *SidecarAgents) (string, error) {
-		return agents.Inbox("{}")
-	}, answer); err != nil {
+	answer, err := self.calls.inbox(ctx, "")
+	if err != nil {
 		return nil, err
 	}
 	return sidecarFeedThreadsOf(answer)
@@ -296,29 +252,5 @@ func (self *sidecarFeedMessage) known() bool {
 
 // See sidecarAgentsFeedSource.
 func (self *sidecarAgentsFeedCoreSource) send(ctx context.Context, toName string, body string) error {
-	agents := sidecarAgentsWithin(ctx, self.owner)
-	if agents == nil {
-		return errSidecarAgentsNoCore
-	}
-	var err error
-	if toName == "" {
-		err = sidecarFeedRequest(&sidecarAgentsBroadcastRequest{Body: body}, agents.Broadcast)
-	} else {
-		err = sidecarFeedRequest(&sidecarAgentsSendRequest{To: toName, Body: body}, agents.Send)
-	}
-	var refusal *sidecarControlError
-	if err == nil || agents.args.local != nil || errors.As(err, &refusal) || errors.Is(err, errSidecarRemoteNotSent) {
-		// the core here answers what it did, as the daemon does when it refuses
-		return err
-	}
-	return errors.Join(errSidecarFeedSendUnsure, err)
-}
-
-func sidecarFeedRequest(request any, call func(requestJson string) (string, error)) error {
-	requestJson, err := json.Marshal(request)
-	if err != nil {
-		return err
-	}
-	_, err = call(string(requestJson))
-	return err
+	return self.calls.send(ctx, toName, body)
 }

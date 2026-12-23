@@ -1,9 +1,9 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
 // sidecar_attached_source.go -- the attached runs and the open sessions as the core, or the daemon, tells of them, with
-// the person's acts on them.
+// the person's acts on them. sidecar_attached_source_opened.go and sidecar_attached_source_page.go reach it.
 
 import (
 	"context"
@@ -13,29 +13,23 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// See sidecarAttachedSource.
-type sidecarAttachedRunsSource struct {
-	owner *Sidecar
+// Reaches the runs: runs.offers and runs.list to read, runs.start, runs.steer, runs.stop and runs.answer as the person.
+type sidecarAttachedCalls interface {
+	// calls changed, on any goroutine, whenever a read may answer another way
+	watch(changed func()) Sub
+	call(ctx context.Context, method string, requestJson string) (string, error)
+	// a refusal is the core's own in this process, where nothing can be lost on the way
+	isLocal() bool
+	disclosure(ctx context.Context, id string) (*SidecarDisclosureText, error)
 }
 
-func newSidecarAttachedSource(owner *Sidecar) sidecarAttachedSource {
-	return &sidecarAttachedRunsSource{owner: owner}
+// See sidecarAttachedSource.
+type sidecarAttachedRunsSource struct {
+	sidecarAttachedCalls
 }
 
 // The runs' answer has two of one id, or one with none.
 var errSidecarAttachedAnswer = errors.New("the attached runs' answer cannot be read")
-
-type sidecarAttachedChanged func()
-
-// See SidecarHarnessRunsListener.
-func (self sidecarAttachedChanged) HarnessRunsChanged() {
-	self()
-}
-
-// See sidecarAttachedSource.
-func (self *sidecarAttachedRunsSource) watch(changed func()) Sub {
-	return self.owner.HarnessRuns().AddListener(sidecarAttachedChanged(changed))
-}
 
 // The core's card of a run (sidecar's attachedCard).
 type sidecarAttachedCardJson struct {
@@ -90,7 +84,7 @@ var sidecarAttachedSteers = map[string]string{
 
 // See sidecarAttachedSource.
 func (self *sidecarAttachedRunsSource) runs(ctx context.Context) ([]*sidecarAttachedRunRead, error) {
-	runsJson, err := self.owner.HarnessRuns().call(ctx, "runs.list", "")
+	runsJson, err := self.call(ctx, "runs.list", "")
 	if err != nil {
 		return nil, sidecarAttachedReadError(err)
 	}
@@ -163,7 +157,7 @@ func (self *sidecarAttachedCardJson) run() *sidecarAttachedRunRead {
 
 // See sidecarAttachedSource.
 func (self *sidecarAttachedRunsSource) offers(ctx context.Context) ([]*sidecarAttachedOffer, error) {
-	offersJson, err := self.owner.HarnessRuns().call(ctx, "runs.offers", "")
+	offersJson, err := self.call(ctx, "runs.offers", "")
 	if err != nil {
 		return nil, sidecarAttachedReadError(err)
 	}
@@ -222,11 +216,6 @@ func sidecarAttachedOffersOf(offersJson string) ([]*sidecarAttachedOffer, error)
 		offers = append(offers, offer)
 	}
 	return offers, nil
-}
-
-// See sidecarAttachedSource.
-func (self *sidecarAttachedRunsSource) disclosure(ctx context.Context, id string) (*SidecarDisclosureText, error) {
-	return readSidecarDisclosureText(ctx, self.owner, id)
 }
 
 // See sidecarAttachedSource.
@@ -295,10 +284,9 @@ func (self *sidecarAttachedRunsSource) write(ctx context.Context, method string,
 	if err != nil {
 		return err
 	}
-	runs := self.owner.HarnessRuns()
-	answerJson, err := runs.call(ctx, method, string(requestJson))
+	answerJson, err := self.call(ctx, method, string(requestJson))
 	if err != nil {
-		return sidecarAttachedWriteError(err, runs.args.local != nil)
+		return sidecarAttachedWriteError(err, self.isLocal())
 	}
 	if answer == nil {
 		return nil
@@ -310,7 +298,7 @@ func (self *sidecarAttachedRunsSource) write(ctx context.Context, method string,
 }
 
 func sidecarAttachedReadError(err error) error {
-	if errors.Is(err, ErrSidecarComputeNotBuilt) || errors.Is(err, sidecar.ErrAgentsUnavailable) {
+	if errors.Is(err, sidecar.ErrAgentsUnavailable) {
 		return &sidecarReadError{state: SidecarReadUnavailable}
 	}
 	return err

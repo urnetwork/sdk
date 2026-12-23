@@ -7,7 +7,6 @@ package sdk
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 
 	"github.com/urnetwork/sidecar"
@@ -15,38 +14,17 @@ import (
 
 // See sidecarSessionsHarness.
 type sidecarSessionsPageHarness struct {
-	ctx     context.Context
-	core    *sidecar.Sidecar
-	harness *sidecar.Harness
+	*sidecarPageHarness
 }
 
 func sidecarSessionsHarnessOf(owner *Sidecar, member sidecarViewMember) func() (sidecarSessionsHarness, error) {
 	return func() (sidecarSessionsHarness, error) {
-		core, _ := owner.viewBackends()
-		if core == nil {
-			return nil, errSidecarSessionsNoHarness
-		}
-		harness, err := core.Harness()
+		page, err := sidecarPageHarnessOf(owner)
 		if err != nil {
 			return nil, errSidecarSessionsNoHarness
 		}
-		return &sidecarSessionsPageHarness{ctx: owner.ctx, core: core, harness: harness}, nil
+		return &sidecarSessionsPageHarness{sidecarPageHarness: page}, nil
 	}
-}
-
-// The member's admission on this page's verified rows, with the state it stands in: nil where the page has none, as one
-// that was opened as a burner.
-func (self *sidecarSessionsPageHarness) admission() (*sidecar.ConfigState, *sidecar.AclSidecar) {
-	replica := self.core.MemberReplica()
-	if replica == nil {
-		return nil, nil
-	}
-	config := replica.Config()
-	if config == nil {
-		return nil, nil
-	}
-	state := config.State()
-	return state, sidecar.PageDeviceAdmission(state, self.core.Identity(), false)
 }
 
 // See sidecarSessionsHarness.
@@ -74,8 +52,13 @@ func (self *sidecarSessionsPageHarness) agents() []sidecarSessionAgent {
 	return agents
 }
 
-// See sidecarSessionsHarness. The list is of the member's own vault, and only while this page may read it.
+// See sidecarSessionsHarness.
 func (self *sidecarSessionsPageHarness) runs(ctx context.Context) (*sidecar.SessionSizes, error) {
+	return self.sizes(ctx, &sidecar.SessionSizesFilter{})
+}
+
+// The member's runs that filter names, of the member's own vault, and only while this page may read it.
+func (self *sidecarSessionsPageHarness) sizes(ctx context.Context, filter *sidecar.SessionSizesFilter) (*sidecar.SessionSizes, error) {
 	state, own := self.admission()
 	if own == nil {
 		return nil, errSidecarSessionsNoHarness
@@ -84,7 +67,7 @@ func (self *sidecarSessionsPageHarness) runs(ctx context.Context) (*sidecar.Sess
 	if err != nil {
 		return nil, err
 	}
-	sizes, err := storage.Sizes(ctx, &sidecar.SessionSizesFilter{})
+	sizes, err := storage.Sizes(ctx, filter)
 	if err != nil || sizes == nil {
 		return nil, errors.Join(errSidecarSessionsRequest, err)
 	}
@@ -122,19 +105,6 @@ func (self *sidecarSessionsPageHarness) continueRun(ctx context.Context, spec *s
 	return continues.ContinueConfirmed(ctx, spec, sidecar.SidecarActConfirmed)
 }
 
-// See sidecarSessionsHarness.
-func (self *sidecarSessionsPageHarness) deviceNames(ctx context.Context) map[string]string {
-	names := map[string]string{}
-	devices, err := self.core.Devices()
-	if err != nil {
-		return names
-	}
-	for _, device := range devices {
-		names[device.SidecarId.String()] = sidecarSessionLine(device.Name)
-	}
-	return names
-}
-
 // See sidecarSessionsHarness. The list is for the member that this page is admitted as; one refused, as while the
 // enrollment changes, lists nothing.
 func (self *sidecarSessionsPageHarness) elsewhere(ctx context.Context) ([]sidecarSessionElsewhere, error) {
@@ -142,18 +112,7 @@ func (self *sidecarSessionsPageHarness) elsewhere(ctx context.Context) ([]sideca
 	if own == nil {
 		return nil, errSidecarSessionsNoHarness
 	}
-	list, err := self.core.RemoteHarnessListForMember(ctx, own.MemberId)
-	if errors.Is(err, sidecar.ErrMemberTeamScopeRefused) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	encoded, err := json.Marshal(list)
-	if err != nil {
-		return nil, err
-	}
-	answer, err := sidecarHarnessesAnswerOf(string(encoded))
+	answer, err := sidecarPageHarnessesOf(ctx, self.core, own.MemberId)
 	if err != nil {
 		return nil, err
 	}

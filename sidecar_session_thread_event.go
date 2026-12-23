@@ -492,6 +492,7 @@ func sidecarThreadReviewOf(encoded []byte) *SidecarThreadReviewView {
 		Criteria: NewStringList(),
 		Reasons:  NewSidecarThreadReviewReasonList(),
 	}
+	view.ModelName = sidecarModelShownName(nil, view.Model)
 	var passed *bool
 	var criteria []*string
 	var reasons []map[string]*string

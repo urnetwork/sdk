@@ -11,6 +11,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // The bot's harness as a test says it, counting what is asked. Safe for concurrent use.
@@ -180,14 +182,18 @@ func testBotRunAgent(agentId string, running bool) *sidecarBotRunAgent {
 	}
 }
 
+func testBotRunListed(provider string, efforts ...sidecar.InferEffort) *sidecar.InferModelsEntry {
+	return &sidecar.InferModelsEntry{Provider: provider, Efforts: efforts}
+}
+
 func testBotRunModels() *sidecarBotRunModels {
 	return &sidecarBotRunModels{
 		entries: []*sidecarBotRunModelEntry{
-			{name: "engy-glm-5.2-off", names: []string{"engy-glm-5.2-off", "engy-glm-5.2-high", "engy-glm-5.2"}, provider: "engy", efforts: []string{"off", "high"}, seen: SidecarBotModelSeenProvider, usable: true},
-			{name: "tinfoil-gpt-oss-120b-high", names: []string{"tinfoil-gpt-oss-120b-high"}, provider: "tinfoil", efforts: []string{"high"}, seen: SidecarBotModelSeenTee, usable: true},
+			{name: "engy-glm-5.2-off", names: []string{"engy-glm-5.2-off", "engy-glm-5.2-high", "engy-glm-5.2"}, listed: testBotRunListed("engy", "off", "high"), seen: SidecarBotModelSeenProvider, usable: true},
+			{name: "tinfoil-gpt-oss-120b-high", names: []string{"tinfoil-gpt-oss-120b-high"}, listed: testBotRunListed("tinfoil", "high"), seen: SidecarBotModelSeenTee, usable: true},
 			{name: "qwen-4b", names: []string{"qwen-4b"}, seen: SidecarBotModelSeenDevice, usable: true, ready: true},
 			{name: "harness/claude/opus", names: []string{"harness/claude/opus"}, attached: true, usable: true},
-			{name: "engy-old", names: []string{"engy-old"}, provider: "engy", seen: SidecarBotModelSeenProvider},
+			{name: "engy-old", names: []string{"engy-old"}, listed: testBotRunListed("engy"), seen: SidecarBotModelSeenProvider},
 		},
 		picks:       map[string]string{"chat": "engy-glm-5.2-off", "build": "engy-glm-5.2-high+mentor:tinfoil-gpt-oss-120b-high"},
 		recommended: "qwen-4b",
@@ -282,12 +288,12 @@ func TestSidecarBotRunOpensAndFillsItsPills(t *testing.T) {
 			!snapshot.HasBalance || snapshot.BalanceNanoUsd != 12_400_000_000 {
 			t.Fatalf("it is %+v", *snapshot)
 		}
-		if model := snapshot.Model; model.Name != "engy-glm-5.2-off" || model.ShortName != "glm-5.2" || model.Seen != SidecarBotModelSeenProvider || model.HoldReason != "" {
+		if model := snapshot.Model; model.Name != "engy-glm-5.2-off" || model.ShortName != "GLM-5.2" || model.Seen != SidecarBotModelSeenProvider || model.HoldReason != "" {
 			t.Fatalf("the model is %+v", *model)
 		}
 		// a pair is shown by the model that works
 		screen.SetTask("build")
-		if model := screen.asked("models").Model; model.Name != "engy-glm-5.2-high" || model.ShortName != "glm-5.2" {
+		if model := screen.asked("models").Model; model.Name != "engy-glm-5.2-high" || model.ShortName != "GLM-5.2" {
 			t.Fatalf("for a build it is %+v", *model)
 		}
 	})

@@ -232,6 +232,7 @@ func sidecarRunRequestAskedOf(request *sidecar.HarnessUiRequest) *sidecarRunRequ
 			if price.Option == option {
 				offered.HasPrice = true
 				offered.Model = sidecarSessionLine(price.Model)
+				offered.ModelName = sidecarModelShownName(nil, offered.Model)
 				offered.InputNanoUsdPerMillion = price.InputNanoUsdPerMillion
 				offered.CachedInputNanoUsdPerMillion = price.CachedInputNanoUsdPerMillion
 				offered.OutputNanoUsdPerMillion = price.OutputNanoUsdPerMillion
