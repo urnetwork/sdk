@@ -37,6 +37,10 @@ func (self pageControllerListener) NewGroupChanged() { self() }
 
 func (self pageControllerListener) PlanChanged() { self() }
 
+func (self pageControllerListener) ProgramChanged() { self() }
+
+func (self pageControllerListener) ProgramsChanged() { self() }
+
 func (self pageControllerListener) StorageViewChanged() { self() }
 
 func (self pageControllerListener) SupportChanged() { self() }
@@ -745,6 +749,189 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SearchPeople(args.text("query"))
 					case "setPrivate":
 						controller.SetPrivate(args.bool("private"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"program": {
+		params: pageControllerParams{{"program_id", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"closeSheet":          nil,
+			"confirm":             {{"review_version", pageControllerArgInteger}},
+			"loadNewerRuns":       nil,
+			"loadOlderRuns":       nil,
+			"openGraphFold":       {{"name", pageControllerArgText}},
+			"openRun":             nil,
+			"refresh":             nil,
+			"reviewRefine":        {{"on", pageControllerArgBool}, {"model", pageControllerArgText}},
+			"reviewTrust":         nil,
+			"revoke":              {{"key", pageControllerArgText}},
+			"setAtNewestRun":      {{"at_newest", pageControllerArgBool}},
+			"setDueAtMillis":      {{"due_at_millis", pageControllerArgInteger}},
+			"setFavorite":         {{"favorite", pageControllerArgBool}},
+			"setGraphColumns":     {{"count", pageControllerArgInteger}},
+			"setInput":            {{"name", pageControllerArgText}, {"value", pageControllerArgText}},
+			"setNotifies":         {{"notifies", pageControllerArgBool}},
+			"setParallelAttempts": {{"version", pageControllerArgText}, {"parallel", pageControllerArgBool}},
+			"startRun":            nil,
+			"stopProgram":         nil,
+			"unschedule":          {{"key", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenProgramViewController(nil, args.text("program_id"))
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "closeSheet":
+						controller.CloseSheet()
+					case "confirm":
+						controller.Confirm(args.integer("review_version"))
+					case "loadNewerRuns":
+						controller.LoadNewerRuns()
+					case "loadOlderRuns":
+						controller.LoadOlderRuns()
+					case "openGraphFold":
+						controller.OpenGraphFold(args.text("name"))
+					case "openRun":
+						controller.OpenRun()
+					case "refresh":
+						controller.Refresh()
+					case "reviewRefine":
+						controller.ReviewRefine(args.bool("on"), args.text("model"))
+					case "reviewTrust":
+						controller.ReviewTrust()
+					case "revoke":
+						controller.Revoke(args.text("key"))
+					case "setAtNewestRun":
+						controller.SetAtNewestRun(args.bool("at_newest"))
+					case "setDueAtMillis":
+						controller.SetDueAtMillis(args.integer("due_at_millis"))
+					case "setFavorite":
+						controller.SetFavorite(args.bool("favorite"))
+					case "setGraphColumns":
+						controller.SetGraphColumns(args.integer("count"))
+					case "setInput":
+						controller.SetInput(args.text("name"), args.text("value"))
+					case "setNotifies":
+						controller.SetNotifies(args.bool("notifies"))
+					case "setParallelAttempts":
+						controller.SetParallelAttempts(args.text("version"), args.bool("parallel"))
+					case "startRun":
+						controller.StartRun()
+					case "stopProgram":
+						controller.StopProgram()
+					case "unschedule":
+						controller.Unschedule(args.text("key"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"programPlan": {
+		params: pageControllerParams{{"program_id", pageControllerArgText}, {"run_id", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"closeStep":         nil,
+			"loadEarlier":       nil,
+			"loadNextItems":     nil,
+			"loadPreviousItems": nil,
+			"openStep":          {{"key", pageControllerArgText}},
+			"refresh":           nil,
+			"refreshItems":      nil,
+			"setItemsAtStart":   {{"at_start", pageControllerArgBool}},
+			"setItemsCell":      {{"cell", pageControllerArgInteger}},
+			"setItemsCellCount": {{"count", pageControllerArgInteger}},
+			"setItemsSearch":    {{"search", pageControllerArgText}},
+			"setItemsState":     {{"items_state", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenProgramPlanViewController(nil, args.text("program_id"), args.text("run_id"))
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "closeStep":
+						controller.CloseStep()
+					case "loadEarlier":
+						controller.LoadEarlier()
+					case "loadNextItems":
+						controller.LoadNextItems()
+					case "loadPreviousItems":
+						controller.LoadPreviousItems()
+					case "openStep":
+						controller.OpenStep(args.text("key"))
+					case "refresh":
+						controller.Refresh()
+					case "refreshItems":
+						controller.RefreshItems()
+					case "setItemsAtStart":
+						controller.SetItemsAtStart(args.bool("at_start"))
+					case "setItemsCell":
+						controller.SetItemsCell(args.integer("cell"))
+					case "setItemsCellCount":
+						controller.SetItemsCellCount(args.integer("count"))
+					case "setItemsSearch":
+						controller.SetItemsSearch(args.text("search"))
+					case "setItemsState":
+						controller.SetItemsState(args.text("items_state"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"programs": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"loadNewer":   nil,
+			"loadOlder":   nil,
+			"refresh":     nil,
+			"setAtNewest": {{"at_newest", pageControllerArgBool}},
+			"setFavorite": {{"program_id", pageControllerArgText}, {"favorite", pageControllerArgBool}},
+			"setFilter":   {{"activity_group", pageControllerArgText}, {"kind", pageControllerArgText}, {"place", pageControllerArgText}},
+			"setSearch":   {{"search", pageControllerArgText}},
+			"stopProgram": {{"program_id", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenProgramsViewController(nil)
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "loadNewer":
+						controller.LoadNewer()
+					case "loadOlder":
+						controller.LoadOlder()
+					case "refresh":
+						controller.Refresh()
+					case "setAtNewest":
+						controller.SetAtNewest(args.bool("at_newest"))
+					case "setFavorite":
+						controller.SetFavorite(args.text("program_id"), args.bool("favorite"))
+					case "setFilter":
+						controller.SetFilter(args.text("activity_group"), args.text("kind"), args.text("place"))
+					case "setSearch":
+						controller.SetSearch(args.text("search"))
+					case "stopProgram":
+						controller.StopProgram(args.text("program_id"))
 					}
 					return nil, nil
 				},

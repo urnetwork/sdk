@@ -2284,6 +2284,953 @@
       "created.failed_count"
     ]
   },
+  "program": {
+    "params": [
+      {
+        "name": "program_id",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "closeSheet": {
+        "params": []
+      },
+      "confirm": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "loadNewerRuns": {
+        "params": []
+      },
+      "loadOlderRuns": {
+        "params": []
+      },
+      "openGraphFold": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ]
+      },
+      "openRun": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "reviewRefine": {
+        "params": [
+          {
+            "name": "on",
+            "kind": "bool"
+          },
+          {
+            "name": "model",
+            "kind": "text"
+          }
+        ]
+      },
+      "reviewTrust": {
+        "params": []
+      },
+      "revoke": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "setAtNewestRun": {
+        "params": [
+          {
+            "name": "at_newest",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setDueAtMillis": {
+        "params": [
+          {
+            "name": "due_at_millis",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setFavorite": {
+        "params": [
+          {
+            "name": "favorite",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setGraphColumns": {
+        "params": [
+          {
+            "name": "count",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setInput": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          },
+          {
+            "name": "value",
+            "kind": "text"
+          }
+        ]
+      },
+      "setNotifies": {
+        "params": [
+          {
+            "name": "notifies",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setParallelAttempts": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "text"
+          },
+          {
+            "name": "parallel",
+            "kind": "bool"
+          }
+        ]
+      },
+      "startRun": {
+        "params": []
+      },
+      "stopProgram": {
+        "params": []
+      },
+      "unschedule": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "program_id",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "page",
+      "page.row",
+      "page.row.key",
+      "page.row.version",
+      "page.row.group",
+      "page.row.name",
+      "page.row.kind",
+      "page.row.source",
+      "page.row.favorite",
+      "page.row.agents_running",
+      "page.row.agents_total",
+      "page.row.places",
+      "page.row.places.kind",
+      "page.row.places.name",
+      "page.row.places.running_count",
+      "page.row.has_spend_today",
+      "page.row.spend_today_nano_usd",
+      "page.row.next_run_at_millis",
+      "page.row.schedule_paused",
+      "page.row.problem_count",
+      "page.row.status",
+      "page.row.status.state",
+      "page.row.status.goal",
+      "page.row.status.kind",
+      "page.row.status.finished",
+      "page.row.status.total",
+      "page.row.status.failed",
+      "page.row.status.unit",
+      "page.row.status.added",
+      "page.row.status.has_open",
+      "page.row.status.open",
+      "page.row.status.has_done_24h",
+      "page.row.status.done_24h",
+      "page.row.status.has_agents_running",
+      "page.row.status.agents_running",
+      "page.row.status.time_left_seconds",
+      "page.row.status.bar",
+      "page.row.status.fraction",
+      "page.row.status.failed_fraction",
+      "page.row.status.segments",
+      "page.row.status.segments.state",
+      "page.row.status.segments.fraction",
+      "page.row.status.outcome",
+      "page.row.status.activity",
+      "page.row.status.activity_text",
+      "page.row.status.last_active_at_millis",
+      "page.row.status.running_count",
+      "page.row.status.waits",
+      "page.row.status.waits.key",
+      "page.row.status.waits.cause",
+      "page.row.status.waits.on",
+      "page.row.status.waits.started_at_millis",
+      "page.row.status.needs_you",
+      "page.row.status.devices_offline",
+      "page.row.status.extra_runs",
+      "page.row.run_id",
+      "page.row.can_schedule",
+      "page.row.can_stop",
+      "page.row.making",
+      "page.row.failed",
+      "page.description",
+      "page.is_owner",
+      "page.trusted",
+      "page.nodes",
+      "page.nodes.name",
+      "page.nodes.role",
+      "page.nodes.model",
+      "page.nodes.running",
+      "page.nodes.activity",
+      "page.nodes.place",
+      "page.nodes.place.kind",
+      "page.nodes.place.name",
+      "page.nodes.place.running_count",
+      "page.edges",
+      "page.edges.from",
+      "page.edges.to",
+      "page.edges.launches",
+      "page.size",
+      "page.here_run_id",
+      "page.times",
+      "page.times.key",
+      "page.times.when",
+      "page.times.when.every",
+      "page.times.when.hour",
+      "page.times.when.minute",
+      "page.times.when.days",
+      "page.times.when.date",
+      "page.times.when.hours",
+      "page.times.when.hour_choices",
+      "page.times.when.has_due",
+      "page.times.when.due_hour",
+      "page.times.when.due_minute",
+      "page.times.when.due_minutes",
+      "page.times.when.due_choices",
+      "page.times.when.zone",
+      "page.times.when.runner",
+      "page.times.when.runners",
+      "page.times.when.runners.key",
+      "page.times.when.runners.name",
+      "page.times.when.runners.unfit",
+      "page.times.when.catch_up_minutes",
+      "page.times.when.pause_minutes",
+      "page.times.when.catch_up_choices",
+      "page.times.when.pause_choices",
+      "page.times.when.tools",
+      "page.times.when.recipients",
+      "page.times.when.domains",
+      "page.times.when.sites",
+      "page.times.when.allows_finish",
+      "page.times.when.finishes",
+      "page.times.when.finishes.key",
+      "page.times.when.finishes.repository",
+      "page.times.when.finishes.branch",
+      "page.times.when.finishes.target",
+      "page.times.when.finishes.remote",
+      "page.times.when.finishes.destination",
+      "page.times.when.finishes.practice",
+      "page.times.when.run_budget",
+      "page.times.when.month_budget",
+      "page.times.when.reach_unread",
+      "page.times.when.problems",
+      "page.times.next_run_at_millis",
+      "page.times.paused",
+      "page.times.month_saving_nano_usd",
+      "page.links",
+      "page.links.key",
+      "page.links.host",
+      "page.links.history",
+      "page.links.created_at_millis",
+      "page.problems",
+      "page.problems.key",
+      "page.problems.title",
+      "page.problems.reason",
+      "page.problems.run_count",
+      "page.models",
+      "page.models.version",
+      "page.models.task",
+      "page.models.pick",
+      "page.models.worker",
+      "page.models.mentor",
+      "page.models.fallback",
+      "page.models.has_attempts",
+      "page.models.parallel_attempts",
+      "page.refine",
+      "page.refine.on",
+      "page.refine.model",
+      "page.refine.label",
+      "page.refine.disclosure",
+      "page.refine.terms",
+      "page.refine.cost",
+      "page.refine.approval",
+      "page.reviewer",
+      "page.reviewer.name",
+      "page.reviewer.model",
+      "page.reviewer.label",
+      "page.reviewer.reviewer",
+      "page.reviewer.reviewer_model",
+      "page.reviewer.reviewer_label",
+      "page.reviewer.same_family",
+      "page.reviewer.check_nano_usd",
+      "page.reviewer.hold_nano_usd",
+      "page.deadline_seconds",
+      "page.item_deadline_seconds",
+      "page.can_run",
+      "page.can_stop",
+      "page.can_export",
+      "page.can_share",
+      "page.can_schedule",
+      "page.can_unschedule",
+      "page.can_trust",
+      "page.can_refine",
+      "page.can_run_by",
+      "page.update_version",
+      "page.update_is_proposal",
+      "page.can_set_drafts",
+      "page.partial",
+      "graph",
+      "graph.version",
+      "graph.width",
+      "graph.height",
+      "graph.box_width",
+      "graph.box_height",
+      "graph.boxes",
+      "graph.boxes.name",
+      "graph.boxes.folded_count",
+      "graph.boxes.folded_running_count",
+      "graph.boxes.x",
+      "graph.boxes.y",
+      "graph.lines",
+      "graph.lines.launches",
+      "graph.lines.points",
+      "graph.lines.points.x",
+      "graph.lines.points.y",
+      "checks",
+      "checks.rows",
+      "checks.rows.key",
+      "checks.rows.tool",
+      "checks.rows.language",
+      "checks.rows.state",
+      "checks.rows.has_counts",
+      "checks.rows.fixed_count",
+      "checks.rows.left_count",
+      "checks.rows.nano_usd_per_fix",
+      "checks.rows.millis_per_fix",
+      "checks.rows.reported_count",
+      "checks.rows.acted_on_count",
+      "checks.rows.not_useful_count",
+      "checks.rows.holds",
+      "checks.rows.can_resume",
+      "checks.rows.findings",
+      "checks.rows.findings.key",
+      "checks.rows.findings.rule",
+      "checks.rows.findings.place",
+      "checks.rows.findings.message",
+      "checks.rows.findings.fix",
+      "checks.rows.findings.not_useful",
+      "checks.rows.findings.can_mark",
+      "checks.fast",
+      "checks.fast.p90_millis",
+      "checks.fast.budget_millis",
+      "checks.fast.within_budget",
+      "checks.fast.slowest",
+      "checks.fast.slowest.test",
+      "checks.fast.slowest.millis",
+      "checks.open",
+      "checks.open.name",
+      "checks.open.ci",
+      "checks.changes",
+      "checks.changes.name",
+      "checks.changes.ci",
+      "status_failed",
+      "notifies",
+      "can_notify",
+      "run_count",
+      "runs_size",
+      "runs_list",
+      "runs_list.count",
+      "runs_list.total_count",
+      "runs_list.has_older",
+      "runs_list.has_newer",
+      "runs_list.older",
+      "runs_list.newer",
+      "runs_list.reset",
+      "runs_list.edits",
+      "runs_list.edits.start",
+      "runs_list.edits.removed",
+      "runs_list.edits.added",
+      "runs",
+      "runs.key",
+      "runs.version",
+      "runs.entry",
+      "runs.started_at_millis",
+      "runs.running",
+      "runs.agent_count",
+      "runs.status",
+      "runs.status.state",
+      "runs.status.goal",
+      "runs.status.kind",
+      "runs.status.finished",
+      "runs.status.total",
+      "runs.status.failed",
+      "runs.status.unit",
+      "runs.status.added",
+      "runs.status.has_open",
+      "runs.status.open",
+      "runs.status.has_done_24h",
+      "runs.status.done_24h",
+      "runs.status.has_agents_running",
+      "runs.status.agents_running",
+      "runs.status.time_left_seconds",
+      "runs.status.bar",
+      "runs.status.fraction",
+      "runs.status.failed_fraction",
+      "runs.status.segments",
+      "runs.status.segments.state",
+      "runs.status.segments.fraction",
+      "runs.status.outcome",
+      "runs.status.activity",
+      "runs.status.activity_text",
+      "runs.status.last_active_at_millis",
+      "runs.status.running_count",
+      "runs.status.waits",
+      "runs.status.waits.key",
+      "runs.status.waits.cause",
+      "runs.status.waits.on",
+      "runs.status.waits.started_at_millis",
+      "runs.status.needs_you",
+      "runs.status.devices_offline",
+      "runs.status.extra_runs",
+      "runs.has_spend",
+      "runs.spend_nano_usd",
+      "runs.has_refined",
+      "runs.refined_nano_usd",
+      "runs.plain_nano_usd",
+      "making",
+      "making_key",
+      "failed",
+      "failed_key",
+      "sheet",
+      "form",
+      "form.inputs",
+      "form.inputs.name",
+      "form.inputs.prompt",
+      "form.inputs.kind",
+      "form.inputs.value",
+      "form.inputs.fits",
+      "form.due_at_millis",
+      "form.due_fits",
+      "form.untrusted",
+      "form.can_start",
+      "review",
+      "review.version",
+      "review.stage",
+      "review.problem",
+      "review.reviewing",
+      "review.acting",
+      "review.can_review",
+      "review.can_act",
+      "review.expires_at_millis",
+      "review.asks",
+      "review.asks.key",
+      "review.asks.kind",
+      "review.asks.agents",
+      "review.asks.disclosure",
+      "review.asks.disclosure.version",
+      "review.asks.disclosure.id",
+      "review.asks.disclosure.text_version",
+      "review.asks.disclosure.text_revision",
+      "review.asks.disclosure.locale",
+      "review.asks.disclosure.label_text",
+      "review.asks.disclosure.summary",
+      "review.asks.disclosure.exposed",
+      "review.asks.disclosure.private",
+      "review.asks.disclosure.asks",
+      "review.asks.disclosure.asks_text",
+      "review.asks.disclosure.acknowledged",
+      "review.asks.disclosure.covered",
+      "review.asks.disclosure.changed",
+      "review.asks.unread",
+      "review.asks.accepted",
+      "review.texts_unread",
+      "trust",
+      "trust.name",
+      "trust.role",
+      "trust.model",
+      "trust.instructions",
+      "trust.hidden_count",
+      "refine",
+      "refine.on",
+      "refine.model",
+      "refine.label",
+      "refine.disclosure",
+      "refine.terms",
+      "refine.cost",
+      "refine.approval",
+      "started_run_id"
+    ],
+    "lists": {
+      "runs_list": "runs"
+    }
+  },
+  "programPlan": {
+    "params": [
+      {
+        "name": "program_id",
+        "kind": "text"
+      },
+      {
+        "name": "run_id",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "closeStep": {
+        "params": []
+      },
+      "loadEarlier": {
+        "params": []
+      },
+      "loadNextItems": {
+        "params": []
+      },
+      "loadPreviousItems": {
+        "params": []
+      },
+      "openStep": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "refreshItems": {
+        "params": []
+      },
+      "setItemsAtStart": {
+        "params": [
+          {
+            "name": "at_start",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setItemsCell": {
+        "params": [
+          {
+            "name": "cell",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setItemsCellCount": {
+        "params": [
+          {
+            "name": "count",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setItemsSearch": {
+        "params": [
+          {
+            "name": "search",
+            "kind": "text"
+          }
+        ]
+      },
+      "setItemsState": {
+        "params": [
+          {
+            "name": "items_state",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "agent",
+      "run",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "status",
+      "status.state",
+      "status.goal",
+      "status.kind",
+      "status.finished",
+      "status.total",
+      "status.failed",
+      "status.unit",
+      "status.added",
+      "status.has_open",
+      "status.open",
+      "status.has_done_24h",
+      "status.done_24h",
+      "status.has_agents_running",
+      "status.agents_running",
+      "status.time_left_seconds",
+      "status.bar",
+      "status.fraction",
+      "status.failed_fraction",
+      "status.segments",
+      "status.segments.state",
+      "status.segments.fraction",
+      "status.outcome",
+      "status.activity",
+      "status.activity_text",
+      "status.last_active_at_millis",
+      "status.running_count",
+      "status.waits",
+      "status.waits.key",
+      "status.waits.cause",
+      "status.waits.on",
+      "status.waits.started_at_millis",
+      "status.needs_you",
+      "status.devices_offline",
+      "status.extra_runs",
+      "size",
+      "has_plan",
+      "goal_revision",
+      "batch_key",
+      "steps",
+      "steps.key",
+      "steps.version",
+      "steps.group",
+      "steps.number",
+      "steps.state",
+      "steps.title",
+      "steps.note",
+      "steps.after",
+      "steps.critical",
+      "steps.blocked_by",
+      "steps.later",
+      "steps.skeleton",
+      "steps.estimate_minutes",
+      "steps.fraction",
+      "steps.has_count",
+      "steps.finished",
+      "steps.total",
+      "steps.unit",
+      "steps.has_items",
+      "steps.items",
+      "steps.items.todo",
+      "steps.items.doing",
+      "steps.items.blocked",
+      "steps.items.done",
+      "steps.items.failed",
+      "steps.items.skipped",
+      "groups",
+      "groups.id",
+      "groups.count",
+      "truncated",
+      "omitted_count",
+      "needs_you_kind",
+      "needs_you_key",
+      "holds",
+      "holds.key",
+      "holds.parked",
+      "holds.tool",
+      "holds.on",
+      "closed",
+      "end_unknown",
+      "changes",
+      "changes.key",
+      "changes.revision",
+      "changes.at_millis",
+      "changes.goal",
+      "changes.new_goal",
+      "changes.done",
+      "changes.failed",
+      "changes.skipped",
+      "changes.blocked",
+      "changes.added",
+      "changes.removed",
+      "changes.running_count",
+      "changes.whole",
+      "changes.steps",
+      "changes.steps.key",
+      "changes.steps.version",
+      "changes.steps.group",
+      "changes.steps.number",
+      "changes.steps.state",
+      "changes.steps.title",
+      "changes.steps.note",
+      "changes.steps.after",
+      "changes.steps.critical",
+      "changes.steps.blocked_by",
+      "changes.steps.later",
+      "changes.steps.skeleton",
+      "changes.steps.estimate_minutes",
+      "changes.steps.fraction",
+      "changes.steps.has_count",
+      "changes.steps.finished",
+      "changes.steps.total",
+      "changes.steps.unit",
+      "changes.steps.has_items",
+      "changes.steps.items",
+      "changes.steps.items.todo",
+      "changes.steps.items.doing",
+      "changes.steps.items.blocked",
+      "changes.steps.items.done",
+      "changes.steps.items.failed",
+      "changes.steps.items.skipped",
+      "changes.changed_keys",
+      "earlier_goals",
+      "earlier_goals.key",
+      "earlier_goals.goal",
+      "earlier_goals.closed_at_millis",
+      "earlier_goals.counts",
+      "earlier_goals.counts.todo",
+      "earlier_goals.counts.doing",
+      "earlier_goals.counts.blocked",
+      "earlier_goals.counts.done",
+      "earlier_goals.counts.failed",
+      "earlier_goals.counts.skipped",
+      "has_earlier",
+      "earlier_read",
+      "items",
+      "items.step_key",
+      "items.read",
+      "items.read.state",
+      "items.read.stale",
+      "items.read.can_retry",
+      "items.read.refreshing",
+      "items.read.updated_at_millis",
+      "items.read.error_id",
+      "items.state",
+      "items.search",
+      "items.cells",
+      "items.cells.state",
+      "items.cells.count",
+      "items.cell",
+      "items.list",
+      "items.list.count",
+      "items.list.total_count",
+      "items.list.has_older",
+      "items.list.has_newer",
+      "items.list.older",
+      "items.list.newer",
+      "items.list.reset",
+      "items.list.edits",
+      "items.list.edits.start",
+      "items.list.edits.removed",
+      "items.list.edits.added",
+      "items.rows",
+      "items.rows.key",
+      "items.rows.version",
+      "items.rows.state",
+      "items.rows.name",
+      "items.rows.note",
+      "items.elsewhere"
+    ],
+    "lists": {
+      "items.list": "items.rows"
+    }
+  },
+  "programs": {
+    "params": [],
+    "actions": {
+      "loadNewer": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "setAtNewest": {
+        "params": [
+          {
+            "name": "at_newest",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setFavorite": {
+        "params": [
+          {
+            "name": "program_id",
+            "kind": "text"
+          },
+          {
+            "name": "favorite",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setFilter": {
+        "params": [
+          {
+            "name": "activity_group",
+            "kind": "text"
+          },
+          {
+            "name": "kind",
+            "kind": "text"
+          },
+          {
+            "name": "place",
+            "kind": "text"
+          }
+        ]
+      },
+      "setSearch": {
+        "params": [
+          {
+            "name": "search",
+            "kind": "text"
+          }
+        ]
+      },
+      "stopProgram": {
+        "params": [
+          {
+            "name": "program_id",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "count",
+      "size",
+      "grouping",
+      "groups",
+      "groups.id",
+      "groups.count",
+      "groups.urgent",
+      "can_search",
+      "search",
+      "activity_group",
+      "kind",
+      "place",
+      "found",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.group",
+      "rows.name",
+      "rows.kind",
+      "rows.source",
+      "rows.favorite",
+      "rows.agents_running",
+      "rows.agents_total",
+      "rows.places",
+      "rows.places.kind",
+      "rows.places.name",
+      "rows.places.running_count",
+      "rows.has_spend_today",
+      "rows.spend_today_nano_usd",
+      "rows.next_run_at_millis",
+      "rows.schedule_paused",
+      "rows.problem_count",
+      "rows.status",
+      "rows.status.state",
+      "rows.status.goal",
+      "rows.status.kind",
+      "rows.status.finished",
+      "rows.status.total",
+      "rows.status.failed",
+      "rows.status.unit",
+      "rows.status.added",
+      "rows.status.has_open",
+      "rows.status.open",
+      "rows.status.has_done_24h",
+      "rows.status.done_24h",
+      "rows.status.has_agents_running",
+      "rows.status.agents_running",
+      "rows.status.time_left_seconds",
+      "rows.status.bar",
+      "rows.status.fraction",
+      "rows.status.failed_fraction",
+      "rows.status.segments",
+      "rows.status.segments.state",
+      "rows.status.segments.fraction",
+      "rows.status.outcome",
+      "rows.status.activity",
+      "rows.status.activity_text",
+      "rows.status.last_active_at_millis",
+      "rows.status.running_count",
+      "rows.status.waits",
+      "rows.status.waits.key",
+      "rows.status.waits.cause",
+      "rows.status.waits.on",
+      "rows.status.waits.started_at_millis",
+      "rows.status.needs_you",
+      "rows.status.devices_offline",
+      "rows.status.extra_runs",
+      "rows.run_id",
+      "rows.can_schedule",
+      "rows.can_stop",
+      "rows.making",
+      "rows.failed",
+      "external",
+      "external.name",
+      "external.harness",
+      "external.model",
+      "external.running",
+      "external.place",
+      "external.place.kind",
+      "external.place.name",
+      "external.place.running_count",
+      "partial",
+      "status_failed"
+    ]
+  },
   "runPlan": {
     "params": [
       {
