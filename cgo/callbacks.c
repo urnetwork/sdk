@@ -2640,6 +2640,13 @@ void urnet_invoke_sidecar_team_domains_view(urnet_sidecar_team_domains_view_cb c
 	cb(user_data);
 }
 
+void urnet_invoke_sidecar_team_join_view(urnet_sidecar_team_join_view_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_sidecar_team(urnet_sidecar_team_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;
