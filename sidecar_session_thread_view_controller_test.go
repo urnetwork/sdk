@@ -430,6 +430,52 @@ func TestSidecarThreadWaitingIsShownToAThreadThatOpensLater(t *testing.T) {
 	})
 }
 
+// An app reads the text of what waits once, however many words come while it does.
+func TestSidecarThreadWaitingRowIsReadAgainOnlyWhenItChanged(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		thread := newSidecarTestThread(t)
+		thread.exchange(0, 1)
+		app := newSidecarTestThreadApp(t, ownerCtx, thread, nil)
+		app.Start()
+		sidecarViewSettle()
+		thread.emit(
+			`{"type":"approval_pending","approvalId":"p1","kind":"send","text":"send it"}`,
+			`{"type":"approval_pending","approvalId":"p2","kind":"send","text":"send the other"}`,
+		)
+		sidecarViewSettle()
+		waiting := app.GetSnapshot().Waiting
+		if waiting.Len() != 2 {
+			t.Fatalf("%d wait", waiting.Len())
+		}
+		first, second := waiting.Get(0), waiting.Get(1)
+		if first.Version == 0 || second.Version == 0 {
+			t.Errorf("versions %d and %d", first.Version, second.Version)
+		}
+
+		version := app.GetSnapshot().Version
+		thread.turn()
+		thread.begin()
+		thread.write("it goes on")
+		sidecarViewSettle()
+		snapshot := app.GetSnapshotSince(version)
+		waiting = snapshot.Waiting
+		if snapshot.Version == version || waiting.Len() != 2 || waiting.Get(0).Version != first.Version || waiting.Get(1).Version != second.Version {
+			t.Errorf("a word changed what waits, from version %d to %d", version, snapshot.Version)
+		}
+
+		thread.emit(`{"type":"call_parked","parked":{"parked":"x","run":"r","call":"c1","tool":"send_mail","approval":"p1","waiting_on":"a person"}}`)
+		sidecarViewSettle()
+		waiting = app.GetSnapshot().Waiting
+		if row := waiting.Get(0); row.Key != first.Key || !row.Approval.Parked || row.Version <= second.Version {
+			t.Errorf("the parked approval is %+v at version %d", *row.Approval, row.Version)
+		}
+		if waiting.Get(1).Version != second.Version {
+			t.Error("the other approval changed")
+		}
+		app.Close()
+	})
+}
+
 // Texts kept in parts read as others do, and a tool's output by its end, with the
 // whole of it a range at a time.
 func TestSidecarThreadLongTextsAreReadByParts(t *testing.T) {
