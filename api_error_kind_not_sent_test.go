@@ -36,7 +36,10 @@ func TestApiCallHeldBackByTheRateLimitDoesNotAskToSignInAgain(t *testing.T) {
 		t.Cleanup(ts.Close)
 		space := testingAuthClientShapeSpaceWithApiUrl(t, ts.URL)
 		space.seedDistinctLogin(t)
-		return space.networkSpace.GetApi()
+		// a limit is kept per credential, so the call carries one
+		api := space.networkSpace.GetApi()
+		api.SetByJwt(space.adminJwt)
+		return api
 	}
 	relayed := func(t *testing.T) *Api {
 		return newTestingRelayApi(t, handler)
