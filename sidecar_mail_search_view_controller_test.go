@@ -506,7 +506,8 @@ func TestMailSearchPairedAgain(t *testing.T) {
 		}
 		place(true)
 		source.do(func() { source.mailErr = nil })
-		time.Sleep(2 * time.Minute)
+		source.tell(true)
+		time.Sleep(time.Minute)
 		if query := source.last().query; source.runCount() < 2 || !slices.Contains(query.repoIds, testMailRepo) || view.GetSnapshot().IndexerOffline {
 			t.Fatalf("with the receiver back it asked %d times, at last %+v", source.runCount(), query)
 		}
