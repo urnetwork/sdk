@@ -48,6 +48,12 @@ func (self *sidecarMailOwnerSource) readCalendars(ctx context.Context, memberId 
 	return sidecarDeskCalendarsOf(text)
 }
 
+// See sidecarMailToolsSource.
+func (self *sidecarMailOwnerSource) readApprovals(ctx context.Context) (sidecarAutoApprovalSettings, error) {
+	_, approvals := self.owner.autoApprovalsSourceOf(self.api)
+	return approvals.settings(ctx)
+}
+
 // A calendar as the core lists it. A field that is not there is not one that is
 // false.
 type sidecarCalendarLinkAnswer struct {

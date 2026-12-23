@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
 
@@ -494,6 +495,34 @@ func sidecarMailOwnerWrite[T any](
 	return answer, nil
 }
 
+// See sidecarBurnerHomeSource: the name of the person signed in to the api.
+func (self *sidecarMailOwnerSource) readProfileName(ctx context.Context) (string, error) {
+	if self.api == nil {
+		return "", nil
+	}
+	type answer struct {
+		name string
+		err  error
+	}
+	answers := make(chan answer, 1)
+	self.api.GetNetworkUser(connect.NewApiCallback(func(result *GetNetworkUserResult, err error) {
+		read := answer{err: err}
+		if err == nil && result != nil && result.NetworkUser != nil {
+			read.name = result.NetworkUser.UserName
+		}
+		select {
+		case answers <- read:
+		default:
+		}
+	}))
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	case read := <-answers:
+		return read.name, read.err
+	}
+}
+
 // See sidecarBurnerHomeSource.
 func (self *sidecarMailOwnerSource) readStatus(ctx context.Context) (*sidecarDeskStatus, error) {
 	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (*sidecarDeskStatus, error) {
@@ -522,25 +551,20 @@ func (self *sidecarMailOwnerSource) readStatus(ctx context.Context) (*sidecarDes
 	})
 }
 
-// See sidecarBurnerHomeSource.
-func (self *sidecarMailOwnerSource) readCodes(ctx context.Context, sinceMillis int64) ([]*sidecarDeskCode, error) {
-	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) ([]*sidecarDeskCode, error) {
-		codes, err := mail.backend.oneTimeCodes(ctx, time.UnixMilli(sinceMillis))
+// See sidecarBurnerHomeSource. What a login makes is left out whoever answers it.
+func (self *sidecarMailOwnerSource) readMailedCodes(ctx context.Context, sinceMillis int64) ([]*sidecarDeskMailedCode, error) {
+	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) ([]*sidecarDeskMailedCode, error) {
+		codes, err := mail.backend.mailedCodes(ctx, time.UnixMilli(sinceMillis))
 		if err != nil {
 			return nil, err
 		}
-		own := []*sidecarDeskCode{}
+		mailed := []*sidecarDeskMailedCode{}
 		for _, code := range codes {
-			made := &sidecarDeskCode{
-				code: code.Code, fromLogin: code.Source == sidecarOneTimeCodeSourceVault, address: code.Address,
-				timeMillis: code.TimeMillis, expiresMillis: code.ExpiresMillis,
+			if code.Source == sidecarOneTimeCodeSourceMail && code.EntryId == nil {
+				mailed = append(mailed, &sidecarDeskMailedCode{code: code.Code, address: code.Address, timeMillis: code.TimeMillis})
 			}
-			if code.EntryId != nil {
-				made.entryId = code.EntryId.String()
-			}
-			own = append(own, made)
 		}
-		return own, nil
+		return mailed, nil
 	})
 }
 
