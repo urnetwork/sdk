@@ -218,7 +218,7 @@ type SidecarCalendarApprovalBefore struct {
 	Title      string      `json:"title,omitempty"`
 	Start      string      `json:"start,omitempty"`
 	End        string      `json:"end,omitempty"`
-	Zone       string      `json:"zone,omitempty"`
+	TimeZone   string      `json:"zone,omitempty"`
 	AllDay     bool        `json:"all_day,omitempty"`
 	Recurrence string      `json:"recurrence,omitempty"`
 	Location   string      `json:"location,omitempty"`
@@ -244,7 +244,7 @@ type SidecarCalendarApprovalCard struct {
 	Title      string      `json:"title"`
 	Start      string      `json:"start,omitempty"`
 	End        string      `json:"end,omitempty"`
-	Zone       string      `json:"zone,omitempty"`
+	TimeZone   string      `json:"zone,omitempty"`
 	AllDay     bool        `json:"all_day,omitempty"`
 	Recurrence string      `json:"recurrence,omitempty"`
 	Location   string      `json:"location,omitempty"`
@@ -329,7 +329,7 @@ func sidecarCalendarCardsOf(cards *sidecar.CalendarActionCards) *SidecarCalendar
 			Title:         card.Title,
 			Start:         card.Start,
 			End:           card.End,
-			Zone:          card.Zone,
+			TimeZone:      card.Zone,
 			AllDay:        card.AllDay,
 			Recurrence:    card.Recurrence,
 			Location:      card.Location,
@@ -348,7 +348,7 @@ func sidecarCalendarCardsOf(cards *sidecar.CalendarActionCards) *SidecarCalendar
 				Title:       before.Title,
 				Start:       before.Start,
 				End:         before.End,
-				Zone:        before.Zone,
+				TimeZone:    before.Zone,
 				AllDay:      before.AllDay,
 				Recurrence:  before.Recurrence,
 				Location:    before.Location,

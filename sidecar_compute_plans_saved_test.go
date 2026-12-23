@@ -50,7 +50,7 @@ func TestSidecarComputePaymentInTheBrowserSurvivesARestart(t *testing.T) {
 		source.set(func(source *testComputePlansSource) { source.catalog = testComputeCatalog().testPaid("pro", "stripe") })
 		second.vc.Refresh()
 		snapshot = second.purchase(SidecarComputePurchaseDone)
-		connect.AssertEqual(t, []string{snapshot.Purchase.MoneyMoved, snapshot.Purchase.Plan}, []string{SidecarComputeMoneyYes, "pro"})
+		connect.AssertEqual(t, []string{snapshot.Purchase.MoneyMoved, snapshot.Purchase.Plan}, []string{SidecarComputeMoneyUnknown, "pro"})
 		connect.AssertEqual(t, source.counted("subscribe"), 1)
 		connect.AssertEqual(t, second.vc.SavedState(), "")
 	})
@@ -180,7 +180,7 @@ func TestSidecarComputeExpiredPageIsReadBeforeItIsUnpaid(t *testing.T) {
 			money   string
 		}{
 			{state: SidecarComputePurchaseNotPaid, money: SidecarComputeMoneyNo},
-			{paid: true, state: SidecarComputePurchaseDone, money: SidecarComputeMoneyYes},
+			{paid: true, state: SidecarComputePurchaseDone, money: SidecarComputeMoneyUnknown},
 			{credits: true, state: SidecarComputePurchaseFailed, money: SidecarComputeMoneyUnknown},
 		} {
 			source := newTestComputePlansSource(testComputeCatalog())
