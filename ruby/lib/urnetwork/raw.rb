@@ -2553,8 +2553,11 @@ module URnetwork
       attach_function :urnet_sidecar_storage_add_listener, [:uint64, :urnet_sidecar_storage_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_storage_bar, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_storage_can_set_up_mail_store, [:uint64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_storage_confirm_store_join, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_storage_decline_store_join, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_export, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_get_mail_store_receiver, [:uint64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_storage_get_store_join, [:uint64, :bool, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_give_up_import, [:uint64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_import, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_keeps_offline, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true

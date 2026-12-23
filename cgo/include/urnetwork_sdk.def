@@ -2501,8 +2501,11 @@ EXPORTS
 	urnet_sidecar_storage_add_listener
 	urnet_sidecar_storage_bar
 	urnet_sidecar_storage_can_set_up_mail_store
+	urnet_sidecar_storage_confirm_store_join
+	urnet_sidecar_storage_decline_store_join
 	urnet_sidecar_storage_export
 	urnet_sidecar_storage_get_mail_store_receiver
+	urnet_sidecar_storage_get_store_join
 	urnet_sidecar_storage_give_up_import
 	urnet_sidecar_storage_import
 	urnet_sidecar_storage_keeps_offline

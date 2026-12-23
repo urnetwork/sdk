@@ -39816,6 +39816,34 @@ func urnet_sidecar_storage_can_set_up_mail_store(self C.uint64_t, callback_resul
 	self_.CanSetUpMailStore(callback_)
 }
 
+//export urnet_sidecar_storage_confirm_store_join
+func urnet_sidecar_storage_confirm_store_join(self C.uint64_t, holderId *C.char, safetyNumber *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_storage_confirm_store_join")
+	self_, ok := resolveHandle[*sdk.SidecarStorage](uint64(self), "urnet_sidecar_storage_confirm_store_join")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.ConfirmStoreJoin(goId(holderId, "urnet_sidecar_storage_confirm_store_join"), goString(safetyNumber), callback_)
+}
+
+//export urnet_sidecar_storage_decline_store_join
+func urnet_sidecar_storage_decline_store_join(self C.uint64_t, holderId *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_storage_decline_store_join")
+	self_, ok := resolveHandle[*sdk.SidecarStorage](uint64(self), "urnet_sidecar_storage_decline_store_join")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.DeclineStoreJoin(goId(holderId, "urnet_sidecar_storage_decline_store_join"), callback_)
+}
+
 //export urnet_sidecar_storage_export
 func urnet_sidecar_storage_export(self C.uint64_t, dir *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_sidecar_storage_export")
@@ -39842,6 +39870,20 @@ func urnet_sidecar_storage_get_mail_store_receiver(self C.uint64_t, callback_res
 		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.GetMailStoreReceiver(callback_)
+}
+
+//export urnet_sidecar_storage_get_store_join
+func urnet_sidecar_storage_get_store_join(self C.uint64_t, refresh C.bool, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_storage_get_store_join")
+	self_, ok := resolveHandle[*sdk.SidecarStorage](uint64(self), "urnet_sidecar_storage_get_store_join")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.GetStoreJoin(bool(refresh), callback_)
 }
 
 //export urnet_sidecar_storage_give_up_import

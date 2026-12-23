@@ -4739,8 +4739,11 @@ uint64_t urnet_sidecar_storage_add_bar_listener(uint64_t self, urnet_sidecar_sto
 uint64_t urnet_sidecar_storage_add_listener(uint64_t self, urnet_sidecar_storage_cb listener_on_storage_changed, void* listener_user_data);
 char* urnet_sidecar_storage_bar(uint64_t self);
 void urnet_sidecar_storage_can_set_up_mail_store(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+void urnet_sidecar_storage_confirm_store_join(uint64_t self, const char* holder_id, const char* safety_number, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+void urnet_sidecar_storage_decline_store_join(uint64_t self, const char* holder_id, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_export(uint64_t self, const char* dir, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_get_mail_store_receiver(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+void urnet_sidecar_storage_get_store_join(uint64_t self, bool refresh, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_give_up_import(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_import(uint64_t self, const char* dir, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_keeps_offline(uint64_t self, const char* repo_id, urnet_sidecar_result_cb callback_result, void* callback_user_data);
@@ -10380,6 +10383,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* SidecarPrivacyPreview (json):
  *   PlaceCount: number
  *   RunCount: number
+ *   MemoryCount: number
+ *   ThreadCount: number
+ *   OtherCount: number
  *   ExportCount: number
  *   FileRepositories: StringList | null
  *   Complete: boolean
