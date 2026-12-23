@@ -2353,6 +2353,7 @@ module URnetwork
       attach_function :urnet_sidecar_mail_send_on_approval, [:uint64, :string, :urnet_sidecar_mail_approval_cb, :pointer, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_set_receiver_enabled, [:uint64, :bool, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_unblock, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_mail_unsubscribe_on_approval, [:uint64, :string, :urnet_sidecar_mail_approval_cb, :pointer, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_withdraw_approval, [:uint64, :string], :bool, blocking: true
       attach_function :urnet_sidecar_mail_book_add_group_members, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_book_add_listener, [:uint64, :urnet_sidecar_mail_book_cb, :pointer], :uint64, blocking: true

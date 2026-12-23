@@ -4309,6 +4309,8 @@ def bind(lib):
     lib.urnet_sidecar_mail_set_receiver_enabled.restype = None
     lib.urnet_sidecar_mail_unblock.argtypes = [c_uint64, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_mail_unblock.restype = None
+    lib.urnet_sidecar_mail_unsubscribe_on_approval.argtypes = [c_uint64, c_char_p, urnet_sidecar_mail_approval_cb, c_void_p, urnet_sidecar_result_cb, c_void_p]
+    lib.urnet_sidecar_mail_unsubscribe_on_approval.restype = None
     lib.urnet_sidecar_mail_withdraw_approval.argtypes = [c_uint64, c_char_p]
     lib.urnet_sidecar_mail_withdraw_approval.restype = c_bool
     lib.urnet_sidecar_mail_book_add_group_members.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]

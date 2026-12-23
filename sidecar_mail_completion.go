@@ -17,10 +17,11 @@ type SidecarMailApprovalListener interface {
 	OnMailApproval(approvalId string)
 }
 
-// A backend with an installed local gate, reached only by the two opt-in methods.
+// A backend with an installed local gate, reached only by the three opt-in methods.
 type sidecarMailCompletionBackend interface {
 	sendOnApproval(ctx context.Context, draft *SidecarDraft, pending func(sidecar.Id)) (string, error)
 	createAddressOnApproval(ctx context.Context, localPart string, pending func(sidecar.Id)) (string, error)
+	unsubscribeOnApproval(ctx context.Context, ref sidecar.MailMessageRef, pending func(sidecar.Id)) (*sidecar.MailUnsubscribeResult, error)
 	withdrawApproval(approvalId sidecar.Id) bool
 }
 
@@ -98,6 +99,28 @@ func (self *SidecarMail) CreateAddressOnApproval(localPart string, listener Side
 	})
 }
 
+// Unsubscribes from the list that sent a message, with the same opt-in and fallback as SendOnApproval: the person's tap,
+// whose approval sends that one request to the destination the card shows. The result's value is Inbox().Unsubscribe's
+// state, sent, queued or refused, and a refusal's code is one of its codes.
+func (self *SidecarMail) UnsubscribeOnApproval(messageId string, listener SidecarMailApprovalListener, callback SidecarResultCallback) {
+	trace(func() {
+		self.completionAnswer(listener, callback, func(ctx context.Context, backend sidecarMailCompletionBackend, pending func(sidecar.Id)) *SidecarResult {
+			ref, err := sidecar.ParseMailMessageRef(messageId)
+			if err != nil {
+				return sidecarMailInvalid(err.Error())
+			}
+			if backend != nil {
+				return sidecarMailUnsubscribeResultOf(backend.unsubscribeOnApproval(ctx, ref, pending))
+			}
+			unsubscriber, ok := self.backend.(sidecarMailUnsubscribeBackend)
+			if !ok {
+				return sidecarMailResultOf("", errSidecarMailNotLanded("unsubscribe from a list"))
+			}
+			return sidecarMailUnsubscribeResultOf(unsubscriber.unsubscribe(ctx, ref))
+		})
+	})
+}
+
 // Withdraws the live action before an edit or discard. False means no such wait remains or the use was already
 // claimed. Keep the original action until the result callback then reports what happened.
 func (self *SidecarMail) WithdrawApproval(approvalId string) bool {
@@ -134,6 +157,14 @@ func (self *sidecarMailCoreBackend) createAddressOnApproval(ctx context.Context,
 		return "", err
 	}
 	return result.Address, nil
+}
+
+// The core reads the message and the list's destination again once the person approved.
+func (self *sidecarMailCoreBackend) unsubscribeOnApproval(ctx context.Context, ref sidecar.MailMessageRef, pending func(sidecar.Id)) (*sidecar.MailUnsubscribeResult, error) {
+	if self.client == nil {
+		return nil, sidecar.ErrMailUnbound
+	}
+	return self.client.UnsubscribeOnApproval(ctx, ref, &sidecar.MailUnsubscribeArgs{Confirmed: true}, pending)
 }
 
 // The local claim lock is the authority on whether a use could still be withdrawn.
