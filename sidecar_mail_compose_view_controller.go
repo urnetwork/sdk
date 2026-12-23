@@ -243,6 +243,10 @@ type SidecarMailComposeSnapshot struct {
 	CanDiscard bool `json:"can_discard"`
 	// the files of the message sent on do not go along
 	LeavesFiles bool `json:"leaves_files"`
+	// What is written here is there after the app closes: this device keeps it,
+	// sealed, and nothing but Send sends it. Where it is false, it is gone with the
+	// app
+	Kept bool `json:"kept"`
 
 	// nil while it did not go out
 	Sent *SidecarMailSent `json:"sent"`
@@ -289,6 +293,9 @@ type sidecarMailComposeSettings struct {
 	// How long the typing rests before the message is checked: 600 ms, longer than
 	// a pause between words.
 	CheckDelay time.Duration
+	// How long the typing rests before this device keeps the message: 1 s, which is
+	// the most a closed app loses.
+	KeepDelay time.Duration
 }
 
 func defaultSidecarMailComposeSettings() *sidecarMailComposeSettings {
@@ -296,6 +303,7 @@ func defaultSidecarMailComposeSettings() *sidecarMailComposeSettings {
 		View:       defaultSidecarViewSettings(),
 		Limits:     defaultSidecarMailComposeLimits(),
 		CheckDelay: 600 * time.Millisecond,
+		KeepDelay:  time.Second,
 	}
 }
 
@@ -365,6 +373,8 @@ type SidecarMailComposeViewController struct {
 	begin       *sidecarMailForm
 	form        *sidecarMailForm
 	forwardFrom string
+	// the message it answers or sends on, "" for none
+	about       string
 	leavesFiles bool
 	textFull    bool
 	discarded   bool
@@ -373,6 +383,8 @@ type SidecarMailComposeViewController struct {
 	send *sidecarMailSend
 	// Send was pressed, and the Outbox has not taken it yet
 	submitted bool
+
+	keepAsks sidecarViewAsks
 
 	checkAsks sidecarViewAsks
 	// what the last answer was for, and what it was
@@ -495,6 +507,7 @@ func (self *SidecarMailComposeViewController) open(target *sidecarMailComposeTar
 		}
 		self.target = target
 		self.kind = target.kind
+		self.about = target.messageId
 		if self.key = key; key == "" {
 			self.key = newSidecarMailSendKey()
 		}
@@ -710,8 +723,8 @@ func (self *SidecarMailComposeViewController) stop() {
 	case self.form == nil || self.discarded || self.submitted:
 	case self.form.writtenSince(self.begin):
 		self.outbox.save(self.kept())
-	case self.send != nil && self.send.stage == SidecarMailOutboxDraft:
-		// the person emptied it
+	case self.send == nil || self.send.stage == SidecarMailOutboxDraft:
+		// the person emptied it, perhaps after it was kept once
 		self.outbox.discard(self.key)
 	}
 }
@@ -733,7 +746,7 @@ func (self *SidecarMailComposeViewController) leave() {
 
 // The message as the Outbox is to hold it.
 func (self *SidecarMailComposeViewController) kept() *sidecarMailSend {
-	return &sidecarMailSend{key: self.key, kind: self.kind, form: self.form.enter(), leavesFiles: self.leavesFiles}
+	return &sidecarMailSend{key: self.key, kind: self.kind, form: self.form.enter(), about: self.about, leavesFiles: self.leavesFiles}
 }
 
 func (self *SidecarMailComposeViewController) followDesk() {
@@ -855,6 +868,7 @@ func (self *SidecarMailComposeViewController) startForm() {
 		self.kind = self.send.kind
 		self.form = self.send.form
 		self.leavesFiles = self.send.leavesFiles
+		self.about = self.send.about
 	}
 	self.startNumber += 1
 	self.begin = self.form
@@ -915,6 +929,26 @@ func (self *SidecarMailComposeViewController) edit(change func(form *sidecarMail
 		self.outbox.save(self.kept())
 	}
 	self.askCheck(self.settings.CheckDelay)
+	self.askKeep()
+}
+
+// Has the device keep the message as it is once the typing rests, since an app in
+// the background may end without a word. No list has it while it is written here.
+func (self *SidecarMailComposeViewController) askKeep() {
+	if !self.outbox.current().keeps {
+		return
+	}
+	sidecarViewAsk(self.sidecarView, &self.keepAsks, func(ctx context.Context) (bool, error) {
+		return true, sidecarViewWait(ctx, self.settings.KeepDelay)
+	}, func(_ bool, err error) {
+		if err != nil || self.form == nil || self.locked() || self.discarded || !self.form.writtenSince(self.begin) ||
+			self.send != nil && self.send.stage == SidecarMailOutboxNotSent {
+			return
+		}
+		kept := self.kept()
+		kept.open = true
+		self.outbox.save(kept)
+	})
 }
 
 // Whether what is written, or being typed, is other than in a form before.
@@ -1111,6 +1145,7 @@ func (self *SidecarMailComposeViewController) showForm(snapshot *SidecarMailComp
 	snapshot.RecipientMaxCount = limits.RecipientMaxCount
 	snapshot.TextFull = self.textFull
 	snapshot.LeavesFiles = self.leavesFiles
+	snapshot.Kept = self.outbox.current().keeps && (self.send == nil || !self.send.unkept)
 	snapshot.FromLink = self.target.link != 0
 	snapshot.OffersSendWhenApproved = desk.choice.offered
 	snapshot.SendWhenApproved = desk.choice.on

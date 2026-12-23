@@ -9,9 +9,12 @@ package sdk
 // (sidecar_mail_compose_view_controller.go) follow it.
 //
 // It is one for the member's time signed in, and not for one open Sidecar: an app
-// closes its Sidecar in the background, and what was written stays. It is in
-// memory alone, since the core keeps no drafts (AN-74) and lists no sends
-// (AN-73). A sign-out, or another device enrollment, drops all of it.
+// closes its Sidecar in the background, and what was written stays. A sign-out, or
+// another device enrollment, drops all of it. What did not go is also kept in the
+// device's sealed state (sidecarMailDraftSource, AN-74), and is a draft again once
+// the app opens later: nothing sends it but the person's next press of Send. One
+// that was being sent as the app closed may have gone, and says so. What went is
+// in memory alone, since the core lists no sends (AN-73).
 //
 // Each press of Send is asked once and never again by itself. Where a person has
 // to approve a message, the approval sends it only if the person asked for that
@@ -112,6 +115,20 @@ type sidecarMailOutboxSource interface {
 	listenSends(changed func(sendId string)) Sub
 }
 
+// The message a draft answers was erased: the draft goes with it.
+var errSidecarMailDraftErased = errors.New("the message this draft answers was erased")
+
+// Where a source keeps what was not sent beyond the app's close. One without it
+// keeps nothing.
+type sidecarMailDraftSource interface {
+	// Every draft of the member's on this device, the one kept last first.
+	readDrafts(ctx context.Context) ([]*sidecarMailSend, error)
+	// errSidecarMailDraftErased where it answers an erased message, and another
+	// error where it could not be kept.
+	keepDraft(ctx context.Context, send *sidecarMailSend) error
+	dropDraft(ctx context.Context, key string) error
+}
+
 // What became of a message that went out. Immutable.
 type sidecarMailOutcomes struct {
 	// nothing of it left the network
@@ -125,8 +142,14 @@ type sidecarMailSend struct {
 	key  string
 	kind string
 	form *sidecarMailForm
+	// the message it answers or sends on, "" for none
+	about string
 	// the files of the message sent on, which do not go along
 	leavesFiles bool
+	// it is being written on a screen: no list has it yet
+	open bool
+	// this device could not keep it beyond the app's close
+	unkept bool
 	// draft, sending, waiting, on_approval, not_sent for one that was refused, or
 	// sent for one that went out of here
 	stage string
@@ -149,7 +172,7 @@ type sidecarMailSend struct {
 }
 
 // Whether what became of it can still change.
-func (self *sidecarMailSend) open() bool {
+func (self *sidecarMailSend) following() bool {
 	switch {
 	case self.stage != SidecarMailOutboxSent:
 		return false
@@ -170,11 +193,26 @@ func (self *sidecarMailSend) state() string {
 		switch {
 		case self.outcomes != nil && slices.ContainsFunc(self.outcomes.domains, (*sidecarDeskOutcome).problem):
 			return SidecarMailOutboxProblem
-		case self.open():
+		case self.following():
 			return SidecarMailOutboxOnWay
 		}
 	}
 	return self.stage
+}
+
+// Whether it is kept beyond the app's close: all but what went.
+func (self *sidecarMailSend) drafted() bool {
+	return self.stage != SidecarMailOutboxSent
+}
+
+// Whether, once the app closed, it may have gone all the same.
+func (self *sidecarMailSend) mayHaveGone() bool {
+	return self.maybeSent || self.stage == SidecarMailOutboxSending || self.stage == SidecarMailOutboxOnApproval
+}
+
+// Whether other is kept as the very same draft.
+func (self *sidecarMailSend) keepsAs(other *sidecarMailSend) bool {
+	return other != nil && self.mayHaveGone() == other.mayHaveGone() && self.form.sends(other.form)
 }
 
 // Whether the message cannot be changed now.
@@ -190,6 +228,8 @@ type sidecarMailOutboxSettings struct {
 	// How often a message that waits for an approval asks whether its member is
 	// signed in still: 1 s, from memory alone.
 	MemberInterval time.Duration
+	// The longest one draft is being kept, which a Send waits for: 5 s.
+	KeepTimeout time.Duration
 }
 
 func defaultSidecarMailOutboxSettings() *sidecarMailOutboxSettings {
@@ -202,6 +242,7 @@ func defaultSidecarMailOutboxSettings() *sidecarMailOutboxSettings {
 		View:           view,
 		SentCount:      20,
 		MemberInterval: time.Second,
+		KeepTimeout:    5 * time.Second,
 	}
 }
 
@@ -210,6 +251,8 @@ type sidecarMailOutboxState struct {
 	sends []*sidecarMailSend
 	// the address last written from, "" for none
 	lastFrom string
+	// this Sidecar keeps what is not sent beyond the app's close
+	keeps bool
 }
 
 func (self *sidecarMailOutboxState) find(key string) *sidecarMailSend {
@@ -254,14 +297,27 @@ type sidecarMailOutbox struct {
 	reads    map[string]*sidecarMailOutcomeAsks
 	// it listens to the source, or would with one
 	started bool
+
+	// writes the drafts one after another
+	keeps     sidecarViewSends
+	draftAsks sidecarViewAsks
+	// a message as it was last to be kept, and how many of its writes are under way
+	keptSends map[string]*sidecarMailSend
+	keeping   map[string]int
+	// thrown away, or gone: a list of drafts read before does not bring it back. Its
+	// value is whether the device has it still
+	dropped map[string]bool
 }
 
 // An Outbox until ownerCtx ends, or member is no longer signed in.
 func newSidecarMailOutbox(ownerCtx context.Context, member sidecarViewMember, settings *sidecarMailOutboxSettings) *sidecarMailOutbox {
 	self := &sidecarMailOutbox{
-		settings: settings,
-		attempts: map[string]*sidecarMailAttempt{},
-		reads:    map[string]*sidecarMailOutcomeAsks{},
+		settings:  settings,
+		attempts:  map[string]*sidecarMailAttempt{},
+		reads:     map[string]*sidecarMailOutcomeAsks{},
+		keptSends: map[string]*sidecarMailSend{},
+		keeping:   map[string]int{},
+		dropped:   map[string]bool{},
 	}
 	self.sidecarView = newSidecarView(ownerCtx, settings.View, sidecarMailOutboxState{}, sidecarViewHooks[sidecarMailOutboxState]{
 		member: member,
@@ -281,6 +337,21 @@ func (self *sidecarMailOutbox) attach(source sidecarMailOutboxSource) {
 			return
 		}
 		self.source = source
+		_, keeps := source.(sidecarMailDraftSource)
+		self.change(func(state *sidecarMailOutboxState) {
+			state.keeps = keeps
+		})
+		for _, send := range self.current().sends {
+			if send.unkept || keeps && self.keptSends[send.key] == nil {
+				// the last one could not keep it
+				self.keepSend(send, nil)
+			}
+		}
+		for key, had := range self.dropped {
+			if had {
+				self.letGo(key)
+			}
+		}
 		self.followLock.Lock()
 		defer self.followLock.Unlock()
 		if self.started && 0 < self.followerCount {
@@ -329,9 +400,10 @@ func (self *sidecarMailOutbox) start() {
 			}
 		})
 	}))
+	self.readDrafts()
 	// it hears of no change while nothing follows it
 	for _, send := range self.current().sends {
-		if send.open() {
+		if send.following() {
 			self.readOutcomes(send.key)
 		}
 	}
@@ -346,6 +418,129 @@ func (self *sidecarMailOutbox) leave() {
 	}
 	clear(self.attempts)
 	clear(self.reads)
+	clear(self.keptSends)
+	clear(self.keeping)
+	clear(self.dropped)
+}
+
+// Reads the drafts of before: those the Outbox does not have are added after the
+// rest, and one whose message was erased since goes here too.
+func (self *sidecarMailOutbox) readDrafts() {
+	from := self.source
+	source, ok := from.(sidecarMailDraftSource)
+	if !ok {
+		return
+	}
+	sidecarViewAsk(self.sidecarView, &self.draftAsks, source.readDrafts, func(drafts []*sidecarMailSend, err error) {
+		if err != nil || self.source != from {
+			return
+		}
+		sends := slices.Clone(self.current().sends)
+		found := map[string]bool{}
+		for _, draft := range drafts {
+			found[draft.key] = true
+			if _, dropped := self.dropped[draft.key]; dropped || slices.ContainsFunc(sends, func(send *sidecarMailSend) bool { return send.key == draft.key }) {
+				continue
+			}
+			self.keptSends[draft.key] = draft
+			sends = append(sends, draft)
+		}
+		sends = slices.DeleteFunc(sends, func(send *sidecarMailSend) bool {
+			// only what this device surely had, and what no screen or approval holds
+			gone := send.about != "" && !found[send.key] && !send.open && !send.unkept && self.keptSends[send.key] != nil && self.keeping[send.key] == 0 &&
+				(send.stage == SidecarMailOutboxDraft || send.stage == SidecarMailOutboxNotSent)
+			if gone {
+				delete(self.keptSends, send.key)
+			}
+			return gone
+		})
+		if !slices.Equal(sends, self.current().sends) {
+			self.change(func(state *sidecarMailOutboxState) {
+				state.sends = sends
+			})
+		}
+	})
+}
+
+// Keeps a message as it is now, or lets it go once it went. then, nil for none, is
+// called on another goroutine once that is done or could not be.
+func (self *sidecarMailOutbox) keepSend(send *sidecarMailSend, then func()) {
+	key := send.key
+	source, ok := self.source.(sidecarMailDraftSource)
+	if !send.drafted() {
+		self.letGo(key)
+	}
+	if !ok || !send.drafted() || send.keepsAs(self.keptSends[key]) && !send.unkept {
+		if then != nil {
+			then()
+		}
+		return
+	}
+	self.keptSends[key] = send
+	self.keeping[key] += 1
+	sidecarViewSend(self.sidecarView, &self.keeps, func(ctx context.Context) (bool, error) {
+		if then != nil {
+			defer then()
+		}
+		ctx, cancel := context.WithTimeout(ctx, self.settings.KeepTimeout)
+		defer cancel()
+		return true, source.keepDraft(ctx, send)
+	}, func(_ bool, err error) {
+		if self.keeping[key] -= 1; self.keeping[key] <= 0 {
+			delete(self.keeping, key)
+		}
+		held := self.current().find(key)
+		if held == nil || self.keptSends[key] != send || errors.Is(err, errSidecarViewLeft) {
+			// a later one says how it is
+			return
+		}
+		if errors.Is(err, errSidecarMailDraftErased) && !held.open && (held.stage == SidecarMailOutboxDraft || held.stage == SidecarMailOutboxNotSent) {
+			self.drop(key)
+			return
+		}
+		if held.unkept != (err != nil) {
+			next := *held
+			next.unkept = err != nil
+			self.set(&next)
+		}
+	})
+}
+
+// Lets go of what the device has of a message. It never comes back into this
+// Outbox, and where the device could not do it the next Sidecar tries again.
+func (self *sidecarMailOutbox) letGo(key string) {
+	if self.keptSends[key] == nil && !self.dropped[key] {
+		// the device never had it, or has it no more
+		return
+	}
+	delete(self.keptSends, key)
+	self.dropped[key] = true
+	source, ok := self.source.(sidecarMailDraftSource)
+	if !ok {
+		return
+	}
+	sidecarViewSend(self.sidecarView, &self.keeps, func(ctx context.Context) (bool, error) {
+		ctx, cancel := context.WithTimeout(ctx, self.settings.KeepTimeout)
+		defer cancel()
+		return true, source.dropDraft(ctx, key)
+	}, func(_ bool, err error) {
+		if err == nil && self.dropped[key] {
+			// a list read before this may still have it
+			self.dropped[key] = false
+		}
+	})
+}
+
+// Takes a message out, here and on the device.
+func (self *sidecarMailOutbox) drop(key string) {
+	self.change(func(state *sidecarMailOutboxState) {
+		state.sends = slices.DeleteFunc(slices.Clone(state.sends), func(send *sidecarMailSend) bool { return send.key == key })
+	})
+	self.letGo(key)
+	if read := self.reads[key]; read != nil {
+		read.asks.drop()
+		delete(self.reads, key)
+	}
 }
 
 // The person's Send of a message, in place of the one it was, and taken once it
@@ -372,12 +567,21 @@ func (self *sidecarMailOutbox) send(send *sidecarMailSend, draft *sidecarDeskDra
 		self.change(func(state *sidecarMailOutboxState) {
 			state.lastFrom = draft.from
 		})
-		self.put(&next)
+		// on the device before it goes: an app that closes meanwhile opens with it,
+		// and never sends it by itself
+		kept := make(chan struct{})
+		self.set(&next)
+		self.keepSend(&next, sync.OnceFunc(func() { close(kept) }))
 		if attempt.source == nil {
 			self.end(send.key, attempt, "", &sidecarMailRefusal{code: SidecarMailErrorNoMail})
 			return
 		}
 		sidecarViewSend(self.sidecarView, &attempt.sends, func(ctx context.Context) (string, error) {
+			select {
+			case <-kept:
+			case <-ctx.Done():
+				return "", errSidecarViewLeft
+			}
 			if !finishOnApproval {
 				return attempt.source.sendMail(ctx, draft, nil)
 			}
@@ -472,7 +676,15 @@ func sidecarMailMayHaveSent(err error) bool {
 func (self *sidecarMailOutbox) save(send *sidecarMailSend) {
 	self.do(func() {
 		held := self.current().find(send.key)
-		if held.locked() || held != nil && held.stage == SidecarMailOutboxDraft && held.form.sends(send.form) || !self.checkMember() {
+		if held.locked() || !self.checkMember() {
+			return
+		}
+		if held != nil && held.stage == SidecarMailOutboxDraft && held.form.sends(send.form) {
+			if held.open != send.open {
+				next := *held
+				next.open = send.open
+				self.put(&next)
+			}
 			return
 		}
 		next := *send
@@ -550,19 +762,18 @@ func (self *sidecarMailOutbox) discard(key string) {
 			return
 		}
 		self.withdraw(held, func() {
-			self.change(func(state *sidecarMailOutboxState) {
-				state.sends = slices.DeleteFunc(slices.Clone(state.sends), func(send *sidecarMailSend) bool { return send.key == key })
-			})
-			if read := self.reads[key]; read != nil {
-				read.asks.drop()
-				delete(self.reads, key)
-			}
+			self.drop(key)
 		})
 	})
 }
 
-// Sets a message, a new one before the rest.
+// Sets a message, a new one before the rest, and keeps it.
 func (self *sidecarMailOutbox) put(send *sidecarMailSend) {
+	self.set(send)
+	self.keepSend(send, nil)
+}
+
+func (self *sidecarMailOutbox) set(send *sidecarMailSend) {
 	self.change(func(state *sidecarMailOutboxState) {
 		sends := slices.Clone(state.sends)
 		if i := slices.IndexFunc(sends, func(held *sidecarMailSend) bool { return held.key == send.key }); 0 <= i {
@@ -683,6 +894,9 @@ type SidecarMailOutboxSnapshot struct {
 	// pressing of their states: Burner's home shows a row for them, and none for 0.
 	Count int    `json:"count"`
 	State string `json:"state"`
+	// They are there after the app closes: this device keeps them, sealed. Where it
+	// is false, one of them is gone with the app
+	Kept bool `json:"kept"`
 	// those messages, the newest first. One that went everywhere is in no list
 	List *SidecarListWindow        `json:"list"`
 	Rows *SidecarMailOutboxRowList `json:"rows"`
@@ -690,6 +904,7 @@ type SidecarMailOutboxSnapshot struct {
 
 type sidecarMailOutboxListState struct {
 	state string
+	kept  bool
 	rows  sidecarWindow[SidecarMailOutboxRow]
 }
 
@@ -755,11 +970,13 @@ func (self *SidecarMailOutboxViewController) followOutbox() {
 	}
 	rows := []*SidecarMailOutboxRow{}
 	mostPressing := len(sidecarMailOutboxStates)
+	kept := self.outbox.current().keeps
 	for _, send := range self.outbox.current().sends {
 		state := send.state()
-		if state == SidecarMailOutboxSent {
+		if state == SidecarMailOutboxSent || send.open {
 			continue
 		}
+		kept = kept && !send.unkept
 		mostPressing = min(mostPressing, slices.Index(sidecarMailOutboxStates, state))
 		recipients := send.form.recipients()
 		row := &SidecarMailOutboxRow{
@@ -770,6 +987,7 @@ func (self *SidecarMailOutboxViewController) followOutbox() {
 		rows = append(rows, row)
 	}
 	sidecarViewSet(self.sidecarView, func(state *sidecarMailOutboxListState) {
+		state.kept = kept
 		state.state = ""
 		if mostPressing < len(sidecarMailOutboxStates) {
 			state.state = sidecarMailOutboxStates[mostPressing]
@@ -790,6 +1008,7 @@ func (self *SidecarMailOutboxViewController) GetSnapshotSince(version int64) *Si
 		Version: nowVersion,
 		Count:   now.rows.totalCount,
 		State:   now.state,
+		Kept:    now.kept,
 		Rows:    NewSidecarMailOutboxRowList(),
 	}
 	var heldRows *sidecarWindow[SidecarMailOutboxRow]
