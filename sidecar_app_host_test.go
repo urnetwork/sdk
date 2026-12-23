@@ -567,7 +567,7 @@ func TestSidecarAppHostTellsAScreenWhatItMayDo(t *testing.T) {
 		{stateId: "online", runs: true, shows: true, sidecarId: "a-sidecar"},
 		{stateId: "offline", runs: true, shows: true, sidecarId: "a-sidecar"},
 		// its keychain opens
-		{stateId: "locked", state: "starting"},
+		{stateId: "locked", shows: true, state: "starting"},
 		{stateId: "revoked", forgets: true, sidecarId: "a-sidecar"},
 		{stateId: "unenrolled", reasonId: "session_ended", forgets: true, sidecarId: "a-sidecar"},
 		{stateId: "unenrolled", reasonId: "keystore_lost", sidecarId: "a-sidecar"},
