@@ -92,8 +92,13 @@ type SidecarPrivacyRowList struct {
 // A local preview names only matched kinds and times, never the matched
 // text or the previous export's contents.
 type SidecarPrivacyPreview struct {
+	// The record's entries that hold it, then where it stands as T39 counts it: runs, the memory's notes, threads,
+	// other records and exports.
 	PlaceCount  int
 	RunCount    int
+	MemoryCount int
+	ThreadCount int
+	OtherCount  int
 	ExportCount int
 	// Only verified repository URLs, with no file paths.
 	FileRepositories *StringList
@@ -638,6 +643,7 @@ func (self *SidecarPrivacyViewController) Preview(version int64, value []byte) e
 		}
 		version = state.snapshot.Version + 2
 		view := &SidecarPrivacyPreview{PlaceCount: preview.PlaceCount, RunCount: preview.RunCount, ExportCount: len(preview.Exports),
+			MemoryCount: preview.MemoryCount, ThreadCount: preview.ThreadCount, OtherCount: preview.OtherCount,
 			Sample: preview.Sample, Complete: preview.PlacesCounted, Standalone: preview.Standalone,
 			FileRepositories: NewStringList(), Places: &SidecarPrivacyRowList{}, Caveats: sidecarPrivacyCaveats(preview.Caveats),
 			NeverLeft: preview.NeverLeft, Version: version}
