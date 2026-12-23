@@ -22,11 +22,11 @@ import (
 
 // A sidecar role's core a test scripts: what is due, and the setups it ran.
 type testingSetupCore struct {
-	stateLock  sync.Mutex
-	networkId  sidecar.Id
-	due        sidecar.ForwardingSetupReason
-	confirmed  int
-	setUpKeys  []*bridge.ForwardingKeys
+	stateLock sync.Mutex
+	networkId sidecar.Id
+	due       sidecar.ForwardingSetupReason
+	confirmed int
+	setUpKeys []*bridge.ForwardingKeys
 	// what the next setups fail with, one each
 	setUpErrs  []error
 	witnessPin *bridge.AuthPin
