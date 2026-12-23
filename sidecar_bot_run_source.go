@@ -270,14 +270,13 @@ func (self *sidecarBotRunHarnessSource) send(ctx context.Context, agentId string
 	return sidecarBotWriteError(harness, err)
 }
 
-// See sidecarBotRunSource. The run's own end says whether it stopped.
+// See sidecarBotRunSource. The run's own end says that it stopped; an error, that the stop did not reach it.
 func (self *sidecarBotRunHarnessSource) stop(ctx context.Context, agentId string) error {
 	harness, err := self.harness()
 	if err != nil {
 		return err
 	}
-	harness.Abort(agentId)
-	return nil
+	return harness.abort(agentId)
 }
 
 // See sidecarBotRunSource.
