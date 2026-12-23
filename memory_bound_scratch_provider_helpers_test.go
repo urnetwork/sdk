@@ -614,6 +614,13 @@ func newProviderScratchUdpPeer(t *testing.T, hold bool, depth int) *providerScra
 	if err != nil {
 		t.Fatalf("udp peer listen: %v", err)
 	}
+	// Each flow's datagram is sent once. The default buffer, 212,992 bytes on
+	// Linux, holds 222 of them at the 960 bytes the kernel charges each, fewer
+	// than a test's flows, so a reader that ran late lost some. This one is
+	// doubled and holds 443.
+	if err := conn.SetReadBuffer(212992); err != nil {
+		t.Fatalf("udp peer receive buffer: %v", err)
+	}
 	peer := &providerScratchUdpPeer{
 		conn:    conn,
 		port:    conn.LocalAddr().(*net.UDPAddr).Port,
