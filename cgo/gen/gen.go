@@ -256,6 +256,9 @@ var behavioralTypes = map[string]bool{
 	// The cloud setup wizard's calls (sidecar §18.5's CloudSetup(), D-SDK-38; STORAGE-814 T73) hold the Sidecar's core
 	// or daemon, the plans Plan answered and each running create's end.
 	"SidecarCloudSetup": true,
+	// The shell's own controller, and those of the storage, cloud, support and settings screens: each holds its state,
+	// its reads and its listeners.
+	"SidecarShellViewController": true,
 	// the crash report prompt and its store (crash_reports.go)
 	"CrashReportViewController": true,
 	"CrashReportStore":          true,

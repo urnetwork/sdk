@@ -1738,3 +1738,109 @@ export interface SidecarMemoryRow {
   text_byte_limit: number;
 }
 
+export interface SidecarShellSnapshot {
+  version: number;
+  open: boolean;
+  titled: boolean;
+  tabs: SidecarShellTab[] | null;
+  account_rows: SidecarShellRow[] | null;
+  settings_rows: SidecarShellRow[] | null;
+  areas: SidecarShellArea[] | null;
+  bar: SidecarShellBar | null;
+  sync: SidecarShellSync | null;
+}
+
+export interface SidecarShellTab {
+  id: string;
+  screen_id: string;
+  has_badge: boolean;
+  badge_count: number;
+  badge_over: boolean;
+}
+
+export interface SidecarShellRow {
+  id: string;
+  group_id: string;
+  enabled: boolean;
+  reason_id: string;
+}
+
+export interface SidecarShellArea {
+  id: string;
+  state_id: string;
+  reason_id: string;
+}
+
+export interface SidecarShellBar {
+  version: number;
+  kind_id: string;
+  repo_count: number;
+  byte_count: number;
+  moved_byte_count: number;
+  holder_name: string;
+  destination_name: string;
+  skipped_repo_names: string[] | null;
+  ends_at_millis: number;
+  action_id: string;
+  screen_id: string;
+}
+
+export interface SidecarShellSync {
+  state_id: string;
+  holder_name: string;
+  queued_count: number;
+  full_holder_name: string;
+  full_here: boolean;
+}
+
+export interface SidecarShellLanding {
+  tab_id: string;
+  tap: boolean;
+  screen_ids: string[] | null;
+  once: boolean;
+}
+
+export interface SidecarDisclosureText {
+  version: number;
+  id: string;
+  text_version: number;
+  text_revision: number;
+  locale: string;
+  label_text: string;
+  summary: string;
+  exposed: string[] | null;
+  private: string[] | null;
+  asks: boolean;
+  asks_text: string;
+  acknowledged: boolean;
+  covered: boolean;
+  changed: boolean;
+}
+
+export interface SidecarStorageWhere {
+  id: string;
+  holder_name: string;
+  provider_name: string;
+  cloud_id: string;
+  account_name: string;
+  holder_this: boolean;
+  holder_reachable: boolean;
+  ends_at_millis: number;
+  grace_id: string;
+  grace_ends_at_millis: number;
+}
+
+export interface SidecarStoragePart {
+  id: string;
+  used_byte_count: number;
+  cap_byte_count: number;
+  disk_byte_count: number;
+  disk_free_byte_count: number;
+}
+
+export interface SidecarStorageSync {
+  state_id: string;
+  holder_name: string;
+  queued_count: number;
+}
+

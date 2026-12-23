@@ -189,6 +189,16 @@ func (self *apiSignUps) setStore(store *LocalState) {
 	self.seedphrase = nil
 }
 
+// The local state set last, nil for none.
+func (self *apiSignUps) getStore() *LocalState {
+	if self == nil {
+		return nil
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.store
+}
+
 // Starts a call of the sign-up args asks for, whose operation's own key is
 // newKey: it resumes the sign-up that waits for the same request, with that
 // sign-up's key and, for a seedphrase sign-up, the first request's network
