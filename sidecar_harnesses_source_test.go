@@ -56,6 +56,11 @@ func TestSidecarHarnessesAnswerSaysWhatDenies(t *testing.T) {
 		if err != nil || len(answer.rows) != 1 || answer.rows[0].Status != SidecarHarnessDenied || answer.rows[0].DeniedBy != says {
 			t.Errorf("denied by %q: %+v, %v", deniedBy, answer, err)
 		}
+		// before a network turns on enclaves none of its devices is listed, and the empty list says why
+		answer, err = sidecarHarnessesAnswerOf(fmt.Sprintf(`{"harnesses":[],"not_built":[],"devices_denied_by":%q}`, deniedBy))
+		if err != nil || len(answer.rows) != 0 || answer.devicesDeniedBy != says || answer.facts().devicesDeniedBy != says {
+			t.Errorf("no device listed, for %q: %+v, %v", deniedBy, answer, err)
+		}
 	}
 }
 
