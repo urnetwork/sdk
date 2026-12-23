@@ -322,6 +322,51 @@ func TestSidecarShellRemembersTheLastYes(t *testing.T) {
 	})
 }
 
+// A link to one of the sidecar's screens waits for the answer of its sign-in, not for a yes.
+func TestSidecarShellSettles(t *testing.T) {
+	settles := func(t *testing.T, vc *SidecarShellViewController, settled bool) {
+		t.Helper()
+		synctest.Wait()
+		connect.AssertEqual(t, vc.current().gate.settled, settled)
+	}
+	testShell(t, 1, func(t *testing.T, vc *SidecarShellViewController, source *testShellSource) {
+		heard := 0
+		defer vc.listen(func() { heard += 1 }).Close()
+		vc.Start()
+		settles(t, vc, false)
+		// a no and a failed read settle it as well, and the page hears of it though the shell stays closed
+		source.answer(t, false, errTestShellRead)
+		settles(t, vc, true)
+		connect.AssertEqual(t, heard, 1)
+		vc.RefreshAvailability()
+		settles(t, vc, true)
+		source.answer(t, true, nil)
+		settles(t, vc, true)
+
+		// the next sign-in's answer is its own, and one that was remembered is there at once
+		source.signIn(2)
+		vc.RefreshAvailability()
+		settles(t, vc, false)
+		source.answer(t, false, nil)
+		settles(t, vc, true)
+		source.remember(3, true)
+		source.signIn(3)
+		vc.RefreshAvailability()
+		settles(t, vc, true)
+		testShellOpens(t, vc, true)
+		source.answer(t, true, nil)
+	})
+	// a test channel does not ask for an account that is no member
+	testShell(t, 1, func(t *testing.T, vc *SidecarShellViewController, source *testShellSource) {
+		vc.SetBuild(false, true)
+		vc.Start()
+		settles(t, vc, false)
+		vc.SetBeta(SidecarShellBetaOffered, 1)
+		settles(t, vc, true)
+		source.quiet(t)
+	})
+}
+
 func TestSidecarShellDeveloperSwitch(t *testing.T) {
 	testShell(t, 1, func(t *testing.T, vc *SidecarShellViewController, source *testShellSource) {
 		// a release build ignores the kept position
