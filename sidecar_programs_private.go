@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // QD-2179 and QD-2203. A paired program reader cannot supply these
 // device-only projections, even using null or repeated JSON keys.

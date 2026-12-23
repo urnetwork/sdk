@@ -1,10 +1,11 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // T18 uses the same standing review and the same person-only filing
 // through a local Sidecar and through the selected network's daemon.
 package sdk
 
 import (
+	"context"
 	"encoding/json"
 
 	"github.com/urnetwork/sidecar"
@@ -26,6 +27,12 @@ func (self *SidecarPrograms) scheduleBackend() (*sidecar.ProgramSchedules, sidec
 // ProgramPageScheduleReview contains the exact approval, including model
 // disclosures, capped budgets, the review id and its expiry. No filing.
 func (self *SidecarPrograms) ReviewSchedule(programId string, scheduleJson string) (string, error) {
+	return self.reviewScheduleWithCtx(self.ctx(), programId, scheduleJson)
+}
+
+// ReviewSchedule, ended by ctx as well, for a view that closes before the
+// answer.
+func (self *SidecarPrograms) reviewScheduleWithCtx(ctx context.Context, programId string, scheduleJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		id, err := sidecarProgramsId(programId)
 		if err != nil {
@@ -45,12 +52,12 @@ func (self *SidecarPrograms) ReviewSchedule(programId string, scheduleJson strin
 			}
 			var result json.RawMessage
 			params := &sidecar.DaemonProgramScheduleReviewParams{Network: sidecarSupportNetwork(remote), Program: id.String(), Schedule: draft}
-			if err := remote.call(self.ctx(), sidecar.DaemonMethodProgramScheduleReview, params, true, &result); err != nil {
+			if err := remote.call(ctx, sidecar.DaemonMethodProgramScheduleReview, params, true, &result); err != nil {
 				return "", err
 			}
 			return sidecarProgramsPairedResult(result)
 		}
-		return schedules.ReviewForDeviceJSON(self.ctx(), id, draft)
+		return sidecarProgramScheduleReviewJson(ctx, schedules, id, draft)
 	})
 }
 

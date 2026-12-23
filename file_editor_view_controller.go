@@ -265,7 +265,7 @@ func (self *FileEditorViewController) release(source fileViewAccess) {
 	self.stateLock.Unlock()
 	if file := editor.Revision; file != nil {
 		if editor.pending && source.valid() {
-			_ = source.Draft(file.SessionId, editor.Text)
+			_ = source.Draft(file.SessionId, editor.buffer.text())
 		}
 		_ = source.Leave(file.SessionId)
 	}
@@ -276,8 +276,13 @@ func (self *FileEditorViewController) ready() bool {
 	return self.started && !self.closed && self.ctx.Err() == nil && self.source != nil && !self.editor.Busy
 }
 
-// A failed observation preserves the previous authorized state.
-func fileViewFailed(editor *fileViewEditor) { editor.Failed = true }
+// A failed observation preserves the previous authorized state. It says what
+// failed, a FileEditorAct* value.
+func fileViewFailed(act string, err error) func(*fileViewEditor) {
+	return func(editor *fileViewEditor) {
+		editor.fail(act, err)
+	}
+}
 
 // Select from a person's slash command or a verified file link.
 func (self *FileEditorViewController) Show(words, agent string, exact bool) {
@@ -286,6 +291,44 @@ func (self *FileEditorViewController) Show(words, agent string, exact bool) {
 	if self.ready() && self.editor.Revision == nil {
 		self.cards(fileViewSelect(words, agent, exact))
 	}
+}
+
+// Opens the person's draft of a file, from a place that names both. It opens only
+// when the path still names one file with that one draft; otherwise the card is
+// shown as it is now, for the person to choose.
+func (self *FileEditorViewController) ShowDraft(path string, agent string, draftId string) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if !self.ready() || self.editor.Selection != nil || path == "" || draftId == "" {
+		return
+	}
+	target := fileViewSelect(path, agent, true)
+	self.editor = fileViewEditor{fileViewState: fileViewState{Selection: &target}, textRevision: self.editor.textRevision}
+	data, _ := json.Marshal(target)
+	self.queueWork(fileViewWork{run: func(source fileViewAccess) func(*fileViewEditor) {
+		raw, err := source.Card(string(data))
+		cards := newFileViewCards([]byte(raw))
+		if err != nil || cards == nil {
+			return fileViewFailed(FileEditorActFind, err)
+		}
+		if cards.cards.Len() == 1 {
+			card, drafts := cards.cards.Get(0), 0
+			for i := range card.DraftIds.Len() {
+				if card.DraftIds.Get(i) == draftId {
+					drafts += 1
+				}
+			}
+			if card.Key == target.Path && drafts == 1 {
+				draft := target
+				draft.DraftId = draftId
+				return fileViewOpen(source, draft, "")
+			}
+		}
+		return func(editor *fileViewEditor) {
+			editor.Cards = json.RawMessage(raw)
+			editor.cards = cards
+		}
+	}})
 }
 
 // Retry, search within the selected scope or switch to a names-only list.
@@ -305,7 +348,7 @@ func (self *FileEditorViewController) Search(words string, namesOnly bool) {
 
 // Paths and names are shown only after the actual core reply was validated.
 func (self *FileEditorViewController) cards(target fileViewSelection) {
-	self.editor = fileViewEditor{fileViewState: fileViewState{Selection: &target}}
+	self.editor = fileViewEditor{fileViewState: fileViewState{Selection: &target}, textRevision: self.editor.textRevision}
 	if target.Query == "" && target.Path == "" {
 		self.publish()
 		return
@@ -317,9 +360,12 @@ func (self *FileEditorViewController) cards(target fileViewSelection) {
 			Cards []json.RawMessage `json:"cards"`
 		}
 		if err != nil || json.Unmarshal([]byte(raw), &result) != nil || result.Cards == nil {
-			return fileViewFailed
+			return fileViewFailed(FileEditorActFind, err)
 		}
-		return func(editor *fileViewEditor) { editor.Cards = json.RawMessage(raw) }
+		return func(editor *fileViewEditor) {
+			editor.Cards = json.RawMessage(raw)
+			editor.cards = newFileViewCards(editor.Cards)
+		}
 	}})
 }
 
@@ -367,38 +413,46 @@ func fileViewReply(raw, session string) *fileViewRevision {
 
 // Replace only the matching editor. A reload retains the native cursor.
 func (self *FileEditorViewController) open(target fileViewSelection) {
-	data, _ := json.Marshal(target)
 	var old string
 	if file := self.editor.Revision; file != nil {
 		old = file.SessionId
 	}
 	self.queueWork(fileViewWork{run: func(source fileViewAccess) func(*fileViewEditor) {
-		raw, err := source.Open(string(data))
-		file := fileViewReply(raw, "")
-		if err != nil || file == nil {
-			return fileViewFailed
-		}
-		if file.Path != target.Path || file.Version == "" {
-			if file.SessionId != old {
-				_ = source.Leave(file.SessionId)
-			}
-			return fileViewFailed
-		}
-		if old != "" && old != file.SessionId {
-			_ = source.Leave(old)
-		}
-		return func(editor *fileViewEditor) {
-			*editor = fileViewEditor{fileViewState: fileViewState{Selection: &target, Revision: file, Cursor: editor.Cursor, Waiter: file.Waiter, Dirty: file.State == "draft" || file.State == "waiting"}}
-			editor.reset(file.Text)
-		}
+		return fileViewOpen(source, target, old)
 	}})
+}
+
+// Opens target in place of the session old, "" for none.
+func fileViewOpen(source fileViewAccess, target fileViewSelection, old string) func(*fileViewEditor) {
+	data, _ := json.Marshal(target)
+	raw, err := source.Open(string(data))
+	file := fileViewReply(raw, "")
+	if err != nil || file == nil {
+		return fileViewFailed(FileEditorActOpen, err)
+	}
+	if file.Path != target.Path || file.Version == "" {
+		if file.SessionId != old {
+			_ = source.Leave(file.SessionId)
+		}
+		return fileViewFailed(FileEditorActOpen, nil)
+	}
+	if old != "" && old != file.SessionId {
+		_ = source.Leave(old)
+	}
+	return func(editor *fileViewEditor) {
+		*editor = fileViewEditor{
+			fileViewState: fileViewState{Selection: &target, Revision: file, Cursor: editor.Cursor, Waiter: file.Waiter, Dirty: file.State == "draft" || file.State == "waiting"},
+			textRevision:  editor.textRevision,
+		}
+		editor.reset(file.Text)
+	}
 }
 
 // Commit an IME edit. The first modification takes the writer hold immediately.
 func (self *FileEditorViewController) Edit(text string, cursor int) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	first := !self.editor.Dirty && text != self.editor.Text
+	first := !self.editor.Dirty && text != self.editor.buffer.text()
 	if self.ready() && self.editor.edit(text, cursor) {
 		self.publish()
 		if first {
@@ -452,14 +506,19 @@ func (self *FileEditorViewController) Save(choice string) {
 	} else if editor.resolving {
 		choice = "resolve"
 	}
-	id, text := editor.Revision.SessionId, editor.Text
+	id, text := editor.Revision.SessionId, editor.buffer.text()
 	self.queueWork(fileViewWork{run: func(source fileViewAccess) func(*fileViewEditor) {
 		raw, err := source.Save(id, text, choice)
 		answer := fileViewReply(raw, id)
+		answer.compare(text)
 		if err != nil || answer == nil {
-			return fileViewFailed
+			return fileViewFailed(FileEditorActSave, err)
 		}
-		return func(editor *fileViewEditor) { editor.Failed = !editor.saved(answer) }
+		return func(editor *fileViewEditor) {
+			if !editor.saved(answer) {
+				editor.fail(FileEditorActSave, nil)
+			}
+		}
 	}})
 }
 
@@ -477,7 +536,11 @@ func (self *FileEditorViewController) Export(share bool) {
 	}
 	self.queueWork(fileViewWork{run: func(source fileViewAccess) func(*fileViewEditor) {
 		_, err := source.Export(id, action)
-		return func(editor *fileViewEditor) { editor.Failed = err != nil }
+		return func(editor *fileViewEditor) {
+			if err != nil {
+				editor.fail(FileEditorActExport, err)
+			}
+		}
 	}})
 }
 
@@ -490,25 +553,27 @@ func (self *FileEditorViewController) Back(discard bool) {
 	}
 	editor := &self.editor
 	if editor.Revision == nil {
-		*editor = fileViewEditor{}
+		*editor = fileViewEditor{textRevision: editor.textRevision}
 		self.publish()
 		return
 	}
-	id, text, pending := editor.Revision.SessionId, editor.Text, editor.pending
+	id, text, pending := editor.Revision.SessionId, editor.buffer.text(), editor.pending
 	self.queueWork(fileViewWork{run: func(source fileViewAccess) func(*fileViewEditor) {
 		if discard {
-			if source.Discard(id) != nil {
-				return fileViewFailed
+			if err := source.Discard(id); err != nil {
+				return fileViewFailed(FileEditorActLeave, err)
 			}
 		} else {
-			if pending && source.Draft(id, text) != nil {
-				return fileViewFailed
+			if pending {
+				if err := source.Draft(id, text); err != nil {
+					return fileViewFailed(FileEditorActDraft, err)
+				}
 			}
-			if source.Leave(id) != nil {
-				return fileViewFailed
+			if err := source.Leave(id); err != nil {
+				return fileViewFailed(FileEditorActLeave, err)
 			}
 		}
-		return func(editor *fileViewEditor) { *editor = fileViewEditor{} }
+		return func(editor *fileViewEditor) { *editor = fileViewEditor{textRevision: editor.textRevision} }
 	}})
 }
 
@@ -528,21 +593,29 @@ func (self *FileEditorViewController) checkpoint() {
 	if editor.Revision == nil || editor.checking {
 		return
 	}
-	id, text, pending, epoch := editor.Revision.SessionId, editor.Text, editor.pending, editor.editEpoch
+	id, pending, epoch := editor.Revision.SessionId, editor.pending, editor.editEpoch
+	text := ""
+	if pending || editor.Revision.State == "waiting" {
+		text = editor.buffer.text()
+	}
 	self.queueWork(fileViewWork{check: true, run: func(source fileViewAccess) func(*fileViewEditor) {
-		written := !pending || source.Draft(id, text) == nil
+		var draftErr error
+		if pending {
+			draftErr = source.Draft(id, text)
+		}
 		var answer *fileViewRevision
 		if source.valid() {
 			if raw, err := source.Status(id); err == nil {
 				answer = fileViewReply(raw, id)
+				answer.compare(text)
 			}
 		}
 		return func(editor *fileViewEditor) {
 			if editor.Revision == nil || editor.Revision.SessionId != id {
 				return
 			}
-			if !written {
-				editor.Failed = true
+			if draftErr != nil {
+				editor.fail(FileEditorActDraft, draftErr)
 			} else if editor.editEpoch == epoch {
 				editor.pending = false
 			}

@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // A program's shares for the apps (DESIGN-COMPUTE §29.11, §15.3; PROG-M13-15): the share sheet and its filing, a pair as
 // every program act's is (sidecar_programs.go), and revoking. ReviewShare answers the sheet (sidecar.ProgramShareReview's
@@ -15,6 +15,7 @@
 package sdk
 
 import (
+	"context"
 	"encoding/json"
 
 	"github.com/urnetwork/sidecar"
@@ -79,6 +80,11 @@ func (self *SidecarPrograms) shareBackend() (*sidecar.ProgramShares, sidecarBack
 // Reviews the program's share, options JSON (proposal, history, citations and binary, "" for none): the sheet with its review
 // id, JSON (sidecar.ProgramShareReview). Nothing is written.
 func (self *SidecarPrograms) ReviewShare(programId string, optionsJson string) (string, error) {
+	return self.reviewShareWithCtx(self.ctx(), programId, optionsJson)
+}
+
+// ReviewShare, ended by ctx as well, for a view that closes before the answer.
+func (self *SidecarPrograms) reviewShareWithCtx(ctx context.Context, programId string, optionsJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		id, err := sidecarProgramsId(programId)
 		if err != nil {
@@ -97,12 +103,12 @@ func (self *SidecarPrograms) ReviewShare(programId string, optionsJson string) (
 			var result json.RawMessage
 			params := &sidecarControlProgramShareReviewParams{Network: sidecarSupportNetwork(remote), Program: id.String(),
 				Goal: options.Goal, History: options.History, Proposal: options.Proposal, Citations: options.Citations, Binary: options.Binary}
-			if err := remote.call(self.ctx(), sidecarControlMethodProgramShareReview, params, true, &result); err != nil {
+			if err := remote.call(ctx, sidecarControlMethodProgramShareReview, params, true, &result); err != nil {
 				return "", err
 			}
 			return string(result), nil
 		}
-		return sidecarProgramsJson(shares.Review(self.ctx(), &sidecar.ProgramShareArgs{ProgramId: id, Goal: options.Goal,
+		return sidecarProgramsJson(shares.Review(ctx, &sidecar.ProgramShareArgs{ProgramId: id, Goal: options.Goal,
 			History: options.History, Proposal: options.Proposal, Citations: options.Citations, Binary: options.Binary}, true))
 	})
 }

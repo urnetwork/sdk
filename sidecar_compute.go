@@ -50,7 +50,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
 
@@ -434,8 +433,6 @@ const (
 var (
 	// What Compute answers with neither a local core nor a remote backend: a closed Sidecar.
 	errSidecarComputeNoCore = errors.New("compute: this Sidecar has no core, local or remote")
-	// A request the method cannot take; the text names no value it held.
-	errSidecarComputeRequest = errors.New("compute: the request is malformed")
 )
 
 // A refusal api answered with a code, for the methods that answer no JSON: its text names the code alone.
@@ -617,19 +614,6 @@ func (self *SidecarCompute) charges(ctx context.Context, cursor string) (string,
 		return sidecarComputeRemoteJson(ctx, remote, sidecarControlMethodComputeCharges, &sidecarControlComputeChargesParams{Network: sidecarSupportNetwork(remote), Cursor: cursor}, false)
 	}
 	return sidecarComputeJson(client.Charges(ctx, cursor))
-}
-
-// A request's JSON into request, strictly: an unknown field is refused, and an empty request is the zero one.
-func sidecarComputeDecode(requestJson string, request any) error {
-	if requestJson == "" {
-		return nil
-	}
-	decoder := json.NewDecoder(strings.NewReader(requestJson))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(request); err != nil {
-		return fmt.Errorf("%w: %w", errSidecarComputeRequest, err)
-	}
-	return nil
 }
 
 // A one-time card checkout opens in the person's browser. A tier can

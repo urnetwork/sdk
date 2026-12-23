@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // The program gallery and the person's preview, install and update over either backend.
 // The app renders the preview and sends its digest with the person's choices.
@@ -6,6 +6,7 @@
 package sdk
 
 import (
+	"context"
 	"encoding/json"
 
 	"github.com/urnetwork/sidecar"
@@ -18,16 +19,21 @@ func (self *SidecarPrograms) Templates() (string, error) {
 
 // Reads a repository snapshot without saving a program, filing an approval or running checks.
 func (self *SidecarPrograms) Preview(requestJson string) (string, error) {
-	return traceWithReturnError(func() (string, error) { return self.templateRequest(requestJson, false) })
+	return self.previewWithCtx(self.ctx(), requestJson)
+}
+
+// Preview, ended by ctx as well, for a view that closes before the answer.
+func (self *SidecarPrograms) previewWithCtx(ctx context.Context, requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) { return self.templateRequest(ctx, requestJson, false) })
 }
 
 // Files the exact preview on a person's confirmation. A changed snapshot requires another preview.
 func (self *SidecarPrograms) Install(requestJson string) (string, error) {
-	return traceWithReturnError(func() (string, error) { return self.templateRequest(requestJson, true) })
+	return traceWithReturnError(func() (string, error) { return self.templateRequest(self.ctx(), requestJson, true) })
 }
 
 // Only a resolved network may provide the runner and repository.
-func (self *SidecarPrograms) templateRequest(requestJson string, install bool) (string, error) {
+func (self *SidecarPrograms) templateRequest(ctx context.Context, requestJson string, install bool) (string, error) {
 	request := &sidecar.ProgramTemplateRequest{}
 	if sidecarComputeDecode(requestJson, request) != nil || request.Template == "" || request.Network != "" || install && request.PreviewSha256 == "" {
 		return "", errSidecarProgramsRequest
@@ -48,9 +54,9 @@ func (self *SidecarPrograms) templateRequest(requestJson string, install bool) (
 			return "", err
 		}
 		if install {
-			return sidecarProgramsJson(standing.InstallTemplate(self.ctx(), request, true))
+			return sidecarProgramsJson(standing.InstallTemplate(ctx, request, true))
 		}
-		return sidecarProgramsJson(standing.PreviewTemplate(self.ctx(), request))
+		return sidecarProgramsJson(standing.PreviewTemplate(ctx, request))
 	}
 	remote := self.args.remote
 	if remote == nil {
@@ -63,7 +69,7 @@ func (self *SidecarPrograms) templateRequest(requestJson string, install bool) (
 	network := sidecarSupportNetwork(remote)
 	request.Network = network
 	var result json.RawMessage
-	if err := remote.call(self.ctx(), method, request, install, &result); err != nil {
+	if err := remote.call(ctx, method, request, install, &result); err != nil {
 		return "", err
 	}
 	if sidecarSupportNetwork(remote) != network || request.DraftChange && !templateSettingsResponse(request, install, result) {

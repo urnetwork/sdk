@@ -233,14 +233,6 @@ func (self *SidecarSupport) backend() (*sidecar.SupportClient, sidecarBackend, e
 	return nil, nil, errSidecarSupportNoCore
 }
 
-// The network the remote backend's pairing bound, as a method's network argument.
-func sidecarSupportNetwork(remote sidecarBackend) string {
-	if named, ok := remote.(interface{ network() string }); ok {
-		return named.network()
-	}
-	return ""
-}
-
 // The Sidecar's context, which its Close ends; a Sidecar made with none, as a test makes one, never ends.
 func (self *SidecarSupport) ctx() context.Context {
 	if ctx := self.sidecar.computeArgs().ctx; ctx != nil {
