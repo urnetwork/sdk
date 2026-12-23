@@ -101,6 +101,7 @@ func openMemberIndexedDb(prefix string, networkId sidecar.Id, memberId sidecar.I
 
 // An open IndexedDB database. Safe for concurrent use.
 type indexedDb struct {
+	name     string
 	database js.Value
 }
 
@@ -129,7 +130,7 @@ func openIndexedDb(name string) (*indexedDb, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &indexedDb{database: database}, nil
+	return &indexedDb{name: name, database: database}, nil
 }
 
 // Opens the database at the version it has, nil where the browser has none by that name: asking makes none, for the
@@ -157,7 +158,7 @@ func openExistingIndexedDb(name string) (*indexedDb, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &indexedDb{database: database}, nil
+	return &indexedDb{name: name, database: database}, nil
 }
 
 // Closes this connection to the database.

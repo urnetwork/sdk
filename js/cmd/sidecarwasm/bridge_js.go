@@ -14,7 +14,8 @@
 //	conditions(json)     the frame's report of its browser (loader.js's browserConditions): unmetered, charging, low
 //	                     power and whether a tab of the network's pages is visible, which the search reads (SDK-M10-04)
 //
-// A leg's own file may add calls of its own (registerPageCall), as the sidecar_page leg's programs add programImport and
+// A file may add calls of its own (registerPageCall), as remove_js.go adds remove, which takes the person's sidecar out of
+// this browser and answers {listed}, and as the sidecar_page leg's programs add programImport and
 // programExport for the archives a page drops and downloads (programs_js.go).
 //
 // A rejected promise carries an Error whose message is fixed per call, never a Go error's text, which could name a
