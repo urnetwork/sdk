@@ -140,6 +140,10 @@ func sidecarHarnessRowOf(entry *sidecar.RemoteHarnessListEntry) (*SidecarHarness
 			return nil, false
 		}
 		row.Status = SidecarHarnessDenied
+		switch entry.DeniedBy {
+		case SidecarHarnessDeniedByFeature, SidecarHarnessDeniedByPolicy:
+			row.DeniedBy = entry.DeniedBy
+		}
 	case sidecar.RemoteHarnessReachUnknown:
 		if answers {
 			return nil, false

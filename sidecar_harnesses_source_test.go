@@ -43,6 +43,22 @@ func TestSidecarHarnessesAnswer(t *testing.T) {
 	}
 }
 
+// A page says why the person's own devices are kept apart, and nothing where it does not know the reason.
+func TestSidecarHarnessesAnswerSaysWhatDenies(t *testing.T) {
+	for deniedBy, says := range map[string]string{
+		sidecar.RemoteHarnessDeniedByFeature: SidecarHarnessDeniedByFeature,
+		sidecar.RemoteHarnessDeniedByPolicy:  SidecarHarnessDeniedByPolicy,
+		"a later reason":                     "",
+		"":                                   "",
+	} {
+		answer, err := sidecarHarnessesAnswerOf(fmt.Sprintf(`{"harnesses":[{"id":"device:%s","name":"desk","kind":"device",`+
+			`"state":"unknown","reach":"denied","denied_by":%q}],"not_built":[]}`, testHarnessesDesktop, deniedBy))
+		if err != nil || len(answer.rows) != 1 || answer.rows[0].Status != SidecarHarnessDenied || answer.rows[0].DeniedBy != says {
+			t.Errorf("denied by %q: %+v, %v", deniedBy, answer, err)
+		}
+	}
+}
+
 func TestSidecarHarnessesAnswerThatCannotBePlacedShowsNothing(t *testing.T) {
 	row := `{"id":"device:` + testHarnessesDesktop + `","name":"desk","kind":"device","state":"unknown","reach":"unknown"}`
 	agent := `{"id":"` + testHarnessesLaptop + `","name":"review","model":"local","run":"` + testHarnessesDesktop + `","status":"working"}`

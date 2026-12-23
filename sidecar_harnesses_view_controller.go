@@ -43,6 +43,14 @@ const (
 	SidecarHarnessNotOpen = "not_open"
 )
 
+// Which setting of the network keeps the person's own devices apart (SidecarHarnessRow.DeniedBy).
+const (
+	// the network can't do it yet: it isn't open there
+	SidecarHarnessDeniedByFeature = "enclaves_off"
+	// the network has an access policy
+	SidecarHarnessDeniedByPolicy = "access_policy"
+)
+
 // What the rows are limited to (SetFilter), "" for all.
 const (
 	SidecarHarnessFilterWorking = "working"
@@ -106,8 +114,10 @@ type SidecarHarnessRow struct {
 	// a person's text, "" for none
 	Name string `json:"name"`
 	// a SidecarHarness* status
-	Status string                      `json:"status"`
-	Agents *SidecarHarnessAgentRowList `json:"agents"`
+	Status string `json:"status"`
+	// a SidecarHarnessDeniedBy* value where the network's setting is why it is denied, else ""
+	DeniedBy string                      `json:"denied_by"`
+	Agents   *SidecarHarnessAgentRowList `json:"agents"`
 }
 
 func (self *SidecarHarnessRow) rowKey() string {
