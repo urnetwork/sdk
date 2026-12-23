@@ -1252,13 +1252,95 @@ inline constexpr const char* SidecarSendOutcomeUnknown = "unknown";
 inline constexpr const char* SidecarSendPredictionOk = "ok";
 inline constexpr const char* SidecarSendPredictionTooLarge = "too_large";
 inline constexpr const char* SidecarSendPredictionUnknown = "unknown";
+inline constexpr const char* SidecarShellAreaNotBuilt = "not_built";
+inline constexpr const char* SidecarShellAreaOff = "off";
+inline constexpr const char* SidecarShellAreaOpen = "open";
+inline constexpr const char* SidecarShellAreaUnknown = "unknown";
+inline constexpr const char* SidecarShellBarActionMove = "move";
+inline constexpr const char* SidecarShellBarActionNone = "";
+inline constexpr const char* SidecarShellBarActionOpen = "open";
+inline constexpr const char* SidecarShellBarActionReview = "review";
+inline constexpr const char* SidecarShellBetaMember = "member";
+inline constexpr const char* SidecarShellBetaNone = "none";
+inline constexpr const char* SidecarShellBetaOffered = "offered";
+inline constexpr const char* SidecarShellGroupAgents = "agents";
+inline constexpr const char* SidecarShellGroupApprovals = "approvals";
+inline constexpr const char* SidecarShellGroupDevices = "devices";
+inline constexpr const char* SidecarShellGroupPrivacy = "privacy";
+inline constexpr const char* SidecarShellRowAgents = "agents";
+inline constexpr const char* SidecarShellRowAutomaticApprovals = "automatic_approvals";
+inline constexpr const char* SidecarShellRowBridge = "bridge";
+inline constexpr const char* SidecarShellRowCalendars = "calendars";
+inline constexpr const char* SidecarShellRowComputeBalance = "compute_balance";
+inline constexpr const char* SidecarShellRowConnectedApps = "connected_apps";
+inline constexpr const char* SidecarShellRowConnectedServices = "connected_services";
+inline constexpr const char* SidecarShellRowDefaultMentor = "default_mentor";
+inline constexpr const char* SidecarShellRowDisclosures = "disclosures";
+inline constexpr const char* SidecarShellRowLeaderboard = "leaderboard";
+inline constexpr const char* SidecarShellRowMemory = "memory";
+inline constexpr const char* SidecarShellRowModelProviders = "model_providers";
+inline constexpr const char* SidecarShellRowModels = "models";
+inline constexpr const char* SidecarShellRowOtherDevices = "other_devices";
+inline constexpr const char* SidecarShellRowPendingApprovals = "pending_approvals";
+inline constexpr const char* SidecarShellRowPlans = "plans";
+inline constexpr const char* SidecarShellRowPrivacy = "privacy";
+inline constexpr const char* SidecarShellRowStorage = "storage";
+inline constexpr const char* SidecarShellRowSurvey = "survey";
+inline constexpr const char* SidecarShellRowTeam = "team";
+inline constexpr const char* SidecarShellScreenAccount = "account";
+inline constexpr const char* SidecarShellScreenBot = "bot";
+inline constexpr const char* SidecarShellScreenBotExplainer = "bot_explainer";
+inline constexpr const char* SidecarShellScreenBurner = "burner";
+inline constexpr const char* SidecarShellScreenBurnerExplainer = "burner_explainer";
+inline constexpr const char* SidecarShellScreenConnect = "connect";
+inline constexpr const char* SidecarShellScreenContractStats = "contract_stats";
+inline constexpr const char* SidecarShellScreenConversation = "support_conversation";
+inline constexpr const char* SidecarShellScreenEarningsKey = "earnings_key";
+inline constexpr const char* SidecarShellScreenLeaderboard = "leaderboard";
+inline constexpr const char* SidecarShellScreenNeedsYou = "needs_you";
+inline constexpr const char* SidecarShellScreenProviderLocations = "provider_locations";
+inline constexpr const char* SidecarShellScreenSettings = "settings";
+inline constexpr const char* SidecarShellScreenStorage = "storage";
+inline constexpr const char* SidecarShellScreenStorageMove = "storage_move";
+inline constexpr const char* SidecarShellScreenSurvey = "survey";
+inline constexpr const char* SidecarShellScreenUpgradeForBalance = "upgrade_for_balance";
+inline constexpr const char* SidecarShellScreenUpgradeForEmail = "upgrade_for_email";
+inline constexpr const char* SidecarShellScreenWidgets = "widgets";
+inline constexpr const char* SidecarShellSyncNone = "none";
+inline constexpr const char* SidecarShellSyncOffline = "offline";
+inline constexpr const char* SidecarShellSyncWaiting = "waiting";
+inline constexpr const char* SidecarShellTabAccount = "account";
+inline constexpr const char* SidecarShellTabBot = "bot";
+inline constexpr const char* SidecarShellTabBurner = "burner";
+inline constexpr const char* SidecarShellTabConnect = "connect";
+inline constexpr const char* SidecarShellTabLeaderboard = "leaderboard";
+inline constexpr const char* SidecarShellTabSupport = "support";
+inline constexpr const char* SidecarShellTapFoldDrawer = "fold_drawer";
+inline constexpr const char* SidecarShellTapNone = "none";
+inline constexpr const char* SidecarShellTapOpen = "open";
+inline constexpr const char* SidecarShellTapPopToRoot = "pop_to_root";
 inline constexpr const char* SidecarStaleNone = "none";
 inline constexpr const char* SidecarStaleOffline = "offline";
 inline constexpr const char* SidecarStaleRefreshFailed = "refresh_failed";
+inline constexpr const char* SidecarStorageCapFits = "fits";
+inline constexpr const char* SidecarStorageCapLetsGo = "lets_go";
+inline constexpr const char* SidecarStorageCapRefuses = "refuses";
+inline constexpr const char* SidecarStorageCloudAws = "aws";
+inline constexpr const char* SidecarStorageCloudGoogle = "gcp";
+inline constexpr const char* SidecarStoragePartCache = "cache";
+inline constexpr const char* SidecarStoragePartStore = "store";
 inline constexpr const char* SidecarStorageStoreExport = "export";
 inline constexpr const char* SidecarStorageStoreHosted = "hosted";
 inline constexpr const char* SidecarStorageStoreIsland = "island";
 inline constexpr const char* SidecarStorageStoreNetwork = "network";
+inline constexpr const char* SidecarStorageSyncOffline = "offline";
+inline constexpr const char* SidecarStorageSyncWaiting = "waiting";
+inline constexpr const char* SidecarStorageWhereCloudEnclave = "cloud_enclave";
+inline constexpr const char* SidecarStorageWhereCloudVm = "cloud_vm";
+inline constexpr const char* SidecarStorageWhereHosted = "hosted";
+inline constexpr const char* SidecarStorageWhereIndexer = "indexer";
+inline constexpr const char* SidecarStorageWhereIsland = "island";
+inline constexpr const char* SidecarStorageWhereProviderEnclave = "provider_enclave";
 inline constexpr const char* SidecarWakeClassEvs = "evs";
 inline constexpr const char* SidecarWakeClassSupport = "support";
 inline constexpr const char* SignInMethodApple = "apple";
@@ -1661,6 +1743,7 @@ class SidecarRedactions;
 class SidecarRemoteHarnesses;
 class SidecarSearch;
 class SidecarSearchHandle;
+class SidecarShellViewController;
 class SidecarSocketListener;
 class SidecarSockets;
 class SidecarSshSession;
@@ -2185,6 +2268,13 @@ struct SidecarSendCheck;
 struct SidecarSendDomain;
 struct SidecarSendResult;
 struct SidecarSettings;
+struct SidecarShellArea;
+struct SidecarShellBar;
+struct SidecarShellLanding;
+struct SidecarShellRow;
+struct SidecarShellSync;
+struct SidecarShellSnapshot;
+struct SidecarShellTab;
 struct SidecarUsedAt;
 struct SidecarUsedAtResult;
 struct SidecarVaultEntries;
@@ -2462,6 +2552,9 @@ using SidecarPrivacyRowList = std::vector<SidecarPrivacyRow>;
 using SidecarRevokeItemList = std::vector<SidecarRevokeItem>;
 using SidecarSearchHitList = std::vector<SidecarSearchHit>;
 using SidecarSendDomainList = std::vector<SidecarSendDomain>;
+using SidecarShellAreaList = std::vector<SidecarShellArea>;
+using SidecarShellRowList = std::vector<SidecarShellRow>;
+using SidecarShellTabList = std::vector<SidecarShellTab>;
 using SidecarUsedAtList = std::vector<SidecarUsedAt>;
 using SidecarVaultEntryList = std::vector<SidecarVaultEntry>;
 using SnClaimRelayAccountList = std::vector<SnClaimRelayAccount>;
@@ -7245,6 +7338,68 @@ struct SidecarSettings {
 	std::optional<std::string> daemon_socket_dir;
 };
 
+struct SidecarShellArea {
+	std::string id{};
+	std::string state_id{};
+	std::string reason_id{};
+};
+
+struct SidecarShellBar {
+	int64_t version{};
+	std::string kind_id{};
+	int64_t repo_count{};
+	int64_t byte_count{};
+	int64_t moved_byte_count{};
+	std::string holder_name{};
+	std::string destination_name{};
+	std::optional<StringList> skipped_repo_names;
+	int64_t ends_at_millis{};
+	std::string action_id{};
+	std::string screen_id{};
+};
+
+struct SidecarShellLanding {
+	std::string tab_id{};
+	bool tap{};
+	std::optional<StringList> screen_ids;
+	bool once{};
+};
+
+struct SidecarShellRow {
+	std::string id{};
+	std::string group_id{};
+	bool enabled{};
+	std::string reason_id{};
+};
+
+struct SidecarShellSync {
+	std::string state_id{};
+	std::string holder_name{};
+	int64_t queued_count{};
+	std::string full_holder_name{};
+	bool full_here{};
+};
+
+struct SidecarShellSnapshot {
+	int64_t version{};
+	bool open{};
+	bool titled{};
+	std::optional<SidecarShellTabList> tabs;
+	std::optional<SidecarShellRowList> account_rows;
+	std::optional<SidecarShellRowList> settings_rows;
+	std::optional<SidecarShellAreaList> areas;
+	std::optional<SidecarShellBar> bar;
+	std::optional<SidecarShellSync> sync;
+};
+
+struct SidecarShellTab {
+	std::string id{};
+	std::string screen_id{};
+	bool has_badge{};
+	int64_t badge_count{};
+	bool badge_over{};
+};
+
 struct SidecarUsedAt {
 	std::string registrable_domain{};
 	int64_t first_millis{};
@@ -9479,6 +9634,20 @@ inline void to_json(nlohmann::json& j, const SidecarSendResult& v);
 inline void from_json(const nlohmann::json& j, SidecarSendResult& v);
 inline void to_json(nlohmann::json& j, const SidecarSettings& v);
 inline void from_json(const nlohmann::json& j, SidecarSettings& v);
+inline void to_json(nlohmann::json& j, const SidecarShellArea& v);
+inline void from_json(const nlohmann::json& j, SidecarShellArea& v);
+inline void to_json(nlohmann::json& j, const SidecarShellBar& v);
+inline void from_json(const nlohmann::json& j, SidecarShellBar& v);
+inline void to_json(nlohmann::json& j, const SidecarShellLanding& v);
+inline void from_json(const nlohmann::json& j, SidecarShellLanding& v);
+inline void to_json(nlohmann::json& j, const SidecarShellRow& v);
+inline void from_json(const nlohmann::json& j, SidecarShellRow& v);
+inline void to_json(nlohmann::json& j, const SidecarShellSync& v);
+inline void from_json(const nlohmann::json& j, SidecarShellSync& v);
+inline void to_json(nlohmann::json& j, const SidecarShellSnapshot& v);
+inline void from_json(const nlohmann::json& j, SidecarShellSnapshot& v);
+inline void to_json(nlohmann::json& j, const SidecarShellTab& v);
+inline void from_json(const nlohmann::json& j, SidecarShellTab& v);
 inline void to_json(nlohmann::json& j, const SidecarUsedAt& v);
 inline void from_json(const nlohmann::json& j, SidecarUsedAt& v);
 inline void to_json(nlohmann::json& j, const SidecarUsedAtResult& v);
@@ -32856,6 +33025,265 @@ inline void from_json(const nlohmann::json& j, SidecarSettings& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const SidecarShellArea& v) {
+	j = nlohmann::json::object();
+	j["id"] = v.id;
+	j["state_id"] = v.state_id;
+	j["reason_id"] = v.reason_id;
+}
+inline void from_json(const nlohmann::json& j, SidecarShellArea& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.id);
+	}
+	if (auto it = j.find("state_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.state_id);
+	}
+	if (auto it = j.find("reason_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.reason_id);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SidecarShellBar& v) {
+	j = nlohmann::json::object();
+	j["version"] = v.version;
+	j["kind_id"] = v.kind_id;
+	j["repo_count"] = v.repo_count;
+	j["byte_count"] = v.byte_count;
+	j["moved_byte_count"] = v.moved_byte_count;
+	j["holder_name"] = v.holder_name;
+	j["destination_name"] = v.destination_name;
+	if (v.skipped_repo_names) {
+		j["skipped_repo_names"] = *v.skipped_repo_names;
+	}
+	j["ends_at_millis"] = v.ends_at_millis;
+	j["action_id"] = v.action_id;
+	j["screen_id"] = v.screen_id;
+}
+inline void from_json(const nlohmann::json& j, SidecarShellBar& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.version);
+	}
+	if (auto it = j.find("kind_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.kind_id);
+	}
+	if (auto it = j.find("repo_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.repo_count);
+	}
+	if (auto it = j.find("byte_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.byte_count);
+	}
+	if (auto it = j.find("moved_byte_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.moved_byte_count);
+	}
+	if (auto it = j.find("holder_name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.holder_name);
+	}
+	if (auto it = j.find("destination_name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.destination_name);
+	}
+	if (auto it = j.find("skipped_repo_names"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.skipped_repo_names = std::move(tmp);
+	}
+	if (auto it = j.find("ends_at_millis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ends_at_millis);
+	}
+	if (auto it = j.find("action_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.action_id);
+	}
+	if (auto it = j.find("screen_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.screen_id);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SidecarShellLanding& v) {
+	j = nlohmann::json::object();
+	j["tab_id"] = v.tab_id;
+	j["tap"] = v.tap;
+	if (v.screen_ids) {
+		j["screen_ids"] = *v.screen_ids;
+	}
+	j["once"] = v.once;
+}
+inline void from_json(const nlohmann::json& j, SidecarShellLanding& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("tab_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.tab_id);
+	}
+	if (auto it = j.find("tap"); it != j.end() && !it->is_null()) {
+		it->get_to(v.tap);
+	}
+	if (auto it = j.find("screen_ids"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.screen_ids = std::move(tmp);
+	}
+	if (auto it = j.find("once"); it != j.end() && !it->is_null()) {
+		it->get_to(v.once);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SidecarShellRow& v) {
+	j = nlohmann::json::object();
+	j["id"] = v.id;
+	j["group_id"] = v.group_id;
+	j["enabled"] = v.enabled;
+	j["reason_id"] = v.reason_id;
+}
+inline void from_json(const nlohmann::json& j, SidecarShellRow& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.id);
+	}
+	if (auto it = j.find("group_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.group_id);
+	}
+	if (auto it = j.find("enabled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.enabled);
+	}
+	if (auto it = j.find("reason_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.reason_id);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SidecarShellSync& v) {
+	j = nlohmann::json::object();
+	j["state_id"] = v.state_id;
+	j["holder_name"] = v.holder_name;
+	j["queued_count"] = v.queued_count;
+	j["full_holder_name"] = v.full_holder_name;
+	j["full_here"] = v.full_here;
+}
+inline void from_json(const nlohmann::json& j, SidecarShellSync& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("state_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.state_id);
+	}
+	if (auto it = j.find("holder_name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.holder_name);
+	}
+	if (auto it = j.find("queued_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.queued_count);
+	}
+	if (auto it = j.find("full_holder_name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.full_holder_name);
+	}
+	if (auto it = j.find("full_here"); it != j.end() && !it->is_null()) {
+		it->get_to(v.full_here);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SidecarShellSnapshot& v) {
+	j = nlohmann::json::object();
+	j["version"] = v.version;
+	j["open"] = v.open;
+	j["titled"] = v.titled;
+	if (v.tabs) {
+		j["tabs"] = *v.tabs;
+	}
+	if (v.account_rows) {
+		j["account_rows"] = *v.account_rows;
+	}
+	if (v.settings_rows) {
+		j["settings_rows"] = *v.settings_rows;
+	}
+	if (v.areas) {
+		j["areas"] = *v.areas;
+	}
+	if (v.bar) {
+		j["bar"] = *v.bar;
+	}
+	if (v.sync) {
+		j["sync"] = *v.sync;
+	}
+}
+inline void from_json(const nlohmann::json& j, SidecarShellSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.version);
+	}
+	if (auto it = j.find("open"); it != j.end() && !it->is_null()) {
+		it->get_to(v.open);
+	}
+	if (auto it = j.find("titled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.titled);
+	}
+	if (auto it = j.find("tabs"); it != j.end() && !it->is_null()) {
+		SidecarShellTabList tmp{};
+		it->get_to(tmp);
+		v.tabs = std::move(tmp);
+	}
+	if (auto it = j.find("account_rows"); it != j.end() && !it->is_null()) {
+		SidecarShellRowList tmp{};
+		it->get_to(tmp);
+		v.account_rows = std::move(tmp);
+	}
+	if (auto it = j.find("settings_rows"); it != j.end() && !it->is_null()) {
+		SidecarShellRowList tmp{};
+		it->get_to(tmp);
+		v.settings_rows = std::move(tmp);
+	}
+	if (auto it = j.find("areas"); it != j.end() && !it->is_null()) {
+		SidecarShellAreaList tmp{};
+		it->get_to(tmp);
+		v.areas = std::move(tmp);
+	}
+	if (auto it = j.find("bar"); it != j.end() && !it->is_null()) {
+		SidecarShellBar tmp{};
+		it->get_to(tmp);
+		v.bar = std::move(tmp);
+	}
+	if (auto it = j.find("sync"); it != j.end() && !it->is_null()) {
+		SidecarShellSync tmp{};
+		it->get_to(tmp);
+		v.sync = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SidecarShellTab& v) {
+	j = nlohmann::json::object();
+	j["id"] = v.id;
+	j["screen_id"] = v.screen_id;
+	j["has_badge"] = v.has_badge;
+	j["badge_count"] = v.badge_count;
+	j["badge_over"] = v.badge_over;
+}
+inline void from_json(const nlohmann::json& j, SidecarShellTab& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.id);
+	}
+	if (auto it = j.find("screen_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.screen_id);
+	}
+	if (auto it = j.find("has_badge"); it != j.end() && !it->is_null()) {
+		it->get_to(v.has_badge);
+	}
+	if (auto it = j.find("badge_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.badge_count);
+	}
+	if (auto it = j.find("badge_over"); it != j.end() && !it->is_null()) {
+		it->get_to(v.badge_over);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const SidecarUsedAt& v) {
 	j = nlohmann::json::object();
 	j["registrable_domain"] = v.registrable_domain;
@@ -38902,6 +39330,7 @@ using SidecarRevokePlanCallback = std::function<void(std::optional<SidecarRevoke
 using SidecarSearchListener = std::function<void(std::optional<SidecarSearchHitList> hits, std::optional<SidecarSearchProgress> progress, bool done)>;
 using SidecarSendCheckCallback = std::function<void(std::optional<SidecarSendCheck> result, std::optional<std::string> err_param)>;
 using SidecarSendResultCallback = std::function<void(std::optional<SidecarSendResult> result, std::optional<std::string> err_param)>;
+using SidecarShellListener = std::function<void()>;
 using SidecarSshListener = std::function<void(std::string event_json)>;
 using SidecarStorageBarListener = std::function<void()>;
 using SidecarStorageListener = std::function<void()>;
@@ -39450,6 +39879,7 @@ public:
 	PointsLeaderboardViewController openPointsLeaderboardViewController() const;
 	ProFeaturesViewController openProFeaturesViewController() const;
 	ReferralCodeViewController openReferralCodeViewController() const;
+	SidecarShellViewController openSidecarShellViewController() const;
 	std::optional<PendingSignUp> pendingSignUp(bool seedphrase) const;
 	void redeemBalanceCode(const std::optional<RedeemBalanceCodeArgs>& args, RedeemBalanceCodeCallback callback) const;
 	void redeemBalanceCodeAndClassify(const std::string& secret, RedeemBalanceCodeAndClassifyCallback callback) const;
@@ -41867,6 +42297,31 @@ public:
 	explicit SidecarSearchHandle(uint64_t h) : detail::Handle(h) {}
 	void cancel() const;
 	void more(int64_t page_size) const;
+};
+
+class SidecarShellViewController final : public detail::Handle {
+public:
+	SidecarShellViewController() = default;
+	explicit SidecarShellViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(SidecarShellListener listener) const;
+	void attachSidecar(const Sidecar& owner) const;
+	void close() const;
+	int64_t getSignInId() const;
+	std::optional<SidecarShellSnapshot> getSnapshot() const;
+	std::optional<SidecarShellSnapshot> getSnapshotSince(int64_t version) const;
+	bool isOpen() const;
+	std::optional<SidecarShellLanding> land(const std::string& link) const;
+	std::optional<SidecarShellLanding> landSurvey() const;
+	bool readsApi(const Api& api) const;
+	void refreshAvailability() const;
+	void setBeta(const std::string& state_id, int64_t sign_in_id) const;
+	void setBuild(bool developer_switch_allowed, bool test_channel) const;
+	void setDeveloperShell(bool on) const;
+	void start() const;
+	void stop() const;
+	std::string tabAfterGateChange(const std::string& selected_tab_id) const;
+	std::string tabForScreen(const std::string& screen_id) const;
+	std::string tabTap(const std::string& selected_tab_id, const std::string& tapped_tab_id, bool at_root) const;
 };
 
 class SidecarSocketListener final : public detail::Handle {
@@ -50304,6 +50759,26 @@ inline void oneshot_sidecar_send_result(void* user_data, const char* result_json
 	delete f;
 }
 
+inline void retained_sidecar_shell(void* user_data) {
+	auto* f = static_cast<SidecarShellListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_shell(void* user_data) {
+	auto* f = static_cast<SidecarShellListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_sidecar_ssh(void* user_data, const char* event_json) {
 	auto* f = static_cast<SidecarSshListener*>(user_data);
 	try {
@@ -55619,6 +56094,10 @@ inline ProFeaturesViewController Api::openProFeaturesViewController() const {
 }
 inline ReferralCodeViewController Api::openReferralCodeViewController() const {
 	ReferralCodeViewController r(urnet_api_open_referral_code_view_controller(handle()));
+	return r;
+}
+inline SidecarShellViewController Api::openSidecarShellViewController() const {
+	SidecarShellViewController r(urnet_api_open_sidecar_shell_view_controller(handle()));
 	return r;
 }
 inline std::optional<PendingSignUp> Api::pendingSignUp(bool seedphrase) const {
@@ -66437,6 +66916,97 @@ inline void SidecarSearchHandle::cancel() const {
 }
 inline void SidecarSearchHandle::more(int64_t page_size) const {
 	urnet_sidecar_search_handle_more(handle(), page_size);
+}
+inline Sub SidecarShellViewController::addListener(SidecarShellListener listener) const {
+	std::shared_ptr<SidecarShellListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarShellListener>(std::move(listener));
+	}
+	Sub r(urnet_sidecar_shell_view_controller_add_listener(handle(), listener_fn ? &detail::retained_sidecar_shell : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void SidecarShellViewController::attachSidecar(const Sidecar& owner) const {
+	urnet_sidecar_shell_view_controller_attach_sidecar(handle(), owner.handle());
+}
+inline void SidecarShellViewController::close() const {
+	urnet_sidecar_shell_view_controller_close(handle());
+}
+inline int64_t SidecarShellViewController::getSignInId() const {
+	int64_t r = urnet_sidecar_shell_view_controller_get_sign_in_id(handle());
+	return r;
+}
+inline std::optional<SidecarShellSnapshot> SidecarShellViewController::getSnapshot() const {
+	char* r_c = urnet_sidecar_shell_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SidecarShellSnapshot>(r_s->c_str());
+}
+inline std::optional<SidecarShellSnapshot> SidecarShellViewController::getSnapshotSince(int64_t version) const {
+	char* r_c = urnet_sidecar_shell_view_controller_get_snapshot_since(handle(), version);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SidecarShellSnapshot>(r_s->c_str());
+}
+inline bool SidecarShellViewController::isOpen() const {
+	bool r = urnet_sidecar_shell_view_controller_is_open(handle());
+	return r;
+}
+inline std::optional<SidecarShellLanding> SidecarShellViewController::land(const std::string& link) const {
+	char* r_c = urnet_sidecar_shell_view_controller_land(handle(), link.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SidecarShellLanding>(r_s->c_str());
+}
+inline std::optional<SidecarShellLanding> SidecarShellViewController::landSurvey() const {
+	char* r_c = urnet_sidecar_shell_view_controller_land_survey(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SidecarShellLanding>(r_s->c_str());
+}
+inline bool SidecarShellViewController::readsApi(const Api& api) const {
+	bool r = urnet_sidecar_shell_view_controller_reads_api(handle(), api.handle());
+	return r;
+}
+inline void SidecarShellViewController::refreshAvailability() const {
+	urnet_sidecar_shell_view_controller_refresh_availability(handle());
+}
+inline void SidecarShellViewController::setBeta(const std::string& state_id, int64_t sign_in_id) const {
+	urnet_sidecar_shell_view_controller_set_beta(handle(), state_id.c_str(), sign_in_id);
+}
+inline void SidecarShellViewController::setBuild(bool developer_switch_allowed, bool test_channel) const {
+	urnet_sidecar_shell_view_controller_set_build(handle(), developer_switch_allowed, test_channel);
+}
+inline void SidecarShellViewController::setDeveloperShell(bool on) const {
+	urnet_sidecar_shell_view_controller_set_developer_shell(handle(), on);
+}
+inline void SidecarShellViewController::start() const {
+	urnet_sidecar_shell_view_controller_start(handle());
+}
+inline void SidecarShellViewController::stop() const {
+	urnet_sidecar_shell_view_controller_stop(handle());
+}
+inline std::string SidecarShellViewController::tabAfterGateChange(const std::string& selected_tab_id) const {
+	char* r_c = urnet_sidecar_shell_view_controller_tab_after_gate_change(handle(), selected_tab_id.c_str());
+	return detail::takeString(r_c);
+}
+inline std::string SidecarShellViewController::tabForScreen(const std::string& screen_id) const {
+	char* r_c = urnet_sidecar_shell_view_controller_tab_for_screen(handle(), screen_id.c_str());
+	return detail::takeString(r_c);
+}
+inline std::string SidecarShellViewController::tabTap(const std::string& selected_tab_id, const std::string& tapped_tab_id, bool at_root) const {
+	char* r_c = urnet_sidecar_shell_view_controller_tab_tap(handle(), selected_tab_id.c_str(), tapped_tab_id.c_str(), at_root);
+	return detail::takeString(r_c);
 }
 inline Socket SidecarSocketListener::accept(int64_t timeout_millis) const {
 	char* err_c = nullptr;

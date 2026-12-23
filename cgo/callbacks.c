@@ -2101,6 +2101,13 @@ void urnet_invoke_sidecar_send_result(urnet_sidecar_send_result_cb cb, void* use
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_sidecar_shell(urnet_sidecar_shell_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_sidecar_ssh(urnet_sidecar_ssh_cb cb, void* user_data, const char* event_json) {
 	if (cb == 0) {
 		return;
