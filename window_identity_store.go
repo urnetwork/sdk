@@ -287,6 +287,10 @@ func (self *generationWindowIdentityStore) LoadWindowClientIdentitiesContext(ctx
 	if !self.owner.isCurrent(self.generation) {
 		return nil
 	}
+	if ctx.Err() != nil {
+		// the window was closed before it loaded
+		return nil
+	}
 	if !self.allowRestore {
 		// NewClient identity loading runs before this generation can Record a
 		// live identity, so this cannot erase a newer snapshot from itself.
