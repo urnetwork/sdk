@@ -4156,6 +4156,7 @@ void urnet_sidecar_approvals_decide_events(uint64_t self, const char* approval_i
 char* urnet_sidecar_approvals_get_devices(uint64_t self);
 char* urnet_sidecar_approvals_get_pending(uint64_t self);
 void urnet_sidecar_approvals_preview_revoke_device(uint64_t self, const char* sidecar_id, const char* reason, int64_t lost_at_millis, int64_t since_n, urnet_sidecar_revoke_plan_cb callback_result, void* callback_user_data);
+char* urnet_sidecar_approvals_read_file(uint64_t self, const char* approval_id, int64_t index, char** out_error);
 void urnet_sidecar_approvals_revoke_device(uint64_t self, const char* plan_id, const char* revoke_keys_json, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 
 /* ----- SidecarAutoApprovals ----- */
@@ -4355,6 +4356,7 @@ char* urnet_sidecar_harness_prune(uint64_t self, const char* spec_json, char** o
 char* urnet_sidecar_harness_prune_plan(uint64_t self, const char* spec_json, char** out_error);
 bool urnet_sidecar_harness_register_remote_key(uint64_t self, const char* reference, bool confirmed, char** out_error);
 char* urnet_sidecar_harness_remote_models(uint64_t self, const char* harness, const char* options_json, char** out_error);
+char* urnet_sidecar_harness_request_management(uint64_t self, const char* device, int64_t expires_millis, char** out_error);
 bool urnet_sidecar_harness_respond_question(uint64_t self, const char* agent, const char* run, const char* response_json, char** out_error);
 bool urnet_sidecar_harness_respond_ui(uint64_t self, const char* request_id, const char* response_json, char** out_error);
 char* urnet_sidecar_harness_review_first_pass(uint64_t self, const char* agent_id, const char* run_id, int64_t revision, char** out_error);
@@ -4739,6 +4741,7 @@ void urnet_sidecar_storage_status(uint64_t self, urnet_sidecar_storage_status_cb
 uint64_t urnet_sidecar_support_add_listener(uint64_t self, urnet_sidecar_support_cb listener_on_update, void* listener_user_data, char** out_error);
 uint64_t urnet_sidecar_support_add_notification_listener(uint64_t self, urnet_sidecar_support_notification_cb listener_on_notification, void* listener_user_data, char** out_error);
 uint64_t urnet_sidecar_support_add_state_listener(uint64_t self, urnet_sidecar_support_state_cb listener_on_state_changed, void* listener_user_data, char** out_error);
+char* urnet_sidecar_support_automatic_reports(uint64_t self, char** out_error);
 char* urnet_sidecar_support_conversation(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_support_delete(uint64_t self, const char* entry, char** out_error);
 bool urnet_sidecar_support_discard(uint64_t self, const char* client_ref, char** out_error);
@@ -4747,8 +4750,10 @@ char* urnet_sidecar_support_erase_record_progress(uint64_t self, const char* era
 char* urnet_sidecar_support_logs(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_support_mark_read(uint64_t self, const char* entry, int64_t seq, char** out_error);
 uint64_t urnet_sidecar_support_new_message(uint64_t self);
+char* urnet_sidecar_support_preview_automatic_reports(uint64_t self, const char* code, char** out_error);
 char* urnet_sidecar_support_resend(uint64_t self, const char* client_ref, char** out_error);
 char* urnet_sidecar_support_send(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_support_set_automatic_reports(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_support_set_settings(uint64_t self, const char* settings_json, char** out_error);
 char* urnet_sidecar_support_settings(uint64_t self, char** out_error);
 char* urnet_sidecar_support_state(uint64_t self, char** out_error);
@@ -9522,6 +9527,32 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   = SidecarAnnouncement | null[]
  */
 
+/* SidecarApprovalFile (json):
+ *   index: number
+ *   name: string
+ *   type: string
+ *   text?: string
+ *   image?: string (base64)
+ */
+
+/* SidecarApprovalFileCard (json):
+ *   index: number
+ *   name: string
+ *   type: string
+ *   byte_count: number
+ *   sha256: string
+ *   in_text?: boolean
+ */
+
+/* SidecarApprovalFileCardList (json):
+ *   = SidecarApprovalFileCard | null[]
+ */
+
+/* SidecarApprovalFiles (json):
+ *   files: SidecarApprovalFileCardList | null
+ *   withheld?: string
+ */
+
 /* SidecarApprovalItem (json):
  *   review_run_id?: string (uuid) | null
  *   approval_id?: string (uuid) | null
@@ -9541,6 +9572,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   access_request?: SidecarAccessRequest | null
  *   cleanup?: SidecarCleanupList | null
  *   calendar?: SidecarCalendarApprovalCards | null
+ *   files?: SidecarApprovalFiles | null
  *   decisions: StringList | null
  */
 
