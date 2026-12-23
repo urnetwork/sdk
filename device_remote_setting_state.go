@@ -354,12 +354,12 @@ func (self *DeviceRemote) provideEnabledReported(provideEnabled bool) {
 }
 
 // The device's report of its provide control mode (reverse rpc).
-func (self *DeviceRemote) provideControlModeReported(provideControlMode ProvideControlMode) {
+func (self *DeviceRemote) provideControlModeReported(provideControlMode ProvideControlMode, arrival deviceRemoteReportArrival) {
 	deliver := func() bool {
 		defer self.lockCommand()()
 		return self.settingsTold.provideControlMode.reportWithLock(
 			provideControlMode,
-			self.state.ProvideControlMode.IsSet,
+			self.state.ProvideControlMode.IsSet || self.reportPredatesWriteWithLock(arrival, "ProvideControlMode"),
 			&self.lastKnownState.ProvideControlMode,
 		)
 	}()
@@ -369,12 +369,12 @@ func (self *DeviceRemote) provideControlModeReported(provideControlMode ProvideC
 }
 
 // The device's report of provide paused (reverse rpc).
-func (self *DeviceRemote) providePausedReported(providePaused bool) {
+func (self *DeviceRemote) providePausedReported(providePaused bool, arrival deviceRemoteReportArrival) {
 	deliver := func() bool {
 		defer self.lockCommand()()
 		return self.settingsTold.providePaused.reportWithLock(
 			providePaused,
-			self.state.ProvidePaused.IsSet,
+			self.state.ProvidePaused.IsSet || self.reportPredatesWriteWithLock(arrival, "ProvidePaused"),
 			&self.lastKnownState.ProvidePaused,
 		)
 	}()
@@ -385,13 +385,13 @@ func (self *DeviceRemote) providePausedReported(providePaused bool) {
 
 // The device's report of offline and the vpn interface while offline (reverse
 // rpc). Each has its own write, and a pending one replaces only its own value.
-func (self *DeviceRemote) offlineReported(offline bool, vpnInterfaceWhileOffline bool) {
+func (self *DeviceRemote) offlineReported(offline bool, vpnInterfaceWhileOffline bool, arrival deviceRemoteReportArrival) {
 	deliver := func() bool {
 		defer self.lockCommand()()
-		if !self.state.Offline.IsSet {
+		if !self.state.Offline.IsSet && !self.reportPredatesWriteWithLock(arrival, "Offline") {
 			self.lastKnownState.Offline.Set(offline)
 		}
-		if !self.state.VpnInterfaceWhileOffline.IsSet {
+		if !self.state.VpnInterfaceWhileOffline.IsSet && !self.reportPredatesWriteWithLock(arrival, "VpnInterfaceWhileOffline") {
 			self.lastKnownState.VpnInterfaceWhileOffline.Set(vpnInterfaceWhileOffline)
 		}
 		if self.state.Offline.IsSet || self.state.VpnInterfaceWhileOffline.IsSet {
@@ -406,12 +406,12 @@ func (self *DeviceRemote) offlineReported(offline bool, vpnInterfaceWhileOffline
 }
 
 // The device's report of the vpn interface while offline (reverse rpc).
-func (self *DeviceRemote) vpnInterfaceWhileOfflineReported(vpnInterfaceWhileOffline bool) {
+func (self *DeviceRemote) vpnInterfaceWhileOfflineReported(vpnInterfaceWhileOffline bool, arrival deviceRemoteReportArrival) {
 	deliver := func() bool {
 		defer self.lockCommand()()
 		return self.settingsTold.vpnInterfaceWhileOffline.reportWithLock(
 			vpnInterfaceWhileOffline,
-			self.state.VpnInterfaceWhileOffline.IsSet,
+			self.state.VpnInterfaceWhileOffline.IsSet || self.reportPredatesWriteWithLock(arrival, "VpnInterfaceWhileOffline"),
 			&self.lastKnownState.VpnInterfaceWhileOffline,
 		)
 	}()
@@ -421,12 +421,12 @@ func (self *DeviceRemote) vpnInterfaceWhileOfflineReported(vpnInterfaceWhileOffl
 }
 
 // The device's report of route local (reverse rpc).
-func (self *DeviceRemote) routeLocalReported(routeLocal bool) {
+func (self *DeviceRemote) routeLocalReported(routeLocal bool, arrival deviceRemoteReportArrival) {
 	deliver := func() bool {
 		defer self.lockCommand()()
 		return self.settingsTold.routeLocal.reportWithLock(
 			routeLocal,
-			self.state.RouteLocal.IsSet,
+			self.state.RouteLocal.IsSet || self.reportPredatesWriteWithLock(arrival, "RouteLocal"),
 			&self.lastKnownState.RouteLocal,
 		)
 	}()
@@ -437,10 +437,13 @@ func (self *DeviceRemote) routeLocalReported(routeLocal bool) {
 
 // The device's report of the blocker (reverse rpc). A report kept as last
 // known is also saved for the next remote (device_remote_saved_settings.go).
-func (self *DeviceRemote) blockerEnabledReported(blockerEnabled bool) {
+func (self *DeviceRemote) blockerEnabledReported(blockerEnabled bool, arrival deviceRemoteReportArrival) {
 	var save func()
 	deliver := func() bool {
 		defer self.lockCommand()()
+		if self.reportPredatesWriteWithLock(arrival, "BlockerEnabled") {
+			return false
+		}
 		// a report made while a write is pending is neither kept nor saved
 		save = self.learnBlockerEnabledWithLock(blockerEnabled, deviceRemoteSettingReported)
 		return self.settingsTold.blockerEnabled.reportWithLock(

@@ -16410,6 +16410,15 @@ func (self *DeviceRemoteRpc) dispatch(callback func()) {
 	}
 }
 
+// dispatch for a report of a value the app writes too, which says when the
+// report arrived (device_remote_held_reports.go).
+func (self *DeviceRemoteRpc) dispatchReport(report func(arrival deviceRemoteReportArrival)) {
+	arrival := self.deviceRemote.reportArrival()
+	self.dispatch(func() {
+		report(arrival)
+	})
+}
+
 func (self *DeviceRemoteRpc) ProvideChanged(provideEnabled bool, _ RpcVoid) error {
 	self.deviceRemote.log.Infof("[drrpc]ProvideChanged provideEnabled=%t", provideEnabled)
 	self.dispatch(func() {
@@ -16460,16 +16469,16 @@ func (self *DeviceRemoteRpc) ProvideModeChanged(provideMode ProvideMode, _ RpcVo
 
 func (self *DeviceRemoteRpc) ProvidePausedChanged(providePaused bool, _ RpcVoid) error {
 	self.deviceRemote.log.Infof("[drrpc]ProvidePausedChanged providePaused=%t", providePaused)
-	self.dispatch(func() {
-		self.deviceRemote.providePausedReported(providePaused)
+	self.dispatchReport(func(arrival deviceRemoteReportArrival) {
+		self.deviceRemote.providePausedReported(providePaused, arrival)
 	})
 	return nil
 }
 
 func (self *DeviceRemoteRpc) ProvideControlModeChanged(provideControlMode ProvideControlMode, _ RpcVoid) error {
 	self.deviceRemote.log.Infof("[drrpc]ProvideControlModeChanged provideControlMode=%s", provideControlMode)
-	self.dispatch(func() {
-		self.deviceRemote.provideControlModeReported(provideControlMode)
+	self.dispatchReport(func(arrival deviceRemoteReportArrival) {
+		self.deviceRemote.provideControlModeReported(provideControlMode, arrival)
 	})
 	return nil
 }
@@ -16500,48 +16509,48 @@ func (self *DeviceRemoteRpc) ProviderIdentitiesChanged(event *DeviceProviderIden
 
 func (self *DeviceRemoteRpc) OfflineChanged(event *DeviceRemoteOfflineChangeEvent, _ RpcVoid) error {
 	self.deviceRemote.log.Infof("[drrpc]OfflineChanged offline=%t vpnInterfaceWhileOffline=%t", event.Offline, event.VpnInterfaceWhileOffline)
-	self.dispatch(func() {
-		self.deviceRemote.offlineReported(event.Offline, event.VpnInterfaceWhileOffline)
+	self.dispatchReport(func(arrival deviceRemoteReportArrival) {
+		self.deviceRemote.offlineReported(event.Offline, event.VpnInterfaceWhileOffline, arrival)
 	})
 	return nil
 }
 
 func (self *DeviceRemoteRpc) VpnInterfaceWhileOfflineChanged(vpnInterfaceWhileOffline bool, _ RpcVoid) error {
 	self.deviceRemote.log.Infof("[drrpc]VpnInterfaceWhileOfflineChanged vpnInterfaceWhileOffline=%t", vpnInterfaceWhileOffline)
-	self.dispatch(func() {
-		self.deviceRemote.vpnInterfaceWhileOfflineReported(vpnInterfaceWhileOffline)
+	self.dispatchReport(func(arrival deviceRemoteReportArrival) {
+		self.deviceRemote.vpnInterfaceWhileOfflineReported(vpnInterfaceWhileOffline, arrival)
 	})
 	return nil
 }
 
 func (self *DeviceRemoteRpc) ConnectChanged(connectEnabled bool, _ RpcVoid) error {
 	self.deviceRemote.log.Infof("[drrpc]ConnectChanged connectEnabled=%t", connectEnabled)
-	self.dispatch(func() {
-		self.deviceRemote.connectEnabledReported(connectEnabled)
+	self.dispatchReport(func(arrival deviceRemoteReportArrival) {
+		self.deviceRemote.connectEnabledReported(connectEnabled, arrival)
 	})
 	return nil
 }
 
 func (self *DeviceRemoteRpc) RouteLocalChanged(routeLocal bool, _ RpcVoid) error {
 	self.deviceRemote.log.Infof("[drrpc]RouteLocalChanged routeLocal=%t", routeLocal)
-	self.dispatch(func() {
-		self.deviceRemote.routeLocalReported(routeLocal)
+	self.dispatchReport(func(arrival deviceRemoteReportArrival) {
+		self.deviceRemote.routeLocalReported(routeLocal, arrival)
 	})
 	return nil
 }
 
 func (self *DeviceRemoteRpc) BlockerEnabledChanged(blockerEnabled bool, _ RpcVoid) error {
 	self.deviceRemote.log.Infof("[drrpc]BlockerEnabledChanged blockerEnabled=%t", blockerEnabled)
-	self.dispatch(func() {
-		self.deviceRemote.blockerEnabledReported(blockerEnabled)
+	self.dispatchReport(func(arrival deviceRemoteReportArrival) {
+		self.deviceRemote.blockerEnabledReported(blockerEnabled, arrival)
 	})
 	return nil
 }
 
 func (self *DeviceRemoteRpc) ConnectLocationChanged(event *DeviceRemoteConnectLocationChangeEvent, _ RpcVoid) error {
 	self.deviceRemote.log.Infof("[drrpc]ConnectLocationChanged")
-	self.dispatch(func() {
-		self.deviceRemote.connectLocationReported(event.Location)
+	self.dispatchReport(func(arrival deviceRemoteReportArrival) {
+		self.deviceRemote.connectLocationReported(event.Location, arrival)
 	})
 	return nil
 }

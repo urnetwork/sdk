@@ -34,6 +34,41 @@ package sdk
 // The connect state and the other told settings (device_remote_connect_state.go,
 // device_remote_setting_state.go) need neither: their values are the written
 // ones, and the write tells them as it ends.
+//
+// A report can also arrive before a write is sent and be handled after the
+// write ended: the reports of a connection are handled one at a time, and each
+// waits for commandLock, which the writer takes again for every queued write.
+// No write is pending by then, so the report was kept and told, and the app
+// showed the value from before its own write until the device's report of the
+// write was handled: a switch that flipped back for a moment, a connect
+// location that read as none. So a report carries how many write rpcs were
+// sent as it arrived (deviceRemoteReportArrival), and the connect state and
+// the told settings with a write of their own drop one that arrived before
+// their latest write was sent: the device made it before it had the write,
+// which told its own value as it ended.
+//
+// A report that arrives after the write was sent is kept as before. It may
+// still be one from before the write, on its way as the write was, and nothing
+// in it says so. The device's report of the write, or its next change, follows
+// it. The provide mode and provide enabled keep every report, whenever it
+// arrived: they follow other writes too, and a write that leaves them as they
+// were is followed by no report to replace a dropped one. So do the value
+// settings, whose listeners hear a delivered write from the device's report.
+
+// How many write rpcs the remote had sent as a report arrived.
+type deviceRemoteReportArrival uint64
+
+// The arrival of a report that arrives now. Called without stateLock, on the
+// goroutine that reads the reports of a connection.
+func (self *DeviceRemote) reportArrival() deviceRemoteReportArrival {
+	return deviceRemoteReportArrival(self.writes.sent.Load())
+}
+
+// Whether a report arrived before the latest write of `key` was sent, so the
+// device made it before it had that write. Must be called with stateLock.
+func (self *DeviceRemote) reportPredatesWriteWithLock(arrival deviceRemoteReportArrival, key string) bool {
+	return uint64(arrival) < self.writes.keySents[key]
+}
 
 // Guarded by `DeviceRemote.stateLock`.
 type deviceRemoteHeldReports struct {

@@ -420,6 +420,10 @@ func TestDeviceRemoteHotspotProxyThroughTheDeviceRpc(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the choice never reached the proxy")
 	}
+	// a choice still being delivered is answered as not running
+	// (hotspotProxyStatusWithLock), and a read can learn the listening status
+	// before the delivery ends
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 
 	listening := testingListeningHotspotProxyStatus()
 	hotspotProxy.setStatus(func(status *HotspotProxyStatus) {
@@ -445,6 +449,129 @@ func TestDeviceRemoteHotspotProxyThroughTheDeviceRpc(t *testing.T) {
 	waitForHotspotProxyStatus(t, events, deviceRemote.GetHotspotProxyStatus, func(status *HotspotProxyStatus) bool {
 		return status.Password == "regenerated-password"
 	})
+}
+
+// A proxy that listens before SetEnabled returns, as the real one does
+// (hotspot.HotspotProxy.SetEnabled).
+type testingPromptHotspotProxy struct {
+	*testingHotspotProxy
+}
+
+func (self *testingPromptHotspotProxy) SetEnabled(enabled bool) {
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.status = testingListeningHotspotProxyStatus()
+	}()
+	self.changed()
+}
+
+// Makes the choice, and holds its delivery where a read can overtake it: the
+// device has answered the write, and the remote has not settled it. `delivered`
+// closes there, and the delivery ends once `release` closes.
+func testingHoldHotspotProxyChoice(t *testing.T, deviceRemote *DeviceRemote, enabled bool, delivered chan struct{}, release chan struct{}) {
+	t.Helper()
+	// the writer takes the write with commandLock
+	deviceRemote.commandLock.Lock()
+	defer deviceRemote.commandLock.Unlock()
+	deviceRemote.SetHotspotProxyEnabled(enabled)
+	deviceRemote.stateLock.Lock()
+	defer deviceRemote.stateLock.Unlock()
+	for _, write := range deviceRemote.writes.queue {
+		if write.key == "HotspotProxyEnabled" {
+			call := write.call
+			write.call = func(rpcService *rpcClient, rpcCleanup func()) error {
+				err := call(rpcService, rpcCleanup)
+				close(delivered)
+				<-release
+				return err
+			}
+			return
+		}
+	}
+	t.Fatal("the choice was not queued")
+}
+
+// Reads the status in each call, as an app's screen does, and keeps what it
+// read.
+type testingHotspotProxyStatusReader struct {
+	read     func() *HotspotProxyStatus
+	statuses chan *HotspotProxyStatus
+}
+
+func (self *testingHotspotProxyStatusReader) HotspotProxyStatusChanged() {
+	self.statuses <- self.read()
+}
+
+// While a choice is being delivered the remote answers it as not running, also
+// when a read has learned the listening status meanwhile. The device answers one
+// call at a time, so that read is answered after the write, and its answer can
+// be recorded before the write's settles. A listener that reads then is told
+// again once the choice is delivered: the device's report of the status waits
+// for the delivery (hotspotProxyStatusChanged takes commandLock), so no screen
+// keeps the answer from before it.
+func TestDeviceRemoteHotspotProxyTellsTheStatusLearnedBeforeTheChoiceSettles(t *testing.T) {
+	deviceLocal, deviceRemote := newHotspotProxyTestRemote(t)
+	// a read that the choice overtakes ends and is made again, rather than wait
+	// for the reports, which wait for the held choice
+	func() {
+		deviceRemote.stateLock.Lock()
+		defer deviceRemote.stateLock.Unlock()
+		deviceRemote.settings.GetterReadOvertakenRetryCount = 0
+	}()
+	hotspotProxy := &testingPromptHotspotProxy{
+		testingHotspotProxy: newTestingHotspotProxy(&HotspotProxyStatus{Endpoints: NewHotspotProxyEndpointList()}),
+	}
+	deviceLocal.SetHotspotProxy(hotspotProxy)
+	deviceRemote.Sync()
+	if !deviceRemote.waitForSync(10 * time.Second) {
+		t.Fatal("device remote did not complete its initial sync")
+	}
+	reader := &testingHotspotProxyStatusReader{
+		read:     deviceRemote.GetHotspotProxyStatus,
+		statuses: make(chan *HotspotProxyStatus, 64),
+	}
+	sub := deviceRemote.AddHotspotProxyStatusChangeListener(reader)
+	defer sub.Close()
+	delivered := make(chan struct{})
+	released := make(chan struct{})
+	release := sync.OnceFunc(func() {
+		close(released)
+	})
+	// before the listener's removal, which waits for the choice's delivery
+	defer release()
+
+	testingHoldHotspotProxyChoice(t, deviceRemote, true, delivered, released)
+	select {
+	case <-delivered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the device never answered the choice")
+	}
+	answered := testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetHotspotProxyStatus)
+	learned, pending := func() (*HotspotProxyStatus, bool) {
+		deviceRemote.stateLock.Lock()
+		defer deviceRemote.stateLock.Unlock()
+		return copyHotspotProxyStatus(deviceRemote.lastHotspotProxyStatus), deviceRemote.state.HotspotProxyEnabled.IsSet
+	}()
+	if !learned.Listening || !pending {
+		t.Fatalf("the read did not come before the choice settled: learned = %+v, pending = %t", learned, pending)
+	}
+	if answered.Listening {
+		t.Fatalf("status with the choice undelivered = %+v", answered)
+	}
+
+	release()
+	timeout := time.After(10 * time.Second)
+	for {
+		select {
+		case status := <-reader.statuses:
+			if status.Listening && status.Enabled && status.ErrorId == "" {
+				return
+			}
+		case <-timeout:
+			t.Fatalf("the listener was not told the status after the delivery; the getter answers %+v", deviceRemote.GetHotspotProxyStatus())
+		}
+	}
 }
 
 // While the device process is away, the remote keeps the choice, answers it

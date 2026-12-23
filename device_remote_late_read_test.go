@@ -261,7 +261,7 @@ func TestDeviceRemoteLateReadDoesNotReplaceANewerReport(t *testing.T) {
 				defer backend.stateLock.Unlock()
 				backend.blockerEnabled = true
 			}()
-			remote.blockerEnabledReported(true)
+			remote.blockerEnabledReported(true, remote.reportArrival())
 		}
 	}
 
