@@ -6342,6 +6342,7 @@ struct SidecarApprovalItem {
 	std::optional<int64_t> position;
 	std::optional<int64_t> raised_millis;
 	std::optional<std::string> safety_number;
+	std::optional<std::string> joins_as;
 	std::optional<std::string> action;
 	std::optional<bool> template_;
 	std::optional<int64_t> uses;
@@ -6946,6 +6947,7 @@ struct SidecarMigrationClash {
 	std::optional<std::string> kind;
 	std::optional<StringList> choices;
 	std::optional<std::string> keep_both_name;
+	std::optional<bool> keep_both_held;
 	std::optional<std::string> choice;
 	std::optional<int32_t> order;
 	std::optional<bool> review;
@@ -27758,6 +27760,9 @@ inline void to_json(nlohmann::json& j, const SidecarApprovalItem& v) {
 	if (v.safety_number) {
 		j["safety_number"] = *v.safety_number;
 	}
+	if (v.joins_as) {
+		j["joins_as"] = *v.joins_as;
+	}
 	if (v.action) {
 		j["action"] = *v.action;
 	}
@@ -27838,6 +27843,11 @@ inline void from_json(const nlohmann::json& j, SidecarApprovalItem& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.safety_number = std::move(tmp);
+	}
+	if (auto it = j.find("joins_as"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.joins_as = std::move(tmp);
 	}
 	if (auto it = j.find("action"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
@@ -31340,6 +31350,9 @@ inline void to_json(nlohmann::json& j, const SidecarMigrationClash& v) {
 	if (v.keep_both_name) {
 		j["keep_both_name"] = *v.keep_both_name;
 	}
+	if (v.keep_both_held) {
+		j["keep_both_held"] = *v.keep_both_held;
+	}
 	if (v.choice) {
 		j["choice"] = *v.choice;
 	}
@@ -31403,6 +31416,11 @@ inline void from_json(const nlohmann::json& j, SidecarMigrationClash& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.keep_both_name = std::move(tmp);
+	}
+	if (auto it = j.find("keep_both_held"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.keep_both_held = std::move(tmp);
 	}
 	if (auto it = j.find("choice"); it != j.end() && !it->is_null()) {
 		std::string tmp{};

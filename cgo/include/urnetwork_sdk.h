@@ -9589,6 +9589,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   position?: number
  *   raised_millis?: number
  *   safety_number?: string
+ *   joins_as?: string
  *   action?: string
  *   template?: boolean
  *   uses?: number
