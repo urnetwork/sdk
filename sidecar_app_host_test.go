@@ -10,6 +10,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -24,21 +26,42 @@ import (
 const (
 	testAppNetworkId      = "2f0c9a4e-7b1d-4c3a-9e5f-0a1b2c3d4e5f"
 	testAppOtherNetworkId = "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a"
+	testAppMemberId       = "31415926-5358-4979-8323-846264338327"
+	testAppOtherMemberId  = "27182818-2845-4904-9523-536028747135"
 	testAppClientId       = "11111111-2222-4333-8444-555555555555"
 	testAppOtherClientId  = "66666666-7777-4888-9999-aaaaaaaaaaaa"
-	testAppInstance       = "2f0c9a4e7b1d4c3a9e5f0a1b2c3d4e5f"
-	testAppOtherInstance  = "9d8c7b6a5f4e4d3c8b2a1f0e9d8c7b6a"
+	// the state an earlier build kept for testAppNetworkId, whoever of it signed in
+	testAppSharedInstance = "2f0c9a4e7b1d4c3a9e5f0a1b2c3d4e5f"
 )
+
+var (
+	testAppInstance      = sidecar.SidecarInstanceForMember(testAppId(testAppNetworkId), testAppId(testAppMemberId))
+	testAppOtherInstance = sidecar.SidecarInstanceForMember(testAppId(testAppOtherNetworkId), testAppId(testAppMemberId))
+	// another person of the first network
+	testAppOtherMembersInstance = sidecar.SidecarInstanceForMember(testAppId(testAppNetworkId), testAppId(testAppOtherMemberId))
+)
+
+// Zero for text that is no id.
+func testAppId(text string) sidecar.Id {
+	id, _ := sidecar.ParseId(text)
+	return id
+}
 
 // A device of one sign-in: the host reads its ids alone.
 type testAppDevice struct {
 	Device
 	networkId string
+	memberId  string
 	clientId  string
 }
 
 func newTestAppDevice() *testAppDevice {
-	return &testAppDevice{networkId: testAppNetworkId, clientId: testAppClientId}
+	return &testAppDevice{networkId: testAppNetworkId, memberId: testAppMemberId, clientId: testAppClientId}
+}
+
+// Another person of the same network, signed in through a device client of their own.
+func newTestAppOtherMembersDevice() *testAppDevice {
+	return &testAppDevice{networkId: testAppNetworkId, memberId: testAppOtherMemberId, clientId: testAppOtherClientId}
 }
 
 // One Sidecar as the host drives it. Every field is under its platform's stateLock.
@@ -158,10 +181,15 @@ type testAppOpen struct {
 }
 
 type testAppPlatform struct {
+	// the real one's files beside the state directories
+	phone     *sidecarAppPhone
 	stateLock sync.Mutex
 	opens     []*testAppOpen
-	records   map[string]string
 	checked   []Device
+	// whose the state of testAppSharedInstance is, or why it doesn't say, and how often it was asked
+	sharedMemberId string
+	claimErr       error
+	claimCount     int
 	// how far the phone's clock is ahead of the timers, which stand still while the OS holds the process
 	held time.Duration
 	over bool
@@ -183,7 +211,42 @@ func (self *testAppPlatform) account(device Device) *sidecarAppAccount {
 	if !ok || signedIn.networkId == "" {
 		return nil
 	}
-	return &sidecarAppAccount{networkId: signedIn.networkId, clientId: signedIn.clientId, device: device}
+	return &sidecarAppAccount{
+		networkId: testAppId(signedIn.networkId), memberId: testAppId(signedIn.memberId), clientId: signedIn.clientId, device: device,
+	}
+}
+
+func (self *testAppPlatform) place(account *sidecarAppAccount) sidecarAppPlace {
+	return self.phone.place(account)
+}
+
+func (self *testAppPlatform) claim(account *sidecarAppAccount) (place sidecarAppPlace, err error) {
+	self.set(func() {
+		self.claimCount += 1
+		place = self.phone.ownPlace(account)
+		if err = self.claimErr; err != nil {
+			place = sidecarAppPlace{}
+		} else if testAppId(self.sharedMemberId) == account.memberId {
+			place = sidecarAppPlace{instance: testAppSharedInstance, enrolledUnder: self.phone.enrolledUnder(testAppSharedInstance)}
+		}
+	})
+	return
+}
+
+// How often it was asked whose the earlier build's state is.
+func (self *testAppPlatform) claims() (count int) {
+	self.settledSet(func() { count = self.claimCount })
+	return
+}
+
+// An earlier build kept the state of memberId, enrolled under clientId, by the network alone.
+func (self *testAppPlatform) keepShared(t *testing.T, memberId string, clientId string) {
+	t.Helper()
+	if err := os.MkdirAll(self.phone.stateDir(testAppSharedInstance), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	self.phone.setEnrolledUnder(testAppSharedInstance, clientId)
+	self.set(func() { self.sharedMemberId = memberId })
 }
 
 func (self *testAppPlatform) open(account *sidecarAppAccount, instance string, kindId string) (sidecarAppRole, error) {
@@ -198,16 +261,11 @@ func (self *testAppPlatform) open(account *sidecarAppAccount, instance string, k
 	if opened.err != nil {
 		return nil, opened.err
 	}
-	return opened.role, nil
-}
-
-func (self *testAppPlatform) enrolledUnder(instance string) (clientId string) {
-	self.set(func() { clientId = self.records[instance] })
-	return
+	return opened.role, os.MkdirAll(self.phone.stateDir(instance), 0o700)
 }
 
 func (self *testAppPlatform) setEnrolledUnder(instance string, clientId string) {
-	self.set(func() { self.records[instance] = clientId })
+	self.phone.setEnrolledUnder(instance, clientId)
 }
 
 func (self *testAppPlatform) checkDeviceClock(device Device) {
@@ -222,6 +280,13 @@ func (self *testAppPlatform) now() (now time.Time) {
 func (self *testAppPlatform) after(wait time.Duration, call func()) func() {
 	timer := time.AfterFunc(wait, call)
 	return func() { timer.Stop() }
+}
+
+// A phone on which testAppMemberId set the sidecar up through testAppClientId.
+func newTestAppPlatform(t *testing.T) *testAppPlatform {
+	phone := newSidecarAppPhone(&SidecarAppHostSettings{StateRoot: filepath.Join(t.TempDir(), "sidecar")}, nil, nil)
+	phone.setEnrolledUnder(testAppInstance, testAppClientId)
+	return &testAppPlatform{phone: phone}
 }
 
 type testAppShell struct {
@@ -287,7 +352,7 @@ func (self *testAppHost) HostChanged() {
 func testSidecarAppHost(t *testing.T, test func(t *testing.T, host *testAppHost)) {
 	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
-		platform := &testAppPlatform{records: map[string]string{testAppInstance: testAppClientId}}
+		platform := newTestAppPlatform(t)
 		host := &testAppHost{
 			SidecarAppHost: newSidecarAppHost(DefaultSidecarAppHostSettings(), platform),
 			t:              t,
@@ -378,7 +443,7 @@ func testAppAfter(wait time.Duration) {
 
 func TestSidecarAppHostOpensOnlyWithAllItNeeds(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		platform := &testAppPlatform{records: map[string]string{}}
+		platform := newTestAppPlatform(t)
 		host := &testAppHost{SidecarAppHost: newSidecarAppHost(DefaultSidecarAppHostSettings(), platform), t: t, platform: platform}
 		connect.AssertEqual(t, host.state(), "off")
 		host.setShell(&testAppShell{open: true})
@@ -450,12 +515,195 @@ func TestSidecarAppHostRunsEachNetworkInItsOwnInstance(t *testing.T) {
 		host.front("online", "")
 		connect.AssertEqual(t, host.lastOpen().instance, testAppInstance)
 		// another network's directory is another: it doesn't wait for this one's close
-		host.SetDevice(&testAppDevice{networkId: testAppOtherNetworkId, clientId: testAppOtherClientId})
+		host.SetDevice(&testAppDevice{networkId: testAppOtherNetworkId, memberId: testAppMemberId, clientId: testAppOtherClientId})
 		connect.AssertEqual(t, host.openCount(), 2)
 		connect.AssertEqual(t, host.lastOpen().instance, testAppOtherInstance)
-		host.SetDevice(&testAppDevice{networkId: "../other", clientId: testAppOtherClientId})
+	})
+}
+
+// A team is one network of several people: a Sidecar of one, open or paused, closes and is never another's.
+func TestSidecarAppHostRunsEachPersonInTheirOwnInstance(t *testing.T) {
+	for _, paused := range []bool{false, true} {
+		t.Run(fmt.Sprintf("paused %v", paused), func(t *testing.T) {
+			testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+				first := host.front("online", "")
+				first.owner = &Sidecar{}
+				first.called()
+				host.SetForeground(!paused)
+				host.SetDevice(newTestAppOtherMembersDevice())
+				connect.AssertEqual(t, first.isClosed(), true)
+				connect.AssertEqual(t, host.app() == nil, true)
+				host.SetForeground(true)
+				connect.AssertEqual(t, host.openCount(), 2)
+				connect.AssertEqual(t, host.lastOpen().instance, testAppOtherMembersInstance)
+				second := host.opened("unenrolled", "")
+				connect.AssertEqual(t, second.called(), "forwarding front clock enroll")
+				connect.AssertEqual(t, host.GetSnapshot().Instance, testAppOtherMembersInstance)
+
+				// and back, under a new sign-in
+				device := newTestAppDevice()
+				device.clientId = testAppOtherClientId
+				host.SetDevice(device)
+				connect.AssertEqual(t, second.isClosed(), true)
+				connect.AssertEqual(t, host.openCount(), 2)
+				first.finishClose()
+				connect.AssertEqual(t, host.lastOpen().instance, testAppInstance)
+				connect.AssertEqual(t, host.opened("offline", "").called(), "forwarding front clock enroll")
+			})
+		})
+	}
+}
+
+// The same device client under another person is no same sign-in either.
+func TestSidecarAppHostTellsPeopleApartByTheirOwnId(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		first := host.front("online", "")
+		device := newTestAppDevice()
+		device.memberId = testAppOtherMemberId
+		host.SetDevice(device)
+		connect.AssertEqual(t, first.isClosed(), true)
+		connect.AssertEqual(t, host.lastOpen().instance, testAppOtherMembersInstance)
+	})
+}
+
+// One sign-in follows another with nothing between: a screen lets go of the last person's until the next one's is open.
+func TestSidecarAppHostForgetsTheLastPersonAtOnce(t *testing.T) {
+	otherNetwork := newTestAppDevice()
+	otherNetwork.networkId = testAppOtherNetworkId
+	again := newTestAppDevice()
+	again.clientId = testAppOtherClientId
+	for _, c := range []struct {
+		name    string
+		device  *testAppDevice
+		forgets bool
+	}{
+		{name: "another person", device: newTestAppOtherMembersDevice(), forgets: true},
+		{name: "another network", device: otherNetwork, forgets: true},
+		{name: "the same person again", device: again},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+				host.SetForeground(true)
+				// nobody was here before
+				connect.AssertEqual(t, host.GetSnapshot().Forgets, false)
+				first := host.opened("online", "")
+				host.SetDevice(c.device)
+				says := func() []bool {
+					snapshot := host.GetSnapshot()
+					return []bool{snapshot.Runs, snapshot.Shows, snapshot.Forgets}
+				}
+				connect.AssertEqual(t, host.state(), "starting")
+				connect.AssertEqual(t, says(), []bool{false, true, c.forgets})
+				host.SetForeground(false)
+				connect.AssertEqual(t, says(), []bool{false, true, c.forgets})
+				host.SetForeground(true)
+				first.finishClose()
+				host.opened("online", "")
+				connect.AssertEqual(t, says(), []bool{true, true, false})
+			})
+		})
+	}
+}
+
+func TestSidecarAppHostOpensNoneForASignInThatNamesNobody(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		first := host.front("online", "")
+		device := newTestAppDevice()
+		device.memberId = ""
+		host.SetDevice(device)
+		connect.AssertEqual(t, first.isClosed(), true)
+		connect.AssertEqual(t, host.state(), "unavailable person_unknown")
+		snapshot := host.GetSnapshot()
+		connect.AssertEqual(t, []bool{snapshot.CanRetry, snapshot.Runs, snapshot.Shows, snapshot.Forgets}, []bool{false, false, false, true})
+		host.Retry()
+		host.SetForeground(false)
+		host.SetWindow(SidecarAppWindowFill, 25000)
+		first.finishClose()
+		connect.AssertEqual(t, host.openCount(), 1)
+		connect.AssertEqual(t, host.state(), "unavailable person_unknown")
+	})
+}
+
+// The state an earlier build named by the network alone is asked whose it is, and is that person's from there on.
+func TestSidecarAppHostAnEarlierBuildsState(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		// whose it is, and the device client it was enrolled under
+		memberId string
+		clientId string
+		claims   int
+		instance string
+		calls    string
+	}{
+		{name: "this sign-in's", memberId: testAppOtherMemberId, clientId: testAppOtherClientId, instance: testAppSharedInstance,
+			calls: "forwarding front clock"},
+		{name: "of another sign-in of the same person", memberId: testAppOtherMemberId, clientId: testAppClientId, claims: 1,
+			instance: testAppSharedInstance, calls: "forwarding front clock enroll"},
+		{name: "another person's", memberId: testAppMemberId, clientId: testAppClientId, claims: 1,
+			instance: testAppOtherMembersInstance, calls: "forwarding front clock enroll"},
+		{name: "nobody's", claims: 1, instance: testAppOtherMembersInstance, calls: "forwarding front clock enroll"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+				host.platform.keepShared(t, c.memberId, c.clientId)
+				host.SetDevice(newTestAppOtherMembersDevice())
+				host.SetForeground(true)
+				connect.AssertEqual(t, host.openCount(), 1)
+				connect.AssertEqual(t, host.lastOpen().instance, c.instance)
+				role := host.opened("offline", "")
+				connect.AssertEqual(t, role.called(), c.calls)
+				connect.AssertEqual(t, host.platform.claims(), c.claims)
+				if c.instance == testAppSharedInstance {
+					return
+				}
+				// this person has a state of their own now, so the earlier one is left alone
+				host.SetDevice(nil)
+				role.finishClose()
+				host.SetDevice(newTestAppOtherMembersDevice())
+				connect.AssertEqual(t, host.openCount(), 2)
+				connect.AssertEqual(t, host.lastOpen().instance, testAppOtherMembersInstance)
+				connect.AssertEqual(t, host.platform.claims(), c.claims)
+			})
+		})
+	}
+}
+
+// While nobody can tell whose it is, nobody gets it, and nobody gets another in its place.
+func TestSidecarAppHostAnEarlierBuildsStateThatDoesNotSay(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.SetDevice(nil)
+		host.platform.keepShared(t, testAppMemberId, testAppOtherClientId)
+		host.platform.set(func() { host.platform.claimErr = errors.New("the key store is locked") })
+		host.SetDevice(host.device)
+		host.SetWindow(SidecarAppWindowFill, 25000)
+		connect.AssertEqual(t, host.platform.claims(), 0)
+		host.SetWindow(SidecarAppWindowFill, 0)
+		host.SetForeground(true)
 		connect.AssertEqual(t, host.state(), "unavailable open_failed")
-		connect.AssertEqual(t, host.openCount(), 2)
+		connect.AssertEqual(t, host.GetSnapshot().Message, "the key store is locked")
+		connect.AssertEqual(t, host.openCount(), 0)
+		host.platform.settledSet(func() { host.platform.claimErr = nil })
+		host.Retry()
+		connect.AssertEqual(t, host.openCount(), 1)
+		connect.AssertEqual(t, host.lastOpen().instance, testAppSharedInstance)
+	})
+}
+
+// It is asked only after a Sidecar that still closes there has finished.
+func TestSidecarAppHostAsksWhoseAStateIsOnceItIsFree(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.SetDevice(nil)
+		host.platform.keepShared(t, testAppMemberId, testAppClientId)
+		host.SetDevice(host.device)
+		first := host.front("online", "")
+		connect.AssertEqual(t, host.lastOpen().instance, testAppSharedInstance)
+		host.SetDevice(newTestAppOtherMembersDevice())
+		connect.AssertEqual(t, first.isClosed(), true)
+		connect.AssertEqual(t, host.platform.claims(), 0)
+		connect.AssertEqual(t, host.state(), "starting")
+		first.finishClose()
+		connect.AssertEqual(t, host.platform.claims(), 1)
+		connect.AssertEqual(t, host.lastOpen().instance, testAppOtherMembersInstance)
 	})
 }
 
@@ -489,7 +737,7 @@ func TestSidecarAppHostEnrolls(t *testing.T) {
 	}{
 		{name: "a fresh one", stateId: "unenrolled", enrolls: true},
 		{name: "an enrolled one", enrolledUnder: testAppClientId, stateId: "offline"},
-		{name: "one of another sign-in", enrolledUnder: testAppOtherClientId, stateId: "offline", enrolls: true},
+		{name: "one of another sign-in of the same person", enrolledUnder: testAppOtherClientId, stateId: "offline", enrolls: true},
 		{name: "expired", enrolledUnder: testAppClientId, stateId: "unenrolled", reasonId: "expired", enrolls: true},
 		{name: "refused", enrolledUnder: testAppClientId, stateId: "unenrolled", reasonId: "refused", enrolls: true},
 		{name: "its parent is lost", enrolledUnder: testAppClientId, stateId: "unenrolled", reasonId: "parent_lost", enrolls: true},
@@ -502,8 +750,8 @@ func TestSidecarAppHostEnrolls(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
 				// a network the host has not read yet
-				host.platform.set(func() { host.platform.records[testAppOtherInstance] = c.enrolledUnder })
-				host.SetDevice(&testAppDevice{networkId: testAppOtherNetworkId, clientId: testAppClientId})
+				host.platform.phone.setEnrolledUnder(testAppOtherInstance, c.enrolledUnder)
+				host.SetDevice(&testAppDevice{networkId: testAppOtherNetworkId, memberId: testAppMemberId, clientId: testAppClientId})
 				role := host.front(c.stateId, c.reasonId)
 				if !c.enrolls {
 					connect.AssertEqual(t, role.called(), "forwarding front clock")
@@ -516,9 +764,8 @@ func TestSidecarAppHostEnrolls(t *testing.T) {
 				role.platform.set(func() { role.said.stateId, role.said.reasonId = "offline", "" })
 				role.enrolls[0](&SidecarResult{Ok: true, Value: "a-sidecar"}, nil)
 				connect.AssertEqual(t, host.state(), "offline")
-				host.platform.settledSet(func() {
-					connect.AssertEqual(t, host.platform.records[testAppOtherInstance], testAppClientId)
-				})
+				synctest.Wait()
+				connect.AssertEqual(t, host.platform.phone.enrolledUnder(testAppOtherInstance), testAppClientId)
 				role.says("unenrolled", "expired")
 				connect.AssertEqual(t, role.called(), "")
 			})
@@ -529,13 +776,12 @@ func TestSidecarAppHostEnrolls(t *testing.T) {
 // The core knows its parent better than the record does.
 func TestSidecarAppHostTakesTheParentTheCoreNames(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
-		host.SetDevice(&testAppDevice{networkId: testAppOtherNetworkId, clientId: testAppClientId})
+		host.SetDevice(&testAppDevice{networkId: testAppOtherNetworkId, memberId: testAppMemberId, clientId: testAppClientId})
 		host.SetForeground(true)
 		role := host.openedWith(sidecarAppCore{stateId: "online", parentClientId: testAppClientId})
 		connect.AssertEqual(t, role.called(), "forwarding front clock")
-		host.platform.settledSet(func() {
-			connect.AssertEqual(t, host.platform.records[testAppOtherInstance], testAppClientId)
-		})
+		synctest.Wait()
+		connect.AssertEqual(t, host.platform.phone.enrolledUnder(testAppOtherInstance), testAppClientId)
 	})
 }
 
@@ -710,8 +956,8 @@ func TestSidecarAppHostEnrollsAgainOnceOnline(t *testing.T) {
 	for _, stateId := range []string{"offline", "online"} {
 		t.Run(stateId, func(t *testing.T) {
 			testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
-				host.platform.set(func() { host.platform.records[testAppOtherInstance] = testAppOtherClientId })
-				host.SetDevice(&testAppDevice{networkId: testAppOtherNetworkId, clientId: testAppClientId})
+				host.platform.phone.setEnrolledUnder(testAppOtherInstance, testAppOtherClientId)
+				host.SetDevice(&testAppDevice{networkId: testAppOtherNetworkId, memberId: testAppMemberId, clientId: testAppClientId})
 				role := host.front(stateId, "")
 				connect.AssertEqual(t, role.called(), "forwarding front clock enroll")
 				role.enrolls[0](nil, errors.New("no answer"))
@@ -1185,8 +1431,9 @@ func TestSidecarAppHostGivesTheSidecarWhatChanged(t *testing.T) {
 func TestSidecarAppHostRunsTheSdksSidecar(t *testing.T) {
 	world := newTestSidecarWorld(t)
 	owners := []*Sidecar{}
-	platform := &testAppLocalPlatform{testAppPlatform: &testAppPlatform{records: map[string]string{testAppInstance: testAppClientId}}}
 	phone := newSidecarAppPhone(&SidecarAppHostSettings{StateRoot: world.stateDir, HostClass: SidecarHostClassAndroid}, world.keyStore, nil)
+	phone.setEnrolledUnder(testAppInstance, testAppClientId)
+	platform := &testAppLocalPlatform{testAppPlatform: &testAppPlatform{phone: phone}}
 	platform.openLocal = func(instance string, kindId string) (sidecarAppRole, error) {
 		settings := phone.sidecarSettings(instance, kindId)
 		// the core's part alone, with no component's listener
