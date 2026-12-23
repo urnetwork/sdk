@@ -1117,6 +1117,9 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_DAEMON_STATE_RECONNECTING "reconnecting"
 #define URNET_SIDECAR_DAEMON_STATE_STARTING "starting"
 #define URNET_SIDECAR_DAEMON_STATE_UNAVAILABLE "unavailable"
+#define URNET_SIDECAR_DAY_TODAY "today"
+#define URNET_SIDECAR_DAY_WEEK "week"
+#define URNET_SIDECAR_DAY_YESTERDAY "yesterday"
 #define URNET_SIDECAR_DECISION_APPROVE "approve"
 #define URNET_SIDECAR_DECISION_DENY "deny"
 #define URNET_SIDECAR_DECISION_REVOKE "revoke"
@@ -1154,16 +1157,38 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_KEY_STORE_FAILED 0
 #define URNET_SIDECAR_KEY_STORE_LOCKED 4
 #define URNET_SIDECAR_KEY_STORE_OK 1
+#define URNET_SIDECAR_LIST_FAILED "failed"
+#define URNET_SIDECAR_LIST_IDLE "idle"
+#define URNET_SIDECAR_LIST_LOADING "loading"
 #define URNET_SIDECAR_MAIL_PLACE_ELSEWHERE "elsewhere"
 #define URNET_SIDECAR_MAIL_PLACE_OFF "off"
 #define URNET_SIDECAR_MAIL_PLACE_PAIRED "paired"
 #define URNET_SIDECAR_MAIL_PLACE_STORE "store"
+#define URNET_SIDECAR_MEMORY_ACT_CHANGE "change"
+#define URNET_SIDECAR_MEMORY_ACT_ERASE "erase"
+#define URNET_SIDECAR_MEMORY_ACT_ERASE_ALL "erase_all"
+#define URNET_SIDECAR_MEMORY_ACT_SET_ENABLED "set_enabled"
+#define URNET_SIDECAR_MEMORY_CHANGED "changed"
+#define URNET_SIDECAR_MEMORY_FAILED "failed"
+#define URNET_SIDECAR_MEMORY_NOT_ALLOWED "not_allowed"
+#define URNET_SIDECAR_MEMORY_OFFLINE "offline"
+#define URNET_SIDECAR_MEMORY_PREFERENCE "preference"
+#define URNET_SIDECAR_MEMORY_REPAIR "repair"
+#define URNET_SIDECAR_MEMORY_SUCCESS "success"
+#define URNET_SIDECAR_MEMORY_TEXT_INVALID "text_invalid"
 #define URNET_SIDECAR_MIGRATION_KEEP_BOTH "keep-both"
 #define URNET_SIDECAR_MIGRATION_MERGE "merge"
 #define URNET_SIDECAR_MIGRATION_RETRY "retry"
 #define URNET_SIDECAR_MIGRATION_SKIP "skip"
 #define URNET_SIDECAR_PUSH_PLATFORM_APNS "apns"
 #define URNET_SIDECAR_PUSH_PLATFORM_FCM "fcm"
+#define URNET_SIDECAR_READ_CONTENT "content"
+#define URNET_SIDECAR_READ_EMPTY "empty"
+#define URNET_SIDECAR_READ_FAILED "failed"
+#define URNET_SIDECAR_READ_LOADING "loading"
+#define URNET_SIDECAR_READ_LOCKED "locked"
+#define URNET_SIDECAR_READ_NOT_ALLOWED "not_allowed"
+#define URNET_SIDECAR_READ_UNAVAILABLE "unavailable"
 #define URNET_SIDECAR_RECEIVER_COVERAGE_FOREGROUND_ONLY "foreground-only"
 #define URNET_SIDECAR_RECEIVER_COVERAGE_INDEXER "indexer"
 #define URNET_SIDECAR_RECEIVER_COVERAGE_NONE "none"
@@ -1223,6 +1248,9 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_SEND_PREDICTION_OK "ok"
 #define URNET_SIDECAR_SEND_PREDICTION_TOO_LARGE "too_large"
 #define URNET_SIDECAR_SEND_PREDICTION_UNKNOWN "unknown"
+#define URNET_SIDECAR_STALE_NONE "none"
+#define URNET_SIDECAR_STALE_OFFLINE "offline"
+#define URNET_SIDECAR_STALE_REFRESH_FAILED "refresh_failed"
 #define URNET_SIDECAR_STORAGE_STORE_EXPORT "export"
 #define URNET_SIDECAR_STORAGE_STORE_HOSTED "hosted"
 #define URNET_SIDECAR_STORAGE_STORE_ISLAND "island"
@@ -2044,6 +2072,8 @@ typedef void (*urnet_sidecar_mail_inbox_cb)(void* user_data);
 typedef void (*urnet_sidecar_mail_place_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarMailRecordsCallback */
 typedef void (*urnet_sidecar_mail_records_cb)(void* user_data, const char* result_json, const char* err_param);
+/* SidecarMemoryListener */
+typedef void (*urnet_sidecar_memory_cb)(void* user_data);
 /* SidecarMigrationListCallback */
 typedef void (*urnet_sidecar_migration_list_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarModelsListener */
@@ -4133,6 +4163,7 @@ uint64_t urnet_sidecar_open_confirmed_root_ssh(uint64_t self, const char* refere
 bool urnet_sidecar_open_disclosure(uint64_t self, const char* id, char** out_error);
 bool urnet_sidecar_open_disclosure_shown(uint64_t self, const char* id, int64_t version, int64_t revision, const char* locale, char** out_error);
 uint64_t urnet_sidecar_open_human_input_view_controller(uint64_t self);
+uint64_t urnet_sidecar_open_memory_view_controller(uint64_t self, uint64_t api);
 uint64_t urnet_sidecar_open_other_device_reader(uint64_t self, uint64_t api, const char* expected_network_id, const char* expected_member_id, const char* expected_sidecar_id, char** out_error);
 uint64_t urnet_sidecar_open_privacy_view_controller(uint64_t self);
 uint64_t urnet_sidecar_open_run_privacy_view_controller(uint64_t self, const char* run);
@@ -4532,6 +4563,24 @@ char* urnet_sidecar_mail_inbox_state(uint64_t self, char** out_error);
 char* urnet_sidecar_mail_inbox_status(uint64_t self, char** out_error);
 char* urnet_sidecar_mail_inbox_unsubscribe(uint64_t self, const char* message_id, char** out_error);
 void urnet_sidecar_mail_inbox_wake(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+
+/* ----- SidecarMemoryViewController ----- */
+
+uint64_t urnet_sidecar_memory_view_controller_add_listener(uint64_t self, urnet_sidecar_memory_cb listener_memory_changed, void* listener_user_data);
+void urnet_sidecar_memory_view_controller_change_preference(uint64_t self, const char* key, int64_t version, const char* text);
+void urnet_sidecar_memory_view_controller_close(uint64_t self);
+void urnet_sidecar_memory_view_controller_erase(uint64_t self, const char* key, int64_t version);
+void urnet_sidecar_memory_view_controller_erase_all(uint64_t self, const char* revision);
+char* urnet_sidecar_memory_view_controller_get_snapshot(uint64_t self);
+char* urnet_sidecar_memory_view_controller_get_snapshot_since(uint64_t self, int64_t version);
+void urnet_sidecar_memory_view_controller_load_newer(uint64_t self);
+void urnet_sidecar_memory_view_controller_load_older(uint64_t self);
+void urnet_sidecar_memory_view_controller_refresh(uint64_t self);
+void urnet_sidecar_memory_view_controller_search(uint64_t self, const char* kind, const char* text);
+void urnet_sidecar_memory_view_controller_set_at_newest(uint64_t self, bool at_newest);
+void urnet_sidecar_memory_view_controller_set_enabled(uint64_t self, bool enabled);
+void urnet_sidecar_memory_view_controller_start(uint64_t self);
+void urnet_sidecar_memory_view_controller_stop(uint64_t self);
 
 /* ----- SidecarMigrations ----- */
 
@@ -10081,6 +10130,27 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   = SidecarIndexer | null[]
  */
 
+/* SidecarListEdit (json):
+ *   start: number
+ *   removed: number
+ *   added: number
+ */
+
+/* SidecarListEditList (json):
+ *   = SidecarListEdit | null[]
+ */
+
+/* SidecarListWindow (json):
+ *   count: number
+ *   total_count: number
+ *   has_older: boolean
+ *   has_newer: boolean
+ *   older: string
+ *   newer: string
+ *   reset: boolean
+ *   edits: SidecarListEditList | null
+ */
+
 /* SidecarMailDomain (json):
  *   departed?: number
  *   management?: string
@@ -10148,6 +10218,48 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   fixes: StringList | null
  *   can_apply: boolean
  *   show_prompt: boolean
+ */
+
+/* SidecarMemoryRow (json):
+ *   key: string
+ *   version: number
+ *   kind: string
+ *   text: string
+ *   why: string
+ *   how: string
+ *   passed_check: string
+ *   untrusted: boolean
+ *   ambiguous: boolean
+ *   run_id: string
+ *   message_id: string
+ *   time_millis: number
+ *   can_change: boolean
+ *   text_byte_limit: number
+ */
+
+/* SidecarMemoryRowList (json):
+ *   = SidecarMemoryRow | null[]
+ */
+
+/* SidecarMemorySnapshot (json):
+ *   version: number
+ *   read: SidecarReadState | null
+ *   enabled: boolean
+ *   preference_count: number
+ *   success_count: number
+ *   repair_count: number
+ *   kind: string
+ *   query: string
+ *   no_match: boolean
+ *   revision: string
+ *   can_act: boolean
+ *   act: string
+ *   act_key: string
+ *   failed_act: string
+ *   failed_key: string
+ *   failed_reason: string
+ *   list: SidecarListWindow | null
+ *   rows: SidecarMemoryRowList | null
  */
 
 /* SidecarMigration (json):
@@ -10348,6 +10460,15 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   Entries: SidecarPrivacyRowList | null
  *   Saved: SidecarPrivacyRowList | null
  *   Preview: SidecarPrivacyPreview | null
+ */
+
+/* SidecarReadState (json):
+ *   state: string
+ *   stale: string
+ *   can_retry: boolean
+ *   refreshing: boolean
+ *   updated_at_millis: number
+ *   error_id: string
  */
 
 /* SidecarRecoveryResult (json):
