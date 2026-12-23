@@ -42,8 +42,9 @@ type sidecarTeamCore interface {
 	signedMembers() (sidecarTeamSignedMembers, bool)
 	// The MemberRevoke's plan at the newest verified state.
 	planMemberRevoke(ctx context.Context, memberId sidecar.Id) (*sidecarTeamRevokePlan, error)
-	// Signs and posts the MemberRevoke of memberId, the person having confirmed it in the app's UI.
-	signMemberRevoke(ctx context.Context, memberId sidecar.Id) (*sidecarTeamRevocation, error)
+	// Signs and posts the MemberRevoke of memberId, the person having confirmed it in the app's UI, and with loseInboxes
+	// the loss of the shared inboxes its plan holds the removal for.
+	signMemberRevoke(ctx context.Context, memberId sidecar.Id, loseInboxes bool) (*sidecarTeamRevocation, error)
 	// The auth keys the network's encrypted config names, nil where this backend reads none.
 	authKeyNames() map[sidecar.Id]string
 	// Whether nameAuthKey can file a name, asked before the key it is for is made.
@@ -91,8 +92,41 @@ type sidecarTeamRevokePlan struct {
 	AgentIds []*Id `json:"agent_ids"`
 	// The repos that need a new generation before their next write.
 	ReposRotating []*Id `json:"repos_rotating"`
+	// The shared inboxes whose keys may go with the devices, none in most removals: the app shows each one's notice.
+	Inboxes []*sidecarTeamRevokeInbox `json:"inboxes,omitempty"`
 	// What the removal can't take back, for the app to show before the person confirms (F9, §10.8).
 	KeepsNote string `json:"keeps_note"`
+}
+
+// One shared inbox a removal may lose the keys of (sidecar.InboxKeys), as the daemon's plan names it too.
+type sidecarTeamRevokeInbox struct {
+	RepoId *Id `json:"repo_id"`
+	// group or admin
+	Inbox string `json:"inbox"`
+	// waiting, nobody or others; in a sign-out unhanded too
+	Keys string `json:"keys"`
+	// What the removal does to the inbox and what to do first, for the person.
+	Notice string `json:"notice"`
+	// RemoveMember is held for it, unless the person removes the member all the same (lose_inboxes).
+	Holds bool `json:"holds,omitempty"`
+}
+
+// The bound form of inbox.
+func sidecarTeamRevokeInboxOf(inbox *sidecar.InboxKeys) *sidecarTeamRevokeInbox {
+	return &sidecarTeamRevokeInbox{
+		RepoId: newId([16]byte(inbox.RepoId)), Inbox: inbox.Kind(), Keys: inbox.Keys, Notice: inbox.Notice(), Holds: inbox.Holds(),
+	}
+}
+
+// What holds the removal, in words for the person; empty when nothing does.
+func (self *sidecarTeamRevokePlan) heldBy() string {
+	notices := []string{}
+	for _, inbox := range self.Inboxes {
+		if inbox != nil && inbox.Holds {
+			notices = append(notices, inbox.Notice)
+		}
+	}
+	return strings.Join(notices, "; ")
 }
 
 // What signing a MemberRevoke did.
@@ -129,7 +163,12 @@ func sidecarTeamIdsOf(ids []sidecar.Id) []*Id {
 
 // The plan's bound form.
 func sidecarTeamRevokePlanOf(plan *sidecar.MemberRevokePlan) *sidecarTeamRevokePlan {
+	inboxes := []*sidecarTeamRevokeInbox{}
+	for _, inbox := range plan.Inboxes {
+		inboxes = append(inboxes, sidecarTeamRevokeInboxOf(inbox))
+	}
 	return &sidecarTeamRevokePlan{
+		Inboxes:       inboxes,
 		MemberId:      newId([16]byte(plan.MemberId)),
 		Role:          sidecarMailRoleWord(plan.Role),
 		AdminSet:      plan.AdminSet,
@@ -187,7 +226,7 @@ func (self *sidecarTeamLocalCore) signedMembers() (sidecarTeamSignedMembers, boo
 
 // See sidecarTeamCore.
 func (self *sidecarTeamLocalCore) planMemberRevoke(ctx context.Context, memberId sidecar.Id) (*sidecarTeamRevokePlan, error) {
-	plan, err := self.local.PlanMemberRevoke(memberId)
+	plan, err := self.local.PlanMemberRemoval(ctx, memberId)
 	if err != nil {
 		return nil, err
 	}
@@ -196,8 +235,10 @@ func (self *sidecarTeamLocalCore) planMemberRevoke(ctx context.Context, memberId
 
 // See sidecarTeamCore: confirmed, since the bound call is the person's act in the app's UI (D-CORE-13), with the app's
 // presence signer where the log covers the act. Signed and kept with its post going again is no failure.
-func (self *sidecarTeamLocalCore) signMemberRevoke(ctx context.Context, memberId sidecar.Id) (*sidecarTeamRevocation, error) {
-	revocation, err := self.local.SignMemberRevoke(ctx, memberId, sidecar.SidecarActConfirmed, sidecarPresenceCheckOf(self.presenceSigner))
+func (self *sidecarTeamLocalCore) signMemberRevoke(ctx context.Context, memberId sidecar.Id, loseInboxes bool) (*sidecarTeamRevocation, error) {
+	revocation, err := self.local.RemoveMember(ctx, &sidecar.MemberRemoveArgs{
+		MemberId: memberId, Origin: sidecar.SidecarActConfirmed, Check: sidecarPresenceCheckOf(self.presenceSigner), LoseInboxes: loseInboxes,
+	})
 	if revocation == nil || err != nil && !errors.Is(err, sidecar.ErrSidecarActPending) {
 		if err == nil {
 			err = sidecar.ErrSidecarActState
@@ -269,6 +310,8 @@ type sidecarControlDelegationRevokeParams struct {
 // strictly.
 type sidecarControlMemberRevokeParams struct {
 	MemberId *Id `json:"member_id"`
+	// The act's alone.
+	LoseInboxes bool `json:"lose_inboxes,omitempty"`
 }
 
 // admin.members.plan's reply, as urMemberRevokePlanReply names it.
@@ -280,6 +323,8 @@ type sidecarControlMemberRevokePlanReply struct {
 	DeviceIds     []*Id  `json:"device_ids"`
 	AgentIds      []*Id  `json:"agent_ids"`
 	ReposRotating []*Id  `json:"repos_rotating"`
+	// The shared inboxes whose keys may go with the devices.
+	Inboxes []*sidecarTeamRevokeInbox `json:"inboxes,omitempty"`
 }
 
 // See sidecarTeamCore: the names of the head this device last verified.
@@ -395,6 +440,7 @@ func (self *sidecarTeamRemoteCore) planMemberRevoke(ctx context.Context, memberI
 		return nil, err
 	}
 	plan := &sidecarTeamRevokePlan{
+		Inboxes:       reply.Inboxes,
 		MemberId:      reply.MemberId,
 		Role:          reply.Role,
 		AdminSet:      reply.AdminSet,
@@ -416,9 +462,9 @@ func (self *sidecarTeamRemoteCore) planMemberRevoke(ctx context.Context, memberI
 }
 
 // See sidecarTeamCore: the Confirm method, sent confirmed, the person having confirmed it in the app's UI.
-func (self *sidecarTeamRemoteCore) signMemberRevoke(ctx context.Context, memberId sidecar.Id) (*sidecarTeamRevocation, error) {
+func (self *sidecarTeamRemoteCore) signMemberRevoke(ctx context.Context, memberId sidecar.Id, loseInboxes bool) (*sidecarTeamRevocation, error) {
 	reply := &sidecarControlMemberRevokeActReply{}
-	params := &sidecarControlMemberRevokeParams{MemberId: newId([16]byte(memberId))}
+	params := &sidecarControlMemberRevokeParams{MemberId: newId([16]byte(memberId)), LoseInboxes: loseInboxes}
 	if err := self.remote.call(ctx, sidecarControlMethodAdminMemberAct, params, true, reply); err != nil {
 		return nil, err
 	}
@@ -490,7 +536,7 @@ func (self *sidecarTeamNoCore) planMemberRevoke(ctx context.Context, memberId si
 }
 
 // See sidecarTeamCore.
-func (self *sidecarTeamNoCore) signMemberRevoke(ctx context.Context, memberId sidecar.Id) (*sidecarTeamRevocation, error) {
+func (self *sidecarTeamNoCore) signMemberRevoke(ctx context.Context, memberId sidecar.Id, loseInboxes bool) (*sidecarTeamRevocation, error) {
 	return nil, errSidecarTeamNoCore
 }
 
