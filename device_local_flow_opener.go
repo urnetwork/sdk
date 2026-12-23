@@ -51,10 +51,20 @@ package sdk
 // remembers are all taken from the memory target. A device with no target
 // admits every opener.
 //
+// A DNS question that the upgrade mux answers takes no token. It opens no
+// flow: the mux runs at most its pipelines and lets at most so many questions
+// wait (connect DnsUpgradeSettings.MaxInflightQueries, MaxWaitingQueries), so
+// a burst of them is bounded there, and small work is not refused for the
+// memory target (owner 2026-12-19). Taking tokens, a page of 250 names spent
+// about 1,000 at 32 MiB, eight seconds of the rate, and its questions over it
+// waited for their client's retry, a second and more each. Without the mux's
+// DNS a question goes out as a flow of its own and takes its token.
+//
 // Behind the rate, the device's measured memory backstop (memory_backstop.go):
 // while the process's heap objects and goroutine stacks are over its line, an
-// opener is dropped as one over the rate is, and takes no token. A packet of
-// an admitted flow is never dropped by it.
+// opener is dropped as one over the rate is, and takes no token, and so is a
+// DNS question the mux would answer. A packet of an admitted flow is never
+// dropped by it.
 //
 // Safe for concurrent use: one lock guards the bucket and the remembered
 // flows, taken once per batch, and only for a batch that holds a TCP SYN or a
@@ -68,6 +78,7 @@ import (
 	"time"
 
 	"github.com/urnetwork/connect"
+	"golang.org/x/net/dns/dnsmessage"
 )
 
 // The flow opener rate's settings, sized by the device's memory target
@@ -218,10 +229,18 @@ func (self *flowOpenerLimiter) stats() (admittedCount int64, droppedCount int64)
 // SYN without an ACK, or a UDP datagram, whole or its first fragment. A UDP
 // datagram to port 53 adds its query id to the key.
 func flowOpenerKeyOf(seed maphash.Seed, packet []byte) (uint64, bool) {
+	key, opener, _ := flowOpenerKeyAndQuestionOf(seed, packet)
+	return key, opener
+}
+
+// flowOpenerKeyOf, and whether the packet is one whole DNS question, which the
+// upgrade mux claims when it answers DNS. Another datagram to port 53 is not:
+// the mux passes it on, and it opens a flow.
+func flowOpenerKeyAndQuestionOf(seed maphash.Seed, packet []byte) (key uint64, opener bool, question bool) {
 	// version, protocol, source, destination, ports, query id
 	var tuple [1 + 1 + 16 + 16 + 4 + 2]byte
 	if len(packet) < 1 {
-		return 0, false
+		return 0, false, false
 	}
 	var protocol byte
 	var addresses []byte
@@ -229,42 +248,42 @@ func flowOpenerKeyOf(seed maphash.Seed, packet []byte) (uint64, bool) {
 	switch packet[0] >> 4 {
 	case 4:
 		if len(packet) < 20 {
-			return 0, false
+			return 0, false, false
 		}
 		headerByteCount := int(packet[0]&0x0f) * 4
 		// a later fragment carries no ports: its first fragment opened it
 		if headerByteCount < 20 || len(packet) < headerByteCount ||
 			binary.BigEndian.Uint16(packet[6:8])&0x1fff != 0 {
-			return 0, false
+			return 0, false, false
 		}
 		protocol = packet[9]
 		addresses = packet[12:20]
 		transport = packet[headerByteCount:]
 	case 6:
 		if len(packet) < 40 {
-			return 0, false
+			return 0, false, false
 		}
 		// an extension header before the transport is never an opener
 		protocol = packet[6]
 		addresses = packet[8:40]
 		transport = packet[40:]
 	default:
-		return 0, false
+		return 0, false, false
 	}
 	dnsQuestion := false
 	switch protocol {
 	case 6:
 		// SYN without ACK
 		if len(transport) < 14 || transport[13]&0x12 != 0x02 {
-			return 0, false
+			return 0, false, false
 		}
 	case 17:
 		if len(transport) < 8 {
-			return 0, false
+			return 0, false, false
 		}
 		dnsQuestion = binary.BigEndian.Uint16(transport[2:4]) == 53 && 10 <= len(transport)
 	default:
-		return 0, false
+		return 0, false, false
 	}
 	tuple[0] = packet[0] >> 4
 	tuple[1] = protocol
@@ -273,15 +292,21 @@ func flowOpenerKeyOf(seed maphash.Seed, packet []byte) (uint64, bool) {
 	n += copy(tuple[n:], transport[0:4])
 	if dnsQuestion {
 		n += copy(tuple[n:], transport[8:10])
+		var parser dnsmessage.Parser
+		if _, err := parser.Start(transport[8:]); err == nil {
+			_, err = parser.Question()
+			question = err == nil
+		}
 	}
-	return maphash.Bytes(seed, tuple[:n]), true
+	return maphash.Bytes(seed, tuple[:n]), true, question
 }
 
 // Takes an owned batch: the openers over the rate are returned to the pool,
 // and the rest are returned in their order, compacted to the front of the
 // same outer slice. Every caller hands over every packet, so the outer
-// slice's entries are not read after the call.
-func (self *flowOpenerLimiter) admitOwnedPacketBatch(packets [][]byte) [][]byte {
+// slice's entries are not read after the call. answersDns is whether the
+// packets go to an upgrade mux that answers DNS questions.
+func (self *flowOpenerLimiter) admitOwnedPacketBatch(packets [][]byte, answersDns bool) [][]byte {
 	if self == nil {
 		return packets
 	}
@@ -305,7 +330,7 @@ func (self *flowOpenerLimiter) admitOwnedPacketBatch(packets [][]byte) [][]byte 
 		defer self.stateLock.Unlock()
 		self.expireWithLock(now)
 		for i, packet := range packets {
-			admitted, opened := self.admitWithLock(now, packet)
+			admitted, opened := self.admitWithLock(now, packet, answersDns)
 			if opened {
 				admittedCount += 1
 			}
@@ -330,7 +355,8 @@ func (self *flowOpenerLimiter) admitOwnedPacketBatch(packets [][]byte) [][]byte 
 }
 
 // Whether one packet is admitted. The caller keeps the packet either way.
-func (self *flowOpenerLimiter) admitPacket(packet []byte) bool {
+// answersDns is admitOwnedPacketBatch's.
+func (self *flowOpenerLimiter) admitPacket(packet []byte, answersDns bool) bool {
 	if self == nil || !flowOpenerCandidate(packet) {
 		return true
 	}
@@ -340,7 +366,7 @@ func (self *flowOpenerLimiter) admitPacket(packet []byte) bool {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		self.expireWithLock(now)
-		admitted, opened = self.admitWithLock(now, packet)
+		admitted, opened = self.admitWithLock(now, packet, answersDns)
 	}()
 	if opened {
 		self.admittedCount.Add(1)
@@ -387,9 +413,17 @@ func flowOpenerCandidate(packet []byte) bool {
 // Whether `packet` is admitted, and whether it opened a flow (took a token).
 //
 // called with stateLock
-func (self *flowOpenerLimiter) admitWithLock(now time.Time, packet []byte) (admitted bool, opened bool) {
-	key, candidate := flowOpenerKeyOf(self.seed, packet)
+func (self *flowOpenerLimiter) admitWithLock(now time.Time, packet []byte, answersDns bool) (admitted bool, opened bool) {
+	key, candidate, question := flowOpenerKeyAndQuestionOf(self.seed, packet)
 	if !candidate {
+		return true, false
+	}
+	if question && answersDns {
+		// the mux bounds its questions; they open no flow to remember
+		if self.backstop.Refuse() {
+			self.backstopDroppedCount.Add(1)
+			return false, false
+		}
 		return true, false
 	}
 	if _, ok := self.currentKeys[key]; ok {
