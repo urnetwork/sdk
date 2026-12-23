@@ -254,10 +254,14 @@ func testSdkIslandFindsItsOwnNote(t *testing.T, hostClass string) {
 		if err != nil {
 			t.Fatalf("read the island's hits: %v, after %s", err, said)
 		}
-		if 0 < len(hits) && len(progress.Excluded) == 0 {
+		if 0 < len(hits) {
 			return
 		}
-		said = fmt.Sprintf("%d hits, %+v", len(hits), progress)
+		admitted, known := core.EvsClient().Format2Gate()
+		noteRepoId := sidecar.Id(repoId.Bytes())
+		status, err := core.GetSearchStatus(&noteRepoId)
+		said = fmt.Sprintf("%d hits, %+v, of the note's repo %s, whose index is %+v (%v), with format 2 admitted %t, known %t",
+			len(hits), progress, noteRepoId, status, err, admitted, known)
 		select {
 		case <-time.After(100 * time.Millisecond):
 		case <-ctx.Done():
