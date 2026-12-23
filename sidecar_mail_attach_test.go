@@ -1,0 +1,319 @@
+//go:build !ios_extension && !js
+
+package sdk
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// A member's mail on a device that keeps files with its drafts, as the core does.
+type testMailFiles struct {
+	*testMailDrafts
+	// each file kept, by its draft's key and its id
+	files map[string]string
+	// what a copy waits for, nil for nothing
+	hold      chan struct{}
+	attachErr error
+}
+
+func (self *testMailFiles) attachFile(ctx context.Context, key string, name string, path string) (*sidecar.MailDraftFile, error) {
+	if self.hold != nil {
+		select {
+		case <-self.hold:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	if self.attachErr != nil {
+		return nil, self.attachErr
+	}
+	file := &sidecar.MailDraftFile{Id: sidecar.NewId(), Name: name, Type: "application/pdf", ByteCount: int64(len(path))}
+	self.files[key+" "+file.Id.String()] = path
+	return file, nil
+}
+
+func (self *testMailFiles) detachFile(ctx context.Context, key string, id sidecar.Id) error {
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	for _, draft := range self.drafts {
+		for _, file := range draft.Files {
+			if file.Id == id {
+				return errors.New("a draft names the file still")
+			}
+		}
+	}
+	delete(self.files, key+" "+id.String())
+	return nil
+}
+
+func (self *testMailFiles) dropDraft(ctx context.Context, key string) error {
+	if err := self.testMailDrafts.dropDraft(ctx, key); err != nil {
+		return err
+	}
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	for name := range self.files {
+		if strings.HasPrefix(name, key+" ") {
+			delete(self.files, name)
+		}
+	}
+	return nil
+}
+
+func (self *testMailFiles) fileCount() int {
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	return len(self.files)
+}
+
+func testMailAttached(snapshot *SidecarMailComposeSnapshot) string {
+	texts := []string{}
+	for _, file := range snapshot.Files.getAll() {
+		if file.Reading {
+			texts = append(texts, file.Name+" reading")
+			continue
+		}
+		texts = append(texts, fmt.Sprintf("%s %s %s %d", file.Name, file.Kind, file.Format, file.ByteCount))
+	}
+	return strings.Join(texts, ", ")
+}
+
+// A message to someone, on a device that takes files.
+func newTestMailFiles(t *testing.T, ctx context.Context) (*testMailFiles, *testMailCompose) {
+	files := &testMailFiles{testMailDrafts: newTestMailDrafts(), files: map[string]string{}}
+	outbox := newSidecarMailOutbox(ctx, files, defaultSidecarMailOutboxSettings())
+	outbox.attach(files)
+	outbox.follow(func() {})
+	sidecarViewSettle()
+	compose := newTestMailComposeFrom(t, ctx, files, files.testMailPost, newSidecarMailDesk(ctx, files, defaultSidecarMailDeskSettings()), outbox)
+	compose.act(compose.Start, func() { compose.Write(testMailSam) })
+	compose.act(compose.typeIn(sidecarMailFieldTo, "someone@plain.example"))
+	return files, compose
+}
+
+// A file is a row at once and holds Send until it is copied. It is in the draft then, in the check, in the next app's
+// draft and in what is sent, and what went leaves none behind.
+func TestMailAttachGoesWithTheMessage(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		files, compose := newTestMailFiles(t, ctx)
+		snapshot := compose.rest()
+		if !snapshot.CanAttach || snapshot.FileMaxCount != 50 || snapshot.FilesMaxByteCount != 35*1024*1024 || snapshot.FilesOnReceiver {
+			t.Fatalf("a message without files says %+v", snapshot)
+		}
+		files.hold = make(chan struct{})
+		compose.takeChecks()
+		snapshot = compose.act(func() { compose.AttachFile("Lease 2026.pdf", "/lease") })
+		if text := testMailAttached(snapshot); text != "Lease 2026.pdf reading" || snapshot.CanSend {
+			t.Errorf("while it is copied: %s, can send %t", text, snapshot.CanSend)
+		}
+		close(files.hold)
+		snapshot = compose.act()
+		if text := testMailAttached(snapshot); text != "Lease 2026.pdf document PDF 6" || !snapshot.CanSend || snapshot.FilesByteCount != 6 {
+			t.Errorf("once it is copied: %s, can send %t", text, snapshot.CanSend)
+		}
+		if len(files.drafts) != 1 || len(files.drafts[0].Files) != 1 {
+			t.Fatalf("the device has %d drafts", len(files.drafts))
+		}
+		compose.rest()
+		if checks := compose.takeChecks(); len(checks) != 1 || len(checks[0].files) != 1 || checks[0].key == "" {
+			t.Errorf("it was checked %d times", len(checks))
+		}
+		if back := sidecarMailSendOf(files.drafts[0]); len(back.form.files) != 1 || back.form.files[0].Name != "Lease 2026.pdf" {
+			t.Errorf("the next app has %+v", back.form)
+		}
+		compose.act(compose.Send)
+		if sent := files.answer(t, nil).draft; len(sent.files) != 1 || sent.key == "" {
+			t.Fatalf("what is sent is %+v", sent)
+		}
+		sidecarViewSettle()
+		if files.fileCount() != 0 || len(files.drafts) != 0 {
+			t.Errorf("%d files and %d drafts stay", files.fileCount(), len(files.drafts))
+		}
+	})
+}
+
+// A file that is taken off, or whose message is thrown away, is not kept, also while it is still being copied.
+func TestMailAttachTakenOff(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		files, compose := newTestMailFiles(t, ctx)
+		compose.act(func() { compose.AttachFile("a.pdf", "/a") }, func() { compose.AttachFile("b.pdf", "/bb") })
+		snapshot := compose.rest()
+		if text := testMailAttached(snapshot); text != "a.pdf document PDF 2, b.pdf document PDF 3" || files.fileCount() != 2 {
+			t.Fatalf("two files are %s", text)
+		}
+		snapshot = compose.act(func() { compose.RemoveFile(snapshot.Files.getAll()[0].Id) })
+		if text := testMailAttached(snapshot); text != "b.pdf document PDF 3" || files.fileCount() != 1 || len(files.drafts[0].Files) != 1 {
+			t.Errorf("one is left: %s, %d are kept", text, files.fileCount())
+		}
+		files.hold = make(chan struct{})
+		snapshot = compose.act(func() { compose.AttachFile("c.pdf", "/c") })
+		reading := snapshot.Files.getAll()[1]
+		snapshot = compose.act(func() { compose.RemoveFile(reading.Id) })
+		if text := testMailAttached(snapshot); text != "b.pdf document PDF 3" || !snapshot.CanSend {
+			t.Errorf("a copy that was ended: %s", text)
+		}
+		compose.act(func() { compose.AttachFile("d.pdf", "/d") }, compose.Discard)
+		sidecarViewSettle()
+		if files.fileCount() != 0 || len(files.drafts) != 0 {
+			t.Errorf("%d files and %d drafts stay", files.fileCount(), len(files.drafts))
+		}
+	})
+}
+
+// One file too many, or too large, says so by its name, and the next good one clears it. A file that cannot be read is
+// said alike.
+func TestMailAttachRefused(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		files, compose := newTestMailFiles(t, ctx)
+		compose.settings.Limits.FileMaxCount = 1
+		for want, err := range map[string]error{SidecarMailAttachTooLarge: errSidecarMailFilesTooLarge, SidecarMailAttachFailed: os.ErrPermission} {
+			files.attachErr = err
+			snapshot := compose.act(func() { compose.AttachFile("a.pdf", "/a") })
+			if snapshot.AttachErrorId != want || snapshot.AttachErrorName != "a.pdf" || snapshot.Files.Len() != 0 || !snapshot.CanSend {
+				t.Errorf("%v says %q of %q", err, snapshot.AttachErrorId, snapshot.AttachErrorName)
+			}
+		}
+		files.attachErr = nil
+		if snapshot := compose.act(func() { compose.AttachFile("a.pdf", "/a") }); snapshot.AttachErrorId != "" || snapshot.Files.Len() != 1 {
+			t.Errorf("a good one says %q", snapshot.AttachErrorId)
+		}
+		if snapshot := compose.act(func() { compose.AttachFile("b.pdf", "/b") }); snapshot.AttachErrorId != SidecarMailAttachTooMany || snapshot.AttachErrorName != "b.pdf" || files.fileCount() != 1 {
+			t.Errorf("one more says %q", snapshot.AttachErrorId)
+		}
+	})
+}
+
+// A file that is copied while the system's own dialog hides the screen joins the message, and a device that is paired
+// with the one that has the mail offers none.
+func TestMailAttachHiddenAndPaired(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		files, compose := newTestMailFiles(t, ctx)
+		files.hold = make(chan struct{})
+		compose.act(func() { compose.AttachFile("a.pdf", "/a") }, compose.Stop)
+		close(files.hold)
+		sidecarViewSettle()
+		if len(files.drafts) != 1 || len(files.drafts[0].Files) != 1 {
+			t.Fatalf("the hidden screen kept %d drafts", len(files.drafts))
+		}
+		if text := testMailAttached(compose.act(compose.Start)); text != "a.pdf document PDF 2" {
+			t.Errorf("the screen comes back with %q", text)
+		}
+
+		paired := &testMailFiles{testMailDrafts: newTestMailDrafts(), files: map[string]string{}}
+		paired.book.place = &sidecarDeskPlace{mode: sidecarDeskPlacePaired, receiver: "Home Mac", receiverOnline: true}
+		outbox := newSidecarMailOutbox(ctx, paired, defaultSidecarMailOutboxSettings())
+		outbox.attach(paired)
+		there := newTestMailComposeFrom(t, ctx, paired, paired.testMailPost, newSidecarMailDesk(ctx, paired, defaultSidecarMailDeskSettings()), outbox)
+		snapshot := there.act(there.Start, func() { there.Write(testMailSam) }, func() { there.AttachFile("a.pdf", "/a") })
+		if snapshot.CanAttach || !snapshot.FilesOnReceiver || snapshot.Receiver != "Home Mac" || snapshot.Files.Len() != 0 || paired.fileCount() != 0 {
+			t.Errorf("a paired device says %+v", snapshot)
+		}
+	})
+}
+
+// The screen says the core's own bounds.
+func TestMailAttachLimitsAreTheCores(t *testing.T) {
+	limits, core := defaultSidecarMailComposeLimits(), sidecar.DefaultMailDraftSettings()
+	if limits.FileMaxCount != core.FileMaxCount || limits.FilesMaxByteCount != core.FilesMaxByteCount {
+		t.Errorf("the screen says %d files of %d bytes, and the core takes %d of %d", limits.FileMaxCount, limits.FilesMaxByteCount, core.FileMaxCount, core.FilesMaxByteCount)
+	}
+}
+
+// A file goes to the daemon in parts that make it whole, and into the send by its draft; one it does not take says why,
+// and nothing but a plain file is read.
+func TestMailAttachThroughTheDaemon(t *testing.T) {
+	whole := bytes.Repeat([]byte("ab"), sidecarControlMailAttachPartByteCount/2+3)
+	path := filepath.Join(t.TempDir(), "a")
+	if err := os.WriteFile(path, whole, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	draftId, fileId := sidecar.NewId(), sidecar.NewId()
+	var got []byte
+	uploads := map[sidecar.Id]bool{}
+	calls := []string{}
+	reason := ""
+	backend := &sidecarMailRemoteBackend{remote: &testMailDraftDaemon{answer: func(method string, params any, reply any) error {
+		answer := `{}`
+		switch method {
+		case sidecarControlMethodMailAttachFile:
+			part := params.(*sidecarControlMailAttachParams)
+			if *part.DraftId != draftId || part.Offset != int64(len(got)) || part.Name != "lease.pdf" {
+				t.Errorf("a part from %d after %d bytes", part.Offset, len(got))
+			}
+			uploads[*part.Upload] = true
+			got = append(got, part.Data...)
+			if reason != "" {
+				answer = `{"reason":"` + reason + `"}`
+			} else if part.Last {
+				answer = `{"file":{"id":"` + fileId.String() + `","name":"lease.pdf","type":"application/pdf","byte_count":` + fmt.Sprint(len(got)) + `}}`
+			}
+		case sidecarControlMethodMailSend:
+			encoded, _ := json.Marshal(params)
+			calls = append(calls, string(encoded))
+			answer = `{"send_id":"` + fileId.String() + `"}`
+		default:
+			encoded, _ := json.Marshal(params)
+			calls = append(calls, method+" "+string(encoded))
+		}
+		return json.Unmarshal([]byte(answer), reply)
+	}}}
+	ctx := t.Context()
+	open := func() io.Reader { return bytes.NewReader(whole) }
+	file, err := backend.attachFile(ctx, draftId, "lease.pdf", open())
+	if err != nil || file.Id != fileId || !bytes.Equal(got, whole) || len(uploads) != 1 {
+		t.Fatalf("it attached %+v of %d bytes: %v", file, len(got), err)
+	}
+	// the length of whole parts ends with an empty one, and so does an empty file
+	for _, length := range []int{sidecarControlMailAttachPartByteCount, 0} {
+		got = nil
+		if file, err := backend.attachFile(ctx, draftId, "lease.pdf", bytes.NewReader(whole[:length])); err != nil || file.ByteCount != int64(length) {
+			t.Errorf("a file of %d bytes: %+v, %v", length, file, err)
+		}
+	}
+	got, reason = nil, sidecarControlMailAttachTooLarge
+	if _, err := backend.attachFile(ctx, draftId, "lease.pdf", open()); !errors.Is(err, sidecar.ErrMailDraftFilesTooLarge) || len(got) != sidecarControlMailAttachPartByteCount {
+		t.Errorf("a file it does not take: %v after %d bytes", err, len(got))
+	}
+	if _, err := backend.send(ctx, sidecarDraftOf(&sidecarDeskDraft{from: testMailSam, key: draftId.String(), files: []*sidecar.MailDraftFile{file}})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := backend.send(ctx, sidecarDraftOf(&sidecarDeskDraft{from: testMailSam, key: draftId.String()})); err != nil {
+		t.Fatal(err)
+	}
+	if err := backend.detachFile(ctx, draftId, fileId); err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 3 || !strings.Contains(calls[0], `"draft_id":"`+draftId.String()+`","files":[{"id":"`+fileId.String()+`"`) ||
+		strings.Contains(calls[1], "draft_id") || calls[2] != `mail.detach_file {"network":"a-network","draft_id":"`+draftId.String()+`","file":"`+fileId.String()+`"}` {
+		t.Errorf("the daemon was called with %q", calls)
+	}
+	if code := sidecarMailCodeOf(&sidecarControlError{Message: "mail.send: " + sidecar.ErrMailDraftFileAbsent.Error()}); code != SidecarMailErrorFiles {
+		t.Errorf("a file that is gone reads as %q", code)
+	}
+	if sidecarMailMayHaveSent(&sidecarMailRefusal{code: SidecarMailErrorFiles}) {
+		t.Error("a message without its files may have gone")
+	}
+	if chosen, err := sidecarMailOpenChosen(path); err != nil {
+		t.Error(err)
+	} else {
+		chosen.Close()
+	}
+	for _, place := range []string{t.TempDir(), filepath.Join(t.TempDir(), "none")} {
+		if _, err := sidecarMailOpenChosen(place); err == nil {
+			t.Errorf("%s was opened", place)
+		}
+	}
+}

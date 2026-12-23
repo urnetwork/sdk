@@ -1,0 +1,241 @@
+//go:build !ios_extension && (!js || sidecar_page)
+
+package sdk
+
+// sidecar_mail_attach.go -- the files a person attaches to the message they write
+// (DESIGN-UI.md B12).
+//
+//   - The app has the person choose a file with the system's own dialog, and names
+//     it here by a path that it can read until the snapshot's row is no longer
+//     Reading. It is copied beside the draft, sealed, so what goes out is what was
+//     chosen, and it goes with the draft: sent, discarded or taken off.
+//   - How much one message takes is on the screen before a file is chosen
+//     (FilesMaxByteCount, FileMaxCount). A file past it is not attached, and the
+//     snapshot says which one. What a recipient's mail server takes is the check's
+//     to say, as for any message (Lines).
+//   - Send waits until every file is copied.
+//   - A device that is paired with the one that has the mail sends no files yet:
+//     FilesOnReceiver.
+//
+// Nothing here is logged.
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strconv"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// Why the last file was not attached (SidecarMailComposeSnapshot.AttachErrorId).
+// Keep these untyped so gomobile exports them on every app platform.
+const (
+	// with the others it is more than FilesMaxByteCount
+	SidecarMailAttachTooLarge = "files_too_large"
+	// a message takes FileMaxCount files
+	SidecarMailAttachTooMany = "files_too_many"
+	// it could not be read, or kept
+	SidecarMailAttachFailed = "file_failed"
+)
+
+// A file of the message is not on this device as it was attached, or this device
+// sends none: nothing was sent (SidecarMailComposeSnapshot.ErrorId).
+const SidecarMailErrorFiles = "MAIL_FILES"
+
+// A file that goes with the message. Never logged.
+type SidecarMailAttachedFile struct {
+	// what RemoveFile takes
+	Id string `json:"id"`
+	// the name it goes out under
+	Name string `json:"name"`
+	// a SidecarMailFile* value
+	Kind string `json:"kind"`
+	// its format in a few letters, "PDF", "" where it has none to show
+	Format    string `json:"format"`
+	ByteCount int64  `json:"byte_count"`
+	// it is still being copied: only Id and Name are known
+	Reading bool `json:"reading"`
+}
+
+type SidecarMailAttachedFileList struct {
+	exportedList[*SidecarMailAttachedFile]
+}
+
+func NewSidecarMailAttachedFileList() *SidecarMailAttachedFileList {
+	return &SidecarMailAttachedFileList{
+		exportedList: *newExportedList[*SidecarMailAttachedFile](),
+	}
+}
+
+// Where a message's files are kept until it goes, for a source that can send
+// them. Each call ends when its ctx does.
+type sidecarMailAttachSource interface {
+	// Copies the file at path to the draft of key. errSidecarMailFilesTooLarge
+	// where the draft takes no more.
+	attachFile(ctx context.Context, key string, name string, path string) (*sidecar.MailDraftFile, error)
+	detachFile(ctx context.Context, key string, id sidecar.Id) error
+}
+
+var errSidecarMailFilesTooLarge = errors.New("the files are more than one message takes")
+
+// A file on its way into the draft. removed is of the view's goroutine.
+type sidecarMailAttaching struct {
+	id      string
+	name    string
+	ctx     context.Context
+	cancel  context.CancelFunc
+	removed bool
+}
+
+func sidecarMailFilesEqual(a []*sidecar.MailDraftFile, b []*sidecar.MailDraftFile) bool {
+	return slices.EqualFunc(a, b, func(a *sidecar.MailDraftFile, b *sidecar.MailDraftFile) bool { return a.Id == b.Id })
+}
+
+// Attaches a file: the name the person knows it by, and where the app can read it.
+// It is a row of Files at once. A snapshot that says CanAttach is false takes none.
+func (self *SidecarMailComposeViewController) AttachFile(name string, path string) {
+	self.act(func() {
+		source, ok := self.source.(sidecarMailAttachSource)
+		if !ok || !self.canAttach() {
+			return
+		}
+		self.attachErrorId, self.attachErrorName = "", ""
+		line := sidecarMailLine(name)
+		if self.settings.Limits.FileMaxCount <= len(self.form.files)+len(self.attaching) {
+			self.attachErrorId, self.attachErrorName = SidecarMailAttachTooMany, line
+			return
+		}
+		self.attachCount += 1
+		ctx, cancel := context.WithCancel(self.ctx)
+		attaching := &sidecarMailAttaching{id: "reading:" + strconv.Itoa(self.attachCount), name: line, ctx: ctx, cancel: cancel}
+		self.attaching = append(self.attaching, attaching)
+		key := self.key
+		self.outbox.holdFiles(key)
+		sidecarViewSend(self.sidecarView, &self.attaches, func(ctx context.Context) (*sidecar.MailDraftFile, error) {
+			ctx, cancel := context.WithTimeout(ctx, self.settings.AttachTimeout)
+			defer cancel()
+			defer context.AfterFunc(attaching.ctx, cancel)()
+			if err := attaching.ctx.Err(); err != nil {
+				return nil, err
+			}
+			return source.attachFile(ctx, key, name, path)
+		}, func(file *sidecar.MailDraftFile, err error) {
+			self.attached(attaching, file, err)
+			self.workOut()
+		})
+	})
+}
+
+func (self *SidecarMailComposeViewController) attached(attaching *sidecarMailAttaching, file *sidecar.MailDraftFile, err error) {
+	attaching.cancel()
+	self.attaching = slices.DeleteFunc(self.attaching, func(held *sidecarMailAttaching) bool { return held == attaching })
+	switch {
+	case attaching.removed || self.form == nil || self.discarded:
+		if err == nil {
+			self.outbox.detachFile(self.key, file.Id)
+		}
+	case errors.Is(err, errSidecarViewLeft):
+	case errors.Is(err, errSidecarMailFilesTooLarge):
+		self.attachErrorId, self.attachErrorName = SidecarMailAttachTooLarge, attaching.name
+	case err != nil:
+		self.attachErrorId, self.attachErrorName = SidecarMailAttachFailed, attaching.name
+	default:
+		self.edit(func(form *sidecarMailForm) {
+			form.files = append(slices.Clone(form.files), file)
+		})
+		self.keepNow()
+	}
+}
+
+// Takes a file off the message, by its Id in Files; one still being copied too.
+func (self *SidecarMailComposeViewController) RemoveFile(id string) {
+	self.act(func() {
+		if self.form == nil || self.locked() {
+			return
+		}
+		self.attachErrorId, self.attachErrorName = "", ""
+		for _, attaching := range self.attaching {
+			if attaching.id == id {
+				attaching.removed = true
+				attaching.cancel()
+				self.attaching = slices.DeleteFunc(slices.Clone(self.attaching), func(held *sidecarMailAttaching) bool { return held == attaching })
+				return
+			}
+		}
+		at := slices.IndexFunc(self.form.files, func(file *sidecar.MailDraftFile) bool { return file.Id.String() == id })
+		if at < 0 {
+			return
+		}
+		file := self.form.files[at]
+		self.edit(func(form *sidecarMailForm) {
+			form.files = slices.Delete(slices.Clone(form.files), at, at+1)
+		})
+		// the draft first: it names no file that is gone
+		self.keepNow()
+		self.outbox.detachFile(self.key, file.Id)
+	})
+}
+
+// The device that has the mail, where that is another: only it can send files.
+func (self *SidecarMailComposeViewController) filesPlace() *sidecarDeskPlace {
+	if book := self.desk.current().book; book != nil && book.place != nil &&
+		(book.place.mode == sidecarDeskPlacePaired || book.place.mode == sidecarDeskPlaceElsewhere) {
+		return book.place
+	}
+	return nil
+}
+
+func (self *SidecarMailComposeViewController) canAttach() bool {
+	_, ok := self.source.(sidecarMailAttachSource)
+	return ok && self.form != nil && !self.locked() && self.filesPlace() == nil
+}
+
+func (self *SidecarMailComposeViewController) showFiles(snapshot *SidecarMailComposeSnapshot) {
+	limits := self.settings.Limits
+	for _, file := range self.form.files {
+		format := sidecarMailNameFormatOf(file.Name)
+		if format == "" {
+			format = sidecarMailFormatOf(file.Type)
+		}
+		snapshot.Files.Add(&SidecarMailAttachedFile{
+			Id: file.Id.String(), Name: file.Name, Kind: sidecarMailFileKindOf(file.Type), Format: format, ByteCount: file.ByteCount,
+		})
+		snapshot.FilesByteCount += file.ByteCount
+	}
+	for _, attaching := range self.attaching {
+		snapshot.Files.Add(&SidecarMailAttachedFile{Id: attaching.id, Name: attaching.name, Kind: SidecarMailFileOther, Reading: true})
+	}
+	snapshot.CanAttach = self.canAttach()
+	if place := self.filesPlace(); place != nil {
+		snapshot.FilesOnReceiver = true
+		snapshot.Receiver = sidecarMailLine(place.receiver)
+	}
+	snapshot.FileMaxCount = limits.FileMaxCount
+	snapshot.FilesMaxByteCount = limits.FilesMaxByteCount
+	snapshot.AttachErrorId, snapshot.AttachErrorName = self.attachErrorId, self.attachErrorName
+}
+
+// A draft of key has files, or will: letting it go lets go of them, also where the
+// draft itself was never kept.
+func (self *sidecarMailOutbox) holdFiles(key string) {
+	self.do(func() {
+		self.filed[key] = true
+	})
+}
+
+// Removes a file that no draft names any more, after what was to be kept before it.
+// Where that fails, the core removes it with the draft.
+func (self *sidecarMailOutbox) detachFile(key string, id sidecar.Id) {
+	self.do(func() {
+		source, ok := self.source.(sidecarMailAttachSource)
+		if !ok {
+			return
+		}
+		sidecarViewSend(self.sidecarView, &self.keeps, func(ctx context.Context) (bool, error) {
+			ctx, cancel := context.WithTimeout(ctx, self.settings.KeepTimeout)
+			defer cancel()
+			return true, source.detachFile(ctx, key, id)
+		}, func(bool, error) {})
+	})
+}

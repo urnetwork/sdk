@@ -307,6 +307,8 @@ type sidecarMailOutbox struct {
 	// thrown away, or gone: a list of drafts read before does not bring it back. Its
 	// value is whether the device has it still
 	dropped map[string]bool
+	// a file was attached to it, which goes with it
+	filed map[string]bool
 }
 
 // An Outbox until ownerCtx ends, or member is no longer signed in.
@@ -318,6 +320,7 @@ func newSidecarMailOutbox(ownerCtx context.Context, member sidecarViewMember, se
 		keptSends: map[string]*sidecarMailSend{},
 		keeping:   map[string]int{},
 		dropped:   map[string]bool{},
+		filed:     map[string]bool{},
 	}
 	self.sidecarView = newSidecarView(ownerCtx, settings.View, sidecarMailOutboxState{}, sidecarViewHooks[sidecarMailOutboxState]{
 		member: member,
@@ -421,6 +424,7 @@ func (self *sidecarMailOutbox) leave() {
 	clear(self.keptSends)
 	clear(self.keeping)
 	clear(self.dropped)
+	clear(self.filed)
 }
 
 // Reads the drafts of before: those the Outbox does not have are added after the
@@ -509,11 +513,12 @@ func (self *sidecarMailOutbox) keepSend(send *sidecarMailSend, then func()) {
 // Lets go of what the device has of a message. It never comes back into this
 // Outbox, and where the device could not do it the next Sidecar tries again.
 func (self *sidecarMailOutbox) letGo(key string) {
-	if self.keptSends[key] == nil && !self.dropped[key] {
+	if self.keptSends[key] == nil && !self.dropped[key] && !self.filed[key] {
 		// the device never had it, or has it no more
 		return
 	}
 	delete(self.keptSends, key)
+	delete(self.filed, key)
 	self.dropped[key] = true
 	source, ok := self.source.(sidecarMailDraftSource)
 	if !ok {
@@ -663,7 +668,7 @@ func sidecarMailMayHaveSent(err error) bool {
 		return true
 	}
 	switch refusal.code {
-	case SidecarMailErrorNoMail, sidecarMailErrorInvalid, sidecarMailErrorNoMailbox, SidecarMailErrorNotConsented,
+	case SidecarMailErrorNoMail, sidecarMailErrorInvalid, sidecarMailErrorNoMailbox, SidecarMailErrorNotConsented, SidecarMailErrorFiles,
 		// this device is not paired with the one that has the mail
 		sidecarMailErrorOnReceiver:
 		return false
@@ -758,7 +763,12 @@ func (self *sidecarMailOutbox) withdraw(held *sidecarMailSend, then func()) {
 func (self *sidecarMailOutbox) discard(key string) {
 	self.do(func() {
 		held := self.current().find(key)
-		if held == nil || held.stage == SidecarMailOutboxSending {
+		if held == nil {
+			// never kept, and its files are
+			self.letGo(key)
+			return
+		}
+		if held.stage == SidecarMailOutboxSending {
 			return
 		}
 		self.withdraw(held, func() {

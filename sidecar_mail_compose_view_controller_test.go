@@ -36,8 +36,13 @@ func newTestMailCompose(t *testing.T, ctx context.Context, post *testMailPost) *
 }
 
 func newTestMailComposeOn(t *testing.T, ctx context.Context, post *testMailPost, desk *sidecarMailDesk, outbox *sidecarMailOutbox) *testMailCompose {
+	return newTestMailComposeFrom(t, ctx, post, post, desk, outbox)
+}
+
+// On a source that does more than post.
+func newTestMailComposeFrom(t *testing.T, ctx context.Context, source sidecarMailComposeSource, post *testMailPost, desk *sidecarMailDesk, outbox *sidecarMailOutbox) *testMailCompose {
 	self := &testMailCompose{
-		SidecarMailComposeViewController: newSidecarMailComposeViewController(ctx, post, desk, outbox, defaultSidecarMailComposeSettings()),
+		SidecarMailComposeViewController: newSidecarMailComposeViewController(ctx, source, desk, outbox, defaultSidecarMailComposeSettings()),
 		t:                                t,
 		post:                             post,
 		desk:                             desk,

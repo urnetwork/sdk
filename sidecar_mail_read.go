@@ -434,27 +434,17 @@ func (self *sidecarMailRemoteBackend) readSentPicture(ctx context.Context, ref s
 // See sidecarMailReadBackend: the daemon's mail.read_file, one part after another, on a session of its own where the
 // backend has them, so the app's other calls do not wait for a file.
 func (self *sidecarMailRemoteBackend) readSentFile(ctx context.Context, ref sidecar.MailMessageRef, number int, out io.Writer) error {
-	call := func(ctx context.Context, params any, reply any) error {
-		return self.remote.call(ctx, sidecarControlMethodMailReadFile, params, false, reply)
+	call, leave, err := self.ownCall(ctx)
+	if err != nil {
+		return err
 	}
-	if dialer, ok := self.remote.(interface {
-		dialOwn(ctx context.Context) (sidecarControlChannel, error)
-	}); ok {
-		channel, err := dialer.dialOwn(ctx)
-		if err != nil {
-			return err
-		}
-		defer channel.close()
-		call = func(ctx context.Context, params any, reply any) error {
-			return channel.call(ctx, sidecarControlMethodMailReadFile, params, false, reply)
-		}
-	}
+	defer leave()
 	for offset := int64(0); ; {
 		reply := &sidecarControlMailFileReply{}
 		params := &sidecarControlMailFileParams{
 			sidecarControlMailReadParams: sidecarControlMailReadParams{Network: self.network(), Id: ref.String()}, File: number, Offset: offset,
 		}
-		if err := call(ctx, params, reply); err != nil {
+		if err := call(ctx, sidecarControlMethodMailReadFile, params, reply); err != nil {
 			return sidecarRemoteKnown(sidecarMailRemoteErr(err, "read a message's file through its daemon"), sidecar.ErrMailViewEntryAbsent)
 		}
 		if reply.Waiting {

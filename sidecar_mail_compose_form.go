@@ -17,6 +17,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // What a message being written is. Keep these untyped so gomobile exports them
@@ -56,6 +58,10 @@ type sidecarMailComposeLimits struct {
 	// The most ids of a thread it names before the one it answers: 20, the core's
 	// own bound.
 	ReferenceMaxCount int
+	// The most files that go with one message, 50, and the most bytes of them
+	// together, 35 MiB: the core's own bounds.
+	FileMaxCount      int
+	FilesMaxByteCount int64
 }
 
 func defaultSidecarMailComposeLimits() *sidecarMailComposeLimits {
@@ -68,6 +74,8 @@ func defaultSidecarMailComposeLimits() *sidecarMailComposeLimits {
 		QuoteMaxCount:         20_000,
 		MessageIdMaxByteCount: 256,
 		ReferenceMaxCount:     20,
+		FileMaxCount:          50,
+		FilesMaxByteCount:     35 * 1024 * 1024,
 	}
 }
 
@@ -136,6 +144,8 @@ type sidecarMailForm struct {
 	// mail programs that show a thread together
 	inReplyTo  string
 	references []string
+	// the files that go with it, each kept beside the draft
+	files []*sidecar.MailDraftFile
 }
 
 func (self *sidecarMailForm) recipients() []string {
@@ -166,7 +176,7 @@ func (self *sidecarMailForm) enter() *sidecarMailForm {
 // address to write from is no content.
 func (self *sidecarMailForm) writtenSince(start *sidecarMailForm) bool {
 	now, then := self.enter(), start.enter()
-	return now.subject != then.subject || now.text != then.text ||
+	return now.subject != then.subject || now.text != then.text || !sidecarMailFilesEqual(now.files, then.files) ||
 		!now.to.equal(then.to) || !now.cc.equal(then.cc) || !now.bcc.equal(then.bcc)
 }
 
@@ -181,12 +191,15 @@ type sidecarDeskDraft struct {
 	// as sidecarMailForm's
 	inReplyTo  string
 	references []string
+	// the Outbox's key, by which its files are found
+	key   string
+	files []*sidecar.MailDraftFile
 }
 
 func (self *sidecarDeskDraft) equal(other *sidecarDeskDraft) bool {
 	return self != nil && other != nil && self.from == other.from && self.subject == other.subject && self.text == other.text &&
 		slices.Equal(self.to, other.to) && slices.Equal(self.cc, other.cc) && slices.Equal(self.bcc, other.bcc) &&
-		self.inReplyTo == other.inReplyTo && slices.Equal(self.references, other.references)
+		self.inReplyTo == other.inReplyTo && slices.Equal(self.references, other.references) && sidecarMailFilesEqual(self.files, other.files)
 }
 
 // The message to ask for, nil while the form is not one that could be sent.
@@ -198,7 +211,7 @@ func (self *sidecarMailForm) draft(limits *sidecarMailComposeLimits) *sidecarDes
 	}
 	return &sidecarDeskDraft{
 		from: self.from, to: self.to.all(), cc: self.cc.all(), bcc: self.bcc.all(), subject: self.subject, text: self.text,
-		inReplyTo: self.inReplyTo, references: self.references,
+		inReplyTo: self.inReplyTo, references: self.references, files: self.files,
 	}
 }
 
