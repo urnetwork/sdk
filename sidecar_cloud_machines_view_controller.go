@@ -1,0 +1,529 @@
+//go:build !ios_extension && (!js || sidecar_page)
+
+package sdk
+
+// sidecar_cloud_machines_view_controller.go -- the machines in the person's own
+// cloud that this device manages, and the one that is open (DESIGN-UI.md CL10).
+//
+// A machine is started, stopped, resized or deleted by the key this device
+// keeps. One the network's store is on is deleted only with the person's explicit
+// word for the store too.
+
+import (
+	"context"
+	"slices"
+	"time"
+)
+
+// Hears the snapshot change. On a Go thread, so hop to the UI's.
+type SidecarCloudMachinesViewListener interface {
+	CloudMachinesViewChanged()
+}
+
+// What was asked (SidecarCloudMachinesSnapshot.ActId).
+const (
+	SidecarCloudMachineActNone   = ""
+	SidecarCloudMachineActSignIn = "sign_in"
+	SidecarCloudMachineActStart  = "start"
+	SidecarCloudMachineActStop   = "stop"
+	SidecarCloudMachineActResize = "resize"
+	SidecarCloudMachineActDelete = "delete"
+)
+
+// How the last act went (SidecarCloudMachinesSnapshot.NoticeId).
+const (
+	SidecarCloudMachineNoticeNone = ""
+	// NoticeErrorId and NoticeText say why
+	SidecarCloudMachineNoticeRefused  = "refused"
+	SidecarCloudMachineNoticeSignedIn = "signed_in"
+	SidecarCloudMachineNoticeResized  = "resized"
+	SidecarCloudMachineNoticeDeleted  = "deleted"
+	// it may have been done: what is shown once read again says
+	SidecarCloudMachineNoticeCheck = "check"
+)
+
+type SidecarCloudMachineList struct {
+	exportedList[*SidecarCloudMachine]
+}
+
+func NewSidecarCloudMachineList() *SidecarCloudMachineList {
+	return &SidecarCloudMachineList{
+		exportedList: *newExportedList[*SidecarCloudMachine](),
+	}
+}
+
+// The page as it is now.
+type SidecarCloudMachinesSnapshot struct {
+	Version  int64                    `json:"version"`
+	Read     *SidecarReadState        `json:"read"`
+	Machines *SidecarCloudMachineList `json:"machines"`
+
+	// the machine that is open, nil for none or until it is read, with how its
+	// read went
+	Machine     *SidecarCloudMachine `json:"machine"`
+	MachineKey  string               `json:"machine_key"`
+	MachineRead *SidecarReadState    `json:"machine_read"`
+	// this device keeps no key for it, or the cloud took it away: SignInHere
+	NeedsSignIn bool `json:"needs_sign_in"`
+	// this app has a browser to sign in with
+	CanSignIn bool `json:"can_sign_in"`
+
+	// the sizes it can have, and the size and disk that Price is of: at first
+	// those it has. The disk only grows
+	SizeIds   *StringList        `json:"size_ids"`
+	SizeId    string             `json:"size_id"`
+	DiskGib   int64              `json:"disk_gib"`
+	Price     *SidecarCloudPrice `json:"price"`
+	PriceRead *SidecarReadState  `json:"price_read"`
+	// the price is of another size or disk than it has: Resize
+	CanResize bool `json:"can_resize"`
+
+	ActId         string `json:"act_id"`
+	NoticeId      string `json:"notice_id"`
+	NoticeErrorId string `json:"notice_error_id"`
+	NoticeText    string `json:"notice_text"`
+}
+
+// Where the controller reads and acts. An error that is not a
+// *sidecarCloudRefusal says that what became of an act is not known. Safe for
+// concurrent use.
+type sidecarCloudMachinesViewSource interface {
+	reading(ctx context.Context) (*sidecarCloudSetupReading, error)
+	signsIn() bool
+	machines(ctx context.Context) ([]*SidecarCloudMachine, error)
+	machine(ctx context.Context, key string) (*SidecarCloudMachine, error)
+	price(ctx context.Context, choice SidecarCloudChoice, services []string) (*sidecarCloudPriced, error)
+	// signs in to the cloud a machine is in; errSidecarCloudLeft when they left it
+	signInTo(ctx context.Context, key string) error
+	start(ctx context.Context, key string) error
+	stop(ctx context.Context, key string) error
+	resize(ctx context.Context, key string, sizeId string, diskGib int64) error
+	delete(ctx context.Context, key string, withStore bool) error
+}
+
+type sidecarCloudMachinesViewState struct {
+	read     sidecarRead
+	machines []*SidecarCloudMachine
+	signsIn  bool
+
+	key         string
+	machineRead sidecarRead
+	machine     *SidecarCloudMachine
+	needsSignIn bool
+
+	sizeIds      []string
+	sizeId       string
+	diskGib      int64
+	priceRead    sidecarRead
+	priced       *SidecarCloudPrice
+	priceVersion int64
+
+	actId         string
+	noticeId      string
+	noticeErrorId string
+	noticeText    string
+}
+
+func (self *sidecarCloudMachinesViewState) dropNotice() {
+	self.noticeId, self.noticeErrorId, self.noticeText = "", "", ""
+}
+
+func (self *sidecarCloudMachinesViewState) dropPrice() {
+	self.priced, self.priceRead = nil, sidecarRead{}
+}
+
+func (self *sidecarCloudMachinesViewState) dropMachine() {
+	self.key, self.machine, self.machineRead, self.needsSignIn = "", nil, sidecarRead{}, false
+	self.sizeIds, self.sizeId, self.diskGib = nil, "", 0
+	self.dropPrice()
+}
+
+func (self *sidecarCloudMachinesViewState) canResize() bool {
+	machine := self.machine
+	return machine != nil && self.priced != nil && (self.sizeId != machine.SizeId || self.diskGib != machine.DiskByteCount>>30)
+}
+
+type SidecarCloudMachinesViewController struct {
+	*sidecarView[sidecarCloudMachinesViewState]
+	source sidecarCloudMachinesViewSource
+
+	// the goroutine's own
+	reader *sidecarReader[sidecarCloudMachinesViewState, []*SidecarCloudMachine]
+	open   sidecarViewAsks
+	sizes  sidecarViewAsks
+	prices sidecarViewAsks
+	acts   sidecarViewSends
+}
+
+func newSidecarCloudMachinesViewController(
+	ownerCtx context.Context,
+	member sidecarViewMember,
+	source sidecarCloudMachinesViewSource,
+	settings *sidecarViewSettings,
+) *SidecarCloudMachinesViewController {
+	self := &SidecarCloudMachinesViewController{source: source}
+	self.sidecarView = newSidecarView(ownerCtx, settings, sidecarCloudMachinesViewState{}, sidecarViewHooks[sidecarCloudMachinesViewState]{
+		member: member,
+		left: func(state *sidecarCloudMachinesViewState) {
+			state.read.fail(&sidecarReadError{state: SidecarReadNotAllowed}, time.Time{})
+			state.machineRead.fail(&sidecarReadError{state: SidecarReadNotAllowed}, time.Time{})
+		},
+		start: func() { self.refresh(false) },
+	})
+	self.reader = &sidecarReader[sidecarCloudMachinesViewState, []*SidecarCloudMachine]{
+		view:   self.sidecarView,
+		readOf: func(state *sidecarCloudMachinesViewState) *sidecarRead { return &state.read },
+		read:   source.machines,
+		set: func(state *sidecarCloudMachinesViewState, machines []*SidecarCloudMachine) bool {
+			state.machines = machines
+			return len(machines) == 0
+		},
+	}
+	return self
+}
+
+// Calls listener once for the changes of the snapshot that come together, until
+// the answer closes.
+func (self *SidecarCloudMachinesViewController) AddListener(listener SidecarCloudMachinesViewListener) Sub {
+	return self.listen(listener.CloudMachinesViewChanged)
+}
+
+func (self *SidecarCloudMachinesViewController) refresh(asked bool) {
+	signsIn := self.source.signsIn()
+	self.change(func(state *sidecarCloudMachinesViewState) { state.signsIn = signsIn })
+	self.reader.ask(asked)
+	self.readMachine(asked, 0)
+}
+
+// Reads the machines again, and the one that is open: the person's Retry or
+// pull.
+func (self *SidecarCloudMachinesViewController) Refresh() {
+	self.do(func() { self.refresh(true) })
+}
+
+// Opens the machine of key, one of Machines or one a page elsewhere names.
+func (self *SidecarCloudMachinesViewController) Open(key string) {
+	self.do(func() {
+		if key == "" || self.current().key == key || self.current().actId != "" {
+			return
+		}
+		self.change(func(state *sidecarCloudMachinesViewState) {
+			state.dropNotice()
+			state.dropMachine()
+			state.key = key
+			if i := slices.IndexFunc(state.machines, func(machine *SidecarCloudMachine) bool { return machine.Key == key }); 0 <= i {
+				state.setMachine(state.machines[i])
+			}
+		})
+		self.readMachine(false, 0)
+	})
+}
+
+// Closes the machine that is open.
+func (self *SidecarCloudMachinesViewController) CloseMachine() {
+	self.do(func() {
+		if self.current().actId != "" {
+			return
+		}
+		self.open.drop()
+		self.sizes.drop()
+		self.prices.drop()
+		self.change(func(state *sidecarCloudMachinesViewState) {
+			state.dropMachine()
+			state.dropNotice()
+		})
+	})
+}
+
+// How long a machine that is starting or stopping is left before it is read
+// again.
+const sidecarCloudMachineWait = 5 * time.Second
+
+func (self *SidecarCloudMachinesViewController) readMachine(asked bool, wait time.Duration) {
+	key := self.current().key
+	if key == "" {
+		return
+	}
+	self.change(func(state *sidecarCloudMachinesViewState) { state.machineRead.begin(asked) })
+	sidecarViewAsk(self.sidecarView, &self.open, func(ctx context.Context) (*SidecarCloudMachine, error) {
+		if err := sidecarViewWait(ctx, wait); err != nil {
+			return nil, err
+		}
+		return self.source.machine(ctx, key)
+	}, func(machine *SidecarCloudMachine, err error) {
+		now := time.Now()
+		self.change(func(state *sidecarCloudMachinesViewState) {
+			state.needsSignIn = false
+			if refusal, ok := err.(*sidecarCloudRefusal); ok {
+				state.needsSignIn = refusal.id == SidecarCloudErrorSignIn || refusal.id == SidecarCloudErrorAccessRemoved
+			}
+			if err != nil {
+				state.machineRead.fail(sidecarCloudReadErr(err), time.Time{})
+				return
+			}
+			sidecarReadAnswered(state, func(state *sidecarCloudMachinesViewState) *sidecarRead { return &state.machineRead }, now, func() bool {
+				state.setMachine(machine)
+				return false
+			})
+		})
+		if err != nil {
+			return
+		}
+		if self.current().sizeIds == nil {
+			self.readSizes()
+		}
+		if self.current().priced == nil {
+			self.askPrice(false)
+		}
+		switch machine.StateId {
+		case SidecarCloudMachineStarting, SidecarCloudMachineStopping:
+			self.readMachine(false, sidecarCloudMachineWait)
+		}
+	})
+}
+
+// Shows machine as it was read. The size and disk the person set stand.
+func (self *sidecarCloudMachinesViewState) setMachine(machine *SidecarCloudMachine) {
+	if last := self.machine; last == nil || self.sizeId == last.SizeId && self.diskGib == last.DiskByteCount>>30 {
+		if self.sizeId != machine.SizeId || self.diskGib != machine.DiskByteCount>>30 {
+			self.dropPrice()
+		}
+		self.sizeId, self.diskGib = machine.SizeId, machine.DiskByteCount>>30
+	}
+	self.machine = machine
+}
+
+// Reads the sizes that the machine's cloud has for its kind.
+func (self *SidecarCloudMachinesViewController) readSizes() {
+	sidecarViewAsk(self.sidecarView, &self.sizes, self.source.reading, func(reading *sidecarCloudSetupReading, err error) {
+		if err != nil {
+			return
+		}
+		offers, err := sidecarCloudOffersOf(reading.listed, SidecarCloudForAny)
+		if err != nil {
+			return
+		}
+		self.change(func(state *sidecarCloudMachinesViewState) {
+			if state.machine == nil {
+				return
+			}
+			for _, offer := range offers {
+				if offer.CloudId == state.machine.CloudId && offer.kind(state.machine.KindId) != nil {
+					state.sizeIds = offer.SizeIds.getAll()
+				}
+			}
+		})
+	})
+}
+
+func (self *SidecarCloudMachinesViewController) askPrice(settle bool) {
+	self.prices.drop()
+	state := self.current()
+	machine := state.machine
+	if machine == nil {
+		return
+	}
+	choice := SidecarCloudChoice{
+		CloudId: machine.CloudId, KindId: machine.KindId, RegionId: machine.RegionId, SizeId: state.sizeId, DiskGib: state.diskGib,
+	}
+	if !choice.whole() || choice.DiskGib < machine.DiskByteCount>>30 {
+		return
+	}
+	self.change(func(state *sidecarCloudMachinesViewState) { state.priceRead.begin(!settle) })
+	sidecarViewAsk(self.sidecarView, &self.prices, func(ctx context.Context) (*sidecarCloudPriced, error) {
+		if settle {
+			if err := sidecarViewWait(ctx, sidecarCloudTypingWait); err != nil {
+				return nil, err
+			}
+		}
+		return self.source.price(ctx, choice, nil)
+	}, func(priced *sidecarCloudPriced, err error) {
+		now := time.Now()
+		self.change(func(state *sidecarCloudMachinesViewState) {
+			if err != nil {
+				state.dropPrice()
+				state.priceRead.fail(sidecarCloudReadErr(err), time.Time{})
+				return
+			}
+			state.priceVersion += 1
+			sidecarReadAnswered(state, func(state *sidecarCloudMachinesViewState) *sidecarRead { return &state.priceRead }, now, func() bool {
+				state.priced = &priced.price
+				return false
+			})
+		})
+	})
+}
+
+// Sets the size and disk to price for the machine that is open. The disk only
+// grows.
+func (self *SidecarCloudMachinesViewController) SetSize(sizeId string, diskGib int64) {
+	self.do(func() {
+		state := self.current()
+		if state.machine == nil || state.actId != "" || !slices.Contains(state.sizeIds, sizeId) && sizeId != state.machine.SizeId ||
+			state.sizeId == sizeId && state.diskGib == diskGib {
+			return
+		}
+		self.change(func(state *sidecarCloudMachinesViewState) {
+			state.dropNotice()
+			state.dropPrice()
+			state.sizeId, state.diskGib = sizeId, diskGib
+		})
+		self.askPrice(true)
+	})
+}
+
+// Runs one act on the machine that is open, and reads it again.
+func (self *SidecarCloudMachinesViewController) act(key string, actId string, doneId string, act func(ctx context.Context) error) {
+	state := self.current()
+	if state.machine == nil && actId != SidecarCloudMachineActSignIn || state.key != key || state.actId != "" {
+		return
+	}
+	self.open.drop()
+	self.change(func(state *sidecarCloudMachinesViewState) {
+		state.dropNotice()
+		state.actId = actId
+	})
+	sidecarViewSend(self.sidecarView, &self.acts, func(ctx context.Context) (bool, error) {
+		return true, act(ctx)
+	}, func(_ bool, err error) {
+		self.change(func(state *sidecarCloudMachinesViewState) {
+			state.actId = ""
+			refusal, refused := err.(*sidecarCloudRefusal)
+			switch {
+			case err == nil:
+				state.noticeId = doneId
+				if actId == SidecarCloudMachineActDelete {
+					state.machines = slices.DeleteFunc(slices.Clone(state.machines), func(machine *SidecarCloudMachine) bool { return machine.Key == key })
+					state.dropMachine()
+				}
+				if actId == SidecarCloudMachineActResize {
+					// what is read next is what it has
+					state.machine = nil
+				}
+			case err == errSidecarCloudLeft:
+			case refused:
+				state.noticeId, state.noticeErrorId, state.noticeText = SidecarCloudMachineNoticeRefused, refusal.id, sidecarShownText(refusal.text)
+				state.needsSignIn = state.needsSignIn || refusal.id == SidecarCloudErrorSignIn || refusal.id == SidecarCloudErrorAccessRemoved
+			default:
+				state.noticeId = SidecarCloudMachineNoticeCheck
+			}
+		})
+		self.reader.ask(false)
+		self.readMachine(false, 0)
+	})
+}
+
+// Signs in to the machine's cloud on this device, which then keeps a key of its
+// own for it.
+func (self *SidecarCloudMachinesViewController) SignInHere(key string) {
+	self.do(func() {
+		signsIn := self.source.signsIn()
+		self.change(func(state *sidecarCloudMachinesViewState) { state.signsIn = signsIn })
+		if !signsIn {
+			self.change(func(state *sidecarCloudMachinesViewState) {
+				state.noticeId, state.noticeErrorId = SidecarCloudMachineNoticeRefused, SidecarCloudErrorNoBrowser
+			})
+			return
+		}
+		self.act(key, SidecarCloudMachineActSignIn, SidecarCloudMachineNoticeSignedIn, func(ctx context.Context) error {
+			return self.source.signInTo(ctx, key)
+		})
+	})
+}
+
+// Starts the machine, which its cloud bills for.
+func (self *SidecarCloudMachinesViewController) StartMachine(key string) {
+	self.do(func() {
+		if machine := self.current().machine; machine != nil && machine.StateId == SidecarCloudMachineStopped {
+			self.act(key, SidecarCloudMachineActStart, SidecarCloudMachineNoticeNone, func(ctx context.Context) error { return self.source.start(ctx, key) })
+		}
+	})
+}
+
+// Stops the machine. The devices of a store that it holds work from what they
+// keep.
+func (self *SidecarCloudMachinesViewController) StopMachine(key string) {
+	self.do(func() {
+		if machine := self.current().machine; machine != nil && machine.StateId == SidecarCloudMachineRunning {
+			self.act(key, SidecarCloudMachineActStop, SidecarCloudMachineNoticeNone, func(ctx context.Context) error { return self.source.stop(ctx, key) })
+		}
+	})
+}
+
+// Moves the machine to the size and disk that priceVersion priced. It stops for
+// that.
+func (self *SidecarCloudMachinesViewController) Resize(priceVersion int64) {
+	self.do(func() {
+		state := self.current()
+		if !state.canResize() || state.priceVersion != priceVersion {
+			return
+		}
+		self.act(state.key, SidecarCloudMachineActResize, SidecarCloudMachineNoticeResized, func(ctx context.Context) error {
+			return self.source.resize(ctx, state.key, state.sizeId, state.diskGib)
+		})
+	})
+}
+
+// Deletes the machine and its disk. withStore is the person's explicit "Delete
+// the store too", without which one that holds the network's store stands.
+func (self *SidecarCloudMachinesViewController) Delete(key string, withStore bool) {
+	self.do(func() {
+		machine := self.current().machine
+		if machine == nil || machine.Key != key || self.current().actId != "" {
+			return
+		}
+		if machine.HoldsStore && !withStore {
+			self.change(func(state *sidecarCloudMachinesViewState) {
+				state.noticeId, state.noticeErrorId, state.noticeText = SidecarCloudMachineNoticeRefused, SidecarCloudErrorHoldsStore, ""
+			})
+			return
+		}
+		self.act(key, SidecarCloudMachineActDelete, SidecarCloudMachineNoticeDeleted, func(ctx context.Context) error {
+			return self.source.delete(ctx, key, withStore)
+		})
+	})
+}
+
+// The notice was seen.
+func (self *SidecarCloudMachinesViewController) DismissNotice() {
+	self.do(func() {
+		self.change(func(state *sidecarCloudMachinesViewState) { state.dropNotice() })
+	})
+}
+
+// The page now.
+func (self *SidecarCloudMachinesViewController) GetSnapshot() *SidecarCloudMachinesSnapshot {
+	return self.GetSnapshotSince(0)
+}
+
+// The page now, whole whatever the app holds: it has no list that is long.
+func (self *SidecarCloudMachinesViewController) GetSnapshotSince(heldVersion int64) *SidecarCloudMachinesSnapshot {
+	state, version, _ := self.since(heldVersion)
+	snapshot := &SidecarCloudMachinesSnapshot{
+		Version:       version,
+		Read:          state.read.snapshot(),
+		Machines:      NewSidecarCloudMachineList(),
+		Machine:       state.machine,
+		MachineKey:    state.key,
+		MachineRead:   state.machineRead.snapshot(),
+		NeedsSignIn:   state.needsSignIn,
+		CanSignIn:     state.signsIn,
+		SizeIds:       NewStringList(),
+		SizeId:        state.sizeId,
+		DiskGib:       state.diskGib,
+		PriceRead:     state.priceRead.snapshot(),
+		CanResize:     state.canResize() && state.actId == "",
+		ActId:         state.actId,
+		NoticeId:      state.noticeId,
+		NoticeErrorId: state.noticeErrorId,
+		NoticeText:    state.noticeText,
+	}
+	snapshot.Machines.addAll(state.machines...)
+	snapshot.SizeIds.addAll(state.sizeIds...)
+	if state.priced != nil {
+		price := *state.priced
+		price.Version = state.priceVersion
+		snapshot.Price = &price
+	}
+	return snapshot
+}

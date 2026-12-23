@@ -2,10 +2,22 @@
 
 package sdk
 
+import "sync/atomic"
+
 // Each screen's controller starts, stops and closes as every other: an action
 // named as one of these would hide it from the bindings.
 var _ = []ViewController{
-	(*SidecarShellViewController)(nil),
+	(*SidecarApprovalsViewController)(nil),
+	(*SidecarAutoApprovalsViewController)(nil),
+	(*SidecarCloudMachinesViewController)(nil),
+	(*SidecarCloudSetupViewController)(nil),
+	(*SidecarConnectionsViewController)(nil),
+	(*SidecarDisclosuresViewController)(nil),
+	(*SidecarOtherDevicesViewController)(nil),
+	(*SidecarStorageMoveViewController)(nil),
+	(*SidecarStoragePairingViewController)(nil),
+	(*SidecarStorageViewController)(nil),
+	(*SidecarSupportViewController)(nil),
 }
 
 // Does again until the window, which grows by a page each time it is read again,
@@ -15,4 +27,13 @@ func testWindowGrown(count func() int, again func()) {
 		held = count()
 		again()
 	}
+}
+
+// Whose view it is, as a test sets it.
+type testShownMember struct {
+	left atomic.Bool
+}
+
+func (self *testShownMember) current() bool {
+	return !self.left.Load()
 }

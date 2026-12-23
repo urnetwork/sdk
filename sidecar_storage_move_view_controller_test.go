@@ -1,0 +1,434 @@
+//go:build !ios_extension && (!js || sidecar_page)
+
+package sdk
+
+// Moving storage over moves that stand in.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/urnetwork/connect"
+)
+
+type testMoveSource struct {
+	stateLock sync.Mutex
+	changed   func()
+	value     *sidecarMovesReading
+	err       error
+	acts      []string
+	result    *SidecarResult
+	actErr    error
+	// what the act leaves
+	then func()
+}
+
+func (self *testMoveSource) set(change func()) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	change()
+}
+
+func (self *testMoveSource) show(migrations ...*SidecarMigration) {
+	var changed func()
+	self.set(func() {
+		self.value = &sidecarMovesReading{migrations: migrations, holderName: "nas", holderReachable: true}
+		changed = self.changed
+	})
+	changed()
+}
+
+func (self *testMoveSource) follow(ctx context.Context, changed func()) {
+	self.set(func() { self.changed = changed })
+	changed()
+}
+
+func (self *testMoveSource) reading() (reading *sidecarMovesReading, err error) {
+	self.set(func() { reading, err = self.value, self.err })
+	return
+}
+
+func (self *testMoveSource) refresh(ctx context.Context) error {
+	return sidecarViewWait(ctx, time.Second)
+}
+
+func (self *testMoveSource) act(ctx context.Context, act string) (result *SidecarResult, err error) {
+	if err := sidecarViewWait(ctx, time.Second); err != nil {
+		return nil, err
+	}
+	self.set(func() {
+		self.acts = append(self.acts, act)
+		result, err = self.result, self.actErr
+		if self.then != nil {
+			self.then()
+		}
+	})
+	return
+}
+
+func (self *testMoveSource) start(ctx context.Context, migration *SidecarMigration, placeKey string) (*SidecarResult, error) {
+	return self.act(ctx, strings.TrimSpace("start "+placeKey))
+}
+
+func (self *testMoveSource) answer(ctx context.Context, clash *SidecarMigrationClash, choiceId string) (*SidecarResult, error) {
+	return self.act(ctx, "answer "+clash.Name+" "+choiceId)
+}
+
+func (self *testMoveSource) pause(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
+	return self.act(ctx, "pause")
+}
+
+func (self *testMoveSource) resume(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
+	return self.act(ctx, "resume")
+}
+
+// A move of sam-phone's island to nas, with what change makes of it.
+func testMigration(state string, change func(migration *SidecarMigration)) *SidecarMigration {
+	migration := &SidecarMigration{
+		MigrationId: NewId(), Reason: "designated", State: state, Driver: true,
+		Source: SidecarStorageStoreIsland, SourceName: "sam-phone",
+		Destination: SidecarStorageStoreNetwork, DestinationId: NewId(), DestinationName: "nas",
+		Choices: NewSidecarDeviceList(), Repos: NewSidecarMigrationRepoList(), Clashes: NewSidecarMigrationClashList(), Readmit: NewSidecarDeviceList(),
+		RoomByteCount: -1,
+	}
+	if change != nil {
+		change(migration)
+	}
+	return migration
+}
+
+// The same move later, with what change makes of it.
+func testMigrationLater(migration *SidecarMigration, change func(migration *SidecarMigration)) *SidecarMigration {
+	later := *migration
+	later.Repos = NewSidecarMigrationRepoList()
+	for _, repo := range migration.Repos.getAll() {
+		next := *repo
+		later.Repos.Add(&next)
+	}
+	later.Clashes = NewSidecarMigrationClashList()
+	for _, clash := range migration.Clashes.getAll() {
+		next := *clash
+		later.Clashes.Add(&next)
+	}
+	change(&later)
+	return &later
+}
+
+func testMoveRepo(name string, step string, byteCount int64) *SidecarMigrationRepo {
+	return &SidecarMigrationRepo{RepoId: NewId(), Name: name, Kind: "REPO_KIND_GENERAL", Step: step, Admin: true, ByteCount: byteCount, ObjectCount: 1, Finished: step == "freed" || step == "skipped"}
+}
+
+func testMoveClash(repo *SidecarMigrationRepo, order int32, choiceIds ...string) *SidecarMigrationClash {
+	clash := &SidecarMigrationClash{
+		ClashId: NewId(), Detected: true, Reason: "name", RepoId: repo.RepoId, Name: repo.Name, Kind: repo.Kind, Choices: NewStringList(),
+		KeepBothName: repo.Name + " (sam-phone)", Order: order, Open: true,
+	}
+	clash.Choices.addAll(choiceIds...)
+	return clash
+}
+
+type testMovePage struct {
+	*SidecarStorageMoveViewController
+	source *testMoveSource
+	member *testShownMember
+	app    *sidecarTestApp[SidecarStorageMoveSnapshot]
+	rows   sidecarTestHolder[SidecarStorageMoveRepoRow]
+}
+
+func (self *testMovePage) StorageMoveViewChanged() {
+	self.app.changed()
+}
+
+func (self *testMovePage) settled() *SidecarStorageMoveSnapshot {
+	sidecarViewSettle()
+	return self.app.read()
+}
+
+func testMovePageShown(t *testing.T, test func(t *testing.T, page *testMovePage), migrations ...*SidecarMigration) {
+	t.Helper()
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		page := &testMovePage{
+			source: &testMoveSource{
+				value:  &sidecarMovesReading{migrations: migrations, holderName: "nas", holderReachable: true},
+				result: &SidecarResult{Ok: true},
+			},
+			member: &testShownMember{},
+		}
+		page.SidecarStorageMoveViewController = newSidecarStorageMoveViewController(ownerCtx, page.member, page.source, defaultSidecarViewSettings(), defaultSidecarListSettings())
+		page.app = &sidecarTestApp[SidecarStorageMoveSnapshot]{
+			t:         t,
+			since:     page.GetSnapshotSince,
+			versionOf: func(snapshot *SidecarStorageMoveSnapshot) int64 { return snapshot.Version },
+			apply: func(snapshot *SidecarStorageMoveSnapshot) {
+				page.rows.apply(t, snapshot.List, snapshot.Rows.getAll(), nil)
+			},
+		}
+		page.AddListener(page)
+		page.Start()
+		page.settled()
+		test(t, page)
+		page.app.checkGiven()
+	})
+}
+
+func TestSidecarStorageMoveSteps(t *testing.T) {
+	open := testMoveClash(testMoveRepo("notes", "", 1), 1, SidecarMigrationSkip)
+	review := testMoveClash(testMoveRepo("settings", "review", 1), 1)
+	review.Open, review.Review = true, true
+	with := func(clash *SidecarMigrationClash) func(migration *SidecarMigration) {
+		return func(migration *SidecarMigration) { migration.Clashes.Add(clash) }
+	}
+	for name, test := range map[string]struct {
+		state  string
+		change func(migration *SidecarMigration)
+		stepId string
+	}{
+		"nothing listed yet":      {"pending", nil, SidecarStorageMoveStepNew},
+		"an act of it runs":       {"pending", func(migration *SidecarMigration) { migration.Running = true }, SidecarStorageMoveStepMoving},
+		"what moves needs a look": {"paused", func(migration *SidecarMigration) { migration.NeedsReview = true }, SidecarStorageMoveStepReview},
+		"it was looked at":        {"paused", func(migration *SidecarMigration) { migration.NeedsReview, migration.Reviewed = true, true }, SidecarStorageMoveStepPaused},
+		"a clash":                 {"clash", with(open), SidecarStorageMoveStepClash},
+		"settings to be signed":   {"clash", with(review), SidecarStorageMoveStepSettings},
+		"it runs":                 {"running", with(open), SidecarStorageMoveStepMoving},
+		"it failed":               {"failed", with(open), SidecarStorageMoveStepFailed},
+		"it is done":              {"done", nil, SidecarStorageMoveStepDone},
+	} {
+		if stepId := sidecarMoveStepOf(testMigration(test.state, test.change)); stepId != test.stepId {
+			t.Errorf("%s: %s", name, stepId)
+		}
+	}
+}
+
+// What moves is counted without what stays, and a repo that was skipped was not
+// moved.
+func TestSidecarStorageMoveCounts(t *testing.T) {
+	elsewhere := testMoveRepo("team", "inventoried", 5)
+	elsewhere.Admin = false
+	migration := testMigration("running", func(migration *SidecarMigration) {
+		migration.Repos.addAll(
+			testMoveRepo("notes", "freed", 40), testMoveRepo("photos", "skipped", 1000), testMoveRepo("code", "copied", 50),
+			testMoveRepo("mail", "verified", 5), elsewhere,
+		)
+		migration.ByteCount, migration.EstimateMillis, migration.RoomByteCount = 1100, 10_000, 59
+		migration.Readmit.Add(&SidecarDevice{SidecarId: NewId()})
+	})
+	now := newSidecarMoveReading(&sidecarMovesReading{}, migration)
+	connect.AssertEqual(t, now.move.RepoCount, int64(4))
+	connect.AssertEqual(t, now.move.ByteCount, int64(100))
+	connect.AssertEqual(t, now.move.MovedRepoCount, int64(1))
+	connect.AssertEqual(t, now.move.MovedByteCount, int64(40))
+	connect.AssertEqual(t, now.move.SkippedByteCount, int64(1000))
+	connect.AssertEqual(t, now.move.ElsewhereRepoCount, int64(1))
+	connect.AssertEqual(t, now.move.NowRepoName, "code")
+	connect.AssertEqual(t, now.move.NowRepoState, SidecarStorageMoveRepoMoving)
+	connect.AssertEqual(t, now.move.RemainingMillis, int64(6000))
+	connect.AssertEqual(t, now.move.NoRoom, true)
+	connect.AssertEqual(t, now.move.ReadmitCount, int64(1))
+	connect.AssertEqual(t, now.move.CanPause, true)
+	connect.AssertEqual(t, now.rows[3].StateId, SidecarStorageMoveRepoFreeing)
+	connect.AssertEqual(t, now.rows[0].KindId, "general")
+}
+
+// Start says yes to the plan that was shown, once, and to a place it offers.
+func TestSidecarStorageMoveStarts(t *testing.T) {
+	nasId := NewId()
+	migration := testMigration("pending", func(migration *SidecarMigration) {
+		migration.Destination, migration.DestinationId, migration.DestinationName = "", nil, ""
+		migration.Choices.addAll(&SidecarDevice{SidecarId: nasId, Name: "nas", State: "live"}, &SidecarDevice{State: SidecarStorageStoreHosted})
+	})
+	testMovePageShown(t, func(t *testing.T, page *testMovePage) {
+		move := page.app.read().Move
+		connect.AssertEqual(t, move.StepId, SidecarStorageMoveStepNew)
+		connect.AssertEqual(t, move.To == nil, true)
+		connect.AssertEqual(t, move.Places.Len(), 2)
+		connect.AssertEqual(t, move.Places.Get(1).Key, SidecarStorageMoveToHosted)
+		page.StartMove(move.PlanVersion, "")
+		page.StartMove(move.PlanVersion, NewId().String())
+		page.StartMove(move.PlanVersion+1, nasId.String())
+		page.settled()
+		connect.AssertEqual(t, len(page.source.acts), 0)
+
+		notes := testMoveRepo("notes", "inventoried", 10)
+		listed := testMigrationLater(migration, func(migration *SidecarMigration) {
+			migration.State, migration.NeedsReview = "paused", true
+			migration.Destination, migration.DestinationId, migration.DestinationName = SidecarStorageStoreNetwork, nasId, "nas"
+			migration.Repos.Add(notes)
+		})
+		page.source.set(func() {
+			page.source.then = func() { page.source.value = &sidecarMovesReading{migrations: []*SidecarMigration{listed}} }
+		})
+		page.StartMove(move.PlanVersion, nasId.String())
+		page.StartMove(move.PlanVersion, nasId.String())
+		synctest.Wait()
+		connect.AssertEqual(t, page.app.read().ActId, SidecarStorageMoveActStart)
+		snapshot := page.settled()
+		connect.AssertEqual(t, page.source.acts, []string{"start " + nasId.String()})
+		connect.AssertEqual(t, snapshot.Move.StepId, SidecarStorageMoveStepReview)
+		connect.AssertEqual(t, len(page.rows.rows), 1)
+
+		// it grew since the person looked: they look again
+		page.source.set(func() {
+			page.source.then = nil
+			page.source.value = &sidecarMovesReading{migrations: []*SidecarMigration{testMigrationLater(listed, func(migration *SidecarMigration) {
+				migration.Repos.getAll()[0].ByteCount = 99
+			})}}
+		})
+		page.StartMove(snapshot.Move.PlanVersion, "")
+		later := page.settled()
+		connect.AssertEqual(t, len(page.source.acts), 1)
+		connect.AssertEqual(t, later.Move.PlanVersion, snapshot.Move.PlanVersion+1)
+		page.StartMove(later.Move.PlanVersion, "")
+		page.settled()
+		connect.AssertEqual(t, len(page.source.acts), 2)
+	}, migration)
+}
+
+// One clash at a time, in order, answered as it was shown with a choice it has.
+func TestSidecarStorageMoveClashes(t *testing.T) {
+	notes, book := testMoveRepo("notes", "inventoried", 10), testMoveRepo("book", "inventoried", 20)
+	second := testMoveClash(notes, 2, SidecarMigrationKeepBoth, SidecarMigrationMerge, SidecarMigrationSkip)
+	first := testMoveClash(book, 1, SidecarMigrationMerge, SidecarMigrationSkip)
+	migration := testMigration("clash", func(migration *SidecarMigration) {
+		migration.Repos.addAll(notes, book)
+		migration.Clashes.addAll(second, first)
+	})
+	testMovePageShown(t, func(t *testing.T, page *testMovePage) {
+		snapshot := page.app.read()
+		connect.AssertEqual(t, snapshot.Move.OpenClashCount, int64(2))
+		clash := snapshot.Clash
+		connect.AssertEqual(t, []any{clash.RepoName, clash.Number, clash.Count, clash.ByteCount, clash.KeepBothName}, []any{"book", int64(1), int64(2), int64(20), ""})
+		page.Answer(clash.Version, SidecarMigrationKeepBoth)
+		page.Answer(clash.Version+1, SidecarMigrationMerge)
+		page.settled()
+		connect.AssertEqual(t, len(page.source.acts), 0)
+
+		answered := testMigrationLater(migration, func(migration *SidecarMigration) {
+			migration.Clashes.getAll()[1].Open = false
+			migration.Clashes.getAll()[1].Choice = SidecarMigrationMerge
+		})
+		page.source.set(func() {
+			page.source.then = func() { page.source.value = &sidecarMovesReading{migrations: []*SidecarMigration{answered}} }
+		})
+		page.Answer(clash.Version, SidecarMigrationMerge)
+		page.Answer(clash.Version, SidecarMigrationMerge)
+		next := page.settled().Clash
+		connect.AssertEqual(t, page.source.acts, []string{"answer book merge"})
+		connect.AssertEqual(t, []any{next.RepoName, next.Number, next.KeepBothName}, []any{"notes", int64(2), "notes (sam-phone)"})
+		connect.AssertEqual(t, next.Version, clash.Version+1)
+		connect.AssertEqual(t, page.rows.rows[1].ChoiceId, SidecarMigrationMerge)
+		// the answer to the last one is not one to this
+		page.Answer(clash.Version, SidecarMigrationMerge)
+		page.settled()
+		connect.AssertEqual(t, len(page.source.acts), 1)
+	}, migration)
+}
+
+func TestSidecarStorageMovePausesAndResumes(t *testing.T) {
+	migration := testMigration("running", func(migration *SidecarMigration) { migration.Repos.Add(testMoveRepo("notes", "copied", 10)) })
+	testMovePageShown(t, func(t *testing.T, page *testMovePage) {
+		key := page.app.read().Move.Key
+		page.Resume(key)
+		page.Pause("another")
+		page.source.set(func() {
+			page.source.then = func() {
+				page.source.value = &sidecarMovesReading{migrations: []*SidecarMigration{testMigrationLater(migration, func(migration *SidecarMigration) { migration.State = "paused" })}}
+			}
+		})
+		page.Pause(key)
+		connect.AssertEqual(t, page.settled().Move.StepId, SidecarStorageMoveStepPaused)
+		page.source.set(func() { page.source.result, page.source.actErr = nil, errors.New("no answer") })
+		page.Resume(key)
+		connect.AssertEqual(t, page.settled().NoticeId, SidecarStorageNoticeCheck)
+		connect.AssertEqual(t, page.source.acts, []string{"pause", "resume"})
+	}, migration)
+}
+
+// Another device's move is shown with who does it. While that one is away, or
+// where this device may not drive it, nothing is asked of it.
+func TestSidecarStorageMoveElsewhere(t *testing.T) {
+	held := testMigration("running", func(migration *SidecarMigration) { migration.HeldElsewhere = true })
+	testMovePageShown(t, func(t *testing.T, page *testMovePage) {
+		move := page.app.read().Move
+		connect.AssertEqual(t, move.DoneByName, "nas")
+		connect.AssertEqual(t, move.CanPause, true)
+		page.source.set(func() {
+			page.source.value = &sidecarMovesReading{migrations: []*SidecarMigration{held}, holderName: "nas"}
+		})
+		page.Pause(move.Key)
+		page.Refresh()
+		move = page.settled().Move
+		connect.AssertEqual(t, move.Waits, true)
+		connect.AssertEqual(t, move.CanPause, false)
+
+		pending := testMigration("pending", func(migration *SidecarMigration) { migration.Driver = false })
+		page.source.show(pending)
+		move = page.settled().Move
+		connect.AssertEqual(t, move.NotHere, true)
+		connect.AssertEqual(t, move.CanStart, false)
+		page.StartMove(move.PlanVersion, "")
+		page.settled()
+		connect.AssertEqual(t, len(page.source.acts), 0)
+	}, held)
+}
+
+// The move that is shown stays shown to its end; another is chosen.
+func TestSidecarStorageMoveStaysShown(t *testing.T) {
+	first := testMigration("pending", nil)
+	second := testMigration("running", nil)
+	testMovePageShown(t, func(t *testing.T, page *testMovePage) {
+		snapshot := page.app.read()
+		connect.AssertEqual(t, snapshot.Move.Key, second.MigrationId.String())
+		connect.AssertEqual(t, snapshot.Moves.Len(), 2)
+		page.source.show(first, testMigrationLater(second, func(migration *SidecarMigration) { migration.State = "done" }))
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.Move.Key, second.MigrationId.String())
+		connect.AssertEqual(t, snapshot.Move.StepId, SidecarStorageMoveStepDone)
+		page.Choose("another")
+		page.Choose(first.MigrationId.String())
+		connect.AssertEqual(t, page.settled().Move.Key, first.MigrationId.String())
+
+		page.source.show()
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.Read.State, SidecarReadEmpty)
+		connect.AssertEqual(t, snapshot.Move == nil, true)
+
+		page.source.show(first)
+		page.settled()
+		page.member.left.Store(true)
+		page.Refresh()
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.Read.State, SidecarReadNotAllowed)
+		connect.AssertEqual(t, snapshot.Move == nil, true)
+	}, first, second)
+}
+
+// A move of 5,000 repos: the page has a window of them, a repo that moved is one
+// row, and progress is no new plan.
+func TestSidecarStorageMoveViewPerf(t *testing.T) {
+	migration := testMigration("running", func(migration *SidecarMigration) {
+		for i := range 5000 {
+			migration.Repos.Add(testMoveRepo(fmt.Sprintf("repo %04d", i), "inventoried", 10))
+		}
+	})
+	testMovePageShown(t, func(t *testing.T, page *testMovePage) {
+		testWindowGrown(func() int { return len(page.rows.rows) }, func() {
+			page.source.show(migration)
+			page.settled()
+		})
+		snapshot := page.app.read()
+		connect.AssertEqual(t, len(page.rows.rows), defaultSidecarListSettings().RowLimit)
+		added := page.rows.addedRowCount
+		page.source.show(testMigrationLater(migration, func(migration *SidecarMigration) { migration.Repos.getAll()[2].Step = "freed" }))
+		later := page.settled()
+		connect.AssertEqual(t, page.rows.addedRowCount-added, 1)
+		connect.AssertEqual(t, page.rows.rows[2].StateId, SidecarStorageMoveRepoMoved)
+		connect.AssertEqual(t, later.Move.MovedByteCount, int64(10))
+		connect.AssertEqual(t, later.Move.PlanVersion, snapshot.Move.PlanVersion)
+	}, migration)
+}
