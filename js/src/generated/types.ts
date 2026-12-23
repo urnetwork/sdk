@@ -1397,6 +1397,7 @@ export interface SidecarStorageStatus {
   holder_cloud?: string;
   holder_account?: string;
   grace_kind?: string;
+  grace_reason?: string;
   grace_end_millis?: number;
   grace_warning_millis?: number;
   clearable?: boolean;
@@ -1407,6 +1408,9 @@ export interface SidecarStorageStatus {
   disk_byte_count?: number;
   disk_free_byte_count?: number;
   full?: boolean;
+  format2?: boolean;
+  format2_purge?: boolean;
+  format2_drop?: boolean;
   cache_byte_count?: number;
   cache_cap_byte_count?: number;
   queued_count?: number;

@@ -2056,6 +2056,8 @@ EXPORTS
 	urnet_sidecar_connections_connect
 	urnet_sidecar_connections_disconnect
 	urnet_sidecar_connections_dismiss_replace
+	urnet_sidecar_connections_leave
+	urnet_sidecar_connections_leave_plan
 	urnet_sidecar_connections_list
 	urnet_sidecar_connections_replace
 	urnet_sidecar_connections_services
@@ -2493,6 +2495,7 @@ EXPORTS
 	urnet_sidecar_storage_set_backup
 	urnet_sidecar_storage_set_cache_cap
 	urnet_sidecar_storage_set_cap
+	urnet_sidecar_storage_set_format2
 	urnet_sidecar_storage_set_keep_offline
 	urnet_sidecar_storage_set_mail_store_receiver
 	urnet_sidecar_storage_set_store_indexer
