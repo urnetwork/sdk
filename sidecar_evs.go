@@ -3,7 +3,7 @@
 // SidecarEvs (§18.5, D-SDK-2; SDK-M8-03, SDK-M10-05): an app's calls on its network's evs repos, each a thin mapping
 // onto the core's EvsClient: CreateRepo with its private flag (owner decision 181), ReadHead, ReadVersion, History with
 // format 2's states, Write of at most 1 MiB on a file-mode ref with its versioning setting, AddRepoChangeListener,
-// VerifiedSince and Erasures, and the drop calls (sidecar_evs_drop.go). Tokens are derived and decrypted in the core, so
+// VerifiedSince and Erasures, the drop calls (sidecar_evs_drop.go) and a file's erasure (sidecar_evs_erase.go). Tokens are derived and decrypted in the core, so
 // nothing here touches a key, and every check the core makes stands behind each call: nothing here skips one, and
 // beside its own bounds this layer adds one, D-SDK-29's, before the drop calls reach the core.
 //
@@ -29,6 +29,7 @@
 //	                        core's tries, which nothing placed on the pinned history (the core's ErrEvsReadStale): no
 //	                        alarm was raised, and the call may go again
 //	EVS_DROP_*              the drop calls' own refusals (sidecar_evs_drop.go)
+//	EVS_ERASE_*             a file's erasure's own refusals (sidecar_evs_erase.go)
 //	EVS_<refusal>           evs's own answer, its refusal code's name less EVS_REFUSAL_: EVS_PATH_CONFLICT, a
 //	                        versionless path's 409, surfaced and never retried by rebasing (§11.7); EVS_SCOPE; ...
 //	EVS_UNAVAILABLE         the Sidecar closed, or the call's context ended, before an answer
@@ -148,6 +149,10 @@ type sidecarEvsBackend interface {
 	Write(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsWriteArgs) (*sidecar.EvsWriteResult, error)
 	// sidecar.EvsRepo.Erasures of repoId.
 	Erasures(ctx context.Context, repoId sidecar.Id) ([]*sidecar.SidecarErasure, error)
+	// sidecar.EvsRepo.PreviewFileErase of repoId.
+	PreviewFileErase(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsFileErasePreviewArgs) (*sidecar.EvsFileErasePreview, error)
+	// sidecar.EvsRepo.EraseFile of repoId.
+	EraseFile(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsFileEraseArgs) (*sidecar.EvsFileErased, error)
 	// sidecar.EvsRepo.VerifiedSince of repoId's ref.
 	VerifiedSince(repoId sidecar.Id, refId sidecar.Id) time.Time
 	// Leases every ref of repoId whole (sidecar.EvsRepo.Subscribe), answering what ends the lease.
@@ -367,8 +372,10 @@ func NewSidecarErasureList() *SidecarErasureList {
 type SidecarErasures struct {
 	Ok       bool                `json:"ok"`
 	Erasures *SidecarErasureList `json:"erasures,omitempty"`
-	Code     string              `json:"code,omitempty"`
-	Message  string              `json:"message,omitempty"`
+	// The words an app shows beside every list of holders: the copies no device reports (§11.12's holders row).
+	UnknownCopies string `json:"unknown_copies,omitempty"`
+	Code          string `json:"code,omitempty"`
+	Message       string `json:"message,omitempty"`
 }
 
 // Answers an Erasures call once.
@@ -560,6 +567,9 @@ func sidecarEvsCodeOf(err error) string {
 	}
 	if _, offline := sidecar.EvsHolderOfflineOf(err); offline {
 		return sidecarEvsCodeHolderOffline
+	}
+	if code := sidecarEvsFileEraseCodeOf(err); code != "" {
+		return code
 	}
 	if code := sidecarEvsFormat2CodeOf(err); code != "" {
 		return code
@@ -883,21 +893,45 @@ func (self *SidecarEvs) Erasures(repoId *Id, callback SidecarErasuresCallback) {
 			for _, erasure := range erasures {
 				list.Add(sidecarErasureOf(erasure))
 			}
-			return &SidecarErasures{Ok: true, Erasures: list}
+			return &SidecarErasures{Ok: true, Erasures: list, UnknownCopies: sidecar.SidecarErasureUnknownCopies}
 		}, connect.ApiCallback[*SidecarErasures](callback))
 	})
 }
 
 // The bound erasure of the core's.
 func sidecarErasureOf(erasure *sidecar.SidecarErasure) *SidecarErasure {
-	return &SidecarErasure{
-		ErasureId:     newId([16]byte(erasure.ErasureId)),
-		State:         erasure.State,
-		ObjectsLeft:   erasure.ObjectsLeft,
-		BytesLeft:     erasure.BytesLeft,
-		NextTryMillis: sidecarMillisOf(erasure.NextTry),
-		FinishMillis:  sidecarMillisOf(erasure.Finish),
+	bound := &SidecarErasure{
+		ErasureId:      newId([16]byte(erasure.ErasureId)),
+		State:          erasure.State,
+		ObjectsLeft:    erasure.ObjectsLeft,
+		BytesLeft:      erasure.BytesLeft,
+		NextTryMillis:  sidecarMillisOf(erasure.NextTry),
+		FinishMillis:   sidecarMillisOf(erasure.Finish),
+		Path:           erasure.Path,
+		ErasedAtMillis: sidecarMillisOf(erasure.ErasedAt),
+		HoldersKnown:   erasure.HoldersKnown,
 	}
+	if erasure.EraserSidecarId != (sidecar.Id{}) {
+		bound.EraserSidecarId = newId([16]byte(erasure.EraserSidecarId))
+	}
+	if 0 < len(erasure.Holders) {
+		bound.Holders = sidecarErasureHoldersOf(erasure.Holders)
+	}
+	return bound
+}
+
+// The bound holders of the core's.
+func sidecarErasureHoldersOf(holders []*sidecar.SidecarErasureHolder) *SidecarErasureHolderList {
+	list := NewSidecarErasureHolderList()
+	for _, holder := range holders {
+		list.Add(&SidecarErasureHolder{
+			SidecarId:      newId([16]byte(holder.SidecarId)),
+			MemberId:       sidecarIdOf(holder.MemberId),
+			LastSyncMillis: sidecarMillisOf(holder.LastSync),
+			Removed:        holder.Removed,
+		})
+	}
+	return list
 }
 
 // Calls listener with each commit the core verifies on any ref of repoId, once each, in order, on a Go thread, until

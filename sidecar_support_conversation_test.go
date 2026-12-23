@@ -698,6 +698,10 @@ func TestSupportControlWireMatchesUr(t *testing.T) {
 		sidecarControlMethodSupportStateWatch: "DaemonMethodSupportStateWatch",
 		sidecarControlMethodSupportResend:     "DaemonMethodSupportResend",
 		sidecarControlMethodSupportDiscard:    "DaemonMethodSupportDiscard",
+
+		sidecarControlMethodSupportAuto:        "DaemonMethodSupportAuto",
+		sidecarControlMethodSupportAutoSet:     "DaemonMethodSupportAutoSet",
+		sidecarControlMethodSupportAutoPreview: "DaemonMethodSupportAutoPreview",
 	} {
 		if !strings.Contains(daemon[name], strconv.Quote(own)) {
 			t.Errorf("%s is not %q: %s", name, own, daemon[name])
@@ -706,7 +710,8 @@ func TestSupportControlWireMatchesUr(t *testing.T) {
 	for declaration, fields := range map[string][]string{
 		"DaemonSupportParams": {`json:"network,omitempty"`, `json:"entry,omitempty"`, `json:"status,omitempty"`, `json:"text,omitempty"`,
 			`json:"kind,omitempty"`, `json:"logs,omitempty"`, `json:"files,omitempty"`, `json:"secret_confirmed,omitempty"`,
-			`json:"agents,omitempty"`, `json:"agent_logs,omitempty"`, `json:"revision,omitempty"`, `json:"client_ref,omitempty"`},
+			`json:"agents,omitempty"`, `json:"agent_logs,omitempty"`, `json:"revision,omitempty"`, `json:"client_ref,omitempty"`,
+			`json:"code,omitempty"`, `json:"auto,omitempty"`, `json:"agent,omitempty"`, `json:"days,omitempty"`},
 		"DaemonSupportFile":       {`json:"name"`, `json:"data"`},
 		"DaemonSupportLogsParams": {`json:"network,omitempty"`, `json:"sent,omitempty"`, `json:"entry,omitempty"`},
 		"DaemonSupportLogsReply":  {`json:"manifest"`, `json:"document"`},
@@ -726,7 +731,7 @@ func TestSupportControlWireMatchesUr(t *testing.T) {
 
 // Every exported signature the file adds is one gomobile binds (sidecar_accessors_compute_test.go's check).
 func TestSupportConversationSignaturesAreGomobileSafe(t *testing.T) {
-	findings := testComputeSignatureFindings(t, []string{"sidecar_support_conversation.go"}, map[string]string{"Sidecar": "struct", "Sub": "interface"})
+	findings := testComputeSignatureFindings(t, []string{"sidecar_support_conversation.go", "sidecar_support_auto.go", "sidecar_approval_files.go"}, map[string]string{"Sidecar": "struct", "Sub": "interface", "Id": "struct"})
 	for _, finding := range findings {
 		t.Error(finding)
 	}
