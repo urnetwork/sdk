@@ -36,9 +36,11 @@ type sidecarComputeSavedPayment struct {
 	MoneyMoved  string `json:"money_moved"`
 	// why one that took money did not go through
 	ErrorId string `json:"error_id"`
-	Plan    string `json:"plan"`
-	Credits int64  `json:"credits"`
-	Method  string `json:"method"`
+	// its page expired at StartMillis
+	PageEnded bool   `json:"page_ended"`
+	Plan      string `json:"plan"`
+	Credits   int64  `json:"credits"`
+	Method    string `json:"method"`
 	// what the person agreed to, for a payment that waits for a sign-in
 	OfferId string `json:"offer_id"`
 	// the page, or the invoice as it was shown
@@ -76,12 +78,13 @@ func (self *SidecarComputePlansViewController) SavedState() string {
 
 func (self *sidecarComputePlansState) savedPayment() *sidecarComputeSavedPayment {
 	purchase := &self.purchase
-	if !purchase.waits() && !purchase.unsettled() && purchase.money != SidecarComputeMoneyUnknown && purchase.state != SidecarComputePurchaseSignIn {
+	if !purchase.waits() && purchase.money != SidecarComputeMoneyUnknown && purchase.state != SidecarComputePurchaseSignIn {
 		return nil
 	}
 	payment := &sidecarComputeSavedPayment{
 		NetworkId: purchase.networkId, StartMillis: purchase.startTime.UnixMilli(), State: purchase.state, MoneyMoved: purchase.money, ErrorId: purchase.errorId,
-		Plan: purchase.plan, Credits: purchase.credits, Method: purchase.method, OfferId: purchase.offerId,
+		PageEnded: purchase.pageEnded,
+		Plan:      purchase.plan, Credits: purchase.credits, Method: purchase.method, OfferId: purchase.offerId,
 		Url: purchase.url, Invoice: self.invoice.shown(false), ExpiresMillis: self.expiresMillis,
 		Sheet: self.sheet, Action: self.action, ReturnSheet: self.launch.returnSheet,
 	}
@@ -154,6 +157,8 @@ func (self *SidecarComputePlansViewController) restorePayment(payment *sidecarCo
 				// the store went on: it counts from when it is first found open,
 				// which SavedState keeps
 				purchase.startTime = now
+			} else {
+				purchase.pageEnded = payment.PageEnded
 			}
 		case payment.MoneyMoved == SidecarComputeMoneyYes && payment.State == SidecarComputePurchaseFailed:
 			purchase.errorId = SidecarComputeErrorPaidNotAccepted

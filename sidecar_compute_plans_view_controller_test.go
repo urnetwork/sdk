@@ -517,6 +517,7 @@ func TestSidecarComputeCheckAgainOnlyReads(t *testing.T) {
 			{state: SidecarComputePurchaseCrediting, money: SidecarComputeMoneyYes, credits: 25},
 			{state: SidecarComputePurchaseStorePending, money: SidecarComputeMoneyUnknown},
 			{state: SidecarComputePurchaseFailed, money: SidecarComputeMoneyYes},
+			{state: SidecarComputePurchaseFailed, money: SidecarComputeMoneyYes, credits: 25},
 			{state: SidecarComputePurchaseFailed, money: SidecarComputeMoneyUnknown},
 			{state: SidecarComputePurchaseFailed, money: SidecarComputeMoneyUnknown, credits: 25},
 		} {
@@ -748,6 +749,29 @@ func TestSidecarComputeUnknownPaymentNeedsAnAnswer(t *testing.T) {
 	})
 }
 
+// A read that was asked within the ten minutes releases nothing, however late its
+// answer comes: it does not say what the service has heard since.
+func TestSidecarComputeSlowAnswerReleasesNothing(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestComputePlansSource(testComputeCatalog())
+		holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
+		holder.vc.Open(SidecarComputeSheetPlans, "enclave")
+		holder.ready(SidecarComputeActPlan)
+		holder.loseAnswer(sidecarComputePurchase{plan: "mini"})
+		slow, next := make(chan struct{}), make(chan struct{})
+		source.set(func(source *testComputePlansSource) { source.tiersGate = slow })
+		time.Sleep(9*time.Minute + 59*time.Second)
+		holder.vc.Proceed("")
+		time.Sleep(2 * time.Second)
+		source.set(func(source *testComputePlansSource) { source.tiersGate = next })
+		close(slow)
+		holder.onlyChecks(0, false)
+		// it is read once more by itself, as the ten minutes ended meanwhile
+		close(next)
+		holder.onlyChecks(0, true)
+	})
+}
+
 // A store's sheet can stand open for longer than the ten minutes and charge at
 // its end, so they count from when its answer was lost.
 func TestSidecarComputeUnknownPaymentCountsFromTheLostAnswer(t *testing.T) {
@@ -842,6 +866,156 @@ func TestSidecarComputeUnknownPaymentCountsFromTheFirstRestart(t *testing.T) {
 			second.vc.Close()
 		}
 		connect.AssertEqual(t, source.acts(), acts)
+	})
+}
+
+// Buys a plan or credits on a checkout page that is open for a day, and answers
+// when it expires and what the sheet's button does while it sells.
+func (self *testComputePlansHolder) openCheckout(sheet string) (expireTime time.Time, act string) {
+	self.t.Helper()
+	expireTime = time.Now().Add(24 * time.Hour).Truncate(time.Millisecond)
+	page := &sidecarComputePage{url: "https://checkout.example/page", expiresMillis: expireTime.UnixMilli()}
+	self.source.set(func(source *testComputePlansSource) {
+		source.subscribeAnswer = func(plan string) (*sidecarComputePage, error) {
+			return page, nil
+		}
+		source.creditsAnswer = func(credits int64, method string) (*sidecarComputePage, *sidecarComputeInvoiceAnswer, error) {
+			return page, nil, nil
+		}
+	})
+	act = SidecarComputeActPlan
+	if sheet == SidecarComputeSheetCredits {
+		act = SidecarComputeActCredits
+	}
+	self.vc.Open(sheet, "enclave")
+	self.vc.Proceed(self.ready(act).Button.OfferId)
+	self.purchase(SidecarComputePurchaseBrowser)
+	return expireTime, act
+}
+
+// A page can be paid in its last seconds, and the service can take minutes to
+// hear of it. So one that no read shows is held for ten minutes from when it
+// expired, over a check, a closed sheet and a restart. A read that answers after
+// them says that it was not paid, and the sheet sells again by itself, since the
+// page takes nothing any more.
+func TestSidecarComputeExpiredPageIsHeldTenMinutes(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for _, sheet := range []string{SidecarComputeSheetPlans, SidecarComputeSheetCredits} {
+			source := newTestComputePlansSource(testComputeCatalog())
+			holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
+			expireTime, act := holder.openCheckout(sheet)
+			acts, againMillis := source.acts(), testComputeAgainMillis(expireTime)
+			time.Sleep(time.Until(expireTime.Add(time.Second)))
+			connect.AssertEqual(t, holder.onlyChecks(againMillis, false).Purchase.MoneyMoved, SidecarComputeMoneyUnknown)
+			holder.vc.Dismiss()
+			holder.vc.Open(sheet, "enclave")
+			holder.onlyChecks(againMillis, false)
+
+			time.Sleep(4 * time.Minute)
+			restarted := reopenTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source, holder.vc.SavedState())
+			restarted.vc.Open(sheet, "enclave")
+			holders := []*testComputePlansHolder{holder, restarted}
+			time.Sleep(time.Until(expireTime.Add(10*time.Minute - time.Second)))
+			for _, holder := range holders {
+				holder.vc.Proceed("")
+				holder.onlyChecks(againMillis, false)
+			}
+
+			// the time alone says nothing
+			source.set(func(source *testComputePlansSource) { source.tiersErr = &sidecarReadError{offline: true} })
+			time.Sleep(2 * time.Second)
+			for _, holder := range holders {
+				connect.AssertEqual(t, holder.onlyChecks(0, false).Purchase.MoneyMoved, SidecarComputeMoneyUnknown)
+			}
+			source.set(func(source *testComputePlansSource) { source.tiersErr = nil })
+			for _, holder := range holders {
+				holder.vc.Proceed("")
+				purchase := holder.ready(act).Purchase
+				connect.AssertEqual(t, []any{purchase.State, purchase.MoneyMoved, purchase.CanPayAgain}, []any{SidecarComputePurchaseNotPaid, SidecarComputeMoneyNo, false})
+				connect.AssertEqual(t, holder.vc.SavedState(), "")
+			}
+			connect.AssertEqual(t, source.acts(), acts)
+		}
+	})
+}
+
+// One paid in the page's last seconds is on as soon as a read shows it, and
+// nothing says before that that nothing was charged.
+func TestSidecarComputePageIsPaidAtItsLastMoment(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for _, test := range []struct {
+			sheet string
+			paid  func(source *testComputePlansSource)
+		}{
+			{
+				sheet: SidecarComputeSheetPlans,
+				paid:  func(source *testComputePlansSource) { source.catalog = testComputeCatalog().testPaid("mini", "stripe") },
+			},
+			{
+				sheet: SidecarComputeSheetCredits,
+				paid: func(source *testComputePlansSource) {
+					source.amounts = &sidecarComputeAmounts{balanceNanoUsd: source.amounts.balanceNanoUsd + sidecarComputeCreditsNanoUsd(500)}
+				},
+			},
+		} {
+			source := newTestComputePlansSource(testComputeCatalog())
+			holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
+			holder.openCheckout(test.sheet)
+			time.Sleep(24*time.Hour + 5*time.Minute)
+			connect.AssertEqual(t, holder.vc.GetSnapshot().Purchase.MoneyMoved, SidecarComputeMoneyUnknown)
+			source.set(test.paid)
+			// it is read by itself at the end of the ten minutes
+			time.Sleep(6 * time.Minute)
+			connect.AssertEqual(t, holder.purchase(SidecarComputePurchaseDone).Purchase.MoneyMoved, SidecarComputeMoneyYes)
+		}
+	})
+}
+
+// Credits whose balance could not be read before they were bought can't be seen
+// to come. Once they can be paid again the balance stands beside it, also when it
+// is nothing, and the person judges.
+func TestSidecarComputeUnseenCreditsShowTheBalance(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for _, balanceNanoUsd := range []int64{12_340_000_000, 0} {
+			source := newTestComputePlansSource(testComputeCatalog())
+			source.amounts = nil
+			holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
+			_, act := holder.openCheckout(SidecarComputeSheetCredits)
+			time.Sleep(24*time.Hour + 11*time.Minute)
+			connect.AssertEqual(t, holder.onlyChecks(0, false).Purchase.HasBalance, false)
+			source.set(func(source *testComputePlansSource) {
+				source.amounts = &sidecarComputeAmounts{balanceNanoUsd: balanceNanoUsd}
+			})
+			holder.vc.Proceed("")
+			purchase := holder.onlyChecks(0, true).Purchase
+			connect.AssertEqual(t, []any{purchase.MoneyMoved, purchase.HasBalance, purchase.BalanceNanoUsd}, []any{SidecarComputeMoneyUnknown, true, balanceNanoUsd})
+			holder.vc.PayAgain(purchase.PurchaseId)
+			connect.AssertEqual(t, holder.ready(act).Purchase.HasBalance, false)
+		}
+	})
+}
+
+// No store sells credits today, so none are paid and refused. Were they, the
+// balance is read for them as for any other.
+func TestSidecarComputeRefusedCreditsAreReadFor(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestComputePlansSource(testComputeCatalog())
+		holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
+		holder.vc.Open(SidecarComputeSheetCredits, "enclave")
+		holder.ready(SidecarComputeActCredits)
+		holder.vc.do(func() {
+			purchaseId := holder.vc.beginPurchase(sidecarComputePurchase{credits: 25, method: sidecarComputeMethodCard})
+			holder.vc.change(func(state *sidecarComputePlansState) {
+				state.before = &sidecarComputeAmounts{balanceNanoUsd: 1_000_000_000}
+			})
+			holder.vc.finishPurchase(purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyYes, SidecarComputeErrorPaidNotAccepted)
+		})
+		holder.onlyChecks(0, true)
+		source.set(func(source *testComputePlansSource) {
+			source.amounts = &sidecarComputeAmounts{balanceNanoUsd: 1_000_000_000 + sidecarComputeCreditsNanoUsd(25)}
+		})
+		holder.vc.Proceed("")
+		connect.AssertEqual(t, holder.purchase(SidecarComputePurchaseDone).Purchase.Credits, int64(25))
 	})
 }
 

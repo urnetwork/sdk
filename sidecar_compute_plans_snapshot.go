@@ -210,6 +210,10 @@ type SidecarComputePurchase struct {
 	// The person may say to pay again (PayAgain): beside the button, never in its
 	// place, and saying that it is a second payment.
 	CanPayAgain bool `json:"can_pay_again"`
+	// The balance as it is now, for credits that no one can tell of once they can
+	// be paid again: the person sees for themselves whether they came.
+	HasBalance     bool  `json:"has_balance"`
+	BalanceNanoUsd int64 `json:"balance_nano_usd"`
 }
 
 // A coin's invoice, shown exactly as given: the amount and the address are what
@@ -473,6 +477,10 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 		Suggestion:     self.suggestion,
 		Invoice:        self.invoice.shown(self.expired),
 		Handoffs:       NewSidecarComputeHandoffList(),
+	}
+	if amounts := self.amounts; amounts != nil && purchase.canPayAgain() {
+		snapshot.Purchase.HasBalance = true
+		snapshot.Purchase.BalanceNanoUsd = amounts.balanceNanoUsd
 	}
 	if sidecarComputeRoleOf(self.sheet) != "" {
 		self.addLaunch(snapshot)

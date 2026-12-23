@@ -215,6 +215,9 @@ type sidecarComputePurchase struct {
 	startTime time.Time
 	// no one can tell of it still, long enough after, and it may be paid again
 	released bool
+	// its checkout page expired before it was seen to be paid, and startTime is
+	// when: it can't be paid later, only be heard of later
+	pageEnded bool
 }
 
 // Whether something is on its way that a second press must not repeat.
