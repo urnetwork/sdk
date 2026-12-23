@@ -1200,6 +1200,7 @@ func TestSidecarTeamPreApprovedKeyCarriesItsBundle(t *testing.T) {
 	team, _, _ := newTestTeamWithApi(t, server, core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
 	server.take()
 
+	team.settings.PreApproval = &sidecar.PreApprovalSettings{LandTimeout: 7 * time.Second, DeliverTimeout: 5 * time.Second, SignAttemptCount: 2}
 	answer := teamTestAnswerOf(t)(team.CreateAuthKey(create))
 	connect.AssertEqual(t, answer["ok"], true)
 	connect.AssertEqual(t, answer["auth_key"], "ur-authkey-testbearer#"+bundle)
@@ -1210,6 +1211,9 @@ func TestSidecarTeamPreApprovedKeyCarriesItsBundle(t *testing.T) {
 	if args.AuthKey != "ur-authkey-testbearer" || args.MaxUses != 2 || !args.NotAfter.Equal(time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)) ||
 		len(args.TagIds) != 1 || hex.EncodeToString(args.TagIds[0].Bytes()) != teamTestTagId {
 		t.Errorf("the Delegation was asked for %+v", args)
+	}
+	if args.Settings != team.settings.PreApproval {
+		t.Errorf("the pre-approval runs under %+v, not the team's settings", args.Settings)
 	}
 
 	// signed by nobody: the key the server made is ended, and the answer holds none of it
