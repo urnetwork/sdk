@@ -73,6 +73,9 @@ func (self *testAuthFeaturesDaemon) call(ctx context.Context, method string, par
 	if !ok {
 		return &sidecarControlError{Code: sidecarControlCodeMethodNotFound, Message: "method not found"}
 	}
+	if result == nil {
+		return nil
+	}
 	replyJson, err := json.Marshal(reply)
 	if err != nil {
 		return err
