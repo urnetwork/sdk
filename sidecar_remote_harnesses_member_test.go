@@ -190,7 +190,7 @@ func TestSidecarRemoteHarnessesMemberSubscription(t *testing.T) {
 		t.Fatal("other account observed a list")
 	}
 	answer, err := readTestRemoteHarnesses(t, ctx, controller, owner.memberId.String())
-	if err != nil || answer != `{"harnesses":[],"not_built":["probe","reach","agents"]}` {
+	if err != nil || answer != `{"harnesses":[],"not_built":["probe","reach","agents"],"devices_denied_by":"access_policy"}` {
 		t.Fatalf("expected account %q: %v", answer, err)
 	}
 	sub = controller.AddListenerForMember(owner.memberId.String(), listener)
