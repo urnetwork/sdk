@@ -1008,19 +1008,37 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_ACCESS_TARGET_SOCKET "socket"
 #define URNET_SIDECAR_ACCESS_TARGET_WORKER "worker"
 #define URNET_SIDECAR_ACCESS_WRITER "writer"
-#define URNET_SIDECAR_ADDRESS_CHECK_AVAILABLE "available"
-#define URNET_SIDECAR_ADDRESS_CHECK_CHECKING "checking"
-#define URNET_SIDECAR_ADDRESS_CHECK_FAILED "failed"
-#define URNET_SIDECAR_ADDRESS_CHECK_INVALID "invalid"
-#define URNET_SIDECAR_ADDRESS_CHECK_NONE ""
-#define URNET_SIDECAR_ADDRESS_CHECK_REFUSED "refused"
-#define URNET_SIDECAR_ADDRESS_CHECK_RESERVED "reserved"
-#define URNET_SIDECAR_ADDRESS_CHECK_TAKEN "taken"
-#define URNET_SIDECAR_ADDRESS_RESULT_NONE ""
-#define URNET_SIDECAR_ADDRESS_RESULT_ON_APPROVAL "on_approval"
-#define URNET_SIDECAR_ADDRESS_RESULT_REFUSED "refused"
-#define URNET_SIDECAR_ADDRESS_RESULT_UNKNOWN "unknown"
-#define URNET_SIDECAR_ADDRESS_RESULT_WAITING "waiting"
+#define URNET_SIDECAR_ACCOUNT_APP_ANDROID "android"
+#define URNET_SIDECAR_ACCOUNT_APP_IOS "ios"
+#define URNET_SIDECAR_ACCOUNT_APP_LINUX "linux"
+#define URNET_SIDECAR_ACCOUNT_APP_MAC "mac"
+#define URNET_SIDECAR_ACCOUNT_APP_WEB "web"
+#define URNET_SIDECAR_ACCOUNT_APP_WINDOWS "windows"
+#define URNET_SIDECAR_ACCOUNT_GROUP_ACCOUNT "account"
+#define URNET_SIDECAR_ACCOUNT_GROUP_APP "app"
+#define URNET_SIDECAR_ACCOUNT_ROW_ACCOUNT "account"
+#define URNET_SIDECAR_ACCOUNT_ROW_API_KEYS "api_keys"
+#define URNET_SIDECAR_ACCOUNT_ROW_BETA "beta"
+#define URNET_SIDECAR_ACCOUNT_ROW_BRIDGE "bridge"
+#define URNET_SIDECAR_ACCOUNT_ROW_COMPUTE_BALANCE "compute_balance"
+#define URNET_SIDECAR_ACCOUNT_ROW_CONNECTED_APPS "connected_apps"
+#define URNET_SIDECAR_ACCOUNT_ROW_DEVELOPER "developer"
+#define URNET_SIDECAR_ACCOUNT_ROW_EARNINGS "earnings"
+#define URNET_SIDECAR_ACCOUNT_ROW_LEADERBOARD "leaderboard"
+#define URNET_SIDECAR_ACCOUNT_ROW_NETWORK "network"
+#define URNET_SIDECAR_ACCOUNT_ROW_PLANS "plans"
+#define URNET_SIDECAR_ACCOUNT_ROW_PROFILE "profile"
+#define URNET_SIDECAR_ACCOUNT_ROW_REFERRALS "referrals"
+#define URNET_SIDECAR_ACCOUNT_ROW_SESSIONS "sessions"
+#define URNET_SIDECAR_ACCOUNT_ROW_SETTINGS "settings"
+#define URNET_SIDECAR_ACCOUNT_ROW_STORAGE "storage"
+#define URNET_SIDECAR_ACCOUNT_ROW_TEAM "team"
+#define URNET_SIDECAR_ACCOUNT_VALUE_CREATE_TEAM "create_team"
+#define URNET_SIDECAR_ACCOUNT_VALUE_DEVICES "devices"
+#define URNET_SIDECAR_ACCOUNT_VALUE_LOADING "loading"
+#define URNET_SIDECAR_ACCOUNT_VALUE_PROJECTED "projected"
+#define URNET_SIDECAR_ACCOUNT_VALUE_TEAM_NAME "team_name"
+#define URNET_SIDECAR_ACCOUNT_VALUE_WAITING "waiting"
 #define URNET_SIDECAR_APPROVAL_KIND_ACCESS_REQUEST "access_request"
 #define URNET_SIDECAR_APPROVAL_KIND_ADMISSION "admission"
 #define URNET_SIDECAR_APPROVAL_KIND_ADMISSIONS_NEAR_CAP "admissions_near_cap"
@@ -1035,13 +1053,6 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_AVAILABILITY_REASON_NOT_PREVIEW "not_preview"
 #define URNET_SIDECAR_AVAILABILITY_VERSION 1
 #define URNET_SIDECAR_BRIDGE_ALARM_FORWARDING_REVOKED "forwarding_revoked"
-#define URNET_SIDECAR_BURNER_ASK_ADMIN "ask_admin"
-#define URNET_SIDECAR_BURNER_ASK_NONE ""
-#define URNET_SIDECAR_BURNER_ASK_SET_UP "set_up"
-#define URNET_SIDECAR_BURNER_HOME_ELSEWHERE "elsewhere"
-#define URNET_SIDECAR_BURNER_HOME_MAIL "mail"
-#define URNET_SIDECAR_BURNER_HOME_NONE ""
-#define URNET_SIDECAR_BURNER_HOME_OFF "off"
 #define URNET_SIDECAR_CARRIED_EXPIRED "expired"
 #define URNET_SIDECAR_CARRIED_PARKED "parked"
 #define URNET_SIDECAR_CARRIED_REMOVED "removed"
@@ -1180,233 +1191,10 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_LIST_FAILED "failed"
 #define URNET_SIDECAR_LIST_IDLE "idle"
 #define URNET_SIDECAR_LIST_LOADING "loading"
-#define URNET_SIDECAR_MAIL_ACT_FORWARD "forward"
-#define URNET_SIDECAR_MAIL_ACT_REPLY "reply"
-#define URNET_SIDECAR_MAIL_BLOCKED_APPROVAL "approval"
-#define URNET_SIDECAR_MAIL_BLOCKED_BLOCKED "blocked"
-#define URNET_SIDECAR_MAIL_BLOCKED_FILTER_ALL ""
-#define URNET_SIDECAR_MAIL_BLOCKED_FILTER_BLOCKED "blocked"
-#define URNET_SIDECAR_MAIL_BLOCKED_FILTER_KEPT "kept"
-#define URNET_SIDECAR_MAIL_BLOCKED_FILTER_UNBLOCKED "unblocked"
-#define URNET_SIDECAR_MAIL_BLOCKED_KEPT "kept"
-#define URNET_SIDECAR_MAIL_BLOCKED_PENDING "pending"
-#define URNET_SIDECAR_MAIL_BLOCKED_QUEUED "queued"
-#define URNET_SIDECAR_MAIL_BLOCKED_UNBLOCKED "unblocked"
-#define URNET_SIDECAR_MAIL_BLOCKED_UNSUBSCRIBED "unsubscribed"
-#define URNET_SIDECAR_MAIL_BLOCKED_UNSUBSCRIBE_FAILED "unsubscribe_failed"
-#define URNET_SIDECAR_MAIL_BLOCKED_UNSUBSCRIBE_SENT "unsubscribe_sent"
-#define URNET_SIDECAR_MAIL_CATEGORY_BURNED "burned"
-#define URNET_SIDECAR_MAIL_CATEGORY_LIVE "live"
-#define URNET_SIDECAR_MAIL_CATEGORY_PAUSED "paused"
-#define URNET_SIDECAR_MAIL_CHANGE_ARCHIVE "archive"
-#define URNET_SIDECAR_MAIL_CHANGE_FLAG "flag"
-#define URNET_SIDECAR_MAIL_CHANGE_NOT_SPAM "not_spam"
-#define URNET_SIDECAR_MAIL_CHANGE_PUT_BACK "put_back"
-#define URNET_SIDECAR_MAIL_CHANGE_READ "read"
-#define URNET_SIDECAR_MAIL_CHANGE_SPAM "spam"
-#define URNET_SIDECAR_MAIL_CHANGE_TO_INBOX "to_inbox"
-#define URNET_SIDECAR_MAIL_CHANGE_TRASH "trash"
-#define URNET_SIDECAR_MAIL_CHANGE_UNFLAG "unflag"
-#define URNET_SIDECAR_MAIL_CHANGE_UNREAD "unread"
-#define URNET_SIDECAR_MAIL_CLEANUP_BLOCK "block"
-#define URNET_SIDECAR_MAIL_CLEANUP_KEEP "keep"
-#define URNET_SIDECAR_MAIL_CLEANUP_LATER "later"
-#define URNET_SIDECAR_MAIL_CLEANUP_PAGE_CARD "card"
-#define URNET_SIDECAR_MAIL_CLEANUP_PAGE_DONE "done"
-#define URNET_SIDECAR_MAIL_CLEANUP_PAGE_NONE ""
-#define URNET_SIDECAR_MAIL_CLEANUP_PAGE_SENDER "sender"
-#define URNET_SIDECAR_MAIL_CLEANUP_PAGE_SUMMARY "summary"
-#define URNET_SIDECAR_MAIL_CLEANUP_UNDECIDED ""
-#define URNET_SIDECAR_MAIL_CLEANUP_UNSUBSCRIBE "unsubscribe_block"
-#define URNET_SIDECAR_MAIL_COMPOSE_FORWARD "forward"
-#define URNET_SIDECAR_MAIL_COMPOSE_NEW "new"
-#define URNET_SIDECAR_MAIL_COMPOSE_REPLY "reply"
-#define URNET_SIDECAR_MAIL_COMPOSE_STATE_FORM "form"
-#define URNET_SIDECAR_MAIL_COMPOSE_STATE_FROM_CATEGORY "from_category"
-#define URNET_SIDECAR_MAIL_COMPOSE_STATE_GONE "gone"
-#define URNET_SIDECAR_MAIL_COMPOSE_STATE_NO_ADDRESS "no_address"
-#define URNET_SIDECAR_MAIL_COMPOSE_STATE_READING "reading"
-#define URNET_SIDECAR_MAIL_COMPOSE_STATE_SENT "sent"
-#define URNET_SIDECAR_MAIL_DOMAIN_ASK_ADMIN "ask_admin"
-#define URNET_SIDECAR_MAIL_DOMAIN_CHECKING "checking"
-#define URNET_SIDECAR_MAIL_DOMAIN_FIX "fix"
-#define URNET_SIDECAR_MAIL_DOMAIN_ON_DEVICE "another_device"
-#define URNET_SIDECAR_MAIL_DOMAIN_OURS "ours"
-#define URNET_SIDECAR_MAIL_DOMAIN_REMOVE "remove"
-#define URNET_SIDECAR_MAIL_DOMAIN_SET "set"
-#define URNET_SIDECAR_MAIL_DOMAIN_UNKNOWN "unknown"
-#define URNET_SIDECAR_MAIL_ERROR_CLEANUP_CHANGED "cleanup_changed"
-#define URNET_SIDECAR_MAIL_ERROR_GROUP "group_unavailable"
-#define URNET_SIDECAR_MAIL_ERROR_INDEXER_CHANGED "indexer_changed"
-#define URNET_SIDECAR_MAIL_ERROR_INDEXER_DISCLOSURE "indexer_disclosure"
-#define URNET_SIDECAR_MAIL_ERROR_INDEXER_KEEPER "indexer_keeper"
-#define URNET_SIDECAR_MAIL_ERROR_INDEXER_PENDING "indexer_pending"
-#define URNET_SIDECAR_MAIL_ERROR_INDEXER_UNFUNDED "indexer_unfunded"
-#define URNET_SIDECAR_MAIL_ERROR_LOGIN "login_unavailable"
-#define URNET_SIDECAR_MAIL_ERROR_NOT_CONSENTED "MAIL_NOT_CONSENTED"
-#define URNET_SIDECAR_MAIL_ERROR_NO_MAIL "no_mail"
-#define URNET_SIDECAR_MAIL_ERROR_RECORDS_CHANGED "records_changed"
-#define URNET_SIDECAR_MAIL_ERROR_RECORDS_ROLE "records_role"
-#define URNET_SIDECAR_MAIL_FILE_ARCHIVE "archive"
-#define URNET_SIDECAR_MAIL_FILE_AUDIO "audio"
-#define URNET_SIDECAR_MAIL_FILE_DOCUMENT "document"
-#define URNET_SIDECAR_MAIL_FILE_IMAGE "image"
-#define URNET_SIDECAR_MAIL_FILE_OTHER "other"
-#define URNET_SIDECAR_MAIL_FILE_VIDEO "video"
-#define URNET_SIDECAR_MAIL_FOLDER_ARCHIVE "archive"
-#define URNET_SIDECAR_MAIL_FOLDER_INBOX "inbox"
-#define URNET_SIDECAR_MAIL_FOLDER_SENT "sent"
-#define URNET_SIDECAR_MAIL_FOLDER_SPAM "spam"
-#define URNET_SIDECAR_MAIL_FOLDER_TRASH "trash"
-#define URNET_SIDECAR_MAIL_GROUP_ACT_ADD "add"
-#define URNET_SIDECAR_MAIL_GROUP_ACT_DELETE "delete"
-#define URNET_SIDECAR_MAIL_GROUP_ACT_NONE ""
-#define URNET_SIDECAR_MAIL_GROUP_ACT_REMOVE "remove"
-#define URNET_SIDECAR_MAIL_HOST_APPROVED "approved"
-#define URNET_SIDECAR_MAIL_HOST_DISCLOSURE_WEAK "weak_host"
-#define URNET_SIDECAR_MAIL_HOST_FAILED "failed"
-#define URNET_SIDECAR_MAIL_HOST_LOADING "loading"
-#define URNET_SIDECAR_MAIL_HOST_REVIEW "review"
-#define URNET_SIDECAR_MAIL_HOST_STRICT "strict"
-#define URNET_SIDECAR_MAIL_INBOX_ADMIN "admin"
-#define URNET_SIDECAR_MAIL_INBOX_AGENT "agent"
-#define URNET_SIDECAR_MAIL_INBOX_ALL "all"
-#define URNET_SIDECAR_MAIL_INBOX_GROUP "group"
-#define URNET_SIDECAR_MAIL_INBOX_MAIN "main"
-#define URNET_SIDECAR_MAIL_INBOX_OWN "own"
-#define URNET_SIDECAR_MAIL_INDEXER_CLOUD "cloud"
-#define URNET_SIDECAR_MAIL_INDEXER_COMPUTER "computer"
-#define URNET_SIDECAR_MAIL_INDEXER_DELETE "delete"
-#define URNET_SIDECAR_MAIL_INDEXER_KEEPER "keeper"
-#define URNET_SIDECAR_MAIL_INDEXER_LOADING "loading"
-#define URNET_SIDECAR_MAIL_INDEXER_MAILBOX "mailbox"
-#define URNET_SIDECAR_MAIL_INDEXER_MOVE "move"
-#define URNET_SIDECAR_MAIL_INDEXER_NONE "none"
-#define URNET_SIDECAR_MAIL_INDEXER_PAIR "pair"
-#define URNET_SIDECAR_MAIL_INDEXER_SELLERS "sellers"
-#define URNET_SIDECAR_MAIL_INDEXER_STANDING "standing"
-#define URNET_SIDECAR_MAIL_INDEXER_STOP "stop"
-#define URNET_SIDECAR_MAIL_INDEXER_UNKNOWN "unknown"
-#define URNET_SIDECAR_MAIL_LABEL_MEMBER "member"
-#define URNET_SIDECAR_MAIL_LABEL_OPPORTUNISTIC "opportunistic"
-#define URNET_SIDECAR_MAIL_LABEL_VALIDATED "validated"
-#define URNET_SIDECAR_MAIL_LIST_ALL "all"
-#define URNET_SIDECAR_MAIL_LIST_CATEGORY "category"
-#define URNET_SIDECAR_MAIL_LIST_GROUP "group"
-#define URNET_SIDECAR_MAIL_LIST_INBOX "inbox"
-#define URNET_SIDECAR_MAIL_LIST_NONE ""
-#define URNET_SIDECAR_MAIL_LOGIN_ARCHIVED "archived"
-#define URNET_SIDECAR_MAIL_LOGIN_CURRENT "current"
-#define URNET_SIDECAR_MAIL_LOGIN_EARLIER "earlier"
-#define URNET_SIDECAR_MAIL_NOTICE_DONE "done"
-#define URNET_SIDECAR_MAIL_NOTICE_FAILED "failed"
-#define URNET_SIDECAR_MAIL_NOTICE_WAITING "waiting"
-#define URNET_SIDECAR_MAIL_OUTBOX_DRAFT "draft"
-#define URNET_SIDECAR_MAIL_OUTBOX_MAYBE_SENT "maybe_sent"
-#define URNET_SIDECAR_MAIL_OUTBOX_NOT_SENT "not_sent"
-#define URNET_SIDECAR_MAIL_OUTBOX_ON_APPROVAL "on_approval"
-#define URNET_SIDECAR_MAIL_OUTBOX_ON_WAY "on_way"
-#define URNET_SIDECAR_MAIL_OUTBOX_PROBLEM "problem"
-#define URNET_SIDECAR_MAIL_OUTBOX_SENDING "sending"
-#define URNET_SIDECAR_MAIL_OUTBOX_SENT "sent"
-#define URNET_SIDECAR_MAIL_OUTBOX_WAITING "waiting"
-#define URNET_SIDECAR_MAIL_OUTCOME_DEFERRED "deferred"
-#define URNET_SIDECAR_MAIL_OUTCOME_FAILED "failed"
-#define URNET_SIDECAR_MAIL_OUTCOME_QUEUED "queued"
-#define URNET_SIDECAR_MAIL_OUTCOME_REFUSED "refused"
-#define URNET_SIDECAR_MAIL_OUTCOME_SENT "sent"
-#define URNET_SIDECAR_MAIL_OUTCOME_TLS_REFUSED "tls_refused"
-#define URNET_SIDECAR_MAIL_OUTCOME_TOO_LARGE "too_large"
-#define URNET_SIDECAR_MAIL_OUTCOME_UNKNOWN "unknown"
-#define URNET_SIDECAR_MAIL_PEOPLE_ALONE "alone"
-#define URNET_SIDECAR_MAIL_PEOPLE_NOT_SIGNED_IN "not_signed_in"
-#define URNET_SIDECAR_MAIL_PEOPLE_TEAM "team"
-#define URNET_SIDECAR_MAIL_PEOPLE_UNKNOWN ""
 #define URNET_SIDECAR_MAIL_PLACE_ELSEWHERE "elsewhere"
 #define URNET_SIDECAR_MAIL_PLACE_OFF "off"
 #define URNET_SIDECAR_MAIL_PLACE_PAIRED "paired"
 #define URNET_SIDECAR_MAIL_PLACE_STORE "store"
-#define URNET_SIDECAR_MAIL_POLICY_HOLD_CHECKING "checking"
-#define URNET_SIDECAR_MAIL_POLICY_HOLD_NONE ""
-#define URNET_SIDECAR_MAIL_POLICY_HOLD_REPLACED "replaced"
-#define URNET_SIDECAR_MAIL_POLICY_HOLD_REPORTS "reports"
-#define URNET_SIDECAR_MAIL_POLICY_HOLD_UNSIGNED "unsigned"
-#define URNET_SIDECAR_MAIL_RECIPIENTS_BCC "bcc"
-#define URNET_SIDECAR_MAIL_RECIPIENTS_CC "cc"
-#define URNET_SIDECAR_MAIL_RECIPIENTS_TO "to"
-#define URNET_SIDECAR_MAIL_RECORDS_ACT_CHECK "check"
-#define URNET_SIDECAR_MAIL_RECORDS_ACT_FIX "fix"
-#define URNET_SIDECAR_MAIL_RECORDS_ACT_HOST "host"
-#define URNET_SIDECAR_MAIL_RECORDS_ACT_MANAGE "manage"
-#define URNET_SIDECAR_MAIL_RECORDS_ACT_MX "delivery"
-#define URNET_SIDECAR_MAIL_RECORDS_ACT_NONE ""
-#define URNET_SIDECAR_MAIL_RECORDS_ACT_PROTECT "protect"
-#define URNET_SIDECAR_MAIL_RECORDS_ACT_REPLACE "replace"
-#define URNET_SIDECAR_MAIL_RECORDS_ACT_SET_UP "set_up"
-#define URNET_SIDECAR_MAIL_RECORDS_ACT_STEP "step"
-#define URNET_SIDECAR_MAIL_RECORDS_ACT_STOP "stop_managing"
-#define URNET_SIDECAR_MAIL_RECORDS_ACT_TURN_ON "turn_on"
-#define URNET_SIDECAR_MAIL_RECORD_CHECKING "checking"
-#define URNET_SIDECAR_MAIL_RECORD_DELIVERY "delivery"
-#define URNET_SIDECAR_MAIL_RECORD_ENCRYPTED "encrypted_delivery"
-#define URNET_SIDECAR_MAIL_RECORD_EVENT_FIXED "fixed"
-#define URNET_SIDECAR_MAIL_RECORD_EVENT_HELD "held"
-#define URNET_SIDECAR_MAIL_RECORD_EVENT_MANAGED "managed"
-#define URNET_SIDECAR_MAIL_RECORD_EVENT_REPLACED "replaced"
-#define URNET_SIDECAR_MAIL_RECORD_EVENT_STOPPED "stopped"
-#define URNET_SIDECAR_MAIL_RECORD_EVENT_UNSIGNED "bogus"
-#define URNET_SIDECAR_MAIL_RECORD_EVENT_WEAKENED "weakened"
-#define URNET_SIDECAR_MAIL_RECORD_MISSING "missing"
-#define URNET_SIDECAR_MAIL_RECORD_NOTE "note"
-#define URNET_SIDECAR_MAIL_RECORD_POLICY "policy"
-#define URNET_SIDECAR_MAIL_RECORD_REPORTS "tls_reports"
-#define URNET_SIDECAR_MAIL_RECORD_SECURE "secure_delivery"
-#define URNET_SIDECAR_MAIL_RECORD_SENDER "sender_checks"
-#define URNET_SIDECAR_MAIL_RECORD_SET "set"
-#define URNET_SIDECAR_MAIL_RECORD_SIGNING "signing"
-#define URNET_SIDECAR_MAIL_RECORD_UNEXPECTED "unexpected"
-#define URNET_SIDECAR_MAIL_RECORD_UNKNOWN "unknown"
-#define URNET_SIDECAR_MAIL_RECORD_UNREACHABLE "unreachable"
-#define URNET_SIDECAR_MAIL_REPLY_CATEGORY "category"
-#define URNET_SIDECAR_MAIL_REPLY_NO_ADDRESS "no_address"
-#define URNET_SIDECAR_MAIL_REPLY_OPEN ""
-#define URNET_SIDECAR_MAIL_SEARCH_ANY_TIME ""
-#define URNET_SIDECAR_MAIL_SEARCH_MONTH "month"
-#define URNET_SIDECAR_MAIL_SEARCH_WEEK "week"
-#define URNET_SIDECAR_MAIL_SEARCH_YEAR "year"
-#define URNET_SIDECAR_MAIL_SECRET_CODE "code"
-#define URNET_SIDECAR_MAIL_SECRET_NOTES "notes"
-#define URNET_SIDECAR_MAIL_SECRET_PASSWORD "password"
-#define URNET_SIDECAR_MAIL_SEND_LINE_MAYBE_LARGE "maybe_large"
-#define URNET_SIDECAR_MAIL_SEND_LINE_SLOW "slow"
-#define URNET_SIDECAR_MAIL_SEND_LINE_TOO_LARGE "too_large"
-#define URNET_SIDECAR_MAIL_SIZE_BYTE "byte"
-#define URNET_SIDECAR_MAIL_SIZE_GIGABYTE "gigabyte"
-#define URNET_SIDECAR_MAIL_SIZE_KILOBYTE "kilobyte"
-#define URNET_SIDECAR_MAIL_SIZE_MEGABYTE "megabyte"
-#define URNET_SIDECAR_MAIL_SPAM_FILTER "filter"
-#define URNET_SIDECAR_MAIL_SPAM_OTHER "other"
-#define URNET_SIDECAR_MAIL_SPAM_SENDER_CHECK "sender_check"
-#define URNET_SIDECAR_MAIL_SPAM_VERDICT "verdict"
-#define URNET_SIDECAR_MAIL_TASK_DONE "done"
-#define URNET_SIDECAR_MAIL_TASK_NONE ""
-#define URNET_SIDECAR_MAIL_TASK_REFUSED "refused"
-#define URNET_SIDECAR_MAIL_TASK_RUNNING "running"
-#define URNET_SIDECAR_MAIL_TASK_UNKNOWN "unknown"
-#define URNET_SIDECAR_MAIL_TASK_WAITING "waiting"
-#define URNET_SIDECAR_MAIL_TOOLS_AVAILABLE "available"
-#define URNET_SIDECAR_MAIL_TOOLS_CHECKING "checking"
-#define URNET_SIDECAR_MAIL_TOOLS_NONE ""
-#define URNET_SIDECAR_MAIL_TOOLS_UNAVAILABLE "unavailable"
-#define URNET_SIDECAR_MAIL_UNSUBSCRIBE_FAILED "failed"
-#define URNET_SIDECAR_MAIL_UNSUBSCRIBE_NONE ""
-#define URNET_SIDECAR_MAIL_UNSUBSCRIBE_OFFERED "offered"
-#define URNET_SIDECAR_MAIL_UNSUBSCRIBE_QUEUED "queued"
-#define URNET_SIDECAR_MAIL_UNSUBSCRIBE_REFUSED "refused"
-#define URNET_SIDECAR_MAIL_UNSUBSCRIBE_SENDING "sending"
-#define URNET_SIDECAR_MAIL_UNSUBSCRIBE_SENT "sent"
-#define URNET_SIDECAR_MAIL_UNSUBSCRIBE_UNKNOWN "unknown"
-#define URNET_SIDECAR_MAIL_UNSUBSCRIBE_WAITING "waiting"
 #define URNET_SIDECAR_MEMORY_ACT_CHANGE "change"
 #define URNET_SIDECAR_MEMORY_ACT_ERASE "erase"
 #define URNET_SIDECAR_MEMORY_ACT_ERASE_ALL "erase_all"
@@ -1423,13 +1211,6 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_MIGRATION_MERGE "merge"
 #define URNET_SIDECAR_MIGRATION_RETRY "retry"
 #define URNET_SIDECAR_MIGRATION_SKIP "skip"
-#define URNET_SIDECAR_NETWORK_MAIL_LOADING ""
-#define URNET_SIDECAR_NETWORK_MAIL_OFF "off"
-#define URNET_SIDECAR_NETWORK_MAIL_ON "on"
-#define URNET_SIDECAR_NETWORK_MAIL_UNKNOWN "unknown"
-#define URNET_SIDECAR_NEW_INBOX_SETTINGS_FAILED "failed"
-#define URNET_SIDECAR_NEW_INBOX_SETTINGS_NONE ""
-#define URNET_SIDECAR_NEW_INBOX_SETTINGS_SAVING "saving"
 #define URNET_SIDECAR_PUSH_PLATFORM_APNS "apns"
 #define URNET_SIDECAR_PUSH_PLATFORM_FCM "fcm"
 #define URNET_SIDECAR_READ_CONTENT "content"
@@ -1587,6 +1368,8 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_STORAGE_WHERE_INDEXER "indexer"
 #define URNET_SIDECAR_STORAGE_WHERE_ISLAND "island"
 #define URNET_SIDECAR_STORAGE_WHERE_PROVIDER_ENCLAVE "provider_enclave"
+#define URNET_SIDECAR_VIEW_NOT_BUILT "not_built"
+#define URNET_SIDECAR_VIEW_NOT_READY "not_ready"
 #define URNET_SIDECAR_WAKE_CLASS_EVS "evs"
 #define URNET_SIDECAR_WAKE_CLASS_SUPPORT "support"
 #define URNET_SIGN_IN_METHOD_APPLE "apple"
@@ -2318,6 +2101,8 @@ typedef void (*urnet_set_network_referral_cb)(void* user_data, const char* resul
 typedef void (*urnet_set_points_leaderboard_public_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SetupNewDeviceCallback */
 typedef bool (*urnet_setup_new_device_cb)(void* user_data, uint64_t device, const char* proxy_config_result_json);
+/* SidecarAccountRowsViewListener */
+typedef void (*urnet_sidecar_account_rows_view_cb)(void* user_data);
 /* SidecarAgentsListener */
 typedef void (*urnet_sidecar_agents_on_agents_changed_cb)(void* user_data);
 typedef void (*urnet_sidecar_agents_on_notification_cb)(void* user_data, const char* notification_json);
@@ -2334,8 +2119,6 @@ typedef void (*urnet_sidecar_block_batch_cb)(void* user_data, const char* result
 typedef void (*urnet_sidecar_block_history_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarBurnerCallback */
 typedef void (*urnet_sidecar_burner_cb)(void* user_data, const char* result_json, const char* err_param);
-/* SidecarBurnerHomeListener */
-typedef void (*urnet_sidecar_burner_home_cb)(void* user_data);
 /* SidecarBytesCallback */
 typedef void (*urnet_sidecar_bytes_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarCalendarListener */
@@ -2398,38 +2181,14 @@ typedef void (*urnet_sidecar_listeners_on_listeners_changed_cb)(void* user_data)
 typedef void (*urnet_sidecar_listeners_on_ui_request_cb)(void* user_data, const char* request_json);
 /* SidecarMailApprovalListener */
 typedef void (*urnet_sidecar_mail_approval_cb)(void* user_data, const char* approval_id);
-/* SidecarMailBlockedListener */
-typedef void (*urnet_sidecar_mail_blocked_cb)(void* user_data);
 /* SidecarMailBookListener */
 typedef void (*urnet_sidecar_mail_book_cb)(void* user_data);
-/* SidecarMailCategoryListener */
-typedef void (*urnet_sidecar_mail_category_cb)(void* user_data);
-/* SidecarMailCleanupListener */
-typedef void (*urnet_sidecar_mail_cleanup_cb)(void* user_data);
-/* SidecarMailComposeListener */
-typedef void (*urnet_sidecar_mail_compose_cb)(void* user_data);
-/* SidecarMailGroupListener */
-typedef void (*urnet_sidecar_mail_group_cb)(void* user_data);
 /* SidecarMailInboxListener */
 typedef void (*urnet_sidecar_mail_inbox_cb)(void* user_data);
-/* SidecarMailIndexerListener */
-typedef void (*urnet_sidecar_mail_indexer_cb)(void* user_data);
-/* SidecarMailListListener */
-typedef void (*urnet_sidecar_mail_list_cb)(void* user_data);
-/* SidecarMailMessageListener */
-typedef void (*urnet_sidecar_mail_message_cb)(void* user_data);
-/* SidecarMailOutboxListener */
-typedef void (*urnet_sidecar_mail_outbox_cb)(void* user_data);
 /* SidecarMailPlaceCallback */
 typedef void (*urnet_sidecar_mail_place_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarMailRecordsCallback */
 typedef void (*urnet_sidecar_mail_records_cb)(void* user_data, const char* result_json, const char* err_param);
-/* SidecarMailRecordsViewListener */
-typedef void (*urnet_sidecar_mail_records_view_cb)(void* user_data);
-/* SidecarMailSearchListener */
-typedef void (*urnet_sidecar_mail_search_cb)(void* user_data);
-/* SidecarMailToolsListener */
-typedef void (*urnet_sidecar_mail_tools_cb)(void* user_data);
 /* SidecarMemoryListener */
 typedef void (*urnet_sidecar_memory_cb)(void* user_data);
 /* SidecarMigrationListCallback */
@@ -2438,10 +2197,6 @@ typedef void (*urnet_sidecar_migration_list_cb)(void* user_data, const char* res
 typedef void (*urnet_sidecar_models_cb)(void* user_data);
 /* SidecarModelsPullListener */
 typedef void (*urnet_sidecar_models_pull_cb)(void* user_data, const char* status_json);
-/* SidecarNewCategoryListener */
-typedef void (*urnet_sidecar_new_category_cb)(void* user_data);
-/* SidecarNewGroupListener */
-typedef void (*urnet_sidecar_new_group_cb)(void* user_data);
 /* SidecarOneTimeCodesCallback */
 typedef void (*urnet_sidecar_one_time_codes_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarOtherDeviceInvalidationListener */
@@ -2872,6 +2627,7 @@ uint64_t urnet_api_open_network_menu_view_controller_with_sidecar(uint64_t self,
 uint64_t urnet_api_open_points_leaderboard_view_controller(uint64_t self);
 uint64_t urnet_api_open_pro_features_view_controller(uint64_t self);
 uint64_t urnet_api_open_referral_code_view_controller(uint64_t self);
+uint64_t urnet_api_open_sidecar_account_rows_view_controller(uint64_t self, const char* app_id);
 uint64_t urnet_api_open_sidecar_daemon(uint64_t self, uint64_t local_state, urnet_sidecar_presence_signer_get_attestation_cb presence_signer_get_attestation, urnet_sidecar_presence_signer_sign_with_presence_cb presence_signer_sign_with_presence, void* presence_signer_user_data, const char* settings_json);
 uint64_t urnet_api_open_sidecar_shell_view_controller(uint64_t self);
 char* urnet_api_pending_sign_up(uint64_t self, bool seedphrase);
@@ -4525,26 +4281,11 @@ char* urnet_sidecar_model_egresses(uint64_t self);
 uint64_t urnet_sidecar_models(uint64_t self);
 char* urnet_sidecar_network_disclosures(uint64_t self, char** out_error);
 uint64_t urnet_sidecar_new_harness(uint64_t self, const char* settings_json, char** out_error);
-uint64_t urnet_sidecar_open_burner_home_view_controller(uint64_t self, uint64_t api);
 uint64_t urnet_sidecar_open_confirmed_root_ssh(uint64_t self, const char* reference, bool confirmed, urnet_sidecar_ssh_cb listener_on_event, void* listener_user_data, char** out_error);
 bool urnet_sidecar_open_disclosure(uint64_t self, const char* id, char** out_error);
 bool urnet_sidecar_open_disclosure_shown(uint64_t self, const char* id, int64_t version, int64_t revision, const char* locale, char** out_error);
 uint64_t urnet_sidecar_open_human_input_view_controller(uint64_t self);
-uint64_t urnet_sidecar_open_mail_blocked_view_controller(uint64_t self, uint64_t api);
-uint64_t urnet_sidecar_open_mail_category_view_controller(uint64_t self, uint64_t api);
-uint64_t urnet_sidecar_open_mail_cleanup_view_controller(uint64_t self, uint64_t api);
-uint64_t urnet_sidecar_open_mail_compose_view_controller(uint64_t self, uint64_t api);
-uint64_t urnet_sidecar_open_mail_group_view_controller(uint64_t self, uint64_t api);
-uint64_t urnet_sidecar_open_mail_indexer_view_controller(uint64_t self, uint64_t api);
-uint64_t urnet_sidecar_open_mail_list_view_controller(uint64_t self, uint64_t api);
-uint64_t urnet_sidecar_open_mail_message_view_controller(uint64_t self, uint64_t api);
-uint64_t urnet_sidecar_open_mail_outbox_view_controller(uint64_t self, uint64_t api);
-uint64_t urnet_sidecar_open_mail_records_view_controller(uint64_t self, uint64_t api);
-uint64_t urnet_sidecar_open_mail_search_view_controller(uint64_t self, uint64_t api);
-uint64_t urnet_sidecar_open_mail_tools_view_controller(uint64_t self, uint64_t api);
 uint64_t urnet_sidecar_open_memory_view_controller(uint64_t self, uint64_t api);
-uint64_t urnet_sidecar_open_new_category_view_controller(uint64_t self, uint64_t api);
-uint64_t urnet_sidecar_open_new_group_view_controller(uint64_t self, uint64_t api);
 uint64_t urnet_sidecar_open_other_device_reader(uint64_t self, uint64_t api, const char* expected_network_id, const char* expected_member_id, const char* expected_sidecar_id, char** out_error);
 uint64_t urnet_sidecar_open_privacy_view_controller(uint64_t self);
 uint64_t urnet_sidecar_open_run_privacy_view_controller(uint64_t self, const char* run);
@@ -4574,6 +4315,21 @@ char* urnet_sidecar_turn_on_auth_feature(uint64_t self, const char* name, char**
 void urnet_sidecar_unlock(uint64_t self, const char* passphrase, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_unlock_with_recovery_code(uint64_t self, const uint8_t* words, int32_t words_len, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 
+/* ----- SidecarAccountRowsViewController ----- */
+
+uint64_t urnet_sidecar_account_rows_view_controller_add_listener(uint64_t self, urnet_sidecar_account_rows_view_cb listener_account_rows_changed, void* listener_user_data);
+void urnet_sidecar_account_rows_view_controller_attach_sidecar(uint64_t self, uint64_t owner);
+void urnet_sidecar_account_rows_view_controller_close(uint64_t self);
+char* urnet_sidecar_account_rows_view_controller_get_snapshot(uint64_t self);
+char* urnet_sidecar_account_rows_view_controller_get_snapshot_since(uint64_t self, int64_t version);
+bool urnet_sidecar_account_rows_view_controller_reads_api(uint64_t self, uint64_t api);
+char* urnet_sidecar_account_rows_view_controller_row_for_page(uint64_t self, const char* page_id);
+void urnet_sidecar_account_rows_view_controller_set_beta(uint64_t self, bool on);
+void urnet_sidecar_account_rows_view_controller_set_developer_options(uint64_t self, bool on);
+void urnet_sidecar_account_rows_view_controller_set_preview(uint64_t self, bool on);
+void urnet_sidecar_account_rows_view_controller_start(uint64_t self);
+void urnet_sidecar_account_rows_view_controller_stop(uint64_t self);
+
 /* ----- SidecarAgents ----- */
 
 uint64_t urnet_sidecar_agents_add_listener(uint64_t self, urnet_sidecar_agents_on_agents_changed_cb listener_on_agents_changed, urnet_sidecar_agents_on_notification_cb listener_on_notification, urnet_sidecar_agents_on_thread_message_cb listener_on_thread_message, void* listener_user_data, char** out_error);
@@ -4600,32 +4356,6 @@ void urnet_sidecar_approvals_revoke_device(uint64_t self, const char* plan_id, c
 char* urnet_sidecar_auto_approvals_history(uint64_t self, char** out_error);
 bool urnet_sidecar_auto_approvals_set_settings(uint64_t self, const char* settings_json, char** out_error);
 char* urnet_sidecar_auto_approvals_settings(uint64_t self, char** out_error);
-
-/* ----- SidecarBurnerHomeViewController ----- */
-
-uint64_t urnet_sidecar_burner_home_view_controller_add_listener(uint64_t self, urnet_sidecar_burner_home_cb listener_burner_home_changed, void* listener_user_data);
-void urnet_sidecar_burner_home_view_controller_check_name_again(uint64_t self);
-void urnet_sidecar_burner_home_view_controller_check_new_inbox_again(uint64_t self);
-void urnet_sidecar_burner_home_view_controller_close(uint64_t self);
-void urnet_sidecar_burner_home_view_controller_close_new_inbox(uint64_t self);
-void urnet_sidecar_burner_home_view_controller_create_address(uint64_t self);
-void urnet_sidecar_burner_home_view_controller_create_inbox(uint64_t self);
-void urnet_sidecar_burner_home_view_controller_edit_name(uint64_t self, const char* text);
-void urnet_sidecar_burner_home_view_controller_edit_new_inbox(uint64_t self, const char* text);
-char* urnet_sidecar_burner_home_view_controller_get_snapshot(uint64_t self);
-char* urnet_sidecar_burner_home_view_controller_get_snapshot_since(uint64_t self, int64_t version);
-void urnet_sidecar_burner_home_view_controller_load_more_burned(uint64_t self);
-void urnet_sidecar_burner_home_view_controller_load_more_categories(uint64_t self);
-void urnet_sidecar_burner_home_view_controller_open_new_inbox(uint64_t self);
-void urnet_sidecar_burner_home_view_controller_refresh(uint64_t self);
-void urnet_sidecar_burner_home_view_controller_save_new_inbox_settings(uint64_t self);
-void urnet_sidecar_burner_home_view_controller_search(uint64_t self, const char* query);
-void urnet_sidecar_burner_home_view_controller_set_burned_open(uint64_t self, bool open);
-void urnet_sidecar_burner_home_view_controller_set_new_inbox_settings(uint64_t self, const char* display_name, bool in_all_inboxes);
-void urnet_sidecar_burner_home_view_controller_set_profile_name(uint64_t self, const char* name);
-void urnet_sidecar_burner_home_view_controller_set_send_when_approved(uint64_t self, bool on);
-void urnet_sidecar_burner_home_view_controller_start(uint64_t self);
-void urnet_sidecar_burner_home_view_controller_stop(uint64_t self);
 
 /* ----- SidecarCalendar ----- */
 
@@ -4933,20 +4663,6 @@ void urnet_sidecar_mail_set_receiver_enabled(uint64_t self, bool enabled, urnet_
 void urnet_sidecar_mail_unblock(uint64_t self, const char* key, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 bool urnet_sidecar_mail_withdraw_approval(uint64_t self, const char* approval_id);
 
-/* ----- SidecarMailBlockedViewController ----- */
-
-uint64_t urnet_sidecar_mail_blocked_view_controller_add_listener(uint64_t self, urnet_sidecar_mail_blocked_cb listener_mail_blocked_changed, void* listener_user_data);
-void urnet_sidecar_mail_blocked_view_controller_close(uint64_t self);
-char* urnet_sidecar_mail_blocked_view_controller_get_snapshot(uint64_t self);
-char* urnet_sidecar_mail_blocked_view_controller_get_snapshot_since(uint64_t self, int64_t version);
-void urnet_sidecar_mail_blocked_view_controller_load_more(uint64_t self);
-void urnet_sidecar_mail_blocked_view_controller_refresh(uint64_t self);
-void urnet_sidecar_mail_blocked_view_controller_search(uint64_t self, const char* query);
-void urnet_sidecar_mail_blocked_view_controller_set_filter(uint64_t self, const char* filter);
-void urnet_sidecar_mail_blocked_view_controller_start(uint64_t self);
-void urnet_sidecar_mail_blocked_view_controller_stop(uint64_t self);
-void urnet_sidecar_mail_blocked_view_controller_unblock(uint64_t self, const char* key);
-
 /* ----- SidecarMailBook ----- */
 
 char* urnet_sidecar_mail_book_add_group_members(uint64_t self, const char* request_json, char** out_error);
@@ -4974,114 +4690,6 @@ char* urnet_sidecar_mail_book_set_inbox_settings(uint64_t self, const char* requ
 char* urnet_sidecar_mail_book_state(uint64_t self, char** out_error);
 char* urnet_sidecar_mail_book_used_at(uint64_t self, const char* entry_id, char** out_error);
 
-/* ----- SidecarMailCategoryViewController ----- */
-
-uint64_t urnet_sidecar_mail_category_view_controller_add_listener(uint64_t self, urnet_sidecar_mail_category_cb listener_mail_category_changed, void* listener_user_data);
-void urnet_sidecar_mail_category_view_controller_burn(uint64_t self, const char* label);
-void urnet_sidecar_mail_category_view_controller_close(uint64_t self);
-void urnet_sidecar_mail_category_view_controller_close_address_rotation(uint64_t self);
-void urnet_sidecar_mail_category_view_controller_close_login_form(uint64_t self);
-void urnet_sidecar_mail_category_view_controller_close_password_rotation(uint64_t self);
-void urnet_sidecar_mail_category_view_controller_dismiss_task(uint64_t self);
-void urnet_sidecar_mail_category_view_controller_edit_login_name(uint64_t self, const char* text);
-void urnet_sidecar_mail_category_view_controller_edit_login_notes(uint64_t self, const char* text);
-void urnet_sidecar_mail_category_view_controller_edit_login_password(uint64_t self, const char* text);
-void urnet_sidecar_mail_category_view_controller_edit_login_username(uint64_t self, const char* text);
-char* urnet_sidecar_mail_category_view_controller_get_snapshot(uint64_t self);
-char* urnet_sidecar_mail_category_view_controller_get_snapshot_since(uint64_t self, int64_t version);
-void urnet_sidecar_mail_category_view_controller_hide_reveal(uint64_t self);
-void urnet_sidecar_mail_category_view_controller_hide_uses(uint64_t self);
-void urnet_sidecar_mail_category_view_controller_load_more_logins(uint64_t self);
-char* urnet_sidecar_mail_category_view_controller_login_notes(uint64_t self);
-void urnet_sidecar_mail_category_view_controller_move_login(uint64_t self, const char* entry_id);
-char* urnet_sidecar_mail_category_view_controller_new_password(uint64_t self);
-void urnet_sidecar_mail_category_view_controller_open_address_rotation(uint64_t self);
-void urnet_sidecar_mail_category_view_controller_open_login_form(uint64_t self, const char* entry_id);
-void urnet_sidecar_mail_category_view_controller_open_password_rotation(uint64_t self, const char* entry_id);
-void urnet_sidecar_mail_category_view_controller_redraw_password(uint64_t self);
-void urnet_sidecar_mail_category_view_controller_refresh(uint64_t self);
-void urnet_sidecar_mail_category_view_controller_reveal(uint64_t self, const char* entry_id, const char* secret);
-char* urnet_sidecar_mail_category_view_controller_revealed_text(uint64_t self, int64_t number);
-void urnet_sidecar_mail_category_view_controller_rotate_address(uint64_t self, const char* label);
-void urnet_sidecar_mail_category_view_controller_rotate_password(uint64_t self, const char* old_password_note);
-void urnet_sidecar_mail_category_view_controller_save_login(uint64_t self);
-void urnet_sidecar_mail_category_view_controller_search_logins(uint64_t self, const char* query);
-void urnet_sidecar_mail_category_view_controller_set_password_rules(uint64_t self, int64_t length, bool capital, bool digits, bool symbols);
-void urnet_sidecar_mail_category_view_controller_set_paused(uint64_t self, bool paused);
-void urnet_sidecar_mail_category_view_controller_set_stop_now(uint64_t self, bool stop_now);
-void urnet_sidecar_mail_category_view_controller_show_category(uint64_t self, const char* label);
-void urnet_sidecar_mail_category_view_controller_show_login_notes(uint64_t self);
-void urnet_sidecar_mail_category_view_controller_show_uses(uint64_t self, const char* entry_id);
-void urnet_sidecar_mail_category_view_controller_start(uint64_t self);
-void urnet_sidecar_mail_category_view_controller_stop(uint64_t self);
-
-/* ----- SidecarMailCleanupViewController ----- */
-
-uint64_t urnet_sidecar_mail_cleanup_view_controller_add_listener(uint64_t self, urnet_sidecar_mail_cleanup_cb listener_mail_cleanup_changed, void* listener_user_data);
-void urnet_sidecar_mail_cleanup_view_controller_back(uint64_t self);
-void urnet_sidecar_mail_cleanup_view_controller_block_sender(uint64_t self, const char* key);
-void urnet_sidecar_mail_cleanup_view_controller_choose(uint64_t self, const char* key, const char* choice);
-void urnet_sidecar_mail_cleanup_view_controller_close(uint64_t self);
-void urnet_sidecar_mail_cleanup_view_controller_edit_card(uint64_t self, const char* key);
-void urnet_sidecar_mail_cleanup_view_controller_finish(uint64_t self, const char* review);
-char* urnet_sidecar_mail_cleanup_view_controller_get_snapshot(uint64_t self);
-void urnet_sidecar_mail_cleanup_view_controller_more(uint64_t self);
-void urnet_sidecar_mail_cleanup_view_controller_refresh(uint64_t self);
-void urnet_sidecar_mail_cleanup_view_controller_show_change(uint64_t self, const char* key, const char* choice);
-void urnet_sidecar_mail_cleanup_view_controller_show_cleanup(uint64_t self, bool spam);
-void urnet_sidecar_mail_cleanup_view_controller_show_sender(uint64_t self, const char* message_id);
-void urnet_sidecar_mail_cleanup_view_controller_start(uint64_t self);
-void urnet_sidecar_mail_cleanup_view_controller_stop(uint64_t self);
-
-/* ----- SidecarMailComposeViewController ----- */
-
-uint64_t urnet_sidecar_mail_compose_view_controller_add_listener(uint64_t self, urnet_sidecar_mail_compose_cb listener_mail_compose_changed, void* listener_user_data);
-void urnet_sidecar_mail_compose_view_controller_check_again(uint64_t self);
-void urnet_sidecar_mail_compose_view_controller_close(uint64_t self);
-void urnet_sidecar_mail_compose_view_controller_continue(uint64_t self, const char* key);
-void urnet_sidecar_mail_compose_view_controller_discard(uint64_t self);
-void urnet_sidecar_mail_compose_view_controller_edit(uint64_t self);
-void urnet_sidecar_mail_compose_view_controller_enter_recipients(uint64_t self, const char* field);
-void urnet_sidecar_mail_compose_view_controller_forward(uint64_t self, const char* message_id);
-char* urnet_sidecar_mail_compose_view_controller_get_snapshot(uint64_t self);
-char* urnet_sidecar_mail_compose_view_controller_get_snapshot_since(uint64_t self, int64_t version);
-void urnet_sidecar_mail_compose_view_controller_refresh(uint64_t self);
-void urnet_sidecar_mail_compose_view_controller_remove_recipient(uint64_t self, const char* field, const char* address);
-void urnet_sidecar_mail_compose_view_controller_reply(uint64_t self, const char* message_id);
-void urnet_sidecar_mail_compose_view_controller_retry_outcomes(uint64_t self);
-void urnet_sidecar_mail_compose_view_controller_send(uint64_t self);
-void urnet_sidecar_mail_compose_view_controller_set_from(uint64_t self, const char* address);
-void urnet_sidecar_mail_compose_view_controller_set_quote_line(uint64_t self, const char* line);
-void urnet_sidecar_mail_compose_view_controller_set_recipient_text(uint64_t self, const char* field, const char* text, int64_t number);
-void urnet_sidecar_mail_compose_view_controller_set_send_when_approved(uint64_t self, bool on);
-void urnet_sidecar_mail_compose_view_controller_set_subject(uint64_t self, const char* text, int64_t number);
-void urnet_sidecar_mail_compose_view_controller_set_text(uint64_t self, const char* text, int64_t number);
-void urnet_sidecar_mail_compose_view_controller_start(uint64_t self);
-void urnet_sidecar_mail_compose_view_controller_stop(uint64_t self);
-void urnet_sidecar_mail_compose_view_controller_write(uint64_t self, const char* from);
-
-/* ----- SidecarMailGroupViewController ----- */
-
-void urnet_sidecar_mail_group_view_controller_add_chosen(uint64_t self);
-uint64_t urnet_sidecar_mail_group_view_controller_add_listener(uint64_t self, urnet_sidecar_mail_group_cb listener_mail_group_changed, void* listener_user_data);
-void urnet_sidecar_mail_group_view_controller_choose_person(uint64_t self, const char* member_id, bool chosen);
-void urnet_sidecar_mail_group_view_controller_close(uint64_t self);
-void urnet_sidecar_mail_group_view_controller_close_add_people(uint64_t self);
-void urnet_sidecar_mail_group_view_controller_delete(uint64_t self, const char* repo_id);
-void urnet_sidecar_mail_group_view_controller_dismiss_task(uint64_t self);
-char* urnet_sidecar_mail_group_view_controller_get_snapshot(uint64_t self);
-char* urnet_sidecar_mail_group_view_controller_get_snapshot_since(uint64_t self, int64_t version);
-void urnet_sidecar_mail_group_view_controller_load_more_people(uint64_t self);
-void urnet_sidecar_mail_group_view_controller_load_more_persons(uint64_t self);
-void urnet_sidecar_mail_group_view_controller_open_add_people(uint64_t self);
-void urnet_sidecar_mail_group_view_controller_refresh(uint64_t self);
-void urnet_sidecar_mail_group_view_controller_remove_person(uint64_t self, const char* member_id, const char* repo_id);
-void urnet_sidecar_mail_group_view_controller_search_people(uint64_t self, const char* query);
-void urnet_sidecar_mail_group_view_controller_search_persons(uint64_t self, const char* query);
-void urnet_sidecar_mail_group_view_controller_show_group(uint64_t self, const char* address);
-void urnet_sidecar_mail_group_view_controller_start(uint64_t self);
-void urnet_sidecar_mail_group_view_controller_stop(uint64_t self);
-
 /* ----- SidecarMailInbox ----- */
 
 uint64_t urnet_sidecar_mail_inbox_add_listener(uint64_t self, urnet_sidecar_mail_inbox_cb listener_on_inbox_changed, void* listener_user_data);
@@ -5092,142 +4700,6 @@ char* urnet_sidecar_mail_inbox_state(uint64_t self, char** out_error);
 char* urnet_sidecar_mail_inbox_status(uint64_t self, char** out_error);
 char* urnet_sidecar_mail_inbox_unsubscribe(uint64_t self, const char* message_id, char** out_error);
 void urnet_sidecar_mail_inbox_wake(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
-
-/* ----- SidecarMailIndexerViewController ----- */
-
-uint64_t urnet_sidecar_mail_indexer_view_controller_add_listener(uint64_t self, urnet_sidecar_mail_indexer_cb listener_mail_indexer_changed, void* listener_user_data);
-void urnet_sidecar_mail_indexer_view_controller_allow_search(uint64_t self, const char* member_id, bool allow);
-void urnet_sidecar_mail_indexer_view_controller_close(uint64_t self);
-void urnet_sidecar_mail_indexer_view_controller_close_review(uint64_t self);
-void urnet_sidecar_mail_indexer_view_controller_confirm(uint64_t self, int64_t number);
-char* urnet_sidecar_mail_indexer_view_controller_get_snapshot(uint64_t self);
-void urnet_sidecar_mail_indexer_view_controller_refresh(uint64_t self);
-void urnet_sidecar_mail_indexer_view_controller_review_delete(uint64_t self, const char* enclave_id);
-void urnet_sidecar_mail_indexer_view_controller_review_keeper(uint64_t self, const char* enclave_id, const char* sidecar_id);
-void urnet_sidecar_mail_indexer_view_controller_review_mailbox(uint64_t self, bool on);
-void urnet_sidecar_mail_indexer_view_controller_review_stop(uint64_t self, const char* enclave_id);
-void urnet_sidecar_mail_indexer_view_controller_set_reserve(uint64_t self, const char* enclave_id, bool on);
-void urnet_sidecar_mail_indexer_view_controller_set_up_store(uint64_t self, const char* sidecar_id);
-void urnet_sidecar_mail_indexer_view_controller_start(uint64_t self);
-void urnet_sidecar_mail_indexer_view_controller_stop(uint64_t self);
-
-/* ----- SidecarMailListViewController ----- */
-
-uint64_t urnet_sidecar_mail_list_view_controller_add_listener(uint64_t self, urnet_sidecar_mail_list_cb listener_mail_list_changed, void* listener_user_data);
-void urnet_sidecar_mail_list_view_controller_change(uint64_t self, const char* change, const char* key);
-void urnet_sidecar_mail_list_view_controller_close(uint64_t self);
-void urnet_sidecar_mail_list_view_controller_dismiss_notice(uint64_t self, int64_t number);
-char* urnet_sidecar_mail_list_view_controller_get_snapshot(uint64_t self);
-char* urnet_sidecar_mail_list_view_controller_get_snapshot_since(uint64_t self, int64_t version);
-void urnet_sidecar_mail_list_view_controller_go_to_newest(uint64_t self);
-void urnet_sidecar_mail_list_view_controller_load_newer(uint64_t self);
-void urnet_sidecar_mail_list_view_controller_load_older(uint64_t self);
-void urnet_sidecar_mail_list_view_controller_look_further(uint64_t self);
-void urnet_sidecar_mail_list_view_controller_narrow(uint64_t self, const char* address);
-char* urnet_sidecar_mail_list_view_controller_neighbor_key(uint64_t self, const char* key, bool older);
-void urnet_sidecar_mail_list_view_controller_refresh(uint64_t self);
-void urnet_sidecar_mail_list_view_controller_set_at_newest(uint64_t self, bool at_newest);
-void urnet_sidecar_mail_list_view_controller_set_time_zone(uint64_t self, const char* name, int64_t offset_seconds);
-void urnet_sidecar_mail_list_view_controller_show_all_inboxes(uint64_t self);
-void urnet_sidecar_mail_list_view_controller_show_category(uint64_t self, const char* label);
-void urnet_sidecar_mail_list_view_controller_show_folder(uint64_t self, const char* folder);
-void urnet_sidecar_mail_list_view_controller_show_group(uint64_t self, const char* address, const char* repo_id);
-void urnet_sidecar_mail_list_view_controller_show_inbox(uint64_t self, const char* address);
-void urnet_sidecar_mail_list_view_controller_start(uint64_t self);
-void urnet_sidecar_mail_list_view_controller_stop(uint64_t self);
-void urnet_sidecar_mail_list_view_controller_undo(uint64_t self, int64_t number);
-
-/* ----- SidecarMailMessageViewController ----- */
-
-uint64_t urnet_sidecar_mail_message_view_controller_add_listener(uint64_t self, urnet_sidecar_mail_message_cb listener_mail_message_changed, void* listener_user_data);
-void urnet_sidecar_mail_message_view_controller_change(uint64_t self, const char* change);
-void urnet_sidecar_mail_message_view_controller_close(uint64_t self);
-void urnet_sidecar_mail_message_view_controller_dismiss_notice(uint64_t self, int64_t number);
-char* urnet_sidecar_mail_message_view_controller_get_snapshot(uint64_t self);
-char* urnet_sidecar_mail_message_view_controller_get_snapshot_since(uint64_t self, int64_t version);
-void urnet_sidecar_mail_message_view_controller_load_more_files(uint64_t self);
-void urnet_sidecar_mail_message_view_controller_refresh(uint64_t self);
-void urnet_sidecar_mail_message_view_controller_search_files(uint64_t self, const char* query);
-void urnet_sidecar_mail_message_view_controller_show_message(uint64_t self, const char* id);
-void urnet_sidecar_mail_message_view_controller_start(uint64_t self);
-void urnet_sidecar_mail_message_view_controller_stop(uint64_t self);
-void urnet_sidecar_mail_message_view_controller_undo(uint64_t self, int64_t number);
-void urnet_sidecar_mail_message_view_controller_unsubscribe(uint64_t self);
-
-/* ----- SidecarMailOutboxViewController ----- */
-
-uint64_t urnet_sidecar_mail_outbox_view_controller_add_listener(uint64_t self, urnet_sidecar_mail_outbox_cb listener_mail_outbox_changed, void* listener_user_data);
-void urnet_sidecar_mail_outbox_view_controller_close(uint64_t self);
-char* urnet_sidecar_mail_outbox_view_controller_get_snapshot(uint64_t self);
-char* urnet_sidecar_mail_outbox_view_controller_get_snapshot_since(uint64_t self, int64_t version);
-void urnet_sidecar_mail_outbox_view_controller_remove(uint64_t self, const char* key);
-void urnet_sidecar_mail_outbox_view_controller_start(uint64_t self);
-void urnet_sidecar_mail_outbox_view_controller_stop(uint64_t self);
-
-/* ----- SidecarMailRecordsViewController ----- */
-
-void urnet_sidecar_mail_records_view_controller_add_delivery(uint64_t self, const char* domain);
-uint64_t urnet_sidecar_mail_records_view_controller_add_listener(uint64_t self, urnet_sidecar_mail_records_view_cb listener_mail_records_changed, void* listener_user_data);
-void urnet_sidecar_mail_records_view_controller_allow_host(uint64_t self, const char* review_id);
-void urnet_sidecar_mail_records_view_controller_apply_fix(uint64_t self, const char* fix_id);
-void urnet_sidecar_mail_records_view_controller_check_now(uint64_t self);
-void urnet_sidecar_mail_records_view_controller_close(uint64_t self);
-void urnet_sidecar_mail_records_view_controller_close_copy(uint64_t self);
-void urnet_sidecar_mail_records_view_controller_close_fix(uint64_t self);
-void urnet_sidecar_mail_records_view_controller_close_step(uint64_t self);
-void urnet_sidecar_mail_records_view_controller_copy_step(uint64_t self, const char* step_id);
-void urnet_sidecar_mail_records_view_controller_dismiss_task(uint64_t self);
-char* urnet_sidecar_mail_records_view_controller_get_snapshot(uint64_t self);
-char* urnet_sidecar_mail_records_view_controller_get_snapshot_since(uint64_t self, int64_t version);
-void urnet_sidecar_mail_records_view_controller_load_more_domains(uint64_t self);
-void urnet_sidecar_mail_records_view_controller_load_more_records(uint64_t self);
-void urnet_sidecar_mail_records_view_controller_manage_domain(uint64_t self, const char* domain);
-void urnet_sidecar_mail_records_view_controller_open_fix(uint64_t self);
-void urnet_sidecar_mail_records_view_controller_open_step(uint64_t self);
-void urnet_sidecar_mail_records_view_controller_opened_provider(uint64_t self);
-void urnet_sidecar_mail_records_view_controller_protect_domain(uint64_t self, const char* domain);
-void urnet_sidecar_mail_records_view_controller_refresh(uint64_t self);
-void urnet_sidecar_mail_records_view_controller_replace_key(uint64_t self, const char* fix_id, const char* key);
-void urnet_sidecar_mail_records_view_controller_search_domains(uint64_t self, const char* query);
-void urnet_sidecar_mail_records_view_controller_search_records(uint64_t self, const char* query);
-void urnet_sidecar_mail_records_view_controller_set_up_domain(uint64_t self, const char* domain, bool with_delivery);
-void urnet_sidecar_mail_records_view_controller_show_domain(uint64_t self, const char* domain);
-void urnet_sidecar_mail_records_view_controller_start(uint64_t self);
-void urnet_sidecar_mail_records_view_controller_stop(uint64_t self);
-void urnet_sidecar_mail_records_view_controller_stop_managing(uint64_t self, const char* domain);
-void urnet_sidecar_mail_records_view_controller_turn_on_mail(uint64_t self);
-
-/* ----- SidecarMailSearchViewController ----- */
-
-uint64_t urnet_sidecar_mail_search_view_controller_add_listener(uint64_t self, urnet_sidecar_mail_search_cb listener_mail_search_changed, void* listener_user_data);
-void urnet_sidecar_mail_search_view_controller_allow_download(uint64_t self, int64_t number, int64_t byte_count);
-void urnet_sidecar_mail_search_view_controller_answer_notice(uint64_t self, int64_t number, bool allow);
-void urnet_sidecar_mail_search_view_controller_clear(uint64_t self);
-void urnet_sidecar_mail_search_view_controller_close(uint64_t self);
-char* urnet_sidecar_mail_search_view_controller_get_snapshot(uint64_t self);
-char* urnet_sidecar_mail_search_view_controller_get_snapshot_since(uint64_t self, int64_t version);
-void urnet_sidecar_mail_search_view_controller_load_more(uint64_t self);
-void urnet_sidecar_mail_search_view_controller_refresh(uint64_t self);
-void urnet_sidecar_mail_search_view_controller_search_older(uint64_t self);
-void urnet_sidecar_mail_search_view_controller_set_scope(uint64_t self, const char* address, const char* group_repo_id, const char* category);
-void urnet_sidecar_mail_search_view_controller_set_text(uint64_t self, const char* text);
-void urnet_sidecar_mail_search_view_controller_set_time(uint64_t self, const char* time);
-void urnet_sidecar_mail_search_view_controller_start(uint64_t self);
-void urnet_sidecar_mail_search_view_controller_stop(uint64_t self);
-
-/* ----- SidecarMailToolsViewController ----- */
-
-uint64_t urnet_sidecar_mail_tools_view_controller_add_listener(uint64_t self, urnet_sidecar_mail_tools_cb listener_mail_tools_changed, void* listener_user_data);
-void urnet_sidecar_mail_tools_view_controller_close(uint64_t self);
-void urnet_sidecar_mail_tools_view_controller_count_cleanup(uint64_t self);
-char* urnet_sidecar_mail_tools_view_controller_get_snapshot(uint64_t self);
-char* urnet_sidecar_mail_tools_view_controller_get_snapshot_since(uint64_t self, int64_t version);
-void urnet_sidecar_mail_tools_view_controller_load_more(uint64_t self);
-void urnet_sidecar_mail_tools_view_controller_refresh(uint64_t self);
-void urnet_sidecar_mail_tools_view_controller_search(uint64_t self, const char* query);
-void urnet_sidecar_mail_tools_view_controller_show(uint64_t self, const char* address, const char* group_repo_id);
-void urnet_sidecar_mail_tools_view_controller_start(uint64_t self);
-void urnet_sidecar_mail_tools_view_controller_stop(uint64_t self);
 
 /* ----- SidecarMemoryViewController ----- */
 
@@ -5268,39 +4740,6 @@ bool urnet_sidecar_models_reset_picks(uint64_t self, const char* reviewed_json, 
 bool urnet_sidecar_models_set_pick(uint64_t self, const char* task, const char* id, bool acknowledged, char** out_error);
 bool urnet_sidecar_models_set_settings(uint64_t self, const char* change_json, char** out_error);
 char* urnet_sidecar_models_settings(uint64_t self, char** out_error);
-
-/* ----- SidecarNewCategoryViewController ----- */
-
-uint64_t urnet_sidecar_new_category_view_controller_add_listener(uint64_t self, urnet_sidecar_new_category_cb listener_new_category_changed, void* listener_user_data);
-void urnet_sidecar_new_category_view_controller_add_password(uint64_t self);
-void urnet_sidecar_new_category_view_controller_close(uint64_t self);
-void urnet_sidecar_new_category_view_controller_create(uint64_t self);
-void urnet_sidecar_new_category_view_controller_edit_site(uint64_t self, const char* text);
-char* urnet_sidecar_new_category_view_controller_get_snapshot(uint64_t self);
-char* urnet_sidecar_new_category_view_controller_get_snapshot_since(uint64_t self, int64_t version);
-void urnet_sidecar_new_category_view_controller_load_more(uint64_t self);
-char* urnet_sidecar_new_category_view_controller_new_password(uint64_t self);
-void urnet_sidecar_new_category_view_controller_refresh(uint64_t self);
-void urnet_sidecar_new_category_view_controller_search(uint64_t self, const char* query);
-void urnet_sidecar_new_category_view_controller_start(uint64_t self);
-void urnet_sidecar_new_category_view_controller_stop(uint64_t self);
-
-/* ----- SidecarNewGroupViewController ----- */
-
-uint64_t urnet_sidecar_new_group_view_controller_add_listener(uint64_t self, urnet_sidecar_new_group_cb listener_new_group_changed, void* listener_user_data);
-void urnet_sidecar_new_group_view_controller_choose_person(uint64_t self, const char* member_id, bool chosen);
-void urnet_sidecar_new_group_view_controller_close(uint64_t self);
-void urnet_sidecar_new_group_view_controller_create(uint64_t self);
-void urnet_sidecar_new_group_view_controller_edit_address(uint64_t self, const char* text);
-void urnet_sidecar_new_group_view_controller_edit_name(uint64_t self, const char* text);
-char* urnet_sidecar_new_group_view_controller_get_snapshot(uint64_t self);
-char* urnet_sidecar_new_group_view_controller_get_snapshot_since(uint64_t self, int64_t version);
-void urnet_sidecar_new_group_view_controller_load_more_people(uint64_t self);
-void urnet_sidecar_new_group_view_controller_refresh(uint64_t self);
-void urnet_sidecar_new_group_view_controller_search_people(uint64_t self, const char* query);
-void urnet_sidecar_new_group_view_controller_set_private(uint64_t self, bool private_param);
-void urnet_sidecar_new_group_view_controller_start(uint64_t self);
-void urnet_sidecar_new_group_view_controller_stop(uint64_t self);
 
 /* ----- SidecarOtherDeviceInventory ----- */
 
@@ -6135,7 +5574,6 @@ bool urnet_set_transfer_diagnostic_snapshots_enabled(bool enabled);
 char* urnet_short_client_id(const char* client_id);
 char* urnet_short_ss58(const char* address);
 char* urnet_sidecar_instance_for_network(const char* network_id);
-char* urnet_sidecar_mail_name_of(const char* text);
 char* urnet_sign_in_error_text(const char* call_error, const char* refusal);
 char* urnet_sign_in_refusal_text(const char* message);
 char* urnet_sign_in_stack(const char* api_methods_json, const char* build_methods_json);
@@ -10271,16 +9709,24 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   = SidecarAccessRequest | null[]
  */
 
-/* SidecarAddressForm (json):
- *   text: string
- *   fill_number: number
- *   suffix: string
- *   check: string
- *   check_error_id: string
- *   creating: boolean
- *   result: string
- *   result_error_id: string
- *   can_create: boolean
+/* SidecarAccountRow (json):
+ *   id: string
+ *   group_id: string
+ *   enabled: boolean
+ *   reason_id: string
+ *   value_id: string
+ *   count: number
+ *   name: string
+ */
+
+/* SidecarAccountRowList (json):
+ *   = SidecarAccountRow | null[]
+ */
+
+/* SidecarAccountRowsSnapshot (json):
+ *   version: number
+ *   rows: SidecarAccountRowList | null
+ *   page_rows: SidecarAccountRowList | null
  */
 
 /* SidecarAlias (json):
@@ -10435,93 +9881,6 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   value?: string
  *   code?: string
  *   message?: string
- */
-
-/* SidecarBurnerCategoryRow (json):
- *   key: string
- *   version: number
- *   address: string
- *   sites: StringList | null
- *   more_sites_count: number
- *   site_count: number
- *   has_password: boolean
- *   has_passkey: boolean
- *   has_code: boolean
- *   has_notes: boolean
- *   paused: boolean
- *   burned: boolean
- *   unread: SidecarMailCount | null
- */
-
-/* SidecarBurnerCategoryRowList (json):
- *   = SidecarBurnerCategoryRow | null[]
- */
-
-/* SidecarBurnerCode (json):
- *   category_key: string
- *   site: string
- *   code: string
- *   code_text: string
- *   start_millis: number
- *   end_millis: number
- */
-
-/* SidecarBurnerCodeList (json):
- *   = SidecarBurnerCode | null[]
- */
-
-/* SidecarBurnerHomeSnapshot (json):
- *   version: number
- *   read: SidecarReadState | null
- *   body: string
- *   receiver: SidecarMailReceiver | null
- *   indexer: string
- *   indexer_ask: string
- *   storage_full: boolean
- *   create: SidecarAddressForm | null
- *   new_inbox: SidecarNewInbox | null
- *   can_add_inbox: boolean
- *   offers_send_when_approved: boolean
- *   send_when_approved: boolean
- *   can_write: boolean
- *   query: string
- *   inbox_count: number
- *   group_count: number
- *   category_count: number
- *   burned_count: number
- *   inbox_list: SidecarListWindow | null
- *   inboxes: SidecarBurnerInboxRowList | null
- *   group_list: SidecarListWindow | null
- *   groups: SidecarBurnerInboxRowList | null
- *   category_list: SidecarListWindow | null
- *   categories: SidecarBurnerCategoryRowList | null
- *   burned_open: boolean
- *   burned_list: SidecarListWindow | null
- *   burned: SidecarBurnerCategoryRowList | null
- *   codes: SidecarBurnerCodeList | null
- *   inboxes_error_id: string
- *   groups_error_id: string
- *   categories_error_id: string
- *   logins_error_id: string
- */
-
-/* SidecarBurnerInboxRow (json):
- *   key: string
- *   version: number
- *   kind: string
- *   address: string
- *   name: string
- *   unread: SidecarMailCount | null
- *   receives: boolean
- *   repo_id: string
- *   you: boolean
- *   people: StringList | null
- *   others_count: number
- *   manages: boolean
- */
-
-/* SidecarBurnerInboxRowList (json):
- *   = SidecarBurnerInboxRow | null[]
  */
 
 /* SidecarBytes (json):
@@ -10971,277 +10330,6 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   edits: SidecarListEditList | null
  */
 
-/* SidecarMailAct (json):
- *   act: string
- *   leaves: boolean
- */
-
-/* SidecarMailActList (json):
- *   = SidecarMailAct | null[]
- */
-
-/* SidecarMailAddressRotation (json):
- *   can_rotate: boolean
- *   mode_locked: boolean
- *   stop_now: boolean
- *   task: SidecarMailTask | null
- *   previous_address: string
- *   address: string
- *   ends_millis: number
- */
-
-/* SidecarMailBlocked (json):
- *   key: string
- *   version: number
- *   name: string
- *   kind: string
- *   state: string
- *   failure_id: string
- *   time_millis: number
- *   unsubscribe_url: string
- *   subscribe_url: string
- *   can_unblock: boolean
- *   change_to: string
- *   task: SidecarMailTask | null
- */
-
-/* SidecarMailBlockedList (json):
- *   = SidecarMailBlocked | null[]
- */
-
-/* SidecarMailBlockedSnapshot (json):
- *   version: number
- *   read: SidecarReadState | null
- *   can_change: boolean
- *   blocked_count: number
- *   kept_count: number
- *   unblocked_count: number
- *   full: boolean
- *   max_count: number
- *   oldest: SidecarMailBlockedList | null
- *   list: SidecarListWindow | null
- *   rows: SidecarMailBlockedList | null
- *   grouped: boolean
- *   can_search: boolean
- *   query: string
- *   filter: string
- */
-
-/* SidecarMailCalendar (json):
- *   repo_id: string
- *   label: string
- *   calendar: string
- *   host: string
- *   writable: boolean
- *   default: boolean
- */
-
-/* SidecarMailCalendarList (json):
- *   = SidecarMailCalendar | null[]
- */
-
-/* SidecarMailCategoryAddress (json):
- *   address: string
- *   label: string
- *   current: boolean
- *   receives: boolean
- *   rotated_millis: number
- *   ends_millis: number
- */
-
-/* SidecarMailCategoryAddressList (json):
- *   = SidecarMailCategoryAddress | null[]
- */
-
-/* SidecarMailCategoryChoice (json):
- *   key: string
- *   version: number
- *   name: string
- *   address: string
- */
-
-/* SidecarMailCategoryChoiceList (json):
- *   = SidecarMailCategoryChoice | null[]
- */
-
-/* SidecarMailCategorySnapshot (json):
- *   version: number
- *   read: SidecarReadState | null
- *   label: string
- *   name: string
- *   state: string
- *   created_millis: number
- *   addresses: SidecarMailCategoryAddressList | null
- *   can_manage: boolean
- *   task: SidecarMailTask | null
- *   vault_error_id: string
- *   login_list: SidecarListWindow | null
- *   logins: SidecarMailLoginList | null
- *   login_count: number
- *   logins_by_group: boolean
- *   can_search_logins: boolean
- *   login_query: string
- *   can_add_login: boolean
- *   can_edit_logins: boolean
- *   reveal: SidecarMailReveal | null
- *   form: SidecarMailLoginForm | null
- *   address_rotation: SidecarMailAddressRotation | null
- *   password_rotation: SidecarMailPasswordRotation | null
- *   used_entry_id: string
- *   used_read: SidecarReadState | null
- *   used: SidecarMailUseList | null
- *   mail: SidecarMailRowList | null
- *   mail_list: SidecarListWindow | null
- *   mail_read: SidecarReadState | null
- *   mail_unread: SidecarMailCount | null
- */
-
-/* SidecarMailChip (json):
- *   address: string
- *   name: string
- */
-
-/* SidecarMailChipList (json):
- *   = SidecarMailChip | null[]
- */
-
-/* SidecarMailCleanupCard (json):
- *   key: string
- *   name: string
- *   kind: string
- *   verified: boolean
- *   message_count: number
- *   opened_count: number
- *   subjects: StringList | null
- *   reason_ids: StringList | null
- *   why_id: string
- *   choice: string
- *   primary: string
- */
-
-/* SidecarMailCleanupCardList (json):
- *   = SidecarMailCleanupCard | null[]
- */
-
-/* SidecarMailCleanupSnapshot (json):
- *   version: number
- *   read: SidecarReadState | null
- *   page: string
- *   index: number
- *   cards: SidecarMailCleanupCardList | null
- *   resumed: boolean
- *   one_change: boolean
- *   can_back: boolean
- *   saving: boolean
- *   failed_key: string
- *   failed_error_id: string
- *   changed: boolean
- *   blocked_count: number
- *   kept_count: number
- *   later_count: number
- *   unsubscribing_count: number
- *   left_count: number
- *   review: string
- *   can_finish: boolean
- *   task: SidecarMailTask | null
- */
-
-/* SidecarMailComposeSnapshot (json):
- *   version: number
- *   kind: string
- *   key: string
- *   state: string
- *   read: SidecarReadState | null
- *   quote: SidecarMailQuote | null
- *   start_number: number
- *   from: string
- *   froms: StringList | null
- *   to: SidecarMailRecipientField | null
- *   cc: SidecarMailRecipientField | null
- *   bcc: SidecarMailRecipientField | null
- *   subject: SidecarMailField | null
- *   text: SidecarMailField | null
- *   bad_count: number
- *   too_many: boolean
- *   recipient_max_count: number
- *   text_full: boolean
- *   lines: SidecarMailSendLineList | null
- *   check_failed: boolean
- *   check_refused: boolean
- *   check_error_id: string
- *   locked: boolean
- *   sending: boolean
- *   offers_send_when_approved: boolean
- *   send_when_approved: boolean
- *   waiting: boolean
- *   on_approval: boolean
- *   refused: boolean
- *   error_id: string
- *   maybe_sent: boolean
- *   can_send: boolean
- *   can_edit: boolean
- *   can_discard: boolean
- *   leaves_files: boolean
- *   sent: SidecarMailSent | null
- */
-
-/* SidecarMailContent (json):
- *   parts: SidecarMailTextPartList | null
- *   headers: SidecarMailHeaderList | null
- */
-
-/* SidecarMailCopy (json):
- *   act: string
- *   loading: boolean
- *   provider: string
- *   apply_url: string
- *   apply_host: string
- *   rows: SidecarMailDnsRecordList | null
- */
-
-/* SidecarMailCount (json):
- *   count: number
- *   more: boolean
- */
-
-/* SidecarMailDay (json):
- *   day: string
- *   count: number
- */
-
-/* SidecarMailDayList (json):
- *   = SidecarMailDay | null[]
- */
-
-/* SidecarMailDnsEvent (json):
- *   purpose_id: string
- *   owner: string
- *   type: string
- *   action_id: string
- *   stage: string
- *   time_millis: number
- */
-
-/* SidecarMailDnsEventList (json):
- *   = SidecarMailDnsEvent | null[]
- */
-
-/* SidecarMailDnsRecord (json):
- *   key: string
- *   version: number
- *   purpose_id: string
- *   state_id: string
- *   owner: string
- *   type: string
- *   want: string
- *   have: string
- *   can_copy: boolean
- */
-
-/* SidecarMailDnsRecordList (json):
- *   = SidecarMailDnsRecord | null[]
- */
-
 /* SidecarMailDomain (json):
  *   departed?: number
  *   management?: string
@@ -11261,412 +10349,6 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   = SidecarMailDomain | null[]
  */
 
-/* SidecarMailDomainPage (json):
- *   domain: SidecarMailDomainRow | null
- *   can_fix: boolean
- *   can_change: boolean
- *   record_list: SidecarListWindow | null
- *   records: SidecarMailDnsRecordList | null
- *   can_search: boolean
- *   query: string
- *   events: SidecarMailDnsEventList | null
- *   needs_set_up: boolean
- *   can_add_delivery: boolean
- *   host: SidecarMailHost | null
- *   policy: SidecarMailPolicy | null
- *   step: SidecarMailPolicyStep | null
- *   can_stop_managing: boolean
- */
-
-/* SidecarMailDomainRow (json):
- *   key: string
- *   version: number
- *   kind: string
- *   prompt_id: string
- *   fix_count: number
- *   device: string
- *   checked_millis: number
- */
-
-/* SidecarMailDomainRowList (json):
- *   = SidecarMailDomainRow | null[]
- */
-
-/* SidecarMailField (json):
- *   text: string
- *   given: boolean
- *   number: number
- */
-
-/* SidecarMailFile (json):
- *   key: string
- *   version: number
- *   name: string
- *   type: string
- *   kind: string
- *   byte_count: number
- */
-
-/* SidecarMailFileList (json):
- *   = SidecarMailFile | null[]
- */
-
-/* SidecarMailFix (json):
- *   read: SidecarReadState | null
- *   id: string
- *   replacements: SidecarMailDnsRecordList | null
- *   changes: SidecarMailDnsRecordList | null
- *   can_apply: boolean
- */
-
-/* SidecarMailGroupSnapshot (json):
- *   version: number
- *   read: SidecarReadState | null
- *   address: string
- *   name: string
- *   repo_id: string
- *   receives: boolean
- *   manages: boolean
- *   can_manage: boolean
- *   deleted: boolean
- *   act: string
- *   act_member_id: string
- *   task: SidecarMailTask | null
- *   person_list: SidecarListWindow | null
- *   persons: SidecarMailPersonList | null
- *   person_count: number
- *   can_search_persons: boolean
- *   person_query: string
- *   people: SidecarMailPeople | null
- *   people_list: SidecarListWindow | null
- *   people_rows: SidecarMailPersonList | null
- *   can_add: boolean
- *   mail: SidecarMailRowList | null
- *   mail_list: SidecarListWindow | null
- *   mail_read: SidecarReadState | null
- *   mail_unread: SidecarMailCount | null
- */
-
-/* SidecarMailHeader (json):
- *   name: string
- *   value: string
- */
-
-/* SidecarMailHeaderList (json):
- *   = SidecarMailHeader | null[]
- */
-
-/* SidecarMailHost (json):
- *   state: string
- *   review_id: string
- *   host: string
- *   owner: string
- *   disclosure_id: string
- */
-
-/* SidecarMailIndexerMachine (json):
- *   enclave_id: string
- *   name: string
- *   state: string
- *   unreachable: boolean
- *   stop_cause: string
- *   shape: string
- *   provider: string
- *   label: string
- *   badge: string
- *   disclosure: string
- *   hour_nano_usd: number
- *   month_nano_usd: number
- *   keeper_id: string
- *   keeper_name: string
- *   reserved_until_millis: number
- *   reserve_renews: boolean
- *   reserve_known: boolean
- *   task: SidecarMailTask | null
- */
-
-/* SidecarMailIndexerMachineList (json):
- *   = SidecarMailIndexerMachine | null[]
- */
-
-/* SidecarMailIndexerOption (json):
- *   id: string
- */
-
-/* SidecarMailIndexerOptionList (json):
- *   = SidecarMailIndexerOption | null[]
- */
-
-/* SidecarMailIndexerReview (json):
- *   number: number
- *   kind: string
- *   enclave_id: string
- *   name: string
- *   provider: string
- *   label: string
- *   shape: string
- *   on: boolean
- *   keeper_id: string
- *   terms: string
- *   commitment_known: boolean
- *   commitment_nano_usd: number
- *   disclosure_version: number
- *   can_confirm: boolean
- *   error_id: string
- *   task: SidecarMailTask | null
- */
-
-/* SidecarMailIndexerSearch (json):
- *   sidecar_id: string
- *   name: string
- *   state: string
- *   own: boolean
- *   member_id: string
- *   member: string
- *   allowed: boolean
- *   task: SidecarMailTask | null
- */
-
-/* SidecarMailIndexerSearchList (json):
- *   = SidecarMailIndexerSearch | null[]
- */
-
-/* SidecarMailIndexerSnapshot (json):
- *   version: number
- *   read: SidecarReadState | null
- *   indexer: string
- *   ask: string
- *   options_read: SidecarReadState | null
- *   options: SidecarMailIndexerOptionList | null
- *   store: SidecarMailStoreOffer | null
- *   receiver: string
- *   receiver_online: boolean
- *   offline_since_millis: number
- *   receiving: boolean
- *   serving: boolean
- *   receiver_problem: boolean
- *   storage_full: boolean
- *   domains: StringList | null
- *   inbox_count: number
- *   machine_read: SidecarReadState | null
- *   machines: SidecarMailIndexerMachineList | null
- *   can_change: boolean
- *   mailbox_task: SidecarMailTask | null
- *   search_read: SidecarReadState | null
- *   search: SidecarMailIndexerSearchList | null
- *   review: SidecarMailIndexerReview | null
- */
-
-/* SidecarMailListSnapshot (json):
- *   version: number
- *   place: string
- *   address: string
- *   category: string
- *   name: string
- *   inbox_kind: string
- *   receives: boolean
- *   unread: SidecarMailCount | null
- *   folder: string
- *   chips: SidecarMailChipList | null
- *   chip: string
- *   can_manage: boolean
- *   receiver: SidecarMailReceiver | null
- *   read: SidecarReadState | null
- *   list: SidecarListWindow | null
- *   rows: SidecarMailRowList | null
- *   days: SidecarMailDayList | null
- *   paused: boolean
- *   unreadable: boolean
- *   notice: SidecarMailNotice | null
- */
-
-/* SidecarMailLogin (json):
- *   key: string
- *   version: number
- *   name: string
- *   url: string
- *   username: string
- *   address: string
- *   group: string
- *   has_password: boolean
- *   has_notes: boolean
- *   has_code: boolean
- *   has_passkey: boolean
- *   can_rotate: boolean
- *   updated_millis: number
- */
-
-/* SidecarMailLoginForm (json):
- *   entry_id: string
- *   address: string
- *   name: string
- *   username: string
- *   has_password: boolean
- *   notes: SidecarReadState | null
- *   can_save: boolean
- *   task: SidecarMailTask | null
- */
-
-/* SidecarMailLoginList (json):
- *   = SidecarMailLogin | null[]
- */
-
-/* SidecarMailMatch (json):
- *   key: string
- *   version: number
- *   message_id: string
- *   sender_name: string
- *   sender_address: string
- *   sender_initial: string
- *   sender_color: number
- *   subject: string
- *   snippet: string
- *   time_millis: number
- *   inbox_name: string
- *   state: string
- *   correction: string
- *   by: string
- */
-
-/* SidecarMailMatchList (json):
- *   = SidecarMailMatch | null[]
- */
-
-/* SidecarMailMessage (json):
- *   id: string
- *   sender_name: string
- *   sender_address: string
- *   sender_initial: string
- *   sender_color: number
- *   subject: string
- *   time_millis: number
- *   address: string
- *   inbox_name: string
- *   category: string
- *   category_name: string
- *   unread: boolean
- *   flagged: boolean
- *   sent: boolean
- *   in_trash: boolean
- *   in_spam: boolean
- *   spam_reason: string
- *   spam_percent: number
- *   label: string
- *   label_statement: string
- *   code: string
- *   code_text: string
- *   reply_from: string
- *   reply_blocked: string
- *   can_block_sender: boolean
- */
-
-/* SidecarMailMessageSnapshot (json):
- *   version: number
- *   id: string
- *   read: SidecarReadState | null
- *   message: SidecarMailMessage | null
- *   content: SidecarMailContent | null
- *   keep_content: boolean
- *   file_list: SidecarListWindow | null
- *   files: SidecarMailFileList | null
- *   file_count: number
- *   file_byte_count: number
- *   files_by_kind: boolean
- *   file_query: string
- *   can_search_files: boolean
- *   bar: SidecarMailActList | null
- *   menu: SidecarMailActList | null
- *   unsubscribe: SidecarMailUnsubscribe | null
- *   notice: SidecarMailNotice | null
- */
-
-/* SidecarMailNewCategory (json):
- *   label: string
- *   address: string
- *   login_missing: boolean
- *   has_password: boolean
- *   can_add_password: boolean
- *   password_task: SidecarMailTask | null
- */
-
-/* SidecarMailNewGroup (json):
- *   address: string
- *   failed_count: number
- */
-
-/* SidecarMailNotice (json):
- *   number: number
- *   change: string
- *   state: string
- *   undoes: boolean
- *   can_undo: boolean
- *   not_learned: boolean
- *   error_id: string
- */
-
-/* SidecarMailOutboxRow (json):
- *   key: string
- *   version: number
- *   state: string
- *   kind: string
- *   recipients: StringList | null
- *   recipient_count: number
- *   subject: string
- *   can_remove: boolean
- */
-
-/* SidecarMailOutboxRowList (json):
- *   = SidecarMailOutboxRow | null[]
- */
-
-/* SidecarMailOutboxSnapshot (json):
- *   version: number
- *   count: number
- *   state: string
- *   list: SidecarListWindow | null
- *   rows: SidecarMailOutboxRowList | null
- */
-
-/* SidecarMailPasswordRotation (json):
- *   entry_id: string
- *   name: string
- *   drawn: SidecarReadState | null
- *   draw_number: number
- *   length: number
- *   capital: boolean
- *   digits: boolean
- *   symbols: boolean
- *   can_draw: boolean
- *   can_rotate: boolean
- *   task: SidecarMailTask | null
- */
-
-/* SidecarMailPeople (json):
- *   scope: string
- *   read: SidecarReadState | null
- *   can_invite: boolean
- *   count: number
- *   chosen_count: number
- *   can_search: boolean
- *   query: string
- */
-
-/* SidecarMailPerson (json):
- *   key: string
- *   version: number
- *   name: string
- *   address: string
- *   role: string
- *   me: boolean
- *   can_remove: boolean
- *   chosen: boolean
- *   task: SidecarMailTask | null
- */
-
-/* SidecarMailPersonList (json):
- *   = SidecarMailPerson | null[]
- */
-
 /* SidecarMailPlace (json):
  *   ok: boolean
  *   mode?: string
@@ -11677,57 +10359,6 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   offline_since_millis?: number
  *   code?: string
  *   message?: string
- */
-
-/* SidecarMailPolicy (json):
- *   managed: boolean
- *   leaving: boolean
- *   stage: string
- *   since_millis: number
- *   hold_id: string
- *   hold_count: number
- *   hold_network: string
- */
-
-/* SidecarMailPolicyStep (json):
- *   loading: boolean
- *   none: boolean
- *   id: string
- *   owner: string
- *   current: string
- *   next: string
- *   record: string
- */
-
-/* SidecarMailQuote (json):
- *   kind: string
- *   sender_name: string
- *   sender_address: string
- *   time_millis: number
- */
-
-/* SidecarMailReceiver (json):
- *   mode: string
- *   name: string
- *   client_id: string
- *   online: boolean
- *   offline_since_millis: number
- *   can_pair: boolean
- *   can_store_indexer: boolean
- */
-
-/* SidecarMailRecipient (json):
- *   address: string
- *   bad: boolean
- */
-
-/* SidecarMailRecipientField (json):
- *   entered: SidecarMailRecipientList | null
- *   typed: SidecarMailField | null
- */
-
-/* SidecarMailRecipientList (json):
- *   = SidecarMailRecipient | null[]
  */
 
 /* SidecarMailRecord (json):
@@ -11766,239 +10397,6 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   fixes: StringList | null
  *   can_apply: boolean
  *   show_prompt: boolean
- */
-
-/* SidecarMailRecordsSnapshot (json):
- *   version: number
- *   read: SidecarReadState | null
- *   mail_state: string
- *   can_turn_on: boolean
- *   indexer: string
- *   receiver: SidecarMailReceiver | null
- *   checking: boolean
- *   can_check: boolean
- *   domain_list: SidecarListWindow | null
- *   domains: SidecarMailDomainRowList | null
- *   need_count: number
- *   grouped: boolean
- *   can_search: boolean
- *   domain_query: string
- *   page: SidecarMailDomainPage | null
- *   fix: SidecarMailFix | null
- *   copy: SidecarMailCopy | null
- *   act: string
- *   act_key: string
- *   task: SidecarMailTask | null
- */
-
-/* SidecarMailReveal (json):
- *   number: number
- *   entry_id: string
- *   secret: string
- *   read: SidecarReadState | null
- *   expires_millis: number
- */
-
-/* SidecarMailRow (json):
- *   key: string
- *   version: number
- *   sender_name: string
- *   sender_address: string
- *   sender_initial: string
- *   sender_color: number
- *   subject: string
- *   snippet: string
- *   time_millis: number
- *   unread: boolean
- *   flagged: boolean
- *   attachment_count: number
- *   inbox_name: string
- *   label: string
- *   code: string
- *   code_text: string
- *   spam_reason: string
- *   spam_percent: number
- */
-
-/* SidecarMailRowList (json):
- *   = SidecarMailRow | null[]
- */
-
-/* SidecarMailSearchDownload (json):
- *   number: number
- *   byte_count: number
- */
-
-/* SidecarMailSearchNotice (json):
- *   number: number
- *   device: string
- *   member: string
- *   inbox: string
- *   can_allow: boolean
- *   task: SidecarMailTask | null
- */
-
-/* SidecarMailSearchScope (json):
- *   key: string
- *   version: number
- *   address: string
- *   group_repo_id: string
- *   category: string
- *   name: string
- */
-
-/* SidecarMailSearchScopeList (json):
- *   = SidecarMailSearchScope | null[]
- */
-
-/* SidecarMailSearchSnapshot (json):
- *   version: number
- *   read: SidecarReadState | null
- *   text: string
- *   address: string
- *   group_repo_id: string
- *   category: string
- *   scope_name: string
- *   time: string
- *   scope_list: SidecarListWindow | null
- *   scopes: SidecarMailSearchScopeList | null
- *   categories: SidecarMailSearchScopeList | null
- *   list: SidecarListWindow | null
- *   matches: SidecarMailMatchList | null
- *   grouped: boolean
- *   searching: boolean
- *   done: boolean
- *   can_load_more: boolean
- *   older: boolean
- *   can_search_older: boolean
- *   limited: boolean
- *   group_unavailable: boolean
- *   waiting: string
- *   download: SidecarMailSearchDownload | null
- *   remote: string
- *   remote_by: string
- *   indexer_offline: boolean
- *   indexer_offline_name: string
- *   unmatched_by: StringList | null
- *   notice: SidecarMailSearchNotice | null
- *   error_id: string
- */
-
-/* SidecarMailSendLine (json):
- *   domain: string
- *   kind: string
- *   size: SidecarMailSize | null
- *   cap: SidecarMailSize | null
- *   delay_hour_count: number
- *   delay_minute_count: number
- */
-
-/* SidecarMailSendLineList (json):
- *   = SidecarMailSendLine | null[]
- */
-
-/* SidecarMailSent (json):
- *   state: string
- *   from: string
- *   recipients: StringList | null
- *   subject: string
- *   read: SidecarReadState | null
- *   domains: SidecarMailSentDomainList | null
- *   inside: StringList | null
- *   inside_delivered: boolean
- */
-
-/* SidecarMailSentDomain (json):
- *   domain: string
- *   recipients: StringList | null
- *   outcome: string
- *   size: SidecarMailSize | null
- *   cap: SidecarMailSize | null
- *   retry_at_millis: number
- *   reply_code: number
- *   readable: boolean
- */
-
-/* SidecarMailSentDomainList (json):
- *   = SidecarMailSentDomain | null[]
- */
-
-/* SidecarMailSize (json):
- *   tenths: number
- *   fraction_digit_count: number
- *   unit: string
- */
-
-/* SidecarMailStoreOffer (json):
- *   read: SidecarReadState | null
- *   sidecar_id: string
- *   name: string
- *   free_bytes: number
- *   task: SidecarMailTask | null
- */
-
-/* SidecarMailTask (json):
- *   state: string
- *   approval_id: string
- *   error_id: string
- */
-
-/* SidecarMailTextPart (json):
- *   block: number
- *   text: string
- *   url: string
- *   host: string
- */
-
-/* SidecarMailTextPartList (json):
- *   = SidecarMailTextPart | null[]
- */
-
-/* SidecarMailToolsInbox (json):
- *   key: string
- *   version: number
- *   name: string
- *   address: string
- *   group_repo_id: string
- */
-
-/* SidecarMailToolsInboxList (json):
- *   = SidecarMailToolsInbox | null[]
- */
-
-/* SidecarMailToolsSnapshot (json):
- *   version: number
- *   read: SidecarReadState | null
- *   list: SidecarListWindow | null
- *   inboxes: SidecarMailToolsInboxList | null
- *   can_search: boolean
- *   query: string
- *   target: string
- *   address: string
- *   name: string
- *   group_repo_id: string
- *   can_clean: boolean
- *   cleanup_read: SidecarReadState | null
- *   cleanup_count: number
- *   calendar_read: SidecarReadState | null
- *   calendars: SidecarMailCalendarList | null
- */
-
-/* SidecarMailUnsubscribe (json):
- *   state: string
- *   can_send: boolean
- *   approval_id: string
- *   error_id: string
- */
-
-/* SidecarMailUse (json):
- *   domain: string
- *   first_millis: number
- *   last_millis: number
- */
-
-/* SidecarMailUseList (json):
- *   = SidecarMailUse | null[]
  */
 
 /* SidecarMemoryRow (json):
@@ -12131,44 +10529,6 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* SidecarNetworkDisclosureList (json):
  *   = SidecarNetworkDisclosure | null[]
- */
-
-/* SidecarNewCategorySnapshot (json):
- *   version: number
- *   read: SidecarReadState | null
- *   receiver: SidecarMailReceiver | null
- *   vault_error_id: string
- *   coverage: string
- *   can_create: boolean
- *   task: SidecarMailTask | null
- *   created: SidecarMailNewCategory | null
- *   choice_list: SidecarListWindow | null
- *   choices: SidecarMailCategoryChoiceList | null
- *   can_search: boolean
- *   query: string
- */
-
-/* SidecarNewGroupSnapshot (json):
- *   version: number
- *   read: SidecarReadState | null
- *   receiver: SidecarMailReceiver | null
- *   offered: boolean
- *   form: SidecarAddressForm | null
- *   private: boolean
- *   people: SidecarMailPeople | null
- *   people_list: SidecarListWindow | null
- *   people_rows: SidecarMailPersonList | null
- *   can_create: boolean
- *   created: SidecarMailNewGroup | null
- */
-
-/* SidecarNewInbox (json):
- *   form: SidecarAddressForm | null
- *   display_name: string
- *   in_all_inboxes: boolean
- *   settings: string
- *   settings_error_id: string
- *   address: string
  */
 
 /* SidecarOneTimeCode (json):

@@ -222,6 +222,8 @@ var behavioralTypes = map[string]bool{
 	"SidecarMemoryViewController":     true,
 	"SidecarSshSession":               true,
 	"SidecarSupport":                  true,
+	// Account's list
+	"SidecarAccountRowsViewController": true,
 	// Local settings access survives a closed foreground Harness.
 	"SidecarHarnessPreferences": true,
 	// A support message the app builds a piece at a time, its files named by their place in the app's own storage
