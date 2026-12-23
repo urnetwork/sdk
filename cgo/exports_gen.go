@@ -9134,6 +9134,32 @@ func urnet_api_open_network_menu_view_controller_with_daemon(self C.uint64_t, lo
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_api_open_network_menu_view_controller_with_daemon_settings
+func urnet_api_open_network_menu_view_controller_with_daemon_settings(self C.uint64_t, localState C.uint64_t, settings *C.char) C.uint64_t {
+	defer cgoGuard("urnet_api_open_network_menu_view_controller_with_daemon_settings")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_open_network_menu_view_controller_with_daemon_settings")
+	if !ok {
+		return 0
+	}
+	var localState_ *sdk.LocalState
+	if localState != 0 {
+		var ok bool
+		localState_, ok = resolveHandle[*sdk.LocalState](uint64(localState), "urnet_api_open_network_menu_view_controller_with_daemon_settings")
+		if !ok {
+			return 0
+		}
+	}
+	settings_ := sdk.DefaultSidecarSettings()
+	if !goJson(settings, settings_, "urnet_api_open_network_menu_view_controller_with_daemon_settings") {
+		return 0
+	}
+	r0 := self_.OpenNetworkMenuViewControllerWithDaemonSettings(localState_, settings_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_api_open_network_menu_view_controller_with_sidecar
 func urnet_api_open_network_menu_view_controller_with_sidecar(self C.uint64_t, sidecarInstance C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_api_open_network_menu_view_controller_with_sidecar")
@@ -32000,6 +32026,25 @@ func urnet_sidecar_get_enrollment(self C.uint64_t) *C.char {
 		return nil
 	}
 	r0 := self_.GetEnrollment()
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_get_enrollment_relation
+func urnet_sidecar_get_enrollment_relation(self C.uint64_t, device C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_get_enrollment_relation")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_get_enrollment_relation")
+	if !ok {
+		return nil
+	}
+	var device_ sdk.Device
+	if device != 0 {
+		var ok bool
+		device_, ok = resolveHandle[sdk.Device](uint64(device), "urnet_sidecar_get_enrollment_relation")
+		if !ok {
+			return nil
+		}
+	}
+	r0 := self_.GetEnrollmentRelation(device_)
 	return cString(string(r0))
 }
 

@@ -620,6 +620,7 @@ public interface Raw extends Library {
   long urnet_api_open_manage_devices_view_controller(long a0);
   long urnet_api_open_network_menu_view_controller(long a0);
   long urnet_api_open_network_menu_view_controller_with_daemon(long a0, long a1);
+  long urnet_api_open_network_menu_view_controller_with_daemon_settings(long a0, long a1, String a2);
   long urnet_api_open_network_menu_view_controller_with_sidecar(long a0, long a1);
   long urnet_api_open_points_leaderboard_view_controller(long a0);
   long urnet_api_open_pro_features_view_controller(long a0);
@@ -2030,6 +2031,7 @@ public interface Raw extends Library {
   long urnet_sidecar_get_directory(long a0);
   long urnet_sidecar_get_discovery(long a0);
   Pointer urnet_sidecar_get_enrollment(long a0);
+  Pointer urnet_sidecar_get_enrollment_relation(long a0, long a1);
   long urnet_sidecar_get_evs(long a0);
   long urnet_sidecar_get_mail(long a0);
   byte urnet_sidecar_get_paused(long a0);

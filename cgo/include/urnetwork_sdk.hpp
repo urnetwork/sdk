@@ -1141,6 +1141,10 @@ inline constexpr const char* SidecarDiscoveryOn = "on";
 inline constexpr const char* SidecarDiscoveryOwn = "own";
 inline constexpr const char* SidecarDiscoveryProxy = "proxy";
 inline constexpr const char* SidecarDiscoveryUnhide = "unhide";
+inline constexpr const char* SidecarEnrollmentNone = "none";
+inline constexpr const char* SidecarEnrollmentOther = "other";
+inline constexpr const char* SidecarEnrollmentThis = "this";
+inline constexpr const char* SidecarEnrollmentUnknown = "unknown";
 inline constexpr int64_t SidecarForwardKeyStoreFailed = 0;
 inline constexpr int64_t SidecarForwardKeyStoreLocked = 4;
 inline constexpr int64_t SidecarForwardKeyStoreOk = 1;
@@ -39078,6 +39082,7 @@ public:
 	ManageDevicesViewController openManageDevicesViewController() const;
 	NetworkMenuViewController openNetworkMenuViewController() const;
 	NetworkMenuViewController openNetworkMenuViewControllerWithDaemon(const LocalState& local_state) const;
+	NetworkMenuViewController openNetworkMenuViewControllerWithDaemonSettings(const LocalState& local_state, const std::optional<SidecarSettings>& settings) const;
 	NetworkMenuViewController openNetworkMenuViewControllerWithSidecar(const Sidecar& sidecar_instance) const;
 	PointsLeaderboardViewController openPointsLeaderboardViewController() const;
 	ProFeaturesViewController openProFeaturesViewController() const;
@@ -40788,6 +40793,7 @@ public:
 	SidecarDirectory getDirectory() const;
 	SidecarDiscovery getDiscovery() const;
 	std::string getEnrollment() const;
+	std::string getEnrollmentRelation(const Device& device) const;
 	SidecarEvs getEvs() const;
 	SidecarMail getMail() const;
 	bool getPaused() const;
@@ -55195,6 +55201,16 @@ inline NetworkMenuViewController Api::openNetworkMenuViewControllerWithDaemon(co
 	NetworkMenuViewController r(urnet_api_open_network_menu_view_controller_with_daemon(handle(), local_state.handle()));
 	return r;
 }
+inline NetworkMenuViewController Api::openNetworkMenuViewControllerWithDaemonSettings(const LocalState& local_state, const std::optional<SidecarSettings>& settings) const {
+	std::string settings_json;
+	const char* settings_c = nullptr;
+	if (settings) {
+		settings_json = nlohmann::json(*settings).dump();
+		settings_c = settings_json.c_str();
+	}
+	NetworkMenuViewController r(urnet_api_open_network_menu_view_controller_with_daemon_settings(handle(), local_state.handle(), settings_c));
+	return r;
+}
 inline NetworkMenuViewController Api::openNetworkMenuViewControllerWithSidecar(const Sidecar& sidecar_instance) const {
 	NetworkMenuViewController r(urnet_api_open_network_menu_view_controller_with_sidecar(handle(), sidecar_instance.handle()));
 	return r;
@@ -62341,6 +62357,10 @@ inline SidecarDiscovery Sidecar::getDiscovery() const {
 }
 inline std::string Sidecar::getEnrollment() const {
 	char* r_c = urnet_sidecar_get_enrollment(handle());
+	return detail::takeString(r_c);
+}
+inline std::string Sidecar::getEnrollmentRelation(const Device& device) const {
+	char* r_c = urnet_sidecar_get_enrollment_relation(handle(), device.handle());
 	return detail::takeString(r_c);
 }
 inline SidecarEvs Sidecar::getEvs() const {
