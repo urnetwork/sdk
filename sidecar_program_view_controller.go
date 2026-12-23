@@ -120,6 +120,8 @@ type SidecarProgramSnapshot struct {
 	Read      *SidecarReadState `json:"read"`
 	// nil until it is read
 	Page *SidecarProgramPage `json:"page"`
+	// its agents drawn, nil until SetGraphColumns said how many fit side by side
+	Graph *SidecarProgramGraph `json:"graph"`
 	// of its template, nil for a program of none, and until they are read
 	Checks *SidecarTemplateChecks `json:"checks"`
 	// the live status could not start: it is unavailable until Refresh
@@ -160,6 +162,7 @@ type SidecarProgramSnapshot struct {
 type sidecarProgramState struct {
 	read         sidecarRead
 	page         *SidecarProgramPage
+	graph        *SidecarProgramGraph
 	checks       *SidecarTemplateChecks
 	statusFailed bool
 	notifies     bool
@@ -191,11 +194,13 @@ type sidecarProgramSettings struct {
 	// each is shown without the page. Long enough that the reads cost little, short
 	// enough that a new agent or run is there as the person looks for it.
 	RefreshInterval time.Duration
+	Graph           *sidecarProgramGraphSettings
 }
 
 func defaultSidecarProgramSettings() *sidecarProgramSettings {
 	return &sidecarProgramSettings{
 		RefreshInterval: 3 * time.Second,
+		Graph:           defaultSidecarProgramGraphSettings(),
 	}
 }
 
@@ -214,6 +219,11 @@ type SidecarProgramViewController struct {
 	runs       *sidecarList[sidecarProgramState, SidecarProgramRun]
 	held       *sidecarProgramRunsHeld
 	follows    Sub
+	// how many agents fit side by side in the drawing, and how many more the person
+	// opened of those folded under one
+	graphColumnCount int
+	graphOpened      map[string]int
+	graphVersion     int64
 	// the pause before the page is read again after a status
 	refreshes sidecarViewAsks
 	// the next time the status changes with no word from the core
@@ -303,7 +313,7 @@ func (self *SidecarProgramViewController) GetSnapshot() *SidecarProgramSnapshot 
 func (self *SidecarProgramViewController) GetSnapshotSince(version int64) *SidecarProgramSnapshot {
 	state, nowVersion, held := self.since(version)
 	snapshot := &SidecarProgramSnapshot{
-		Version: nowVersion, ProgramId: self.programId, Read: state.read.snapshot(), Page: state.page, Checks: state.checks, StatusFailed: state.statusFailed,
+		Version: nowVersion, ProgramId: self.programId, Read: state.read.snapshot(), Page: state.page, Graph: state.graph, Checks: state.checks, StatusFailed: state.statusFailed,
 		RunCount: state.runCount, RunsSize: sidecarSizeOf(state.runCount), Runs: NewSidecarProgramRunList(),
 		Making: state.making, MakingKey: state.makingKey, Failed: state.failed, FailedKey: state.failedKey,
 		Sheet: state.sheet, Review: state.review.snapshot(state.sheet == SidecarProgramSheetTrust || state.sheet == SidecarProgramSheetRefine, true),
@@ -528,6 +538,7 @@ func (self *SidecarProgramViewController) setPage(page *SidecarProgramPage) {
 	self.change(func(state *sidecarProgramState) {
 		sidecarReadAnswered(state, func(state *sidecarProgramState) *sidecarRead { return &state.read }, self.answeredAt, func() bool {
 			state.page = self.shownPage(state)
+			state.graph = self.newGraph()
 			state.runCount = runCount
 			state.inputs = state.inputsOf(page)
 			return false
@@ -563,6 +574,46 @@ func (self *SidecarProgramViewController) shownPage(state *sidecarProgramState) 
 	}
 	page.status = nil
 	return &page
+}
+
+func (self *SidecarProgramViewController) newGraph() *SidecarProgramGraph {
+	graph := newSidecarProgramGraph(self.page, self.graphColumnCount, self.graphOpened, self.settings.Graph)
+	if graph != nil {
+		self.graphVersion += 1
+		graph.Version = self.graphVersion
+	}
+	return graph
+}
+
+// How many agents fit side by side, as the app lays the drawing out. With none said
+// there is none, for an app that shows them as a list.
+func (self *SidecarProgramViewController) SetGraphColumns(count int64) {
+	self.do(func() {
+		columnCount := int(min(max(count, 0), int64(self.settings.Graph.ColumnMaxCount)))
+		if self.graphColumnCount != columnCount {
+			self.graphColumnCount = columnCount
+			self.change(func(state *sidecarProgramState) {
+				state.graph = self.newGraph()
+			})
+		}
+	})
+}
+
+// Draws more of the agents folded in the box of that name.
+func (self *SidecarProgramViewController) OpenGraphFold(name string) {
+	self.do(func() {
+		graph := self.current().graph
+		if graph == nil || !slices.ContainsFunc(graph.Boxes.getAll(), func(box *SidecarProgramGraphBox) bool { return 0 < box.FoldedCount && box.Name == name }) {
+			return
+		}
+		if self.graphOpened == nil {
+			self.graphOpened = map[string]int{}
+		}
+		self.graphOpened[name] += self.settings.Graph.BoxCount
+		self.change(func(state *sidecarProgramState) {
+			state.graph = self.newGraph()
+		})
+	})
 }
 
 // Shows a status that was heard, or that time changed.
