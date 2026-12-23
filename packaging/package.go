@@ -254,6 +254,8 @@ func buildPackage(language string, m nativeManifest, out string) {
 			copyFile(p, filepath.Join(artifacts, filepath.Base(p)))
 		}
 	}
-	jsonWrite(filepath.Join(out, "manifest.json"), inventory{Version: packageVersion(), Native: &m, Artifacts: artifactsIn(artifacts)})
+	// the libraries' places on this machine stay out of the published manifest
+	public := publicNative(m)
+	jsonWrite(filepath.Join(out, "manifest.json"), inventory{Version: packageVersion(), Native: &public, Artifacts: artifactsIn(artifacts)})
 	fmt.Println("Built", language, artifacts)
 }

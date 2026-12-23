@@ -39,6 +39,9 @@ import (
 // is published. public.json lists each URL, its sha256 and, unless the nightly
 // itself carries the file, where in the bundle it is.
 //
+// SDK_STABLE_LANGUAGES limits a run to some languages, and the index keeps the
+// results the others had.
+//
 // One language failing does not stop the others, and neither do missing native
 // libraries stop the Swift package, which has its own. The exit status is 1 when
 // any language failed. The stage's index asset records each one and its error,
@@ -62,6 +65,10 @@ var stableVersionPattern = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 
 func stableBundleName(language, nightly string) string {
 	return "URnetworkSdk-stable-" + language + "-" + nightly + ".tar.gz"
+}
+
+func stableIndexName(nightly string) string {
+	return "URnetworkSdk-stable-" + nightly + ".json"
 }
 
 // releaseTag is the GitHub release the package URLs point at.
@@ -115,9 +122,24 @@ func releaseStable() {
 		"SDK_ANDROID_AAR":        path("build/android/URnetworkSdk.aar"),
 		"SDK_ANDROID_SOURCES":    path("build/android/URnetworkSdk-sources.jar"),
 	}
+	indexPath := filepath.Join(assets, stableIndexName(nightly))
 	index := stableIndex{StableVersion: stable, Nightly: nightly, Languages: map[string]string{}}
+	languages := stableLanguages
+	if some := os.Getenv("SDK_STABLE_LANGUAGES"); some != "" {
+		languages = strings.Split(some, ",")
+		for _, language := range languages {
+			require(slices.Contains(stableLanguages, language), "unknown stable SDK language: %s", language)
+		}
+		var earlier stableIndex
+		if exists(indexPath) {
+			jsonRead(indexPath, &earlier)
+		}
+		if earlier.StableVersion == stable && earlier.Nightly == nightly {
+			maps.Copy(index.Languages, earlier.Languages)
+		}
+	}
 	failed := 0
-	for _, language := range stableLanguages {
+	for _, language := range languages {
 		err := nativeErr
 		if err != nil {
 			err = fmt.Errorf("native libraries: %w", err)
@@ -134,7 +156,7 @@ func releaseStable() {
 		index.Languages[language] = "ok"
 		fmt.Printf("SDK stable %s %s: staged %s\n", language, stable, stableBundleName(language, nightly))
 	}
-	jsonWrite(filepath.Join(assets, "URnetworkSdk-stable-"+nightly+".json"), index)
+	jsonWrite(indexPath, index)
 	require(failed == 0, "%d stable SDK package languages failed", failed)
 }
 

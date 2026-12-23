@@ -265,3 +265,66 @@ func TestReleasePlanDropsTheLibraryListOfAnEarlierRelease(t *testing.T) {
 		t.Fatal("the earlier release's library list survived")
 	}
 }
+
+func TestStableBuildsSomeLanguagesAndKeepsTheOthersResults(t *testing.T) {
+	fakes := stableFixture(t)
+	textFile(path("packaging/release/native.json"), "{}")
+	textFile(filepath.Join(fakes, "fail-ruby"), "")
+	if message := panicMessage(releaseStable); message != "1 stable SDK package languages failed" {
+		t.Fatal(message)
+	}
+	must(os.Remove(filepath.Join(fakes, "fail-ruby")))
+	must(os.Remove(filepath.Join(fakes, "calls")))
+	t.Setenv("SDK_STABLE_LANGUAGES", "ruby")
+	if message := panicMessage(releaseStable); message != "" {
+		t.Fatal(message)
+	}
+	for language, result := range stableResult(t) {
+		if result != "ok" {
+			t.Errorf("%s: %s", language, result)
+		}
+	}
+	if calls := string(read(filepath.Join(fakes, "calls"))); calls != "ruby package\nruby check-package\n" {
+		t.Errorf("builds %q", calls)
+	}
+	t.Setenv("SDK_STABLE_LANGUAGES", "ruby,perl")
+	if message := panicMessage(releaseStable); message != "unknown stable SDK language: perl" {
+		t.Error(message)
+	}
+}
+
+// The folder a publisher reads instead of the release's assets: what built,
+// with its sum, and the commit that built it.
+func TestStableFolder(t *testing.T) {
+	fakes := stableFixture(t)
+	textFile(path("packaging/release/native.json"), "{}")
+	textFile(filepath.Join(fakes, "fail-ruby"), "")
+	panicMessage(releaseStable)
+	textFile(filepath.Join(npmNameOut(), "artifacts/urnetwork-0.0.0-123.tgz"), "npm package")
+	jsonWrite(filepath.Join(npmNameOut(), "manifest.json"), inventory{Version: "0.0.0-123", Artifacts: artifactsIn(filepath.Join(npmNameOut(), "artifacts"))})
+	markChecked(npmNameOut())
+	toolScript(t, filepath.Join(fakes, "git"), `[ "$1" = rev-parse ] && echo 0123456789abcdef; exit 0`)
+	folder := filepath.Join(t.TempDir(), "folder")
+	releaseFolder(folder)
+	var index packageFolder
+	jsonRead(filepath.Join(folder, packageFolderIndex), &index)
+	if index.Nightly != "v0.0.0-123" || index.StableVersion != "0.0.0" || index.SourceRevision != "0123456789abcdef" || len(index.Bundles) != len(stableLanguages) {
+		t.Fatalf("%+v", index)
+	}
+	if _, ok := index.Bundles["ruby"]; ok {
+		t.Error("a failed language is in the folder")
+	}
+	for language, bundle := range index.Bundles {
+		p := filepath.Join(folder, bundle.Name)
+		if bundle.Name != stableBundleName(language, "0.0.0-123") || hash(p) != bundle.SHA256 || tarFiles(p)["manifest.json"] == nil {
+			t.Errorf("%s: %+v", language, bundle)
+		}
+	}
+	if string(tarFiles(filepath.Join(folder, "URnetworkSdk-stable-npm-0.0.0-123.tar.gz"))["artifacts/urnetwork-0.0.0-123.tgz"]) != "npm package" {
+		t.Error("the npm package is not in its bundle")
+	}
+	toolScript(t, filepath.Join(fakes, "git"), `[ "$1" = status ] && echo " M packaging/main.go"; exit 0`)
+	if message := panicMessage(func() { releaseFolder(folder) }); message != "the package sources have changes that no commit holds" {
+		t.Error(message)
+	}
+}

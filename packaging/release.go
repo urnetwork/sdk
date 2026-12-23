@@ -143,6 +143,8 @@ func releaseStage(phase string) {
 		checkSwift()
 	case "stable":
 		releaseStable()
+	case "folder":
+		releaseFolder(os.Getenv("SDK_STABLE_FOLDER"))
 	case "public":
 		if hasCredential("conan") || hasCredential("vcpkg") {
 			_, artifacts := verifiedFiles(path("cgo/dist"), packageVersion(), true)
