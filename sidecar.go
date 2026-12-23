@@ -566,6 +566,14 @@ func (self *Sidecar) backends() (*sidecar.Sidecar, sidecarBackend) {
 	return self.local, self.remote
 }
 
+// The backends of a Sidecar that is open, none of one that closed. Called with stateLock held.
+func (self *Sidecar) openBackendsWithLock() (*sidecar.Sidecar, sidecarBackend) {
+	if self.closed {
+		return nil, nil
+	}
+	return self.local, self.remote
+}
+
 // This sidecar's sidecar_id, nil before it has one: while its keychain has never opened, and before enrollment.
 func (self *Sidecar) GetSidecarId() *Id {
 	sidecarId, err := traceWithReturn(func() *Id {

@@ -3560,16 +3560,6 @@ func (self *cAdapterSetupNewDeviceCallback) SetupNewDevice(device sdk.Device, pr
 	return bool(r0_)
 }
 
-type cAdapterSidecarAccountRowsViewListener struct {
-	cbAccountRowsChanged C.urnet_sidecar_account_rows_view_cb
-	userData             unsafe.Pointer
-}
-
-func (self *cAdapterSidecarAccountRowsViewListener) AccountRowsChanged() {
-	defer cgoGuard("urnet_sidecar_account_rows_view_cb")
-	C.urnet_invoke_sidecar_account_rows_view(self.cbAccountRowsChanged, self.userData)
-}
-
 type cAdapterSidecarAgentsListener struct {
 	cbOnAgentsChanged C.urnet_sidecar_agents_on_agents_changed_cb
 	cbOnNotification  C.urnet_sidecar_agents_on_notification_cb
@@ -3772,16 +3762,6 @@ func (self *cAdapterSidecarCloudListener) CloudProgress(resource *sdk.SidecarClo
 	}
 }
 
-type cAdapterSidecarCloudMachinesViewListener struct {
-	cbCloudMachinesViewChanged C.urnet_sidecar_cloud_machines_view_cb
-	userData                   unsafe.Pointer
-}
-
-func (self *cAdapterSidecarCloudMachinesViewListener) CloudMachinesViewChanged() {
-	defer cgoGuard("urnet_sidecar_cloud_machines_view_cb")
-	C.urnet_invoke_sidecar_cloud_machines_view(self.cbCloudMachinesViewChanged, self.userData)
-}
-
 type cAdapterSidecarCloudPlanCallback struct {
 	cbResult C.urnet_sidecar_cloud_plan_cb
 	userData unsafe.Pointer
@@ -3843,16 +3823,6 @@ func (self *cAdapterSidecarCloudResourceListCallback) Result(result *sdk.Sidecar
 	if errParam_ != nil {
 		cStringFree(errParam_)
 	}
-}
-
-type cAdapterSidecarCloudSetupViewListener struct {
-	cbCloudSetupViewChanged C.urnet_sidecar_cloud_setup_view_cb
-	userData                unsafe.Pointer
-}
-
-func (self *cAdapterSidecarCloudSetupViewListener) CloudSetupViewChanged() {
-	defer cgoGuard("urnet_sidecar_cloud_setup_view_cb")
-	C.urnet_invoke_sidecar_cloud_setup_view(self.cbCloudSetupViewChanged, self.userData)
 }
 
 type cAdapterSidecarComponentsListener struct {
@@ -9518,20 +9488,6 @@ func urnet_api_open_referral_code_view_controller(self C.uint64_t) C.uint64_t {
 		return 0
 	}
 	r0 := self_.OpenReferralCodeViewController()
-	if r0 == nil {
-		return 0
-	}
-	return C.uint64_t(newHandle(r0))
-}
-
-//export urnet_api_open_sidecar_account_rows_view_controller
-func urnet_api_open_sidecar_account_rows_view_controller(self C.uint64_t, appId *C.char) C.uint64_t {
-	defer cgoGuard("urnet_api_open_sidecar_account_rows_view_controller")
-	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_open_sidecar_account_rows_view_controller")
-	if !ok {
-		return 0
-	}
-	r0 := self_.OpenSidecarAccountRowsViewController(goString(appId))
 	if r0 == nil {
 		return 0
 	}
@@ -25891,20 +25847,6 @@ func urnet_network_menu_view_controller_close(self C.uint64_t) {
 	self_.Close()
 }
 
-//export urnet_network_menu_view_controller_get_row
-func urnet_network_menu_view_controller_get_row(self C.uint64_t, key *C.char) *C.char {
-	defer cgoGuard("urnet_network_menu_view_controller_get_row")
-	self_, ok := resolveHandle[*sdk.NetworkMenuViewController](uint64(self), "urnet_network_menu_view_controller_get_row")
-	if !ok {
-		return nil
-	}
-	r0 := self_.GetRow(goString(key))
-	if r0 == nil {
-		return nil
-	}
-	return cJson(r0, "urnet_network_menu_view_controller_get_row")
-}
-
 //export urnet_network_menu_view_controller_get_snapshot
 func urnet_network_menu_view_controller_get_snapshot(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_network_menu_view_controller_get_snapshot")
@@ -32680,50 +32622,6 @@ func urnet_sidecar_open_burner_home_view_controller(self C.uint64_t, api C.uint6
 	return C.uint64_t(newHandle(r0))
 }
 
-//export urnet_sidecar_open_cloud_machines_view_controller
-func urnet_sidecar_open_cloud_machines_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
-	defer cgoGuard("urnet_sidecar_open_cloud_machines_view_controller")
-	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_cloud_machines_view_controller")
-	if !ok {
-		return 0
-	}
-	var api_ *sdk.Api
-	if api != 0 {
-		var ok bool
-		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_cloud_machines_view_controller")
-		if !ok {
-			return 0
-		}
-	}
-	r0 := self_.OpenCloudMachinesViewController(api_)
-	if r0 == nil {
-		return 0
-	}
-	return C.uint64_t(newHandle(r0))
-}
-
-//export urnet_sidecar_open_cloud_setup_view_controller
-func urnet_sidecar_open_cloud_setup_view_controller(self C.uint64_t, api C.uint64_t, purposeId *C.char, resourceKey *C.char) C.uint64_t {
-	defer cgoGuard("urnet_sidecar_open_cloud_setup_view_controller")
-	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_cloud_setup_view_controller")
-	if !ok {
-		return 0
-	}
-	var api_ *sdk.Api
-	if api != 0 {
-		var ok bool
-		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_cloud_setup_view_controller")
-		if !ok {
-			return 0
-		}
-	}
-	r0 := self_.OpenCloudSetupViewController(api_, goString(purposeId), goString(resourceKey))
-	if r0 == nil {
-		return 0
-	}
-	return C.uint64_t(newHandle(r0))
-}
-
 //export urnet_sidecar_open_confirmed_root_ssh
 func urnet_sidecar_open_confirmed_root_ssh(self C.uint64_t, reference *C.char, confirmed C.bool, listener_on_event C.urnet_sidecar_ssh_cb, listener_user_data unsafe.Pointer, outError **C.char) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_open_confirmed_root_ssh")
@@ -33695,157 +33593,6 @@ func urnet_sidecar_unlock_with_recovery_code(self C.uint64_t, words *C.uint8_t, 
 		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.UnlockWithRecoveryCode(goBytes(words, words_len), callback_)
-}
-
-//export urnet_sidecar_account_rows_view_controller_add_listener
-func urnet_sidecar_account_rows_view_controller_add_listener(self C.uint64_t, listener_account_rows_changed C.urnet_sidecar_account_rows_view_cb, listener_user_data unsafe.Pointer) C.uint64_t {
-	defer cgoGuard("urnet_sidecar_account_rows_view_controller_add_listener")
-	self_, ok := resolveHandle[*sdk.SidecarAccountRowsViewController](uint64(self), "urnet_sidecar_account_rows_view_controller_add_listener")
-	if !ok {
-		return 0
-	}
-	var listener_ sdk.SidecarAccountRowsViewListener
-	if listener_account_rows_changed != nil {
-		listener_ = &cAdapterSidecarAccountRowsViewListener{cbAccountRowsChanged: listener_account_rows_changed, userData: listener_user_data}
-	}
-	r0 := self_.AddListener(listener_)
-	return C.uint64_t(newHandle(r0))
-}
-
-//export urnet_sidecar_account_rows_view_controller_attach_sidecar
-func urnet_sidecar_account_rows_view_controller_attach_sidecar(self C.uint64_t, owner C.uint64_t) {
-	defer cgoGuard("urnet_sidecar_account_rows_view_controller_attach_sidecar")
-	self_, ok := resolveHandle[*sdk.SidecarAccountRowsViewController](uint64(self), "urnet_sidecar_account_rows_view_controller_attach_sidecar")
-	if !ok {
-		return
-	}
-	var owner_ *sdk.Sidecar
-	if owner != 0 {
-		var ok bool
-		owner_, ok = resolveHandle[*sdk.Sidecar](uint64(owner), "urnet_sidecar_account_rows_view_controller_attach_sidecar")
-		if !ok {
-			return
-		}
-	}
-	self_.AttachSidecar(owner_)
-}
-
-//export urnet_sidecar_account_rows_view_controller_close
-func urnet_sidecar_account_rows_view_controller_close(self C.uint64_t) {
-	defer cgoGuard("urnet_sidecar_account_rows_view_controller_close")
-	self_, ok := resolveHandle[*sdk.SidecarAccountRowsViewController](uint64(self), "urnet_sidecar_account_rows_view_controller_close")
-	if !ok {
-		return
-	}
-	self_.Close()
-}
-
-//export urnet_sidecar_account_rows_view_controller_get_snapshot
-func urnet_sidecar_account_rows_view_controller_get_snapshot(self C.uint64_t) *C.char {
-	defer cgoGuard("urnet_sidecar_account_rows_view_controller_get_snapshot")
-	self_, ok := resolveHandle[*sdk.SidecarAccountRowsViewController](uint64(self), "urnet_sidecar_account_rows_view_controller_get_snapshot")
-	if !ok {
-		return nil
-	}
-	r0 := self_.GetSnapshot()
-	if r0 == nil {
-		return nil
-	}
-	return cJson(r0, "urnet_sidecar_account_rows_view_controller_get_snapshot")
-}
-
-//export urnet_sidecar_account_rows_view_controller_get_snapshot_since
-func urnet_sidecar_account_rows_view_controller_get_snapshot_since(self C.uint64_t, version C.int64_t) *C.char {
-	defer cgoGuard("urnet_sidecar_account_rows_view_controller_get_snapshot_since")
-	self_, ok := resolveHandle[*sdk.SidecarAccountRowsViewController](uint64(self), "urnet_sidecar_account_rows_view_controller_get_snapshot_since")
-	if !ok {
-		return nil
-	}
-	r0 := self_.GetSnapshotSince(int64(version))
-	if r0 == nil {
-		return nil
-	}
-	return cJson(r0, "urnet_sidecar_account_rows_view_controller_get_snapshot_since")
-}
-
-//export urnet_sidecar_account_rows_view_controller_reads_api
-func urnet_sidecar_account_rows_view_controller_reads_api(self C.uint64_t, api C.uint64_t) C.bool {
-	defer cgoGuard("urnet_sidecar_account_rows_view_controller_reads_api")
-	self_, ok := resolveHandle[*sdk.SidecarAccountRowsViewController](uint64(self), "urnet_sidecar_account_rows_view_controller_reads_api")
-	if !ok {
-		return C.bool(false)
-	}
-	var api_ *sdk.Api
-	if api != 0 {
-		var ok bool
-		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_account_rows_view_controller_reads_api")
-		if !ok {
-			return C.bool(false)
-		}
-	}
-	r0 := self_.ReadsApi(api_)
-	return C.bool(r0)
-}
-
-//export urnet_sidecar_account_rows_view_controller_row_for_page
-func urnet_sidecar_account_rows_view_controller_row_for_page(self C.uint64_t, pageId *C.char) *C.char {
-	defer cgoGuard("urnet_sidecar_account_rows_view_controller_row_for_page")
-	self_, ok := resolveHandle[*sdk.SidecarAccountRowsViewController](uint64(self), "urnet_sidecar_account_rows_view_controller_row_for_page")
-	if !ok {
-		return nil
-	}
-	r0 := self_.RowForPage(goString(pageId))
-	return cString(string(r0))
-}
-
-//export urnet_sidecar_account_rows_view_controller_set_beta
-func urnet_sidecar_account_rows_view_controller_set_beta(self C.uint64_t, on C.bool) {
-	defer cgoGuard("urnet_sidecar_account_rows_view_controller_set_beta")
-	self_, ok := resolveHandle[*sdk.SidecarAccountRowsViewController](uint64(self), "urnet_sidecar_account_rows_view_controller_set_beta")
-	if !ok {
-		return
-	}
-	self_.SetBeta(bool(on))
-}
-
-//export urnet_sidecar_account_rows_view_controller_set_developer_options
-func urnet_sidecar_account_rows_view_controller_set_developer_options(self C.uint64_t, on C.bool) {
-	defer cgoGuard("urnet_sidecar_account_rows_view_controller_set_developer_options")
-	self_, ok := resolveHandle[*sdk.SidecarAccountRowsViewController](uint64(self), "urnet_sidecar_account_rows_view_controller_set_developer_options")
-	if !ok {
-		return
-	}
-	self_.SetDeveloperOptions(bool(on))
-}
-
-//export urnet_sidecar_account_rows_view_controller_set_preview
-func urnet_sidecar_account_rows_view_controller_set_preview(self C.uint64_t, on C.bool) {
-	defer cgoGuard("urnet_sidecar_account_rows_view_controller_set_preview")
-	self_, ok := resolveHandle[*sdk.SidecarAccountRowsViewController](uint64(self), "urnet_sidecar_account_rows_view_controller_set_preview")
-	if !ok {
-		return
-	}
-	self_.SetPreview(bool(on))
-}
-
-//export urnet_sidecar_account_rows_view_controller_start
-func urnet_sidecar_account_rows_view_controller_start(self C.uint64_t) {
-	defer cgoGuard("urnet_sidecar_account_rows_view_controller_start")
-	self_, ok := resolveHandle[*sdk.SidecarAccountRowsViewController](uint64(self), "urnet_sidecar_account_rows_view_controller_start")
-	if !ok {
-		return
-	}
-	self_.Start()
-}
-
-//export urnet_sidecar_account_rows_view_controller_stop
-func urnet_sidecar_account_rows_view_controller_stop(self C.uint64_t) {
-	defer cgoGuard("urnet_sidecar_account_rows_view_controller_stop")
-	self_, ok := resolveHandle[*sdk.SidecarAccountRowsViewController](uint64(self), "urnet_sidecar_account_rows_view_controller_stop")
-	if !ok {
-		return
-	}
-	self_.Stop()
 }
 
 //export urnet_sidecar_agents_add_listener
@@ -34861,179 +34608,6 @@ func urnet_sidecar_calendar_set_link(self C.uint64_t, requestJson *C.char, outEr
 	return C.bool(true)
 }
 
-//export urnet_sidecar_cloud_machines_view_controller_add_listener
-func urnet_sidecar_cloud_machines_view_controller_add_listener(self C.uint64_t, listener_cloud_machines_view_changed C.urnet_sidecar_cloud_machines_view_cb, listener_user_data unsafe.Pointer) C.uint64_t {
-	defer cgoGuard("urnet_sidecar_cloud_machines_view_controller_add_listener")
-	self_, ok := resolveHandle[*sdk.SidecarCloudMachinesViewController](uint64(self), "urnet_sidecar_cloud_machines_view_controller_add_listener")
-	if !ok {
-		return 0
-	}
-	var listener_ sdk.SidecarCloudMachinesViewListener
-	if listener_cloud_machines_view_changed != nil {
-		listener_ = &cAdapterSidecarCloudMachinesViewListener{cbCloudMachinesViewChanged: listener_cloud_machines_view_changed, userData: listener_user_data}
-	}
-	r0 := self_.AddListener(listener_)
-	return C.uint64_t(newHandle(r0))
-}
-
-//export urnet_sidecar_cloud_machines_view_controller_close
-func urnet_sidecar_cloud_machines_view_controller_close(self C.uint64_t) {
-	defer cgoGuard("urnet_sidecar_cloud_machines_view_controller_close")
-	self_, ok := resolveHandle[*sdk.SidecarCloudMachinesViewController](uint64(self), "urnet_sidecar_cloud_machines_view_controller_close")
-	if !ok {
-		return
-	}
-	self_.Close()
-}
-
-//export urnet_sidecar_cloud_machines_view_controller_close_machine
-func urnet_sidecar_cloud_machines_view_controller_close_machine(self C.uint64_t) {
-	defer cgoGuard("urnet_sidecar_cloud_machines_view_controller_close_machine")
-	self_, ok := resolveHandle[*sdk.SidecarCloudMachinesViewController](uint64(self), "urnet_sidecar_cloud_machines_view_controller_close_machine")
-	if !ok {
-		return
-	}
-	self_.CloseMachine()
-}
-
-//export urnet_sidecar_cloud_machines_view_controller_delete
-func urnet_sidecar_cloud_machines_view_controller_delete(self C.uint64_t, key *C.char, withStore C.bool) {
-	defer cgoGuard("urnet_sidecar_cloud_machines_view_controller_delete")
-	self_, ok := resolveHandle[*sdk.SidecarCloudMachinesViewController](uint64(self), "urnet_sidecar_cloud_machines_view_controller_delete")
-	if !ok {
-		return
-	}
-	self_.Delete(goString(key), bool(withStore))
-}
-
-//export urnet_sidecar_cloud_machines_view_controller_dismiss_notice
-func urnet_sidecar_cloud_machines_view_controller_dismiss_notice(self C.uint64_t) {
-	defer cgoGuard("urnet_sidecar_cloud_machines_view_controller_dismiss_notice")
-	self_, ok := resolveHandle[*sdk.SidecarCloudMachinesViewController](uint64(self), "urnet_sidecar_cloud_machines_view_controller_dismiss_notice")
-	if !ok {
-		return
-	}
-	self_.DismissNotice()
-}
-
-//export urnet_sidecar_cloud_machines_view_controller_get_snapshot
-func urnet_sidecar_cloud_machines_view_controller_get_snapshot(self C.uint64_t) *C.char {
-	defer cgoGuard("urnet_sidecar_cloud_machines_view_controller_get_snapshot")
-	self_, ok := resolveHandle[*sdk.SidecarCloudMachinesViewController](uint64(self), "urnet_sidecar_cloud_machines_view_controller_get_snapshot")
-	if !ok {
-		return nil
-	}
-	r0 := self_.GetSnapshot()
-	if r0 == nil {
-		return nil
-	}
-	return cJson(r0, "urnet_sidecar_cloud_machines_view_controller_get_snapshot")
-}
-
-//export urnet_sidecar_cloud_machines_view_controller_get_snapshot_since
-func urnet_sidecar_cloud_machines_view_controller_get_snapshot_since(self C.uint64_t, heldVersion C.int64_t) *C.char {
-	defer cgoGuard("urnet_sidecar_cloud_machines_view_controller_get_snapshot_since")
-	self_, ok := resolveHandle[*sdk.SidecarCloudMachinesViewController](uint64(self), "urnet_sidecar_cloud_machines_view_controller_get_snapshot_since")
-	if !ok {
-		return nil
-	}
-	r0 := self_.GetSnapshotSince(int64(heldVersion))
-	if r0 == nil {
-		return nil
-	}
-	return cJson(r0, "urnet_sidecar_cloud_machines_view_controller_get_snapshot_since")
-}
-
-//export urnet_sidecar_cloud_machines_view_controller_open
-func urnet_sidecar_cloud_machines_view_controller_open(self C.uint64_t, key *C.char) {
-	defer cgoGuard("urnet_sidecar_cloud_machines_view_controller_open")
-	self_, ok := resolveHandle[*sdk.SidecarCloudMachinesViewController](uint64(self), "urnet_sidecar_cloud_machines_view_controller_open")
-	if !ok {
-		return
-	}
-	self_.Open(goString(key))
-}
-
-//export urnet_sidecar_cloud_machines_view_controller_refresh
-func urnet_sidecar_cloud_machines_view_controller_refresh(self C.uint64_t) {
-	defer cgoGuard("urnet_sidecar_cloud_machines_view_controller_refresh")
-	self_, ok := resolveHandle[*sdk.SidecarCloudMachinesViewController](uint64(self), "urnet_sidecar_cloud_machines_view_controller_refresh")
-	if !ok {
-		return
-	}
-	self_.Refresh()
-}
-
-//export urnet_sidecar_cloud_machines_view_controller_resize
-func urnet_sidecar_cloud_machines_view_controller_resize(self C.uint64_t, priceVersion C.int64_t) {
-	defer cgoGuard("urnet_sidecar_cloud_machines_view_controller_resize")
-	self_, ok := resolveHandle[*sdk.SidecarCloudMachinesViewController](uint64(self), "urnet_sidecar_cloud_machines_view_controller_resize")
-	if !ok {
-		return
-	}
-	self_.Resize(int64(priceVersion))
-}
-
-//export urnet_sidecar_cloud_machines_view_controller_set_size
-func urnet_sidecar_cloud_machines_view_controller_set_size(self C.uint64_t, sizeId *C.char, diskGib C.int64_t) {
-	defer cgoGuard("urnet_sidecar_cloud_machines_view_controller_set_size")
-	self_, ok := resolveHandle[*sdk.SidecarCloudMachinesViewController](uint64(self), "urnet_sidecar_cloud_machines_view_controller_set_size")
-	if !ok {
-		return
-	}
-	self_.SetSize(goString(sizeId), int64(diskGib))
-}
-
-//export urnet_sidecar_cloud_machines_view_controller_sign_in_here
-func urnet_sidecar_cloud_machines_view_controller_sign_in_here(self C.uint64_t, key *C.char) {
-	defer cgoGuard("urnet_sidecar_cloud_machines_view_controller_sign_in_here")
-	self_, ok := resolveHandle[*sdk.SidecarCloudMachinesViewController](uint64(self), "urnet_sidecar_cloud_machines_view_controller_sign_in_here")
-	if !ok {
-		return
-	}
-	self_.SignInHere(goString(key))
-}
-
-//export urnet_sidecar_cloud_machines_view_controller_start
-func urnet_sidecar_cloud_machines_view_controller_start(self C.uint64_t) {
-	defer cgoGuard("urnet_sidecar_cloud_machines_view_controller_start")
-	self_, ok := resolveHandle[*sdk.SidecarCloudMachinesViewController](uint64(self), "urnet_sidecar_cloud_machines_view_controller_start")
-	if !ok {
-		return
-	}
-	self_.Start()
-}
-
-//export urnet_sidecar_cloud_machines_view_controller_start_machine
-func urnet_sidecar_cloud_machines_view_controller_start_machine(self C.uint64_t, key *C.char) {
-	defer cgoGuard("urnet_sidecar_cloud_machines_view_controller_start_machine")
-	self_, ok := resolveHandle[*sdk.SidecarCloudMachinesViewController](uint64(self), "urnet_sidecar_cloud_machines_view_controller_start_machine")
-	if !ok {
-		return
-	}
-	self_.StartMachine(goString(key))
-}
-
-//export urnet_sidecar_cloud_machines_view_controller_stop
-func urnet_sidecar_cloud_machines_view_controller_stop(self C.uint64_t) {
-	defer cgoGuard("urnet_sidecar_cloud_machines_view_controller_stop")
-	self_, ok := resolveHandle[*sdk.SidecarCloudMachinesViewController](uint64(self), "urnet_sidecar_cloud_machines_view_controller_stop")
-	if !ok {
-		return
-	}
-	self_.Stop()
-}
-
-//export urnet_sidecar_cloud_machines_view_controller_stop_machine
-func urnet_sidecar_cloud_machines_view_controller_stop_machine(self C.uint64_t, key *C.char) {
-	defer cgoGuard("urnet_sidecar_cloud_machines_view_controller_stop_machine")
-	self_, ok := resolveHandle[*sdk.SidecarCloudMachinesViewController](uint64(self), "urnet_sidecar_cloud_machines_view_controller_stop_machine")
-	if !ok {
-		return
-	}
-	self_.StopMachine(goString(key))
-}
-
 //export urnet_sidecar_cloud_setup_clouds
 func urnet_sidecar_cloud_setup_clouds(self C.uint64_t, callback_result C.urnet_sidecar_bytes_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_sidecar_cloud_setup_clouds")
@@ -35277,269 +34851,6 @@ func urnet_sidecar_cloud_setup_stop(self C.uint64_t, resourceId *C.char, callbac
 		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.Stop(goId(resourceId, "urnet_sidecar_cloud_setup_stop"), callback_)
-}
-
-//export urnet_sidecar_cloud_setup_view_controller_add_listener
-func urnet_sidecar_cloud_setup_view_controller_add_listener(self C.uint64_t, listener_cloud_setup_view_changed C.urnet_sidecar_cloud_setup_view_cb, listener_user_data unsafe.Pointer) C.uint64_t {
-	defer cgoGuard("urnet_sidecar_cloud_setup_view_controller_add_listener")
-	self_, ok := resolveHandle[*sdk.SidecarCloudSetupViewController](uint64(self), "urnet_sidecar_cloud_setup_view_controller_add_listener")
-	if !ok {
-		return 0
-	}
-	var listener_ sdk.SidecarCloudSetupViewListener
-	if listener_cloud_setup_view_changed != nil {
-		listener_ = &cAdapterSidecarCloudSetupViewListener{cbCloudSetupViewChanged: listener_cloud_setup_view_changed, userData: listener_user_data}
-	}
-	r0 := self_.AddListener(listener_)
-	return C.uint64_t(newHandle(r0))
-}
-
-//export urnet_sidecar_cloud_setup_view_controller_back
-func urnet_sidecar_cloud_setup_view_controller_back(self C.uint64_t) {
-	defer cgoGuard("urnet_sidecar_cloud_setup_view_controller_back")
-	self_, ok := resolveHandle[*sdk.SidecarCloudSetupViewController](uint64(self), "urnet_sidecar_cloud_setup_view_controller_back")
-	if !ok {
-		return
-	}
-	self_.Back()
-}
-
-//export urnet_sidecar_cloud_setup_view_controller_cancel_sign_in
-func urnet_sidecar_cloud_setup_view_controller_cancel_sign_in(self C.uint64_t) {
-	defer cgoGuard("urnet_sidecar_cloud_setup_view_controller_cancel_sign_in")
-	self_, ok := resolveHandle[*sdk.SidecarCloudSetupViewController](uint64(self), "urnet_sidecar_cloud_setup_view_controller_cancel_sign_in")
-	if !ok {
-		return
-	}
-	self_.CancelSignIn()
-}
-
-//export urnet_sidecar_cloud_setup_view_controller_choose_cloud
-func urnet_sidecar_cloud_setup_view_controller_choose_cloud(self C.uint64_t, cloudId *C.char) {
-	defer cgoGuard("urnet_sidecar_cloud_setup_view_controller_choose_cloud")
-	self_, ok := resolveHandle[*sdk.SidecarCloudSetupViewController](uint64(self), "urnet_sidecar_cloud_setup_view_controller_choose_cloud")
-	if !ok {
-		return
-	}
-	self_.ChooseCloud(goString(cloudId))
-}
-
-//export urnet_sidecar_cloud_setup_view_controller_choose_kind
-func urnet_sidecar_cloud_setup_view_controller_choose_kind(self C.uint64_t, kindId *C.char) {
-	defer cgoGuard("urnet_sidecar_cloud_setup_view_controller_choose_kind")
-	self_, ok := resolveHandle[*sdk.SidecarCloudSetupViewController](uint64(self), "urnet_sidecar_cloud_setup_view_controller_choose_kind")
-	if !ok {
-		return
-	}
-	self_.ChooseKind(goString(kindId))
-}
-
-//export urnet_sidecar_cloud_setup_view_controller_choose_project
-func urnet_sidecar_cloud_setup_view_controller_choose_project(self C.uint64_t, projectId *C.char) {
-	defer cgoGuard("urnet_sidecar_cloud_setup_view_controller_choose_project")
-	self_, ok := resolveHandle[*sdk.SidecarCloudSetupViewController](uint64(self), "urnet_sidecar_cloud_setup_view_controller_choose_project")
-	if !ok {
-		return
-	}
-	self_.ChooseProject(goString(projectId))
-}
-
-//export urnet_sidecar_cloud_setup_view_controller_choose_region
-func urnet_sidecar_cloud_setup_view_controller_choose_region(self C.uint64_t, regionId *C.char) {
-	defer cgoGuard("urnet_sidecar_cloud_setup_view_controller_choose_region")
-	self_, ok := resolveHandle[*sdk.SidecarCloudSetupViewController](uint64(self), "urnet_sidecar_cloud_setup_view_controller_choose_region")
-	if !ok {
-		return
-	}
-	self_.ChooseRegion(goString(regionId))
-}
-
-//export urnet_sidecar_cloud_setup_view_controller_choose_size
-func urnet_sidecar_cloud_setup_view_controller_choose_size(self C.uint64_t, sizeId *C.char) {
-	defer cgoGuard("urnet_sidecar_cloud_setup_view_controller_choose_size")
-	self_, ok := resolveHandle[*sdk.SidecarCloudSetupViewController](uint64(self), "urnet_sidecar_cloud_setup_view_controller_choose_size")
-	if !ok {
-		return
-	}
-	self_.ChooseSize(goString(sizeId))
-}
-
-//export urnet_sidecar_cloud_setup_view_controller_close
-func urnet_sidecar_cloud_setup_view_controller_close(self C.uint64_t) {
-	defer cgoGuard("urnet_sidecar_cloud_setup_view_controller_close")
-	self_, ok := resolveHandle[*sdk.SidecarCloudSetupViewController](uint64(self), "urnet_sidecar_cloud_setup_view_controller_close")
-	if !ok {
-		return
-	}
-	self_.Close()
-}
-
-//export urnet_sidecar_cloud_setup_view_controller_compare_regions
-func urnet_sidecar_cloud_setup_view_controller_compare_regions(self C.uint64_t) {
-	defer cgoGuard("urnet_sidecar_cloud_setup_view_controller_compare_regions")
-	self_, ok := resolveHandle[*sdk.SidecarCloudSetupViewController](uint64(self), "urnet_sidecar_cloud_setup_view_controller_compare_regions")
-	if !ok {
-		return
-	}
-	self_.CompareRegions()
-}
-
-//export urnet_sidecar_cloud_setup_view_controller_create
-func urnet_sidecar_cloud_setup_view_controller_create(self C.uint64_t, priceVersion C.int64_t) {
-	defer cgoGuard("urnet_sidecar_cloud_setup_view_controller_create")
-	self_, ok := resolveHandle[*sdk.SidecarCloudSetupViewController](uint64(self), "urnet_sidecar_cloud_setup_view_controller_create")
-	if !ok {
-		return
-	}
-	self_.Create(int64(priceVersion))
-}
-
-//export urnet_sidecar_cloud_setup_view_controller_delete_made
-func urnet_sidecar_cloud_setup_view_controller_delete_made(self C.uint64_t) {
-	defer cgoGuard("urnet_sidecar_cloud_setup_view_controller_delete_made")
-	self_, ok := resolveHandle[*sdk.SidecarCloudSetupViewController](uint64(self), "urnet_sidecar_cloud_setup_view_controller_delete_made")
-	if !ok {
-		return
-	}
-	self_.DeleteMade()
-}
-
-//export urnet_sidecar_cloud_setup_view_controller_dismiss_notice
-func urnet_sidecar_cloud_setup_view_controller_dismiss_notice(self C.uint64_t) {
-	defer cgoGuard("urnet_sidecar_cloud_setup_view_controller_dismiss_notice")
-	self_, ok := resolveHandle[*sdk.SidecarCloudSetupViewController](uint64(self), "urnet_sidecar_cloud_setup_view_controller_dismiss_notice")
-	if !ok {
-		return
-	}
-	self_.DismissNotice()
-}
-
-//export urnet_sidecar_cloud_setup_view_controller_get_snapshot
-func urnet_sidecar_cloud_setup_view_controller_get_snapshot(self C.uint64_t) *C.char {
-	defer cgoGuard("urnet_sidecar_cloud_setup_view_controller_get_snapshot")
-	self_, ok := resolveHandle[*sdk.SidecarCloudSetupViewController](uint64(self), "urnet_sidecar_cloud_setup_view_controller_get_snapshot")
-	if !ok {
-		return nil
-	}
-	r0 := self_.GetSnapshot()
-	if r0 == nil {
-		return nil
-	}
-	return cJson(r0, "urnet_sidecar_cloud_setup_view_controller_get_snapshot")
-}
-
-//export urnet_sidecar_cloud_setup_view_controller_get_snapshot_since
-func urnet_sidecar_cloud_setup_view_controller_get_snapshot_since(self C.uint64_t, heldVersion C.int64_t) *C.char {
-	defer cgoGuard("urnet_sidecar_cloud_setup_view_controller_get_snapshot_since")
-	self_, ok := resolveHandle[*sdk.SidecarCloudSetupViewController](uint64(self), "urnet_sidecar_cloud_setup_view_controller_get_snapshot_since")
-	if !ok {
-		return nil
-	}
-	r0 := self_.GetSnapshotSince(int64(heldVersion))
-	if r0 == nil {
-		return nil
-	}
-	return cJson(r0, "urnet_sidecar_cloud_setup_view_controller_get_snapshot_since")
-}
-
-//export urnet_sidecar_cloud_setup_view_controller_next
-func urnet_sidecar_cloud_setup_view_controller_next(self C.uint64_t) {
-	defer cgoGuard("urnet_sidecar_cloud_setup_view_controller_next")
-	self_, ok := resolveHandle[*sdk.SidecarCloudSetupViewController](uint64(self), "urnet_sidecar_cloud_setup_view_controller_next")
-	if !ok {
-		return
-	}
-	self_.Next()
-}
-
-//export urnet_sidecar_cloud_setup_view_controller_refresh
-func urnet_sidecar_cloud_setup_view_controller_refresh(self C.uint64_t) {
-	defer cgoGuard("urnet_sidecar_cloud_setup_view_controller_refresh")
-	self_, ok := resolveHandle[*sdk.SidecarCloudSetupViewController](uint64(self), "urnet_sidecar_cloud_setup_view_controller_refresh")
-	if !ok {
-		return
-	}
-	self_.Refresh()
-}
-
-//export urnet_sidecar_cloud_setup_view_controller_refresh_price
-func urnet_sidecar_cloud_setup_view_controller_refresh_price(self C.uint64_t) {
-	defer cgoGuard("urnet_sidecar_cloud_setup_view_controller_refresh_price")
-	self_, ok := resolveHandle[*sdk.SidecarCloudSetupViewController](uint64(self), "urnet_sidecar_cloud_setup_view_controller_refresh_price")
-	if !ok {
-		return
-	}
-	self_.RefreshPrice()
-}
-
-//export urnet_sidecar_cloud_setup_view_controller_search_projects
-func urnet_sidecar_cloud_setup_view_controller_search_projects(self C.uint64_t, text *C.char) {
-	defer cgoGuard("urnet_sidecar_cloud_setup_view_controller_search_projects")
-	self_, ok := resolveHandle[*sdk.SidecarCloudSetupViewController](uint64(self), "urnet_sidecar_cloud_setup_view_controller_search_projects")
-	if !ok {
-		return
-	}
-	self_.SearchProjects(goString(text))
-}
-
-//export urnet_sidecar_cloud_setup_view_controller_set_disk_gib
-func urnet_sidecar_cloud_setup_view_controller_set_disk_gib(self C.uint64_t, diskGib C.int64_t) {
-	defer cgoGuard("urnet_sidecar_cloud_setup_view_controller_set_disk_gib")
-	self_, ok := resolveHandle[*sdk.SidecarCloudSetupViewController](uint64(self), "urnet_sidecar_cloud_setup_view_controller_set_disk_gib")
-	if !ok {
-		return
-	}
-	self_.SetDiskGib(int64(diskGib))
-}
-
-//export urnet_sidecar_cloud_setup_view_controller_set_store_on
-func urnet_sidecar_cloud_setup_view_controller_set_store_on(self C.uint64_t, on C.bool) {
-	defer cgoGuard("urnet_sidecar_cloud_setup_view_controller_set_store_on")
-	self_, ok := resolveHandle[*sdk.SidecarCloudSetupViewController](uint64(self), "urnet_sidecar_cloud_setup_view_controller_set_store_on")
-	if !ok {
-		return
-	}
-	self_.SetStoreOn(bool(on))
-}
-
-//export urnet_sidecar_cloud_setup_view_controller_sign_in
-func urnet_sidecar_cloud_setup_view_controller_sign_in(self C.uint64_t) {
-	defer cgoGuard("urnet_sidecar_cloud_setup_view_controller_sign_in")
-	self_, ok := resolveHandle[*sdk.SidecarCloudSetupViewController](uint64(self), "urnet_sidecar_cloud_setup_view_controller_sign_in")
-	if !ok {
-		return
-	}
-	self_.SignIn()
-}
-
-//export urnet_sidecar_cloud_setup_view_controller_start
-func urnet_sidecar_cloud_setup_view_controller_start(self C.uint64_t) {
-	defer cgoGuard("urnet_sidecar_cloud_setup_view_controller_start")
-	self_, ok := resolveHandle[*sdk.SidecarCloudSetupViewController](uint64(self), "urnet_sidecar_cloud_setup_view_controller_start")
-	if !ok {
-		return
-	}
-	self_.Start()
-}
-
-//export urnet_sidecar_cloud_setup_view_controller_stop
-func urnet_sidecar_cloud_setup_view_controller_stop(self C.uint64_t) {
-	defer cgoGuard("urnet_sidecar_cloud_setup_view_controller_stop")
-	self_, ok := resolveHandle[*sdk.SidecarCloudSetupViewController](uint64(self), "urnet_sidecar_cloud_setup_view_controller_stop")
-	if !ok {
-		return
-	}
-	self_.Stop()
-}
-
-//export urnet_sidecar_cloud_setup_view_controller_try_again
-func urnet_sidecar_cloud_setup_view_controller_try_again(self C.uint64_t) {
-	defer cgoGuard("urnet_sidecar_cloud_setup_view_controller_try_again")
-	self_, ok := resolveHandle[*sdk.SidecarCloudSetupViewController](uint64(self), "urnet_sidecar_cloud_setup_view_controller_try_again")
-	if !ok {
-		return
-	}
-	self_.TryAgain()
 }
 
 //export urnet_sidecar_compute_accept_terms
@@ -46249,13 +45560,13 @@ func urnet_sidecar_support_view_controller_discard(self C.uint64_t, clientRef *C
 }
 
 //export urnet_sidecar_support_view_controller_erase_record
-func urnet_sidecar_support_view_controller_erase_record(self C.uint64_t) {
+func urnet_sidecar_support_view_controller_erase_record(self C.uint64_t, entry *C.char) {
 	defer cgoGuard("urnet_sidecar_support_view_controller_erase_record")
 	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_erase_record")
 	if !ok {
 		return
 	}
-	self_.EraseRecord()
+	self_.EraseRecord(goString(entry))
 }
 
 //export urnet_sidecar_support_view_controller_get_snapshot

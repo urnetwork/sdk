@@ -74,6 +74,21 @@ func (self *SidecarSupport) captureReadingAccount() (*sidecarSupportAccount, err
 	return account, nil
 }
 
+// Runs commit while no app device is attached, which would have named the person. Called with stateLock held.
+func (self *Sidecar) withoutDeviceWithLock(commit func() error) error {
+	if self.forwarding == nil {
+		return commit()
+	}
+	if !self.forwarding.stateLock.TryLock() {
+		return sidecar.ErrSupportUnavailable
+	}
+	defer self.forwarding.stateLock.Unlock()
+	if self.forwarding.device != nil {
+		return sidecar.ErrSupportUnavailable
+	}
+	return commit()
+}
+
 // Keeps an operation on its attached device. A replacement and return cannot cross an in-flight read or mark.
 func (self *sidecarSupportAccount) withDevice(use func() error) error {
 	if self == nil {

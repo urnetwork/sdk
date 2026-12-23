@@ -1,0 +1,172 @@
+//go:build !ios_extension && (!js || sidecar_page)
+
+package sdk
+
+// sidecar_core_values.go -- the core's values as the bound ones, for each build
+// that has a core in its own process.
+
+import (
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// The storage's status, with the counts that a remote and a js listener have too.
+func sidecarStorageStatusOf(state *sidecar.SidecarStorageState) *SidecarStorageStatus {
+	if state == nil {
+		return nil
+	}
+	storage := &sidecarControlEventStorage{
+		Mode:            state.Mode,
+		Holder:          state.Holder,
+		HolderId:        sidecarIdOf(state.HolderId),
+		HolderThis:      state.HolderThis,
+		HolderEnclave:   state.HolderEnclave,
+		HolderProvider:  state.HolderProvider,
+		HolderEndMs:     sidecarMillisOf(state.HolderEnd),
+		HolderCloud:     state.HolderCloud,
+		HolderAccount:   state.HolderAccount,
+		GraceKind:       state.GraceKind,
+		GraceEndMs:      sidecarMillisOf(state.GraceEnd),
+		GraceWarningMs:  sidecarMillisOf(state.GraceWarning),
+		Clearable:       state.Clearable,
+		Backup:          state.Backup,
+		BackupRecovery:  state.BackupRecovery,
+		StoreBytes:      state.StoreBytes,
+		CapBytes:        state.CapBytes,
+		DiskBytes:       state.DiskBytes,
+		FreeBytes:       state.FreeBytes,
+		Full:            state.Full,
+		CacheBytes:      state.CacheBytes,
+		CacheCapBytes:   state.CacheCapBytes,
+		Queued:          state.Queued,
+		HolderReachable: state.HolderReachable,
+		MigrationBytes:  state.MigrationBytes,
+		Migrations:      state.Migrations,
+		Migration:       state.Migration,
+		Paired:          state.Paired,
+		PairingPending:  state.PairingPending,
+	}
+	return storage.boundStatus()
+}
+
+// The bound id of a core id, nil for nil.
+func sidecarIdOf(id *sidecar.Id) *Id {
+	if id == nil {
+		return nil
+	}
+	return newId([16]byte(*id))
+}
+
+// Unix milliseconds, 0 for the zero time.
+func sidecarMillisOf(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.UnixMilli()
+}
+
+// A copy, nil for none.
+func sidecarBytesOf(value []byte) []byte {
+	if len(value) == 0 {
+		return nil
+	}
+	return append([]byte{}, value...)
+}
+
+// The bound event of a core event.
+func newSidecarEventOf(event *sidecar.SidecarEvent) *SidecarEvent {
+	bound := &SidecarEvent{
+		Kind:                string(event.Kind),
+		Generation:          event.Generation,
+		State:               string(event.State),
+		Reason:              string(event.Reason),
+		GroupId:             sidecarIdOf(event.GroupId),
+		SidecarId:           sidecarIdOf(event.SidecarId),
+		RepoId:              sidecarIdOf(event.RepoId),
+		RefId:               sidecarIdOf(event.RefId),
+		Path:                event.Path,
+		DropId:              sidecarIdOf(event.DropId),
+		DropState:           string(event.DropState),
+		NotBeforeMillis:     sidecarMillisOf(event.NotBefore),
+		SearchAlarm:         string(event.SearchAlarm),
+		RequestId:           sidecarIdOf(event.RequestId),
+		Outcome:             event.Outcome,
+		SendId:              sidecarIdOf(event.SendId),
+		ApprovalId:          sidecarIdOf(event.ApprovalId),
+		HeadAlarm:           string(event.HeadAlarm),
+		FirstEvidence:       sidecarBytesOf(event.Evidence[0]),
+		SecondEvidence:      sidecarBytesOf(event.Evidence[1]),
+		EvsAlarm:            string(event.EvsAlarm),
+		EvsAlarmDetail:      string(event.EvsAlarmDetail),
+		Version:             int64(event.Version),
+		PushId:              sidecarIdOf(event.PushId),
+		Count:               int64(event.Count),
+		VerifiedSinceMillis: sidecarMillisOf(event.VerifiedSince),
+		RecordAlarm:         string(event.RecordAlarm),
+		BridgeAlarm:         string(event.BridgeAlarm),
+		DnsAlarm:            string(event.DnsAlarm),
+		CtAlarm:             string(event.CtAlarm),
+		MailReceiverAlarm:   string(event.MailReceiverAlarm),
+		AuthFeatures:        event.AuthFeatures.String(),
+		DisclosureId:        event.DisclosureId,
+		Storage:             sidecarStorageStatusOf(event.Storage),
+	}
+	if erasure := event.Erasure; erasure != nil {
+		bound.Erasure = sidecarErasureOf(erasure)
+	}
+	return bound
+}
+
+// The bound erasure of the core's.
+func sidecarErasureOf(erasure *sidecar.SidecarErasure) *SidecarErasure {
+	return &SidecarErasure{
+		ErasureId:     newId([16]byte(erasure.ErasureId)),
+		State:         erasure.State,
+		ObjectsLeft:   erasure.ObjectsLeft,
+		BytesLeft:     erasure.BytesLeft,
+		NextTryMillis: sidecarMillisOf(erasure.NextTry),
+		FinishMillis:  sidecarMillisOf(erasure.Finish),
+	}
+}
+
+// The prefix of a result's Value while an outward action waits for a decision, before the approval's id (§18.5's
+// gate). A format value: apps read it.
+const sidecarApprovalPendingPrefix = "approval_pending:"
+
+// A call's result from what the core answered: value on success; approval_pending:<id> when the core's gate
+// (Sidecar.Authorize) holds the action for a person, so no wrapper adds a second check; a refusal's code where it
+// has one. A pending action is not Ok: it has not happened.
+func sidecarResultOf(value string, err error) *SidecarResult {
+	if err == nil {
+		return &SidecarResult{Ok: true, Value: value}
+	}
+	var pending *sidecar.ApprovalPendingError
+	if errors.As(err, &pending) {
+		return &SidecarResult{
+			Value:   sidecarApprovalPendingPrefix + pending.ApprovalId.String(),
+			Message: fmt.Sprintf("approval %s is pending", pending.ApprovalId),
+		}
+	}
+	var revokeErr *sidecar.DeviceRevokeError
+	if errors.As(err, &revokeErr) {
+		return &SidecarResult{Code: revokeErr.Code, Message: revokeErr.Error()}
+	}
+	var mintRefusal *sidecarChildMintRefusal
+	if errors.As(err, &mintRefusal) {
+		return &SidecarResult{Code: mintRefusal.code, Message: mintRefusal.message}
+	}
+	return &SidecarResult{Message: err.Error()}
+}
+
+// An API refusal, including the stable code an app uses to distinguish it.
+type sidecarChildMintRefusal struct {
+	code    string
+	message string
+}
+
+func (self *sidecarChildMintRefusal) Error() string {
+	return self.message
+}
