@@ -281,6 +281,43 @@ func TestPageControllersAreBoundedAndEndAtSignOut(t *testing.T) {
 	}
 }
 
+// A run's thread is read from the core in the Worker, with no daemon to ask: over a network that has a Harness and no
+// member yet, its record is refused by the core, and is not a thing this build cannot show.
+func TestPageControllersSessionThreadReadsTheWorkersCore(t *testing.T) {
+	worker := testPageWorker(t)
+	testOpenNetwork(t, worker, sidecar.NewId())
+	if copied := newPageSettings().Session.LocalCopyByteCount; copied != pageSessionCopyByteCount {
+		t.Fatalf("a browser keeps %d bytes of session text", copied)
+	}
+	owner := sdk.NewSidecarOfPage(t.Context(), worker.current().local)
+	defer owner.Close()
+	thread := owner.OpenSessionThreadViewController(nil, sidecar.NewId().String(), sidecar.NewId().String())
+	defer thread.Close()
+	changes := make(chan struct{}, 1)
+	defer thread.AddListener(pageControllerListener(func() {
+		select {
+		case changes <- struct{}{}:
+		default:
+		}
+	})).Close()
+	thread.Start()
+	deadline := time.After(30 * time.Second)
+	for {
+		state := thread.GetSnapshot().Read.State
+		if state != sdk.SidecarReadLoading {
+			if state != sdk.SidecarReadFailed && state != sdk.SidecarReadLocked {
+				t.Fatalf("the thread of a network with no member is %q", state)
+			}
+			return
+		}
+		select {
+		case <-changes:
+		case <-deadline:
+			t.Fatal("the thread did not answer")
+		}
+	}
+}
+
 // Every controller of the generated table opens over a Sidecar with nothing behind it, and its snapshot crosses.
 func TestPageControllersOfTheTableOpen(t *testing.T) {
 	values := map[pageControllerArgKind]any{

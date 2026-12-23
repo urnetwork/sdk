@@ -41,6 +41,8 @@ func (self pageControllerListener) StorageViewChanged() { self() }
 
 func (self pageControllerListener) SupportChanged() { self() }
 
+func (self pageControllerListener) ThreadChanged() { self() }
+
 // Every controller the page may open.
 var pageControllerOpeners = map[string]*pageControllerOpener{
 	"burnerHome": {
@@ -802,6 +804,48 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetItemsSearch(args.text("search"))
 					case "setItemsState":
 						controller.SetItemsState(args.text("items_state"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"sessionThread": {
+		params: pageControllerParams{{"agent_id", pageControllerArgText}, {"run_id", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"closeOutput": nil,
+			"goToNewest":  nil,
+			"loadNewer":   nil,
+			"loadOlder":   nil,
+			"readOutput":  {{"key", pageControllerArgText}, {"offset", pageControllerArgInteger}},
+			"refresh":     nil,
+			"setAtNewest": {{"at_newest", pageControllerArgBool}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenSessionThreadViewController(nil, args.text("agent_id"), args.text("run_id"))
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "closeOutput":
+						controller.CloseOutput()
+					case "goToNewest":
+						controller.GoToNewest()
+					case "loadNewer":
+						controller.LoadNewer()
+					case "loadOlder":
+						controller.LoadOlder()
+					case "readOutput":
+						controller.ReadOutput(args.text("key"), args.integer("offset"))
+					case "refresh":
+						controller.Refresh()
+					case "setAtNewest":
+						controller.SetAtNewest(args.bool("at_newest"))
 					}
 					return nil, nil
 				},

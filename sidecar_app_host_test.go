@@ -1496,7 +1496,7 @@ func TestSidecarAppHostRunsTheSdksSidecar(t *testing.T) {
 
 // What each kind of Sidecar opens with (§18.4, §18.5, §18.7).
 func TestSidecarAppHostSettingsOfEachKind(t *testing.T) {
-	phone := newSidecarAppPhone(&SidecarAppHostSettings{StateRoot: "/state", HostClass: SidecarHostClassIos, MemoryBudgetByteCount: 7}, nil, nil)
+	phone := newSidecarAppPhone(&SidecarAppHostSettings{StateRoot: "/state", HostClass: SidecarHostClassIos, MemoryBudgetByteCount: 7, SessionCopyByteCount: 9}, nil, nil)
 	for kindId, want := range map[string]struct {
 		components []string
 		paused     bool
@@ -1511,6 +1511,7 @@ func TestSidecarAppHostSettingsOfEachKind(t *testing.T) {
 		connect.AssertEqual(t, settings.Instance, testAppInstance)
 		connect.AssertEqual(t, settings.HostClass, SidecarHostClassIos)
 		connect.AssertEqual(t, settings.MemoryBudgetByteCount, int64(7))
+		connect.AssertEqual(t, settings.SessionCopyByteCount, int64(9))
 		connect.AssertEqual(t, settings.InitiallyPaused, want.paused)
 		if components := settings.Components.getAll(); !slices.Equal(components, want.components) {
 			t.Errorf("%s runs %v, want %v", kindId, components, want.components)

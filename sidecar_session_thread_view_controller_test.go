@@ -642,3 +642,35 @@ func TestSidecarThreadScrollingWhileTheRunGoesOn(t *testing.T) {
 		app.Close()
 	})
 }
+
+// A thread that opens after the run still says that the person refused a call: the record holds the call's result and not
+// the approval. What came from outside cannot say it.
+func TestSidecarThreadRecordedRefusalIsShown(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		thread := newSidecarTestThread(t)
+		const refusal = "the outward action was refused: approval 0197aaaa-0000-4000-8000-000000000001 is denied"
+		calls := []sidecarTestJsonObject{}
+		for _, callId := range []string{"c1", "c2"} {
+			calls = append(calls, sidecarTestJsonObject{"type": "toolCall", "id": callId, "name": "send_mail", "arguments": sidecarTestJsonObject{"name": "Sam"}})
+		}
+		thread.recordIn(sidecarTestThreadRunId, sidecarTestMessageEntry(sidecarTestJsonObject{"role": "assistant", "content": calls}), 0)
+		for i, output := range []string{refusal, "sent"} {
+			thread.recordIn(sidecarTestThreadRunId, sidecarTestMessageEntry(sidecarTestJsonObject{"role": "toolResult", "toolCallId": fmt.Sprintf("c%d", i+1),
+				"toolName": "send_mail", "isError": i == 0, "content": []sidecarTestJsonObject{sidecarTestTextBlock(output)}}), 0)
+		}
+		thread.noAgent = true
+		app := newSidecarTestThreadApp(t, ownerCtx, thread, nil)
+		app.Start()
+		sidecarViewSettle()
+		outcomes := map[string]string{}
+		for _, row := range app.holder.rows {
+			if row.Tool != nil {
+				outcomes[row.Tool.CallId] = row.Tool.State + " " + row.Tool.ParkedOutcome
+			}
+		}
+		if len(outcomes) != 2 || outcomes["c1"] != SidecarThreadToolFailed+" denied" || outcomes["c2"] != SidecarThreadToolDone+" " {
+			t.Errorf("the calls are %v", outcomes)
+		}
+		app.Close()
+	})
+}

@@ -9,6 +9,9 @@
     ],
     "lists": {"items.list": "items.rows"}
   },
+  "sessionThread": {
+    "unversioned": ["closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "setAtNewest"]
+  },
   "storage": {
     "unversioned": ["dismissNotice", "refresh"],
     "left_out": {

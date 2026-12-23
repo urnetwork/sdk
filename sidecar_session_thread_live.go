@@ -970,8 +970,10 @@ func (self *sidecarThreadLive) toolWithLock(event *sidecarThreadEvent) {
 			row.Tool.DurationMillis = *event.DurationMs
 		}
 		if 0 < len(event.Result) && sidecarThreadDecode(event.Result, &result) {
-			sidecarThreadSetOutput(row, row.Tool, sidecarThreadTextOf(result.Content))
+			text := sidecarThreadTextOf(result.Content)
+			sidecarThreadSetOutput(row, row.Tool, text)
 			sidecarThreadSetDetails(row.Tool, result.Details)
+			sidecarThreadSetRefusal(row.Tool, text)
 		}
 		self.calls[callId].applyTo(row, row.Tool)
 	}
