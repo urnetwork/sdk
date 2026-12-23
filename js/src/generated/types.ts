@@ -4504,6 +4504,22 @@ export interface SidecarStorageSync {
   queued_count: number;
 }
 
+export interface SidecarAccountRowsSnapshot {
+  version: number;
+  rows: SidecarAccountRow[] | null;
+  page_rows: SidecarAccountRow[] | null;
+}
+
+export interface SidecarAccountRow {
+  id: string;
+  group_id: string;
+  enabled: boolean;
+  reason_id: string;
+  value_id: string;
+  count: number;
+  name: string;
+}
+
 export interface SidecarStorageBackup {
   on: boolean;
   applied: boolean;

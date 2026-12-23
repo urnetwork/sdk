@@ -498,6 +498,12 @@ func TestMailSearchIsKeptWhileHidden(t *testing.T) {
 		if snapshot := view.GetSnapshot(); snapshot.Text != "" || snapshot.Matches.Len() != 0 || snapshot.Read.State != SidecarReadNotAllowed || run.ctx.Err() == nil {
 			t.Fatalf("after the member left it is %+v", snapshot)
 		}
+		view.do(func() {
+			if view.active != nil || view.book != nil || view.scopesBook != nil || len(view.landings.at) != 0 || view.indexers != nil {
+				t.Error("it holds what it found for the member who left")
+			}
+		})
+		time.Sleep(time.Second)
 		view.Close()
 	})
 }
