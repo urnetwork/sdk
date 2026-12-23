@@ -350,19 +350,25 @@ func (self *indexedDbStoreBackend) OpenAppend(path string) (sidecar.SidecarStore
 	return &indexedDbAppendFile{backend: self, path: path, content: content}, made, nil
 }
 
-// A file not yet renamed in.
+// A file not yet renamed in: what was written, in the pieces it came in, a sealed file's chunks. One buffer would take
+// two to four times the file as it doubles, in linear memory, which never shrinks.
 type indexedDbStoreFile struct {
-	backend *indexedDbStoreBackend
-	buffer  bytes.Buffer
-	done    bool
+	backend   *indexedDbStoreBackend
+	pieces    [][]byte
+	byteCount int
+	done      bool
 }
 
-// Buffers p.
+// Keeps a copy of p.
 func (self *indexedDbStoreFile) Write(p []byte) (int, error) {
 	if self.done {
 		return 0, sidecar.ErrSidecarStoreFailed
 	}
-	return self.buffer.Write(p)
+	if 0 < len(p) {
+		self.pieces = append(self.pieces, bytes.Clone(p))
+		self.byteCount += len(p)
+	}
+	return len(p), nil
 }
 
 // The bytes become durable with the transaction at Rename.
@@ -376,16 +382,24 @@ func (self *indexedDbStoreFile) Rename(path string) error {
 		return sidecar.ErrSidecarStoreFailed
 	}
 	self.done = true
-	if err := self.backend.database.put(indexedDbStoreOf(path), path, bytesToJs(self.buffer.Bytes())); err != nil {
+	content := js.Global().Get("Uint8Array").New(self.byteCount)
+	at := 0
+	for _, piece := range self.pieces {
+		js.CopyBytesToJS(content.Call("subarray", at), piece)
+		at += len(piece)
+	}
+	// the browser has them now, and the transaction waits
+	self.pieces = nil
+	if err := self.backend.database.put(indexedDbStoreOf(path), path, content); err != nil {
 		return indexedDbFault(err)
 	}
 	return nil
 }
 
-// Drops the buffer.
+// Drops what was written.
 func (self *indexedDbStoreFile) Discard() error {
 	self.done = true
-	self.buffer.Reset()
+	self.pieces = nil
 	return nil
 }
 
