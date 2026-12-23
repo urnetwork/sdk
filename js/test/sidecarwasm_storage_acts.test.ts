@@ -15,6 +15,7 @@ const names = [
   "TestStorageActsAreThePersons",
   "TestStorageActsShowAJoinByItsNumber",
   "TestPageStoresAreAMemberDevicesAlone",
+  "TestStorageMovesAreListedAndThePersons",
 ];
 
 test("a browser's island exports, imports and joins by its person's acts", {timeout: 900000}, () => {
