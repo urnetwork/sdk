@@ -45,6 +45,8 @@ type sidecarTestRowList struct {
 type sidecarTestListState struct {
 	read   sidecarRead
 	window sidecarWindow[sidecarTestRow]
+	// what a screen shows beside its list
+	name string
 }
 
 type sidecarTestListSnapshot struct {
@@ -236,7 +238,8 @@ func TestSidecarListReadsOnePageAtATime(t *testing.T) {
 }
 
 // A page that failed says so at its edge and keeps the rows; the first read
-// that failed is the screen's.
+// that failed is the screen's. One that hides the list clears what is beside it
+// in the same change.
 func TestSidecarListShowsWhatFailed(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newSidecarCountingTestSource(1000)
@@ -244,6 +247,11 @@ func TestSidecarListShowsWhatFailed(t *testing.T) {
 			source.set(func(source *sidecarCountingSource[sidecarTestRow]) { source.err = err })
 		}
 		view := newSidecarTestListView(t, ownerCtx, source, sidecarTestListSettings(100, 40), false)
+		view.hooks.forget = func(state *sidecarTestListState) {
+			if state.read.hidden != "" {
+				state.name = ""
+			}
+		}
 		fail(errors.New("no"))
 		view.Start()
 		sidecarViewSettle()
@@ -269,8 +277,15 @@ func TestSidecarListShowsWhatFailed(t *testing.T) {
 		if state := view.app.read(); state.List.Older != SidecarListIdle || state.List.Count != 80 {
 			t.Fatalf("%+v", *state.List)
 		}
+		view.act(func() {
+			view.change(func(state *sidecarTestListState) { state.name = "name" })
+		})
+		_, version, _ := view.since(0)
 		fail(&sidecarReadError{state: SidecarReadNotAllowed})
 		view.act(func() { view.list.refresh(false) })
+		if state, nowVersion, _ := view.since(0); state.name != "" || nowVersion != version+1 {
+			t.Fatalf("%q beside the hidden list, %d changes", state.name, nowVersion-version)
+		}
 		if state := view.app.read(); state.Read.State != SidecarReadNotAllowed || state.List.Count != 0 || len(view.holder.rows) != 0 {
 			t.Fatalf("%+v %+v", *state.Read, *state.List)
 		}

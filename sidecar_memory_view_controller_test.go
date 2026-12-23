@@ -447,6 +447,27 @@ func TestSidecarMemoryShowsWhyThereIsNone(t *testing.T) {
 	})
 }
 
+// A read that began before an edit and ends after it does not bring back what the
+// edit took away.
+func TestSidecarMemoryEditOutlastsAnOlderRead(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		memory := newSidecarTestMemory(3)
+		page := newSidecarTestMemoryPage(t, ownerCtx, memory)
+		page.Start()
+		row := page.settle().Rows.Get(0)
+		memory.set(func(memory *sidecarTestMemory) { memory.delay = 2 * time.Second })
+		page.Refresh()
+		synctest.Wait()
+		memory.set(func(memory *sidecarTestMemory) { memory.delay = time.Second })
+		page.Erase(row.Key, row.Version)
+		page.settle()
+		if memory.editCount != 1 || len(page.holder.rows) != 2 || slices.Contains(page.keys(), row.Key) {
+			t.Fatalf("%d edits, shown %v", memory.editCount, page.keys())
+		}
+		page.Close()
+	})
+}
+
 // An edit that ends once the page is hidden is shown at the next Start. Until
 // then nothing more is read, and the memory is not held.
 func TestSidecarMemoryEditEndsWhileHidden(t *testing.T) {
