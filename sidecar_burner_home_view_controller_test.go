@@ -8,6 +8,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -21,7 +22,7 @@ type testMailHome struct {
 	*testMailbox
 	status    *sidecarDeskStatus
 	statusErr error
-	codes     []*sidecarDeskCode
+	codes     []*sidecarDeskMailedCode
 	// what is answered of a name, "" for available
 	reasons    map[string]string
 	createErr  error
@@ -33,10 +34,16 @@ type testMailHome struct {
 	approvals bool
 	withdraws bool
 	approve   chan error
+	// how long a withdrawal takes, as where a daemon holds the approval
+	withdrawDelay time.Duration
 
 	statusReads int
 	codeReads   int
 	asked       []string
+
+	profileName  string
+	profileErr   error
+	profileReads int
 }
 
 func newTestMailHome(count int) *testMailHome {
@@ -59,11 +66,18 @@ func (self *testMailHome) readStatus(ctx context.Context) (*sidecarDeskStatus, e
 	return self.status, nil
 }
 
-func (self *testMailHome) readCodes(ctx context.Context, sinceMillis int64) ([]*sidecarDeskCode, error) {
+func (self *testMailHome) readProfileName(ctx context.Context) (string, error) {
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	self.profileReads += 1
+	return self.profileName, self.profileErr
+}
+
+func (self *testMailHome) readMailedCodes(ctx context.Context, sinceMillis int64) ([]*sidecarDeskMailedCode, error) {
 	self.lock.Lock()
 	defer self.lock.Unlock()
 	self.codeReads += 1
-	codes := []*sidecarDeskCode{}
+	codes := []*sidecarDeskMailedCode{}
 	for _, code := range self.codes {
 		if sinceMillis <= code.timeMillis {
 			codes = append(codes, code)
@@ -121,6 +135,9 @@ func (self *testMailHome) createAddress(ctx context.Context, localPart string, p
 }
 
 func (self *testMailHome) withdrawApproval(approvalId string) bool {
+	var delay time.Duration
+	self.do(func() { delay = self.withdrawDelay })
+	time.Sleep(delay)
 	self.lock.Lock()
 	defer self.lock.Unlock()
 	self.asked = append(self.asked, "withdraw "+approvalId)
@@ -228,11 +245,7 @@ func (self *testBurnerHome) categoryText() string {
 func testBurnerCodeText(snapshot *SidecarBurnerHomeSnapshot) string {
 	texts := []string{}
 	for _, code := range snapshot.Codes.getAll() {
-		text := code.CategoryKey + " " + code.CodeText
-		if code.Site != "" {
-			text += " " + code.Site
-		}
-		texts = append(texts, text)
+		texts = append(texts, code.CategoryKey+" "+code.CodeText)
 	}
 	return strings.Join(texts, ", ")
 }
@@ -245,6 +258,32 @@ func testMailFirstBook() *sidecarDeskBook {
 	book.categories = nil
 	book.place = &sidecarDeskPlace{mode: "store"}
 	return book
+}
+
+// All inboxes stands over more than one inbox, and otherwise says nothing that
+// the one does not (B1).
+func TestBurnerHomeAllInboxesFromTheSecondOn(t *testing.T) {
+	for _, vector := range []struct {
+		change func(book *sidecarDeskBook)
+		text   string
+	}{
+		{func(book *sidecarDeskBook) {}, "all 5, main sam@net.example 5"},
+		{func(book *sidecarDeskBook) { book.groups = nil }, "main sam@net.example 5"},
+		// a group that is kept out of it leaves the one
+		{func(book *sidecarDeskBook) { book.groups[0].inAllInboxes = false }, "main sam@net.example 5"},
+	} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			box := newTestMailHome(4)
+			box.book.addresses = slices.DeleteFunc(box.book.addresses, func(address *sidecarDeskAddress) bool { return address.address == testMailAdmin })
+			vector.change(box.book)
+			home := newTestBurnerHome(t, ownerCtx, box)
+			defer home.Close()
+			home.act(home.Start)
+			if got := home.inboxText(); got != vector.text {
+				t.Errorf("the inboxes are %s, not %s", got, vector.text)
+			}
+		})
+	}
 }
 
 func TestBurnerHomeListsWhatIsThePersons(t *testing.T) {
@@ -486,36 +525,32 @@ func TestBurnerHomeShowsLiveCodesAlone(t *testing.T) {
 			{label: "kite-7", state: sidecarDeskCategoryPaused, sites: []*sidecarDeskSite{{entryId: "4", title: "Bank"}}},
 			{label: "gone-1", domain: "gone-1.net.example", state: sidecarDeskCategoryBurned},
 		}
-		box.codes = []*sidecarDeskCode{
-			{code: "111111", fromLogin: true, entryId: "1", timeMillis: now, expiresMillis: now + 20000},
+		box.codes = []*sidecarDeskMailedCode{
 			{code: "2222222", address: "x@otter-52.net.example", timeMillis: now - 1000},
-			{code: "33333333", fromLogin: true, entryId: "4", timeMillis: now, expiresMillis: now + 5000},
+			{code: "333", address: "x@kite-7.net.example", timeMillis: now - (10 * time.Minute).Milliseconds() + 5000},
 			// in the order of the source, which has the newest first, and three a category
-			{code: "444", fromLogin: true, entryId: "2", timeMillis: now, expiresMillis: now + 30000},
-			{code: "555", address: "x@otter-52.other.example", timeMillis: now},
+			{code: "888", address: "x@otter-52.net.example"},
+			{code: "444", address: "X@Otter-52.other.example", timeMillis: now},
+			{code: "555", address: "y@otter-52.net.example", timeMillis: now},
+			{code: "556", address: "y@otter-52.net.example", timeMillis: now},
 			{code: "666", address: "x@gone-1.net.example", timeMillis: now},
 			{code: "777", address: testMailSam, timeMillis: now},
-			{code: "888", fromLogin: true, entryId: "4", timeMillis: now},
-			{code: "999", fromLogin: true, entryId: "4", timeMillis: now, expiresMillis: now - 1},
 		}
 		home := newTestBurnerHome(t, ownerCtx, box)
 		defer home.Close()
 		snapshot := home.act(home.Start)
-		if got := testBurnerCodeText(snapshot); got != "otter-52 111 111 Shop, otter-52 222 2222, kite-7 3333 3333, otter-52 444 Forum" {
+		if got := testBurnerCodeText(snapshot); got != "otter-52 222 2222, kite-7 333, otter-52 444, otter-52 555" {
 			t.Errorf("the codes are %s", got)
-		}
-		if first := snapshot.Codes.Get(0); first.StartMillis != now || first.EndMillis != now+20000 || snapshot.Codes.Get(1).EndMillis != 0 {
-			t.Errorf("a code runs %+v", first)
 		}
 		rows := slices.Clone(home.categories.rows)
 		time.Sleep(5 * time.Second)
-		if got := testBurnerCodeText(home.act()); got != "otter-52 111 111 Shop, otter-52 222 2222, otter-52 444 Forum" {
+		if got := testBurnerCodeText(home.act()); got != "otter-52 222 2222, otter-52 444, otter-52 555" {
 			t.Errorf("after one ended the codes are %s", got)
 		}
 		if !slices.Equal(rows, home.categories.rows) {
 			t.Error("the end of a code gave the categories anew")
 		}
-		// a message's code has no end of its own: ten minutes
+		// a code tells no end of its own: ten minutes
 		time.Sleep(10 * time.Minute)
 		if got := testBurnerCodeText(home.act()); got != "" {
 			t.Errorf("after they all ended the codes are %s", got)
@@ -528,10 +563,10 @@ func TestBurnerHomeShowsLiveCodesAlone(t *testing.T) {
 
 		// hidden, none is held, nor in a version the app has
 		box.do(func() {
-			box.codes = []*sidecarDeskCode{{code: "121212", fromLogin: true, entryId: "1", timeMillis: time.Now().UnixMilli(), expiresMillis: time.Now().UnixMilli() + 60000}}
+			box.codes = []*sidecarDeskMailedCode{{code: "121212", address: "x@otter-52.net.example", timeMillis: time.Now().UnixMilli()}}
 		})
 		box.tell(false)
-		if got := testBurnerCodeText(home.act()); got != "otter-52 121 212 Shop" {
+		if got := testBurnerCodeText(home.act()); got != "otter-52 121 212" {
 			t.Errorf("the new code is %q", got)
 		}
 		home.Stop()
@@ -598,6 +633,58 @@ func TestBurnerHomeCreatesTheFirstAddress(t *testing.T) {
 	})
 }
 
+// The home reads the profile's name itself for Create your address, once a visit
+// and only where it would use it (B2).
+func TestBurnerHomeReadsTheProfileName(t *testing.T) {
+	for _, vector := range []struct {
+		name  string
+		first bool
+		read  string
+		err   error
+		// what is done before the screen starts
+		given string
+		typed string
+
+		text  string
+		reads int
+	}{
+		{name: "the profile's", first: true, read: "Sam O'Neil", text: "sam.oneil", reads: 1},
+		{name: "none", first: true, reads: 1},
+		{name: "an error is no error to the person", first: true, err: errors.New("offline"), reads: 1},
+		{name: "the app gave it", first: true, read: "Sam", given: "Kim", text: "kim"},
+		{name: "the person typed", first: true, read: "Sam", typed: "nas", text: "nas"},
+		{name: "there is an address", read: "Sam"},
+	} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			box := newTestMailHome(4)
+			if vector.first {
+				box.book = testMailFirstBook()
+			}
+			box.profileName, box.profileErr = vector.read, vector.err
+			home := newTestBurnerHome(t, ownerCtx, box)
+			defer home.Close()
+			now := home.act(func() {
+				if vector.given != "" {
+					home.SetProfileName(vector.given)
+				}
+				if vector.typed != "" {
+					home.EditName(vector.typed)
+				}
+			}, home.Start, home.Refresh)
+			text := ""
+			if now.Create != nil {
+				text = now.Create.Text
+			}
+			if text != vector.text || box.profileReads != vector.reads {
+				t.Errorf("%s: the name is %q after %d reads", vector.name, text, box.profileReads)
+			}
+			if vector.first && (now.Create == nil || now.Create.CheckErrorId != "") {
+				t.Errorf("%s: the form is %+v", vector.name, now.Create)
+			}
+		})
+	}
+}
+
 // An approval makes an address by itself only where the person chose that on this
 // device before they pressed Create (QD-2011; owner, 2026-12-22).
 func TestBurnerHomeCreatesOnApprovalOnlyWhereAsked(t *testing.T) {
@@ -649,6 +736,68 @@ func TestBurnerHomeCreatesOnApprovalOnlyWhereAsked(t *testing.T) {
 		if now = home.act(); now.Create != nil || home.inboxText() != "all 5, main kim@net.example, admin admin@net.example" {
 			t.Errorf("the approval made %s", home.inboxText())
 		}
+	})
+}
+
+// A daemon takes seconds to withdraw an approval: the person types on, and the
+// name is theirs once it is sure that the other is not made.
+func TestBurnerHomeWaitsForNoWithdrawal(t *testing.T) {
+	waits := func(t *testing.T, ownerCtx context.Context) (*testMailHome, *testBurnerHome) {
+		box := newTestMailHome(4)
+		box.book = testMailFirstBook()
+		box.approvals = true
+		home := newTestBurnerHome(t, ownerCtx, box)
+		home.act(home.Start, func() { home.EditName("sam") })
+		home.act(func() { home.SetSendWhenApproved(true) }, home.CreateAddress)
+		box.takeAsked()
+		box.do(func() { box.withdrawDelay = 5 * time.Second })
+		return box, home
+	}
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		box, home := waits(t, ownerCtx)
+		defer home.Close()
+		now := home.act(func() { home.EditName("k") })
+		if now.Create.Text != "sam" || now.Create.Result != SidecarAddressResultOnApproval || now.Create.CanCreate {
+			t.Errorf("while it is withdrawn the form is %+v", now.Create)
+		}
+		fillNumber := now.Create.FillNumber
+		// typed on, by way of the name that waits, and the screen goes on
+		now = home.act(func() { home.EditName("sam") }, func() { home.EditName("kim") }, func() { home.SetSendWhenApproved(false) })
+		if now.SendWhenApproved || now.Create.FillNumber != fillNumber || box.takeAsked() != "" {
+			t.Errorf("the screen waits for the withdrawal: %+v", now.Create)
+		}
+		time.Sleep(5 * time.Second)
+		now = home.act()
+		if got := box.takeAsked(); got != "withdraw approval" || now.Create.Text != "kim" || now.Create.Result != SidecarAddressResultNone ||
+			now.Create.FillNumber != fillNumber || !now.Create.CanCreate {
+			t.Errorf("it asked %s and shows %+v", got, now.Create)
+		}
+	})
+	// the approval is given while it is being withdrawn: the address is made
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		box, home := waits(t, ownerCtx)
+		defer home.Close()
+		box.do(func() { box.withdraws = false })
+		before := home.act(func() { home.EditName("kim") })
+		box.approve <- nil
+		time.Sleep(5 * time.Second)
+		if now := home.act(); now.Create != nil || home.inboxText() != "all 5, main sam@net.example 5, admin admin@net.example" {
+			t.Errorf("after %+v it shows %s", before.Create, home.inboxText())
+		}
+	})
+	// it is used already and still waits for its answer: the name is put back
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		box, home := waits(t, ownerCtx)
+		defer home.Close()
+		box.do(func() { box.withdraws = false })
+		before := home.act(func() { home.EditName("kim") })
+		time.Sleep(5 * time.Second)
+		now := home.act()
+		if now.Create.Text != "sam" || now.Create.Result != SidecarAddressResultOnApproval || now.Create.FillNumber == before.Create.FillNumber {
+			t.Errorf("a name that is on its way is %+v", now.Create)
+		}
+		box.approve <- nil
+		home.act()
 	})
 }
 
@@ -830,8 +979,8 @@ func TestBurnerHomeCostsNoMoreWithManyCategories(t *testing.T) {
 				box.book.categories = append(box.book.categories, category)
 			}
 			for i := range 100 {
-				box.codes = append(box.codes, &sidecarDeskCode{
-					code: "123456", fromLogin: true, entryId: fmt.Sprintf("%d-0", i), timeMillis: nowMillis, expiresMillis: nowMillis + 1<<40,
+				box.codes = append(box.codes, &sidecarDeskMailedCode{
+					code: "123456", address: fmt.Sprintf("x@kite-%04d.net.example", i), timeMillis: nowMillis + 1<<40,
 				})
 			}
 			home := newTestBurnerHome(t, ownerCtx, box)

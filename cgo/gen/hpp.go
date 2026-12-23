@@ -11,7 +11,10 @@ package main
 import (
 	"fmt"
 	"go/types"
+	"maps"
 	"os"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -929,6 +932,90 @@ func (g *gen) hppStructModel(named *types.Named) (fields []hppField, listElem st
 	return fields, ""
 }
 
+var hppTypeWord = regexp.MustCompile(`\w+`)
+
+// hppTypeOrder returns the structs in the order to define them. A struct comes
+// after the types it holds directly or inside std::optional / std::map, and after
+// the elements of its lists: std::vector itself takes an incomplete type, but clang
+// with libstdc++ refuses `std::vector<Later> later{}` in a struct. An element that
+// leads back to the struct can't come first, and its list then asks for no order.
+func hppTypeOrder(models map[string][]hppField, listElems map[string]string) ([]string, error) {
+	names := slices.Sorted(maps.Keys(models))
+	holds := map[string][]string{} // the struct needs these complete, always
+	uses := map[string][]string{}  // these and the elements of its lists
+	for name, fields := range models {
+		for _, f := range fields {
+			for _, other := range names {
+				if f.cppType == other || strings.Contains(f.cppType, "std::map<std::string, "+other+">") {
+					holds[name] = append(holds[name], other)
+				}
+			}
+			for _, word := range hppTypeWord.FindAllString(f.cppType, -1) {
+				if elem, ok := listElems[word]; ok {
+					word = elem
+				}
+				if _, ok := models[word]; ok {
+					uses[name] = append(uses[name], word)
+				}
+			}
+		}
+	}
+	leadsTo := func(from string, to string) bool {
+		seen := map[string]bool{from: true}
+		for next := []string{from}; 0 < len(next); next = next[1:] {
+			if next[0] == to {
+				return true
+			}
+			for _, other := range uses[next[0]] {
+				if !seen[other] {
+					seen[other] = true
+					next = append(next, other)
+				}
+			}
+		}
+		return false
+	}
+	deps := map[string][]string{}
+	for _, name := range names {
+		deps[name] = holds[name]
+		for _, other := range uses[name] {
+			if !leadsTo(other, name) {
+				deps[name] = append(deps[name], other)
+			}
+		}
+		slices.Sort(deps[name])
+	}
+
+	var order []string
+	state := map[string]int{} // 0 unvisited, 1 visiting, 2 done
+	var visit func(string) error
+	visit = func(name string) error {
+		switch state[name] {
+		case 1:
+			return fmt.Errorf("data type cycle involving %s", name)
+		case 2:
+			return nil
+		}
+		state[name] = 1
+		for _, d := range deps[name] {
+			if d != name {
+				if err := visit(d); err != nil {
+					return err
+				}
+			}
+		}
+		state[name] = 2
+		order = append(order, name)
+		return nil
+	}
+	for _, name := range names {
+		if err := visit(name); err != nil {
+			return nil, err
+		}
+	}
+	return order, nil
+}
+
 // hppDataTypes emits forward declarations, list aliases, struct definitions in
 // dependency order, and to/from json functions
 func (g *gen) hppDataTypes(b *strings.Builder) error {
@@ -949,48 +1036,9 @@ func (g *gen) hppDataTypes(b *strings.Builder) error {
 		}
 	}
 
-	// a struct must be defined after the types it holds directly or inside
-	// std::optional / std::map (std::vector supports incomplete types)
-	deps := map[string][]string{}
-	for name, fields := range models {
-		for _, f := range fields {
-			for other := range models {
-				if f.cppType == other || strings.Contains(f.cppType, "std::map<std::string, "+other+">") {
-					deps[name] = append(deps[name], other)
-				}
-			}
-		}
-	}
-
-	var order []string
-	state := map[string]int{} // 0 unvisited, 1 visiting, 2 done
-	var visit func(string) error
-	visit = func(name string) error {
-		switch state[name] {
-		case 1:
-			return fmt.Errorf("data type cycle involving %s", name)
-		case 2:
-			return nil
-		}
-		state[name] = 1
-		sort.Strings(deps[name])
-		for _, d := range deps[name] {
-			if d != name {
-				if err := visit(d); err != nil {
-					return err
-				}
-			}
-		}
-		state[name] = 2
-		order = append(order, name)
-		return nil
-	}
-	for _, name := range names {
-		if _, ok := models[name]; ok {
-			if err := visit(name); err != nil {
-				return err
-			}
-		}
+	order, err := hppTypeOrder(models, listElems)
+	if err != nil {
+		return err
 	}
 
 	// forward declarations, then list aliases, then definitions

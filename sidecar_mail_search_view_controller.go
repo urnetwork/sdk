@@ -416,6 +416,7 @@ func newSidecarMailSearchViewController(
 		member: desk.source,
 		left: func(state *sidecarMailSearchState) {
 			state.read.hidden = SidecarReadNotAllowed
+			self.do(self.leave)
 		},
 		start: self.start,
 		stop:  self.stop,
@@ -621,6 +622,22 @@ func (self *SidecarMailSearchViewController) stop() {
 		self.interrupted = true
 		self.cancelSearch()
 	}
+}
+
+// The member changed: what was found, and where, is nobody else's.
+func (self *SidecarMailSearchViewController) leave() {
+	self.cancelSearch()
+	self.typingAsks.drop()
+	self.landingAsks.drop()
+	self.indexerAsks.drop()
+	self.typing = false
+	self.interrupted = false
+	self.book = nil
+	self.landings = &sidecarMailLandings{}
+	self.landingsTaken = false
+	self.landingsAsking = false
+	self.indexers = nil
+	self.scopesBook = nil
 }
 
 func (self *SidecarMailSearchViewController) followDesk() {

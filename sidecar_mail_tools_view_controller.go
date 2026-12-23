@@ -76,7 +76,7 @@ type SidecarMailCalendar struct {
 	// events can be added to it
 	Writable bool `json:"writable"`
 	// and are, unless the person says another
-	Default bool `json:"default"`
+	IsDefault bool `json:"default"`
 }
 
 type SidecarMailCalendarList struct {
@@ -112,6 +112,9 @@ type SidecarMailToolsSnapshot struct {
 
 	CalendarRead *SidecarReadState        `json:"calendar_read"`
 	Calendars    *SidecarMailCalendarList `json:"calendars"`
+	// whether an agent's events are asked for or go in by themselves, one setting
+	// for every inbox: a SidecarAutoApproval* value, "" while it is not known
+	EventsModeId string `json:"events_mode_id"`
 }
 
 type sidecarDeskCalendar struct {
@@ -132,6 +135,8 @@ type sidecarMailToolsSource interface {
 	readCalendars(ctx context.Context, memberId string) ([]*sidecarDeskCalendar, error)
 	// Whether the calendars changed, while this device can tell.
 	listenCalendars(memberId string, changed func()) Sub
+	// How the member's automatic approvals stand.
+	readApprovals(ctx context.Context) (sidecarAutoApprovalSettings, error)
 }
 
 type sidecarMailToolsSettings struct {
@@ -172,6 +177,7 @@ type sidecarMailToolsState struct {
 	cleanupCount int
 	calendarRead sidecarRead
 	calendars    []*sidecarDeskCalendar
+	eventsModeId string
 }
 
 // Mail tools. Its methods return at once and are safe for concurrent use.
@@ -184,6 +190,7 @@ type SidecarMailToolsViewController struct {
 	// the view's goroutine's own
 	countReader    *sidecarReader[sidecarMailToolsState, int]
 	calendarReader *sidecarReader[sidecarMailToolsState, []*sidecarDeskCalendar]
+	eventsAsks     sidecarViewAsks
 	keeper         sidecarRowKeeper[SidecarMailToolsInbox]
 	limit          int
 	// whose calendars are read and heard
@@ -306,12 +313,30 @@ func (self *SidecarMailToolsViewController) start() {
 	self.keep(self.desk.follow(func() {
 		self.do(self.followDesk)
 	}))
+	self.readEventsMode()
 	counted := self.current().cleanupRead.answered
 	self.followDesk()
 	if counted && self.current().canClean() {
 		// senders came and went while it did not show
 		self.countReader.ask(false)
 	}
+}
+
+// Reads how events are approved, each time the screen shows: the person comes
+// back to it from where that is set. What is not known says nothing.
+func (self *SidecarMailToolsViewController) readEventsMode() {
+	sidecarViewAsk(self.sidecarView, &self.eventsAsks, self.source.readApprovals, func(settings sidecarAutoApprovalSettings, err error) {
+		self.change(func(state *sidecarMailToolsState) {
+			switch {
+			case err != nil:
+				state.eventsModeId = ""
+			case settings.networkRefuses:
+				state.eventsModeId = SidecarAutoApprovalAsk
+			default:
+				state.eventsModeId = settings.modeId
+			}
+		})
+	})
 }
 
 func (self *SidecarMailToolsViewController) followDesk() {
@@ -471,6 +496,7 @@ func (self *SidecarMailToolsViewController) GetSnapshotSince(version int64) *Sid
 	}
 	if now.inbox != nil {
 		snapshot.Name = now.inbox.Name
+		snapshot.EventsModeId = now.eventsModeId
 		for _, calendar := range now.calendars {
 			snapshot.Calendars.Add(calendar.snapshot())
 		}
@@ -519,7 +545,7 @@ func sidecarCalendarLabel(label string) bool {
 func (self *sidecarDeskCalendar) snapshot() *SidecarMailCalendar {
 	calendar := &SidecarMailCalendar{
 		RepoId: self.repoId, Label: self.label, Calendar: sidecarMailLine(self.calendar), Host: sidecarCalendarHost(self.host),
-		Writable: self.writable, Default: self.chosen,
+		Writable: self.writable, IsDefault: self.chosen,
 	}
 	if strings.EqualFold(calendar.Calendar, self.label) {
 		calendar.Calendar = ""

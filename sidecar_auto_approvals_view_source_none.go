@@ -14,6 +14,10 @@ func (self *Sidecar) OpenAutoApprovalsViewController(api *Api) *SidecarAutoAppro
 	return newSidecarAutoApprovalsViewController(self.ctx, nil, sidecarAutoApprovalsNoSource{}, defaultSidecarViewSettings(), defaultSidecarListSettings())
 }
 
+func (self *Sidecar) autoApprovalsSourceOf(api *Api) (sidecarViewMember, sidecarAutoApprovalsViewSource) {
+	return nil, sidecarAutoApprovalsNoSource{}
+}
+
 type sidecarAutoApprovalsNoSource struct{}
 
 func (self sidecarAutoApprovalsNoSource) settings(ctx context.Context) (sidecarAutoApprovalSettings, error) {

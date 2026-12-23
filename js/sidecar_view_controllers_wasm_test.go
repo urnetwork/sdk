@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"syscall/js"
 	"testing"
 
@@ -111,6 +112,46 @@ func TestSidecarViewControllerBinding(t *testing.T) {
 	unsubscribe.Invoke()
 	if calls != 1 || !controller.unsubscribed {
 		t.Fatalf("%d calls, unsubscribed %t", calls, controller.unsubscribed)
+	}
+}
+
+// The page's shell: closed at first and from no storage at all, open at once from
+// the line that the page kept for this account, and it hands plain rows.
+func TestSidecarShellBinding(t *testing.T) {
+	line := ""
+	storage := js.Global().Get("Object").New()
+	get := js.FuncOf(func(this js.Value, args []js.Value) any { return line })
+	defer get.Release()
+	set := js.FuncOf(func(this js.Value, args []js.Value) any {
+		line = args[0].String()
+		return nil
+	})
+	defer set.Release()
+	storage.Set("get", get)
+	storage.Set("set", set)
+
+	const networkId = "01890f3e-6a2b-7c10-8000-000000000001"
+	const userId = "01890f3e-6a2b-7c10-8000-000000000002"
+	space := sdk.NewUrlsNetworkSpace("https://api.example.test", "wss://connect.example.test")
+	defer space.Close()
+	api := space.GetApi()
+	claims := `{"network_id":"` + networkId + `","user_id":"` + userId + `","network_name":"example"}`
+	api.SetByJwt(base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"none"}`)) + "." + base64.RawURLEncoding.EncodeToString([]byte(claims)) + ".c2ln")
+
+	shell := jsShellViewController(api, storage)
+	defer shell.Call("close")
+	snapshot := shell.Call("getSnapshot")
+	if snapshot.Get("open").Bool() || shell.Call("isSettled").Bool() || snapshot.Get("settings_rows").Length() != 0 {
+		t.Fatalf("closed at first: %s", js.Global().Get("JSON").Call("stringify", snapshot).String())
+	}
+
+	line = networkId + "/" + userId
+	reloaded := jsShellViewController(api, storage)
+	defer reloaded.Call("close")
+	snapshot = reloaded.Call("getSnapshot")
+	tabs := snapshot.Get("tabs")
+	if !snapshot.Get("open").Bool() || !reloaded.Call("isSettled").Bool() || tabs.Length() != 5 || tabs.Index(1).Get("id").String() != sdk.SidecarShellTabBurner {
+		t.Fatalf("open from the line kept: %s", js.Global().Get("JSON").Call("stringify", snapshot).String())
 	}
 }
 

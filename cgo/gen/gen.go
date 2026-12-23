@@ -260,6 +260,10 @@ var behavioralTypes = map[string]bool{
 	"SidecarModelProvidersViewController": true,
 	"SidecarModelSettingsViewController":  true,
 	"SidecarPersonalPlansViewController":  true,
+	"SidecarSshSession":                   true,
+	"SidecarSupport":                      true,
+	// Account's list
+	"SidecarAccountRowsViewController": true,
 	// Local settings access survives a closed foreground Harness.
 	"SidecarHarnessPreferences": true,
 	// A support message the app builds a piece at a time, its files named by their place in the app's own storage
@@ -272,21 +276,22 @@ var behavioralTypes = map[string]bool{
 	"SidecarMailBook":  true,
 	"SidecarMailInbox": true,
 	// Burner's screens' controllers: each holds its state, its reads and its listeners.
-	"SidecarBurnerHomeViewController":   true,
-	"SidecarMailBlockedViewController":  true,
-	"SidecarMailCategoryViewController": true,
-	"SidecarMailCleanupViewController":  true,
-	"SidecarMailComposeViewController":  true,
-	"SidecarMailGroupViewController":    true,
-	"SidecarMailIndexerViewController":  true,
-	"SidecarMailListViewController":     true,
-	"SidecarMailMessageViewController":  true,
-	"SidecarMailOutboxViewController":   true,
-	"SidecarMailRecordsViewController":  true,
-	"SidecarMailSearchViewController":   true,
-	"SidecarMailToolsViewController":    true,
-	"SidecarNewCategoryViewController":  true,
-	"SidecarNewGroupViewController":     true,
+	"SidecarBurnerHomeViewController":    true,
+	"SidecarMailBlockedViewController":   true,
+	"SidecarMailCategoryViewController":  true,
+	"SidecarMailInboxEditViewController": true,
+	"SidecarMailCleanupViewController":   true,
+	"SidecarMailComposeViewController":   true,
+	"SidecarMailGroupViewController":     true,
+	"SidecarMailIndexerViewController":   true,
+	"SidecarMailListViewController":      true,
+	"SidecarMailMessageViewController":   true,
+	"SidecarMailOutboxViewController":    true,
+	"SidecarMailRecordsViewController":   true,
+	"SidecarMailSearchViewController":    true,
+	"SidecarMailToolsViewController":     true,
+	"SidecarNewCategoryViewController":   true,
+	"SidecarNewGroupViewController":      true,
 	// The Account and Team screens' view controller (UI-HANDOFF.md section 5.4's sdk-team-surface): the person's Api,
 	// the team's state, its listeners and its reader.
 	"SidecarTeam": true,
@@ -557,6 +562,8 @@ type gen struct {
 
 	// callback interfaces referenced by emitted functions
 	callbacks map[string]*types.Named
+	// the interface each callback typedef is made for: a second of one name would be a header that doesn't compile
+	callbackTypedefs map[string]string
 	// data types referenced by emitted functions (for the header reference docs)
 	dataTypes map[string]*types.Named
 	// tags per data type struct
@@ -633,14 +640,15 @@ func loadWithConfig(config packages.Config) (*gen, error) {
 		return nil, err
 	}
 	g := &gen{
-		pkg:             pkg,
-		scope:           pkg.Scope(),
-		sourceDirectory: ".",
-		errorType:       types.Universe.Lookup("error").Type(),
-		callbacks:       map[string]*types.Named{},
-		dataTypes:       map[string]*types.Named{},
-		cNames:          map[string]string{},
-		deviceDerived:   map[string]bool{},
+		pkg:              pkg,
+		scope:            pkg.Scope(),
+		sourceDirectory:  ".",
+		errorType:        types.Universe.Lookup("error").Type(),
+		callbacks:        map[string]*types.Named{},
+		callbackTypedefs: map[string]string{},
+		dataTypes:        map[string]*types.Named{},
+		cNames:           map[string]string{},
+		deviceDerived:    map[string]bool{},
 	}
 	if obj := g.scope.Lookup("Device"); obj != nil {
 		if named, ok := types.Unalias(obj.Type()).(*types.Named); ok {
@@ -1526,9 +1534,6 @@ type callbackInfo struct {
 
 var callbackCache = map[string]*callbackInfo{}
 
-// The interface each callback typedef is made for. A second of one name would be a header that doesn't compile.
-var callbackTypedefs = map[string]string{}
-
 func (g *gen) callback(named *types.Named) (*callbackInfo, error) {
 	name := named.Obj().Name()
 	if info, ok := callbackCache[name]; ok {
@@ -1564,10 +1569,10 @@ func (g *gen) callback(named *types.Named) (*callbackInfo, error) {
 		if iface.NumMethods() > 1 {
 			typedefName = "urnet_" + snake(base) + "_" + snake(m.Name()) + "_cb"
 		}
-		if other, ok := callbackTypedefs[typedefName]; ok {
+		if other, ok := g.callbackTypedefs[typedefName]; ok && other != name {
 			panic(fmt.Sprintf("%s and %s are both %s in C: rename one", other, name, typedefName))
 		}
-		callbackTypedefs[typedefName] = name
+		g.callbackTypedefs[typedefName] = name
 
 		cm := &callbackMethod{
 			name:        m.Name(),

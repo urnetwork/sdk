@@ -197,6 +197,21 @@ func TestMailListAsksForWhatItShows(t *testing.T) {
 			t.Errorf("a category by an earlier label is %+v", now)
 		}
 		asks("the same list again", "", func() { list.ShowCategory("heron-11") })
+		// each address it has had, the current one first (B14)
+		chips = []string{}
+		for _, chip := range now.Chips.getAll() {
+			chips = append(chips, chip.Name)
+		}
+		if got := strings.Join(chips, " "); got != "otter-52 heron-11" || now.Chip != "" || now.Address != "" {
+			t.Errorf("a category is narrowed to %q, by %q", got, now.Chip)
+		}
+		now = asks("an earlier address of it", "inbox to shop@heron-11.net.example 3", func() { list.Narrow("shop@heron-11.net.example") })
+		if now.Chip != "shop@heron-11.net.example" || now.Category != "otter-52" || now.Unread != nil {
+			t.Errorf("an earlier address of a category is %+v", now)
+		}
+		asks("an address that is not its", "", func() { list.Narrow(testMailSam) })
+		// by the label it was opened with, which is any of them
+		asks("all of them", "inbox in heron-11 3", func() { list.Narrow("") })
 		list.app.checkGiven()
 	})
 }
@@ -601,7 +616,7 @@ func TestMailListSpam(t *testing.T) {
 		defer list.Close()
 		list.act(func() { list.ShowInbox(testMailSam) }, func() { list.ShowFolder(SidecarMailFolderSpam) }, list.Start)
 		list.check("spam", "4 3")
-		if row := list.row(4); row.SpamReason != SidecarMailSpamFilter || row.SpamPercent != 97 {
+		if row := list.row(4); row.SpamReason != SidecarMailSpamFilter || row.SpamPercent != 97 || !row.CanNotSpam {
 			t.Errorf("the filter's is %+v", row)
 		}
 		if row := list.row(3); row.SpamReason != SidecarMailSpamSenderCheck || row.SpamPercent != -1 {
@@ -613,8 +628,49 @@ func TestMailListSpam(t *testing.T) {
 			t.Errorf("a verdict the filter could not learn says %+v", now.Notice)
 		}
 		list.act(func() { list.ShowFolder(SidecarMailFolderInbox) })
-		if row := list.row(4); row == nil || row.SpamReason != "" {
+		if row := list.row(4); row == nil || row.SpamReason != "" || row.CanNotSpam {
 			t.Errorf("in the inbox it is %+v", row)
+		}
+	})
+}
+
+// A message the person called spam is not asked about again, and has a way back
+// (B20).
+func TestMailListSpamByThePerson(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		box := newTestMailbox(3)
+		list := newTestMailList(t, ownerCtx, box)
+		defer list.Close()
+		list.act(func() { list.ShowInbox(testMailSam) }, list.Start)
+		list.act(func() { list.Change(SidecarMailChangeSpam, testMailId(2)) })
+		list.act(func() { list.ShowFolder(SidecarMailFolderSpam) })
+		list.check("spam", "2")
+		if row := list.row(2); row.SpamReason != SidecarMailSpamVerdict || row.CanNotSpam {
+			t.Errorf("the person's own is %+v", row)
+		}
+		now := list.act(func() { list.Change(SidecarMailChangeToInbox, testMailId(2)) })
+		list.check("in the inbox again", "")
+		if flags := box.flags[len(box.flags)-1]; !strings.Contains(flags, sidecarDeskVerdictNotSpam) || now.Notice == nil || !now.Notice.CanUndo {
+			t.Errorf("it went back with %q, %+v", flags, now.Notice)
+		}
+		list.act(func() { list.Undo(now.Notice.Number) })
+		list.check("taken back", "2")
+	})
+}
+
+// Only the exception stands on a row: the message says the others (B3).
+func TestMailListNamesTheOpportunistic(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		box := newTestMailbox(3)
+		box.change(1, func(mail *sidecarDeskMail) { mail.tlsLabel = "opportunistic" })
+		box.change(2, func(mail *sidecarDeskMail) { mail.tlsLabel = "member" })
+		list := newTestMailList(t, ownerCtx, box)
+		defer list.Close()
+		list.act(func() { list.ShowInbox(testMailSam) }, list.Start)
+		for n, label := range map[int]string{3: "", 2: SidecarMailLabelOpportunistic, 1: ""} {
+			if row := list.row(n); row.Label != label {
+				t.Errorf("message %d is labeled %q", n, row.Label)
+			}
 		}
 	})
 }
@@ -699,6 +755,37 @@ func TestMailListOfAGroup(t *testing.T) {
 	})
 }
 
+// A page that was read before the book came, and lands after it, is named from
+// the book.
+func TestMailListNamesAPageFromTheBookThereIsAsItLands(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		box := newTestMailbox(4)
+		list := newTestMailList(t, ownerCtx, box)
+		defer list.Close()
+		list.act(list.ShowAllInboxes, list.Start)
+		if name := list.row(3).InboxName; name != "sam@" {
+			t.Fatalf("a row is tagged %q", name)
+		}
+		list.act(func() {
+			list.do(func() {
+				desk := list.pages.desk
+				list.pages.desk = func() *sidecarMailDeskState {
+					early := *desk()
+					early.book = nil
+					return &early
+				}
+			})
+		})
+		box.takeRequests()
+		box.change(1, func(mail *sidecarDeskMail) { mail.subject = "Another" })
+		box.tell(false)
+		list.act()
+		if row := list.row(3); len(box.takeRequests()) == 0 || row.Subject != "Another" || row.InboxName != "sam@" {
+			t.Errorf("a page read before the book is tagged %q, with the subject %q", row.InboxName, row.Subject)
+		}
+	})
+}
+
 func TestMailListFollowsTheBook(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		box := newTestMailbox(4)
@@ -720,8 +807,9 @@ func TestMailListFollowsTheBook(t *testing.T) {
 		}
 		rename(func(book *sidecarDeskBook) { book.addresses[1].displayName = "Sam" })
 		now := list.act()
-		if len(box.takeRequests()) != 0 || list.row(3).InboxName != "Sam" || untouched.InboxName != "sam@" || now.Version <= before.Version {
-			t.Errorf("the rows are tagged %q", list.row(3).InboxName)
+		if requests := box.takeRequests(); len(requests) != 0 || list.row(3).InboxName != "Sam" || untouched.InboxName != "sam@" || now.Version <= before.Version {
+			t.Errorf("the rows are tagged %q, and were %q, version %d after %d, with %d reads", list.row(3).InboxName, untouched.InboxName,
+				now.Version, before.Version, len(requests))
 		}
 		rename(func(book *sidecarDeskBook) { book.groups[0].inAllInboxes = false })
 		if now = list.act(); now.Chips.Len() != 2 {

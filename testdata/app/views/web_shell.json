@@ -1,0 +1,703 @@
+{
+  "account": {
+    "version": 3,
+    "rows": [
+      {
+        "id": "account",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "leaderboard",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "projected",
+        "count": 173,
+        "name": ""
+      },
+      {
+        "id": "compute_balance",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "team",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "bridge",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "connected_apps",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "plans",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "storage",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "earnings",
+        "group_id": "app",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "settings",
+        "group_id": "app",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      }
+    ],
+    "page_rows": [
+      {
+        "id": "profile",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "sessions",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "api_keys",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "referrals",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      }
+    ]
+  },
+  "account_beta": {
+    "version": 4,
+    "rows": [
+      {
+        "id": "account",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "leaderboard",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "projected",
+        "count": 173,
+        "name": ""
+      },
+      {
+        "id": "compute_balance",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "team",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "bridge",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "connected_apps",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "plans",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "storage",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "beta",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "earnings",
+        "group_id": "app",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "settings",
+        "group_id": "app",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      }
+    ],
+    "page_rows": [
+      {
+        "id": "profile",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "sessions",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "api_keys",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "referrals",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      }
+    ]
+  },
+  "account_loading": {
+    "version": 2,
+    "rows": [
+      {
+        "id": "account",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "leaderboard",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "loading",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "compute_balance",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "team",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "bridge",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "connected_apps",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "plans",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "storage",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "earnings",
+        "group_id": "app",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "settings",
+        "group_id": "app",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      }
+    ],
+    "page_rows": [
+      {
+        "id": "profile",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "sessions",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "api_keys",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      },
+      {
+        "id": "referrals",
+        "group_id": "account",
+        "enabled": true,
+        "reason_id": "",
+        "value_id": "",
+        "count": 0,
+        "name": ""
+      }
+    ]
+  },
+  "shell_closed": {
+    "version": 2,
+    "open": false,
+    "titled": false,
+    "tabs": [
+      {
+        "id": "connect",
+        "screen_id": "connect",
+        "has_badge": false,
+        "badge_count": 0,
+        "badge_over": false
+      },
+      {
+        "id": "account",
+        "screen_id": "account",
+        "has_badge": false,
+        "badge_count": 0,
+        "badge_over": false
+      },
+      {
+        "id": "leaderboard",
+        "screen_id": "leaderboard",
+        "has_badge": false,
+        "badge_count": 0,
+        "badge_over": false
+      },
+      {
+        "id": "support",
+        "screen_id": "survey",
+        "has_badge": false,
+        "badge_count": 0,
+        "badge_over": false
+      }
+    ],
+    "account_rows": [],
+    "settings_rows": [],
+    "areas": [],
+    "bar": {
+      "version": 2,
+      "kind_id": "none",
+      "repo_count": 0,
+      "byte_count": 0,
+      "moved_byte_count": 0,
+      "holder_name": "",
+      "destination_name": "",
+      "skipped_repo_names": [],
+      "ends_at_millis": 0,
+      "action_id": "",
+      "screen_id": ""
+    },
+    "sync": {
+      "state_id": "none",
+      "holder_name": "",
+      "queued_count": 0,
+      "full_holder_name": "",
+      "full_here": false
+    }
+  },
+  "shell_open": {
+    "version": 3,
+    "open": true,
+    "titled": true,
+    "tabs": [
+      {
+        "id": "connect",
+        "screen_id": "connect",
+        "has_badge": false,
+        "badge_count": 0,
+        "badge_over": false
+      },
+      {
+        "id": "burner",
+        "screen_id": "burner",
+        "has_badge": false,
+        "badge_count": 0,
+        "badge_over": false
+      },
+      {
+        "id": "bot",
+        "screen_id": "bot",
+        "has_badge": false,
+        "badge_count": 0,
+        "badge_over": false
+      },
+      {
+        "id": "support",
+        "screen_id": "support_conversation",
+        "has_badge": false,
+        "badge_count": 0,
+        "badge_over": false
+      },
+      {
+        "id": "account",
+        "screen_id": "account",
+        "has_badge": false,
+        "badge_count": 0,
+        "badge_over": false
+      }
+    ],
+    "account_rows": [
+      {
+        "id": "leaderboard",
+        "group_id": "",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "compute_balance",
+        "group_id": "",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "team",
+        "group_id": "",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "bridge",
+        "group_id": "",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "connected_apps",
+        "group_id": "",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "plans",
+        "group_id": "",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "storage",
+        "group_id": "",
+        "enabled": true,
+        "reason_id": ""
+      }
+    ],
+    "settings_rows": [
+      {
+        "id": "pending_approvals",
+        "group_id": "approvals",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "automatic_approvals",
+        "group_id": "approvals",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "model_providers",
+        "group_id": "approvals",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "privacy",
+        "group_id": "privacy",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "disclosures",
+        "group_id": "privacy",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "other_devices",
+        "group_id": "devices",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "connected_services",
+        "group_id": "devices",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "calendars",
+        "group_id": "devices",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "agents",
+        "group_id": "agents",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "models",
+        "group_id": "agents",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "memory",
+        "group_id": "agents",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "default_mentor",
+        "group_id": "agents",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "provider",
+        "group_id": "more",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "blocked_locations",
+        "group_id": "more",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "balance_codes",
+        "group_id": "more",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "embed",
+        "group_id": "more",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "widgets",
+        "group_id": "more",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "extenders",
+        "group_id": "more",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "check_ip",
+        "group_id": "more",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "review",
+        "group_id": "more",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "survey",
+        "group_id": "",
+        "enabled": true,
+        "reason_id": ""
+      }
+    ],
+    "areas": [],
+    "bar": {
+      "version": 3,
+      "kind_id": "none",
+      "repo_count": 0,
+      "byte_count": 0,
+      "moved_byte_count": 0,
+      "holder_name": "",
+      "destination_name": "",
+      "skipped_repo_names": [],
+      "ends_at_millis": 0,
+      "action_id": "",
+      "screen_id": ""
+    },
+    "sync": {
+      "state_id": "none",
+      "holder_name": "",
+      "queued_count": 0,
+      "full_holder_name": "",
+      "full_here": false
+    }
+  }
+}

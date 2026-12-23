@@ -58,3 +58,69 @@ func jsSidecarViewController[P any](
 	}
 	return js.ValueOf(m)
 }
+
+type jsAccountRowsListener func()
+
+func (self jsAccountRowsListener) AccountRowsChanged() {
+	self()
+}
+
+// Account's list of the person signed in to api. No Sidecar is in this build to
+// attach, so the rows have the values that the Api alone gives.
+func jsAccountRowsViewController(api *sdk.Api) js.Value {
+	controller := api.OpenSidecarAccountRowsViewController(sdk.SidecarAccountAppWeb)
+	vc := jsSidecarViewController(controller, func(changed func()) sdk.Sub {
+		return controller.AddListener(jsAccountRowsListener(changed))
+	}, map[string]jsSidecarAction{
+		"setPreview": func(args []js.Value) { controller.SetPreview(boolArg(args, 0)) },
+		"setBeta":    func(args []js.Value) { controller.SetBeta(boolArg(args, 0)) },
+	})
+	// isCurrent(): false once another person signed in: close it and open another
+	vc.Set("isCurrent", js.FuncOf(func(this js.Value, args []js.Value) any {
+		return controller.ReadsApi(api)
+	}))
+	// rowForPage(pageId): the id of the row to mark while that page shows, or ""
+	vc.Set("rowForPage", js.FuncOf(func(this js.Value, args []js.Value) any {
+		return controller.RowForPage(stringArg(args, 0))
+	}))
+	return vc
+}
+
+type jsShellListener func()
+
+func (self jsShellListener) ShellChanged() {
+	self()
+}
+
+// The page's storage of the shell's one line: {get(): string, set(line)}.
+type jsShellKeep struct {
+	storage js.Value
+}
+
+func (self jsShellKeep) Get() string {
+	if line := self.storage.Call("get"); line.Type() == js.TypeString {
+		return line.String()
+	}
+	return ""
+}
+
+func (self jsShellKeep) Set(line string) {
+	self.storage.Call("set", line)
+}
+
+// The shell of the person signed in to api. ur.io/app is an ordinary build, with
+// neither the developer switch nor a test channel, so the server's answer alone
+// opens it. No Sidecar is in this build to attach: no badge, area or bar.
+func jsShellViewController(api *sdk.Api, storage js.Value) js.Value {
+	controller := sdk.OpenSidecarShellViewControllerWithKeep(api, jsShellKeep{storage: storage})
+	vc := jsSidecarViewController(controller, func(changed func()) sdk.Sub {
+		return controller.AddListener(jsShellListener(changed))
+	}, map[string]jsSidecarAction{
+		"refreshAvailability": func(args []js.Value) { controller.RefreshAvailability() },
+	})
+	// isSettled(): the snapshot is the answer for the sign-in held now
+	vc.Set("isSettled", js.FuncOf(func(this js.Value, args []js.Value) any {
+		return controller.IsSettled()
+	}))
+	return vc
+}

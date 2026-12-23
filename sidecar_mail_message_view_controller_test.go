@@ -332,6 +332,7 @@ func TestMailMessageActs(t *testing.T) {
 		// a copy of what was sent is in no inbox
 		{sidecarDeskMail{sent: true}, true, "reply forward trash", "flag unread"},
 		{sidecarDeskMail{spam: true}, true, "not_spam trash", "flag unread"},
+		{sidecarDeskMail{spam: true, verdict: sidecarDeskVerdictSpam}, true, "to_inbox trash", "flag unread"},
 		{sidecarDeskMail{trash: true, spam: true, archived: true}, true, "put_back", "flag unread"},
 	} {
 		text := func(acts []*SidecarMailAct) string {
@@ -704,7 +705,12 @@ func TestMailMessageCostsNoMoreWithALongText(t *testing.T) {
 			}
 			// a flag costs no read of the text here: the box says nothing of it
 			message.app.keepNone = true
-			box.do(func() { box.listens = map[int]*testMailListen{} })
+			box.do(func() {
+				box.listens = map[int]*testMailListen{}
+				// or the app would be told of a change's beginning and end at once in
+				// some rounds, and one after the other in others
+				box.flagDelay = time.Second
+			})
 			flag := []string{SidecarMailChangeFlag, SidecarMailChangeUnflag}
 			cost = measureSidecarUpdate(t, func(i int) {
 				message.Change(flag[i%2])
