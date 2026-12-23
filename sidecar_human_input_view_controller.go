@@ -9,9 +9,21 @@ import (
 	"context"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/protocol/bridge"
+)
+
+// Why a request ended with nothing sent (SidecarHumanInputSnapshot.EndedReason). Keep these untyped so gomobile exports
+// them on every app platform.
+const (
+	// the device's own check did not pass
+	SidecarHumanInputNotConfirmed = "not_confirmed"
+	SidecarHumanInputExpired      = "expired"
+	// the run ended, or its call changed
+	SidecarHumanInputWithdrawn = "withdrawn"
 )
 
 // One ordered field. Saved references take only a confirmation.
@@ -33,18 +45,22 @@ type SidecarHumanInputSnapshot struct {
 	Version      int64
 	PendingCount int
 	CanSubmit    bool
-	Agent        string
-	Task         string
-	Tool         string
-	Call         string
-	Tainted      bool
-	Destination  string
-	Warning      string
-	Provider     string
-	Label        string
-	Egress       string
-	NotAfterMs   int64
-	Fields       *SidecarHumanInputFieldList
+	// The agent's name, "" for one that has none.
+	Agent       string
+	Task        string
+	Tool        string
+	Call        string
+	Tainted     bool
+	Destination string
+	Warning     string
+	Provider    string
+	Label       string
+	Egress      string
+	NotAfterMs  int64
+	Fields      *SidecarHumanInputFieldList
+	// A SidecarHumanInput* reason of the last request that ended without the person's word, "" for none, until the next
+	// one comes or DismissEnded.
+	EndedReason string
 }
 
 // The app re-reads the snapshot on a change.
@@ -125,6 +141,7 @@ type sidecarInputDialogs struct {
 	input      *sidecar.HumanInput
 	stateLock  sync.Mutex
 	queue      []*sidecarInputPrompt
+	ended      string
 	version    int64
 	listeners  *connect.CallbackList[func()]
 }
@@ -134,7 +151,29 @@ func newSidecarInputDialogs(ctx context.Context, signer SidecarPresenceSigner) *
 	if signer == nil {
 		return nil
 	}
-	return &sidecarInputDialogs{ctx: ctx, check: sidecarPresenceCheckOf(signer), listeners: connect.NewCallbackList[func()]()}
+	self := &sidecarInputDialogs{ctx: ctx, listeners: connect.NewCallbackList[func()]()}
+	self.check = self.checked(sidecarPresenceCheckOf(signer))
+	return self
+}
+
+// The device's check, which comes after the dialog has closed: one that does not pass is said, for nothing was sent.
+func (self *sidecarInputDialogs) checked(check sidecar.SidecarPresenceCheck) sidecar.SidecarPresenceCheck {
+	return func(countersignedBytes []byte) (*bridge.WebAuthnEvidence, error) {
+		evidence, err := check(countersignedBytes)
+		if err != nil {
+			self.end(SidecarHumanInputNotConfirmed)
+		}
+		return evidence, err
+	}
+}
+
+// Says why the last request ended.
+func (self *sidecarInputDialogs) end(reason string) {
+	self.stateLock.Lock()
+	self.ended = reason
+	self.version++
+	self.stateLock.Unlock()
+	self.notify()
 }
 
 // An optional native capability. A failed enrollment is retryable.
@@ -197,6 +236,7 @@ func (self *sidecarInputDialogs) prompt(ctx context.Context, request *sidecar.Hu
 	pending.request.Fields = slices.Clone(request.Fields)
 	self.stateLock.Lock()
 	self.queue = append(self.queue, pending)
+	self.ended = ""
 	self.version++
 	self.stateLock.Unlock()
 	self.notify()
@@ -213,6 +253,13 @@ func (self *sidecarInputDialogs) prompt(ctx context.Context, request *sidecar.Hu
 	self.version++
 	answer := pending.answer
 	pending.answer = nil
+	if !pending.sent && self.ctx.Err() == nil {
+		// the person said nothing to it
+		self.ended = SidecarHumanInputWithdrawn
+		if time.UnixMilli(request.NotAfterMs).Before(time.Now()) {
+			self.ended = SidecarHumanInputExpired
+		}
+	}
 	self.stateLock.Unlock()
 	self.notify()
 	if answer == nil || self.ctx.Err() != nil || ctx.Err() != nil {
@@ -335,13 +382,16 @@ func (self *SidecarHumanInputViewController) GetSnapshot() *SidecarHumanInputSna
 	self.source.stateLock.Lock()
 	defer self.source.stateLock.Unlock()
 	view := &SidecarHumanInputSnapshot{Version: self.version, Fields: &SidecarHumanInputFieldList{}}
+	if self.active && self.source.ctx.Err() == nil {
+		view.EndedReason = self.source.ended
+	}
 	prompt := self.currentWithLock()
 	if prompt == nil {
 		return view
 	}
 	request := prompt.request
 	view.PendingCount = len(self.source.queue)
-	view.Agent = request.AgentId.String()
+	view.Agent = request.AgentName
 	view.Task = request.Task
 	view.Tool = request.Tool
 	view.Call = request.Call
@@ -377,6 +427,11 @@ func (self *SidecarHumanInputViewController) Submit(version int64, input *Sideca
 // Cancel this one call. Dismissing the screen uses Stop instead.
 func (self *SidecarHumanInputViewController) Decline(version int64) error {
 	return self.respond(version, nil)
+}
+
+// The person read why the last request ended.
+func (self *SidecarHumanInputViewController) DismissEnded() {
+	self.source.end("")
 }
 
 // Resolve once under both locks, then the waiting broker retires this
