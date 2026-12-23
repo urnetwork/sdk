@@ -11,7 +11,9 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strings"
 	"testing"
 )
 
@@ -80,6 +82,21 @@ func TestTarGzDirRoundTrip(t *testing.T) {
 	sort.Strings(names)
 	if len(names) != 3 || names[0] != "artifacts/" || files["artifacts/x.whl"] != "wheel" || files["manifest.json"] != "{}\n" {
 		t.Fatalf("entries %v files %v", names, files)
+	}
+}
+
+// The crate's build script downloads the runtime only from a release of these
+// repositories, so it must know each one the packaging names.
+func TestCrateBuildScriptKnowsTheReleaseRepositories(t *testing.T) {
+	source := string(read(path("rust/build.rs")))
+	match := regexp.MustCompile(`const RELEASE_REPOSITORIES: \[&str; \d+\] = \[([^\]]*)\];`).FindStringSubmatch(source)
+	if match == nil {
+		t.Fatal("rust/build.rs has no list of release repositories")
+	}
+	for _, repository := range []string{buildRepository, sdkRepository} {
+		if !strings.Contains(match[1], `"`+repository+`"`) {
+			t.Errorf("rust/build.rs refuses the releases of %s", repository)
+		}
 	}
 }
 
