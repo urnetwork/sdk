@@ -142,9 +142,9 @@ type SidecarMailPolicy struct {
 
 // One step of the policy, for the person's own approval.
 type SidecarMailPolicyStep struct {
-	// it is looked for
+	// it is looked at again, or approved
 	Loading bool `json:"loading"`
-	// there is none to take now
+	// OpenStep found none to take now
 	None bool `json:"none"`
 	// what CopyStep is given, "" for none
 	Id      string `json:"id"`
@@ -204,17 +204,19 @@ type SidecarMailDomainPage struct {
 	// the person may set up and change its mail
 	CanChange bool `json:"can_change"`
 
-	RecordList      *SidecarListWindow        `json:"record_list"`
-	Records         *SidecarMailDnsRecordList `json:"records"`
-	CanSearch       bool                      `json:"can_search"`
-	Query           string                    `json:"query"`
-	Events          *SidecarMailDnsEventList  `json:"events"`
-	NeedsSetUp      bool                      `json:"needs_set_up"`
-	CanAddDelivery  bool                      `json:"can_add_delivery"`
-	Host            *SidecarMailHost          `json:"host"`
-	Policy          *SidecarMailPolicy        `json:"policy"`
-	Step            *SidecarMailPolicyStep    `json:"step"`
-	CanStopManaging bool                      `json:"can_stop_managing"`
+	RecordList     *SidecarListWindow        `json:"record_list"`
+	Records        *SidecarMailDnsRecordList `json:"records"`
+	CanSearch      bool                      `json:"can_search"`
+	Query          string                    `json:"query"`
+	Events         *SidecarMailDnsEventList  `json:"events"`
+	NeedsSetUp     bool                      `json:"needs_set_up"`
+	CanAddDelivery bool                      `json:"can_add_delivery"`
+	Host           *SidecarMailHost          `json:"host"`
+	Policy         *SidecarMailPolicy        `json:"policy"`
+	// the step up that is suggested, by itself once there is one; nil for none, and
+	// after CloseStep until the page is shown again
+	Step            *SidecarMailPolicyStep `json:"step"`
+	CanStopManaging bool                   `json:"can_stop_managing"`
 }
 
 type SidecarMailRecordsSnapshot struct {
@@ -369,9 +371,12 @@ type sidecarMailRecordsState struct {
 	host    *sidecarDeskMailHost
 	hostErr bool
 
-	stepping    bool
 	step        *sidecarDeskPolicyStep
 	stepLoading bool
+	// the person asked for one, and is told that there is none
+	stepAsked bool
+	// the person put it away
+	stepClosed bool
 
 	fix  *sidecarMailFixState
 	copy *sidecarMailCopyState
@@ -433,6 +438,8 @@ func newSidecarMailRecordsViewController(
 			self.showing = false
 			self.change(func(state *sidecarMailRecordsState) {
 				state.dropReviews()
+				state.stepAsked = false
+				state.stepClosed = false
 				state.fix = nil
 				state.checking = false
 			})
@@ -582,7 +589,7 @@ func (self *sidecarMailRecordsState) page(
 	case self.hostErr:
 		page.Host.State = SidecarMailHostFailed
 	}
-	if self.stepping {
+	if self.step != nil || self.stepLoading || self.stepAsked {
 		page.Step = &SidecarMailPolicyStep{Loading: self.stepLoading, None: !self.stepLoading && self.step == nil}
 		if self.step != nil {
 			page.Step.Id = self.step.challenge
@@ -690,7 +697,8 @@ func (self *SidecarMailRecordsViewController) ShowDomain(domain string) {
 		sidecarViewSet(self.sidecarView, func(state *sidecarMailRecordsState) {
 			state.domain = domain
 			state.query = ""
-			state.stepping = false
+			state.stepAsked = false
+			state.stepClosed = false
 			state.dropReviews()
 			state.copy = nil
 			state.rows = sidecarWindow[SidecarMailDnsRecord]{}
@@ -700,6 +708,7 @@ func (self *SidecarMailRecordsViewController) ShowDomain(domain string) {
 			self.workOut(state)
 		})
 		self.readHost()
+		self.readStep(false)
 	})
 }
 
@@ -780,6 +789,7 @@ func (self *SidecarMailRecordsViewController) followDesk() {
 	if self.current().admin() != before {
 		self.dropAsks()
 		self.readHost()
+		self.readStep(false)
 	}
 }
 
@@ -821,6 +831,8 @@ func (self *SidecarMailRecordsViewController) readRecords(refresh bool) {
 // Takes the records of a read, or of an act.
 func (self *SidecarMailRecordsViewController) take(records *sidecarDeskRecords) {
 	self.answeredAt = time.Now()
+	before := self.current()
+	showed := before.step != nil || before.stepLoading
 	self.dropAsks()
 	sidecarViewSet(self.sidecarView, func(state *sidecarMailRecordsState) {
 		sidecarReadAnswered(state, func(state *sidecarMailRecordsState) *sidecarRead { return &state.read }, self.answeredAt, func() bool {
@@ -832,9 +844,7 @@ func (self *SidecarMailRecordsViewController) take(records *sidecarDeskRecords) 
 		state.dropReviews()
 	})
 	self.readHost()
-	if self.current().stepping {
-		self.readStep()
-	}
+	self.readStep(showed)
 }
 
 // Works out the lists of a state that is being changed.
@@ -998,41 +1008,48 @@ func (self *SidecarMailRecordsViewController) AllowHost(reviewId string) {
 	})
 }
 
-// Looks for the next step of the domain's policy, to approve (TM10's Step up with
-// my approval).
+// Looks for the next step of the domain's policy again, after CloseStep, and says
+// where there is none. The page looks for it by itself (TM10's Step up with my
+// approval).
 func (self *SidecarMailRecordsViewController) OpenStep() {
 	self.do(func() {
-		if self.current().stepping {
+		if state := self.current(); state.step != nil || state.stepLoading {
 			return
 		}
 		self.change(func(state *sidecarMailRecordsState) {
-			state.stepping = true
+			state.stepAsked = true
+			state.stepClosed = false
 		})
-		self.readStep()
+		self.readStep(true)
 	})
 }
 
+// Puts the step away until the page is shown again.
 func (self *SidecarMailRecordsViewController) CloseStep() {
 	self.do(func() {
 		self.stepAsks.drop()
 		self.stepWaits.drop()
 		self.change(func(state *sidecarMailRecordsState) {
-			state.stepping = false
+			state.stepAsked = false
+			state.stepClosed = true
 			state.step = nil
 			state.stepLoading = false
 		})
 	})
 }
 
-func (self *SidecarMailRecordsViewController) readStep() {
+// Looks for the step that is suggested. The page says that it looks only where
+// one showed before or was asked for: most domains have none to take, and why
+// there is none is not known.
+func (self *SidecarMailRecordsViewController) readStep(says bool) {
 	state := self.current()
 	domain := state.shown()
-	if !self.showing || domain == nil || !domain.canStep(state.admin()) {
+	if !self.showing || state.stepClosed || domain == nil || !domain.canStep(state.admin()) {
 		return
 	}
 	self.change(func(state *sidecarMailRecordsState) {
 		state.step = nil
-		state.stepLoading = true
+		state.stepLoading = says
 	})
 	self.waitStep()
 	sidecarViewAsk(self.sidecarView, &self.stepAsks, func(ctx context.Context) (*sidecarDeskPolicyStep, error) {
@@ -1047,17 +1064,24 @@ func (self *SidecarMailRecordsViewController) readStep() {
 	})
 }
 
-// Drops a step that is not approved in time, which began before it was asked for.
+// Drops a step that is not approved in time, which began before it was asked for,
+// and looks at it again. Where none showed, none is looked for until the records
+// are read again.
 func (self *SidecarMailRecordsViewController) waitStep() {
 	sidecarViewAsk(self.sidecarView, &self.stepWaits, func(ctx context.Context) (bool, error) {
 		return true, sidecarViewWait(ctx, self.settings.StepWait)
 	}, func(waited bool, err error) {
-		if err == nil {
-			self.stepAsks.drop()
-			self.change(func(state *sidecarMailRecordsState) {
-				state.step = nil
-				state.stepLoading = false
-			})
+		if err != nil {
+			return
+		}
+		self.stepAsks.drop()
+		showed := self.current().step != nil
+		self.change(func(state *sidecarMailRecordsState) {
+			state.step = nil
+			state.stepLoading = false
+		})
+		if showed {
+			self.readStep(true)
 		}
 	})
 }
@@ -1100,12 +1124,18 @@ func (self *SidecarMailRecordsViewController) CopyStep(stepId string) {
 			}
 			return copied, err
 		}, func(copied *sidecarDeskPolicyStep, err error) {
+			// what expired or was dropped meanwhile stays so
+			if state := self.current(); state.stepClosed || state.shown() != domain || !self.stepWaits.asking() {
+				return
+			}
+			if err != nil {
+				// the approval is spent: another is asked for
+				self.readStep(true)
+				return
+			}
 			self.change(func(state *sidecarMailRecordsState) {
 				state.stepLoading = false
-				// what expired or was dropped meanwhile stays so
-				if err == nil && state.stepping && state.shown() == domain && self.stepWaits.asking() {
-					state.step = copied
-				}
+				state.step = copied
 			})
 		})
 	})
