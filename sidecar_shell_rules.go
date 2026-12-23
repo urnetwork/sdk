@@ -43,6 +43,7 @@ const (
 	SidecarShellScreenUpgradeForEmail   = "upgrade_for_email"
 	SidecarShellScreenEarningsKey       = "earnings_key"
 	SidecarShellScreenNeedsYou          = "needs_you"
+	SidecarShellScreenProgram           = "program"
 	SidecarShellScreenProviderLocations = "provider_locations"
 	SidecarShellScreenContractStats     = "contract_stats"
 	SidecarShellScreenStorage           = "storage"
@@ -146,6 +147,9 @@ const sidecarShellBadgeMaxCount = 99
 
 // A campaign email's steps arrive as this and the step.
 const sidecarShellLinkOnboardingPrefix = "onboarding_"
+
+// The notice of a program that finished opens it: this and the program's id.
+const sidecarShellLinkProgramPrefix = "program:"
 
 // Whether the build and the signed-in account show the sidecar's tabs (QD-1707, QD-2136). In a test channel's build
 // only an admitted member whose network the server has the sidecar open for opens them, whatever the switch says; in any
@@ -282,8 +286,10 @@ type sidecarShellLanding struct {
 	// the tab is reached as a tap on it reaches it, so Connect's drawer folds; else it shows as it was left
 	tap       bool
 	screenIds []string
-	// the last screen is opened once: where it already shows, it stays
+	// the last screen is opened once: where it already shows, of the same item, it stays
 	once bool
+	// what the last screen shows, "" for a screen that is one
+	itemId string
 }
 
 // Where link lands: a home screen widget's, a notification's or a campaign email's name for a place, the same in every
@@ -307,6 +313,14 @@ func (self sidecarShellGate) landing(link string) sidecarShellLanding {
 			return self.survey()
 		}
 		return sidecarShellLanding{tabId: SidecarShellTabConnect}
+	}
+	if id, ok := strings.CutPrefix(link, sidecarShellLinkProgramPrefix); ok {
+		// the text comes from outside the app: only an id opens a page
+		programId, err := ParseId(id)
+		if !open || err != nil {
+			return connect
+		}
+		return sidecarShellLanding{tabId: SidecarShellTabBot, screenIds: []string{SidecarShellScreenProgram}, itemId: programId.String(), once: true}
 	}
 	switch link {
 	case "connect":
@@ -430,14 +444,21 @@ func (self sidecarShellCount) badge() (count int64, over bool) {
 	}
 }
 
-// The migration bar's action for its kind (ST1): the design's Move, Open and Review.
-func sidecarShellBarAction(kindId string) string {
+// The migration bar's action for its kind (ST1): the design's Move, Open and Review. A phone's store can't be moved
+// yet, so there it opens the page that says so.
+func sidecarShellBarAction(kindId string, phone bool) string {
 	switch kindId {
 	case "waiting", "countdown":
+		if phone {
+			return SidecarShellBarActionOpen
+		}
 		return SidecarShellBarActionMove
 	case "moving":
 		return SidecarShellBarActionOpen
 	case "skipped":
+		if phone {
+			return SidecarShellBarActionOpen
+		}
 		return SidecarShellBarActionReview
 	default:
 		return SidecarShellBarActionNone

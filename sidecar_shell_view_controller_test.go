@@ -652,6 +652,8 @@ func TestSidecarShellAsksForTheTabs(t *testing.T) {
 		connect.AssertEqual(t, landing.TabId, "bot")
 		connect.AssertEqual(t, landing.Once, true)
 		connect.AssertEqual(t, landing.ScreenIds.getAll(), []string{"needs_you"})
+		connect.AssertEqual(t, landing.ItemId, "")
+		connect.AssertEqual(t, vc.Land("program:01890a5d-ac96-774b-bcce-b302099a8057").ItemId, "01890a5d-ac96-774b-bcce-b302099a8057")
 		connect.AssertEqual(t, vc.LandSurvey().ScreenIds.getAll(), []string{"settings", "survey"})
 	})
 }

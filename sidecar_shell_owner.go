@@ -56,7 +56,9 @@ func (self *sidecarShellCoreOwner) bar(ctx context.Context) (sidecarShellBarStat
 	if storage == nil {
 		return sidecarShellBarState{}, false
 	}
-	return sidecarShellBarOf(storage.Bar())
+	bar, ok := sidecarShellBarOf(storage.Bar())
+	bar.phone = storage.phone
+	return bar, ok
 }
 
 // See sidecarShellOwner.
