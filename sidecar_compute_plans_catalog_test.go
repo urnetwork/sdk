@@ -1,0 +1,442 @@
+//go:build !ios_extension && !js
+
+package sdk
+
+// The rules of the plan sheets over fixture catalogs: what each build may sell,
+// what a press agrees to, and what a store must be asked to replace. Ported from
+// Android's ComputePlanTest, ComputeStorePlanTest and ComputeCardTest, which this
+// replaces.
+
+import (
+	"encoding/json"
+	"math"
+	"os"
+	"slices"
+	"testing"
+
+	"github.com/urnetwork/connect"
+
+	"github.com/urnetwork/sidecar"
+)
+
+const testComputeNetworkId = "network-a"
+
+func testComputeCatalog() *sidecarComputeCatalog {
+	return &sidecarComputeCatalog{
+		networkId: testComputeNetworkId, networkPlan: "team", salesOpen: true, mayBuy: true,
+		plans: []sidecarComputePlan{
+			{plan: "community", name: "Community"},
+			{plan: "network_pro", name: "Pro", monthNanoUsd: 5_000_000_000},
+			testComputeTier("mini", "Compute Mini", 14_990_000_000, 5),
+			testComputeTier("pro", "Compute Pro", 29_990_000_000, 15),
+			testComputeTier("ultra", "Compute Ultra", 99_990_000_000, 70),
+			{plan: "team", name: "Team", monthNanoUsd: 10_000_000_000},
+		},
+		credits: &sidecarComputeCreditPrices{
+			stepNanoUsd: 5_000_000_000, cardMinNanoUsd: 5_000_000_000, cardMaxNanoUsd: 500_000_000_000,
+			cryptoMinNanoUsd: 5_000_000_000, cryptoMaxNanoUsd: 100_000_000_000,
+		},
+	}
+}
+
+func testComputeTier(tier string, name string, monthNanoUsd int64, credits int64) sidecarComputePlan {
+	return sidecarComputePlan{
+		plan: tier, tier: tier, name: name, monthNanoUsd: monthNanoUsd, computeCredits: credits,
+		appleProductId: "compute." + tier + ".monthly", playProductId: "compute." + tier + ".monthly",
+	}
+}
+
+func (self *sidecarComputeCatalog) testPaid(tier string, market string) *sidecarComputeCatalog {
+	next := *self
+	next.period = &sidecarComputePeriod{tier: tier, state: "active", market: market, startMillis: 10, endMillis: 25}
+	return &next
+}
+
+func (self *sidecarComputeCatalog) testWith(change func(catalog *sidecarComputeCatalog)) *sidecarComputeCatalog {
+	next := *self
+	next.plans = slices.Clone(self.plans)
+	change(&next)
+	return &next
+}
+
+var (
+	testComputeDirect = sidecarComputeBuildOf(ClientDistributionAndroidDirect, false)
+	testComputePlay   = sidecarComputeBuildOf(ClientDistributionPlay, false)
+	testComputeApple  = sidecarComputeBuildOf(ClientDistributionAppStore, false)
+)
+
+// A plan can be bought by one who may, where the plan in force renews, and only
+// up. Every refusal has its own reason, so no button is off without one.
+func TestSidecarComputePlanReasonsUseCurrentRights(t *testing.T) {
+	plans := testComputeCatalog()
+	connect.AssertEqual(t, plans.currentPlan(), "team")
+	mini := plans.testPaid("mini", "stripe")
+	for i, test := range []struct {
+		catalog *sidecarComputeCatalog
+		build   sidecarComputeBuild
+		plan    string
+		reason  string
+	}{
+		{catalog: plans, build: testComputeDirect, plan: "mini"},
+		{catalog: mini, build: testComputeDirect, plan: "pro"},
+		{catalog: mini, build: testComputeDirect, plan: "mini", reason: SidecarComputeReasonCurrentPlan},
+		{catalog: mini, build: testComputeDirect, plan: "team", reason: SidecarComputeReasonNoPlan},
+		{catalog: mini, build: testComputeDirect, plan: "unknown", reason: SidecarComputeReasonNoPlan},
+		{catalog: mini, build: testComputePlay, plan: "pro", reason: SidecarComputeReasonOtherStore},
+		{catalog: plans.testPaid("mini", "app_store"), build: testComputeDirect, plan: "pro", reason: SidecarComputeReasonOtherStore},
+		{catalog: plans.testPaid("pro", "stripe"), build: testComputeDirect, plan: "mini", reason: SidecarComputeReasonSmallerPlan},
+		{catalog: mini.testWith(func(catalog *sidecarComputeCatalog) { catalog.mayBuy = false }), build: testComputeDirect, plan: "pro", reason: SidecarComputeReasonMayNotBuy},
+		{catalog: mini.testWith(func(catalog *sidecarComputeCatalog) { catalog.salesOpen = false }), build: testComputeDirect, plan: "pro", reason: SidecarComputeReasonSalesClosed},
+		{catalog: plans, build: sidecarComputeBuildOf(ClientDistributionPlay, true), plan: "mini", reason: SidecarComputeReasonBetaBuild},
+		{catalog: plans, build: sidecarComputeBuildOf("unknown", false), plan: "mini", reason: SidecarComputeReasonNotSoldHere},
+		{catalog: plans, build: sidecarComputeBuildOf("", false), plan: "mini", reason: SidecarComputeReasonNotSoldHere},
+	} {
+		if reason := test.catalog.planReason(test.build, test.plan); reason != test.reason {
+			t.Errorf("case %d: %q for %q, want %q", i, reason, test.plan, test.reason)
+		}
+	}
+}
+
+// A stripe plan that ended is no plan in force. One that a store sold and that
+// ended still names its store, which the sdk's Subscribe refuses, so the sheet
+// says so before the press.
+func TestSidecarComputePlanEndedPeriod(t *testing.T) {
+	ended := func(market string) *sidecarComputeCatalog {
+		catalog := testComputeCatalog().testPaid("pro", market)
+		catalog.period.state = "ended"
+		return catalog
+	}
+	connect.AssertEqual(t, ended("stripe").currentPlan(), "team")
+	connect.AssertEqual(t, ended("stripe").planReason(testComputeDirect, "mini"), SidecarComputeReasonNone)
+	connect.AssertEqual(t, ended("app_store").planReason(testComputeDirect, "mini"), SidecarComputeReasonOtherStore)
+	connect.AssertEqual(t, ended("stripe").planReason(testComputePlay, "mini"), SidecarComputeReasonNone)
+	connect.AssertEqual(t, ended("stripe").changeNanoUsd("ultra"), int64(0))
+}
+
+// A plan this version does not know is not shown, and closes nothing. The app
+// refused the whole catalog for one before, so a seventh plan would have ended
+// every purchase in the apps already installed. A plan named twice, or priced or
+// tiered wrongly, is still never sold.
+func TestSidecarComputeCatalogReadsAroundAPlanItDoesNotKnow(t *testing.T) {
+	plans := testComputeCatalog().testWith(func(catalog *sidecarComputeCatalog) {
+		catalog.plans = append(catalog.plans, testComputeTier("mega", "Compute Mega", 199_990_000_000, 150))
+	}).readable()
+	connect.AssertEqual(t, len(plans.plans), 6)
+	connect.AssertEqual(t, plans.planReason(testComputeDirect, "mini"), SidecarComputeReasonNone)
+	connect.AssertEqual(t, plans.planReason(testComputeDirect, "mega"), SidecarComputeReasonNoPlan)
+
+	for i, change := range []func(catalog *sidecarComputeCatalog){
+		func(catalog *sidecarComputeCatalog) { catalog.plans[5].plan = "ultra" },
+		func(catalog *sidecarComputeCatalog) { catalog.plans[4].monthNanoUsd = 0 },
+		func(catalog *sidecarComputeCatalog) { catalog.plans[4].monthNanoUsd = -1 },
+		func(catalog *sidecarComputeCatalog) { catalog.plans[4].computeCredits = 0 },
+		func(catalog *sidecarComputeCatalog) { catalog.plans[4].tier = "pro" },
+		func(catalog *sidecarComputeCatalog) { catalog.plans[4].name = "" },
+	} {
+		changed := testComputeCatalog().testWith(change).readable()
+		if reason := changed.planReason(testComputeDirect, "ultra"); reason != SidecarComputeReasonNoPlan {
+			t.Errorf("case %d sells ultra: %q", i, reason)
+		}
+		connect.AssertEqual(t, changed.planReason(testComputeDirect, "mini"), SidecarComputeReasonNone)
+	}
+}
+
+// A press is for the plan, price, network and paid period it was drawn with.
+func TestSidecarComputeReviewCannotMoveToANewNetworkPriceOrPeriod(t *testing.T) {
+	reviewed := testComputeCatalog().testPaid("mini", "stripe")
+	connect.AssertEqual(t, reviewed.matchesReview(reviewed, "pro"), true)
+	connect.AssertEqual(t, reviewed.matchesReview(nil, "pro"), false)
+	connect.AssertEqual(t, reviewed.matchesReview(reviewed, "unknown"), false)
+	connect.AssertEqual(t, reviewed.matchesReview(reviewed, "community"), false)
+	nowhere := reviewed.testWith(func(catalog *sidecarComputeCatalog) { catalog.networkId = "" })
+	connect.AssertEqual(t, nowhere.matchesReview(nowhere, "pro"), false)
+
+	offerId := reviewed.planOfferId("pro", "")
+	seen := map[string]bool{offerId: true}
+	for i, change := range []func(catalog *sidecarComputeCatalog){
+		func(catalog *sidecarComputeCatalog) { catalog.mayBuy = false },
+		func(catalog *sidecarComputeCatalog) { catalog.salesOpen = false },
+		func(catalog *sidecarComputeCatalog) { catalog.networkId = "network-b" },
+		func(catalog *sidecarComputeCatalog) { catalog.networkPlan = "community" },
+		func(catalog *sidecarComputeCatalog) { catalog.period = nil },
+		func(catalog *sidecarComputeCatalog) {
+			catalog.period = &sidecarComputePeriod{tier: "mini", state: "active", market: "stripe", startMillis: 11, endMillis: 25}
+		},
+		func(catalog *sidecarComputeCatalog) {
+			catalog.period = &sidecarComputePeriod{tier: "mini", state: "active", market: "app_store", startMillis: 10, endMillis: 25}
+		},
+		func(catalog *sidecarComputeCatalog) { catalog.plans[3].monthNanoUsd += 1 },
+		func(catalog *sidecarComputeCatalog) { catalog.plans[3].computeCredits -= 1 },
+	} {
+		fresh := reviewed.testWith(change)
+		if fresh.matchesReview(reviewed, "pro") || reviewed.matchesReview(fresh, "pro") {
+			t.Errorf("case %d still matches", i)
+		}
+		if changedId := fresh.planOfferId("pro", ""); seen[changedId] {
+			t.Errorf("case %d has an offer id seen before", i)
+		} else {
+			seen[changedId] = true
+		}
+	}
+	// another plan's price is no part of this one's offer
+	other := reviewed.testWith(func(catalog *sidecarComputeCatalog) { catalog.plans[4].monthNanoUsd += 1 })
+	connect.AssertEqual(t, other.planOfferId("pro", ""), offerId)
+	connect.AssertEqual(t, reviewed.planOfferId("pro", "31,99 €") == offerId, false)
+}
+
+// Credits are sold in whole steps within the card's range, and within the
+// coin's as well for a coin. A store build, a person who may not buy and a
+// closed sale have none.
+func TestSidecarComputeCreditsUseTheCatalogAndTheCurrentRight(t *testing.T) {
+	plans := testComputeCatalog()
+	card := plans.creditRange(testComputeDirect, "card")
+	connect.AssertEqual(t, *card, sidecarComputeCreditRange{min: 5, max: 500, step: 5})
+	for _, coin := range sidecarComputeCoins {
+		connect.AssertEqual(t, *plans.creditRange(testComputeDirect, coin), sidecarComputeCreditRange{min: 5, max: 100, step: 5})
+	}
+	for _, credits := range []int64{5, 10, 500} {
+		connect.AssertEqual(t, card.contains(credits), true)
+	}
+	for _, credits := range []int64{-5, 0, 4, 12, 505, math.MaxInt64} {
+		connect.AssertEqual(t, card.contains(credits), false)
+	}
+	for _, step := range [][2]int64{{-5, 5}, {0, 5}, {7, 5}, {104, 100}, {9999, 500}} {
+		connect.AssertEqual(t, card.lowered(step[0]), step[1])
+	}
+
+	none := (*sidecarComputeCreditRange)(nil)
+	connect.AssertEqual(t, none.contains(5), false)
+	for i, test := range []struct {
+		build  sidecarComputeBuild
+		method string
+		change func(catalog *sidecarComputeCatalog)
+	}{
+		{build: testComputePlay, method: "card"},
+		{build: testComputeApple, method: "card"},
+		{build: sidecarComputeBuildOf("unknown", false), method: "card"},
+		{build: testComputeDirect, method: "doge"},
+		{build: testComputeDirect, method: ""},
+		{build: testComputeDirect, method: "card", change: func(catalog *sidecarComputeCatalog) { catalog.mayBuy = false }},
+		{build: testComputeDirect, method: "card", change: func(catalog *sidecarComputeCatalog) { catalog.salesOpen = false }},
+		{build: testComputeDirect, method: "card", change: func(catalog *sidecarComputeCatalog) { catalog.credits = nil }},
+		{build: testComputeDirect, method: "card", change: func(catalog *sidecarComputeCatalog) { catalog.credits.cardMaxNanoUsd = math.MaxInt64 }},
+		{build: testComputeDirect, method: "card", change: func(catalog *sidecarComputeCatalog) { catalog.credits.cardMaxNanoUsd = 505_000_000_000 }},
+		{build: testComputeDirect, method: "card", change: func(catalog *sidecarComputeCatalog) { catalog.credits.cardMinNanoUsd = 6_000_000_000 }},
+		{build: testComputeDirect, method: "card", change: func(catalog *sidecarComputeCatalog) { catalog.credits.stepNanoUsd = 0 }},
+		{build: testComputeDirect, method: "card", change: func(catalog *sidecarComputeCatalog) { catalog.credits.stepNanoUsd = 5_000_000_001 }},
+		{build: testComputeDirect, method: "btc", change: func(catalog *sidecarComputeCatalog) { catalog.credits.cryptoMaxNanoUsd = 4_000_000_000 }},
+	} {
+		catalog := testComputeCatalog()
+		if test.change != nil {
+			test.change(catalog)
+		}
+		if creditRange := catalog.creditRange(test.build, test.method); creditRange != nil {
+			t.Errorf("case %d sells %+v", i, *creditRange)
+		}
+	}
+}
+
+// Play and the App Store sell the plan's own monthly product, to the person who
+// may buy, outside a test build. Any other product id, or one two plans share, is
+// never opened.
+func TestSidecarComputeStoresOnlyOfferTheMatchingMonthlyProduct(t *testing.T) {
+	plans := testComputeCatalog()
+	for _, build := range []sidecarComputeBuild{testComputePlay, testComputeApple} {
+		upgrade := plans.testPaid("mini", build.market)
+		connect.AssertEqual(t, build.productId(plans, plans.plan("mini")), "compute.mini.monthly")
+		connect.AssertEqual(t, plans.planReason(build, "mini"), SidecarComputeReasonNone)
+		connect.AssertEqual(t, upgrade.planReason(build, "pro"), SidecarComputeReasonNone)
+		connect.AssertEqual(t, upgrade.planReason(build, "mini"), SidecarComputeReasonCurrentPlan)
+		connect.AssertEqual(t, plans.testPaid("mini", "stripe").planReason(build, "pro"), SidecarComputeReasonOtherStore)
+		for _, productId := range []string{"compute.credits_10", "team", "supporter", "compute.mini.yearly", "compute.pro.monthly", ""} {
+			changed := plans.testWith(func(catalog *sidecarComputeCatalog) {
+				catalog.plans[2].playProductId = productId
+				catalog.plans[2].appleProductId = productId
+			})
+			if reason := changed.planReason(build, "mini"); reason != SidecarComputeReasonStoreMissing {
+				t.Errorf("%s opens %q: %q", build.market, productId, reason)
+			}
+		}
+		shared := plans.testWith(func(catalog *sidecarComputeCatalog) {
+			catalog.plans[5].playProductId = "compute.mini.monthly"
+			catalog.plans[5].appleProductId = "compute.mini.monthly"
+		})
+		connect.AssertEqual(t, shared.planReason(build, "mini"), SidecarComputeReasonStoreMissing)
+	}
+	// an earlier server's name of Play
+	connect.AssertEqual(t, plans.testPaid("mini", "play").planReason(testComputePlay, "pro"), SidecarComputeReasonNone)
+	connect.AssertEqual(t, testComputeDirect.productId(plans, plans.plan("mini")), "")
+}
+
+// A new plan takes the place of the one subscription that is this network's. A
+// second one, another network's or one the store is still finishing is never
+// paid over, and each says which it was.
+func TestSidecarComputeReplacementNeedsOnePurchaseOfThisNetwork(t *testing.T) {
+	plans := testComputeCatalog().testWith(func(catalog *sidecarComputeCatalog) { catalog.networkPlan = "community" })
+	upgrade := plans.testPaid("mini", "google_play")
+	mini := sidecarComputeStoreOwned{productId: "compute.mini.monthly", accountId: testComputeNetworkId}
+	supporter := sidecarComputeStoreOwned{productId: "supporter", accountId: testComputeNetworkId}
+	team := sidecarComputeStoreOwned{productId: "team", accountId: testComputeNetworkId}
+	pending := mini
+	pending.pending = true
+	otherNetwork := mini
+	otherNetwork.accountId = "network-b"
+	mega := sidecarComputeStoreOwned{productId: "compute.mega.monthly", accountId: testComputeNetworkId}
+	unnamed := mini
+	unnamed.accountId = ""
+	for i, test := range []struct {
+		catalog    *sidecarComputeCatalog
+		owned      []sidecarComputeStoreOwned
+		expectsPro bool
+		productId  string
+		mode       string
+		errorId    string
+	}{
+		{catalog: plans},
+		{catalog: plans, owned: []sidecarComputeStoreOwned{team}},
+		{catalog: upgrade, owned: []sidecarComputeStoreOwned{mini, team}, productId: "compute.mini.monthly", mode: SidecarComputeReplaceProrated},
+		{catalog: plans, owned: []sidecarComputeStoreOwned{supporter, team}, expectsPro: true, productId: "supporter", mode: SidecarComputeReplaceFullPrice},
+		{catalog: plans, owned: []sidecarComputeStoreOwned{team}, expectsPro: true, errorId: SidecarComputeErrorStoreOtherAccount},
+		{catalog: plans, owned: []sidecarComputeStoreOwned{mini}, errorId: SidecarComputeErrorStorePending},
+		{catalog: plans, owned: []sidecarComputeStoreOwned{otherNetwork}, errorId: SidecarComputeErrorStoreOtherNetwork},
+		{catalog: plans, owned: []sidecarComputeStoreOwned{mega}, errorId: SidecarComputeErrorStorePending},
+		{catalog: upgrade, owned: []sidecarComputeStoreOwned{mini, otherNetwork}, errorId: SidecarComputeErrorStoreOtherNetwork},
+		{catalog: upgrade, errorId: SidecarComputeErrorStoreOtherAccount},
+		{catalog: upgrade, owned: []sidecarComputeStoreOwned{mini, supporter}, errorId: SidecarComputeErrorStoreTwoPlans},
+		{catalog: upgrade, owned: []sidecarComputeStoreOwned{supporter}, errorId: SidecarComputeErrorStoreOtherAccount},
+		{catalog: upgrade, owned: []sidecarComputeStoreOwned{otherNetwork}, errorId: SidecarComputeErrorStoreOtherNetwork},
+		{catalog: upgrade, owned: []sidecarComputeStoreOwned{pending}, errorId: SidecarComputeErrorStorePending},
+		{catalog: upgrade, owned: []sidecarComputeStoreOwned{unnamed}, errorId: SidecarComputeErrorStoreOtherNetwork},
+		{catalog: plans.testWith(func(catalog *sidecarComputeCatalog) { catalog.networkId = "" }), errorId: SidecarComputeErrorFailed},
+	} {
+		productId, mode, errorId := test.catalog.replacement(test.owned, test.expectsPro)
+		if productId != test.productId || mode != test.mode || errorId != test.errorId {
+			t.Errorf("case %d: %q %q %q, want %q %q %q", i, productId, mode, errorId, test.productId, test.mode, test.errorId)
+		}
+	}
+}
+
+// An invoice is shown when it is for exactly what was asked and carries the
+// warning of its chain.
+func TestSidecarComputeInvoiceMatchesTheReviewedStepsAndRequiresTheWarning(t *testing.T) {
+	answer := sidecarComputeInvoiceAnswer{
+		intentId: "test", asset: CryptoAssetBtc, quantity: 2, network: "test", networkWarning: "only on this chain",
+		amount: "0.2", address: "fixture", memo: "memo", uri: "fixture", expiresMillis: 1_798_761_600_000,
+	}
+	step := int64(5_000_000_000)
+	invoice := sidecarComputeInvoiceOf(answer, 10, CryptoAssetBtc, step)
+	connect.AssertEqual(t, invoice.amount, "0.2")
+	connect.AssertEqual(t, invoice.memo, "memo")
+	connect.AssertEqual(t, invoice.credits, int64(10))
+	// this uri is not the coin's, so no wallet is opened with it
+	connect.AssertEqual(t, invoice.walletUri, "")
+	for i, change := range []func(answer *sidecarComputeInvoiceAnswer){
+		func(answer *sidecarComputeInvoiceAnswer) { answer.quantity = 1 },
+		func(answer *sidecarComputeInvoiceAnswer) { answer.networkWarning = "" },
+		func(answer *sidecarComputeInvoiceAnswer) { answer.asset = CryptoAssetEth },
+		func(answer *sidecarComputeInvoiceAnswer) { answer.intentId = "" },
+		func(answer *sidecarComputeInvoiceAnswer) { answer.network = "" },
+		func(answer *sidecarComputeInvoiceAnswer) { answer.amount = "" },
+		func(answer *sidecarComputeInvoiceAnswer) { answer.address = "" },
+		func(answer *sidecarComputeInvoiceAnswer) { answer.expiresMillis = 0 },
+	} {
+		changed := answer
+		change(&changed)
+		if sidecarComputeInvoiceOf(changed, 10, CryptoAssetBtc, step) != nil {
+			t.Errorf("case %d is shown", i)
+		}
+	}
+	for _, page := range []string{"http://checkout.example/", "https:///pay", "checkout.example/pay", "javascript:alert(1)", ""} {
+		connect.AssertEqual(t, sidecarComputeUrlOpens(page), false)
+	}
+	connect.AssertEqual(t, sidecarComputeUrlOpens("https://checkout.example/pay"), true)
+}
+
+// Credits are said to be there when their one expiry moved, or the balance rose
+// by all of them. Work takes from the balance meanwhile, so less proves nothing.
+func TestSidecarComputeCreditsAreClaimedOnlyWhenKnown(t *testing.T) {
+	before := &sidecarComputeAmounts{balanceNanoUsd: 2_000_000_000, creditExpireMillis: 100}
+	for i, test := range []struct {
+		before   *sidecarComputeAmounts
+		now      *sidecarComputeAmounts
+		credited bool
+	}{
+		{before: before, now: before},
+		{before: before, now: &sidecarComputeAmounts{balanceNanoUsd: 11_999_999_999, creditExpireMillis: 100}},
+		{before: before, now: &sidecarComputeAmounts{balanceNanoUsd: 12_000_000_000, creditExpireMillis: 100}, credited: true},
+		{before: before, now: &sidecarComputeAmounts{balanceNanoUsd: 1_000_000_000, creditExpireMillis: 101}, credited: true},
+		{before: nil, now: &sidecarComputeAmounts{balanceNanoUsd: 12_000_000_000}},
+		{before: before, now: nil},
+	} {
+		if credited := test.now.credited(test.before, 10); credited != test.credited {
+			t.Errorf("case %d: %v", i, credited)
+		}
+	}
+}
+
+// What a member asked for opens a plan for one who may buy, while it stands and
+// while the network's plan does not cover it. It never buys.
+func TestSidecarComputeOnlyAnOutstandingRequestOpensAPlan(t *testing.T) {
+	request := sidecarComputeRequest{memberId: "member", action: "model", plan: "pro", requestedMillis: 1_800_000_000_000}
+	plans := testComputeCatalog()
+	plans.requests = []sidecarComputeRequest{request}
+	connect.AssertEqual(t, plans.requestPrompt(testComputeDirect, request), sidecarComputePrompt{sheet: SidecarComputeSheetPlans, plan: "pro"})
+	connect.AssertEqual(t, plans.testPaid("mini", "stripe").requestPrompt(testComputeDirect, request),
+		sidecarComputePrompt{sheet: SidecarComputeSheetUpgrade, plan: "pro"})
+
+	later := request
+	later.requestedMillis += 1
+	none := sidecarComputePrompt{}
+	connect.AssertEqual(t, plans.requestPrompt(testComputeDirect, later), none)
+	connect.AssertEqual(t, plans.testPaid("pro", "stripe").requestPrompt(testComputeDirect, request), none)
+	connect.AssertEqual(t, plans.testWith(func(catalog *sidecarComputeCatalog) { catalog.mayBuy = false }).requestPrompt(testComputeDirect, request), none)
+	connect.AssertEqual(t, plans.testWith(func(catalog *sidecarComputeCatalog) { catalog.requests = nil }).requestPrompt(testComputeDirect, request), none)
+
+	credits := sidecarComputeRequest{memberId: "member", action: "search", plan: "credits", requestedMillis: 1}
+	plans.requests = append(plans.requests, credits)
+	connect.AssertEqual(t, plans.requestPrompt(testComputeDirect, credits), none)
+	connect.AssertEqual(t, plans.testPaid("ultra", "stripe").requestPrompt(testComputeDirect, credits), sidecarComputePrompt{sheet: SidecarComputeSheetCredits})
+	connect.AssertEqual(t, plans.testPaid("ultra", "google_play").requestPrompt(testComputePlay, credits),
+		sidecarComputePrompt{sheet: SidecarComputeSheetRenewal, plan: "ultra"})
+}
+
+// The suggestions go on by use, or by two dismissals.
+func TestSidecarComputeSuggestionNeedsUseOrTwoDismissals(t *testing.T) {
+	first := SidecarComputeSuggestionBurner
+	connect.AssertEqual(t, sidecarComputeSuggestionAfter(first, false), SidecarComputeSuggestionBot)
+	connect.AssertEqual(t, sidecarComputeSuggestionAfter(SidecarComputeSuggestionBot, false), SidecarComputeSuggestionCompute)
+	connect.AssertEqual(t, sidecarComputeSuggestionAfter(first, true), SidecarComputeSuggestionCompute)
+	connect.AssertEqual(t, sidecarComputeSuggestionAfter(SidecarComputeSuggestionCompute, false), SidecarComputeSuggestionDone)
+	connect.AssertEqual(t, sidecarComputeSuggestionAfter(SidecarComputeSuggestionDone, true), SidecarComputeSuggestionDone)
+}
+
+// The core's answer reads into the same catalog, over the fixture the server's
+// tests share. The average month of the comparison is not the reserve's 30 days.
+func TestSidecarComputeCatalogOfTheCoresAnswer(t *testing.T) {
+	encoded, err := os.ReadFile("testdata/app/compute/tiers-owner.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plans := &sidecar.ComputeTiers{}
+	if err := json.Unmarshal(encoded, plans); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sidecarComputeCatalogOf(plans); err == nil {
+		t.Fatal("a catalog of no network is read")
+	}
+	networkId := sidecar.NewId()
+	plans.NetworkId = &networkId
+	catalog, err := sidecarComputeCatalogOf(plans)
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog = catalog.readable()
+	connect.AssertEqual(t, len(catalog.plans), 6)
+	connect.AssertEqual(t, catalog.networkId, networkId.String())
+	connect.AssertEqual(t, catalog.currentPlan(), "mini")
+	connect.AssertEqual(t, catalog.planReason(testComputePlay, "pro"), SidecarComputeReasonNone)
+	connect.AssertEqual(t, catalog.changeNanoUsd("pro"), int64(15_000_000_000))
+	connect.AssertEqual(t, *catalog.creditRange(testComputeDirect, "card"), sidecarComputeCreditRange{min: 5, max: 500, step: 5})
+	connect.AssertEqual(t, catalog.shapeMonths[0].monthNanoUsd, int64(4_380_000_000))
+	connect.AssertEqual(t, catalog.sellers[0].reserveNanoUsd, int64(4_320_000_000))
+}

@@ -522,8 +522,12 @@ func sidecarComputeJson(value any, err error) (string, error) {
 
 // A remote call's answer as JSON, as the daemon wrote it.
 func (self *SidecarCompute) remoteJson(remote sidecarBackend, method string, params any, confirmed bool) (string, error) {
+	return sidecarComputeRemoteJson(self.ctx(), remote, method, params, confirmed)
+}
+
+func sidecarComputeRemoteJson(ctx context.Context, remote sidecarBackend, method string, params any, confirmed bool) (string, error) {
 	var result json.RawMessage
-	if err := remote.call(self.ctx(), method, params, confirmed, &result); err != nil {
+	if err := remote.call(ctx, method, params, confirmed, &result); err != nil {
 		return "", err
 	}
 	return string(result), nil
@@ -541,46 +545,50 @@ func sidecarComputeRemoteRefusal(answer string) *sidecarComputeRefusal {
 // The network's balance as the person may see it, JSON (§9.7, §9.10).
 func (self *SidecarCompute) Balance() (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		client, remote, err := self.backend()
-		if err != nil {
-			return "", err
-		}
-		read, epoch := func() (uint64, uint64) {
-			self.stateLock.Lock()
-			defer self.stateLock.Unlock()
-			self.balanceRead++
-			return self.balanceRead, self.changeEpoch
-		}()
-		var answer string
-		available := true
-		if remote != nil {
-			selection := func() sidecarComputeSelection {
-				if backend, ok := remote.(*sidecarRemoteBackend); ok {
-					return backend.computeSelection()
-				}
-				return sidecarComputeSelection{network: sidecarSupportNetwork(remote)}
-			}
-			before := selection()
-			generation := remote.generation()
-			answer, err = self.remoteJson(remote, sidecarControlMethodComputeBalance, &sidecarControlComputeParams{Network: before.network}, false)
-			if err == nil && (before != selection() || generation != remote.generation()) {
-				return "", errSidecarComputeNoCore
-			}
-			state, _ := remote.state()
-			available = before.network != "" && state == sidecarRemoteStateOnline
-		} else {
-			answer, err = sidecarComputeJson(client.BalanceView(self.ctx()))
-		}
-		if err != nil {
-			return "", err
-		}
-		current := func() bool {
-			self.stateLock.Lock()
-			defer self.stateLock.Unlock()
-			return available && self.listenerOpenWithLock(self.ctx()) && self.changing == 0 && epoch == self.changeEpoch && read == self.balanceRead
-		}()
-		return sidecarComputeStorageWarningJson(answer, self.clock.Now(), current)
+		return self.balance(self.ctx())
 	})
+}
+
+func (self *SidecarCompute) balance(ctx context.Context) (string, error) {
+	client, remote, err := self.backend()
+	if err != nil {
+		return "", err
+	}
+	read, epoch := func() (uint64, uint64) {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.balanceRead++
+		return self.balanceRead, self.changeEpoch
+	}()
+	var answer string
+	available := true
+	if remote != nil {
+		selection := func() sidecarComputeSelection {
+			if backend, ok := remote.(*sidecarRemoteBackend); ok {
+				return backend.computeSelection()
+			}
+			return sidecarComputeSelection{network: sidecarSupportNetwork(remote)}
+		}
+		before := selection()
+		generation := remote.generation()
+		answer, err = sidecarComputeRemoteJson(ctx, remote, sidecarControlMethodComputeBalance, &sidecarControlComputeParams{Network: before.network}, false)
+		if err == nil && (before != selection() || generation != remote.generation()) {
+			return "", errSidecarComputeNoCore
+		}
+		state, _ := remote.state()
+		available = before.network != "" && state == sidecarRemoteStateOnline
+	} else {
+		answer, err = sidecarComputeJson(client.BalanceView(ctx))
+	}
+	if err != nil {
+		return "", err
+	}
+	current := func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		return available && self.listenerOpenWithLock(self.ctx()) && self.changing == 0 && epoch == self.changeEpoch && read == self.balanceRead
+	}()
+	return sidecarComputeStorageWarningJson(answer, self.clock.Now(), current)
 }
 
 // Charges' request.
@@ -596,15 +604,19 @@ func (self *SidecarCompute) Charges(requestJson string) (string, error) {
 		if err := sidecarComputeDecode(requestJson, request); err != nil {
 			return "", err
 		}
-		client, remote, err := self.backend()
-		if err != nil {
-			return "", err
-		}
-		if remote != nil {
-			return self.remoteJson(remote, sidecarControlMethodComputeCharges, &sidecarControlComputeChargesParams{Network: sidecarSupportNetwork(remote), Cursor: request.Cursor}, false)
-		}
-		return sidecarComputeJson(client.Charges(self.ctx(), request.Cursor))
+		return self.charges(self.ctx(), request.Cursor)
 	})
+}
+
+func (self *SidecarCompute) charges(ctx context.Context, cursor string) (string, error) {
+	client, remote, err := self.backend()
+	if err != nil {
+		return "", err
+	}
+	if remote != nil {
+		return sidecarComputeRemoteJson(ctx, remote, sidecarControlMethodComputeCharges, &sidecarControlComputeChargesParams{Network: sidecarSupportNetwork(remote), Cursor: cursor}, false)
+	}
+	return sidecarComputeJson(client.Charges(ctx, cursor))
 }
 
 // A request's JSON into request, strictly: an unknown field is refused, and an empty request is the zero one.
@@ -634,16 +646,21 @@ func (self *SidecarCompute) Checkout(requestJson string) (string, error) {
 		if args.Tier != 0 || args.AutoRenew != "" {
 			return "", errSidecarComputeRequest
 		}
-		return self.checkout(args, nil)
+		checkout, err := self.checkout(self.ctx(), args, nil)
+		if err != nil {
+			return "", err
+		}
+		return checkout.Url, nil
 	})
 }
 
 // For a remote app carry the exact reviewed subscription to the
-// daemon. A card checkout has neither a tier nor a confirmation.
-func (self *SidecarCompute) checkout(args *sidecar.ComputeCheckoutArgs, plans *sidecar.ComputeTiers) (string, error) {
+// daemon. A card checkout has neither a tier nor a confirmation. The
+// answer has a url, or none for a tier changed in place.
+func (self *SidecarCompute) checkout(ctx context.Context, args *sidecar.ComputeCheckoutArgs, plans *sidecar.ComputeTiers) (*sidecar.ComputeCheckout, error) {
 	client, remote, err := self.backend()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	var checkout *sidecar.ComputeCheckout
 	if remote != nil {
@@ -651,7 +668,7 @@ func (self *SidecarCompute) checkout(args *sidecar.ComputeCheckoutArgs, plans *s
 		if args.Tier != 0 {
 			review = plans.Review(args.Tier)
 			if review == nil {
-				return "", errSidecarComputeRequest
+				return nil, errSidecarComputeRequest
 			}
 		}
 		params := &struct {
@@ -659,40 +676,40 @@ func (self *SidecarCompute) checkout(args *sidecar.ComputeCheckoutArgs, plans *s
 			Network string                     `json:"network,omitempty"`
 			*sidecar.ComputeCheckoutArgs
 		}{Network: sidecarSupportNetwork(remote), ComputeCheckoutArgs: args, Review: review}
-		answer, err := self.remoteJson(remote, sidecarControlMethodComputeCheckout, params, review != nil)
+		answer, err := sidecarComputeRemoteJson(ctx, remote, sidecarControlMethodComputeCheckout, params, review != nil)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		if refusal := sidecarComputeRemoteRefusal(answer); refusal != nil {
-			return "", &sidecarComputeRefusalError{code: refusal.Code}
+			return nil, &sidecarComputeRefusalError{code: refusal.Code}
 		}
 		checkout = &sidecar.ComputeCheckout{}
 		if err := json.Unmarshal([]byte(answer), checkout); err != nil {
-			return "", err
+			return nil, err
 		}
 	} else {
 		if args.Tier != 0 {
 			review := plans.Review(args.Tier)
 			network := self.args.local.NetworkId()
 			if review == nil || network == nil || *network != review.NetworkId {
-				return "", errSidecarComputeRequest
+				return nil, errSidecarComputeRequest
 			}
 		}
-		checkout, err = client.Checkout(self.ctx(), args)
+		checkout, err = client.Checkout(ctx, args)
 		if refusal := sidecarComputeRefusalOf(err); refusal != nil {
-			return "", &sidecarComputeRefusalError{code: refusal.Refusal.Code}
+			return nil, &sidecarComputeRefusalError{code: refusal.Refusal.Code}
 		}
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 	}
 	if checkout.Changed && args.Tier != 0 {
-		return "", nil
+		return &sidecar.ComputeCheckout{Changed: true}, nil
 	}
 	if checkout.Url == "" {
-		return "", fmt.Errorf("%w: the checkout has no url", errSidecarComputeRequest)
+		return nil, fmt.Errorf("%w: the checkout has no url", errSidecarComputeRequest)
 	}
-	return checkout.Url, nil
+	return checkout, nil
 }
 
 // A promotion code redeemed for this network (§9.11): the person's own act in the app's UI, after they typed the code.
@@ -766,25 +783,29 @@ func (self *SidecarCompute) Spend(requestJson string) (string, error) {
 		if err != nil {
 			return "", errSidecarComputeRequest
 		}
-		client, remote, err := self.backend()
+		return self.spend(self.ctx(), by)
+	})
+}
+
+func (self *SidecarCompute) spend(ctx context.Context, by sidecar.ComputeSpendBy) (string, error) {
+	client, remote, err := self.backend()
+	if err != nil {
+		return "", err
+	}
+	if remote != nil {
+		reply, err := sidecarComputeRemoteJson(ctx, remote, sidecarControlMethodComputeSpend, &sidecarControlComputeSpendParams{Network: sidecarSupportNetwork(remote), By: string(by)}, false)
 		if err != nil {
 			return "", err
 		}
-		if remote != nil {
-			reply, err := self.remoteJson(remote, sidecarControlMethodComputeSpend, &sidecarControlComputeSpendParams{Network: sidecarSupportNetwork(remote), By: string(by)}, false)
-			if err != nil {
-				return "", err
-			}
-			// QD-2179. Only this device's admitted core may name a local
-			// saving. Keep ordinary legacy and refusal bytes intact.
-			var fields map[string]json.RawMessage
-			if json.Unmarshal([]byte(reply), &fields) != nil || fields == nil || fields["saved_by_waiting_nano_usd"] != nil {
-				return "", errors.New("compute: the paired spend reply contains no usable device view")
-			}
-			return reply, nil
+		// QD-2179. Only this device's admitted core may name a local
+		// saving. Keep ordinary legacy and refusal bytes intact.
+		var fields map[string]json.RawMessage
+		if json.Unmarshal([]byte(reply), &fields) != nil || fields == nil || fields["saved_by_waiting_nano_usd"] != nil {
+			return "", errors.New("compute: the paired spend reply contains no usable device view")
 		}
-		return client.SpendRecentJSON(self.ctx(), by)
-	})
+		return reply, nil
+	}
+	return client.SpendRecentJSON(ctx, by)
 }
 
 // The app's Api calls a store purchase's report takes: *Api's, which hold the network's credential.
