@@ -140,6 +140,8 @@ type sidecarForwarding struct {
 	setupFailed bool
 	// the last Community pages did not go whole, or the component took its keys since
 	communityUndone bool
+	// what was logged last of pages that did not go whole, so a cause is said once, "" after a whole run
+	communityCause string
 	// wakes the witness loop at once: a head_alarm the core raised, or a move the core tells of
 	wake chan struct{}
 	// tells the witness loop that a setup ended, so what is undone goes again after a wait
@@ -623,6 +625,14 @@ func (self *Sidecar) handForwardingCommunity(ctx context.Context, core sidecarFo
 		if forwarding.device == device {
 			forwarding.communityUndone = err != nil
 		}
+		cause := ""
+		if err != nil {
+			cause = err.Error()
+		}
+		if cause != "" && cause != forwarding.communityCause && ctx.Err() == nil {
+			connect.DefaultLogger().Warningf("[bridge]the VPN component lacks a part of the network's pages: %v", err)
+		}
+		forwarding.communityCause = cause
 	}
 	communityCore, coreHands := core.(sidecarForwardingCommunityCore)
 	channel, deviceTakes := device.(deviceForwardingCommunityChannel)
