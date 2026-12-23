@@ -361,6 +361,8 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarProgramImportSnapshot{},
 		sdk.SidecarProgramNode{},
 		sdk.SidecarProgramEdge{},
+		sdk.SidecarProgramNotice{},
+		sdk.SidecarProgramNoticesSnapshot{},
 		sdk.SidecarProgramProblem{},
 		sdk.SidecarProgramLink{},
 		sdk.SidecarProgramTimes{},
