@@ -39,6 +39,10 @@ func (self *testSidecarSupportAuto) SupportAutoAgent(name string) (sidecar.Id, e
 	return sidecar.Id{}, sidecar.ErrSupportAutoAgent
 }
 
+func (self *testSidecarSupportAuto) SupportAutoAgentRevoked(agentId sidecar.Id) (bool, error) {
+	return false, nil
+}
+
 func (self *testSidecarSupportAuto) SupportAutoSelf() (sidecar.Id, error) {
 	return sidecar.Id{5}, nil
 }
