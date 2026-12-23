@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The provider display order: the plottable providers west to east about

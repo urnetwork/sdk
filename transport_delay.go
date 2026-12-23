@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // transport_delay.go -- the transport quality of the device's connection

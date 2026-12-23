@@ -36,8 +36,8 @@ const (
 
 // What waits for the holder (SidecarStorageSync.StateId).
 const (
-	SidecarStorageSyncWaiting = SidecarShellSyncWaiting
-	SidecarStorageSyncOffline = SidecarShellSyncOffline
+	SidecarStorageSyncWaiting = "waiting"
+	SidecarStorageSyncOffline = "offline"
 )
 
 // What follows from a cap below what is used (GetCapEffect).

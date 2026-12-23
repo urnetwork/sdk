@@ -52,6 +52,12 @@ func TestSidecarShellReadsTheHeldSignIn(t *testing.T) {
 	connect.AssertEqual(t, source.signInId(), int64(0))
 }
 
+// The two pages that say what waits use the same words, though no build of ur.io has both.
+func TestSidecarShellSyncIsTheStoragesOwn(t *testing.T) {
+	connect.AssertEqual(t, SidecarShellSyncWaiting, SidecarStorageSyncWaiting)
+	connect.AssertEqual(t, SidecarShellSyncOffline, SidecarStorageSyncOffline)
+}
+
 // The yes is kept with the account's settings: another account's shell does not read it, and a sign-out removes it.
 func TestSidecarShellKeepsItsAnswerWithTheAccount(t *testing.T) {
 	storageDir := t.TempDir()

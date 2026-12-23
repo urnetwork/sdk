@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // This file owns the gomobile-safe Device transport policy. The Connect

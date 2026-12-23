@@ -446,17 +446,22 @@ func (self *SidecarMailBook) State() (string, error) {
 			return "", err
 		}
 		defer cancel()
-		encoded, err := json.Marshal(self.read(ctx))
-		if err != nil {
-			return "", err
-		}
-		func() {
-			self.stateLock.Lock()
-			defer self.stateLock.Unlock()
-			self.stateSha256 = sha256.Sum256(encoded)
-		}()
-		return string(encoded), nil
+		_, encoded, err := self.answered(ctx)
+		return string(encoded), err
 	})
+}
+
+// The book now, and as JSON. It is the last one answered, so the refresh tells what changes from it.
+func (self *SidecarMailBook) answered(ctx context.Context) (*sidecarMailBookState, []byte, error) {
+	state := self.read(ctx)
+	encoded, err := json.Marshal(state)
+	if err != nil {
+		return nil, nil, err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.stateSha256 = sha256.Sum256(encoded)
+	return state, encoded, nil
 }
 
 // Reads every part of the state, each part the backend refuses named in Unavailable rather than failing the rest.
@@ -884,29 +889,35 @@ func (self *SidecarMailBook) CheckAddress(localPart string) (string, error) {
 			return sidecarMailBookJson(sidecarMailBookAnswerOf(err))
 		}
 		defer cancel()
-		aliases, err := self.mail.backend.aliases(ctx)
+		address, available, reason, err := self.checkAddress(ctx, localPart)
 		if err != nil {
 			return sidecarMailBookJson(sidecarMailBookAnswerOf(err))
 		}
-		zone := sidecarMailBookZoneOf(aliases)
-		answer := &sidecarMailBookAnswer{Ok: true}
-		if zone != "" {
-			answer.Address = localPart + "@" + zone
-		}
-		available, reason := true, ""
-		switch err := sidecar.ValidateNewMailLocalPart(localPart); {
-		case errors.Is(err, sidecar.ErrMailLocalPartReserved):
-			available, reason = false, "reserved"
-		case err != nil:
-			available, reason = false, "invalid"
-		case answer.Address == "":
-			// no address of the network to spell it under: mail is not on, which the creation itself answers
-		case slices.ContainsFunc(aliases, func(alias *SidecarAlias) bool { return strings.EqualFold(alias.Address, answer.Address) }):
-			available, reason = false, "taken"
-		}
-		answer.Available, answer.Reason = &available, reason
-		return sidecarMailBookJson(answer)
+		return sidecarMailBookJson(&sidecarMailBookAnswer{Ok: true, Address: address, Available: &available, Reason: reason})
 	})
+}
+
+// Whether an id may be made of localPart: its whole address, "" where the network has none to spell it under, and
+// taken, reserved or invalid where it may not.
+func (self *SidecarMailBook) checkAddress(ctx context.Context, localPart string) (address string, available bool, reason string, err error) {
+	aliases, err := self.mail.backend.aliases(ctx)
+	if err != nil {
+		return "", false, "", err
+	}
+	if zone := sidecarMailBookZoneOf(aliases); zone != "" {
+		address = localPart + "@" + zone
+	}
+	switch err := sidecar.ValidateNewMailLocalPart(localPart); {
+	case errors.Is(err, sidecar.ErrMailLocalPartReserved):
+		return address, false, "reserved", nil
+	case err != nil:
+		return address, false, "invalid", nil
+	case address == "":
+		// no address of the network to spell it under: mail is not on, which the creation itself answers
+	case slices.ContainsFunc(aliases, func(alias *SidecarAlias) bool { return strings.EqualFold(alias.Address, address) }):
+		return address, false, "taken", nil
+	}
+	return address, true, "", nil
 }
 
 // CreateAddress's request.

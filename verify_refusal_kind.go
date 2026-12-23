@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // What the verify step says when a code does not sign in, on every app: a kind

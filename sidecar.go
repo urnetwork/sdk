@@ -152,6 +152,9 @@ type Sidecar struct {
 	mail         *SidecarMail
 	mailSettings *sidecarMailSettings
 	mailBackend  sidecarMailBackend
+	// what the mail screens share (sidecar_mail_desk.go), and where it is read, made with the first of them
+	mailDesk       *sidecarMailDesk
+	mailDeskSource *sidecarMailOwnerSource
 	// forwarding's setup for the app's VPN component (sidecar_forward_setup.go), made at the first use
 	forwarding *sidecarForwarding
 	// the approvals and device revocation wrapper (sidecar_approvals.go), made at the first GetApprovals; its

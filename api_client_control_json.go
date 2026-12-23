@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // Client credentials and idempotent creation replies have finite, unambiguous

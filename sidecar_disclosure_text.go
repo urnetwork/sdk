@@ -60,3 +60,6 @@ func (self *SidecarDisclosureText) sameText(other *SidecarDisclosureText) bool {
 	return other != nil && self.Id == other.Id && self.TextVersion == other.TextVersion &&
 		self.TextRevision == other.TextRevision && self.Locale == other.Locale
 }
+
+// The core's refusal of an act on a text that is no longer the current one.
+const sidecarDisclosureChangedId = "disclosure_changed"

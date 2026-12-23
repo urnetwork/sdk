@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 package sdk
 
@@ -15,6 +15,9 @@ import (
 
 	"github.com/urnetwork/connect"
 )
+
+// See sidecar_views_test.go: this one is of no page Worker's.
+var _ ViewController = (*SidecarShellViewController)(nil)
 
 // A sign-in and the server's answers for it, each given when the test says so.
 type testShellSource struct {

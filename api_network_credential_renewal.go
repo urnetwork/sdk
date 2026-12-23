@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // Renewal of the network credential the API keeps for the routes that
