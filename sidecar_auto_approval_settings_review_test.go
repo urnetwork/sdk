@@ -49,14 +49,14 @@ func TestAutoApprovalSettingsReviewRejectsLocalStateRoundTrip(t *testing.T) {
 	}
 }
 
-func TestAutoApprovalSettingsReviewRequiresNativeOpenOwner(t *testing.T) {
+func TestAutoApprovalSettingsReviewRequiresAnOpenSignedInOwner(t *testing.T) {
 	daemon := newTestComputeDaemon(nil)
 	remote := &Sidecar{remote: daemon}
-	if got, err := remote.reviewAutoApprovalSettings(nil, credentialTestNetworkId, teamTestMemberId, "ask", "en"); got != nil || !errors.Is(err, ErrSidecarComputeNotBuilt) {
-		t.Fatalf("a remote owner answered %v, %v", got, err)
+	if got, err := remote.reviewAutoApprovalSettings(nil, credentialTestNetworkId, teamTestMemberId, "ask", "en"); got != nil || !errors.Is(err, errSidecarDisclosureSignInChanged) {
+		t.Fatalf("a remote owner with no sign-in answered %v, %v", got, err)
 	}
 	if len(daemon.taken()) != 0 {
-		t.Fatal("the native-only review sent a daemon request")
+		t.Fatal("a review with no sign-in sent a daemon request")
 	}
 	world := newTestTeamPageRead(t)
 	closed := &Sidecar{closed: true, ctx: world.owner.ctx, local: world.owner.Core()}

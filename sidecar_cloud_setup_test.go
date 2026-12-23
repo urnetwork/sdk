@@ -42,6 +42,10 @@ func (self *testCloudDaemon) call(ctx context.Context, method string, params any
 		self.calls = append(self.calls, testComputeDaemonCall{method: method, confirmed: confirmed, params: paramsJson})
 	}()
 	reply, err := self.handle(method, paramsJson, confirmed)
+	var refusal *sidecarControlError
+	if errors.As(err, &refusal) {
+		return refusal
+	}
 	if err != nil {
 		return &sidecarControlError{Code: -32000, Message: err.Error()}
 	}

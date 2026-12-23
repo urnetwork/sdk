@@ -52,6 +52,23 @@ const sidecarHarnessWorkListenerName = "SidecarHarnessWorkListener"
 const sidecarHarnessWorkReleaseCallback = "urnet_sidecar_harness_work_release_cb"
 const sidecarHarnessWorkReleaseTypedef = "typedef void (*" + sidecarHarnessWorkReleaseCallback + ")(void* user_data);"
 
+// The end of a listener, the same for every subscription (cgo/listener_calls.go).
+const subDoneTypedef = "typedef void (*urnet_sub_done_cb)(void* user_data);"
+
+const subCloseThenHeader = `/* ----- the end of a listener (hand-written) ----- */
+
+/* closes a subscription as urnet_sub_close does, and calls done once with
+ * user_data after the last call of its listener has returned: before this
+ * returns where no call is running, else on the thread of that call. no call
+ * of the listener starts after this. it never waits, so a listener can end its
+ * own subscription. done is called for a handle that is no subscription too.
+ * free what a listener captured in done, never right after urnet_sub_close,
+ * which a call can outlive. the handle is still the caller's to release. */
+` + subDoneTypedef + `
+void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data);
+
+`
+
 const retainedListenerHeaderDoc = `/* Passing release_user_data transfers ownership on entry, even if registration fails.
  * It receives listener_user_data once after retirement and all admitted calls finish.
  * Without it, the caller keeps the callback data alive through admitted calls. */`
@@ -234,6 +251,7 @@ var behavioralTypes = map[string]bool{
 	"SidecarTeamSignInViewController":    true,
 	"SidecarTeamDomainsViewController":   true,
 	"SidecarTeamAuditViewController":     true,
+	"SidecarTeamJoinViewController":      true,
 	"SidecarBridgeViewController":        true,
 	"SidecarBridgeSignInViewController":  true,
 	"SidecarConnectedAppsViewController": true,
@@ -290,21 +308,22 @@ var behavioralTypes = map[string]bool{
 	"SidecarMailBook":  true,
 	"SidecarMailInbox": true,
 	// Burner's screens' controllers: each holds its state, its reads and its listeners.
-	"SidecarBurnerHomeViewController":   true,
-	"SidecarMailBlockedViewController":  true,
-	"SidecarMailCategoryViewController": true,
-	"SidecarMailCleanupViewController":  true,
-	"SidecarMailComposeViewController":  true,
-	"SidecarMailGroupViewController":    true,
-	"SidecarMailIndexerViewController":  true,
-	"SidecarMailListViewController":     true,
-	"SidecarMailMessageViewController":  true,
-	"SidecarMailOutboxViewController":   true,
-	"SidecarMailRecordsViewController":  true,
-	"SidecarMailSearchViewController":   true,
-	"SidecarMailToolsViewController":    true,
-	"SidecarNewCategoryViewController":  true,
-	"SidecarNewGroupViewController":     true,
+	"SidecarBurnerHomeViewController":    true,
+	"SidecarMailBlockedViewController":   true,
+	"SidecarMailCategoryViewController":  true,
+	"SidecarMailInboxEditViewController": true,
+	"SidecarMailCleanupViewController":   true,
+	"SidecarMailComposeViewController":   true,
+	"SidecarMailGroupViewController":     true,
+	"SidecarMailIndexerViewController":   true,
+	"SidecarMailListViewController":      true,
+	"SidecarMailMessageViewController":   true,
+	"SidecarMailOutboxViewController":    true,
+	"SidecarMailRecordsViewController":   true,
+	"SidecarMailSearchViewController":    true,
+	"SidecarMailToolsViewController":     true,
+	"SidecarNewCategoryViewController":   true,
+	"SidecarNewGroupViewController":      true,
 	// The Account and Team screens' view controller (UI-HANDOFF.md section 5.4's sdk-team-surface): the person's Api,
 	// the team's state, its listeners and its reader.
 	"SidecarTeam": true,
@@ -313,6 +332,13 @@ var behavioralTypes = map[string]bool{
 	"SidecarOtherDeviceReader":    true,
 	"SidecarOtherDeviceInventory": true,
 	"SidecarOtherDeviceReview":    true,
+	// One opening of a member's review: its sign-in, its consent and the exact values it shows stay with the sdk.
+	"SidecarPendingApprovalsReview":     true,
+	"SidecarNetworkDisclosureReview":    true,
+	"SidecarPersonalDisclosureReview":   true,
+	"SidecarAutoApprovalSettingsReview": true,
+	// A held delivery with the evidence of what was shown, which its json never carries.
+	"SidecarDeliveryDecision": true,
 	// The native Connected apps controller holds the Sidecar's selected API and its subscriptions.
 	"SidecarConnectedApps": true,
 	// The public names' sign-in controller (DESIGN-UI BR5) holds the Sidecar's core or daemon and its subscriptions.
@@ -479,7 +505,7 @@ var skipMethods = map[string]string{
 	"Sidecar.OpenPresenceKeyViewController": "a phone's own presence key (gomobile only)",
 	"SidecarDaemon.SetStarter":              "the sandboxed macOS app's start of ur (gomobile only): windows and linux apps start it themselves",
 	// A JSON copy cannot carry the SDK's private comparison evidence.
-	"SidecarApprovals.DecideDelivery": "private approval evidence stays on the issued SDK item (native mobile only)",
+	"SidecarApprovals.DecideDelivery": "private approval evidence stays on the issued SDK item; use urnet_sidecar_approvals_review_delivery",
 	// the apple apps' MetricKit payloads (crash_reports.go): the store's
 	// other methods and its prompt are in the c abi for the other apps
 	"CrashReportStore.AddMetricKitDiagnosticPayload": "apple MetricKit payloads (gomobile only): no MetricKit on windows or linux",
@@ -1107,6 +1133,8 @@ func (g *gen) emitCallable(cName string, symbol string, recv *typeInfo, recvName
 	var convert []string  // conversion statements
 	var callArgs []string // arguments to the sdk call
 	var sigParams []paramInfo
+	// whether a listener's calls are counted, so its subscription can say when the last one returned
+	tracked := false
 
 	fail := func(reason string) {
 		g.skip(symbol, "unmappable: "+reason)
@@ -1285,6 +1313,13 @@ func (g *gen) emitCallable(cName string, symbol string, recv *typeInfo, recvName
 			goParams = append(goParams, pName+"_user_data unsafe.Pointer")
 			cParams = append(cParams, "void* "+snake(pName)+"_user_data")
 			fields = append(fields, "userData: "+pName+"_user_data")
+			if returnsSub(sig) {
+				if !tracked {
+					convert = append(convert, "\tcalls := &listenerCalls{}")
+				}
+				tracked = true
+				fields = append(fields, "calls: calls")
+			}
 			primary := cbInfo.methods[0]
 			convert = append(convert,
 				fmt.Sprintf("\tvar %s_ %s", pName, g.goType(info.named)),
@@ -1353,7 +1388,11 @@ func (g *gen) emitCallable(cName string, symbol string, recv *typeInfo, recvName
 		} else {
 			body = append(body, "\tr0 := "+call)
 		}
-		body = append(body, g.resultReturn(*resultInfo, cName)...)
+		if tracked {
+			body = append(body, "\treturn C.uint64_t(newListenerHandle(r0, calls))")
+		} else {
+			body = append(body, g.resultReturn(*resultInfo, cName)...)
+		}
 	}
 
 	// These subscriptions own native user data until admitted callbacks return.
@@ -1422,6 +1461,15 @@ func (g *gen) emitCallable(cName string, symbol string, recv *typeInfo, recvName
 			errorId:  errorId,
 		},
 	})
+}
+
+// Whether a function answers a subscription, which owns the listener it was given.
+func returnsSub(sig *types.Signature) bool {
+	if sig.Results().Len() == 0 {
+		return false
+	}
+	named, ok := types.Unalias(sig.Results().At(0).Type()).(*types.Named)
+	return ok && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == sdkPath && named.Obj().Name() == "Sub"
 }
 
 // Reports whether a function's result is an error id: a lone string result
@@ -1806,6 +1854,10 @@ func (g *gen) callback(named *types.Named) (*callbackInfo, error) {
 
 		var adapterBody []string
 		adapterBody = append(adapterBody, fmt.Sprintf("\tdefer cgoGuard(%q)", typedefName))
+		if results.Len() == 0 {
+			// a listener that ended gets no call, and its user data waits for this one
+			adapterBody = append(adapterBody, "\tif !self.calls.enter() {", "\t\treturn", "\t}", "\tdefer self.calls.leave()")
+		}
 		adapterBody = append(adapterBody, pre...)
 		adapterBody = append(adapterBody, post...)
 		adapterBody = append(adapterBody, ret...)
@@ -2069,7 +2121,7 @@ func (g *gen) write() error {
 			for _, m := range info.methods {
 				fields = append(fields, fmt.Sprintf("\t%s C.%s", m.fieldName, m.typedefName))
 			}
-			fields = append(fields, "\tuserData unsafe.Pointer")
+			fields = append(fields, "\tuserData unsafe.Pointer", "\tcalls *listenerCalls")
 			fmt.Fprintf(&b, "type %s struct {\n%s\n}\n\n", info.adapterName, strings.Join(fields, "\n"))
 			for _, m := range info.methods {
 				b.WriteString(m.adapter)
@@ -2106,6 +2158,7 @@ func (g *gen) write() error {
 		h.WriteString("/* Code generated by gen/gen.go. DO NOT EDIT. */\n")
 		h.WriteString("#ifndef URNETWORK_SDK_CALLBACKS_H\n#define URNETWORK_SDK_CALLBACKS_H\n\n")
 		h.WriteString("#include <stdint.h>\n#include <stdbool.h>\n\n")
+		h.WriteString(subDoneTypedef + "\n")
 		var c strings.Builder
 		c.WriteString("/* Code generated by gen/gen.go. DO NOT EDIT. */\n")
 		c.WriteString("#include \"callbacks.h\"\n\n")
@@ -2188,6 +2241,7 @@ func (g *gen) write() error {
 		b.WriteString("/* what a function whose result is an error id answers when the call could not run */\n")
 		fmt.Fprintf(&b, "#define URNET_ERROR_ID_INTERNAL %q\n\n", errorIdInternal)
 		b.WriteString(manualHeaderSection)
+		b.WriteString(subCloseThenHeader)
 
 		if 0 < len(g.constants) {
 			b.WriteString("/* ----- constants ----- */\n\n")

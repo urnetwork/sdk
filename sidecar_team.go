@@ -57,7 +57,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -208,6 +207,8 @@ type SidecarTeam struct {
 	stateCurrent     func() bool
 	stateStaleJson   string
 	stateStaleSha256 [sha256.Size]byte
+	// ends what follows the head stateCurrent stands on; nil for none
+	stateUnfollow context.CancelFunc
 	// the state last read as it was read, for the view controllers' source (sidecar_team_view_source.go), with the sign-in
 	// it was read with; nil before the first read
 	viewState  *sidecarTeamState
@@ -254,6 +255,8 @@ type sidecarTeamState struct {
 	// for a state that holds the team's settings, the check that the read still stands, and the state without them
 	current func() bool
 	stale   *sidecarTeamState
+	// where that check needs one, what keeps it true until its ctx ends (sidecar_team_head_watch.go)
+	follow func(ctx context.Context)
 	// An Api holding a network credential is set.
 	SignedIn    bool   `json:"signed_in"`
 	NetworkId   *Id    `json:"network_id,omitempty"`
@@ -559,9 +562,18 @@ func (self *SidecarTeam) dropSettingsWithLock() {
 	self.guidedMailReview = nil
 	if self.stateCurrent != nil {
 		self.stateJson, self.stateSha256 = self.stateStaleJson, self.stateStaleSha256
-		self.stateCurrent, self.stateStaleJson = nil, ""
+		self.forgetCurrentWithLock()
 	}
 	self.viewState = nil
+}
+
+// Lets go of the check the published settings stand on.
+func (self *SidecarTeam) forgetCurrentWithLock() {
+	self.stateCurrent, self.stateStaleJson = nil, ""
+	if self.stateUnfollow != nil {
+		self.stateUnfollow()
+		self.stateUnfollow = nil
+	}
 }
 
 // The Api set, nil for none or once closed.
@@ -720,10 +732,15 @@ func (self *SidecarTeam) publish(state *sidecarTeamState) {
 		}
 		moved := self.stateSha256 != stateSha256
 		self.stateJson, self.stateSha256 = stateJson, stateSha256
-		self.stateCurrent, self.stateStaleJson = nil, ""
+		self.forgetCurrentWithLock()
 		if state.current != nil && state.stale != nil {
 			self.stateCurrent = state.current
 			self.stateStaleJson, self.stateStaleSha256 = sidecarTeamStateJson(state.stale)
+			if state.follow != nil {
+				ctx, cancel := context.WithCancel(self.ctx)
+				self.stateUnfollow = cancel
+				go connect.HandleError(func() { state.follow(ctx) })
+			}
 		}
 		if !moved {
 			return nil
@@ -890,39 +907,10 @@ func (self *SidecarTeam) refusalOf(err error) *sidecarTeamRefusal {
 	if !errors.As(err, &status) {
 		return &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: self.boundedMessage(err.Error())}
 	}
-	refusal := &sidecarTeamRefusal{Message: self.boundedMessage(string(status.Body))}
-	switch status.StatusCode {
-	case http.StatusUnauthorized:
-		refusal.Code = sidecarTeamCodeSignedOut
-	case http.StatusPaymentRequired, http.StatusTooManyRequests:
-		quota := &struct {
-			LimitKey     string `json:"limit_key"`
-			RetryAfterMs int64  `json:"retry_after_ms"`
-			Upgrade      bool   `json:"upgrade"`
-		}{}
-		refusal.Code = sidecarTeamCodeRateLimited
-		if json.Unmarshal(status.Body, quota) == nil {
-			refusal.LimitKey = quota.LimitKey
-			refusal.RetryAfterMs = max(quota.RetryAfterMs, 0)
-			if quota.Upgrade || status.StatusCode == http.StatusPaymentRequired {
-				refusal.Code = sidecarTeamCodeUpgrade
-			}
-			refusal.Message = ""
-		} else if status.StatusCode == http.StatusPaymentRequired {
-			refusal.Code = sidecarTeamCodeUpgrade
-		}
-	case http.StatusForbidden:
-		// the role gate's RolePermissionRefused or the route's own refusal of the caller's role, which its message
-		// names: either way the person stays signed in
-		refusal.Code = sidecarTeamCodeRole
-	case http.StatusServiceUnavailable:
-		refusal.Code = sidecarTeamCodeUnavailable
-	case http.StatusBadRequest:
-		refusal.Code = sidecarTeamCodeRequest
-	default:
-		refusal.Code = sidecarTeamCodeError
+	refusal, limitKey := sidecarTeamStatusError(status)
+	return &sidecarTeamRefusal{
+		Code: refusal.code, Message: self.boundedMessage(refusal.message), LimitKey: limitKey, RetryAfterMs: refusal.retryAfterMillis,
 	}
-	return refusal
 }
 
 // Reads every part of the state with api (the file's comment), each part a route refuses named in Unavailable rather
@@ -1052,7 +1040,7 @@ func (self *SidecarTeam) read(ctx context.Context, api *Api) *sidecarTeamState {
 			unavailable(sidecarTeamPartSettings, refusal)
 		} else {
 			withoutSettings(&stale)
-			stale.current, stale.stale = nil, nil
+			stale.current, stale.stale, stale.follow = nil, nil, nil
 			stale.Unavailable = append(slices.Clone(state.Unavailable), &sidecarTeamUnavailable{
 				Part: sidecarTeamPartSettings, Code: sidecarTeamCodeSessionChanged,
 				Message: "the team's settings were read under a sign-in, config or role that no longer stands",

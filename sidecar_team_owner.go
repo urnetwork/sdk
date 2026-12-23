@@ -8,7 +8,9 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// IsOwnerForMemberWithApi checks one role in the current local signed config.
+// IsOwnerForMemberWithApi checks one role in the current signed config, this
+// device's own or that of the ur daemon the Sidecar is attached to, which it
+// then asks, so never call it on an app's main thread.
 // It neither opens the Team directory nor installs the supplied API. The
 // server checks the live role, exact name and membership again on TeamDelete.
 // A lock that another call holds is no answer: the check waits for it, at most

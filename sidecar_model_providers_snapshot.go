@@ -23,6 +23,8 @@ type SidecarModelProviderRow struct {
 	CanKeep   bool `json:"can_keep"`
 	CanStop   bool `json:"can_stop"`
 	CanResume bool `json:"can_resume"`
+	// The answer to it is on its way.
+	Sending bool `json:"sending"`
 	// The person decides, and this device can't tell what a Stop would do, so
 	// there is none: say so.
 	StopUnknown bool `json:"stop_unknown"`
@@ -210,6 +212,7 @@ func (self *sidecarModelProvidersState) snapshot(version int64, held *sidecarMod
 	snapshot.VerifiedHardware.addAll(providers.verified...)
 	for i := range providers.providers {
 		row := providers.providers[i].row(providers.canAnswer)
+		row.Sending = self.sending == row.Key
 		snapshot.Rows.Add(row)
 		if row.Question && row.CanKeep {
 			snapshot.QuestionCount += 1
@@ -223,7 +226,7 @@ func (self *sidecarModelProvidersState) snapshot(version int64, held *sidecarMod
 	}
 	if provider := self.provider(self.reviewed); provider != nil {
 		snapshot.Review = provider.review(self.answer)
-		snapshot.Review.Changed, snapshot.Review.Sending = self.changed, self.sending
+		snapshot.Review.Changed, snapshot.Review.Sending = self.changed, self.sending == provider.provider
 	}
 	for _, notice := range self.notices {
 		if provider := self.provider(notice.provider); provider != nil {

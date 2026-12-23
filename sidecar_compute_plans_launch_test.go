@@ -291,7 +291,16 @@ func (self *testComputePlansSource) machines(ctx context.Context) ([]sidecarComp
 }
 
 func (self *testComputePlansSource) clouds(ctx context.Context, role string, shape string) []sidecarComputeCloudOffer {
-	return nil
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.counts["clouds"] += 1
+	return self.cloudRows
+}
+
+func (self *testComputePlansSource) cloudsWait() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.cloudsAskOnly
 }
 
 func (self *testComputePlansSource) launchPlan(ctx context.Context, spec sidecarComputeLaunchSpec) (*sidecarComputeLaunchPlan, error) {
@@ -355,6 +364,7 @@ func TestSidecarComputeNoSellerIsPreselected(t *testing.T) {
 			connect.AssertEqual(t, snapshot.Button.Reason, SidecarComputeReasonChooseSeller)
 			for _, row := range snapshot.Sellers.getAll() {
 				connect.AssertEqual(t, row.Chosen, false)
+				connect.AssertEqual(t, row.ProviderName, sidecarModelProviderName(row.Provider))
 			}
 			if sellerCount == 2 {
 				connect.AssertEqual(t, snapshot.Sellers.Get(1).MoreNanoUsd, int64(1_440_000_000))
@@ -375,6 +385,7 @@ func TestSidecarComputeStartIsWhatWasReviewed(t *testing.T) {
 		holder.vc.Proceed(holder.ready(SidecarComputeActReview).Button.OfferId)
 		snapshot := holder.await("the terms", func(snapshot *SidecarComputePlansSnapshot) bool { return snapshot.Launch.Terms != nil })
 		connect.AssertEqual(t, snapshot.Launch.Terms.Name, "studio")
+		connect.AssertEqual(t, []string{snapshot.Launch.ProviderName, snapshot.Launch.Terms.ProviderName}, []string{"tee-a", "tee-a"})
 		connect.AssertEqual(t, snapshot.Button.Reason, SidecarComputeReasonDisclosure)
 		holder.vc.DisclosureShown("enclave:tee-a", 2)
 		holder.vc.DisclosureShown("enclave:tee-a", 3)
@@ -501,5 +512,71 @@ func TestSidecarComputeSavedIndexerGoesOnWhereItWas(t *testing.T) {
 		})
 		connect.AssertEqual(t, snapshot.Launch.Name, "mail-indexer")
 		connect.AssertEqual(t, snapshot.Launch.Provider, "")
+	})
+}
+
+// The person's clouds are compared once for each tap that asks (Start an enclave, Refresh), and never where the sheet
+// comes back or starts by itself. An app with its own core compares them at every read.
+func TestSidecarComputeCloudsAreComparedForATapAlone(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for _, askOnly := range []bool{true, false} {
+			source := testComputeEnclaveSource()
+			source.cloudsAskOnly = askOnly
+			source.cloudRows = []sidecarComputeCloudOffer{{
+				cloud: SidecarCloudGoogle, regionClaim: "us-central1", shape: "cpu-1", label: "A1", holder: "Google Cloud",
+				disclosure: "Your devices check everything it boots", hourNanoUsd: 9_000_000,
+			}}
+			holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
+			check := func(what string, asked bool, compared int) {
+				t.Helper()
+				sidecarViewSettle()
+				snapshot := holder.vc.GetSnapshot()
+				shown := asked || !askOnly
+				sellers := 2
+				if shown {
+					sellers = 3
+				}
+				if snapshot.Launch == nil || snapshot.Sellers.Len() != sellers || snapshot.Launch.CloudsWait == shown {
+					t.Fatalf("%s, ask only %v: %d rows, %+v", what, askOnly, snapshot.Sellers.Len(), snapshot.Launch)
+				}
+				if count := source.counted("clouds"); askOnly && count != compared {
+					t.Fatalf("%s: compared %d times, want %d", what, count, compared)
+				}
+			}
+			holder.openTask()
+			check("a tap on Start an enclave", true, 1)
+			// the page comes back
+			holder.vc.Stop()
+			holder.vc.Start()
+			check("a start by itself", false, 1)
+			holder.vc.Refresh()
+			check("Refresh", true, 2)
+			// as after a payment for the month
+			holder.vc.do(func() { holder.vc.openEnclave(SidecarComputeSheetTask, false) })
+			check("a sheet that came back", false, 2)
+		}
+	})
+}
+
+// A tap on a saved indexer's sheet asks for the comparison that a new one beside it needs, once.
+func TestSidecarComputeNewIndexerUsesTheTapThatOpenedIt(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := testComputeEnclaveSource()
+		source.cloudsAskOnly = true
+		source.enclaveRows = []sidecarComputeEnclave{{
+			enclaveId: "a", name: "mail-indexer", state: sidecarComputeEnclaveStopped, incarnation: 1, role: sidecarComputeRoleIndexer,
+			shape: "cpu-1", provider: "tee-a",
+		}}
+		holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
+		holder.vc.OpenEnclave(SidecarComputeSheetIndexer)
+		sidecarViewSettle()
+		if snapshot := holder.vc.GetSnapshot(); snapshot.Enclaves.Len() != 1 || snapshot.Launch.CloudsWait || source.counted("clouds") != 0 {
+			t.Fatalf("a saved indexer compared clouds: %+v", snapshot.Launch)
+		}
+		holder.vc.ChooseEnclave("")
+		sidecarViewSettle()
+		if snapshot := holder.vc.GetSnapshot(); snapshot.Launch.CloudsWait || source.counted("clouds") != 1 {
+			t.Fatalf("a new indexer compared clouds %d times: %+v", source.counted("clouds"), snapshot.Launch)
+		}
 	})
 }

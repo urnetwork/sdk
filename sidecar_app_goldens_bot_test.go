@@ -743,14 +743,17 @@ func TestAppModelsGoldens(t *testing.T) {
 	}
 }
 
-// Harness's answers: the agents on the remote backend after NewAgent, as the daemon's harness.agent replied, and the
+// Harness's answers: the agents on the remote backend after NewAgent, as the daemon's harness.agents lists them, and the
 // run view with a run's tree on the local view over a run history with fixed ids. A filter the view does not read
 // answers an error and no JSON.
 func TestAppHarnessGoldens(t *testing.T) {
 	daemon := newTestComputeDaemon(map[string]any{sidecarControlMethodHarnessAgent: &sidecarControlHarnessAgentReply{
 		Agent: "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1c2d", Name: "planner", Run: "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1c3e",
 		Model: "chutes-qwen3.8-27b-tee-high", Strength: sidecar.HarnessStrengthStrong, Created: true,
-	}})
+	}, sidecar.HarnessDaemonMethodAgents: &sidecar.HarnessAgentsReply{Agents: []*sidecar.HarnessAgentState{{
+		Agent: "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1c2d", Name: "planner", Run: "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1c3e",
+		Model: "chutes-qwen3.8-27b-tee-high", Strength: sidecar.HarnessStrengthStrong,
+	}}}})
 	remote, err := newSidecarHarness(&sidecarComputeArgs{ctx: t.Context(), remote: daemon}, "{}")
 	if err != nil {
 		t.Fatal(err)

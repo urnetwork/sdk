@@ -245,14 +245,15 @@ func networkSpaceDohDomains(key *NetworkSpaceKey, values *NetworkSpaceValues) []
 }
 
 func ConnectLinkUrl(key *NetworkSpaceKey, values *NetworkSpaceValues, target string) string {
-	var linkHostName string
-	if values.LinkHostName != "" {
-		linkHostName = values.LinkHostName
-	} else {
-		linkHostName = key.HostName
-	}
+	return fmt.Sprintf("%s://%s/c?%s", "https", connectLinkHostName(key, values), target)
+}
 
-	return fmt.Sprintf("%s://%s/c?%s", "https", linkHostName, target)
+// The host of the links that open the apps.
+func connectLinkHostName(key *NetworkSpaceKey, values *NetworkSpaceValues) string {
+	if values.LinkHostName != "" {
+		return values.LinkHostName
+	}
+	return key.HostName
 }
 
 type NetworkSpace struct {
@@ -838,6 +839,7 @@ func newNetworkSpaceWithConnectSettingsAndApiAlt(
 	}
 
 	api := newApi(cancelCtx, clientStrategy, apiUrl)
+	api.linkHostName = connectLinkHostName(&key, &values)
 	// the EnvSecret is in the derived service urls' paths, and an explicit url
 	// carries its secret where its caller put it: no masked log carries either
 	registerLogSecretLiteralsOfUrls(values.EnvSecret, apiUrl, platformUrl, altUrl)
@@ -1649,6 +1651,7 @@ func newNetworkSpaceWithUrls(
 
 	clientStrategy := connect.NewClientStrategy(cancelCtx, clientStrategySettings)
 	api := newApi(cancelCtx, clientStrategy, values.ApiUrl)
+	api.linkHostName = connectLinkHostName(&key, &values)
 	// an explicit url carries its secret where its caller put it, in the path
 	// or the query: no masked log carries it
 	registerLogSecretLiteralsOfUrls(values.EnvSecret, values.ApiUrl, values.PlatformUrl, altUrl)

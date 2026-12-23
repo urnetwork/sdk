@@ -54,7 +54,10 @@ type SidecarComputePlansSnapshot struct {
 	// ManageRenewal opens where it is ended. nil for none.
 	OtherPlan *SidecarComputeOtherPlan `json:"other_plan"`
 
-	Plans      *SidecarComputePlanRowList `json:"plans"`
+	Plans *SidecarComputePlanRowList `json:"plans"`
+	// The plans to choose from, those that renew compute credits. The others are
+	// only compared with them.
+	Choices    *SidecarComputePlanRowList `json:"choices"`
 	ChosenPlan string                     `json:"chosen_plan"`
 	// The most a change to the chosen plan adds to this month, 0 when no compute
 	// plan is in force here: another begins with its whole price.
@@ -248,7 +251,8 @@ type SidecarComputeLaunch struct {
 	// The saved enclave that is started again, "" for a new one.
 	RestartId string `json:"restart_id"`
 	// The seller the person chose, "" until they do.
-	Provider string `json:"provider"`
+	Provider     string `json:"provider"`
+	ProviderName string `json:"provider_name"`
 	// The month is set aside, and what that takes, 0 while no seller is chosen.
 	Reserve        bool  `json:"reserve"`
 	ReserveNanoUsd int64 `json:"reserve_nano_usd"`
@@ -263,6 +267,9 @@ type SidecarComputeLaunch struct {
 	// first.
 	Search      string `json:"search"`
 	SellerCount int64  `json:"seller_count"`
+	// The prices of the clouds the person connected were not read, since the
+	// sheet opened by itself: say so in the place of their rows, with Refresh.
+	CloudsWait bool `json:"clouds_wait"`
 
 	// What the device would start, nil outside of a review.
 	Terms *SidecarComputeLaunchTerms `json:"terms"`
@@ -283,6 +290,8 @@ type SidecarComputeLaunchTerms struct {
 	Role     string `json:"role"`
 	Shape    string `json:"shape"`
 	Provider string `json:"provider"`
+	// What the screens call it.
+	ProviderName string `json:"provider_name"`
 	// The unnamed holder's label, "" for a holder that is named.
 	Label string `json:"label"`
 	// Where the holder says it is, which proves nothing.
@@ -332,10 +341,12 @@ func NewSidecarComputeEnclaveRowList() *SidecarComputeEnclaveRowList {
 type SidecarComputeSellerRow struct {
 	Key string `json:"key"`
 	// ChooseSeller's, "" for a connected cloud
-	Provider    string `json:"provider"`
-	Label       string `json:"label"`
-	RegionClaim string `json:"region_claim"`
-	HourNanoUsd int64  `json:"hour_nano_usd"`
+	Provider string `json:"provider"`
+	// What the screens call it.
+	ProviderName string `json:"provider_name"`
+	Label        string `json:"label"`
+	RegionClaim  string `json:"region_claim"`
+	HourNanoUsd  int64  `json:"hour_nano_usd"`
 	// 30 days of it, and how much that is above the cheapest row.
 	ReserveNanoUsd int64 `json:"reserve_nano_usd"`
 	MoreNanoUsd    int64 `json:"more_nano_usd"`
@@ -425,6 +436,7 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 		RaiseCap:    self.raiseCap,
 		ProRenewals: NewSidecarComputeProRenewalList(),
 		Plans:       NewSidecarComputePlanRowList(),
+		Choices:     NewSidecarComputePlanRowList(),
 		ChosenPlan:  self.chosen,
 		Button: &SidecarComputeButton{
 			Act: button.act, State: button.state, Reason: button.reason, OfferId: button.offerId,
@@ -504,6 +516,7 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 		if row.Compute {
 			row.Reason = catalog.planReason(self.build, plan.plan)
 			row.StorePrice = self.storePrices[row.ProductId]
+			snapshot.Choices.Add(row)
 		}
 		snapshot.Plans.Add(row)
 	}
@@ -538,6 +551,7 @@ func (self *sidecarComputePlansState) addLaunch(snapshot *SidecarComputePlansSna
 	shown := &SidecarComputeLaunch{
 		Read: launch.read.snapshot(), Role: launch.role, State: launch.state, ErrorId: launch.errorId,
 		Name: draft.Name, Shape: shape, Reserve: launch.reserve(), Search: launch.search, Layout: SidecarComputeLayoutSmall,
+		CloudsWait: launch.cloudsWait,
 	}
 	snapshot.Launch = shown
 	if restart != nil {
@@ -547,6 +561,7 @@ func (self *sidecarComputePlansState) addLaunch(snapshot *SidecarComputePlansSna
 	choice := self.launchChoice()
 	if choice != nil {
 		shown.Provider = choice.offer.seller.provider
+		shown.ProviderName = sidecarShownText(sidecarModelProviderName(shown.Provider))
 		if choice.reserve {
 			shown.ReserveNanoUsd = choice.offer.seller.reserveNanoUsd
 		}
@@ -585,6 +600,7 @@ func (self *sidecarComputePlansState) addLaunch(snapshot *SidecarComputePlansSna
 		offer := &offers[i]
 		row := &SidecarComputeSellerRow{
 			Key: offer.key(), Provider: offer.seller.provider, HourNanoUsd: offer.hourNanoUsd(),
+			ProviderName:   sidecarShownText(sidecarModelProviderName(offer.seller.provider)),
 			ReserveNanoUsd: offer.hourNanoUsd() * sidecarComputeReserveHours,
 			MoreNanoUsd:    (offer.hourNanoUsd() - offers[0].hourNanoUsd()) * sidecarComputeReserveHours,
 			Chosen:         choice != nil && offer.cloud == nil && offer.seller.provider == choice.offer.seller.provider,
@@ -612,7 +628,8 @@ func (self *sidecarComputePlansState) addLaunch(snapshot *SidecarComputePlansSna
 	if terms := launch.terms; terms != nil {
 		shown.Terms = &SidecarComputeLaunchTerms{
 			Name: terms.name, Role: terms.role, Shape: terms.shape, Provider: terms.provider, Label: terms.label,
-			RegionClaim: terms.regionClaim, Egress: terms.egress, HourNanoUsd: terms.hourNanoUsd,
+			ProviderName: sidecarShownText(sidecarModelProviderName(terms.provider)),
+			RegionClaim:  terms.regionClaim, Egress: terms.egress, HourNanoUsd: terms.hourNanoUsd,
 			Reserve: terms.reserveMonth, ReserveNanoUsd: terms.reserveNanoUsd, Restart: launch.restart,
 		}
 	}

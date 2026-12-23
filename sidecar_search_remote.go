@@ -11,13 +11,13 @@
 //	               answers what landed meanwhile, so one search is a stream of calls until a reply names no cursor.
 //	               A search keeps a control session of its own, since a cursor is the session's, and a waiting call
 //	               holds no other call of the app's behind it
-//	search.status  a repo's status, or with no repo every repo's together, as §18.5's SidecarSearchStatus
+//	search.status  with device set, a repo's status, or with no repo every repo's together, as §18.5's
+//	               SidecarSearchStatus; without it the method answers the search tool's list
 //	search.policy  this device's policy for all, for a repo or every repo; "" restores the daemon's default
 //
-// The daemon's methods are SEARCH-M10-29's, not on sidecar yet: their names beyond search, and the reply's shape, are
-// this file's reading of §16.10's MCP result (hits with repo_id, version, time, match, by, correction, partition,
-// fields and snippet; status with complete and next_cursor), which that task's method is to match. A daemon without
-// them answers method not found, which reads SEARCH_UNAVAILABLE.
+// The daemon's methods are the root's daemon_search.go and daemon_search_sync.go; a search's reply is §16.10's MCP
+// result (hits with repo_id, version, time, match, by, correction, partition, fields and snippet; status with complete
+// and next_cursor). A daemon without one answers method not found, which reads SEARCH_UNAVAILABLE.
 //
 // Only the fields named here are read, and a reply's text reaches no message: each refusal answers its code's fixed
 // text (I-13, I-19). A remote-mode Sidecar reports no conditions, foreground or background window: its daemon
@@ -128,7 +128,9 @@ type sidecarControlSearchStatus struct {
 // search.status's params.
 type sidecarControlSearchStatusParams struct {
 	Network string `json:"network,omitempty"`
-	RepoId  *Id    `json:"repo_id,omitempty"`
+	// this device's summary, not the search tool's list
+	Device bool `json:"device"`
+	RepoId *Id  `json:"repo_id,omitempty"`
 }
 
 // search.policy's params.
@@ -204,7 +206,7 @@ func (self *sidecarSearchRemoteBackend) search(ctx context.Context, request *sid
 
 // See sidecarSearchBackend.
 func (self *sidecarSearchRemoteBackend) status(ctx context.Context, repoId *sidecar.Id) (*SidecarSearchStatus, error) {
-	params := &sidecarControlSearchStatusParams{Network: self.network()}
+	params := &sidecarControlSearchStatusParams{Network: self.network(), Device: true}
 	if repoId != nil {
 		params.RepoId = newId([16]byte(*repoId))
 	}

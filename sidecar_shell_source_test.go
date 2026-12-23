@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 
+	gojwt "github.com/golang-jwt/jwt/v5"
+
 	"github.com/urnetwork/connect"
 
 	"github.com/urnetwork/sidecar"
@@ -81,6 +83,13 @@ func TestSidecarShellKeepsItsAnswerWithTheAccount(t *testing.T) {
 	connect.AssertEqual(t, restarted.remembered(restarted.signInId()), true)
 	other, _ := started(connect.NewId().String())
 	connect.AssertEqual(t, other.remembered(other.signInId()), false)
+	// a team is one network: the yes is one person's, whatever claim names them
+	signedIn := gojwt.MapClaims{"network_id": credentialTestNetworkId, "user_id": credentialTestUserId}
+	for memberId, want := range map[string]bool{credentialTestUserId: true, connect.NewId().String(): false, "x": false} {
+		signedIn["member_id"] = memberId
+		other.api.SetByJwt(credentialTestJwt(t, signedIn))
+		connect.AssertEqual(t, other.remembered(other.signInId()), want)
+	}
 
 	connect.AssertEqual(t, localState.Logout(), nil)
 	connect.AssertEqual(t, restarted.remembered(restarted.signInId()), false)

@@ -14,21 +14,26 @@ import (
 
 var errSidecarOtherDeviceUnavailable = errors.New("the opening member's device review is unavailable")
 
-// SidecarOtherDeviceReader owns one local app opening and Core enrollment.
+// SidecarOtherDeviceReader owns one app opening and the enrollment of its Core, or of the daemon it is attached to.
 // Closing it retires its inventory and every preview from that opening.
 type SidecarOtherDeviceReader struct {
-	signIn      *sidecarDisclosureSignIn
-	getEpoch    uint64
-	post        apiHttpPostInstallation
-	scope       *sidecar.MemberDeviceScope
-	ctx         context.Context
-	stop        context.CancelFunc
-	readTimeout time.Duration
+	signIn   *sidecarDisclosureSignIn
+	getEpoch uint64
+	post     apiHttpPostInstallation
+	scope    *sidecar.MemberDeviceScope
+	// in place of scope where the daemon holds the opening
+	remote          *sidecarRemoteReview
+	actingSidecarId sidecar.Id
+	ctx             context.Context
+	stop            context.CancelFunc
+	readTimeout     time.Duration
 	// how often watch samples for a permanent change (sidecarApprovalsSettings.OtherDeviceWatchInterval)
 	watchInterval time.Duration
+	// how often watch asks the daemon that holds the opening (sidecarApprovalsSettings.OtherDeviceRemoteWatchInterval)
+	remoteWatchInterval time.Duration
 }
 
-// OpenOtherDeviceReader opens a local Settings reader on the app's opening Api
+// OpenOtherDeviceReader opens a Settings reader on the app's opening Api
 // and the exact network, member and sidecar the app expects.
 func (self *Sidecar) OpenOtherDeviceReader(api *Api, expectedNetworkId, expectedMemberId, expectedSidecarId string) (*SidecarOtherDeviceReader, error) {
 	return traceWithReturnError(func() (*SidecarOtherDeviceReader, error) {
@@ -40,23 +45,26 @@ func (self *Sidecar) OpenOtherDeviceReader(api *Api, expectedNetworkId, expected
 			!self.stateLock.TryLock() {
 			return nil, errSidecarOtherDeviceUnavailable
 		}
-		local, settings, closed := self.local, self.approvalsSettings, self.closed
+		local, remote, settings, closed := self.local, self.remote, self.approvalsSettings, self.closed
 		self.stateLock.Unlock()
-		if closed || local == nil {
+		if closed || local == nil && remote == nil {
 			return nil, errSidecarOtherDeviceUnavailable
 		}
 		signIn := captureSidecarDisclosureSignIn(self, local, api, networkId, memberId)
-		if signIn == nil {
+		if signIn == nil || signIn.daemon != nil && signIn.daemon.sidecar != sidecarId {
 			return nil, errSidecarOtherDeviceUnavailable
 		}
 		if settings == nil {
 			settings = defaultSidecarApprovalsSettings()
 		}
 		// an unwatched reader could not end while its review is idle
-		if settings.OtherDeviceWatchInterval <= 0 {
+		if settings.OtherDeviceWatchInterval <= 0 || settings.OtherDeviceRemoteWatchInterval <= 0 {
 			return nil, errSidecarOtherDeviceUnavailable
 		}
-		reader := &SidecarOtherDeviceReader{signIn: signIn, readTimeout: settings.ReadTimeout, watchInterval: settings.OtherDeviceWatchInterval}
+		reader := &SidecarOtherDeviceReader{
+			signIn: signIn, readTimeout: settings.ReadTimeout,
+			watchInterval: settings.OtherDeviceWatchInterval, remoteWatchInterval: settings.OtherDeviceRemoteWatchInterval,
+		}
 		if err := signIn.withCurrent(func() error {
 			reader.getEpoch = api.httpGetRawGeneration
 			reader.post = api.captureHttpPostInstallationWithLock()
@@ -67,6 +75,14 @@ func (self *Sidecar) OpenOtherDeviceReader(api *Api, expectedNetworkId, expected
 		reader.start()
 		ctx, cancel := context.WithTimeout(reader.ctx, reader.readTimeout)
 		defer cancel()
+		if signIn.daemon != nil {
+			if err := reader.openRemote(ctx); err != nil {
+				reader.Close()
+				return nil, err
+			}
+			go reader.watch()
+			return reader, nil
+		}
 		scope, err := local.CaptureMemberDeviceScope(ctx, networkId, memberId, sidecarId)
 		if err != nil || ctx.Err() != nil || !reader.publish(func() bool { return !scope.Retired() }) {
 			reader.Close()
@@ -76,6 +92,24 @@ func (self *Sidecar) OpenOtherDeviceReader(api *Api, expectedNetworkId, expected
 		go reader.watch()
 		return reader, nil
 	})
+}
+
+// Opens the review in the daemon.
+func (self *SidecarOtherDeviceReader) openRemote(ctx context.Context) error {
+	reply := &sidecar.MemberReviewDevicesReply{}
+	opened, err := openSidecarRemoteReview(ctx, self.signIn, sidecar.DaemonMethodMemberReviewDevices, &sidecar.MemberReviewOpenParams{}, reply)
+	if err != nil {
+		if errors.Is(err, errSidecarRemoteNoMethod) || !sidecarRemoteRefused(err) && !errors.Is(err, errSidecarDisclosureSignInChanged) {
+			return err
+		}
+		return errSidecarOtherDeviceUnavailable
+	}
+	opened.reviewId = reply.Review
+	if reply.ActingSidecarId != self.signIn.daemon.sidecar || !self.publish(func() bool { return true }) {
+		return errSidecarOtherDeviceUnavailable
+	}
+	self.remote, self.actingSidecarId = opened, reply.ActingSidecarId
+	return nil
 }
 
 func (self *SidecarOtherDeviceReader) start() {
@@ -128,12 +162,22 @@ func (self *SidecarOtherDeviceReader) watch() {
 	defer self.Close()
 	tick := time.NewTicker(self.watchInterval)
 	defer tick.Stop()
+	var remote <-chan time.Time
+	if self.remote != nil {
+		remoteTick := time.NewTicker(self.remoteWatchInterval)
+		defer remoteTick.Stop()
+		remote = remoteTick.C
+	}
 	for {
 		select {
 		case <-self.ctx.Done():
 			return
 		case <-tick.C:
 			if !self.IsActive() {
+				return
+			}
+		case <-remote:
+			if self.remote.ended(self.ctx) {
 				return
 			}
 		}
@@ -146,7 +190,7 @@ func (self *SidecarOtherDeviceReader) IsActive() bool {
 	if self == nil || self.ctx == nil || self.ctx.Err() != nil {
 		return false
 	}
-	if self.signInEnded() || self.scope.Retired() {
+	if self.signInEnded() || self.remote == nil && self.scope.Retired() {
 		self.Close()
 		return false
 	}
@@ -203,8 +247,11 @@ func (self *SidecarOtherDeviceReader) publish(coreCurrent func() bool) bool {
 
 // GetActingSidecarId identifies the current-device marker in this opening.
 func (self *SidecarOtherDeviceReader) GetActingSidecarId() *Id {
-	if self == nil || self.scope == nil {
+	if self == nil || self.scope == nil && self.remote == nil {
 		return nil
+	}
+	if self.remote != nil {
+		return sidecarIdOfValue(self.actingSidecarId)
 	}
 	return sidecarIdOfValue(self.scope.ActingSidecarId())
 }
@@ -214,6 +261,9 @@ func (self *SidecarOtherDeviceReader) GetActingSidecarId() *Id {
 type SidecarOtherDeviceInventory struct {
 	reader    *SidecarOtherDeviceReader
 	inventory *sidecar.MemberDeviceInventory
+	// in place of inventory where the daemon holds it
+	remote  *sidecarRemoteReview
+	devices []*SidecarDevice
 }
 
 // GetDevices reads the current member's verified inventory on the caller's thread.
@@ -224,6 +274,9 @@ func (self *SidecarOtherDeviceReader) GetDevices() (*SidecarOtherDeviceInventory
 		}
 		ctx, cancel := context.WithTimeout(self.ctx, self.readTimeout)
 		defer cancel()
+		if self.remote != nil {
+			return self.remoteDevices(ctx)
+		}
 		inventory, err := self.scope.Devices(ctx)
 		if err != nil || ctx.Err() != nil || !self.publish(inventory.Current) {
 			return nil, errSidecarOtherDeviceUnavailable
@@ -232,13 +285,56 @@ func (self *SidecarOtherDeviceReader) GetDevices() (*SidecarOtherDeviceInventory
 	})
 }
 
+// member.review.devices.list's reply.
+type sidecarControlReviewDevicesListReply struct {
+	Review sidecar.Id `json:"review"`
+	sidecarControlDevicesListReply
+}
+
+func (self *SidecarOtherDeviceReader) remoteDevices(ctx context.Context) (*SidecarOtherDeviceInventory, error) {
+	reply := &sidecarControlReviewDevicesListReply{}
+	params := &sidecar.MemberReviewParams{Network: self.signIn.daemon.network.String(), Review: self.remote.reviewId}
+	if err := self.remote.read(ctx, sidecar.DaemonMethodMemberReviewDevicesList, params, reply, errSidecarOtherDeviceUnavailable); err != nil {
+		return nil, err
+	}
+	if !self.publish(func() bool { return true }) {
+		return nil, errSidecarOtherDeviceUnavailable
+	}
+	return &SidecarOtherDeviceInventory{
+		reader: self, remote: self.remote.derived(reply.Review), devices: sidecarDevicesOfControl(reply.Devices),
+	}, nil
+}
+
+// Whether a review the daemon holds still stands for this reader.
+func (self *SidecarOtherDeviceReader) remoteCurrent(review *sidecarRemoteReview) error {
+	ctx, cancel := context.WithTimeout(self.ctx, self.readTimeout)
+	defer cancel()
+	if err := review.current(ctx, errSidecarOtherDeviceUnavailable); err != nil {
+		return err
+	}
+	if !self.publish(func() bool { return true }) {
+		return errSidecarOtherDeviceUnavailable
+	}
+	return nil
+}
+
 // GetDevices projects the captured inventory if its source is still current.
 func (self *SidecarOtherDeviceInventory) GetDevices() (*SidecarDeviceList, error) {
 	return traceWithReturnError(func() (*SidecarDeviceList, error) {
-		if self == nil || self.inventory == nil {
+		if self == nil || self.inventory == nil && self.remote == nil {
 			return nil, errSidecarOtherDeviceUnavailable
 		}
 		list := NewSidecarDeviceList()
+		if self.remote != nil {
+			for _, device := range self.devices {
+				copied := *device
+				list.Add(&copied)
+			}
+			if err := self.reader.remoteCurrent(self.remote); err != nil {
+				return nil, err
+			}
+			return list, nil
+		}
 		for _, row := range self.inventory.Devices() {
 			list.Add(&SidecarDevice{
 				SidecarId:        sidecarIdOfValue(row.SidecarId),
@@ -246,6 +342,7 @@ func (self *SidecarOtherDeviceInventory) GetDevices() (*SidecarDeviceList, error
 				This:             row.This,
 				ReadOnly:         row.ReadOnly,
 				Ephemeral:        row.Ephemeral,
+				CanApprove:       row.CanApprove,
 				State:            row.State,
 				AdmittedMillis:   sidecarMillisOf(row.AdmittedAt),
 				LastChangeMillis: sidecarMillisOf(row.LastChange),
@@ -263,6 +360,9 @@ func (self *SidecarOtherDeviceInventory) GetDevices() (*SidecarDeviceList, error
 type SidecarOtherDeviceReview struct {
 	reader *SidecarOtherDeviceReader
 	review *sidecar.MemberDeviceReview
+	// in place of review where the daemon holds it
+	remote *sidecarRemoteReview
+	reply  *sidecarControlDevicesPreviewReply
 }
 
 // PreviewRevokeDevice reads a plan or a typed refusal for the selected offer.
@@ -278,6 +378,9 @@ func (self *SidecarOtherDeviceReader) PreviewRevokeDevice(inventory *SidecarOthe
 		}
 		ctx, cancel := context.WithTimeout(self.ctx, self.readTimeout)
 		defer cancel()
+		if self.remote != nil {
+			return self.remotePreview(ctx, inventory, targetId, reason, lostAtMillis, sinceN)
+		}
 		lostAt := time.Time{}
 		if lostAtMillis != 0 {
 			lostAt = time.UnixMilli(lostAtMillis)
@@ -290,10 +393,52 @@ func (self *SidecarOtherDeviceReader) PreviewRevokeDevice(inventory *SidecarOthe
 	})
 }
 
+// member.review.devices.preview's reply.
+type sidecarControlReviewDevicesPreviewReply struct {
+	Review sidecar.Id `json:"review"`
+	sidecarControlDevicesPreviewReply
+}
+
+func (self *SidecarOtherDeviceReader) remotePreview(ctx context.Context, inventory *SidecarOtherDeviceInventory, targetId *Id,
+	reason string, lostAtMillis, sinceN int64) (*SidecarOtherDeviceReview, error) {
+	reply := &sidecarControlReviewDevicesPreviewReply{}
+	params := &sidecar.MemberReviewDevicesPreviewParams{
+		Network: self.signIn.daemon.network.String(), Review: inventory.remote.reviewId, SidecarId: sidecar.Id(targetId.id),
+		Reason: reason, LostAtMs: lostAtMillis, SinceN: uint64(sinceN),
+	}
+	if err := inventory.remote.read(ctx, sidecar.DaemonMethodMemberReviewDevicesPreview, params, reply, errSidecarOtherDeviceUnavailable); err != nil {
+		return nil, err
+	}
+	if !self.publish(func() bool { return true }) {
+		return nil, errSidecarOtherDeviceUnavailable
+	}
+	return &SidecarOtherDeviceReview{
+		reader: self, remote: self.remote.derived(reply.Review), reply: &reply.sidecarControlDevicesPreviewReply,
+	}, nil
+}
+
+func (self *SidecarOtherDeviceReview) remotePlan() (*SidecarRevokePlan, error) {
+	plan, err := sidecarRevokePlanOfControl(self.reply)
+	var refusal *sidecarDeviceRefusalError
+	if errors.As(err, &refusal) {
+		plan, err = sidecarRevokeRefusalOf(err), nil
+	}
+	if err != nil || plan.ParksSelfPosition < 0 || plan.SinceN < 0 {
+		return nil, errSidecarOtherDeviceUnavailable
+	}
+	if err := self.reader.remoteCurrent(self.remote); err != nil {
+		return nil, err
+	}
+	return plan, nil
+}
+
 // GetPlan returns the exact plan or typed refusal when its read can still be
 // published. Its fields are copies of the original native review.
 func (self *SidecarOtherDeviceReview) GetPlan() (*SidecarRevokePlan, error) {
 	return traceWithReturnError(func() (*SidecarRevokePlan, error) {
+		if self != nil && self.remote != nil {
+			return self.remotePlan()
+		}
 		if self == nil || self.review == nil {
 			return nil, errSidecarOtherDeviceUnavailable
 		}

@@ -507,6 +507,10 @@ func (self sidecarComputeNoDevice) clouds(ctx context.Context, role string, shap
 	return nil
 }
 
+func (self sidecarComputeNoDevice) cloudsWait() bool {
+	return false
+}
+
 func (self sidecarComputeNoDevice) launchPlan(ctx context.Context, spec sidecarComputeLaunchSpec) (*sidecarComputeLaunchPlan, error) {
 	return nil, errSidecarComputeNoDevice
 }

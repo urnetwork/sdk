@@ -24,16 +24,48 @@ func TestSidecarConnectionsListRequiresLocalIdentity(t *testing.T) {
 	}
 }
 
-// An unavailable backend answers a typed error without sending a method to the daemon.
-func TestSidecarConnectionsListRequiresLocalBackend(t *testing.T) {
-	daemon := newTestComputeDaemon(nil)
-	for _, sdk := range []*Sidecar{{}, {remote: daemon}} {
-		if data, err := sdk.Connections().List(); data != "" || !errors.Is(err, ErrSidecarComputeNotBuilt) {
-			t.Errorf("a Sidecar without a local core got %q, %v", data, err)
+// With no backend a read answers that the part is not built. Over a daemon each read sends its own method unconfirmed:
+// one that does not serve it answers unsupported, a refusal is the core's error, and rows come back as they were sent.
+func TestSidecarConnectionsReadsOverADaemon(t *testing.T) {
+	reads := func(owner *Sidecar) map[string]func() (string, error) {
+		connections := owner.Connections()
+		return map[string]func() (string, error){
+			sidecar.DaemonMethodConnectionsStatuses: connections.List,
+			sidecar.DaemonMethodConnectionsServices: connections.Services,
+			sidecar.DaemonMethodConnectionsServicesShown: func() (string, error) {
+				return connections.ServicesWithDisclosures("fr")
+			},
 		}
 	}
-	if calls := daemon.taken(); len(calls) != 0 {
-		t.Errorf("unexpected connection list calls: %+v", calls)
+	for method, read := range reads(&Sidecar{}) {
+		if data, err := read(); data != "" || !errors.Is(err, ErrSidecarComputeNotBuilt) {
+			t.Errorf("%s with no backend got %q, %v", method, data, err)
+		}
+	}
+	for method := range reads(&Sidecar{}) {
+		older := newTestComputeDaemon(nil)
+		if data, err := reads(&Sidecar{remote: older})[method](); data != "" || !errors.Is(err, errSidecarRemoteNoMethod) {
+			t.Errorf("%s of an older daemon got %q, %v", method, data, err)
+		}
+		if calls := older.taken(); len(calls) != 1 || calls[0].method != method || calls[0].confirmed {
+			t.Errorf("%s sent %+v", method, calls)
+		}
+		daemon := newTestComputeDaemon(map[string]any{method: []map[string]any{}})
+		if data, err := reads(&Sidecar{remote: daemon})[method](); data != "[]" || err != nil {
+			t.Errorf("%s of a member with none got %q, %v", method, data, err)
+		}
+	}
+	for code, want := range map[string]error{
+		sidecar.DaemonConnectionCodeNotEnrolled:  sidecar.ErrSidecarNoIdentity,
+		sidecar.DaemonConnectionCodePolicyUnread: sidecar.ErrComputePolicyUnread,
+		sidecar.DaemonConnectionCodeRefused:      sidecar.ErrConnectionRefused,
+		"a code of a later daemon":               sidecar.ErrConnectionRefused,
+	} {
+		daemon := newTestComputeDaemon(map[string]any{sidecar.DaemonMethodConnectionsServices: &sidecar.DaemonConnectionRefusalReply{
+			Refusal: &sidecar.DaemonConnectionRefusal{Code: code}}})
+		if data, err := (&Sidecar{remote: daemon}).Connections().Services(); data != "" || !errors.Is(err, want) {
+			t.Errorf("the refusal %s got %q, %v", code, data, err)
+		}
 	}
 }
 
@@ -330,19 +362,16 @@ func TestSidecarConnectionsServicesWithDisclosuresRequiresLocalIdentity(t *testi
 	}
 }
 
-// A configured remote alone cannot browse services.
-func TestSidecarConnectionsServicesRequiresLocalBackend(t *testing.T) {
-	daemon := newTestComputeDaemon(nil)
-	for _, owner := range []*Sidecar{{}, {remote: daemon}} {
-		if data, err := owner.Connections().Services(); data != "" || !errors.Is(err, ErrSidecarComputeNotBuilt) {
-			t.Errorf("an owner without a local core gave %q, %v", data, err)
+// An owner with neither a core nor a daemon has nothing to browse with, and a daemon too old to serve the browse answers
+// the id a screen shows.
+func TestSidecarConnectionsServicesNeedABackend(t *testing.T) {
+	for want, owner := range map[error]*Sidecar{ErrSidecarComputeNotBuilt: {}, errSidecarRemoteNoMethod: {remote: newTestComputeDaemon(nil)}} {
+		if data, err := owner.Connections().Services(); data != "" || !errors.Is(err, want) {
+			t.Errorf("the services: %q, %v, want %v", data, err, want)
 		}
-		if data, err := owner.Connections().ServicesWithDisclosures("fr-CA"); data != "" || !errors.Is(err, ErrSidecarComputeNotBuilt) {
-			t.Errorf("an owner without a local core gave %q, %v for disclosures", data, err)
+		if data, err := owner.Connections().ServicesWithDisclosures("fr-CA"); data != "" || !errors.Is(err, want) {
+			t.Errorf("the services with disclosures: %q, %v, want %v", data, err, want)
 		}
-	}
-	if calls := daemon.taken(); len(calls) != 0 {
-		t.Errorf("unexpected remote Browse calls: %+v", calls)
 	}
 }
 

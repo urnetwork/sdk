@@ -282,6 +282,8 @@ type SidecarProgramPage struct {
 	// a part of the page could not be read
 	Partial bool `json:"partial"`
 
+	// the first agent's name, "" where it is not known
+	entry  string
 	inputs []*SidecarProgramInput
 	status *sidecarProgramStatus
 	// the older first
@@ -363,7 +365,7 @@ func newSidecarProgramPage(encoded []byte, programId string, now time.Time) *Sid
 
 func (self *SidecarProgramPage) setNodes(object sidecarJsonObject) {
 	names := map[string]bool{}
-	entry, _ := object.text("entry")
+	self.entry = object.plainText("entry")
 	for _, one := range object.objects("nodes") {
 		node := &SidecarProgramNode{
 			Name: one.plainText("name"), Role: one.shownText("role"), Model: one.shownText("model"), Running: one.flag("running"),
@@ -378,7 +380,7 @@ func (self *SidecarProgramPage) setNodes(object sidecarJsonObject) {
 		case SidecarWorkActivityWorking, SidecarWorkActivityWaiting, SidecarWorkActivityIdle, SidecarWorkActivityOffline:
 			node.Activity = state
 		}
-		if node.Name == entry && node.Running && node.Place != nil && node.Place.Kind == SidecarProgramPlaceThisDevice {
+		if node.Name == self.entry && node.Running && node.Place != nil && node.Place.Kind == SidecarProgramPlaceThisDevice {
 			self.HereRunId = self.status.runId
 		}
 		self.Nodes.Add(node)

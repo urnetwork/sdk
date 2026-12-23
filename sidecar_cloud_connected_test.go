@@ -1,7 +1,7 @@
 //go:build !ios_extension && !js && !sidecar_page && !sidecar_http && !ios && !android && !sdk_mobile_bind
 
 // The enrolled local comparison refuses a disconnected device, a
-// selected provider, a stale visit and a request over a daemon.
+// selected provider and a stale visit, and never asks a daemon.
 package sdk
 
 import (
@@ -31,7 +31,12 @@ func TestSidecarCloudConnectedOfferRefusals(t *testing.T) {
 		}
 	}
 	valid := SidecarCloudSpec{Kind: sidecar.CloudKindAgentsEnclave, Size: "cpu-2"}
+	// a desktop app's visit is its daemon's alone, and its refusal stands
 	check(paired, &valid)
+	if methods := remote.methods(); len(methods) != 1 || methods[0] != sidecar.DaemonMethodCloudEnclaveOffers {
+		t.Fatal("the paired visit called", methods)
+	}
+	check(paired, nil)
 	check(setup, nil)
 	for _, change := range []string{"disconnected", "size", "store", "region", "disk", "overflow", "cloud", "kind", "services"} {
 		t.Log(change)
@@ -58,7 +63,7 @@ func TestSidecarCloudConnectedOfferRefusals(t *testing.T) {
 	}
 	setup.close()
 	check(setup, &valid)
-	if len(remote.methods()) > 0 || len(setup.plans) > 0 || len(paired.plans) > 0 || len(host.opened) > 0 {
+	if len(remote.methods()) > 1 || len(setup.plans) > 0 || len(paired.plans) > 0 || len(host.opened) > 0 {
 		t.Fatal("unexpected cloud setup or daemon effect")
 	}
 }

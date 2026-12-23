@@ -19,9 +19,12 @@ type testMailTools struct {
 	countErr    error
 	calendars   []*sidecarDeskCalendar
 	calendarErr error
+	approvals   sidecarAutoApprovalSettings
+	approvalErr error
 
 	countReads    int
 	calendarReads []string
+	approvalReads int
 	changed       func()
 }
 
@@ -62,6 +65,13 @@ func (self *testMailTools) listenCalendars(memberId string, changed func()) Sub 
 	return newSub(func() {
 		self.do(func() { self.changed = nil })
 	})
+}
+
+func (self *testMailTools) readApprovals(ctx context.Context) (sidecarAutoApprovalSettings, error) {
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	self.approvalReads += 1
+	return self.approvals, self.approvalErr
 }
 
 func (self *testMailTools) start(ctx context.Context) *SidecarMailToolsViewController {
@@ -217,6 +227,45 @@ func TestMailToolsCalendars(t *testing.T) {
 }
 
 // They are heard while the screen shows, and not after.
+// One setting for every inbox, read as the screen shows: the person comes back
+// from where they set it (B18).
+func TestMailToolsSayHowEventsAreApproved(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		source := newTestMailTools()
+		source.approvals = sidecarAutoApprovalSettings{modeId: SidecarAutoApprovalAsk}
+		view := source.start(ctx)
+		if mode := view.GetSnapshot().EventsModeId; mode != "" {
+			t.Fatalf("with no inbox chosen it says %q", mode)
+		}
+		view.Show(testMailSam, "")
+		for _, test := range []struct {
+			approvals sidecarAutoApprovalSettings
+			err       error
+			mode      string
+		}{
+			{sidecarAutoApprovalSettings{modeId: SidecarAutoApprovalAsk}, nil, SidecarAutoApprovalAsk},
+			{sidecarAutoApprovalSettings{modeId: SidecarAutoApprovalAuto}, nil, SidecarAutoApprovalAuto},
+			// the network lets nothing in by itself, whatever the person chose
+			{sidecarAutoApprovalSettings{modeId: SidecarAutoApprovalAuto, networkRefuses: true}, nil, SidecarAutoApprovalAsk},
+			// what cannot be read is not what it was
+			{sidecarAutoApprovalSettings{}, &sidecarReadError{offline: true}, ""},
+		} {
+			source.do(func() {
+				source.approvals = test.approvals
+				source.approvalErr = test.err
+				source.approvalReads = 0
+			})
+			view.Stop()
+			view.Start()
+			time.Sleep(time.Second)
+			if snapshot := view.GetSnapshot(); snapshot.EventsModeId != test.mode || source.approvalReads != 1 {
+				t.Errorf("%+v, %v says %q after %d reads", test.approvals, test.err, snapshot.EventsModeId, source.approvalReads)
+			}
+		}
+		view.Close()
+	})
+}
+
 func TestMailToolsHearCalendars(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		source := newTestMailTools()

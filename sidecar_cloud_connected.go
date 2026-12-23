@@ -1,12 +1,11 @@
 //go:build !ios_extension && !js && !sidecar_page && !sidecar_http
 
-// QD-2195. A display-only comparison for the local T3 create sheet.
+// QD-2195. A display-only comparison for the T3 create sheet, on this
+// device's core or its daemon's (owner decision 1100).
 // A connected cloud selection leads to the existing CL1 flow.
 package sdk
 
 import (
-	"encoding/json"
-
 	"github.com/urnetwork/sidecar"
 )
 
@@ -25,44 +24,23 @@ func (self *SidecarCloudSetup) EnclaveOffers(spec *SidecarCloudSpec, callback Si
 	}
 	go func() {
 		response, err := traceWithReturnError(func() (*SidecarBytes, error) {
-			encoded := self.connectedEnclavePrices(request)
-			if len(encoded) == 0 {
-				return &SidecarBytes{Code: sidecar.CloudCodeNotOffered, Message: "Connected cloud prices are unavailable on this device."}, nil
-			}
-			return &SidecarBytes{Ok: true, Data: encoded}, nil
+			encoded, err := self.connectedEnclavePrices(request)
+			return sidecarCloudComparisonBytes(encoded, err, "Connected cloud prices are unavailable on this device."), nil
 		})
 		callback.Result(response, err)
 	}()
 }
 
-// Keep the same local visit and key host across both reads. A paired
-// connection cannot be substituted, even when the first read fails.
-func (self *SidecarCloudSetup) connectedEnclavePrices(request sidecar.CloudPlanArgs) []byte {
-	if self == nil || self.owner == nil || self.args == nil || self.args.local == nil || self.args.remote != nil ||
-		request.Kind == "" || request.Shape == "" || request.Cloud != "" || request.Region != "" || request.DataDiskGiB < 0 {
-		return nil
+// Keep the same visit and key host across both reads. Neither the local
+// nor the paired one is substituted for the other when a read fails.
+func (self *SidecarCloudSetup) connectedEnclavePrices(request sidecar.CloudPlanArgs) ([]byte, error) {
+	if request.Kind == "" || request.Shape == "" || request.Cloud != "" || request.Region != "" || request.DataDiskGiB < 0 {
+		return nil, nil
 	}
-	ctx := self.ctx()
-	local := self.args.local
-	if self.owner.Core() != local || ctx.Err() != nil {
-		return nil
+	visit := self.comparisonVisit()
+	if visit == nil {
+		return nil, nil
 	}
-	wizard := self.registeredRegionWizard()
-	if wizard == nil {
-		return nil
-	}
-	prices, err := wizard.EnclaveOffers(ctx, request)
-	if err != nil || len(prices) == 0 {
-		return nil
-	}
-	encoded, err := json.Marshal(prices)
-	if err != nil || ctx.Err() != nil || self.owner.Core() != local {
-		return nil
-	}
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	if self.closed || self.wizard != wizard {
-		return nil
-	}
-	return encoded
+	prices, err := visit.EnclaveOffers(self.ctx(), request)
+	return sidecarCloudRows(visit, prices, err)
 }
