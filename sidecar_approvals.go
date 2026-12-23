@@ -768,19 +768,18 @@ func (self *SidecarApprovals) DecideEvents(approvalId *Id, events *Int64List, ca
 // Decide and DecideEvents: selected nil for none.
 func (self *SidecarApprovals) decide(approvalId *Id, decision string, selected []uint32, shown *sidecarDeliveryCard, callback SidecarResultCallback) {
 	trace(func() {
-		var id sidecar.Id
-		named := approvalId != nil
-		if named {
-			id = sidecar.Id(approvalId.id)
-		}
 		sidecarApprovalsAnswer(self, func(ctx context.Context) *SidecarResult {
-			if !named {
-				return sidecarApprovalsResultOf("", cmp.Or(self.callErr(), errSidecarApprovalsArgument))
-			}
-			return sidecarApprovalsResultOf(self.decideItem(ctx, id, decision, selected, shown, func(item *SidecarApprovalItem) error {
-				return nil
-			}))
+			return sidecarApprovalsResultOf(self.decideWithCtx(ctx, approvalId, decision, selected, shown))
 		}, connect.ApiCallback[*SidecarResult](callback))
+	})
+}
+
+func (self *SidecarApprovals) decideWithCtx(ctx context.Context, approvalId *Id, decision string, selected []uint32, shown *sidecarDeliveryCard) (string, error) {
+	if approvalId == nil {
+		return "", cmp.Or(self.callErr(), errSidecarApprovalsArgument)
+	}
+	return self.decideItem(ctx, sidecar.Id(approvalId.id), decision, selected, shown, func(item *SidecarApprovalItem) error {
+		return nil
 	})
 }
 
