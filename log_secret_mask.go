@@ -29,6 +29,8 @@ package sdk
 // proxy's signed id, which is a login's name or a host's; Stripe's client secrets,
 // a Team's invitations, auth keys and SCIM bearers, and api keys.
 //
+// A private key over several lines is masked before this (logPrivateKeyLines).
+//
 // One pass over the line, which allocates nothing when there is no secret, as
 // in most lines.
 
@@ -510,7 +512,8 @@ func logSecretNameDigits(text []byte, from int, end int) int {
 func isLogSecretValue(kind logSecretKind, value []byte) bool {
 	switch kind {
 	case logSecretKindAny, logSecretKindWords:
-		return 0 < len(value) && !isLogMask(value) && !logSecretNoValues[logSecretWordOf(value, make([]byte, 0, logSecretNameMaxLength))]
+		// a private key's first marker is none: its key is masked by its lines
+		return 0 < len(value) && !isLogMask(value) && string(value) != "-----BEGIN" && !logSecretNoValues[logSecretWordOf(value, make([]byte, 0, logSecretNameMaxLength))]
 	}
 	return isLogSecretGenerated(value)
 }

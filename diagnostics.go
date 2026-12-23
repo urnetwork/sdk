@@ -326,6 +326,13 @@ func ExportDiagnosticBundle(destPath string, opts *ExportOptions) (*ExportResult
 		}
 		transform = redactor.redactLine
 	}
+	// transform for the lines of one log
+	newLogTransform := func() func(string) string {
+		if transform == nil {
+			return nil
+		}
+		return redactor.linesOf(transform)
+	}
 
 	FlushGlog()
 
@@ -393,7 +400,7 @@ func ExportDiagnosticBundle(destPath string, opts *ExportOptions) (*ExportResult
 		// a file of log_special_files.go goes as its carried section, and
 		// masked when it is masked, whether or not the export is redacted
 		var entryReader io.Reader = f
-		entryTransform := transform
+		entryTransform := newLogTransform()
 		if specialFile, special := logSpecialFileOf(info.Name); special {
 			section, sectionErr := logSpecialFileSection(f, fi.Size(), specialFile.carriedByteCount(fi.Size()))
 			if sectionErr == nil && specialFile.Masked && redactor == nil {
@@ -410,7 +417,7 @@ func ExportDiagnosticBundle(destPath string, opts *ExportOptions) (*ExportResult
 			}
 			entryReader = section
 			if specialFile.Masked {
-				entryTransform = redactor.maskLogLine
+				entryTransform = redactor.linesOf(redactor.maskLogLine)
 			}
 		}
 		err = zipWriteLogFileEntry(zipWriter, "logs/"+info.Source+"/"+info.Name, entryReader, fi, entryTransform)
@@ -468,7 +475,7 @@ func ExportDiagnosticBundle(destPath string, opts *ExportOptions) (*ExportResult
 				"platform/"+opts.platformNames.Get(i),
 				strings.NewReader(opts.platformLogs.Get(i)),
 				nil,
-				transform,
+				newLogTransform(),
 			)
 			if err != nil {
 				return fail(err)

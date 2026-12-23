@@ -396,7 +396,7 @@ func (self *uploadLogsPlan) writeZip(w io.Writer, log connect.Logger) (int, erro
 		} else {
 			section = io.NewSectionReader(file, 0, logFileInfo.ByteCount)
 		}
-		byteCount, err := zipWriteMaskedEntry(zipWriter, self.zipName(logFileInfo), section, fileInfo, redactor.maskLogLine, remainingByteCount)
+		byteCount, err := zipWriteMaskedEntry(zipWriter, self.zipName(logFileInfo), section, fileInfo, redactor.linesOf(redactor.maskLogLine), remainingByteCount)
 		remainingByteCount -= byteCount
 		return err
 	}
