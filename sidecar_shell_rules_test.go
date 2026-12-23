@@ -233,7 +233,7 @@ func TestSidecarShellRows(t *testing.T) {
 		"privacy", "disclosures",
 		"other_devices", "connected_services", "calendars",
 		"agents", "models", "memory", "default_mentor",
-		"widgets", "extenders", "check_ip", "review",
+		"provider", "blocked_locations", "balance_codes", "embed", "widgets", "extenders", "check_ip", "review",
 		"survey",
 	})
 	// a group's rows are together, so an app titles each group once

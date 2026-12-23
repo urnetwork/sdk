@@ -96,6 +96,10 @@ const (
 	SidecarShellRowModels             = "models"
 	SidecarShellRowMemory             = "memory"
 	SidecarShellRowDefaultMentor      = "default_mentor"
+	SidecarShellRowProvider           = "provider"
+	SidecarShellRowBlockedLocations   = "blocked_locations"
+	SidecarShellRowBalanceCodes       = "balance_codes"
+	SidecarShellRowEmbed              = "embed"
 	SidecarShellRowWidgets            = "widgets"
 	SidecarShellRowExtenders          = "extenders"
 	SidecarShellRowCheckIp            = "check_ip"
@@ -381,6 +385,10 @@ func (self sidecarShellGate) settingsRows() []sidecarShellRow {
 		{id: SidecarShellRowModels, groupId: SidecarShellGroupAgents},
 		{id: SidecarShellRowMemory, groupId: SidecarShellGroupAgents},
 		{id: SidecarShellRowDefaultMentor, groupId: SidecarShellGroupAgents},
+		{id: SidecarShellRowProvider, groupId: SidecarShellGroupMore},
+		{id: SidecarShellRowBlockedLocations, groupId: SidecarShellGroupMore},
+		{id: SidecarShellRowBalanceCodes, groupId: SidecarShellGroupMore},
+		{id: SidecarShellRowEmbed, groupId: SidecarShellGroupMore},
 		{id: SidecarShellRowWidgets, groupId: SidecarShellGroupMore},
 		{id: SidecarShellRowExtenders, groupId: SidecarShellGroupMore},
 		{id: SidecarShellRowCheckIp, groupId: SidecarShellGroupMore},
