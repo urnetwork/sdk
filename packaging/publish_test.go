@@ -205,7 +205,7 @@ func TestRegistryWireMetadataIncludesBuildDependenciesAndRenames(t *testing.T) {
 	dir := t.TempDir()
 	textFile(filepath.Join(dir, "README.md"), "SDK")
 	var crate cargoPackage
-	must(json.Unmarshal([]byte(`{"name":"urnetwork-sdk","version":"1.2.3","readme":"README.md","features":{},"dependencies":[{"name":"ureq","req":"^3","source":"registry+https://github.com/rust-lang/crates.io-index","features":[],"uses_default_features":true,"kind":"build","rename":"http"}]}`), &crate))
+	must(json.Unmarshal([]byte(`{"name":"urnetwork","version":"1.2.3","readme":"README.md","features":{},"dependencies":[{"name":"ureq","req":"^3","source":"registry+https://github.com/rust-lang/crates.io-index","features":[],"uses_default_features":true,"kind":"build","rename":"http"}]}`), &crate))
 	meta := crate.publishMetadata(dir)
 	deps := meta["deps"].([]map[string]any)
 	if deps[0]["kind"] != "build" || *deps[0]["explicit_name_in_toml"].(*string) != "http" {

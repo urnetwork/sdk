@@ -25,16 +25,16 @@ import (
 	"time"
 )
 
-var registryOrder = []string{"npm", "pypi", "nuget", "rubygems", "crates", "maven", "swift", "cocoapods", "conan", "vcpkg"}
+var registryOrder = []string{"npm", "pypi", "nuget", "rubygems", "crates", "maven", "swift", "conan", "vcpkg"}
 var repositoryName = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 var registryCredentials = map[string][]string{
 	"npm": {"NPM_TOKEN", "NODE_AUTH_TOKEN"}, "pypi": {"TWINE_PASSWORD", "PYPI_TOKEN"},
 	"nuget": {"NUGET_API_KEY"}, "rubygems": {"GEM_HOST_API_KEY"}, "crates": {"CARGO_REGISTRY_TOKEN"},
 	"maven": {"MAVEN_CENTRAL_USERNAME", "MAVEN_CENTRAL_PASSWORD", "SDK_GPG_KEY_ID"},
-	"swift": {"SDK_SWIFT_GIT_TOKEN"}, "cocoapods": {"COCOAPODS_TRUNK_TOKEN"},
+	"swift": {"SDK_SWIFT_GIT_TOKEN"},
 	"conan": {"CONAN_LOGIN_USERNAME", "CONAN_PASSWORD"}, "vcpkg": {"SDK_VCPKG_GIT_TOKEN"},
 }
-var registryLanguage = map[string]string{"npm": "js", "pypi": "python", "nuget": "csharp", "rubygems": "ruby", "crates": "rust", "maven": "java", "swift": "swift", "cocoapods": "swift", "conan": "cgo", "vcpkg": "cgo"}
+var registryLanguage = map[string]string{"npm": "js", "pypi": "python", "nuget": "csharp", "rubygems": "ruby", "crates": "rust", "maven": "java", "swift": "swift", "conan": "cgo", "vcpkg": "cgo"}
 
 func hasCredential(registry string) bool {
 	names, ok := registryCredentials[registry]
@@ -137,13 +137,77 @@ func publishNpm(artifacts []string) {
 	}
 	for _, p := range artifacts {
 		if strings.HasSuffix(p, ".tgz") {
-			command(temp, e, "npm", "publish", p, "--ignore-scripts", "--access", "public", "--registry", "https://registry.npmjs.org", "--tag", env("SDK_PACKAGE_CHANNEL", "nightly"))
+			npmUpload(temp, e, p)
 		}
 	}
 }
-func publishPyPI(artifacts []string) {
+
+// Uploads one tarball. A failure names what npm answered.
+func npmUpload(dir string, environment map[string]string, tarball string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "npm", "publish", tarball, "--ignore-scripts", "--access", "public", "--registry", "https://registry.npmjs.org", "--tag", env("SDK_PACKAGE_CHANNEL", "nightly"))
+	cmd.Dir = dir
+	cmd.Env = withEnv(environment)
+	cmd.Stdout = os.Stdout
+	var answer bytes.Buffer
+	cmd.Stderr = io.MultiWriter(os.Stderr, &answer)
+	err := cmd.Run()
+	require(err == nil, "npm publish %s: %v%s", filepath.Base(tarball), err, npmAnswer(answer.String()))
+}
+
+// The error code of npm's output and the first line that explains it.
+func npmAnswer(stderr string) string {
+	lines := []string{}
+	for _, line := range strings.Split(stderr, "\n") {
+		if line, ok := strings.CutPrefix(strings.TrimSpace(line), "npm error "); ok && len(lines) < 2 {
+			lines = append(lines, line)
+		}
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return ": " + strings.Join(lines, ": ")
+}
+
+// npmNameResult says whether a release published the second npm name.
+type npmNameResult struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	Failed  string `json:"failed,omitempty"`
+}
+
+// Publishes the built npm packages: the first name, then `urnetwork`. A release
+// depends on the first name alone, so a failure of the second is a warning, and
+// its reason stays in js/release/npm-name.json for the release's report.
+func publishNpmNames(version string) {
+	publishRegistry("npm", "", version)
+	if !hasCredential("npm") {
+		return
+	}
+	result := npmNameResult{Name: packageName, Version: version}
+	if err := attempt(func() { publishRegistry("npm", npmNameOut(), version) }); err != nil {
+		result.Failed = err.Error()
+		fmt.Printf("WARNING: npm %s@%s is not published: %v\n", packageName, version, err)
+	}
+	jsonWrite(path("js/release/npm-name.json"), result)
+}
+
+// The twine to upload with: SDK_TWINE, the one on PATH, or one installed beside
+// the build tools.
+func twineExecutable() string {
+	if twine := os.Getenv("SDK_TWINE"); twine != "" {
+		return twine
+	}
+	if twine, err := exec.LookPath("twine"); err == nil {
+		return twine
+	}
 	python := buildPython()
 	command(root, nil, python, "-m", "pip", "install", "twine>=6,<7")
+	return filepath.Join(filepath.Dir(python), "twine")
+}
+func publishPyPI(artifacts []string) {
+	twine := twineExecutable()
 	e := map[string]string{"TWINE_USERNAME": "__token__", "TWINE_PASSWORD": env("TWINE_PASSWORD", os.Getenv("PYPI_TOKEN")), "TWINE_NON_INTERACTIVE": "1"}
 	wheels := []string{}
 	for _, p := range artifacts {
@@ -153,8 +217,8 @@ func publishPyPI(artifacts []string) {
 	}
 	require(len(wheels) > 0, "PyPI requires wheels")
 	// The developer sdist requires the source checkout; it is not a public install.
-	command(root, e, python, append([]string{"-m", "twine", "check"}, wheels...)...)
-	command(root, e, python, append([]string{"-m", "twine", "upload", "--non-interactive", "--repository-url", "https://upload.pypi.org/legacy/"}, wheels...)...)
+	command(root, e, twine, append([]string{"check"}, wheels...)...)
+	command(root, e, twine, append([]string{"upload", "--non-interactive", "--repository-url", "https://upload.pypi.org/legacy/"}, wheels...)...)
 }
 func (c registryClient) publishNuget(artifacts []string) {
 	found := false
@@ -280,9 +344,9 @@ func mavenBundle(artifacts []string, version, dir string) string {
 			continue
 		}
 		found = true
-		artifact := "urnetwork-sdk"
-		if strings.HasPrefix(filepath.Base(p), "urnetwork-sdk-android-") {
-			artifact = "urnetwork-sdk-android"
+		artifact := packageName
+		if strings.HasPrefix(filepath.Base(p), androidPackageName+"-") {
+			artifact = androidPackageName
 		}
 		target := filepath.Join(temp, "io/ur", artifact, version, filepath.Base(p))
 		copyFile(p, target)
@@ -397,15 +461,6 @@ func publishRegistry(registry, dir, version string) {
 		publishConan(artifacts)
 	case "vcpkg":
 		publishVcpkg(artifacts, version)
-	case "cocoapods":
-		found := false
-		for _, p := range artifacts {
-			if strings.HasSuffix(p, ".podspec") {
-				found = true
-				command(root, nil, "pod", "trunk", "push", p, "--allow-warnings")
-			}
-		}
-		require(found, "missing CocoaPods spec")
 	}
 	jsonWrite(filepath.Join(dir, "published-"+registry+".json"), map[string]any{"registry": registry, "version": version, "manifest_sha256": hash(filepath.Join(dir, "manifest.json"))})
 	fmt.Println("Published", registry, version)

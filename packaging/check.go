@@ -58,7 +58,7 @@ func checkPackage(language, out string) {
 		if runtime.GOOS == "windows" {
 			python = filepath.Join(temp, "venv/Scripts/python.exe")
 		}
-		command(temp, e, python, "-m", "pip", "install", "--no-index", "--find-links", filepath.Join(out, "artifacts"), "--pre", "urnetwork-sdk")
+		command(temp, e, python, "-m", "pip", "install", "--no-index", "--find-links", filepath.Join(out, "artifacts"), "--pre", packageName)
 		command(temp, e, python, path("packaging/smoke_python.py"))
 	case "java":
 		// Maven may select a different JDK from PATH, including its wrapper default.
@@ -126,7 +126,7 @@ func checkPackage(language, out string) {
 		}()
 		cp := filepath.Join(temp, "classpath")
 		command(filepath.Join(out, "project"), e, "mvn", "-q", "dependency:build-classpath", "-Dmdep.outputFile="+cp)
-		jar := filepath.Join(out, "artifacts", "urnetwork-sdk-"+manifest.Version+".jar")
+		jar := filepath.Join(out, "artifacts", packageName+"-"+manifest.Version+".jar")
 		command(temp, e, java, "-cp", jar+string(os.PathListSeparator)+strings.TrimSpace(string(read(cp))), path("packaging/Smoke.java"))
 	case "csharp":
 		d := requireDotnet()
@@ -134,8 +134,8 @@ func checkPackage(language, out string) {
 		e["NUGET_PACKAGES"] = filepath.Join(temp, "nuget-cache")
 		copyFile(path("csharp/global.json"), filepath.Join(temp, "global.json"))
 		command(temp, e, d.executable, "new", "console", "--framework", "net8.0", "--output", temp)
-		command(temp, e, d.executable, "add", "package", "URnetwork.SDK", "--version", manifest.Version, "--source", filepath.Join(out, "artifacts"))
-		textFile(filepath.Join(temp, "Program.cs"), `using URnetwork.SDK;
+		command(temp, e, d.executable, "add", "package", nugetPackageName, "--version", manifest.Version, "--source", filepath.Join(out, "artifacts"))
+		textFile(filepath.Join(temp, "Program.cs"), `using URnetwork;
 Console.WriteLine(Sdk.Version);
 if (Raw.urnet_abi_version() != 2) throw new Exception("ABI");
 var id = Sdk.TakeString(Raw.urnet_new_id());
@@ -173,16 +173,16 @@ Raw.urnet_network_space_manager_close(handle.Value);
 		for name, b := range tarFiles(archive) {
 			write(filepath.Join(temp, name), b)
 		}
-		source := filepath.Join(temp, "urnetwork-sdk-"+manifest.Version)
+		source := filepath.Join(temp, packageName+"-"+manifest.Version)
 		require(exists(source), "unexpected crate root")
 		consumer := filepath.Join(temp, "consumer")
 		mkdir(filepath.Join(consumer, "src"))
-		textFile(filepath.Join(consumer, "Cargo.toml"), fmt.Sprintf("[package]\nname=\"package-check\"\nversion=\"0.1.0\"\nedition=\"2021\"\n[dependencies]\nurnetwork-sdk={path=%q}\n", filepath.ToSlash(source)))
+		textFile(filepath.Join(consumer, "Cargo.toml"), fmt.Sprintf("[package]\nname=\"package-check\"\nversion=\"0.1.0\"\nedition=\"2021\"\n[dependencies]\n%s={path=%q}\n", packageName, filepath.ToSlash(source)))
 		textFile(filepath.Join(consumer, "src/main.rs"), `fn main() -> std::io::Result<()> {
-    println!("{}", urnetwork_sdk::version()?);
-    let raw=urnetwork_sdk::native()?;
+    println!("{}", urnetwork::version()?);
+    let raw=urnetwork::native()?;
     assert_eq!(unsafe{(raw.urnet_abi_version)()},2);
-    let id=unsafe{urnetwork_sdk::take_string((raw.urnet_new_id)())}.unwrap();
+    let id=unsafe{urnetwork::take_string((raw.urnet_new_id)())}.unwrap();
     assert_eq!(id.len(),36);
     Ok(())
 }

@@ -1,6 +1,6 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
-  <groupId>io.ur</groupId><artifactId>urnetwork-sdk</artifactId><version>0.0.1-dev.0</version>
+  <groupId>io.ur</groupId><artifactId>urnetwork</artifactId><version>0.0.1-dev.0</version>
   <name>URnetwork SDK</name><description>URnetwork desktop JVM bindings over the CGo SDK</description>
   <url>https://ur.io</url>
   <licenses><license><name>MPL-2.0</name><url>https://mozilla.org/MPL/2.0/</url></license></licenses>

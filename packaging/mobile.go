@@ -22,7 +22,7 @@ func packageMobile(language string) {
 		require(exists(aar) && exists(sources), "build the Android SDK first, or set SDK_ANDROID_AAR and SDK_ANDROID_SOURCES")
 		out := path("java/dist/artifacts")
 		mkdir(out)
-		base := "urnetwork-sdk-android-" + v
+		base := androidPackageName + "-" + v
 		copyFile(aar, filepath.Join(out, base+".aar"))
 		copyFile(sources, filepath.Join(out, base+"-sources.jar"))
 		temp, cleanup := temporary("urnetwork-android-javadoc-")
@@ -62,14 +62,14 @@ func packageMobile(language string) {
 		zipTree(filepath.Join(temp, "docs"), filepath.Join(out, base+"-javadoc.jar"))
 		validateJavadoc(filepath.Join(out, base+"-javadoc.jar"))
 		textFile(filepath.Join(out, base+".pom"), fmt.Sprintf(`<project xmlns="http://maven.apache.org/POM/4.0.0">
-<modelVersion>4.0.0</modelVersion><groupId>io.ur</groupId><artifactId>urnetwork-sdk-android</artifactId>
+<modelVersion>4.0.0</modelVersion><groupId>io.ur</groupId><artifactId>%s</artifactId>
 <version>%s</version><packaging>aar</packaging><name>URnetwork Android SDK</name>
 <description>URnetwork gomobile Android binding</description><url>https://ur.io</url>
 <licenses><license><name>MPL-2.0</name><url>https://mozilla.org/MPL/2.0/</url></license></licenses>
 <scm><url>https://github.com/urnetwork/sdk</url></scm>
 <developers><developer><id>urnetwork</id><name>URnetwork</name><email>support@ur.io</email></developer></developers>
 </project>
-`, v))
+`, androidPackageName, v))
 		manifestFile := path("java/dist/manifest.json")
 		var inv inventory
 		jsonRead(manifestFile, &inv)
@@ -98,20 +98,6 @@ let package = Package(
 )
 `, url, digest))
 		textFile(filepath.Join(out, "URnetworkSdkSupport.swift"), "// Propagates the static Go runtime's system resolver link dependency.\npublic enum URnetworkSdkSupport {}\n")
-		textFile(filepath.Join(out, "URnetworkSdk.podspec"), fmt.Sprintf(`Pod::Spec.new do |s|
-  s.name = 'URnetworkSdk'
-  s.version = '%s'
-  s.summary = 'URnetwork userspace networking SDK'
-  s.homepage = 'https://ur.io'
-  s.license = { :type => 'MPL-2.0' }
-  s.author = { 'URnetwork' => 'support@ur.io' }
-  s.source = { :http => '%s', :sha256 => '%s' }
-  s.ios.deployment_target = '16.0'
-  s.osx.deployment_target = '13.5'
-  s.vendored_frameworks = 'URnetworkSdk.xcframework'
-  s.libraries = 'resolv'
-end
-`, v, url, digest))
 		jsonWrite(filepath.Join(out, "URnetworkSdk.json"), map[string]string{v: url})
 		copyFile(path("LICENSE"), filepath.Join(out, "LICENSE"))
 		copyFile(path("NOTICE"), filepath.Join(out, "NOTICE"))

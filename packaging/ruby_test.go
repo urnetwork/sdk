@@ -76,7 +76,7 @@ abort "correct CPU is not installable" unless match.(wanted)
 }
 
 func TestRubyPackageCheckPinsHostFFIPlatform(t *testing.T) {
-	out, artifact := fixturePackage(t, "urnetwork-sdk.fixture.gem")
+	out, artifact := fixturePackage(t, "urnetwork.fixture.gem")
 	bin := t.TempDir()
 	log := filepath.Join(bin, "commands")
 	ffiCommand := "install ffi -v 1.17.4 --no-document"

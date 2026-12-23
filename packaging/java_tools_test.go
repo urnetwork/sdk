@@ -34,7 +34,7 @@ func newJavaCheckFixture(t *testing.T, system, arch string, platforms []string) 
 		dependency: filepath.Join(dir, "dependency.jar"),
 	}
 	fixture.maven = filepath.Join(fixture.bin, "mvn")
-	fixture.artifactPath = filepath.Join(fixture.out, "artifacts", "urnetwork-sdk-2026.1.1-1.jar")
+	fixture.artifactPath = filepath.Join(fixture.out, "artifacts", "urnetwork-2026.1.1-1.jar")
 	textFile(fixture.artifactPath, "synthetic checked jar")
 	textFile(fixture.dependency, "synthetic dependency")
 	mkdir(filepath.Join(fixture.out, "project"))

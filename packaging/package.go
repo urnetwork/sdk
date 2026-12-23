@@ -169,7 +169,7 @@ func stagedProject(language, out string) string {
 	copyTree(path(language), stage, skip)
 	copyFile(path("LICENSE"), filepath.Join(stage, "LICENSE"))
 	copyFile(path("NOTICE"), filepath.Join(stage, "NOTICE"))
-	for _, name := range []string{"pyproject.toml", "pom.xml", "Cargo.toml", "urnetwork-sdk.gemspec", "URnetwork.SDK.csproj"} {
+	for _, name := range []string{"pyproject.toml", "pom.xml", "Cargo.toml", "urnetwork.gemspec", "URnetwork.csproj"} {
 		p := filepath.Join(stage, name)
 		if !exists(p) {
 			continue
@@ -222,7 +222,7 @@ func buildPackage(language string, m nativeManifest, out string) {
 					cpu = "arm64"
 				}
 				platform := cpu + "-" + map[string]string{"darwin": "darwin", "linux": "linux", "windows": "mingw-ucrt"}[system]
-				command(stage, map[string]string{"SDK_GEM_PLATFORM": platform}, "gem", "build", "urnetwork-sdk.gemspec", "--output", filepath.Join(artifacts, "urnetwork-sdk-"+languageVersion(language, packageVersion())+"-"+platform+".gem"))
+				command(stage, map[string]string{"SDK_GEM_PLATFORM": platform}, "gem", "build", "urnetwork.gemspec", "--output", filepath.Join(artifacts, packageName+"-"+languageVersion(language, packageVersion())+"-"+platform+".gem"))
 			}
 		}
 		if language == "python" {
@@ -235,7 +235,7 @@ func buildPackage(language string, m nativeManifest, out string) {
 		for _, p := range glob(filepath.Join(stage, "target/*.jar")) {
 			copyFile(p, filepath.Join(artifacts, filepath.Base(p)))
 		}
-		copyFile(filepath.Join(stage, "pom.xml"), filepath.Join(artifacts, "urnetwork-sdk-"+packageVersion()+".pom"))
+		copyFile(filepath.Join(stage, "pom.xml"), filepath.Join(artifacts, packageName+"-"+packageVersion()+".pom"))
 	case "csharp":
 		stageNative(language, stage, m)
 		d := requireDotnet()

@@ -15,6 +15,6 @@ is set (`UR_EGRESS_PASSWORD` or `--password-file`). Ctrl-C removes the hosted
 proxy the egress created.
 
 The same egress ships as `bringyour/egress` on Docker Hub and in the pip
-package `urnetwork-sdk` (`urnetwork-egress`). Options, the hosted proxy it
+package `urnetwork` (`urnetwork-egress`). Options, the hosted proxy it
 uses and how to verify a release:
 [egress/README.md](https://github.com/urnetwork/sdk/tree/main/egress#readme).

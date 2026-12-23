@@ -341,7 +341,7 @@ func main() {
 			os.Exit(1)
 		}
 	}()
-	require(len(os.Args) >= 2, "usage: packaging generate/check-generated | native/package/check LANGUAGE | init/check-tools csharp | npm package/check | mobile android/swift | publish REGISTRY | release PHASE")
+	require(len(os.Args) >= 2, "usage: packaging generate/check-generated | native/package/check LANGUAGE | init/check-tools csharp | npm package/check/package-name TARBALL/check-name | mobile android/swift | publish REGISTRY | release PHASE")
 	action := os.Args[1]
 	arg := ""
 	if len(os.Args) > 2 {
@@ -379,11 +379,18 @@ func main() {
 	case "check":
 		checkPackage(arg, packageOut(arg))
 	case "npm":
-		if arg == "package" {
+		switch arg {
+		case "package":
 			packageNpm()
-		} else {
-			require(arg == "check", "unknown npm action")
+		case "check":
 			checkNpm()
+		case "package-name":
+			require(len(os.Args) == 4, "npm package-name needs the published tarball")
+			packageNpmName(os.Args[3])
+		case "check-name":
+			checkNpmPackage(npmNameOut(), packageName, "")
+		default:
+			panic("unknown npm action")
 		}
 	case "mobile":
 		packageMobile(arg)
@@ -396,7 +403,11 @@ func main() {
 		if arg == "npm" {
 			version = npmPackageVersion()
 		}
-		publishRegistry(arg, dir, version)
+		if arg == "npm" && dir == "" {
+			publishNpmNames(version)
+		} else {
+			publishRegistry(arg, dir, version)
+		}
 	case "release":
 		releaseStage(arg)
 	default:

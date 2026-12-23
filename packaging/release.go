@@ -134,10 +134,10 @@ func releaseStage(phase string) {
 			}
 		}
 	case "mobile":
-		if hasCredential("swift") || hasCredential("cocoapods") {
+		if hasCredential("swift") {
 			command(path("swift"), map[string]string{"SDK_PACKAGE_VERSION": packageVersion()}, "make", "package", "check-package")
 		} else {
-			fmt.Println("SKIP SwiftPM, Carthage and CocoaPods: no publishing credentials")
+			fmt.Println("SKIP SwiftPM and Carthage: no publishing credentials")
 		}
 	case "check-swift":
 		checkSwift()
@@ -164,14 +164,12 @@ func releaseStage(phase string) {
 			}
 			publishRegistry("crates", "", packageVersion())
 		}
-		if hasCredential("swift") || hasCredential("cocoapods") {
+		if hasCredential("swift") {
 			var inv inventory
 			jsonRead(path("swift/dist/manifest.json"), &inv)
 			require(inv.XCFramework != nil, "missing Swift release artifact")
 			verifyPublicURL(inv.XCFramework.URL, inv.XCFramework.SHA256)
-			for _, r := range []string{"swift", "cocoapods"} {
-				publishRegistry(r, "", packageVersion())
-			}
+			publishRegistry("swift", "", packageVersion())
 		}
 	default:
 		panic("unknown SDK release phase")

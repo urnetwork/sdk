@@ -14,7 +14,7 @@ func TestCSharpPackagingDoesNotStartPersistentBuildServers(t *testing.T) {
 	t.Cleanup(func() { root = sourceRoot })
 	t.Setenv("SDK_PACKAGE_VERSION", "1.2.3")
 	copyFile(filepath.Join(sourceRoot, "csharp/global.json"), path("csharp/global.json"))
-	textFile(path("csharp/URnetwork.SDK.csproj"), "<Project />\n")
+	textFile(path("csharp/URnetwork.csproj"), "<Project />\n")
 	textFile(path("LICENSE"), "fixture license\n")
 	textFile(path("NOTICE"), "fixture notice\n")
 
@@ -50,7 +50,7 @@ if [ "$action" = pack ]; then
   while [ "$#" -gt 0 ]; do
     if [ "$1" = -o ]; then
       shift
-      printf 'fixture NuGet artifact\n' > "$1/URnetwork.SDK.1.2.3.nupkg"
+      printf 'fixture NuGet artifact\n' > "$1/URnetwork.1.2.3.nupkg"
       exit 0
     fi
     shift

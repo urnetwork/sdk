@@ -1,9 +1,9 @@
 # URnetwork SDK for Rust
 
-Default installation after the first registry publication:
+Install:
 
 ```text
-cargo add urnetwork-sdk
+cargo add urnetwork
 ```
 
 Build a local package with `make -C sdk/rust` and verify it with
@@ -15,7 +15,5 @@ and Conn wrappers where applicable. Devices must be initialized using the SDK
 authentication and connection setup before dialing. Close Devices and connections;
 raw callback users must retain callbacks until their subscriptions are removed.
 
-See [the package plan](../PACKAGEMANAGERS.md), [socket design](../SOCKET.md), and
+See [the package plan](https://github.com/urnetwork/sdk/blob/main/PACKAGEMANAGERS.md), [socket design](https://github.com/urnetwork/sdk/blob/main/SOCKET.md), and
 [language examples](https://github.com/urnetwork/examples/tree/main/rust).
-
-New package coordinates and distribution repositories are awaiting publication.
