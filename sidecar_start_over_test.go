@@ -212,6 +212,8 @@ func (self *testStartOverWorld) requireNewDevice(t *testing.T, local *Sidecar, o
 	if newSidecarId == oldSidecarId {
 		t.Fatal("the new enrollment kept the old device's sidecar_id")
 	}
+	// the core adopts the identity a moment after the enrollment answers
+	awaitTestSidecarStateMoved(t, local, sidecar.SidecarStateUnenrolled)
 	if state := local.GetState(); state != string(sidecar.SidecarStateOffline) && state != string(sidecar.SidecarStateOnline) {
 		t.Fatalf("the state after the new enrollment: %s %q", state, local.GetStateReason())
 	}
