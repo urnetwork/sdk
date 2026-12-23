@@ -8,11 +8,16 @@ import (
 	"bytes"
 	"context"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
+
+// What the dialog says of every command in an enclave before Submit
+// (DESIGN-COMPUTE §37.16's stores row): its files are the agents' too.
+const sidecarHumanEnclaveStores = "What this command stores stays in the enclave, where your agents can use and read it."
 
 // One ordered field. Saved references take only a confirmation.
 type SidecarHumanInputField struct {
@@ -356,6 +361,9 @@ func (self *SidecarHumanInputViewController) GetSnapshot() *SidecarHumanInputSna
 	view.Label = request.Destination.Label
 	view.Egress = request.Destination.Egress
 	view.Warning = request.Destination.Warning
+	if request.Destination.EnclaveId != (sidecar.Id{}) {
+		view.Warning = strings.TrimSpace(sidecarHumanEnclaveStores + " " + view.Warning)
+	}
 	for _, field := range request.Fields {
 		keep := !field.Saved && field.Kind != "code"
 		view.Fields.Add(&SidecarHumanInputField{Kind: field.Kind, Label: field.Label, Saved: field.Saved, CanSave: request.CanSave(field), CanUseForRun: keep})
