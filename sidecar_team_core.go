@@ -14,6 +14,9 @@
 //	        confirmed, as ur admin members remove calls them (sidecar/cli/cmd_admin.go). Those methods name no network:
 //	        the daemon resolves its own, and a member id is one join's, so another network's plan finds no member
 //
+// Either makes the link of an invite api just made (§7.5's invite block): the core by IssueMemberInvite, the daemon by
+// admin.members.invite_link, each keeping the join secret on the device that later asks about the invitee's first.
+//
 // Safe for concurrent use.
 
 package sdk
@@ -48,6 +51,8 @@ type sidecarTeamCore interface {
 	// Names authKeyId in the encrypted config, or removes its name for an empty one, the person having confirmed it in
 	// the app's UI. errSidecarTeamAuthKeyNames where this backend files none.
 	nameAuthKey(ctx context.Context, authKeyId sidecar.Id, name string) error
+	// The link of an invite api just made, by whose secret this device alone admits the invitee's first device.
+	inviteLink(ctx context.Context, issue *sidecar.MemberInviteIssue, role string) (string, error)
 	// Why this device could not pre-approve a key of tagIds, nil where it could, asked before the key is made.
 	// errSidecarTeamPreApproval where this backend signs none.
 	preApprovalRefusal(tagIds []sidecar.Id) error
@@ -236,11 +241,24 @@ type sidecarTeamRemoteCore struct {
 // The daemon's member methods, as ur admin members remove names them (sidecar/cli/cmd_admin.go);
 // TestSidecarTeamRemoteMemberMethodsMatchUr holds them to that source.
 const (
-	sidecarControlMethodAdminMemberPlan = "admin.members.plan"
-	sidecarControlMethodAdminMemberAct  = "admin.members.act"
+	sidecarControlMethodAdminMemberPlan       = "admin.members.plan"
+	sidecarControlMethodAdminMemberAct        = "admin.members.act"
+	sidecarControlMethodAdminMemberInviteLink = "admin.members.invite_link"
 	// ur admin delegations revoke's (sidecar/cli/cmd_admin_delegations.go)
 	sidecarControlMethodAdminDelegationRevoke = "admin.delegations.revoke"
 )
+
+// admin.members.invite_link's params and reply, as urMemberInviteLinkParams and urMemberInviteLinkReply name them. Both
+// hold a credential.
+type sidecarControlMemberInviteLinkParams struct {
+	InviteBearer string `json:"invite_bearer"`
+	Role         string `json:"role"`
+	ExpireMillis int64  `json:"expire_ms"`
+}
+
+type sidecarControlMemberInviteLinkReply struct {
+	Link string `json:"link"`
+}
 
 // admin.delegations.revoke's params, as urDelegationRevokeParams names them, for one that parks nothing.
 type sidecarControlDelegationRevokeParams struct {
@@ -278,6 +296,11 @@ func (self *sidecarTeamLocalCore) namesAuthKeys() bool {
 // See sidecarTeamCore.
 func (self *sidecarTeamLocalCore) nameAuthKey(ctx context.Context, authKeyId sidecar.Id, name string) error {
 	return self.local.SetAuthKeyName(ctx, authKeyId, name, sidecar.SidecarActConfirmed)
+}
+
+// See sidecarTeamCore.
+func (self *sidecarTeamLocalCore) inviteLink(ctx context.Context, issue *sidecar.MemberInviteIssue, role string) (string, error) {
+	return self.local.IssueMemberInvite(issue)
 }
 
 // See sidecarTeamCore: at the newest state this device verified.
@@ -417,6 +440,16 @@ func (self *sidecarTeamRemoteCore) nameAuthKey(ctx context.Context, authKeyId si
 	return errSidecarTeamAuthKeyNames
 }
 
+// See sidecarTeamCore: the daemon's device is the one the invitee's first device then asks.
+func (self *sidecarTeamRemoteCore) inviteLink(ctx context.Context, issue *sidecar.MemberInviteIssue, role string) (string, error) {
+	params := &sidecarControlMemberInviteLinkParams{InviteBearer: issue.Bearer, Role: role, ExpireMillis: issue.ExpireTime.UnixMilli()}
+	reply := &sidecarControlMemberInviteLinkReply{}
+	if err := self.remote.call(ctx, sidecarControlMethodAdminMemberInviteLink, params, false, reply); err != nil {
+		return "", err
+	}
+	return reply.Link, nil
+}
+
 // See sidecarTeamCore.
 func (self *sidecarTeamRemoteCore) preApprovalRefusal(tagIds []sidecar.Id) error {
 	return errSidecarTeamPreApproval
@@ -474,6 +507,11 @@ func (self *sidecarTeamNoCore) namesAuthKeys() bool {
 // See sidecarTeamCore.
 func (self *sidecarTeamNoCore) nameAuthKey(ctx context.Context, authKeyId sidecar.Id, name string) error {
 	return errSidecarTeamNoCore
+}
+
+// See sidecarTeamCore.
+func (self *sidecarTeamNoCore) inviteLink(ctx context.Context, issue *sidecar.MemberInviteIssue, role string) (string, error) {
+	return "", errSidecarTeamNoCore
 }
 
 // See sidecarTeamCore.

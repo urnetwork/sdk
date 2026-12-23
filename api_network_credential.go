@@ -217,6 +217,7 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	// may read. The server takes no client token, API key or admin token on
 	// either
 	"GET /network/team-settings": apiRouteAccessNetwork,
+	"GET /network/team-seats":    apiRouteAccessNetwork,
 	"GET /account/networks":      apiRouteAccessNetwork,
 	// a person's own sign-in, which every role may send (§7.5): the invitee's,
 	// which joins it to a team from an invite, and the caller's, which buys it
@@ -253,8 +254,12 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /abuse/appeal": apiRouteAccessNetwork,
 	// the network's usage and a team's checkout (§20.14). A device reads its
 	// network's limits at GET /sidecar/limits with its client token
-	"GET /network/usage":          apiRouteAccessNetwork,
-	"POST /network/team-checkout": apiRouteAccessNetwork,
+	"GET /network/usage":               apiRouteAccessNetwork,
+	"POST /network/team-checkout":      apiRouteAccessNetwork,
+	"POST /network/team-seat-quote":    apiRouteAccessNetwork,
+	"POST /network/team-seat-approve":  apiRouteAccessNetwork,
+	"POST /network/team-seat-checkout": apiRouteAccessNetwork,
+	"POST /network/team-seat-remove":   apiRouteAccessNetwork,
 	// Both choices for the Team launch notice require the network credential.
 	"POST /team-launch/notice": apiRouteAccessNetwork,
 }

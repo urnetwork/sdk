@@ -476,8 +476,8 @@ func TestPageCarrierAndGenerationWaitForTheGroup(t *testing.T) {
 }
 
 // An opened network's Sidecar is behind its gate: its platform carries api through the gate's transport around the
-// browser's fetch, and the connect part's carrier is the gate's around the browser's WebSocket; a quick burner's keeps
-// this leg's platform, behind the gate, and has no carrier. A platform that carries no api transport is refused.
+// browser's fetch, and the connect part's carrier is the gate's around the browser's WebSocket; a quick burner's are the
+// same, with no engine, no disk and no part but its stores'. A platform that carries no api transport is refused.
 func TestPageSidecarIsBehindTheGate(t *testing.T) {
 	installTestPageWebSocket(t)
 	worker := testPageWorker(t)
@@ -507,8 +507,15 @@ func TestPageSidecarIsBehindTheGate(t *testing.T) {
 	if !ok {
 		t.Fatalf("the burner's platform is %T", burnerSettings.Platform)
 	}
-	if _, ok := burnerPlatform.platform.(pageFetchPlatform); !ok || burnerSettings.ClientStrategySettings.WebSocketCarrier != nil {
+	burnerCarrier, ok := burnerSettings.ClientStrategySettings.WebSocketCarrier.(*pageTlsGroupCarrier)
+	if _, unset := burnerPlatform.platform.(pageFetchPlatform); unset || !ok || burnerCarrier.carrier == nil || burnerCarrier.gate != burnerPlatform.gate {
 		t.Errorf("the burner's platform is around %T, its carrier %T", burnerPlatform.platform, burnerSettings.ClientStrategySettings.WebSocketCarrier)
+	}
+	if burnerSettings.StorageEngines != nil || burnerSettings.StorageFs != nil {
+		t.Error("the burner may hold a store")
+	}
+	if entries := burner.current().components; len(entries) != 1 || entries[0].name != pageStorePartName || !entries[0].started {
+		t.Errorf("the burner runs %+v", pageComponentViews(entries))
 	}
 
 	settings := newPageSettings()

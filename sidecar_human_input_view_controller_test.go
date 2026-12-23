@@ -128,6 +128,34 @@ func TestSidecarHumanInputDialog(t *testing.T) {
 	}
 }
 
+// A run that read outside content is asked each time, so its dialog neither offers nor takes a reuse for the run.
+func TestSidecarHumanInputTaintedReuse(t *testing.T) {
+	source := &sidecarInputDialogs{ctx: t.Context(), listeners: connect.NewCallbackList[func()]()}
+	view := (&Sidecar{host: &sdkSidecarHost{human: source}}).OpenHumanInputViewController()
+	defer view.Close()
+	view.Start()
+	source.queue = []*sidecarInputPrompt{{
+		ctx: t.Context(), ready: make(chan struct{}),
+		request: sidecar.HumanInputRequest{
+			RequestId: sidecar.NewId(), Tainted: true, Destination: sidecar.HumanDestination{Origin: "studio", EnclaveId: sidecar.NewId()},
+			Fields: []sidecar.HumanInputField{{Kind: "password", Label: "Registry"}},
+		},
+	}}
+	shown := view.GetSnapshot()
+	if shown.Fields.Len() != 1 || shown.Fields.Get(0).CanUseForRun || !shown.Fields.Get(0).CanSave {
+		t.Fatalf("the dialog offers %+v", shown.Fields.Get(0))
+	}
+	for _, run := range []bool{true, false} {
+		input := NewSidecarPrivateInputs()
+		if err := input.Add([]byte("synthetic-one"), run, false); err != nil {
+			t.Fatal(err)
+		}
+		if err := view.Submit(shown.Version, input); errors.Is(err, sidecar.ErrHumanInputField) != run {
+			t.Fatalf("a submit with reuse %t: %v", run, err)
+		}
+	}
+}
+
 // A value asked afresh because its name is saved for another destination
 // may serve the run, but the dialog neither offers nor takes a Save of it.
 func TestSidecarHumanInputTakenName(t *testing.T) {

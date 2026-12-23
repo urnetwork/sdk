@@ -2243,6 +2243,7 @@ EXPORTS
 	urnet_sidecar_mail_book_check_address
 	urnet_sidecar_mail_book_codes
 	urnet_sidecar_mail_book_create_address
+	urnet_sidecar_mail_book_create_admin_inbox
 	urnet_sidecar_mail_book_create_category
 	urnet_sidecar_mail_book_create_group
 	urnet_sidecar_mail_book_create_passkey
@@ -2290,14 +2291,18 @@ EXPORTS
 	urnet_sidecar_mail_inbox_flag
 	urnet_sidecar_mail_inbox_list
 	urnet_sidecar_mail_inbox_read
+	urnet_sidecar_mail_inbox_report_spam
 	urnet_sidecar_mail_inbox_search
 	urnet_sidecar_mail_inbox_sends
+	urnet_sidecar_mail_inbox_set_spam_report_settings
+	urnet_sidecar_mail_inbox_spam_report_settings
 	urnet_sidecar_mail_inbox_state
 	urnet_sidecar_mail_inbox_status
 	urnet_sidecar_mail_inbox_unsubscribe
 	urnet_sidecar_mail_inbox_wake
 	urnet_sidecar_mail_mark_seen
 	urnet_sidecar_mail_preview_block_sender
+	urnet_sidecar_mail_receive_network_mail_here
 	urnet_sidecar_mail_replace_mail_record_key
 	urnet_sidecar_mail_send
 	urnet_sidecar_mail_send_on_approval
@@ -2413,6 +2418,7 @@ EXPORTS
 	urnet_sidecar_programs_run
 	urnet_sidecar_programs_run_by
 	urnet_sidecar_programs_schedule
+	urnet_sidecar_programs_set_instructions
 	urnet_sidecar_programs_set_pick
 	urnet_sidecar_programs_set_single_attempt
 	urnet_sidecar_programs_share
@@ -2423,6 +2429,7 @@ EXPORTS
 	urnet_sidecar_programs_template_checks
 	urnet_sidecar_programs_template_finding
 	urnet_sidecar_programs_template_report
+	urnet_sidecar_programs_template_rule_report
 	urnet_sidecar_programs_templates
 	urnet_sidecar_programs_trust
 	urnet_sidecar_programs_trust_version
@@ -2490,6 +2497,7 @@ EXPORTS
 	urnet_sidecar_storage_can_set_up_mail_store
 	urnet_sidecar_storage_export
 	urnet_sidecar_storage_get_mail_store_receiver
+	urnet_sidecar_storage_give_up_import
 	urnet_sidecar_storage_import
 	urnet_sidecar_storage_keeps_offline
 	urnet_sidecar_storage_migrations
@@ -2541,10 +2549,12 @@ EXPORTS
 	urnet_sidecar_team_add_idp
 	urnet_sidecar_team_add_listener
 	urnet_sidecar_team_admin_events
+	urnet_sidecar_team_approve_seats
 	urnet_sidecar_team_audit_webhooks
 	urnet_sidecar_team_change_mail_domain
 	urnet_sidecar_team_change_personal_mail_domain
 	urnet_sidecar_team_checkout
+	urnet_sidecar_team_checkout_seats
 	urnet_sidecar_team_create_auth_key
 	urnet_sidecar_team_create_oauth_client
 	urnet_sidecar_team_create_team
@@ -2557,13 +2567,16 @@ EXPORTS
 	urnet_sidecar_team_members_for_member_with_api
 	urnet_sidecar_team_networks
 	urnet_sidecar_team_plan_remove_member
+	urnet_sidecar_team_quote_seats
 	urnet_sidecar_team_refresh
 	urnet_sidecar_team_remove_audit_webhook
 	urnet_sidecar_team_remove_domain
 	urnet_sidecar_team_remove_member
+	urnet_sidecar_team_remove_seats
 	urnet_sidecar_team_revoke_auth_key
 	urnet_sidecar_team_revoke_oauth_client
 	urnet_sidecar_team_scim_changes
+	urnet_sidecar_team_seats
 	urnet_sidecar_team_set_api
 	urnet_sidecar_team_set_scim_token
 	urnet_sidecar_team_set_sso_required

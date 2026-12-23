@@ -69,6 +69,20 @@ func (self *pageNetwork) enroll(ctx context.Context, code string) error {
 	})
 }
 
+// The stores a waiting browser may join, where this leg reaches any (storage_engines_js.go); nil on the HTTP leg.
+var pageWaitingStores func(network *pageNetwork) []*sidecarworker.AdmissionStore
+
+// Takes the person's word on a store another device holds, by its number; nil on a leg that reaches none.
+var pageAnswerStore func(network *pageNetwork, number string, decision string) error
+
+// The network's own pageAnswerStore, nil where the leg has none.
+func (self *pageNetwork) answerStore() func(number string, decision string) error {
+	if pageAnswerStore == nil {
+		return nil
+	}
+	return func(number string, decision string) error { return pageAnswerStore(self, number, decision) }
+}
+
 func (self *pageNetwork) admission() *sidecarworker.AdmissionView {
 	status := self.local.Status()
 	view := &sidecarworker.AdmissionView{State: "unenrolled"}
@@ -105,6 +119,9 @@ func (self *pageNetwork) admission() *sidecarworker.AdmissionView {
 					view.VaultId = vault.String()
 				}
 			}
+		}
+		if view.State == "waiting" && pageWaitingStores != nil {
+			view.Stores = pageWaitingStores(self)
 		}
 	}
 	return view
