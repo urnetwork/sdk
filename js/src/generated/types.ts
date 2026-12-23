@@ -1473,6 +1473,980 @@ export interface SidecarSendDomain {
   copy?: string;
 }
 
+export interface SidecarBurnerInboxRow {
+  key: string;
+  version: number;
+  kind: string;
+  address: string;
+  name: string;
+  unread: SidecarMailCount | null;
+  receives: boolean;
+  repo_id: string;
+  you: boolean;
+  people: string[] | null;
+  others_count: number;
+  manages: boolean;
+}
+
+export interface SidecarBurnerCategoryRow {
+  key: string;
+  version: number;
+  address: string;
+  sites: string[] | null;
+  more_sites_count: number;
+  site_count: number;
+  has_password: boolean;
+  has_passkey: boolean;
+  has_code: boolean;
+  has_notes: boolean;
+  paused: boolean;
+  burned: boolean;
+  unread: SidecarMailCount | null;
+}
+
+export interface SidecarBurnerCode {
+  category_key: string;
+  site: string;
+  code: string;
+  code_text: string;
+  start_millis: number;
+  end_millis: number;
+}
+
+export interface SidecarNewInbox {
+  form: SidecarAddressForm | null;
+  display_name: string;
+  in_all_inboxes: boolean;
+  settings: string;
+  settings_error_id: string;
+  address: string;
+}
+
+export interface SidecarBurnerHomeSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  body: string;
+  receiver: SidecarMailReceiver | null;
+  indexer: string;
+  indexer_ask: string;
+  storage_full: boolean;
+  create: SidecarAddressForm | null;
+  new_inbox: SidecarNewInbox | null;
+  can_add_inbox: boolean;
+  offers_send_when_approved: boolean;
+  send_when_approved: boolean;
+  can_write: boolean;
+  query: string;
+  inbox_count: number;
+  group_count: number;
+  category_count: number;
+  burned_count: number;
+  inbox_list: SidecarListWindow | null;
+  inboxes: SidecarBurnerInboxRow[] | null;
+  group_list: SidecarListWindow | null;
+  groups: SidecarBurnerInboxRow[] | null;
+  category_list: SidecarListWindow | null;
+  categories: SidecarBurnerCategoryRow[] | null;
+  burned_open: boolean;
+  burned_list: SidecarListWindow | null;
+  burned: SidecarBurnerCategoryRow[] | null;
+  codes: SidecarBurnerCode[] | null;
+  inboxes_error_id: string;
+  groups_error_id: string;
+  categories_error_id: string;
+  logins_error_id: string;
+}
+
+export interface SidecarAddressForm {
+  text: string;
+  fill_number: number;
+  suffix: string;
+  check: string;
+  check_error_id: string;
+  creating: boolean;
+  result: string;
+  result_error_id: string;
+  can_create: boolean;
+}
+
+export interface SidecarMailBlocked {
+  key: string;
+  version: number;
+  name: string;
+  kind: string;
+  state: string;
+  failure_id: string;
+  time_millis: number;
+  unsubscribe_url: string;
+  subscribe_url: string;
+  can_unblock: boolean;
+  change_to: string;
+  task: SidecarMailTask | null;
+}
+
+export interface SidecarMailBlockedSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  can_change: boolean;
+  blocked_count: number;
+  kept_count: number;
+  unblocked_count: number;
+  full: boolean;
+  max_count: number;
+  oldest: SidecarMailBlocked[] | null;
+  list: SidecarListWindow | null;
+  rows: SidecarMailBlocked[] | null;
+  grouped: boolean;
+  can_search: boolean;
+  query: string;
+  filter: string;
+}
+
+export interface SidecarMailCategoryAddress {
+  address: string;
+  label: string;
+  current: boolean;
+  receives: boolean;
+  rotated_millis: number;
+  ends_millis: number;
+}
+
+export interface SidecarMailLogin {
+  key: string;
+  version: number;
+  name: string;
+  url: string;
+  username: string;
+  address: string;
+  group: string;
+  has_password: boolean;
+  has_notes: boolean;
+  has_code: boolean;
+  has_passkey: boolean;
+  can_rotate: boolean;
+  updated_millis: number;
+}
+
+export interface SidecarMailReveal {
+  number: number;
+  entry_id: string;
+  secret: string;
+  read: SidecarReadState | null;
+  expires_millis: number;
+}
+
+export interface SidecarMailLoginForm {
+  entry_id: string;
+  address: string;
+  name: string;
+  username: string;
+  has_password: boolean;
+  notes: SidecarReadState | null;
+  can_save: boolean;
+  task: SidecarMailTask | null;
+}
+
+export interface SidecarMailAddressRotation {
+  can_rotate: boolean;
+  mode_locked: boolean;
+  stop_now: boolean;
+  task: SidecarMailTask | null;
+  previous_address: string;
+  address: string;
+  ends_millis: number;
+}
+
+export interface SidecarMailPasswordRotation {
+  entry_id: string;
+  name: string;
+  drawn: SidecarReadState | null;
+  draw_number: number;
+  length: number;
+  capital: boolean;
+  digits: boolean;
+  symbols: boolean;
+  can_draw: boolean;
+  can_rotate: boolean;
+  task: SidecarMailTask | null;
+}
+
+export interface SidecarMailUse {
+  domain: string;
+  first_millis: number;
+  last_millis: number;
+}
+
+export interface SidecarMailCategorySnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  label: string;
+  name: string;
+  state: string;
+  created_millis: number;
+  addresses: SidecarMailCategoryAddress[] | null;
+  can_manage: boolean;
+  task: SidecarMailTask | null;
+  vault_error_id: string;
+  login_list: SidecarListWindow | null;
+  logins: SidecarMailLogin[] | null;
+  login_count: number;
+  logins_by_group: boolean;
+  can_search_logins: boolean;
+  login_query: string;
+  can_add_login: boolean;
+  can_edit_logins: boolean;
+  reveal: SidecarMailReveal | null;
+  form: SidecarMailLoginForm | null;
+  address_rotation: SidecarMailAddressRotation | null;
+  password_rotation: SidecarMailPasswordRotation | null;
+  used_entry_id: string;
+  used_read: SidecarReadState | null;
+  used: SidecarMailUse[] | null;
+  mail: SidecarMailRow[] | null;
+  mail_list: SidecarListWindow | null;
+  mail_read: SidecarReadState | null;
+  mail_unread: SidecarMailCount | null;
+}
+
+export interface SidecarMailCleanupCard {
+  key: string;
+  name: string;
+  kind: string;
+  verified: boolean;
+  message_count: number;
+  opened_count: number;
+  subjects: string[] | null;
+  reason_ids: string[] | null;
+  why_id: string;
+  choice: string;
+  primary: string;
+}
+
+export interface SidecarMailCleanupSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  page: string;
+  index: number;
+  cards: SidecarMailCleanupCard[] | null;
+  resumed: boolean;
+  one_change: boolean;
+  can_back: boolean;
+  saving: boolean;
+  failed_key: string;
+  failed_error_id: string;
+  changed: boolean;
+  blocked_count: number;
+  kept_count: number;
+  later_count: number;
+  unsubscribing_count: number;
+  left_count: number;
+  review: string;
+  can_finish: boolean;
+  task: SidecarMailTask | null;
+}
+
+export interface SidecarMailSize {
+  tenths: number;
+  fraction_digit_count: number;
+  unit: string;
+}
+
+export interface SidecarMailField {
+  text: string;
+  given: boolean;
+  number: number;
+}
+
+export interface SidecarMailRecipient {
+  address: string;
+  bad: boolean;
+}
+
+export interface SidecarMailRecipientField {
+  entered: SidecarMailRecipient[] | null;
+  typed: SidecarMailField | null;
+}
+
+export interface SidecarMailSendLine {
+  domain: string;
+  kind: string;
+  size: SidecarMailSize | null;
+  cap: SidecarMailSize | null;
+  delay_hour_count: number;
+  delay_minute_count: number;
+}
+
+export interface SidecarMailQuote {
+  kind: string;
+  sender_name: string;
+  sender_address: string;
+  time_millis: number;
+}
+
+export interface SidecarMailSentDomain {
+  domain: string;
+  recipients: string[] | null;
+  outcome: string;
+  size: SidecarMailSize | null;
+  cap: SidecarMailSize | null;
+  retry_at_millis: number;
+  reply_code: number;
+  readable: boolean;
+}
+
+export interface SidecarMailSent {
+  state: string;
+  from: string;
+  recipients: string[] | null;
+  subject: string;
+  read: SidecarReadState | null;
+  domains: SidecarMailSentDomain[] | null;
+  inside: string[] | null;
+  inside_delivered: boolean;
+}
+
+export interface SidecarMailComposeSnapshot {
+  version: number;
+  kind: string;
+  key: string;
+  state: string;
+  read: SidecarReadState | null;
+  quote: SidecarMailQuote | null;
+  start_number: number;
+  from: string;
+  froms: string[] | null;
+  to: SidecarMailRecipientField | null;
+  cc: SidecarMailRecipientField | null;
+  bcc: SidecarMailRecipientField | null;
+  subject: SidecarMailField | null;
+  text: SidecarMailField | null;
+  bad_count: number;
+  too_many: boolean;
+  recipient_max_count: number;
+  text_full: boolean;
+  lines: SidecarMailSendLine[] | null;
+  check_failed: boolean;
+  check_refused: boolean;
+  check_error_id: string;
+  locked: boolean;
+  sending: boolean;
+  offers_send_when_approved: boolean;
+  send_when_approved: boolean;
+  waiting: boolean;
+  on_approval: boolean;
+  refused: boolean;
+  error_id: string;
+  maybe_sent: boolean;
+  can_send: boolean;
+  can_edit: boolean;
+  can_discard: boolean;
+  leaves_files: boolean;
+  sent: SidecarMailSent | null;
+}
+
+export interface SidecarMailUnsubscribe {
+  state: string;
+  can_send: boolean;
+  approval_id: string;
+  error_id: string;
+}
+
+export interface SidecarMailNotice {
+  number: number;
+  change: string;
+  state: string;
+  undoes: boolean;
+  can_undo: boolean;
+  not_learned: boolean;
+  error_id: string;
+}
+
+export interface SidecarMailCount {
+  count: number;
+  more: boolean;
+}
+
+export interface SidecarMailGroupSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  address: string;
+  name: string;
+  repo_id: string;
+  receives: boolean;
+  manages: boolean;
+  can_manage: boolean;
+  deleted: boolean;
+  act: string;
+  act_member_id: string;
+  task: SidecarMailTask | null;
+  person_list: SidecarListWindow | null;
+  persons: SidecarMailPerson[] | null;
+  person_count: number;
+  can_search_persons: boolean;
+  person_query: string;
+  people: SidecarMailPeople | null;
+  people_list: SidecarListWindow | null;
+  people_rows: SidecarMailPerson[] | null;
+  can_add: boolean;
+  mail: SidecarMailRow[] | null;
+  mail_list: SidecarListWindow | null;
+  mail_read: SidecarReadState | null;
+  mail_unread: SidecarMailCount | null;
+}
+
+export interface SidecarMailIndexerOption {
+  id: string;
+}
+
+export interface SidecarMailStoreOffer {
+  read: SidecarReadState | null;
+  sidecar_id: string;
+  name: string;
+  free_bytes: number;
+  task: SidecarMailTask | null;
+}
+
+export interface SidecarMailIndexerMachine {
+  enclave_id: string;
+  name: string;
+  state: string;
+  unreachable: boolean;
+  stop_cause: string;
+  shape: string;
+  provider: string;
+  label: string;
+  badge: string;
+  disclosure: string;
+  hour_nano_usd: number;
+  month_nano_usd: number;
+  keeper_id: string;
+  keeper_name: string;
+  reserved_until_millis: number;
+  reserve_renews: boolean;
+  reserve_known: boolean;
+  task: SidecarMailTask | null;
+}
+
+export interface SidecarMailIndexerSearch {
+  sidecar_id: string;
+  name: string;
+  state: string;
+  own: boolean;
+  member_id: string;
+  member: string;
+  allowed: boolean;
+  task: SidecarMailTask | null;
+}
+
+export interface SidecarMailIndexerReview {
+  number: number;
+  kind: string;
+  enclave_id: string;
+  name: string;
+  provider: string;
+  label: string;
+  shape: string;
+  on: boolean;
+  keeper_id: string;
+  terms: string;
+  commitment_known: boolean;
+  commitment_nano_usd: number;
+  disclosure_version: number;
+  can_confirm: boolean;
+  error_id: string;
+  task: SidecarMailTask | null;
+}
+
+export interface SidecarMailIndexerSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  indexer: string;
+  ask: string;
+  options_read: SidecarReadState | null;
+  options: SidecarMailIndexerOption[] | null;
+  store: SidecarMailStoreOffer | null;
+  receiver: string;
+  receiver_online: boolean;
+  offline_since_millis: number;
+  receiving: boolean;
+  serving: boolean;
+  receiver_problem: boolean;
+  storage_full: boolean;
+  domains: string[] | null;
+  inbox_count: number;
+  machine_read: SidecarReadState | null;
+  machines: SidecarMailIndexerMachine[] | null;
+  can_change: boolean;
+  mailbox_task: SidecarMailTask | null;
+  search_read: SidecarReadState | null;
+  search: SidecarMailIndexerSearch[] | null;
+  review: SidecarMailIndexerReview | null;
+}
+
+export interface SidecarMailRow {
+  key: string;
+  version: number;
+  sender_name: string;
+  sender_address: string;
+  sender_initial: string;
+  sender_color: number;
+  subject: string;
+  snippet: string;
+  time_millis: number;
+  unread: boolean;
+  flagged: boolean;
+  attachment_count: number;
+  inbox_name: string;
+  label: string;
+  code: string;
+  code_text: string;
+  spam_reason: string;
+  spam_percent: number;
+}
+
+export interface SidecarMailDay {
+  day: string;
+  count: number;
+}
+
+export interface SidecarMailChip {
+  address: string;
+  name: string;
+}
+
+export interface SidecarMailReceiver {
+  mode: string;
+  name: string;
+  client_id: string;
+  online: boolean;
+  offline_since_millis: number;
+  can_pair: boolean;
+  can_store_indexer: boolean;
+}
+
+export interface SidecarMailListSnapshot {
+  version: number;
+  place: string;
+  address: string;
+  category: string;
+  name: string;
+  inbox_kind: string;
+  receives: boolean;
+  unread: SidecarMailCount | null;
+  folder: string;
+  chips: SidecarMailChip[] | null;
+  chip: string;
+  can_manage: boolean;
+  receiver: SidecarMailReceiver | null;
+  read: SidecarReadState | null;
+  list: SidecarListWindow | null;
+  rows: SidecarMailRow[] | null;
+  days: SidecarMailDay[] | null;
+  paused: boolean;
+  unreadable: boolean;
+  notice: SidecarMailNotice | null;
+}
+
+export interface SidecarMailTextPart {
+  block: number;
+  text: string;
+  url: string;
+  host: string;
+}
+
+export interface SidecarMailHeader {
+  name: string;
+  value: string;
+}
+
+export interface SidecarMailFile {
+  key: string;
+  version: number;
+  name: string;
+  type: string;
+  kind: string;
+  byte_count: number;
+}
+
+export interface SidecarMailAct {
+  act: string;
+  leaves: boolean;
+}
+
+export interface SidecarMailMessage {
+  id: string;
+  sender_name: string;
+  sender_address: string;
+  sender_initial: string;
+  sender_color: number;
+  subject: string;
+  time_millis: number;
+  address: string;
+  inbox_name: string;
+  category: string;
+  category_name: string;
+  unread: boolean;
+  flagged: boolean;
+  sent: boolean;
+  in_trash: boolean;
+  in_spam: boolean;
+  spam_reason: string;
+  spam_percent: number;
+  label: string;
+  label_statement: string;
+  code: string;
+  code_text: string;
+  reply_from: string;
+  reply_blocked: string;
+  can_block_sender: boolean;
+}
+
+export interface SidecarMailContent {
+  parts: SidecarMailTextPart[] | null;
+  headers: SidecarMailHeader[] | null;
+}
+
+export interface SidecarMailMessageSnapshot {
+  version: number;
+  id: string;
+  read: SidecarReadState | null;
+  message: SidecarMailMessage | null;
+  content: SidecarMailContent | null;
+  keep_content: boolean;
+  file_list: SidecarListWindow | null;
+  files: SidecarMailFile[] | null;
+  file_count: number;
+  file_byte_count: number;
+  files_by_kind: boolean;
+  file_query: string;
+  can_search_files: boolean;
+  bar: SidecarMailAct[] | null;
+  menu: SidecarMailAct[] | null;
+  unsubscribe: SidecarMailUnsubscribe | null;
+  notice: SidecarMailNotice | null;
+}
+
+export interface SidecarMailCategoryChoice {
+  key: string;
+  version: number;
+  name: string;
+  address: string;
+}
+
+export interface SidecarMailNewCategory {
+  label: string;
+  address: string;
+  login_missing: boolean;
+  has_password: boolean;
+  can_add_password: boolean;
+  password_task: SidecarMailTask | null;
+}
+
+export interface SidecarNewCategorySnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  receiver: SidecarMailReceiver | null;
+  vault_error_id: string;
+  coverage: string;
+  can_create: boolean;
+  task: SidecarMailTask | null;
+  created: SidecarMailNewCategory | null;
+  choice_list: SidecarListWindow | null;
+  choices: SidecarMailCategoryChoice[] | null;
+  can_search: boolean;
+  query: string;
+}
+
+export interface SidecarMailNewGroup {
+  address: string;
+  failed_count: number;
+}
+
+export interface SidecarNewGroupSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  receiver: SidecarMailReceiver | null;
+  offered: boolean;
+  form: SidecarAddressForm | null;
+  private: boolean;
+  people: SidecarMailPeople | null;
+  people_list: SidecarListWindow | null;
+  people_rows: SidecarMailPerson[] | null;
+  can_create: boolean;
+  created: SidecarMailNewGroup | null;
+}
+
+export interface SidecarMailOutboxRow {
+  key: string;
+  version: number;
+  state: string;
+  kind: string;
+  recipients: string[] | null;
+  recipient_count: number;
+  subject: string;
+  can_remove: boolean;
+}
+
+export interface SidecarMailOutboxSnapshot {
+  version: number;
+  count: number;
+  state: string;
+  list: SidecarListWindow | null;
+  rows: SidecarMailOutboxRow[] | null;
+}
+
+export interface SidecarMailPerson {
+  key: string;
+  version: number;
+  name: string;
+  address: string;
+  role: string;
+  me: boolean;
+  can_remove: boolean;
+  chosen: boolean;
+  task: SidecarMailTask | null;
+}
+
+export interface SidecarMailPeople {
+  scope: string;
+  read: SidecarReadState | null;
+  can_invite: boolean;
+  count: number;
+  chosen_count: number;
+  can_search: boolean;
+  query: string;
+}
+
+export interface SidecarMailDnsRecord {
+  key: string;
+  version: number;
+  purpose_id: string;
+  state_id: string;
+  owner: string;
+  type: string;
+  want: string;
+  have: string;
+  can_copy: boolean;
+}
+
+export interface SidecarMailDnsEvent {
+  purpose_id: string;
+  owner: string;
+  type: string;
+  action_id: string;
+  stage: string;
+  time_millis: number;
+}
+
+export interface SidecarMailDomainRow {
+  key: string;
+  version: number;
+  kind: string;
+  prompt_id: string;
+  fix_count: number;
+  device: string;
+  checked_millis: number;
+}
+
+export interface SidecarMailHost {
+  state: string;
+  review_id: string;
+  host: string;
+  owner: string;
+  disclosure_id: string;
+}
+
+export interface SidecarMailPolicy {
+  managed: boolean;
+  leaving: boolean;
+  stage: string;
+  since_millis: number;
+  hold_id: string;
+  hold_count: number;
+  hold_network: string;
+}
+
+export interface SidecarMailPolicyStep {
+  loading: boolean;
+  none: boolean;
+  id: string;
+  owner: string;
+  current: string;
+  next: string;
+  record: string;
+}
+
+export interface SidecarMailCopy {
+  act: string;
+  loading: boolean;
+  provider: string;
+  apply_url: string;
+  apply_host: string;
+  rows: SidecarMailDnsRecord[] | null;
+}
+
+export interface SidecarMailFix {
+  read: SidecarReadState | null;
+  id: string;
+  replacements: SidecarMailDnsRecord[] | null;
+  changes: SidecarMailDnsRecord[] | null;
+  can_apply: boolean;
+}
+
+export interface SidecarMailDomainPage {
+  domain: SidecarMailDomainRow | null;
+  can_fix: boolean;
+  can_change: boolean;
+  record_list: SidecarListWindow | null;
+  records: SidecarMailDnsRecord[] | null;
+  can_search: boolean;
+  query: string;
+  events: SidecarMailDnsEvent[] | null;
+  needs_set_up: boolean;
+  can_add_delivery: boolean;
+  host: SidecarMailHost | null;
+  policy: SidecarMailPolicy | null;
+  step: SidecarMailPolicyStep | null;
+  can_stop_managing: boolean;
+}
+
+export interface SidecarMailRecordsSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  mail_state: string;
+  can_turn_on: boolean;
+  indexer: string;
+  receiver: SidecarMailReceiver | null;
+  checking: boolean;
+  can_check: boolean;
+  domain_list: SidecarListWindow | null;
+  domains: SidecarMailDomainRow[] | null;
+  need_count: number;
+  grouped: boolean;
+  can_search: boolean;
+  domain_query: string;
+  page: SidecarMailDomainPage | null;
+  fix: SidecarMailFix | null;
+  copy: SidecarMailCopy | null;
+  act: string;
+  act_key: string;
+  task: SidecarMailTask | null;
+}
+
+export interface SidecarMailMatch {
+  key: string;
+  version: number;
+  message_id: string;
+  sender_name: string;
+  sender_address: string;
+  sender_initial: string;
+  sender_color: number;
+  subject: string;
+  snippet: string;
+  time_millis: number;
+  inbox_name: string;
+  state: string;
+  correction: string;
+  by: string;
+}
+
+export interface SidecarMailSearchScope {
+  key: string;
+  version: number;
+  address: string;
+  group_repo_id: string;
+  category: string;
+  name: string;
+}
+
+export interface SidecarMailSearchNotice {
+  number: number;
+  device: string;
+  member: string;
+  inbox: string;
+  can_allow: boolean;
+  task: SidecarMailTask | null;
+}
+
+export interface SidecarMailSearchDownload {
+  number: number;
+  byte_count: number;
+}
+
+export interface SidecarMailSearchSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  text: string;
+  address: string;
+  group_repo_id: string;
+  category: string;
+  scope_name: string;
+  time: string;
+  scope_list: SidecarListWindow | null;
+  scopes: SidecarMailSearchScope[] | null;
+  categories: SidecarMailSearchScope[] | null;
+  list: SidecarListWindow | null;
+  matches: SidecarMailMatch[] | null;
+  grouped: boolean;
+  searching: boolean;
+  done: boolean;
+  can_load_more: boolean;
+  older: boolean;
+  can_search_older: boolean;
+  limited: boolean;
+  group_unavailable: boolean;
+  waiting: string;
+  download: SidecarMailSearchDownload | null;
+  remote: string;
+  remote_by: string;
+  indexer_offline: boolean;
+  indexer_offline_name: string;
+  unmatched_by: string[] | null;
+  notice: SidecarMailSearchNotice | null;
+  error_id: string;
+}
+
+export interface SidecarMailTask {
+  state: string;
+  approval_id: string;
+  error_id: string;
+}
+
+export interface SidecarMailToolsInbox {
+  key: string;
+  version: number;
+  name: string;
+  address: string;
+  group_repo_id: string;
+}
+
+export interface SidecarMailCalendar {
+  repo_id: string;
+  label: string;
+  calendar: string;
+  host: string;
+  writable: boolean;
+  default: boolean;
+}
+
+export interface SidecarMailToolsSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  list: SidecarListWindow | null;
+  inboxes: SidecarMailToolsInbox[] | null;
+  can_search: boolean;
+  query: string;
+  target: string;
+  address: string;
+  name: string;
+  group_repo_id: string;
+  can_clean: boolean;
+  cleanup_read: SidecarReadState | null;
+  cleanup_count: number;
+  calendar_read: SidecarReadState | null;
+  calendars: SidecarMailCalendar[] | null;
+}
+
 export interface SidecarSearchQuery {
   text: string;
   repo_ids?: string[] | null;
