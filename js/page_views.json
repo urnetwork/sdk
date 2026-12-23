@@ -248,5 +248,15 @@
       "setInAllInboxes",
       "showInbox"
     ]
+  },
+  "modelSettings": {
+    "unversioned": [
+      "refresh", "clearError", "setDefault", "setTeeOnly", "setCacheLonger", "setResidencyRule", "setResidencyPlace",
+      "cancelResidency", "saveResidency", "editAllowed", "cancelAllowed", "setAllowed", "setAllowedQuery",
+      "loadMoreAllowed", "saveAllowed", "allowEvery", "openReset", "cancelReset", "openExits", "closeExits", "chooseExit"
+    ],
+    "left_out": {
+      "getPlaces": "it answers a list, which an action of the page can't"
+    }
   }
 }
