@@ -1,7 +1,7 @@
 import type { NetworkDeleteResult } from "./generated/openapi";
 import type { ApiErrorKind } from "./api_error_kind";
-import type { ClientSessionSnapshot, ReferralCodeEntrySnapshot, ReferralSnapshot, SessionSignOutResult, SidecarAccountRowsSnapshot, SidecarDevice, SidecarEvent, SidecarResult, SidecarRevokeItem, SidecarRevokePlan, SidecarSettings, SnNetworkConsentChallengeResult, SnNetworkConsentStatus, SnSetWalletResult } from "./generated/types";
-export type { ClientInfo, ClientSessionSnapshot, ClientSessionAction, ClientSessionError, ClientSessionGroup, ReferralCodeEntrySnapshot, ReferralSnapshot, SessionLastUsed, NetworkSessionInfo, NetworkSessionsResult, SessionOperationResult, SidecarAccountRow, SidecarAccountRowsSnapshot, SidecarDevice, SidecarEvent, SidecarResult, SidecarRevokeItem, SidecarRevokePlan, SidecarSettings, SnNetworkConsentChallengeResult, SnNetworkConsentStatus, SnSetWalletResult } from "./generated/types";
+import type { ClientSessionSnapshot, ReferralCodeEntrySnapshot, ReferralSnapshot, SessionSignOutResult, SidecarAccountRowsSnapshot, SidecarDevice, SidecarEvent, SidecarResult, SidecarRevokeItem, SidecarRevokePlan, SidecarSettings, SidecarShellSnapshot, SnNetworkConsentChallengeResult, SnNetworkConsentStatus, SnSetWalletResult } from "./generated/types";
+export type { ClientInfo, ClientSessionSnapshot, ClientSessionAction, ClientSessionError, ClientSessionGroup, ReferralCodeEntrySnapshot, ReferralSnapshot, SessionLastUsed, NetworkSessionInfo, NetworkSessionsResult, SessionOperationResult, SidecarAccountRow, SidecarAccountRowsSnapshot, SidecarDevice, SidecarEvent, SidecarResult, SidecarRevokeItem, SidecarRevokePlan, SidecarSettings, SidecarShellSnapshot, SnNetworkConsentChallengeResult, SnNetworkConsentStatus, SnSetWalletResult } from "./generated/types";
 import type { SocketDevice } from "./socket";
 import type { SubprotocolDevice } from "./subprotocol";
 import type { ClientDistribution } from "./client_info";
@@ -941,6 +941,38 @@ export interface EmojiTagValidation {
   message: string;
 }
 
+/** Where a page keeps the shell's one line. Remove it as the person signs out. */
+export interface SidecarShellStorage {
+  /** the line last set, "" for none */
+  get(): string;
+  /** "" removes it */
+  set(line: string): void;
+}
+
+/**
+ * SidecarShellViewController — whether the five tabs show (DESIGN-UI.md UI-86),
+ * the tabs, and the rows the sidecar adds to Settings. The rule is the same in
+ * every app: closed until the server says that the person's network has the
+ * sidecar service, and while closed the page keeps the sections it has always
+ * had. Keep one for the page, started while it shows; never add a rule.
+ */
+export interface SidecarShellViewController {
+  /** Releases ownership once; await to join teardown without blocking browser events. */
+  close(): Promise<void>;
+  start(): void;
+  stop(): void;
+
+  getSnapshot(): SidecarShellSnapshot;
+  /** the whole shell, with its version */
+  getSnapshotSince(version: number): SidecarShellSnapshot;
+  addListener(cb: () => void): Unsubscribe;
+
+  /** asks the server again: at a sign-in, and as the page comes to the front */
+  refreshAvailability(): void;
+  /** the snapshot is the answer for this sign-in: until then a link to one of the sidecar's pages waits */
+  isSettled(): boolean;
+}
+
 /**
  * AccountRowsViewController — Account's list with the five tabs (DESIGN-UI.md
  * A1), the same in every app. Render `rows` in order with a space where
@@ -1671,6 +1703,8 @@ export interface AccountHost {
   /** the delete-account sheet's warning about store subscriptions */
   openAccountDeletionViewController(): AccountDeletionViewController;
   openPointsLeaderboardViewController(): PointsLeaderboardViewController;
+  /** whether the five tabs show, and which; null when storage is left out */
+  openSidecarShellViewController(storage: SidecarShellStorage): SidecarShellViewController;
   /** Account's list with the five tabs: its rows, groups and order for ur.io/app */
   openAccountRowsViewController(): AccountRowsViewController;
 
