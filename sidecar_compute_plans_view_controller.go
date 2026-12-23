@@ -54,9 +54,13 @@ type sidecarComputePlansSettings struct {
 	// can be made again. The store's answer comes over the network, so this is a
 	// request's timeout.
 	HandoffTimeout time.Duration
-	// How long a payment is waited for after a restart. A checkout page is good
-	// for a day, and one finished later shows in the plans by itself.
+	// How long a payment is waited for after a restart. One finished later shows
+	// in the plans by itself.
 	SavedPaymentAge time.Duration
+	// How long the service lets a checkout page take money, its CheckoutExpireTime.
+	// A page stays open that long here though this device's clock, when it is
+	// ahead, says that it expired.
+	CheckoutPageAge time.Duration
 	// How long its sheet opens again after a restart: the person was away to pay
 	// it. Later it would open over something else.
 	SavedSheetAge time.Duration
@@ -70,6 +74,7 @@ func defaultSidecarComputePlansSettings() *sidecarComputePlansSettings {
 		view:               defaultSidecarViewSettings(),
 		HandoffTimeout:     30 * time.Second,
 		SavedPaymentAge:    24 * time.Hour,
+		CheckoutPageAge:    time.Hour,
 		SavedSheetAge:      30 * time.Minute,
 		UnknownPaymentHold: 10 * time.Minute,
 	}
@@ -1725,6 +1730,9 @@ func (self *SidecarComputePlansViewController) openPage(purchaseId int64, page *
 		purchase.state = SidecarComputePurchaseBrowser
 		purchase.url = page.url
 		state.expiresMillis = page.expiresMillis
+		if 0 < page.expiresMillis {
+			state.expiresMillis = max(page.expiresMillis, time.Now().Add(self.settings.CheckoutPageAge).UnixMilli())
+		}
 	})
 	if self.current().purchase.purchaseId == purchaseId {
 		self.handOff(sidecarComputeHandoff{kind: SidecarComputeHandoffOpenUrl, url: page.url})

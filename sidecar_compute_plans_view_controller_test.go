@@ -958,6 +958,50 @@ func (self *testComputePlansHolder) openCheckout(sheet string) (expireTime time.
 	return expireTime, act
 }
 
+// A device's clock can be ahead of the service's, by minutes or by days: its
+// person set it by hand to another time zone. The page still takes money for its
+// hour, so the sheet neither says that nothing was charged nor sells again
+// before that hour and the ten minutes after it, also over a restart.
+func TestSidecarComputePageOutlastsAClockAhead(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for _, sheet := range []string{SidecarComputeSheetPlans, SidecarComputeSheetCredits} {
+			for _, age := range []time.Duration{40 * time.Minute, -10 * time.Minute, -11 * time.Hour} {
+				source := newTestComputePlansSource(testComputeCatalog())
+				holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
+				act := SidecarComputeActPlan
+				if sheet == SidecarComputeSheetCredits {
+					act = SidecarComputeActCredits
+				}
+				holder.setPage(age)
+				holder.vc.Open(sheet, "enclave")
+				holder.vc.Proceed(holder.ready(act).Button.OfferId)
+				holder.purchase(SidecarComputePurchaseBrowser)
+				pageTime, acts := time.Now(), source.acts()
+				time.Sleep(20 * time.Minute)
+				saved := holder.vc.SavedState()
+				holder.vc.Close()
+				holder = reopenTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source, saved)
+				// it settles for a minute, so the page is looked at after 59
+				time.Sleep(38 * time.Minute)
+				holder.vc.Refresh()
+				sidecarViewSettle()
+				snapshot := holder.vc.GetSnapshot()
+				connect.AssertEqual(t, []string{snapshot.Purchase.State, snapshot.Button.Act},
+					[]string{SidecarComputePurchaseBrowser, SidecarComputeActPage})
+
+				time.Sleep(time.Until(pageTime.Add(time.Hour + time.Minute)))
+				holder.await("the ten minutes after the page", func(snapshot *SidecarComputePlansSnapshot) bool {
+					return snapshot.Purchase.MoneyMoved == SidecarComputeMoneyUnknown && 0 < snapshot.Purchase.AgainMillis
+				})
+				connect.AssertEqual(t, source.acts(), acts)
+				time.Sleep(time.Until(pageTime.Add(time.Hour + 11*time.Minute)))
+				connect.AssertEqual(t, holder.ready(act).Purchase.MoneyMoved, SidecarComputeMoneyNo)
+				holder.vc.Close()
+			}
+		}
+	})
+}
+
 // A page can be paid in its last seconds, and the service can take minutes to
 // hear of it. So one that no read shows is held for ten minutes from when it
 // expired, over a check, a closed sheet and a restart. A read that answers after
