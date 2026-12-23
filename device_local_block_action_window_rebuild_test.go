@@ -101,21 +101,35 @@ func TestDeviceLocalBlockActionEpochDoesNotRebuildAnUnwatchedWindow(t *testing.T
 	}
 }
 
-// With a listener, an epoch on a full window of 256 actions allocates at most
-// one pointer for each action more than on a full window of 8: the window the
-// listener gets, built once. It also copied the window to trim it, twice that.
+// Keeps what testingBlockActionPointersByteCount makes on the heap.
+var testingBlockActionPointers []*BlockAction
+
+// The bytes a list of count actions' pointers allocates, as the runtime rounds
+// it: past 512 bytes it adds a header of 8 and takes the next size class, so
+// 256 pointers are 2,304 bytes, not 2,048.
+func testingBlockActionPointersByteCount(count int) float64 {
+	byteCount, _ := scratchDeviceAllocationsPerCall(200, func() {
+		testingBlockActionPointers = make([]*BlockAction, count)
+	})
+	return byteCount
+}
+
+// With a listener, an epoch on a full window of 256 actions allocates one
+// longer list of pointers than on a full window of 8 and nothing else: the
+// window the listener gets, built once. It also copied the window to trim it,
+// twice that.
 func TestDeviceLocalBlockActionEpochBuildsAWatchedWindowOnce(t *testing.T) {
 	if scratchDeviceInFreshProcess(t) {
 		return
 	}
 	smallByteCount := testingBlockActionEpochByteCount(t, 8, true)
 	largeByteCount := testingBlockActionEpochByteCount(t, 256, true)
-	t.Logf("a block action epoch with a listener: %s at 8 actions, %s at 256",
-		scratchDeviceKib(smallByteCount), scratchDeviceKib(largeByteCount))
-	// a pointer an action, and the measure's own noise
-	const pointerByteCount = 8
+	listByteCount := testingBlockActionPointersByteCount(256) - testingBlockActionPointersByteCount(8)
+	t.Logf("a block action epoch with a listener: %s at 8 actions, %s at 256, whose list is %.0f bytes longer",
+		scratchDeviceKib(smallByteCount), scratchDeviceKib(largeByteCount), listByteCount)
+	// the measure's own noise
 	const slackByteCount = 256
-	if bound := smallByteCount + pointerByteCount*(256-8) + slackByteCount; bound < largeByteCount {
+	if bound := smallByteCount + listByteCount + slackByteCount; bound < largeByteCount {
 		t.Errorf("an epoch with a listener allocates %.0f bytes at 256 actions, %.0f at 8: over one window's pointers more (%.0f)",
 			largeByteCount, smallByteCount, bound)
 	}
