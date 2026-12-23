@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The onboarding's in-app welcome offer decision, and its exposure event

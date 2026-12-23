@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The log upload behind "send feedback with logs": one zip of glog files,

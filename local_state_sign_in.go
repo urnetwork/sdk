@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The sign-in fence of a network space's local state.
 //
 // A sign-out removes the account's state from the space: Logout, a rejected

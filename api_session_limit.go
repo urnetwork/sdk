@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // api_session_limit.go -- the server's refusal of a new session for a network

@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The extension's [memory] line (memory_stats_ios_extension.go), formatted

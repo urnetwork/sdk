@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The home screen widgets' unpaid data provided line (maintainers' issues

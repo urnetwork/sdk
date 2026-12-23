@@ -1,4 +1,4 @@
-//go:build js
+//go:build js && !sidecar_page
 
 // A browser runs no forwarding role (D-BRIDGE-11, device_sidecar_exit.go): the forwarding host's names on the js leg,
 // which build none, so sdk.wasm links no sidecar root (plan-SDK-small-readings #7). The channel's calls refuse.
