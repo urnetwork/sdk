@@ -53,8 +53,12 @@ func TestPageApprovalGateFollowsAJoin(t *testing.T) {
 	said := []string{}
 	step := make(chan struct{})
 	tries := 0
-	install := func(context.Context) (func(), <-chan struct{}, error) {
+	var firstCtx context.Context
+	install := func(ctx context.Context) (func(), <-chan struct{}, error) {
 		tries += 1
+		if firstCtx != nil && firstCtx.Err() == nil {
+			t.Error("the gate over the replica the join retired still polls")
+		}
 		switch tries {
 		case 1:
 			// not admitted yet: the next event tries again
@@ -62,6 +66,10 @@ func TestPageApprovalGateFollowsAJoin(t *testing.T) {
 			return nil, nil, sidecar.ErrSidecarNoIdentity
 		case 2:
 			said = append(said, "first")
+			firstCtx = ctx
+			if ctx.Err() != nil {
+				t.Error("a gate stands with its ctx over")
+			}
 			close(first)
 			return func() { said = append(said, "first off") }, first, nil
 		case 3:

@@ -54,13 +54,16 @@ func startPageApprovals(network *pageNetwork) (pageComponent, error) {
 
 // Installs a gate as soon as there is one to install, and again each time the replica it reads retired, until ctx ends. A
 // refused install is tried again at the next wake or change of the network's replica. install answers the gate's removal,
-// nil where a gate already stands, and the end of the replica it reads.
+// nil where a gate already stands, and the end of the replica it reads. Its ctx ends with that gate, which ends the
+// gate's polling of a store the browser left.
 func runPageApprovalGate(ctx context.Context, wake <-chan struct{}, changed func() <-chan struct{}, install func(ctx context.Context) (func(), <-chan struct{}, error)) {
 	for ctx.Err() == nil {
 		// armed first, so no change is missed
 		moved := changed()
-		remove, retired, err := install(ctx)
+		gateCtx, end := context.WithCancel(ctx)
+		remove, retired, err := install(gateCtx)
 		if err != nil {
+			end()
 			select {
 			case <-ctx.Done():
 			case <-wake:
@@ -75,6 +78,7 @@ func runPageApprovalGate(ctx context.Context, wake <-chan struct{}, changed func
 		if remove != nil {
 			remove()
 		}
+		end()
 	}
 }
 

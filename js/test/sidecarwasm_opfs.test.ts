@@ -14,6 +14,7 @@ const names = [
   "TestOpfsFullOriginIsAFullDisk",
   "TestOpfsClearedOriginIsNotAMissingName",
   "TestOpfsNeedsTheBrowsersCalls",
+  "TestOpfsTellsABrowserThatKeepsNoStore",
   "TestOpfsCarriesTheStorageBackend",
 ];
 

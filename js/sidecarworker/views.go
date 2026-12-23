@@ -107,6 +107,9 @@ type AdmissionView struct {
 	// The stores of its Community network a waiting browser found on other devices, which it may join (sidecar
 	// D-SOCK-18).
 	Stores []*AdmissionStore `json:"stores,omitempty"`
+	// This browser gives a waiting page no files to keep an island of its own in (sidecar DESIGN §18.8's Islands), so
+	// only a store another device holds can admit it.
+	NoIsland bool `json:"no_island,omitempty"`
 }
 
 // A store another device of the network holds, by the number the person compares with the one that device shows for this
