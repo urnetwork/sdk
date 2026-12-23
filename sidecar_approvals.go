@@ -62,6 +62,7 @@ package sdk
 import (
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -143,7 +144,10 @@ var (
 type SidecarApprovalItem struct {
 	// An app delivery review's navigation target. The proof stays in this process.
 	ReviewRunId *Id `json:"review_run_id,omitempty"`
-	delivery    *sidecarDeliveryCard
+	// What that review says and what waits on it, as fields, beside Text, which stays the whole of the request. Nil for
+	// any other request, and where an older core sends the text alone.
+	DeliveryReview *SidecarDeliveryReview `json:"delivery_review,omitempty"`
+	delivery       *sidecarDeliveryCard
 	// What Decide takes; nil for a request this device shows refused, which takes no decision.
 	ApprovalId *Id `json:"approval_id,omitempty"`
 	// One of the SidecarApprovalKind values, or a kind a later core adds, which an app shows as it shows a kind it
@@ -763,67 +767,67 @@ func (self *SidecarApprovals) DecideEvents(approvalId *Id, events *Int64List, ca
 // Decide and DecideEvents: selected nil for none.
 func (self *SidecarApprovals) decide(approvalId *Id, decision string, selected []uint32, shown *sidecarDeliveryCard, callback SidecarResultCallback) {
 	trace(func() {
-		var id sidecar.Id
-		named := approvalId != nil
-		if named {
-			id = sidecar.Id(approvalId.id)
-		}
 		sidecarApprovalsAnswer(self, func(ctx context.Context) *SidecarResult {
-			if err := self.callErr(); err != nil {
-				return sidecarApprovalsResultOf("", err)
-			}
-			if !named {
-				return sidecarApprovalsResultOf("", errSidecarApprovalsArgument)
-			}
-			if !self.claim(id) {
-				return sidecarApprovalsResultOf("", errSidecarApprovalDecided)
-			}
-			decided := false
-			defer func() {
-				self.release(id, decided)
-				self.wakeListeners()
-			}()
-			items, err := self.backend.pending(ctx, false)
-			if err != nil {
-				return sidecarApprovalsResultOf("", err)
-			}
-			var item *SidecarApprovalItem
-			for _, each := range items {
-				if each.ApprovalId != nil && sidecar.Id(each.ApprovalId.id) == id {
-					if item != nil {
-						return sidecarApprovalsResultOf("", errSidecarApprovalUnknown)
-					}
-					item = each
-				}
-			}
-			if item == nil {
-				return sidecarApprovalsResultOf("", errSidecarApprovalUnknown)
-			}
-			if shown != nil || item.Action == sidecarDeliveryReview {
-				if selected != nil || shown == nil || !shown.matches(item, decision, self) {
-					return sidecarApprovalsResultOf("", errSidecarApprovalDecision)
-				}
-			}
-			if item.Decisions == nil || !item.Decisions.Contains(decision) {
-				return sidecarApprovalsResultOf("", errSidecarApprovalDecision)
-			}
-			if selected != nil {
-				// a selection is a calendar write's, each index one of its cards
-				if item.Calendar == nil || item.Calendar.Events == nil {
-					return sidecarApprovalsResultOf("", errSidecarApprovalEvents)
-				}
-				for _, index := range selected {
-					if int64(item.Calendar.Events.Len()) <= int64(index) {
-						return sidecarApprovalsResultOf("", errSidecarApprovalEvents)
-					}
-				}
-			}
-			value, err := self.backend.decide(ctx, item, decision, selected, self.signer)
-			// a statement signed and kept is a decision made, whatever its post's answer
-			decided = err == nil || errors.Is(err, sidecar.ErrSidecarActPending)
-			return sidecarApprovalsResultOf(value, err)
+			return sidecarApprovalsResultOf(self.decideWithCtx(ctx, approvalId, decision, selected, shown))
 		}, connect.ApiCallback[*SidecarResult](callback))
 	})
+}
+
+func (self *SidecarApprovals) decideWithCtx(ctx context.Context, approvalId *Id, decision string, selected []uint32, shown *sidecarDeliveryCard) (value string, err error) {
+	if err := self.callErr(); err != nil {
+		return "", err
+	}
+	if approvalId == nil {
+		return "", errSidecarApprovalsArgument
+	}
+	id := sidecar.Id(approvalId.id)
+	if !self.claim(id) {
+		return "", errSidecarApprovalDecided
+	}
+	decided := false
+	defer func() {
+		self.release(id, decided)
+		self.wakeListeners()
+	}()
+	items, err := self.backend.pending(ctx, false)
+	if err != nil {
+		return "", err
+	}
+	var item *SidecarApprovalItem
+	for _, each := range items {
+		if each.ApprovalId != nil && sidecar.Id(each.ApprovalId.id) == id {
+			if item != nil {
+				return "", errSidecarApprovalUnknown
+			}
+			item = each
+		}
+	}
+	if item == nil {
+		return "", errSidecarApprovalUnknown
+	}
+	if shown != nil || item.Action == sidecarDeliveryReview {
+		if selected != nil || shown == nil || !shown.matches(item, decision, self) {
+			return "", errSidecarApprovalDecision
+		}
+	}
+	if item.Decisions == nil || !item.Decisions.Contains(decision) {
+		return "", errSidecarApprovalDecision
+	}
+	if selected != nil {
+		// a selection is a calendar write's, each index one of its cards
+		if item.Calendar == nil || item.Calendar.Events == nil {
+			return "", errSidecarApprovalEvents
+		}
+		for _, index := range selected {
+			if int64(item.Calendar.Events.Len()) <= int64(index) {
+				return "", errSidecarApprovalEvents
+			}
+		}
+	}
+	value, err = self.backend.decide(ctx, item, decision, selected, self.signer)
+	// a statement signed and kept is a decision made, whatever its post's answer
+	decided = err == nil || errors.Is(err, sidecar.ErrSidecarActPending)
+	return value, err
 }
 
 // This member's admitted devices, this one first (§5.4's Devices), read within ReadTimeout on the caller's thread. Nil
@@ -1175,7 +1179,9 @@ func sidecarRequestItemOf(request *sidecar.SidecarRequestItem) *SidecarApprovalI
 		item.SidecarId = sidecarIdOfValue(request.Render.RequesterSidecarId)
 		item.Calendar = sidecarCalendarCardsOf(request.Calendar)
 		if item.Action == sidecarDeliveryReview {
+			card, _ := json.Marshal(request.Delivery)
 			item.deliveryCard(sidecarIdOfValue(request.Render.RunId), request.ReviewBinding, false)
+			item.deliveryReview(card)
 		}
 	}
 	return item
@@ -1395,10 +1401,11 @@ type sidecarControlRequestsParams struct {
 
 // approvals.app.requests' item.
 type sidecarControlRequestItem struct {
-	ReviewRunId   *Id    `json:"review_run_id,omitempty"`
-	ReviewBinding string `json:"review_binding,omitempty"`
-	ApprovalId    *Id    `json:"approval_id,omitempty"`
-	EntryId       *Id    `json:"entry_id"`
+	ReviewRunId   *Id             `json:"review_run_id,omitempty"`
+	ReviewBinding string          `json:"review_binding,omitempty"`
+	Delivery      json.RawMessage `json:"delivery,omitempty"`
+	ApprovalId    *Id             `json:"approval_id,omitempty"`
+	EntryId       *Id             `json:"entry_id"`
 	// The requesting sidecar.
 	SidecarId *Id    `json:"sidecar_id,omitempty"`
 	Kind      string `json:"kind,omitempty"`
@@ -1585,6 +1592,7 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 		}
 		if item.Action == sidecarDeliveryReview {
 			item.deliveryCard(sidecarControlIdOf(request.ReviewRunId), request.ReviewBinding, true)
+			item.deliveryReview(request.Delivery)
 		}
 		items = append(items, item)
 	}
