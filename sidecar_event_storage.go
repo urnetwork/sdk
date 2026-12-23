@@ -7,6 +7,9 @@ import "math"
 // SidecarStorageStatus is the snapshot carried by a storage event (§5.4, §18.5).
 // A missing holder id and a zero deadline mean none. The queue count describes
 // pending writes. Only the migration inventory supplies migration bytes.
+// GraceReason is payment_failed where a failed payment began a lapse, on an
+// Owner's or a Billing admin's device alone, and empty for every other reason,
+// which the app does not name (DESIGN-UI.md ST14).
 type SidecarStorageStatus struct {
 	Mode               string `json:"mode"`
 	Holder             string `json:"holder,omitempty"`
@@ -18,6 +21,7 @@ type SidecarStorageStatus struct {
 	HolderCloud        string `json:"holder_cloud,omitempty"`
 	HolderAccount      string `json:"holder_account,omitempty"`
 	GraceKind          string `json:"grace_kind,omitempty"`
+	GraceReason        string `json:"grace_reason,omitempty"`
 	GraceEndMillis     int64  `json:"grace_end_millis,omitempty"`
 	GraceWarningMillis int64  `json:"grace_warning_millis,omitempty"`
 	Clearable          bool   `json:"clearable,omitempty"`
@@ -28,6 +32,9 @@ type SidecarStorageStatus struct {
 	DiskByteCount      int64  `json:"disk_byte_count,omitempty"`
 	DiskFreeByteCount  int64  `json:"disk_free_byte_count,omitempty"`
 	Full               bool   `json:"full,omitempty"`
+	Format2            bool   `json:"format2,omitempty"`
+	Format2Purge       bool   `json:"format2_purge,omitempty"`
+	Format2Drop        bool   `json:"format2_drop,omitempty"`
 	CacheByteCount     int64  `json:"cache_byte_count,omitempty"`
 	CacheCapByteCount  int64  `json:"cache_cap_byte_count,omitempty"`
 	QueuedCount        int32  `json:"queued_count,omitempty"`
@@ -53,6 +60,7 @@ type sidecarControlEventStorage struct {
 	HolderCloud     string `json:"holder_cloud,omitempty"`
 	HolderAccount   string `json:"holder_account,omitempty"`
 	GraceKind       string `json:"grace_kind,omitempty"`
+	GraceReason     string `json:"grace_reason,omitempty"`
 	GraceEndMs      int64  `json:"grace_end_ms,omitempty"`
 	GraceWarningMs  int64  `json:"grace_warning_ms,omitempty"`
 	Clearable       bool   `json:"clearable,omitempty"`
@@ -63,6 +71,9 @@ type sidecarControlEventStorage struct {
 	DiskBytes       int64  `json:"disk_bytes,omitempty"`
 	FreeBytes       int64  `json:"free_bytes,omitempty"`
 	Full            bool   `json:"full,omitempty"`
+	Format2         bool   `json:"format2,omitempty"`
+	Format2Purge    bool   `json:"format2_purge,omitempty"`
+	Format2Drop     bool   `json:"format2_drop,omitempty"`
 	CacheBytes      int64  `json:"cache_bytes,omitempty"`
 	CacheCapBytes   int64  `json:"cache_cap_bytes,omitempty"`
 	Queued          int    `json:"queued,omitempty"`
@@ -89,6 +100,7 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		HolderCloud:        self.HolderCloud,
 		HolderAccount:      self.HolderAccount,
 		GraceKind:          self.GraceKind,
+		GraceReason:        self.GraceReason,
 		GraceEndMillis:     self.GraceEndMs,
 		GraceWarningMillis: self.GraceWarningMs,
 		Clearable:          self.Clearable,
@@ -99,6 +111,9 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		DiskByteCount:      self.DiskBytes,
 		DiskFreeByteCount:  self.FreeBytes,
 		Full:               self.Full,
+		Format2:            self.Format2,
+		Format2Purge:       self.Format2Purge,
+		Format2Drop:        self.Format2Drop,
 		CacheByteCount:     self.CacheBytes,
 		CacheCapByteCount:  self.CacheCapBytes,
 		QueuedCount:        int32(min(max(self.Queued, 0), math.MaxInt32)),
