@@ -395,7 +395,7 @@ func TestSidecarDataCrossesAsJson(t *testing.T) {
 		"SidecarAuthFeature", "SidecarAuthFeatures",
 		// Storage()'s (§18.5; owner decision 816)
 		"SidecarStorageStatus", "SidecarMigration", "SidecarMigrationList", "SidecarMigrationRepo", "SidecarMigrationRepoList",
-		"SidecarMigrationClash", "SidecarMigrationClashList", "SidecarPairing", "SidecarPairingList",
+		"SidecarMigrationClash", "SidecarMigrationClashList", "SidecarMigrationReviewItem", "SidecarMigrationReviewItemList", "SidecarPairing", "SidecarPairingList",
 	} {
 		if info := g.classify(types.NewPointer(testingPreferenceType(t, g, name).Type())); info.kind != kindJson {
 			t.Errorf("%s crosses as kind %d", name, info.kind)
@@ -416,10 +416,11 @@ func TestSidecarDataCrossesAsJson(t *testing.T) {
 		// a list whose name lacks the List suffix
 		"SidecarAuthFeatures": sdk.NewSidecarAuthFeatures(),
 		// Storage()'s
-		"SidecarMigrationList":      sdk.NewSidecarMigrationList(),
-		"SidecarMigrationRepoList":  sdk.NewSidecarMigrationRepoList(),
-		"SidecarMigrationClashList": sdk.NewSidecarMigrationClashList(),
-		"SidecarPairingList":        sdk.NewSidecarPairingList(),
+		"SidecarMigrationList":           sdk.NewSidecarMigrationList(),
+		"SidecarMigrationRepoList":       sdk.NewSidecarMigrationRepoList(),
+		"SidecarMigrationClashList":      sdk.NewSidecarMigrationClashList(),
+		"SidecarMigrationReviewItemList": sdk.NewSidecarMigrationReviewItemList(),
+		"SidecarPairingList":             sdk.NewSidecarPairingList(),
 	} {
 		encoded, err := json.Marshal(list)
 		if err != nil || !strings.HasPrefix(string(encoded), "[") {
@@ -625,6 +626,8 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 		// a listen's grant lifetime and its end (owner decision 687, QD-1419), and the clock check that ends its
 		// streams whose grant lapsed while the device slept (owner decision 803, QD-1427)
 		"SidecarSockets.ListenExpires", "SidecarSocketListener.GetGrantExpiresMillis", "Sidecar.CheckClock",
+		// a paired device's service (DESIGN §9.9's Pairing, CO-48)
+		"SidecarSockets.DialPaired",
 		// the authorization features' prompt (CACL-M11-03) and a desktop app's discovery (owner decision 778)
 		"Sidecar.GetAuthFeatures", "Sidecar.TurnOnAuthFeature", "Sidecar.GetDiscovery", "SidecarDiscovery.List",
 		"SidecarDiscovery.Share", "SidecarDiscovery.Set",

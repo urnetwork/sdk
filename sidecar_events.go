@@ -252,6 +252,10 @@ func sidecarStorageStatusOf(state *sidecar.SidecarStorageState) *SidecarStorageS
 		Migration:       state.Migration,
 		Paired:          state.Paired,
 		PairingPending:  state.PairingPending,
+		Restored:        state.Restored,
+	}
+	if !state.RestoredExport.IsZero() {
+		storage.RestoredMs = state.RestoredExport.UnixMilli()
 	}
 	return storage.boundStatus()
 }

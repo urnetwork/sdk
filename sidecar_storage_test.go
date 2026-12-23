@@ -174,11 +174,15 @@ func (self *testStorageBackend) export(ctx context.Context, dir string, folders 
 	return ended, nil
 }
 
-func (self *testStorageBackend) importCheck(ctx context.Context, dir string, folders SidecarStorageFolders) error {
+func (self *testStorageBackend) importExport(ctx context.Context, dir string, folders SidecarStorageFolders) (string, error) {
 	if folders != nil {
 		dir = "seam:" + dir
 	}
-	return self.record("import " + dir)
+	return "words", self.record("import " + dir)
+}
+
+func (self *testStorageBackend) giveUpImport(ctx context.Context) error {
+	return self.record("give up")
 }
 
 func (self *testStorageBackend) migrations(ctx context.Context) ([]*SidecarMigration, error) {
@@ -620,10 +624,11 @@ func TestSidecarStorageLocalIsTheCoresOnceEvsRuns(t *testing.T) {
 	if result, err := backup.await(t); err != nil || result.Ok || result.Code != sidecarStorageRefused {
 		t.Fatalf("a desktop's backup switch: %+v %v", result, err)
 	}
-	// format 2 is the act of whoever holds a store: a desktop that holds none yet turns nothing on
+	// format 2 is the act of whoever holds a store: a desktop that holds none yet, whose store reads as the hosted one
+	// before enrollment, turns nothing on
 	format2 := newTestEvsCallback[*SidecarResult]()
 	storage.SetFormat2(true, true, true, format2)
-	if result, err := format2.await(t); err != nil || result.Ok || result.Code != sidecarStorageNotDriver {
+	if result, err := format2.await(t); err != nil || result.Ok || result.Code != sidecarStorageRefused {
 		t.Fatalf("format 2 on a desktop that holds no store: %+v %v", result, err)
 	}
 	if state := local.Core().StorageStatus(); state.Format2 || state.Format2Purge || state.Format2Drop {
@@ -661,4 +666,29 @@ func TestSidecarStorageLocalIsTheCoresOnceEvsRuns(t *testing.T) {
 func sidecarStorageIsRefusal(err error, code string) bool {
 	var refusal *sidecarStorageRefusal
 	return errors.As(err, &refusal) && refusal.code == code
+}
+
+// The network's store is exported by the device that holds it and through it by another; an island's by its own device
+// alone, and a hosted store by none (§11.13.1).
+func TestSidecarStorageExportsTheNetworksStoreAnotherDeviceHolds(t *testing.T) {
+	for _, test := range []struct {
+		mode   string
+		holder bool
+		code   string
+	}{
+		{mode: "network", holder: true},
+		{mode: "network"},
+		{mode: sidecarStorageModeIsland, holder: true},
+		{mode: sidecarStorageModeIsland, code: sidecarStorageNotDriver},
+		{mode: sidecarStorageModeHosted, code: sidecarStorageRefused},
+		{mode: sidecarStorageModeHosted, holder: true, code: sidecarStorageRefused},
+	} {
+		code := ""
+		if refusal := sidecarStorageExportRefusal(test.mode, test.holder); refusal != nil {
+			code = refusal.code
+		}
+		if code != test.code {
+			t.Errorf("a store in mode %s, held here %t: refused %q, want %q", test.mode, test.holder, code, test.code)
+		}
+	}
 }

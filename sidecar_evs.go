@@ -3,7 +3,7 @@
 // SidecarEvs (§18.5, D-SDK-2; SDK-M8-03, SDK-M10-05): an app's calls on its network's evs repos, each a thin mapping
 // onto the core's EvsClient: CreateRepo with its private flag (owner decision 181), ReadHead, ReadVersion, History with
 // format 2's states, Write of at most 1 MiB on a file-mode ref with its versioning setting, AddRepoChangeListener,
-// VerifiedSince and Erasures, the drop calls (sidecar_evs_drop.go) and a file's erasure (sidecar_evs_erase.go). Tokens are derived and decrypted in the core, so
+// VerifiedSince and Erasures, RepoName and SetRepoName, the drop calls (sidecar_evs_drop.go) and a file's erasure (sidecar_evs_erase.go). Tokens are derived and decrypted in the core, so
 // nothing here touches a key, and every check the core makes stands behind each call: nothing here skips one, and
 // beside its own bounds this layer adds one, D-SDK-29's, before the drop calls reach the core.
 //
@@ -643,6 +643,44 @@ func (self *SidecarEvs) CreateRepo(kind string, displayName string, private bool
 				return sidecarEvsResultOf("", err)
 			}
 			return sidecarEvsResultOf(repoId.String(), nil)
+		}, connect.ApiCallback[*SidecarResult](callback))
+	})
+}
+
+// The name the network's encrypted config gives the repo (§11.12), empty where it gives none, and before this device
+// has read the config.
+func (self *SidecarEvs) RepoName(repoId *Id) string {
+	name, _ := traceWithReturn(func() string {
+		if repoId == nil || self.core == nil {
+			return ""
+		}
+		names, _ := self.core.RepoNames()
+		return names[sidecar.Id(repoId.Bytes())]
+	})
+	return name
+}
+
+// Names the repo for everyone who reads the network's config, or takes its name back with an empty one: the person's
+// confirmed act on an Owner's or Admin's device, answered once the config that holds it is published. A name decides
+// nothing, and no server is sent one. EVS_INVALID for a name that is no single line of at most 128 bytes.
+func (self *SidecarEvs) SetRepoName(repoId *Id, name string, callback SidecarResultCallback) {
+	trace(func() {
+		sidecarEvsAnswer(func() *SidecarResult {
+			ctx, err := self.callCtx()
+			if err != nil {
+				return sidecarEvsResultOf("", err)
+			}
+			if repoId == nil {
+				return &SidecarResult{Code: sidecarEvsCodeInvalid, Message: "no repo to name"}
+			}
+			if self.core == nil {
+				return sidecarEvsResultOf("", errSidecarEvsUnavailable)
+			}
+			err = self.core.SetRepoNames(ctx, map[sidecar.Id]string{sidecar.Id(repoId.Bytes()): name}, sidecar.SidecarActConfirmed)
+			if errors.Is(err, sidecar.ErrConfigRepoNameInvalid) {
+				return &SidecarResult{Code: sidecarEvsCodeInvalid, Message: err.Error()}
+			}
+			return sidecarEvsResultOf("", err)
 		}, connect.ApiCallback[*SidecarResult](callback))
 	})
 }

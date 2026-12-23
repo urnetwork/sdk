@@ -128,6 +128,13 @@ type sidecarControlStorageFolderParams struct {
 	Dir     string `json:"dir"`
 }
 
+// An import's params: the folder, or the giving up of what an earlier one brought back.
+type sidecarControlStorageImportParams struct {
+	Network string `json:"network,omitempty"`
+	Dir     string `json:"dir,omitempty"`
+	GiveUp  bool   `json:"give_up,omitempty"`
+}
+
 // The status methods' reply: the state after the call, or a refusal.
 type sidecarControlStorageReply struct {
 	Storage *sidecarControlEventStorage   `json:"storage,omitempty"`
@@ -168,8 +175,9 @@ type sidecarControlStorageExportReply struct {
 
 // storage.import's reply: the check, and the refusal of what is not built, or a refusal of the check.
 type sidecarControlStorageImportReply struct {
-	Import  *struct{}                     `json:"import,omitempty"`
-	Refusal *sidecarControlStorageRefusal `json:"refusal,omitempty"`
+	Import   *struct{}                     `json:"import,omitempty"`
+	Restored string                        `json:"restored,omitempty"`
+	Refusal  *sidecarControlStorageRefusal `json:"refusal,omitempty"`
 }
 
 // The core in this process.
@@ -307,15 +315,24 @@ func sidecarStorageLocalFolderOf(dir string, folders SidecarStorageFolders) (sid
 	return sidecarStorageLocalFolder(dir)
 }
 
+// Why this device exports no store in mode, holder where it holds it itself, nil where it may ask: an island's store is
+// exported by its own device alone, a network's also through the device that holds it (§11.13.1).
+func sidecarStorageExportRefusal(mode string, holder bool) *sidecarStorageRefusal {
+	switch {
+	case mode == sidecarStorageModeHosted:
+		return &sidecarStorageRefusal{code: sidecarStorageRefused, message: "a hosted network's store is URnetwork's: exporting it is not built"}
+	case !holder && mode == sidecarStorageModeIsland:
+		return &sidecarStorageRefusal{code: sidecarStorageNotDriver, message: "only the device that holds an island's store exports it"}
+	}
+	return nil
+}
+
 // See sidecarStorageBackend. The store this device holds, or the network's that another device holds, which its holder
 // hands to an Owner's consented device alone; refused before the folder is touched for any other.
 func (self *sidecarStorageLocalBackend) export(ctx context.Context, dir string, folders SidecarStorageFolders, progress func(*sidecarStorageExport)) (*sidecarStorageExport, error) {
 	state := self.local.StorageStatus()
-	switch {
-	case state.Mode == sidecarStorageModeHosted:
-		return nil, &sidecarStorageRefusal{code: sidecarStorageRefused, message: "a hosted network's store is URnetwork's: exporting it is not built"}
-	case !state.HolderThis && state.Mode == sidecarStorageModeIsland:
-		return nil, &sidecarStorageRefusal{code: sidecarStorageNotDriver, message: "only the device that holds an island's store exports it"}
+	if refusal := sidecarStorageExportRefusal(state.Mode, state.HolderThis); refusal != nil {
+		return nil, refusal
 	}
 	folder, err := sidecarStorageLocalFolderOf(dir, folders)
 	if err != nil {
@@ -346,19 +363,36 @@ func (self *sidecarStorageLocalBackend) export(ctx context.Context, dir string, 
 	return ended, nil
 }
 
-// See sidecarStorageBackend: the whole check, then the refusal of what is not built, as the daemon answers.
-func (self *sidecarStorageLocalBackend) importCheck(ctx context.Context, dir string, folders SidecarStorageFolders) error {
+// See sidecarStorageBackend: the whole check, then the restore or the refusal of what is not built, as the daemon
+// answers.
+func (self *sidecarStorageLocalBackend) importExport(ctx context.Context, dir string, folders SidecarStorageFolders) (string, error) {
 	folder, err := sidecarStorageLocalFolderOf(dir, folders)
 	if err != nil {
-		return err
+		return "", err
 	}
-	return self.work(func() error {
+	restored := ""
+	err = self.work(func() error {
 		offer, err := self.local.StorageImport(ctx, folder, sidecar.SidecarActConfirmed)
 		if err != nil {
 			return sidecarStorageLocalErr(err)
 		}
-		offer.Reader.Close()
-		return &sidecarStorageRefusal{code: sidecarStorageRefused, message: sidecarStorageRefusedImportNotBuilt}
+		defer offer.Reader.Close()
+		if !offer.AnotherLog {
+			return &sidecarStorageRefusal{code: sidecarStorageRefused, message: sidecarStorageRefusedImportNotBuilt}
+		}
+		if err := self.local.StorageRestoreExport(ctx, offer, sidecar.SidecarActConfirmed); err != nil {
+			return sidecarStorageLocalErr(err)
+		}
+		restored = self.local.StorageStatus().Restored
+		return nil
+	})
+	return restored, err
+}
+
+// See sidecarStorageBackend.
+func (self *sidecarStorageLocalBackend) giveUpImport(ctx context.Context) error {
+	return self.work(func() error {
+		return sidecarStorageLocalErr(self.local.StorageRestoreGiveUp(ctx, sidecar.SidecarActConfirmed))
 	})
 }
 
@@ -504,22 +538,32 @@ func (self *sidecarStorageRemoteBackend) export(ctx context.Context, dir string,
 	}
 }
 
-// See sidecarStorageBackend: a whole check answers the refusal of what is not built; a check's own refusal its code.
-func (self *sidecarStorageRemoteBackend) importCheck(ctx context.Context, dir string, folders SidecarStorageFolders) error {
+// See sidecarStorageBackend: a whole check answers what the store it brought back waits for, or the refusal of what is
+// not built; a check's own refusal its code.
+func (self *sidecarStorageRemoteBackend) importExport(ctx context.Context, dir string, folders SidecarStorageFolders) (string, error) {
 	if folders != nil {
-		return &sidecarStorageRefusal{code: sidecarStorageFolder, message: sidecarStorageFoldersRemote}
+		return "", &sidecarStorageRefusal{code: sidecarStorageFolder, message: sidecarStorageFoldersRemote}
 	}
 	reply := &sidecarControlStorageImportReply{}
-	params := &sidecarControlStorageFolderParams{Network: self.network(), Dir: dir}
+	params := &sidecarControlStorageImportParams{Network: self.network(), Dir: dir}
+	if err := self.remote.call(ctx, sidecarControlMethodStorageImport, params, true, reply); err != nil {
+		return "", err
+	}
+	if err := reply.Refusal.refusal(); err != nil {
+		return "", err
+	}
+	if reply.Import == nil {
+		return "", errSidecarStorageReply
+	}
+	return reply.Restored, nil
+}
+
+// See sidecarStorageBackend.
+func (self *sidecarStorageRemoteBackend) giveUpImport(ctx context.Context) error {
+	reply := &sidecarControlStorageImportReply{}
+	params := &sidecarControlStorageImportParams{Network: self.network(), GiveUp: true}
 	if err := self.remote.call(ctx, sidecarControlMethodStorageImport, params, true, reply); err != nil {
 		return err
 	}
-	if err := reply.Refusal.refusal(); err != nil {
-		return err
-	}
-	if reply.Import == nil {
-		return errSidecarStorageReply
-	}
-	// a daemon that registers the source answers no refusal: the import is listed among the migrations
-	return nil
+	return reply.Refusal.refusal()
 }

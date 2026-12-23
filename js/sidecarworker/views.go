@@ -104,6 +104,17 @@ type AdmissionView struct {
 	VaultId       string `json:"vault_id,omitempty"`
 	RequestedMode string `json:"requested_mode,omitempty"`
 	Mode          string `json:"mode,omitempty"`
+	// The stores of its Community network a waiting browser found on other devices, which it may join (sidecar
+	// D-SOCK-18).
+	Stores []*AdmissionStore `json:"stores,omitempty"`
+}
+
+// A store another device of the network holds, by the number the person compares with the one that device shows for this
+// browser, and nothing of who holds it.
+type AdmissionStore struct {
+	Number string `json:"number"`
+	// The person said it is the same, and the store has yet to admit this browser.
+	Confirmed bool `json:"confirmed,omitempty"`
 }
 
 // One request's answer.
