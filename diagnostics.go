@@ -402,7 +402,7 @@ func ExportDiagnosticBundle(destPath string, opts *ExportOptions) (*ExportResult
 		var entryReader io.Reader = f
 		entryTransform := newLogTransform()
 		if specialFile, special := logSpecialFileOf(info.Name); special {
-			section, sectionErr := logSpecialFileSection(f, fi.Size(), specialFile.carriedByteCount(fi.Size()))
+			section, sectionErr := logSpecialFileSection(f, fi.Size(), specialFile.carriedByteCount(fi.Size()), redactor)
 			if sectionErr == nil && specialFile.Masked && redactor == nil {
 				// the raw export's: it masks what it always has, and no secret
 				settings := defaultLogRedactorSettings()
@@ -463,7 +463,7 @@ func ExportDiagnosticBundle(destPath string, opts *ExportOptions) (*ExportResult
 				return fail(err)
 			}
 		}
-		if err := zipWriteEntry(zipWriter, "manifest.json", strings.NewReader(manifestJson), nil, transform); err != nil {
+		if err := zipWriteEntry(zipWriter, "manifest.json", strings.NewReader(manifestJson), nil, newLogTransform()); err != nil {
 			return fail(err)
 		}
 	}
@@ -492,7 +492,7 @@ func ExportDiagnosticBundle(destPath string, opts *ExportOptions) (*ExportResult
 	// asserting that uuid-shaped ids are replaced. Platform-supplied
 	// MissingSourceReason text lands here too and is equally unfiltered at
 	// source.
-	if err := zipWriteEntry(zipWriter, "README.txt", strings.NewReader(exportReadme(opts, result)), nil, transform); err != nil {
+	if err := zipWriteEntry(zipWriter, "README.txt", strings.NewReader(exportReadme(opts, result)), nil, newLogTransform()); err != nil {
 		return fail(err)
 	}
 

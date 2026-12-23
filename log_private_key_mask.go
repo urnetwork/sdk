@@ -9,6 +9,8 @@ package sdk
 // OpenVPN tls-crypt-v2 client key) are written the same way and masked too.
 
 import (
+	"bufio"
+	"io"
 	"strings"
 )
 
@@ -34,6 +36,53 @@ func (self *logRedactor) linesOf(mask func(string) string) func(string) string {
 	return func(line string) string {
 		return mask(privateKey.maskLine(line))
 	}
+}
+
+// reader, a section of a log that may start inside a private key, whose first
+// marker is before it: when its first lines hold only base64, up to a marker that
+// ends a private key, they are the rest of that key and leave masked.
+func (self *logRedactor) withoutCutPrivateKey(reader *bufio.Reader) io.Reader {
+	if !self.settings.MaskSecrets {
+		return reader
+	}
+	lines, masked := &strings.Builder{}, &strings.Builder{}
+	for range logPrivateKeyMaxLineCount {
+		line, err := reader.ReadString('\n')
+		lines.WriteString(line)
+		body, end, ends := strings.Cut(line, "-----END ")
+		if !isLogBase64(strings.TrimSpace(body)) {
+			break
+		}
+		if strings.TrimSpace(body) != "" {
+			masked.WriteString(logPrivateKeyMask)
+		}
+		if ends {
+			if label, _, ok := strings.Cut(end, "-----"); !ok || !isLogPrivateKeyLabel(label) {
+				break
+			}
+			masked.WriteString("-----END " + end)
+			return io.MultiReader(strings.NewReader(masked.String()), reader)
+		}
+		if err != nil {
+			break
+		}
+		masked.WriteString("\n")
+	}
+	return io.MultiReader(strings.NewReader(lines.String()), reader)
+}
+
+func isLogBase64(text string) bool {
+	for i := range len(text) {
+		c := text[i]
+		if !('a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9' || c == '+' || c == '/' || c == '=') {
+			return false
+		}
+	}
+	return true
+}
+
+func isLogPrivateKeyLabel(label string) bool {
+	return strings.Contains(label, "PRIVATE KEY") || strings.HasPrefix(label, "OpenVPN ")
 }
 
 type logPrivateKeyLines struct {
@@ -100,7 +149,7 @@ func logPrivateKeyMarker(text string, from int) (start int, end int, begins bool
 		if strings.HasPrefix(text[start:], begin) {
 			labelStart := start + len(begin)
 			label, _, ok := strings.Cut(text[labelStart:min(labelStart+logPemLabelMaxLength+len(dashes), len(text))], dashes)
-			if ok && (strings.Contains(label, "PRIVATE KEY") || strings.HasPrefix(label, "OpenVPN ")) {
+			if ok && isLogPrivateKeyLabel(label) {
 				return start, labelStart + len(label) + len(dashes), true
 			}
 		}

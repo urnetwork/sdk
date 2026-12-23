@@ -389,7 +389,7 @@ func (self *uploadLogsPlan) writeZip(w io.Writer, log connect.Logger) (int, erro
 		var section io.Reader
 		if specialFile, special := logSpecialFileOf(logFileInfo.Name); special {
 			var err error
-			section, err = logSpecialFileSection(file, size, specialFile.carriedByteCount(size))
+			section, err = logSpecialFileSection(file, size, specialFile.carriedByteCount(size), redactor)
 			if err != nil {
 				return err
 			}
