@@ -428,6 +428,8 @@ type pageHost struct {
 	instance  *sidecar.SidecarInstance
 	networkId *sidecar.Id
 	keyStore  sidecar.SidecarKeyStore
+	// what this leg's parts answer for the host (human_input_js.go)
+	parts pageHostParts
 }
 
 // The instance's store for this network, sealed by the core over IndexedDB.
