@@ -171,7 +171,7 @@ func TestMentorIsOneTapUnlessItsLabelIsAnother(t *testing.T) {
 		first := app.settle()
 		connect.AssertEqual(t, "writer", first.Agent)
 		connect.AssertEqual(t, "", first.Mentor)
-		connect.AssertEqual(t, SidecarMentorNone, first.Default)
+		connect.AssertEqual(t, SidecarMentorNone, first.DefaultMentor)
 
 		paired := app.choose("same")
 		connect.AssertEqual(t, "same", paired.Mentor)
@@ -262,7 +262,7 @@ func TestMentorDefaultAsksForNoDisclosure(t *testing.T) {
 		connect.AssertEqual(t, "", shown.Agent)
 		connect.AssertEqual(t, SidecarMentorNone, shown.Mentor)
 		connect.AssertEqual(t, true, shown.Suggestion == nil)
-		connect.AssertEqual(t, "large", app.choose("large").Default)
+		connect.AssertEqual(t, "large", app.choose("large").DefaultMentor)
 		connect.AssertEqual(t, []string{" large false"}, source.savedNow())
 	})
 }
