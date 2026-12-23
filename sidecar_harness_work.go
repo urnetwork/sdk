@@ -23,7 +23,7 @@ type SidecarHarnessWork struct {
 	ownerClosed func() bool
 	harness     *sidecar.Harness
 	// The daemon's run, where harness is nil.
-	remote  sidecarHarnessWorkDaemon
+	remote  sidecarHarnessWorkReader
 	clock   sidecar.Clock
 	agentId sidecar.Id
 	runId   sidecar.Id
@@ -37,7 +37,7 @@ type SidecarHarnessWorkListener interface {
 }
 
 // A run of the daemon's. ur.io's page has none.
-type sidecarHarnessWorkDaemon interface {
+type sidecarHarnessWorkReader interface {
 	state(ctx context.Context) (*sidecar.HarnessWorkView, error)
 	items(ctx context.Context, query sidecar.HarnessWorkItemQuery) (*sidecar.HarnessWorkItemPage, error)
 	earlierGoals(ctx context.Context, before uint64) (*sidecarHarnessWorkEarlier, error)
