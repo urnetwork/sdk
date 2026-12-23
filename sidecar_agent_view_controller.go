@@ -50,6 +50,8 @@ type SidecarAgentFacts struct {
 	Model    string `json:"model"`
 	// how much structure its harness gives it, by the harness's own word: "" when its run is not open here
 	Strength string `json:"strength"`
+	// its session that is open in this device's harness, by the id the harness gave it, "" for none
+	OpenAgentId string `json:"open_agent_id"`
 	// a SidecarAgentState* value
 	State    string `json:"state"`
 	Activity string `json:"activity"`
@@ -179,8 +181,9 @@ type sidecarAgentThread struct {
 
 // The runs, and how much structure the one that is open here has.
 type sidecarAgentRuns struct {
-	runs     []SidecarAgentRun
-	strength string
+	runs        []SidecarAgentRun
+	strength    string
+	openAgentId string
 }
 
 // What an agent's page is read from. Each call may take as long as its ctx lets it.
@@ -207,10 +210,11 @@ type sidecarAgentState struct {
 	threadCount  int64
 	childCount   int64
 
-	runsRead sidecarRead
-	runs     *SidecarAgentRunList
-	runCount int64
-	strength string
+	runsRead    sidecarRead
+	runs        *SidecarAgentRunList
+	runCount    int64
+	strength    string
+	openAgentId string
 
 	openThreadKey string
 	threadRead    sidecarRead
@@ -350,6 +354,7 @@ func (self *SidecarAgentViewController) GetSnapshot() *SidecarAgentSnapshot {
 	if now.facts != nil {
 		facts := *now.facts
 		facts.Strength = now.strength
+		facts.OpenAgentId = now.openAgentId
 		snapshot.Facts = &facts
 		snapshot.CanMessage = !facts.Retired && facts.State != SidecarAgentStateOffline && !now.read.offline
 	}
@@ -482,7 +487,7 @@ func (self *SidecarAgentViewController) setCard(state *sidecarAgentState, card *
 }
 
 func (self *SidecarAgentViewController) setRuns(state *sidecarAgentState, runs *sidecarAgentRuns) {
-	state.runs, state.runCount, state.strength = NewSidecarAgentRunList(), 0, ""
+	state.runs, state.runCount, state.strength, state.openAgentId = NewSidecarAgentRunList(), 0, "", ""
 	if runs == nil {
 		return
 	}
@@ -492,6 +497,7 @@ func (self *SidecarAgentViewController) setRuns(state *sidecarAgentState, runs *
 	})
 	state.runCount = int64(len(sorted))
 	state.strength = runs.strength
+	state.openAgentId = runs.openAgentId
 	for i := range sorted[:min(len(sorted), self.settings.RunCount)] {
 		state.runs.Add(&sorted[i])
 	}

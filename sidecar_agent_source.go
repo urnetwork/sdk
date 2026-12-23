@@ -180,6 +180,7 @@ func (self *sidecarAgentCoreSource) runs(ctx context.Context, name string) (*sid
 	for _, state := range harness.agentStates() {
 		if openId != "" && state.Run == openId {
 			runs.strength = sidecarSessionLine(string(state.Strength))
+			runs.openAgentId = state.Agent
 		}
 	}
 	return runs, nil

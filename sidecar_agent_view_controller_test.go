@@ -145,8 +145,8 @@ func newTestAgentSource() *testAgentSource {
 			children:  []sidecarFeedAgent{testFeedAgent("idle", SidecarAgentStateIdle), testFeedAgent("stuck", SidecarAgentStateBlocked), testFeedAgent("gone", SidecarAgentStateOffline)},
 		},
 		found: sidecarAgentRuns{
-			strength: "strong",
-			runs:     []SidecarAgentRun{{Key: "r1", LastMillis: 1}, {Key: "r3", LastMillis: 2}, {Key: "r2", LastMillis: 3, Open: true}},
+			strength: "strong", openAgentId: "agent-2",
+			runs: []SidecarAgentRun{{Key: "r1", LastMillis: 1}, {Key: "r3", LastMillis: 2}, {Key: "r2", LastMillis: 3, Open: true}},
 		},
 		threads: map[string]*sidecarFeedThread{
 			"b": {id: "b", messages: []sidecarFeedMessage{testFeedMessage("b", 1, "fix", "docs", "hello"), testFeedMessage("b", 2, "docs", "fix", "yes")}},
@@ -162,7 +162,7 @@ func TestSidecarAgentShowsTheNewestOfEach(t *testing.T) {
 		source := newTestAgentSource()
 		screen := openTestAgent(t, ownerCtx, source)
 		snapshot := screen.asked("card fix", "runs fix")
-		if snapshot.Read.State != SidecarReadContent || snapshot.Facts.HostName != "build1" || snapshot.Facts.Strength != "strong" || !snapshot.CanMessage {
+		if snapshot.Read.State != SidecarReadContent || snapshot.Facts.HostName != "build1" || snapshot.Facts.Strength != "strong" || snapshot.Facts.OpenAgentId != "agent-2" || !snapshot.CanMessage {
 			t.Errorf("its facts: %s", sidecarTestJson(t, snapshot.Facts))
 		}
 		if snapshot.SummaryCount != 3 || snapshot.Summaries.Len() != 2 || snapshot.Summaries.Get(0).Text != "newest" || !snapshot.Summaries.Get(1).Withheld {
