@@ -42199,6 +42199,7 @@ public:
 	SidecarSockets() = default;
 	explicit SidecarSockets(uint64_t h) : detail::Handle(h) {}
 	Socket dial(const std::string& address, int64_t timeout_millis) const;
+	Socket dialPaired(const std::string& sidecar_id, const std::string& address, int64_t timeout_millis) const;
 	SidecarSocketListener listen(const std::string& address, int64_t weight) const;
 	SidecarSocketListener listenExpires(const std::string& address, int64_t weight, int64_t expires_millis) const;
 };
@@ -67023,6 +67024,14 @@ inline int64_t SidecarSocketListener::getGrantExpiresMillis() const {
 inline Socket SidecarSockets::dial(const std::string& address, int64_t timeout_millis) const {
 	char* err_c = nullptr;
 	Socket r(urnet_sidecar_sockets_dial(handle(), address.c_str(), timeout_millis, &err_c));
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return r;
+}
+inline Socket SidecarSockets::dialPaired(const std::string& sidecar_id, const std::string& address, int64_t timeout_millis) const {
+	char* err_c = nullptr;
+	Socket r(urnet_sidecar_sockets_dial_paired(handle(), sidecar_id.c_str(), address.c_str(), timeout_millis, &err_c));
 	if (err_c) {
 		detail::throwError(err_c);
 	}

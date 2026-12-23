@@ -2538,6 +2538,7 @@ module URnetwork
       attach_function :urnet_sidecar_socket_listener_get_addr, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_socket_listener_get_grant_expires_millis, [:uint64], :int64, blocking: true
       attach_function :urnet_sidecar_sockets_dial, [:uint64, :string, :int64, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_sockets_dial_paired, [:uint64, :string, :string, :int64, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_sockets_listen, [:uint64, :string, :int64, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_sockets_listen_expires, [:uint64, :string, :int64, :int64, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_ssh_session_close, [:uint64], :void, blocking: true

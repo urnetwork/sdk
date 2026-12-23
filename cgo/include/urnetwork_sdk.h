@@ -4718,6 +4718,7 @@ int64_t urnet_sidecar_socket_listener_get_grant_expires_millis(uint64_t self);
 /* ----- SidecarSockets ----- */
 
 uint64_t urnet_sidecar_sockets_dial(uint64_t self, const char* address, int64_t timeout_millis, char** out_error);
+uint64_t urnet_sidecar_sockets_dial_paired(uint64_t self, const char* sidecar_id, const char* address, int64_t timeout_millis, char** out_error);
 uint64_t urnet_sidecar_sockets_listen(uint64_t self, const char* address, int64_t weight, char** out_error);
 uint64_t urnet_sidecar_sockets_listen_expires(uint64_t self, const char* address, int64_t weight, int64_t expires_millis, char** out_error);
 

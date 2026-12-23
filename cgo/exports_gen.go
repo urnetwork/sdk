@@ -39589,6 +39589,24 @@ func urnet_sidecar_sockets_dial(self C.uint64_t, address *C.char, timeoutMillis 
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_sidecar_sockets_dial_paired
+func urnet_sidecar_sockets_dial_paired(self C.uint64_t, sidecarId *C.char, address *C.char, timeoutMillis C.int64_t, outError **C.char) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_sockets_dial_paired")
+	self_, ok := resolveHandle[*sdk.SidecarSockets](uint64(self), "urnet_sidecar_sockets_dial_paired")
+	if !ok {
+		return 0
+	}
+	r0, err := self_.DialPaired(goId(sidecarId, "urnet_sidecar_sockets_dial_paired"), goString(address), int64(timeoutMillis))
+	if err != nil {
+		setErrorOut(outError, err)
+		return 0
+	}
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_sidecar_sockets_listen
 func urnet_sidecar_sockets_listen(self C.uint64_t, address *C.char, weight C.int64_t, outError **C.char) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_sockets_listen")
