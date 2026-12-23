@@ -1,0 +1,1198 @@
+//go:build !ios_extension && (!js || sidecar_page)
+
+package sdk
+
+// sidecar_mail_category_view_controller_test.go -- a category's screens against a
+// vault of the test's own: what may be seen and when it is gone, and that what a
+// person asks for is written once.
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+const (
+	testMailLabel     = "otter-52"
+	testMailShop      = "shop@otter-52.net.example"
+	testMailLogin     = "33333333-3333-3333-3333-333333333333"
+	testMailPassword  = "example password"
+	testMailOldPrefix = "Until Jan 1, 2000:"
+)
+
+// A mailbox with a vault. It writes what it is asked at once, and answers as
+// writeErr says.
+type testMailVault struct {
+	*testMailbox
+	secrets map[string]*sidecarDeskSecrets
+	codes   []*sidecarDeskCode
+	uses    []*SidecarMailUse
+
+	secretErr error
+	// what a write answers; it is made all the same where made is true
+	writeErr error
+	made     bool
+	drawErr  error
+	draws    int
+	rules    []sidecarDeskPasswordRules
+	created  *sidecarDeskCreated
+
+	secretReads []string
+	codeReads   int
+	writes      []string
+}
+
+func newTestMailVault() *testMailVault {
+	self := &testMailVault{
+		testMailbox: newTestMailbox(100),
+		secrets: map[string]*sidecarDeskSecrets{
+			testMailLogin: {password: testMailPassword, notes: "some notes", live: true},
+		},
+		created: &sidecarDeskCreated{address: "store@crane-7.net.example", label: "crane-7", entryId: "44444444-4444-4444-4444-444444444444"},
+	}
+	self.setLogins(testMailSiteOf(testMailLogin, "Corner Shop"))
+	mailAt := self.mailAt
+	self.mailAt = func(i int) *sidecarDeskMail {
+		mail := mailAt(i)
+		if i%2 == 0 {
+			mail.address = testMailShop
+			mail.burnerLabel = testMailLabel
+			mail.categoryLabel = testMailLabel
+		}
+		return mail
+	}
+	return self
+}
+
+func testMailSiteOf(entryId string, title string) *sidecarDeskSite {
+	return &sidecarDeskSite{
+		entryId: entryId, address: testMailShop, title: title, username: "shopper", hasPassword: true, hasNotes: true, hasCode: true,
+	}
+}
+
+// Puts another book in place of the one there is, with the category changed.
+func (self *testMailVault) setCategory(change func(category *sidecarDeskCategory)) {
+	self.do(func() {
+		book := *self.book
+		category := *book.categories[0]
+		change(&category)
+		book.categories = []*sidecarDeskCategory{&category}
+		self.book = &book
+	})
+}
+
+func (self *testMailVault) setLogins(sites ...*sidecarDeskSite) {
+	self.setCategory(func(category *sidecarDeskCategory) {
+		category.sites = sites
+	})
+}
+
+func (self *testMailVault) readSecrets(ctx context.Context, entryId string) (*sidecarDeskSecrets, error) {
+	var delay time.Duration
+	self.do(func() {
+		self.secretReads = append(self.secretReads, entryId)
+		delay = self.delay
+	})
+	if err := sidecarViewWait(ctx, delay); err != nil {
+		return nil, err
+	}
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	if self.secretErr != nil {
+		return nil, self.secretErr
+	}
+	secrets, ok := self.secrets[entryId]
+	if !ok {
+		return nil, &sidecarReadError{id: "MAIL_INVALID"}
+	}
+	copied := *secrets
+	return &copied, nil
+}
+
+func (self *testMailVault) readCodes(ctx context.Context, sinceMillis int64) ([]*sidecarDeskCode, error) {
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	self.codeReads += 1
+	return self.codes, nil
+}
+
+func (self *testMailVault) readUses(ctx context.Context, entryId string) ([]*SidecarMailUse, error) {
+	var delay time.Duration
+	self.do(func() { delay = self.delay })
+	if err := sidecarViewWait(ctx, delay); err != nil {
+		return nil, err
+	}
+	return self.uses, nil
+}
+
+func (self *testMailVault) drawPassword(ctx context.Context, rules *sidecarDeskPasswordRules) (string, error) {
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	if self.drawErr != nil {
+		return "", self.drawErr
+	}
+	self.draws += 1
+	self.rules = append(self.rules, *rules)
+	return fmt.Sprintf("drawn %d", self.draws), nil
+}
+
+// Writes one thing: change makes it.
+func (self *testMailVault) write(ctx context.Context, what string, change func()) error {
+	var delay time.Duration
+	self.do(func() {
+		self.writes = append(self.writes, what)
+		delay = self.flagDelay
+	})
+	if err := sidecarViewWait(ctx, delay); err != nil {
+		return err
+	}
+	err, made := func() (error, bool) {
+		self.lock.Lock()
+		defer self.lock.Unlock()
+		return self.writeErr, self.writeErr == nil || self.made
+	}()
+	if made {
+		change()
+		self.tell(true)
+	}
+	return err
+}
+
+func (self *testMailVault) setCategoryPaused(ctx context.Context, address string, paused bool) error {
+	return self.write(ctx, fmt.Sprintf("pause %s %t", address, paused), func() {
+		self.setCategory(func(category *sidecarDeskCategory) {
+			category.state = sidecarDeskCategoryLive
+			if paused {
+				category.state = sidecarDeskCategoryPaused
+			}
+		})
+	})
+}
+
+func (self *testMailVault) burnCategory(ctx context.Context, address string) error {
+	return self.write(ctx, "burn "+address, func() {
+		self.setCategory(func(category *sidecarDeskCategory) {
+			category.state = sidecarDeskCategoryBurned
+		})
+	})
+}
+
+func (self *testMailVault) rotateAddress(ctx context.Context, address string, stopNow bool) (*sidecarDeskRotated, error) {
+	rotated := &sidecarDeskRotated{address: "shop@wren-3.net.example", label: "wren-3", previousAddress: address, endsMillis: 1000}
+	if stopNow {
+		rotated.endsMillis = 0
+	}
+	err := self.write(ctx, fmt.Sprintf("rotate %s %t", address, stopNow), func() {
+		self.setCategory(func(category *sidecarDeskCategory) {
+			history := []*sidecarDeskCategoryAddress{}
+			for _, before := range category.history {
+				copied := *before
+				if copied.current {
+					copied.current = false
+					copied.rotatedMillis = time.Now().UnixMilli()
+					copied.endsMillis = rotated.endsMillis
+				}
+				history = append(history, &copied)
+			}
+			category.history = append(history, &sidecarDeskCategoryAddress{
+				address: rotated.address, label: rotated.label, current: true, state: sidecarDeskCategoryLive,
+			})
+			category.label = rotated.label
+			category.currentAddress = rotated.address
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return rotated, nil
+}
+
+func (self *testMailVault) putLogin(ctx context.Context, change *sidecarDeskLoginChange) error {
+	parts := []string{"put " + change.entryId}
+	for _, field := range []struct {
+		name  string
+		value *string
+	}{
+		{"address", change.address}, {"name", change.name}, {"url", change.url}, {"username", change.username},
+		{"password", change.password}, {"notes", change.notes},
+	} {
+		if field.value != nil {
+			parts = append(parts, fmt.Sprintf("%s=%q", field.name, *field.value))
+		}
+	}
+	return self.write(ctx, strings.Join(parts, " "), func() {
+		self.do(func() {
+			entryId := change.entryId
+			if entryId == "" {
+				entryId = "55555555-5555-5555-5555-555555555555"
+			}
+			secrets := &sidecarDeskSecrets{live: true}
+			if held, ok := self.secrets[entryId]; ok {
+				*secrets = *held
+			}
+			if change.password != nil {
+				secrets.password = *change.password
+			}
+			if change.notes != nil {
+				secrets.notes = *change.notes
+			}
+			self.secrets[entryId] = secrets
+		})
+		self.setCategory(func(category *sidecarDeskCategory) {
+			sites := []*sidecarDeskSite{}
+			site := testMailSiteOf(change.entryId, "")
+			for _, held := range category.sites {
+				if held.entryId == change.entryId {
+					copied := *held
+					site = &copied
+				} else {
+					sites = append(sites, held)
+				}
+			}
+			if change.entryId == "" {
+				site.entryId = "55555555-5555-5555-5555-555555555555"
+				site.username = ""
+			}
+			if change.name != nil {
+				site.title = *change.name
+			}
+			if change.address != nil {
+				site.address = *change.address
+			}
+			if change.username != nil {
+				site.username = *change.username
+			}
+			category.sites = append(sites, site)
+		})
+	})
+}
+
+func (self *testMailVault) createCategory(ctx context.Context, site string) (*sidecarDeskCreated, error) {
+	err := self.write(ctx, "create "+site, func() {})
+	if err != nil {
+		return nil, err
+	}
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	created := *self.created
+	return &created, nil
+}
+
+func (self *testMailVault) takeWrites() []string {
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	writes := self.writes
+	self.writes = nil
+	return writes
+}
+
+func (self *testMailVault) checkWrites(t *testing.T, writes ...string) {
+	t.Helper()
+	if got := self.takeWrites(); !slices.Equal(got, writes) {
+		t.Fatalf("wrote %q, not %q", got, writes)
+	}
+}
+
+func openTestMailCategory(ctx context.Context, vault *testMailVault) *SidecarMailCategoryViewController {
+	desk := newSidecarMailDesk(ctx, vault, defaultSidecarMailDeskSettings())
+	category := newSidecarMailCategoryViewController(ctx, vault, desk, defaultSidecarMailCategorySettings())
+	category.ShowCategory(testMailLabel)
+	category.Start()
+	sidecarViewSettle()
+	return category
+}
+
+// The snapshot as an app that prints it would show it.
+func testMailCategoryText(t *testing.T, category *SidecarMailCategoryViewController) string {
+	t.Helper()
+	text, err := json.Marshal(category.GetSnapshot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(text)
+}
+
+func TestMailCategoryShows(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		vault := newTestMailVault()
+		category := openTestMailCategory(ctx, vault)
+		snapshot := category.GetSnapshot()
+		if snapshot.Read.State != SidecarReadContent || snapshot.Label != testMailLabel || snapshot.State != SidecarMailCategoryLive || !snapshot.CanManage {
+			t.Fatalf("it shows %+v, read %+v", snapshot, snapshot.Read)
+		}
+		if snapshot.LoginCount != 1 || snapshot.Logins.Len() != 1 || snapshot.LoginsByGroup || snapshot.CanSearchLogins {
+			t.Fatalf("%d logins, %d rows", snapshot.LoginCount, snapshot.Logins.Len())
+		}
+		login := snapshot.Logins.Get(0)
+		if login.Name != "Corner Shop" || login.Group != SidecarMailLoginCurrent || !login.CanRotate || !login.HasCode {
+			t.Fatalf("a login is %+v", login)
+		}
+		if snapshot.Addresses.Len() != 2 || !snapshot.Addresses.Get(0).Current || snapshot.Addresses.Get(1).Label != "heron-11" {
+			t.Fatalf("%d addresses", snapshot.Addresses.Len())
+		}
+		// the latest of its inbox alone, and no secret was read
+		if snapshot.Mail.Len() != 3 || snapshot.MailRead.State != SidecarReadContent {
+			t.Fatalf("%d messages, read %+v", snapshot.Mail.Len(), snapshot.MailRead)
+		}
+		requests := vault.takeRequests()
+		if len(requests) != 1 || requests[0].category != testMailLabel || requests[0].limit != 3 {
+			t.Fatalf("asked for %+v", requests)
+		}
+		if len(vault.secretReads) != 0 || vault.codeReads != 0 {
+			t.Fatal("a secret was read that nobody asked for")
+		}
+
+		// a change of the inbox reads it again, once
+		vault.tell(false)
+		sidecarViewSettle()
+		if requests := vault.takeRequests(); len(requests) != 1 {
+			t.Fatalf("asked %d times", len(requests))
+		}
+
+		// an earlier label finds the same category
+		category.ShowCategory("heron-11")
+		sidecarViewSettle()
+		if snapshot := category.GetSnapshot(); snapshot.Label != testMailLabel || snapshot.LoginCount != 1 {
+			t.Fatalf("heron-11 is %+v", snapshot)
+		}
+		category.ShowCategory("no-such")
+		sidecarViewSettle()
+		if snapshot := category.GetSnapshot(); snapshot.Read.State != SidecarReadEmpty || snapshot.CanManage {
+			t.Fatalf("a category there is not is %+v", snapshot.Read)
+		}
+	})
+}
+
+func TestMailCategoryRevealsWhatWasAskedFor(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		vault := newTestMailVault()
+		category := openTestMailCategory(ctx, vault)
+		category.Reveal(testMailLogin, SidecarMailSecretPassword)
+		sidecarViewSettle()
+		reveal := category.GetSnapshot().Reveal
+		if reveal == nil || reveal.EntryId != testMailLogin || reveal.Read.State != SidecarReadContent {
+			t.Fatalf("it shows %+v", reveal)
+		}
+		if text := category.RevealedText(reveal.Number); text != testMailPassword {
+			t.Fatalf("the password is %q", text)
+		}
+		if category.RevealedText(reveal.Number+1) != "" || category.RevealedText(0) != "" {
+			t.Fatal("another reveal's number answers this one")
+		}
+		if strings.Contains(testMailCategoryText(t, category), testMailPassword) {
+			t.Fatal("the password is in the snapshot")
+		}
+
+		// it is gone with the screen before Stop returns, and does not come back
+		category.Stop()
+		if category.RevealedText(reveal.Number) != "" {
+			t.Fatal("the password outlived the screen")
+		}
+		category.Start()
+		sidecarViewSettle()
+		if category.GetSnapshot().Reveal != nil || category.RevealedText(reveal.Number) != "" || len(vault.secretReads) != 1 {
+			t.Fatal("the password came back by itself")
+		}
+
+		// asked for twice it hides
+		category.Reveal(testMailLogin, SidecarMailSecretNotes)
+		sidecarViewSettle()
+		number := category.GetSnapshot().Reveal.Number
+		category.Reveal(testMailLogin, SidecarMailSecretNotes)
+		sidecarViewSettle()
+		if category.GetSnapshot().Reveal != nil || category.RevealedText(number) != "" {
+			t.Fatal("it did not hide")
+		}
+
+		// nothing shows of a login there is not, nor of a field it has not
+		category.Reveal("66666666-6666-6666-6666-666666666666", SidecarMailSecretPassword)
+		category.Reveal(testMailLogin, "passkey")
+		sidecarViewSettle()
+		if category.GetSnapshot().Reveal != nil || len(vault.secretReads) != 2 {
+			t.Fatalf("read %q", vault.secretReads)
+		}
+	})
+}
+
+func TestMailCategoryDropsALateSecret(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		vault := newTestMailVault()
+		category := openTestMailCategory(ctx, vault)
+		vault.do(func() { vault.delay = time.Second })
+
+		// the answer comes after the screen is gone, and after a change of the book
+		category.Reveal(testMailLogin, SidecarMailSecretPassword)
+		time.Sleep(time.Millisecond)
+		number := category.GetSnapshot().Reveal.Number
+		category.Stop()
+		time.Sleep(2 * time.Second)
+		if category.RevealedText(number) != "" {
+			t.Fatal("a late password shows on a screen that is gone")
+		}
+		vault.do(func() { vault.delay = 0 })
+		category.Start()
+		sidecarViewSettle()
+
+		category.Reveal(testMailLogin, SidecarMailSecretPassword)
+		sidecarViewSettle()
+		number = category.GetSnapshot().Reveal.Number
+		vault.setLogins(testMailSiteOf(testMailLogin, "Another Shop"))
+		vault.tell(true)
+		sidecarViewSettle()
+		if category.GetSnapshot().Reveal != nil || category.RevealedText(number) != "" {
+			t.Fatal("a password stayed while its login changed")
+		}
+
+		// another member's screen has nothing of this one's
+		category.Reveal(testMailLogin, SidecarMailSecretPassword)
+		sidecarViewSettle()
+		number = category.GetSnapshot().Reveal.Number
+		vault.do(func() { vault.left = true })
+		if category.RevealedText(number) != "" {
+			t.Fatal("a password shows after its member left")
+		}
+		sidecarViewSettle()
+		if snapshot := category.GetSnapshot(); snapshot.Read.State != SidecarReadNotAllowed || snapshot.Reveal != nil || snapshot.Logins.Len() != 0 {
+			t.Fatalf("after its member left it shows %+v", snapshot)
+		}
+	})
+}
+
+// Stop clears on the caller's thread what an action made before it has yet to
+// use.
+func TestMailCategoryStopsAheadOfItsActions(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		vault := newTestMailVault()
+		category := openTestMailCategory(ctx, vault)
+		category.OpenLoginForm("")
+		category.EditLoginPassword("typed")
+		category.Reveal(testMailLogin, SidecarMailSecretPassword)
+		sidecarViewSettle()
+
+		// another category's form has none of it, and Stop is not undone by a move
+		// that was made before it
+		opens := false
+		category.do(func() {
+			category.Stop()
+			category.ShowCategory("other")
+			category.do(func() {
+				opens = category.secretsOpen
+				if category.draft != nil {
+					t.Error("what was typed for the last category stays")
+				}
+			})
+		})
+		sidecarViewSettle()
+		if opens || category.secretsOpen {
+			t.Error("a hidden screen answers secrets")
+		}
+		// nor by a start
+		category.do(func() {
+			category.Start()
+			category.Stop()
+		})
+		category.do(func() { opens = category.secretsOpen })
+		sidecarViewSettle()
+		if opens {
+			t.Error("a start opened a screen that was hidden again")
+		}
+
+		// what is on its way when Stop clears the form and the reveal ends quietly
+		category.ShowCategory(testMailLabel)
+		category.Start()
+		sidecarViewSettle()
+		category.OpenLoginForm(testMailLogin)
+		category.Reveal(testMailLogin, SidecarMailSecretPassword)
+		sidecarViewSettle()
+		ran := 0
+		category.do(func() {
+			category.Stop()
+			category.readReveal(0)
+			ran += 1
+		})
+		category.do(func() {
+			category.checkNewLogin(1)
+			ran += 1
+		})
+		sidecarViewSettle()
+		if ran != 2 || category.GetSnapshot().Reveal != nil {
+			t.Errorf("%d of 2 actions ended", ran)
+		}
+	})
+}
+
+func TestMailCategoryAsksForTheSendersAgain(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		vault := newTestMailVault()
+		vault.uses = []*SidecarMailUse{{Domain: "shop.example"}}
+		category := openTestMailCategory(ctx, vault)
+		vault.do(func() { vault.delay = time.Second })
+		category.ShowUses(testMailLogin)
+		time.Sleep(time.Millisecond)
+		category.Stop()
+		category.Start()
+		sidecarViewSettle()
+		if snapshot := category.GetSnapshot(); snapshot.UsedEntryId != "" {
+			t.Fatalf("a read that ended with the screen is %+v", snapshot.UsedRead)
+		}
+		category.ShowUses(testMailLogin)
+		sidecarViewSettle()
+		if snapshot := category.GetSnapshot(); snapshot.UsedRead.State != SidecarReadContent || snapshot.Used.Len() != 1 {
+			t.Fatalf("the senders are %+v", snapshot.UsedRead)
+		}
+	})
+}
+
+func TestMailCategoryCodeEndsAndTheNextComes(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		vault := newTestMailVault()
+		category := openTestMailCategory(ctx, vault)
+		code := func(text string, live time.Duration) *sidecarDeskCode {
+			return &sidecarDeskCode{entryId: testMailLogin, fromLogin: true, code: text, expiresMillis: time.Now().Add(live).UnixMilli()}
+		}
+		fromMail := code("999999", time.Hour)
+		fromMail.fromLogin = false
+		vault.do(func() { vault.codes = []*sidecarDeskCode{fromMail, code("123456", 900*time.Millisecond)} })
+		category.Reveal(testMailLogin, SidecarMailSecretCode)
+		time.Sleep(10 * time.Millisecond)
+		reveal := category.GetSnapshot().Reveal
+		if category.RevealedText(reveal.Number) != "123456" || reveal.ExpiresMillis == 0 {
+			t.Fatalf("the code is %q, %+v", category.RevealedText(reveal.Number), reveal)
+		}
+		vault.do(func() { vault.codes = []*sidecarDeskCode{code("654321", 2*time.Second)} })
+		time.Sleep(time.Second)
+		reveal = category.GetSnapshot().Reveal
+		if category.RevealedText(reveal.Number) != "654321" {
+			t.Fatalf("the next code is %q", category.RevealedText(reveal.Number))
+		}
+		// with none it is asked for again, in a while
+		vault.do(func() { vault.codes = nil })
+		time.Sleep(2 * time.Second)
+		if reveal := category.GetSnapshot().Reveal; reveal.Read.State != SidecarReadEmpty || category.RevealedText(reveal.Number) != "" {
+			t.Fatalf("a code that ended shows: %+v", reveal.Read)
+		}
+		reads := vault.codeReads
+		time.Sleep(16 * time.Second)
+		if vault.codeReads != reads+1 {
+			t.Fatalf("read %d times more", vault.codeReads-reads)
+		}
+		category.HideReveal()
+		time.Sleep(time.Minute)
+		if vault.codeReads != reads+1 {
+			t.Fatal("a code nobody sees is read")
+		}
+	})
+}
+
+func TestMailCategoryPausesAndBurnsOnce(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		vault := newTestMailVault()
+		category := openTestMailCategory(ctx, vault)
+		category.SetPaused(false)
+		sidecarViewSettle()
+		vault.checkWrites(t)
+
+		vault.do(func() { vault.flagDelay = time.Second })
+		category.SetPaused(true)
+		category.SetPaused(true)
+		category.Burn(testMailLabel)
+		time.Sleep(time.Millisecond)
+		if snapshot := category.GetSnapshot(); snapshot.Task.State != SidecarMailTaskRunning || snapshot.CanManage {
+			t.Fatalf("while it is paused: %+v", snapshot.Task)
+		}
+		sidecarViewSettle()
+		time.Sleep(2 * time.Second)
+		vault.checkWrites(t, "pause otter-52 true")
+		if snapshot := category.GetSnapshot(); snapshot.State != SidecarMailCategoryPaused || snapshot.Task.State != SidecarMailTaskDone {
+			t.Fatalf("it is %q, %+v", snapshot.State, snapshot.Task)
+		}
+		vault.do(func() { vault.flagDelay = 0 })
+
+		// burned only as the one that was shown, and as itself for good
+		category.Burn("heron-11")
+		category.Burn("")
+		sidecarViewSettle()
+		vault.checkWrites(t)
+		category.Burn(testMailLabel)
+		sidecarViewSettle()
+		vault.checkWrites(t, "burn otter-52")
+		snapshot := category.GetSnapshot()
+		if snapshot.State != SidecarMailCategoryBurned || snapshot.CanManage || snapshot.CanAddLogin {
+			t.Fatalf("a burned one is %+v", snapshot)
+		}
+		login := snapshot.Logins.Get(0)
+		if login.Group != SidecarMailLoginArchived || login.CanRotate || login.HasCode || !login.HasPassword {
+			t.Fatalf("its login is %+v", login)
+		}
+		category.SetPaused(true)
+		category.Burn(testMailLabel)
+		category.Reveal(testMailLogin, SidecarMailSecretCode)
+		sidecarViewSettle()
+		vault.checkWrites(t)
+		// the password of a burned one is still the person's
+		category.Reveal(testMailLogin, SidecarMailSecretPassword)
+		sidecarViewSettle()
+		if reveal := category.GetSnapshot().Reveal; reveal == nil || category.RevealedText(reveal.Number) != testMailPassword {
+			t.Fatalf("it shows %+v", reveal)
+		}
+	})
+}
+
+func TestMailCategoryNeverAsksAgainByItself(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		vault := newTestMailVault()
+		category := openTestMailCategory(ctx, vault)
+		for _, vector := range []struct {
+			err  error
+			task SidecarMailTask
+		}{
+			{&sidecarMailRefusal{approvalId: "approval"}, SidecarMailTask{State: SidecarMailTaskWaiting, ApprovalId: "approval"}},
+			{&sidecarMailRefusal{code: "MAIL_OFF"}, SidecarMailTask{State: SidecarMailTaskRefused, ErrorId: "MAIL_OFF"}},
+			{&sidecarMailRefusal{code: "MAIL_TIMEOUT", unknown: true}, SidecarMailTask{State: SidecarMailTaskUnknown, ErrorId: "MAIL_TIMEOUT"}},
+			{fmt.Errorf("a failure of no kind"), SidecarMailTask{State: SidecarMailTaskUnknown}},
+		} {
+			vault.do(func() { vault.writeErr = vector.err })
+			bookReads := vault.bookReads
+			category.SetPaused(true)
+			sidecarViewSettle()
+			time.Sleep(time.Hour)
+			vault.checkWrites(t, "pause otter-52 true")
+			if task := category.GetSnapshot().Task; *task != vector.task {
+				t.Fatalf("%v is %+v", vector.err, task)
+			}
+			if vault.bookReads == bookReads {
+				t.Fatal("what stands was not read again")
+			}
+			category.DismissTask()
+			sidecarViewSettle()
+			if task := category.GetSnapshot().Task; task.State != SidecarMailTaskNone {
+				t.Fatalf("dismissed it is %+v", task)
+			}
+		}
+	})
+}
+
+func TestMailCategoryIsClosedWhereTheVaultIs(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		vault := newTestMailVault()
+		vault.book.unavailable = map[string]string{sidecarDeskPartVault: "MAIL_NOT_CONSENTED"}
+		category := openTestMailCategory(ctx, vault)
+		category.Reveal(testMailLogin, SidecarMailSecretPassword)
+		category.OpenLoginForm("")
+		category.OpenLoginForm(testMailLogin)
+		category.OpenPasswordRotation(testMailLogin)
+		sidecarViewSettle()
+		snapshot := category.GetSnapshot()
+		if snapshot.VaultErrorId != "MAIL_NOT_CONSENTED" || snapshot.Logins.Len() != 0 || snapshot.CanAddLogin || snapshot.CanEditLogins {
+			t.Fatalf("it shows %+v", snapshot)
+		}
+		if snapshot.Reveal != nil || snapshot.Form != nil || snapshot.PasswordRotation != nil || len(vault.secretReads) != 0 {
+			t.Fatal("a login opened that cannot be read")
+		}
+		if !snapshot.CanManage {
+			t.Fatal("the address can be paused without the vault")
+		}
+
+		// a book that cannot be read now closes the changes, and shows what it knew
+		vault.do(func() { vault.bookErr = &sidecarReadError{offline: true} })
+		vault.tell(true)
+		sidecarViewSettle()
+		category.SetPaused(true)
+		sidecarViewSettle()
+		vault.checkWrites(t)
+		if snapshot := category.GetSnapshot(); snapshot.CanManage {
+			t.Fatal("it can be changed offline")
+		}
+	})
+}
+
+func TestMailCategoryLoginForm(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		vault := newTestMailVault()
+		category := openTestMailCategory(ctx, vault)
+
+		// a new one needs a site and a password, and is for the address now
+		category.OpenLoginForm("")
+		category.EditLoginPassword("new password")
+		sidecarViewSettle()
+		if form := category.GetSnapshot().Form; form == nil || form.Address != testMailShop || form.CanSave {
+			t.Fatalf("the form is %+v", form)
+		}
+		category.EditLoginName("two\nlines")
+		category.SaveLogin()
+		sidecarViewSettle()
+		vault.checkWrites(t)
+		category.EditLoginName(" store.example ")
+		category.SaveLogin()
+		category.SaveLogin()
+		sidecarViewSettle()
+		vault.checkWrites(t, `put  address="shop@otter-52.net.example" name="store.example" url="store.example" password="new password"`)
+		if form := category.GetSnapshot().Form; form.Task.State != SidecarMailTaskDone || form.CanSave {
+			t.Fatalf("saved it is %+v", form)
+		}
+		if strings.Contains(testMailCategoryText(t, category), "new password") {
+			t.Fatal("the password typed is in the snapshot")
+		}
+		category.CloseLoginForm()
+
+		// a change writes what was changed alone, and notes only once they were seen
+		category.OpenLoginForm(testMailLogin)
+		category.EditLoginNotes("typed before they were seen")
+		sidecarViewSettle()
+		form := category.GetSnapshot().Form
+		if form.Username != "shopper" || !form.HasPassword || form.Notes != nil || form.CanSave || len(vault.secretReads) != 0 {
+			t.Fatalf("the form is %+v", form)
+		}
+		category.ShowLoginNotes()
+		sidecarViewSettle()
+		if notes := category.LoginNotes(); notes != "some notes" {
+			t.Fatalf("the notes are %q", notes)
+		}
+		if category.GetSnapshot().Form.CanSave {
+			t.Fatal("nothing was changed and it can be saved")
+		}
+		category.EditLoginNotes("")
+		category.SaveLogin()
+		sidecarViewSettle()
+		vault.checkWrites(t, "put "+testMailLogin+` notes=""`)
+		category.CloseLoginForm()
+		sidecarViewSettle()
+		if category.LoginNotes() != "" || category.GetSnapshot().Form != nil {
+			t.Fatal("the notes outlived the form")
+		}
+	})
+}
+
+// A login changed on another device keeps what is not typed here.
+func TestMailCategoryPasswordAloneKeepsTheRest(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		vault := newTestMailVault()
+		category := openTestMailCategory(ctx, vault)
+		category.OpenLoginForm(testMailLogin)
+		category.ShowLoginNotes()
+		sidecarViewSettle()
+		site := testMailSiteOf(testMailLogin, "Corner Shop")
+		site.username = "changed on another device"
+		vault.setLogins(site)
+		vault.tell(true)
+		sidecarViewSettle()
+		if form := category.GetSnapshot().Form; form == nil || form.CanSave {
+			t.Fatalf("the form is %+v", form)
+		}
+		category.EditLoginPassword("new password")
+		category.SaveLogin()
+		sidecarViewSettle()
+		vault.checkWrites(t, "put "+testMailLogin+` password="new password"`)
+
+		// and one deleted there closes its form
+		category.CloseLoginForm()
+		category.OpenLoginForm(testMailLogin)
+		sidecarViewSettle()
+		vault.setLogins()
+		vault.tell(true)
+		sidecarViewSettle()
+		if form := category.GetSnapshot().Form; form != nil {
+			t.Fatalf("the form of no login is %+v", form)
+		}
+	})
+}
+
+// A new login whose answer did not come is looked for, never made twice.
+func TestMailCategoryNewLoginIsMadeOnce(t *testing.T) {
+	for _, made := range []bool{true, false} {
+		sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+			vault := newTestMailVault()
+			category := openTestMailCategory(ctx, vault)
+			vault.do(func() {
+				vault.writeErr = &sidecarMailRefusal{code: "MAIL_TIMEOUT", unknown: true}
+				vault.made = made
+			})
+			category.OpenLoginForm("")
+			category.EditLoginName("store.example")
+			category.EditLoginPassword("new password")
+			category.SaveLogin()
+			sidecarViewSettle()
+			if len(vault.takeWrites()) != 1 {
+				t.Fatal("it was not asked for once")
+			}
+			state := SidecarMailTaskRefused
+			if made {
+				state = SidecarMailTaskDone
+			}
+			form := category.GetSnapshot().Form
+			if form.Task.State != state || form.CanSave == made {
+				t.Fatalf("made %t, it is %+v, can save %t", made, form.Task, form.CanSave)
+			}
+		})
+	}
+}
+
+func TestMailCategoryRotatesItsAddress(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		vault := newTestMailVault()
+		category := openTestMailCategory(ctx, vault)
+		category.OpenAddressRotation()
+		category.RotateAddress("heron-11")
+		sidecarViewSettle()
+		vault.checkWrites(t)
+
+		// refused, the mode is the person's to change; waiting, it is not
+		vault.do(func() { vault.writeErr = &sidecarMailRefusal{code: "MAIL_OFF"} })
+		category.SetStopNow(true)
+		category.RotateAddress(testMailLabel)
+		sidecarViewSettle()
+		vault.checkWrites(t, "rotate shop@otter-52.net.example true")
+		category.SetStopNow(false)
+		vault.do(func() { vault.writeErr = &sidecarMailRefusal{approvalId: "approval"} })
+		category.RotateAddress(testMailLabel)
+		sidecarViewSettle()
+		vault.checkWrites(t, "rotate shop@otter-52.net.example false")
+		category.SetStopNow(true)
+		sidecarViewSettle()
+		rotation := category.GetSnapshot().AddressRotation
+		if rotation.Task.State != SidecarMailTaskWaiting || !rotation.ModeLocked || rotation.StopNow || !rotation.CanRotate {
+			t.Fatalf("it waits as %+v, %+v", rotation, rotation.Task)
+		}
+
+		vault.do(func() { vault.writeErr = nil })
+		category.RotateAddress(testMailLabel)
+		sidecarViewSettle()
+		vault.checkWrites(t, "rotate shop@otter-52.net.example false")
+		snapshot := category.GetSnapshot()
+		rotation = snapshot.AddressRotation
+		if rotation == nil || rotation.Task.State != SidecarMailTaskDone || rotation.Address != "shop@wren-3.net.example" ||
+			rotation.PreviousAddress != testMailShop || rotation.EndsMillis != 1000 || rotation.CanRotate {
+			t.Fatalf("it is %+v", rotation)
+		}
+		// the screen stays on the category, whose logins are to be told
+		if snapshot.Label != "wren-3" || snapshot.Addresses.Len() != 3 || snapshot.Logins.Get(0).Group != SidecarMailLoginEarlier {
+			t.Fatalf("it shows %+v", snapshot)
+		}
+		category.RotateAddress(testMailLabel)
+		category.RotateAddress("wren-3")
+		category.CloseAddressRotation()
+		category.MoveLogin(testMailLogin)
+		sidecarViewSettle()
+		vault.checkWrites(t, "put "+testMailLogin+` address="shop@wren-3.net.example"`)
+		if login := category.GetSnapshot().Logins.Get(0); login.Group != SidecarMailLoginCurrent {
+			t.Fatalf("moved it is %+v", login)
+		}
+		category.MoveLogin(testMailLogin)
+		sidecarViewSettle()
+		vault.checkWrites(t)
+	})
+}
+
+// A rotation whose answer did not come: the book says whether it was made.
+func TestMailCategoryRotationWithNoAnswer(t *testing.T) {
+	for _, made := range []bool{true, false} {
+		sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+			vault := newTestMailVault()
+			site := testMailSiteOf(testMailLogin, "Corner Shop")
+			site.username = testMailShop
+			vault.setLogins(site)
+			category := openTestMailCategory(ctx, vault)
+			vault.do(func() {
+				vault.writeErr = &sidecarMailRefusal{code: "MAIL_TIMEOUT", unknown: true}
+				vault.made = made
+			})
+			category.OpenAddressRotation()
+			category.RotateAddress(testMailLabel)
+			sidecarViewSettle()
+			vault.checkWrites(t, "rotate shop@otter-52.net.example false")
+			rotation := category.GetSnapshot().AddressRotation
+			if made {
+				if rotation == nil || rotation.Task.State != SidecarMailTaskDone || rotation.Address != "shop@wren-3.net.example" || rotation.EndsMillis != 1000 {
+					t.Fatalf("made, it is %+v", rotation)
+				}
+				// a username that is the address moves with it
+				vault.do(func() { vault.writeErr = nil })
+				category.MoveLogin(testMailLogin)
+				sidecarViewSettle()
+				vault.checkWrites(t, "put "+testMailLogin+` address="shop@wren-3.net.example" username="shop@wren-3.net.example"`)
+				return
+			}
+			if rotation.Task.State != SidecarMailTaskUnknown || !rotation.CanRotate || !rotation.ModeLocked {
+				t.Fatalf("not made, it is %+v", rotation)
+			}
+		})
+	}
+}
+
+func TestMailCategoryRotatesAPassword(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		vault := newTestMailVault()
+		category := openTestMailCategory(ctx, vault)
+		category.OpenPasswordRotation(testMailLogin)
+		sidecarViewSettle()
+		rotation := category.GetSnapshot().PasswordRotation
+		if rotation == nil || rotation.Name != "Corner Shop" || rotation.Drawn.State != SidecarReadContent || !rotation.CanRotate || !rotation.CanDraw {
+			t.Fatalf("it is %+v", rotation)
+		}
+		if password := category.NewPassword(); password != "drawn 1" {
+			t.Fatalf("it drew %q", password)
+		}
+		category.SetPasswordRules(500, false, true, false)
+		category.RedrawPassword()
+		sidecarViewSettle()
+		if rules := vault.rules[len(vault.rules)-1]; rules != (sidecarDeskPasswordRules{length: 64, digits: true}) {
+			t.Fatalf("it drew by %+v", rules)
+		}
+		password := category.NewPassword()
+		if password == "drawn 1" || strings.Contains(testMailCategoryText(t, category), password) {
+			t.Fatalf("the password is %q, and may be in the snapshot", password)
+		}
+
+		category.RotatePassword(" ")
+		sidecarViewSettle()
+		vault.checkWrites(t)
+		category.RotatePassword(testMailOldPrefix)
+		category.RotatePassword(testMailOldPrefix)
+		sidecarViewSettle()
+		vault.checkWrites(t, fmt.Sprintf("put %s password=%q notes=%q", testMailLogin, password, "some notes\n"+testMailOldPrefix+" "+testMailPassword))
+		rotation = category.GetSnapshot().PasswordRotation
+		if rotation.Task.State != SidecarMailTaskDone || rotation.CanRotate || rotation.CanDraw || category.NewPassword() != password {
+			t.Fatalf("set, it is %+v", rotation)
+		}
+		if strings.Contains(testMailCategoryText(t, category), testMailPassword) {
+			t.Fatal("the old password is in the snapshot")
+		}
+		category.Stop()
+		if category.NewPassword() != "" {
+			t.Fatal("the new password outlived the screen")
+		}
+		category.Start()
+		sidecarViewSettle()
+		if category.NewPassword() != "" || category.GetSnapshot().PasswordRotation != nil {
+			t.Fatal("a rotation that is done came back")
+		}
+	})
+}
+
+// The site may have been told of a password that the vault did not confirm, so
+// it is the one asked for again, whatever happens between.
+func TestMailCategoryKeepsAPasswordThatMayBeSet(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		vault := newTestMailVault()
+		category := openTestMailCategory(ctx, vault)
+		category.OpenPasswordRotation(testMailLogin)
+		sidecarViewSettle()
+		vault.do(func() { vault.writeErr = &sidecarMailRefusal{code: "MAIL_TIMEOUT", unknown: true} })
+		category.RotatePassword(testMailOldPrefix)
+		sidecarViewSettle()
+		if rotation := category.GetSnapshot().PasswordRotation; rotation.Task.State != SidecarMailTaskUnknown || rotation.CanDraw || !rotation.CanRotate {
+			t.Fatalf("it is %+v", rotation)
+		}
+		category.RedrawPassword()
+		category.SetPasswordRules(8, true, true, true)
+		sidecarViewSettle()
+		if vault.draws != 1 || category.NewPassword() != "drawn 1" {
+			t.Fatal("another password was drawn")
+		}
+
+		// a try that cannot read the vault says nothing of the one before
+		vault.do(func() { vault.secretErr = &sidecarReadError{id: "MAIL_OFF"} })
+		category.RotatePassword(testMailOldPrefix)
+		sidecarViewSettle()
+		if rotation := category.GetSnapshot().PasswordRotation; rotation.Task.State != SidecarMailTaskUnknown || rotation.CanDraw {
+			t.Fatalf("it is %+v", rotation)
+		}
+
+		category.Stop()
+		sidecarViewSettle()
+		if category.NewPassword() != "" {
+			t.Fatal("a password is answered while its screen is hidden")
+		}
+		vault.do(func() {
+			vault.secretErr = nil
+			vault.writeErr = nil
+		})
+		category.Start()
+		sidecarViewSettle()
+		if category.NewPassword() != "drawn 1" {
+			t.Fatal("the password that may be set is gone")
+		}
+		vault.takeWrites()
+		category.RotatePassword(testMailOldPrefix)
+		sidecarViewSettle()
+		if writes := vault.takeWrites(); len(writes) != 1 || !strings.Contains(writes[0], `password="drawn 1"`) {
+			t.Fatalf("wrote %q", writes)
+		}
+	})
+}
+
+// An answer that did not come for a password that was set: the vault is asked,
+// and the old one is not written to the notes twice.
+func TestMailCategoryFindsThePasswordThatWasSet(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		vault := newTestMailVault()
+		category := openTestMailCategory(ctx, vault)
+		vault.do(func() {
+			vault.writeErr = &sidecarMailRefusal{code: "MAIL_TIMEOUT", unknown: true}
+			vault.made = true
+		})
+		category.OpenPasswordRotation(testMailLogin)
+		category.RotatePassword(testMailOldPrefix)
+		sidecarViewSettle()
+		// asked before one was drawn, nothing was written
+		vault.checkWrites(t)
+		category.RotatePassword(testMailOldPrefix)
+		sidecarViewSettle()
+		if len(vault.takeWrites()) != 1 || category.GetSnapshot().PasswordRotation.Task.State != SidecarMailTaskDone {
+			t.Fatalf("it is %+v", category.GetSnapshot().PasswordRotation.Task)
+		}
+		if notes := vault.secrets[testMailLogin].notes; strings.Count(notes, testMailPassword) != 1 {
+			t.Fatalf("the notes are %q", notes)
+		}
+
+		// one that this device cannot draw is not available, and sets nothing
+		vault.do(func() { vault.drawErr = &sidecarReadError{state: SidecarReadUnavailable, id: "MAIL_UNAVAILABLE"} })
+		category.ClosePasswordRotation()
+		category.OpenPasswordRotation(testMailLogin)
+		category.RotatePassword(testMailOldPrefix)
+		sidecarViewSettle()
+		rotation := category.GetSnapshot().PasswordRotation
+		if rotation.Drawn.State != SidecarReadUnavailable || rotation.CanRotate || category.NewPassword() != "" {
+			t.Fatalf("it is %+v", rotation.Drawn)
+		}
+		vault.checkWrites(t)
+	})
+}
+
+func TestMailCategoryLoginsBySize(t *testing.T) {
+	for _, vector := range []struct {
+		count   int
+		grouped bool
+		search  bool
+		rows    int
+	}{
+		{12, false, false, 12}, {13, true, false, 13}, {100, true, false, 100}, {101, true, true, 100}, {5000, true, true, 100},
+	} {
+		sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+			vault := newTestMailVault()
+			sites := []*sidecarDeskSite{}
+			for i := range vector.count {
+				site := testMailSiteOf(fmt.Sprintf("%08d-0000-0000-0000-000000000000", i), fmt.Sprintf("Shop %04d", i))
+				switch i % 3 {
+				case 0:
+					site.burned = true
+				case 1:
+					site.address = "shop@heron-11.net.example"
+				}
+				sites = append(sites, site)
+			}
+			vault.setLogins(sites...)
+			category := openTestMailCategory(ctx, vault)
+			snapshot := category.GetSnapshot()
+			if snapshot.LoginCount != vector.count || snapshot.LoginsByGroup != vector.grouped || snapshot.CanSearchLogins != vector.search ||
+				snapshot.Logins.Len() != vector.rows {
+				t.Fatalf("%d logins show %d rows, grouped %t, searched %t", vector.count, snapshot.Logins.Len(), snapshot.LoginsByGroup, snapshot.CanSearchLogins)
+			}
+			if first := snapshot.Logins.Get(0).Group; vector.grouped != (first == SidecarMailLoginCurrent) {
+				t.Fatalf("the first is of %q", first)
+			}
+			if !vector.search {
+				return
+			}
+			category.SearchLogins("shop 0100")
+			sidecarViewSettle()
+			if snapshot := category.GetSnapshot(); snapshot.Logins.Len() != 1 || snapshot.Logins.Get(0).Name != "Shop 0100" || snapshot.LoginCount != vector.count {
+				t.Fatalf("found %d", snapshot.Logins.Len())
+			}
+			category.SearchLogins("")
+			category.LoadMoreLogins()
+			sidecarViewSettle()
+			if rows := category.GetSnapshot().Logins.Len(); rows != min(vector.count, 200) {
+				t.Fatalf("after another page %d rows", rows)
+			}
+		})
+	}
+}
+
+func TestNewCategoryIsMadeOnce(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		vault := newTestMailVault()
+		desk := newSidecarMailDesk(ctx, vault, defaultSidecarMailDeskSettings())
+		made := newSidecarNewCategoryViewController(ctx, vault, desk, defaultSidecarNewCategorySettings())
+		made.Start()
+		made.EditSite("  ")
+		made.Create()
+		sidecarViewSettle()
+		vault.checkWrites(t)
+		if snapshot := made.GetSnapshot(); snapshot.CanCreate || snapshot.Choices.Len() != 1 || snapshot.Choices.Get(0).Address != testMailShop {
+			t.Fatalf("it is %+v", snapshot)
+		}
+
+		vault.do(func() { vault.writeErr = &sidecarMailRefusal{approvalId: "approval"} })
+		made.EditSite(" store.example ")
+		made.Create()
+		made.Create()
+		sidecarViewSettle()
+		time.Sleep(time.Hour)
+		vault.checkWrites(t, "create store.example")
+		if snapshot := made.GetSnapshot(); snapshot.Task.State != SidecarMailTaskWaiting || snapshot.Created != nil || !snapshot.CanCreate {
+			t.Fatalf("it is %+v", snapshot.Task)
+		}
+
+		// its login was not written: the same site again, and no other
+		vault.do(func() {
+			vault.writeErr = nil
+			vault.created.loginMissing = true
+		})
+		made.Create()
+		sidecarViewSettle()
+		if snapshot := made.GetSnapshot(); snapshot.Created == nil || !snapshot.Created.LoginMissing || !snapshot.CanCreate || snapshot.Created.CanAddPassword {
+			t.Fatalf("it is %+v", snapshot.Created)
+		}
+		vault.do(func() { vault.created.loginMissing = false })
+		made.EditSite("other.example")
+		made.Create()
+		sidecarViewSettle()
+		vault.checkWrites(t, "create store.example", "create store.example")
+		if snapshot := made.GetSnapshot(); snapshot.CanCreate || snapshot.Created.Address != "store@crane-7.net.example" {
+			t.Fatalf("it is %+v", snapshot.Created)
+		}
+
+		made.AddPassword()
+		made.AddPassword()
+		sidecarViewSettle()
+		vault.checkWrites(t, `put 44444444-4444-4444-4444-444444444444 username="store@crane-7.net.example" password="drawn 1"`)
+		if made.NewPassword() != "drawn 1" || !made.GetSnapshot().Created.HasPassword {
+			t.Fatal("the password does not show")
+		}
+		made.Stop()
+		if made.NewPassword() != "" {
+			t.Fatal("the password outlived the screen")
+		}
+	})
+}
+
+// Mail that another device receives while it is away: nothing is made here.
+func TestNewCategoryNeedsItsReceiver(t *testing.T) {
+	for _, vector := range []struct {
+		place     *sidecarDeskPlace
+		canCreate bool
+	}{
+		{nil, true},
+		{&sidecarDeskPlace{mode: sidecarDeskPlaceElsewhere}, false},
+		{&sidecarDeskPlace{mode: sidecarDeskPlacePaired, receiverOnline: true}, true},
+		{&sidecarDeskPlace{mode: sidecarDeskPlacePaired}, false},
+	} {
+		sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+			vault := newTestMailVault()
+			vault.book.place = vector.place
+			desk := newSidecarMailDesk(ctx, vault, defaultSidecarMailDeskSettings())
+			made := newSidecarNewCategoryViewController(ctx, vault, desk, defaultSidecarNewCategorySettings())
+			made.Start()
+			made.EditSite("store.example")
+			sidecarViewSettle()
+			if snapshot := made.GetSnapshot(); snapshot.CanCreate != vector.canCreate {
+				t.Fatalf("with %+v it can: %t", vector.place, snapshot.CanCreate)
+			}
+		})
+	}
+}
