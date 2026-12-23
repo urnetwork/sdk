@@ -64,10 +64,11 @@ func TestSidecarListChangeCost(t *testing.T) {
 	t.Logf("one row of a list: %s", change)
 }
 
-// A change beside a list costs the same whether 10 rows are held or 200: the rows
-// are neither copied nor remembered to be compared.
-func TestSidecarChangeBesideAListCost(t *testing.T) {
-	cost := func(rowCount int) (cost sidecarUpdateCost) {
+// What a change costs with 10 rows held and with 200. One beside the list costs
+// the same. One of a row costs a few copies of the window's pointers more, and
+// the rows that stay as they were are not remembered to be compared.
+func TestSidecarWindowCost(t *testing.T) {
+	cost := func(rowCount int, update func(view *sidecarTestListView, row *sidecarTestRow, i int)) (cost sidecarUpdateCost) {
 		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 			source := newSidecarCountingTestSource(rowCount)
 			view := newSidecarTestListView(t, ownerCtx, source, sidecarTestListSettings(200, 200), false)
@@ -78,15 +79,27 @@ func TestSidecarChangeBesideAListCost(t *testing.T) {
 			}
 			view.app.keepNone = true
 			cost = measureSidecarUpdate(t, func(i int) {
-				view.act(func() {
-					view.change(func(state *sidecarTestListState) { state.name = strconv.Itoa(i) })
-				})
+				view.act(func() { update(view, source.rowAt(rowCount/2), i) })
 			})
 			view.Close()
 		})
 		return
 	}
-	checkSidecarUpdateCost(t, "a change beside a list", cost(10), cost(200))
+	beside := func(view *sidecarTestListView, row *sidecarTestRow, i int) {
+		view.change(func(state *sidecarTestListState) { state.name = strconv.Itoa(i) })
+	}
+	checkSidecarUpdateCost(t, "a change beside a list", cost(10, beside), cost(200, beside))
+
+	oneRow := func(view *sidecarTestListView, row *sidecarTestRow, i int) {
+		row.Value = -1 - i
+		view.list.put(row)
+	}
+	few, many := cost(10, oneRow), cost(200, oneRow)
+	perRow := (many.byteCount - few.byteCount) / 190
+	t.Logf("one row changed: %.0f B with 10 rows held and %.0f B with 200, %.1f B for each more", few.byteCount, many.byteCount, perRow)
+	if copyCount := perRow / (strconv.IntSize / 8); 4 < copyCount {
+		t.Errorf("one row changed costs %.1f copies of the window", copyCount)
+	}
 }
 
 // A piece of streamed text costs the same after 4 KiB of it as after 2 MiB, and
