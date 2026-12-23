@@ -3,6 +3,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -244,6 +245,40 @@ func TestNugetAndRubyUploadExactCheckedBytes(t *testing.T) {
 	c.publishRuby([]string{gem})
 	if requests != 2 {
 		t.Fatal(requests)
+	}
+}
+
+// Maven Central checks a deployment after the upload and says there what it
+// refuses. That answer is the only place that names the reason.
+func TestMavenCentralRefusalNamesItsReason(t *testing.T) {
+	isolateCredentials(t)
+	t.Setenv("MAVEN_CENTRAL_USERNAME", "maven-user-test")
+	t.Setenv("MAVEN_CENTRAL_PASSWORD", "maven-password-test")
+	t.Setenv("SDK_GPG_KEY_ID", "0123456789ABCDEF")
+	bin := t.TempDir()
+	toolScript(t, filepath.Join(bin, "gpg"), `
+while [ "$1" != --output ]; do shift; done
+printf 'signature\n' > "$2"
+`)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	dir, p := fixturePackage(t, "urnetwork-2026.9.14.jar")
+	token := base64.StdEncoding.EncodeToString([]byte("maven-user-test:maven-password-test"))
+	c := registryClient{&http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host != "central.sonatype.com" || r.Header.Get("Authorization") != "Bearer "+token {
+			t.Fatal("incorrect Maven Central request")
+		}
+		answer := "deployment-1"
+		if strings.HasSuffix(r.URL.Path, "/status") {
+			answer = `{"deploymentId":"deployment-1","deploymentState":"FAILED","errors":{"pkg:maven/io.ur/urnetwork@2026.9.14":["Namespace 'io.ur' is not allowed","sent with ` + token + `"]}}`
+		}
+		return &http.Response{StatusCode: 201, Body: io.NopCloser(strings.NewReader(answer)), Header: make(http.Header)}, nil
+	})}}
+	failure := panicMessage(func() { c.publishMaven([]string{p}, "2026.9.14", dir) })
+	if !strings.Contains(failure, "deployment-1") || !strings.Contains(failure, "Namespace 'io.ur' is not allowed") {
+		t.Fatalf("the refusal does not say why: %q", failure)
+	}
+	if strings.Contains(failure, token) {
+		t.Fatal("the refusal prints the credential")
 	}
 }
 

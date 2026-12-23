@@ -402,13 +402,15 @@ func (c registryClient) publishMaven(artifacts []string, version, dir string) {
 	defer cancel()
 	for {
 		var status struct {
-			State string `json:"deploymentState"`
+			State  string          `json:"deploymentState"`
+			Errors json.RawMessage `json:"errors"`
 		}
 		must(json.Unmarshal(c.request("https://central.sonatype.com/api/v1/publisher/status?id="+url.QueryEscape(deployment), "POST", nil, map[string]string{"Authorization": "Bearer " + token}), &status))
 		if status.State == "PUBLISHED" {
 			return
 		}
-		require(status.State != "FAILED", "Maven Central deployment failed validation: %s", deployment)
+		// The reason is only here. It must not carry the credential into a log.
+		require(status.State != "FAILED", "Maven Central refused deployment %s: %s", deployment, strings.ReplaceAll(string(status.Errors), token, "[credential]"))
 		fmt.Println("Maven Central deployment", deployment+":", status.State)
 		select {
 		case <-ctx.Done():
