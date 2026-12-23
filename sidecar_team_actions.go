@@ -42,9 +42,11 @@
 //	                          since members still encrypt to the member's devices until one lands
 //	CreateAuthKey(json)       {"name", "duration_seconds", "max_uses", "tags", "ephemeral", "pre_approved"}: POST
 //	                          /network/auth-keys (TM2, TM4); the answer's auth_key is shown once, and is what a QR code
-//	                          or an MDM profile carries. pre_approved answers not_built: its bundle carries a
-//	                          Delegation's seeds this device must sign, which this sdk does not yet, and a key marked
-//	                          pre-approved without one would only wait as any other. name, optional, never leaves the
+//	                          or an MDM profile carries. pre_approved admits devices with nobody to approve them: this
+//	                          device signs a Delegation of exactly the key's tags, uses and expiry, and auth_key carries
+//	                          its seeds after the #, which no server is sent (D-TEAM-22). It takes a tag, and an Owner,
+//	                          Admin or Network admin who owns each; one that cannot sign makes no key, and a key whose
+//	                          Delegation then fails is revoked. Over ur daemon it answers not_built. name, optional, never leaves the
 //	                          team's devices: it is filed under the new key's id in the network's encrypted config
 //	                          (QD-1763), from which the state names the key on every device that reads the config; the
 //	                          key stands where filing it failed, name_unsaved saying so. Over ur daemon a name answers
@@ -800,7 +802,7 @@ func sidecarTeamTagIdValid(tag string) bool {
 type sidecarTeamAuthKeyAnswer struct {
 	sidecarTeamRefusal
 	AuthKeyId *Id `json:"auth_key_id,omitempty"`
-	// ur-authkey-<id>-<secret>, shown once.
+	// ur-authkey-<id>-<secret>, with a pre-approved key's #<bundle>, shown once.
 	AuthKey      string `json:"auth_key,omitempty"`
 	ExpireMillis int64  `json:"expire_millis,omitempty"`
 	// Why the key has no name although the request gave one: the key was made and stands.
@@ -829,15 +831,21 @@ func (self *SidecarTeam) CreateAuthKey(requestJson string) (string, error) {
 		// the route's body is the request without the name, which no server is sent
 		request := &named.sidecarTeamAuthKeyRequest
 		answer := &sidecarTeamAuthKeyAnswer{}
-		if request.PreApproved {
-			return self.answer(answer, &sidecarTeamRefusal{
-				Code:    sidecarTeamCodeNotBuilt,
-				Message: "a pre-approved key's bundle carries a Delegation this device signs, which this sdk does not yet: nothing was made",
-			})
-		}
+		tagIds := []sidecar.Id{}
 		for _, tag := range request.Tags {
 			if !sidecarTeamTagIdValid(tag) {
 				return self.answer(answer, sidecarTeamRequestRefusal("a key's tags are tag ids, 32 lowercase hex characters each"))
+			}
+			tagBytes, _ := hex.DecodeString(tag)
+			tagIds = append(tagIds, sidecar.Id(tagBytes))
+		}
+		if request.PreApproved {
+			if len(tagIds) == 0 {
+				return self.answer(answer, sidecarTeamRequestRefusal("a pre-approved key names a tag, which its devices carry"))
+			}
+			// a Delegation this device could not sign is refused before the key exists
+			if err := self.core.preApprovalRefusal(tagIds); err != nil {
+				return self.answer(answer, self.preApprovalRefusal(err))
 			}
 		}
 		// a name that could never be filed is refused before the key exists, whose secret is shown once
@@ -869,6 +877,13 @@ func (self *SidecarTeam) CreateAuthKey(requestJson string) (string, error) {
 			return self.answer(answer, self.routeRefusal(result.Error))
 		}
 		answer.AuthKeyId, answer.AuthKey, answer.ExpireMillis = result.AuthKeyId, result.AuthKey, sidecarTeamMillis(result.ExpireTime)
+		if request.PreApproved {
+			authKey, refusal := self.preApproveAuthKey(tagIds, request.MaxUses, result.AuthKeyId, result.AuthKey, result.ExpireTime)
+			if refusal != nil {
+				return self.answer(&sidecarTeamAuthKeyAnswer{}, refusal)
+			}
+			answer.AuthKey = authKey
+		}
 		if name != "" && result.AuthKeyId != nil {
 			if err := self.nameAuthKey(result.AuthKeyId, name); err != nil {
 				answer.NameUnsaved = self.boundedMessage(err.Error())
@@ -876,6 +891,51 @@ func (self *SidecarTeam) CreateAuthKey(requestJson string) (string, error) {
 		}
 		return self.answer(answer, nil)
 	})
+}
+
+// The key the server made with the bundle this device's Delegation gives it. One whose Delegation failed is revoked, since
+// nobody is given it, and so nothing usable is left.
+func (self *SidecarTeam) preApproveAuthKey(tagIds []sidecar.Id, maxUses int, authKeyId *Id, bearer string, expireTime *time.Time) (string, *sidecarTeamRefusal) {
+	if authKeyId == nil || expireTime == nil {
+		return "", &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "the server's answer names no key to pre-approve"}
+	}
+	settings := sidecar.DefaultPreApprovalSettings()
+	ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout+settings.LandTimeout+settings.DeliverTimeout)
+	defer cancel()
+	authKey, err := self.core.preApproveAuthKey(ctx, &sidecar.PreApprovalArgs{
+		AuthKey:  bearer,
+		TagIds:   tagIds,
+		MaxUses:  maxUses,
+		NotAfter: *expireTime,
+		Settings: settings,
+	})
+	if err == nil {
+		return authKey, nil
+	}
+	refusal := self.preApprovalRefusal(err)
+	if body, err := sidecarTeamBody(&struct {
+		AuthKeyId *Id `json:"auth_key_id"`
+	}{AuthKeyId: authKeyId}); err == nil {
+		revokeCtx, revokeCancel := self.callCtx()
+		defer revokeCancel()
+		// left standing it enrolls devices that wait for a person's approval, and nobody holds it
+		_ = self.call(revokeCtx, func(ctx context.Context, api *Api) ([]byte, error) {
+			return api.teamAuthKeyRevoke(ctx, body)
+		}, &struct{}{})
+	}
+	return "", refusal
+}
+
+// The refusal of a pre-approved key this device did not sign.
+func (self *SidecarTeam) preApprovalRefusal(err error) *sidecarTeamRefusal {
+	refusal := self.coreRefusal(err)
+	switch {
+	case errors.Is(err, errSidecarTeamPreApproval):
+		refusal.Code = sidecarTeamCodeNotBuilt
+	case errors.Is(err, sidecar.ErrPreApprovalRefused):
+		refusal.Code = sidecarTeamCodeRefused
+	}
+	return refusal
 }
 
 // Files authKeyId's name in the network's encrypted config, or removes it for an empty one, in a call's own time.

@@ -8,7 +8,7 @@
 //	local   the core: its identity's network; the member replica's ConfigClient's newest verified state, its members'
 //	        rows and the removals the server's list lacks (ConfigState.UnsignedMemberRemovals); PlanMemberRevoke, and
 //	        SignMemberRevoke as the person confirmed it in the app's UI, with the app's presence signer for an act the
-//	        log covers (D-TEAM-32)
+//	        log covers (D-TEAM-32); and a pre-approved auth key's Delegation the same way (PreApproveAuthKey)
 //	remote  ur daemon: the paired network; no verified config, so a member's role is the server's mirror there; the
 //	        plan by admin.members.plan, unconfirmed, and the MemberRevoke by the Confirm method admin.members.act sent
 //	        confirmed, as ur admin members remove calls them (sidecar/cli/cmd_admin.go). Those methods name no network:
@@ -52,6 +52,12 @@ type sidecarTeamCore interface {
 	nameAuthKey(ctx context.Context, authKeyId sidecar.Id, name string) error
 	// The link of an invite api just made, by whose secret this device alone admits the invitee's first device.
 	inviteLink(ctx context.Context, issue *sidecar.MemberInviteIssue, role string) (string, error)
+	// Why this device could not pre-approve a key of tagIds, nil where it could, asked before the key is made.
+	// errSidecarTeamPreApproval where this backend signs none.
+	preApprovalRefusal(tagIds []sidecar.Id) error
+	// Signs the Delegation of a key the server made, the person having confirmed it in the app's UI, and answers the key
+	// with its client-only bundle, a secret for the person alone.
+	preApproveAuthKey(ctx context.Context, args *sidecar.PreApprovalArgs) (string, error)
 }
 
 // The members of one verified config state.
@@ -100,6 +106,10 @@ var errSidecarTeamNoCore = errors.New("team: this Sidecar has no core, local or 
 
 // What a core that cannot file an auth key's name in the network's encrypted config answers.
 var errSidecarTeamAuthKeyNames = errors.New("team: this connection to ur daemon files no auth key names")
+
+// What a core that signs no pre-approved key's Delegation answers: over ur daemon, whose socket would hand the key's
+// bundle, which admits devices, to whatever program reaches it.
+var errSidecarTeamPreApproval = errors.New("team: this connection to ur daemon makes no pre-approved keys; make one in the app on a member device")
 
 // The bound ids of ids.
 func sidecarTeamIdsOf(ids []sidecar.Id) []*Id {
@@ -279,6 +289,16 @@ func (self *sidecarTeamLocalCore) inviteLink(ctx context.Context, issue *sidecar
 	return self.local.IssueMemberInvite(issue)
 }
 
+// See sidecarTeamCore: at the newest state this device verified.
+func (self *sidecarTeamLocalCore) preApprovalRefusal(tagIds []sidecar.Id) error {
+	return self.local.PreApprovalRefusal(tagIds)
+}
+
+// See sidecarTeamCore: confirmed, as signMemberRevoke is, with the app's presence signer where the log covers the act.
+func (self *sidecarTeamLocalCore) preApproveAuthKey(ctx context.Context, args *sidecar.PreApprovalArgs) (string, error) {
+	return self.local.PreApproveAuthKey(ctx, args, sidecar.SidecarActConfirmed, sidecarPresenceCheckOf(self.presenceSigner))
+}
+
 // admin.members.act's reply, as urMemberRevokeActReply names it.
 type sidecarControlMemberRevokeActReply struct {
 	EntryVersion uint64 `json:"entry_version,omitempty"`
@@ -383,6 +403,16 @@ func (self *sidecarTeamRemoteCore) inviteLink(ctx context.Context, issue *sideca
 	return reply.Link, nil
 }
 
+// See sidecarTeamCore.
+func (self *sidecarTeamRemoteCore) preApprovalRefusal(tagIds []sidecar.Id) error {
+	return errSidecarTeamPreApproval
+}
+
+// See sidecarTeamCore.
+func (self *sidecarTeamRemoteCore) preApproveAuthKey(ctx context.Context, args *sidecar.PreApprovalArgs) (string, error) {
+	return "", errSidecarTeamPreApproval
+}
+
 // A closed Sidecar's side: it knows no network and signs nothing.
 type sidecarTeamNoCore struct{}
 
@@ -423,5 +453,15 @@ func (self *sidecarTeamNoCore) nameAuthKey(ctx context.Context, authKeyId sideca
 
 // See sidecarTeamCore.
 func (self *sidecarTeamNoCore) inviteLink(ctx context.Context, issue *sidecar.MemberInviteIssue, role string) (string, error) {
+	return "", errSidecarTeamNoCore
+}
+
+// See sidecarTeamCore.
+func (self *sidecarTeamNoCore) preApprovalRefusal(tagIds []sidecar.Id) error {
+	return errSidecarTeamNoCore
+}
+
+// See sidecarTeamCore.
+func (self *sidecarTeamNoCore) preApproveAuthKey(ctx context.Context, args *sidecar.PreApprovalArgs) (string, error) {
 	return "", errSidecarTeamNoCore
 }

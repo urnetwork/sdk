@@ -13,8 +13,10 @@ package sdk
 import (
 	"context"
 	"encoding/base32"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -160,6 +162,11 @@ type testTeamCore struct {
 	// makes an invite's link, as an Owner's or Admin's device does; and what it made one of
 	invites bool
 	issues  []*sidecar.MemberInviteIssue
+	// why no key can be pre-approved, the bundle's text a pre-approval joins, and its failure
+	preApprovalErr error
+	bundle         string
+	preApproveErr  error
+	preApproved    []*sidecar.PreApprovalArgs
 	// the server whose requests a signature counts, so a test sees the denial came first
 	server             *teamTestServer
 	requestsBeforeSign int
@@ -233,6 +240,22 @@ func (self *testTeamCore) inviteLink(ctx context.Context, issue *sidecar.MemberI
 		return "", sidecar.ErrMemberInviteIssuer
 	}
 	return issue.Bearer + "#synthetic-" + role, nil
+}
+
+func (self *testTeamCore) preApprovalRefusal(tagIds []sidecar.Id) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.preApprovalErr
+}
+
+func (self *testTeamCore) preApproveAuthKey(ctx context.Context, args *sidecar.PreApprovalArgs) (string, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.preApproved = append(self.preApproved, args)
+	if self.preApproveErr != nil {
+		return "", self.preApproveErr
+	}
+	return args.AuthKey + "#" + self.bundle, nil
 }
 
 func (self *testTeamCore) taken() []string {
@@ -936,7 +959,7 @@ func TestSidecarTeamActionRefusals(t *testing.T) {
 		{sidecarTeamCodeRequest, func() (string, error) {
 			return team.CreateAuthKey(`{"duration_seconds":3600,"max_uses":1,"tags":["0123456789ABCDEF0123456789ABCDEF"]}`)
 		}},
-		{sidecarTeamCodeNotBuilt, func() (string, error) {
+		{sidecarTeamCodeRequest, func() (string, error) {
 			return team.CreateAuthKey(`{"duration_seconds":3600,"max_uses":1,"pre_approved":true}`)
 		}},
 	} {
@@ -1022,6 +1045,68 @@ func TestSidecarTeamAuthKeyNameStaysInTheConfig(t *testing.T) {
 			t.Errorf("a refused name sent %s %s", request.method, request.path)
 		}
 	}
+}
+
+// §7.8, D-TEAM-22: a pre-approved key is the server's with the bundle this device signs, of exactly the key's tags, uses
+// and expiry; the server is sent the request alone and nothing of the bundle. A device that could not sign it makes no
+// key, one over ur daemon answers not_built, and a key whose Delegation then fails is revoked and not given.
+func TestSidecarTeamPreApprovedKeyCarriesItsBundle(t *testing.T) {
+	const bundle = "c3ludGhldGljLWJ1bmRsZQ"
+	const create = `{"duration_seconds":3600,"max_uses":2,"tags":["` + teamTestTagId + `"],"ephemeral":true,"pre_approved":true}`
+	server := newTeamTestServer()
+	teamTestServeTeam(server)
+	server.set("POST /network/auth-keys", 0, `{"auth_key_id":"`+teamTestAuthKeyId+`","auth_key":"ur-authkey-testbearer","expire_time":"2026-12-30T12:00:00Z"}`)
+	server.set("POST /network/auth-key-revoke", 0, `{"bundle_still_admits":true}`)
+	posts := func() []string {
+		sent := []string{}
+		for _, request := range server.take() {
+			if request.method == "POST" {
+				sent = append(sent, request.path+" "+request.body)
+			}
+		}
+		return sent
+	}
+	core := &testTeamCore{bundle: bundle}
+	team, _, _ := newTestTeamWithApi(t, server, core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	server.take()
+
+	answer := teamTestAnswerOf(t)(team.CreateAuthKey(create))
+	connect.AssertEqual(t, answer["ok"], true)
+	connect.AssertEqual(t, answer["auth_key"], "ur-authkey-testbearer#"+bundle)
+	connect.AssertEqual(t, posts(), []string{"/network/auth-keys " + create})
+	connect.AssertEqual(t, len(core.preApproved), 1)
+	args := core.preApproved[0]
+	if args.AuthKey != "ur-authkey-testbearer" || args.MaxUses != 2 || !args.NotAfter.Equal(time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)) ||
+		len(args.TagIds) != 1 || hex.EncodeToString(args.TagIds[0].Bytes()) != teamTestTagId {
+		t.Errorf("the Delegation was asked for %+v", args)
+	}
+
+	// signed by nobody: the key the server made is ended, and the answer holds none of it
+	core.preApproveErr = sidecar.ErrPreApprovalUnavailable
+	answer = teamTestAnswerOf(t)(team.CreateAuthKey(create))
+	if answer["ok"] != false || answer["code"] != sidecarTeamCodeError || answer["auth_key"] != nil || answer["auth_key_id"] != nil {
+		t.Errorf("a Delegation that failed answered %v", answer)
+	}
+	connect.AssertEqual(t, posts(), []string{"/network/auth-keys " + create, `/network/auth-key-revoke {"auth_key_id":"` + teamTestAuthKeyId + `"}`})
+
+	// nothing is made where this device could not sign
+	for _, refused := range []struct {
+		err  error
+		code string
+	}{
+		{err: fmt.Errorf("%w: no such tag of yours", sidecar.ErrPreApprovalRefused), code: sidecarTeamCodeRefused},
+		{err: sidecar.ErrPreApprovalUnavailable, code: sidecarTeamCodeError},
+		{err: (&sidecarTeamRemoteCore{}).preApprovalRefusal(nil), code: sidecarTeamCodeNotBuilt},
+		{err: (&sidecarTeamNoCore{}).preApprovalRefusal(nil), code: sidecarTeamCodeClosed},
+	} {
+		core.preApprovalErr = refused.err
+		answer := teamTestAnswerOf(t)(team.CreateAuthKey(create))
+		if answer["ok"] != false || answer["code"] != refused.code || answer["auth_key"] != nil {
+			t.Errorf("%v answered %v", refused.err, answer)
+		}
+	}
+	connect.AssertEqual(t, len(posts()), 0)
+	connect.AssertEqual(t, len(core.preApproved), 2)
 }
 
 // An invite with its link's client-only fragment: only the bearer is sent, and nothing of the fragment, whose join
