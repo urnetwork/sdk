@@ -428,6 +428,7 @@
       "part.cap_byte_count",
       "part.disk_byte_count",
       "part.disk_free_byte_count",
+      "part.cap_choices",
       "sync",
       "sync.state_id",
       "sync.holder_name",

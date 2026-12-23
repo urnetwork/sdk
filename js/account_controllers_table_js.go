@@ -81,6 +81,7 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 			"manageRenewal":     {{"market", accountControllerArgText}},
 			"open":              {{"sheet", accountControllerArgText}, {"action", accountControllerArgText}},
 			"openRequest":       {{"key", accountControllerArgText}},
+			"payAgain":          {{"purchase_id", accountControllerArgInteger}},
 			"proceed":           {{"offer_id", accountControllerArgText}},
 			"refresh":           nil,
 			"restoreState":      {{"text", accountControllerArgText}},
@@ -119,6 +120,8 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 						controller.Open(args.text("sheet"), args.text("action"))
 					case "openRequest":
 						controller.OpenRequest(args.text("key"))
+					case "payAgain":
+						controller.PayAgain(args.integer("purchase_id"))
 					case "proceed":
 						controller.Proceed(args.text("offer_id"))
 					case "refresh":
