@@ -16,6 +16,15 @@ import (
 // What a js Sidecar has of the page's Worker.
 type sidecarPageCore struct {
 	core *sidecar.Sidecar
+	// made at the first call, under the Sidecar's stateLock
+	programs *SidecarPrograms
+}
+
+// What a compute wrapper calls: the page's core, and no daemon.
+type sidecarComputeArgs struct {
+	ctx    context.Context
+	local  *sidecar.Sidecar
+	remote sidecarBackend
 }
 
 var errSidecarPageRemote = errors.New("the page's sidecar has no daemon")
@@ -40,4 +49,14 @@ func NewSidecarOfPage(ctx context.Context, core *sidecar.Sidecar) *Sidecar {
 // The core, and no daemon.
 func (self *Sidecar) backends() (core *sidecar.Sidecar, remote sidecarBackend) {
 	return self.core, nil
+}
+
+// The person's programs in the page's core. They end with the Sidecar's ctx.
+func (self *Sidecar) Programs() *SidecarPrograms {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.programs == nil {
+		self.programs = newSidecarPrograms(&sidecarComputeArgs{ctx: self.ctx, local: self.core})
+	}
+	return self.programs
 }

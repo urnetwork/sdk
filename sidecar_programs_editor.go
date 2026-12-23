@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Goal-based exports for the apps (§29.7, QD-1512 and QD-2058). A model review never
 // invokes the model. Editing or accepting turns over the proposal id. Even acceptance
@@ -7,6 +7,7 @@
 package sdk
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 
@@ -45,7 +46,7 @@ type sidecarControlProgramDecisionParams struct {
 // the person's explicit permission to use history. It does not grant that disclosure.
 func (self *SidecarPrograms) ReviewEditor(programId string, optionsJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		return self.editor(programId, optionsJson, false)
+		return self.editor(self.ctx(), programId, optionsJson, false)
 	})
 }
 
@@ -53,11 +54,12 @@ func (self *SidecarPrograms) ReviewEditor(programId string, optionsJson string) 
 // It is neither an instruction to save a program nor an export authorization.
 func (self *SidecarPrograms) ProposeExport(programId string, optionsJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		return self.editor(programId, optionsJson, true)
+		return self.editor(self.ctx(), programId, optionsJson, true)
 	})
 }
 
-func (self *SidecarPrograms) editor(programId string, optionsJson string, propose bool) (string, error) {
+// The review, or the proposal, ended by ctx as well as with the core.
+func (self *SidecarPrograms) editor(ctx context.Context, programId string, optionsJson string, propose bool) (string, error) {
 	id, err := sidecarProgramsId(programId)
 	if err != nil {
 		return "", err
@@ -81,7 +83,7 @@ func (self *SidecarPrograms) editor(programId string, optionsJson string, propos
 			method = sidecarControlMethodProgramPropose
 		}
 		var result json.RawMessage
-		if err := remote.call(self.ctx(), method, params, true, &result); err != nil {
+		if err := remote.call(ctx, method, params, true, &result); err != nil {
 			return "", err
 		}
 		return string(result), nil
@@ -90,9 +92,9 @@ func (self *SidecarPrograms) editor(programId string, optionsJson string, propos
 		ProgramId: id, Goal: options.Goal, AllowHistory: options.AllowHistory, EditorReview: options.EditorReview,
 	}
 	if propose {
-		return sidecarProgramsJson(exporter.Propose(self.ctx(), args, true))
+		return sidecarProgramsJson(exporter.Propose(ctx, args, true))
 	}
-	return sidecarProgramsJson(exporter.ReviewEditor(self.ctx(), args, true))
+	return sidecarProgramsJson(exporter.ReviewEditor(ctx, args, true))
 }
 
 // DecideExport edits, accepts or discards one proposal. Instructions is a JSON

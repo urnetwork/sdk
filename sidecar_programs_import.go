@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // A program's import and trust for the apps (DESIGN-COMPUTE §29.9, §15.3; PROG-M13-10): T17's import sheet and its
 // import, a pair as every program act's is (sidecar_programs.go), and Trust from T14's page. ReviewImport reads the
@@ -15,6 +15,7 @@
 package sdk
 
 import (
+	"context"
 	"encoding/json"
 
 	"github.com/urnetwork/sidecar"
@@ -65,6 +66,11 @@ func (self *SidecarPrograms) importBackend() (*sidecar.ProgramImport, sidecarBac
 // A shared file_kind "import" returns a freshly checked reference and offer with no review id.
 // Show that review and use Get only after the person's separate confirmation. Ordinary sheets use Import.
 func (self *SidecarPrograms) ReviewImport(path string) (string, error) {
+	return self.reviewImportWithCtx(self.ctx(), path)
+}
+
+// ReviewImport, ended by ctx as well, for a view that closes before the answer.
+func (self *SidecarPrograms) reviewImportWithCtx(ctx context.Context, path string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		if path == "" {
 			return "", errSidecarProgramsRequest
@@ -76,12 +82,12 @@ func (self *SidecarPrograms) ReviewImport(path string) (string, error) {
 		if remote != nil {
 			var result json.RawMessage
 			params := &sidecarControlProgramImportReviewParams{Network: sidecarSupportNetwork(remote), Path: path}
-			if err := remote.call(self.ctx(), sidecarControlMethodProgramImportReview, params, true, &result); err != nil {
+			if err := remote.call(ctx, sidecarControlMethodProgramImportReview, params, true, &result); err != nil {
 				return "", err
 			}
 			return string(result), nil
 		}
-		return sidecarProgramsJson(importer.ReviewFile(self.ctx(), path, true))
+		return sidecarProgramsJson(importer.ReviewFile(ctx, path, true))
 	})
 }
 
