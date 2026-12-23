@@ -1,0 +1,229 @@
+//go:build !ios_extension && !js
+
+// What the app's sidecar host (sidecar_app_host.go) drives on a phone: the sdk's local Sidecar, the device's sign-in and
+// one small file an instance.
+
+package sdk
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/urnetwork/sidecar"
+)
+
+type sidecarAppPhone struct {
+	settings *SidecarAppHostSettings
+	keyStore SidecarKeyStore
+	signers  SidecarPresenceSignerSource
+}
+
+func newSidecarAppPhone(settings *SidecarAppHostSettings, keyStore SidecarKeyStore, signers SidecarPresenceSignerSource) *sidecarAppPhone {
+	return &sidecarAppPhone{settings: settings, keyStore: keyStore, signers: signers}
+}
+
+// The network the device is signed in to, nil while it holds no credential or its account asks for a new sign-in.
+func (self *sidecarAppPhone) account(device Device) *sidecarAppAccount {
+	account, _ := traceWithReturn(func() *sidecarAppAccount {
+		if device == nil {
+			return nil
+		}
+		networkSpace, clientId := device.GetNetworkSpace(), device.GetClientId()
+		if networkSpace == nil || clientId == nil || networkSpace.GetAsyncLocalState() == nil {
+			return nil
+		}
+		auth, err := networkSpace.GetAsyncLocalState().GetLocalState().GetAuthStateSnapshot()
+		if err != nil || auth.GetAccountSignInRequired() {
+			return nil
+		}
+		byJwt, err := auth.ParseByJwt()
+		if err != nil || byJwt == nil || byJwt.NetworkId == nil {
+			return nil
+		}
+		return &sidecarAppAccount{networkId: byJwt.NetworkId.String(), clientId: clientId.String(), device: device}
+	})
+	return account
+}
+
+// The components of each kind's Sidecar. The app's has every one but the bridge, which is the VPN component's (§18.4). A
+// fill reads mail's vault; a search, repos and mail's flags; a wake, the core's support client alone.
+func sidecarAppComponents(kindId string) *StringList {
+	components := NewStringList()
+	add := func(names ...string) {
+		for _, name := range names {
+			components.Add(name)
+		}
+	}
+	switch kindId {
+	case sidecarAppSessionApp:
+		add(SidecarComponentEvs, SidecarComponentMail, SidecarComponentSockets, SidecarComponentTls)
+	case SidecarAppWindowFill:
+		add(SidecarComponentMail)
+	case SidecarAppWindowSearch:
+		add(SidecarComponentEvs, SidecarComponentMail)
+	}
+	return components
+}
+
+func (self *sidecarAppPhone) sidecarSettings(instance string, kindId string) *SidecarSettings {
+	settings := DefaultSidecarSettings()
+	settings.Instance = instance
+	settings.StateDir = filepath.Join(self.settings.StateRoot, instance)
+	settings.Components = sidecarAppComponents(kindId)
+	settings.HostClass = self.settings.HostClass
+	settings.MemoryBudgetByteCount = self.settings.MemoryBudgetByteCount
+	// both run once the host says for what: the app's when it is in front, a fill's under its grant
+	settings.InitiallyPaused = kindId == sidecarAppSessionApp || kindId == SidecarAppWindowFill
+	return settings
+}
+
+func (self *sidecarAppPhone) open(account *sidecarAppAccount, instance string, kindId string) (sidecarAppRole, error) {
+	// no prompt shows in the background
+	var signer SidecarPresenceSigner
+	if kindId == sidecarAppSessionApp && self.signers != nil {
+		signer = self.signers.PresenceSigner(instance)
+	}
+	owner, err := NewSidecarLocal(account.device.GetNetworkSpace(), self.keyStore, signer, self.sidecarSettings(instance, kindId))
+	if err != nil {
+		return nil, err
+	}
+	return &sidecarAppLocal{owner: owner}, nil
+}
+
+// Beside the state directory, whose files are the core's: the device client the sidecar was enrolled under, which is no
+// secret. The core's own record, where it has one, comes before it.
+func (self *sidecarAppPhone) enrolledUnderPath(instance string) string {
+	return filepath.Join(self.settings.StateRoot, instance+".enrolled_under")
+}
+
+func (self *sidecarAppPhone) enrolledUnder(instance string) string {
+	clientId, err := os.ReadFile(self.enrolledUnderPath(instance))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(clientId))
+}
+
+func (self *sidecarAppPhone) setEnrolledUnder(instance string, clientId string) {
+	if err := os.MkdirAll(self.settings.StateRoot, 0o700); err == nil {
+		os.WriteFile(self.enrolledUnderPath(instance), []byte(clientId), LocalStorageFilePermissions)
+	}
+}
+
+func (self *sidecarAppPhone) checkDeviceClock(device Device) {
+	if clock, ok := device.(interface{ CheckClock() }); ok {
+		clock.CheckClock()
+	}
+}
+
+func (self *sidecarAppPhone) now() time.Time {
+	return time.Now()
+}
+
+func (self *sidecarAppPhone) after(wait time.Duration, call func()) (cancel func()) {
+	timer := time.AfterFunc(wait, call)
+	return func() { timer.Stop() }
+}
+
+// One local Sidecar as the host drives it.
+type sidecarAppLocal struct {
+	owner *Sidecar
+	sub   Sub
+	// what it was given last; the host gives one thing at a time
+	served sidecarAppServices
+}
+
+func (self *sidecarAppLocal) core() sidecarAppCore {
+	core := sidecarAppCore{stateId: self.owner.GetState(), reasonId: self.owner.GetStateReason()}
+	if sidecarId := self.owner.GetSidecarId(); sidecarId != nil {
+		core.sidecarId = sidecarId.String()
+	}
+	var enrollment sidecar.SidecarEnrollment
+	if err := json.Unmarshal([]byte(self.owner.GetEnrollment()), &enrollment); err == nil && enrollment.Enrolled {
+		core.parentClientId = enrollment.ParentClientId
+	}
+	return core
+}
+
+// An answer of a call that the Sidecar makes.
+type sidecarAppAnswer func(result *SidecarResult, err error)
+
+// See SidecarResultCallback.
+func (self sidecarAppAnswer) Result(result *SidecarResult, err error) {
+	self(result, err)
+}
+
+func (self *sidecarAppLocal) enroll(device Device, answer func(*SidecarResult, error)) {
+	self.owner.EnrollWithDevice(device, sidecarAppAnswer(answer))
+}
+
+func (self *sidecarAppLocal) unlock(answer func(*SidecarResult, error)) {
+	self.owner.Unlock("", sidecarAppAnswer(answer))
+}
+
+func (self *sidecarAppLocal) setForwardingDevice(device Device) {
+	self.owner.SetForwardingDevice(device)
+}
+
+func (self *sidecarAppLocal) serve(services sidecarAppServices) {
+	served := self.served
+	self.served = services
+	if services.connectHost != served.connectHost {
+		self.owner.SetConnectHost(services.connectHost)
+	}
+	if services.cloudKeyHost != served.cloudKeyHost {
+		// it ends a cloud sign-in that is under way
+		self.owner.CloudSetup().SetCloudKeyHost(services.cloudKeyHost)
+	}
+	if services.locale != served.locale {
+		self.owner.SetDisclosureLocale(services.locale)
+	}
+}
+
+func (self *sidecarAppLocal) checkClock() {
+	self.owner.CheckClock()
+}
+
+func (self *sidecarAppLocal) setForeground(on bool) {
+	self.owner.SetForeground(on)
+}
+
+func (self *sidecarAppLocal) grant(kindId string, budget time.Duration) (end func()) {
+	local, _ := self.owner.backends()
+	if local == nil {
+		return func() {}
+	}
+	if _, release, err := local.OpenForegroundWindow(kindId, budget.Milliseconds()); err == nil && release != nil {
+		return release
+	}
+	return func() {}
+}
+
+type sidecarAppEvents struct {
+	changed func()
+}
+
+// See SidecarEventListener.
+func (self *sidecarAppEvents) SidecarEventReceived(event *SidecarEvent) {
+	if event != nil && event.Kind == string(sidecar.SidecarEventState) {
+		self.changed()
+	}
+}
+
+func (self *sidecarAppLocal) listen(changed func()) {
+	self.sub = self.owner.AddEventListener(&sidecarAppEvents{changed: changed})
+}
+
+func (self *sidecarAppLocal) close(closed func()) {
+	if self.sub != nil {
+		self.sub.Close()
+	}
+	self.owner.CloseWithCallback(sidecarAppAnswer(func(*SidecarResult, error) { closed() }))
+}
+
+func (self *sidecarAppLocal) sidecar() *Sidecar {
+	return self.owner
+}
