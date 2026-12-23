@@ -327,6 +327,20 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarTextEdit{},
 		sdk.SidecarMemorySnapshot{},
 		sdk.SidecarMemoryRow{},
+		// the shell: its tabs, bar, sync status and where a link lands
+		sdk.SidecarShellSnapshot{},
+		sdk.SidecarShellTab{},
+		sdk.SidecarShellRow{},
+		sdk.SidecarShellArea{},
+		sdk.SidecarShellBar{},
+		sdk.SidecarShellSync{},
+		sdk.SidecarShellLanding{},
+		// disclosures, other devices and connected services
+		sdk.SidecarDisclosureText{},
+		// storage, pairing and a move (ST2 to ST18)
+		sdk.SidecarStorageWhere{},
+		sdk.SidecarStoragePart{},
+		sdk.SidecarStorageSync{},
 	}
 
 	for _, t := range types {

@@ -88,8 +88,12 @@ func (self *SidecarMigrations) Start(migrationId *Id, destinationId *Id, callbac
 		self.storage.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a migration is named"})
 		return
 	}
+	self.start(&sidecarStorageMigrateArgs{migrationId: migrationId, destinationId: destinationId}, callback)
+}
+
+func (self *SidecarMigrations) start(args *sidecarStorageMigrateArgs, callback SidecarResultCallback) {
 	self.act(callback, func(ctx context.Context) (*SidecarMigration, error) {
-		return self.storage.backend.migrate(ctx, &sidecarStorageMigrateArgs{migrationId: migrationId, destinationId: destinationId})
+		return self.storage.backend.migrate(ctx, args)
 	})
 }
 
@@ -477,7 +481,9 @@ func (self *sidecarStorageRemoteBackend) migrate(ctx context.Context, args *side
 	if args.migrationId != nil {
 		params.Migration = args.migrationId.String()
 	}
-	if args.destinationId != nil {
+	if args.hosted {
+		params.Destination = SidecarStorageStoreHosted
+	} else if args.destinationId != nil {
 		params.Destination = args.destinationId.String()
 	}
 	if args.clashId != nil {
