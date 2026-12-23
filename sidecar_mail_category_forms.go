@@ -20,7 +20,7 @@ func sidecarMailSiteValid(site string) bool {
 
 // Logins can be added and changed now.
 func (self *sidecarMailCategoryState) canEditLogins() bool {
-	return self.category() != nil && self.current() && !self.busy() && self.vaultOpen()
+	return self.category() != nil && self.current() && !self.busy() && self.vaultOpen() && self.book.secretsBlocked == ""
 }
 
 func (self *sidecarMailCategoryState) canAddLogin() bool {

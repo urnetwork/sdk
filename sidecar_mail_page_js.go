@@ -136,7 +136,7 @@ const sidecarMailHasTools = false
 
 // What a login holds, its codes among them, stays in the key origin: ur.io's own
 // script, which whoever serves the page can change, never has it (§18.8).
-const sidecarMailGivesSecrets = false
+const sidecarMailSecretsBlocked = SidecarMailSecretsInApp
 
 // See sidecarMailCategorySource.
 func (self *sidecarMailOwnerSource) drawPassword(ctx context.Context, rules *sidecarDeskPasswordRules) (string, error) {

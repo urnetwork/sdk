@@ -73,6 +73,9 @@ type sidecarDeskBook struct {
 	// the source has neither the mail tools and settings nor the blocking of
 	// senders, as ur.io's page
 	noTools bool
+	// why no login's password, notes or code shows here at all, "" where they do
+	// (SidecarMailCategorySnapshot.SecretsBlocked)
+	secretsBlocked string
 }
 
 // Where the mail is (sidecar_mail_place.go).

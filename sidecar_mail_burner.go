@@ -30,6 +30,7 @@ package sdk
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -357,6 +358,22 @@ func (self *sidecarMailCoreBackend) rotateBurner(ctx context.Context, address st
 	}, nil
 }
 
+// See sidecarMailBackend: MailClient.MailedOneTimeCodes.
+func (self *sidecarMailCoreBackend) mailedCodes(ctx context.Context, since time.Time) ([]*SidecarOneTimeCode, error) {
+	if self.client == nil {
+		return nil, sidecar.ErrMailUnbound
+	}
+	codes, err := self.client.MailedOneTimeCodes(ctx, since)
+	if err != nil {
+		return nil, err
+	}
+	bound := []*SidecarOneTimeCode{}
+	for _, code := range codes {
+		bound = append(bound, sidecarOneTimeCodeOf(code))
+	}
+	return bound, nil
+}
+
 // See sidecarMailBackend: MailClient.OneTimeCodes.
 func (self *sidecarMailCoreBackend) oneTimeCodes(ctx context.Context, since time.Time) ([]*SidecarOneTimeCode, error) {
 	if self.client == nil {
@@ -516,6 +533,17 @@ func (self *sidecarMailRemoteBackend) rotateBurner(ctx context.Context, address 
 	return &sidecarMailBurnerRotated{
 		address: reply.Address, label: reply.Label, previousAddress: reply.PreviousAddress, previousLabel: reply.PreviousLabel, endsMillis: reply.EndsMs,
 	}, nil
+}
+
+// See sidecarMailBackend: mail.codes, without what a login makes.
+func (self *sidecarMailRemoteBackend) mailedCodes(ctx context.Context, since time.Time) ([]*SidecarOneTimeCode, error) {
+	codes, err := self.oneTimeCodes(ctx, since)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(codes, func(code *SidecarOneTimeCode) bool {
+		return code.Source != sidecarOneTimeCodeSourceMail
+	}), nil
 }
 
 // See sidecarMailBackend: mail.codes, a Confirm method, sent confirmed, as the vault's calls are.

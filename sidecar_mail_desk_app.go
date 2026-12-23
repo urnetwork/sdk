@@ -23,8 +23,9 @@ const sidecarMailUnsubscribeCodePrefix = "MAIL_UNSUBSCRIBE_"
 // The device has the mail tools and settings, and the blocking of senders.
 const sidecarMailHasTools = true
 
-// The person's own device shows what a login holds.
-const sidecarMailGivesSecrets = true
+// The person's own device shows what a login holds
+// (SidecarMailCategorySnapshot.SecretsBlocked).
+const sidecarMailSecretsBlocked = ""
 
 // A device asks a list's own server to stop its mail.
 const sidecarMailUnsubscribes = true

@@ -100,7 +100,6 @@
       "dismissTask",
       "hideUses",
       "loadMoreLogins",
-      "moveLogin",
       "openAddressRotation",
       "refresh",
       "rotateAddress",
@@ -130,7 +129,8 @@
       "redrawPassword": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
       "setPasswordRules": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
       "newPassword": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
-      "rotatePassword": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them"
+      "rotatePassword": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "moveLogin": "a login is changed in the app, which can show what it holds"
     },
     "lists": {
       "login_list": "logins",
