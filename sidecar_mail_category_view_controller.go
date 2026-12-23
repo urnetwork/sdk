@@ -253,6 +253,9 @@ type SidecarMailCategorySnapshot struct {
 	LoginQuery      string              `json:"login_query"`
 	CanAddLogin     bool                `json:"can_add_login"`
 	CanEditLogins   bool                `json:"can_edit_logins"`
+	// why the logins are listed without their secrets, "" where they are not:
+	// SidecarMailSecretsInApp. Each still says what it holds, and none is changed
+	SecretsBlocked string `json:"secrets_blocked"`
 
 	// nil while nothing is to be unlocked
 	Unlock *SidecarMailUnlock `json:"unlock"`
@@ -281,6 +284,13 @@ const (
 	SidecarMailCategoryLive   = sidecarDeskCategoryLive
 	SidecarMailCategoryPaused = sidecarDeskCategoryPaused
 	SidecarMailCategoryBurned = sidecarDeskCategoryBurned
+)
+
+// Why no secret of a login shows (SecretsBlocked of a category and of a new
+// one). Keep it untyped so gomobile exports it on every app platform.
+const (
+	// this page never holds one (DESIGN.md 18.8): the app shows them
+	SidecarMailSecretsInApp = "in_app"
 )
 
 // The secrets of one login.
@@ -1077,7 +1087,7 @@ func (self *SidecarMailCategoryViewController) ask(
 func (self *SidecarMailCategoryViewController) reveals(entryId string, secret string) bool {
 	state := self.current()
 	site := state.login(entryId)
-	if site == nil || !state.current() || state.busy() {
+	if site == nil || !state.current() || state.busy() || state.book.secretsBlocked != "" {
 		return false
 	}
 	switch secret {
@@ -1233,7 +1243,7 @@ func (self *SidecarMailCategoryViewController) workOutLogins() {
 		if 0 < len(site.urls) {
 			row.Url = sidecarMailLine(site.urls[0])
 		}
-		row.CanRotate = row.Group != SidecarMailLoginArchived && site.hasPassword
+		row.CanRotate = row.Group != SidecarMailLoginArchived && site.hasPassword && self.current().book.secretsBlocked == ""
 		rows = append(rows, row)
 	}
 	window := self.loginKeeper.keep(&state.logins, rows, count)
@@ -1394,6 +1404,7 @@ func (self *sidecarMailCategoryState) snapshot(settings *sidecarMailCategorySett
 		snapshot.CanSearchLogins = settings.LoginLargeCount <= snapshot.LoginCount
 		snapshot.CanAddLogin = self.canAddLogin()
 		snapshot.CanEditLogins = self.canEditLogins()
+		snapshot.SecretsBlocked = self.book.secretsBlocked
 	}
 	snapshot.MailUnread = self.unread.ofCategory(category.label)
 	if unlock := self.unlock; unlock != nil && !unlock.granted {

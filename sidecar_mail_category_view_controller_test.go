@@ -25,6 +25,19 @@ const (
 	testMailOldPrefix = "Until Jan 1, 2000:"
 )
 
+// A one-time code of the tests' vault, or of its mail.
+type sidecarDeskCode struct {
+	code string
+	// a login's, which entryId names, or a message's
+	fromLogin bool
+	entryId   string
+	// where the message came
+	address string
+	// when it was made or received, and when it ends, 0 for not known
+	timeMillis    int64
+	expiresMillis int64
+}
+
 // A mailbox with a vault. It writes what it is asked at once, and answers as
 // writeErr says.
 type testMailVault struct {
@@ -782,6 +795,61 @@ func TestMailCategoryIsClosedWhereTheVaultIs(t *testing.T) {
 		if snapshot := category.GetSnapshot(); snapshot.CanManage {
 			t.Fatal("it can be changed offline")
 		}
+	})
+}
+
+// On ur.io's page the logins are listed, and say what they hold, but no secret is
+// read, changed or made (DESIGN.md 18.8), whatever the page asks for.
+func TestMailCategoryKeepsSecretsOutOfAPage(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		vault := newTestMailVault()
+		vault.book.secretsBlocked = SidecarMailSecretsInApp
+		category := openTestMailCategory(ctx, vault)
+		snapshot := category.GetSnapshot()
+		if snapshot.SecretsBlocked != SidecarMailSecretsInApp || snapshot.VaultErrorId != "" || snapshot.CanEditLogins || snapshot.CanAddLogin ||
+			!snapshot.CanManage || snapshot.Logins.Len() == 0 {
+			t.Fatalf("it is %+v", snapshot)
+		}
+		held := false
+		for i := range snapshot.Logins.Len() {
+			login := snapshot.Logins.Get(i)
+			held = held || login.HasPassword
+			if login.CanRotate {
+				t.Errorf("%s can get another password", login.Name)
+			}
+		}
+		if !held {
+			t.Error("no login says that it has a password")
+		}
+		for _, secret := range []string{SidecarMailSecretPassword, SidecarMailSecretNotes, SidecarMailSecretCode} {
+			category.Reveal(testMailLogin, secret)
+		}
+		category.OpenLoginForm(testMailLogin)
+		category.OpenLoginForm("")
+		category.OpenPasswordRotation(testMailLogin)
+		testMailSettle()
+		if now := category.GetSnapshot(); now.Unlock != nil || now.Reveal != nil || now.Form != nil || now.PasswordRotation != nil {
+			t.Errorf("it opened %+v", now)
+		}
+		if len(vault.secretReads) != 0 {
+			t.Errorf("secrets were read %d times", len(vault.secretReads))
+		}
+		vault.checkWrites(t)
+
+		desk := newSidecarMailDesk(ctx, vault, defaultSidecarMailDeskSettings())
+		made := newSidecarNewCategoryViewController(ctx, vault, desk, defaultSidecarNewCategorySettings())
+		defer made.Close()
+		made.Start()
+		sidecarViewSettle()
+		made.EditSite("other.example")
+		made.Create()
+		sidecarViewSettle()
+		if now := made.GetSnapshot(); now.SecretsBlocked != SidecarMailSecretsInApp || now.Created == nil || now.Created.CanAddPassword {
+			t.Fatalf("the new one is %+v", now.Created)
+		}
+		made.AddPassword()
+		sidecarViewSettle()
+		vault.checkWrites(t, "create other.example")
 	})
 }
 

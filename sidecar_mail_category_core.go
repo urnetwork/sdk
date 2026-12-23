@@ -41,17 +41,7 @@ const sidecarMailLoginCodeTimeout = 10 * time.Minute
 // See sidecarMailCategorySource.
 func (self *sidecarMailOwnerSource) readSecret(ctx context.Context, entryId string, secret string) (*sidecarDeskSecret, error) {
 	if secret == SidecarMailSecretCode {
-		now := time.Now()
-		codes, err := self.readCodes(ctx, now.Add(-sidecarMailLoginCodeTimeout).UnixMilli())
-		if err != nil {
-			return nil, err
-		}
-		for _, code := range codes {
-			if code.fromLogin && code.entryId == entryId && now.UnixMilli() < code.expiresMillis {
-				return &sidecarDeskSecret{text: code.code, expiresMillis: code.expiresMillis}, nil
-			}
-		}
-		return &sidecarDeskSecret{}, nil
+		return self.readLoginCode(ctx, entryId)
 	}
 	secrets, err := self.readSecrets(ctx, entryId)
 	if err != nil {
@@ -64,6 +54,24 @@ func (self *sidecarMailOwnerSource) readSecret(ctx context.Context, entryId stri
 		return &sidecarDeskSecret{text: secrets.notes}, nil
 	}
 	return nil, errSidecarMailReadEmpty
+}
+
+// The code that a login makes now, "" for none.
+func (self *sidecarMailOwnerSource) readLoginCode(ctx context.Context, entryId string) (*sidecarDeskSecret, error) {
+	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (*sidecarDeskSecret, error) {
+		now := time.Now()
+		codes, err := mail.backend.oneTimeCodes(ctx, now.Add(-sidecarMailLoginCodeTimeout))
+		if err != nil {
+			return nil, err
+		}
+		for _, code := range codes {
+			if code.Source == sidecarOneTimeCodeSourceVault && code.EntryId != nil && code.EntryId.String() == entryId &&
+				now.UnixMilli() < code.ExpiresMillis {
+				return &sidecarDeskSecret{text: code.Code, expiresMillis: code.ExpiresMillis}, nil
+			}
+		}
+		return &sidecarDeskSecret{}, nil
+	})
 }
 
 func (self *sidecarMailOwnerSource) readSecrets(ctx context.Context, entryId string) (*sidecarDeskSecrets, error) {

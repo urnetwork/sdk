@@ -22,7 +22,7 @@ type testMailHome struct {
 	*testMailbox
 	status    *sidecarDeskStatus
 	statusErr error
-	codes     []*sidecarDeskCode
+	codes     []*sidecarDeskMailedCode
 	// what is answered of a name, "" for available
 	reasons    map[string]string
 	createErr  error
@@ -73,11 +73,11 @@ func (self *testMailHome) readProfileName(ctx context.Context) (string, error) {
 	return self.profileName, self.profileErr
 }
 
-func (self *testMailHome) readCodes(ctx context.Context, sinceMillis int64) ([]*sidecarDeskCode, error) {
+func (self *testMailHome) readMailedCodes(ctx context.Context, sinceMillis int64) ([]*sidecarDeskMailedCode, error) {
 	self.lock.Lock()
 	defer self.lock.Unlock()
 	self.codeReads += 1
-	codes := []*sidecarDeskCode{}
+	codes := []*sidecarDeskMailedCode{}
 	for _, code := range self.codes {
 		if sinceMillis <= code.timeMillis {
 			codes = append(codes, code)
@@ -245,11 +245,7 @@ func (self *testBurnerHome) categoryText() string {
 func testBurnerCodeText(snapshot *SidecarBurnerHomeSnapshot) string {
 	texts := []string{}
 	for _, code := range snapshot.Codes.getAll() {
-		text := code.CategoryKey + " " + code.CodeText
-		if code.Site != "" {
-			text += " " + code.Site
-		}
-		texts = append(texts, text)
+		texts = append(texts, code.CategoryKey+" "+code.CodeText)
 	}
 	return strings.Join(texts, ", ")
 }
@@ -529,36 +525,32 @@ func TestBurnerHomeShowsLiveCodesAlone(t *testing.T) {
 			{label: "kite-7", state: sidecarDeskCategoryPaused, sites: []*sidecarDeskSite{{entryId: "4", title: "Bank"}}},
 			{label: "gone-1", domain: "gone-1.net.example", state: sidecarDeskCategoryBurned},
 		}
-		box.codes = []*sidecarDeskCode{
-			{code: "111111", fromLogin: true, entryId: "1", timeMillis: now, expiresMillis: now + 20000},
+		box.codes = []*sidecarDeskMailedCode{
 			{code: "2222222", address: "x@otter-52.net.example", timeMillis: now - 1000},
-			{code: "33333333", fromLogin: true, entryId: "4", timeMillis: now, expiresMillis: now + 5000},
+			{code: "333", address: "x@kite-7.net.example", timeMillis: now - (10 * time.Minute).Milliseconds() + 5000},
 			// in the order of the source, which has the newest first, and three a category
-			{code: "444", fromLogin: true, entryId: "2", timeMillis: now, expiresMillis: now + 30000},
-			{code: "555", address: "x@otter-52.other.example", timeMillis: now},
+			{code: "888", address: "x@otter-52.net.example"},
+			{code: "444", address: "X@Otter-52.other.example", timeMillis: now},
+			{code: "555", address: "y@otter-52.net.example", timeMillis: now},
+			{code: "556", address: "y@otter-52.net.example", timeMillis: now},
 			{code: "666", address: "x@gone-1.net.example", timeMillis: now},
 			{code: "777", address: testMailSam, timeMillis: now},
-			{code: "888", fromLogin: true, entryId: "4", timeMillis: now},
-			{code: "999", fromLogin: true, entryId: "4", timeMillis: now, expiresMillis: now - 1},
 		}
 		home := newTestBurnerHome(t, ownerCtx, box)
 		defer home.Close()
 		snapshot := home.act(home.Start)
-		if got := testBurnerCodeText(snapshot); got != "otter-52 111 111 Shop, otter-52 222 2222, kite-7 3333 3333, otter-52 444 Forum" {
+		if got := testBurnerCodeText(snapshot); got != "otter-52 222 2222, kite-7 333, otter-52 444, otter-52 555" {
 			t.Errorf("the codes are %s", got)
-		}
-		if first := snapshot.Codes.Get(0); first.StartMillis != now || first.EndMillis != now+20000 || snapshot.Codes.Get(1).EndMillis != 0 {
-			t.Errorf("a code runs %+v", first)
 		}
 		rows := slices.Clone(home.categories.rows)
 		time.Sleep(5 * time.Second)
-		if got := testBurnerCodeText(home.act()); got != "otter-52 111 111 Shop, otter-52 222 2222, otter-52 444 Forum" {
+		if got := testBurnerCodeText(home.act()); got != "otter-52 222 2222, otter-52 444, otter-52 555" {
 			t.Errorf("after one ended the codes are %s", got)
 		}
 		if !slices.Equal(rows, home.categories.rows) {
 			t.Error("the end of a code gave the categories anew")
 		}
-		// a message's code has no end of its own: ten minutes
+		// a code tells no end of its own: ten minutes
 		time.Sleep(10 * time.Minute)
 		if got := testBurnerCodeText(home.act()); got != "" {
 			t.Errorf("after they all ended the codes are %s", got)
@@ -571,10 +563,10 @@ func TestBurnerHomeShowsLiveCodesAlone(t *testing.T) {
 
 		// hidden, none is held, nor in a version the app has
 		box.do(func() {
-			box.codes = []*sidecarDeskCode{{code: "121212", fromLogin: true, entryId: "1", timeMillis: time.Now().UnixMilli(), expiresMillis: time.Now().UnixMilli() + 60000}}
+			box.codes = []*sidecarDeskMailedCode{{code: "121212", address: "x@otter-52.net.example", timeMillis: time.Now().UnixMilli()}}
 		})
 		box.tell(false)
-		if got := testBurnerCodeText(home.act()); got != "otter-52 121 212 Shop" {
+		if got := testBurnerCodeText(home.act()); got != "otter-52 121 212" {
 			t.Errorf("the new code is %q", got)
 		}
 		home.Stop()
@@ -987,8 +979,8 @@ func TestBurnerHomeCostsNoMoreWithManyCategories(t *testing.T) {
 				box.book.categories = append(box.book.categories, category)
 			}
 			for i := range 100 {
-				box.codes = append(box.codes, &sidecarDeskCode{
-					code: "123456", fromLogin: true, entryId: fmt.Sprintf("%d-0", i), timeMillis: nowMillis, expiresMillis: nowMillis + 1<<40,
+				box.codes = append(box.codes, &sidecarDeskMailedCode{
+					code: "123456", address: fmt.Sprintf("x@kite-%04d.net.example", i), timeMillis: nowMillis + 1<<40,
 				})
 			}
 			home := newTestBurnerHome(t, ownerCtx, box)

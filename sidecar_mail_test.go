@@ -135,6 +135,11 @@ func (self *testMailBackend) oneTimeCodes(ctx context.Context, since time.Time) 
 	return self.codesAnswer, self.codesErr
 }
 
+// All of them, as from a source that does not know the difference.
+func (self *testMailBackend) mailedCodes(ctx context.Context, since time.Time) ([]*SidecarOneTimeCode, error) {
+	return self.oneTimeCodes(ctx, since)
+}
+
 func (self *testMailBackend) vaultEntries(ctx context.Context) ([]*SidecarVaultEntry, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
