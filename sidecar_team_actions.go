@@ -15,9 +15,9 @@
 //	Checkout(json)            {"ui_mode", "redirect_on_completion"}, both optional: POST /network/team-checkout, the
 //	                          Stripe Checkout that buys the team tier for this team network, hosted (checkout_url) or
 //	                          embedded (client_secret, publishable_key, session_id); the Owner's or a Billing admin's
-//	Seats(), QuoteSeats(json), ApproveSeats(json), RemoveSeats(json)
-//	                          the team's bought seats, who waits for one, and adding and removing them
-//	                          (sidecar_team_seats.go)
+//	Seats(), QuoteSeats(json), ApproveSeats(json), RemoveSeats(json), CheckoutSeats(json)
+//	                          the team's bought seats, who waits for one, adding and removing them, and the Stripe
+//	                          Checkout of the first ones beside a Team a store bills (sidecar_team_seats.go)
 //	SwitchNetwork(json)       {"network_id"}: POST /auth/network-switch, the person's sign-in token for another network
 //	                          it signs in to (A3's switcher), answered once as by_jwt, which the app keeps as a sign-in's
 //	                          token and starts that network's device and Sidecar with; an SSO-required team refuses
