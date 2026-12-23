@@ -33,6 +33,8 @@
 //	          copy of the link names it, and why the device signs nothing where that link is gone or points elsewhere:
 //	          DecideEvents approves the events the person left on, by their indexes, and Decide approves every event as
 //	          shown; a selection naming none, on any other kind, or past the batch's events is refused, nothing signed
+//	files     a message to support that names files carries them (sidecar_approval_files.go): Decide approves it only
+//	          on the device that holds them, once each was in the item's text or read with ReadFile
 //	devices   GetDevices, PreviewRevokeDevice and RevokeDevice wrap §5.4's calls (D-SDK-30): the plan a person reads,
 //	          then RevokeDevice of that plan id, with the plan's key items the person left selected. Refusals carry
 //	          §5.6's REVOKE_ codes, FAILED_PRECONDITION while locked or unenrolled, and UNAVAILABLE when nothing could
@@ -186,11 +188,16 @@ type SidecarApprovalItem struct {
 	Cleanup *SidecarCleanupList `json:"cleanup,omitempty"`
 	// request, a calendar write: one card per event with its switch, which DecideEvents approves by index (§23.9).
 	Calendar *SidecarCalendarApprovalCards `json:"calendar,omitempty"`
+	// request, a message to support that names files: each file, and why this device takes no approval of them
+	// (sidecar_approval_files.go).
+	Files *SidecarApprovalFiles `json:"files,omitempty"`
 	// What this device may answer: approve, deny, revoke.
 	Decisions *StringList `json:"decisions"`
 
 	// where the backend found it, which Decide dispatches by; never crosses
 	source sidecarApprovalSource
+	// the files Decide found shown, for the backend's approval alone
+	filesShown []string
 }
 
 // A change's values before it, on its card.
@@ -458,6 +465,9 @@ type SidecarApprovals struct {
 	// the ids this Sidecar is deciding, and those it decided, oldest first
 	deciding map[sidecar.Id]bool
 	decided  []sidecar.Id
+	// the hashes of the files ReadFile read, by item, the items oldest first (sidecar_approval_files.go)
+	filesShown      map[sidecar.Id][]string
+	filesShownOrder []sidecar.Id
 	// whether the listeners' reader runs, and what stops the Sidecar's events from waking it
 	watching     bool
 	removeEvents func()
@@ -818,6 +828,11 @@ func (self *SidecarApprovals) decide(approvalId *Id, decision string, selected [
 					}
 				}
 			}
+			if decision == SidecarDecisionApprove {
+				if item.filesShown, err = self.filesShownOf(id, item); err != nil {
+					return sidecarApprovalsResultOf("", err)
+				}
+			}
 			value, err := self.backend.decide(ctx, item, decision, selected, self.signer)
 			// a statement signed and kept is a decision made, whatever its post's answer
 			decided = err == nil || errors.Is(err, sidecar.ErrSidecarActPending)
@@ -949,7 +964,7 @@ func sidecarApprovalsCodeOf(err error) string {
 		return SidecarCodeFailedPrecondition
 	case errors.Is(err, errSidecarApprovalsArgument), errors.Is(err, sidecar.ErrSidecarRevokeReason),
 		errors.Is(err, sidecar.ErrSidecarRevokeKey), errors.Is(err, errSidecarApprovalEvents),
-		errors.Is(err, sidecar.ErrApprovalSelected):
+		errors.Is(err, sidecar.ErrApprovalSelected), errors.Is(err, errSidecarApprovalFiles):
 		return SidecarCodeInvalidArgument
 	case errors.Is(err, sidecar.ErrSidecarActPresence), errors.Is(err, errSidecarPresenceNoSigner),
 		errors.Is(err, errSidecarPresenceRefused), errors.Is(err, errSidecarPresenceEvidence):
@@ -1118,7 +1133,8 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 		items = append(items, item)
 	}
 	if approver, err := self.local.ApprovalApprover(); err == nil {
-		if requests, err := approver.ForHost(sidecar.ApprovalHostAppLocal).Pending(ctx); err == nil {
+		// the app shows its person the item's text whole, so a text file stands in it
+		if requests, err := approver.ForHost(sidecar.ApprovalHostAppLocal).WithFileText().Pending(ctx); err == nil {
 			for _, request := range requests {
 				items = append(items, sidecarRequestItemOf(request))
 			}
@@ -1175,6 +1191,7 @@ func sidecarRequestItemOf(request *sidecar.SidecarRequestItem) *SidecarApprovalI
 		item.Text = request.Render.Text()
 		item.SidecarId = sidecarIdOfValue(request.Render.RequesterSidecarId)
 		item.Calendar = sidecarCalendarCardsOf(request.Calendar)
+		item.Files = sidecarApprovalFilesOf(request.Files)
 		if item.Action == sidecarDeliveryReview {
 			item.deliveryCard(sidecarIdOfValue(request.Render.RunId), request.ReviewBinding, false)
 		}
@@ -1230,7 +1247,7 @@ func (self *sidecarApprovalsCoreBackend) decide(ctx context.Context, item *Sidec
 			return "", err
 		}
 		return "", approver.ForHost(sidecar.ApprovalHostAppLocal).Decide(ctx, id, &sidecar.SidecarRequestDecision{Decision: decision,
-			Selected: selected, ReviewBinding: item.deliveryProof()}, sidecar.SidecarActConfirmed, check)
+			Selected: selected, FilesShown: item.filesShown, ReviewBinding: item.deliveryProof()}, sidecar.SidecarActConfirmed, check)
 	case sidecarApprovalSourceAccess:
 		client := self.local.Directory()
 		if client == nil {

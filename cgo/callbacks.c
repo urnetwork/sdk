@@ -1786,6 +1786,20 @@ void urnet_invoke_sidecar_event(urnet_sidecar_event_cb cb, void* user_data, cons
 	cb(user_data, event_json);
 }
 
+void urnet_invoke_sidecar_file_erase_preview(urnet_sidecar_file_erase_preview_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_sidecar_file_erased(urnet_sidecar_file_erased_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_sidecar_files(urnet_sidecar_files_cb cb, void* user_data, const char* event_json) {
 	if (cb == 0) {
 		return;

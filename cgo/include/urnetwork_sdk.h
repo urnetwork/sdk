@@ -1984,6 +1984,10 @@ typedef void (*urnet_sidecar_drops_cb)(void* user_data, const char* result_json,
 typedef void (*urnet_sidecar_erasures_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarEventListener */
 typedef void (*urnet_sidecar_event_cb)(void* user_data, const char* event_json);
+/* SidecarFileErasePreviewCallback */
+typedef void (*urnet_sidecar_file_erase_preview_cb)(void* user_data, const char* result_json, const char* err_param);
+/* SidecarFileErasedCallback */
+typedef void (*urnet_sidecar_file_erased_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarFilesListener */
 typedef void (*urnet_sidecar_files_cb)(void* user_data, const char* event_json);
 /* SidecarForwardKeyStore */
@@ -4156,6 +4160,7 @@ void urnet_sidecar_approvals_decide_events(uint64_t self, const char* approval_i
 char* urnet_sidecar_approvals_get_devices(uint64_t self);
 char* urnet_sidecar_approvals_get_pending(uint64_t self);
 void urnet_sidecar_approvals_preview_revoke_device(uint64_t self, const char* sidecar_id, const char* reason, int64_t lost_at_millis, int64_t since_n, urnet_sidecar_revoke_plan_cb callback_result, void* callback_user_data);
+char* urnet_sidecar_approvals_read_file(uint64_t self, const char* approval_id, int64_t index, char** out_error);
 void urnet_sidecar_approvals_revoke_device(uint64_t self, const char* plan_id, const char* revoke_keys_json, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 
 /* ----- SidecarAutoApprovals ----- */
@@ -4196,6 +4201,7 @@ void urnet_sidecar_cloud_setup_sign_in_to(uint64_t self, const char* resource_id
 void urnet_sidecar_cloud_setup_start(uint64_t self, const char* resource_id, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_cloud_setup_status(uint64_t self, urnet_sidecar_cloud_resource_list_cb callback_result, void* callback_user_data);
 void urnet_sidecar_cloud_setup_stop(uint64_t self, const char* resource_id, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+void urnet_sidecar_cloud_setup_update(uint64_t self, const char* resource_id, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 
 /* ----- SidecarCompute ----- */
 
@@ -4246,6 +4252,8 @@ bool urnet_sidecar_connections_answer(uint64_t self, const char* request_id, con
 bool urnet_sidecar_connections_connect(uint64_t self, const char* request_json, urnet_sidecar_connect_cb listener_connect_ended, void* listener_user_data, char** out_error);
 bool urnet_sidecar_connections_disconnect(uint64_t self, const char* label, char** out_error);
 bool urnet_sidecar_connections_dismiss_replace(uint64_t self, const char* label, char** out_error);
+char* urnet_sidecar_connections_leave(uint64_t self, const char* plan_json, bool anyway, char** out_error);
+char* urnet_sidecar_connections_leave_plan(uint64_t self, char** out_error);
 char* urnet_sidecar_connections_list(uint64_t self, char** out_error);
 bool urnet_sidecar_connections_replace(uint64_t self, const char* label, urnet_sidecar_connect_cb listener_connect_ended, void* listener_user_data, char** out_error);
 char* urnet_sidecar_connections_services(uint64_t self, char** out_error);
@@ -4299,7 +4307,9 @@ void urnet_sidecar_evs_create_repo(uint64_t self, const char* kind, const char* 
 void urnet_sidecar_evs_drop_history(uint64_t self, const char* repo_id, const char* preview_id, const char* confirm_path, bool now, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_evs_drop_history_preview(uint64_t self, const char* repo_id, const char* path, bool follow, urnet_sidecar_drop_preview_cb callback_result, void* callback_user_data);
 void urnet_sidecar_evs_drops(uint64_t self, const char* repo_id, urnet_sidecar_drops_cb callback_result, void* callback_user_data);
+void urnet_sidecar_evs_erase_file(uint64_t self, const char* repo_id, const char* preview_id, const char* confirm_path, const char* confirm_word, urnet_sidecar_file_erased_cb callback_result, void* callback_user_data);
 void urnet_sidecar_evs_erasures(uint64_t self, const char* repo_id, urnet_sidecar_erasures_cb callback_result, void* callback_user_data);
+void urnet_sidecar_evs_file_erase_preview(uint64_t self, const char* repo_id, const char* path, urnet_sidecar_file_erase_preview_cb callback_result, void* callback_user_data);
 void urnet_sidecar_evs_history(uint64_t self, const char* repo_id, const char* path, urnet_sidecar_history_cb callback_result, void* callback_user_data);
 void urnet_sidecar_evs_read_head(uint64_t self, const char* repo_id, const char* path, urnet_sidecar_bytes_cb callback_result, void* callback_user_data);
 void urnet_sidecar_evs_read_version(uint64_t self, const char* repo_id, const char* path, int64_t version, urnet_sidecar_bytes_cb callback_result, void* callback_user_data);
@@ -4353,6 +4363,7 @@ char* urnet_sidecar_harness_prune(uint64_t self, const char* spec_json, char** o
 char* urnet_sidecar_harness_prune_plan(uint64_t self, const char* spec_json, char** out_error);
 bool urnet_sidecar_harness_register_remote_key(uint64_t self, const char* reference, bool confirmed, char** out_error);
 char* urnet_sidecar_harness_remote_models(uint64_t self, const char* harness, const char* options_json, char** out_error);
+char* urnet_sidecar_harness_request_management(uint64_t self, const char* device, int64_t expires_millis, char** out_error);
 bool urnet_sidecar_harness_respond_question(uint64_t self, const char* agent, const char* run, const char* response_json, char** out_error);
 bool urnet_sidecar_harness_respond_ui(uint64_t self, const char* request_id, const char* response_json, char** out_error);
 char* urnet_sidecar_harness_review_first_pass(uint64_t self, const char* agent_id, const char* run_id, int64_t revision, char** out_error);
@@ -4587,7 +4598,9 @@ bool urnet_sidecar_privacy_view_controller_decide(uint64_t self, int64_t version
 bool urnet_sidecar_privacy_view_controller_erase(uint64_t self, int64_t version, int64_t index, char** out_error);
 char* urnet_sidecar_privacy_view_controller_get_snapshot(uint64_t self);
 bool urnet_sidecar_privacy_view_controller_preview(uint64_t self, int64_t version, const uint8_t* value, int32_t value_len, char** out_error);
+bool urnet_sidecar_privacy_view_controller_redact_store(uint64_t self, int64_t version, int64_t index, bool all, char** out_error);
 bool urnet_sidecar_privacy_view_controller_refresh(uint64_t self, char** out_error);
+bool urnet_sidecar_privacy_view_controller_search_stores(uint64_t self, int64_t version, int64_t index, char** out_error);
 void urnet_sidecar_privacy_view_controller_start(uint64_t self);
 void urnet_sidecar_privacy_view_controller_stop(uint64_t self);
 
@@ -4657,7 +4670,9 @@ bool urnet_sidecar_redactions_erase_saved_secret(uint64_t self, const char* show
 char* urnet_sidecar_redactions_list(uint64_t self, char** out_error);
 char* urnet_sidecar_redactions_preview(uint64_t self, const uint8_t* value, int32_t value_len, char** out_error);
 char* urnet_sidecar_redactions_redact(uint64_t self, const uint8_t* value, int32_t value_len, char** out_error);
+char* urnet_sidecar_redactions_redact_stores(uint64_t self, const char* entry_ids_json, const char* store_ids_json, char** out_error);
 char* urnet_sidecar_redactions_saved_secrets(uint64_t self, char** out_error);
+char* urnet_sidecar_redactions_stores(uint64_t self, const char* entry_ids_json, char** out_error);
 
 /* ----- SidecarRemoteHarnesses ----- */
 
@@ -4721,6 +4736,7 @@ void urnet_sidecar_storage_refresh(uint64_t self);
 void urnet_sidecar_storage_set_backup(uint64_t self, bool enabled, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_set_cache_cap(uint64_t self, int64_t byte_count, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_set_cap(uint64_t self, int64_t byte_count, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+void urnet_sidecar_storage_set_format2(uint64_t self, bool on, bool purge, bool drop, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_set_keep_offline(uint64_t self, const char* repo_id, bool keep, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_set_mail_store_receiver(uint64_t self, const char* expected, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_set_store_indexer(uint64_t self, const char* sidecar_id, const char* enclave_id, urnet_sidecar_result_cb callback_result, void* callback_user_data);
@@ -4732,6 +4748,7 @@ void urnet_sidecar_storage_status(uint64_t self, urnet_sidecar_storage_status_cb
 uint64_t urnet_sidecar_support_add_listener(uint64_t self, urnet_sidecar_support_cb listener_on_update, void* listener_user_data, char** out_error);
 uint64_t urnet_sidecar_support_add_notification_listener(uint64_t self, urnet_sidecar_support_notification_cb listener_on_notification, void* listener_user_data, char** out_error);
 uint64_t urnet_sidecar_support_add_state_listener(uint64_t self, urnet_sidecar_support_state_cb listener_on_state_changed, void* listener_user_data, char** out_error);
+char* urnet_sidecar_support_automatic_reports(uint64_t self, char** out_error);
 char* urnet_sidecar_support_conversation(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_support_delete(uint64_t self, const char* entry, char** out_error);
 bool urnet_sidecar_support_discard(uint64_t self, const char* client_ref, char** out_error);
@@ -4740,8 +4757,10 @@ char* urnet_sidecar_support_erase_record_progress(uint64_t self, const char* era
 char* urnet_sidecar_support_logs(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_support_mark_read(uint64_t self, const char* entry, int64_t seq, char** out_error);
 uint64_t urnet_sidecar_support_new_message(uint64_t self);
+char* urnet_sidecar_support_preview_automatic_reports(uint64_t self, const char* code, char** out_error);
 char* urnet_sidecar_support_resend(uint64_t self, const char* client_ref, char** out_error);
 char* urnet_sidecar_support_send(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_support_set_automatic_reports(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_support_set_settings(uint64_t self, const char* settings_json, char** out_error);
 char* urnet_sidecar_support_settings(uint64_t self, char** out_error);
 char* urnet_sidecar_support_state(uint64_t self, char** out_error);
@@ -4767,10 +4786,12 @@ char* urnet_sidecar_team_add_domain(uint64_t self, const char* request_json, cha
 char* urnet_sidecar_team_add_idp(uint64_t self, const char* request_json, char** out_error);
 uint64_t urnet_sidecar_team_add_listener(uint64_t self, urnet_sidecar_team_cb listener_on_team_changed, void* listener_user_data);
 char* urnet_sidecar_team_admin_events(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_approve_seats(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_audit_webhooks(uint64_t self, char** out_error);
 char* urnet_sidecar_team_change_mail_domain(uint64_t self, const char* expected_member_id, const char* request_json, char** out_error);
 char* urnet_sidecar_team_change_personal_mail_domain(uint64_t self, const char* expected_user_id, const char* request_json, char** out_error);
 char* urnet_sidecar_team_checkout(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_checkout_seats(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_create_auth_key(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_create_oauth_client(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_create_team(uint64_t self, const char* request_json, char** out_error);
@@ -4783,13 +4804,16 @@ char* urnet_sidecar_team_members_for_member(uint64_t self, const char* expected_
 char* urnet_sidecar_team_members_for_member_with_api(uint64_t self, uint64_t api, const char* expected_member_id, const char* request_json, char** out_error);
 char* urnet_sidecar_team_networks(uint64_t self, char** out_error);
 char* urnet_sidecar_team_plan_remove_member(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_quote_seats(uint64_t self, const char* request_json, char** out_error);
 void urnet_sidecar_team_refresh(uint64_t self);
 char* urnet_sidecar_team_remove_audit_webhook(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_remove_domain(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_remove_member(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_remove_seats(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_revoke_auth_key(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_revoke_oauth_client(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_scim_changes(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_seats(uint64_t self, char** out_error);
 void urnet_sidecar_team_set_api(uint64_t self, uint64_t api);
 char* urnet_sidecar_team_set_scim_token(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_set_sso_required(uint64_t self, const char* request_json, char** out_error);
@@ -9515,6 +9539,32 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   = SidecarAnnouncement | null[]
  */
 
+/* SidecarApprovalFile (json):
+ *   index: number
+ *   name: string
+ *   type: string
+ *   text?: string
+ *   image?: string (base64)
+ */
+
+/* SidecarApprovalFileCard (json):
+ *   index: number
+ *   name: string
+ *   type: string
+ *   byte_count: number
+ *   sha256: string
+ *   in_text?: boolean
+ */
+
+/* SidecarApprovalFileCardList (json):
+ *   = SidecarApprovalFileCard | null[]
+ */
+
+/* SidecarApprovalFiles (json):
+ *   files: SidecarApprovalFileCardList | null
+ *   withheld?: string
+ */
+
 /* SidecarApprovalItem (json):
  *   review_run_id?: string (uuid) | null
  *   approval_id?: string (uuid) | null
@@ -9534,6 +9584,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   access_request?: SidecarAccessRequest | null
  *   cleanup?: SidecarCleanupList | null
  *   calendar?: SidecarCalendarApprovalCards | null
+ *   files?: SidecarApprovalFiles | null
  *   decisions: StringList | null
  */
 
@@ -9771,6 +9822,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   label?: string
  *   holder?: string
  *   holds_store?: boolean
+ *   update_offered?: boolean
  *   monthly_micros?: number
  *   code?: string
  *   message?: string
@@ -9919,6 +9971,22 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   bytes_left?: number
  *   next_try_millis?: number
  *   finish_millis?: number
+ *   path?: string
+ *   erased_at_millis?: number
+ *   eraser_sidecar_id?: string (uuid) | null
+ *   holders_known?: boolean
+ *   holders?: SidecarErasureHolderList | null
+ */
+
+/* SidecarErasureHolder (json):
+ *   sidecar_id: string (uuid) | null
+ *   member_id?: string (uuid) | null
+ *   last_sync_millis?: number
+ *   removed?: boolean
+ */
+
+/* SidecarErasureHolderList (json):
+ *   = SidecarErasureHolder | null[]
  */
 
 /* SidecarErasureList (json):
@@ -9928,6 +9996,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* SidecarErasures (json):
  *   ok: boolean
  *   erasures?: SidecarErasureList | null
+ *   unknown_copies?: string
  *   code?: string
  *   message?: string
  */
@@ -9968,6 +10037,28 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   auth_features?: string
  *   disclosure_id?: string
  *   storage?: SidecarStorageStatus | null
+ */
+
+/* SidecarFileErasePreview (json):
+ *   ok: boolean
+ *   preview_id?: string (uuid) | null
+ *   confirm_path?: string
+ *   confirm_word?: string
+ *   removed?: boolean
+ *   version_count?: number
+ *   freed_bytes?: number
+ *   sealed_bytes?: number
+ *   holders?: SidecarErasureHolderList | null
+ *   unknown_copies?: string
+ *   code?: string
+ *   message?: string
+ */
+
+/* SidecarFileErased (json):
+ *   ok: boolean
+ *   erasure?: SidecarErasure | null
+ *   code?: string
+ *   message?: string
  */
 
 /* SidecarForwardSecret (json):
@@ -10313,6 +10404,27 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   Entries: SidecarPrivacyRowList | null
  *   Saved: SidecarPrivacyRowList | null
  *   Preview: SidecarPrivacyPreview | null
+ *   Stores: SidecarPrivacyStoreList | null
+ *   StoresRemaining: boolean
+ *   StoresIncomplete: boolean
+ *   StoresUnsearched: StringList | null
+ */
+
+/* SidecarPrivacyStore (json):
+ *   Harness: string
+ *   Kind: string
+ *   Path: string
+ *   Count: number
+ *   Left: number
+ *   Sealed: boolean
+ *   State: string
+ *   Reason: string
+ *   CanRedact: boolean
+ *   Version: number
+ */
+
+/* SidecarPrivacyStoreList (json):
+ *   = SidecarPrivacyStore | null[]
  */
 
 /* SidecarRecoveryResult (json):
@@ -10458,6 +10570,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   outcome?: string
  *   retry_after_millis?: number
  *   retry_at_millis?: number
+ *   limit_key?: string
+ *   limit_count?: number
  *   reply_code?: number
  *   tls_level?: number
  *   tls_label?: string
@@ -10503,6 +10617,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   holder_cloud?: string
  *   holder_account?: string
  *   grace_kind?: string
+ *   grace_reason?: string
  *   grace_end_millis?: number
  *   grace_warning_millis?: number
  *   clearable?: boolean
@@ -10513,6 +10628,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   disk_byte_count?: number
  *   disk_free_byte_count?: number
  *   full?: boolean
+ *   format2?: boolean
+ *   format2_purge?: boolean
+ *   format2_drop?: boolean
  *   cache_byte_count?: number
  *   cache_cap_byte_count?: number
  *   queued_count?: number

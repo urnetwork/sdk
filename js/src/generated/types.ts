@@ -1372,6 +1372,18 @@ export interface SidecarErasure {
   bytes_left?: number;
   next_try_millis?: number;
   finish_millis?: number;
+  path?: string;
+  erased_at_millis?: number;
+  eraser_sidecar_id?: string | null;
+  holders_known?: boolean;
+  holders?: SidecarErasureHolderList | null;
+}
+
+export interface SidecarErasureHolder {
+  sidecar_id: string | null;
+  member_id?: string | null;
+  last_sync_millis?: number;
+  removed?: boolean;
 }
 
 export interface SidecarStorageStatus {
@@ -1385,6 +1397,7 @@ export interface SidecarStorageStatus {
   holder_cloud?: string;
   holder_account?: string;
   grace_kind?: string;
+  grace_reason?: string;
   grace_end_millis?: number;
   grace_warning_millis?: number;
   clearable?: boolean;
@@ -1395,6 +1408,9 @@ export interface SidecarStorageStatus {
   disk_byte_count?: number;
   disk_free_byte_count?: number;
   full?: boolean;
+  format2?: boolean;
+  format2_purge?: boolean;
+  format2_drop?: boolean;
   cache_byte_count?: number;
   cache_cap_byte_count?: number;
   queued_count?: number;
@@ -1466,6 +1482,8 @@ export interface SidecarSendDomain {
   outcome?: string;
   retry_after_millis?: number;
   retry_at_millis?: number;
+  limit_key?: string;
+  limit_count?: number;
   reply_code?: number;
   tls_level?: number;
   tls_label?: string;
@@ -1589,6 +1607,36 @@ export interface SidecarDrop {
 export interface SidecarDrops {
   ok: boolean;
   drops?: SidecarDrop[] | null;
+  code?: string;
+  message?: string;
+}
+
+export interface SidecarFileErasePreview {
+  ok: boolean;
+  preview_id?: string | null;
+  confirm_path?: string;
+  confirm_word?: string;
+  removed?: boolean;
+  version_count?: number;
+  freed_bytes?: number;
+  sealed_bytes?: number;
+  holders?: SidecarErasureHolderList | null;
+  unknown_copies?: string;
+  code?: string;
+  message?: string;
+}
+
+export interface SidecarFileErased {
+  ok: boolean;
+  erasure?: SidecarErasure | null;
+  code?: string;
+  message?: string;
+}
+
+export interface SidecarErasures {
+  ok: boolean;
+  erasures?: SidecarErasureList | null;
+  unknown_copies?: string;
   code?: string;
   message?: string;
 }

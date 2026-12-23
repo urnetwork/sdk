@@ -15,16 +15,20 @@
 //	Checkout(json)            {"ui_mode", "redirect_on_completion"}, both optional: POST /network/team-checkout, the
 //	                          Stripe Checkout that buys the team tier for this team network, hosted (checkout_url) or
 //	                          embedded (client_secret, publishable_key, session_id); the Owner's or a Billing admin's
+//	Seats(), QuoteSeats(json), ApproveSeats(json), RemoveSeats(json)
+//	                          the team's bought seats, who waits for one, and adding and removing them
+//	                          (sidecar_team_seats.go)
 //	SwitchNetwork(json)       {"network_id"}: POST /auth/network-switch, the person's sign-in token for another network
 //	                          it signs in to (A3's switcher), answered once as by_jwt, which the app keeps as a sign-in's
 //	                          token and starts that network's device and Sidecar with; an SSO-required team refuses
 //	Members(json)             {"after"}: a page of the team's people after that member_id, the first for none (TM1)
 //	Invite(json)              {"email", "role", "expire_days"}: POST /network/member-invite (TM2, B17), role one of the
 //	                          seven and member for none, expire_days InviteDefaultExpireDays for none. The answer's invite
-//	                          is the bearer alone, for the invitee; fragment says whether it carries the link's
-//	                          client-only fragment, never yet, since the join secret it holds is the inviting device's to
-//	                          keep until the admission and the core keeps none: the invitee's first device waits for an
-//	                          admin's approval (TM3) rather than being admitted from the invite
+//	                          is the bearer alone. link is what the app gives the person to send: the bearer with the
+//	                          client-only fragment this device made and keeps the join secret of (§7.5's invite block),
+//	                          by which it later asks about the invitee's first device. A device that makes none, since
+//	                          only an Owner's or Admin's does, answers no link and fragment false: the invitee's first
+//	                          device then waits for an admin's approval (TM3)
 //	MembersForMember(expectedMemberId, json), InviteForMember(expectedMemberId, json)
 //	                          the corresponding actions bound to the configured sign-in for that member and this
 //	                          Sidecar's network, for work queued by the app
@@ -41,15 +45,19 @@
 //	                          since members still encrypt to the member's devices until one lands
 //	CreateAuthKey(json)       {"name", "duration_seconds", "max_uses", "tags", "ephemeral", "pre_approved"}: POST
 //	                          /network/auth-keys (TM2, TM4); the answer's auth_key is shown once, and is what a QR code
-//	                          or an MDM profile carries. pre_approved answers not_built: its bundle carries a
-//	                          Delegation's seeds this device must sign, which this sdk does not yet, and a key marked
-//	                          pre-approved without one would only wait as any other. name, optional, never leaves the
+//	                          or an MDM profile carries. pre_approved admits devices with nobody to approve them: this
+//	                          device signs a Delegation of exactly the key's tags, uses and expiry, and auth_key carries
+//	                          its seeds after the #, which no server is sent (D-TEAM-22). It takes a tag, and an Owner,
+//	                          Admin or Network admin who owns each; one that cannot sign makes no key, and a key whose
+//	                          Delegation then fails is revoked. Over ur daemon it answers not_built. name, optional, never leaves the
 //	                          team's devices: it is filed under the new key's id in the network's encrypted config
 //	                          (QD-1763), from which the state names the key on every device that reads the config; the
 //	                          key stands where filing it failed, name_unsaved saying so. Over ur daemon a name answers
 //	                          not_built and makes no key
-//	RevokeAuthKey(json)       {"auth_key_id"}: POST /network/auth-key-revoke, with whether a copy of a pre-approved key's
-//	                          bundle still admits until its Delegation ends; the key's name goes from the config too
+//	RevokeAuthKey(json)       {"auth_key_id", "delegation_id"}, one at least: POST /network/auth-key-revoke, with whether a
+//	                          copy of a pre-approved key's bundle still admits until its Delegation ends; the key's name
+//	                          goes from the config too. delegation_id, which the state names beside the key, ends that
+//	                          Delegation as well, a DelegationRevoke this device signs (D-TEAM-31), so no copy admits
 //	CreateOauthClient(json)   {"scopes"}: POST /network/oauth-clients (TM2), its client_secret shown once
 //	RevokeOauthClient(json)   {"oauth_client_id"}: POST /network/oauth-client-revoke
 //	AddIdp(json)              {"issuer", "client_id", "client_auth", "client_secret"}: POST /network/idp (TM8), the
@@ -75,6 +83,7 @@ package sdk
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -353,33 +362,38 @@ func (self *SidecarTeam) Checkout(requestJson string) (string, error) {
 		if err := sidecarTeamDecode(requestJson, request); err != nil {
 			return "", err
 		}
-		body, err := sidecarTeamBody(request)
-		if err != nil {
-			return "", err
-		}
-		result := &struct {
-			UiMode         string                 `json:"ui_mode,omitempty"`
-			CheckoutUrl    string                 `json:"checkout_url,omitempty"`
-			ClientSecret   string                 `json:"client_secret,omitempty"`
-			PublishableKey string                 `json:"publishable_key,omitempty"`
-			SessionId      string                 `json:"session_id,omitempty"`
-			Error          *sidecarTeamRouteError `json:"error,omitempty"`
-		}{}
-		answer := &sidecarTeamCheckoutAnswer{}
-		ctx, cancel := self.callCtx()
-		defer cancel()
-		if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
-			return api.teamCheckout(ctx, body)
-		}, result); refusal != nil {
-			return self.answer(answer, refusal)
-		}
-		if result.Error != nil {
-			return self.answer(answer, self.routeRefusal(result.Error))
-		}
-		answer.UiMode, answer.CheckoutUrl, answer.ClientSecret = result.UiMode, result.CheckoutUrl, result.ClientSecret
-		answer.PublishableKey, answer.SessionId = result.PublishableKey, result.SessionId
-		return self.answer(answer, nil)
+		return self.openCheckout(request, (*Api).teamCheckout)
 	})
+}
+
+// Asks route for a Stripe Checkout and answers it.
+func (self *SidecarTeam) openCheckout(request any, route func(api *Api, ctx context.Context, requestBody []byte) ([]byte, error)) (string, error) {
+	body, err := sidecarTeamBody(request)
+	if err != nil {
+		return "", err
+	}
+	result := &struct {
+		UiMode         string                 `json:"ui_mode,omitempty"`
+		CheckoutUrl    string                 `json:"checkout_url,omitempty"`
+		ClientSecret   string                 `json:"client_secret,omitempty"`
+		PublishableKey string                 `json:"publishable_key,omitempty"`
+		SessionId      string                 `json:"session_id,omitempty"`
+		Error          *sidecarTeamRouteError `json:"error,omitempty"`
+	}{}
+	answer := &sidecarTeamCheckoutAnswer{}
+	ctx, cancel := self.callCtx()
+	defer cancel()
+	if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
+		return route(api, ctx, body)
+	}, result); refusal != nil {
+		return self.answer(answer, refusal)
+	}
+	if result.Error != nil {
+		return self.answer(answer, self.routeRefusal(result.Error))
+	}
+	answer.UiMode, answer.CheckoutUrl, answer.ClientSecret = result.UiMode, result.CheckoutUrl, result.ClientSecret
+	answer.PublishableKey, answer.SessionId = result.PublishableKey, result.SessionId
+	return self.answer(answer, nil)
 }
 
 // SwitchNetwork's answer: the sign-in token for the network switched to, once.
@@ -510,8 +524,14 @@ type sidecarTeamInviteAnswer struct {
 	// ur-invite-<invite_id>-<secret>, for the invitee alone, shown once.
 	Invite       string `json:"invite,omitempty"`
 	ExpireMillis int64  `json:"expire_millis,omitempty"`
-	// The invite carries the link's client-only fragment; never yet (sidecar_team_actions.go's comment).
+	// The invite with the client-only fragment this device made, for the invitee alone, shown once; empty where this
+	// device makes none (sidecar_team_actions.go's comment).
+	Link string `json:"link,omitempty"`
+	// Whether there is a Link.
 	Fragment bool `json:"fragment"`
+	// Every seat the team bought is taken, so the person will wait for one more, which these roles add (§20.9).
+	SeatsFull     bool     `json:"seats_full,omitempty"`
+	ApproverRoles []string `json:"approver_roles,omitempty"`
 }
 
 // An invitation to the team (sidecar_team_actions.go's comment).
@@ -557,10 +577,12 @@ func (self *SidecarTeam) invite(requestJson string, expectedMemberId *string) (s
 			return "", err
 		}
 		result := &struct {
-			InviteId     *Id                    `json:"invite_id,omitempty"`
-			InviteBearer string                 `json:"invite_bearer,omitempty"`
-			ExpireTime   *time.Time             `json:"expire_time,omitempty"`
-			Error        *sidecarTeamRouteError `json:"error,omitempty"`
+			InviteId      *Id                    `json:"invite_id,omitempty"`
+			InviteBearer  string                 `json:"invite_bearer,omitempty"`
+			ExpireTime    *time.Time             `json:"expire_time,omitempty"`
+			SeatsFull     bool                   `json:"seats_full,omitempty"`
+			ApproverRoles []string               `json:"approver_roles,omitempty"`
+			Error         *sidecarTeamRouteError `json:"error,omitempty"`
 		}{}
 		ctx, cancel := self.callCtx()
 		defer cancel()
@@ -580,6 +602,14 @@ func (self *SidecarTeam) invite(requestJson string, expectedMemberId *string) (s
 			return self.answer(answer, &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "the answer carried no invite: invite the person again"})
 		}
 		answer.InviteId, answer.Invite, answer.ExpireMillis = result.InviteId, result.InviteBearer, sidecarTeamMillis(result.ExpireTime)
+		answer.SeatsFull, answer.ApproverRoles = result.SeatsFull, result.ApproverRoles
+		if role, err := sidecar.MemberInviteRole(request.Role); err == nil && result.ExpireTime != nil {
+			// the invite stands at api whatever this answers, so a device that makes no link fails nothing
+			link, err := self.core.inviteLink(ctx, &sidecar.MemberInviteIssue{Bearer: result.InviteBearer, Role: role, ExpireTime: *result.ExpireTime}, request.Role)
+			if err == nil {
+				answer.Link, answer.Fragment = link, link != ""
+			}
+		}
 		return self.answer(answer, nil)
 	})
 }
@@ -592,6 +622,10 @@ type sidecarTeamAcceptAnswer struct {
 	// The role the invite names, which the device that admits the person's first device signs; the membership holds
 	// member until the config gives it.
 	InvitedRole string `json:"invited_role,omitempty"`
+	// Every seat the team bought is taken: the membership reaches nothing until a person of these roles adds one, or
+	// one frees (§20.9).
+	WaitingForSeat bool     `json:"waiting_for_seat,omitempty"`
+	ApproverRoles  []string `json:"approver_roles,omitempty"`
 }
 
 // Joins the team an invite names, with the person's own sign-in (sidecar_team_actions.go's comment). The invite's
@@ -622,10 +656,12 @@ func (self *SidecarTeam) AcceptInvite(requestJson string) (string, error) {
 			return self.answer(answer, sidecarTeamRequestRefusal("the invite is malformed"))
 		}
 		result := &struct {
-			NetworkId   *Id                    `json:"network_id,omitempty"`
-			MemberId    *Id                    `json:"member_id,omitempty"`
-			InvitedRole string                 `json:"invited_role,omitempty"`
-			Error       *sidecarTeamRouteError `json:"error,omitempty"`
+			NetworkId      *Id                    `json:"network_id,omitempty"`
+			MemberId       *Id                    `json:"member_id,omitempty"`
+			InvitedRole    string                 `json:"invited_role,omitempty"`
+			WaitingForSeat bool                   `json:"waiting_for_seat,omitempty"`
+			ApproverRoles  []string               `json:"approver_roles,omitempty"`
+			Error          *sidecarTeamRouteError `json:"error,omitempty"`
 		}{}
 		ctx, cancel := self.callCtx()
 		defer cancel()
@@ -638,6 +674,7 @@ func (self *SidecarTeam) AcceptInvite(requestJson string) (string, error) {
 			return self.answer(answer, self.routeRefusal(result.Error))
 		}
 		answer.NetworkId, answer.MemberId, answer.InvitedRole = result.NetworkId, result.MemberId, result.InvitedRole
+		answer.WaitingForSeat, answer.ApproverRoles = result.WaitingForSeat, result.ApproverRoles
 		return self.answer(answer, nil)
 	})
 }
@@ -789,9 +826,11 @@ func sidecarTeamTagIdValid(tag string) bool {
 type sidecarTeamAuthKeyAnswer struct {
 	sidecarTeamRefusal
 	AuthKeyId *Id `json:"auth_key_id,omitempty"`
-	// ur-authkey-<id>-<secret>, shown once.
+	// ur-authkey-<id>-<secret>, with a pre-approved key's #<bundle>, shown once.
 	AuthKey      string `json:"auth_key,omitempty"`
 	ExpireMillis int64  `json:"expire_millis,omitempty"`
+	// A pre-approved key's Delegation, 64 lowercase hex characters, which RevokeAuthKey ends.
+	DelegationId string `json:"delegation_id,omitempty"`
 	// Why the key has no name although the request gave one: the key was made and stands.
 	NameUnsaved string `json:"name_unsaved,omitempty"`
 }
@@ -818,15 +857,21 @@ func (self *SidecarTeam) CreateAuthKey(requestJson string) (string, error) {
 		// the route's body is the request without the name, which no server is sent
 		request := &named.sidecarTeamAuthKeyRequest
 		answer := &sidecarTeamAuthKeyAnswer{}
-		if request.PreApproved {
-			return self.answer(answer, &sidecarTeamRefusal{
-				Code:    sidecarTeamCodeNotBuilt,
-				Message: "a pre-approved key's bundle carries a Delegation this device signs, which this sdk does not yet: nothing was made",
-			})
-		}
+		tagIds := []sidecar.Id{}
 		for _, tag := range request.Tags {
 			if !sidecarTeamTagIdValid(tag) {
 				return self.answer(answer, sidecarTeamRequestRefusal("a key's tags are tag ids, 32 lowercase hex characters each"))
+			}
+			tagBytes, _ := hex.DecodeString(tag)
+			tagIds = append(tagIds, sidecar.Id(tagBytes))
+		}
+		if request.PreApproved {
+			if len(tagIds) == 0 {
+				return self.answer(answer, sidecarTeamRequestRefusal("a pre-approved key names a tag, which its devices carry"))
+			}
+			// a Delegation this device could not sign is refused before the key exists
+			if err := self.core.preApprovalRefusal(tagIds); err != nil {
+				return self.answer(answer, self.preApprovalRefusal(err))
 			}
 		}
 		// a name that could never be filed is refused before the key exists, whose secret is shown once
@@ -858,6 +903,13 @@ func (self *SidecarTeam) CreateAuthKey(requestJson string) (string, error) {
 			return self.answer(answer, self.routeRefusal(result.Error))
 		}
 		answer.AuthKeyId, answer.AuthKey, answer.ExpireMillis = result.AuthKeyId, result.AuthKey, sidecarTeamMillis(result.ExpireTime)
+		if request.PreApproved {
+			authKey, delegationId, refusal := self.preApproveAuthKey(tagIds, request.MaxUses, result.AuthKeyId, result.AuthKey, result.ExpireTime)
+			if refusal != nil {
+				return self.answer(&sidecarTeamAuthKeyAnswer{}, refusal)
+			}
+			answer.AuthKey, answer.DelegationId = authKey, hex.EncodeToString(delegationId)
+		}
 		if name != "" && result.AuthKeyId != nil {
 			if err := self.nameAuthKey(result.AuthKeyId, name); err != nil {
 				answer.NameUnsaved = self.boundedMessage(err.Error())
@@ -865,6 +917,51 @@ func (self *SidecarTeam) CreateAuthKey(requestJson string) (string, error) {
 		}
 		return self.answer(answer, nil)
 	})
+}
+
+// The key the server made with the bundle this device's Delegation gives it, and the Delegation's id. One whose Delegation
+// failed is revoked, since nobody is given it, and so nothing usable is left.
+func (self *SidecarTeam) preApproveAuthKey(tagIds []sidecar.Id, maxUses int, authKeyId *Id, bearer string, expireTime *time.Time) (string, []byte, *sidecarTeamRefusal) {
+	if authKeyId == nil || expireTime == nil {
+		return "", nil, &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "the server's answer names no key to pre-approve"}
+	}
+	settings := sidecar.DefaultPreApprovalSettings()
+	ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout+settings.LandTimeout+settings.DeliverTimeout)
+	defer cancel()
+	authKey, delegationId, err := self.core.preApproveAuthKey(ctx, &sidecar.PreApprovalArgs{
+		AuthKey:  bearer,
+		TagIds:   tagIds,
+		MaxUses:  maxUses,
+		NotAfter: *expireTime,
+		Settings: settings,
+	})
+	if err == nil {
+		return authKey, delegationId, nil
+	}
+	refusal := self.preApprovalRefusal(err)
+	if body, err := sidecarTeamBody(&struct {
+		AuthKeyId *Id `json:"auth_key_id"`
+	}{AuthKeyId: authKeyId}); err == nil {
+		revokeCtx, revokeCancel := self.callCtx()
+		defer revokeCancel()
+		// left standing it enrolls devices that wait for a person's approval, and nobody holds it
+		_ = self.call(revokeCtx, func(ctx context.Context, api *Api) ([]byte, error) {
+			return api.teamAuthKeyRevoke(ctx, body)
+		}, &struct{}{})
+	}
+	return "", nil, refusal
+}
+
+// The refusal of a pre-approved key this device did not sign.
+func (self *SidecarTeam) preApprovalRefusal(err error) *sidecarTeamRefusal {
+	refusal := self.coreRefusal(err)
+	switch {
+	case errors.Is(err, errSidecarTeamPreApproval):
+		refusal.Code = sidecarTeamCodeNotBuilt
+	case errors.Is(err, sidecar.ErrPreApprovalRefused):
+		refusal.Code = sidecarTeamCodeRefused
+	}
+	return refusal
 }
 
 // Files authKeyId's name in the network's encrypted config, or removes it for an empty one, in a call's own time.
@@ -879,21 +976,45 @@ type sidecarTeamAuthKeyRevokeAnswer struct {
 	sidecarTeamRefusal
 	BundleStillAdmits bool   `json:"bundle_still_admits,omitempty"`
 	Note              string `json:"note,omitempty"`
+	// The Delegation's end is signed and kept, and goes to the log again.
+	Pending bool `json:"pending,omitempty"`
 }
 
-// Revokes an auth key's bearer (sidecar_team_actions.go's comment).
+// Revokes an auth key's bearer, and a pre-approved one's Delegation (sidecar_team_actions.go's comment).
 func (self *SidecarTeam) RevokeAuthKey(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		request := &struct {
-			AuthKeyId *Id `json:"auth_key_id"`
+		named := &struct {
+			AuthKeyId    *Id    `json:"auth_key_id"`
+			DelegationId string `json:"delegation_id"`
 		}{}
-		if err := sidecarTeamDecode(requestJson, request); err != nil {
+		if err := sidecarTeamDecode(requestJson, named); err != nil {
 			return "", err
 		}
 		answer := &sidecarTeamAuthKeyRevokeAnswer{}
-		if request.AuthKeyId == nil {
+		delegationId, err := hex.DecodeString(named.DelegationId)
+		if err != nil || (len(delegationId) != 0 && len(delegationId) != sha256.Size) {
+			return self.answer(answer, sidecarTeamRequestRefusal("a delegation_id is 64 hex characters"))
+		}
+		if named.AuthKeyId == nil && len(delegationId) == 0 {
 			return self.answer(answer, sidecarTeamRequestRefusal("a revoke names its auth_key_id"))
 		}
+		if len(delegationId) != 0 {
+			// the authority every copy of the key carries ends first: the key's bearer alone admits nobody
+			ctx, cancel := self.callCtx()
+			defer cancel()
+			pending, err := self.core.endPreApproval(ctx, delegationId)
+			if err != nil {
+				return self.answer(answer, self.preApprovalRefusal(err))
+			}
+			if answer.Pending = pending; named.AuthKeyId == nil {
+				answer.BundleStillAdmits = pending
+				return self.answer(answer, nil)
+			}
+		}
+		// the route's body is the key's id alone
+		request := &struct {
+			AuthKeyId *Id `json:"auth_key_id"`
+		}{AuthKeyId: named.AuthKeyId}
 		body, err := sidecarTeamBody(request)
 		if err != nil {
 			return "", err
@@ -913,7 +1034,11 @@ func (self *SidecarTeam) RevokeAuthKey(requestJson string) (string, error) {
 		if result.Error != nil {
 			return self.answer(answer, self.routeRefusal(result.Error))
 		}
-		answer.BundleStillAdmits, answer.Note = result.BundleStillAdmits, self.boundedMessage(result.Note)
+		if len(delegationId) == 0 {
+			answer.BundleStillAdmits, answer.Note = result.BundleStillAdmits, self.boundedMessage(result.Note)
+		} else {
+			answer.BundleStillAdmits = answer.Pending
+		}
 		if _, ok := self.core.authKeyNames()[sidecar.Id(request.AuthKeyId.id)]; ok {
 			// the key is ended either way; a name left behind labels nothing, and the config's bound drops it in time
 			_ = self.nameAuthKey(request.AuthKeyId, "")
