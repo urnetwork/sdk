@@ -113,6 +113,7 @@ func testDeviceLocalWindowProfileIndependentOfHost(t *testing.T, target ByteCoun
 		if actual.SendBufferSettings.ResendQueueBudget != device.settings.SendBufferSettings.ResendQueueBudget ||
 			actual.ReceiveBufferSettings.ReceiveQueueBudget.Parent() != device.transferMemory.client ||
 			actual.ReceiveBufferSettings.PackQueueBudget != device.settings.ReceiveBufferSettings.PackQueueBudget ||
+			actual.ReceiveBufferSettings.SuccessorBudget != device.settings.ReceiveBufferSettings.SuccessorBudget ||
 			device.transferMemory.root != root || connect.MemoryBudget() != 0 {
 			t.Fatal("window construction changed the host target or stable device owners")
 		}

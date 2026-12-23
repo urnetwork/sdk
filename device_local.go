@@ -6805,6 +6805,7 @@ func (self *DeviceLocal) applyDestination(
 						clientSettings.ReceiveBufferSettings.ReceiveQueueBudget = self.settings.ReceiveBufferSettings.ReceiveQueueBudget
 						clientSettings.ReceiveBufferSettings.ReceiveHeadRecoveryBudget = self.settings.ReceiveBufferSettings.ReceiveHeadRecoveryBudget
 						clientSettings.ReceiveBufferSettings.PackQueueBudget = self.settings.ReceiveBufferSettings.PackQueueBudget
+						clientSettings.ReceiveBufferSettings.SuccessorBudget = self.settings.ReceiveBufferSettings.SuccessorBudget
 						// and the device's send sequence envelope with them
 						// (configureDeviceLocalClientMemoryForPlatform)
 						clientSettings.SendBufferSettings.SequenceMemoryByteCount = self.settings.SendBufferSettings.SequenceMemoryByteCount
