@@ -40180,6 +40180,21 @@ func urnet_sidecar_team_admin_events(self C.uint64_t, requestJson *C.char, outEr
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_team_approve_seats
+func urnet_sidecar_team_approve_seats(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_team_approve_seats")
+	self_, ok := resolveHandle[*sdk.SidecarTeam](uint64(self), "urnet_sidecar_team_approve_seats")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.ApproveSeats(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_team_audit_webhooks
 func urnet_sidecar_team_audit_webhooks(self C.uint64_t, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_team_audit_webhooks")
@@ -40233,6 +40248,21 @@ func urnet_sidecar_team_checkout(self C.uint64_t, requestJson *C.char, outError 
 		return nil
 	}
 	r0, err := self_.Checkout(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_team_checkout_seats
+func urnet_sidecar_team_checkout_seats(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_team_checkout_seats")
+	self_, ok := resolveHandle[*sdk.SidecarTeam](uint64(self), "urnet_sidecar_team_checkout_seats")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.CheckoutSeats(goString(requestJson))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil
@@ -40440,6 +40470,21 @@ func urnet_sidecar_team_plan_remove_member(self C.uint64_t, requestJson *C.char,
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_team_quote_seats
+func urnet_sidecar_team_quote_seats(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_team_quote_seats")
+	self_, ok := resolveHandle[*sdk.SidecarTeam](uint64(self), "urnet_sidecar_team_quote_seats")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.QuoteSeats(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_team_refresh
 func urnet_sidecar_team_refresh(self C.uint64_t) {
 	defer cgoGuard("urnet_sidecar_team_refresh")
@@ -40495,6 +40540,21 @@ func urnet_sidecar_team_remove_member(self C.uint64_t, requestJson *C.char, outE
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_team_remove_seats
+func urnet_sidecar_team_remove_seats(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_team_remove_seats")
+	self_, ok := resolveHandle[*sdk.SidecarTeam](uint64(self), "urnet_sidecar_team_remove_seats")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.RemoveSeats(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_team_revoke_auth_key
 func urnet_sidecar_team_revoke_auth_key(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_team_revoke_auth_key")
@@ -40533,6 +40593,21 @@ func urnet_sidecar_team_scim_changes(self C.uint64_t, requestJson *C.char, outEr
 		return nil
 	}
 	r0, err := self_.ScimChanges(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_team_seats
+func urnet_sidecar_team_seats(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_team_seats")
+	self_, ok := resolveHandle[*sdk.SidecarTeam](uint64(self), "urnet_sidecar_team_seats")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Seats()
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil

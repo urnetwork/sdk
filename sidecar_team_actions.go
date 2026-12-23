@@ -15,6 +15,9 @@
 //	Checkout(json)            {"ui_mode", "redirect_on_completion"}, both optional: POST /network/team-checkout, the
 //	                          Stripe Checkout that buys the team tier for this team network, hosted (checkout_url) or
 //	                          embedded (client_secret, publishable_key, session_id); the Owner's or a Billing admin's
+//	Seats(), QuoteSeats(json), ApproveSeats(json), RemoveSeats(json)
+//	                          the team's bought seats, who waits for one, and adding and removing them
+//	                          (sidecar_team_seats.go)
 //	SwitchNetwork(json)       {"network_id"}: POST /auth/network-switch, the person's sign-in token for another network
 //	                          it signs in to (A3's switcher), answered once as by_jwt, which the app keeps as a sign-in's
 //	                          token and starts that network's device and Sidecar with; an SSO-required team refuses
@@ -359,33 +362,38 @@ func (self *SidecarTeam) Checkout(requestJson string) (string, error) {
 		if err := sidecarTeamDecode(requestJson, request); err != nil {
 			return "", err
 		}
-		body, err := sidecarTeamBody(request)
-		if err != nil {
-			return "", err
-		}
-		result := &struct {
-			UiMode         string                 `json:"ui_mode,omitempty"`
-			CheckoutUrl    string                 `json:"checkout_url,omitempty"`
-			ClientSecret   string                 `json:"client_secret,omitempty"`
-			PublishableKey string                 `json:"publishable_key,omitempty"`
-			SessionId      string                 `json:"session_id,omitempty"`
-			Error          *sidecarTeamRouteError `json:"error,omitempty"`
-		}{}
-		answer := &sidecarTeamCheckoutAnswer{}
-		ctx, cancel := self.callCtx()
-		defer cancel()
-		if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
-			return api.teamCheckout(ctx, body)
-		}, result); refusal != nil {
-			return self.answer(answer, refusal)
-		}
-		if result.Error != nil {
-			return self.answer(answer, self.routeRefusal(result.Error))
-		}
-		answer.UiMode, answer.CheckoutUrl, answer.ClientSecret = result.UiMode, result.CheckoutUrl, result.ClientSecret
-		answer.PublishableKey, answer.SessionId = result.PublishableKey, result.SessionId
-		return self.answer(answer, nil)
+		return self.openCheckout(request, (*Api).teamCheckout)
 	})
+}
+
+// Asks route for a Stripe Checkout and answers it.
+func (self *SidecarTeam) openCheckout(request any, route func(api *Api, ctx context.Context, requestBody []byte) ([]byte, error)) (string, error) {
+	body, err := sidecarTeamBody(request)
+	if err != nil {
+		return "", err
+	}
+	result := &struct {
+		UiMode         string                 `json:"ui_mode,omitempty"`
+		CheckoutUrl    string                 `json:"checkout_url,omitempty"`
+		ClientSecret   string                 `json:"client_secret,omitempty"`
+		PublishableKey string                 `json:"publishable_key,omitempty"`
+		SessionId      string                 `json:"session_id,omitempty"`
+		Error          *sidecarTeamRouteError `json:"error,omitempty"`
+	}{}
+	answer := &sidecarTeamCheckoutAnswer{}
+	ctx, cancel := self.callCtx()
+	defer cancel()
+	if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
+		return route(api, ctx, body)
+	}, result); refusal != nil {
+		return self.answer(answer, refusal)
+	}
+	if result.Error != nil {
+		return self.answer(answer, self.routeRefusal(result.Error))
+	}
+	answer.UiMode, answer.CheckoutUrl, answer.ClientSecret = result.UiMode, result.CheckoutUrl, result.ClientSecret
+	answer.PublishableKey, answer.SessionId = result.PublishableKey, result.SessionId
+	return self.answer(answer, nil)
 }
 
 // SwitchNetwork's answer: the sign-in token for the network switched to, once.
@@ -521,6 +529,9 @@ type sidecarTeamInviteAnswer struct {
 	Link string `json:"link,omitempty"`
 	// Whether there is a Link.
 	Fragment bool `json:"fragment"`
+	// Every seat the team bought is taken, so the person will wait for one more, which these roles add (§20.9).
+	SeatsFull     bool     `json:"seats_full,omitempty"`
+	ApproverRoles []string `json:"approver_roles,omitempty"`
 }
 
 // An invitation to the team (sidecar_team_actions.go's comment).
@@ -566,10 +577,12 @@ func (self *SidecarTeam) invite(requestJson string, expectedMemberId *string) (s
 			return "", err
 		}
 		result := &struct {
-			InviteId     *Id                    `json:"invite_id,omitempty"`
-			InviteBearer string                 `json:"invite_bearer,omitempty"`
-			ExpireTime   *time.Time             `json:"expire_time,omitempty"`
-			Error        *sidecarTeamRouteError `json:"error,omitempty"`
+			InviteId      *Id                    `json:"invite_id,omitempty"`
+			InviteBearer  string                 `json:"invite_bearer,omitempty"`
+			ExpireTime    *time.Time             `json:"expire_time,omitempty"`
+			SeatsFull     bool                   `json:"seats_full,omitempty"`
+			ApproverRoles []string               `json:"approver_roles,omitempty"`
+			Error         *sidecarTeamRouteError `json:"error,omitempty"`
 		}{}
 		ctx, cancel := self.callCtx()
 		defer cancel()
@@ -589,6 +602,7 @@ func (self *SidecarTeam) invite(requestJson string, expectedMemberId *string) (s
 			return self.answer(answer, &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "the answer carried no invite: invite the person again"})
 		}
 		answer.InviteId, answer.Invite, answer.ExpireMillis = result.InviteId, result.InviteBearer, sidecarTeamMillis(result.ExpireTime)
+		answer.SeatsFull, answer.ApproverRoles = result.SeatsFull, result.ApproverRoles
 		if role, err := sidecar.MemberInviteRole(request.Role); err == nil && result.ExpireTime != nil {
 			// the invite stands at api whatever this answers, so a device that makes no link fails nothing
 			link, err := self.core.inviteLink(ctx, &sidecar.MemberInviteIssue{Bearer: result.InviteBearer, Role: role, ExpireTime: *result.ExpireTime}, request.Role)
@@ -608,6 +622,10 @@ type sidecarTeamAcceptAnswer struct {
 	// The role the invite names, which the device that admits the person's first device signs; the membership holds
 	// member until the config gives it.
 	InvitedRole string `json:"invited_role,omitempty"`
+	// Every seat the team bought is taken: the membership reaches nothing until a person of these roles adds one, or
+	// one frees (§20.9).
+	WaitingForSeat bool     `json:"waiting_for_seat,omitempty"`
+	ApproverRoles  []string `json:"approver_roles,omitempty"`
 }
 
 // Joins the team an invite names, with the person's own sign-in (sidecar_team_actions.go's comment). The invite's
@@ -638,10 +656,12 @@ func (self *SidecarTeam) AcceptInvite(requestJson string) (string, error) {
 			return self.answer(answer, sidecarTeamRequestRefusal("the invite is malformed"))
 		}
 		result := &struct {
-			NetworkId   *Id                    `json:"network_id,omitempty"`
-			MemberId    *Id                    `json:"member_id,omitempty"`
-			InvitedRole string                 `json:"invited_role,omitempty"`
-			Error       *sidecarTeamRouteError `json:"error,omitempty"`
+			NetworkId      *Id                    `json:"network_id,omitempty"`
+			MemberId       *Id                    `json:"member_id,omitempty"`
+			InvitedRole    string                 `json:"invited_role,omitempty"`
+			WaitingForSeat bool                   `json:"waiting_for_seat,omitempty"`
+			ApproverRoles  []string               `json:"approver_roles,omitempty"`
+			Error          *sidecarTeamRouteError `json:"error,omitempty"`
 		}{}
 		ctx, cancel := self.callCtx()
 		defer cancel()
@@ -654,6 +674,7 @@ func (self *SidecarTeam) AcceptInvite(requestJson string) (string, error) {
 			return self.answer(answer, self.routeRefusal(result.Error))
 		}
 		answer.NetworkId, answer.MemberId, answer.InvitedRole = result.NetworkId, result.MemberId, result.InvitedRole
+		answer.WaitingForSeat, answer.ApproverRoles = result.WaitingForSeat, result.ApproverRoles
 		return self.answer(answer, nil)
 	})
 }
