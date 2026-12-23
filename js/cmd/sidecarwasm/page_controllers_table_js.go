@@ -27,7 +27,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setEnabled":       {{"enabled", pageControllerArgBool}},
 		},
 		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
-			controller := owner.OpenMemoryViewController()
+			controller := owner.OpenMemoryViewController(nil)
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
