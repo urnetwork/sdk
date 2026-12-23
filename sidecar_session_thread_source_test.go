@@ -67,7 +67,7 @@ func TestSidecarThreadOfADaemonAsksOnItsWire(t *testing.T) {
 		sidecarControlMethodHarnessEvents: {
 			`{"events":[],"next":40,"thread":{"agent":"` + sidecarTestThreadAgentId + `","run":"` + sidecarTestThreadRunId + `","after":40,"leaf":"0000000a","running":true,
 				"standing":[{"type":"usage","runNanoUsd":70}]}}`,
-			`{"events":[{"type":"turn_start"},{"type":"not_known"}],"next":42}`,
+			`{"events":[{"type":"turn_start"},{"type":"message_end","withheld":true}],"next":42}`,
 			`{"events":[],"next":90,"gap":true}`,
 		},
 		sidecar.HarnessDaemonMethodSessionPage: {`{"nodes":[{"seq":7,"entry":"` + seven + `","node":"` + eight + `","item":{"type":"message","id":"0000000a"},
