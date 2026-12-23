@@ -517,7 +517,8 @@ func TestStorageActsShowAJoinByItsNumber(t *testing.T) {
 	}
 }
 
-// Only a full member device takes the store's engines and the browser's disk, and starts the acts.
+// Only a full member device takes the store's engines and the browser's disk, and starts the acts. A quick burner takes
+// neither, and starts the one part that reaches a store another device holds.
 func TestPageStoresAreAMemberDevicesAlone(t *testing.T) {
 	registrations := slices.DeleteFunc(slices.Clone(pageComponentRegistrations), func(registration *pageComponentRegistration) bool {
 		return registration.name != pageStorePartName
@@ -532,12 +533,28 @@ func TestPageStoresAreAMemberDevicesAlone(t *testing.T) {
 			t.Errorf("member device %t: engines and a disk %t", memberDevice, holds)
 		}
 	}
-	for _, network := range []*pageNetwork{nil, {}, {ephemeral: true, local: &sidecar.Sidecar{}, memberDevice: true, ctx: t.Context()}, {local: &sidecar.Sidecar{}, ctx: t.Context()}} {
+	burner := newPageSettings()
+	if err := configurePageBurnerComponents(registrations, burner); err != nil || burner.Connect.StorageFs != nil || burner.Connect.StorageEngines != nil {
+		t.Errorf("a quick burner takes a store's engines or a disk: %v", err)
+	}
+	starts := []string{}
+	for _, registration := range pageComponentRegistrations {
+		if registration.startBurner != nil {
+			starts = append(starts, registration.name)
+		}
+	}
+	if !slices.Equal(starts, []string{pageStorePartName}) {
+		t.Errorf("a quick burner starts %v", starts)
+	}
+	page := &pageNetwork{local: &sidecar.Sidecar{}, ctx: t.Context()}
+	for _, network := range []*pageNetwork{nil, {}, page, {ephemeral: true, local: page.local, memberDevice: true, ctx: page.ctx}} {
 		if _, err := startPageStorageActs(network); err == nil {
 			t.Error("storage acts started on no member device")
 		}
+	}
+	for _, network := range []*pageNetwork{nil, {}, page} {
 		if _, err := startPageStores(network); err == nil {
-			t.Error("stores started on no member device")
+			t.Error("stores started on a page with no member operations")
 		}
 	}
 }
