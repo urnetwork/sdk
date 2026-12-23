@@ -1693,6 +1693,7 @@ export interface SidecarMigrationClash {
   kind?: string;
   choices: string[] | null;
   keep_both_name?: string;
+  keep_both_held?: boolean;
   choice?: string;
   order?: number;
   review?: boolean;
