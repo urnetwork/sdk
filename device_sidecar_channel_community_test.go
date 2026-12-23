@@ -491,7 +491,7 @@ func TestDeviceForwardingCommunityHandedAtAPairing(t *testing.T) {
 	}
 	local := testingCommunitySidecar(t, core, &testingCommunityChannel{
 		testingForwardingChannel: &testingForwardingChannel{},
-		standing:                 &DeviceRemoteForwardingCommunityStanding{Community: true},
+		standing:                 &DeviceRemoteForwardingCommunityStanding{Community: true, PageByteCount: 1 << 20},
 	})
 	local.forwardingState().settings.WitnessInterval = time.Hour
 	ctx, cancel := context.WithCancel(t.Context())
@@ -539,7 +539,7 @@ func TestDeviceForwardingCommunityLeftBehindRunsSooner(t *testing.T) {
 	}
 	local := testingCommunitySidecar(t, core, &testingCommunityChannel{
 		testingForwardingChannel: &testingForwardingChannel{},
-		standing:                 &DeviceRemoteForwardingCommunityStanding{Community: true},
+		standing:                 &DeviceRemoteForwardingCommunityStanding{Community: true, PageByteCount: 1 << 20},
 	})
 	forwarding := local.forwardingState()
 	forwarding.settings.WitnessInterval, forwarding.settings.CommunityRetryInterval = 70*time.Second, 10*time.Second
