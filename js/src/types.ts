@@ -1,7 +1,7 @@
 import type { NetworkDeleteResult } from "./generated/openapi";
 import type { ApiErrorKind } from "./api_error_kind";
-import type { ClientSessionSnapshot, ReferralCodeEntrySnapshot, ReferralSnapshot, SessionSignOutResult, SidecarDevice, SidecarEvent, SidecarResult, SidecarRevokeItem, SidecarRevokePlan, SidecarSettings, SnNetworkConsentChallengeResult, SnNetworkConsentStatus, SnSetWalletResult } from "./generated/types";
-export type { ClientInfo, ClientSessionSnapshot, ClientSessionAction, ClientSessionError, ClientSessionGroup, ReferralCodeEntrySnapshot, ReferralSnapshot, SessionLastUsed, NetworkSessionInfo, NetworkSessionsResult, SessionOperationResult, SidecarDevice, SidecarEvent, SidecarResult, SidecarRevokeItem, SidecarRevokePlan, SidecarSettings, SnNetworkConsentChallengeResult, SnNetworkConsentStatus, SnSetWalletResult } from "./generated/types";
+import type { ClientSessionSnapshot, ReferralCodeEntrySnapshot, ReferralSnapshot, SessionSignOutResult, SidecarAccountRowsSnapshot, SidecarDevice, SidecarEvent, SidecarResult, SidecarRevokeItem, SidecarRevokePlan, SidecarSettings, SnNetworkConsentChallengeResult, SnNetworkConsentStatus, SnSetWalletResult } from "./generated/types";
+export type { ClientInfo, ClientSessionSnapshot, ClientSessionAction, ClientSessionError, ClientSessionGroup, ReferralCodeEntrySnapshot, ReferralSnapshot, SessionLastUsed, NetworkSessionInfo, NetworkSessionsResult, SessionOperationResult, SidecarAccountRow, SidecarAccountRowsSnapshot, SidecarDevice, SidecarEvent, SidecarResult, SidecarRevokeItem, SidecarRevokePlan, SidecarSettings, SnNetworkConsentChallengeResult, SnNetworkConsentStatus, SnSetWalletResult } from "./generated/types";
 import type { SocketDevice } from "./socket";
 import type { SubprotocolDevice } from "./subprotocol";
 import type { ClientDistribution } from "./client_info";
@@ -942,6 +942,34 @@ export interface EmojiTagValidation {
 }
 
 /**
+ * AccountRowsViewController — Account's list with the five tabs (DESIGN-UI.md
+ * A1), the same in every app. Render `rows` in order with a space where
+ * `group_id` changes, and a row off where `enabled` is false; `page_rows` is the
+ * page that the row "account" opens. `start()` as the
+ * list appears, `stop()` as it leaves. Never add, hide or order rows yourself.
+ */
+export interface AccountRowsViewController {
+  /** Releases ownership once; await to join teardown without blocking browser events. */
+  close(): Promise<void>;
+  start(): void;
+  stop(): void;
+
+  getSnapshot(): SidecarAccountRowsSnapshot;
+  /** the whole list, with its version */
+  getSnapshotSince(version: number): SidecarAccountRowsSnapshot;
+  addListener(cb: () => void): Unsubscribe;
+
+  /** the early access preview: the list is the Leaderboard row alone */
+  setPreview(on: boolean): void;
+  /** whether the account is offered early access, which shows Beta */
+  setBeta(on: boolean): void;
+  /** false once another person signed in: close it and open another */
+  isCurrent(): boolean;
+  /** the id of the row to mark while a page shows, or "" */
+  rowForPage(pageId: string): string;
+}
+
+/**
  * PointsLeaderboardViewController — the all-time points leaderboard. It owns
  * the sort, the pages and the paging state; render `getRows()` in order and
  * call `loadMore()` when the list nears its end. The listener fires on every
@@ -1643,6 +1671,8 @@ export interface AccountHost {
   /** the delete-account sheet's warning about store subscriptions */
   openAccountDeletionViewController(): AccountDeletionViewController;
   openPointsLeaderboardViewController(): PointsLeaderboardViewController;
+  /** Account's list with the five tabs: its rows, groups and order for ur.io/app */
+  openAccountRowsViewController(): AccountRowsViewController;
 
   getNetworkClients(): Promise<any>;
   removeNetworkClient(clientId: string): Promise<any>;

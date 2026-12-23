@@ -229,6 +229,7 @@ pub type urnet_set_network_leaderboard_public_cb = Option<unsafe extern "C" fn(*
 pub type urnet_set_network_referral_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_set_points_leaderboard_public_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_setup_new_device_cb = Option<unsafe extern "C" fn(*mut c_void, u64, *const c_char) -> bool>;
+pub type urnet_sidecar_account_rows_view_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_agents_on_agents_changed_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_agents_on_notification_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_sidecar_agents_on_thread_message_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
@@ -248,6 +249,7 @@ pub type urnet_sidecar_components_cb = Option<unsafe extern "C" fn(*mut c_void) 
 pub type urnet_sidecar_compute_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_connect_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_sidecar_connected_apps_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
+pub type urnet_sidecar_daemon_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_device_list_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_sidecar_directory_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_sidecar_disclosures_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
@@ -627,6 +629,8 @@ pub struct Raw {
     pub urnet_api_open_points_leaderboard_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_api_open_pro_features_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_api_open_referral_code_view_controller: unsafe extern "C" fn(u64) -> u64,
+    pub urnet_api_open_sidecar_account_rows_view_controller: unsafe extern "C" fn(u64, *const c_char) -> u64,
+    pub urnet_api_open_sidecar_daemon: unsafe extern "C" fn(u64, u64, urnet_sidecar_presence_signer_get_attestation_cb, urnet_sidecar_presence_signer_sign_with_presence_cb, *mut c_void, *const c_char) -> u64,
     pub urnet_api_open_sidecar_shell_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_api_pending_sign_up: unsafe extern "C" fn(u64, bool) -> *mut c_char,
     pub urnet_api_redeem_balance_code: unsafe extern "C" fn(u64, *const c_char, urnet_redeem_balance_code_cb, *mut c_void) -> (),
@@ -2034,7 +2038,6 @@ pub struct Raw {
     pub urnet_sidecar_get_directory: unsafe extern "C" fn(u64) -> u64,
     pub urnet_sidecar_get_discovery: unsafe extern "C" fn(u64) -> u64,
     pub urnet_sidecar_get_enrollment: unsafe extern "C" fn(u64) -> *mut c_char,
-    pub urnet_sidecar_get_enrollment_relation: unsafe extern "C" fn(u64, u64) -> *mut c_char,
     pub urnet_sidecar_get_evs: unsafe extern "C" fn(u64) -> u64,
     pub urnet_sidecar_get_mail: unsafe extern "C" fn(u64) -> u64,
     pub urnet_sidecar_get_paused: unsafe extern "C" fn(u64) -> bool,
@@ -2083,6 +2086,18 @@ pub struct Raw {
     pub urnet_sidecar_turn_on_auth_feature: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_unlock: unsafe extern "C" fn(u64, *const c_char, urnet_sidecar_result_cb, *mut c_void) -> (),
     pub urnet_sidecar_unlock_with_recovery_code: unsafe extern "C" fn(u64, *const u8, i32, urnet_sidecar_result_cb, *mut c_void) -> (),
+    pub urnet_sidecar_account_rows_view_controller_add_listener: unsafe extern "C" fn(u64, urnet_sidecar_account_rows_view_cb, *mut c_void) -> u64,
+    pub urnet_sidecar_account_rows_view_controller_attach_sidecar: unsafe extern "C" fn(u64, u64) -> (),
+    pub urnet_sidecar_account_rows_view_controller_close: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_account_rows_view_controller_get_snapshot: unsafe extern "C" fn(u64) -> *mut c_char,
+    pub urnet_sidecar_account_rows_view_controller_get_snapshot_since: unsafe extern "C" fn(u64, i64) -> *mut c_char,
+    pub urnet_sidecar_account_rows_view_controller_reads_api: unsafe extern "C" fn(u64, u64) -> bool,
+    pub urnet_sidecar_account_rows_view_controller_row_for_page: unsafe extern "C" fn(u64, *const c_char) -> *mut c_char,
+    pub urnet_sidecar_account_rows_view_controller_set_beta: unsafe extern "C" fn(u64, bool) -> (),
+    pub urnet_sidecar_account_rows_view_controller_set_developer_options: unsafe extern "C" fn(u64, bool) -> (),
+    pub urnet_sidecar_account_rows_view_controller_set_preview: unsafe extern "C" fn(u64, bool) -> (),
+    pub urnet_sidecar_account_rows_view_controller_start: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_account_rows_view_controller_stop: unsafe extern "C" fn(u64) -> (),
     pub urnet_sidecar_agents_add_listener: unsafe extern "C" fn(u64, urnet_sidecar_agents_on_agents_changed_cb, urnet_sidecar_agents_on_notification_cb, urnet_sidecar_agents_on_thread_message_cb, *mut c_void, *mut *mut c_char) -> u64,
     pub urnet_sidecar_agents_broadcast: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_agents_graph: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
@@ -2167,6 +2182,13 @@ pub struct Raw {
     pub urnet_sidecar_connections_services: unsafe extern "C" fn(u64, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_connections_services_with_disclosures: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_connections_use_here: unsafe extern "C" fn(u64, *const c_char, urnet_sidecar_connect_cb, *mut c_void, *mut *mut c_char) -> bool,
+    pub urnet_sidecar_daemon_add_listener: unsafe extern "C" fn(u64, urnet_sidecar_daemon_cb, *mut c_void) -> u64,
+    pub urnet_sidecar_daemon_close: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_daemon_get_sidecar: unsafe extern "C" fn(u64) -> u64,
+    pub urnet_sidecar_daemon_get_snapshot: unsafe extern "C" fn(u64) -> *mut c_char,
+    pub urnet_sidecar_daemon_pair: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_daemon_restart: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_daemon_retry: unsafe extern "C" fn(u64) -> (),
     pub urnet_sidecar_directory_announce_repo: unsafe extern "C" fn(u64, *const c_char, *const c_char, urnet_sidecar_result_cb, *mut c_void) -> (),
     pub urnet_sidecar_directory_get: unsafe extern "C" fn(u64, *const c_char) -> *mut c_char,
     pub urnet_sidecar_directory_get_repo_id: unsafe extern "C" fn(u64) -> *mut c_char,
@@ -2854,6 +2876,7 @@ pub struct Raw {
     pub urnet_default_proxy_config: unsafe extern "C" fn() -> *mut c_char,
     pub urnet_default_proxy_device_settings: unsafe extern "C" fn() -> *mut c_char,
     pub urnet_default_referral_snapshot: unsafe extern "C" fn() -> *mut c_char,
+    pub urnet_default_sidecar_daemon_settings: unsafe extern "C" fn() -> *mut c_char,
     pub urnet_default_sidecar_settings: unsafe extern "C" fn() -> *mut c_char,
     pub urnet_default_sign_in_methods: unsafe extern "C" fn() -> *mut c_char,
     pub urnet_default_sign_up_resume_settings: unsafe extern "C" fn() -> *mut c_char,
@@ -3419,6 +3442,8 @@ impl Raw {
             urnet_api_open_points_leaderboard_view_controller: unsafe { *library.get(b"urnet_api_open_points_leaderboard_view_controller\0")? },
             urnet_api_open_pro_features_view_controller: unsafe { *library.get(b"urnet_api_open_pro_features_view_controller\0")? },
             urnet_api_open_referral_code_view_controller: unsafe { *library.get(b"urnet_api_open_referral_code_view_controller\0")? },
+            urnet_api_open_sidecar_account_rows_view_controller: unsafe { *library.get(b"urnet_api_open_sidecar_account_rows_view_controller\0")? },
+            urnet_api_open_sidecar_daemon: unsafe { *library.get(b"urnet_api_open_sidecar_daemon\0")? },
             urnet_api_open_sidecar_shell_view_controller: unsafe { *library.get(b"urnet_api_open_sidecar_shell_view_controller\0")? },
             urnet_api_pending_sign_up: unsafe { *library.get(b"urnet_api_pending_sign_up\0")? },
             urnet_api_redeem_balance_code: unsafe { *library.get(b"urnet_api_redeem_balance_code\0")? },
@@ -4826,7 +4851,6 @@ impl Raw {
             urnet_sidecar_get_directory: unsafe { *library.get(b"urnet_sidecar_get_directory\0")? },
             urnet_sidecar_get_discovery: unsafe { *library.get(b"urnet_sidecar_get_discovery\0")? },
             urnet_sidecar_get_enrollment: unsafe { *library.get(b"urnet_sidecar_get_enrollment\0")? },
-            urnet_sidecar_get_enrollment_relation: unsafe { *library.get(b"urnet_sidecar_get_enrollment_relation\0")? },
             urnet_sidecar_get_evs: unsafe { *library.get(b"urnet_sidecar_get_evs\0")? },
             urnet_sidecar_get_mail: unsafe { *library.get(b"urnet_sidecar_get_mail\0")? },
             urnet_sidecar_get_paused: unsafe { *library.get(b"urnet_sidecar_get_paused\0")? },
@@ -4875,6 +4899,18 @@ impl Raw {
             urnet_sidecar_turn_on_auth_feature: unsafe { *library.get(b"urnet_sidecar_turn_on_auth_feature\0")? },
             urnet_sidecar_unlock: unsafe { *library.get(b"urnet_sidecar_unlock\0")? },
             urnet_sidecar_unlock_with_recovery_code: unsafe { *library.get(b"urnet_sidecar_unlock_with_recovery_code\0")? },
+            urnet_sidecar_account_rows_view_controller_add_listener: unsafe { *library.get(b"urnet_sidecar_account_rows_view_controller_add_listener\0")? },
+            urnet_sidecar_account_rows_view_controller_attach_sidecar: unsafe { *library.get(b"urnet_sidecar_account_rows_view_controller_attach_sidecar\0")? },
+            urnet_sidecar_account_rows_view_controller_close: unsafe { *library.get(b"urnet_sidecar_account_rows_view_controller_close\0")? },
+            urnet_sidecar_account_rows_view_controller_get_snapshot: unsafe { *library.get(b"urnet_sidecar_account_rows_view_controller_get_snapshot\0")? },
+            urnet_sidecar_account_rows_view_controller_get_snapshot_since: unsafe { *library.get(b"urnet_sidecar_account_rows_view_controller_get_snapshot_since\0")? },
+            urnet_sidecar_account_rows_view_controller_reads_api: unsafe { *library.get(b"urnet_sidecar_account_rows_view_controller_reads_api\0")? },
+            urnet_sidecar_account_rows_view_controller_row_for_page: unsafe { *library.get(b"urnet_sidecar_account_rows_view_controller_row_for_page\0")? },
+            urnet_sidecar_account_rows_view_controller_set_beta: unsafe { *library.get(b"urnet_sidecar_account_rows_view_controller_set_beta\0")? },
+            urnet_sidecar_account_rows_view_controller_set_developer_options: unsafe { *library.get(b"urnet_sidecar_account_rows_view_controller_set_developer_options\0")? },
+            urnet_sidecar_account_rows_view_controller_set_preview: unsafe { *library.get(b"urnet_sidecar_account_rows_view_controller_set_preview\0")? },
+            urnet_sidecar_account_rows_view_controller_start: unsafe { *library.get(b"urnet_sidecar_account_rows_view_controller_start\0")? },
+            urnet_sidecar_account_rows_view_controller_stop: unsafe { *library.get(b"urnet_sidecar_account_rows_view_controller_stop\0")? },
             urnet_sidecar_agents_add_listener: unsafe { *library.get(b"urnet_sidecar_agents_add_listener\0")? },
             urnet_sidecar_agents_broadcast: unsafe { *library.get(b"urnet_sidecar_agents_broadcast\0")? },
             urnet_sidecar_agents_graph: unsafe { *library.get(b"urnet_sidecar_agents_graph\0")? },
@@ -4959,6 +4995,13 @@ impl Raw {
             urnet_sidecar_connections_services: unsafe { *library.get(b"urnet_sidecar_connections_services\0")? },
             urnet_sidecar_connections_services_with_disclosures: unsafe { *library.get(b"urnet_sidecar_connections_services_with_disclosures\0")? },
             urnet_sidecar_connections_use_here: unsafe { *library.get(b"urnet_sidecar_connections_use_here\0")? },
+            urnet_sidecar_daemon_add_listener: unsafe { *library.get(b"urnet_sidecar_daemon_add_listener\0")? },
+            urnet_sidecar_daemon_close: unsafe { *library.get(b"urnet_sidecar_daemon_close\0")? },
+            urnet_sidecar_daemon_get_sidecar: unsafe { *library.get(b"urnet_sidecar_daemon_get_sidecar\0")? },
+            urnet_sidecar_daemon_get_snapshot: unsafe { *library.get(b"urnet_sidecar_daemon_get_snapshot\0")? },
+            urnet_sidecar_daemon_pair: unsafe { *library.get(b"urnet_sidecar_daemon_pair\0")? },
+            urnet_sidecar_daemon_restart: unsafe { *library.get(b"urnet_sidecar_daemon_restart\0")? },
+            urnet_sidecar_daemon_retry: unsafe { *library.get(b"urnet_sidecar_daemon_retry\0")? },
             urnet_sidecar_directory_announce_repo: unsafe { *library.get(b"urnet_sidecar_directory_announce_repo\0")? },
             urnet_sidecar_directory_get: unsafe { *library.get(b"urnet_sidecar_directory_get\0")? },
             urnet_sidecar_directory_get_repo_id: unsafe { *library.get(b"urnet_sidecar_directory_get_repo_id\0")? },
@@ -5646,6 +5689,7 @@ impl Raw {
             urnet_default_proxy_config: unsafe { *library.get(b"urnet_default_proxy_config\0")? },
             urnet_default_proxy_device_settings: unsafe { *library.get(b"urnet_default_proxy_device_settings\0")? },
             urnet_default_referral_snapshot: unsafe { *library.get(b"urnet_default_referral_snapshot\0")? },
+            urnet_default_sidecar_daemon_settings: unsafe { *library.get(b"urnet_default_sidecar_daemon_settings\0")? },
             urnet_default_sidecar_settings: unsafe { *library.get(b"urnet_default_sidecar_settings\0")? },
             urnet_default_sign_in_methods: unsafe { *library.get(b"urnet_default_sign_in_methods\0")? },
             urnet_default_sign_up_resume_settings: unsafe { *library.get(b"urnet_default_sign_up_resume_settings\0")? },
