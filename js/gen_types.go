@@ -245,6 +245,7 @@ func generateTypes() ([]byte, error) {
 		// Storage() (sidecar §18.5; owner decision 816): a migration with its repos and clashes, and a pairing
 		sdk.SidecarMigration{},
 		sdk.SidecarMigrationRepo{},
+		sdk.SidecarMigrationReviewItem{},
 		sdk.SidecarMigrationClash{},
 		sdk.SidecarPairing{},
 	}
@@ -429,6 +430,8 @@ func goTypeToTypeScript(t reflect.Type) string {
 			return "SidecarDrop[]"
 		case "sdk.SidecarMigrationRepoList":
 			return "SidecarMigrationRepo[]"
+		case "sdk.SidecarMigrationReviewItemList":
+			return "SidecarMigrationReviewItem[]"
 		case "sdk.SidecarMigrationClashList":
 			return "SidecarMigrationClash[]"
 		case "sdk.ExperimentAssignmentList":
