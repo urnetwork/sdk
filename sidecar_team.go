@@ -204,8 +204,31 @@ type SidecarTeam struct {
 	stateCurrent     func() bool
 	stateStaleJson   string
 	stateStaleSha256 [sha256.Size]byte
+	// the state last read as it was read, for the view controllers' source (sidecar_team_view_source.go), with the sign-in
+	// it was read with; nil before the first read
+	viewState  *sidecarTeamState
+	viewSignIn sidecarTeamSignIn
 	// what this session's actions learned that no route reads back
 	session *sidecarTeamSession
+
+	// told at the end of every read, whether or not it moved the state
+	viewListeners *connect.CallbackList[func()]
+}
+
+// One sign-in of one Api: another number at each sign-in, the same one through its credential's renewals.
+type sidecarTeamSignIn struct {
+	api        *Api
+	generation uint64
+}
+
+// The sign-in api holds now.
+func sidecarTeamSignInOf(api *Api) sidecarTeamSignIn {
+	if api == nil {
+		return sidecarTeamSignIn{}
+	}
+	api.mutex.Lock()
+	defer api.mutex.Unlock()
+	return sidecarTeamSignIn{api: api, generation: api.networkByJwtGeneration}
 }
 
 // One AddListener's listener.
@@ -446,6 +469,8 @@ func newSidecarTeamWith(
 		now:       now,
 		listeners: map[*sidecarTeamListen]bool{},
 		session:   &sidecarTeamSession{domains: map[string]*sidecarTeamDomain{}},
+
+		viewListeners: connect.NewCallbackList[func()](),
 	}
 	self.stateJson, self.stateSha256 = sidecarTeamStateJson(self.emptyState())
 	if events != nil {
@@ -530,6 +555,7 @@ func (self *SidecarTeam) dropSettingsWithLock() {
 		self.stateJson, self.stateSha256 = self.stateStaleJson, self.stateStaleSha256
 		self.stateCurrent, self.stateStaleJson = nil, ""
 	}
+	self.viewState = nil
 }
 
 // The Api set, nil for none or once closed.
@@ -599,7 +625,34 @@ func (self *SidecarTeam) AddListener(listener SidecarTeamListener) Sub {
 func (self *SidecarTeam) listening() bool {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	return 0 < len(self.listeners)
+	return 0 < len(self.listeners) || 0 < len(self.viewListeners.Get())
+}
+
+// Calls changed at the end of every read, until the answer closes, and reads the state now.
+func (self *SidecarTeam) addViewListener(changed func()) Sub {
+	listenerId := self.viewListeners.Add(changed)
+	self.Refresh()
+	return newSub(func() {
+		self.viewListeners.Remove(listenerId)
+	})
+}
+
+// The state last read with the sign-in of api now, only to be read, and nil for none. As State does, it answers without
+// the team's settings once the read that made them no longer stands.
+func (self *SidecarTeam) viewStateOf(api *Api) *sidecarTeamState {
+	signIn := sidecarTeamSignInOf(api)
+	state := func() *sidecarTeamState {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.viewSignIn != signIn {
+			return nil
+		}
+		return self.viewState
+	}()
+	if state != nil && state.current != nil && state.stale != nil && !state.current() {
+		return state.stale
+	}
+	return state
 }
 
 // The reader: reads the state at each wake, and every RefreshInterval while a listener is held, at most once per
@@ -630,12 +683,24 @@ func (self *SidecarTeam) run() {
 // Reads the state once and keeps it, telling the listeners when it moved.
 func (self *SidecarTeam) refresh() {
 	ctx, cancel := context.WithTimeout(self.ctx, self.settings.ReadTimeout)
-	state := self.read(ctx, self.currentApi())
+	api := self.currentApi()
+	signIn := sidecarTeamSignInOf(api)
+	state := self.read(ctx, api)
 	cancel()
 	if self.ctx.Err() != nil {
 		return
 	}
 	self.publish(state)
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.api == api && self.ctx.Err() == nil {
+			self.viewState, self.viewSignIn = state, signIn
+		}
+	}()
+	for _, changed := range self.viewListeners.Get() {
+		connect.HandleError(changed)
+	}
 }
 
 // Keeps state as the one State answers, and tells the listeners when its JSON without its read time moved.

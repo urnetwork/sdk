@@ -54,6 +54,7 @@ type SidecarConnectedApps struct {
 	owner             *Sidecar
 	api               *Api
 	apiRevision       uint64
+	apiHoldCount      int
 	stopApiWatch      context.CancelFunc
 	readRevision      uint64
 	stateScope        sidecarConnectedAppsScope
@@ -305,6 +306,31 @@ func (self *SidecarConnectedApps) SetApi(api *Api) {
 	}
 	self.stateLock.Unlock()
 	self.Refresh()
+}
+
+// Uses api, as SetApi does, until the last one that holds one lets go: what a site is signed in to is kept while a
+// screen needs it alone.
+func (self *SidecarConnectedApps) holdApi(api *Api) (release func()) {
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.apiHoldCount += 1
+	}()
+	self.SetApi(api)
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			last := func() bool {
+				self.stateLock.Lock()
+				defer self.stateLock.Unlock()
+				self.apiHoldCount -= 1
+				return self.apiHoldCount == 0 && self.api == api
+			}()
+			if last {
+				self.SetApi(nil)
+			}
+		})
+	}
 }
 
 // Invalidates a replaced or withdrawn credential even while the list worker holds a request.

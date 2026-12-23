@@ -185,7 +185,9 @@ var behavioralTypes = map[string]bool{
 	// sdk.Sidecar's handles (sidecar §18.5's Gate table, SDK-M8-06): each holds a lock-guarded core or a daemon
 	// session and its listeners, so it crosses as a handle with its methods. SidecarSearch and SidecarSearchHandle
 	// joined with M10's search API (SDK-M10-01).
-	"Sidecar":               true,
+	"Sidecar": true,
+	// A desktop app's hold on ur daemon (sidecar_daemon.go): its looks, its listeners and the Sidecar it hands out.
+	"SidecarDaemon":         true,
 	"SidecarEvs":            true,
 	"SidecarMail":           true,
 	"SidecarSockets":        true,
@@ -220,6 +222,18 @@ var behavioralTypes = map[string]bool{
 	"SidecarMemoryViewController":     true,
 	"SidecarSshSession":               true,
 	"SidecarSupport":                  true,
+	// Account's list, Team, Bridge and Connected apps
+	"SidecarAccountRowsViewController":   true,
+	"SidecarTeamViewController":          true,
+	"SidecarTeamPeopleViewController":    true,
+	"SidecarTeamWaitingViewController":   true,
+	"SidecarTeamAddViewController":       true,
+	"SidecarTeamSignInViewController":    true,
+	"SidecarTeamDomainsViewController":   true,
+	"SidecarTeamAuditViewController":     true,
+	"SidecarBridgeViewController":        true,
+	"SidecarBridgeSignInViewController":  true,
+	"SidecarConnectedAppsViewController": true,
 	// Local settings access survives a closed foreground Harness.
 	"SidecarHarnessPreferences": true,
 	// A support message the app builds a piece at a time, its files named by their place in the app's own storage
@@ -289,6 +303,8 @@ var skipTypes = map[string]string{
 	"SidecarStorageBackupHost": "a phone's storage host; see SidecarStorage.SetBackupHost",
 	// the apps' hardware key for a cloud stack, whose setter skipMethods names with the reason
 	"SidecarCloudKeyHost": "an app's hardware key host; see SidecarCloudSetup.SetCloudKeyHost",
+	// a sandboxed macOS app's way to start ur, whose setter skipMethods names with the reason
+	"SidecarDaemonStarter": "a sandboxed app's own start; see SidecarDaemon.SetStarter",
 	// the macOS app's provider and its handoff with the packet tunnel
 	// (docs/MACOS-APP-PROVIDER.md): windows and linux run one provider
 	// process, their service, so there is nothing to hand off
@@ -321,7 +337,8 @@ var keepTypes = map[string]bool{}
 var jsonParamDefaults = map[string]string{
 	"DeviceLocalSettings": "DefaultDeviceLocalSettings",
 	// a zero SidecarSettings names no instance; NewSidecarLocal and NewSidecarRemote take it over its defaults
-	"SidecarSettings": "DefaultSidecarSettings",
+	"SidecarSettings":       "DefaultSidecarSettings",
+	"SidecarDaemonSettings": "DefaultSidecarDaemonSettings",
 }
 
 var skipFuncs = map[string]string{
@@ -365,6 +382,7 @@ var skipFuncPatterns = []*regexp.Regexp{
 var skipMethods = map[string]string{
 	"SidecarFiles.AttachEditorWithHost": "DESIGN-COMPUTE §39.19 platform picker, installed by native apps",
 	"Sidecar.SetFileHost":               "DESIGN-COMPUTE §39.19 platform picker, installed by native apps",
+	"SidecarDaemon.SetStarter":          "the sandboxed macOS app's start of ur (gomobile only): windows and linux apps start it themselves",
 	// A JSON copy cannot carry the SDK's private comparison evidence.
 	"SidecarApprovals.DecideDelivery": "private approval evidence stays on the issued SDK item (native mobile only)",
 	// the apple apps' MetricKit payloads (crash_reports.go): the store's

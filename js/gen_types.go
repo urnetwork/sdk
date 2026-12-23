@@ -263,6 +263,8 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarStorageWhere{},
 		sdk.SidecarStoragePart{},
 		sdk.SidecarStorageSync{},
+		sdk.SidecarAccountRowsSnapshot{},
+		sdk.SidecarAccountRow{},
 	}
 
 	for _, t := range types {
