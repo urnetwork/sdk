@@ -1141,6 +1141,7 @@ inline constexpr const char* SidecarDiscoveryOn = "on";
 inline constexpr const char* SidecarDiscoveryOwn = "own";
 inline constexpr const char* SidecarDiscoveryProxy = "proxy";
 inline constexpr const char* SidecarDiscoveryUnhide = "unhide";
+inline constexpr const char* SidecarErrorUnsupported = "unsupported";
 inline constexpr int64_t SidecarForwardKeyStoreFailed = 0;
 inline constexpr int64_t SidecarForwardKeyStoreLocked = 4;
 inline constexpr int64_t SidecarForwardKeyStoreOk = 1;
@@ -1598,12 +1599,14 @@ class SessionSignOutResult;
 class Sidecar;
 class SidecarAgents;
 class SidecarApprovals;
+class SidecarAutoApprovalSettingsReview;
 class SidecarAutoApprovals;
 class SidecarCalendar;
 class SidecarCloudSetup;
 class SidecarCompute;
 class SidecarConnectedApps;
 class SidecarConnections;
+class SidecarDeliveryReview;
 class SidecarDirectory;
 class SidecarDiscovery;
 class SidecarEnclaves;
@@ -1620,10 +1623,13 @@ class SidecarMailBook;
 class SidecarMailInbox;
 class SidecarMigrations;
 class SidecarModels;
+class SidecarNetworkDisclosureReview;
 class SidecarOtherDeviceInventory;
 class SidecarOtherDeviceReader;
 class SidecarOtherDeviceReview;
 class SidecarPairings;
+class SidecarPendingApprovalsReview;
+class SidecarPersonalDisclosureReview;
 class SidecarPlans;
 class SidecarPrivacyViewController;
 class SidecarPrivateInputs;
@@ -38647,20 +38653,30 @@ public:
 	Sub() = default;
 	explicit Sub(uint64_t h) : detail::Handle(h) {}
 	/* closes (unsubscribes) on destruction, like a scoped connection */
-	~Sub() {
-		if (h_) {
-			urnet_sub_close(h_);
-		}
-	}
+	~Sub() { end(); }
 	Sub(Sub&&) = default;
 	Sub& operator=(Sub&& o) noexcept {
-		if (this != &o && h_) {
-			urnet_sub_close(h_);
+		if (this != &o) {
+			end();
+			detail::Handle::operator=(std::move(o));
 		}
-		detail::Handle::operator=(std::move(o));
 		return *this;
 	}
 	void close() const;
+
+private:
+	/* a call of the listener can outlive the close, so what the listener
+	 * captured goes once the last one has returned, on that call's thread */
+	void end() noexcept {
+		if (!h_) {
+			return;
+		}
+		auto* kept = new std::vector<std::shared_ptr<void>>(std::move(retained_));
+		retained_.clear();
+		urnet_sub_close_then(h_, [](void* user_data) {
+			delete static_cast<std::vector<std::shared_ptr<void>>*>(user_data);
+		}, kept);
+	}
 };
 
 class Device : public detail::Handle {
@@ -40791,6 +40807,7 @@ public:
 	SidecarEvs getEvs() const;
 	SidecarMail getMail() const;
 	bool getPaused() const;
+	SidecarPendingApprovalsReview getPendingForMemberWithApi(const Api& api, const std::string& expected_network_id, const std::string& expected_member_id) const;
 	SidecarSearch getSearch() const;
 	std::string getSidecarId() const;
 	SidecarSockets getSockets() const;
@@ -40807,7 +40824,9 @@ public:
 	void openDisclosure(const std::string& id) const;
 	void openDisclosureShown(const std::string& id, int64_t version, int64_t revision, const std::string& locale) const;
 	SidecarHumanInputViewController openHumanInputViewController() const;
+	SidecarNetworkDisclosureReview openNetworkDisclosureReview(const Api& api, const std::string& expected_network_id, const std::string& expected_member_id, int64_t expected_generation, const std::string& locale) const;
 	SidecarOtherDeviceReader openOtherDeviceReader(const Api& api, const std::string& expected_network_id, const std::string& expected_member_id, const std::string& expected_sidecar_id) const;
+	SidecarPersonalDisclosureReview openPersonalDisclosureReview(const Api& api, const std::string& expected_network_id, const std::string& expected_member_id, int64_t expected_generation, const std::string& locale) const;
 	SidecarPrivacyViewController openPrivacyViewController() const;
 	SidecarPrivacyViewController openRunPrivacyViewController(const std::string& run) const;
 	SidecarSshSession openSsh(const std::string& host, const std::string& user, int64_t cols, int64_t rows, SidecarSshListener listener) const;
@@ -40820,7 +40839,9 @@ public:
 	std::optional<StringList> registeredPresenceKeyIds(const std::string& network_id, const std::string& member_id, int64_t generation) const;
 	SidecarRemoteHarnesses remoteHarnesses() const;
 	void removeNetworkDisclosure(const std::string& id) const;
+	SidecarAutoApprovalSettingsReview reviewAutoApprovalSettings(const Api& api, const std::string& expected_network_id, const std::string& expected_member_id, const std::string& mode, const std::string& locale) const;
 	void runWindow(const std::string& kind, int64_t budget_millis, SidecarResultCallback callback) const;
+	void setAutoApprovalSettingsIfCurrent(const SidecarAutoApprovalSettingsReview& review) const;
 	void setDisclosureLocale(const std::string& locale) const;
 	void setForeground(bool on) const;
 	void setForwardingDevice(const Device& device) const;
@@ -40861,7 +40882,15 @@ public:
 	std::optional<SidecarDeviceList> getDevices() const;
 	std::optional<SidecarApprovalList> getPending() const;
 	void previewRevokeDevice(const std::string& sidecar_id, const std::string& reason, int64_t lost_at_millis, int64_t since_n, SidecarRevokePlanCallback callback) const;
+	SidecarDeliveryReview reviewDelivery(const std::string& approval_id) const;
 	void revokeDevice(const std::string& plan_id, const std::optional<SidecarRevokeItemList>& revoke_keys, SidecarResultCallback callback) const;
+};
+
+class SidecarAutoApprovalSettingsReview final : public detail::Handle {
+public:
+	SidecarAutoApprovalSettingsReview() = default;
+	explicit SidecarAutoApprovalSettingsReview(uint64_t h) : detail::Handle(h) {}
+	std::string getSettingsJson() const;
 };
 
 class SidecarAutoApprovals final : public detail::Handle {
@@ -40970,6 +40999,14 @@ public:
 	std::string services() const;
 	std::string servicesWithDisclosures(const std::string& locale) const;
 	void useHere(const std::string& label, SidecarConnectListener listener) const;
+};
+
+class SidecarDeliveryReview final : public detail::Handle {
+public:
+	SidecarDeliveryReview() = default;
+	explicit SidecarDeliveryReview(uint64_t h) : detail::Handle(h) {}
+	void decide(const std::string& decision, SidecarResultCallback callback) const;
+	std::optional<SidecarApprovalItem> getItem() const;
 };
 
 class SidecarDirectory final : public detail::Handle {
@@ -41289,6 +41326,14 @@ public:
 	std::string settings() const;
 };
 
+class SidecarNetworkDisclosureReview final : public detail::Handle {
+public:
+	SidecarNetworkDisclosureReview() = default;
+	explicit SidecarNetworkDisclosureReview(uint64_t h) : detail::Handle(h) {}
+	void ackShown(const std::string& id, int64_t version, int64_t revision, const std::string& locale) const;
+	std::string disclosures() const;
+};
+
 class SidecarOtherDeviceInventory final : public detail::Handle {
 public:
 	SidecarOtherDeviceInventory() = default;
@@ -41325,6 +41370,22 @@ public:
 	void open(SidecarResultCallback callback) const;
 	void start(const std::string& peer_id, SidecarPairingCallback callback) const;
 	void unpair(const std::string& peer_id, SidecarResultCallback callback) const;
+};
+
+class SidecarPendingApprovalsReview final : public detail::Handle {
+public:
+	SidecarPendingApprovalsReview() = default;
+	explicit SidecarPendingApprovalsReview(uint64_t h) : detail::Handle(h) {}
+	std::string json() const;
+};
+
+class SidecarPersonalDisclosureReview final : public detail::Handle {
+public:
+	SidecarPersonalDisclosureReview() = default;
+	explicit SidecarPersonalDisclosureReview(uint64_t h) : detail::Handle(h) {}
+	void ackShown(const std::string& id, int64_t version, int64_t revision, const std::string& locale) const;
+	std::string disclosures() const;
+	void openShown(const std::string& id, int64_t version, int64_t revision, const std::string& locale) const;
 };
 
 class SidecarPlans final : public detail::Handle {
@@ -62355,6 +62416,14 @@ inline bool Sidecar::getPaused() const {
 	bool r = urnet_sidecar_get_paused(handle());
 	return r;
 }
+inline SidecarPendingApprovalsReview Sidecar::getPendingForMemberWithApi(const Api& api, const std::string& expected_network_id, const std::string& expected_member_id) const {
+	char* err_c = nullptr;
+	SidecarPendingApprovalsReview r(urnet_sidecar_get_pending_for_member_with_api(handle(), api.handle(), expected_network_id.c_str(), expected_member_id.c_str(), &err_c));
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return r;
+}
 inline SidecarSearch Sidecar::getSearch() const {
 	SidecarSearch r(urnet_sidecar_get_search(handle()));
 	return r;
@@ -62454,9 +62523,25 @@ inline SidecarHumanInputViewController Sidecar::openHumanInputViewController() c
 	SidecarHumanInputViewController r(urnet_sidecar_open_human_input_view_controller(handle()));
 	return r;
 }
+inline SidecarNetworkDisclosureReview Sidecar::openNetworkDisclosureReview(const Api& api, const std::string& expected_network_id, const std::string& expected_member_id, int64_t expected_generation, const std::string& locale) const {
+	char* err_c = nullptr;
+	SidecarNetworkDisclosureReview r(urnet_sidecar_open_network_disclosure_review(handle(), api.handle(), expected_network_id.c_str(), expected_member_id.c_str(), expected_generation, locale.c_str(), &err_c));
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return r;
+}
 inline SidecarOtherDeviceReader Sidecar::openOtherDeviceReader(const Api& api, const std::string& expected_network_id, const std::string& expected_member_id, const std::string& expected_sidecar_id) const {
 	char* err_c = nullptr;
 	SidecarOtherDeviceReader r(urnet_sidecar_open_other_device_reader(handle(), api.handle(), expected_network_id.c_str(), expected_member_id.c_str(), expected_sidecar_id.c_str(), &err_c));
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return r;
+}
+inline SidecarPersonalDisclosureReview Sidecar::openPersonalDisclosureReview(const Api& api, const std::string& expected_network_id, const std::string& expected_member_id, int64_t expected_generation, const std::string& locale) const {
+	char* err_c = nullptr;
+	SidecarPersonalDisclosureReview r(urnet_sidecar_open_personal_disclosure_review(handle(), api.handle(), expected_network_id.c_str(), expected_member_id.c_str(), expected_generation, locale.c_str(), &err_c));
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -62552,12 +62637,30 @@ inline void Sidecar::removeNetworkDisclosure(const std::string& id) const {
 		throw Error("urnet: urnet_sidecar_remove_network_disclosure failed");
 	}
 }
+inline SidecarAutoApprovalSettingsReview Sidecar::reviewAutoApprovalSettings(const Api& api, const std::string& expected_network_id, const std::string& expected_member_id, const std::string& mode, const std::string& locale) const {
+	char* err_c = nullptr;
+	SidecarAutoApprovalSettingsReview r(urnet_sidecar_review_auto_approval_settings(handle(), api.handle(), expected_network_id.c_str(), expected_member_id.c_str(), mode.c_str(), locale.c_str(), &err_c));
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return r;
+}
 inline void Sidecar::runWindow(const std::string& kind, int64_t budget_millis, SidecarResultCallback callback) const {
 	if (!handle()) {
 		return;
 	}
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_run_window(handle(), kind.c_str(), budget_millis, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void Sidecar::setAutoApprovalSettingsIfCurrent(const SidecarAutoApprovalSettingsReview& review) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_set_auto_approval_settings_if_current(handle(), review.handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_set_auto_approval_settings_if_current failed");
+	}
 }
 inline void Sidecar::setDisclosureLocale(const std::string& locale) const {
 	urnet_sidecar_set_disclosure_locale(handle(), locale.c_str());
@@ -62732,6 +62835,10 @@ inline void SidecarApprovals::previewRevokeDevice(const std::string& sidecar_id,
 	auto* callback_fn = callback ? new SidecarRevokePlanCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_approvals_preview_revoke_device(handle(), sidecar_id.c_str(), reason.c_str(), lost_at_millis, since_n, callback_fn ? &detail::oneshot_sidecar_revoke_plan : nullptr, callback_fn);
 }
+inline SidecarDeliveryReview SidecarApprovals::reviewDelivery(const std::string& approval_id) const {
+	SidecarDeliveryReview r(urnet_sidecar_approvals_review_delivery(handle(), approval_id.c_str()));
+	return r;
+}
 inline void SidecarApprovals::revokeDevice(const std::string& plan_id, const std::optional<SidecarRevokeItemList>& revoke_keys, SidecarResultCallback callback) const {
 	std::string revoke_keys_json;
 	const char* revoke_keys_c = nullptr;
@@ -62741,6 +62848,10 @@ inline void SidecarApprovals::revokeDevice(const std::string& plan_id, const std
 	}
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_approvals_revoke_device(handle(), plan_id.c_str(), revoke_keys_c, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline std::string SidecarAutoApprovalSettingsReview::getSettingsJson() const {
+	char* r_c = urnet_sidecar_auto_approval_settings_review_get_settings_json(handle());
+	return detail::takeString(r_c);
 }
 inline std::string SidecarAutoApprovals::history() const {
 	char* err_c = nullptr;
@@ -63317,6 +63428,18 @@ inline void SidecarConnections::useHere(const std::string& label, SidecarConnect
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_connections_use_here failed");
 	}
+}
+inline void SidecarDeliveryReview::decide(const std::string& decision, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_delivery_review_decide(handle(), decision.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline std::optional<SidecarApprovalItem> SidecarDeliveryReview::getItem() const {
+	char* r_c = urnet_sidecar_delivery_review_get_item(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SidecarApprovalItem>(r_s->c_str());
 }
 inline void SidecarDirectory::announceRepo(const std::string& repo_id, const std::optional<SidecarRepoAnnouncement>& announcement, SidecarResultCallback callback) const {
 	std::string announcement_json;
@@ -65025,6 +65148,24 @@ inline std::string SidecarModels::settings() const {
 	}
 	return detail::takeString(r_c);
 }
+inline void SidecarNetworkDisclosureReview::ackShown(const std::string& id, int64_t version, int64_t revision, const std::string& locale) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_network_disclosure_review_ack_shown(handle(), id.c_str(), version, revision, locale.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_network_disclosure_review_ack_shown failed");
+	}
+}
+inline std::string SidecarNetworkDisclosureReview::disclosures() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_network_disclosure_review_disclosures(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::optional<SidecarDeviceList> SidecarOtherDeviceInventory::getDevices() const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_other_device_inventory_get_devices(handle(), &err_c);
@@ -65110,6 +65251,42 @@ inline void SidecarPairings::start(const std::string& peer_id, SidecarPairingCal
 inline void SidecarPairings::unpair(const std::string& peer_id, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_pairings_unpair(handle(), peer_id.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline std::string SidecarPendingApprovalsReview::json() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_pending_approvals_review_json(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline void SidecarPersonalDisclosureReview::ackShown(const std::string& id, int64_t version, int64_t revision, const std::string& locale) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_personal_disclosure_review_ack_shown(handle(), id.c_str(), version, revision, locale.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_personal_disclosure_review_ack_shown failed");
+	}
+}
+inline std::string SidecarPersonalDisclosureReview::disclosures() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_personal_disclosure_review_disclosures(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline void SidecarPersonalDisclosureReview::openShown(const std::string& id, int64_t version, int64_t revision, const std::string& locale) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_personal_disclosure_review_open_shown(handle(), id.c_str(), version, revision, locale.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_personal_disclosure_review_open_shown failed");
+	}
 }
 inline void SidecarPlans::acceptGrokNotice() const {
 	urnet_sidecar_plans_accept_grok_notice(handle());

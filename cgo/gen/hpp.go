@@ -702,17 +702,13 @@ func (g *gen) hppClassDef(b *strings.Builder, class string, exports []*export) {
 	fmt.Fprintf(b, "\texplicit %s(uint64_t h) : %s(h) {}\n", class, base)
 	if class == "Sub" {
 		b.WriteString(`	/* closes (unsubscribes) on destruction, like a scoped connection */
-	~Sub() {
-		if (h_) {
-			urnet_sub_close(h_);
-		}
-	}
+	~Sub() { end(); }
 	Sub(Sub&&) = default;
 	Sub& operator=(Sub&& o) noexcept {
-		if (this != &o && h_) {
-			urnet_sub_close(h_);
+		if (this != &o) {
+			end();
+			detail::Handle::operator=(std::move(o));
 		}
-		detail::Handle::operator=(std::move(o));
 		return *this;
 	}
 `)
@@ -725,6 +721,23 @@ func (g *gen) hppClassDef(b *strings.Builder, class string, exports []*export) {
 	}
 	if extra, ok := hppExtraClassDecls[class]; ok {
 		b.WriteString(extra)
+	}
+	if class == "Sub" {
+		b.WriteString(`
+private:
+	/* a call of the listener can outlive the close, so what the listener
+	 * captured goes once the last one has returned, on that call's thread */
+	void end() noexcept {
+		if (!h_) {
+			return;
+		}
+		auto* kept = new std::vector<std::shared_ptr<void>>(std::move(retained_));
+		retained_.clear();
+		urnet_sub_close_then(h_, [](void* user_data) {
+			delete static_cast<std::vector<std::shared_ptr<void>>*>(user_data);
+		}, kept);
+	}
+`)
 	}
 	b.WriteString("};\n")
 	if unix {

@@ -1973,8 +1973,10 @@ EXPORTS
 	urnet_sidecar_approvals_get_devices
 	urnet_sidecar_approvals_get_pending
 	urnet_sidecar_approvals_preview_revoke_device
+	urnet_sidecar_approvals_review_delivery
 	urnet_sidecar_approvals_revoke_device
 	urnet_sidecar_areas
+	urnet_sidecar_auto_approval_settings_review_get_settings_json
 	urnet_sidecar_auto_approvals
 	urnet_sidecar_auto_approvals_history
 	urnet_sidecar_auto_approvals_set_settings
@@ -2057,6 +2059,8 @@ EXPORTS
 	urnet_sidecar_connections_services
 	urnet_sidecar_connections_services_with_disclosures
 	urnet_sidecar_connections_use_here
+	urnet_sidecar_delivery_review_decide
+	urnet_sidecar_delivery_review_get_item
 	urnet_sidecar_directory_announce_repo
 	urnet_sidecar_directory_get
 	urnet_sidecar_directory_get_repo_id
@@ -2124,6 +2128,7 @@ EXPORTS
 	urnet_sidecar_get_harness_runs
 	urnet_sidecar_get_mail
 	urnet_sidecar_get_paused
+	urnet_sidecar_get_pending_for_member_with_api
 	urnet_sidecar_get_search
 	urnet_sidecar_get_sidecar_id
 	urnet_sidecar_get_sockets
@@ -2304,13 +2309,17 @@ EXPORTS
 	urnet_sidecar_models_set_pick
 	urnet_sidecar_models_set_settings
 	urnet_sidecar_models_settings
+	urnet_sidecar_network_disclosure_review_ack_shown
+	urnet_sidecar_network_disclosure_review_disclosures
 	urnet_sidecar_network_disclosures
 	urnet_sidecar_new_harness
 	urnet_sidecar_open_confirmed_root_ssh
 	urnet_sidecar_open_disclosure
 	urnet_sidecar_open_disclosure_shown
 	urnet_sidecar_open_human_input_view_controller
+	urnet_sidecar_open_network_disclosure_review
 	urnet_sidecar_open_other_device_reader
+	urnet_sidecar_open_personal_disclosure_review
 	urnet_sidecar_open_privacy_view_controller
 	urnet_sidecar_open_run_privacy_view_controller
 	urnet_sidecar_open_ssh
@@ -2328,6 +2337,10 @@ EXPORTS
 	urnet_sidecar_pairings_open
 	urnet_sidecar_pairings_start
 	urnet_sidecar_pairings_unpair
+	urnet_sidecar_pending_approvals_review_json
+	urnet_sidecar_personal_disclosure_review_ack_shown
+	urnet_sidecar_personal_disclosure_review_disclosures
+	urnet_sidecar_personal_disclosure_review_open_shown
 	urnet_sidecar_plans
 	urnet_sidecar_plans_accept_grok_notice
 	urnet_sidecar_plans_add_listener
@@ -2429,6 +2442,7 @@ EXPORTS
 	urnet_sidecar_remote_harnesses_list_for_member
 	urnet_sidecar_remote_harnesses_manage
 	urnet_sidecar_remove_network_disclosure
+	urnet_sidecar_review_auto_approval_settings
 	urnet_sidecar_run_window
 	urnet_sidecar_search_acknowledge_indexer
 	urnet_sidecar_search_drop_cache
@@ -2442,6 +2456,7 @@ EXPORTS
 	urnet_sidecar_search_set_foreground
 	urnet_sidecar_search_set_policy
 	urnet_sidecar_search_set_remote
+	urnet_sidecar_set_auto_approval_settings_if_current
 	urnet_sidecar_set_disclosure_locale
 	urnet_sidecar_set_foreground
 	urnet_sidecar_set_forwarding_device
@@ -2617,6 +2632,7 @@ EXPORTS
 	urnet_store_paywall_for
 	urnet_stripe_yearly_trial_days
 	urnet_sub_close
+	urnet_sub_close_then
 	urnet_subscription_balance_view_controller_add_purchase_confirmation_listener
 	urnet_subscription_balance_view_controller_add_subscription_balance_change_listener
 	urnet_subscription_balance_view_controller_add_subscription_balance_fetch_error_listener

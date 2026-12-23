@@ -22,10 +22,15 @@ var _ = unsafe.Pointer(nil)
 type cAdapterIoLoopDoneCallback struct {
 	cbIoLoopDone C.urnet_io_loop_done_cb
 	userData     unsafe.Pointer
+	calls        *listenerCalls
 }
 
 func (self *cAdapterIoLoopDoneCallback) IoLoopDone() {
 	defer cgoGuard("urnet_io_loop_done_cb")
+	if !self.calls.enter() {
+		return
+	}
+	defer self.calls.leave()
 	C.urnet_invoke_io_loop_done(self.cbIoLoopDone, self.userData)
 }
 

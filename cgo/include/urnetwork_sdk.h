@@ -113,6 +113,18 @@ bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t*
  * its rpc server; the apps reach it through urnet_device_*_hotspot_proxy_*. */
 void urnet_device_local_start_hotspot_proxy(uint64_t self);
 
+/* ----- the end of a listener (hand-written) ----- */
+
+/* closes a subscription as urnet_sub_close does, and calls done once with
+ * user_data after the last call of its listener has returned: before this
+ * returns where no call is running, else on the thread of that call. no call
+ * of the listener starts after this. it never waits, so a listener can end its
+ * own subscription. done is called for a handle that is no subscription too.
+ * free what a listener captured in done, never right after urnet_sub_close,
+ * which a call can outlive. the handle is still the caller's to release. */
+typedef void (*urnet_sub_done_cb)(void* user_data);
+void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data);
+
 /* ----- constants ----- */
 
 #define URNET_ACCOUNT_DELETION_CANCEL_PAGE_ERROR_FAILED "failed"
@@ -1103,6 +1115,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_DISCOVERY_OWN "own"
 #define URNET_SIDECAR_DISCOVERY_PROXY "proxy"
 #define URNET_SIDECAR_DISCOVERY_UNHIDE "unhide"
+#define URNET_SIDECAR_ERROR_UNSUPPORTED "unsupported"
 #define URNET_SIDECAR_FORWARD_KEY_STORE_FAILED 0
 #define URNET_SIDECAR_FORWARD_KEY_STORE_LOCKED 4
 #define URNET_SIDECAR_FORWARD_KEY_STORE_OK 1
@@ -4080,6 +4093,7 @@ char* urnet_sidecar_get_enrollment(uint64_t self);
 uint64_t urnet_sidecar_get_evs(uint64_t self);
 uint64_t urnet_sidecar_get_mail(uint64_t self);
 bool urnet_sidecar_get_paused(uint64_t self);
+uint64_t urnet_sidecar_get_pending_for_member_with_api(uint64_t self, uint64_t api, const char* expected_network_id, const char* expected_member_id, char** out_error);
 uint64_t urnet_sidecar_get_search(uint64_t self);
 char* urnet_sidecar_get_sidecar_id(uint64_t self);
 uint64_t urnet_sidecar_get_sockets(uint64_t self);
@@ -4096,7 +4110,9 @@ uint64_t urnet_sidecar_open_confirmed_root_ssh(uint64_t self, const char* refere
 bool urnet_sidecar_open_disclosure(uint64_t self, const char* id, char** out_error);
 bool urnet_sidecar_open_disclosure_shown(uint64_t self, const char* id, int64_t version, int64_t revision, const char* locale, char** out_error);
 uint64_t urnet_sidecar_open_human_input_view_controller(uint64_t self);
+uint64_t urnet_sidecar_open_network_disclosure_review(uint64_t self, uint64_t api, const char* expected_network_id, const char* expected_member_id, int64_t expected_generation, const char* locale, char** out_error);
 uint64_t urnet_sidecar_open_other_device_reader(uint64_t self, uint64_t api, const char* expected_network_id, const char* expected_member_id, const char* expected_sidecar_id, char** out_error);
+uint64_t urnet_sidecar_open_personal_disclosure_review(uint64_t self, uint64_t api, const char* expected_network_id, const char* expected_member_id, int64_t expected_generation, const char* locale, char** out_error);
 uint64_t urnet_sidecar_open_privacy_view_controller(uint64_t self);
 uint64_t urnet_sidecar_open_run_privacy_view_controller(uint64_t self, const char* run);
 uint64_t urnet_sidecar_open_ssh(uint64_t self, const char* host, const char* user, int64_t cols, int64_t rows, urnet_sidecar_ssh_cb listener_on_event, void* listener_user_data, char** out_error);
@@ -4109,7 +4125,9 @@ bool urnet_sidecar_register_presence_key(uint64_t self, const char* network_id, 
 char* urnet_sidecar_registered_presence_key_ids(uint64_t self, const char* network_id, const char* member_id, int64_t generation, char** out_error);
 uint64_t urnet_sidecar_remote_harnesses(uint64_t self);
 bool urnet_sidecar_remove_network_disclosure(uint64_t self, const char* id, char** out_error);
+uint64_t urnet_sidecar_review_auto_approval_settings(uint64_t self, uint64_t api, const char* expected_network_id, const char* expected_member_id, const char* mode, const char* locale, char** out_error);
 void urnet_sidecar_run_window(uint64_t self, const char* kind, int64_t budget_millis, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+bool urnet_sidecar_set_auto_approval_settings_if_current(uint64_t self, uint64_t review, char** out_error);
 void urnet_sidecar_set_disclosure_locale(uint64_t self, const char* locale);
 void urnet_sidecar_set_foreground(uint64_t self, bool on);
 void urnet_sidecar_set_forwarding_device(uint64_t self, uint64_t device);
@@ -4144,7 +4162,12 @@ void urnet_sidecar_approvals_decide_events(uint64_t self, const char* approval_i
 char* urnet_sidecar_approvals_get_devices(uint64_t self);
 char* urnet_sidecar_approvals_get_pending(uint64_t self);
 void urnet_sidecar_approvals_preview_revoke_device(uint64_t self, const char* sidecar_id, const char* reason, int64_t lost_at_millis, int64_t since_n, urnet_sidecar_revoke_plan_cb callback_result, void* callback_user_data);
+uint64_t urnet_sidecar_approvals_review_delivery(uint64_t self, const char* approval_id);
 void urnet_sidecar_approvals_revoke_device(uint64_t self, const char* plan_id, const char* revoke_keys_json, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+
+/* ----- SidecarAutoApprovalSettingsReview ----- */
+
+char* urnet_sidecar_auto_approval_settings_review_get_settings_json(uint64_t self);
 
 /* ----- SidecarAutoApprovals ----- */
 
@@ -4235,6 +4258,11 @@ char* urnet_sidecar_connections_list(uint64_t self, char** out_error);
 char* urnet_sidecar_connections_services(uint64_t self, char** out_error);
 char* urnet_sidecar_connections_services_with_disclosures(uint64_t self, const char* locale, char** out_error);
 bool urnet_sidecar_connections_use_here(uint64_t self, const char* label, urnet_sidecar_connect_cb listener_connect_ended, void* listener_user_data, char** out_error);
+
+/* ----- SidecarDeliveryReview ----- */
+
+void urnet_sidecar_delivery_review_decide(uint64_t self, const char* decision, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+char* urnet_sidecar_delivery_review_get_item(uint64_t self);
 
 /* ----- SidecarDirectory ----- */
 
@@ -4508,6 +4536,11 @@ bool urnet_sidecar_models_set_pick(uint64_t self, const char* task, const char* 
 bool urnet_sidecar_models_set_settings(uint64_t self, const char* change_json, char** out_error);
 char* urnet_sidecar_models_settings(uint64_t self, char** out_error);
 
+/* ----- SidecarNetworkDisclosureReview ----- */
+
+bool urnet_sidecar_network_disclosure_review_ack_shown(uint64_t self, const char* id, int64_t version, int64_t revision, const char* locale, char** out_error);
+char* urnet_sidecar_network_disclosure_review_disclosures(uint64_t self, char** out_error);
+
 /* ----- SidecarOtherDeviceInventory ----- */
 
 char* urnet_sidecar_other_device_inventory_get_devices(uint64_t self, char** out_error);
@@ -4533,6 +4566,16 @@ void urnet_sidecar_pairings_list(uint64_t self, urnet_sidecar_pairing_list_cb ca
 void urnet_sidecar_pairings_open(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_pairings_start(uint64_t self, const char* peer_id, urnet_sidecar_pairing_cb callback_result, void* callback_user_data);
 void urnet_sidecar_pairings_unpair(uint64_t self, const char* peer_id, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+
+/* ----- SidecarPendingApprovalsReview ----- */
+
+char* urnet_sidecar_pending_approvals_review_json(uint64_t self, char** out_error);
+
+/* ----- SidecarPersonalDisclosureReview ----- */
+
+bool urnet_sidecar_personal_disclosure_review_ack_shown(uint64_t self, const char* id, int64_t version, int64_t revision, const char* locale, char** out_error);
+char* urnet_sidecar_personal_disclosure_review_disclosures(uint64_t self, char** out_error);
+bool urnet_sidecar_personal_disclosure_review_open_shown(uint64_t self, const char* id, int64_t version, int64_t revision, const char* locale, char** out_error);
 
 /* ----- SidecarPlans ----- */
 
