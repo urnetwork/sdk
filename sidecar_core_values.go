@@ -6,6 +6,8 @@ package sdk
 // that has a core in its own process.
 
 import (
+	"errors"
+	"fmt"
 	"time"
 
 	"github.com/urnetwork/sidecar"
@@ -72,4 +74,99 @@ func sidecarBytesOf(value []byte) []byte {
 		return nil
 	}
 	return append([]byte{}, value...)
+}
+
+// The bound event of a core event.
+func newSidecarEventOf(event *sidecar.SidecarEvent) *SidecarEvent {
+	bound := &SidecarEvent{
+		Kind:                string(event.Kind),
+		Generation:          event.Generation,
+		State:               string(event.State),
+		Reason:              string(event.Reason),
+		GroupId:             sidecarIdOf(event.GroupId),
+		SidecarId:           sidecarIdOf(event.SidecarId),
+		RepoId:              sidecarIdOf(event.RepoId),
+		RefId:               sidecarIdOf(event.RefId),
+		Path:                event.Path,
+		DropId:              sidecarIdOf(event.DropId),
+		DropState:           string(event.DropState),
+		NotBeforeMillis:     sidecarMillisOf(event.NotBefore),
+		SearchAlarm:         string(event.SearchAlarm),
+		RequestId:           sidecarIdOf(event.RequestId),
+		Outcome:             event.Outcome,
+		SendId:              sidecarIdOf(event.SendId),
+		ApprovalId:          sidecarIdOf(event.ApprovalId),
+		HeadAlarm:           string(event.HeadAlarm),
+		FirstEvidence:       sidecarBytesOf(event.Evidence[0]),
+		SecondEvidence:      sidecarBytesOf(event.Evidence[1]),
+		EvsAlarm:            string(event.EvsAlarm),
+		EvsAlarmDetail:      string(event.EvsAlarmDetail),
+		Version:             int64(event.Version),
+		PushId:              sidecarIdOf(event.PushId),
+		Count:               int64(event.Count),
+		VerifiedSinceMillis: sidecarMillisOf(event.VerifiedSince),
+		RecordAlarm:         string(event.RecordAlarm),
+		BridgeAlarm:         string(event.BridgeAlarm),
+		DnsAlarm:            string(event.DnsAlarm),
+		CtAlarm:             string(event.CtAlarm),
+		MailReceiverAlarm:   string(event.MailReceiverAlarm),
+		AuthFeatures:        event.AuthFeatures.String(),
+		DisclosureId:        event.DisclosureId,
+		Storage:             sidecarStorageStatusOf(event.Storage),
+	}
+	if erasure := event.Erasure; erasure != nil {
+		bound.Erasure = sidecarErasureOf(erasure)
+	}
+	return bound
+}
+
+// The bound erasure of the core's.
+func sidecarErasureOf(erasure *sidecar.SidecarErasure) *SidecarErasure {
+	return &SidecarErasure{
+		ErasureId:     newId([16]byte(erasure.ErasureId)),
+		State:         erasure.State,
+		ObjectsLeft:   erasure.ObjectsLeft,
+		BytesLeft:     erasure.BytesLeft,
+		NextTryMillis: sidecarMillisOf(erasure.NextTry),
+		FinishMillis:  sidecarMillisOf(erasure.Finish),
+	}
+}
+
+// The prefix of a result's Value while an outward action waits for a decision, before the approval's id (§18.5's
+// gate). A format value: apps read it.
+const sidecarApprovalPendingPrefix = "approval_pending:"
+
+// A call's result from what the core answered: value on success; approval_pending:<id> when the core's gate
+// (Sidecar.Authorize) holds the action for a person, so no wrapper adds a second check; a refusal's code where it
+// has one. A pending action is not Ok: it has not happened.
+func sidecarResultOf(value string, err error) *SidecarResult {
+	if err == nil {
+		return &SidecarResult{Ok: true, Value: value}
+	}
+	var pending *sidecar.ApprovalPendingError
+	if errors.As(err, &pending) {
+		return &SidecarResult{
+			Value:   sidecarApprovalPendingPrefix + pending.ApprovalId.String(),
+			Message: fmt.Sprintf("approval %s is pending", pending.ApprovalId),
+		}
+	}
+	var revokeErr *sidecar.DeviceRevokeError
+	if errors.As(err, &revokeErr) {
+		return &SidecarResult{Code: revokeErr.Code, Message: revokeErr.Error()}
+	}
+	var mintRefusal *sidecarChildMintRefusal
+	if errors.As(err, &mintRefusal) {
+		return &SidecarResult{Code: mintRefusal.code, Message: mintRefusal.message}
+	}
+	return &SidecarResult{Message: err.Error()}
+}
+
+// An API refusal, including the stable code an app uses to distinguish it.
+type sidecarChildMintRefusal struct {
+	code    string
+	message string
+}
+
+func (self *sidecarChildMintRefusal) Error() string {
+	return self.message
 }

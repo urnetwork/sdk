@@ -13,6 +13,8 @@ func (self pageControllerListener) MemoryChanged() { self() }
 
 func (self pageControllerListener) StorageViewChanged() { self() }
 
+func (self pageControllerListener) SupportChanged() { self() }
+
 // Every controller the page may open.
 var pageControllerOpeners = map[string]*pageControllerOpener{
 	"memory": {
@@ -84,6 +86,102 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.DismissNotice()
 					case "refresh":
 						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"support": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"acknowledgeNotice": {{"text_version", pageControllerArgInteger}, {"text_revision", pageControllerArgInteger}, {"locale", pageControllerArgText}},
+			"clearReply":        nil,
+			"closeErasure":      nil,
+			"closeNotice":       nil,
+			"delete":            {{"entry", pageControllerArgText}},
+			"discard":           {{"client_ref", pageControllerArgText}},
+			"eraseRecord":       {{"entry", pageControllerArgText}},
+			"keepEditing":       nil,
+			"loadNewer":         nil,
+			"loadOlder":         nil,
+			"markSeen":          {{"key", pageControllerArgText}},
+			"openedNotice":      {{"text_version", pageControllerArgInteger}, {"text_revision", pageControllerArgInteger}, {"locale", pageControllerArgText}},
+			"refresh":           nil,
+			"replyTo":           {{"entry", pageControllerArgText}},
+			"resend":            {{"client_ref", pageControllerArgText}},
+			"restore":           {{"saved_json", pageControllerArgText}},
+			"save":              nil,
+			"search":            {{"query", pageControllerArgText}},
+			"send":              nil,
+			"sendAnyway":        nil,
+			"setAgents":         {{"may_write", pageControllerArgBool}, {"may_attach", pageControllerArgBool}},
+			"setAtNewest":       {{"at_newest", pageControllerArgBool}},
+			"setDraft":          {{"text", pageControllerArgText}},
+			"setFilter":         {{"status_id", pageControllerArgText}},
+			"showNewest":        nil,
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenSupportViewController(nil)
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "acknowledgeNotice":
+						controller.AcknowledgeNotice(args.integer("text_version"), args.integer("text_revision"), args.text("locale"))
+					case "clearReply":
+						controller.ClearReply()
+					case "closeErasure":
+						controller.CloseErasure()
+					case "closeNotice":
+						controller.CloseNotice()
+					case "delete":
+						controller.Delete(args.text("entry"))
+					case "discard":
+						controller.Discard(args.text("client_ref"))
+					case "eraseRecord":
+						controller.EraseRecord(args.text("entry"))
+					case "keepEditing":
+						controller.KeepEditing()
+					case "loadNewer":
+						controller.LoadNewer()
+					case "loadOlder":
+						controller.LoadOlder()
+					case "markSeen":
+						controller.MarkSeen(args.text("key"))
+					case "openedNotice":
+						controller.OpenedNotice(args.integer("text_version"), args.integer("text_revision"), args.text("locale"))
+					case "refresh":
+						controller.Refresh()
+					case "replyTo":
+						controller.ReplyTo(args.text("entry"))
+					case "resend":
+						controller.Resend(args.text("client_ref"))
+					case "restore":
+						controller.Restore(args.text("saved_json"))
+					case "save":
+						return controller.Save(), nil
+					case "search":
+						controller.Search(args.text("query"))
+					case "send":
+						controller.Send()
+					case "sendAnyway":
+						controller.SendAnyway()
+					case "setAgents":
+						controller.SetAgents(args.bool("may_write"), args.bool("may_attach"))
+					case "setAtNewest":
+						controller.SetAtNewest(args.bool("at_newest"))
+					case "setDraft":
+						controller.SetDraft(args.text("text"))
+					case "setFilter":
+						controller.SetFilter(args.text("status_id"))
+					case "showNewest":
+						controller.ShowNewest()
 					}
 					return nil, nil
 				},

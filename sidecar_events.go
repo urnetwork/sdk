@@ -135,50 +135,6 @@ type SidecarEventListener interface {
 	SidecarEventReceived(event *SidecarEvent)
 }
 
-// The bound event of a core event.
-func newSidecarEventOf(event *sidecar.SidecarEvent) *SidecarEvent {
-	bound := &SidecarEvent{
-		Kind:                string(event.Kind),
-		Generation:          event.Generation,
-		State:               string(event.State),
-		Reason:              string(event.Reason),
-		GroupId:             sidecarIdOf(event.GroupId),
-		SidecarId:           sidecarIdOf(event.SidecarId),
-		RepoId:              sidecarIdOf(event.RepoId),
-		RefId:               sidecarIdOf(event.RefId),
-		Path:                event.Path,
-		DropId:              sidecarIdOf(event.DropId),
-		DropState:           string(event.DropState),
-		NotBeforeMillis:     sidecarMillisOf(event.NotBefore),
-		SearchAlarm:         string(event.SearchAlarm),
-		RequestId:           sidecarIdOf(event.RequestId),
-		Outcome:             event.Outcome,
-		SendId:              sidecarIdOf(event.SendId),
-		ApprovalId:          sidecarIdOf(event.ApprovalId),
-		HeadAlarm:           string(event.HeadAlarm),
-		FirstEvidence:       sidecarBytesOf(event.Evidence[0]),
-		SecondEvidence:      sidecarBytesOf(event.Evidence[1]),
-		EvsAlarm:            string(event.EvsAlarm),
-		EvsAlarmDetail:      string(event.EvsAlarmDetail),
-		Version:             int64(event.Version),
-		PushId:              sidecarIdOf(event.PushId),
-		Count:               int64(event.Count),
-		VerifiedSinceMillis: sidecarMillisOf(event.VerifiedSince),
-		RecordAlarm:         string(event.RecordAlarm),
-		BridgeAlarm:         string(event.BridgeAlarm),
-		DnsAlarm:            string(event.DnsAlarm),
-		CtAlarm:             string(event.CtAlarm),
-		MailReceiverAlarm:   string(event.MailReceiverAlarm),
-		AuthFeatures:        event.AuthFeatures.String(),
-		DisclosureId:        event.DisclosureId,
-		Storage:             sidecarStorageStatusOf(event.Storage),
-	}
-	if erasure := event.Erasure; erasure != nil {
-		bound.Erasure = sidecarErasureOf(erasure)
-	}
-	return bound
-}
-
 // The tunables of a Sidecar's event delivery.
 type sidecarEventSettings struct {
 	// Events waiting for the delivering goroutine: 256, a burst of a generation's worth of alarms and state moves.
@@ -289,6 +245,15 @@ func (self *sidecarEventDispatch) deliver(event *sidecar.SidecarEvent, fresh boo
 			listener.SidecarEventReceived(bound)
 		})
 	}
+}
+
+// The ctx of what follows the core's events: they end first at the Sidecar's
+// Close. Nil for a Sidecar without them.
+func (self *Sidecar) eventsCtx() context.Context {
+	if self.events == nil {
+		return nil
+	}
+	return self.events.ctx
 }
 
 // Adds listener, until the answer is called.

@@ -55,16 +55,6 @@ type sidecarChildMintResult struct {
 	Error        *AuthNetworkClientError `json:"error,omitempty"`
 }
 
-// An API refusal, including the stable code an app uses to distinguish it.
-type sidecarChildMintRefusal struct {
-	code    string
-	message string
-}
-
-func (self *sidecarChildMintRefusal) Error() string {
-	return self.message
-}
-
 // Enrolls this sidecar as a child of device's client, and answers with its sidecar_id. A refusal's result carries
 // the API's code and message when minting was refused.
 func (self *Sidecar) EnrollWithDevice(device Device, callback SidecarResultCallback) {

@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // A support message the app builds a piece at a time (AN-39; QD-641, storage over RAM): each file named by its place
 // in the app's own storage rather than carried as base64 in one JSON string, which three 10 MiB files would make a
