@@ -33,7 +33,11 @@
     "unversioned": ["refresh"]
   },
   "templateReport": {
-    "unversioned": ["refresh"]
+    "unversioned": ["refresh"],
+    "left_out": {
+      "mark": "a report has no findings",
+      "resume": "a report has no checks"
+    }
   },
   "storage": {
     "unversioned": ["dismissNotice", "refresh"],

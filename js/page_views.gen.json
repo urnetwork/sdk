@@ -4042,32 +4042,8 @@
       }
     ],
     "actions": {
-      "mark": {
-        "params": [
-          {
-            "name": "checks_version",
-            "kind": "integer"
-          },
-          {
-            "name": "finding_key",
-            "kind": "text"
-          }
-        ]
-      },
       "refresh": {
         "params": []
-      },
-      "resume": {
-        "params": [
-          {
-            "name": "checks_version",
-            "kind": "integer"
-          },
-          {
-            "name": "row_key",
-            "kind": "text"
-          }
-        ]
       }
     },
     "fields": [

@@ -1153,9 +1153,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"templateReport": {
 		params: pageControllerParams{{"program_id", pageControllerArgText}},
 		actions: map[string]pageControllerParams{
-			"mark":    {{"checks_version", pageControllerArgInteger}, {"finding_key", pageControllerArgText}},
 			"refresh": nil,
-			"resume":  {{"checks_version", pageControllerArgInteger}, {"row_key", pageControllerArgText}},
 		},
 		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTemplateReportViewController(nil, args.text("program_id"))
@@ -1168,12 +1166,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
-					case "mark":
-						controller.Mark(args.integer("checks_version"), args.text("finding_key"))
 					case "refresh":
 						controller.Refresh()
-					case "resume":
-						controller.Resume(args.integer("checks_version"), args.text("row_key"))
 					}
 					return nil, nil
 				},
