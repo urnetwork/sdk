@@ -90,6 +90,7 @@ type SidecarAppHostSettings struct {
 	HostClass string `json:"host_class,omitempty"`
 	// See SidecarSettings.
 	MemoryBudgetByteCount int64 `json:"memory_budget_byte_count,omitempty"`
+	SessionCopyByteCount  int64 `json:"session_copy_byte_count,omitempty"`
 	// How long the Sidecar stays open and paused after the person leaves: 5 minutes.
 	PauseKeepMillis int64 `json:"pause_keep_millis,omitempty"`
 }

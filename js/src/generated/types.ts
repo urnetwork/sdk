@@ -1316,6 +1316,7 @@ export interface SidecarSettings {
   initially_paused?: boolean;
   components?: string[] | null;
   memory_budget_byte_count?: number;
+  session_copy_byte_count?: number;
   host_class?: string;
   daemon_socket_dir?: string;
 }
