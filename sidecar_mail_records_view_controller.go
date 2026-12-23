@@ -76,7 +76,7 @@ const SidecarMailErrorRecordsRole = "records_role"
 
 // Called when the records changed. Read GetSnapshotSince; the call says nothing
 // more, and comes on a Go thread.
-type SidecarMailRecordsListener interface {
+type SidecarMailRecordsViewListener interface {
 	MailRecordsChanged()
 }
 
@@ -429,7 +429,7 @@ func (self *sidecarMailRecordsState) dropReviews() {
 	self.stepLoading = false
 }
 
-func (self *SidecarMailRecordsViewController) AddListener(listener SidecarMailRecordsListener) Sub {
+func (self *SidecarMailRecordsViewController) AddListener(listener SidecarMailRecordsViewListener) Sub {
 	return self.listen(listener.MailRecordsChanged)
 }
 
