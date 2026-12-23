@@ -176,8 +176,10 @@ type SidecarHarnessesSnapshot struct {
 	AwayCount    int `json:"away_count"`
 	// the enclaves are among them. When not, this build cannot list them
 	EnclavesListed bool `json:"enclaves_listed"`
-	// a SidecarHarnessDeniedBy* value where a setting of the network keeps the person's devices apart, else "". With
-	// SidecarHarnessDeniedByFeature no device is in the rows, however many the person has
+	// why none of the person's devices can be opened from here, "" for no such reason: a SidecarHarnessDeniedBy* value for
+	// a setting of the network, or SidecarUnlockUnsupported on a computer that has no unlock to ask the person for. With
+	// SidecarHarnessDeniedByFeature no device is in the rows, however many the person has. A screen says it in words, and
+	// offers to open none of them
 	DevicesDeniedBy string `json:"devices_denied_by"`
 
 	// what the rows are limited to: the words, and a SidecarHarnessFilter* value or ""

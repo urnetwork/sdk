@@ -85,7 +85,7 @@ func sidecarHarnessesAnswerOf(answerJson string) (*sidecarHarnessesAnswer, error
 		return nil, errSidecarHarnessesAnswer
 	}
 	answer := &sidecarHarnessesAnswer{
-		enclavesListed: !slices.Contains(listed.NotBuilt, "enclaves"), devicesDeniedBy: sidecarHarnessDeniedByOf(listed.DevicesDeniedBy),
+		enclavesListed: !slices.Contains(listed.NotBuilt, "enclaves"), devicesDeniedBy: sidecarHarnessesDeniedByOf(listed.DevicesDeniedBy),
 	}
 	keys := map[string]bool{}
 	for _, entry := range listed.Harnesses {
@@ -97,6 +97,15 @@ func sidecarHarnessesAnswerOf(answerJson string) (*sidecarHarnessesAnswer, error
 		answer.rows = append(answer.rows, row)
 	}
 	return answer, nil
+}
+
+// Why none of the devices can be opened from here, as a screen has it: "" for none, and for a reason that this build has
+// no words for.
+func sidecarHarnessesDeniedByOf(reason string) string {
+	if reason == sidecar.HarnessLinkUnlockUnsupported {
+		return SidecarUnlockUnsupported
+	}
+	return sidecarHarnessDeniedByOf(reason)
 }
 
 // The core's reason as a screen has it, "" for one that this build has no words for.

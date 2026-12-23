@@ -26,6 +26,10 @@ type sidecarManagedHarnesses struct {
 	hosts   map[string]*sidecarManagedHarness
 	agents  map[string]*sidecarManagedHarness
 	dialogs map[string]*sidecarManagedHarness
+	// each device's own session with ur daemon, by the device's name
+	devices map[string]*sidecarHarnessDeviceLink
+	// the views that wait for the person's permission
+	asking map[*sidecarManagedHarness]bool
 }
 
 // One authenticated view and its event reader. Closing a view never
@@ -39,8 +43,12 @@ type sidecarManagedHarness struct {
 	pack     bool
 	network  string
 	watching bool
-	life     context.Context
-	stop     context.CancelFunc
+	// in whose name a device is opened, nil where nobody was named
+	member *sidecarHarnessMember
+	// a device's own session with ur daemon, nil in process
+	device *sidecarHarnessDeviceLink
+	life   context.Context
+	stop   context.CancelFunc
 }
 
 // Lazily obtain this view's native control, or use its daemon backend.
@@ -48,7 +56,8 @@ func (self *SidecarHarness) management() *sidecarManagedHarnesses {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	if self.managed == nil {
-		state := &sidecarManagedHarnesses{hosts: map[string]*sidecarManagedHarness{}, agents: map[string]*sidecarManagedHarness{}, dialogs: map[string]*sidecarManagedHarness{}}
+		state := &sidecarManagedHarnesses{hosts: map[string]*sidecarManagedHarness{}, agents: map[string]*sidecarManagedHarness{}, dialogs: map[string]*sidecarManagedHarness{},
+			devices: map[string]*sidecarHarnessDeviceLink{}, asking: map[*sidecarManagedHarness]bool{}}
 		if self.args != nil && self.args.local != nil {
 			state.client = self.args.local.NewHarnessRemoteControl(self.ctx())
 		}
@@ -66,7 +75,11 @@ func (self *SidecarHarness) managedCall(ctx context.Context, view *sidecarManage
 			return nil, errSidecarHarnessAgent
 		}
 		request.Harness, request.View = view.name, view.handle
+		if view.member != nil && view.handle == "" {
+			request.ExpectedMemberId = &view.member.id
+		}
 	}
+	permit := operation == sidecar.HarnessRemotePermit
 	if body != nil {
 		raw, err := json.Marshal(body)
 		if err != nil {
@@ -76,16 +89,20 @@ func (self *SidecarHarness) managedCall(ctx context.Context, view *sidecarManage
 	}
 	if client := self.management().client; client != nil {
 		reply, err := client.Call(ctx, request)
-		if err == nil && (reply == nil || operation != "unmanage" && reply.Joined != (view != nil && view.joined)) {
+		if err == nil && (reply == nil || operation != "unmanage" && !permit && reply.Joined != (view != nil && view.joined)) {
 			return nil, errSidecarHarnessAgent
 		}
 		return reply, err
 	}
 	result := &sidecar.HarnessRemoteReply{}
-	if err := self.remote().call(ctx, sidecar.HarnessDaemonMethodRemote, request, true, result); err != nil {
+	if view != nil && sidecarHarnessIsDevice(view.name) {
+		if err := self.deviceCall(ctx, view, request, result); err != nil {
+			return nil, err
+		}
+	} else if err := self.remote().call(ctx, sidecar.HarnessDaemonMethodRemote, request, true, result); err != nil {
 		return nil, err
 	}
-	if view != nil && view.pack && (ctx.Err() != nil || self.network() != view.network) || operation != "unmanage" && result.Joined != (view != nil && view.joined) {
+	if view != nil && view.pack && (ctx.Err() != nil || self.network() != view.network) || operation != "unmanage" && !permit && result.Joined != (view != nil && view.joined) {
 		return nil, errSidecarHarnessAgent
 	}
 	return result, nil
@@ -161,7 +178,7 @@ func (self *SidecarHarness) openManaged(harness, session string) (string, error)
 // A join can reuse only its own still-live restricted view. It must never
 // route a prompt through an earlier full attachment or management link.
 func (self *SidecarHarness) openManagedMode(harness, session string, joined bool) (string, error) {
-	return self.openManagedRoute(harness, session, joined, nil)
+	return self.openManagedRoute(self.ctx(), nil, harness, session, joined, nil)
 }
 
 // The exact private installation, session and review open only the
@@ -176,17 +193,38 @@ func (self *SidecarHarness) TalkPack(requestJson string) (string, error) {
 		if err != nil || id == (sidecar.Id{}) || id.String() != request.Session {
 			return "", errSidecarHarnessRequest
 		}
-		return self.openManagedRoute("import:"+request.Input, request.Session, false, &request)
+		return self.openManagedRoute(self.ctx(), nil, "import:"+request.Input, request.Session, false, &request)
 	})
 }
 
 // The daemon resolves the actual target, including a possible suffix on
 // an installed enclave name. It never resolves a user-chosen host here.
-func (self *SidecarHarness) openManagedRoute(harness, session string, joined bool, pack *sidecar.ProgramImportTalk) (string, error) {
+// A device is opened in member's name, and the person is asked before
+// anything is locked. ctx ends that asking alone.
+func (self *SidecarHarness) openManagedRoute(ctx context.Context, member *sidecarHarnessMember, harness, session string, joined bool, pack *sidecar.ProgramImportTalk) (string, error) {
 	if harness == "" || joined && session == "" {
 		return "", errSidecarHarnessRequest
 	}
 	state := self.management()
+	life, stop := context.WithCancel(self.ctx())
+	view := &sidecarManagedHarness{name: harness, session: session, joined: joined, pack: pack != nil, life: life, stop: stop, member: member}
+	if member != nil && sidecarHarnessIsDevice(harness) {
+		if err := self.permitManaged(ctx, state, view); err != nil {
+			stop()
+			return "", sidecarHarnessLinkError(err)
+		}
+	}
+	agent, err := self.openPermitted(state, view, pack)
+	if err != nil {
+		stop()
+		return "", sidecarHarnessLinkError(err)
+	}
+	return agent, nil
+}
+
+// Opens view, or answers the one that is open already, in view's place.
+func (self *SidecarHarness) openPermitted(state *sidecarManagedHarnesses, view *sidecarManagedHarness, pack *sidecar.ProgramImportTalk) (string, error) {
+	harness, session, joined, life, stop := view.name, view.session, view.joined, view.life, view.stop
 	state.changes.Lock()
 	defer state.changes.Unlock()
 	state.lock.Lock()
@@ -227,10 +265,9 @@ func (self *SidecarHarness) openManagedRoute(harness, session string, joined boo
 				return "", errSidecarHarnessAgent
 			}
 		}
+		stop()
 		return prior.agent, nil
 	}
-	life, stop := context.WithCancel(self.ctx())
-	view := &sidecarManagedHarness{name: harness, session: session, joined: joined, pack: pack != nil, life: life, stop: stop}
 	var expectedModel string
 	if pack != nil {
 		view.network = self.network()
@@ -340,13 +377,7 @@ func (self *SidecarHarness) Attach(harness string, sessionId string) (string, er
 // agent is bound to this restricted view until it is released.
 func (self *SidecarHarness) Join(harness string, sessionId string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		id, err := sidecar.ParseId(sessionId)
-		if err != nil || id == (sidecar.Id{}) || id.String() != sessionId {
-			return "", errSidecarHarnessRequest
-		}
-		name, ok := strings.CutPrefix(harness, "device:")
-		holder, err := sidecar.ParseId(name)
-		if !ok || err != nil || holder == (sidecar.Id{}) || holder.String() != name {
+		if !sidecarHarnessJoinable(harness, sessionId) {
 			return "", errSidecarHarnessRequest
 		}
 		return self.openManagedMode(harness, sessionId, true)
@@ -600,6 +631,7 @@ func (self *SidecarHarness) releaseManaged(state *sidecarManagedHarnesses, view 
 func (self *SidecarHarness) Unmanage(harness string) {
 	trace(func() {
 		state := self.management()
+		state.dropAsking(harness)
 		state.changes.Lock()
 		defer state.changes.Unlock()
 		state.lock.Lock()
