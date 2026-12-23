@@ -2425,6 +2425,7 @@ inline constexpr const char* SidecarRunChoiceOnce = "once";
 inline constexpr const char* SidecarRunChoicePaidModel = "paid_model";
 inline constexpr const char* SidecarRunChoiceRaiseBudget = "raise_budget";
 inline constexpr const char* SidecarRunChoiceRetry = "retry";
+inline constexpr const char* SidecarRunChoiceSendAnyway = "send_anyway";
 inline constexpr const char* SidecarRunChoiceSteer = "steer";
 inline constexpr const char* SidecarRunChoiceStop = "stop";
 inline constexpr const char* SidecarRunChoiceWaitForReset = "wait_for_reset";
@@ -2441,6 +2442,7 @@ inline constexpr const char* SidecarRunFurtherDo = "do";
 inline constexpr const char* SidecarRunFurtherOffer = "offer";
 inline constexpr const char* SidecarRunLater = "later";
 inline constexpr const char* SidecarRunOverdue = "overdue";
+inline constexpr const char* SidecarRunPurposeDeliveryReview = "delivery_review";
 inline constexpr const char* SidecarRunPurposeModel = "model";
 inline constexpr const char* SidecarRunPurposeModelFailure = "model_failure";
 inline constexpr const char* SidecarRunPurposeNone = "";
@@ -2639,6 +2641,7 @@ inline constexpr const char* SidecarShellScreenConversation = "support_conversat
 inline constexpr const char* SidecarShellScreenEarningsKey = "earnings_key";
 inline constexpr const char* SidecarShellScreenLeaderboard = "leaderboard";
 inline constexpr const char* SidecarShellScreenNeedsYou = "needs_you";
+inline constexpr const char* SidecarShellScreenProgram = "program";
 inline constexpr const char* SidecarShellScreenProviderLocations = "provider_locations";
 inline constexpr const char* SidecarShellScreenSettings = "settings";
 inline constexpr const char* SidecarShellScreenStorage = "storage";
@@ -2715,6 +2718,9 @@ inline constexpr const char* SidecarStorageMoveActNone = "";
 inline constexpr const char* SidecarStorageMoveActPause = "pause";
 inline constexpr const char* SidecarStorageMoveActResume = "resume";
 inline constexpr const char* SidecarStorageMoveActStart = "start";
+inline constexpr const char* SidecarStorageMoveNotHereDevice = "device";
+inline constexpr const char* SidecarStorageMoveNotHereNone = "";
+inline constexpr const char* SidecarStorageMoveNotHerePhone = "phone";
 inline constexpr const char* SidecarStorageMoveRepoClash = "clash";
 inline constexpr const char* SidecarStorageMoveRepoElsewhere = "elsewhere";
 inline constexpr const char* SidecarStorageMoveRepoFreeing = "freeing";
@@ -13854,6 +13860,7 @@ struct SidecarRunRequest {
 	bool always_wait{};
 	bool always_wait_failed{};
 	int64_t plan_revision{};
+	std::optional<SidecarDeliveryReview> review;
 	std::optional<SidecarDisclosureText> disclosure;
 	std::optional<SidecarReadState> disclosure_read;
 	bool can_answer{};
@@ -14050,6 +14057,7 @@ struct SidecarSessionsSnapshot {
 	int64_t session_count{};
 	std::optional<SidecarSessionDeviceList> devices;
 	std::string device_id{};
+	bool can_filter{};
 	std::string query{};
 	std::string search{};
 	bool can_retry_search{};
@@ -14098,6 +14106,7 @@ struct SidecarShellLanding {
 	bool tap{};
 	std::optional<StringList> screen_ids;
 	bool once{};
+	std::string item_id{};
 };
 
 struct SidecarShellRow {
@@ -14455,6 +14464,7 @@ struct SidecarStorageMove {
 	bool can_pause{};
 	bool can_resume{};
 	bool not_here{};
+	std::string not_here_id{};
 	std::string error_id{};
 	std::string error_text{};
 };
@@ -59655,6 +59665,9 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarRunRequest& v)
 	j["always_wait"] = v.always_wait;
 	j["always_wait_failed"] = v.always_wait_failed;
 	j["plan_revision"] = v.plan_revision;
+	if (v.review) {
+		j["review"] = *v.review;
+	}
 	if (v.disclosure) {
 		j["disclosure"] = *v.disclosure;
 	}
@@ -59734,6 +59747,11 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarRunRequest& 
 	}
 	if (auto it = j.find("plan_revision"); it != j.end() && !it->is_null()) {
 		it->get_to(v.plan_revision);
+	}
+	if (auto it = j.find("review"); it != j.end() && !it->is_null()) {
+		SidecarDeliveryReview tmp{};
+		it->get_to(tmp);
+		v.review = std::move(tmp);
 	}
 	if (auto it = j.find("disclosure"); it != j.end() && !it->is_null()) {
 		SidecarDisclosureText tmp{};
@@ -60656,6 +60674,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarSessionsSnapsh
 		j["devices"] = *v.devices;
 	}
 	j["device_id"] = v.device_id;
+	j["can_filter"] = v.can_filter;
 	j["query"] = v.query;
 	j["search"] = v.search;
 	j["can_retry_search"] = v.can_retry_search;
@@ -60713,6 +60732,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarSessionsSnap
 	}
 	if (auto it = j.find("device_id"); it != j.end() && !it->is_null()) {
 		it->get_to(v.device_id);
+	}
+	if (auto it = j.find("can_filter"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_filter);
 	}
 	if (auto it = j.find("query"); it != j.end() && !it->is_null()) {
 		it->get_to(v.query);
@@ -60920,6 +60942,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarShellLanding& 
 		j["screen_ids"] = *v.screen_ids;
 	}
 	j["once"] = v.once;
+	j["item_id"] = v.item_id;
 }
 URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarShellLanding& v) {
 	if (!j.is_object()) {
@@ -60938,6 +60961,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarShellLanding
 	}
 	if (auto it = j.find("once"); it != j.end() && !it->is_null()) {
 		it->get_to(v.once);
+	}
+	if (auto it = j.find("item_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.item_id);
 	}
 }
 
@@ -62413,6 +62439,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarStorageMove& v
 	j["can_pause"] = v.can_pause;
 	j["can_resume"] = v.can_resume;
 	j["not_here"] = v.not_here;
+	j["not_here_id"] = v.not_here_id;
 	j["error_id"] = v.error_id;
 	j["error_text"] = v.error_text;
 }
@@ -62515,6 +62542,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarStorageMove&
 	}
 	if (auto it = j.find("not_here"); it != j.end() && !it->is_null()) {
 		it->get_to(v.not_here);
+	}
+	if (auto it = j.find("not_here_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.not_here_id);
 	}
 	if (auto it = j.find("error_id"); it != j.end() && !it->is_null()) {
 		it->get_to(v.error_id);

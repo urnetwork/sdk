@@ -69,3 +69,47 @@ func TestSidecarRunRequestThatNoViewCanAnswer(t *testing.T) {
 		}
 	}
 }
+
+// T70: what did not pass its review is told as fields, whole, with what each answer does. One that has none is told as the
+// core's text, with its lines.
+func TestSidecarRunRequestOfAFailedReview(t *testing.T) {
+	request := &sidecar.HarnessUiRequest{
+		Id: "delivery_review/7", Method: sidecar.HarnessUiSelect, Title: "Didn't pass review (major)\nThe tests pass",
+		Options: []string{SidecarDeliveryAnswerStop, SidecarDeliveryAnswerSendAnyway, SidecarDeliveryAnswerRetry},
+		Review: &sidecar.DeliveryReviewCard{
+			Model: "gemma", Severity: SidecarReviewSeverityMajor,
+			Reasons: []sidecar.HarnessReviewReason{{Criterion: "The tests pass", Finding: "Two fail", Evidence: "go test"}},
+			Actions: []*sidecar.DeliveryReviewAction{{
+				Kind:   "mail_send",
+				Fields: []*sidecar.DeliveryReviewField{{Name: "recipients", Value: "ada@example.com"}}, Sections: []*sidecar.DeliveryReviewSection{},
+				Subject: "Done", Text: []string{"All tests pass."},
+			}},
+			Result: []string{},
+		},
+	}
+	asked := sidecarRunRequestAskedOf(request)
+	if asked == nil || asked.kind != SidecarRunRequestSelect || asked.purpose != SidecarRunPurposeDeliveryReview || asked.title != "" || asked.message != "" {
+		t.Fatalf("it is %+v", asked)
+	}
+	if review := asked.review; review == nil || review.Severity != SidecarReviewSeverityMajor || review.Reasons.Len() != 1 || review.Reasons.Get(0).Finding != "Two fail" ||
+		review.Actions.Len() != 1 || review.Actions.Get(0).Subject != "Done" {
+		t.Fatalf("its review is %+v", asked.review)
+	}
+	choices := []string{SidecarRunChoiceStop, SidecarRunChoiceSendAnyway, SidecarRunChoiceRetry}
+	for i, option := range asked.options {
+		if option.Option != request.Options[i] || option.Choice != choices[i] {
+			t.Fatalf("option %d is %+v", i, *option)
+		}
+	}
+	words := *request
+	words.Review = nil
+	if asked := sidecarRunRequestAskedOf(&words); asked.purpose != SidecarRunPurposeDeliveryReview || asked.review != nil || asked.message != request.Title {
+		t.Fatalf("without fields it is %+v", asked)
+	}
+	// an answer this build does not know leaves it a question as every other
+	other := *request
+	other.Options = []string{SidecarDeliveryAnswerStop, "Send twice"}
+	if asked := sidecarRunRequestAskedOf(&other); asked.purpose != SidecarRunPurposeNone || asked.review != nil || asked.title == "" || asked.options[0].Choice != SidecarRunChoiceNone {
+		t.Fatalf("with another answer it is %+v", asked)
+	}
+}
