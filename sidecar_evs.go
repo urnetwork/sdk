@@ -490,7 +490,7 @@ func (self *Sidecar) GetEvs() *SidecarEvs {
 			if local := self.local; local != nil {
 				backend.current = func() *sidecar.EvsClient {
 					if replica := local.MemberReplica(); replica != nil {
-						return replica.Evs()
+						return replica.ComponentEvs()
 					}
 					return nil
 				}
