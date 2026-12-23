@@ -29,9 +29,24 @@ func (self *SidecarCloudSetup) runCreate(ctx context.Context, stackId sidecar.Id
 		tell(resource)
 	}
 	reattaching := planned == nil
+	// why a resumed stack's first read failed, until the wizard answered the resume
+	var unread error
 	lastStep := resource.Step
 	for ctx.Err() == nil {
 		status, signIn, err := self.createProgress(ctx, stackId, request)
+		if err != nil && reattaching && sidecarCloudCodeOf(err) == sidecar.CloudCodeSignIn {
+			// Another device's machine reads as one to sign in for, and no sign-in lets this device go on with a create that
+			// device began (DESIGN-COMPUTE 11.7). The wizard says which it is, before it asks the cloud anything.
+			reattaching, unread, request = false, err, &sidecar.CloudCreateParams{StackId: &stackId}
+			continue
+		}
+		if err == nil && unread != nil {
+			if status.Record.Step == sidecar.CloudStepDesignate {
+				// nothing was left to go on with, so the sign-in is what the machine needs
+				err = unread
+			}
+			unread = nil
+		}
 		if err != nil {
 			tell(sidecarCloudFailed(resource, err))
 			return

@@ -112,6 +112,42 @@ func TestSidecarCloudResumesById(t *testing.T) {
 	}
 }
 
+// A machine this device keeps no credential for reads as one to sign in for. Its resume says instead what no sign-in
+// changes, that the device which began the create goes on with it, and a finished one still asks for the sign-in.
+func TestSidecarCloudResumeOfAnotherDevicesStack(t *testing.T) {
+	stackId := sidecar.NewId()
+	for _, c := range []struct {
+		create error
+		want   string
+	}{
+		{create: &sidecarControlError{Message: "CLOUD_INVALID: create resumes on the device that began it"}, want: sidecar.CloudCodeInvalid},
+		{want: sidecar.CloudCodeSignIn},
+	} {
+		daemon := newTestCloudDaemon(func(method string, params json.RawMessage, confirmed bool) (any, error) {
+			if method == sidecarControlMethodCloudStatus {
+				return nil, &sidecarControlError{Message: "CLOUD_SIGN_IN: this device keeps no Google Cloud credential for the stack"}
+			}
+			if method != sidecarControlMethodCloudCreate || !confirmed {
+				return nil, errors.New("unexpected method")
+			}
+			if c.create != nil {
+				return nil, c.create
+			}
+			return &sidecar.CloudCreateResult{Record: &sidecar.CloudStackRecord{StackId: stackId, Step: sidecar.CloudStepDesignate}}, nil
+		})
+		setup := newSidecarCloudSetup(&sidecarComputeArgs{remote: daemon}, nil)
+		listener := newTestCloudListener()
+		setup.Resume(sidecarIdOfValue(stackId), listener)
+		failed := listener.next(t)
+		setup.running.Wait()
+		setup.close()
+		if failed.State != sidecarCloudStateFailed || failed.Code != c.want ||
+			!slices.Equal(daemon.methods(), []string{sidecarControlMethodCloudStatus, sidecarControlMethodCloudCreate}) {
+			t.Errorf("the resume answered %+v after %v, want %s", failed, daemon.methods(), c.want)
+		}
+	}
+}
+
 // The setup token stays at the adapter. Only an offered choice on this open sign-in can finish it.
 func TestSidecarCloudPicksOfferedProject(t *testing.T) {
 	const redirect = "https://signin.sdktest.example/back?code=synthetic"
