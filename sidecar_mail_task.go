@@ -81,6 +81,21 @@ func sidecarMailNotDone(err error) error {
 	return &sidecarMailRefusal{code: sidecarMailErrorIdOf(err)}
 }
 
+// What a person's approval would do, and may be told not to.
+type sidecarMailApprovals interface {
+	// Whether the approval does nothing any more. False: it was used already, or
+	// none waits. The answer may take seconds, since another process may hold the
+	// approval: never on a view's goroutine
+	withdrawApproval(approvalId string) bool
+}
+
+// Withdraws an approval whose answer nobody waits for.
+func sidecarMailWithdraw(approvals sidecarMailApprovals, approvalId string) {
+	go connect.HandleError(func() {
+		approvals.withdrawApproval(approvalId)
+	})
+}
+
 // Withdraws an approval that waits once its member is not signed in any more:
 // what they had asked for is not done then. The screen they asked on may have
 // closed by then, so this asks by itself, until ctx ends with the wait. withdraw

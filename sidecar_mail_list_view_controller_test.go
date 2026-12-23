@@ -699,6 +699,37 @@ func TestMailListOfAGroup(t *testing.T) {
 	})
 }
 
+// A page that was read before the book came, and lands after it, is named from
+// the book.
+func TestMailListNamesAPageFromTheBookThereIsAsItLands(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		box := newTestMailbox(4)
+		list := newTestMailList(t, ownerCtx, box)
+		defer list.Close()
+		list.act(list.ShowAllInboxes, list.Start)
+		if name := list.row(3).InboxName; name != "sam@" {
+			t.Fatalf("a row is tagged %q", name)
+		}
+		list.act(func() {
+			list.do(func() {
+				desk := list.pages.desk
+				list.pages.desk = func() *sidecarMailDeskState {
+					early := *desk()
+					early.book = nil
+					return &early
+				}
+			})
+		})
+		box.takeRequests()
+		box.change(1, func(mail *sidecarDeskMail) { mail.subject = "Another" })
+		box.tell(false)
+		list.act()
+		if row := list.row(3); len(box.takeRequests()) == 0 || row.Subject != "Another" || row.InboxName != "sam@" {
+			t.Errorf("a page read before the book is tagged %q, with the subject %q", row.InboxName, row.Subject)
+		}
+	})
+}
+
 func TestMailListFollowsTheBook(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		box := newTestMailbox(4)
@@ -720,8 +751,9 @@ func TestMailListFollowsTheBook(t *testing.T) {
 		}
 		rename(func(book *sidecarDeskBook) { book.addresses[1].displayName = "Sam" })
 		now := list.act()
-		if len(box.takeRequests()) != 0 || list.row(3).InboxName != "Sam" || untouched.InboxName != "sam@" || now.Version <= before.Version {
-			t.Errorf("the rows are tagged %q", list.row(3).InboxName)
+		if requests := box.takeRequests(); len(requests) != 0 || list.row(3).InboxName != "Sam" || untouched.InboxName != "sam@" || now.Version <= before.Version {
+			t.Errorf("the rows are tagged %q, and were %q, version %d after %d, with %d reads", list.row(3).InboxName, untouched.InboxName,
+				now.Version, before.Version, len(requests))
 		}
 		rename(func(book *sidecarDeskBook) { book.groups[0].inAllInboxes = false })
 		if now = list.act(); now.Chips.Len() != 2 {

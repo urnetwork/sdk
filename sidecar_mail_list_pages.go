@@ -133,12 +133,32 @@ func (self sidecarMailMark) compare(mark sidecarMailMark) int {
 	return cmp.Or(cmp.Compare(mark.timeMillis, self.timeMillis), strings.Compare(mark.id, self.id))
 }
 
-// What a list tells its controller of a read beside its rows.
+// What a read says beside its rows.
 type sidecarMailPagesNote struct {
 	// nothing was found in the pages asked: the person says whether to go on
 	paused bool
 	// some of the mail here cannot be read on this device
 	unreadable bool
+}
+
+// The facts of a page, for the list's setFacts.
+type sidecarMailPageFacts struct {
+	note sidecarMailPagesNote
+	// the book the rows were named from, nil for none yet
+	book *sidecarDeskBook
+	// the page's own, which no window holds yet
+	rows []*SidecarMailRow
+}
+
+// Names the rows from the book there is now: another may have come while the page
+// was on its way.
+func (self *sidecarMailPageFacts) rename(scope sidecarMailScope, book *sidecarDeskBook) {
+	if book == self.book {
+		return
+	}
+	for _, row := range self.rows {
+		row.InboxName = scope.inboxNameOf(row.mail, book)
+	}
 }
 
 // The rows of a window (sidecarListSource). One read runs at a time; one that a
@@ -151,8 +171,6 @@ type sidecarMailPages struct {
 	held func() []*SidecarMailRow
 	// the desk's state now, with the changes the person made
 	desk func() *sidecarMailDeskState
-	// told on the read's goroutine, before the read answers
-	note func(note sidecarMailPagesNote)
 
 	stateLock sync.Mutex
 	// the book held the group
@@ -173,7 +191,6 @@ func newSidecarMailPages(
 	scope sidecarMailScope,
 	held func() []*SidecarMailRow,
 	desk func() *sidecarMailDeskState,
-	note func(note sidecarMailPagesNote),
 ) *sidecarMailPages {
 	return &sidecarMailPages{
 		source:   source,
@@ -181,7 +198,6 @@ func newSidecarMailPages(
 		scope:    scope,
 		held:     held,
 		desk:     desk,
-		note:     note,
 	}
 }
 
@@ -232,11 +248,9 @@ func (self *sidecarMailPages) readPage(ctx context.Context, request *sidecarPage
 		kept := *row
 		page.rows = append(page.rows, &kept)
 	}
-	self.note(func() sidecarMailPagesNote {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		return self.said
-	}())
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	page.facts = &sidecarMailPageFacts{note: self.said, book: now.book, rows: page.rows}
 	return page, nil
 }
 

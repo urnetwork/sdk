@@ -211,7 +211,7 @@ func TestMailToolsCalendars(t *testing.T) {
 		}
 	}
 	same := testCalendar("1", func(calendar *sidecarDeskCalendar) { calendar.calendar, calendar.host = "HOME", "home" }).snapshot()
-	if same.Calendar != "" || same.Host != "" || !same.Default || !same.Writable {
+	if same.Calendar != "" || same.Host != "" || !same.IsDefault || !same.Writable {
 		t.Errorf("a name said three times shows as %+v", same)
 	}
 }
