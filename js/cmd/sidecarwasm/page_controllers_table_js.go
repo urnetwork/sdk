@@ -29,9 +29,13 @@ func (self pageControllerListener) MailSearchChanged() { self() }
 
 func (self pageControllerListener) MemoryChanged() { self() }
 
+func (self pageControllerListener) ModelSettingsViewChanged() { self() }
+
 func (self pageControllerListener) NewCategoryChanged() { self() }
 
 func (self pageControllerListener) NewGroupChanged() { self() }
+
+func (self pageControllerListener) PlanChanged() { self() }
 
 func (self pageControllerListener) StorageViewChanged() { self() }
 
@@ -579,6 +583,93 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
+	"modelSettings": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"allowEvery":        nil,
+			"cancelAllowed":     nil,
+			"cancelReset":       nil,
+			"cancelResidency":   nil,
+			"chooseExit":        {{"key", pageControllerArgText}},
+			"clearError":        nil,
+			"closeExits":        nil,
+			"confirmReset":      {{"revision", pageControllerArgText}},
+			"editAllowed":       nil,
+			"loadMoreAllowed":   nil,
+			"openExits":         {{"provider", pageControllerArgText}, {"away", pageControllerArgText}},
+			"openReset":         nil,
+			"refresh":           nil,
+			"saveAllowed":       nil,
+			"saveResidency":     nil,
+			"setAllowed":        {{"name", pageControllerArgText}, {"allowed", pageControllerArgBool}},
+			"setAllowedQuery":   {{"query", pageControllerArgText}},
+			"setCacheLonger":    {{"mode", pageControllerArgText}},
+			"setDefault":        {{"name", pageControllerArgText}, {"effort", pageControllerArgText}},
+			"setResidencyPlace": {{"place", pageControllerArgText}, {"on", pageControllerArgBool}},
+			"setResidencyRule":  {{"rule", pageControllerArgText}},
+			"setTeeOnly":        {{"tee_only", pageControllerArgBool}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenModelSettingsViewController(nil)
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "allowEvery":
+						controller.AllowEvery()
+					case "cancelAllowed":
+						controller.CancelAllowed()
+					case "cancelReset":
+						controller.CancelReset()
+					case "cancelResidency":
+						controller.CancelResidency()
+					case "chooseExit":
+						controller.ChooseExit(args.text("key"))
+					case "clearError":
+						controller.ClearError()
+					case "closeExits":
+						controller.CloseExits()
+					case "confirmReset":
+						controller.ConfirmReset(args.text("revision"))
+					case "editAllowed":
+						controller.EditAllowed()
+					case "loadMoreAllowed":
+						controller.LoadMoreAllowed()
+					case "openExits":
+						controller.OpenExits(args.text("provider"), args.text("away"))
+					case "openReset":
+						controller.OpenReset()
+					case "refresh":
+						controller.Refresh()
+					case "saveAllowed":
+						controller.SaveAllowed()
+					case "saveResidency":
+						controller.SaveResidency()
+					case "setAllowed":
+						controller.SetAllowed(args.text("name"), args.bool("allowed"))
+					case "setAllowedQuery":
+						controller.SetAllowedQuery(args.text("query"))
+					case "setCacheLonger":
+						controller.SetCacheLonger(args.text("mode"))
+					case "setDefault":
+						controller.SetDefault(args.text("name"), args.text("effort"))
+					case "setResidencyPlace":
+						controller.SetResidencyPlace(args.text("place"), args.bool("on"))
+					case "setResidencyRule":
+						controller.SetResidencyRule(args.text("rule"))
+					case "setTeeOnly":
+						controller.SetTeeOnly(args.bool("tee_only"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"newCategory": {
 		params: nil,
 		actions: map[string]pageControllerParams{
@@ -654,6 +745,63 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SearchPeople(args.text("query"))
 					case "setPrivate":
 						controller.SetPrivate(args.bool("private"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"runPlan": {
+		params: pageControllerParams{{"agent_id", pageControllerArgText}, {"run_id", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"closeStep":         nil,
+			"loadEarlier":       nil,
+			"loadNextItems":     nil,
+			"loadPreviousItems": nil,
+			"openStep":          {{"key", pageControllerArgText}},
+			"refresh":           nil,
+			"refreshItems":      nil,
+			"setItemsAtStart":   {{"at_start", pageControllerArgBool}},
+			"setItemsCell":      {{"cell", pageControllerArgInteger}},
+			"setItemsCellCount": {{"count", pageControllerArgInteger}},
+			"setItemsSearch":    {{"search", pageControllerArgText}},
+			"setItemsState":     {{"items_state", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenRunPlanViewController(nil, args.text("agent_id"), args.text("run_id"))
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "closeStep":
+						controller.CloseStep()
+					case "loadEarlier":
+						controller.LoadEarlier()
+					case "loadNextItems":
+						controller.LoadNextItems()
+					case "loadPreviousItems":
+						controller.LoadPreviousItems()
+					case "openStep":
+						controller.OpenStep(args.text("key"))
+					case "refresh":
+						controller.Refresh()
+					case "refreshItems":
+						controller.RefreshItems()
+					case "setItemsAtStart":
+						controller.SetItemsAtStart(args.bool("at_start"))
+					case "setItemsCell":
+						controller.SetItemsCell(args.integer("cell"))
+					case "setItemsCellCount":
+						controller.SetItemsCellCount(args.integer("count"))
+					case "setItemsSearch":
+						controller.SetItemsSearch(args.text("search"))
+					case "setItemsState":
+						controller.SetItemsState(args.text("items_state"))
 					}
 					return nil, nil
 				},

@@ -264,6 +264,9 @@
     ],
     "left_out": {
       "getPlaces": "it answers a list, which an action of the page can't"
+    },
+    "lists": {
+      "allow.list": "allow.rows"
     }
   }
 }

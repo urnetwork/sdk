@@ -1778,6 +1778,293 @@
       "rows.text_byte_limit"
     ]
   },
+  "modelSettings": {
+    "params": [],
+    "actions": {
+      "allowEvery": {
+        "params": []
+      },
+      "cancelAllowed": {
+        "params": []
+      },
+      "cancelReset": {
+        "params": []
+      },
+      "cancelResidency": {
+        "params": []
+      },
+      "chooseExit": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "clearError": {
+        "params": []
+      },
+      "closeExits": {
+        "params": []
+      },
+      "confirmReset": {
+        "params": [
+          {
+            "name": "revision",
+            "kind": "text"
+          }
+        ]
+      },
+      "editAllowed": {
+        "params": []
+      },
+      "loadMoreAllowed": {
+        "params": []
+      },
+      "openExits": {
+        "params": [
+          {
+            "name": "provider",
+            "kind": "text"
+          },
+          {
+            "name": "away",
+            "kind": "text"
+          }
+        ]
+      },
+      "openReset": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "saveAllowed": {
+        "params": []
+      },
+      "saveResidency": {
+        "params": []
+      },
+      "setAllowed": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          },
+          {
+            "name": "allowed",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setAllowedQuery": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      },
+      "setCacheLonger": {
+        "params": [
+          {
+            "name": "mode",
+            "kind": "text"
+          }
+        ]
+      },
+      "setDefault": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          },
+          {
+            "name": "effort",
+            "kind": "text"
+          }
+        ]
+      },
+      "setResidencyPlace": {
+        "params": [
+          {
+            "name": "place",
+            "kind": "text"
+          },
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setResidencyRule": {
+        "params": [
+          {
+            "name": "rule",
+            "kind": "text"
+          }
+        ]
+      },
+      "setTeeOnly": {
+        "params": [
+          {
+            "name": "tee_only",
+            "kind": "bool"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "models_read",
+      "models_read.state",
+      "models_read.stale",
+      "models_read.can_retry",
+      "models_read.refreshing",
+      "models_read.updated_at_millis",
+      "models_read.error_id",
+      "can_change",
+      "unreadable",
+      "unreadable_reason",
+      "picks",
+      "picks.task",
+      "picks.uses",
+      "picks.key",
+      "picks.worker",
+      "picks.mentor",
+      "picks.role",
+      "picks.local",
+      "picks.unavailable",
+      "default_model",
+      "default_model.uses",
+      "default_model.key",
+      "default_model.name",
+      "default_model.local",
+      "default_model.effort",
+      "default_model.efforts",
+      "default_model.unavailable",
+      "tee_only",
+      "team_tee_only",
+      "can_set_cache",
+      "cache_longer",
+      "cache_line",
+      "cache_rows",
+      "cache_rows.name",
+      "cache_rows.cached_basis_points",
+      "allows_every",
+      "allowed_count",
+      "model_count",
+      "allow",
+      "allow.query",
+      "allow.list",
+      "allow.list.count",
+      "allow.list.total_count",
+      "allow.list.has_older",
+      "allow.list.has_newer",
+      "allow.list.older",
+      "allow.list.newer",
+      "allow.list.reset",
+      "allow.list.edits",
+      "allow.list.edits.start",
+      "allow.list.edits.removed",
+      "allow.list.edits.added",
+      "allow.rows",
+      "allow.rows.key",
+      "allow.rows.version",
+      "allow.rows.name",
+      "allow.rows.provider",
+      "allow.rows.provider_name",
+      "allow.rows.label",
+      "allow.rows.local",
+      "allow.rows.allowed",
+      "allow.rows.name_count",
+      "allow.allowed_count",
+      "allow.name_count",
+      "allow.name_max_count",
+      "allow.can_save",
+      "allow.saving",
+      "residency",
+      "residency.rule",
+      "residency.places",
+      "residency_saved",
+      "residency_saved.rule",
+      "residency_saved.places",
+      "residency_changed",
+      "can_save_residency",
+      "team_residency",
+      "team_residency.rule",
+      "team_residency.places",
+      "unnamed_holders",
+      "no_tee_providers",
+      "exits",
+      "exits.provider",
+      "exits.provider_name",
+      "exits.plan",
+      "exits.tee",
+      "exits.key",
+      "exits.kind",
+      "exits.target",
+      "exits.own",
+      "exits_page",
+      "exits_page.read",
+      "exits_page.read.state",
+      "exits_page.read.stale",
+      "exits_page.read.can_retry",
+      "exits_page.read.refreshing",
+      "exits_page.read.updated_at_millis",
+      "exits_page.read.error_id",
+      "exits_page.now",
+      "exits_page.now.provider",
+      "exits_page.now.provider_name",
+      "exits_page.now.plan",
+      "exits_page.now.tee",
+      "exits_page.now.key",
+      "exits_page.now.kind",
+      "exits_page.now.target",
+      "exits_page.now.own",
+      "exits_page.rows",
+      "exits_page.rows.key",
+      "exits_page.rows.kind",
+      "exits_page.rows.target",
+      "exits_page.rows.chosen",
+      "exits_page.rows.away",
+      "exits_page.rows.can_choose",
+      "exits_page.rows.refused_by",
+      "exits_page.rows.refusal",
+      "reset",
+      "reset.read",
+      "reset.read.state",
+      "reset.read.stale",
+      "reset.read.can_retry",
+      "reset.read.refreshing",
+      "reset.read.updated_at_millis",
+      "reset.read.error_id",
+      "reset.rows",
+      "reset.rows.task",
+      "reset.rows.key",
+      "reset.rows.name",
+      "reset.rows.price",
+      "reset.rows.privacy",
+      "reset.rows.local",
+      "reset.rows.free",
+      "reset.rows.disclosures",
+      "reset.revision",
+      "reset.changed",
+      "reset.saving",
+      "error_act",
+      "error_id"
+    ],
+    "lists": {
+      "allow.list": "allow.rows"
+    }
+  },
   "newCategory": {
     "params": [],
     "actions": {
@@ -1996,6 +2283,270 @@
       "created.address",
       "created.failed_count"
     ]
+  },
+  "runPlan": {
+    "params": [
+      {
+        "name": "agent_id",
+        "kind": "text"
+      },
+      {
+        "name": "run_id",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "closeStep": {
+        "params": []
+      },
+      "loadEarlier": {
+        "params": []
+      },
+      "loadNextItems": {
+        "params": []
+      },
+      "loadPreviousItems": {
+        "params": []
+      },
+      "openStep": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "refreshItems": {
+        "params": []
+      },
+      "setItemsAtStart": {
+        "params": [
+          {
+            "name": "at_start",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setItemsCell": {
+        "params": [
+          {
+            "name": "cell",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setItemsCellCount": {
+        "params": [
+          {
+            "name": "count",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setItemsSearch": {
+        "params": [
+          {
+            "name": "search",
+            "kind": "text"
+          }
+        ]
+      },
+      "setItemsState": {
+        "params": [
+          {
+            "name": "items_state",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "agent",
+      "run",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "status",
+      "status.state",
+      "status.goal",
+      "status.kind",
+      "status.finished",
+      "status.total",
+      "status.failed",
+      "status.unit",
+      "status.added",
+      "status.has_open",
+      "status.open",
+      "status.has_done_24h",
+      "status.done_24h",
+      "status.has_agents_running",
+      "status.agents_running",
+      "status.time_left_seconds",
+      "status.bar",
+      "status.fraction",
+      "status.failed_fraction",
+      "status.segments",
+      "status.segments.state",
+      "status.segments.fraction",
+      "status.outcome",
+      "status.activity",
+      "status.activity_text",
+      "status.last_active_at_millis",
+      "status.running_count",
+      "status.waits",
+      "status.waits.key",
+      "status.waits.cause",
+      "status.waits.on",
+      "status.waits.started_at_millis",
+      "status.needs_you",
+      "status.devices_offline",
+      "status.extra_runs",
+      "size",
+      "has_plan",
+      "goal_revision",
+      "batch_key",
+      "steps",
+      "steps.key",
+      "steps.version",
+      "steps.group",
+      "steps.number",
+      "steps.state",
+      "steps.title",
+      "steps.note",
+      "steps.after",
+      "steps.critical",
+      "steps.blocked_by",
+      "steps.later",
+      "steps.skeleton",
+      "steps.estimate_minutes",
+      "steps.fraction",
+      "steps.has_count",
+      "steps.finished",
+      "steps.total",
+      "steps.unit",
+      "steps.has_items",
+      "steps.items",
+      "steps.items.todo",
+      "steps.items.doing",
+      "steps.items.blocked",
+      "steps.items.done",
+      "steps.items.failed",
+      "steps.items.skipped",
+      "groups",
+      "groups.id",
+      "groups.count",
+      "truncated",
+      "omitted_count",
+      "needs_you_kind",
+      "needs_you_key",
+      "holds",
+      "holds.key",
+      "holds.parked",
+      "holds.tool",
+      "holds.on",
+      "closed",
+      "end_unknown",
+      "changes",
+      "changes.key",
+      "changes.revision",
+      "changes.at_millis",
+      "changes.goal",
+      "changes.new_goal",
+      "changes.done",
+      "changes.failed",
+      "changes.skipped",
+      "changes.blocked",
+      "changes.added",
+      "changes.removed",
+      "changes.running_count",
+      "changes.whole",
+      "changes.steps",
+      "changes.steps.key",
+      "changes.steps.version",
+      "changes.steps.group",
+      "changes.steps.number",
+      "changes.steps.state",
+      "changes.steps.title",
+      "changes.steps.note",
+      "changes.steps.after",
+      "changes.steps.critical",
+      "changes.steps.blocked_by",
+      "changes.steps.later",
+      "changes.steps.skeleton",
+      "changes.steps.estimate_minutes",
+      "changes.steps.fraction",
+      "changes.steps.has_count",
+      "changes.steps.finished",
+      "changes.steps.total",
+      "changes.steps.unit",
+      "changes.steps.has_items",
+      "changes.steps.items",
+      "changes.steps.items.todo",
+      "changes.steps.items.doing",
+      "changes.steps.items.blocked",
+      "changes.steps.items.done",
+      "changes.steps.items.failed",
+      "changes.steps.items.skipped",
+      "changes.changed_keys",
+      "earlier_goals",
+      "earlier_goals.key",
+      "earlier_goals.goal",
+      "earlier_goals.closed_at_millis",
+      "earlier_goals.counts",
+      "earlier_goals.counts.todo",
+      "earlier_goals.counts.doing",
+      "earlier_goals.counts.blocked",
+      "earlier_goals.counts.done",
+      "earlier_goals.counts.failed",
+      "earlier_goals.counts.skipped",
+      "has_earlier",
+      "earlier_read",
+      "items",
+      "items.step_key",
+      "items.read",
+      "items.read.state",
+      "items.read.stale",
+      "items.read.can_retry",
+      "items.read.refreshing",
+      "items.read.updated_at_millis",
+      "items.read.error_id",
+      "items.state",
+      "items.search",
+      "items.cells",
+      "items.cells.state",
+      "items.cells.count",
+      "items.cell",
+      "items.list",
+      "items.list.count",
+      "items.list.total_count",
+      "items.list.has_older",
+      "items.list.has_newer",
+      "items.list.older",
+      "items.list.newer",
+      "items.list.reset",
+      "items.list.edits",
+      "items.list.edits.start",
+      "items.list.edits.removed",
+      "items.list.edits.added",
+      "items.rows",
+      "items.rows.key",
+      "items.rows.version",
+      "items.rows.state",
+      "items.rows.name",
+      "items.rows.note",
+      "items.elsewhere"
+    ],
+    "lists": {
+      "items.list": "items.rows"
+    }
   },
   "storage": {
     "params": [],
