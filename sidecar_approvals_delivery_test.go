@@ -24,6 +24,7 @@ func TestDecideDelivery(t *testing.T) {
 	run := NewId()
 	binding := strings.Repeat("ab", 32)
 	item.deliveryCard(run, binding, false)
+	item.deliveryReview([]byte(testReviewCard))
 	backend.set(item)
 	shown := testApprovalItem(approvals.GetPending(), item.ApprovalId)
 	if shown == nil || shown.ReviewRunId == nil || shown.ReviewRunId.Cmp(run) != 0 {
@@ -50,6 +51,7 @@ func TestDecideDelivery(t *testing.T) {
 	if roundtrip.ReviewRunId == nil || roundtrip.ReviewRunId.Cmp(run) != 0 || decide(roundtrip, SidecarDecisionApprove) {
 		t.Fatal("the public navigation target became a decision")
 	}
+	testCheckReviewActions(t, shown.DeliveryReview)
 	copyOfShown := *shown
 	if decide(&copyOfShown, SidecarDecisionApprove) {
 		t.Fatal("a copied SDK struct retained decision authority")
@@ -73,6 +75,10 @@ func TestDecideDelivery(t *testing.T) {
 		func(next *SidecarApprovalItem) { next.Uses = 2 },
 		func(next *SidecarApprovalItem) { next.deliveryCard(run, strings.Repeat("cd", 32), false) },
 		func(next *SidecarApprovalItem) { next.deliveryCard(run, "", false) },
+		func(next *SidecarApprovalItem) {
+			next.deliveryCard(run, binding, false)
+			next.deliveryReview([]byte(strings.Replace(testReviewCard, "b@example.test", "c@example.test", 1)))
+		},
 	} {
 		next := *item
 		change(&next)

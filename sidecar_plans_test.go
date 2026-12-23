@@ -101,6 +101,33 @@ func TestPlansConnectThroughFakeHost(t *testing.T) {
 	}
 }
 
+// Every phone build has the one return address, which the core takes, and it is
+// offered once the app can open a page; no other build has one.
+func TestPlansPhoneReturnAddress(t *testing.T) {
+	for _, build := range []struct{ goos, scheme string }{
+		{"android", "network.ur"}, {"ios", "network.ur"}, {"darwin", ""}, {"windows", ""}, {"linux", ""}, {"js", ""},
+	} {
+		if scheme := sidecarPlanAppScheme(build.goos); scheme != build.scheme {
+			t.Errorf("%s: %q", build.goos, scheme)
+		}
+	}
+	sdk := &Sidecar{}
+	plans := sdk.Plans()
+	t.Cleanup(plans.close)
+	sdk.SetConnectHost(&testPlansHost{})
+	if plans.canReturn() {
+		t.Fatal("this build has no phone's address")
+	}
+	plans.scheme = sidecarPlanAppScheme("android")
+	if !plans.canReturn() {
+		t.Fatal("a phone that can open a page")
+	}
+	sdk.SetConnectHost(nil)
+	if plans.canReturn() {
+		t.Fatal("a phone that can open none")
+	}
+}
+
 // Accepting the warning stands for a single attempt.
 func TestPlansGrokNoticeRequired(t *testing.T) {
 	daemon := &testPlansRemote{testModelsDaemon: newTestModelsDaemon(nil)}

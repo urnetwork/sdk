@@ -1,0 +1,97 @@
+//go:build !ios_extension && (!js || sidecar_page)
+
+package sdk
+
+// sidecar_program_view_source.go -- one program on this device's core or its
+// daemon.
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+)
+
+type sidecarProgramCoreSource struct {
+	sidecarViewMember
+	programs  *SidecarPrograms
+	programId string
+}
+
+func newSidecarProgramSource(owner *Sidecar, api *Api, programId string) sidecarProgramSource {
+	return &sidecarProgramCoreSource{
+		sidecarViewMember: newSidecarViewMember(owner, api),
+		programs:          owner.Programs(),
+		programId:         programId,
+	}
+}
+
+func (self *sidecarProgramCoreSource) page(ctx context.Context) ([]byte, error) {
+	return sidecarProgramsAnswer(self.programs.showWithCtx(ctx, self.programId))
+}
+
+func (self *sidecarProgramCoreSource) follow(changed func(), heard func(encoded []byte)) (Sub, error) {
+	follower := &sidecarProgramsFollower{listed: func(encoded []byte) { changed() }, heard: heard}
+	statuses, err := self.programs.Subscribe(self.programId, follower)
+	if err != nil {
+		return nil, sidecarProgramsReadError(err)
+	}
+	changes := self.programs.AddListener(follower)
+	return newSub(func() {
+		changes.Close()
+		statuses.Close()
+	}), nil
+}
+
+func (self *sidecarProgramCoreSource) checks(ctx context.Context) ([]byte, error) {
+	return sidecarProgramsAnswer(self.programs.templateReviewWithCtx(ctx, self.programId, false))
+}
+
+func (self *sidecarProgramCoreSource) notifies(ctx context.Context) (bool, error) {
+	notifies, err := self.programs.notifyWithCtx(ctx, self.programId, nil)
+	return notifies, sidecarProgramsActed(err)
+}
+
+func (self *sidecarProgramCoreSource) setNotifies(ctx context.Context, notifies bool) (bool, error) {
+	set, err := self.programs.notifyWithCtx(ctx, self.programId, &notifies)
+	return set, sidecarProgramsActed(err)
+}
+
+func (self *sidecarProgramCoreSource) favorite(ctx context.Context, favorite bool) error {
+	return sidecarProgramsActed(self.programs.Favorite(self.programId, favorite))
+}
+
+func (self *sidecarProgramCoreSource) stop(ctx context.Context) error {
+	return sidecarProgramsActed(self.programs.Stop(self.programId))
+}
+
+func (self *sidecarProgramCoreSource) unschedule(ctx context.Context) error {
+	return sidecarProgramsActed(self.programs.Unschedule(self.programId))
+}
+
+func (self *sidecarProgramCoreSource) revoke(ctx context.Context, shareId string) error {
+	return sidecarProgramsActed(self.programs.Unshare(shareId))
+}
+
+func (self *sidecarProgramCoreSource) setSingleAttempt(ctx context.Context, version string, singleAttempt bool) error {
+	return sidecarProgramsActed(self.programs.SetSingleAttempt(self.programId, version, singleAttempt, true))
+}
+
+func (self *sidecarProgramCoreSource) run(ctx context.Context, inputs map[string]string, due time.Time) ([]byte, error) {
+	encoded, err := json.Marshal(inputs)
+	if err != nil {
+		return nil, err
+	}
+	return sidecarProgramsAnswer(self.programs.runWithDeadline(self.programId, string(encoded), due))
+}
+
+func (self *sidecarProgramCoreSource) reviewTrust(ctx context.Context) ([]byte, error) {
+	return sidecarProgramsAnswer(self.programs.ReviewTrust(self.programId))
+}
+
+func (self *sidecarProgramCoreSource) trust(ctx context.Context, version string) error {
+	return sidecarProgramsActed(self.programs.TrustVersion(self.programId, version))
+}
+
+func (self *sidecarProgramCoreSource) refine(ctx context.Context, on bool, model string, review string) ([]byte, error) {
+	return sidecarProgramsAnswer(self.programs.Refine(self.programId, on, model, review))
+}

@@ -16,6 +16,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"sync"
 	"time"
@@ -156,6 +157,14 @@ func (self *sidecarSupportLog) keyStoreResult(status sidecar.SidecarKeyStoreStat
 	case sidecar.SidecarKeyStoreFailed:
 		self.log.Event(sidecar.SupportLogCodeAppKeyRefused, sidecar.SupportLogFieldAppFailure(sidecar.SupportLogAppFailureKeyStore))
 	}
+}
+
+// What the ring holds now, as a message carries it.
+func (self *sidecarSupportLog) bundle() (*sidecar.SupportLogBundle, error) {
+	if self == nil {
+		return nil, errors.New("no support log runs in this app")
+	}
+	return self.log.Bundle(&sidecar.SupportLogBundleArgs{Host: &sidecar.SupportLogBundleHost{Version: Version}})
 }
 
 // The result of a push wake, without a vendor token or conversation details.

@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Disclosures for the apps (DESIGN-COMPUTE §15.3, §15.4, §2.8, D-CSURF-1; CTRUST-M11-01, CTRUST-M12-01, CTRUST-M12-02): the functions
 // behind Sidecar.Disclosures, AckDisclosure and AckNetworkDisclosure, and the rest of the one view the apps bind for
@@ -703,8 +703,8 @@ func (self *Sidecar) AddDisclosuresListener(listener SidecarDisclosuresListener)
 	}
 	args := self.computeArgs()
 	parent := sidecarDisclosuresCtx(args)
-	if self.events != nil {
-		parent = self.events.ctx
+	if eventsCtx := self.eventsCtx(); eventsCtx != nil {
+		parent = eventsCtx
 	}
 	ctx, cancel := context.WithCancel(parent)
 	memory := self.disclosureMemoryOf()

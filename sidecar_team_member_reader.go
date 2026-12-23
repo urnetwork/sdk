@@ -66,6 +66,11 @@ type sidecarTeamMemberRead struct {
 
 // One page on the opening member's API and this Sidecar's verified local enrollment (the file's comment).
 func (self *SidecarTeam) MembersForMemberWithApi(api *Api, expectedMemberId string, requestJson string) (string, error) {
+	return self.membersForMemberWithApi(context.Background(), api, expectedMemberId, requestJson)
+}
+
+// MembersForMemberWithApi, ended with callerCtx.
+func (self *SidecarTeam) membersForMemberWithApi(callerCtx context.Context, api *Api, expectedMemberId string, requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request := &struct {
 			After *Id `json:"after,omitempty"`
@@ -85,6 +90,7 @@ func (self *SidecarTeam) MembersForMemberWithApi(api *Api, expectedMemberId stri
 		}
 		ctx, cancel := self.memberReadContext(api)
 		defer cancel()
+		defer context.AfterFunc(callerCtx, cancel)()
 		read, refusal := self.captureMemberScope(api, expected, nil)
 		if refusal != nil {
 			return teamMemberReadRefuse(refusal)

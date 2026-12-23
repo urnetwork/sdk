@@ -1,0 +1,527 @@
+//go:build !ios_extension
+
+package sdk
+
+// sidecar_team_people_view_controller.go -- the Team's people (DESIGN-UI.md's
+// TM1): the list with its search, one person's page, and removing a person.
+//
+//   - The list is the server's, page by page (sidecar_team_people.go), each role
+//     the one the network's config signs where it signs one.
+//   - A removal is two things: the server's denial, and the signature that ends
+//     what the person's devices can read (§7.10). The page shows the plan of the
+//     signature first, and removes only while the plan is still the one shown. It
+//     is sent once. Where the denial stands and the signature could not be made,
+//     the person is listed as owed until one is.
+
+import (
+	"context"
+	"reflect"
+	"strings"
+	"time"
+)
+
+// How the signature of a removal went (SidecarTeamRemoval.SignatureId).
+const (
+	SidecarTeamSignatureNone = "none"
+	// signed, and in the network's log
+	SidecarTeamSignatureDone = "done"
+	// signed here, and other admins must sign too
+	SidecarTeamSignatureProposed = "proposed"
+	// signed here, and waits for a connection
+	SidecarTeamSignaturePending = "pending"
+)
+
+// Why the person's own row offers no removal (SidecarTeamPerson.RemoveReasonId).
+const SidecarTeamNotMe = "me"
+
+// The people from which a list shows its search: the design groups and searches
+// a list from its large form on (DESIGN-UI.md, Size-adaptive display).
+const sidecarTeamSearchPeopleCount = 100
+
+// Hears the snapshot change. On a Go thread, so hop to the UI's.
+type SidecarTeamPeopleViewListener interface {
+	TeamPeopleChanged()
+}
+
+// One person's page.
+type SidecarTeamPerson struct {
+	Row *SidecarTeamPersonRow `json:"row"`
+	// removing them is offered; else why it is not, or "role" for a person whose
+	// page shows nothing about it
+	RemoveReasonId string `json:"remove_reason_id"`
+}
+
+// A removal while it is open.
+type SidecarTeamRemoval struct {
+	// this opening's own, which ConfirmRemoval and CancelRemoval name
+	Id       int64  `json:"id"`
+	MemberId string `json:"member_id"`
+	// "" for a person the server lists no more
+	Email string `json:"email"`
+	// a SidecarTeamStep* value
+	StateId string `json:"state_id"`
+
+	// the plan, from StateId confirm on. RoleId is the role the config signs
+	RoleId string `json:"role_id"`
+	// how many admins must sign, this device's among them; 0 for a person no admin
+	// has admitted yet, whose removal needs no signature
+	SignaturesNeeded int64 `json:"signatures_needed"`
+	// the person's devices that lose access, the agents that stay, and the
+	// projects that need a new key before their next write
+	DeviceCount  int64 `json:"device_count"`
+	AgentCount   int64 `json:"agent_count"`
+	ProjectCount int64 `json:"project_count"`
+
+	// the outcome, once done, or failed with signature_owed
+	SignatureId string `json:"signature_id"`
+	// what the server ended with the access
+	EndedDeviceCount int64 `json:"ended_device_count"`
+	EndedKeyCount    int64 `json:"ended_key_count"`
+	// a copy of one of their auth keys can still admit a device until it ends
+	KeyStillAdmits bool `json:"key_still_admits"`
+
+	ErrorId      string `json:"error_id"`
+	ErrorMessage string `json:"error_message"`
+}
+
+// The People page as it is now.
+type SidecarTeamPeopleSnapshot struct {
+	Version int64                     `json:"version"`
+	Read    *SidecarReadState         `json:"read"`
+	List    *SidecarListWindow        `json:"list"`
+	Rows    *SidecarTeamPersonRowList `json:"rows"`
+	// the list is long enough to search, or is being searched
+	ShowSearch bool   `json:"show_search"`
+	Query      string `json:"query"`
+	// the member ids of people whose removal waits for a signature this person
+	// can make
+	OwedMemberIds *StringList `json:"owed_member_ids"`
+	// the person whose page is open, and the removal
+	Person  *SidecarTeamPerson  `json:"person"`
+	Removal *SidecarTeamRemoval `json:"removal"`
+}
+
+// What removing a person signs, as the config has it now.
+type sidecarTeamRemovalPlan struct {
+	role           string
+	signatureCount int
+	deviceIds      []string
+	agentIds       []string
+	repoIds        []string
+}
+
+// What a removal did.
+type sidecarTeamRemovalOutcome struct {
+	// a SidecarTeamSignature* value
+	signature        string
+	endedDeviceCount int64
+	endedKeyCount    int64
+	keyStillAdmits   bool
+}
+
+// The People controller's source.
+type sidecarTeamPeopleSource interface {
+	sidecarTeamSource
+	// One page of the Team's people, a checked one.
+	people(ctx context.Context, after string) (*sidecarTeamPeoplePage, error)
+	planRemoval(ctx context.Context, memberId string) (*sidecarTeamRemovalPlan, error)
+	// Removes a person. An outcome comes with an error where the denial stands
+	// and the signature does not.
+	removePerson(ctx context.Context, memberId string) (*sidecarTeamRemovalOutcome, error)
+}
+
+// A removal in the state. Immutable.
+type sidecarTeamRemoval struct {
+	id       int64
+	memberId string
+	email    string
+	step     string
+	plan     *sidecarTeamRemovalPlan
+	outcome  *sidecarTeamRemovalOutcome
+	err      *sidecarTeamError
+}
+
+type sidecarTeamPeopleState struct {
+	read     sidecarRead
+	window   sidecarWindow[SidecarTeamPersonRow]
+	query    string
+	teamRead sidecarRead
+	facts    *sidecarTeamFacts
+	// the person whose page is open, as last seen
+	person  *SidecarTeamPersonRow
+	removal *sidecarTeamRemoval
+}
+
+// The controller. Safe for concurrent use.
+type SidecarTeamPeopleViewController struct {
+	*sidecarView[sidecarTeamPeopleState]
+	source sidecarTeamPeopleSource
+
+	// the goroutine's own
+	reading       *sidecarTeamReading[sidecarTeamPeopleState]
+	people        *sidecarTeamPeopleList
+	list          *sidecarList[sidecarTeamPeopleState, SidecarTeamPersonRow]
+	peopleStamp   uint64
+	queryAsks     sidecarViewAsks
+	planAsks      sidecarViewAsks
+	removals      sidecarViewSends
+	nextRemovalId int64
+}
+
+// The people of the Team of the person signed in to api. Close it with the
+// screen.
+func (self *Sidecar) OpenTeamPeopleViewController(api *Api) *SidecarTeamPeopleViewController {
+	return newSidecarTeamPeopleViewController(self.ctx, newSidecarTeamViewSource(self, api), newSidecarViewPersonMember(self, api))
+}
+
+func newSidecarTeamPeopleViewController(ctx context.Context, source sidecarTeamPeopleSource, member sidecarViewMember) *SidecarTeamPeopleViewController {
+	self := &SidecarTeamPeopleViewController{source: source}
+	self.sidecarView = newSidecarView(ctx, defaultSidecarViewSettings(), sidecarTeamPeopleState{}, sidecarViewHooks[sidecarTeamPeopleState]{
+		member: member,
+		left: func(state *sidecarTeamPeopleState) {
+			state.read.fail(sidecarTeamReadError(errSidecarViewLeft, false), time.Time{})
+		},
+		start: self.start,
+		stop:  self.dropRemoval,
+	})
+	self.people = newSidecarTeamPeopleList(func(ctx context.Context, after string) (*sidecarTeamPeoplePage, error) {
+		page, err := self.source.people(ctx, after)
+		if err != nil {
+			facts, _ := self.source.facts()
+			return nil, sidecarTeamReadError(err, facts != nil && facts.standing.offline)
+		}
+		return page, nil
+	})
+	self.list = newSidecarList(self.sidecarView, sidecarListConfig[sidecarTeamPeopleState, SidecarTeamPersonRow]{
+		source:   self.people,
+		settings: defaultSidecarListSettings(),
+		windowOf: func(state *sidecarTeamPeopleState) *sidecarWindow[SidecarTeamPersonRow] { return &state.window },
+		readOf:   func(state *sidecarTeamPeopleState) *sidecarRead { return &state.read },
+		compare: func(a *SidecarTeamPersonRow, b *SidecarTeamPersonRow) int {
+			// the first person is the newest end
+			return strings.Compare(b.Key, a.Key)
+		},
+		newestFirst: true,
+	})
+	self.reading = &sidecarTeamReading[sidecarTeamPeopleState]{
+		view:    self.sidecarView,
+		source:  source,
+		readOf:  func(state *sidecarTeamPeopleState) *sidecarRead { return &state.teamRead },
+		factsOf: func(state *sidecarTeamPeopleState) **sidecarTeamFacts { return &state.facts },
+		moved:   self.factsMoved,
+	}
+	return self
+}
+
+// Listens for changes of the snapshot, until the answer closes.
+func (self *SidecarTeamPeopleViewController) AddListener(listener SidecarTeamPeopleViewListener) Sub {
+	return self.listen(listener.TeamPeopleChanged)
+}
+
+func (self *SidecarTeamPeopleViewController) start() {
+	self.reading.start()
+	if self.current().read.hidden == "" {
+		self.list.open()
+	}
+}
+
+// Whether the person may see the list. Not known yet is yes: the server decides,
+// and refuses.
+func (self *SidecarTeamPeopleViewController) sees() bool {
+	facts := self.current().facts
+	if facts == nil || facts.refused != nil {
+		return true
+	}
+	switch facts.standing.not(sidecarTeamActReadPeople) {
+	case SidecarTeamNotRole, SidecarTeamNotUnsigned, SidecarTeamNotTeam:
+		return false
+	}
+	return true
+}
+
+func (self *SidecarTeamPeopleViewController) factsMoved(facts *sidecarTeamFacts) {
+	state := self.current()
+	switch {
+	case !self.sees():
+		if state.read.hidden == SidecarReadNotAllowed {
+			return
+		}
+		// the role went: what it showed goes at once
+		self.list.asks.drop()
+		self.queryAsks.drop()
+		self.dropRemoval()
+		self.change(func(state *sidecarTeamPeopleState) {
+			state.window = sidecarWindow[SidecarTeamPersonRow]{}
+			state.person = nil
+			state.read.fail(facts.notSeen(sidecarTeamActReadPeople), time.Time{})
+		})
+	case state.read.hidden == SidecarReadNotAllowed:
+		// the role came back
+		self.change(func(state *sidecarTeamPeopleState) {
+			state.read = sidecarRead{}
+		})
+		self.peopleStamp = facts.peopleStamp
+		self.list.openNewest()
+	case facts.peopleStamp != 0 && facts.peopleStamp != self.peopleStamp:
+		if self.peopleStamp != 0 && self.list.opened {
+			self.list.refresh(false)
+		}
+		self.peopleStamp = facts.peopleStamp
+	}
+	if removal := self.current().removal; removal != nil && removal.step == SidecarTeamStepConfirm &&
+		!facts.standing.sees(sidecarTeamActRemovePeople) {
+		self.dropRemoval()
+	}
+}
+
+// Reads the list again, as the person asked.
+func (self *SidecarTeamPeopleViewController) Refresh() {
+	self.do(func() {
+		if !self.sees() {
+			self.reading.refresh()
+			return
+		}
+		self.list.refresh(true)
+		self.source.refresh()
+	})
+}
+
+// Reads the people after and before the ones held.
+func (self *SidecarTeamPeopleViewController) LoadOlder() {
+	self.do(self.list.loadOlder)
+}
+
+func (self *SidecarTeamPeopleViewController) LoadNewer() {
+	self.do(self.list.loadNewer)
+}
+
+// Whether the list is scrolled to its top.
+func (self *SidecarTeamPeopleViewController) SetAtNewest(atNewest bool) {
+	self.do(func() {
+		self.list.setAtNewest(atNewest)
+	})
+}
+
+// How long the search waits for the next key: shorter than a person notices,
+// longer than between two keys of one word.
+const sidecarTeamSearchWait = 200 * time.Millisecond
+
+// Lists the people whose address has query in it, once it is typed; "" for
+// everyone.
+func (self *SidecarTeamPeopleViewController) SetQuery(query string) {
+	self.do(func() {
+		if self.current().query == query || !self.sees() {
+			return
+		}
+		self.change(func(state *sidecarTeamPeopleState) {
+			state.query = query
+		})
+		sidecarViewAsk(self.sidecarView, &self.queryAsks, func(ctx context.Context) (struct{}, error) {
+			return struct{}{}, sidecarViewWait(ctx, sidecarTeamSearchWait)
+		}, func(_ struct{}, err error) {
+			if err == nil {
+				self.people.search(strings.ToLower(strings.TrimSpace(query)))
+				self.list.openNewest()
+			}
+		})
+	})
+}
+
+// Opens the page of a person who is in the list.
+func (self *SidecarTeamPeopleViewController) OpenPerson(memberId string) {
+	self.do(func() {
+		if row := self.list.row(memberId); row != nil {
+			self.change(func(state *sidecarTeamPeopleState) {
+				state.person = row
+			})
+		}
+	})
+}
+
+func (self *SidecarTeamPeopleViewController) ClosePerson() {
+	self.do(func() {
+		self.dropRemoval()
+		self.change(func(state *sidecarTeamPeopleState) {
+			state.person = nil
+		})
+	})
+}
+
+// Why removing memberId is not offered, "" where it is.
+func (self *sidecarTeamPeopleState) notRemovable(memberId string) string {
+	if self.facts == nil {
+		return SidecarTeamNotUnread
+	}
+	if memberId == self.facts.memberId {
+		return SidecarTeamNotMe
+	}
+	if not := self.facts.standing.not(sidecarTeamActRemovePeople); not != "" {
+		return not
+	}
+	if self.removal != nil && self.removal.step == SidecarTeamStepSending {
+		return SidecarTeamNotBusy
+	}
+	return ""
+}
+
+// Opens the removal of the person whose page is open, or of one whose removal is
+// owed, with the plan of what it signs.
+func (self *SidecarTeamPeopleViewController) OpenRemoval(memberId string) {
+	self.do(func() {
+		state := self.current()
+		if state.notRemovable(memberId) != "" {
+			return
+		}
+		email := ""
+		owed := false
+		for _, each := range state.facts.owedMemberIds {
+			owed = owed || each == memberId
+		}
+		if state.person != nil && state.person.Key == memberId {
+			email = state.person.Email
+		} else if !owed {
+			return
+		}
+		self.nextRemovalId += 1
+		id := self.nextRemovalId
+		self.setRemoval(&sidecarTeamRemoval{id: id, memberId: memberId, email: email, step: SidecarTeamStepChecking})
+		sidecarViewAsk(self.sidecarView, &self.planAsks, func(ctx context.Context) (*sidecarTeamRemovalPlan, error) {
+			return self.source.planRemoval(ctx, memberId)
+		}, func(plan *sidecarTeamRemovalPlan, err error) {
+			removal := self.current().removal
+			if removal == nil || removal.id != id {
+				return
+			}
+			next := *removal
+			next.step, next.plan = SidecarTeamStepConfirm, plan
+			if err != nil {
+				next.step, next.plan, next.err = SidecarTeamStepFailed, nil, sidecarTeamErrorOf(err)
+			}
+			self.setRemoval(&next)
+		})
+	})
+}
+
+func (self *SidecarTeamPeopleViewController) setRemoval(removal *sidecarTeamRemoval) {
+	self.change(func(state *sidecarTeamPeopleState) {
+		state.removal = removal
+	})
+}
+
+// Closes a removal that is not being sent.
+func (self *SidecarTeamPeopleViewController) dropRemoval() {
+	self.planAsks.drop()
+	if removal := self.current().removal; removal != nil && removal.step != SidecarTeamStepSending {
+		self.setRemoval(nil)
+	}
+}
+
+// Closes the removal of id, and its outcome.
+func (self *SidecarTeamPeopleViewController) CancelRemoval(id int64) {
+	self.do(func() {
+		if removal := self.current().removal; removal != nil && removal.id == id {
+			self.dropRemoval()
+		}
+	})
+}
+
+// Removes the person of the removal id, whose plan the person saw. The plan is
+// made again first: one that differs is not sent, and the outcome says so
+// (SidecarTeamErrorChanged).
+func (self *SidecarTeamPeopleViewController) ConfirmRemoval(id int64) {
+	self.do(func() {
+		state := self.current()
+		if state.removal == nil || state.removal.id != id || state.removal.step != SidecarTeamStepConfirm ||
+			state.notRemovable(state.removal.memberId) != "" {
+			return
+		}
+		sending := *state.removal
+		sending.step = SidecarTeamStepSending
+		self.setRemoval(&sending)
+		sidecarViewSend(self.sidecarView, &self.removals, func(ctx context.Context) (*sidecarTeamRemovalOutcome, error) {
+			plan, err := self.source.planRemoval(ctx, sending.memberId)
+			if err != nil {
+				return nil, err
+			}
+			if !reflect.DeepEqual(plan, sending.plan) {
+				return nil, &sidecarTeamError{code: SidecarTeamErrorChanged}
+			}
+			return self.source.removePerson(ctx, sending.memberId)
+		}, func(outcome *sidecarTeamRemovalOutcome, err error) {
+			next := sending
+			next.step, next.outcome = SidecarTeamStepDone, outcome
+			if err != nil {
+				next.step, next.err = SidecarTeamStepFailed, sidecarTeamErrorOf(err)
+			}
+			self.setRemoval(&next)
+			if outcome != nil {
+				// denied at the server: no longer one of the people
+				self.list.remove(sending.memberId)
+			}
+			self.source.refresh()
+		})
+	})
+}
+
+// The snapshot now, whole.
+func (self *SidecarTeamPeopleViewController) GetSnapshot() *SidecarTeamPeopleSnapshot {
+	return self.GetSnapshotSince(0)
+}
+
+// The snapshot now, its rows as what changed since the version the app holds.
+func (self *SidecarTeamPeopleViewController) GetSnapshotSince(version int64) *SidecarTeamPeopleSnapshot {
+	state, nowVersion, held := self.since(version)
+	var heldWindow *sidecarWindow[SidecarTeamPersonRow]
+	if held != nil {
+		heldWindow = &held.window
+	}
+	rows := &SidecarTeamPersonRowList{}
+	snapshot := &SidecarTeamPeopleSnapshot{
+		Version:       nowVersion,
+		Read:          sidecarTeamReadState(&state.read),
+		List:          sidecarListWindowOf(&state.window, heldWindow, rows.Add),
+		Rows:          rows,
+		Query:         state.query,
+		OwedMemberIds: NewStringList(),
+	}
+	snapshot.ShowSearch = state.query != "" || snapshot.List.TotalCount < 0 || sidecarTeamSearchPeopleCount < snapshot.List.TotalCount
+	if state.facts != nil && state.facts.standing.sees(sidecarTeamActRemovePeople) {
+		snapshot.OwedMemberIds.addAll(state.facts.owedMemberIds...)
+	}
+	if state.person != nil {
+		person := &SidecarTeamPerson{Row: state.person, RemoveReasonId: state.notRemovable(state.person.Key)}
+		if i := sidecarRowIndex(state.window.rows, state.person.Key); 0 <= i {
+			person.Row = state.window.rows[i]
+		}
+		snapshot.Person = person
+	}
+	if state.removal != nil {
+		snapshot.Removal = state.removal.snapshot()
+	}
+	return snapshot
+}
+
+func (self *sidecarTeamRemoval) snapshot() *SidecarTeamRemoval {
+	snapshot := &SidecarTeamRemoval{
+		Id:          self.id,
+		MemberId:    self.memberId,
+		Email:       self.email,
+		StateId:     self.step,
+		SignatureId: SidecarTeamSignatureNone,
+	}
+	if plan := self.plan; plan != nil {
+		snapshot.RoleId = plan.role
+		snapshot.SignaturesNeeded = int64(plan.signatureCount)
+		snapshot.DeviceCount = int64(len(plan.deviceIds))
+		snapshot.AgentCount = int64(len(plan.agentIds))
+		snapshot.ProjectCount = int64(len(plan.repoIds))
+	}
+	if outcome := self.outcome; outcome != nil {
+		snapshot.SignatureId = outcome.signature
+		snapshot.EndedDeviceCount = outcome.endedDeviceCount
+		snapshot.EndedKeyCount = outcome.endedKeyCount
+		snapshot.KeyStillAdmits = outcome.keyStillAdmits
+	}
+	snapshot.ErrorId, snapshot.ErrorMessage = self.err.snapshot()
+	return snapshot
+}

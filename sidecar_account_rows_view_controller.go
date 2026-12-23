@@ -165,7 +165,7 @@ func (self *sidecarAccountRowsState) pages() (account []sidecarAccountPage, app 
 	return account, app
 }
 
-// Whether the list has Developer: always on a phone and a Mac (Q-UI-115), in
+// Whether the list has Developer: always on a phone and a Mac (Q-UI-116), in
 // advanced mode on Windows and Linux. ur.io/app has no such page.
 func (self *sidecarAccountRowsState) showsDeveloper() bool {
 	switch self.appId {

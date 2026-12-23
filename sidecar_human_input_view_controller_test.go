@@ -10,9 +10,11 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
 // The application receives only a signal.
@@ -50,8 +52,8 @@ func TestSidecarHumanInputDialog(t *testing.T) {
 	}))
 	defer sub.Close()
 	for _, decision := range []string{"submit", "decline", "cancel"} {
-		request := &sidecar.HumanInputRequest{DeviceId: sidecar.NewId(), RequestId: sidecar.NewId(), RunId: sidecar.NewId(), AgentId: sidecar.NewId(),
-			Tainted: true, Destination: sidecar.HumanDestination{Origin: "https://demo.example:443"}, Call: "stand-in",
+		request := &sidecar.HumanInputRequest{DeviceId: sidecar.NewId(), RequestId: sidecar.NewId(), RunId: sidecar.NewId(), AgentId: sidecar.NewId(), AgentName: "build-helper",
+			NotAfterMs: time.Now().Add(time.Hour).UnixMilli(), Tainted: true, Destination: sidecar.HumanDestination{Origin: "https://demo.example:443"}, Call: "stand-in",
 			Fields: []sidecar.HumanInputField{{Kind: "code", Label: "demo"}, {Kind: "text", Label: "saved", Saved: true}}}
 		ctx, cancel := context.WithCancel(t.Context())
 		result := make(chan error, 1)
@@ -73,7 +75,7 @@ func TestSidecarHumanInputDialog(t *testing.T) {
 		}
 		initial := view.GetSnapshot()
 		if initial.Fields.Len() != 2 || initial.Fields.Get(0).CanSave || !initial.Fields.Get(1).Saved ||
-			!initial.Tainted || initial.Call != "stand-in" {
+			!initial.Tainted || initial.Call != "stand-in" || initial.Agent != "build-helper" || initial.EndedReason != "" {
 			cancel()
 			t.Fatal("incomplete or unsafe dialog")
 		}
@@ -125,6 +127,49 @@ func TestSidecarHumanInputDialog(t *testing.T) {
 		if view.GetSnapshot().CanSubmit || other.Decline(pending.Version) == nil {
 			t.Fatal("retired prompt was answered twice")
 		}
+		// only an end that was not the person's word is said, once
+		ended := ""
+		if decision == "cancel" {
+			ended = SidecarHumanInputWithdrawn
+		}
+		if view.GetSnapshot().EndedReason != ended {
+			t.Fatalf("%s ended as %q", decision, view.GetSnapshot().EndedReason)
+		}
+	}
+	view.DismissEnded()
+	if view.GetSnapshot().EndedReason != "" {
+		t.Fatal("what was read is said again")
+	}
+}
+
+// A device check that does not pass comes after the dialog closed, so the page says that nothing was sent.
+func TestSidecarHumanInputNotConfirmed(t *testing.T) {
+	source := &sidecarInputDialogs{ctx: t.Context(), listeners: connect.NewCallbackList[func()]()}
+	view := (&Sidecar{host: &sdkSidecarHost{human: source}}).OpenHumanInputViewController()
+	defer view.Close()
+	view.Start()
+	refused := errors.New("the person did not confirm")
+	check := source.checked(func(countersignedBytes []byte) (*bridge.WebAuthnEvidence, error) {
+		if len(countersignedBytes) == 0 {
+			return nil, refused
+		}
+		return &bridge.WebAuthnEvidence{}, nil
+	})
+	if _, err := check([]byte("signed")); err != nil || view.GetSnapshot().EndedReason != "" {
+		t.Fatal("one that passed was said to fail")
+	}
+	// one that nobody answered in its time
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := source.prompt(ctx, &sidecar.HumanInputRequest{}); err == nil || view.GetSnapshot().EndedReason != "" {
+		t.Fatal("a request that never showed was said to end")
+	}
+	version := view.GetSnapshot().Version
+	if _, err := check(nil); !errors.Is(err, refused) {
+		t.Fatal(err)
+	}
+	if snapshot := view.GetSnapshot(); snapshot.EndedReason != SidecarHumanInputNotConfirmed || snapshot.Version <= version {
+		t.Fatalf("%+v", *snapshot)
 	}
 }
 

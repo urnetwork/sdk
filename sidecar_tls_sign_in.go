@@ -660,7 +660,8 @@ func (self *SidecarTlsSignIn) setStateWithLock(scope sidecarTlsSignInScope, stat
 	} else {
 		state, read = sidecarTlsSignInEmptyState(), false
 	}
-	changed := self.stateScope != scope || self.stateJson != stateJson
+	// a first read that lists no name says something too: that there is none
+	changed := self.stateScope != scope || self.stateJson != stateJson || self.stateRead != read
 	self.stateScope, self.state, self.stateJson, self.stateRead = scope, state, stateJson, read
 	if changed {
 		select {

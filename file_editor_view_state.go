@@ -49,6 +49,8 @@ type fileViewRevision struct {
 	Version             string `json:"version"`
 	Text                string `json:"text"`
 	ReadOnly            string `json:"read_only,omitempty"`
+	// of a conflict, for the typed view
+	changes *SidecarDiffLineList
 }
 
 // The full versioned state the apps draw. Text is unsaved and must never be persisted in a UI state bundle.
@@ -59,26 +61,27 @@ type FileEditorSnapshot struct {
 
 // Opaque cards already carry the core's size, coverage and ACL decisions.
 type fileViewState struct {
-	Selection  *fileViewSelection `json:"selection,omitempty"`
-	Cards      json.RawMessage    `json:"cards,omitempty"`
-	Revision   *fileViewRevision  `json:"revision,omitempty"`
-	Conflict   *fileViewRevision  `json:"conflict,omitempty"`
-	Text       string             `json:"text"`
-	Cursor     int                `json:"cursor"`
-	Query      string             `json:"query"`
-	Matches    int                `json:"matches"`
-	Waiter     string             `json:"waiter"`
-	Busy       bool               `json:"busy"`
-	Failed     bool               `json:"failed"`
-	Dirty      bool               `json:"dirty"`
-	Editable   bool               `json:"editable"`
-	Undo       bool               `json:"undo"`
-	Redo       bool               `json:"redo"`
-	CanSave    bool               `json:"can_save"`
-	CanExport  bool               `json:"can_export"`
-	CanDiscard bool               `json:"can_discard"`
-	CanList    bool               `json:"can_list"`
-	CanAdvance bool               `json:"can_advance"`
+	Selection *fileViewSelection `json:"selection,omitempty"`
+	Cards     json.RawMessage    `json:"cards,omitempty"`
+	Revision  *fileViewRevision  `json:"revision,omitempty"`
+	Conflict  *fileViewRevision  `json:"conflict,omitempty"`
+	// set in a snapshot alone: the editor has it in its buffer
+	Text       string `json:"text"`
+	Cursor     int    `json:"cursor"`
+	Query      string `json:"query"`
+	Matches    int    `json:"matches"`
+	Waiter     string `json:"waiter"`
+	Busy       bool   `json:"busy"`
+	Failed     bool   `json:"failed"`
+	Dirty      bool   `json:"dirty"`
+	Editable   bool   `json:"editable"`
+	Undo       bool   `json:"undo"`
+	Redo       bool   `json:"redo"`
+	CanSave    bool   `json:"can_save"`
+	CanExport  bool   `json:"can_export"`
+	CanDiscard bool   `json:"can_discard"`
+	CanList    bool   `json:"can_list"`
+	CanAdvance bool   `json:"can_advance"`
 }
 
 // One replacement at a rune boundary, never a complete second copy of the buffer.
@@ -91,6 +94,13 @@ type fileViewDelta struct {
 // Keep the session's original version separate from conflict text.
 type fileViewEditor struct {
 	fileViewState
+	buffer fileViewBuffer
+	// how often the controller, and not the person's typing, changed the text
+	textRevision int64
+	// what of the state is made once, for the typed view
+	cards        *fileViewCards
+	failedAct    string
+	offline      bool
 	resolving    bool
 	pending      bool
 	checking     bool
@@ -102,6 +112,14 @@ type fileViewEditor struct {
 
 // Button state follows the same admission predicates as the public actions.
 func (self *fileViewEditor) snapshot(version int64) *FileEditorSnapshot {
+	view := self.stateNow()
+	view.Text = self.buffer.text()
+	data, _ := json.Marshal(view)
+	return &FileEditorSnapshot{Version: version, Json: string(data)}
+}
+
+// The state with what may be done in it, and without the text.
+func (self *fileViewEditor) stateNow() *fileViewState {
 	view := self.fileViewState
 	view.Editable = self.editable()
 	live := !view.Busy
@@ -112,8 +130,7 @@ func (self *fileViewEditor) snapshot(version int64) *FileEditorSnapshot {
 	view.CanExport = live && view.Revision != nil && !view.Dirty && view.Conflict == nil
 	view.CanList = live && view.Selection != nil && !view.Selection.NamesOnly
 	view.CanAdvance = live && view.Matches > 0
-	data, _ := json.Marshal(view)
-	return &FileEditorSnapshot{Version: version, Json: string(data)}
+	return &view
 }
 
 // A conflict becomes editable only when the person chooses Resolve.
@@ -132,8 +149,9 @@ func fileCursor(text string) int {
 
 // Drop history after switching bases. The daemon retains the original conflict basis.
 func (self *fileViewEditor) reset(text string) {
-	self.Text = text
-	self.Cursor = min(self.Cursor, fileCursor(text))
+	self.buffer = newFileViewBuffer(text)
+	self.textRevision += 1
+	self.Cursor = min(self.Cursor, self.buffer.unitCount)
 	self.Query, self.Matches = "", 0
 	self.undo, self.redo = nil, nil
 	self.historyBytes = 0
@@ -145,16 +163,16 @@ func (self *fileViewEditor) edit(text string, cursor int) bool {
 	if !self.editable() || self.Busy || !utf8.ValidString(text) {
 		return false
 	}
-	if self.Text != text {
+	if held := self.buffer.text(); held != text {
 		start := 0
-		for start < min(len(self.Text), len(text)) && self.Text[start] == text[start] {
+		for start < min(len(held), len(text)) && held[start] == text[start] {
 			start++
 		}
 		for start > 0 && start < len(text) && !utf8.RuneStart(text[start]) {
 			start--
 		}
-		end, next := len(self.Text), len(text)
-		for end > start && next > start && self.Text[end-1] == text[next-1] {
+		end, next := len(held), len(text)
+		for end > start && next > start && held[end-1] == text[next-1] {
 			end--
 			next--
 		}
@@ -162,28 +180,50 @@ func (self *fileViewEditor) edit(text string, cursor int) bool {
 			end++
 			next++
 		}
-		item := fileViewDelta{start: start, before: strings.Clone(self.Text[start:end]), after: strings.Clone(text[start:next])}
-		self.undo = append(self.undo, item)
-		self.redo = nil
-		self.historyBytes += len(item.before) + len(item.after)
-		for self.historyBytes > self.Revision.EditByteCount && len(self.undo) > 1 {
-			old := self.undo[0]
-			self.historyBytes -= len(old.before) + len(old.after)
-			self.undo[0] = fileViewDelta{}
-			self.undo = self.undo[1:]
-		}
-		self.changed(text)
+		self.replace(start, end, text[start:next])
 	}
-	self.Cursor = max(0, min(cursor, fileCursor(text)))
+	self.Cursor = max(0, min(cursor, self.buffer.unitCount))
+	return true
+}
+
+// Records one replacement of the person's, which undo takes back.
+func (self *fileViewEditor) replace(start int, end int, text string) {
+	item := fileViewDelta{start: start, before: self.buffer.replace(start, end, text), after: strings.Clone(text)}
+	self.undo = append(self.undo, item)
+	self.redo = nil
+	self.historyBytes += len(item.before) + len(item.after)
+	for self.historyBytes > self.Revision.EditByteCount && len(self.undo) > 1 {
+		old := self.undo[0]
+		self.historyBytes -= len(old.before) + len(old.after)
+		self.undo[0] = fileViewDelta{}
+		self.undo = self.undo[1:]
+	}
+	self.changed()
+}
+
+// Puts text in place of what is between two places counted in UTF-16, false for
+// what can't be edited or for a place inside a character.
+func (self *fileViewEditor) editRange(start int, end int, text string, cursor int) bool {
+	if !self.editable() || self.Busy || end < start || !utf8.ValidString(text) {
+		return false
+	}
+	startOffset, startFits := self.buffer.offsetOf(start)
+	endOffset, endFits := self.buffer.offsetOf(end)
+	if !startFits || !endFits {
+		return false
+	}
+	if start < end || text != "" {
+		self.replace(startOffset, endOffset, text)
+	}
+	self.Cursor = max(0, min(cursor, self.buffer.unitCount))
 	return true
 }
 
 // Editing a waiting version creates a new checkpoint on the same editor.
-func (self *fileViewEditor) changed(text string) {
+func (self *fileViewEditor) changed() {
 	if self.Revision.State == "waiting" {
 		self.Revision.State = "draft"
 	}
-	self.Text = text
 	self.Dirty, self.pending = true, true
 	self.Query, self.Matches = "", 0
 	self.editEpoch++
@@ -211,9 +251,10 @@ func (self *fileViewEditor) history(forward bool) bool {
 	} else {
 		self.historyBytes -= weight
 	}
-	before := self.Text[:item.start]
-	self.changed(before + next + self.Text[item.start+len(old):])
-	self.Cursor = fileCursor(before) + fileCursor(next)
+	self.buffer.replace(item.start, item.start+len(old), next)
+	self.textRevision += 1
+	self.changed()
+	self.Cursor = self.buffer.beforeUnitCount
 	return true
 }
 
@@ -227,21 +268,22 @@ func (self *fileViewEditor) find(query string, advance bool) {
 	if err != nil {
 		return
 	}
+	text := self.buffer.text()
 	offset, first, next := 0, -1, -1
 	units := 0
-	for offset < len(self.Text) {
-		match := pattern.FindStringIndex(self.Text[offset:])
+	for offset < len(text) {
+		match := pattern.FindStringIndex(text[offset:])
 		if match == nil {
 			break
 		}
-		position := units + fileCursor(self.Text[offset:offset+match[0]])
+		position := units + fileCursor(text[offset:offset+match[0]])
 		if first < 0 {
 			first = position
 		}
 		if next < 0 && (position > self.Cursor || !advance && position == self.Cursor) {
 			next = position
 		}
-		units += fileCursor(self.Text[offset : offset+match[1]])
+		units += fileCursor(text[offset : offset+match[1]])
 		offset += match[1]
 		self.Matches++
 	}
@@ -267,7 +309,12 @@ func (self *fileViewEditor) saved(answer *fileViewRevision) bool {
 		self.resolving, self.pending = false, false
 		self.Dirty = answer.State == "waiting"
 		self.Waiter = answer.Waiter
+		textRevision, isSame := self.textRevision, answer.Text == self.buffer.text()
 		self.reset(answer.Text)
+		if isSame {
+			// the app has this text on its screen
+			self.textRevision = textRevision
+		}
 		return true
 	}
 	return false

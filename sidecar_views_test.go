@@ -9,6 +9,8 @@ import "sync/atomic"
 var _ = []ViewController{
 	(*SidecarApprovalsViewController)(nil),
 	(*SidecarAutoApprovalsViewController)(nil),
+	(*SidecarCloudMachinesViewController)(nil),
+	(*SidecarCloudSetupViewController)(nil),
 	(*SidecarConnectionsViewController)(nil),
 	(*SidecarDisclosuresViewController)(nil),
 	(*SidecarOtherDevicesViewController)(nil),
