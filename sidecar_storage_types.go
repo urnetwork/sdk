@@ -163,6 +163,9 @@ type SidecarMigrationClash struct {
 	Choices *StringList `json:"choices"`
 	// keep-both's display name, the source device's in parentheses: "notes (Pixel)".
 	KeepBothName string `json:"keep_both_name,omitempty"`
+	// keep-both gives that name to the destination's repo, and the one that moves keeps its own: into a store an
+	// export brought back, whose copy goes by the export's date, "notes (export 20 Nov)".
+	KeepBothHeld bool `json:"keep_both_held,omitempty"`
 	// "" until answered.
 	Choice string `json:"choice,omitempty"`
 	// Its place in D-UI-5's order, from 1.

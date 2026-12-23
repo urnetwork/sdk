@@ -286,7 +286,7 @@ func sidecarStorageMigrationOfCore(record *sidecar.SidecarMigration, driver bool
 		row := &SidecarMigrationClash{
 			ClashId: sidecarIdOfValue(clash.RepoId), Detected: clash.ClashId != nil, Reason: clash.Reason, RepoId: sidecarIdOfValue(clash.RepoId),
 			WithRepoId: sidecarIdOf(clash.WithRepoId), Name: clash.Name, Choices: NewStringList(), ReviewItems: NewSidecarMigrationReviewItemList(),
-			KeepBothName: clash.KeepBothName, Choice: string(clash.Choice), Order: int32(min(max(clash.Order, 0), math.MaxInt32)),
+			KeepBothName: clash.KeepBothName, KeepBothHeld: clash.KeepBothHeld, Choice: string(clash.Choice), Order: int32(min(max(clash.Order, 0), math.MaxInt32)),
 			Review: clash.Review, Open: clash.Open(), Message: clash.Error,
 		}
 		if clash.ClashId != nil {
@@ -354,6 +354,7 @@ type sidecarControlStorageMigrationClash struct {
 	Kind         string                             `json:"kind,omitempty"`
 	Choices      []string                           `json:"choices"`
 	KeepBothName string                             `json:"keep_both_name,omitempty"`
+	KeepBothHeld bool                               `json:"keep_both_held,omitempty"`
 	Choice       string                             `json:"choice,omitempty"`
 	Order        int                                `json:"order,omitempty"`
 	Review       bool                               `json:"review,omitempty"`
@@ -462,7 +463,7 @@ func (self *sidecarControlStorageMigration) bound() *SidecarMigration {
 		row := &SidecarMigrationClash{
 			Detected: clash.Detected, Reason: clash.Reason, RepoId: clash.RepoId, WithRepoId: clash.WithRepoId,
 			Name: clash.Name, Kind: clash.Kind, Choices: NewStringList(), ReviewItems: NewSidecarMigrationReviewItemList(), KeepBothName: clash.KeepBothName,
-			Choice: clash.Choice, Order: int32(min(max(clash.Order, 0), math.MaxInt32)), Review: clash.Review,
+			KeepBothHeld: clash.KeepBothHeld, Choice: clash.Choice, Order: int32(min(max(clash.Order, 0), math.MaxInt32)), Review: clash.Review,
 			Open: clash.Open, Message: clash.Error,
 		}
 		if clashId, err := ParseId(clash.Clash); err == nil {

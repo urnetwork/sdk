@@ -10254,6 +10254,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   kind?: string
  *   choices: StringList | null
  *   keep_both_name?: string
+ *   keep_both_held?: boolean
  *   choice?: string
  *   order?: number
  *   review?: boolean
