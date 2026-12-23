@@ -76,7 +76,7 @@ func TestRepositoryPackagesFillAnEmptyRepositoryAndFollowIt(t *testing.T) {
 		}
 		recipes := t.TempDir()
 		jsonWrite(filepath.Join(recipes, "vcpkg/vcpkg.json"), map[string]string{"version-semver": version})
-		jsonWrite(filepath.Join(recipes, "conan/native.json"), map[string]string{})
+		jsonWrite(filepath.Join(recipes, "vcpkg/native.json"), map[string]string{})
 		recipesZip := filepath.Join(t.TempDir(), packageName+"-recipes.zip")
 		zipTree(recipes, recipesZip)
 		publishVcpkg([]string{recipesZip}, version)

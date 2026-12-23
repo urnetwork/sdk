@@ -26,21 +26,21 @@ import (
 	"time"
 )
 
-var registryOrder = []string{"npm", "pypi", "nuget", "rubygems", "crates", "maven", "swift", "conan", "vcpkg"}
+var registryOrder = []string{"npm", "pypi", "nuget", "rubygems", "crates", "maven", "swift", "vcpkg"}
 var repositoryName = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 var registryCredentials = map[string][]string{
 	"npm": {"NPM_TOKEN", "NODE_AUTH_TOKEN"}, "pypi": {"TWINE_PASSWORD", "PYPI_TOKEN"},
 	"nuget": {"NUGET_API_KEY"}, "rubygems": {"GEM_HOST_API_KEY"}, "crates": {"CARGO_REGISTRY_TOKEN"},
 	"maven": {"MAVEN_CENTRAL_USERNAME", "MAVEN_CENTRAL_PASSWORD", "SDK_GPG_KEY_ID"},
 	"swift": {"SDK_SWIFT_GIT_TOKEN"},
-	"conan": {"CONAN_LOGIN_USERNAME", "CONAN_PASSWORD"}, "vcpkg": {"SDK_VCPKG_GIT_TOKEN"},
+	"vcpkg": {"SDK_VCPKG_GIT_TOKEN"},
 }
-var registryLanguage = map[string]string{"npm": "js", "pypi": "python", "nuget": "csharp", "rubygems": "ruby", "crates": "rust", "maven": "java", "swift": "swift", "conan": "cgo", "vcpkg": "cgo"}
+var registryLanguage = map[string]string{"npm": "js", "pypi": "python", "nuget": "csharp", "rubygems": "ruby", "crates": "rust", "maven": "java", "swift": "swift", "vcpkg": "cgo"}
 
 func hasCredential(registry string) bool {
 	names, ok := registryCredentials[registry]
 	require(ok, "unknown package registry: %s", registry)
-	if registry == "maven" || registry == "conan" {
+	if registry == "maven" {
 		for _, name := range names {
 			if strings.TrimSpace(os.Getenv(name)) == "" {
 				return false
@@ -494,8 +494,6 @@ func publishRegistry(registry, dir, version string) {
 		client.publishMaven(artifacts, version, dir)
 	case "swift":
 		publishSwift(artifacts, version)
-	case "conan":
-		publishConan(artifacts)
 	case "vcpkg":
 		publishVcpkg(artifacts, version)
 	}

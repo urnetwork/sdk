@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-var desktopRegistries = []string{"pypi", "nuget", "rubygems", "maven", "crates", "conan", "vcpkg"}
+var desktopRegistries = []string{"pypi", "nuget", "rubygems", "maven", "crates", "vcpkg"}
 
 type releasePlan struct {
 	Version    string          `json:"version"`
@@ -129,7 +129,7 @@ func releaseStage(phase string) {
 			command(dir, environment, "make", "check-package")
 		}
 		for _, r := range enabled {
-			if r != "crates" && r != "conan" && r != "vcpkg" {
+			if r != "crates" && r != "vcpkg" {
 				publishRegistry(r, "", packageVersion())
 			}
 		}
@@ -146,7 +146,7 @@ func releaseStage(phase string) {
 	case "folder":
 		releaseFolder(os.Getenv("SDK_STABLE_FOLDER"))
 	case "public":
-		if hasCredential("conan") || hasCredential("vcpkg") {
+		if hasCredential("vcpkg") {
 			_, artifacts := verifiedFiles(path("cgo/dist"), packageVersion(), true)
 			temp, cleanup := temporary("urnetwork-c-release-")
 			defer cleanup()
@@ -154,9 +154,7 @@ func releaseStage(phase string) {
 			for _, asset := range index.Assets {
 				verifyPublicURL(asset.URL, asset.SHA256)
 			}
-			for _, registry := range []string{"conan", "vcpkg"} {
-				publishRegistry(registry, "", packageVersion())
-			}
+			publishRegistry("vcpkg", "", packageVersion())
 		}
 		if hasCredential("crates") {
 			var m nativeManifest

@@ -78,17 +78,12 @@ endif()
 		}
 	}
 	indexDir := filepath.Join(out, "recipes")
-	copyFile(path("packaging/conanfile.py"), filepath.Join(indexDir, "conan/conanfile.py"))
-	jsonWrite(filepath.Join(indexDir, "conan/native.json"), index)
 	jsonWrite(filepath.Join(indexDir, "vcpkg/native.json"), index)
 	jsonWrite(filepath.Join(indexDir, "vcpkg/vcpkg.json"), map[string]any{"name": packageName, "version-semver": packageVersion(),
 		"description": "URnetwork user-space networking SDK with C and C++ interfaces", "homepage": "https://ur.io", "license": "MPL-2.0", "supports": "(osx | linux | windows) & (x64 | arm64)",
 		"dependencies": []string{"nlohmann-json"}})
 	copyFile(path("packaging/portfile.cmake"), filepath.Join(indexDir, "vcpkg/portfile.cmake"))
 	zipTree(indexDir, filepath.Join(artifacts, packageName+"-recipes.zip"))
-	if hasCredential("conan") || os.Getenv("SDK_CHECK_CONAN") == "1" {
-		buildConanCache(index, filepath.Join(indexDir, "conan"), artifacts)
-	}
 	public := publicNative(native)
 	jsonWrite(filepath.Join(out, "manifest.json"), inventory{Version: packageVersion(), Native: &public, Artifacts: artifactsIn(artifacts)})
 }
@@ -101,7 +96,7 @@ func unpackCRecipes(artifacts []string, directory string) cNativeIndex {
 			write(filepath.Join(directory, name), data)
 		}
 		var index cNativeIndex
-		jsonRead(filepath.Join(directory, "conan/native.json"), &index)
+		jsonRead(filepath.Join(directory, "vcpkg/native.json"), &index)
 		return index
 	}
 	panic("missing checked C package recipes")
@@ -146,58 +141,7 @@ int main(void) { if (urnet_abi_version()!=2) return 1; char* v=urnet_version(); 
 		tested = true
 	}
 	require(tested, "no host runtime for C consumer check")
-	for _, file := range artifacts {
-		if filepath.Base(file) == packageName+"-conan-cache.tgz" {
-			conan := conanExecutable()
-			e := map[string]string{"CONAN_HOME": filepath.Join(temp, "conan")}
-			command(temp, e, conan, "cache", "restore", file)
-			command(temp, e, conan, "cache", "check-integrity", packageName+"/"+packageVersion()+"#*:*#*")
-		}
-	}
 	markChecked(out)
-}
-
-func conanExecutable() string {
-	python := buildPython()
-	command(root, nil, python, "-m", "pip", "install", "conan>=2.12,<3")
-	return filepath.Join(filepath.Dir(python), "conan")
-}
-func buildConanCache(index cNativeIndex, recipe, artifacts string) {
-	temp, cleanup := temporary("urnetwork-conan-package-")
-	defer cleanup()
-	conan := conanExecutable()
-	e := map[string]string{"CONAN_HOME": filepath.Join(temp, "cache"), "SDK_CONAN_ASSET_CACHE": artifacts}
-	command(temp, e, conan, "profile", "detect", "--force")
-	for _, asset := range index.Assets {
-		system, arch, _ := strings.Cut(asset.Platform, "-")
-		command(temp, e, conan, "create", recipe, "--version="+index.Version, "--build=missing", "-tf=",
-			"-s", "os="+map[string]string{"darwin": "Macos", "linux": "Linux", "windows": "Windows"}[system],
-			"-s", "arch="+map[string]string{"amd64": "x86_64", "arm64": "armv8"}[arch], "-cc", "core:non_interactive=True")
-	}
-	list := filepath.Join(artifacts, packageName+"-conan-list.json")
-	command(temp, e, conan, "list", packageName+"/"+index.Version+"#*:*#*", "--format=json", "--out-file="+list)
-	command(temp, e, conan, "cache", "save", "--list="+list, "--file="+filepath.Join(artifacts, packageName+"-conan-cache.tgz"))
-}
-func publishConan(artifacts []string) {
-	temp, cleanup := temporary("urnetwork-conan-publish-")
-	defer cleanup()
-	conan := conanExecutable()
-	e := map[string]string{"CONAN_HOME": filepath.Join(temp, "cache")}
-	archive, list := "", ""
-	for _, file := range artifacts {
-		switch filepath.Base(file) {
-		case packageName + "-conan-cache.tgz":
-			archive = file
-		case packageName + "-conan-list.json":
-			list = file
-		}
-	}
-	require(archive != "" && list != "", "Conan publishing requires checked recipe and binary cache")
-	remote := os.Getenv("SDK_CONAN_REMOTE_URL")
-	require(strings.HasPrefix(remote, "https://"), "set SDK_CONAN_REMOTE_URL to the first-party HTTPS Conan remote")
-	command(temp, e, conan, "cache", "restore", archive)
-	command(temp, e, conan, "remote", "add", "urnetwork", remote)
-	command(temp, e, conan, "upload", "--list="+list, "-r", "urnetwork", "--check", "--confirm", "-cc", "core:non_interactive=True")
 }
 
 // The page of the registry's repository.
