@@ -708,9 +708,13 @@ func TestSidecarHarnessEventsBatched(t *testing.T) {
 // The remote run's measured switches are shown as sent, including an explicit off.
 func TestSidecarHarnessRemoteMeasurements(t *testing.T) {
 	settings := &sidecar.HarnessModelSettings{MeasuredOn: "2026-12-14", TypedTools: sidecar.HarnessSwitchOff, QuestionCap: 2}
-	view := &SidecarHarness{remoteAgents: map[string]*sidecarControlHarnessAgentReply{
-		"agent": {Agent: "agent", Name: "helper", Task: "research", Model: sidecarHarnessTestModel, Strength: sidecar.HarnessStrengthWeak, HarnessSettings: settings},
-	}}
+	daemon := newTestComputeDaemon(map[string]any{sidecar.HarnessDaemonMethodAgents: &sidecar.HarnessAgentsReply{Agents: []*sidecar.HarnessAgentState{
+		{Agent: "agent", Name: "helper", Task: "research", Model: sidecarHarnessTestModel, Strength: sidecar.HarnessStrengthWeak, HarnessSettings: settings},
+	}}})
+	view, err := newSidecarHarness(&sidecarComputeArgs{ctx: t.Context(), remote: daemon}, "{}")
+	if err != nil {
+		t.Fatal(err)
+	}
 	encoded, err := view.Agents()
 	var state []sidecarHarnessAgentState
 	if err != nil || json.Unmarshal([]byte(encoded), &state) != nil || len(state) != 1 || state[0].Task != "research" || state[0].HarnessSettings == nil || *state[0].HarnessSettings != *settings {

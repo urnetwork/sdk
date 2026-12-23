@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+typedef void (*urnet_sub_done_cb)(void* user_data);
 typedef void (*urnet_account_deletion_cancel_page_cb)(void* user_data, const char* url, const char* error_id);
 void urnet_invoke_account_deletion_cancel_page(urnet_account_deletion_cancel_page_cb cb, void* user_data, const char* url, const char* error_id);
 typedef void (*urnet_account_deletion_cb)(void* user_data, const char* snapshot_json);

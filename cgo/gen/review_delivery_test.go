@@ -10,8 +10,9 @@ import (
 	"testing"
 )
 
-// The native object must exist and its omission must be deliberate.
-func TestPrivateDeliveryReviewStaysOnMobile(t *testing.T) {
+// The sdk's item never crosses with its evidence: a C app decides through the handle that holds it, and the method that
+// takes the item is left out on purpose.
+func TestDeliveryEvidenceStaysInTheSdk(t *testing.T) {
 	g := testingPreferenceGenerator(t)
 	approvals := testingPreferenceType(t, g, "SidecarApprovals")
 	if types.NewMethodSet(types.NewPointer(approvals.Type())).Lookup(nil, "DecideDelivery") == nil {
@@ -33,14 +34,15 @@ func TestPrivateDeliveryReviewStaysOnMobile(t *testing.T) {
 			}
 		}
 		if name == "exports_gen.go" || name == filepath.Join("include", "urnetwork_sdk.h") || name == filepath.Join("include", "urnetwork_sdk.def") {
-			for _, existing := range []string{"urnet_sidecar_approvals_decide", "urnet_sidecar_approvals_decide_events"} {
+			for _, existing := range []string{"urnet_sidecar_approvals_decide", "urnet_sidecar_approvals_decide_events",
+				"urnet_sidecar_approvals_review_delivery", "urnet_sidecar_delivery_decision_get_item", "urnet_sidecar_delivery_decision_decide"} {
 				if filepath.Ext(name) == ".def" {
 					existing += "\n"
 				} else {
 					existing += "("
 				}
 				if !strings.Contains(output, existing) {
-					t.Errorf("existing approval wrapper missing from %s: %s", name, existing)
+					t.Errorf("approval wrapper missing from %s: %s", name, existing)
 				}
 			}
 		}
@@ -49,7 +51,7 @@ func TestPrivateDeliveryReviewStaysOnMobile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(raw), "SidecarApprovals.DecideDelivery: skipped: private approval evidence stays on the issued SDK item (native mobile only)\n") {
+	if !strings.Contains(string(raw), "SidecarApprovals.DecideDelivery: skipped: private approval evidence stays on the issued SDK item; use urnet_sidecar_approvals_review_delivery\n") {
 		t.Fatal("coverage must explain why the private method has no public JSON wrapper")
 	}
 }
