@@ -1413,6 +1413,7 @@ export interface SidecarDevice {
   this?: boolean;
   read_only?: boolean;
   ephemeral?: boolean;
+  can_approve?: boolean;
   state: string;
   admitted_millis?: number;
   last_change_millis?: number;
@@ -2929,9 +2930,16 @@ export interface SidecarPlanItems {
   read: SidecarReadState | null;
   state: string;
   search: string;
+  cells: SidecarPlanCell[] | null;
+  cell: number;
   list: SidecarListWindow | null;
   rows: SidecarPlanItem[] | null;
   elsewhere: boolean;
+}
+
+export interface SidecarPlanCell {
+  state: string;
+  count: number;
 }
 
 export interface SidecarPlanSnapshot {
@@ -3080,6 +3088,34 @@ export interface SidecarProgramEdge {
   from: string;
   to: string;
   launches: boolean;
+}
+
+export interface SidecarProgramGraphBox {
+  name: string;
+  folded_count: number;
+  folded_running_count: number;
+  x: number;
+  y: number;
+}
+
+export interface SidecarProgramGraphPoint {
+  x: number;
+  y: number;
+}
+
+export interface SidecarProgramGraphLine {
+  launches: boolean;
+  points: SidecarProgramGraphPoint[] | null;
+}
+
+export interface SidecarProgramGraph {
+  version: number;
+  width: number;
+  height: number;
+  box_width: number;
+  box_height: number;
+  boxes: SidecarProgramGraphBox[] | null;
+  lines: SidecarProgramGraphLine[] | null;
 }
 
 export interface SidecarProgramNotice {
@@ -3369,6 +3405,7 @@ export interface SidecarProgramSnapshot {
   program_id: string;
   read: SidecarReadState | null;
   page: SidecarProgramPage | null;
+  graph: SidecarProgramGraph | null;
   checks: SidecarTemplateChecks | null;
   status_failed: boolean;
   notifies: boolean;
@@ -5397,6 +5434,30 @@ export interface SidecarAccountRow {
   value_id: string;
   count: number;
   name: string;
+}
+
+export interface SidecarTeamJoinSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  addresses: string[] | null;
+  network_name: string;
+  sign_in_reason_id: string;
+  has_invite: boolean;
+  invite_error_id: string;
+  can_join: boolean;
+  state_id: string;
+  error_id: string;
+  error_message: string;
+  retry_after_seconds: number;
+  role_id: string;
+  opening: SidecarTeamJoinOpening | null;
+}
+
+export interface SidecarTeamJoinOpening {
+  state_id: string;
+  by_jwt: string;
+  error_id: string;
+  error_message: string;
 }
 
 export interface SidecarStorageBackup {
