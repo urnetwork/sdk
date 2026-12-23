@@ -396,7 +396,7 @@ type testPageTlsGroupPlatform struct {
 }
 
 func (self *testPageTlsGroupPlatform) ApiTransport() http.RoundTripper {
-	return pageFetchTransport{}
+	return newPageFetchTransport(defaultPageFetchSettings())
 }
 
 func (self *testPageTlsGroupPlatform) OpenClient(ctx context.Context, args *sidecar.SidecarPlatformClientArgs) (*sidecar.SidecarPlatformClient, error) {

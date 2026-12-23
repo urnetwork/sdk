@@ -59,6 +59,7 @@ const sidecarWasmGlobalName = "urnetworkSidecar"
 func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	holdPageHeap(defaultPageHeapSettings())
 	publishPageWorker(newPageWorker(ctx))
 	// the Worker lives as long as its page: nothing here returns, so later callbacks find Go running
 	select {}

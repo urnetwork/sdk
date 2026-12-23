@@ -206,7 +206,8 @@ func TestAndroidAppLinkOnlyWhenVerified(t *testing.T) {
 	}
 }
 
-// Without a local core every act answers ErrSidecarComputeNotBuilt and sends nothing to a daemon; with one but no
+// Without a local core every act but the answer to a card, which a daemon takes, answers ErrSidecarComputeNotBuilt and
+// sends nothing to a daemon; with one but no
 // browser seam a sign-in is refused before anything is read; an answer that does not read is refused, and one to no card
 // that waits is not found.
 func TestSidecarConnectionsActsRefuseFailClosed(t *testing.T) {
@@ -220,12 +221,14 @@ func TestSidecarConnectionsActsRefuseFailClosed(t *testing.T) {
 			"replace":    connections.Replace("personal", nil),
 			"dismiss":    connections.DismissReplace("personal"),
 			"disconnect": connections.Disconnect("personal"),
-			"answer":     connections.Answer("request", `{}`),
 		} {
 			if !errors.Is(err, ErrSidecarComputeNotBuilt) {
 				t.Errorf("%s without a local core: %v", name, err)
 			}
 		}
+	}
+	if err := (&Sidecar{}).Connections().Answer("request", `{}`); !errors.Is(err, ErrSidecarComputeNotBuilt) {
+		t.Errorf("answer without a core or a daemon: %v", err)
 	}
 	if calls := daemon.taken(); len(calls) != 0 {
 		t.Errorf("unexpected remote calls: %+v", calls)
@@ -375,6 +378,49 @@ func TestSidecarConnectionsLeaveSendsWhatItShowed(t *testing.T) {
 		if err := json.Unmarshal(call.params, params); err != nil || !call.confirmed || params.Network != daemon.network() ||
 			!slices.Equal(params.RepoIds, []sidecar.Id{connection, login}) || !slices.Equal(params.LinkRepoIds, []sidecar.Id{link}) || params.Anyway != (index == 2) {
 			t.Errorf("leave %d sent %s confirmed %v: %v", index, call.params, call.confirmed, err)
+		}
+	}
+}
+
+// The person's answer to an agent's card in an app on a desktop's daemon goes there as their confirmed act; a card that no
+// longer waits and an answer the core refuses are errors, and what does not read sends nothing.
+func TestSidecarConnectionsAnswerThroughTheDaemon(t *testing.T) {
+	refused := func(code string) *sidecar.DaemonConnectionRefusalReply {
+		return &sidecar.DaemonConnectionRefusalReply{Refusal: &sidecar.DaemonConnectionRefusal{Code: code}}
+	}
+	daemon := newTestModelsDaemon(map[string][]any{sidecar.DaemonMethodConnectionsAnswer: {
+		refused(sidecar.DaemonConnectionCodeNotFound), refused(sidecar.DaemonConnectionCodeInvalid),
+		&sidecar.DaemonConnectionAnswered{RequestId: "card-1"},
+	}})
+	connections := (&Sidecar{remote: daemon}).Connections()
+	const connected = `{"answer":"connected","label":"outlook"}`
+	for _, unread := range []string{"", `{"answer":"connected","confirmed":true}`} {
+		if err := connections.Answer("card-1", unread); !errors.Is(err, errSidecarConnectRequest) {
+			t.Errorf("an answer of %q: %v", unread, err)
+		}
+	}
+	if err := connections.Answer("", connected); !errors.Is(err, errSidecarConnectRequest) {
+		t.Errorf("an answer to no card: %v", err)
+	}
+	if err := connections.Answer("card-1", connected); !errors.Is(err, sidecar.ErrConnectionRequestNotFound) {
+		t.Errorf("a card that no longer waits: %v", err)
+	}
+	var refusal *sidecarConnectionsRefusalError
+	if err := connections.Answer("card-1", connected); !errors.As(err, &refusal) || refusal.code != sidecar.DaemonConnectionCodeInvalid {
+		t.Errorf("an answer the core refuses: %v", err)
+	}
+	if err := connections.Answer("card-1", connected); err != nil {
+		t.Fatal(err)
+	}
+	calls := daemon.taken(sidecar.DaemonMethodConnectionsAnswer)
+	if len(calls) != 3 {
+		t.Fatalf("the answers sent: %+v", calls)
+	}
+	for index, call := range calls {
+		params := &sidecar.DaemonConnectionAnswerParams{}
+		if err := json.Unmarshal(call.params, params); err != nil || !call.confirmed || params.Network != daemon.network() || params.RequestId != "card-1" ||
+			params.Answer != (sidecar.ConnectionRequestAnswer{Answer: sidecar.ConnectionRequestConnected, Label: "outlook"}) {
+			t.Errorf("answer %d sent %s confirmed %v: %v", index, call.params, call.confirmed, err)
 		}
 	}
 }

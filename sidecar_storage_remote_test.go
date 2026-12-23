@@ -12,6 +12,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,6 +35,8 @@ func TestSidecarStorageRemoteMethodsAreTheDaemons(t *testing.T) {
 		sidecarControlMethodStorageDesignate:    sidecar.DaemonMethodStorageDesignate,
 		sidecarControlMethodStorageExport:       sidecar.DaemonMethodStorageExport,
 		sidecarControlMethodStorageImport:       sidecar.DaemonMethodStorageImport,
+		sidecarControlMethodStorageJoinStatus:   sidecar.DaemonMethodStorageJoinStatus,
+		sidecarControlMethodStorageJoin:         sidecar.DaemonMethodStorageJoin,
 		sidecarControlMethodStorageMigrations:   sidecar.DaemonMethodStorageMigrations,
 		sidecarControlMethodStorageMigrate:      sidecar.DaemonMethodStorageMigrate,
 		sidecarControlMethodStoragePause:        sidecar.DaemonMethodStoragePause,
@@ -303,6 +306,65 @@ func TestSidecarStorageRemoteSendsEachCallAsTheDaemonTakesIt(t *testing.T) {
 	givenUp := &sidecar.DaemonStorageImportParams{}
 	if daemon.last(t, sidecar.DaemonMethodStorageImport, true, givenUp); !givenUp.GiveUp || givenUp.Dir != "" {
 		t.Fatalf("giving up asked %+v", givenUp)
+	}
+}
+
+// ST7's first step in a remote-mode app: the join is read as the daemon answers it, and only the person's word on a store
+// is a confirmed call, with the number they compared or their no.
+func TestSidecarStorageRemoteJoinsThroughTheDaemon(t *testing.T) {
+	storage, daemon := openTestStorageRemote(t)
+	holderId, deviceId, number := sidecar.NewId(), sidecar.NewId(), strings.Repeat("12345", 12)
+	report := &sidecar.StoreJoinReport{SidecarId: deviceId, Stage: string(sidecar.StorageJoinCompare), Lists: 1,
+		Candidates: []*sidecar.StoreJoinReportCandidate{{Holder: holderId, SafetyNumber: number, Hosted: true}}}
+	act := func(call func(callback SidecarResultCallback)) *SidecarResult {
+		t.Helper()
+		callback := newTestEvsCallback[*SidecarResult]()
+		call(callback)
+		result, err := callback.await(t)
+		if err != nil {
+			t.Fatalf("a fault: %v", err)
+		}
+		return result
+	}
+	daemon.on(sidecar.DaemonMethodStorageJoinStatus, report)
+	result := act(func(callback SidecarResultCallback) { storage.GetStoreJoin(true, callback) })
+	read := &sidecar.StoreJoinReport{}
+	if !result.Ok || json.Unmarshal([]byte(result.Value), read) != nil || !reflect.DeepEqual(read, report) {
+		t.Fatalf("the join reads %+v", result)
+	}
+	asked := &sidecar.DaemonStorageJoinParams{}
+	if daemon.last(t, sidecar.DaemonMethodStorageJoinStatus, false, asked); !asked.Refresh || asked.Holder != nil {
+		t.Fatalf("the read asked %+v", asked)
+	}
+	holder, err := ParseId(holderId.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		call    func(callback SidecarResultCallback)
+		number  string
+		decline bool
+	}{
+		{call: func(callback SidecarResultCallback) { storage.ConfirmStoreJoin(holder, number, callback) }, number: number},
+		{call: func(callback SidecarResultCallback) { storage.DeclineStoreJoin(holder, callback) }, decline: true},
+	} {
+		daemon.on(sidecar.DaemonMethodStorageJoin, report)
+		if result := act(c.call); !result.Ok || !strings.Contains(result.Value, holderId.String()) {
+			t.Fatalf("the person's word: %+v", result)
+		}
+		judged := &sidecar.DaemonStorageJoinParams{}
+		if daemon.last(t, sidecar.DaemonMethodStorageJoin, true, judged); judged.Holder == nil || *judged.Holder != holderId || judged.Number != c.number || judged.Decline != c.decline {
+			t.Fatalf("the person's word asked %+v", judged)
+		}
+	}
+	for _, call := range []func(callback SidecarResultCallback){
+		func(callback SidecarResultCallback) { storage.ConfirmStoreJoin(nil, number, callback) },
+		func(callback SidecarResultCallback) { storage.ConfirmStoreJoin(holder, "", callback) },
+		func(callback SidecarResultCallback) { storage.DeclineStoreJoin(nil, callback) },
+	} {
+		if result := act(call); result.Ok || result.Code != SidecarCodeInvalidArgument {
+			t.Fatalf("a word on no store: %+v", result)
+		}
 	}
 }
 

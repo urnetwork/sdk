@@ -387,6 +387,8 @@ func sidecarMailCodeOf(err error) string {
 		return ""
 	case errors.Is(err, sidecar.ErrMailBlockFull):
 		return "MAIL_BLOCK_FULL"
+	case errors.Is(err, sidecar.ErrMailBlockFormat):
+		return "MAIL_BLOCK_FORMAT"
 	case errors.Is(err, sidecar.ErrMailBlockChoice):
 		return sidecarMailCodeInvalid
 	case errors.Is(err, sidecar.ErrMailConfigGroupChanged):
@@ -471,6 +473,7 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 		{sidecar.ErrMailConfigBurned, sidecarMailCodeTaken},
 		{sidecar.ErrMailConfigRotated, sidecarMailCodeTaken},
 		{sidecar.ErrMailBlockFull, "MAIL_BLOCK_FULL"},
+		{sidecar.ErrMailBlockFormat, "MAIL_BLOCK_FORMAT"},
 		{sidecar.ErrMailBlockChoice, sidecarMailCodeInvalid},
 		{sidecar.ErrMailSendUnknown, sidecarMailCodeInvalid},
 		{sidecar.ErrMailSendInvalid, sidecarMailCodeInvalid},

@@ -123,11 +123,13 @@ type SidecarPrivacySnapshot struct {
 	RewritePending      bool
 	RescanPending       bool
 	TeamDeliveryPending bool
-	Questions           int
-	Run                 string
-	Entries             *SidecarPrivacyRowList
-	Saved               *SidecarPrivacyRowList
-	Preview             *SidecarPrivacyPreview
+	// After an answer that redacted a value, the places no program reaches, to show with its result.
+	Unreached string
+	Questions int
+	Run       string
+	Entries   *SidecarPrivacyRowList
+	Saved     *SidecarPrivacyRowList
+	Preview   *SidecarPrivacyPreview
 	// The attached harnesses' own files for the newest redaction here. More of them may be found by SearchStores
 	// while StoresRemaining is set, and may hold it unfound while StoresIncomplete is.
 	Stores           *SidecarPrivacyStoreList
@@ -163,6 +165,8 @@ type sidecarPrivacyState struct {
 	storeIds      []string
 	// the answer given in this operation turned a value to redact, until the read after it
 	answered bool
+	// what the newest answer said no program reaches, empty after one that redacted nothing
+	unreached string
 }
 
 // One operation at a time. No lock is held during reads, writes, or
@@ -385,6 +389,7 @@ func (self *SidecarPrivacyViewController) read(operation *SidecarRedactions, sta
 	var list sidecar.RedactionListView
 	view.ListUnavailable = err != nil || json.Unmarshal([]byte(raw), &list) != nil
 	view.addStores(state, list.Stores, version)
+	view.Unreached = state.unreached
 	if !view.ListUnavailable {
 		view.DeviceOnly = list.DeviceOnly
 		// the list says when every device's history is rewritten; an answer just given may not have reached it
@@ -601,7 +606,7 @@ func (self *SidecarPrivacyViewController) Decide(version int64, index int, keep 
 		if json.Unmarshal([]byte(result), &decided) != nil {
 			return sidecar.ErrRedactionAnswer
 		}
-		state.answered = decided.HistoryRewritePending
+		state.answered, state.unreached = decided.HistoryRewritePending, decided.Unreached
 		if !keep {
 			state.takeStores(decided.EntryIds, decided.Stores)
 		}
@@ -678,7 +683,7 @@ func (self *SidecarPrivacyViewController) ConfirmPreview(version int64, confirm 
 			if json.Unmarshal([]byte(result), &decided) != nil {
 				return sidecar.ErrRedactionAnswer
 			}
-			state.answered = decided.HistoryRewritePending
+			state.answered, state.unreached = decided.HistoryRewritePending, decided.Unreached
 			state.takeStores(decided.EntryIds, decided.Stores)
 		}
 		return self.read(operation, state)

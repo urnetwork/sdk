@@ -91,6 +91,64 @@ func TestNetworkMenuDesktopDaemon(t *testing.T) {
 	}
 }
 
+// A desktop opens its sidecar as its token is renewed, and not once another device or network signed in meanwhile.
+func TestDesktopSidecarOpensAcrossATokenRenewal(t *testing.T) {
+	networkId, clientId, deviceId := sidecar.NewId().String(), NewId().String(), sidecar.NewId().String()
+	token := func(network, client, device, issued string) string {
+		t.Helper()
+		signed, err := gojwt.NewWithClaims(gojwt.SigningMethodHS256, gojwt.MapClaims{
+			"network_id": network, "client_id": client, "device_id": device, "jti": issued,
+		}).SignedString([]byte("synthetic-network-menu-key"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return signed
+	}
+	for _, c := range []struct {
+		name  string
+		next  string
+		opens bool
+	}{
+		{name: "the same token", next: token(networkId, clientId, deviceId, "first"), opens: true},
+		{name: "a renewed token", next: token(networkId, clientId, deviceId, "second"), opens: true},
+		{name: "another client", next: token(networkId, NewId().String(), deviceId, "second")},
+		{name: "another device", next: token(networkId, clientId, sidecar.NewId().String(), "second")},
+		{name: "another network", next: token(sidecar.NewId().String(), clientId, deviceId, "second")},
+		{name: "signed out", next: ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			api := newTestingNetworkMenuApi(t, NewId(), testingNetworkMenuNetworkJwt)
+			holds := func(byJwt string) {
+				api.mutex.Lock()
+				defer api.mutex.Unlock()
+				api.byJwt = byJwt
+			}
+			holds(token(networkId, clientId, deviceId, "first"))
+			daemon := newTestRemoteDaemon(t, testRemoteSocketPath(t))
+			id, err := sidecar.ParseId(networkId)
+			if err != nil {
+				t.Fatal(err)
+			}
+			daemon.networkId = id
+			daemon.set("online", "", 1)
+			daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+				if request.Method == sidecarControlMethodStatus {
+					holds(c.next)
+				}
+				return nil, nil, false
+			}
+			daemon.start()
+			app := api.openDesktopSidecar(t.Context(), nil, sidecarRemoteOptions{dial: sidecarDaemonSocketDial(daemon.socketPath, testRemoteDaemonVersion)})
+			if app != nil {
+				defer app.Close()
+			}
+			if opened := app != nil; opened != c.opens {
+				t.Fatalf("opened %t, want %t", opened, c.opens)
+			}
+		})
+	}
+}
+
 // The daemon's first network can belong to a different signed-in account.
 // Wait for the actual admission attempt before checking its refusal.
 func TestNetworkMenuDesktopDaemonWrongNetwork(t *testing.T) {
