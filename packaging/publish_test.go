@@ -83,6 +83,14 @@ func TestRepositoryPackagesFillAnEmptyRepositoryAndFollowIt(t *testing.T) {
 		if index := git("urnetwork/vcpkg-registry.git", "show", "main:versions/u-/"+packageName+".json"); !strings.Contains(index, `"`+version+`"`) {
 			t.Errorf("vcpkg-registry after %s: %s", version, index)
 		}
+		// the README names a commit that has the version
+		readme := git("urnetwork/vcpkg-registry.git", "show", "main:README.md")
+		_, baseline, _ := strings.Cut(readme, "\"baseline\": \"")
+		baseline, _, _ = strings.Cut(baseline, "\"")
+		if len(baseline) != 40 || !strings.Contains(readme, "has version "+version+".") ||
+			!strings.Contains(git("urnetwork/vcpkg-registry.git", "show", baseline+":versions/baseline.json"), `"`+version+`"`) {
+			t.Errorf("the README after %s names the baseline %q:\n%s", version, baseline, readme)
+		}
 	}
 	if failure := panicMessage(func() { publishSwift([]string{config}, "2026.12.22") }); !strings.Contains(failure, "tag already exists") {
 		t.Errorf("a second publication of the tag: %q", failure)

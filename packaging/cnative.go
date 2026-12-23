@@ -3,6 +3,7 @@ package main
 
 import (
 	"crypto/sha512"
+	_ "embed"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -198,6 +199,12 @@ func publishConan(artifacts []string) {
 	command(temp, e, conan, "remote", "add", "urnetwork", remote)
 	command(temp, e, conan, "upload", "--list="+list, "-r", "urnetwork", "--check", "--confirm", "-cc", "core:non_interactive=True")
 }
+
+// The page of the registry's repository.
+//
+//go:embed vcpkg-registry.md
+var vcpkgReadme string
+
 func publishVcpkg(artifacts []string, version string) {
 	temp, cleanup := temporary("urnetwork-vcpkg-publish-")
 	defer cleanup()
@@ -238,6 +245,16 @@ func publishVcpkg(artifacts []string, version string) {
 	jsonWrite(baselinePath, baselines)
 	command(work, e, "git", "add", "--", "versions/u-/"+packageName+".json", "versions/baseline.json")
 	command(work, e, "git", "-c", "user.name=URnetwork Release", "-c", "user.email=support@ur.io", "commit", "-m", "Index SDK "+version)
+	// A user names the commit that has the version, so the README can only follow it.
+	baseline := strings.TrimSpace(string(output(work, e, "git", "rev-parse", "HEAD")))
+	readme := vcpkgReadme
+	for placeholder, value := range map[string]string{strings.Repeat("0", 40): baseline, "0.0.1-dev.0": version} {
+		require(strings.Count(readme, placeholder) == 1, "the vcpkg registry's README does not show %s once", placeholder)
+		readme = strings.Replace(readme, placeholder, value, 1)
+	}
+	textFile(filepath.Join(work, "README.md"), readme)
+	command(work, e, "git", "add", "--", "README.md")
+	command(work, e, "git", "-c", "user.name=URnetwork Release", "-c", "user.email=support@ur.io", "commit", "-m", "README of SDK "+version)
 	// Fast-forward only; concurrent releases cause a push failure, not an overwrite.
 	command(work, e, "git", "push", "origin", "HEAD")
 }
