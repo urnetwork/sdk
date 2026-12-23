@@ -158,7 +158,7 @@ func TestSidecarEnclavesActWaitsForApproval(t *testing.T) {
 	daemon := &testEnclaveDaemon{testEnclaveBackend: backend}
 	controller := newSidecarEnclaves(&sidecarComputeArgs{ctx: t.Context(), remote: daemon})
 	launch := func() error {
-		plan, err := controller.LaunchPlan(`{"name":"studio","role":"agents","shape":"cpu-1","provider":"cathedral"}`)
+		plan, err := controller.LaunchPlan(`{"name":"studio","role":"indexer","shape":"cpu-1","provider":"cathedral"}`)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -216,7 +216,7 @@ func TestSidecarEnclavesIndexerShape(t *testing.T) {
 	}
 }
 
-// A 30-day quote survives the JSON trip. Neither action can
+// An indexer's 30-day quote survives the JSON trip. Neither action can
 // substitute its counterpart and the SDK cannot switch the network.
 func TestSidecarEnclavesJsonRoundTrips(t *testing.T) {
 	controller, backend := testEnclaveController(t)
@@ -224,7 +224,7 @@ func TestSidecarEnclavesJsonRoundTrips(t *testing.T) {
 	if err != nil || !strings.Contains(cards, "studio") {
 		t.Fatal(cards, err)
 	}
-	plan, err := controller.LaunchPlan(`{"name":"studio","role":"agents","shape":"cpu-1","provider":"cathedral"}`)
+	plan, err := controller.LaunchPlan(`{"name":"studio","role":"indexer","shape":"cpu-1","provider":"cathedral"}`)
 	if err != nil || !strings.Contains(plan, "4320000000") {
 		t.Fatal(plan, err)
 	}

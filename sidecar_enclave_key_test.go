@@ -93,7 +93,7 @@ func newTestEnclaveKeyLaunch(t *testing.T) *testEnclaveKeyLaunch {
 		team:   newTestTeam(t, &testTeamCore{network: teamTestConnectId(t, credentialTestNetworkId), networkKnown: true}),
 		relay:  relay,
 		daemon: &testEnclaveKeyDaemon{relay: relay},
-		review: &sidecar.EnclaveLaunchReview{EnclaveId: sidecar.NewId(), MemberId: memberId, Role: "indexer"},
+		review: &sidecar.EnclaveLaunchReview{EnclaveId: sidecar.NewId(), MemberId: memberId, Role: "indexer", NeedsKey: true},
 		answer: func() ([]byte, error) { return []byte(`{"auth_key":"a synthetic key"}`), nil },
 	}
 	test.team.SetApi(api)
@@ -111,7 +111,7 @@ func newTestEnclaveKeyLaunch(t *testing.T) *testEnclaveKeyLaunch {
 func (self *testEnclaveKeyLaunch) run(ctx context.Context, args *sidecarComputeArgs) error {
 	return newSidecarEnclaves(args).launchWithKey(ctx, self.daemon.network(), self.review, func(ctx context.Context) error {
 		self.launches += 1
-		if self.review.Role != "indexer" {
+		if !self.review.NeedsKey {
 			return nil
 		}
 		if err := self.relay.AwaitStand(ctx, self.review.EnclaveId); err != nil {
@@ -159,7 +159,7 @@ func TestSidecarEnclaveKeyIsMadeWithTheAppsSignIn(t *testing.T) {
 			t.Errorf("%s: the launch got %q after %q", name, test.key, test.sent)
 		}
 		// an agents' enclave's key is its device's own to make
-		test.review.Role = "agents"
+		test.review.Role, test.review.NeedsKey = "agents", false
 		if err := test.run(t.Context(), args); err != nil || test.launches != 2 || len(test.sent) != 1 {
 			t.Errorf("%s: an agents' enclave: %v after %d launches and %q", name, err, test.launches, test.sent)
 		}
