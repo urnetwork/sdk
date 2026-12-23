@@ -2162,6 +2162,8 @@ public interface Raw extends Library {
   byte urnet_sidecar_connections_connect(long a0, String a1, urnet_sidecar_connect_cb a2, Pointer a3, PointerByReference a4);
   byte urnet_sidecar_connections_disconnect(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_connections_dismiss_replace(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_connections_leave(long a0, String a1, byte a2, PointerByReference a3);
+  Pointer urnet_sidecar_connections_leave_plan(long a0, PointerByReference a1);
   Pointer urnet_sidecar_connections_list(long a0, PointerByReference a1);
   byte urnet_sidecar_connections_replace(long a0, String a1, urnet_sidecar_connect_cb a2, Pointer a3, PointerByReference a4);
   Pointer urnet_sidecar_connections_services(long a0, PointerByReference a1);
@@ -2434,7 +2436,9 @@ public interface Raw extends Library {
   byte urnet_sidecar_privacy_view_controller_erase(long a0, long a1, long a2, PointerByReference a3);
   Pointer urnet_sidecar_privacy_view_controller_get_snapshot(long a0);
   byte urnet_sidecar_privacy_view_controller_preview(long a0, long a1, Pointer a2, int a3, PointerByReference a4);
+  byte urnet_sidecar_privacy_view_controller_redact_store(long a0, long a1, long a2, byte a3, PointerByReference a4);
   byte urnet_sidecar_privacy_view_controller_refresh(long a0, PointerByReference a1);
+  byte urnet_sidecar_privacy_view_controller_search_stores(long a0, long a1, long a2, PointerByReference a3);
   void urnet_sidecar_privacy_view_controller_start(long a0);
   void urnet_sidecar_privacy_view_controller_stop(long a0);
   byte urnet_sidecar_private_inputs_add(long a0, Pointer a1, int a2, byte a3, byte a4, PointerByReference a5);
@@ -2495,7 +2499,9 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_redactions_list(long a0, PointerByReference a1);
   Pointer urnet_sidecar_redactions_preview(long a0, Pointer a1, int a2, PointerByReference a3);
   Pointer urnet_sidecar_redactions_redact(long a0, Pointer a1, int a2, PointerByReference a3);
+  Pointer urnet_sidecar_redactions_redact_stores(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_redactions_saved_secrets(long a0, PointerByReference a1);
+  Pointer urnet_sidecar_redactions_stores(long a0, String a1, PointerByReference a2);
   long urnet_sidecar_remote_harnesses_add_listener(long a0, urnet_sidecar_remote_harnesses_cb a1, Pointer a2);
   long urnet_sidecar_remote_harnesses_add_listener_for_member(long a0, String a1, urnet_sidecar_remote_harnesses_cb a2, Pointer a3);
   Pointer urnet_sidecar_remote_harnesses_attach(long a0, String a1, String a2, PointerByReference a3);
@@ -2538,6 +2544,7 @@ public interface Raw extends Library {
   void urnet_sidecar_storage_set_backup(long a0, byte a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_storage_set_cache_cap(long a0, long a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_storage_set_cap(long a0, long a1, urnet_sidecar_result_cb a2, Pointer a3);
+  void urnet_sidecar_storage_set_format2(long a0, byte a1, byte a2, byte a3, urnet_sidecar_result_cb a4, Pointer a5);
   void urnet_sidecar_storage_set_keep_offline(long a0, String a1, byte a2, urnet_sidecar_result_cb a3, Pointer a4);
   void urnet_sidecar_storage_set_mail_store_receiver(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_storage_set_store_indexer(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);

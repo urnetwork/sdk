@@ -2056,6 +2056,8 @@ EXPORTS
 	urnet_sidecar_connections_connect
 	urnet_sidecar_connections_disconnect
 	urnet_sidecar_connections_dismiss_replace
+	urnet_sidecar_connections_leave
+	urnet_sidecar_connections_leave_plan
 	urnet_sidecar_connections_list
 	urnet_sidecar_connections_replace
 	urnet_sidecar_connections_services
@@ -2366,7 +2368,9 @@ EXPORTS
 	urnet_sidecar_privacy_view_controller_erase
 	urnet_sidecar_privacy_view_controller_get_snapshot
 	urnet_sidecar_privacy_view_controller_preview
+	urnet_sidecar_privacy_view_controller_redact_store
 	urnet_sidecar_privacy_view_controller_refresh
+	urnet_sidecar_privacy_view_controller_search_stores
 	urnet_sidecar_privacy_view_controller_start
 	urnet_sidecar_privacy_view_controller_stop
 	urnet_sidecar_private_inputs_add
@@ -2430,7 +2434,9 @@ EXPORTS
 	urnet_sidecar_redactions_list
 	urnet_sidecar_redactions_preview
 	urnet_sidecar_redactions_redact
+	urnet_sidecar_redactions_redact_stores
 	urnet_sidecar_redactions_saved_secrets
+	urnet_sidecar_redactions_stores
 	urnet_sidecar_register_presence_key
 	urnet_sidecar_registered_presence_key_ids
 	urnet_sidecar_remote_harnesses
@@ -2487,6 +2493,7 @@ EXPORTS
 	urnet_sidecar_storage_set_backup
 	urnet_sidecar_storage_set_cache_cap
 	urnet_sidecar_storage_set_cap
+	urnet_sidecar_storage_set_format2
 	urnet_sidecar_storage_set_keep_offline
 	urnet_sidecar_storage_set_mail_store_receiver
 	urnet_sidecar_storage_set_store_indexer
