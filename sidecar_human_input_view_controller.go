@@ -32,10 +32,13 @@ const (
 // gomobile exports them on every app platform.
 const (
 	SidecarHumanInputAddressPlainHttp = "plain_http"
-	// letters of another alphabet, or no address a resolver knows
+	// no address with a scheme and a host that this device can read
+	SidecarHumanInputAddressUnreadable = "unreadable"
+	// letters of another alphabet
 	SidecarHumanInputAddressPunycode  = "punycode"
 	SidecarHumanInputAddressLookalike = "lookalike"
-	SidecarHumanInputAddressIp        = "ip_address"
+	// also a name that a browser reads as a number
+	SidecarHumanInputAddressIp = "ip_address"
 )
 
 // Whether a request can be answered where it is shown (SidecarHumanInputSnapshot.Answer). Keep these untyped so gomobile
@@ -63,7 +66,14 @@ type SidecarHumanInputFieldList struct {
 // Only stand-ins and the exact destination belong in the view. What the agent
 // wrote is whole, with every character that a screen would not show written out.
 type SidecarHumanInputSnapshot struct {
-	Version      int64
+	// rises at every change, also of what waits behind the request that is shown
+	Version int64
+	// The request that is shown, "" for none. What the person types belongs to it: the dialog empties its fields when
+	// this is another or none, and not when only Version rose.
+	RequestId string
+	// Rises only when that request itself changes. Submit and Decline take it.
+	RequestVersion int64
+	// The requests that wait, with the one that is shown. The others come up once it is answered or gone.
 	PendingCount int
 	// A SidecarHumanInputAnswer* id, "" while there is no request.
 	Answer string
@@ -282,8 +292,8 @@ func (self *sidecarInputDialogs) prompt(ctx context.Context, request *sidecar.Hu
 	self.version++
 	answer := pending.answer
 	pending.answer = nil
-	if !pending.sent && self.ctx.Err() == nil {
-		// the person said nothing to it
+	if !pending.sent && index == 0 && self.ctx.Err() == nil {
+		// the person had it before them and said nothing to it
 		self.ended = SidecarHumanInputWithdrawn
 		if time.UnixMilli(request.NotAfterMs).Before(time.Now()) {
 			self.ended = SidecarHumanInputExpired
@@ -298,6 +308,14 @@ func (self *sidecarInputDialogs) prompt(ctx context.Context, request *sidecar.Hu
 	return answer, nil
 }
 
+// The request whose turn it is, nil for none.
+func (self *sidecarInputDialogs) frontWithLock() *sidecarInputPrompt {
+	if len(self.queue) == 0 {
+		return nil
+	}
+	return self.queue[0]
+}
+
 // A separate controller owns this screen even when Settings is closed.
 type SidecarHumanInputViewController struct {
 	source        *sidecarInputDialogs
@@ -306,8 +324,11 @@ type SidecarHumanInputViewController struct {
 	closed        bool
 	version       int64
 	sourceVersion int64
-	disconnect    func()
-	listeners     *connect.CallbackList[SidecarHumanInputListener]
+	// the request in the dialog, and the version since when it is there as it is, 0 before the first look at the queue
+	shown        *sidecarInputPrompt
+	shownVersion int64
+	disconnect   func()
+	listeners    *connect.CallbackList[SidecarHumanInputListener]
 }
 
 // Open the device's view of private prompts.
@@ -347,9 +368,8 @@ func (self *SidecarHumanInputViewController) changed() {
 		return
 	}
 	self.source.stateLock.Lock()
-	self.sourceVersion = self.source.version
+	self.syncWithLocks()
 	self.source.stateLock.Unlock()
-	self.version++
 	self.stateLock.Unlock()
 	for _, listener := range self.listeners.Get() {
 		connect.HandleError(listener.HumanInputChanged)
@@ -377,6 +397,7 @@ func (self *SidecarHumanInputViewController) Stop() {
 	if self.active {
 		self.active = false
 		self.version++
+		self.shown, self.shownVersion = nil, 0
 		self.disconnect()
 		self.disconnect = nil
 	}
@@ -390,17 +411,30 @@ func (self *SidecarHumanInputViewController) Close() {
 	self.Stop()
 }
 
-// The controller and queue locks are held in that order. An app must
-// refresh if another view answered or canceled before the tap arrived.
+// Takes what the queue holds now. The controller and queue locks are held in that order. A request that is still in
+// front keeps its version, so what is typed for it stays good when another one comes or goes behind it.
+func (self *SidecarHumanInputViewController) syncWithLocks() {
+	if self.sourceVersion == self.source.version && self.shownVersion != 0 {
+		return
+	}
+	self.sourceVersion = self.source.version
+	self.version++
+	if front := self.source.frontWithLock(); front != self.shown || self.shownVersion == 0 {
+		self.shown, self.shownVersion = front, self.version
+	}
+}
+
+// The request that is shown, nil for none and for one that was answered or ended since. The controller and queue locks
+// are held in that order.
 func (self *SidecarHumanInputViewController) currentWithLock() *sidecarInputPrompt {
-	if !self.active || self.closed || self.source.ctx.Err() != nil || len(self.source.queue) == 0 || self.source.version != self.sourceVersion {
+	if !self.active || self.closed || self.source.ctx.Err() != nil {
 		return nil
 	}
-	prompt := self.source.queue[0]
-	if prompt.sent || prompt.ctx.Err() != nil {
+	self.syncWithLocks()
+	if self.shown == nil || self.shown.sent || self.shown.ctx.Err() != nil {
 		return nil
 	}
-	return prompt
+	return self.shown
 }
 
 // Every read constructs new display fields. Mutating a native row cannot
@@ -410,15 +444,16 @@ func (self *SidecarHumanInputViewController) GetSnapshot() *SidecarHumanInputSna
 	defer self.stateLock.Unlock()
 	self.source.stateLock.Lock()
 	defer self.source.stateLock.Unlock()
+	prompt := self.currentWithLock()
 	view := &SidecarHumanInputSnapshot{Version: self.version, Fields: &SidecarHumanInputFieldList{}}
 	if self.active && self.source.ctx.Err() == nil {
 		view.EndedReason = self.source.ended
 	}
-	prompt := self.currentWithLock()
 	if prompt == nil {
 		return view
 	}
 	request := prompt.request
+	view.RequestId, view.RequestVersion = request.RequestId.String(), self.shownVersion
 	view.PendingCount = len(self.source.queue)
 	view.Agent = sidecar.ApprovalUntrustedText(request.AgentName)
 	view.Task = sidecarAskedText(request.Task)
@@ -427,7 +462,7 @@ func (self *SidecarHumanInputViewController) GetSnapshot() *SidecarHumanInputSna
 	view.CallCharCount = utf8.RuneCountInString(view.Call)
 	// what the task's own spelling needs is still in it, and not written out
 	view.HiddenCount = sidecarHumanInputHiddenCount(strings.TrimSpace(request.Task)) - sidecarHumanInputHiddenCount(view.Task) +
-		sidecarHumanInputHiddenCount(request.Call)
+		sidecarHumanInputHiddenCount(request.Call) - strings.Count(request.Call, "\n")
 	view.Tainted = request.Tainted
 	view.NotAfterMs = request.NotAfterMs
 	view.Destination = sidecar.ApprovalUntrustedText(request.Destination.Origin)
@@ -447,12 +482,12 @@ func (self *SidecarHumanInputViewController) GetSnapshot() *SidecarHumanInputSna
 	return view
 }
 
-// How many of text's characters a screen would not show, its line feeds apart.
+// How many of text's characters a screen would not show, its line feeds among them.
 func sidecarHumanInputHiddenCount(text string) int {
 	count := 0
 	for 0 < len(text) {
 		_, size := utf8.DecodeRuneInString(text)
-		if text[0] != '\n' && sidecar.ApprovalUntrustedHidden(text[:size]) {
+		if sidecar.ApprovalUntrustedHidden(text[:size]) {
 			count += 1
 		}
 		text = text[size:]
@@ -461,13 +496,14 @@ func sidecarHumanInputHiddenCount(text string) int {
 }
 
 // Submit only the displayed fields. The broker still requires independent
-// device presence after this handoff.
-func (self *SidecarHumanInputViewController) Submit(version int64, input *SidecarPrivateInputs) error {
+// device presence after this handoff. requestVersion is the snapshot's
+// RequestVersion.
+func (self *SidecarHumanInputViewController) Submit(requestVersion int64, input *SidecarPrivateInputs) error {
 	answer := input.take()
 	if answer == nil {
 		return sidecar.ErrHumanInputField
 	}
-	if err := self.respond(version, answer); err != nil {
+	if err := self.respond(requestVersion, answer); err != nil {
 		clearSidecarPrivateInputs(answer)
 		return err
 	}
@@ -475,8 +511,8 @@ func (self *SidecarHumanInputViewController) Submit(version int64, input *Sideca
 }
 
 // Cancel this one call. Dismissing the screen uses Stop instead.
-func (self *SidecarHumanInputViewController) Decline(version int64) error {
-	return self.respond(version, nil)
+func (self *SidecarHumanInputViewController) Decline(requestVersion int64) error {
+	return self.respond(requestVersion, nil)
 }
 
 // The person read why the last request ended.
@@ -492,7 +528,7 @@ func (self *SidecarHumanInputViewController) respond(version int64, answer *side
 	self.source.stateLock.Lock()
 	defer self.source.stateLock.Unlock()
 	prompt := self.currentWithLock()
-	if prompt == nil || version <= 0 || version != self.version {
+	if prompt == nil || version < self.shownVersion || self.version < version {
 		return sidecar.ErrHumanInputUnavailable
 	}
 	if answer != nil {
