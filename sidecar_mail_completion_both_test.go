@@ -141,6 +141,22 @@ type testMailApprovalDaemon struct {
 	// the enrollment's answer, by its keys
 	enrollment map[string]any
 	ordinary   []string
+	// runs once, as the next enrollment is asked for
+	onEnrollment func()
+}
+
+func (self *testMailApprovalDaemon) atNextEnrollment(run func()) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.onEnrollment = run
+}
+
+func (self *testMailApprovalDaemon) takeOnEnrollment() func() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	run := self.onEnrollment
+	self.onEnrollment = nil
+	return run
 }
 
 // Changes what the daemon says of its enrollment. A nil value leaves the key out, as an older daemon does.
@@ -164,6 +180,9 @@ func (self *testMailApprovalDaemon) ordinaryCalls() []string {
 func (self *testMailApprovalDaemon) methods() []*sidecar.DaemonMethod {
 	enrollment := &sidecar.DaemonMethod{Name: sidecar.DaemonMethodSidecarEnrollment, Network: true,
 		Handler: func(ctx context.Context, call *sidecar.DaemonCall) (any, error) {
+			if run := self.takeOnEnrollment(); run != nil {
+				run()
+			}
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()
 			return maps.Clone(self.enrollment), nil
@@ -409,14 +428,13 @@ func TestSidecarMailCompletionRefusedForAnotherMember(t *testing.T) {
 	}
 }
 
-// A daemon that does not say whose it is, or that is at another enrollment, finishes nothing by itself: the send and the
-// address wait for an ordinary approval, and the choice is not offered.
+// A daemon that does not say whose it is finishes nothing by itself: the send and the address wait for an ordinary
+// approval, and the choice is not offered.
 func TestSidecarMailCompletionKeepsTheOrdinaryApprovalOfAnUnnamedMember(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
 	defer cancel()
 	world := newTestMailApprovalWorld(t, ctx)
 	memberId := sidecar.Id(world.owner.memberId)
-	generation := world.owner.local.Core().Identity().Generation
 	for _, each := range []struct {
 		name  string
 		key   string
@@ -425,7 +443,6 @@ func TestSidecarMailCompletionKeepsTheOrdinaryApprovalOfAnUnnamedMember(t *testi
 	}{
 		{name: "an older daemon", key: "member_id", value: nil, after: memberId},
 		{name: "a member it cannot read", key: "member_id", value: "", after: memberId},
-		{name: "another generation", key: "generation", value: generation + 1, after: generation},
 		{name: "no enrollment", key: "enrolled", value: false, after: true},
 		{name: "another version", key: "v", value: sidecar.SidecarEnrollmentVersion + 1, after: sidecar.SidecarEnrollmentVersion},
 	} {
@@ -451,6 +468,97 @@ func TestSidecarMailCompletionKeepsTheOrdinaryApprovalOfAnUnnamedMember(t *testi
 	}
 	if sent, addresses, memberIds := world.core.made(); len(sent)+len(addresses)+len(memberIds) != 0 {
 		t.Error("the daemon started", memberIds)
+	}
+}
+
+// The status lock is taken for a moment by every update of the daemon's state. A send the person wants finished on
+// approval waits for it, and does not become an ordinary one, which they would have to press Send for again. An
+// enrollment that changed as the daemon was asked starts nothing at all, and says that nothing was sent.
+func TestSidecarMailCompletionTellsABusyLockFromAChangedEnrollment(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
+	defer cancel()
+	world := newTestMailApprovalWorld(t, ctx)
+	memberId := sidecar.Id(world.owner.memberId)
+	backend, completion := world.backend, world.nameCompletions["daemon"]
+
+	// The status lock is held from before the daemon's answer until the app has had time to act on it.
+	holdLock := func() {
+		backend.stateLock.Lock()
+		time.AfterFunc(200*time.Millisecond, backend.stateLock.Unlock)
+	}
+	world.daemon.atNextEnrollment(holdLock)
+	approvalId, ended := startTestMailApproval(t, func(pending func(sidecar.Id)) (string, error) {
+		return completion.sendOnApproval(ctx, testMailApprovalDraft(), pending)
+	})
+	if !world.core.answer(approvalId, nil) {
+		t.Fatal("the daemon holds no send")
+	}
+	if end := awaitTestMailApproval(t, ended); end.err != nil || !testMailApprovalSendId(end.value) {
+		t.Error("the held send ended with", end)
+	}
+	world.daemon.atNextEnrollment(holdLock)
+	if offered, err := sidecarMailCompletesOnApproval(ctx, world.remote, memberId); err != nil || !offered {
+		t.Errorf("a busy lock offers it %t, %v", offered, err)
+	}
+
+	// a connection that comes or goes is no other enrollment
+	world.daemon.atNextEnrollment(func() {
+		backend.stateLock.Lock()
+		defer backend.stateLock.Unlock()
+		backend.identityRevision++
+	})
+	if offered, err := sidecarMailCompletesOnApproval(ctx, world.remote, memberId); err != nil || !offered {
+		t.Errorf("a connection that came back offers it %t, %v", offered, err)
+	}
+
+	generation := world.owner.local.Core().Identity().Generation
+	moveApp := func(by int64) {
+		backend.stateLock.Lock()
+		defer backend.stateLock.Unlock()
+		backend.status.generation += by
+	}
+	for _, each := range []struct {
+		name   string
+		change func()
+		after  func()
+	}{
+		{name: "the daemon's", change: func() { world.daemon.say("generation", generation+1) }, after: func() { world.daemon.say("generation", generation) }},
+		{name: "the app's", change: func() { moveApp(1) }, after: func() { moveApp(-1) }},
+	} {
+		refused := func(act string, run func() error) {
+			world.daemon.atNextEnrollment(each.change)
+			if err := run(); !errors.Is(err, errSidecarRemoteNotSent) {
+				t.Error(each.name, "enrollment changed, and", act, "answered", err)
+			}
+			each.after()
+		}
+		refused("the send", func() error {
+			_, err := completion.sendOnApproval(ctx, testMailApprovalDraft(), func(sidecar.Id) { t.Error(each.name, "holds the send") })
+			return err
+		})
+		refused("the address", func() error {
+			_, err := completion.createAddressOnApproval(ctx, "letters", func(sidecar.Id) { t.Error(each.name, "holds the address") })
+			return err
+		})
+		refused("the choice", func() error {
+			offered, err := sidecarMailCompletesOnApproval(ctx, world.remote, memberId)
+			if offered {
+				t.Error(each.name, "offers it")
+			}
+			return err
+		})
+	}
+
+	// an app that knew no enrollment has none that could have changed
+	unknown := &sidecarDaemonEnrollment{backend: backend, network: world.owner.local.Core().Identity().NetworkId, member: memberId}
+	if own, err := unknown.ownedByMember(ctx); err != nil || own {
+		t.Errorf("an enrollment the app does not know is its own %t, %v", own, err)
+	}
+	if sent, addresses, _ := world.core.made(); len(sent) != 1 || len(addresses) != 0 {
+		t.Errorf("%d sends and %d addresses were made", len(sent), len(addresses))
+	}
+	if calls := world.daemon.ordinaryCalls(); len(calls) != 0 {
+		t.Error("the daemon was asked for", calls)
 	}
 }
 

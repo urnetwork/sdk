@@ -78,8 +78,9 @@ type sidecarMailRemoteCompletion struct {
 // The enrollment and member an action is started for, with the person's choice. Its network is the one the app follows,
 // which an app that never paired this daemon knows from the daemon's status alone. That network has several people in a
 // team, so nothing is started before the daemon has said that its sidecar is this app's member's: another member's is
-// refused, with no ordinary send or address in its place. False where the daemon does not say whose it is, or this app
-// knows no enrollment of it, which then keeps the ordinary approval.
+// refused, with no ordinary send or address in its place, and so is one whose enrollment changed as it was asked. False
+// where the daemon does not say whose it is, or this app knows no enrollment of it, which then keeps the ordinary
+// approval.
 func (self *sidecarMailRemoteCompletion) scope(ctx context.Context) (*sidecar.DaemonMailOnApprovalParams, bool, error) {
 	remote, attached := self.remote.(*sidecarRemoteBackend)
 	networkId, err := sidecar.ParseId(self.networkSelection().network)
