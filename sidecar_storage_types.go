@@ -67,7 +67,8 @@ type SidecarMigration struct {
 	// What moves, and what has moved: the bytes of the repos the destination verified.
 	ByteCount      int64 `json:"byte_count"`
 	MovedByteCount int64 `json:"moved_byte_count"`
-	// The destination's room, -1 unknown: under ByteCount, Start answers STORAGE_NO_ROOM until some is skipped.
+	// The destination's room, -1 unknown: under ByteCount, Start answers STORAGE_NO_ROOM until there is room or enough
+	// repos are left out (Resolve).
 	RoomByteCount int64 `json:"room_byte_count"`
 	// The time left: the inventory's estimate, in milliseconds.
 	EstimateMillis int64 `json:"estimate_millis,omitempty"`

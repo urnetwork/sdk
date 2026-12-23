@@ -139,7 +139,7 @@ var errSidecarEvsUnavailable = errors.New("evs is unavailable: the sidecar close
 type sidecarEvsBackend interface {
 	// sidecar.EvsClient.CreateRepo, answering the new repo's id.
 	CreateRepo(ctx context.Context, args *sidecar.EvsCreateRepoArgs) (sidecar.Id, error)
-	// sidecar.EvsRepo.ReadHead of repoId.
+	// sidecar.EvsRepo.ReadQueued of repoId: ReadHead's answer, or this device's own change where one waits for the holder.
 	ReadHead(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsReadArgs, out io.Writer) (*sidecar.EvsFileInfo, error)
 	// sidecar.EvsRepo.ReadVersion of repoId.
 	ReadVersion(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsReadArgs, out io.Writer) (*sidecar.EvsFileInfo, error)
@@ -205,7 +205,7 @@ func (self *sidecarEvsClientBackend) CreateRepo(ctx context.Context, args *sidec
 
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) ReadHead(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsReadArgs, out io.Writer) (*sidecar.EvsFileInfo, error) {
-	return self.evs().Repo(repoId).ReadHead(ctx, args, out)
+	return self.evs().Repo(repoId).ReadQueued(ctx, args, out)
 }
 
 // See sidecarEvsBackend.
@@ -301,6 +301,8 @@ type SidecarBytes struct {
 	// When its push was signed, in unix milliseconds, and by which sidecar.
 	TimeMillis      int64 `json:"time_millis,omitempty"`
 	SignerSidecarId *Id   `json:"signer_sidecar_id,omitempty"`
+	// The content is this device's own change, which waits for the store's holder: it has no version, time or signer yet.
+	Queued bool `json:"queued,omitempty"`
 	// An EVS_ code, for a refusal that has one.
 	Code string `json:"code,omitempty"`
 	// What went wrong, for a person. Never a token or a key (I-7).
@@ -729,7 +731,8 @@ func (self *sidecarEvsBoundedBuffer) Write(p []byte) (int, error) {
 
 // Reads path's newest version on repoId's main ref (§11.9, §18.5): its bytes, verified against their signed statement
 // in the core, which derives the tokens and decrypts. A versionless file replaced mid-read is read again from the new
-// head there (§11.7). A file past ReadMaxByteCount answers EVS_TOO_LARGE.
+// head there (§11.7). A file past ReadMaxByteCount answers EVS_TOO_LARGE. While a change this device made to path waits
+// for the store's holder, the answer is that change, Queued (D-SDK-37).
 func (self *SidecarEvs) ReadHead(repoId *Id, path string, callback SidecarBytesCallback) {
 	trace(func() {
 		sidecarEvsAnswer(func() *SidecarBytes {
@@ -779,6 +782,9 @@ func (self *SidecarEvs) read(
 	}
 	if err != nil {
 		return refuse(err)
+	}
+	if info.Queued != nil {
+		return &SidecarBytes{Ok: true, Data: out.buffer.Bytes(), Queued: true}
 	}
 	return &SidecarBytes{
 		Ok:              true,
