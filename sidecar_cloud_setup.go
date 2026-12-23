@@ -1027,7 +1027,9 @@ func (self *SidecarCloudSetup) Start(resourceId *Id, callback SidecarResultCallb
 }
 
 // Stops the stack's VM: the person's act; a store holder's devices then work from their caches and write queues
-// (§11.11).
+// (§11.11). An enclave's incarnation is revoked first, so its next start is another; CLOUD_HOLDS_STORE where the enclave
+// holds the network's store, since no later start of it could be admitted, and CLOUD_REVOKE_FIRST where this device cannot
+// revoke it.
 func (self *SidecarCloudSetup) Stop(resourceId *Id, callback SidecarResultCallback) {
 	self.act(resourceId, nil, callback, func(ctx context.Context, wizard *sidecar.CloudWizard, stackId sidecar.Id) error {
 		return wizard.Stop(ctx, stackId)
