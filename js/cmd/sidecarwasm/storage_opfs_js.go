@@ -99,13 +99,15 @@ type opfsStorageFs struct {
 	stateLock sync.Mutex
 	// each store that is open, or has a file that still is
 	stores map[string]*opfsStore
+	// the directories whose last open told that the browser keeps no store (keepsNone)
+	unsupported map[string]bool
 }
 
 var _ sidecar.StorageFs = (*opfsStorageFs)(nil)
 
 // The origin's stores, none opened yet. One for the program.
 func newOpfsStorageFs(settings *opfsSettings) *opfsStorageFs {
-	return &opfsStorageFs{settings: settings, stores: map[string]*opfsStore{}}
+	return &opfsStorageFs{settings: settings, stores: map[string]*opfsStore{}, unsupported: map[string]bool{}}
 }
 
 // Opens one store's directory, made when it is missing.
@@ -113,21 +115,31 @@ func (self *opfsStorageFs) OpenStorageRoot(directory string) (sidecar.StorageRoo
 	if !fs.ValidPath(directory) || directory == "." || strings.Contains(directory, "/") || strings.HasSuffix(directory, opfsAsideSuffix) {
 		return nil, fmt.Errorf("storage: %q names no store directory", directory)
 	}
-	if err := checkOpfs(); err != nil {
-		return nil, err
-	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	store := self.stores[directory]
 	if store == nil {
-		var err error
-		if store, err = self.openStore(directory); err != nil {
+		err := checkOpfs()
+		if err == nil {
+			store, err = self.openStore(directory)
+		}
+		if err != nil {
+			self.unsupported[directory] = errors.Is(err, sidecar.ErrStorageUnsupported)
 			return nil, err
 		}
+		delete(self.unsupported, directory)
 		self.stores[directory] = store
 	}
 	store.useCount += 1
 	return &opfsRoot{store: store}, nil
+}
+
+// Whether the last open of directory told that this browser keeps no store: it lacks a call the stores need, or gives a
+// page no files of its own. False before the first open, and after one that failed for anything else, as a full disk.
+func (self *opfsStorageFs) keepsNone(directory string) bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.unsupported[directory]
 }
 
 // Opens the store nothing in this program has open, clearing what an ended Worker left aside.
@@ -136,7 +148,8 @@ func (self *opfsStorageFs) openStore(directory string) (*opfsStore, error) {
 		return js.Global().Get("navigator").Get("storage").Call("getDirectory")
 	})
 	if err != nil {
-		return nil, opfsError("open", err)
+		// a private window of a browser that gives a page no files of its own there
+		return nil, fmt.Errorf("%w: %w", sidecar.ErrStorageUnsupported, opfsError("open", err))
 	}
 	create := map[string]any{"create": true}
 	stores, err := awaitBrowserCall(func() js.Value {

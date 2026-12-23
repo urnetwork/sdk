@@ -270,6 +270,48 @@ func TestOpfsNeedsTheBrowsersCalls(t *testing.T) {
 	}
 }
 
+// A browser that keeps no store is told apart, for its own network alone, from one whose disk is full, and no longer once
+// a store opens. A quick burner, which holds no island either way, says nothing.
+func TestOpfsTellsABrowserThatKeepsNoStore(t *testing.T) {
+	testFakeOpfs(t)
+	networkId := sidecar.NewId()
+	member, other := &pageNetwork{networkId: networkId, memberDevice: true}, &pageNetwork{networkId: sidecar.NewId(), memberDevice: true}
+	burner := &pageNetwork{networkId: networkId, memberDevice: true, ephemeral: true}
+	directory := sidecar.StorageStoreDirectoryName(networkId, nil)
+	refuse := js.Global().Get("Function").New("return Promise.reject(new DOMException('no', 'SecurityError'))")
+	for _, refusal := range []struct {
+		object js.Value
+		name   string
+		with   js.Value
+	}{
+		{js.Global().Get("FileSystemFileHandle").Get("prototype"), "move", js.Undefined()},
+		// a private window that gives a page no files
+		{js.Global().Get("navigator").Get("storage"), "getDirectory", refuse},
+	} {
+		if member.lacksIsland() {
+			t.Fatalf("a browser keeps no store before it said so (%s)", refusal.name)
+		}
+		call := refusal.object.Get(refusal.name)
+		refusal.object.Set(refusal.name, refusal.with)
+		_, err := pageStorageFs().OpenStorageRoot(directory)
+		refusal.object.Set(refusal.name, call)
+		if !errors.Is(err, sidecar.ErrStorageUnsupported) || !member.lacksIsland() || other.lacksIsland() || burner.lacksIsland() {
+			t.Errorf("with %s refused: %v; the browser keeps no store %t, another network's %t, a burner's %t",
+				refusal.name, err, member.lacksIsland(), other.lacksIsland(), burner.lacksIsland())
+		}
+		root, err := pageStorageFs().OpenStorageRoot(directory)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := root.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if member.lacksIsland() {
+		t.Error("a browser whose store opened keeps none")
+	}
+}
+
 // The storage backend itself on the browser's disk: objects written, replaced under a reader, listed, and read back by
 // the next Worker once this one ended.
 func TestOpfsCarriesTheStorageBackend(t *testing.T) {

@@ -52,6 +52,7 @@ func init() {
 		startBurner:     startPageStores,
 	})
 	pageWaitingStores = (*pageNetwork).waitingStores
+	pageKeepsNoIsland = (*pageNetwork).keepsNoIsland
 	pageAnswerStore = func(network *pageNetwork, number string, decision string) error {
 		return answerPageStore(network.local, number, decision)
 	}
@@ -87,9 +88,20 @@ func (self *pageNetwork) waitingStores() []*sidecarworker.AdmissionStore {
 }
 
 // The origin's stores, the program's one: a network opened again shares its files' handles.
-var pageStorageFs = sync.OnceValue(func() sidecar.StorageFs {
+var pageStorageFs = sync.OnceValue(func() *opfsStorageFs {
 	return newOpfsStorageFs(defaultOpfsSettings())
 })
+
+// Whether this member's browser still awaits a store and can keep no island of its own (§18.8's Islands): its network's
+// log then has no place here, so only a store another device holds can admit it.
+func (self *pageNetwork) keepsNoIsland() bool {
+	return self.awaitsStore() && self.lacksIsland()
+}
+
+// Whether the browser told that it keeps no store for this network. A quick burner, which holds no island, never asked.
+func (self *pageNetwork) lacksIsland() bool {
+	return self.memberDevice && !self.ephemeral && pageStorageFs().keepsNone(sidecar.StorageStoreDirectoryName(self.networkId, nil))
+}
 
 // Gives settings the storage service's engines and the browser's disk.
 func configurePageStores(settings *sidecar.SidecarSettings) error {

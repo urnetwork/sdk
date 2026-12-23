@@ -32,7 +32,8 @@ func init() {
 	registerPageComponent(&pageComponentRegistration{
 		name:      pageConnectPartName,
 		configure: configurePageConnect,
-		// a quick burner reads its mailbox on a client generation of its own, and takes no overlay and no witness
+		// a quick burner reads its mailbox on a client generation of its own, and takes no overlay. The core's follower
+		// attaches its head witness itself, as it does for any device with no page connect parts (I-16)
 		configureBurner: configurePageConnect,
 		start:           startPageConnect,
 	})
