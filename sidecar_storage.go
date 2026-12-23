@@ -479,12 +479,19 @@ func (self *SidecarStorage) read() {
 	self.applyBackup()
 }
 
-// The clash ids of migrations, each to its migration.
+// What Resolve may name, each to its migration: the clash ids of migrations, and the repos of one whose review waits.
 func sidecarStorageClashMigrations(migrations []*SidecarMigration) map[[16]byte][16]byte {
 	clashes := map[[16]byte][16]byte{}
 	for _, migration := range migrations {
 		if migration.MigrationId == nil || migration.Clashes == nil {
 			continue
+		}
+		if migration.NeedsReview && !migration.Reviewed && migration.Repos != nil {
+			for _, repo := range migration.Repos.getAll() {
+				if repo != nil && repo.RepoId != nil {
+					clashes[repo.RepoId.id] = migration.MigrationId.id
+				}
+			}
 		}
 		for _, clash := range migration.Clashes.getAll() {
 			if clash != nil && clash.ClashId != nil {
