@@ -42122,6 +42122,7 @@ public:
 	std::string templateChecks(const std::string& program_id) const;
 	void templateFinding(const std::string& request_json) const;
 	std::string templateReport(const std::string& program_id) const;
+	std::string templateRuleReport(const std::string& program_id, const std::string& rule) const;
 	std::string templates() const;
 	void trust(const std::string& program_id) const;
 	void trustVersion(const std::string& program_id, const std::string& version) const;
@@ -66711,6 +66712,14 @@ inline void SidecarPrograms::templateFinding(const std::string& request_json) co
 inline std::string SidecarPrograms::templateReport(const std::string& program_id) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_programs_template_report(handle(), program_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarPrograms::templateRuleReport(const std::string& program_id, const std::string& rule) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_template_rule_report(handle(), program_id.c_str(), rule.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}

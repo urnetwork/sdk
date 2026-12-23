@@ -38993,6 +38993,21 @@ func urnet_sidecar_programs_template_report(self C.uint64_t, programId *C.char, 
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_programs_template_rule_report
+func urnet_sidecar_programs_template_rule_report(self C.uint64_t, programId *C.char, rule *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_programs_template_rule_report")
+	self_, ok := resolveHandle[*sdk.SidecarPrograms](uint64(self), "urnet_sidecar_programs_template_rule_report")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.TemplateRuleReport(goString(programId), goString(rule))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_programs_templates
 func urnet_sidecar_programs_templates(self C.uint64_t, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_programs_templates")
