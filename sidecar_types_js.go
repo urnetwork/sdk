@@ -187,12 +187,13 @@ type SidecarEvent struct {
 	// approval_pending.
 	ApprovalId *Id `json:"approval_id,omitempty"`
 	// head_alarm: fork, withheld, unverified or unwitnessed (§6.4), or rollback, a push reset that presented a durable
-	// topic below the version this device holds (§6.8; owner decision 300).
+	// topic below the version this device holds (§6.8; owner decision 300), or a network's log whose holder names a tip
+	// below this device's pin (§6.4, §7.9).
 	HeadAlarm string `json:"head_alarm,omitempty"`
-	// head_alarm: this device's pin, or for rollback the TopicVersion held; recovery_rebind at a void: the AuthPin
+	// head_alarm: this device's pin, or for rollback of a push topic the TopicVersion held; recovery_rebind at a void: the AuthPin
 	// keychain.wrap was sealed at; key_changed: the SHA-256 of the foreign key gkm served, where it names one.
 	FirstEvidence []byte `json:"first_evidence,omitempty"`
-	// head_alarm: the peer's or api's pin, or for rollback the TopicVersion offered; recovery_rebind at a void: the
+	// head_alarm: the peer's or api's pin, or for rollback of a push topic the TopicVersion offered; recovery_rebind at a void: the
 	// AuthPin it was re-sealed at.
 	SecondEvidence []byte `json:"second_evidence,omitempty"`
 	// erasure.
