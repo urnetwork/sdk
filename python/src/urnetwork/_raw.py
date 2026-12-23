@@ -4679,6 +4679,8 @@ def bind(lib):
     lib.urnet_sidecar_socket_listener_get_grant_expires_millis.restype = c_int64
     lib.urnet_sidecar_sockets_dial.argtypes = [c_uint64, c_char_p, c_int64, POINTER(c_void_p)]
     lib.urnet_sidecar_sockets_dial.restype = c_uint64
+    lib.urnet_sidecar_sockets_dial_paired.argtypes = [c_uint64, c_char_p, c_char_p, c_int64, POINTER(c_void_p)]
+    lib.urnet_sidecar_sockets_dial_paired.restype = c_uint64
     lib.urnet_sidecar_sockets_listen.argtypes = [c_uint64, c_char_p, c_int64, POINTER(c_void_p)]
     lib.urnet_sidecar_sockets_listen.restype = c_uint64
     lib.urnet_sidecar_sockets_listen_expires.argtypes = [c_uint64, c_char_p, c_int64, c_int64, POINTER(c_void_p)]
