@@ -292,6 +292,91 @@ func TestTrialQuestionNothingCharged(t *testing.T) {
 	}
 }
 
+// The other way to the plan is a new purchase by card, once. A person whose way to pay
+// was no card can start the trial with one. After a payment that charged nothing,
+// whatever the question was, the purchase is paid at once with something else, without
+// the trial: nobody is left without a page to pay on. The server is told that the
+// question is over, and nobody waits for it.
+func TestTrialQuestionOtherWay(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		// what became of a yes before, nil for none
+		answer    func(callback StripeTrialAnswerCallback)
+		reasons   []string
+		key       string
+		skipTrial bool
+	}{
+		{"no answer yet, a card", nil, []string{StripeTrialQuestionReasonCard, StripeTrialQuestionReasonAccount}, "", false},
+		{"no answer yet, no card", nil, []string{StripeTrialQuestionReasonNoCard}, "trial_start_with_card", false},
+		{"declined", func(callback StripeTrialAnswerCallback) {
+			callback.Result(trialQuestionTestError(PurchaseErrorCodeCardDeclined), nil)
+		}, []string{StripeTrialQuestionReasonCard, StripeTrialQuestionReasonAccount, StripeTrialQuestionReasonNoCard}, "crypto_invoice_pay_another_way", true},
+		{"not started", func(callback StripeTrialAnswerCallback) {
+			callback.Result(trialQuestionTestError("start_failed"), nil)
+		}, []string{StripeTrialQuestionReasonNoCard}, "crypto_invoice_pay_another_way", true},
+		{"the server took no call", func(callback StripeTrialAnswerCallback) {
+			callback.Result(nil, &connect.HttpStatusError{StatusCode: http.StatusServiceUnavailable})
+		}, []string{StripeTrialQuestionReasonNoCard}, "crypto_invoice_pay_another_way", true},
+	} {
+		for _, reason := range c.reasons {
+			vc, fake := newTrialQuestionFake(t)
+			vc.Open(trialQuestionTestReport(t, reason, 40_000_000))
+			if c.answer != nil {
+				vc.Subscribe()
+				if state := vc.GetState(); state.OtherWayKey != "" {
+					t.Fatalf("%s: %+v while the payment is on its way", c.name, state)
+				}
+				vc.TakeOtherWay()
+				c.answer(fake.answers[0])
+			}
+			sent := len(fake.sent)
+			if state := vc.GetState(); state.Phase != TrialQuestionPhaseAsking || state.OtherWayKey != c.key || state.SkipTrial {
+				t.Fatalf("%s, %s: %+v, want the button %q", c.name, reason, state, c.key)
+			}
+			vc.TakeOtherWay()
+			if c.key == "" {
+				if state := vc.GetState(); state.Phase != TrialQuestionPhaseAsking || len(fake.sent) != sent {
+					t.Fatalf("%s, %s: %+v without a button", c.name, reason, state)
+				}
+				continue
+			}
+			vc.TakeOtherWay()
+			vc.Subscribe()
+			vc.NotNow()
+			if len(fake.sent) != sent+1 || fake.sent[sent].Subscribe {
+				t.Fatalf("%s, %s: %d answers sent, want one no", c.name, reason, len(fake.sent)-sent)
+			}
+			notified := fake.changed
+			for _, answer := range []*StripeTrialAnswerResult{{Status: StripeTrialAnswerStatusClosed}, trialQuestionTestError("start_failed"), nil} {
+				fake.answers[sent].Result(answer, nil)
+			}
+			if state := vc.GetState(); state.Phase != TrialQuestionPhaseCheckout || state.SkipTrial != c.skipTrial || state.TextKey != "" || fake.changed != notified {
+				t.Fatalf("%s, %s: %+v, want a checkout that skips the trial: %t", c.name, reason, state, c.skipTrial)
+			}
+		}
+	}
+}
+
+// While a yes may have been charged there is no other way to pay: that would pay
+// twice. Once the server says that nothing was, there is.
+func TestTrialQuestionNoOtherWayWhileAPaymentIsUnknown(t *testing.T) {
+	vc, fake := newTrialQuestionFake(t)
+	vc.Open(trialQuestionTestReport(t, StripeTrialQuestionReasonNoCard, 40_000_000))
+	vc.Subscribe()
+	fake.answers[0].Result(nil, errors.New("timeout"))
+	fake.runOutBalances(t)
+	fake.reports[0].Result(trialQuestionTestReport(t, StripeTrialQuestionReasonNoCard, 40_000_000), nil)
+	vc.TakeOtherWay()
+	if state := vc.GetState(); state.Phase != TrialQuestionPhaseAsking || state.OtherWayKey != "" || state.TextKey != PaymentFailedMessageOutcomeUnknown || len(fake.sent) != 1 {
+		t.Fatalf("%+v, %d answers sent", state, len(fake.sent))
+	}
+	vc.Subscribe()
+	fake.answers[1].Result(trialQuestionTestError(PurchaseErrorCodeCardDeclined), nil)
+	if state := vc.GetState(); state.OtherWayKey != "crypto_invoice_pay_another_way" {
+		t.Fatalf("declined: %+v", state)
+	}
+}
+
 // Another plan already bills: nothing to pay here.
 func TestTrialQuestionOtherPlan(t *testing.T) {
 	vc, fake := askingTrialQuestion(t)

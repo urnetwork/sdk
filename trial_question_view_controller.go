@@ -12,6 +12,11 @@ package sdk
 // again. A yes sent again charges nothing more, so Subscribe stays after a
 // failure, and the text says whether money moved.
 //
+// Beside that there is another way to the plan, a new purchase by card (OtherWayKey,
+// TakeOtherWay): the free trial with a card, for a person whose way to pay was none,
+// and, after a payment that Stripe could not take, paying with something else. Not
+// while a yes may have been charged: that would pay twice.
+//
 // A payment without an answer, or one the bank wants confirmed, is followed
 // through the balance. The purchase is reported once more at the end, not in
 // between: the server takes only so many reports an hour.
@@ -45,6 +50,15 @@ const (
 	TrialQuestionPhaseOtherPlan = "other_plan"
 	// there is no plan: the app closes the screen and shows TextKey as a notice
 	TrialQuestionPhaseClosed = "closed"
+	// the user took the other way: the app closes the screen and starts the yearly
+	// plan's purchase by card, with SkipTrial as the state has it
+	TrialQuestionPhaseCheckout = "checkout"
+)
+
+// TrialQuestionState.OtherWayKey
+const (
+	trialQuestionStartTrialKey = "trial_start_with_card"
+	trialQuestionPayAnotherKey = "crypto_invoice_pay_another_way"
 )
 
 const (
@@ -75,8 +89,14 @@ type TrialQuestionState struct {
 	AmountDue *SubscriptionPrice `json:"amount_due"`
 	// what each later year costs
 	RenewPrice *SubscriptionPrice `json:"renew_price"`
+	// in TrialQuestionPhaseAsking, the button between Subscribe and NotNow that calls
+	// TakeOtherWay; "" for no button
+	OtherWayKey string `json:"other_way_key"`
 	// the page of the bank's confirmation, in TrialQuestionPhaseConfirm
 	ConfirmUrl string `json:"confirm_url"`
+	// in TrialQuestionPhaseCheckout: the purchase is paid at once, without the free
+	// trial (StripePaymentSheetArgs.SkipTrial)
+	SkipTrial bool `json:"skip_trial"`
 }
 
 type TrialQuestionViewController struct {
@@ -196,6 +216,21 @@ func (self *TrialQuestionViewController) Subscribe() {
 	})
 }
 
+// TakeOtherWay leaves the question for a new purchase by card
+// (TrialQuestionPhaseCheckout). The server is told that this one is over, and the
+// user doesn't wait for it. Ignored where the state names no OtherWayKey.
+func (self *TrialQuestionViewController) TakeOtherWay() {
+	self.update(func() func() {
+		if self.state.Phase != TrialQuestionPhaseAsking || self.state.OtherWayKey == "" {
+			return nil
+		}
+		skipTrial := self.state.OtherWayKey == trialQuestionPayAnotherKey
+		call := self.answerLocked(false, self.notNowDone)
+		self.state = TrialQuestionState{Phase: TrialQuestionPhaseCheckout, SkipTrial: skipTrial}
+		return call
+	})
+}
+
 // NotNow leaves the account without a plan. Ignored in every phase but
 // TrialQuestionPhaseAsking and TrialQuestionPhaseConfirm.
 func (self *TrialQuestionViewController) NotNow() {
@@ -251,6 +286,12 @@ func (self *TrialQuestionViewController) askLocked(question *StripeTrialQuestion
 	if *question.AmountDue != *question.RenewPrice {
 		self.state.TermsKey = "plan_terms_first_year_billed_today"
 	}
+	switch {
+	case messageKey == PaymentFailedMessageNotCharged:
+		self.state.OtherWayKey = trialQuestionPayAnotherKey
+	case messageKey == "" && question.Reason == StripeTrialQuestionReasonNoCard:
+		self.state.OtherWayKey = trialQuestionStartTrialKey
+	}
 	if messageKey != "" {
 		self.state.TextKey = messageKey
 	}
@@ -293,6 +334,7 @@ func (self *TrialQuestionViewController) answerLocked(subscribe bool, done func(
 	self.generation += 1
 	generation := self.generation
 	self.state.Phase = TrialQuestionPhaseAnswering
+	self.state.OtherWayKey = ""
 	self.state.ConfirmUrl = ""
 	args := &StripeTrialAnswerArgs{SubscriptionId: self.question.SubscriptionId, Subscribe: subscribe}
 	if subscribe {
@@ -366,7 +408,7 @@ func (self *TrialQuestionViewController) notNowDone(generation int, result *Stri
 		case result.Status == StripeTrialAnswerStatusSubscribed:
 			// a yes came first, and its answer was lost
 			self.subscribedLocked()
-		case self.state.Phase == TrialQuestionPhaseClosed:
+		case self.state.Phase == TrialQuestionPhaseClosed, self.state.Phase == TrialQuestionPhaseCheckout:
 			// a no that got lost needs no other: the server lets the question
 			// run out
 		case result.Status == StripeTrialAnswerStatusClosed,

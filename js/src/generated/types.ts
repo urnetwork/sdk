@@ -538,6 +538,7 @@ export interface StripePaymentSheetArgs {
   plan: string;
   storefront_country?: string;
   stripe_version?: string;
+  skip_trial?: boolean;
 }
 
 export interface StripePaymentSheetResult {
@@ -569,6 +570,7 @@ export interface StripePricesResult {
   publishable_key: string;
   yearly_trial_days: number;
   yearly_trial_used: boolean;
+  yearly_skip_trial: boolean;
   onboarding_coupon_id?: string;
   offer_eligible: boolean;
   error?: OnboardingError | null;

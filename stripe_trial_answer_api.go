@@ -96,8 +96,9 @@ func StripeTrialRefusalKey(report *VerifyStorePurchaseResult) string {
 }
 
 // StripeTrialNoteKey is the localizations key of the small line about the free
-// trial on a plan screen that Stripe bills: the rule under a trial, or that the
-// account already had its trial. "" for no line.
+// trial on a plan screen that Stripe bills: the rules under a trial (it needs a
+// card, one per account and per card), or that the account already had its trial. ""
+// for no line.
 func StripeTrialNoteKey(prices *StripePricesResult) string {
 	switch {
 	case 0 < StripeYearlyTrialDays(prices):

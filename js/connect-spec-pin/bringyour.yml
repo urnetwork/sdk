@@ -5821,8 +5821,9 @@ paths:
         paid plan. A declined payment charges nothing (`card_declined`); the
         customer can try again or pay another way.
 
-        `subscribe` false charges nothing and removes the payment method.
-        `status` is `closed`, and the network stays on its plan.
+        `subscribe` false charges nothing and removes the payment method, unless
+        another plan is paid with it. `status` is `closed`, and the network stays
+        on its plan.
 
         Sending an answer again charges nothing more, also after a lost answer.
         The question can be answered until `answer_before`; after that, start a
@@ -5839,12 +5840,12 @@ paths:
             schema:
               $ref: "#/components/schemas/StripeTrialAnswerArgs"
             examples:
-              yes:
+              subscribe:
                 value:
                   subscription_id: sub_synthetic
                   subscribe: true
                   amount_due: {amount_micros: 40000000, currency: USD}
-              no:
+              not_now:
                 value:
                   subscription_id: sub_synthetic
                   subscribe: false
@@ -6343,10 +6344,11 @@ paths:
         Each card and each account gets one free trial. When either had one
         before, the trial does not start, nothing is charged, and the report
         answers `invalid` with `error.code` `trial_used` and `trial_question`.
-        A free trial needs a card: another payment method, Link as its own kind
-        or Amazon Pay, gets `trial_needs_card` the same way. Ask the customer,
-        and send the answer to /subscription/stripe/trial-answer. Once the
-        customer said yes, a report of the same trial answers for the paid plan.
+        A free trial needs a card: with another payment method, such as Amazon
+        Pay or Link's own, the report answers `trial_needs_card` in the same
+        way. Ask the customer, and send the answer to
+        /subscription/stripe/trial-answer. Once the customer said yes, a report
+        of the same trial answers for the paid plan.
 
         Shares the per-account budget of the Play and Apple endpoints; every
         attempt counts, including failures.
@@ -22357,8 +22359,8 @@ components:
             report answers it, with status `invalid`, and with `trial_question`
             while the customer can still say yes.
             `trial_needs_card`: the trial did not start because the payment
-            method is not a card; the same otherwise. With a card the trial still
-            starts.
+            method is not a card; nothing was charged. It is answered like
+            `trial_used`. With a card the trial still starts.
             Absent from older servers; clients fall back to `message` for an
             absent or unknown code.
           type: string
@@ -23752,6 +23754,14 @@ components:
         stripe_version:
           type: string
           description: the Stripe API version the mobile SDK requires for its ephemeral key
+        skip_trial:
+          type: boolean
+          description: |
+            Start the yearly plan without its free trial: the first year is
+            charged at once. The customer can then use any way to pay that
+            Stripe offers them, not only a card. The account keeps its free
+            trial for later. The monthly plan has no trial, so this changes
+            nothing there.
 
     StripePaymentSheetResult:
       type: object
@@ -23850,6 +23860,11 @@ components:
           description: |
             true once the account had its free trial, at any store. Say so on
             the plan card in place of the trial. Absent from older servers.
+        yearly_skip_trial:
+          type: boolean
+          description: |
+            True when Checkout and the payment sheet accept skip_trial. Absent
+            from older servers.
         onboarding_coupon_id:
           type: string
           description: the welcome-offer coupon, when the caller's offer is redeemable (yearly only)
@@ -31799,6 +31814,14 @@ components:
             the customer is on never navigates. Only valid with `ui_mode`
             "embedded". Empty means the embedded flow redirects to the
             configured return url, and hosted behaves as always.
+        skip_trial:
+          type: boolean
+          description: |
+            Start the yearly plan without its free trial: the first year is
+            charged at once. The customer can then use any way to pay that
+            Stripe offers them, not only a card. The account keeps its free
+            trial for later. The monthly plan has no trial, so this changes
+            nothing there.
 
     StripeCreateCheckoutSessionResult:
       type: object

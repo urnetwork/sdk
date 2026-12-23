@@ -1334,9 +1334,11 @@ export interface TrialQuestionState {
    * bank asks for a confirmation at confirm_url, and "Not now" takes the yes
    * back. After the others the screen closes: subscribed: the plan is paid
    * for. other_plan: another plan already bills the account, and nothing was
-   * charged. closed: there is no plan, and text_key is the notice.
+   * charged. closed: there is no plan, and text_key is the notice. checkout: the
+   * page opens the yearly plan's card checkout, without its trial with
+   * skip_trial.
    */
-  phase: "none" | "asking" | "answering" | "confirm" | "subscribed" | "other_plan" | "closed";
+  phase: "none" | "asking" | "answering" | "confirm" | "subscribed" | "other_plan" | "closed" | "checkout";
   title_key: string;
   /** the question, or what happened to the last try */
   text_key: string;
@@ -1346,8 +1348,12 @@ export interface TrialQuestionState {
   amount_due: PlanChangePrice | null;
   /** what each later year costs */
   renew_price: PlanChangePrice | null;
+  /** the second button in "asking", which calls takeOtherWay(); "" for no button */
+  other_way_key: string;
   /** the page of the bank's confirmation, in "confirm" */
   confirm_url: string;
+  /** in "checkout": pay at once, without the free trial */
+  skip_trial: boolean;
 }
 
 /** TrialQuestionViewController — asks whether to subscribe now, after a free trial that didn't start. */
@@ -1363,6 +1369,8 @@ export interface TrialQuestionViewController {
   open(report: object): boolean;
   /** charges the amount shown; ignored in every phase but "asking", so a double click pays once */
   subscribe(): void;
+  /** leaves the question for a new checkout (the phase "checkout"); ignored without other_way_key */
+  takeOtherWay(): void;
   /** stays without a plan; also when the screen is dismissed without a button */
   notNow(): void;
 }
@@ -1786,7 +1794,7 @@ export interface AccountHost {
   /** The closed list of event names a page may send. */
   clientEventNames(): string[];
   /** Prepare an inline Stripe PaymentSheet purchase (plan yearly | monthly). */
-  stripePaymentSheet(plan: string, storefrontCountry?: string, stripeVersion?: string): Promise<any>;
+  stripePaymentSheet(plan: string, storefrontCountry?: string, stripeVersion?: string, skipTrial?: boolean): Promise<any>;
   /** The caller's tier's Stripe price ids and the welcome coupon when redeemable. */
   stripePrices(storefrontCountry?: string): Promise<any>;
   /** The landing page's attribution call for a campaign token (no auth). */

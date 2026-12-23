@@ -15,7 +15,7 @@ func TestTrialQuestionWasmBindsTheStateAndActions(t *testing.T) {
 	defer func() { awaitApiPromise(t, host.Call("close")) }()
 	vc := host.Call("openTrialQuestionViewController")
 	defer vc.Call("close")
-	for _, method := range []string{"start", "stop", "close", "getState", "addTrialQuestionListener", "open", "subscribe", "notNow"} {
+	for _, method := range []string{"start", "stop", "close", "getState", "addTrialQuestionListener", "open", "subscribe", "takeOtherWay", "notNow"} {
 		if vc.Get(method).Type() != js.TypeFunction {
 			t.Fatalf("the trial question controller has no %s", method)
 		}
@@ -26,10 +26,14 @@ func TestTrialQuestionWasmBindsTheStateAndActions(t *testing.T) {
 	if state.Get("phase").String() != "none" || !state.Get("amount_due").IsNull() || !state.Get("renew_price").IsNull() {
 		t.Fatalf("before open: %s", js.Global().Get("JSON").Call("stringify", state).String())
 	}
-	for _, field := range []string{"title_key", "text_key", "terms_key", "confirm_url"} {
+	for _, field := range []string{"title_key", "text_key", "terms_key", "other_way_key", "confirm_url"} {
 		if state.Get(field).Type() != js.TypeString || state.Get(field).String() != "" {
 			t.Fatalf("%s is not empty", field)
 		}
+	}
+
+	if state.Get("skip_trial").Type() != js.TypeBoolean {
+		t.Fatal("skip_trial is not a boolean")
 	}
 
 	parse := func(body string) js.Value { return js.Global().Get("JSON").Call("parse", body) }

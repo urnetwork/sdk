@@ -4289,6 +4289,8 @@ type StripeCreateCheckoutSessionArgs struct {
 	// are priced at the caller's regional tier and the welcome-offer coupon is
 	// applied server-side when redeemable (yearly only)
 	StorefrontCountry string `json:"storefront_country,omitempty"`
+	// charges the yearly plan now, without its free trial (StripeSkipTrialButton)
+	SkipTrial bool `json:"skip_trial,omitempty"`
 }
 
 type StripeCreateCheckoutSessionError struct {

@@ -591,7 +591,7 @@ func jsTrialQuestionViewController(
 	lifecycle(m, vc.Start, vc.Stop, closeController)
 
 	// What the screen draws, through its json tags: phase, title_key, text_key,
-	// terms_key, amount_due, renew_price, confirm_url.
+	// terms_key, amount_due, renew_price, other_way_key, confirm_url, skip_trial.
 	m["getState"] = js.FuncOf(func(this js.Value, args []js.Value) any {
 		return jsJson(vc.GetState())
 	})
@@ -617,6 +617,11 @@ func jsTrialQuestionViewController(
 	// charges the amount shown, once however often it is called
 	m["subscribe"] = js.FuncOf(func(this js.Value, args []js.Value) any {
 		vc.Subscribe()
+		return js.Null()
+	})
+	// leaves the question for a new checkout: the phase "checkout"
+	m["takeOtherWay"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		vc.TakeOtherWay()
 		return js.Null()
 	})
 	m["notNow"] = js.FuncOf(func(this js.Value, args []js.Value) any {
