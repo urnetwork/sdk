@@ -1,0 +1,417 @@
+//go:build !ios_extension && !sidecar_http && !js
+
+package sdk
+
+// sidecar_cloud_view_source.go -- the person's own cloud over one Sidecar's
+// CloudSetup(), on its core or its daemon.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"math"
+	"strings"
+	"sync"
+
+	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar"
+)
+
+type sidecarCloudCoreSource struct {
+	owner *Sidecar
+}
+
+// Opens the setup of a machine in the person's own cloud, for a SidecarCloudFor*
+// purpose. resourceKey is the machine an earlier setup began, "" for a new one.
+// It shows nothing once the member signed in to api is not.
+func (self *Sidecar) OpenCloudSetupViewController(api *Api, purposeId string, resourceKey string) *SidecarCloudSetupViewController {
+	return newSidecarCloudSetupViewController(
+		self.Support().ctx(),
+		newSidecarViewMember(self, api),
+		&sidecarCloudCoreSource{owner: self},
+		purposeId,
+		resourceKey,
+		defaultSidecarViewSettings(),
+	)
+}
+
+// Opens the machines in the person's own cloud that this device manages.
+func (self *Sidecar) OpenCloudMachinesViewController(api *Api) *SidecarCloudMachinesViewController {
+	return newSidecarCloudMachinesViewController(
+		self.Support().ctx(),
+		newSidecarViewMember(self, api),
+		&sidecarCloudCoreSource{owner: self},
+		defaultSidecarViewSettings(),
+	)
+}
+
+func (self *sidecarCloudCoreSource) setup() (*SidecarCloudSetup, error) {
+	if setup := self.owner.CloudSetup(); setup != nil {
+		return setup, nil
+	}
+	return nil, errSidecarViewUnavailable
+}
+
+// A refusal of the cloud's as the page has words for it; any other error as it
+// is.
+func sidecarCloudRefusalOf(err error) error {
+	if code := sidecarCloudCodeOf(err); code != "" {
+		text := err.Error()
+		var refused *sidecarControlError
+		if errors.As(err, &refused) {
+			text = refused.Message
+		}
+		if _, reason, ok := strings.Cut(text, code+": "); ok {
+			text = reason
+		}
+		return &sidecarCloudRefusal{id: code, text: text}
+	}
+	return err
+}
+
+// Runs call, which ends with the Sidecar alone, and gives its answer up once ctx
+// ends.
+func sidecarCloudUntil[T any](ctx context.Context, call func() (T, error)) (answer T, err error) {
+	type ended struct {
+		answer T
+		err    error
+	}
+	ends := make(chan ended, 1)
+	go connect.HandleError(func() {
+		answer, err := sidecarViewCall(ctx, func(context.Context) (T, error) { return call() })
+		ends <- ended{answer, sidecarCloudRefusalOf(err)}
+	})
+	select {
+	case <-ctx.Done():
+		return answer, ctx.Err()
+	case end := <-ends:
+		return end.answer, end.err
+	}
+}
+
+// See sidecarCloudSetupViewSource.
+func (self *sidecarCloudCoreSource) reading(ctx context.Context) (*sidecarCloudSetupReading, error) {
+	setup, err := self.setup()
+	if err != nil {
+		return nil, err
+	}
+	data, err := sidecarCloudUntil(ctx, setup.clouds)
+	if err != nil {
+		return nil, sidecarCloudReadErr(err)
+	}
+	offers := []*sidecar.CloudOffer{}
+	if err := json.Unmarshal(data, &offers); err != nil {
+		return nil, err
+	}
+	reading := &sidecarCloudSetupReading{unhosted: true}
+	for _, offer := range offers {
+		if offer == nil {
+			return nil, errSidecarCloudListed
+		}
+		reading.listed = append(reading.listed, sidecarCloudListed{
+			cloudId: offer.Cloud, kindIds: offer.Kinds, kindRegionIds: offer.KindRegions, sizeIds: offer.Shapes, signsIn: offer.SignIn,
+		})
+	}
+	if storage := self.owner.Storage(); storage != nil {
+		view := storage.view()
+		if view.Status == nil {
+			if err := storage.refresh(ctx); err != nil && ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			view = storage.view()
+		}
+		// a store that does not say who holds it is given no other holder
+		if status := view.Status; status != nil {
+			reading.unhosted = status.Mode != sidecarStorageModeHosted
+			reading.canHoldStore = status.Mode == sidecarStorageModeIsland
+			reading.storeByteCount = status.StoreByteCount
+		}
+	}
+	return reading, nil
+}
+
+// See sidecarCloudSetupViewSource.
+func (self *sidecarCloudCoreSource) signsIn() bool {
+	host, _, _ := self.owner.computeHosts()
+	return host != nil
+}
+
+// See sidecarCloudSetupViewSource.
+func (self *sidecarCloudCoreSource) signIn(ctx context.Context) (*sidecarCloudSignIn, error) {
+	setup, err := self.setup()
+	if err != nil {
+		return nil, err
+	}
+	listed, err := sidecarCloudUntil(ctx, func() (*sidecarCloudProjects, error) {
+		projects, err := setup.projects()
+		if err == errSidecarCloudSignInLeft {
+			err = errSidecarCloudLeft
+		}
+		return projects, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	signIn := &sidecarCloudSignIn{id: listed.SignInId.String()}
+	for _, project := range listed.Projects {
+		if project == nil || project.Id == "" {
+			continue
+		}
+		signIn.projects = append(signIn.projects, &SidecarCloudProject{
+			Id:         project.Id,
+			Name:       sidecarShownName(project.Name),
+			BillingOff: project.BillingEnabled != nil && !*project.BillingEnabled,
+		})
+	}
+	return signIn, nil
+}
+
+// See sidecarCloudSetupViewSource.
+func (self *sidecarCloudCoreSource) pickProject(ctx context.Context, signInId string, projectId string) (string, error) {
+	return self.result(ctx, func(setup *SidecarCloudSetup, callback SidecarResultCallback) {
+		id, _ := ParseId(signInId)
+		setup.SignInProject(id, projectId, callback)
+	})
+}
+
+// Runs one act of CloudSetup() to its answer.
+func (self *sidecarCloudCoreSource) result(ctx context.Context, act func(setup *SidecarCloudSetup, callback SidecarResultCallback)) (string, error) {
+	setup, err := self.setup()
+	if err != nil {
+		return "", err
+	}
+	answers := make(sidecarViewAnswers, 1)
+	act(setup, answers)
+	result, err := answers.wait(ctx)
+	switch {
+	case err != nil:
+		return "", err
+	case result.Ok:
+		return result.Value, nil
+	case result.Message == errSidecarCloudSignInLeft.Error():
+		return "", errSidecarCloudLeft
+	case strings.HasPrefix(result.Code, "CLOUD_"):
+		_, reason, _ := strings.Cut(result.Message, result.Code+": ")
+		return "", &sidecarCloudRefusal{id: result.Code, text: reason}
+	}
+	return "", errors.New(result.Message)
+}
+
+func sidecarCloudSpecOf(choice SidecarCloudChoice, services []string) *SidecarCloudSpec {
+	spec := &SidecarCloudSpec{
+		Cloud: choice.CloudId, Kind: choice.KindId, Store: choice.StoreOn, Services: NewStringList(),
+		Region: choice.RegionId, Size: choice.SizeId, DiskByteCount: choice.DiskGib << 30,
+	}
+	spec.Services.addAll(services...)
+	return spec
+}
+
+// See sidecarCloudSetupViewSource. The core compares AWS's enclaves, from the
+// device it runs on.
+func (self *sidecarCloudCoreSource) compares(choice SidecarCloudChoice) bool {
+	core, _ := self.owner.viewBackends()
+	return core != nil && choice.CloudId == SidecarCloudAmazon && sidecarCloudIsEnclave(choice.KindId) && choice.SizeId != ""
+}
+
+// See sidecarCloudSetupViewSource.
+func (self *sidecarCloudCoreSource) regions(ctx context.Context, choice SidecarCloudChoice) ([]*SidecarCloudRegion, error) {
+	setup, err := self.setup()
+	if err != nil {
+		return nil, err
+	}
+	choice.RegionId, choice.StoreOn = "", false
+	spec := sidecarCloudSpecOf(choice, nil)
+	data, err := sidecarCloudUntil(ctx, func() ([]byte, error) { return setup.regionPrices(*spec), nil })
+	if err != nil {
+		return nil, err
+	}
+	if len(data) == 0 {
+		return nil, errSidecarViewUnavailable
+	}
+	offers := []sidecar.CloudRegionOffer{}
+	if err := json.Unmarshal(data, &offers); err != nil {
+		return nil, err
+	}
+	regions := []*SidecarCloudRegion{}
+	for _, offer := range offers {
+		if math.MaxInt64 < offer.HourNanoUsd {
+			return nil, errSidecarViewUnavailable
+		}
+		regions = append(regions, &SidecarCloudRegion{
+			Id: offer.Region, HourNanoUsd: int64(offer.HourNanoUsd), RoundTripMicros: offer.RoundTripMicros, Preferred: offer.Preferred,
+		})
+	}
+	return regions, nil
+}
+
+// See sidecarCloudSetupViewSource.
+func (self *sidecarCloudCoreSource) price(ctx context.Context, choice SidecarCloudChoice, services []string) (*sidecarCloudPriced, error) {
+	setup, err := self.setup()
+	if err != nil {
+		return nil, err
+	}
+	plan, err := sidecarCloudUntil(ctx, func() (*SidecarCloudPlan, error) { return setup.plan(sidecarCloudSpecOf(choice, services)) })
+	if err != nil {
+		return nil, err
+	}
+	if plan.Spec.DiskByteCount != choice.DiskGib<<30 {
+		return nil, errors.New("cloud setup: the price is of another disk")
+	}
+	return &sidecarCloudPriced{
+		planId: plan.PlanId.String(),
+		price: SidecarCloudPrice{
+			MonthlyMicros: plan.MonthlyMicros, MachineMicros: plan.ShapeMicros, DiskMicros: plan.DiskMicros,
+			MachineName: plan.MachineType, ConfidentialId: plan.Confidential, PricedAtMillis: plan.PricedMillis,
+		},
+	}, nil
+}
+
+// Hears one making, whose last machine closes ended.
+type sidecarCloudMaking struct {
+	tell      func(machine *SidecarCloudMachine)
+	ended     chan struct{}
+	endedOnce sync.Once
+}
+
+func (self *sidecarCloudMaking) CloudProgress(resource *SidecarCloudResource) {
+	self.tell(sidecarCloudMachineOf(resource))
+	if resource.State != sidecarCloudStateCreating {
+		self.endedOnce.Do(func() { close(self.ended) })
+	}
+}
+
+// Follows a making until its last machine, or until ctx ends, which leaves the
+// making as it is.
+func (self *sidecarCloudCoreSource) making(ctx context.Context, key string, tell func(machine *SidecarCloudMachine), begin func(setup *SidecarCloudSetup, id *Id, listener SidecarCloudListener)) error {
+	setup, err := self.setup()
+	if err != nil {
+		return err
+	}
+	id, err := ParseId(key)
+	if err != nil {
+		return &sidecarCloudRefusal{id: sidecar.CloudCodeInvalid}
+	}
+	making := &sidecarCloudMaking{tell: tell, ended: make(chan struct{})}
+	begin(setup, id, making)
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-making.ended:
+		return nil
+	}
+}
+
+// See sidecarCloudSetupViewSource.
+func (self *sidecarCloudCoreSource) create(ctx context.Context, planId string, tell func(machine *SidecarCloudMachine)) error {
+	return self.making(ctx, planId, tell, (*SidecarCloudSetup).Create)
+}
+
+// See sidecarCloudSetupViewSource.
+func (self *sidecarCloudCoreSource) resume(ctx context.Context, key string, tell func(machine *SidecarCloudMachine)) error {
+	return self.making(ctx, key, tell, (*SidecarCloudSetup).Resume)
+}
+
+// See sidecarCloudSetupViewSource.
+func (self *sidecarCloudCoreSource) remove(ctx context.Context, key string) error {
+	return self.actOn(ctx, key, func(setup *SidecarCloudSetup, id *Id, callback SidecarResultCallback) {
+		setup.Delete(id, false, callback)
+	})
+}
+
+// Runs one act on a machine to its answer.
+func (self *sidecarCloudCoreSource) actOn(ctx context.Context, key string, act func(setup *SidecarCloudSetup, id *Id, callback SidecarResultCallback)) error {
+	_, err := self.result(ctx, func(setup *SidecarCloudSetup, callback SidecarResultCallback) {
+		id, _ := ParseId(key)
+		act(setup, id, callback)
+	})
+	return err
+}
+
+func sidecarCloudMachineOf(resource *SidecarCloudResource) *SidecarCloudMachine {
+	machine := &SidecarCloudMachine{
+		CloudId: resource.Cloud, AccountName: resource.Account, RegionId: resource.Region, KindId: resource.Kind, SizeId: resource.Size,
+		DiskByteCount: resource.DiskByteCount, StateId: resource.State, StepId: resource.Step, ReasonText: sidecarShownText(resource.Reason),
+		HoldsStore: resource.HoldsStore, MonthlyMicros: resource.MonthlyMicros, ErrorId: resource.Code,
+	}
+	if resource.ResourceId != nil {
+		machine.Key = resource.ResourceId.String()
+	}
+	if resource.SidecarId != nil {
+		machine.SidecarId = resource.SidecarId.String()
+	}
+	if resource.Message != "" {
+		machine.ErrorText = strings.TrimPrefix(sidecarShownText(resource.Message), resource.Code+": ")
+	}
+	return machine
+}
+
+func sidecarCloudMachineOfStatus(status *sidecar.CloudStackStatus) *SidecarCloudMachine {
+	machine := sidecarCloudMachineOf(sidecarCloudResourceOf(status))
+	if record := status.Record; record != nil && sidecarCloudIsEnclave(record.Kind) {
+		machine.ConfidentialId = sidecar.CloudEnclaveMachine(record.Cloud, record.MachineType)
+	}
+	return machine
+}
+
+// See sidecarCloudMachinesViewSource.
+func (self *sidecarCloudCoreSource) machines(ctx context.Context) ([]*SidecarCloudMachine, error) {
+	setup, err := self.setup()
+	if err != nil {
+		return nil, err
+	}
+	statuses, err := setup.statuses(ctx)
+	if err != nil {
+		return nil, sidecarCloudReadErr(sidecarCloudRefusalOf(err))
+	}
+	machines := []*SidecarCloudMachine{}
+	for _, status := range statuses {
+		machines = append(machines, sidecarCloudMachineOfStatus(status))
+	}
+	return machines, nil
+}
+
+// See sidecarCloudMachinesViewSource.
+func (self *sidecarCloudCoreSource) machine(ctx context.Context, key string) (*SidecarCloudMachine, error) {
+	setup, err := self.setup()
+	if err != nil {
+		return nil, err
+	}
+	id, err := sidecar.ParseId(key)
+	if err != nil {
+		return nil, &sidecarReadError{id: sidecar.CloudCodeInvalid}
+	}
+	status, err := setup.status(ctx, id)
+	if err != nil {
+		return nil, sidecarCloudRefusalOf(err)
+	}
+	return sidecarCloudMachineOfStatus(status), nil
+}
+
+// See sidecarCloudMachinesViewSource.
+func (self *sidecarCloudCoreSource) signInTo(ctx context.Context, key string) error {
+	return self.actOn(ctx, key, (*SidecarCloudSetup).SignInTo)
+}
+
+// See sidecarCloudMachinesViewSource.
+func (self *sidecarCloudCoreSource) start(ctx context.Context, key string) error {
+	return self.actOn(ctx, key, (*SidecarCloudSetup).Start)
+}
+
+// See sidecarCloudMachinesViewSource.
+func (self *sidecarCloudCoreSource) stop(ctx context.Context, key string) error {
+	return self.actOn(ctx, key, (*SidecarCloudSetup).Stop)
+}
+
+// See sidecarCloudMachinesViewSource.
+func (self *sidecarCloudCoreSource) resize(ctx context.Context, key string, sizeId string, diskGib int64) error {
+	return self.actOn(ctx, key, func(setup *SidecarCloudSetup, id *Id, callback SidecarResultCallback) {
+		setup.Resize(id, sizeId, diskGib<<30, callback)
+	})
+}
+
+// See sidecarCloudMachinesViewSource.
+func (self *sidecarCloudCoreSource) delete(ctx context.Context, key string, withStore bool) error {
+	return self.actOn(ctx, key, func(setup *SidecarCloudSetup, id *Id, callback SidecarResultCallback) {
+		setup.Delete(id, withStore, callback)
+	})
+}

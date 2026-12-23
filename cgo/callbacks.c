@@ -1709,6 +1709,13 @@ void urnet_invoke_sidecar_cloud(urnet_sidecar_cloud_cb cb, void* user_data, cons
 	cb(user_data, resource_json);
 }
 
+void urnet_invoke_sidecar_cloud_machines_view(urnet_sidecar_cloud_machines_view_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_sidecar_cloud_plan(urnet_sidecar_cloud_plan_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	if (cb == 0) {
 		return;
@@ -1728,6 +1735,13 @@ void urnet_invoke_sidecar_cloud_resource_list(urnet_sidecar_cloud_resource_list_
 		return;
 	}
 	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_sidecar_cloud_setup_view(urnet_sidecar_cloud_setup_view_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
 }
 
 void urnet_invoke_sidecar_components(urnet_sidecar_components_cb cb, void* user_data) {
@@ -1759,6 +1773,13 @@ void urnet_invoke_sidecar_connected_apps(urnet_sidecar_connected_apps_cb cb, voi
 }
 
 void urnet_invoke_sidecar_connections_view(urnet_sidecar_connections_view_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
+void urnet_invoke_sidecar_daemon(urnet_sidecar_daemon_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;
 	}

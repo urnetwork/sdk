@@ -3374,3 +3374,122 @@ export interface SidecarStorageMoveRepoRow {
   text: string;
 }
 
+export interface SidecarCloudSetupSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  step_id: string;
+  can_go_back: boolean;
+  offers: SidecarCloudOffer[] | null;
+  choice: SidecarCloudChoice | null;
+  can_hold_store: boolean;
+  can_sign_in: boolean;
+  account_name: string;
+  projects: SidecarCloudProject[] | null;
+  project_count: number;
+  projects_in: boolean;
+  project_search: string;
+  regions: SidecarCloudRegion[] | null;
+  regions_read: SidecarReadState | null;
+  can_compare: boolean;
+  comparing: boolean;
+  price: SidecarCloudPrice | null;
+  price_read: SidecarReadState | null;
+  act_id: string;
+  machine: SidecarCloudMachine | null;
+  makes: SidecarCloudMake[] | null;
+  waits_for_console: boolean;
+  waits_for_approval: boolean;
+  can_try_again: boolean;
+  notice_id: string;
+  notice_error_id: string;
+  notice_text: string;
+}
+
+export interface SidecarCloudKind {
+  id: string;
+  region_ids: string[] | null;
+}
+
+export interface SidecarCloudChoice {
+  cloud_id: string;
+  kind_id: string;
+  store_on: boolean;
+  region_id: string;
+  size_id: string;
+  disk_gib: number;
+}
+
+export interface SidecarCloudProject {
+  id: string;
+  name: string;
+  billing_off: boolean;
+}
+
+export interface SidecarCloudRegion {
+  id: string;
+  hour_nano_usd: number;
+  round_trip_micros: number;
+  preferred: boolean;
+}
+
+export interface SidecarCloudOffer {
+  cloud_id: string;
+  kinds: SidecarCloudKind[] | null;
+  size_ids: string[] | null;
+}
+
+export interface SidecarCloudPrice {
+  version: number;
+  monthly_micros: number;
+  machine_micros: number;
+  disk_micros: number;
+  machine_name: string;
+  confidential_id: string;
+  priced_at_millis: number;
+}
+
+export interface SidecarCloudMake {
+  id: string;
+  state_id: string;
+}
+
+export interface SidecarCloudMachinesSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  machines: SidecarCloudMachine[] | null;
+  machine: SidecarCloudMachine | null;
+  machine_key: string;
+  machine_read: SidecarReadState | null;
+  needs_sign_in: boolean;
+  can_sign_in: boolean;
+  size_ids: string[] | null;
+  size_id: string;
+  disk_gib: number;
+  price: SidecarCloudPrice | null;
+  price_read: SidecarReadState | null;
+  can_resize: boolean;
+  act_id: string;
+  notice_id: string;
+  notice_error_id: string;
+  notice_text: string;
+}
+
+export interface SidecarCloudMachine {
+  key: string;
+  cloud_id: string;
+  account_name: string;
+  region_id: string;
+  kind_id: string;
+  size_id: string;
+  disk_byte_count: number;
+  confidential_id: string;
+  state_id: string;
+  step_id: string;
+  reason_text: string;
+  sidecar_id: string;
+  holds_store: boolean;
+  monthly_micros: number;
+  error_id: string;
+  error_text: string;
+}
+
