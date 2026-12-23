@@ -8,7 +8,13 @@ package sdk
 //
 // Three rules hold for every payment:
 //   - A payment is never made again by the sdk. After an answer that was lost,
-//     what is true is read, and the person decides.
+//     what is true is read, and the person decides. One that took money, or may
+//     have, stays on the sheets until it is seen to have gone through or the
+//     person says to pay again (PayAgain): closing a sheet or the app does not
+//     forget it. While no one can tell, that can't be said before a read that
+//     answers UnknownPaymentHold later. Neither the sdk nor a store can be asked
+//     about one lost payment, so only an answer that the app got itself
+//     (cancelled, failed, refused) ends it sooner.
 //   - What is told is whether money moved, first. Once a store charged, there are
 //     two answers: it is on, or it is paid and being added. A read that fails
 //     afterwards changes neither.
@@ -19,6 +25,7 @@ import (
 	"errors"
 	"net/url"
 	"strings"
+	"time"
 )
 
 // Where a payment stands (SidecarComputePurchase.State). Keep these untyped so
@@ -200,9 +207,17 @@ type sidecarComputePurchase struct {
 	// something works again
 	limitCredits int64
 	limitMillis  int64
-	// the network it is for, and when the person began it
-	networkId   string
-	startMillis int64
+	// the network it is for
+	networkId string
+	// when the person began it, or when its answer was lost: until then the store
+	// or the bank could still have been asked for it. For one that an app closed
+	// on, when the app first found it open again
+	startTime time.Time
+	// no one can tell of it still, long enough after, and it may be paid again
+	released bool
+	// its checkout page expired before it was seen to be paid, and startTime is
+	// when: it can't be paid later, only be heard of later
+	pageEnded bool
 }
 
 // Whether something is on its way that a second press must not repeat.
@@ -223,6 +238,18 @@ func (self *sidecarComputePurchase) holdsSheet() bool {
 // payment failed.
 func (self *sidecarComputePurchase) paid() bool {
 	return self.money == SidecarComputeMoneyYes
+}
+
+// Whether money moved, or may have, for a payment that did not go through: it
+// can be checked, and nothing is sold in its place until PayAgain.
+func (self *sidecarComputePurchase) unsettled() bool {
+	return self.state == SidecarComputePurchaseFailed && self.money != SidecarComputeMoneyNo
+}
+
+// Whether the person can say to pay again: at once for one that is known to have
+// taken money, and once it is released for one that no one can tell of.
+func (self *sidecarComputePurchase) canPayAgain() bool {
+	return self.unsettled() && (self.paid() || self.released)
 }
 
 // A subscription the store's account holds, as the app read it from the store.

@@ -97,7 +97,7 @@ func TestSidecarModelSettingsOpenWithOneReadOfEach(t *testing.T) {
 		connect.AssertEqual(t, []int{source.counted("settings"), source.counted("models:"), source.counted("models:files"), source.counted("exits")}, []int{1, 1, 0, 0})
 		connect.AssertEqual(t, snapshot.Picks.Len(), 7)
 		chat, files, ops := snapshot.Picks.Get(0), snapshot.Picks.Get(4), snapshot.Picks.Get(5)
-		connect.AssertEqual(t, []any{chat.Task, chat.Uses, chat.Worker, chat.Unavailable}, []any{"chat", SidecarModelUsesDefault, "chutes-qwen3.8-27b", false})
+		connect.AssertEqual(t, []any{chat.Task, chat.Uses, chat.Worker, chat.Unavailable}, []any{"chat", SidecarModelUsesDefault, "Qwen3.8 27B", false})
 		connect.AssertEqual(t, []any{files.Uses, files.Worker, files.Mentor, files.Role}, []any{SidecarModelUsesPick, "local", "expert", "mentor"})
 		connect.AssertEqual(t, ops.Unavailable, true)
 		connect.AssertEqual(t, snapshot.DefaultModel.Efforts.getAll(), []string{"low", "medium", "high"})
@@ -105,13 +105,15 @@ func TestSidecarModelSettingsOpenWithOneReadOfEach(t *testing.T) {
 		// a count that can't be right is not shown
 		connect.AssertEqual(t, snapshot.CacheRows.Len(), 1)
 		connect.AssertEqual(t, snapshot.CacheRows.Get(0).CachedBasisPoints, int64(7_778))
+		connect.AssertEqual(t, snapshot.CacheRows.Get(0).Name, "Qwen3.8 27B")
+		connect.AssertEqual(t, snapshot.CacheRows.Get(0).FullNames.getAll(), []string{"chutes-qwen3.8-27b"})
 
 		// without a pick or a default this device's own model runs
 		source.update(func(source *testModelsSource) { source.settingsRead = &sidecar.InferModelsSettings{} })
 		vc.Refresh()
 		sidecarViewSettle()
 		snapshot = vc.GetSnapshot()
-		connect.AssertEqual(t, []any{snapshot.DefaultModel.Uses, snapshot.DefaultModel.Name, snapshot.DefaultModel.Local}, []any{SidecarModelUsesOwn, "gemma-3-4b", true})
+		connect.AssertEqual(t, []any{snapshot.DefaultModel.Uses, snapshot.DefaultModel.Name, snapshot.DefaultModel.Local}, []any{SidecarModelUsesOwn, "Gemma 3 4B", true})
 		connect.AssertEqual(t, snapshot.Picks.Get(4).Uses, SidecarModelUsesOwn)
 	})
 }
@@ -288,6 +290,7 @@ func TestSidecarModelSettingsResidency(t *testing.T) {
 		// what a rule turns off, each company once
 		connect.AssertEqual(t, snapshot.UnnamedHolders.getAll(), []string{"Chutes", "nearai"})
 		connect.AssertEqual(t, snapshot.NoTeeProviders.getAll(), []string{"openrouter"})
+		connect.AssertEqual(t, snapshot.Places.getAll(), sidecarModelPlaces())
 
 		vc.SetResidencyRule(SidecarModelResidencyAllow)
 		vc.SaveResidency()
