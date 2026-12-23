@@ -30,6 +30,7 @@ package sdk
 import (
 	"fmt"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -38,8 +39,8 @@ import (
 	"github.com/urnetwork/connect"
 )
 
-// Fires when GetState changes. The app re-reads the state, updates its
-// screens and applies TrialReminderPlan.
+// Fires when GetState or GetBuyProOffer changes. The app re-reads them, updates
+// its screens and applies TrialReminderPlan.
 type SubscriptionStateListener interface {
 	SubscriptionStateChanged()
 }
@@ -94,6 +95,12 @@ type SubscriptionStateTracker struct {
 	// closedOtherPlan when a notice that can be closed first comes
 	closedOtherPlanId     string
 	closedOtherPlanIdRead bool
+	// the button for someone with Pro (GetBuyProOffer), to tell the app when it
+	// changes
+	proOffer *BuyProOffer
+	// the user put off adding a sign-in after a payment, for this tracker's
+	// life: the app asks again at its next start
+	guestSignInPutOff bool
 
 	listeners *connect.CallbackList[SubscriptionStateListener]
 }
@@ -155,8 +162,10 @@ func subscriptionStateBalanceKey(balance *SubscriptionBalanceResult) string {
 	if pastDue := balance.PaymentPastDue; pastDue != nil {
 		parts = append(parts, "past_due="+pastDue.Store+"@"+pastDue.FailTime)
 	}
-	if otherPlan := balance.CryptoOtherPlan; otherPlan != nil {
-		parts = append(parts, fmt.Sprintf("other_plan=%s@%s,%t", otherPlan.Store, otherPlan.CreditTime, otherPlan.RenewalOff))
+	for _, otherPlan := range []*CryptoOtherPlan{balance.CryptoOtherPlan, balance.CardOtherPlan} {
+		if otherPlan != nil {
+			parts = append(parts, fmt.Sprintf("other_plan=%s@%s,%t", otherPlan.Store, otherPlan.CreditTime, otherPlan.RenewalOff))
+		}
 	}
 	return strings.Join(parts, ";")
 }
@@ -219,12 +228,28 @@ func (self *SubscriptionStateTracker) updateLocked(now time.Time) (changed bool,
 		self.detailsReading = false
 		self.detailsGeneration += 1
 	}
-	state := SubscriptionStateFor(self.balance, self.details, self.cryptoPaySupported, now.UnixMilli())
-	if state.OtherPlan != nil && !OtherPlanNoticeShows(state.OtherPlan, self.closedOtherPlanIdLocked()) {
+	appStore := subscriptionStateAppStore(self.cryptoPaySupported, runtime.GOOS)
+	closedOtherPlanId := ""
+	if self.balance != nil && (self.balance.CryptoOtherPlan != nil || self.balance.CardOtherPlan != nil) {
+		closedOtherPlanId = self.closedOtherPlanIdLocked()
+	}
+	state := subscriptionStateFor(self.balance, self.details, self.cryptoPaySupported, appStore, closedOtherPlanId, now.UnixMilli())
+	if state.OtherPlan != nil && !OtherPlanNoticeShows(state.OtherPlan, closedOtherPlanId) {
 		state.OtherPlan = nil
+	}
+	if state.GuestSignIn != GuestSignInAfterPayment {
+		// the next guest that has paid is asked anew
+		self.guestSignInPutOff = false
+	} else if self.guestSignInPutOff {
+		state.GuestSignIn = ""
 	}
 	if !reflect.DeepEqual(state, self.state) {
 		self.state = state
+		changed = true
+	}
+	proOffer := BuyProOfferFor(ShownPlanPro, self.balance, self.details, self.cryptoPaySupported, now.UnixMilli())
+	if !reflect.DeepEqual(proOffer, self.proOffer) {
+		self.proOffer = proOffer
 		changed = true
 	}
 	if self.detailsDueLocked(now) {
@@ -326,6 +351,57 @@ func (self *SubscriptionStateTracker) GetProEnding() *ProEndingStatus {
 // The other-plan notice to show now, nil for none, and for one the user closed.
 func (self *SubscriptionStateTracker) GetOtherPlanNotice() *OtherPlanNotice {
 	return self.GetState().OtherPlan
+}
+
+// The button that sells Pro beside the plan now, nil for none (BuyProOfferFor).
+// shownPlan is the plan the app shows (SubscriptionProTracker.GetShownPlan). The
+// app asks again when it shows another plan and when the state changes.
+func (self *SubscriptionStateTracker) GetBuyProOffer(shownPlan string) *BuyProOffer {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return BuyProOfferFor(shownPlan, self.balance, self.details, self.cryptoPaySupported, self.now().UnixMilli())
+}
+
+// The localizations key of the line under the button that buys a plan now, ""
+// for none (BuyProPlanNoteFor). card: it is paid for by card.
+func (self *SubscriptionStateTracker) GetPlanNote(yearly bool, card bool) string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return BuyProPlanNoteFor(self.balance, yearly, card, self.cryptoPaySupported, self.now().UnixMilli())
+}
+
+// AsksBeforeSignOut is true while a sign-out would lose what the guest paid for:
+// nothing signs back in to the network (paid_without_sign_in). The app asks
+// before each sign-out the user asks for (GuestSignOut*), also after they put
+// the request off. It doesn't ask when the account was deleted, or when another
+// device ended the session.
+func (self *SubscriptionStateTracker) AsksBeforeSignOut() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.balance != nil && self.balance.PaidWithoutSignIn
+}
+
+// When the guest is asked to add a sign-in now (GuestSignIn*), "" for not now.
+func (self *SubscriptionStateTracker) GetGuestSignIn() string {
+	return self.GetState().GuestSignIn
+}
+
+// The email or phone whose code completes the sign-in of user, the account of
+// this tracker's balance, "" for none (GuestSignInCodeUserAuth).
+func (self *SubscriptionStateTracker) GetGuestSignInCodeUserAuth(user *NetworkUser) string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return GuestSignInCodeUserAuth(self.balance, user)
+}
+
+// PutOffGuestSignIn puts off the request to add a sign-in after a payment. It
+// comes back at the app's next start.
+func (self *SubscriptionStateTracker) PutOffGuestSignIn() {
+	self.update(func(now time.Time) {
+		if self.state.GuestSignIn == GuestSignInAfterPayment {
+			self.guestSignInPutOff = true
+		}
+	})
 }
 
 // The Id of the other-plan notice the user closed last, "" for none. stateLock

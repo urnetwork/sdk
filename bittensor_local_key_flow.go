@@ -180,6 +180,9 @@ const (
 	bittensorLocalKeyNoteReminderAtMillis       = "reminder_at_millis"
 	bittensorLocalKeyNoteReminderDelivered      = "reminder_delivered"
 	bittensorLocalKeyNoteReminderDeliveredValue = "1"
+	// a conversion that was sent and whose result isn't known yet, for the next
+	// BittensorConvertViewController. Nothing in it is secret
+	bittensorLocalKeyNotePendingConvert = "pending_convert"
 
 	// how long one consent request may take
 	bittensorLocalKeyConsentTimeout = 60 * time.Second
@@ -201,9 +204,10 @@ type BittensorLocalKeyStore interface {
 	// Removes the item. False if the store refused. No item is not a refusal. The flow checks the
 	// result by reading again.
 	DeleteKey(networkId string) bool
-	// A non-secret note kept by network id. "" if none.
+	// A non-secret note kept by network id. "" if none. For "pending_convert",
+	// BittensorLocalKeyStoreUnavailable if it can't be read now: a "" there could send a conversion twice.
 	ReadNote(networkId string, name string) string
-	// Writes a note. "" removes it.
+	// Writes a note, durably when it returns. "" removes it.
 	WriteNote(networkId string, name string, value string)
 }
 
@@ -233,6 +237,8 @@ type BittensorLocalKeyCard struct {
 	OffersFinishSetup bool `json:"offers_finish_setup"`
 	// the Key screen for the stored key
 	OffersKeyScreen bool `json:"offers_key_screen"`
+	// Convert SN25α to TAO, for a stored key that is paid, or was
+	OffersConvert bool `json:"offers_convert"`
 	// set up, save first and finish setup each replace the consent in force from the next epoch, and
 	// earlier earnings stay on the old coldkey: warn first, then pass replaceConfirmed
 	ReplacesPayoutWallet bool `json:"replaces_payout_wallet"`
@@ -656,6 +662,13 @@ func bittensorLocalKeyCardOf(in bittensorLocalKeyCardInputs) *BittensorLocalKeyC
 		card.OffersWallet = in.hasNetworkCredential
 		card.OffersSetUp = mayMakeKey
 		card.OffersSaveFirst = mayMakeKey
+	}
+	// a key no consent ever named holds nothing to convert
+	switch card.State {
+	case BittensorLocalKeyStateSaveLaterLinked, BittensorLocalKeyStateConsentUnavailable:
+		card.OffersConvert = hasStoredKey
+	case BittensorLocalKeyStateSaveLaterNotLinked:
+		card.OffersConvert = active
 	}
 	card.ShowsKeyPath = card.State == BittensorLocalKeyStateSaveLaterNotLinked || card.State == BittensorLocalKeyStateNone && card.OffersSetUp
 	card.PaysKeyOnThisDevice = card.State == BittensorLocalKeyStateSaveLaterLinked
@@ -1625,6 +1638,7 @@ func (self *BittensorLocalKeyFlow) ForgetNetwork() bool {
 		bittensorLocalKeyNoteDeletedAddress,
 		bittensorLocalKeyNoteReminderAtMillis,
 		bittensorLocalKeyNoteReminderDelivered,
+		bittensorLocalKeyNotePendingConvert,
 	} {
 		self.store.WriteNote(self.networkId, name, "")
 	}

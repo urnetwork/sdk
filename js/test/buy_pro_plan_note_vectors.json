@@ -1,0 +1,97 @@
+[
+  {
+    "name": "a year by card, paid time left: it starts after it",
+    "now": "2026-12-23T00:00:00Z",
+    "app_store": "",
+    "balance": {
+      "paid_time_end": "2027-03-01T00:00:00Z"
+    },
+    "yearly": true,
+    "card": true,
+    "want": "buy_pro_new_year_note"
+  },
+  {
+    "name": "a year in a coin: the same line",
+    "now": "2026-12-23T00:00:00Z",
+    "app_store": "",
+    "balance": {
+      "paid_time_end": "2027-03-01T00:00:00Z"
+    },
+    "yearly": true,
+    "card": false,
+    "want": "buy_pro_new_year_note"
+  },
+  {
+    "name": "a month by card: its own line",
+    "now": "2026-12-23T00:00:00Z",
+    "app_store": "",
+    "balance": {
+      "paid_time_end": "2027-03-01T00:00:00Z"
+    },
+    "yearly": false,
+    "card": true,
+    "want": "buy_pro_new_plan_note"
+  },
+  {
+    "name": "a month without a card is not sold: no line",
+    "now": "2026-12-23T00:00:00Z",
+    "app_store": "",
+    "balance": {
+      "paid_time_end": "2027-03-01T00:00:00Z"
+    },
+    "yearly": false,
+    "card": false,
+    "want": ""
+  },
+  {
+    "name": "no paid time, or an older server: the plan starts now",
+    "now": "2026-12-23T00:00:00Z",
+    "app_store": "",
+    "balance": {},
+    "yearly": true,
+    "card": true,
+    "want": ""
+  },
+  {
+    "name": "the paid time has just ended",
+    "now": "2026-12-23T00:00:00Z",
+    "app_store": "",
+    "balance": {
+      "paid_time_end": "2026-12-23T00:00:00Z"
+    },
+    "yearly": true,
+    "card": true,
+    "want": ""
+  },
+  {
+    "name": "the balance is not read",
+    "now": "2026-12-23T00:00:00Z",
+    "app_store": "",
+    "balance": null,
+    "yearly": true,
+    "card": true,
+    "want": ""
+  },
+  {
+    "name": "an App Store build: its store starts the plan today",
+    "now": "2026-12-23T00:00:00Z",
+    "app_store": "apple",
+    "balance": {
+      "paid_time_end": "2027-03-01T00:00:00Z"
+    },
+    "yearly": true,
+    "card": true,
+    "want": ""
+  },
+  {
+    "name": "a Google Play build: the same",
+    "now": "2026-12-23T00:00:00Z",
+    "app_store": "google",
+    "balance": {
+      "paid_time_end": "2027-03-01T00:00:00Z"
+    },
+    "yearly": false,
+    "card": true,
+    "want": ""
+  }
+]

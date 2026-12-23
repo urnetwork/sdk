@@ -21,6 +21,8 @@ import (
 //   - SubscriptionBalanceViewController balance, plan, purchase confirmation
 //   - AccountDeletionViewController     the delete-account sheet's warning
 //     about store subscriptions
+//   - PlanChangeViewController          the screen that changes a monthly card
+//     plan to yearly
 // Opened from a DeviceRemote where one exists (peers need the device's live
 // stream) or from an account host (account_host.go) over the api alone.
 
@@ -528,6 +530,52 @@ type jsAccountDeletionCancelPageCallback struct{ resolve func(any) }
 
 func (self *jsAccountDeletionCancelPageCallback) Result(url string, errorId string) {
 	self.resolve(map[string]any{"url": url, "error_id": errorId})
+}
+
+// ── PlanChangeViewController ─────────────────────────────────────────────────
+
+func jsPlanChangeViewController(
+	vc *sdk.PlanChangeViewController,
+	closeController func(),
+) js.Value {
+	if vc == nil {
+		return js.Null()
+	}
+	m := map[string]any{}
+	lifecycle(m, vc.Start, vc.Stop, closeController)
+
+	// What the screen draws, through its json tags: phase, amount_due, credit,
+	// end_time_millis, renew_price, confirm_url, message_key.
+	m["getState"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		return jsJson(vc.GetState())
+	})
+	m["addPlanChangeListener"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		cb, ok := funcArg(args)
+		if !ok {
+			return js.Null()
+		}
+		return jsSub(vc.AddPlanChangeListener(&jsPlanChangeListener{vc: vc, cb: cb}))
+	})
+	// reads what is to pay today: when the screen opens, and its Try again
+	m["open"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		vc.Open()
+		return js.Null()
+	})
+	// charges the amount shown, once however often it is called
+	m["pay"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		vc.Pay()
+		return js.Null()
+	})
+	return js.ValueOf(m)
+}
+
+type jsPlanChangeListener struct {
+	vc *sdk.PlanChangeViewController
+	cb js.Value
+}
+
+func (self *jsPlanChangeListener) PlanChangeChanged() {
+	self.cb.Invoke(jsJson(self.vc.GetState()))
 }
 
 // ── SubscriptionBalanceViewController ────────────────────────────────────────

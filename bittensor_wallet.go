@@ -71,7 +71,10 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
+
+	"github.com/urnetwork/sdk/sn/protocol"
 )
 
 const (
@@ -109,7 +112,9 @@ const (
 // new network); "connect" proves the subnet payout wallet; "add" adds the
 // wallet as a sign-in method to the signed-in network (POST /auth/add-auth);
 // "consent" signs the network payout consent (SetNetworkConsentChallenge),
-// and only a consent session takes one.
+// and only a consent session takes one. "fleet" signs the coldkey's
+// authorization of a Top 200 spot's hotkey (SetFleetAuthorization), and only a
+// fleet session takes one.
 // An "add" return must never reach a sign-in flow: a login or create session
 // refuses it with purpose_mismatch, so it cannot sign in as the added wallet.
 const (
@@ -118,6 +123,7 @@ const (
 	BittensorWalletPurposeConnect = "connect"
 	BittensorWalletPurposeAdd     = "add"
 	BittensorWalletPurposeConsent = "consent"
+	BittensorWalletPurposeFleet   = "fleet"
 )
 
 const (
@@ -514,7 +520,7 @@ func NewBittensorWalletSession(walletId string, platform string, purpose string,
 		return nil, fmt.Errorf("%s: %s", BittensorWalletErrorUnsupportedPlatform, platform)
 	}
 	switch purpose {
-	case BittensorWalletPurposeLogin, BittensorWalletPurposeCreate, BittensorWalletPurposeConnect, BittensorWalletPurposeAdd, BittensorWalletPurposeConsent:
+	case BittensorWalletPurposeLogin, BittensorWalletPurposeCreate, BittensorWalletPurposeConnect, BittensorWalletPurposeAdd, BittensorWalletPurposeConsent, BittensorWalletPurposeFleet:
 	default:
 		return nil, fmt.Errorf("unknown purpose: %s", purpose)
 	}
@@ -604,8 +610,8 @@ func (self *BittensorWalletSession) ChallengeArgs(expectedAddress string) *AuthW
 }
 
 // SetChallenge takes the /auth/wallet-challenge result. The message must be
-// a well-formed challenge; the expiry is nowMillis + expires_in. A consent
-// session refuses it: it signs only a network consent. A cancelled session
+// a well-formed challenge; the expiry is nowMillis + expires_in. A consent or
+// fleet session refuses it: each signs only its own message. A cancelled session
 // takes no late challenge.
 func (self *BittensorWalletSession) SetChallenge(result *AuthWalletChallengeResult, nowMillis int64) error {
 	self.stateLock.Lock()
@@ -613,9 +619,9 @@ func (self *BittensorWalletSession) SetChallenge(result *AuthWalletChallengeResu
 	if self.state == BittensorWalletStateCancelled {
 		return fmt.Errorf("%s: the session was cancelled", BittensorWalletErrorNotAwaiting)
 	}
-	if self.purpose == BittensorWalletPurposeConsent {
+	if self.handsBackByToken() {
 		self.failWithLock(BittensorWalletErrorPurposeMismatch)
-		return fmt.Errorf("%s: a consent session signs only a network consent", BittensorWalletErrorPurposeMismatch)
+		return fmt.Errorf("%s: a %s session signs no sign-in challenge", BittensorWalletErrorPurposeMismatch, self.purpose)
 	}
 	if result == nil || result.Error != nil || result.MessageTemplate == "" {
 		self.failWithLock(BittensorWalletErrorNoChallenge)
@@ -684,6 +690,56 @@ func (self *BittensorWalletSession) SetNetworkConsentChallenge(result *SnNetwork
 	return nil
 }
 
+// How long a fleet session waits for the wallet. The authorization has no expiry of
+// its own, and a wallet on another device takes its user a while.
+const bittensorFleetAuthorizationLifetime = 30 * time.Minute
+
+// SetFleetAuthorization takes SnFleetClaimSnapshot's WalletMessage and WalletAddress,
+// for a fleet session only. The message must be a fleet hotkey authorization that
+// names the address as its coldkey: it is kept verbatim and only that account may
+// sign. A cancelled session takes no late message.
+func (self *BittensorWalletSession) SetFleetAuthorization(message string, coldkeySs58 string, nowMillis int64) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.state == BittensorWalletStateCancelled {
+		return fmt.Errorf("%s: the session was cancelled", BittensorWalletErrorNotAwaiting)
+	}
+	if self.purpose != BittensorWalletPurposeFleet {
+		self.failWithLock(BittensorWalletErrorPurposeMismatch)
+		return fmt.Errorf("%s: a %s session signs no fleet authorization", BittensorWalletErrorPurposeMismatch, self.purpose)
+	}
+	authorization, err := protocol.ParseFleetHotkeyAuthorization(message)
+	if err != nil {
+		self.failWithLock(BittensorWalletErrorInvalidChallenge)
+		return fmt.Errorf("%s: %w", BittensorWalletErrorInvalidChallenge, err)
+	}
+	address := strings.TrimSpace(coldkeySs58)
+	coldkey, err := snColdkeyBytes(address)
+	if err != nil {
+		self.failWithLock(BittensorWalletErrorInvalidAddress)
+		return fmt.Errorf("%s: %s", BittensorWalletErrorInvalidAddress, address)
+	}
+	if coldkey != authorization.Coldkey {
+		self.failWithLock(BittensorWalletErrorInvalidChallenge)
+		return fmt.Errorf("%s: the authorization names another coldkey than %s", BittensorWalletErrorInvalidChallenge, address)
+	}
+	self.expectedAddress = address
+	self.message = message
+	self.expiresAtMillis = nowMillis + bittensorFleetAuthorizationLifetime.Milliseconds()
+	self.bridgeState = rand.Text()
+	self.proof = nil
+	self.errorCode = ""
+	self.state = BittensorWalletStateChallenge
+	return nil
+}
+
+// Whether the session's message goes to the bridge page in the fragment and comes back
+// as its hash with the session's token: a consent and a fleet authorization, which say
+// more about a network than a server log should keep.
+func (self *BittensorWalletSession) handsBackByToken() bool {
+	return self.purpose == BittensorWalletPurposeConsent || self.purpose == BittensorWalletPurposeFleet
+}
+
 // SetWalletConnectProjectId sets the app's WalletConnect Cloud project id,
 // passed to the bridge page as wc_project_id for the walletconnect wallet
 // ("" = the page's own configured id).
@@ -727,13 +783,13 @@ func (self *BittensorWalletSession) SignRequest() (*BittensorSignRequest, error)
 //	  &wallet=<id>&message=<text>&purpose=<purpose>&redirect_link=<link>
 //	  [&address=<expected ss58>] [&wc_project_id=<id>, walletconnect only]
 //
-// `wallet` makes the page use only that wallet's extension. A consent
+// `wallet` makes the page use only that wallet's extension. A consent or fleet
 // session's message goes in the fragment, which never reaches a server, as
 // the unpadded base64url (RFC 4648 §5) of its exact bytes, with the session's
 // hand-back token in the query:
 //
 //	https://ur.io/wallet-connect?provider=bittensor&method=signMessage
-//	  &wallet=<id>&purpose=consent&redirect_link=<link>&address=<coldkey>
+//	  &wallet=<id>&purpose=<consent|fleet>&redirect_link=<link>&address=<coldkey>
 //	  &state=<token> [&wc_project_id=<id>]#message=<base64url>
 //
 // It moves the session to awaiting_wallet.
@@ -759,7 +815,7 @@ func (self *BittensorWalletSession) BridgeUrl() (string, error) {
 		values.Set("wc_project_id", self.walletConnectProjectId)
 	}
 	self.state = BittensorWalletStateAwaitingWallet
-	if self.purpose == BittensorWalletPurposeConsent {
+	if self.handsBackByToken() {
 		values.Set("state", self.bridgeState)
 		return BittensorWalletBridgeUrl + "?" + values.Encode() + "#message=" + base64.RawURLEncoding.EncodeToString([]byte(self.message)), nil
 	}
@@ -781,14 +837,14 @@ func (self *BittensorWalletSession) IsReturn(uri string) bool {
 // transport refuses it, as HandleSignature refuses a bridge session. A return
 // for another purpose is refused without changing the session (it belongs to
 // another flow). A failure the page hands back is wallet_error, with the
-// page's text and its BittensorWalletBridgeError* code. A consent session
-// takes only its own hand-back (handleNetworkConsentReturn).
+// page's text and its BittensorWalletBridgeError* code. A consent or fleet
+// session takes only its own hand-back (handleTokenReturn).
 func (self *BittensorWalletSession) HandleBridgeReturn(uri string, nowMillis int64) *BittensorWalletResult {
 	if self.transport != BittensorWalletTransportBrowserBridge {
 		return &BittensorWalletResult{ErrorCode: BittensorWalletErrorWrongTransport, ErrorMessage: self.transport}
 	}
-	if self.purpose == BittensorWalletPurposeConsent {
-		return self.handleNetworkConsentReturn(uri, nowMillis)
+	if self.handsBackByToken() {
+		return self.handleTokenReturn(uri, nowMillis)
 	}
 	r, err := ParseBittensorWalletReturn(uri, self.redirectLink)
 	if err != nil {
@@ -823,24 +879,24 @@ func (self *BittensorWalletSession) HandleBridgeReturn(uri string, nowMillis int
 	return self.accept(r.Address, r.Signature, r.Message, true, nowMillis)
 }
 
-// A consent hand-back names the session's token (state) and the SHA-256 of the
+// A consent or fleet hand-back names the session's token (state) and the SHA-256 of the
 // message, never the message, in at most bittensorConsentReturnMaxLength
 // characters:
 //
-//	<redirect_link>?address=<coldkey>&signature=<hex>&purpose=consent
+//	<redirect_link>?address=<coldkey>&signature=<hex>&purpose=<purpose>
 //	  &state=<token>&message_sha256=<64 lowercase hex> [&wallet=<id>]
-//	<redirect_link>?errorCode=<code>&purpose=consent&state=<token>
+//	<redirect_link>?errorCode=<code>&purpose=<purpose>&state=<token>
 //
 // Only a return of this attempt, with its token, ends the waiting session: any
 // other is refused and the session keeps waiting, so an opener of the app's
 // link cannot end it. No text from a return is passed on, and only a known
 // BittensorWalletBridgeError* code. The proof's message is the session's own.
-func (self *BittensorWalletSession) handleNetworkConsentReturn(uri string, nowMillis int64) *BittensorWalletResult {
+func (self *BittensorWalletSession) handleTokenReturn(uri string, nowMillis int64) *BittensorWalletResult {
 	values, err := parseBittensorWalletReturnValues(uri, self.redirectLink)
 	if err != nil || bittensorConsentReturnMaxLength < len(uri) {
 		return &BittensorWalletResult{ErrorCode: BittensorWalletErrorNotReturn}
 	}
-	if values.Get("purpose") != BittensorWalletPurposeConsent {
+	if values.Get("purpose") != self.purpose {
 		return &BittensorWalletResult{ErrorCode: BittensorWalletErrorPurposeMismatch}
 	}
 	self.stateLock.Lock()

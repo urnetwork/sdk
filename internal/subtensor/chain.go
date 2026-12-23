@@ -647,11 +647,31 @@ func stateCallBatch(method string, args []byte) evm.BatchCall {
 	return evm.BatchCall{Method: "state_call", Params: []any{method, hexPrefixed(args)}}
 }
 
-// SubmitRefusal is the pool's refusal of a transaction. Nothing was charged.
+// SubmitRefusal is the pool's refusal of a transaction. Nothing was charged,
+// unless MayHaveLanded.
 type SubmitRefusal struct {
 	Code    int
 	Message string
 	Data    string
+}
+
+const (
+	// the pool removed these same bytes a moment ago, as it does once they land
+	submitTemporarilyBanned = 1012
+	// the pool has these same bytes
+	submitAlreadyImported = 1013
+)
+
+// MayHaveLanded says the refusal doesn't rule out that this same transaction went
+// through. The rpc client asks the next endpoint when an answer is lost, and by
+// then the first may have taken the transaction and a block included it: its nonce
+// is used, or its bytes are banned from coming back. Only its blocks tell.
+func (self *SubmitRefusal) MayHaveLanded() bool {
+	if self.Code == submitTemporarilyBanned {
+		return true
+	}
+	data := strings.ToLower(self.Data)
+	return strings.Contains(data, "outdated") || strings.Contains(data, "stale")
 }
 
 func (self *SubmitRefusal) Error() string {
@@ -659,12 +679,16 @@ func (self *SubmitRefusal) Error() string {
 }
 
 // Submit sends a signed transaction, and checks the node names it by the same
-// hash. A pool's refusal comes back as a SubmitRefusal.
+// hash. A pool's refusal comes back as a SubmitRefusal. A pool that has these same
+// bytes already was sent them, by an endpoint whose answer was lost.
 func (self *Chain) Submit(ctx context.Context, signed *Signed) error {
 	raw, err := self.rpc.Call(ctx, "author_submitExtrinsic", hexPrefixed(signed.Raw))
 	if err != nil {
 		var rpcErr *evm.RpcError
 		if errors.As(err, &rpcErr) {
+			if rpcErr.Code == submitAlreadyImported {
+				return nil
+			}
 			return &SubmitRefusal{Code: rpcErr.Code, Message: rpcErr.Message, Data: string(rpcErr.Data)}
 		}
 		return err
@@ -780,6 +804,10 @@ func (self *Chain) findInBlock(ctx context.Context, meta *Metadata, hash [32]byt
 	}
 	if err := json.Unmarshal(raw, &reply); err != nil {
 		return nil, err
+	}
+	if len(reply.Block.Extrinsics) == 0 {
+		// every block holds its time at least, so this endpoint doesn't have the block
+		return nil, fmt.Errorf("block %d came back empty", number)
 	}
 	for i, extrinsic := range reply.Block.Extrinsics {
 		data, err := parseHexBytes(extrinsic)

@@ -221,6 +221,7 @@ inline constexpr const char* AuthEmailChangeErrorCodeTooManyTries = "too_many_tr
 inline constexpr const char* AuthJwtTypeMicrosoft = "microsoft";
 inline constexpr const char* AuthJwtTypeX = "x";
 inline constexpr const char* AuthLogoutCauseSessionRevoked = "session_revoked";
+inline constexpr const char* AuthNetworkClientReasonProxyProRequired = "proxy_pro_required";
 inline constexpr const char* AuthVerifySendErrorCodeRateLimited = "verify_rate_limited";
 inline constexpr const char* AuthVerifySendErrorCodeSendFailed = "verify_send_failed";
 inline constexpr const char* BalanceCodeKindData = "data";
@@ -237,12 +238,18 @@ inline constexpr const char* BalanceCodeRedeemOutcomeRedeemedElsewhere = "redeem
 inline constexpr const char* BalanceCodeRedeemOutcomeUnknown = "unknown";
 inline constexpr const char* BalanceCodeRedeemOutcomeWelcomeOffer = "welcome_offer";
 inline constexpr const char* BittensorChainErrorWrongChain = "bittensor_wrong_chain";
+inline constexpr const char* BittensorConvertActionConfirm = "confirm";
+inline constexpr const char* BittensorConvertActionDone = "done";
+inline constexpr const char* BittensorConvertActionNone = "";
+inline constexpr const char* BittensorConvertActionRetry = "retry";
+inline constexpr const char* BittensorConvertActionStartOver = "start_over";
 inline constexpr const char* BittensorConvertErrorAmountTooHigh = "convert_amount_too_high";
 inline constexpr const char* BittensorConvertErrorAmountTooLow = "convert_amount_too_low";
 inline constexpr const char* BittensorConvertErrorBalanceTooLow = "convert_balance_too_low";
 inline constexpr const char* BittensorConvertErrorExpired = "convert_expired";
 inline constexpr const char* BittensorConvertErrorFailed = "convert_failed";
 inline constexpr const char* BittensorConvertErrorKeyMismatch = "convert_key_mismatch";
+inline constexpr const char* BittensorConvertErrorNotKept = "convert_not_kept";
 inline constexpr const char* BittensorConvertErrorNothingToConvert = "convert_nothing_to_convert";
 inline constexpr const char* BittensorConvertErrorOutcomeUnknown = "convert_outcome_unknown";
 inline constexpr const char* BittensorConvertErrorPending = "convert_already_pending";
@@ -250,6 +257,15 @@ inline constexpr const char* BittensorConvertErrorPriceImpact = "convert_price_i
 inline constexpr const char* BittensorConvertErrorPriceMoved = "convert_price_moved";
 inline constexpr const char* BittensorConvertErrorRefused = "convert_refused";
 inline constexpr const char* BittensorConvertErrorRuntimeChanged = "convert_runtime_changed";
+inline constexpr const char* BittensorConvertScreenDone = "done";
+inline constexpr const char* BittensorConvertScreenFailed = "failed";
+inline constexpr const char* BittensorConvertScreenForm = "form";
+inline constexpr const char* BittensorConvertScreenLoading = "loading";
+inline constexpr const char* BittensorConvertScreenNoKey = "no_key";
+inline constexpr const char* BittensorConvertScreenSending = "sending";
+inline constexpr const char* BittensorConvertScreenUnavailable = "unavailable";
+inline constexpr const char* BittensorConvertScreenUnknown = "unknown";
+inline constexpr const char* BittensorConvertScreenWaiting = "waiting";
 inline constexpr const char* BittensorFundsDisclaimerFull = "bittensor_funds_disclaimer";
 inline constexpr const char* BittensorFundsDisclaimerFundsOnly = "bittensor_funds_disclaimer_funds_only";
 inline constexpr const char* BittensorFundsDisclaimerNone = "";
@@ -337,6 +353,7 @@ inline constexpr const char* BittensorWalletPurposeAdd = "add";
 inline constexpr const char* BittensorWalletPurposeConnect = "connect";
 inline constexpr const char* BittensorWalletPurposeConsent = "consent";
 inline constexpr const char* BittensorWalletPurposeCreate = "create";
+inline constexpr const char* BittensorWalletPurposeFleet = "fleet";
 inline constexpr const char* BittensorWalletPurposeLogin = "login";
 inline constexpr const char* BittensorWalletStateAwaitingWallet = "awaiting_wallet";
 inline constexpr const char* BittensorWalletStateCancelled = "cancelled";
@@ -373,6 +390,16 @@ inline constexpr const char* BrowserSignInErrorCodeNoToken = "no_token";
 inline constexpr const char* BrowserSignInErrorCodeNonceMismatch = "nonce_mismatch";
 inline constexpr const char* BrowserSignInErrorCodeNotConfigured = "not_configured";
 inline constexpr const char* BrowserSignInErrorCodeNotThisAttempt = "not_this_attempt";
+inline constexpr const char* BuyProKindAddYear = "add_year";
+inline constexpr const char* BuyProKindChangeToYearly = "change_to_yearly";
+inline constexpr const char* BuyProKindGetPro = "get_pro";
+inline constexpr const char* BuyProLabelAddYear = "buy_pro_add_year";
+inline constexpr const char* BuyProLabelChangeToYearly = "buy_pro_change_to_yearly";
+inline constexpr const char* BuyProLabelGetPro = "get_pro";
+inline constexpr const char* BuyProLabelRenew = "crypto_term_renew";
+inline constexpr const char* BuyProNoteDifference = "buy_pro_difference_note";
+inline constexpr const char* BuyProNoteNewPlan = "buy_pro_new_plan_note";
+inline constexpr const char* BuyProNoteNewYear = "buy_pro_new_year_note";
 inline constexpr const char* CheckoutBridgeErrorCheckout = "checkout_error";
 inline constexpr const char* CheckoutBridgeErrorInvalidRequest = "invalid_request";
 inline constexpr const char* CheckoutBridgeErrorStripeUnavailable = "stripe_unavailable";
@@ -671,6 +698,24 @@ inline constexpr const char* GoogleSignInCredentialParsingType = "TYPE_GOOGLE_ID
 inline constexpr const char* GoogleSignInFailureSourceAndroid = "android";
 inline constexpr const char* GoogleSignInFailureSourceAndroidCredential = "android_credential";
 inline constexpr const char* GoogleSignInFailureSourceApple = "apple";
+inline constexpr const char* GuestSignInAfterPayment = "after_payment";
+inline constexpr const char* GuestSignInBeforePayment = "before_payment";
+inline constexpr const char* GuestSignInBody = "guest_paid_add_sign_in_body";
+inline constexpr const char* GuestSignInPutOff = "not_now";
+inline constexpr const char* GuestSignInTitle = "add_a_sign_in_method";
+inline constexpr const char* GuestSignOutAnyway = "guest_paid_sign_out_anyway";
+inline constexpr const char* GuestSignOutBody = "guest_paid_sign_out_body";
+inline constexpr const char* GuestSignOutTitle = "guest_paid_sign_out_title";
+inline constexpr const char* HostedProxiesEmbedAddress = "ur.io/embed";
+inline constexpr const char* HostedProxiesEntrySite = "site";
+inline constexpr const char* HostedProxiesEntryUnchanged = "";
+inline constexpr const char* HostedProxiesEntryUpgrade = "upgrade";
+inline constexpr const char* HostedProxiesGrace = "grace";
+inline constexpr const char* HostedProxiesIncluded = "included";
+inline constexpr const char* HostedProxiesProRequired = "pro_required";
+inline constexpr const char* HostedProxiesPromptGrace = "grace";
+inline constexpr const char* HostedProxiesPromptNone = "";
+inline constexpr const char* HostedProxiesPromptProRequired = "pro_required";
 inline constexpr const char* HotspotProxyDeviceEventJoined = "joined";
 inline constexpr const char* HotspotProxyDeviceEventLeft = "left";
 inline constexpr const char* HotspotProxyDeviceLeftDisconnected = "disconnected";
@@ -792,6 +837,10 @@ inline constexpr const char* OnboardingOfferStateRedeemed = "redeemed";
 inline constexpr const char* OpenVpnTransportTcp = "tcp";
 inline constexpr const char* OpenVpnTransportUdp = "udp";
 inline constexpr const char* OtherPlanActionCancel = "other_plan_cancel";
+inline constexpr const char* OtherPlanCardMessageRenewalOff = "other_plan_card_renewal_off";
+inline constexpr const char* OtherPlanCardMessageRenewsApple = "other_plan_card_renews_apple";
+inline constexpr const char* OtherPlanCardMessageRenewsGamma = "other_plan_card_renews_gamma";
+inline constexpr const char* OtherPlanCardMessageRenewsGoogle = "other_plan_card_renews_google";
 inline constexpr const char* OtherPlanMessageRenewalOff = "other_plan_renewal_off";
 inline constexpr const char* OtherPlanMessageRenewsApple = "other_plan_renews_apple";
 inline constexpr const char* OtherPlanMessageRenewsCard = "other_plan_renews_card";
@@ -812,6 +861,9 @@ inline constexpr const char* PaymentFailedActionPayWithCrypto = "payment_failed_
 inline constexpr const char* PaymentFailedActionRetry = "payment_failed_retry";
 inline constexpr const char* PaymentFailedActionUpdatePayment = "payment_past_due_update_payment";
 inline constexpr const char* PaymentFailedMessageFirstCharge = "payment_failed_trial_notice";
+inline constexpr const char* PaymentFailedMessageNotCharged = "payment_failed_not_charged";
+inline constexpr const char* PaymentFailedMessageNotStarted = "site_payment_error_outcome_unknown";
+inline constexpr const char* PaymentFailedMessageOutcomeUnknown = "payment_outcome_unknown";
 inline constexpr const char* PaymentFailedMessageRenewal = "payment_past_due_notice";
 inline constexpr const char* PaymentMethodCard = "card";
 inline constexpr const char* PaywallEntryPointEmailLink = "email_link";
@@ -825,6 +877,16 @@ inline constexpr const char* PaywallEntryPointPaymentFailed = "payment_failed";
 inline constexpr const char* PaywallFeatureClientLimit = "client_limit";
 inline constexpr const char* PaywallFeatureProxyProtocol = "proxy_protocol";
 inline constexpr const char* PaywallFeatureUniqueExit = "unique_exit";
+inline constexpr const char* PlanChangePhaseChanged = "changed";
+inline constexpr const char* PlanChangePhaseConfirm = "confirm";
+inline constexpr const char* PlanChangePhaseLoadFailed = "load_failed";
+inline constexpr const char* PlanChangePhaseLoading = "loading";
+inline constexpr const char* PlanChangePhaseNone = "none";
+inline constexpr const char* PlanChangePhasePastDue = "past_due";
+inline constexpr const char* PlanChangePhasePaying = "paying";
+inline constexpr const char* PlanChangePhaseReady = "ready";
+inline constexpr const char* PlanChangePhaseUnavailable = "unavailable";
+inline constexpr const char* PlanChangePlanYearly = "yearly";
 inline constexpr const char* PlanMonthly = "monthly";
 inline constexpr const char* PlanYearly = "yearly";
 inline constexpr const char* PlanYearlyOnboarding = "yearly_onboarding";
@@ -861,8 +923,11 @@ inline constexpr const char* ProFeaturesNoticeNone = "";
 inline constexpr const char* ProFeaturesNoticePost = "post";
 inline constexpr const char* ProFeaturesNoticeRemove = "remove";
 inline constexpr const char* ProFeaturesNoticeUpdate = "update";
+inline constexpr const char* ProFeaturesPromptHostedProxiesGrace = "hosted_proxies_grace";
+inline constexpr const char* ProFeaturesPromptHostedProxiesProRequired = "hosted_proxies_pro_required";
 inline constexpr const char* ProFeaturesPromptNone = "";
 inline constexpr const char* ProFeaturesPromptStopped = "stopped";
+inline constexpr const char* ProFeaturesPromptStoppedGrace = "stopped_grace";
 inline constexpr const char* ProFeaturesPromptUpgrade = "upgrade";
 inline constexpr const char* ProductUpdatesConsentTextVersion = "product_updates_email_1";
 inline constexpr const char* ProductUpdatesEmailErrorEmailLogin = "email_login";
@@ -1110,6 +1175,21 @@ inline constexpr const char* SnErrorCodeRetryShortly = "retry_shortly";
 inline constexpr const char* SnErrorCodeServer = "server_error";
 inline constexpr const char* SnErrorCodeSignatureMismatch = "signature_mismatch";
 inline constexpr const char* SnErrorCodeWalletBlocked = "wallet_blocked";
+inline constexpr const char* SnFleetClaimActionCopyCommand = "copy_command";
+inline constexpr const char* SnFleetClaimActionNone = "";
+inline constexpr const char* SnFleetClaimActionSeeBoard = "see_board";
+inline constexpr const char* SnFleetClaimActionSetUpPayouts = "set_up_payouts";
+inline constexpr const char* SnFleetClaimActionSignInWallet = "sign_in_wallet";
+inline constexpr const char* SnFleetClaimActionTap = "tap";
+inline constexpr const char* SnFleetClaimDeviceActionLeave = "leave";
+inline constexpr const char* SnFleetClaimDeviceActionNone = "";
+inline constexpr const char* SnFleetClaimDeviceActionRejoin = "rejoin";
+inline constexpr const char* SnFleetClaimDeviceIn = "in";
+inline constexpr const char* SnFleetClaimDeviceJoining = "joining";
+inline constexpr const char* SnFleetClaimDeviceLeaveFailed = "leave_failed";
+inline constexpr const char* SnFleetClaimDeviceLeft = "left";
+inline constexpr const char* SnFleetClaimDeviceNone = "";
+inline constexpr const char* SnFleetClaimDeviceStopped = "stopped";
 inline constexpr const char* SnFleetClaimErrorAuthorizationRefused = "authorization_refused";
 inline constexpr const char* SnFleetClaimErrorBadBinding = "bad_binding";
 inline constexpr const char* SnFleetClaimErrorBadManifest = "bad_manifest";
@@ -1117,16 +1197,45 @@ inline constexpr const char* SnFleetClaimErrorChain = "chain_unavailable";
 inline constexpr const char* SnFleetClaimErrorHotkeyOwnedElsewhere = "hotkey_owned_elsewhere";
 inline constexpr const char* SnFleetClaimErrorRegistrationClosed = "registration_closed";
 inline constexpr const char* SnFleetClaimErrorSecretStore = "secret_store_failed";
+inline constexpr const char* SnFleetClaimErrorSecretStoreAbsent = "secret_store_absent";
 inline constexpr const char* SnFleetClaimErrorServer = "server_unavailable";
+inline constexpr const char* SnFleetClaimErrorSessionChanged = "session_changed";
 inline constexpr const char* SnFleetClaimErrorTopUpRefused = "top_up_refused";
 inline constexpr const char* SnFleetClaimErrorWalletSignature = "wallet_signature_invalid";
 inline constexpr int64_t SnFleetClaimMaxBurnRao = 5000000;
+inline constexpr const char* SnFleetClaimReminderBodyId = "top200_claim_reminder_body";
+inline constexpr const char* SnFleetClaimReminderTitleId = "top200_claim_reminder_title";
+inline constexpr const char* SnFleetClaimScreenApproveKey = "approve_key";
+inline constexpr const char* SnFleetClaimScreenChoosingDevices = "choosing_devices";
+inline constexpr const char* SnFleetClaimScreenClaimAgain = "claim_again";
+inline constexpr const char* SnFleetClaimScreenClaimed = "claimed";
+inline constexpr const char* SnFleetClaimScreenClosed = "closed";
+inline constexpr const char* SnFleetClaimScreenConvertAll = "convert_all";
+inline constexpr const char* SnFleetClaimScreenConverting = "converting";
+inline constexpr const char* SnFleetClaimScreenElsewhere = "elsewhere";
+inline constexpr const char* SnFleetClaimScreenFailed = "failed";
+inline constexpr const char* SnFleetClaimScreenLoading = "loading";
+inline constexpr const char* SnFleetClaimScreenNeedsDevice = "needs_device";
+inline constexpr const char* SnFleetClaimScreenNeedsFunds = "needs_funds";
+inline constexpr const char* SnFleetClaimScreenNoPayoutKey = "no_payout_key";
+inline constexpr const char* SnFleetClaimScreenNotPrompted = "not_prompted";
+inline constexpr const char* SnFleetClaimScreenOwnerOnly = "owner_only";
+inline constexpr const char* SnFleetClaimScreenPublishing = "publishing";
+inline constexpr const char* SnFleetClaimScreenReady = "ready";
+inline constexpr const char* SnFleetClaimScreenRegisterInWallet = "register_in_wallet";
+inline constexpr const char* SnFleetClaimScreenRegistering = "registering";
+inline constexpr const char* SnFleetClaimScreenSignInWallet = "sign_in_wallet";
+inline constexpr const char* SnFleetClaimScreenWaitingCost = "waiting_cost";
+inline constexpr const char* SnFleetClaimScreenWaitingDevices = "waiting_devices";
+inline constexpr const char* SnFleetClaimScreenWaitingToRegister = "waiting_to_register";
+inline constexpr const char* SnFleetClaimScreenWaitingTopUp = "waiting_top_up";
 inline constexpr const char* SnFleetClaimStageBound = "bound";
 inline constexpr const char* SnFleetClaimStageChoosingDevices = "choosing_devices";
 inline constexpr const char* SnFleetClaimStageClosed = "closed";
 inline constexpr const char* SnFleetClaimStageConverting = "converting";
 inline constexpr const char* SnFleetClaimStageFailed = "failed";
 inline constexpr const char* SnFleetClaimStageHotkeyElsewhere = "hotkey_elsewhere";
+inline constexpr const char* SnFleetClaimStageNeedsDevice = "needs_device";
 inline constexpr const char* SnFleetClaimStageNeedsFunds = "needs_funds";
 inline constexpr const char* SnFleetClaimStageNeedsTap = "needs_tap";
 inline constexpr const char* SnFleetClaimStageNeedsWalletAuthorization = "needs_wallet_authorization";
@@ -1139,6 +1248,10 @@ inline constexpr const char* SnFleetClaimStageWaitingDevices = "waiting_devices"
 inline constexpr const char* SnFleetClaimStageWaitingMirror = "waiting_mirror";
 inline constexpr const char* SnFleetClaimStageWaitingRegisterWindow = "waiting_register_window";
 inline constexpr const char* SnFleetClaimStageWaitingTopUp = "waiting_top_up";
+inline constexpr const char* SnFleetClaimTapReasonAgain = "again";
+inline constexpr const char* SnFleetClaimTapReasonConvertAll = "convert_all";
+inline constexpr const char* SnFleetClaimTapReasonFirst = "first";
+inline constexpr const char* SnFleetClaimTapReasonNewKey = "new_key";
 inline constexpr const char* SnFleetDeviceActionNone = "none";
 inline constexpr const char* SnFleetDeviceActionPinned = "pinned";
 inline constexpr const char* SnFleetDeviceActionRefused = "refused";
@@ -1295,6 +1408,13 @@ inline constexpr const char* StripeUiModeHosted = "hosted";
 inline constexpr int64_t SubprotocolReservedLimit = 1024;
 inline constexpr const char* SubscriptionCadenceMonthly = "monthly";
 inline constexpr const char* SubscriptionCadenceYearly = "yearly";
+inline constexpr const char* SubscriptionPlanChangeErrorAlreadySubscribed = "already_subscribed";
+inline constexpr const char* SubscriptionPlanChangeErrorPaymentUnknown = "payment_unknown";
+inline constexpr const char* SubscriptionPlanChangeErrorUnavailable = "plan_change_unavailable";
+inline constexpr const char* SubscriptionPlanChangeReasonAlreadyYearly = "already_yearly";
+inline constexpr const char* SubscriptionPlanChangeReasonPastDue = "past_due";
+inline constexpr const char* SubscriptionPlanChangeStatusChanged = "changed";
+inline constexpr const char* SubscriptionPlanChangeStatusConfirm = "confirm";
 inline constexpr const char* SubscriptionPlanSupporter = "supporter";
 inline constexpr const char* SubscriptionStoreApple = "apple";
 inline constexpr const char* SubscriptionStoreCrypto = "crypto";
@@ -1382,6 +1502,7 @@ class AdvancedSettingsViewController;
 class Api;
 class AppSplitViewController;
 class AsyncLocalState;
+class BittensorConvertViewController;
 class BittensorLocalKeyFlow;
 class BittensorWalletSession;
 class BlockActionViewController;
@@ -1438,6 +1559,7 @@ class NetworkSpaceManager;
 class NetworkUserViewController;
 class PacketBatch;
 class PeerViewController;
+class PlanChangeViewController;
 class PointsLeaderboardViewController;
 class PostQuantumIdentityViewController;
 class ProFeaturesNoticeTracker;
@@ -1456,6 +1578,7 @@ class SessionLastUsed;
 class SessionOperationResult;
 class SessionSignOutResult;
 class SnFleetClaim;
+class SnFleetClaimViewController;
 class SnFleetDevice;
 class Socket;
 class SplitRulesViewController;
@@ -1561,6 +1684,7 @@ struct BalanceCodeRedeemClassification;
 struct BittensorChallengeMessage;
 struct BittensorConvertEstimateResult;
 struct BittensorConvertReceipt;
+struct BittensorConvertSnapshot;
 struct BittensorConvertSubmission;
 struct BittensorLocalKey;
 struct BittensorLocalKeyCard;
@@ -1579,6 +1703,7 @@ struct BlockActionWindow;
 struct BlockStats;
 struct BlockedLocation;
 struct BlockedLocationsSnapshot;
+struct BuyProOffer;
 struct ByJwt;
 struct ChangeNetworkNameArgs;
 struct ChangeNetworkNameError;
@@ -1724,6 +1849,7 @@ struct GetProviderStatusResult;
 struct GetReferralNetworkError;
 struct ReferralNetwork;
 struct GetReferralNetworkResult;
+struct HostedProxiesStatus;
 struct HostedSmtpWarning;
 struct HotspotProxyBlockedDevice;
 struct HotspotProxyDevice;
@@ -1809,6 +1935,8 @@ struct PaySheetDisclosure;
 struct PaymentFailedNotice;
 struct PaymentPastDue;
 struct PendingSignUp;
+struct SubscriptionPrice;
+struct PlanChangeState;
 struct PointsLeaderboardError;
 struct PointsLeaderboardKey;
 struct PointsLeaderboardRow;
@@ -1917,6 +2045,7 @@ struct SnCtfWin;
 struct SnCtfClientResult;
 struct SnEpochClaim;
 struct SnEpochResult;
+struct SnFleetClaimSnapshot;
 struct SnFleetClaimState;
 struct SnFleetDeviceCheckResult;
 struct SnFleetDeviceLeaveOutcome;
@@ -1998,10 +2127,14 @@ struct SubscriptionBalanceResult;
 struct SubscriptionCreatePaymentIdArgs;
 struct SubscriptionCreatePaymentIdError;
 struct SubscriptionCreatePaymentIdResult;
-struct SubscriptionPrice;
 struct SubscriptionTrial;
 struct SubscriptionDetail;
 struct SubscriptionDetailsResult;
+struct SubscriptionPlanChangeArgs;
+struct SubscriptionPlanChangeError;
+struct SubscriptionPlanChangePreviewArgs;
+struct SubscriptionPlanChangePreviewResult;
+struct SubscriptionPlanChangeResult;
 struct SubscriptionState;
 struct ThroughputSample;
 struct ThroughputPoint;
@@ -2738,6 +2871,8 @@ struct AuthNetworkClientError {
 	std::optional<bool> no_residential_supply;
 	std::optional<bool> wg_preshared_key_unavailable;
 	std::optional<bool> openvpn_unavailable;
+	std::optional<int64_t> retry_after_seconds;
+	std::optional<std::string> reason;
 	std::optional<std::string> code;
 	std::string message{};
 	std::optional<std::string> client_limit_prompt;
@@ -2936,6 +3071,40 @@ struct BittensorConvertReceipt {
 	std::optional<SnError> error;
 };
 
+struct BittensorConvertSnapshot {
+	int64_t version{};
+	std::string screen{};
+	std::string title_id{};
+	std::string body_id{};
+	std::string amount_text{};
+	int64_t amount_generation{};
+	bool can_edit{};
+	bool can_use_max{};
+	std::string balance_text{};
+	std::string tao_balance_text{};
+	std::string max_text{};
+	std::string price_text{};
+	std::string receive_text{};
+	std::string minimum_text{};
+	std::string fee_text{};
+	bool estimating{};
+	bool has_estimate{};
+	std::string fee_note_id{};
+	std::string remainder_note_id{};
+	std::string remainder_text{};
+	std::string error_id{};
+	std::string error_text{};
+	std::string error_code{};
+	std::string action{};
+	std::string action_label_id{};
+	bool action_enabled{};
+	bool busy{};
+	std::string sold_text{};
+	std::string received_text{};
+	std::string transaction_hash{};
+	std::string funds_disclaimer{};
+};
+
 struct BittensorConvertSubmission {
 	std::optional<std::string> tx_hash;
 	std::optional<std::string> coldkey_ss58;
@@ -2960,6 +3129,7 @@ struct BittensorLocalKeyCard {
 	bool offers_wallet{};
 	bool offers_finish_setup{};
 	bool offers_key_screen{};
+	bool offers_convert{};
 	bool replaces_payout_wallet{};
 	bool owner_only{};
 	bool payouts_start_next_epoch{};
@@ -3110,6 +3280,13 @@ struct BlockedLocationsSnapshot {
 	std::string Error{};
 	std::string ErrorLocationName{};
 	int64_t Version{};
+};
+
+struct BuyProOffer {
+	std::string Kind{};
+	std::string LabelKey{};
+	std::string NoteKey{};
+	bool CryptoOnly{};
 };
 
 struct ByJwt {
@@ -4487,6 +4664,14 @@ struct GetReferralNetworkResult {
 	std::optional<GetReferralNetworkError> error;
 };
 
+struct HostedProxiesStatus {
+	std::string Prompt{};
+	int64_t EndTime{};
+	bool PartOfPro{};
+	std::string Entry{};
+	std::string EmbedAddress{};
+};
+
 struct HostedSmtpWarning {
 	bool Show{};
 	int64_t WarnTime{};
@@ -4720,12 +4905,14 @@ struct LowDataWarning {
 
 struct ProFeaturesStatus {
 	std::string Prompt{};
+	int64_t ProxyCount{};
 	int64_t SocksProxyCount{};
 	int64_t WireguardProxyCount{};
 	int64_t OpenVpnProxyCount{};
 	bool PlanKnown{};
 	bool Pro{};
 	bool ProFeaturesEnforced{};
+	std::optional<HostedProxiesStatus> HostedProxies;
 };
 
 struct ManageDevicesSnapshot {
@@ -4906,6 +5093,8 @@ struct NetworkClientInfo {
 struct NetworkProxiesPlan {
 	bool pro{};
 	bool pro_features_enforced{};
+	std::optional<std::string> hosted_proxies;
+	std::optional<std::string> hosted_proxies_end_time;
 };
 
 struct NetworkProxiesSmtpWarning {
@@ -5251,6 +5440,21 @@ struct PendingSignUp {
 	bool has_balance_code{};
 	std::optional<std::string> user_auth;
 	std::optional<std::string> network_name;
+};
+
+struct SubscriptionPrice {
+	int64_t amount_micros{};
+	std::string currency{};
+};
+
+struct PlanChangeState {
+	std::string phase{};
+	std::optional<SubscriptionPrice> amount_due;
+	std::optional<SubscriptionPrice> credit;
+	int64_t end_time_millis{};
+	std::optional<SubscriptionPrice> renew_price;
+	std::string confirm_url{};
+	std::string message_key{};
 };
 
 struct PointsLeaderboardError {
@@ -6180,8 +6384,55 @@ struct SnEpochResult {
 	std::optional<std::string> rpc_url;
 };
 
+struct SnFleetClaimSnapshot {
+	int64_t version{};
+	bool loaded{};
+	std::string screen{};
+	std::string title_id{};
+	std::string body_id{};
+	std::string detail_id{};
+	std::string warning_id{};
+	std::string action{};
+	std::string action_label_id{};
+	bool action_enabled{};
+	bool tile_taps{};
+	bool busy{};
+	int64_t date_millis{};
+	std::string amount_text{};
+	std::string address_text{};
+	std::string sold_text{};
+	std::string received_text{};
+	bool shows_progress{};
+	int64_t chosen{};
+	int64_t ready{};
+	int64_t bound{};
+	int64_t refused{};
+	int64_t still_to_update{};
+	std::string wallet_message{};
+	std::string wallet_address{};
+	std::string wallet_command{};
+	std::string guide_url{};
+	std::string hotkey_address{};
+	bool registered{};
+	int64_t uid{};
+	int64_t current_epoch{};
+	std::string device_state{};
+	std::string device_text_id{};
+	int64_t device_date_millis{};
+	std::string device_action{};
+	std::string device_action_label_id{};
+	bool device_busy{};
+	bool remind_known{};
+	int64_t remind_at_millis{};
+	int64_t next_look_at_millis{};
+	std::string funds_disclaimer{};
+	std::string stage{};
+	std::string error_code{};
+};
+
 struct SnFleetClaimState {
 	std::string stage{};
+	std::optional<std::string> tap_reason;
 	std::optional<std::string> error_code;
 	std::optional<std::string> error_message;
 	std::optional<int64_t> retry_after_seconds;
@@ -6193,6 +6444,10 @@ struct SnFleetClaimState {
 	std::optional<int64_t> uid;
 	std::optional<std::string> wallet_message;
 	std::optional<int64_t> burn_limit_rao;
+	std::optional<int64_t> register_cost_rao;
+	std::optional<int64_t> funds_needed_rao;
+	std::optional<int64_t> convert_all_alpha_rao;
+	std::optional<int64_t> convert_all_tao_rao;
 	std::optional<int64_t> register_after_block;
 	std::optional<int64_t> current_epoch;
 	int64_t chosen{};
@@ -6200,6 +6455,7 @@ struct SnFleetClaimState {
 	int64_t bound{};
 	int64_t refused{};
 	int64_t still_to_update{};
+	int64_t checked{};
 	bool top_up_used{};
 	std::string funds_disclaimer{};
 	std::optional<int64_t> remind_at_millis;
@@ -6865,6 +7121,8 @@ struct SubscriptionBalanceResult {
 	std::optional<TransferBalanceList> active_transfer_balances;
 	std::string update_time{};
 	std::optional<bool> guest;
+	std::optional<bool> guest_can_pay;
+	std::optional<bool> paid_without_sign_in;
 	std::optional<PriceTier> price_tier;
 	std::optional<OnboardingOffer> onboarding_offer;
 	std::optional<WinbackOffer> winback_offer;
@@ -6875,6 +7133,9 @@ struct SubscriptionBalanceResult {
 	std::optional<CryptoTerm> crypto_term;
 	std::optional<PaymentPastDue> payment_past_due;
 	std::optional<CryptoOtherPlan> crypto_other_plan;
+	std::optional<CryptoOtherPlan> card_other_plan;
+	std::optional<std::string> paid_time_end;
+	std::optional<bool> store_overlap_added;
 };
 
 struct SubscriptionCreatePaymentIdArgs {
@@ -6887,11 +7148,6 @@ struct SubscriptionCreatePaymentIdError {
 struct SubscriptionCreatePaymentIdResult {
 	std::optional<std::string> subscription_payment_id;
 	std::optional<SubscriptionCreatePaymentIdError> error;
-};
-
-struct SubscriptionPrice {
-	int64_t amount_micros{};
-	std::string currency{};
 };
 
 struct SubscriptionTrial {
@@ -6914,6 +7170,7 @@ struct SubscriptionDetail {
 	std::optional<std::string> crypto_asset;
 	bool past_due{};
 	std::optional<std::string> payment_url;
+	std::optional<bool> paid_ahead;
 	std::optional<SubscriptionTrial> trial;
 };
 
@@ -6923,12 +7180,46 @@ struct SubscriptionDetailsResult {
 	std::string update_time{};
 };
 
+struct SubscriptionPlanChangeArgs {
+	std::string plan{};
+	std::string proration_time{};
+	std::optional<SubscriptionPrice> amount_due;
+};
+
+struct SubscriptionPlanChangeError {
+	std::optional<std::string> code;
+	std::optional<std::string> reason;
+	std::string message{};
+};
+
+struct SubscriptionPlanChangePreviewArgs {
+	std::string plan{};
+};
+
+struct SubscriptionPlanChangePreviewResult {
+	std::optional<SubscriptionPrice> amount_due;
+	std::optional<SubscriptionPrice> price;
+	std::optional<SubscriptionPrice> credit;
+	std::optional<std::string> credit_end_time;
+	std::optional<std::string> end_time;
+	std::optional<SubscriptionPrice> renew_price;
+	std::optional<std::string> proration_time;
+	std::optional<SubscriptionPlanChangeError> error;
+};
+
+struct SubscriptionPlanChangeResult {
+	std::optional<std::string> status;
+	std::optional<std::string> confirm_url;
+	std::optional<SubscriptionPlanChangeError> error;
+};
+
 struct SubscriptionState {
 	std::optional<PaymentFailedNotice> PaymentFailed;
 	std::optional<TrialStatus> Trial;
 	bool TrialKnown{};
 	std::optional<ProEndingStatus> ProEnding;
 	std::optional<OtherPlanNotice> OtherPlan;
+	std::string GuestSignIn{};
 };
 
 struct ThroughputSample {
@@ -7442,6 +7733,8 @@ inline void to_json(nlohmann::json& j, const BittensorConvertEstimateResult& v);
 inline void from_json(const nlohmann::json& j, BittensorConvertEstimateResult& v);
 inline void to_json(nlohmann::json& j, const BittensorConvertReceipt& v);
 inline void from_json(const nlohmann::json& j, BittensorConvertReceipt& v);
+inline void to_json(nlohmann::json& j, const BittensorConvertSnapshot& v);
+inline void from_json(const nlohmann::json& j, BittensorConvertSnapshot& v);
 inline void to_json(nlohmann::json& j, const BittensorConvertSubmission& v);
 inline void from_json(const nlohmann::json& j, BittensorConvertSubmission& v);
 inline void to_json(nlohmann::json& j, const BittensorLocalKey& v);
@@ -7478,6 +7771,8 @@ inline void to_json(nlohmann::json& j, const BlockedLocation& v);
 inline void from_json(const nlohmann::json& j, BlockedLocation& v);
 inline void to_json(nlohmann::json& j, const BlockedLocationsSnapshot& v);
 inline void from_json(const nlohmann::json& j, BlockedLocationsSnapshot& v);
+inline void to_json(nlohmann::json& j, const BuyProOffer& v);
+inline void from_json(const nlohmann::json& j, BuyProOffer& v);
 inline void to_json(nlohmann::json& j, const ByJwt& v);
 inline void from_json(const nlohmann::json& j, ByJwt& v);
 inline void to_json(nlohmann::json& j, const ChangeNetworkNameArgs& v);
@@ -7768,6 +8063,8 @@ inline void to_json(nlohmann::json& j, const ReferralNetwork& v);
 inline void from_json(const nlohmann::json& j, ReferralNetwork& v);
 inline void to_json(nlohmann::json& j, const GetReferralNetworkResult& v);
 inline void from_json(const nlohmann::json& j, GetReferralNetworkResult& v);
+inline void to_json(nlohmann::json& j, const HostedProxiesStatus& v);
+inline void from_json(const nlohmann::json& j, HostedProxiesStatus& v);
 inline void to_json(nlohmann::json& j, const HostedSmtpWarning& v);
 inline void from_json(const nlohmann::json& j, HostedSmtpWarning& v);
 inline void to_json(nlohmann::json& j, const HotspotProxyBlockedDevice& v);
@@ -7938,6 +8235,10 @@ inline void to_json(nlohmann::json& j, const PaymentPastDue& v);
 inline void from_json(const nlohmann::json& j, PaymentPastDue& v);
 inline void to_json(nlohmann::json& j, const PendingSignUp& v);
 inline void from_json(const nlohmann::json& j, PendingSignUp& v);
+inline void to_json(nlohmann::json& j, const SubscriptionPrice& v);
+inline void from_json(const nlohmann::json& j, SubscriptionPrice& v);
+inline void to_json(nlohmann::json& j, const PlanChangeState& v);
+inline void from_json(const nlohmann::json& j, PlanChangeState& v);
 inline void to_json(nlohmann::json& j, const PointsLeaderboardError& v);
 inline void from_json(const nlohmann::json& j, PointsLeaderboardError& v);
 inline void to_json(nlohmann::json& j, const PointsLeaderboardKey& v);
@@ -8154,6 +8455,8 @@ inline void to_json(nlohmann::json& j, const SnEpochClaim& v);
 inline void from_json(const nlohmann::json& j, SnEpochClaim& v);
 inline void to_json(nlohmann::json& j, const SnEpochResult& v);
 inline void from_json(const nlohmann::json& j, SnEpochResult& v);
+inline void to_json(nlohmann::json& j, const SnFleetClaimSnapshot& v);
+inline void from_json(const nlohmann::json& j, SnFleetClaimSnapshot& v);
 inline void to_json(nlohmann::json& j, const SnFleetClaimState& v);
 inline void from_json(const nlohmann::json& j, SnFleetClaimState& v);
 inline void to_json(nlohmann::json& j, const SnFleetDeviceCheckResult& v);
@@ -8316,14 +8619,22 @@ inline void to_json(nlohmann::json& j, const SubscriptionCreatePaymentIdError& v
 inline void from_json(const nlohmann::json& j, SubscriptionCreatePaymentIdError& v);
 inline void to_json(nlohmann::json& j, const SubscriptionCreatePaymentIdResult& v);
 inline void from_json(const nlohmann::json& j, SubscriptionCreatePaymentIdResult& v);
-inline void to_json(nlohmann::json& j, const SubscriptionPrice& v);
-inline void from_json(const nlohmann::json& j, SubscriptionPrice& v);
 inline void to_json(nlohmann::json& j, const SubscriptionTrial& v);
 inline void from_json(const nlohmann::json& j, SubscriptionTrial& v);
 inline void to_json(nlohmann::json& j, const SubscriptionDetail& v);
 inline void from_json(const nlohmann::json& j, SubscriptionDetail& v);
 inline void to_json(nlohmann::json& j, const SubscriptionDetailsResult& v);
 inline void from_json(const nlohmann::json& j, SubscriptionDetailsResult& v);
+inline void to_json(nlohmann::json& j, const SubscriptionPlanChangeArgs& v);
+inline void from_json(const nlohmann::json& j, SubscriptionPlanChangeArgs& v);
+inline void to_json(nlohmann::json& j, const SubscriptionPlanChangeError& v);
+inline void from_json(const nlohmann::json& j, SubscriptionPlanChangeError& v);
+inline void to_json(nlohmann::json& j, const SubscriptionPlanChangePreviewArgs& v);
+inline void from_json(const nlohmann::json& j, SubscriptionPlanChangePreviewArgs& v);
+inline void to_json(nlohmann::json& j, const SubscriptionPlanChangePreviewResult& v);
+inline void from_json(const nlohmann::json& j, SubscriptionPlanChangePreviewResult& v);
+inline void to_json(nlohmann::json& j, const SubscriptionPlanChangeResult& v);
+inline void from_json(const nlohmann::json& j, SubscriptionPlanChangeResult& v);
 inline void to_json(nlohmann::json& j, const SubscriptionState& v);
 inline void from_json(const nlohmann::json& j, SubscriptionState& v);
 inline void to_json(nlohmann::json& j, const ThroughputSample& v);
@@ -11305,6 +11616,12 @@ inline void to_json(nlohmann::json& j, const AuthNetworkClientError& v) {
 	if (v.openvpn_unavailable) {
 		j["openvpn_unavailable"] = *v.openvpn_unavailable;
 	}
+	if (v.retry_after_seconds) {
+		j["retry_after_seconds"] = *v.retry_after_seconds;
+	}
+	if (v.reason) {
+		j["reason"] = *v.reason;
+	}
 	if (v.code) {
 		j["code"] = *v.code;
 	}
@@ -11344,6 +11661,16 @@ inline void from_json(const nlohmann::json& j, AuthNetworkClientError& v) {
 		bool tmp{};
 		it->get_to(tmp);
 		v.openvpn_unavailable = std::move(tmp);
+	}
+	if (auto it = j.find("retry_after_seconds"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.retry_after_seconds = std::move(tmp);
+	}
+	if (auto it = j.find("reason"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.reason = std::move(tmp);
 	}
 	if (auto it = j.find("code"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
@@ -12392,6 +12719,139 @@ inline void from_json(const nlohmann::json& j, BittensorConvertReceipt& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const BittensorConvertSnapshot& v) {
+	j = nlohmann::json::object();
+	j["version"] = v.version;
+	j["screen"] = v.screen;
+	j["title_id"] = v.title_id;
+	j["body_id"] = v.body_id;
+	j["amount_text"] = v.amount_text;
+	j["amount_generation"] = v.amount_generation;
+	j["can_edit"] = v.can_edit;
+	j["can_use_max"] = v.can_use_max;
+	j["balance_text"] = v.balance_text;
+	j["tao_balance_text"] = v.tao_balance_text;
+	j["max_text"] = v.max_text;
+	j["price_text"] = v.price_text;
+	j["receive_text"] = v.receive_text;
+	j["minimum_text"] = v.minimum_text;
+	j["fee_text"] = v.fee_text;
+	j["estimating"] = v.estimating;
+	j["has_estimate"] = v.has_estimate;
+	j["fee_note_id"] = v.fee_note_id;
+	j["remainder_note_id"] = v.remainder_note_id;
+	j["remainder_text"] = v.remainder_text;
+	j["error_id"] = v.error_id;
+	j["error_text"] = v.error_text;
+	j["error_code"] = v.error_code;
+	j["action"] = v.action;
+	j["action_label_id"] = v.action_label_id;
+	j["action_enabled"] = v.action_enabled;
+	j["busy"] = v.busy;
+	j["sold_text"] = v.sold_text;
+	j["received_text"] = v.received_text;
+	j["transaction_hash"] = v.transaction_hash;
+	j["funds_disclaimer"] = v.funds_disclaimer;
+}
+inline void from_json(const nlohmann::json& j, BittensorConvertSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.version);
+	}
+	if (auto it = j.find("screen"); it != j.end() && !it->is_null()) {
+		it->get_to(v.screen);
+	}
+	if (auto it = j.find("title_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.title_id);
+	}
+	if (auto it = j.find("body_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.body_id);
+	}
+	if (auto it = j.find("amount_text"); it != j.end() && !it->is_null()) {
+		it->get_to(v.amount_text);
+	}
+	if (auto it = j.find("amount_generation"); it != j.end() && !it->is_null()) {
+		it->get_to(v.amount_generation);
+	}
+	if (auto it = j.find("can_edit"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_edit);
+	}
+	if (auto it = j.find("can_use_max"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_use_max);
+	}
+	if (auto it = j.find("balance_text"); it != j.end() && !it->is_null()) {
+		it->get_to(v.balance_text);
+	}
+	if (auto it = j.find("tao_balance_text"); it != j.end() && !it->is_null()) {
+		it->get_to(v.tao_balance_text);
+	}
+	if (auto it = j.find("max_text"); it != j.end() && !it->is_null()) {
+		it->get_to(v.max_text);
+	}
+	if (auto it = j.find("price_text"); it != j.end() && !it->is_null()) {
+		it->get_to(v.price_text);
+	}
+	if (auto it = j.find("receive_text"); it != j.end() && !it->is_null()) {
+		it->get_to(v.receive_text);
+	}
+	if (auto it = j.find("minimum_text"); it != j.end() && !it->is_null()) {
+		it->get_to(v.minimum_text);
+	}
+	if (auto it = j.find("fee_text"); it != j.end() && !it->is_null()) {
+		it->get_to(v.fee_text);
+	}
+	if (auto it = j.find("estimating"); it != j.end() && !it->is_null()) {
+		it->get_to(v.estimating);
+	}
+	if (auto it = j.find("has_estimate"); it != j.end() && !it->is_null()) {
+		it->get_to(v.has_estimate);
+	}
+	if (auto it = j.find("fee_note_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.fee_note_id);
+	}
+	if (auto it = j.find("remainder_note_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.remainder_note_id);
+	}
+	if (auto it = j.find("remainder_text"); it != j.end() && !it->is_null()) {
+		it->get_to(v.remainder_text);
+	}
+	if (auto it = j.find("error_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.error_id);
+	}
+	if (auto it = j.find("error_text"); it != j.end() && !it->is_null()) {
+		it->get_to(v.error_text);
+	}
+	if (auto it = j.find("error_code"); it != j.end() && !it->is_null()) {
+		it->get_to(v.error_code);
+	}
+	if (auto it = j.find("action"); it != j.end() && !it->is_null()) {
+		it->get_to(v.action);
+	}
+	if (auto it = j.find("action_label_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.action_label_id);
+	}
+	if (auto it = j.find("action_enabled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.action_enabled);
+	}
+	if (auto it = j.find("busy"); it != j.end() && !it->is_null()) {
+		it->get_to(v.busy);
+	}
+	if (auto it = j.find("sold_text"); it != j.end() && !it->is_null()) {
+		it->get_to(v.sold_text);
+	}
+	if (auto it = j.find("received_text"); it != j.end() && !it->is_null()) {
+		it->get_to(v.received_text);
+	}
+	if (auto it = j.find("transaction_hash"); it != j.end() && !it->is_null()) {
+		it->get_to(v.transaction_hash);
+	}
+	if (auto it = j.find("funds_disclaimer"); it != j.end() && !it->is_null()) {
+		it->get_to(v.funds_disclaimer);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const BittensorConvertSubmission& v) {
 	j = nlohmann::json::object();
 	if (v.tx_hash) {
@@ -12473,6 +12933,7 @@ inline void to_json(nlohmann::json& j, const BittensorLocalKeyCard& v) {
 	j["offers_wallet"] = v.offers_wallet;
 	j["offers_finish_setup"] = v.offers_finish_setup;
 	j["offers_key_screen"] = v.offers_key_screen;
+	j["offers_convert"] = v.offers_convert;
 	j["replaces_payout_wallet"] = v.replaces_payout_wallet;
 	j["owner_only"] = v.owner_only;
 	j["payouts_start_next_epoch"] = v.payouts_start_next_epoch;
@@ -12516,6 +12977,9 @@ inline void from_json(const nlohmann::json& j, BittensorLocalKeyCard& v) {
 	}
 	if (auto it = j.find("offers_key_screen"); it != j.end() && !it->is_null()) {
 		it->get_to(v.offers_key_screen);
+	}
+	if (auto it = j.find("offers_convert"); it != j.end() && !it->is_null()) {
+		it->get_to(v.offers_convert);
 	}
 	if (auto it = j.find("replaces_payout_wallet"); it != j.end() && !it->is_null()) {
 		it->get_to(v.replaces_payout_wallet);
@@ -13131,6 +13595,31 @@ inline void from_json(const nlohmann::json& j, BlockedLocationsSnapshot& v) {
 	}
 	if (auto it = j.find("Version"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Version);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const BuyProOffer& v) {
+	j = nlohmann::json::object();
+	j["Kind"] = v.Kind;
+	j["LabelKey"] = v.LabelKey;
+	j["NoteKey"] = v.NoteKey;
+	j["CryptoOnly"] = v.CryptoOnly;
+}
+inline void from_json(const nlohmann::json& j, BuyProOffer& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Kind"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Kind);
+	}
+	if (auto it = j.find("LabelKey"); it != j.end() && !it->is_null()) {
+		it->get_to(v.LabelKey);
+	}
+	if (auto it = j.find("NoteKey"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoteKey);
+	}
+	if (auto it = j.find("CryptoOnly"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CryptoOnly);
 	}
 }
 
@@ -19199,6 +19688,35 @@ inline void from_json(const nlohmann::json& j, GetReferralNetworkResult& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const HostedProxiesStatus& v) {
+	j = nlohmann::json::object();
+	j["Prompt"] = v.Prompt;
+	j["EndTime"] = v.EndTime;
+	j["PartOfPro"] = v.PartOfPro;
+	j["Entry"] = v.Entry;
+	j["EmbedAddress"] = v.EmbedAddress;
+}
+inline void from_json(const nlohmann::json& j, HostedProxiesStatus& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Prompt"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Prompt);
+	}
+	if (auto it = j.find("EndTime"); it != j.end() && !it->is_null()) {
+		it->get_to(v.EndTime);
+	}
+	if (auto it = j.find("PartOfPro"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PartOfPro);
+	}
+	if (auto it = j.find("Entry"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Entry);
+	}
+	if (auto it = j.find("EmbedAddress"); it != j.end() && !it->is_null()) {
+		it->get_to(v.EmbedAddress);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const HostedSmtpWarning& v) {
 	j = nlohmann::json::object();
 	j["Show"] = v.Show;
@@ -20186,12 +20704,16 @@ inline void from_json(const nlohmann::json& j, LowDataWarning& v) {
 inline void to_json(nlohmann::json& j, const ProFeaturesStatus& v) {
 	j = nlohmann::json::object();
 	j["Prompt"] = v.Prompt;
+	j["ProxyCount"] = v.ProxyCount;
 	j["SocksProxyCount"] = v.SocksProxyCount;
 	j["WireguardProxyCount"] = v.WireguardProxyCount;
 	j["OpenVpnProxyCount"] = v.OpenVpnProxyCount;
 	j["PlanKnown"] = v.PlanKnown;
 	j["Pro"] = v.Pro;
 	j["ProFeaturesEnforced"] = v.ProFeaturesEnforced;
+	if (v.HostedProxies) {
+		j["HostedProxies"] = *v.HostedProxies;
+	}
 }
 inline void from_json(const nlohmann::json& j, ProFeaturesStatus& v) {
 	if (!j.is_object()) {
@@ -20199,6 +20721,9 @@ inline void from_json(const nlohmann::json& j, ProFeaturesStatus& v) {
 	}
 	if (auto it = j.find("Prompt"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Prompt);
+	}
+	if (auto it = j.find("ProxyCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ProxyCount);
 	}
 	if (auto it = j.find("SocksProxyCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.SocksProxyCount);
@@ -20217,6 +20742,11 @@ inline void from_json(const nlohmann::json& j, ProFeaturesStatus& v) {
 	}
 	if (auto it = j.find("ProFeaturesEnforced"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ProFeaturesEnforced);
+	}
+	if (auto it = j.find("HostedProxies"); it != j.end() && !it->is_null()) {
+		HostedProxiesStatus tmp{};
+		it->get_to(tmp);
+		v.HostedProxies = std::move(tmp);
 	}
 }
 
@@ -21031,6 +21561,12 @@ inline void to_json(nlohmann::json& j, const NetworkProxiesPlan& v) {
 	j = nlohmann::json::object();
 	j["pro"] = v.pro;
 	j["pro_features_enforced"] = v.pro_features_enforced;
+	if (v.hosted_proxies) {
+		j["hosted_proxies"] = *v.hosted_proxies;
+	}
+	if (v.hosted_proxies_end_time) {
+		j["hosted_proxies_end_time"] = *v.hosted_proxies_end_time;
+	}
 }
 inline void from_json(const nlohmann::json& j, NetworkProxiesPlan& v) {
 	if (!j.is_object()) {
@@ -21041,6 +21577,16 @@ inline void from_json(const nlohmann::json& j, NetworkProxiesPlan& v) {
 	}
 	if (auto it = j.find("pro_features_enforced"); it != j.end() && !it->is_null()) {
 		it->get_to(v.pro_features_enforced);
+	}
+	if (auto it = j.find("hosted_proxies"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.hosted_proxies = std::move(tmp);
+	}
+	if (auto it = j.find("hosted_proxies_end_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.hosted_proxies_end_time = std::move(tmp);
 	}
 }
 
@@ -22765,6 +23311,72 @@ inline void from_json(const nlohmann::json& j, PendingSignUp& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.network_name = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SubscriptionPrice& v) {
+	j = nlohmann::json::object();
+	j["amount_micros"] = v.amount_micros;
+	j["currency"] = v.currency;
+}
+inline void from_json(const nlohmann::json& j, SubscriptionPrice& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("amount_micros"); it != j.end() && !it->is_null()) {
+		it->get_to(v.amount_micros);
+	}
+	if (auto it = j.find("currency"); it != j.end() && !it->is_null()) {
+		it->get_to(v.currency);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const PlanChangeState& v) {
+	j = nlohmann::json::object();
+	j["phase"] = v.phase;
+	if (v.amount_due) {
+		j["amount_due"] = *v.amount_due;
+	}
+	if (v.credit) {
+		j["credit"] = *v.credit;
+	}
+	j["end_time_millis"] = v.end_time_millis;
+	if (v.renew_price) {
+		j["renew_price"] = *v.renew_price;
+	}
+	j["confirm_url"] = v.confirm_url;
+	j["message_key"] = v.message_key;
+}
+inline void from_json(const nlohmann::json& j, PlanChangeState& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("phase"); it != j.end() && !it->is_null()) {
+		it->get_to(v.phase);
+	}
+	if (auto it = j.find("amount_due"); it != j.end() && !it->is_null()) {
+		SubscriptionPrice tmp{};
+		it->get_to(tmp);
+		v.amount_due = std::move(tmp);
+	}
+	if (auto it = j.find("credit"); it != j.end() && !it->is_null()) {
+		SubscriptionPrice tmp{};
+		it->get_to(tmp);
+		v.credit = std::move(tmp);
+	}
+	if (auto it = j.find("end_time_millis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.end_time_millis);
+	}
+	if (auto it = j.find("renew_price"); it != j.end() && !it->is_null()) {
+		SubscriptionPrice tmp{};
+		it->get_to(tmp);
+		v.renew_price = std::move(tmp);
+	}
+	if (auto it = j.find("confirm_url"); it != j.end() && !it->is_null()) {
+		it->get_to(v.confirm_url);
+	}
+	if (auto it = j.find("message_key"); it != j.end() && !it->is_null()) {
+		it->get_to(v.message_key);
 	}
 }
 
@@ -26924,9 +27536,193 @@ inline void from_json(const nlohmann::json& j, SnEpochResult& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const SnFleetClaimSnapshot& v) {
+	j = nlohmann::json::object();
+	j["version"] = v.version;
+	j["loaded"] = v.loaded;
+	j["screen"] = v.screen;
+	j["title_id"] = v.title_id;
+	j["body_id"] = v.body_id;
+	j["detail_id"] = v.detail_id;
+	j["warning_id"] = v.warning_id;
+	j["action"] = v.action;
+	j["action_label_id"] = v.action_label_id;
+	j["action_enabled"] = v.action_enabled;
+	j["tile_taps"] = v.tile_taps;
+	j["busy"] = v.busy;
+	j["date_millis"] = v.date_millis;
+	j["amount_text"] = v.amount_text;
+	j["address_text"] = v.address_text;
+	j["sold_text"] = v.sold_text;
+	j["received_text"] = v.received_text;
+	j["shows_progress"] = v.shows_progress;
+	j["chosen"] = v.chosen;
+	j["ready"] = v.ready;
+	j["bound"] = v.bound;
+	j["refused"] = v.refused;
+	j["still_to_update"] = v.still_to_update;
+	j["wallet_message"] = v.wallet_message;
+	j["wallet_address"] = v.wallet_address;
+	j["wallet_command"] = v.wallet_command;
+	j["guide_url"] = v.guide_url;
+	j["hotkey_address"] = v.hotkey_address;
+	j["registered"] = v.registered;
+	j["uid"] = v.uid;
+	j["current_epoch"] = v.current_epoch;
+	j["device_state"] = v.device_state;
+	j["device_text_id"] = v.device_text_id;
+	j["device_date_millis"] = v.device_date_millis;
+	j["device_action"] = v.device_action;
+	j["device_action_label_id"] = v.device_action_label_id;
+	j["device_busy"] = v.device_busy;
+	j["remind_known"] = v.remind_known;
+	j["remind_at_millis"] = v.remind_at_millis;
+	j["next_look_at_millis"] = v.next_look_at_millis;
+	j["funds_disclaimer"] = v.funds_disclaimer;
+	j["stage"] = v.stage;
+	j["error_code"] = v.error_code;
+}
+inline void from_json(const nlohmann::json& j, SnFleetClaimSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.version);
+	}
+	if (auto it = j.find("loaded"); it != j.end() && !it->is_null()) {
+		it->get_to(v.loaded);
+	}
+	if (auto it = j.find("screen"); it != j.end() && !it->is_null()) {
+		it->get_to(v.screen);
+	}
+	if (auto it = j.find("title_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.title_id);
+	}
+	if (auto it = j.find("body_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.body_id);
+	}
+	if (auto it = j.find("detail_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.detail_id);
+	}
+	if (auto it = j.find("warning_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.warning_id);
+	}
+	if (auto it = j.find("action"); it != j.end() && !it->is_null()) {
+		it->get_to(v.action);
+	}
+	if (auto it = j.find("action_label_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.action_label_id);
+	}
+	if (auto it = j.find("action_enabled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.action_enabled);
+	}
+	if (auto it = j.find("tile_taps"); it != j.end() && !it->is_null()) {
+		it->get_to(v.tile_taps);
+	}
+	if (auto it = j.find("busy"); it != j.end() && !it->is_null()) {
+		it->get_to(v.busy);
+	}
+	if (auto it = j.find("date_millis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.date_millis);
+	}
+	if (auto it = j.find("amount_text"); it != j.end() && !it->is_null()) {
+		it->get_to(v.amount_text);
+	}
+	if (auto it = j.find("address_text"); it != j.end() && !it->is_null()) {
+		it->get_to(v.address_text);
+	}
+	if (auto it = j.find("sold_text"); it != j.end() && !it->is_null()) {
+		it->get_to(v.sold_text);
+	}
+	if (auto it = j.find("received_text"); it != j.end() && !it->is_null()) {
+		it->get_to(v.received_text);
+	}
+	if (auto it = j.find("shows_progress"); it != j.end() && !it->is_null()) {
+		it->get_to(v.shows_progress);
+	}
+	if (auto it = j.find("chosen"); it != j.end() && !it->is_null()) {
+		it->get_to(v.chosen);
+	}
+	if (auto it = j.find("ready"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ready);
+	}
+	if (auto it = j.find("bound"); it != j.end() && !it->is_null()) {
+		it->get_to(v.bound);
+	}
+	if (auto it = j.find("refused"); it != j.end() && !it->is_null()) {
+		it->get_to(v.refused);
+	}
+	if (auto it = j.find("still_to_update"); it != j.end() && !it->is_null()) {
+		it->get_to(v.still_to_update);
+	}
+	if (auto it = j.find("wallet_message"); it != j.end() && !it->is_null()) {
+		it->get_to(v.wallet_message);
+	}
+	if (auto it = j.find("wallet_address"); it != j.end() && !it->is_null()) {
+		it->get_to(v.wallet_address);
+	}
+	if (auto it = j.find("wallet_command"); it != j.end() && !it->is_null()) {
+		it->get_to(v.wallet_command);
+	}
+	if (auto it = j.find("guide_url"); it != j.end() && !it->is_null()) {
+		it->get_to(v.guide_url);
+	}
+	if (auto it = j.find("hotkey_address"); it != j.end() && !it->is_null()) {
+		it->get_to(v.hotkey_address);
+	}
+	if (auto it = j.find("registered"); it != j.end() && !it->is_null()) {
+		it->get_to(v.registered);
+	}
+	if (auto it = j.find("uid"); it != j.end() && !it->is_null()) {
+		it->get_to(v.uid);
+	}
+	if (auto it = j.find("current_epoch"); it != j.end() && !it->is_null()) {
+		it->get_to(v.current_epoch);
+	}
+	if (auto it = j.find("device_state"); it != j.end() && !it->is_null()) {
+		it->get_to(v.device_state);
+	}
+	if (auto it = j.find("device_text_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.device_text_id);
+	}
+	if (auto it = j.find("device_date_millis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.device_date_millis);
+	}
+	if (auto it = j.find("device_action"); it != j.end() && !it->is_null()) {
+		it->get_to(v.device_action);
+	}
+	if (auto it = j.find("device_action_label_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.device_action_label_id);
+	}
+	if (auto it = j.find("device_busy"); it != j.end() && !it->is_null()) {
+		it->get_to(v.device_busy);
+	}
+	if (auto it = j.find("remind_known"); it != j.end() && !it->is_null()) {
+		it->get_to(v.remind_known);
+	}
+	if (auto it = j.find("remind_at_millis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.remind_at_millis);
+	}
+	if (auto it = j.find("next_look_at_millis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.next_look_at_millis);
+	}
+	if (auto it = j.find("funds_disclaimer"); it != j.end() && !it->is_null()) {
+		it->get_to(v.funds_disclaimer);
+	}
+	if (auto it = j.find("stage"); it != j.end() && !it->is_null()) {
+		it->get_to(v.stage);
+	}
+	if (auto it = j.find("error_code"); it != j.end() && !it->is_null()) {
+		it->get_to(v.error_code);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const SnFleetClaimState& v) {
 	j = nlohmann::json::object();
 	j["stage"] = v.stage;
+	if (v.tap_reason) {
+		j["tap_reason"] = *v.tap_reason;
+	}
 	if (v.error_code) {
 		j["error_code"] = *v.error_code;
 	}
@@ -26956,6 +27752,18 @@ inline void to_json(nlohmann::json& j, const SnFleetClaimState& v) {
 	if (v.burn_limit_rao) {
 		j["burn_limit_rao"] = *v.burn_limit_rao;
 	}
+	if (v.register_cost_rao) {
+		j["register_cost_rao"] = *v.register_cost_rao;
+	}
+	if (v.funds_needed_rao) {
+		j["funds_needed_rao"] = *v.funds_needed_rao;
+	}
+	if (v.convert_all_alpha_rao) {
+		j["convert_all_alpha_rao"] = *v.convert_all_alpha_rao;
+	}
+	if (v.convert_all_tao_rao) {
+		j["convert_all_tao_rao"] = *v.convert_all_tao_rao;
+	}
 	if (v.register_after_block) {
 		j["register_after_block"] = *v.register_after_block;
 	}
@@ -26967,6 +27775,7 @@ inline void to_json(nlohmann::json& j, const SnFleetClaimState& v) {
 	j["bound"] = v.bound;
 	j["refused"] = v.refused;
 	j["still_to_update"] = v.still_to_update;
+	j["checked"] = v.checked;
 	j["top_up_used"] = v.top_up_used;
 	j["funds_disclaimer"] = v.funds_disclaimer;
 	if (v.remind_at_millis) {
@@ -26979,6 +27788,11 @@ inline void from_json(const nlohmann::json& j, SnFleetClaimState& v) {
 	}
 	if (auto it = j.find("stage"); it != j.end() && !it->is_null()) {
 		it->get_to(v.stage);
+	}
+	if (auto it = j.find("tap_reason"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.tap_reason = std::move(tmp);
 	}
 	if (auto it = j.find("error_code"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
@@ -27031,6 +27845,26 @@ inline void from_json(const nlohmann::json& j, SnFleetClaimState& v) {
 		it->get_to(tmp);
 		v.burn_limit_rao = std::move(tmp);
 	}
+	if (auto it = j.find("register_cost_rao"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.register_cost_rao = std::move(tmp);
+	}
+	if (auto it = j.find("funds_needed_rao"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.funds_needed_rao = std::move(tmp);
+	}
+	if (auto it = j.find("convert_all_alpha_rao"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.convert_all_alpha_rao = std::move(tmp);
+	}
+	if (auto it = j.find("convert_all_tao_rao"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.convert_all_tao_rao = std::move(tmp);
+	}
 	if (auto it = j.find("register_after_block"); it != j.end() && !it->is_null()) {
 		int64_t tmp{};
 		it->get_to(tmp);
@@ -27055,6 +27889,9 @@ inline void from_json(const nlohmann::json& j, SnFleetClaimState& v) {
 	}
 	if (auto it = j.find("still_to_update"); it != j.end() && !it->is_null()) {
 		it->get_to(v.still_to_update);
+	}
+	if (auto it = j.find("checked"); it != j.end() && !it->is_null()) {
+		it->get_to(v.checked);
 	}
 	if (auto it = j.find("top_up_used"); it != j.end() && !it->is_null()) {
 		it->get_to(v.top_up_used);
@@ -30019,6 +30856,12 @@ inline void to_json(nlohmann::json& j, const SubscriptionBalanceResult& v) {
 	if (v.guest) {
 		j["guest"] = *v.guest;
 	}
+	if (v.guest_can_pay) {
+		j["guest_can_pay"] = *v.guest_can_pay;
+	}
+	if (v.paid_without_sign_in) {
+		j["paid_without_sign_in"] = *v.paid_without_sign_in;
+	}
 	if (v.price_tier) {
 		j["price_tier"] = *v.price_tier;
 	}
@@ -30048,6 +30891,15 @@ inline void to_json(nlohmann::json& j, const SubscriptionBalanceResult& v) {
 	}
 	if (v.crypto_other_plan) {
 		j["crypto_other_plan"] = *v.crypto_other_plan;
+	}
+	if (v.card_other_plan) {
+		j["card_other_plan"] = *v.card_other_plan;
+	}
+	if (v.paid_time_end) {
+		j["paid_time_end"] = *v.paid_time_end;
+	}
+	if (v.store_overlap_added) {
+		j["store_overlap_added"] = *v.store_overlap_added;
 	}
 }
 inline void from_json(const nlohmann::json& j, SubscriptionBalanceResult& v) {
@@ -30085,6 +30937,16 @@ inline void from_json(const nlohmann::json& j, SubscriptionBalanceResult& v) {
 		bool tmp{};
 		it->get_to(tmp);
 		v.guest = std::move(tmp);
+	}
+	if (auto it = j.find("guest_can_pay"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.guest_can_pay = std::move(tmp);
+	}
+	if (auto it = j.find("paid_without_sign_in"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.paid_without_sign_in = std::move(tmp);
 	}
 	if (auto it = j.find("price_tier"); it != j.end() && !it->is_null()) {
 		PriceTier tmp{};
@@ -30136,6 +30998,21 @@ inline void from_json(const nlohmann::json& j, SubscriptionBalanceResult& v) {
 		it->get_to(tmp);
 		v.crypto_other_plan = std::move(tmp);
 	}
+	if (auto it = j.find("card_other_plan"); it != j.end() && !it->is_null()) {
+		CryptoOtherPlan tmp{};
+		it->get_to(tmp);
+		v.card_other_plan = std::move(tmp);
+	}
+	if (auto it = j.find("paid_time_end"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.paid_time_end = std::move(tmp);
+	}
+	if (auto it = j.find("store_overlap_added"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.store_overlap_added = std::move(tmp);
+	}
 }
 
 inline void to_json(nlohmann::json& j, const SubscriptionCreatePaymentIdArgs& v) {
@@ -30185,23 +31062,6 @@ inline void from_json(const nlohmann::json& j, SubscriptionCreatePaymentIdResult
 	}
 }
 
-inline void to_json(nlohmann::json& j, const SubscriptionPrice& v) {
-	j = nlohmann::json::object();
-	j["amount_micros"] = v.amount_micros;
-	j["currency"] = v.currency;
-}
-inline void from_json(const nlohmann::json& j, SubscriptionPrice& v) {
-	if (!j.is_object()) {
-		return;
-	}
-	if (auto it = j.find("amount_micros"); it != j.end() && !it->is_null()) {
-		it->get_to(v.amount_micros);
-	}
-	if (auto it = j.find("currency"); it != j.end() && !it->is_null()) {
-		it->get_to(v.currency);
-	}
-}
-
 inline void to_json(nlohmann::json& j, const SubscriptionTrial& v) {
 	j = nlohmann::json::object();
 	j["end_time"] = v.end_time;
@@ -30244,6 +31104,9 @@ inline void to_json(nlohmann::json& j, const SubscriptionDetail& v) {
 	j["past_due"] = v.past_due;
 	if (v.payment_url) {
 		j["payment_url"] = *v.payment_url;
+	}
+	if (v.paid_ahead) {
+		j["paid_ahead"] = *v.paid_ahead;
 	}
 	if (v.trial) {
 		j["trial"] = *v.trial;
@@ -30301,6 +31164,11 @@ inline void from_json(const nlohmann::json& j, SubscriptionDetail& v) {
 		it->get_to(tmp);
 		v.payment_url = std::move(tmp);
 	}
+	if (auto it = j.find("paid_ahead"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.paid_ahead = std::move(tmp);
+	}
 	if (auto it = j.find("trial"); it != j.end() && !it->is_null()) {
 		SubscriptionTrial tmp{};
 		it->get_to(tmp);
@@ -30333,6 +31201,179 @@ inline void from_json(const nlohmann::json& j, SubscriptionDetailsResult& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const SubscriptionPlanChangeArgs& v) {
+	j = nlohmann::json::object();
+	j["plan"] = v.plan;
+	j["proration_time"] = v.proration_time;
+	if (v.amount_due) {
+		j["amount_due"] = *v.amount_due;
+	}
+}
+inline void from_json(const nlohmann::json& j, SubscriptionPlanChangeArgs& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("plan"); it != j.end() && !it->is_null()) {
+		it->get_to(v.plan);
+	}
+	if (auto it = j.find("proration_time"); it != j.end() && !it->is_null()) {
+		it->get_to(v.proration_time);
+	}
+	if (auto it = j.find("amount_due"); it != j.end() && !it->is_null()) {
+		SubscriptionPrice tmp{};
+		it->get_to(tmp);
+		v.amount_due = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SubscriptionPlanChangeError& v) {
+	j = nlohmann::json::object();
+	if (v.code) {
+		j["code"] = *v.code;
+	}
+	if (v.reason) {
+		j["reason"] = *v.reason;
+	}
+	j["message"] = v.message;
+}
+inline void from_json(const nlohmann::json& j, SubscriptionPlanChangeError& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("code"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.code = std::move(tmp);
+	}
+	if (auto it = j.find("reason"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.reason = std::move(tmp);
+	}
+	if (auto it = j.find("message"); it != j.end() && !it->is_null()) {
+		it->get_to(v.message);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SubscriptionPlanChangePreviewArgs& v) {
+	j = nlohmann::json::object();
+	j["plan"] = v.plan;
+}
+inline void from_json(const nlohmann::json& j, SubscriptionPlanChangePreviewArgs& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("plan"); it != j.end() && !it->is_null()) {
+		it->get_to(v.plan);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SubscriptionPlanChangePreviewResult& v) {
+	j = nlohmann::json::object();
+	if (v.amount_due) {
+		j["amount_due"] = *v.amount_due;
+	}
+	if (v.price) {
+		j["price"] = *v.price;
+	}
+	if (v.credit) {
+		j["credit"] = *v.credit;
+	}
+	if (v.credit_end_time) {
+		j["credit_end_time"] = *v.credit_end_time;
+	}
+	if (v.end_time) {
+		j["end_time"] = *v.end_time;
+	}
+	if (v.renew_price) {
+		j["renew_price"] = *v.renew_price;
+	}
+	if (v.proration_time) {
+		j["proration_time"] = *v.proration_time;
+	}
+	if (v.error) {
+		j["error"] = *v.error;
+	}
+}
+inline void from_json(const nlohmann::json& j, SubscriptionPlanChangePreviewResult& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("amount_due"); it != j.end() && !it->is_null()) {
+		SubscriptionPrice tmp{};
+		it->get_to(tmp);
+		v.amount_due = std::move(tmp);
+	}
+	if (auto it = j.find("price"); it != j.end() && !it->is_null()) {
+		SubscriptionPrice tmp{};
+		it->get_to(tmp);
+		v.price = std::move(tmp);
+	}
+	if (auto it = j.find("credit"); it != j.end() && !it->is_null()) {
+		SubscriptionPrice tmp{};
+		it->get_to(tmp);
+		v.credit = std::move(tmp);
+	}
+	if (auto it = j.find("credit_end_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.credit_end_time = std::move(tmp);
+	}
+	if (auto it = j.find("end_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.end_time = std::move(tmp);
+	}
+	if (auto it = j.find("renew_price"); it != j.end() && !it->is_null()) {
+		SubscriptionPrice tmp{};
+		it->get_to(tmp);
+		v.renew_price = std::move(tmp);
+	}
+	if (auto it = j.find("proration_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.proration_time = std::move(tmp);
+	}
+	if (auto it = j.find("error"); it != j.end() && !it->is_null()) {
+		SubscriptionPlanChangeError tmp{};
+		it->get_to(tmp);
+		v.error = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SubscriptionPlanChangeResult& v) {
+	j = nlohmann::json::object();
+	if (v.status) {
+		j["status"] = *v.status;
+	}
+	if (v.confirm_url) {
+		j["confirm_url"] = *v.confirm_url;
+	}
+	if (v.error) {
+		j["error"] = *v.error;
+	}
+}
+inline void from_json(const nlohmann::json& j, SubscriptionPlanChangeResult& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("status"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.status = std::move(tmp);
+	}
+	if (auto it = j.find("confirm_url"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.confirm_url = std::move(tmp);
+	}
+	if (auto it = j.find("error"); it != j.end() && !it->is_null()) {
+		SubscriptionPlanChangeError tmp{};
+		it->get_to(tmp);
+		v.error = std::move(tmp);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const SubscriptionState& v) {
 	j = nlohmann::json::object();
 	if (v.PaymentFailed) {
@@ -30348,6 +31389,7 @@ inline void to_json(nlohmann::json& j, const SubscriptionState& v) {
 	if (v.OtherPlan) {
 		j["OtherPlan"] = *v.OtherPlan;
 	}
+	j["GuestSignIn"] = v.GuestSignIn;
 }
 inline void from_json(const nlohmann::json& j, SubscriptionState& v) {
 	if (!j.is_object()) {
@@ -30375,6 +31417,9 @@ inline void from_json(const nlohmann::json& j, SubscriptionState& v) {
 		OtherPlanNotice tmp{};
 		it->get_to(tmp);
 		v.OtherPlan = std::move(tmp);
+	}
+	if (auto it = j.find("GuestSignIn"); it != j.end() && !it->is_null()) {
+		it->get_to(v.GuestSignIn);
 	}
 }
 
@@ -31854,6 +32899,7 @@ using AuthVerifyCallback = std::function<void(std::optional<AuthVerifyResult> re
 using AuthVerifySendCallback = std::function<void(std::optional<AuthVerifySendResult> result, std::optional<std::string> err_param)>;
 using AuthWalletChallengeCallback = std::function<void(std::optional<AuthWalletChallengeResult> result, std::optional<std::string> err_param)>;
 using BittensorConvertEstimateCallback = std::function<void(std::optional<BittensorConvertEstimateResult> result, std::optional<std::string> err_param)>;
+using BittensorConvertListener = std::function<void(std::optional<BittensorConvertSnapshot> snapshot)>;
 using BittensorConvertReceiptCallback = std::function<void(std::optional<BittensorConvertReceipt> result, std::optional<std::string> err_param)>;
 using BittensorConvertSubmitCallback = std::function<void(std::optional<BittensorConvertSubmission> result, std::optional<std::string> err_param)>;
 using BittensorLocalKeyFlowListener = std::function<void()>;
@@ -31994,6 +33040,7 @@ using PaymentsListener = std::function<void()>;
 using PeersListener = std::function<void(std::optional<NetworkPeerList> peers)>;
 using PerformanceProfileChangeListener = std::function<void(std::optional<PerformanceProfile> performance_profile)>;
 using PhysicalFootprintSource = std::function<int64_t()>;
+using PlanChangeListener = std::function<void()>;
 using PointsLeaderboardListener = std::function<void()>;
 using PostQuantumIdentityListener = std::function<void()>;
 using PostQuantumUnavailableChangeListener = std::function<void(std::optional<PostQuantumUnavailable> post_quantum_unavailable)>;
@@ -32061,6 +33108,7 @@ using SnConnectWalletCallback = std::function<void(std::optional<SnConnectWallet
 using SnCtfClientCallback = std::function<void(std::optional<SnCtfClientResult> result, std::optional<std::string> err_param)>;
 using SnEpochCallback = std::function<void(std::optional<SnEpochResult> result, std::optional<std::string> err_param)>;
 using SnFleetClaimCallback = std::function<void(std::optional<SnFleetClaimState> result, std::optional<std::string> err_param)>;
+using SnFleetClaimListener = std::function<void(std::optional<SnFleetClaimSnapshot> snapshot)>;
 struct SnFleetClaimStore {
 	std::function<std::string(std::string network_id)> load_sn_fleet_coldkey_phrase;
 	std::function<std::string(std::string network_id)> load_sn_fleet_hotkey_seed;
@@ -32110,6 +33158,8 @@ using SubscriptionBalanceRefreshCallback = std::function<void(bool ok_param)>;
 using SubscriptionCreatePaymentIdCallback = std::function<void(std::optional<SubscriptionCreatePaymentIdResult> result, std::optional<std::string> err_param)>;
 using SubscriptionDetailsCallback = std::function<void(std::optional<SubscriptionDetailsResult> result, std::optional<std::string> err_param)>;
 using SubscriptionJwtOutOfSyncListener = std::function<void(bool server_is_pro)>;
+using SubscriptionPlanChangeCallback = std::function<void(std::optional<SubscriptionPlanChangeResult> result, std::optional<std::string> err_param)>;
+using SubscriptionPlanChangePreviewCallback = std::function<void(std::optional<SubscriptionPlanChangePreviewResult> result, std::optional<std::string> err_param)>;
 using SubscriptionStateListener = std::function<void()>;
 using SystemStopNoticeListener = std::function<void()>;
 using ThroughputListener = std::function<void()>;
@@ -32617,6 +33667,8 @@ public:
 	void subscriptionBalanceForStorefront(const std::string& storefront_country, SubscriptionBalanceCallback callback) const;
 	void subscriptionCreatePaymentId(const std::optional<SubscriptionCreatePaymentIdArgs>& create_payment_id, SubscriptionCreatePaymentIdCallback callback) const;
 	void subscriptionDetails(SubscriptionDetailsCallback callback) const;
+	void subscriptionPlanChange(const std::optional<SubscriptionPlanChangeArgs>& args, SubscriptionPlanChangeCallback callback) const;
+	void subscriptionPlanChangePreview(const std::optional<SubscriptionPlanChangePreviewArgs>& args, SubscriptionPlanChangePreviewCallback callback) const;
 	void unlinkReferralNetwork(UnlinkReferralNetworkCallback callback) const;
 	void upgradeGuest(const std::optional<UpgradeGuestArgs>& upgrade_guest, UpgradeGuestCallback callback) const;
 	void upgradeGuestExisting(const std::optional<UpgradeGuestExistingArgs>& upgrade_guest, UpgradeGuestExistingCallback callback) const;
@@ -32663,6 +33715,22 @@ public:
 	void parseByJwt(ParseByJwtCallback callback) const;
 	void setByClientJwt(const std::string& by_client_jwt, CommitCallback callback) const;
 	void setByJwt(const std::string& by_jwt, CommitCallback callback) const;
+};
+
+class BittensorConvertViewController final : public detail::Handle {
+public:
+	BittensorConvertViewController() = default;
+	explicit BittensorConvertViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(BittensorConvertListener listener) const;
+	void checkNow() const;
+	void close() const;
+	void confirm() const;
+	std::optional<BittensorConvertSnapshot> getSnapshot() const;
+	void setAmount(const std::string& text) const;
+	void start() const;
+	void startOver() const;
+	void stop() const;
+	void useMax() const;
 };
 
 class BittensorLocalKeyFlow final : public detail::Handle {
@@ -32722,6 +33790,7 @@ public:
 	std::optional<BittensorWalletProof> proof() const;
 	std::string purpose() const;
 	void setChallenge(const std::optional<AuthWalletChallengeResult>& result, int64_t now_millis) const;
+	void setFleetAuthorization(const std::string& message, const std::string& coldkey_ss58, int64_t now_millis) const;
 	void setNetworkConsentChallenge(const std::optional<SnNetworkConsentChallengeResult>& result, int64_t now_millis) const;
 	void setWalletConnectProjectId(const std::string& project_id) const;
 	std::optional<BittensorSignRequest> signRequest() const;
@@ -33086,6 +34155,7 @@ public:
 	void closeLocationsViewController(const LocationsViewController& vc) const;
 	void closeManageDevicesViewController(const ManageDevicesViewController& vc) const;
 	void closePeerViewController(const PeerViewController& vc) const;
+	void closePlanChangeViewController(const PlanChangeViewController& vc) const;
 	void closePointsLeaderboardViewController(const PointsLeaderboardViewController& vc) const;
 	void closePostQuantumIdentityViewController(const PostQuantumIdentityViewController& vc) const;
 	void closeProviderLocationsViewController(const ProviderLocationsViewController& vc) const;
@@ -33150,6 +34220,7 @@ public:
 	ManageDevicesViewController openManageDevicesViewController() const;
 	NetworkUserViewController openNetworkUserViewController() const;
 	PeerViewController openPeerViewController() const;
+	PlanChangeViewController openPlanChangeViewController() const;
 	PointsLeaderboardViewController openPointsLeaderboardViewController() const;
 	PostQuantumIdentityViewController openPostQuantumIdentityViewController() const;
 	ProvideViewController openProvideViewController() const;
@@ -33300,6 +34371,7 @@ public:
 	void closeLocationsViewController(const LocationsViewController& vc) const;
 	void closeManageDevicesViewController(const ManageDevicesViewController& vc) const;
 	void closePeerViewController(const PeerViewController& vc) const;
+	void closePlanChangeViewController(const PlanChangeViewController& vc) const;
 	void closePointsLeaderboardViewController(const PointsLeaderboardViewController& vc) const;
 	void closePostQuantumIdentityViewController(const PostQuantumIdentityViewController& vc) const;
 	void closeProviderLocationsViewController(const ProviderLocationsViewController& vc) const;
@@ -33345,6 +34417,7 @@ public:
 	ManageDevicesViewController openManageDevicesViewController() const;
 	NetworkUserViewController openNetworkUserViewController() const;
 	PeerViewController openPeerViewController() const;
+	PlanChangeViewController openPlanChangeViewController() const;
 	PointsLeaderboardViewController openPointsLeaderboardViewController() const;
 	PostQuantumIdentityViewController openPostQuantumIdentityViewController() const;
 	ProvideViewController openProvideViewController() const;
@@ -33916,6 +34989,19 @@ public:
 	void stop() const;
 };
 
+class PlanChangeViewController final : public detail::Handle {
+public:
+	PlanChangeViewController() = default;
+	explicit PlanChangeViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addPlanChangeListener(PlanChangeListener listener) const;
+	void close() const;
+	std::optional<PlanChangeState> getState() const;
+	void open() const;
+	void pay() const;
+	void start() const;
+	void stop() const;
+};
+
 class PointsLeaderboardViewController final : public detail::Handle {
 public:
 	PointsLeaderboardViewController() = default;
@@ -34238,6 +35324,25 @@ public:
 	void tap(SnFleetClaimCallback callback) const;
 };
 
+class SnFleetClaimViewController final : public detail::Handle {
+public:
+	SnFleetClaimViewController() = default;
+	explicit SnFleetClaimViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(SnFleetClaimListener listener) const;
+	void checkNow() const;
+	void clearDevice() const;
+	void close() const;
+	std::optional<SnFleetClaimSnapshot> getSnapshot() const;
+	void leave() const;
+	void rejoin() const;
+	void setDevice(const Device& device) const;
+	void setScreenVisible(bool visible) const;
+	void start() const;
+	void stop() const;
+	void submitWalletSignature(const std::string& signature) const;
+	void tap() const;
+};
+
 class SnFleetDevice final : public detail::Handle {
 public:
 	SnFleetDevice() = default;
@@ -34363,13 +35468,19 @@ public:
 	SubscriptionStateTracker() = default;
 	explicit SubscriptionStateTracker(uint64_t h) : detail::Handle(h) {}
 	Sub addSubscriptionStateListener(SubscriptionStateListener listener) const;
+	bool asksBeforeSignOut() const;
 	void close() const;
 	void closeOtherPlanNotice() const;
+	std::optional<BuyProOffer> getBuyProOffer(const std::string& shown_plan) const;
+	std::string getGuestSignIn() const;
+	std::string getGuestSignInCodeUserAuth(const std::optional<NetworkUser>& user) const;
 	std::optional<OtherPlanNotice> getOtherPlanNotice() const;
 	std::optional<PaymentFailedNotice> getPaymentFailedNotice() const;
+	std::string getPlanNote(bool yearly, bool card) const;
 	std::optional<ProEndingStatus> getProEnding() const;
 	std::optional<SubscriptionState> getState() const;
 	std::optional<TrialStatus> getTrialStatus() const;
+	void putOffGuestSignIn() const;
 	void refresh() const;
 	std::optional<TrialReminderPlan> trialReminderPlan(bool enabled, const std::string& scheduled_reminder_id) const;
 	void updateBalance(const std::optional<SubscriptionBalanceResult>& balance) const;
@@ -35486,6 +36597,34 @@ inline void oneshot_bittensor_convert_estimate(void* user_data, const char* resu
 			err_param_v = std::string(err_param);
 		}
 		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_bittensor_convert(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<BittensorConvertListener*>(user_data);
+	try {
+		std::optional<BittensorConvertSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<BittensorConvertSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_bittensor_convert(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<BittensorConvertListener*>(user_data);
+	try {
+		std::optional<BittensorConvertSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<BittensorConvertSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -39302,6 +40441,26 @@ inline int64_t oneshot_physical_footprint_source(void* user_data) {
 	return r;
 }
 
+inline void retained_plan_change(void* user_data) {
+	auto* f = static_cast<PlanChangeListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_plan_change(void* user_data) {
+	auto* f = static_cast<PlanChangeListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_points_leaderboard(void* user_data) {
 	auto* f = static_cast<PointsLeaderboardListener*>(user_data);
 	try {
@@ -41091,6 +42250,34 @@ inline void oneshot_sn_fleet_claim(void* user_data, const char* result_json, con
 	delete f;
 }
 
+inline void retained_sn_fleet_claim_listener(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<SnFleetClaimListener*>(user_data);
+	try {
+		std::optional<SnFleetClaimSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<SnFleetClaimSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sn_fleet_claim_listener(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<SnFleetClaimListener*>(user_data);
+	try {
+		std::optional<SnFleetClaimSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<SnFleetClaimSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline char* retained_sn_fleet_claim_store_load_sn_fleet_coldkey_phrase(void* user_data, const char* network_id) {
 	auto* f = static_cast<SnFleetClaimStore*>(user_data);
 	std::string r{};
@@ -42300,6 +43487,78 @@ inline void oneshot_subscription_jwt_out_of_sync(void* user_data, bool server_is
 	auto* f = static_cast<SubscriptionJwtOutOfSyncListener*>(user_data);
 	try {
 		(*f)(server_is_pro);
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_subscription_plan_change(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<SubscriptionPlanChangeCallback*>(user_data);
+	try {
+		std::optional<SubscriptionPlanChangeResult> result_v;
+		if (result_json) {
+			result_v = parseJson<SubscriptionPlanChangeResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_subscription_plan_change(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<SubscriptionPlanChangeCallback*>(user_data);
+	try {
+		std::optional<SubscriptionPlanChangeResult> result_v;
+		if (result_json) {
+			result_v = parseJson<SubscriptionPlanChangeResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_subscription_plan_change_preview(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<SubscriptionPlanChangePreviewCallback*>(user_data);
+	try {
+		std::optional<SubscriptionPlanChangePreviewResult> result_v;
+		if (result_json) {
+			result_v = parseJson<SubscriptionPlanChangePreviewResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_subscription_plan_change_preview(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<SubscriptionPlanChangePreviewCallback*>(user_data);
+	try {
+		std::optional<SubscriptionPlanChangePreviewResult> result_v;
+		if (result_json) {
+			result_v = parseJson<SubscriptionPlanChangePreviewResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -46060,6 +47319,26 @@ inline void Api::subscriptionDetails(SubscriptionDetailsCallback callback) const
 	auto* callback_fn = callback ? new SubscriptionDetailsCallback(std::move(callback)) : nullptr;
 	urnet_api_subscription_details(handle(), callback_fn ? &detail::oneshot_subscription_details : nullptr, callback_fn);
 }
+inline void Api::subscriptionPlanChange(const std::optional<SubscriptionPlanChangeArgs>& args, SubscriptionPlanChangeCallback callback) const {
+	std::string args_json;
+	const char* args_c = nullptr;
+	if (args) {
+		args_json = nlohmann::json(*args).dump();
+		args_c = args_json.c_str();
+	}
+	auto* callback_fn = callback ? new SubscriptionPlanChangeCallback(std::move(callback)) : nullptr;
+	urnet_api_subscription_plan_change(handle(), args_c, callback_fn ? &detail::oneshot_subscription_plan_change : nullptr, callback_fn);
+}
+inline void Api::subscriptionPlanChangePreview(const std::optional<SubscriptionPlanChangePreviewArgs>& args, SubscriptionPlanChangePreviewCallback callback) const {
+	std::string args_json;
+	const char* args_c = nullptr;
+	if (args) {
+		args_json = nlohmann::json(*args).dump();
+		args_c = args_json.c_str();
+	}
+	auto* callback_fn = callback ? new SubscriptionPlanChangePreviewCallback(std::move(callback)) : nullptr;
+	urnet_api_subscription_plan_change_preview(handle(), args_c, callback_fn ? &detail::oneshot_subscription_plan_change_preview : nullptr, callback_fn);
+}
 inline void Api::unlinkReferralNetwork(UnlinkReferralNetworkCallback callback) const {
 	auto* callback_fn = callback ? new UnlinkReferralNetworkCallback(std::move(callback)) : nullptr;
 	urnet_api_unlink_referral_network(handle(), callback_fn ? &detail::oneshot_unlink_referral_network : nullptr, callback_fn);
@@ -46315,6 +47594,49 @@ inline void AsyncLocalState::setByJwt(const std::string& by_jwt, CommitCallback 
 	auto* callback_fn = callback ? new CommitCallback(std::move(callback)) : nullptr;
 	urnet_async_local_state_set_by_jwt(handle(), by_jwt.c_str(), callback_fn ? &detail::oneshot_commit : nullptr, callback_fn);
 }
+inline Sub BittensorConvertViewController::addListener(BittensorConvertListener listener) const {
+	std::shared_ptr<BittensorConvertListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<BittensorConvertListener>(std::move(listener));
+	}
+	Sub r(urnet_bittensor_convert_view_controller_add_listener(handle(), listener_fn ? &detail::retained_bittensor_convert : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void BittensorConvertViewController::checkNow() const {
+	urnet_bittensor_convert_view_controller_check_now(handle());
+}
+inline void BittensorConvertViewController::close() const {
+	urnet_bittensor_convert_view_controller_close(handle());
+}
+inline void BittensorConvertViewController::confirm() const {
+	urnet_bittensor_convert_view_controller_confirm(handle());
+}
+inline std::optional<BittensorConvertSnapshot> BittensorConvertViewController::getSnapshot() const {
+	char* r_c = urnet_bittensor_convert_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<BittensorConvertSnapshot>(r_s->c_str());
+}
+inline void BittensorConvertViewController::setAmount(const std::string& text) const {
+	urnet_bittensor_convert_view_controller_set_amount(handle(), text.c_str());
+}
+inline void BittensorConvertViewController::start() const {
+	urnet_bittensor_convert_view_controller_start(handle());
+}
+inline void BittensorConvertViewController::startOver() const {
+	urnet_bittensor_convert_view_controller_start_over(handle());
+}
+inline void BittensorConvertViewController::stop() const {
+	urnet_bittensor_convert_view_controller_stop(handle());
+}
+inline void BittensorConvertViewController::useMax() const {
+	urnet_bittensor_convert_view_controller_use_max(handle());
+}
 inline Sub BittensorLocalKeyFlow::addBittensorLocalKeyFlowListener(BittensorLocalKeyFlowListener listener) const {
 	std::shared_ptr<BittensorLocalKeyFlowListener> listener_fn;
 	if (listener) {
@@ -46537,6 +47859,16 @@ inline void BittensorWalletSession::setChallenge(const std::optional<AuthWalletC
 	}
 	if (!ok) {
 		throw Error("urnet: urnet_bittensor_wallet_session_set_challenge failed");
+	}
+}
+inline void BittensorWalletSession::setFleetAuthorization(const std::string& message, const std::string& coldkey_ss58, int64_t now_millis) const {
+	char* err_c = nullptr;
+	bool ok = urnet_bittensor_wallet_session_set_fleet_authorization(handle(), message.c_str(), coldkey_ss58.c_str(), now_millis, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_bittensor_wallet_session_set_fleet_authorization failed");
 	}
 }
 inline void BittensorWalletSession::setNetworkConsentChallenge(const std::optional<SnNetworkConsentChallengeResult>& result, int64_t now_millis) const {
@@ -47740,6 +49072,9 @@ inline void DeviceLocal::closeManageDevicesViewController(const ManageDevicesVie
 inline void DeviceLocal::closePeerViewController(const PeerViewController& vc) const {
 	urnet_device_local_close_peer_view_controller(handle(), vc.handle());
 }
+inline void DeviceLocal::closePlanChangeViewController(const PlanChangeViewController& vc) const {
+	urnet_device_local_close_plan_change_view_controller(handle(), vc.handle());
+}
 inline void DeviceLocal::closePointsLeaderboardViewController(const PointsLeaderboardViewController& vc) const {
 	urnet_device_local_close_points_leaderboard_view_controller(handle(), vc.handle());
 }
@@ -48056,6 +49391,10 @@ inline NetworkUserViewController DeviceLocal::openNetworkUserViewController() co
 }
 inline PeerViewController DeviceLocal::openPeerViewController() const {
 	PeerViewController r(urnet_device_local_open_peer_view_controller(handle()));
+	return r;
+}
+inline PlanChangeViewController DeviceLocal::openPlanChangeViewController() const {
+	PlanChangeViewController r(urnet_device_local_open_plan_change_view_controller(handle()));
 	return r;
 }
 inline PointsLeaderboardViewController DeviceLocal::openPointsLeaderboardViewController() const {
@@ -48697,6 +50036,9 @@ inline void DeviceRemote::closeManageDevicesViewController(const ManageDevicesVi
 inline void DeviceRemote::closePeerViewController(const PeerViewController& vc) const {
 	urnet_device_remote_close_peer_view_controller(handle(), vc.handle());
 }
+inline void DeviceRemote::closePlanChangeViewController(const PlanChangeViewController& vc) const {
+	urnet_device_remote_close_plan_change_view_controller(handle(), vc.handle());
+}
 inline void DeviceRemote::closePointsLeaderboardViewController(const PointsLeaderboardViewController& vc) const {
 	urnet_device_remote_close_points_leaderboard_view_controller(handle(), vc.handle());
 }
@@ -48915,6 +50257,10 @@ inline NetworkUserViewController DeviceRemote::openNetworkUserViewController() c
 }
 inline PeerViewController DeviceRemote::openPeerViewController() const {
 	PeerViewController r(urnet_device_remote_open_peer_view_controller(handle()));
+	return r;
+}
+inline PlanChangeViewController DeviceRemote::openPlanChangeViewController() const {
+	PlanChangeViewController r(urnet_device_remote_open_plan_change_view_controller(handle()));
 	return r;
 }
 inline PointsLeaderboardViewController DeviceRemote::openPointsLeaderboardViewController() const {
@@ -51510,6 +52856,40 @@ inline void PeerViewController::start() const {
 inline void PeerViewController::stop() const {
 	urnet_peer_view_controller_stop(handle());
 }
+inline Sub PlanChangeViewController::addPlanChangeListener(PlanChangeListener listener) const {
+	std::shared_ptr<PlanChangeListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<PlanChangeListener>(std::move(listener));
+	}
+	Sub r(urnet_plan_change_view_controller_add_plan_change_listener(handle(), listener_fn ? &detail::retained_plan_change : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void PlanChangeViewController::close() const {
+	urnet_plan_change_view_controller_close(handle());
+}
+inline std::optional<PlanChangeState> PlanChangeViewController::getState() const {
+	char* r_c = urnet_plan_change_view_controller_get_state(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<PlanChangeState>(r_s->c_str());
+}
+inline void PlanChangeViewController::open() const {
+	urnet_plan_change_view_controller_open(handle());
+}
+inline void PlanChangeViewController::pay() const {
+	urnet_plan_change_view_controller_pay(handle());
+}
+inline void PlanChangeViewController::start() const {
+	urnet_plan_change_view_controller_start(handle());
+}
+inline void PlanChangeViewController::stop() const {
+	urnet_plan_change_view_controller_stop(handle());
+}
 inline Sub PointsLeaderboardViewController::addPointsLeaderboardListener(PointsLeaderboardListener listener) const {
 	std::shared_ptr<PointsLeaderboardListener> listener_fn;
 	if (listener) {
@@ -52528,6 +53908,58 @@ inline void SnFleetClaim::tap(SnFleetClaimCallback callback) const {
 	auto* callback_fn = callback ? new SnFleetClaimCallback(std::move(callback)) : nullptr;
 	urnet_sn_fleet_claim_tap(handle(), callback_fn ? &detail::oneshot_sn_fleet_claim : nullptr, callback_fn);
 }
+inline Sub SnFleetClaimViewController::addListener(SnFleetClaimListener listener) const {
+	std::shared_ptr<SnFleetClaimListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SnFleetClaimListener>(std::move(listener));
+	}
+	Sub r(urnet_sn_fleet_claim_view_controller_add_listener(handle(), listener_fn ? &detail::retained_sn_fleet_claim_listener : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void SnFleetClaimViewController::checkNow() const {
+	urnet_sn_fleet_claim_view_controller_check_now(handle());
+}
+inline void SnFleetClaimViewController::clearDevice() const {
+	urnet_sn_fleet_claim_view_controller_clear_device(handle());
+}
+inline void SnFleetClaimViewController::close() const {
+	urnet_sn_fleet_claim_view_controller_close(handle());
+}
+inline std::optional<SnFleetClaimSnapshot> SnFleetClaimViewController::getSnapshot() const {
+	char* r_c = urnet_sn_fleet_claim_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SnFleetClaimSnapshot>(r_s->c_str());
+}
+inline void SnFleetClaimViewController::leave() const {
+	urnet_sn_fleet_claim_view_controller_leave(handle());
+}
+inline void SnFleetClaimViewController::rejoin() const {
+	urnet_sn_fleet_claim_view_controller_rejoin(handle());
+}
+inline void SnFleetClaimViewController::setDevice(const Device& device) const {
+	urnet_sn_fleet_claim_view_controller_set_device(handle(), device.handle());
+}
+inline void SnFleetClaimViewController::setScreenVisible(bool visible) const {
+	urnet_sn_fleet_claim_view_controller_set_screen_visible(handle(), visible);
+}
+inline void SnFleetClaimViewController::start() const {
+	urnet_sn_fleet_claim_view_controller_start(handle());
+}
+inline void SnFleetClaimViewController::stop() const {
+	urnet_sn_fleet_claim_view_controller_stop(handle());
+}
+inline void SnFleetClaimViewController::submitWalletSignature(const std::string& signature) const {
+	urnet_sn_fleet_claim_view_controller_submit_wallet_signature(handle(), signature.c_str());
+}
+inline void SnFleetClaimViewController::tap() const {
+	urnet_sn_fleet_claim_view_controller_tap(handle());
+}
 inline void SnFleetDevice::check(SnFleetDeviceCheckCallback callback) const {
 	auto* callback_fn = callback ? new SnFleetDeviceCheckCallback(std::move(callback)) : nullptr;
 	urnet_sn_fleet_device_check(handle(), callback_fn ? &detail::oneshot_sn_fleet_device_check : nullptr, callback_fn);
@@ -53057,11 +54489,37 @@ inline Sub SubscriptionStateTracker::addSubscriptionStateListener(SubscriptionSt
 	}
 	return r;
 }
+inline bool SubscriptionStateTracker::asksBeforeSignOut() const {
+	bool r = urnet_subscription_state_tracker_asks_before_sign_out(handle());
+	return r;
+}
 inline void SubscriptionStateTracker::close() const {
 	urnet_subscription_state_tracker_close(handle());
 }
 inline void SubscriptionStateTracker::closeOtherPlanNotice() const {
 	urnet_subscription_state_tracker_close_other_plan_notice(handle());
+}
+inline std::optional<BuyProOffer> SubscriptionStateTracker::getBuyProOffer(const std::string& shown_plan) const {
+	char* r_c = urnet_subscription_state_tracker_get_buy_pro_offer(handle(), shown_plan.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<BuyProOffer>(r_s->c_str());
+}
+inline std::string SubscriptionStateTracker::getGuestSignIn() const {
+	char* r_c = urnet_subscription_state_tracker_get_guest_sign_in(handle());
+	return detail::takeString(r_c);
+}
+inline std::string SubscriptionStateTracker::getGuestSignInCodeUserAuth(const std::optional<NetworkUser>& user) const {
+	std::string user_json;
+	const char* user_c = nullptr;
+	if (user) {
+		user_json = nlohmann::json(*user).dump();
+		user_c = user_json.c_str();
+	}
+	char* r_c = urnet_subscription_state_tracker_get_guest_sign_in_code_user_auth(handle(), user_c);
+	return detail::takeString(r_c);
 }
 inline std::optional<OtherPlanNotice> SubscriptionStateTracker::getOtherPlanNotice() const {
 	char* r_c = urnet_subscription_state_tracker_get_other_plan_notice(handle());
@@ -53078,6 +54536,10 @@ inline std::optional<PaymentFailedNotice> SubscriptionStateTracker::getPaymentFa
 		return std::nullopt;
 	}
 	return detail::parseJson<PaymentFailedNotice>(r_s->c_str());
+}
+inline std::string SubscriptionStateTracker::getPlanNote(bool yearly, bool card) const {
+	char* r_c = urnet_subscription_state_tracker_get_plan_note(handle(), yearly, card);
+	return detail::takeString(r_c);
 }
 inline std::optional<ProEndingStatus> SubscriptionStateTracker::getProEnding() const {
 	char* r_c = urnet_subscription_state_tracker_get_pro_ending(handle());
@@ -53102,6 +54564,9 @@ inline std::optional<TrialStatus> SubscriptionStateTracker::getTrialStatus() con
 		return std::nullopt;
 	}
 	return detail::parseJson<TrialStatus>(r_s->c_str());
+}
+inline void SubscriptionStateTracker::putOffGuestSignIn() const {
+	urnet_subscription_state_tracker_put_off_guest_sign_in(handle());
 }
 inline void SubscriptionStateTracker::refresh() const {
 	urnet_subscription_state_tracker_refresh(handle());
@@ -53575,6 +55040,36 @@ inline std::string buildSolanaPaymentUrl(const std::optional<SolanaPaymentUrlArg
 	if (err_c) {
 		detail::throwError(err_c);
 	}
+	return detail::takeString(r_c);
+}
+inline std::optional<BuyProOffer> buyProOfferFor(const std::string& shown_plan, const std::optional<SubscriptionBalanceResult>& balance, const std::optional<SubscriptionDetailsResult>& details, bool crypto_pay_supported, int64_t now_millis) {
+	std::string balance_json;
+	const char* balance_c = nullptr;
+	if (balance) {
+		balance_json = nlohmann::json(*balance).dump();
+		balance_c = balance_json.c_str();
+	}
+	std::string details_json;
+	const char* details_c = nullptr;
+	if (details) {
+		details_json = nlohmann::json(*details).dump();
+		details_c = details_json.c_str();
+	}
+	char* r_c = urnet_buy_pro_offer_for(shown_plan.c_str(), balance_c, details_c, crypto_pay_supported, now_millis);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<BuyProOffer>(r_s->c_str());
+}
+inline std::string buyProPlanNoteFor(const std::optional<SubscriptionBalanceResult>& balance, bool yearly, bool card, bool crypto_pay_supported, int64_t now_millis) {
+	std::string balance_json;
+	const char* balance_c = nullptr;
+	if (balance) {
+		balance_json = nlohmann::json(*balance).dump();
+		balance_c = balance_json.c_str();
+	}
+	char* r_c = urnet_buy_pro_plan_note_for(balance_c, yearly, card, crypto_pay_supported, now_millis);
 	return detail::takeString(r_c);
 }
 inline bool canBeFixedIpBackup(const std::optional<ConnectLocation>& location) {
@@ -54656,6 +56151,32 @@ inline std::string gossipUrl(const std::optional<NetworkSpaceKey>& key, const st
 	char* r_c = urnet_gossip_url(key_c, values_c);
 	return detail::takeString(r_c);
 }
+inline std::string guestSignInCodeUserAuth(const std::optional<SubscriptionBalanceResult>& balance, const std::optional<NetworkUser>& user) {
+	std::string balance_json;
+	const char* balance_c = nullptr;
+	if (balance) {
+		balance_json = nlohmann::json(*balance).dump();
+		balance_c = balance_json.c_str();
+	}
+	std::string user_json;
+	const char* user_c = nullptr;
+	if (user) {
+		user_json = nlohmann::json(*user).dump();
+		user_c = user_json.c_str();
+	}
+	char* r_c = urnet_guest_sign_in_code_user_auth(balance_c, user_c);
+	return detail::takeString(r_c);
+}
+inline std::string guestSignInFor(const std::optional<SubscriptionBalanceResult>& balance) {
+	std::string balance_json;
+	const char* balance_c = nullptr;
+	if (balance) {
+		balance_json = nlohmann::json(*balance).dump();
+		balance_c = balance_json.c_str();
+	}
+	char* r_c = urnet_guest_sign_in_for(balance_c);
+	return detail::takeString(r_c);
+}
 inline bool hasRegionalDnsRecommendation(const std::string& country_code) {
 	bool r = urnet_has_regional_dns_recommendation(country_code.c_str());
 	return r;
@@ -54686,6 +56207,34 @@ inline std::optional<StringList> hostWildcardChoicesList(const std::optional<Str
 		return std::nullopt;
 	}
 	return detail::parseJson<StringList>(r_s->c_str());
+}
+inline std::optional<HostedProxiesStatus> hostedProxiesStatusFor(const std::optional<NetworkClientsResult>& result) {
+	std::string result_json;
+	const char* result_c = nullptr;
+	if (result) {
+		result_json = nlohmann::json(*result).dump();
+		result_c = result_json.c_str();
+	}
+	char* r_c = urnet_hosted_proxies_status_for(result_c);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<HostedProxiesStatus>(r_s->c_str());
+}
+inline std::optional<HostedProxiesStatus> hostedProxiesStatusForRefusal(const std::optional<AuthNetworkClientError>& refusal) {
+	std::string refusal_json;
+	const char* refusal_c = nullptr;
+	if (refusal) {
+		refusal_json = nlohmann::json(*refusal).dump();
+		refusal_c = refusal_json.c_str();
+	}
+	char* r_c = urnet_hosted_proxies_status_for_refusal(refusal_c);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<HostedProxiesStatus>(r_s->c_str());
 }
 inline std::string hotspotProxyDeviceLink(const std::string& device_id) {
 	char* r_c = urnet_hotspot_proxy_device_link(device_id.c_str());
@@ -54906,6 +56455,28 @@ inline std::optional<ClientEvent> newAlertProEndingShownEvent() {
 }
 inline AsyncLocalState newAsyncLocalState(const std::string& local_storage_home) {
 	AsyncLocalState r(urnet_new_async_local_state(local_storage_home.c_str()));
+	return r;
+}
+inline BittensorConvertViewController newBittensorConvertViewController(const Device& device, BittensorLocalKeyStore store) {
+	std::shared_ptr<BittensorLocalKeyStore> store_fn;
+	if ((static_cast<bool>(store.add_key) || static_cast<bool>(store.delete_key) || static_cast<bool>(store.key_address) || static_cast<bool>(store.key_phrase) || static_cast<bool>(store.read_note) || static_cast<bool>(store.write_note))) {
+		store_fn = std::make_shared<BittensorLocalKeyStore>(std::move(store));
+	}
+	BittensorConvertViewController r(urnet_new_bittensor_convert_view_controller(device.handle(), store_fn ? &detail::retained_bittensor_local_key_store_add_key : nullptr, store_fn ? &detail::retained_bittensor_local_key_store_delete_key : nullptr, store_fn ? &detail::retained_bittensor_local_key_store_key_address : nullptr, store_fn ? &detail::retained_bittensor_local_key_store_key_phrase : nullptr, store_fn ? &detail::retained_bittensor_local_key_store_read_note : nullptr, store_fn ? &detail::retained_bittensor_local_key_store_write_note : nullptr, store_fn.get()));
+	if (store_fn) {
+		r.retain(store_fn);
+	}
+	return r;
+}
+inline BittensorConvertViewController newBittensorConvertViewControllerForNetworkSpace(const NetworkSpace& network_space, BittensorLocalKeyStore store) {
+	std::shared_ptr<BittensorLocalKeyStore> store_fn;
+	if ((static_cast<bool>(store.add_key) || static_cast<bool>(store.delete_key) || static_cast<bool>(store.key_address) || static_cast<bool>(store.key_phrase) || static_cast<bool>(store.read_note) || static_cast<bool>(store.write_note))) {
+		store_fn = std::make_shared<BittensorLocalKeyStore>(std::move(store));
+	}
+	BittensorConvertViewController r(urnet_new_bittensor_convert_view_controller_for_network_space(network_space.handle(), store_fn ? &detail::retained_bittensor_local_key_store_add_key : nullptr, store_fn ? &detail::retained_bittensor_local_key_store_delete_key : nullptr, store_fn ? &detail::retained_bittensor_local_key_store_key_address : nullptr, store_fn ? &detail::retained_bittensor_local_key_store_key_phrase : nullptr, store_fn ? &detail::retained_bittensor_local_key_store_read_note : nullptr, store_fn ? &detail::retained_bittensor_local_key_store_write_note : nullptr, store_fn.get()));
+	if (store_fn) {
+		r.retain(store_fn);
+	}
 	return r;
 }
 inline BittensorLocalKeyFlow newBittensorLocalKeyFlow(const Api& api, const std::string& network_id, BittensorLocalKeyStore store) {
@@ -55200,6 +56771,10 @@ inline std::optional<ClientEvent> newPaywallShownEvent(const std::string& entry_
 	}
 	return detail::parseJson<ClientEvent>(r_s->c_str());
 }
+inline PlanChangeViewController newPlanChangeViewController(const Api& api) {
+	PlanChangeViewController r(urnet_new_plan_change_view_controller(api.handle()));
+	return r;
+}
 inline DeviceRemote newPlatformDeviceRemote(const NetworkSpace& network_space, const std::string& by_jwt, const std::string& proxy_url, const std::string& signed_proxy_id, const std::string& instance_id) {
 	char* err_c = nullptr;
 	DeviceRemote r(urnet_new_platform_device_remote(network_space.handle(), by_jwt.c_str(), proxy_url.c_str(), signed_proxy_id.c_str(), instance_id.c_str(), &err_c));
@@ -55360,6 +56935,28 @@ inline SnFleetClaim newSnFleetClaim(const Api& api, const std::optional<SnChainS
 		store_fn = std::make_shared<SnFleetClaimStore>(std::move(store));
 	}
 	SnFleetClaim r(urnet_new_sn_fleet_claim(api.handle(), settings_c, store_fn ? &detail::retained_sn_fleet_claim_store_load_sn_fleet_coldkey_phrase : nullptr, store_fn ? &detail::retained_sn_fleet_claim_store_load_sn_fleet_hotkey_seed : nullptr, store_fn ? &detail::retained_sn_fleet_claim_store_save_sn_fleet_hotkey_seed : nullptr, store_fn.get()));
+	if (store_fn) {
+		r.retain(store_fn);
+	}
+	return r;
+}
+inline SnFleetClaimViewController newSnFleetClaimViewController(const Device& device, SnFleetClaimStore store) {
+	std::shared_ptr<SnFleetClaimStore> store_fn;
+	if ((static_cast<bool>(store.load_sn_fleet_coldkey_phrase) || static_cast<bool>(store.load_sn_fleet_hotkey_seed) || static_cast<bool>(store.save_sn_fleet_hotkey_seed))) {
+		store_fn = std::make_shared<SnFleetClaimStore>(std::move(store));
+	}
+	SnFleetClaimViewController r(urnet_new_sn_fleet_claim_view_controller(device.handle(), store_fn ? &detail::retained_sn_fleet_claim_store_load_sn_fleet_coldkey_phrase : nullptr, store_fn ? &detail::retained_sn_fleet_claim_store_load_sn_fleet_hotkey_seed : nullptr, store_fn ? &detail::retained_sn_fleet_claim_store_save_sn_fleet_hotkey_seed : nullptr, store_fn.get()));
+	if (store_fn) {
+		r.retain(store_fn);
+	}
+	return r;
+}
+inline SnFleetClaimViewController newSnFleetClaimViewControllerForNetworkSpace(const NetworkSpace& network_space, SnFleetClaimStore store) {
+	std::shared_ptr<SnFleetClaimStore> store_fn;
+	if ((static_cast<bool>(store.load_sn_fleet_coldkey_phrase) || static_cast<bool>(store.load_sn_fleet_hotkey_seed) || static_cast<bool>(store.save_sn_fleet_hotkey_seed))) {
+		store_fn = std::make_shared<SnFleetClaimStore>(std::move(store));
+	}
+	SnFleetClaimViewController r(urnet_new_sn_fleet_claim_view_controller_for_network_space(network_space.handle(), store_fn ? &detail::retained_sn_fleet_claim_store_load_sn_fleet_coldkey_phrase : nullptr, store_fn ? &detail::retained_sn_fleet_claim_store_load_sn_fleet_hotkey_seed : nullptr, store_fn ? &detail::retained_sn_fleet_claim_store_save_sn_fleet_hotkey_seed : nullptr, store_fn.get()));
 	if (store_fn) {
 		r.retain(store_fn);
 	}

@@ -133,15 +133,19 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"GET /subscription/details":             apiRouteAccessNetwork,
 	"POST /subscription/cancel":             apiRouteAccessNetwork,
 	"POST /subscription/resume":             apiRouteAccessNetwork,
-	"POST /device/add":                      apiRouteAccessNetwork,
-	"POST /device/create-share-code":        apiRouteAccessNetwork,
-	"GET /device/share-code/([^/]+)/qr.png": apiRouteAccessNetwork,
-	"POST /device/share-status":             apiRouteAccessNetwork,
-	"POST /device/confirm-share":            apiRouteAccessNetwork,
-	"GET /device/associations":              apiRouteAccessNetwork,
-	"POST /device/remove-association":       apiRouteAccessNetwork,
-	"POST /device/set-association-name":     apiRouteAccessNetwork,
-	"POST /sn/wallet/network-consent":       apiRouteAccessNetwork,
+	// the change of a monthly card plan to yearly: what it costs, and the
+	// charge (plan_change_api.go)
+	"POST /subscription/stripe/plan-change/preview": apiRouteAccessNetwork,
+	"POST /subscription/stripe/plan-change":         apiRouteAccessNetwork,
+	"POST /device/add":                              apiRouteAccessNetwork,
+	"POST /device/create-share-code":                apiRouteAccessNetwork,
+	"GET /device/share-code/([^/]+)/qr.png":         apiRouteAccessNetwork,
+	"POST /device/share-status":                     apiRouteAccessNetwork,
+	"POST /device/confirm-share":                    apiRouteAccessNetwork,
+	"GET /device/associations":                      apiRouteAccessNetwork,
+	"POST /device/remove-association":               apiRouteAccessNetwork,
+	"POST /device/set-association-name":             apiRouteAccessNetwork,
+	"POST /sn/wallet/network-consent":               apiRouteAccessNetwork,
 	// a proxy's OpenVPN profiles, as its WireGuard config above (api.go
 	// CreateProxyOpenVpnProfile, RevokeProxyOpenVpnProfiles)
 	"POST /network/proxy/openvpn-profile":        apiRouteAccessNetwork,

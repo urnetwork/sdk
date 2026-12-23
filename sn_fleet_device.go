@@ -118,6 +118,9 @@ type SnFleetDeviceCheckResult struct {
 	NextCheckSeconds int64 `json:"next_check_seconds"`
 	// the server didn't take the signature; the next check sends it again
 	SendFailed bool `json:"send_failed,omitempty"`
+
+	// the leave the server asked this device to run once more
+	leftAgain *SnFleetDeviceLeaveOutcome
 }
 
 // How a Leave went.
@@ -232,6 +235,44 @@ func snFleetPinConsent(state *snFleetDeviceState, networkId connect.Id, consent 
 	return nil, false
 }
 
+// Whether an authorization names other keys than this device pinned, with no binding to
+// decide about. An authorization that doesn't verify says nothing.
+func snFleetCheckPins(state *snFleetDeviceState, networkId connect.Id, signed *snFleetSignedMessage) *SnFleetDeviceCheckResult {
+	if signed == nil || state.Left {
+		return nil
+	}
+	signature, err := snFleetParseHex(signed.Signature)
+	if err != nil {
+		return nil
+	}
+	authorization, err := protocol.VerifyFleetHotkeyAuthorization(signed.Message, signature)
+	if err != nil || authorization.NetworkID != [16]byte(networkId) {
+		return nil
+	}
+	if refusal := snFleetColdkeyRefusal(state, authorization.Coldkey); state.Coldkey != "" && refusal != nil {
+		return refusal
+	}
+	return snFleetHotkeyRefusal(state, authorization.Hotkey)
+}
+
+// The refusal of a hotkey another coldkey authorized than the one this device pinned.
+func snFleetColdkeyRefusal(state *snFleetDeviceState, authorized [32]byte) *SnFleetDeviceCheckResult {
+	coldkey := snFleetHex(authorized[:])
+	if coldkey == state.Coldkey {
+		return nil
+	}
+	return snFleetDeviceRefusal(SnFleetRefusalColdkeyChanged, "The hotkey is authorized by %s, but this device pinned the coldkey %s, so it stopped signing. If the network changed its coldkey, run the reset for this device.", coldkey, state.Coldkey)
+}
+
+// The refusal of another hotkey than the one this device pinned, once it pinned one.
+func snFleetHotkeyRefusal(state *snFleetDeviceState, authorized [32]byte) *SnFleetDeviceCheckResult {
+	hotkey := snFleetHex(authorized[:])
+	if state.Hotkey == "" || hotkey == state.Hotkey {
+		return nil
+	}
+	return snFleetDeviceRefusal(SnFleetRefusalHotkeyChanged, "The fleet's hotkey changed from %s to %s, so this device stopped signing. If that was you, run the reset for this device.", state.Hotkey, hotkey)
+}
+
 // A decision about one piece of work. It signs nothing itself: the caller saves
 // the state first.
 type snFleetBindingDecision struct {
@@ -262,10 +303,13 @@ func snFleetCheckBinding(state *snFleetDeviceState, networkId connect.Id, client
 		return refuse(SnFleetRefusalBadBinding, "The binding can't be read: %s.", err)
 	}
 	decision := &snFleetBindingDecision{digest: snFleetHex(digest[:])}
-	refused := func(code string, format string, args ...any) *snFleetBindingDecision {
-		decision.refusal = snFleetDeviceRefusal(code, format, args...)
+	refusedWith := func(refusal *SnFleetDeviceCheckResult) *snFleetBindingDecision {
+		decision.refusal = refusal
 		decision.refusal.Generation = int64(binding.Generation)
 		return decision
+	}
+	refused := func(code string, format string, args ...any) *snFleetBindingDecision {
+		return refusedWith(snFleetDeviceRefusal(code, format, args...))
 	}
 	if binding.ClientID != [16]byte(clientId) {
 		return refused(SnFleetRefusalOtherClient, "The binding names another client, %s.", connect.Id(binding.ClientID))
@@ -290,16 +334,14 @@ func snFleetCheckBinding(state *snFleetDeviceState, networkId connect.Id, client
 	if authorization.NetworkID != [16]byte(networkId) {
 		return refused(SnFleetRefusalBadAuthorization, "The authorization names another network.")
 	}
-	coldkey := snFleetHex(authorization.Coldkey[:])
-	if coldkey != state.Coldkey {
-		return refused(SnFleetRefusalColdkeyChanged, "The hotkey is authorized by %s, but this device pinned the coldkey %s, so it stopped signing. If the network changed its coldkey, run the reset for this device.", coldkey, state.Coldkey)
+	if refusal := snFleetColdkeyRefusal(state, authorization.Coldkey); refusal != nil {
+		return refusedWith(refusal)
 	}
 	if authorization.Hotkey != binding.Hotkey || authorization.ChainID != binding.ChainID || authorization.Netuid != binding.Netuid || authorization.Coordinator != binding.Coordinator {
 		return refused(SnFleetRefusalNotAuthorized, "The binding's hotkey or deployment isn't the one the coldkey authorized.")
 	}
-	hotkey := snFleetHex(binding.Hotkey[:])
-	if state.Hotkey != "" && state.Hotkey != hotkey {
-		return refused(SnFleetRefusalHotkeyChanged, "The fleet's hotkey changed from %s to %s, so this device stopped signing. If that was you, run the reset for this device.", state.Hotkey, hotkey)
+	if refusal := snFleetHotkeyRefusal(state, binding.Hotkey); refusal != nil {
+		return refusedWith(refusal)
 	}
 	hotkeySignature, err := snFleetParseHex(work.HotkeySignature)
 	if err != nil || !binding.VerifyHotkey(hotkeySignature) {
@@ -429,6 +471,17 @@ func (self *SnFleetDevice) nextCheck(serverSeconds int64) time.Duration {
 	return delay - delay/4 + time.Duration(self.random(spread))
 }
 
+// What's saved for this device and its session's network.
+func (self *SnFleetDevice) savedState() (*snFleetDeviceState, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	networkId, err := self.networkId()
+	if err != nil {
+		return nil, err
+	}
+	return snFleetLoadDeviceState(self.store.LoadSnFleetDeviceState(), networkId, self.clientId)
+}
+
 func (self *SnFleetDevice) saveState(state *snFleetDeviceState) bool {
 	encoded, err := json.Marshal(state)
 	if err != nil {
@@ -458,7 +511,13 @@ func (self *SnFleetDevice) checkWithLock(ctx context.Context) (*SnFleetDeviceChe
 		result.NextCheckSeconds = int64(self.nextCheck(0) / time.Second)
 		return result, nil
 	}
-	work, err := self.server.snFleetDeviceWork(ctx, state.Coldkey == "")
+	work, err := self.server.snFleetDeviceWork(ctx, &snFleetDeviceWorkArgs{
+		// asking for the consent says this device wants in, so one that left before it
+		// saw a consent doesn't
+		NeedConsent: state.Coldkey == "" && !state.Left,
+		Coldkey:     state.Coldkey,
+		Hotkey:      state.Hotkey,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -466,6 +525,13 @@ func (self *SnFleetDevice) checkWithLock(ctx context.Context) (*SnFleetDeviceChe
 		return nil, errSnFleetNoResult
 	}
 	result := &SnFleetDeviceCheckResult{Action: SnFleetDeviceActionNone}
+	if state.Left && work.LeaveAgain {
+		outcome, err := self.leaveWithLock(ctx)
+		if err != nil {
+			return nil, err
+		}
+		result.leftAgain = outcome
+	}
 	if err := self.applyWork(ctx, state, networkId, work, result); err != nil {
 		return nil, err
 	}
@@ -492,6 +558,11 @@ func (self *SnFleetDevice) applyWork(ctx context.Context, state *snFleetDeviceSt
 	if work.BindingJson == "" {
 		if stateChanged && !self.saveState(state) {
 			return errors.New("the fleet state could not be saved")
+		}
+		// a device whose pins differ is told the authorization and offered no binding, so
+		// it can say why it isn't chosen
+		if refusal := snFleetCheckPins(state, networkId, work.Authorization); refusal != nil {
+			*result = *refusal
 		}
 		return nil
 	}
@@ -561,12 +632,16 @@ func (self *SnFleetDevice) Check(callback SnFleetDeviceCheckCallback) {
 
 // RunWithContext checks until the context ends: the first check at a random point
 // within the slow interval, so a fleet that restarts together doesn't ask together,
-// then when the server said, jittered. A failed check waits the whole slow interval:
-// this never retries faster because something failed.
+// then when the server said, jittered. A failed check waits as long as the last answer
+// asked for, or the whole slow interval without one: this never retries faster because
+// something failed.
 //
 //gomobile:noexport
 func (self *SnFleetDevice) RunWithContext(ctx context.Context, listener SnFleetDeviceListener) {
 	delay := self.firstCheck()
+	// what the server last asked for, which a failure waits too: a device it doesn't hear
+	// from for longer than that counts as gone
+	answered := time.Duration(0)
 	for {
 		if !self.sleep(ctx, delay) {
 			return
@@ -580,10 +655,13 @@ func (self *SnFleetDevice) RunWithContext(ctx context.Context, listener SnFleetD
 		var status *connect.HttpStatusError
 		if errors.As(err, &status) && status.StatusCode == http.StatusNotFound {
 			delay = self.nextCheck(int64(snFleetDeviceCheckNoRoute / time.Second))
+		} else if err != nil && 0 < answered {
+			delay = answered
 		} else if err != nil {
 			delay = self.nextCheck(0)
 		} else {
 			delay = time.Duration(result.NextCheckSeconds) * time.Second
+			answered = delay
 			if listener != nil {
 				listener.SnFleetDeviceChecked(result)
 			}
@@ -658,19 +736,25 @@ func (self *SnFleetDevice) Close() {
 // LeaveSync takes this device out of its fleet from the next epoch. It needs only
 // the client key, and the server's relay pays. It first saves that this device
 // left, so nothing more gets signed even if the rest fails, and running it again
-// finishes the job.
+// finishes the job. A state that can't be read holds nothing leaving needs, and is
+// replaced, as Reset does.
 //
 //gomobile:noexport
 func (self *SnFleetDevice) LeaveSync(ctx context.Context) (*SnFleetDeviceLeaveOutcome, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	return self.leaveWithLock(ctx)
+}
+
+func (self *SnFleetDevice) leaveWithLock(ctx context.Context) (*SnFleetDeviceLeaveOutcome, error) {
 	networkId, err := self.networkId()
 	if err != nil {
 		return nil, err
 	}
 	state, err := snFleetLoadDeviceState(self.store.LoadSnFleetDeviceState(), networkId, self.clientId)
 	if err != nil {
-		return nil, err
+		// nothing readable to keep
+		state = &snFleetDeviceState{Schema: snFleetDeviceStateSchema, NetworkId: networkId.String(), ClientId: self.clientId.String()}
 	}
 	if !state.Left {
 		state.Left = true
@@ -708,8 +792,14 @@ func (self *SnFleetDevice) LeaveSync(ctx context.Context) (*SnFleetDeviceLeaveOu
 			return nil, errors.New(result.Error.Message)
 		}
 		if result.Left {
+			back := result.EffectiveEpoch
+			if back == 0 && binding.Bound && binding.CurrentEpoch <= binding.ValidToEpoch {
+				// a binding in its last epoch ends by itself, and holds the device
+				// until then
+				back = binding.ValidToEpoch + 1
+			}
 			// Leave signs with the client key, not a key of the user's funds
-			return &SnFleetDeviceLeaveOutcome{Left: true, EffectiveEpoch: result.EffectiveEpoch, FundsDisclaimer: snFleetFundsDisclaimer(false)}, nil
+			return &SnFleetDeviceLeaveOutcome{Left: true, EffectiveEpoch: back, FundsDisclaimer: snFleetFundsDisclaimer(false)}, nil
 		}
 		if result.CurrentEpoch == binding.CurrentEpoch {
 			break

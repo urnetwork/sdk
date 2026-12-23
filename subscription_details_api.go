@@ -54,6 +54,10 @@ type SubscriptionDetail struct {
 	PastDue bool `json:"past_due"`
 	// the failing payment's Stripe-hosted page
 	PaymentUrl string `json:"payment_url,omitempty"`
+	// a card month bought beside other paid time, until its own days end: a
+	// change to yearly costs the full price and starts after them. false from
+	// an older server
+	PaidAhead bool `json:"paid_ahead,omitempty"`
 	// the store's free trial while the entry is in it; nil otherwise, and from
 	// an older server
 	Trial *SubscriptionTrial `json:"trial,omitempty"`
@@ -77,6 +81,7 @@ type subscriptionDetailJson struct {
 	CryptoAsset       string             `json:"crypto_asset,omitempty"`
 	PastDue           bool               `json:"past_due"`
 	PaymentUrl        string             `json:"payment_url,omitempty"`
+	PaidAhead         bool               `json:"paid_ahead,omitempty"`
 	Trial             *SubscriptionTrial `json:"trial,omitempty"`
 }
 
@@ -100,6 +105,7 @@ func (self *SubscriptionDetail) UnmarshalJSON(b []byte) error {
 		CryptoAsset:       wire.CryptoAsset,
 		PastDue:           wire.PastDue,
 		PaymentUrl:        wire.PaymentUrl,
+		PaidAhead:         wire.PaidAhead,
 		Trial:             wire.Trial,
 	}
 	if wire.AutoRenew != nil {

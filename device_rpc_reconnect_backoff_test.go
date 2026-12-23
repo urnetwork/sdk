@@ -112,6 +112,30 @@ func TestDeviceRemoteWaitsOutRefusedDial(t *testing.T) {
 	})
 }
 
+// A dial refused while the network's plan has no hosted proxies waits the same
+// time each time, so the remote is back within one wait of an upgrade, and a
+// state change does not end the wait. The remote retried it as a failure, and at
+// once on every state change.
+func TestDeviceRemoteWaitsOutPlanRefusedDial(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dialer := testingNewScriptedDeviceRpcDialer(
+			errors.Join(&connect.HTTPUpgradeError{StatusCode: http.StatusForbidden, Reason: "rejected", Terminal: true}),
+		)
+		deviceRemote, done := testingNewScriptedDeviceRemote(testingDeviceRpcBackoffSettings(), dialer)
+		defer func() {
+			deviceRemote.cancel()
+			<-done
+		}()
+
+		previous := <-dialer.attemptTimes
+		// a state change while refused
+		deviceRemote.Sync()
+		for range 5 {
+			previous = testingRequireDeviceRpcAttemptAfter(t, dialer.attemptTimes, previous, time.Minute)
+		}
+	})
+}
+
 // A new dialer ends a refusal's wait at once, and its own refusal waits from
 // the start again.
 func TestDeviceRemoteNewDialerEndsRefusedWait(t *testing.T) {
@@ -185,16 +209,20 @@ func TestDeviceRemoteSyncEndsFailureBackoff(t *testing.T) {
 	})
 }
 
-// Only a 401 or 410 upgrade refusal is a refusal for good, also when it is
-// joined with the WebSocket fallback's error.
+// Only a 401 or 410 upgrade refusal is a refusal for good, and only a 403 one
+// for the network's plan, also when it is joined with the WebSocket fallback's
+// error.
 func TestDeviceRpcDialRefusedClassifiesRefusals(t *testing.T) {
 	badHandshake := errors.New("websocket: bad handshake")
 	cases := []struct {
-		err     error
-		refused bool
+		err         error
+		refused     bool
+		planRefused bool
 	}{
 		{err: testingDeviceRpcRefusal(), refused: true},
 		{err: errors.Join(&connect.HTTPUpgradeError{StatusCode: http.StatusGone, Reason: "rejected"}, badHandshake), refused: true},
+		{err: &connect.HTTPUpgradeError{StatusCode: http.StatusForbidden, Reason: "rejected", Terminal: true}, planRefused: true},
+		{err: errors.Join(&connect.HTTPUpgradeError{StatusCode: http.StatusForbidden, Reason: "rejected"}, badHandshake), planRefused: true},
 		{err: &connect.HTTPUpgradeError{StatusCode: http.StatusServiceUnavailable, Reason: "rejected"}, refused: false},
 		{err: &connect.HTTPUpgradeError{StatusCode: http.StatusTooManyRequests, Reason: "rejected", RetryAfter: time.Second, Terminal: true}, refused: false},
 		{err: badHandshake, refused: false},
@@ -205,9 +233,12 @@ func TestDeviceRpcDialRefusedClassifiesRefusals(t *testing.T) {
 		if refused := deviceRpcDialRefused(c.err); refused != c.refused {
 			t.Errorf("deviceRpcDialRefused(%v) = %t, want %t", c.err, refused, c.refused)
 		}
-	}
-	if result := deviceRpcAttemptErrorResult(testingDeviceRpcRefusal()); result != "refused" {
-		t.Errorf("a refused dial's attempt result is %q, want refused", result)
+		if planRefused := deviceRpcDialPlanRefused(c.err); planRefused != c.planRefused {
+			t.Errorf("deviceRpcDialPlanRefused(%v) = %t, want %t", c.err, planRefused, c.planRefused)
+		}
+		if result := deviceRpcAttemptErrorResult(c.err); (result == "refused") != (c.refused || c.planRefused) {
+			t.Errorf("the attempt result of %v is %q", c.err, result)
+		}
 	}
 }
 
@@ -235,6 +266,11 @@ func TestDeviceRemoteReconnectBackoffWaits(t *testing.T) {
 	requireWait(time.Minute, false)
 	backoff.refused()
 	requireWait(2*time.Minute, false)
+	// a refusal for the plan does not double, whatever came before it
+	backoff.planRefused()
+	requireWait(time.Minute, false)
+	backoff.planRefused()
+	requireWait(time.Minute, false)
 	// a failure after refusals starts the failure backoff
 	backoff.failed()
 	requireWait(500*time.Millisecond, true)

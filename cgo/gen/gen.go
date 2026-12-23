@@ -136,6 +136,7 @@ var behavioralTypes = map[string]bool{
 	"AccountViewController":               true,
 	"AdvancedSettingsViewController":      true,
 	"AppSplitViewController":              true,
+	"BittensorConvertViewController":      true,
 	"BlockActionViewController":           true,
 	"BlockedLocationsViewController":      true,
 	"DnsLookupViewController":             true,
@@ -143,6 +144,8 @@ var behavioralTypes = map[string]bool{
 	"ConnectPillStackViewController":      true,
 	"ContractViewController":              true,
 	"CryptoInvoiceViewController":         true,
+	"PlanChangeViewController":            true,
+	"SnFleetClaimViewController":          true,
 	"SplitRulesViewController":            true,
 	"SplitTunnelEnforcement":              true,
 	"SubscriptionBalanceViewController":   true,
@@ -1281,6 +1284,17 @@ type callbackInfo struct {
 
 var callbackCache = map[string]*callbackInfo{}
 
+// The name a callback interface's c function pointers are made from: its own without the
+// suffix. A listener beside a callback of the same name keeps its suffix, or both would be
+// one c name with two signatures.
+func (g *gen) callbackBase(name string) string {
+	base := strings.TrimSuffix(strings.TrimSuffix(name, "Listener"), "Callback")
+	if base == "" || strings.HasSuffix(name, "Listener") && g.scope.Lookup(base+"Callback") != nil {
+		return name
+	}
+	return base
+}
+
 func (g *gen) callback(named *types.Named) (*callbackInfo, error) {
 	name := named.Obj().Name()
 	if info, ok := callbackCache[name]; ok {
@@ -1291,10 +1305,7 @@ func (g *gen) callback(named *types.Named) (*callbackInfo, error) {
 		return nil, fmt.Errorf("%s is not an interface", name)
 	}
 
-	base := strings.TrimSuffix(strings.TrimSuffix(name, "Listener"), "Callback")
-	if base == "" {
-		base = name
-	}
+	base := g.callbackBase(name)
 
 	info := &callbackInfo{
 		ifaceName:   name,

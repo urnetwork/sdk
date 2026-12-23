@@ -77,6 +77,8 @@ type bittensorChainEngine struct {
 	now   func() time.Time
 	// names the endpoints in the read caches; "" reads everything every time
 	cacheKey string
+	// hears each transaction's hash before it's sent, nil for nobody
+	onSend func(txHash string)
 }
 
 func bittensorChainSleep(ctx context.Context, wait time.Duration) error {
@@ -304,11 +306,15 @@ func (self *bittensorChainEngine) signCall(ctx context.Context, signer subtensor
 // sendCall sends a signed transaction, says it was sent, and waits for its
 // finalized outcome, or for subtensor.ErrExpired when it can no longer land.
 func (self *bittensorChainEngine) sendCall(ctx context.Context, call *bittensorSignedCall, sent func(txHash string)) (*subtensor.Outcome, error) {
+	hash := "0x" + hex.EncodeToString(call.signed.Hash[:])
+	if self.onSend != nil {
+		self.onSend(hash)
+	}
 	if err := self.chain.Submit(ctx, call.signed); err != nil {
 		return nil, err
 	}
 	if sent != nil {
-		sent("0x" + hex.EncodeToString(call.signed.Hash[:]))
+		sent(hash)
 	}
 	first, last := call.landingBlocks()
 	return self.waitCall(ctx, call.view.meta, call.signed.Hash, first, last)
