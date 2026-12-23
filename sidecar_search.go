@@ -45,6 +45,9 @@ type sidecarSearchSettings struct {
 	EmptyPullCount int
 	// That pause: 250 ms, a reading.
 	EmptyPullInterval time.Duration
+	// How often a search that showed no hit yet begins anew where what it reads changed (an index turned on or off, an
+	// erasure): 3, a reading. One that showed hits says SEARCH_EXPIRED, since a new one may leave some of them out.
+	RestartCount int
 	// The remote backend: how long each control call asks the daemon to wait for hits, §16.10's wait_ms, 2 s, its
 	// MCP default.
 	RemoteWaitTimeout time.Duration
@@ -64,6 +67,7 @@ func defaultSidecarSearchSettings() *sidecarSearchSettings {
 		PageHitMaxCount:     500,
 		EmptyPullCount:      4,
 		EmptyPullInterval:   250 * time.Millisecond,
+		RestartCount:        3,
 		RemoteWaitTimeout:   2 * time.Second,
 		RemoteLimitMaxCount: 100,
 		RemoteCallTimeout:   30 * time.Second,
@@ -569,9 +573,11 @@ func (self *SidecarSearchHandle) run(request *sidecarSearchRequest) {
 		}
 		return
 	}
-	defer source.close()
+	defer func() { source.close() }()
 
 	pageSize := request.pageSize
+	restartCount := 0
+	hitShown := false
 	page := []*SidecarSearchHit{}
 	held := []*SidecarSearchHit{}
 	progress := &SidecarSearchProgress{}
@@ -637,6 +643,18 @@ func (self *SidecarSearchHandle) run(request *sidecarSearchRequest) {
 		if self.ctx.Err() != nil {
 			return
 		}
+		if sidecarSearchCodeOf(err) == SidecarSearchCodeExpired && !hitShown && restartCount < settings.RestartCount {
+			restartCount += 1
+			var again sidecarSearchSource
+			if again, err = self.search.backend.search(self.ctx, request); err == nil {
+				source.close()
+				source = again
+				continue
+			}
+			if self.ctx.Err() != nil {
+				return
+			}
+		}
 		if err != nil {
 			self.refuse(page, err)
 			return
@@ -649,6 +667,7 @@ func (self *SidecarSearchHandle) run(request *sidecarSearchRequest) {
 		}
 		progress = pulled
 		sourceDone = done
+		hitShown = hitShown || 0 < len(hits)
 		for _, hit := range hits {
 			if len(page) < pageSize {
 				page = append(page, hit)
