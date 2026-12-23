@@ -69,7 +69,7 @@ func newTestPrivacyView(t *testing.T) (*SidecarPrivacyViewController, *testPriva
 		sidecar.RedactionsDaemonMethodList:    fixture,
 		sidecar.RedactionsDaemonMethodPreview: &sidecar.RedactionPreview{Length: len("selection-only"), PlacesCounted: true, PlaceCount: 7, RunCount: 4, MemoryCount: 1, ThreadCount: 2, OtherCount: 3, FileRepositories: []string{"ur://acme/ops"}},
 		sidecar.RedactionsDaemonMethodDecide:  &sidecar.RedactionDecided{HistoryRewritePending: true},
-		sidecar.RedactionsDaemonMethodRedact:  &sidecar.RedactionDecided{HistoryRewritePending: true},
+		sidecar.RedactionsDaemonMethodRedact:  &sidecar.RedactionDecided{HistoryRewritePending: true, Unreached: sidecar.RedactionUnreached},
 		sidecarControlMethodSecretsList:       []sidecar.HumanSecret{{Name: "sample", Kind: "text", Destination: destination, SavedAtMs: 11}},
 		sidecarControlMethodSecretsRemove:     struct{}{},
 	})}
@@ -209,6 +209,9 @@ func TestSidecarPrivacySelection(t *testing.T) {
 			if action == "confirm" && (len(calls) != count+3 || !calls[count].confirmed ||
 				json.Unmarshal(calls[count].params, &params) != nil || string(params.Value) != "selection-only" || !view.GetSnapshot().RewritePending) {
 				t.Fatal("did not confirm exactly the displayed selection")
+			}
+			if unreached := view.GetSnapshot().Unreached; (unreached == sidecar.RedactionUnreached) != (action == "confirm") {
+				t.Fatalf("after %s the result names %q as out of reach", action, unreached)
 			}
 		case "reconnect":
 			daemon.revision.Add(1)
