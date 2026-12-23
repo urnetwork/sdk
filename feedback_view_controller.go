@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 // The feedback form: its rules, which every app's form follows, and the
 // controller that sends it.

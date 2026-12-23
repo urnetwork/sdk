@@ -43,7 +43,16 @@ check_lag:
 	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
 	go run gen_lag.go -check;
 
-check_generated: check_openapi check_types check_lag
+# What ur.io's page may ask of the sidecar's view controllers, from page_views.json and the sdk's source
+generate_views:
+	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
+	go run gen_views.go;
+
+check_views:
+	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
+	go run gen_views.go -check;
+
+check_generated: check_openapi check_types check_lag check_views
 
 # Build the WASM binary and the Go JS runtime support file.
 #
@@ -160,7 +169,7 @@ build_checked: check_generated
 	npm ci && \
 	npm run build;
 
-.PHONY: package check-package smoke publish generate_types generate_openapi check_openapi check_types generate_lag check_lag check_generated build_checked build_sidecar_wasm build_sidecar_page_wasm
+.PHONY: package check-package smoke publish generate_types generate_openapi check_openapi check_types generate_lag check_lag generate_views check_views check_generated build_checked build_sidecar_wasm build_sidecar_page_wasm
 package: build
 	go -C ../packaging run . npm package
 check-package:

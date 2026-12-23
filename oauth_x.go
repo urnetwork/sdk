@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // Sign in with X through the browser, shared by every app (server GET

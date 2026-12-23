@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // A paired auth observation and conditional cleanup use the existing API and
 // LocalState owners. Native request/selection admission remains with callers.
 package sdk

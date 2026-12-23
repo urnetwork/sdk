@@ -1,4 +1,4 @@
-//go:build ios || android || js
+//go:build (ios || android || js) && !sidecar_page
 
 package sdk
 

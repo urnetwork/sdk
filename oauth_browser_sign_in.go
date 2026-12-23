@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // A sign-in through the browser with the api's own client, shared by every

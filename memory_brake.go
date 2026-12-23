@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The memory brake: a footprint backstop (owner 2026-12-15).

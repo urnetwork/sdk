@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 // The apps' shell in one controller (DESIGN-UI.md Tabs, A1, ST1): whether the sidecar's tabs show for this build and
 // sign-in, the bar's tabs with their badges, the rows the sidecar adds to Account and Settings, each area's state, the

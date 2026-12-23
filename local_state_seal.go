@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The credential rules for .auth_state (§18.7's network credential paragraph, D-SDK-11, I-6): what the file keeps,
 // and the app's sealing of it. Same-user agents read the file, so a desktop release that opts in keeps no network
 // credential there once a device client exists (NetworkSpaceValues.SessionOnlyNetworkCredential) and seals the

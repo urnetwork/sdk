@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 // What the extender settings screens call for the bootstrap DoH servers
 // (control_doh.go): the url check a form runs on each line, the presets, and

@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // insufficient_balance_notice.go -- the quiet time of the out of data notice.

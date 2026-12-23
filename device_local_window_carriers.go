@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The platform carriers of the device's windows (connect

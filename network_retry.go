@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // network_retry.go -- a failed connect tries again by itself when the network

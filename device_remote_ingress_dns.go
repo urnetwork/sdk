@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The connection region and bootstrap DoH servers of a running tunnel.
 //
 // A space resolves its own names (api, connect, extender) over the ingress

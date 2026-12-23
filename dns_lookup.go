@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The device's on-device record of its dns lookups and their results, for the
 // dns screen's live lookup list (owner, 2026-12-01: "a real time window of dns
 // lookups and results similar to how local traffic is shown", with "the same
