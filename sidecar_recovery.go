@@ -83,8 +83,8 @@ func (self *Sidecar) unlockWithRecoveryCode(local *sidecar.Sidecar, words string
 	}
 	defer self.localWork.Done()
 	// zero, which the core refuses, while nobody is signed in
-	_, memberId := sidecarSignedInPerson(self.networkSpace)
-	err := local.UnlockWithRecoveryCode(words, memberId)
+	_, signIn := sidecarSignedInPerson(self.networkSpace)
+	err := local.UnlockWithRecoveryCode(words, signIn.MemberId)
 	return sidecarRecoveryUnlockResult(err, local.Status().State)
 }
 
