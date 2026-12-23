@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -136,10 +138,10 @@ func TestMailBookFillCategoriesNeedsReceiver(t *testing.T) {
 	}
 	backend.aliasesAnswer = []*SidecarAlias{{Kind: "admin", Address: "admin@net.example"}}
 	backend.burnersAnswer = []*sidecarMailBurnerInfo{
-		{name: "shop", label: "otter-4821", state: "live"},
-		{name: "old", label: "heron-0937", state: "burned"},
-		{name: "sleep", label: "wren-5512", state: "paused"},
-		{name: "news", label: "finch-1122", state: "live"},
+		{name: "news", label: "finch-1122", state: "live", createdMillis: 1},
+		{name: "old", label: "heron-0937", state: "burned", createdMillis: 4},
+		{name: "sleep", label: "wren-5512", state: "paused", createdMillis: 3},
+		{name: "shop", label: "otter-4821", state: "live", createdMillis: 2},
 	}
 	backend.vaultErr = errors.New("whole vault unavailable")
 	book := newTestSidecarMail(t, backend).Book()
@@ -161,5 +163,64 @@ func TestMailBookFillCategoriesNeedsReceiver(t *testing.T) {
 	backend.place.Online = true
 	if categories := read(); !categories.Ready || len(categories.Addresses) != 1 || categories.Addresses[0] != "shop@otter-4821.net.example" || !categories.More {
 		t.Fatal("paired live receipt was not scoped")
+	}
+}
+
+// Every live category is offered once, newest first, whatever the page size, also when the one a page ended at was
+// burned since. What the person types narrows by the address.
+func TestMailBookFillCategoriesPages(t *testing.T) {
+	backend := &testMailFillSignup{
+		testMailFillBackend: &testMailFillBackend{testMailBackend: newTestMailBookBackend()},
+		place:               &sidecar.MailPlace{Kind: sidecar.MailPlaceOnReceiver, Online: true, Receiver: &sidecar.MailPlaceReceiver{SidecarId: sidecar.NewId(), Name: "test-receiver"}},
+	}
+	backend.aliasesAnswer = []*SidecarAlias{{Kind: "admin", Address: "admin@net.example"}}
+	want := []string{}
+	for i := range 130 {
+		label := fmt.Sprintf("otter-%04d", i)
+		// several of one time are kept apart by their labels
+		backend.burnersAnswer = append(backend.burnersAnswer, &sidecarMailBurnerInfo{name: "shop", label: label, state: "live", createdMillis: int64(i / 3)})
+		want = append(want, "shop@"+label+".net.example")
+	}
+	book := newTestSidecarMail(t, backend).Book()
+	read := func(request string) *sidecarMailFillCategories {
+		t.Helper()
+		raw, err := book.FillCategories(request)
+		answer := &sidecarMailFillReply{}
+		if err != nil || json.Unmarshal([]byte(raw), answer) != nil || !answer.Ok || answer.Categories == nil {
+			t.Fatalf("category request failed: %v", err)
+		}
+		if answer.Categories.More != (answer.Categories.Cursor != "") {
+			t.Fatal("more without a cursor")
+		}
+		return answer.Categories
+	}
+	got, pageCount := []string{}, 0
+	for cursor := ""; ; {
+		page := read(fmt.Sprintf(`{"max":64,"cursor":%q}`, cursor))
+		got, pageCount = append(got, page.Addresses...), pageCount+1
+		if !page.More || pageCount > 3 {
+			break
+		}
+		cursor = page.Cursor
+		for _, burner := range backend.burnersAnswer {
+			if strings.HasSuffix(cursor, burner.label) {
+				burner.state = "burned"
+			}
+		}
+	}
+	if pageCount != 3 || got[0] != "shop@otter-0129.net.example" {
+		t.Fatalf("%d pages, first %s", pageCount, got[0])
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Fatalf("offered %d of %d", len(got), len(want))
+	}
+	if page := read(`{"max":64,"query":"SHOP 0042"}`); page.More || !slices.Equal(page.Addresses, []string{"shop@otter-0042.net.example"}) {
+		t.Fatalf("a query offers %v", page.Addresses)
+	}
+	for _, request := range []string{`{"max":64,"cursor":"next"}`, `{"max":64,"cursor":"1."}`, fmt.Sprintf(`{"max":64,"query":%q}`, strings.Repeat("a", 257))} {
+		if _, err := book.FillCategories(request); err == nil {
+			t.Fatalf("took %.40s", request)
+		}
 	}
 }
