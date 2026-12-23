@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // device_local_extender_always.go -- always use extenders, the device side

@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Explicit local preference persistence is separate from authentication,
 // device construction, and transport teardown. It never owns native VPN intent.
 package sdk

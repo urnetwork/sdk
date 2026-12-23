@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 package sdk
 
@@ -7,12 +7,6 @@ import (
 	"sync"
 	// "github.com/urnetwork/glog"
 )
-
-type ViewController interface {
-	Close()
-	Start()
-	Stop()
-}
 
 type ViewControllerManager interface {
 	// Private prompts are answered only on a local device with a signer.

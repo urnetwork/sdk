@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // Test-owned process observation outlives device cancellation, never its finite

@@ -1,7 +1,7 @@
 // Private diagnostic session binding: fixed per-loop scalars, no packet retention.
 // The ordinary NewIoLoop constructor remains unchanged and unobserved.
 //
-//go:build !windows
+//go:build !windows && !sidecar_page
 
 package sdk
 

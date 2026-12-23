@@ -5,7 +5,10 @@
 
 package sdk
 
-import "context"
+import (
+	"context"
+	"sync"
+)
 
 // The person's automatic approvals for the apps. Made once per Sidecar at AutoApprovals()'s first call and safe for
 // concurrent use.
@@ -13,6 +16,10 @@ type SidecarAutoApprovals struct {
 	args   *sidecarComputeArgs
 	ctx    context.Context
 	cancel context.CancelFunc
+
+	// held whole while a view controller saves the mode, and shared by its reads,
+	// so a page opened as an earlier one's save is out shows what was saved
+	saveLock sync.RWMutex
 }
 
 // The wrapper over args. It runs under the Sidecar's stateLock, so it only builds.

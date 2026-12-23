@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // tunnel_local_routes.go — the destinations the tunnel never captures: one

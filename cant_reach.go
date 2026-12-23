@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // Can't reach URnetwork: the one rule every app uses to decide that URnetwork

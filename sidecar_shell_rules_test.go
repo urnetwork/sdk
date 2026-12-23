@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 package sdk
 
@@ -233,6 +233,7 @@ func TestSidecarShellRows(t *testing.T) {
 		"privacy", "disclosures",
 		"other_devices", "connected_services", "calendars",
 		"agents", "models", "memory", "default_mentor",
+		"provider", "blocked_locations", "balance_codes", "embed", "widgets", "extenders", "check_ip", "review",
 		"survey",
 	})
 	// a group's rows are together, so an app titles each group once
@@ -242,7 +243,7 @@ func TestSidecarShellRows(t *testing.T) {
 			groupIds = append(groupIds, row.groupId)
 		}
 	}
-	connect.AssertEqual(t, groupIds, []string{"approvals", "privacy", "devices", "agents", ""})
+	connect.AssertEqual(t, groupIds, []string{"approvals", "privacy", "devices", "agents", "more", ""})
 }
 
 func TestSidecarShellBadge(t *testing.T) {

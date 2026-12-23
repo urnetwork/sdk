@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // base58Encode/base58Decode implement Bitcoin/Solana modified base58, faithfully
 // extracted from github.com/btcsuite/btcutil/base58 so the sdk module no longer
 // pulls in the btcsuite/btcd-sized subtree that btcutil dragged in for these

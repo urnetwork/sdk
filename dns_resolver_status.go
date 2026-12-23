@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The status of the device's dns resolver (connect ADBLOCK3RD C5, C6, C8 and
 // decision 16): whether the selected resolver answers, has failed over to
 // URnetwork's dns or fails closed, what verification found out about the

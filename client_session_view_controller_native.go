@@ -1,4 +1,4 @@
-//go:build !ios_extension && !sdk_mobile_bind
+//go:build !ios_extension && !sdk_mobile_bind && !sidecar_page
 
 // Getters for the session controller's snapshot types, for hosts that bind
 // methods only. The gomobile view leaves them out for the reason given in

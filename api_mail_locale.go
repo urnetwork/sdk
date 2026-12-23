@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The reader's time zone and languages, which the api sends with sign-up,

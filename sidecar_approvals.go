@@ -60,6 +60,7 @@
 package sdk
 
 import (
+	"cmp"
 	"context"
 	"encoding/hex"
 	"encoding/json"
@@ -767,67 +768,20 @@ func (self *SidecarApprovals) DecideEvents(approvalId *Id, events *Int64List, ca
 // Decide and DecideEvents: selected nil for none.
 func (self *SidecarApprovals) decide(approvalId *Id, decision string, selected []uint32, shown *sidecarDeliveryCard, callback SidecarResultCallback) {
 	trace(func() {
+		var id sidecar.Id
+		named := approvalId != nil
+		if named {
+			id = sidecar.Id(approvalId.id)
+		}
 		sidecarApprovalsAnswer(self, func(ctx context.Context) *SidecarResult {
-			return sidecarApprovalsResultOf(self.decideWithCtx(ctx, approvalId, decision, selected, shown))
+			if !named {
+				return sidecarApprovalsResultOf("", cmp.Or(self.callErr(), errSidecarApprovalsArgument))
+			}
+			return sidecarApprovalsResultOf(self.decideItem(ctx, id, decision, selected, shown, func(item *SidecarApprovalItem) error {
+				return nil
+			}))
 		}, connect.ApiCallback[*SidecarResult](callback))
 	})
-}
-
-func (self *SidecarApprovals) decideWithCtx(ctx context.Context, approvalId *Id, decision string, selected []uint32, shown *sidecarDeliveryCard) (value string, err error) {
-	if err := self.callErr(); err != nil {
-		return "", err
-	}
-	if approvalId == nil {
-		return "", errSidecarApprovalsArgument
-	}
-	id := sidecar.Id(approvalId.id)
-	if !self.claim(id) {
-		return "", errSidecarApprovalDecided
-	}
-	decided := false
-	defer func() {
-		self.release(id, decided)
-		self.wakeListeners()
-	}()
-	items, err := self.backend.pending(ctx, false)
-	if err != nil {
-		return "", err
-	}
-	var item *SidecarApprovalItem
-	for _, each := range items {
-		if each.ApprovalId != nil && sidecar.Id(each.ApprovalId.id) == id {
-			if item != nil {
-				return "", errSidecarApprovalUnknown
-			}
-			item = each
-		}
-	}
-	if item == nil {
-		return "", errSidecarApprovalUnknown
-	}
-	if shown != nil || item.Action == sidecarDeliveryReview {
-		if selected != nil || shown == nil || !shown.matches(item, decision, self) {
-			return "", errSidecarApprovalDecision
-		}
-	}
-	if item.Decisions == nil || !item.Decisions.Contains(decision) {
-		return "", errSidecarApprovalDecision
-	}
-	if selected != nil {
-		// a selection is a calendar write's, each index one of its cards
-		if item.Calendar == nil || item.Calendar.Events == nil {
-			return "", errSidecarApprovalEvents
-		}
-		for _, index := range selected {
-			if int64(item.Calendar.Events.Len()) <= int64(index) {
-				return "", errSidecarApprovalEvents
-			}
-		}
-	}
-	value, err = self.backend.decide(ctx, item, decision, selected, self.signer)
-	// a statement signed and kept is a decision made, whatever its post's answer
-	decided = err == nil || errors.Is(err, sidecar.ErrSidecarActPending)
-	return value, err
 }
 
 // This member's admitted devices, this one first (§5.4's Devices), read within ReadTimeout on the caller's thread. Nil
@@ -867,23 +821,31 @@ func (self *SidecarApprovals) PreviewRevokeDevice(sidecarId *Id, reason string, 
 			id = sidecar.Id(sidecarId.id)
 		}
 		sidecarApprovalsAnswer(self, func(ctx context.Context) *SidecarRevokePlan {
-			if err := self.callErr(); err != nil {
-				return sidecarRevokeRefusalOf(err)
+			if !named {
+				return sidecarRevokeRefusalOf(cmp.Or(self.callErr(), errSidecarApprovalsArgument))
 			}
-			if !named || sinceN < 0 || lostAtMillis < 0 || (reason != SidecarRevokeLost && reason != SidecarRevokeCompromise) {
-				return sidecarRevokeRefusalOf(errSidecarApprovalsArgument)
-			}
-			lostAt := time.Time{}
-			if lostAtMillis != 0 {
-				lostAt = time.UnixMilli(lostAtMillis)
-			}
-			plan, err := self.backend.previewRevoke(ctx, id, reason, lostAt, uint64(sinceN))
-			if err != nil {
-				return sidecarRevokeRefusalOf(err)
-			}
-			return plan
+			return self.previewRevoke(ctx, id, reason, lostAtMillis, sinceN)
 		}, connect.ApiCallback[*SidecarRevokePlan](callback))
 	})
+}
+
+// See PreviewRevokeDevice.
+func (self *SidecarApprovals) previewRevoke(ctx context.Context, id sidecar.Id, reason string, lostAtMillis int64, sinceN int64) *SidecarRevokePlan {
+	if err := self.callErr(); err != nil {
+		return sidecarRevokeRefusalOf(err)
+	}
+	if sinceN < 0 || lostAtMillis < 0 || (reason != SidecarRevokeLost && reason != SidecarRevokeCompromise) {
+		return sidecarRevokeRefusalOf(errSidecarApprovalsArgument)
+	}
+	lostAt := time.Time{}
+	if lostAtMillis != 0 {
+		lostAt = time.UnixMilli(lostAtMillis)
+	}
+	plan, err := self.backend.previewRevoke(ctx, id, reason, lostAt, uint64(sinceN))
+	if err != nil {
+		return sidecarRevokeRefusalOf(err)
+	}
+	return plan
 }
 
 // Signs the plan planId names, which PreviewRevokeDevice answered and the person confirmed after the plan's copy
@@ -907,29 +869,34 @@ func (self *SidecarApprovals) RevokeDevice(planId *Id, revokeKeys *SidecarRevoke
 			}
 		}
 		sidecarApprovalsAnswer(self, func(ctx context.Context) *SidecarResult {
-			if err := self.callErr(); err != nil {
-				return sidecarApprovalsResultOf("", err)
-			}
 			if !named {
-				return sidecarApprovalsResultOf("", errSidecarApprovalsArgument)
+				return sidecarApprovalsResultOf("", cmp.Or(self.callErr(), errSidecarApprovalsArgument))
 			}
-			outcome, err := self.backend.revoke(ctx, id, keyIds, self.signer)
-			value := ""
-			if outcome != nil {
-				switch {
-				case 0 < len(outcome.proposalId):
-					value = sidecarAuthorityPendingPrefix + hex.EncodeToString(outcome.proposalId)
-				case outcome.position != 0:
-					value = strconv.FormatUint(outcome.position, 10)
-				}
-				if err == nil && outcome.pending {
-					err = sidecar.ErrSidecarActPending
-				}
-			}
-			self.wakeListeners()
-			return sidecarApprovalsResultOf(value, err)
+			return self.revoke(ctx, id, keyIds)
 		}, connect.ApiCallback[*SidecarResult](callback))
 	})
+}
+
+// See RevokeDevice.
+func (self *SidecarApprovals) revoke(ctx context.Context, planId sidecar.Id, keyIds [][]byte) *SidecarResult {
+	if err := self.callErr(); err != nil {
+		return sidecarApprovalsResultOf("", err)
+	}
+	outcome, err := self.backend.revoke(ctx, planId, keyIds, self.signer)
+	value := ""
+	if outcome != nil {
+		switch {
+		case 0 < len(outcome.proposalId):
+			value = sidecarAuthorityPendingPrefix + hex.EncodeToString(outcome.proposalId)
+		case outcome.position != 0:
+			value = strconv.FormatUint(outcome.position, 10)
+		}
+		if err == nil && outcome.pending {
+			err = sidecar.ErrSidecarActPending
+		}
+	}
+	self.wakeListeners()
+	return sidecarApprovalsResultOf(value, err)
 }
 
 // The code a refusal carries (the SidecarCode values), "" for none.
