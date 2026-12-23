@@ -8,8 +8,10 @@ import (
 	"bytes"
 	"context"
 	"slices"
+	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
@@ -26,6 +28,24 @@ const (
 	SidecarHumanInputWithdrawn = "withdrawn"
 )
 
+// Why an address needs a second look (SidecarHumanInputSnapshot.DestinationFlag; COMPUTE 37.15). Keep these untyped so
+// gomobile exports them on every app platform.
+const (
+	SidecarHumanInputAddressPlainHttp = "plain_http"
+	// letters of another alphabet, or no address a resolver knows
+	SidecarHumanInputAddressPunycode  = "punycode"
+	SidecarHumanInputAddressLookalike = "lookalike"
+	SidecarHumanInputAddressIp        = "ip_address"
+)
+
+// Whether a request can be answered where it is shown (SidecarHumanInputSnapshot.Answer). Keep these untyped so gomobile
+// exports them on every app platform.
+const (
+	SidecarHumanInputAnswerHere = "here"
+	// This device can't check that the person is there, so the dialog has no field, only Cancel.
+	SidecarHumanInputAnswerUnavailable = "unavailable"
+)
+
 // One ordered field. Saved references take only a confirmation.
 type SidecarHumanInputField struct {
 	Label        string
@@ -40,24 +60,33 @@ type SidecarHumanInputFieldList struct {
 	exportedList[*SidecarHumanInputField]
 }
 
-// Only stand-ins and the exact destination belong in the view.
+// Only stand-ins and the exact destination belong in the view. What the agent
+// wrote is whole, with every character that a screen would not show written out.
 type SidecarHumanInputSnapshot struct {
 	Version      int64
 	PendingCount int
-	CanSubmit    bool
+	// A SidecarHumanInputAnswer* id, "" while there is no request.
+	Answer string
+	// Answer is here: the dialog has a field for each value and Submit.
+	CanSubmit bool
 	// The agent's name, "" for one that has none.
-	Agent       string
-	Task        string
-	Tool        string
-	Call        string
+	Agent string
+	Task  string
+	Tool  string
+	Call  string
+	// How long Call is, for a dialog that has to scroll it: a person who can't see the end learns that there is more.
+	CallCharCount int
+	// How many characters of Task and Call a screen would not show. They are written out there, such as \u{202E}.
+	HiddenCount int
 	Tainted     bool
 	Destination string
-	Warning     string
-	Provider    string
-	Label       string
-	Egress      string
-	NotAfterMs  int64
-	Fields      *SidecarHumanInputFieldList
+	// A SidecarHumanInputAddress* reason to read Destination twice, "" for none.
+	DestinationFlag string
+	Provider        string
+	Label           string
+	Egress          string
+	NotAfterMs      int64
+	Fields          *SidecarHumanInputFieldList
 	// A SidecarHumanInput* reason of the last request that ended without the person's word, "" for none, until the next
 	// one comes or DismissEnded.
 	EndedReason string
@@ -391,23 +420,44 @@ func (self *SidecarHumanInputViewController) GetSnapshot() *SidecarHumanInputSna
 	}
 	request := prompt.request
 	view.PendingCount = len(self.source.queue)
-	view.Agent = request.AgentName
-	view.Task = request.Task
+	view.Agent = sidecar.ApprovalUntrustedText(request.AgentName)
+	view.Task = sidecarAskedText(request.Task)
 	view.Tool = request.Tool
-	view.Call = request.Call
+	view.Call = sidecarExactText(request.Call)
+	view.CallCharCount = utf8.RuneCountInString(view.Call)
+	// what the task's own spelling needs is still in it, and not written out
+	view.HiddenCount = sidecarHumanInputHiddenCount(strings.TrimSpace(request.Task)) - sidecarHumanInputHiddenCount(view.Task) +
+		sidecarHumanInputHiddenCount(request.Call)
 	view.Tainted = request.Tainted
 	view.NotAfterMs = request.NotAfterMs
-	view.Destination = request.Destination.Origin
-	view.Provider = request.Destination.Provider
-	view.Label = request.Destination.Label
-	view.Egress = request.Destination.Egress
-	view.Warning = request.Destination.Warning
+	view.Destination = sidecar.ApprovalUntrustedText(request.Destination.Origin)
+	view.Provider = sidecar.ApprovalUntrustedText(request.Destination.Provider)
+	view.Label = sidecar.ApprovalUntrustedText(request.Destination.Label)
+	view.Egress = sidecar.ApprovalUntrustedText(request.Destination.Egress)
+	view.DestinationFlag = request.Destination.Flag()
 	for _, field := range request.Fields {
 		keep := !field.Saved && field.Kind != "code"
-		view.Fields.Add(&SidecarHumanInputField{Kind: field.Kind, Label: field.Label, Saved: field.Saved, CanSave: keep, CanUseForRun: keep})
+		view.Fields.Add(&SidecarHumanInputField{Kind: field.Kind, Label: sidecar.ApprovalUntrustedText(field.Label), Saved: field.Saved, CanSave: keep, CanUseForRun: keep})
 	}
-	view.CanSubmit = len(request.Fields) > 0
+	view.Answer = SidecarHumanInputAnswerHere
+	if request.NoPresence {
+		view.Answer = SidecarHumanInputAnswerUnavailable
+	}
+	view.CanSubmit = !request.NoPresence && 0 < len(request.Fields)
 	return view
+}
+
+// How many of text's characters a screen would not show, its line feeds apart.
+func sidecarHumanInputHiddenCount(text string) int {
+	count := 0
+	for 0 < len(text) {
+		_, size := utf8.DecodeRuneInString(text)
+		if text[0] != '\n' && sidecar.ApprovalUntrustedHidden(text[:size]) {
+			count += 1
+		}
+		text = text[size:]
+	}
+	return count
 }
 
 // Submit only the displayed fields. The broker still requires independent
@@ -446,6 +496,9 @@ func (self *SidecarHumanInputViewController) respond(version int64, answer *side
 		return sidecar.ErrHumanInputUnavailable
 	}
 	if answer != nil {
+		if prompt.request.NoPresence {
+			return sidecar.ErrHumanInputUnavailable
+		}
 		if len(answer.Values) != len(prompt.request.Fields) {
 			return sidecar.ErrHumanInputField
 		}
