@@ -76,3 +76,8 @@ func (self *SidecarHarness) PreviewRemoteKey() (string, error) {
 func (self *SidecarHarness) RegisterRemoteKey(reference string, confirmed bool) error {
 	return traceWithError(func() error { return ErrSidecarComputeNotBuilt })
 }
+
+// The HTTP client asks no other member: only an enrolled device can.
+func (self *SidecarHarness) RequestManagement(device string, expiresMillis int64) (string, error) {
+	return traceWithReturnError(func() (string, error) { return "", ErrSidecarComputeNotBuilt })
+}
