@@ -1,0 +1,809 @@
+//go:build !ios_extension
+
+package sdk
+
+// sidecar_team_view_controller_test.go -- the Team page's controller over a
+// source the test moves: what each role sees, what a failed read leaves, the
+// deletion's life, and the change to another network. The deletion's tests are
+// the Android app's TeamDeletionTest, carried over with its code.
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+)
+
+const (
+	testTeamNetworkId = "00000000-0000-0000-0000-000000000001"
+	testTeamMemberId  = "00000000-0000-0000-0000-000000000002"
+	testTeamOtherId   = "00000000-0000-0000-0000-000000000003"
+	testTeamName      = "North Fleet"
+)
+
+// The sign-in of a test's view.
+type testTeamMember struct {
+	stateLock sync.Mutex
+	left      bool
+}
+
+func (self *testTeamMember) current() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return !self.left
+}
+
+func (self *testTeamMember) leave() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.left = true
+}
+
+// A Team a test sets, and what was asked of it. Safe for concurrent use.
+type testTeamSource struct {
+	stateLock sync.Mutex
+	now       *sidecarTeamFacts
+	readAt    time.Time
+	changed   map[int]func()
+	waiting   map[int]func(count int64)
+	nextId    int
+
+	factsCount   int
+	refreshCount int
+	ownsCount    int
+	// each deletion sent
+	deleted []sidecarTeamTarget
+	// the networks read and switched to
+	networkReads int
+	switched     []string
+
+	ownsErr     error
+	deleteErr   error
+	networksErr error
+	switchErr   error
+	// what a call waits for, nil for none
+	hold chan struct{}
+}
+
+// An Owner's Team, wholly read.
+func testTeamFacts() *sidecarTeamFacts {
+	return &sidecarTeamFacts{
+		networkId:   testTeamNetworkId,
+		networkName: testTeamName,
+		memberId:    testTeamMemberId,
+		team:        true,
+		tier:        "team",
+		standing:    sidecarTeamStanding{member: true, role: SidecarTeamRoleOwner, roleSigned: true, readsConfig: true},
+
+		people:       sidecarTeamCount{known: true, count: 7},
+		devices:      sidecarTeamCount{known: true, count: 118},
+		authKeys:     sidecarTeamCount{known: true, count: 2},
+		oauthClients: sidecarTeamCount{known: true, count: 1},
+		seatsKnown:   true,
+		seatsPaid:    10,
+		seatsUsed:    7,
+	}
+}
+
+func newTestTeamSource() *testTeamSource {
+	return &testTeamSource{
+		now:     testTeamFacts(),
+		readAt:  time.Now(),
+		changed: map[int]func(){},
+		waiting: map[int]func(count int64){},
+	}
+}
+
+func (self *testTeamSource) listen(changed func()) Sub {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.nextId += 1
+	id := self.nextId
+	self.changed[id] = changed
+	return newSub(func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		delete(self.changed, id)
+	})
+}
+
+func (self *testTeamSource) listenWaiting(waiting func(count int64)) Sub {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.nextId += 1
+	id := self.nextId
+	self.waiting[id] = waiting
+	return newSub(func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		delete(self.waiting, id)
+	})
+}
+
+func (self *testTeamSource) facts() (*sidecarTeamFacts, time.Time) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.factsCount += 1
+	return self.now, self.readAt
+}
+
+func (self *testTeamSource) refresh() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.refreshCount += 1
+}
+
+// Ends a read of the Team, with change made to what it answered last.
+func (self *testTeamSource) read(change func(facts *sidecarTeamFacts)) {
+	self.move(change, true)
+}
+
+// Moves the facts, as a read's end does or as the config alone does.
+func (self *testTeamSource) move(change func(facts *sidecarTeamFacts), read bool) {
+	changed := func() []func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		facts := testTeamFacts()
+		if self.now != nil {
+			*facts = *self.now
+		}
+		facts.unread = nil
+		if change != nil {
+			change(facts)
+		}
+		self.now = facts
+		if read {
+			self.readAt = self.readAt.Add(time.Second)
+		}
+		changed := []func(){}
+		for _, each := range self.changed {
+			changed = append(changed, each)
+		}
+		return changed
+	}()
+	for _, each := range changed {
+		each()
+	}
+}
+
+func (self *testTeamSource) wait(count int64) {
+	waiting := func() []func(count int64) {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		waiting := []func(count int64){}
+		for _, each := range self.waiting {
+			waiting = append(waiting, each)
+		}
+		return waiting
+	}()
+	for _, each := range waiting {
+		each(count)
+	}
+}
+
+func (self *testTeamSource) set(change func(source *testTeamSource)) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	change(self)
+}
+
+func (self *testTeamSource) held(ctx context.Context) error {
+	self.stateLock.Lock()
+	hold := self.hold
+	self.stateLock.Unlock()
+	if hold == nil {
+		return nil
+	}
+	select {
+	case <-hold:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (self *testTeamSource) networks(ctx context.Context) ([]sidecarTeamMembership, bool, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.networkReads += 1
+	if self.networksErr != nil {
+		return nil, false, self.networksErr
+	}
+	return []sidecarTeamMembership{
+		{networkId: testTeamNetworkId, name: testTeamName, role: SidecarTeamRoleOwner, tier: "team"},
+		{networkId: testTeamOtherId, name: "Home", role: SidecarTeamRoleOwner, tier: "free"},
+	}, false, nil
+}
+
+func (self *testTeamSource) switchNetwork(ctx context.Context, networkId string) (string, error) {
+	if err := self.held(ctx); err != nil {
+		return "", err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.switched = append(self.switched, networkId)
+	if self.switchErr != nil {
+		return "", self.switchErr
+	}
+	return "sign-in of " + networkId, nil
+}
+
+func (self *testTeamSource) owns(ctx context.Context, target sidecarTeamTarget) error {
+	self.set(func(source *testTeamSource) { source.ownsCount += 1 })
+	if err := self.held(ctx); err != nil {
+		return err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.ownsErr
+}
+
+func (self *testTeamSource) deleteTeam(ctx context.Context, target sidecarTeamTarget) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.deleted = append(self.deleted, target)
+	return self.deleteErr
+}
+
+// A Team page on a source, and an app that follows it.
+type testTeamView struct {
+	*SidecarTeamViewController
+	t      *testing.T
+	source *testTeamSource
+	member *testTeamMember
+	app    *sidecarTestApp[SidecarTeamSnapshot]
+}
+
+func openTestTeamView(t *testing.T, ownerCtx context.Context, source *testTeamSource) *testTeamView {
+	t.Helper()
+	self := &testTeamView{t: t, source: source, member: &testTeamMember{}}
+	self.SidecarTeamViewController = newSidecarTeamViewController(ownerCtx, source, self.member)
+	self.app = &sidecarTestApp[SidecarTeamSnapshot]{
+		t:         t,
+		since:     self.GetSnapshotSince,
+		versionOf: func(snapshot *SidecarTeamSnapshot) int64 { return snapshot.Version },
+	}
+	self.AddListener(testTeamViewListener(self.app.changed))
+	self.Start()
+	sidecarViewSettle()
+	return self
+}
+
+type testTeamViewListener func()
+
+func (self testTeamViewListener) TeamChanged() {
+	self()
+}
+
+type testTeamDeletedListener func(networkId string)
+
+func (self testTeamDeletedListener) TeamDeleted(networkId string) {
+	self(networkId)
+}
+
+// The rows shown, as section/row, with ! before one that opens nothing.
+func testTeamRows(snapshot *SidecarTeamSnapshot) string {
+	rows := []string{}
+	for _, section := range snapshot.Sections.getAll() {
+		for _, row := range section.Rows.getAll() {
+			name := section.Id + "/" + row.Id
+			if !row.Enabled {
+				name = "!" + name
+			}
+			rows = append(rows, name)
+		}
+	}
+	return strings.Join(rows, " ")
+}
+
+func testTeamRow(t *testing.T, snapshot *SidecarTeamSnapshot, id string) *SidecarTeamRow {
+	t.Helper()
+	for _, section := range snapshot.Sections.getAll() {
+		for _, row := range section.Rows.getAll() {
+			if row.Id == id {
+				return row
+			}
+		}
+	}
+	t.Fatalf("no row %s in %s", id, testTeamRows(snapshot))
+	return nil
+}
+
+// Each role sees its own rows, and no other.
+func TestSidecarTeamViewShowsWhatTheRoleHas(t *testing.T) {
+	member := "people/devices people/waiting access/auth_keys"
+	for role, rows := range map[string]string{
+		SidecarTeamRoleOwner: "people/people people/devices people/waiting access/auth_keys access/oauth_clients !access/roles " +
+			"settings/identity_provider settings/custom_domain settings/audit_log !settings/billing",
+		SidecarTeamRoleAdmin: "people/people people/devices people/waiting access/auth_keys access/oauth_clients !access/roles " +
+			"settings/identity_provider settings/custom_domain settings/audit_log",
+		SidecarTeamRoleItAdmin:      member + " settings/audit_log",
+		SidecarTeamRoleBillingAdmin: member + " settings/audit_log !settings/billing",
+		SidecarTeamRoleMember:       member,
+	} {
+		t.Run(role, func(t *testing.T) {
+			sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+				source := newTestTeamSource()
+				source.now.standing.role = role
+				view := openTestTeamView(t, ownerCtx, source)
+				snapshot := view.GetSnapshot()
+				if shown := testTeamRows(snapshot); shown != rows {
+					t.Errorf("shows %s, want %s", shown, rows)
+				}
+				owner := role == SidecarTeamRoleOwner
+				admin := owner || role == SidecarTeamRoleAdmin
+				if snapshot.RoleId != role || snapshot.AccountId != SidecarTeamAccountMember || snapshot.Read.State != SidecarReadContent {
+					t.Errorf("role %q, account %q, read %q", snapshot.RoleId, snapshot.AccountId, snapshot.Read.State)
+				}
+				if snapshot.ShowAdd != admin || snapshot.ShowServices != admin || snapshot.SeatsKnown != admin || snapshot.ShowDelete != owner {
+					t.Errorf("add %t, services %t, seats %t, delete %t", snapshot.ShowAdd, snapshot.ShowServices, snapshot.SeatsKnown, snapshot.ShowDelete)
+				}
+			})
+		})
+	}
+}
+
+// What the network is, told apart from what is not known yet.
+func TestSidecarTeamViewTellsWhatTheNetworkIs(t *testing.T) {
+	memberless := func(facts *sidecarTeamFacts) {
+		facts.memberId = ""
+		facts.standing = sidecarTeamStanding{readsConfig: true}
+	}
+	for _, test := range []struct {
+		name    string
+		change  func(facts *sidecarTeamFacts)
+		account string
+	}{
+		{"a member", func(facts *sidecarTeamFacts) {}, SidecarTeamAccountMember},
+		{"a converted team's earlier sign-in", memberless, SidecarTeamAccountStanding},
+		{"a personal network", func(facts *sidecarTeamFacts) {
+			memberless(facts)
+			facts.team, facts.tier = false, "pro"
+		}, SidecarTeamAccountPersonal},
+		{"a tier that was not read", func(facts *sidecarTeamFacts) {
+			memberless(facts)
+			facts.team, facts.tier = false, ""
+		}, SidecarTeamAccountUnknown},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+				source := newTestTeamSource()
+				test.change(source.now)
+				view := openTestTeamView(t, ownerCtx, source)
+				snapshot := view.GetSnapshot()
+				if snapshot.AccountId != test.account {
+					t.Fatalf("account %q, want %q", snapshot.AccountId, test.account)
+				}
+				if member := test.account == SidecarTeamAccountMember; snapshot.Sections.Len() == 0 == member || snapshot.ShowDelete != member {
+					t.Fatalf("shows %s, delete %t", testTeamRows(snapshot), snapshot.ShowDelete)
+				}
+			})
+		})
+	}
+}
+
+// Nothing is shown before the first read, a read that fails for a moment takes
+// nothing away and says so, and one the sign-in is refused hides it all.
+func TestSidecarTeamViewKeepsWhatItHeld(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamSource()
+		facts := source.now
+		source.now = nil
+		view := openTestTeamView(t, ownerCtx, source)
+		if state := view.GetSnapshot().Read.State; state != SidecarReadLoading {
+			t.Fatalf("before the first read: %q", state)
+		}
+		source.set(func(source *testTeamSource) { source.now = facts })
+		source.read(nil)
+		sidecarViewSettle()
+		before := view.GetSnapshot()
+
+		view.Refresh()
+		sidecarViewSettle()
+		if snapshot := view.GetSnapshot(); !snapshot.Read.Refreshing || source.refreshCount != 1 {
+			t.Fatalf("refreshing %t after %d reads", snapshot.Read.Refreshing, source.refreshCount)
+		}
+		failed := &sidecarTeamError{code: SidecarTeamErrorFailed}
+		source.read(func(facts *sidecarTeamFacts) {
+			*facts = sidecarTeamFacts{
+				networkId: testTeamNetworkId, networkName: testTeamName, memberId: testTeamMemberId,
+				standing: facts.standing,
+				unread: map[string]*sidecarTeamError{
+					sidecarTeamViewUsage: failed, sidecarTeamViewMembers: failed, sidecarTeamViewDevices: failed,
+					sidecarTeamViewAuthKeys: failed, sidecarTeamViewOauthClients: failed, sidecarTeamViewSettings: failed,
+				},
+			}
+			facts.standing.offline = true
+		})
+		sidecarViewSettle()
+		snapshot := view.GetSnapshot()
+		if snapshot.Read.State != SidecarReadContent || snapshot.Read.Stale != SidecarStaleOffline || snapshot.Read.Refreshing {
+			t.Fatalf("after a failed read: %+v", snapshot.Read)
+		}
+		if snapshot.Read.UpdatedAtMillis != before.Read.UpdatedAtMillis || testTeamRows(snapshot) != testTeamRows(before) ||
+			testTeamRow(t, snapshot, SidecarTeamRowDevices).Count != 118 || snapshot.SeatsPaid != 10 || snapshot.TierId != "team" {
+			t.Fatalf("a failed read took something away: %s", sidecarTestJson(t, snapshot))
+		}
+		if snapshot.AddReasonId != SidecarTeamNotOffline || snapshot.DeleteReasonId != SidecarTeamNotOffline {
+			t.Fatalf("offline, add %q, delete %q", snapshot.AddReasonId, snapshot.DeleteReasonId)
+		}
+
+		source.read(func(facts *sidecarTeamFacts) {
+			facts.refused = &sidecarTeamError{code: SidecarTeamErrorSignedOut}
+		})
+		sidecarViewSettle()
+		snapshot = view.GetSnapshot()
+		if snapshot.Read.State != SidecarReadUnavailable || snapshot.Read.ErrorId != SidecarTeamErrorSignedOut ||
+			snapshot.NetworkName != "" || snapshot.Sections.Len() != 0 {
+			t.Fatalf("after the sign-in was refused: %s", sidecarTestJson(t, snapshot))
+		}
+		view.app.checkGiven()
+	})
+}
+
+// A part that was never read says so in its row, and no other part's row does.
+func TestSidecarTeamViewTellsAPartThatWasNotRead(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamSource()
+		source.now.devices = sidecarTeamCount{}
+		source.now.unread = map[string]*sidecarTeamError{sidecarTeamViewDevices: {code: SidecarTeamErrorFailed}}
+		view := openTestTeamView(t, ownerCtx, source)
+		snapshot := view.GetSnapshot()
+		devices := testTeamRow(t, snapshot, SidecarTeamRowDevices)
+		if devices.HasCount || devices.ReasonId != SidecarTeamNotUnread || !devices.Enabled || snapshot.Read.State != SidecarReadContent {
+			t.Fatalf("devices %+v, read %q", *devices, snapshot.Read.State)
+		}
+		if people := testTeamRow(t, snapshot, SidecarTeamRowPeople); !people.HasCount || people.ReasonId != "" {
+			t.Fatalf("people %+v", *people)
+		}
+	})
+}
+
+// A role that moved in the config takes its rows with it at once, without a
+// read, and one the config does not sign shows none.
+func TestSidecarTeamViewFollowsTheRole(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamSource()
+		view := openTestTeamView(t, ownerCtx, source)
+		source.move(func(facts *sidecarTeamFacts) { facts.standing.role = SidecarTeamRoleMember }, false)
+		sidecarViewSettle()
+		if snapshot := view.GetSnapshot(); snapshot.RoleId != SidecarTeamRoleMember || snapshot.ShowAdd || snapshot.SeatsKnown {
+			t.Fatalf("still shows an Owner's page: %s", sidecarTestJson(t, snapshot))
+		}
+		source.move(func(facts *sidecarTeamFacts) {
+			facts.standing.role = SidecarTeamRoleOwner
+			facts.standing.roleSigned = false
+		}, false)
+		sidecarViewSettle()
+		snapshot := view.GetSnapshot()
+		if snapshot.RoleId != "" || snapshot.ShowAdd || snapshot.AddReasonId != SidecarTeamNotUnsigned {
+			t.Fatalf("an unsigned role shows %s", sidecarTestJson(t, snapshot))
+		}
+		if source.refreshCount != 0 {
+			t.Fatalf("%d reads for a role that moved", source.refreshCount)
+		}
+	})
+}
+
+// What waits comes first, and only what this person can do something about.
+func TestSidecarTeamViewAttention(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamSource()
+		source.now.owedMemberIds = []string{testTeamOtherId}
+		view := openTestTeamView(t, ownerCtx, source)
+		attention := func() string {
+			ids := []string{}
+			for _, each := range view.GetSnapshot().Attention.getAll() {
+				ids = append(ids, each.Id)
+			}
+			return strings.Join(ids, " ")
+		}
+		if ids := attention(); ids != SidecarTeamAttentionRemovals {
+			t.Fatalf("waits: %q", ids)
+		}
+		source.wait(3)
+		sidecarViewSettle()
+		if ids := attention(); ids != SidecarTeamAttentionWaiting+" "+SidecarTeamAttentionRemovals {
+			t.Fatalf("waits: %q", ids)
+		}
+		if row := testTeamRow(t, view.GetSnapshot(), SidecarTeamRowWaiting); !row.HasCount || row.Count != 3 {
+			t.Fatalf("the row says %+v", *row)
+		}
+		source.move(func(facts *sidecarTeamFacts) { facts.standing.role = SidecarTeamRoleItAdmin }, false)
+		source.wait(0)
+		sidecarViewSettle()
+		if ids := attention(); ids != "" {
+			t.Fatalf("waits: %q", ids)
+		}
+	})
+}
+
+// The deletion opened and checked, waiting for the name.
+func (self *testTeamView) confirmOwner() *SidecarTeamDeletion {
+	self.t.Helper()
+	self.OpenDeletion()
+	sidecarViewSettle()
+	deletion := self.GetSnapshot().Deletion
+	if deletion == nil || deletion.StateId != SidecarTeamStepConfirm || deletion.NetworkName != testTeamName || deletion.CanConfirm {
+		self.t.Fatalf("the deletion opened as %+v", deletion)
+	}
+	return deletion
+}
+
+// Exactly the Team's name, and an Owner checked again, make one request.
+func TestSidecarTeamDeletionNeedsTheNameAndTheOwner(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamSource()
+		view := openTestTeamView(t, ownerCtx, source)
+		gone := []string{}
+		listener := testTeamDeletedListener(func(networkId string) { gone = append(gone, networkId) })
+		deletion := view.confirmOwner()
+		for _, typed := range []string{"", " North Fleet", "North Fleet ", "north fleet", "North  Fleet"} {
+			view.SetDeletionName(deletion.Id, typed)
+			view.ConfirmDeletion(deletion.Id, listener)
+			sidecarViewSettle()
+			if len(source.deleted) != 0 || view.GetSnapshot().Deletion.CanConfirm {
+				t.Fatalf("%q was taken for the name", typed)
+			}
+		}
+		view.SetDeletionName(deletion.Id, testTeamName)
+		view.ConfirmDeletion(deletion.Id+1, listener)
+		sidecarViewSettle()
+		if len(source.deleted) != 0 || !view.GetSnapshot().Deletion.CanConfirm {
+			t.Fatal("another opening's confirmation was taken")
+		}
+		hold := make(chan struct{})
+		source.set(func(source *testTeamSource) { source.hold = hold })
+		checks := source.ownsCount
+		view.ConfirmDeletion(deletion.Id, listener)
+		view.ConfirmDeletion(deletion.Id, listener)
+		view.CancelDeletion(deletion.Id)
+		view.OpenDeletion()
+		sidecarViewSettle()
+		if len(source.deleted) != 0 || view.GetSnapshot().Deletion.StateId != SidecarTeamStepSending ||
+			view.GetSnapshot().DeleteReasonId != SidecarTeamNotBusy {
+			t.Fatalf("before the check answered: %d sent, %+v", len(source.deleted), view.GetSnapshot().Deletion)
+		}
+		close(hold)
+		sidecarViewSettle()
+		target := sidecarTeamTarget{networkId: testTeamNetworkId, networkName: testTeamName, memberId: testTeamMemberId}
+		if !slices.Equal(source.deleted, []sidecarTeamTarget{target}) || source.ownsCount != checks+1 {
+			t.Fatalf("sent %v after %d checks", source.deleted, source.ownsCount-checks)
+		}
+		view.ConfirmDeletion(deletion.Id, listener)
+		sidecarViewSettle()
+		if state := view.GetSnapshot().Deletion.StateId; state != SidecarTeamStepDone || len(source.deleted) != 1 || !slices.Equal(gone, []string{testTeamNetworkId}) {
+			t.Fatalf("state %q, %d sent, told %v", state, len(source.deleted), gone)
+		}
+	})
+}
+
+// Every change of whose Team it is ends the prompt that was open, and a cancel
+// does.
+func TestSidecarTeamDeletionEndsWithItsScope(t *testing.T) {
+	for name, change := range map[string]func(facts *sidecarTeamFacts){
+		"another member":  func(facts *sidecarTeamFacts) { facts.memberId = testTeamOtherId },
+		"another name":    func(facts *sidecarTeamFacts) { facts.networkName = "Renamed" },
+		"another network": func(facts *sidecarTeamFacts) { facts.networkId = testTeamOtherId },
+		"another role":    func(facts *sidecarTeamFacts) { facts.standing.role = SidecarTeamRoleAdmin },
+		"no membership":   func(facts *sidecarTeamFacts) { facts.standing.member = false },
+	} {
+		t.Run(name, func(t *testing.T) {
+			sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+				source := newTestTeamSource()
+				view := openTestTeamView(t, ownerCtx, source)
+				before := source.now
+				deletion := view.confirmOwner()
+				view.SetDeletionName(deletion.Id, testTeamName)
+				source.read(change)
+				view.ConfirmDeletion(deletion.Id, nil)
+				sidecarViewSettle()
+				if view.GetSnapshot().Deletion != nil {
+					t.Fatal("the prompt outlived what it was opened for")
+				}
+				source.read(func(facts *sidecarTeamFacts) { *facts = *before })
+				view.ConfirmDeletion(deletion.Id, nil)
+				sidecarViewSettle()
+				if len(source.deleted) != 0 {
+					t.Fatal("an earlier prompt was taken")
+				}
+			})
+		})
+	}
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamSource()
+		view := openTestTeamView(t, ownerCtx, source)
+		deletion := view.confirmOwner()
+		view.SetDeletionName(deletion.Id, testTeamName)
+		view.CancelDeletion(deletion.Id)
+		view.ConfirmDeletion(deletion.Id, nil)
+		sidecarViewSettle()
+		if view.GetSnapshot().Deletion != nil || len(source.deleted) != 0 {
+			t.Fatal("a cancelled prompt was taken")
+		}
+	})
+}
+
+// Only a signed Owner is offered it, and a check that says no opens nothing.
+func TestSidecarTeamDeletionIsAnOwnersAlone(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamSource()
+		view := openTestTeamView(t, ownerCtx, source)
+		for _, change := range []func(facts *sidecarTeamFacts){
+			func(facts *sidecarTeamFacts) { facts.standing.role = SidecarTeamRoleAdmin },
+			func(facts *sidecarTeamFacts) {
+				facts.standing.role, facts.standing.roleSigned = SidecarTeamRoleOwner, false
+			},
+			func(facts *sidecarTeamFacts) { facts.standing.roleSigned, facts.networkName = true, "" },
+		} {
+			source.read(change)
+			view.OpenDeletion()
+			sidecarViewSettle()
+			if view.GetSnapshot().Deletion != nil || source.ownsCount != 0 {
+				t.Fatalf("opened for %+v", source.now.standing)
+			}
+		}
+		source.set(func(source *testTeamSource) { source.ownsErr = &sidecarTeamError{code: SidecarTeamErrorRole} })
+		source.read(func(facts *sidecarTeamFacts) { facts.networkName = testTeamName })
+		view.OpenDeletion()
+		sidecarViewSettle()
+		deletion := view.GetSnapshot().Deletion
+		if deletion == nil || deletion.StateId != SidecarTeamStepFailed || deletion.ErrorId != SidecarTeamErrorRole {
+			t.Fatalf("a check that said no: %+v", deletion)
+		}
+	})
+}
+
+// A refusal and an answer that was lost keep their explanation, are not sent
+// again by themselves, and let the person open another.
+func TestSidecarTeamDeletionIsSentOnce(t *testing.T) {
+	for _, refusal := range []*sidecarTeamError{
+		{code: "refused", message: "Owner changed"},
+		{code: SidecarTeamErrorUnknown},
+	} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			source := newTestTeamSource()
+			source.deleteErr = refusal
+			view := openTestTeamView(t, ownerCtx, source)
+			told := false
+			first := view.confirmOwner()
+			view.SetDeletionName(first.Id, testTeamName)
+			view.ConfirmDeletion(first.Id, testTeamDeletedListener(func(networkId string) { told = true }))
+			sidecarViewSettle()
+			deletion := view.GetSnapshot().Deletion
+			if deletion.StateId != SidecarTeamStepFailed || deletion.ErrorId != refusal.code || deletion.ErrorMessage != refusal.message || told {
+				t.Fatalf("after %q: %+v, told %t", refusal.code, deletion, told)
+			}
+			if source.refreshCount != 1 {
+				t.Fatalf("%d reads of what is true now", source.refreshCount)
+			}
+			source.read(nil)
+			view.ConfirmDeletion(first.Id, nil)
+			sidecarViewSettle()
+			if len(source.deleted) != 1 || view.GetSnapshot().Deletion.ErrorId != refusal.code {
+				t.Fatalf("%d sent, %+v", len(source.deleted), view.GetSnapshot().Deletion)
+			}
+			if next := view.confirmOwner(); next.Id == first.Id || next.ErrorId != "" {
+				t.Fatalf("the next opening is %+v", next)
+			}
+		})
+	}
+}
+
+// The app hears that the Team is gone though its screen closed meanwhile.
+func TestSidecarTeamDeletionIsToldAfterTheScreen(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamSource()
+		view := openTestTeamView(t, ownerCtx, source)
+		deletion := view.confirmOwner()
+		view.SetDeletionName(deletion.Id, testTeamName)
+		sidecarViewSettle()
+		hold := make(chan struct{})
+		source.set(func(source *testTeamSource) { source.hold = hold })
+		gone := ""
+		view.ConfirmDeletion(deletion.Id, testTeamDeletedListener(func(networkId string) { gone = networkId }))
+		synctest.Wait()
+		view.Close()
+		close(hold)
+		sidecarViewSettle()
+		if gone != testTeamNetworkId || len(source.deleted) != 1 {
+			t.Fatalf("told %q, %d sent", gone, len(source.deleted))
+		}
+	})
+}
+
+// A stop closes what was not sent.
+func TestSidecarTeamDeletionEndsWithItsScreen(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamSource()
+		view := openTestTeamView(t, ownerCtx, source)
+		view.confirmOwner()
+		view.Stop()
+		view.Start()
+		sidecarViewSettle()
+		if view.GetSnapshot().Deletion != nil {
+			t.Fatal("the prompt was there when the screen came back")
+		}
+	})
+}
+
+// The switcher reads when it is opened, signs in once to a network it lists,
+// and forgets the sign-in with the screen.
+func TestSidecarTeamViewSwitchesNetwork(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamSource()
+		view := openTestTeamView(t, ownerCtx, source)
+		if source.networkReads != 0 {
+			t.Fatal("the networks were read before the switcher opened")
+		}
+		view.OpenNetworks()
+		sidecarViewSettle()
+		snapshot := view.GetSnapshot()
+		rows := snapshot.Networks.getAll()
+		if snapshot.NetworksRead.State != SidecarReadContent || len(rows) != 2 || !rows[0].Current || rows[1].Current {
+			t.Fatalf("the switcher has %s", sidecarTestJson(t, snapshot.Networks))
+		}
+		view.SwitchNetwork(testTeamNetworkId)
+		view.SwitchNetwork("not listed")
+		sidecarViewSettle()
+		if len(source.switched) != 0 {
+			t.Fatalf("switched to %v", source.switched)
+		}
+		view.SwitchNetwork(testTeamOtherId)
+		view.SwitchNetwork(testTeamOtherId)
+		sidecarViewSettle()
+		switching := view.GetSnapshot().Switching
+		if len(source.switched) != 1 || switching == nil || switching.StateId != SidecarTeamStepDone || switching.ByJwt == "" {
+			t.Fatalf("%d sent, %+v", len(source.switched), switching)
+		}
+		view.Stop()
+		if view.GetSnapshot().Switching != nil {
+			t.Fatal("the sign-in outlived the screen")
+		}
+	})
+}
+
+// A network that asks for its own sign-in changes nothing, and says why.
+func TestSidecarTeamViewKeepsTheNetworkASwitchRefused(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamSource()
+		source.switchErr = &sidecarTeamError{code: "refused", message: "This team signs in with its own provider."}
+		view := openTestTeamView(t, ownerCtx, source)
+		view.OpenNetworks()
+		sidecarViewSettle()
+		view.SwitchNetwork(testTeamOtherId)
+		sidecarViewSettle()
+		snapshot := view.GetSnapshot()
+		if snapshot.Switching.StateId != SidecarTeamStepFailed || snapshot.Switching.ErrorId != "refused" || snapshot.Switching.ErrorMessage == "" ||
+			snapshot.Switching.ByJwt != "" || snapshot.NetworkName != testTeamName {
+			t.Fatalf("after a refusal: %+v", snapshot.Switching)
+		}
+	})
+}
+
+// Another sign-in, the same person's included, ends the page for good.
+func TestSidecarTeamViewEndsWithItsSignIn(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamSource()
+		view := openTestTeamView(t, ownerCtx, source)
+		view.OpenNetworks()
+		sidecarViewSettle()
+		view.member.leave()
+		source.read(nil)
+		sidecarViewSettle()
+		snapshot := view.GetSnapshot()
+		if snapshot.Read.State != SidecarReadUnavailable || snapshot.Read.ErrorId != SidecarTeamErrorSignedOut || snapshot.NetworkName != "" ||
+			snapshot.Networks.Len() != 0 || snapshot.Sections.Len() != 0 {
+			t.Fatalf("after the sign-in ended: %s", sidecarTestJson(t, snapshot))
+		}
+		view.OpenDeletion()
+		view.OpenNetworks()
+		sidecarViewSettle()
+		if source.ownsCount != 0 || source.networkReads != 1 {
+			t.Fatalf("%d checks and %d reads for a sign-in that ended", source.ownsCount, source.networkReads)
+		}
+	})
+}
