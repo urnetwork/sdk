@@ -103,6 +103,9 @@ type sidecarTeamSettings struct {
 	// DNS presentation limits without the final dot. Nonpositive rejects every name.
 	MailPolicyNameMaxBytes  int
 	MailPolicyLabelMaxBytes int
+	// How long a pre-approved auth key's Delegation may take to land and its bundle to be made, beside CallTimeout
+	// (sidecar.PreApprovalSettings, its defaults). Must not be nil.
+	PreApproval *sidecar.PreApprovalSettings
 }
 
 // The defaults, a fresh value each call.
@@ -120,6 +123,7 @@ func defaultSidecarTeamSettings() *sidecarTeamSettings {
 		MailPolicyReviewLifetime:    5 * time.Minute,
 		MailPolicyNameMaxBytes:      253,
 		MailPolicyLabelMaxBytes:     63,
+		PreApproval:                 sidecar.DefaultPreApprovalSettings(),
 	}
 }
 

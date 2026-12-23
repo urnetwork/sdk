@@ -925,7 +925,7 @@ func (self *SidecarTeam) preApproveAuthKey(tagIds []sidecar.Id, maxUses int, aut
 	if authKeyId == nil || expireTime == nil {
 		return "", nil, &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "the server's answer names no key to pre-approve"}
 	}
-	settings := sidecar.DefaultPreApprovalSettings()
+	settings := self.settings.PreApproval
 	ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout+settings.LandTimeout+settings.DeliverTimeout)
 	defer cancel()
 	authKey, delegationId, err := self.core.preApproveAuthKey(ctx, &sidecar.PreApprovalArgs{
