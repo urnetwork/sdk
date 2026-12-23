@@ -23,15 +23,10 @@ const errorIdInternal = "internal_error"
 type cAdapterAccountDeletionCancelPageCallback struct {
 	cbResult C.urnet_account_deletion_cancel_page_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterAccountDeletionCancelPageCallback) Result(url string, errorId string) {
 	defer cgoGuard("urnet_account_deletion_cancel_page_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	url_ := cString(string(url))
 	errorId_ := cString(string(errorId))
 	C.urnet_invoke_account_deletion_cancel_page(self.cbResult, self.userData, url_, errorId_)
@@ -42,15 +37,10 @@ func (self *cAdapterAccountDeletionCancelPageCallback) Result(url string, errorI
 type cAdapterAccountDeletionListener struct {
 	cbAccountDeletionChanged C.urnet_account_deletion_cb
 	userData                 unsafe.Pointer
-	calls                    *listenerCalls
 }
 
 func (self *cAdapterAccountDeletionListener) AccountDeletionChanged(snapshot *sdk.AccountDeletionSnapshot) {
 	defer cgoGuard("urnet_account_deletion_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	snapshot_ := cJson(snapshot, "urnet_account_deletion_cb")
 	C.urnet_invoke_account_deletion(self.cbAccountDeletionChanged, self.userData, snapshot_)
 	if snapshot_ != nil {
@@ -61,15 +51,10 @@ func (self *cAdapterAccountDeletionListener) AccountDeletionChanged(snapshot *sd
 type cAdapterAccountEpochsCallback struct {
 	cbResult C.urnet_account_epochs_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterAccountEpochsCallback) Result(result *sdk.AccountEpochsResult, errParam error) {
 	defer cgoGuard("urnet_account_epochs_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_account_epochs_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -87,15 +72,10 @@ func (self *cAdapterAccountEpochsCallback) Result(result *sdk.AccountEpochsResul
 type cAdapterAccountPointsSnapshotListener struct {
 	cbAccountPointsSnapshotChanged C.urnet_account_points_snapshot_cb
 	userData                       unsafe.Pointer
-	calls                          *listenerCalls
 }
 
 func (self *cAdapterAccountPointsSnapshotListener) AccountPointsSnapshotChanged(snapshot *sdk.AccountPointsSnapshot) {
 	defer cgoGuard("urnet_account_points_snapshot_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	snapshot_ := cJson(snapshot, "urnet_account_points_snapshot_cb")
 	C.urnet_invoke_account_points_snapshot(self.cbAccountPointsSnapshotChanged, self.userData, snapshot_)
 	if snapshot_ != nil {
@@ -106,15 +86,10 @@ func (self *cAdapterAccountPointsSnapshotListener) AccountPointsSnapshotChanged(
 type cAdapterAccountPreferencesGetCallback struct {
 	cbResult C.urnet_account_preferences_get_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterAccountPreferencesGetCallback) Result(result *sdk.AccountPreferencesGetResult, errParam error) {
 	defer cgoGuard("urnet_account_preferences_get_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_account_preferences_get_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -132,15 +107,10 @@ func (self *cAdapterAccountPreferencesGetCallback) Result(result *sdk.AccountPre
 type cAdapterAccountPreferencesSetCallback struct {
 	cbResult C.urnet_account_preferences_set_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterAccountPreferencesSetCallback) Result(result *sdk.AccountPreferencesSetResult, errParam error) {
 	defer cgoGuard("urnet_account_preferences_set_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_account_preferences_set_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -158,45 +128,30 @@ func (self *cAdapterAccountPreferencesSetCallback) Result(result *sdk.AccountPre
 type cAdapterAccountSignInRequiredListener struct {
 	cbAccountSignInRequired C.urnet_account_sign_in_required_cb
 	userData                unsafe.Pointer
-	calls                   *listenerCalls
 }
 
 func (self *cAdapterAccountSignInRequiredListener) AccountSignInRequired() {
 	defer cgoGuard("urnet_account_sign_in_required_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_account_sign_in_required(self.cbAccountSignInRequired, self.userData)
 }
 
 type cAdapterAccountWalletsListener struct {
 	cbAccountWalletsChanged C.urnet_account_wallets_cb
 	userData                unsafe.Pointer
-	calls                   *listenerCalls
 }
 
 func (self *cAdapterAccountWalletsListener) AccountWalletsChanged() {
 	defer cgoGuard("urnet_account_wallets_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_account_wallets(self.cbAccountWalletsChanged, self.userData)
 }
 
 type cAdapterActiveNetworkSpaceChangeListener struct {
 	cbActiveNetworkSpaceChanged C.urnet_active_network_space_change_cb
 	userData                    unsafe.Pointer
-	calls                       *listenerCalls
 }
 
 func (self *cAdapterActiveNetworkSpaceChangeListener) ActiveNetworkSpaceChanged(networkSpace *sdk.NetworkSpace) {
 	defer cgoGuard("urnet_active_network_space_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	networkSpace_ := C.uint64_t(newHandle(networkSpace))
 	C.urnet_invoke_active_network_space_change(self.cbActiveNetworkSpaceChanged, self.userData, networkSpace_)
 }
@@ -204,15 +159,10 @@ func (self *cAdapterActiveNetworkSpaceChangeListener) ActiveNetworkSpaceChanged(
 type cAdapterAddAuthCallback struct {
 	cbResult C.urnet_add_auth_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterAddAuthCallback) Result(result *sdk.AddAuthResult, errParam error) {
 	defer cgoGuard("urnet_add_auth_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_add_auth_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -230,30 +180,20 @@ func (self *cAdapterAddAuthCallback) Result(result *sdk.AddAuthResult, errParam 
 type cAdapterAdvancedProviderSettingsChangeListener struct {
 	cbAdvancedProviderSettingsChanged C.urnet_advanced_provider_settings_change_cb
 	userData                          unsafe.Pointer
-	calls                             *listenerCalls
 }
 
 func (self *cAdapterAdvancedProviderSettingsChangeListener) AdvancedProviderSettingsChanged() {
 	defer cgoGuard("urnet_advanced_provider_settings_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_advanced_provider_settings_change(self.cbAdvancedProviderSettingsChanged, self.userData)
 }
 
 type cAdapterAdvancedSettingsListener struct {
 	cbAdvancedSettingsChanged C.urnet_advanced_settings_cb
 	userData                  unsafe.Pointer
-	calls                     *listenerCalls
 }
 
 func (self *cAdapterAdvancedSettingsListener) AdvancedSettingsChanged(snapshot *sdk.AdvancedSettingsSnapshot) {
 	defer cgoGuard("urnet_advanced_settings_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	snapshot_ := cJson(snapshot, "urnet_advanced_settings_cb")
 	C.urnet_invoke_advanced_settings(self.cbAdvancedSettingsChanged, self.userData, snapshot_)
 	if snapshot_ != nil {
@@ -264,45 +204,30 @@ func (self *cAdapterAdvancedSettingsListener) AdvancedSettingsChanged(snapshot *
 type cAdapterAllowForegroundChangeListener struct {
 	cbAllowForegroundChanged C.urnet_allow_foreground_change_cb
 	userData                 unsafe.Pointer
-	calls                    *listenerCalls
 }
 
 func (self *cAdapterAllowForegroundChangeListener) AllowForegroundChanged(allowForeground bool) {
 	defer cgoGuard("urnet_allow_foreground_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_allow_foreground_change(self.cbAllowForegroundChanged, self.userData, C.bool(bool(allowForeground)))
 }
 
 type cAdapterAllowProductUpdatesListener struct {
 	cbStateChanged C.urnet_allow_product_updates_cb
 	userData       unsafe.Pointer
-	calls          *listenerCalls
 }
 
 func (self *cAdapterAllowProductUpdatesListener) StateChanged(p0 bool) {
 	defer cgoGuard("urnet_allow_product_updates_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_allow_product_updates(self.cbStateChanged, self.userData, C.bool(bool(p0)))
 }
 
 type cAdapterAppearanceChangeListener struct {
 	cbAppearanceChanged C.urnet_appearance_change_cb
 	userData            unsafe.Pointer
-	calls               *listenerCalls
 }
 
 func (self *cAdapterAppearanceChangeListener) AppearanceChanged(appearance string) {
 	defer cgoGuard("urnet_appearance_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	appearance_ := cString(string(appearance))
 	C.urnet_invoke_appearance_change(self.cbAppearanceChanged, self.userData, appearance_)
 	cStringFree(appearance_)
@@ -311,15 +236,10 @@ func (self *cAdapterAppearanceChangeListener) AppearanceChanged(appearance strin
 type cAdapterAuthCodeCreateCallback struct {
 	cbResult C.urnet_auth_code_create_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterAuthCodeCreateCallback) Result(result *sdk.AuthCodeCreateResult, errParam error) {
 	defer cgoGuard("urnet_auth_code_create_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_auth_code_create_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -337,15 +257,10 @@ func (self *cAdapterAuthCodeCreateCallback) Result(result *sdk.AuthCodeCreateRes
 type cAdapterAuthCodeLoginCallback struct {
 	cbResult C.urnet_auth_code_login_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterAuthCodeLoginCallback) Result(result *sdk.AuthCodeLoginResult, errParam error) {
 	defer cgoGuard("urnet_auth_code_login_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_auth_code_login_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -363,15 +278,10 @@ func (self *cAdapterAuthCodeLoginCallback) Result(result *sdk.AuthCodeLoginResul
 type cAdapterAuthEmailChangeCallback struct {
 	cbResult C.urnet_auth_email_change_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterAuthEmailChangeCallback) Result(result *sdk.AuthEmailChangeResult, errParam error) {
 	defer cgoGuard("urnet_auth_email_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_auth_email_change_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -389,15 +299,10 @@ func (self *cAdapterAuthEmailChangeCallback) Result(result *sdk.AuthEmailChangeR
 type cAdapterAuthEmailChangeCancelCallback struct {
 	cbResult C.urnet_auth_email_change_cancel_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterAuthEmailChangeCancelCallback) Result(result *sdk.AuthEmailChangeCancelResult, errParam error) {
 	defer cgoGuard("urnet_auth_email_change_cancel_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_auth_email_change_cancel_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -415,15 +320,10 @@ func (self *cAdapterAuthEmailChangeCancelCallback) Result(result *sdk.AuthEmailC
 type cAdapterAuthEmailChangeConfirmCallback struct {
 	cbResult C.urnet_auth_email_change_confirm_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterAuthEmailChangeConfirmCallback) Result(result *sdk.AuthEmailChangeConfirmResult, errParam error) {
 	defer cgoGuard("urnet_auth_email_change_confirm_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_auth_email_change_confirm_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -441,15 +341,10 @@ func (self *cAdapterAuthEmailChangeConfirmCallback) Result(result *sdk.AuthEmail
 type cAdapterAuthEmailChangeConfirmRecheckCallback struct {
 	cbResult C.urnet_auth_email_change_confirm_recheck_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterAuthEmailChangeConfirmRecheckCallback) Result(result *sdk.AuthEmailChangeConfirmRecheck, errParam error) {
 	defer cgoGuard("urnet_auth_email_change_confirm_recheck_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_auth_email_change_confirm_recheck_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -467,15 +362,10 @@ func (self *cAdapterAuthEmailChangeConfirmRecheckCallback) Result(result *sdk.Au
 type cAdapterAuthEmailChangeRecheckCallback struct {
 	cbResult C.urnet_auth_email_change_recheck_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterAuthEmailChangeRecheckCallback) Result(result *sdk.AuthEmailChangeRecheck, errParam error) {
 	defer cgoGuard("urnet_auth_email_change_recheck_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_auth_email_change_recheck_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -493,15 +383,10 @@ func (self *cAdapterAuthEmailChangeRecheckCallback) Result(result *sdk.AuthEmail
 type cAdapterAuthEmailChangeStatusCallback struct {
 	cbResult C.urnet_auth_email_change_status_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterAuthEmailChangeStatusCallback) Result(result *sdk.AuthEmailChangeStatusResult, errParam error) {
 	defer cgoGuard("urnet_auth_email_change_status_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_auth_email_change_status_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -519,15 +404,10 @@ func (self *cAdapterAuthEmailChangeStatusCallback) Result(result *sdk.AuthEmailC
 type cAdapterAuthLoginCallback struct {
 	cbResult C.urnet_auth_login_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterAuthLoginCallback) Result(result *sdk.AuthLoginResult, errParam error) {
 	defer cgoGuard("urnet_auth_login_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_auth_login_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -545,15 +425,10 @@ func (self *cAdapterAuthLoginCallback) Result(result *sdk.AuthLoginResult, errPa
 type cAdapterAuthLoginWithPasswordCallback struct {
 	cbResult C.urnet_auth_login_with_password_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterAuthLoginWithPasswordCallback) Result(result *sdk.AuthLoginWithPasswordResult, errParam error) {
 	defer cgoGuard("urnet_auth_login_with_password_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_auth_login_with_password_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -571,15 +446,10 @@ func (self *cAdapterAuthLoginWithPasswordCallback) Result(result *sdk.AuthLoginW
 type cAdapterAuthLogoutEventListener struct {
 	cbAuthLogoutEvent C.urnet_auth_logout_event_cb
 	userData          unsafe.Pointer
-	calls             *listenerCalls
 }
 
 func (self *cAdapterAuthLogoutEventListener) AuthLogoutEvent(generation int64, cause string) {
 	defer cgoGuard("urnet_auth_logout_event_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	cause_ := cString(string(cause))
 	C.urnet_invoke_auth_logout_event(self.cbAuthLogoutEvent, self.userData, C.int64_t(int64(generation)), cause_)
 	cStringFree(cause_)
@@ -588,30 +458,20 @@ func (self *cAdapterAuthLogoutEventListener) AuthLogoutEvent(generation int64, c
 type cAdapterAuthLogoutListener struct {
 	cbAuthLogout C.urnet_auth_logout_cb
 	userData     unsafe.Pointer
-	calls        *listenerCalls
 }
 
 func (self *cAdapterAuthLogoutListener) AuthLogout() {
 	defer cgoGuard("urnet_auth_logout_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_auth_logout(self.cbAuthLogout, self.userData)
 }
 
 type cAdapterAuthNetworkClientCallback struct {
 	cbResult C.urnet_auth_network_client_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterAuthNetworkClientCallback) Result(result *sdk.AuthNetworkClientResult, errParam error) {
 	defer cgoGuard("urnet_auth_network_client_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_auth_network_client_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -629,15 +489,10 @@ func (self *cAdapterAuthNetworkClientCallback) Result(result *sdk.AuthNetworkCli
 type cAdapterAuthPasswordResetCallback struct {
 	cbResult C.urnet_auth_password_reset_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterAuthPasswordResetCallback) Result(result *sdk.AuthPasswordResetResult, errParam error) {
 	defer cgoGuard("urnet_auth_password_reset_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_auth_password_reset_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -655,15 +510,10 @@ func (self *cAdapterAuthPasswordResetCallback) Result(result *sdk.AuthPasswordRe
 type cAdapterAuthVerifyCallback struct {
 	cbResult C.urnet_auth_verify_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterAuthVerifyCallback) Result(result *sdk.AuthVerifyResult, errParam error) {
 	defer cgoGuard("urnet_auth_verify_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_auth_verify_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -681,15 +531,10 @@ func (self *cAdapterAuthVerifyCallback) Result(result *sdk.AuthVerifyResult, err
 type cAdapterAuthVerifySendCallback struct {
 	cbResult C.urnet_auth_verify_send_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterAuthVerifySendCallback) Result(result *sdk.AuthVerifySendResult, errParam error) {
 	defer cgoGuard("urnet_auth_verify_send_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_auth_verify_send_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -707,15 +552,10 @@ func (self *cAdapterAuthVerifySendCallback) Result(result *sdk.AuthVerifySendRes
 type cAdapterAuthWalletChallengeCallback struct {
 	cbResult C.urnet_auth_wallet_challenge_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterAuthWalletChallengeCallback) Result(result *sdk.AuthWalletChallengeResult, errParam error) {
 	defer cgoGuard("urnet_auth_wallet_challenge_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_auth_wallet_challenge_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -733,15 +573,10 @@ func (self *cAdapterAuthWalletChallengeCallback) Result(result *sdk.AuthWalletCh
 type cAdapterBittensorConvertEstimateCallback struct {
 	cbResult C.urnet_bittensor_convert_estimate_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterBittensorConvertEstimateCallback) Result(result *sdk.BittensorConvertEstimateResult, errParam error) {
 	defer cgoGuard("urnet_bittensor_convert_estimate_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_bittensor_convert_estimate_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -759,15 +594,10 @@ func (self *cAdapterBittensorConvertEstimateCallback) Result(result *sdk.Bittens
 type cAdapterBittensorConvertReceiptCallback struct {
 	cbResult C.urnet_bittensor_convert_receipt_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterBittensorConvertReceiptCallback) Result(result *sdk.BittensorConvertReceipt, errParam error) {
 	defer cgoGuard("urnet_bittensor_convert_receipt_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_bittensor_convert_receipt_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -785,15 +615,10 @@ func (self *cAdapterBittensorConvertReceiptCallback) Result(result *sdk.Bittenso
 type cAdapterBittensorConvertSubmitCallback struct {
 	cbResult C.urnet_bittensor_convert_submit_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterBittensorConvertSubmitCallback) Result(result *sdk.BittensorConvertSubmission, errParam error) {
 	defer cgoGuard("urnet_bittensor_convert_submit_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_bittensor_convert_submit_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -811,15 +636,10 @@ func (self *cAdapterBittensorConvertSubmitCallback) Result(result *sdk.Bittensor
 type cAdapterBittensorLocalKeyFlowListener struct {
 	cbBittensorLocalKeyFlowChanged C.urnet_bittensor_local_key_flow_cb
 	userData                       unsafe.Pointer
-	calls                          *listenerCalls
 }
 
 func (self *cAdapterBittensorLocalKeyFlowListener) BittensorLocalKeyFlowChanged() {
 	defer cgoGuard("urnet_bittensor_local_key_flow_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_bittensor_local_key_flow(self.cbBittensorLocalKeyFlowChanged, self.userData)
 }
 
@@ -831,7 +651,6 @@ type cAdapterBittensorLocalKeyStore struct {
 	cbReadNote   C.urnet_bittensor_local_key_store_read_note_cb
 	cbWriteNote  C.urnet_bittensor_local_key_store_write_note_cb
 	userData     unsafe.Pointer
-	calls        *listenerCalls
 }
 
 func (self *cAdapterBittensorLocalKeyStore) AddKey(networkId string, mnemonic string, address string) bool {
@@ -894,10 +713,6 @@ func (self *cAdapterBittensorLocalKeyStore) ReadNote(networkId string, name stri
 
 func (self *cAdapterBittensorLocalKeyStore) WriteNote(networkId string, name string, value string) {
 	defer cgoGuard("urnet_bittensor_local_key_store_write_note_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	networkId_ := cString(string(networkId))
 	name_ := cString(string(name))
 	value_ := cString(string(value))
@@ -910,15 +725,10 @@ func (self *cAdapterBittensorLocalKeyStore) WriteNote(networkId string, name str
 type cAdapterBlockActionOverridesChangeListener struct {
 	cbBlockActionOverridesChanged C.urnet_block_action_overrides_change_cb
 	userData                      unsafe.Pointer
-	calls                         *listenerCalls
 }
 
 func (self *cAdapterBlockActionOverridesChangeListener) BlockActionOverridesChanged(blockActionOverrides *sdk.BlockActionOverrideList) {
 	defer cgoGuard("urnet_block_action_overrides_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	blockActionOverrides_ := cJson(blockActionOverrides, "urnet_block_action_overrides_change_cb")
 	C.urnet_invoke_block_action_overrides_change(self.cbBlockActionOverridesChanged, self.userData, blockActionOverrides_)
 	if blockActionOverrides_ != nil {
@@ -929,30 +739,20 @@ func (self *cAdapterBlockActionOverridesChangeListener) BlockActionOverridesChan
 type cAdapterBlockActionStatsListener struct {
 	cbBlockActionStatsChanged C.urnet_block_action_stats_cb
 	userData                  unsafe.Pointer
-	calls                     *listenerCalls
 }
 
 func (self *cAdapterBlockActionStatsListener) BlockActionStatsChanged() {
 	defer cgoGuard("urnet_block_action_stats_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_block_action_stats(self.cbBlockActionStatsChanged, self.userData)
 }
 
 type cAdapterBlockActionWindowChangeListener struct {
 	cbBlockActionWindowChanged C.urnet_block_action_window_change_cb
 	userData                   unsafe.Pointer
-	calls                      *listenerCalls
 }
 
 func (self *cAdapterBlockActionWindowChangeListener) BlockActionWindowChanged(blockActionWindow *sdk.BlockActionWindow) {
 	defer cgoGuard("urnet_block_action_window_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	blockActionWindow_ := cJson(blockActionWindow, "urnet_block_action_window_change_cb")
 	C.urnet_invoke_block_action_window_change(self.cbBlockActionWindowChanged, self.userData, blockActionWindow_)
 	if blockActionWindow_ != nil {
@@ -963,30 +763,20 @@ func (self *cAdapterBlockActionWindowChangeListener) BlockActionWindowChanged(bl
 type cAdapterBlockActionsListener struct {
 	cbBlockActionsChanged C.urnet_block_actions_cb
 	userData              unsafe.Pointer
-	calls                 *listenerCalls
 }
 
 func (self *cAdapterBlockActionsListener) BlockActionsChanged() {
 	defer cgoGuard("urnet_block_actions_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_block_actions(self.cbBlockActionsChanged, self.userData)
 }
 
 type cAdapterBlockStatsChangeListener struct {
 	cbBlockStatsChanged C.urnet_block_stats_change_cb
 	userData            unsafe.Pointer
-	calls               *listenerCalls
 }
 
 func (self *cAdapterBlockStatsChangeListener) BlockStatsChanged(blockStats *sdk.BlockStats) {
 	defer cgoGuard("urnet_block_stats_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	blockStats_ := cJson(blockStats, "urnet_block_stats_change_cb")
 	C.urnet_invoke_block_stats_change(self.cbBlockStatsChanged, self.userData, blockStats_)
 	if blockStats_ != nil {
@@ -997,45 +787,30 @@ func (self *cAdapterBlockStatsChangeListener) BlockStatsChanged(blockStats *sdk.
 type cAdapterBlockedLocationsListener struct {
 	cbBlockedLocationsChanged C.urnet_blocked_locations_cb
 	userData                  unsafe.Pointer
-	calls                     *listenerCalls
 }
 
 func (self *cAdapterBlockedLocationsListener) BlockedLocationsChanged() {
 	defer cgoGuard("urnet_blocked_locations_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_blocked_locations(self.cbBlockedLocationsChanged, self.userData)
 }
 
 type cAdapterBlockerEnabledChangeListener struct {
 	cbBlockerEnabledChanged C.urnet_blocker_enabled_change_cb
 	userData                unsafe.Pointer
-	calls                   *listenerCalls
 }
 
 func (self *cAdapterBlockerEnabledChangeListener) BlockerEnabledChanged(blockerEnabled bool) {
 	defer cgoGuard("urnet_blocker_enabled_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_blocker_enabled_change(self.cbBlockerEnabledChanged, self.userData, C.bool(bool(blockerEnabled)))
 }
 
 type cAdapterBridgeStatusChangeListener struct {
 	cbBridgeStatusChanged C.urnet_bridge_status_change_cb
 	userData              unsafe.Pointer
-	calls                 *listenerCalls
 }
 
 func (self *cAdapterBridgeStatusChangeListener) BridgeStatusChanged(status *sdk.BridgeStatus) {
 	defer cgoGuard("urnet_bridge_status_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	status_ := cJson(status, "urnet_bridge_status_change_cb")
 	C.urnet_invoke_bridge_status_change(self.cbBridgeStatusChanged, self.userData, status_)
 	if status_ != nil {
@@ -1046,60 +821,40 @@ func (self *cAdapterBridgeStatusChangeListener) BridgeStatusChanged(status *sdk.
 type cAdapterCanPromptIntroFunnelChangeListener struct {
 	cbCanPromptIntroFunnelChanged C.urnet_can_prompt_intro_funnel_change_cb
 	userData                      unsafe.Pointer
-	calls                         *listenerCalls
 }
 
 func (self *cAdapterCanPromptIntroFunnelChangeListener) CanPromptIntroFunnelChanged(canPromptIntroFunnel bool) {
 	defer cgoGuard("urnet_can_prompt_intro_funnel_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_can_prompt_intro_funnel_change(self.cbCanPromptIntroFunnelChanged, self.userData, C.bool(bool(canPromptIntroFunnel)))
 }
 
 type cAdapterCanReferChangeListener struct {
 	cbCanReferChanged C.urnet_can_refer_change_cb
 	userData          unsafe.Pointer
-	calls             *listenerCalls
 }
 
 func (self *cAdapterCanReferChangeListener) CanReferChanged(canRefer bool) {
 	defer cgoGuard("urnet_can_refer_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_can_refer_change(self.cbCanReferChanged, self.userData, C.bool(bool(canRefer)))
 }
 
 type cAdapterCanShowRatingDialogChangeListener struct {
 	cbCanShowRatingDialogChanged C.urnet_can_show_rating_dialog_change_cb
 	userData                     unsafe.Pointer
-	calls                        *listenerCalls
 }
 
 func (self *cAdapterCanShowRatingDialogChangeListener) CanShowRatingDialogChanged(canShowRatingDialog bool) {
 	defer cgoGuard("urnet_can_show_rating_dialog_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_can_show_rating_dialog_change(self.cbCanShowRatingDialogChanged, self.userData, C.bool(bool(canShowRatingDialog)))
 }
 
 type cAdapterChangeNetworkNameCallback struct {
 	cbResult C.urnet_change_network_name_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterChangeNetworkNameCallback) Result(result *sdk.ChangeNetworkNameResult, errParam error) {
 	defer cgoGuard("urnet_change_network_name_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_change_network_name_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -1117,15 +872,10 @@ func (self *cAdapterChangeNetworkNameCallback) Result(result *sdk.ChangeNetworkN
 type cAdapterCheckBalanceCodeCallback struct {
 	cbResult C.urnet_check_balance_code_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterCheckBalanceCodeCallback) Result(result *sdk.CheckBalanceCodeResult, errParam error) {
 	defer cgoGuard("urnet_check_balance_code_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_check_balance_code_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -1143,15 +893,10 @@ func (self *cAdapterCheckBalanceCodeCallback) Result(result *sdk.CheckBalanceCod
 type cAdapterClaimNetworkNameCallback struct {
 	cbResult C.urnet_claim_network_name_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterClaimNetworkNameCallback) Result(result *sdk.ClaimNetworkNameResult, errParam error) {
 	defer cgoGuard("urnet_claim_network_name_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_claim_network_name_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -1169,15 +914,10 @@ func (self *cAdapterClaimNetworkNameCallback) Result(result *sdk.ClaimNetworkNam
 type cAdapterClientEventsSendCallback struct {
 	cbResult C.urnet_client_events_send_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterClientEventsSendCallback) Result(result *sdk.ClientEventsSendResult, errParam error) {
 	defer cgoGuard("urnet_client_events_send_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_client_events_send_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -1195,15 +935,10 @@ func (self *cAdapterClientEventsSendCallback) Result(result *sdk.ClientEventsSen
 type cAdapterClientLimitStatusChangeListener struct {
 	cbClientLimitStatusChanged C.urnet_client_limit_status_change_cb
 	userData                   unsafe.Pointer
-	calls                      *listenerCalls
 }
 
 func (self *cAdapterClientLimitStatusChangeListener) ClientLimitStatusChanged(status *sdk.ClientLimitStatus) {
 	defer cgoGuard("urnet_client_limit_status_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	status_ := cJson(status, "urnet_client_limit_status_change_cb")
 	C.urnet_invoke_client_limit_status_change(self.cbClientLimitStatusChanged, self.userData, status_)
 	if status_ != nil {
@@ -1214,15 +949,10 @@ func (self *cAdapterClientLimitStatusChangeListener) ClientLimitStatusChanged(st
 type cAdapterClientRefreshIntegrityListener struct {
 	cbClientRefreshInvalid C.urnet_client_refresh_integrity_cb
 	userData               unsafe.Pointer
-	calls                  *listenerCalls
 }
 
 func (self *cAdapterClientRefreshIntegrityListener) ClientRefreshInvalid(notice *sdk.ClientRefreshIntegrityNotice) {
 	defer cgoGuard("urnet_client_refresh_integrity_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	notice_ := C.uint64_t(newHandle(notice))
 	C.urnet_invoke_client_refresh_integrity(self.cbClientRefreshInvalid, self.userData, notice_)
 }
@@ -1230,15 +960,10 @@ func (self *cAdapterClientRefreshIntegrityListener) ClientRefreshInvalid(notice 
 type cAdapterClientSessionListener struct {
 	cbClientSessionsChanged C.urnet_client_session_cb
 	userData                unsafe.Pointer
-	calls                   *listenerCalls
 }
 
 func (self *cAdapterClientSessionListener) ClientSessionsChanged(snapshot *sdk.ClientSessionSnapshot) {
 	defer cgoGuard("urnet_client_session_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	snapshot_ := C.uint64_t(newHandle(snapshot))
 	C.urnet_invoke_client_session(self.cbClientSessionsChanged, self.userData, snapshot_)
 }
@@ -1246,30 +971,20 @@ func (self *cAdapterClientSessionListener) ClientSessionsChanged(snapshot *sdk.C
 type cAdapterCommitCallback struct {
 	cbComplete C.urnet_commit_cb
 	userData   unsafe.Pointer
-	calls      *listenerCalls
 }
 
 func (self *cAdapterCommitCallback) Complete(success bool) {
 	defer cgoGuard("urnet_commit_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_commit(self.cbComplete, self.userData, C.bool(bool(success)))
 }
 
 type cAdapterComputeApiCallback struct {
 	cbResult C.urnet_compute_api_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterComputeApiCallback) Result(result *sdk.ComputeApiResult, errParam error) {
 	defer cgoGuard("urnet_compute_api_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_compute_api_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -1287,15 +1002,10 @@ func (self *cAdapterComputeApiCallback) Result(result *sdk.ComputeApiResult, err
 type cAdapterComputeModelBytesCallback struct {
 	cbResult C.urnet_compute_model_bytes_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterComputeModelBytesCallback) Result(result []byte, errParam error) {
 	defer cgoGuard("urnet_compute_model_bytes_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	var result_ *C.uint8_t
 	if 0 < len(result) {
 		result_ = (*C.uint8_t)(unsafe.Pointer(&result[0]))
@@ -1313,15 +1023,10 @@ func (self *cAdapterComputeModelBytesCallback) Result(result []byte, errParam er
 type cAdapterConnectAdmissionCallback struct {
 	cbConnectAdmissionAnswered C.urnet_connect_admission_cb
 	userData                   unsafe.Pointer
-	calls                      *listenerCalls
 }
 
 func (self *cAdapterConnectAdmissionCallback) ConnectAdmissionAnswered(admission string) {
 	defer cgoGuard("urnet_connect_admission_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	admission_ := cString(string(admission))
 	C.urnet_invoke_connect_admission(self.cbConnectAdmissionAnswered, self.userData, admission_)
 	cStringFree(admission_)
@@ -1330,30 +1035,20 @@ func (self *cAdapterConnectAdmissionCallback) ConnectAdmissionAnswered(admission
 type cAdapterConnectChangeListener struct {
 	cbConnectChanged C.urnet_connect_change_cb
 	userData         unsafe.Pointer
-	calls            *listenerCalls
 }
 
 func (self *cAdapterConnectChangeListener) ConnectChanged(connectEnabled bool) {
 	defer cgoGuard("urnet_connect_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_connect_change(self.cbConnectChanged, self.userData, C.bool(bool(connectEnabled)))
 }
 
 type cAdapterConnectLocationChangeListener struct {
 	cbConnectLocationChanged C.urnet_connect_location_change_cb
 	userData                 unsafe.Pointer
-	calls                    *listenerCalls
 }
 
 func (self *cAdapterConnectLocationChangeListener) ConnectLocationChanged(location *sdk.ConnectLocation) {
 	defer cgoGuard("urnet_connect_location_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	location_ := cJson(location, "urnet_connect_location_change_cb")
 	C.urnet_invoke_connect_location_change(self.cbConnectLocationChanged, self.userData, location_)
 	if location_ != nil {
@@ -1364,15 +1059,10 @@ func (self *cAdapterConnectLocationChangeListener) ConnectLocationChanged(locati
 type cAdapterConnectSnapshotListener struct {
 	cbConnectSnapshotChanged C.urnet_connect_snapshot_cb
 	userData                 unsafe.Pointer
-	calls                    *listenerCalls
 }
 
 func (self *cAdapterConnectSnapshotListener) ConnectSnapshotChanged(snapshot *sdk.ConnectSnapshot) {
 	defer cgoGuard("urnet_connect_snapshot_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	snapshot_ := cJson(snapshot, "urnet_connect_snapshot_cb")
 	C.urnet_invoke_connect_snapshot(self.cbConnectSnapshotChanged, self.userData, snapshot_)
 	if snapshot_ != nil {
@@ -1383,60 +1073,40 @@ func (self *cAdapterConnectSnapshotListener) ConnectSnapshotChanged(snapshot *sd
 type cAdapterConnectStartGateListener struct {
 	cbConnectStartGateChanged C.urnet_connect_start_gate_cb
 	userData                  unsafe.Pointer
-	calls                     *listenerCalls
 }
 
 func (self *cAdapterConnectStartGateListener) ConnectStartGateChanged() {
 	defer cgoGuard("urnet_connect_start_gate_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_connect_start_gate(self.cbConnectStartGateChanged, self.userData)
 }
 
 type cAdapterConnectedProviderLocationChangeListener struct {
 	cbConnectedProviderLocationsChanged C.urnet_connected_provider_location_change_cb
 	userData                            unsafe.Pointer
-	calls                               *listenerCalls
 }
 
 func (self *cAdapterConnectedProviderLocationChangeListener) ConnectedProviderLocationsChanged() {
 	defer cgoGuard("urnet_connected_provider_location_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_connected_provider_location_change(self.cbConnectedProviderLocationsChanged, self.userData)
 }
 
 type cAdapterConnectionStatusListener struct {
 	cbConnectionStatusChanged C.urnet_connection_status_cb
 	userData                  unsafe.Pointer
-	calls                     *listenerCalls
 }
 
 func (self *cAdapterConnectionStatusListener) ConnectionStatusChanged() {
 	defer cgoGuard("urnet_connection_status_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_connection_status(self.cbConnectionStatusChanged, self.userData)
 }
 
 type cAdapterContractDetailsChangeListener struct {
 	cbContractDetailsChanged C.urnet_contract_details_change_cb
 	userData                 unsafe.Pointer
-	calls                    *listenerCalls
 }
 
 func (self *cAdapterContractDetailsChangeListener) ContractDetailsChanged(contractDetails *sdk.ContractDetails) {
 	defer cgoGuard("urnet_contract_details_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	contractDetails_ := cJson(contractDetails, "urnet_contract_details_change_cb")
 	C.urnet_invoke_contract_details_change(self.cbContractDetailsChanged, self.userData, contractDetails_)
 	if contractDetails_ != nil {
@@ -1447,30 +1117,20 @@ func (self *cAdapterContractDetailsChangeListener) ContractDetailsChanged(contra
 type cAdapterContractRowsListener struct {
 	cbContractRowsChanged C.urnet_contract_rows_cb
 	userData              unsafe.Pointer
-	calls                 *listenerCalls
 }
 
 func (self *cAdapterContractRowsListener) ContractRowsChanged() {
 	defer cgoGuard("urnet_contract_rows_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_contract_rows(self.cbContractRowsChanged, self.userData)
 }
 
 type cAdapterContractStatsChangeListener struct {
 	cbContractStatsChanged C.urnet_contract_stats_change_cb
 	userData               unsafe.Pointer
-	calls                  *listenerCalls
 }
 
 func (self *cAdapterContractStatsChangeListener) ContractStatsChanged(contractStats *sdk.ContractStats) {
 	defer cgoGuard("urnet_contract_stats_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	contractStats_ := cJson(contractStats, "urnet_contract_stats_change_cb")
 	C.urnet_invoke_contract_stats_change(self.cbContractStatsChanged, self.userData, contractStats_)
 	if contractStats_ != nil {
@@ -1481,15 +1141,10 @@ func (self *cAdapterContractStatsChangeListener) ContractStatsChanged(contractSt
 type cAdapterContractStatusChangeListener struct {
 	cbContractStatusChanged C.urnet_contract_status_change_cb
 	userData                unsafe.Pointer
-	calls                   *listenerCalls
 }
 
 func (self *cAdapterContractStatusChangeListener) ContractStatusChanged(contractStatus *sdk.ContractStatus) {
 	defer cgoGuard("urnet_contract_status_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	contractStatus_ := cJson(contractStatus, "urnet_contract_status_change_cb")
 	C.urnet_invoke_contract_status_change(self.cbContractStatusChanged, self.userData, contractStatus_)
 	if contractStatus_ != nil {
@@ -1500,15 +1155,10 @@ func (self *cAdapterContractStatusChangeListener) ContractStatusChanged(contract
 type cAdapterCrashReportListener struct {
 	cbCrashReportChanged C.urnet_crash_report_cb
 	userData             unsafe.Pointer
-	calls                *listenerCalls
 }
 
 func (self *cAdapterCrashReportListener) CrashReportChanged(snapshot *sdk.CrashReportSnapshot) {
 	defer cgoGuard("urnet_crash_report_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	snapshot_ := cJson(snapshot, "urnet_crash_report_cb")
 	C.urnet_invoke_crash_report(self.cbCrashReportChanged, self.userData, snapshot_)
 	if snapshot_ != nil {
@@ -1519,15 +1169,10 @@ func (self *cAdapterCrashReportListener) CrashReportChanged(snapshot *sdk.CrashR
 type cAdapterCreateAccountWalletCallback struct {
 	cbResult C.urnet_create_account_wallet_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterCreateAccountWalletCallback) Result(result *sdk.CreateAccountWalletResult, errParam error) {
 	defer cgoGuard("urnet_create_account_wallet_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_create_account_wallet_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -1545,15 +1190,10 @@ func (self *cAdapterCreateAccountWalletCallback) Result(result *sdk.CreateAccoun
 type cAdapterCreateApiKeyCallback struct {
 	cbResult C.urnet_create_api_key_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterCreateApiKeyCallback) Result(result *sdk.CreateApiKeyResult, errParam error) {
 	defer cgoGuard("urnet_create_api_key_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_create_api_key_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -1571,15 +1211,10 @@ func (self *cAdapterCreateApiKeyCallback) Result(result *sdk.CreateApiKeyResult,
 type cAdapterCreateProxyOpenVpnProfileCallback struct {
 	cbResult C.urnet_create_proxy_open_vpn_profile_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterCreateProxyOpenVpnProfileCallback) Result(result *sdk.CreateProxyOpenVpnProfileResult, errParam error) {
 	defer cgoGuard("urnet_create_proxy_open_vpn_profile_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_create_proxy_open_vpn_profile_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -1597,15 +1232,10 @@ func (self *cAdapterCreateProxyOpenVpnProfileCallback) Result(result *sdk.Create
 type cAdapterCreateProxyWgConfigCallback struct {
 	cbResult C.urnet_create_proxy_wg_config_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterCreateProxyWgConfigCallback) Result(result *sdk.CreateProxyWgConfigResult, errParam error) {
 	defer cgoGuard("urnet_create_proxy_wg_config_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_create_proxy_wg_config_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -1623,30 +1253,20 @@ func (self *cAdapterCreateProxyWgConfigCallback) Result(result *sdk.CreateProxyW
 type cAdapterCryptoInvoiceListener struct {
 	cbCryptoInvoiceChanged C.urnet_crypto_invoice_cb
 	userData               unsafe.Pointer
-	calls                  *listenerCalls
 }
 
 func (self *cAdapterCryptoInvoiceListener) CryptoInvoiceChanged() {
 	defer cgoGuard("urnet_crypto_invoice_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_crypto_invoice(self.cbCryptoInvoiceChanged, self.userData)
 }
 
 type cAdapterCryptoPaymentAssetsCallback struct {
 	cbResult C.urnet_crypto_payment_assets_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterCryptoPaymentAssetsCallback) Result(result *sdk.CryptoPaymentAssetsResult, errParam error) {
 	defer cgoGuard("urnet_crypto_payment_assets_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_crypto_payment_assets_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -1664,15 +1284,10 @@ func (self *cAdapterCryptoPaymentAssetsCallback) Result(result *sdk.CryptoPaymen
 type cAdapterCryptoPaymentIntentCallback struct {
 	cbResult C.urnet_crypto_payment_intent_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterCryptoPaymentIntentCallback) Result(result *sdk.CryptoPaymentIntentResult, errParam error) {
 	defer cgoGuard("urnet_crypto_payment_intent_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_crypto_payment_intent_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -1690,15 +1305,10 @@ func (self *cAdapterCryptoPaymentIntentCallback) Result(result *sdk.CryptoPaymen
 type cAdapterCryptoPaymentStatusCallback struct {
 	cbResult C.urnet_crypto_payment_status_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterCryptoPaymentStatusCallback) Result(result *sdk.CryptoPaymentStatusResult, errParam error) {
 	defer cgoGuard("urnet_crypto_payment_status_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_crypto_payment_status_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -1716,30 +1326,20 @@ func (self *cAdapterCryptoPaymentStatusCallback) Result(result *sdk.CryptoPaymen
 type cAdapterDataLeaderboardListener struct {
 	cbDataLeaderboardChanged C.urnet_data_leaderboard_cb
 	userData                 unsafe.Pointer
-	calls                    *listenerCalls
 }
 
 func (self *cAdapterDataLeaderboardListener) DataLeaderboardChanged() {
 	defer cgoGuard("urnet_data_leaderboard_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_data_leaderboard(self.cbDataLeaderboardChanged, self.userData)
 }
 
 type cAdapterDefaultLocationChangeListener struct {
 	cbDefaultLocationChanged C.urnet_default_location_change_cb
 	userData                 unsafe.Pointer
-	calls                    *listenerCalls
 }
 
 func (self *cAdapterDefaultLocationChangeListener) DefaultLocationChanged(location *sdk.ConnectLocation) {
 	defer cgoGuard("urnet_default_location_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	location_ := cJson(location, "urnet_default_location_change_cb")
 	C.urnet_invoke_default_location_change(self.cbDefaultLocationChanged, self.userData, location_)
 	if location_ != nil {
@@ -1750,15 +1350,10 @@ func (self *cAdapterDefaultLocationChangeListener) DefaultLocationChanged(locati
 type cAdapterDeleteApiKeyCallback struct {
 	cbResult C.urnet_delete_api_key_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterDeleteApiKeyCallback) Result(result *sdk.DeleteApiKeyResult, errParam error) {
 	defer cgoGuard("urnet_delete_api_key_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_delete_api_key_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -1776,45 +1371,30 @@ func (self *cAdapterDeleteApiKeyCallback) Result(result *sdk.DeleteApiKeyResult,
 type cAdapterDeviceConfigurationChangedListener struct {
 	cbDeviceConfigurationChanged C.urnet_device_configuration_changed_cb
 	userData                     unsafe.Pointer
-	calls                        *listenerCalls
 }
 
 func (self *cAdapterDeviceConfigurationChangedListener) DeviceConfigurationChanged() {
 	defer cgoGuard("urnet_device_configuration_changed_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_device_configuration_changed(self.cbDeviceConfigurationChanged, self.userData)
 }
 
 type cAdapterDeviceRecreatedListener struct {
 	cbDeviceRecreated C.urnet_device_recreated_cb
 	userData          unsafe.Pointer
-	calls             *listenerCalls
 }
 
 func (self *cAdapterDeviceRecreatedListener) DeviceRecreated() {
 	defer cgoGuard("urnet_device_recreated_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_device_recreated(self.cbDeviceRecreated, self.userData)
 }
 
 type cAdapterDeviceSetNameCallback struct {
 	cbResult C.urnet_device_set_name_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterDeviceSetNameCallback) Result(result *sdk.DeviceSetNameResult, errParam error) {
 	defer cgoGuard("urnet_device_set_name_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_device_set_name_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -1832,15 +1412,10 @@ func (self *cAdapterDeviceSetNameCallback) Result(result *sdk.DeviceSetNameResul
 type cAdapterDnsLookupWindowChangeListener struct {
 	cbDnsLookupWindowChanged C.urnet_dns_lookup_window_change_cb
 	userData                 unsafe.Pointer
-	calls                    *listenerCalls
 }
 
 func (self *cAdapterDnsLookupWindowChangeListener) DnsLookupWindowChanged(dnsLookupWindow *sdk.DnsLookupWindow) {
 	defer cgoGuard("urnet_dns_lookup_window_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	dnsLookupWindow_ := cJson(dnsLookupWindow, "urnet_dns_lookup_window_change_cb")
 	C.urnet_invoke_dns_lookup_window_change(self.cbDnsLookupWindowChanged, self.userData, dnsLookupWindow_)
 	if dnsLookupWindow_ != nil {
@@ -1851,30 +1426,20 @@ func (self *cAdapterDnsLookupWindowChangeListener) DnsLookupWindowChanged(dnsLoo
 type cAdapterDnsLookupsListener struct {
 	cbDnsLookupsChanged C.urnet_dns_lookups_cb
 	userData            unsafe.Pointer
-	calls               *listenerCalls
 }
 
 func (self *cAdapterDnsLookupsListener) DnsLookupsChanged() {
 	defer cgoGuard("urnet_dns_lookups_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_dns_lookups(self.cbDnsLookupsChanged, self.userData)
 }
 
 type cAdapterDnsResolverSettingsChangeListener struct {
 	cbDnsResolverSettingsChanged C.urnet_dns_resolver_settings_change_cb
 	userData                     unsafe.Pointer
-	calls                        *listenerCalls
 }
 
 func (self *cAdapterDnsResolverSettingsChangeListener) DnsResolverSettingsChanged(dnsResolverSettings *sdk.DnsResolverSettings) {
 	defer cgoGuard("urnet_dns_resolver_settings_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	dnsResolverSettings_ := cJson(dnsResolverSettings, "urnet_dns_resolver_settings_change_cb")
 	C.urnet_invoke_dns_resolver_settings_change(self.cbDnsResolverSettingsChanged, self.userData, dnsResolverSettings_)
 	if dnsResolverSettings_ != nil {
@@ -1885,15 +1450,10 @@ func (self *cAdapterDnsResolverSettingsChangeListener) DnsResolverSettingsChange
 type cAdapterDnsResolverStatusChangeListener struct {
 	cbDnsResolverStatusChanged C.urnet_dns_resolver_status_change_cb
 	userData                   unsafe.Pointer
-	calls                      *listenerCalls
 }
 
 func (self *cAdapterDnsResolverStatusChangeListener) DnsResolverStatusChanged(dnsResolverStatus *sdk.DnsResolverStatus) {
 	defer cgoGuard("urnet_dns_resolver_status_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	dnsResolverStatus_ := cJson(dnsResolverStatus, "urnet_dns_resolver_status_change_cb")
 	C.urnet_invoke_dns_resolver_status_change(self.cbDnsResolverStatusChanged, self.userData, dnsResolverStatus_)
 	if dnsResolverStatus_ != nil {
@@ -1904,15 +1464,10 @@ func (self *cAdapterDnsResolverStatusChangeListener) DnsResolverStatusChanged(dn
 type cAdapterEarlyAccessCallback struct {
 	cbResult C.urnet_early_access_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterEarlyAccessCallback) Result(result *sdk.EarlyAccessResult, errParam error) {
 	defer cgoGuard("urnet_early_access_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_early_access_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -1930,15 +1485,10 @@ func (self *cAdapterEarlyAccessCallback) Result(result *sdk.EarlyAccessResult, e
 type cAdapterEarningsEmailViewListener struct {
 	cbEarningsEmailViewChanged C.urnet_earnings_email_view_cb
 	userData                   unsafe.Pointer
-	calls                      *listenerCalls
 }
 
 func (self *cAdapterEarningsEmailViewListener) EarningsEmailViewChanged(view *sdk.EarningsEmailView, errorCode string) {
 	defer cgoGuard("urnet_earnings_email_view_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	view_ := cJson(view, "urnet_earnings_email_view_cb")
 	errorCode_ := cString(string(errorCode))
 	C.urnet_invoke_earnings_email_view(self.cbEarningsEmailViewChanged, self.userData, view_, errorCode_)
@@ -1951,15 +1501,10 @@ func (self *cAdapterEarningsEmailViewListener) EarningsEmailViewChanged(view *sd
 type cAdapterEpochEarningsEmailGetCallback struct {
 	cbResult C.urnet_epoch_earnings_email_get_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterEpochEarningsEmailGetCallback) Result(result *sdk.EpochEarningsEmailResult, errParam error) {
 	defer cgoGuard("urnet_epoch_earnings_email_get_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_epoch_earnings_email_get_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -1977,15 +1522,10 @@ func (self *cAdapterEpochEarningsEmailGetCallback) Result(result *sdk.EpochEarni
 type cAdapterEpochEarningsEmailSetCallback struct {
 	cbResult C.urnet_epoch_earnings_email_set_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterEpochEarningsEmailSetCallback) Result(result *sdk.EpochEarningsEmailSetResult, errParam error) {
 	defer cgoGuard("urnet_epoch_earnings_email_set_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_epoch_earnings_email_set_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -2003,15 +1543,10 @@ func (self *cAdapterEpochEarningsEmailSetCallback) Result(result *sdk.EpochEarni
 type cAdapterExitFilterStatusChangeListener struct {
 	cbExitFilterStatusChanged C.urnet_exit_filter_status_change_cb
 	userData                  unsafe.Pointer
-	calls                     *listenerCalls
 }
 
 func (self *cAdapterExitFilterStatusChangeListener) ExitFilterStatusChanged(exitFilterStatus string) {
 	defer cgoGuard("urnet_exit_filter_status_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	exitFilterStatus_ := cString(string(exitFilterStatus))
 	C.urnet_invoke_exit_filter_status_change(self.cbExitFilterStatusChanged, self.userData, exitFilterStatus_)
 	cStringFree(exitFilterStatus_)
@@ -2020,15 +1555,10 @@ func (self *cAdapterExitFilterStatusChangeListener) ExitFilterStatusChanged(exit
 type cAdapterExtenderProvideStatusChangeListener struct {
 	cbExtenderProvideStatusChanged C.urnet_extender_provide_status_change_cb
 	userData                       unsafe.Pointer
-	calls                          *listenerCalls
 }
 
 func (self *cAdapterExtenderProvideStatusChangeListener) ExtenderProvideStatusChanged(status *sdk.ExtenderProvideStatus) {
 	defer cgoGuard("urnet_extender_provide_status_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	status_ := cJson(status, "urnet_extender_provide_status_change_cb")
 	C.urnet_invoke_extender_provide_status_change(self.cbExtenderProvideStatusChanged, self.userData, status_)
 	if status_ != nil {
@@ -2039,15 +1569,10 @@ func (self *cAdapterExtenderProvideStatusChangeListener) ExtenderProvideStatusCh
 type cAdapterExtenderStatusChangeListener struct {
 	cbExtenderStatusChanged C.urnet_extender_status_change_cb
 	userData                unsafe.Pointer
-	calls                   *listenerCalls
 }
 
 func (self *cAdapterExtenderStatusChangeListener) ExtenderStatusChanged(status *sdk.ExtenderStatus) {
 	defer cgoGuard("urnet_extender_status_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	status_ := cJson(status, "urnet_extender_status_change_cb")
 	C.urnet_invoke_extender_status_change(self.cbExtenderStatusChanged, self.userData, status_)
 	if status_ != nil {
@@ -2058,15 +1583,10 @@ func (self *cAdapterExtenderStatusChangeListener) ExtenderStatusChanged(status *
 type cAdapterExtenderViewControllerListener struct {
 	cbExtenderStatusChanged C.urnet_extender_view_controller_cb
 	userData                unsafe.Pointer
-	calls                   *listenerCalls
 }
 
 func (self *cAdapterExtenderViewControllerListener) ExtenderStatusChanged(status *sdk.ExtenderStatus) {
 	defer cgoGuard("urnet_extender_view_controller_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	status_ := cJson(status, "urnet_extender_view_controller_cb")
 	C.urnet_invoke_extender_view_controller(self.cbExtenderStatusChanged, self.userData, status_)
 	if status_ != nil {
@@ -2077,15 +1597,10 @@ func (self *cAdapterExtenderViewControllerListener) ExtenderStatusChanged(status
 type cAdapterFeedbackSendErrorListener struct {
 	cbMessage C.urnet_feedback_send_error_cb
 	userData  unsafe.Pointer
-	calls     *listenerCalls
 }
 
 func (self *cAdapterFeedbackSendErrorListener) Message(p0 string) {
 	defer cgoGuard("urnet_feedback_send_error_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	p0_ := cString(string(p0))
 	C.urnet_invoke_feedback_send_error(self.cbMessage, self.userData, p0_)
 	cStringFree(p0_)
@@ -2094,22 +1609,16 @@ func (self *cAdapterFeedbackSendErrorListener) Message(p0 string) {
 type cAdapterFeedbackSendSuccessListener struct {
 	cbSuccess C.urnet_feedback_send_success_cb
 	userData  unsafe.Pointer
-	calls     *listenerCalls
 }
 
 func (self *cAdapterFeedbackSendSuccessListener) Success() {
 	defer cgoGuard("urnet_feedback_send_success_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_feedback_send_success(self.cbSuccess, self.userData)
 }
 
 type cAdapterFileEditorGuard struct {
 	cbVerifyFileMember C.urnet_file_editor_guard_cb
 	userData           unsafe.Pointer
-	calls              *listenerCalls
 }
 
 func (self *cAdapterFileEditorGuard) VerifyFileMember() bool {
@@ -2121,30 +1630,20 @@ func (self *cAdapterFileEditorGuard) VerifyFileMember() bool {
 type cAdapterFileEditorListener struct {
 	cbOnFileEditorChanged C.urnet_file_editor_cb
 	userData              unsafe.Pointer
-	calls                 *listenerCalls
 }
 
 func (self *cAdapterFileEditorListener) OnFileEditorChanged() {
 	defer cgoGuard("urnet_file_editor_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_file_editor(self.cbOnFileEditorChanged, self.userData)
 }
 
 type cAdapterFilteredLocationsListener struct {
 	cbFilteredLocationsChanged C.urnet_filtered_locations_cb
 	userData                   unsafe.Pointer
-	calls                      *listenerCalls
 }
 
 func (self *cAdapterFilteredLocationsListener) FilteredLocationsChanged(locations *sdk.FilteredLocations, state string) {
 	defer cgoGuard("urnet_filtered_locations_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	locations_ := cJson(locations, "urnet_filtered_locations_cb")
 	state_ := cString(string(state))
 	C.urnet_invoke_filtered_locations(self.cbFilteredLocationsChanged, self.userData, locations_, state_)
@@ -2157,15 +1656,10 @@ func (self *cAdapterFilteredLocationsListener) FilteredLocationsChanged(location
 type cAdapterFindLocationsCallback struct {
 	cbResult C.urnet_find_locations_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterFindLocationsCallback) Result(result *sdk.FindLocationsResult, errParam error) {
 	defer cgoGuard("urnet_find_locations_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_find_locations_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -2183,15 +1677,10 @@ func (self *cAdapterFindLocationsCallback) Result(result *sdk.FindLocationsResul
 type cAdapterFindProviderCarriersCallback struct {
 	cbResult C.urnet_find_provider_carriers_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterFindProviderCarriersCallback) Result(result *sdk.FindProviderCarriersResult, errParam error) {
 	defer cgoGuard("urnet_find_provider_carriers_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_find_provider_carriers_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -2209,15 +1698,10 @@ func (self *cAdapterFindProviderCarriersCallback) Result(result *sdk.FindProvide
 type cAdapterFindProviders2Callback struct {
 	cbResult C.urnet_find_providers2_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterFindProviders2Callback) Result(result *sdk.FindProviders2Result, errParam error) {
 	defer cgoGuard("urnet_find_providers2_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_find_providers2_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -2235,15 +1719,10 @@ func (self *cAdapterFindProviders2Callback) Result(result *sdk.FindProviders2Res
 type cAdapterFindProvidersCallback struct {
 	cbResult C.urnet_find_providers_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterFindProvidersCallback) Result(result *sdk.FindProvidersResult, errParam error) {
 	defer cgoGuard("urnet_find_providers_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_find_providers_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -2261,7 +1740,6 @@ func (self *cAdapterFindProvidersCallback) Result(result *sdk.FindProvidersResul
 type cAdapterFlowOwnerLookup struct {
 	cbPinnedFlowAppId C.urnet_flow_owner_lookup_cb
 	userData          unsafe.Pointer
-	calls             *listenerCalls
 }
 
 func (self *cAdapterFlowOwnerLookup) PinnedFlowAppId(version int32, protocol int32, sourceIp string, sourcePort int32, destinationIp string, destinationPort int32) string {
@@ -2281,15 +1759,10 @@ func (self *cAdapterFlowOwnerLookup) PinnedFlowAppId(version int32, protocol int
 type cAdapterGenerateSeedphraseCallback struct {
 	cbResult C.urnet_generate_seedphrase_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterGenerateSeedphraseCallback) Result(result *sdk.GenerateSeedphraseResult, errParam error) {
 	defer cgoGuard("urnet_generate_seedphrase_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_generate_seedphrase_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -2307,15 +1780,10 @@ func (self *cAdapterGenerateSeedphraseCallback) Result(result *sdk.GenerateSeedp
 type cAdapterGetAccountPaymentsCallback struct {
 	cbResult C.urnet_get_account_payments_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterGetAccountPaymentsCallback) Result(result *sdk.GetNetworkAccountPaymentsResult, errParam error) {
 	defer cgoGuard("urnet_get_account_payments_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_get_account_payments_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -2333,15 +1801,10 @@ func (self *cAdapterGetAccountPaymentsCallback) Result(result *sdk.GetNetworkAcc
 type cAdapterGetAccountPointsCallback struct {
 	cbResult C.urnet_get_account_points_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterGetAccountPointsCallback) Result(result *sdk.AccountPointsResult, errParam error) {
 	defer cgoGuard("urnet_get_account_points_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_get_account_points_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -2359,15 +1822,10 @@ func (self *cAdapterGetAccountPointsCallback) Result(result *sdk.AccountPointsRe
 type cAdapterGetAccountWalletsCallback struct {
 	cbResult C.urnet_get_account_wallets_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterGetAccountWalletsCallback) Result(result *sdk.GetAccountWalletsResult, errParam error) {
 	defer cgoGuard("urnet_get_account_wallets_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_get_account_wallets_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -2385,15 +1843,10 @@ func (self *cAdapterGetAccountWalletsCallback) Result(result *sdk.GetAccountWall
 type cAdapterGetByClientJwtCallback struct {
 	cbResult C.urnet_get_by_client_jwt_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterGetByClientJwtCallback) Result(result string, okParam bool) {
 	defer cgoGuard("urnet_get_by_client_jwt_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cString(string(result))
 	C.urnet_invoke_get_by_client_jwt(self.cbResult, self.userData, result_, C.bool(bool(okParam)))
 	cStringFree(result_)
@@ -2402,15 +1855,10 @@ func (self *cAdapterGetByClientJwtCallback) Result(result string, okParam bool) 
 type cAdapterGetByJwtCallback struct {
 	cbResult C.urnet_get_by_jwt_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterGetByJwtCallback) Result(result string, okParam bool) {
 	defer cgoGuard("urnet_get_by_jwt_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cString(string(result))
 	C.urnet_invoke_get_by_jwt(self.cbResult, self.userData, result_, C.bool(bool(okParam)))
 	cStringFree(result_)
@@ -2419,15 +1867,10 @@ func (self *cAdapterGetByJwtCallback) Result(result string, okParam bool) {
 type cAdapterGetInstanceIdCallback struct {
 	cbResult C.urnet_get_instance_id_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterGetInstanceIdCallback) Result(result *sdk.Id, okParam bool) {
 	defer cgoGuard("urnet_get_instance_id_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cId(result)
 	C.urnet_invoke_get_instance_id(self.cbResult, self.userData, result_, C.bool(bool(okParam)))
 	if result_ != nil {
@@ -2438,15 +1881,10 @@ func (self *cAdapterGetInstanceIdCallback) Result(result *sdk.Id, okParam bool) 
 type cAdapterGetLeaderboardCallback struct {
 	cbResult C.urnet_get_leaderboard_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterGetLeaderboardCallback) Result(result *sdk.LeaderboardResult, errParam error) {
 	defer cgoGuard("urnet_get_leaderboard_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_get_leaderboard_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -2464,15 +1902,10 @@ func (self *cAdapterGetLeaderboardCallback) Result(result *sdk.LeaderboardResult
 type cAdapterGetNetworkBlockedLocationsCallback struct {
 	cbResult C.urnet_get_network_blocked_locations_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterGetNetworkBlockedLocationsCallback) Result(result *sdk.GetNetworkBlockedLocationsResult, errParam error) {
 	defer cgoGuard("urnet_get_network_blocked_locations_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_get_network_blocked_locations_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -2490,15 +1923,10 @@ func (self *cAdapterGetNetworkBlockedLocationsCallback) Result(result *sdk.GetNe
 type cAdapterGetNetworkClientsCallback struct {
 	cbResult C.urnet_get_network_clients_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterGetNetworkClientsCallback) Result(result *sdk.NetworkClientsResult, errParam error) {
 	defer cgoGuard("urnet_get_network_clients_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_get_network_clients_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -2516,15 +1944,10 @@ func (self *cAdapterGetNetworkClientsCallback) Result(result *sdk.NetworkClients
 type cAdapterGetNetworkLeaderboardRankingCallback struct {
 	cbResult C.urnet_get_network_leaderboard_ranking_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterGetNetworkLeaderboardRankingCallback) Result(result *sdk.GetNetworkRankingResult, errParam error) {
 	defer cgoGuard("urnet_get_network_leaderboard_ranking_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_get_network_leaderboard_ranking_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -2542,15 +1965,10 @@ func (self *cAdapterGetNetworkLeaderboardRankingCallback) Result(result *sdk.Get
 type cAdapterGetNetworkRedeemedBalanceCodesCallback struct {
 	cbResult C.urnet_get_network_redeemed_balance_codes_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterGetNetworkRedeemedBalanceCodesCallback) Result(result *sdk.GetNetworkRedeemedBalanceCodesResult, errParam error) {
 	defer cgoGuard("urnet_get_network_redeemed_balance_codes_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_get_network_redeemed_balance_codes_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -2568,15 +1986,10 @@ func (self *cAdapterGetNetworkRedeemedBalanceCodesCallback) Result(result *sdk.G
 type cAdapterGetNetworkReferralCodeCallback struct {
 	cbResult C.urnet_get_network_referral_code_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterGetNetworkReferralCodeCallback) Result(result *sdk.GetNetworkReferralCodeResult, errParam error) {
 	defer cgoGuard("urnet_get_network_referral_code_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_get_network_referral_code_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -2594,15 +2007,10 @@ func (self *cAdapterGetNetworkReferralCodeCallback) Result(result *sdk.GetNetwor
 type cAdapterGetNetworkReliabilityCallback struct {
 	cbResult C.urnet_get_network_reliability_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterGetNetworkReliabilityCallback) Result(result *sdk.GetNetworkReliabilityResult, errParam error) {
 	defer cgoGuard("urnet_get_network_reliability_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_get_network_reliability_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -2620,15 +2028,10 @@ func (self *cAdapterGetNetworkReliabilityCallback) Result(result *sdk.GetNetwork
 type cAdapterGetNetworkSessionsCallback struct {
 	cbResult C.urnet_get_network_sessions_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterGetNetworkSessionsCallback) Result(result *sdk.NetworkSessionsResult, errParam error) {
 	defer cgoGuard("urnet_get_network_sessions_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := C.uint64_t(newHandle(result))
 	var errParam_ *C.char
 	if errParam != nil {
@@ -2643,15 +2046,10 @@ func (self *cAdapterGetNetworkSessionsCallback) Result(result *sdk.NetworkSessio
 type cAdapterGetNetworkUserCallback struct {
 	cbResult C.urnet_get_network_user_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterGetNetworkUserCallback) Result(result *sdk.GetNetworkUserResult, errParam error) {
 	defer cgoGuard("urnet_get_network_user_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_get_network_user_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -2669,15 +2067,10 @@ func (self *cAdapterGetNetworkUserCallback) Result(result *sdk.GetNetworkUserRes
 type cAdapterGetPointsLeaderboardCallback struct {
 	cbResult C.urnet_get_points_leaderboard_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterGetPointsLeaderboardCallback) Result(result *sdk.PointsLeaderboardResult, errParam error) {
 	defer cgoGuard("urnet_get_points_leaderboard_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_get_points_leaderboard_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -2695,15 +2088,10 @@ func (self *cAdapterGetPointsLeaderboardCallback) Result(result *sdk.PointsLeade
 type cAdapterGetProviderStatusCallback struct {
 	cbResult C.urnet_get_provider_status_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterGetProviderStatusCallback) Result(result *sdk.GetProviderStatusResult, errParam error) {
 	defer cgoGuard("urnet_get_provider_status_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_get_provider_status_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -2721,15 +2109,10 @@ func (self *cAdapterGetProviderStatusCallback) Result(result *sdk.GetProviderSta
 type cAdapterGetReferralNetworkCallback struct {
 	cbResult C.urnet_get_referral_network_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterGetReferralNetworkCallback) Result(result *sdk.GetReferralNetworkResult, errParam error) {
 	defer cgoGuard("urnet_get_referral_network_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_get_referral_network_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -2747,15 +2130,10 @@ func (self *cAdapterGetReferralNetworkCallback) Result(result *sdk.GetReferralNe
 type cAdapterGetSidecarAvailabilityCallback struct {
 	cbResult C.urnet_get_sidecar_availability_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterGetSidecarAvailabilityCallback) Result(result *sdk.SidecarAvailabilityResult, errParam error) {
 	defer cgoGuard("urnet_get_sidecar_availability_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_get_sidecar_availability_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -2773,15 +2151,10 @@ func (self *cAdapterGetSidecarAvailabilityCallback) Result(result *sdk.SidecarAv
 type cAdapterGetSignInMethodsCallback struct {
 	cbResult C.urnet_get_sign_in_methods_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterGetSignInMethodsCallback) Result(result *sdk.SignInMethodsResult, errParam error) {
 	defer cgoGuard("urnet_get_sign_in_methods_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_get_sign_in_methods_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -2799,15 +2172,10 @@ func (self *cAdapterGetSignInMethodsCallback) Result(result *sdk.SignInMethodsRe
 type cAdapterGetTransferStatsCallback struct {
 	cbResult C.urnet_get_transfer_stats_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterGetTransferStatsCallback) Result(result *sdk.TransferStatsResult, errParam error) {
 	defer cgoGuard("urnet_get_transfer_stats_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_get_transfer_stats_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -2825,30 +2193,20 @@ func (self *cAdapterGetTransferStatsCallback) Result(result *sdk.TransferStatsRe
 type cAdapterGridListener struct {
 	cbGridChanged C.urnet_grid_cb
 	userData      unsafe.Pointer
-	calls         *listenerCalls
 }
 
 func (self *cAdapterGridListener) GridChanged() {
 	defer cgoGuard("urnet_grid_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_grid(self.cbGridChanged, self.userData)
 }
 
 type cAdapterHotspotProxyDeviceEventListener struct {
 	cbHotspotProxyDeviceEvent C.urnet_hotspot_proxy_device_event_cb
 	userData                  unsafe.Pointer
-	calls                     *listenerCalls
 }
 
 func (self *cAdapterHotspotProxyDeviceEventListener) HotspotProxyDeviceEvent(event *sdk.HotspotProxyDeviceEvent) {
 	defer cgoGuard("urnet_hotspot_proxy_device_event_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	event_ := cJson(event, "urnet_hotspot_proxy_device_event_cb")
 	C.urnet_invoke_hotspot_proxy_device_event(self.cbHotspotProxyDeviceEvent, self.userData, event_)
 	if event_ != nil {
@@ -2859,15 +2217,10 @@ func (self *cAdapterHotspotProxyDeviceEventListener) HotspotProxyDeviceEvent(eve
 type cAdapterHotspotProxyDevicesChangeListener struct {
 	cbHotspotProxyDevicesChanged C.urnet_hotspot_proxy_devices_change_cb
 	userData                     unsafe.Pointer
-	calls                        *listenerCalls
 }
 
 func (self *cAdapterHotspotProxyDevicesChangeListener) HotspotProxyDevicesChanged(devices *sdk.HotspotProxyDevices) {
 	defer cgoGuard("urnet_hotspot_proxy_devices_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	devices_ := cJson(devices, "urnet_hotspot_proxy_devices_change_cb")
 	C.urnet_invoke_hotspot_proxy_devices_change(self.cbHotspotProxyDevicesChanged, self.userData, devices_)
 	if devices_ != nil {
@@ -2878,90 +2231,60 @@ func (self *cAdapterHotspotProxyDevicesChangeListener) HotspotProxyDevicesChange
 type cAdapterHotspotProxyStatusChangeListener struct {
 	cbHotspotProxyStatusChanged C.urnet_hotspot_proxy_status_change_cb
 	userData                    unsafe.Pointer
-	calls                       *listenerCalls
 }
 
 func (self *cAdapterHotspotProxyStatusChangeListener) HotspotProxyStatusChanged() {
 	defer cgoGuard("urnet_hotspot_proxy_status_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_hotspot_proxy_status_change(self.cbHotspotProxyStatusChanged, self.userData)
 }
 
 type cAdapterIsNetworkUserLoadingListener struct {
 	cbStateChanged C.urnet_is_network_user_loading_cb
 	userData       unsafe.Pointer
-	calls          *listenerCalls
 }
 
 func (self *cAdapterIsNetworkUserLoadingListener) StateChanged(p0 bool) {
 	defer cgoGuard("urnet_is_network_user_loading_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_is_network_user_loading(self.cbStateChanged, self.userData, C.bool(bool(p0)))
 }
 
 type cAdapterIsNetworkUserUpdatingListener struct {
 	cbStateChanged C.urnet_is_network_user_updating_cb
 	userData       unsafe.Pointer
-	calls          *listenerCalls
 }
 
 func (self *cAdapterIsNetworkUserUpdatingListener) StateChanged(p0 bool) {
 	defer cgoGuard("urnet_is_network_user_updating_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_is_network_user_updating(self.cbStateChanged, self.userData, C.bool(bool(p0)))
 }
 
 type cAdapterIsRemovingWalletListener struct {
 	cbStateChanged C.urnet_is_removing_wallet_cb
 	userData       unsafe.Pointer
-	calls          *listenerCalls
 }
 
 func (self *cAdapterIsRemovingWalletListener) StateChanged(p0 bool) {
 	defer cgoGuard("urnet_is_removing_wallet_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_is_removing_wallet(self.cbStateChanged, self.userData, C.bool(bool(p0)))
 }
 
 type cAdapterIsSendingFeedbackListener struct {
 	cbStateChanged C.urnet_is_sending_feedback_cb
 	userData       unsafe.Pointer
-	calls          *listenerCalls
 }
 
 func (self *cAdapterIsSendingFeedbackListener) StateChanged(p0 bool) {
 	defer cgoGuard("urnet_is_sending_feedback_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_is_sending_feedback(self.cbStateChanged, self.userData, C.bool(bool(p0)))
 }
 
 type cAdapterJwtRefreshListener struct {
 	cbJwtRefreshed C.urnet_jwt_refresh_cb
 	userData       unsafe.Pointer
-	calls          *listenerCalls
 }
 
 func (self *cAdapterJwtRefreshListener) JwtRefreshed(jwt string) {
 	defer cgoGuard("urnet_jwt_refresh_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	jwt_ := cString(string(jwt))
 	C.urnet_invoke_jwt_refresh(self.cbJwtRefreshed, self.userData, jwt_)
 	cStringFree(jwt_)
@@ -2970,30 +2293,20 @@ func (self *cAdapterJwtRefreshListener) JwtRefreshed(jwt string) {
 type cAdapterKillSwitchNoticeListener struct {
 	cbKillSwitchNoticeChanged C.urnet_kill_switch_notice_cb
 	userData                  unsafe.Pointer
-	calls                     *listenerCalls
 }
 
 func (self *cAdapterKillSwitchNoticeListener) KillSwitchNoticeChanged() {
 	defer cgoGuard("urnet_kill_switch_notice_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_kill_switch_notice(self.cbKillSwitchNoticeChanged, self.userData)
 }
 
 type cAdapterListApiKeysCallback struct {
 	cbResult C.urnet_list_api_keys_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterListApiKeysCallback) Result(result *sdk.ListApiKeysResult, errParam error) {
 	defer cgoGuard("urnet_list_api_keys_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_list_api_keys_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -3011,30 +2324,20 @@ func (self *cAdapterListApiKeysCallback) Result(result *sdk.ListApiKeysResult, e
 type cAdapterLocalOverrideAppIdsListener struct {
 	cbLocalOverrideAppIdsChanged C.urnet_local_override_app_ids_cb
 	userData                     unsafe.Pointer
-	calls                        *listenerCalls
 }
 
 func (self *cAdapterLocalOverrideAppIdsListener) LocalOverrideAppIdsChanged() {
 	defer cgoGuard("urnet_local_override_app_ids_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_local_override_app_ids(self.cbLocalOverrideAppIdsChanged, self.userData)
 }
 
 type cAdapterLocalStateSaveListener struct {
 	cbLocalStateSaved C.urnet_local_state_save_cb
 	userData          unsafe.Pointer
-	calls             *listenerCalls
 }
 
 func (self *cAdapterLocalStateSaveListener) LocalStateSaved(result *sdk.DeviceLocalSaveResult) {
 	defer cgoGuard("urnet_local_state_save_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := C.uint64_t(newHandle(result))
 	C.urnet_invoke_local_state_save(self.cbLocalStateSaved, self.userData, result_)
 }
@@ -3044,7 +2347,6 @@ type cAdapterLocalStateSealer struct {
 	cbGetSealKey    C.urnet_local_state_sealer_get_seal_key_cb
 	cbPutSealKey    C.urnet_local_state_sealer_put_seal_key_cb
 	userData        unsafe.Pointer
-	calls           *listenerCalls
 }
 
 func (self *cAdapterLocalStateSealer) DeleteSealKey(name string) int32 {
@@ -3085,30 +2387,20 @@ func (self *cAdapterLocalStateSealer) PutSealKey(name string, keyBase64 string) 
 type cAdapterLocationMatchListener struct {
 	cbLocationMatchChanged C.urnet_location_match_cb
 	userData               unsafe.Pointer
-	calls                  *listenerCalls
 }
 
 func (self *cAdapterLocationMatchListener) LocationMatchChanged() {
 	defer cgoGuard("urnet_location_match_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_location_match(self.cbLocationMatchChanged, self.userData)
 }
 
 type cAdapterManageDevicesListener struct {
 	cbManageDevicesChanged C.urnet_manage_devices_cb
 	userData               unsafe.Pointer
-	calls                  *listenerCalls
 }
 
 func (self *cAdapterManageDevicesListener) ManageDevicesChanged(snapshot *sdk.ManageDevicesSnapshot) {
 	defer cgoGuard("urnet_manage_devices_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	snapshot_ := cJson(snapshot, "urnet_manage_devices_cb")
 	C.urnet_invoke_manage_devices(self.cbManageDevicesChanged, self.userData, snapshot_)
 	if snapshot_ != nil {
@@ -3119,30 +2411,20 @@ func (self *cAdapterManageDevicesListener) ManageDevicesChanged(snapshot *sdk.Ma
 type cAdapterManageDevicesSignInRetry struct {
 	cbRetrySignIn C.urnet_manage_devices_sign_in_retry_cb
 	userData      unsafe.Pointer
-	calls         *listenerCalls
 }
 
 func (self *cAdapterManageDevicesSignInRetry) RetrySignIn() {
 	defer cgoGuard("urnet_manage_devices_sign_in_retry_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_manage_devices_sign_in_retry(self.cbRetrySignIn, self.userData)
 }
 
 type cAdapterNetworkBlockLocationCallback struct {
 	cbResult C.urnet_network_block_location_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterNetworkBlockLocationCallback) Result(result *sdk.NetworkBlockLocationResult, errParam error) {
 	defer cgoGuard("urnet_network_block_location_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_network_block_location_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -3160,15 +2442,10 @@ func (self *cAdapterNetworkBlockLocationCallback) Result(result *sdk.NetworkBloc
 type cAdapterNetworkCheckCallback struct {
 	cbResult C.urnet_network_check_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterNetworkCheckCallback) Result(result *sdk.NetworkCheckResult, errParam error) {
 	defer cgoGuard("urnet_network_check_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_network_check_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -3186,15 +2463,10 @@ func (self *cAdapterNetworkCheckCallback) Result(result *sdk.NetworkCheckResult,
 type cAdapterNetworkClientsListener struct {
 	cbNetworkClientsChanged C.urnet_network_clients_cb
 	userData                unsafe.Pointer
-	calls                   *listenerCalls
 }
 
 func (self *cAdapterNetworkClientsListener) NetworkClientsChanged(networkClients *sdk.NetworkClientInfoList) {
 	defer cgoGuard("urnet_network_clients_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	networkClients_ := cJson(networkClients, "urnet_network_clients_cb")
 	C.urnet_invoke_network_clients(self.cbNetworkClientsChanged, self.userData, networkClients_)
 	if networkClients_ != nil {
@@ -3205,15 +2477,10 @@ func (self *cAdapterNetworkClientsListener) NetworkClientsChanged(networkClients
 type cAdapterNetworkCreateCallback struct {
 	cbResult C.urnet_network_create_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterNetworkCreateCallback) Result(result *sdk.NetworkCreateResult, errParam error) {
 	defer cgoGuard("urnet_network_create_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_network_create_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -3231,15 +2498,10 @@ func (self *cAdapterNetworkCreateCallback) Result(result *sdk.NetworkCreateResul
 type cAdapterNetworkDeleteCallback struct {
 	cbResult C.urnet_network_delete_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterNetworkDeleteCallback) Result(result *sdk.NetworkDeleteResult, errParam error) {
 	defer cgoGuard("urnet_network_delete_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_network_delete_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -3257,15 +2519,10 @@ func (self *cAdapterNetworkDeleteCallback) Result(result *sdk.NetworkDeleteResul
 type cAdapterNetworkMenuChangeListener struct {
 	cbNetworkMenuChanged C.urnet_network_menu_change_cb
 	userData             unsafe.Pointer
-	calls                *listenerCalls
 }
 
 func (self *cAdapterNetworkMenuChangeListener) NetworkMenuChanged(snapshot *sdk.NetworkMenuSnapshot) {
 	defer cgoGuard("urnet_network_menu_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	snapshot_ := cJson(snapshot, "urnet_network_menu_change_cb")
 	C.urnet_invoke_network_menu_change(self.cbNetworkMenuChanged, self.userData, snapshot_)
 	if snapshot_ != nil {
@@ -3276,15 +2533,10 @@ func (self *cAdapterNetworkMenuChangeListener) NetworkMenuChanged(snapshot *sdk.
 type cAdapterNetworkNameCheckListener struct {
 	cbNetworkNameCheckChanged C.urnet_network_name_check_cb
 	userData                  unsafe.Pointer
-	calls                     *listenerCalls
 }
 
 func (self *cAdapterNetworkNameCheckListener) NetworkNameCheckChanged(snapshot *sdk.NetworkNameCheckSnapshot) {
 	defer cgoGuard("urnet_network_name_check_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	snapshot_ := cJson(snapshot, "urnet_network_name_check_cb")
 	C.urnet_invoke_network_name_check(self.cbNetworkNameCheckChanged, self.userData, snapshot_)
 	if snapshot_ != nil {
@@ -3295,15 +2547,10 @@ func (self *cAdapterNetworkNameCheckListener) NetworkNameCheckChanged(snapshot *
 type cAdapterNetworkPeersChangeListener struct {
 	cbNetworkPeersChanged C.urnet_network_peers_change_cb
 	userData              unsafe.Pointer
-	calls                 *listenerCalls
 }
 
 func (self *cAdapterNetworkPeersChangeListener) NetworkPeersChanged(networkPeers *sdk.NetworkPeers) {
 	defer cgoGuard("urnet_network_peers_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	networkPeers_ := cJson(networkPeers, "urnet_network_peers_change_cb")
 	C.urnet_invoke_network_peers_change(self.cbNetworkPeersChanged, self.userData, networkPeers_)
 	if networkPeers_ != nil {
@@ -3314,15 +2561,10 @@ func (self *cAdapterNetworkPeersChangeListener) NetworkPeersChanged(networkPeers
 type cAdapterNetworkSessionsChangeListener struct {
 	cbNetworkSessionsChanged C.urnet_network_sessions_change_cb
 	userData                 unsafe.Pointer
-	calls                    *listenerCalls
 }
 
 func (self *cAdapterNetworkSessionsChangeListener) NetworkSessionsChanged(revision *sdk.NetworkSessionsRevision) {
 	defer cgoGuard("urnet_network_sessions_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	revision_ := C.uint64_t(newHandle(revision))
 	C.urnet_invoke_network_sessions_change(self.cbNetworkSessionsChanged, self.userData, revision_)
 }
@@ -3330,15 +2572,10 @@ func (self *cAdapterNetworkSessionsChangeListener) NetworkSessionsChanged(revisi
 type cAdapterNetworkSpaceUpdate struct {
 	cbUpdate C.urnet_network_space_update_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterNetworkSpaceUpdate) Update(values *sdk.NetworkSpaceValues) {
 	defer cgoGuard("urnet_network_space_update_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	values_ := cJson(values, "urnet_network_space_update_cb")
 	C.urnet_invoke_network_space_update(self.cbUpdate, self.userData, values_)
 	if values_ != nil {
@@ -3349,30 +2586,20 @@ func (self *cAdapterNetworkSpaceUpdate) Update(values *sdk.NetworkSpaceValues) {
 type cAdapterNetworkSpacesChangeListener struct {
 	cbNetworkSpacesChanged C.urnet_network_spaces_change_cb
 	userData               unsafe.Pointer
-	calls                  *listenerCalls
 }
 
 func (self *cAdapterNetworkSpacesChangeListener) NetworkSpacesChanged() {
 	defer cgoGuard("urnet_network_spaces_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_network_spaces_change(self.cbNetworkSpacesChanged, self.userData)
 }
 
 type cAdapterNetworkUnblockLocationCallback struct {
 	cbResult C.urnet_network_unblock_location_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterNetworkUnblockLocationCallback) Result(result *sdk.NetworkUnblockLocationResult, errParam error) {
 	defer cgoGuard("urnet_network_unblock_location_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_network_unblock_location_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -3390,30 +2617,20 @@ func (self *cAdapterNetworkUnblockLocationCallback) Result(result *sdk.NetworkUn
 type cAdapterNetworkUserListener struct {
 	cbStateChanged C.urnet_network_user_cb
 	userData       unsafe.Pointer
-	calls          *listenerCalls
 }
 
 func (self *cAdapterNetworkUserListener) StateChanged() {
 	defer cgoGuard("urnet_network_user_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_network_user(self.cbStateChanged, self.userData)
 }
 
 type cAdapterNetworkUserUpdateCallback struct {
 	cbResult C.urnet_network_user_update_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterNetworkUserUpdateCallback) Result(result *sdk.NetworkUserUpdateResult, errParam error) {
 	defer cgoGuard("urnet_network_user_update_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_network_user_update_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -3431,15 +2648,10 @@ func (self *cAdapterNetworkUserUpdateCallback) Result(result *sdk.NetworkUserUpd
 type cAdapterNetworkUserUpdateErrorListener struct {
 	cbMessage C.urnet_network_user_update_error_cb
 	userData  unsafe.Pointer
-	calls     *listenerCalls
 }
 
 func (self *cAdapterNetworkUserUpdateErrorListener) Message(p0 string) {
 	defer cgoGuard("urnet_network_user_update_error_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	p0_ := cString(string(p0))
 	C.urnet_invoke_network_user_update_error(self.cbMessage, self.userData, p0_)
 	cStringFree(p0_)
@@ -3448,45 +2660,30 @@ func (self *cAdapterNetworkUserUpdateErrorListener) Message(p0 string) {
 type cAdapterNetworkUserUpdateSuccessListener struct {
 	cbSuccess C.urnet_network_user_update_success_cb
 	userData  unsafe.Pointer
-	calls     *listenerCalls
 }
 
 func (self *cAdapterNetworkUserUpdateSuccessListener) Success() {
 	defer cgoGuard("urnet_network_user_update_success_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_network_user_update_success(self.cbSuccess, self.userData)
 }
 
 type cAdapterOfflineChangeListener struct {
 	cbOfflineChanged C.urnet_offline_change_cb
 	userData         unsafe.Pointer
-	calls            *listenerCalls
 }
 
 func (self *cAdapterOfflineChangeListener) OfflineChanged(offline bool, vpnInterfaceWhileOffline bool) {
 	defer cgoGuard("urnet_offline_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_offline_change(self.cbOfflineChanged, self.userData, C.bool(bool(offline)), C.bool(bool(vpnInterfaceWhileOffline)))
 }
 
 type cAdapterOnboardingClickCallback struct {
 	cbResult C.urnet_onboarding_click_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterOnboardingClickCallback) Result(result *sdk.OnboardingClickResult, errParam error) {
 	defer cgoGuard("urnet_onboarding_click_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_onboarding_click_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -3504,15 +2701,10 @@ func (self *cAdapterOnboardingClickCallback) Result(result *sdk.OnboardingClickR
 type cAdapterOnboardingFeedbackTokenCallback struct {
 	cbResult C.urnet_onboarding_feedback_token_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterOnboardingFeedbackTokenCallback) Result(result *sdk.OnboardingFeedbackTokenResult, errParam error) {
 	defer cgoGuard("urnet_onboarding_feedback_token_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_onboarding_feedback_token_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -3530,15 +2722,10 @@ func (self *cAdapterOnboardingFeedbackTokenCallback) Result(result *sdk.Onboardi
 type cAdapterOnboardingOfferIssueCallback struct {
 	cbResult C.urnet_onboarding_offer_issue_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterOnboardingOfferIssueCallback) Result(result *sdk.OnboardingOfferIssueResult, errParam error) {
 	defer cgoGuard("urnet_onboarding_offer_issue_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_onboarding_offer_issue_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -3556,15 +2743,10 @@ func (self *cAdapterOnboardingOfferIssueCallback) Result(result *sdk.OnboardingO
 type cAdapterPacketStatsChangeListener struct {
 	cbPacketStatsChanged C.urnet_packet_stats_change_cb
 	userData             unsafe.Pointer
-	calls                *listenerCalls
 }
 
 func (self *cAdapterPacketStatsChangeListener) PacketStatsChanged(packetStats *sdk.PacketStats) {
 	defer cgoGuard("urnet_packet_stats_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	packetStats_ := cJson(packetStats, "urnet_packet_stats_change_cb")
 	C.urnet_invoke_packet_stats_change(self.cbPacketStatsChanged, self.userData, packetStats_)
 	if packetStats_ != nil {
@@ -3575,15 +2757,10 @@ func (self *cAdapterPacketStatsChangeListener) PacketStatsChanged(packetStats *s
 type cAdapterParseByJwtCallback struct {
 	cbResult C.urnet_parse_by_jwt_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterParseByJwtCallback) Result(result *sdk.ByJwt, okParam bool) {
 	defer cgoGuard("urnet_parse_by_jwt_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_parse_by_jwt_cb")
 	C.urnet_invoke_parse_by_jwt(self.cbResult, self.userData, result_, C.bool(bool(okParam)))
 	if result_ != nil {
@@ -3594,30 +2771,20 @@ func (self *cAdapterParseByJwtCallback) Result(result *sdk.ByJwt, okParam bool) 
 type cAdapterPaymentsListener struct {
 	cbPaymentsChanged C.urnet_payments_cb
 	userData          unsafe.Pointer
-	calls             *listenerCalls
 }
 
 func (self *cAdapterPaymentsListener) PaymentsChanged() {
 	defer cgoGuard("urnet_payments_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_payments(self.cbPaymentsChanged, self.userData)
 }
 
 type cAdapterPeersListener struct {
 	cbPeersChanged C.urnet_peers_cb
 	userData       unsafe.Pointer
-	calls          *listenerCalls
 }
 
 func (self *cAdapterPeersListener) PeersChanged(peers *sdk.NetworkPeerList) {
 	defer cgoGuard("urnet_peers_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	peers_ := cJson(peers, "urnet_peers_cb")
 	C.urnet_invoke_peers(self.cbPeersChanged, self.userData, peers_)
 	if peers_ != nil {
@@ -3628,15 +2795,10 @@ func (self *cAdapterPeersListener) PeersChanged(peers *sdk.NetworkPeerList) {
 type cAdapterPerformanceProfileChangeListener struct {
 	cbPerformanceProfileChanged C.urnet_performance_profile_change_cb
 	userData                    unsafe.Pointer
-	calls                       *listenerCalls
 }
 
 func (self *cAdapterPerformanceProfileChangeListener) PerformanceProfileChanged(performanceProfile *sdk.PerformanceProfile) {
 	defer cgoGuard("urnet_performance_profile_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	performanceProfile_ := cJson(performanceProfile, "urnet_performance_profile_change_cb")
 	C.urnet_invoke_performance_profile_change(self.cbPerformanceProfileChanged, self.userData, performanceProfile_)
 	if performanceProfile_ != nil {
@@ -3647,7 +2809,6 @@ func (self *cAdapterPerformanceProfileChangeListener) PerformanceProfileChanged(
 type cAdapterPhysicalFootprintSource struct {
 	cbPhysicalFootprintByteCount C.urnet_physical_footprint_source_cb
 	userData                     unsafe.Pointer
-	calls                        *listenerCalls
 }
 
 func (self *cAdapterPhysicalFootprintSource) PhysicalFootprintByteCount() int64 {
@@ -3659,45 +2820,30 @@ func (self *cAdapterPhysicalFootprintSource) PhysicalFootprintByteCount() int64 
 type cAdapterPointsLeaderboardListener struct {
 	cbPointsLeaderboardChanged C.urnet_points_leaderboard_cb
 	userData                   unsafe.Pointer
-	calls                      *listenerCalls
 }
 
 func (self *cAdapterPointsLeaderboardListener) PointsLeaderboardChanged() {
 	defer cgoGuard("urnet_points_leaderboard_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_points_leaderboard(self.cbPointsLeaderboardChanged, self.userData)
 }
 
 type cAdapterPostQuantumIdentityListener struct {
 	cbProviderIdentitiesChanged C.urnet_post_quantum_identity_cb
 	userData                    unsafe.Pointer
-	calls                       *listenerCalls
 }
 
 func (self *cAdapterPostQuantumIdentityListener) ProviderIdentitiesChanged() {
 	defer cgoGuard("urnet_post_quantum_identity_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_post_quantum_identity(self.cbProviderIdentitiesChanged, self.userData)
 }
 
 type cAdapterPostQuantumUnavailableChangeListener struct {
 	cbPostQuantumUnavailableChanged C.urnet_post_quantum_unavailable_change_cb
 	userData                        unsafe.Pointer
-	calls                           *listenerCalls
 }
 
 func (self *cAdapterPostQuantumUnavailableChangeListener) PostQuantumUnavailableChanged(postQuantumUnavailable *sdk.PostQuantumUnavailable) {
 	defer cgoGuard("urnet_post_quantum_unavailable_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	postQuantumUnavailable_ := cJson(postQuantumUnavailable, "urnet_post_quantum_unavailable_change_cb")
 	C.urnet_invoke_post_quantum_unavailable_change(self.cbPostQuantumUnavailableChanged, self.userData, postQuantumUnavailable_)
 	if postQuantumUnavailable_ != nil {
@@ -3708,30 +2854,20 @@ func (self *cAdapterPostQuantumUnavailableChangeListener) PostQuantumUnavailable
 type cAdapterPostQuantumUnavailableListener struct {
 	cbPostQuantumUnavailableChanged C.urnet_post_quantum_unavailable_cb
 	userData                        unsafe.Pointer
-	calls                           *listenerCalls
 }
 
 func (self *cAdapterPostQuantumUnavailableListener) PostQuantumUnavailableChanged() {
 	defer cgoGuard("urnet_post_quantum_unavailable_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_post_quantum_unavailable(self.cbPostQuantumUnavailableChanged, self.userData)
 }
 
 type cAdapterProFeaturesListener struct {
 	cbProFeaturesChanged C.urnet_pro_features_cb
 	userData             unsafe.Pointer
-	calls                *listenerCalls
 }
 
 func (self *cAdapterProFeaturesListener) ProFeaturesChanged(snapshot *sdk.ProFeaturesSnapshot) {
 	defer cgoGuard("urnet_pro_features_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	snapshot_ := cJson(snapshot, "urnet_pro_features_cb")
 	C.urnet_invoke_pro_features(self.cbProFeaturesChanged, self.userData, snapshot_)
 	if snapshot_ != nil {
@@ -3742,15 +2878,10 @@ func (self *cAdapterProFeaturesListener) ProFeaturesChanged(snapshot *sdk.ProFea
 type cAdapterProductUpdatesViewListener struct {
 	cbProductUpdatesViewChanged C.urnet_product_updates_view_cb
 	userData                    unsafe.Pointer
-	calls                       *listenerCalls
 }
 
 func (self *cAdapterProductUpdatesViewListener) ProductUpdatesViewChanged(view *sdk.ProductUpdatesView, errorCode string) {
 	defer cgoGuard("urnet_product_updates_view_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	view_ := cJson(view, "urnet_product_updates_view_cb")
 	errorCode_ := cString(string(errorCode))
 	C.urnet_invoke_product_updates_view(self.cbProductUpdatesViewChanged, self.userData, view_, errorCode_)
@@ -3763,30 +2894,20 @@ func (self *cAdapterProductUpdatesViewListener) ProductUpdatesViewChanged(view *
 type cAdapterProvideChangeListener struct {
 	cbProvideChanged C.urnet_provide_change_cb
 	userData         unsafe.Pointer
-	calls            *listenerCalls
 }
 
 func (self *cAdapterProvideChangeListener) ProvideChanged(provideEnabled bool) {
 	defer cgoGuard("urnet_provide_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_provide_change(self.cbProvideChanged, self.userData, C.bool(bool(provideEnabled)))
 }
 
 type cAdapterProvideControlModeChangeListener struct {
 	cbProvideControlModeChanged C.urnet_provide_control_mode_change_cb
 	userData                    unsafe.Pointer
-	calls                       *listenerCalls
 }
 
 func (self *cAdapterProvideControlModeChangeListener) ProvideControlModeChanged(provideControlMode string) {
 	defer cgoGuard("urnet_provide_control_mode_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	provideControlMode_ := cString(string(provideControlMode))
 	C.urnet_invoke_provide_control_mode_change(self.cbProvideControlModeChanged, self.userData, provideControlMode_)
 	cStringFree(provideControlMode_)
@@ -3795,30 +2916,20 @@ func (self *cAdapterProvideControlModeChangeListener) ProvideControlModeChanged(
 type cAdapterProvideModeChangeListener struct {
 	cbProvideModeChanged C.urnet_provide_mode_change_cb
 	userData             unsafe.Pointer
-	calls                *listenerCalls
 }
 
 func (self *cAdapterProvideModeChangeListener) ProvideModeChanged(provideMode int) {
 	defer cgoGuard("urnet_provide_mode_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_provide_mode_change(self.cbProvideModeChanged, self.userData, C.int64_t(int64(provideMode)))
 }
 
 type cAdapterProvideNetworkModeChangeListener struct {
 	cbProvideNetworkModeChanged C.urnet_provide_network_mode_change_cb
 	userData                    unsafe.Pointer
-	calls                       *listenerCalls
 }
 
 func (self *cAdapterProvideNetworkModeChangeListener) ProvideNetworkModeChanged(provideNetworkMode string) {
 	defer cgoGuard("urnet_provide_network_mode_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	provideNetworkMode_ := cString(string(provideNetworkMode))
 	C.urnet_invoke_provide_network_mode_change(self.cbProvideNetworkModeChanged, self.userData, provideNetworkMode_)
 	cStringFree(provideNetworkMode_)
@@ -3827,30 +2938,20 @@ func (self *cAdapterProvideNetworkModeChangeListener) ProvideNetworkModeChanged(
 type cAdapterProvidePausedChangeListener struct {
 	cbProvidePausedChanged C.urnet_provide_paused_change_cb
 	userData               unsafe.Pointer
-	calls                  *listenerCalls
 }
 
 func (self *cAdapterProvidePausedChangeListener) ProvidePausedChanged(providePaused bool) {
 	defer cgoGuard("urnet_provide_paused_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_provide_paused_change(self.cbProvidePausedChanged, self.userData, C.bool(bool(providePaused)))
 }
 
 type cAdapterProvideSecretKeysListener struct {
 	cbProvideSecretKeysChanged C.urnet_provide_secret_keys_cb
 	userData                   unsafe.Pointer
-	calls                      *listenerCalls
 }
 
 func (self *cAdapterProvideSecretKeysListener) ProvideSecretKeysChanged(provideSecretKeyList *sdk.ProvideSecretKeyList) {
 	defer cgoGuard("urnet_provide_secret_keys_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	provideSecretKeyList_ := cJson(provideSecretKeyList, "urnet_provide_secret_keys_cb")
 	C.urnet_invoke_provide_secret_keys(self.cbProvideSecretKeysChanged, self.userData, provideSecretKeyList_)
 	if provideSecretKeyList_ != nil {
@@ -3861,15 +2962,10 @@ func (self *cAdapterProvideSecretKeysListener) ProvideSecretKeysChanged(provideS
 type cAdapterProvideShareStatusChangeListener struct {
 	cbProvideShareStatusChanged C.urnet_provide_share_status_change_cb
 	userData                    unsafe.Pointer
-	calls                       *listenerCalls
 }
 
 func (self *cAdapterProvideShareStatusChangeListener) ProvideShareStatusChanged(status *sdk.ProvideShareStatus) {
 	defer cgoGuard("urnet_provide_share_status_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	status_ := cJson(status, "urnet_provide_share_status_change_cb")
 	C.urnet_invoke_provide_share_status_change(self.cbProvideShareStatusChanged, self.userData, status_)
 	if status_ != nil {
@@ -3880,60 +2976,40 @@ func (self *cAdapterProvideShareStatusChangeListener) ProvideShareStatusChanged(
 type cAdapterProviderIdentityChangeListener struct {
 	cbProviderIdentitiesChanged C.urnet_provider_identity_change_cb
 	userData                    unsafe.Pointer
-	calls                       *listenerCalls
 }
 
 func (self *cAdapterProviderIdentityChangeListener) ProviderIdentitiesChanged() {
 	defer cgoGuard("urnet_provider_identity_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_provider_identity_change(self.cbProviderIdentitiesChanged, self.userData)
 }
 
 type cAdapterProviderSpeedCheckListener struct {
 	cbProviderSpeedCheckChanged C.urnet_provider_speed_check_cb
 	userData                    unsafe.Pointer
-	calls                       *listenerCalls
 }
 
 func (self *cAdapterProviderSpeedCheckListener) ProviderSpeedCheckChanged() {
 	defer cgoGuard("urnet_provider_speed_check_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_provider_speed_check(self.cbProviderSpeedCheckChanged, self.userData)
 }
 
 type cAdapterProviderStatusListener struct {
 	cbProviderStatusChanged C.urnet_provider_status_cb
 	userData                unsafe.Pointer
-	calls                   *listenerCalls
 }
 
 func (self *cAdapterProviderStatusListener) ProviderStatusChanged() {
 	defer cgoGuard("urnet_provider_status_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_provider_status(self.cbProviderStatusChanged, self.userData)
 }
 
 type cAdapterProviderTransportSettingsChangeListener struct {
 	cbProviderTransportSettingsChanged C.urnet_provider_transport_settings_change_cb
 	userData                           unsafe.Pointer
-	calls                              *listenerCalls
 }
 
 func (self *cAdapterProviderTransportSettingsChangeListener) ProviderTransportSettingsChanged(transportSettings *sdk.TransportSettings) {
 	defer cgoGuard("urnet_provider_transport_settings_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	transportSettings_ := cJson(transportSettings, "urnet_provider_transport_settings_change_cb")
 	C.urnet_invoke_provider_transport_settings_change(self.cbProviderTransportSettingsChanged, self.userData, transportSettings_)
 	if transportSettings_ != nil {
@@ -3944,15 +3020,10 @@ func (self *cAdapterProviderTransportSettingsChangeListener) ProviderTransportSe
 type cAdapterProviderTransportStatusChangeListener struct {
 	cbProviderTransportStatusChanged C.urnet_provider_transport_status_change_cb
 	userData                         unsafe.Pointer
-	calls                            *listenerCalls
 }
 
 func (self *cAdapterProviderTransportStatusChangeListener) ProviderTransportStatusChanged(transportStatus *sdk.TransportStatus) {
 	defer cgoGuard("urnet_provider_transport_status_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	transportStatus_ := cJson(transportStatus, "urnet_provider_transport_status_change_cb")
 	C.urnet_invoke_provider_transport_status_change(self.cbProviderTransportStatusChanged, self.userData, transportStatus_)
 	if transportStatus_ != nil {
@@ -3963,15 +3034,10 @@ func (self *cAdapterProviderTransportStatusChangeListener) ProviderTransportStat
 type cAdapterProxyDeviceEventListener struct {
 	cbProxyDeviceEvent C.urnet_proxy_device_event_cb
 	userData           unsafe.Pointer
-	calls              *listenerCalls
 }
 
 func (self *cAdapterProxyDeviceEventListener) ProxyDeviceEvent(event *sdk.HotspotProxyDeviceEvent) {
 	defer cgoGuard("urnet_proxy_device_event_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	event_ := cJson(event, "urnet_proxy_device_event_cb")
 	C.urnet_invoke_proxy_device_event(self.cbProxyDeviceEvent, self.userData, event_)
 	if event_ != nil {
@@ -3982,30 +3048,20 @@ func (self *cAdapterProxyDeviceEventListener) ProxyDeviceEvent(event *sdk.Hotspo
 type cAdapterProxyDevicesListener struct {
 	cbProxyDevicesChanged C.urnet_proxy_devices_cb
 	userData              unsafe.Pointer
-	calls                 *listenerCalls
 }
 
 func (self *cAdapterProxyDevicesListener) ProxyDevicesChanged() {
 	defer cgoGuard("urnet_proxy_devices_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_proxy_devices(self.cbProxyDevicesChanged, self.userData)
 }
 
 type cAdapterPurchaseConfirmationListener struct {
 	cbPurchaseConfirmationStateChanged C.urnet_purchase_confirmation_cb
 	userData                           unsafe.Pointer
-	calls                              *listenerCalls
 }
 
 func (self *cAdapterPurchaseConfirmationListener) PurchaseConfirmationStateChanged(state string) {
 	defer cgoGuard("urnet_purchase_confirmation_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	state_ := cString(string(state))
 	C.urnet_invoke_purchase_confirmation(self.cbPurchaseConfirmationStateChanged, self.userData, state_)
 	cStringFree(state_)
@@ -4014,15 +3070,10 @@ func (self *cAdapterPurchaseConfirmationListener) PurchaseConfirmationStateChang
 type cAdapterReceivePacket struct {
 	cbReceivePacket C.urnet_receive_packet_cb
 	userData        unsafe.Pointer
-	calls           *listenerCalls
 }
 
 func (self *cAdapterReceivePacket) ReceivePacket(ipVersion int, ipProtocol int, packet []byte) {
 	defer cgoGuard("urnet_receive_packet_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	var packet_ *C.uint8_t
 	if 0 < len(packet) {
 		packet_ = (*C.uint8_t)(unsafe.Pointer(&packet[0]))
@@ -4033,15 +3084,10 @@ func (self *cAdapterReceivePacket) ReceivePacket(ipVersion int, ipProtocol int, 
 type cAdapterReceivePacketBatch struct {
 	cbReceivePacketBatch C.urnet_receive_packet_batch_cb
 	userData             unsafe.Pointer
-	calls                *listenerCalls
 }
 
 func (self *cAdapterReceivePacketBatch) ReceivePacketBatch(packetBatchBytes []byte) {
 	defer cgoGuard("urnet_receive_packet_batch_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	var packetBatchBytes_ *C.uint8_t
 	if 0 < len(packetBatchBytes) {
 		packetBatchBytes_ = (*C.uint8_t)(unsafe.Pointer(&packetBatchBytes[0]))
@@ -4052,15 +3098,10 @@ func (self *cAdapterReceivePacketBatch) ReceivePacketBatch(packetBatchBytes []by
 type cAdapterReceivePackets struct {
 	cbReceivePackets C.urnet_receive_packets_cb
 	userData         unsafe.Pointer
-	calls            *listenerCalls
 }
 
 func (self *cAdapterReceivePackets) ReceivePackets(packetBatch *sdk.PacketBatch) {
 	defer cgoGuard("urnet_receive_packets_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	packetBatch_ := C.uint64_t(newHandle(packetBatch))
 	C.urnet_invoke_receive_packets(self.cbReceivePackets, self.userData, packetBatch_)
 }
@@ -4068,15 +3109,10 @@ func (self *cAdapterReceivePackets) ReceivePackets(packetBatch *sdk.PacketBatch)
 type cAdapterRedeemBalanceCodeAndClassifyCallback struct {
 	cbResult C.urnet_redeem_balance_code_and_classify_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterRedeemBalanceCodeAndClassifyCallback) Result(result *sdk.BalanceCodeRedeemClassification, errParam error) {
 	defer cgoGuard("urnet_redeem_balance_code_and_classify_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_redeem_balance_code_and_classify_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -4094,15 +3130,10 @@ func (self *cAdapterRedeemBalanceCodeAndClassifyCallback) Result(result *sdk.Bal
 type cAdapterRedeemBalanceCodeCallback struct {
 	cbResult C.urnet_redeem_balance_code_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterRedeemBalanceCodeCallback) Result(result *sdk.RedeemBalanceCodeResult, errParam error) {
 	defer cgoGuard("urnet_redeem_balance_code_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_redeem_balance_code_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -4120,15 +3151,10 @@ func (self *cAdapterRedeemBalanceCodeCallback) Result(result *sdk.RedeemBalanceC
 type cAdapterReferralCodeEntryListener struct {
 	cbReferralCodeEntryChanged C.urnet_referral_code_entry_cb
 	userData                   unsafe.Pointer
-	calls                      *listenerCalls
 }
 
 func (self *cAdapterReferralCodeEntryListener) ReferralCodeEntryChanged(snapshot *sdk.ReferralCodeEntrySnapshot) {
 	defer cgoGuard("urnet_referral_code_entry_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	snapshot_ := cJson(snapshot, "urnet_referral_code_entry_cb")
 	C.urnet_invoke_referral_code_entry(self.cbReferralCodeEntryChanged, self.userData, snapshot_)
 	if snapshot_ != nil {
@@ -4139,15 +3165,10 @@ func (self *cAdapterReferralCodeEntryListener) ReferralCodeEntryChanged(snapshot
 type cAdapterReferralCodeFetchErrorListener struct {
 	cbMessage C.urnet_referral_code_fetch_error_cb
 	userData  unsafe.Pointer
-	calls     *listenerCalls
 }
 
 func (self *cAdapterReferralCodeFetchErrorListener) Message(p0 string) {
 	defer cgoGuard("urnet_referral_code_fetch_error_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	p0_ := cString(string(p0))
 	C.urnet_invoke_referral_code_fetch_error(self.cbMessage, self.userData, p0_)
 	cStringFree(p0_)
@@ -4156,15 +3177,10 @@ func (self *cAdapterReferralCodeFetchErrorListener) Message(p0 string) {
 type cAdapterReferralCodeListener struct {
 	cbReferralCodeUpdated C.urnet_referral_code_cb
 	userData              unsafe.Pointer
-	calls                 *listenerCalls
 }
 
 func (self *cAdapterReferralCodeListener) ReferralCodeUpdated(p0 string) {
 	defer cgoGuard("urnet_referral_code_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	p0_ := cString(string(p0))
 	C.urnet_invoke_referral_code(self.cbReferralCodeUpdated, self.userData, p0_)
 	cStringFree(p0_)
@@ -4173,15 +3189,10 @@ func (self *cAdapterReferralCodeListener) ReferralCodeUpdated(p0 string) {
 type cAdapterReferralNetworkUpdateCallback struct {
 	cbReferralNetworkUpdated C.urnet_referral_network_update_cb
 	userData                 unsafe.Pointer
-	calls                    *listenerCalls
 }
 
 func (self *cAdapterReferralNetworkUpdateCallback) ReferralNetworkUpdated(outcome string) {
 	defer cgoGuard("urnet_referral_network_update_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	outcome_ := cString(string(outcome))
 	C.urnet_invoke_referral_network_update(self.cbReferralNetworkUpdated, self.userData, outcome_)
 	cStringFree(outcome_)
@@ -4190,15 +3201,10 @@ func (self *cAdapterReferralNetworkUpdateCallback) ReferralNetworkUpdated(outcom
 type cAdapterReferralSnapshotListener struct {
 	cbReferralSnapshotChanged C.urnet_referral_snapshot_cb
 	userData                  unsafe.Pointer
-	calls                     *listenerCalls
 }
 
 func (self *cAdapterReferralSnapshotListener) ReferralSnapshotChanged(snapshot *sdk.ReferralSnapshot) {
 	defer cgoGuard("urnet_referral_snapshot_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	snapshot_ := cJson(snapshot, "urnet_referral_snapshot_cb")
 	C.urnet_invoke_referral_snapshot(self.cbReferralSnapshotChanged, self.userData, snapshot_)
 	if snapshot_ != nil {
@@ -4209,15 +3215,10 @@ func (self *cAdapterReferralSnapshotListener) ReferralSnapshotChanged(snapshot *
 type cAdapterRefreshJwtCallback struct {
 	cbResult C.urnet_refresh_jwt_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterRefreshJwtCallback) Result(result *sdk.RefreshJwtResult, errParam error) {
 	defer cgoGuard("urnet_refresh_jwt_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_refresh_jwt_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -4235,15 +3236,10 @@ func (self *cAdapterRefreshJwtCallback) Result(result *sdk.RefreshJwtResult, err
 type cAdapterRegenerateSeedphraseCallback struct {
 	cbResult C.urnet_regenerate_seedphrase_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterRegenerateSeedphraseCallback) Result(result *sdk.RegenerateSeedphraseResult, errParam error) {
 	defer cgoGuard("urnet_regenerate_seedphrase_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_regenerate_seedphrase_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -4261,30 +3257,20 @@ func (self *cAdapterRegenerateSeedphraseCallback) Result(result *sdk.RegenerateS
 type cAdapterRemoteChangeListener struct {
 	cbRemoteChanged C.urnet_remote_change_cb
 	userData        unsafe.Pointer
-	calls           *listenerCalls
 }
 
 func (self *cAdapterRemoteChangeListener) RemoteChanged(remoteConnected bool) {
 	defer cgoGuard("urnet_remote_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_remote_change(self.cbRemoteChanged, self.userData, C.bool(bool(remoteConnected)))
 }
 
 type cAdapterRemoveAuthCallback struct {
 	cbResult C.urnet_remove_auth_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterRemoveAuthCallback) Result(result *sdk.RemoveAuthResult, errParam error) {
 	defer cgoGuard("urnet_remove_auth_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_remove_auth_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -4302,15 +3288,10 @@ func (self *cAdapterRemoveAuthCallback) Result(result *sdk.RemoveAuthResult, err
 type cAdapterRemoveNetworkClientCallback struct {
 	cbResult C.urnet_remove_network_client_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterRemoveNetworkClientCallback) Result(result *sdk.RemoveNetworkClientResult, errParam error) {
 	defer cgoGuard("urnet_remove_network_client_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_remove_network_client_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -4328,15 +3309,10 @@ func (self *cAdapterRemoveNetworkClientCallback) Result(result *sdk.RemoveNetwor
 type cAdapterRemoveWalletCallback struct {
 	cbResult C.urnet_remove_wallet_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterRemoveWalletCallback) Result(result *sdk.RemoveWalletResult, errParam error) {
 	defer cgoGuard("urnet_remove_wallet_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_remove_wallet_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -4354,15 +3330,10 @@ func (self *cAdapterRemoveWalletCallback) Result(result *sdk.RemoveWalletResult,
 type cAdapterRevokeProxyOpenVpnProfilesCallback struct {
 	cbResult C.urnet_revoke_proxy_open_vpn_profiles_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterRevokeProxyOpenVpnProfilesCallback) Result(result *sdk.RevokeProxyOpenVpnProfilesResult, errParam error) {
 	defer cgoGuard("urnet_revoke_proxy_open_vpn_profiles_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_revoke_proxy_open_vpn_profiles_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -4380,15 +3351,10 @@ func (self *cAdapterRevokeProxyOpenVpnProfilesCallback) Result(result *sdk.Revok
 type cAdapterRotateProxyExitCallback struct {
 	cbResult C.urnet_rotate_proxy_exit_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterRotateProxyExitCallback) Result(result *sdk.RotateProxyExitResult, errParam error) {
 	defer cgoGuard("urnet_rotate_proxy_exit_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_rotate_proxy_exit_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -4406,30 +3372,20 @@ func (self *cAdapterRotateProxyExitCallback) Result(result *sdk.RotateProxyExitR
 type cAdapterRouteLocalChangeListener struct {
 	cbRouteLocalChanged C.urnet_route_local_change_cb
 	userData            unsafe.Pointer
-	calls               *listenerCalls
 }
 
 func (self *cAdapterRouteLocalChangeListener) RouteLocalChanged(routeLocal bool) {
 	defer cgoGuard("urnet_route_local_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_route_local_change(self.cbRouteLocalChanged, self.userData, C.bool(bool(routeLocal)))
 }
 
 type cAdapterSelectedLocationListener struct {
 	cbSelectedLocationChanged C.urnet_selected_location_cb
 	userData                  unsafe.Pointer
-	calls                     *listenerCalls
 }
 
 func (self *cAdapterSelectedLocationListener) SelectedLocationChanged(location *sdk.ConnectLocation) {
 	defer cgoGuard("urnet_selected_location_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	location_ := cJson(location, "urnet_selected_location_cb")
 	C.urnet_invoke_selected_location(self.cbSelectedLocationChanged, self.userData, location_)
 	if location_ != nil {
@@ -4440,30 +3396,20 @@ func (self *cAdapterSelectedLocationListener) SelectedLocationChanged(location *
 type cAdapterSelectedProviderLocationChangeListener struct {
 	cbSelectedProviderLocationChanged C.urnet_selected_provider_location_change_cb
 	userData                          unsafe.Pointer
-	calls                             *listenerCalls
 }
 
 func (self *cAdapterSelectedProviderLocationChangeListener) SelectedProviderLocationChanged() {
 	defer cgoGuard("urnet_selected_provider_location_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_selected_provider_location_change(self.cbSelectedProviderLocationChanged, self.userData)
 }
 
 type cAdapterSendFeedbackCallback struct {
 	cbResult C.urnet_send_feedback_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSendFeedbackCallback) Result(result *sdk.FeedbackSendResult, errParam error) {
 	defer cgoGuard("urnet_send_feedback_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_send_feedback_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -4481,15 +3427,10 @@ func (self *cAdapterSendFeedbackCallback) Result(result *sdk.FeedbackSendResult,
 type cAdapterSessionOperationCallback struct {
 	cbResult C.urnet_session_operation_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSessionOperationCallback) Result(result *sdk.SessionOperationResult, errParam error) {
 	defer cgoGuard("urnet_session_operation_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := C.uint64_t(newHandle(result))
 	var errParam_ *C.char
 	if errParam != nil {
@@ -4504,15 +3445,10 @@ func (self *cAdapterSessionOperationCallback) Result(result *sdk.SessionOperatio
 type cAdapterSessionSignOutCallback struct {
 	cbResult C.urnet_session_sign_out_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSessionSignOutCallback) Result(p0 *sdk.SessionSignOutResult, p1 error) {
 	defer cgoGuard("urnet_session_sign_out_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	p0_ := C.uint64_t(newHandle(p0))
 	var p1_ *C.char
 	if p1 != nil {
@@ -4527,15 +3463,10 @@ func (self *cAdapterSessionSignOutCallback) Result(p0 *sdk.SessionSignOutResult,
 type cAdapterSetEmojiTagCallback struct {
 	cbResult C.urnet_set_emoji_tag_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSetEmojiTagCallback) Result(result *sdk.SetEmojiTagResult, errParam error) {
 	defer cgoGuard("urnet_set_emoji_tag_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_set_emoji_tag_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -4553,15 +3484,10 @@ func (self *cAdapterSetEmojiTagCallback) Result(result *sdk.SetEmojiTagResult, e
 type cAdapterSetNetworkLeaderboardPublicCallback struct {
 	cbResult C.urnet_set_network_leaderboard_public_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSetNetworkLeaderboardPublicCallback) Result(result *sdk.SetNetworkRankingPublicResult, errParam error) {
 	defer cgoGuard("urnet_set_network_leaderboard_public_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_set_network_leaderboard_public_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -4579,15 +3505,10 @@ func (self *cAdapterSetNetworkLeaderboardPublicCallback) Result(result *sdk.SetN
 type cAdapterSetNetworkReferralCallback struct {
 	cbResult C.urnet_set_network_referral_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSetNetworkReferralCallback) Result(result *sdk.SetNetworkReferralResult, errParam error) {
 	defer cgoGuard("urnet_set_network_referral_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_set_network_referral_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -4605,15 +3526,10 @@ func (self *cAdapterSetNetworkReferralCallback) Result(result *sdk.SetNetworkRef
 type cAdapterSetPointsLeaderboardPublicCallback struct {
 	cbResult C.urnet_set_points_leaderboard_public_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSetPointsLeaderboardPublicCallback) Result(result *sdk.SetPointsLeaderboardPublicResult, errParam error) {
 	defer cgoGuard("urnet_set_points_leaderboard_public_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_set_points_leaderboard_public_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -4631,7 +3547,6 @@ func (self *cAdapterSetPointsLeaderboardPublicCallback) Result(result *sdk.SetPo
 type cAdapterSetupNewDeviceCallback struct {
 	cbSetupNewDevice C.urnet_setup_new_device_cb
 	userData         unsafe.Pointer
-	calls            *listenerCalls
 }
 
 func (self *cAdapterSetupNewDeviceCallback) SetupNewDevice(device sdk.Device, proxyConfigResult *sdk.ProxyConfigResult) bool {
@@ -4650,24 +3565,15 @@ type cAdapterSidecarAgentsListener struct {
 	cbOnNotification  C.urnet_sidecar_agents_on_notification_cb
 	cbOnThreadMessage C.urnet_sidecar_agents_on_thread_message_cb
 	userData          unsafe.Pointer
-	calls             *listenerCalls
 }
 
 func (self *cAdapterSidecarAgentsListener) OnAgentsChanged() {
 	defer cgoGuard("urnet_sidecar_agents_on_agents_changed_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_sidecar_agents_on_agents_changed(self.cbOnAgentsChanged, self.userData)
 }
 
 func (self *cAdapterSidecarAgentsListener) OnNotification(notificationJson string) {
 	defer cgoGuard("urnet_sidecar_agents_on_notification_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	notificationJson_ := cString(string(notificationJson))
 	C.urnet_invoke_sidecar_agents_on_notification(self.cbOnNotification, self.userData, notificationJson_)
 	cStringFree(notificationJson_)
@@ -4675,10 +3581,6 @@ func (self *cAdapterSidecarAgentsListener) OnNotification(notificationJson strin
 
 func (self *cAdapterSidecarAgentsListener) OnThreadMessage(messageJson string) {
 	defer cgoGuard("urnet_sidecar_agents_on_thread_message_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	messageJson_ := cString(string(messageJson))
 	C.urnet_invoke_sidecar_agents_on_thread_message(self.cbOnThreadMessage, self.userData, messageJson_)
 	cStringFree(messageJson_)
@@ -4687,15 +3589,10 @@ func (self *cAdapterSidecarAgentsListener) OnThreadMessage(messageJson string) {
 type cAdapterSidecarApprovalListener struct {
 	cbApprovalsChanged C.urnet_sidecar_approval_cb
 	userData           unsafe.Pointer
-	calls              *listenerCalls
 }
 
 func (self *cAdapterSidecarApprovalListener) ApprovalsChanged(pending *sdk.SidecarApprovalList) {
 	defer cgoGuard("urnet_sidecar_approval_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	pending_ := cJson(pending, "urnet_sidecar_approval_cb")
 	C.urnet_invoke_sidecar_approval(self.cbApprovalsChanged, self.userData, pending_)
 	if pending_ != nil {
@@ -4703,35 +3600,45 @@ func (self *cAdapterSidecarApprovalListener) ApprovalsChanged(pending *sdk.Sidec
 	}
 }
 
+type cAdapterSidecarApprovalsViewListener struct {
+	cbApprovalsViewChanged C.urnet_sidecar_approvals_view_cb
+	userData               unsafe.Pointer
+}
+
+func (self *cAdapterSidecarApprovalsViewListener) ApprovalsViewChanged() {
+	defer cgoGuard("urnet_sidecar_approvals_view_cb")
+	C.urnet_invoke_sidecar_approvals_view(self.cbApprovalsViewChanged, self.userData)
+}
+
 type cAdapterSidecarAreasListener struct {
 	cbOnAreasChanged C.urnet_sidecar_areas_cb
 	userData         unsafe.Pointer
-	calls            *listenerCalls
 }
 
 func (self *cAdapterSidecarAreasListener) OnAreasChanged(areasJson string) {
 	defer cgoGuard("urnet_sidecar_areas_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	areasJson_ := cString(string(areasJson))
 	C.urnet_invoke_sidecar_areas(self.cbOnAreasChanged, self.userData, areasJson_)
 	cStringFree(areasJson_)
 }
 
+type cAdapterSidecarAutoApprovalsViewListener struct {
+	cbAutoApprovalsViewChanged C.urnet_sidecar_auto_approvals_view_cb
+	userData                   unsafe.Pointer
+}
+
+func (self *cAdapterSidecarAutoApprovalsViewListener) AutoApprovalsViewChanged() {
+	defer cgoGuard("urnet_sidecar_auto_approvals_view_cb")
+	C.urnet_invoke_sidecar_auto_approvals_view(self.cbAutoApprovalsViewChanged, self.userData)
+}
+
 type cAdapterSidecarBadgesListener struct {
 	cbOnBadgesChanged C.urnet_sidecar_badges_cb
 	userData          unsafe.Pointer
-	calls             *listenerCalls
 }
 
 func (self *cAdapterSidecarBadgesListener) OnBadgesChanged(badgesJson string) {
 	defer cgoGuard("urnet_sidecar_badges_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	badgesJson_ := cString(string(badgesJson))
 	C.urnet_invoke_sidecar_badges(self.cbOnBadgesChanged, self.userData, badgesJson_)
 	cStringFree(badgesJson_)
@@ -4740,15 +3647,10 @@ func (self *cAdapterSidecarBadgesListener) OnBadgesChanged(badgesJson string) {
 type cAdapterSidecarBlockBatchCallback struct {
 	cbResult C.urnet_sidecar_block_batch_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarBlockBatchCallback) Result(result *sdk.SidecarBlockBatch, errParam error) {
 	defer cgoGuard("urnet_sidecar_block_batch_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sidecar_block_batch_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -4766,15 +3668,10 @@ func (self *cAdapterSidecarBlockBatchCallback) Result(result *sdk.SidecarBlockBa
 type cAdapterSidecarBlockHistoryCallback struct {
 	cbResult C.urnet_sidecar_block_history_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarBlockHistoryCallback) Result(result *sdk.SidecarBlockHistory, errParam error) {
 	defer cgoGuard("urnet_sidecar_block_history_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sidecar_block_history_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -4792,15 +3689,10 @@ func (self *cAdapterSidecarBlockHistoryCallback) Result(result *sdk.SidecarBlock
 type cAdapterSidecarBurnerCallback struct {
 	cbResult C.urnet_sidecar_burner_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarBurnerCallback) Result(result *sdk.SidecarBurner, errParam error) {
 	defer cgoGuard("urnet_sidecar_burner_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sidecar_burner_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -4815,18 +3707,23 @@ func (self *cAdapterSidecarBurnerCallback) Result(result *sdk.SidecarBurner, err
 	}
 }
 
+type cAdapterSidecarBurnerHomeListener struct {
+	cbBurnerHomeChanged C.urnet_sidecar_burner_home_cb
+	userData            unsafe.Pointer
+}
+
+func (self *cAdapterSidecarBurnerHomeListener) BurnerHomeChanged() {
+	defer cgoGuard("urnet_sidecar_burner_home_cb")
+	C.urnet_invoke_sidecar_burner_home(self.cbBurnerHomeChanged, self.userData)
+}
+
 type cAdapterSidecarBytesCallback struct {
 	cbResult C.urnet_sidecar_bytes_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarBytesCallback) Result(result *sdk.SidecarBytes, errParam error) {
 	defer cgoGuard("urnet_sidecar_bytes_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sidecar_bytes_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -4844,30 +3741,20 @@ func (self *cAdapterSidecarBytesCallback) Result(result *sdk.SidecarBytes, errPa
 type cAdapterSidecarCalendarListener struct {
 	cbOnLinksChanged C.urnet_sidecar_calendar_cb
 	userData         unsafe.Pointer
-	calls            *listenerCalls
 }
 
 func (self *cAdapterSidecarCalendarListener) OnLinksChanged() {
 	defer cgoGuard("urnet_sidecar_calendar_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_sidecar_calendar(self.cbOnLinksChanged, self.userData)
 }
 
 type cAdapterSidecarCloudListener struct {
 	cbCloudProgress C.urnet_sidecar_cloud_cb
 	userData        unsafe.Pointer
-	calls           *listenerCalls
 }
 
 func (self *cAdapterSidecarCloudListener) CloudProgress(resource *sdk.SidecarCloudResource) {
 	defer cgoGuard("urnet_sidecar_cloud_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	resource_ := cJson(resource, "urnet_sidecar_cloud_cb")
 	C.urnet_invoke_sidecar_cloud(self.cbCloudProgress, self.userData, resource_)
 	if resource_ != nil {
@@ -4878,15 +3765,10 @@ func (self *cAdapterSidecarCloudListener) CloudProgress(resource *sdk.SidecarClo
 type cAdapterSidecarCloudPlanCallback struct {
 	cbResult C.urnet_sidecar_cloud_plan_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarCloudPlanCallback) Result(result *sdk.SidecarCloudPlan, errParam error) {
 	defer cgoGuard("urnet_sidecar_cloud_plan_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sidecar_cloud_plan_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -4904,15 +3786,10 @@ func (self *cAdapterSidecarCloudPlanCallback) Result(result *sdk.SidecarCloudPla
 type cAdapterSidecarCloudResourceCallback struct {
 	cbResult C.urnet_sidecar_cloud_resource_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarCloudResourceCallback) Result(result *sdk.SidecarCloudResource, errParam error) {
 	defer cgoGuard("urnet_sidecar_cloud_resource_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sidecar_cloud_resource_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -4930,15 +3807,10 @@ func (self *cAdapterSidecarCloudResourceCallback) Result(result *sdk.SidecarClou
 type cAdapterSidecarCloudResourceListCallback struct {
 	cbResult C.urnet_sidecar_cloud_resource_list_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarCloudResourceListCallback) Result(result *sdk.SidecarCloudResourceList, errParam error) {
 	defer cgoGuard("urnet_sidecar_cloud_resource_list_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sidecar_cloud_resource_list_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -4956,45 +3828,30 @@ func (self *cAdapterSidecarCloudResourceListCallback) Result(result *sdk.Sidecar
 type cAdapterSidecarComponentsListener struct {
 	cbOnComponentsChanged C.urnet_sidecar_components_cb
 	userData              unsafe.Pointer
-	calls                 *listenerCalls
 }
 
 func (self *cAdapterSidecarComponentsListener) OnComponentsChanged() {
 	defer cgoGuard("urnet_sidecar_components_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_sidecar_components(self.cbOnComponentsChanged, self.userData)
 }
 
 type cAdapterSidecarComputeListener struct {
 	cbOnComputeChanged C.urnet_sidecar_compute_cb
 	userData           unsafe.Pointer
-	calls              *listenerCalls
 }
 
 func (self *cAdapterSidecarComputeListener) OnComputeChanged() {
 	defer cgoGuard("urnet_sidecar_compute_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_sidecar_compute(self.cbOnComputeChanged, self.userData)
 }
 
 type cAdapterSidecarConnectListener struct {
 	cbConnectEnded C.urnet_sidecar_connect_cb
 	userData       unsafe.Pointer
-	calls          *listenerCalls
 }
 
 func (self *cAdapterSidecarConnectListener) ConnectEnded(resultJson string) {
 	defer cgoGuard("urnet_sidecar_connect_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	resultJson_ := cString(string(resultJson))
 	C.urnet_invoke_sidecar_connect(self.cbConnectEnded, self.userData, resultJson_)
 	cStringFree(resultJson_)
@@ -5003,30 +3860,40 @@ func (self *cAdapterSidecarConnectListener) ConnectEnded(resultJson string) {
 type cAdapterSidecarConnectedAppsListener struct {
 	cbOnConnectedAppsChanged C.urnet_sidecar_connected_apps_cb
 	userData                 unsafe.Pointer
-	calls                    *listenerCalls
 }
 
 func (self *cAdapterSidecarConnectedAppsListener) OnConnectedAppsChanged() {
 	defer cgoGuard("urnet_sidecar_connected_apps_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_sidecar_connected_apps(self.cbOnConnectedAppsChanged, self.userData)
+}
+
+type cAdapterSidecarConnectionsViewListener struct {
+	cbConnectionsViewChanged C.urnet_sidecar_connections_view_cb
+	userData                 unsafe.Pointer
+}
+
+func (self *cAdapterSidecarConnectionsViewListener) ConnectionsViewChanged() {
+	defer cgoGuard("urnet_sidecar_connections_view_cb")
+	C.urnet_invoke_sidecar_connections_view(self.cbConnectionsViewChanged, self.userData)
+}
+
+type cAdapterSidecarDaemonListener struct {
+	cbOnSidecarDaemonChanged C.urnet_sidecar_daemon_cb
+	userData                 unsafe.Pointer
+}
+
+func (self *cAdapterSidecarDaemonListener) OnSidecarDaemonChanged() {
+	defer cgoGuard("urnet_sidecar_daemon_cb")
+	C.urnet_invoke_sidecar_daemon(self.cbOnSidecarDaemonChanged, self.userData)
 }
 
 type cAdapterSidecarDeviceListCallback struct {
 	cbResult C.urnet_sidecar_device_list_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarDeviceListCallback) Result(result *sdk.SidecarDeviceList, errParam error) {
 	defer cgoGuard("urnet_sidecar_device_list_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sidecar_device_list_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -5044,15 +3911,10 @@ func (self *cAdapterSidecarDeviceListCallback) Result(result *sdk.SidecarDeviceL
 type cAdapterSidecarDirectoryListener struct {
 	cbDirectoryChanged C.urnet_sidecar_directory_cb
 	userData           unsafe.Pointer
-	calls              *listenerCalls
 }
 
 func (self *cAdapterSidecarDirectoryListener) DirectoryChanged(page *sdk.SidecarDirectoryPage) {
 	defer cgoGuard("urnet_sidecar_directory_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	page_ := cJson(page, "urnet_sidecar_directory_cb")
 	C.urnet_invoke_sidecar_directory(self.cbDirectoryChanged, self.userData, page_)
 	if page_ != nil {
@@ -5063,30 +3925,30 @@ func (self *cAdapterSidecarDirectoryListener) DirectoryChanged(page *sdk.Sidecar
 type cAdapterSidecarDisclosuresListener struct {
 	cbDisclosuresChanged C.urnet_sidecar_disclosures_cb
 	userData             unsafe.Pointer
-	calls                *listenerCalls
 }
 
 func (self *cAdapterSidecarDisclosuresListener) DisclosuresChanged() {
 	defer cgoGuard("urnet_sidecar_disclosures_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_sidecar_disclosures(self.cbDisclosuresChanged, self.userData)
+}
+
+type cAdapterSidecarDisclosuresViewListener struct {
+	cbDisclosuresViewChanged C.urnet_sidecar_disclosures_view_cb
+	userData                 unsafe.Pointer
+}
+
+func (self *cAdapterSidecarDisclosuresViewListener) DisclosuresViewChanged() {
+	defer cgoGuard("urnet_sidecar_disclosures_view_cb")
+	C.urnet_invoke_sidecar_disclosures_view(self.cbDisclosuresViewChanged, self.userData)
 }
 
 type cAdapterSidecarDropPreviewCallback struct {
 	cbResult C.urnet_sidecar_drop_preview_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarDropPreviewCallback) Result(result *sdk.SidecarDropPreview, errParam error) {
 	defer cgoGuard("urnet_sidecar_drop_preview_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sidecar_drop_preview_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -5104,15 +3966,10 @@ func (self *cAdapterSidecarDropPreviewCallback) Result(result *sdk.SidecarDropPr
 type cAdapterSidecarDropsCallback struct {
 	cbResult C.urnet_sidecar_drops_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarDropsCallback) Result(result *sdk.SidecarDrops, errParam error) {
 	defer cgoGuard("urnet_sidecar_drops_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sidecar_drops_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -5130,15 +3987,10 @@ func (self *cAdapterSidecarDropsCallback) Result(result *sdk.SidecarDrops, errPa
 type cAdapterSidecarErasuresCallback struct {
 	cbResult C.urnet_sidecar_erasures_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarErasuresCallback) Result(result *sdk.SidecarErasures, errParam error) {
 	defer cgoGuard("urnet_sidecar_erasures_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sidecar_erasures_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -5156,15 +4008,10 @@ func (self *cAdapterSidecarErasuresCallback) Result(result *sdk.SidecarErasures,
 type cAdapterSidecarEventListener struct {
 	cbSidecarEventReceived C.urnet_sidecar_event_cb
 	userData               unsafe.Pointer
-	calls                  *listenerCalls
 }
 
 func (self *cAdapterSidecarEventListener) SidecarEventReceived(event *sdk.SidecarEvent) {
 	defer cgoGuard("urnet_sidecar_event_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	event_ := cJson(event, "urnet_sidecar_event_cb")
 	C.urnet_invoke_sidecar_event(self.cbSidecarEventReceived, self.userData, event_)
 	if event_ != nil {
@@ -5175,15 +4022,10 @@ func (self *cAdapterSidecarEventListener) SidecarEventReceived(event *sdk.Sideca
 type cAdapterSidecarFilesListener struct {
 	cbOnFileEvent C.urnet_sidecar_files_cb
 	userData      unsafe.Pointer
-	calls         *listenerCalls
 }
 
 func (self *cAdapterSidecarFilesListener) OnFileEvent(eventJson string) {
 	defer cgoGuard("urnet_sidecar_files_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	eventJson_ := cString(string(eventJson))
 	C.urnet_invoke_sidecar_files(self.cbOnFileEvent, self.userData, eventJson_)
 	cStringFree(eventJson_)
@@ -5194,7 +4036,6 @@ type cAdapterSidecarForwardKeyStore struct {
 	cbGetSecret    C.urnet_sidecar_forward_key_store_get_secret_cb
 	cbPutSecret    C.urnet_sidecar_forward_key_store_put_secret_cb
 	userData       unsafe.Pointer
-	calls          *listenerCalls
 }
 
 func (self *cAdapterSidecarForwardKeyStore) DeleteSecret(name string) int32 {
@@ -5235,15 +4076,10 @@ func (self *cAdapterSidecarForwardKeyStore) PutSecret(name string, valueBase64 s
 type cAdapterSidecarHarnessListener struct {
 	cbOnEvent C.urnet_sidecar_harness_cb
 	userData  unsafe.Pointer
-	calls     *listenerCalls
 }
 
 func (self *cAdapterSidecarHarnessListener) OnEvent(eventJson string) {
 	defer cgoGuard("urnet_sidecar_harness_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	eventJson_ := cString(string(eventJson))
 	C.urnet_invoke_sidecar_harness(self.cbOnEvent, self.userData, eventJson_)
 	cStringFree(eventJson_)
@@ -5252,30 +4088,20 @@ func (self *cAdapterSidecarHarnessListener) OnEvent(eventJson string) {
 type cAdapterSidecarHarnessRunsListener struct {
 	cbHarnessRunsChanged C.urnet_sidecar_harness_runs_cb
 	userData             unsafe.Pointer
-	calls                *listenerCalls
 }
 
 func (self *cAdapterSidecarHarnessRunsListener) HarnessRunsChanged() {
 	defer cgoGuard("urnet_sidecar_harness_runs_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_sidecar_harness_runs(self.cbHarnessRunsChanged, self.userData)
 }
 
 type cAdapterSidecarHistoryCallback struct {
 	cbResult C.urnet_sidecar_history_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarHistoryCallback) Result(result *sdk.SidecarHistory, errParam error) {
 	defer cgoGuard("urnet_sidecar_history_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sidecar_history_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -5293,15 +4119,10 @@ func (self *cAdapterSidecarHistoryCallback) Result(result *sdk.SidecarHistory, e
 type cAdapterSidecarHumanInputListener struct {
 	cbHumanInputChanged C.urnet_sidecar_human_input_cb
 	userData            unsafe.Pointer
-	calls               *listenerCalls
 }
 
 func (self *cAdapterSidecarHumanInputListener) HumanInputChanged() {
 	defer cgoGuard("urnet_sidecar_human_input_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_sidecar_human_input(self.cbHumanInputChanged, self.userData)
 }
 
@@ -5310,7 +4131,6 @@ type cAdapterSidecarKeyStore struct {
 	cbGetSecret    C.urnet_sidecar_key_store_get_secret_cb
 	cbPutSecret    C.urnet_sidecar_key_store_put_secret_cb
 	userData       unsafe.Pointer
-	calls          *listenerCalls
 }
 
 func (self *cAdapterSidecarKeyStore) DeleteSecret(name string) int32 {
@@ -5352,24 +4172,15 @@ type cAdapterSidecarListenersListener struct {
 	cbOnListenersChanged C.urnet_sidecar_listeners_on_listeners_changed_cb
 	cbOnUiRequest        C.urnet_sidecar_listeners_on_ui_request_cb
 	userData             unsafe.Pointer
-	calls                *listenerCalls
 }
 
 func (self *cAdapterSidecarListenersListener) OnListenersChanged() {
 	defer cgoGuard("urnet_sidecar_listeners_on_listeners_changed_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_sidecar_listeners_on_listeners_changed(self.cbOnListenersChanged, self.userData)
 }
 
 func (self *cAdapterSidecarListenersListener) OnUiRequest(requestJson string) {
 	defer cgoGuard("urnet_sidecar_listeners_on_ui_request_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	requestJson_ := cString(string(requestJson))
 	C.urnet_invoke_sidecar_listeners_on_ui_request(self.cbOnUiRequest, self.userData, requestJson_)
 	cStringFree(requestJson_)
@@ -5378,62 +4189,132 @@ func (self *cAdapterSidecarListenersListener) OnUiRequest(requestJson string) {
 type cAdapterSidecarMailApprovalListener struct {
 	cbOnMailApproval C.urnet_sidecar_mail_approval_cb
 	userData         unsafe.Pointer
-	calls            *listenerCalls
 }
 
 func (self *cAdapterSidecarMailApprovalListener) OnMailApproval(approvalId string) {
 	defer cgoGuard("urnet_sidecar_mail_approval_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	approvalId_ := cString(string(approvalId))
 	C.urnet_invoke_sidecar_mail_approval(self.cbOnMailApproval, self.userData, approvalId_)
 	cStringFree(approvalId_)
 }
 
+type cAdapterSidecarMailBlockedListener struct {
+	cbMailBlockedChanged C.urnet_sidecar_mail_blocked_cb
+	userData             unsafe.Pointer
+}
+
+func (self *cAdapterSidecarMailBlockedListener) MailBlockedChanged() {
+	defer cgoGuard("urnet_sidecar_mail_blocked_cb")
+	C.urnet_invoke_sidecar_mail_blocked(self.cbMailBlockedChanged, self.userData)
+}
+
 type cAdapterSidecarMailBookListener struct {
 	cbOnBookChanged C.urnet_sidecar_mail_book_cb
 	userData        unsafe.Pointer
-	calls           *listenerCalls
 }
 
 func (self *cAdapterSidecarMailBookListener) OnBookChanged() {
 	defer cgoGuard("urnet_sidecar_mail_book_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_sidecar_mail_book(self.cbOnBookChanged, self.userData)
+}
+
+type cAdapterSidecarMailCategoryListener struct {
+	cbMailCategoryChanged C.urnet_sidecar_mail_category_cb
+	userData              unsafe.Pointer
+}
+
+func (self *cAdapterSidecarMailCategoryListener) MailCategoryChanged() {
+	defer cgoGuard("urnet_sidecar_mail_category_cb")
+	C.urnet_invoke_sidecar_mail_category(self.cbMailCategoryChanged, self.userData)
+}
+
+type cAdapterSidecarMailCleanupListener struct {
+	cbMailCleanupChanged C.urnet_sidecar_mail_cleanup_cb
+	userData             unsafe.Pointer
+}
+
+func (self *cAdapterSidecarMailCleanupListener) MailCleanupChanged() {
+	defer cgoGuard("urnet_sidecar_mail_cleanup_cb")
+	C.urnet_invoke_sidecar_mail_cleanup(self.cbMailCleanupChanged, self.userData)
+}
+
+type cAdapterSidecarMailComposeListener struct {
+	cbMailComposeChanged C.urnet_sidecar_mail_compose_cb
+	userData             unsafe.Pointer
+}
+
+func (self *cAdapterSidecarMailComposeListener) MailComposeChanged() {
+	defer cgoGuard("urnet_sidecar_mail_compose_cb")
+	C.urnet_invoke_sidecar_mail_compose(self.cbMailComposeChanged, self.userData)
+}
+
+type cAdapterSidecarMailGroupListener struct {
+	cbMailGroupChanged C.urnet_sidecar_mail_group_cb
+	userData           unsafe.Pointer
+}
+
+func (self *cAdapterSidecarMailGroupListener) MailGroupChanged() {
+	defer cgoGuard("urnet_sidecar_mail_group_cb")
+	C.urnet_invoke_sidecar_mail_group(self.cbMailGroupChanged, self.userData)
 }
 
 type cAdapterSidecarMailInboxListener struct {
 	cbOnInboxChanged C.urnet_sidecar_mail_inbox_cb
 	userData         unsafe.Pointer
-	calls            *listenerCalls
 }
 
 func (self *cAdapterSidecarMailInboxListener) OnInboxChanged() {
 	defer cgoGuard("urnet_sidecar_mail_inbox_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_sidecar_mail_inbox(self.cbOnInboxChanged, self.userData)
+}
+
+type cAdapterSidecarMailIndexerListener struct {
+	cbMailIndexerChanged C.urnet_sidecar_mail_indexer_cb
+	userData             unsafe.Pointer
+}
+
+func (self *cAdapterSidecarMailIndexerListener) MailIndexerChanged() {
+	defer cgoGuard("urnet_sidecar_mail_indexer_cb")
+	C.urnet_invoke_sidecar_mail_indexer(self.cbMailIndexerChanged, self.userData)
+}
+
+type cAdapterSidecarMailListListener struct {
+	cbMailListChanged C.urnet_sidecar_mail_list_cb
+	userData          unsafe.Pointer
+}
+
+func (self *cAdapterSidecarMailListListener) MailListChanged() {
+	defer cgoGuard("urnet_sidecar_mail_list_cb")
+	C.urnet_invoke_sidecar_mail_list(self.cbMailListChanged, self.userData)
+}
+
+type cAdapterSidecarMailMessageListener struct {
+	cbMailMessageChanged C.urnet_sidecar_mail_message_cb
+	userData             unsafe.Pointer
+}
+
+func (self *cAdapterSidecarMailMessageListener) MailMessageChanged() {
+	defer cgoGuard("urnet_sidecar_mail_message_cb")
+	C.urnet_invoke_sidecar_mail_message(self.cbMailMessageChanged, self.userData)
+}
+
+type cAdapterSidecarMailOutboxListener struct {
+	cbMailOutboxChanged C.urnet_sidecar_mail_outbox_cb
+	userData            unsafe.Pointer
+}
+
+func (self *cAdapterSidecarMailOutboxListener) MailOutboxChanged() {
+	defer cgoGuard("urnet_sidecar_mail_outbox_cb")
+	C.urnet_invoke_sidecar_mail_outbox(self.cbMailOutboxChanged, self.userData)
 }
 
 type cAdapterSidecarMailPlaceCallback struct {
 	cbResult C.urnet_sidecar_mail_place_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarMailPlaceCallback) Result(result *sdk.SidecarMailPlace, errParam error) {
 	defer cgoGuard("urnet_sidecar_mail_place_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sidecar_mail_place_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -5451,15 +4332,10 @@ func (self *cAdapterSidecarMailPlaceCallback) Result(result *sdk.SidecarMailPlac
 type cAdapterSidecarMailRecordsCallback struct {
 	cbResult C.urnet_sidecar_mail_records_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarMailRecordsCallback) Result(result *sdk.SidecarMailRecords, errParam error) {
 	defer cgoGuard("urnet_sidecar_mail_records_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sidecar_mail_records_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -5474,18 +4350,53 @@ func (self *cAdapterSidecarMailRecordsCallback) Result(result *sdk.SidecarMailRe
 	}
 }
 
+type cAdapterSidecarMailRecordsViewListener struct {
+	cbMailRecordsChanged C.urnet_sidecar_mail_records_view_cb
+	userData             unsafe.Pointer
+}
+
+func (self *cAdapterSidecarMailRecordsViewListener) MailRecordsChanged() {
+	defer cgoGuard("urnet_sidecar_mail_records_view_cb")
+	C.urnet_invoke_sidecar_mail_records_view(self.cbMailRecordsChanged, self.userData)
+}
+
+type cAdapterSidecarMailSearchListener struct {
+	cbMailSearchChanged C.urnet_sidecar_mail_search_cb
+	userData            unsafe.Pointer
+}
+
+func (self *cAdapterSidecarMailSearchListener) MailSearchChanged() {
+	defer cgoGuard("urnet_sidecar_mail_search_cb")
+	C.urnet_invoke_sidecar_mail_search(self.cbMailSearchChanged, self.userData)
+}
+
+type cAdapterSidecarMailToolsListener struct {
+	cbMailToolsChanged C.urnet_sidecar_mail_tools_cb
+	userData           unsafe.Pointer
+}
+
+func (self *cAdapterSidecarMailToolsListener) MailToolsChanged() {
+	defer cgoGuard("urnet_sidecar_mail_tools_cb")
+	C.urnet_invoke_sidecar_mail_tools(self.cbMailToolsChanged, self.userData)
+}
+
+type cAdapterSidecarMemoryListener struct {
+	cbMemoryChanged C.urnet_sidecar_memory_cb
+	userData        unsafe.Pointer
+}
+
+func (self *cAdapterSidecarMemoryListener) MemoryChanged() {
+	defer cgoGuard("urnet_sidecar_memory_cb")
+	C.urnet_invoke_sidecar_memory(self.cbMemoryChanged, self.userData)
+}
+
 type cAdapterSidecarMigrationListCallback struct {
 	cbResult C.urnet_sidecar_migration_list_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarMigrationListCallback) Result(result *sdk.SidecarMigrationList, errParam error) {
 	defer cgoGuard("urnet_sidecar_migration_list_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sidecar_migration_list_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -5503,47 +4414,52 @@ func (self *cAdapterSidecarMigrationListCallback) Result(result *sdk.SidecarMigr
 type cAdapterSidecarModelsListener struct {
 	cbModelsChanged C.urnet_sidecar_models_cb
 	userData        unsafe.Pointer
-	calls           *listenerCalls
 }
 
 func (self *cAdapterSidecarModelsListener) ModelsChanged() {
 	defer cgoGuard("urnet_sidecar_models_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_sidecar_models(self.cbModelsChanged, self.userData)
 }
 
 type cAdapterSidecarModelsPullListener struct {
 	cbOnPull C.urnet_sidecar_models_pull_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarModelsPullListener) OnPull(statusJson string) {
 	defer cgoGuard("urnet_sidecar_models_pull_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	statusJson_ := cString(string(statusJson))
 	C.urnet_invoke_sidecar_models_pull(self.cbOnPull, self.userData, statusJson_)
 	cStringFree(statusJson_)
 }
 
+type cAdapterSidecarNewCategoryListener struct {
+	cbNewCategoryChanged C.urnet_sidecar_new_category_cb
+	userData             unsafe.Pointer
+}
+
+func (self *cAdapterSidecarNewCategoryListener) NewCategoryChanged() {
+	defer cgoGuard("urnet_sidecar_new_category_cb")
+	C.urnet_invoke_sidecar_new_category(self.cbNewCategoryChanged, self.userData)
+}
+
+type cAdapterSidecarNewGroupListener struct {
+	cbNewGroupChanged C.urnet_sidecar_new_group_cb
+	userData          unsafe.Pointer
+}
+
+func (self *cAdapterSidecarNewGroupListener) NewGroupChanged() {
+	defer cgoGuard("urnet_sidecar_new_group_cb")
+	C.urnet_invoke_sidecar_new_group(self.cbNewGroupChanged, self.userData)
+}
+
 type cAdapterSidecarOneTimeCodesCallback struct {
 	cbResult C.urnet_sidecar_one_time_codes_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarOneTimeCodesCallback) Result(result *sdk.SidecarOneTimeCodes, errParam error) {
 	defer cgoGuard("urnet_sidecar_one_time_codes_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sidecar_one_time_codes_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -5561,30 +4477,30 @@ func (self *cAdapterSidecarOneTimeCodesCallback) Result(result *sdk.SidecarOneTi
 type cAdapterSidecarOtherDeviceInvalidationListener struct {
 	cbOtherDeviceReaderInvalidated C.urnet_sidecar_other_device_invalidation_cb
 	userData                       unsafe.Pointer
-	calls                          *listenerCalls
 }
 
 func (self *cAdapterSidecarOtherDeviceInvalidationListener) OtherDeviceReaderInvalidated() {
 	defer cgoGuard("urnet_sidecar_other_device_invalidation_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_sidecar_other_device_invalidation(self.cbOtherDeviceReaderInvalidated, self.userData)
+}
+
+type cAdapterSidecarOtherDevicesViewListener struct {
+	cbOtherDevicesViewChanged C.urnet_sidecar_other_devices_view_cb
+	userData                  unsafe.Pointer
+}
+
+func (self *cAdapterSidecarOtherDevicesViewListener) OtherDevicesViewChanged() {
+	defer cgoGuard("urnet_sidecar_other_devices_view_cb")
+	C.urnet_invoke_sidecar_other_devices_view(self.cbOtherDevicesViewChanged, self.userData)
 }
 
 type cAdapterSidecarPairingCallback struct {
 	cbResult C.urnet_sidecar_pairing_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarPairingCallback) Result(result *sdk.SidecarPairing, errParam error) {
 	defer cgoGuard("urnet_sidecar_pairing_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sidecar_pairing_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -5602,15 +4518,10 @@ func (self *cAdapterSidecarPairingCallback) Result(result *sdk.SidecarPairing, e
 type cAdapterSidecarPairingListCallback struct {
 	cbResult C.urnet_sidecar_pairing_list_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarPairingListCallback) Result(result *sdk.SidecarPairingList, errParam error) {
 	defer cgoGuard("urnet_sidecar_pairing_list_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sidecar_pairing_list_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -5628,15 +4539,10 @@ func (self *cAdapterSidecarPairingListCallback) Result(result *sdk.SidecarPairin
 type cAdapterSidecarPlanMachineListener struct {
 	cbPlanMachine C.urnet_sidecar_plan_machine_cb
 	userData      unsafe.Pointer
-	calls         *listenerCalls
 }
 
 func (self *cAdapterSidecarPlanMachineListener) PlanMachine(eventJson string) {
 	defer cgoGuard("urnet_sidecar_plan_machine_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	eventJson_ := cString(string(eventJson))
 	C.urnet_invoke_sidecar_plan_machine(self.cbPlanMachine, self.userData, eventJson_)
 	cStringFree(eventJson_)
@@ -5646,15 +4552,10 @@ type cAdapterSidecarPlansListener struct {
 	cbPlanLimit    C.urnet_sidecar_plans_plan_limit_cb
 	cbPlansChanged C.urnet_sidecar_plans_plans_changed_cb
 	userData       unsafe.Pointer
-	calls          *listenerCalls
 }
 
 func (self *cAdapterSidecarPlansListener) PlanLimit(eventJson string) {
 	defer cgoGuard("urnet_sidecar_plans_plan_limit_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	eventJson_ := cString(string(eventJson))
 	C.urnet_invoke_sidecar_plans_plan_limit(self.cbPlanLimit, self.userData, eventJson_)
 	cStringFree(eventJson_)
@@ -5662,10 +4563,6 @@ func (self *cAdapterSidecarPlansListener) PlanLimit(eventJson string) {
 
 func (self *cAdapterSidecarPlansListener) PlansChanged() {
 	defer cgoGuard("urnet_sidecar_plans_plans_changed_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_sidecar_plans_plans_changed(self.cbPlansChanged, self.userData)
 }
 
@@ -5674,7 +4571,6 @@ type cAdapterSidecarPresenceRegistration struct {
 	cbCurrent          C.urnet_sidecar_presence_registration_current_cb
 	cbProveCredential  C.urnet_sidecar_presence_registration_prove_credential_cb
 	userData           unsafe.Pointer
-	calls              *listenerCalls
 }
 
 func (self *cAdapterSidecarPresenceRegistration) CreateCredential(challenge []byte, userHandle []byte) string {
@@ -5721,7 +4617,6 @@ type cAdapterSidecarPresenceSigner struct {
 	cbGetAttestation   C.urnet_sidecar_presence_signer_get_attestation_cb
 	cbSignWithPresence C.urnet_sidecar_presence_signer_sign_with_presence_cb
 	userData           unsafe.Pointer
-	calls              *listenerCalls
 }
 
 func (self *cAdapterSidecarPresenceSigner) GetAttestation() string {
@@ -5749,30 +4644,20 @@ func (self *cAdapterSidecarPresenceSigner) SignWithPresence(messageBase64 string
 type cAdapterSidecarPrivacyListener struct {
 	cbPrivacyChanged C.urnet_sidecar_privacy_cb
 	userData         unsafe.Pointer
-	calls            *listenerCalls
 }
 
 func (self *cAdapterSidecarPrivacyListener) PrivacyChanged() {
 	defer cgoGuard("urnet_sidecar_privacy_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_sidecar_privacy(self.cbPrivacyChanged, self.userData)
 }
 
 type cAdapterSidecarProgramStatusListener struct {
 	cbOnStatus C.urnet_sidecar_program_status_cb
 	userData   unsafe.Pointer
-	calls      *listenerCalls
 }
 
 func (self *cAdapterSidecarProgramStatusListener) OnStatus(statusJson string) {
 	defer cgoGuard("urnet_sidecar_program_status_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	statusJson_ := cString(string(statusJson))
 	C.urnet_invoke_sidecar_program_status(self.cbOnStatus, self.userData, statusJson_)
 	cStringFree(statusJson_)
@@ -5781,15 +4666,10 @@ func (self *cAdapterSidecarProgramStatusListener) OnStatus(statusJson string) {
 type cAdapterSidecarProgramsListener struct {
 	cbOnChange C.urnet_sidecar_programs_cb
 	userData   unsafe.Pointer
-	calls      *listenerCalls
 }
 
 func (self *cAdapterSidecarProgramsListener) OnChange(changeJson string) {
 	defer cgoGuard("urnet_sidecar_programs_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	changeJson_ := cString(string(changeJson))
 	C.urnet_invoke_sidecar_programs(self.cbOnChange, self.userData, changeJson_)
 	cStringFree(changeJson_)
@@ -5798,15 +4678,10 @@ func (self *cAdapterSidecarProgramsListener) OnChange(changeJson string) {
 type cAdapterSidecarRecoveryResultCallback struct {
 	cbResult C.urnet_sidecar_recovery_result_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarRecoveryResultCallback) Result(result *sdk.SidecarRecoveryResult, errParam error) {
 	defer cgoGuard("urnet_sidecar_recovery_result_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sidecar_recovery_result_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -5824,15 +4699,10 @@ func (self *cAdapterSidecarRecoveryResultCallback) Result(result *sdk.SidecarRec
 type cAdapterSidecarRemoteHarnessesListener struct {
 	cbOnChange C.urnet_sidecar_remote_harnesses_cb
 	userData   unsafe.Pointer
-	calls      *listenerCalls
 }
 
 func (self *cAdapterSidecarRemoteHarnessesListener) OnChange(changeJson string) {
 	defer cgoGuard("urnet_sidecar_remote_harnesses_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	changeJson_ := cString(string(changeJson))
 	C.urnet_invoke_sidecar_remote_harnesses(self.cbOnChange, self.userData, changeJson_)
 	cStringFree(changeJson_)
@@ -5841,15 +4711,10 @@ func (self *cAdapterSidecarRemoteHarnessesListener) OnChange(changeJson string) 
 type cAdapterSidecarRepoChangeListener struct {
 	cbRepoChanged C.urnet_sidecar_repo_change_cb
 	userData      unsafe.Pointer
-	calls         *listenerCalls
 }
 
 func (self *cAdapterSidecarRepoChangeListener) RepoChanged(change *sdk.SidecarRepoChange) {
 	defer cgoGuard("urnet_sidecar_repo_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	change_ := cJson(change, "urnet_sidecar_repo_change_cb")
 	C.urnet_invoke_sidecar_repo_change(self.cbRepoChanged, self.userData, change_)
 	if change_ != nil {
@@ -5860,15 +4725,10 @@ func (self *cAdapterSidecarRepoChangeListener) RepoChanged(change *sdk.SidecarRe
 type cAdapterSidecarResultCallback struct {
 	cbResult C.urnet_sidecar_result_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarResultCallback) Result(result *sdk.SidecarResult, errParam error) {
 	defer cgoGuard("urnet_sidecar_result_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sidecar_result_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -5886,15 +4746,10 @@ func (self *cAdapterSidecarResultCallback) Result(result *sdk.SidecarResult, err
 type cAdapterSidecarRevokePlanCallback struct {
 	cbResult C.urnet_sidecar_revoke_plan_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarRevokePlanCallback) Result(result *sdk.SidecarRevokePlan, errParam error) {
 	defer cgoGuard("urnet_sidecar_revoke_plan_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sidecar_revoke_plan_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -5912,15 +4767,10 @@ func (self *cAdapterSidecarRevokePlanCallback) Result(result *sdk.SidecarRevokeP
 type cAdapterSidecarSearchListener struct {
 	cbSearchPage C.urnet_sidecar_search_cb
 	userData     unsafe.Pointer
-	calls        *listenerCalls
 }
 
 func (self *cAdapterSidecarSearchListener) SearchPage(hits *sdk.SidecarSearchHitList, progress *sdk.SidecarSearchProgress, done bool) {
 	defer cgoGuard("urnet_sidecar_search_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	hits_ := cJson(hits, "urnet_sidecar_search_cb")
 	progress_ := cJson(progress, "urnet_sidecar_search_cb")
 	C.urnet_invoke_sidecar_search(self.cbSearchPage, self.userData, hits_, progress_, C.bool(bool(done)))
@@ -5935,15 +4785,10 @@ func (self *cAdapterSidecarSearchListener) SearchPage(hits *sdk.SidecarSearchHit
 type cAdapterSidecarSendCheckCallback struct {
 	cbResult C.urnet_sidecar_send_check_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarSendCheckCallback) Result(result *sdk.SidecarSendCheck, errParam error) {
 	defer cgoGuard("urnet_sidecar_send_check_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sidecar_send_check_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -5961,15 +4806,10 @@ func (self *cAdapterSidecarSendCheckCallback) Result(result *sdk.SidecarSendChec
 type cAdapterSidecarSendResultCallback struct {
 	cbResult C.urnet_sidecar_send_result_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarSendResultCallback) Result(result *sdk.SidecarSendResult, errParam error) {
 	defer cgoGuard("urnet_sidecar_send_result_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sidecar_send_result_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -5984,18 +4824,23 @@ func (self *cAdapterSidecarSendResultCallback) Result(result *sdk.SidecarSendRes
 	}
 }
 
+type cAdapterSidecarShellListener struct {
+	cbShellChanged C.urnet_sidecar_shell_cb
+	userData       unsafe.Pointer
+}
+
+func (self *cAdapterSidecarShellListener) ShellChanged() {
+	defer cgoGuard("urnet_sidecar_shell_cb")
+	C.urnet_invoke_sidecar_shell(self.cbShellChanged, self.userData)
+}
+
 type cAdapterSidecarSshListener struct {
 	cbOnEvent C.urnet_sidecar_ssh_cb
 	userData  unsafe.Pointer
-	calls     *listenerCalls
 }
 
 func (self *cAdapterSidecarSshListener) OnEvent(eventJson string) {
 	defer cgoGuard("urnet_sidecar_ssh_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	eventJson_ := cString(string(eventJson))
 	C.urnet_invoke_sidecar_ssh(self.cbOnEvent, self.userData, eventJson_)
 	cStringFree(eventJson_)
@@ -6004,45 +4849,50 @@ func (self *cAdapterSidecarSshListener) OnEvent(eventJson string) {
 type cAdapterSidecarStorageBarListener struct {
 	cbOnStorageBarChanged C.urnet_sidecar_storage_bar_cb
 	userData              unsafe.Pointer
-	calls                 *listenerCalls
 }
 
 func (self *cAdapterSidecarStorageBarListener) OnStorageBarChanged() {
 	defer cgoGuard("urnet_sidecar_storage_bar_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_sidecar_storage_bar(self.cbOnStorageBarChanged, self.userData)
 }
 
 type cAdapterSidecarStorageListener struct {
 	cbOnStorageChanged C.urnet_sidecar_storage_cb
 	userData           unsafe.Pointer
-	calls              *listenerCalls
 }
 
 func (self *cAdapterSidecarStorageListener) OnStorageChanged() {
 	defer cgoGuard("urnet_sidecar_storage_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_sidecar_storage(self.cbOnStorageChanged, self.userData)
+}
+
+type cAdapterSidecarStorageMoveViewListener struct {
+	cbStorageMoveViewChanged C.urnet_sidecar_storage_move_view_cb
+	userData                 unsafe.Pointer
+}
+
+func (self *cAdapterSidecarStorageMoveViewListener) StorageMoveViewChanged() {
+	defer cgoGuard("urnet_sidecar_storage_move_view_cb")
+	C.urnet_invoke_sidecar_storage_move_view(self.cbStorageMoveViewChanged, self.userData)
+}
+
+type cAdapterSidecarStoragePairingViewListener struct {
+	cbStoragePairingViewChanged C.urnet_sidecar_storage_pairing_view_cb
+	userData                    unsafe.Pointer
+}
+
+func (self *cAdapterSidecarStoragePairingViewListener) StoragePairingViewChanged() {
+	defer cgoGuard("urnet_sidecar_storage_pairing_view_cb")
+	C.urnet_invoke_sidecar_storage_pairing_view(self.cbStoragePairingViewChanged, self.userData)
 }
 
 type cAdapterSidecarStorageStatusCallback struct {
 	cbResult C.urnet_sidecar_storage_status_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarStorageStatusCallback) Result(result *sdk.SidecarStorageStatus, errParam error) {
 	defer cgoGuard("urnet_sidecar_storage_status_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sidecar_storage_status_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -6057,18 +4907,23 @@ func (self *cAdapterSidecarStorageStatusCallback) Result(result *sdk.SidecarStor
 	}
 }
 
+type cAdapterSidecarStorageViewListener struct {
+	cbStorageViewChanged C.urnet_sidecar_storage_view_cb
+	userData             unsafe.Pointer
+}
+
+func (self *cAdapterSidecarStorageViewListener) StorageViewChanged() {
+	defer cgoGuard("urnet_sidecar_storage_view_cb")
+	C.urnet_invoke_sidecar_storage_view(self.cbStorageViewChanged, self.userData)
+}
+
 type cAdapterSidecarSupportListener struct {
 	cbOnUpdate C.urnet_sidecar_support_cb
 	userData   unsafe.Pointer
-	calls      *listenerCalls
 }
 
 func (self *cAdapterSidecarSupportListener) OnUpdate(updateJson string) {
 	defer cgoGuard("urnet_sidecar_support_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	updateJson_ := cString(string(updateJson))
 	C.urnet_invoke_sidecar_support(self.cbOnUpdate, self.userData, updateJson_)
 	cStringFree(updateJson_)
@@ -6077,15 +4932,10 @@ func (self *cAdapterSidecarSupportListener) OnUpdate(updateJson string) {
 type cAdapterSidecarSupportNotificationListener struct {
 	cbOnNotification C.urnet_sidecar_support_notification_cb
 	userData         unsafe.Pointer
-	calls            *listenerCalls
 }
 
 func (self *cAdapterSidecarSupportNotificationListener) OnNotification(notificationJson string) {
 	defer cgoGuard("urnet_sidecar_support_notification_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	notificationJson_ := cString(string(notificationJson))
 	C.urnet_invoke_sidecar_support_notification(self.cbOnNotification, self.userData, notificationJson_)
 	cStringFree(notificationJson_)
@@ -6094,15 +4944,10 @@ func (self *cAdapterSidecarSupportNotificationListener) OnNotification(notificat
 type cAdapterSidecarSupportSendCallback struct {
 	cbResult C.urnet_sidecar_support_send_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarSupportSendCallback) Result(answerJson string, errParam error) {
 	defer cgoGuard("urnet_sidecar_support_send_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	answerJson_ := cString(string(answerJson))
 	var errParam_ *C.char
 	if errParam != nil {
@@ -6118,47 +4963,52 @@ func (self *cAdapterSidecarSupportSendCallback) Result(answerJson string, errPar
 type cAdapterSidecarSupportStateListener struct {
 	cbOnStateChanged C.urnet_sidecar_support_state_cb
 	userData         unsafe.Pointer
-	calls            *listenerCalls
 }
 
 func (self *cAdapterSidecarSupportStateListener) OnStateChanged(stateJson string) {
 	defer cgoGuard("urnet_sidecar_support_state_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	stateJson_ := cString(string(stateJson))
 	C.urnet_invoke_sidecar_support_state(self.cbOnStateChanged, self.userData, stateJson_)
 	cStringFree(stateJson_)
 }
 
+type cAdapterSidecarSupportViewListener struct {
+	cbSupportChanged C.urnet_sidecar_support_view_cb
+	userData         unsafe.Pointer
+}
+
+func (self *cAdapterSidecarSupportViewListener) SupportChanged() {
+	defer cgoGuard("urnet_sidecar_support_view_cb")
+	C.urnet_invoke_sidecar_support_view(self.cbSupportChanged, self.userData)
+}
+
 type cAdapterSidecarTeamListener struct {
 	cbOnTeamChanged C.urnet_sidecar_team_cb
 	userData        unsafe.Pointer
-	calls           *listenerCalls
 }
 
 func (self *cAdapterSidecarTeamListener) OnTeamChanged() {
 	defer cgoGuard("urnet_sidecar_team_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_sidecar_team(self.cbOnTeamChanged, self.userData)
+}
+
+type cAdapterSidecarThreadListener struct {
+	cbThreadChanged C.urnet_sidecar_thread_cb
+	userData        unsafe.Pointer
+}
+
+func (self *cAdapterSidecarThreadListener) ThreadChanged() {
+	defer cgoGuard("urnet_sidecar_thread_cb")
+	C.urnet_invoke_sidecar_thread(self.cbThreadChanged, self.userData)
 }
 
 type cAdapterSidecarThreadsListener struct {
 	cbOnChange C.urnet_sidecar_threads_cb
 	userData   unsafe.Pointer
-	calls      *listenerCalls
 }
 
 func (self *cAdapterSidecarThreadsListener) OnChange(reviewJson string) {
 	defer cgoGuard("urnet_sidecar_threads_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	reviewJson_ := cString(string(reviewJson))
 	C.urnet_invoke_sidecar_threads(self.cbOnChange, self.userData, reviewJson_)
 	cStringFree(reviewJson_)
@@ -6167,30 +5017,20 @@ func (self *cAdapterSidecarThreadsListener) OnChange(reviewJson string) {
 type cAdapterSidecarTlsSignInListener struct {
 	cbOnTlsSignInChanged C.urnet_sidecar_tls_sign_in_cb
 	userData             unsafe.Pointer
-	calls                *listenerCalls
 }
 
 func (self *cAdapterSidecarTlsSignInListener) OnTlsSignInChanged() {
 	defer cgoGuard("urnet_sidecar_tls_sign_in_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_sidecar_tls_sign_in(self.cbOnTlsSignInChanged, self.userData)
 }
 
 type cAdapterSidecarUsedAtCallback struct {
 	cbResult C.urnet_sidecar_used_at_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarUsedAtCallback) Result(result *sdk.SidecarUsedAtResult, errParam error) {
 	defer cgoGuard("urnet_sidecar_used_at_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sidecar_used_at_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -6208,15 +5048,10 @@ func (self *cAdapterSidecarUsedAtCallback) Result(result *sdk.SidecarUsedAtResul
 type cAdapterSidecarVaultEntriesCallback struct {
 	cbResult C.urnet_sidecar_vault_entries_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSidecarVaultEntriesCallback) Result(result *sdk.SidecarVaultEntries, errParam error) {
 	defer cgoGuard("urnet_sidecar_vault_entries_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sidecar_vault_entries_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -6237,15 +5072,10 @@ type cAdapterSnClaimCallback struct {
 	cbFailed    C.urnet_sn_claim_failed_cb
 	cbSent      C.urnet_sn_claim_sent_cb
 	userData    unsafe.Pointer
-	calls       *listenerCalls
 }
 
 func (self *cAdapterSnClaimCallback) Confirmed(epoch int64, txHash string, amountRao int64) {
 	defer cgoGuard("urnet_sn_claim_confirmed_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	txHash_ := cString(string(txHash))
 	C.urnet_invoke_sn_claim_confirmed(self.cbConfirmed, self.userData, C.int64_t(int64(epoch)), txHash_, C.int64_t(int64(amountRao)))
 	cStringFree(txHash_)
@@ -6253,19 +5083,11 @@ func (self *cAdapterSnClaimCallback) Confirmed(epoch int64, txHash string, amoun
 
 func (self *cAdapterSnClaimCallback) Done() {
 	defer cgoGuard("urnet_sn_claim_done_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_sn_claim_done(self.cbDone, self.userData)
 }
 
 func (self *cAdapterSnClaimCallback) Failed(epoch int64, message string) {
 	defer cgoGuard("urnet_sn_claim_failed_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	message_ := cString(string(message))
 	C.urnet_invoke_sn_claim_failed(self.cbFailed, self.userData, C.int64_t(int64(epoch)), message_)
 	cStringFree(message_)
@@ -6273,10 +5095,6 @@ func (self *cAdapterSnClaimCallback) Failed(epoch int64, message string) {
 
 func (self *cAdapterSnClaimCallback) Sent(epoch int64, txHash string) {
 	defer cgoGuard("urnet_sn_claim_sent_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	txHash_ := cString(string(txHash))
 	C.urnet_invoke_sn_claim_sent(self.cbSent, self.userData, C.int64_t(int64(epoch)), txHash_)
 	cStringFree(txHash_)
@@ -6285,15 +5103,10 @@ func (self *cAdapterSnClaimCallback) Sent(epoch int64, txHash string) {
 type cAdapterSnClaimNowCallback struct {
 	cbResult C.urnet_sn_claim_now_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSnClaimNowCallback) Result(result *sdk.SnClaimNowResult, errParam error) {
 	defer cgoGuard("urnet_sn_claim_now_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sn_claim_now_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -6311,15 +5124,10 @@ func (self *cAdapterSnClaimNowCallback) Result(result *sdk.SnClaimNowResult, err
 type cAdapterSnClaimRelayCallback struct {
 	cbResult C.urnet_sn_claim_relay_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSnClaimRelayCallback) Result(result *sdk.SnClaimRelayResult, errParam error) {
 	defer cgoGuard("urnet_sn_claim_relay_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sn_claim_relay_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -6337,15 +5145,10 @@ func (self *cAdapterSnClaimRelayCallback) Result(result *sdk.SnClaimRelayResult,
 type cAdapterSnClaimRelayClaimNowCallback struct {
 	cbResult C.urnet_sn_claim_relay_claim_now_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSnClaimRelayClaimNowCallback) Result(result *sdk.SnClaimRelayClaimNowResult, errParam error) {
 	defer cgoGuard("urnet_sn_claim_relay_claim_now_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sn_claim_relay_claim_now_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -6363,15 +5166,10 @@ func (self *cAdapterSnClaimRelayClaimNowCallback) Result(result *sdk.SnClaimRela
 type cAdapterSnClaimStatusCallback struct {
 	cbResult C.urnet_sn_claim_status_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSnClaimStatusCallback) Result(result *sdk.SnClaimStatusResult, errParam error) {
 	defer cgoGuard("urnet_sn_claim_status_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sn_claim_status_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -6389,15 +5187,10 @@ func (self *cAdapterSnClaimStatusCallback) Result(result *sdk.SnClaimStatusResul
 type cAdapterSnClaimsCallback struct {
 	cbResult C.urnet_sn_claims_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSnClaimsCallback) Result(result *sdk.SnClaimsResult, errParam error) {
 	defer cgoGuard("urnet_sn_claims_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sn_claims_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -6415,15 +5208,10 @@ func (self *cAdapterSnClaimsCallback) Result(result *sdk.SnClaimsResult, errPara
 type cAdapterSnConnectWalletCallback struct {
 	cbResult C.urnet_sn_connect_wallet_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSnConnectWalletCallback) Result(result *sdk.SnConnectWalletResult, errParam error) {
 	defer cgoGuard("urnet_sn_connect_wallet_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sn_connect_wallet_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -6441,15 +5229,10 @@ func (self *cAdapterSnConnectWalletCallback) Result(result *sdk.SnConnectWalletR
 type cAdapterSnCtfClientCallback struct {
 	cbResult C.urnet_sn_ctf_client_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSnCtfClientCallback) Result(result *sdk.SnCtfClientResult, errParam error) {
 	defer cgoGuard("urnet_sn_ctf_client_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sn_ctf_client_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -6467,15 +5250,10 @@ func (self *cAdapterSnCtfClientCallback) Result(result *sdk.SnCtfClientResult, e
 type cAdapterSnEpochCallback struct {
 	cbResult C.urnet_sn_epoch_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSnEpochCallback) Result(result *sdk.SnEpochResult, errParam error) {
 	defer cgoGuard("urnet_sn_epoch_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sn_epoch_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -6493,15 +5271,10 @@ func (self *cAdapterSnEpochCallback) Result(result *sdk.SnEpochResult, errParam 
 type cAdapterSnFleetClaimCallback struct {
 	cbResult C.urnet_sn_fleet_claim_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSnFleetClaimCallback) Result(result *sdk.SnFleetClaimState, errParam error) {
 	defer cgoGuard("urnet_sn_fleet_claim_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sn_fleet_claim_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -6521,7 +5294,6 @@ type cAdapterSnFleetClaimStore struct {
 	cbLoadSnFleetHotkeySeed    C.urnet_sn_fleet_claim_store_load_sn_fleet_hotkey_seed_cb
 	cbSaveSnFleetHotkeySeed    C.urnet_sn_fleet_claim_store_save_sn_fleet_hotkey_seed_cb
 	userData                   unsafe.Pointer
-	calls                      *listenerCalls
 }
 
 func (self *cAdapterSnFleetClaimStore) LoadSnFleetColdkeyPhrase(networkId string) string {
@@ -6561,15 +5333,10 @@ func (self *cAdapterSnFleetClaimStore) SaveSnFleetHotkeySeed(networkId string, s
 type cAdapterSnFleetDeviceCheckCallback struct {
 	cbResult C.urnet_sn_fleet_device_check_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSnFleetDeviceCheckCallback) Result(result *sdk.SnFleetDeviceCheckResult, errParam error) {
 	defer cgoGuard("urnet_sn_fleet_device_check_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sn_fleet_device_check_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -6587,15 +5354,10 @@ func (self *cAdapterSnFleetDeviceCheckCallback) Result(result *sdk.SnFleetDevice
 type cAdapterSnFleetDeviceLeaveCallback struct {
 	cbResult C.urnet_sn_fleet_device_leave_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSnFleetDeviceLeaveCallback) Result(result *sdk.SnFleetDeviceLeaveOutcome, errParam error) {
 	defer cgoGuard("urnet_sn_fleet_device_leave_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sn_fleet_device_leave_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -6613,15 +5375,10 @@ func (self *cAdapterSnFleetDeviceLeaveCallback) Result(result *sdk.SnFleetDevice
 type cAdapterSnFleetDeviceListener struct {
 	cbSnFleetDeviceChecked C.urnet_sn_fleet_device_cb
 	userData               unsafe.Pointer
-	calls                  *listenerCalls
 }
 
 func (self *cAdapterSnFleetDeviceListener) SnFleetDeviceChecked(result *sdk.SnFleetDeviceCheckResult) {
 	defer cgoGuard("urnet_sn_fleet_device_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sn_fleet_device_cb")
 	C.urnet_invoke_sn_fleet_device(self.cbSnFleetDeviceChecked, self.userData, result_)
 	if result_ != nil {
@@ -6633,7 +5390,6 @@ type cAdapterSnFleetDeviceStore struct {
 	cbLoadSnFleetDeviceState C.urnet_sn_fleet_device_store_load_sn_fleet_device_state_cb
 	cbSaveSnFleetDeviceState C.urnet_sn_fleet_device_store_save_sn_fleet_device_state_cb
 	userData                 unsafe.Pointer
-	calls                    *listenerCalls
 }
 
 func (self *cAdapterSnFleetDeviceStore) LoadSnFleetDeviceState() string {
@@ -6657,15 +5413,10 @@ func (self *cAdapterSnFleetDeviceStore) SaveSnFleetDeviceState(stateJson string)
 type cAdapterSnGasBalanceCallback struct {
 	cbResult C.urnet_sn_gas_balance_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSnGasBalanceCallback) Result(result *sdk.SnGasBalanceResult, errParam error) {
 	defer cgoGuard("urnet_sn_gas_balance_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sn_gas_balance_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -6683,15 +5434,10 @@ func (self *cAdapterSnGasBalanceCallback) Result(result *sdk.SnGasBalanceResult,
 type cAdapterSnGetWalletCallback struct {
 	cbResult C.urnet_sn_get_wallet_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSnGetWalletCallback) Result(result *sdk.SnGetWalletResult, errParam error) {
 	defer cgoGuard("urnet_sn_get_wallet_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sn_get_wallet_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -6709,15 +5455,10 @@ func (self *cAdapterSnGetWalletCallback) Result(result *sdk.SnGetWalletResult, e
 type cAdapterSnHeadCallback struct {
 	cbResult C.urnet_sn_head_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSnHeadCallback) Result(result *sdk.SnHeadResult, errParam error) {
 	defer cgoGuard("urnet_sn_head_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sn_head_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -6735,15 +5476,10 @@ func (self *cAdapterSnHeadCallback) Result(result *sdk.SnHeadResult, errParam er
 type cAdapterSnLedgerAccountsCallback struct {
 	cbResult C.urnet_sn_ledger_accounts_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSnLedgerAccountsCallback) Result(result *sdk.SnLedgerAccountsResult, errParam error) {
 	defer cgoGuard("urnet_sn_ledger_accounts_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sn_ledger_accounts_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -6764,15 +5500,10 @@ type cAdapterSnLedgerClaimCallback struct {
 	cbFailed    C.urnet_sn_ledger_claim_failed_cb
 	cbSent      C.urnet_sn_ledger_claim_sent_cb
 	userData    unsafe.Pointer
-	calls       *listenerCalls
 }
 
 func (self *cAdapterSnLedgerClaimCallback) Confirmed(noId int64, index int64, txHash string, amountRao int64) {
 	defer cgoGuard("urnet_sn_ledger_claim_confirmed_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	txHash_ := cString(string(txHash))
 	C.urnet_invoke_sn_ledger_claim_confirmed(self.cbConfirmed, self.userData, C.int64_t(int64(noId)), C.int64_t(int64(index)), txHash_, C.int64_t(int64(amountRao)))
 	cStringFree(txHash_)
@@ -6780,19 +5511,11 @@ func (self *cAdapterSnLedgerClaimCallback) Confirmed(noId int64, index int64, tx
 
 func (self *cAdapterSnLedgerClaimCallback) Done() {
 	defer cgoGuard("urnet_sn_ledger_claim_done_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_sn_ledger_claim_done(self.cbDone, self.userData)
 }
 
 func (self *cAdapterSnLedgerClaimCallback) Failed(noId int64, index int64, message string) {
 	defer cgoGuard("urnet_sn_ledger_claim_failed_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	message_ := cString(string(message))
 	C.urnet_invoke_sn_ledger_claim_failed(self.cbFailed, self.userData, C.int64_t(int64(noId)), C.int64_t(int64(index)), message_)
 	cStringFree(message_)
@@ -6800,10 +5523,6 @@ func (self *cAdapterSnLedgerClaimCallback) Failed(noId int64, index int64, messa
 
 func (self *cAdapterSnLedgerClaimCallback) Sent(noId int64, index int64, txHash string) {
 	defer cgoGuard("urnet_sn_ledger_claim_sent_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	txHash_ := cString(string(txHash))
 	C.urnet_invoke_sn_ledger_claim_sent(self.cbSent, self.userData, C.int64_t(int64(noId)), C.int64_t(int64(index)), txHash_)
 	cStringFree(txHash_)
@@ -6812,15 +5531,10 @@ func (self *cAdapterSnLedgerClaimCallback) Sent(noId int64, index int64, txHash 
 type cAdapterSnNetworkConsentChallengeCallback struct {
 	cbResult C.urnet_sn_network_consent_challenge_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSnNetworkConsentChallengeCallback) Result(result *sdk.SnNetworkConsentChallengeResult, errParam error) {
 	defer cgoGuard("urnet_sn_network_consent_challenge_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sn_network_consent_challenge_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -6838,15 +5552,10 @@ func (self *cAdapterSnNetworkConsentChallengeCallback) Result(result *sdk.SnNetw
 type cAdapterSnNetworkConsentStatusCallback struct {
 	cbResult C.urnet_sn_network_consent_status_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSnNetworkConsentStatusCallback) Result(result *sdk.SnNetworkConsentStatus, errParam error) {
 	defer cgoGuard("urnet_sn_network_consent_status_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sn_network_consent_status_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -6864,15 +5573,10 @@ func (self *cAdapterSnNetworkConsentStatusCallback) Result(result *sdk.SnNetwork
 type cAdapterSnSetWalletCallback struct {
 	cbResult C.urnet_sn_set_wallet_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSnSetWalletCallback) Result(result *sdk.SnSetWalletResult, errParam error) {
 	defer cgoGuard("urnet_sn_set_wallet_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sn_set_wallet_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -6890,15 +5594,10 @@ func (self *cAdapterSnSetWalletCallback) Result(result *sdk.SnSetWalletResult, e
 type cAdapterSnTopCallback struct {
 	cbResult C.urnet_sn_top_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSnTopCallback) Result(result *sdk.SnTopResult, errParam error) {
 	defer cgoGuard("urnet_sn_top_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sn_top_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -6916,15 +5615,10 @@ func (self *cAdapterSnTopCallback) Result(result *sdk.SnTopResult, errParam erro
 type cAdapterSnTopMeCallback struct {
 	cbResult C.urnet_sn_top_me_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSnTopMeCallback) Result(result *sdk.SnTopMeResult, errParam error) {
 	defer cgoGuard("urnet_sn_top_me_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sn_top_me_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -6942,30 +5636,20 @@ func (self *cAdapterSnTopMeCallback) Result(result *sdk.SnTopMeResult, errParam 
 type cAdapterSnTopStandingListener struct {
 	cbStandingChanged C.urnet_sn_top_standing_cb
 	userData          unsafe.Pointer
-	calls             *listenerCalls
 }
 
 func (self *cAdapterSnTopStandingListener) StandingChanged() {
 	defer cgoGuard("urnet_sn_top_standing_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_sn_top_standing(self.cbStandingChanged, self.userData)
 }
 
 type cAdapterSnValidateWalletCallback struct {
 	cbResult C.urnet_sn_validate_wallet_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSnValidateWalletCallback) Result(result *sdk.SnValidateWalletResult, errParam error) {
 	defer cgoGuard("urnet_sn_validate_wallet_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sn_validate_wallet_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -6983,15 +5667,10 @@ func (self *cAdapterSnValidateWalletCallback) Result(result *sdk.SnValidateWalle
 type cAdapterSnWalletChangeListener struct {
 	cbSnWalletChanged C.urnet_sn_wallet_change_cb
 	userData          unsafe.Pointer
-	calls             *listenerCalls
 }
 
 func (self *cAdapterSnWalletChangeListener) SnWalletChanged(wallet *sdk.SnWallet) {
 	defer cgoGuard("urnet_sn_wallet_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	wallet_ := cJson(wallet, "urnet_sn_wallet_change_cb")
 	C.urnet_invoke_sn_wallet_change(self.cbSnWalletChanged, self.userData, wallet_)
 	if wallet_ != nil {
@@ -7002,15 +5681,10 @@ func (self *cAdapterSnWalletChangeListener) SnWalletChanged(wallet *sdk.SnWallet
 type cAdapterSnWalletDisconnectCallback struct {
 	cbResult C.urnet_sn_wallet_disconnect_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSnWalletDisconnectCallback) Result(result *sdk.SnWalletDisconnectResult, errParam error) {
 	defer cgoGuard("urnet_sn_wallet_disconnect_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sn_wallet_disconnect_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -7028,15 +5702,10 @@ func (self *cAdapterSnWalletDisconnectCallback) Result(result *sdk.SnWalletDisco
 type cAdapterSnWalletDisconnectCodeCallback struct {
 	cbResult C.urnet_sn_wallet_disconnect_code_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSnWalletDisconnectCodeCallback) Result(result *sdk.SnWalletDisconnectCodeResult, errParam error) {
 	defer cgoGuard("urnet_sn_wallet_disconnect_code_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sn_wallet_disconnect_code_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -7054,15 +5723,10 @@ func (self *cAdapterSnWalletDisconnectCodeCallback) Result(result *sdk.SnWalletD
 type cAdapterSnWalletDisconnectRecheckCallback struct {
 	cbResult C.urnet_sn_wallet_disconnect_recheck_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSnWalletDisconnectRecheckCallback) Result(result *sdk.SnWalletDisconnectRecheck, errParam error) {
 	defer cgoGuard("urnet_sn_wallet_disconnect_recheck_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_sn_wallet_disconnect_recheck_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -7080,15 +5744,10 @@ func (self *cAdapterSnWalletDisconnectRecheckCallback) Result(result *sdk.SnWall
 type cAdapterSolanaPaymentIntentCallback struct {
 	cbResult C.urnet_solana_payment_intent_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSolanaPaymentIntentCallback) Result(result *sdk.SolanaPaymentIntentResult, errParam error) {
 	defer cgoGuard("urnet_solana_payment_intent_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_solana_payment_intent_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -7106,15 +5765,10 @@ func (self *cAdapterSolanaPaymentIntentCallback) Result(result *sdk.SolanaPaymen
 type cAdapterStripeCreateCheckoutSessionCallback struct {
 	cbResult C.urnet_stripe_create_checkout_session_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterStripeCreateCheckoutSessionCallback) Result(result *sdk.StripeCreateCheckoutSessionResult, errParam error) {
 	defer cgoGuard("urnet_stripe_create_checkout_session_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_stripe_create_checkout_session_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -7132,15 +5786,10 @@ func (self *cAdapterStripeCreateCheckoutSessionCallback) Result(result *sdk.Stri
 type cAdapterStripeCreateCustomerPortalCallback struct {
 	cbResult C.urnet_stripe_create_customer_portal_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterStripeCreateCustomerPortalCallback) Result(result *sdk.StripeCreateCustomerPortalResult, errParam error) {
 	defer cgoGuard("urnet_stripe_create_customer_portal_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_stripe_create_customer_portal_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -7158,15 +5807,10 @@ func (self *cAdapterStripeCreateCustomerPortalCallback) Result(result *sdk.Strip
 type cAdapterStripePaymentIntentCallback struct {
 	cbResult C.urnet_stripe_payment_intent_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterStripePaymentIntentCallback) Result(result *sdk.StripeCreatePaymentIntentResult, errParam error) {
 	defer cgoGuard("urnet_stripe_payment_intent_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_stripe_payment_intent_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -7184,15 +5828,10 @@ func (self *cAdapterStripePaymentIntentCallback) Result(result *sdk.StripeCreate
 type cAdapterStripePaymentSheetCallback struct {
 	cbResult C.urnet_stripe_payment_sheet_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterStripePaymentSheetCallback) Result(result *sdk.StripePaymentSheetResult, errParam error) {
 	defer cgoGuard("urnet_stripe_payment_sheet_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_stripe_payment_sheet_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -7210,15 +5849,10 @@ func (self *cAdapterStripePaymentSheetCallback) Result(result *sdk.StripePayment
 type cAdapterStripePricesCallback struct {
 	cbResult C.urnet_stripe_prices_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterStripePricesCallback) Result(result *sdk.StripePricesResult, errParam error) {
 	defer cgoGuard("urnet_stripe_prices_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_stripe_prices_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -7236,15 +5870,10 @@ func (self *cAdapterStripePricesCallback) Result(result *sdk.StripePricesResult,
 type cAdapterSubprotocolListener struct {
 	cbSubprotocolMessage C.urnet_subprotocol_cb
 	userData             unsafe.Pointer
-	calls                *listenerCalls
 }
 
 func (self *cAdapterSubprotocolListener) SubprotocolMessage(subprotocolId int32, sourceClientId *sdk.Id, messageBytes []byte) {
 	defer cgoGuard("urnet_subprotocol_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	sourceClientId_ := cId(sourceClientId)
 	var messageBytes_ *C.uint8_t
 	if 0 < len(messageBytes) {
@@ -7259,15 +5888,10 @@ func (self *cAdapterSubprotocolListener) SubprotocolMessage(subprotocolId int32,
 type cAdapterSubprotocolsQueryCallback struct {
 	cbResult C.urnet_subprotocols_query_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSubprotocolsQueryCallback) Result(subprotocolIds *sdk.IntList, okParam bool) {
 	defer cgoGuard("urnet_subprotocols_query_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	subprotocolIds_ := cJson(subprotocolIds, "urnet_subprotocols_query_cb")
 	C.urnet_invoke_subprotocols_query(self.cbResult, self.userData, subprotocolIds_, C.bool(bool(okParam)))
 	if subprotocolIds_ != nil {
@@ -7278,15 +5902,10 @@ func (self *cAdapterSubprotocolsQueryCallback) Result(subprotocolIds *sdk.IntLis
 type cAdapterSubscriptionBalanceCallback struct {
 	cbResult C.urnet_subscription_balance_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSubscriptionBalanceCallback) Result(result *sdk.SubscriptionBalanceResult, errParam error) {
 	defer cgoGuard("urnet_subscription_balance_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_subscription_balance_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -7304,30 +5923,20 @@ func (self *cAdapterSubscriptionBalanceCallback) Result(result *sdk.Subscription
 type cAdapterSubscriptionBalanceChangeListener struct {
 	cbSubscriptionBalanceChanged C.urnet_subscription_balance_change_cb
 	userData                     unsafe.Pointer
-	calls                        *listenerCalls
 }
 
 func (self *cAdapterSubscriptionBalanceChangeListener) SubscriptionBalanceChanged() {
 	defer cgoGuard("urnet_subscription_balance_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_subscription_balance_change(self.cbSubscriptionBalanceChanged, self.userData)
 }
 
 type cAdapterSubscriptionBalanceFetchErrorListener struct {
 	cbMessage C.urnet_subscription_balance_fetch_error_cb
 	userData  unsafe.Pointer
-	calls     *listenerCalls
 }
 
 func (self *cAdapterSubscriptionBalanceFetchErrorListener) Message(p0 string) {
 	defer cgoGuard("urnet_subscription_balance_fetch_error_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	p0_ := cString(string(p0))
 	C.urnet_invoke_subscription_balance_fetch_error(self.cbMessage, self.userData, p0_)
 	cStringFree(p0_)
@@ -7336,30 +5945,20 @@ func (self *cAdapterSubscriptionBalanceFetchErrorListener) Message(p0 string) {
 type cAdapterSubscriptionBalanceRefreshCallback struct {
 	cbBalanceRefreshed C.urnet_subscription_balance_refresh_cb
 	userData           unsafe.Pointer
-	calls              *listenerCalls
 }
 
 func (self *cAdapterSubscriptionBalanceRefreshCallback) BalanceRefreshed(okParam bool) {
 	defer cgoGuard("urnet_subscription_balance_refresh_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_subscription_balance_refresh(self.cbBalanceRefreshed, self.userData, C.bool(bool(okParam)))
 }
 
 type cAdapterSubscriptionCreatePaymentIdCallback struct {
 	cbResult C.urnet_subscription_create_payment_id_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSubscriptionCreatePaymentIdCallback) Result(result *sdk.SubscriptionCreatePaymentIdResult, errParam error) {
 	defer cgoGuard("urnet_subscription_create_payment_id_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_subscription_create_payment_id_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -7377,15 +5976,10 @@ func (self *cAdapterSubscriptionCreatePaymentIdCallback) Result(result *sdk.Subs
 type cAdapterSubscriptionDetailsCallback struct {
 	cbResult C.urnet_subscription_details_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterSubscriptionDetailsCallback) Result(result *sdk.SubscriptionDetailsResult, errParam error) {
 	defer cgoGuard("urnet_subscription_details_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_subscription_details_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -7403,60 +5997,40 @@ func (self *cAdapterSubscriptionDetailsCallback) Result(result *sdk.Subscription
 type cAdapterSubscriptionJwtOutOfSyncListener struct {
 	cbSubscriptionJwtOutOfSync C.urnet_subscription_jwt_out_of_sync_cb
 	userData                   unsafe.Pointer
-	calls                      *listenerCalls
 }
 
 func (self *cAdapterSubscriptionJwtOutOfSyncListener) SubscriptionJwtOutOfSync(serverIsPro bool) {
 	defer cgoGuard("urnet_subscription_jwt_out_of_sync_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_subscription_jwt_out_of_sync(self.cbSubscriptionJwtOutOfSync, self.userData, C.bool(bool(serverIsPro)))
 }
 
 type cAdapterSubscriptionStateListener struct {
 	cbSubscriptionStateChanged C.urnet_subscription_state_cb
 	userData                   unsafe.Pointer
-	calls                      *listenerCalls
 }
 
 func (self *cAdapterSubscriptionStateListener) SubscriptionStateChanged() {
 	defer cgoGuard("urnet_subscription_state_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_subscription_state(self.cbSubscriptionStateChanged, self.userData)
 }
 
 type cAdapterThroughputListener struct {
 	cbThroughputChanged C.urnet_throughput_cb
 	userData            unsafe.Pointer
-	calls               *listenerCalls
 }
 
 func (self *cAdapterThroughputListener) ThroughputChanged() {
 	defer cgoGuard("urnet_throughput_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_throughput(self.cbThroughputChanged, self.userData)
 }
 
 type cAdapterTransportDelayChangeListener struct {
 	cbTransportDelayChanged C.urnet_transport_delay_change_cb
 	userData                unsafe.Pointer
-	calls                   *listenerCalls
 }
 
 func (self *cAdapterTransportDelayChangeListener) TransportDelayChanged(delay *sdk.TransportDelay) {
 	defer cgoGuard("urnet_transport_delay_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	delay_ := cJson(delay, "urnet_transport_delay_change_cb")
 	C.urnet_invoke_transport_delay_change(self.cbTransportDelayChanged, self.userData, delay_)
 	if delay_ != nil {
@@ -7467,15 +6041,10 @@ func (self *cAdapterTransportDelayChangeListener) TransportDelayChanged(delay *s
 type cAdapterTransportSettingsChangeListener struct {
 	cbTransportSettingsChanged C.urnet_transport_settings_change_cb
 	userData                   unsafe.Pointer
-	calls                      *listenerCalls
 }
 
 func (self *cAdapterTransportSettingsChangeListener) TransportSettingsChanged(transportSettings *sdk.TransportSettings) {
 	defer cgoGuard("urnet_transport_settings_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	transportSettings_ := cJson(transportSettings, "urnet_transport_settings_change_cb")
 	C.urnet_invoke_transport_settings_change(self.cbTransportSettingsChanged, self.userData, transportSettings_)
 	if transportSettings_ != nil {
@@ -7486,15 +6055,10 @@ func (self *cAdapterTransportSettingsChangeListener) TransportSettingsChanged(tr
 type cAdapterTransportStatusChangeListener struct {
 	cbTransportStatusChanged C.urnet_transport_status_change_cb
 	userData                 unsafe.Pointer
-	calls                    *listenerCalls
 }
 
 func (self *cAdapterTransportStatusChangeListener) TransportStatusChanged(transportStatus *sdk.TransportStatus) {
 	defer cgoGuard("urnet_transport_status_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	transportStatus_ := cJson(transportStatus, "urnet_transport_status_change_cb")
 	C.urnet_invoke_transport_status_change(self.cbTransportStatusChanged, self.userData, transportStatus_)
 	if transportStatus_ != nil {
@@ -7505,30 +6069,20 @@ func (self *cAdapterTransportStatusChangeListener) TransportStatusChanged(transp
 type cAdapterTunnelChangeListener struct {
 	cbTunnelChanged C.urnet_tunnel_change_cb
 	userData        unsafe.Pointer
-	calls           *listenerCalls
 }
 
 func (self *cAdapterTunnelChangeListener) TunnelChanged(tunnelStarted bool) {
 	defer cgoGuard("urnet_tunnel_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_tunnel_change(self.cbTunnelChanged, self.userData, C.bool(bool(tunnelStarted)))
 }
 
 type cAdapterUnlinkReferralNetworkCallback struct {
 	cbResult C.urnet_unlink_referral_network_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterUnlinkReferralNetworkCallback) Result(result *sdk.UnlinkReferralNetworkResult, errParam error) {
 	defer cgoGuard("urnet_unlink_referral_network_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_unlink_referral_network_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -7546,30 +6100,20 @@ func (self *cAdapterUnlinkReferralNetworkCallback) Result(result *sdk.UnlinkRefe
 type cAdapterUnpaidByteCountListener struct {
 	cbStateChanged C.urnet_unpaid_byte_count_cb
 	userData       unsafe.Pointer
-	calls          *listenerCalls
 }
 
 func (self *cAdapterUnpaidByteCountListener) StateChanged(p0 int64) {
 	defer cgoGuard("urnet_unpaid_byte_count_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_unpaid_byte_count(self.cbStateChanged, self.userData, C.int64_t(int64(p0)))
 }
 
 type cAdapterUpgradeGuestCallback struct {
 	cbResult C.urnet_upgrade_guest_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterUpgradeGuestCallback) Result(result *sdk.UpgradeGuestResult, errParam error) {
 	defer cgoGuard("urnet_upgrade_guest_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_upgrade_guest_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -7587,15 +6131,10 @@ func (self *cAdapterUpgradeGuestCallback) Result(result *sdk.UpgradeGuestResult,
 type cAdapterUpgradeGuestExistingCallback struct {
 	cbResult C.urnet_upgrade_guest_existing_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterUpgradeGuestExistingCallback) Result(result *sdk.UpgradeGuestExistingResult, errParam error) {
 	defer cgoGuard("urnet_upgrade_guest_existing_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_upgrade_guest_existing_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -7613,15 +6152,10 @@ func (self *cAdapterUpgradeGuestExistingCallback) Result(result *sdk.UpgradeGues
 type cAdapterUploadLogsCallback struct {
 	cbResult C.urnet_upload_logs_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterUploadLogsCallback) Result(result *sdk.UploadLogsResult, errParam error) {
 	defer cgoGuard("urnet_upload_logs_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_upload_logs_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -7639,30 +6173,20 @@ func (self *cAdapterUploadLogsCallback) Result(result *sdk.UploadLogsResult, err
 type cAdapterValidateAddressCallback struct {
 	cbSendResult C.urnet_validate_address_cb
 	userData     unsafe.Pointer
-	calls        *listenerCalls
 }
 
 func (self *cAdapterValidateAddressCallback) SendResult(valid bool) {
 	defer cgoGuard("urnet_validate_address_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_validate_address(self.cbSendResult, self.userData, C.bool(bool(valid)))
 }
 
 type cAdapterValidateReferralCodeCallback struct {
 	cbResult C.urnet_validate_referral_code_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterValidateReferralCodeCallback) Result(result *sdk.ValidateReferralCodeResult, errParam error) {
 	defer cgoGuard("urnet_validate_referral_code_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_validate_referral_code_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -7680,15 +6204,10 @@ func (self *cAdapterValidateReferralCodeCallback) Result(result *sdk.ValidateRef
 type cAdapterVerifyAppleTransactionCallback struct {
 	cbResult C.urnet_verify_apple_transaction_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterVerifyAppleTransactionCallback) Result(result *sdk.VerifyStorePurchaseResult, errParam error) {
 	defer cgoGuard("urnet_verify_apple_transaction_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_verify_apple_transaction_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -7706,15 +6225,10 @@ func (self *cAdapterVerifyAppleTransactionCallback) Result(result *sdk.VerifySto
 type cAdapterVerifyPlayPurchaseCallback struct {
 	cbResult C.urnet_verify_play_purchase_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterVerifyPlayPurchaseCallback) Result(result *sdk.VerifyStorePurchaseResult, errParam error) {
 	defer cgoGuard("urnet_verify_play_purchase_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_verify_play_purchase_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -7732,15 +6246,10 @@ func (self *cAdapterVerifyPlayPurchaseCallback) Result(result *sdk.VerifyStorePu
 type cAdapterVerifySeekerNftHolderCallback struct {
 	cbResult C.urnet_verify_seeker_nft_holder_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterVerifySeekerNftHolderCallback) Result(result *sdk.VerifySeekerNftHolderResult, errParam error) {
 	defer cgoGuard("urnet_verify_seeker_nft_holder_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_verify_seeker_nft_holder_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -7758,15 +6267,10 @@ func (self *cAdapterVerifySeekerNftHolderCallback) Result(result *sdk.VerifySeek
 type cAdapterVerifyStripeCheckoutCallback struct {
 	cbResult C.urnet_verify_stripe_checkout_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterVerifyStripeCheckoutCallback) Result(result *sdk.VerifyStorePurchaseResult, errParam error) {
 	defer cgoGuard("urnet_verify_stripe_checkout_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_verify_stripe_checkout_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -7786,63 +6290,40 @@ type cAdapterViewController struct {
 	cbStart  C.urnet_view_controller_start_cb
 	cbStop   C.urnet_view_controller_stop_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterViewController) Close() {
 	defer cgoGuard("urnet_view_controller_close_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_view_controller_close(self.cbClose, self.userData)
 }
 
 func (self *cAdapterViewController) Start() {
 	defer cgoGuard("urnet_view_controller_start_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_view_controller_start(self.cbStart, self.userData)
 }
 
 func (self *cAdapterViewController) Stop() {
 	defer cgoGuard("urnet_view_controller_stop_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_view_controller_stop(self.cbStop, self.userData)
 }
 
 type cAdapterVpnInterfaceWhileOfflineChangeListener struct {
 	cbVpnInterfaceWhileOfflineChanged C.urnet_vpn_interface_while_offline_change_cb
 	userData                          unsafe.Pointer
-	calls                             *listenerCalls
 }
 
 func (self *cAdapterVpnInterfaceWhileOfflineChangeListener) VpnInterfaceWhileOfflineChanged(vpnInterfaceWhileOffline bool) {
 	defer cgoGuard("urnet_vpn_interface_while_offline_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	C.urnet_invoke_vpn_interface_while_offline_change(self.cbVpnInterfaceWhileOfflineChanged, self.userData, C.bool(bool(vpnInterfaceWhileOffline)))
 }
 
 type cAdapterWalletBalanceCallback struct {
 	cbResult C.urnet_wallet_balance_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterWalletBalanceCallback) Result(result *sdk.WalletBalanceResult, errParam error) {
 	defer cgoGuard("urnet_wallet_balance_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_wallet_balance_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -7860,15 +6341,10 @@ func (self *cAdapterWalletBalanceCallback) Result(result *sdk.WalletBalanceResul
 type cAdapterWalletCircleInitCallback struct {
 	cbResult C.urnet_wallet_circle_init_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterWalletCircleInitCallback) Result(result *sdk.WalletCircleInitResult, errParam error) {
 	defer cgoGuard("urnet_wallet_circle_init_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_wallet_circle_init_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -7886,15 +6362,10 @@ func (self *cAdapterWalletCircleInitCallback) Result(result *sdk.WalletCircleIni
 type cAdapterWalletCircleTransferOutCallback struct {
 	cbResult C.urnet_wallet_circle_transfer_out_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterWalletCircleTransferOutCallback) Result(result *sdk.WalletCircleTransferOutResult, errParam error) {
 	defer cgoGuard("urnet_wallet_circle_transfer_out_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_wallet_circle_transfer_out_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -7912,15 +6383,10 @@ func (self *cAdapterWalletCircleTransferOutCallback) Result(result *sdk.WalletCi
 type cAdapterWalletValidateAddressCallback struct {
 	cbResult C.urnet_wallet_validate_address_cb
 	userData unsafe.Pointer
-	calls    *listenerCalls
 }
 
 func (self *cAdapterWalletValidateAddressCallback) Result(result *sdk.WalletValidateAddressResult, errParam error) {
 	defer cgoGuard("urnet_wallet_validate_address_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	result_ := cJson(result, "urnet_wallet_validate_address_cb")
 	var errParam_ *C.char
 	if errParam != nil {
@@ -7938,15 +6404,10 @@ func (self *cAdapterWalletValidateAddressCallback) Result(result *sdk.WalletVali
 type cAdapterWindowStatusChangeListener struct {
 	cbWindowStatusChanged C.urnet_window_status_change_cb
 	userData              unsafe.Pointer
-	calls                 *listenerCalls
 }
 
 func (self *cAdapterWindowStatusChangeListener) WindowStatusChanged(windowStatus *sdk.WindowStatus) {
 	defer cgoGuard("urnet_window_status_change_cb")
-	if !self.calls.enter() {
-		return
-	}
-	defer self.calls.leave()
 	windowStatus_ := cJson(windowStatus, "urnet_window_status_change_cb")
 	C.urnet_invoke_window_status_change(self.cbWindowStatusChanged, self.userData, windowStatus_)
 	if windowStatus_ != nil {
@@ -7961,13 +6422,12 @@ func urnet_account_deletion_view_controller_add_account_deletion_listener(self C
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.AccountDeletionListener
 	if listener_account_deletion_changed != nil {
-		listener_ = &cAdapterAccountDeletionListener{cbAccountDeletionChanged: listener_account_deletion_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterAccountDeletionListener{cbAccountDeletionChanged: listener_account_deletion_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddAccountDeletionListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_account_deletion_view_controller_cancel_page
@@ -8097,13 +6557,12 @@ func urnet_account_points_view_controller_add_snapshot_listener(self C.uint64_t,
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.AccountPointsSnapshotListener
 	if listener_account_points_snapshot_changed != nil {
-		listener_ = &cAdapterAccountPointsSnapshotListener{cbAccountPointsSnapshotChanged: listener_account_points_snapshot_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterAccountPointsSnapshotListener{cbAccountPointsSnapshotChanged: listener_account_points_snapshot_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddSnapshotListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_account_points_view_controller_close
@@ -8161,13 +6620,12 @@ func urnet_account_preferences_view_controller_add_allow_product_updates_listene
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.AllowProductUpdatesListener
 	if listener_state_changed != nil {
-		listener_ = &cAdapterAllowProductUpdatesListener{cbStateChanged: listener_state_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterAllowProductUpdatesListener{cbStateChanged: listener_state_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddAllowProductUpdatesListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_account_preferences_view_controller_add_earnings_email_view_listener
@@ -8177,13 +6635,12 @@ func urnet_account_preferences_view_controller_add_earnings_email_view_listener(
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.EarningsEmailViewListener
 	if listener_earnings_email_view_changed != nil {
-		listener_ = &cAdapterEarningsEmailViewListener{cbEarningsEmailViewChanged: listener_earnings_email_view_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterEarningsEmailViewListener{cbEarningsEmailViewChanged: listener_earnings_email_view_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddEarningsEmailViewListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_account_preferences_view_controller_add_product_updates_view_listener
@@ -8193,13 +6650,12 @@ func urnet_account_preferences_view_controller_add_product_updates_view_listener
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ProductUpdatesViewListener
 	if listener_product_updates_view_changed != nil {
-		listener_ = &cAdapterProductUpdatesViewListener{cbProductUpdatesViewChanged: listener_product_updates_view_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterProductUpdatesViewListener{cbProductUpdatesViewChanged: listener_product_updates_view_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddProductUpdatesViewListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_account_preferences_view_controller_close
@@ -8394,13 +6850,12 @@ func urnet_advanced_settings_view_controller_add_listener(self C.uint64_t, liste
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.AdvancedSettingsListener
 	if listener_advanced_settings_changed != nil {
-		listener_ = &cAdapterAdvancedSettingsListener{cbAdvancedSettingsChanged: listener_advanced_settings_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterAdvancedSettingsListener{cbAdvancedSettingsChanged: listener_advanced_settings_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_advanced_settings_view_controller_close
@@ -8667,13 +7122,12 @@ func urnet_api_add_account_sign_in_required_listener(self C.uint64_t, listener_a
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.AccountSignInRequiredListener
 	if listener_account_sign_in_required != nil {
-		listener_ = &cAdapterAccountSignInRequiredListener{cbAccountSignInRequired: listener_account_sign_in_required, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterAccountSignInRequiredListener{cbAccountSignInRequired: listener_account_sign_in_required, userData: listener_user_data}
 	}
 	r0 := self_.AddAccountSignInRequiredListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_api_add_auth
@@ -8704,13 +7158,12 @@ func urnet_api_add_auth_logout_event_listener(self C.uint64_t, listener_auth_log
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.AuthLogoutEventListener
 	if listener_auth_logout_event != nil {
-		listener_ = &cAdapterAuthLogoutEventListener{cbAuthLogoutEvent: listener_auth_logout_event, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterAuthLogoutEventListener{cbAuthLogoutEvent: listener_auth_logout_event, userData: listener_user_data}
 	}
 	r0 := self_.AddAuthLogoutEventListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_api_add_auth_logout_listener
@@ -8720,13 +7173,12 @@ func urnet_api_add_auth_logout_listener(self C.uint64_t, listener_auth_logout C.
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.AuthLogoutListener
 	if listener_auth_logout != nil {
-		listener_ = &cAdapterAuthLogoutListener{cbAuthLogout: listener_auth_logout, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterAuthLogoutListener{cbAuthLogout: listener_auth_logout, userData: listener_user_data}
 	}
 	r0 := self_.AddAuthLogoutListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_api_add_client_refresh_integrity_listener
@@ -8736,13 +7188,12 @@ func urnet_api_add_client_refresh_integrity_listener(self C.uint64_t, listener_c
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ClientRefreshIntegrityListener
 	if listener_client_refresh_invalid != nil {
-		listener_ = &cAdapterClientRefreshIntegrityListener{cbClientRefreshInvalid: listener_client_refresh_invalid, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterClientRefreshIntegrityListener{cbClientRefreshInvalid: listener_client_refresh_invalid, userData: listener_user_data}
 	}
 	r0 := self_.AddClientRefreshIntegrityListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_api_add_jwt_refresh_listener
@@ -8752,13 +7203,12 @@ func urnet_api_add_jwt_refresh_listener(self C.uint64_t, listener_jwt_refreshed 
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.JwtRefreshListener
 	if listener_jwt_refreshed != nil {
-		listener_ = &cAdapterJwtRefreshListener{cbJwtRefreshed: listener_jwt_refreshed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterJwtRefreshListener{cbJwtRefreshed: listener_jwt_refreshed, userData: listener_user_data}
 	}
 	r0 := self_.AddJwtRefreshListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_api_add_network_sessions_change_listener
@@ -8768,13 +7218,12 @@ func urnet_api_add_network_sessions_change_listener(self C.uint64_t, listener_ne
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.NetworkSessionsChangeListener
 	if listener_network_sessions_changed != nil {
-		listener_ = &cAdapterNetworkSessionsChangeListener{cbNetworkSessionsChanged: listener_network_sessions_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterNetworkSessionsChangeListener{cbNetworkSessionsChanged: listener_network_sessions_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddNetworkSessionsChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_api_auth_code_create
@@ -10965,6 +9414,32 @@ func urnet_api_open_network_menu_view_controller_with_daemon(self C.uint64_t, lo
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_api_open_network_menu_view_controller_with_daemon_settings
+func urnet_api_open_network_menu_view_controller_with_daemon_settings(self C.uint64_t, localState C.uint64_t, settings *C.char) C.uint64_t {
+	defer cgoGuard("urnet_api_open_network_menu_view_controller_with_daemon_settings")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_open_network_menu_view_controller_with_daemon_settings")
+	if !ok {
+		return 0
+	}
+	var localState_ *sdk.LocalState
+	if localState != 0 {
+		var ok bool
+		localState_, ok = resolveHandle[*sdk.LocalState](uint64(localState), "urnet_api_open_network_menu_view_controller_with_daemon_settings")
+		if !ok {
+			return 0
+		}
+	}
+	settings_ := sdk.DefaultSidecarSettings()
+	if !goJson(settings, settings_, "urnet_api_open_network_menu_view_controller_with_daemon_settings") {
+		return 0
+	}
+	r0 := self_.OpenNetworkMenuViewControllerWithDaemonSettings(localState_, settings_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_api_open_network_menu_view_controller_with_sidecar
 func urnet_api_open_network_menu_view_controller_with_sidecar(self C.uint64_t, sidecarInstance C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_api_open_network_menu_view_controller_with_sidecar")
@@ -11023,6 +9498,50 @@ func urnet_api_open_referral_code_view_controller(self C.uint64_t) C.uint64_t {
 		return 0
 	}
 	r0 := self_.OpenReferralCodeViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_api_open_sidecar_daemon
+func urnet_api_open_sidecar_daemon(self C.uint64_t, localState C.uint64_t, presenceSigner_get_attestation C.urnet_sidecar_presence_signer_get_attestation_cb, presenceSigner_sign_with_presence C.urnet_sidecar_presence_signer_sign_with_presence_cb, presenceSigner_user_data unsafe.Pointer, settings *C.char) C.uint64_t {
+	defer cgoGuard("urnet_api_open_sidecar_daemon")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_open_sidecar_daemon")
+	if !ok {
+		return 0
+	}
+	var localState_ *sdk.LocalState
+	if localState != 0 {
+		var ok bool
+		localState_, ok = resolveHandle[*sdk.LocalState](uint64(localState), "urnet_api_open_sidecar_daemon")
+		if !ok {
+			return 0
+		}
+	}
+	var presenceSigner_ sdk.SidecarPresenceSigner
+	if presenceSigner_get_attestation != nil {
+		presenceSigner_ = &cAdapterSidecarPresenceSigner{cbGetAttestation: presenceSigner_get_attestation, cbSignWithPresence: presenceSigner_sign_with_presence, userData: presenceSigner_user_data}
+	}
+	settings_ := sdk.DefaultSidecarDaemonSettings()
+	if !goJson(settings, settings_, "urnet_api_open_sidecar_daemon") {
+		return 0
+	}
+	r0 := self_.OpenSidecarDaemon(localState_, presenceSigner_, settings_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_api_open_sidecar_shell_view_controller
+func urnet_api_open_sidecar_shell_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_api_open_sidecar_shell_view_controller")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_open_sidecar_shell_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenSidecarShellViewController()
 	if r0 == nil {
 		return 0
 	}
@@ -12724,13 +11243,12 @@ func urnet_bittensor_local_key_flow_add_bittensor_local_key_flow_listener(self C
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.BittensorLocalKeyFlowListener
 	if listener_bittensor_local_key_flow_changed != nil {
-		listener_ = &cAdapterBittensorLocalKeyFlowListener{cbBittensorLocalKeyFlowChanged: listener_bittensor_local_key_flow_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterBittensorLocalKeyFlowListener{cbBittensorLocalKeyFlowChanged: listener_bittensor_local_key_flow_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddBittensorLocalKeyFlowListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_bittensor_local_key_flow_cancel_confirmation
@@ -13435,13 +11953,12 @@ func urnet_block_action_view_controller_add_block_action_stats_listener(self C.u
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.BlockActionStatsListener
 	if listener_block_action_stats_changed != nil {
-		listener_ = &cAdapterBlockActionStatsListener{cbBlockActionStatsChanged: listener_block_action_stats_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterBlockActionStatsListener{cbBlockActionStatsChanged: listener_block_action_stats_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddBlockActionStatsListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_block_action_view_controller_add_block_actions_listener
@@ -13451,13 +11968,12 @@ func urnet_block_action_view_controller_add_block_actions_listener(self C.uint64
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.BlockActionsListener
 	if listener_block_actions_changed != nil {
-		listener_ = &cAdapterBlockActionsListener{cbBlockActionsChanged: listener_block_actions_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterBlockActionsListener{cbBlockActionsChanged: listener_block_actions_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddBlockActionsListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_block_action_view_controller_add_local_override_app_ids_listener
@@ -13467,13 +11983,12 @@ func urnet_block_action_view_controller_add_local_override_app_ids_listener(self
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.LocalOverrideAppIdsListener
 	if listener_local_override_app_ids_changed != nil {
-		listener_ = &cAdapterLocalOverrideAppIdsListener{cbLocalOverrideAppIdsChanged: listener_local_override_app_ids_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterLocalOverrideAppIdsListener{cbLocalOverrideAppIdsChanged: listener_local_override_app_ids_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddLocalOverrideAppIdsListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_block_action_view_controller_block_action_overrides_changed
@@ -13648,13 +12163,12 @@ func urnet_blocked_locations_view_controller_add_blocked_locations_listener(self
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.BlockedLocationsListener
 	if listener_blocked_locations_changed != nil {
-		listener_ = &cAdapterBlockedLocationsListener{cbBlockedLocationsChanged: listener_blocked_locations_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterBlockedLocationsListener{cbBlockedLocationsChanged: listener_blocked_locations_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddBlockedLocationsListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_blocked_locations_view_controller_block
@@ -14669,13 +13183,12 @@ func urnet_client_session_view_controller_add_client_session_listener(self C.uin
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ClientSessionListener
 	if listener_client_sessions_changed != nil {
-		listener_ = &cAdapterClientSessionListener{cbClientSessionsChanged: listener_client_sessions_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterClientSessionListener{cbClientSessionsChanged: listener_client_sessions_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddClientSessionListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_client_session_view_controller_close
@@ -15042,13 +13555,12 @@ func urnet_connect_start_gate_add_change_listener(self C.uint64_t, listener_conn
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ConnectStartGateListener
 	if listener_connect_start_gate_changed != nil {
-		listener_ = &cAdapterConnectStartGateListener{cbConnectStartGateChanged: listener_connect_start_gate_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterConnectStartGateListener{cbConnectStartGateChanged: listener_connect_start_gate_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_connect_start_gate_admit_connect
@@ -15184,13 +13696,12 @@ func urnet_connect_view_controller_add_connection_status_listener(self C.uint64_
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ConnectionStatusListener
 	if listener_connection_status_changed != nil {
-		listener_ = &cAdapterConnectionStatusListener{cbConnectionStatusChanged: listener_connection_status_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterConnectionStatusListener{cbConnectionStatusChanged: listener_connection_status_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddConnectionStatusListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_connect_view_controller_add_grid_listener
@@ -15200,13 +13711,12 @@ func urnet_connect_view_controller_add_grid_listener(self C.uint64_t, listener_g
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.GridListener
 	if listener_grid_changed != nil {
-		listener_ = &cAdapterGridListener{cbGridChanged: listener_grid_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterGridListener{cbGridChanged: listener_grid_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddGridListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_connect_view_controller_add_kill_switch_notice_listener
@@ -15216,13 +13726,12 @@ func urnet_connect_view_controller_add_kill_switch_notice_listener(self C.uint64
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.KillSwitchNoticeListener
 	if listener_kill_switch_notice_changed != nil {
-		listener_ = &cAdapterKillSwitchNoticeListener{cbKillSwitchNoticeChanged: listener_kill_switch_notice_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterKillSwitchNoticeListener{cbKillSwitchNoticeChanged: listener_kill_switch_notice_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddKillSwitchNoticeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_connect_view_controller_add_location_match_listener
@@ -15232,13 +13741,12 @@ func urnet_connect_view_controller_add_location_match_listener(self C.uint64_t, 
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.LocationMatchListener
 	if listener_location_match_changed != nil {
-		listener_ = &cAdapterLocationMatchListener{cbLocationMatchChanged: listener_location_match_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterLocationMatchListener{cbLocationMatchChanged: listener_location_match_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddLocationMatchListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_connect_view_controller_add_post_quantum_unavailable_listener
@@ -15248,13 +13756,12 @@ func urnet_connect_view_controller_add_post_quantum_unavailable_listener(self C.
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.PostQuantumUnavailableListener
 	if listener_post_quantum_unavailable_changed != nil {
-		listener_ = &cAdapterPostQuantumUnavailableListener{cbPostQuantumUnavailableChanged: listener_post_quantum_unavailable_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterPostQuantumUnavailableListener{cbPostQuantumUnavailableChanged: listener_post_quantum_unavailable_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddPostQuantumUnavailableListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_connect_view_controller_add_selected_location_listener
@@ -15264,13 +13771,12 @@ func urnet_connect_view_controller_add_selected_location_listener(self C.uint64_
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SelectedLocationListener
 	if listener_selected_location_changed != nil {
-		listener_ = &cAdapterSelectedLocationListener{cbSelectedLocationChanged: listener_selected_location_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSelectedLocationListener{cbSelectedLocationChanged: listener_selected_location_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddSelectedLocationListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_connect_view_controller_add_snapshot_listener
@@ -15280,13 +13786,12 @@ func urnet_connect_view_controller_add_snapshot_listener(self C.uint64_t, listen
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ConnectSnapshotListener
 	if listener_connect_snapshot_changed != nil {
-		listener_ = &cAdapterConnectSnapshotListener{cbConnectSnapshotChanged: listener_connect_snapshot_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterConnectSnapshotListener{cbConnectSnapshotChanged: listener_connect_snapshot_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddSnapshotListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_connect_view_controller_admit_connect
@@ -15532,13 +14037,12 @@ func urnet_contract_details_view_controller_add_contract_rows_listener(self C.ui
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ContractRowsListener
 	if listener_contract_rows_changed != nil {
-		listener_ = &cAdapterContractRowsListener{cbContractRowsChanged: listener_contract_rows_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterContractRowsListener{cbContractRowsChanged: listener_contract_rows_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddContractRowsListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_contract_details_view_controller_close
@@ -15641,13 +14145,12 @@ func urnet_contract_view_controller_add_throughput_listener(self C.uint64_t, lis
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ThroughputListener
 	if listener_throughput_changed != nil {
-		listener_ = &cAdapterThroughputListener{cbThroughputChanged: listener_throughput_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterThroughputListener{cbThroughputChanged: listener_throughput_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddThroughputListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_contract_view_controller_close
@@ -15854,13 +14357,12 @@ func urnet_crash_report_view_controller_add_crash_report_listener(self C.uint64_
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.CrashReportListener
 	if listener_crash_report_changed != nil {
-		listener_ = &cAdapterCrashReportListener{cbCrashReportChanged: listener_crash_report_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterCrashReportListener{cbCrashReportChanged: listener_crash_report_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddCrashReportListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_crash_report_view_controller_close
@@ -16021,13 +14523,12 @@ func urnet_crypto_invoice_view_controller_add_crypto_invoice_listener(self C.uin
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.CryptoInvoiceListener
 	if listener_crypto_invoice_changed != nil {
-		listener_ = &cAdapterCryptoInvoiceListener{cbCryptoInvoiceChanged: listener_crypto_invoice_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterCryptoInvoiceListener{cbCryptoInvoiceChanged: listener_crypto_invoice_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddCryptoInvoiceListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_crypto_invoice_view_controller_close
@@ -16274,13 +14775,12 @@ func urnet_data_leaderboard_view_controller_add_data_leaderboard_listener(self C
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.DataLeaderboardListener
 	if listener_data_leaderboard_changed != nil {
-		listener_ = &cAdapterDataLeaderboardListener{cbDataLeaderboardChanged: listener_data_leaderboard_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterDataLeaderboardListener{cbDataLeaderboardChanged: listener_data_leaderboard_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddDataLeaderboardListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_data_leaderboard_view_controller_close
@@ -16477,6 +14977,16 @@ func urnet_default_referral_snapshot() *C.char {
 	return cJson(r0, "urnet_default_referral_snapshot")
 }
 
+//export urnet_default_sidecar_daemon_settings
+func urnet_default_sidecar_daemon_settings() *C.char {
+	defer cgoGuard("urnet_default_sidecar_daemon_settings")
+	r0 := sdk.DefaultSidecarDaemonSettings()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_default_sidecar_daemon_settings")
+}
+
 //export urnet_default_sidecar_settings
 func urnet_default_sidecar_settings() *C.char {
 	defer cgoGuard("urnet_default_sidecar_settings")
@@ -16636,13 +15146,12 @@ func urnet_device_add_allow_foreground_change_listener(self C.uint64_t, listener
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.AllowForegroundChangeListener
 	if listener_allow_foreground_changed != nil {
-		listener_ = &cAdapterAllowForegroundChangeListener{cbAllowForegroundChanged: listener_allow_foreground_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterAllowForegroundChangeListener{cbAllowForegroundChanged: listener_allow_foreground_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddAllowForegroundChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_auth_logout_listener
@@ -16652,13 +15161,12 @@ func urnet_device_add_auth_logout_listener(self C.uint64_t, listener_auth_logout
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.AuthLogoutListener
 	if listener_auth_logout != nil {
-		listener_ = &cAdapterAuthLogoutListener{cbAuthLogout: listener_auth_logout, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterAuthLogoutListener{cbAuthLogout: listener_auth_logout, userData: listener_user_data}
 	}
 	r0 := self_.AddAuthLogoutListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_block_action_override
@@ -16685,13 +15193,12 @@ func urnet_device_add_block_action_overrides_change_listener(self C.uint64_t, li
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.BlockActionOverridesChangeListener
 	if listener_block_action_overrides_changed != nil {
-		listener_ = &cAdapterBlockActionOverridesChangeListener{cbBlockActionOverridesChanged: listener_block_action_overrides_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterBlockActionOverridesChangeListener{cbBlockActionOverridesChanged: listener_block_action_overrides_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddBlockActionOverridesChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_block_action_window_change_listener
@@ -16701,13 +15208,12 @@ func urnet_device_add_block_action_window_change_listener(self C.uint64_t, liste
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.BlockActionWindowChangeListener
 	if listener_block_action_window_changed != nil {
-		listener_ = &cAdapterBlockActionWindowChangeListener{cbBlockActionWindowChanged: listener_block_action_window_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterBlockActionWindowChangeListener{cbBlockActionWindowChanged: listener_block_action_window_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddBlockActionWindowChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_block_stats_change_listener
@@ -16717,13 +15223,12 @@ func urnet_device_add_block_stats_change_listener(self C.uint64_t, listener_bloc
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.BlockStatsChangeListener
 	if listener_block_stats_changed != nil {
-		listener_ = &cAdapterBlockStatsChangeListener{cbBlockStatsChanged: listener_block_stats_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterBlockStatsChangeListener{cbBlockStatsChanged: listener_block_stats_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddBlockStatsChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_blocker_enabled_change_listener
@@ -16733,13 +15238,12 @@ func urnet_device_add_blocker_enabled_change_listener(self C.uint64_t, listener_
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.BlockerEnabledChangeListener
 	if listener_blocker_enabled_changed != nil {
-		listener_ = &cAdapterBlockerEnabledChangeListener{cbBlockerEnabledChanged: listener_blocker_enabled_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterBlockerEnabledChangeListener{cbBlockerEnabledChanged: listener_blocker_enabled_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddBlockerEnabledChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_bridge_status_change_listener
@@ -16749,13 +15253,12 @@ func urnet_device_add_bridge_status_change_listener(self C.uint64_t, listener_br
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.BridgeStatusChangeListener
 	if listener_bridge_status_changed != nil {
-		listener_ = &cAdapterBridgeStatusChangeListener{cbBridgeStatusChanged: listener_bridge_status_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterBridgeStatusChangeListener{cbBridgeStatusChanged: listener_bridge_status_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddBridgeStatusChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_can_prompt_intro_funnel_change_listener
@@ -16765,13 +15268,12 @@ func urnet_device_add_can_prompt_intro_funnel_change_listener(self C.uint64_t, l
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.CanPromptIntroFunnelChangeListener
 	if listener_can_prompt_intro_funnel_changed != nil {
-		listener_ = &cAdapterCanPromptIntroFunnelChangeListener{cbCanPromptIntroFunnelChanged: listener_can_prompt_intro_funnel_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterCanPromptIntroFunnelChangeListener{cbCanPromptIntroFunnelChanged: listener_can_prompt_intro_funnel_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddCanPromptIntroFunnelChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_can_refer_change_listener
@@ -16781,13 +15283,12 @@ func urnet_device_add_can_refer_change_listener(self C.uint64_t, listener_can_re
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.CanReferChangeListener
 	if listener_can_refer_changed != nil {
-		listener_ = &cAdapterCanReferChangeListener{cbCanReferChanged: listener_can_refer_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterCanReferChangeListener{cbCanReferChanged: listener_can_refer_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddCanReferChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_can_show_rating_dialog_change_listener
@@ -16797,13 +15298,12 @@ func urnet_device_add_can_show_rating_dialog_change_listener(self C.uint64_t, li
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.CanShowRatingDialogChangeListener
 	if listener_can_show_rating_dialog_changed != nil {
-		listener_ = &cAdapterCanShowRatingDialogChangeListener{cbCanShowRatingDialogChanged: listener_can_show_rating_dialog_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterCanShowRatingDialogChangeListener{cbCanShowRatingDialogChanged: listener_can_show_rating_dialog_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddCanShowRatingDialogChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_client_limit_status_change_listener
@@ -16813,13 +15313,12 @@ func urnet_device_add_client_limit_status_change_listener(self C.uint64_t, liste
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ClientLimitStatusChangeListener
 	if listener_client_limit_status_changed != nil {
-		listener_ = &cAdapterClientLimitStatusChangeListener{cbClientLimitStatusChanged: listener_client_limit_status_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterClientLimitStatusChangeListener{cbClientLimitStatusChanged: listener_client_limit_status_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddClientLimitStatusChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_connect_change_listener
@@ -16829,13 +15328,12 @@ func urnet_device_add_connect_change_listener(self C.uint64_t, listener_connect_
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ConnectChangeListener
 	if listener_connect_changed != nil {
-		listener_ = &cAdapterConnectChangeListener{cbConnectChanged: listener_connect_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterConnectChangeListener{cbConnectChanged: listener_connect_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddConnectChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_connect_location_change_listener
@@ -16845,13 +15343,12 @@ func urnet_device_add_connect_location_change_listener(self C.uint64_t, listener
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ConnectLocationChangeListener
 	if listener_connect_location_changed != nil {
-		listener_ = &cAdapterConnectLocationChangeListener{cbConnectLocationChanged: listener_connect_location_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterConnectLocationChangeListener{cbConnectLocationChanged: listener_connect_location_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddConnectLocationChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_connected_provider_location_change_listener
@@ -16861,13 +15358,12 @@ func urnet_device_add_connected_provider_location_change_listener(self C.uint64_
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ConnectedProviderLocationChangeListener
 	if listener_connected_provider_locations_changed != nil {
-		listener_ = &cAdapterConnectedProviderLocationChangeListener{cbConnectedProviderLocationsChanged: listener_connected_provider_locations_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterConnectedProviderLocationChangeListener{cbConnectedProviderLocationsChanged: listener_connected_provider_locations_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddConnectedProviderLocationChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_contract_status_change_listener
@@ -16877,13 +15373,12 @@ func urnet_device_add_contract_status_change_listener(self C.uint64_t, listener_
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ContractStatusChangeListener
 	if listener_contract_status_changed != nil {
-		listener_ = &cAdapterContractStatusChangeListener{cbContractStatusChanged: listener_contract_status_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterContractStatusChangeListener{cbContractStatusChanged: listener_contract_status_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddContractStatusChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_default_location_change_listener
@@ -16893,13 +15388,12 @@ func urnet_device_add_default_location_change_listener(self C.uint64_t, listener
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.DefaultLocationChangeListener
 	if listener_default_location_changed != nil {
-		listener_ = &cAdapterDefaultLocationChangeListener{cbDefaultLocationChanged: listener_default_location_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterDefaultLocationChangeListener{cbDefaultLocationChanged: listener_default_location_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddDefaultLocationChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_dns_lookup_window_change_listener
@@ -16909,13 +15403,12 @@ func urnet_device_add_dns_lookup_window_change_listener(self C.uint64_t, listene
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.DnsLookupWindowChangeListener
 	if listener_dns_lookup_window_changed != nil {
-		listener_ = &cAdapterDnsLookupWindowChangeListener{cbDnsLookupWindowChanged: listener_dns_lookup_window_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterDnsLookupWindowChangeListener{cbDnsLookupWindowChanged: listener_dns_lookup_window_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddDnsLookupWindowChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_dns_resolver_settings_change_listener
@@ -16925,13 +15418,12 @@ func urnet_device_add_dns_resolver_settings_change_listener(self C.uint64_t, lis
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.DnsResolverSettingsChangeListener
 	if listener_dns_resolver_settings_changed != nil {
-		listener_ = &cAdapterDnsResolverSettingsChangeListener{cbDnsResolverSettingsChanged: listener_dns_resolver_settings_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterDnsResolverSettingsChangeListener{cbDnsResolverSettingsChanged: listener_dns_resolver_settings_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddDnsResolverSettingsChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_dns_resolver_status_change_listener
@@ -16941,13 +15433,12 @@ func urnet_device_add_dns_resolver_status_change_listener(self C.uint64_t, liste
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.DnsResolverStatusChangeListener
 	if listener_dns_resolver_status_changed != nil {
-		listener_ = &cAdapterDnsResolverStatusChangeListener{cbDnsResolverStatusChanged: listener_dns_resolver_status_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterDnsResolverStatusChangeListener{cbDnsResolverStatusChanged: listener_dns_resolver_status_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddDnsResolverStatusChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_egress_contract_details_change_listener
@@ -16957,13 +15448,12 @@ func urnet_device_add_egress_contract_details_change_listener(self C.uint64_t, l
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ContractDetailsChangeListener
 	if listener_contract_details_changed != nil {
-		listener_ = &cAdapterContractDetailsChangeListener{cbContractDetailsChanged: listener_contract_details_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterContractDetailsChangeListener{cbContractDetailsChanged: listener_contract_details_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddEgressContractDetailsChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_egress_contract_stats_change_listener
@@ -16973,13 +15463,12 @@ func urnet_device_add_egress_contract_stats_change_listener(self C.uint64_t, lis
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ContractStatsChangeListener
 	if listener_contract_stats_changed != nil {
-		listener_ = &cAdapterContractStatsChangeListener{cbContractStatsChanged: listener_contract_stats_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterContractStatsChangeListener{cbContractStatsChanged: listener_contract_stats_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddEgressContractStatsChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_exit_filter_status_change_listener
@@ -16989,13 +15478,12 @@ func urnet_device_add_exit_filter_status_change_listener(self C.uint64_t, listen
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ExitFilterStatusChangeListener
 	if listener_exit_filter_status_changed != nil {
-		listener_ = &cAdapterExitFilterStatusChangeListener{cbExitFilterStatusChanged: listener_exit_filter_status_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterExitFilterStatusChangeListener{cbExitFilterStatusChanged: listener_exit_filter_status_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddExitFilterStatusChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_extender_provide_status_change_listener
@@ -17005,13 +15493,12 @@ func urnet_device_add_extender_provide_status_change_listener(self C.uint64_t, l
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ExtenderProvideStatusChangeListener
 	if listener_extender_provide_status_changed != nil {
-		listener_ = &cAdapterExtenderProvideStatusChangeListener{cbExtenderProvideStatusChanged: listener_extender_provide_status_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterExtenderProvideStatusChangeListener{cbExtenderProvideStatusChanged: listener_extender_provide_status_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddExtenderProvideStatusChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_extender_status_change_listener
@@ -17021,13 +15508,12 @@ func urnet_device_add_extender_status_change_listener(self C.uint64_t, listener_
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ExtenderStatusChangeListener
 	if listener_extender_status_changed != nil {
-		listener_ = &cAdapterExtenderStatusChangeListener{cbExtenderStatusChanged: listener_extender_status_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterExtenderStatusChangeListener{cbExtenderStatusChanged: listener_extender_status_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddExtenderStatusChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_hotspot_proxy_device_event_listener
@@ -17037,13 +15523,12 @@ func urnet_device_add_hotspot_proxy_device_event_listener(self C.uint64_t, liste
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.HotspotProxyDeviceEventListener
 	if listener_hotspot_proxy_device_event != nil {
-		listener_ = &cAdapterHotspotProxyDeviceEventListener{cbHotspotProxyDeviceEvent: listener_hotspot_proxy_device_event, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterHotspotProxyDeviceEventListener{cbHotspotProxyDeviceEvent: listener_hotspot_proxy_device_event, userData: listener_user_data}
 	}
 	r0 := self_.AddHotspotProxyDeviceEventListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_hotspot_proxy_devices_change_listener
@@ -17053,13 +15538,12 @@ func urnet_device_add_hotspot_proxy_devices_change_listener(self C.uint64_t, lis
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.HotspotProxyDevicesChangeListener
 	if listener_hotspot_proxy_devices_changed != nil {
-		listener_ = &cAdapterHotspotProxyDevicesChangeListener{cbHotspotProxyDevicesChanged: listener_hotspot_proxy_devices_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterHotspotProxyDevicesChangeListener{cbHotspotProxyDevicesChanged: listener_hotspot_proxy_devices_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddHotspotProxyDevicesChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_hotspot_proxy_status_change_listener
@@ -17069,13 +15553,12 @@ func urnet_device_add_hotspot_proxy_status_change_listener(self C.uint64_t, list
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.HotspotProxyStatusChangeListener
 	if listener_hotspot_proxy_status_changed != nil {
-		listener_ = &cAdapterHotspotProxyStatusChangeListener{cbHotspotProxyStatusChanged: listener_hotspot_proxy_status_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterHotspotProxyStatusChangeListener{cbHotspotProxyStatusChanged: listener_hotspot_proxy_status_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddHotspotProxyStatusChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_ingress_contract_details_change_listener
@@ -17085,13 +15568,12 @@ func urnet_device_add_ingress_contract_details_change_listener(self C.uint64_t, 
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ContractDetailsChangeListener
 	if listener_contract_details_changed != nil {
-		listener_ = &cAdapterContractDetailsChangeListener{cbContractDetailsChanged: listener_contract_details_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterContractDetailsChangeListener{cbContractDetailsChanged: listener_contract_details_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddIngressContractDetailsChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_ingress_contract_stats_change_listener
@@ -17101,13 +15583,12 @@ func urnet_device_add_ingress_contract_stats_change_listener(self C.uint64_t, li
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ContractStatsChangeListener
 	if listener_contract_stats_changed != nil {
-		listener_ = &cAdapterContractStatsChangeListener{cbContractStatsChanged: listener_contract_stats_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterContractStatsChangeListener{cbContractStatsChanged: listener_contract_stats_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddIngressContractStatsChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_jwt_refresh_listener
@@ -17117,13 +15598,12 @@ func urnet_device_add_jwt_refresh_listener(self C.uint64_t, listener_jwt_refresh
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.JwtRefreshListener
 	if listener_jwt_refreshed != nil {
-		listener_ = &cAdapterJwtRefreshListener{cbJwtRefreshed: listener_jwt_refreshed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterJwtRefreshListener{cbJwtRefreshed: listener_jwt_refreshed, userData: listener_user_data}
 	}
 	r0 := self_.AddJwtRefreshListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_network_peers_change_listener
@@ -17133,13 +15613,12 @@ func urnet_device_add_network_peers_change_listener(self C.uint64_t, listener_ne
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.NetworkPeersChangeListener
 	if listener_network_peers_changed != nil {
-		listener_ = &cAdapterNetworkPeersChangeListener{cbNetworkPeersChanged: listener_network_peers_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterNetworkPeersChangeListener{cbNetworkPeersChanged: listener_network_peers_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddNetworkPeersChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_offline_change_listener
@@ -17149,13 +15628,12 @@ func urnet_device_add_offline_change_listener(self C.uint64_t, listener_offline_
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.OfflineChangeListener
 	if listener_offline_changed != nil {
-		listener_ = &cAdapterOfflineChangeListener{cbOfflineChanged: listener_offline_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterOfflineChangeListener{cbOfflineChanged: listener_offline_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddOfflineChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_packet_stats_change_listener
@@ -17165,13 +15643,12 @@ func urnet_device_add_packet_stats_change_listener(self C.uint64_t, listener_pac
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.PacketStatsChangeListener
 	if listener_packet_stats_changed != nil {
-		listener_ = &cAdapterPacketStatsChangeListener{cbPacketStatsChanged: listener_packet_stats_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterPacketStatsChangeListener{cbPacketStatsChanged: listener_packet_stats_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddPacketStatsChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_performance_profile_change_listener
@@ -17181,13 +15658,12 @@ func urnet_device_add_performance_profile_change_listener(self C.uint64_t, liste
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.PerformanceProfileChangeListener
 	if listener_performance_profile_changed != nil {
-		listener_ = &cAdapterPerformanceProfileChangeListener{cbPerformanceProfileChanged: listener_performance_profile_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterPerformanceProfileChangeListener{cbPerformanceProfileChanged: listener_performance_profile_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddPerformanceProfileChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_post_quantum_unavailable_change_listener
@@ -17197,13 +15673,12 @@ func urnet_device_add_post_quantum_unavailable_change_listener(self C.uint64_t, 
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.PostQuantumUnavailableChangeListener
 	if listener_post_quantum_unavailable_changed != nil {
-		listener_ = &cAdapterPostQuantumUnavailableChangeListener{cbPostQuantumUnavailableChanged: listener_post_quantum_unavailable_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterPostQuantumUnavailableChangeListener{cbPostQuantumUnavailableChanged: listener_post_quantum_unavailable_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddPostQuantumUnavailableChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_provide_change_listener
@@ -17213,13 +15688,12 @@ func urnet_device_add_provide_change_listener(self C.uint64_t, listener_provide_
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ProvideChangeListener
 	if listener_provide_changed != nil {
-		listener_ = &cAdapterProvideChangeListener{cbProvideChanged: listener_provide_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterProvideChangeListener{cbProvideChanged: listener_provide_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddProvideChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_provide_control_mode_change_listener
@@ -17229,13 +15703,12 @@ func urnet_device_add_provide_control_mode_change_listener(self C.uint64_t, list
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ProvideControlModeChangeListener
 	if listener_provide_control_mode_changed != nil {
-		listener_ = &cAdapterProvideControlModeChangeListener{cbProvideControlModeChanged: listener_provide_control_mode_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterProvideControlModeChangeListener{cbProvideControlModeChanged: listener_provide_control_mode_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddProvideControlModeChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_provide_mode_change_listener
@@ -17245,13 +15718,12 @@ func urnet_device_add_provide_mode_change_listener(self C.uint64_t, listener_pro
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ProvideModeChangeListener
 	if listener_provide_mode_changed != nil {
-		listener_ = &cAdapterProvideModeChangeListener{cbProvideModeChanged: listener_provide_mode_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterProvideModeChangeListener{cbProvideModeChanged: listener_provide_mode_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddProvideModeChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_provide_network_mode_change_listener
@@ -17261,13 +15733,12 @@ func urnet_device_add_provide_network_mode_change_listener(self C.uint64_t, list
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ProvideNetworkModeChangeListener
 	if listener_provide_network_mode_changed != nil {
-		listener_ = &cAdapterProvideNetworkModeChangeListener{cbProvideNetworkModeChanged: listener_provide_network_mode_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterProvideNetworkModeChangeListener{cbProvideNetworkModeChanged: listener_provide_network_mode_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddProvideNetworkModeChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_provide_paused_change_listener
@@ -17277,13 +15748,12 @@ func urnet_device_add_provide_paused_change_listener(self C.uint64_t, listener_p
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ProvidePausedChangeListener
 	if listener_provide_paused_changed != nil {
-		listener_ = &cAdapterProvidePausedChangeListener{cbProvidePausedChanged: listener_provide_paused_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterProvidePausedChangeListener{cbProvidePausedChanged: listener_provide_paused_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddProvidePausedChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_provide_secret_keys_listener
@@ -17293,13 +15763,12 @@ func urnet_device_add_provide_secret_keys_listener(self C.uint64_t, listener_pro
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ProvideSecretKeysListener
 	if listener_provide_secret_keys_changed != nil {
-		listener_ = &cAdapterProvideSecretKeysListener{cbProvideSecretKeysChanged: listener_provide_secret_keys_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterProvideSecretKeysListener{cbProvideSecretKeysChanged: listener_provide_secret_keys_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddProvideSecretKeysListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_provide_share_status_change_listener
@@ -17309,13 +15778,12 @@ func urnet_device_add_provide_share_status_change_listener(self C.uint64_t, list
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ProvideShareStatusChangeListener
 	if listener_provide_share_status_changed != nil {
-		listener_ = &cAdapterProvideShareStatusChangeListener{cbProvideShareStatusChanged: listener_provide_share_status_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterProvideShareStatusChangeListener{cbProvideShareStatusChanged: listener_provide_share_status_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddProvideShareStatusChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_provider_egress_contract_details_change_listener
@@ -17325,13 +15793,12 @@ func urnet_device_add_provider_egress_contract_details_change_listener(self C.ui
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ContractDetailsChangeListener
 	if listener_contract_details_changed != nil {
-		listener_ = &cAdapterContractDetailsChangeListener{cbContractDetailsChanged: listener_contract_details_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterContractDetailsChangeListener{cbContractDetailsChanged: listener_contract_details_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddProviderEgressContractDetailsChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_provider_egress_contract_stats_change_listener
@@ -17341,13 +15808,12 @@ func urnet_device_add_provider_egress_contract_stats_change_listener(self C.uint
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ContractStatsChangeListener
 	if listener_contract_stats_changed != nil {
-		listener_ = &cAdapterContractStatsChangeListener{cbContractStatsChanged: listener_contract_stats_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterContractStatsChangeListener{cbContractStatsChanged: listener_contract_stats_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddProviderEgressContractStatsChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_provider_identity_change_listener
@@ -17357,13 +15823,12 @@ func urnet_device_add_provider_identity_change_listener(self C.uint64_t, listene
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ProviderIdentityChangeListener
 	if listener_provider_identities_changed != nil {
-		listener_ = &cAdapterProviderIdentityChangeListener{cbProviderIdentitiesChanged: listener_provider_identities_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterProviderIdentityChangeListener{cbProviderIdentitiesChanged: listener_provider_identities_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddProviderIdentityChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_provider_ingress_contract_details_change_listener
@@ -17373,13 +15838,12 @@ func urnet_device_add_provider_ingress_contract_details_change_listener(self C.u
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ContractDetailsChangeListener
 	if listener_contract_details_changed != nil {
-		listener_ = &cAdapterContractDetailsChangeListener{cbContractDetailsChanged: listener_contract_details_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterContractDetailsChangeListener{cbContractDetailsChanged: listener_contract_details_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddProviderIngressContractDetailsChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_provider_ingress_contract_stats_change_listener
@@ -17389,13 +15853,12 @@ func urnet_device_add_provider_ingress_contract_stats_change_listener(self C.uin
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ContractStatsChangeListener
 	if listener_contract_stats_changed != nil {
-		listener_ = &cAdapterContractStatsChangeListener{cbContractStatsChanged: listener_contract_stats_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterContractStatsChangeListener{cbContractStatsChanged: listener_contract_stats_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddProviderIngressContractStatsChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_provider_packet_stats_change_listener
@@ -17405,13 +15868,12 @@ func urnet_device_add_provider_packet_stats_change_listener(self C.uint64_t, lis
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.PacketStatsChangeListener
 	if listener_packet_stats_changed != nil {
-		listener_ = &cAdapterPacketStatsChangeListener{cbPacketStatsChanged: listener_packet_stats_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterPacketStatsChangeListener{cbPacketStatsChanged: listener_packet_stats_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddProviderPacketStatsChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_provider_transport_settings_change_listener
@@ -17421,13 +15883,12 @@ func urnet_device_add_provider_transport_settings_change_listener(self C.uint64_
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ProviderTransportSettingsChangeListener
 	if listener_provider_transport_settings_changed != nil {
-		listener_ = &cAdapterProviderTransportSettingsChangeListener{cbProviderTransportSettingsChanged: listener_provider_transport_settings_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterProviderTransportSettingsChangeListener{cbProviderTransportSettingsChanged: listener_provider_transport_settings_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddProviderTransportSettingsChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_provider_transport_status_change_listener
@@ -17437,13 +15898,12 @@ func urnet_device_add_provider_transport_status_change_listener(self C.uint64_t,
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ProviderTransportStatusChangeListener
 	if listener_provider_transport_status_changed != nil {
-		listener_ = &cAdapterProviderTransportStatusChangeListener{cbProviderTransportStatusChanged: listener_provider_transport_status_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterProviderTransportStatusChangeListener{cbProviderTransportStatusChanged: listener_provider_transport_status_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddProviderTransportStatusChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_route_local_change_listener
@@ -17453,13 +15913,12 @@ func urnet_device_add_route_local_change_listener(self C.uint64_t, listener_rout
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.RouteLocalChangeListener
 	if listener_route_local_changed != nil {
-		listener_ = &cAdapterRouteLocalChangeListener{cbRouteLocalChanged: listener_route_local_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterRouteLocalChangeListener{cbRouteLocalChanged: listener_route_local_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddRouteLocalChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_transport_delay_change_listener
@@ -17469,13 +15928,12 @@ func urnet_device_add_transport_delay_change_listener(self C.uint64_t, listener_
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.TransportDelayChangeListener
 	if listener_transport_delay_changed != nil {
-		listener_ = &cAdapterTransportDelayChangeListener{cbTransportDelayChanged: listener_transport_delay_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterTransportDelayChangeListener{cbTransportDelayChanged: listener_transport_delay_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddTransportDelayChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_transport_settings_change_listener
@@ -17485,13 +15943,12 @@ func urnet_device_add_transport_settings_change_listener(self C.uint64_t, listen
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.TransportSettingsChangeListener
 	if listener_transport_settings_changed != nil {
-		listener_ = &cAdapterTransportSettingsChangeListener{cbTransportSettingsChanged: listener_transport_settings_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterTransportSettingsChangeListener{cbTransportSettingsChanged: listener_transport_settings_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddTransportSettingsChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_transport_status_change_listener
@@ -17501,13 +15958,12 @@ func urnet_device_add_transport_status_change_listener(self C.uint64_t, listener
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.TransportStatusChangeListener
 	if listener_transport_status_changed != nil {
-		listener_ = &cAdapterTransportStatusChangeListener{cbTransportStatusChanged: listener_transport_status_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterTransportStatusChangeListener{cbTransportStatusChanged: listener_transport_status_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddTransportStatusChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_tunnel_change_listener
@@ -17517,13 +15973,12 @@ func urnet_device_add_tunnel_change_listener(self C.uint64_t, listener_tunnel_ch
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.TunnelChangeListener
 	if listener_tunnel_changed != nil {
-		listener_ = &cAdapterTunnelChangeListener{cbTunnelChanged: listener_tunnel_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterTunnelChangeListener{cbTunnelChanged: listener_tunnel_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddTunnelChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_vpn_interface_while_offline_change_listener
@@ -17533,13 +15988,12 @@ func urnet_device_add_vpn_interface_while_offline_change_listener(self C.uint64_
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.VpnInterfaceWhileOfflineChangeListener
 	if listener_vpn_interface_while_offline_changed != nil {
-		listener_ = &cAdapterVpnInterfaceWhileOfflineChangeListener{cbVpnInterfaceWhileOfflineChanged: listener_vpn_interface_while_offline_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterVpnInterfaceWhileOfflineChangeListener{cbVpnInterfaceWhileOfflineChanged: listener_vpn_interface_while_offline_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddVpnInterfaceWhileOfflineChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_add_window_status_change_listener
@@ -17549,13 +16003,12 @@ func urnet_device_add_window_status_change_listener(self C.uint64_t, listener_wi
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.WindowStatusChangeListener
 	if listener_window_status_changed != nil {
-		listener_ = &cAdapterWindowStatusChangeListener{cbWindowStatusChanged: listener_window_status_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterWindowStatusChangeListener{cbWindowStatusChanged: listener_window_status_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddWindowStatusChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_allow_hotspot_proxy_device
@@ -19206,13 +17659,12 @@ func urnet_device_local_add_local_state_save_listener(self C.uint64_t, listener_
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.LocalStateSaveListener
 	if listener_local_state_saved != nil {
-		listener_ = &cAdapterLocalStateSaveListener{cbLocalStateSaved: listener_local_state_saved, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterLocalStateSaveListener{cbLocalStateSaved: listener_local_state_saved, userData: listener_user_data}
 	}
 	r0 := self_.AddLocalStateSaveListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_local_add_receive_packet
@@ -19222,13 +17674,12 @@ func urnet_device_local_add_receive_packet(self C.uint64_t, receivePacket_receiv
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var receivePacket_ sdk.ReceivePacket
 	if receivePacket_receive_packet != nil {
-		receivePacket_ = &cAdapterReceivePacket{cbReceivePacket: receivePacket_receive_packet, userData: receivePacket_user_data, calls: calls}
+		receivePacket_ = &cAdapterReceivePacket{cbReceivePacket: receivePacket_receive_packet, userData: receivePacket_user_data}
 	}
 	r0 := self_.AddReceivePacket(receivePacket_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_local_add_receive_packet_batch
@@ -19238,13 +17689,12 @@ func urnet_device_local_add_receive_packet_batch(self C.uint64_t, receivePacketB
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var receivePacketBatch_ sdk.ReceivePacketBatch
 	if receivePacketBatch_receive_packet_batch != nil {
-		receivePacketBatch_ = &cAdapterReceivePacketBatch{cbReceivePacketBatch: receivePacketBatch_receive_packet_batch, userData: receivePacketBatch_user_data, calls: calls}
+		receivePacketBatch_ = &cAdapterReceivePacketBatch{cbReceivePacketBatch: receivePacketBatch_receive_packet_batch, userData: receivePacketBatch_user_data}
 	}
 	r0 := self_.AddReceivePacketBatch(receivePacketBatch_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_local_add_receive_packets
@@ -19254,13 +17704,12 @@ func urnet_device_local_add_receive_packets(self C.uint64_t, receivePackets_rece
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var receivePackets_ sdk.ReceivePackets
 	if receivePackets_receive_packets != nil {
-		receivePackets_ = &cAdapterReceivePackets{cbReceivePackets: receivePackets_receive_packets, userData: receivePackets_user_data, calls: calls}
+		receivePackets_ = &cAdapterReceivePackets{cbReceivePackets: receivePackets_receive_packets, userData: receivePackets_user_data}
 	}
 	r0 := self_.AddReceivePackets(receivePackets_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_local_add_sn_wallet_change_listener
@@ -19270,13 +17719,12 @@ func urnet_device_local_add_sn_wallet_change_listener(self C.uint64_t, listener_
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SnWalletChangeListener
 	if listener_sn_wallet_changed != nil {
-		listener_ = &cAdapterSnWalletChangeListener{cbSnWalletChanged: listener_sn_wallet_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSnWalletChangeListener{cbSnWalletChanged: listener_sn_wallet_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddSnWalletChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_local_begin_memory_teardown_observation
@@ -19725,17 +18173,16 @@ func urnet_device_local_enable_subprotocol(self C.uint64_t, subprotocolId C.int6
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SubprotocolListener
 	if listener_subprotocol_message != nil {
-		listener_ = &cAdapterSubprotocolListener{cbSubprotocolMessage: listener_subprotocol_message, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSubprotocolListener{cbSubprotocolMessage: listener_subprotocol_message, userData: listener_user_data}
 	}
 	r0, err := self_.EnableSubprotocol(int32(int64(subprotocolId)), listener_)
 	if err != nil {
 		setErrorOut(outError, err)
 		return 0
 	}
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_local_enabled_subprotocols
@@ -21724,13 +20171,12 @@ func urnet_device_remote_add_device_configuration_changed_listener(self C.uint64
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.DeviceConfigurationChangedListener
 	if listener_device_configuration_changed != nil {
-		listener_ = &cAdapterDeviceConfigurationChangedListener{cbDeviceConfigurationChanged: listener_device_configuration_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterDeviceConfigurationChangedListener{cbDeviceConfigurationChanged: listener_device_configuration_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddDeviceConfigurationChangedListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_remote_add_device_recreated_listener
@@ -21740,13 +20186,12 @@ func urnet_device_remote_add_device_recreated_listener(self C.uint64_t, listener
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.DeviceRecreatedListener
 	if listener_device_recreated != nil {
-		listener_ = &cAdapterDeviceRecreatedListener{cbDeviceRecreated: listener_device_recreated, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterDeviceRecreatedListener{cbDeviceRecreated: listener_device_recreated, userData: listener_user_data}
 	}
 	r0 := self_.AddDeviceRecreatedListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_remote_add_remote_change_listener
@@ -21756,13 +20201,12 @@ func urnet_device_remote_add_remote_change_listener(self C.uint64_t, listener_re
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.RemoteChangeListener
 	if listener_remote_changed != nil {
-		listener_ = &cAdapterRemoteChangeListener{cbRemoteChanged: listener_remote_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterRemoteChangeListener{cbRemoteChanged: listener_remote_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddRemoteChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_remote_add_sn_wallet_change_listener
@@ -21772,13 +20216,12 @@ func urnet_device_remote_add_sn_wallet_change_listener(self C.uint64_t, listener
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SnWalletChangeListener
 	if listener_sn_wallet_changed != nil {
-		listener_ = &cAdapterSnWalletChangeListener{cbSnWalletChanged: listener_sn_wallet_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSnWalletChangeListener{cbSnWalletChanged: listener_sn_wallet_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddSnWalletChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_device_remote_clear_sn_wallet_cache
@@ -23421,13 +21864,12 @@ func urnet_devices_view_controller_add_network_clients_listener(self C.uint64_t,
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.NetworkClientsListener
 	if listener_network_clients_changed != nil {
-		listener_ = &cAdapterNetworkClientsListener{cbNetworkClientsChanged: listener_network_clients_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterNetworkClientsListener{cbNetworkClientsChanged: listener_network_clients_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddNetworkClientsListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_devices_view_controller_client_id
@@ -23478,13 +21920,12 @@ func urnet_dns_lookup_view_controller_add_dns_lookups_listener(self C.uint64_t, 
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.DnsLookupsListener
 	if listener_dns_lookups_changed != nil {
-		listener_ = &cAdapterDnsLookupsListener{cbDnsLookupsChanged: listener_dns_lookups_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterDnsLookupsListener{cbDnsLookupsChanged: listener_dns_lookups_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddDnsLookupsListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_dns_lookup_view_controller_close
@@ -23799,13 +22240,12 @@ func urnet_extender_view_controller_add_status_listener(self C.uint64_t, listene
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ExtenderViewControllerListener
 	if listener_extender_status_changed != nil {
-		listener_ = &cAdapterExtenderViewControllerListener{cbExtenderStatusChanged: listener_extender_status_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterExtenderViewControllerListener{cbExtenderStatusChanged: listener_extender_status_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddStatusListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_extender_view_controller_build_share
@@ -24086,13 +22526,12 @@ func urnet_feedback_view_controller_add_feedback_send_error_listener(self C.uint
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.FeedbackSendErrorListener
 	if listener_message != nil {
-		listener_ = &cAdapterFeedbackSendErrorListener{cbMessage: listener_message, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterFeedbackSendErrorListener{cbMessage: listener_message, userData: listener_user_data}
 	}
 	r0 := self_.AddFeedbackSendErrorListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_feedback_view_controller_add_feedback_send_success_listener
@@ -24102,13 +22541,12 @@ func urnet_feedback_view_controller_add_feedback_send_success_listener(self C.ui
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.FeedbackSendSuccessListener
 	if listener_success != nil {
-		listener_ = &cAdapterFeedbackSendSuccessListener{cbSuccess: listener_success, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterFeedbackSendSuccessListener{cbSuccess: listener_success, userData: listener_user_data}
 	}
 	r0 := self_.AddFeedbackSendSuccessListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_feedback_view_controller_add_is_sending_feedback_listener
@@ -24118,13 +22556,12 @@ func urnet_feedback_view_controller_add_is_sending_feedback_listener(self C.uint
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.IsSendingFeedbackListener
 	if listener_state_changed != nil {
-		listener_ = &cAdapterIsSendingFeedbackListener{cbStateChanged: listener_state_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterIsSendingFeedbackListener{cbStateChanged: listener_state_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddIsSendingFeedbackListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_feedback_view_controller_close
@@ -24184,13 +22621,12 @@ func urnet_file_editor_view_controller_add_listener(self C.uint64_t, listener_on
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.FileEditorListener
 	if listener_on_file_editor_changed != nil {
-		listener_ = &cAdapterFileEditorListener{cbOnFileEditorChanged: listener_on_file_editor_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterFileEditorListener{cbOnFileEditorChanged: listener_on_file_editor_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_file_editor_view_controller_back
@@ -25149,13 +23585,12 @@ func urnet_local_state_add_advanced_provider_settings_change_listener(self C.uin
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.AdvancedProviderSettingsChangeListener
 	if listener_advanced_provider_settings_changed != nil {
-		listener_ = &cAdapterAdvancedProviderSettingsChangeListener{cbAdvancedProviderSettingsChanged: listener_advanced_provider_settings_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterAdvancedProviderSettingsChangeListener{cbAdvancedProviderSettingsChanged: listener_advanced_provider_settings_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddAdvancedProviderSettingsChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_local_state_add_appearance_change_listener
@@ -25165,13 +23600,12 @@ func urnet_local_state_add_appearance_change_listener(self C.uint64_t, listener_
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.AppearanceChangeListener
 	if listener_appearance_changed != nil {
-		listener_ = &cAdapterAppearanceChangeListener{cbAppearanceChanged: listener_appearance_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterAppearanceChangeListener{cbAppearanceChanged: listener_appearance_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddAppearanceChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_local_state_add_excluded_exit_location
@@ -26923,13 +25357,12 @@ func urnet_locations_view_controller_add_filtered_locations_listener(self C.uint
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.FilteredLocationsListener
 	if listener_filtered_locations_changed != nil {
-		listener_ = &cAdapterFilteredLocationsListener{cbFilteredLocationsChanged: listener_filtered_locations_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterFilteredLocationsListener{cbFilteredLocationsChanged: listener_filtered_locations_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddFilteredLocationsListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_locations_view_controller_close
@@ -27158,13 +25591,12 @@ func urnet_manage_devices_view_controller_add_manage_devices_listener(self C.uin
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ManageDevicesListener
 	if listener_manage_devices_changed != nil {
-		listener_ = &cAdapterManageDevicesListener{cbManageDevicesChanged: listener_manage_devices_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterManageDevicesListener{cbManageDevicesChanged: listener_manage_devices_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddManageDevicesListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_manage_devices_view_controller_close
@@ -27407,13 +25839,12 @@ func urnet_network_menu_view_controller_add_network_menu_change_listener(self C.
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.NetworkMenuChangeListener
 	if listener_network_menu_changed != nil {
-		listener_ = &cAdapterNetworkMenuChangeListener{cbNetworkMenuChanged: listener_network_menu_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterNetworkMenuChangeListener{cbNetworkMenuChanged: listener_network_menu_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddNetworkMenuChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_network_menu_view_controller_close
@@ -27467,13 +25898,12 @@ func urnet_network_name_validation_view_controller_add_network_name_check_listen
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.NetworkNameCheckListener
 	if listener_network_name_check_changed != nil {
-		listener_ = &cAdapterNetworkNameCheckListener{cbNetworkNameCheckChanged: listener_network_name_check_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterNetworkNameCheckListener{cbNetworkNameCheckChanged: listener_network_name_check_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddNetworkNameCheckListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_network_name_validation_view_controller_close
@@ -27843,13 +26273,12 @@ func urnet_network_space_add_extender_status_change_listener(self C.uint64_t, li
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ExtenderStatusChangeListener
 	if listener_extender_status_changed != nil {
-		listener_ = &cAdapterExtenderStatusChangeListener{cbExtenderStatusChanged: listener_extender_status_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterExtenderStatusChangeListener{cbExtenderStatusChanged: listener_extender_status_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddExtenderStatusChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_network_space_apply_extender_reset
@@ -28636,13 +27065,12 @@ func urnet_network_space_manager_add_active_network_space_change_listener(self C
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ActiveNetworkSpaceChangeListener
 	if listener_active_network_space_changed != nil {
-		listener_ = &cAdapterActiveNetworkSpaceChangeListener{cbActiveNetworkSpaceChanged: listener_active_network_space_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterActiveNetworkSpaceChangeListener{cbActiveNetworkSpaceChanged: listener_active_network_space_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddActiveNetworkSpaceChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_network_space_manager_add_network_spaces_change_listener
@@ -28652,13 +27080,12 @@ func urnet_network_space_manager_add_network_spaces_change_listener(self C.uint6
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.NetworkSpacesChangeListener
 	if listener_network_spaces_changed != nil {
-		listener_ = &cAdapterNetworkSpacesChangeListener{cbNetworkSpacesChanged: listener_network_spaces_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterNetworkSpacesChangeListener{cbNetworkSpacesChanged: listener_network_spaces_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddNetworkSpacesChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_network_space_manager_close
@@ -28874,13 +27301,12 @@ func urnet_network_user_view_controller_add_is_loading_listener(self C.uint64_t,
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.IsNetworkUserLoadingListener
 	if listener_state_changed != nil {
-		listener_ = &cAdapterIsNetworkUserLoadingListener{cbStateChanged: listener_state_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterIsNetworkUserLoadingListener{cbStateChanged: listener_state_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddIsLoadingListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_network_user_view_controller_add_is_updating_listener
@@ -28890,13 +27316,12 @@ func urnet_network_user_view_controller_add_is_updating_listener(self C.uint64_t
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.IsNetworkUserUpdatingListener
 	if listener_state_changed != nil {
-		listener_ = &cAdapterIsNetworkUserUpdatingListener{cbStateChanged: listener_state_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterIsNetworkUserUpdatingListener{cbStateChanged: listener_state_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddIsUpdatingListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_network_user_view_controller_add_network_user_listener
@@ -28906,13 +27331,12 @@ func urnet_network_user_view_controller_add_network_user_listener(self C.uint64_
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.NetworkUserListener
 	if listener_state_changed != nil {
-		listener_ = &cAdapterNetworkUserListener{cbStateChanged: listener_state_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterNetworkUserListener{cbStateChanged: listener_state_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddNetworkUserListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_network_user_view_controller_add_network_user_update_error_listener
@@ -28922,13 +27346,12 @@ func urnet_network_user_view_controller_add_network_user_update_error_listener(s
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.NetworkUserUpdateErrorListener
 	if listener_message != nil {
-		listener_ = &cAdapterNetworkUserUpdateErrorListener{cbMessage: listener_message, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterNetworkUserUpdateErrorListener{cbMessage: listener_message, userData: listener_user_data}
 	}
 	r0 := self_.AddNetworkUserUpdateErrorListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_network_user_view_controller_add_network_user_update_success_listener
@@ -28938,13 +27361,12 @@ func urnet_network_user_view_controller_add_network_user_update_success_listener
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.NetworkUserUpdateSuccessListener
 	if listener_success != nil {
-		listener_ = &cAdapterNetworkUserUpdateSuccessListener{cbSuccess: listener_success, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterNetworkUserUpdateSuccessListener{cbSuccess: listener_success, userData: listener_user_data}
 	}
 	r0 := self_.AddNetworkUserUpdateSuccessListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_network_user_view_controller_close
@@ -30533,13 +28955,12 @@ func urnet_peer_view_controller_add_peers_listener(self C.uint64_t, listener_pee
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.PeersListener
 	if listener_peers_changed != nil {
-		listener_ = &cAdapterPeersListener{cbPeersChanged: listener_peers_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterPeersListener{cbPeersChanged: listener_peers_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddPeersListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_peer_view_controller_close
@@ -30663,13 +29084,12 @@ func urnet_points_leaderboard_view_controller_add_points_leaderboard_listener(se
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.PointsLeaderboardListener
 	if listener_points_leaderboard_changed != nil {
-		listener_ = &cAdapterPointsLeaderboardListener{cbPointsLeaderboardChanged: listener_points_leaderboard_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterPointsLeaderboardListener{cbPointsLeaderboardChanged: listener_points_leaderboard_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddPointsLeaderboardListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_points_leaderboard_view_controller_close
@@ -31024,13 +29444,12 @@ func urnet_post_quantum_identity_view_controller_add_post_quantum_identity_liste
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.PostQuantumIdentityListener
 	if listener_provider_identities_changed != nil {
-		listener_ = &cAdapterPostQuantumIdentityListener{cbProviderIdentitiesChanged: listener_provider_identities_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterPostQuantumIdentityListener{cbProviderIdentitiesChanged: listener_provider_identities_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddPostQuantumIdentityListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_post_quantum_identity_view_controller_close
@@ -31250,13 +29669,12 @@ func urnet_pro_features_view_controller_add_pro_features_listener(self C.uint64_
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ProFeaturesListener
 	if listener_pro_features_changed != nil {
-		listener_ = &cAdapterProFeaturesListener{cbProFeaturesChanged: listener_pro_features_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterProFeaturesListener{cbProFeaturesChanged: listener_pro_features_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddProFeaturesListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_pro_features_view_controller_close
@@ -31398,13 +29816,12 @@ func urnet_provider_locations_view_controller_add_selected_provider_location_cha
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SelectedProviderLocationChangeListener
 	if listener_selected_provider_location_changed != nil {
-		listener_ = &cAdapterSelectedProviderLocationChangeListener{cbSelectedProviderLocationChanged: listener_selected_provider_location_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSelectedProviderLocationChangeListener{cbSelectedProviderLocationChanged: listener_selected_provider_location_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddSelectedProviderLocationChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_provider_locations_view_controller_close
@@ -31548,13 +29965,12 @@ func urnet_provider_speed_check_view_controller_add_listener(self C.uint64_t, li
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ProviderSpeedCheckListener
 	if listener_provider_speed_check_changed != nil {
-		listener_ = &cAdapterProviderSpeedCheckListener{cbProviderSpeedCheckChanged: listener_provider_speed_check_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterProviderSpeedCheckListener{cbProviderSpeedCheckChanged: listener_provider_speed_check_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_provider_speed_check_view_controller_close
@@ -31704,13 +30120,12 @@ func urnet_provider_status_view_controller_add_provider_status_listener(self C.u
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ProviderStatusListener
 	if listener_provider_status_changed != nil {
-		listener_ = &cAdapterProviderStatusListener{cbProviderStatusChanged: listener_provider_status_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterProviderStatusListener{cbProviderStatusChanged: listener_provider_status_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddProviderStatusListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_provider_status_view_controller_close
@@ -32038,13 +30453,12 @@ func urnet_proxy_view_controller_add_proxy_device_event_listener(self C.uint64_t
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ProxyDeviceEventListener
 	if listener_proxy_device_event != nil {
-		listener_ = &cAdapterProxyDeviceEventListener{cbProxyDeviceEvent: listener_proxy_device_event, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterProxyDeviceEventListener{cbProxyDeviceEvent: listener_proxy_device_event, userData: listener_user_data}
 	}
 	r0 := self_.AddProxyDeviceEventListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_proxy_view_controller_add_proxy_devices_listener
@@ -32054,13 +30468,12 @@ func urnet_proxy_view_controller_add_proxy_devices_listener(self C.uint64_t, lis
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ProxyDevicesListener
 	if listener_proxy_devices_changed != nil {
-		listener_ = &cAdapterProxyDevicesListener{cbProxyDevicesChanged: listener_proxy_devices_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterProxyDevicesListener{cbProxyDevicesChanged: listener_proxy_devices_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddProxyDevicesListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_proxy_view_controller_allow_device
@@ -32796,13 +31209,12 @@ func urnet_referral_code_entry_add_listener(self C.uint64_t, listener_referral_c
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ReferralCodeEntryListener
 	if listener_referral_code_entry_changed != nil {
-		listener_ = &cAdapterReferralCodeEntryListener{cbReferralCodeEntryChanged: listener_referral_code_entry_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterReferralCodeEntryListener{cbReferralCodeEntryChanged: listener_referral_code_entry_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_referral_code_entry_check_now
@@ -32856,13 +31268,12 @@ func urnet_referral_code_view_controller_add_referral_code_fetch_error_listener(
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ReferralCodeFetchErrorListener
 	if listener_message != nil {
-		listener_ = &cAdapterReferralCodeFetchErrorListener{cbMessage: listener_message, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterReferralCodeFetchErrorListener{cbMessage: listener_message, userData: listener_user_data}
 	}
 	r0 := self_.AddReferralCodeFetchErrorListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_referral_code_view_controller_add_referral_code_listener
@@ -32872,13 +31283,12 @@ func urnet_referral_code_view_controller_add_referral_code_listener(self C.uint6
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ReferralCodeListener
 	if listener_referral_code_updated != nil {
-		listener_ = &cAdapterReferralCodeListener{cbReferralCodeUpdated: listener_referral_code_updated, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterReferralCodeListener{cbReferralCodeUpdated: listener_referral_code_updated, userData: listener_user_data}
 	}
 	r0 := self_.AddReferralCodeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_referral_code_view_controller_add_snapshot_listener
@@ -32888,13 +31298,12 @@ func urnet_referral_code_view_controller_add_snapshot_listener(self C.uint64_t, 
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.ReferralSnapshotListener
 	if listener_referral_snapshot_changed != nil {
-		listener_ = &cAdapterReferralSnapshotListener{cbReferralSnapshotChanged: listener_referral_snapshot_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterReferralSnapshotListener{cbReferralSnapshotChanged: listener_referral_snapshot_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddSnapshotListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_referral_code_view_controller_close
@@ -33526,13 +31935,12 @@ func urnet_sidecar_add_areas_listener(self C.uint64_t, listener_on_areas_changed
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarAreasListener
 	if listener_on_areas_changed != nil {
-		listener_ = &cAdapterSidecarAreasListener{cbOnAreasChanged: listener_on_areas_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarAreasListener{cbOnAreasChanged: listener_on_areas_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddAreasListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_add_badges_listener
@@ -33542,13 +31950,12 @@ func urnet_sidecar_add_badges_listener(self C.uint64_t, listener_on_badges_chang
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarBadgesListener
 	if listener_on_badges_changed != nil {
-		listener_ = &cAdapterSidecarBadgesListener{cbOnBadgesChanged: listener_on_badges_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarBadgesListener{cbOnBadgesChanged: listener_on_badges_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddBadgesListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_add_components_listener
@@ -33558,13 +31965,12 @@ func urnet_sidecar_add_components_listener(self C.uint64_t, listener_on_componen
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarComponentsListener
 	if listener_on_components_changed != nil {
-		listener_ = &cAdapterSidecarComponentsListener{cbOnComponentsChanged: listener_on_components_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarComponentsListener{cbOnComponentsChanged: listener_on_components_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddComponentsListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_add_disclosures_listener
@@ -33574,13 +31980,12 @@ func urnet_sidecar_add_disclosures_listener(self C.uint64_t, listener_disclosure
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarDisclosuresListener
 	if listener_disclosures_changed != nil {
-		listener_ = &cAdapterSidecarDisclosuresListener{cbDisclosuresChanged: listener_disclosures_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarDisclosuresListener{cbDisclosuresChanged: listener_disclosures_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddDisclosuresListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_add_event_listener
@@ -33590,13 +31995,12 @@ func urnet_sidecar_add_event_listener(self C.uint64_t, listener_sidecar_event_re
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarEventListener
 	if listener_sidecar_event_received != nil {
-		listener_ = &cAdapterSidecarEventListener{cbSidecarEventReceived: listener_sidecar_event_received, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarEventListener{cbSidecarEventReceived: listener_sidecar_event_received, userData: listener_user_data}
 	}
 	r0 := self_.AddEventListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_agents
@@ -33998,32 +32402,6 @@ func urnet_sidecar_get_paused(self C.uint64_t) C.bool {
 	return C.bool(r0)
 }
 
-//export urnet_sidecar_get_pending_for_member_with_api
-func urnet_sidecar_get_pending_for_member_with_api(self C.uint64_t, api C.uint64_t, expectedNetworkId *C.char, expectedMemberId *C.char, outError **C.char) C.uint64_t {
-	defer cgoGuard("urnet_sidecar_get_pending_for_member_with_api")
-	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_get_pending_for_member_with_api")
-	if !ok {
-		return 0
-	}
-	var api_ *sdk.Api
-	if api != 0 {
-		var ok bool
-		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_get_pending_for_member_with_api")
-		if !ok {
-			return 0
-		}
-	}
-	r0, err := self_.GetPendingForMemberWithApi(api_, goString(expectedNetworkId), goString(expectedMemberId))
-	if err != nil {
-		setErrorOut(outError, err)
-		return 0
-	}
-	if r0 == nil {
-		return 0
-	}
-	return C.uint64_t(newHandle(r0))
-}
-
 //export urnet_sidecar_get_search
 func urnet_sidecar_get_search(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_get_search")
@@ -34188,6 +32566,72 @@ func urnet_sidecar_new_harness(self C.uint64_t, settingsJson *C.char, outError *
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_sidecar_open_approvals_view_controller
+func urnet_sidecar_open_approvals_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_approvals_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_approvals_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_approvals_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenApprovalsViewController(api_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_open_auto_approvals_view_controller
+func urnet_sidecar_open_auto_approvals_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_auto_approvals_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_auto_approvals_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_auto_approvals_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenAutoApprovalsViewController(api_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_open_burner_home_view_controller
+func urnet_sidecar_open_burner_home_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_burner_home_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_burner_home_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_burner_home_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenBurnerHomeViewController(api_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_sidecar_open_confirmed_root_ssh
 func urnet_sidecar_open_confirmed_root_ssh(self C.uint64_t, reference *C.char, confirmed C.bool, listener_on_event C.urnet_sidecar_ssh_cb, listener_user_data unsafe.Pointer, outError **C.char) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_open_confirmed_root_ssh")
@@ -34204,6 +32648,28 @@ func urnet_sidecar_open_confirmed_root_ssh(self C.uint64_t, reference *C.char, c
 		setErrorOut(outError, err)
 		return 0
 	}
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_open_connections_view_controller
+func urnet_sidecar_open_connections_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_connections_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_connections_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_connections_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenConnectionsViewController(api_)
 	if r0 == nil {
 		return 0
 	}
@@ -34240,6 +32706,28 @@ func urnet_sidecar_open_disclosure_shown(self C.uint64_t, id *C.char, version C.
 	return C.bool(true)
 }
 
+//export urnet_sidecar_open_disclosures_view_controller
+func urnet_sidecar_open_disclosures_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_disclosures_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_disclosures_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_disclosures_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenDisclosuresViewController(api_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_sidecar_open_human_input_view_controller
 func urnet_sidecar_open_human_input_view_controller(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_open_human_input_view_controller")
@@ -34254,26 +32742,330 @@ func urnet_sidecar_open_human_input_view_controller(self C.uint64_t) C.uint64_t 
 	return C.uint64_t(newHandle(r0))
 }
 
-//export urnet_sidecar_open_network_disclosure_review
-func urnet_sidecar_open_network_disclosure_review(self C.uint64_t, api C.uint64_t, expectedNetworkId *C.char, expectedMemberId *C.char, expectedGeneration C.int64_t, locale *C.char, outError **C.char) C.uint64_t {
-	defer cgoGuard("urnet_sidecar_open_network_disclosure_review")
-	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_network_disclosure_review")
+//export urnet_sidecar_open_mail_blocked_view_controller
+func urnet_sidecar_open_mail_blocked_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_mail_blocked_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_mail_blocked_view_controller")
 	if !ok {
 		return 0
 	}
 	var api_ *sdk.Api
 	if api != 0 {
 		var ok bool
-		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_network_disclosure_review")
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_mail_blocked_view_controller")
 		if !ok {
 			return 0
 		}
 	}
-	r0, err := self_.OpenNetworkDisclosureReview(api_, goString(expectedNetworkId), goString(expectedMemberId), int64(expectedGeneration), goString(locale))
-	if err != nil {
-		setErrorOut(outError, err)
+	r0 := self_.OpenMailBlockedViewController(api_)
+	if r0 == nil {
 		return 0
 	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_open_mail_category_view_controller
+func urnet_sidecar_open_mail_category_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_mail_category_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_mail_category_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_mail_category_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenMailCategoryViewController(api_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_open_mail_cleanup_view_controller
+func urnet_sidecar_open_mail_cleanup_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_mail_cleanup_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_mail_cleanup_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_mail_cleanup_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenMailCleanupViewController(api_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_open_mail_compose_view_controller
+func urnet_sidecar_open_mail_compose_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_mail_compose_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_mail_compose_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_mail_compose_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenMailComposeViewController(api_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_open_mail_group_view_controller
+func urnet_sidecar_open_mail_group_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_mail_group_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_mail_group_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_mail_group_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenMailGroupViewController(api_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_open_mail_indexer_view_controller
+func urnet_sidecar_open_mail_indexer_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_mail_indexer_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_mail_indexer_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_mail_indexer_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenMailIndexerViewController(api_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_open_mail_list_view_controller
+func urnet_sidecar_open_mail_list_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_mail_list_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_mail_list_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_mail_list_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenMailListViewController(api_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_open_mail_message_view_controller
+func urnet_sidecar_open_mail_message_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_mail_message_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_mail_message_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_mail_message_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenMailMessageViewController(api_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_open_mail_outbox_view_controller
+func urnet_sidecar_open_mail_outbox_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_mail_outbox_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_mail_outbox_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_mail_outbox_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenMailOutboxViewController(api_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_open_mail_records_view_controller
+func urnet_sidecar_open_mail_records_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_mail_records_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_mail_records_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_mail_records_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenMailRecordsViewController(api_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_open_mail_search_view_controller
+func urnet_sidecar_open_mail_search_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_mail_search_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_mail_search_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_mail_search_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenMailSearchViewController(api_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_open_mail_tools_view_controller
+func urnet_sidecar_open_mail_tools_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_mail_tools_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_mail_tools_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_mail_tools_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenMailToolsViewController(api_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_open_memory_view_controller
+func urnet_sidecar_open_memory_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_memory_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_memory_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_memory_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenMemoryViewController(api_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_open_new_category_view_controller
+func urnet_sidecar_open_new_category_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_new_category_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_new_category_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_new_category_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenNewCategoryViewController(api_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_open_new_group_view_controller
+func urnet_sidecar_open_new_group_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_new_group_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_new_group_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_new_group_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenNewGroupViewController(api_)
 	if r0 == nil {
 		return 0
 	}
@@ -34306,26 +33098,22 @@ func urnet_sidecar_open_other_device_reader(self C.uint64_t, api C.uint64_t, exp
 	return C.uint64_t(newHandle(r0))
 }
 
-//export urnet_sidecar_open_personal_disclosure_review
-func urnet_sidecar_open_personal_disclosure_review(self C.uint64_t, api C.uint64_t, expectedNetworkId *C.char, expectedMemberId *C.char, expectedGeneration C.int64_t, locale *C.char, outError **C.char) C.uint64_t {
-	defer cgoGuard("urnet_sidecar_open_personal_disclosure_review")
-	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_personal_disclosure_review")
+//export urnet_sidecar_open_other_devices_view_controller
+func urnet_sidecar_open_other_devices_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_other_devices_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_other_devices_view_controller")
 	if !ok {
 		return 0
 	}
 	var api_ *sdk.Api
 	if api != 0 {
 		var ok bool
-		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_personal_disclosure_review")
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_other_devices_view_controller")
 		if !ok {
 			return 0
 		}
 	}
-	r0, err := self_.OpenPersonalDisclosureReview(api_, goString(expectedNetworkId), goString(expectedMemberId), int64(expectedGeneration), goString(locale))
-	if err != nil {
-		setErrorOut(outError, err)
-		return 0
-	}
+	r0 := self_.OpenOtherDevicesViewController(api_)
 	if r0 == nil {
 		return 0
 	}
@@ -34360,6 +33148,28 @@ func urnet_sidecar_open_run_privacy_view_controller(self C.uint64_t, run *C.char
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_sidecar_open_session_thread_view_controller
+func urnet_sidecar_open_session_thread_view_controller(self C.uint64_t, api C.uint64_t, agentId *C.char, runId *C.char) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_session_thread_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_session_thread_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_session_thread_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenSessionThreadViewController(api_, goString(agentId), goString(runId))
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_sidecar_open_ssh
 func urnet_sidecar_open_ssh(self C.uint64_t, host *C.char, user *C.char, cols C.int64_t, rows C.int64_t, listener_on_event C.urnet_sidecar_ssh_cb, listener_user_data unsafe.Pointer, outError **C.char) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_open_ssh")
@@ -34376,6 +33186,94 @@ func urnet_sidecar_open_ssh(self C.uint64_t, host *C.char, user *C.char, cols C.
 		setErrorOut(outError, err)
 		return 0
 	}
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_open_storage_move_view_controller
+func urnet_sidecar_open_storage_move_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_storage_move_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_storage_move_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_storage_move_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenStorageMoveViewController(api_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_open_storage_pairing_view_controller
+func urnet_sidecar_open_storage_pairing_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_storage_pairing_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_storage_pairing_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_storage_pairing_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenStoragePairingViewController(api_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_open_storage_view_controller
+func urnet_sidecar_open_storage_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_storage_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_storage_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_storage_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenStorageViewController(api_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_open_support_view_controller
+func urnet_sidecar_open_support_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_support_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_support_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_support_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenSupportViewController(api_)
 	if r0 == nil {
 		return 0
 	}
@@ -34519,32 +33417,6 @@ func urnet_sidecar_remove_network_disclosure(self C.uint64_t, id *C.char, outErr
 	return C.bool(true)
 }
 
-//export urnet_sidecar_review_auto_approval_settings
-func urnet_sidecar_review_auto_approval_settings(self C.uint64_t, api C.uint64_t, expectedNetworkId *C.char, expectedMemberId *C.char, mode *C.char, locale *C.char, outError **C.char) C.uint64_t {
-	defer cgoGuard("urnet_sidecar_review_auto_approval_settings")
-	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_review_auto_approval_settings")
-	if !ok {
-		return 0
-	}
-	var api_ *sdk.Api
-	if api != 0 {
-		var ok bool
-		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_review_auto_approval_settings")
-		if !ok {
-			return 0
-		}
-	}
-	r0, err := self_.ReviewAutoApprovalSettings(api_, goString(expectedNetworkId), goString(expectedMemberId), goString(mode), goString(locale))
-	if err != nil {
-		setErrorOut(outError, err)
-		return 0
-	}
-	if r0 == nil {
-		return 0
-	}
-	return C.uint64_t(newHandle(r0))
-}
-
 //export urnet_sidecar_run_window
 func urnet_sidecar_run_window(self C.uint64_t, kind *C.char, budgetMillis C.int64_t, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_sidecar_run_window")
@@ -34557,29 +33429,6 @@ func urnet_sidecar_run_window(self C.uint64_t, kind *C.char, budgetMillis C.int6
 		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.RunWindow(goString(kind), int64(budgetMillis), callback_)
-}
-
-//export urnet_sidecar_set_auto_approval_settings_if_current
-func urnet_sidecar_set_auto_approval_settings_if_current(self C.uint64_t, review C.uint64_t, outError **C.char) C.bool {
-	defer cgoGuard("urnet_sidecar_set_auto_approval_settings_if_current")
-	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_set_auto_approval_settings_if_current")
-	if !ok {
-		return C.bool(false)
-	}
-	var review_ *sdk.SidecarAutoApprovalSettingsReview
-	if review != 0 {
-		var ok bool
-		review_, ok = resolveHandle[*sdk.SidecarAutoApprovalSettingsReview](uint64(review), "urnet_sidecar_set_auto_approval_settings_if_current")
-		if !ok {
-			return C.bool(false)
-		}
-	}
-	err := self_.SetAutoApprovalSettingsIfCurrent(review_)
-	if err != nil {
-		setErrorOut(outError, err)
-		return C.bool(false)
-	}
-	return C.bool(true)
 }
 
 //export urnet_sidecar_set_disclosure_locale
@@ -34785,17 +33634,16 @@ func urnet_sidecar_agents_add_listener(self C.uint64_t, listener_on_agents_chang
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarAgentsListener
 	if listener_on_agents_changed != nil {
-		listener_ = &cAdapterSidecarAgentsListener{cbOnAgentsChanged: listener_on_agents_changed, cbOnNotification: listener_on_notification, cbOnThreadMessage: listener_on_thread_message, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarAgentsListener{cbOnAgentsChanged: listener_on_agents_changed, cbOnNotification: listener_on_notification, cbOnThreadMessage: listener_on_thread_message, userData: listener_user_data}
 	}
 	r0, err := self_.AddListener(listener_)
 	if err != nil {
 		setErrorOut(outError, err)
 		return 0
 	}
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_agents_broadcast
@@ -34895,13 +33743,12 @@ func urnet_sidecar_approvals_add_pending_listener(self C.uint64_t, listener_appr
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarApprovalListener
 	if listener_approvals_changed != nil {
-		listener_ = &cAdapterSidecarApprovalListener{cbApprovalsChanged: listener_approvals_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarApprovalListener{cbApprovalsChanged: listener_approvals_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddPendingListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_approvals_create_recovery_code
@@ -34995,20 +33842,6 @@ func urnet_sidecar_approvals_preview_revoke_device(self C.uint64_t, sidecarId *C
 	self_.PreviewRevokeDevice(goId(sidecarId, "urnet_sidecar_approvals_preview_revoke_device"), goString(reason), int64(lostAtMillis), int64(sinceN), callback_)
 }
 
-//export urnet_sidecar_approvals_review_delivery
-func urnet_sidecar_approvals_review_delivery(self C.uint64_t, approvalId *C.char) C.uint64_t {
-	defer cgoGuard("urnet_sidecar_approvals_review_delivery")
-	self_, ok := resolveHandle[*sdk.SidecarApprovals](uint64(self), "urnet_sidecar_approvals_review_delivery")
-	if !ok {
-		return 0
-	}
-	r0 := self_.ReviewDelivery(goId(approvalId, "urnet_sidecar_approvals_review_delivery"))
-	if r0 == nil {
-		return 0
-	}
-	return C.uint64_t(newHandle(r0))
-}
-
 //export urnet_sidecar_approvals_revoke_device
 func urnet_sidecar_approvals_revoke_device(self C.uint64_t, planId *C.char, revokeKeys *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_sidecar_approvals_revoke_device")
@@ -35030,15 +33863,177 @@ func urnet_sidecar_approvals_revoke_device(self C.uint64_t, planId *C.char, revo
 	self_.RevokeDevice(goId(planId, "urnet_sidecar_approvals_revoke_device"), revokeKeys_, callback_)
 }
 
-//export urnet_sidecar_auto_approval_settings_review_get_settings_json
-func urnet_sidecar_auto_approval_settings_review_get_settings_json(self C.uint64_t) *C.char {
-	defer cgoGuard("urnet_sidecar_auto_approval_settings_review_get_settings_json")
-	self_, ok := resolveHandle[*sdk.SidecarAutoApprovalSettingsReview](uint64(self), "urnet_sidecar_auto_approval_settings_review_get_settings_json")
+//export urnet_sidecar_approvals_view_controller_add_listener
+func urnet_sidecar_approvals_view_controller_add_listener(self C.uint64_t, listener_approvals_view_changed C.urnet_sidecar_approvals_view_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_approvals_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarApprovalsViewController](uint64(self), "urnet_sidecar_approvals_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarApprovalsViewListener
+	if listener_approvals_view_changed != nil {
+		listener_ = &cAdapterSidecarApprovalsViewListener{cbApprovalsViewChanged: listener_approvals_view_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_approvals_view_controller_close
+func urnet_sidecar_approvals_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_approvals_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarApprovalsViewController](uint64(self), "urnet_sidecar_approvals_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_approvals_view_controller_close_detail
+func urnet_sidecar_approvals_view_controller_close_detail(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_approvals_view_controller_close_detail")
+	self_, ok := resolveHandle[*sdk.SidecarApprovalsViewController](uint64(self), "urnet_sidecar_approvals_view_controller_close_detail")
+	if !ok {
+		return
+	}
+	self_.CloseDetail()
+}
+
+//export urnet_sidecar_approvals_view_controller_decide
+func urnet_sidecar_approvals_view_controller_decide(self C.uint64_t, detailVersion C.int64_t, decision *C.char) {
+	defer cgoGuard("urnet_sidecar_approvals_view_controller_decide")
+	self_, ok := resolveHandle[*sdk.SidecarApprovalsViewController](uint64(self), "urnet_sidecar_approvals_view_controller_decide")
+	if !ok {
+		return
+	}
+	self_.Decide(int64(detailVersion), goString(decision))
+}
+
+//export urnet_sidecar_approvals_view_controller_dismiss_outcome
+func urnet_sidecar_approvals_view_controller_dismiss_outcome(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_approvals_view_controller_dismiss_outcome")
+	self_, ok := resolveHandle[*sdk.SidecarApprovalsViewController](uint64(self), "urnet_sidecar_approvals_view_controller_dismiss_outcome")
+	if !ok {
+		return
+	}
+	self_.DismissOutcome()
+}
+
+//export urnet_sidecar_approvals_view_controller_get_snapshot
+func urnet_sidecar_approvals_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_approvals_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarApprovalsViewController](uint64(self), "urnet_sidecar_approvals_view_controller_get_snapshot")
 	if !ok {
 		return nil
 	}
-	r0 := self_.GetSettingsJson()
-	return cString(string(r0))
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_approvals_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_approvals_view_controller_get_snapshot_since
+func urnet_sidecar_approvals_view_controller_get_snapshot_since(self C.uint64_t, version C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_approvals_view_controller_get_snapshot_since")
+	self_, ok := resolveHandle[*sdk.SidecarApprovalsViewController](uint64(self), "urnet_sidecar_approvals_view_controller_get_snapshot_since")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshotSince(int64(version))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_approvals_view_controller_get_snapshot_since")
+}
+
+//export urnet_sidecar_approvals_view_controller_load_newer
+func urnet_sidecar_approvals_view_controller_load_newer(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_approvals_view_controller_load_newer")
+	self_, ok := resolveHandle[*sdk.SidecarApprovalsViewController](uint64(self), "urnet_sidecar_approvals_view_controller_load_newer")
+	if !ok {
+		return
+	}
+	self_.LoadNewer()
+}
+
+//export urnet_sidecar_approvals_view_controller_load_older
+func urnet_sidecar_approvals_view_controller_load_older(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_approvals_view_controller_load_older")
+	self_, ok := resolveHandle[*sdk.SidecarApprovalsViewController](uint64(self), "urnet_sidecar_approvals_view_controller_load_older")
+	if !ok {
+		return
+	}
+	self_.LoadOlder()
+}
+
+//export urnet_sidecar_approvals_view_controller_open
+func urnet_sidecar_approvals_view_controller_open(self C.uint64_t, key *C.char) {
+	defer cgoGuard("urnet_sidecar_approvals_view_controller_open")
+	self_, ok := resolveHandle[*sdk.SidecarApprovalsViewController](uint64(self), "urnet_sidecar_approvals_view_controller_open")
+	if !ok {
+		return
+	}
+	self_.Open(goString(key))
+}
+
+//export urnet_sidecar_approvals_view_controller_refresh
+func urnet_sidecar_approvals_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_approvals_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarApprovalsViewController](uint64(self), "urnet_sidecar_approvals_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sidecar_approvals_view_controller_set_at_newest
+func urnet_sidecar_approvals_view_controller_set_at_newest(self C.uint64_t, atNewest C.bool) {
+	defer cgoGuard("urnet_sidecar_approvals_view_controller_set_at_newest")
+	self_, ok := resolveHandle[*sdk.SidecarApprovalsViewController](uint64(self), "urnet_sidecar_approvals_view_controller_set_at_newest")
+	if !ok {
+		return
+	}
+	self_.SetAtNewest(bool(atNewest))
+}
+
+//export urnet_sidecar_approvals_view_controller_set_compared
+func urnet_sidecar_approvals_view_controller_set_compared(self C.uint64_t, detailVersion C.int64_t, compared C.bool) {
+	defer cgoGuard("urnet_sidecar_approvals_view_controller_set_compared")
+	self_, ok := resolveHandle[*sdk.SidecarApprovalsViewController](uint64(self), "urnet_sidecar_approvals_view_controller_set_compared")
+	if !ok {
+		return
+	}
+	self_.SetCompared(int64(detailVersion), bool(compared))
+}
+
+//export urnet_sidecar_approvals_view_controller_set_event_on
+func urnet_sidecar_approvals_view_controller_set_event_on(self C.uint64_t, index C.int64_t, on C.bool) {
+	defer cgoGuard("urnet_sidecar_approvals_view_controller_set_event_on")
+	self_, ok := resolveHandle[*sdk.SidecarApprovalsViewController](uint64(self), "urnet_sidecar_approvals_view_controller_set_event_on")
+	if !ok {
+		return
+	}
+	self_.SetEventOn(int64(index), bool(on))
+}
+
+//export urnet_sidecar_approvals_view_controller_start
+func urnet_sidecar_approvals_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_approvals_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarApprovalsViewController](uint64(self), "urnet_sidecar_approvals_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_approvals_view_controller_stop
+func urnet_sidecar_approvals_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_approvals_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarApprovalsViewController](uint64(self), "urnet_sidecar_approvals_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
 }
 
 //export urnet_sidecar_auto_approvals_history
@@ -35086,6 +34081,392 @@ func urnet_sidecar_auto_approvals_settings(self C.uint64_t, outError **C.char) *
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_auto_approvals_view_controller_add_listener
+func urnet_sidecar_auto_approvals_view_controller_add_listener(self C.uint64_t, listener_auto_approvals_view_changed C.urnet_sidecar_auto_approvals_view_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_auto_approvals_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarAutoApprovalsViewController](uint64(self), "urnet_sidecar_auto_approvals_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarAutoApprovalsViewListener
+	if listener_auto_approvals_view_changed != nil {
+		listener_ = &cAdapterSidecarAutoApprovalsViewListener{cbAutoApprovalsViewChanged: listener_auto_approvals_view_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_auto_approvals_view_controller_cancel_review
+func urnet_sidecar_auto_approvals_view_controller_cancel_review(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_auto_approvals_view_controller_cancel_review")
+	self_, ok := resolveHandle[*sdk.SidecarAutoApprovalsViewController](uint64(self), "urnet_sidecar_auto_approvals_view_controller_cancel_review")
+	if !ok {
+		return
+	}
+	self_.CancelReview()
+}
+
+//export urnet_sidecar_auto_approvals_view_controller_close
+func urnet_sidecar_auto_approvals_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_auto_approvals_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarAutoApprovalsViewController](uint64(self), "urnet_sidecar_auto_approvals_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_auto_approvals_view_controller_dismiss_notice
+func urnet_sidecar_auto_approvals_view_controller_dismiss_notice(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_auto_approvals_view_controller_dismiss_notice")
+	self_, ok := resolveHandle[*sdk.SidecarAutoApprovalsViewController](uint64(self), "urnet_sidecar_auto_approvals_view_controller_dismiss_notice")
+	if !ok {
+		return
+	}
+	self_.DismissNotice()
+}
+
+//export urnet_sidecar_auto_approvals_view_controller_get_snapshot
+func urnet_sidecar_auto_approvals_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_auto_approvals_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarAutoApprovalsViewController](uint64(self), "urnet_sidecar_auto_approvals_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_auto_approvals_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_auto_approvals_view_controller_get_snapshot_since
+func urnet_sidecar_auto_approvals_view_controller_get_snapshot_since(self C.uint64_t, version C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_auto_approvals_view_controller_get_snapshot_since")
+	self_, ok := resolveHandle[*sdk.SidecarAutoApprovalsViewController](uint64(self), "urnet_sidecar_auto_approvals_view_controller_get_snapshot_since")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshotSince(int64(version))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_auto_approvals_view_controller_get_snapshot_since")
+}
+
+//export urnet_sidecar_auto_approvals_view_controller_load_newer
+func urnet_sidecar_auto_approvals_view_controller_load_newer(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_auto_approvals_view_controller_load_newer")
+	self_, ok := resolveHandle[*sdk.SidecarAutoApprovalsViewController](uint64(self), "urnet_sidecar_auto_approvals_view_controller_load_newer")
+	if !ok {
+		return
+	}
+	self_.LoadNewer()
+}
+
+//export urnet_sidecar_auto_approvals_view_controller_load_older
+func urnet_sidecar_auto_approvals_view_controller_load_older(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_auto_approvals_view_controller_load_older")
+	self_, ok := resolveHandle[*sdk.SidecarAutoApprovalsViewController](uint64(self), "urnet_sidecar_auto_approvals_view_controller_load_older")
+	if !ok {
+		return
+	}
+	self_.LoadOlder()
+}
+
+//export urnet_sidecar_auto_approvals_view_controller_refresh
+func urnet_sidecar_auto_approvals_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_auto_approvals_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarAutoApprovalsViewController](uint64(self), "urnet_sidecar_auto_approvals_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sidecar_auto_approvals_view_controller_save
+func urnet_sidecar_auto_approvals_view_controller_save(self C.uint64_t, reviewVersion C.int64_t) {
+	defer cgoGuard("urnet_sidecar_auto_approvals_view_controller_save")
+	self_, ok := resolveHandle[*sdk.SidecarAutoApprovalsViewController](uint64(self), "urnet_sidecar_auto_approvals_view_controller_save")
+	if !ok {
+		return
+	}
+	self_.Save(int64(reviewVersion))
+}
+
+//export urnet_sidecar_auto_approvals_view_controller_set_mode
+func urnet_sidecar_auto_approvals_view_controller_set_mode(self C.uint64_t, modeId *C.char) {
+	defer cgoGuard("urnet_sidecar_auto_approvals_view_controller_set_mode")
+	self_, ok := resolveHandle[*sdk.SidecarAutoApprovalsViewController](uint64(self), "urnet_sidecar_auto_approvals_view_controller_set_mode")
+	if !ok {
+		return
+	}
+	self_.SetMode(goString(modeId))
+}
+
+//export urnet_sidecar_auto_approvals_view_controller_start
+func urnet_sidecar_auto_approvals_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_auto_approvals_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarAutoApprovalsViewController](uint64(self), "urnet_sidecar_auto_approvals_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_auto_approvals_view_controller_stop
+func urnet_sidecar_auto_approvals_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_auto_approvals_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarAutoApprovalsViewController](uint64(self), "urnet_sidecar_auto_approvals_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_sidecar_burner_home_view_controller_add_listener
+func urnet_sidecar_burner_home_view_controller_add_listener(self C.uint64_t, listener_burner_home_changed C.urnet_sidecar_burner_home_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_burner_home_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarBurnerHomeViewController](uint64(self), "urnet_sidecar_burner_home_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarBurnerHomeListener
+	if listener_burner_home_changed != nil {
+		listener_ = &cAdapterSidecarBurnerHomeListener{cbBurnerHomeChanged: listener_burner_home_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_burner_home_view_controller_check_name_again
+func urnet_sidecar_burner_home_view_controller_check_name_again(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_burner_home_view_controller_check_name_again")
+	self_, ok := resolveHandle[*sdk.SidecarBurnerHomeViewController](uint64(self), "urnet_sidecar_burner_home_view_controller_check_name_again")
+	if !ok {
+		return
+	}
+	self_.CheckNameAgain()
+}
+
+//export urnet_sidecar_burner_home_view_controller_check_new_inbox_again
+func urnet_sidecar_burner_home_view_controller_check_new_inbox_again(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_burner_home_view_controller_check_new_inbox_again")
+	self_, ok := resolveHandle[*sdk.SidecarBurnerHomeViewController](uint64(self), "urnet_sidecar_burner_home_view_controller_check_new_inbox_again")
+	if !ok {
+		return
+	}
+	self_.CheckNewInboxAgain()
+}
+
+//export urnet_sidecar_burner_home_view_controller_close
+func urnet_sidecar_burner_home_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_burner_home_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarBurnerHomeViewController](uint64(self), "urnet_sidecar_burner_home_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_burner_home_view_controller_close_new_inbox
+func urnet_sidecar_burner_home_view_controller_close_new_inbox(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_burner_home_view_controller_close_new_inbox")
+	self_, ok := resolveHandle[*sdk.SidecarBurnerHomeViewController](uint64(self), "urnet_sidecar_burner_home_view_controller_close_new_inbox")
+	if !ok {
+		return
+	}
+	self_.CloseNewInbox()
+}
+
+//export urnet_sidecar_burner_home_view_controller_create_address
+func urnet_sidecar_burner_home_view_controller_create_address(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_burner_home_view_controller_create_address")
+	self_, ok := resolveHandle[*sdk.SidecarBurnerHomeViewController](uint64(self), "urnet_sidecar_burner_home_view_controller_create_address")
+	if !ok {
+		return
+	}
+	self_.CreateAddress()
+}
+
+//export urnet_sidecar_burner_home_view_controller_create_inbox
+func urnet_sidecar_burner_home_view_controller_create_inbox(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_burner_home_view_controller_create_inbox")
+	self_, ok := resolveHandle[*sdk.SidecarBurnerHomeViewController](uint64(self), "urnet_sidecar_burner_home_view_controller_create_inbox")
+	if !ok {
+		return
+	}
+	self_.CreateInbox()
+}
+
+//export urnet_sidecar_burner_home_view_controller_edit_name
+func urnet_sidecar_burner_home_view_controller_edit_name(self C.uint64_t, text *C.char) {
+	defer cgoGuard("urnet_sidecar_burner_home_view_controller_edit_name")
+	self_, ok := resolveHandle[*sdk.SidecarBurnerHomeViewController](uint64(self), "urnet_sidecar_burner_home_view_controller_edit_name")
+	if !ok {
+		return
+	}
+	self_.EditName(goString(text))
+}
+
+//export urnet_sidecar_burner_home_view_controller_edit_new_inbox
+func urnet_sidecar_burner_home_view_controller_edit_new_inbox(self C.uint64_t, text *C.char) {
+	defer cgoGuard("urnet_sidecar_burner_home_view_controller_edit_new_inbox")
+	self_, ok := resolveHandle[*sdk.SidecarBurnerHomeViewController](uint64(self), "urnet_sidecar_burner_home_view_controller_edit_new_inbox")
+	if !ok {
+		return
+	}
+	self_.EditNewInbox(goString(text))
+}
+
+//export urnet_sidecar_burner_home_view_controller_get_snapshot
+func urnet_sidecar_burner_home_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_burner_home_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarBurnerHomeViewController](uint64(self), "urnet_sidecar_burner_home_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_burner_home_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_burner_home_view_controller_get_snapshot_since
+func urnet_sidecar_burner_home_view_controller_get_snapshot_since(self C.uint64_t, version C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_burner_home_view_controller_get_snapshot_since")
+	self_, ok := resolveHandle[*sdk.SidecarBurnerHomeViewController](uint64(self), "urnet_sidecar_burner_home_view_controller_get_snapshot_since")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshotSince(int64(version))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_burner_home_view_controller_get_snapshot_since")
+}
+
+//export urnet_sidecar_burner_home_view_controller_load_more_burned
+func urnet_sidecar_burner_home_view_controller_load_more_burned(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_burner_home_view_controller_load_more_burned")
+	self_, ok := resolveHandle[*sdk.SidecarBurnerHomeViewController](uint64(self), "urnet_sidecar_burner_home_view_controller_load_more_burned")
+	if !ok {
+		return
+	}
+	self_.LoadMoreBurned()
+}
+
+//export urnet_sidecar_burner_home_view_controller_load_more_categories
+func urnet_sidecar_burner_home_view_controller_load_more_categories(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_burner_home_view_controller_load_more_categories")
+	self_, ok := resolveHandle[*sdk.SidecarBurnerHomeViewController](uint64(self), "urnet_sidecar_burner_home_view_controller_load_more_categories")
+	if !ok {
+		return
+	}
+	self_.LoadMoreCategories()
+}
+
+//export urnet_sidecar_burner_home_view_controller_open_new_inbox
+func urnet_sidecar_burner_home_view_controller_open_new_inbox(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_burner_home_view_controller_open_new_inbox")
+	self_, ok := resolveHandle[*sdk.SidecarBurnerHomeViewController](uint64(self), "urnet_sidecar_burner_home_view_controller_open_new_inbox")
+	if !ok {
+		return
+	}
+	self_.OpenNewInbox()
+}
+
+//export urnet_sidecar_burner_home_view_controller_refresh
+func urnet_sidecar_burner_home_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_burner_home_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarBurnerHomeViewController](uint64(self), "urnet_sidecar_burner_home_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sidecar_burner_home_view_controller_save_new_inbox_settings
+func urnet_sidecar_burner_home_view_controller_save_new_inbox_settings(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_burner_home_view_controller_save_new_inbox_settings")
+	self_, ok := resolveHandle[*sdk.SidecarBurnerHomeViewController](uint64(self), "urnet_sidecar_burner_home_view_controller_save_new_inbox_settings")
+	if !ok {
+		return
+	}
+	self_.SaveNewInboxSettings()
+}
+
+//export urnet_sidecar_burner_home_view_controller_search
+func urnet_sidecar_burner_home_view_controller_search(self C.uint64_t, query *C.char) {
+	defer cgoGuard("urnet_sidecar_burner_home_view_controller_search")
+	self_, ok := resolveHandle[*sdk.SidecarBurnerHomeViewController](uint64(self), "urnet_sidecar_burner_home_view_controller_search")
+	if !ok {
+		return
+	}
+	self_.Search(goString(query))
+}
+
+//export urnet_sidecar_burner_home_view_controller_set_burned_open
+func urnet_sidecar_burner_home_view_controller_set_burned_open(self C.uint64_t, open C.bool) {
+	defer cgoGuard("urnet_sidecar_burner_home_view_controller_set_burned_open")
+	self_, ok := resolveHandle[*sdk.SidecarBurnerHomeViewController](uint64(self), "urnet_sidecar_burner_home_view_controller_set_burned_open")
+	if !ok {
+		return
+	}
+	self_.SetBurnedOpen(bool(open))
+}
+
+//export urnet_sidecar_burner_home_view_controller_set_new_inbox_settings
+func urnet_sidecar_burner_home_view_controller_set_new_inbox_settings(self C.uint64_t, displayName *C.char, inAllInboxes C.bool) {
+	defer cgoGuard("urnet_sidecar_burner_home_view_controller_set_new_inbox_settings")
+	self_, ok := resolveHandle[*sdk.SidecarBurnerHomeViewController](uint64(self), "urnet_sidecar_burner_home_view_controller_set_new_inbox_settings")
+	if !ok {
+		return
+	}
+	self_.SetNewInboxSettings(goString(displayName), bool(inAllInboxes))
+}
+
+//export urnet_sidecar_burner_home_view_controller_set_profile_name
+func urnet_sidecar_burner_home_view_controller_set_profile_name(self C.uint64_t, name *C.char) {
+	defer cgoGuard("urnet_sidecar_burner_home_view_controller_set_profile_name")
+	self_, ok := resolveHandle[*sdk.SidecarBurnerHomeViewController](uint64(self), "urnet_sidecar_burner_home_view_controller_set_profile_name")
+	if !ok {
+		return
+	}
+	self_.SetProfileName(goString(name))
+}
+
+//export urnet_sidecar_burner_home_view_controller_set_send_when_approved
+func urnet_sidecar_burner_home_view_controller_set_send_when_approved(self C.uint64_t, on C.bool) {
+	defer cgoGuard("urnet_sidecar_burner_home_view_controller_set_send_when_approved")
+	self_, ok := resolveHandle[*sdk.SidecarBurnerHomeViewController](uint64(self), "urnet_sidecar_burner_home_view_controller_set_send_when_approved")
+	if !ok {
+		return
+	}
+	self_.SetSendWhenApproved(bool(on))
+}
+
+//export urnet_sidecar_burner_home_view_controller_start
+func urnet_sidecar_burner_home_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_burner_home_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarBurnerHomeViewController](uint64(self), "urnet_sidecar_burner_home_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_burner_home_view_controller_stop
+func urnet_sidecar_burner_home_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_burner_home_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarBurnerHomeViewController](uint64(self), "urnet_sidecar_burner_home_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
 //export urnet_sidecar_calendar_add_listener
 func urnet_sidecar_calendar_add_listener(self C.uint64_t, expectedMemberId *C.char, listener_on_links_changed C.urnet_sidecar_calendar_cb, listener_user_data unsafe.Pointer, outError **C.char) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_calendar_add_listener")
@@ -35093,17 +34474,16 @@ func urnet_sidecar_calendar_add_listener(self C.uint64_t, expectedMemberId *C.ch
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarCalendarListener
 	if listener_on_links_changed != nil {
-		listener_ = &cAdapterSidecarCalendarListener{cbOnLinksChanged: listener_on_links_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarCalendarListener{cbOnLinksChanged: listener_on_links_changed, userData: listener_user_data}
 	}
 	r0, err := self_.AddListener(goString(expectedMemberId), listener_)
 	if err != nil {
 		setErrorOut(outError, err)
 		return 0
 	}
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_calendar_check_link
@@ -35527,13 +34907,12 @@ func urnet_sidecar_compute_add_listener(self C.uint64_t, listener_on_compute_cha
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarComputeListener
 	if listener_on_compute_changed != nil {
-		listener_ = &cAdapterSidecarComputeListener{cbOnComputeChanged: listener_on_compute_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarComputeListener{cbOnComputeChanged: listener_on_compute_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_compute_answer_overrun
@@ -36100,32 +35479,330 @@ func urnet_sidecar_connections_use_here(self C.uint64_t, label *C.char, listener
 	return C.bool(true)
 }
 
-//export urnet_sidecar_delivery_review_decide
-func urnet_sidecar_delivery_review_decide(self C.uint64_t, decision *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
-	defer cgoGuard("urnet_sidecar_delivery_review_decide")
-	self_, ok := resolveHandle[*sdk.SidecarDeliveryReview](uint64(self), "urnet_sidecar_delivery_review_decide")
+//export urnet_sidecar_connections_view_controller_add_feature
+func urnet_sidecar_connections_view_controller_add_feature(self C.uint64_t, key *C.char, featureId *C.char) {
+	defer cgoGuard("urnet_sidecar_connections_view_controller_add_feature")
+	self_, ok := resolveHandle[*sdk.SidecarConnectionsViewController](uint64(self), "urnet_sidecar_connections_view_controller_add_feature")
 	if !ok {
 		return
 	}
-	var callback_ sdk.SidecarResultCallback
-	if callback_result != nil {
-		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
-	}
-	self_.Decide(goString(decision), callback_)
+	self_.AddFeature(goString(key), goString(featureId))
 }
 
-//export urnet_sidecar_delivery_review_get_item
-func urnet_sidecar_delivery_review_get_item(self C.uint64_t) *C.char {
-	defer cgoGuard("urnet_sidecar_delivery_review_get_item")
-	self_, ok := resolveHandle[*sdk.SidecarDeliveryReview](uint64(self), "urnet_sidecar_delivery_review_get_item")
+//export urnet_sidecar_connections_view_controller_add_listener
+func urnet_sidecar_connections_view_controller_add_listener(self C.uint64_t, listener_connections_view_changed C.urnet_sidecar_connections_view_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_connections_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarConnectionsViewController](uint64(self), "urnet_sidecar_connections_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarConnectionsViewListener
+	if listener_connections_view_changed != nil {
+		listener_ = &cAdapterSidecarConnectionsViewListener{cbConnectionsViewChanged: listener_connections_view_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_connections_view_controller_ask_disconnect
+func urnet_sidecar_connections_view_controller_ask_disconnect(self C.uint64_t, key *C.char) {
+	defer cgoGuard("urnet_sidecar_connections_view_controller_ask_disconnect")
+	self_, ok := resolveHandle[*sdk.SidecarConnectionsViewController](uint64(self), "urnet_sidecar_connections_view_controller_ask_disconnect")
+	if !ok {
+		return
+	}
+	self_.AskDisconnect(goString(key))
+}
+
+//export urnet_sidecar_connections_view_controller_cancel_sign_in
+func urnet_sidecar_connections_view_controller_cancel_sign_in(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_connections_view_controller_cancel_sign_in")
+	self_, ok := resolveHandle[*sdk.SidecarConnectionsViewController](uint64(self), "urnet_sidecar_connections_view_controller_cancel_sign_in")
+	if !ok {
+		return
+	}
+	self_.CancelSignIn()
+}
+
+//export urnet_sidecar_connections_view_controller_choose_service
+func urnet_sidecar_connections_view_controller_choose_service(self C.uint64_t, serviceId *C.char) {
+	defer cgoGuard("urnet_sidecar_connections_view_controller_choose_service")
+	self_, ok := resolveHandle[*sdk.SidecarConnectionsViewController](uint64(self), "urnet_sidecar_connections_view_controller_choose_service")
+	if !ok {
+		return
+	}
+	self_.ChooseService(goString(serviceId))
+}
+
+//export urnet_sidecar_connections_view_controller_close
+func urnet_sidecar_connections_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_connections_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarConnectionsViewController](uint64(self), "urnet_sidecar_connections_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_connections_view_controller_close_service
+func urnet_sidecar_connections_view_controller_close_service(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_connections_view_controller_close_service")
+	self_, ok := resolveHandle[*sdk.SidecarConnectionsViewController](uint64(self), "urnet_sidecar_connections_view_controller_close_service")
+	if !ok {
+		return
+	}
+	self_.CloseService()
+}
+
+//export urnet_sidecar_connections_view_controller_connect
+func urnet_sidecar_connections_view_controller_connect(self C.uint64_t, serviceId *C.char) {
+	defer cgoGuard("urnet_sidecar_connections_view_controller_connect")
+	self_, ok := resolveHandle[*sdk.SidecarConnectionsViewController](uint64(self), "urnet_sidecar_connections_view_controller_connect")
+	if !ok {
+		return
+	}
+	self_.Connect(goString(serviceId))
+}
+
+//export urnet_sidecar_connections_view_controller_continue_sign_in
+func urnet_sidecar_connections_view_controller_continue_sign_in(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_connections_view_controller_continue_sign_in")
+	self_, ok := resolveHandle[*sdk.SidecarConnectionsViewController](uint64(self), "urnet_sidecar_connections_view_controller_continue_sign_in")
+	if !ok {
+		return
+	}
+	self_.ContinueSignIn()
+}
+
+//export urnet_sidecar_connections_view_controller_disconnect
+func urnet_sidecar_connections_view_controller_disconnect(self C.uint64_t, endingVersion C.int64_t, anyway C.bool) {
+	defer cgoGuard("urnet_sidecar_connections_view_controller_disconnect")
+	self_, ok := resolveHandle[*sdk.SidecarConnectionsViewController](uint64(self), "urnet_sidecar_connections_view_controller_disconnect")
+	if !ok {
+		return
+	}
+	self_.Disconnect(int64(endingVersion), bool(anyway))
+}
+
+//export urnet_sidecar_connections_view_controller_dismiss_notice
+func urnet_sidecar_connections_view_controller_dismiss_notice(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_connections_view_controller_dismiss_notice")
+	self_, ok := resolveHandle[*sdk.SidecarConnectionsViewController](uint64(self), "urnet_sidecar_connections_view_controller_dismiss_notice")
+	if !ok {
+		return
+	}
+	self_.DismissNotice()
+}
+
+//export urnet_sidecar_connections_view_controller_get_snapshot
+func urnet_sidecar_connections_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_connections_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarConnectionsViewController](uint64(self), "urnet_sidecar_connections_view_controller_get_snapshot")
 	if !ok {
 		return nil
 	}
-	r0 := self_.GetItem()
+	r0 := self_.GetSnapshot()
 	if r0 == nil {
 		return nil
 	}
-	return cJson(r0, "urnet_sidecar_delivery_review_get_item")
+	return cJson(r0, "urnet_sidecar_connections_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_connections_view_controller_get_snapshot_since
+func urnet_sidecar_connections_view_controller_get_snapshot_since(self C.uint64_t, version C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_connections_view_controller_get_snapshot_since")
+	self_, ok := resolveHandle[*sdk.SidecarConnectionsViewController](uint64(self), "urnet_sidecar_connections_view_controller_get_snapshot_since")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshotSince(int64(version))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_connections_view_controller_get_snapshot_since")
+}
+
+//export urnet_sidecar_connections_view_controller_keep_connection
+func urnet_sidecar_connections_view_controller_keep_connection(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_connections_view_controller_keep_connection")
+	self_, ok := resolveHandle[*sdk.SidecarConnectionsViewController](uint64(self), "urnet_sidecar_connections_view_controller_keep_connection")
+	if !ok {
+		return
+	}
+	self_.KeepConnection()
+}
+
+//export urnet_sidecar_connections_view_controller_load_newer
+func urnet_sidecar_connections_view_controller_load_newer(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_connections_view_controller_load_newer")
+	self_, ok := resolveHandle[*sdk.SidecarConnectionsViewController](uint64(self), "urnet_sidecar_connections_view_controller_load_newer")
+	if !ok {
+		return
+	}
+	self_.LoadNewer()
+}
+
+//export urnet_sidecar_connections_view_controller_load_older
+func urnet_sidecar_connections_view_controller_load_older(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_connections_view_controller_load_older")
+	self_, ok := resolveHandle[*sdk.SidecarConnectionsViewController](uint64(self), "urnet_sidecar_connections_view_controller_load_older")
+	if !ok {
+		return
+	}
+	self_.LoadOlder()
+}
+
+//export urnet_sidecar_connections_view_controller_reconnect
+func urnet_sidecar_connections_view_controller_reconnect(self C.uint64_t, key *C.char) {
+	defer cgoGuard("urnet_sidecar_connections_view_controller_reconnect")
+	self_, ok := resolveHandle[*sdk.SidecarConnectionsViewController](uint64(self), "urnet_sidecar_connections_view_controller_reconnect")
+	if !ok {
+		return
+	}
+	self_.Reconnect(goString(key))
+}
+
+//export urnet_sidecar_connections_view_controller_refresh
+func urnet_sidecar_connections_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_connections_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarConnectionsViewController](uint64(self), "urnet_sidecar_connections_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sidecar_connections_view_controller_set_app_link_held
+func urnet_sidecar_connections_view_controller_set_app_link_held(self C.uint64_t, held C.bool) {
+	defer cgoGuard("urnet_sidecar_connections_view_controller_set_app_link_held")
+	self_, ok := resolveHandle[*sdk.SidecarConnectionsViewController](uint64(self), "urnet_sidecar_connections_view_controller_set_app_link_held")
+	if !ok {
+		return
+	}
+	self_.SetAppLinkHeld(bool(held))
+}
+
+//export urnet_sidecar_connections_view_controller_set_feature_on
+func urnet_sidecar_connections_view_controller_set_feature_on(self C.uint64_t, featureId *C.char, on C.bool) {
+	defer cgoGuard("urnet_sidecar_connections_view_controller_set_feature_on")
+	self_, ok := resolveHandle[*sdk.SidecarConnectionsViewController](uint64(self), "urnet_sidecar_connections_view_controller_set_feature_on")
+	if !ok {
+		return
+	}
+	self_.SetFeatureOn(goString(featureId), bool(on))
+}
+
+//export urnet_sidecar_connections_view_controller_start
+func urnet_sidecar_connections_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_connections_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarConnectionsViewController](uint64(self), "urnet_sidecar_connections_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_connections_view_controller_stop
+func urnet_sidecar_connections_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_connections_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarConnectionsViewController](uint64(self), "urnet_sidecar_connections_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_sidecar_connections_view_controller_use_here
+func urnet_sidecar_connections_view_controller_use_here(self C.uint64_t, key *C.char) {
+	defer cgoGuard("urnet_sidecar_connections_view_controller_use_here")
+	self_, ok := resolveHandle[*sdk.SidecarConnectionsViewController](uint64(self), "urnet_sidecar_connections_view_controller_use_here")
+	if !ok {
+		return
+	}
+	self_.UseHere(goString(key))
+}
+
+//export urnet_sidecar_daemon_add_listener
+func urnet_sidecar_daemon_add_listener(self C.uint64_t, listener_on_sidecar_daemon_changed C.urnet_sidecar_daemon_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_daemon_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarDaemon](uint64(self), "urnet_sidecar_daemon_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarDaemonListener
+	if listener_on_sidecar_daemon_changed != nil {
+		listener_ = &cAdapterSidecarDaemonListener{cbOnSidecarDaemonChanged: listener_on_sidecar_daemon_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_daemon_close
+func urnet_sidecar_daemon_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_daemon_close")
+	self_, ok := resolveHandle[*sdk.SidecarDaemon](uint64(self), "urnet_sidecar_daemon_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_daemon_get_sidecar
+func urnet_sidecar_daemon_get_sidecar(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_daemon_get_sidecar")
+	self_, ok := resolveHandle[*sdk.SidecarDaemon](uint64(self), "urnet_sidecar_daemon_get_sidecar")
+	if !ok {
+		return 0
+	}
+	r0 := self_.GetSidecar()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_daemon_get_snapshot
+func urnet_sidecar_daemon_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_daemon_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarDaemon](uint64(self), "urnet_sidecar_daemon_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_daemon_get_snapshot")
+}
+
+//export urnet_sidecar_daemon_pair
+func urnet_sidecar_daemon_pair(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_daemon_pair")
+	self_, ok := resolveHandle[*sdk.SidecarDaemon](uint64(self), "urnet_sidecar_daemon_pair")
+	if !ok {
+		return
+	}
+	self_.Pair()
+}
+
+//export urnet_sidecar_daemon_restart
+func urnet_sidecar_daemon_restart(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_daemon_restart")
+	self_, ok := resolveHandle[*sdk.SidecarDaemon](uint64(self), "urnet_sidecar_daemon_restart")
+	if !ok {
+		return
+	}
+	self_.Restart()
+}
+
+//export urnet_sidecar_daemon_retry
+func urnet_sidecar_daemon_retry(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_daemon_retry")
+	self_, ok := resolveHandle[*sdk.SidecarDaemon](uint64(self), "urnet_sidecar_daemon_retry")
+	if !ok {
+		return
+	}
+	self_.Retry()
 }
 
 //export urnet_sidecar_directory_announce_repo
@@ -36202,13 +35879,12 @@ func urnet_sidecar_directory_list(self C.uint64_t, filter *C.char, listener_dire
 			return 0
 		}
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarDirectoryListener
 	if listener_directory_changed != nil {
-		listener_ = &cAdapterSidecarDirectoryListener{cbDirectoryChanged: listener_directory_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarDirectoryListener{cbDirectoryChanged: listener_directory_changed, userData: listener_user_data}
 	}
 	r0 := self_.List(filter_, listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_directory_request
@@ -36272,6 +35948,159 @@ func urnet_sidecar_directory_set_worker(self C.uint64_t, enabled C.bool, callbac
 		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.SetWorker(bool(enabled), callback_)
+}
+
+//export urnet_sidecar_disclosures_view_controller_acknowledge
+func urnet_sidecar_disclosures_view_controller_acknowledge(self C.uint64_t, detailVersion C.int64_t) {
+	defer cgoGuard("urnet_sidecar_disclosures_view_controller_acknowledge")
+	self_, ok := resolveHandle[*sdk.SidecarDisclosuresViewController](uint64(self), "urnet_sidecar_disclosures_view_controller_acknowledge")
+	if !ok {
+		return
+	}
+	self_.Acknowledge(int64(detailVersion))
+}
+
+//export urnet_sidecar_disclosures_view_controller_add_listener
+func urnet_sidecar_disclosures_view_controller_add_listener(self C.uint64_t, listener_disclosures_view_changed C.urnet_sidecar_disclosures_view_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_disclosures_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarDisclosuresViewController](uint64(self), "urnet_sidecar_disclosures_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarDisclosuresViewListener
+	if listener_disclosures_view_changed != nil {
+		listener_ = &cAdapterSidecarDisclosuresViewListener{cbDisclosuresViewChanged: listener_disclosures_view_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_disclosures_view_controller_close
+func urnet_sidecar_disclosures_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_disclosures_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarDisclosuresViewController](uint64(self), "urnet_sidecar_disclosures_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_disclosures_view_controller_close_detail
+func urnet_sidecar_disclosures_view_controller_close_detail(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_disclosures_view_controller_close_detail")
+	self_, ok := resolveHandle[*sdk.SidecarDisclosuresViewController](uint64(self), "urnet_sidecar_disclosures_view_controller_close_detail")
+	if !ok {
+		return
+	}
+	self_.CloseDetail()
+}
+
+//export urnet_sidecar_disclosures_view_controller_dismiss_notice
+func urnet_sidecar_disclosures_view_controller_dismiss_notice(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_disclosures_view_controller_dismiss_notice")
+	self_, ok := resolveHandle[*sdk.SidecarDisclosuresViewController](uint64(self), "urnet_sidecar_disclosures_view_controller_dismiss_notice")
+	if !ok {
+		return
+	}
+	self_.DismissNotice()
+}
+
+//export urnet_sidecar_disclosures_view_controller_get_snapshot
+func urnet_sidecar_disclosures_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_disclosures_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarDisclosuresViewController](uint64(self), "urnet_sidecar_disclosures_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_disclosures_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_disclosures_view_controller_get_snapshot_since
+func urnet_sidecar_disclosures_view_controller_get_snapshot_since(self C.uint64_t, version C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_disclosures_view_controller_get_snapshot_since")
+	self_, ok := resolveHandle[*sdk.SidecarDisclosuresViewController](uint64(self), "urnet_sidecar_disclosures_view_controller_get_snapshot_since")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshotSince(int64(version))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_disclosures_view_controller_get_snapshot_since")
+}
+
+//export urnet_sidecar_disclosures_view_controller_load_newer
+func urnet_sidecar_disclosures_view_controller_load_newer(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_disclosures_view_controller_load_newer")
+	self_, ok := resolveHandle[*sdk.SidecarDisclosuresViewController](uint64(self), "urnet_sidecar_disclosures_view_controller_load_newer")
+	if !ok {
+		return
+	}
+	self_.LoadNewer()
+}
+
+//export urnet_sidecar_disclosures_view_controller_load_older
+func urnet_sidecar_disclosures_view_controller_load_older(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_disclosures_view_controller_load_older")
+	self_, ok := resolveHandle[*sdk.SidecarDisclosuresViewController](uint64(self), "urnet_sidecar_disclosures_view_controller_load_older")
+	if !ok {
+		return
+	}
+	self_.LoadOlder()
+}
+
+//export urnet_sidecar_disclosures_view_controller_open
+func urnet_sidecar_disclosures_view_controller_open(self C.uint64_t, key *C.char) {
+	defer cgoGuard("urnet_sidecar_disclosures_view_controller_open")
+	self_, ok := resolveHandle[*sdk.SidecarDisclosuresViewController](uint64(self), "urnet_sidecar_disclosures_view_controller_open")
+	if !ok {
+		return
+	}
+	self_.Open(goString(key))
+}
+
+//export urnet_sidecar_disclosures_view_controller_open_disclosure
+func urnet_sidecar_disclosures_view_controller_open_disclosure(self C.uint64_t, disclosureId *C.char) {
+	defer cgoGuard("urnet_sidecar_disclosures_view_controller_open_disclosure")
+	self_, ok := resolveHandle[*sdk.SidecarDisclosuresViewController](uint64(self), "urnet_sidecar_disclosures_view_controller_open_disclosure")
+	if !ok {
+		return
+	}
+	self_.OpenDisclosure(goString(disclosureId))
+}
+
+//export urnet_sidecar_disclosures_view_controller_refresh
+func urnet_sidecar_disclosures_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_disclosures_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarDisclosuresViewController](uint64(self), "urnet_sidecar_disclosures_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sidecar_disclosures_view_controller_start
+func urnet_sidecar_disclosures_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_disclosures_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarDisclosuresViewController](uint64(self), "urnet_sidecar_disclosures_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_disclosures_view_controller_stop
+func urnet_sidecar_disclosures_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_disclosures_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarDisclosuresViewController](uint64(self), "urnet_sidecar_disclosures_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
 }
 
 //export urnet_sidecar_discovery_list
@@ -36578,13 +36407,12 @@ func urnet_sidecar_evs_add_repo_change_listener(self C.uint64_t, repoId *C.char,
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarRepoChangeListener
 	if listener_repo_changed != nil {
-		listener_ = &cAdapterSidecarRepoChangeListener{cbRepoChanged: listener_repo_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarRepoChangeListener{cbRepoChanged: listener_repo_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddRepoChangeListener(goId(repoId, "urnet_sidecar_evs_add_repo_change_listener"), listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_evs_cancel_drop
@@ -36734,13 +36562,12 @@ func urnet_sidecar_files_add_listener(self C.uint64_t, listener_on_file_event C.
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarFilesListener
 	if listener_on_file_event != nil {
-		listener_ = &cAdapterSidecarFilesListener{cbOnFileEvent: listener_on_file_event, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarFilesListener{cbOnFileEvent: listener_on_file_event, userData: listener_user_data}
 	}
 	r0 := self_.AddListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_files_attach_editor
@@ -36918,13 +36745,12 @@ func urnet_sidecar_harness_add_listener(self C.uint64_t, listener_on_event C.urn
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarHarnessListener
 	if listener_on_event != nil {
-		listener_ = &cAdapterSidecarHarnessListener{cbOnEvent: listener_on_event, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarHarnessListener{cbOnEvent: listener_on_event, userData: listener_user_data}
 	}
 	r0 := self_.AddListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_harness_agents
@@ -37782,13 +37608,12 @@ func urnet_sidecar_harness_runs_add_listener(self C.uint64_t, listener_harness_r
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarHarnessRunsListener
 	if listener_harness_runs_changed != nil {
-		listener_ = &cAdapterSidecarHarnessRunsListener{cbHarnessRunsChanged: listener_harness_runs_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarHarnessRunsListener{cbHarnessRunsChanged: listener_harness_runs_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_harness_runs_answer
@@ -37939,13 +37764,12 @@ func urnet_sidecar_human_input_view_controller_add_listener(self C.uint64_t, lis
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarHumanInputListener
 	if listener_human_input_changed != nil {
-		listener_ = &cAdapterSidecarHumanInputListener{cbHumanInputChanged: listener_human_input_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarHumanInputListener{cbHumanInputChanged: listener_human_input_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_human_input_view_controller_close
@@ -38044,17 +37868,16 @@ func urnet_sidecar_listeners_add_listener(self C.uint64_t, listener_on_listeners
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarListenersListener
 	if listener_on_listeners_changed != nil {
-		listener_ = &cAdapterSidecarListenersListener{cbOnListenersChanged: listener_on_listeners_changed, cbOnUiRequest: listener_on_ui_request, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarListenersListener{cbOnListenersChanged: listener_on_listeners_changed, cbOnUiRequest: listener_on_ui_request, userData: listener_user_data}
 	}
 	r0, err := self_.AddListener(listener_)
 	if err != nil {
 		setErrorOut(outError, err)
 		return 0
 	}
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_listeners_add_rule
@@ -38712,6 +38535,129 @@ func urnet_sidecar_mail_withdraw_approval(self C.uint64_t, approvalId *C.char) C
 	return C.bool(r0)
 }
 
+//export urnet_sidecar_mail_blocked_view_controller_add_listener
+func urnet_sidecar_mail_blocked_view_controller_add_listener(self C.uint64_t, listener_mail_blocked_changed C.urnet_sidecar_mail_blocked_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_mail_blocked_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarMailBlockedViewController](uint64(self), "urnet_sidecar_mail_blocked_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarMailBlockedListener
+	if listener_mail_blocked_changed != nil {
+		listener_ = &cAdapterSidecarMailBlockedListener{cbMailBlockedChanged: listener_mail_blocked_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_mail_blocked_view_controller_close
+func urnet_sidecar_mail_blocked_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_blocked_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarMailBlockedViewController](uint64(self), "urnet_sidecar_mail_blocked_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_mail_blocked_view_controller_get_snapshot
+func urnet_sidecar_mail_blocked_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_blocked_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarMailBlockedViewController](uint64(self), "urnet_sidecar_mail_blocked_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_mail_blocked_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_mail_blocked_view_controller_get_snapshot_since
+func urnet_sidecar_mail_blocked_view_controller_get_snapshot_since(self C.uint64_t, version C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_blocked_view_controller_get_snapshot_since")
+	self_, ok := resolveHandle[*sdk.SidecarMailBlockedViewController](uint64(self), "urnet_sidecar_mail_blocked_view_controller_get_snapshot_since")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshotSince(int64(version))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_mail_blocked_view_controller_get_snapshot_since")
+}
+
+//export urnet_sidecar_mail_blocked_view_controller_load_more
+func urnet_sidecar_mail_blocked_view_controller_load_more(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_blocked_view_controller_load_more")
+	self_, ok := resolveHandle[*sdk.SidecarMailBlockedViewController](uint64(self), "urnet_sidecar_mail_blocked_view_controller_load_more")
+	if !ok {
+		return
+	}
+	self_.LoadMore()
+}
+
+//export urnet_sidecar_mail_blocked_view_controller_refresh
+func urnet_sidecar_mail_blocked_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_blocked_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarMailBlockedViewController](uint64(self), "urnet_sidecar_mail_blocked_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sidecar_mail_blocked_view_controller_search
+func urnet_sidecar_mail_blocked_view_controller_search(self C.uint64_t, query *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_blocked_view_controller_search")
+	self_, ok := resolveHandle[*sdk.SidecarMailBlockedViewController](uint64(self), "urnet_sidecar_mail_blocked_view_controller_search")
+	if !ok {
+		return
+	}
+	self_.Search(goString(query))
+}
+
+//export urnet_sidecar_mail_blocked_view_controller_set_filter
+func urnet_sidecar_mail_blocked_view_controller_set_filter(self C.uint64_t, filter *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_blocked_view_controller_set_filter")
+	self_, ok := resolveHandle[*sdk.SidecarMailBlockedViewController](uint64(self), "urnet_sidecar_mail_blocked_view_controller_set_filter")
+	if !ok {
+		return
+	}
+	self_.SetFilter(goString(filter))
+}
+
+//export urnet_sidecar_mail_blocked_view_controller_start
+func urnet_sidecar_mail_blocked_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_blocked_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarMailBlockedViewController](uint64(self), "urnet_sidecar_mail_blocked_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_mail_blocked_view_controller_stop
+func urnet_sidecar_mail_blocked_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_blocked_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarMailBlockedViewController](uint64(self), "urnet_sidecar_mail_blocked_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_sidecar_mail_blocked_view_controller_unblock
+func urnet_sidecar_mail_blocked_view_controller_unblock(self C.uint64_t, key *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_blocked_view_controller_unblock")
+	self_, ok := resolveHandle[*sdk.SidecarMailBlockedViewController](uint64(self), "urnet_sidecar_mail_blocked_view_controller_unblock")
+	if !ok {
+		return
+	}
+	self_.Unblock(goString(key))
+}
+
 //export urnet_sidecar_mail_book_add_group_members
 func urnet_sidecar_mail_book_add_group_members(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_mail_book_add_group_members")
@@ -38734,13 +38680,12 @@ func urnet_sidecar_mail_book_add_listener(self C.uint64_t, listener_on_book_chan
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarMailBookListener
 	if listener_on_book_changed != nil {
-		listener_ = &cAdapterSidecarMailBookListener{cbOnBookChanged: listener_on_book_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarMailBookListener{cbOnBookChanged: listener_on_book_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_mail_book_burn_category
@@ -39073,6 +39018,1017 @@ func urnet_sidecar_mail_book_used_at(self C.uint64_t, entryId *C.char, outError 
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_mail_category_view_controller_add_listener
+func urnet_sidecar_mail_category_view_controller_add_listener(self C.uint64_t, listener_mail_category_changed C.urnet_sidecar_mail_category_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarMailCategoryListener
+	if listener_mail_category_changed != nil {
+		listener_ = &cAdapterSidecarMailCategoryListener{cbMailCategoryChanged: listener_mail_category_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_mail_category_view_controller_burn
+func urnet_sidecar_mail_category_view_controller_burn(self C.uint64_t, label *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_burn")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_burn")
+	if !ok {
+		return
+	}
+	self_.Burn(goString(label))
+}
+
+//export urnet_sidecar_mail_category_view_controller_close
+func urnet_sidecar_mail_category_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_mail_category_view_controller_close_address_rotation
+func urnet_sidecar_mail_category_view_controller_close_address_rotation(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_close_address_rotation")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_close_address_rotation")
+	if !ok {
+		return
+	}
+	self_.CloseAddressRotation()
+}
+
+//export urnet_sidecar_mail_category_view_controller_close_login_form
+func urnet_sidecar_mail_category_view_controller_close_login_form(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_close_login_form")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_close_login_form")
+	if !ok {
+		return
+	}
+	self_.CloseLoginForm()
+}
+
+//export urnet_sidecar_mail_category_view_controller_close_password_rotation
+func urnet_sidecar_mail_category_view_controller_close_password_rotation(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_close_password_rotation")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_close_password_rotation")
+	if !ok {
+		return
+	}
+	self_.ClosePasswordRotation()
+}
+
+//export urnet_sidecar_mail_category_view_controller_dismiss_task
+func urnet_sidecar_mail_category_view_controller_dismiss_task(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_dismiss_task")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_dismiss_task")
+	if !ok {
+		return
+	}
+	self_.DismissTask()
+}
+
+//export urnet_sidecar_mail_category_view_controller_edit_login_name
+func urnet_sidecar_mail_category_view_controller_edit_login_name(self C.uint64_t, text *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_edit_login_name")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_edit_login_name")
+	if !ok {
+		return
+	}
+	self_.EditLoginName(goString(text))
+}
+
+//export urnet_sidecar_mail_category_view_controller_edit_login_notes
+func urnet_sidecar_mail_category_view_controller_edit_login_notes(self C.uint64_t, text *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_edit_login_notes")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_edit_login_notes")
+	if !ok {
+		return
+	}
+	self_.EditLoginNotes(goString(text))
+}
+
+//export urnet_sidecar_mail_category_view_controller_edit_login_password
+func urnet_sidecar_mail_category_view_controller_edit_login_password(self C.uint64_t, text *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_edit_login_password")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_edit_login_password")
+	if !ok {
+		return
+	}
+	self_.EditLoginPassword(goString(text))
+}
+
+//export urnet_sidecar_mail_category_view_controller_edit_login_username
+func urnet_sidecar_mail_category_view_controller_edit_login_username(self C.uint64_t, text *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_edit_login_username")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_edit_login_username")
+	if !ok {
+		return
+	}
+	self_.EditLoginUsername(goString(text))
+}
+
+//export urnet_sidecar_mail_category_view_controller_get_snapshot
+func urnet_sidecar_mail_category_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_mail_category_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_mail_category_view_controller_get_snapshot_since
+func urnet_sidecar_mail_category_view_controller_get_snapshot_since(self C.uint64_t, version C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_get_snapshot_since")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_get_snapshot_since")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshotSince(int64(version))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_mail_category_view_controller_get_snapshot_since")
+}
+
+//export urnet_sidecar_mail_category_view_controller_hide_reveal
+func urnet_sidecar_mail_category_view_controller_hide_reveal(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_hide_reveal")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_hide_reveal")
+	if !ok {
+		return
+	}
+	self_.HideReveal()
+}
+
+//export urnet_sidecar_mail_category_view_controller_hide_uses
+func urnet_sidecar_mail_category_view_controller_hide_uses(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_hide_uses")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_hide_uses")
+	if !ok {
+		return
+	}
+	self_.HideUses()
+}
+
+//export urnet_sidecar_mail_category_view_controller_load_more_logins
+func urnet_sidecar_mail_category_view_controller_load_more_logins(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_load_more_logins")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_load_more_logins")
+	if !ok {
+		return
+	}
+	self_.LoadMoreLogins()
+}
+
+//export urnet_sidecar_mail_category_view_controller_login_notes
+func urnet_sidecar_mail_category_view_controller_login_notes(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_login_notes")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_login_notes")
+	if !ok {
+		return nil
+	}
+	r0 := self_.LoginNotes()
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_mail_category_view_controller_move_login
+func urnet_sidecar_mail_category_view_controller_move_login(self C.uint64_t, entryId *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_move_login")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_move_login")
+	if !ok {
+		return
+	}
+	self_.MoveLogin(goString(entryId))
+}
+
+//export urnet_sidecar_mail_category_view_controller_new_password
+func urnet_sidecar_mail_category_view_controller_new_password(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_new_password")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_new_password")
+	if !ok {
+		return nil
+	}
+	r0 := self_.NewPassword()
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_mail_category_view_controller_open_address_rotation
+func urnet_sidecar_mail_category_view_controller_open_address_rotation(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_open_address_rotation")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_open_address_rotation")
+	if !ok {
+		return
+	}
+	self_.OpenAddressRotation()
+}
+
+//export urnet_sidecar_mail_category_view_controller_open_login_form
+func urnet_sidecar_mail_category_view_controller_open_login_form(self C.uint64_t, entryId *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_open_login_form")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_open_login_form")
+	if !ok {
+		return
+	}
+	self_.OpenLoginForm(goString(entryId))
+}
+
+//export urnet_sidecar_mail_category_view_controller_open_password_rotation
+func urnet_sidecar_mail_category_view_controller_open_password_rotation(self C.uint64_t, entryId *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_open_password_rotation")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_open_password_rotation")
+	if !ok {
+		return
+	}
+	self_.OpenPasswordRotation(goString(entryId))
+}
+
+//export urnet_sidecar_mail_category_view_controller_redraw_password
+func urnet_sidecar_mail_category_view_controller_redraw_password(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_redraw_password")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_redraw_password")
+	if !ok {
+		return
+	}
+	self_.RedrawPassword()
+}
+
+//export urnet_sidecar_mail_category_view_controller_refresh
+func urnet_sidecar_mail_category_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sidecar_mail_category_view_controller_reveal
+func urnet_sidecar_mail_category_view_controller_reveal(self C.uint64_t, entryId *C.char, secret *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_reveal")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_reveal")
+	if !ok {
+		return
+	}
+	self_.Reveal(goString(entryId), goString(secret))
+}
+
+//export urnet_sidecar_mail_category_view_controller_revealed_text
+func urnet_sidecar_mail_category_view_controller_revealed_text(self C.uint64_t, number C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_revealed_text")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_revealed_text")
+	if !ok {
+		return nil
+	}
+	r0 := self_.RevealedText(int64(number))
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_mail_category_view_controller_rotate_address
+func urnet_sidecar_mail_category_view_controller_rotate_address(self C.uint64_t, label *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_rotate_address")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_rotate_address")
+	if !ok {
+		return
+	}
+	self_.RotateAddress(goString(label))
+}
+
+//export urnet_sidecar_mail_category_view_controller_rotate_password
+func urnet_sidecar_mail_category_view_controller_rotate_password(self C.uint64_t, oldPasswordNote *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_rotate_password")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_rotate_password")
+	if !ok {
+		return
+	}
+	self_.RotatePassword(goString(oldPasswordNote))
+}
+
+//export urnet_sidecar_mail_category_view_controller_save_login
+func urnet_sidecar_mail_category_view_controller_save_login(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_save_login")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_save_login")
+	if !ok {
+		return
+	}
+	self_.SaveLogin()
+}
+
+//export urnet_sidecar_mail_category_view_controller_search_logins
+func urnet_sidecar_mail_category_view_controller_search_logins(self C.uint64_t, query *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_search_logins")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_search_logins")
+	if !ok {
+		return
+	}
+	self_.SearchLogins(goString(query))
+}
+
+//export urnet_sidecar_mail_category_view_controller_set_password_rules
+func urnet_sidecar_mail_category_view_controller_set_password_rules(self C.uint64_t, length C.int64_t, capital C.bool, digits C.bool, symbols C.bool) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_set_password_rules")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_set_password_rules")
+	if !ok {
+		return
+	}
+	self_.SetPasswordRules(int(int64(length)), bool(capital), bool(digits), bool(symbols))
+}
+
+//export urnet_sidecar_mail_category_view_controller_set_paused
+func urnet_sidecar_mail_category_view_controller_set_paused(self C.uint64_t, paused C.bool) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_set_paused")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_set_paused")
+	if !ok {
+		return
+	}
+	self_.SetPaused(bool(paused))
+}
+
+//export urnet_sidecar_mail_category_view_controller_set_stop_now
+func urnet_sidecar_mail_category_view_controller_set_stop_now(self C.uint64_t, stopNow C.bool) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_set_stop_now")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_set_stop_now")
+	if !ok {
+		return
+	}
+	self_.SetStopNow(bool(stopNow))
+}
+
+//export urnet_sidecar_mail_category_view_controller_show_category
+func urnet_sidecar_mail_category_view_controller_show_category(self C.uint64_t, label *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_show_category")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_show_category")
+	if !ok {
+		return
+	}
+	self_.ShowCategory(goString(label))
+}
+
+//export urnet_sidecar_mail_category_view_controller_show_login_notes
+func urnet_sidecar_mail_category_view_controller_show_login_notes(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_show_login_notes")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_show_login_notes")
+	if !ok {
+		return
+	}
+	self_.ShowLoginNotes()
+}
+
+//export urnet_sidecar_mail_category_view_controller_show_uses
+func urnet_sidecar_mail_category_view_controller_show_uses(self C.uint64_t, entryId *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_show_uses")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_show_uses")
+	if !ok {
+		return
+	}
+	self_.ShowUses(goString(entryId))
+}
+
+//export urnet_sidecar_mail_category_view_controller_start
+func urnet_sidecar_mail_category_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_mail_category_view_controller_stop
+func urnet_sidecar_mail_category_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_category_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarMailCategoryViewController](uint64(self), "urnet_sidecar_mail_category_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_sidecar_mail_cleanup_view_controller_add_listener
+func urnet_sidecar_mail_cleanup_view_controller_add_listener(self C.uint64_t, listener_mail_cleanup_changed C.urnet_sidecar_mail_cleanup_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_mail_cleanup_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarMailCleanupViewController](uint64(self), "urnet_sidecar_mail_cleanup_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarMailCleanupListener
+	if listener_mail_cleanup_changed != nil {
+		listener_ = &cAdapterSidecarMailCleanupListener{cbMailCleanupChanged: listener_mail_cleanup_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_mail_cleanup_view_controller_back
+func urnet_sidecar_mail_cleanup_view_controller_back(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_cleanup_view_controller_back")
+	self_, ok := resolveHandle[*sdk.SidecarMailCleanupViewController](uint64(self), "urnet_sidecar_mail_cleanup_view_controller_back")
+	if !ok {
+		return
+	}
+	self_.Back()
+}
+
+//export urnet_sidecar_mail_cleanup_view_controller_block_sender
+func urnet_sidecar_mail_cleanup_view_controller_block_sender(self C.uint64_t, key *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_cleanup_view_controller_block_sender")
+	self_, ok := resolveHandle[*sdk.SidecarMailCleanupViewController](uint64(self), "urnet_sidecar_mail_cleanup_view_controller_block_sender")
+	if !ok {
+		return
+	}
+	self_.BlockSender(goString(key))
+}
+
+//export urnet_sidecar_mail_cleanup_view_controller_choose
+func urnet_sidecar_mail_cleanup_view_controller_choose(self C.uint64_t, key *C.char, choice *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_cleanup_view_controller_choose")
+	self_, ok := resolveHandle[*sdk.SidecarMailCleanupViewController](uint64(self), "urnet_sidecar_mail_cleanup_view_controller_choose")
+	if !ok {
+		return
+	}
+	self_.Choose(goString(key), goString(choice))
+}
+
+//export urnet_sidecar_mail_cleanup_view_controller_close
+func urnet_sidecar_mail_cleanup_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_cleanup_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarMailCleanupViewController](uint64(self), "urnet_sidecar_mail_cleanup_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_mail_cleanup_view_controller_edit_card
+func urnet_sidecar_mail_cleanup_view_controller_edit_card(self C.uint64_t, key *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_cleanup_view_controller_edit_card")
+	self_, ok := resolveHandle[*sdk.SidecarMailCleanupViewController](uint64(self), "urnet_sidecar_mail_cleanup_view_controller_edit_card")
+	if !ok {
+		return
+	}
+	self_.EditCard(goString(key))
+}
+
+//export urnet_sidecar_mail_cleanup_view_controller_finish
+func urnet_sidecar_mail_cleanup_view_controller_finish(self C.uint64_t, review *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_cleanup_view_controller_finish")
+	self_, ok := resolveHandle[*sdk.SidecarMailCleanupViewController](uint64(self), "urnet_sidecar_mail_cleanup_view_controller_finish")
+	if !ok {
+		return
+	}
+	self_.Finish(goString(review))
+}
+
+//export urnet_sidecar_mail_cleanup_view_controller_get_snapshot
+func urnet_sidecar_mail_cleanup_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_cleanup_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarMailCleanupViewController](uint64(self), "urnet_sidecar_mail_cleanup_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_mail_cleanup_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_mail_cleanup_view_controller_more
+func urnet_sidecar_mail_cleanup_view_controller_more(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_cleanup_view_controller_more")
+	self_, ok := resolveHandle[*sdk.SidecarMailCleanupViewController](uint64(self), "urnet_sidecar_mail_cleanup_view_controller_more")
+	if !ok {
+		return
+	}
+	self_.More()
+}
+
+//export urnet_sidecar_mail_cleanup_view_controller_refresh
+func urnet_sidecar_mail_cleanup_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_cleanup_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarMailCleanupViewController](uint64(self), "urnet_sidecar_mail_cleanup_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sidecar_mail_cleanup_view_controller_show_change
+func urnet_sidecar_mail_cleanup_view_controller_show_change(self C.uint64_t, key *C.char, choice *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_cleanup_view_controller_show_change")
+	self_, ok := resolveHandle[*sdk.SidecarMailCleanupViewController](uint64(self), "urnet_sidecar_mail_cleanup_view_controller_show_change")
+	if !ok {
+		return
+	}
+	self_.ShowChange(goString(key), goString(choice))
+}
+
+//export urnet_sidecar_mail_cleanup_view_controller_show_cleanup
+func urnet_sidecar_mail_cleanup_view_controller_show_cleanup(self C.uint64_t, spam C.bool) {
+	defer cgoGuard("urnet_sidecar_mail_cleanup_view_controller_show_cleanup")
+	self_, ok := resolveHandle[*sdk.SidecarMailCleanupViewController](uint64(self), "urnet_sidecar_mail_cleanup_view_controller_show_cleanup")
+	if !ok {
+		return
+	}
+	self_.ShowCleanup(bool(spam))
+}
+
+//export urnet_sidecar_mail_cleanup_view_controller_show_sender
+func urnet_sidecar_mail_cleanup_view_controller_show_sender(self C.uint64_t, messageId *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_cleanup_view_controller_show_sender")
+	self_, ok := resolveHandle[*sdk.SidecarMailCleanupViewController](uint64(self), "urnet_sidecar_mail_cleanup_view_controller_show_sender")
+	if !ok {
+		return
+	}
+	self_.ShowSender(goString(messageId))
+}
+
+//export urnet_sidecar_mail_cleanup_view_controller_start
+func urnet_sidecar_mail_cleanup_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_cleanup_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarMailCleanupViewController](uint64(self), "urnet_sidecar_mail_cleanup_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_mail_cleanup_view_controller_stop
+func urnet_sidecar_mail_cleanup_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_cleanup_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarMailCleanupViewController](uint64(self), "urnet_sidecar_mail_cleanup_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_sidecar_mail_compose_view_controller_add_listener
+func urnet_sidecar_mail_compose_view_controller_add_listener(self C.uint64_t, listener_mail_compose_changed C.urnet_sidecar_mail_compose_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_mail_compose_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarMailComposeViewController](uint64(self), "urnet_sidecar_mail_compose_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarMailComposeListener
+	if listener_mail_compose_changed != nil {
+		listener_ = &cAdapterSidecarMailComposeListener{cbMailComposeChanged: listener_mail_compose_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_mail_compose_view_controller_check_again
+func urnet_sidecar_mail_compose_view_controller_check_again(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_compose_view_controller_check_again")
+	self_, ok := resolveHandle[*sdk.SidecarMailComposeViewController](uint64(self), "urnet_sidecar_mail_compose_view_controller_check_again")
+	if !ok {
+		return
+	}
+	self_.CheckAgain()
+}
+
+//export urnet_sidecar_mail_compose_view_controller_close
+func urnet_sidecar_mail_compose_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_compose_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarMailComposeViewController](uint64(self), "urnet_sidecar_mail_compose_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_mail_compose_view_controller_continue
+func urnet_sidecar_mail_compose_view_controller_continue(self C.uint64_t, key *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_compose_view_controller_continue")
+	self_, ok := resolveHandle[*sdk.SidecarMailComposeViewController](uint64(self), "urnet_sidecar_mail_compose_view_controller_continue")
+	if !ok {
+		return
+	}
+	self_.Continue(goString(key))
+}
+
+//export urnet_sidecar_mail_compose_view_controller_discard
+func urnet_sidecar_mail_compose_view_controller_discard(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_compose_view_controller_discard")
+	self_, ok := resolveHandle[*sdk.SidecarMailComposeViewController](uint64(self), "urnet_sidecar_mail_compose_view_controller_discard")
+	if !ok {
+		return
+	}
+	self_.Discard()
+}
+
+//export urnet_sidecar_mail_compose_view_controller_edit
+func urnet_sidecar_mail_compose_view_controller_edit(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_compose_view_controller_edit")
+	self_, ok := resolveHandle[*sdk.SidecarMailComposeViewController](uint64(self), "urnet_sidecar_mail_compose_view_controller_edit")
+	if !ok {
+		return
+	}
+	self_.Edit()
+}
+
+//export urnet_sidecar_mail_compose_view_controller_enter_recipients
+func urnet_sidecar_mail_compose_view_controller_enter_recipients(self C.uint64_t, field *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_compose_view_controller_enter_recipients")
+	self_, ok := resolveHandle[*sdk.SidecarMailComposeViewController](uint64(self), "urnet_sidecar_mail_compose_view_controller_enter_recipients")
+	if !ok {
+		return
+	}
+	self_.EnterRecipients(goString(field))
+}
+
+//export urnet_sidecar_mail_compose_view_controller_forward
+func urnet_sidecar_mail_compose_view_controller_forward(self C.uint64_t, messageId *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_compose_view_controller_forward")
+	self_, ok := resolveHandle[*sdk.SidecarMailComposeViewController](uint64(self), "urnet_sidecar_mail_compose_view_controller_forward")
+	if !ok {
+		return
+	}
+	self_.Forward(goString(messageId))
+}
+
+//export urnet_sidecar_mail_compose_view_controller_get_snapshot
+func urnet_sidecar_mail_compose_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_compose_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarMailComposeViewController](uint64(self), "urnet_sidecar_mail_compose_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_mail_compose_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_mail_compose_view_controller_get_snapshot_since
+func urnet_sidecar_mail_compose_view_controller_get_snapshot_since(self C.uint64_t, version C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_compose_view_controller_get_snapshot_since")
+	self_, ok := resolveHandle[*sdk.SidecarMailComposeViewController](uint64(self), "urnet_sidecar_mail_compose_view_controller_get_snapshot_since")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshotSince(int64(version))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_mail_compose_view_controller_get_snapshot_since")
+}
+
+//export urnet_sidecar_mail_compose_view_controller_refresh
+func urnet_sidecar_mail_compose_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_compose_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarMailComposeViewController](uint64(self), "urnet_sidecar_mail_compose_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sidecar_mail_compose_view_controller_remove_recipient
+func urnet_sidecar_mail_compose_view_controller_remove_recipient(self C.uint64_t, field *C.char, address *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_compose_view_controller_remove_recipient")
+	self_, ok := resolveHandle[*sdk.SidecarMailComposeViewController](uint64(self), "urnet_sidecar_mail_compose_view_controller_remove_recipient")
+	if !ok {
+		return
+	}
+	self_.RemoveRecipient(goString(field), goString(address))
+}
+
+//export urnet_sidecar_mail_compose_view_controller_reply
+func urnet_sidecar_mail_compose_view_controller_reply(self C.uint64_t, messageId *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_compose_view_controller_reply")
+	self_, ok := resolveHandle[*sdk.SidecarMailComposeViewController](uint64(self), "urnet_sidecar_mail_compose_view_controller_reply")
+	if !ok {
+		return
+	}
+	self_.Reply(goString(messageId))
+}
+
+//export urnet_sidecar_mail_compose_view_controller_retry_outcomes
+func urnet_sidecar_mail_compose_view_controller_retry_outcomes(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_compose_view_controller_retry_outcomes")
+	self_, ok := resolveHandle[*sdk.SidecarMailComposeViewController](uint64(self), "urnet_sidecar_mail_compose_view_controller_retry_outcomes")
+	if !ok {
+		return
+	}
+	self_.RetryOutcomes()
+}
+
+//export urnet_sidecar_mail_compose_view_controller_send
+func urnet_sidecar_mail_compose_view_controller_send(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_compose_view_controller_send")
+	self_, ok := resolveHandle[*sdk.SidecarMailComposeViewController](uint64(self), "urnet_sidecar_mail_compose_view_controller_send")
+	if !ok {
+		return
+	}
+	self_.Send()
+}
+
+//export urnet_sidecar_mail_compose_view_controller_set_from
+func urnet_sidecar_mail_compose_view_controller_set_from(self C.uint64_t, address *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_compose_view_controller_set_from")
+	self_, ok := resolveHandle[*sdk.SidecarMailComposeViewController](uint64(self), "urnet_sidecar_mail_compose_view_controller_set_from")
+	if !ok {
+		return
+	}
+	self_.SetFrom(goString(address))
+}
+
+//export urnet_sidecar_mail_compose_view_controller_set_quote_line
+func urnet_sidecar_mail_compose_view_controller_set_quote_line(self C.uint64_t, line *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_compose_view_controller_set_quote_line")
+	self_, ok := resolveHandle[*sdk.SidecarMailComposeViewController](uint64(self), "urnet_sidecar_mail_compose_view_controller_set_quote_line")
+	if !ok {
+		return
+	}
+	self_.SetQuoteLine(goString(line))
+}
+
+//export urnet_sidecar_mail_compose_view_controller_set_recipient_text
+func urnet_sidecar_mail_compose_view_controller_set_recipient_text(self C.uint64_t, field *C.char, text *C.char, number C.int64_t) {
+	defer cgoGuard("urnet_sidecar_mail_compose_view_controller_set_recipient_text")
+	self_, ok := resolveHandle[*sdk.SidecarMailComposeViewController](uint64(self), "urnet_sidecar_mail_compose_view_controller_set_recipient_text")
+	if !ok {
+		return
+	}
+	self_.SetRecipientText(goString(field), goString(text), int64(number))
+}
+
+//export urnet_sidecar_mail_compose_view_controller_set_send_when_approved
+func urnet_sidecar_mail_compose_view_controller_set_send_when_approved(self C.uint64_t, on C.bool) {
+	defer cgoGuard("urnet_sidecar_mail_compose_view_controller_set_send_when_approved")
+	self_, ok := resolveHandle[*sdk.SidecarMailComposeViewController](uint64(self), "urnet_sidecar_mail_compose_view_controller_set_send_when_approved")
+	if !ok {
+		return
+	}
+	self_.SetSendWhenApproved(bool(on))
+}
+
+//export urnet_sidecar_mail_compose_view_controller_set_subject
+func urnet_sidecar_mail_compose_view_controller_set_subject(self C.uint64_t, text *C.char, number C.int64_t) {
+	defer cgoGuard("urnet_sidecar_mail_compose_view_controller_set_subject")
+	self_, ok := resolveHandle[*sdk.SidecarMailComposeViewController](uint64(self), "urnet_sidecar_mail_compose_view_controller_set_subject")
+	if !ok {
+		return
+	}
+	self_.SetSubject(goString(text), int64(number))
+}
+
+//export urnet_sidecar_mail_compose_view_controller_set_text
+func urnet_sidecar_mail_compose_view_controller_set_text(self C.uint64_t, text *C.char, number C.int64_t) {
+	defer cgoGuard("urnet_sidecar_mail_compose_view_controller_set_text")
+	self_, ok := resolveHandle[*sdk.SidecarMailComposeViewController](uint64(self), "urnet_sidecar_mail_compose_view_controller_set_text")
+	if !ok {
+		return
+	}
+	self_.SetText(goString(text), int64(number))
+}
+
+//export urnet_sidecar_mail_compose_view_controller_start
+func urnet_sidecar_mail_compose_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_compose_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarMailComposeViewController](uint64(self), "urnet_sidecar_mail_compose_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_mail_compose_view_controller_stop
+func urnet_sidecar_mail_compose_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_compose_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarMailComposeViewController](uint64(self), "urnet_sidecar_mail_compose_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_sidecar_mail_compose_view_controller_write
+func urnet_sidecar_mail_compose_view_controller_write(self C.uint64_t, from *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_compose_view_controller_write")
+	self_, ok := resolveHandle[*sdk.SidecarMailComposeViewController](uint64(self), "urnet_sidecar_mail_compose_view_controller_write")
+	if !ok {
+		return
+	}
+	self_.Write(goString(from))
+}
+
+//export urnet_sidecar_mail_group_view_controller_add_chosen
+func urnet_sidecar_mail_group_view_controller_add_chosen(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_group_view_controller_add_chosen")
+	self_, ok := resolveHandle[*sdk.SidecarMailGroupViewController](uint64(self), "urnet_sidecar_mail_group_view_controller_add_chosen")
+	if !ok {
+		return
+	}
+	self_.AddChosen()
+}
+
+//export urnet_sidecar_mail_group_view_controller_add_listener
+func urnet_sidecar_mail_group_view_controller_add_listener(self C.uint64_t, listener_mail_group_changed C.urnet_sidecar_mail_group_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_mail_group_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarMailGroupViewController](uint64(self), "urnet_sidecar_mail_group_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarMailGroupListener
+	if listener_mail_group_changed != nil {
+		listener_ = &cAdapterSidecarMailGroupListener{cbMailGroupChanged: listener_mail_group_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_mail_group_view_controller_choose_person
+func urnet_sidecar_mail_group_view_controller_choose_person(self C.uint64_t, memberId *C.char, chosen C.bool) {
+	defer cgoGuard("urnet_sidecar_mail_group_view_controller_choose_person")
+	self_, ok := resolveHandle[*sdk.SidecarMailGroupViewController](uint64(self), "urnet_sidecar_mail_group_view_controller_choose_person")
+	if !ok {
+		return
+	}
+	self_.ChoosePerson(goString(memberId), bool(chosen))
+}
+
+//export urnet_sidecar_mail_group_view_controller_close
+func urnet_sidecar_mail_group_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_group_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarMailGroupViewController](uint64(self), "urnet_sidecar_mail_group_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_mail_group_view_controller_close_add_people
+func urnet_sidecar_mail_group_view_controller_close_add_people(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_group_view_controller_close_add_people")
+	self_, ok := resolveHandle[*sdk.SidecarMailGroupViewController](uint64(self), "urnet_sidecar_mail_group_view_controller_close_add_people")
+	if !ok {
+		return
+	}
+	self_.CloseAddPeople()
+}
+
+//export urnet_sidecar_mail_group_view_controller_delete
+func urnet_sidecar_mail_group_view_controller_delete(self C.uint64_t, repoId *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_group_view_controller_delete")
+	self_, ok := resolveHandle[*sdk.SidecarMailGroupViewController](uint64(self), "urnet_sidecar_mail_group_view_controller_delete")
+	if !ok {
+		return
+	}
+	self_.Delete(goString(repoId))
+}
+
+//export urnet_sidecar_mail_group_view_controller_dismiss_task
+func urnet_sidecar_mail_group_view_controller_dismiss_task(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_group_view_controller_dismiss_task")
+	self_, ok := resolveHandle[*sdk.SidecarMailGroupViewController](uint64(self), "urnet_sidecar_mail_group_view_controller_dismiss_task")
+	if !ok {
+		return
+	}
+	self_.DismissTask()
+}
+
+//export urnet_sidecar_mail_group_view_controller_get_snapshot
+func urnet_sidecar_mail_group_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_group_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarMailGroupViewController](uint64(self), "urnet_sidecar_mail_group_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_mail_group_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_mail_group_view_controller_get_snapshot_since
+func urnet_sidecar_mail_group_view_controller_get_snapshot_since(self C.uint64_t, version C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_group_view_controller_get_snapshot_since")
+	self_, ok := resolveHandle[*sdk.SidecarMailGroupViewController](uint64(self), "urnet_sidecar_mail_group_view_controller_get_snapshot_since")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshotSince(int64(version))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_mail_group_view_controller_get_snapshot_since")
+}
+
+//export urnet_sidecar_mail_group_view_controller_load_more_people
+func urnet_sidecar_mail_group_view_controller_load_more_people(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_group_view_controller_load_more_people")
+	self_, ok := resolveHandle[*sdk.SidecarMailGroupViewController](uint64(self), "urnet_sidecar_mail_group_view_controller_load_more_people")
+	if !ok {
+		return
+	}
+	self_.LoadMorePeople()
+}
+
+//export urnet_sidecar_mail_group_view_controller_load_more_persons
+func urnet_sidecar_mail_group_view_controller_load_more_persons(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_group_view_controller_load_more_persons")
+	self_, ok := resolveHandle[*sdk.SidecarMailGroupViewController](uint64(self), "urnet_sidecar_mail_group_view_controller_load_more_persons")
+	if !ok {
+		return
+	}
+	self_.LoadMorePersons()
+}
+
+//export urnet_sidecar_mail_group_view_controller_open_add_people
+func urnet_sidecar_mail_group_view_controller_open_add_people(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_group_view_controller_open_add_people")
+	self_, ok := resolveHandle[*sdk.SidecarMailGroupViewController](uint64(self), "urnet_sidecar_mail_group_view_controller_open_add_people")
+	if !ok {
+		return
+	}
+	self_.OpenAddPeople()
+}
+
+//export urnet_sidecar_mail_group_view_controller_refresh
+func urnet_sidecar_mail_group_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_group_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarMailGroupViewController](uint64(self), "urnet_sidecar_mail_group_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sidecar_mail_group_view_controller_remove_person
+func urnet_sidecar_mail_group_view_controller_remove_person(self C.uint64_t, memberId *C.char, repoId *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_group_view_controller_remove_person")
+	self_, ok := resolveHandle[*sdk.SidecarMailGroupViewController](uint64(self), "urnet_sidecar_mail_group_view_controller_remove_person")
+	if !ok {
+		return
+	}
+	self_.RemovePerson(goString(memberId), goString(repoId))
+}
+
+//export urnet_sidecar_mail_group_view_controller_search_people
+func urnet_sidecar_mail_group_view_controller_search_people(self C.uint64_t, query *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_group_view_controller_search_people")
+	self_, ok := resolveHandle[*sdk.SidecarMailGroupViewController](uint64(self), "urnet_sidecar_mail_group_view_controller_search_people")
+	if !ok {
+		return
+	}
+	self_.SearchPeople(goString(query))
+}
+
+//export urnet_sidecar_mail_group_view_controller_search_persons
+func urnet_sidecar_mail_group_view_controller_search_persons(self C.uint64_t, query *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_group_view_controller_search_persons")
+	self_, ok := resolveHandle[*sdk.SidecarMailGroupViewController](uint64(self), "urnet_sidecar_mail_group_view_controller_search_persons")
+	if !ok {
+		return
+	}
+	self_.SearchPersons(goString(query))
+}
+
+//export urnet_sidecar_mail_group_view_controller_show_group
+func urnet_sidecar_mail_group_view_controller_show_group(self C.uint64_t, address *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_group_view_controller_show_group")
+	self_, ok := resolveHandle[*sdk.SidecarMailGroupViewController](uint64(self), "urnet_sidecar_mail_group_view_controller_show_group")
+	if !ok {
+		return
+	}
+	self_.ShowGroup(goString(address))
+}
+
+//export urnet_sidecar_mail_group_view_controller_start
+func urnet_sidecar_mail_group_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_group_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarMailGroupViewController](uint64(self), "urnet_sidecar_mail_group_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_mail_group_view_controller_stop
+func urnet_sidecar_mail_group_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_group_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarMailGroupViewController](uint64(self), "urnet_sidecar_mail_group_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
 //export urnet_sidecar_mail_inbox_add_listener
 func urnet_sidecar_mail_inbox_add_listener(self C.uint64_t, listener_on_inbox_changed C.urnet_sidecar_mail_inbox_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_mail_inbox_add_listener")
@@ -39080,13 +40036,12 @@ func urnet_sidecar_mail_inbox_add_listener(self C.uint64_t, listener_on_inbox_ch
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarMailInboxListener
 	if listener_on_inbox_changed != nil {
-		listener_ = &cAdapterSidecarMailInboxListener{cbOnInboxChanged: listener_on_inbox_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarMailInboxListener{cbOnInboxChanged: listener_on_inbox_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_mail_inbox_flag
@@ -39193,6 +40148,1414 @@ func urnet_sidecar_mail_inbox_wake(self C.uint64_t, callback_result C.urnet_side
 	self_.Wake(callback_)
 }
 
+//export urnet_sidecar_mail_indexer_view_controller_add_listener
+func urnet_sidecar_mail_indexer_view_controller_add_listener(self C.uint64_t, listener_mail_indexer_changed C.urnet_sidecar_mail_indexer_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_mail_indexer_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarMailIndexerViewController](uint64(self), "urnet_sidecar_mail_indexer_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarMailIndexerListener
+	if listener_mail_indexer_changed != nil {
+		listener_ = &cAdapterSidecarMailIndexerListener{cbMailIndexerChanged: listener_mail_indexer_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_mail_indexer_view_controller_allow_search
+func urnet_sidecar_mail_indexer_view_controller_allow_search(self C.uint64_t, memberId *C.char, allow C.bool) {
+	defer cgoGuard("urnet_sidecar_mail_indexer_view_controller_allow_search")
+	self_, ok := resolveHandle[*sdk.SidecarMailIndexerViewController](uint64(self), "urnet_sidecar_mail_indexer_view_controller_allow_search")
+	if !ok {
+		return
+	}
+	self_.AllowSearch(goString(memberId), bool(allow))
+}
+
+//export urnet_sidecar_mail_indexer_view_controller_close
+func urnet_sidecar_mail_indexer_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_indexer_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarMailIndexerViewController](uint64(self), "urnet_sidecar_mail_indexer_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_mail_indexer_view_controller_close_review
+func urnet_sidecar_mail_indexer_view_controller_close_review(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_indexer_view_controller_close_review")
+	self_, ok := resolveHandle[*sdk.SidecarMailIndexerViewController](uint64(self), "urnet_sidecar_mail_indexer_view_controller_close_review")
+	if !ok {
+		return
+	}
+	self_.CloseReview()
+}
+
+//export urnet_sidecar_mail_indexer_view_controller_confirm
+func urnet_sidecar_mail_indexer_view_controller_confirm(self C.uint64_t, number C.int64_t) {
+	defer cgoGuard("urnet_sidecar_mail_indexer_view_controller_confirm")
+	self_, ok := resolveHandle[*sdk.SidecarMailIndexerViewController](uint64(self), "urnet_sidecar_mail_indexer_view_controller_confirm")
+	if !ok {
+		return
+	}
+	self_.Confirm(int64(number))
+}
+
+//export urnet_sidecar_mail_indexer_view_controller_get_snapshot
+func urnet_sidecar_mail_indexer_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_indexer_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarMailIndexerViewController](uint64(self), "urnet_sidecar_mail_indexer_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_mail_indexer_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_mail_indexer_view_controller_refresh
+func urnet_sidecar_mail_indexer_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_indexer_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarMailIndexerViewController](uint64(self), "urnet_sidecar_mail_indexer_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sidecar_mail_indexer_view_controller_review_delete
+func urnet_sidecar_mail_indexer_view_controller_review_delete(self C.uint64_t, enclaveId *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_indexer_view_controller_review_delete")
+	self_, ok := resolveHandle[*sdk.SidecarMailIndexerViewController](uint64(self), "urnet_sidecar_mail_indexer_view_controller_review_delete")
+	if !ok {
+		return
+	}
+	self_.ReviewDelete(goString(enclaveId))
+}
+
+//export urnet_sidecar_mail_indexer_view_controller_review_keeper
+func urnet_sidecar_mail_indexer_view_controller_review_keeper(self C.uint64_t, enclaveId *C.char, sidecarId *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_indexer_view_controller_review_keeper")
+	self_, ok := resolveHandle[*sdk.SidecarMailIndexerViewController](uint64(self), "urnet_sidecar_mail_indexer_view_controller_review_keeper")
+	if !ok {
+		return
+	}
+	self_.ReviewKeeper(goString(enclaveId), goString(sidecarId))
+}
+
+//export urnet_sidecar_mail_indexer_view_controller_review_mailbox
+func urnet_sidecar_mail_indexer_view_controller_review_mailbox(self C.uint64_t, on C.bool) {
+	defer cgoGuard("urnet_sidecar_mail_indexer_view_controller_review_mailbox")
+	self_, ok := resolveHandle[*sdk.SidecarMailIndexerViewController](uint64(self), "urnet_sidecar_mail_indexer_view_controller_review_mailbox")
+	if !ok {
+		return
+	}
+	self_.ReviewMailbox(bool(on))
+}
+
+//export urnet_sidecar_mail_indexer_view_controller_review_stop
+func urnet_sidecar_mail_indexer_view_controller_review_stop(self C.uint64_t, enclaveId *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_indexer_view_controller_review_stop")
+	self_, ok := resolveHandle[*sdk.SidecarMailIndexerViewController](uint64(self), "urnet_sidecar_mail_indexer_view_controller_review_stop")
+	if !ok {
+		return
+	}
+	self_.ReviewStop(goString(enclaveId))
+}
+
+//export urnet_sidecar_mail_indexer_view_controller_set_reserve
+func urnet_sidecar_mail_indexer_view_controller_set_reserve(self C.uint64_t, enclaveId *C.char, on C.bool) {
+	defer cgoGuard("urnet_sidecar_mail_indexer_view_controller_set_reserve")
+	self_, ok := resolveHandle[*sdk.SidecarMailIndexerViewController](uint64(self), "urnet_sidecar_mail_indexer_view_controller_set_reserve")
+	if !ok {
+		return
+	}
+	self_.SetReserve(goString(enclaveId), bool(on))
+}
+
+//export urnet_sidecar_mail_indexer_view_controller_set_up_store
+func urnet_sidecar_mail_indexer_view_controller_set_up_store(self C.uint64_t, sidecarId *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_indexer_view_controller_set_up_store")
+	self_, ok := resolveHandle[*sdk.SidecarMailIndexerViewController](uint64(self), "urnet_sidecar_mail_indexer_view_controller_set_up_store")
+	if !ok {
+		return
+	}
+	self_.SetUpStore(goString(sidecarId))
+}
+
+//export urnet_sidecar_mail_indexer_view_controller_start
+func urnet_sidecar_mail_indexer_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_indexer_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarMailIndexerViewController](uint64(self), "urnet_sidecar_mail_indexer_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_mail_indexer_view_controller_stop
+func urnet_sidecar_mail_indexer_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_indexer_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarMailIndexerViewController](uint64(self), "urnet_sidecar_mail_indexer_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_sidecar_mail_list_view_controller_add_listener
+func urnet_sidecar_mail_list_view_controller_add_listener(self C.uint64_t, listener_mail_list_changed C.urnet_sidecar_mail_list_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_mail_list_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarMailListViewController](uint64(self), "urnet_sidecar_mail_list_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarMailListListener
+	if listener_mail_list_changed != nil {
+		listener_ = &cAdapterSidecarMailListListener{cbMailListChanged: listener_mail_list_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_mail_list_view_controller_change
+func urnet_sidecar_mail_list_view_controller_change(self C.uint64_t, change *C.char, key *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_list_view_controller_change")
+	self_, ok := resolveHandle[*sdk.SidecarMailListViewController](uint64(self), "urnet_sidecar_mail_list_view_controller_change")
+	if !ok {
+		return
+	}
+	self_.Change(goString(change), goString(key))
+}
+
+//export urnet_sidecar_mail_list_view_controller_close
+func urnet_sidecar_mail_list_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_list_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarMailListViewController](uint64(self), "urnet_sidecar_mail_list_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_mail_list_view_controller_dismiss_notice
+func urnet_sidecar_mail_list_view_controller_dismiss_notice(self C.uint64_t, number C.int64_t) {
+	defer cgoGuard("urnet_sidecar_mail_list_view_controller_dismiss_notice")
+	self_, ok := resolveHandle[*sdk.SidecarMailListViewController](uint64(self), "urnet_sidecar_mail_list_view_controller_dismiss_notice")
+	if !ok {
+		return
+	}
+	self_.DismissNotice(int64(number))
+}
+
+//export urnet_sidecar_mail_list_view_controller_get_snapshot
+func urnet_sidecar_mail_list_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_list_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarMailListViewController](uint64(self), "urnet_sidecar_mail_list_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_mail_list_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_mail_list_view_controller_get_snapshot_since
+func urnet_sidecar_mail_list_view_controller_get_snapshot_since(self C.uint64_t, version C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_list_view_controller_get_snapshot_since")
+	self_, ok := resolveHandle[*sdk.SidecarMailListViewController](uint64(self), "urnet_sidecar_mail_list_view_controller_get_snapshot_since")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshotSince(int64(version))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_mail_list_view_controller_get_snapshot_since")
+}
+
+//export urnet_sidecar_mail_list_view_controller_go_to_newest
+func urnet_sidecar_mail_list_view_controller_go_to_newest(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_list_view_controller_go_to_newest")
+	self_, ok := resolveHandle[*sdk.SidecarMailListViewController](uint64(self), "urnet_sidecar_mail_list_view_controller_go_to_newest")
+	if !ok {
+		return
+	}
+	self_.GoToNewest()
+}
+
+//export urnet_sidecar_mail_list_view_controller_load_newer
+func urnet_sidecar_mail_list_view_controller_load_newer(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_list_view_controller_load_newer")
+	self_, ok := resolveHandle[*sdk.SidecarMailListViewController](uint64(self), "urnet_sidecar_mail_list_view_controller_load_newer")
+	if !ok {
+		return
+	}
+	self_.LoadNewer()
+}
+
+//export urnet_sidecar_mail_list_view_controller_load_older
+func urnet_sidecar_mail_list_view_controller_load_older(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_list_view_controller_load_older")
+	self_, ok := resolveHandle[*sdk.SidecarMailListViewController](uint64(self), "urnet_sidecar_mail_list_view_controller_load_older")
+	if !ok {
+		return
+	}
+	self_.LoadOlder()
+}
+
+//export urnet_sidecar_mail_list_view_controller_look_further
+func urnet_sidecar_mail_list_view_controller_look_further(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_list_view_controller_look_further")
+	self_, ok := resolveHandle[*sdk.SidecarMailListViewController](uint64(self), "urnet_sidecar_mail_list_view_controller_look_further")
+	if !ok {
+		return
+	}
+	self_.LookFurther()
+}
+
+//export urnet_sidecar_mail_list_view_controller_narrow
+func urnet_sidecar_mail_list_view_controller_narrow(self C.uint64_t, address *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_list_view_controller_narrow")
+	self_, ok := resolveHandle[*sdk.SidecarMailListViewController](uint64(self), "urnet_sidecar_mail_list_view_controller_narrow")
+	if !ok {
+		return
+	}
+	self_.Narrow(goString(address))
+}
+
+//export urnet_sidecar_mail_list_view_controller_neighbor_key
+func urnet_sidecar_mail_list_view_controller_neighbor_key(self C.uint64_t, key *C.char, older C.bool) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_list_view_controller_neighbor_key")
+	self_, ok := resolveHandle[*sdk.SidecarMailListViewController](uint64(self), "urnet_sidecar_mail_list_view_controller_neighbor_key")
+	if !ok {
+		return nil
+	}
+	r0 := self_.NeighborKey(goString(key), bool(older))
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_mail_list_view_controller_refresh
+func urnet_sidecar_mail_list_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_list_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarMailListViewController](uint64(self), "urnet_sidecar_mail_list_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sidecar_mail_list_view_controller_set_at_newest
+func urnet_sidecar_mail_list_view_controller_set_at_newest(self C.uint64_t, atNewest C.bool) {
+	defer cgoGuard("urnet_sidecar_mail_list_view_controller_set_at_newest")
+	self_, ok := resolveHandle[*sdk.SidecarMailListViewController](uint64(self), "urnet_sidecar_mail_list_view_controller_set_at_newest")
+	if !ok {
+		return
+	}
+	self_.SetAtNewest(bool(atNewest))
+}
+
+//export urnet_sidecar_mail_list_view_controller_set_time_zone
+func urnet_sidecar_mail_list_view_controller_set_time_zone(self C.uint64_t, name *C.char, offsetSeconds C.int64_t) {
+	defer cgoGuard("urnet_sidecar_mail_list_view_controller_set_time_zone")
+	self_, ok := resolveHandle[*sdk.SidecarMailListViewController](uint64(self), "urnet_sidecar_mail_list_view_controller_set_time_zone")
+	if !ok {
+		return
+	}
+	self_.SetTimeZone(goString(name), int(int64(offsetSeconds)))
+}
+
+//export urnet_sidecar_mail_list_view_controller_show_all_inboxes
+func urnet_sidecar_mail_list_view_controller_show_all_inboxes(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_list_view_controller_show_all_inboxes")
+	self_, ok := resolveHandle[*sdk.SidecarMailListViewController](uint64(self), "urnet_sidecar_mail_list_view_controller_show_all_inboxes")
+	if !ok {
+		return
+	}
+	self_.ShowAllInboxes()
+}
+
+//export urnet_sidecar_mail_list_view_controller_show_category
+func urnet_sidecar_mail_list_view_controller_show_category(self C.uint64_t, label *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_list_view_controller_show_category")
+	self_, ok := resolveHandle[*sdk.SidecarMailListViewController](uint64(self), "urnet_sidecar_mail_list_view_controller_show_category")
+	if !ok {
+		return
+	}
+	self_.ShowCategory(goString(label))
+}
+
+//export urnet_sidecar_mail_list_view_controller_show_folder
+func urnet_sidecar_mail_list_view_controller_show_folder(self C.uint64_t, folder *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_list_view_controller_show_folder")
+	self_, ok := resolveHandle[*sdk.SidecarMailListViewController](uint64(self), "urnet_sidecar_mail_list_view_controller_show_folder")
+	if !ok {
+		return
+	}
+	self_.ShowFolder(goString(folder))
+}
+
+//export urnet_sidecar_mail_list_view_controller_show_group
+func urnet_sidecar_mail_list_view_controller_show_group(self C.uint64_t, address *C.char, repoId *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_list_view_controller_show_group")
+	self_, ok := resolveHandle[*sdk.SidecarMailListViewController](uint64(self), "urnet_sidecar_mail_list_view_controller_show_group")
+	if !ok {
+		return
+	}
+	self_.ShowGroup(goString(address), goString(repoId))
+}
+
+//export urnet_sidecar_mail_list_view_controller_show_inbox
+func urnet_sidecar_mail_list_view_controller_show_inbox(self C.uint64_t, address *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_list_view_controller_show_inbox")
+	self_, ok := resolveHandle[*sdk.SidecarMailListViewController](uint64(self), "urnet_sidecar_mail_list_view_controller_show_inbox")
+	if !ok {
+		return
+	}
+	self_.ShowInbox(goString(address))
+}
+
+//export urnet_sidecar_mail_list_view_controller_start
+func urnet_sidecar_mail_list_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_list_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarMailListViewController](uint64(self), "urnet_sidecar_mail_list_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_mail_list_view_controller_stop
+func urnet_sidecar_mail_list_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_list_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarMailListViewController](uint64(self), "urnet_sidecar_mail_list_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_sidecar_mail_list_view_controller_undo
+func urnet_sidecar_mail_list_view_controller_undo(self C.uint64_t, number C.int64_t) {
+	defer cgoGuard("urnet_sidecar_mail_list_view_controller_undo")
+	self_, ok := resolveHandle[*sdk.SidecarMailListViewController](uint64(self), "urnet_sidecar_mail_list_view_controller_undo")
+	if !ok {
+		return
+	}
+	self_.Undo(int64(number))
+}
+
+//export urnet_sidecar_mail_message_view_controller_add_listener
+func urnet_sidecar_mail_message_view_controller_add_listener(self C.uint64_t, listener_mail_message_changed C.urnet_sidecar_mail_message_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_mail_message_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarMailMessageViewController](uint64(self), "urnet_sidecar_mail_message_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarMailMessageListener
+	if listener_mail_message_changed != nil {
+		listener_ = &cAdapterSidecarMailMessageListener{cbMailMessageChanged: listener_mail_message_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_mail_message_view_controller_change
+func urnet_sidecar_mail_message_view_controller_change(self C.uint64_t, change *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_message_view_controller_change")
+	self_, ok := resolveHandle[*sdk.SidecarMailMessageViewController](uint64(self), "urnet_sidecar_mail_message_view_controller_change")
+	if !ok {
+		return
+	}
+	self_.Change(goString(change))
+}
+
+//export urnet_sidecar_mail_message_view_controller_close
+func urnet_sidecar_mail_message_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_message_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarMailMessageViewController](uint64(self), "urnet_sidecar_mail_message_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_mail_message_view_controller_dismiss_notice
+func urnet_sidecar_mail_message_view_controller_dismiss_notice(self C.uint64_t, number C.int64_t) {
+	defer cgoGuard("urnet_sidecar_mail_message_view_controller_dismiss_notice")
+	self_, ok := resolveHandle[*sdk.SidecarMailMessageViewController](uint64(self), "urnet_sidecar_mail_message_view_controller_dismiss_notice")
+	if !ok {
+		return
+	}
+	self_.DismissNotice(int64(number))
+}
+
+//export urnet_sidecar_mail_message_view_controller_get_snapshot
+func urnet_sidecar_mail_message_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_message_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarMailMessageViewController](uint64(self), "urnet_sidecar_mail_message_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_mail_message_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_mail_message_view_controller_get_snapshot_since
+func urnet_sidecar_mail_message_view_controller_get_snapshot_since(self C.uint64_t, version C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_message_view_controller_get_snapshot_since")
+	self_, ok := resolveHandle[*sdk.SidecarMailMessageViewController](uint64(self), "urnet_sidecar_mail_message_view_controller_get_snapshot_since")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshotSince(int64(version))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_mail_message_view_controller_get_snapshot_since")
+}
+
+//export urnet_sidecar_mail_message_view_controller_load_more_files
+func urnet_sidecar_mail_message_view_controller_load_more_files(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_message_view_controller_load_more_files")
+	self_, ok := resolveHandle[*sdk.SidecarMailMessageViewController](uint64(self), "urnet_sidecar_mail_message_view_controller_load_more_files")
+	if !ok {
+		return
+	}
+	self_.LoadMoreFiles()
+}
+
+//export urnet_sidecar_mail_message_view_controller_refresh
+func urnet_sidecar_mail_message_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_message_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarMailMessageViewController](uint64(self), "urnet_sidecar_mail_message_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sidecar_mail_message_view_controller_search_files
+func urnet_sidecar_mail_message_view_controller_search_files(self C.uint64_t, query *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_message_view_controller_search_files")
+	self_, ok := resolveHandle[*sdk.SidecarMailMessageViewController](uint64(self), "urnet_sidecar_mail_message_view_controller_search_files")
+	if !ok {
+		return
+	}
+	self_.SearchFiles(goString(query))
+}
+
+//export urnet_sidecar_mail_message_view_controller_show_message
+func urnet_sidecar_mail_message_view_controller_show_message(self C.uint64_t, id *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_message_view_controller_show_message")
+	self_, ok := resolveHandle[*sdk.SidecarMailMessageViewController](uint64(self), "urnet_sidecar_mail_message_view_controller_show_message")
+	if !ok {
+		return
+	}
+	self_.ShowMessage(goString(id))
+}
+
+//export urnet_sidecar_mail_message_view_controller_start
+func urnet_sidecar_mail_message_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_message_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarMailMessageViewController](uint64(self), "urnet_sidecar_mail_message_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_mail_message_view_controller_stop
+func urnet_sidecar_mail_message_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_message_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarMailMessageViewController](uint64(self), "urnet_sidecar_mail_message_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_sidecar_mail_message_view_controller_undo
+func urnet_sidecar_mail_message_view_controller_undo(self C.uint64_t, number C.int64_t) {
+	defer cgoGuard("urnet_sidecar_mail_message_view_controller_undo")
+	self_, ok := resolveHandle[*sdk.SidecarMailMessageViewController](uint64(self), "urnet_sidecar_mail_message_view_controller_undo")
+	if !ok {
+		return
+	}
+	self_.Undo(int64(number))
+}
+
+//export urnet_sidecar_mail_message_view_controller_unsubscribe
+func urnet_sidecar_mail_message_view_controller_unsubscribe(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_message_view_controller_unsubscribe")
+	self_, ok := resolveHandle[*sdk.SidecarMailMessageViewController](uint64(self), "urnet_sidecar_mail_message_view_controller_unsubscribe")
+	if !ok {
+		return
+	}
+	self_.Unsubscribe()
+}
+
+//export urnet_sidecar_mail_name_of
+func urnet_sidecar_mail_name_of(text *C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_name_of")
+	r0 := sdk.SidecarMailNameOf(goString(text))
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_mail_outbox_view_controller_add_listener
+func urnet_sidecar_mail_outbox_view_controller_add_listener(self C.uint64_t, listener_mail_outbox_changed C.urnet_sidecar_mail_outbox_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_mail_outbox_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarMailOutboxViewController](uint64(self), "urnet_sidecar_mail_outbox_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarMailOutboxListener
+	if listener_mail_outbox_changed != nil {
+		listener_ = &cAdapterSidecarMailOutboxListener{cbMailOutboxChanged: listener_mail_outbox_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_mail_outbox_view_controller_close
+func urnet_sidecar_mail_outbox_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_outbox_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarMailOutboxViewController](uint64(self), "urnet_sidecar_mail_outbox_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_mail_outbox_view_controller_get_snapshot
+func urnet_sidecar_mail_outbox_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_outbox_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarMailOutboxViewController](uint64(self), "urnet_sidecar_mail_outbox_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_mail_outbox_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_mail_outbox_view_controller_get_snapshot_since
+func urnet_sidecar_mail_outbox_view_controller_get_snapshot_since(self C.uint64_t, version C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_outbox_view_controller_get_snapshot_since")
+	self_, ok := resolveHandle[*sdk.SidecarMailOutboxViewController](uint64(self), "urnet_sidecar_mail_outbox_view_controller_get_snapshot_since")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshotSince(int64(version))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_mail_outbox_view_controller_get_snapshot_since")
+}
+
+//export urnet_sidecar_mail_outbox_view_controller_remove
+func urnet_sidecar_mail_outbox_view_controller_remove(self C.uint64_t, key *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_outbox_view_controller_remove")
+	self_, ok := resolveHandle[*sdk.SidecarMailOutboxViewController](uint64(self), "urnet_sidecar_mail_outbox_view_controller_remove")
+	if !ok {
+		return
+	}
+	self_.Remove(goString(key))
+}
+
+//export urnet_sidecar_mail_outbox_view_controller_start
+func urnet_sidecar_mail_outbox_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_outbox_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarMailOutboxViewController](uint64(self), "urnet_sidecar_mail_outbox_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_mail_outbox_view_controller_stop
+func urnet_sidecar_mail_outbox_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_outbox_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarMailOutboxViewController](uint64(self), "urnet_sidecar_mail_outbox_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_sidecar_mail_records_view_controller_add_delivery
+func urnet_sidecar_mail_records_view_controller_add_delivery(self C.uint64_t, domain *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_add_delivery")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_add_delivery")
+	if !ok {
+		return
+	}
+	self_.AddDelivery(goString(domain))
+}
+
+//export urnet_sidecar_mail_records_view_controller_add_listener
+func urnet_sidecar_mail_records_view_controller_add_listener(self C.uint64_t, listener_mail_records_changed C.urnet_sidecar_mail_records_view_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarMailRecordsViewListener
+	if listener_mail_records_changed != nil {
+		listener_ = &cAdapterSidecarMailRecordsViewListener{cbMailRecordsChanged: listener_mail_records_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_mail_records_view_controller_allow_host
+func urnet_sidecar_mail_records_view_controller_allow_host(self C.uint64_t, reviewId *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_allow_host")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_allow_host")
+	if !ok {
+		return
+	}
+	self_.AllowHost(goString(reviewId))
+}
+
+//export urnet_sidecar_mail_records_view_controller_apply_fix
+func urnet_sidecar_mail_records_view_controller_apply_fix(self C.uint64_t, fixId *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_apply_fix")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_apply_fix")
+	if !ok {
+		return
+	}
+	self_.ApplyFix(goString(fixId))
+}
+
+//export urnet_sidecar_mail_records_view_controller_check_now
+func urnet_sidecar_mail_records_view_controller_check_now(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_check_now")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_check_now")
+	if !ok {
+		return
+	}
+	self_.CheckNow()
+}
+
+//export urnet_sidecar_mail_records_view_controller_close
+func urnet_sidecar_mail_records_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_mail_records_view_controller_close_copy
+func urnet_sidecar_mail_records_view_controller_close_copy(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_close_copy")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_close_copy")
+	if !ok {
+		return
+	}
+	self_.CloseCopy()
+}
+
+//export urnet_sidecar_mail_records_view_controller_close_fix
+func urnet_sidecar_mail_records_view_controller_close_fix(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_close_fix")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_close_fix")
+	if !ok {
+		return
+	}
+	self_.CloseFix()
+}
+
+//export urnet_sidecar_mail_records_view_controller_close_step
+func urnet_sidecar_mail_records_view_controller_close_step(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_close_step")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_close_step")
+	if !ok {
+		return
+	}
+	self_.CloseStep()
+}
+
+//export urnet_sidecar_mail_records_view_controller_copy_step
+func urnet_sidecar_mail_records_view_controller_copy_step(self C.uint64_t, stepId *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_copy_step")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_copy_step")
+	if !ok {
+		return
+	}
+	self_.CopyStep(goString(stepId))
+}
+
+//export urnet_sidecar_mail_records_view_controller_dismiss_task
+func urnet_sidecar_mail_records_view_controller_dismiss_task(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_dismiss_task")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_dismiss_task")
+	if !ok {
+		return
+	}
+	self_.DismissTask()
+}
+
+//export urnet_sidecar_mail_records_view_controller_get_snapshot
+func urnet_sidecar_mail_records_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_mail_records_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_mail_records_view_controller_get_snapshot_since
+func urnet_sidecar_mail_records_view_controller_get_snapshot_since(self C.uint64_t, version C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_get_snapshot_since")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_get_snapshot_since")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshotSince(int64(version))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_mail_records_view_controller_get_snapshot_since")
+}
+
+//export urnet_sidecar_mail_records_view_controller_load_more_domains
+func urnet_sidecar_mail_records_view_controller_load_more_domains(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_load_more_domains")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_load_more_domains")
+	if !ok {
+		return
+	}
+	self_.LoadMoreDomains()
+}
+
+//export urnet_sidecar_mail_records_view_controller_load_more_records
+func urnet_sidecar_mail_records_view_controller_load_more_records(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_load_more_records")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_load_more_records")
+	if !ok {
+		return
+	}
+	self_.LoadMoreRecords()
+}
+
+//export urnet_sidecar_mail_records_view_controller_manage_domain
+func urnet_sidecar_mail_records_view_controller_manage_domain(self C.uint64_t, domain *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_manage_domain")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_manage_domain")
+	if !ok {
+		return
+	}
+	self_.ManageDomain(goString(domain))
+}
+
+//export urnet_sidecar_mail_records_view_controller_open_fix
+func urnet_sidecar_mail_records_view_controller_open_fix(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_open_fix")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_open_fix")
+	if !ok {
+		return
+	}
+	self_.OpenFix()
+}
+
+//export urnet_sidecar_mail_records_view_controller_open_step
+func urnet_sidecar_mail_records_view_controller_open_step(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_open_step")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_open_step")
+	if !ok {
+		return
+	}
+	self_.OpenStep()
+}
+
+//export urnet_sidecar_mail_records_view_controller_opened_provider
+func urnet_sidecar_mail_records_view_controller_opened_provider(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_opened_provider")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_opened_provider")
+	if !ok {
+		return
+	}
+	self_.OpenedProvider()
+}
+
+//export urnet_sidecar_mail_records_view_controller_protect_domain
+func urnet_sidecar_mail_records_view_controller_protect_domain(self C.uint64_t, domain *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_protect_domain")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_protect_domain")
+	if !ok {
+		return
+	}
+	self_.ProtectDomain(goString(domain))
+}
+
+//export urnet_sidecar_mail_records_view_controller_refresh
+func urnet_sidecar_mail_records_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sidecar_mail_records_view_controller_replace_key
+func urnet_sidecar_mail_records_view_controller_replace_key(self C.uint64_t, fixId *C.char, key *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_replace_key")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_replace_key")
+	if !ok {
+		return
+	}
+	self_.ReplaceKey(goString(fixId), goString(key))
+}
+
+//export urnet_sidecar_mail_records_view_controller_search_domains
+func urnet_sidecar_mail_records_view_controller_search_domains(self C.uint64_t, query *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_search_domains")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_search_domains")
+	if !ok {
+		return
+	}
+	self_.SearchDomains(goString(query))
+}
+
+//export urnet_sidecar_mail_records_view_controller_search_records
+func urnet_sidecar_mail_records_view_controller_search_records(self C.uint64_t, query *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_search_records")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_search_records")
+	if !ok {
+		return
+	}
+	self_.SearchRecords(goString(query))
+}
+
+//export urnet_sidecar_mail_records_view_controller_set_up_domain
+func urnet_sidecar_mail_records_view_controller_set_up_domain(self C.uint64_t, domain *C.char, withDelivery C.bool) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_set_up_domain")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_set_up_domain")
+	if !ok {
+		return
+	}
+	self_.SetUpDomain(goString(domain), bool(withDelivery))
+}
+
+//export urnet_sidecar_mail_records_view_controller_show_domain
+func urnet_sidecar_mail_records_view_controller_show_domain(self C.uint64_t, domain *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_show_domain")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_show_domain")
+	if !ok {
+		return
+	}
+	self_.ShowDomain(goString(domain))
+}
+
+//export urnet_sidecar_mail_records_view_controller_start
+func urnet_sidecar_mail_records_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_mail_records_view_controller_stop
+func urnet_sidecar_mail_records_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_sidecar_mail_records_view_controller_stop_managing
+func urnet_sidecar_mail_records_view_controller_stop_managing(self C.uint64_t, domain *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_stop_managing")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_stop_managing")
+	if !ok {
+		return
+	}
+	self_.StopManaging(goString(domain))
+}
+
+//export urnet_sidecar_mail_records_view_controller_turn_on_mail
+func urnet_sidecar_mail_records_view_controller_turn_on_mail(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_turn_on_mail")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_turn_on_mail")
+	if !ok {
+		return
+	}
+	self_.TurnOnMail()
+}
+
+//export urnet_sidecar_mail_search_view_controller_add_listener
+func urnet_sidecar_mail_search_view_controller_add_listener(self C.uint64_t, listener_mail_search_changed C.urnet_sidecar_mail_search_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_mail_search_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarMailSearchViewController](uint64(self), "urnet_sidecar_mail_search_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarMailSearchListener
+	if listener_mail_search_changed != nil {
+		listener_ = &cAdapterSidecarMailSearchListener{cbMailSearchChanged: listener_mail_search_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_mail_search_view_controller_allow_download
+func urnet_sidecar_mail_search_view_controller_allow_download(self C.uint64_t, number C.int64_t, byteCount C.int64_t) {
+	defer cgoGuard("urnet_sidecar_mail_search_view_controller_allow_download")
+	self_, ok := resolveHandle[*sdk.SidecarMailSearchViewController](uint64(self), "urnet_sidecar_mail_search_view_controller_allow_download")
+	if !ok {
+		return
+	}
+	self_.AllowDownload(int64(number), int64(byteCount))
+}
+
+//export urnet_sidecar_mail_search_view_controller_answer_notice
+func urnet_sidecar_mail_search_view_controller_answer_notice(self C.uint64_t, number C.int64_t, allow C.bool) {
+	defer cgoGuard("urnet_sidecar_mail_search_view_controller_answer_notice")
+	self_, ok := resolveHandle[*sdk.SidecarMailSearchViewController](uint64(self), "urnet_sidecar_mail_search_view_controller_answer_notice")
+	if !ok {
+		return
+	}
+	self_.AnswerNotice(int64(number), bool(allow))
+}
+
+//export urnet_sidecar_mail_search_view_controller_clear
+func urnet_sidecar_mail_search_view_controller_clear(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_search_view_controller_clear")
+	self_, ok := resolveHandle[*sdk.SidecarMailSearchViewController](uint64(self), "urnet_sidecar_mail_search_view_controller_clear")
+	if !ok {
+		return
+	}
+	self_.Clear()
+}
+
+//export urnet_sidecar_mail_search_view_controller_close
+func urnet_sidecar_mail_search_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_search_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarMailSearchViewController](uint64(self), "urnet_sidecar_mail_search_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_mail_search_view_controller_get_snapshot
+func urnet_sidecar_mail_search_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_search_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarMailSearchViewController](uint64(self), "urnet_sidecar_mail_search_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_mail_search_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_mail_search_view_controller_get_snapshot_since
+func urnet_sidecar_mail_search_view_controller_get_snapshot_since(self C.uint64_t, version C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_search_view_controller_get_snapshot_since")
+	self_, ok := resolveHandle[*sdk.SidecarMailSearchViewController](uint64(self), "urnet_sidecar_mail_search_view_controller_get_snapshot_since")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshotSince(int64(version))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_mail_search_view_controller_get_snapshot_since")
+}
+
+//export urnet_sidecar_mail_search_view_controller_load_more
+func urnet_sidecar_mail_search_view_controller_load_more(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_search_view_controller_load_more")
+	self_, ok := resolveHandle[*sdk.SidecarMailSearchViewController](uint64(self), "urnet_sidecar_mail_search_view_controller_load_more")
+	if !ok {
+		return
+	}
+	self_.LoadMore()
+}
+
+//export urnet_sidecar_mail_search_view_controller_refresh
+func urnet_sidecar_mail_search_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_search_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarMailSearchViewController](uint64(self), "urnet_sidecar_mail_search_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sidecar_mail_search_view_controller_search_older
+func urnet_sidecar_mail_search_view_controller_search_older(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_search_view_controller_search_older")
+	self_, ok := resolveHandle[*sdk.SidecarMailSearchViewController](uint64(self), "urnet_sidecar_mail_search_view_controller_search_older")
+	if !ok {
+		return
+	}
+	self_.SearchOlder()
+}
+
+//export urnet_sidecar_mail_search_view_controller_set_scope
+func urnet_sidecar_mail_search_view_controller_set_scope(self C.uint64_t, address *C.char, groupRepoId *C.char, category *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_search_view_controller_set_scope")
+	self_, ok := resolveHandle[*sdk.SidecarMailSearchViewController](uint64(self), "urnet_sidecar_mail_search_view_controller_set_scope")
+	if !ok {
+		return
+	}
+	self_.SetScope(goString(address), goString(groupRepoId), goString(category))
+}
+
+//export urnet_sidecar_mail_search_view_controller_set_text
+func urnet_sidecar_mail_search_view_controller_set_text(self C.uint64_t, text *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_search_view_controller_set_text")
+	self_, ok := resolveHandle[*sdk.SidecarMailSearchViewController](uint64(self), "urnet_sidecar_mail_search_view_controller_set_text")
+	if !ok {
+		return
+	}
+	self_.SetText(goString(text))
+}
+
+//export urnet_sidecar_mail_search_view_controller_set_time
+func urnet_sidecar_mail_search_view_controller_set_time(self C.uint64_t, time *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_search_view_controller_set_time")
+	self_, ok := resolveHandle[*sdk.SidecarMailSearchViewController](uint64(self), "urnet_sidecar_mail_search_view_controller_set_time")
+	if !ok {
+		return
+	}
+	self_.SetTime(goString(time))
+}
+
+//export urnet_sidecar_mail_search_view_controller_start
+func urnet_sidecar_mail_search_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_search_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarMailSearchViewController](uint64(self), "urnet_sidecar_mail_search_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_mail_search_view_controller_stop
+func urnet_sidecar_mail_search_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_search_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarMailSearchViewController](uint64(self), "urnet_sidecar_mail_search_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_sidecar_mail_tools_view_controller_add_listener
+func urnet_sidecar_mail_tools_view_controller_add_listener(self C.uint64_t, listener_mail_tools_changed C.urnet_sidecar_mail_tools_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_mail_tools_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarMailToolsViewController](uint64(self), "urnet_sidecar_mail_tools_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarMailToolsListener
+	if listener_mail_tools_changed != nil {
+		listener_ = &cAdapterSidecarMailToolsListener{cbMailToolsChanged: listener_mail_tools_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_mail_tools_view_controller_close
+func urnet_sidecar_mail_tools_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_tools_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarMailToolsViewController](uint64(self), "urnet_sidecar_mail_tools_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_mail_tools_view_controller_count_cleanup
+func urnet_sidecar_mail_tools_view_controller_count_cleanup(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_tools_view_controller_count_cleanup")
+	self_, ok := resolveHandle[*sdk.SidecarMailToolsViewController](uint64(self), "urnet_sidecar_mail_tools_view_controller_count_cleanup")
+	if !ok {
+		return
+	}
+	self_.CountCleanup()
+}
+
+//export urnet_sidecar_mail_tools_view_controller_get_snapshot
+func urnet_sidecar_mail_tools_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_tools_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarMailToolsViewController](uint64(self), "urnet_sidecar_mail_tools_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_mail_tools_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_mail_tools_view_controller_get_snapshot_since
+func urnet_sidecar_mail_tools_view_controller_get_snapshot_since(self C.uint64_t, version C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_tools_view_controller_get_snapshot_since")
+	self_, ok := resolveHandle[*sdk.SidecarMailToolsViewController](uint64(self), "urnet_sidecar_mail_tools_view_controller_get_snapshot_since")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshotSince(int64(version))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_mail_tools_view_controller_get_snapshot_since")
+}
+
+//export urnet_sidecar_mail_tools_view_controller_load_more
+func urnet_sidecar_mail_tools_view_controller_load_more(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_tools_view_controller_load_more")
+	self_, ok := resolveHandle[*sdk.SidecarMailToolsViewController](uint64(self), "urnet_sidecar_mail_tools_view_controller_load_more")
+	if !ok {
+		return
+	}
+	self_.LoadMore()
+}
+
+//export urnet_sidecar_mail_tools_view_controller_refresh
+func urnet_sidecar_mail_tools_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_tools_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarMailToolsViewController](uint64(self), "urnet_sidecar_mail_tools_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sidecar_mail_tools_view_controller_search
+func urnet_sidecar_mail_tools_view_controller_search(self C.uint64_t, query *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_tools_view_controller_search")
+	self_, ok := resolveHandle[*sdk.SidecarMailToolsViewController](uint64(self), "urnet_sidecar_mail_tools_view_controller_search")
+	if !ok {
+		return
+	}
+	self_.Search(goString(query))
+}
+
+//export urnet_sidecar_mail_tools_view_controller_show
+func urnet_sidecar_mail_tools_view_controller_show(self C.uint64_t, address *C.char, groupRepoId *C.char) {
+	defer cgoGuard("urnet_sidecar_mail_tools_view_controller_show")
+	self_, ok := resolveHandle[*sdk.SidecarMailToolsViewController](uint64(self), "urnet_sidecar_mail_tools_view_controller_show")
+	if !ok {
+		return
+	}
+	self_.Show(goString(address), goString(groupRepoId))
+}
+
+//export urnet_sidecar_mail_tools_view_controller_start
+func urnet_sidecar_mail_tools_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_tools_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarMailToolsViewController](uint64(self), "urnet_sidecar_mail_tools_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_mail_tools_view_controller_stop
+func urnet_sidecar_mail_tools_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_tools_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarMailToolsViewController](uint64(self), "urnet_sidecar_mail_tools_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_sidecar_memory_view_controller_add_listener
+func urnet_sidecar_memory_view_controller_add_listener(self C.uint64_t, listener_memory_changed C.urnet_sidecar_memory_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_memory_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarMemoryViewController](uint64(self), "urnet_sidecar_memory_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarMemoryListener
+	if listener_memory_changed != nil {
+		listener_ = &cAdapterSidecarMemoryListener{cbMemoryChanged: listener_memory_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_memory_view_controller_change_preference
+func urnet_sidecar_memory_view_controller_change_preference(self C.uint64_t, key *C.char, version C.int64_t, text *C.char) {
+	defer cgoGuard("urnet_sidecar_memory_view_controller_change_preference")
+	self_, ok := resolveHandle[*sdk.SidecarMemoryViewController](uint64(self), "urnet_sidecar_memory_view_controller_change_preference")
+	if !ok {
+		return
+	}
+	self_.ChangePreference(goString(key), int64(version), goString(text))
+}
+
+//export urnet_sidecar_memory_view_controller_close
+func urnet_sidecar_memory_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_memory_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarMemoryViewController](uint64(self), "urnet_sidecar_memory_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_memory_view_controller_erase
+func urnet_sidecar_memory_view_controller_erase(self C.uint64_t, key *C.char, version C.int64_t) {
+	defer cgoGuard("urnet_sidecar_memory_view_controller_erase")
+	self_, ok := resolveHandle[*sdk.SidecarMemoryViewController](uint64(self), "urnet_sidecar_memory_view_controller_erase")
+	if !ok {
+		return
+	}
+	self_.Erase(goString(key), int64(version))
+}
+
+//export urnet_sidecar_memory_view_controller_erase_all
+func urnet_sidecar_memory_view_controller_erase_all(self C.uint64_t, revision *C.char) {
+	defer cgoGuard("urnet_sidecar_memory_view_controller_erase_all")
+	self_, ok := resolveHandle[*sdk.SidecarMemoryViewController](uint64(self), "urnet_sidecar_memory_view_controller_erase_all")
+	if !ok {
+		return
+	}
+	self_.EraseAll(goString(revision))
+}
+
+//export urnet_sidecar_memory_view_controller_get_snapshot
+func urnet_sidecar_memory_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_memory_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarMemoryViewController](uint64(self), "urnet_sidecar_memory_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_memory_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_memory_view_controller_get_snapshot_since
+func urnet_sidecar_memory_view_controller_get_snapshot_since(self C.uint64_t, version C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_memory_view_controller_get_snapshot_since")
+	self_, ok := resolveHandle[*sdk.SidecarMemoryViewController](uint64(self), "urnet_sidecar_memory_view_controller_get_snapshot_since")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshotSince(int64(version))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_memory_view_controller_get_snapshot_since")
+}
+
+//export urnet_sidecar_memory_view_controller_load_newer
+func urnet_sidecar_memory_view_controller_load_newer(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_memory_view_controller_load_newer")
+	self_, ok := resolveHandle[*sdk.SidecarMemoryViewController](uint64(self), "urnet_sidecar_memory_view_controller_load_newer")
+	if !ok {
+		return
+	}
+	self_.LoadNewer()
+}
+
+//export urnet_sidecar_memory_view_controller_load_older
+func urnet_sidecar_memory_view_controller_load_older(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_memory_view_controller_load_older")
+	self_, ok := resolveHandle[*sdk.SidecarMemoryViewController](uint64(self), "urnet_sidecar_memory_view_controller_load_older")
+	if !ok {
+		return
+	}
+	self_.LoadOlder()
+}
+
+//export urnet_sidecar_memory_view_controller_refresh
+func urnet_sidecar_memory_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_memory_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarMemoryViewController](uint64(self), "urnet_sidecar_memory_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sidecar_memory_view_controller_search
+func urnet_sidecar_memory_view_controller_search(self C.uint64_t, kind *C.char, text *C.char) {
+	defer cgoGuard("urnet_sidecar_memory_view_controller_search")
+	self_, ok := resolveHandle[*sdk.SidecarMemoryViewController](uint64(self), "urnet_sidecar_memory_view_controller_search")
+	if !ok {
+		return
+	}
+	self_.Search(goString(kind), goString(text))
+}
+
+//export urnet_sidecar_memory_view_controller_set_at_newest
+func urnet_sidecar_memory_view_controller_set_at_newest(self C.uint64_t, atNewest C.bool) {
+	defer cgoGuard("urnet_sidecar_memory_view_controller_set_at_newest")
+	self_, ok := resolveHandle[*sdk.SidecarMemoryViewController](uint64(self), "urnet_sidecar_memory_view_controller_set_at_newest")
+	if !ok {
+		return
+	}
+	self_.SetAtNewest(bool(atNewest))
+}
+
+//export urnet_sidecar_memory_view_controller_set_enabled
+func urnet_sidecar_memory_view_controller_set_enabled(self C.uint64_t, enabled C.bool) {
+	defer cgoGuard("urnet_sidecar_memory_view_controller_set_enabled")
+	self_, ok := resolveHandle[*sdk.SidecarMemoryViewController](uint64(self), "urnet_sidecar_memory_view_controller_set_enabled")
+	if !ok {
+		return
+	}
+	self_.SetEnabled(bool(enabled))
+}
+
+//export urnet_sidecar_memory_view_controller_start
+func urnet_sidecar_memory_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_memory_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarMemoryViewController](uint64(self), "urnet_sidecar_memory_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_memory_view_controller_stop
+func urnet_sidecar_memory_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_memory_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarMemoryViewController](uint64(self), "urnet_sidecar_memory_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
 //export urnet_sidecar_migrations_list
 func urnet_sidecar_migrations_list(self C.uint64_t, callback_result C.urnet_sidecar_migration_list_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_sidecar_migrations_list")
@@ -39270,13 +41633,12 @@ func urnet_sidecar_models_add_listener(self C.uint64_t, listener_models_changed 
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarModelsListener
 	if listener_models_changed != nil {
-		listener_ = &cAdapterSidecarModelsListener{cbModelsChanged: listener_models_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarModelsListener{cbModelsChanged: listener_models_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_models_catalog
@@ -39429,34 +41791,301 @@ func urnet_sidecar_models_settings(self C.uint64_t, outError **C.char) *C.char {
 	return cString(string(r0))
 }
 
-//export urnet_sidecar_network_disclosure_review_ack_shown
-func urnet_sidecar_network_disclosure_review_ack_shown(self C.uint64_t, id *C.char, version C.int64_t, revision C.int64_t, locale *C.char, outError **C.char) C.bool {
-	defer cgoGuard("urnet_sidecar_network_disclosure_review_ack_shown")
-	self_, ok := resolveHandle[*sdk.SidecarNetworkDisclosureReview](uint64(self), "urnet_sidecar_network_disclosure_review_ack_shown")
+//export urnet_sidecar_new_category_view_controller_add_listener
+func urnet_sidecar_new_category_view_controller_add_listener(self C.uint64_t, listener_new_category_changed C.urnet_sidecar_new_category_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_new_category_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarNewCategoryViewController](uint64(self), "urnet_sidecar_new_category_view_controller_add_listener")
 	if !ok {
-		return C.bool(false)
+		return 0
 	}
-	err := self_.AckShown(goString(id), int64(version), int64(revision), goString(locale))
-	if err != nil {
-		setErrorOut(outError, err)
-		return C.bool(false)
+	var listener_ sdk.SidecarNewCategoryListener
+	if listener_new_category_changed != nil {
+		listener_ = &cAdapterSidecarNewCategoryListener{cbNewCategoryChanged: listener_new_category_changed, userData: listener_user_data}
 	}
-	return C.bool(true)
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
 }
 
-//export urnet_sidecar_network_disclosure_review_disclosures
-func urnet_sidecar_network_disclosure_review_disclosures(self C.uint64_t, outError **C.char) *C.char {
-	defer cgoGuard("urnet_sidecar_network_disclosure_review_disclosures")
-	self_, ok := resolveHandle[*sdk.SidecarNetworkDisclosureReview](uint64(self), "urnet_sidecar_network_disclosure_review_disclosures")
+//export urnet_sidecar_new_category_view_controller_add_password
+func urnet_sidecar_new_category_view_controller_add_password(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_new_category_view_controller_add_password")
+	self_, ok := resolveHandle[*sdk.SidecarNewCategoryViewController](uint64(self), "urnet_sidecar_new_category_view_controller_add_password")
+	if !ok {
+		return
+	}
+	self_.AddPassword()
+}
+
+//export urnet_sidecar_new_category_view_controller_close
+func urnet_sidecar_new_category_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_new_category_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarNewCategoryViewController](uint64(self), "urnet_sidecar_new_category_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_new_category_view_controller_create
+func urnet_sidecar_new_category_view_controller_create(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_new_category_view_controller_create")
+	self_, ok := resolveHandle[*sdk.SidecarNewCategoryViewController](uint64(self), "urnet_sidecar_new_category_view_controller_create")
+	if !ok {
+		return
+	}
+	self_.Create()
+}
+
+//export urnet_sidecar_new_category_view_controller_edit_site
+func urnet_sidecar_new_category_view_controller_edit_site(self C.uint64_t, text *C.char) {
+	defer cgoGuard("urnet_sidecar_new_category_view_controller_edit_site")
+	self_, ok := resolveHandle[*sdk.SidecarNewCategoryViewController](uint64(self), "urnet_sidecar_new_category_view_controller_edit_site")
+	if !ok {
+		return
+	}
+	self_.EditSite(goString(text))
+}
+
+//export urnet_sidecar_new_category_view_controller_get_snapshot
+func urnet_sidecar_new_category_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_new_category_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarNewCategoryViewController](uint64(self), "urnet_sidecar_new_category_view_controller_get_snapshot")
 	if !ok {
 		return nil
 	}
-	r0, err := self_.Disclosures()
-	if err != nil {
-		setErrorOut(outError, err)
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
 		return nil
 	}
+	return cJson(r0, "urnet_sidecar_new_category_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_new_category_view_controller_get_snapshot_since
+func urnet_sidecar_new_category_view_controller_get_snapshot_since(self C.uint64_t, version C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_new_category_view_controller_get_snapshot_since")
+	self_, ok := resolveHandle[*sdk.SidecarNewCategoryViewController](uint64(self), "urnet_sidecar_new_category_view_controller_get_snapshot_since")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshotSince(int64(version))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_new_category_view_controller_get_snapshot_since")
+}
+
+//export urnet_sidecar_new_category_view_controller_load_more
+func urnet_sidecar_new_category_view_controller_load_more(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_new_category_view_controller_load_more")
+	self_, ok := resolveHandle[*sdk.SidecarNewCategoryViewController](uint64(self), "urnet_sidecar_new_category_view_controller_load_more")
+	if !ok {
+		return
+	}
+	self_.LoadMore()
+}
+
+//export urnet_sidecar_new_category_view_controller_new_password
+func urnet_sidecar_new_category_view_controller_new_password(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_new_category_view_controller_new_password")
+	self_, ok := resolveHandle[*sdk.SidecarNewCategoryViewController](uint64(self), "urnet_sidecar_new_category_view_controller_new_password")
+	if !ok {
+		return nil
+	}
+	r0 := self_.NewPassword()
 	return cString(string(r0))
+}
+
+//export urnet_sidecar_new_category_view_controller_refresh
+func urnet_sidecar_new_category_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_new_category_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarNewCategoryViewController](uint64(self), "urnet_sidecar_new_category_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sidecar_new_category_view_controller_search
+func urnet_sidecar_new_category_view_controller_search(self C.uint64_t, query *C.char) {
+	defer cgoGuard("urnet_sidecar_new_category_view_controller_search")
+	self_, ok := resolveHandle[*sdk.SidecarNewCategoryViewController](uint64(self), "urnet_sidecar_new_category_view_controller_search")
+	if !ok {
+		return
+	}
+	self_.Search(goString(query))
+}
+
+//export urnet_sidecar_new_category_view_controller_start
+func urnet_sidecar_new_category_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_new_category_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarNewCategoryViewController](uint64(self), "urnet_sidecar_new_category_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_new_category_view_controller_stop
+func urnet_sidecar_new_category_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_new_category_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarNewCategoryViewController](uint64(self), "urnet_sidecar_new_category_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_sidecar_new_group_view_controller_add_listener
+func urnet_sidecar_new_group_view_controller_add_listener(self C.uint64_t, listener_new_group_changed C.urnet_sidecar_new_group_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_new_group_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarNewGroupViewController](uint64(self), "urnet_sidecar_new_group_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarNewGroupListener
+	if listener_new_group_changed != nil {
+		listener_ = &cAdapterSidecarNewGroupListener{cbNewGroupChanged: listener_new_group_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_new_group_view_controller_choose_person
+func urnet_sidecar_new_group_view_controller_choose_person(self C.uint64_t, memberId *C.char, chosen C.bool) {
+	defer cgoGuard("urnet_sidecar_new_group_view_controller_choose_person")
+	self_, ok := resolveHandle[*sdk.SidecarNewGroupViewController](uint64(self), "urnet_sidecar_new_group_view_controller_choose_person")
+	if !ok {
+		return
+	}
+	self_.ChoosePerson(goString(memberId), bool(chosen))
+}
+
+//export urnet_sidecar_new_group_view_controller_close
+func urnet_sidecar_new_group_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_new_group_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarNewGroupViewController](uint64(self), "urnet_sidecar_new_group_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_new_group_view_controller_create
+func urnet_sidecar_new_group_view_controller_create(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_new_group_view_controller_create")
+	self_, ok := resolveHandle[*sdk.SidecarNewGroupViewController](uint64(self), "urnet_sidecar_new_group_view_controller_create")
+	if !ok {
+		return
+	}
+	self_.Create()
+}
+
+//export urnet_sidecar_new_group_view_controller_edit_address
+func urnet_sidecar_new_group_view_controller_edit_address(self C.uint64_t, text *C.char) {
+	defer cgoGuard("urnet_sidecar_new_group_view_controller_edit_address")
+	self_, ok := resolveHandle[*sdk.SidecarNewGroupViewController](uint64(self), "urnet_sidecar_new_group_view_controller_edit_address")
+	if !ok {
+		return
+	}
+	self_.EditAddress(goString(text))
+}
+
+//export urnet_sidecar_new_group_view_controller_edit_name
+func urnet_sidecar_new_group_view_controller_edit_name(self C.uint64_t, text *C.char) {
+	defer cgoGuard("urnet_sidecar_new_group_view_controller_edit_name")
+	self_, ok := resolveHandle[*sdk.SidecarNewGroupViewController](uint64(self), "urnet_sidecar_new_group_view_controller_edit_name")
+	if !ok {
+		return
+	}
+	self_.EditName(goString(text))
+}
+
+//export urnet_sidecar_new_group_view_controller_get_snapshot
+func urnet_sidecar_new_group_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_new_group_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarNewGroupViewController](uint64(self), "urnet_sidecar_new_group_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_new_group_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_new_group_view_controller_get_snapshot_since
+func urnet_sidecar_new_group_view_controller_get_snapshot_since(self C.uint64_t, version C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_new_group_view_controller_get_snapshot_since")
+	self_, ok := resolveHandle[*sdk.SidecarNewGroupViewController](uint64(self), "urnet_sidecar_new_group_view_controller_get_snapshot_since")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshotSince(int64(version))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_new_group_view_controller_get_snapshot_since")
+}
+
+//export urnet_sidecar_new_group_view_controller_load_more_people
+func urnet_sidecar_new_group_view_controller_load_more_people(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_new_group_view_controller_load_more_people")
+	self_, ok := resolveHandle[*sdk.SidecarNewGroupViewController](uint64(self), "urnet_sidecar_new_group_view_controller_load_more_people")
+	if !ok {
+		return
+	}
+	self_.LoadMorePeople()
+}
+
+//export urnet_sidecar_new_group_view_controller_refresh
+func urnet_sidecar_new_group_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_new_group_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarNewGroupViewController](uint64(self), "urnet_sidecar_new_group_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sidecar_new_group_view_controller_search_people
+func urnet_sidecar_new_group_view_controller_search_people(self C.uint64_t, query *C.char) {
+	defer cgoGuard("urnet_sidecar_new_group_view_controller_search_people")
+	self_, ok := resolveHandle[*sdk.SidecarNewGroupViewController](uint64(self), "urnet_sidecar_new_group_view_controller_search_people")
+	if !ok {
+		return
+	}
+	self_.SearchPeople(goString(query))
+}
+
+//export urnet_sidecar_new_group_view_controller_set_private
+func urnet_sidecar_new_group_view_controller_set_private(self C.uint64_t, privateParam C.bool) {
+	defer cgoGuard("urnet_sidecar_new_group_view_controller_set_private")
+	self_, ok := resolveHandle[*sdk.SidecarNewGroupViewController](uint64(self), "urnet_sidecar_new_group_view_controller_set_private")
+	if !ok {
+		return
+	}
+	self_.SetPrivate(bool(privateParam))
+}
+
+//export urnet_sidecar_new_group_view_controller_start
+func urnet_sidecar_new_group_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_new_group_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarNewGroupViewController](uint64(self), "urnet_sidecar_new_group_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_new_group_view_controller_stop
+func urnet_sidecar_new_group_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_new_group_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarNewGroupViewController](uint64(self), "urnet_sidecar_new_group_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
 }
 
 //export urnet_sidecar_other_device_inventory_get_devices
@@ -39484,13 +42113,12 @@ func urnet_sidecar_other_device_reader_add_invalidation_listener(self C.uint64_t
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarOtherDeviceInvalidationListener
 	if listener_other_device_reader_invalidated != nil {
-		listener_ = &cAdapterSidecarOtherDeviceInvalidationListener{cbOtherDeviceReaderInvalidated: listener_other_device_reader_invalidated, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarOtherDeviceInvalidationListener{cbOtherDeviceReaderInvalidated: listener_other_device_reader_invalidated, userData: listener_user_data}
 	}
 	r0 := self_.AddInvalidationListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_other_device_reader_close
@@ -39587,6 +42215,199 @@ func urnet_sidecar_other_device_review_get_plan(self C.uint64_t, outError **C.ch
 	return cJson(r0, "urnet_sidecar_other_device_review_get_plan")
 }
 
+//export urnet_sidecar_other_devices_view_controller_add_listener
+func urnet_sidecar_other_devices_view_controller_add_listener(self C.uint64_t, listener_other_devices_view_changed C.urnet_sidecar_other_devices_view_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_other_devices_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarOtherDevicesViewController](uint64(self), "urnet_sidecar_other_devices_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarOtherDevicesViewListener
+	if listener_other_devices_view_changed != nil {
+		listener_ = &cAdapterSidecarOtherDevicesViewListener{cbOtherDevicesViewChanged: listener_other_devices_view_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_other_devices_view_controller_back
+func urnet_sidecar_other_devices_view_controller_back(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_other_devices_view_controller_back")
+	self_, ok := resolveHandle[*sdk.SidecarOtherDevicesViewController](uint64(self), "urnet_sidecar_other_devices_view_controller_back")
+	if !ok {
+		return
+	}
+	self_.Back()
+}
+
+//export urnet_sidecar_other_devices_view_controller_choose
+func urnet_sidecar_other_devices_view_controller_choose(self C.uint64_t, key *C.char) {
+	defer cgoGuard("urnet_sidecar_other_devices_view_controller_choose")
+	self_, ok := resolveHandle[*sdk.SidecarOtherDevicesViewController](uint64(self), "urnet_sidecar_other_devices_view_controller_choose")
+	if !ok {
+		return
+	}
+	self_.Choose(goString(key))
+}
+
+//export urnet_sidecar_other_devices_view_controller_close
+func urnet_sidecar_other_devices_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_other_devices_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarOtherDevicesViewController](uint64(self), "urnet_sidecar_other_devices_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_other_devices_view_controller_dismiss_outcome
+func urnet_sidecar_other_devices_view_controller_dismiss_outcome(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_other_devices_view_controller_dismiss_outcome")
+	self_, ok := resolveHandle[*sdk.SidecarOtherDevicesViewController](uint64(self), "urnet_sidecar_other_devices_view_controller_dismiss_outcome")
+	if !ok {
+		return
+	}
+	self_.DismissOutcome()
+}
+
+//export urnet_sidecar_other_devices_view_controller_get_snapshot
+func urnet_sidecar_other_devices_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_other_devices_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarOtherDevicesViewController](uint64(self), "urnet_sidecar_other_devices_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_other_devices_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_other_devices_view_controller_get_snapshot_since
+func urnet_sidecar_other_devices_view_controller_get_snapshot_since(self C.uint64_t, version C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_other_devices_view_controller_get_snapshot_since")
+	self_, ok := resolveHandle[*sdk.SidecarOtherDevicesViewController](uint64(self), "urnet_sidecar_other_devices_view_controller_get_snapshot_since")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshotSince(int64(version))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_other_devices_view_controller_get_snapshot_since")
+}
+
+//export urnet_sidecar_other_devices_view_controller_load_more_plan
+func urnet_sidecar_other_devices_view_controller_load_more_plan(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_other_devices_view_controller_load_more_plan")
+	self_, ok := resolveHandle[*sdk.SidecarOtherDevicesViewController](uint64(self), "urnet_sidecar_other_devices_view_controller_load_more_plan")
+	if !ok {
+		return
+	}
+	self_.LoadMorePlan()
+}
+
+//export urnet_sidecar_other_devices_view_controller_load_newer
+func urnet_sidecar_other_devices_view_controller_load_newer(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_other_devices_view_controller_load_newer")
+	self_, ok := resolveHandle[*sdk.SidecarOtherDevicesViewController](uint64(self), "urnet_sidecar_other_devices_view_controller_load_newer")
+	if !ok {
+		return
+	}
+	self_.LoadNewer()
+}
+
+//export urnet_sidecar_other_devices_view_controller_load_older
+func urnet_sidecar_other_devices_view_controller_load_older(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_other_devices_view_controller_load_older")
+	self_, ok := resolveHandle[*sdk.SidecarOtherDevicesViewController](uint64(self), "urnet_sidecar_other_devices_view_controller_load_older")
+	if !ok {
+		return
+	}
+	self_.LoadOlder()
+}
+
+//export urnet_sidecar_other_devices_view_controller_load_plan_before
+func urnet_sidecar_other_devices_view_controller_load_plan_before(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_other_devices_view_controller_load_plan_before")
+	self_, ok := resolveHandle[*sdk.SidecarOtherDevicesViewController](uint64(self), "urnet_sidecar_other_devices_view_controller_load_plan_before")
+	if !ok {
+		return
+	}
+	self_.LoadPlanBefore()
+}
+
+//export urnet_sidecar_other_devices_view_controller_preview
+func urnet_sidecar_other_devices_view_controller_preview(self C.uint64_t, reasonId *C.char, heldAtMillis C.int64_t, sinceN C.int64_t) {
+	defer cgoGuard("urnet_sidecar_other_devices_view_controller_preview")
+	self_, ok := resolveHandle[*sdk.SidecarOtherDevicesViewController](uint64(self), "urnet_sidecar_other_devices_view_controller_preview")
+	if !ok {
+		return
+	}
+	self_.Preview(goString(reasonId), int64(heldAtMillis), int64(sinceN))
+}
+
+//export urnet_sidecar_other_devices_view_controller_preview_again
+func urnet_sidecar_other_devices_view_controller_preview_again(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_other_devices_view_controller_preview_again")
+	self_, ok := resolveHandle[*sdk.SidecarOtherDevicesViewController](uint64(self), "urnet_sidecar_other_devices_view_controller_preview_again")
+	if !ok {
+		return
+	}
+	self_.PreviewAgain()
+}
+
+//export urnet_sidecar_other_devices_view_controller_refresh
+func urnet_sidecar_other_devices_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_other_devices_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarOtherDevicesViewController](uint64(self), "urnet_sidecar_other_devices_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sidecar_other_devices_view_controller_revoke
+func urnet_sidecar_other_devices_view_controller_revoke(self C.uint64_t, revocationVersion C.int64_t) {
+	defer cgoGuard("urnet_sidecar_other_devices_view_controller_revoke")
+	self_, ok := resolveHandle[*sdk.SidecarOtherDevicesViewController](uint64(self), "urnet_sidecar_other_devices_view_controller_revoke")
+	if !ok {
+		return
+	}
+	self_.Revoke(int64(revocationVersion))
+}
+
+//export urnet_sidecar_other_devices_view_controller_set_key_on
+func urnet_sidecar_other_devices_view_controller_set_key_on(self C.uint64_t, rowKey *C.char, on C.bool) {
+	defer cgoGuard("urnet_sidecar_other_devices_view_controller_set_key_on")
+	self_, ok := resolveHandle[*sdk.SidecarOtherDevicesViewController](uint64(self), "urnet_sidecar_other_devices_view_controller_set_key_on")
+	if !ok {
+		return
+	}
+	self_.SetKeyOn(goString(rowKey), bool(on))
+}
+
+//export urnet_sidecar_other_devices_view_controller_start
+func urnet_sidecar_other_devices_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_other_devices_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarOtherDevicesViewController](uint64(self), "urnet_sidecar_other_devices_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_other_devices_view_controller_stop
+func urnet_sidecar_other_devices_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_other_devices_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarOtherDevicesViewController](uint64(self), "urnet_sidecar_other_devices_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
 //export urnet_sidecar_pairings_candidates
 func urnet_sidecar_pairings_candidates(self C.uint64_t, callback_result C.urnet_sidecar_device_list_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_sidecar_pairings_candidates")
@@ -39671,66 +42492,6 @@ func urnet_sidecar_pairings_unpair(self C.uint64_t, peerId *C.char, callback_res
 	self_.Unpair(goId(peerId, "urnet_sidecar_pairings_unpair"), callback_)
 }
 
-//export urnet_sidecar_pending_approvals_review_json
-func urnet_sidecar_pending_approvals_review_json(self C.uint64_t, outError **C.char) *C.char {
-	defer cgoGuard("urnet_sidecar_pending_approvals_review_json")
-	self_, ok := resolveHandle[*sdk.SidecarPendingApprovalsReview](uint64(self), "urnet_sidecar_pending_approvals_review_json")
-	if !ok {
-		return nil
-	}
-	r0, err := self_.Json()
-	if err != nil {
-		setErrorOut(outError, err)
-		return nil
-	}
-	return cString(string(r0))
-}
-
-//export urnet_sidecar_personal_disclosure_review_ack_shown
-func urnet_sidecar_personal_disclosure_review_ack_shown(self C.uint64_t, id *C.char, version C.int64_t, revision C.int64_t, locale *C.char, outError **C.char) C.bool {
-	defer cgoGuard("urnet_sidecar_personal_disclosure_review_ack_shown")
-	self_, ok := resolveHandle[*sdk.SidecarPersonalDisclosureReview](uint64(self), "urnet_sidecar_personal_disclosure_review_ack_shown")
-	if !ok {
-		return C.bool(false)
-	}
-	err := self_.AckShown(goString(id), int64(version), int64(revision), goString(locale))
-	if err != nil {
-		setErrorOut(outError, err)
-		return C.bool(false)
-	}
-	return C.bool(true)
-}
-
-//export urnet_sidecar_personal_disclosure_review_disclosures
-func urnet_sidecar_personal_disclosure_review_disclosures(self C.uint64_t, outError **C.char) *C.char {
-	defer cgoGuard("urnet_sidecar_personal_disclosure_review_disclosures")
-	self_, ok := resolveHandle[*sdk.SidecarPersonalDisclosureReview](uint64(self), "urnet_sidecar_personal_disclosure_review_disclosures")
-	if !ok {
-		return nil
-	}
-	r0, err := self_.Disclosures()
-	if err != nil {
-		setErrorOut(outError, err)
-		return nil
-	}
-	return cString(string(r0))
-}
-
-//export urnet_sidecar_personal_disclosure_review_open_shown
-func urnet_sidecar_personal_disclosure_review_open_shown(self C.uint64_t, id *C.char, version C.int64_t, revision C.int64_t, locale *C.char, outError **C.char) C.bool {
-	defer cgoGuard("urnet_sidecar_personal_disclosure_review_open_shown")
-	self_, ok := resolveHandle[*sdk.SidecarPersonalDisclosureReview](uint64(self), "urnet_sidecar_personal_disclosure_review_open_shown")
-	if !ok {
-		return C.bool(false)
-	}
-	err := self_.OpenShown(goString(id), int64(version), int64(revision), goString(locale))
-	if err != nil {
-		setErrorOut(outError, err)
-		return C.bool(false)
-	}
-	return C.bool(true)
-}
-
 //export urnet_sidecar_plans_accept_grok_notice
 func urnet_sidecar_plans_accept_grok_notice(self C.uint64_t) {
 	defer cgoGuard("urnet_sidecar_plans_accept_grok_notice")
@@ -39748,13 +42509,12 @@ func urnet_sidecar_plans_add_listener(self C.uint64_t, listener_plan_limit C.urn
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarPlansListener
 	if listener_plan_limit != nil {
-		listener_ = &cAdapterSidecarPlansListener{cbPlanLimit: listener_plan_limit, cbPlansChanged: listener_plans_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarPlansListener{cbPlanLimit: listener_plan_limit, cbPlansChanged: listener_plans_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_plans_add_machine_listener
@@ -39764,13 +42524,12 @@ func urnet_sidecar_plans_add_machine_listener(self C.uint64_t, listener_plan_mac
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarPlanMachineListener
 	if listener_plan_machine != nil {
-		listener_ = &cAdapterSidecarPlanMachineListener{cbPlanMachine: listener_plan_machine, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarPlanMachineListener{cbPlanMachine: listener_plan_machine, userData: listener_user_data}
 	}
 	r0 := self_.AddMachineListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_plans_cancel_sign_in
@@ -39992,13 +42751,12 @@ func urnet_sidecar_privacy_view_controller_add_listener(self C.uint64_t, listene
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarPrivacyListener
 	if listener_privacy_changed != nil {
-		listener_ = &cAdapterSidecarPrivacyListener{cbPrivacyChanged: listener_privacy_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarPrivacyListener{cbPrivacyChanged: listener_privacy_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_privacy_view_controller_close
@@ -40152,13 +42910,12 @@ func urnet_sidecar_programs_add_listener(self C.uint64_t, listener_on_change C.u
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarProgramsListener
 	if listener_on_change != nil {
-		listener_ = &cAdapterSidecarProgramsListener{cbOnChange: listener_on_change, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarProgramsListener{cbOnChange: listener_on_change, userData: listener_user_data}
 	}
 	r0 := self_.AddListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_programs_control_pack
@@ -40723,17 +43480,16 @@ func urnet_sidecar_programs_subscribe(self C.uint64_t, programId *C.char, listen
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarProgramStatusListener
 	if listener_on_status != nil {
-		listener_ = &cAdapterSidecarProgramStatusListener{cbOnStatus: listener_on_status, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarProgramStatusListener{cbOnStatus: listener_on_status, userData: listener_user_data}
 	}
 	r0, err := self_.Subscribe(goString(programId), listener_)
 	if err != nil {
 		setErrorOut(outError, err)
 		return 0
 	}
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_programs_template_checks
@@ -40998,13 +43754,12 @@ func urnet_sidecar_remote_harnesses_add_listener(self C.uint64_t, listener_on_ch
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarRemoteHarnessesListener
 	if listener_on_change != nil {
-		listener_ = &cAdapterSidecarRemoteHarnessesListener{cbOnChange: listener_on_change, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarRemoteHarnessesListener{cbOnChange: listener_on_change, userData: listener_user_data}
 	}
 	r0 := self_.AddListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_remote_harnesses_add_listener_for_member
@@ -41014,13 +43769,12 @@ func urnet_sidecar_remote_harnesses_add_listener_for_member(self C.uint64_t, exp
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarRemoteHarnessesListener
 	if listener_on_change != nil {
-		listener_ = &cAdapterSidecarRemoteHarnessesListener{cbOnChange: listener_on_change, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarRemoteHarnessesListener{cbOnChange: listener_on_change, userData: listener_user_data}
 	}
 	r0 := self_.AddListenerForMember(goString(expectedMemberId), listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_remote_harnesses_attach
@@ -41246,6 +44000,382 @@ func urnet_sidecar_search_handle_more(self C.uint64_t, pageSize C.int64_t) {
 	self_.More(int32(int64(pageSize)))
 }
 
+//export urnet_sidecar_session_thread_view_controller_add_listener
+func urnet_sidecar_session_thread_view_controller_add_listener(self C.uint64_t, listener_thread_changed C.urnet_sidecar_thread_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_session_thread_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarSessionThreadViewController](uint64(self), "urnet_sidecar_session_thread_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarThreadListener
+	if listener_thread_changed != nil {
+		listener_ = &cAdapterSidecarThreadListener{cbThreadChanged: listener_thread_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_session_thread_view_controller_close
+func urnet_sidecar_session_thread_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_session_thread_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarSessionThreadViewController](uint64(self), "urnet_sidecar_session_thread_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_session_thread_view_controller_close_output
+func urnet_sidecar_session_thread_view_controller_close_output(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_session_thread_view_controller_close_output")
+	self_, ok := resolveHandle[*sdk.SidecarSessionThreadViewController](uint64(self), "urnet_sidecar_session_thread_view_controller_close_output")
+	if !ok {
+		return
+	}
+	self_.CloseOutput()
+}
+
+//export urnet_sidecar_session_thread_view_controller_get_snapshot
+func urnet_sidecar_session_thread_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_session_thread_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarSessionThreadViewController](uint64(self), "urnet_sidecar_session_thread_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_session_thread_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_session_thread_view_controller_get_snapshot_since
+func urnet_sidecar_session_thread_view_controller_get_snapshot_since(self C.uint64_t, version C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_session_thread_view_controller_get_snapshot_since")
+	self_, ok := resolveHandle[*sdk.SidecarSessionThreadViewController](uint64(self), "urnet_sidecar_session_thread_view_controller_get_snapshot_since")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshotSince(int64(version))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_session_thread_view_controller_get_snapshot_since")
+}
+
+//export urnet_sidecar_session_thread_view_controller_go_to_newest
+func urnet_sidecar_session_thread_view_controller_go_to_newest(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_session_thread_view_controller_go_to_newest")
+	self_, ok := resolveHandle[*sdk.SidecarSessionThreadViewController](uint64(self), "urnet_sidecar_session_thread_view_controller_go_to_newest")
+	if !ok {
+		return
+	}
+	self_.GoToNewest()
+}
+
+//export urnet_sidecar_session_thread_view_controller_load_newer
+func urnet_sidecar_session_thread_view_controller_load_newer(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_session_thread_view_controller_load_newer")
+	self_, ok := resolveHandle[*sdk.SidecarSessionThreadViewController](uint64(self), "urnet_sidecar_session_thread_view_controller_load_newer")
+	if !ok {
+		return
+	}
+	self_.LoadNewer()
+}
+
+//export urnet_sidecar_session_thread_view_controller_load_older
+func urnet_sidecar_session_thread_view_controller_load_older(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_session_thread_view_controller_load_older")
+	self_, ok := resolveHandle[*sdk.SidecarSessionThreadViewController](uint64(self), "urnet_sidecar_session_thread_view_controller_load_older")
+	if !ok {
+		return
+	}
+	self_.LoadOlder()
+}
+
+//export urnet_sidecar_session_thread_view_controller_read_output
+func urnet_sidecar_session_thread_view_controller_read_output(self C.uint64_t, key *C.char, offset C.int64_t) {
+	defer cgoGuard("urnet_sidecar_session_thread_view_controller_read_output")
+	self_, ok := resolveHandle[*sdk.SidecarSessionThreadViewController](uint64(self), "urnet_sidecar_session_thread_view_controller_read_output")
+	if !ok {
+		return
+	}
+	self_.ReadOutput(goString(key), int64(offset))
+}
+
+//export urnet_sidecar_session_thread_view_controller_refresh
+func urnet_sidecar_session_thread_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_session_thread_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarSessionThreadViewController](uint64(self), "urnet_sidecar_session_thread_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sidecar_session_thread_view_controller_set_at_newest
+func urnet_sidecar_session_thread_view_controller_set_at_newest(self C.uint64_t, atNewest C.bool) {
+	defer cgoGuard("urnet_sidecar_session_thread_view_controller_set_at_newest")
+	self_, ok := resolveHandle[*sdk.SidecarSessionThreadViewController](uint64(self), "urnet_sidecar_session_thread_view_controller_set_at_newest")
+	if !ok {
+		return
+	}
+	self_.SetAtNewest(bool(atNewest))
+}
+
+//export urnet_sidecar_session_thread_view_controller_start
+func urnet_sidecar_session_thread_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_session_thread_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarSessionThreadViewController](uint64(self), "urnet_sidecar_session_thread_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_session_thread_view_controller_stop
+func urnet_sidecar_session_thread_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_session_thread_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarSessionThreadViewController](uint64(self), "urnet_sidecar_session_thread_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_sidecar_shell_view_controller_add_listener
+func urnet_sidecar_shell_view_controller_add_listener(self C.uint64_t, listener_shell_changed C.urnet_sidecar_shell_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_shell_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarShellViewController](uint64(self), "urnet_sidecar_shell_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarShellListener
+	if listener_shell_changed != nil {
+		listener_ = &cAdapterSidecarShellListener{cbShellChanged: listener_shell_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_shell_view_controller_attach_sidecar
+func urnet_sidecar_shell_view_controller_attach_sidecar(self C.uint64_t, owner C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_shell_view_controller_attach_sidecar")
+	self_, ok := resolveHandle[*sdk.SidecarShellViewController](uint64(self), "urnet_sidecar_shell_view_controller_attach_sidecar")
+	if !ok {
+		return
+	}
+	var owner_ *sdk.Sidecar
+	if owner != 0 {
+		var ok bool
+		owner_, ok = resolveHandle[*sdk.Sidecar](uint64(owner), "urnet_sidecar_shell_view_controller_attach_sidecar")
+		if !ok {
+			return
+		}
+	}
+	self_.AttachSidecar(owner_)
+}
+
+//export urnet_sidecar_shell_view_controller_close
+func urnet_sidecar_shell_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_shell_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarShellViewController](uint64(self), "urnet_sidecar_shell_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_shell_view_controller_get_sign_in_id
+func urnet_sidecar_shell_view_controller_get_sign_in_id(self C.uint64_t) C.int64_t {
+	defer cgoGuard("urnet_sidecar_shell_view_controller_get_sign_in_id")
+	self_, ok := resolveHandle[*sdk.SidecarShellViewController](uint64(self), "urnet_sidecar_shell_view_controller_get_sign_in_id")
+	if !ok {
+		return 0
+	}
+	r0 := self_.GetSignInId()
+	return C.int64_t(r0)
+}
+
+//export urnet_sidecar_shell_view_controller_get_snapshot
+func urnet_sidecar_shell_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_shell_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarShellViewController](uint64(self), "urnet_sidecar_shell_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_shell_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_shell_view_controller_get_snapshot_since
+func urnet_sidecar_shell_view_controller_get_snapshot_since(self C.uint64_t, version C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_shell_view_controller_get_snapshot_since")
+	self_, ok := resolveHandle[*sdk.SidecarShellViewController](uint64(self), "urnet_sidecar_shell_view_controller_get_snapshot_since")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshotSince(int64(version))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_shell_view_controller_get_snapshot_since")
+}
+
+//export urnet_sidecar_shell_view_controller_is_open
+func urnet_sidecar_shell_view_controller_is_open(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_sidecar_shell_view_controller_is_open")
+	self_, ok := resolveHandle[*sdk.SidecarShellViewController](uint64(self), "urnet_sidecar_shell_view_controller_is_open")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.IsOpen()
+	return C.bool(r0)
+}
+
+//export urnet_sidecar_shell_view_controller_land
+func urnet_sidecar_shell_view_controller_land(self C.uint64_t, link *C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_shell_view_controller_land")
+	self_, ok := resolveHandle[*sdk.SidecarShellViewController](uint64(self), "urnet_sidecar_shell_view_controller_land")
+	if !ok {
+		return nil
+	}
+	r0 := self_.Land(goString(link))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_shell_view_controller_land")
+}
+
+//export urnet_sidecar_shell_view_controller_land_survey
+func urnet_sidecar_shell_view_controller_land_survey(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_shell_view_controller_land_survey")
+	self_, ok := resolveHandle[*sdk.SidecarShellViewController](uint64(self), "urnet_sidecar_shell_view_controller_land_survey")
+	if !ok {
+		return nil
+	}
+	r0 := self_.LandSurvey()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_shell_view_controller_land_survey")
+}
+
+//export urnet_sidecar_shell_view_controller_reads_api
+func urnet_sidecar_shell_view_controller_reads_api(self C.uint64_t, api C.uint64_t) C.bool {
+	defer cgoGuard("urnet_sidecar_shell_view_controller_reads_api")
+	self_, ok := resolveHandle[*sdk.SidecarShellViewController](uint64(self), "urnet_sidecar_shell_view_controller_reads_api")
+	if !ok {
+		return C.bool(false)
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_shell_view_controller_reads_api")
+		if !ok {
+			return C.bool(false)
+		}
+	}
+	r0 := self_.ReadsApi(api_)
+	return C.bool(r0)
+}
+
+//export urnet_sidecar_shell_view_controller_refresh_availability
+func urnet_sidecar_shell_view_controller_refresh_availability(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_shell_view_controller_refresh_availability")
+	self_, ok := resolveHandle[*sdk.SidecarShellViewController](uint64(self), "urnet_sidecar_shell_view_controller_refresh_availability")
+	if !ok {
+		return
+	}
+	self_.RefreshAvailability()
+}
+
+//export urnet_sidecar_shell_view_controller_set_beta
+func urnet_sidecar_shell_view_controller_set_beta(self C.uint64_t, stateId *C.char, signInId C.int64_t) {
+	defer cgoGuard("urnet_sidecar_shell_view_controller_set_beta")
+	self_, ok := resolveHandle[*sdk.SidecarShellViewController](uint64(self), "urnet_sidecar_shell_view_controller_set_beta")
+	if !ok {
+		return
+	}
+	self_.SetBeta(goString(stateId), int64(signInId))
+}
+
+//export urnet_sidecar_shell_view_controller_set_build
+func urnet_sidecar_shell_view_controller_set_build(self C.uint64_t, developerSwitchAllowed C.bool, testChannel C.bool) {
+	defer cgoGuard("urnet_sidecar_shell_view_controller_set_build")
+	self_, ok := resolveHandle[*sdk.SidecarShellViewController](uint64(self), "urnet_sidecar_shell_view_controller_set_build")
+	if !ok {
+		return
+	}
+	self_.SetBuild(bool(developerSwitchAllowed), bool(testChannel))
+}
+
+//export urnet_sidecar_shell_view_controller_set_developer_shell
+func urnet_sidecar_shell_view_controller_set_developer_shell(self C.uint64_t, on C.bool) {
+	defer cgoGuard("urnet_sidecar_shell_view_controller_set_developer_shell")
+	self_, ok := resolveHandle[*sdk.SidecarShellViewController](uint64(self), "urnet_sidecar_shell_view_controller_set_developer_shell")
+	if !ok {
+		return
+	}
+	self_.SetDeveloperShell(bool(on))
+}
+
+//export urnet_sidecar_shell_view_controller_start
+func urnet_sidecar_shell_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_shell_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarShellViewController](uint64(self), "urnet_sidecar_shell_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_shell_view_controller_stop
+func urnet_sidecar_shell_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_shell_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarShellViewController](uint64(self), "urnet_sidecar_shell_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_sidecar_shell_view_controller_tab_after_gate_change
+func urnet_sidecar_shell_view_controller_tab_after_gate_change(self C.uint64_t, selectedTabId *C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_shell_view_controller_tab_after_gate_change")
+	self_, ok := resolveHandle[*sdk.SidecarShellViewController](uint64(self), "urnet_sidecar_shell_view_controller_tab_after_gate_change")
+	if !ok {
+		return nil
+	}
+	r0 := self_.TabAfterGateChange(goString(selectedTabId))
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_shell_view_controller_tab_for_screen
+func urnet_sidecar_shell_view_controller_tab_for_screen(self C.uint64_t, screenId *C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_shell_view_controller_tab_for_screen")
+	self_, ok := resolveHandle[*sdk.SidecarShellViewController](uint64(self), "urnet_sidecar_shell_view_controller_tab_for_screen")
+	if !ok {
+		return nil
+	}
+	r0 := self_.TabForScreen(goString(screenId))
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_shell_view_controller_tab_tap
+func urnet_sidecar_shell_view_controller_tab_tap(self C.uint64_t, selectedTabId *C.char, tappedTabId *C.char, atRoot C.bool) *C.char {
+	defer cgoGuard("urnet_sidecar_shell_view_controller_tab_tap")
+	self_, ok := resolveHandle[*sdk.SidecarShellViewController](uint64(self), "urnet_sidecar_shell_view_controller_tab_tap")
+	if !ok {
+		return nil
+	}
+	r0 := self_.TabTap(goString(selectedTabId), goString(tappedTabId), bool(atRoot))
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_socket_listener_accept
 func urnet_sidecar_socket_listener_accept(self C.uint64_t, timeoutMillis C.int64_t, outError **C.char) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_socket_listener_accept")
@@ -41402,13 +44532,12 @@ func urnet_sidecar_storage_add_bar_listener(self C.uint64_t, listener_on_storage
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarStorageBarListener
 	if listener_on_storage_bar_changed != nil {
-		listener_ = &cAdapterSidecarStorageBarListener{cbOnStorageBarChanged: listener_on_storage_bar_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarStorageBarListener{cbOnStorageBarChanged: listener_on_storage_bar_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddBarListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_storage_add_listener
@@ -41418,13 +44547,12 @@ func urnet_sidecar_storage_add_listener(self C.uint64_t, listener_on_storage_cha
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarStorageListener
 	if listener_on_storage_changed != nil {
-		listener_ = &cAdapterSidecarStorageListener{cbOnStorageChanged: listener_on_storage_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarStorageListener{cbOnStorageChanged: listener_on_storage_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_storage_bar
@@ -41627,6 +44755,486 @@ func urnet_sidecar_storage_status(self C.uint64_t, callback_result C.urnet_sidec
 	self_.Status(callback_)
 }
 
+//export urnet_sidecar_storage_move_view_controller_add_listener
+func urnet_sidecar_storage_move_view_controller_add_listener(self C.uint64_t, listener_storage_move_view_changed C.urnet_sidecar_storage_move_view_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_storage_move_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarStorageMoveViewController](uint64(self), "urnet_sidecar_storage_move_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarStorageMoveViewListener
+	if listener_storage_move_view_changed != nil {
+		listener_ = &cAdapterSidecarStorageMoveViewListener{cbStorageMoveViewChanged: listener_storage_move_view_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_storage_move_view_controller_answer
+func urnet_sidecar_storage_move_view_controller_answer(self C.uint64_t, clashVersion C.int64_t, choiceId *C.char) {
+	defer cgoGuard("urnet_sidecar_storage_move_view_controller_answer")
+	self_, ok := resolveHandle[*sdk.SidecarStorageMoveViewController](uint64(self), "urnet_sidecar_storage_move_view_controller_answer")
+	if !ok {
+		return
+	}
+	self_.Answer(int64(clashVersion), goString(choiceId))
+}
+
+//export urnet_sidecar_storage_move_view_controller_choose
+func urnet_sidecar_storage_move_view_controller_choose(self C.uint64_t, key *C.char) {
+	defer cgoGuard("urnet_sidecar_storage_move_view_controller_choose")
+	self_, ok := resolveHandle[*sdk.SidecarStorageMoveViewController](uint64(self), "urnet_sidecar_storage_move_view_controller_choose")
+	if !ok {
+		return
+	}
+	self_.Choose(goString(key))
+}
+
+//export urnet_sidecar_storage_move_view_controller_close
+func urnet_sidecar_storage_move_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_storage_move_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarStorageMoveViewController](uint64(self), "urnet_sidecar_storage_move_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_storage_move_view_controller_dismiss_notice
+func urnet_sidecar_storage_move_view_controller_dismiss_notice(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_storage_move_view_controller_dismiss_notice")
+	self_, ok := resolveHandle[*sdk.SidecarStorageMoveViewController](uint64(self), "urnet_sidecar_storage_move_view_controller_dismiss_notice")
+	if !ok {
+		return
+	}
+	self_.DismissNotice()
+}
+
+//export urnet_sidecar_storage_move_view_controller_get_snapshot
+func urnet_sidecar_storage_move_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_storage_move_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarStorageMoveViewController](uint64(self), "urnet_sidecar_storage_move_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_storage_move_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_storage_move_view_controller_get_snapshot_since
+func urnet_sidecar_storage_move_view_controller_get_snapshot_since(self C.uint64_t, version C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_storage_move_view_controller_get_snapshot_since")
+	self_, ok := resolveHandle[*sdk.SidecarStorageMoveViewController](uint64(self), "urnet_sidecar_storage_move_view_controller_get_snapshot_since")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshotSince(int64(version))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_storage_move_view_controller_get_snapshot_since")
+}
+
+//export urnet_sidecar_storage_move_view_controller_load_newer
+func urnet_sidecar_storage_move_view_controller_load_newer(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_storage_move_view_controller_load_newer")
+	self_, ok := resolveHandle[*sdk.SidecarStorageMoveViewController](uint64(self), "urnet_sidecar_storage_move_view_controller_load_newer")
+	if !ok {
+		return
+	}
+	self_.LoadNewer()
+}
+
+//export urnet_sidecar_storage_move_view_controller_load_older
+func urnet_sidecar_storage_move_view_controller_load_older(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_storage_move_view_controller_load_older")
+	self_, ok := resolveHandle[*sdk.SidecarStorageMoveViewController](uint64(self), "urnet_sidecar_storage_move_view_controller_load_older")
+	if !ok {
+		return
+	}
+	self_.LoadOlder()
+}
+
+//export urnet_sidecar_storage_move_view_controller_pause
+func urnet_sidecar_storage_move_view_controller_pause(self C.uint64_t, key *C.char) {
+	defer cgoGuard("urnet_sidecar_storage_move_view_controller_pause")
+	self_, ok := resolveHandle[*sdk.SidecarStorageMoveViewController](uint64(self), "urnet_sidecar_storage_move_view_controller_pause")
+	if !ok {
+		return
+	}
+	self_.Pause(goString(key))
+}
+
+//export urnet_sidecar_storage_move_view_controller_refresh
+func urnet_sidecar_storage_move_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_storage_move_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarStorageMoveViewController](uint64(self), "urnet_sidecar_storage_move_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sidecar_storage_move_view_controller_resume
+func urnet_sidecar_storage_move_view_controller_resume(self C.uint64_t, key *C.char) {
+	defer cgoGuard("urnet_sidecar_storage_move_view_controller_resume")
+	self_, ok := resolveHandle[*sdk.SidecarStorageMoveViewController](uint64(self), "urnet_sidecar_storage_move_view_controller_resume")
+	if !ok {
+		return
+	}
+	self_.Resume(goString(key))
+}
+
+//export urnet_sidecar_storage_move_view_controller_start
+func urnet_sidecar_storage_move_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_storage_move_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarStorageMoveViewController](uint64(self), "urnet_sidecar_storage_move_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_storage_move_view_controller_start_move
+func urnet_sidecar_storage_move_view_controller_start_move(self C.uint64_t, planVersion C.int64_t, placeKey *C.char) {
+	defer cgoGuard("urnet_sidecar_storage_move_view_controller_start_move")
+	self_, ok := resolveHandle[*sdk.SidecarStorageMoveViewController](uint64(self), "urnet_sidecar_storage_move_view_controller_start_move")
+	if !ok {
+		return
+	}
+	self_.StartMove(int64(planVersion), goString(placeKey))
+}
+
+//export urnet_sidecar_storage_move_view_controller_stop
+func urnet_sidecar_storage_move_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_storage_move_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarStorageMoveViewController](uint64(self), "urnet_sidecar_storage_move_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_sidecar_storage_pairing_view_controller_add_listener
+func urnet_sidecar_storage_pairing_view_controller_add_listener(self C.uint64_t, listener_storage_pairing_view_changed C.urnet_sidecar_storage_pairing_view_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_storage_pairing_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarStoragePairingViewController](uint64(self), "urnet_sidecar_storage_pairing_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarStoragePairingViewListener
+	if listener_storage_pairing_view_changed != nil {
+		listener_ = &cAdapterSidecarStoragePairingViewListener{cbStoragePairingViewChanged: listener_storage_pairing_view_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_storage_pairing_view_controller_close
+func urnet_sidecar_storage_pairing_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_storage_pairing_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarStoragePairingViewController](uint64(self), "urnet_sidecar_storage_pairing_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_storage_pairing_view_controller_close_number
+func urnet_sidecar_storage_pairing_view_controller_close_number(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_storage_pairing_view_controller_close_number")
+	self_, ok := resolveHandle[*sdk.SidecarStoragePairingViewController](uint64(self), "urnet_sidecar_storage_pairing_view_controller_close_number")
+	if !ok {
+		return
+	}
+	self_.CloseNumber()
+}
+
+//export urnet_sidecar_storage_pairing_view_controller_compare
+func urnet_sidecar_storage_pairing_view_controller_compare(self C.uint64_t, key *C.char) {
+	defer cgoGuard("urnet_sidecar_storage_pairing_view_controller_compare")
+	self_, ok := resolveHandle[*sdk.SidecarStoragePairingViewController](uint64(self), "urnet_sidecar_storage_pairing_view_controller_compare")
+	if !ok {
+		return
+	}
+	self_.Compare(goString(key))
+}
+
+//export urnet_sidecar_storage_pairing_view_controller_confirm
+func urnet_sidecar_storage_pairing_view_controller_confirm(self C.uint64_t, numberVersion C.int64_t, matches C.bool) {
+	defer cgoGuard("urnet_sidecar_storage_pairing_view_controller_confirm")
+	self_, ok := resolveHandle[*sdk.SidecarStoragePairingViewController](uint64(self), "urnet_sidecar_storage_pairing_view_controller_confirm")
+	if !ok {
+		return
+	}
+	self_.Confirm(int64(numberVersion), bool(matches))
+}
+
+//export urnet_sidecar_storage_pairing_view_controller_dismiss_notice
+func urnet_sidecar_storage_pairing_view_controller_dismiss_notice(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_storage_pairing_view_controller_dismiss_notice")
+	self_, ok := resolveHandle[*sdk.SidecarStoragePairingViewController](uint64(self), "urnet_sidecar_storage_pairing_view_controller_dismiss_notice")
+	if !ok {
+		return
+	}
+	self_.DismissNotice()
+}
+
+//export urnet_sidecar_storage_pairing_view_controller_get_snapshot
+func urnet_sidecar_storage_pairing_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_storage_pairing_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarStoragePairingViewController](uint64(self), "urnet_sidecar_storage_pairing_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_storage_pairing_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_storage_pairing_view_controller_get_snapshot_since
+func urnet_sidecar_storage_pairing_view_controller_get_snapshot_since(self C.uint64_t, version C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_storage_pairing_view_controller_get_snapshot_since")
+	self_, ok := resolveHandle[*sdk.SidecarStoragePairingViewController](uint64(self), "urnet_sidecar_storage_pairing_view_controller_get_snapshot_since")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshotSince(int64(version))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_storage_pairing_view_controller_get_snapshot_since")
+}
+
+//export urnet_sidecar_storage_pairing_view_controller_load_newer
+func urnet_sidecar_storage_pairing_view_controller_load_newer(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_storage_pairing_view_controller_load_newer")
+	self_, ok := resolveHandle[*sdk.SidecarStoragePairingViewController](uint64(self), "urnet_sidecar_storage_pairing_view_controller_load_newer")
+	if !ok {
+		return
+	}
+	self_.LoadNewer()
+}
+
+//export urnet_sidecar_storage_pairing_view_controller_load_older
+func urnet_sidecar_storage_pairing_view_controller_load_older(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_storage_pairing_view_controller_load_older")
+	self_, ok := resolveHandle[*sdk.SidecarStoragePairingViewController](uint64(self), "urnet_sidecar_storage_pairing_view_controller_load_older")
+	if !ok {
+		return
+	}
+	self_.LoadOlder()
+}
+
+//export urnet_sidecar_storage_pairing_view_controller_offer
+func urnet_sidecar_storage_pairing_view_controller_offer(self C.uint64_t, key *C.char) {
+	defer cgoGuard("urnet_sidecar_storage_pairing_view_controller_offer")
+	self_, ok := resolveHandle[*sdk.SidecarStoragePairingViewController](uint64(self), "urnet_sidecar_storage_pairing_view_controller_offer")
+	if !ok {
+		return
+	}
+	self_.Offer(goString(key))
+}
+
+//export urnet_sidecar_storage_pairing_view_controller_open_pairing
+func urnet_sidecar_storage_pairing_view_controller_open_pairing(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_storage_pairing_view_controller_open_pairing")
+	self_, ok := resolveHandle[*sdk.SidecarStoragePairingViewController](uint64(self), "urnet_sidecar_storage_pairing_view_controller_open_pairing")
+	if !ok {
+		return
+	}
+	self_.OpenPairing()
+}
+
+//export urnet_sidecar_storage_pairing_view_controller_refresh
+func urnet_sidecar_storage_pairing_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_storage_pairing_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarStoragePairingViewController](uint64(self), "urnet_sidecar_storage_pairing_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sidecar_storage_pairing_view_controller_start
+func urnet_sidecar_storage_pairing_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_storage_pairing_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarStoragePairingViewController](uint64(self), "urnet_sidecar_storage_pairing_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_storage_pairing_view_controller_stop
+func urnet_sidecar_storage_pairing_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_storage_pairing_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarStoragePairingViewController](uint64(self), "urnet_sidecar_storage_pairing_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_sidecar_storage_pairing_view_controller_unpair
+func urnet_sidecar_storage_pairing_view_controller_unpair(self C.uint64_t, key *C.char) {
+	defer cgoGuard("urnet_sidecar_storage_pairing_view_controller_unpair")
+	self_, ok := resolveHandle[*sdk.SidecarStoragePairingViewController](uint64(self), "urnet_sidecar_storage_pairing_view_controller_unpair")
+	if !ok {
+		return
+	}
+	self_.Unpair(goString(key))
+}
+
+//export urnet_sidecar_storage_view_controller_add_listener
+func urnet_sidecar_storage_view_controller_add_listener(self C.uint64_t, listener_storage_view_changed C.urnet_sidecar_storage_view_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_storage_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarStorageViewController](uint64(self), "urnet_sidecar_storage_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarStorageViewListener
+	if listener_storage_view_changed != nil {
+		listener_ = &cAdapterSidecarStorageViewListener{cbStorageViewChanged: listener_storage_view_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_storage_view_controller_close
+func urnet_sidecar_storage_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_storage_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarStorageViewController](uint64(self), "urnet_sidecar_storage_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_storage_view_controller_dismiss_notice
+func urnet_sidecar_storage_view_controller_dismiss_notice(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_storage_view_controller_dismiss_notice")
+	self_, ok := resolveHandle[*sdk.SidecarStorageViewController](uint64(self), "urnet_sidecar_storage_view_controller_dismiss_notice")
+	if !ok {
+		return
+	}
+	self_.DismissNotice()
+}
+
+//export urnet_sidecar_storage_view_controller_get_cap_effect
+func urnet_sidecar_storage_view_controller_get_cap_effect(self C.uint64_t, byteCount C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_storage_view_controller_get_cap_effect")
+	self_, ok := resolveHandle[*sdk.SidecarStorageViewController](uint64(self), "urnet_sidecar_storage_view_controller_get_cap_effect")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetCapEffect(int64(byteCount))
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_storage_view_controller_get_snapshot
+func urnet_sidecar_storage_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_storage_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarStorageViewController](uint64(self), "urnet_sidecar_storage_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_storage_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_storage_view_controller_get_snapshot_since
+func urnet_sidecar_storage_view_controller_get_snapshot_since(self C.uint64_t, version C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_storage_view_controller_get_snapshot_since")
+	self_, ok := resolveHandle[*sdk.SidecarStorageViewController](uint64(self), "urnet_sidecar_storage_view_controller_get_snapshot_since")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshotSince(int64(version))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_storage_view_controller_get_snapshot_since")
+}
+
+//export urnet_sidecar_storage_view_controller_refresh
+func urnet_sidecar_storage_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_storage_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarStorageViewController](uint64(self), "urnet_sidecar_storage_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sidecar_storage_view_controller_resume_export
+func urnet_sidecar_storage_view_controller_resume_export(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_storage_view_controller_resume_export")
+	self_, ok := resolveHandle[*sdk.SidecarStorageViewController](uint64(self), "urnet_sidecar_storage_view_controller_resume_export")
+	if !ok {
+		return
+	}
+	self_.ResumeExport()
+}
+
+//export urnet_sidecar_storage_view_controller_save_cap
+func urnet_sidecar_storage_view_controller_save_cap(self C.uint64_t, partId *C.char, byteCount C.int64_t) {
+	defer cgoGuard("urnet_sidecar_storage_view_controller_save_cap")
+	self_, ok := resolveHandle[*sdk.SidecarStorageViewController](uint64(self), "urnet_sidecar_storage_view_controller_save_cap")
+	if !ok {
+		return
+	}
+	self_.SaveCap(goString(partId), int64(byteCount))
+}
+
+//export urnet_sidecar_storage_view_controller_set_backup_on
+func urnet_sidecar_storage_view_controller_set_backup_on(self C.uint64_t, on C.bool) {
+	defer cgoGuard("urnet_sidecar_storage_view_controller_set_backup_on")
+	self_, ok := resolveHandle[*sdk.SidecarStorageViewController](uint64(self), "urnet_sidecar_storage_view_controller_set_backup_on")
+	if !ok {
+		return
+	}
+	self_.SetBackupOn(bool(on))
+}
+
+//export urnet_sidecar_storage_view_controller_start
+func urnet_sidecar_storage_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_storage_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarStorageViewController](uint64(self), "urnet_sidecar_storage_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_storage_view_controller_start_export
+func urnet_sidecar_storage_view_controller_start_export(self C.uint64_t, dir *C.char) {
+	defer cgoGuard("urnet_sidecar_storage_view_controller_start_export")
+	self_, ok := resolveHandle[*sdk.SidecarStorageViewController](uint64(self), "urnet_sidecar_storage_view_controller_start_export")
+	if !ok {
+		return
+	}
+	self_.StartExport(goString(dir))
+}
+
+//export urnet_sidecar_storage_view_controller_stop
+func urnet_sidecar_storage_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_storage_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarStorageViewController](uint64(self), "urnet_sidecar_storage_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
 //export urnet_sidecar_support_add_listener
 func urnet_sidecar_support_add_listener(self C.uint64_t, listener_on_update C.urnet_sidecar_support_cb, listener_user_data unsafe.Pointer, outError **C.char) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_support_add_listener")
@@ -41634,17 +45242,16 @@ func urnet_sidecar_support_add_listener(self C.uint64_t, listener_on_update C.ur
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarSupportListener
 	if listener_on_update != nil {
-		listener_ = &cAdapterSidecarSupportListener{cbOnUpdate: listener_on_update, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarSupportListener{cbOnUpdate: listener_on_update, userData: listener_user_data}
 	}
 	r0, err := self_.AddListener(listener_)
 	if err != nil {
 		setErrorOut(outError, err)
 		return 0
 	}
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_support_add_notification_listener
@@ -41654,17 +45261,16 @@ func urnet_sidecar_support_add_notification_listener(self C.uint64_t, listener_o
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarSupportNotificationListener
 	if listener_on_notification != nil {
-		listener_ = &cAdapterSidecarSupportNotificationListener{cbOnNotification: listener_on_notification, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarSupportNotificationListener{cbOnNotification: listener_on_notification, userData: listener_user_data}
 	}
 	r0, err := self_.AddNotificationListener(listener_)
 	if err != nil {
 		setErrorOut(outError, err)
 		return 0
 	}
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_support_add_state_listener
@@ -41674,17 +45280,16 @@ func urnet_sidecar_support_add_state_listener(self C.uint64_t, listener_on_state
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarSupportStateListener
 	if listener_on_state_changed != nil {
-		listener_ = &cAdapterSidecarSupportStateListener{cbOnStateChanged: listener_on_state_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarSupportStateListener{cbOnStateChanged: listener_on_state_changed, userData: listener_user_data}
 	}
 	r0, err := self_.AddStateListener(listener_)
 	if err != nil {
 		setErrorOut(outError, err)
 		return 0
 	}
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_support_conversation
@@ -42004,6 +45609,440 @@ func urnet_sidecar_support_message_set_text(self C.uint64_t, text *C.char) {
 	self_.SetText(goString(text))
 }
 
+//export urnet_sidecar_support_view_controller_acknowledge_notice
+func urnet_sidecar_support_view_controller_acknowledge_notice(self C.uint64_t, textVersion C.int64_t, textRevision C.int64_t, locale *C.char) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_acknowledge_notice")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_acknowledge_notice")
+	if !ok {
+		return
+	}
+	self_.AcknowledgeNotice(int64(textVersion), int64(textRevision), goString(locale))
+}
+
+//export urnet_sidecar_support_view_controller_add_file
+func urnet_sidecar_support_view_controller_add_file(self C.uint64_t, name *C.char, path *C.char) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_add_file")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_add_file")
+	if !ok {
+		return
+	}
+	self_.AddFile(goString(name), goString(path))
+}
+
+//export urnet_sidecar_support_view_controller_add_listener
+func urnet_sidecar_support_view_controller_add_listener(self C.uint64_t, listener_support_changed C.urnet_sidecar_support_view_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_support_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarSupportViewListener
+	if listener_support_changed != nil {
+		listener_ = &cAdapterSidecarSupportViewListener{cbSupportChanged: listener_support_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_support_view_controller_attach
+func urnet_sidecar_support_view_controller_attach(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_attach")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_attach")
+	if !ok {
+		return
+	}
+	self_.Attach()
+}
+
+//export urnet_sidecar_support_view_controller_clear_reply
+func urnet_sidecar_support_view_controller_clear_reply(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_clear_reply")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_clear_reply")
+	if !ok {
+		return
+	}
+	self_.ClearReply()
+}
+
+//export urnet_sidecar_support_view_controller_close
+func urnet_sidecar_support_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_support_view_controller_close_attach
+func urnet_sidecar_support_view_controller_close_attach(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_close_attach")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_close_attach")
+	if !ok {
+		return
+	}
+	self_.CloseAttach()
+}
+
+//export urnet_sidecar_support_view_controller_close_bundle
+func urnet_sidecar_support_view_controller_close_bundle(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_close_bundle")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_close_bundle")
+	if !ok {
+		return
+	}
+	self_.CloseBundle()
+}
+
+//export urnet_sidecar_support_view_controller_close_erasure
+func urnet_sidecar_support_view_controller_close_erasure(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_close_erasure")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_close_erasure")
+	if !ok {
+		return
+	}
+	self_.CloseErasure()
+}
+
+//export urnet_sidecar_support_view_controller_close_notice
+func urnet_sidecar_support_view_controller_close_notice(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_close_notice")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_close_notice")
+	if !ok {
+		return
+	}
+	self_.CloseNotice()
+}
+
+//export urnet_sidecar_support_view_controller_delete
+func urnet_sidecar_support_view_controller_delete(self C.uint64_t, entry *C.char) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_delete")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_delete")
+	if !ok {
+		return
+	}
+	self_.Delete(goString(entry))
+}
+
+//export urnet_sidecar_support_view_controller_discard
+func urnet_sidecar_support_view_controller_discard(self C.uint64_t, clientRef *C.char) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_discard")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_discard")
+	if !ok {
+		return
+	}
+	self_.Discard(goString(clientRef))
+}
+
+//export urnet_sidecar_support_view_controller_erase_record
+func urnet_sidecar_support_view_controller_erase_record(self C.uint64_t, entry *C.char) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_erase_record")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_erase_record")
+	if !ok {
+		return
+	}
+	self_.EraseRecord(goString(entry))
+}
+
+//export urnet_sidecar_support_view_controller_get_snapshot
+func urnet_sidecar_support_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_support_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_support_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_support_view_controller_get_snapshot_since
+func urnet_sidecar_support_view_controller_get_snapshot_since(self C.uint64_t, version C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_support_view_controller_get_snapshot_since")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_get_snapshot_since")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshotSince(int64(version))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_support_view_controller_get_snapshot_since")
+}
+
+//export urnet_sidecar_support_view_controller_keep_editing
+func urnet_sidecar_support_view_controller_keep_editing(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_keep_editing")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_keep_editing")
+	if !ok {
+		return
+	}
+	self_.KeepEditing()
+}
+
+//export urnet_sidecar_support_view_controller_load_newer
+func urnet_sidecar_support_view_controller_load_newer(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_load_newer")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_load_newer")
+	if !ok {
+		return
+	}
+	self_.LoadNewer()
+}
+
+//export urnet_sidecar_support_view_controller_load_older
+func urnet_sidecar_support_view_controller_load_older(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_load_older")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_load_older")
+	if !ok {
+		return
+	}
+	self_.LoadOlder()
+}
+
+//export urnet_sidecar_support_view_controller_mark_seen
+func urnet_sidecar_support_view_controller_mark_seen(self C.uint64_t, key *C.char) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_mark_seen")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_mark_seen")
+	if !ok {
+		return
+	}
+	self_.MarkSeen(goString(key))
+}
+
+//export urnet_sidecar_support_view_controller_open_attach
+func urnet_sidecar_support_view_controller_open_attach(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_open_attach")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_open_attach")
+	if !ok {
+		return
+	}
+	self_.OpenAttach()
+}
+
+//export urnet_sidecar_support_view_controller_opened_notice
+func urnet_sidecar_support_view_controller_opened_notice(self C.uint64_t, textVersion C.int64_t, textRevision C.int64_t, locale *C.char) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_opened_notice")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_opened_notice")
+	if !ok {
+		return
+	}
+	self_.OpenedNotice(int64(textVersion), int64(textRevision), goString(locale))
+}
+
+//export urnet_sidecar_support_view_controller_read_bundle
+func urnet_sidecar_support_view_controller_read_bundle(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_read_bundle")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_read_bundle")
+	if !ok {
+		return
+	}
+	self_.ReadBundle()
+}
+
+//export urnet_sidecar_support_view_controller_refresh
+func urnet_sidecar_support_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sidecar_support_view_controller_remove_bundle
+func urnet_sidecar_support_view_controller_remove_bundle(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_remove_bundle")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_remove_bundle")
+	if !ok {
+		return
+	}
+	self_.RemoveBundle()
+}
+
+//export urnet_sidecar_support_view_controller_remove_file
+func urnet_sidecar_support_view_controller_remove_file(self C.uint64_t, key *C.char) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_remove_file")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_remove_file")
+	if !ok {
+		return
+	}
+	self_.RemoveFile(goString(key))
+}
+
+//export urnet_sidecar_support_view_controller_reply_to
+func urnet_sidecar_support_view_controller_reply_to(self C.uint64_t, entry *C.char) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_reply_to")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_reply_to")
+	if !ok {
+		return
+	}
+	self_.ReplyTo(goString(entry))
+}
+
+//export urnet_sidecar_support_view_controller_resend
+func urnet_sidecar_support_view_controller_resend(self C.uint64_t, clientRef *C.char) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_resend")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_resend")
+	if !ok {
+		return
+	}
+	self_.Resend(goString(clientRef))
+}
+
+//export urnet_sidecar_support_view_controller_restore
+func urnet_sidecar_support_view_controller_restore(self C.uint64_t, savedJson *C.char) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_restore")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_restore")
+	if !ok {
+		return
+	}
+	self_.Restore(goString(savedJson))
+}
+
+//export urnet_sidecar_support_view_controller_save
+func urnet_sidecar_support_view_controller_save(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_support_view_controller_save")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_save")
+	if !ok {
+		return nil
+	}
+	r0 := self_.Save()
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_support_view_controller_search
+func urnet_sidecar_support_view_controller_search(self C.uint64_t, query *C.char) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_search")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_search")
+	if !ok {
+		return
+	}
+	self_.Search(goString(query))
+}
+
+//export urnet_sidecar_support_view_controller_send
+func urnet_sidecar_support_view_controller_send(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_send")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_send")
+	if !ok {
+		return
+	}
+	self_.Send()
+}
+
+//export urnet_sidecar_support_view_controller_send_anyway
+func urnet_sidecar_support_view_controller_send_anyway(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_send_anyway")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_send_anyway")
+	if !ok {
+		return
+	}
+	self_.SendAnyway()
+}
+
+//export urnet_sidecar_support_view_controller_set_agents
+func urnet_sidecar_support_view_controller_set_agents(self C.uint64_t, mayWrite C.bool, mayAttach C.bool) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_set_agents")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_set_agents")
+	if !ok {
+		return
+	}
+	self_.SetAgents(bool(mayWrite), bool(mayAttach))
+}
+
+//export urnet_sidecar_support_view_controller_set_at_newest
+func urnet_sidecar_support_view_controller_set_at_newest(self C.uint64_t, atNewest C.bool) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_set_at_newest")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_set_at_newest")
+	if !ok {
+		return
+	}
+	self_.SetAtNewest(bool(atNewest))
+}
+
+//export urnet_sidecar_support_view_controller_set_bundle_checked
+func urnet_sidecar_support_view_controller_set_bundle_checked(self C.uint64_t, checked C.bool) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_set_bundle_checked")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_set_bundle_checked")
+	if !ok {
+		return
+	}
+	self_.SetBundleChecked(bool(checked))
+}
+
+//export urnet_sidecar_support_view_controller_set_draft
+func urnet_sidecar_support_view_controller_set_draft(self C.uint64_t, text *C.char) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_set_draft")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_set_draft")
+	if !ok {
+		return
+	}
+	self_.SetDraft(goString(text))
+}
+
+//export urnet_sidecar_support_view_controller_set_file_root
+func urnet_sidecar_support_view_controller_set_file_root(self C.uint64_t, directory *C.char) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_set_file_root")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_set_file_root")
+	if !ok {
+		return
+	}
+	self_.SetFileRoot(goString(directory))
+}
+
+//export urnet_sidecar_support_view_controller_set_files_checked
+func urnet_sidecar_support_view_controller_set_files_checked(self C.uint64_t, checked C.bool) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_set_files_checked")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_set_files_checked")
+	if !ok {
+		return
+	}
+	self_.SetFilesChecked(bool(checked))
+}
+
+//export urnet_sidecar_support_view_controller_set_filter
+func urnet_sidecar_support_view_controller_set_filter(self C.uint64_t, statusId *C.char) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_set_filter")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_set_filter")
+	if !ok {
+		return
+	}
+	self_.SetFilter(goString(statusId))
+}
+
+//export urnet_sidecar_support_view_controller_show_newest
+func urnet_sidecar_support_view_controller_show_newest(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_show_newest")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_show_newest")
+	if !ok {
+		return
+	}
+	self_.ShowNewest()
+}
+
+//export urnet_sidecar_support_view_controller_start
+func urnet_sidecar_support_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_support_view_controller_stop
+func urnet_sidecar_support_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_support_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarSupportViewController](uint64(self), "urnet_sidecar_support_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
 //export urnet_sidecar_team_accept_invite
 func urnet_sidecar_team_accept_invite(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_team_accept_invite")
@@ -42071,13 +46110,12 @@ func urnet_sidecar_team_add_listener(self C.uint64_t, listener_on_team_changed C
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarTeamListener
 	if listener_on_team_changed != nil {
-		listener_ = &cAdapterSidecarTeamListener{cbOnTeamChanged: listener_on_team_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarTeamListener{cbOnTeamChanged: listener_on_team_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_team_admin_events
@@ -42570,13 +46608,12 @@ func urnet_sidecar_threads_add_listener(self C.uint64_t, listener_on_change C.ur
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SidecarThreadsListener
 	if listener_on_change != nil {
-		listener_ = &cAdapterSidecarThreadsListener{cbOnChange: listener_on_change, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSidecarThreadsListener{cbOnChange: listener_on_change, userData: listener_user_data}
 	}
 	r0 := self_.AddListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_threads_drop
@@ -43564,13 +47601,12 @@ func urnet_subscription_balance_view_controller_add_purchase_confirmation_listen
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.PurchaseConfirmationListener
 	if listener_purchase_confirmation_state_changed != nil {
-		listener_ = &cAdapterPurchaseConfirmationListener{cbPurchaseConfirmationStateChanged: listener_purchase_confirmation_state_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterPurchaseConfirmationListener{cbPurchaseConfirmationStateChanged: listener_purchase_confirmation_state_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddPurchaseConfirmationListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_subscription_balance_view_controller_add_subscription_balance_change_listener
@@ -43580,13 +47616,12 @@ func urnet_subscription_balance_view_controller_add_subscription_balance_change_
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SubscriptionBalanceChangeListener
 	if listener_subscription_balance_changed != nil {
-		listener_ = &cAdapterSubscriptionBalanceChangeListener{cbSubscriptionBalanceChanged: listener_subscription_balance_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSubscriptionBalanceChangeListener{cbSubscriptionBalanceChanged: listener_subscription_balance_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddSubscriptionBalanceChangeListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_subscription_balance_view_controller_add_subscription_balance_fetch_error_listener
@@ -43596,13 +47631,12 @@ func urnet_subscription_balance_view_controller_add_subscription_balance_fetch_e
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SubscriptionBalanceFetchErrorListener
 	if listener_message != nil {
-		listener_ = &cAdapterSubscriptionBalanceFetchErrorListener{cbMessage: listener_message, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSubscriptionBalanceFetchErrorListener{cbMessage: listener_message, userData: listener_user_data}
 	}
 	r0 := self_.AddSubscriptionBalanceFetchErrorListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_subscription_balance_view_controller_add_subscription_jwt_out_of_sync_listener
@@ -43612,13 +47646,12 @@ func urnet_subscription_balance_view_controller_add_subscription_jwt_out_of_sync
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SubscriptionJwtOutOfSyncListener
 	if listener_subscription_jwt_out_of_sync != nil {
-		listener_ = &cAdapterSubscriptionJwtOutOfSyncListener{cbSubscriptionJwtOutOfSync: listener_subscription_jwt_out_of_sync, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSubscriptionJwtOutOfSyncListener{cbSubscriptionJwtOutOfSync: listener_subscription_jwt_out_of_sync, userData: listener_user_data}
 	}
 	r0 := self_.AddSubscriptionJwtOutOfSyncListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_subscription_balance_view_controller_cancel_purchase_confirmation
@@ -44142,13 +48175,12 @@ func urnet_subscription_state_tracker_add_subscription_state_listener(self C.uin
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.SubscriptionStateListener
 	if listener_subscription_state_changed != nil {
-		listener_ = &cAdapterSubscriptionStateListener{cbSubscriptionStateChanged: listener_subscription_state_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterSubscriptionStateListener{cbSubscriptionStateChanged: listener_subscription_state_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddSubscriptionStateListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_subscription_state_tracker_close
@@ -44720,13 +48752,12 @@ func urnet_wallet_view_controller_add_account_wallets_listener(self C.uint64_t, 
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.AccountWalletsListener
 	if listener_account_wallets_changed != nil {
-		listener_ = &cAdapterAccountWalletsListener{cbAccountWalletsChanged: listener_account_wallets_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterAccountWalletsListener{cbAccountWalletsChanged: listener_account_wallets_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddAccountWalletsListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_wallet_view_controller_add_is_removing_wallet_listener
@@ -44736,13 +48767,12 @@ func urnet_wallet_view_controller_add_is_removing_wallet_listener(self C.uint64_
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.IsRemovingWalletListener
 	if listener_state_changed != nil {
-		listener_ = &cAdapterIsRemovingWalletListener{cbStateChanged: listener_state_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterIsRemovingWalletListener{cbStateChanged: listener_state_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddIsRemovingWalletListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_wallet_view_controller_add_payments_listener
@@ -44752,13 +48782,12 @@ func urnet_wallet_view_controller_add_payments_listener(self C.uint64_t, listene
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.PaymentsListener
 	if listener_payments_changed != nil {
-		listener_ = &cAdapterPaymentsListener{cbPaymentsChanged: listener_payments_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterPaymentsListener{cbPaymentsChanged: listener_payments_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddPaymentsListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_wallet_view_controller_add_unpaid_byte_count_listener
@@ -44768,13 +48797,12 @@ func urnet_wallet_view_controller_add_unpaid_byte_count_listener(self C.uint64_t
 	if !ok {
 		return 0
 	}
-	calls := &listenerCalls{}
 	var listener_ sdk.UnpaidByteCountListener
 	if listener_state_changed != nil {
-		listener_ = &cAdapterUnpaidByteCountListener{cbStateChanged: listener_state_changed, userData: listener_user_data, calls: calls}
+		listener_ = &cAdapterUnpaidByteCountListener{cbStateChanged: listener_state_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddUnpaidByteCountListener(listener_)
-	return C.uint64_t(newListenerHandle(r0, calls))
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_wallet_view_controller_close

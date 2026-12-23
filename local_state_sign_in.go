@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The sign-in fence of a network space's local state.
 //
 // A sign-out removes the account's state from the space: Logout, a rejected
@@ -59,6 +61,22 @@ func (self *LocalState) currentSignIn() localStateSignIn {
 func (self *LocalState) signOutWithLock() {
 	self.signInGeneration += 1
 	self.signedOut = true
+	self.setSignInMarkWithLock()
+}
+
+// A number of its own for each sign-in and for the time after each sign-out,
+// even while signed in.
+func (self *LocalState) setSignInMarkWithLock() {
+	mark := 2 * self.signInGeneration
+	if self.signedOut {
+		mark += 1
+	}
+	self.signInMark.Store(mark)
+}
+
+// Whether the mark is one after a sign-out, with no sign-in since.
+func isSignedOutMark(mark uint64) bool {
+	return mark%2 == 1
 }
 
 // A committed or confirmed auth state that holds a credential is a sign-in:
@@ -66,6 +84,7 @@ func (self *LocalState) signOutWithLock() {
 func (self *LocalState) signInStoredWithLock(state persistedLocalAuthState) {
 	if state.ByJwt != "" || state.ByClientJwt != "" {
 		self.signedOut = false
+		self.setSignInMarkWithLock()
 	}
 }
 

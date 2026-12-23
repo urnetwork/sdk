@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The device's raw compute routes (DESIGN-COMPUTE §14.3, §48.9). Each
@@ -54,6 +56,9 @@ type ComputeApiError struct {
 	StatusCode   int
 	Code         string
 	RetryAfterMs int64
+	// For a purchase past a limit, the most that can be bought now; 0 when none
+	// was said.
+	MaxNanoUsd int64
 }
 
 func (self *ComputeApiError) Error() string {
@@ -331,9 +336,10 @@ func computeApiResultOf(body []byte, err error) (*ComputeApiResult, error) {
 			refusal := struct {
 				Code         string `json:"code"`
 				RetryAfterMs int64  `json:"retry_after_ms"`
+				MaxNanoUsd   int64  `json:"max_nano_usd"`
 			}{}
 			if json.Unmarshal(statusErr.Body, &refusal) == nil && refusal.Code != "" {
-				return nil, &ComputeApiError{StatusCode: statusErr.StatusCode, Code: refusal.Code, RetryAfterMs: max(refusal.RetryAfterMs, 0)}
+				return nil, &ComputeApiError{StatusCode: statusErr.StatusCode, Code: refusal.Code, RetryAfterMs: max(refusal.RetryAfterMs, 0), MaxNanoUsd: max(refusal.MaxNanoUsd, 0)}
 			}
 		}
 		return nil, err

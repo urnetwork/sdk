@@ -1,0 +1,42 @@
+//go:build !ios_extension && !js && !sidecar_http && ((ios && !macos) || android)
+
+// Phones have no daemon (sidecar_remote_dial_mobile.go): the hold is unavailable, unsupported, and starts nothing.
+
+package sdk
+
+import (
+	"context"
+
+	"github.com/urnetwork/sidecar"
+)
+
+type sidecarDaemonPhone struct{}
+
+func newSidecarDaemonHost() sidecarDaemonHost {
+	return &sidecarDaemonPhone{}
+}
+
+// See sidecarDaemonHost.
+func (self *sidecarDaemonPhone) version() string {
+	return sidecar.Version
+}
+
+// See sidecarDaemonHost.
+func (self *sidecarDaemonPhone) reasonOf(err error) (string, string) {
+	return SidecarDaemonReasonUnsupported, ""
+}
+
+// See sidecarDaemonHost.
+func (self *sidecarDaemonPhone) canStart() bool {
+	return false
+}
+
+// See sidecarDaemonHost.
+func (self *sidecarDaemonPhone) findUr(urPath string) (string, string) {
+	return "", ""
+}
+
+// See sidecarDaemonHost.
+func (self *sidecarDaemonPhone) runUr(ctx context.Context, path string, args []string) (*sidecarDaemonUrAnswer, error) {
+	return nil, errSidecarRemoteUnsupported
+}

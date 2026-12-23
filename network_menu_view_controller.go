@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 package sdk
 
@@ -400,6 +400,9 @@ type NetworkMenuSnapshot struct {
 	ThreadAmber     bool
 	// Even an unchanged count can represent different work. Invalidate old clicks.
 	ThreadVersion int64
+	// The menu's rows for all of the above, in order: what a menu draws. Never
+	// nil.
+	Rows *NetworkMenuRowList
 	// the state's version: later for each change, its lists alone included
 	// (snapshot_versions.go)
 	Version int64
@@ -912,7 +915,7 @@ func (self *NetworkMenuViewController) snapshotWithLock() *NetworkMenuSnapshot {
 		programsState, rows, programOverflowCount = programSection.readout()
 		programs.addAll(rows...)
 	}
-	return &NetworkMenuSnapshot{
+	snapshot := &NetworkMenuSnapshot{
 		ShowPairDevice:        storage.showPair,
 		ShowSyncStatus:        storage.showSync,
 		SyncHolder:            storage.holder,
@@ -936,6 +939,9 @@ func (self *NetworkMenuViewController) snapshotWithLock() *NetworkMenuSnapshot {
 		ThreadProblems: threads.problems, ThreadAmber: threads.amber,
 		Version: int64(self.stateVersion),
 	}
+	snapshot.Rows = NewNetworkMenuRowList()
+	snapshot.Rows.addAll(networkMenuRowsOf(snapshot)...)
+	return snapshot
 }
 
 // Marks a change of the state for the publish loop. Callers hold stateLock.

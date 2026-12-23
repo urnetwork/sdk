@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The blocker's network updates (connect issue 80; connect ip_blocker_update.go

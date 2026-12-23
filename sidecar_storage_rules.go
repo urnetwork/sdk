@@ -1,0 +1,199 @@
+//go:build !ios_extension && (!js || sidecar_page)
+
+package sdk
+
+// sidecar_storage_rules.go -- what the storage's status means to a person: where
+// the network's data lives, what of it this device holds, and what waits
+// (DESIGN-UI.md ST2, ST3, ST4, ST17).
+
+// Where the network's data lives (SidecarStorageWhere.Id).
+const (
+	// a compute plan's or Team's hosted store
+	SidecarStorageWhereHosted = "hosted"
+	// each device keeps its own: "On this device"
+	SidecarStorageWhereIsland = "island"
+	// "On nas, your store indexer"
+	SidecarStorageWhereIndexer = "indexer"
+	// "On ravenwood-store, your VM in Google Cloud project sam-home"
+	SidecarStorageWhereCloudVm = "cloud_vm"
+	// "on your indexer enclave, on its disk at Hippius", until EndsAtMillis
+	SidecarStorageWhereProviderEnclave = "provider_enclave"
+	// "on your confidential VM in Google Cloud project sam-home"
+	SidecarStorageWhereCloudEnclave = "cloud_enclave"
+)
+
+// The cloud a holder runs in (SidecarStorageWhere.CloudId).
+const (
+	SidecarStorageCloudGoogle = "gcp"
+	SidecarStorageCloudAws    = "aws"
+)
+
+// What of the storage this device holds (SidecarStoragePart.Id).
+const (
+	SidecarStoragePartStore = "store"
+	SidecarStoragePartCache = "cache"
+)
+
+// What waits for the holder (SidecarStorageSync.StateId).
+const (
+	SidecarStorageSyncWaiting = "waiting"
+	SidecarStorageSyncOffline = "offline"
+)
+
+// What follows from a cap below what is used (GetCapEffect).
+const (
+	SidecarStorageCapFits = "fits"
+	// a store refuses new files, mail and history until there is room
+	SidecarStorageCapRefuses = "refuses"
+	// a cache lets go of what was used longest ago, never what waits to sync or
+	// is kept offline
+	SidecarStorageCapLetsGo = "lets_go"
+)
+
+// Where the network's data lives.
+type SidecarStorageWhere struct {
+	// a SidecarStorageWhere* value
+	Id string `json:"id"`
+	// the device, provider, cloud and account the sentence names, "" where the
+	// place names none
+	HolderName   string `json:"holder_name"`
+	ProviderName string `json:"provider_name"`
+	CloudId      string `json:"cloud_id"`
+	AccountName  string `json:"account_name"`
+	// this device holds it
+	HolderThis      bool `json:"holder_this"`
+	HolderReachable bool `json:"holder_reachable"`
+	// a provider's enclave whose balance ran out: when its disk is deleted, 0
+	// for none. Count to it at each draw
+	EndsAtMillis int64 `json:"ends_at_millis"`
+	// hosted, after a change of plan: the grace's kind and end, "" and 0 for none
+	GraceId           string `json:"grace_id"`
+	GraceEndsAtMillis int64  `json:"grace_ends_at_millis"`
+}
+
+// This device's part of the storage.
+type SidecarStoragePart struct {
+	// SidecarStoragePartStore or SidecarStoragePartCache
+	Id            string `json:"id"`
+	UsedByteCount int64  `json:"used_byte_count"`
+	// 0 for no cap
+	CapByteCount int64 `json:"cap_byte_count"`
+	// the store's disk, 0 when not known
+	DiskByteCount     int64 `json:"disk_byte_count"`
+	DiskFreeByteCount int64 `json:"disk_free_byte_count"`
+}
+
+// The quiet sync status (ST2).
+type SidecarStorageSync struct {
+	// a SidecarStorageSync* value
+	StateId     string `json:"state_id"`
+	HolderName  string `json:"holder_name"`
+	QueuedCount int64  `json:"queued_count"`
+}
+
+// Where the data lives; nil where the status does not say all that the sentence
+// names, which is never drawn with a hole in it.
+func sidecarStorageWhereOf(status *SidecarStorageStatus) *SidecarStorageWhere {
+	if status == nil {
+		return nil
+	}
+	where := &SidecarStorageWhere{HolderThis: status.HolderThis, HolderReachable: status.HolderReachable || status.HolderThis}
+	switch status.Mode {
+	case SidecarStorageStoreHosted:
+		where.Id = SidecarStorageWhereHosted
+		if status.GraceKind != "" {
+			where.GraceId, where.GraceEndsAtMillis = status.GraceKind, status.GraceEndMillis
+		}
+		return where
+	case SidecarStorageStoreIsland:
+		where.Id = SidecarStorageWhereIsland
+		return where
+	case SidecarStorageStoreNetwork:
+	default:
+		return nil
+	}
+	where.HolderName = sidecarShownName(status.Holder)
+	where.AccountName = sidecarShownName(status.HolderAccount)
+	where.CloudId = status.HolderCloud
+	inCloud := where.CloudId != ""
+	if inCloud && (where.CloudId != SidecarStorageCloudGoogle && where.CloudId != SidecarStorageCloudAws || where.AccountName == "") {
+		return nil
+	}
+	switch {
+	case status.HolderEnclave && inCloud:
+		where.Id = SidecarStorageWhereCloudEnclave
+		return where
+	case status.HolderEnclave:
+		where.Id = SidecarStorageWhereProviderEnclave
+		where.ProviderName = sidecarShownName(status.HolderProvider)
+		where.EndsAtMillis = status.HolderEndMillis
+		if where.ProviderName == "" {
+			return nil
+		}
+		return where
+	case where.HolderName == "":
+		return nil
+	case inCloud:
+		where.Id = SidecarStorageWhereCloudVm
+	default:
+		where.Id = SidecarStorageWhereIndexer
+	}
+	return where
+}
+
+// What of the storage this device holds: its store, or its cache of one another
+// device holds. Nil for the hosted store, which has no cap of this device's.
+func sidecarStoragePartOf(status *SidecarStorageStatus) *SidecarStoragePart {
+	switch {
+	case status == nil || status.Mode != SidecarStorageStoreIsland && status.Mode != SidecarStorageStoreNetwork:
+		return nil
+	case status.HolderThis:
+		return &SidecarStoragePart{
+			Id:                SidecarStoragePartStore,
+			UsedByteCount:     status.StoreByteCount,
+			CapByteCount:      status.CapByteCount,
+			DiskByteCount:     status.DiskByteCount,
+			DiskFreeByteCount: status.DiskFreeByteCount,
+		}
+	case status.Mode == SidecarStorageStoreNetwork:
+		return &SidecarStoragePart{Id: SidecarStoragePartCache, UsedByteCount: status.CacheByteCount, CapByteCount: status.CacheCapByteCount}
+	}
+	return nil
+}
+
+// The sync status's line: nil while nothing waits and the holder answers, and on
+// a device with no write queue, which an island and the holder have not.
+func sidecarStorageSyncOf(status *SidecarStorageStatus) *SidecarStorageSync {
+	if status == nil || status.Mode != SidecarStorageStoreNetwork || status.HolderThis || status.QueuedCount < 0 ||
+		status.HolderReachable && status.QueuedCount == 0 {
+		return nil
+	}
+	sync := &SidecarStorageSync{StateId: SidecarStorageSyncWaiting, HolderName: sidecarShownName(status.Holder), QueuedCount: int64(status.QueuedCount)}
+	if !status.HolderReachable {
+		sync.StateId = SidecarStorageSyncOffline
+	}
+	if sync.HolderName == "" {
+		return nil
+	}
+	return sync
+}
+
+// "Storage full on nas": the holder's name while its store is at its cap, else
+// "".
+func sidecarStorageFullHolder(status *SidecarStorageStatus) string {
+	if status == nil || !status.Full || status.Mode != SidecarStorageStoreIsland && status.Mode != SidecarStorageStoreNetwork {
+		return ""
+	}
+	return sidecarShownName(status.Holder)
+}
+
+// What follows from a cap of byteCount on part, 0 for no cap.
+func (self *SidecarStoragePart) capEffect(byteCount int64) string {
+	switch {
+	case byteCount <= 0 || self.UsedByteCount < byteCount:
+		return SidecarStorageCapFits
+	case self.Id == SidecarStoragePartStore:
+		return SidecarStorageCapRefuses
+	}
+	return SidecarStorageCapLetsGo
+}

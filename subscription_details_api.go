@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // GET /subscription/details: one entry per store billing the network, with

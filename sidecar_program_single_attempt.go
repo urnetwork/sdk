@@ -1,4 +1,4 @@
-//go:build !ios_extension && !sidecar_http && !js
+//go:build !ios_extension && !sidecar_http && (!js || sidecar_page)
 
 // A confirmed edit to one member's program. Network, version and selection
 // must survive the remote call and a second read of the stored program.

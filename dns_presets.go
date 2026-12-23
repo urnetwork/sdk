@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The third-party DNS presets (connect ADBLOCK3RD.md): the catalog of
 // resolvers built into the sdk, the selection a DnsResolverSettings carries
 // (PresetId and PresetPersonalId), and the expansion of a selection into the

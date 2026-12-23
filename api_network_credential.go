@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // Which credential an API request carries (AUTHZ-CLIENT.md).

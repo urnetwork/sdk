@@ -31,8 +31,9 @@
 //	                          when the app leaves, and take up from where they left when it comes back (§6.5, §20.7)
 //
 // A listener is never called with a lock held, each on a goroutine of its own, so a slow or panicking listener holds no
-// loop and no other listener: past EventSubscriberBufferCount waiting, its text deltas are dropped, never message_end,
-// which carries the whole message. An irreducible Work overflow ends only its delivery generation after any owned
+// loop and no other listener. Text that waits for it is joined and never dropped; past EventSubscriberBufferCount events
+// or EventSubscriberByteCount bytes of what cannot be joined it is told of the gap by a view_gap event and goes on
+// (sidecar_harness_watch.go). An irreducible Work overflow ends only its delivery generation after any owned
 // poll channel is closed. keep: false details are held in memory only: nothing here writes an event to the
 // app's storage. Attach, Harnesses, Manage, Launch, Watch, Unmanage, Runs and Continue are HARN-M14's and CTXH's.
 //
@@ -47,6 +48,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/urnetwork/connect"
 
@@ -103,7 +105,8 @@ type SidecarHarness struct {
 
 	stateLock sync.Mutex
 	listening *sidecarHarnessListening
-	listeners map[int]*sidecarHarnessListenerQueue
+	// the app's listeners and the sdk's own watches
+	listeners map[int]*sidecarHarnessWatch
 	nextId    int
 	// removes the Harness subscription the listeners take, nil while none is added
 	unsubscribe func()
@@ -216,7 +219,7 @@ func newSidecarHarnessOver(args *sidecarComputeArgs, harness *sidecar.Harness, h
 		clock:            clock,
 		host:             host,
 		harness:          harness,
-		listeners:        map[int]*sidecarHarnessListenerQueue{},
+		listeners:        map[int]*sidecarHarnessWatch{},
 		agentIdDetaches:  map[sidecar.Id]func(){},
 		remoteAgents:     map[string]*sidecarControlHarnessAgentReply{},
 		remoteAgentStops: map[string]func(){},
@@ -473,8 +476,29 @@ func (self *SidecarHarness) Agents() (string, error) {
 			}
 			return sidecarHarnessJson(states)
 		}
-		return sidecarHarnessJson(self.harness.AgentStates(self.ctx()))
+		return sidecarHarnessJson(self.agentStates())
 	})
+}
+
+// The agents open in this Harness. On the remote backend, the daemon's, or the ones this view knows of where the daemon
+// does not answer or is too old to: a view controller reads them with no lock held.
+func (self *SidecarHarness) agentStates() []*sidecarHarnessAgentState {
+	if self.harness != nil {
+		return self.harness.AgentStates(self.ctx())
+	}
+	if states, err := self.remoteAgentStates(); err == nil {
+		return states
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	states := []*sidecarHarnessAgentState{}
+	for _, reply := range self.remoteAgents {
+		states = append(states, &sidecarHarnessAgentState{
+			RunActivity: reply.RunActivity, Task: reply.Task, HarnessSettings: reply.HarnessSettings, Agent: reply.Agent,
+			Name: reply.Name, Model: reply.Model, Strength: reply.Strength, Run: reply.Run, Running: reply.Running,
+		})
+	}
+	return states
 }
 
 // The daemon's open agents. Each one is reached from here on, so a listener hears it as it hears the agents this view
@@ -584,133 +608,69 @@ func (self *SidecarHarness) setForeground(foreground bool, appReport bool) {
 	}
 }
 
-// One listener's queue: its events in order on a goroutine of its own, text deltas past the bound dropped, never
-// message_end or any other event.
-type sidecarHarnessListenerQueue struct {
-	listener SidecarHarnessListener
-	bound    int
-
-	stateLock sync.Mutex
-	events    []string
-	deltas    int
-	wake      chan struct{}
-	closed    bool
-}
-
-// A queue for listener, its delta bound settings', its goroutine started.
-func newSidecarHarnessListenerQueue(listener SidecarHarnessListener, bound int) *sidecarHarnessListenerQueue {
-	queue := &sidecarHarnessListenerQueue{listener: listener, bound: max(bound, 1), wake: make(chan struct{}, 1)}
-	go connect.HandleError(queue.run)
-	return queue
-}
-
-// Queues one event's JSON without waiting: a delta past the bound is dropped.
-func (self *sidecarHarnessListenerQueue) offer(eventJson string, delta bool) {
-	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		if self.closed || (delta && self.bound <= self.deltas) {
-			return
-		}
-		self.events = append(self.events, eventJson)
-		if delta {
-			self.deltas += 1
-		}
-	}()
-	select {
-	case self.wake <- struct{}{}:
-	default:
-	}
-}
-
-// Calls the listener with each queued event in order, until closed; a listener's panic is its own.
-func (self *sidecarHarnessListenerQueue) run() {
-	for {
-		events, closed := func() ([]string, bool) {
-			self.stateLock.Lock()
-			defer self.stateLock.Unlock()
-			events := self.events
-			self.events = nil
-			self.deltas = 0
-			return events, self.closed
-		}()
-		if closed {
-			return
-		}
-		for _, eventJson := range events {
-			connect.HandleError(func() { self.listener.OnEvent(eventJson) })
-		}
-		<-self.wake
-	}
-}
-
-// Stops the queue's goroutine.
-func (self *sidecarHarnessListenerQueue) close() {
-	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		self.closed = true
-	}()
-	select {
-	case self.wake <- struct{}{}:
-	default:
-	}
-}
-
 // Adds listener for every agent's events; Close removes it. While one is added, the person is attached to the agents'
 // runs, so a run may ask them.
 func (self *SidecarHarness) AddListener(listener SidecarHarnessListener) Sub {
 	sub, _ := traceWithReturn(func() Sub {
-		self.listenLock.Lock()
-		defer self.listenLock.Unlock()
-		queue := newSidecarHarnessListenerQueue(listener, self.settings.EventSubscriberBufferCount)
-		id, start := func() (int, *sidecarHarnessListening) {
-			self.stateLock.Lock()
-			defer self.stateLock.Unlock()
-			id := self.nextId
-			self.nextId++
-			self.listeners[id] = queue
-			if self.listening != nil {
-				return id, nil
-			}
-			generation := &sidecarHarnessListening{}
-			generation.batcher = sidecar.NewHarnessEventBatcher(self.settings, self.clock, func(event *sidecar.HarnessEvent) {
-				self.deliver(generation, event)
-			})
-			self.listening = generation
-			return id, generation
-		}()
-		if start != nil {
-			self.listen(start)
-		}
-		return newSub(func() {
-			self.removeListener(id)
-		})
+		return self.addWatch(newSidecarHarnessListenerWatch(self.settings, listener))
 	})
 	return sub
+}
+
+// Adds watch to the feed, which its first starts; Close removes it.
+func (self *SidecarHarness) addWatch(watch *sidecarHarnessWatch) Sub {
+	self.listenLock.Lock()
+	defer self.listenLock.Unlock()
+	id, start := func() (int, *sidecarHarnessListening) {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		id := self.nextId
+		self.nextId++
+		self.listeners[id] = watch
+		if self.listening != nil {
+			return id, nil
+		}
+		return id, self.newListeningWithLock()
+	}()
+	if start != nil {
+		self.listen(start)
+	}
+	return newSub(func() {
+		self.removeListener(id)
+	})
+}
+
+// A new feed, now the one that listens.
+func (self *SidecarHarness) newListeningWithLock() *sidecarHarnessListening {
+	generation := &sidecarHarnessListening{}
+	generation.batcher = sidecar.NewHarnessEventBatcher(self.settings, self.clock, func(event *sidecar.HarnessEvent) {
+		self.deliver(generation, event)
+	})
+	self.listening = generation
+	return generation
 }
 
 // Retires the generation atomically with removal of its last listener.
 func (self *SidecarHarness) removeListener(id int) {
 	self.listenLock.Lock()
 	defer self.listenLock.Unlock()
-	queue, end := func() (*sidecarHarnessListenerQueue, *sidecarHarnessListening) {
+	watch, end := func() (*sidecarHarnessWatch, *sidecarHarnessListening) {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		queue, present := self.listeners[id]
+		watch, present := self.listeners[id]
 		if !present {
 			return nil, nil
 		}
 		delete(self.listeners, id)
 		if len(self.listeners) != 0 {
-			return queue, nil
+			return watch, nil
 		}
 		end := self.listening
 		self.listening = nil
-		return queue, end
+		return watch, end
 	}()
-	if queue != nil {
-		queue.close()
+	if watch != nil {
+		watch.close()
 	}
 	if end != nil {
 		self.unlisten(end)
@@ -725,27 +685,85 @@ func (self *SidecarHarness) acceptEvent(generation *sidecarHarnessListening, eve
 	}
 }
 
-// Closes only the generation whose batcher overran its bound.
+// Closes only the generation whose batcher overran its bound. The app's listeners end with it, each told so; the sdk's own
+// watches go on with a new one, each told of what it missed.
 func (self *SidecarHarness) overflowed(generation *sidecarHarnessListening, err error) {
 	self.listenLock.Lock()
 	defer self.listenLock.Unlock()
-	queues := func() map[int]*sidecarHarnessListenerQueue {
+	ended, watches, current := func() ([]*sidecarHarnessWatch, []*sidecarHarnessWatch, bool) {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.listening != generation {
+			return nil, nil, false
+		}
+		var ended, watches []*sidecarHarnessWatch
+		for id, watch := range self.listeners {
+			if watch.isListener {
+				ended = append(ended, watch)
+				delete(self.listeners, id)
+			} else {
+				watches = append(watches, watch)
+			}
+		}
+		self.listening = nil
+		return ended, watches, true
+	}()
+	if !current {
+		return
+	}
+	connect.DefaultLogger().Warningf("[sdk harness] %v", err)
+	for _, watch := range ended {
+		watch.end()
+	}
+	self.unlisten(generation)
+	if len(watches) == 0 {
+		return
+	}
+	for _, watch := range watches {
+		watch.lose("", 0)
+	}
+	self.listen(func() *sidecarHarnessListening {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		return self.newListeningWithLock()
+	}())
+}
+
+// Takes a feed up again whose subscription to the Harness fell behind and was removed.
+func (self *SidecarHarness) feedFellBehind(generation *sidecarHarnessListening) {
+	self.listenLock.Lock()
+	defer self.listenLock.Unlock()
+	if !self.isListening(generation) {
+		return
+	}
+	self.loseEvents(generation, "", 0)
+	self.subscribe(generation)
+}
+
+func (self *SidecarHarness) isListening(generation *sidecarHarnessListening) bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.listening == generation
+}
+
+// Tells who listens to agentId, "" for every agent, that its events after the seq were lost.
+func (self *SidecarHarness) loseEvents(generation *sidecarHarnessListening, agentId string, after uint64) {
+	watches := func() []*sidecarHarnessWatch {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		if self.listening != generation {
 			return nil
 		}
-		queues := self.listeners
-		self.listeners = map[int]*sidecarHarnessListenerQueue{}
-		self.listening = nil
-		return queues
-	}()
-	if queues != nil {
-		connect.DefaultLogger().Warningf("[sdk harness] %v", err)
-		for _, queue := range queues {
-			queue.close()
+		var watches []*sidecarHarnessWatch
+		for _, watch := range self.listeners {
+			if agentId == "" || watch.agentId == "" || watch.agentId == agentId {
+				watches = append(watches, watch)
+			}
 		}
-		self.unlisten(generation)
+		return watches
+	}()
+	for _, watch := range watches {
+		watch.lose(agentId, after)
 	}
 }
 
@@ -763,17 +781,22 @@ func (self *SidecarHarness) listen(generation *sidecarHarnessListening) {
 		}
 		return
 	}
-	unsubscribe := self.harness.Subscribe(func(event *sidecar.HarnessEvent) {
-		self.acceptEvent(generation, event)
-	})
-	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		self.unsubscribe = unsubscribe
-	}()
+	self.subscribe(generation)
 	for _, agent := range self.harness.Agents() {
 		self.attachWhileListened(agent)
 	}
+}
+
+// Subscribes the feed to the Harness under listenLock.
+func (self *SidecarHarness) subscribe(generation *sidecarHarnessListening) {
+	unsubscribe := self.harness.SubscribeUntilBehind(func(event *sidecar.HarnessEvent) {
+		self.acceptEvent(generation, event)
+	}, func() {
+		connect.HandleError(func() { self.feedFellBehind(generation) })
+	})
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.unsubscribe = unsubscribe
 }
 
 // Ends a retired feed under listenLock, outside stateLock. A late input or timer can only reach its old batcher.
@@ -841,10 +864,6 @@ func (self *SidecarHarness) detach(agentId sidecar.Id) {
 
 // Hands a batched event to its current listener generation, never waiting on an app callback.
 func (self *SidecarHarness) deliver(generation *sidecarHarnessListening, event *sidecar.HarnessEvent) {
-	encoded, err := event.Json()
-	if err != nil {
-		return
-	}
 	var requestId string
 	if event.Enclave == "" && event.Type == sidecar.HarnessEventUiRequest && self.harness == nil {
 		if request := event.UiRequest(); request != nil {
@@ -859,8 +878,7 @@ func (self *SidecarHarness) deliver(generation *sidecarHarnessListening, event *
 			spawned, _ = self.harness.Agent(id)
 		}
 	}
-	delta := event.Type == sidecar.HarnessEventMessageUpdate
-	queues := func() []*sidecarHarnessListenerQueue {
+	watches := func() []*sidecarHarnessWatch {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		if self.listening != generation {
@@ -872,14 +890,16 @@ func (self *SidecarHarness) deliver(generation *sidecarHarnessListening, event *
 		if spawned != nil {
 			self.attachWhileListenedWithLock(spawned)
 		}
-		queues := make([]*sidecarHarnessListenerQueue, 0, len(self.listeners))
-		for _, queue := range self.listeners {
-			queues = append(queues, queue)
+		watches := make([]*sidecarHarnessWatch, 0, len(self.listeners))
+		for _, watch := range self.listeners {
+			if watch.wants(event) {
+				watches = append(watches, watch)
+			}
 		}
-		return queues
+		return watches
 	}()
-	for _, queue := range queues {
-		queue.offer(string(encoded), delta)
+	for _, watch := range watches {
+		watch.offer(event)
 	}
 }
 
@@ -969,10 +989,7 @@ func (self *SidecarHarness) removeRemoteAgent(agentId string) {
 // Long-polls harness.events for agentId until its poll is cancelled, handing each event to the batcher in order; once
 // the agent closed the poll ends, and after a failure it calls again once its wait passes.
 func (self *SidecarHarness) pollRemote(agentId string) {
-	remote := self.remote()
-	dialer, ownSession := remote.(interface {
-		dialOwn(ctx context.Context) (sidecarControlChannel, error)
-	})
+	poll := newSidecarHarnessRemotePoll(self.remote())
 	ctx, cancel := context.WithCancel(self.ctx())
 	done := make(chan struct{})
 	generation := func() *sidecarHarnessListening {
@@ -986,7 +1003,7 @@ func (self *SidecarHarness) pollRemote(agentId string) {
 			cancel()
 			// The owned session can be closed without waiting for the foreground channel.
 			// A backend without dialOwn keeps its former cancel-only fallback.
-			if ownSession {
+			if poll.dialer != nil {
 				<-done
 			}
 		}
@@ -1010,58 +1027,18 @@ func (self *SidecarHarness) pollRemote(agentId string) {
 			}
 		}()
 		defer cancel()
-		var channel sidecarControlChannel
-		defer func() {
-			if channel != nil {
-				channel.close()
-			}
-		}()
-		callTimeout := defaultSidecarRemoteSettings().CallTimeout
-		if backend, ok := remote.(*sidecarRemoteBackend); ok {
-			callTimeout = backend.settings.CallTimeout
-			stop := context.AfterFunc(backend.ctx, cancel)
-			defer stop()
-		}
+		defer poll.close()
+		defer poll.endWithBackend(cancel)()
 		after := uint64(0)
 		failures := 0
 		waitMs := self.settings.DaemonViewWait.Milliseconds()
 		for ctx.Err() == nil {
-			if 0 < failures {
-				wait := self.settings.ManageLinkReconnectBase
-				for i := 1; i < failures && wait < self.settings.ManageLinkReconnectMax; i += 1 {
-					wait *= 2
-				}
-				select {
-				case <-ctx.Done():
-					return
-				case <-self.clock.After(min(wait, self.settings.ManageLinkReconnectMax)):
-				}
+			if !self.waitAfterFailures(ctx, failures) {
+				return
 			}
 			reply := &sidecarControlHarnessEventsReply{}
 			params := &sidecarControlHarnessEventsParams{Network: self.network(), Agent: agentId, After: after, WaitMs: waitMs}
-			var err error
-			if !ownSession {
-				err = remote.call(ctx, sidecarControlMethodHarnessEvents, params, true, reply)
-			} else {
-				callCtx, finish := context.WithTimeout(ctx, callTimeout)
-				if channel == nil {
-					channel, err = dialer.dialOwn(callCtx)
-				}
-				if err == nil && channel != nil {
-					err = callCtx.Err()
-					if err == nil {
-						err = channel.call(callCtx, sidecarControlMethodHarnessEvents, params, true, reply)
-					}
-				} else if err == nil {
-					err = errSidecarRemoteOffline
-				}
-				finish()
-				var refusal *sidecarControlError
-				if err != nil && channel != nil && !errors.As(err, &refusal) {
-					channel.close()
-					channel = nil
-				}
-			}
+			err := poll.call(ctx, sidecarControlMethodHarnessEvents, params, reply)
 			if ctx.Err() != nil {
 				return
 			}
@@ -1075,6 +1052,11 @@ func (self *SidecarHarness) pollRemote(agentId string) {
 				current.RunActivity = reply.RunActivity
 			}
 			self.stateLock.Unlock()
+			if reply.Gap && 0 < after {
+				// the daemon no longer holds what followed after: what the batcher holds from before goes first
+				generation.batcher.Flush()
+				self.loseEvents(generation, agentId, after)
+			}
 			for _, raw := range reply.Events {
 				event := &sidecar.HarnessEvent{}
 				if err := json.Unmarshal(raw, event); err == nil {
@@ -1089,6 +1071,90 @@ func (self *SidecarHarness) pollRemote(agentId string) {
 			}
 		}
 	})
+}
+
+// Waits before a poll's next call, longer after each failure in a row and not at all after none; false once ctx is over.
+func (self *SidecarHarness) waitAfterFailures(ctx context.Context, failures int) bool {
+	if failures == 0 {
+		return ctx.Err() == nil
+	}
+	wait := self.settings.ManageLinkReconnectBase
+	for i := 1; i < failures && wait < self.settings.ManageLinkReconnectMax; i += 1 {
+		wait *= 2
+	}
+	select {
+	case <-ctx.Done():
+		return false
+	case <-self.clock.After(min(wait, self.settings.ManageLinkReconnectMax)):
+		return true
+	}
+}
+
+// The calls of one long poll of the daemon, over a channel of its own, so that a wait there holds no other call of the
+// app. A backend that dials none takes them on the shared one. Used by one goroutine.
+type sidecarHarnessRemotePoll struct {
+	remote sidecarBackend
+	// nil for a backend that dials no channel of its own
+	dialer interface {
+		dialOwn(ctx context.Context) (sidecarControlChannel, error)
+	}
+	callTimeout time.Duration
+	channel     sidecarControlChannel
+}
+
+func newSidecarHarnessRemotePoll(remote sidecarBackend) *sidecarHarnessRemotePoll {
+	poll := &sidecarHarnessRemotePoll{remote: remote, callTimeout: defaultSidecarRemoteSettings().CallTimeout}
+	poll.dialer, _ = remote.(interface {
+		dialOwn(ctx context.Context) (sidecarControlChannel, error)
+	})
+	if backend, ok := remote.(*sidecarRemoteBackend); ok {
+		poll.callTimeout = backend.settings.CallTimeout
+	}
+	return poll
+}
+
+// Runs cancel once the backend closes; the answer undoes it.
+func (self *sidecarHarnessRemotePoll) endWithBackend(cancel func()) func() bool {
+	if backend, ok := self.remote.(*sidecarRemoteBackend); ok {
+		return context.AfterFunc(backend.ctx, cancel)
+	}
+	return func() bool { return true }
+}
+
+// Calls method, dialing the channel first where there is none. A failure that is not the daemon's refusal ends the
+// channel, and the next call dials another.
+func (self *sidecarHarnessRemotePoll) call(ctx context.Context, method string, params any, reply any) error {
+	if self.dialer == nil {
+		return self.remote.call(ctx, method, params, true, reply)
+	}
+	callCtx, finish := context.WithTimeout(ctx, self.callTimeout)
+	defer finish()
+	if self.channel == nil {
+		channel, err := self.dialer.dialOwn(callCtx)
+		if err != nil {
+			return err
+		}
+		if channel == nil {
+			return errSidecarRemoteOffline
+		}
+		self.channel = channel
+	}
+	err := callCtx.Err()
+	if err == nil {
+		err = self.channel.call(callCtx, method, params, true, reply)
+	}
+	var refusal *sidecarControlError
+	if err != nil && !errors.As(err, &refusal) {
+		self.close()
+	}
+	return err
+}
+
+func (self *sidecarHarnessRemotePoll) close() {
+	if self.channel != nil {
+		self.channel.close()
+		self.channel = nil
+	}
 }
 
 // What harness.agent takes, as harness_daemon.go names it.
@@ -1134,15 +1200,18 @@ type sidecarControlHarnessEventsParams struct {
 	Agent   string `json:"agent"`
 	After   uint64 `json:"after,omitempty"`
 	WaitMs  int64  `json:"wait_ms,omitempty"`
+	Thread  bool   `json:"thread,omitempty"`
 }
 
-// What harness.events answers: each event's JSON as emitted, the seq to ask after next, and whether the agent closed.
+// What harness.events answers: each event's JSON as emitted, the seq to ask after next, whether the agent closed, and for
+// a call that opens a thread where it starts.
 type sidecarControlHarnessEventsReply struct {
 	RunActivity *sidecar.HarnessRunActivity `json:"run_activity,omitempty"`
 	Events      []json.RawMessage           `json:"events"`
 	Next        uint64                      `json:"next"`
 	Gap         bool                        `json:"gap,omitempty"`
 	Closed      bool                        `json:"closed,omitempty"`
+	Thread      *sidecar.HarnessViewStart   `json:"thread,omitempty"`
 }
 
 // What harness.respond_ui takes.

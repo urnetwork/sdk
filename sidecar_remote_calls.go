@@ -11,13 +11,6 @@ import (
 	"strings"
 )
 
-// The id of a refusal: this build makes the call, and the daemon it is attached to does not serve it. A screen shows
-// that the part is unavailable here.
-const SidecarErrorUnsupported = "unsupported"
-
-// The id is the whole text, since an app's binding carries nothing else of an error.
-var errSidecarRemoteNoMethod = errors.New(SidecarErrorUnsupported)
-
 // Makes one call. A daemon with no such method answers errSidecarRemoteNoMethod.
 func sidecarRemoteCall(ctx context.Context, remote sidecarBackend, method string, params any, confirmed bool, result any) error {
 	return sidecarRemoteError(remote.call(ctx, method, params, confirmed, result))

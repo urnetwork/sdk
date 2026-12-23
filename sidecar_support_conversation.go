@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // The apps' support conversation (DESIGN-COMPUTE §15.3, §28.4, §28.5): Support(), the member's one conversation for
 // product urnetwork, over the local core's support client (the root's support_client.go) or, on the remote backend,
@@ -231,14 +231,6 @@ func (self *SidecarSupport) backend() (*sidecar.SupportClient, sidecarBackend, e
 		return nil, args.remote, nil
 	}
 	return nil, nil, errSidecarSupportNoCore
-}
-
-// The network the remote backend's pairing bound, as a method's network argument.
-func sidecarSupportNetwork(remote sidecarBackend) string {
-	if named, ok := remote.(interface{ network() string }); ok {
-		return named.network()
-	}
-	return ""
 }
 
 // The Sidecar's context, which its Close ends; a Sidecar made with none, as a test makes one, never ends.
@@ -518,11 +510,7 @@ func (self *SidecarSupport) Logs(requestJson string) (string, error) {
 			answer.SupportLogBundleDocument = bundle.Document
 			answer.Manifest = bundle.Manifest
 		default:
-			supportLog := self.sidecar.supportLog
-			if supportLog == nil {
-				return "", errors.New("no support log runs in this app")
-			}
-			bundle, err := supportLog.log.Bundle(&sidecar.SupportLogBundleArgs{Host: &sidecar.SupportLogBundleHost{Version: Version}})
+			bundle, err := self.sidecar.supportLog.bundle()
 			if err != nil {
 				return "", err
 			}

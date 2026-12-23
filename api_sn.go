@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // Go/headless SDK bindings for the subnet miner and validator control-plane

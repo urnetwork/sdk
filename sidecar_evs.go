@@ -840,18 +840,6 @@ func (self *SidecarEvs) Erasures(repoId *Id, callback SidecarErasuresCallback) {
 	})
 }
 
-// The bound erasure of the core's.
-func sidecarErasureOf(erasure *sidecar.SidecarErasure) *SidecarErasure {
-	return &SidecarErasure{
-		ErasureId:     newId([16]byte(erasure.ErasureId)),
-		State:         erasure.State,
-		ObjectsLeft:   erasure.ObjectsLeft,
-		BytesLeft:     erasure.BytesLeft,
-		NextTryMillis: sidecarMillisOf(erasure.NextTry),
-		FinishMillis:  sidecarMillisOf(erasure.Finish),
-	}
-}
-
 // Calls listener with each commit the core verifies on any ref of repoId, once each, in order, on a Go thread, until
 // the answer closes (the file's comment). The repo is leased at its first listener.
 func (self *SidecarEvs) AddRepoChangeListener(repoId *Id, listener SidecarRepoChangeListener) Sub {

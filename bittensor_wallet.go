@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The Bittensor wallet-connect session helper: the protocol every app runs to

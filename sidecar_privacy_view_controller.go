@@ -9,16 +9,33 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"strconv"
 	"sync"
 
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
 
+// Keep these untyped so gomobile exports them on every app platform.
+const (
+	// what waits for the person's decision, before what is decided
+	SidecarPrivacySectionQuestions = "questions"
+	SidecarPrivacySectionDecided   = "decided"
+	SidecarPrivacySectionSaved     = "saved"
+)
+
 // One decision or saved-input row. The ordinal belongs to the displayed
 // version and is never a durable id or a credential handle.
 type SidecarPrivacyRow struct {
-	Kind          string
+	// The same row while this controller is open, and nothing outside it.
+	Key string
+	// a SidecarPrivacySection constant
+	SectionId string
+	Kind      string
+	// Of a decision, what Kind is a name of: a provider's format where it is
+	// "vendor", else this app's own rule, which no page names.
+	KindClass     string
 	State         string
 	Label         string
 	MaskedContext string
@@ -26,6 +43,7 @@ type SidecarPrivacyRow struct {
 	Run           string
 	Place         string
 	DecidedBy     string
+	DecidedMs     int64
 	Destination   string
 	FirstSeenMs   int64
 	LastUsedMs    int64
@@ -128,6 +146,8 @@ type SidecarPrivacyViewController struct {
 	active     bool
 	abort      context.CancelFunc
 	listeners  *connect.CallbackList[SidecarPrivacyListener]
+	// each row's key by its own id, for one paired identity
+	keys map[string]string
 }
 
 // Opens against the selected network, independently of the VPN's session.
@@ -244,6 +264,7 @@ func (self *SidecarPrivacyViewController) discardWithLock(scope sidecarAutoAppro
 		self.abort = nil
 	}
 	clear(self.state.selection)
+	self.keys = nil
 	self.state = sidecarPrivacyState{scope: scope, snapshot: SidecarPrivacySnapshot{
 		Version: self.state.snapshot.Version + 1, ListUnavailable: true, SavedUnavailable: true,
 	}}
@@ -276,7 +297,7 @@ func (self *SidecarPrivacyViewController) perform(version int64, work func(*Side
 		self.abort = cancel
 		self.state.selection = nil
 		current := next.snapshot.Version + 1
-		self.state.snapshot = SidecarPrivacySnapshot{Version: current, Busy: true}
+		self.state.snapshot = next.snapshot.busy(current)
 		self.state.scope = scope
 		self.stateLock.Unlock()
 		self.notify()
@@ -310,6 +331,42 @@ func (self *SidecarPrivacyViewController) perform(version int64, work func(*Side
 		}
 		return err
 	})
+}
+
+// What stays on the screen while an action runs: the rows, with nothing to do on
+// them, and never a preview.
+func (self SidecarPrivacySnapshot) busy(version int64) SidecarPrivacySnapshot {
+	held := func(rows *SidecarPrivacyRowList) *SidecarPrivacyRowList {
+		if rows == nil {
+			return nil
+		}
+		list := &SidecarPrivacyRowList{}
+		for _, row := range rows.getAll() {
+			copied := *row
+			copied.CanRedact, copied.CanKeep, copied.CanRedactAll, copied.CanErase = false, false, false, false
+			copied.Version = version
+			list.Add(&copied)
+		}
+		return list
+	}
+	self.Version, self.Busy, self.Preview = version, true, nil
+	self.Entries, self.Saved = held(self.Entries), held(self.Saved)
+	return self
+}
+
+// The key of the row whose own id, which the app never holds, is id.
+func (self *SidecarPrivacyViewController) keyOf(id string) string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.keys == nil {
+		self.keys = map[string]string{}
+	}
+	key, ok := self.keys[id]
+	if !ok {
+		key = strconv.Itoa(len(self.keys) + 1)
+		self.keys[id] = key
+	}
+	return key
 }
 
 // Each provider caveat carries the label recorded when the text left.
@@ -357,11 +414,15 @@ func (self *SidecarPrivacyViewController) read(operation *SidecarRedactions, sta
 					view.Questions++
 				}
 				row := &SidecarPrivacyRow{
-					Kind: entry.Rule, State: string(entry.State), MaskedContext: entry.Surroundings,
-					Tail: entry.LastCharacters, FirstSeenMs: entry.FirstSeenMs, Place: entry.FirstSeenPlace, DecidedBy: entry.DecidedBy,
+					Key: self.keyOf("entry " + entry.Id), SectionId: SidecarPrivacySectionDecided,
+					Kind: entry.Rule, KindClass: string(entry.Class), State: string(entry.State), MaskedContext: entry.Surroundings,
+					Tail: entry.LastCharacters, FirstSeenMs: entry.FirstSeenMs, Place: entry.FirstSeenPlace, DecidedBy: entry.DecidedBy, DecidedMs: entry.DecidedMs,
 					Kept: entry.State == sidecar.RedactionStateKept, CanRedact: pending || entry.State == sidecar.RedactionStateKept, CanKeep: pending,
 					CanRedactAll: pending && entry.AskId != "", Recommended: pending && entry.RedactRecommended(),
 					Caveats: sidecarPrivacyCaveats(entry.Caveats()), Version: version,
+				}
+				if pending {
+					row.SectionId = SidecarPrivacySectionQuestions
 				}
 				if entry.FirstSeenRunId != nil {
 					row.Run = entry.FirstSeenRunId.String()
@@ -379,12 +440,18 @@ func (self *SidecarPrivacyViewController) read(operation *SidecarRedactions, sta
 	view.SavedUnavailable = err != nil
 	if err == nil {
 		for _, entry := range state.saved {
-			view.Saved.Add(&SidecarPrivacyRow{Kind: entry.Kind, Label: entry.Name, Destination: entry.Destination.Origin,
+			view.Saved.Add(&SidecarPrivacyRow{Key: self.keyOf(sidecarPrivacySavedId(&entry)), SectionId: SidecarPrivacySectionSaved, Kind: entry.Kind, Label: entry.Name, Destination: entry.Destination.Origin,
 				FirstSeenMs: entry.SavedAtMs, LastUsedMs: entry.LastUsedAtMs, CanErase: true, Version: version})
 		}
 	}
 	state.snapshot = view
 	return nil
+}
+
+// A saved value has no id: its name, where it is bound and when it was saved are
+// one, as Erase matches it.
+func sidecarPrivacySavedId(entry *sidecar.HumanSecret) string {
+	return fmt.Sprintf("saved %q %q %d", entry.Name, entry.Destination.Origin, entry.SavedAtMs)
 }
 
 // Reads new questions, cancelling any previous selection.

@@ -50,7 +50,7 @@ func TestSidecarHarnessControlWireMatchesTheDaemon(t *testing.T) {
 	prompt := &sidecar.HarnessPromptParams{}
 	strict("harness.prompt", &sidecarControlHarnessPromptParams{Network: "n", Agent: "a", Text: "hi", Mode: sidecarHarnessModeSteer}, prompt)
 	events := &sidecar.HarnessEventsParams{}
-	strict("harness.events", &sidecarControlHarnessEventsParams{Network: "n", Agent: "a", After: 7, WaitMs: 25}, events)
+	strict("harness.events", &sidecarControlHarnessEventsParams{Network: "n", Agent: "a", After: 7, WaitMs: 25, Thread: true}, events)
 	confirmed := true
 	respond := &sidecar.HarnessRespondUiParams{}
 	strict("harness.respond_ui", &sidecarControlHarnessRespondUiParams{Network: "n", Agent: "a",

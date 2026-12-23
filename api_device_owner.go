@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Device-owned API credentials and HTTP bindings carry the originating device
 // identity, so retiring an old device cannot clear a replacement's resources.
 package sdk

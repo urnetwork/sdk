@@ -111,6 +111,8 @@
 | `programs/status-stopped.json` | `Sidecar.Programs().Status(...)` | A program whose last run was stopped at 12 of 20 steps. |
 | `cloud/clouds.json` | `Sidecar.CloudSetup().Clouds(callback)` | The offers of the local wizard over the root's GCP and AWS adapters at the default cloud settings, as the callback's Data holds them: each cloud with its kinds, the regions of each kind, its shapes and whether its adapter signs in on this device. |
 | `cloud/clouds-none.json` | `Sidecar.CloudSetup().Clouds(callback)` | No cloud adapter registered on this device, as the app's local wizard answers until cloud-gcp's and cloud-aws's sdk files register theirs: an empty list, never null. |
+| `views/list_steps.json` | `GetSnapshotSince(version)` of a controller with a windowed list | One holder that reads once after each step: a page older, rows let go past the limit, back to the newest, a text that grows, one replaced, rows changed, removed and added, and everything read again. Each step has the rows and texts the list then holds. ur.io's page applies them (`mmm`, `ur.io/react/tests/sidecar`). |
+| `views/web_shell.json` | `GetSnapshot()` of `Api.OpenSidecarShellViewController()` and `Api.OpenSidecarAccountRowsViewController("web")` | What ur.io's page gets, by name: the shell closed and open, and Account's rows while the network's place loads, with it, and with Beta. ur.io's page tests and captures draw them (`mmm`, `ur.io/react/tests/sidecar`). |
 
 `TestAppSupportStateGolden` calls the SDK on a synthetic local Sidecar. It checks the full JSON answer and verifies
 that a Sidecar without a backend returns the Support error with an empty answer.

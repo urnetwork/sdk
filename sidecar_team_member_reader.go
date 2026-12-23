@@ -62,6 +62,8 @@ type sidecarTeamMemberRead struct {
 	postInstallation *apiHttpPostInstallation
 	storeStamp       localNetworkCredentialStamp
 	clientStrategy   *connect.ClientStrategy
+	// The last captureApi failed on a held lock.
+	busy bool
 	// A read over a daemon checks its backend here, and only a read of the configured API additionally checks SetApi.
 	// A cached settings read keeps a digest in place of the original credential.
 	configured   func() bool
@@ -70,6 +72,11 @@ type sidecarTeamMemberRead struct {
 
 // One page on the opening member's API and this Sidecar's verified local enrollment (the file's comment).
 func (self *SidecarTeam) MembersForMemberWithApi(api *Api, expectedMemberId string, requestJson string) (string, error) {
+	return self.membersForMemberWithApi(context.Background(), api, expectedMemberId, requestJson)
+}
+
+// MembersForMemberWithApi, ended with callerCtx.
+func (self *SidecarTeam) membersForMemberWithApi(callerCtx context.Context, api *Api, expectedMemberId string, requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request := &struct {
 			After *Id `json:"after,omitempty"`
@@ -89,6 +96,7 @@ func (self *SidecarTeam) MembersForMemberWithApi(api *Api, expectedMemberId stri
 		}
 		ctx, cancel := self.memberReadContext(api)
 		defer cancel()
+		defer context.AfterFunc(callerCtx, cancel)()
 		read, refusal := self.captureMemberScope(api, expected, nil)
 		if refusal != nil {
 			return teamMemberReadRefuse(refusal)
@@ -128,7 +136,7 @@ func (self *SidecarTeam) captureMemberScope(api *Api, expected *Id, postInstalla
 		return nil, &sidecarTeamRefusal{Code: sidecarTeamCodeUnavailable, Message: "the local member configuration is unavailable"}
 	}
 	if !owner.stateLock.TryLock() {
-		return nil, teamMemberReadChanged()
+		return nil, teamMemberReadBusy()
 	}
 	local, remote, closed := owner.local, owner.remote, owner.closed
 	owner.stateLock.Unlock()
@@ -148,6 +156,9 @@ func (self *SidecarTeam) captureMemberScope(api *Api, expected *Id, postInstalla
 	if !read.captureApi(api) {
 		if api.ctx.Err() != nil {
 			return nil, teamMemberReadClosed()
+		}
+		if read.busy {
+			return nil, teamMemberReadBusy()
 		}
 		return nil, teamMemberReadChanged()
 	}
@@ -204,7 +215,10 @@ func (self *sidecarTeamMemberRead) captureConfig(ctx context.Context, expected *
 		return teamReadUnsupported()
 	}
 	if err != nil || config.NetworkId() != sidecar.Id(self.credential.networkId.id) {
-		return &sidecarTeamRefusal{Code: sidecarTeamCodeUnavailable, Message: "the local member configuration is unavailable"}
+		return &sidecarTeamRefusal{
+			Code: sidecarTeamCodeUnavailable, Message: "the local member configuration is unavailable",
+			busy: errors.Is(err, sidecar.ErrMemberTeamScopeBusy),
+		}
 	}
 	self.config = config
 	return nil
@@ -223,7 +237,8 @@ func (self *sidecarTeamMemberRead) verifiedConfig(ctx context.Context, memberId 
 	scope := &teamDaemonReadScope{sidecarDaemonEnrollment: enrollment}
 	pin, err := scope.read(ctx)
 	if err != nil {
-		return nil, err
+		// a daemon says busy as the scope here does, and its caller reads again
+		return nil, sidecarRemoteKnown(err, sidecar.ErrMemberTeamScopeBusy, sidecar.ErrMemberTeamScopeRefused)
 	}
 	scope.pin = pin
 	return scope, nil
@@ -235,9 +250,12 @@ func (self *sidecarTeamMemberRead) standing(ctx context.Context) bool {
 	return !ok || remote.stillStanding(ctx)
 }
 
-// Captures the existing API session and exact backing credential under their publication interlocks.
+// Captures the existing API session and exact backing credential under their publication interlocks. After a false,
+// busy says whether a held lock was why.
 func (self *sidecarTeamMemberRead) captureApi(api *Api) bool {
+	self.busy = false
 	if !api.authMutationLock.TryLock() {
+		self.busy = true
 		return false
 	}
 	defer api.authMutationLock.Unlock()
@@ -245,6 +263,7 @@ func (self *sidecarTeamMemberRead) captureApi(api *Api) bool {
 		return false
 	}
 	if !api.mutex.TryLock() {
+		self.busy = true
 		return false
 	}
 	self.session = &apiTeamMemberSession{
@@ -265,6 +284,7 @@ func (self *sidecarTeamMemberRead) captureApi(api *Api) bool {
 	target := self.session.target
 	if store := target.store; store != nil && target.byJwt != "" {
 		if !store.authStateLock.TryLock() {
+			self.busy = true
 			return false
 		}
 		defer store.authStateLock.Unlock()
@@ -503,6 +523,13 @@ func teamMemberReadRefuse(refusal *sidecarTeamRefusal) (string, error) {
 // The Team, Sidecar owner or API has closed.
 func teamMemberReadClosed() *sidecarTeamRefusal {
 	return &sidecarTeamRefusal{Code: sidecarTeamCodeClosed, Message: "the team reader closed"}
+}
+
+// Another call held a lock. The caller sees what it sees of a change, and can read again.
+func teamMemberReadBusy() *sidecarTeamRefusal {
+	refusal := teamMemberReadChanged()
+	refusal.busy = true
+	return refusal
 }
 
 // The original request scope no longer owns the result.

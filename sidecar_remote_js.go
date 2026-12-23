@@ -66,6 +66,7 @@ type Sidecar struct {
 	remote         *sidecarRemoteBackend
 	channel        *sidecarPortChannel
 	events         chan *SidecarEvent
+	sidecarPageCore
 
 	stateLock sync.Mutex
 	listeners map[int]SidecarEventListener
@@ -178,29 +179,6 @@ func (self *Sidecar) deliver() {
 	}
 }
 
-// The daemon's state (§18.5's State): offline while the port or the daemon is gone, and unenrolled once closed.
-func (self *Sidecar) GetState() string {
-	if self.ctx.Err() != nil {
-		return sidecarRemoteStateUnenrolled
-	}
-	state, _ := self.remote.state()
-	return state
-}
-
-// The state's reason, empty where the state has none.
-func (self *Sidecar) GetStateReason() string {
-	if self.ctx.Err() != nil {
-		return ""
-	}
-	_, reason := self.remote.state()
-	return reason
-}
-
-// The daemon's sidecar_id, nil before it has one.
-func (self *Sidecar) GetSidecarId() *Id {
-	return self.remote.sidecarId()
-}
-
 // Calls listener with each event from here on, in order, until the answer closes.
 func (self *Sidecar) AddEventListener(listener SidecarEventListener) Sub {
 	if listener == nil {
@@ -258,7 +236,9 @@ func (self *Sidecar) Close() {
 		return
 	}
 	self.remote.close()
-	self.channel.close()
+	if self.channel != nil {
+		self.channel.close()
+	}
 	self.cancel()
 }
 

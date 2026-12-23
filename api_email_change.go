@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The account email change (server POST /auth/email-change and its confirm,

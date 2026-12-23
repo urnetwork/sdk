@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 // view controller for the block/routing activity ui.
 // Stores a time window of the most recent routing decisions (block actions),

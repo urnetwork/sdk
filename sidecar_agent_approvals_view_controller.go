@@ -1,0 +1,395 @@
+//go:build !ios_extension && (!js || sidecar_page)
+
+package sdk
+
+// sidecar_agent_approvals_view_controller.go -- what agents ask the person to approve, each whole with its decisions:
+// beside a run (DESIGN-UI.md's T1), at the head of the agents' feed (T5) and on an agent's page (T8). Settings > Pending
+// approvals has every other kind too, and those past the ones shown here.
+//
+// A decision is made on the very request that was shown: Decide names its version, and the core compares it again as it
+// decides. It is sent once. One whose answer was lost may have been decided, so it waits for the next read, which says.
+
+import (
+	"cmp"
+	"context"
+	"reflect"
+	"slices"
+)
+
+// The tunables of the agents' approvals.
+type sidecarAgentApprovalsSettings struct {
+	// The most requests shown, the newest. 50 whole texts are several screens; the rest are in Settings.
+	ShownCount int
+	View       *sidecarViewSettings
+}
+
+func defaultSidecarAgentApprovalsSettings() *sidecarAgentApprovalsSettings {
+	return &sidecarAgentApprovalsSettings{
+		ShownCount: 50,
+		View:       defaultSidecarViewSettings(),
+	}
+}
+
+// One request, whole. Immutable.
+type SidecarAgentApproval struct {
+	Key string `json:"key"`
+	// rises when anything of it changes; Decide names it
+	Version int64 `json:"version"`
+	// who asks, "" where an older daemon does not say
+	AgentId string `json:"agent_id"`
+	RunId   string `json:"run_id"`
+	// its run read content from outside, whose words may be another's: said beside its decisions
+	Tainted bool `json:"tainted"`
+	// what is asked, as the decision signs it
+	Detail *SidecarApprovalDetail `json:"detail"`
+	// a run's result that did not pass review, "" for none: it is read and decided on its own page
+	ReviewRunId string `json:"review_run_id"`
+	// the decision that is on its way, a SidecarDecision* value, "" for none
+	DecidingId string `json:"deciding_id"`
+	// what came of the last one, a SidecarApprovalsOutcome* value, and the core's own line for one refused
+	OutcomeId   string `json:"outcome_id"`
+	OutcomeText string `json:"outcome_text"`
+}
+
+type SidecarAgentApprovalList struct {
+	exportedList[*SidecarAgentApproval]
+}
+
+func NewSidecarAgentApprovalList() *SidecarAgentApprovalList {
+	return &SidecarAgentApprovalList{
+		exportedList: *newExportedList[*SidecarAgentApproval](),
+	}
+}
+
+// The requests now. Immutable. Version rises with every change.
+type SidecarAgentApprovalsSnapshot struct {
+	Version int64             `json:"version"`
+	Read    *SidecarReadState `json:"read"`
+	// the agent they are of, "" for every agent
+	AgentId string `json:"agent_id"`
+	// the newest first
+	Approvals *SidecarAgentApprovalList `json:"approvals"`
+	// how many wait, those that are not shown among them
+	WaitingCount int64 `json:"waiting_count"`
+	// how many of them this device may decide
+	DecidableCount int64 `json:"decidable_count"`
+}
+
+type SidecarAgentApprovalsListener interface {
+	AgentApprovalsChanged()
+}
+
+// A request as it was read. Immutable.
+type sidecarAgentApprovalCard struct {
+	*sidecarApprovalCard
+	agentId     string
+	runId       string
+	reviewRunId string
+	tainted     bool
+}
+
+func (self *sidecarAgentApprovalCard) key() string {
+	return self.row.Key
+}
+
+// Whether both show a person the same.
+func (self *sidecarAgentApprovalCard) same(other *sidecarAgentApprovalCard) bool {
+	return self.agentId == other.agentId && self.runId == other.runId && self.reviewRunId == other.reviewRunId &&
+		self.tainted == other.tainted && reflect.DeepEqual(&self.detail, &other.detail)
+}
+
+// Where the requests are. Safe for concurrent use.
+type sidecarAgentApprovalsSource interface {
+	// tells of each change until ctx ends
+	follow(ctx context.Context, changed func())
+	// the agents' requests alone, in any order
+	pending(ctx context.Context) ([]*sidecarAgentApprovalCard, error)
+	// decides the request card shows, and no other. An error is an answer that did not come
+	decide(ctx context.Context, card *sidecarAgentApprovalCard, decision string) (sidecarApprovalAnswer, error)
+}
+
+// A request and where its decision stands. Immutable: a change is another value.
+type sidecarAgentApprovalEntry struct {
+	card        *sidecarAgentApprovalCard
+	version     int64
+	decidingId  string
+	outcomeId   string
+	outcomeText string
+}
+
+type sidecarAgentApprovalsState struct {
+	read    sidecarRead
+	agentId string
+	// every agent's, the newest first
+	entries []*sidecarAgentApprovalEntry
+}
+
+// The requests' controller. Safe for concurrent use.
+type SidecarAgentApprovalsViewController struct {
+	*sidecarView[sidecarAgentApprovalsState]
+	source   sidecarAgentApprovalsSource
+	settings *sidecarAgentApprovalsSettings
+
+	// the rest is the view's goroutine's
+	news      sidecarViewPace
+	reads     sidecarReader[sidecarAgentApprovalsState, []*sidecarAgentApprovalCard]
+	decides   sidecarViewSends
+	isStarted bool
+	// the versions given so far
+	versionCount int64
+	// those decided here, until a read no longer has them
+	decided map[string]bool
+}
+
+func newSidecarAgentApprovalsViewController(
+	ownerCtx context.Context,
+	source sidecarAgentApprovalsSource,
+	member sidecarViewMember,
+	settings *sidecarAgentApprovalsSettings,
+) *SidecarAgentApprovalsViewController {
+	self := &SidecarAgentApprovalsViewController{
+		source:   source,
+		settings: settings,
+		decided:  map[string]bool{},
+	}
+	self.sidecarView = newSidecarView(ownerCtx, settings.View, sidecarAgentApprovalsState{}, sidecarViewHooks[sidecarAgentApprovalsState]{
+		member: member,
+		left: func(state *sidecarAgentApprovalsState) {
+			state.read = sidecarRead{hidden: SidecarReadNotAllowed}
+		},
+		start: self.follow,
+		stop: func() {
+			if self.isStarted {
+				self.isStarted = false
+				self.reads.drop()
+			}
+		},
+	})
+	self.reads = sidecarReader[sidecarAgentApprovalsState, []*sidecarAgentApprovalCard]{
+		view:   self.sidecarView,
+		readOf: func(state *sidecarAgentApprovalsState) *sidecarRead { return &state.read },
+		read:   source.pending,
+		set: func(state *sidecarAgentApprovalsState, cards []*sidecarAgentApprovalCard) bool {
+			state.entries = self.merged(state.entries, cards)
+			return len(state.entries) == 0
+		},
+		done: func(err error) {
+			self.change(func(state *sidecarAgentApprovalsState) {
+				if state.read.hidden != "" {
+					state.entries = nil
+				}
+			})
+		},
+	}
+	return self
+}
+
+func (self *SidecarAgentApprovalsViewController) AddListener(listener SidecarAgentApprovalsListener) Sub {
+	return self.listen(listener.AgentApprovalsChanged)
+}
+
+func (self *SidecarAgentApprovalsViewController) GetSnapshot() *SidecarAgentApprovalsSnapshot {
+	state, version, _ := self.since(0)
+	snapshot := &SidecarAgentApprovalsSnapshot{
+		Version:   version,
+		Read:      state.read.snapshot(),
+		AgentId:   state.agentId,
+		Approvals: NewSidecarAgentApprovalList(),
+	}
+	for _, entry := range state.entries {
+		if state.agentId != "" && state.agentId != entry.card.agentId {
+			continue
+		}
+		snapshot.WaitingCount += 1
+		if entry.card.row.CanDecide {
+			snapshot.DecidableCount += 1
+		}
+		if snapshot.Approvals.Len() < self.settings.ShownCount {
+			snapshot.Approvals.Add(entry.shown())
+		}
+	}
+	if state.read.answered && snapshot.WaitingCount == 0 && snapshot.Read.State == SidecarReadContent {
+		// others wait, and none of this agent
+		snapshot.Read.State = SidecarReadEmpty
+	}
+	return snapshot
+}
+
+func (self *sidecarAgentApprovalEntry) shown() *SidecarAgentApproval {
+	detail := self.card.detail
+	detail.Version = self.version
+	// every list is a new one: the app could write to it
+	detail.Fields = NewSidecarApprovalFieldList()
+	detail.Fields.addAll(self.card.detail.Fields.getAll()...)
+	detail.Flags = NewStringList()
+	detail.Flags.addAll(self.card.detail.Flags.getAll()...)
+	detail.Workers = NewSidecarApprovalWorkerList()
+	detail.Events = NewSidecarApprovalEventList()
+	for _, event := range self.card.detail.Events.getAll() {
+		shown := *event
+		shown.Version = self.version
+		// the whole of a calendar write is decided here. Its events one by one are Settings'
+		shown.On = true
+		detail.Events.Add(&shown)
+	}
+	detail.OnCount = int64(detail.Events.Len())
+	isFree := self.decidingId == "" && self.card.reviewRunId == ""
+	detail.CanApprove = detail.CanApprove && isFree
+	detail.CanDeny = detail.CanDeny && isFree
+	detail.CanRevoke = false
+	return &SidecarAgentApproval{
+		Key:         self.card.key(),
+		Version:     self.version,
+		AgentId:     self.card.agentId,
+		RunId:       self.card.runId,
+		Tainted:     self.card.tainted,
+		Detail:      &detail,
+		ReviewRunId: self.card.reviewRunId,
+		DecidingId:  self.decidingId,
+		OutcomeId:   self.outcomeId,
+		OutcomeText: self.outcomeText,
+	}
+}
+
+// Shows the requests of one agent alone, "" for every agent.
+func (self *SidecarAgentApprovalsViewController) SetAgent(agentId string) {
+	self.do(func() {
+		if self.current().agentId != agentId {
+			self.change(func(state *sidecarAgentApprovalsState) { state.agentId = agentId })
+		}
+	})
+}
+
+// Reads the requests again, for the person's Retry or pull.
+func (self *SidecarAgentApprovalsViewController) Retry() {
+	self.do(func() {
+		self.reads.ask(true)
+	})
+}
+
+// Decides the request of key as it was shown at version: a SidecarDecision* value it offers.
+func (self *SidecarAgentApprovalsViewController) Decide(key string, version int64, decision string) {
+	self.do(func() {
+		i := self.indexOf(key)
+		if i < 0 {
+			return
+		}
+		entry := self.current().entries[i]
+		if entry.version != version || !entry.shown().Detail.takes(decision) {
+			return
+		}
+		self.set(key, func(entry *sidecarAgentApprovalEntry) {
+			entry.decidingId = decision
+			entry.outcomeId = SidecarApprovalsOutcomeNone
+			entry.outcomeText = ""
+		})
+		card := entry.card
+		sidecarViewSend(self.sidecarView, &self.decides, func(ctx context.Context) (sidecarApprovalAnswer, error) {
+			return self.source.decide(ctx, card, decision)
+		}, func(answer sidecarApprovalAnswer, err error) {
+			if err != nil {
+				answer = sidecarApprovalAnswer{outcomeId: SidecarApprovalsOutcomeUnknown}
+			}
+			if answer.outcomeId == SidecarApprovalsOutcomeDone {
+				self.decided[key] = true
+				self.change(func(state *sidecarAgentApprovalsState) {
+					state.entries = slices.DeleteFunc(slices.Clone(state.entries), func(entry *sidecarAgentApprovalEntry) bool {
+						return entry.card.key() == key
+					})
+					state.read.empty = len(state.entries) == 0
+				})
+			}
+			self.set(key, func(entry *sidecarAgentApprovalEntry) {
+				entry.outcomeId = answer.outcomeId
+				entry.outcomeText = answer.text
+				if answer.outcomeId != SidecarApprovalsOutcomeUnknown {
+					entry.decidingId = ""
+				}
+			})
+			// a read from now on: one that may have been decided takes no other decision until it says that it still waits
+			if self.isStarted {
+				self.reads.drop()
+				self.reads.ask(false)
+			}
+		})
+	})
+}
+
+func (self *SidecarAgentApprovalsViewController) indexOf(key string) int {
+	return slices.IndexFunc(self.current().entries, func(entry *sidecarAgentApprovalEntry) bool { return entry.card.key() == key })
+}
+
+func (self *SidecarAgentApprovalsViewController) set(key string, change func(entry *sidecarAgentApprovalEntry)) {
+	i := self.indexOf(key)
+	if i < 0 {
+		return
+	}
+	self.change(func(state *sidecarAgentApprovalsState) {
+		next := *state.entries[i]
+		change(&next)
+		next.version = self.nextVersion()
+		state.entries = slices.Clone(state.entries)
+		state.entries[i] = &next
+	})
+}
+
+func (self *SidecarAgentApprovalsViewController) nextVersion() int64 {
+	self.versionCount += 1
+	return self.versionCount
+}
+
+func (self *SidecarAgentApprovalsViewController) follow() {
+	self.isStarted = true
+	ctx, cancel := context.WithCancel(self.ctx)
+	self.keep(newSub(cancel))
+	go self.source.follow(ctx, func() {
+		self.do(func() {
+			sidecarViewPaced(self.sidecarView, &self.news, func() {
+				if self.isStarted {
+					self.reads.ask(false)
+				}
+			})
+		})
+	})
+	self.reads.ask(false)
+}
+
+// The requests that cards has, each as it was held where it is the same one. For the state's change.
+func (self *SidecarAgentApprovalsViewController) merged(held []*sidecarAgentApprovalEntry, cards []*sidecarAgentApprovalCard) []*sidecarAgentApprovalEntry {
+	heldOf := map[string]*sidecarAgentApprovalEntry{}
+	for _, entry := range held {
+		heldOf[entry.card.key()] = entry
+	}
+	isDecided := map[string]bool{}
+	entries := make([]*sidecarAgentApprovalEntry, 0, len(cards))
+	for _, card := range cards {
+		key := card.key()
+		if self.decided[key] {
+			// the core still has it: it was decided since
+			isDecided[key] = true
+			continue
+		}
+		entry := heldOf[key]
+		switch {
+		case entry == nil:
+			entry = &sidecarAgentApprovalEntry{card: card, version: self.nextVersion()}
+		case !entry.card.same(card):
+			// what was decided or refused was another request
+			entry = &sidecarAgentApprovalEntry{card: card, version: self.nextVersion(), outcomeId: SidecarApprovalsOutcomeChanged}
+		case entry.outcomeId == SidecarApprovalsOutcomeUnknown && entry.decidingId != "":
+			next := *entry
+			next.card, next.decidingId, next.version = card, "", self.nextVersion()
+			entry = &next
+		default:
+			next := *entry
+			next.card = card
+			entry = &next
+		}
+		entries = append(entries, entry)
+	}
+	self.decided = isDecided
+	slices.SortStableFunc(entries, func(a *sidecarAgentApprovalEntry, b *sidecarAgentApprovalEntry) int {
+		return cmp.Or(cmp.Compare(b.card.row.AtMillis, a.card.row.AtMillis), cmp.Compare(a.card.key(), b.card.key()))
+	})
+	return entries
+}

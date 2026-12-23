@@ -1,0 +1,644 @@
+//go:build !ios_extension && (!js || sidecar_page)
+
+package sdk
+
+// sidecar_session_thread_view_controller.go -- one run's thread (DESIGN-COMPUTE.md,
+// 7.6, 7.11 and 24.5): the text of its session from the first message to the word
+// the model is writing now, however long it is.
+//
+// How an app uses it:
+//
+//	open      OpenSessionThreadViewController(api, agentId, runId). agentId "" is
+//	          for a run that has no agent here, such as one from the history: its
+//	          record is shown and nothing follows it. runId "" is the agent's own
+//	          run. Start when the thread is shown, Stop when it is hidden, Close at
+//	          the end. Started again it goes on from where it was. Once another
+//	          member signs in it shows nothing, and the app opens another.
+//	draw      At ThreadChanged, take GetSnapshotSince(version) with the version of
+//	          the last one, and apply it in order: List.Edits to the rows, whose new
+//	          ones are Rows; then Texts to the texts, kept by row key beside the
+//	          rows. A growing answer brings one text edit with what is new, and no
+//	          row. The older row is first. List.Reset says to begin from nothing.
+//	scroll    SetAtNewest(true) while the newest row is in sight, else false. The
+//	          thread follows the newest text only while it is true. LoadOlder near
+//	          the first row and LoadNewer near the last, when List says that there
+//	          is more. GoToNewest is the button that jumps down, which an app shows
+//	          while it is not at the newest.
+//	waiting   Snapshot.Waiting has the approvals and dialogs that wait on the
+//	          person, whole. Show them apart from the rows, such as over the prompt.
+//	          Once answered they are rows, at the place where they were asked.
+//	          Answer them with SidecarHarness.RespondUi and Sidecar's approvals.
+//	output    A tool's row has the end of its output. ReadOutput reads any part of
+//	          the whole, into Snapshot.Output.
+//
+// A row is told apart by Kind, and each kind's own part says what to draw. All
+// that Kind, State, What and Gone can be are constants: the words are the app's.
+// All texts are others' (sidecar_session_thread_rows.go): never markup.
+//
+// The rows are the events' at the newest end and the record's before it. Which is
+// which cannot be seen, and an entry has one key in both. Rows with what a
+// record does not hold, which are costs, approvals, dialogs, plans and results,
+// are there while this controller is open, and not in a thread opened again.
+//
+// What an open thread holds is bounded, whatever the session's length: a window of
+// rows and the newest end (sidecarThreadSettings). The one thing that is not is
+// the message being written, which is as long as a model can make it.
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"time"
+)
+
+// How a thread follows its run (SidecarThreadSnapshot.Follow).
+const (
+	// events come as they are made
+	SidecarThreadLive = "live"
+	// the agent's Sidecar cannot be reached now, and is asked again
+	SidecarThreadReconnecting = "reconnecting"
+	// the run has no agent on this device: what is shown is its record
+	SidecarThreadRecorded = "recorded"
+)
+
+// What a thread shows. Immutable. Version rises with every change.
+type SidecarThreadSnapshot struct {
+	Version int64  `json:"version"`
+	AgentId string `json:"agent_id"`
+	RunId   string `json:"run_id"`
+	// the thread's first page
+	Read *SidecarReadState `json:"read"`
+	// a SidecarThread* value
+	Follow string `json:"follow"`
+
+	List  *SidecarListWindow    `json:"list"`
+	Rows  *SidecarThreadRowList `json:"rows"`
+	Texts *SidecarTextEditList  `json:"texts"`
+	// What waits on the person, oldest first, all of them each time. Their Kind
+	// is SidecarThreadApproval or SidecarThreadRequest
+	Waiting *SidecarThreadRowList `json:"waiting"`
+
+	// a turn is under way
+	Running    bool `json:"running"`
+	Compacting bool `json:"compacting"`
+	// the agent closed: nothing more comes
+	Closed bool `json:"closed"`
+	// what the run cost so far
+	RunNanoUsd int64 `json:"run_nano_usd"`
+	// messages the person sent that the agent has not taken yet
+	Steering *StringList `json:"steering"`
+	FollowUp *StringList `json:"follow_up"`
+	// what the run waits for now
+	Waits *SidecarThreadWaitList `json:"waits"`
+
+	// the person is at the newest end, as SetAtNewest and the loads say
+	AtNewest bool `json:"at_newest"`
+	// older text is with the agent's Sidecar, which is from an earlier version and
+	// cannot page it: only what came since the thread opened is shown
+	OlderUnavailable bool `json:"older_unavailable"`
+	// the vault was not read to its end yet, or a text could not be fetched
+	Incomplete bool `json:"incomplete"`
+
+	// the last ReadOutput; nil for none
+	Output *SidecarThreadOutput `json:"output"`
+}
+
+// Something a run waits for.
+type SidecarThreadWait struct {
+	// why, as the core names it, what it waits on, and what that holds up
+	Cause string `json:"cause"`
+	On    string `json:"on"`
+	Holds string `json:"holds"`
+	// the call that waits; "" for none
+	CallId        string `json:"call_id"`
+	StartedMillis int64  `json:"started_millis"`
+	// when it ends by itself, 0 for never, and what happens then
+	DeadlineMillis int64  `json:"deadline_millis"`
+	AtDeadline     string `json:"at_deadline"`
+
+	id uint64
+}
+
+type SidecarThreadWaitList struct {
+	exportedList[*SidecarThreadWait]
+}
+
+func NewSidecarThreadWaitList() *SidecarThreadWaitList {
+	return &SidecarThreadWaitList{
+		exportedList: *newExportedList[*SidecarThreadWait](),
+	}
+}
+
+// A range of a tool's whole output, which ReadOutput asked for.
+type SidecarThreadOutput struct {
+	// the tool's row, and the byte asked from
+	Key    string `json:"key"`
+	Offset int64  `json:"offset"`
+	// loading, content, failed or empty, as SidecarReadState has them
+	State string `json:"state"`
+	Text  string `json:"text"`
+	// where the text after this one begins; ByteCount when this is the last
+	NextOffset int64 `json:"next_offset"`
+	ByteCount  int64 `json:"byte_count"`
+	// a SidecarThreadGone* reason for one that cannot be read, else ""
+	Gone string `json:"gone"`
+}
+
+type SidecarThreadListener interface {
+	ThreadChanged()
+}
+
+type sidecarThreadState struct {
+	read     sidecarRead
+	window   sidecarWindow[SidecarThreadRow]
+	runId    string
+	follow   string
+	facts    *sidecarThreadFacts
+	pages    sidecarThreadRecordFacts
+	atNewest bool
+	output   *SidecarThreadOutput
+}
+
+// A thread's controller. Safe for concurrent use.
+type SidecarSessionThreadViewController struct {
+	*sidecarView[sidecarThreadState]
+	settings *sidecarThreadSettings
+	source   sidecarThreadSource
+	agentId  string
+	// as asked: "" for the agent's own
+	runId string
+
+	live  *sidecarThreadLive
+	pages *sidecarThreadPages
+	list  *sidecarList[sidecarThreadState, SidecarThreadRow]
+	hold  sidecarThreadHold
+
+	// the rest is the goroutine's own: the read of events, and of an output
+	follows sidecarViewAsks
+	outputs sidecarViewAsks
+	// the thread began, and has all events up to after, unless some were missed
+	began  bool
+	missed bool
+	after  uint64
+	// reads of events that failed in a row, and when the last one brought some
+	failures int
+	toldAt   time.Time
+	// the network was asked for what is not on this device since Start
+	askedOnline bool
+}
+
+func newSidecarSessionThreadViewController(
+	ownerCtx context.Context,
+	source sidecarThreadSource,
+	agentId string,
+	runId string,
+	settings *sidecarThreadSettings,
+	viewSettings *sidecarViewSettings,
+	listSettings *sidecarListSettings,
+	member sidecarViewMember,
+) *SidecarSessionThreadViewController {
+	self := &SidecarSessionThreadViewController{
+		settings: settings,
+		source:   source,
+		agentId:  agentId,
+		runId:    runId,
+		live:     newSidecarThreadLive(settings),
+	}
+	self.pages = &sidecarThreadPages{
+		source:     source,
+		live:       self.live,
+		settings:   settings,
+		wantOnline: func() { self.do(self.readOnline) },
+	}
+	self.sidecarView = newSidecarView(ownerCtx, viewSettings, sidecarThreadState{
+		runId:    runId,
+		follow:   SidecarThreadLive,
+		facts:    &sidecarThreadFacts{},
+		atNewest: true,
+	}, sidecarViewHooks[sidecarThreadState]{
+		member: member,
+		left:   func(state *sidecarThreadState) { state.read.hidden = SidecarReadNotAllowed },
+		start:  self.start,
+		stop:   self.stop,
+	})
+	self.list = newSidecarList(self.sidecarView, sidecarListConfig[sidecarThreadState, SidecarThreadRow]{
+		source:   self.pages,
+		settings: listSettings,
+		windowOf: func(state *sidecarThreadState) *sidecarWindow[SidecarThreadRow] { return &state.window },
+		readOf:   func(state *sidecarThreadState) *sidecarRead { return &state.read },
+		compare:  compareSidecarThreadRows,
+		setFacts: func(state *sidecarThreadState, facts any) {
+			state.pages = facts.(sidecarThreadRecordFacts)
+		},
+	})
+	return self
+}
+
+func (self *SidecarSessionThreadViewController) AddListener(listener SidecarThreadListener) Sub {
+	return self.listen(listener.ThreadChanged)
+}
+
+// All that is shown.
+func (self *SidecarSessionThreadViewController) GetSnapshot() *SidecarThreadSnapshot {
+	return self.GetSnapshotSince(0)
+}
+
+// What is shown, with List, Rows and Texts as what changed since the snapshot with
+// version, the one the app holds.
+func (self *SidecarSessionThreadViewController) GetSnapshotSince(version int64) *SidecarThreadSnapshot {
+	state, nowVersion, held := self.since(version)
+	var heldWindow *sidecarWindow[SidecarThreadRow]
+	if held != nil {
+		heldWindow = &held.window
+	}
+	rows := NewSidecarThreadRowList()
+	snapshot := &SidecarThreadSnapshot{
+		Version:          nowVersion,
+		AgentId:          self.agentId,
+		RunId:            state.runId,
+		Read:             state.read.snapshot(),
+		Follow:           state.follow,
+		List:             sidecarListWindowOf(&state.window, heldWindow, rows.Add),
+		Rows:             rows,
+		Texts:            sidecarTextEditsOf(&state.window, heldWindow),
+		Waiting:          NewSidecarThreadRowList(),
+		Running:          state.facts.running,
+		Compacting:       state.facts.compacting,
+		Closed:           state.facts.closed,
+		RunNanoUsd:       state.facts.runNanoUsd,
+		Steering:         NewStringList(),
+		FollowUp:         NewStringList(),
+		Waits:            NewSidecarThreadWaitList(),
+		AtNewest:         state.atNewest,
+		OlderUnavailable: state.pages.unavailable,
+		Incomplete:       state.pages.incomplete,
+		Output:           state.output,
+	}
+	snapshot.Waiting.addAll(state.facts.waiting...)
+	snapshot.Steering.addAll(state.facts.steering...)
+	snapshot.FollowUp.addAll(state.facts.followUp...)
+	snapshot.Waits.addAll(state.facts.waits...)
+	return snapshot
+}
+
+// Shows the next older rows: the app is near the first of those it has.
+func (self *SidecarSessionThreadViewController) LoadOlder() {
+	self.do(func() {
+		self.list.loadOlder()
+		self.showAtNewest()
+	})
+}
+
+// Shows the next newer rows, which made room for older ones.
+func (self *SidecarSessionThreadViewController) LoadNewer() {
+	self.do(func() {
+		rows := self.list.window().rows
+		if n := len(rows); 0 < n && !self.live.knowsAfter(rows[n-1]) {
+			// too long ago to be read on from here
+			self.list.openNewest()
+		} else {
+			self.list.loadNewer()
+		}
+		self.showAtNewest()
+	})
+}
+
+// Goes to the newest text and follows it.
+func (self *SidecarSessionThreadViewController) GoToNewest() {
+	self.do(func() {
+		if self.list.window().hasNewer {
+			self.list.openNewest()
+		} else {
+			self.list.setAtNewest(true)
+		}
+		self.showAtNewest()
+	})
+}
+
+// Whether the newest row is in sight, as the app scrolls.
+func (self *SidecarSessionThreadViewController) SetAtNewest(atNewest bool) {
+	self.do(func() {
+		self.list.setAtNewest(atNewest)
+		self.showAtNewest()
+	})
+}
+
+func (self *SidecarSessionThreadViewController) showAtNewest() {
+	self.change(func(state *sidecarThreadState) { state.atNewest = self.list.atNewest })
+}
+
+// Reads what is shown again, for the person's Retry or pull: from the network too.
+func (self *SidecarSessionThreadViewController) Refresh() {
+	self.do(func() {
+		self.pages.goOnline()
+		if self.began && self.current().read.hidden == "" {
+			self.list.refresh(true)
+			return
+		}
+		self.change(func(state *sidecarThreadState) {
+			state.read.hidden = ""
+			state.read.begin(true)
+		})
+		self.failures = 0
+		self.open()
+	})
+}
+
+// Reads the output of a tool's row from a byte on, 0 for its start, into the
+// snapshot's Output. The last one asked for counts.
+func (self *SidecarSessionThreadViewController) ReadOutput(key string, offset int64) {
+	self.do(func() {
+		output := &SidecarThreadOutput{Key: key, Offset: max(offset, 0), State: SidecarReadLoading}
+		row := self.list.row(key)
+		if row == nil || row.Tool == nil || row.output == (sidecarThreadNodeRef{}) {
+			self.outputs.drop()
+			output.State, output.Gone = SidecarReadFailed, SidecarThreadGoneAway
+			self.setOutput(output)
+			return
+		}
+		self.setOutput(output)
+		ref := row.output
+		sidecarViewAsk(self.sidecarView, &self.outputs, func(ctx context.Context) (*sidecarThreadOutputRange, error) {
+			return self.pages.readOutput(ctx, ref, output.Offset)
+		}, func(read *sidecarThreadOutputRange, err error) {
+			answered := *output
+			switch {
+			case err != nil:
+				answered.State = SidecarReadFailed
+			case read.gone != "":
+				answered.State, answered.Gone = SidecarReadFailed, read.gone
+			case read.text == "" && read.byteCount == 0:
+				answered.State = SidecarReadEmpty
+			default:
+				answered.State = SidecarReadContent
+				answered.Text = read.text
+			}
+			if err == nil {
+				answered.NextOffset, answered.ByteCount = read.nextOffset, read.byteCount
+			}
+			self.setOutput(&answered)
+		})
+	})
+}
+
+// Lets go of the output read.
+func (self *SidecarSessionThreadViewController) CloseOutput() {
+	self.do(func() {
+		self.outputs.drop()
+		self.setOutput(nil)
+	})
+}
+
+func (self *SidecarSessionThreadViewController) setOutput(output *SidecarThreadOutput) {
+	self.change(func(state *sidecarThreadState) { state.output = output })
+}
+
+func (self *SidecarSessionThreadViewController) start() {
+	self.askedOnline = false
+	self.failures = 0
+	self.hold.begin()
+	self.open()
+}
+
+func (self *SidecarSessionThreadViewController) stop() {
+	self.hold.end()
+	if output := self.current().output; output != nil && output.State == SidecarReadLoading {
+		self.setOutput(nil)
+	}
+}
+
+// What opening a thread read.
+type sidecarThreadOpened struct {
+	start  *sidecarThreadStart
+	events *sidecarThreadEvents
+	// the events follow the last one the thread has
+	goesOn bool
+}
+
+// Opens the thread and reads its first events with it, so that its first page has
+// both. One that was shown before goes on after the last event it has, while the
+// agent has all of those after it.
+func (self *SidecarSessionThreadViewController) open() {
+	wait := self.waitBeforeRead()
+	after := self.after
+	goesOn := self.began && !self.missed
+	run := self.live.run()
+	runId := self.runId
+	if runId == "" {
+		runId = run.runId
+	}
+	sidecarViewAsk(self.sidecarView, &self.follows, func(ctx context.Context) (*sidecarThreadOpened, error) {
+		if err := sidecarViewWait(ctx, wait); err != nil {
+			return nil, err
+		}
+		start, release, err := self.source.open(ctx, self.agentId, runId)
+		if err != nil {
+			return nil, err
+		}
+		self.hold.keep(release)
+		opened := &sidecarThreadOpened{start: start, goesOn: goesOn && start.runId == run.runId && start.isRecord == (run.isRecord || run.closed)}
+		switch {
+		case start.isRecord:
+			opened.events = &sidecarThreadEvents{}
+			return opened, nil
+		case opened.goesOn:
+			opened.events, err = self.source.events(ctx, start.agentId, after, false)
+			if err == nil && !opened.events.gap {
+				return opened, nil
+			}
+			opened.goesOn = false
+		}
+		opened.events, err = self.source.events(ctx, start.agentId, start.after, false)
+		if err != nil {
+			return nil, err
+		}
+		return opened, nil
+	}, func(opened *sidecarThreadOpened, err error) {
+		if err != nil {
+			self.openFailed(err)
+			return
+		}
+		follow := SidecarThreadLive
+		if opened.start.isRecord {
+			follow = SidecarThreadRecorded
+		}
+		self.change(func(state *sidecarThreadState) {
+			state.runId = opened.start.runId
+			state.follow = follow
+		})
+		if opened.events.gap {
+			// its newest events are gone already, so it is asked again more slowly
+			self.failures += 1
+		} else {
+			self.failures = 0
+		}
+		self.after = opened.events.next
+		if opened.goesOn {
+			self.applied(self.live.apply(opened.events.events))
+			self.list.refresh(false)
+		} else {
+			self.live.begin(opened.start)
+			self.pages.begin()
+			// the page reads these rows with the record's, so that both come at once
+			changes := self.live.apply(opened.events.events)
+			self.change(func(state *sidecarThreadState) { state.facts = changes.facts })
+			first := !self.began
+			self.began = true
+			self.missed = false
+			if first || self.list.atNewest {
+				self.list.openNewest()
+			} else {
+				self.list.refresh(false)
+			}
+		}
+		if !opened.start.isRecord {
+			self.goOn(opened.start.agentId, opened.events)
+		}
+	})
+}
+
+// The thread could not be opened. What is held stays, and it is tried again,
+// unless the reason is one that stays: then for Refresh or the next Start.
+func (self *SidecarSessionThreadViewController) openFailed(err error) {
+	self.failures += 1
+	var readError *sidecarReadError
+	stays := errors.As(err, &readError) && readError.state != ""
+	self.change(func(state *sidecarThreadState) {
+		state.follow = SidecarThreadReconnecting
+		if !stays && self.began {
+			return
+		}
+		if state.read.fail(err, self.list.answeredAt) {
+			state.window = sidecarWindow[SidecarThreadRow]{}
+			state.facts = &sidecarThreadFacts{}
+		}
+	})
+	if stays {
+		self.missed = true
+		self.forgetState()
+		return
+	}
+	self.open()
+}
+
+// Reads the events after those just applied, for as long as the thread is shown.
+func (self *SidecarSessionThreadViewController) goOn(agentId string, applied *sidecarThreadEvents) {
+	if applied.gap {
+		// what was missed is in the record by now
+		self.missed = true
+		self.open()
+		return
+	}
+	if applied.closed {
+		self.applied(self.live.end())
+		return
+	}
+	wait := self.waitBeforeRead()
+	after := self.after
+	sidecarViewAsk(self.sidecarView, &self.follows, func(ctx context.Context) (*sidecarThreadEvents, error) {
+		if err := sidecarViewWait(ctx, wait); err != nil {
+			return nil, err
+		}
+		return self.source.events(ctx, agentId, after, true)
+	}, func(events *sidecarThreadEvents, err error) {
+		if err != nil {
+			// the agent may have ended or moved on meanwhile, which opening tells
+			self.openFailed(err)
+			return
+		}
+		self.failures = 0
+		if 0 < len(events.events) {
+			self.toldAt = time.Now()
+		}
+		if !events.gap {
+			self.after = events.next
+			self.applied(self.live.apply(events.events))
+		}
+		self.goOn(agentId, events)
+	})
+}
+
+// How long the next read of events waits: not at all after a quiet time, and
+// longer after each one that failed.
+func (self *SidecarSessionThreadViewController) waitBeforeRead() time.Duration {
+	if self.failures == 0 {
+		return max(self.settings.EventInterval-time.Since(self.toldAt), 0)
+	}
+	wait := self.settings.RetryInterval
+	for i := 1; i < self.failures && wait < self.settings.RetryIntervalMax; i += 1 {
+		wait *= 2
+	}
+	return min(wait, self.settings.RetryIntervalMax)
+}
+
+// Shows what events changed.
+func (self *SidecarSessionThreadViewController) applied(changes *sidecarThreadChanges) {
+	if 0 < len(changes.rows) {
+		self.list.put(changes.rows...)
+	}
+	if 0 < len(changes.removedKeys) {
+		self.list.remove(changes.removedKeys...)
+	}
+	for _, state := range changes.calls {
+		// its message left the live end, so its row is in the window or in none
+		for _, held := range self.list.window().rows {
+			if held.Tool != nil && held.Tool.CallId == state.callId {
+				row := held.withTool(func(*SidecarThreadToolView) {})
+				state.applyTo(row, row.Tool)
+				self.list.put(row)
+				break
+			}
+		}
+	}
+	self.change(func(state *sidecarThreadState) { state.facts = changes.facts })
+}
+
+// Reads what is shown again with the network, once for each time the thread is
+// shown: this device did not hold all of it.
+func (self *SidecarSessionThreadViewController) readOnline() {
+	if !self.askedOnline {
+		self.askedOnline = true
+		self.pages.goOnline()
+		self.list.refresh(false)
+	}
+}
+
+// Holds the agent's events while the thread is shown. An open that answers after
+// that ended is let go of at once. Safe for concurrent use.
+type sidecarThreadHold struct {
+	stateLock sync.Mutex
+	shown     bool
+	release   func()
+}
+
+func (self *sidecarThreadHold) begin() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.shown = true
+}
+
+func (self *sidecarThreadHold) end() {
+	self.set(false, nil)
+}
+
+// Holds by release in place of the one before.
+func (self *sidecarThreadHold) keep(release func()) {
+	self.set(true, release)
+}
+
+func (self *sidecarThreadHold) set(isKeep bool, release func()) {
+	released := func() func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if isKeep && !self.shown {
+			return release
+		}
+		held := self.release
+		self.release = release
+		self.shown = isKeep
+		return held
+	}()
+	if released != nil {
+		released()
+	}
+}

@@ -1,0 +1,801 @@
+//go:build !ios_extension && (!js || sidecar_page)
+
+package sdk
+
+// sidecar_mail_outbox.go -- what the person wrote and sent: drafts, messages on
+// their way, those that wait for an approval, those that did not go, and what
+// became of the rest (DESIGN-UI.md B1 and B12). The Outbox's screen
+// (SidecarMailOutboxViewController) and the screen a message is written on
+// (sidecar_mail_compose_view_controller.go) follow it.
+//
+// It is one for the member's time signed in, and not for one open Sidecar: an app
+// closes its Sidecar in the background, and what was written stays. It is in
+// memory alone, since the core keeps no drafts (AN-74) and lists no sends
+// (AN-73). A sign-out, or another device enrollment, drops all of it.
+//
+// Each press of Send is asked once and never again by itself. Where a person has
+// to approve a message, the approval sends it only if the person asked for that
+// for this very message (QD-2011). Otherwise nothing was sent, and they press
+// Send again. A message that may have gone is never called not sent.
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/urnetwork/connect"
+)
+
+// Where a message in the Outbox stands. Keep these untyped so gomobile exports
+// them on every app platform.
+const (
+	SidecarMailOutboxNotSent = "not_sent"
+	// it may have been sent all the same: the person looks before they send it
+	// again
+	SidecarMailOutboxMaybeSent = "maybe_sent"
+	// it went, and at least one domain did not take it
+	SidecarMailOutboxProblem = "problem"
+	// a person must approve it: nothing was sent, and Send is pressed again after
+	SidecarMailOutboxWaiting = "waiting"
+	// the approval sends it
+	SidecarMailOutboxOnApproval = "on_approval"
+	SidecarMailOutboxDraft      = "draft"
+	SidecarMailOutboxSending    = "sending"
+	SidecarMailOutboxOnWay      = "on_way"
+	SidecarMailOutboxSent       = "sent"
+)
+
+// The states, the one a person most needs to see first.
+var sidecarMailOutboxStates = []string{
+	SidecarMailOutboxNotSent, SidecarMailOutboxMaybeSent, SidecarMailOutboxProblem, SidecarMailOutboxWaiting, SidecarMailOutboxOnApproval,
+	SidecarMailOutboxDraft, SidecarMailOutboxSending, SidecarMailOutboxOnWay, SidecarMailOutboxSent,
+}
+
+// What became of a message at one domain outside the network
+// (SidecarMailOutcome.Outcome). The core's own words (sidecar_mail_send.go).
+const (
+	SidecarMailOutcomeSent       = "sent"
+	SidecarMailOutcomeQueued     = "queued"
+	SidecarMailOutcomeDeferred   = "deferred"
+	SidecarMailOutcomeTooLarge   = "too_large"
+	SidecarMailOutcomeRefused    = "refused"
+	SidecarMailOutcomeTlsRefused = "tls_refused"
+	SidecarMailOutcomeFailed     = "failed"
+	// neither delivery nor failure
+	SidecarMailOutcomeUnknown = "unknown"
+)
+
+// GetSendResult at one domain.
+type sidecarDeskOutcome struct {
+	// in lower case
+	domain  string
+	outcome string
+	// too_large: the message's size and the most the domain takes
+	byteCount    int64
+	capByteCount int64
+	// deferred: when it is tried again
+	retryAtMillis int64
+	// refused: the mail server's code, 0 where it gave none
+	replyCode int
+	// sent: it went where an active URnetwork edge could read it (I-11)
+	readable bool
+}
+
+// Whether it can still change.
+func (self *sidecarDeskOutcome) open() bool {
+	switch self.outcome {
+	case SidecarMailOutcomeSent, SidecarMailOutcomeTooLarge, SidecarMailOutcomeRefused, SidecarMailOutcomeTlsRefused, SidecarMailOutcomeFailed:
+		return false
+	}
+	return true
+}
+
+func (self *sidecarDeskOutcome) problem() bool {
+	return !self.open() && self.outcome != SidecarMailOutcomeSent
+}
+
+// Where a message goes from and how it is followed. Each call ends when its ctx
+// does.
+type sidecarMailOutboxSource interface {
+	// Sends a draft: the send's id, by which its outcomes are read. pending is
+	// nil, or hears of the approval that will send it.
+	sendMail(ctx context.Context, draft *sidecarDeskDraft, pending func(approvalId string)) (string, error)
+	sidecarMailApprovals
+	// What became of a send at each domain outside the network, in the
+	// recipients' order. One the core knows nothing of is a refusal of
+	// MAIL_INVALID.
+	readOutcomes(ctx context.Context, sendId string) ([]*sidecarDeskOutcome, error)
+	// Tells, on any goroutine, of each send whose outcome changed.
+	listenSends(changed func(sendId string)) Sub
+}
+
+// What became of a message that went out. Immutable.
+type sidecarMailOutcomes struct {
+	// nothing of it left the network
+	inside  bool
+	domains []*sidecarDeskOutcome
+}
+
+// One message the person wrote here. Immutable: another takes its place as it
+// changes. Never logged.
+type sidecarMailSend struct {
+	key  string
+	kind string
+	form *sidecarMailForm
+	// the files of the message sent on, which do not go along
+	leavesFiles bool
+	// draft, sending, waiting, on_approval, not_sent for one that was refused, or
+	// sent for one that went out of here
+	stage string
+	// the approval that would send it is being withdrawn, for what the person
+	// asked: nothing else can be asked meanwhile
+	withdrawing bool
+	// of a refusal, "" for none
+	errorId string
+	// an earlier try may have sent it
+	maybeSent bool
+	// the domains outside the network, as the core last checked this very
+	// message; nil where it did not
+	outside []string
+
+	sendId string
+	// nil until they were read
+	outcomes        *sidecarMailOutcomes
+	outcomesFailed  bool
+	outcomesErrorId string
+}
+
+// Whether what became of it can still change.
+func (self *sidecarMailSend) open() bool {
+	switch {
+	case self.stage != SidecarMailOutboxSent:
+		return false
+	case self.outcomes == nil:
+		return true
+	}
+	return slices.ContainsFunc(self.outcomes.domains, (*sidecarDeskOutcome).open)
+}
+
+// A SidecarMailOutbox* value.
+func (self *sidecarMailSend) state() string {
+	switch self.stage {
+	case SidecarMailOutboxDraft, SidecarMailOutboxNotSent:
+		if self.maybeSent {
+			return SidecarMailOutboxMaybeSent
+		}
+	case SidecarMailOutboxSent:
+		switch {
+		case self.outcomes != nil && slices.ContainsFunc(self.outcomes.domains, (*sidecarDeskOutcome).problem):
+			return SidecarMailOutboxProblem
+		case self.open():
+			return SidecarMailOutboxOnWay
+		}
+	}
+	return self.stage
+}
+
+// Whether the message cannot be changed now.
+func (self *sidecarMailSend) locked() bool {
+	return self != nil && self.stage != SidecarMailOutboxDraft && self.stage != SidecarMailOutboxNotSent
+}
+
+type sidecarMailOutboxSettings struct {
+	View *sidecarViewSettings
+	// The messages that went which are remembered, the newest: 20. What did not go
+	// stays until the person discards it.
+	SentCount int
+	// How often a message that waits for an approval asks whether its member is
+	// signed in still: 1 s, from memory alone.
+	MemberInterval time.Duration
+}
+
+func defaultSidecarMailOutboxSettings() *sidecarMailOutboxSettings {
+	view := defaultSidecarViewSettings()
+	// its listeners are controllers, which wait for the frame themselves
+	view.PublishInterval = 0
+	// no app reads it by version
+	view.HeldVersionCount = 0
+	return &sidecarMailOutboxSettings{
+		View:           view,
+		SentCount:      20,
+		MemberInterval: time.Second,
+	}
+}
+
+type sidecarMailOutboxState struct {
+	// the newest first
+	sends []*sidecarMailSend
+	// the address last written from, "" for none
+	lastFrom string
+}
+
+func (self *sidecarMailOutboxState) find(key string) *sidecarMailSend {
+	for _, send := range self.sends {
+		if send.key == key {
+			return send
+		}
+	}
+	return nil
+}
+
+// One press of Send. Its answer is its own, even where the same message is sent
+// again later.
+type sidecarMailAttempt struct {
+	sends      sidecarViewSends
+	source     sidecarMailOutboxSource
+	approvalId string
+
+	withdrawals sidecarViewSends
+	withdrawing bool
+	// its answer, which came while its approval was being withdrawn; nil for none
+	ended func()
+}
+
+type sidecarMailOutcomeAsks struct {
+	asks sidecarViewAsks
+	// it changed while it was read
+	again bool
+}
+
+type sidecarMailOutbox struct {
+	*sidecarView[sidecarMailOutboxState]
+	settings *sidecarMailOutboxSettings
+
+	followLock    sync.Mutex
+	followerCount int
+
+	// the view's goroutine's own. The source is the open Sidecar's, or the last
+	// one's, which answers nothing any more
+	source   sidecarMailOutboxSource
+	attempts map[string]*sidecarMailAttempt
+	reads    map[string]*sidecarMailOutcomeAsks
+	// it listens to the source, or would with one
+	started bool
+}
+
+// An Outbox until ownerCtx ends, or member is no longer signed in.
+func newSidecarMailOutbox(ownerCtx context.Context, member sidecarViewMember, settings *sidecarMailOutboxSettings) *sidecarMailOutbox {
+	self := &sidecarMailOutbox{
+		settings: settings,
+		attempts: map[string]*sidecarMailAttempt{},
+		reads:    map[string]*sidecarMailOutcomeAsks{},
+	}
+	self.sidecarView = newSidecarView(ownerCtx, settings.View, sidecarMailOutboxState{}, sidecarViewHooks[sidecarMailOutboxState]{
+		member: member,
+		left: func(state *sidecarMailOutboxState) {
+			self.do(self.leave)
+		},
+		start: self.start,
+		stop:  func() { self.started = false },
+	})
+	return self
+}
+
+// A Sidecar opened: the messages go from it, and are followed on it, from now.
+func (self *sidecarMailOutbox) attach(source sidecarMailOutboxSource) {
+	self.do(func() {
+		if self.source == source {
+			return
+		}
+		self.source = source
+		self.followLock.Lock()
+		defer self.followLock.Unlock()
+		if self.started && 0 < self.followerCount {
+			// to listen to this one, and read what the last one could not
+			self.Stop()
+			self.Start()
+		}
+	})
+}
+
+// Follows the Outbox until the Sub closes: changed is called, on a goroutine of
+// the Outbox's, after a change of its state (current).
+func (self *sidecarMailOutbox) follow(changed func()) Sub {
+	sub := self.listen(changed)
+	count := func(by int) {
+		self.followLock.Lock()
+		defer self.followLock.Unlock()
+		self.followerCount += by
+		if 0 < self.followerCount {
+			self.Start()
+		} else {
+			self.Stop()
+		}
+	}
+	count(1)
+	var once sync.Once
+	return newSub(func() {
+		once.Do(func() {
+			sub.Close()
+			count(-1)
+		})
+	})
+}
+
+func (self *sidecarMailOutbox) start() {
+	self.started = true
+	if self.source == nil {
+		return
+	}
+	self.keep(self.source.listenSends(func(sendId string) {
+		self.do(func() {
+			for _, send := range self.current().sends {
+				if send.sendId != "" && strings.EqualFold(send.sendId, sendId) {
+					self.readOutcomes(send.key)
+				}
+			}
+		})
+	}))
+	// it hears of no change while nothing follows it
+	for _, send := range self.current().sends {
+		if send.open() {
+			self.readOutcomes(send.key)
+		}
+	}
+}
+
+// The member changed: what waits for an approval of theirs goes no more.
+func (self *sidecarMailOutbox) leave() {
+	for _, attempt := range self.attempts {
+		if attempt.approvalId != "" {
+			sidecarMailWithdraw(attempt.source, attempt.approvalId)
+		}
+	}
+	clear(self.attempts)
+	clear(self.reads)
+}
+
+// The person's Send of a message, in place of the one it was, and taken once it
+// was. finishOnApproval is their own choice for this very message: an approval
+// sends it.
+func (self *sidecarMailOutbox) send(send *sidecarMailSend, draft *sidecarDeskDraft, finishOnApproval bool, taken func()) {
+	self.do(func() {
+		defer taken()
+		held := self.current().find(send.key)
+		if self.attempts[send.key] != nil || held != nil && (held.stage == SidecarMailOutboxSending || held.stage == SidecarMailOutboxSent) || !self.checkMember() {
+			return
+		}
+		next := *send
+		next.stage = SidecarMailOutboxSending
+		if held != nil {
+			next.maybeSent = held.maybeSent
+			if next.outside == nil && held.form.sends(send.form) {
+				// the very same message was checked before
+				next.outside = held.outside
+			}
+		}
+		attempt := &sidecarMailAttempt{source: self.source}
+		self.attempts[send.key] = attempt
+		self.change(func(state *sidecarMailOutboxState) {
+			state.lastFrom = draft.from
+		})
+		self.put(&next)
+		if attempt.source == nil {
+			self.end(send.key, attempt, "", &sidecarMailRefusal{code: SidecarMailErrorNoMail})
+			return
+		}
+		sidecarViewSend(self.sidecarView, &attempt.sends, func(ctx context.Context) (string, error) {
+			if !finishOnApproval {
+				return attempt.source.sendMail(ctx, draft, nil)
+			}
+			ctx, cancel := context.WithCancel(ctx)
+			defer cancel()
+			return attempt.source.sendMail(ctx, draft, func(approvalId string) {
+				self.do(func() {
+					self.wait(send.key, attempt, approvalId)
+				})
+				// to leave, which withdraws them all
+				sidecarMailWatchApproval(ctx, self.settings.MemberInterval, self.checkMember, nil)
+			})
+		}, func(sendId string, err error) {
+			self.end(send.key, attempt, sendId, err)
+		})
+	})
+}
+
+// Whether two forms are one message.
+func (self *sidecarMailForm) sends(other *sidecarMailForm) bool {
+	return self.from == other.from && !self.writtenSince(other)
+}
+
+// The message waits for the approval that sends it.
+func (self *sidecarMailOutbox) wait(key string, attempt *sidecarMailAttempt, approvalId string) {
+	held := self.current().find(key)
+	if self.attempts[key] != attempt || held == nil || !self.checkMember() {
+		sidecarMailWithdraw(attempt.source, approvalId)
+		return
+	}
+	attempt.approvalId = approvalId
+	next := *held
+	next.stage = SidecarMailOutboxOnApproval
+	self.put(&next)
+}
+
+func (self *sidecarMailOutbox) end(key string, attempt *sidecarMailAttempt, sendId string, err error) {
+	if self.attempts[key] != attempt {
+		return
+	}
+	if attempt.withdrawing {
+		attempt.ended = func() {
+			self.end(key, attempt, sendId, err)
+		}
+		return
+	}
+	delete(self.attempts, key)
+	held := self.current().find(key)
+	if held == nil || errors.Is(err, errSidecarViewLeft) {
+		return
+	}
+	next := *held
+	var refusal *sidecarMailRefusal
+	switch {
+	case err == nil:
+		next.stage = SidecarMailOutboxSent
+		next.sendId = sendId
+		next.maybeSent = false
+	case errors.As(err, &refusal) && refusal.approvalId != "":
+		next.stage = SidecarMailOutboxWaiting
+	default:
+		next.stage = SidecarMailOutboxNotSent
+		next.errorId = sidecarMailErrorIdOf(err)
+		next.maybeSent = held.maybeSent || sidecarMailMayHaveSent(err)
+	}
+	self.put(&next)
+	if err == nil {
+		self.readOutcomes(key)
+	}
+}
+
+// Whether a message that was refused may have gone all the same. One code stands
+// for many refusals, among them one whose send may have happened, and a call that
+// ended early says the same as one that never began (AN-72). Only what surely
+// sent nothing reads as not sent.
+func sidecarMailMayHaveSent(err error) bool {
+	var refusal *sidecarMailRefusal
+	if !errors.As(err, &refusal) || refusal.unknown {
+		return true
+	}
+	switch refusal.code {
+	case SidecarMailErrorNoMail, sidecarMailErrorInvalid, sidecarMailErrorNoMailbox, SidecarMailErrorNotConsented,
+		// this device is not paired with the one that has the mail
+		sidecarMailErrorOnReceiver:
+		return false
+	}
+	return true
+}
+
+// Keeps what the person wrote and did not send. One on its way, or that waits
+// for an approval of the very words it has, stays as it is.
+func (self *sidecarMailOutbox) save(send *sidecarMailSend) {
+	self.do(func() {
+		held := self.current().find(send.key)
+		if held.locked() || held != nil && held.stage == SidecarMailOutboxDraft && held.form.sends(send.form) || !self.checkMember() {
+			return
+		}
+		next := *send
+		next.stage = SidecarMailOutboxDraft
+		if held != nil {
+			if held.form.sends(send.form) {
+				// why it was refused stands until it is another message
+				return
+			}
+			next.maybeSent = held.maybeSent
+		}
+		self.put(&next)
+	})
+}
+
+// The person changes a message that waits: what they asked for is another
+// message's now.
+func (self *sidecarMailOutbox) edit(key string) {
+	self.do(func() {
+		held := self.current().find(key)
+		if held == nil || held.stage != SidecarMailOutboxWaiting && held.stage != SidecarMailOutboxOnApproval {
+			return
+		}
+		self.withdraw(held, func() {
+			next := *held
+			next.stage = SidecarMailOutboxDraft
+			next.outside = nil
+			self.put(&next)
+		})
+	})
+}
+
+// Runs then once no approval sends a message any more. It is not run where the
+// approval is used already: its answer is still this message's.
+func (self *sidecarMailOutbox) withdraw(held *sidecarMailSend, then func()) {
+	attempt := self.attempts[held.key]
+	switch {
+	case attempt == nil:
+		then()
+		return
+	case attempt.approvalId == "" || attempt.withdrawing:
+		return
+	}
+	attempt.withdrawing = true
+	approvalId := attempt.approvalId
+	withdrawing := *held
+	withdrawing.withdrawing = true
+	self.put(&withdrawing)
+	sidecarViewSend(self.sidecarView, &attempt.withdrawals, func(ctx context.Context) (bool, error) {
+		return attempt.source.withdrawApproval(approvalId), nil
+	}, func(withdrawn bool, err error) {
+		if self.attempts[held.key] != attempt {
+			// the member changed
+			return
+		}
+		attempt.withdrawing = false
+		if withdrawn {
+			delete(self.attempts, held.key)
+			then()
+			return
+		}
+		self.put(held)
+		if attempt.ended != nil {
+			attempt.ended()
+		}
+	})
+}
+
+// The person throws a message away, or is done with one that went. One on its
+// way is not taken back.
+func (self *sidecarMailOutbox) discard(key string) {
+	self.do(func() {
+		held := self.current().find(key)
+		if held == nil || held.stage == SidecarMailOutboxSending {
+			return
+		}
+		self.withdraw(held, func() {
+			self.change(func(state *sidecarMailOutboxState) {
+				state.sends = slices.DeleteFunc(slices.Clone(state.sends), func(send *sidecarMailSend) bool { return send.key == key })
+			})
+			if read := self.reads[key]; read != nil {
+				read.asks.drop()
+				delete(self.reads, key)
+			}
+		})
+	})
+}
+
+// Sets a message, a new one before the rest.
+func (self *sidecarMailOutbox) put(send *sidecarMailSend) {
+	self.change(func(state *sidecarMailOutboxState) {
+		sends := slices.Clone(state.sends)
+		if i := slices.IndexFunc(sends, func(held *sidecarMailSend) bool { return held.key == send.key }); 0 <= i {
+			sends[i] = send
+		} else {
+			sends = slices.Insert(sends, 0, send)
+		}
+		sentCount := 0
+		state.sends = slices.DeleteFunc(sends, func(held *sidecarMailSend) bool {
+			if held.stage != SidecarMailOutboxSent {
+				return false
+			}
+			sentCount += 1
+			return self.settings.SentCount < sentCount
+		})
+	})
+}
+
+// Reads what became of a message again, for a person's Retry.
+func (self *sidecarMailOutbox) refresh(key string) {
+	self.do(func() {
+		self.readOutcomes(key)
+	})
+}
+
+func (self *sidecarMailOutbox) readOutcomes(key string) {
+	send := self.current().find(key)
+	if send == nil || send.sendId == "" || self.source == nil {
+		return
+	}
+	read := self.reads[key]
+	if read == nil {
+		read = &sidecarMailOutcomeAsks{}
+		self.reads[key] = read
+	}
+	if read.asks.asking() {
+		read.again = true
+		return
+	}
+	read.again = false
+	source := self.source
+	sidecarViewAsk(self.sidecarView, &read.asks, func(ctx context.Context) ([]*sidecarDeskOutcome, error) {
+		return source.readOutcomes(ctx, send.sendId)
+	}, func(domains []*sidecarDeskOutcome, err error) {
+		held := self.current().find(key)
+		if held == nil {
+			return
+		}
+		next := *held
+		next.outcomesFailed = false
+		next.outcomesErrorId = ""
+		switch {
+		case err == nil:
+			next.outcomes = &sidecarMailOutcomes{inside: len(domains) == 0, domains: domains}
+		case sidecarMailErrorIdOf(err) == sidecarMailErrorInvalid && len(held.outside) == 0:
+			// the core knows no such send: none of it left the network, unless the
+			// check named a domain outside it
+			next.outcomes = &sidecarMailOutcomes{inside: true}
+		case held.outcomes == nil:
+			next.outcomesFailed = true
+			next.outcomesErrorId = sidecarMailErrorIdOf(err)
+		}
+		self.put(&next)
+		if read.again {
+			self.readOutcomes(key)
+		}
+	})
+}
+
+func newSidecarMailSendKey() string {
+	return connect.NewId().String()
+}
+
+// Called when the Outbox changed. Read GetSnapshotSince; the call says nothing
+// more, and comes on a Go thread.
+type SidecarMailOutboxListener interface {
+	MailOutboxChanged()
+}
+
+// One message of the Outbox. Never logged.
+type SidecarMailOutboxRow struct {
+	// what the compose screen's Continue opens
+	Key     string `json:"key"`
+	Version int64  `json:"version"`
+	// a SidecarMailOutbox* value
+	State string `json:"state"`
+	// a SidecarMailCompose* value
+	Kind string `json:"kind"`
+	// the first few whom it goes to, and how many there are
+	Recipients     *StringList `json:"recipients"`
+	RecipientCount int         `json:"recipient_count"`
+	Subject        string      `json:"subject"`
+	// it can be thrown away, or its line dropped
+	CanRemove bool `json:"can_remove"`
+}
+
+func (self *SidecarMailOutboxRow) rowKey() string {
+	return self.Key
+}
+
+func (self *SidecarMailOutboxRow) rowVersion() *int64 {
+	return &self.Version
+}
+
+type SidecarMailOutboxRowList struct {
+	exportedList[*SidecarMailOutboxRow]
+}
+
+func NewSidecarMailOutboxRowList() *SidecarMailOutboxRowList {
+	return &SidecarMailOutboxRowList{
+		exportedList: *newExportedList[*SidecarMailOutboxRow](),
+	}
+}
+
+type SidecarMailOutboxSnapshot struct {
+	Version int64 `json:"version"`
+	// How many messages still need something or are on their way, and the most
+	// pressing of their states: Burner's home shows a row for them, and none for 0.
+	Count int    `json:"count"`
+	State string `json:"state"`
+	// those messages, the newest first. One that went everywhere is in no list
+	List *SidecarListWindow        `json:"list"`
+	Rows *SidecarMailOutboxRowList `json:"rows"`
+}
+
+type sidecarMailOutboxListState struct {
+	state string
+	rows  sidecarWindow[SidecarMailOutboxRow]
+}
+
+type sidecarMailOutboxListSettings struct {
+	View *sidecarViewSettings
+	// The recipients a row names: 3.
+	RecipientCount int
+}
+
+func defaultSidecarMailOutboxListSettings() *sidecarMailOutboxListSettings {
+	return &sidecarMailOutboxListSettings{
+		View:           defaultSidecarViewSettings(),
+		RecipientCount: 3,
+	}
+}
+
+// The Outbox. Its methods return at once and are safe for concurrent use.
+type SidecarMailOutboxViewController struct {
+	*sidecarView[sidecarMailOutboxListState]
+	outbox   *sidecarMailOutbox
+	settings *sidecarMailOutboxListSettings
+
+	// the view's goroutine's own
+	keeper sidecarRowKeeper[SidecarMailOutboxRow]
+}
+
+func newSidecarMailOutboxViewController(
+	ctx context.Context,
+	outbox *sidecarMailOutbox,
+	member sidecarViewMember,
+	settings *sidecarMailOutboxListSettings,
+) *SidecarMailOutboxViewController {
+	self := &SidecarMailOutboxViewController{
+		outbox:   outbox,
+		settings: settings,
+	}
+	self.sidecarView = newSidecarView(ctx, settings.View, sidecarMailOutboxListState{}, sidecarViewHooks[sidecarMailOutboxListState]{
+		member: member,
+		start: func() {
+			self.keep(self.outbox.follow(func() {
+				self.do(self.followOutbox)
+			}))
+			self.followOutbox()
+		},
+	})
+	return self
+}
+
+func (self *SidecarMailOutboxViewController) AddListener(listener SidecarMailOutboxListener) Sub {
+	return self.listen(listener.MailOutboxChanged)
+}
+
+// Throws a message away by its key, which withdraws an approval it waits for.
+// One that is being sent stays, and one that went stays sent. The app asks
+// first where the message was not sent.
+func (self *SidecarMailOutboxViewController) Remove(key string) {
+	self.outbox.discard(key)
+}
+
+func (self *SidecarMailOutboxViewController) followOutbox() {
+	if !self.checkMember() {
+		return
+	}
+	rows := []*SidecarMailOutboxRow{}
+	mostPressing := len(sidecarMailOutboxStates)
+	for _, send := range self.outbox.current().sends {
+		state := send.state()
+		if state == SidecarMailOutboxSent {
+			continue
+		}
+		mostPressing = min(mostPressing, slices.Index(sidecarMailOutboxStates, state))
+		recipients := send.form.recipients()
+		row := &SidecarMailOutboxRow{
+			Key: send.key, State: state, Kind: send.kind, Recipients: NewStringList(), RecipientCount: len(recipients), Subject: send.form.subject,
+			CanRemove: send.stage != SidecarMailOutboxSending && !send.withdrawing,
+		}
+		row.Recipients.addAll(recipients[:min(len(recipients), self.settings.RecipientCount)]...)
+		rows = append(rows, row)
+	}
+	sidecarViewSet(self.sidecarView, func(state *sidecarMailOutboxListState) {
+		state.state = ""
+		if mostPressing < len(sidecarMailOutboxStates) {
+			state.state = sidecarMailOutboxStates[mostPressing]
+		}
+		state.rows = self.keeper.keep(&state.rows, rows, len(rows))
+	})
+}
+
+func (self *SidecarMailOutboxViewController) GetSnapshot() *SidecarMailOutboxSnapshot {
+	return self.GetSnapshotSince(0)
+}
+
+// The Outbox as it is now, its list as what changed since the version the app
+// holds; 0 for none.
+func (self *SidecarMailOutboxViewController) GetSnapshotSince(version int64) *SidecarMailOutboxSnapshot {
+	now, nowVersion, held := self.since(version)
+	snapshot := &SidecarMailOutboxSnapshot{
+		Version: nowVersion,
+		Count:   now.rows.totalCount,
+		State:   now.state,
+		Rows:    NewSidecarMailOutboxRowList(),
+	}
+	var heldRows *sidecarWindow[SidecarMailOutboxRow]
+	if held != nil {
+		heldRows = &held.rows
+	}
+	snapshot.List = sidecarListWindowOf(&now.rows, heldRows, snapshot.Rows.Add)
+	return snapshot
+}

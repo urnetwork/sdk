@@ -24,6 +24,7 @@
 package sdk
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 
@@ -46,15 +47,19 @@ type sidecarControlComputeTermsAcceptParams struct {
 // The network's compute terms, JSON (see the file header).
 func (self *SidecarCompute) Terms() (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		client, remote, err := self.backend()
-		if err != nil {
-			return "", err
-		}
-		if remote != nil {
-			return self.remoteJson(remote, sidecarControlMethodComputeTerms, &sidecarControlComputeParams{Network: sidecarSupportNetwork(remote)}, false)
-		}
-		return sidecarComputeJson(client.Terms(self.ctx()))
+		return self.terms(self.ctx())
 	})
+}
+
+func (self *SidecarCompute) terms(ctx context.Context) (string, error) {
+	client, remote, err := self.backend()
+	if err != nil {
+		return "", err
+	}
+	if remote != nil {
+		return sidecarComputeRemoteJson(ctx, remote, sidecarControlMethodComputeTerms, &sidecarControlComputeParams{Network: sidecarSupportNetwork(remote)}, false)
+	}
+	return sidecarComputeJson(client.Terms(ctx))
 }
 
 // Accepts the shown version as canonical positive decimal text. Call only after an Owner or Admin reads the whole

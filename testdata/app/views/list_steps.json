@@ -1,0 +1,963 @@
+[
+  {
+    "step": "before the first read",
+    "from": 0,
+    "answer": {
+      "version": 1,
+      "read": {
+        "state": "loading",
+        "stale": "none",
+        "can_retry": false,
+        "refreshing": false,
+        "updated_at_millis": 0,
+        "error_id": ""
+      },
+      "list": {
+        "count": 0,
+        "total_count": 0,
+        "has_older": false,
+        "has_newer": false,
+        "older": "idle",
+        "newer": "idle",
+        "reset": true,
+        "edits": []
+      },
+      "rows": [],
+      "texts": []
+    },
+    "rows": [],
+    "texts": {}
+  },
+  {
+    "step": "open",
+    "from": 1,
+    "answer": {
+      "version": 2,
+      "read": {
+        "state": "content",
+        "stale": "none",
+        "can_retry": false,
+        "refreshing": false,
+        "updated_at_millis": 946684800000,
+        "error_id": ""
+      },
+      "list": {
+        "count": 3,
+        "total_count": 12,
+        "has_older": true,
+        "has_newer": false,
+        "older": "idle",
+        "newer": "idle",
+        "reset": false,
+        "edits": [
+          {
+            "start": 0,
+            "removed": 0,
+            "added": 3
+          }
+        ]
+      },
+      "rows": [
+        {
+          "key": "row-00000009",
+          "version": 3,
+          "place": 9,
+          "value": 9
+        },
+        {
+          "key": "row-00000010",
+          "version": 2,
+          "place": 10,
+          "value": 10
+        },
+        {
+          "key": "row-00000011",
+          "version": 1,
+          "place": 11,
+          "value": 11
+        }
+      ],
+      "texts": [
+        {
+          "key": "row-00000009",
+          "append": false,
+          "drop": false,
+          "text": "text"
+        },
+        {
+          "key": "row-00000010",
+          "append": false,
+          "drop": false,
+          "text": "text"
+        },
+        {
+          "key": "row-00000011",
+          "append": false,
+          "drop": false,
+          "text": "text"
+        }
+      ]
+    },
+    "rows": [
+      {
+        "key": "row-00000009",
+        "version": 3,
+        "place": 9,
+        "value": 9
+      },
+      {
+        "key": "row-00000010",
+        "version": 2,
+        "place": 10,
+        "value": 10
+      },
+      {
+        "key": "row-00000011",
+        "version": 1,
+        "place": 11,
+        "value": 11
+      }
+    ],
+    "texts": {
+      "row-00000009": "text",
+      "row-00000010": "text",
+      "row-00000011": "text"
+    }
+  },
+  {
+    "step": "one page older",
+    "from": 2,
+    "answer": {
+      "version": 4,
+      "read": {
+        "state": "content",
+        "stale": "none",
+        "can_retry": false,
+        "refreshing": false,
+        "updated_at_millis": 946684800000,
+        "error_id": ""
+      },
+      "list": {
+        "count": 6,
+        "total_count": 12,
+        "has_older": true,
+        "has_newer": false,
+        "older": "idle",
+        "newer": "idle",
+        "reset": false,
+        "edits": [
+          {
+            "start": 0,
+            "removed": 0,
+            "added": 3
+          }
+        ]
+      },
+      "rows": [
+        {
+          "key": "row-00000006",
+          "version": 6,
+          "place": 6,
+          "value": 6
+        },
+        {
+          "key": "row-00000007",
+          "version": 5,
+          "place": 7,
+          "value": 7
+        },
+        {
+          "key": "row-00000008",
+          "version": 4,
+          "place": 8,
+          "value": 8
+        }
+      ],
+      "texts": [
+        {
+          "key": "row-00000006",
+          "append": false,
+          "drop": false,
+          "text": "text"
+        },
+        {
+          "key": "row-00000007",
+          "append": false,
+          "drop": false,
+          "text": "text"
+        },
+        {
+          "key": "row-00000008",
+          "append": false,
+          "drop": false,
+          "text": "text"
+        }
+      ]
+    },
+    "rows": [
+      {
+        "key": "row-00000006",
+        "version": 6,
+        "place": 6,
+        "value": 6
+      },
+      {
+        "key": "row-00000007",
+        "version": 5,
+        "place": 7,
+        "value": 7
+      },
+      {
+        "key": "row-00000008",
+        "version": 4,
+        "place": 8,
+        "value": 8
+      },
+      {
+        "key": "row-00000009",
+        "version": 3,
+        "place": 9,
+        "value": 9
+      },
+      {
+        "key": "row-00000010",
+        "version": 2,
+        "place": 10,
+        "value": 10
+      },
+      {
+        "key": "row-00000011",
+        "version": 1,
+        "place": 11,
+        "value": 11
+      }
+    ],
+    "texts": {
+      "row-00000006": "text",
+      "row-00000007": "text",
+      "row-00000008": "text",
+      "row-00000009": "text",
+      "row-00000010": "text",
+      "row-00000011": "text"
+    }
+  },
+  {
+    "step": "older, past the limit",
+    "from": 4,
+    "answer": {
+      "version": 6,
+      "read": {
+        "state": "content",
+        "stale": "none",
+        "can_retry": false,
+        "refreshing": false,
+        "updated_at_millis": 946684800000,
+        "error_id": ""
+      },
+      "list": {
+        "count": 6,
+        "total_count": 12,
+        "has_older": true,
+        "has_newer": true,
+        "older": "idle",
+        "newer": "idle",
+        "reset": false,
+        "edits": [
+          {
+            "start": 0,
+            "removed": 0,
+            "added": 3
+          },
+          {
+            "start": 6,
+            "removed": 3,
+            "added": 0
+          }
+        ]
+      },
+      "rows": [
+        {
+          "key": "row-00000003",
+          "version": 9,
+          "place": 3,
+          "value": 3
+        },
+        {
+          "key": "row-00000004",
+          "version": 8,
+          "place": 4,
+          "value": 4
+        },
+        {
+          "key": "row-00000005",
+          "version": 7,
+          "place": 5,
+          "value": 5
+        }
+      ],
+      "texts": [
+        {
+          "key": "row-00000003",
+          "append": false,
+          "drop": false,
+          "text": "text"
+        },
+        {
+          "key": "row-00000004",
+          "append": false,
+          "drop": false,
+          "text": "text"
+        },
+        {
+          "key": "row-00000005",
+          "append": false,
+          "drop": false,
+          "text": "text"
+        },
+        {
+          "key": "row-00000009",
+          "append": false,
+          "drop": true,
+          "text": ""
+        },
+        {
+          "key": "row-00000010",
+          "append": false,
+          "drop": true,
+          "text": ""
+        },
+        {
+          "key": "row-00000011",
+          "append": false,
+          "drop": true,
+          "text": ""
+        }
+      ]
+    },
+    "rows": [
+      {
+        "key": "row-00000003",
+        "version": 9,
+        "place": 3,
+        "value": 3
+      },
+      {
+        "key": "row-00000004",
+        "version": 8,
+        "place": 4,
+        "value": 4
+      },
+      {
+        "key": "row-00000005",
+        "version": 7,
+        "place": 5,
+        "value": 5
+      },
+      {
+        "key": "row-00000006",
+        "version": 6,
+        "place": 6,
+        "value": 6
+      },
+      {
+        "key": "row-00000007",
+        "version": 5,
+        "place": 7,
+        "value": 7
+      },
+      {
+        "key": "row-00000008",
+        "version": 4,
+        "place": 8,
+        "value": 8
+      }
+    ],
+    "texts": {
+      "row-00000003": "text",
+      "row-00000004": "text",
+      "row-00000005": "text",
+      "row-00000006": "text",
+      "row-00000007": "text",
+      "row-00000008": "text"
+    }
+  },
+  {
+    "step": "newer again",
+    "from": 6,
+    "answer": {
+      "version": 8,
+      "read": {
+        "state": "content",
+        "stale": "none",
+        "can_retry": false,
+        "refreshing": false,
+        "updated_at_millis": 946684800000,
+        "error_id": ""
+      },
+      "list": {
+        "count": 6,
+        "total_count": 12,
+        "has_older": true,
+        "has_newer": false,
+        "older": "idle",
+        "newer": "idle",
+        "reset": false,
+        "edits": [
+          {
+            "start": 0,
+            "removed": 3,
+            "added": 0
+          },
+          {
+            "start": 3,
+            "removed": 0,
+            "added": 3
+          }
+        ]
+      },
+      "rows": [
+        {
+          "key": "row-00000009",
+          "version": 10,
+          "place": 9,
+          "value": 9
+        },
+        {
+          "key": "row-00000010",
+          "version": 11,
+          "place": 10,
+          "value": 10
+        },
+        {
+          "key": "row-00000011",
+          "version": 12,
+          "place": 11,
+          "value": 11
+        }
+      ],
+      "texts": [
+        {
+          "key": "row-00000009",
+          "append": false,
+          "drop": false,
+          "text": "text"
+        },
+        {
+          "key": "row-00000010",
+          "append": false,
+          "drop": false,
+          "text": "text"
+        },
+        {
+          "key": "row-00000011",
+          "append": false,
+          "drop": false,
+          "text": "text"
+        },
+        {
+          "key": "row-00000003",
+          "append": false,
+          "drop": true,
+          "text": ""
+        },
+        {
+          "key": "row-00000004",
+          "append": false,
+          "drop": true,
+          "text": ""
+        },
+        {
+          "key": "row-00000005",
+          "append": false,
+          "drop": true,
+          "text": ""
+        }
+      ]
+    },
+    "rows": [
+      {
+        "key": "row-00000006",
+        "version": 6,
+        "place": 6,
+        "value": 6
+      },
+      {
+        "key": "row-00000007",
+        "version": 5,
+        "place": 7,
+        "value": 7
+      },
+      {
+        "key": "row-00000008",
+        "version": 4,
+        "place": 8,
+        "value": 8
+      },
+      {
+        "key": "row-00000009",
+        "version": 10,
+        "place": 9,
+        "value": 9
+      },
+      {
+        "key": "row-00000010",
+        "version": 11,
+        "place": 10,
+        "value": 10
+      },
+      {
+        "key": "row-00000011",
+        "version": 12,
+        "place": 11,
+        "value": 11
+      }
+    ],
+    "texts": {
+      "row-00000006": "text",
+      "row-00000007": "text",
+      "row-00000008": "text",
+      "row-00000009": "text",
+      "row-00000010": "text",
+      "row-00000011": "text"
+    }
+  },
+  {
+    "step": "to the newest",
+    "from": 8,
+    "answer": {
+      "version": 10,
+      "read": {
+        "state": "content",
+        "stale": "none",
+        "can_retry": false,
+        "refreshing": false,
+        "updated_at_millis": 946685040000,
+        "error_id": ""
+      },
+      "list": {
+        "count": 3,
+        "total_count": 12,
+        "has_older": true,
+        "has_newer": false,
+        "older": "idle",
+        "newer": "idle",
+        "reset": false,
+        "edits": [
+          {
+            "start": 0,
+            "removed": 3,
+            "added": 0
+          }
+        ]
+      },
+      "rows": [],
+      "texts": [
+        {
+          "key": "row-00000006",
+          "append": false,
+          "drop": true,
+          "text": ""
+        },
+        {
+          "key": "row-00000007",
+          "append": false,
+          "drop": true,
+          "text": ""
+        },
+        {
+          "key": "row-00000008",
+          "append": false,
+          "drop": true,
+          "text": ""
+        }
+      ]
+    },
+    "rows": [
+      {
+        "key": "row-00000009",
+        "version": 10,
+        "place": 9,
+        "value": 9
+      },
+      {
+        "key": "row-00000010",
+        "version": 11,
+        "place": 10,
+        "value": 10
+      },
+      {
+        "key": "row-00000011",
+        "version": 12,
+        "place": 11,
+        "value": 11
+      }
+    ],
+    "texts": {
+      "row-00000009": "text",
+      "row-00000010": "text",
+      "row-00000011": "text"
+    }
+  },
+  {
+    "step": "a row grows",
+    "from": 10,
+    "answer": {
+      "version": 11,
+      "read": {
+        "state": "content",
+        "stale": "none",
+        "can_retry": false,
+        "refreshing": false,
+        "updated_at_millis": 946685040000,
+        "error_id": ""
+      },
+      "list": {
+        "count": 3,
+        "total_count": 12,
+        "has_older": true,
+        "has_newer": false,
+        "older": "idle",
+        "newer": "idle",
+        "reset": false,
+        "edits": []
+      },
+      "rows": [],
+      "texts": [
+        {
+          "key": "row-00000011",
+          "append": true,
+          "drop": false,
+          "text": " and more, é世"
+        }
+      ]
+    },
+    "rows": [
+      {
+        "key": "row-00000009",
+        "version": 10,
+        "place": 9,
+        "value": 9
+      },
+      {
+        "key": "row-00000010",
+        "version": 11,
+        "place": 10,
+        "value": 10
+      },
+      {
+        "key": "row-00000011",
+        "version": 12,
+        "place": 11,
+        "value": 11
+      }
+    ],
+    "texts": {
+      "row-00000009": "text",
+      "row-00000010": "text",
+      "row-00000011": "text and more, é世"
+    }
+  },
+  {
+    "step": "and again",
+    "from": 11,
+    "answer": {
+      "version": 12,
+      "read": {
+        "state": "content",
+        "stale": "none",
+        "can_retry": false,
+        "refreshing": false,
+        "updated_at_millis": 946685040000,
+        "error_id": ""
+      },
+      "list": {
+        "count": 3,
+        "total_count": 12,
+        "has_older": true,
+        "has_newer": false,
+        "older": "idle",
+        "newer": "idle",
+        "reset": false,
+        "edits": []
+      },
+      "rows": [],
+      "texts": [
+        {
+          "key": "row-00000011",
+          "append": true,
+          "drop": false,
+          "text": " 界"
+        }
+      ]
+    },
+    "rows": [
+      {
+        "key": "row-00000009",
+        "version": 10,
+        "place": 9,
+        "value": 9
+      },
+      {
+        "key": "row-00000010",
+        "version": 11,
+        "place": 10,
+        "value": 10
+      },
+      {
+        "key": "row-00000011",
+        "version": 12,
+        "place": 11,
+        "value": 11
+      }
+    ],
+    "texts": {
+      "row-00000009": "text",
+      "row-00000010": "text",
+      "row-00000011": "text and more, é世 界"
+    }
+  },
+  {
+    "step": "a text is replaced",
+    "from": 12,
+    "answer": {
+      "version": 13,
+      "read": {
+        "state": "content",
+        "stale": "none",
+        "can_retry": false,
+        "refreshing": false,
+        "updated_at_millis": 946685040000,
+        "error_id": ""
+      },
+      "list": {
+        "count": 3,
+        "total_count": 12,
+        "has_older": true,
+        "has_newer": false,
+        "older": "idle",
+        "newer": "idle",
+        "reset": false,
+        "edits": []
+      },
+      "rows": [],
+      "texts": [
+        {
+          "key": "row-00000011",
+          "append": false,
+          "drop": false,
+          "text": "other"
+        }
+      ]
+    },
+    "rows": [
+      {
+        "key": "row-00000009",
+        "version": 10,
+        "place": 9,
+        "value": 9
+      },
+      {
+        "key": "row-00000010",
+        "version": 11,
+        "place": 10,
+        "value": 10
+      },
+      {
+        "key": "row-00000011",
+        "version": 12,
+        "place": 11,
+        "value": 11
+      }
+    ],
+    "texts": {
+      "row-00000009": "text",
+      "row-00000010": "text",
+      "row-00000011": "other"
+    }
+  },
+  {
+    "step": "a row changes, one goes, one comes",
+    "from": 13,
+    "answer": {
+      "version": 15,
+      "read": {
+        "state": "content",
+        "stale": "none",
+        "can_retry": false,
+        "refreshing": false,
+        "updated_at_millis": 946685040000,
+        "error_id": ""
+      },
+      "list": {
+        "count": 3,
+        "total_count": 12,
+        "has_older": true,
+        "has_newer": false,
+        "older": "idle",
+        "newer": "idle",
+        "reset": false,
+        "edits": [
+          {
+            "start": 0,
+            "removed": 2,
+            "added": 1
+          },
+          {
+            "start": 2,
+            "removed": 0,
+            "added": 1
+          }
+        ]
+      },
+      "rows": [
+        {
+          "key": "row-00000010",
+          "version": 13,
+          "place": 10,
+          "value": 1000
+        },
+        {
+          "key": "row-00000012",
+          "version": 14,
+          "place": 12,
+          "value": 12
+        }
+      ],
+      "texts": [
+        {
+          "key": "row-00000012",
+          "append": false,
+          "drop": false,
+          "text": "new"
+        },
+        {
+          "key": "row-00000009",
+          "append": false,
+          "drop": true,
+          "text": ""
+        }
+      ]
+    },
+    "rows": [
+      {
+        "key": "row-00000010",
+        "version": 13,
+        "place": 10,
+        "value": 1000
+      },
+      {
+        "key": "row-00000011",
+        "version": 12,
+        "place": 11,
+        "value": 11
+      },
+      {
+        "key": "row-00000012",
+        "version": 14,
+        "place": 12,
+        "value": 12
+      }
+    ],
+    "texts": {
+      "row-00000010": "text",
+      "row-00000011": "other",
+      "row-00000012": "new"
+    }
+  },
+  {
+    "step": "everything again",
+    "from": 0,
+    "answer": {
+      "version": 15,
+      "read": {
+        "state": "content",
+        "stale": "none",
+        "can_retry": false,
+        "refreshing": false,
+        "updated_at_millis": 946685040000,
+        "error_id": ""
+      },
+      "list": {
+        "count": 3,
+        "total_count": 12,
+        "has_older": true,
+        "has_newer": false,
+        "older": "idle",
+        "newer": "idle",
+        "reset": true,
+        "edits": [
+          {
+            "start": 0,
+            "removed": 0,
+            "added": 3
+          }
+        ]
+      },
+      "rows": [
+        {
+          "key": "row-00000010",
+          "version": 13,
+          "place": 10,
+          "value": 1000
+        },
+        {
+          "key": "row-00000011",
+          "version": 12,
+          "place": 11,
+          "value": 11
+        },
+        {
+          "key": "row-00000012",
+          "version": 14,
+          "place": 12,
+          "value": 12
+        }
+      ],
+      "texts": [
+        {
+          "key": "row-00000010",
+          "append": false,
+          "drop": false,
+          "text": "text"
+        },
+        {
+          "key": "row-00000011",
+          "append": false,
+          "drop": false,
+          "text": "other"
+        },
+        {
+          "key": "row-00000012",
+          "append": false,
+          "drop": false,
+          "text": "new"
+        }
+      ]
+    },
+    "rows": [
+      {
+        "key": "row-00000010",
+        "version": 13,
+        "place": 10,
+        "value": 1000
+      },
+      {
+        "key": "row-00000011",
+        "version": 12,
+        "place": 11,
+        "value": 11
+      },
+      {
+        "key": "row-00000012",
+        "version": 14,
+        "place": 12,
+        "value": 12
+      }
+    ],
+    "texts": {
+      "row-00000010": "text",
+      "row-00000011": "other",
+      "row-00000012": "new"
+    }
+  }
+]

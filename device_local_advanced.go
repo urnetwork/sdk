@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // device_local_advanced.go -- what a device applies of the user's advanced

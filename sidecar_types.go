@@ -7,12 +7,7 @@
 package sdk
 
 import (
-	"errors"
-	"fmt"
-
 	"github.com/urnetwork/connect"
-
-	"github.com/urnetwork/sidecar"
 )
 
 // A component the core attaches by name (§5.4).
@@ -88,35 +83,3 @@ type SidecarResult struct {
 
 // Answers once, with a result or an error (sdk/api.go's callbacks).
 type SidecarResultCallback connect.ApiCallback[*SidecarResult]
-
-// The prefix of a result's Value while an outward action waits for a decision, before the approval's id (§18.5's
-// gate). A format value: apps read it.
-const sidecarApprovalPendingPrefix = "approval_pending:"
-
-// A call's result from what the core answered: value on success; approval_pending:<id> when the core's gate
-// (Sidecar.Authorize) holds the action for a person, so no wrapper adds a second check; a refusal's code where it
-// has one. A pending action is not Ok: it has not happened.
-func sidecarResultOf(value string, err error) *SidecarResult {
-	if err == nil {
-		return &SidecarResult{Ok: true, Value: value}
-	}
-	var pending *sidecar.ApprovalPendingError
-	if errors.As(err, &pending) {
-		return &SidecarResult{
-			Value:   sidecarApprovalPendingPrefix + pending.ApprovalId.String(),
-			Message: fmt.Sprintf("approval %s is pending", pending.ApprovalId),
-		}
-	}
-	var revokeErr *sidecar.DeviceRevokeError
-	if errors.As(err, &revokeErr) {
-		return &SidecarResult{Code: revokeErr.Code, Message: revokeErr.Error()}
-	}
-	var mintRefusal *sidecarChildMintRefusal
-	if errors.As(err, &mintRefusal) {
-		return &SidecarResult{Code: mintRefusal.code, Message: mintRefusal.message}
-	}
-	if errors.Is(err, errSidecarRemoteNoMethod) {
-		return &SidecarResult{Code: SidecarErrorUnsupported, Message: "the ur daemon this app uses does not do this yet: update it"}
-	}
-	return &SidecarResult{Message: err.Error()}
-}

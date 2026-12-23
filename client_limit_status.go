@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // client_limit_status.go -- the client limit status of the device's platform

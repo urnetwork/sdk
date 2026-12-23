@@ -90,6 +90,8 @@ const sidecarRemoteReasonRefused = "refused"
 
 // status's reply, as far as the backend reads it.
 type sidecarControlStatus struct {
+	// the daemon's release, which is this build's: another is refused at the hello
+	Version    string                        `json:"version,omitempty"`
 	State      string                        `json:"state"`
 	Reason     string                        `json:"reason"`
 	Generation int64                         `json:"generation"`
@@ -299,6 +301,9 @@ const sidecarControlCodeConfirmationRequired = -32001
 // !ios && !android, so phones' builds, which link no daemon client, read the number here.
 const sidecarControlCodeTimeout = -32003
 
+// JSON-RPC's method not found: a daemon from before a method.
+const sidecarControlCodeMethodNotFound = -32601
+
 // The daemon's refusal of one call: its JSON-RPC error.
 type sidecarControlError struct {
 	Code    int
@@ -313,6 +318,8 @@ func (self *sidecarControlError) Error() string {
 var (
 	// No daemon answers: the backend is offline and starts none (R-SDK-9).
 	errSidecarRemoteOffline = errors.New("no ur daemon answers this instance's control socket")
+	// The same, for a call that never left: a write whose session ends under it may have been made, and this one was not.
+	errSidecarRemoteNotSent = errors.Join(errSidecarRemoteOffline)
 	// The Sidecar closed.
 	errSidecarRemoteClosed = errors.New("the remote-mode sidecar is closed")
 	// A pairing the daemon answered without a network or a generation.
@@ -393,7 +400,10 @@ type sidecarRemoteBackend struct {
 	// called with each event of the followed network the events long-poll takes, in order, fresh as above; it must
 	// not block
 	eventReceived func(event *sidecarControlEvent, fresh bool)
-	pollDone      chan struct{}
+	// nil, or called each time the events long-poll begins or stops answering, which is whether the daemon is there;
+	// it must not block. Set before followEvents starts.
+	carryChanged func()
+	pollDone     chan struct{}
 	// closed once followEvents has returned, its session closed
 	eventsDone chan struct{}
 
@@ -493,9 +503,16 @@ func (self *sidecarRemoteBackend) eventsCarry() bool {
 
 // Notes whether the events long-poll answers.
 func (self *sidecarRemoteBackend) setEventsCarry(carry bool) {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	self.eventsCarryState = carry
+	changed := func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		changed := self.eventsCarryState != carry
+		self.eventsCarryState = carry
+		return changed
+	}()
+	if changed && self.carryChanged != nil {
+		self.carryChanged()
+	}
 }
 
 // Keeps one events long-poll open on a session of its own until the backend closes (QD-821; see the file's comment):
@@ -747,13 +764,19 @@ func (self *sidecarRemoteBackend) network() string {
 // See sidecarBackend. While the events long-poll carries the state, a read from here moves the sidecar_id and the
 // networks and leaves the state to the events, so an answer that crossed an event cannot undo it.
 func (self *sidecarRemoteBackend) refresh(ctx context.Context) error {
+	_, err := self.refreshStatus(ctx)
+	return err
+}
+
+// refresh, with the daemon's whole answer, which says more than the state this backend keeps of it.
+func (self *sidecarRemoteBackend) refreshStatus(ctx context.Context) (*sidecarControlStatus, error) {
 	revision := self.revision()
 	reply := &sidecarControlStatus{}
 	if err := self.callBounded(ctx, self.settings.CallTimeout, sidecarControlMethodStatus, nil, false, reply); err != nil {
-		return err
+		return nil, err
 	}
 	self.applyStatusAt(reply, false, false, revision)
-	return nil
+	return reply, nil
 }
 
 // A status read by the events long-poll, between its calls, so no event of its own crosses it: it moves the state as
@@ -829,7 +852,7 @@ func (self *sidecarRemoteBackend) callBoundedWhile(ctx context.Context, timeout 
 		if err != nil {
 			self.statusUnreachable = true
 			self.applyOffline()
-			return errors.Join(errSidecarRemoteOffline, err)
+			return errors.Join(errSidecarRemoteNotSent, err)
 		}
 		self.channel = channel
 		self.channelEpoch++

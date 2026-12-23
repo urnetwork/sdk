@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Why a Google sign-in failed before the app had an ID token, read the same
 // way on every app.
 //

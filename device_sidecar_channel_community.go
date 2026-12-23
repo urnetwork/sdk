@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The device channel's Community call (STORAGE-814 T62; D-SDK-35; §18.6's community row; FS-146; question
 // storage-plan-vpn-community-handoff): on a Community network the log, the config and gkm's statements live in the
 // network's local store, which api does not project, so the sidecar role hands its VPN component what the component's

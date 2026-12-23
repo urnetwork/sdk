@@ -87,6 +87,9 @@ type sidecarTeamSettings struct {
 	// The least time from one read's end to the next read, so a burst of events and actions reads once: 2 s.
 	// Non-positive reads again at once.
 	RefreshMinInterval time.Duration
+	// How long IsOwnerForMemberWithApi waits before it asks again for a lock another call holds: 5 ms. CallTimeout ends
+	// the wait.
+	OwnerCheckRetryWait time.Duration
 	// The days an invite lives when the request names none: 7, as ur admin members invite's. The server bounds it.
 	InviteDefaultExpireDays int
 	// The longest refusal message from the server that an answer or the state repeats, in bytes: 512; a longer one is
@@ -112,6 +115,7 @@ func defaultSidecarTeamSettings() *sidecarTeamSettings {
 		ReadTimeout:                 30 * time.Second,
 		RefreshInterval:             60 * time.Second,
 		RefreshMinInterval:          2 * time.Second,
+		OwnerCheckRetryWait:         5 * time.Millisecond,
 		InviteDefaultExpireDays:     7,
 		MessageMaxByteCount:         512,
 		UsageDayCount:               1,
@@ -206,8 +210,31 @@ type SidecarTeam struct {
 	stateStaleSha256 [sha256.Size]byte
 	// ends what follows the head stateCurrent stands on; nil for none
 	stateUnfollow context.CancelFunc
+	// the state last read as it was read, for the view controllers' source (sidecar_team_view_source.go), with the sign-in
+	// it was read with; nil before the first read
+	viewState  *sidecarTeamState
+	viewSignIn sidecarTeamSignIn
 	// what this session's actions learned that no route reads back
 	session *sidecarTeamSession
+
+	// told at the end of every read, whether or not it moved the state
+	viewListeners *connect.CallbackList[func()]
+}
+
+// One sign-in of one Api: another number at each sign-in, the same one through its credential's renewals.
+type sidecarTeamSignIn struct {
+	api        *Api
+	generation uint64
+}
+
+// The sign-in api holds now.
+func sidecarTeamSignInOf(api *Api) sidecarTeamSignIn {
+	if api == nil {
+		return sidecarTeamSignIn{}
+	}
+	api.mutex.Lock()
+	defer api.mutex.Unlock()
+	return sidecarTeamSignIn{api: api, generation: api.networkByJwtGeneration}
 }
 
 // One AddListener's listener.
@@ -402,6 +429,8 @@ type sidecarTeamRefusal struct {
 	LimitKey string `json:"limit_key,omitempty"`
 	// The wait a 429 asks for, in milliseconds.
 	RetryAfterMs int64 `json:"retry_after_ms,omitempty"`
+	// Another call held a lock, so this says nothing of the person. Never sent: a caller sees Code.
+	busy bool
 }
 
 // The team view controller of this Sidecar, made at the first call and the same one at every call after, the Sidecar
@@ -450,6 +479,8 @@ func newSidecarTeamWith(
 		now:       now,
 		listeners: map[*sidecarTeamListen]bool{},
 		session:   &sidecarTeamSession{domains: map[string]*sidecarTeamDomain{}},
+
+		viewListeners: connect.NewCallbackList[func()](),
 	}
 	self.stateJson, self.stateSha256 = sidecarTeamStateJson(self.emptyState())
 	if events != nil {
@@ -534,6 +565,7 @@ func (self *SidecarTeam) dropSettingsWithLock() {
 		self.stateJson, self.stateSha256 = self.stateStaleJson, self.stateStaleSha256
 		self.forgetCurrentWithLock()
 	}
+	self.viewState = nil
 }
 
 // Lets go of the check the published settings stand on.
@@ -612,7 +644,34 @@ func (self *SidecarTeam) AddListener(listener SidecarTeamListener) Sub {
 func (self *SidecarTeam) listening() bool {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	return 0 < len(self.listeners)
+	return 0 < len(self.listeners) || 0 < len(self.viewListeners.Get())
+}
+
+// Calls changed at the end of every read, until the answer closes, and reads the state now.
+func (self *SidecarTeam) addViewListener(changed func()) Sub {
+	listenerId := self.viewListeners.Add(changed)
+	self.Refresh()
+	return newSub(func() {
+		self.viewListeners.Remove(listenerId)
+	})
+}
+
+// The state last read with the sign-in of api now, only to be read, and nil for none. As State does, it answers without
+// the team's settings once the read that made them no longer stands.
+func (self *SidecarTeam) viewStateOf(api *Api) *sidecarTeamState {
+	signIn := sidecarTeamSignInOf(api)
+	state := func() *sidecarTeamState {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.viewSignIn != signIn {
+			return nil
+		}
+		return self.viewState
+	}()
+	if state != nil && state.current != nil && state.stale != nil && !state.current() {
+		return state.stale
+	}
+	return state
 }
 
 // The reader: reads the state at each wake, and every RefreshInterval while a listener is held, at most once per
@@ -643,12 +702,24 @@ func (self *SidecarTeam) run() {
 // Reads the state once and keeps it, telling the listeners when it moved.
 func (self *SidecarTeam) refresh() {
 	ctx, cancel := context.WithTimeout(self.ctx, self.settings.ReadTimeout)
-	state := self.read(ctx, self.currentApi())
+	api := self.currentApi()
+	signIn := sidecarTeamSignInOf(api)
+	state := self.read(ctx, api)
 	cancel()
 	if self.ctx.Err() != nil {
 		return
 	}
 	self.publish(state)
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.api == api && self.ctx.Err() == nil {
+			self.viewState, self.viewSignIn = state, signIn
+		}
+	}()
+	for _, changed := range self.viewListeners.Get() {
+		connect.HandleError(changed)
+	}
 }
 
 // Keeps state as the one State answers, and tells the listeners when its JSON without its read time moved.
