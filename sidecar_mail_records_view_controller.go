@@ -11,6 +11,9 @@ package sdk
 // and dropped by the next read of the records, by Stop and by another domain: what
 // was reviewed there may not stand any more. An act that had no answer is not made
 // again; the records are read.
+//
+// Fix takes one step at a time. Each key that would replace another is approved by
+// itself, ahead of the other changes, which are applied together (UI-90).
 
 import (
 	"context"
@@ -167,14 +170,28 @@ type SidecarMailCopy struct {
 	Rows      *SidecarMailDnsRecordList `json:"rows"`
 }
 
-// What Fix would change.
+// The step Fix is at (SidecarMailFix.Step). Keep these untyped so gomobile exports
+// them on every app platform.
+const (
+	// it is read, or could not be, or there is nothing to fix
+	SidecarMailFixStepNone    = ""
+	SidecarMailFixStepKey     = "key"
+	SidecarMailFixStepChanges = "changes"
+)
+
+// The step of Fix that shows.
 type SidecarMailFix struct {
 	Read *SidecarReadState `json:"read"`
-	// what ApplyFix and ReplaceKey are given
+	// what ApplyFix, ReplaceKey and SkipKey are given
 	Id string `json:"id"`
-	// the keys it puts back, each approved by itself, and shown first
-	Replacements *SidecarMailDnsRecordList `json:"replacements"`
-	// the other changes, applied together
+	// a SidecarMailFixStep* value
+	Step string `json:"step"`
+	// the one key this step puts back, nil at another, and which it is of how many
+	Key        *SidecarMailDnsRecord `json:"key"`
+	KeyNumber  int                   `json:"key_number"`
+	KeyCount   int                   `json:"key_count"`
+	CanReplace bool                  `json:"can_replace"`
+	// the other changes, applied together, none until their step
 	Changes  *SidecarMailDnsRecordList `json:"changes"`
 	CanApply bool                      `json:"can_apply"`
 }
@@ -229,7 +246,7 @@ type SidecarMailRecordsSnapshot struct {
 	// nil while Fix is closed
 	Fix *SidecarMailFix `json:"fix"`
 	// nil for none
-	Copy *SidecarMailCopy `json:"copy"`
+	CopyRecords *SidecarMailCopy `json:"copy"`
 
 	Act string `json:"act"`
 	// the domain or record it is of, "" for none
@@ -329,6 +346,9 @@ type sidecarMailCopyState struct {
 type sidecarMailFixState struct {
 	read    sidecarRead
 	records *sidecarDeskRecords
+	// the keys put back since Fix was opened, and those the person left as they
+	// are, each by its whole change: another key there by then is asked about
+	passed []string
 }
 
 type sidecarMailRecordsState struct {
@@ -484,7 +504,7 @@ func (self *SidecarMailRecordsViewController) GetSnapshotSince(version int64) *S
 		snapshot.Fix = now.fix.snapshot(now.canAct())
 	}
 	if now.copy != nil {
-		snapshot.Copy = now.copySnapshot()
+		snapshot.CopyRecords = now.copySnapshot()
 	}
 	return snapshot
 }
@@ -576,22 +596,52 @@ func (self *sidecarMailRecordsState) page(
 }
 
 func (self *sidecarMailFixState) snapshot(canAct bool) *SidecarMailFix {
-	fix := &SidecarMailFix{
-		Read: self.read.snapshot(), Replacements: NewSidecarMailDnsRecordList(), Changes: NewSidecarMailDnsRecordList(),
-	}
+	fix := &SidecarMailFix{Read: self.read.snapshot(), Changes: NewSidecarMailDnsRecordList()}
 	if self.records == nil {
 		return fix
 	}
 	fix.Id = self.id()
-	add := func(list *SidecarMailDnsRecordList, records []*sidecarDeskRecord) {
-		for i, key := range sidecarMailRecordKeys(records) {
-			list.Add(records[i].row(key, false))
-		}
+	if keys := self.keys(); 0 < len(keys) {
+		fix.Step = SidecarMailFixStepKey
+		fix.Key = keys[0].row(sidecarMailRecordKeys(keys)[0], false)
+		fix.KeyNumber = len(self.passed) + 1
+		fix.KeyCount = len(self.passed) + len(keys)
+		fix.CanReplace = canAct
+		return fix
 	}
-	add(fix.Replacements, self.records.replacements())
-	add(fix.Changes, self.records.changes())
-	fix.CanApply = canAct && self.records.reviewId != "" && 0 < fix.Changes.Len()
+	records := self.records.changes()
+	for i, key := range sidecarMailRecordKeys(records) {
+		fix.Changes.Add(records[i].row(key, false))
+	}
+	if 0 < fix.Changes.Len() {
+		fix.Step = SidecarMailFixStepChanges
+		fix.CanApply = canAct && self.records.reviewId != ""
+	}
 	return fix
+}
+
+// The keys still to be asked about, the next first.
+func (self *sidecarMailFixState) keys() []*sidecarDeskRecord {
+	return slices.DeleteFunc(self.records.replacements(), func(record *sidecarDeskRecord) bool {
+		return slices.Contains(self.passed, record.change())
+	})
+}
+
+// The key that shows, nil where it is not the one named.
+func (self *sidecarMailFixState) key(fixId string, key string) *sidecarDeskRecord {
+	if self == nil || self.records == nil || self.id() != fixId {
+		return nil
+	}
+	keys := self.keys()
+	if len(keys) == 0 || sidecarMailRecordKeys(keys)[0] != key {
+		return nil
+	}
+	return keys[0]
+}
+
+// Nothing is left once the keys were gone through.
+func (self *sidecarMailFixState) ended() bool {
+	return self.records != nil && 0 < len(self.passed) && len(self.keys()) == 0 && len(self.records.changes()) == 0
 }
 
 // Names the preview that shows, its key replacements with it.
@@ -1140,27 +1190,36 @@ func (self *SidecarMailRecordsViewController) followCheck() {
 	})
 }
 
-// Opens Fix (B22): what it would change.
+// Opens Fix (B22): what it would change. Open already, it is read again where it
+// could not be.
 func (self *SidecarMailRecordsViewController) OpenFix() {
 	self.do(func() {
-		if self.current().fix == nil {
-			self.readFix()
+		state := self.current()
+		switch {
+		case state.task.running():
+		case state.fix == nil:
+			self.readFix(nil)
+		case state.fix.read.failed:
+			self.readFix(state.fix.passed)
 		}
 	})
 }
 
 func (self *SidecarMailRecordsViewController) CloseFix() {
-	self.do(func() {
-		self.fixAsks.drop()
-		self.change(func(state *sidecarMailRecordsState) {
-			state.fix = nil
-		})
+	self.do(self.closeFix)
+}
+
+func (self *SidecarMailRecordsViewController) closeFix() {
+	self.fixAsks.drop()
+	self.change(func(state *sidecarMailRecordsState) {
+		state.fix = nil
 	})
 }
 
-func (self *SidecarMailRecordsViewController) readFix() {
+// Reads what Fix would change, past the keys it went through.
+func (self *SidecarMailRecordsViewController) readFix(passed []string) {
 	self.change(func(state *sidecarMailRecordsState) {
-		state.fix = &sidecarMailFixState{}
+		state.fix = &sidecarMailFixState{passed: passed}
 	})
 	sidecarViewAsk(self.sidecarView, &self.fixAsks, self.source.previewFix, func(records *sidecarDeskRecords, err error) {
 		if err == nil && 0 < len(records.fixes) && records.changes() == nil {
@@ -1171,12 +1230,15 @@ func (self *SidecarMailRecordsViewController) readFix() {
 			if state.fix == nil {
 				return
 			}
-			fix := &sidecarMailFixState{}
+			fix := &sidecarMailFixState{passed: passed}
 			if err != nil {
 				fix.read.fail(err, time.Time{})
 			} else {
 				fix.read.answer(len(records.changes()) == 0 && len(records.replacements()) == 0)
 				fix.records = records
+			}
+			if fix.ended() {
+				fix = nil
 			}
 			state.fix = fix
 		})
@@ -1191,36 +1253,57 @@ func (self *SidecarMailRecordsViewController) ApplyFix(fixId string) {
 			return
 		}
 		reviewId := state.fix.records.reviewId
-		self.spendFix(SidecarMailRecordsActFix, "", func(ctx context.Context) (*sidecarDeskRecords, error) {
+		self.closeFix()
+		sidecarMailRecordsAct(self, SidecarMailRecordsActFix, "", false, func(ctx context.Context) (*sidecarDeskRecords, error) {
 			return self.source.applyFix(ctx, reviewId)
-		})
+		}, self.acted)
 	})
 }
 
-// Puts back the one key of Fix's Replacements, once.
+// Puts back the key that shows, once. Fix then reads what is left and goes on to
+// it. One that was not put back closes Fix, and the task says why.
 func (self *SidecarMailRecordsViewController) ReplaceKey(fixId string, key string) {
 	self.do(func() {
 		state := self.current()
-		if state.fix == nil || state.fix.records == nil || state.fix.id() != fixId || !state.canAct() {
+		fix := state.fix
+		record := fix.key(fixId, key)
+		if record == nil || !state.canAct() {
 			return
 		}
-		records := state.fix.records.replacements()
-		i := slices.Index(sidecarMailRecordKeys(records), key)
-		if i < 0 {
-			return
-		}
-		self.spendFix(SidecarMailRecordsActReplace, key, func(ctx context.Context) (*sidecarDeskRecords, error) {
-			return self.source.replaceKey(ctx, records[i].replacement)
+		sidecarMailRecordsAct(self, SidecarMailRecordsActReplace, key, false, func(ctx context.Context) (*sidecarDeskRecords, error) {
+			return self.source.replaceKey(ctx, record.replacement)
+		}, func(records *sidecarDeskRecords, err error) {
+			self.acted(records, err)
+			switch {
+			case self.current().fix != fix:
+				// it was closed meanwhile
+			case err != nil:
+				self.closeFix()
+			default:
+				self.readFix(append(slices.Clone(fix.passed), record.change()))
+			}
 		})
 	})
 }
 
-func (self *SidecarMailRecordsViewController) spendFix(act string, key string, apply func(ctx context.Context) (*sidecarDeskRecords, error)) {
-	self.fixAsks.drop()
-	self.change(func(state *sidecarMailRecordsState) {
-		state.fix = nil
+// Leaves the key that shows as it is, and goes on to what is left.
+func (self *SidecarMailRecordsViewController) SkipKey(fixId string, key string) {
+	self.do(func() {
+		state := self.current()
+		record := state.fix.key(fixId, key)
+		if record == nil || state.task.running() {
+			return
+		}
+		next := *state.fix
+		next.passed = append(slices.Clone(next.passed), record.change())
+		if next.ended() {
+			self.closeFix()
+			return
+		}
+		self.change(func(state *sidecarMailRecordsState) {
+			state.fix = &next
+		})
 	})
-	sidecarMailRecordsAct(self, act, key, false, apply, self.acted)
 }
 
 // Asks for what points the custom domain's mail at URnetwork, with its MX where
@@ -1406,7 +1489,7 @@ func (self *SidecarMailRecordsViewController) Refresh() {
 		self.readMail()
 		self.readRecords(true)
 		if fix := self.current().fix; fix != nil && fix.read.failed {
-			self.readFix()
+			self.readFix(fix.passed)
 		}
 	})
 }

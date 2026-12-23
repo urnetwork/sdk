@@ -22,5 +22,8 @@
       "storeProduct": "a browser has no store",
       "storeSubscription": "a browser has no store"
     }
+  },
+  "teamJoin": {
+    "unversioned": ["join", "openTeam", "refresh", "setInvite"]
   }
 }

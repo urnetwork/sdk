@@ -70,6 +70,9 @@ type sidecarDeskBook struct {
 	people  []*sidecarDeskPerson
 	// each part that could not be read, with the refusal's code
 	unavailable map[string]string
+	// why no login's password, notes or code shows here at all, "" where they do
+	// (SidecarMailCategorySnapshot.SecretsBlocked)
+	secretsBlocked string
 }
 
 // Where the mail is (sidecar_mail_place.go).

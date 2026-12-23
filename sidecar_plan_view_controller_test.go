@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -32,7 +33,9 @@ type testPlanSource struct {
 	itemsErr   error
 	// a cursor of another list revision is refused
 	listRevision int64
-	delay        time.Duration
+	// an older daemon, which doesn't know to be asked for cells
+	noCells bool
+	delay   time.Duration
 
 	earlierPages map[int64]string
 	earlierErr   error
@@ -117,38 +120,64 @@ func (self *testPlanSource) items(ctx context.Context, goalRevision int64, query
 }
 
 func (self *testPlanSource) pageWithLock(query []byte) ([]byte, error) {
-	asked := map[string]string{}
+	asked := struct {
+		Step   string
+		State  string
+		Search string
+		Cursor string
+		Cells  int
+	}{}
 	if err := json.Unmarshal(query, &asked); err != nil {
 		return nil, err
 	}
+	if self.noCells && asked.Cells != 0 {
+		return nil, errors.New("the params do not decode")
+	}
 	start := 0
-	if cursor := asked["cursor"]; cursor != "" {
-		revision, place, _ := strings.Cut(cursor, ":")
+	if asked.Cursor != "" {
+		revision, place, _ := strings.Cut(asked.Cursor, ":")
 		if revision != fmt.Sprint(self.listRevision) {
 			return nil, errors.New("the cursor is of another list")
 		}
 		start, _ = strconv.Atoi(place)
 	}
 	counts := map[string]int{}
-	for _, state := range self.itemStates {
+	// the places of those that match
+	places := []int{}
+	for i, state := range self.itemStates {
 		counts[state] += 1
+		if (asked.State == "" || asked.State == state) && strings.Contains(fmt.Sprintf("Item %d", i), asked.Search) {
+			places = append(places, i)
+		}
 	}
 	items := []map[string]any{}
 	cursor := ""
-	for i := start; i < len(self.itemStates); i += 1 {
-		name := fmt.Sprintf("Item %d", i)
-		if asked["state"] != "" && asked["state"] != self.itemStates[i] || !strings.Contains(name, asked["search"]) {
+	for _, i := range places {
+		if i < start {
 			continue
 		}
 		if len(items) == 100 {
 			cursor = fmt.Sprintf("%d:%d", self.listRevision, i)
 			break
 		}
-		items = append(items, map[string]any{"id": testPlanItemId(i), "name": name, "state": self.itemStates[i]})
+		items = append(items, map[string]any{"id": testPlanItemId(i), "name": fmt.Sprintf("Item %d", i), "state": self.itemStates[i]})
+	}
+	cells := []map[string]any{}
+	cellCount := min(asked.Cells, len(places))
+	for i := range cellCount {
+		group := places[i*len(places)/cellCount : (i+1)*len(places)/cellCount]
+		cell := map[string]any{"count": len(group), "state": self.itemStates[group[0]]}
+		if slices.ContainsFunc(group, func(place int) bool { return self.itemStates[place] == SidecarWorkStepFailed }) {
+			cell["state"] = SidecarWorkStepFailed
+		}
+		if 0 < i {
+			cell["cursor"] = fmt.Sprintf("%d:%d", self.listRevision, group[0])
+		}
+		cells = append(cells, cell)
 	}
 	return json.Marshal(map[string]any{
 		"summary": map[string]any{"known": len(self.itemStates), "total": len(self.itemStates), "counts": counts},
-		"items":   items, "cursor": cursor,
+		"items":   items, "cursor": cursor, "cells": cells,
 	})
 }
 
@@ -498,6 +527,126 @@ func TestPlanItemsAreFilteredAndSearchedInTheCore(t *testing.T) {
 	})
 }
 
+func testPlanCells(snapshot *SidecarPlanSnapshot) string {
+	cells := []string{}
+	for _, cell := range snapshot.Items.Cells.getAll() {
+		cells = append(cells, fmt.Sprintf("%s %d", cell.State, cell.Count))
+	}
+	return strings.Join(cells, ", ")
+}
+
+// The strip is the whole of the list in as many cells as fit, and a cell opens
+// its own items.
+func TestPlanACellOpensItsItems(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestPlanBatchSource(1000)
+		app := newTestPlanApp(t, ownerCtx, source)
+		defer app.vc.Close()
+		app.vc.Start()
+		app.vc.SetItemsCellCount(3)
+		app.settle()
+		app.vc.OpenStep("batch")
+		snapshot := app.settle()
+		connect.AssertEqual(t, []string{`{"cells":3,"step":"batch"}`}, source.queries())
+		connect.AssertEqual(t, "failed 333, done 333, done 334", testPlanCells(snapshot))
+		connect.AssertEqual(t, int64(-1), snapshot.Items.Cell)
+		connect.AssertEqual(t, 1000, snapshot.Items.List.TotalCount)
+
+		app.vc.SetItemsCell(1)
+		app.vc.SetItemsCell(3)
+		snapshot = app.settle()
+		connect.AssertEqual(t, int64(1), snapshot.Items.Cell)
+		connect.AssertEqual(t, "i000333 to i000432, 100", app.held())
+		connect.AssertEqual(t, 333, snapshot.Items.List.TotalCount)
+		connect.AssertEqual(t, []bool{true, false}, []bool{snapshot.Items.List.HasOlder, snapshot.Items.List.HasNewer})
+		for range 5 {
+			app.vc.LoadNextItems()
+			snapshot = app.settle()
+		}
+		// to the cell's own end
+		connect.AssertEqual(t, "i000333 to i000665, 333", app.held())
+		connect.AssertEqual(t, false, snapshot.Items.List.HasOlder)
+		connect.AssertEqual(t, "failed 333, done 333, done 334", testPlanCells(snapshot))
+
+		app.vc.SetItemsCell(-1)
+		connect.AssertEqual(t, int64(-1), app.settle().Items.Cell)
+		connect.AssertEqual(t, "i000000 to i000099, 100", app.held())
+
+		// a filter has cells of its own, and none of them open
+		app.vc.SetItemsCell(2)
+		app.settle()
+		app.vc.SetItemsState(SidecarWorkStepFailed)
+		snapshot = app.settle()
+		connect.AssertEqual(t, "failed 1", testPlanCells(snapshot))
+		connect.AssertEqual(t, int64(-1), snapshot.Items.Cell)
+		app.vc.CloseStep()
+		app.settle()
+		app.vc.OpenStep("batch")
+		connect.AssertEqual(t, "failed 333, done 333, done 334", testPlanCells(app.settle()))
+	})
+}
+
+// The open cell stays the same part of the list as the list changes, and a strip
+// laid out again keeps the list's place.
+func TestPlanCellsFollowTheList(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestPlanBatchSource(250)
+		app := newTestPlanApp(t, ownerCtx, source)
+		defer app.vc.Close()
+		app.vc.Start()
+		app.vc.SetItemsCellCount(5)
+		app.settle()
+		app.vc.OpenStep("batch")
+		app.settle()
+		app.vc.SetItemsCell(2)
+		app.settle()
+		source.change(func(source *testPlanSource) {
+			source.listRevision = 2
+			source.itemStates[120] = SidecarWorkStepFailed
+		})
+		source.tell(strings.Replace(testPlanBatch(2, 250), `"done":249,"failed":1`, `"done":248,"failed":2`, 1))
+		snapshot := app.settle()
+		connect.AssertEqual(t, "failed 50, done 50, failed 50, done 50, done 50", testPlanCells(snapshot))
+		connect.AssertEqual(t, int64(2), snapshot.Items.Cell)
+		connect.AssertEqual(t, "i000100 to i000149, 50", app.held())
+		connect.AssertEqual(t, SidecarWorkStepFailed, app.holder.rows[20].State)
+
+		// other cells: the one that was open is none of them
+		app.vc.SetItemsCellCount(2)
+		snapshot = app.settle()
+		connect.AssertEqual(t, "failed 125, done 125", testPlanCells(snapshot))
+		connect.AssertEqual(t, int64(-1), snapshot.Items.Cell)
+		app.vc.LoadNextItems()
+		app.settle()
+		connect.AssertEqual(t, "i000000 to i000199, 200", app.held())
+		app.vc.SetItemsCellCount(1)
+		connect.AssertEqual(t, "failed 250", testPlanCells(app.settle()))
+		if held := app.held(); held != "i000000 to i000249, 250" && held != "i000000 to i000199, 200" {
+			t.Fatalf("the list lost its place: %s", held)
+		}
+	})
+}
+
+// An older daemon shows its items with no strip, and is asked for one once.
+func TestPlanItemsOfAnOlderDaemonHaveNoCells(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestPlanBatchSource(20)
+		source.noCells = true
+		app := newTestPlanApp(t, ownerCtx, source)
+		defer app.vc.Close()
+		app.vc.Start()
+		app.vc.SetItemsCellCount(5)
+		app.settle()
+		app.vc.OpenStep("batch")
+		snapshot := app.settle()
+		connect.AssertEqual(t, "i000000 to i000019, 20", app.held())
+		connect.AssertEqual(t, 0, snapshot.Items.Cells.Len())
+		app.vc.SetItemsState(SidecarWorkStepFailed)
+		app.settle()
+		connect.AssertEqual(t, []string{`{"cells":5,"step":"batch"}`, `{"step":"batch"}`, `{"state":"failed","step":"batch"}`}, source.queries())
+	})
+}
+
 // A report can change the list, and its old cursors with it.
 func TestPlanItemsAreReadAgainAsTheListChanges(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
@@ -580,17 +729,33 @@ func TestPlanItemsThatContradictThemselvesAreRefused(t *testing.T) {
 	} {
 		query := &sidecarPlanItemsQuery{goalRevision: 1, step: "batch"}
 		source := &sidecarPlanItemsSource{source: testPlanPage(page)}
-		_, _, _, err := source.readAt(context.Background(), query, sidecarPlanItemsPage{cursor: "here", after: "0"})
+		_, err := source.readAt(context.Background(), query, sidecarPlanItemsPage{cursor: "here", after: "0"})
 		if err == nil {
 			t.Errorf("%s was taken", name)
 		}
 	}
 	page := `{` + summary + `,"items":[` + item("a", "done") + `,` + item("b", "failed") + `]}`
 	source := &sidecarPlanItemsSource{source: testPlanPage(page)}
-	if items, _, count, err := source.readAt(context.Background(), &sidecarPlanItemsQuery{step: "batch"}, sidecarPlanItemsPage{}); err != nil || len(items) != 2 || count != 2 {
-		t.Fatalf("%v %d %v", items, count, err)
+	if answer, err := source.readAt(context.Background(), &sidecarPlanItemsQuery{step: "batch"}, sidecarPlanItemsPage{}); err != nil || len(answer.items) != 2 || answer.count != 2 {
+		t.Fatalf("%v %v", answer, err)
 	}
-	if _, _, _, err := source.readAt(context.Background(), &sidecarPlanItemsQuery{step: "batch", state: "failed"}, sidecarPlanItemsPage{}); err == nil {
+	for name, cells := range map[string]string{
+		"cells of more items":       `[{"state":"done","count":2},{"state":"failed","count":1,"cursor":"one"}]`,
+		"a cell of nothing":         `[{"state":"done","count":2},{"state":"failed","count":0,"cursor":"one"}]`,
+		"a cell of no counted item": `[{"state":"todo","count":2}]`,
+		"two cells of one start":    `[{"state":"done","count":1},{"state":"failed","count":1}]`,
+		"cells that are not":        `[1]`,
+	} {
+		source := &sidecarPlanItemsSource{source: testPlanPage(strings.TrimSuffix(page, "}") + `,"cells":` + cells + `}`)}
+		if _, err := source.readAt(context.Background(), &sidecarPlanItemsQuery{step: "batch", cellCount: 2}, sidecarPlanItemsPage{}); err == nil {
+			t.Errorf("%s were taken", name)
+		}
+	}
+	// the cell says it has more items than the list
+	if _, err := source.readAt(context.Background(), &sidecarPlanItemsQuery{step: "batch"}, sidecarPlanItemsPage{left: 3}); err == nil {
+		t.Error("a cell cut short was taken")
+	}
+	if _, err := source.readAt(context.Background(), &sidecarPlanItemsQuery{step: "batch", state: "failed"}, sidecarPlanItemsPage{}); err == nil {
 		t.Fatal("items of another state were taken")
 	}
 }

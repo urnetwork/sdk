@@ -29,12 +29,18 @@ type sidecarAutoApprovalsCoreSource struct {
 // Opens Automatic approvals for the member signed in to api. It shows nothing
 // once they are not.
 func (self *Sidecar) OpenAutoApprovalsViewController(api *Api) *SidecarAutoApprovalsViewController {
+	member, source := self.autoApprovalsSourceOf(api)
+	return newSidecarAutoApprovalsViewController(self.Support().ctx(), member, source, defaultSidecarViewSettings(), defaultSidecarListSettings())
+}
+
+// Mail tools reads the same settings.
+func (self *Sidecar) autoApprovalsSourceOf(api *Api) (sidecarViewMember, sidecarAutoApprovalsViewSource) {
 	member := newSidecarViewMember(self, api)
 	source := &sidecarAutoApprovalsCoreSource{owner: self, api: api}
 	if signedIn, ok := member.(*sidecarViewSignedIn); ok {
 		source.person = signedIn.person
 	}
-	return newSidecarAutoApprovalsViewController(self.Support().ctx(), member, source, defaultSidecarViewSettings(), defaultSidecarListSettings())
+	return member, source
 }
 
 // The change to modeId, as the core reviewed it for the page's member.

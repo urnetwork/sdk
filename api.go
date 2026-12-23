@@ -34,6 +34,9 @@ type Api struct {
 	clientStrategy *connect.ClientStrategy
 
 	apiUrl string
+	// the host of the links that open the apps, "" for an Api of no network
+	// space. Set once, before the Api is shared
+	linkHostName string
 
 	// the versions of the reliability windows it answers (GetNetworkReliability)
 	reliabilityWindowVersions snapshotVersions
@@ -247,6 +250,7 @@ func (self *Api) newSession(ctx context.Context) *Api {
 // The session copies the transports, never this API's credential selection.
 func (self *Api) newSessionWithStrategy(ctx context.Context, strategy *connect.ClientStrategy) *Api {
 	session := newApi(ctx, strategy, self.apiUrl)
+	session.linkHostName = self.linkHostName
 	session.SetClientInfo(self.GetClientInfo())
 	session.setMailLocale(self.getMailLocale())
 	post := self.captureHttpPostInstallation()

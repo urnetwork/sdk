@@ -364,6 +364,7 @@ func TestSidecarComputeNoSellerIsPreselected(t *testing.T) {
 			connect.AssertEqual(t, snapshot.Button.Reason, SidecarComputeReasonChooseSeller)
 			for _, row := range snapshot.Sellers.getAll() {
 				connect.AssertEqual(t, row.Chosen, false)
+				connect.AssertEqual(t, row.ProviderName, sidecarModelProviderName(row.Provider))
 			}
 			if sellerCount == 2 {
 				connect.AssertEqual(t, snapshot.Sellers.Get(1).MoreNanoUsd, int64(1_440_000_000))
@@ -384,6 +385,7 @@ func TestSidecarComputeStartIsWhatWasReviewed(t *testing.T) {
 		holder.vc.Proceed(holder.ready(SidecarComputeActReview).Button.OfferId)
 		snapshot := holder.await("the terms", func(snapshot *SidecarComputePlansSnapshot) bool { return snapshot.Launch.Terms != nil })
 		connect.AssertEqual(t, snapshot.Launch.Terms.Name, "studio")
+		connect.AssertEqual(t, []string{snapshot.Launch.ProviderName, snapshot.Launch.Terms.ProviderName}, []string{"tee-a", "tee-a"})
 		connect.AssertEqual(t, snapshot.Button.Reason, SidecarComputeReasonDisclosure)
 		holder.vc.DisclosureShown("enclave:tee-a", 2)
 		holder.vc.DisclosureShown("enclave:tee-a", 3)
