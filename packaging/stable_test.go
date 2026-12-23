@@ -4,11 +4,14 @@ package main
 import (
 	"archive/tar"
 	"compress/gzip"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 	"testing"
 )
 
@@ -22,6 +25,10 @@ func TestReleaseDownloadURLNamesTheNightlyTag(t *testing.T) {
 	t.Setenv("SDK_RELEASE_TAG", "v2026.11.22-1105365180")
 	if got, want := releaseDownloadURL("a.gz"), "https://github.com/urnetwork/build/releases/download/v2026.11.22-1105365180/a.gz"; got != want {
 		t.Fatalf("stable: %s, want %s", got, want)
+	}
+	t.Setenv("SDK_RELEASE_REPOSITORY", "urnetwork/sdk")
+	if got, want := releaseDownloadURL("a.gz"), "https://github.com/urnetwork/sdk/releases/download/v2026.11.22-1105365180/a.gz"; got != want {
+		t.Fatalf("sdk release: %s, want %s", got, want)
 	}
 }
 
@@ -118,7 +125,8 @@ printf '{}' > dist/checked.json
 printf 'package' > "dist/artifacts/$language.package"
 printf 'compiler output' > dist/project/target/large
 ln -sf large dist/project/target/link
-[ "$language" = cgo ] && printf 'archive' > "$SDK_C_RELEASE_ASSETS/URnetworkSdk-C-$SDK_PACKAGE_VERSION-linux-amd64.zip"
+[ "$language" = cgo ] && printf 'archive' | tee "$SDK_C_RELEASE_ASSETS/URnetworkSdk-C-$SDK_PACKAGE_VERSION-linux-amd64.zip" > "dist/artifacts/URnetworkSdk-C-$SDK_PACKAGE_VERSION-linux-amd64.zip"
+[ "$language" = rust ] && printf 'runtime' > "$SDK_RUST_RELEASE_ASSETS/URnetworkSdk-$SDK_PACKAGE_VERSION-linux-amd64.gz"
 exit 0
 `)
 	t.Setenv("PATH", fakes+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -151,12 +159,41 @@ func TestStableStagesEveryLanguageBesideBuildOutput(t *testing.T) {
 			t.Errorf("%s: %s", language, result)
 		}
 		bundle := tarFiles(path("packaging/release/assets", stableBundleName(language, "0.0.0-123")))
-		if len(bundle) != 4 || string(bundle["artifacts/"+language+".package"]) != "package" || bundle["manifest.json"] == nil || bundle["checked.json"] == nil {
+		count := 4
+		if language == "cgo" || language == "rust" {
+			count++
+		}
+		if len(bundle) != count || string(bundle["artifacts/"+language+".package"]) != "package" || bundle["manifest.json"] == nil || bundle["checked.json"] == nil {
 			t.Errorf("%s bundle holds %d files", language, len(bundle))
 		}
-		if hasArchive := strings.Contains(string(bundle["public.json"]), "URnetworkSdk-C-0.0.0-linux-amd64.zip"); hasArchive != (language == "cgo") {
-			t.Errorf("%s public assets %s", language, bundle["public.json"])
+		var public struct {
+			Assets []publicFile `json:"assets"`
 		}
+		must(json.Unmarshal(bundle["public.json"], &public))
+		want := map[string]string{
+			"cgo":  "https://github.com/urnetwork/sdk/releases/download/v0.0.0-123/URnetworkSdk-C-0.0.0-linux-amd64.zip artifacts/URnetworkSdk-C-0.0.0-linux-amd64.zip",
+			"rust": "https://github.com/urnetwork/sdk/releases/download/v0.0.0-123/URnetworkSdk-0.0.0-linux-amd64.gz assets/URnetworkSdk-0.0.0-linux-amd64.gz",
+			// the nightly's own release carries the framework
+			"swift": "https://github.com/urnetwork/build/releases/download/v0.0.0-123/URnetworkSdk-0.0.0-123.xcframework.zip ",
+		}[language]
+		got := ""
+		for _, asset := range public.Assets {
+			got += asset.URL + " " + asset.File
+			if asset.File != "" && fmt.Sprintf("%x", sha256.Sum256(bundle[asset.File])) != asset.SHA256 {
+				t.Errorf("%s: %s differs from its sum", language, asset.File)
+			}
+		}
+		if got != want {
+			t.Errorf("%s downloads %q, want %q", language, got, want)
+		}
+	}
+	// the nightly's release takes one asset for each language and the index
+	want := map[string]bool{"URnetworkSdk-0.0.0-123-linux-amd64.gz": true, "URnetworkSdk-stable-0.0.0-123.json": true}
+	for _, language := range stableLanguages {
+		want[stableBundleName(language, "0.0.0-123")] = true
+	}
+	if got := dirFiles(path("packaging/release/assets")); !maps.Equal(got, want) {
+		t.Errorf("release assets %v", got)
 	}
 
 	tree := filepath.Join(t.TempDir(), "sdk")
@@ -186,7 +223,7 @@ func TestStableRecordsAFailedLanguageAndDropsItsAssets(t *testing.T) {
 		}
 	}
 	if exists(path("packaging/release/assets/orphan-cgo.zip")) {
-		t.Error("an archive of the failed language is still staged")
+		t.Error("an archive of the failed language is staged")
 	}
 	if !exists(path("packaging/release/assets/URnetworkSdk-0.0.0-123-linux-amd64.gz")) {
 		t.Error("the nightly's own asset is gone")
