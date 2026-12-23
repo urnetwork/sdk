@@ -374,6 +374,55 @@ func (self *sidecarMailOwnerSource) readMessage(ctx context.Context, id string) 
 	return message, err
 }
 
+// See sidecarMailSentSource. A ur daemon from before this shows none.
+func (self *sidecarMailOwnerSource) readSent(ctx context.Context, id string) (*sidecarDeskSent, error) {
+	ref, err := sidecar.ParseMailMessageRef(id)
+	if err != nil {
+		return nil, nil
+	}
+	sent, err := sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (*sidecarDeskSent, error) {
+		backend, err := mail.readBackend()
+		if err != nil {
+			return nil, err
+		}
+		message, err := backend.readSent(ctx, ref)
+		var notLanded *sidecarMailNotLandedError
+		if errors.As(err, &notLanded) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		return sidecarDeskSentOf(message), nil
+	})
+	if sidecarMailErrorIdOf(err) == sidecarMailCodeInvalid {
+		return nil, nil
+	}
+	return sent, err
+}
+
+// See sidecarMailSentSource.
+func (self *sidecarMailOwnerSource) readSentPicture(ctx context.Context, id string, number int) (*SidecarMailPictureCopy, error) {
+	ref, err := sidecar.ParseMailMessageRef(id)
+	if err != nil {
+		return nil, err
+	}
+	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (*SidecarMailPictureCopy, error) {
+		backend, err := mail.readBackend()
+		if err != nil {
+			return nil, err
+		}
+		image, err := backend.readSentPicture(ctx, ref, number)
+		if errors.Is(err, sidecar.ErrMailSentPicture) {
+			return &SidecarMailPictureCopy{Number: number, ErrorId: SidecarMailPictureRefused}, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		return &SidecarMailPictureCopy{Number: number, Type: image.Type, Width: image.Width, Height: image.Height, Data: image.Data}, nil
+	})
+}
+
 func sidecarDeskMessageOf(read *sidecar.MailInboxRead) *sidecarDeskMessage {
 	message := &sidecarDeskMessage{
 		mail: sidecarDeskMailOf(&read.MailInboxMessage), listMail: read.ListMail, text: read.Text,

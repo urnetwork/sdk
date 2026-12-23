@@ -8,6 +8,8 @@
 //	list      ListSelected; the daemon's mail.list, a plain read sent unconfirmed: the daemon taints the runs a
 //	          harness process above the caller binds before outside mail goes out, which an app's process has none of
 //	read      ReadMessage; mail.read, alike
+//	sent      ReadSent and ReadSentPicture, a message as it was sent and a picture inside it; mail.read_sent and
+//	          mail.read_picture, alike
 //	unread    Unread; mail.unread, a plain read of counts
 //	flags     SetMessageFlags; mail.flags, a Confirm method the backend sends confirmed, the bound call being the
 //	          person's act in the app's UI (D-CORE-13), so no MCP session or hook flags mail through it (Q-MAILCAL-4);
@@ -38,6 +40,9 @@ const (
 	sidecarControlMethodMailUnread = "mail.unread"
 	sidecarControlMethodMailFlags  = "mail.flags"
 	sidecarControlMethodMailStatus = "mail.status"
+
+	sidecarControlMethodMailReadSent    = "mail.read_sent"
+	sidecarControlMethodMailReadPicture = "mail.read_picture"
 )
 
 // A list a backend reads: the folder by its word, a selection, and the page's place and size. Its words parse
@@ -107,6 +112,8 @@ type sidecarMailStatus struct {
 type sidecarMailReadBackend interface {
 	listMessages(ctx context.Context, request *sidecarMailListRequest) (*sidecar.MailInboxPage, error)
 	readMessage(ctx context.Context, ref sidecar.MailMessageRef) (*sidecar.MailInboxRead, error)
+	readSent(ctx context.Context, ref sidecar.MailMessageRef) (*sidecar.MailSentMessage, error)
+	readSentPicture(ctx context.Context, ref sidecar.MailMessageRef, number int) (*sidecar.MailSentImage, error)
 	unread(ctx context.Context) (*sidecar.MailInboxUnread, error)
 	setFlags(ctx context.Context, refs []sidecar.MailMessageRef, flags *sidecar.MailInboxFlags) (*sidecar.MailInboxFlagsResult, error)
 	status(ctx context.Context) (*sidecarMailStatus, error)
@@ -199,6 +206,22 @@ func (self *sidecarMailCoreBackend) readMessage(ctx context.Context, ref sidecar
 }
 
 // See sidecarMailReadBackend.
+func (self *sidecarMailCoreBackend) readSent(ctx context.Context, ref sidecar.MailMessageRef) (*sidecar.MailSentMessage, error) {
+	if self.client == nil {
+		return nil, sidecar.ErrMailUnbound
+	}
+	return self.client.ReadSent(ctx, ref)
+}
+
+// See sidecarMailReadBackend.
+func (self *sidecarMailCoreBackend) readSentPicture(ctx context.Context, ref sidecar.MailMessageRef, number int) (*sidecar.MailSentImage, error) {
+	if self.client == nil {
+		return nil, sidecar.ErrMailUnbound
+	}
+	return self.client.ReadSentPicture(ctx, ref, number)
+}
+
+// See sidecarMailReadBackend.
 func (self *sidecarMailCoreBackend) unread(ctx context.Context) (*sidecar.MailInboxUnread, error) {
 	if self.client == nil {
 		return nil, sidecar.ErrMailUnbound
@@ -259,6 +282,24 @@ type sidecarControlMailReadReply struct {
 	Message *sidecar.MailInboxRead `json:"message"`
 }
 
+// mail.read_sent's reply.
+type sidecarControlMailSentReply struct {
+	Message *sidecar.MailSentMessage `json:"message"`
+}
+
+// mail.read_picture's params and reply.
+type sidecarControlMailPictureParams struct {
+	sidecarControlMailReadParams
+	Picture int `json:"picture"`
+}
+
+type sidecarControlMailPictureReply struct {
+	sidecar.MailSentImage
+	Data []byte `json:"data"`
+	// ur never shows it
+	Refused bool `json:"refused"`
+}
+
 // mail.flags' params.
 type sidecarControlMailFlagsParams struct {
 	Network string   `json:"network,omitempty"`
@@ -312,6 +353,38 @@ func (self *sidecarMailRemoteBackend) readMessage(ctx context.Context, ref sidec
 		return nil, errSidecarMailReadEmpty
 	}
 	return reply.Message, nil
+}
+
+// See sidecarMailReadBackend: the daemon's mail.read_sent, a plain read sent unconfirmed.
+func (self *sidecarMailRemoteBackend) readSent(ctx context.Context, ref sidecar.MailMessageRef) (*sidecar.MailSentMessage, error) {
+	reply := &sidecarControlMailSentReply{}
+	params := &sidecarControlMailReadParams{Network: self.network(), Id: ref.String()}
+	if err := self.remote.call(ctx, sidecarControlMethodMailReadSent, params, false, reply); err != nil {
+		return nil, sidecarMailRemoteErr(err, "show a message as it was sent through its daemon")
+	}
+	if reply.Message == nil {
+		return nil, errSidecarMailReadEmpty
+	}
+	return reply.Message, nil
+}
+
+// See sidecarMailReadBackend: the daemon's mail.read_picture, alike.
+func (self *sidecarMailRemoteBackend) readSentPicture(ctx context.Context, ref sidecar.MailMessageRef, number int) (*sidecar.MailSentImage, error) {
+	reply := &sidecarControlMailPictureReply{}
+	params := &sidecarControlMailPictureParams{
+		sidecarControlMailReadParams: sidecarControlMailReadParams{Network: self.network(), Id: ref.String()}, Picture: number,
+	}
+	if err := self.remote.call(ctx, sidecarControlMethodMailReadPicture, params, false, reply); err != nil {
+		return nil, sidecarMailRemoteErr(err, "show a message's picture through its daemon")
+	}
+	if reply.Refused {
+		return nil, sidecar.ErrMailSentPicture
+	}
+	if len(reply.Data) == 0 {
+		return nil, errSidecarMailReadEmpty
+	}
+	reply.MailSentImage.Data = reply.Data
+	return &reply.MailSentImage, nil
 }
 
 // See sidecarMailReadBackend: the daemon's mail.unread, a plain read sent unconfirmed.

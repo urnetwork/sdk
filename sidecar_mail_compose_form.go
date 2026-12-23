@@ -450,6 +450,17 @@ func (self *sidecarMailComposeLimits) forwardForm(message *sidecarDeskMessage, l
 	}
 }
 
+// What a link asks for, the addresses that are none left out.
+func (self *sidecarMailComposeLimits) linkForm(link *SidecarMailLinkMessage) *sidecarMailForm {
+	recipientsOf := func(texts *StringList) sidecarMailRecipients {
+		return sidecarMailRecipients{entered: sidecarMailAddressesJoined(nil, slices.DeleteFunc(slices.Clone(texts.getAll()), func(address string) bool {
+			return !self.isAddress(address)
+		}))}
+	}
+	text, _ := sidecarMailCutCount(sidecarMailText(link.Text), self.TextMaxCount)
+	return &sidecarMailForm{to: recipientsOf(link.To), cc: recipientsOf(link.Cc), subject: self.subject(sidecarMailLine(link.Subject)), text: text}
+}
+
 // A subject with its mark, which every mail app reads and none translates. One
 // that has it keeps it alone.
 func (self *sidecarMailComposeLimits) markedSubject(mark string, subject string) string {

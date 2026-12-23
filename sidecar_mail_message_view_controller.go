@@ -17,8 +17,11 @@ package sdk
 //     not offered is not there, and an app shows no other.
 //   - One tap on Unsubscribe is the person's confirmation of one request
 //     (sidecar_mail_desk.go).
+//   - A message with HTML shows as it was sent, in plain blocks
+//     (sidecar_mail_sent.go), and as its text where the person asks for that, for
+//     this visit, or where the blocks cannot be made.
 //
-// Nothing of the message is fetched from the web: its text is all there is.
+// Nothing of the message is fetched from the web.
 
 import (
 	"context"
@@ -113,12 +116,17 @@ type SidecarMailMessage struct {
 	CanBlockSender bool `json:"can_block_sender"`
 }
 
-// A message's words and what is attached to it, all of it the sender's. Never
-// logged.
+// A message's words, all of them the sender's. Never logged.
 type SidecarMailContent struct {
-	// none for a message with no text
+	// The message as it was sent. None where its text shows, which is Parts then,
+	// and none of those for a message with no words
+	Blocks  *SidecarMailBlockList    `json:"blocks"`
 	Parts   *SidecarMailTextPartList `json:"parts"`
 	Headers *SidecarMailHeaderList   `json:"headers"`
+	// a SidecarMailLeftOut* value: the one line under the message
+	LeftOut string `json:"left_out"`
+	// the pictures of the message that are on the web, which nothing here asks for
+	WebPictureCount int `json:"web_picture_count"`
 }
 
 type SidecarMailMessageSnapshot struct {
@@ -132,6 +140,9 @@ type SidecarMailMessageSnapshot struct {
 	// nil until it is read, and where the app holds it already: KeepContent
 	Content     *SidecarMailContent `json:"content"`
 	KeepContent bool                `json:"keep_content"`
+	// ShowAsText is offered, and whether the text shows
+	CanShowAsText bool `json:"can_show_as_text"`
+	AsText        bool `json:"as_text"`
 	// what is attached: those that match the search, the first of them, as the
 	// window says. All of them in all are FileCount, with FileByteCount
 	FileList      *SidecarListWindow   `json:"file_list"`
@@ -195,7 +206,10 @@ type sidecarMailMessageState struct {
 	// the message as it was read, its text out of it
 	message *sidecarDeskMessage
 	content *SidecarMailContent
-	// the same with what the person changed since
+	// the message as it was sent, nil where only its text can show
+	sent   *SidecarMailContent
+	asText bool
+	// the message with what the person changed since
 	mail          *sidecarDeskMail
 	fileByteCount int64
 	files         sidecarWindow[SidecarMailFile]
@@ -227,12 +241,16 @@ type SidecarMailMessageViewController struct {
 	marked     bool
 	fileKeeper sidecarRowKeeper[SidecarMailFile]
 	fileLimit  int
+	// ends the reads of the message's pictures; nil for none
+	pictureCtx   context.Context
+	dropPictures context.CancelFunc
 }
 
 // A read and what it was read under.
 type sidecarMailMessageAnswer struct {
 	message       *sidecarDeskMessage
 	content       *SidecarMailContent
+	sent          *SidecarMailContent
 	fileByteCount int64
 	desk          *sidecarMailDeskState
 }
@@ -260,6 +278,7 @@ func newSidecarMailMessageViewController(
 			if state.read.hidden != "" {
 				state.message = nil
 				state.content = nil
+				state.sent = nil
 				state.mail = nil
 				state.files = sidecarWindow[SidecarMailFile]{}
 				state.fileByteCount = 0
@@ -288,10 +307,10 @@ func (self *SidecarMailMessageViewController) GetSnapshotSince(version int64) *S
 	if held != nil {
 		heldFiles = &held.files
 	}
-	if now.content != nil && held != nil && held.content == now.content {
+	if content := now.shownContent(); content != nil && held != nil && held.shownContent() == content {
 		snapshot.KeepContent = true
 	} else {
-		snapshot.Content = now.content
+		snapshot.Content = content
 	}
 	snapshot.FileList = sidecarListWindowOf(&now.files, heldFiles, func(file *SidecarMailFile) {
 		snapshot.Files.Add(file)
@@ -306,6 +325,7 @@ func (self *SidecarMailMessageViewController) ShowMessage(id string) {
 			return
 		}
 		self.asks.drop()
+		self.forgetPictures()
 		self.answeredAt = time.Time{}
 		self.readDesk = nil
 		self.readRevision = 0
@@ -316,6 +336,65 @@ func (self *SidecarMailMessageViewController) ShowMessage(id string) {
 		})
 		self.followDesk()
 	})
+}
+
+// Shows the message's text in place of the message as it was sent, or that again.
+// It is this visit's choice.
+func (self *SidecarMailMessageViewController) ShowAsText(on bool) {
+	self.do(func() {
+		self.change(func(state *sidecarMailMessageState) {
+			state.asText = on && state.sent != nil
+		})
+	})
+}
+
+// Reads a picture that came inside a message, by the message's id and the
+// picture's Number, as its place comes into view. callback hears once, on a Go
+// thread: the picture, or an ErrorId. One that was not read before the screen or
+// the message went is SidecarMailPictureFailed.
+func (self *SidecarMailMessageViewController) ReadPicture(id string, number int, callback SidecarMailPictureCallback) {
+	failed := &SidecarMailPictureCopy{Number: number, ErrorId: SidecarMailPictureFailed}
+	self.do(func() {
+		state := self.current()
+		source, ok := self.source.(sidecarMailSentSource)
+		if !ok || state.id != id || !state.sent.hasPicture(number) || !self.checkMember() {
+			go callback.Result(failed, nil)
+			return
+		}
+		if self.dropPictures == nil {
+			self.pictureCtx, self.dropPictures = context.WithCancel(self.ctx)
+		}
+		ctx := self.pictureCtx
+		go func() {
+			picture, err := sidecarViewCall(ctx, func(ctx context.Context) (*SidecarMailPictureCopy, error) {
+				return source.readSentPicture(ctx, id, number)
+			})
+			if err != nil || picture == nil {
+				picture = failed
+			}
+			// it is this message's and this member's still, or nobody's
+			current := make(chan bool, 1)
+			self.do(func() {
+				current <- ctx.Err() == nil && self.checkMember()
+			})
+			select {
+			case is := <-current:
+				if !is {
+					picture = failed
+				}
+			case <-self.ctx.Done():
+				picture = failed
+			}
+			callback.Result(picture, nil)
+		}()
+	})
+}
+
+func (self *SidecarMailMessageViewController) forgetPictures() {
+	if self.dropPictures != nil {
+		self.dropPictures()
+		self.dropPictures = nil
+	}
 }
 
 // Changes the message: an act of the bar or the menu, by its Act. One that is
@@ -393,6 +472,7 @@ func (self *SidecarMailMessageViewController) start() {
 
 func (self *SidecarMailMessageViewController) stop() {
 	self.showing = false
+	self.forgetPictures()
 	if self.reading || self.current().read.failed {
 		// the answer was dropped, or none came: it is read as the screen shows again
 		self.reading = false
@@ -429,18 +509,60 @@ func (self *SidecarMailMessageViewController) ask(asked bool) {
 	})
 	sidecarViewAsk(self.sidecarView, &self.asks, func(ctx context.Context) (*sidecarMailMessageAnswer, error) {
 		answer := &sidecarMailMessageAnswer{desk: self.desk.current()}
+		sent := self.askSent(ctx, id)
 		message, err := self.source.readMessage(ctx, id)
 		if err != nil || message == nil {
 			return answer, err
 		}
 		answer.take(message, self.settings.Text)
+		select {
+		case <-ctx.Done():
+			return answer, ctx.Err()
+		case sent := <-sent:
+			answer.takeSent(sent)
+		}
 		return answer, nil
 	}, self.take)
+}
+
+// Reads the message as it was sent, beside its text. One that cannot be read so
+// is shown as text, and says so.
+func (self *SidecarMailMessageViewController) askSent(ctx context.Context, id string) <-chan *sidecarDeskSent {
+	answer := make(chan *sidecarDeskSent, 1)
+	source, ok := self.source.(sidecarMailSentSource)
+	if !ok {
+		answer <- nil
+		return answer
+	}
+	go func() {
+		sent, err := sidecarViewCall(ctx, func(ctx context.Context) (*sidecarDeskSent, error) {
+			return source.readSent(ctx, id)
+		})
+		if err != nil {
+			sent = &sidecarDeskSent{blocks: NewSidecarMailBlockList(), leftOut: SidecarMailLeftOutText}
+		}
+		answer <- sent
+	}()
+	return answer
+}
+
+func (self *sidecarMailMessageAnswer) takeSent(sent *sidecarDeskSent) {
+	switch {
+	case sent == nil:
+	case sent.blocks.Len() == 0 || sent.leftOut == SidecarMailLeftOutText:
+		self.content.LeftOut = sent.leftOut
+	default:
+		self.sent = &SidecarMailContent{
+			Blocks: sent.blocks, Parts: NewSidecarMailTextPartList(), Headers: self.content.Headers,
+			LeftOut: sent.leftOut, WebPictureCount: sent.webPictureCount,
+		}
+	}
 }
 
 // Works out what the screen shows of the message, and lets its text go.
 func (self *sidecarMailMessageAnswer) take(message *sidecarDeskMessage, settings *sidecarMailTextSettings) {
 	self.content = &SidecarMailContent{
+		Blocks:  NewSidecarMailBlockList(),
 		Parts:   sidecarMailTextPartsOf(message.text, settings),
 		Headers: sidecarMailHeadersOf(message.headers),
 	}
@@ -486,6 +608,10 @@ func (self *SidecarMailMessageViewController) take(answer *sidecarMailMessageAns
 			if !answer.content.equal(state.content) {
 				state.content = answer.content
 			}
+			if !answer.sent.equal(state.sent) {
+				state.sent = answer.sent
+			}
+			state.asText = state.asText && state.sent != nil
 			state.mail = nil
 			if answer.message != nil {
 				state.mail, _ = desk.overlay(answer.message.mail, answer.desk)
@@ -501,14 +627,23 @@ func (self *SidecarMailMessageViewController) take(answer *sidecarMailMessageAns
 	}
 }
 
+// The message's words as they show.
+func (self *sidecarMailMessageState) shownContent() *SidecarMailContent {
+	if self.sent != nil && !self.asText {
+		return self.sent
+	}
+	return self.content
+}
+
 // Whether two contents show the same, so an app keeps the one it has.
 func (self *SidecarMailContent) equal(content *SidecarMailContent) bool {
 	if self == nil || content == nil {
 		return self == content
 	}
-	return slices.EqualFunc(self.Parts.getAll(), content.Parts.getAll(), func(a *SidecarMailTextPart, b *SidecarMailTextPart) bool {
-		return *a == *b
-	}) && slices.EqualFunc(self.Headers.getAll(), content.Headers.getAll(), func(a *SidecarMailHeader, b *SidecarMailHeader) bool {
+	return self.LeftOut == content.LeftOut && slices.EqualFunc(self.Blocks.getAll(), content.Blocks.getAll(), (*SidecarMailBlock).equal) &&
+		slices.EqualFunc(self.Parts.getAll(), content.Parts.getAll(), func(a *SidecarMailTextPart, b *SidecarMailTextPart) bool {
+			return *a == *b
+		}) && slices.EqualFunc(self.Headers.getAll(), content.Headers.getAll(), func(a *SidecarMailHeader, b *SidecarMailHeader) bool {
 		return *a == *b
 	})
 }
@@ -661,6 +796,8 @@ func (self *sidecarMailMessageState) snapshot(settings *sidecarMailMessageSettin
 		Files:         NewSidecarMailFileList(),
 		FileByteCount: self.fileByteCount,
 		FileQuery:     self.fileQuery,
+		CanShowAsText: self.sent != nil,
+		AsText:        self.asText,
 		Bar:           NewSidecarMailActList(),
 		Menu:          NewSidecarMailActList(),
 		Unsubscribe:   self.unsubscribeOf(),

@@ -15,6 +15,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 const (
@@ -61,6 +63,12 @@ type testMailbox struct {
 	// what a message holds beside its row, set before it is read; nil for a text
 	// alone
 	messageOf func(mail *sidecarDeskMail) *sidecarDeskMessage
+	// a message as it was sent, by its id, set before it is read; nil for one with
+	// no HTML
+	sentOf func(id string) (*sidecar.MailSentMessage, error)
+	// how long a picture takes, and the pictures read, by their numbers
+	pictureDelay time.Duration
+	pictureReads []int
 	// the messages read, by their numbers
 	messageReads []int
 	// what the next Unsubscribe comes to, and the messages it was asked for
@@ -350,6 +358,31 @@ func (self *testMailbox) readMessage(ctx context.Context, id string) (*sidecarDe
 		return nil, waitErr
 	}
 	return message, err
+}
+
+func (self *testMailbox) readSent(ctx context.Context, id string) (*sidecarDeskSent, error) {
+	sentOf, delay := func() (func(id string) (*sidecar.MailSentMessage, error), time.Duration) {
+		self.lock.Lock()
+		defer self.lock.Unlock()
+		return self.sentOf, self.delay
+	}()
+	if err := sidecarViewWait(ctx, delay); err != nil || sentOf == nil {
+		return nil, err
+	}
+	message, err := sentOf(id)
+	return sidecarDeskSentOf(message), err
+}
+
+func (self *testMailbox) readSentPicture(ctx context.Context, id string, number int) (*SidecarMailPictureCopy, error) {
+	var delay time.Duration
+	self.do(func() {
+		self.pictureReads = append(self.pictureReads, number)
+		delay = self.pictureDelay
+	})
+	if err := sidecarViewWait(ctx, delay); err != nil {
+		return nil, err
+	}
+	return &SidecarMailPictureCopy{Number: number, Type: "image/png", Width: 2, Height: 1, Data: []byte{1, 2, 3}}, nil
 }
 
 func (self *testMailbox) unsubscribe(ctx context.Context, id string) (string, error) {

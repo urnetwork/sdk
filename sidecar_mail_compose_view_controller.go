@@ -192,6 +192,8 @@ type SidecarMailComposeSnapshot struct {
 	Quote *SidecarMailQuote `json:"quote"`
 	// counts the times the form was filled in, each shown from the top of its text
 	StartNumber int64 `json:"start_number"`
+	// a link of a message filled it in, and not the person
+	FromLink bool `json:"from_link"`
 
 	// "" while none is chosen
 	From string `json:"from"`
@@ -305,6 +307,8 @@ type sidecarMailComposeTarget struct {
 	messageId string
 	// the inbox it was opened from, "" for none
 	from string
+	// the link of that message that a new one is filled in from, 0 for none
+	link int
 }
 
 // A text the controller gave the app. count tells one from the next.
@@ -351,6 +355,8 @@ type SidecarMailComposeViewController struct {
 	messageRead sidecarRead
 	// held until the form was filled in from it
 	message *sidecarDeskMessage
+	// what the link asks for, held alike
+	linkMessage *SidecarMailLinkMessage
 	// the app's words for the quote, "" until it said them
 	quoteLine string
 
@@ -458,6 +464,13 @@ func (self *SidecarMailComposeViewController) GetSnapshotSince(version int64) *S
 // Opens a new message, from the inbox the person was in; "" for none.
 func (self *SidecarMailComposeViewController) Write(from string) {
 	self.open(&sidecarMailComposeTarget{kind: SidecarMailComposeNew, from: from}, "")
+}
+
+// Opens a new message as a link of another asks for it, by the link's Number: its
+// addresses, subject and text, and nothing else it may name. The person sees that
+// it was the link's doing, and nothing is sent until they press Send.
+func (self *SidecarMailComposeViewController) WriteFromLink(messageId string, number int) {
+	self.open(&sidecarMailComposeTarget{kind: SidecarMailComposeNew, messageId: messageId, link: number}, "")
 }
 
 // Opens an answer to a message.
@@ -706,6 +719,7 @@ func (self *SidecarMailComposeViewController) stop() {
 // The member changed: what they wrote is nobody else's.
 func (self *SidecarMailComposeViewController) leave() {
 	self.message = nil
+	self.linkMessage = nil
 	self.begin = nil
 	self.form = nil
 	self.send = nil
@@ -747,20 +761,46 @@ func (self *SidecarMailComposeViewController) readMessage(asked bool) {
 	if self.target == nil || self.target.messageId == "" || self.message != nil || self.form != nil || !self.showing {
 		return
 	}
-	id := self.target.messageId
+	target := self.target
+	type answered struct {
+		message     *sidecarDeskMessage
+		linkMessage *SidecarMailLinkMessage
+	}
 	self.messageRead.begin(asked)
-	sidecarViewAsk(self.sidecarView, &self.messageAsks, func(ctx context.Context) (*sidecarDeskMessage, error) {
-		return self.source.readMessage(ctx, id)
-	}, func(message *sidecarDeskMessage, err error) {
+	sidecarViewAsk(self.sidecarView, &self.messageAsks, func(ctx context.Context) (*answered, error) {
+		message, err := self.source.readMessage(ctx, target.messageId)
+		if err != nil || message == nil || target.link == 0 {
+			return &answered{message: message}, err
+		}
+		linkMessage, err := self.readLink(ctx, target)
+		if err != nil || linkMessage == nil {
+			return &answered{}, err
+		}
+		return &answered{message: message, linkMessage: linkMessage}, nil
+	}, func(answer *answered, err error) {
 		if err != nil {
 			self.messageRead.fail(err, time.Time{})
 		} else {
-			self.messageRead.answer(message == nil)
-			self.message = message
+			self.messageRead.answer(answer.message == nil)
+			self.message = answer.message
+			self.linkMessage = answer.linkMessage
 		}
 		self.startForm()
 		self.workOut()
 	})
+}
+
+// What the link that was opened asks for, nil where the message has none such.
+func (self *SidecarMailComposeViewController) readLink(ctx context.Context, target *sidecarMailComposeTarget) (*SidecarMailLinkMessage, error) {
+	source, ok := self.source.(sidecarMailSentSource)
+	if !ok {
+		return nil, nil
+	}
+	sent, err := source.readSent(ctx, target.messageId)
+	if err != nil || sent == nil || sent.link(target.link) == nil {
+		return nil, err
+	}
+	return sent.link(target.link).MailTo, nil
 }
 
 // An answer to this message cannot be written.
@@ -776,10 +816,22 @@ func (self *SidecarMailComposeViewController) startForm() {
 	limits := self.settings.Limits
 	switch self.target.kind {
 	case SidecarMailComposeNew:
-		if self.desk.current().book == nil {
+		switch {
+		case self.desk.current().book == nil:
 			return
+		case self.target.link == 0:
+			self.form = &sidecarMailForm{}
+		case self.linkMessage == nil:
+			return
+		default:
+			self.form = limits.linkForm(self.linkMessage)
+			if self.message.mail.category() == "" {
+				// the sender knows this address, and learns no other
+				self.forwardFrom = self.message.mail.address
+			}
+			self.message = nil
+			self.linkMessage = nil
 		}
-		self.form = &sidecarMailForm{}
 	case SidecarMailComposeReply, SidecarMailComposeForward:
 		if self.message == nil || self.quoteLine == "" || self.fromCategory() {
 			return
@@ -995,7 +1047,7 @@ func (self *SidecarMailComposeViewController) fill(texts [sidecarMailFieldCount]
 func (self *SidecarMailComposeViewController) shown() *SidecarMailComposeSnapshot {
 	desk := self.desk.current()
 	read := &desk.bookRead
-	if self.form == nil && self.target != nil && self.target.messageId != "" && (read.hidden == "" || self.messageRead.answered) {
+	if self.form == nil && self.target != nil && self.target.messageId != "" && self.linkMessage == nil && (read.hidden == "" || self.messageRead.answered) {
 		read = &self.messageRead
 	}
 	snapshot := newSidecarMailComposeSnapshot(read)
@@ -1014,7 +1066,7 @@ func (self *SidecarMailComposeViewController) shown() *SidecarMailComposeSnapsho
 		snapshot.State = SidecarMailComposeStateGone
 	case self.fromCategory():
 		snapshot.State = SidecarMailComposeStateFromCategory
-	case self.message != nil:
+	case self.message != nil && self.target.link == 0:
 		sender := sidecarDeskSenderOf(self.message.mail.from)
 		snapshot.Quote = &SidecarMailQuote{
 			Kind: self.kind, SenderName: sender.name, SenderAddress: sender.address, TimeMillis: self.message.mail.timeMillis,
@@ -1059,6 +1111,7 @@ func (self *SidecarMailComposeViewController) showForm(snapshot *SidecarMailComp
 	snapshot.RecipientMaxCount = limits.RecipientMaxCount
 	snapshot.TextFull = self.textFull
 	snapshot.LeavesFiles = self.leavesFiles
+	snapshot.FromLink = self.target.link != 0
 	snapshot.OffersSendWhenApproved = desk.choice.offered
 	snapshot.SendWhenApproved = desk.choice.on
 
