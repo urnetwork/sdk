@@ -36,6 +36,9 @@ const (
 	SidecarMigrationSkip     = "skip"
 	// A clash a repo's run raised (no admin, mismatch, no room): go again, or leave the repo where it is.
 	SidecarMigrationRetry = "retry"
+	// Offered where a store moves whole and this device isn't an admin of one of its repos: it becomes one, for good, and
+	// moves the repo.
+	SidecarMigrationTake = "take"
 )
 
 // One migration of the network's store (§11.13.1's migration engine; §18.5's SidecarMigration): the bar's and the

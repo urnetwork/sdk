@@ -275,7 +275,9 @@ func pageStorageMoveOf(state *sidecar.StorageMigrationJobState) *pageStorageMove
 		switch {
 		case clash.ClashId == nil:
 			// one a repo's run raised, which its repo names
-			row.Choices = append(row.Choices, string(sidecar.SidecarMigrationRetry), string(sidecar.SidecarMigrationSkip))
+			for _, choice := range clash.Answers() {
+				row.Choices = append(row.Choices, string(choice))
+			}
 		case clash.Choice != "" && clash.Review:
 			row.Clash, row.Settings = clash.ClashId.String(), true
 		default:

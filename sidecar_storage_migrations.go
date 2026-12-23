@@ -8,8 +8,8 @@
 //	Start    the wizard's Move once every clash is answered, else STORAGE_CLASH_OPEN; destinationId one of the
 //	         migration's Choices where it lists several, else nil; a repeat Start resumes a stopped one and approves a
 //	         review the inventory asked for (storage.migrate, confirmed)
-//	Resolve  keep-both, merge or skip, one of the clash's Choices; retry or skip for a clash a repo's run raised
-//	         (storage.migrate's clash, confirmed)
+//	Resolve  keep-both, merge or skip, one of the clash's Choices; retry, skip or an offered take for a clash a repo's
+//	         run raised (storage.migrate's clash, confirmed)
 //	Pause    the run stopping at its next barrier (storage.pause, confirmed)
 //	Resume   where it stopped (storage.resume, confirmed)
 //
@@ -268,7 +268,7 @@ func sidecarStorageMigrationOfCore(record *sidecar.SidecarMigration, driver bool
 		}
 		row := &SidecarMigrationRepo{
 			RepoId: sidecarIdOfValue(repo.RepoId), Name: repo.Name, ObjectCount: repo.ObjectCount, ByteCount: repo.ByteCount,
-			Vault: repo.Vault, Admin: repo.Admin, AdminDeviceId: sidecarIdOf(repo.AdminDeviceId), Step: string(repo.Step),
+			Vault: repo.Vault, Admin: repo.Movable(), AdminDeviceId: sidecarIdOf(repo.AdminDeviceId), Step: string(repo.Step),
 			Finished: repo.Finished(), ClashId: sidecarIdOf(repo.ClashId), Message: repo.Error,
 		}
 		if repo.Kind != 0 {
@@ -291,15 +291,12 @@ func sidecarStorageMigrationOfCore(record *sidecar.SidecarMigration, driver bool
 		}
 		if clash.ClashId != nil {
 			row.ClashId = sidecarIdOf(clash.ClashId)
-			for _, choice := range clash.Choices {
-				row.Choices.Add(string(choice))
-			}
 			for _, item := range clash.ReviewItems {
 				row.ReviewItems.Add(&SidecarMigrationReviewItem{ItemId: item.Id, Kind: item.Kind, Label: item.Label})
 			}
-		} else {
-			row.Choices.Add(SidecarMigrationRetry)
-			row.Choices.Add(SidecarMigrationSkip)
+		}
+		for _, choice := range clash.Answers() {
+			row.Choices.Add(string(choice))
 		}
 		if clash.Kind != 0 {
 			row.Kind = clash.Kind.String()
