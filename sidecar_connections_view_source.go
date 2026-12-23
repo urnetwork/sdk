@@ -34,14 +34,10 @@ type sidecarConnectionsCoreSource struct {
 // once they are not.
 func (self *Sidecar) OpenConnectionsViewController(api *Api) *SidecarConnectionsViewController {
 	member := newSidecarViewMember(self, api)
-	source := &sidecarConnectionsCoreSource{owner: self}
-	if signedIn, ok := member.(*sidecarViewSignedIn); ok {
-		source.memberId = signedIn.person.memberId
-	}
 	return newSidecarConnectionsViewController(
 		self.Support().ctx(),
 		member,
-		source,
+		&sidecarConnectionsCoreSource{owner: self, memberId: sidecarViewMemberId(member)},
 		defaultSidecarViewSettings(),
 		defaultSidecarListSettings(),
 	)

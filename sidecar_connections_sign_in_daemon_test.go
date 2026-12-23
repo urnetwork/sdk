@@ -187,6 +187,73 @@ func TestSidecarConnectionsSignInOverADaemon(t *testing.T) {
 	}
 }
 
+// A plan's page is opened by the same launcher, and the daemon takes the company's answer: the app has nothing to give.
+func TestSidecarPersonalPlansSignInOverADaemon(t *testing.T) {
+	var stateLock sync.Mutex
+	var asked []*sidecar.DaemonPlanParams
+	serve := func(call *sidecar.DaemonCall) error { return nil }
+	owner, _ := newTestDaemonPair(t, newTestEnrolledSidecar(t).Core(), []*sidecar.DaemonMethod{{Name: sidecar.DaemonMethodPlanConnect, Handler: func(ctx context.Context, call *sidecar.DaemonCall) (any, error) {
+		params := &sidecar.DaemonPlanParams{}
+		if err := json.Unmarshal(call.Params, params); err != nil {
+			return nil, err
+		}
+		stateLock.Lock()
+		asked = append(asked, params)
+		run := serve
+		stateLock.Unlock()
+		return struct{}{}, sidecar.PlanControlError(run(call))
+	}}})
+	set := func(next func(call *sidecar.DaemonCall) error) {
+		stateLock.Lock()
+		defer stateLock.Unlock()
+		serve = next
+	}
+	source := &sidecarPersonalPlansCoreSource{sidecarNetworkMember: newSidecarNetworkMember(owner, nil), login: owner.Plans(), memberId: sidecar.NewId()}
+	var pages []*sidecarPersonalPlanPage
+	signIn := func(plan string) error {
+		pages = nil
+		return source.signIn(t.Context(), plan, false, func(ctx context.Context, page *sidecarPersonalPlanPage) (bool, error) {
+			pages = append(pages, page)
+			return true, nil
+		})
+	}
+	page := &sidecar.PlanPresentation{Id: sidecar.PlanIdChatGpt, Url: testConnectPageUrl, RedirectUri: "http://127.0.0.1:1/cb/chatgpt", ExpiresAtMs: 1}
+	notify := func(call *sidecar.DaemonCall) error { return call.Notify(sidecar.DaemonNotifyPlanSignin, page) }
+
+	// nothing here opens a page
+	set(notify)
+	connect.AssertEqual(t, source.login.canReturn(), false)
+	connect.AssertEqual(t, sidecarPersonalPlanErrorOf(signIn(SidecarPersonalPlanChatGpt)), SidecarPersonalPlanErrorNoReturn)
+
+	opener := &testPageOpener{}
+	owner.SetPageOpener(opener)
+	connect.AssertEqual(t, source.login.canReturn(), true)
+	if err := signIn(SidecarPersonalPlanChatGpt); err != nil || len(pages) != 1 || pages[0].openAgain == nil {
+		t.Fatalf("%d pages: %v", len(pages), err)
+	}
+	connect.AssertEqual(t, []bool{pages[0].openAgain(), pages[0].openAgain()}, []bool{true, true})
+	connect.AssertEqual(t, opener.taken(), []string{testConnectPageUrl, testConnectPageUrl})
+	last := asked[len(asked)-1]
+	connect.AssertEqual(t, *last.ExpectedMemberId, source.memberId)
+	connect.AssertEqual(t, last.Id, sidecar.PlanIdChatGpt)
+
+	// no address but the company's page
+	page.Url = "http://accounts.sdktest.example/auth"
+	connect.AssertEqual(t, sidecarPersonalPlanErrorOf(signIn(SidecarPersonalPlanChatGpt)), SidecarPersonalPlanErrorRefused)
+	connect.AssertEqual(t, len(pages), 0)
+
+	for err, id := range map[error]string{
+		sidecar.ErrConnectReplaced:    SidecarPersonalPlanErrorReplaced,
+		sidecar.ErrSidecarOtherMember: SidecarPersonalPlanErrorOtherMember,
+		sidecar.ErrPlanSigninExpired:  SidecarPersonalPlanErrorExpired,
+		sidecar.ErrConnectDeclined:    SidecarPersonalPlanErrorClosed,
+		sidecar.ErrPlanSigninRefused:  SidecarPersonalPlanErrorRefused,
+	} {
+		set(func(call *sidecar.DaemonCall) error { return err })
+		connect.AssertEqual(t, sidecarPersonalPlanErrorOf(signIn(SidecarPersonalPlanChatGpt)), id)
+	}
+}
+
 func TestSidecarConnectionsSignInEndsOverADaemon(t *testing.T) {
 	daemon := &testConnectDaemon{}
 	owner, _ := newTestDaemonPair(t, newTestEnrolledSidecar(t).Core(), []*sidecar.DaemonMethod{daemon.method()})

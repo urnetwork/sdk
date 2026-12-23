@@ -262,7 +262,7 @@ func (self *SidecarPlans) signin(id string, replace bool) error {
 	if id != sidecar.PlanIdChatGpt && id != sidecar.PlanIdGrok {
 		return sidecar.ErrPlanSigninRefused
 	}
-	return self.signinPresented(self.ctx, id, replace, false, self.hostPresenter())
+	return self.signinPresented(self.ctx, &sidecarPlanSignIn{plan: id, replace: replace}, self.hostPresenter())
 }
 
 // Shows the pages of a sign-in with the host Sidecar.SetConnectHost installed,
@@ -280,14 +280,28 @@ func (self *SidecarPlans) hostPresenter() sidecar.PlanPresenter {
 // Whether a page of the company's own can come back to this app: a phone needs
 // its registered address for that, and a desktop's daemon has its own.
 func (self *SidecarPlans) canReturn() bool {
+	if self.args.remote != nil && self.owner.pageOpenerNow() != nil {
+		return true
+	}
 	host, _, _ := self.owner.computeHosts()
 	return host != nil && (self.args.remote != nil || self.scheme != "")
 }
 
+// One sign-in a person asked for.
+type sidecarPlanSignIn struct {
+	plan string
+	// ends the login that stands, for the same account
+	replace bool
+	// the person went on past Grok's notice for it, else AcceptGrokNotice says so
+	accepted bool
+	// who is signed in to this app, for the daemon to hold to its own; zero names nobody
+	memberId sidecar.Id
+}
+
 // A sign-in whose pages present shows, nil for a device that can show none. It
-// ends with ctx. accepted is whether
-// the person went on past Grok's notice for it, else AcceptGrokNotice says so.
-func (self *SidecarPlans) signinPresented(ctx context.Context, id string, replace bool, accepted bool, present sidecar.PlanPresenter) error {
+// ends with ctx.
+func (self *SidecarPlans) signinPresented(ctx context.Context, ask *sidecarPlanSignIn, present sidecar.PlanPresenter) error {
+	id, accepted := ask.plan, ask.accepted
 	self.stateLock.Lock()
 	if self.stopSignin != nil {
 		self.stateLock.Unlock()
@@ -312,14 +326,15 @@ func (self *SidecarPlans) signinPresented(ctx context.Context, id string, replac
 			self.signingIn, self.stopSignin = "", nil
 			self.stateLock.Unlock()
 		}()
-		return self.presentSignin(ctx, id, accepted, replace, present)
+		return self.presentSignin(ctx, ask, accepted, present)
 	}()
 	return self.completed(err)
 }
 
 // The callback and the polling or confirmation request all share this
 // attempt's context. Discard an answer returned by a dismissed host.
-func (self *SidecarPlans) presentSignin(ctx context.Context, id string, accepted, replace bool, show sidecar.PlanPresenter) error {
+func (self *SidecarPlans) presentSignin(ctx context.Context, ask *sidecarPlanSignIn, accepted bool, show sidecar.PlanPresenter) error {
+	id, replace := ask.plan, ask.replace
 	if show == nil {
 		return sidecar.ErrPlanSigninPlatform
 	}
@@ -344,7 +359,11 @@ func (self *SidecarPlans) presentSignin(ctx context.Context, id string, accepted
 		if replace {
 			method = sidecar.DaemonMethodPlanReplace
 		}
-		err = sidecarRemotePlanSignin(ctx, remote, method, &sidecar.DaemonPlanParams{Network: sidecarSupportNetwork(remote), Id: id, NoticeAccepted: accepted}, present)
+		params := &sidecar.DaemonPlanParams{Network: sidecarSupportNetwork(remote), Id: id, NoticeAccepted: accepted}
+		if ask.memberId != (sidecar.Id{}) {
+			params.ExpectedMemberId = &ask.memberId
+		}
+		err = sidecarRemotePlanSignin(ctx, remote, method, params, present)
 	} else {
 		return errSidecarModelsNoCore
 	}
@@ -514,7 +533,8 @@ func sidecarPlanControlError(err error) error {
 // something of the call's.
 var sidecarPlanControlErrors = []error{
 	sidecar.ErrPlanSigninDark, sidecar.ErrPlanNotConnected, sidecar.ErrPlanNotRevoked, sidecar.ErrPlanWaitingForDevice, sidecar.ErrPlanEndNoCopy,
-	sidecar.ErrPlanOff, sidecar.ErrConnectDeclined, sidecar.ErrPlanSigninExpired, sidecar.ErrPlanSigninPlatform, sidecar.ErrPlanSigninDenied,
+	sidecar.ErrPlanOff, sidecar.ErrConnectDeclined, sidecar.ErrConnectReplaced, sidecar.ErrSidecarOtherMember, sidecar.ErrPlanSigninExpired,
+	sidecar.ErrPlanSigninPlatform, sidecar.ErrPlanSigninDenied,
 	sidecar.ErrPlanSigninLapsed, sidecar.ErrPlanSigninFailed, sidecar.ErrGooglePlanGateway, sidecar.ErrGooglePlanVersion,
 	sidecar.ErrGooglePlanMachine, sidecar.ErrGooglePlanRestart, sidecar.ErrGooglePlanStopped,
 }

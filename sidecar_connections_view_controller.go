@@ -90,16 +90,6 @@ const (
 	SidecarConnectionErrorUnavailable = "unavailable"
 )
 
-// The page of the sign-in that runs, where the app's browser has it
-// (SidecarConnectionsSnapshot.SignInPageId).
-const (
-	// there is none to open again
-	SidecarSignInPageNone   = ""
-	SidecarSignInPageOpened = "opened"
-	// the app could not open it: OpenSignInPageAgain tries once more
-	SidecarSignInPageNotOpened = "not_opened"
-)
-
 // One thing a connection may be used for.
 type SidecarConnectionFeature struct {
 	Id string `json:"id"`
@@ -684,12 +674,7 @@ func (self *SidecarConnectionsViewController) begin(ask *sidecarSignInAsk) {
 				return
 			}
 			self.openSignInPage = open
-			self.change(func(state *sidecarConnectionsViewState) {
-				state.signInPageId = SidecarSignInPageNotOpened
-				if opened {
-					state.signInPageId = SidecarSignInPageOpened
-				}
-			})
+			self.change(func(state *sidecarConnectionsViewState) { state.signInPageId = sidecarSignInPageOf(opened) })
 		})
 	}
 	self.signIn = ask
