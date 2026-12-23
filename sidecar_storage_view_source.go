@@ -41,7 +41,9 @@ func sidecarStorageReadingOf(view *sidecarStorageView) *sidecarStorageReading {
 		exportDir: view.exportDir,
 	}
 	for _, part := range view.Unavailable {
-		reading.unreadPartIds = append(reading.unreadPartIds, part.Part)
+		if !part.isAnswer() {
+			reading.unreadPartIds = append(reading.unreadPartIds, part.Part)
+		}
 	}
 	if view.backupHosted && status.Mode == SidecarStorageStoreIsland && status.HolderThis && !status.Clearable {
 		reading.backup = &SidecarStorageBackup{
