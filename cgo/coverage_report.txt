@@ -2748,7 +2748,7 @@ urnet_x_sign_in_attempt_get_return_scheme <- XSignInAttempt.GetReturnScheme
 urnet_x_sign_in_attempt_get_state <- XSignInAttempt.GetState
 urnet_x_sign_in_attempt_start_url <- XSignInAttempt.StartUrl
 
-== skipped (2035) ==
+== skipped (2042) ==
 AccountCurrentBlock: data: crosses as json
 AccountCurrentEpoch: data: crosses as json
 AccountDeletionCancelPageCallback: callback interface: crosses as c function pointer
@@ -3081,6 +3081,7 @@ DecryptData: skipped: byte buffer result; manual export in exports_manual.go
 DefaultDeviceLocalSettingsWithMemoryTarget: skipped: gomobile only because settings JSON omits the derived client profile
 DefaultLocationChangeListener: callback interface: crosses as c function pointer
 DefaultPostQuantumEncryption: unmappable: constant kind
+DefaultSidecarAppHostSettings: skipped: a phone app's host of its Sidecar (gomobile only)
 DeleteApiKeyArgs: data: crosses as json
 DeleteApiKeyCallback: callback interface: crosses as c function pointer
 DeleteApiKeyResult: data: crosses as json
@@ -3992,6 +3993,7 @@ NewSidecarAccessDecisionList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewSidecarAccessRequestList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewSidecarAliasList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewSidecarAnnouncementList: skipped: pattern ^New[A-Za-z0-9]*List$
+NewSidecarAppHost: skipped: a phone app's host of its Sidecar (gomobile only)
 NewSidecarApprovalList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewSidecarAuthFeatures: skipped: list constructor: lists cross the abi as json arrays
 NewSidecarBlockCardList: skipped: pattern ^New[A-Za-z0-9]*List$
@@ -4283,6 +4285,10 @@ SidecarAlias: data: crosses as json
 SidecarAliasList: data: crosses as json
 SidecarAnnouncement: data: crosses as json
 SidecarAnnouncementList: data: crosses as json
+SidecarAppHost: skipped: a phone app's host of its Sidecar (gomobile only)
+SidecarAppHostListener: skipped: a phone app's host of its Sidecar (gomobile only)
+SidecarAppHostSettings: skipped: a phone app's host of its Sidecar (gomobile only)
+SidecarAppHostSnapshot: skipped: a phone app's host of its Sidecar (gomobile only)
 SidecarApprovalItem: data: crosses as json
 SidecarApprovalList: data: crosses as json
 SidecarApprovalListener: callback interface: crosses as c function pointer
@@ -4423,6 +4429,7 @@ SidecarPlanMachineListener: callback interface: crosses as c function pointer
 SidecarPlansListener: callback interface: crosses as c function pointer
 SidecarPresenceRegistration: callback interface: crosses as c function pointer
 SidecarPresenceSigner: callback interface: crosses as c function pointer
+SidecarPresenceSignerSource: skipped: a phone app's host of its Sidecar (gomobile only)
 SidecarPrivacyCaveat: data: crosses as json
 SidecarPrivacyCaveatList: data: crosses as json
 SidecarPrivacyListener: callback interface: crosses as c function pointer
