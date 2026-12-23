@@ -606,6 +606,8 @@ typedef void (*urnet_sidecar_mail_compose_cb)(void* user_data);
 void urnet_invoke_sidecar_mail_compose(urnet_sidecar_mail_compose_cb cb, void* user_data);
 typedef void (*urnet_sidecar_mail_group_cb)(void* user_data);
 void urnet_invoke_sidecar_mail_group(urnet_sidecar_mail_group_cb cb, void* user_data);
+typedef void (*urnet_sidecar_mail_inbox_edit_cb)(void* user_data);
+void urnet_invoke_sidecar_mail_inbox_edit(urnet_sidecar_mail_inbox_edit_cb cb, void* user_data);
 typedef void (*urnet_sidecar_mail_inbox_cb)(void* user_data);
 void urnet_invoke_sidecar_mail_inbox(urnet_sidecar_mail_inbox_cb cb, void* user_data);
 typedef void (*urnet_sidecar_mail_indexer_cb)(void* user_data);

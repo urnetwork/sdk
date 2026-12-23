@@ -93,6 +93,8 @@ type SidecarMailRow struct {
 	// whole percent, -1 where that is not known
 	SpamReason  string `json:"spam_reason"`
 	SpamPercent int    `json:"spam_percent"`
+	// Not spam is offered: the person did not say themselves that it is (B20)
+	CanNotSpam bool `json:"can_not_spam"`
 
 	mail *sidecarDeskMail
 }
@@ -186,13 +188,15 @@ type SidecarMailListSnapshot struct {
 	Unread *SidecarMailCount `json:"unread"`
 	// a SidecarMailFolder* value
 	Folder string `json:"folder"`
-	// what All inboxes can be narrowed to, none where there is no choice, and the
-	// address it is narrowed to, "" for every one
+	// what All inboxes, or a category that was rotated, can be narrowed to, none
+	// where there is no choice, and the address it is narrowed to, "" for every one
 	Chips *SidecarMailChipList `json:"chips"`
 	Chip  string               `json:"chip"`
 	// mail tools and settings are offered for this inbox
-	CanManage bool                 `json:"can_manage"`
-	Receiver  *SidecarMailReceiver `json:"receiver"`
+	CanManage bool `json:"can_manage"`
+	// Edit inbox (B9) opens for it
+	CanEditInbox bool                 `json:"can_edit_inbox"`
+	Receiver     *SidecarMailReceiver `json:"receiver"`
 
 	Read *SidecarReadState   `json:"read"`
 	List *SidecarListWindow  `json:"list"`
@@ -230,9 +234,7 @@ type sidecarMailListState struct {
 	unread *sidecarDeskUnread
 	notice *SidecarMailNotice
 
-	zone sidecarZone
-	// when the day began that the rows are grouped from
-	todayMillis int64
+	today sidecarMailToday
 }
 
 // A list of mail. Its methods return at once and are safe for concurrent use.
@@ -368,11 +370,12 @@ func (self *SidecarMailListViewController) ShowFolder(folder string) {
 	})
 }
 
-// Narrows All inboxes to one of its chips' addresses, or to every one with "".
+// Narrows All inboxes, or a category that was rotated, to one of its chips'
+// addresses, or to every one with "".
 func (self *SidecarMailListViewController) Narrow(address string) {
 	self.do(func() {
 		state := self.current()
-		if state.place != SidecarMailListAll {
+		if state.place != SidecarMailListAll && state.place != SidecarMailListCategory {
 			return
 		}
 		if state.scope.address == address {
@@ -396,7 +399,7 @@ func (self *SidecarMailListViewController) SetTimeZone(name string, offsetSecond
 	zone := sidecarZoneOf(name, offsetSeconds)
 	self.do(func() {
 		self.change(func(state *sidecarMailListState) {
-			state.zone = zone
+			state.today.zone = zone
 		})
 		self.followDay()
 	})
@@ -625,7 +628,7 @@ func (self *SidecarMailListViewController) followBook(book *sidecarDeskBook) boo
 		// the group is gone or was replaced, or is there after all
 		self.open(state.place, state.scope)
 		return true
-	case state.place == SidecarMailListAll && state.scope.address != "" &&
+	case (state.place == SidecarMailListAll || state.place == SidecarMailListCategory) && state.scope.address != "" &&
 		!slices.ContainsFunc(state.chips(), func(chip *SidecarMailChip) bool { return chip.Address == state.scope.address }):
 		// an address that is gone narrows nothing
 		scope := state.scope
@@ -707,17 +710,34 @@ func (self *SidecarMailListViewController) showUnchanged(row *SidecarMailRow, ch
 
 // Groups the rows from today, and again as the next day begins.
 func (self *SidecarMailListViewController) followDay() {
+	sidecarMailFollowDay(self.sidecarView, &self.dayAsks, func(state *sidecarMailListState) *sidecarMailToday { return &state.today })
+}
+
+// The person's clock, and when their day began that rows are grouped from.
+type sidecarMailToday struct {
+	zone        sidecarZone
+	startMillis int64
+}
+
+// The day of a moment, as a row is grouped by it: a SidecarDay* value or a month.
+func (self *sidecarMailToday) day(millis int64) string {
+	return self.zone.day(millis, self.startMillis)
+}
+
+// Sets the day it is, and again as the next one begins.
+func sidecarMailFollowDay[S any](view *sidecarView[S], asks *sidecarViewAsks, todayOf func(state *S) *sidecarMailToday) {
 	nowMillis := time.Now().UnixMilli()
-	self.change(func(state *sidecarMailListState) {
-		now := state.zone.at(nowMillis)
-		state.todayMillis = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).UnixMilli()
+	wait := time.Duration(0)
+	view.change(func(state *S) {
+		today := todayOf(state)
+		today.startMillis = sidecarStartOfDay(today.zone.at(nowMillis), 0).UnixMilli()
+		wait = today.zone.untilNextDay(nowMillis)
 	})
-	wait := self.current().zone.untilNextDay(nowMillis)
-	sidecarViewAsk(self.sidecarView, &self.dayAsks, func(ctx context.Context) (bool, error) {
+	sidecarViewAsk(view, asks, func(ctx context.Context) (bool, error) {
 		return true, sidecarViewWait(ctx, wait)
 	}, func(passed bool, err error) {
 		if err == nil {
-			self.followDay()
+			sidecarMailFollowDay(view, asks, todayOf)
 		}
 	})
 }
@@ -757,9 +777,14 @@ func sidecarMailRowOf(mail *sidecarDeskMail, scope sidecarMailScope, book *sidec
 		SpamPercent:     -1,
 		mail:            mail,
 	}
+	if row.Label != SidecarMailLabelOpportunistic {
+		// the exception stands out alone: the message itself says the others (B3)
+		row.Label = ""
+	}
 	if scope.folder == SidecarMailFolderSpam {
 		row.SpamReason = mail.spamReason
 		row.SpamPercent = mail.spamPercent()
+		row.CanNotSpam = mail.spam && mail.verdict != sidecarDeskVerdictSpam
 	}
 	return row
 }
@@ -777,30 +802,52 @@ func sidecarMailLabelOf(tlsLabel string) string {
 	return ""
 }
 
-// The addresses All inboxes can be narrowed to, in the home's order: none while
-// there is only one, which is the whole list.
+// The addresses the list can be narrowed to, none while there is only one, which
+// is the whole list: All inboxes' in the home's order, and a category's with its
+// current one first and then the last before it (B14).
 func (self *sidecarMailListState) chips() []*SidecarMailChip {
+	if self.place == SidecarMailListCategory {
+		category := self.book.category(self.scope.category)
+		if category == nil || len(category.history) < 2 {
+			return nil
+		}
+		chips := []*SidecarMailChip{}
+		for _, address := range category.addressList() {
+			name := address.Label
+			if name == "" {
+				name = self.book.inboxName(address.Address)
+			}
+			chips = append(chips, &SidecarMailChip{Address: address.Address, Name: name})
+		}
+		return chips
+	}
 	if self.book == nil || self.place != SidecarMailListAll || self.book.notMine() != "" {
 		return nil
 	}
-	chips := []*SidecarMailChip{}
-	add := func(address string) {
-		if self.book.inAllInboxes(address) && !slices.ContainsFunc(chips, func(chip *SidecarMailChip) bool {
-			return strings.EqualFold(chip.Address, address)
-		}) {
-			chips = append(chips, &SidecarMailChip{Address: address, Name: self.book.inboxName(address)})
-		}
-	}
-	for _, inbox := range self.book.inboxes(self.unread) {
-		add(inbox.address)
-	}
-	if !self.book.misses(sidecarDeskPartGroups) {
-		for _, group := range self.book.ownGroups() {
-			add(group.address)
-		}
-	}
+	chips := self.book.allInboxesChips(self.unread)
 	if len(chips) < 2 {
 		return nil
+	}
+	return chips
+}
+
+// Every address whose mail All inboxes shows.
+func (self *sidecarDeskBook) allInboxesChips(unread *sidecarDeskUnread) []*SidecarMailChip {
+	chips := []*SidecarMailChip{}
+	add := func(address string) {
+		if self.inAllInboxes(address) && !slices.ContainsFunc(chips, func(chip *SidecarMailChip) bool {
+			return strings.EqualFold(chip.Address, address)
+		}) {
+			chips = append(chips, &SidecarMailChip{Address: address, Name: self.inboxName(address)})
+		}
+	}
+	for _, inbox := range self.inboxes(unread) {
+		add(inbox.address)
+	}
+	if !self.misses(sidecarDeskPartGroups) {
+		for _, group := range self.ownGroups() {
+			add(group.address)
+		}
 	}
 	return chips
 }
@@ -860,23 +907,31 @@ func (self *sidecarMailListState) snapshot() *SidecarMailListSnapshot {
 			snapshot.Name = category.name()
 			snapshot.Receives = category.state == sidecarDeskCategoryLive
 		}
-		snapshot.Unread = self.unread.ofCategory(snapshot.Category)
+		snapshot.Address = ""
+		snapshot.Chip = self.scope.address
+		if snapshot.Chip == "" {
+			snapshot.Unread = self.unread.ofCategory(snapshot.Category)
+		}
 	}
 	if self.scope.folder != SidecarMailFolderInbox {
 		// the counts are the Inbox folder's
 		snapshot.Unread = nil
 	}
 	snapshot.CanManage = self.canManage()
-	var last *SidecarMailDay
+	snapshot.CanEditInbox = self.canEditInbox()
 	for _, row := range self.rows.rows {
-		day := self.zone.day(row.TimeMillis, self.todayMillis)
-		if last == nil || last.Day != day {
-			last = &SidecarMailDay{Day: day}
-			snapshot.Days.Add(last)
-		}
-		last.Count += 1
+		snapshot.Days.count(self.today.day(row.TimeMillis))
 	}
 	return snapshot
+}
+
+// Another row in the rows' order, of a day.
+func (self *SidecarMailDayList) count(day string) {
+	if count := self.Len(); 0 < count && self.Get(count-1).Day == day {
+		self.Get(count - 1).Count += 1
+		return
+	}
+	self.Add(&SidecarMailDay{Day: day, Count: 1})
 }
 
 // Whether the inbox's tools and settings are the person's to open, by the book
@@ -910,6 +965,21 @@ func (self *sidecarMailListState) canManage() bool {
 		return self.scope.groupStands(self.book) && slices.ContainsFunc(self.book.ownGroups(), func(group *sidecarDeskGroup) bool {
 			return strings.EqualFold(group.repoId, self.scope.repoId)
 		})
+	}
+	return false
+}
+
+// Whether the inbox's name and place in All inboxes are the person's to change, by
+// the book read last.
+func (self *sidecarMailListState) canEditInbox() bool {
+	if self.book == nil || self.read.hidden != "" || !self.read.answered || self.book.inboxesMissing() != "" {
+		return false
+	}
+	switch self.place {
+	case SidecarMailListInbox:
+		return self.book.ownInbox(self.scope.address) != nil
+	case SidecarMailListGroup:
+		return self.scope.groupStands(self.book) && self.book.ownInbox(self.scope.address) != nil
 	}
 	return false
 }
