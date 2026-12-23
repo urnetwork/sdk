@@ -38,6 +38,7 @@ import (
 	"slices"
 	"sync"
 	"time"
+	"unsafe"
 
 	"github.com/urnetwork/connect"
 )
@@ -351,7 +352,7 @@ func (self *sidecarSharedView[S]) changeWithLock(change func(state S)) {
 	}
 	next := sidecarCopyOf(self.state)
 	change(next)
-	if reflect.DeepEqual(next, self.state) {
+	if sidecarViewEqual(next, self.state) {
 		return
 	}
 	self.state = next
@@ -391,6 +392,56 @@ func sidecarCopyOf[P any](pointer P) P {
 	copied := reflect.New(value.Type())
 	copied.Elem().Set(value)
 	return copied.Interface().(P)
+}
+
+// Whether what two pointers lead to is equal, two states or two rows, as
+// reflect.DeepEqual says. That remembers every pair of pointers it meets, also
+// when both are the same one, which for a window of rows was most of what a
+// change cost. So the fields are compared here, and it is asked only about what
+// does not lead to the same place.
+func sidecarViewEqual[P any](a P, b P) bool {
+	return sidecarViewFieldEqual(reflect.ValueOf(a).Elem(), reflect.ValueOf(b).Elem())
+}
+
+// The two are fields or elements of what a pointer leads to.
+func sidecarViewFieldEqual(a reflect.Value, b reflect.Value) bool {
+	switch kind := a.Kind(); {
+	case kind == reflect.Struct:
+		for i := range a.NumField() {
+			if !sidecarViewFieldEqual(a.Field(i), b.Field(i)) {
+				return false
+			}
+		}
+		return true
+	case kind == reflect.Pointer || kind == reflect.Map:
+		if a.UnsafePointer() == b.UnsafePointer() {
+			return true
+		}
+	case kind == reflect.Slice:
+		if a.Len() != b.Len() || a.IsNil() != b.IsNil() {
+			return false
+		}
+		if a.UnsafePointer() == b.UnsafePointer() {
+			return true
+		}
+		if a.Type().Elem().Kind() == reflect.Pointer {
+			for i := range a.Len() {
+				if !sidecarViewFieldEqual(a.Index(i), b.Index(i)) {
+					return false
+				}
+			}
+			return true
+		}
+	case kind == reflect.String || kind <= reflect.Complex128:
+		return a.Equal(b)
+	}
+	return reflect.DeepEqual(sidecarViewFieldValue(a), sidecarViewFieldValue(b))
+}
+
+// What value holds. By its address, since reflect gives out no field that is not
+// exported.
+func sidecarViewFieldValue(value reflect.Value) any {
+	return reflect.NewAt(value.Type(), unsafe.Pointer(value.UnsafeAddr())).Elem().Interface()
 }
 
 // The state now, only to be read.

@@ -10,7 +10,6 @@ package sdk
 import (
 	"context"
 	"errors"
-	"reflect"
 	"time"
 )
 
@@ -135,7 +134,7 @@ func sidecarReadAnswered[S any](state S, readOf func(state S) *sidecarRead, answ
 	before := sidecarCopyOf(state)
 	empty := set()
 	readOf(state).answer(empty)
-	if !reflect.DeepEqual(state, before) {
+	if !sidecarViewEqual(state, before) {
 		readOf(state).updatedAtMillis = answeredAt.UnixMilli()
 	}
 }
