@@ -46,6 +46,16 @@ func (self *sidecarProgramCoreSource) checks(ctx context.Context) ([]byte, error
 	return sidecarProgramsAnswer(self.programs.templateReviewWithCtx(ctx, self.programId, false))
 }
 
+func (self *sidecarProgramCoreSource) notifies(ctx context.Context) (bool, error) {
+	notifies, err := self.programs.notifyWithCtx(ctx, self.programId, nil)
+	return notifies, sidecarProgramsActed(err)
+}
+
+func (self *sidecarProgramCoreSource) setNotifies(ctx context.Context, notifies bool) (bool, error) {
+	set, err := self.programs.notifyWithCtx(ctx, self.programId, &notifies)
+	return set, sidecarProgramsActed(err)
+}
+
 func (self *sidecarProgramCoreSource) favorite(ctx context.Context, favorite bool) error {
 	return sidecarProgramsActed(self.programs.Favorite(self.programId, favorite))
 }
