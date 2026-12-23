@@ -2,11 +2,16 @@
 package main
 
 import (
+	"archive/zip"
+	"bytes"
 	"fmt"
+	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 )
 
@@ -30,6 +35,29 @@ func verifiedFiles(dir, version string, needReceipt bool) (inventory, []string) 
 	}
 	require(len(result) > 0, "empty package artifact set")
 	return inv, result
+}
+
+// checkNuget refuses a package without its license files, and one whose files
+// name the directory it was built in.
+func checkNuget(p, buildDir string) {
+	r, err := zip.OpenReader(p)
+	must(err)
+	defer r.Close()
+	real, err := filepath.EvalSymlinks(buildDir)
+	must(err)
+	missing := map[string]bool{"LICENSE": true, "NOTICE": true, "README.md": true}
+	for _, f := range r.File {
+		delete(missing, f.Name)
+		in, err := f.Open()
+		must(err)
+		b, err := io.ReadAll(in)
+		in.Close()
+		must(err)
+		for _, dir := range []string{buildDir, real} {
+			require(!bytes.Contains(b, []byte(dir)), "%s in %s names its build directory", f.Name, filepath.Base(p))
+		}
+	}
+	require(len(missing) == 0, "%s has no %s", filepath.Base(p), strings.Join(slices.Sorted(maps.Keys(missing)), ", "))
 }
 
 func rubyFFIInstallArgs(system, arch string) []string {
@@ -129,6 +157,9 @@ func checkPackage(language, out string) {
 		jar := filepath.Join(out, "artifacts", packageName+"-"+manifest.Version+".jar")
 		command(temp, e, java, "-cp", jar+string(os.PathListSeparator)+strings.TrimSpace(string(read(cp))), path("packaging/Smoke.java"))
 	case "csharp":
+		for _, p := range artifacts {
+			checkNuget(p, out)
+		}
 		d := requireDotnet()
 		e = d.environment(e)
 		e["NUGET_PACKAGES"] = filepath.Join(temp, "nuget-cache")

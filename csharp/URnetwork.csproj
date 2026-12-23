@@ -10,9 +10,10 @@
     <PackageLicenseExpression>MPL-2.0</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/urnetwork/sdk</RepositoryUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PathMap>$(MSBuildProjectDirectory)=/urnetwork</PathMap>
   </PropertyGroup>
   <ItemGroup>
-    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="README.md;LICENSE;NOTICE" Pack="true" PackagePath="/" />
     <None Include="runtimes/**/*" Pack="true" PackagePath="runtimes/" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
