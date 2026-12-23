@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 package sdk
 
@@ -43,10 +43,21 @@ type SidecarComputePlansSnapshot struct {
 	ProRenewals *SidecarComputeProRenewalList `json:"pro_renewals"`
 	ManageState string                        `json:"manage_state"`
 
+	// The plan in force that another store bills, while a plan can be bought
+	// here: it takes over from that one. Say above the button that its paid days
+	// are added, and what becomes of its renewal: Stopping, the service ends it;
+	// On, the person ends it in its store after they paid. ManageRenewal opens
+	// that store, the second choice. nil for none.
+	TakesOver *SidecarComputeOtherPlan `json:"takes_over"`
+	// The plan another store still has beside the one in force, whose paid days
+	// were added to it. Said with the payment that took over from it, and on T7.
+	// ManageRenewal opens where it is ended. nil for none.
+	OtherPlan *SidecarComputeOtherPlan `json:"other_plan"`
+
 	Plans      *SidecarComputePlanRowList `json:"plans"`
 	ChosenPlan string                     `json:"chosen_plan"`
 	// The most a change to the chosen plan adds to this month, 0 when no compute
-	// plan is in force.
+	// plan is in force here: another begins with its whole price.
 	ChangeNanoUsd int64 `json:"change_nano_usd"`
 
 	// The prices beside the plans, 0 when not known.
@@ -94,6 +105,17 @@ type SidecarComputePlansSnapshot struct {
 
 	// What the app is asked to do, the first first.
 	Handoffs *SidecarComputeHandoffList `json:"handoffs"`
+}
+
+type SidecarComputeOtherPlan struct {
+	Plan string `json:"plan"`
+	Name string `json:"name"`
+	// stripe, app_store or google_play
+	Market string `json:"market"`
+	// SidecarComputeRenewal*
+	Renewal string `json:"renewal"`
+	// Its next bill where it renews, else the end of its paid days.
+	EndMillis int64 `json:"end_millis"`
 }
 
 type SidecarComputeProRenewal struct {
@@ -167,6 +189,11 @@ type SidecarComputePurchase struct {
 	Method  string `json:"method"`
 	// The checkout page while it is open, to copy when no browser opened.
 	Url string `json:"url"`
+	// After an amount past a limit of the network (SidecarComputeErrorBalanceCap,
+	// SidecarComputeErrorDailyLimit): the most dollars that work now, which
+	// Credits then has, or, with 0, when something works again. 0 when not known.
+	LimitCredits int64 `json:"limit_credits"`
+	LimitMillis  int64 `json:"limit_millis"`
 }
 
 // A coin's invoice, shown exactly as given: the amount and the address are what
@@ -368,6 +395,19 @@ func (self *SidecarComputePlansViewController) GetSnapshotSince(heldVersion int6
 // The shape whose month stands for an enclave's beside the plans (§48.4).
 const sidecarComputeSummaryShape = "cpu-1"
 
+func (self *sidecarComputeCatalog) otherPlanRow(other *sidecarComputeOtherPlan) *SidecarComputeOtherPlan {
+	if other == nil {
+		return nil
+	}
+	plan := self.plan(other.tier)
+	if plan == nil {
+		return nil
+	}
+	return &SidecarComputeOtherPlan{
+		Plan: plan.plan, Name: plan.name, Market: sidecarComputeMarketOf(other.market), Renewal: other.renewal, EndMillis: other.endMillis,
+	}
+}
+
 func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePlansSnapshot {
 	button := self.button()
 	purchase := self.purchase
@@ -394,6 +434,7 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 		Purchase: &SidecarComputePurchase{
 			PurchaseId: purchase.purchaseId, State: purchaseState, MoneyMoved: purchase.money, ErrorId: purchase.errorId,
 			Plan: purchase.plan, Credits: purchase.credits, Method: purchase.method, Url: purchase.url,
+			LimitCredits: purchase.limitCredits, LimitMillis: purchase.limitMillis,
 		},
 		Credits:        self.credits,
 		CreditsLowered: self.creditsLowered,
@@ -432,7 +473,13 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 	snapshot.CurrentPlan = catalog.currentPlan()
 	snapshot.MayBuy = catalog.mayBuy
 	snapshot.SalesOpen = catalog.salesOpen
-	snapshot.ChangeNanoUsd = catalog.changeNanoUsd(self.chosen)
+	snapshot.ChangeNanoUsd = catalog.changeNanoUsd(self.build, self.chosen)
+	if catalog.planReason(self.build, self.chosen) == SidecarComputeReasonNone {
+		snapshot.TakesOver = catalog.otherPlanRow(catalog.takesOver(self.build))
+	}
+	if catalog.mayBuy {
+		snapshot.OtherPlan = catalog.otherPlanRow(catalog.other)
+	}
 	snapshot.StorageGbMonthNanoUsd = catalog.storageGbMonthNanoUsd
 	snapshot.SearchNanoUsd = catalog.searchNanoUsd
 	for _, month := range catalog.shapeMonths {

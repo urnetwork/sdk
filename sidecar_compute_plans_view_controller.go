@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 package sdk
 
@@ -1123,7 +1123,7 @@ func (self *sidecarComputePlansState) button() sidecarComputeButton {
 		}
 		button.storePrice = price
 	} else {
-		button.chargesNow = self.catalog.paid() != nil
+		button.chargesNow = self.catalog.paidHere(self.build) != nil
 	}
 	button.offerId = self.catalog.planOfferId(self.chosen, button.storePrice)
 	button.signInFirst = self.guest == SidecarComputeGuestYes
@@ -1298,9 +1298,10 @@ func (self *SidecarComputePlansViewController) pay() {
 
 func (self *SidecarComputePlansViewController) payPlan(purchaseId int64, plan string) {
 	shown := self.current().catalog
-	// a plan in force is changed at once and charged for, where a first one is
-	// paid on a page that opens
-	inPlace := shown.paid() != nil
+	// a plan that renews here is changed at once and charged for, where a first
+	// one, or one that takes over from another store's, is paid on a page that
+	// opens
+	inPlace := shown.paidHere(self.current().build) != nil
 	if inPlace {
 		// until it answers, no one knows
 		self.movePurchase(purchaseId, func(_ *sidecarComputePlansState, purchase *sidecarComputePurchase) {
@@ -1385,6 +1386,7 @@ func (self *SidecarComputePlansViewController) payCredits(purchaseId int64, cred
 			// an invoice or a page that no one has seen can't have been paid
 			errorId, _ := sidecarComputeActErrorOf(err)
 			self.finishPurchase(purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyNo, errorId)
+			self.offerLess(purchaseId, err)
 			return
 		}
 		self.change(func(state *sidecarComputePlansState) {
@@ -1402,6 +1404,24 @@ func (self *SidecarComputePlansViewController) payCredits(purchaseId int64, cred
 			self.waitExpire()
 		default:
 			self.finishPurchase(purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyNo, SidecarComputeErrorFailed)
+		}
+	})
+}
+
+// After an amount past a limit of the network, the most that works now takes its
+// place, so the next press goes through. The person sees it and presses.
+func (self *SidecarComputePlansViewController) offerLess(purchaseId int64, err error) {
+	credits, retryMillis := sidecarComputeLimitOf(err)
+	self.movePurchase(purchaseId, func(state *sidecarComputePlansState, purchase *sidecarComputePurchase) {
+		creditRange := state.catalog.creditRange(state.build, purchase.method)
+		switch {
+		case creditRange != nil && creditRange.min <= credits:
+			// never more than was asked for
+			state.credits = creditRange.lowered(min(credits, purchase.credits))
+			state.creditsLowered = false
+			purchase.limitCredits = creditRange.lowered(credits)
+		case 0 < retryMillis:
+			purchase.limitMillis = time.Now().UnixMilli() + retryMillis
 		}
 	})
 }
@@ -1580,7 +1600,7 @@ func (self *SidecarComputePlansViewController) buyInStore(purchase sidecarComput
 		fail(SidecarComputeErrorOfferChanged)
 		return
 	}
-	replaceProductId, replaceMode, errorId := catalog.replacement(store.owned, build.renewsPro(state.proStore))
+	replaceProductId, replaceMode, errorId := catalog.replacement(build, store.owned, build.renewsPro(state.proStore))
 	if errorId != SidecarComputeErrorNone {
 		fail(errorId)
 		return
@@ -1604,8 +1624,6 @@ func sidecarComputeReasonError(reason string) string {
 		return SidecarComputeErrorSalesClosed
 	case SidecarComputeReasonCurrentPlan:
 		return SidecarComputeErrorCurrentPlan
-	case SidecarComputeReasonOtherStore:
-		return SidecarComputeErrorOtherStore
 	case SidecarComputeReasonStoreMissing:
 		return SidecarComputeErrorStoreMissing
 	}
