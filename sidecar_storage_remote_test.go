@@ -22,45 +22,47 @@ import (
 )
 
 func TestSidecarStorageRemoteMethodsAreTheDaemons(t *testing.T) {
-	// a list: two switches share the words on and off
-	for _, names := range [][2]string{
-		{sidecarControlMethodStorageStatus, sidecar.DaemonMethodStorageStatus},
-		{sidecarControlMethodStorageCache, sidecar.DaemonMethodStorageCache},
-		{sidecarControlMethodStorageKeep, sidecar.DaemonMethodStorageKeep},
-		{sidecarControlStorageKeepOn, sidecar.DaemonStorageKeepOn},
-		{sidecarControlStorageKeepOff, sidecar.DaemonStorageKeepOff},
-		{sidecarControlMethodStorageCap, sidecar.DaemonMethodStorageCap},
-		{sidecarControlMethodStorageFormat2, sidecar.DaemonMethodStorageFormat2},
-		{sidecarControlStorageFormat2On, sidecar.DaemonStorageFormat2On},
-		{sidecarControlStorageFormat2Off, sidecar.DaemonStorageFormat2Off},
-		{sidecarControlMethodStorageDesignate, sidecar.DaemonMethodStorageDesignate},
-		{sidecarControlMethodStorageExport, sidecar.DaemonMethodStorageExport},
-		{sidecarControlMethodStorageImport, sidecar.DaemonMethodStorageImport},
-		{sidecarControlMethodStorageMigrations, sidecar.DaemonMethodStorageMigrations},
-		{sidecarControlMethodStorageMigrate, sidecar.DaemonMethodStorageMigrate},
-		{sidecarControlMethodStoragePause, sidecar.DaemonMethodStoragePause},
-		{sidecarControlMethodStorageResume, sidecar.DaemonMethodStorageResume},
-		{sidecarControlMethodStoragePairings, sidecar.DaemonMethodStoragePairings},
-		{sidecarControlMethodStoragePair, sidecar.DaemonMethodStoragePair},
-		{sidecarControlMethodStoragePairBegin, sidecar.DaemonMethodStoragePairBegin},
-		{sidecarControlMethodStoragePairFinish, sidecar.DaemonMethodStoragePairFinish},
-		{sidecarControlMethodStorageUnpair, sidecar.DaemonMethodStorageUnpair},
-		{sidecarControlMethodStorageUnpairBegin, sidecar.DaemonMethodStorageUnpairBegin},
-		{sidecarControlMethodStorageUnpairFinish, sidecar.DaemonMethodStorageUnpairFinish},
-		{sidecarControlStoragePairMatch, sidecar.DaemonStoragePairMatch},
-		{sidecarControlStoragePairMismatch, sidecar.DaemonStoragePairMismatch},
-		{sidecarStorageExportRunning, sidecar.DaemonStorageExportRunning},
-		{sidecarStorageExportDone, sidecar.DaemonStorageExportDone},
-		{sidecarStorageExportFailed, sidecar.DaemonStorageExportFailed},
-		{sidecarStorageRefused, sidecar.StorageRefusalRefused},
-		{sidecarStorageNotDriver, sidecar.StorageRefusalNotDriver},
-		{sidecarStorageFolder, sidecar.StorageRefusalFolder},
-		{sidecarStorageModeHosted, string(sidecar.StorageModeHosted)},
-		{sidecarStorageModeIsland, string(sidecar.StorageModeIsland)},
+	for local, root := range map[string]string{
+		sidecarControlMethodStorageStatus:       sidecar.DaemonMethodStorageStatus,
+		sidecarControlMethodStorageCache:        sidecar.DaemonMethodStorageCache,
+		sidecarControlMethodStorageKeep:         sidecar.DaemonMethodStorageKeep,
+		sidecarControlStorageKeepOn:             sidecar.DaemonStorageKeepOn,
+		sidecarControlStorageKeepOff:            sidecar.DaemonStorageKeepOff,
+		sidecarControlMethodStorageCap:          sidecar.DaemonMethodStorageCap,
+		sidecarControlMethodStorageFormat2:      sidecar.DaemonMethodStorageFormat2,
+		sidecarControlMethodStorageDesignate:    sidecar.DaemonMethodStorageDesignate,
+		sidecarControlMethodStorageExport:       sidecar.DaemonMethodStorageExport,
+		sidecarControlMethodStorageImport:       sidecar.DaemonMethodStorageImport,
+		sidecarControlMethodStorageMigrations:   sidecar.DaemonMethodStorageMigrations,
+		sidecarControlMethodStorageMigrate:      sidecar.DaemonMethodStorageMigrate,
+		sidecarControlMethodStoragePause:        sidecar.DaemonMethodStoragePause,
+		sidecarControlMethodStorageResume:       sidecar.DaemonMethodStorageResume,
+		sidecarControlMethodStoragePairings:     sidecar.DaemonMethodStoragePairings,
+		sidecarControlMethodStoragePair:         sidecar.DaemonMethodStoragePair,
+		sidecarControlMethodStoragePairBegin:    sidecar.DaemonMethodStoragePairBegin,
+		sidecarControlMethodStoragePairFinish:   sidecar.DaemonMethodStoragePairFinish,
+		sidecarControlMethodStorageUnpair:       sidecar.DaemonMethodStorageUnpair,
+		sidecarControlMethodStorageUnpairBegin:  sidecar.DaemonMethodStorageUnpairBegin,
+		sidecarControlMethodStorageUnpairFinish: sidecar.DaemonMethodStorageUnpairFinish,
+		sidecarControlStoragePairMatch:          sidecar.DaemonStoragePairMatch,
+		sidecarControlStoragePairMismatch:       sidecar.DaemonStoragePairMismatch,
+		sidecarStorageExportRunning:             sidecar.DaemonStorageExportRunning,
+		sidecarStorageExportDone:                sidecar.DaemonStorageExportDone,
+		sidecarStorageExportFailed:              sidecar.DaemonStorageExportFailed,
+		sidecarStorageRefused:                   sidecar.StorageRefusalRefused,
+		sidecarStorageNotDriver:                 sidecar.StorageRefusalNotDriver,
+		sidecarStorageFolder:                    sidecar.StorageRefusalFolder,
+		sidecarStorageModeHosted:                string(sidecar.StorageModeHosted),
+		sidecarStorageModeIsland:                string(sidecar.StorageModeIsland),
 	} {
-		if local, root := names[0], names[1]; local != root {
+		if local != root {
 			t.Errorf("the sdk says %q where the root says %q", local, root)
 		}
+	}
+	// the words of format 2's switch are those of keep's, which the rows above hold once
+	if sidecarControlStorageFormat2On != sidecar.DaemonStorageFormat2On || sidecarControlStorageFormat2Off != sidecar.DaemonStorageFormat2Off {
+		t.Errorf("the sdk switches format 2 with %q and %q, the root with %q and %q", sidecarControlStorageFormat2On, sidecarControlStorageFormat2Off,
+			sidecar.DaemonStorageFormat2On, sidecar.DaemonStorageFormat2Off)
 	}
 }
 
