@@ -1,0 +1,277 @@
+//go:build !ios_extension && !js
+
+// The invites a person accepted in this app and whose first device has yet to enroll (§7.5's invite block). An app
+// joins a Team in three steps, and may stop between any two: Team().AcceptInvite, SwitchNetwork to the Team, and the
+// EnrollWithDevice of the Team's own Sidecar. The link's client-only part, which that enrollment takes its anchor and
+// its join's MAC from, is in no server's hands, so the SDK carries the link itself: AcceptInvite keeps it in the app's
+// own secret store, EnrollWithDevice joins by it, and it is erased once the device is enrolled. The app does nothing
+// for it. The device then waits for the one who invited the person: DeviceAdmission answers the number the app shows
+// until it is let in, which both compare.
+//
+// The store is the one the app gave NewSidecarLocal, the same for every network's Sidecar, and an app whose Sidecar is
+// a daemon's gives it by SetTeamJoinStore. The record is one item under one name, since a SidecarKeyStore lists none.
+
+package sdk
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/urnetwork/connect"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// The record's name in the app's store, beside the core's items and never one of them (sidecar/keys_unlock.go).
+const sidecarTeamJoinsItemName = "urnetwork-sidecar-v1/team-joins"
+
+// Every Sidecar of the process reads and writes the one record.
+var sidecarTeamJoinsLock sync.Mutex
+
+type sidecarTeamJoinsSettings struct {
+	// How long an accepted invite waits for its device. The inviting device keeps the join secret for as long after the
+	// invite's end (member_invite_join.go's JoinAge), so nothing older could be verified.
+	KeepTime time.Duration
+	// The most invites kept, the oldest dropped first.
+	MaxCount int
+}
+
+func defaultSidecarTeamJoinsSettings() *sidecarTeamJoinsSettings {
+	return &sidecarTeamJoinsSettings{KeepTime: 30 * 24 * time.Hour, MaxCount: 16}
+}
+
+// One accepted invite: a credential, never logged.
+type sidecarTeamJoin struct {
+	NetworkId      string `json:"network_id"`
+	Invite         string `json:"invite"`
+	AcceptedUnixMs int64  `json:"accepted_unix_ms"`
+}
+
+type sidecarTeamJoinsRecord struct {
+	Joins []*sidecarTeamJoin `json:"joins"`
+}
+
+// The accepted invites in keyStore.
+type sidecarTeamJoins struct {
+	keyStore sidecar.SidecarKeyStore
+	settings *sidecarTeamJoinsSettings
+	now      func() time.Time
+}
+
+func newSidecarTeamJoins(keyStore sidecar.SidecarKeyStore, settings *sidecarTeamJoinsSettings) *sidecarTeamJoins {
+	return &sidecarTeamJoins{keyStore: keyStore, settings: settings, now: time.Now}
+}
+
+// The app's secret store for the invites its person accepts, for a Sidecar whose core is a daemon's and which was given
+// none: call it before Team().AcceptInvite and before EnrollWithDevice. A local Sidecar keeps to the store it was made
+// with, and nil takes a remote one's away.
+func (self *Sidecar) SetTeamJoinStore(keyStore SidecarKeyStore) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.host != nil {
+		return
+	}
+	self.remoteTeamJoins = nil
+	if keyStore != nil {
+		self.remoteTeamJoins = newSidecarTeamJoins(newSidecarKeyStoreAdapter(keyStore), defaultSidecarTeamJoinsSettings())
+	}
+}
+
+// This Sidecar's accepted invites, nil where the app gave no store to keep them in.
+func (self *Sidecar) teamJoins() *sidecarTeamJoins {
+	if self.host != nil {
+		return newSidecarTeamJoins(self.host.keyStore, defaultSidecarTeamJoinsSettings())
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.remoteTeamJoins
+}
+
+// Keeps the link by which the person joined networkId until their device enrolls, in place of an earlier one.
+func (self *sidecarTeamJoins) keep(networkId connect.Id, invite string) error {
+	return self.update(func(joins []*sidecarTeamJoin) []*sidecarTeamJoin {
+		joins = append(withoutSidecarTeamJoin(joins, networkId), &sidecarTeamJoin{
+			NetworkId: networkId.String(), Invite: invite, AcceptedUnixMs: self.now().UnixMilli(),
+		})
+		if extra := len(joins) - self.settings.MaxCount; 0 < extra {
+			joins = joins[extra:]
+		}
+		return joins
+	})
+}
+
+// The link by which the person joined networkId, "" for none.
+func (self *sidecarTeamJoins) inviteOf(networkId connect.Id) (string, error) {
+	invite := ""
+	err := self.update(func(joins []*sidecarTeamJoin) []*sidecarTeamJoin {
+		for _, join := range joins {
+			if join.NetworkId == networkId.String() {
+				invite = join.Invite
+			}
+		}
+		return joins
+	})
+	return invite, err
+}
+
+// Erases networkId's link: its device is enrolled.
+func (self *sidecarTeamJoins) erase(networkId connect.Id) error {
+	return self.update(func(joins []*sidecarTeamJoin) []*sidecarTeamJoin {
+		return withoutSidecarTeamJoin(joins, networkId)
+	})
+}
+
+func withoutSidecarTeamJoin(joins []*sidecarTeamJoin, networkId connect.Id) []*sidecarTeamJoin {
+	return slices.DeleteFunc(joins, func(join *sidecarTeamJoin) bool {
+		return join.NetworkId == networkId.String()
+	})
+}
+
+// Reads the record without the invites kept too long, and writes what change makes of it where that differs from what
+// the store holds; one that holds no invite is deleted. A store that is locked or fails is an error, never no invite: a
+// device that enrolled without its own would trust the first network state a server shows it.
+func (self *sidecarTeamJoins) update(change func(joins []*sidecarTeamJoin) []*sidecarTeamJoin) error {
+	sidecarTeamJoinsLock.Lock()
+	defer sidecarTeamJoinsLock.Unlock()
+	data, status := self.keyStore.GetSecret(sidecarTeamJoinsItemName)
+	defer clear(data)
+	record := &sidecarTeamJoinsRecord{}
+	switch status {
+	case sidecar.SidecarKeyStorePresent:
+		// a record this app cannot read holds no invite it could join by
+		if json.Unmarshal(data, record) != nil {
+			record = &sidecarTeamJoinsRecord{}
+		}
+	case sidecar.SidecarKeyStoreAbsent:
+	default:
+		return sidecarTeamJoinsError(status)
+	}
+	kept := self.now().Add(-self.settings.KeepTime).UnixMilli()
+	joins := change(slices.DeleteFunc(record.Joins, func(join *sidecarTeamJoin) bool {
+		return join == nil || join.AcceptedUnixMs < kept
+	}))
+	if len(joins) == 0 {
+		if status == sidecar.SidecarKeyStoreAbsent {
+			return nil
+		}
+		return sidecarTeamJoinsError(self.keyStore.DeleteSecret(sidecarTeamJoinsItemName))
+	}
+	next, err := json.Marshal(&sidecarTeamJoinsRecord{Joins: joins})
+	if err != nil {
+		return err
+	}
+	defer clear(next)
+	if string(next) == string(data) {
+		return nil
+	}
+	return sidecarTeamJoinsError(self.keyStore.PutSecret(sidecarTeamJoinsItemName, next))
+}
+
+// What a store's answer to a write or a read means, nil for Ok.
+func sidecarTeamJoinsError(status sidecar.SidecarKeyStoreStatus) error {
+	switch status {
+	case sidecar.SidecarKeyStoreOk:
+		return nil
+	case sidecar.SidecarKeyStoreLocked:
+		return fmt.Errorf("the team's invite: %w", sidecar.ErrSidecarStoreLocked)
+	}
+	return fmt.Errorf("the team's invite: %w", sidecar.ErrSidecarStoreFailed)
+}
+
+// The invite a first enrollment in the network of deviceJwt joins by, "" for none, and what to do once it enrolled.
+func (self *Sidecar) teamJoinOf(deviceJwt string) (string, func(), error) {
+	networkId, ok := credentialNetworkId(deviceJwt)
+	joins := self.teamJoins()
+	if !ok || joins == nil {
+		return "", func() {}, nil
+	}
+	invite, err := joins.inviteOf(networkId)
+	if err != nil {
+		return "", nil, err
+	}
+	return invite, func() {
+		if invite != "" {
+			// one the store would not erase now ends with its keep time, and joins nothing again: a device joins once
+			joins.erase(networkId)
+		}
+	}, nil
+}
+
+// The daemon's method ur login asks too. TestSidecarTeamRemoteAdmissionMatchesUr holds it and its bodies to ur's.
+const sidecarControlMethodLoginAdmission = "login.admission"
+
+type sidecarControlLoginAdmissionParams struct {
+	NetworkId *Id `json:"network_id,omitempty"`
+}
+
+// Where a device stands with its network's log: neither until it has read it.
+type sidecarTeamAdmission struct {
+	Admitted bool `json:"admitted"`
+	// The log does not admit it yet: the app shows safety_number's 60 digits, and whoever lets the device in finds the
+	// same on its item (SidecarApprovalItem.SafetyNumber).
+	Waiting      bool   `json:"waiting"`
+	SafetyNumber string `json:"safety_number,omitempty"`
+}
+
+// See sidecarTeamCore.
+func (self *sidecarTeamLocalCore) deviceAdmission(ctx context.Context) (*sidecarTeamAdmission, error) {
+	if self.local.Identity() == nil {
+		return nil, sidecar.ErrSidecarNoIdentity
+	}
+	admission := &sidecarTeamAdmission{Admitted: self.local.Admitted()}
+	if follower := self.local.ConfigFollower(); !admission.Admitted && follower != nil && follower.AwaitsAdmission() {
+		number, err := self.local.SafetyNumber()
+		if err != nil {
+			return nil, err
+		}
+		admission.Waiting, admission.SafetyNumber = true, number
+	}
+	return admission, nil
+}
+
+// See sidecarTeamCore.
+func (self *sidecarTeamRemoteCore) deviceAdmission(ctx context.Context) (*sidecarTeamAdmission, error) {
+	networkId, ok := self.networkId()
+	if !ok {
+		return nil, sidecar.ErrSidecarNoIdentity
+	}
+	admission := &sidecarTeamAdmission{}
+	params := &sidecarControlLoginAdmissionParams{NetworkId: newId([16]byte(networkId))}
+	if err := self.remote.call(ctx, sidecarControlMethodLoginAdmission, params, false, admission); err != nil {
+		return nil, err
+	}
+	return admission, nil
+}
+
+// See sidecarTeamCore.
+func (self *sidecarTeamNoCore) deviceAdmission(ctx context.Context) (*sidecarTeamAdmission, error) {
+	return nil, errSidecarTeamNoCore
+}
+
+// DeviceAdmission's answer.
+type sidecarTeamAdmissionAnswer struct {
+	sidecarTeamRefusal
+	sidecarTeamAdmission
+}
+
+// Whether this device is in the team, and while it waits the safety number its person compares with what whoever lets
+// it in is shown. Reads only.
+func (self *SidecarTeam) DeviceAdmission() (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		answer := &sidecarTeamAdmissionAnswer{}
+		ctx, cancel := self.callCtx()
+		defer cancel()
+		admission, err := self.core.deviceAdmission(ctx)
+		if err != nil {
+			return self.answer(answer, self.coreRefusal(err))
+		}
+		answer.sidecarTeamAdmission = *admission
+		// a read changes nothing, so it tells no listener
+		answer.Ok = true
+		return sidecarTeamJson(answer)
+	})
+}

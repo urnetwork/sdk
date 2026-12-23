@@ -122,10 +122,19 @@ func (self *Sidecar) enrollWithDeviceApi(ctx context.Context, deviceApi *Api) (s
 		return "", err
 	}
 	before := local.Enrollment()
+	// the invite the person accepted in this app, by which their first device joins the Team (sidecar_team_join.go)
+	invite, joined, err := self.teamJoinOf(deviceJwt)
+	if err != nil {
+		return "", err
+	}
+	if before.Enrolled {
+		invite = ""
+	}
 	session := newSidecarApiSession(deviceApi.newSession(self.ctx))
 	previous := self.host.swapSession(session)
 	err = local.Enroll(ctx, &sidecar.SidecarEnrollCredential{
 		ParentClientId: sidecar.Id(parentClientId),
+		Invite:         invite,
 		MintChild: func(ctx context.Context, clientPublicKey []byte) (*sidecar.SidecarAuthClientResult, error) {
 			result, err := mintSidecarChildForParent(ctx, deviceApi, deviceJwt, parentClientId, clientPublicKey)
 			if err != nil {
@@ -156,6 +165,7 @@ func (self *Sidecar) enrollWithDeviceApi(ctx context.Context, deviceApi *Api) (s
 	if previous != nil {
 		previous.close()
 	}
+	joined()
 	identity, err := awaitSidecarIdentity(ctx, local)
 	if err != nil {
 		return "", err

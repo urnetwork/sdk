@@ -320,7 +320,7 @@ func (self *testSupportDaemon) refresh(ctx context.Context) error {
 	return nil
 }
 
-func (self *testSupportDaemon) pair(ctx context.Context, childJwt string) (*sidecarControlPairReply, error) {
+func (self *testSupportDaemon) pair(ctx context.Context, childJwt string, invite string) (*sidecarControlPairReply, error) {
 	return nil, errors.New("this daemon pairs nothing")
 }
 

@@ -64,7 +64,7 @@ func (self *testComputeDaemon) refresh(ctx context.Context) error {
 }
 
 // A billing test cannot pair another client.
-func (self *testComputeDaemon) pair(ctx context.Context, childJwt string) (*sidecarControlPairReply, error) {
+func (self *testComputeDaemon) pair(ctx context.Context, childJwt string, invite string) (*sidecarControlPairReply, error) {
 	return nil, errors.New("this daemon pairs nothing")
 }
 

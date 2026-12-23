@@ -1651,7 +1651,7 @@ func TestRemoteDirectoryRepoIdUntilTheDaemonNamesIt(t *testing.T) {
 			defer daemon.stateLock.Unlock()
 			daemon.networkId = networkId
 		}()
-		if _, err := backend.pair(context.Background(), "a-synthetic-child-token"); err != nil {
+		if _, err := backend.pair(context.Background(), "a-synthetic-child-token", ""); err != nil {
 			t.Fatal(err)
 		}
 	}

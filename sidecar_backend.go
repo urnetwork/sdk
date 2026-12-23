@@ -52,7 +52,8 @@ type sidecarBackend interface {
 	// Reads the daemon's status now.
 	refresh(ctx context.Context) error
 	// §5.8's pairing: gives the daemon the child's token, and answers the network and generation it bound.
-	pair(ctx context.Context, childJwt string) (*sidecarControlPairReply, error)
+	// joins the Team by invite, "" for none, where the daemon enrolls by this pairing
+	pair(ctx context.Context, childJwt string, invite string) (*sidecarControlPairReply, error)
 	// One control call for a wrapper, the paired network named where the method takes one. confirmed says a person
 	// confirmed it in the app's UI (D-CORE-13).
 	call(ctx context.Context, method string, params any, confirmed bool, result any) error
@@ -108,9 +109,10 @@ type sidecarControlNetworkStatus struct {
 	Generation int64  `json:"generation"`
 }
 
-// pair's params: the child's token, which the app minted and gives up.
+// pair's params: the child's token, which the app minted and gives up, and the invite its person joined the Team by.
 type sidecarControlPairParams struct {
 	ChildJwt string `json:"child_jwt"`
+	Invite   string `json:"invite,omitempty"`
 }
 
 // pair's reply: no token.
@@ -887,15 +889,15 @@ func (self *sidecarRemoteBackend) callBoundedWhile(ctx context.Context, timeout 
 	return errors.Join(errSidecarRemoteOffline, err)
 }
 
-// See sidecarBackend. The token is in the request alone: the reply names the binding, and a refusal that repeats the
-// token is replaced.
-func (self *sidecarRemoteBackend) pair(ctx context.Context, childJwt string) (*sidecarControlPairReply, error) {
+// See sidecarBackend. The token and the invite are in the request alone: the reply names the binding, and a refusal
+// that repeats either is replaced.
+func (self *sidecarRemoteBackend) pair(ctx context.Context, childJwt string, invite string) (*sidecarControlPairReply, error) {
 	if childJwt == "" {
 		return nil, errors.New("a pairing needs the child's token")
 	}
 	reply := &sidecarControlPairReply{}
 	err := self.callBoundedThen(
-		ctx, self.settings.PairTimeout, sidecarControlMethodPair, &sidecarControlPairParams{ChildJwt: childJwt}, false, reply,
+		ctx, self.settings.PairTimeout, sidecarControlMethodPair, &sidecarControlPairParams{ChildJwt: childJwt, Invite: invite}, false, reply,
 		func() error {
 			if reply.NetworkId == nil || reply.Generation <= 0 {
 				return errSidecarRemotePairReply
@@ -917,7 +919,7 @@ func (self *sidecarRemoteBackend) pair(ctx context.Context, childJwt string) (*s
 		},
 	)
 	if err != nil {
-		if strings.Contains(err.Error(), childJwt) {
+		if strings.Contains(err.Error(), childJwt) || invite != "" && strings.Contains(err.Error(), invite) {
 			return nil, errSidecarRemotePairRefused
 		}
 		return nil, err

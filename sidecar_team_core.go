@@ -14,6 +14,8 @@
 //	        confirmed, as ur admin members remove calls them (sidecar/cli/cmd_admin.go). Those methods name no network:
 //	        the daemon resolves its own, and a member id is one join's, so another network's plan finds no member
 //
+// A role change, and the other admins' signature of one, go the same two ways (sidecar_team_roles.go).
+//
 // Either makes the link of an invite api just made (§7.5's invite block): the core by IssueMemberInvite, the daemon by
 // admin.members.invite_link, each keeping the join secret on the device that later asks about the invitee's first.
 //
@@ -36,8 +38,12 @@ import (
 
 // The member device's side of the team: the local core, the daemon, or a test's.
 type sidecarTeamCore interface {
+	// the roles and the changes other admins sign (sidecar_team_roles.go)
+	sidecarTeamRoleCore
 	// The network this Sidecar is a member device of, false while it knows none.
 	networkId() (connect.Id, bool)
+	// Where this device stands with that network's log (sidecar_team_join.go).
+	deviceAdmission(ctx context.Context) (*sidecarTeamAdmission, error)
 	// The newest verified config's members, false where this backend reads none.
 	signedMembers() (sidecarTeamSignedMembers, bool)
 	// The MemberRevoke's plan at the newest verified state.

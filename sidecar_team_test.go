@@ -170,7 +170,9 @@ type testTeamCore struct {
 	preApproveErr  error
 	preApproved    []*sidecar.PreApprovalArgs
 	// the Delegations that still admit, the ones ended, and what ending one answers
-	delegations   []*sidecar.DelegationState
+	delegations []*sidecar.DelegationState
+	// where the device stands with the log, nil for a core that answers an error
+	admission     *sidecarTeamAdmission
 	ended         []string
 	endPending    bool
 	endApprovalOf error
@@ -216,6 +218,30 @@ func (self *testTeamCore) signMemberRevoke(ctx context.Context, memberId sidecar
 		return nil, self.signErr
 	}
 	return self.revocation, nil
+}
+
+// The roles are read and signed over the daemon in sidecar_team_roles_test.go, never on this core.
+func (self *testTeamCore) planMemberRole(ctx context.Context, memberId sidecar.Id, role bridge.MemberRole) (*sidecarTeamRolePlan, error) {
+	return nil, errSidecarTeamNoCore
+}
+
+func (self *testTeamCore) changeMemberRole(ctx context.Context, memberId sidecar.Id, role bridge.MemberRole) (*sidecarTeamRevocation, error) {
+	return nil, errSidecarTeamNoCore
+}
+
+func (self *testTeamCore) deviceAdmission(ctx context.Context) (*sidecarTeamAdmission, error) {
+	if self.admission == nil {
+		return nil, errSidecarTeamNoCore
+	}
+	return self.admission, nil
+}
+
+func (self *testTeamCore) memberProposals(ctx context.Context) ([]*sidecarTeamProposal, error) {
+	return nil, errSidecarTeamNoCore
+}
+
+func (self *testTeamCore) cosignMemberProposal(ctx context.Context, proposalId string, effect string) (*sidecarTeamCosign, error) {
+	return nil, errSidecarTeamNoCore
 }
 
 func (self *testTeamCore) authKeyNames() map[sidecar.Id]string {
@@ -1818,8 +1844,10 @@ func TestSidecarTeamRemoteMemberMethodsMatchUr(t *testing.T) {
 
 // Every exported signature the team adds is one gomobile binds.
 func TestSidecarTeamSignaturesAreGomobileSafe(t *testing.T) {
-	findings := testComputeSignatureFindings(t, []string{"sidecar_team.go", "sidecar_team_actions.go", "sidecar_team_reads.go"}, map[string]string{
-		"Sidecar": "struct", "Sub": "interface", "Api": "struct",
+	findings := testComputeSignatureFindings(t, []string{
+		"sidecar_team.go", "sidecar_team_actions.go", "sidecar_team_reads.go", "sidecar_team_roles.go", "sidecar_team_join.go",
+	}, map[string]string{
+		"Sidecar": "struct", "Sub": "interface", "Api": "struct", "SidecarKeyStore": "interface",
 	})
 	for _, finding := range findings {
 		t.Error(finding)
