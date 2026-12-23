@@ -23,8 +23,9 @@ func TestSidecarComputeTierPurchaseRights(t *testing.T) {
 		{open: true, reason: "may_not_buy"},
 		{buy: false, open: false, reason: "may_not_buy"},
 		{buy: true, reason: "sales_closed"},
-		{buy: true, open: true, store: "app_store", reason: "manage_in_store"},
-		{buy: true, open: true, store: "google_play", reason: "manage_in_store"},
+		// a plan another store bills stops no payment (COMPUTE §48.6)
+		{buy: true, open: true, store: "app_store"},
+		{buy: true, open: true, store: "google_play"},
 		{buy: true, open: true},
 	} {
 		network := sidecar.NewId()

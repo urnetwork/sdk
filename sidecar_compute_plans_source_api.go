@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 package sdk
 
@@ -114,7 +114,9 @@ func sidecarComputeApiActError(err error, sent bool) error {
 	case err == nil:
 		return nil
 	case errors.As(err, &refusal):
-		return &sidecarComputeActError{id: sidecarComputeErrorIdOf(refusal.Code), refused: true}
+		return &sidecarComputeActError{
+			id: sidecarComputeErrorIdOf(refusal.Code), refused: true, maxNanoUsd: refusal.MaxNanoUsd, retryMillis: refusal.RetryAfterMs,
+		}
 	}
 	id, _ := sidecarComputeActErrorOf(sidecarComputeApiReadError(err))
 	return &sidecarComputeActError{id: id, refused: !sent}
@@ -168,6 +170,12 @@ type sidecarComputeTiersAnswer struct {
 		StartMs int64  `json:"start_ms"`
 		EndMs   int64  `json:"end_ms"`
 	} `json:"period"`
+	OtherPlan *struct {
+		Tier    string `json:"tier"`
+		Market  string `json:"market"`
+		Renewal string `json:"renewal"`
+		EndMs   int64  `json:"end_ms"`
+	} `json:"other_plan"`
 	Paygo *struct {
 		State               string `json:"state"`
 		BlockNanoUsd        int64  `json:"block_nano_usd"`
@@ -209,6 +217,9 @@ func (self *sidecarComputePlansApiSource) tiers(ctx context.Context) (*sidecarCo
 		catalog.period = &sidecarComputePeriod{
 			tier: period.Tier, state: period.State, market: period.Market, startMillis: period.StartMs, endMillis: period.EndMs,
 		}
+	}
+	if other := answer.OtherPlan; other != nil {
+		catalog.other = &sidecarComputeOtherPlan{tier: other.Tier, market: other.Market, renewal: other.Renewal, endMillis: other.EndMs}
 	}
 	if paygo := answer.Paygo; paygo != nil {
 		catalog.paygo = &sidecarComputePaygo{
@@ -374,7 +385,11 @@ type sidecarComputeInvoiceBody struct {
 		Status         string `json:"status"`
 		ReceivedAtomic string `json:"received_atomic"`
 	} `json:"status"`
-	Error *CryptoPaymentError `json:"error"`
+	Error *struct {
+		Code string `json:"code"`
+		// past a limit, the most steps that work now
+		MaxQuantity int64 `json:"max_quantity"`
+	} `json:"error"`
 }
 
 func (self *sidecarComputePlansApiSource) invoice(ctx context.Context, quantity int64, asset string) (*sidecarComputeInvoiceAnswer, error) {
@@ -395,7 +410,10 @@ func (self *sidecarComputePlansApiSource) invoice(ctx context.Context, quantity 
 		return nil, sidecarComputeApiActError(err, true)
 	}
 	if refusal := answer.Error; refusal != nil {
-		return nil, &sidecarComputeActError{id: sidecarComputeErrorIdOf(refusal.Code), refused: true}
+		return nil, &sidecarComputeActError{
+			id: sidecarComputeErrorIdOf(refusal.Code), refused: true,
+			maxNanoUsd: sidecarComputeCreditsNanoUsd(min(max(refusal.MaxQuantity, 0), sidecarComputeCreditStepMaxCount) * sidecarComputeInvoiceStepCredits),
+		}
 	}
 	expireTime, err := time.Parse(time.RFC3339, answer.ExpiresAt)
 	if err != nil || answer.Asset != asset || answer.ItemId != sidecarComputeInvoiceItem || answer.Plan != "" || answer.Quantity != quantity ||

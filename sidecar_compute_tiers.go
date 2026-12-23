@@ -146,9 +146,6 @@ func (self *SidecarCompute) subscribe(ctx context.Context, level sidecar.Compute
 	if !plans.SalesOpen {
 		return nil, false, &sidecarComputeRefusalError{code: "sales_closed"}
 	}
-	if plans.Period != nil && plans.Period.Market != "stripe" {
-		return nil, false, &sidecarComputeRefusalError{code: "manage_in_store"}
-	}
 	current := plans.Review(level)
 	if current == nil || reviewed == nil || *reviewed != *current {
 		return nil, false, errSidecarComputeReviewMoved
