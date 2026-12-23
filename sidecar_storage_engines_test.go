@@ -12,10 +12,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/protocol/bridge"
@@ -178,6 +180,85 @@ func TestSdkPhoneHoldsItsOwnIsland(t *testing.T) {
 	}
 	if calls := api.contentCalls(); len(calls) != 0 {
 		t.Fatalf("the island's phone sent out %q", calls)
+	}
+}
+
+// An app on its own island finds the note it just wrote, on a phone and on a desktop: it writes its store's index beside
+// its pushes and keeps the index's newest files as any device of a hosted network does (§11.14; HOME-9).
+func TestSdkIslandFindsItsOwnNote(t *testing.T) {
+	for _, hostClass := range []string{SidecarHostClassIos, SidecarHostClassDesktop} {
+		t.Run(hostClass, func(t *testing.T) {
+			testSdkIslandFindsItsOwnNote(t, hostClass)
+		})
+	}
+}
+
+func testSdkIslandFindsItsOwnNote(t *testing.T, hostClass string) {
+	networkId, parentId, childId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
+	childToken := testSidecarChildToken(t, networkId.String(), childId.String(), 0)
+	api := newTestIslandApi(networkId, childId, childToken)
+	world := newTestSidecarWorld(t)
+	open := func() *Sidecar {
+		settings := DefaultSidecarSettings()
+		settings.HostClass = hostClass
+		settings.Components.Add(SidecarComponentEvs)
+		return world.openWith(t, settings, &sidecarLocalOptions{
+			adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
+				settings.Connect.Platform = testStorageLimitsPlatform{api: api}
+			},
+			hostCredentialStores: func() []sidecar.SidecarHostCredentialStore { return nil },
+		})
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+	defer cancel()
+
+	phone := open()
+	awaitTestSidecarState(t, phone, sidecar.SidecarStateUnenrolled, "")
+	core := phone.Core()
+	if err := core.Enroll(ctx, &sidecar.SidecarEnrollCredential{
+		ParentClientId: parentId,
+		MintChild: func(context.Context, []byte) (*sidecar.SidecarAuthClientResult, error) {
+			return &sidecar.SidecarAuthClientResult{
+				ByClientJwt: childToken, ClientId: childId, AdminRefused: true, StrictExp: true,
+			}, nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	awaitTestIslandFiles(t, ctx, phone)
+	awaitTestIslandStanding(t, ctx, core)
+	phone.GetSearch().SetConditions(true, true, false)
+	phone.GetSearch().SetForeground(true)
+	repo := requireTestIslandResult(t, ctx, "create a repo", func(callback SidecarResultCallback) {
+		phone.GetEvs().CreateRepo("general", "notes", false, callback)
+	})
+	repoId, err := ParseId(repo.Value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireTestIslandResult(t, ctx, "write a note", func(callback SidecarResultCallback) {
+		phone.GetEvs().Write(repoId, "note.txt", []byte("the heron stood in the shallows"), "", callback)
+	})
+	said := ""
+	for {
+		stream, err := core.Search(ctx, &sidecar.SearchRequest{Text: "heron", Scope: sidecar.SearchLatest, Remote: sidecar.SearchRemoteOff})
+		if err != nil {
+			t.Fatalf("search the island: %v, after %s", err, said)
+		}
+		hits, progress, _, err := stream.Next()
+		stream.Close()
+		if err != nil {
+			t.Fatalf("read the island's hits: %v, after %s", err, said)
+		}
+		if 0 < len(hits) && len(progress.Excluded) == 0 {
+			return
+		}
+		said = fmt.Sprintf("%d hits, %+v", len(hits), progress)
+		select {
+		case <-time.After(100 * time.Millisecond):
+		case <-ctx.Done():
+			t.Fatalf("the island's note is not in its search's index: %s", said)
+		}
 	}
 }
 
