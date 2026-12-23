@@ -54,8 +54,8 @@
 // Each act is the person's in the app's UI (D-CORE-13), filed with the core as their confirmed act. The listener hears
 // the end once, as JSON: {"connection": {...}, "features_off": [...]} where the sign-in connected, else {"refusal":
 // {"code", ...}}, the daemon's shapes (oauth_daemon.go), so an app reads one shape from either. A remote backend answers
-// ErrSidecarComputeNotBuilt for every act but LeavePlan and Leave, which it hands its daemon, as for List: on a desktop with
-// a daemon the person runs ur connect. A reading
+// ErrSidecarComputeNotBuilt for every act but LeavePlan, Leave and Answer, which it hands its daemon, as for List: on a
+// desktop with a daemon the person runs ur connect, and answers in the app the card of an agent there. A reading
 // for Disconnect: the plan is read and carried out in one call, so the links removed are those standing then, which
 // the app's screen lists beside the connection. Safe for concurrent use.
 
@@ -701,15 +701,28 @@ func sidecarConnectionsCall(ctx context.Context, remote sidecarBackend, method s
 // The person's answer to an agent's connection_request card, their act in the app (see the file header).
 func (self *SidecarConnections) Answer(requestId string, answerJson string) error {
 	return traceWithError(func() error {
-		local, err := self.local()
-		if err != nil {
-			return err
-		}
 		answer := &sidecar.ConnectionRequestAnswer{}
 		decoder := json.NewDecoder(bytes.NewReader([]byte(answerJson)))
 		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(answer); err != nil || requestId == "" {
 			return errSidecarConnectRequest
+		}
+		if remote := self.remote(); remote != nil {
+			refusal, err := sidecarConnectionsCall(self.ctx(), remote, sidecar.DaemonMethodConnectionsAnswer, &sidecar.DaemonConnectionAnswerParams{
+				Network: sidecarSupportNetwork(remote), RequestId: requestId, Answer: *answer}, true, &sidecar.DaemonConnectionAnswered{})
+			switch {
+			case err != nil:
+				return err
+			case refusal == nil:
+				return nil
+			case refusal.Refusal.Code == sidecar.DaemonConnectionCodeNotFound:
+				return sidecar.ErrConnectionRequestNotFound
+			}
+			return &sidecarConnectionsRefusalError{code: refusal.Refusal.Code}
+		}
+		local, err := self.local()
+		if err != nil {
+			return err
 		}
 		component, err := local.ServiceComponent()
 		if err != nil {
