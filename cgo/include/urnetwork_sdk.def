@@ -2423,6 +2423,7 @@ EXPORTS
 	urnet_sidecar_programs_template_checks
 	urnet_sidecar_programs_template_finding
 	urnet_sidecar_programs_template_report
+	urnet_sidecar_programs_template_rule_report
 	urnet_sidecar_programs_templates
 	urnet_sidecar_programs_trust
 	urnet_sidecar_programs_trust_version

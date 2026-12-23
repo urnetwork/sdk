@@ -2491,6 +2491,7 @@ module URnetwork
       attach_function :urnet_sidecar_programs_template_checks, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_template_finding, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_programs_template_report, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_programs_template_rule_report, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_templates, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_trust, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_programs_trust_version, [:uint64, :string, :string, :pointer], :bool, blocking: true
