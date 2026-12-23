@@ -61,12 +61,20 @@ func (self *sidecarComputePlansCoreSource) machines(ctx context.Context) ([]side
 	return machines, nil
 }
 
+func (self *sidecarComputePlansCoreSource) cloudsWait() bool {
+	return self.core == nil
+}
+
 func (self *sidecarComputePlansCoreSource) clouds(ctx context.Context, role string, shape string) []sidecarComputeCloudOffer {
 	kind := sidecar.CloudKindAgentsEnclave
 	if role == sidecarComputeRoleIndexer {
 		kind = sidecar.CloudKindIndexerEnclave
 	}
-	return sidecarComputeCloudOffersOf(self.owner.CloudSetup().connectedEnclavePrices(sidecar.CloudPlanArgs{Kind: kind, Shape: shape}))
+	encoded, err := self.owner.CloudSetup().connectedEnclavePrices(sidecar.CloudPlanArgs{Kind: kind, Shape: shape})
+	if err != nil {
+		return nil
+	}
+	return sidecarComputeCloudOffersOf(encoded)
 }
 
 // Reads the priced rows. A row with anything more in it is not one this version

@@ -1,7 +1,7 @@
 //go:build !ios_extension && !js && !sidecar_page && !sidecar_http
 
-// Verify that an unproved cloud or a remote visit cannot synthesize
-// timings, issue a plan or turn into a daemon call.
+// Verify that an unproved cloud cannot synthesize timings or issue a
+// plan, and that a local visit never turns into a daemon call.
 package sdk
 
 import (
@@ -31,10 +31,16 @@ func TestSidecarCloudRegionsUnavailable(t *testing.T) {
 			t.Fatal(reply, err)
 		}
 	}
+	// a desktop app's visit is its daemon's alone, and its refusal stands
 	check(paired, &spec)
+	if methods := remote.methods(); len(methods) != 1 || methods[0] != sidecar.DaemonMethodCloudRegions {
+		t.Fatal("the paired visit called", methods)
+	}
+	check(paired, nil)
 	check(setup, nil)
 	check(setup, &spec)
 	spec.Cloud = sidecar.CloudGcp
+	check(paired, &spec)
 	check(setup, &spec)
 	spec.Cloud = sidecar.CloudAws
 	spec.Region = "us-east-2"
@@ -48,7 +54,7 @@ func TestSidecarCloudRegionsUnavailable(t *testing.T) {
 	spec.DiskByteCount = 0
 	setup.close()
 	check(setup, &spec)
-	if len(remote.methods()) != 0 || len(paired.plans) > 0 || len(setup.plans) > 0 || len(sidecarCloudAdapterFactories) != factories {
+	if len(remote.methods()) != 1 || len(paired.plans) > 0 || len(setup.plans) > 0 || len(sidecarCloudAdapterFactories) != factories {
 		t.Fatal("changed setup", remote.methods())
 	}
 }

@@ -263,6 +263,9 @@ type SidecarComputeLaunch struct {
 	// first.
 	Search      string `json:"search"`
 	SellerCount int64  `json:"seller_count"`
+	// The prices of the clouds the person connected were not read, since the
+	// sheet opened by itself: say so in the place of their rows, with Refresh.
+	CloudsWait bool `json:"clouds_wait"`
 
 	// What the device would start, nil outside of a review.
 	Terms *SidecarComputeLaunchTerms `json:"terms"`
@@ -538,6 +541,7 @@ func (self *sidecarComputePlansState) addLaunch(snapshot *SidecarComputePlansSna
 	shown := &SidecarComputeLaunch{
 		Read: launch.read.snapshot(), Role: launch.role, State: launch.state, ErrorId: launch.errorId,
 		Name: draft.Name, Shape: shape, Reserve: launch.reserve(), Search: launch.search, Layout: SidecarComputeLayoutSmall,
+		CloudsWait: launch.cloudsWait,
 	}
 	snapshot.Launch = shown
 	if restart != nil {

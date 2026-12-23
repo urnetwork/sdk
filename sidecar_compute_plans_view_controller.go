@@ -428,6 +428,8 @@ func (self *SidecarComputePlansViewController) stop() {
 		if state.launch.state == SidecarComputeLaunchChecking {
 			state.launch.clearReview()
 		}
+		// the next start reads by itself
+		state.launch.cloudsAsked = false
 	})
 }
 
@@ -756,7 +758,7 @@ func (self *SidecarComputePlansViewController) Dismiss() {
 		})
 		if returnSheet != SidecarComputeSheetNone {
 			// it is paid for: back to what needed it, as it was left
-			self.openEnclave(returnSheet)
+			self.openEnclave(returnSheet, false)
 			return
 		}
 		if silenced != "" {
@@ -791,7 +793,8 @@ func (self *sidecarComputePlansState) closeSheet() {
 }
 
 // Reads again, as the person asked. After a return from the browser it is how
-// the sheet learns of the payment.
+// the sheet learns of the payment. On T67 it compares the clouds the person
+// connected, so there it is for their tap alone.
 func (self *SidecarComputePlansViewController) Refresh() {
 	self.do(func() {
 		state := self.current()
