@@ -28,9 +28,9 @@ type testMailFiles struct {
 }
 
 func (self *testMailFiles) attachFile(ctx context.Context, key string, name string, path string) (*sidecar.MailDraftFile, error) {
-	if self.hold != nil {
+	if hold := testMailHeld(self, &self.hold); hold != nil {
 		select {
-		case <-self.hold:
+		case <-hold:
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
@@ -113,25 +113,27 @@ func TestMailAttachGoesWithTheMessage(t *testing.T) {
 		if !snapshot.CanAttach || snapshot.FileMaxCount != 50 || snapshot.FilesMaxByteCount != 35*1000*1000 || snapshot.FilesOnReceiver {
 			t.Fatalf("a message without files says %+v", snapshot)
 		}
-		files.hold = make(chan struct{})
+		hold := make(chan struct{})
+		files.do(func() { files.hold = hold })
 		compose.takeChecks()
 		snapshot = compose.act(func() { compose.AttachFile("Lease 2026.pdf", "/lease") })
 		if text := testMailAttached(snapshot); text != "Lease 2026.pdf reading" || snapshot.CanSend {
 			t.Errorf("while it is copied: %s, can send %t", text, snapshot.CanSend)
 		}
-		close(files.hold)
+		close(hold)
 		snapshot = compose.act()
 		if text := testMailAttached(snapshot); text != "Lease 2026.pdf document PDF 6" || !snapshot.CanSend || snapshot.FilesByteCount != 6 {
 			t.Errorf("once it is copied: %s, can send %t", text, snapshot.CanSend)
 		}
-		if len(files.drafts) != 1 || len(files.drafts[0].Files) != 1 {
-			t.Fatalf("the device has %d drafts", len(files.drafts))
+		kept := files.kept()
+		if len(kept) != 1 || len(kept[0].Files) != 1 {
+			t.Fatalf("the device has %d drafts", len(kept))
 		}
 		compose.rest()
 		if checks := compose.takeChecks(); len(checks) != 1 || len(checks[0].files) != 1 || checks[0].key == "" {
 			t.Errorf("it was checked %d times", len(checks))
 		}
-		if back := sidecarMailSendOf(files.drafts[0]); len(back.form.files) != 1 || back.form.files[0].Name != "Lease 2026.pdf" {
+		if back := sidecarMailSendOf(files.kept()[0]); len(back.form.files) != 1 || back.form.files[0].Name != "Lease 2026.pdf" {
 			t.Errorf("the next app has %+v", back.form)
 		}
 		compose.act(compose.Send)
@@ -139,8 +141,8 @@ func TestMailAttachGoesWithTheMessage(t *testing.T) {
 			t.Fatalf("what is sent is %+v", sent)
 		}
 		sidecarViewSettle()
-		if files.fileCount() != 0 || len(files.drafts) != 0 {
-			t.Errorf("%d files and %d drafts stay", files.fileCount(), len(files.drafts))
+		if files.fileCount() != 0 || len(files.kept()) != 0 {
+			t.Errorf("%d files and %d drafts stay", files.fileCount(), len(files.kept()))
 		}
 	})
 }
@@ -155,10 +157,11 @@ func TestMailAttachTakenOff(t *testing.T) {
 			t.Fatalf("two files are %s", text)
 		}
 		snapshot = compose.act(func() { compose.RemoveFile(snapshot.Files.getAll()[0].Id) })
-		if text := testMailAttached(snapshot); text != "b.pdf document PDF 3" || files.fileCount() != 1 || len(files.drafts[0].Files) != 1 {
+		if text := testMailAttached(snapshot); text != "b.pdf document PDF 3" || files.fileCount() != 1 || len(files.kept()[0].Files) != 1 {
 			t.Errorf("one is left: %s, %d are kept", text, files.fileCount())
 		}
-		files.hold = make(chan struct{})
+		hold := make(chan struct{})
+		files.do(func() { files.hold = hold })
 		snapshot = compose.act(func() { compose.AttachFile("c.pdf", "/c") })
 		reading := snapshot.Files.getAll()[1]
 		snapshot = compose.act(func() { compose.RemoveFile(reading.Id) })
@@ -167,8 +170,8 @@ func TestMailAttachTakenOff(t *testing.T) {
 		}
 		compose.act(func() { compose.AttachFile("d.pdf", "/d") }, compose.Discard)
 		sidecarViewSettle()
-		if files.fileCount() != 0 || len(files.drafts) != 0 {
-			t.Errorf("%d files and %d drafts stay", files.fileCount(), len(files.drafts))
+		if files.fileCount() != 0 || len(files.kept()) != 0 {
+			t.Errorf("%d files and %d drafts stay", files.fileCount(), len(files.kept()))
 		}
 	})
 }
@@ -180,13 +183,13 @@ func TestMailAttachRefused(t *testing.T) {
 		files, compose := newTestMailFiles(t, ctx)
 		compose.settings.Limits.FileMaxCount = 1
 		for want, err := range map[string]error{SidecarMailAttachTooLarge: errSidecarMailFilesTooLarge, SidecarMailAttachFailed: os.ErrPermission} {
-			files.attachErr = err
+			files.do(func() { files.attachErr = err })
 			snapshot := compose.act(func() { compose.AttachFile("a.pdf", "/a") })
 			if snapshot.AttachErrorId != want || snapshot.AttachErrorName != "a.pdf" || snapshot.Files.Len() != 0 || !snapshot.CanSend {
 				t.Errorf("%v says %q of %q", err, snapshot.AttachErrorId, snapshot.AttachErrorName)
 			}
 		}
-		files.attachErr = nil
+		files.do(func() { files.attachErr = nil })
 		if snapshot := compose.act(func() { compose.AttachFile("a.pdf", "/a") }); snapshot.AttachErrorId != "" || snapshot.Files.Len() != 1 {
 			t.Errorf("a good one says %q", snapshot.AttachErrorId)
 		}
@@ -201,12 +204,13 @@ func TestMailAttachRefused(t *testing.T) {
 func TestMailAttachHiddenAndPaired(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		files, compose := newTestMailFiles(t, ctx)
-		files.hold = make(chan struct{})
+		hold := make(chan struct{})
+		files.do(func() { files.hold = hold })
 		compose.act(func() { compose.AttachFile("a.pdf", "/a") }, compose.Stop)
-		close(files.hold)
+		close(hold)
 		sidecarViewSettle()
-		if len(files.drafts) != 1 || len(files.drafts[0].Files) != 1 {
-			t.Fatalf("the hidden screen kept %d drafts", len(files.drafts))
+		if kept := files.kept(); len(kept) != 1 || len(kept[0].Files) != 1 {
+			t.Fatalf("the hidden screen kept %d drafts", len(kept))
 		}
 		if text := testMailAttached(compose.act(compose.Start)); text != "a.pdf document PDF 2" {
 			t.Errorf("the screen comes back with %q", text)
@@ -249,7 +253,8 @@ func TestMailAttachCopy(t *testing.T) {
 		if snapshot.Files.Len() != 2 || gone(own) || !gone(first) {
 			t.Errorf("attached: %s, own gone %t, copy gone %t", testMailAttached(snapshot), gone(own), gone(first))
 		}
-		files.hold = make(chan struct{})
+		hold := make(chan struct{})
+		files.do(func() { files.hold = hold })
 		second := copied("second.pdf")
 		snapshot = compose.act(func() { compose.AttachCopy("second.pdf", second) })
 		if gone(second) {
@@ -260,7 +265,7 @@ func TestMailAttachCopy(t *testing.T) {
 				compose.act(func() { compose.RemoveFile(file.Id) })
 			}
 		}
-		close(files.hold)
+		close(hold)
 		if snapshot = compose.act(); !gone(second) || snapshot.Files.Len() != 2 {
 			t.Errorf("taken off: %s, copy gone %t", testMailAttached(snapshot), gone(second))
 		}

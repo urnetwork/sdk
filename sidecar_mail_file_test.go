@@ -106,7 +106,7 @@ func TestMailMessageReadsAFile(t *testing.T) {
 		if invoice := now.Files.Get(1); invoice.Format != "EXE" || invoice.NameFormat != "PDF" || !invoice.Disagrees || !invoice.Runs || invoice.CanOpen || !invoice.CanSave {
 			t.Errorf("the invoice is %+v", invoice)
 		}
-		if len(box.fileReads) != 0 {
+		if len(testMailHeld(box, &box.fileReads)) != 0 {
 			t.Error("a file was read that nobody asked for")
 		}
 
@@ -148,8 +148,8 @@ func TestMailMessageReadsAFile(t *testing.T) {
 				t.Errorf("it is %+v", file)
 			}
 		}
-		if !slices.Equal(box.fileReads, []int{1, 2}) || testMailFolders(t, directory) != 0 {
-			t.Errorf("it read %v and left %d folders", box.fileReads, testMailFolders(t, directory))
+		if !slices.Equal(testMailHeld(box, &box.fileReads), []int{1, 2}) || testMailFolders(t, directory) != 0 {
+			t.Errorf("it read %v and left %d folders", testMailHeld(box, &box.fileReads), testMailFolders(t, directory))
 		}
 	})
 }

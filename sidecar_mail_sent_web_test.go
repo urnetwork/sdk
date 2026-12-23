@@ -59,8 +59,8 @@ func TestMailWebPicturesComeWhenAsked(t *testing.T) {
 		if now.WebPictures != SidecarMailWebPicturesOffered || now.WebPictureLoad != 0 {
 			t.Errorf("before it is asked, %q after %d", now.WebPictures, now.WebPictureLoad)
 		}
-		if got := testMailWebRead(t, message, id, 1); got[0] != SidecarMailPictureFailed || len(box.pictureLoads)+len(box.loadedReads) != 0 {
-			t.Errorf("a picture nobody asked for is %v, with %d loads", got, len(box.pictureLoads))
+		if got := testMailWebRead(t, message, id, 1); got[0] != SidecarMailPictureFailed || len(testMailHeld(box, &box.pictureLoads))+len(testMailHeld(box, &box.loadedReads)) != 0 {
+			t.Errorf("a picture nobody asked for is %v, with %d loads", got, len(testMailHeld(box, &box.pictureLoads)))
 		}
 		content := message.contentCount
 		message.LoadPictures()
@@ -74,9 +74,9 @@ func TestMailWebPicturesComeWhenAsked(t *testing.T) {
 			t.Errorf("they are %q", got)
 		}
 		now = message.act(message.LoadPictures)
-		reads := slices.Sorted(slices.Values(box.loadedReads))
-		if now.WebPictures != SidecarMailWebPicturesLoaded || !slices.Equal(reads, []int{1, 2, 3, 4, 5, 6}) || box.loadedAtOnce != sidecar.DefaultMailSentWebSettings().AtOnceMaxCount {
-			t.Errorf("%q, %v read, %d at once", now.WebPictures, reads, box.loadedAtOnce)
+		reads := slices.Sorted(slices.Values(testMailHeld(box, &box.loadedReads)))
+		if now.WebPictures != SidecarMailWebPicturesLoaded || !slices.Equal(reads, []int{1, 2, 3, 4, 5, 6}) || testMailHeld(box, &box.loadedAtOnce) != sidecar.DefaultMailSentWebSettings().AtOnceMaxCount {
+			t.Errorf("%q, %v read, %d at once", now.WebPictures, reads, testMailHeld(box, &box.loadedAtOnce))
 		}
 		if message.contentCount != content {
 			t.Errorf("the message's words crossed %d times for its pictures", message.contentCount-content)
@@ -84,8 +84,8 @@ func TestMailWebPicturesComeWhenAsked(t *testing.T) {
 		// away and back: they are here still, and its sender hears nothing
 		message.act(message.Stop)
 		now = message.act(message.Start)
-		if got := testMailWebRead(t, message, id, 6); got[0] != "" || now.WebPictures != SidecarMailWebPicturesLoaded || len(box.pictureLoads) != 1 {
-			t.Errorf("back on the page, %q, %q with %d loads", got, now.WebPictures, len(box.pictureLoads))
+		if got := testMailWebRead(t, message, id, 6); got[0] != "" || now.WebPictures != SidecarMailWebPicturesLoaded || len(testMailHeld(box, &box.pictureLoads)) != 1 {
+			t.Errorf("back on the page, %q, %q with %d loads", got, now.WebPictures, len(testMailHeld(box, &box.pictureLoads)))
 		}
 		// as text it has none to offer
 		if now = message.act(func() { message.ShowAsText(true) }); now.WebPictures != SidecarMailWebPicturesNone {
@@ -100,8 +100,8 @@ func TestMailWebPicturesComeWhenAsked(t *testing.T) {
 			t.Errorf("a message with none, %q", now.WebPictures)
 		}
 		now = message.act(message.show(2))
-		if got := testMailWebRead(t, message, id, 1); got[0] != SidecarMailPictureFailed || now.WebPictures != SidecarMailWebPicturesOffered || len(box.pictureLoads) != 1 {
-			t.Errorf("the message again, %q, %q with %d loads", got, now.WebPictures, len(box.pictureLoads))
+		if got := testMailWebRead(t, message, id, 1); got[0] != SidecarMailPictureFailed || now.WebPictures != SidecarMailWebPicturesOffered || len(testMailHeld(box, &box.pictureLoads)) != 1 {
+			t.Errorf("the message again, %q, %q with %d loads", got, now.WebPictures, len(testMailHeld(box, &box.pictureLoads)))
 		}
 	})
 }
@@ -126,8 +126,8 @@ func TestMailWebPicturesThatDoNotCome(t *testing.T) {
 		id := testMailId(2)
 		message.act(message.show(2), message.Start)
 		box.do(func() { box.pictureLoad = func() (string, error) { return "", errors.New("no exit in time") } })
-		if now := message.act(message.LoadPictures); now.WebPictures != SidecarMailWebPicturesFailed || len(box.loadedReads) != 0 {
-			t.Errorf("a load that did not begin: %q, %v", now.WebPictures, box.loadedReads)
+		if now := message.act(message.LoadPictures); now.WebPictures != SidecarMailWebPicturesFailed || len(testMailHeld(box, &box.loadedReads)) != 0 {
+			t.Errorf("a load that did not begin: %q, %v", now.WebPictures, testMailHeld(box, &box.loadedReads))
 		}
 		box.do(func() { box.pictureLoad = nil })
 		if now := message.act(message.LoadPictures); now.WebPictures != SidecarMailWebPicturesFailed || now.WebPictureLoad != 2 {
@@ -137,8 +137,8 @@ func TestMailWebPicturesThatDoNotCome(t *testing.T) {
 			t.Errorf("they are %q", got)
 		}
 		box.do(func() { away, box.loadedReads = false, nil })
-		if now := message.act(message.LoadPictures); now.WebPictures != SidecarMailWebPicturesLoaded || !slices.Equal(box.loadedReads, []int{3}) {
-			t.Errorf("asked again: %q, %v", now.WebPictures, box.loadedReads)
+		if now := message.act(message.LoadPictures); now.WebPictures != SidecarMailWebPicturesLoaded || !slices.Equal(testMailHeld(box, &box.loadedReads), []int{3}) {
+			t.Errorf("asked again: %q, %v", now.WebPictures, testMailHeld(box, &box.loadedReads))
 		}
 		if got := testMailWebRead(t, message, id, 1, 2, 3); !slices.Equal(got, []string{"", SidecarMailPictureRefused, ""}) {
 			t.Errorf("then they are %q", got)
@@ -149,8 +149,8 @@ func TestMailWebPicturesThatDoNotCome(t *testing.T) {
 		if now := message.act(message.show(1), message.LoadPictures); now.WebPictures != SidecarMailWebPicturesOff {
 			t.Errorf("without a way out: %q", now.WebPictures)
 		}
-		if message.act(message.LoadPictures); len(box.pictureLoads) != 4 {
-			t.Errorf("%d loads", len(box.pictureLoads))
+		if message.act(message.LoadPictures); len(testMailHeld(box, &box.pictureLoads)) != 4 {
+			t.Errorf("%d loads", len(testMailHeld(box, &box.pictureLoads)))
 		}
 	})
 }
@@ -171,8 +171,8 @@ func TestMailWebPicturesNeedASourceForThem(t *testing.T) {
 		message.Start()
 		message.LoadPictures()
 		sidecarViewSettle()
-		if now := message.GetSnapshot(); now.WebPictures != SidecarMailWebPicturesOff || now.WebPictureLoad != 0 || len(box.pictureLoads) != 0 {
-			t.Errorf("it offers %q with %d loads", now.WebPictures, len(box.pictureLoads))
+		if now := message.GetSnapshot(); now.WebPictures != SidecarMailWebPicturesOff || now.WebPictureLoad != 0 || len(testMailHeld(box, &box.pictureLoads)) != 0 {
+			t.Errorf("it offers %q with %d loads", now.WebPictures, len(testMailHeld(box, &box.pictureLoads)))
 		}
 	})
 }

@@ -59,6 +59,13 @@ func (self *testMailDrafts) dropDraft(ctx context.Context, key string) error {
 	return nil
 }
 
+// The drafts on the device, the newest first.
+func (self *testMailDrafts) kept() []*sidecar.MailDraft {
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	return slices.Clone(self.drafts)
+}
+
 // What the device holds: each text, and a mark on one that may have gone.
 func (self *testMailDrafts) held() string {
 	self.lock.Lock()
@@ -133,10 +140,10 @@ func TestMailDraftSurvivesTheApp(t *testing.T) {
 			t.Errorf("it opens as %+v with %q", snapshot, again.fields)
 		}
 		// a screen that closes puts it in the list, and changes nothing on the device
-		keeps := drafts.keeps
+		keeps := testMailHeld(drafts, &drafts.keeps)
 		compose.act(compose.Stop)
-		if snapshot := list.GetSnapshot(); snapshot.Count != 1 || snapshot.State != SidecarMailOutboxDraft || drafts.keeps != keeps {
-			t.Errorf("after the screen the list has %d, and it was kept %d times more", snapshot.Count, drafts.keeps-keeps)
+		if snapshot := list.GetSnapshot(); snapshot.Count != 1 || snapshot.State != SidecarMailOutboxDraft || testMailHeld(drafts, &drafts.keeps) != keeps {
+			t.Errorf("after the screen the list has %d, and it was kept %d times more", snapshot.Count, testMailHeld(drafts, &drafts.keeps)-keeps)
 		}
 	})
 }
@@ -218,9 +225,9 @@ func TestMailDraftThatIsNotKept(t *testing.T) {
 			t.Errorf("a later Sidecar has %q, kept %t", later.held(), snapshot.Kept)
 		}
 		// nor does what one could not let go come back
-		later.dropErr = errors.New("away")
+		later.do(func() { later.dropErr = errors.New("away") })
 		box.act(func() { box.discard(key) })
-		last := &testMailDrafts{testMailPost: drafts.testMailPost, drafts: later.drafts}
+		last := &testMailDrafts{testMailPost: drafts.testMailPost, drafts: later.kept()}
 		box.act(func() { box.attach(last) })
 		if texts := testMailOutboxTexts(box); texts != "" || last.held() != "" {
 			t.Errorf("thrown away the Outbox has %q, and the device %q", texts, last.held())
