@@ -1008,6 +1008,37 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_ACCESS_TARGET_SOCKET "socket"
 #define URNET_SIDECAR_ACCESS_TARGET_WORKER "worker"
 #define URNET_SIDECAR_ACCESS_WRITER "writer"
+#define URNET_SIDECAR_ACCOUNT_APP_ANDROID "android"
+#define URNET_SIDECAR_ACCOUNT_APP_IOS "ios"
+#define URNET_SIDECAR_ACCOUNT_APP_LINUX "linux"
+#define URNET_SIDECAR_ACCOUNT_APP_MAC "mac"
+#define URNET_SIDECAR_ACCOUNT_APP_WEB "web"
+#define URNET_SIDECAR_ACCOUNT_APP_WINDOWS "windows"
+#define URNET_SIDECAR_ACCOUNT_GROUP_ACCOUNT "account"
+#define URNET_SIDECAR_ACCOUNT_GROUP_APP "app"
+#define URNET_SIDECAR_ACCOUNT_ROW_ACCOUNT "account"
+#define URNET_SIDECAR_ACCOUNT_ROW_API_KEYS "api_keys"
+#define URNET_SIDECAR_ACCOUNT_ROW_BETA "beta"
+#define URNET_SIDECAR_ACCOUNT_ROW_BRIDGE "bridge"
+#define URNET_SIDECAR_ACCOUNT_ROW_COMPUTE_BALANCE "compute_balance"
+#define URNET_SIDECAR_ACCOUNT_ROW_CONNECTED_APPS "connected_apps"
+#define URNET_SIDECAR_ACCOUNT_ROW_DEVELOPER "developer"
+#define URNET_SIDECAR_ACCOUNT_ROW_EARNINGS "earnings"
+#define URNET_SIDECAR_ACCOUNT_ROW_LEADERBOARD "leaderboard"
+#define URNET_SIDECAR_ACCOUNT_ROW_NETWORK "network"
+#define URNET_SIDECAR_ACCOUNT_ROW_PLANS "plans"
+#define URNET_SIDECAR_ACCOUNT_ROW_PROFILE "profile"
+#define URNET_SIDECAR_ACCOUNT_ROW_REFERRALS "referrals"
+#define URNET_SIDECAR_ACCOUNT_ROW_SESSIONS "sessions"
+#define URNET_SIDECAR_ACCOUNT_ROW_SETTINGS "settings"
+#define URNET_SIDECAR_ACCOUNT_ROW_STORAGE "storage"
+#define URNET_SIDECAR_ACCOUNT_ROW_TEAM "team"
+#define URNET_SIDECAR_ACCOUNT_VALUE_CREATE_TEAM "create_team"
+#define URNET_SIDECAR_ACCOUNT_VALUE_DEVICES "devices"
+#define URNET_SIDECAR_ACCOUNT_VALUE_LOADING "loading"
+#define URNET_SIDECAR_ACCOUNT_VALUE_PROJECTED "projected"
+#define URNET_SIDECAR_ACCOUNT_VALUE_TEAM_NAME "team_name"
+#define URNET_SIDECAR_ACCOUNT_VALUE_WAITING "waiting"
 #define URNET_SIDECAR_ADDRESS_CHECK_AVAILABLE "available"
 #define URNET_SIDECAR_ADDRESS_CHECK_CHECKING "checking"
 #define URNET_SIDECAR_ADDRESS_CHECK_FAILED "failed"
@@ -1822,6 +1853,8 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_SUPPORT_STATUS_IN_PROGRESS "in_progress"
 #define URNET_SIDECAR_SUPPORT_STATUS_NOT_PLANNED "not_planned"
 #define URNET_SIDECAR_SUPPORT_STATUS_RECEIVED "received"
+#define URNET_SIDECAR_VIEW_NOT_BUILT "not_built"
+#define URNET_SIDECAR_VIEW_NOT_READY "not_ready"
 #define URNET_SIDECAR_WAKE_CLASS_EVS "evs"
 #define URNET_SIDECAR_WAKE_CLASS_SUPPORT "support"
 #define URNET_SIGN_IN_METHOD_APPLE "apple"
@@ -2553,6 +2586,8 @@ typedef void (*urnet_set_network_referral_cb)(void* user_data, const char* resul
 typedef void (*urnet_set_points_leaderboard_public_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SetupNewDeviceCallback */
 typedef bool (*urnet_setup_new_device_cb)(void* user_data, uint64_t device, const char* proxy_config_result_json);
+/* SidecarAccountRowsViewListener */
+typedef void (*urnet_sidecar_account_rows_view_cb)(void* user_data);
 /* SidecarAgentsListener */
 typedef void (*urnet_sidecar_agents_on_agents_changed_cb)(void* user_data);
 typedef void (*urnet_sidecar_agents_on_notification_cb)(void* user_data, const char* notification_json);
@@ -3125,6 +3160,7 @@ uint64_t urnet_api_open_network_menu_view_controller_with_sidecar(uint64_t self,
 uint64_t urnet_api_open_points_leaderboard_view_controller(uint64_t self);
 uint64_t urnet_api_open_pro_features_view_controller(uint64_t self);
 uint64_t urnet_api_open_referral_code_view_controller(uint64_t self);
+uint64_t urnet_api_open_sidecar_account_rows_view_controller(uint64_t self, const char* app_id);
 uint64_t urnet_api_open_sidecar_daemon(uint64_t self, uint64_t local_state, urnet_sidecar_presence_signer_get_attestation_cb presence_signer_get_attestation, urnet_sidecar_presence_signer_sign_with_presence_cb presence_signer_sign_with_presence, void* presence_signer_user_data, const char* settings_json);
 uint64_t urnet_api_open_sidecar_shell_view_controller(uint64_t self);
 char* urnet_api_pending_sign_up(uint64_t self, bool seedphrase);
@@ -4835,6 +4871,21 @@ uint64_t urnet_sidecar_tls_sign_in(uint64_t self);
 char* urnet_sidecar_turn_on_auth_feature(uint64_t self, const char* name, char** out_error);
 void urnet_sidecar_unlock(uint64_t self, const char* passphrase, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_unlock_with_recovery_code(uint64_t self, const uint8_t* words, int32_t words_len, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+
+/* ----- SidecarAccountRowsViewController ----- */
+
+uint64_t urnet_sidecar_account_rows_view_controller_add_listener(uint64_t self, urnet_sidecar_account_rows_view_cb listener_account_rows_changed, void* listener_user_data);
+void urnet_sidecar_account_rows_view_controller_attach_sidecar(uint64_t self, uint64_t owner);
+void urnet_sidecar_account_rows_view_controller_close(uint64_t self);
+char* urnet_sidecar_account_rows_view_controller_get_snapshot(uint64_t self);
+char* urnet_sidecar_account_rows_view_controller_get_snapshot_since(uint64_t self, int64_t version);
+bool urnet_sidecar_account_rows_view_controller_reads_api(uint64_t self, uint64_t api);
+char* urnet_sidecar_account_rows_view_controller_row_for_page(uint64_t self, const char* page_id);
+void urnet_sidecar_account_rows_view_controller_set_beta(uint64_t self, bool on);
+void urnet_sidecar_account_rows_view_controller_set_developer_options(uint64_t self, bool on);
+void urnet_sidecar_account_rows_view_controller_set_preview(uint64_t self, bool on);
+void urnet_sidecar_account_rows_view_controller_start(uint64_t self);
+void urnet_sidecar_account_rows_view_controller_stop(uint64_t self);
 
 /* ----- SidecarAgents ----- */
 
@@ -10728,6 +10779,26 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* SidecarAccessRequestList (json):
  *   = SidecarAccessRequest | null[]
+ */
+
+/* SidecarAccountRow (json):
+ *   id: string
+ *   group_id: string
+ *   enabled: boolean
+ *   reason_id: string
+ *   value_id: string
+ *   count: number
+ *   name: string
+ */
+
+/* SidecarAccountRowList (json):
+ *   = SidecarAccountRow | null[]
+ */
+
+/* SidecarAccountRowsSnapshot (json):
+ *   version: number
+ *   rows: SidecarAccountRowList | null
+ *   page_rows: SidecarAccountRowList | null
  */
 
 /* SidecarAddressForm (json):
