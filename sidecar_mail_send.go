@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // SidecarMail's send capability (§18.5's Send capability, D-SDK-31, owner decision 125, §14.5, FS-123; SDK-M9-01):
 // CheckSend runs as the person composes, and GetSendResult and the mail_send event follow the send, from the outbox

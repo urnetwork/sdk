@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Explicit completion on a person's one-use approval (QD-2011). Only the local gate can hold the exact
 // action. Existing backends return their ordinary terminal approval_pending result and never invoke the listener.

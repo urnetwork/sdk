@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
@@ -104,4 +104,45 @@ func (self *sidecarMailOwnerSource) readSearchMode(ctx context.Context) (string,
 		return "", nil
 	}
 	return status.Remote, nil
+}
+
+// See sidecarMailSearchSource.
+func (self *sidecarMailOwnerSource) readSearchIndexers(ctx context.Context) ([]*sidecarDeskSearchIndexer, error) {
+	search := self.owner.GetSearch()
+	if search == nil {
+		return nil, nil
+	}
+	list := search.GetIndexers()
+	indexers := []*sidecarDeskSearchIndexer{}
+	for i := 0; i < list.Len(); i += 1 {
+		if indexer := list.Get(i); indexer != nil {
+			indexers = append(indexers, sidecarDeskSearchIndexerOf(indexer))
+		}
+	}
+	return indexers, nil
+}
+
+func sidecarDeskSearchIndexerOf(indexer *SidecarIndexer) *sidecarDeskSearchIndexer {
+	own := &sidecarDeskSearchIndexer{
+		name: indexer.Name, state: indexer.State, own: indexer.Own, member: indexer.Member, allowed: indexer.Acknowledged,
+	}
+	if indexer.SidecarId != nil {
+		own.sidecarId = indexer.SidecarId.String()
+	}
+	if indexer.MemberId != nil {
+		own.memberId = indexer.MemberId.String()
+	}
+	return own
+}
+
+// See sidecarMailSearchSource.
+func (self *sidecarMailOwnerSource) allowSearch(ctx context.Context, memberId string, allow bool) error {
+	id, err := ParseId(memberId)
+	search := self.owner.GetSearch()
+	if err != nil || search == nil {
+		return sidecarMailRefusalOf(sidecar.ErrMailClientInvalid)
+	}
+	return sidecarResultWrite(ctx, func(callback SidecarResultCallback) {
+		search.AcknowledgeIndexer(id, allow, callback)
+	})
 }

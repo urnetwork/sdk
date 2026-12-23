@@ -418,6 +418,7 @@ func TestMailMessageOffersOnlyWhatIsThePersons(t *testing.T) {
 			box.book.people = append(box.book.people, &sidecarDeskPerson{memberId: "02", me: true})
 		}, false, false},
 		{"no book", func(box *testMailbox) { box.bookErr = errors.New("no") }, false, false},
+		{"a source that cannot block, as ur.io's page", func(box *testMailbox) { box.book.noTools = true }, false, true},
 	} {
 		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 			box := newTestMailbox(3)

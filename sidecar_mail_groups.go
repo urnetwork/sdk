@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // The address, group and people calls of the book (§15.8, §15.7; UI-HANDOFF.md section 5.4's B2, B9, B15 to B17;
 // sdk-mail-wiring), each a thin mapping onto the core's MailClient, which owns every rule:

@@ -127,8 +127,8 @@ func (self *testPageTlsGroupApi) sentRequests() []*testPageTlsGroupSent {
 func installTestPageTlsGroupMint(t *testing.T, networkId sidecar.Id) (string, *atomic.Int32) {
 	t.Helper()
 	clientId := sidecar.NewId()
-	claims := fmt.Sprintf(`{"network_id":%q,"client_id":%q,"device_id":%q,"iat":%d,"exp":%d,"strict_exp":true,"admin_refused":true,"declares_no_egress":true}`,
-		networkId, clientId, sidecar.NewId(), time.Now().Unix(), time.Now().Add(7*24*time.Hour).Unix())
+	claims := fmt.Sprintf(`{"network_id":%q,"user_id":%q,"client_id":%q,"device_id":%q,"iat":%d,"exp":%d,"strict_exp":true,"admin_refused":true,"declares_no_egress":true}`,
+		networkId, testMemberId, clientId, sidecar.NewId(), time.Now().Unix(), time.Now().Add(7*24*time.Hour).Unix())
 	encode := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
 	token := encode(`{"alg":"RS256"}`) + "." + encode(claims) + ".YQ"
 	mints := &atomic.Int32{}
@@ -245,7 +245,7 @@ func TestPageWorkerWaitsToOpenItsKeychain(t *testing.T) {
 	control := testFakeIndexedDb(t)
 	prefix := testDatabaseNamePrefix(t)
 	networkId := sidecar.NewId()
-	name := indexedDbNetworkName(prefix, networkId)
+	name := indexedDbMemberName(prefix, networkId, testMemberId)
 	worker := testPageWorkerUnder(t, prefix)
 	testOpenNetwork(t, worker, networkId)
 	if state, _ := worker.current().instance.State(); state != sidecar.SidecarInstanceLocked {
@@ -530,7 +530,7 @@ func TestPageComputeBrokerIsBehindTheGate(t *testing.T) {
 	worker := testPageWorker(t)
 	urls := testPageServiceUrls()
 	urls.Compute = "https://compute.pagetest.example"
-	if _, err := worker.open(&pageOpenConfig{NetworkId: sidecar.NewId().String(), Urls: urls}); err != nil {
+	if _, err := worker.open(&pageOpenConfig{NetworkId: sidecar.NewId().String(), MemberId: testMemberId.String(), Urls: urls}); err != nil {
 		t.Fatal(err)
 	}
 	settings := worker.current().settings
@@ -626,7 +626,7 @@ func TestPageWorkerReadsTheGroupInAPage(t *testing.T) {
 			Api: c.api, Auth: c.api, Evs: c.api, Gkm: c.api, Sockets: c.api, Dns: c.api,
 			Platform: "wss://" + strings.TrimPrefix(c.api, "https://"),
 		}
-		if _, err := worker.open(&pageOpenConfig{NetworkId: networkId.String(), Urls: urls}); err != nil {
+		if _, err := worker.open(&pageOpenConfig{NetworkId: networkId.String(), MemberId: testMemberId.String(), Urls: urls}); err != nil {
 			t.Fatal(err)
 		}
 		reply := testPageReply(t, worker, `{"op":"enroll","id":"e","code":"one-time"}`)
