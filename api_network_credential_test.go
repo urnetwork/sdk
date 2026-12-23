@@ -837,6 +837,22 @@ func apiCredentialCases() []apiCredentialCase {
 			_, err := api.teamCheckout(ctx, []byte("{}"))
 			return err
 		}},
+		{"teamSeats", "GET /network/team-seats", "/network/team-seats", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamSeats(ctx)
+			return err
+		}},
+		{"teamSeatQuote", "POST /network/team-seat-quote", "/network/team-seat-quote", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamSeatQuote(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamSeatApprove", "POST /network/team-seat-approve", "/network/team-seat-approve", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamSeatApprove(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamSeatRemove", "POST /network/team-seat-remove", "/network/team-seat-remove", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamSeatRemove(ctx, []byte("{}"))
+			return err
+		}},
 		{"teamNetworkSwitch", "POST /auth/network-switch", "/auth/network-switch", sendsNetwork, func(ctx context.Context, api *Api) error {
 			_, err := api.teamNetworkSwitch(ctx, []byte("{}"))
 			return err
