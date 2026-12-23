@@ -28,7 +28,7 @@ func testingLogRedactor(t testing.TB) *logRedactor {
 }
 
 // A device's log of 50 MB: glog lines as they are written, one in a thousand with a
-// secret. The rule alone, and each mask that leaves the device with it and without it.
+// secret. The rules alone, and each mask that leaves the device with it and without it.
 func BenchmarkLogSecretsLargeLog(b *testing.B) {
 	secrets := []string{
 		"I LoginActivity: createWithUri https://ur.io/c?auth_code=" + testingLogAuthCode + "\n",
@@ -47,15 +47,18 @@ func BenchmarkLogSecretsLargeLog(b *testing.B) {
 	settings := defaultLogRedactorSettings()
 	settings.MaskSecrets = false
 	without.settings = settings
+	privateKey := &logPrivateKeyLines{}
+	exportLines, uploadLines := with.linesOf(with.redactLine), with.linesOf(with.maskLogLine)
 	for _, c := range []struct {
 		name string
 		mask func(line string) int
 	}{
 		{"secrets", func(line string) int { return len(with.maskSecrets([]byte(line))) }},
+		{"private-keys", func(line string) int { return len(privateKey.maskLine(line)) }},
 		{"export-without", func(line string) int { return len(without.redactLine(line)) }},
-		{"export-with", func(line string) int { return len(with.redactLine(line)) }},
+		{"export-with", func(line string) int { return len(exportLines(line)) }},
 		{"upload-without", func(line string) int { return len(without.maskLogLine(line)) }},
-		{"upload-with", func(line string) int { return len(with.maskLogLine(line)) }},
+		{"upload-with", func(line string) int { return len(uploadLines(line)) }},
 	} {
 		b.Run(c.name, func(b *testing.B) {
 			b.SetBytes(50 * 1024 * 1024)
