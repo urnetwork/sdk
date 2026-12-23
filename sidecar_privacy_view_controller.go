@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/urnetwork/connect"
@@ -22,7 +23,19 @@ const (
 	// what waits for the person's decision, before what is decided
 	SidecarPrivacySectionQuestions = "questions"
 	SidecarPrivacySectionDecided   = "decided"
-	SidecarPrivacySectionSaved     = "saved"
+	// decided too, by a person who kept the value
+	SidecarPrivacySectionKept  = "kept"
+	SidecarPrivacySectionSaved = "saved"
+)
+
+// The most rows either list has while the two are on one page (T40, T41).
+const sidecarPrivacyPageRowCount = 12
+
+// What the page says of a redaction, before it and after it (NoteId).
+const (
+	SidecarPrivacyNoteNone = ""
+	// commits aren't changed, so a password or key that is in one is to be changed
+	SidecarPrivacyNoteCommits = "commits"
 )
 
 // One decision or saved-input row. The ordinal belongs to the displayed
@@ -30,6 +43,9 @@ const (
 type SidecarPrivacyRow struct {
 	// The same row while this controller is open, and nothing outside it.
 	Key string
+	// its place among all the rows of its list, which an action names. It is the
+	// place in the list read here only while nothing narrows it.
+	Index int
 	// a SidecarPrivacySection constant
 	SectionId string
 	Kind      string
@@ -53,8 +69,10 @@ type SidecarPrivacyRow struct {
 	CanRedactAll  bool
 	CanErase      bool
 	Recommended   bool
-	Caveats       *SidecarPrivacyCaveatList
-	Version       int64
+	// where it can be redacted, a SidecarPrivacyNote* value to show beside Redact
+	NoteId  string
+	Caveats *SidecarPrivacyCaveatList
+	Version int64
 }
 
 // One prior recipient. Possible is set for tentative delivery evidence.
@@ -91,7 +109,9 @@ type SidecarPrivacyPreview struct {
 	Sample           bool
 	Places           *SidecarPrivacyRowList
 	Caveats          *SidecarPrivacyCaveatList
-	Version          int64
+	// a SidecarPrivacyNote* value, to show before the person confirms
+	NoteId  string
+	Version int64
 }
 
 // A single application snapshot. A missing vault is independent of an
@@ -105,11 +125,54 @@ type SidecarPrivacySnapshot struct {
 	RewritePending      bool
 	RescanPending       bool
 	TeamDeliveryPending bool
-	Questions           int
-	Run                 string
-	Entries             *SidecarPrivacyRowList
-	Saved               *SidecarPrivacyRowList
-	Preview             *SidecarPrivacyPreview
+	// after a redaction, a SidecarPrivacyNote* value until the next decision
+	NoteId    string
+	Questions int
+	// how many there are before SetSearch and SetSection
+	DecidedCount int
+	KeptCount    int
+	SavedCount   int
+	// one of the two lists is long, so each has a page of its own (T40, T41)
+	Split   bool
+	Run     string
+	Entries *SidecarPrivacyRowList
+	Saved   *SidecarPrivacyRowList
+	Preview *SidecarPrivacyPreview
+}
+
+// What the person looks for in a long list.
+type sidecarPrivacyFilter struct {
+	// a SidecarPrivacySection constant, "" for every one
+	sectionId string
+	// in lower case, "" for every row
+	text string
+}
+
+// Whether the row is one the person looks for: by what the page calls it, and
+// never by what is around the value.
+func (self sidecarPrivacyFilter) shows(row *SidecarPrivacyRow) bool {
+	if self.sectionId != "" && row.SectionId != SidecarPrivacySectionSaved && row.SectionId != self.sectionId {
+		return false
+	}
+	words := []string{row.Label, row.Destination, row.Tail, row.Place}
+	if row.KindClass == string(sidecar.ScrubClassVendor) {
+		words = append(words, row.Kind)
+	}
+	return strings.Contains(strings.ToLower(strings.Join(words, "\n")), self.text)
+}
+
+// The rows of a list that are shown.
+func (self sidecarPrivacyFilter) narrow(rows *SidecarPrivacyRowList) *SidecarPrivacyRowList {
+	if rows == nil || self == (sidecarPrivacyFilter{}) {
+		return rows
+	}
+	shown := &SidecarPrivacyRowList{}
+	for _, row := range rows.getAll() {
+		if self.shows(row) {
+			shown.Add(row)
+		}
+	}
+	return shown
 }
 
 // A new version can be read. Several field changes produce one callback.
@@ -147,7 +210,8 @@ type SidecarPrivacyViewController struct {
 	abort      context.CancelFunc
 	listeners  *connect.CallbackList[SidecarPrivacyListener]
 	// each row's key by its own id, for one paired identity
-	keys map[string]string
+	keys   map[string]string
+	filter sidecarPrivacyFilter
 }
 
 // Opens against the selected network, independently of the VPN's session.
@@ -217,23 +281,48 @@ func (self *SidecarPrivacyViewController) scope() sidecarAutoApprovalsRemoteScop
 // decision made for an already-approved screen.
 func (self *SidecarPrivacyViewController) GetSnapshot() *SidecarPrivacySnapshot {
 	scope := self.scope()
-	snapshot := func() SidecarPrivacySnapshot {
+	snapshot, filter := func() (SidecarPrivacySnapshot, sidecarPrivacyFilter) {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		if self.active && (scope.closed || scope != self.state.scope || self.ctx.Err() != nil) {
 			self.discardWithLock(scope)
 		}
 		if !self.active {
-			return SidecarPrivacySnapshot{Version: self.state.snapshot.Version, ListUnavailable: true, SavedUnavailable: true}
+			return SidecarPrivacySnapshot{Version: self.state.snapshot.Version, ListUnavailable: true, SavedUnavailable: true}, self.filter
 		}
-		return self.state.snapshot
+		return self.state.snapshot, self.filter
 	}()
+	snapshot.Entries, snapshot.Saved = filter.narrow(snapshot.Entries), filter.narrow(snapshot.Saved)
 	data, err := json.Marshal(snapshot)
 	var detached SidecarPrivacySnapshot
 	if err != nil || json.Unmarshal(data, &detached) != nil {
 		return &SidecarPrivacySnapshot{Version: snapshot.Version, ListUnavailable: true, SavedUnavailable: true}
 	}
 	return &detached
+}
+
+// Shows only the rows with text in what the page calls them, "" for every row.
+func (self *SidecarPrivacyViewController) SetSearch(text string) {
+	self.setFilter(func(filter *sidecarPrivacyFilter) { filter.text = strings.ToLower(strings.TrimSpace(text)) })
+}
+
+// Shows only the entries of a SidecarPrivacySection, "" for every one.
+func (self *SidecarPrivacyViewController) SetSection(sectionId string) {
+	self.setFilter(func(filter *sidecarPrivacyFilter) { filter.sectionId = sectionId })
+}
+
+// Reads nothing, and leaves the version a row was shown with.
+func (self *SidecarPrivacyViewController) setFilter(set func(*sidecarPrivacyFilter)) {
+	changed := func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		held := self.filter
+		set(&self.filter)
+		return self.filter != held
+	}()
+	if changed {
+		self.notify()
+	}
 }
 
 // Starts with a fresh read rather than exposing the previous session.
@@ -265,6 +354,7 @@ func (self *SidecarPrivacyViewController) discardWithLock(scope sidecarAutoAppro
 	}
 	clear(self.state.selection)
 	self.keys = nil
+	self.filter = sidecarPrivacyFilter{}
 	self.state = sidecarPrivacyState{scope: scope, snapshot: SidecarPrivacySnapshot{
 		Version: self.state.snapshot.Version + 1, ListUnavailable: true, SavedUnavailable: true,
 	}}
@@ -387,7 +477,8 @@ func (self *SidecarPrivacyViewController) read(operation *SidecarRedactions, sta
 	state.records = nil
 	state.saved = nil
 	version := state.snapshot.Version + 2
-	view := SidecarPrivacySnapshot{Run: self.run, DeviceOnly: true, Entries: &SidecarPrivacyRowList{}, Saved: &SidecarPrivacyRowList{}, RewritePending: state.snapshot.RewritePending}
+	view := SidecarPrivacySnapshot{Run: self.run, DeviceOnly: true, Entries: &SidecarPrivacyRowList{}, Saved: &SidecarPrivacyRowList{},
+		RewritePending: state.snapshot.RewritePending, NoteId: state.snapshot.NoteId}
 	raw, err := operation.List()
 	var list sidecar.RedactionListView
 	view.ListUnavailable = err != nil || json.Unmarshal([]byte(raw), &list) != nil
@@ -414,15 +505,24 @@ func (self *SidecarPrivacyViewController) read(operation *SidecarRedactions, sta
 					view.Questions++
 				}
 				row := &SidecarPrivacyRow{
-					Key: self.keyOf("entry " + entry.Id), SectionId: SidecarPrivacySectionDecided,
+					Key: self.keyOf("entry " + entry.Id), Index: len(state.records), SectionId: SidecarPrivacySectionDecided,
 					Kind: entry.Rule, KindClass: string(entry.Class), State: string(entry.State), MaskedContext: entry.Surroundings,
 					Tail: entry.LastCharacters, FirstSeenMs: entry.FirstSeenMs, Place: entry.FirstSeenPlace, DecidedBy: entry.DecidedBy, DecidedMs: entry.DecidedMs,
 					Kept: entry.State == sidecar.RedactionStateKept, CanRedact: pending || entry.State == sidecar.RedactionStateKept, CanKeep: pending,
 					CanRedactAll: pending && entry.AskId != "", Recommended: pending && entry.RedactRecommended(),
 					Caveats: sidecarPrivacyCaveats(entry.Caveats()), Version: version,
 				}
-				if pending {
+				switch {
+				case pending:
 					row.SectionId = SidecarPrivacySectionQuestions
+				case row.Kept:
+					row.SectionId = SidecarPrivacySectionKept
+					view.KeptCount++
+				default:
+					view.DecidedCount++
+				}
+				if row.CanRedact {
+					row.NoteId = SidecarPrivacyNoteCommits
 				}
 				if entry.FirstSeenRunId != nil {
 					row.Run = entry.FirstSeenRunId.String()
@@ -439,11 +539,13 @@ func (self *SidecarPrivacyViewController) read(operation *SidecarRedactions, sta
 	state.saved, err = operation.savedSecrets(nil)
 	view.SavedUnavailable = err != nil
 	if err == nil {
-		for _, entry := range state.saved {
-			view.Saved.Add(&SidecarPrivacyRow{Key: self.keyOf(sidecarPrivacySavedId(&entry)), SectionId: SidecarPrivacySectionSaved, Kind: entry.Kind, Label: entry.Name, Destination: entry.Destination.Origin,
+		for i, entry := range state.saved {
+			view.Saved.Add(&SidecarPrivacyRow{Key: self.keyOf(sidecarPrivacySavedId(&entry)), Index: i, SectionId: SidecarPrivacySectionSaved, Kind: entry.Kind, Label: entry.Name, Destination: entry.Destination.Origin,
 				FirstSeenMs: entry.SavedAtMs, LastUsedMs: entry.LastUsedAtMs, CanErase: true, Version: version})
 		}
 	}
+	view.SavedCount = view.Saved.Len()
+	view.Split = sidecarPrivacyPageRowCount < max(view.Entries.Len(), view.SavedCount)
 	state.snapshot = view
 	return nil
 }
@@ -495,6 +597,10 @@ func (self *SidecarPrivacyViewController) Decide(version int64, index int, keep 
 			return sidecar.ErrRedactionAnswer
 		}
 		state.snapshot.RewritePending = state.snapshot.RewritePending || decided.HistoryRewritePending
+		state.snapshot.NoteId = SidecarPrivacyNoteNone
+		if !keep {
+			state.snapshot.NoteId = SidecarPrivacyNoteCommits
+		}
 		return self.read(operation, state)
 	})
 }
@@ -511,6 +617,7 @@ func (self *SidecarPrivacyViewController) Erase(version int64, index int) error 
 		if _, err := operation.savedSecrets(&state.saved[index]); err != nil {
 			return err
 		}
+		state.snapshot.NoteId = SidecarPrivacyNoteNone
 		return self.read(operation, state)
 	})
 }
@@ -534,7 +641,7 @@ func (self *SidecarPrivacyViewController) Preview(version int64, value []byte) e
 		version = state.snapshot.Version + 2
 		view := &SidecarPrivacyPreview{PlaceCount: preview.PlaceCount, RunCount: preview.RunCount, ExportCount: len(preview.Exports),
 			Sample: preview.Sample, Complete: preview.PlacesCounted, Standalone: preview.Standalone,
-			FileRepositories: NewStringList(), Places: &SidecarPrivacyRowList{}, Caveats: sidecarPrivacyCaveats(preview.Caveats), Version: version}
+			FileRepositories: NewStringList(), Places: &SidecarPrivacyRowList{}, Caveats: sidecarPrivacyCaveats(preview.Caveats), NoteId: SidecarPrivacyNoteCommits, Version: version}
 		for _, repo := range preview.FileRepositories {
 			view.FileRepositories.Add(repo)
 		}
@@ -567,6 +674,7 @@ func (self *SidecarPrivacyViewController) ConfirmPreview(version int64, confirm 
 				return sidecar.ErrRedactionAnswer
 			}
 			state.snapshot.RewritePending = decided.HistoryRewritePending
+			state.snapshot.NoteId = SidecarPrivacyNoteCommits
 		}
 		return self.read(operation, state)
 	})
