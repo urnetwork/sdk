@@ -195,6 +195,7 @@ func TestProgramsPackControlWaitsApart(t *testing.T) {
 		after  string
 		over   string
 	}{
+		"wake":  {before: "stopped", after: "waking", over: "apart"},
 		"retry": {before: "failed", after: "waking", over: "apart"},
 		"pull":  {before: "ready", after: "ready", over: "apart"},
 		"stop":  {before: "ready", after: "stopped", over: "shared"},
