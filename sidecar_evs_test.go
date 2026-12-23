@@ -1031,3 +1031,24 @@ func TestSidecarEvsMapsThePrefixRuleRefusalWithItsDetails(t *testing.T) {
 		}
 	}
 }
+
+// A repo's name needs a repo and the network's config: without either nothing is named, and a repo nobody named reads
+// as none. What a name is and who may give one is the core's (sidecar config_repo_names_test.go).
+func TestSidecarEvsRepoNameNeedsItsConfig(t *testing.T) {
+	evs := newSidecarEvs(context.Background(), newTestSidecarEvsBackend(), defaultSidecarEvsSettings())
+	defer evs.close()
+	repoId := testEvsRepoId(7)
+	if name := evs.RepoName(repoId); name != "" || evs.RepoName(nil) != "" {
+		t.Fatalf("a repo nobody named reads %q", name)
+	}
+	for _, c := range []struct {
+		repoId *Id
+		code   string
+	}{{code: sidecarEvsCodeInvalid}, {repoId: repoId, code: sidecarEvsCodeUnavailable}} {
+		answer := newTestEvsCallback[*SidecarResult]()
+		evs.SetRepoName(c.repoId, "notes", answer)
+		if result, err := answer.await(t); err != nil || result.Ok || result.Code != c.code {
+			t.Errorf("naming %v: %+v, %v, not %s", c.repoId, result, err, c.code)
+		}
+	}
+}

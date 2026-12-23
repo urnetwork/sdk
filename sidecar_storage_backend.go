@@ -315,15 +315,24 @@ func sidecarStorageLocalFolderOf(dir string, folders SidecarStorageFolders) (sid
 	return sidecarStorageLocalFolder(dir)
 }
 
+// Why this device exports no store in mode, holder where it holds it itself, nil where it may ask: an island's store is
+// exported by its own device alone, a network's also through the device that holds it (§11.13.1).
+func sidecarStorageExportRefusal(mode string, holder bool) *sidecarStorageRefusal {
+	switch {
+	case mode == sidecarStorageModeHosted:
+		return &sidecarStorageRefusal{code: sidecarStorageRefused, message: "a hosted network's store is URnetwork's: exporting it is not built"}
+	case !holder && mode == sidecarStorageModeIsland:
+		return &sidecarStorageRefusal{code: sidecarStorageNotDriver, message: "only the device that holds an island's store exports it"}
+	}
+	return nil
+}
+
 // See sidecarStorageBackend. The store this device holds, or the network's that another device holds, which its holder
 // hands to an Owner's consented device alone; refused before the folder is touched for any other.
 func (self *sidecarStorageLocalBackend) export(ctx context.Context, dir string, folders SidecarStorageFolders, progress func(*sidecarStorageExport)) (*sidecarStorageExport, error) {
 	state := self.local.StorageStatus()
-	switch {
-	case state.Mode == sidecarStorageModeHosted:
-		return nil, &sidecarStorageRefusal{code: sidecarStorageRefused, message: "a hosted network's store is URnetwork's: exporting it is not built"}
-	case !state.HolderThis && state.Mode == sidecarStorageModeIsland:
-		return nil, &sidecarStorageRefusal{code: sidecarStorageNotDriver, message: "only the device that holds an island's store exports it"}
+	if refusal := sidecarStorageExportRefusal(state.Mode, state.HolderThis); refusal != nil {
+		return nil, refusal
 	}
 	folder, err := sidecarStorageLocalFolderOf(dir, folders)
 	if err != nil {

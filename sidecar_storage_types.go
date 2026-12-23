@@ -128,6 +128,24 @@ func NewSidecarMigrationRepoList() *SidecarMigrationRepoList {
 	return &SidecarMigrationRepoList{exportedList: *newExportedList[*SidecarMigrationRepo]()}
 }
 
+// One setting a clash's review offers: a device's name, a tag or an access rule, in the wizard's words.
+type SidecarMigrationReviewItem struct {
+	ItemId string `json:"item_id"`
+	// name | tag | rule
+	Kind  string `json:"kind"`
+	Label string `json:"label"`
+}
+
+// A review's settings.
+type SidecarMigrationReviewItemList struct {
+	exportedList[*SidecarMigrationReviewItem]
+}
+
+// An empty list.
+func NewSidecarMigrationReviewItemList() *SidecarMigrationReviewItemList {
+	return &SidecarMigrationReviewItemList{exportedList: *newExportedList[*SidecarMigrationReviewItem]()}
+}
+
 // A source repo that meets the destination's (§18.5's SidecarMigrationClash), as the wizard asks it, one at a time in
 // Order. json in the C ABI and js.
 type SidecarMigrationClash struct {
@@ -151,6 +169,8 @@ type SidecarMigrationClash struct {
 	Order int32 `json:"order,omitempty"`
 	// config's merge: waiting for a config writer to review the source's device names, tags and rules.
 	Review bool `json:"review,omitempty"`
+	// What the review offers: each setting of the source's that the destination does not have (ApproveSettings).
+	ReviewItems *SidecarMigrationReviewItemList `json:"review_items,omitempty"`
 	// It waits for an answer.
 	Open    bool   `json:"open"`
 	Message string `json:"message,omitempty"`

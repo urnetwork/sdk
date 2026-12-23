@@ -98,11 +98,25 @@ func (self *SidecarMigrations) Resolve(clashId *Id, choice string, callback Side
 		self.storage.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a clash and one of its choices are named"})
 		return
 	}
+	self.answerClash(callback, &sidecarStorageMigrateArgs{clashId: clashId, choice: choice})
+}
+
+// The person's answer to the review of clashId's settings (DESIGN-UI ST9), where its row says Review: the ids of its
+// ReviewItems to sign into the destination's settings, an empty list for none of them.
+func (self *SidecarMigrations) ApproveSettings(clashId *Id, itemIds *StringList, callback SidecarResultCallback) {
+	if clashId == nil || itemIds == nil {
+		self.storage.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a clash and the settings to bring over are named"})
+		return
+	}
+	self.answerClash(callback, &sidecarStorageMigrateArgs{clashId: clashId, approve: true, approved: itemIds.getAll()})
+}
+
+// One answer to a clash.
+func (self *SidecarMigrations) answerClash(callback SidecarResultCallback, args *sidecarStorageMigrateArgs) {
 	self.act(callback, func(ctx context.Context) (*SidecarMigration, error) {
-		args := &sidecarStorageMigrateArgs{clashId: clashId, choice: choice}
 		// a clash a repo's run raised is named by its repo in its migration, which the last list knows
 		self.storage.stateLock.Lock()
-		if migrationId, ok := self.storage.clashMigrations[clashId.id]; ok {
+		if migrationId, ok := self.storage.clashMigrations[args.clashId.id]; ok {
 			args.migrationId = newId(migrationId)
 		}
 		self.storage.stateLock.Unlock()
@@ -175,7 +189,7 @@ func sidecarStorageMigrationAnswer(state *sidecar.StorageMigrationJobState, err 
 func (self *sidecarStorageLocalBackend) migrate(ctx context.Context, args *sidecarStorageMigrateArgs) (*SidecarMigration, error) {
 	params := &sidecar.StorageMigrateParams{
 		MigrationId: sidecarCoreIdOf(args.migrationId), ClashId: sidecarCoreIdOf(args.clashId),
-		Choice: sidecar.SidecarMigrationResolution(args.choice),
+		Choice: sidecar.SidecarMigrationResolution(args.choice), Approve: args.approve, Approved: args.approved,
 	}
 	if args.destinationId != nil {
 		params.Destination = args.destinationId.String()
@@ -271,7 +285,7 @@ func sidecarStorageMigrationOfCore(record *sidecar.SidecarMigration, driver bool
 		}
 		row := &SidecarMigrationClash{
 			ClashId: sidecarIdOfValue(clash.RepoId), Detected: clash.ClashId != nil, Reason: clash.Reason, RepoId: sidecarIdOfValue(clash.RepoId),
-			WithRepoId: sidecarIdOf(clash.WithRepoId), Name: clash.Name, Choices: NewStringList(),
+			WithRepoId: sidecarIdOf(clash.WithRepoId), Name: clash.Name, Choices: NewStringList(), ReviewItems: NewSidecarMigrationReviewItemList(),
 			KeepBothName: clash.KeepBothName, Choice: string(clash.Choice), Order: int32(min(max(clash.Order, 0), math.MaxInt32)),
 			Review: clash.Review, Open: clash.Open(), Message: clash.Error,
 		}
@@ -279,6 +293,9 @@ func sidecarStorageMigrationOfCore(record *sidecar.SidecarMigration, driver bool
 			row.ClashId = sidecarIdOf(clash.ClashId)
 			for _, choice := range clash.Choices {
 				row.Choices.Add(string(choice))
+			}
+			for _, item := range clash.ReviewItems {
+				row.ReviewItems.Add(&SidecarMigrationReviewItem{ItemId: item.Id, Kind: item.Kind, Label: item.Label})
 			}
 		} else {
 			row.Choices.Add(SidecarMigrationRetry)
@@ -319,22 +336,30 @@ type sidecarControlStorageMigrationRepo struct {
 	Error         string `json:"error,omitempty"`
 }
 
+// One setting of a clash's review as the daemon names it.
+type sidecarControlStorageReviewItem struct {
+	Id    string `json:"id"`
+	Kind  string `json:"kind"`
+	Label string `json:"label"`
+}
+
 // One clash as the daemon names it.
 type sidecarControlStorageMigrationClash struct {
-	Clash        string   `json:"clash"`
-	Detected     bool     `json:"detected,omitempty"`
-	RepoId       *Id      `json:"repo_id"`
-	Reason       string   `json:"reason"`
-	WithRepoId   *Id      `json:"with_repo_id,omitempty"`
-	Name         string   `json:"name,omitempty"`
-	Kind         string   `json:"kind,omitempty"`
-	Choices      []string `json:"choices"`
-	KeepBothName string   `json:"keep_both_name,omitempty"`
-	Choice       string   `json:"choice,omitempty"`
-	Order        int      `json:"order,omitempty"`
-	Review       bool     `json:"review,omitempty"`
-	Open         bool     `json:"open"`
-	Error        string   `json:"error,omitempty"`
+	Clash        string                             `json:"clash"`
+	Detected     bool                               `json:"detected,omitempty"`
+	RepoId       *Id                                `json:"repo_id"`
+	Reason       string                             `json:"reason"`
+	WithRepoId   *Id                                `json:"with_repo_id,omitempty"`
+	Name         string                             `json:"name,omitempty"`
+	Kind         string                             `json:"kind,omitempty"`
+	Choices      []string                           `json:"choices"`
+	KeepBothName string                             `json:"keep_both_name,omitempty"`
+	Choice       string                             `json:"choice,omitempty"`
+	Order        int                                `json:"order,omitempty"`
+	Review       bool                               `json:"review,omitempty"`
+	ReviewItems  []*sidecarControlStorageReviewItem `json:"review_items,omitempty"`
+	Open         bool                               `json:"open"`
+	Error        string                             `json:"error,omitempty"`
 }
 
 // One migration as storage.migrations answers it.
@@ -375,11 +400,13 @@ type sidecarControlStorageMigrateReply struct {
 
 // storage.migrate's params.
 type sidecarControlStorageMigrateParams struct {
-	Network     string `json:"network,omitempty"`
-	Migration   string `json:"migration,omitempty"`
-	Destination string `json:"destination,omitempty"`
-	Clash       string `json:"clash,omitempty"`
-	Choice      string `json:"choice,omitempty"`
+	Network     string   `json:"network,omitempty"`
+	Migration   string   `json:"migration,omitempty"`
+	Destination string   `json:"destination,omitempty"`
+	Clash       string   `json:"clash,omitempty"`
+	Choice      string   `json:"choice,omitempty"`
+	Approve     bool     `json:"approve,omitempty"`
+	Approved    []string `json:"approved,omitempty"`
 }
 
 // storage.pause's and storage.resume's params.
@@ -434,7 +461,7 @@ func (self *sidecarControlStorageMigration) bound() *SidecarMigration {
 		}
 		row := &SidecarMigrationClash{
 			Detected: clash.Detected, Reason: clash.Reason, RepoId: clash.RepoId, WithRepoId: clash.WithRepoId,
-			Name: clash.Name, Kind: clash.Kind, Choices: NewStringList(), KeepBothName: clash.KeepBothName,
+			Name: clash.Name, Kind: clash.Kind, Choices: NewStringList(), ReviewItems: NewSidecarMigrationReviewItemList(), KeepBothName: clash.KeepBothName,
 			Choice: clash.Choice, Order: int32(min(max(clash.Order, 0), math.MaxInt32)), Review: clash.Review,
 			Open: clash.Open, Message: clash.Error,
 		}
@@ -442,6 +469,11 @@ func (self *sidecarControlStorageMigration) bound() *SidecarMigration {
 			row.ClashId = clashId
 		}
 		row.Choices.addAll(clash.Choices...)
+		for _, item := range clash.ReviewItems {
+			if item != nil {
+				row.ReviewItems.Add(&SidecarMigrationReviewItem{ItemId: item.Id, Kind: item.Kind, Label: item.Label})
+			}
+		}
 		if row.ClashId != nil && row.RepoId != nil {
 			clashOfRepo[row.RepoId.id] = row.ClashId
 		}
@@ -499,7 +531,9 @@ func (self *sidecarStorageRemoteBackend) callMigrate(ctx context.Context, method
 
 // See sidecarStorageBackend.
 func (self *sidecarStorageRemoteBackend) migrate(ctx context.Context, args *sidecarStorageMigrateArgs) (*SidecarMigration, error) {
-	params := &sidecarControlStorageMigrateParams{Network: self.network(), Choice: args.choice}
+	params := &sidecarControlStorageMigrateParams{
+		Network: self.network(), Choice: args.choice, Approve: args.approve, Approved: args.approved,
+	}
 	if args.migrationId != nil {
 		params.Migration = args.migrationId.String()
 	}

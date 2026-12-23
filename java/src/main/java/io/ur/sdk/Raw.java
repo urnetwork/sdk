@@ -2539,6 +2539,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_socket_listener_get_addr(long a0);
   long urnet_sidecar_socket_listener_get_grant_expires_millis(long a0);
   long urnet_sidecar_sockets_dial(long a0, String a1, long a2, PointerByReference a3);
+  long urnet_sidecar_sockets_dial_paired(long a0, String a1, String a2, long a3, PointerByReference a4);
   long urnet_sidecar_sockets_listen(long a0, String a1, long a2, PointerByReference a3);
   long urnet_sidecar_sockets_listen_expires(long a0, String a1, long a2, long a3, PointerByReference a4);
   void urnet_sidecar_ssh_session_close(long a0);
