@@ -8,6 +8,7 @@ package sdk
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -61,6 +62,31 @@ func TestSidecarListChangeCost(t *testing.T) {
 	large, change := cost(sidecarTestManyRows)
 	checkSidecarUpdateCost(t, "one row of a list", small, large)
 	t.Logf("one row of a list: %s", change)
+}
+
+// A change beside a list costs the same whether 10 rows are held or 200: the rows
+// are neither copied nor remembered to be compared.
+func TestSidecarChangeBesideAListCost(t *testing.T) {
+	cost := func(rowCount int) (cost sidecarUpdateCost) {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			source := newSidecarCountingTestSource(rowCount)
+			view := newSidecarTestListView(t, ownerCtx, source, sidecarTestListSettings(200, 200), false)
+			view.Start()
+			sidecarViewSettle()
+			if count := len(view.current().window.rows); count != rowCount {
+				t.Fatalf("the window has %d rows", count)
+			}
+			view.app.keepNone = true
+			cost = measureSidecarUpdate(t, func(i int) {
+				view.act(func() {
+					view.change(func(state *sidecarTestListState) { state.name = strconv.Itoa(i) })
+				})
+			})
+			view.Close()
+		})
+		return
+	}
+	checkSidecarUpdateCost(t, "a change beside a list", cost(10), cost(200))
 }
 
 // A piece of streamed text costs the same after 4 KiB of it as after 2 MiB, and
