@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
@@ -58,6 +58,9 @@ func (self *sidecarMailOwnerSource) readSecret(ctx context.Context, entryId stri
 
 // The code that a login makes now, "" for none.
 func (self *sidecarMailOwnerSource) readLoginCode(ctx context.Context, entryId string) (*sidecarDeskSecret, error) {
+	if sidecarMailSecretsBlocked != "" {
+		return nil, sidecarMailReadErrorOf(errSidecarMailNotLanded("show what a login holds"))
+	}
 	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (*sidecarDeskSecret, error) {
 		now := time.Now()
 		codes, err := mail.backend.oneTimeCodes(ctx, now.Add(-sidecarMailLoginCodeTimeout))
@@ -75,6 +78,9 @@ func (self *sidecarMailOwnerSource) readLoginCode(ctx context.Context, entryId s
 }
 
 func (self *sidecarMailOwnerSource) readSecrets(ctx context.Context, entryId string) (*sidecarDeskSecrets, error) {
+	if sidecarMailSecretsBlocked != "" {
+		return nil, sidecarMailReadErrorOf(errSidecarMailNotLanded("show what a login holds"))
+	}
 	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (*sidecarDeskSecrets, error) {
 		id, err := sidecar.ParseId(entryId)
 		if err != nil {
@@ -117,28 +123,6 @@ func (self *sidecarMailOwnerSource) readUses(ctx context.Context, entryId string
 			})
 		}
 		return uses, nil
-	})
-}
-
-// See sidecarMailCategorySource: only this device's own book draws one, so with
-// ur's daemon it is not available.
-func (self *sidecarMailOwnerSource) drawPassword(ctx context.Context, rules *sidecarDeskPasswordRules) (string, error) {
-	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (string, error) {
-		backend, local := mail.backend.(*sidecarMailCoreBackend)
-		if !local || backend == nil || backend.client == nil {
-			return "", &sidecarReadError{state: SidecarReadUnavailable, id: sidecarMailCodeUnavailable}
-		}
-		classes := []string{"lowercase"}
-		if rules.capital {
-			classes = append(classes, "uppercase")
-		}
-		if rules.digits {
-			classes = append(classes, "digits")
-		}
-		if rules.symbols {
-			classes = append(classes, "symbols")
-		}
-		return backend.client.GenerateBookPassword(ctx, rules.length, classes)
 	})
 }
 

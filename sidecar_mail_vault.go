@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // SidecarMail's vault calls (§15.8, §15.9's app seams, §18.5; SDK-M8-04, wired by sdk-mail-wiring): GetVaultEntries
 // and GetUsedAt(entry), with the one entry, field-wise update and deletion the book makes (sidecar_mail_book.go), each
