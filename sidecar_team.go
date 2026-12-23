@@ -87,6 +87,9 @@ type sidecarTeamSettings struct {
 	// The least time from one read's end to the next read, so a burst of events and actions reads once: 2 s.
 	// Non-positive reads again at once.
 	RefreshMinInterval time.Duration
+	// How long IsOwnerForMemberWithApi waits before it asks again for a lock another call holds: 5 ms. CallTimeout ends
+	// the wait.
+	OwnerCheckRetryWait time.Duration
 	// The days an invite lives when the request names none: 7, as ur admin members invite's. The server bounds it.
 	InviteDefaultExpireDays int
 	// The longest refusal message from the server that an answer or the state repeats, in bytes: 512; a longer one is
@@ -112,6 +115,7 @@ func defaultSidecarTeamSettings() *sidecarTeamSettings {
 		ReadTimeout:                 30 * time.Second,
 		RefreshInterval:             60 * time.Second,
 		RefreshMinInterval:          2 * time.Second,
+		OwnerCheckRetryWait:         5 * time.Millisecond,
 		InviteDefaultExpireDays:     7,
 		MessageMaxByteCount:         512,
 		UsageDayCount:               1,
@@ -398,6 +402,8 @@ type sidecarTeamRefusal struct {
 	LimitKey string `json:"limit_key,omitempty"`
 	// The wait a 429 asks for, in milliseconds.
 	RetryAfterMs int64 `json:"retry_after_ms,omitempty"`
+	// Another call held a lock, so this says nothing of the person. Never sent: a caller sees Code.
+	busy bool
 }
 
 // The team view controller of this Sidecar, made at the first call and the same one at every call after, the Sidecar
