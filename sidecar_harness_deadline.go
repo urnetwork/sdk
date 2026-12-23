@@ -84,28 +84,37 @@ func (self *SidecarHarness) ReviewFirstPass(agentId, runId string, revision int6
 
 // The daemon and in-process path use the same ownership and revision checks.
 func (self *SidecarHarness) runCard(params *sidecar.HarnessDeadlineParams) (string, error) {
+	card, err := self.runCardOf(params)
+	if err != nil {
+		return "", err
+	}
+	data, err := json.Marshal(card)
+	return string(data), err
+}
+
+// The card of exactly params' agent and, where it names one, its run.
+func (self *SidecarHarness) runCardOf(params *sidecar.HarnessDeadlineParams) (*sidecar.HarnessRunCard, error) {
 	var card *sidecar.HarnessRunCard
 	if self.harness == nil {
 		params.Network = self.network()
 		card = &sidecar.HarnessRunCard{}
 		if err := self.remote().call(self.ctx(), "harness.deadline", params, true, card); err != nil {
-			return "", err
+			return nil, err
 		}
 	} else {
 		agent, err := self.agent(params.Agent)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		card, err = self.harness.RunCardAction(self.ctx(), agent, params)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 	}
 	if card.Agent.String() != params.Agent || card.Clock.Run == (sidecar.Id{}) || params.Run != (sidecar.Id{}) && params.Run != card.Clock.Run {
-		return "", errors.New("the run card changed")
+		return nil, errors.New("the run card changed")
 	}
-	data, err := json.Marshal(card)
-	return string(data), err
+	return card, nil
 }
 
 // Changes only the three displayed deadline preferences in the editor's
