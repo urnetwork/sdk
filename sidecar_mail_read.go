@@ -145,6 +145,9 @@ type sidecarMailStatus struct {
 	MailIndexerKnown bool `json:"mail_indexer_known"`
 	// §15.6's prompt while mail is on and no mail indexer stands.
 	Prompt string `json:"prompt,omitempty"`
+	// What the member is told of an indexer enclave that reads their incoming mail, from its designation on
+	// (DESIGN-COMPUTE §11.10): who set it up and where it runs, from when, and what it reads. Text is all of it in words.
+	IndexerNotice *sidecarMailIndexerNotice `json:"indexer_notice,omitempty"`
 }
 
 // What the inbox and MarkSeen ask of SidecarMail's backend: the core's MailClient (sidecarMailCoreBackend) or ur
@@ -295,6 +298,7 @@ func (self *sidecarMailCoreBackend) status(ctx context.Context) (*sidecarMailSta
 	bound := &sidecarMailStatus{
 		Enabled: status.Enabled, Receiving: status.Receiver.Running, Listening: status.Receiver.Listening, Serving: status.Receiver.Serving,
 		ReceiverProblem: status.Receiver.Problem, MailIndexer: status.MailIndexer, MailIndexerKnown: status.MailIndexerKnown, Prompt: status.Prompt,
+		IndexerNotice: sidecarMailIndexerNoticeOf(status.IndexerNotice),
 	}
 	if status.Network != nil {
 		bound.StorageFull = status.Network.StorageFull
@@ -376,6 +380,22 @@ type sidecarControlMailStatusReply struct {
 	MailIndexer      bool   `json:"mail_indexer"`
 	MailIndexerKnown bool   `json:"mail_indexer_known"`
 	Prompt           string `json:"prompt,omitempty"`
+
+	IndexerNotice *sidecar.MailIndexerNotice `json:"indexer_notice,omitempty"`
+}
+
+// The core's notice with its words, which an app shows whole.
+type sidecarMailIndexerNotice struct {
+	*sidecar.MailIndexerNotice
+	Text string `json:"text"`
+}
+
+// The notice as the inbox shows it, nil for none.
+func sidecarMailIndexerNoticeOf(notice *sidecar.MailIndexerNotice) *sidecarMailIndexerNotice {
+	if notice == nil {
+		return nil
+	}
+	return &sidecarMailIndexerNotice{MailIndexerNotice: notice, Text: notice.Text()}
 }
 
 // A null reply of a read: none.
@@ -489,6 +509,7 @@ func (self *sidecarMailRemoteBackend) status(ctx context.Context) (*sidecarMailS
 	return &sidecarMailStatus{
 		Enabled: reply.Enabled, StorageFull: reply.StorageFull, Receiving: reply.Receiving, Listening: reply.Listening, Serving: reply.Serving,
 		ReceiverProblem: reply.Problem, MailIndexer: reply.MailIndexer, MailIndexerKnown: reply.MailIndexerKnown, Prompt: reply.Prompt,
+		IndexerNotice: sidecarMailIndexerNoticeOf(reply.IndexerNotice),
 	}, nil
 }
 

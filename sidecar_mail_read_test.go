@@ -184,6 +184,7 @@ func TestMailInboxRemoteCallsTheDaemon(t *testing.T) {
 	socketPath := testRemoteSocketPath(t)
 	daemon := newTestRemoteDaemon(t, socketPath)
 	message := testMailInboxMessage(1)
+	notice := &sidecar.MailIndexerNotice{EnclaveId: sidecar.NewId(), SetUpBy: sidecar.NewId(), MailAccess: "It reads each member's new mail."}
 	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
 		switch request.Method {
 		case sidecarControlMethodMailList:
@@ -200,7 +201,8 @@ func TestMailInboxRemoteCallsTheDaemon(t *testing.T) {
 		case sidecarControlMethodMailFlags:
 			return &sidecar.MailInboxFlagsResult{Taught: 1}, nil, true
 		case sidecarControlMethodMailStatus:
-			return map[string]any{"enabled": true, "receiving": true, "mail_indexer": true, "mail_indexer_known": true, "network_known": true}, nil, true
+			return map[string]any{"enabled": true, "receiving": true, "mail_indexer": true, "mail_indexer_known": true, "network_known": true,
+				"indexer_notice": notice}, nil, true
 		}
 		return nil, nil, false
 	}
@@ -236,6 +238,9 @@ func TestMailInboxRemoteCallsTheDaemon(t *testing.T) {
 	status := testMailInboxAnswerer(t)(inbox.Status())
 	if !status.Ok || status.Status == nil || !status.Status.Enabled || !status.Status.MailIndexer || status.Status.Prompt != "" {
 		t.Errorf("the remote status %+v", status)
+	}
+	if told := status.Status.IndexerNotice; told == nil || told.EnclaveId != notice.EnclaveId || !strings.Contains(told.Text, notice.MailAccess) {
+		t.Errorf("the remote status tells of the indexer enclave %+v", told)
 	}
 	marked := newTestEvsCallback[*SidecarResult]()
 	ids := NewStringList()
