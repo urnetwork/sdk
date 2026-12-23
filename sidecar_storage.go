@@ -36,8 +36,8 @@
 // holds its own island on Community with no store indexer, through the engines this sdk hands the core
 // (sidecar_storage_engines.go), and never the network store. The core's storage component asks api for the limits at
 // each generation on this sdk's hosts too (QD-1887), so an app knows its tier as a daemon does: its history,
-// restricted sessions and grace notices follow it. D-SDK-36's browser islands are a note only (M13a), and the js leg
-// has no Storage() yet.
+// restricted sessions and grace notices follow it. The js leg has no Storage(): D-SDK-36's browser island is
+// js/cmd/sidecarwasm's own (storage_engines_js.go), and its acts there are storage_acts_js.go's.
 
 package sdk
 
@@ -113,7 +113,7 @@ const (
 	sidecarStorageRefusedBackupHost     = "only a phone's island goes into its OS backup"
 	sidecarStorageRefusedIndexerRemove  = "removing the store indexer is not built yet"
 	sidecarStorageRefusedExportRunning  = "an export of this network is running into another folder"
-	sidecarStorageRefusedImportNotBuilt = "the export checked whole, but importing it as a migration source is not built yet"
+	sidecarStorageRefusedImportNotBuilt = "the export checked whole, but bringing it back over the store this device uses is not built yet"
 )
 
 // A storage refusal, as an act answers it: an answer for the app, never a fault.
@@ -204,7 +204,8 @@ type sidecarStorageBackend interface {
 	setStoreIndexer(ctx context.Context, sidecarId *Id, enclaveId *Id, signer SidecarPresenceSigner) (*SidecarStorageStatus, error)
 	// Runs the export to its end, progress called as it moves; folders, where set, opens dir.
 	export(ctx context.Context, dir string, folders SidecarStorageFolders, progress func(*sidecarStorageExport)) (*sidecarStorageExport, error)
-	importCheck(ctx context.Context, dir string, folders SidecarStorageFolders) error
+	importExport(ctx context.Context, dir string, folders SidecarStorageFolders) (string, error)
+	giveUpImport(ctx context.Context) error
 	migrations(ctx context.Context) ([]*SidecarMigration, error)
 	migrate(ctx context.Context, args *sidecarStorageMigrateArgs) (*SidecarMigration, error)
 	pause(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
@@ -872,15 +873,26 @@ func (self *SidecarStorage) Export(dir string, callback SidecarResultCallback) {
 	}()
 }
 
-// Checks an export's manifest in dir, writing nothing (storage.import, confirmed): the person's act. Listing it as a
-// migration source is not built in the core (storage_import.go), so a whole check answers STORAGE_REFUSED saying so,
-// as the daemon does, and one that fails its check STORAGE_EXPORT_INVALID.
+// Brings the export in dir back (storage.import, confirmed): the person's act. The export is checked whole before any
+// write, STORAGE_EXPORT_INVALID where it fails. On a device that keeps a store of its own, the store of devices that are
+// gone is restored beside it, and Value then says what it waits for, as the status' Restored does: "words", the 12 words
+// RecoverWithCode takes. A copy of the store this device uses answers STORAGE_REFUSED: the core brings none back over a
+// store in use. It takes as long as the export is large; one interrupted goes on at the next Import of the same export.
 func (self *SidecarStorage) Import(dir string, callback SidecarResultCallback) {
 	self.stateLock.Lock()
 	folders := self.folders
 	self.stateLock.Unlock()
+	go trace(func() {
+		restored, err := self.backend.importExport(self.ctx, dir, folders)
+		self.answer(callback, restored, err)
+	})
+}
+
+// Gives up the store Import brought back, until the 12 words took it into use: its copy on this device is deleted and
+// the export stays as it is (storage.import with give_up, confirmed).
+func (self *SidecarStorage) GiveUpImport(callback SidecarResultCallback) {
 	self.run1(func(ctx context.Context) error {
-		self.answer(callback, "", self.backend.importCheck(ctx, dir, folders))
+		self.answer(callback, "", self.backend.giveUpImport(ctx))
 		return nil
 	})
 }

@@ -284,7 +284,25 @@ func TestSidecarStorageRemoteSendsEachCallAsTheDaemonTakesIt(t *testing.T) {
 	if result := act(func(callback SidecarResultCallback) { storage.Import("/x", callback) }); result.Ok || result.Code != sidecar.StorageRefusalRefused {
 		t.Fatalf("import: %+v", result)
 	}
-	daemon.last(t, sidecar.DaemonMethodStorageImport, true, &sidecar.DaemonStorageFolderParams{})
+	imported := &sidecar.DaemonStorageImportParams{}
+	if daemon.last(t, sidecar.DaemonMethodStorageImport, true, imported); imported.Dir != "/x" || imported.GiveUp {
+		t.Fatalf("import asked %+v", imported)
+	}
+	// one that brought a store back names what it waits for, and it can be given up
+	daemon.on(sidecar.DaemonMethodStorageImport, &sidecar.DaemonStorageImportReply{
+		Import: &sidecar.DaemonStorageImportCheck{Directory: "export-1", RepoCount: 2}, Restored: sidecar.StorageRestoredWords,
+	})
+	if result := act(func(callback SidecarResultCallback) { storage.Import("/x", callback) }); !result.Ok || result.Value != sidecar.StorageRestoredWords {
+		t.Fatalf("an import that brought a store back: %+v", result)
+	}
+	daemon.on(sidecar.DaemonMethodStorageImport, &sidecar.DaemonStorageImportReply{})
+	if result := act(storage.GiveUpImport); !result.Ok {
+		t.Fatalf("giving it up: %+v", result)
+	}
+	givenUp := &sidecar.DaemonStorageImportParams{}
+	if daemon.last(t, sidecar.DaemonMethodStorageImport, true, givenUp); !givenUp.GiveUp || givenUp.Dir != "" {
+		t.Fatalf("giving up asked %+v", givenUp)
+	}
 }
 
 func TestSidecarStorageRemoteMigrationsDecodeTheDaemons(t *testing.T) {

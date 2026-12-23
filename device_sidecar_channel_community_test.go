@@ -15,6 +15,7 @@ import (
 	"crypto/sha256"
 	"encoding/gob"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -277,11 +278,9 @@ func TestDeviceForwardingCommunityTakesTheRolesPagesInTheComponent(t *testing.T)
 	rpc := &DeviceLocalRpc{deviceLocal: device}
 	var standing *DeviceRemoteForwardingCommunityStanding
 	page := testingForwardCommunityVectorsPage(forward.role.vectors, networkId)
-	// An otherwise usable page cannot carry a socket-only reach answer across
-	// the device channel. Refuse the whole page before advancing the log.
-	claim := &sidecar.ForwarderCommunityPairedFrame{
-		SidecarId: sidecar.Id(connect.NewId()), Answered: true, Address: "10.64.0.9", Routes: []string{"192.0.2.0/24"},
-	}
+	// An otherwise usable page cannot carry a reach answer its device did not
+	// sign. Refuse the whole page before advancing the log.
+	claim := &sidecar.ForwarderCommunityPairedFrame{SidecarId: sidecar.Id(connect.NewId()), SignedReach: []byte("an answer in the clear")}
 	page.Paired = [][]byte{claim.Marshal()}
 	if err := rpc.ForwardingCommunity(page, &standing); !errors.Is(err, sidecar.ErrForwarderCommunityRefused) || standing != nil {
 		t.Fatalf("unsigned paired answer: %+v, %v", standing, err)
@@ -516,5 +515,59 @@ func TestDeviceForwardingCommunityHandedBeforeTheWitness(t *testing.T) {
 	}
 	if olderCore.runs != 0 || len(older.witnesses) != 1 {
 		t.Fatalf("an older component: %d runs, %d witnesses", olderCore.runs, len(older.witnesses))
+	}
+}
+
+// A pairing made or ended hands the component the paired set at once, not at the next interval, though a peer that
+// unpaired this device files no entry in its log. A storage event that leaves the number as it was hands nothing.
+func TestDeviceForwardingCommunityHandedAtAPairing(t *testing.T) {
+	core := &testingCommunityCore{
+		testingSetupCore: &testingSetupCore{networkId: sidecar.Id(connect.NewId()), witnessPin: &bridge.AuthPin{Version: 5}},
+		page:             &sidecar.ForwarderCommunityPage{Paired: [][]byte{nil}}, handed: make(chan struct{}, 1),
+	}
+	local := testingCommunitySidecar(t, core, &testingCommunityChannel{
+		testingForwardingChannel: &testingForwardingChannel{},
+		standing:                 &DeviceRemoteForwardingCommunityStanding{Community: true, PageByteCount: 1 << 20},
+	})
+	local.forwardingState().settings.WitnessInterval = time.Hour
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		local.runForwardingWitness(ctx)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+	await := func(when string) {
+		t.Helper()
+		select {
+		case <-core.handed:
+		case <-time.After(testSidecarTimeout):
+			t.Fatalf("no page was handed %s", when)
+		}
+	}
+	await("at the loop's start")
+	for _, pairedCount := range []int{1, 0} {
+		local.events.offerFresh(sidecar.SidecarEvent{Kind: sidecar.SidecarEventStorage, Storage: &sidecar.SidecarStorageState{Paired: pairedCount}})
+		await(fmt.Sprintf("with %d devices paired", pairedCount))
+	}
+
+	for _, step := range []struct {
+		before int32
+		event  *SidecarEvent
+		woken  bool
+	}{
+		{event: &SidecarEvent{Kind: string(sidecar.SidecarEventStorage)}},
+		{event: &SidecarEvent{Kind: string(sidecar.SidecarEventStorage), Storage: &SidecarStorageStatus{PairedCount: 2}}, woken: true},
+		{before: 2, event: &SidecarEvent{Kind: string(sidecar.SidecarEventStorage), Storage: &SidecarStorageStatus{PairedCount: 2, QueuedCount: 7}}},
+		{before: 2, event: &SidecarEvent{Kind: string(sidecar.SidecarEventStorage), Storage: &SidecarStorageStatus{PairedCount: 1}}, woken: true},
+	} {
+		wake := &sidecarForwardingWitnessWake{wake: make(chan struct{}, 1), pairedCount: step.before}
+		wake.SidecarEventReceived(step.event)
+		if woken := len(wake.wake) != 0; woken != step.woken {
+			t.Errorf("woken %t by %+v after %d paired", woken, step.event.Storage, step.before)
+		}
 	}
 }
