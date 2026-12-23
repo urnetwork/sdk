@@ -24,10 +24,10 @@ package sdk
 // generated (isLogSecretGenerated).
 //
 // The rest are found by where they stand or how they begin: the password of a
-// link's login, socks5://user:<password>@host, and the credential of an
-// Authorization header; a hosted proxy's signed id, which is a login's name or
-// a host's; Stripe's client secrets, a Team's invitations, auth keys and SCIM
-// bearers, and api keys.
+// link's login, socks5://user:<password>@host, the credential of an
+// Authorization header and the values of a Cookie or Set-Cookie header; a hosted
+// proxy's signed id, which is a login's name or a host's; Stripe's client secrets,
+// a Team's invitations, auth keys and SCIM bearers, and api keys.
 //
 // One pass over the line, which allocates nothing when there is no secret, as
 // in most lines.
@@ -50,6 +50,10 @@ const (
 	logSecretKindLinkParameter
 	// a header's scheme and its credential
 	logSecretKindAuthorization
+	// a header's cookies, each a name and a value
+	logSecretKindCookie
+	// several in brackets, which are one secret, or one that looks generated
+	logSecretKindList
 )
 
 // The names, in lower case without "_" and "-", so that auth_code, authCode and
@@ -58,60 +62,101 @@ var logSecretNameKinds = map[string]logSecretKind{
 	"adoptcode":                 logSecretKindWords,
 	"adoptsecret":               logSecretKindAny,
 	"authcode":                  logSecretKindAny,
+	"awssecretaccesskey":        logSecretKindAny,
 	"balancecode":               logSecretKindAny,
+	"clientkeyseed":             logSecretKindAny,
+	"clientprivatekey":          logSecretKindAny,
 	"clientsecret":              logSecretKindAny,
 	"codeverifier":              logSecretKindAny,
 	"currentcode":               logSecretKindAny,
 	"envsecret":                 logSecretKindAny,
 	"ephemeralkeysecret":        logSecretKindAny,
+	"extenderkeyseedhex":        logSecretKindAny,
+	"extendermeasurementkeypem": logSecretKindAny,
+	"httpsecret":                logSecretKindAny,
 	"invitebearer":              logSecretKindAny,
+	"keybase64":                 logSecretKindAny,
+	"keyseed":                   logSecretKindAny,
 	"mnemonic":                  logSecretKindWords,
 	"newcode":                   logSecretKindAny,
+	"onetimecode":               logSecretKindAny,
+	"passphrase":                logSecretKindWords,
+	"passwd":                    logSecretKindAny,
 	"password":                  logSecretKindAny,
+	"passwordhistory":           logSecretKindList,
 	"paymentintentclientsecret": logSecretKindAny,
 	"presharedkey":              logSecretKindAny,
 	"privatekey":                logSecretKindAny,
 	"providesecretkey":          logSecretKindAny,
+	"providesecretkeybase64":    logSecretKindAny,
+	"providetlsprivatekeypem":   logSecretKindAny,
+	"recoverycode":              logSecretKindWords,
 	"resetcode":                 logSecretKindAny,
 	"scimbearer":                logSecretKindAny,
+	"secretaccesskey":           logSecretKindAny,
+	"secretbase32":              logSecretKindAny,
+	"seedhex":                   logSecretKindAny,
 	"seedphrase":                logSecretKindWords,
 	"setupintentclientsecret":   logSecretKindAny,
+	"setupsecret":               logSecretKindAny,
 	"sharecode":                 logSecretKindWords,
+	"tlscryptv2key":             logSecretKindAny,
 	"verifycode":                logSecretKindAny,
+	"wgpresharedkey":            logSecretKindAny,
 
-	"accesstoken":     logSecretKindGenerated,
-	"apikey":          logSecretKindGenerated,
-	"authjwt":         logSecretKindGenerated,
-	"authkey":         logSecretKindGenerated,
-	"authtoken":       logSecretKindGenerated,
-	"byclientjwt":     logSecretKindGenerated,
-	"byjwt":           logSecretKindGenerated,
-	"childjwt":        logSecretKindGenerated,
-	"clientsignature": logSecretKindGenerated,
-	"encryptionkey":   logSecretKindGenerated,
-	"hotkeysignature": logSecretKindGenerated,
-	"idtoken":         logSecretKindGenerated,
-	"jwt":             logSecretKindGenerated,
-	"purchasetoken":   logSecretKindGenerated,
-	"secret":          logSecretKindGenerated,
-	"signature":       logSecretKindGenerated,
-	"signedproxyid":   logSecretKindGenerated,
-	"sockettoken":     logSecretKindGenerated,
-	"statustoken":     logSecretKindGenerated,
-	"token":           logSecretKindGenerated,
-	"usertoken":       logSecretKindGenerated,
-	"walletsignature": logSecretKindGenerated,
-	"xaccesstoken":    logSecretKindGenerated,
-	"xapikey":         logSecretKindGenerated,
+	"accesstoken":       logSecretKindGenerated,
+	"apikey":            logSecretKindGenerated,
+	"authjwt":           logSecretKindGenerated,
+	"authkey":           logSecretKindGenerated,
+	"authtoken":         logSecretKindGenerated,
+	"awssessiontoken":   logSecretKindGenerated,
+	"byclientjwt":       logSecretKindGenerated,
+	"byjwt":             logSecretKindGenerated,
+	"childjwt":          logSecretKindGenerated,
+	"clientkey":         logSecretKindGenerated,
+	"clientsignature":   logSecretKindGenerated,
+	"devicecode":        logSecretKindGenerated,
+	"encryptionkey":     logSecretKindGenerated,
+	"ephemeralkey":      logSecretKindGenerated,
+	"hotkeysignature":   logSecretKindGenerated,
+	"idtoken":           logSecretKindGenerated,
+	"jwt":               logSecretKindGenerated,
+	"purchasetoken":     logSecretKindGenerated,
+	"refreshtoken":      logSecretKindGenerated,
+	"secret":            logSecretKindGenerated,
+	"secretkey":         logSecretKindGenerated,
+	"sessiontoken":      logSecretKindGenerated,
+	"signature":         logSecretKindGenerated,
+	"signedproxyid":     logSecretKindGenerated,
+	"signingkey":        logSecretKindGenerated,
+	"sockettoken":       logSecretKindGenerated,
+	"statustoken":       logSecretKindGenerated,
+	"subjecttoken":      logSecretKindGenerated,
+	"token":             logSecretKindGenerated,
+	"totp":              logSecretKindGenerated,
+	"totpsecret":        logSecretKindGenerated,
+	"usertoken":         logSecretKindGenerated,
+	"walletsignature":   logSecretKindGenerated,
+	"xaccesstoken":      logSecretKindGenerated,
+	"xamzsecuritytoken": logSecretKindGenerated,
+	"xamzsignature":     logSecretKindGenerated,
+	"xapikey":           logSecretKindGenerated,
+	"xgoogsignature":    logSecretKindGenerated,
 
 	"authorization":      logSecretKindAuthorization,
 	"proxyauthorization": logSecretKindAuthorization,
+	"cookie":             logSecretKindCookie,
+	"setcookie":          logSecretKindCookie,
 
-	// an oauth return's code, the pay page's client secret, and a hosted proxy's
-	// signed id
+	// an oauth return's code, the pay page's client secret, a hosted proxy's signed
+	// id, and what others' links call their keys and signatures
+	"auth":  logSecretKindLinkParameter,
 	"code":  logSecretKindLinkParameter,
 	"cs":    logSecretKindLinkParameter,
+	"key":   logSecretKindLinkParameter,
 	"proxy": logSecretKindLinkParameter,
+	"pwd":   logSecretKindLinkParameter,
+	"sig":   logSecretKindLinkParameter,
 }
 
 // The longest name as it is written, with its separators.
@@ -144,6 +189,11 @@ var logSecretSentenceWords = map[string]bool{
 	"expected": true, "failed": true, "incorrect": true, "is": true, "isn": true,
 	"must": true, "not": true, "refused": true, "rejected": true, "too": true,
 	"unchanged": true, "was": true, "wasn": true, "wrong": true,
+}
+
+// What a Set-Cookie header says of its cookie, in lower case.
+var logSecretCookieAttributes = map[string]bool{
+	"domain": true, "expires": true, "max-age": true, "path": true, "priority": true, "samesite": true,
 }
 
 // The schemes of an Authorization header whose credential is one word.
@@ -195,6 +245,8 @@ type logSecretScan struct {
 	// where the last value that did not look generated ends. A name inside it is
 	// not read for another one, so no part of a long value is read twice.
 	readEnd int
+	// where the last header of cookies ends
+	cookieEnd int
 }
 
 // The secret that the byte at i marks, [start, end), or -1, -1. Nothing before
@@ -203,6 +255,9 @@ func (self *logSecretScan) secretAt(from int, i int) (int, int) {
 	text := self.text
 	switch text[i] {
 	case '=':
+		if i < self.cookieEnd {
+			return logCookieSecret(text, from, i)
+		}
 		return self.namedSecret(from, i, i+1)
 	case ':':
 		if start, end := logLinkLogin(text, i, ":", "//", "@"); 0 <= start {
@@ -239,7 +294,7 @@ func (self *logSecretScan) secretAt(from int, i int) (int, int) {
 func (self *logSecretScan) namedSecret(from int, separatorStart int, valueStart int) (int, int) {
 	text := self.text
 	nameEnd := separatorStart
-	for from < nameEnd && text[nameEnd-1] == ' ' {
+	for from < nameEnd && isLogBlank(text[nameEnd-1]) {
 		nameEnd -= 1
 	}
 	// a json name's closing quote, and the backslashes before it when the json
@@ -252,8 +307,14 @@ func (self *logSecretScan) namedSecret(from int, separatorStart int, valueStart 
 		}
 	}
 	nameStart := nameEnd
-	for from < nameStart && isLogSecretNameByte(text[nameStart-1]) {
-		nameStart -= 1
+	for from < nameStart {
+		if isLogSecretNameByte(text[nameStart-1]) {
+			nameStart -= 1
+		} else if digitCount := logSecretNameDigits(text, from, nameStart); 0 < digitCount {
+			nameStart -= digitCount
+		} else {
+			break
+		}
 		if logSecretNameMaxLength < nameEnd-nameStart {
 			return -1, -1
 		}
@@ -281,11 +342,28 @@ func (self *logSecretScan) namedSecret(from int, separatorStart int, valueStart 
 	if kind == logSecretKindLinkParameter || text[separatorStart] == '%' {
 		return -1, -1
 	}
-	if kind == logSecretKindAuthorization {
+	switch kind {
+	case logSecretKindAuthorization:
 		return logAuthorizationSecret(text, valueStart)
+	case logSecretKindCookie:
+		if valueStart < self.cookieEnd {
+			return -1, -1
+		}
+		start, end := logCookiesBounds(text, valueStart)
+		self.cookieEnd = end
+		if value := text[start:end]; bytes.IndexByte(value, '=') < 0 && isLogSecretGenerated(value) && !isLogMask(value) && !isLogTokenForm(text, start, end) {
+			// one value without its cookie's name
+			return start, end
+		}
+		return -1, -1
+	case logSecretKindList:
+		if start, end := logListSecret(text, valueStart); 0 <= start {
+			return start, end
+		}
+		kind = logSecretKindGenerated
 	}
 	start := valueStart
-	for start < len(text) && (text[start] == ' ' || text[start] == '\t') {
+	for start < len(text) && isLogBlank(text[start]) {
 		start += 1
 	}
 	open := start
@@ -415,6 +493,19 @@ func isLogSecretNameByte(b byte) bool {
 	return 'a' <= b && b <= 'z' || 'A' <= b && b <= 'Z' || b == '_' || b == '-'
 }
 
+// How many digits before end are a part of a name, as in secret_base32 and v2_key:
+// one or two after a letter, which the 3F and 26 of an encoded ? and & are not.
+func logSecretNameDigits(text []byte, from int, end int) int {
+	n := 0
+	for from < end-n && n <= 2 && '0' <= text[end-n-1] && text[end-n-1] <= '9' {
+		n += 1
+	}
+	if 2 < n || from == end-n || !isLogSecretNameByte(text[end-n-1]) {
+		return 0
+	}
+	return n
+}
+
 // Whether a value that is not in quotes is a secret of kind.
 func isLogSecretValue(kind logSecretKind, value []byte) bool {
 	switch kind {
@@ -445,6 +536,9 @@ func logSecretWordOf(value []byte, word []byte) string {
 func isLogSecretGenerated(value []byte) bool {
 	if len(value) < logSecretGeneratedMinLength {
 		return false
+	}
+	if bytes.HasPrefix(value, []byte("-----BEGIN ")) {
+		return true
 	}
 	digit, small, underscore := false, false, false
 	for _, b := range value {
@@ -548,6 +642,10 @@ func logStructValueEndAny(text []byte, start int) int {
 
 func isLogQuote(b byte) bool {
 	return b == '"' || b == '\''
+}
+
+func isLogBlank(b byte) bool {
+	return b == ' ' || b == '\t'
 }
 
 func isLogEscapedSpace(b byte) bool {
@@ -775,7 +873,7 @@ func hasLogSuffixFold(text []byte, suffix string) bool {
 // the brackets and quotes that a header's list has: Bearer <credential>, or a
 // value without a scheme that looks generated.
 func logAuthorizationSecret(text []byte, start int) (int, int) {
-	for start < len(text) && (text[start] == ' ' || text[start] == '\t' || text[start] == '[' || text[start] == '\\' || isLogQuote(text[start])) {
+	for start < len(text) && (isLogBlank(text[start]) || text[start] == '[' || text[start] == '\\' || isLogQuote(text[start])) {
 		start += 1
 	}
 	end := logStructValueEndAny(text, start)
@@ -791,6 +889,81 @@ func logAuthorizationSecret(text []byte, start int) (int, int) {
 	secret := isLogSecretGenerated(value) || scheme == "basic" && isLogBasicLogin(value) ||
 		scheme == "bearer" && 8 <= len(value) && !isLogMask(value) && !isLogSmallWord(value)
 	if !secret || isLogTokenForm(text, start, end) {
+		return -1, -1
+	}
+	return start, end
+}
+
+// Where the cookies of a header are whose value starts at start. They end with the
+// line, at the quote or the bracket around the header, or at a backslash of one in
+// json.
+func logCookiesBounds(text []byte, start int) (int, int) {
+	for start < len(text) && (isLogBlank(text[start]) || text[start] == '[' || text[start] == '\\' || isLogQuote(text[start])) {
+		start += 1
+	}
+	for end := start; end < len(text); end += 1 {
+		switch text[end] {
+		case '\n', '\r', '\\', '\'', '`', ']', '}':
+			return start, end
+		case '"':
+			// around a cookie's value, as in a="b"; c=d
+			if text[end-1] != '=' {
+				return start, end
+			}
+			closeIndex := bytes.IndexAny(text[end+1:], "\"\r\n")
+			if closeIndex < 0 {
+				return start, len(text)
+			}
+			end += closeIndex + 1
+		}
+	}
+	return start, len(text)
+}
+
+// The value of a cookie whose = is at i, in a header's.
+func logCookieSecret(text []byte, from int, i int) (int, int) {
+	nameStart := i
+	for from < nameStart && i-nameStart <= logSecretNameMaxLength && isLogSecretNameByte(text[nameStart-1]) {
+		nameStart -= 1
+	}
+	if logSecretCookieAttributes[logSecretWordOf(text[nameStart:i], make([]byte, 0, logSecretNameMaxLength))] {
+		return -1, -1
+	}
+	start := i + 1
+	if start < len(text) && text[start] == '"' {
+		start += 1
+	}
+	end := logStructValueEndAny(text, start)
+	if end == start || isLogMask(text[start:end]) || isLogTokenForm(text, start, end) {
+		return -1, -1
+	}
+	return start, end
+}
+
+// The secrets of a list, ["a","b"] or [a b], as one: what is between its brackets.
+func logListSecret(text []byte, start int) (int, int) {
+	for start < len(text) && isLogBlank(text[start]) {
+		start += 1
+	}
+	if start == len(text) || text[start] != '[' {
+		return -1, -1
+	}
+	start += 1
+	end := start
+	for end < len(text) && text[end] != ']' {
+		quoteStart := end
+		for end < len(text) && text[end] == '\\' {
+			end += 1
+		}
+		if end < len(text) && text[end] == '"' {
+			escapeCount := end - quoteStart
+			end = min(logQuotedValueEnd(text, end+1, escapeCount, '"')+escapeCount, len(text))
+		}
+		if end < len(text) {
+			end += 1
+		}
+	}
+	if end == start || isLogMask(text[start:end]) {
 		return -1, -1
 	}
 	return start, end

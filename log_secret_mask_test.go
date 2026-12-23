@@ -72,6 +72,18 @@ func TestLogSecretsAreMaskedWhereverTheyAreWritten(t *testing.T) {
 		{"db.password=a=b=c kept", "a=b=c", "db.password=", " kept"},
 		{"mnemonic: " + testingLogSeedphrase, testingLogSeedphrase, "mnemonic: ", ""},
 		{"token = " + testingLogAuthCode, testingLogAuthCode, "token = ", ""},
+		{"PASSWORD\t= hunter2", "hunter2", "PASSWORD\t= ", ""},
+		{"password\t:\thunter2\tkept", "hunter2", "password\t:\t", "\tkept"},
+		{"passphrase: correct horse battery", "correct horse battery", "passphrase: ", ""},
+		{"recovery_code: " + testingLogSeedphrase, testingLogSeedphrase, "recovery_code: ", ""},
+		{`{"refresh_token":"` + testingLogAuthCode + `","expires_in":3600}`, testingLogAuthCode, `"refresh_token":"`, `","expires_in":3600}`},
+		{"VaultTotp{TotpSecret:" + testingLogAuthCode + " Digits:6}", testingLogAuthCode, "TotpSecret:", " Digits:6}"},
+		{"otpauth://totp/ur?secret=" + testingLogAuthCode + "&digits=6", testingLogAuthCode, "?secret=", "&digits=6"},
+		{`{"secret_base32":"MFRGG"}`, "MFRGG", `"secret_base32":"`, `"}`},
+		{`{"tls_crypt_v2_key":"-----BEGIN OpenVPN key-----\nc3lu\n"}`, `-----BEGIN OpenVPN key-----\nc3lu\n`, `"tls_crypt_v2_key":"`, `"}`},
+		{`{"client_key":"-----BEGIN PRIVATE KEY-----\nc3lu\n"}`, `-----BEGIN PRIVATE KEY-----\nc3lu\n`, `"client_key":"`, `"}`},
+		{`{"password_history":["a]b","hunter2"],"kept":[1]}`, `"a]b","hunter2"`, `"password_history":[`, `],"kept":[1]}`},
+		{"{PasswordHistory:[hunter1 hunter2] Kept:[1]}", "hunter1 hunter2", "PasswordHistory:[", "] Kept:[1]}"},
 		{"signature: " + testingLogSignature + ", again", testingLogSignature, "signature: ", ", again"},
 		{"PrivateKey = " + testingLogWgKey, testingLogWgKey, "PrivateKey = ", ""},
 		{"PresharedKey = " + testingLogWgKey + "\n", testingLogWgKey, "PresharedKey = ", "\n"},
@@ -99,6 +111,13 @@ func TestLogSecretsAreMaskedWhereverTheyAreWritten(t *testing.T) {
 		{"authorization: " + testingLogAuthCode, testingLogAuthCode, "authorization: ", ""},
 		{"sent Bearer " + testingLogAuthCode + " to it", testingLogAuthCode, "sent Bearer ", " to it"},
 		{"sent Basic dXNlcjpwYXNz to it", "dXNlcjpwYXNz", "sent Basic ", " to it"},
+		{"Cookie: theme=; session=s3cr3t", "s3cr3t", "Cookie: theme=; session=", ""},
+		{"curl -H 'Cookie: session=s3cr3t' x", "s3cr3t", "Cookie: session=", "' x"},
+		{"map[Accept:[*/*] Set-Cookie:[session=s3cr3t; Path=/; Max-Age=3600; HttpOnly]]", "s3cr3t", "session=", "; Path=/; Max-Age=3600; HttpOnly]]"},
+		{`{"set-cookie":"session=s3cr3t; Domain=ur.example; Secure","kept":1}`, "s3cr3t", `"session=`, `; Domain=ur.example; Secure","kept":1}`},
+		{`Cookie: session="s3cr3t"; theme=`, "s3cr3t", `session="`, `"; theme=`},
+		{"cookie: " + testingLogAuthCode, testingLogAuthCode, "cookie: ", ""},
+		{"https://store.example/drop?X-Amz-Signature=" + testingLogAuthCode + "&n=1", testingLogAuthCode, "X-Amz-Signature=", "&n=1"},
 		{"X-Api-Key: " + testingLogAuthCode, testingLogAuthCode, "X-Api-Key: ", ""},
 		// the ones that carry their own name
 		{"stripe refused " + testingLogStripe + " today", testingLogStripe, "stripe refused ", " today"},
@@ -145,6 +164,9 @@ func TestLogLinesWithoutASecretStayAsTheyAre(t *testing.T) {
 		"password: required", "password = expired", "Password: Missing.", "Authorization: missing", "Authorization: Bearer missing",
 		"password: must have 12 characters", "password: too short", "password: can't be empty", "Authorization: Bearer token is expired",
 		"{UserAuth:a Password: NetworkName:synthetic}", "password= name=synthetic", "PrivateKey = ", "mnemonic: none",
+		"cookie: none set", "Cookie: missing", "Set-Cookie: session=; Path=/account/2026/12/23; Expires=Wed, 23 Dec 2026", "cookies=3 cookie_count=12",
+		"password: (none)", "password: ", "passphrase: required", "recovery_code: missing", "refresh_token: expired", `{"password_history":[]}`, `{"totp":{"digits":6}}`,
+		"password hunter2", "token " + testingLogAuthCode, "pin=1234", "user_code=ABCD-EFGH", "http2=on ipv6=off sha256=0 v2_key=0", "https://ur.io/x?key=network_name&auth=none",
 		"authorization: denied by policy_2026_12_23", "the Basic plan, Basic authentication and a Bearer token", "signature: ed25519",
 		"a hosted proxy at https://api.proxy.example:8443/x and [2001:db8::1]:1080, see https://ur.io:443/a@b",
 		"postgres://alice:xxxxx@10.0.0.1/x", "https://alice@example.com/x", "mailto:alice@example.com", "git@example.com:a/b.git",
@@ -200,6 +222,50 @@ func TestLogSecretsLeaveAJwtToItsForm(t *testing.T) {
 	}
 }
 
+// A JWT behind a header's name goes through both steps of the redacted export: the
+// names' leaves it, and its form's masks it. The rest of the headers are the names'.
+func TestLogSecretsOfHeadersInARedactedExport(t *testing.T) {
+	jwt := "eyJhbGciOiJub25lIn0.eyJuZXR3b3JrIjoic3ludGhldGljIn0.c3ludGhldGlj"
+	options := NewExportOptions()
+	options.Redact = true
+	options.IncludePlatformLogs = true
+	options.AddPlatformLog("logcat.txt", "GET /account\nAuthorization: Bearer "+jwt+"\nAuthorization: Bearer opaque-Token.1\nCookie: session="+jwt+"; theme=s3cr3t\nAccept: text/plain\n")
+	content := testingExportedPlatformLog(t, options, "logcat.txt")
+	for _, secret := range []string{jwt, "eyJ", "c3ludGhldGlj", "opaque-Token.1", "s3cr3t"} {
+		if strings.Contains(content, secret) {
+			t.Errorf("%s is in %q", secret, content)
+		}
+	}
+	for _, kept := range []string{"GET /account\n", "\nAuthorization: Bearer <token:", "\nAuthorization: Bearer <secret:", "\nCookie: session=<token:", "; theme=<secret:", "\nAccept: text/plain\n"} {
+		if !strings.Contains(content, kept) {
+			t.Errorf("%q is not in %q", kept, content)
+		}
+	}
+}
+
+// What an export writes of a platform's log.
+func testingExportedPlatformLog(t *testing.T, options *ExportOptions, name string) string {
+	path := filepath.Join(t.TempDir(), "bundle.zip")
+	if _, err := ExportDiagnosticBundle(path, options); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := zip.OpenReader(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	file, err := reader.Open("platform/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	content, err := io.ReadAll(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(content)
+}
+
 // The redacted export masks a platform's log, a log file and the README alike; the
 // raw one keeps every line as it was written.
 func TestLogSecretsLeaveTheRawExportAsItIs(t *testing.T) {
@@ -209,24 +275,8 @@ func TestLogSecretsLeaveTheRawExportAsItIs(t *testing.T) {
 		options.Redact = redact
 		options.IncludePlatformLogs = true
 		options.AddPlatformLog("logcat.txt", line+"\n")
-		path := filepath.Join(t.TempDir(), "bundle.zip")
-		if _, err := ExportDiagnosticBundle(path, options); err != nil {
-			t.Fatal(err)
-		}
-		reader, err := zip.OpenReader(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer reader.Close()
-		file, err := reader.Open("platform/logcat.txt")
-		if err != nil {
-			t.Fatal(err)
-		}
-		content, err := io.ReadAll(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if kept := strings.Contains(string(content), line); kept == redact {
+		content := testingExportedPlatformLog(t, options, "logcat.txt")
+		if kept := strings.Contains(content, line); kept == redact {
 			t.Errorf("redact %t: %q", redact, content)
 		}
 	}
@@ -251,6 +301,7 @@ func TestLogSecretsCostOnePass(t *testing.T) {
 		"token=", "?code=", "&token=", "%3Fcode%3D", `"secret":"`, `\"secret\":\"`, `\\\"secret\\\":\\\"`, "_secret_", "pi_abcdefgh1_secret_", "ur-invite-", "urn_",
 		"{token:", "Seedphrase:a ", "=", "\\", "\"", "%3D", "a_", "password=x,",
 		"_token:", "_token:.", "_token=:", "password: ", "password : A:", "password=eyJ", "token='", `\token: \"`, "Authorization: Bearer ", "authorization:[", "Bearer ", "Basic YTpi",
+		"Cookie: ", "Cookie:a=", "cookie=", "cookie:[\"", "Cookie: path=", "=\"", "password_history:", "password_history:[", "password_history:[\"", "a22", "v2_key=",
 		"://a:", "://a:b@", "a:", ":\\/\\/a:", "%3A%2F%2Fa%3A", "%3A", "://abcdefghijklmnopqrstuvwxyz234567:", "%3A%2F%2Fabcdefghijklmnopqrstuvwxyz234567%3A", "a.", ".",
 	} {
 		text := []byte(strings.Repeat(part, 1024*1024/len(part)))
