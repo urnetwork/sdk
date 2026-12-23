@@ -4297,6 +4297,8 @@ def bind(lib):
     lib.urnet_sidecar_mail_mark_seen.restype = None
     lib.urnet_sidecar_mail_preview_block_sender.argtypes = [c_uint64, c_char_p, urnet_sidecar_block_batch_cb, c_void_p]
     lib.urnet_sidecar_mail_preview_block_sender.restype = None
+    lib.urnet_sidecar_mail_receive_network_mail_here.argtypes = [c_uint64, urnet_sidecar_result_cb, c_void_p]
+    lib.urnet_sidecar_mail_receive_network_mail_here.restype = None
     lib.urnet_sidecar_mail_replace_mail_record_key.argtypes = [c_uint64, c_char_p, urnet_sidecar_mail_records_cb, c_void_p]
     lib.urnet_sidecar_mail_replace_mail_record_key.restype = None
     lib.urnet_sidecar_mail_send.argtypes = [c_uint64, c_char_p, urnet_sidecar_result_cb, c_void_p]
@@ -4697,6 +4699,8 @@ def bind(lib):
     lib.urnet_sidecar_storage_export.restype = None
     lib.urnet_sidecar_storage_get_mail_store_receiver.argtypes = [c_uint64, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_storage_get_mail_store_receiver.restype = None
+    lib.urnet_sidecar_storage_give_up_import.argtypes = [c_uint64, urnet_sidecar_result_cb, c_void_p]
+    lib.urnet_sidecar_storage_give_up_import.restype = None
     lib.urnet_sidecar_storage_import.argtypes = [c_uint64, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_storage_import.restype = None
     lib.urnet_sidecar_storage_keeps_offline.argtypes = [c_uint64, c_char_p, urnet_sidecar_result_cb, c_void_p]

@@ -2348,6 +2348,7 @@ public interface Raw extends Library {
   long urnet_sidecar_mail_inbox(long a0);
   void urnet_sidecar_mail_mark_seen(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_mail_preview_block_sender(long a0, String a1, urnet_sidecar_block_batch_cb a2, Pointer a3);
+  void urnet_sidecar_mail_receive_network_mail_here(long a0, urnet_sidecar_result_cb a1, Pointer a2);
   void urnet_sidecar_mail_replace_mail_record_key(long a0, String a1, urnet_sidecar_mail_records_cb a2, Pointer a3);
   void urnet_sidecar_mail_send(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_mail_send_on_approval(long a0, String a1, urnet_sidecar_mail_approval_cb a2, Pointer a3, urnet_sidecar_result_cb a4, Pointer a5);
@@ -2548,6 +2549,7 @@ public interface Raw extends Library {
   void urnet_sidecar_storage_can_set_up_mail_store(long a0, urnet_sidecar_result_cb a1, Pointer a2);
   void urnet_sidecar_storage_export(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_storage_get_mail_store_receiver(long a0, urnet_sidecar_result_cb a1, Pointer a2);
+  void urnet_sidecar_storage_give_up_import(long a0, urnet_sidecar_result_cb a1, Pointer a2);
   void urnet_sidecar_storage_import(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_storage_keeps_offline(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   long urnet_sidecar_storage_migrations(long a0);

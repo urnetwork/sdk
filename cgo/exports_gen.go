@@ -36775,6 +36775,20 @@ func urnet_sidecar_mail_preview_block_sender(self C.uint64_t, messageId *C.char,
 	self_.PreviewBlockSender(goId(messageId, "urnet_sidecar_mail_preview_block_sender"), callback_)
 }
 
+//export urnet_sidecar_mail_receive_network_mail_here
+func urnet_sidecar_mail_receive_network_mail_here(self C.uint64_t, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_mail_receive_network_mail_here")
+	self_, ok := resolveHandle[*sdk.SidecarMail](uint64(self), "urnet_sidecar_mail_receive_network_mail_here")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.ReceiveNetworkMailHere(callback_)
+}
+
 //export urnet_sidecar_mail_replace_mail_record_key
 func urnet_sidecar_mail_replace_mail_record_key(self C.uint64_t, replacement *C.char, callback_result C.urnet_sidecar_mail_records_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_sidecar_mail_replace_mail_record_key")
@@ -39717,6 +39731,20 @@ func urnet_sidecar_storage_get_mail_store_receiver(self C.uint64_t, callback_res
 		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.GetMailStoreReceiver(callback_)
+}
+
+//export urnet_sidecar_storage_give_up_import
+func urnet_sidecar_storage_give_up_import(self C.uint64_t, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_storage_give_up_import")
+	self_, ok := resolveHandle[*sdk.SidecarStorage](uint64(self), "urnet_sidecar_storage_give_up_import")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.GiveUpImport(callback_)
 }
 
 //export urnet_sidecar_storage_import

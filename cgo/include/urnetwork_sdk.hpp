@@ -6723,6 +6723,8 @@ struct SidecarStorageStatus {
 	std::optional<std::string> migration;
 	std::optional<int32_t> paired_count;
 	std::optional<bool> pairing_pending;
+	std::optional<std::string> restored;
+	std::optional<int64_t> restored_export_millis;
 };
 
 struct SidecarEvent {
@@ -7054,6 +7056,8 @@ struct SidecarPrivacyRow {
 	bool CanRedactAll{};
 	bool CanErase{};
 	bool Recommended{};
+	std::string Progress{};
+	std::string Reasoning{};
 	std::optional<SidecarPrivacyCaveatList> Caveats;
 	int64_t Version{};
 };
@@ -29904,6 +29908,12 @@ inline void to_json(nlohmann::json& j, const SidecarStorageStatus& v) {
 	if (v.pairing_pending) {
 		j["pairing_pending"] = *v.pairing_pending;
 	}
+	if (v.restored) {
+		j["restored"] = *v.restored;
+	}
+	if (v.restored_export_millis) {
+		j["restored_export_millis"] = *v.restored_export_millis;
+	}
 }
 inline void from_json(const nlohmann::json& j, SidecarStorageStatus& v) {
 	if (!j.is_object()) {
@@ -30076,6 +30086,16 @@ inline void from_json(const nlohmann::json& j, SidecarStorageStatus& v) {
 		bool tmp{};
 		it->get_to(tmp);
 		v.pairing_pending = std::move(tmp);
+	}
+	if (auto it = j.find("restored"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.restored = std::move(tmp);
+	}
+	if (auto it = j.find("restored_export_millis"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.restored_export_millis = std::move(tmp);
 	}
 }
 
@@ -31913,6 +31933,8 @@ inline void to_json(nlohmann::json& j, const SidecarPrivacyRow& v) {
 	j["CanRedactAll"] = v.CanRedactAll;
 	j["CanErase"] = v.CanErase;
 	j["Recommended"] = v.Recommended;
+	j["Progress"] = v.Progress;
+	j["Reasoning"] = v.Reasoning;
 	if (v.Caveats) {
 		j["Caveats"] = *v.Caveats;
 	}
@@ -31972,6 +31994,12 @@ inline void from_json(const nlohmann::json& j, SidecarPrivacyRow& v) {
 	}
 	if (auto it = j.find("Recommended"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Recommended);
+	}
+	if (auto it = j.find("Progress"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Progress);
+	}
+	if (auto it = j.find("Reasoning"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Reasoning);
 	}
 	if (auto it = j.find("Caveats"); it != j.end() && !it->is_null()) {
 		SidecarPrivacyCaveatList tmp{};
@@ -41872,6 +41900,7 @@ public:
 	SidecarMailInbox inbox() const;
 	void markSeen(const std::optional<StringList>& message_ids, SidecarResultCallback callback) const;
 	void previewBlockSender(const std::string& message_id, SidecarBlockBatchCallback callback) const;
+	void receiveNetworkMailHere(SidecarResultCallback callback) const;
 	void replaceMailRecordKey(const std::string& replacement, SidecarMailRecordsCallback callback) const;
 	void send(const std::optional<SidecarDraft>& draft, SidecarResultCallback callback) const;
 	void sendOnApproval(const std::optional<SidecarDraft>& draft, SidecarMailApprovalListener listener, SidecarResultCallback callback) const;
@@ -42192,6 +42221,7 @@ public:
 	void canSetUpMailStore(SidecarResultCallback callback) const;
 	void export_(const std::string& dir, SidecarResultCallback callback) const;
 	void getMailStoreReceiver(SidecarResultCallback callback) const;
+	void giveUpImport(SidecarResultCallback callback) const;
 	void import(const std::string& dir, SidecarResultCallback callback) const;
 	void keepsOffline(const std::string& repo_id, SidecarResultCallback callback) const;
 	SidecarMigrations migrations() const;
@@ -65486,6 +65516,10 @@ inline void SidecarMail::previewBlockSender(const std::string& message_id, Sidec
 	auto* callback_fn = callback ? new SidecarBlockBatchCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_mail_preview_block_sender(handle(), message_id.c_str(), callback_fn ? &detail::oneshot_sidecar_block_batch : nullptr, callback_fn);
 }
+inline void SidecarMail::receiveNetworkMailHere(SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_mail_receive_network_mail_here(handle(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
 inline void SidecarMail::replaceMailRecordKey(const std::string& replacement, SidecarMailRecordsCallback callback) const {
 	auto* callback_fn = callback ? new SidecarMailRecordsCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_mail_replace_mail_record_key(handle(), replacement.c_str(), callback_fn ? &detail::oneshot_sidecar_mail_records : nullptr, callback_fn);
@@ -67061,6 +67095,10 @@ inline void SidecarStorage::export_(const std::string& dir, SidecarResultCallbac
 inline void SidecarStorage::getMailStoreReceiver(SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_storage_get_mail_store_receiver(handle(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void SidecarStorage::giveUpImport(SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_storage_give_up_import(handle(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
 inline void SidecarStorage::import(const std::string& dir, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;

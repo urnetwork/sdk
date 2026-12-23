@@ -4473,6 +4473,7 @@ void urnet_sidecar_mail_get_vault_entries(uint64_t self, urnet_sidecar_vault_ent
 uint64_t urnet_sidecar_mail_inbox(uint64_t self);
 void urnet_sidecar_mail_mark_seen(uint64_t self, const char* message_ids_json, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_preview_block_sender(uint64_t self, const char* message_id, urnet_sidecar_block_batch_cb callback_result, void* callback_user_data);
+void urnet_sidecar_mail_receive_network_mail_here(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_replace_mail_record_key(uint64_t self, const char* replacement, urnet_sidecar_mail_records_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_send(uint64_t self, const char* draft_json, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_send_on_approval(uint64_t self, const char* draft_json, urnet_sidecar_mail_approval_cb listener_on_mail_approval, void* listener_user_data, urnet_sidecar_result_cb callback_result, void* callback_user_data);
@@ -4733,6 +4734,7 @@ char* urnet_sidecar_storage_bar(uint64_t self);
 void urnet_sidecar_storage_can_set_up_mail_store(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_export(uint64_t self, const char* dir, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_get_mail_store_receiver(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+void urnet_sidecar_storage_give_up_import(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_import(uint64_t self, const char* dir, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_keeps_offline(uint64_t self, const char* repo_id, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 uint64_t urnet_sidecar_storage_migrations(uint64_t self);
@@ -10387,6 +10389,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   CanRedactAll: boolean
  *   CanErase: boolean
  *   Recommended: boolean
+ *   Progress: string
+ *   Reasoning: string
  *   Caveats: SidecarPrivacyCaveatList | null
  *   Version: number
  */
@@ -10646,6 +10650,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   migration?: string
  *   paired_count?: number
  *   pairing_pending?: boolean
+ *   restored?: string
+ *   restored_export_millis?: number
  */
 
 /* SidecarUsedAt (json):
