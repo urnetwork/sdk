@@ -226,6 +226,17 @@ var behavioralTypes = map[string]bool{
 	"SidecarAccountRowsViewController": true,
 	// A run's text, whose snapshot crosses as json from the version the app holds.
 	"SidecarSessionThreadViewController": true,
+	// Account's list, Team, Bridge and Connected apps
+	"SidecarTeamViewController":          true,
+	"SidecarTeamPeopleViewController":    true,
+	"SidecarTeamWaitingViewController":   true,
+	"SidecarTeamAddViewController":       true,
+	"SidecarTeamSignInViewController":    true,
+	"SidecarTeamDomainsViewController":   true,
+	"SidecarTeamAuditViewController":     true,
+	"SidecarBridgeViewController":        true,
+	"SidecarBridgeSignInViewController":  true,
+	"SidecarConnectedAppsViewController": true,
 	// Local settings access survives a closed foreground Harness.
 	"SidecarHarnessPreferences": true,
 	// A support message the app builds a piece at a time, its files named by their place in the app's own storage
