@@ -91,16 +91,24 @@ func (self *sidecarApprovalsCoreSource) pending(ctx context.Context) ([]*sidecar
 	items = slices.DeleteFunc(items, func(item *SidecarApprovalItem) bool {
 		return item.ApprovalId != nil && approvals.isDecided(sidecar.Id(item.ApprovalId.id))
 	})
-	return sidecarApprovalCardsOf(items, approvals.deviceNames(ctx)), nil
+	devices, _ := approvals.backend.devices(ctx)
+	cards := sidecarApprovalCardsOf(items, sidecarDeviceNamesOf(devices))
+	for _, card := range cards {
+		if item := card.proof.(*SidecarApprovalItem); item.Kind == SidecarApprovalKindRequest {
+			card.answerDevices = sidecarAnswerDevicesOf(devices, item.SidecarId)
+		}
+	}
+	return cards, nil
 }
 
 // The names of this member's own devices, none where they cannot be read.
 func (self *SidecarApprovals) deviceNames(ctx context.Context) map[sidecar.Id]string {
+	devices, _ := self.backend.devices(ctx)
+	return sidecarDeviceNamesOf(devices)
+}
+
+func sidecarDeviceNamesOf(devices []*SidecarDevice) map[sidecar.Id]string {
 	names := map[sidecar.Id]string{}
-	devices, err := self.backend.devices(ctx)
-	if err != nil {
-		return names
-	}
 	for _, device := range devices {
 		if device != nil && device.SidecarId != nil {
 			names[sidecar.Id(device.SidecarId.id)] = sidecarShownText(device.Name)
@@ -148,18 +156,6 @@ func sidecarApprovalAnswerOf(result *SidecarResult) sidecarApprovalAnswer {
 		answer.text = sidecarShownText(result.Message)
 	}
 	return answer
-}
-
-// Each kind's place: what is about who may enter comes before what an agent
-// asks, and that before access.
-func sidecarApprovalRank(kind string) int {
-	switch kind {
-	case SidecarApprovalKindRequest:
-		return 1
-	case SidecarApprovalKindAccessRequest:
-		return 2
-	}
-	return 0
 }
 
 // The items as they are shown. One with no id, or of an id that two items have,

@@ -1278,21 +1278,7 @@ func (self *sidecarApprovalsCoreBackend) devices(ctx context.Context) ([]*Sideca
 	if err != nil {
 		return nil, err
 	}
-	devices := []*SidecarDevice{}
-	for _, memberDevice := range memberDevices {
-		devices = append(devices, &SidecarDevice{
-			SidecarId:        newId([16]byte(memberDevice.SidecarId)),
-			Name:             memberDevice.Name,
-			This:             memberDevice.This,
-			ReadOnly:         memberDevice.ReadOnly,
-			Ephemeral:        memberDevice.Ephemeral,
-			CanApprove:       memberDevice.CanApprove,
-			State:            memberDevice.State,
-			AdmittedMillis:   sidecarMillisOf(memberDevice.AdmittedAt),
-			LastChangeMillis: sidecarMillisOf(memberDevice.LastChange),
-		})
-	}
-	return devices, nil
+	return sidecarDevicesOf(memberDevices), nil
 }
 
 // See sidecarApprovalsBackend.

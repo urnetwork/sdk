@@ -1165,6 +1165,8 @@ func (self *sidecarThreadLive) changeApprovalWithLock(approvalId string, change 
 	held := self.approvalWithLock(approvalId)
 	if held == nil {
 		return
+			// the snapshot has them, once they are read
+			AnswerDevices: NewStringList(),
 	}
 	row := held.copied()
 	approval := *held.Approval

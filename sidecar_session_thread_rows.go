@@ -375,6 +375,11 @@ type SidecarThreadRequestView struct {
 	// a disclosure's id and version: its words are read from Disclosures()
 	DisclosureId      string `json:"disclosure_id"`
 	DisclosureVersion int64  `json:"disclosure_version"`
+	// The member's other devices that can answer it, by name, the one added last first: to be named where this device
+	// may not decide it, never as one that is on now. At most three, or two and AnswerDevicesMore: or another of the
+	// person's devices. Empty where none is known, and then no device is named
+	AnswerDevices     *StringList `json:"answer_devices"`
+	AnswerDevicesMore bool        `json:"answer_devices_more"`
 	// it was answered, here or on another view, or its run ended
 	Closed bool `json:"closed"`
 	// it is cancelled by itself this long after it was asked, 0 for never
