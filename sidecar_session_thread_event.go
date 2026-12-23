@@ -180,6 +180,7 @@ type sidecarThreadContent struct {
 }
 
 type sidecarThreadWaited struct {
+	Cause      string `json:"cause"`
 	On         string `json:"on"`
 	Call       string `json:"call"`
 	DurationMs int64  `json:"duration_ms"`
@@ -224,6 +225,8 @@ type sidecarThreadParked struct {
 	// the zero id for one that waits for something else
 	Approval    string `json:"approval"`
 	WaitingOn   string `json:"waiting_on"`
+	Need        string `json:"need"`
+	NeedOf      string `json:"need_of"`
 	ChangedFrom string `json:"changed_from"`
 	Outcome     string `json:"outcome"`
 }
@@ -360,6 +363,7 @@ func sidecarThreadToolOf(callId string, name string, commandTool string, argumen
 func sidecarThreadSetDetails(tool *SidecarThreadToolView, details json.RawMessage) {
 	value := struct {
 		Kind       string                       `json:"kind"`
+		Need       string                       `json:"need"`
 		Diff       string                       `json:"diff"`
 		Objective  string                       `json:"objective"`
 		Queries    []string                     `json:"queries"`
@@ -374,6 +378,11 @@ func sidecarThreadSetDetails(tool *SidecarThreadToolView, details json.RawMessag
 		return
 	}
 	tool.Diff = sidecarThreadDiffOf(sidecarShownText(value.Diff))
+	// The core says it of a call that it refused, which then failed. The details of a parked call have its need too,
+	// which may be over since, and a tool's own details may say anything
+	if value.Need == SidecarThreadNeedsPrivateInputNotHere && tool.State == SidecarThreadToolFailed {
+		tool.Needs = value.Need
+	}
 	if value.Kind != "web_search" {
 		return
 	}

@@ -61,7 +61,7 @@ const (
 const (
 	// a warning about the chosen model: Text
 	SidecarThreadLinePickWarning = "pick_warning"
-	// a step was left for later: Text, and Detail why
+	// a step left the first pass for later: Text is its title, and Detail why
 	SidecarThreadLinePlanCut    = "plan_cut"
 	SidecarThreadLineCompacting = "compacting"
 	// from First tokens to about Second, 0 for not known
@@ -99,6 +99,25 @@ const (
 	SidecarThreadToolParked = "parked"
 	// the run ended, or was stopped, before it answered
 	SidecarThreadToolStopped = "stopped"
+)
+
+// What a parked tool call waits for, or a failed one was refused for want of (SidecarThreadToolView.Needs), by the core's
+// own ids (sidecar.HarnessCallNeed). Keep these untyped so gomobile exports them on every app platform.
+const (
+	// ApprovalId names it
+	SidecarThreadNeedsApproval = "approval"
+	// a value the person types into the private dialog (T42) of the device that runs the agent: no other device takes it
+	SidecarThreadNeedsPrivateInput = "private_input"
+	// the call was refused, since that device has no such dialog or can't check that it is the person
+	SidecarThreadNeedsPrivateInputNotHere = "private_input_not_here"
+	// the end of the person's own edit of the file NeedsOf
+	SidecarThreadNeedsFile = "file"
+	// the person's reading of the disclosure NeedsOf
+	SidecarThreadNeedsDisclosure = "disclosure"
+	// a service connected on the device that runs the agent
+	SidecarThreadNeedsConnection = "connection"
+	// a yes in a dialog, which is no approval
+	SidecarThreadNeedsConfirmation = "confirmation"
 )
 
 // The sizes of what a row holds. They are what a screen can use of it: the whole
@@ -252,9 +271,14 @@ type SidecarThreadToolView struct {
 	JobReason    string `json:"job_reason"`
 	JobError     string `json:"job_error"`
 	QueuedMillis int64  `json:"queued_millis"`
-	// what it is parked for, the approval among that if it is one, and what became
-	// of it once that was decided: ran, changed, refused, denied, expired or
-	// withdrawn
+	// a SidecarThreadNeeds* while it is parked, or once it was refused for want of
+	// it; "" for another call, and where the harness is of a release that tells
+	// none: then it waits for something
+	Needs   string `json:"needs"`
+	NeedsOf string `json:"needs_of"`
+	// what it is parked for in the core's own English, not to be shown where Needs
+	// says it; the approval among that if it is one; and what became of it once
+	// that was decided: ran, changed, refused, denied, expired or withdrawn
 	ParkedOn      string `json:"parked_on"`
 	ApprovalId    string `json:"approval_id"`
 	ParkedOutcome string `json:"parked_outcome"`
@@ -351,6 +375,11 @@ type SidecarThreadApprovalView struct {
 	Evidence *StringList `json:"evidence"`
 	// "" while it waits, else approved, denied, expired, cancelled or resolved
 	State string `json:"state"`
+	// The member's other devices that can answer it, by name, the one added last first: to be named where this device
+	// may not decide it, never as one that is on now. At most three, or two and AnswerDevicesMore: or another of the
+	// person's devices. Empty where none is known, and then no device is named
+	AnswerDevices     *StringList `json:"answer_devices"`
+	AnswerDevicesMore bool        `json:"answer_devices_more"`
 	// this device's own check decided it, not the person, and what it noted
 	Automatic bool   `json:"automatic"`
 	Note      string `json:"note"`
@@ -375,11 +404,6 @@ type SidecarThreadRequestView struct {
 	// a disclosure's id and version: its words are read from Disclosures()
 	DisclosureId      string `json:"disclosure_id"`
 	DisclosureVersion int64  `json:"disclosure_version"`
-	// The member's other devices that can answer it, by name, the one added last first: to be named where this device
-	// may not decide it, never as one that is on now. At most three, or two and AnswerDevicesMore: or another of the
-	// person's devices. Empty where none is known, and then no device is named
-	AnswerDevices     *StringList `json:"answer_devices"`
-	AnswerDevicesMore bool        `json:"answer_devices_more"`
 	// it was answered, here or on another view, or its run ended
 	Closed bool `json:"closed"`
 	// it is cancelled by itself this long after it was asked, 0 for never
@@ -540,6 +564,9 @@ type SidecarThreadLineView struct {
 
 // How much of text a piece of a message takes that holds heldByteCount bytes
 // already, and whether that ends the piece. Text cut as it comes, at any places,
+	// of SidecarThreadLineWaited: person, approval, job, agent, provider, store, session, device, key or host, or a
+	// cause a later core adds. The line is a sentence for it; its Text, the Harness's own words, is not shown
+	WaitCause string `json:"wait_cause"`
 // makes the same pieces as the whole does.
 func sidecarThreadPieceCut(heldByteCount int, text string) (byteCount int, ends bool) {
 	room := sidecarThreadPieceMaxByteCount - heldByteCount

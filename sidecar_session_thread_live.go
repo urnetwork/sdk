@@ -149,6 +149,8 @@ type sidecarThreadCallState struct {
 
 	parked     bool
 	parkedOn   string
+	needs      string
+	needsOf    string
 	approvalId string
 	outcome    string
 }
@@ -559,7 +561,7 @@ func (self *sidecarThreadLive) applyWithLock(event *sidecarThreadEvent) {
 	case sidecarThreadEventWork:
 		self.workedWithLock(event)
 	case sidecarThreadEventPlanCut:
-		step, why := sidecarThreadWords(event.Cut.Step), sidecarThreadWords(event.Cut.Why)
+		step, why := self.stepTitleWithLock(event.Cut.Step), sidecarThreadWords(event.Cut.Why)
 		if strings.TrimSpace(step) != "" && strings.TrimSpace(why) != "" {
 			self.addLineWithLock(&SidecarThreadLineView{What: SidecarThreadLinePlanCut, Text: step, Detail: why})
 		}
@@ -984,6 +986,10 @@ func (self *sidecarThreadCallState) applyTo(row *SidecarThreadRow, tool *Sidecar
 	if self.parked {
 		tool.ParkedOn = self.parkedOn
 		tool.ApprovalId = self.approvalId
+		tool.Needs, tool.NeedsOf = "", ""
+		if self.outcome == "" || self.outcome == "changed" || self.needs == SidecarThreadNeedsPrivateInputNotHere {
+			tool.Needs, tool.NeedsOf = self.needs, self.needsOf
+		}
 		tool.ParkedOutcome = self.outcome
 		switch self.outcome {
 		case "", "changed":
@@ -1082,6 +1088,8 @@ func (self *sidecarThreadLive) jobWithLock(event *sidecarThreadEvent) {
 		parked:     state.parked,
 		parkedOn:   state.parkedOn,
 		approvalId: state.approvalId,
+		needs:      state.needs,
+		needsOf:    state.needsOf,
 		outcome:    state.outcome,
 	}
 	if event.Output != "" {
@@ -1092,6 +1100,18 @@ func (self *sidecarThreadLive) jobWithLock(event *sidecarThreadEvent) {
 }
 
 // A call waits, for an approval mostly, while the agent goes on, or that ended.
+// What a call waits for. An id that this release has no name for is none.
+func sidecarThreadNeedsOf(need string, needOf string) (string, string) {
+	switch need {
+	case SidecarThreadNeedsFile, SidecarThreadNeedsDisclosure:
+		return need, sidecarExactText(needOf)
+	case SidecarThreadNeedsApproval, SidecarThreadNeedsPrivateInput, SidecarThreadNeedsPrivateInputNotHere,
+		SidecarThreadNeedsConnection, SidecarThreadNeedsConfirmation:
+		return need, ""
+	}
+	return "", ""
+}
+
 func (self *sidecarThreadLive) parkedWithLock(event *sidecarThreadEvent) {
 	parked := event.Parked
 	if parked == nil || parked.Call == "" {
@@ -1101,6 +1121,7 @@ func (self *sidecarThreadLive) parkedWithLock(event *sidecarThreadEvent) {
 	state.parked = true
 	state.parkedOn = sidecarThreadWords(parked.WaitingOn)
 	state.approvalId = ""
+	state.needs, state.needsOf = sidecarThreadNeedsOf(parked.Need, parked.NeedOf)
 	if strings.Trim(parked.Approval, "0-") != "" {
 		state.approvalId = parked.Approval
 	}
@@ -1144,6 +1165,8 @@ func (self *sidecarThreadLive) approvalAskedWithLock(event *sidecarThreadEvent) 
 			Tainted:   event.Tainted,
 			Evidence:  sidecarThreadWordList(event.Evidence),
 		},
+			// the snapshot has them, once they are read
+			AnswerDevices: NewStringList(),
 	})
 }
 
@@ -1165,8 +1188,6 @@ func (self *sidecarThreadLive) changeApprovalWithLock(approvalId string, change 
 	held := self.approvalWithLock(approvalId)
 	if held == nil {
 		return
-			// the snapshot has them, once they are read
-			AnswerDevices: NewStringList(),
 	}
 	row := held.copied()
 	approval := *held.Approval
@@ -1241,7 +1262,9 @@ func (self *sidecarThreadLive) agentEndedWithLock(event *sidecarThreadEvent) {
 		if on == "" || wait.DurationMs < sidecarThreadLongWaitMillis {
 			continue
 		}
-		self.addLineWithLock(&SidecarThreadLineView{What: SidecarThreadLineWaited, Text: on, Detail: callId, First: wait.DurationMs}).Untrusted = true
+		self.addLineWithLock(&SidecarThreadLineView{
+			What: SidecarThreadLineWaited, Text: on, Detail: callId, First: wait.DurationMs, WaitCause: strings.TrimSpace(wait.Cause),
+		}).Untrusted = true
 	}
 }
 
@@ -1326,6 +1349,19 @@ func (self *sidecarThreadLive) workedWithLock(event *sidecarThreadEvent) {
 }
 
 func (self *sidecarThreadLive) waitWithLock(event *sidecarThreadEvent) {
+// A plan's step by its title: the core names it by the id the agent gave it, which shows only where the plan that has
+// it was not seen.
+func (self *sidecarThreadLive) stepTitleWithLock(stepId string) string {
+	if self.work != nil && self.work.work != nil {
+		for i := range self.work.work.Steps {
+			if step := &self.work.work.Steps[i]; step.Id == stepId && strings.TrimSpace(step.Title) != "" {
+				return step.Title
+			}
+		}
+	}
+	return sidecarThreadWords(stepId)
+}
+
 	wait := &sidecarThreadWaiting{}
 	if len(event.Wait) == 0 || !sidecarThreadDecode(event.Wait, wait) || wait.Id == 0 {
 		return
