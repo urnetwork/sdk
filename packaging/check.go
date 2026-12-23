@@ -93,6 +93,7 @@ if e.VERSION != m.version("urnetwork"): raise SystemExit("the egress says versio
 		command(temp, e, python, "-c", egress)
 	case "java":
 		validateJars(artifacts)
+		validateGradleModule(artifacts, manifest.Version)
 		// Maven may select a different JDK from PATH, including its wrapper default.
 		// Keep its JAVA_HOME semantics; validate the selected JVM against the package.
 		java := func() string {
@@ -235,7 +236,7 @@ Raw.urnet_network_space_manager_close(handle.Value);
 func validateJars(artifacts []string) {
 	for _, file := range artifacts {
 		name := filepath.Base(file)
-		if !strings.HasSuffix(name, ".jar") || strings.HasSuffix(name, "-javadoc.jar") || strings.HasPrefix(name, androidPackageName+"-") {
+		if !strings.HasSuffix(name, ".jar") || strings.HasSuffix(name, "-javadoc.jar") || strings.HasSuffix(name, "-android-sources.jar") {
 			continue
 		}
 		files := zipFiles(file)

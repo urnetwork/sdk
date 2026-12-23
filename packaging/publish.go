@@ -354,15 +354,11 @@ func mavenBundle(artifacts []string, version, dir string) string {
 	found := false
 	for _, p := range artifacts {
 		ext := filepath.Ext(p)
-		if ext != ".jar" && ext != ".aar" && ext != ".pom" {
+		if ext != ".jar" && ext != ".aar" && ext != ".pom" && ext != ".module" {
 			continue
 		}
 		found = true
-		artifact := packageName
-		if strings.HasPrefix(filepath.Base(p), androidPackageName+"-") {
-			artifact = androidPackageName
-		}
-		target := filepath.Join(temp, "io/ur", artifact, version, filepath.Base(p))
+		target := filepath.Join(temp, "io/ur", packageName, version, filepath.Base(p))
 		copyFile(p, target)
 		args := []string{"--batch", "--yes", "--armor", "--detach-sign", "--local-user", os.Getenv("SDK_GPG_KEY_ID"), "--output", target + ".asc"}
 		if password, ok := os.LookupEnv("SDK_GPG_PASSPHRASE"); ok {

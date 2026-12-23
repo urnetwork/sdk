@@ -120,7 +120,7 @@ func TestJavaJarsCarryTheLicenseAndTheSourcesNoLibraries(t *testing.T) {
 		"jar without license":    {"urnetwork-1.2.3.jar", []string{library, "META-INF/NOTICE"}, "lacks META-INF/LICENSE"},
 		"sources":                {"urnetwork-1.2.3-sources.jar", append([]string{"native/manifest.json"}, legal...), ""},
 		"sources with libraries": {"urnetwork-1.2.3-sources.jar", append([]string{library}, legal...), "carries the native library"},
-		"android sources":        {"urnetwork-android-1.2.3-sources.jar", []string{"Sdk.java"}, ""},
+		"android sources":        {"urnetwork-1.2.3-android-sources.jar", []string{"Sdk.java"}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), c.file)

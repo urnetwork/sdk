@@ -22,9 +22,9 @@ func packageMobile(language string) {
 		require(exists(aar) && exists(sources), "build the Android SDK first, or set SDK_ANDROID_AAR and SDK_ANDROID_SOURCES")
 		out := path("java/dist/artifacts")
 		mkdir(out)
-		base := androidPackageName + "-" + v
+		base := packageName + "-" + v
 		copyFile(aar, filepath.Join(out, base+".aar"))
-		copyFile(sources, filepath.Join(out, base+"-sources.jar"))
+		copyFile(sources, filepath.Join(out, base+"-android-sources.jar"))
 		temp, cleanup := temporary("urnetwork-android-javadoc-")
 		defer cleanup()
 		sourcePaths := []string{}
@@ -59,21 +59,13 @@ func packageMobile(language string) {
 		textFile(filepath.Join(temp, "sources.txt"), strings.Join(sourcePaths, "\n")+"\n")
 		command(temp, nil, "javadoc", "-quiet", "-Xdoclint:none", "-classpath", filepath.Join(temp, "classes.jar")+string(os.PathListSeparator)+androidJar,
 			"-d", filepath.Join(temp, "docs"), "@"+filepath.Join(temp, "sources.txt"))
-		zipTree(filepath.Join(temp, "docs"), filepath.Join(out, base+"-javadoc.jar"))
-		validateJavadoc(filepath.Join(out, base+"-javadoc.jar"))
-		textFile(filepath.Join(out, base+".pom"), fmt.Sprintf(`<project xmlns="http://maven.apache.org/POM/4.0.0">
-<modelVersion>4.0.0</modelVersion><groupId>io.ur</groupId><artifactId>%s</artifactId>
-<version>%s</version><packaging>aar</packaging><name>URnetwork Android SDK</name>
-<description>URnetwork gomobile Android binding</description><url>https://ur.io</url>
-<licenses><license><name>MPL-2.0</name><url>https://mozilla.org/MPL/2.0/</url></license></licenses>
-<scm><url>https://github.com/urnetwork/sdk</url></scm>
-<developers><developer><id>urnetwork</id><name>URnetwork</name><email>support@ur.io</email></developer></developers>
-</project>
-`, androidPackageName, v))
+		zipTree(filepath.Join(temp, "docs"), filepath.Join(out, base+"-android-javadoc.jar"))
+		validateJavadoc(filepath.Join(out, base+"-android-javadoc.jar"))
 		manifestFile := path("java/dist/manifest.json")
 		var inv inventory
 		jsonRead(manifestFile, &inv)
 		require(inv.Version == v, "Android and desktop JVM package versions differ")
+		writeGradleModule(out, v)
 		inv.Artifacts = artifactsIn(out)
 		jsonWrite(manifestFile, inv)
 	case "swift":
