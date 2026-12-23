@@ -4201,6 +4201,7 @@ void urnet_sidecar_cloud_setup_sign_in_to(uint64_t self, const char* resource_id
 void urnet_sidecar_cloud_setup_start(uint64_t self, const char* resource_id, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_cloud_setup_status(uint64_t self, urnet_sidecar_cloud_resource_list_cb callback_result, void* callback_user_data);
 void urnet_sidecar_cloud_setup_stop(uint64_t self, const char* resource_id, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+void urnet_sidecar_cloud_setup_update(uint64_t self, const char* resource_id, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 
 /* ----- SidecarCompute ----- */
 
@@ -9816,6 +9817,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   label?: string
  *   holder?: string
  *   holds_store?: boolean
+ *   update_offered?: boolean
  *   monthly_micros?: number
  *   code?: string
  *   message?: string

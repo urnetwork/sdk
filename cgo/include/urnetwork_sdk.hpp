@@ -6552,6 +6552,7 @@ struct SidecarCloudResource {
 	std::optional<std::string> label;
 	std::optional<std::string> holder;
 	std::optional<bool> holds_store;
+	std::optional<bool> update_offered;
 	std::optional<int64_t> monthly_micros;
 	std::optional<std::string> code;
 	std::optional<std::string> message;
@@ -28949,6 +28950,9 @@ inline void to_json(nlohmann::json& j, const SidecarCloudResource& v) {
 	if (v.holds_store) {
 		j["holds_store"] = *v.holds_store;
 	}
+	if (v.update_offered) {
+		j["update_offered"] = *v.update_offered;
+	}
 	if (v.monthly_micros) {
 		j["monthly_micros"] = *v.monthly_micros;
 	}
@@ -29025,6 +29029,11 @@ inline void from_json(const nlohmann::json& j, SidecarCloudResource& v) {
 		bool tmp{};
 		it->get_to(tmp);
 		v.holds_store = std::move(tmp);
+	}
+	if (auto it = j.find("update_offered"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.update_offered = std::move(tmp);
 	}
 	if (auto it = j.find("monthly_micros"); it != j.end() && !it->is_null()) {
 		int64_t tmp{};
@@ -41549,6 +41558,7 @@ public:
 	void start(const std::string& resource_id, SidecarResultCallback callback) const;
 	void status(SidecarCloudResourceListCallback callback) const;
 	void stop(const std::string& resource_id, SidecarResultCallback callback) const;
+	void update(const std::string& resource_id, SidecarResultCallback callback) const;
 };
 
 class SidecarCompute final : public detail::Handle {
@@ -63732,6 +63742,10 @@ inline void SidecarCloudSetup::status(SidecarCloudResourceListCallback callback)
 inline void SidecarCloudSetup::stop(const std::string& resource_id, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_cloud_setup_stop(handle(), resource_id.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void SidecarCloudSetup::update(const std::string& resource_id, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_cloud_setup_update(handle(), resource_id.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
 inline void SidecarCompute::acceptTerms(const std::string& version) const {
 	char* err_c = nullptr;

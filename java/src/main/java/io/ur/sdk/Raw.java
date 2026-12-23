@@ -2127,6 +2127,7 @@ public interface Raw extends Library {
   void urnet_sidecar_cloud_setup_start(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_cloud_setup_status(long a0, urnet_sidecar_cloud_resource_list_cb a1, Pointer a2);
   void urnet_sidecar_cloud_setup_stop(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
+  void urnet_sidecar_cloud_setup_update(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   byte urnet_sidecar_compute_accept_terms(long a0, String a1, PointerByReference a2);
   long urnet_sidecar_compute_add_listener(long a0, urnet_sidecar_compute_cb a1, Pointer a2);
   byte urnet_sidecar_compute_answer_overrun(long a0, String a1, String a2, PointerByReference a3);

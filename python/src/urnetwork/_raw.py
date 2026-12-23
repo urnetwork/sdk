@@ -3855,6 +3855,8 @@ def bind(lib):
     lib.urnet_sidecar_cloud_setup_status.restype = None
     lib.urnet_sidecar_cloud_setup_stop.argtypes = [c_uint64, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_cloud_setup_stop.restype = None
+    lib.urnet_sidecar_cloud_setup_update.argtypes = [c_uint64, c_char_p, urnet_sidecar_result_cb, c_void_p]
+    lib.urnet_sidecar_cloud_setup_update.restype = None
     lib.urnet_sidecar_compute_accept_terms.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_compute_accept_terms.restype = c_bool
     lib.urnet_sidecar_compute_add_listener.argtypes = [c_uint64, urnet_sidecar_compute_cb, c_void_p]

@@ -2013,6 +2013,7 @@ EXPORTS
 	urnet_sidecar_cloud_setup_start
 	urnet_sidecar_cloud_setup_status
 	urnet_sidecar_cloud_setup_stop
+	urnet_sidecar_cloud_setup_update
 	urnet_sidecar_compute
 	urnet_sidecar_compute_accept_terms
 	urnet_sidecar_compute_add_listener

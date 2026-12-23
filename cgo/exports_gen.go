@@ -33482,6 +33482,20 @@ func urnet_sidecar_cloud_setup_stop(self C.uint64_t, resourceId *C.char, callbac
 	self_.Stop(goId(resourceId, "urnet_sidecar_cloud_setup_stop"), callback_)
 }
 
+//export urnet_sidecar_cloud_setup_update
+func urnet_sidecar_cloud_setup_update(self C.uint64_t, resourceId *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_cloud_setup_update")
+	self_, ok := resolveHandle[*sdk.SidecarCloudSetup](uint64(self), "urnet_sidecar_cloud_setup_update")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.Update(goId(resourceId, "urnet_sidecar_cloud_setup_update"), callback_)
+}
+
 //export urnet_sidecar_compute_accept_terms
 func urnet_sidecar_compute_accept_terms(self C.uint64_t, version *C.char, outError **C.char) C.bool {
 	defer cgoGuard("urnet_sidecar_compute_accept_terms")

@@ -1747,6 +1747,7 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_cloud_setup_start(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3);
     void urnet_sidecar_cloud_setup_status(long a0, Raw.urnet_sidecar_cloud_resource_list_cb a1, Pointer a2);
     void urnet_sidecar_cloud_setup_stop(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3);
+    void urnet_sidecar_cloud_setup_update(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3);
     byte urnet_sidecar_compute_accept_terms(long a0, String a1, PointerByReference a2);
     long urnet_sidecar_compute_add_listener(long a0, Raw.urnet_sidecar_compute_cb a1, Pointer a2);
     byte urnet_sidecar_compute_answer_overrun(long a0, String a1, String a2, PointerByReference a3);
@@ -2125,6 +2126,8 @@ public final class RawImpl implements Raw {
   }
   public interface Part7 extends Library {
     Pointer urnet_sidecar_redactions_drop(long a0, String a1, PointerByReference a2);
+  }
+  public interface Part7 extends Library {
     byte urnet_sidecar_redactions_erase_saved_secret(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_redactions_list(long a0, PointerByReference a1);
     Pointer urnet_sidecar_redactions_preview(long a0, Pointer a1, int a2, PointerByReference a3);
@@ -2427,6 +2430,8 @@ public final class RawImpl implements Raw {
   }
   public interface Part8 extends Library {
     Pointer urnet_collapse_host_names(String a0);
+  }
+  public interface Part8 extends Library {
     Pointer urnet_collapse_host_names_list(String a0);
     long urnet_compare_points_leaderboard_keys(String a0, String a1, String a2);
     long urnet_compare_points_leaderboard_rows(String a0, String a1, String a2);
@@ -2729,6 +2734,8 @@ public final class RawImpl implements Raw {
   }
   public interface Part9 extends Library {
     void urnet_set_egress_interface_index(long a0, long a1);
+  }
+  public interface Part9 extends Library {
     byte urnet_set_extender_network_client_enabled(byte a0);
     void urnet_set_extender_store_read_only(byte a0);
     byte urnet_set_ios_memory_policy_for_testing(byte a0);
@@ -4558,6 +4565,7 @@ public final class RawImpl implements Raw {
   public void urnet_sidecar_cloud_setup_start(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part5.urnet_sidecar_cloud_setup_start(a0, a1, a2, a3); }
   public void urnet_sidecar_cloud_setup_status(long a0, Raw.urnet_sidecar_cloud_resource_list_cb a1, Pointer a2) { part5.urnet_sidecar_cloud_setup_status(a0, a1, a2); }
   public void urnet_sidecar_cloud_setup_stop(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part5.urnet_sidecar_cloud_setup_stop(a0, a1, a2, a3); }
+  public void urnet_sidecar_cloud_setup_update(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part5.urnet_sidecar_cloud_setup_update(a0, a1, a2, a3); }
   public byte urnet_sidecar_compute_accept_terms(long a0, String a1, PointerByReference a2) { return part5.urnet_sidecar_compute_accept_terms(a0, a1, a2); }
   public long urnet_sidecar_compute_add_listener(long a0, Raw.urnet_sidecar_compute_cb a1, Pointer a2) { return part5.urnet_sidecar_compute_add_listener(a0, a1, a2); }
   public byte urnet_sidecar_compute_answer_overrun(long a0, String a1, String a2, PointerByReference a3) { return part5.urnet_sidecar_compute_answer_overrun(a0, a1, a2, a3); }

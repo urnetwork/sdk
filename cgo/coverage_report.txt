@@ -1983,6 +1983,7 @@ urnet_sidecar_cloud_setup_sign_in_to <- SidecarCloudSetup.SignInTo
 urnet_sidecar_cloud_setup_start <- SidecarCloudSetup.Start
 urnet_sidecar_cloud_setup_status <- SidecarCloudSetup.Status
 urnet_sidecar_cloud_setup_stop <- SidecarCloudSetup.Stop
+urnet_sidecar_cloud_setup_update <- SidecarCloudSetup.Update
 urnet_sidecar_compute <- Sidecar.Compute
 urnet_sidecar_compute_accept_terms <- SidecarCompute.AcceptTerms
 urnet_sidecar_compute_add_listener <- SidecarCompute.AddListener
