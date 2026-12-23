@@ -1,0 +1,201 @@
+//go:build !ios_extension && !js
+
+package sdk
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/urnetwork/connect"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// A daemon that hosts the network, its two key methods over the relay `ur daemon` answers them with.
+type testEnclaveKeyDaemon struct {
+	sidecarBackend
+	relay *sidecar.EnclaveKeyRelay
+	// The path it names in place of the command's.
+	path string
+}
+
+func (self *testEnclaveKeyDaemon) network() string {
+	return "test-lab"
+}
+
+func (self *testEnclaveKeyDaemon) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	encoded, err := json.Marshal(params)
+	if err != nil {
+		return err
+	}
+	request := &sidecarEnclaveKeyRequest{}
+	if err := json.Unmarshal(encoded, request); err != nil {
+		return err
+	}
+	enclaveId, err := sidecar.ParseId(request.EnclaveId)
+	if err != nil || !confirmed || request.Network != self.network() {
+		return errors.New("not a confirmed call for the network's enclave")
+	}
+	var answer any
+	switch method {
+	case "enclave.key_wanted":
+		command, err := self.relay.Stand(ctx, enclaveId)
+		if err != nil {
+			return err
+		}
+		if self.path != "" {
+			command.Path = self.path
+		}
+		answer = &sidecarEnclaveKeyCommand{Method: command.Method, Path: command.Path, Body: command.Body}
+	case "enclave.key":
+		if err := self.relay.Answer(enclaveId, request.Key); err != nil {
+			return err
+		}
+		answer = &sidecarEnclaveLaunchResult{EnclaveId: request.EnclaveId}
+	default:
+		return errors.New("unexpected method " + method)
+	}
+	data, err := json.Marshal(answer)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, result)
+}
+
+// One launch's world: the app's sign-in, its api's answer, and a launch that asks the relay for its key.
+type testEnclaveKeyLaunch struct {
+	team     *SidecarTeam
+	relay    *sidecar.EnclaveKeyRelay
+	daemon   *testEnclaveKeyDaemon
+	review   *sidecar.EnclaveLaunchReview
+	answer   func() ([]byte, error)
+	sent     []string
+	launches int
+	key      string
+}
+
+func newTestEnclaveKeyLaunch(t *testing.T) *testEnclaveKeyLaunch {
+	t.Helper()
+	memberJwt := teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId)
+	api := newApi(t.Context(), nil, teamMemberTestApiUrl)
+	t.Cleanup(api.Close)
+	api.SetByJwt(memberJwt)
+	memberId, err := sidecar.ParseId(teamTestMemberId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	relay := sidecar.NewEnclaveKeyRelay(sidecar.DefaultSidecarSettings().Clock, nil)
+	test := &testEnclaveKeyLaunch{
+		team:   newTestTeam(t, &testTeamCore{network: teamTestConnectId(t, credentialTestNetworkId), networkKnown: true}),
+		relay:  relay,
+		daemon: &testEnclaveKeyDaemon{relay: relay},
+		review: &sidecar.EnclaveLaunchReview{EnclaveId: sidecar.NewId(), MemberId: memberId, Role: "indexer"},
+		answer: func() ([]byte, error) { return []byte(`{"auth_key":"a synthetic key"}`), nil },
+	}
+	test.team.SetApi(api)
+	setTeamMemberTestTransport(api, func(method string, requestUrl string, body []byte, byJwt string) ([]byte, error) {
+		if byJwt != memberJwt {
+			t.Error("the key was asked for with another credential")
+		}
+		test.sent = append(test.sent, method+" "+strings.TrimPrefix(requestUrl, teamMemberTestApiUrl)+" "+string(body))
+		return test.answer()
+	})
+	return test
+}
+
+// Launches as the core and `ur daemon` do: once somebody stands by, the incarnation's key is asked for.
+func (self *testEnclaveKeyLaunch) run(ctx context.Context, args *sidecarComputeArgs) error {
+	return newSidecarEnclaves(args).launchWithKey(ctx, self.daemon.network(), self.review, func(ctx context.Context) error {
+		self.launches += 1
+		if self.review.Role != "indexer" {
+			return nil
+		}
+		if err := self.relay.AwaitStand(ctx, self.review.EnclaveId); err != nil {
+			return err
+		}
+		command, err := sidecar.EnclaveIndexerKeyCommand(self.review.EnclaveId, nil)
+		if err != nil {
+			return err
+		}
+		body, err := self.relay.RunAdminCommand(ctx, command)
+		if err != nil {
+			return err
+		}
+		answer := &struct {
+			AuthKey string `json:"auth_key"`
+		}{}
+		err = json.Unmarshal(body, answer)
+		self.key = answer.AuthKey
+		return err
+	})
+}
+
+// The app's sign-in makes the indexer's key, whether its own core or `ur daemon` launches the enclave: one command, the
+// one it stood by for, sent once.
+func TestSidecarEnclaveKeyIsMadeWithTheAppsSignIn(t *testing.T) {
+	for name, argsOf := range map[string]func(*testEnclaveKeyLaunch) *sidecarComputeArgs{
+		"the app's own core": func(test *testEnclaveKeyLaunch) *sidecarComputeArgs {
+			return &sidecarComputeArgs{local: &sidecar.Sidecar{}, enclaveKeys: test.relay}
+		},
+		"ur daemon": func(test *testEnclaveKeyLaunch) *sidecarComputeArgs {
+			return &sidecarComputeArgs{remote: test.daemon}
+		},
+	} {
+		test := newTestEnclaveKeyLaunch(t)
+		args := argsOf(test)
+		args.team = func() *SidecarTeam { return test.team }
+		if err := test.run(t.Context(), args); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		command, err := sidecar.EnclaveIndexerKeyCommand(test.review.EnclaveId, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if test.key != "a synthetic key" || len(test.sent) != 1 || test.sent[0] != "POST /network/auth-keys "+string(command.Body) {
+			t.Errorf("%s: the launch got %q after %q", name, test.key, test.sent)
+		}
+		// an agents' enclave's key is its device's own to make
+		test.review.Role = "agents"
+		if err := test.run(t.Context(), args); err != nil || test.launches != 2 || len(test.sent) != 1 {
+			t.Errorf("%s: an agents' enclave: %v after %d launches and %q", name, err, test.launches, test.sent)
+		}
+	}
+}
+
+// Without the sign-in of the device's own member nothing starts, a daemon's other command is never run, and a key api
+// refuses ends the launch at once with the reason and none of api's text.
+func TestSidecarEnclaveKeyRefusesOtherSignInsAndCommands(t *testing.T) {
+	ctx := t.Context()
+	test := newTestEnclaveKeyLaunch(t)
+	args := &sidecarComputeArgs{remote: test.daemon}
+	if err := test.run(ctx, args); !errors.Is(err, errSidecarEnclaveKeySignIn) || test.launches != 0 {
+		t.Errorf("no team: %v after %d launches", err, test.launches)
+	}
+	args.team = func() *SidecarTeam { return test.team }
+	member := test.review.MemberId
+	test.review.MemberId = sidecar.NewId()
+	if err := test.run(ctx, args); !errors.Is(err, errSidecarEnclaveKeySignIn) || test.launches != 0 {
+		t.Errorf("another member's sign-in: %v after %d launches", err, test.launches)
+	}
+	test.review.MemberId = member
+	test.daemon.path = "/network/member-remove"
+	if err := test.run(ctx, args); err == nil || !strings.Contains(err.Error(), "another command") || len(test.sent) != 0 || test.key != "" {
+		t.Errorf("another command: %v, sent %q", err, test.sent)
+	}
+	test.daemon.path = ""
+	test.answer = func() ([]byte, error) {
+		return nil, &connect.HttpStatusError{StatusCode: http.StatusForbidden, Body: []byte("synthetic server text")}
+	}
+	if err := test.run(ctx, args); !errors.Is(err, errSidecarEnclaveKeySignIn) || !errors.Is(err, sidecar.ErrEnclaveKeyUnanswered) ||
+		strings.Contains(err.Error(), "synthetic server text") || test.key != "" {
+		t.Errorf("a refused key: %v", err)
+	}
+	test.answer = func() ([]byte, error) { return []byte(`{}`), nil }
+	if err := test.run(ctx, args); !errors.Is(err, errSidecarEnclaveKeySignIn) || test.key != "" {
+		t.Errorf("an answer with no key: %v", err)
+	}
+}

@@ -158,7 +158,7 @@ func TestSidecarEnclavesActWaitsForApproval(t *testing.T) {
 	daemon := &testEnclaveDaemon{testEnclaveBackend: backend}
 	controller := newSidecarEnclaves(&sidecarComputeArgs{ctx: t.Context(), remote: daemon})
 	launch := func() error {
-		plan, err := controller.LaunchPlan(`{"name":"studio","role":"indexer","shape":"cpu-1","provider":"cathedral"}`)
+		plan, err := controller.LaunchPlan(`{"name":"studio","role":"agents","shape":"cpu-1","provider":"cathedral"}`)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -216,7 +216,7 @@ func TestSidecarEnclavesIndexerShape(t *testing.T) {
 	}
 }
 
-// An indexer's 30-day quote survives the JSON trip. Neither action can
+// A 30-day quote survives the JSON trip. Neither action can
 // substitute its counterpart and the SDK cannot switch the network.
 func TestSidecarEnclavesJsonRoundTrips(t *testing.T) {
 	controller, backend := testEnclaveController(t)
@@ -224,7 +224,7 @@ func TestSidecarEnclavesJsonRoundTrips(t *testing.T) {
 	if err != nil || !strings.Contains(cards, "studio") {
 		t.Fatal(cards, err)
 	}
-	plan, err := controller.LaunchPlan(`{"name":"studio","role":"indexer","shape":"cpu-1","provider":"cathedral"}`)
+	plan, err := controller.LaunchPlan(`{"name":"studio","role":"agents","shape":"cpu-1","provider":"cathedral"}`)
 	if err != nil || !strings.Contains(plan, "4320000000") {
 		t.Fatal(plan, err)
 	}
@@ -386,13 +386,13 @@ func TestSidecarEnclaveSourceIsAssignedAndClosed(t *testing.T) {
 	assigned := false
 	local := newTestSidecarWorld(t).openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
 		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
-			assigned = settings.Enclave.Client.Provision != nil
+			assigned = settings.Enclave.Client.Provision != nil && settings.Enclave.Client.IndexerKeys != nil
 			settings.ApiUrl, settings.PlatformUrl = "http://127.0.0.1:1", "wss://127.0.0.1:1"
 		},
 		hostCredentialStores: func() []sidecar.SidecarHostCredentialStore { return nil },
 	})
 	if !assigned {
-		t.Fatal("the sdk gives its core no enclave source")
+		t.Fatal("the sdk gives its core no enclave source, or no way to an indexer's key")
 	}
 	awaitTestSidecarState(t, local, sidecar.SidecarStateUnenrolled, "")
 	refused := &sidecar.EnclaveNoProviderError{}

@@ -288,12 +288,16 @@ func (self *SidecarEnclaves) launch(planJson string, start bool) (string, error)
 		if err != nil {
 			return "", err
 		}
-		if err := launcher.Launch(ctx, request.Spec, *review, sidecar.SidecarActConfirmed); err != nil {
+		if err := self.launchWithKey(ctx, request.Network, review, func(ctx context.Context) error {
+			return launcher.Launch(ctx, request.Spec, *review, sidecar.SidecarActConfirmed)
+		}); err != nil {
 			return "", err
 		}
 		result.EnclaveId = review.EnclaveId.String()
 	} else {
-		if err := self.act(ctx, "enclave.launch", request, result); err != nil {
+		if err := self.launchWithKey(ctx, request.Network, review, func(ctx context.Context) error {
+			return self.act(ctx, "enclave.launch", request, result)
+		}); err != nil {
 			return "", err
 		}
 		if result.EnclaveId != review.EnclaveId.String() {
