@@ -45,15 +45,16 @@
 // The team's settings are read only where a check can say, without waiting on the network, that the view is still the
 // signed Owner's or Admin's: on a local enrollment. Through ur daemon they stay unavailable (fail closed), since its
 // events cannot fence a later State against a role-only change (AN-124). DESIGN-UI.md's roles with address ranges
-// (TM5, TM6) and the access-rule editor (TM7) are not designed yet, and an auth key's role and name with them; a pre-approved key's bundle and an
-// invite link's fragment need the device's Delegation and join secret, which the core does not keep yet, so both are
-// refused or left out. The state keeps room for each. Safe for concurrent use.
+// (TM5, TM6) and the access-rule editor (TM7) are not designed yet, and an auth key's role with them; an invite link's
+// fragment needs the device's join secret, which the core does not keep yet, so it is left out. The state keeps room for
+// each. Safe for concurrent use.
 
 package sdk
 
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -255,9 +256,12 @@ type sidecarTeamState struct {
 	MembersMore bool                 `json:"members_more,omitempty"`
 	// The members the verified config holds that the server no longer lists: denials whose MemberRevoke no device has
 	// signed, so members still encrypt to their devices. Read only where the whole member list fit one page.
-	RemovalsOwed []*Id                     `json:"removals_owed,omitempty"`
-	Devices      []*sidecarTeamDevice      `json:"devices"`
-	AuthKeys     []*sidecarTeamAuthKey     `json:"auth_keys"`
+	RemovalsOwed []*Id                 `json:"removals_owed,omitempty"`
+	Devices      []*sidecarTeamDevice  `json:"devices"`
+	AuthKeys     []*sidecarTeamAuthKey `json:"auth_keys"`
+	// The Delegations of pre-approved keys that may still admit a device by a copy of their key, a revoked key's among
+	// them, as this device's verified config holds them; RevokeAuthKey ends one by its delegation_id.
+	PreApprovals []*sidecarTeamPreApproval `json:"pre_approvals,omitempty"`
 	OauthClients []*sidecarTeamOauthClient `json:"oauth_clients"`
 	// The team's IdPs as GET /network/team-settings reads them, or the IdP this session added where that is not read.
 	Idp *sidecarTeamIdp `json:"idp,omitempty"`
@@ -323,6 +327,19 @@ type sidecarTeamAuthKey struct {
 	MaxUses      int      `json:"max_uses"`
 	Ephemeral    bool     `json:"ephemeral,omitempty"`
 	PreApproved  bool     `json:"pre_approved,omitempty"`
+	// The one standing Delegation of the key's tags and expiry, which RevokeAuthKey ends with the key; empty for none.
+	DelegationId string `json:"delegation_id,omitempty"`
+}
+
+// A Delegation that still admits devices without anyone approving them (§7.9).
+type sidecarTeamPreApproval struct {
+	// 64 lowercase hex characters.
+	DelegationId string `json:"delegation_id"`
+	// Opaque tag ids, as an auth key's.
+	Tags []string `json:"tags"`
+	// How many more devices it admits, and until when.
+	AdmissionsLeft int   `json:"admissions_left"`
+	ExpireMillis   int64 `json:"expire_millis"`
 }
 
 // One of the team's CI credentials, without its secret.
@@ -937,7 +954,7 @@ func (self *SidecarTeam) read(ctx context.Context, api *Api) *sidecarTeamState {
 		}),
 		part(sidecarTeamPartAuthKeys, func() *sidecarTeamRefusal {
 			authKeys, refusal := self.readAuthKeys(ctx, api, credential)
-			state.AuthKeys = authKeys
+			state.AuthKeys, state.PreApprovals = authKeys, self.matchPreApprovals(authKeys)
 			return refusal
 		}),
 		part(sidecarTeamPartDns, func() *sidecarTeamRefusal {
@@ -1195,6 +1212,47 @@ func (self *SidecarTeam) readAuthKeys(ctx context.Context, api *Api, credential 
 		})
 	}
 	return authKeys, nil
+}
+
+// The Delegations that may still admit a device now, each named on the key it belongs to: a pre-approved one of its tags
+// and expiry, where no other key and no other Delegation has both.
+func (self *SidecarTeam) matchPreApprovals(authKeys []*sidecarTeamAuthKey) []*sidecarTeamPreApproval {
+	preApprovals := []*sidecarTeamPreApproval{}
+	reach := func(tags []string, expireMillis int64) string {
+		sorted := slices.Sorted(slices.Values(tags))
+		return fmt.Sprintf("%d %s", expireMillis, strings.Join(sorted, " "))
+	}
+	byReach := map[string][]string{}
+	for _, state := range self.core.preApprovals() {
+		if !self.now().Before(state.NotAfter) {
+			continue
+		}
+		preApproval := &sidecarTeamPreApproval{
+			DelegationId:   hex.EncodeToString(state.DelegationId),
+			Tags:           []string{},
+			AdmissionsLeft: int(state.AdmissionsLeft),
+			ExpireMillis:   state.NotAfter.UnixMilli(),
+		}
+		for _, tagId := range state.TagIds {
+			preApproval.Tags = append(preApproval.Tags, hex.EncodeToString(tagId.Bytes()))
+		}
+		preApprovals = append(preApprovals, preApproval)
+		key := reach(preApproval.Tags, preApproval.ExpireMillis)
+		byReach[key] = append(byReach[key], preApproval.DelegationId)
+	}
+	keyCounts := map[string]int{}
+	for _, authKey := range authKeys {
+		if authKey.PreApproved {
+			keyCounts[reach(authKey.Tags, authKey.ExpireMillis)] += 1
+		}
+	}
+	for _, authKey := range authKeys {
+		key := reach(authKey.Tags, authKey.ExpireMillis)
+		if authKey.PreApproved && keyCounts[key] == 1 && len(byReach[key]) == 1 {
+			authKey.DelegationId = byReach[key][0]
+		}
+	}
+	return preApprovals
 }
 
 // The team's OAuth clients, each marked mine where the person's membership made it.
