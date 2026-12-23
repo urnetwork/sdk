@@ -52,7 +52,7 @@ func (self *SidecarMailCategoryViewController) OpenLoginForm(entryId string) {
 			form.hasPassword = site.hasPassword
 			draft.username = site.username
 		}
-		self.hide()
+		self.closeReveal()
 		self.draft = draft
 		self.change(func(state *sidecarMailCategoryState) {
 			state.form = form
@@ -68,6 +68,9 @@ func (self *SidecarMailCategoryViewController) CloseLoginForm() {
 func (self *SidecarMailCategoryViewController) closeForm() {
 	self.draft = nil
 	self.notesAsks.drop()
+	if unlock := self.current().unlock; unlock != nil && unlock.form {
+		self.setUnlock(nil)
+	}
 	func() {
 		self.secretLock.Lock()
 		defer self.secretLock.Unlock()
@@ -133,52 +136,59 @@ func (self *sidecarMailLoginDraft) complete(form *sidecarMailLoginFormState) boo
 // Shows a login's notes in its form, for LoginNotes. Until then they are not
 // changed: the person has not seen them.
 func (self *SidecarMailCategoryViewController) ShowLoginNotes() {
-	self.do(func() {
-		state := self.current()
-		form := state.form
-		if form == nil || self.draft == nil || self.draft.notesShown || self.notesAsks.asking() || !state.canEditLogins() {
+	self.do(self.showLoginNotes)
+}
+
+func (self *SidecarMailCategoryViewController) showLoginNotes() {
+	state := self.current()
+	form := state.form
+	if form == nil || self.draft == nil || self.draft.notesShown || self.notesAsks.asking() || !state.canEditLogins() ||
+		form.entryId != "" && !self.takeUnlock(form.entryId, SidecarMailSecretNotes, true) {
+		return
+	}
+	set := func(change func(form *sidecarMailLoginFormState)) {
+		self.change(func(state *sidecarMailCategoryState) {
+			if state.form != nil {
+				next := *state.form
+				change(&next)
+				state.form = &next
+			}
+		})
+	}
+	entryId := form.entryId
+	set(func(form *sidecarMailLoginFormState) {
+		form.notesAsked = true
+		form.notes = sidecarRead{}
+	})
+	sidecarViewAsk(self.sidecarView, &self.notesAsks, func(ctx context.Context) (*sidecarDeskSecret, error) {
+		if entryId == "" {
+			return &sidecarDeskSecret{}, nil
+		}
+		return self.source.readSecret(ctx, entryId, SidecarMailSecretNotes)
+	}, func(notes *sidecarDeskSecret, err error) {
+		if self.draft == nil || self.current().form == nil {
 			return
 		}
-		set := func(change func(form *sidecarMailLoginFormState)) {
-			self.change(func(state *sidecarMailCategoryState) {
-				if state.form != nil {
-					next := *state.form
-					change(&next)
-					state.form = &next
-				}
-			})
+		if err == nil {
+			self.draft.notesShown = true
+			self.draft.notes = notes.text
+			self.draft.originalNotes = notes.text
+			func() {
+				self.secretLock.Lock()
+				defer self.secretLock.Unlock()
+				self.loginNotes = notes.text
+			}()
 		}
-		entryId := form.entryId
 		set(func(form *sidecarMailLoginFormState) {
-			form.notesAsked = true
-			form.notes = sidecarRead{}
-		})
-		sidecarViewAsk(self.sidecarView, &self.notesAsks, func(ctx context.Context) (*sidecarDeskSecrets, error) {
-			if entryId == "" {
-				return &sidecarDeskSecrets{}, nil
+			switch {
+			case err == nil:
+				form.notes.answer(false)
+			case SidecarUnlockKindOf(sidecarMailErrorIdOf(err)) == SidecarUnlockKindQuiet:
+				// as before it was asked for
+				form.notesAsked = false
+			default:
+				form.notes.fail(err, time.Time{})
 			}
-			return self.source.readSecrets(ctx, entryId)
-		}, func(secrets *sidecarDeskSecrets, err error) {
-			if self.draft == nil || self.current().form == nil {
-				return
-			}
-			if err == nil {
-				self.draft.notesShown = true
-				self.draft.notes = secrets.notes
-				self.draft.originalNotes = secrets.notes
-				func() {
-					self.secretLock.Lock()
-					defer self.secretLock.Unlock()
-					self.loginNotes = secrets.notes
-				}()
-			}
-			set(func(form *sidecarMailLoginFormState) {
-				if err != nil {
-					form.notes.fail(err, time.Time{})
-				} else {
-					form.notes.answer(false)
-				}
-			})
 		})
 	})
 }
@@ -474,7 +484,7 @@ func (self *SidecarMailCategoryViewController) ClosePasswordRotation() {
 func (self *SidecarMailCategoryViewController) closePasswordRotation() {
 	self.drawAsks.drop()
 	self.attempt = nil
-	self.showAttempt()
+	self.holdPassword("")
 	self.change(func(state *sidecarMailCategoryState) {
 		state.passwordRotation = nil
 	})
@@ -492,7 +502,7 @@ func (self *SidecarMailCategoryViewController) SetPasswordRules(length int, capi
 		capital: capital, digits: digits, symbols: symbols,
 	}
 	self.do(func() {
-		if self.attempt == nil || self.attempt.asked {
+		if !self.canDraw() {
 			return
 		}
 		self.changePasswordRotation(func(rotation *sidecarMailPasswordRotationState) {
@@ -512,16 +522,21 @@ func (self *SidecarMailCategoryViewController) changePasswordRotation(change fun
 	})
 }
 
+func (self *SidecarMailCategoryViewController) canDraw() bool {
+	rotation := self.current().passwordRotation
+	return self.attempt != nil && rotation != nil && rotation.canDraw()
+}
+
 // Draws a password, unless the one drawn may be in the vault.
 func (self *SidecarMailCategoryViewController) draw() {
-	rotation := self.current().passwordRotation
-	if rotation == nil || self.attempt == nil || self.attempt.asked {
+	if !self.canDraw() {
 		return
 	}
-	rules := rotation.rules
-	self.attempt.password = ""
-	self.showAttempt()
+	rules := self.current().passwordRotation.rules
+	self.attempt.uncertain = false
+	self.holdPassword("")
 	self.changePasswordRotation(func(rotation *sidecarMailPasswordRotationState) {
+		rotation.forgotten = false
 		rotation.drawn = sidecarRead{}
 		rotation.task = sidecarMailTask{}
 	})
@@ -536,8 +551,7 @@ func (self *SidecarMailCategoryViewController) draw() {
 		}
 		if err == nil {
 			self.drawNumber += 1
-			self.attempt.password = password
-			self.showAttempt()
+			self.holdPassword(password)
 		}
 		number := self.drawNumber
 		self.changePasswordRotation(func(rotation *sidecarMailPasswordRotationState) {
@@ -551,20 +565,16 @@ func (self *SidecarMailCategoryViewController) draw() {
 	})
 }
 
-// Gives NewPassword the password of the attempt that is open, "" for none.
-func (self *SidecarMailCategoryViewController) showAttempt() {
-	password := ""
-	if self.attempt != nil {
-		password = self.attempt.password
-	}
+// Gives NewPassword the password drawn, "" for none.
+func (self *SidecarMailCategoryViewController) holdPassword(password string) {
 	self.secretLock.Lock()
 	defer self.secretLock.Unlock()
 	self.newPassword = password
 }
 
-// The password drawn, "" for none and while the screen is hidden. Keep it masked
-// until the person asks to see it. Copy it only once it is set, as sensitive: one
-// that is not is gone with the screen.
+// The password drawn, "" for none and while the screen is hidden. Show it: the
+// person gives it to the site before it is set here (DESIGN-UI.md UI-90). Copy it
+// as sensitive.
 func (self *SidecarMailCategoryViewController) NewPassword() string {
 	if !self.checkMember() {
 		return ""
@@ -583,14 +593,16 @@ func (self *SidecarMailCategoryViewController) NewPassword() string {
 // it sets the same password.
 func (self *SidecarMailCategoryViewController) RotatePassword(oldPasswordNote string) {
 	note := strings.TrimSpace(sidecarMailLine(oldPasswordNote))
+	// the one that shows as it is pressed: a screen that hides at once takes it
+	password := self.NewPassword()
 	self.do(func() {
 		state := self.current()
 		rotation := state.passwordRotation
-		if rotation == nil || self.attempt == nil || !rotation.canRotate(state) || note == "" {
+		if rotation == nil || self.attempt == nil || !rotation.canRotate(state) || note == "" || password == "" || !self.holds(password) {
 			return
 		}
-		self.attempt.asked = true
-		attempt := *self.attempt
+		attempt := self.attempt
+		uncertain := attempt.uncertain
 		self.ask(func(state *sidecarMailCategoryState, task sidecarMailTask) {
 			if state.passwordRotation != nil {
 				next := *state.passwordRotation
@@ -598,30 +610,47 @@ func (self *SidecarMailCategoryViewController) RotatePassword(oldPasswordNote st
 				state.passwordRotation = &next
 			}
 		}, func(ctx context.Context) error {
-			return self.setPassword(ctx, &attempt, note)
-		}, func(err error) {
-			if self.attempt == nil || self.attempt.password != attempt.password {
-				return
+			err := self.source.rotatePassword(ctx, attempt.entryId, password, note)
+			if uncertain && sidecarMailTaskOf(err).state == SidecarMailTaskRefused {
+				// this one was not made, and the one before still may have been
+				return &sidecarMailRefusal{code: sidecarMailErrorIdOf(err), unknown: true}
 			}
+			return err
+		}, func(err error) {
 			switch sidecarMailTaskOf(err).state {
 			case SidecarMailTaskRefused:
 				// it is in no vault, so another can be drawn
-				self.attempt.asked = false
-				self.attempt.uncertain = false
+				attempt.uncertain = false
 			case SidecarMailTaskUnknown:
-				self.attempt.uncertain = true
+				attempt.uncertain = true
 			}
 		})
 	})
 }
 
-func (self *SidecarMailCategoryViewController) setPassword(ctx context.Context, attempt *sidecarMailPasswordAttempt, note string) error {
-	secrets, err := self.source.readSecrets(ctx, attempt.entryId)
+// A login's secrets, for a password that is set.
+type sidecarDeskSecrets struct {
+	password string
+	notes    string
+	live     bool
+}
+
+// See rotatePassword of sidecarMailCategorySource, over a vault that reads a login
+// and writes it.
+func sidecarMailRotatePassword(
+	ctx context.Context,
+	entryId string,
+	password string,
+	note string,
+	read func(ctx context.Context, entryId string) (*sidecarDeskSecrets, error),
+	put func(ctx context.Context, change *sidecarDeskLoginChange) error,
+) error {
+	secrets, err := read(ctx, entryId)
 	switch {
 	case err != nil:
-		// nothing was changed now, but maybe before
-		return &sidecarMailRefusal{code: sidecarMailErrorIdOf(err), unknown: attempt.uncertain}
-	case secrets.password == attempt.password:
+		// nothing was changed
+		return &sidecarMailRefusal{code: sidecarMailErrorIdOf(err)}
+	case secrets.password == password:
 		// an attempt before this one was made
 		return nil
 	case !secrets.live || secrets.password == "":
@@ -632,22 +661,42 @@ func (self *SidecarMailCategoryViewController) setPassword(ctx context.Context, 
 		notes += "\n"
 	}
 	notes += note + " " + secrets.password
-	err = self.source.putLogin(ctx, &sidecarDeskLoginChange{entryId: attempt.entryId, password: &attempt.password, notes: &notes})
+	err = put(ctx, &sidecarDeskLoginChange{entryId: entryId, password: &password, notes: &notes})
 	if sidecarMailTaskOf(err).state != SidecarMailTaskUnknown {
 		return err
 	}
 	// the vault says which of the two it holds
-	if secrets, readErr := self.source.readSecrets(ctx, attempt.entryId); readErr == nil && secrets.password == attempt.password {
+	if secrets, readErr := read(ctx, entryId); readErr == nil && secrets.password == password {
 		return nil
 	}
 	return err
+}
+
+// Whether the password is the one drawn, or none is held any more.
+func (self *SidecarMailCategoryViewController) holds(password string) bool {
+	self.secretLock.Lock()
+	defer self.secretLock.Unlock()
+	return self.newPassword == "" || self.newPassword == password
 }
 
 // The login that was to be changed is not there any more, or was burned.
 const SidecarMailErrorLogin = "login_unavailable"
 
 func (self *sidecarMailPasswordRotationState) canRotate(state *sidecarMailCategoryState) bool {
-	return state.canEditLogins() && self.drawn.answered && self.task.state != SidecarMailTaskDone && state.login(self.entryId) != nil
+	return state.canEditLogins() && self.drawn.answered && !self.forgotten && self.task.state != SidecarMailTaskDone && state.login(self.entryId) != nil
+}
+
+// Not while the one drawn may be in the login, and is here to be asked for again.
+// One that is not here is no reason to wait: the login keeps the one it has among
+// the ones before, whichever that is.
+func (self *sidecarMailPasswordRotationState) canDraw() bool {
+	switch self.task.state {
+	case SidecarMailTaskNone, SidecarMailTaskRefused:
+		return true
+	case SidecarMailTaskUnknown:
+		return self.forgotten
+	}
+	return false
 }
 
 func (self *sidecarMailCategoryState) passwordRotationOf() *SidecarMailPasswordRotation {
@@ -656,13 +705,9 @@ func (self *sidecarMailCategoryState) passwordRotationOf() *SidecarMailPasswordR
 		return nil
 	}
 	snapshot := &SidecarMailPasswordRotation{
-		EntryId: rotation.entryId, Drawn: rotation.drawn.snapshot(), DrawNumber: rotation.drawNumber,
+		EntryId: rotation.entryId, Drawn: rotation.drawn.snapshot(), HasPassword: rotation.drawn.answered && !rotation.forgotten, DrawNumber: rotation.drawNumber,
 		Length: rotation.rules.length, Capital: rotation.rules.capital, Digits: rotation.rules.digits, Symbols: rotation.rules.symbols,
-		CanRotate: rotation.canRotate(self), Task: rotation.task.snapshot(),
-	}
-	switch rotation.task.state {
-	case SidecarMailTaskNone, SidecarMailTaskRefused:
-		snapshot.CanDraw = true
+		CanDraw: rotation.canDraw(), CanRotate: rotation.canRotate(self), Task: rotation.task.snapshot(),
 	}
 	if site := self.login(rotation.entryId); site != nil {
 		snapshot.Name = site.name()
