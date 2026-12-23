@@ -22,7 +22,7 @@ func TestPlanPageWorkerRequiresMemberAndEnrollment(t *testing.T) {
 		t.Fatal("burner opened plans")
 	}
 	worker := testPageWorker(t)
-	status, err := worker.open(&pageOpenConfig{NetworkId: sidecar.NewId().String(), Urls: testPageServiceUrls(), MemberDevice: true})
+	status, err := worker.open(&pageOpenConfig{NetworkId: sidecar.NewId().String(), MemberId: testMemberId.String(), Urls: testPageServiceUrls(), MemberDevice: true})
 	if err != nil || !status.MemberDevice {
 		t.Fatal("member Worker did not start")
 	}
