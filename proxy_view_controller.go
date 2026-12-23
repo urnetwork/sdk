@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 // proxy_view_controller.go -- the hotspot proxy screen's controller
 // (PROXY-DEVICES.md), common to every app: the proxy's switch, endpoints and

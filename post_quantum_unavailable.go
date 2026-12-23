@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // post_quantum_unavailable.go -- the notice that the selected location has

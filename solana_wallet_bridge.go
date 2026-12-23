@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The ur.io Solana wallet bridge (mmm/ur.io react WalletConnect.jsx, at

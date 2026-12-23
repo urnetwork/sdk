@@ -1,0 +1,131 @@
+{
+  "memory": {
+    "params": [],
+    "actions": {
+      "changePreference": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "version",
+            "kind": "integer"
+          },
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "erase": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "eraseAll": {
+        "params": [
+          {
+            "name": "revision",
+            "kind": "text"
+          }
+        ]
+      },
+      "loadNewer": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "search": {
+        "params": [
+          {
+            "name": "kind",
+            "kind": "text"
+          },
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "setAtNewest": {
+        "params": [
+          {
+            "name": "at_newest",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setEnabled": {
+        "params": [
+          {
+            "name": "enabled",
+            "kind": "bool"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "enabled",
+      "preference_count",
+      "success_count",
+      "repair_count",
+      "kind",
+      "query",
+      "no_match",
+      "revision",
+      "can_act",
+      "act",
+      "act_key",
+      "failed_act",
+      "failed_key",
+      "failed_reason",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.kind",
+      "rows.text",
+      "rows.why",
+      "rows.how",
+      "rows.passed_check",
+      "rows.untrusted",
+      "rows.ambiguous",
+      "rows.run_id",
+      "rows.message_id",
+      "rows.time_millis",
+      "rows.can_change",
+      "rows.text_byte_limit"
+    ]
+  }
+}

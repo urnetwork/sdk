@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // reliability_chart.go -- how a reliability window (GET /network/reliability,

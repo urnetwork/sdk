@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The subscription notices every app shows beside the plan (owner,

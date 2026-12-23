@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The keyless device role in DeviceLocal (§18.6, D-SDK-1, D-SDK-13): deviceBridge, the seam device.Bridge
 // (sidecar/device, D-SDK-20) satisfies, and the owner that holds one past legacy. Untagged, since the tunnel links it,
 // so it names no root type and imports only sidecar/device and protocol/bridge of the sidecar module; the seam is

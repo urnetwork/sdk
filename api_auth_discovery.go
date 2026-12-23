@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Request-local discovery diagnostics retain only typed, fixed categories.
 package sdk
 

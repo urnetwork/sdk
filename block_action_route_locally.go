@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // "Route locally", the split rules activity row's offer for traffic the safety
 // rules blocked (BlockAction.OffersRouteLocal), as one rule for every app: the
 // rule the offer makes, and what a later route edit does to it.

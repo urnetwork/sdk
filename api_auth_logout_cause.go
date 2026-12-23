@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // Why the server ended a sign-in, for apps that explain a logout

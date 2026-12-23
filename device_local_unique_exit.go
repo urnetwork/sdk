@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // device_local_unique_exit.go -- Unique IP on a device (the Advanced editor's

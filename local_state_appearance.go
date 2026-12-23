@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The app's appearance (owner, 2026-12-07): dark, light, or auto, which

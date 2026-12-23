@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // transport_connect.go -- how promptly the window transports connect, the

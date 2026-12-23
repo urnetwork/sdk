@@ -1,0 +1,151 @@
+//go:build !ios_extension && !sidecar_http && !js
+
+package sdk
+
+// Connected services over a scripted daemon: what each method answers as the
+// page shows it, and what each act names.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar"
+)
+
+func testConnectionsOwner(handle func(method string, params json.RawMessage) (any, error)) (*sidecarConnectionsCoreSource, *testCloudDaemon) {
+	daemon := newTestCloudDaemon(func(method string, params json.RawMessage, confirmed bool) (any, error) {
+		return handle(method, params)
+	})
+	return &sidecarConnectionsCoreSource{owner: &Sidecar{remote: daemon}}, daemon
+}
+
+func TestSidecarConnectionsOverADaemon(t *testing.T) {
+	repoId, linkId := sidecar.NewId(), sidecar.NewId()
+	source, daemon := testConnectionsOwner(func(method string, params json.RawMessage) (any, error) {
+		switch method {
+		case sidecar.DaemonMethodConnectionsLs:
+			view := &sidecar.ConnectionView{RepoId: repoId, Egress: sidecar.AclComputeEgressDirect, ConnectedAtMs: 7}
+			view.Label, view.Service, view.Account, view.State = "mail", "google", "sam@sdktest.example\n", sidecar.ConnectionStateActive
+			view.Features = []sidecar.ConnectionFeature{{Name: "gmail", On: true}}
+			return []*sidecar.ConnectionView{view, nil}, nil
+		case sidecar.DaemonMethodConnectionsServices:
+			// a daemon answers no disclosures' words
+			return []map[string]any{
+				{"id": "google", "name": "Google", "features": []map[string]string{{"name": "gmail", "words": "Read and send mail"}, {"name": "later", "words": ""}}},
+				{"id": "google", "name": "Google again", "features": []map[string]string{{"name": "gmail", "words": "Read"}}},
+				{"id": "none", "name": "None", "features": []any{}},
+			}, nil
+		case sidecar.DaemonMethodConnectionsDisconnectPlan:
+			return &sidecar.ConnectionDisconnectPlan{RepoId: repoId, Label: "mail", Links: []*sidecar.CalendarLinkView{{RepoId: linkId, Label: "Work"}}}, nil
+		case sidecar.DaemonMethodConnectionsDisconnect:
+			refusal := &sidecar.DaemonConnectionRefusalReply{Refusal: &sidecar.DaemonConnectionRefusal{Code: sidecar.DaemonConnectionCodeNotRevoked}}
+			refusal.Disconnected = &sidecar.ConnectionDisconnected{RepoId: repoId, Pages: []*sidecar.ServiceRevocationPage{nil, {Url: "https://one.example/apps"}}}
+			return refusal, nil
+		}
+		return nil, errors.New("method not found")
+	})
+	ctx := context.Background()
+
+	connections, err := source.connections(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	connect.AssertEqual(t, len(connections), 1)
+	connect.AssertEqual(t, connections[0].row, SidecarConnectionRow{
+		Key: repoId.String(), Label: "mail", ServiceId: "google", AccountName: "sam@sdktest.example", StateId: SidecarConnectionActive, Direct: true, ConnectedAtMillis: 7,
+	})
+	connect.AssertEqual(t, connections[0].features, []SidecarConnectionFeature{{Id: "gmail", On: true}})
+
+	services, err := source.services(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	connect.AssertEqual(t, len(services), 1)
+	connect.AssertEqual(t, services[0].Name, "Google")
+	connect.AssertEqual(t, services[0].Features.Len(), 1)
+
+	plan, err := source.plan(ctx, &connections[0].row)
+	if err != nil {
+		t.Fatal(err)
+	}
+	connect.AssertEqual(t, plan.calendarNames, []string{"Work"})
+	ended, err := source.disconnect(ctx, plan, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	connect.AssertEqual(t, *ended, sidecarConnectionEnd{refusalId: SidecarConnectionErrorNotRevoked, providerPageUrl: "https://one.example/apps"})
+	calls := daemon.taken()
+	last := calls[len(calls)-1]
+	connect.AssertEqual(t, last.confirmed, true)
+	named := &sidecar.DaemonConnectionDisconnectParams{}
+	if err := json.Unmarshal(last.params, named); err != nil {
+		t.Fatal(err)
+	}
+	connect.AssertEqual(t, *named, sidecar.DaemonConnectionDisconnectParams{Network: "the paired network", RepoId: repoId, LinkRepoIds: []sidecar.Id{linkId}})
+
+	// a plan that is asked by its label and is another connection's is none
+	if _, err := source.plan(ctx, &SidecarConnectionRow{Key: linkId.String(), Label: "mail"}); err == nil {
+		t.Fatal("another connection's plan was shown")
+	}
+	// a daemon opens no browser here
+	source.owner.SetConnectHost(&testCloudConnectHost{})
+	connect.AssertEqual(t, source.connects(), false)
+	ended, err = source.signIn(ctx, &sidecarSignInAsk{actId: SidecarConnectionActConnect, serviceId: "google", featureIds: []string{"gmail"}})
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, ended.refusalId, SidecarConnectionErrorNoBrowser)
+}
+
+func TestSidecarConnectionsRefusals(t *testing.T) {
+	code := ""
+	source, _ := testConnectionsOwner(func(method string, params json.RawMessage) (any, error) {
+		if code == "" {
+			return nil, errors.New("the daemon ended")
+		}
+		return &sidecar.DaemonConnectionRefusalReply{Refusal: &sidecar.DaemonConnectionRefusal{Code: code}}, nil
+	})
+	ctx := context.Background()
+	stateOf := func() *SidecarReadState {
+		read := &sidecarRead{}
+		_, err := source.connections(ctx)
+		if err == nil {
+			t.Fatal("a refusal was read as connections")
+		}
+		read.fail(err, time.Time{})
+		return read.snapshot()
+	}
+	connect.AssertEqual(t, stateOf().State, SidecarReadFailed)
+	code = sidecar.DaemonConnectionCodeNotEnrolled
+	connect.AssertEqual(t, stateOf().State, SidecarReadUnavailable)
+	code = sidecar.DaemonConnectionCodePolicyUnread
+	connect.AssertEqual(t, stateOf().State, SidecarReadFailed)
+	connect.AssertEqual(t, stateOf().ErrorId, sidecar.DaemonConnectionCodePolicyUnread)
+
+	// an act whose answer was lost is not refused
+	code = ""
+	plan := &sidecarConnectionPlan{key: sidecar.NewId().String()}
+	if _, err := source.disconnect(ctx, plan, false); err == nil {
+		t.Fatal("an answer that was lost was read as one")
+	}
+
+	// the disclosure that was not acknowledged is named
+	ended, err := sidecarConnectionRefused(&sidecar.DisclosureRequiredError{Id: "connect:google"})
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, ended.refusalId, SidecarConnectionErrorDisclosure)
+	connect.AssertEqual(t, ended.disclosureId, "connect:google")
+}
+
+// With neither a core nor a daemon there is nothing to show, and nothing is
+// asked.
+func TestSidecarConnectionsWithoutABackend(t *testing.T) {
+	source := &sidecarConnectionsCoreSource{owner: &Sidecar{}}
+	if _, err := source.connections(context.Background()); err != errSidecarViewUnavailable {
+		t.Fatal(err)
+	}
+	if _, err := source.services(context.Background()); err != errSidecarViewUnavailable {
+		t.Fatal(err)
+	}
+}

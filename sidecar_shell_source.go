@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 // Where the shell's gate is read: the Api's sign-in and the server's rollout decision for it (AN-2).
 
