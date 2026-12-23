@@ -149,18 +149,13 @@ func NewSidecarBurnerCategoryRowList() *SidecarBurnerCategoryRowList {
 	}
 }
 
-// One live one-time code. Never logged, and gone when the screen hides.
+// A live code that arrived by mail, for a row of its own under its category.
 type SidecarBurnerCode struct {
 	// the category it shows under
 	CategoryKey string `json:"category_key"`
-	// the site it is for, "" where the category has one or it is not known
-	Site string `json:"site"`
 	// as it is copied, and as a person reads it
 	Code     string `json:"code"`
 	CodeText string `json:"code_text"`
-	// when it began and when it ends, 0 for a message's code, which says no end
-	StartMillis int64 `json:"start_millis"`
-	EndMillis   int64 `json:"end_millis"`
 }
 
 type SidecarBurnerCodeList struct {
@@ -245,17 +240,12 @@ type SidecarBurnerHomeSnapshot struct {
 	LoginsErrorId     string `json:"logins_error_id"`
 }
 
-// One one-time code as a source gives it.
-type sidecarDeskCode struct {
+// A one-time code that arrived by mail.
+type sidecarDeskMailedCode struct {
 	code string
-	// a login's, which entryId names, or a message's
-	fromLogin bool
-	entryId   string
-	// where the message came
-	address string
-	// when it was made or received, and when it ends, 0 for not known
-	timeMillis    int64
-	expiresMillis int64
+	// where the message came, and when, 0 for not known
+	address    string
+	timeMillis int64
 }
 
 // What of an inbox a person sets; nil keeps what it has.
@@ -269,9 +259,12 @@ type sidecarDeskPreferenceChange struct {
 type sidecarBurnerHomeSource interface {
 	sidecarAddressSource
 	readStatus(ctx context.Context) (*sidecarDeskStatus, error)
-	// The codes made or received since, newest first.
-	readCodes(ctx context.Context, sinceMillis int64) ([]*sidecarDeskCode, error)
+	// The codes that arrived by mail since, newest first. A code that a login makes
+	// is no part of the home: it asks for an unlock (B6, UI-90).
+	readMailedCodes(ctx context.Context, sinceMillis int64) ([]*sidecarDeskMailedCode, error)
 	setPreference(ctx context.Context, address string, change *sidecarDeskPreferenceChange) error
+	// The profile's name, "" where it has none or the source cannot say.
+	readProfileName(ctx context.Context) (string, error)
 }
 
 type sidecarBurnerHomeSettings struct {
@@ -371,13 +364,16 @@ type SidecarBurnerHomeViewController struct {
 	createForm     *sidecarAddressFormModel[sidecarBurnerHomeState]
 	newInboxForm   *sidecarAddressFormModel[sidecarBurnerHomeState]
 	profileName    string
+	// it was asked for since the screen started
+	profileAsked bool
+	profileAsks  sidecarViewAsks
 	// the categories and the burned ones shown
 	categoryLimit int
 	burnedLimit   int
 	// the categories by their labels, and the logins by their ids, of the book
 	// they were made from
 	codeBook   *sidecarDeskBook
-	codePlaces map[string]*sidecarDeskCodePlace
+	codePlaces map[string]*sidecarDeskCategory
 
 	// the desk's, as the codes were last asked for, 0 for never
 	inboxRevision int64
@@ -386,7 +382,7 @@ type SidecarBurnerHomeViewController struct {
 	statusWaits   sidecarViewAsks
 	codeAsks      sidecarViewAsks
 	codeWaits     sidecarViewAsks
-	codesRead     []*sidecarDeskCode
+	codesRead     []*sidecarDeskMailedCode
 	settingsSends sidecarViewSends
 }
 
@@ -414,6 +410,7 @@ func newSidecarBurnerHomeViewController(
 		start: self.start,
 		stop: func() {
 			self.codesRead = nil
+			self.profileAsked = false
 		},
 		forget: func(state *sidecarBurnerHomeState) {
 			state.codes = nil
@@ -468,8 +465,8 @@ func (self *SidecarBurnerHomeSnapshot) fillLists(now *sidecarBurnerHomeState, he
 	self.BurnedList = sidecarListWindowOf(&now.burned, &held.burned, func(row *SidecarBurnerCategoryRow) { self.Burned.Add(row) })
 }
 
-// The profile's name, which Create your address suggests one from until the
-// person types.
+// The profile's name where the app has it, which Create your address suggests one
+// from until the person types. Without it the home reads the name itself.
 func (self *SidecarBurnerHomeViewController) SetProfileName(name string) {
 	self.do(func() {
 		self.profileName = name
@@ -695,11 +692,23 @@ func (self *SidecarBurnerHomeViewController) takeDesk() (bookChanged bool, mailC
 	return bookChanged, mailChanged
 }
 
-// Fills Create your address in, once the book says there is none.
+// Fills Create your address in, once the book says there is none. A name that
+// cannot be read leaves it empty, which is no error to a person who types one.
 func (self *SidecarBurnerHomeViewController) suggest() {
-	if self.current().firstRun() {
-		self.createForm.suggest(sidecarMailSuggestedName(self.profileName))
+	if !self.current().firstRun() {
+		return
 	}
+	self.createForm.suggest(sidecarMailSuggestedName(self.profileName))
+	if self.profileName != "" || self.profileAsked || self.createForm.edited {
+		return
+	}
+	self.profileAsked = true
+	sidecarViewAsk(self.sidecarView, &self.profileAsks, self.source.readProfileName, func(name string, err error) {
+		if err == nil && self.profileName == "" {
+			self.profileName = name
+			self.suggest()
+		}
+	})
 }
 
 func (self *SidecarBurnerHomeViewController) readStatus(asked bool) {
@@ -735,9 +744,9 @@ func (self *SidecarBurnerHomeViewController) readStatus(asked bool) {
 }
 
 func (self *SidecarBurnerHomeViewController) readCodes() {
-	sidecarViewAsk(self.sidecarView, &self.codeAsks, func(ctx context.Context) ([]*sidecarDeskCode, error) {
-		return self.source.readCodes(ctx, max(time.Now().Add(-self.settings.MailCodeTimeout).UnixMilli(), 0))
-	}, func(codes []*sidecarDeskCode, err error) {
+	sidecarViewAsk(self.sidecarView, &self.codeAsks, func(ctx context.Context) ([]*sidecarDeskMailedCode, error) {
+		return self.source.readMailedCodes(ctx, max(time.Now().Add(-self.settings.MailCodeTimeout).UnixMilli(), 0))
+	}, func(codes []*sidecarDeskMailedCode, err error) {
 		self.codesRead = codes
 		if err != nil {
 			self.codesRead = nil
@@ -771,29 +780,16 @@ func (self *SidecarBurnerHomeViewController) readCodes() {
 	})
 }
 
-// When a code stops being shown: at its own end, or for a message's code a while
-// after it came. 0 where nothing says that it is live.
-func (self *sidecarBurnerHomeSettings) codeEnd(code *sidecarDeskCode) int64 {
-	switch {
-	case 0 < code.expiresMillis:
-		return code.expiresMillis
-	case code.fromLogin || code.timeMillis <= 0:
+// When a code stops being shown, a while after it came: 0 where nothing says
+// when that was.
+func (self *sidecarBurnerHomeSettings) codeEnd(code *sidecarDeskMailedCode) int64 {
+	if code.timeMillis <= 0 {
 		return 0
 	}
 	return code.timeMillis + self.MailCodeTimeout.Milliseconds()
 }
 
-// Where the codes of one login or one address show.
-type sidecarDeskCodePlace struct {
-	category *sidecarDeskCategory
-	// the login's site, nil for an address
-	site *sidecarDeskSite
-	// the category has more than one site, so a code says whose it is
-	many bool
-}
-
-// Finds what category each live code is of, by its login or by the address it
-// came to.
+// Finds what category each live code is of, by the address it came to.
 func (self *SidecarBurnerHomeViewController) showCodes() {
 	state := self.current()
 	if state.book != self.codeBook {
@@ -807,31 +803,19 @@ func (self *SidecarBurnerHomeViewController) showCodes() {
 		if self.settings.codeEnd(code) <= nowMillis {
 			continue
 		}
-		place := self.codePlaces["login "+code.entryId]
-		if place == nil {
-			_, domain, _ := strings.Cut(strings.ToLower(code.address), "@")
-			label, _, _ := strings.Cut(domain, ".")
-			if place = self.codePlaces["domain "+domain]; place == nil {
-				place = self.codePlaces["label "+label]
-			}
+		_, domain, _ := strings.Cut(strings.ToLower(code.address), "@")
+		label, _, _ := strings.Cut(domain, ".")
+		category := self.codePlaces["domain "+domain]
+		if category == nil {
+			category = self.codePlaces["label "+label]
 		}
-		if place == nil || counts[place.category.label] == self.settings.CategoryCodeCount {
+		if category == nil || counts[category.label] == self.settings.CategoryCodeCount {
 			continue
 		}
-		counts[place.category.label] += 1
-		shown := &SidecarBurnerCode{
-			CategoryKey: place.category.label,
-			Code:        code.code,
-			CodeText:    sidecarMailCodeText(code.code),
-			EndMillis:   code.expiresMillis,
-		}
-		if code.expiresMillis != 0 {
-			shown.StartMillis = code.timeMillis
-		}
-		if place.site != nil && place.many {
-			shown.Site = place.site.name()
-		}
-		codes = append(codes, shown)
+		counts[category.label] += 1
+		codes = append(codes, &SidecarBurnerCode{
+			CategoryKey: category.label, Code: code.code, CodeText: sidecarMailCodeText(code.code),
+		})
 	}
 	if len(codes) == 0 {
 		codes = nil
@@ -841,10 +825,10 @@ func (self *SidecarBurnerHomeViewController) showCodes() {
 	})
 }
 
-// The categories that can have a live code, by their logins, domains and labels.
-// A burned one has none. A paused one's logins still work.
-func (self *sidecarDeskBook) codePlaces() map[string]*sidecarDeskCodePlace {
-	places := map[string]*sidecarDeskCodePlace{}
+// The categories that can have a live code, by their domains and labels: a burned
+// one has none.
+func (self *sidecarDeskBook) codePlaces() map[string]*sidecarDeskCategory {
+	places := map[string]*sidecarDeskCategory{}
 	if self == nil {
 		return places
 	}
@@ -852,16 +836,9 @@ func (self *sidecarDeskBook) codePlaces() map[string]*sidecarDeskCodePlace {
 		if category.state != sidecarDeskCategoryLive && category.state != sidecarDeskCategoryPaused {
 			continue
 		}
-		sites := category.liveSites()
-		for _, site := range sites {
-			if site.entryId != "" {
-				places["login "+site.entryId] = &sidecarDeskCodePlace{category: category, site: site, many: 1 < len(sites)}
-			}
-		}
-		place := &sidecarDeskCodePlace{category: category}
-		places["label "+strings.ToLower(category.label)] = place
+		places["label "+strings.ToLower(category.label)] = category
 		if category.domain != "" {
-			places["domain "+strings.ToLower(category.domain)] = place
+			places["domain "+strings.ToLower(category.domain)] = category
 		}
 	}
 	return places
@@ -1010,11 +987,11 @@ func (self *sidecarDeskCategory) matches(query string) bool {
 	})
 }
 
-// The person's inboxes as rows, All inboxes first once they have an address of
-// their own (B2 lists admin@ alone).
+// The person's inboxes as rows, All inboxes first where it shows more than the
+// one of theirs (B2 lists admin@ alone).
 func (self *sidecarDeskBook) inboxRows(unread *sidecarDeskUnread) []*SidecarBurnerInboxRow {
 	rows := []*SidecarBurnerInboxRow{}
-	if self.hasOwn() {
+	if self.hasOwn() && 1 < len(self.allInboxesChips(unread)) {
 		rows = append(rows, &SidecarBurnerInboxRow{
 			Key: SidecarMailInboxAll, Kind: SidecarMailInboxAll, Unread: unread.ofInboxes(), Receives: true, People: NewStringList(),
 		})

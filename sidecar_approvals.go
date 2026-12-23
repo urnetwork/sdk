@@ -97,6 +97,8 @@ type sidecarApprovalsSettings struct {
 	// How often an open other-device reader samples its sign-in and enrolled actor for a permanent change, so its
 	// invalidation reaches an idle review: 250 ms.
 	OtherDeviceWatchInterval time.Duration
+	// How often an open review of other devices asks the daemon that holds it whether it still stands.
+	OtherDeviceRemoteWatchInterval time.Duration
 }
 
 // The defaults, a fresh value each call.
@@ -107,6 +109,8 @@ func defaultSidecarApprovalsSettings() *sidecarApprovalsSettings {
 		PendingRefreshInterval:   60 * time.Second,
 		DecidedMaxCount:          1024,
 		OtherDeviceWatchInterval: 250 * time.Millisecond,
+		// each is a call on the app's one session with the daemon
+		OtherDeviceRemoteWatchInterval: 2 * time.Second,
 	}
 }
 
@@ -1282,6 +1286,7 @@ func (self *sidecarApprovalsCoreBackend) devices(ctx context.Context) ([]*Sideca
 			This:             memberDevice.This,
 			ReadOnly:         memberDevice.ReadOnly,
 			Ephemeral:        memberDevice.Ephemeral,
+			CanApprove:       memberDevice.CanApprove,
 			State:            memberDevice.State,
 			AdmittedMillis:   sidecarMillisOf(memberDevice.AdmittedAt),
 			LastChangeMillis: sidecarMillisOf(memberDevice.LastChange),
@@ -1495,6 +1500,7 @@ type sidecarControlDevice struct {
 	This         bool   `json:"this,omitempty"`
 	ReadOnly     bool   `json:"read_only,omitempty"`
 	Ephemeral    bool   `json:"ephemeral,omitempty"`
+	CanApprove   bool   `json:"can_approve,omitempty"`
 	State        string `json:"state"`
 	AdmittedAtMs int64  `json:"admitted_at_ms,omitempty"`
 	LastChangeMs int64  `json:"last_change_ms,omitempty"`
@@ -1726,8 +1732,13 @@ func (self *sidecarApprovalsRemoteBackend) devices(ctx context.Context) ([]*Side
 	if err := self.remote.call(ctx, sidecarControlMethodDevicesList, &sidecarControlDevicesParams{Network: self.network()}, false, reply); err != nil {
 		return nil, err
 	}
+	return sidecarDevicesOfControl(reply.Devices), nil
+}
+
+// A daemon's devices, those it named.
+func sidecarDevicesOfControl(replied []*sidecarControlDevice) []*SidecarDevice {
 	devices := []*SidecarDevice{}
-	for _, device := range reply.Devices {
+	for _, device := range replied {
 		if device == nil || device.SidecarId == nil {
 			continue
 		}
@@ -1737,12 +1748,13 @@ func (self *sidecarApprovalsRemoteBackend) devices(ctx context.Context) ([]*Side
 			This:             device.This,
 			ReadOnly:         device.ReadOnly,
 			Ephemeral:        device.Ephemeral,
+			CanApprove:       device.CanApprove,
 			State:            device.State,
 			AdmittedMillis:   device.AdmittedAtMs,
 			LastChangeMillis: device.LastChangeMs,
 		})
 	}
-	return devices, nil
+	return devices
 }
 
 // See sidecarApprovalsBackend.
@@ -1758,6 +1770,11 @@ func (self *sidecarApprovalsRemoteBackend) previewRevoke(ctx context.Context, si
 	if err := self.remote.call(ctx, sidecarControlMethodDevicesPreview, params, false, reply); err != nil {
 		return nil, err
 	}
+	return sidecarRevokePlanOfControl(reply)
+}
+
+// A daemon's plan, or its typed refusal as an error.
+func sidecarRevokePlanOfControl(reply *sidecarControlDevicesPreviewReply) (*SidecarRevokePlan, error) {
 	if err := sidecarDeviceRefusalErrOf(reply.Refusal); err != nil {
 		return nil, err
 	}

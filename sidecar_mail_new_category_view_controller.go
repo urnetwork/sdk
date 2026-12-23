@@ -72,6 +72,9 @@ type SidecarNewCategorySnapshot struct {
 	// why the logins cannot be read here, "" where they can. Without them none is
 	// made
 	VaultErrorId string `json:"vault_error_id"`
+	// why a new category's login gets no password here, as a category's
+	// SecretsBlocked
+	SecretsBlocked string `json:"secrets_blocked"`
 	// how mail is received while no app is open, as the book's coverage says
 	Coverage  string           `json:"coverage"`
 	CanCreate bool             `json:"can_create"`
@@ -206,6 +209,7 @@ func (self *SidecarNewCategoryViewController) GetSnapshotSince(version int64) *S
 	if now.book != nil {
 		snapshot.Receiver = now.book.place.receiverOf()
 		snapshot.VaultErrorId = now.book.unavailable[sidecarDeskPartVault]
+		snapshot.SecretsBlocked = now.book.secretsBlocked
 		snapshot.Coverage = now.book.coverage
 	}
 	if created := now.created; created != nil {
@@ -415,7 +419,7 @@ func (self *sidecarNewCategoryState) canCreate() bool {
 // A login with no password from here yet. One that may have been set is seen in
 // the category, and is not set again.
 func (self *sidecarNewCategoryState) canAddPassword() bool {
-	if self.created == nil || self.created.entryId == "" || self.created.loginMissing {
+	if self.created == nil || self.created.entryId == "" || self.created.loginMissing || self.book == nil || self.book.secretsBlocked != "" {
 		return false
 	}
 	switch self.passwordTask.state {

@@ -231,7 +231,8 @@ type sidecarModelProvidersState struct {
 	answer   string
 	// the provider changed while its review was open
 	changed bool
-	sending bool
+	// the provider whose answer is on its way, "" for none
+	sending string
 
 	// the provider the last answer was for, and why it was not taken
 	errorProvider string
@@ -376,7 +377,7 @@ func (self *SidecarModelProvidersViewController) setProviders(state *sidecarMode
 	})
 	state.providers = &ordered
 
-	if state.reviewed != "" && !state.sending {
+	if state.reviewed != "" && state.sending == "" {
 		switch provider := state.provider(state.reviewed); {
 		case provider != nil && ordered.canAnswer && provider.takes(state.answer):
 			state.changed = state.changed || provider.digest() != shown
@@ -523,8 +524,8 @@ func (self *SidecarModelProvidersViewController) SetAtNewest(atNewest bool) {
 
 // -- the answers
 
-// Shows what an answer does (SidecarModelProviderKeep, SidecarModelProviderStop
-// or SidecarModelProviderResume), for Answer.
+// Gives SidecarModelProviderKeep at once, and shows what
+// SidecarModelProviderStop or SidecarModelProviderResume does, for Answer.
 func (self *SidecarModelProvidersViewController) Ask(provider string, answer string) {
 	self.do(func() {
 		self.ask(provider, answer)
@@ -534,7 +535,12 @@ func (self *SidecarModelProvidersViewController) Ask(provider string, answer str
 func (self *SidecarModelProvidersViewController) ask(provider string, answer string) {
 	state := self.current()
 	shown := state.provider(provider)
-	if state.sending || shown == nil || !state.providers.canAnswer || !shown.takes(answer) {
+	if state.sending != "" || shown == nil || !state.providers.canAnswer || !shown.takes(answer) {
+		return
+	}
+	if answer == SidecarModelProviderKeep {
+		// it changes nothing that a question could protect
+		self.give(shown, answer)
 		return
 	}
 	self.change(func(state *sidecarModelProvidersState) {
@@ -545,7 +551,7 @@ func (self *SidecarModelProvidersViewController) ask(provider string, answer str
 
 func (self *SidecarModelProvidersViewController) CancelAnswer() {
 	self.do(func() {
-		if !self.current().sending {
+		if self.current().sending == "" {
 			self.change(func(state *sidecarModelProvidersState) {
 				state.closeReview()
 			})
@@ -568,7 +574,7 @@ func (self *SidecarModelProvidersViewController) Answer(revision string) {
 	self.do(func() {
 		state := self.current()
 		provider := state.provider(state.reviewed)
-		if state.sending || provider == nil || !state.providers.canAnswer || !provider.takes(state.answer) {
+		if state.sending != "" || provider == nil || !state.providers.canAnswer || !provider.takes(state.answer) {
 			return
 		}
 		if provider.digest() != revision {
@@ -577,27 +583,35 @@ func (self *SidecarModelProvidersViewController) Answer(revision string) {
 			})
 			return
 		}
-		shown := *provider
-		answer := sidecarModelProviderAnswer{provider: shown.provider, answer: state.answer, revision: shown.revision}
-		if answer.answer == SidecarModelProviderStop {
-			answer.policyRevision = shown.stop.policyRevision
+		self.give(provider, state.answer)
+	})
+}
+
+// Sends answer for provider as it is shown, and reads what it is after.
+func (self *SidecarModelProvidersViewController) give(provider *sidecarModelProvider, answer string) {
+	shown := *provider
+	given := sidecarModelProviderAnswer{provider: shown.provider, answer: answer, revision: shown.revision}
+	if answer == SidecarModelProviderStop {
+		given.policyRevision = shown.stop.policyRevision
+	}
+	self.change(func(state *sidecarModelProvidersState) {
+		if state.reviewed != shown.provider || state.answer != answer {
+			state.closeReview()
 		}
-		self.change(func(state *sidecarModelProvidersState) {
-			state.sending = true
-			state.changed = false
-			state.errorProvider, state.errorId = "", ""
-		})
-		sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (*sidecarModelProviders, error) {
-			err := self.source.answer(ctx, answer)
-			// what it is now says whether an answer without a reply was taken
-			providers, readErr := self.source.providers(ctx)
-			if readErr != nil {
-				providers = nil
-			}
-			return providers, err
-		}, func(providers *sidecarModelProviders, err error) {
-			self.answered(&shown, answer.answer, providers, err)
-		})
+		state.sending = shown.provider
+		state.changed = false
+		state.errorProvider, state.errorId = "", ""
+	})
+	sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (*sidecarModelProviders, error) {
+		err := self.source.answer(ctx, given)
+		// what it is now says whether an answer without a reply was taken
+		providers, readErr := self.source.providers(ctx)
+		if readErr != nil {
+			providers = nil
+		}
+		return providers, err
+	}, func(providers *sidecarModelProviders, err error) {
+		self.answered(&shown, answer, providers, err)
 	})
 }
 
@@ -605,7 +619,7 @@ func (self *SidecarModelProvidersViewController) Answer(revision string) {
 // that failed.
 func (self *SidecarModelProvidersViewController) answered(shown *sidecarModelProvider, answer string, providers *sidecarModelProviders, err error) {
 	self.change(func(state *sidecarModelProvidersState) {
-		state.sending = false
+		state.sending = ""
 		before := shown.digest()
 		if providers != nil {
 			state.closeReview()
@@ -624,7 +638,8 @@ func (self *SidecarModelProvidersViewController) answered(shown *sidecarModelPro
 				state.errorId = SidecarModelProviderErrorAnswered
 			}
 		}
-		if now != nil && state.errorId != SidecarModelProviderErrorAnswered && state.providers.canAnswer && now.takes(answer) {
+		if answer != SidecarModelProviderKeep && now != nil && state.errorId != SidecarModelProviderErrorAnswered &&
+			state.providers.canAnswer && now.takes(answer) {
 			// it can be given again, to what the provider is now
 			state.reviewed, state.answer, state.changed = shown.provider, answer, now.digest() != before
 		} else {

@@ -1,0 +1,61 @@
+//go:build !ios_extension && (!js || sidecar_page)
+
+package sdk
+
+// sidecar_mail_unlock.go -- why nothing was unlocked where the vault is held
+// outside the app, by a program that asks the person itself (DESIGN-UI.md B6,
+// UI-90). They come as the ErrorId of what was asked for.
+
+// Keep these untyped so gomobile exports them on every app platform.
+const (
+	// the person said no, or the prompt went without an answer
+	SidecarUnlockDeclined = "UNLOCK_DECLINED"
+	SidecarUnlockEnded    = "UNLOCK_ENDED"
+	SidecarUnlockTimedOut = "UNLOCK_TIMED_OUT"
+
+	// something else on this computer asked at the same moment, so nothing was
+	// shown
+	SidecarUnlockOtherAsked = "UNLOCK_OTHER_ASKED"
+	// an earlier prompt is still on the screen
+	SidecarUnlockStillOpen = "UNLOCK_STILL_OPEN"
+	// a few minutes have to pass first
+	SidecarUnlockTooMany = "UNLOCK_TOO_MANY"
+	// the login changed meanwhile
+	SidecarUnlockChanged = "UNLOCK_CHANGED"
+
+	// this computer cannot ask
+	SidecarUnlockNoDisplay    = "UNLOCK_NO_DISPLAY"
+	SidecarUnlockNoAgent      = "UNLOCK_NO_AGENT"
+	SidecarUnlockNotSetUp     = "UNLOCK_NOT_SET_UP"
+	SidecarUnlockNotInstalled = "UNLOCK_NOT_INSTALLED"
+	SidecarUnlockNeverAsks    = "UNLOCK_NEVER_ASKS"
+	SidecarUnlockUnsupported  = "UNLOCK_UNSUPPORTED"
+	SidecarUnlockFailed       = "UNLOCK_FAILED"
+)
+
+// What an app does with an ErrorId (SidecarUnlockKindOf). Keep these untyped so
+// gomobile exports them on every app platform.
+const (
+	// it is of no unlock
+	SidecarUnlockKindNone = ""
+	// the person knows: say nothing
+	SidecarUnlockKindQuiet = "quiet"
+	// say which it is
+	SidecarUnlockKindSay = "say"
+	// say that this computer cannot ask, and which it is
+	SidecarUnlockKindCannotAsk = "cannot_ask"
+)
+
+// Which kind an ErrorId is, a SidecarUnlockKind* value.
+func SidecarUnlockKindOf(errorId string) string {
+	switch errorId {
+	case SidecarUnlockDeclined, SidecarUnlockEnded, SidecarUnlockTimedOut:
+		return SidecarUnlockKindQuiet
+	case SidecarUnlockOtherAsked, SidecarUnlockStillOpen, SidecarUnlockTooMany, SidecarUnlockChanged:
+		return SidecarUnlockKindSay
+	case SidecarUnlockNoDisplay, SidecarUnlockNoAgent, SidecarUnlockNotSetUp, SidecarUnlockNotInstalled,
+		SidecarUnlockNeverAsks, SidecarUnlockUnsupported, SidecarUnlockFailed:
+		return SidecarUnlockKindCannotAsk
+	}
+	return SidecarUnlockKindNone
+}

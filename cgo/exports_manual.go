@@ -3,6 +3,7 @@ package main
 /*
 #include <stdint.h>
 #include <stdbool.h>
+#include "callbacks.h"
 */
 import "C"
 
@@ -209,4 +210,12 @@ func urnet_packet_batch_get(self C.uint64_t, index C.int64_t, out *C.uint8_t, in
 		return C.bool(false)
 	}
 	return copyOut(out, inoutLen, self_.Get(int(index)))
+}
+
+// Closes a subscription and tells when its listener's user data can go (listener_calls.go).
+//
+//export urnet_sub_close_then
+func urnet_sub_close_then(self C.uint64_t, done C.urnet_sub_done_cb, userData unsafe.Pointer) {
+	defer cgoGuard("urnet_sub_close_then")
+	cCloseSubThen(self, done, userData)
 }

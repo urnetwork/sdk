@@ -3,8 +3,9 @@
 // AN-30's recovery-code half (sdk-ui-recovery): UnlockWithRecoveryCode opens a network's keychain with its recovery
 // code after the app's key store lost its item, as §5.9's Absent row allows, and the core writes a new wrap under the
 // key store. The core decides everything (keys_recovery_unlock.go in the core): nothing is written until the code opens
-// the keychain and the opened identity matches the recorded sidecar, and a wrong code, a bad word, a network with no
-// recovery copy or a store item that is not Absent is refused and writes nothing. The SDK names the outcome with a fixed
+// the keychain, the opened identity matches the recorded sidecar and its client token names the person signed in to the
+// app, and a wrong code, another member's, a bad word, a network with no recovery copy or a store item that is not
+// Absent is refused and writes nothing. The SDK names the outcome with a fixed
 // code and never passes error text, so neither the words nor anything derived from them reaches the app.
 //
 // Local only, as Unlock is: a daemon opens its own keychain (§5.9), and the words never go to a daemon, as
@@ -22,9 +23,9 @@ import (
 // The codes UnlockWithRecoveryCode answers beside RecoverWithCode's words, checksum, local-only and not-ready codes.
 const (
 	// This sidecar cannot take a recovery unlock: its keychain is open, its store item is present, its unlock is
-	// pass-wrapped, it holds another network, its instance is not the network's own, or it is revoked.
+	// pass-wrapped, it holds another network, its instance is not that of the person signed in, or it is revoked.
 	SidecarCodeRecoveryUnlockUnavailable = "RECOVERY_UNLOCK_UNAVAILABLE"
-	// The code is well formed but does not open this network's keychain.
+	// The code is well formed but does not open this network's keychain, or what it opens is another member's.
 	SidecarCodeRecoveryUnlockWrongCode = "RECOVERY_UNLOCK_WRONG_CODE"
 	// This network's keychain holds no recovery copy, so no code opens it.
 	SidecarCodeRecoveryUnlockNoCopy = "RECOVERY_UNLOCK_NO_COPY"
@@ -81,7 +82,9 @@ func (self *Sidecar) unlockWithRecoveryCode(local *sidecar.Sidecar, words string
 		return sidecarRecoveryUnlockRefusal(SidecarCodeRecoveryNotReady)
 	}
 	defer self.localWork.Done()
-	err := local.UnlockWithRecoveryCode(words)
+	// zero, which the core refuses, while nobody is signed in
+	_, memberId := sidecarSignedInPerson(self.networkSpace)
+	err := local.UnlockWithRecoveryCode(words, memberId)
 	return sidecarRecoveryUnlockResult(err, local.Status().State)
 }
 
