@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // One rule for the login's email or phone field, read the same way by every

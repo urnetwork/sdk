@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The connect state a DeviceRemote shows its listeners: the connect location
 // and whether connect is enabled.
 //

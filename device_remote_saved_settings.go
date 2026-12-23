@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The settings an app sets through its DeviceRemote that the device does not
 // keep: the kill switch (route local), the split rules, the dns resolver
 // settings, the ad blocker and always use extenders. The remote keeps them in

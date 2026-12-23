@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // device_remote_hotspot_proxy.go -- the hotspot proxy (hotspot_proxy.go)

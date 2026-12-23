@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The user's advanced provider settings (owner, 2026-12-07): the Advanced row

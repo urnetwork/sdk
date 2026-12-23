@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The words an app shows for a refused sign-in, on every app and every

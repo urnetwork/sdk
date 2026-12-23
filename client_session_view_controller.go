@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 // Shared session inventory/action state for native, web, and API-only hosts.
 //

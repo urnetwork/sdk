@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The closed user-preference catalog reuses existing per-space records. It is
 // not authentication, native tunnel intent, or a general storage registry.
 package sdk

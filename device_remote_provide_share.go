@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // device_remote_provide_share.go -- the share limits through the device rpc

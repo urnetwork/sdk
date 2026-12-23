@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The device channel (§18.6's Setup and Mirror; D-SDK-1, D-SDK-3, D-SDK-13, D-SDK-32, DP1, owner decision 197;
 // SDK-M8-07): forwarding's three setup calls between the sidecar role and the app's VPN component, and the bridge
 // status mirror.

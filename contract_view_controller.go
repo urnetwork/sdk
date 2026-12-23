@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 // view controller for the live throughput ui.
 // Builds time series of throughput samples from the device's cumulative

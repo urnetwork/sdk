@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // device_local_speed_check.go -- the device side of the Advanced editor's
