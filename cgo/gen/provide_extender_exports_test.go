@@ -38,7 +38,7 @@ func TestProvideExtenderDeviceControlsCrossTheAbi(t *testing.T) {
 		"\tbool DefaultProvideExtender{};\n",
 		"\tj[\"DefaultProvideExtender\"] = v.DefaultProvideExtender;\n",
 		"it->get_to(v.DefaultProvideExtender);",
-		"inline DeviceLocal newDeviceLocalWithProvideExtender(",
+		"URNETWORK_SDK_INLINE DeviceLocal newDeviceLocalWithProvideExtender(",
 	} {
 		if !strings.Contains(hpp, text) {
 			t.Errorf("the c++ wrapper does not carry %q", text)

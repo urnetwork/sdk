@@ -502,7 +502,9 @@ func (self *SidecarMemoryViewController) make(ctx context.Context, act *sidecarM
 // Shows what came of an act, and the memory as it is after it, nil when that is
 // not known.
 func (self *SidecarMemoryViewController) made(act *sidecarMemoryAct, now *sidecarMemoryAnswer, err error) {
-	self.pages.keep(now)
+	if !self.stopped {
+		self.pages.keep(now)
+	}
 	if now != nil {
 		// the rows shown first, so that none is seen as before once the act ends
 		for _, shown := range self.current().window.rows {

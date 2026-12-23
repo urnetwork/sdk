@@ -1,0 +1,38 @@
+//go:build !ios_extension && js
+
+// sdk.wasm links no core, and its Sidecar answers no badges, areas or storage: the shell draws no count and no bar.
+
+package sdk
+
+import "context"
+
+func newSidecarShellOwner(owner *Sidecar) sidecarShellOwner {
+	return sidecarShellNoOwner{}
+}
+
+type sidecarShellNoOwner struct{}
+
+// See sidecarShellOwner.
+func (self sidecarShellNoOwner) listen(changed sidecarShellChanged) []Sub {
+	return nil
+}
+
+// See sidecarShellOwner.
+func (self sidecarShellNoOwner) unread(ctx context.Context) (sidecarShellUnread, error) {
+	return sidecarShellUnread{}, nil
+}
+
+// See sidecarShellOwner.
+func (self sidecarShellNoOwner) areas(ctx context.Context) ([]SidecarShellArea, error) {
+	return nil, nil
+}
+
+// See sidecarShellOwner.
+func (self sidecarShellNoOwner) bar(ctx context.Context) (sidecarShellBarState, bool) {
+	return sidecarShellBarState{}, false
+}
+
+// See sidecarShellOwner.
+func (self sidecarShellNoOwner) sync(ctx context.Context) (SidecarShellSync, bool) {
+	return SidecarShellSync{}, false
+}

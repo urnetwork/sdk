@@ -1,0 +1,603 @@
+//go:build !ios_extension
+
+// The apps' shell in one controller (DESIGN-UI.md Tabs, A1, ST1): whether the sidecar's tabs show for this build and
+// sign-in, the bar's tabs with their badges, the rows the sidecar adds to Account and Settings, each area's state, the
+// migration bar's line, and where a tap and a link go. Every app draws its snapshot. The rules are in
+// sidecar_shell_rules.go.
+//
+// It opens from the Api and not from a Sidecar, since it decides whether there may be one: the app's host asks IsOpen
+// before it opens a Sidecar, hands it over with AttachSidecar, and takes it back with AttachSidecar(nil) before it
+// closes it. The controller holds the Sidecar for its badges, areas and bar alone and never closes it.
+//
+// The shell is closed at first, by the same rule on every platform (UI-86): the server says when the person's network
+// has the sidecar service, and until then each app shows the tabs it has always had. An answer belongs to the sign-in it
+// was asked for, and one still out for a sign-in before is dropped. The last yes is remembered with the account's own
+// settings (local_state_sidecar_available.go), so the tabs stay while the server can't be reached, over a restart too,
+// and each area says that it is offline; a no closes the shell at once and signing out forgets the yes. The developer
+// switch's position is the app's to keep, since only the app knows when its storage is readable.
+//
+// Start it once, as the app starts, and leave it running: the shell shows for as long as the app does.
+
+package sdk
+
+import (
+	"context"
+	"slices"
+)
+
+// Hears the snapshot change. On a Go thread, so hop to the UI's.
+type SidecarShellListener interface {
+	ShellChanged()
+}
+
+// One tab of the bar.
+type SidecarShellTab struct {
+	// a SidecarShellTab* value
+	Id string `json:"id"`
+	// the first screen it draws, a SidecarShellScreen* value
+	ScreenId string `json:"screen_id"`
+	// the badge shows BadgeCount, with a plus where there are more
+	HasBadge   bool  `json:"has_badge"`
+	BadgeCount int64 `json:"badge_count"`
+	BadgeOver  bool  `json:"badge_over"`
+}
+
+// The bar's tabs, in order.
+type SidecarShellTabList struct {
+	exportedList[*SidecarShellTab]
+}
+
+// One row the sidecar adds to a list of Account or Settings.
+type SidecarShellRow struct {
+	// a SidecarShellRow* value
+	Id string `json:"id"`
+	// the titled group it is under, a SidecarShellGroup* value; "" for none, as each of Account's
+	GroupId string `json:"group_id"`
+	// the row opens its screen; false where this build has no such screen
+	Enabled bool `json:"enabled"`
+	// why its area is not open, as the area's ReasonId; "" where it is, or is not known
+	ReasonId string `json:"reason_id"`
+}
+
+// A list's rows, in order.
+type SidecarShellRowList struct {
+	exportedList[*SidecarShellRow]
+}
+
+// One area of the sidecar and whether it is open on this network.
+type SidecarShellArea struct {
+	// burner, bot, support, compute, team, bridge, connected_apps or storage
+	Id string `json:"id"`
+	// a SidecarShellArea* value
+	StateId string `json:"state_id"`
+	// why it is off or not built, as the core says it
+	ReasonId string `json:"reason_id"`
+}
+
+// The areas, in the core's order; none while they are not known.
+type SidecarShellAreaList struct {
+	exportedList[*SidecarShellArea]
+}
+
+// The migration bar's one line above every tab (ST1), as SidecarStorage.Bar counts it.
+type SidecarShellBar struct {
+	// the snapshot's version: the skipped repos are a list
+	Version int64 `json:"version"`
+	// none, waiting, moving, skipped or countdown
+	KindId           string      `json:"kind_id"`
+	RepoCount        int64       `json:"repo_count"`
+	ByteCount        int64       `json:"byte_count"`
+	MovedByteCount   int64       `json:"moved_byte_count"`
+	HolderName       string      `json:"holder_name"`
+	DestinationName  string      `json:"destination_name"`
+	SkippedRepoNames *StringList `json:"skipped_repo_names"`
+	// a countdown's or a grace's end, 0 for none
+	EndsAtMillis int64 `json:"ends_at_millis"`
+	// its button, a SidecarShellBarAction* value, and the screen that opens
+	ActionId string `json:"action_id"`
+	ScreenId string `json:"screen_id"`
+}
+
+// The quiet status lines (ST2): at the foot of Burner's lists and Bot's run, in a sidebar's foot and in a menu. They open
+// Storage, and are never the bar.
+type SidecarShellSync struct {
+	// none; waiting: changes wait for the network's store; offline: its holder is out of reach
+	StateId     string `json:"state_id"`
+	HolderName  string `json:"holder_name"`
+	QueuedCount int64  `json:"queued_count"`
+	// whose store is at its cap, "" for none, and whether this device holds it and so can change the cap
+	FullHolderName string `json:"full_holder_name"`
+	FullHere       bool   `json:"full_here"`
+}
+
+// The shell as it is now.
+type SidecarShellSnapshot struct {
+	Version int64 `json:"version"`
+	// the sidecar's tabs show, and the host may run a Sidecar
+	Open bool `json:"open"`
+	// Tabs is the sidecar's bar, each tab with its title under its icon. Else the app shows the bar it has always had,
+	// in its own order and style: Tabs names the places every such bar has
+	Titled       bool                  `json:"titled"`
+	Tabs         *SidecarShellTabList  `json:"tabs"`
+	AccountRows  *SidecarShellRowList  `json:"account_rows"`
+	SettingsRows *SidecarShellRowList  `json:"settings_rows"`
+	Areas        *SidecarShellAreaList `json:"areas"`
+	Bar          *SidecarShellBar      `json:"bar"`
+	Sync         *SidecarShellSync     `json:"sync"`
+}
+
+// Where a link lands.
+type SidecarShellLanding struct {
+	// the tab to select, "" to keep the selected one
+	TabId string `json:"tab_id"`
+	// reach the tab as a tap on it does (TabTap); else show it as it was left
+	Tap bool `json:"tap"`
+	// the screens to put on it, in order
+	ScreenIds *StringList `json:"screen_ids"`
+	// where the last screen already shows, keep it rather than put a second on it
+	Once bool `json:"once"`
+}
+
+// The bar as its source answers it; the zero value is no bar.
+type sidecarShellBarState struct {
+	kindId           string
+	repoCount        int64
+	byteCount        int64
+	movedByteCount   int64
+	holderName       string
+	destinationName  string
+	skippedRepoNames []string
+	endsAtMillis     int64
+}
+
+// What the snapshot is made of.
+type sidecarShellState struct {
+	gate sidecarShellGate
+	// the sign-in the gate's answers are of, 0 for none
+	signInId      int64
+	burnerUnread  sidecarShellCount
+	supportUnread sidecarShellCount
+	areas         []SidecarShellArea
+	bar           sidecarShellBarState
+	sync          SidecarShellSync
+}
+
+// Where the shell reads the network's answer. Safe for concurrent use.
+type sidecarShellSource interface {
+	// The sign-in held now, 0 for none: another id at each sign-in, the same one through its token's renewals.
+	signInId() int64
+	// Whether the server has the sidecar open for that sign-in; an error once it is not the one held.
+	available(ctx context.Context, signInId int64) (bool, error)
+	// Whether the last answer kept for that sign-in's account was a yes, and keeps this one.
+	remembered(signInId int64) bool
+	remember(signInId int64, available bool)
+}
+
+// What the shell reads of the attached Sidecar. Safe for concurrent use.
+type sidecarShellOwner interface {
+	// Calls changed at each change of what the reads below answer, until the answers close. Subscribed before the first
+	// read.
+	listen(changed sidecarShellChanged) []Sub
+	unread(ctx context.Context) (sidecarShellUnread, error)
+	areas(ctx context.Context) ([]SidecarShellArea, error)
+	// false for no answer, which keeps the bar shown
+	bar(ctx context.Context) (sidecarShellBarState, bool)
+	// the same of the status lines
+	sync(ctx context.Context) (SidecarShellSync, bool)
+}
+
+// The unread counts of the badges.
+type sidecarShellUnread struct {
+	burner  sidecarShellCount
+	support sidecarShellCount
+}
+
+// What a Sidecar tells: a count's or the areas' new answer, and that the bar or the status lines are to be read again.
+type sidecarShellChanged struct {
+	unread func(unread sidecarShellUnread)
+	areas  func(areas []SidecarShellArea)
+	bar    func()
+	sync   func()
+}
+
+// The controller. Safe for concurrent use.
+type SidecarShellViewController struct {
+	*sidecarView[sidecarShellState]
+	source sidecarShellSource
+
+	// the goroutine's own
+	owner         sidecarShellOwner
+	following     bool
+	ownerSubs     []Sub
+	ownerId       int64
+	availableAsks sidecarViewAsks
+	// the sign-in the last ask is for
+	availableSignInId int64
+	unreadAsks        sidecarViewAsks
+	areaAsks          sidecarViewAsks
+}
+
+func newSidecarShellViewController(ctx context.Context, source sidecarShellSource, settings *sidecarViewSettings) *SidecarShellViewController {
+	self := &SidecarShellViewController{source: source}
+	// open from the first snapshot where it was open before
+	opening := sidecarShellState{signInId: source.signInId()}
+	opening.gate.restart(opening.signInId != 0 && source.remembered(opening.signInId))
+	self.sidecarView = newSidecarView(ctx, settings, opening, sidecarViewHooks[sidecarShellState]{start: self.start, stop: self.stop})
+	return self
+}
+
+// Holds the answers of signInId: another one starts from what is remembered for its account.
+func (self *SidecarShellViewController) follow(signInId int64) {
+	if self.current().signInId == signInId {
+		return
+	}
+	remembered := signInId != 0 && self.source.remembered(signInId)
+	self.change(func(state *sidecarShellState) {
+		state.signInId = signInId
+		state.gate.restart(remembered)
+	})
+}
+
+// Calls listener once for the changes of the snapshot that come together, until the answer closes.
+func (self *SidecarShellViewController) AddListener(listener SidecarShellListener) Sub {
+	return self.listen(listener.ShellChanged)
+}
+
+// The build's own facts, once, before Start: whether it has the developer switch, and whether it is a test channel's,
+// where the shell opens for early access's members alone.
+func (self *SidecarShellViewController) SetBuild(developerSwitchAllowed bool, testChannel bool) {
+	self.do(func() {
+		self.change(func(state *sidecarShellState) {
+			state.gate.developerAllowed = developerSwitchAllowed && !testChannel
+			state.gate.testChannel = testChannel
+		})
+		self.askAvailable()
+	})
+}
+
+// The developer switch's position, which the app keeps. A build without the switch ignores it.
+func (self *SidecarShellViewController) SetDeveloperShell(on bool) {
+	self.do(func() {
+		self.change(func(state *sidecarShellState) {
+			state.gate.developer = on
+		})
+	})
+}
+
+// Names the sign-in held now, for SetBeta; 0 while signed out.
+func (self *SidecarShellViewController) GetSignInId() int64 {
+	return self.source.signInId()
+}
+
+// A test channel's account in early access, a SidecarShellBeta* value, as it was read for the sign-in signInId named
+// when that read began. The app says each one it reads and no other: none is an answer, which closes the shell, and
+// before the first the shell goes by what it remembers. An answer for another sign-in is dropped, so one account's
+// admission never opens another's. Each answer of a member asks again whether the server has the sidecar open for it.
+func (self *SidecarShellViewController) SetBeta(stateId string, signInId int64) {
+	self.do(func() {
+		if signInId == 0 || self.source.signInId() != signInId {
+			return
+		}
+		self.follow(signInId)
+		self.change(func(state *sidecarShellState) { state.gate.beta = stateId })
+		if gate := self.current().gate; gate.testChannel {
+			if !gate.asksAvailable() {
+				self.source.remember(signInId, false)
+			}
+			self.askAvailable()
+		}
+	})
+}
+
+// Asks whether the server has the sidecar open for the sign-in held now: at each sign-in and sign-out, and as the app
+// comes to the front. The answer in place stays while the same sign-in is asked for again, and one ask is out at a time,
+// so an app says each of its own changes without counting them.
+func (self *SidecarShellViewController) RefreshAvailability() {
+	self.do(self.askAvailable)
+}
+
+func (self *SidecarShellViewController) askAvailable() {
+	signInId := self.source.signInId()
+	self.follow(signInId)
+	self.change(func(state *sidecarShellState) {
+		if !state.gate.asksAvailable() {
+			// an answer of an earlier admission opens nothing for the next
+			state.gate.available = false
+		}
+	})
+	if signInId == 0 || !self.current().gate.asksAvailable() {
+		self.availableAsks.drop()
+		return
+	}
+	if self.availableAsks.asking() && self.availableSignInId == signInId {
+		return
+	}
+	self.availableSignInId = signInId
+	sidecarViewAsk(self.sidecarView, &self.availableAsks, func(ctx context.Context) (bool, error) {
+		return self.source.available(ctx, signInId)
+	}, func(available bool, err error) {
+		held := self.source.signInId() == signInId
+		if held && err == nil {
+			self.source.remember(signInId, available)
+		}
+		self.change(func(state *sidecarShellState) {
+			if held {
+				state.gate.answer(available, err)
+			} else {
+				state.gate.available = false
+			}
+		})
+	})
+}
+
+// Whether the shell is open for the sign-in held now. The host asks it before it opens a Sidecar: it is exact at once
+// when a sign-in ends or is replaced, before the snapshot follows.
+func (self *SidecarShellViewController) IsOpen() bool {
+	state := self.current()
+	gate := state.gate
+	if signInId := self.source.signInId(); signInId == 0 || signInId != state.signInId {
+		gate.available = false
+		gate.beta = SidecarShellBetaNone
+	}
+	return gate.open()
+}
+
+func (self *SidecarShellViewController) start() {
+	self.following = true
+	self.askAvailable()
+	self.followOwner()
+}
+
+func (self *SidecarShellViewController) stop() {
+	self.following = false
+	self.leaveOwner()
+}
+
+// Opens the shell over this Api, which it ends with. The app calls SetBuild and Start next.
+func (self *Api) OpenSidecarShellViewController() *SidecarShellViewController {
+	return newSidecarShellViewController(self.ctx, &sidecarShellApiSource{api: self}, defaultSidecarViewSettings())
+}
+
+// Whether the shell reads this Api. A host whose device has another one closes this shell and opens one over that.
+func (self *SidecarShellViewController) ReadsApi(api *Api) bool {
+	source, ok := self.source.(*sidecarShellApiSource)
+	return ok && api != nil && source.api == api
+}
+
+// Shows this Sidecar's badges, areas and migration bar, and none of the one before; nil for none, which the host calls
+// before it closes the one it attached.
+func (self *SidecarShellViewController) AttachSidecar(owner *Sidecar) {
+	if owner == nil {
+		self.attach(nil)
+		return
+	}
+	self.attach(newSidecarShellOwner(owner))
+}
+
+func (self *SidecarShellViewController) attach(owner sidecarShellOwner) {
+	self.do(func() {
+		self.leaveOwner()
+		self.owner = owner
+		self.change(func(state *sidecarShellState) {
+			state.burnerUnread = sidecarShellCount{}
+			state.supportUnread = sidecarShellCount{}
+			state.areas = nil
+			state.bar = sidecarShellBarState{}
+			state.sync = SidecarShellSync{}
+		})
+		if self.following {
+			self.followOwner()
+		}
+	})
+}
+
+// Stops hearing the Sidecar, whose answers still out are dropped with it.
+func (self *SidecarShellViewController) leaveOwner() {
+	self.ownerId += 1
+	self.unreadAsks.drop()
+	self.areaAsks.drop()
+	for _, sub := range self.ownerSubs {
+		sub.Close()
+	}
+	self.ownerSubs = nil
+}
+
+// Hears the Sidecar's changes, then reads it once. What a change carries is newer than a read still out, which it
+// replaces.
+func (self *SidecarShellViewController) followOwner() {
+	if self.owner == nil {
+		return
+	}
+	owner, ownerId := self.owner, self.ownerId
+	told := func(set func()) {
+		self.do(func() {
+			if self.ownerId == ownerId {
+				set()
+			}
+		})
+	}
+	self.ownerSubs = owner.listen(sidecarShellChanged{
+		unread: func(unread sidecarShellUnread) {
+			told(func() {
+				self.unreadAsks.drop()
+				self.setUnread(unread)
+			})
+		},
+		areas: func(areas []SidecarShellArea) {
+			told(func() {
+				self.areaAsks.drop()
+				self.setAreas(areas)
+			})
+		},
+		bar: func() {
+			told(self.readBar)
+		},
+		sync: func() {
+			told(self.readSync)
+		},
+	})
+	sidecarViewAsk(self.sidecarView, &self.unreadAsks, owner.unread, func(unread sidecarShellUnread, err error) {
+		if err == nil {
+			self.setUnread(unread)
+		}
+	})
+	sidecarViewAsk(self.sidecarView, &self.areaAsks, owner.areas, func(areas []SidecarShellArea, err error) {
+		if err == nil {
+			self.setAreas(areas)
+		}
+	})
+	self.readBar()
+	self.readSync()
+}
+
+func (self *SidecarShellViewController) setUnread(unread sidecarShellUnread) {
+	self.change(func(state *sidecarShellState) {
+		state.burnerUnread = unread.burner
+		state.supportUnread = unread.support
+	})
+}
+
+func (self *SidecarShellViewController) setAreas(areas []SidecarShellArea) {
+	self.change(func(state *sidecarShellState) {
+		state.areas = areas
+	})
+}
+
+// The bar answers from what its storage holds, so it is read here.
+func (self *SidecarShellViewController) readBar() {
+	if bar, ok := self.owner.bar(self.ctx); ok {
+		self.change(func(state *sidecarShellState) {
+			state.bar = bar
+		})
+	}
+}
+
+// As the bar.
+func (self *SidecarShellViewController) readSync() {
+	if sync, ok := self.owner.sync(self.ctx); ok {
+		self.change(func(state *sidecarShellState) {
+			state.sync = sync
+		})
+	}
+}
+
+// The shell now.
+func (self *SidecarShellViewController) GetSnapshot() *SidecarShellSnapshot {
+	return self.GetSnapshotSince(0)
+}
+
+// The shell now, for an app that holds an earlier version. Its lists are short, so it is always whole.
+func (self *SidecarShellViewController) GetSnapshotSince(version int64) *SidecarShellSnapshot {
+	state, nowVersion, _ := self.since(version)
+	return state.snapshot(nowVersion)
+}
+
+func (self *sidecarShellState) snapshot(version int64) *SidecarShellSnapshot {
+	open := self.gate.open()
+	places, titled := self.gate.places()
+	snapshot := &SidecarShellSnapshot{
+		Version:      version,
+		Open:         open,
+		Titled:       titled,
+		Tabs:         &SidecarShellTabList{},
+		AccountRows:  self.rows(self.gate.accountRows()),
+		SettingsRows: self.rows(self.gate.settingsRows()),
+		Areas:        &SidecarShellAreaList{},
+	}
+	for _, place := range places {
+		tab := &SidecarShellTab{Id: place.tabId, ScreenId: place.screenId}
+		switch place.screenId {
+		case SidecarShellScreenBurner:
+			tab.BadgeCount, tab.BadgeOver = self.burnerUnread.badge()
+		case SidecarShellScreenConversation:
+			tab.BadgeCount, tab.BadgeOver = self.supportUnread.badge()
+		}
+		tab.HasBadge = 0 < tab.BadgeCount
+		snapshot.Tabs.Add(tab)
+	}
+	bar := sidecarShellBarState{}
+	sync := SidecarShellSync{}
+	if open {
+		for _, area := range self.areas {
+			snapshot.Areas.Add(&area)
+		}
+		bar = self.bar
+		sync = self.sync
+	}
+	snapshot.Bar = bar.snapshot(version)
+	if sync.StateId == "" {
+		sync.StateId = SidecarShellSyncNone
+	}
+	snapshot.Sync = &sync
+	return snapshot
+}
+
+// The rows as the areas have them. An area that is off keeps its row, whose screen says why.
+func (self *sidecarShellState) rows(rows []sidecarShellRow) *SidecarShellRowList {
+	list := &SidecarShellRowList{}
+	for _, row := range rows {
+		item := &SidecarShellRow{Id: row.id, GroupId: row.groupId, Enabled: true}
+		index := slices.IndexFunc(self.areas, func(area SidecarShellArea) bool {
+			return row.areaId != "" && area.Id == row.areaId
+		})
+		if 0 <= index {
+			item.Enabled = self.areas[index].StateId != SidecarShellAreaNotBuilt
+			item.ReasonId = self.areas[index].ReasonId
+		}
+		list.Add(item)
+	}
+	return list
+}
+
+func (self sidecarShellBarState) snapshot(version int64) *SidecarShellBar {
+	bar := &SidecarShellBar{Version: version, KindId: "none", SkippedRepoNames: NewStringList()}
+	if self.kindId == "" || self.kindId == "none" {
+		return bar
+	}
+	bar.KindId = self.kindId
+	bar.RepoCount = self.repoCount
+	bar.ByteCount = self.byteCount
+	bar.MovedByteCount = self.movedByteCount
+	bar.HolderName = self.holderName
+	bar.DestinationName = self.destinationName
+	// shared between snapshots; clipped, so that an app's Add never writes to it
+	bar.SkippedRepoNames.values = slices.Clip(self.skippedRepoNames)
+	bar.EndsAtMillis = self.endsAtMillis
+	bar.ActionId = sidecarShellBarAction(self.kindId)
+	if bar.ActionId != SidecarShellBarActionNone {
+		bar.ScreenId = SidecarShellScreenStorageMove
+	}
+	return bar
+}
+
+// What a tap on tappedTabId does while selectedTabId shows, atRoot while that shows its first screen: a SidecarShellTap*
+// value.
+func (self *SidecarShellViewController) TabTap(selectedTabId string, tappedTabId string, atRoot bool) string {
+	return sidecarShellTap(selectedTabId, tappedTabId, atRoot)
+}
+
+// The tab to show after the bar's tabs changed: the one shown where it is still there, else Connect.
+func (self *SidecarShellViewController) TabAfterGateChange(selectedTabId string) string {
+	return self.current().gate.tabAfterChange(selectedTabId)
+}
+
+// The tab a screen selects when it is reached another way, as back or a link; "" to keep the selected one.
+func (self *SidecarShellViewController) TabForScreen(screenId string) string {
+	return sidecarShellTabForScreen(screenId)
+}
+
+// Where a link lands now: a home screen widget's, a notification's or a campaign email's name for a place.
+func (self *SidecarShellViewController) Land(link string) *SidecarShellLanding {
+	return self.current().gate.landing(link).landing()
+}
+
+// Where the survey is now, for what opens it from inside the app.
+func (self *SidecarShellViewController) LandSurvey() *SidecarShellLanding {
+	return self.current().gate.survey().landing()
+}
+
+func (self sidecarShellLanding) landing() *SidecarShellLanding {
+	landing := &SidecarShellLanding{TabId: self.tabId, Tap: self.tap, ScreenIds: NewStringList(), Once: self.once}
+	landing.ScreenIds.addAll(self.screenIds...)
+	return landing
+}
