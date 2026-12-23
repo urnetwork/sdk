@@ -272,6 +272,8 @@ type sidecarBurnerHomeSource interface {
 	// The codes made or received since, newest first.
 	readCodes(ctx context.Context, sinceMillis int64) ([]*sidecarDeskCode, error)
 	setPreference(ctx context.Context, address string, change *sidecarDeskPreferenceChange) error
+	// The profile's name, "" where it has none or the source cannot say.
+	readProfileName(ctx context.Context) (string, error)
 }
 
 type sidecarBurnerHomeSettings struct {
@@ -371,6 +373,9 @@ type SidecarBurnerHomeViewController struct {
 	createForm     *sidecarAddressFormModel[sidecarBurnerHomeState]
 	newInboxForm   *sidecarAddressFormModel[sidecarBurnerHomeState]
 	profileName    string
+	// it was asked for since the screen started
+	profileAsked bool
+	profileAsks  sidecarViewAsks
 	// the categories and the burned ones shown
 	categoryLimit int
 	burnedLimit   int
@@ -414,6 +419,7 @@ func newSidecarBurnerHomeViewController(
 		start: self.start,
 		stop: func() {
 			self.codesRead = nil
+			self.profileAsked = false
 		},
 		forget: func(state *sidecarBurnerHomeState) {
 			state.codes = nil
@@ -468,8 +474,8 @@ func (self *SidecarBurnerHomeSnapshot) fillLists(now *sidecarBurnerHomeState, he
 	self.BurnedList = sidecarListWindowOf(&now.burned, &held.burned, func(row *SidecarBurnerCategoryRow) { self.Burned.Add(row) })
 }
 
-// The profile's name, which Create your address suggests one from until the
-// person types.
+// The profile's name where the app has it, which Create your address suggests one
+// from until the person types. Without it the home reads the name itself.
 func (self *SidecarBurnerHomeViewController) SetProfileName(name string) {
 	self.do(func() {
 		self.profileName = name
@@ -695,11 +701,23 @@ func (self *SidecarBurnerHomeViewController) takeDesk() (bookChanged bool, mailC
 	return bookChanged, mailChanged
 }
 
-// Fills Create your address in, once the book says there is none.
+// Fills Create your address in, once the book says there is none. A name that
+// cannot be read leaves it empty, which is no error to a person who types one.
 func (self *SidecarBurnerHomeViewController) suggest() {
-	if self.current().firstRun() {
-		self.createForm.suggest(sidecarMailSuggestedName(self.profileName))
+	if !self.current().firstRun() {
+		return
 	}
+	self.createForm.suggest(sidecarMailSuggestedName(self.profileName))
+	if self.profileName != "" || self.profileAsked || self.createForm.edited {
+		return
+	}
+	self.profileAsked = true
+	sidecarViewAsk(self.sidecarView, &self.profileAsks, self.source.readProfileName, func(name string, err error) {
+		if err == nil && self.profileName == "" {
+			self.profileName = name
+			self.suggest()
+		}
+	})
 }
 
 func (self *SidecarBurnerHomeViewController) readStatus(asked bool) {

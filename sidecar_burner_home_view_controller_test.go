@@ -8,6 +8,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -39,6 +40,10 @@ type testMailHome struct {
 	statusReads int
 	codeReads   int
 	asked       []string
+
+	profileName  string
+	profileErr   error
+	profileReads int
 }
 
 func newTestMailHome(count int) *testMailHome {
@@ -59,6 +64,13 @@ func (self *testMailHome) readStatus(ctx context.Context) (*sidecarDeskStatus, e
 		return nil, self.statusErr
 	}
 	return self.status, nil
+}
+
+func (self *testMailHome) readProfileName(ctx context.Context) (string, error) {
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	self.profileReads += 1
+	return self.profileName, self.profileErr
 }
 
 func (self *testMailHome) readCodes(ctx context.Context, sinceMillis int64) ([]*sidecarDeskCode, error) {
@@ -627,6 +639,58 @@ func TestBurnerHomeCreatesTheFirstAddress(t *testing.T) {
 			t.Errorf("it asked %s and shows %s", got, home.inboxText())
 		}
 	})
+}
+
+// The home reads the profile's name itself for Create your address, once a visit
+// and only where it would use it (B2).
+func TestBurnerHomeReadsTheProfileName(t *testing.T) {
+	for _, vector := range []struct {
+		name  string
+		first bool
+		read  string
+		err   error
+		// what is done before the screen starts
+		given string
+		typed string
+
+		text  string
+		reads int
+	}{
+		{name: "the profile's", first: true, read: "Sam O'Neil", text: "sam.oneil", reads: 1},
+		{name: "none", first: true, reads: 1},
+		{name: "an error is no error to the person", first: true, err: errors.New("offline"), reads: 1},
+		{name: "the app gave it", first: true, read: "Sam", given: "Kim", text: "kim"},
+		{name: "the person typed", first: true, read: "Sam", typed: "nas", text: "nas"},
+		{name: "there is an address", read: "Sam"},
+	} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			box := newTestMailHome(4)
+			if vector.first {
+				box.book = testMailFirstBook()
+			}
+			box.profileName, box.profileErr = vector.read, vector.err
+			home := newTestBurnerHome(t, ownerCtx, box)
+			defer home.Close()
+			now := home.act(func() {
+				if vector.given != "" {
+					home.SetProfileName(vector.given)
+				}
+				if vector.typed != "" {
+					home.EditName(vector.typed)
+				}
+			}, home.Start, home.Refresh)
+			text := ""
+			if now.Create != nil {
+				text = now.Create.Text
+			}
+			if text != vector.text || box.profileReads != vector.reads {
+				t.Errorf("%s: the name is %q after %d reads", vector.name, text, box.profileReads)
+			}
+			if vector.first && (now.Create == nil || now.Create.CheckErrorId != "") {
+				t.Errorf("%s: the form is %+v", vector.name, now.Create)
+			}
+		})
+	}
 }
 
 // An approval makes an address by itself only where the person chose that on this

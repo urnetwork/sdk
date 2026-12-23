@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
 
@@ -492,6 +493,34 @@ func sidecarMailOwnerWrite[T any](
 	}
 	mail.Book().change()
 	return answer, nil
+}
+
+// See sidecarBurnerHomeSource: the name of the person signed in to the api.
+func (self *sidecarMailOwnerSource) readProfileName(ctx context.Context) (string, error) {
+	if self.api == nil {
+		return "", nil
+	}
+	type answer struct {
+		name string
+		err  error
+	}
+	answers := make(chan answer, 1)
+	self.api.GetNetworkUser(connect.NewApiCallback(func(result *GetNetworkUserResult, err error) {
+		read := answer{err: err}
+		if err == nil && result != nil && result.NetworkUser != nil {
+			read.name = result.NetworkUser.UserName
+		}
+		select {
+		case answers <- read:
+		default:
+		}
+	}))
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	case read := <-answers:
+		return read.name, read.err
+	}
 }
 
 // See sidecarBurnerHomeSource.
