@@ -77,6 +77,9 @@ func newTestPageControllers(t *testing.T) *testPageControllers {
 		params:  pageControllerParams{{"name", pageControllerArgText}},
 		actions: map[string]pageControllerParams{"add": {{"version", pageControllerArgInteger}, {"on", pageControllerArgBool}, {"by", pageControllerArgNumber}}},
 		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			if args.text("name") == "" {
+				return nil
+			}
 			controller := &testPageController{version: 1, secret: args.text("name")}
 			self.opened = append(self.opened, controller)
 			return &pageControllerCalls{
@@ -176,6 +179,7 @@ func TestPageControllersRefuseWhatTheirTableDoesNotName(t *testing.T) {
 		`"op":"view_open","controller":"counter","args":{}`,
 		`"op":"view_open","controller":"counter","args":{"name":"n","network_id":"x"}`,
 		`"op":"view_open","controller":"counter","args":{"name":null}`,
+		`"op":"view_open","controller":"counter","args":{"name":""}`,
 		`"op":"view_open","controller":"counter","args":{"name":"n"},"member":"x"`,
 		act + `{}`,
 		act + `{"version":1,"on":true}`,
@@ -283,25 +287,31 @@ func TestPageControllersAreBoundedAndEndAtSignOut(t *testing.T) {
 
 // Every controller of the generated table opens over a Sidecar with nothing behind it, and its snapshot crosses.
 func TestPageControllersOfTheTableOpen(t *testing.T) {
-	values := map[pageControllerArgKind]any{
-		pageControllerArgText: "", pageControllerArgBool: false, pageControllerArgInteger: int64(0), pageControllerArgNumber: 0.0,
-	}
 	for name, opener := range pageControllerOpeners {
-		args := pageControllerArgs{}
-		for _, param := range opener.params {
-			args[param.name] = values[param.kind]
+		for _, text := range []string{"", sidecar.NewId().String()} {
+			values := map[pageControllerArgKind]any{
+				pageControllerArgText: text, pageControllerArgBool: false, pageControllerArgInteger: int64(0), pageControllerArgNumber: 0.0,
+			}
+			args := pageControllerArgs{}
+			for _, param := range opener.params {
+				args[param.name] = values[param.kind]
+			}
+			owner := sdk.NewSidecarOfPage(t.Context(), nil)
+			calls := opener.open(owner, args)
+			if calls == nil && text == "" {
+				owner.Close()
+				continue
+			}
+			sub := calls.listen(func() {})
+			calls.lifecycle.Start()
+			snapshot, version := calls.since(0)
+			encoded, err := json.Marshal(snapshot)
+			if err != nil || version < 1 || !strings.Contains(string(encoded), `"version":`) {
+				t.Fatalf("%s: version %d, %s, %v", name, version, encoded, err)
+			}
+			sub.Close()
+			calls.lifecycle.Close()
+			owner.Close()
 		}
-		owner := sdk.NewSidecarOfPage(t.Context(), nil)
-		calls := opener.open(owner, args)
-		sub := calls.listen(func() {})
-		calls.lifecycle.Start()
-		snapshot, version := calls.since(0)
-		encoded, err := json.Marshal(snapshot)
-		if err != nil || version < 1 || !strings.Contains(string(encoded), `"version":`) {
-			t.Fatalf("%s: version %d, %s, %v", name, version, encoded, err)
-		}
-		sub.Close()
-		calls.lifecycle.Close()
-		owner.Close()
 	}
 }
