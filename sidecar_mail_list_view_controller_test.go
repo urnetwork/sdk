@@ -953,3 +953,22 @@ func TestMailDeskSendsChangesInOrder(t *testing.T) {
 		}
 	})
 }
+
+// Mail kept from an earlier read is dated once: by the read's own line where that
+// has a date, else by the receiver's.
+func TestMailReceiverIsDatedOnce(t *testing.T) {
+	place := &sidecarDeskPlace{mode: sidecarDeskPlacePaired, receiver: "sam-laptop", offlineSinceMillis: 5}
+	for _, c := range []struct {
+		read *SidecarReadState
+		want int64
+	}{
+		{nil, 5},
+		{&SidecarReadState{Stale: SidecarStaleNone, UpdatedAtMillis: 3}, 5},
+		{&SidecarReadState{Stale: SidecarStaleOffline}, 5},
+		{&SidecarReadState{Stale: SidecarStaleOffline, UpdatedAtMillis: 3}, 0},
+	} {
+		if receiver := place.receiverOf(c.read); receiver.OfflineSinceMillis != c.want || receiver.Online || receiver.Name != "sam-laptop" {
+			t.Errorf("beside %+v: %+v", c.read, receiver)
+		}
+	}
+}

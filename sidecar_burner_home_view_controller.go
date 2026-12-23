@@ -1191,7 +1191,7 @@ func (self *sidecarBurnerHomeState) snapshot() *SidecarBurnerHomeSnapshot {
 		}
 	}
 	if book := self.book; book != nil {
-		snapshot.Receiver = book.place.receiverOf()
+		snapshot.Receiver = book.place.receiverOf(snapshot.Read)
 		snapshot.InboxesErrorId = book.notMine()
 		snapshot.GroupsErrorId = book.unavailable[sidecarDeskPartGroups]
 		snapshot.CategoriesErrorId = book.unavailable[sidecarDeskPartCategories]
