@@ -261,6 +261,38 @@ func (self *testingClientLimitPlatform) nextConnectionDeclaring(
 	}
 }
 
+// The connection the device's provider keeps, declaring provideIntent: a mode
+// change or a token refresh replaces the provider's transport while the one
+// before it still reads its socket, so a connection picked before the provider
+// settled can be the one that is let go.
+func (self *testingClientLimitPlatform) nextSettledConnectionDeclaring(
+	t *testing.T,
+	device *DeviceLocal,
+	provideIntent string,
+) testingClientLimitPlatformConnection {
+	t.Helper()
+	return self.nextConnectionDeclaringAfter(t, provideIntent, func() {
+		waitProviderSettled(t, device)
+	})
+}
+
+// The next connection declaring provideIntent that the client still reads once
+// settle returned.
+func (self *testingClientLimitPlatform) nextConnectionDeclaringAfter(
+	t *testing.T,
+	provideIntent string,
+	settle func(),
+) testingClientLimitPlatformConnection {
+	t.Helper()
+	for {
+		connection := self.nextConnectionDeclaring(t, provideIntent)
+		settle()
+		if connection.live(t) {
+			return connection
+		}
+	}
+}
+
 // drain discards every connection accepted so far, so a later wait reads only
 // connections made after this point.
 func (self *testingClientLimitPlatform) drain() {
@@ -389,6 +421,51 @@ func TestNewClientLimitStatusMapsTheHold(t *testing.T) {
 	connect.AssertEqual(t, noneClientLimitStatus().Prompt, ClientLimitPromptNone)
 }
 
+// A connection the client replaces while the provider settles is not the one
+// a test closes: the next one is, though both were live when they were picked.
+func TestClientLimitPlatformPicksTheConnectionKeptOnceSettled(t *testing.T) {
+	platform := newTestingClientLimitPlatform(t)
+	// a client that echoes every message, as a transport echoes a probe
+	dial := func() *websocket.Conn {
+		t.Helper()
+		conn, _, err := websocket.DefaultDialer.Dial(platform.url, http.Header{
+			connect.HeaderProvideIntent: []string{connect.ProvideIntentDeclared},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.Close() })
+		go func() {
+			for {
+				messageType, message, err := conn.ReadMessage()
+				if err != nil {
+					return
+				}
+				if err := conn.WriteMessage(messageType, message); err != nil {
+					return
+				}
+			}
+		}()
+		return conn
+	}
+	replaced := dial()
+	var kept *websocket.Conn
+	settleCount := 0
+	connection := platform.nextConnectionDeclaringAfter(t, connect.ProvideIntentDeclared, func() {
+		settleCount += 1
+		if settleCount == 1 {
+			kept = dial()
+			replaced.Close()
+		}
+	})
+	connect.AssertEqual(t, settleCount, 2)
+	ws, ok := connection.conn.(*websocket.Conn)
+	if !ok {
+		t.Fatal("the platform did not accept a WebSocket")
+	}
+	connect.AssertEqual(t, ws.RemoteAddr().String(), kept.LocalAddr().String())
+}
+
 // The provider declares provide intent exactly while its mode includes public:
 // every rebuilt generation, the generation it replaces, and a token refresh
 // carry the declaration of the current mode, and every generation shares the
@@ -502,8 +579,7 @@ func TestDeviceLocalClientLimitStatusFollowsTheProviderHold(t *testing.T) {
 
 	connect.AssertEqual(t, device.GetClientLimitStatus(), noneClientLimitStatus())
 	device.SetProvideMode(ProvideModePublic)
-	declared := platform.nextConnectionDeclaring(t, connect.ProvideIntentDeclared)
-	waitProviderSettled(t, device)
+	declared := platform.nextSettledConnectionDeclaring(t, device, connect.ProvideIntentDeclared)
 
 	closeTime := time.Now()
 	declared.closeForClientLimit()
@@ -543,8 +619,7 @@ func TestDeviceLocalDeclaringProvideIntentLiftsAnUndeclaredHold(t *testing.T) {
 	sub := device.AddClientLimitStatusChangeListener(listener)
 	defer sub.Close()
 
-	undeclared := platform.nextConnectionDeclaring(t, "")
-	waitProviderSettled(t, device)
+	undeclared := platform.nextSettledConnectionDeclaring(t, device, "")
 	undeclared.closeForClientLimit()
 	if status := listener.next(t, "the client limit close reached no listener"); status.Status != ClientLimitStatusExceeded {
 		t.Fatalf("listener status = %+v, want %s", status, ClientLimitStatusExceeded)
@@ -588,8 +663,7 @@ func TestDeviceRemoteClientLimitStatus(t *testing.T) {
 	connect.AssertEqual(t, deviceRemote.GetClientLimitStatus(), noneClientLimitStatus())
 
 	deviceLocal.SetProvideMode(ProvideModePublic)
-	declared := platform.nextConnectionDeclaring(t, connect.ProvideIntentDeclared)
-	waitProviderSettled(t, deviceLocal)
+	declared := platform.nextSettledConnectionDeclaring(t, deviceLocal, connect.ProvideIntentDeclared)
 	declared.closeForClientLimit()
 
 	// the sync pushes the current status when the listener attaches, so skip
@@ -622,8 +696,7 @@ func TestDeviceLocalClientLimitPromptFollowsThePlan(t *testing.T) {
 	device.clientLimitPlanValue.Set(clientLimitPlan{pro: true, upgrade: clientLimitUpgradeNone})
 	connect.AssertEqual(t, device.GetClientLimitStatus(), noneClientLimitStatus())
 
-	undeclared := platform.nextConnectionDeclaring(t, "")
-	waitProviderSettled(t, device)
+	undeclared := platform.nextSettledConnectionDeclaring(t, device, "")
 	undeclared.closeForClientLimit()
 	held := listener.next(t, "the client limit close reached no listener")
 	if held.Status != ClientLimitStatusExceeded || held.Prompt != ClientLimitPromptRemoveClient {
@@ -708,8 +781,7 @@ func TestDeviceLocalRetryClientLimitEndsTheHoldOncePerInterval(t *testing.T) {
 		t.Fatal("a retry with no hold in force ended one")
 	}
 
-	first := platform.nextConnectionDeclaring(t, "")
-	waitProviderSettled(t, device)
+	first := platform.nextSettledConnectionDeclaring(t, device, "")
 	first.closeForClientLimit()
 	if status := listener.next(t, "the client limit close reached no listener"); status.Status != ClientLimitStatusExceeded {
 		t.Fatalf("listener status = %+v, want %s", status, ClientLimitStatusExceeded)
@@ -724,8 +796,7 @@ func TestDeviceLocalRetryClientLimitEndsTheHoldOncePerInterval(t *testing.T) {
 		t.Fatalf("listener status after the retry = %+v, want none", status)
 	}
 	// the device dials again at once, not at the hold's retry time
-	second := platform.nextConnectionDeclaring(t, "")
-	waitProviderSettled(t, device)
+	second := platform.nextSettledConnectionDeclaring(t, device, "")
 
 	// the platform refuses again: a new hold, and a retry inside the interval
 	// ends nothing
@@ -768,8 +839,7 @@ func TestDeviceRemoteRetryClientLimit(t *testing.T) {
 
 	// a free network the server says UR Pro lifts
 	deviceLocal.clientLimitPlanValue.Set(clientLimitPlan{upgrade: clientLimitUpgradeRaises})
-	undeclared := platform.nextConnectionDeclaring(t, "")
-	waitProviderSettled(t, deviceLocal)
+	undeclared := platform.nextSettledConnectionDeclaring(t, deviceLocal, "")
 	undeclared.closeForClientLimit()
 	// the sync pushes the current status when the listener attaches, so skip
 	// any none until the hold arrives
@@ -788,14 +858,13 @@ func TestDeviceRemoteRetryClientLimit(t *testing.T) {
 		status = listener.next(t, "the retry reached no remote listener")
 	}
 	connect.AssertEqual(t, deviceLocal.GetClientLimitStatus(), noneClientLimitStatus())
-	second := platform.nextConnectionDeclaring(t, "")
+	second := platform.nextSettledConnectionDeclaring(t, deviceLocal, "")
 	if deviceRemote.RetryClientLimit() {
 		t.Fatal("a remote retry with no hold in force ended one")
 	}
 
 	// refused again inside the floor: the ordinary retry ends nothing, and the
 	// retry after a change (a removal, a purchase) crosses the rpc and does
-	waitProviderSettled(t, deviceLocal)
 	second.closeForClientLimit()
 	for status.Status != ClientLimitStatusExceeded {
 		status = listener.next(t, "the second close reached no remote listener")
@@ -844,8 +913,7 @@ func TestDeviceRemoteClientLimitSkipsRetiredPlatformConnection(t *testing.T) {
 	sub := deviceRemote.AddClientLimitStatusChangeListener(listener)
 	defer sub.Close()
 
-	first := platform.nextConnectionDeclaring(t, "")
-	waitProviderSettled(t, deviceLocal)
+	first := platform.nextSettledConnectionDeclaring(t, deviceLocal, "")
 	// Keep the accepted socket queued, as when the test has not selected it yet.
 	platform.connections <- first
 	transport := func() *connect.FamilyPlatformTransportGroup {
@@ -863,11 +931,10 @@ func TestDeviceRemoteClientLimitSkipsRetiredPlatformConnection(t *testing.T) {
 		t.Fatal("the kicked platform connection did not retire")
 	}
 
-	current := platform.nextConnectionDeclaring(t, "")
+	current := platform.nextSettledConnectionDeclaring(t, deviceLocal, "")
 	if current.conn == first.conn {
 		t.Fatal("the platform selected a retired connection for the client limit close")
 	}
-	waitProviderSettled(t, deviceLocal)
 	current.closeForClientLimit()
 	var status *ClientLimitStatus
 	for status == nil || status.Status != ClientLimitStatusExceeded {
@@ -892,14 +959,13 @@ func TestClientLimitCloseReachesTheConnectionTheDeviceKept(t *testing.T) {
 	sub := device.AddClientLimitStatusChangeListener(listener)
 	defer sub.Close()
 
-	kept := platform.nextConnectionDeclaring(t, "")
+	kept := platform.nextSettledConnectionDeclaring(t, device, "")
 	if !platform.order.framedAnsweredLate.Load() {
 		t.Fatal("the platform answered no h1+ upgrade after the device's WebSocket fallback")
 	}
 	if _, ok := kept.conn.(*websocket.Conn); !ok {
 		t.Fatal("the fixture selected the h1+ socket the device gave up on")
 	}
-	waitProviderSettled(t, device)
 	kept.closeForClientLimit()
 	if status := listener.next(t, "the client limit close reached no listener"); status.Status != ClientLimitStatusExceeded {
 		t.Fatalf("listener status = %+v, want %s", status, ClientLimitStatusExceeded)
@@ -1064,8 +1130,7 @@ func TestDeviceLocalRetryClientLimitAfterChangeStartsTheFloorOver(t *testing.T) 
 		t.Fatal("a change retry with no hold in force ended one")
 	}
 
-	first := platform.nextConnectionDeclaring(t, "")
-	waitProviderSettled(t, device)
+	first := platform.nextSettledConnectionDeclaring(t, device, "")
 	first.closeForClientLimit()
 	if status := listener.next(t, "the client limit close reached no listener"); status.Status != ClientLimitStatusExceeded {
 		t.Fatalf("listener status = %+v, want %s", status, ClientLimitStatusExceeded)
@@ -1096,8 +1161,7 @@ func TestDeviceLocalRetryClientLimitAfterChangeStartsTheFloorOver(t *testing.T) 
 	if status := listener.next(t, "the change retry reached no listener"); status.Status != ClientLimitStatusNone {
 		t.Fatalf("listener status after the change retry = %+v, want none", status)
 	}
-	second := platform.nextConnectionDeclaring(t, "")
-	waitProviderSettled(t, device)
+	second := platform.nextSettledConnectionDeclaring(t, device, "")
 	// the change began a new row: the next ordinary floor is the least one
 	func() {
 		provider.stateLock.Lock()
@@ -1151,13 +1215,11 @@ func TestClientLimitRetriesInALoopKeepTheBackoff(t *testing.T) {
 		defer provider.stateLock.Unlock()
 		return provider.clientLimitRetryTime, provider.clientLimitRetryCount
 	}
-	connection := platform.nextConnectionDeclaring(t, "")
-	waitProviderSettled(t, device)
+	connection := platform.nextSettledConnectionDeclaring(t, device, "")
 	connection.closeForClientLimit()
 	rearm := func() {
 		t.Helper()
-		connection = platform.nextConnectionDeclaring(t, "")
-		waitProviderSettled(t, device)
+		connection = platform.nextSettledConnectionDeclaring(t, device, "")
 		connection.closeForClientLimit()
 		deadline := time.Now().Add(30 * time.Second)
 		for !held() {
