@@ -12,6 +12,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -369,6 +370,22 @@ func TestSidecarStorageRemoteMigrationsDecodeTheDaemons(t *testing.T) {
 	daemon.last(t, sidecar.DaemonMethodStorageMigrate, true, migrate)
 	if migrate.Clash != clashId.String() || migrate.Choice != "keep-both" || migrate.Destination != "" {
 		t.Fatalf("resolve params %+v", migrate)
+	}
+	// ApproveSettings: the clash and its review's items, none as good an answer as some
+	for _, approved := range [][]string{{"tag tag:ci"}, {}} {
+		items := NewStringList()
+		items.addAll(approved...)
+		daemon.on(sidecar.DaemonMethodStorageMigrate, running)
+		if answered := result(func(callback SidecarResultCallback) {
+			storage.Migrations().ApproveSettings(newId(clashId), items, callback)
+		}); !answered.Ok {
+			t.Fatalf("approve: %+v", answered)
+		}
+		migrate = &sidecar.DaemonStorageMigrateParams{}
+		daemon.last(t, sidecar.DaemonMethodStorageMigrate, true, migrate)
+		if migrate.Clash != clashId.String() || migrate.Choice != "" || !migrate.Approve || !slices.Equal(migrate.Approved, approved) {
+			t.Fatalf("approve params %+v", migrate)
+		}
 	}
 	// Pause and Resume: confirmed, the migration named; a refusal is the answer
 	daemon.on(sidecar.DaemonMethodStoragePause, &sidecar.DaemonStorageMigrateReply{Refusal: &sidecar.DaemonStorageRefusal{Code: sidecar.StorageRefusalRefused, Message: "ended"}})

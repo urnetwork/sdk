@@ -2163,6 +2163,7 @@ public final class RawImpl implements Raw {
     Pointer urnet_sidecar_socket_listener_get_addr(long a0);
     long urnet_sidecar_socket_listener_get_grant_expires_millis(long a0);
     long urnet_sidecar_sockets_dial(long a0, String a1, long a2, PointerByReference a3);
+    long urnet_sidecar_sockets_dial_paired(long a0, String a1, String a2, long a3, PointerByReference a4);
     long urnet_sidecar_sockets_listen(long a0, String a1, long a2, PointerByReference a3);
     long urnet_sidecar_sockets_listen_expires(long a0, String a1, long a2, long a3, PointerByReference a4);
     void urnet_sidecar_ssh_session_close(long a0);
@@ -2423,9 +2424,9 @@ public final class RawImpl implements Raw {
     Pointer urnet_browser_sign_in_error_code_of(String a0);
     Pointer urnet_browser_sign_in_refusal_text(String a0);
     Pointer urnet_build_checkout_bridge_url(String a0);
-    Pointer urnet_build_checkout_bridge_url_with_redirect(String a0, String a1);
   }
   public interface Part8 extends Library {
+    Pointer urnet_build_checkout_bridge_url_with_redirect(String a0, String a1);
     Pointer urnet_build_inline_checkout_bridge_url(String a0);
     Pointer urnet_build_pay_sheet_url(String a0, String a1, String a2);
     Pointer urnet_build_solana_payment_url(String a0, PointerByReference a1);
@@ -2725,9 +2726,9 @@ public final class RawImpl implements Raw {
     Pointer urnet_purchase_report_store_id(String a0, String a1);
     Pointer urnet_record_tunnel_recovery_stage(String a0, String a1, byte a2, byte a3, byte a4, long a5, long a6);
     Pointer urnet_redeemed_balance_codes_of(String a0);
-    Pointer urnet_reengage_reasons();
   }
   public interface Part9 extends Library {
+    Pointer urnet_reengage_reasons();
     Pointer urnet_reengage_reminder_keys();
     byte urnet_referral_code_complete(String a0);
     Pointer urnet_regional_control_doh_urls(String a0);
@@ -4984,6 +4985,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_sidecar_socket_listener_get_addr(long a0) { return part7.urnet_sidecar_socket_listener_get_addr(a0); }
   public long urnet_sidecar_socket_listener_get_grant_expires_millis(long a0) { return part7.urnet_sidecar_socket_listener_get_grant_expires_millis(a0); }
   public long urnet_sidecar_sockets_dial(long a0, String a1, long a2, PointerByReference a3) { return part7.urnet_sidecar_sockets_dial(a0, a1, a2, a3); }
+  public long urnet_sidecar_sockets_dial_paired(long a0, String a1, String a2, long a3, PointerByReference a4) { return part7.urnet_sidecar_sockets_dial_paired(a0, a1, a2, a3, a4); }
   public long urnet_sidecar_sockets_listen(long a0, String a1, long a2, PointerByReference a3) { return part7.urnet_sidecar_sockets_listen(a0, a1, a2, a3); }
   public long urnet_sidecar_sockets_listen_expires(long a0, String a1, long a2, long a3, PointerByReference a4) { return part7.urnet_sidecar_sockets_listen_expires(a0, a1, a2, a3, a4); }
   public void urnet_sidecar_ssh_session_close(long a0) { part7.urnet_sidecar_ssh_session_close(a0); }
@@ -5244,7 +5246,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_browser_sign_in_error_code_of(String a0) { return part7.urnet_browser_sign_in_error_code_of(a0); }
   public Pointer urnet_browser_sign_in_refusal_text(String a0) { return part7.urnet_browser_sign_in_refusal_text(a0); }
   public Pointer urnet_build_checkout_bridge_url(String a0) { return part7.urnet_build_checkout_bridge_url(a0); }
-  public Pointer urnet_build_checkout_bridge_url_with_redirect(String a0, String a1) { return part7.urnet_build_checkout_bridge_url_with_redirect(a0, a1); }
+  public Pointer urnet_build_checkout_bridge_url_with_redirect(String a0, String a1) { return part8.urnet_build_checkout_bridge_url_with_redirect(a0, a1); }
   public Pointer urnet_build_inline_checkout_bridge_url(String a0) { return part8.urnet_build_inline_checkout_bridge_url(a0); }
   public Pointer urnet_build_pay_sheet_url(String a0, String a1, String a2) { return part8.urnet_build_pay_sheet_url(a0, a1, a2); }
   public Pointer urnet_build_solana_payment_url(String a0, PointerByReference a1) { return part8.urnet_build_solana_payment_url(a0, a1); }
@@ -5544,7 +5546,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_purchase_report_store_id(String a0, String a1) { return part8.urnet_purchase_report_store_id(a0, a1); }
   public Pointer urnet_record_tunnel_recovery_stage(String a0, String a1, byte a2, byte a3, byte a4, long a5, long a6) { return part8.urnet_record_tunnel_recovery_stage(a0, a1, a2, a3, a4, a5, a6); }
   public Pointer urnet_redeemed_balance_codes_of(String a0) { return part8.urnet_redeemed_balance_codes_of(a0); }
-  public Pointer urnet_reengage_reasons() { return part8.urnet_reengage_reasons(); }
+  public Pointer urnet_reengage_reasons() { return part9.urnet_reengage_reasons(); }
   public Pointer urnet_reengage_reminder_keys() { return part9.urnet_reengage_reminder_keys(); }
   public byte urnet_referral_code_complete(String a0) { return part9.urnet_referral_code_complete(a0); }
   public Pointer urnet_regional_control_doh_urls(String a0) { return part9.urnet_regional_control_doh_urls(a0); }
