@@ -89,8 +89,6 @@ const (
 
 // The tunables of the sessions.
 type sidecarSessionsSettings struct {
-	// The most sessions listed with no headings. 12 is the design's small size: about a screen.
-	PlainRowCount int
 	// The fewest sessions that can be narrowed to one device. 101 is the design's large size (T9).
 	FilterRowCount int
 	// The share of the model's window from which the current session's meter warns, in percent. 90 as in the bot (Q-UI-37).
@@ -112,7 +110,6 @@ func defaultSidecarSessionsSettings() *sidecarSessionsSettings {
 	// the pages are read from memory
 	list.RefreshInterval = 0
 	return &sidecarSessionsSettings{
-		PlainRowCount:        12,
 		FilterRowCount:       101,
 		ContextWarnPercent:   90,
 		SearchDelay:          300 * time.Millisecond,
@@ -321,7 +318,7 @@ type SidecarSessionsSnapshot struct {
 	// the rows, narrowed by the words and the device, newest first
 	List *SidecarListWindow     `json:"list"`
 	Rows *SidecarSessionRowList `json:"rows"`
-	// the headings over all of them, empty for a short list
+	// the headings over all of them, by when each last ran; empty until the screen named its days (SetDays)
 	Groups *SidecarSessionGroupList `json:"groups"`
 
 	// how many sessions there are, before the words and the device narrow them

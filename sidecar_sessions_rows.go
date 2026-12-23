@@ -489,7 +489,7 @@ func sidecarPercentOf(part int64, whole int64) int64 {
 // A run whose first entry is not written yet, or of a day still to come, is today's.
 func (self *sidecarSessions) period(lastMillis int64) string {
 	switch {
-	case self.count() <= self.settings.PlainRowCount || self.days.todayStartMillis <= 0:
+	case self.days.todayStartMillis <= 0:
 		return SidecarSessionPeriodNone
 	case lastMillis == 0 || self.days.todayStartMillis <= lastMillis:
 		return SidecarSessionPeriodToday
@@ -501,7 +501,7 @@ func (self *sidecarSessions) period(lastMillis int64) string {
 	return SidecarSessionPeriodEarlier
 }
 
-// How many rows each heading stands over, those with none left out; no headings for a short list.
+// How many rows each heading stands over, those with none left out; no headings before the app named its days.
 func (self *sidecarSessions) groups() *SidecarSessionGroupList {
 	groups := NewSidecarSessionGroupList()
 	if self.period(0) == SidecarSessionPeriodNone {

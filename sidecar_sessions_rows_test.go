@@ -314,11 +314,11 @@ func TestSidecarSessionsHeadings(t *testing.T) {
 		return strings.TrimSpace(text)
 	}
 	times := []int64{2000, 1000, 999, 900, 899, 300, 299, 1, 1, 1, 1}
-	if groups := groupsOf(times...); groups != "" {
-		t.Errorf("twelve rows have headings: %s", groups)
+	if groups := groupsOf(times...); groups != "today=3 yesterday=2 past_week=2 earlier=5" {
+		t.Errorf("twelve rows: %s", groups)
 	}
-	if groups := groupsOf(append(times, 1)...); groups != "today=3 yesterday=2 past_week=2 earlier=6" {
-		t.Errorf("thirteen rows: %s", groups)
+	if groups := groupsOf(950); groups != "today=1 yesterday=1" {
+		t.Errorf("a short list has no headings: %s", groups)
 	}
 	if groups := groupsOf(slices.Repeat([]int64{1}, 13)...); groups != "today=1 earlier=13" {
 		t.Errorf("a heading with no rows shows: %s", groups)
