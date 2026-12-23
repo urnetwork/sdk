@@ -4659,6 +4659,7 @@ uint64_t urnet_sidecar_programs_subscribe(uint64_t self, const char* program_id,
 char* urnet_sidecar_programs_template_checks(uint64_t self, const char* program_id, char** out_error);
 bool urnet_sidecar_programs_template_finding(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_programs_template_report(uint64_t self, const char* program_id, char** out_error);
+char* urnet_sidecar_programs_template_rule_report(uint64_t self, const char* program_id, const char* rule, char** out_error);
 char* urnet_sidecar_programs_templates(uint64_t self, char** out_error);
 bool urnet_sidecar_programs_trust(uint64_t self, const char* program_id, char** out_error);
 bool urnet_sidecar_programs_trust_version(uint64_t self, const char* program_id, const char* version, char** out_error);

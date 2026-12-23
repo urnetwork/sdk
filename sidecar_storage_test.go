@@ -667,3 +667,28 @@ func sidecarStorageIsRefusal(err error, code string) bool {
 	var refusal *sidecarStorageRefusal
 	return errors.As(err, &refusal) && refusal.code == code
 }
+
+// The network's store is exported by the device that holds it and through it by another; an island's by its own device
+// alone, and a hosted store by none (§11.13.1).
+func TestSidecarStorageExportsTheNetworksStoreAnotherDeviceHolds(t *testing.T) {
+	for _, test := range []struct {
+		mode   string
+		holder bool
+		code   string
+	}{
+		{mode: "network", holder: true},
+		{mode: "network"},
+		{mode: sidecarStorageModeIsland, holder: true},
+		{mode: sidecarStorageModeIsland, code: sidecarStorageNotDriver},
+		{mode: sidecarStorageModeHosted, code: sidecarStorageRefused},
+		{mode: sidecarStorageModeHosted, holder: true, code: sidecarStorageRefused},
+	} {
+		code := ""
+		if refusal := sidecarStorageExportRefusal(test.mode, test.holder); refusal != nil {
+			code = refusal.code
+		}
+		if code != test.code {
+			t.Errorf("a store in mode %s, held here %t: refused %q, want %q", test.mode, test.holder, code, test.code)
+		}
+	}
+}

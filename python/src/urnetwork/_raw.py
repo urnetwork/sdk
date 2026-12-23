@@ -4597,6 +4597,8 @@ def bind(lib):
     lib.urnet_sidecar_programs_template_finding.restype = c_bool
     lib.urnet_sidecar_programs_template_report.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_programs_template_report.restype = c_void_p
+    lib.urnet_sidecar_programs_template_rule_report.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_programs_template_rule_report.restype = c_void_p
     lib.urnet_sidecar_programs_templates.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_programs_templates.restype = c_void_p
     lib.urnet_sidecar_programs_trust.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]

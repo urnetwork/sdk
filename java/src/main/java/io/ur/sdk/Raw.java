@@ -2498,6 +2498,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_programs_template_checks(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_programs_template_finding(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_programs_template_report(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_programs_template_rule_report(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_programs_templates(long a0, PointerByReference a1);
   byte urnet_sidecar_programs_trust(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_programs_trust_version(long a0, String a1, String a2, PointerByReference a3);
