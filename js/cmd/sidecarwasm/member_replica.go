@@ -15,6 +15,7 @@ import (
 // Start the follower once this network has bound its identity. Its published client and
 // EVS are withheld until their anchor and full config replay stand.
 func (self *pageNetwork) standingReplica() (*sidecar.ConfigClient, *sidecar.EvsClient, error) {
+	self.releaseRetiredReplica()
 	self.replicaLock.Lock()
 	defer self.replicaLock.Unlock()
 	if self.closed {
@@ -42,6 +43,34 @@ func (self *pageNetwork) standingReplica() (*sidecar.ConfigClient, *sidecar.EvsC
 		return nil, nil, sidecar.ErrEvsNoConfig
 	}
 	return config, evs, nil
+}
+
+// Lets go of a replica the core retired, and of the approvals read over it. A browser that joins the store another device
+// of its network holds gets a new replica over that store (§11.13.1), which the next read takes.
+func (self *pageNetwork) releaseRetiredReplica() {
+	approvals := func() *sidecar.PageApprovalChannel {
+		self.replicaLock.Lock()
+		defer self.replicaLock.Unlock()
+		if self.replica == nil {
+			return nil
+		}
+		return self.takeRetiredWithLock(self.replica.Done())
+	}()
+	if approvals != nil {
+		approvals.Close()
+	}
+}
+
+// Drops the replica whose end is retired once that is closed, and answers the approvals to close with it.
+func (self *pageNetwork) takeRetiredWithLock(retired <-chan struct{}) *sidecar.PageApprovalChannel {
+	select {
+	case <-retired:
+	default:
+		return nil
+	}
+	approvals := self.approvals
+	self.replica, self.approvals = nil, nil
+	return approvals
 }
 
 func (self *pageNetwork) closeReplica() {
