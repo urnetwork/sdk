@@ -203,13 +203,17 @@ func (self *logRedactor) maskSecretLiterals(line string) string {
 // number as a token of this upload or export, <kind:...>; every address, as a
 // token too (redactAddrs); every domain but URnetwork's own, the sites the
 // person looked up, as <domain:...> (owner, 2026-12-08: "Mask them
-// everywhere"); and a network space's secrets as <env-secret>.
+// everywhere"); a network space's secrets as <env-secret>; and every other
+// secret, such as a sign-in code, by the name it is written under (maskSecrets).
 //
 // The line is scanned once for each: one identifier pass, which masks the ids
 // the redacted export masks, and a search by pattern only where a line can
 // hold what it finds (an email the recognizer leaves, an address).
 func (self *logRedactor) maskLogLine(line string) string {
 	text := []byte(self.maskSecretLiterals(line))
+	if self.settings.MaskSecrets {
+		text = self.maskSecrets(text)
+	}
 	text = connect.ScrubDeviceLogLine(text)
 	text = connect.ScrubLogIdsFunc(text, self.maskIdentifier)
 	if bytes.IndexByte(text, '@') >= 0 {
