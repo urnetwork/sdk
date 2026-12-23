@@ -3,9 +3,14 @@
 package main
 
 import (
+	"fmt"
+	"net/http"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/protocol"
 )
 
 // A member's own device reads its network's label under the host list's user root, as the apps do, once. A page that is
@@ -31,6 +36,31 @@ func TestPageNetworkLabelIsReadByTheMembersDevice(t *testing.T) {
 		}
 		if reads := err != nil; reads != memberDevice {
 			t.Fatalf("a page with member device %v reads the label: %v (%v)", memberDevice, reads, err)
+		}
+	}
+}
+
+// Once the member's own page is enrolled, it reads its network's label from api and names a repo by it, so a file's
+// address another device wrote selects its repo here.
+func TestPageNamesReposByTheNetworksLabel(t *testing.T) {
+	installTestPageWebSocket(t)
+	networkId, reads := sidecar.NewId(), &atomic.Int32{}
+	network, _ := testEnrolledPage(t, &pageOpenConfig{NetworkId: networkId.String(), Urls: testPageServiceUrls(), MemberDevice: true}, func(request *http.Request) (string, bool) {
+		if request.Method != http.MethodGet || request.URL.Path != "/sidecar/label" {
+			return "", false
+		}
+		reads.Add(1)
+		return fmt.Sprintf(`{"network_id":%q,"label":"brave-heron-12"}`, networkId), true
+	})
+	repoId := sidecar.NewId()
+	named := func() string {
+		return network.local.EvsRepoRemotes(nil, map[sidecar.Id]protocol.RepoKind{repoId: protocol.RepoKind_REPO_KIND_GENERAL})[repoId].Url
+	}
+	want := (&sidecar.GitRemoteUrl{Network: "brave-heron-12", RepoId: repoId}).String()
+	for deadline := time.Now().Add(20 * time.Second); named() != want; time.Sleep(20 * time.Millisecond) {
+		if deadline.Before(time.Now()) {
+			_, err := network.local.NetworkLabels()
+			t.Fatalf("the page names the repo %q after %d reads of the label (%v, %+v), want %q", named(), reads.Load(), err, network.local.Status(), want)
 		}
 	}
 }
