@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A checkout whose npm packages are built, checked and ready to publish. `npm`
@@ -82,6 +83,51 @@ func TestNpmSecondNameFailureIsAWarning(t *testing.T) {
 	want := "npm publish urnetwork-0.0.0-123.tgz: exit status 1: code E403: 403 Forbidden - PUT https://registry.npmjs.org/x - You may not perform that action"
 	if result.Failed != want {
 		t.Fatalf("%q", result.Failed)
+	}
+}
+
+// A second name that can't be packed or checked is a warning too, with its
+// reason in the result.
+func TestNpmSecondNameWithoutAPackageIsAWarning(t *testing.T) {
+	fakes := npmFixture(t)
+	t.Setenv("SDK_PACKAGE_VERSION", "0.0.0-123")
+	jsonWrite(path("js/package.json"), map[string]string{"version": "0.0.0"})
+	npmSecondName(func() { panic("npm pack: no space left") })
+	if exists(npmNameOut()) {
+		t.Fatal("a package that failed can still be published")
+	}
+	if message := panicMessage(func() { publishNpmNames("0.0.0-123") }); message != "" {
+		t.Fatal(message)
+	}
+	if got := npmUploads(fakes); got != "urnetwork-sdk-0.0.0-123.tgz urnetwork-sdk-js-0.0.0-123.tgz" {
+		t.Fatal(got)
+	}
+	var result npmNameResult
+	jsonRead(npmNameResultFile(), &result)
+	if result != (npmNameResult{Name: "urnetwork", Version: "0.0.0-123", Failed: "npm pack: no space left"}) {
+		t.Fatalf("%+v", result)
+	}
+}
+
+// npm's answer ends with npm: what it leaves running doesn't hold the release.
+func TestNpmUploadDoesNotWaitForWhatNpmLeavesBehind(t *testing.T) {
+	fakes := npmFixture(t)
+	delay := npmWaitDelay
+	npmWaitDelay = 100 * time.Millisecond
+	t.Cleanup(func() { npmWaitDelay = delay })
+	toolScript(t, filepath.Join(fakes, "npm"), "sleep 20 >/dev/null &\necho \"$2 $*\" >> \""+fakes+"/uploads\"\n")
+	start := time.Now()
+	npmUpload(fakes, nil, "x.tgz")
+	if elapsed := time.Since(start); 10*time.Second < elapsed {
+		t.Fatalf("the upload took %v", elapsed)
+	}
+}
+
+func TestNpmAnswerReadsOldAndNewNpm(t *testing.T) {
+	for _, prefix := range []string{"npm error ", "npm ERR! "} {
+		if got := npmAnswer("npm notice x\n" + prefix + "code E403\n" + prefix + "403 Forbidden\n" + prefix + "A complete log\n"); got != ": code E403: 403 Forbidden" {
+			t.Errorf("%s: %q", prefix, got)
+		}
 	}
 }
 

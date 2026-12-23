@@ -3,6 +3,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -90,10 +91,29 @@ func packageNpm() {
 		"description": "Compatibility imports for " + npmScopedName, "license": "MPL-2.0", "main": "./index.cjs", "types": "./index.d.ts",
 		"dependencies": map[string]string{npmScopedName: version}, "exports": exports})
 	packNpm(out, version, canonical, legacy)
-	packNpmName(canonical, source)
+	npmSecondName(func() { packNpmName(canonical, source) })
 }
 
 func npmNameOut() string { return path("js/release", packageName) }
+
+// npmNameResult says whether a release has the second npm name, and why not.
+type npmNameResult struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	Failed  string `json:"failed,omitempty"`
+}
+
+func npmNameResultFile() string { return path("js/release/npm-name.json") }
+
+// Runs a step that makes or checks the second name. A failure leaves no package
+// of that name to publish, and its reason for publishNpmNames.
+func npmSecondName(step func()) {
+	if err := attempt(step); err != nil {
+		must(os.RemoveAll(npmNameOut()))
+		jsonWrite(npmNameResultFile(), npmNameResult{Name: packageName, Version: npmPackageVersion(), Failed: err.Error()})
+		fmt.Printf("WARNING: npm %s has no package: %v\n", packageName, err)
+	}
+}
 
 // Packs the staged package a second time as `urnetwork`. Its output is apart
 // from the first name's, whose files the release checks one by one, because a
@@ -147,7 +167,9 @@ func packNpm(out, version string, stages ...string) {
 
 func checkNpm() {
 	checkNpmPackage(path("js/release"), npmScopedName, npmLegacyName)
-	checkNpmPackage(npmNameOut(), packageName, "")
+	if exists(npmNameOut()) {
+		npmSecondName(func() { checkNpmPackage(npmNameOut(), packageName, "") })
+	}
 }
 
 // Installs the packed files of one name in an empty project and uses its

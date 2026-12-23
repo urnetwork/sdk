@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -150,17 +151,28 @@ func npmUpload(dir string, environment map[string]string, tarball string) {
 	cmd.Dir = dir
 	cmd.Env = withEnv(environment)
 	cmd.Stdout = os.Stdout
+	// a process npm leaves behind can hold its stderr open
+	cmd.WaitDelay = npmWaitDelay
 	var answer bytes.Buffer
 	cmd.Stderr = io.MultiWriter(os.Stderr, &answer)
 	err := cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		// npm itself ended with success
+		err = nil
+	}
 	require(err == nil, "npm publish %s: %v%s", filepath.Base(tarball), err, npmAnswer(answer.String()))
 }
 
-// The error code of npm's output and the first line that explains it.
+// The most a publication waits for npm's output after npm ended.
+var npmWaitDelay = 10 * time.Second
+
+// The error code of npm's output and the first line that explains it. Older
+// versions of npm write ERR! for error.
 func npmAnswer(stderr string) string {
 	lines := []string{}
 	for _, line := range strings.Split(stderr, "\n") {
-		if line, ok := strings.CutPrefix(strings.TrimSpace(line), "npm error "); ok && len(lines) < 2 {
+		line = strings.Replace(strings.TrimSpace(line), "npm ERR! ", "npm error ", 1)
+		if line, ok := strings.CutPrefix(line, "npm error "); ok && len(lines) < 2 {
 			lines = append(lines, line)
 		}
 	}
@@ -170,27 +182,29 @@ func npmAnswer(stderr string) string {
 	return ": " + strings.Join(lines, ": ")
 }
 
-// npmNameResult says whether a release published the second npm name.
-type npmNameResult struct {
-	Name    string `json:"name"`
-	Version string `json:"version"`
-	Failed  string `json:"failed,omitempty"`
-}
-
 // Publishes the built npm packages: the first name, then `urnetwork`. A release
-// depends on the first name alone, so a failure of the second is a warning, and
-// its reason stays in js/release/npm-name.json for the release's report.
+// depends on the first name alone, so a failure of the second, here or when it
+// was made, is a warning, and its reason stays in js/release/npm-name.json for
+// the release's report.
 func publishNpmNames(version string) {
 	publishRegistry("npm", "", version)
 	if !hasCredential("npm") {
 		return
 	}
 	result := npmNameResult{Name: packageName, Version: version}
-	if err := attempt(func() { publishRegistry("npm", npmNameOut(), version) }); err != nil {
+	err := attempt(func() {
+		if !exists(npmNameOut()) {
+			var made npmNameResult
+			jsonRead(npmNameResultFile(), &made)
+			panic(made.Failed)
+		}
+		publishRegistry("npm", npmNameOut(), version)
+	})
+	if err != nil {
 		result.Failed = err.Error()
 		fmt.Printf("WARNING: npm %s@%s is not published: %v\n", packageName, version, err)
 	}
-	jsonWrite(path("js/release/npm-name.json"), result)
+	jsonWrite(npmNameResultFile(), result)
 }
 
 // The twine to upload with: SDK_TWINE, the one on PATH, or one installed beside
