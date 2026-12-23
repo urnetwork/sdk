@@ -22,6 +22,7 @@ import (
 	"go/build"
 	"go/build/constraint"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -102,6 +103,41 @@ func TestSidecarPageLeg(t *testing.T) {
 	}
 	if 0 < len(extra) {
 		t.Fatalf("ur.io's page Worker would link these files. Run go test sidecar_page_leg_test.go -args -update-page-leg, or add one that it needs to sidecarPageLegBase: %s", strings.Join(extra, " "))
+	}
+}
+
+// The page's program holds the member's keys: what only its tests may do is in none of its files.
+func TestSidecarPageLegHasNoTestHooks(t *testing.T) {
+	names, err := filepath.Glob("*_testhooks.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(names, "sidecar_harness_page_testhooks.go") {
+		t.Fatalf("the page's hook is not among %q", names)
+	}
+	for _, test := range []struct {
+		tags []string
+		hook bool
+	}{
+		{[]string{"sidecar_page"}, false},
+		{[]string{"sidecar_page", "sidecar_testhooks"}, true},
+	} {
+		leg := build.Default
+		leg.GOOS, leg.GOARCH, leg.CgoEnabled = "js", "wasm", false
+		leg.BuildTags = test.tags
+		built := []string{}
+		for _, name := range names {
+			matches, err := leg.MatchFile(".", name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if matches {
+				built = append(built, name)
+			}
+		}
+		if hook := slices.Contains(built, "sidecar_harness_page_testhooks.go"); hook != test.hook || !test.hook && 0 < len(built) {
+			t.Fatalf("with %q the page's program has the hooks %q", test.tags, built)
+		}
 	}
 }
 
