@@ -33997,6 +33997,36 @@ func urnet_sidecar_connections_dismiss_replace(self C.uint64_t, label *C.char, o
 	return C.bool(true)
 }
 
+//export urnet_sidecar_connections_leave
+func urnet_sidecar_connections_leave(self C.uint64_t, planJson *C.char, anyway C.bool, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_connections_leave")
+	self_, ok := resolveHandle[*sdk.SidecarConnections](uint64(self), "urnet_sidecar_connections_leave")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Leave(goString(planJson), bool(anyway))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_connections_leave_plan
+func urnet_sidecar_connections_leave_plan(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_connections_leave_plan")
+	self_, ok := resolveHandle[*sdk.SidecarConnections](uint64(self), "urnet_sidecar_connections_leave_plan")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.LeavePlan()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_connections_list
 func urnet_sidecar_connections_list(self C.uint64_t, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_connections_list")
@@ -38033,6 +38063,21 @@ func urnet_sidecar_privacy_view_controller_preview(self C.uint64_t, version C.in
 	return C.bool(true)
 }
 
+//export urnet_sidecar_privacy_view_controller_redact_store
+func urnet_sidecar_privacy_view_controller_redact_store(self C.uint64_t, version C.int64_t, index C.int64_t, all C.bool, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_privacy_view_controller_redact_store")
+	self_, ok := resolveHandle[*sdk.SidecarPrivacyViewController](uint64(self), "urnet_sidecar_privacy_view_controller_redact_store")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.RedactStore(int64(version), int(int64(index)), bool(all))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
 //export urnet_sidecar_privacy_view_controller_refresh
 func urnet_sidecar_privacy_view_controller_refresh(self C.uint64_t, outError **C.char) C.bool {
 	defer cgoGuard("urnet_sidecar_privacy_view_controller_refresh")
@@ -38041,6 +38086,21 @@ func urnet_sidecar_privacy_view_controller_refresh(self C.uint64_t, outError **C
 		return C.bool(false)
 	}
 	err := self_.Refresh()
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_privacy_view_controller_search_stores
+func urnet_sidecar_privacy_view_controller_search_stores(self C.uint64_t, version C.int64_t, index C.int64_t, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_privacy_view_controller_search_stores")
+	self_, ok := resolveHandle[*sdk.SidecarPrivacyViewController](uint64(self), "urnet_sidecar_privacy_view_controller_search_stores")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.SearchStores(int64(version), int(int64(index)))
 	if err != nil {
 		setErrorOut(outError, err)
 		return C.bool(false)
@@ -38937,6 +38997,21 @@ func urnet_sidecar_redactions_redact(self C.uint64_t, value *C.uint8_t, value_le
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_redactions_redact_stores
+func urnet_sidecar_redactions_redact_stores(self C.uint64_t, entryIdsJson *C.char, storeIdsJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_redactions_redact_stores")
+	self_, ok := resolveHandle[*sdk.SidecarRedactions](uint64(self), "urnet_sidecar_redactions_redact_stores")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.RedactStores(goString(entryIdsJson), goString(storeIdsJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_redactions_saved_secrets
 func urnet_sidecar_redactions_saved_secrets(self C.uint64_t, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_redactions_saved_secrets")
@@ -38945,6 +39020,21 @@ func urnet_sidecar_redactions_saved_secrets(self C.uint64_t, outError **C.char) 
 		return nil
 	}
 	r0, err := self_.SavedSecrets()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_redactions_stores
+func urnet_sidecar_redactions_stores(self C.uint64_t, entryIdsJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_redactions_stores")
+	self_, ok := resolveHandle[*sdk.SidecarRedactions](uint64(self), "urnet_sidecar_redactions_stores")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Stores(goString(entryIdsJson))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil
@@ -39543,6 +39633,20 @@ func urnet_sidecar_storage_set_cap(self C.uint64_t, byteCount C.int64_t, callbac
 		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.SetCap(int64(byteCount), callback_)
+}
+
+//export urnet_sidecar_storage_set_format2
+func urnet_sidecar_storage_set_format2(self C.uint64_t, on C.bool, purge C.bool, drop C.bool, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_storage_set_format2")
+	self_, ok := resolveHandle[*sdk.SidecarStorage](uint64(self), "urnet_sidecar_storage_set_format2")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.SetFormat2(bool(on), bool(purge), bool(drop), callback_)
 }
 
 //export urnet_sidecar_storage_set_keep_offline

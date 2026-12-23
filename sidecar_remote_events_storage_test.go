@@ -20,10 +20,11 @@ func TestStorageEventCarriesTheDaemonSnapshot(t *testing.T) {
 	expected := &SidecarStorageStatus{
 		Mode: "network", Holder: "store", HolderId: sidecarIdOf(state.HolderId), HolderThis: true,
 		HolderEnclave: true, HolderProvider: "provider", HolderEndMillis: state.HolderEnd.UnixMilli(),
-		HolderCloud: "gcp", HolderAccount: "project", GraceKind: "chosen",
+		HolderCloud: "gcp", HolderAccount: "project", GraceKind: "lapse", GraceReason: "payment_failed",
 		GraceEndMillis: state.GraceEnd.UnixMilli(), GraceWarningMillis: state.GraceWarning.UnixMilli(),
 		Clearable: true, Backup: true, BackupRecovery: true, StoreByteCount: 100,
 		CapByteCount: 101, DiskByteCount: 102, DiskFreeByteCount: 103, Full: true,
+		Format2: true, Format2Purge: true, Format2Drop: true,
 		CacheByteCount: 104, CacheCapByteCount: 105, QueuedCount: 106, HolderReachable: true,
 		MigrationPending: true, MigrationByteCount: 107, MigrationCount: 108, Migration: "running",
 		PairedCount: 109, PairingPending: true,

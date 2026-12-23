@@ -4246,6 +4246,8 @@ bool urnet_sidecar_connections_answer(uint64_t self, const char* request_id, con
 bool urnet_sidecar_connections_connect(uint64_t self, const char* request_json, urnet_sidecar_connect_cb listener_connect_ended, void* listener_user_data, char** out_error);
 bool urnet_sidecar_connections_disconnect(uint64_t self, const char* label, char** out_error);
 bool urnet_sidecar_connections_dismiss_replace(uint64_t self, const char* label, char** out_error);
+char* urnet_sidecar_connections_leave(uint64_t self, const char* plan_json, bool anyway, char** out_error);
+char* urnet_sidecar_connections_leave_plan(uint64_t self, char** out_error);
 char* urnet_sidecar_connections_list(uint64_t self, char** out_error);
 bool urnet_sidecar_connections_replace(uint64_t self, const char* label, urnet_sidecar_connect_cb listener_connect_ended, void* listener_user_data, char** out_error);
 char* urnet_sidecar_connections_services(uint64_t self, char** out_error);
@@ -4587,7 +4589,9 @@ bool urnet_sidecar_privacy_view_controller_decide(uint64_t self, int64_t version
 bool urnet_sidecar_privacy_view_controller_erase(uint64_t self, int64_t version, int64_t index, char** out_error);
 char* urnet_sidecar_privacy_view_controller_get_snapshot(uint64_t self);
 bool urnet_sidecar_privacy_view_controller_preview(uint64_t self, int64_t version, const uint8_t* value, int32_t value_len, char** out_error);
+bool urnet_sidecar_privacy_view_controller_redact_store(uint64_t self, int64_t version, int64_t index, bool all, char** out_error);
 bool urnet_sidecar_privacy_view_controller_refresh(uint64_t self, char** out_error);
+bool urnet_sidecar_privacy_view_controller_search_stores(uint64_t self, int64_t version, int64_t index, char** out_error);
 void urnet_sidecar_privacy_view_controller_start(uint64_t self);
 void urnet_sidecar_privacy_view_controller_stop(uint64_t self);
 
@@ -4657,7 +4661,9 @@ bool urnet_sidecar_redactions_erase_saved_secret(uint64_t self, const char* show
 char* urnet_sidecar_redactions_list(uint64_t self, char** out_error);
 char* urnet_sidecar_redactions_preview(uint64_t self, const uint8_t* value, int32_t value_len, char** out_error);
 char* urnet_sidecar_redactions_redact(uint64_t self, const uint8_t* value, int32_t value_len, char** out_error);
+char* urnet_sidecar_redactions_redact_stores(uint64_t self, const char* entry_ids_json, const char* store_ids_json, char** out_error);
 char* urnet_sidecar_redactions_saved_secrets(uint64_t self, char** out_error);
+char* urnet_sidecar_redactions_stores(uint64_t self, const char* entry_ids_json, char** out_error);
 
 /* ----- SidecarRemoteHarnesses ----- */
 
@@ -4721,6 +4727,7 @@ void urnet_sidecar_storage_refresh(uint64_t self);
 void urnet_sidecar_storage_set_backup(uint64_t self, bool enabled, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_set_cache_cap(uint64_t self, int64_t byte_count, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_set_cap(uint64_t self, int64_t byte_count, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+void urnet_sidecar_storage_set_format2(uint64_t self, bool on, bool purge, bool drop, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_set_keep_offline(uint64_t self, const char* repo_id, bool keep, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_set_mail_store_receiver(uint64_t self, const char* expected, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_set_store_indexer(uint64_t self, const char* sidecar_id, const char* enclave_id, urnet_sidecar_result_cb callback_result, void* callback_user_data);
@@ -10318,6 +10325,27 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   Entries: SidecarPrivacyRowList | null
  *   Saved: SidecarPrivacyRowList | null
  *   Preview: SidecarPrivacyPreview | null
+ *   Stores: SidecarPrivacyStoreList | null
+ *   StoresRemaining: boolean
+ *   StoresIncomplete: boolean
+ *   StoresUnsearched: StringList | null
+ */
+
+/* SidecarPrivacyStore (json):
+ *   Harness: string
+ *   Kind: string
+ *   Path: string
+ *   Count: number
+ *   Left: number
+ *   Sealed: boolean
+ *   State: string
+ *   Reason: string
+ *   CanRedact: boolean
+ *   Version: number
+ */
+
+/* SidecarPrivacyStoreList (json):
+ *   = SidecarPrivacyStore | null[]
  */
 
 /* SidecarRecoveryResult (json):
@@ -10463,6 +10491,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   outcome?: string
  *   retry_after_millis?: number
  *   retry_at_millis?: number
+ *   limit_key?: string
+ *   limit_count?: number
  *   reply_code?: number
  *   tls_level?: number
  *   tls_label?: string
@@ -10508,6 +10538,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   holder_cloud?: string
  *   holder_account?: string
  *   grace_kind?: string
+ *   grace_reason?: string
  *   grace_end_millis?: number
  *   grace_warning_millis?: number
  *   clearable?: boolean
@@ -10518,6 +10549,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   disk_byte_count?: number
  *   disk_free_byte_count?: number
  *   full?: boolean
+ *   format2?: boolean
+ *   format2_purge?: boolean
+ *   format2_drop?: boolean
  *   cache_byte_count?: number
  *   cache_cap_byte_count?: number
  *   queued_count?: number
