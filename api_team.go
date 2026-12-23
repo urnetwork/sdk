@@ -7,6 +7,10 @@ package sdk
 //
 //	POST /network/team-create            teamCreate
 //	POST /network/team-checkout          teamCheckout
+//	GET  /network/team-seats             teamSeats
+//	POST /network/team-seat-quote        teamSeatQuote
+//	POST /network/team-seat-approve      teamSeatApprove
+//	POST /network/team-seat-remove       teamSeatRemove
 //	POST /auth/network-switch            teamNetworkSwitch
 //	GET  /account/networks               teamNetworksFor
 //	GET  /network/team-settings          teamSettingsFor
@@ -149,6 +153,34 @@ func (self *Api) teamCreate(ctx context.Context, requestBody []byte) ([]byte, er
 // POST /network/team-checkout {ui_mode, redirect_on_completion}: the Stripe Checkout that buys the team tier.
 func (self *Api) teamCheckout(ctx context.Context, requestBody []byte) ([]byte, error) {
 	return self.teamPost(ctx, fmt.Sprintf("%s/network/team-checkout", self.apiUrl), requestBody)
+}
+
+// GET /network/team-seats: the team's bought seats and the joins that wait for one, an Owner's, an Admin's or a Billing
+// admin's.
+func (self *Api) teamSeats(ctx context.Context) ([]byte, error) {
+	return self.teamGet(ctx, fmt.Sprintf("%s/network/team-seats", self.apiUrl))
+}
+
+// POST /network/team-seat-quote {seats}: what more seats cost, charging nothing; the Owner's or a Billing admin's, as
+// the two below.
+func (self *Api) teamSeatQuote(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/team-seat-quote", self.apiUrl), requestBody)
+}
+
+// POST /network/team-seat-approve {order_id}: buys a quote's seats, once.
+func (self *Api) teamSeatApprove(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/team-seat-approve", self.apiUrl), requestBody)
+}
+
+// POST /network/team-seat-remove {seats, renews}: stops seats renewing at the period's end.
+func (self *Api) teamSeatRemove(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/team-seat-remove", self.apiUrl), requestBody)
+}
+
+// POST /network/team-seat-checkout {seats, ui_mode, redirect_on_completion}: the Stripe Checkout of the first further
+// seats of a team whose included ones a store bills.
+func (self *Api) teamSeatCheckout(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/team-seat-checkout", self.apiUrl), requestBody)
 }
 
 // POST /auth/network-switch {network_id}: the person's sign-in token for another network it signs in to.
