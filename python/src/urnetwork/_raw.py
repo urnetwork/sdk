@@ -3789,6 +3789,8 @@ def bind(lib):
     lib.urnet_sidecar_approvals_get_pending.restype = c_void_p
     lib.urnet_sidecar_approvals_preview_revoke_device.argtypes = [c_uint64, c_char_p, c_char_p, c_int64, c_int64, urnet_sidecar_revoke_plan_cb, c_void_p]
     lib.urnet_sidecar_approvals_preview_revoke_device.restype = None
+    lib.urnet_sidecar_approvals_read_file.argtypes = [c_uint64, c_char_p, c_int64, POINTER(c_void_p)]
+    lib.urnet_sidecar_approvals_read_file.restype = c_void_p
     lib.urnet_sidecar_approvals_revoke_device.argtypes = [c_uint64, c_char_p, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_approvals_revoke_device.restype = None
     lib.urnet_sidecar_auto_approvals_history.argtypes = [c_uint64, POINTER(c_void_p)]
@@ -4109,6 +4111,8 @@ def bind(lib):
     lib.urnet_sidecar_harness_register_remote_key.restype = c_bool
     lib.urnet_sidecar_harness_remote_models.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_harness_remote_models.restype = c_void_p
+    lib.urnet_sidecar_harness_request_management.argtypes = [c_uint64, c_char_p, c_int64, POINTER(c_void_p)]
+    lib.urnet_sidecar_harness_request_management.restype = c_void_p
     lib.urnet_sidecar_harness_respond_question.argtypes = [c_uint64, c_char_p, c_char_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_harness_respond_question.restype = c_bool
     lib.urnet_sidecar_harness_respond_ui.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
@@ -4709,6 +4713,8 @@ def bind(lib):
     lib.urnet_sidecar_support_add_notification_listener.restype = c_uint64
     lib.urnet_sidecar_support_add_state_listener.argtypes = [c_uint64, urnet_sidecar_support_state_cb, c_void_p, POINTER(c_void_p)]
     lib.urnet_sidecar_support_add_state_listener.restype = c_uint64
+    lib.urnet_sidecar_support_automatic_reports.argtypes = [c_uint64, POINTER(c_void_p)]
+    lib.urnet_sidecar_support_automatic_reports.restype = c_void_p
     lib.urnet_sidecar_support_conversation.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_support_conversation.restype = c_void_p
     lib.urnet_sidecar_support_delete.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
@@ -4725,10 +4731,14 @@ def bind(lib):
     lib.urnet_sidecar_support_mark_read.restype = c_bool
     lib.urnet_sidecar_support_new_message.argtypes = [c_uint64]
     lib.urnet_sidecar_support_new_message.restype = c_uint64
+    lib.urnet_sidecar_support_preview_automatic_reports.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_support_preview_automatic_reports.restype = c_void_p
     lib.urnet_sidecar_support_resend.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_support_resend.restype = c_void_p
     lib.urnet_sidecar_support_send.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_support_send.restype = c_void_p
+    lib.urnet_sidecar_support_set_automatic_reports.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_support_set_automatic_reports.restype = c_void_p
     lib.urnet_sidecar_support_set_settings.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_support_set_settings.restype = c_bool
     lib.urnet_sidecar_support_settings.argtypes = [c_uint64, POINTER(c_void_p)]
@@ -4767,6 +4777,8 @@ def bind(lib):
     lib.urnet_sidecar_team_add_listener.restype = c_uint64
     lib.urnet_sidecar_team_admin_events.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_team_admin_events.restype = c_void_p
+    lib.urnet_sidecar_team_approve_seats.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_team_approve_seats.restype = c_void_p
     lib.urnet_sidecar_team_audit_webhooks.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_team_audit_webhooks.restype = c_void_p
     lib.urnet_sidecar_team_change_mail_domain.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
@@ -4775,6 +4787,8 @@ def bind(lib):
     lib.urnet_sidecar_team_change_personal_mail_domain.restype = c_void_p
     lib.urnet_sidecar_team_checkout.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_team_checkout.restype = c_void_p
+    lib.urnet_sidecar_team_checkout_seats.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_team_checkout_seats.restype = c_void_p
     lib.urnet_sidecar_team_create_auth_key.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_team_create_auth_key.restype = c_void_p
     lib.urnet_sidecar_team_create_oauth_client.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
@@ -4799,6 +4813,8 @@ def bind(lib):
     lib.urnet_sidecar_team_networks.restype = c_void_p
     lib.urnet_sidecar_team_plan_remove_member.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_team_plan_remove_member.restype = c_void_p
+    lib.urnet_sidecar_team_quote_seats.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_team_quote_seats.restype = c_void_p
     lib.urnet_sidecar_team_refresh.argtypes = [c_uint64]
     lib.urnet_sidecar_team_refresh.restype = None
     lib.urnet_sidecar_team_remove_audit_webhook.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
@@ -4807,12 +4823,16 @@ def bind(lib):
     lib.urnet_sidecar_team_remove_domain.restype = c_void_p
     lib.urnet_sidecar_team_remove_member.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_team_remove_member.restype = c_void_p
+    lib.urnet_sidecar_team_remove_seats.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_team_remove_seats.restype = c_void_p
     lib.urnet_sidecar_team_revoke_auth_key.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_team_revoke_auth_key.restype = c_void_p
     lib.urnet_sidecar_team_revoke_oauth_client.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_team_revoke_oauth_client.restype = c_void_p
     lib.urnet_sidecar_team_scim_changes.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_team_scim_changes.restype = c_void_p
+    lib.urnet_sidecar_team_seats.argtypes = [c_uint64, POINTER(c_void_p)]
+    lib.urnet_sidecar_team_seats.restype = c_void_p
     lib.urnet_sidecar_team_set_api.argtypes = [c_uint64, c_uint64]
     lib.urnet_sidecar_team_set_api.restype = None
     lib.urnet_sidecar_team_set_scim_token.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
