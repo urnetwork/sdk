@@ -6,6 +6,9 @@ package sdk
 // or read is opened for, and checked against before and after each call.
 
 import (
+	"context"
+	"errors"
+
 	"github.com/urnetwork/sidecar"
 )
 
@@ -43,6 +46,32 @@ func (self *sidecarDaemonEnrollment) Current() bool {
 		sidecar.Id(selected.id) == self.network && self.sidecar != (sidecar.Id{}) && status.sidecarId != nil &&
 		sidecar.Id(status.sidecarId.id) == self.sidecar && self.generation > 0 && self.generation == status.generation &&
 		(status.state == sidecarRemoteStateOnline || status.state == sidecarRemoteStateOffline)
+}
+
+// Whether the daemon says that its sidecar is this member's: a team is one network of several people, and the app may be
+// another one's than the daemon. ErrMemberTeamScopeRefused where it is another member's. False where the daemon names
+// nobody, as an older one does, or is no longer at this enrollment.
+func (self *sidecarDaemonEnrollment) ownedByMember(ctx context.Context) (bool, error) {
+	var answer struct {
+		sidecar.SidecarEnrollment
+		MemberId string `json:"member_id"`
+	}
+	params := &sidecarControlNetworkParams{Network: self.network.String()}
+	err := sidecarRemoteCall(ctx, self.backend, sidecarControlMethodEnrollment, params, false, &answer)
+	if errors.Is(err, errSidecarRemoteNoMethod) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	memberId, err := sidecar.ParseId(answer.MemberId)
+	if answer.Version != sidecar.SidecarEnrollmentVersion || !answer.Enrolled || err != nil || memberId == (sidecar.Id{}) {
+		return false, nil
+	}
+	if memberId != self.member {
+		return false, sidecar.ErrMemberTeamScopeRefused
+	}
+	return answer.Generation == self.generation && self.Current(), nil
 }
 
 // The enrollment as the daemon's methods take it.
