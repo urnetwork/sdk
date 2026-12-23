@@ -2,6 +2,7 @@
 from ctypes import *
 import os
 
+urnet_sub_done_cb = CFUNCTYPE(None, c_void_p)
 urnet_account_deletion_cancel_page_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_account_deletion_cb = CFUNCTYPE(None, c_void_p, c_char_p)
 urnet_account_epochs_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
@@ -547,6 +548,8 @@ def bind(lib):
     lib.urnet_packet_batch_get.restype = c_bool
     lib.urnet_device_local_start_hotspot_proxy.argtypes = [c_uint64]
     lib.urnet_device_local_start_hotspot_proxy.restype = None
+    lib.urnet_sub_close_then.argtypes = [c_uint64, urnet_sub_done_cb, c_void_p]
+    lib.urnet_sub_close_then.restype = None
     lib.urnet_account_deletion_view_controller_add_account_deletion_listener.argtypes = [c_uint64, urnet_account_deletion_cb, c_void_p]
     lib.urnet_account_deletion_view_controller_add_account_deletion_listener.restype = c_uint64
     lib.urnet_account_deletion_view_controller_cancel_page.argtypes = [c_uint64, c_char_p, urnet_account_deletion_cancel_page_cb, c_void_p]
@@ -3763,6 +3766,8 @@ def bind(lib):
     lib.urnet_sidecar_get_mail.restype = c_uint64
     lib.urnet_sidecar_get_paused.argtypes = [c_uint64]
     lib.urnet_sidecar_get_paused.restype = c_bool
+    lib.urnet_sidecar_get_pending_for_member_with_api.argtypes = [c_uint64, c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_get_pending_for_member_with_api.restype = c_uint64
     lib.urnet_sidecar_get_search.argtypes = [c_uint64]
     lib.urnet_sidecar_get_search.restype = c_uint64
     lib.urnet_sidecar_get_sidecar_id.argtypes = [c_uint64]
@@ -3877,6 +3882,8 @@ def bind(lib):
     lib.urnet_sidecar_open_model_providers_view_controller.restype = c_uint64
     lib.urnet_sidecar_open_model_settings_view_controller.argtypes = [c_uint64, c_uint64]
     lib.urnet_sidecar_open_model_settings_view_controller.restype = c_uint64
+    lib.urnet_sidecar_open_network_disclosure_review.argtypes = [c_uint64, c_uint64, c_char_p, c_char_p, c_int64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_open_network_disclosure_review.restype = c_uint64
     lib.urnet_sidecar_open_new_category_view_controller.argtypes = [c_uint64, c_uint64]
     lib.urnet_sidecar_open_new_category_view_controller.restype = c_uint64
     lib.urnet_sidecar_open_new_group_view_controller.argtypes = [c_uint64, c_uint64]
@@ -3885,6 +3892,8 @@ def bind(lib):
     lib.urnet_sidecar_open_other_device_reader.restype = c_uint64
     lib.urnet_sidecar_open_other_devices_view_controller.argtypes = [c_uint64, c_uint64]
     lib.urnet_sidecar_open_other_devices_view_controller.restype = c_uint64
+    lib.urnet_sidecar_open_personal_disclosure_review.argtypes = [c_uint64, c_uint64, c_char_p, c_char_p, c_int64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_open_personal_disclosure_review.restype = c_uint64
     lib.urnet_sidecar_open_personal_plans_view_controller.argtypes = [c_uint64, c_uint64]
     lib.urnet_sidecar_open_personal_plans_view_controller.restype = c_uint64
     lib.urnet_sidecar_open_privacy_view_controller.argtypes = [c_uint64]
@@ -3989,8 +3998,12 @@ def bind(lib):
     lib.urnet_sidecar_remote_harnesses.restype = c_uint64
     lib.urnet_sidecar_remove_network_disclosure.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_remove_network_disclosure.restype = c_bool
+    lib.urnet_sidecar_review_auto_approval_settings.argtypes = [c_uint64, c_uint64, c_char_p, c_char_p, c_char_p, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_review_auto_approval_settings.restype = c_uint64
     lib.urnet_sidecar_run_window.argtypes = [c_uint64, c_char_p, c_int64, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_run_window.restype = None
+    lib.urnet_sidecar_set_auto_approval_settings_if_current.argtypes = [c_uint64, c_uint64, POINTER(c_void_p)]
+    lib.urnet_sidecar_set_auto_approval_settings_if_current.restype = c_bool
     lib.urnet_sidecar_set_disclosure_locale.argtypes = [c_uint64, c_char_p]
     lib.urnet_sidecar_set_disclosure_locale.restype = None
     lib.urnet_sidecar_set_foreground.argtypes = [c_uint64, c_bool]
@@ -4219,6 +4232,8 @@ def bind(lib):
     lib.urnet_sidecar_approvals_open_device_admission.restype = None
     lib.urnet_sidecar_approvals_preview_revoke_device.argtypes = [c_uint64, c_char_p, c_char_p, c_int64, c_int64, urnet_sidecar_revoke_plan_cb, c_void_p]
     lib.urnet_sidecar_approvals_preview_revoke_device.restype = None
+    lib.urnet_sidecar_approvals_review_delivery.argtypes = [c_uint64, c_char_p]
+    lib.urnet_sidecar_approvals_review_delivery.restype = c_uint64
     lib.urnet_sidecar_approvals_revoke_device.argtypes = [c_uint64, c_char_p, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_approvals_revoke_device.restype = None
     lib.urnet_sidecar_approvals_view_controller_add_listener.argtypes = [c_uint64, urnet_sidecar_approvals_view_cb, c_void_p]
@@ -4301,6 +4316,8 @@ def bind(lib):
     lib.urnet_sidecar_attached_runs_view_controller_switch_to.restype = None
     lib.urnet_sidecar_attached_runs_view_controller_understand.argtypes = [c_uint64, c_int64]
     lib.urnet_sidecar_attached_runs_view_controller_understand.restype = None
+    lib.urnet_sidecar_auto_approval_settings_review_get_settings_json.argtypes = [c_uint64]
+    lib.urnet_sidecar_auto_approval_settings_review_get_settings_json.restype = c_void_p
     lib.urnet_sidecar_auto_approvals_history.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_auto_approvals_history.restype = c_void_p
     lib.urnet_sidecar_auto_approvals_set_settings.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
@@ -4955,6 +4972,10 @@ def bind(lib):
     lib.urnet_sidecar_deliveries_view_controller_start.restype = None
     lib.urnet_sidecar_deliveries_view_controller_stop.argtypes = [c_uint64]
     lib.urnet_sidecar_deliveries_view_controller_stop.restype = None
+    lib.urnet_sidecar_delivery_decision_decide.argtypes = [c_uint64, c_char_p, urnet_sidecar_result_cb, c_void_p]
+    lib.urnet_sidecar_delivery_decision_decide.restype = None
+    lib.urnet_sidecar_delivery_decision_get_item.argtypes = [c_uint64]
+    lib.urnet_sidecar_delivery_decision_get_item.restype = c_void_p
     lib.urnet_sidecar_directory_announce_repo.argtypes = [c_uint64, c_char_p, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_directory_announce_repo.restype = None
     lib.urnet_sidecar_directory_get.argtypes = [c_uint64, c_char_p]
@@ -6157,6 +6178,10 @@ def bind(lib):
     lib.urnet_sidecar_models_set_settings.restype = c_bool
     lib.urnet_sidecar_models_settings.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_models_settings.restype = c_void_p
+    lib.urnet_sidecar_network_disclosure_review_ack_shown.argtypes = [c_uint64, c_char_p, c_int64, c_int64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_network_disclosure_review_ack_shown.restype = c_bool
+    lib.urnet_sidecar_network_disclosure_review_disclosures.argtypes = [c_uint64, POINTER(c_void_p)]
+    lib.urnet_sidecar_network_disclosure_review_disclosures.restype = c_void_p
     lib.urnet_sidecar_new_category_view_controller_add_listener.argtypes = [c_uint64, urnet_sidecar_new_category_cb, c_void_p]
     lib.urnet_sidecar_new_category_view_controller_add_listener.restype = c_uint64
     lib.urnet_sidecar_new_category_view_controller_add_password.argtypes = [c_uint64]
@@ -6275,6 +6300,14 @@ def bind(lib):
     lib.urnet_sidecar_pairings_start.restype = None
     lib.urnet_sidecar_pairings_unpair.argtypes = [c_uint64, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_pairings_unpair.restype = None
+    lib.urnet_sidecar_pending_approvals_review_json.argtypes = [c_uint64, POINTER(c_void_p)]
+    lib.urnet_sidecar_pending_approvals_review_json.restype = c_void_p
+    lib.urnet_sidecar_personal_disclosure_review_ack_shown.argtypes = [c_uint64, c_char_p, c_int64, c_int64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_personal_disclosure_review_ack_shown.restype = c_bool
+    lib.urnet_sidecar_personal_disclosure_review_disclosures.argtypes = [c_uint64, POINTER(c_void_p)]
+    lib.urnet_sidecar_personal_disclosure_review_disclosures.restype = c_void_p
+    lib.urnet_sidecar_personal_disclosure_review_open_shown.argtypes = [c_uint64, c_char_p, c_int64, c_int64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_personal_disclosure_review_open_shown.restype = c_bool
     lib.urnet_sidecar_personal_plans_view_controller_add_listener.argtypes = [c_uint64, urnet_sidecar_personal_plans_view_cb, c_void_p]
     lib.urnet_sidecar_personal_plans_view_controller_add_listener.restype = c_uint64
     lib.urnet_sidecar_personal_plans_view_controller_ask_machine.argtypes = [c_uint64, c_char_p, c_char_p]

@@ -4119,6 +4119,7 @@ export interface SidecarComputeLaunch {
   layout: string;
   search: string;
   seller_count: number;
+  clouds_wait: boolean;
   terms: SidecarComputeLaunchTerms | null;
   disclosure: SidecarComputeDisclosure | null;
 }

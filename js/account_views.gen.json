@@ -527,6 +527,7 @@
       "launch.layout",
       "launch.search",
       "launch.seller_count",
+      "launch.clouds_wait",
       "launch.terms",
       "launch.terms.name",
       "launch.terms.role",
