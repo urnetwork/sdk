@@ -361,3 +361,19 @@ func TestHostedDeviceTellsItsFixedLocationAgain(t *testing.T) {
 		t.Fatal("heard nothing")
 	}
 }
+
+// A hosted device loads no saved preferences, a location among them, and saves
+// none.
+func TestHostedDeviceLoadsNoStoredLocation(t *testing.T) {
+	created := testingLocationOf(&ConnectLocationId{LocationId: NewId()})
+	hosted := newTestingFixedLocationDevice(t, created, true)
+	if _, err := hosted.device.Load(); err == nil {
+		t.Fatal("loaded a store")
+	}
+	if err := hosted.device.SetAutoSave(true); err == nil {
+		t.Fatal("saves to a store")
+	}
+	if fingerprint, _ := hosted.installed(); fingerprint != testingLocationFingerprint(created) {
+		t.Fatal("moved")
+	}
+}
