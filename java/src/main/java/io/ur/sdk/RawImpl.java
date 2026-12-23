@@ -2218,10 +2218,12 @@ public final class RawImpl implements Raw {
     Pointer urnet_sidecar_team_add_idp(long a0, String a1, PointerByReference a2);
     long urnet_sidecar_team_add_listener(long a0, Raw.urnet_sidecar_team_cb a1, Pointer a2);
     Pointer urnet_sidecar_team_admin_events(long a0, String a1, PointerByReference a2);
+    Pointer urnet_sidecar_team_approve_seats(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_team_audit_webhooks(long a0, PointerByReference a1);
     Pointer urnet_sidecar_team_change_mail_domain(long a0, String a1, String a2, PointerByReference a3);
     Pointer urnet_sidecar_team_change_personal_mail_domain(long a0, String a1, String a2, PointerByReference a3);
     Pointer urnet_sidecar_team_checkout(long a0, String a1, PointerByReference a2);
+    Pointer urnet_sidecar_team_checkout_seats(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_team_create_auth_key(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_team_create_oauth_client(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_team_create_team(long a0, String a1, PointerByReference a2);
@@ -2234,13 +2236,16 @@ public final class RawImpl implements Raw {
     Pointer urnet_sidecar_team_members_for_member_with_api(long a0, long a1, String a2, String a3, PointerByReference a4);
     Pointer urnet_sidecar_team_networks(long a0, PointerByReference a1);
     Pointer urnet_sidecar_team_plan_remove_member(long a0, String a1, PointerByReference a2);
+    Pointer urnet_sidecar_team_quote_seats(long a0, String a1, PointerByReference a2);
     void urnet_sidecar_team_refresh(long a0);
     Pointer urnet_sidecar_team_remove_audit_webhook(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_team_remove_domain(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_team_remove_member(long a0, String a1, PointerByReference a2);
+    Pointer urnet_sidecar_team_remove_seats(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_team_revoke_auth_key(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_team_revoke_oauth_client(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_team_scim_changes(long a0, String a1, PointerByReference a2);
+    Pointer urnet_sidecar_team_seats(long a0, PointerByReference a1);
     void urnet_sidecar_team_set_api(long a0, long a1);
     Pointer urnet_sidecar_team_set_scim_token(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_team_set_sso_required(long a0, String a1, PointerByReference a2);
@@ -2424,6 +2429,8 @@ public final class RawImpl implements Raw {
     byte urnet_check_crypto_payment_uri(String a0, String a1, String a2);
     Pointer urnet_check_release_signatures(String a0, String a1, Pointer a2, int a3, Pointer a4, int a5, Pointer a6, int a7, PointerByReference a8);
     Pointer urnet_classify_balance_code_redeem(String a0, String a1, String a2);
+  }
+  public interface Part8 extends Library {
     Pointer urnet_classify_subscription_store(String a0);
     Pointer urnet_classify_user_auth(String a0);
     Pointer urnet_client_event_names();
@@ -2728,6 +2735,8 @@ public final class RawImpl implements Raw {
     Pointer urnet_selectable_transport_modes();
     Pointer urnet_service_host_name(String a0, String a1, String a2);
     Pointer urnet_service_url(String a0, String a1, String a2, String a3);
+  }
+  public interface Part9 extends Library {
     void urnet_set_control_ip_family_policy(long a0);
     void urnet_set_device_rpc_h1_plus_enabled(byte a0);
     void urnet_set_dns_presets_hide_ad_blocking(byte a0);
@@ -5030,10 +5039,12 @@ public final class RawImpl implements Raw {
   public Pointer urnet_sidecar_team_add_idp(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_add_idp(a0, a1, a2); }
   public long urnet_sidecar_team_add_listener(long a0, Raw.urnet_sidecar_team_cb a1, Pointer a2) { return part7.urnet_sidecar_team_add_listener(a0, a1, a2); }
   public Pointer urnet_sidecar_team_admin_events(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_admin_events(a0, a1, a2); }
+  public Pointer urnet_sidecar_team_approve_seats(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_approve_seats(a0, a1, a2); }
   public Pointer urnet_sidecar_team_audit_webhooks(long a0, PointerByReference a1) { return part7.urnet_sidecar_team_audit_webhooks(a0, a1); }
   public Pointer urnet_sidecar_team_change_mail_domain(long a0, String a1, String a2, PointerByReference a3) { return part7.urnet_sidecar_team_change_mail_domain(a0, a1, a2, a3); }
   public Pointer urnet_sidecar_team_change_personal_mail_domain(long a0, String a1, String a2, PointerByReference a3) { return part7.urnet_sidecar_team_change_personal_mail_domain(a0, a1, a2, a3); }
   public Pointer urnet_sidecar_team_checkout(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_checkout(a0, a1, a2); }
+  public Pointer urnet_sidecar_team_checkout_seats(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_checkout_seats(a0, a1, a2); }
   public Pointer urnet_sidecar_team_create_auth_key(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_create_auth_key(a0, a1, a2); }
   public Pointer urnet_sidecar_team_create_oauth_client(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_create_oauth_client(a0, a1, a2); }
   public Pointer urnet_sidecar_team_create_team(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_create_team(a0, a1, a2); }
@@ -5046,13 +5057,16 @@ public final class RawImpl implements Raw {
   public Pointer urnet_sidecar_team_members_for_member_with_api(long a0, long a1, String a2, String a3, PointerByReference a4) { return part7.urnet_sidecar_team_members_for_member_with_api(a0, a1, a2, a3, a4); }
   public Pointer urnet_sidecar_team_networks(long a0, PointerByReference a1) { return part7.urnet_sidecar_team_networks(a0, a1); }
   public Pointer urnet_sidecar_team_plan_remove_member(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_plan_remove_member(a0, a1, a2); }
+  public Pointer urnet_sidecar_team_quote_seats(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_quote_seats(a0, a1, a2); }
   public void urnet_sidecar_team_refresh(long a0) { part7.urnet_sidecar_team_refresh(a0); }
   public Pointer urnet_sidecar_team_remove_audit_webhook(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_remove_audit_webhook(a0, a1, a2); }
   public Pointer urnet_sidecar_team_remove_domain(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_remove_domain(a0, a1, a2); }
   public Pointer urnet_sidecar_team_remove_member(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_remove_member(a0, a1, a2); }
+  public Pointer urnet_sidecar_team_remove_seats(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_remove_seats(a0, a1, a2); }
   public Pointer urnet_sidecar_team_revoke_auth_key(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_revoke_auth_key(a0, a1, a2); }
   public Pointer urnet_sidecar_team_revoke_oauth_client(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_revoke_oauth_client(a0, a1, a2); }
   public Pointer urnet_sidecar_team_scim_changes(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_scim_changes(a0, a1, a2); }
+  public Pointer urnet_sidecar_team_seats(long a0, PointerByReference a1) { return part7.urnet_sidecar_team_seats(a0, a1); }
   public void urnet_sidecar_team_set_api(long a0, long a1) { part7.urnet_sidecar_team_set_api(a0, a1); }
   public Pointer urnet_sidecar_team_set_scim_token(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_set_scim_token(a0, a1, a2); }
   public Pointer urnet_sidecar_team_set_sso_required(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_set_sso_required(a0, a1, a2); }
