@@ -582,5 +582,58 @@
       "handoffs.url",
       "handoffs.proof_id"
     ]
+  },
+  "teamJoin": {
+    "params": [],
+    "actions": {
+      "join": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "openTeam": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "setInvite": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "addresses",
+      "network_name",
+      "sign_in_reason_id",
+      "has_invite",
+      "invite_error_id",
+      "can_join",
+      "state_id",
+      "error_id",
+      "error_message",
+      "retry_after_seconds",
+      "role_id",
+      "opening",
+      "opening.state_id",
+      "opening.by_jwt",
+      "opening.error_id",
+      "opening.error_message"
+    ]
   }
 }
