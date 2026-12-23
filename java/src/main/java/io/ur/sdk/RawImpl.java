@@ -4188,7 +4188,7 @@ public final class RawImpl implements Raw {
     byte urnet_set_transfer_diagnostic_snapshots_enabled(byte a0);
     Pointer urnet_short_client_id(String a0);
     Pointer urnet_short_ss58(String a0);
-    Pointer urnet_sidecar_instance_for_network(String a0);
+    Pointer urnet_sidecar_instance_for_member(String a0, String a1);
     Pointer urnet_sidecar_mail_name_of(String a0);
     Pointer urnet_sidecar_unlock_kind_of(String a0);
     Pointer urnet_sign_in_error_text(String a0, String a1);
@@ -8443,7 +8443,7 @@ public final class RawImpl implements Raw {
   public byte urnet_set_transfer_diagnostic_snapshots_enabled(byte a0) { return part13.urnet_set_transfer_diagnostic_snapshots_enabled(a0); }
   public Pointer urnet_short_client_id(String a0) { return part13.urnet_short_client_id(a0); }
   public Pointer urnet_short_ss58(String a0) { return part13.urnet_short_ss58(a0); }
-  public Pointer urnet_sidecar_instance_for_network(String a0) { return part13.urnet_sidecar_instance_for_network(a0); }
+  public Pointer urnet_sidecar_instance_for_member(String a0, String a1) { return part13.urnet_sidecar_instance_for_member(a0, a1); }
   public Pointer urnet_sidecar_mail_name_of(String a0) { return part13.urnet_sidecar_mail_name_of(a0); }
   public Pointer urnet_sidecar_unlock_kind_of(String a0) { return part13.urnet_sidecar_unlock_kind_of(a0); }
   public Pointer urnet_sign_in_error_text(String a0, String a1) { return part13.urnet_sign_in_error_text(a0, a1); }

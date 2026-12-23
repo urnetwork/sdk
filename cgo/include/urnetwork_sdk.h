@@ -1209,6 +1209,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_APP_HOST_OPEN_FAILED "open_failed"
 #define URNET_SIDECAR_APP_HOST_PARENT_LOST "parent_lost"
 #define URNET_SIDECAR_APP_HOST_PAUSED "paused"
+#define URNET_SIDECAR_APP_HOST_PERSON_UNKNOWN "person_unknown"
 #define URNET_SIDECAR_APP_HOST_REFUSED "refused"
 #define URNET_SIDECAR_APP_HOST_REVOKED "revoked"
 #define URNET_SIDECAR_APP_HOST_SESSION_ENDED "session_ended"
@@ -8983,7 +8984,7 @@ void urnet_set_network_country_code(const char* country_code);
 bool urnet_set_transfer_diagnostic_snapshots_enabled(bool enabled);
 char* urnet_short_client_id(const char* client_id);
 char* urnet_short_ss58(const char* address);
-char* urnet_sidecar_instance_for_network(const char* network_id);
+char* urnet_sidecar_instance_for_member(const char* network_id, const char* member_id);
 char* urnet_sidecar_mail_name_of(const char* text);
 char* urnet_sidecar_unlock_kind_of(const char* error_id);
 char* urnet_sign_in_error_text(const char* call_error, const char* refusal);
@@ -14653,6 +14654,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   shape: string
  *   restart_id: string
  *   provider: string
+ *   provider_name: string
  *   reserve: boolean
  *   reserve_nano_usd: number
  *   shape_more_nano_usd: number
@@ -14670,6 +14672,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   role: string
  *   shape: string
  *   provider: string
+ *   provider_name: string
  *   label: string
  *   region_claim: string
  *   egress: string
@@ -14722,6 +14725,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   takes_over: SidecarComputeOtherPlan | null
  *   other_plan: SidecarComputeOtherPlan | null
  *   plans: SidecarComputePlanRowList | null
+ *   choices: SidecarComputePlanRowList | null
  *   chosen_plan: string
  *   change_nano_usd: number
  *   enclave_month_nano_usd: number
@@ -14806,6 +14810,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* SidecarComputeSellerRow (json):
  *   key: string
  *   provider: string
+ *   provider_name: string
  *   label: string
  *   region_claim: string
  *   hour_nano_usd: number
@@ -17296,6 +17301,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   can_keep: boolean
  *   can_stop: boolean
  *   can_resume: boolean
+ *   sending: boolean
  *   stop_unknown: boolean
  *   answered_by: string
  *   answer_millis: number
@@ -17401,6 +17407,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   session: SidecarModelSession | null
  *   seller_eligible: boolean
  *   any_seller: boolean
+ *   sellers: SidecarModelSellers | null
  */
 
 /* SidecarModelRowList (json):
@@ -17418,6 +17425,15 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* SidecarModelSearchRowList (json):
  *   = SidecarModelSearchRow | null[]
+ */
+
+/* SidecarModelSellers (json):
+ *   count: number
+ *   from_provider_name: string
+ *   from_input_nano_usd_per_million: number
+ *   from_output_nano_usd_per_million: number
+ *   to_input_nano_usd_per_million: number
+ *   to_output_nano_usd_per_million: number
  */
 
 /* SidecarModelSession (json):

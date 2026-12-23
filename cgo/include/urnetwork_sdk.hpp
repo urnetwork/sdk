@@ -1195,6 +1195,7 @@ inline constexpr const char* SidecarAppHostOnline = "online";
 inline constexpr const char* SidecarAppHostOpenFailed = "open_failed";
 inline constexpr const char* SidecarAppHostParentLost = "parent_lost";
 inline constexpr const char* SidecarAppHostPaused = "paused";
+inline constexpr const char* SidecarAppHostPersonUnknown = "person_unknown";
 inline constexpr const char* SidecarAppHostRefused = "refused";
 inline constexpr const char* SidecarAppHostRevoked = "revoked";
 inline constexpr const char* SidecarAppHostSessionEnded = "session_ended";
@@ -4239,6 +4240,7 @@ struct SidecarModelCell;
 struct SidecarModelFigures;
 struct SidecarModelMember;
 struct SidecarModelLocal;
+struct SidecarModelSellers;
 struct SidecarModelSession;
 struct SidecarModelRow;
 struct SidecarModelCombination;
@@ -10358,6 +10360,7 @@ struct SidecarComputeLaunchTerms {
 	std::string role{};
 	std::string shape{};
 	std::string provider{};
+	std::string provider_name{};
 	std::string label{};
 	std::string region_claim{};
 	std::string egress{};
@@ -10376,6 +10379,7 @@ struct SidecarComputeLaunch {
 	std::string shape{};
 	std::string restart_id{};
 	std::string provider{};
+	std::string provider_name{};
 	bool reserve{};
 	int64_t reserve_nano_usd{};
 	int64_t shape_more_nano_usd{};
@@ -10438,6 +10442,7 @@ struct SidecarComputeRequestRow {
 struct SidecarComputeSellerRow {
 	std::string key{};
 	std::string provider{};
+	std::string provider_name{};
 	std::string label{};
 	std::string region_claim{};
 	int64_t hour_nano_usd{};
@@ -10467,6 +10472,7 @@ struct SidecarComputePlansSnapshot {
 	std::optional<SidecarComputeOtherPlan> takes_over;
 	std::optional<SidecarComputeOtherPlan> other_plan;
 	std::optional<SidecarComputePlanRowList> plans;
+	std::optional<SidecarComputePlanRowList> choices;
 	std::string chosen_plan{};
 	int64_t change_nano_usd{};
 	int64_t enclave_month_nano_usd{};
@@ -12475,6 +12481,15 @@ struct SidecarModelLocal {
 	std::string rate_device{};
 };
 
+struct SidecarModelSellers {
+	int64_t count{};
+	std::string from_provider_name{};
+	int64_t from_input_nano_usd_per_million{};
+	int64_t from_output_nano_usd_per_million{};
+	int64_t to_input_nano_usd_per_million{};
+	int64_t to_output_nano_usd_per_million{};
+};
+
 struct SidecarModelSession {
 	std::string offer_id{};
 	std::string state{};
@@ -12523,6 +12538,7 @@ struct SidecarModelRow {
 	std::optional<SidecarModelSession> session;
 	bool seller_eligible{};
 	bool any_seller{};
+	std::optional<SidecarModelSellers> sellers;
 };
 
 struct SidecarModelCombination {
@@ -12691,6 +12707,7 @@ struct SidecarModelProviderRow {
 	bool can_keep{};
 	bool can_stop{};
 	bool can_resume{};
+	bool sending{};
 	bool stop_unknown{};
 	std::string answered_by{};
 	int64_t answer_millis{};
@@ -18306,6 +18323,8 @@ void to_json(nlohmann::json& j, const SidecarModelMember& v);
 void from_json(const nlohmann::json& j, SidecarModelMember& v);
 void to_json(nlohmann::json& j, const SidecarModelLocal& v);
 void from_json(const nlohmann::json& j, SidecarModelLocal& v);
+void to_json(nlohmann::json& j, const SidecarModelSellers& v);
+void from_json(const nlohmann::json& j, SidecarModelSellers& v);
 void to_json(nlohmann::json& j, const SidecarModelSession& v);
 void from_json(const nlohmann::json& j, SidecarModelSession& v);
 void to_json(nlohmann::json& j, const SidecarModelRow& v);
@@ -43632,6 +43651,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarComputeLaunchT
 	j["role"] = v.role;
 	j["shape"] = v.shape;
 	j["provider"] = v.provider;
+	j["provider_name"] = v.provider_name;
 	j["label"] = v.label;
 	j["region_claim"] = v.region_claim;
 	j["egress"] = v.egress;
@@ -43655,6 +43675,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarComputeLaunc
 	}
 	if (auto it = j.find("provider"); it != j.end() && !it->is_null()) {
 		it->get_to(v.provider);
+	}
+	if (auto it = j.find("provider_name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.provider_name);
 	}
 	if (auto it = j.find("label"); it != j.end() && !it->is_null()) {
 		it->get_to(v.label);
@@ -43691,6 +43714,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarComputeLaunch&
 	j["shape"] = v.shape;
 	j["restart_id"] = v.restart_id;
 	j["provider"] = v.provider;
+	j["provider_name"] = v.provider_name;
 	j["reserve"] = v.reserve;
 	j["reserve_nano_usd"] = v.reserve_nano_usd;
 	j["shape_more_nano_usd"] = v.shape_more_nano_usd;
@@ -43735,6 +43759,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarComputeLaunc
 	}
 	if (auto it = j.find("provider"); it != j.end() && !it->is_null()) {
 		it->get_to(v.provider);
+	}
+	if (auto it = j.find("provider_name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.provider_name);
 	}
 	if (auto it = j.find("reserve"); it != j.end() && !it->is_null()) {
 		it->get_to(v.reserve);
@@ -43949,6 +43976,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarComputeSellerR
 	j = nlohmann::json::object();
 	j["key"] = v.key;
 	j["provider"] = v.provider;
+	j["provider_name"] = v.provider_name;
 	j["label"] = v.label;
 	j["region_claim"] = v.region_claim;
 	j["hour_nano_usd"] = v.hour_nano_usd;
@@ -43968,6 +43996,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarComputeSelle
 	}
 	if (auto it = j.find("provider"); it != j.end() && !it->is_null()) {
 		it->get_to(v.provider);
+	}
+	if (auto it = j.find("provider_name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.provider_name);
 	}
 	if (auto it = j.find("label"); it != j.end() && !it->is_null()) {
 		it->get_to(v.label);
@@ -44026,6 +44057,9 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarComputePlansSn
 	}
 	if (v.plans) {
 		j["plans"] = *v.plans;
+	}
+	if (v.choices) {
+		j["choices"] = *v.choices;
 	}
 	j["chosen_plan"] = v.chosen_plan;
 	j["change_nano_usd"] = v.change_nano_usd;
@@ -44139,6 +44173,11 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarComputePlans
 		SidecarComputePlanRowList tmp{};
 		it->get_to(tmp);
 		v.plans = std::move(tmp);
+	}
+	if (auto it = j.find("choices"); it != j.end() && !it->is_null()) {
+		SidecarComputePlanRowList tmp{};
+		it->get_to(tmp);
+		v.choices = std::move(tmp);
 	}
 	if (auto it = j.find("chosen_plan"); it != j.end() && !it->is_null()) {
 		it->get_to(v.chosen_plan);
@@ -53404,6 +53443,39 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarModelLocal& 
 	}
 }
 
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarModelSellers& v) {
+	j = nlohmann::json::object();
+	j["count"] = v.count;
+	j["from_provider_name"] = v.from_provider_name;
+	j["from_input_nano_usd_per_million"] = v.from_input_nano_usd_per_million;
+	j["from_output_nano_usd_per_million"] = v.from_output_nano_usd_per_million;
+	j["to_input_nano_usd_per_million"] = v.to_input_nano_usd_per_million;
+	j["to_output_nano_usd_per_million"] = v.to_output_nano_usd_per_million;
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarModelSellers& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.count);
+	}
+	if (auto it = j.find("from_provider_name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.from_provider_name);
+	}
+	if (auto it = j.find("from_input_nano_usd_per_million"); it != j.end() && !it->is_null()) {
+		it->get_to(v.from_input_nano_usd_per_million);
+	}
+	if (auto it = j.find("from_output_nano_usd_per_million"); it != j.end() && !it->is_null()) {
+		it->get_to(v.from_output_nano_usd_per_million);
+	}
+	if (auto it = j.find("to_input_nano_usd_per_million"); it != j.end() && !it->is_null()) {
+		it->get_to(v.to_input_nano_usd_per_million);
+	}
+	if (auto it = j.find("to_output_nano_usd_per_million"); it != j.end() && !it->is_null()) {
+		it->get_to(v.to_output_nano_usd_per_million);
+	}
+}
+
 URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarModelSession& v) {
 	j = nlohmann::json::object();
 	j["offer_id"] = v.offer_id;
@@ -53496,6 +53568,9 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarModelRow& v) {
 	}
 	j["seller_eligible"] = v.seller_eligible;
 	j["any_seller"] = v.any_seller;
+	if (v.sellers) {
+		j["sellers"] = *v.sellers;
+	}
 }
 URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarModelRow& v) {
 	if (!j.is_object()) {
@@ -53615,6 +53690,11 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarModelRow& v)
 	}
 	if (auto it = j.find("any_seller"); it != j.end() && !it->is_null()) {
 		it->get_to(v.any_seller);
+	}
+	if (auto it = j.find("sellers"); it != j.end() && !it->is_null()) {
+		SidecarModelSellers tmp{};
+		it->get_to(tmp);
+		v.sellers = std::move(tmp);
 	}
 }
 
@@ -54305,6 +54385,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarModelProviderR
 	j["can_keep"] = v.can_keep;
 	j["can_stop"] = v.can_stop;
 	j["can_resume"] = v.can_resume;
+	j["sending"] = v.sending;
 	j["stop_unknown"] = v.stop_unknown;
 	j["answered_by"] = v.answered_by;
 	j["answer_millis"] = v.answer_millis;
@@ -54339,6 +54420,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarModelProvide
 	}
 	if (auto it = j.find("can_resume"); it != j.end() && !it->is_null()) {
 		it->get_to(v.can_resume);
+	}
+	if (auto it = j.find("sending"); it != j.end() && !it->is_null()) {
+		it->get_to(v.sending);
 	}
 	if (auto it = j.find("stop_unknown"); it != j.end() && !it->is_null()) {
 		it->get_to(v.stop_unknown);
@@ -113355,7 +113439,7 @@ void setNetworkCountryCode(const std::string& country_code);
 bool setTransferDiagnosticSnapshotsEnabled(bool enabled);
 std::string shortClientId(const std::string& client_id);
 std::string shortSs58(const std::string& address);
-std::string sidecarInstanceForNetwork(const std::string& network_id);
+std::string sidecarInstanceForMember(const std::string& network_id, const std::string& member_id);
 std::string sidecarMailNameOf(const std::string& text);
 std::string sidecarUnlockKindOf(const std::string& error_id);
 std::string signInErrorText(const std::string& call_error, const std::string& refusal);
@@ -116161,8 +116245,8 @@ URNETWORK_SDK_INLINE std::string shortSs58(const std::string& address) {
 	char* r_c = urnet_short_ss58(address.c_str());
 	return detail::takeString(r_c);
 }
-URNETWORK_SDK_INLINE std::string sidecarInstanceForNetwork(const std::string& network_id) {
-	char* r_c = urnet_sidecar_instance_for_network(network_id.c_str());
+URNETWORK_SDK_INLINE std::string sidecarInstanceForMember(const std::string& network_id, const std::string& member_id) {
+	char* r_c = urnet_sidecar_instance_for_member(network_id.c_str(), member_id.c_str());
 	return detail::takeString(r_c);
 }
 URNETWORK_SDK_INLINE std::string sidecarMailNameOf(const std::string& text) {
