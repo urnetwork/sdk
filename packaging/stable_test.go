@@ -83,8 +83,9 @@ func TestTarGzDirRoundTrip(t *testing.T) {
 	}
 }
 
-// A source tree as a release leaves it when the stable phase starts: the
-// package sources beside the outputs of the builds before it. `make` stands for
+// A source tree as a release leaves it when the stable phase starts: the root
+// module in its version's directory, and the package sources beside the outputs
+// of the builds before it. `make` stands for
 // the language builds and reads its behavior from the files under fakes.
 func stableFixture(t *testing.T) (fakes string) {
 	t.Helper()
@@ -92,7 +93,7 @@ func stableFixture(t *testing.T) (fakes string) {
 	root = t.TempDir()
 	t.Cleanup(func() { root = sourceRoot })
 	for _, name := range []string{
-		"LICENSE", "NOTICE", "cgo/Makefile", "cgo/include/urnetwork_sdk.h", "packaging/main.go", "packaging/language.mk",
+		"v2026/LICENSE", "v2026/NOTICE", "cgo/Makefile", "cgo/include/urnetwork_sdk.h", "packaging/main.go", "packaging/language.mk",
 		"python/pyproject.toml", "python/src/urnetwork/__init__.py", "csharp/Sdk.cs", "ruby/lib/urnetwork.rb",
 		"java/pom.xml", "rust/Cargo.toml", "swift/Makefile",
 	} {

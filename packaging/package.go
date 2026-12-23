@@ -159,6 +159,17 @@ func wheelPlatform(e library) string {
 	}
 	panic("unknown wheel target")
 }
+
+// The SDK's LICENSE or NOTICE. A release build moves the root module, with
+// these files, to the directory of its major version.
+func legalPath(name string) string {
+	if p := path(name); exists(p) {
+		return p
+	}
+	moved := glob(path("v[0-9]*", name))
+	require(len(moved) == 1, "the SDK's %s is missing", name)
+	return moved[0]
+}
 func stagedProject(language, out string) string {
 	stage := filepath.Join(out, "project")
 	must(os.RemoveAll(stage))
@@ -167,8 +178,8 @@ func stagedProject(language, out string) string {
 		skip[s] = true
 	}
 	copyTree(path(language), stage, skip)
-	copyFile(path("LICENSE"), filepath.Join(stage, "LICENSE"))
-	copyFile(path("NOTICE"), filepath.Join(stage, "NOTICE"))
+	copyFile(legalPath("LICENSE"), filepath.Join(stage, "LICENSE"))
+	copyFile(legalPath("NOTICE"), filepath.Join(stage, "NOTICE"))
 	for _, name := range []string{"pyproject.toml", "pom.xml", "Cargo.toml", "urnetwork.gemspec", "URnetwork.csproj"} {
 		p := filepath.Join(stage, name)
 		if !exists(p) {

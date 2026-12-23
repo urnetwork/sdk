@@ -42,7 +42,7 @@ func packageCNative() {
 			copyFile(path("cgo/include", name), filepath.Join(dir, "include", name))
 		}
 		// the copyright notice (NOTICE), then the license text (LICENSE)
-		textFile(filepath.Join(dir, "share", packageName, "copyright"), string(read(path("NOTICE")))+"\n"+string(read(path("LICENSE"))))
+		textFile(filepath.Join(dir, "share", packageName, "copyright"), string(read(legalPath("NOTICE")))+"\n"+string(read(legalPath("LICENSE"))))
 		if system == "windows" {
 			machine := map[string]string{"amd64": "i386:x86-64", "arm64": "arm64"}[arch]
 			require(machine != "", "unsupported Windows machine")

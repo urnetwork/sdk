@@ -175,9 +175,10 @@ func attempt(step func()) (err error) {
 // named by absolute path in the environment, so no build output is copied: the
 // Apple framework among it holds links, which copyTree refuses.
 func stableTree(tree string) {
-	for _, name := range []string{"LICENSE", "NOTICE", "cgo/Makefile"} {
-		copyFile(path(name), filepath.Join(tree, name))
+	for _, name := range []string{"LICENSE", "NOTICE"} {
+		copyFile(legalPath(name), filepath.Join(tree, name))
 	}
+	copyFile(path("cgo/Makefile"), filepath.Join(tree, "cgo/Makefile"))
 	copyTree(path("cgo/include"), filepath.Join(tree, "cgo/include"), nil)
 	outputs := map[string]bool{}
 	for _, name := range []string{".venv", "release", "build", "dist", "target", "obj", "bin", "native", "runtimes", "__pycache__"} {
