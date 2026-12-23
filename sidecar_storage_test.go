@@ -174,11 +174,15 @@ func (self *testStorageBackend) export(ctx context.Context, dir string, folders 
 	return ended, nil
 }
 
-func (self *testStorageBackend) importCheck(ctx context.Context, dir string, folders SidecarStorageFolders) error {
+func (self *testStorageBackend) importExport(ctx context.Context, dir string, folders SidecarStorageFolders) (string, error) {
 	if folders != nil {
 		dir = "seam:" + dir
 	}
-	return self.record("import " + dir)
+	return "words", self.record("import " + dir)
+}
+
+func (self *testStorageBackend) giveUpImport(ctx context.Context) error {
+	return self.record("give up")
 }
 
 func (self *testStorageBackend) migrations(ctx context.Context) ([]*SidecarMigration, error) {
