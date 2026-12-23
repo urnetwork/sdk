@@ -54,7 +54,7 @@ type SidecarTemplateForm struct {
 	ProgramName string `json:"program_name"`
 	// as it was typed; fixed for a program that has one
 	Repository string `json:"repository"`
-	// when it runs. Zone "" is the enclave's own
+	// when it runs. TimeZone "" is the enclave's own
 	When *SidecarProgramScheduleForm `json:"when"`
 	// the model that drafts, "" for none
 	DraftModel string `json:"draft_model"`

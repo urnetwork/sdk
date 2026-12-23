@@ -318,7 +318,7 @@ func newSidecarTemplates(encoded []byte) (*SidecarTemplateList, bool) {
 // The controls of a time that is shown and not changed.
 func (self sidecarProgramTrigger) shown(zone string) *SidecarProgramScheduleForm {
 	form := (&sidecarProgramScheduleDraft{trigger: self}).form()
-	form.Zone = zone
+	form.TimeZone = zone
 	form.Problems = NewStringList()
 	return form
 }
