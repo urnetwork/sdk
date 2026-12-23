@@ -629,7 +629,7 @@ func (self *SidecarMailComposeViewController) Send() {
 }
 
 // The person changes a message that waits for an approval, which then sends
-// nothing.
+// nothing. The snapshot is locked, and cannot be edited, until that is sure.
 func (self *SidecarMailComposeViewController) Edit() {
 	self.act(func() {
 		if self.canEdit() {
@@ -881,7 +881,8 @@ func (self *SidecarMailComposeViewController) canSend() bool {
 }
 
 func (self *SidecarMailComposeViewController) canEdit() bool {
-	return !self.submitted && self.send != nil && (self.send.stage == SidecarMailOutboxWaiting || self.send.stage == SidecarMailOutboxOnApproval)
+	return !self.submitted && self.send != nil && !self.send.withdrawing &&
+		(self.send.stage == SidecarMailOutboxWaiting || self.send.stage == SidecarMailOutboxOnApproval)
 }
 
 // Asks for a check of the message as it is, once the typing rests for delay.

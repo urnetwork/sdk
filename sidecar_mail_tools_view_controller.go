@@ -76,7 +76,7 @@ type SidecarMailCalendar struct {
 	// events can be added to it
 	Writable bool `json:"writable"`
 	// and are, unless the person says another
-	Default bool `json:"default"`
+	IsDefault bool `json:"default"`
 }
 
 type SidecarMailCalendarList struct {
@@ -519,7 +519,7 @@ func sidecarCalendarLabel(label string) bool {
 func (self *sidecarDeskCalendar) snapshot() *SidecarMailCalendar {
 	calendar := &SidecarMailCalendar{
 		RepoId: self.repoId, Label: self.label, Calendar: sidecarMailLine(self.calendar), Host: sidecarCalendarHost(self.host),
-		Writable: self.writable, Default: self.chosen,
+		Writable: self.writable, IsDefault: self.chosen,
 	}
 	if strings.EqualFold(calendar.Calendar, self.label) {
 		calendar.Calendar = ""

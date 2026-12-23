@@ -1528,7 +1528,7 @@ func (g *gen) callback(named *types.Named) (*callbackInfo, error) {
 		if iface.NumMethods() > 1 {
 			typedefName = "urnet_" + snake(base) + "_" + snake(m.Name()) + "_cb"
 		}
-		if other, ok := g.callbackTypedefs[typedefName]; ok {
+		if other, ok := g.callbackTypedefs[typedefName]; ok && other != name {
 			panic(fmt.Sprintf("%s and %s are both %s in C: rename one", other, name, typedefName))
 		}
 		g.callbackTypedefs[typedefName] = name

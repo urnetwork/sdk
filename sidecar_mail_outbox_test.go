@@ -29,6 +29,8 @@ type testMailPost struct {
 	outcomeReads []string
 	withdraws    bool
 	withdrawn    []string
+	// how long a withdrawal takes, as where a daemon holds the approval
+	withdrawDelay time.Duration
 
 	checks     []*sidecarDeskDraft
 	checked    []*sidecarDeskSendCheck
@@ -73,6 +75,9 @@ func (self *testMailPost) sendMail(ctx context.Context, draft *sidecarDeskDraft,
 }
 
 func (self *testMailPost) withdrawApproval(approvalId string) bool {
+	var delay time.Duration
+	self.do(func() { delay = self.withdrawDelay })
+	time.Sleep(delay)
 	self.lock.Lock()
 	defer self.lock.Unlock()
 	self.withdrawn = append(self.withdrawn, approvalId)
@@ -350,6 +355,97 @@ func TestMailOutboxSendsOnTheApprovalAskedFor(t *testing.T) {
 	})
 }
 
+// A daemon takes seconds to withdraw an approval: the Outbox goes on meanwhile,
+// and what the person asked for happens once it is sure.
+func TestMailOutboxWaitsForNoWithdrawal(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		box := newTestMailOutbox(t, ctx)
+		box.press("1", "t", true)
+		first := box.post.sends[0]
+		box.act(func() { first.pending("approval") })
+		box.post.do(func() { box.post.withdrawDelay = 5 * time.Second })
+		box.edit("1")
+		// a second wish of the same message, and another message
+		box.discard("1")
+		box.save(&sidecarMailSend{key: "2", kind: SidecarMailComposeNew, form: testMailWritten("other")})
+		time.Sleep(time.Second)
+		synctest.Wait()
+		box.check("while it is withdrawn", "2:other:draft 1:t:on_approval")
+		if held := box.current().find("1"); !held.withdrawing {
+			t.Error("the app would offer it again")
+		}
+		box.act()
+		box.check("withdrawn", "2:other:draft 1:t:draft")
+		if held := box.current().find("1"); held.withdrawing || len(box.post.withdrawn) != 1 {
+			t.Errorf("it was withdrawn %d times", len(box.post.withdrawn))
+		}
+		// the answer of the send that was withdrawn is nobody's
+		box.post.answer(t, nil)
+		box.check("answered late", "2:other:draft 1:t:draft")
+	})
+	// the approval is given while it is being withdrawn: the message went
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		box := newTestMailOutbox(t, ctx)
+		box.press("1", "t", true)
+		posted := box.post.sends[0]
+		box.act(func() { posted.pending("approval") })
+		box.post.do(func() {
+			box.post.withdrawDelay = 5 * time.Second
+			box.post.withdraws = false
+			box.post.outcomes["SEND-1"] = testMailOutcome(SidecarMailOutcomeQueued)
+		})
+		box.edit("1")
+		posted.answer <- nil
+		time.Sleep(time.Second)
+		synctest.Wait()
+		box.check("not said before it is sure", "1:t:on_approval")
+		box.act()
+		box.check("it went", "1:t:on_way")
+	})
+	// and one that was sent as it was withdrawn, whose answer came first
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		box := newTestMailOutbox(t, ctx)
+		box.press("1", "t", true)
+		posted := box.post.sends[0]
+		box.act(func() { posted.pending("approval") })
+		box.post.do(func() { box.post.withdrawDelay = 5 * time.Second })
+		box.discard("1")
+		posted.answer <- &sidecarMailRefusal{code: "APPROVAL_DENIED"}
+		time.Sleep(time.Second)
+		synctest.Wait()
+		box.check("the withdrawal's own answer", "1:t:on_approval")
+		box.act()
+		box.check("thrown away", "")
+	})
+	// a sign-out withdraws them all at once
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		box := newTestMailOutbox(t, ctx)
+		for _, key := range []string{"1", "2", "3"} {
+			box.press(key, "t", true)
+		}
+		posted := slices.Clone(box.post.sends)
+		box.act(func() {
+			for i, send := range posted {
+				send.pending(fmt.Sprint(i + 1))
+			}
+		})
+		box.post.do(func() {
+			box.post.withdrawDelay = 5 * time.Second
+			box.post.left = true
+		})
+		time.Sleep(7 * time.Second)
+		synctest.Wait()
+		slices.Sort(box.post.withdrawn)
+		if withdrawn := strings.Join(box.post.withdrawn, " "); withdrawn != "1 2 3" {
+			t.Errorf("seven seconds after the sign-out %q are withdrawn", withdrawn)
+		}
+		box.check("signed out", "")
+		for range posted {
+			box.post.answer(t, nil)
+		}
+	})
+}
+
 func TestMailOutboxSaysNotSentOnlyWhereSure(t *testing.T) {
 	for _, vector := range []struct {
 		err  error
@@ -478,6 +574,7 @@ func TestMailOutboxIsOneMembers(t *testing.T) {
 		}
 		// one whose wait is heard of late is withdrawn too
 		box.act(func() { asked.pending("3") })
+		slices.Sort(box.post.withdrawn)
 		if withdrawn := strings.Join(box.post.withdrawn, " "); withdrawn != "2 3" {
 			t.Errorf("it withdrew %q", withdrawn)
 		}
