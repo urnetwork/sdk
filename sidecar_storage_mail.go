@@ -40,7 +40,7 @@ func (self *sidecarStorageLocalBackend) mailStoreReceiver(ctx context.Context) (
 // Confirm the exact receiver shown. A new challenge precedes the ordinary storage signer.
 func (self *sidecarStorageLocalBackend) designateMailStoreReceiver(ctx context.Context, expected sidecar.Id, signer SidecarPresenceSigner) error {
 	return sidecarStorageLocalErr(self.work(func() error {
-		return self.local.DesignateMailStoreReceiver(ctx, expected, sidecar.SidecarActConfirmed, sidecarPresenceCheckOf(signer))
+		return self.local.DesignateMailStoreReceiver(ctx, expected, sidecar.SidecarActConfirmed, sidecarActCheckOf(signer, SidecarPresenceActMailStore, ""))
 	}))
 }
 
