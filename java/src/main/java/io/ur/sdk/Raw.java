@@ -2374,6 +2374,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_mail_inbox_list(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_inbox_read(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_inbox_search(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_mail_inbox_sends(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_inbox_state(long a0, PointerByReference a1);
   Pointer urnet_sidecar_mail_inbox_status(long a0, PointerByReference a1);
   Pointer urnet_sidecar_mail_inbox_unsubscribe(long a0, String a1, PointerByReference a2);
@@ -2488,6 +2489,7 @@ public interface Raw extends Library {
   byte urnet_sidecar_programs_unshare_all(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_programs_update(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_redactions_decide(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_redactions_display(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_redactions_drop(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_redactions_erase_saved_secret(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_redactions_list(long a0, PointerByReference a1);

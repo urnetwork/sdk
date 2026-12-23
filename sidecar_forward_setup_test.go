@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -28,6 +29,30 @@ type testingSetupCore struct {
 	setUpKeys  []*bridge.ForwardingKeys
 	witnessPin *bridge.AuthPin
 	fork       bool
+	// the zones the network's names answer under, and who is told when they move
+	nameZones          []string
+	nameZonesCallbacks connect.CallbackList[func()]
+}
+
+func (self *testingSetupCore) PrivateNameZones() []string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.nameZones
+}
+
+func (self *testingSetupCore) AddNameZonesCallback(callback func()) func() {
+	callbackId := self.nameZonesCallbacks.Add(callback)
+	return func() { self.nameZonesCallbacks.Remove(callbackId) }
+}
+
+// Moves the zones and tells the callbacks, as the label table's change does.
+func (self *testingSetupCore) setNameZones(zones ...string) {
+	self.stateLock.Lock()
+	self.nameZones = zones
+	self.stateLock.Unlock()
+	for _, callback := range self.nameZonesCallbacks.Get() {
+		callback()
+	}
 }
 
 func (self *testingSetupCore) NetworkId() *sidecar.Id {
@@ -60,13 +85,13 @@ func (self *testingSetupCore) SetUpForwarding(ctx context.Context, networkId sid
 	self.setUpKeys = append(self.setUpKeys, keys)
 	self.due = sidecar.ForwardingSetupNotDue
 	return &bridge.ForwardingHandOff{KeySetId: keys.GetKeySetId(), ForwardClientJwt: "synthetic-forward-jwt",
-		StrictExpMs: time.Now().Add(time.Hour).UnixMilli()}, nil
+		StrictExpMs: time.Now().Add(time.Hour).UnixMilli(), NameZones: self.nameZones}, nil
 }
 
 func (self *testingSetupCore) ForwardingWitness(networkId sidecar.Id) (*sidecar.ForwardingWitness, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	return &sidecar.ForwardingWitness{Pin: self.witnessPin, Fork: self.fork, SetupDue: self.due}, nil
+	return &sidecar.ForwardingWitness{Pin: self.witnessPin, Fork: self.fork, SetupDue: self.due, NameZones: self.nameZones}, nil
 }
 
 // The VPN component's side of the channel, recording what reached it.
@@ -187,6 +212,99 @@ func testingSetupSidecar(t *testing.T, core *testingSetupCore, channel *testingF
 	forwarding.device = channel
 	forwarding.stateLock.Unlock()
 	return local
+}
+
+// A VPN component that takes name zones once it holds a hand-off, as the forwarding host does.
+type testingNameZonesDevice struct {
+	*testingForwardingChannel
+	zones chan []string
+}
+
+func (self *testingNameZonesDevice) forwardingNameZones(networkId connect.Id, zones []string) error {
+	if self.handOffCount() == 0 {
+		return errDeviceBridgeLegacy
+	}
+	self.zones <- zones
+	return nil
+}
+
+// The component hears of the zones its names answer under as soon as they move, and of the ones it holds never again:
+// none are handed before the label is known, a hand-off carries its own, and a label that landed while the setup ran
+// follows the hand-off at once.
+func TestNameZonesFollowTheHandOff(t *testing.T) {
+	core := &testingSetupCore{networkId: sidecar.NewId(), witnessPin: &bridge.AuthPin{Version: 4}}
+	channel := &testingForwardingChannel{keys: &bridge.ForwardingKeys{KeySetId: connect.NewId().Bytes()}, witnessed: make(chan struct{}, 1)}
+	device := &testingNameZonesDevice{testingForwardingChannel: channel, zones: make(chan []string, 8)}
+	local := testingSetupSidecar(t, core, channel)
+	forwarding := local.forwardingState()
+	forwarding.stateLock.Lock()
+	forwarding.device = device
+	forwarding.stateLock.Unlock()
+	handed := func(want ...string) {
+		t.Helper()
+		select {
+		case zones := <-device.zones:
+			if !slices.Equal(zones, want) {
+				t.Fatalf("the component was handed %v, want %v", zones, want)
+			}
+		case <-time.After(testSidecarTimeout):
+			t.Fatalf("the component was not handed %v", want)
+		}
+	}
+	none := func(when string) {
+		t.Helper()
+		select {
+		case zones := <-device.zones:
+			t.Fatalf("%s the component was handed %v", when, zones)
+		default:
+		}
+	}
+	labelZone, aliasZone := "a7q2m9x4k1.zone.example", "team-alpha.zone.example"
+
+	core.due = sidecar.ForwardingSetupNoneLive
+	if err := local.runForwardingSetup(false); err != nil {
+		t.Fatal(err)
+	}
+	local.sendForwardingWitness(t.Context())
+	none("before the label is known")
+	core.setNameZones(labelZone)
+	local.sendForwardingWitness(t.Context())
+	handed(labelZone)
+	local.sendForwardingWitness(t.Context())
+	none("at a second witness")
+
+	core.due = sidecar.ForwardingSetupNinetyDays
+	core.setNameZones(labelZone, aliasZone)
+	if err := local.runForwardingSetup(false); err != nil {
+		t.Fatal(err)
+	}
+	local.sendForwardingWitness(t.Context())
+	none("after a hand-off that carried them")
+
+	// the loop's callback is in place before its first witness, which a pin that moved sends
+	select {
+	case <-channel.witnessed:
+	default:
+	}
+	core.witnessPin = &bridge.AuthPin{Version: 5}
+	ctx, cancel := context.WithCancel(t.Context())
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		local.runForwardingWitness(ctx)
+	}()
+	select {
+	case <-channel.witnessed:
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("the loop sent no witness")
+	}
+	core.setNameZones(labelZone)
+	handed(labelZone)
+	cancel()
+	<-ended
+	if len(core.nameZonesCallbacks.Get()) != 0 {
+		t.Error("the ended loop left its callback")
+	}
 }
 
 // After an enrollment the setup runs: the component's keys go to the core's setup, and its hand-off to the component.

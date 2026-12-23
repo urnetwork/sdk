@@ -21,3 +21,16 @@ func NewForwardingDeviceSettingsForTest(t testing.TB, stateDir string, keyStore 
 	settings.SetForwardKeyStore(keyStore)
 	return settings
 }
+
+// SetNetworkSpaceStorageForTest gives a space made of urls alone the storage folder an app's space has, for the devices
+// opened in it from here on: one that forwards keeps its posture there and is refused without it.
+func SetNetworkSpaceStorageForTest(t testing.TB, space *NetworkSpace, storagePath string) {
+	t.Helper()
+	if !testing.Testing() {
+		panic("SetNetworkSpaceStorageForTest runs only in a test binary")
+	}
+	if space.storagePath != "" {
+		t.Fatal("the network space has a storage folder already")
+	}
+	space.storagePath = storagePath
+}

@@ -4351,6 +4351,8 @@ def bind(lib):
     lib.urnet_sidecar_mail_inbox_read.restype = c_void_p
     lib.urnet_sidecar_mail_inbox_search.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_mail_inbox_search.restype = c_void_p
+    lib.urnet_sidecar_mail_inbox_sends.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_mail_inbox_sends.restype = c_void_p
     lib.urnet_sidecar_mail_inbox_state.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_mail_inbox_state.restype = c_void_p
     lib.urnet_sidecar_mail_inbox_status.argtypes = [c_uint64, POINTER(c_void_p)]
@@ -4579,6 +4581,8 @@ def bind(lib):
     lib.urnet_sidecar_programs_update.restype = c_void_p
     lib.urnet_sidecar_redactions_decide.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_redactions_decide.restype = c_void_p
+    lib.urnet_sidecar_redactions_display.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_redactions_display.restype = c_void_p
     lib.urnet_sidecar_redactions_drop.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_redactions_drop.restype = c_void_p
     lib.urnet_sidecar_redactions_erase_saved_secret.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]

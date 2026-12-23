@@ -2284,6 +2284,7 @@ EXPORTS
 	urnet_sidecar_mail_inbox_list
 	urnet_sidecar_mail_inbox_read
 	urnet_sidecar_mail_inbox_search
+	urnet_sidecar_mail_inbox_sends
 	urnet_sidecar_mail_inbox_state
 	urnet_sidecar_mail_inbox_status
 	urnet_sidecar_mail_inbox_unsubscribe
@@ -2423,6 +2424,7 @@ EXPORTS
 	urnet_sidecar_recover_with_code
 	urnet_sidecar_redactions
 	urnet_sidecar_redactions_decide
+	urnet_sidecar_redactions_display
 	urnet_sidecar_redactions_drop
 	urnet_sidecar_redactions_erase_saved_secret
 	urnet_sidecar_redactions_list

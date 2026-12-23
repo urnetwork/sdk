@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -165,6 +166,14 @@ func TestForwardHandOffNamingOtherKeysRefused(t *testing.T) {
 		{name: "a short filing chain", change: func(handOff *bridge.ForwardingHandOff) {
 			handOff.DelegationAt.Chain = handOff.GetDelegationAt().GetChain()[:1]
 		}},
+		{name: "a name zone that is no label under a root", change: func(handOff *bridge.ForwardingHandOff) {
+			handOff.NameZones = []string{"zone.example."}
+		}},
+		{name: "more name zones than a role takes", change: func(handOff *bridge.ForwardingHandOff) {
+			for i := range sidecar.DefaultForwarderSettings(deviceForwarderHostClass()).NameZoneMaxCount + 1 {
+				handOff.NameZones = append(handOff.NameZones, fmt.Sprintf("net%d.zone.example", i))
+			}
+		}},
 	} {
 		handOff := forward.identity.handOff(t, keys, forward.pending(), nil)
 		testCase.change(handOff)
@@ -233,6 +242,80 @@ func TestForwardHandOffAnchorsThePostureAndSurvivesARestart(t *testing.T) {
 	}
 	if restarted.sendRoute.Load().bridge == nil {
 		t.Error("the restored posture is not in the first send route")
+	}
+}
+
+// The zones a component's names answer under come with the hand-off, are kept with it across a restart, and change alone
+// once the network's label lands or its alias moves; the Forwarder running takes each. A hand-off that names none, as an
+// older sidecar role's, starts with none, and after one that named some leaves those answering. Zones before a hand-off,
+// none at all, or in a form no zone has are refused and change nothing.
+func TestForwardNameZonesAreKeptAndReplaced(t *testing.T) {
+	forward := newTestingForwardDevice(t)
+	device := forward.device(t, nil)
+	networkId := forward.role.vectors.networkId()
+	labelZone, aliasZone, nextAliasZone := "a7q2m9x4k1.zone.example", "team-alpha.zone.example", "team-omega.zone.example"
+	if err := device.forwardingNameZones(networkId, []string{labelZone}); err == nil {
+		t.Fatal("a component with no hand-off took name zones")
+	}
+	// the zones the store keeps and those the running Forwarder answers under, which are always the same
+	held := func(device *DeviceLocal) []string {
+		t.Helper()
+		testingForwardStarted(t, device, networkId)
+		role, _ := device.forwardingHost().role(networkId, false)
+		setup, err := role.readSetup()
+		if err != nil || setup == nil {
+			t.Fatalf("the kept setup: %v, %v", setup, err)
+		}
+		if running := role.currentForwarder().Status().NameZones; !slices.Equal(running, setup.GetNameZones()) {
+			t.Fatalf("the forwarder answers under %v, the store keeps %v", running, setup.GetNameZones())
+		}
+		return setup.GetNameZones()
+	}
+	handOff := func(zones ...string) {
+		t.Helper()
+		keys, err := device.forwardingHost().keys(networkId)
+		if err != nil {
+			t.Fatal(err)
+		}
+		handOff := forward.identity.handOff(t, keys, forward.pending(), nil)
+		handOff.NameZones = zones
+		if err := device.forwardingHost().handOff(handOff); err != nil {
+			t.Fatal(err)
+		}
+	}
+	handOff()
+	if zones := held(device); len(zones) != 0 {
+		t.Fatalf("an old hand-off names %v", zones)
+	}
+	if err := device.forwardingNameZones(networkId, []string{labelZone}); err != nil || !slices.Equal(held(device), []string{labelZone}) {
+		t.Fatalf("the label's landing left %v: %v", held(device), err)
+	}
+	handOff()
+	if zones := held(device); !slices.Equal(zones, []string{labelZone}) {
+		t.Fatalf("a hand-off that names none left %v", zones)
+	}
+	handOff(labelZone, aliasZone)
+	for _, refused := range [][]string{{}, {"Net.zone.example"}, {labelZone, labelZone}} {
+		if err := device.forwardingNameZones(networkId, refused); !errors.Is(err, sidecar.ErrForwarderNameZones) {
+			t.Errorf("%q was answered %v", refused, err)
+		}
+	}
+	if zones := held(device); !slices.Equal(zones, []string{labelZone, aliasZone}) {
+		t.Fatalf("after the refusals the zones are %v", zones)
+	}
+	rpc := &DeviceLocalRpc{deviceLocal: device}
+	if err := rpc.ForwardingNameZones(nil, nil); err == nil {
+		t.Error("name zones for no network were taken")
+	}
+	if err := rpc.ForwardingNameZones(&DeviceRemoteForwardingWitness{NetworkId: networkId, NameZones: []string{labelZone, nextAliasZone}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if zones := held(device); !slices.Equal(zones, []string{labelZone, nextAliasZone}) {
+		t.Fatalf("after the alias moved the zones are %v", zones)
+	}
+	testingJoinDeviceRole(t, device)
+	if zones := held(forward.device(t, nil)); !slices.Equal(zones, []string{labelZone, nextAliasZone}) {
+		t.Fatalf("after a restart the zones are %v", zones)
 	}
 }
 
