@@ -731,6 +731,31 @@ func (self *SidecarHarness) PreviewRemoteKey() (string, error) {
 	})
 }
 
+// Ask another member to let this person manage the agents on the device of
+// that sidecar id until expiresMillis, or only read where the request stands
+// for 0. The UI must have the person confirm the device and the end first.
+// Return JSON containing device, state, expires_ms and approval_id. The state
+// is waiting, approved, granted, refused, no_rule or none. Call it again to go
+// on: an open request is never filed twice, and an owner's approval is taken
+// up by the next call. When granted, Manage takes the name device:<id>.
+func (self *SidecarHarness) RequestManagement(device string, expiresMillis int64) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		id, err := sidecar.ParseId(device)
+		if err != nil || id == (sidecar.Id{}) || id.String() != device || expiresMillis < 0 {
+			return "", errSidecarHarnessRequest
+		}
+		reply, err := self.managedCall(self.ctx(), nil, sidecar.HarnessRemoteRequestManage, &sidecar.HarnessManagementAsk{Device: device, ExpiresMs: expiresMillis})
+		if err != nil {
+			return "", err
+		}
+		if reply.Request == nil || reply.Request.Device != device || reply.Request.State == "" {
+			return "", errSidecarHarnessRequest
+		}
+		raw, err := json.Marshal(reply.Request)
+		return string(raw), err
+	})
+}
+
 // Confirm one reference on its original control. A decline invalidates
 // the reference. After any error a fresh review is required.
 func (self *SidecarHarness) RegisterRemoteKey(reference string, confirmed bool) error {
