@@ -222,6 +222,8 @@ var behavioralTypes = map[string]bool{
 	"SidecarMemoryViewController":     true,
 	"SidecarSshSession":               true,
 	"SidecarSupport":                  true,
+	// A run's text, whose snapshot crosses as json from the version the app holds.
+	"SidecarSessionThreadViewController": true,
 	// Local settings access survives a closed foreground Harness.
 	"SidecarHarnessPreferences": true,
 	// A support message the app builds a piece at a time, its files named by their place in the app's own storage
@@ -1526,7 +1528,7 @@ func (g *gen) callback(named *types.Named) (*callbackInfo, error) {
 		if iface.NumMethods() > 1 {
 			typedefName = "urnet_" + snake(base) + "_" + snake(m.Name()) + "_cb"
 		}
-		if other, ok := callbackTypedefs[typedefName]; ok {
+		if other, ok := callbackTypedefs[typedefName]; ok && other != name {
 			panic(fmt.Sprintf("%s and %s are both %s in C: rename one", other, name, typedefName))
 		}
 		callbackTypedefs[typedefName] = name
