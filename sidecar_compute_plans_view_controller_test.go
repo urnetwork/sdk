@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -250,12 +251,12 @@ func (self *testComputePlansHolder) purchase(purchaseState string) *SidecarCompu
 }
 
 // Takes the handoff of the kind, as the app that does it.
-func (self *testComputePlansHolder) take(kind string) *SidecarComputeHandoff {
+func (self *testComputePlansHolder) take(kinds ...string) *SidecarComputeHandoff {
 	self.t.Helper()
 	var taken *SidecarComputeHandoff
-	self.await("a handoff to "+kind, func(snapshot *SidecarComputePlansSnapshot) bool {
+	self.await("a handoff to "+strings.Join(kinds, " or "), func(snapshot *SidecarComputePlansSnapshot) bool {
 		for _, handoff := range snapshot.Handoffs.getAll() {
-			if handoff.Kind == kind && self.vc.TakeHandoff(handoff.HandoffId) {
+			if slices.Contains(kinds, handoff.Kind) && self.vc.TakeHandoff(handoff.HandoffId) {
 				taken = handoff
 			}
 		}
@@ -268,7 +269,10 @@ func (self *testComputePlansHolder) take(kind string) *SidecarComputeHandoff {
 // and the subscriptions the account holds.
 func (self *testComputePlansHolder) answerStore(owned ...sidecarComputeStoreOwned) {
 	self.t.Helper()
-	handoff := self.take(SidecarComputeHandoffReadStore)
+	self.answerStoreRead(self.take(SidecarComputeHandoffReadStore), owned...)
+}
+
+func (self *testComputePlansHolder) answerStoreRead(handoff *SidecarComputeHandoff, owned ...sidecarComputeStoreOwned) {
 	for _, tier := range sidecarComputeTiers {
 		self.vc.StoreProduct(handoff.HandoffId, "compute."+tier+".monthly", tier+" 9,99 €")
 	}
@@ -276,6 +280,18 @@ func (self *testComputePlansHolder) answerStore(owned ...sidecarComputeStoreOwne
 		self.vc.StoreSubscription(handoff.HandoffId, subscription.productId, subscription.accountId, subscription.pending)
 	}
 	self.vc.HandoffDone(handoff.HandoffId, SidecarComputeHandoffReadStore, SidecarComputeOutcomeDone)
+}
+
+// Answers each read of the store until its sheet is asked for.
+func (self *testComputePlansHolder) sellInStore() *SidecarComputeHandoff {
+	self.t.Helper()
+	for {
+		handoff := self.take(SidecarComputeHandoffReadStore, SidecarComputeHandoffBuyInStore)
+		if handoff.Kind == SidecarComputeHandoffBuyInStore {
+			return handoff
+		}
+		self.answerStoreRead(handoff)
+	}
 }
 
 // Presses Mini in a store build up to the store's sheet.
@@ -660,9 +676,9 @@ func TestSidecarComputeStoreThatFailsCanBeReadAgain(t *testing.T) {
 	})
 }
 
-// A guest adds a sign-in first, and the purchase goes on after it. A press while
-// that is not known asks, and says so when it stays unknown. Android dropped both
-// presses with no word before.
+// A press while it is not known whether the network is a guest's asks for that.
+// A guest is told why a sign-in comes first, the next press opens it, and the
+// purchase goes on after it. Android dropped such a press with no word before.
 func TestSidecarComputeGuestAddsASignInFirst(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		holder := openTestComputePlans(ownerCtx, t, ClientDistributionPlay, newTestComputePlansSource(testComputeCatalog()))
@@ -673,8 +689,11 @@ func TestSidecarComputeGuestAddsASignInFirst(t *testing.T) {
 		holder.take(SidecarComputeHandoffCheckGuest)
 		connect.AssertEqual(t, holder.vc.GetSnapshot().Button.State, SidecarComputeButtonBusy)
 		holder.vc.SetGuest(SidecarComputeGuestYes)
+		snapshot := holder.purchase(SidecarComputePurchaseSignIn)
+		connect.AssertEqual(t, snapshot.Handoffs.Len(), 0)
+		connect.AssertEqual(t, []string{snapshot.Button.Act, snapshot.Button.State}, []string{SidecarComputeActSignIn, SidecarComputeButtonReady})
+		holder.vc.Proceed(snapshot.Button.OfferId)
 		holder.take(SidecarComputeHandoffAddSignIn)
-		connect.AssertEqual(t, holder.purchase(SidecarComputePurchaseSignIn).Button.Act, SidecarComputeActSignIn)
 		holder.vc.SetGuest(SidecarComputeGuestNo)
 		holder.answerStore()
 		connect.AssertEqual(t, holder.take(SidecarComputeHandoffBuyInStore).ProductId, "compute.mini.monthly")
@@ -891,4 +910,22 @@ func TestSidecarComputeButtonIsNeverOffWithoutAReason(t *testing.T) {
 		}
 	}
 	connect.AssertEqual(t, count, 6*5*4*11*3)
+}
+
+// A handoff that a newer one of its kind replaced is no one's to do: two store
+// sheets would open, or an answer would go to no one.
+func TestSidecarComputePlansReplacedHandoff(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		holder := openTestComputePlans(ownerCtx, t, ClientDistributionPlay, newTestComputePlansSource(testComputeCatalog()))
+		handoffIds := []int64{}
+		holder.vc.do(func() {
+			for range 2 {
+				handoffIds = append(handoffIds, holder.vc.handOff(sidecarComputeHandoff{kind: SidecarComputeHandoffBuyInStore}))
+			}
+		})
+		holder.settle()
+		connect.AssertEqual(t, holder.vc.TakeHandoff(handoffIds[0]), false)
+		connect.AssertEqual(t, holder.vc.TakeHandoff(handoffIds[1]), true)
+		connect.AssertEqual(t, holder.vc.TakeHandoff(handoffIds[1]), false)
+	})
 }

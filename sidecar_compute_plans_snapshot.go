@@ -146,6 +146,9 @@ type SidecarComputeButton struct {
 	StorePrice string `json:"store_price"`
 	// Pressing it charges at once: say so before it is pressed.
 	ChargesNow bool `json:"charges_now"`
+	// The network is a guest's, and pressing it asks for a sign-in, after which
+	// the same payment goes on by itself: say why before it is pressed.
+	SignInFirst bool `json:"sign_in_first"`
 }
 
 type SidecarComputePurchase struct {
@@ -366,6 +369,11 @@ const sidecarComputeSummaryShape = "cpu-1"
 func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePlansSnapshot {
 	button := self.button()
 	purchase := self.purchase
+	purchaseState := purchase.state
+	if purchaseState == SidecarComputePurchaseSignIn && self.guest == SidecarComputeGuestNo {
+		// signed in: nothing more is asked of the person
+		purchaseState = SidecarComputePurchaseChecking
+	}
 	snapshot := &SidecarComputePlansSnapshot{
 		Version:     version,
 		Read:        self.read.snapshot(),
@@ -379,9 +387,10 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 		Button: &SidecarComputeButton{
 			Act: button.act, State: button.state, Reason: button.reason, OfferId: button.offerId,
 			NanoUsd: button.nanoUsd, StorePrice: button.storePrice, ChargesNow: button.chargesNow,
+			SignInFirst: button.signInFirst,
 		},
 		Purchase: &SidecarComputePurchase{
-			PurchaseId: purchase.purchaseId, State: purchase.state, MoneyMoved: purchase.money, ErrorId: purchase.errorId,
+			PurchaseId: purchase.purchaseId, State: purchaseState, MoneyMoved: purchase.money, ErrorId: purchase.errorId,
 			Plan: purchase.plan, Credits: purchase.credits, Method: purchase.method, Url: purchase.url,
 		},
 		Credits:        self.credits,

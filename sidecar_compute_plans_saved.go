@@ -10,8 +10,10 @@ package sdk
 //
 // The app keeps the text on the device, for this member alone, and reads
 // nothing in it. A store's proof is never in it: the app has that on its own
-// (ReportPurchase). Nothing is bought from what comes back. It is only waited
-// for, and an address or a page is checked again before it shows.
+// (ReportPurchase). Nothing is charged from what comes back. A payment on its way
+// is only waited for, and an address or a page is checked again before it shows.
+// One that waited for a guest's sign-in opens once more after it, while the
+// person is still about it.
 
 import (
 	"encoding/json"
@@ -33,6 +35,8 @@ type sidecarComputeSavedPayment struct {
 	Plan        string `json:"plan"`
 	Credits     int64  `json:"credits"`
 	Method      string `json:"method"`
+	// what the person agreed to, for a payment that waits for a sign-in
+	OfferId string `json:"offer_id"`
 	// the page, or the invoice as it was shown
 	Url           string                 `json:"url"`
 	Invoice       *SidecarComputeInvoice `json:"invoice"`
@@ -68,12 +72,12 @@ func (self *SidecarComputePlansViewController) SavedState() string {
 
 func (self *sidecarComputePlansState) savedPayment() *sidecarComputeSavedPayment {
 	purchase := &self.purchase
-	if !purchase.waits() && purchase.money != SidecarComputeMoneyUnknown {
+	if !purchase.waits() && purchase.money != SidecarComputeMoneyUnknown && purchase.state != SidecarComputePurchaseSignIn {
 		return nil
 	}
 	payment := &sidecarComputeSavedPayment{
 		NetworkId: purchase.networkId, StartMillis: purchase.startMillis, State: purchase.state, MoneyMoved: purchase.money,
-		Plan: purchase.plan, Credits: purchase.credits, Method: purchase.method,
+		Plan: purchase.plan, Credits: purchase.credits, Method: purchase.method, OfferId: purchase.offerId,
 		Url: purchase.url, Invoice: self.invoice.shown(false), ExpiresMillis: self.expiresMillis,
 		Sheet: self.sheet, Action: self.action, ReturnSheet: self.launch.returnSheet,
 	}
@@ -111,7 +115,7 @@ func (self *SidecarComputePlansViewController) restorePayment(payment *sidecarCo
 	}
 	purchase := sidecarComputePurchase{
 		state: payment.State, money: payment.MoneyMoved, plan: payment.Plan, credits: payment.Credits, method: payment.Method,
-		networkId: payment.NetworkId, startMillis: payment.StartMillis,
+		networkId: payment.NetworkId, startMillis: payment.StartMillis, offerId: payment.OfferId,
 	}
 	var invoice *sidecarComputeInvoice
 	switch payment.State {
@@ -125,6 +129,11 @@ func (self *SidecarComputePlansViewController) restorePayment(payment *sidecarCo
 			return
 		}
 	case SidecarComputePurchaseStorePending, SidecarComputePurchaseCrediting:
+	case SidecarComputePurchaseSignIn:
+		if self.settings.SavedSheetAge < age || payment.MoneyMoved != SidecarComputeMoneyNo || payment.NetworkId == "" || payment.OfferId == "" ||
+			(payment.Plan == "") == (payment.Credits <= 0) {
+			return
+		}
 	case SidecarComputePurchaseChecking, SidecarComputePurchaseStore, SidecarComputePurchaseFailed:
 		// the app closed before the answer came
 		if payment.MoneyMoved != SidecarComputeMoneyUnknown {

@@ -77,7 +77,8 @@ const (
 	// the network may hold no more credits, or buy no more today
 	SidecarComputeErrorBalanceCap = "balance_cap"
 	SidecarComputeErrorDailyLimit = "daily_limit"
-	// a guest network, which nothing can sign back in to
+	// a guest network, which nothing can sign back in to. It is asked to
+	// (SidecarComputePurchaseSignIn), so this is for a request alone
 	SidecarComputeErrorGuest = "guest_sign_in_required"
 	// whether the network is a guest's could not be read
 	SidecarComputeErrorGuestUnknown = "guest_unknown"
