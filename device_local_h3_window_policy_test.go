@@ -294,6 +294,8 @@ func TestDeviceH3WindowPolicyIgnoresAnEarlierBackendOutage(t *testing.T) {
 	// last: these clear the gate themselves, on the real clock
 	TestSyntheticFastPublicClient32FactoryParity(t)
 	testingSeedBackendOutage(t)
+	TestDeviceH3WindowCompositionReleasesDeviceStateLock(t)
+	testingSeedBackendOutage(t)
 	TestDeviceH3WindowCompositionSerializesPolicyPublication(t)
 }
 
@@ -464,7 +466,11 @@ func TestDeviceH3WindowLimitAtPhoneTargets(t *testing.T) {
 // A public getter must finish before composition resumes. Unlike TryLock,
 // completion tolerates unrelated state owners and still detects a publisher
 // retaining stateLock across the real external-query boundary.
+//
+// It reads the window's target at the end, on the real clock, so it starts
+// with the backend gate cleared, as its sibling below does.
 func TestDeviceH3WindowCompositionReleasesDeviceStateLock(t *testing.T) {
+	testingClearBackendOutage(t)
 	device := newH3PolicyDevice(t, 32*1024*1024)
 	watchdog, stop := context.WithTimeout(t.Context(), 45*time.Second)
 	defer stop()

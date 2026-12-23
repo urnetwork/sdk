@@ -548,7 +548,14 @@ func TestMemoryReportWritesAtTheQuickDeathWindow(t *testing.T) {
 	deadline := time.Now().Add(30 * time.Second)
 	for {
 		if content, err := os.ReadFile(filepath.Join(dir, memoryReportFileName)); err == nil && strings.Contains(string(content), `"event":"startup-survived"`) {
-			report, _ := memoryReportTestRead(t, dir)
+			// the write puts the summary down after the report, with its lock
+			// held until both are there
+			report := func() *memoryReport {
+				reporter.writeLock.Lock()
+				defer reporter.writeLock.Unlock()
+				report, _ := memoryReportTestRead(t, dir)
+				return report
+			}()
 			if age := time.Duration(report.UnixMillis-report.Process.StartUnixMillis) * time.Millisecond; age < settings.QuickDeathWindow {
 				t.Fatalf("the report at the window is %s old, want at least %s", age, settings.QuickDeathWindow)
 			}
