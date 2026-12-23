@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 
 	"github.com/urnetwork/connect"
 )
@@ -38,6 +39,20 @@ type snFleetDeviceWork struct {
 	// the binding to sign, as json, with the hotkey's signature over its digest
 	BindingJson     string `json:"binding_json,omitempty"`
 	HotkeySignature string `json:"hotkey_signature,omitempty"`
+	// this device left, and its revocation never reached the chain while its binding
+	// still runs: leave once more
+	LeaveAgain bool `json:"leave_again,omitempty"`
+}
+
+// What a device says of itself when it asks for work. The pins are 0x hex, "" for one
+// it hasn't: the server doesn't choose a device whose pins differ from the
+// authorization, since it would refuse.
+type snFleetDeviceWorkArgs struct {
+	// the first sight of the network's consent, or the first after a person reset the
+	// device. The server takes it as coming back from a leave
+	NeedConsent bool
+	Coldkey     string
+	Hotkey      string
 }
 
 // A device's answer to a binding: its signature, or why it refused.
@@ -107,6 +122,9 @@ type snFleetDeviceCounts struct {
 	// the network's online providers that haven't asked for work: an older
 	// release, or auto-signing turned off
 	StillToUpdate int64 `json:"still_to_update"`
+	// the network's devices that asked for work lately and could be chosen, 0 from a
+	// server that doesn't say
+	Checked int64 `json:"checked"`
 }
 
 // A top-up the server sent, or why there can't be one.
@@ -143,6 +161,10 @@ type snFleetClaimStatus struct {
 	// and leaves time to bind before that epoch
 	RegisterAfterBlock  int64 `json:"register_after_block"`
 	RegisterBeforeBlock int64 `json:"register_before_block"`
+	// nobody could fill a spot: no device can be chosen, and each has had its turn to ask
+	// since the authorization. Counts.Checked says it for the moment of registering. nil
+	// from a server of the release before, which doesn't say
+	NoDevice *bool `json:"no_device"`
 	// the newest generation, nil before the first
 	Manifest *snFleetManifestState `json:"manifest,omitempty"`
 	// the bindings waiting for the hotkey's signature
@@ -184,7 +206,7 @@ type snFleetTopUpResult struct {
 // snFleetServer is what the flows need from the server. Api implements it; tests
 // supply their own.
 type snFleetServer interface {
-	snFleetDeviceWork(ctx context.Context, needConsent bool) (*snFleetDeviceWork, error)
+	snFleetDeviceWork(ctx context.Context, args *snFleetDeviceWorkArgs) (*snFleetDeviceWork, error)
 	snFleetDeviceSignature(ctx context.Context, args *snFleetDeviceSignatureArgs) (*snFleetDeviceSignatureResult, error)
 	snFleetDeviceBinding(ctx context.Context) (*snFleetDeviceBinding, error)
 	snFleetDeviceLeave(ctx context.Context, args *snFleetDeviceLeaveArgs) (*snFleetDeviceLeaveResult, error)
@@ -199,10 +221,20 @@ func (self *Api) snFleetByJwt() string {
 	return self.GetByJwt()
 }
 
-func (self *Api) snFleetDeviceWork(ctx context.Context, needConsent bool) (*snFleetDeviceWork, error) {
+func (self *Api) snFleetDeviceWork(ctx context.Context, args *snFleetDeviceWorkArgs) (*snFleetDeviceWork, error) {
+	query := url.Values{}
+	if args.NeedConsent {
+		query.Set("need_consent", "1")
+	}
+	if args.Coldkey != "" {
+		query.Set("coldkey", args.Coldkey)
+	}
+	if args.Hotkey != "" {
+		query.Set("hotkey", args.Hotkey)
+	}
 	requestUrl := fmt.Sprintf("%s/sn/fleet/device", self.apiUrl)
-	if needConsent {
-		requestUrl = fmt.Sprintf("%s/sn/fleet/device?need_consent=1", self.apiUrl)
+	if 0 < len(query) {
+		requestUrl += "?" + query.Encode()
 	}
 	return connect.HttpGetWithRawFunction(
 		ctx,

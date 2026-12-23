@@ -130,3 +130,10 @@ func (self *viewControllerManager) CloseCryptoInvoiceViewController(vc *CryptoIn
 		self.CloseViewController(vc)
 	}
 }
+
+// Closes a plan change controller this manager opened; nil is a no-op.
+func (self *viewControllerManager) ClosePlanChangeViewController(vc *PlanChangeViewController) {
+	if vc != nil {
+		self.CloseViewController(vc)
+	}
+}

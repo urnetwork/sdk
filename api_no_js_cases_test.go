@@ -21,11 +21,11 @@ func apiCredentialNoJsCases() []apiCredentialCase {
 		// a device's own part of a Top 200 claim (sn_fleet_api.go), whose
 		// handlers take a client token only
 		{"snFleetDeviceWork", "GET /sn/fleet/device", "/sn/fleet/device", sendsCurrent, func(ctx context.Context, api *Api) error {
-			_, err := api.snFleetDeviceWork(ctx, false)
+			_, err := api.snFleetDeviceWork(ctx, &snFleetDeviceWorkArgs{})
 			return err
 		}},
 		{"snFleetDeviceWorkNeedConsent", "GET /sn/fleet/device", "/sn/fleet/device", sendsCurrent, func(ctx context.Context, api *Api) error {
-			_, err := api.snFleetDeviceWork(ctx, true)
+			_, err := api.snFleetDeviceWork(ctx, &snFleetDeviceWorkArgs{NeedConsent: true})
 			return err
 		}},
 		{"snFleetDeviceSignature", "POST /sn/fleet/device/signature", "/sn/fleet/device/signature", sendsCurrent, func(ctx context.Context, api *Api) error {

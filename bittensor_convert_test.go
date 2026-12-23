@@ -288,7 +288,12 @@ func (self *convertFakeChain) answer(method string, params []any) (any, error) {
 		hash := blake2b.Sum256(raw)
 		return convertHexOf(hash[:]), nil
 	case "chain_getBlock":
-		return map[string]any{"block": map[string]any{"extrinsics": self.landedAt[blockNumber(params[0])]}}, nil
+		extrinsics := self.landedAt[blockNumber(params[0])]
+		if extrinsics == nil {
+			// a block with no transaction holds its time
+			extrinsics = []string{convertHexOf([]byte{9})}
+		}
+		return map[string]any{"block": map[string]any{"extrinsics": extrinsics}}, nil
 	default:
 		return nil, fmt.Errorf("no answer for %s", method)
 	}
@@ -1211,10 +1216,13 @@ func TestConvertOutcomes(t *testing.T) {
 		}, BittensorConvertErrorBalanceTooLow, false},
 		{"the nonce was used", func(chain *convertFakeChain) {
 			chain.refuse = &evm.RpcError{Code: 1010, Message: "Invalid Transaction", Data: json.RawMessage(`"Transaction is outdated"`)}
-		}, BittensorConvertErrorPending, false},
-		{"the pool already has it", func(chain *convertFakeChain) {
+		}, BittensorConvertErrorPending, true},
+		{"the pool already has it, and it never lands", func(chain *convertFakeChain) {
 			chain.refuse = &evm.RpcError{Code: 1013, Message: "Transaction Already Imported"}
-		}, BittensorConvertErrorPending, false},
+		}, BittensorConvertErrorExpired, true},
+		{"the pool has just removed it", func(chain *convertFakeChain) {
+			chain.refuse = &evm.RpcError{Code: 1012, Message: "Transaction is temporarily banned"}
+		}, BittensorConvertErrorPending, true},
 		{"the pool has one with this nonce", func(chain *convertFakeChain) {
 			chain.refuse = &evm.RpcError{Code: 1014, Message: "Priority is too low"}
 		}, BittensorConvertErrorPending, false},
@@ -1277,6 +1285,164 @@ func TestConvertSubmitWhoseAnswerWasLost(t *testing.T) {
 	receipt := engine.convertWait(ctx, submission)
 	if receipt.Error != nil || receipt.BlockNumber == 0 {
 		t.Fatalf("receipt %+v %+v", receipt, receipt.Error)
+	}
+}
+
+// The rpc client asks the next endpoint when an answer is lost. By then the first may
+// have taken the transaction, and the next one says its nonce is used, or that it has or
+// had these same bytes. None of those says nothing was sent.
+func TestConvertSubmitAnsweredByTheNextEndpoint(t *testing.T) {
+	for name, answer := range map[string]*evm.RpcError{
+		"its nonce is used":        {Code: 1010, Message: "Invalid Transaction", Data: json.RawMessage(`"Transaction is outdated"`)},
+		"its nonce is stale":       {Code: 1010, Message: "Invalid Transaction", Data: json.RawMessage(`"Stale"`)},
+		"these bytes just landed":  {Code: 1012, Message: "Transaction is temporarily banned"},
+		"the pool has these bytes": {Code: 1013, Message: "Transaction Already Imported"},
+	} {
+		chain := newConvertFakeChain(t)
+		convertLandSuccess(chain)
+		estimate := convertEstimateOf(t, chain, 1_000_000_000)
+		engine := newBittensorChainEngineWithRpc(&convertNextEndpointRpc{convertFakeChain: chain, answer: answer}, bittensorMainnetPins)
+		engine.sleep = convertEngine(chain).sleep
+		ctx := context.Background()
+		submission := engine.convertSubmit(ctx, &convertTestSigner{public: convertTestColdkey}, estimate)
+		if submission.TxHash == "" {
+			t.Fatalf("%s: a conversion that landed was called not sent: %+v", name, submission.Error)
+		}
+		receipt := engine.convertWait(ctx, submission)
+		if receipt.Error != nil || receipt.BlockNumber == 0 {
+			t.Fatalf("%s: receipt %+v %+v", name, receipt, receipt.Error)
+		}
+	}
+}
+
+// The first endpoint takes the transaction and its answer is lost; the next one answers.
+type convertNextEndpointRpc struct {
+	*convertFakeChain
+	answer *evm.RpcError
+}
+
+func (self *convertNextEndpointRpc) Call(ctx context.Context, method string, params ...any) (json.RawMessage, error) {
+	answer, err := self.convertFakeChain.Call(ctx, method, params...)
+	if err == nil && method == "author_submitExtrinsic" {
+		return nil, self.answer
+	}
+	return answer, err
+}
+
+// An endpoint that doesn't have a finalized block yet answers nothing for it. Read as a
+// block without the transaction, that would say it can't land any more while it had.
+func TestConvertWaitAsksAgainForABlockAnEndpointLacks(t *testing.T) {
+	chain := newConvertFakeChain(t)
+	convertLandSuccess(chain)
+	engine := newBittensorChainEngineWithRpc(&convertBehindRpc{convertFakeChain: chain, lacks: 2}, bittensorMainnetPins)
+	engine.sleep = convertEngine(chain).sleep
+	ctx := context.Background()
+	submission := engine.convertSubmit(ctx, &convertTestSigner{public: convertTestColdkey}, convertEstimateOf(t, chain, 1_000_000_000))
+	if submission.Error != nil {
+		t.Fatal(submission.Error.Message)
+	}
+	receipt := engine.convertWait(ctx, submission)
+	if receipt.Error != nil || receipt.BlockNumber == 0 {
+		t.Fatalf("receipt %+v %+v", receipt, receipt.Error)
+	}
+}
+
+// Its first answers for a block are null.
+type convertBehindRpc struct {
+	*convertFakeChain
+	lacks int
+}
+
+func (self *convertBehindRpc) Call(ctx context.Context, method string, params ...any) (json.RawMessage, error) {
+	if method == "chain_getBlock" && 0 < self.lacks {
+		self.lacks -= 1
+		return json.RawMessage("null"), nil
+	}
+	return self.convertFakeChain.Call(ctx, method, params...)
+}
+
+// A caller that has to find the transaction again keeps it before it's sent, and nothing
+// is sent when it couldn't.
+func TestConvertSubmitKeepsItBeforeItIsSent(t *testing.T) {
+	chain := newConvertFakeChain(t)
+	convertLandSuccess(chain)
+	estimate := convertEstimateOf(t, chain, 1_000_000_000)
+	engine := convertEngine(chain)
+	signer := &convertTestSigner{public: convertTestColdkey}
+	ctx := context.Background()
+
+	refused := engine.convertSubmitWith(ctx, signer, estimate, func(*BittensorConvertSubmission) bool { return false })
+	if refused.TxHash != "" || refused.Error == nil || refused.Error.Code != BittensorConvertErrorNotKept || len(chain.submitted) != 0 {
+		t.Fatalf("%+v %+v, %d sent", refused, refused.Error, len(chain.submitted))
+	}
+
+	var kept *BittensorConvertSubmission
+	sent := engine.convertSubmitWith(ctx, signer, estimate, func(submission *BittensorConvertSubmission) bool {
+		if len(chain.submitted) != 0 {
+			t.Fatal("it was sent before it was kept")
+		}
+		kept = submission
+		return true
+	})
+	if sent.Error != nil || kept == nil || *kept != *sent || len(chain.submitted) != 1 {
+		t.Fatalf("kept %+v, sent %+v", kept, sent)
+	}
+	// what was kept is all it takes to find out
+	if receipt := engine.convertWait(ctx, kept); receipt.Error != nil {
+		t.Fatalf("%+v", receipt.Error)
+	}
+}
+
+// An estimate says when its sale takes everything on the key: what's left would be worth
+// too little for the chain to keep, now or at the sale's price limit.
+func TestConvertEstimateSaysWhenItTakesEverything(t *testing.T) {
+	chain := newConvertFakeChain(t)
+	chain.stake = 10_000_000_000
+	// the fee is paid in TAO, so what's left is what isn't sold
+	chain.free = 1_000_000_000
+	// 0.02 TAO of value at the price, worked out apart from the code, and more SN25α at
+	// the limit under it
+	const kept = 4_815_008_574
+	for _, row := range []struct {
+		name     string
+		left     int64
+		takesAll bool
+		swept    bool
+	}{
+		{"well over the minimum", 6_000_000_000, false, false},
+		{"over it now, and under it at the limit", kept, true, false},
+		{"under it", kept - 1_000_000, true, true},
+		{"nothing left", 0, true, false},
+	} {
+		estimate := convertEstimateOf(t, chain, int64(chain.stake)-row.left)
+		if !estimate.CanConvert || estimate.takesAll != row.takesAll || (0 < estimate.RemainderSweptAlphaRao) != row.swept {
+			t.Fatalf("%s: takes all %v, swept %d, %+v", row.name, estimate.takesAll, estimate.RemainderSweptAlphaRao, estimate.Error)
+		}
+	}
+}
+
+// The rest of the stake is sold too only when the estimate that was confirmed said so.
+func TestConvertSubmitSweepsOnlyWhatTheEstimateSaid(t *testing.T) {
+	chain := newConvertFakeChain(t)
+	convertLandSuccess(chain)
+	chain.stake = 10_000_000_000
+	chain.free = 1_000_000_000
+	estimate := convertEstimateOf(t, chain, 4_000_000_000)
+	if !estimate.CanConvert || estimate.RemainderSweptAlphaRao != 0 {
+		t.Fatalf("%+v %+v", estimate, estimate.Error)
+	}
+	// the chain keeps less from here on
+	chain.nominatorMin = 13_000_000
+	signer := &convertTestSigner{public: convertTestColdkey}
+	submission := convertEngine(chain).convertSubmit(context.Background(), signer, estimate)
+	if submission.Error == nil || submission.Error.Code != BittensorConvertErrorPriceMoved || len(signer.payloads) != 0 || len(chain.submitted) != 0 {
+		t.Fatalf("%+v %+v, signed %d", submission, submission.Error, len(signer.payloads))
+	}
+	// one that says so goes
+	forgetConvertState()
+	submission = convertEngine(chain).convertSubmit(context.Background(), signer, convertEstimateOf(t, chain, 4_000_000_000))
+	if submission.Error != nil || len(chain.submitted) != 1 {
+		t.Fatalf("%+v", submission.Error)
 	}
 }
 

@@ -17,6 +17,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/urnetwork/connect"
 )
 
 // A minimal Device for the wallet view controller: it embeds the Device
@@ -209,6 +211,64 @@ func TestWalletViewControllerRemoveWalletWithoutResult(t *testing.T) {
 			case <-time.After(5 * time.Second):
 				t.Fatalf("%s: removing state did not change to %v", c.name, want)
 			}
+		}
+	}
+}
+
+// The fake wallet api's device with a logger, which deviceLog reads.
+type testing_walletLogDevice struct {
+	testing_walletDevice
+	device
+	log connect.Logger
+}
+
+// The logger the test reads.
+func (self *testing_walletLogDevice) logger() connect.Logger {
+	return self.log
+}
+
+// An address whose check failed isn't in the log, whichever way the check
+// failed: a server's answer can repeat it. What was typed needn't look like an
+// address, so the masking of an upload can't be what keeps it out. The line
+// still names the chain and the kind of failure.
+func TestWalletValidateAddressKeepsTheAddressOutOfTheLog(t *testing.T) {
+	const address = "synthetic-wallet-address"
+	for _, c := range []struct {
+		err      error
+		category string
+	}{
+		{err: errors.New("no route"), category: "request_unknown"},
+		{err: &connect.HttpStatusError{StatusCode: http.StatusBadRequest, Status: "400 Bad Request", Body: []byte("bad address " + address)}, category: "http_client"},
+		{err: &connect.HttpStatusError{StatusCode: http.StatusBadGateway, Status: "502 Bad Gateway"}, category: "http_server"},
+	} {
+		vc := newTestWalletViewController(
+			t,
+			func(path string) ([]byte, error) { return nil, c.err },
+			func(path string) ([]byte, error) { return nil, errors.New("no read here") },
+		)
+		log := &testingAuthDiscoveryLogger{Logger: connect.NewNoopLogger()}
+		vc.device = &testing_walletLogDevice{
+			testing_walletDevice: testing_walletDevice{api: vc.device.GetApi()},
+			log:                  log,
+		}
+		valid := make(chan bool, 1)
+		vc.ValidateAddress(address, "SOL", NewValidateAddressCallback(func(result bool) {
+			valid <- result
+		}))
+		select {
+		case result := <-valid:
+			if result {
+				t.Fatalf("%v: a check that failed found the address valid", c.err)
+			}
+		case <-time.After(30 * time.Second):
+			t.Fatalf("%v: no answer", c.err)
+		}
+		lines := strings.Join(log.snapshot(), "\n")
+		if strings.Contains(lines, address) {
+			t.Fatalf("%v: the log holds the address: %s", c.err, lines)
+		}
+		if !strings.Contains(lines, "on SOL: "+c.category) {
+			t.Fatalf("%v: the log doesn't say what failed: %q", c.err, lines)
 		}
 	}
 }
