@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -226,6 +227,48 @@ func (self *testAppPhone) earlierFiles() map[string][]byte {
 	return world.stateFiles(self.t)
 }
 
+// The files of instance that hold somebody's sidecar: its record, its sealed files, and those a start over keeps.
+func (self *testAppPhone) sealedFiles(instance string) map[string][]byte {
+	self.t.Helper()
+	world := &testSidecarWorld{stateDir: self.stateDir(instance)}
+	files := world.stateFiles(self.t)
+	maps.DeleteFunc(files, func(name string, _ []byte) bool {
+		root, _, _ := strings.Cut(filepath.ToSlash(name), "/")
+		return root != "sidecar.json" && root != "net" && root != "retained-net"
+	})
+	if len(files) == 0 {
+		self.t.Fatal("nobody's sidecar is there")
+	}
+	return files
+}
+
+// Runs act on the Sidecar of instance that the app of signedIn opens, which is no longer open afterwards.
+func (self *testAppPhone) openAs(signedIn *testAppSignIn, instance string, act func(owner *Sidecar)) {
+	self.t.Helper()
+	self.world.space.asyncLocalState = signedIn.space.asyncLocalState
+	role, err := self.open(self.sidecarAppPhone.account(signedIn), instance, sidecarAppSessionApp)
+	if err != nil {
+		self.t.Fatal(err)
+	}
+	act(role.sidecar())
+	closed := make(chan struct{})
+	role.close(func() { close(closed) })
+	<-closed
+}
+
+func (self *testAppPhone) startOver(owner *Sidecar) *SidecarResult {
+	self.t.Helper()
+	callback, results := testSidecarResultCallback()
+	owner.StartOverAsNewDevice(callback)
+	select {
+	case result := <-results:
+		return result
+	case <-time.After(testSidecarTimeout):
+		self.t.Fatal("the start over did not answer")
+		return nil
+	}
+}
+
 // api never saw one sidecar under two people.
 func (self *testAppPhone) requireOnePersonEach() {
 	self.t.Helper()
@@ -382,6 +425,101 @@ func TestSidecarAppHostAnotherMembersStateUnderThisName(t *testing.T) {
 	move(testAppOtherMembersInstance, testAppInstance)
 	connect.AssertEqual(t, phone.sidecarOf(testAppMemberClaims(testAppMemberId)), first)
 	phone.requireOnePersonEach()
+}
+
+// Keys that are lost don't make a sidecar anybody's: while its record names another member, neither a recovery code nor a
+// start over of the person signed in touches a file of it, and their page has no such way. Nor does their enrollment
+// finish a start over that the other one confirmed, which is done by that person as they come back.
+func TestSidecarAppHostAnotherMembersLostState(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		lose func(phone *testAppPhone)
+		// "" for whatever refuses first
+		code string
+	}{
+		{name: "the whole key store", lose: func(phone *testAppPhone) { phone.world.keyStore.lose() }},
+		{name: "the network's keychain", code: SidecarErrorOtherMember, lose: func(phone *testAppPhone) {
+			if err := os.Remove(filepath.Join(phone.stateDir(testAppInstance), "net", testAppNetworkId, "keychain.wrap")); err != nil {
+				phone.t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			phone := newTestAppPhone(t)
+			first := phone.sidecarOf(testAppMemberClaims(testAppMemberId))
+			phone.signOut()
+			c.lose(phone)
+			move := func(from string, to string) {
+				if err := os.Rename(phone.stateDir(from), phone.stateDir(to)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// signs in as the other member, whose own place this now is
+			other := func() *testAppSignIn {
+				given := phone.shell.given()
+				signedIn := phone.signIn(testAppMemberClaims(testAppOtherMemberId))
+				phone.host.SetDevice(signedIn)
+				phone.until("it is refused", func(snapshot *SidecarAppHostSnapshot) bool { return snapshot.ReasonId == SidecarAppHostOtherSignIn })
+				phone.signOut()
+				connect.AssertEqual(t, phone.shell.given(), given)
+				return signedIn
+			}
+			move(testAppInstance, testAppOtherMembersInstance)
+			before, mints := phone.sealedFiles(testAppOtherMembersInstance), phone.mints()
+			phone.openAs(other(), testAppOtherMembersInstance, func(owner *Sidecar) {
+				awaitTestSidecarState(t, owner, sidecar.SidecarStateUnenrolled, sidecar.SidecarReasonKeystoreLost)
+				if result := testSidecarUnlockWithRecoveryCode(t, owner, testSidecarRecoveryInput(t, false)); result.Ok {
+					t.Error("a recovery code opened another member's")
+				}
+				if result := phone.startOver(owner); result.Ok || c.code != "" && result.Code != c.code {
+					t.Errorf("the start over of another member's answered %+v", result)
+				}
+			})
+			requireSameTestStateFiles(t, before, phone.sealedFiles(testAppOtherMembersInstance))
+			connect.AssertEqual(t, phone.mints(), mints)
+			move(testAppOtherMembersInstance, testAppInstance)
+
+			own := phone.signIn(testAppMemberClaims(testAppMemberId))
+			phone.host.SetDevice(own)
+			phone.until("its own person sees that the keys are lost", func(snapshot *SidecarAppHostSnapshot) bool {
+				return snapshot.SessionId != 0 && snapshot.CoreReasonId == SidecarAppHostKeyStoreLost
+			})
+			phone.signOut()
+			if c.code == "" {
+				return
+			}
+
+			// they start over, and the app closes before the new device is there
+			phone.openAs(own, testAppInstance, func(owner *Sidecar) {
+				awaitTestSidecarState(t, owner, sidecar.SidecarStateUnenrolled, sidecar.SidecarReasonKeystoreLost)
+				if result := phone.startOver(owner); !result.Ok || result.Value != first {
+					t.Fatalf("their own start over: %+v", result)
+				}
+			})
+			move(testAppInstance, testAppOtherMembersInstance)
+			before = phone.sealedFiles(testAppOtherMembersInstance)
+			signedIn := other()
+			phone.openAs(signedIn, testAppOtherMembersInstance, func(owner *Sidecar) {
+				if _, err := owner.enrollWithDeviceApi(t.Context(), signedIn.api); !errors.Is(err, sidecar.ErrSidecarOtherMember) {
+					t.Errorf("another member's enrollment answered %v", err)
+				}
+			})
+			requireSameTestStateFiles(t, before, phone.sealedFiles(testAppOtherMembersInstance))
+			connect.AssertEqual(t, phone.mints(), mints)
+			move(testAppOtherMembersInstance, testAppInstance)
+
+			if next := phone.sidecarOf(testAppMemberClaims(testAppMemberId)); next == first {
+				t.Error("the new device kept the lost one's name")
+			}
+			phone.signOut()
+			for name := range phone.sealedFiles(testAppInstance) {
+				if strings.HasPrefix(filepath.ToSlash(name), "retained-net/") {
+					t.Errorf("%s is still there", name)
+				}
+			}
+			phone.requireOnePersonEach()
+		})
+	}
 }
 
 // Whom the phone takes the sign-in for.

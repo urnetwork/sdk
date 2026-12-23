@@ -7,6 +7,7 @@ package sdk
 // the pause (owner decision 197).
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -64,10 +65,10 @@ func newTestAppOtherMembersDevice() *testAppDevice {
 	return &testAppDevice{networkId: testAppNetworkId, memberId: testAppOtherMemberId, clientId: testAppOtherClientId}
 }
 
-// What the core says in a state of memberId's sidecar: whose it is, unless none is recorded or its keychain is closed.
+// What the core says in a state of memberId's sidecar: whose it is, wherever one is recorded.
 func newTestAppCore(memberId string, stateId string, reasonId string) sidecarAppCore {
 	core := sidecarAppCore{stateId: stateId, reasonId: reasonId, enrolled: stateId != "unenrolled" || reasonId != ""}
-	if core.enrolled && stateId != "locked" && reasonId != "keystore_lost" {
+	if core.enrolled {
 		core.memberId = memberId
 	}
 	return core
@@ -560,11 +561,13 @@ func TestSidecarAppHostTellsAScreenWhatItMayDo(t *testing.T) {
 		shows     bool
 		forgets   bool
 		sidecarId string
+		// "" for what the core says
+		state string
 	}{
 		{stateId: "online", runs: true, shows: true, sidecarId: "a-sidecar"},
 		{stateId: "offline", runs: true, shows: true, sidecarId: "a-sidecar"},
-		// whose it is isn't known yet
-		{stateId: "locked"},
+		// its keychain opens
+		{stateId: "locked", state: "starting"},
 		{stateId: "revoked", forgets: true, sidecarId: "a-sidecar"},
 		{stateId: "unenrolled", reasonId: "session_ended", forgets: true, sidecarId: "a-sidecar"},
 		{stateId: "unenrolled", reasonId: "keystore_lost", sidecarId: "a-sidecar"},
@@ -575,7 +578,7 @@ func TestSidecarAppHostTellsAScreenWhatItMayDo(t *testing.T) {
 				core := newTestAppCore(testAppMemberId, c.stateId, c.reasonId)
 				core.sidecarId = "a-sidecar"
 				host.openedWith(core)
-				connect.AssertEqual(t, host.state(), strings.TrimSuffix(c.stateId+" "+c.reasonId, " "))
+				connect.AssertEqual(t, host.state(), cmp.Or(c.state, strings.TrimSuffix(c.stateId+" "+c.reasonId, " ")))
 				snapshot := host.GetSnapshot()
 				connect.AssertEqual(t, []bool{snapshot.Runs, snapshot.Shows, snapshot.Forgets}, []bool{c.runs, c.shows, c.forgets})
 				connect.AssertEqual(t, []string{snapshot.CoreStateId, snapshot.CoreReasonId, snapshot.SidecarId}, []string{c.stateId, c.reasonId, c.sidecarId})
@@ -818,16 +821,20 @@ func TestSidecarAppHostOpensNoneForASignInThatNamesNobody(t *testing.T) {
 }
 
 // Another member's sidecar in this person's place: the core names whose it is, at once or once it is unlocked, or
-// refuses to go on with it. Nothing of it is shown, run or written down, and only another sign-in asks again.
+// refuses to go on with it, and one whose keys are lost is no exception. Nothing of it is shown, run or written down, no
+// button is offered, and only another sign-in asks again.
 func TestSidecarAppHostClosesAnotherMembersSidecar(t *testing.T) {
 	refused := sidecarResultOf("", fmt.Errorf("enroll: %w", sidecar.ErrSidecarOtherMember))
 	connect.AssertEqual(t, refused.Code, SidecarErrorOtherMember)
 	theirs := newTestAppCore(testAppOtherMemberId, "online", "")
 	theirs.sidecarId, theirs.parentClientId = "theirs", testAppClientId
-	locked := newTestAppCore(testAppOtherMemberId, "locked", "")
+	// what an earlier build recorded names nobody until the keychain does
+	locked := newTestAppCore("", "locked", "")
 	locked.parentClientId = testAppClientId
 	nameless := theirs
 	nameless.stateId, nameless.reasonId, nameless.memberId = "unenrolled", "expired", ""
+	lost := newTestAppCore("", "unenrolled", "keystore_lost")
+	lost.parentClientId = testAppOtherClientId
 	for _, c := range []struct {
 		name string
 		core sidecarAppCore
@@ -836,6 +843,11 @@ func TestSidecarAppHostClosesAnotherMembersSidecar(t *testing.T) {
 		answers func(role *testAppRole)
 	}{
 		{name: "named", core: theirs},
+		{name: "named while it is locked", core: newTestAppCore(testAppOtherMemberId, "locked", "")},
+		{name: "its keys are lost", core: newTestAppCore(testAppOtherMemberId, "unenrolled", "keystore_lost")},
+		{name: "its keys are lost, and only its sign-in is known", core: lost},
+		{name: "its keys are lost, and nothing is known", core: newTestAppCore("", "unenrolled", "keystore_lost")},
+		{name: "started over, and not finished", core: sidecarAppCore{stateId: "unenrolled", memberId: testAppOtherMemberId}},
 		{name: "named once unlocked", core: locked, calls: "unlock", answers: func(role *testAppRole) {
 			role.platform.set(func() { role.said = theirs })
 			role.unlocks[0](&SidecarResult{Ok: true}, nil)
@@ -860,6 +872,7 @@ func TestSidecarAppHostClosesAnotherMembersSidecar(t *testing.T) {
 				connect.AssertEqual(t, host.state(), "unavailable other_sign_in")
 				snapshot := host.GetSnapshot()
 				connect.AssertEqual(t, []bool{snapshot.CanRetry, snapshot.Shows, snapshot.Forgets}, []bool{false, false, true})
+				connect.AssertEqual(t, snapshot.SignInActId, "")
 
 				role.finishClose()
 				host.Retry()
@@ -890,6 +903,32 @@ func TestSidecarAppHostClosesAnotherMembersSidecar(t *testing.T) {
 		connect.AssertEqual(t, host.shell.shows() == nil, true)
 		connect.AssertEqual(t, host.platform.phone.enrolledUnder(testAppOtherInstance), testAppOtherClientId)
 	})
+}
+
+// This person's own whose keys are lost is shown, for only they can bring it back: named by the record, or by the sign-in
+// it was set up under where an earlier build named nobody. So is a start over of theirs, which goes on.
+func TestSidecarAppHostShowsItsOwnPersonALostSidecar(t *testing.T) {
+	unnamed := newTestAppCore("", "unenrolled", "keystore_lost")
+	unnamed.parentClientId = testAppClientId
+	for _, c := range []struct {
+		name  string
+		core  sidecarAppCore
+		calls string
+	}{
+		{name: "named", core: newTestAppCore(testAppMemberId, "unenrolled", "keystore_lost"), calls: "forwarding front clock"},
+		{name: "known by its sign-in", core: unnamed, calls: "forwarding front clock"},
+		{name: "started over", core: sidecarAppCore{stateId: "unenrolled", memberId: testAppMemberId}, calls: "forwarding front clock enroll"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+				host.SetForeground(true)
+				role := host.openedWith(c.core)
+				connect.AssertEqual(t, role.called(), c.calls)
+				connect.AssertEqual(t, host.app() == role.owner, true)
+				connect.AssertEqual(t, host.GetSnapshot().CoreReasonId, c.core.reasonId)
+			})
+		})
+	}
 }
 
 // Until the core has said whose it is nobody has the Sidecar, and it is told nothing that would let it run, show or ask
@@ -1163,7 +1202,6 @@ func TestSidecarAppHostUnlocksOnce(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
 		role := host.front("locked", "")
 		connect.AssertEqual(t, role.called(), "unlock")
-		connect.AssertEqual(t, host.state(), "locked")
 		role.says("locked", "")
 		connect.AssertEqual(t, role.called(), "")
 		// the phone is unlocked and the keychain is still locked: the key store failed
@@ -1178,6 +1216,50 @@ func TestSidecarAppHostUnlocksOnce(t *testing.T) {
 		role := host.front("locked", "")
 		role.moves("offline", "")
 		role.unlocks[0](&SidecarResult{Ok: true, Value: "offline"}, nil)
+		connect.AssertEqual(t, host.state(), "offline")
+	})
+}
+
+// The phone is unlocked, so the person is told nothing they would have to do while its key store answers.
+func TestSidecarAppHostSaysStartingWhileItsKeychainOpens(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		role := host.front("locked", "")
+		connect.AssertEqual(t, host.state(), "starting")
+		testAppAfter(sidecarAppUnlockWait / 2)
+		connect.AssertEqual(t, host.state(), "starting")
+		role.moves("offline", "")
+		role.unlocks[0](&SidecarResult{Ok: true}, nil)
+		connect.AssertEqual(t, host.state(), "offline")
+
+		// it locks again while nobody uses it: a wait of its own, whatever is left of the first one
+		role.called()
+		role.says("locked", "")
+		connect.AssertEqual(t, role.called(), "unlock")
+		testAppAfter(sidecarAppUnlockWait * 3 / 4)
+		connect.AssertEqual(t, host.state(), "starting")
+		role.moves("offline", "")
+		role.unlocks[1](&SidecarResult{Ok: true}, nil)
+		connect.AssertEqual(t, host.state(), "offline")
+	})
+}
+
+// A key store that never answers doesn't leave "Starting" for ever, and isn't asked twice.
+func TestSidecarAppHostSaysLockedWhenTheKeyStoreDoesNotAnswer(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		role := host.front("locked", "")
+		testAppAfter(sidecarAppUnlockWait - time.Second)
+		connect.AssertEqual(t, host.state(), "starting")
+		testAppAfter(time.Second)
+		connect.AssertEqual(t, host.state(), "locked")
+		connect.AssertEqual(t, host.GetSnapshot().CanRetry, false)
+		host.Retry()
+		host.SetForeground(false)
+		host.SetForeground(true)
+		connect.AssertEqual(t, host.state(), "locked")
+		connect.AssertEqual(t, role.called(), "unlock")
+		// its answer still counts
+		role.moves("offline", "")
+		role.unlocks[0](&SidecarResult{Ok: true}, nil)
 		connect.AssertEqual(t, host.state(), "offline")
 	})
 }
@@ -1247,7 +1329,7 @@ func TestSidecarAppHostTriesWhatWasRefusedAgain(t *testing.T) {
 				retry(host)
 				// it was never told that the app is in front
 				connect.AssertEqual(t, role.called(), "unlock")
-				connect.AssertEqual(t, host.state(), "locked")
+				connect.AssertEqual(t, host.state(), "starting")
 				connect.AssertEqual(t, host.GetSnapshot().CanRetry, false)
 			})
 		})

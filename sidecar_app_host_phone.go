@@ -35,11 +35,11 @@ func (self *sidecarAppPhone) account(device Device) *sidecarAppAccount {
 			return nil
 		}
 		clientId := device.GetClientId()
-		networkId, memberId := sidecarSignedInPerson(device.GetNetworkSpace())
+		networkId, signIn := sidecarSignedInPerson(device.GetNetworkSpace())
 		if clientId == nil || networkId == (sidecar.Id{}) {
 			return nil
 		}
-		return &sidecarAppAccount{networkId: networkId, memberId: memberId, clientId: clientId.String(), device: device}
+		return &sidecarAppAccount{networkId: networkId, memberId: signIn.MemberId, clientId: clientId.String(), device: device}
 	})
 	return account
 }
@@ -197,8 +197,8 @@ func (self *sidecarAppLocal) core() sidecarAppCore {
 		core.sidecarId = sidecarId.String()
 	}
 	var enrollment sidecar.SidecarEnrollment
-	if err := json.Unmarshal([]byte(self.owner.GetEnrollment()), &enrollment); err == nil && enrollment.Enrolled {
-		core.enrolled, core.parentClientId, core.memberId = true, enrollment.ParentClientId, enrollment.MemberId
+	if err := json.Unmarshal([]byte(self.owner.GetEnrollment()), &enrollment); err == nil {
+		core.enrolled, core.parentClientId, core.memberId = enrollment.Enrolled, enrollment.ParentClientId, enrollment.MemberId
 	}
 	return core
 }
