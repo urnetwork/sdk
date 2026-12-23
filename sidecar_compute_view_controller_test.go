@@ -529,3 +529,18 @@ func TestSidecarComputeViewWindow(t *testing.T) {
 		connect.AssertEqual(t, source.counted("spend:model"), 2)
 	})
 }
+
+// The model rows of the balance read as the model screens do, and one model at
+// two sellers stays two rows that can be told apart.
+func TestSidecarComputeModelRowNames(t *testing.T) {
+	list := NewSidecarComputeSpendRowList()
+	for _, name := range []string{"chutes-qwen3.8-27b-tee", "engy-glm-5.2", "saygm-glm-5.2", "local", ""} {
+		list.Add(&SidecarComputeSpendRow{Key: name, Name: name})
+	}
+	list.nameModels()
+	names := []string{}
+	for _, row := range list.getAll() {
+		names = append(names, row.Name)
+	}
+	connect.AssertEqual(t, names, []string{"Qwen3.8 27B", "engy-glm-5.2", "saygm-glm-5.2", "local", ""})
+}

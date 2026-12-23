@@ -134,14 +134,16 @@ type SidecarModelExitsPage struct {
 
 // A model on the page of the allowed ones. Immutable.
 type SidecarModelAllowRow struct {
-	Key          string `json:"key"`
-	Version      int64  `json:"version"`
-	Name         string `json:"name"`
-	Provider     string `json:"provider"`
-	ProviderName string `json:"provider_name"`
-	Label        string `json:"label"`
-	Local        bool   `json:"local"`
-	Allowed      bool   `json:"allowed"`
+	Key     string `json:"key"`
+	Version int64  `json:"version"`
+	Name    string `json:"name"`
+	// as SidecarModelRow's
+	FullNames    *StringList `json:"full_names"`
+	Provider     string      `json:"provider"`
+	ProviderName string      `json:"provider_name"`
+	Label        string      `json:"label"`
+	Local        bool        `json:"local"`
+	Allowed      bool        `json:"allowed"`
 	// how many names of the limit it takes: one for each effort
 	NameCount int `json:"name_count"`
 }
@@ -211,6 +213,8 @@ type SidecarModelResetReview struct {
 // How much of a model's input came from a cache on this device in 30 days.
 type SidecarModelCacheRow struct {
 	Name string `json:"name"`
+	// as SidecarModelRow's
+	FullNames *StringList `json:"full_names"`
 	// of 10,000, rounded down
 	CachedBasisPoints int64 `json:"cached_basis_points"`
 }
@@ -376,7 +380,7 @@ func (self *sidecarModelSettingsState) pickRow(rules *sidecar.InferModelsSetting
 	row := &SidecarModelPickRow{Task: task, Uses: SidecarModelUsesPick, Key: rules.Picks[task]}
 	if row.Key == "" {
 		uses, name := self.fallback(rules)
-		row.Uses, row.Key, row.Worker = uses, name, sidecarShownText(name)
+		row.Uses, row.Key, row.Worker = uses, name, self.shownName(name)
 		row.Local, row.Unavailable = self.local(name), self.gone(name)
 		return row
 	}
@@ -384,20 +388,28 @@ func (self *sidecarModelSettingsState) pickRow(rules *sidecar.InferModelsSetting
 	name, _, _ := strings.Cut(row.Key, "@")
 	pair, ok := sidecar.ParsePickerCombination(name)
 	if !ok {
-		row.Worker, row.Unavailable = sidecarShownText(row.Key), true
+		row.Worker, row.Unavailable = sidecarModelShownName(nil, row.Key), true
 		return row
 	}
-	row.Worker, row.Mentor, row.Role = sidecarShownText(pair.Worker), sidecarShownText(pair.Mentor), pair.Role
+	row.Worker, row.Mentor, row.Role = self.shownNameAndEffort(pair.Worker), self.shownNameAndEffort(pair.Mentor), pair.Role
 	row.Local = self.local(pair.Worker) && pair.Mentor == ""
 	row.Unavailable = self.gone(pair.Worker) || self.gone(pair.Mentor)
 	return row
 }
 
+func (self *sidecarModelSettingsState) shownName(name string) string {
+	return sidecarModelShownName(self.entry(name), name)
+}
+
+func (self *sidecarModelSettingsState) shownNameAndEffort(name string) string {
+	return sidecarModelNameAndEffort(self.entry(name), name)
+}
+
 func (self *sidecarModelSettingsState) defaultRow(rules *sidecar.InferModelsSettings) *SidecarModelDefault {
 	uses, name := self.fallback(rules)
-	row := &SidecarModelDefault{Uses: uses, Key: name, Name: sidecarShownText(name), Local: self.local(name), Unavailable: self.gone(name), Efforts: NewStringList()}
+	row := &SidecarModelDefault{Uses: uses, Key: name, Name: self.shownName(name), Local: self.local(name), Unavailable: self.gone(name), Efforts: NewStringList()}
 	if entry := self.entry(name); entry != nil {
-		row.Key, row.Name = entry.Name, sidecarShownText(entry.Name)
+		row.Key = entry.Name
 		row.Effort = sidecarModelEffortOf(entry, name)
 		if 1 < len(entry.Efforts) {
 			for _, effort := range entry.Efforts {
@@ -432,7 +444,8 @@ func (self *sidecarModelSettingsState) showCatalog(rules *sidecar.InferModelsSet
 		for _, share := range self.catalog.shares {
 			points := sidecarModelCachedBasisPoints(share)
 			if 0 <= points {
-				snapshot.CacheRows.Add(&SidecarModelCacheRow{Name: sidecarShownText(share.Model), CachedBasisPoints: points})
+				name := self.shownName(share.Model)
+				snapshot.CacheRows.Add(&SidecarModelCacheRow{Name: name, FullNames: sidecarModelFullNames(name, share.Model), CachedBasisPoints: points})
 			}
 		}
 	}

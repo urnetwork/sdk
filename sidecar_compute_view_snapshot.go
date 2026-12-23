@@ -332,6 +332,22 @@ func (self *SidecarComputeViewSnapshot) addSpend(spend *sidecarComputeSpend, win
 		})
 	}
 	self.Models.addRows(spend.linesOf(SidecarComputeServiceInference), window)
+	self.Models.nameModels()
+}
+
+// Names each model as every screen does. Two that would read the same, one
+// model at two sellers, keep the catalog's names, which tell them apart.
+func (self *SidecarComputeSpendRowList) nameModels() {
+	rows := self.getAll()
+	counts := map[string]int{}
+	for _, row := range rows {
+		counts[sidecarModelShownName(nil, row.Name)] += 1
+	}
+	for _, row := range rows {
+		if name := sidecarModelShownName(nil, row.Name); counts[name] == 1 {
+			row.Name = name
+		}
+	}
 }
 
 func (self *SidecarComputeSpendRowList) addRows(lines []sidecarComputeSpendLine, window string) {

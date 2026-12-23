@@ -558,8 +558,9 @@ func (self *SidecarModelSettingsViewController) setAllow(allow *sidecarModelAllo
 		if allow.rowLimit < allow.total {
 			continue
 		}
+		name := sidecarModelShownName(entry, "")
 		row := &SidecarModelAllowRow{
-			Key: entry.Name, Name: sidecarShownText(entry.Name), Provider: entry.Provider, ProviderName: sidecarShownText(sidecarModelProviderName(entry.Provider)),
+			Key: entry.Name, Name: name, FullNames: sidecarModelFullNames(name, entry.Name), Provider: entry.Provider, ProviderName: sidecarShownText(sidecarModelProviderName(entry.Provider)),
 			Label: string(entry.Label), Local: entry.Kind == sidecar.InferCatalogKindLocal, Allowed: allow.chosen[entry.Name], NameCount: len(sidecarModelNames(entry)),
 		}
 		if before := held[row.Key]; before != nil {
@@ -707,7 +708,7 @@ func sidecarModelResetOf(ctx context.Context, source sidecarModelSettingsSource)
 				return nil, errSidecarModelsRequest
 			}
 			reset.picks[task] = entry.Id
-			row.Key, row.Name = entry.Id, sidecarShownText(entry.Name)
+			row.Key, row.Name = entry.Id, sidecarModelRowName(entry)
 			row.Price, row.Privacy, row.Local, row.Free = sidecarShownText(entry.Price), sidecarShownText(entry.Privacy), entry.Local, entry.Free
 			for _, member := range []*sidecar.InferModelsEntry{entry.Worker, entry.Mentor} {
 				if member != nil && member.DisclosureLine != "" {
