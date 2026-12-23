@@ -131,20 +131,12 @@ var _ sidecar.SidecarApiPlatform = pageFetchPlatform{}
 
 // The browser's fetch, read at each request, as the sidecar_http leg's SidecarApi reaches api.
 func (self pageFetchPlatform) ApiTransport() http.RoundTripper {
-	return pageFetchTransport{}
+	return newPageFetchTransport(defaultPageFetchSettings())
 }
 
 // Refuses: no part put a carrier under this network's connections.
 func (self pageFetchPlatform) OpenClient(ctx context.Context, args *sidecar.SidecarPlatformClientArgs) (*sidecar.SidecarPlatformClient, error) {
 	return nil, errPageNoCarrier
-}
-
-// net/http's default transport, which on js carries no custom dialer and so goes out as one fetch.
-type pageFetchTransport struct{}
-
-// One request, through the default transport as it stands now.
-func (self pageFetchTransport) RoundTrip(request *http.Request) (*http.Response, error) {
-	return http.DefaultTransport.RoundTrip(request)
 }
 
 // A platform behind the network's TLS group gate: api through the gate's transport, and a client generation opened

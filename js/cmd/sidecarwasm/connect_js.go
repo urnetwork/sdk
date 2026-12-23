@@ -60,7 +60,7 @@ func configurePageConnect(settings *sidecar.SidecarSettings) error {
 	return sidecar.ApplyPageConnect(
 		settings,
 		connect.NewBrowserWebSocketCarrier(defaultPageConnectSettings().carrier),
-		pageFetchTransport{},
+		newPageFetchTransport(defaultPageFetchSettings()),
 	)
 }
 
