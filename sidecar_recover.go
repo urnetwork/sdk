@@ -21,9 +21,11 @@ const (
 )
 
 const (
-	SidecarCodeRecoveryLocalOnly       = "RECOVERY_LOCAL_ONLY"
-	SidecarCodeRecoveryWords           = "RECOVERY_CODE_WORDS"
-	SidecarCodeRecoveryChecksum        = "RECOVERY_CODE_CHECKSUM"
+	SidecarCodeRecoveryLocalOnly = "RECOVERY_LOCAL_ONLY"
+	SidecarCodeRecoveryWords     = "RECOVERY_CODE_WORDS"
+	SidecarCodeRecoveryChecksum  = "RECOVERY_CODE_CHECKSUM"
+	// Five wrong codes or passes in ten minutes: none is tried until the oldest is ten minutes old, not the right one either.
+	SidecarCodeRecoveryTooMany         = "RECOVERY_TOO_MANY"
 	SidecarCodeRecoveryCodeNotCurrent  = "RECOVERY_CODE_NOT_CURRENT"
 	SidecarCodeRecoveryOtherAttempt    = "RECOVERY_OTHER_ATTEMPT"
 	SidecarCodeRecoveryAlreadyAdmitted = "RECOVERY_ALREADY_ADMITTED"
@@ -201,6 +203,8 @@ func sidecarAppRecoveryCode(err error) string {
 		return SidecarCodeRecoveryWords
 	case errors.Is(err, sidecar.ErrRecoveryCodeChecksum):
 		return SidecarCodeRecoveryChecksum
+	case errors.Is(err, sidecar.ErrSidecarPassLimited):
+		return SidecarCodeRecoveryTooMany
 	case errors.Is(err, sidecar.ErrSidecarRecoveryUnbound):
 		// No binding and another binding intentionally look alike.
 		return SidecarCodeRecoveryCodeNotCurrent

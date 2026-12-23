@@ -244,6 +244,7 @@ func TestSidecarRecoveryUnlockCodes(t *testing.T) {
 	}{
 		{err: sidecar.ErrRecoveryCodeWords, code: SidecarCodeRecoveryWords},
 		{err: sidecar.ErrRecoveryCodeChecksum, code: SidecarCodeRecoveryChecksum},
+		{err: sidecar.ErrSidecarPassLimited, code: SidecarCodeRecoveryTooMany},
 		{err: sidecar.ErrRecoveryCopyKey, code: SidecarCodeRecoveryUnlockWrongCode},
 		{err: sidecar.ErrRecoveryCopyAbsent, code: SidecarCodeRecoveryUnlockNoCopy},
 		{err: sidecar.ErrSidecarRecoveryUnlockUnavailable, code: SidecarCodeRecoveryUnlockUnavailable},
