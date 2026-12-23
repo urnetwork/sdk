@@ -154,5 +154,5 @@ func TestSidecarEnrollmentTracksParentAcrossReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	local = reopen()
-	requireTestSidecarEnrollment(t, local, sidecar.SidecarEnrollment{Enrolled: true, Generation: 2})
+	requireTestSidecarEnrollment(t, local, sidecar.SidecarEnrollment{Enrolled: true, MemberId: credentialTestUserId, Generation: 2})
 }
