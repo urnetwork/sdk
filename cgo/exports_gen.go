@@ -45748,10 +45748,10 @@ func urnet_sidecar_human_input_view_controller_submit(self C.uint64_t, version C
 	return C.bool(true)
 }
 
-//export urnet_sidecar_instance_for_network
-func urnet_sidecar_instance_for_network(networkId *C.char) *C.char {
-	defer cgoGuard("urnet_sidecar_instance_for_network")
-	r0 := sdk.SidecarInstanceForNetwork(goId(networkId, "urnet_sidecar_instance_for_network"))
+//export urnet_sidecar_instance_for_member
+func urnet_sidecar_instance_for_member(networkId *C.char, memberId *C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_instance_for_member")
+	r0 := sdk.SidecarInstanceForMember(goId(networkId, "urnet_sidecar_instance_for_member"), goId(memberId, "urnet_sidecar_instance_for_member"))
 	return cString(string(r0))
 }
 

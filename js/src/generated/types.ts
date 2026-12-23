@@ -4073,6 +4073,7 @@ export interface SidecarComputePlansSnapshot {
   takes_over: SidecarComputeOtherPlan | null;
   other_plan: SidecarComputeOtherPlan | null;
   plans: SidecarComputePlanRow[] | null;
+  choices: SidecarComputePlanRow[] | null;
   chosen_plan: string;
   change_nano_usd: number;
   enclave_month_nano_usd: number;
@@ -4183,6 +4184,7 @@ export interface SidecarComputeLaunch {
   shape: string;
   restart_id: string;
   provider: string;
+  provider_name: string;
   reserve: boolean;
   reserve_nano_usd: number;
   shape_more_nano_usd: number;
@@ -4200,6 +4202,7 @@ export interface SidecarComputeLaunchTerms {
   role: string;
   shape: string;
   provider: string;
+  provider_name: string;
   label: string;
   region_claim: string;
   egress: string;
@@ -4232,6 +4235,7 @@ export interface SidecarComputeEnclaveRow {
 export interface SidecarComputeSellerRow {
   key: string;
   provider: string;
+  provider_name: string;
   label: string;
   region_claim: string;
   hour_nano_usd: number;
@@ -4434,6 +4438,15 @@ export interface SidecarModelSession {
   path: string;
 }
 
+export interface SidecarModelSellers {
+  count: number;
+  from_provider_name: string;
+  from_input_nano_usd_per_million: number;
+  from_output_nano_usd_per_million: number;
+  to_input_nano_usd_per_million: number;
+  to_output_nano_usd_per_million: number;
+}
+
 export interface SidecarModelRow {
   key: string;
   version: number;
@@ -4470,6 +4483,7 @@ export interface SidecarModelRow {
   session: SidecarModelSession | null;
   seller_eligible: boolean;
   any_seller: boolean;
+  sellers: SidecarModelSellers | null;
 }
 
 export interface SidecarModelMember {
@@ -4704,6 +4718,7 @@ export interface SidecarModelProviderRow {
   can_keep: boolean;
   can_stop: boolean;
   can_resume: boolean;
+  sending: boolean;
   stop_unknown: boolean;
   answered_by: string;
   answer_millis: number;

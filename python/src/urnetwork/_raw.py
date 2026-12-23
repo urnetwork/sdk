@@ -8782,8 +8782,8 @@ def bind(lib):
     lib.urnet_short_client_id.restype = c_void_p
     lib.urnet_short_ss58.argtypes = [c_char_p]
     lib.urnet_short_ss58.restype = c_void_p
-    lib.urnet_sidecar_instance_for_network.argtypes = [c_char_p]
-    lib.urnet_sidecar_instance_for_network.restype = c_void_p
+    lib.urnet_sidecar_instance_for_member.argtypes = [c_char_p, c_char_p]
+    lib.urnet_sidecar_instance_for_member.restype = c_void_p
     lib.urnet_sidecar_mail_name_of.argtypes = [c_char_p]
     lib.urnet_sidecar_mail_name_of.restype = c_void_p
     lib.urnet_sidecar_unlock_kind_of.argtypes = [c_char_p]

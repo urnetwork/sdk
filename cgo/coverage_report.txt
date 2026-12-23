@@ -2607,7 +2607,7 @@ urnet_sidecar_human_input_view_controller_get_snapshot <- SidecarHumanInputViewC
 urnet_sidecar_human_input_view_controller_start <- SidecarHumanInputViewController.Start
 urnet_sidecar_human_input_view_controller_stop <- SidecarHumanInputViewController.Stop
 urnet_sidecar_human_input_view_controller_submit <- SidecarHumanInputViewController.Submit
-urnet_sidecar_instance_for_network <- SidecarInstanceForNetwork
+urnet_sidecar_instance_for_member <- SidecarInstanceForMember
 urnet_sidecar_left_open_view_controller_add_listener <- SidecarLeftOpenViewController.AddListener
 urnet_sidecar_left_open_view_controller_back <- SidecarLeftOpenViewController.Back
 urnet_sidecar_left_open_view_controller_choose <- SidecarLeftOpenViewController.Choose
@@ -4182,7 +4182,7 @@ urnet_x_sign_in_attempt_get_return_scheme <- XSignInAttempt.GetReturnScheme
 urnet_x_sign_in_attempt_get_state <- XSignInAttempt.GetState
 urnet_x_sign_in_attempt_start_url <- XSignInAttempt.StartUrl
 
-== skipped (3006) ==
+== skipped (3007) ==
 AccountCurrentBlock: data: crosses as json
 AccountCurrentEpoch: data: crosses as json
 AccountDeletionCancelPageCallback: callback interface: crosses as c function pointer
@@ -6431,6 +6431,7 @@ SidecarModelRow: data: crosses as json
 SidecarModelRowList: data: crosses as json
 SidecarModelSearchRow: data: crosses as json
 SidecarModelSearchRowList: data: crosses as json
+SidecarModelSellers: data: crosses as json
 SidecarModelSession: data: crosses as json
 SidecarModelSettingsSnapshot: data: crosses as json
 SidecarModelSettingsViewListener: callback interface: crosses as c function pointer
