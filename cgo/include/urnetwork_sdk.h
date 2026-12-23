@@ -9711,6 +9711,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   commit_version?: number
  *   time_millis?: number
  *   signer_sidecar_id?: string (uuid) | null
+ *   queued?: boolean
  *   code?: string
  *   message?: string
  */

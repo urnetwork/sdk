@@ -92,7 +92,8 @@ func (self *SidecarMigrations) Start(migrationId *Id, destinationId *Id, callbac
 	})
 }
 
-// The person's answer to clashId: one of its Choices.
+// The person's answer to clashId: one of its Choices. While a migration waits for its review, a repo_id of its Repos
+// with skip leaves that repo out of the move, and with retry takes it in again.
 func (self *SidecarMigrations) Resolve(clashId *Id, choice string, callback SidecarResultCallback) {
 	if clashId == nil || choice == "" {
 		self.storage.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a clash and one of its choices are named"})
