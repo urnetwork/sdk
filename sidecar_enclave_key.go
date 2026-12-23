@@ -34,8 +34,8 @@ type sidecarEnclaveKeyCommand struct {
 	Body   []byte `json:"body"`
 }
 
-// Runs launch, and where the review says that it needs a key stands by to make it meanwhile. A key that could not be made is told
-// with the launch's own refusal, which only says that none came.
+// Runs launch, and where the review says that it needs a key stands by to make it meanwhile. A key that could not be
+// made is told with the launch's own refusal, which only says that none came.
 func (self *SidecarEnclaves) launchWithKey(ctx context.Context, network string, review *sidecar.EnclaveLaunchReview, launch func(ctx context.Context) error) error {
 	if !review.NeedsKey {
 		return launch(ctx)
