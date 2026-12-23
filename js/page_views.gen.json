@@ -1,4 +1,147 @@
 {
+  "approvals": {
+    "params": [],
+    "actions": {
+      "closeDetail": {
+        "params": []
+      },
+      "dismissOutcome": {
+        "params": []
+      },
+      "loadNewer": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "open": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "setAtNewest": {
+        "params": [
+          {
+            "name": "at_newest",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setCompared": {
+        "params": [
+          {
+            "name": "detail_version",
+            "kind": "integer"
+          },
+          {
+            "name": "compared",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setEventOn": {
+        "params": [
+          {
+            "name": "index",
+            "kind": "integer"
+          },
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.kind_id",
+      "rows.action_id",
+      "rows.device_name",
+      "rows.at_millis",
+      "rows.event_count",
+      "rows.refused",
+      "rows.can_decide",
+      "detail",
+      "detail.version",
+      "detail.key",
+      "detail.kind_id",
+      "detail.action_id",
+      "detail.approval_id",
+      "detail.device_name",
+      "detail.device_id",
+      "detail.member_id",
+      "detail.at_millis",
+      "detail.safety_number",
+      "detail.text",
+      "detail.use_count",
+      "detail.template",
+      "detail.refused_text",
+      "detail.fields",
+      "detail.fields.label_id",
+      "detail.fields.text",
+      "detail.fields.before",
+      "detail.fields.changes",
+      "detail.flags",
+      "detail.events",
+      "detail.events.version",
+      "detail.events.index",
+      "detail.events.on",
+      "detail.events.operation_id",
+      "detail.events.title",
+      "detail.events.fields",
+      "detail.events.fields.label_id",
+      "detail.events.fields.text",
+      "detail.events.fields.before",
+      "detail.events.fields.changes",
+      "detail.events.flags",
+      "detail.on_count",
+      "detail.workers",
+      "detail.workers.device_id",
+      "detail.workers.member_id",
+      "detail.workers.admitted_at_millis",
+      "detail.workers.changed_at_millis",
+      "detail.workers.signature_count",
+      "detail.asks_presence",
+      "detail.asks_compare",
+      "detail.compared",
+      "detail.offers_approve",
+      "detail.can_approve",
+      "detail.can_deny",
+      "detail.can_revoke",
+      "closed_id",
+      "deciding_id",
+      "outcome_id",
+      "outcome_text"
+    ]
+  },
   "burnerHome": {
     "params": [],
     "actions": {

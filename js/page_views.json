@@ -2,6 +2,12 @@
   "memory": {
     "unversioned": ["loadNewer", "loadOlder", "refresh", "search", "setAtNewest", "setEnabled"]
   },
+  "approvals": {
+    "unversioned": ["refresh", "loadOlder", "loadNewer", "setAtNewest", "open", "closeDetail", "setEventOn", "dismissOutcome"],
+    "left_out": {
+      "decide": "the page decides through the Worker's approval_decide, with the card's confirmation and the person's passkey"
+    }
+  },
   "runPlan": {
     "unversioned": [
       "refresh", "loadEarlier", "openStep", "closeStep", "setItemsState", "setItemsSearch", "setItemsCell",

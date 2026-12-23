@@ -9,6 +9,8 @@ import "github.com/urnetwork/sdk"
 // The listeners of the controllers below, each one function.
 type pageControllerListener func()
 
+func (self pageControllerListener) ApprovalsViewChanged() { self() }
+
 func (self pageControllerListener) BurnerHomeChanged() { self() }
 
 func (self pageControllerListener) MailCategoryChanged() { self() }
@@ -43,6 +45,54 @@ func (self pageControllerListener) SupportChanged() { self() }
 
 // Every controller the page may open.
 var pageControllerOpeners = map[string]*pageControllerOpener{
+	"approvals": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"closeDetail":    nil,
+			"dismissOutcome": nil,
+			"loadNewer":      nil,
+			"loadOlder":      nil,
+			"open":           {{"key", pageControllerArgText}},
+			"refresh":        nil,
+			"setAtNewest":    {{"at_newest", pageControllerArgBool}},
+			"setCompared":    {{"detail_version", pageControllerArgInteger}, {"compared", pageControllerArgBool}},
+			"setEventOn":     {{"index", pageControllerArgInteger}, {"on", pageControllerArgBool}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenApprovalsViewController(nil)
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "closeDetail":
+						controller.CloseDetail()
+					case "dismissOutcome":
+						controller.DismissOutcome()
+					case "loadNewer":
+						controller.LoadNewer()
+					case "loadOlder":
+						controller.LoadOlder()
+					case "open":
+						controller.Open(args.text("key"))
+					case "refresh":
+						controller.Refresh()
+					case "setAtNewest":
+						controller.SetAtNewest(args.bool("at_newest"))
+					case "setCompared":
+						controller.SetCompared(args.integer("detail_version"), args.bool("compared"))
+					case "setEventOn":
+						controller.SetEventOn(args.integer("index"), args.bool("on"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"burnerHome": {
 		params: nil,
 		actions: map[string]pageControllerParams{

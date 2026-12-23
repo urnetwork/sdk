@@ -150,18 +150,6 @@ func sidecarApprovalAnswerOf(result *SidecarResult) sidecarApprovalAnswer {
 	return answer
 }
 
-// Each kind's place: what is about who may enter comes before what an agent
-// asks, and that before access.
-func sidecarApprovalRank(kind string) int {
-	switch kind {
-	case SidecarApprovalKindRequest:
-		return 1
-	case SidecarApprovalKindAccessRequest:
-		return 2
-	}
-	return 0
-}
-
 // The items as they are shown. One with no id, or of an id that two items have,
 // takes no decision.
 func sidecarApprovalCardsOf(items []*SidecarApprovalItem, names map[sidecar.Id]string) []*sidecarApprovalCard {
@@ -268,29 +256,8 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 		detail.CanRevoke = false
 	}
 	card.detail = detail
-	card.row = SidecarApprovalRow{
-		Key:        detail.Key,
-		KindId:     detail.KindId,
-		ActionId:   detail.ActionId,
-		DeviceName: detail.DeviceName,
-		AtMillis:   detail.AtMillis,
-		EventCount: int64(detail.Events.Len()),
-		Refused:    detail.RefusedText != "",
-		CanDecide:  detail.CanApprove || detail.CanDeny || detail.CanRevoke,
-		rank:       sidecarApprovalRank(item.Kind),
-	}
+	card.row = detail.row()
 	return card
-}
-
-// A line, where it has something to say.
-func (self *SidecarApprovalFieldList) addText(labelId string, text string) {
-	if text != "" {
-		self.Add(&SidecarApprovalField{LabelId: labelId, Text: sidecarShownText(text)})
-	}
-}
-
-func (self *SidecarApprovalDetail) addField(labelId string, text string) {
-	self.Fields.addText(labelId, text)
 }
 
 func (self *SidecarApprovalDetail) addAccess(request *SidecarAccessRequest) {
@@ -325,83 +292,4 @@ func (self *SidecarApprovalDetail) addAccess(request *SidecarAccessRequest) {
 			self.addField(SidecarApprovalFieldReason, field.Value)
 		}
 	}
-}
-
-func (self *SidecarApprovalDetail) addCalendar(cards *SidecarCalendarApprovalCards) {
-	self.addField(SidecarApprovalFieldName, cards.Name)
-	self.addField(SidecarApprovalFieldLink, cards.Label)
-	self.addField(SidecarApprovalFieldHost, cards.Host)
-	self.addField(SidecarApprovalFieldAccount, cards.Account)
-	self.addField(SidecarApprovalFieldAudience, cards.Audience)
-	if self.RefusedText == "" {
-		// the link moved: the item offers a denial alone
-		self.RefusedText = sidecarShownText(cards.Changed)
-	}
-	addShown := func(list *StringList, texts *StringList) {
-		if texts != nil {
-			for _, text := range texts.getAll() {
-				list.Add(sidecarShownText(text))
-			}
-		}
-	}
-	addShown(self.Flags, cards.Flags)
-	for _, card := range cards.Events.getAll() {
-		event := &SidecarApprovalEvent{
-			Index:       card.Index,
-			OperationId: card.Operation,
-			Title:       sidecarShownText(card.Title),
-			Fields:      NewSidecarApprovalFieldList(),
-			Flags:       NewStringList(),
-		}
-		event.addCard(card)
-		addShown(event.Flags, card.Flags)
-		self.Events.Add(event)
-	}
-}
-
-func sidecarApprovalLines(list *StringList) string {
-	if list == nil {
-		return ""
-	}
-	return strings.Join(list.getAll(), "\n")
-}
-
-// An event's lines, each with what it replaces where it changes one.
-func (self *SidecarApprovalEvent) addCard(card *SidecarCalendarApprovalCard) {
-	before := card.Before
-	change := func(labelId string, text string, was func(before *SidecarCalendarApprovalBefore) string) {
-		if before == nil {
-			self.Fields.addText(labelId, text)
-			return
-		}
-		if held := was(before); text != "" || held != "" {
-			self.Fields.Add(&SidecarApprovalField{
-				LabelId: labelId, Text: sidecarShownText(text), Before: sidecarShownText(held), Changes: text != held,
-			})
-		}
-	}
-	allDay := func(allDay bool) string {
-		if allDay {
-			return "true"
-		}
-		return ""
-	}
-	self.Fields.addText(SidecarApprovalFieldEventId, card.Uid)
-	self.Fields.addText(SidecarApprovalFieldOccurrence, card.Occurrence)
-	self.Fields.addText(SidecarApprovalFieldRevision, card.Expected)
-	change(SidecarApprovalFieldTitle, card.Title, func(before *SidecarCalendarApprovalBefore) string { return before.Title })
-	change(SidecarApprovalFieldStart, card.Start, func(before *SidecarCalendarApprovalBefore) string { return before.Start })
-	change(SidecarApprovalFieldEnd, card.End, func(before *SidecarCalendarApprovalBefore) string { return before.End })
-	change(SidecarApprovalFieldZone, card.Zone, func(before *SidecarCalendarApprovalBefore) string { return before.Zone })
-	change(SidecarApprovalFieldAllDay, allDay(card.AllDay), func(before *SidecarCalendarApprovalBefore) string { return allDay(before.AllDay) })
-	change(SidecarApprovalFieldRecurrence, card.Recurrence, func(before *SidecarCalendarApprovalBefore) string { return before.Recurrence })
-	change(SidecarApprovalFieldLocation, card.Location, func(before *SidecarCalendarApprovalBefore) string { return before.Location })
-	change(SidecarApprovalFieldReminders, sidecarApprovalLines(card.Reminders), func(before *SidecarCalendarApprovalBefore) string { return sidecarApprovalLines(before.Reminders) })
-	change(SidecarApprovalFieldAttendees, sidecarApprovalLines(card.Attendees), func(before *SidecarCalendarApprovalBefore) string { return sidecarApprovalLines(before.Attendees) })
-	change(SidecarApprovalFieldDescription, card.Description, func(before *SidecarCalendarApprovalBefore) string { return before.Description })
-	self.Fields.addText(SidecarApprovalFieldMails, sidecarApprovalLines(card.Mails))
-	self.Fields.addText(SidecarApprovalFieldSource, card.Source)
-	self.Fields.addText(SidecarApprovalFieldSender, card.SourceSender)
-	self.Fields.addText(SidecarApprovalFieldSubject, card.SourceSubject)
-	self.Fields.addText(SidecarApprovalFieldSnippet, card.SourceSnippet)
 }
