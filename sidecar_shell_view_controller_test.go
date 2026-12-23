@@ -467,6 +467,7 @@ type testShellOwner struct {
 	barAnswer    sidecarShellBarState
 	barKnown     bool
 	syncAnswer   SidecarShellSync
+	warningId    string
 
 	changed sidecarShellChanged
 	subs    int
@@ -505,6 +506,10 @@ func (self *testShellOwner) sync(ctx context.Context) (SidecarShellSync, bool) {
 	return self.syncAnswer, self.syncAnswer != (SidecarShellSync{})
 }
 
+func (self *testShellOwner) warning() string {
+	return self.warningId
+}
+
 func testShellCount(count int64) sidecarShellCount {
 	return sidecarShellCount{known: true, count: count}
 }
@@ -531,6 +536,7 @@ func TestSidecarShellShowsTheAttachedSidecar(t *testing.T) {
 			barAnswer:  sidecarShellBarState{kindId: "skipped", repoCount: 1, skippedRepoNames: []string{"notes"}, destinationName: "nas"},
 			barKnown:   true,
 			syncAnswer: SidecarShellSync{StateId: SidecarShellSyncWaiting, HolderName: "nas", QueuedCount: 12},
+			warningId:  SidecarShellWarningOnlyDevice,
 		}
 		vc.Start()
 		vc.attach(owner)
@@ -541,6 +547,7 @@ func TestSidecarShellShowsTheAttachedSidecar(t *testing.T) {
 		connect.AssertEqual(t, snapshot.Areas.Len(), 0)
 		connect.AssertEqual(t, snapshot.Bar.KindId, "none")
 		connect.AssertEqual(t, *snapshot.Sync, SidecarShellSync{StateId: SidecarShellSyncNone})
+		connect.AssertEqual(t, snapshot.WarningId, SidecarShellWarningNone)
 
 		source.answer(t, true, nil)
 		snapshot = vc.GetSnapshot()
@@ -560,6 +567,7 @@ func TestSidecarShellShowsTheAttachedSidecar(t *testing.T) {
 		connect.AssertEqual(t, snapshot.Bar.ScreenId, SidecarShellScreenStorageMove)
 		connect.AssertEqual(t, snapshot.Bar.SkippedRepoNames.getAll(), []string{"notes"})
 		connect.AssertEqual(t, *snapshot.Sync, owner.syncAnswer)
+		connect.AssertEqual(t, snapshot.WarningId, SidecarShellWarningOnlyDevice)
 
 		// a change is told, and shows
 		owner.changed.unread(sidecarShellUnread{burner: testShellCount(0), support: testShellCount(120)})
@@ -568,6 +576,8 @@ func TestSidecarShellShowsTheAttachedSidecar(t *testing.T) {
 		owner.changed.bar()
 		owner.syncAnswer = SidecarShellSync{StateId: SidecarShellSyncNone, FullHolderName: "nas", FullHere: true}
 		owner.changed.sync()
+		owner.warningId = SidecarShellWarningOnlyStore
+		owner.changed.warning()
 		synctest.Wait()
 		snapshot = vc.GetSnapshot()
 		connect.AssertEqual(t, *snapshot.Sync, owner.syncAnswer)
@@ -575,6 +585,7 @@ func TestSidecarShellShowsTheAttachedSidecar(t *testing.T) {
 		connect.AssertEqual(t, testShellBadge(snapshot, "support"), int64(99))
 		connect.AssertEqual(t, snapshot.Areas.Len(), 0)
 		connect.AssertEqual(t, snapshot.Bar.MovedByteCount, int64(4))
+		connect.AssertEqual(t, snapshot.WarningId, SidecarShellWarningOnlyStore)
 
 		// no answer keeps the bar's last
 		owner.barKnown = false
@@ -590,11 +601,13 @@ func TestSidecarShellShowsTheAttachedSidecar(t *testing.T) {
 		tells.unread(sidecarShellUnread{support: testShellCount(5)})
 		tells.bar()
 		tells.sync()
+		tells.warning()
 		synctest.Wait()
 		snapshot = vc.GetSnapshot()
 		connect.AssertEqual(t, snapshot.Sync.StateId, SidecarShellSyncNone)
 		connect.AssertEqual(t, testShellBadge(snapshot, "support"), int64(0))
 		connect.AssertEqual(t, snapshot.Bar.KindId, "none")
+		connect.AssertEqual(t, snapshot.WarningId, SidecarShellWarningNone)
 	})
 }
 

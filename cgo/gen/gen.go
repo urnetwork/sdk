@@ -252,6 +252,7 @@ var behavioralTypes = map[string]bool{
 	"SidecarTeamDomainsViewController":   true,
 	"SidecarTeamAuditViewController":     true,
 	"SidecarTeamJoinViewController":      true,
+	"SidecarSetUpViewController":         true,
 	"SidecarBridgeViewController":        true,
 	"SidecarBridgeSignInViewController":  true,
 	"SidecarConnectedAppsViewController": true,
