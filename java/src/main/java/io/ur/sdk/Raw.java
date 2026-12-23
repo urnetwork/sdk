@@ -2094,6 +2094,7 @@ public interface Raw extends Library {
   void urnet_sidecar_approvals_decide_events(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
   Pointer urnet_sidecar_approvals_get_devices(long a0);
   Pointer urnet_sidecar_approvals_get_pending(long a0);
+  void urnet_sidecar_approvals_name_device(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
   void urnet_sidecar_approvals_preview_revoke_device(long a0, String a1, String a2, long a3, long a4, urnet_sidecar_revoke_plan_cb a5, Pointer a6);
   Pointer urnet_sidecar_approvals_read_file(long a0, String a1, long a2, PointerByReference a3);
   void urnet_sidecar_approvals_revoke_device(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
@@ -2215,6 +2216,8 @@ public interface Raw extends Library {
   void urnet_sidecar_evs_history(long a0, String a1, String a2, urnet_sidecar_history_cb a3, Pointer a4);
   void urnet_sidecar_evs_read_head(long a0, String a1, String a2, urnet_sidecar_bytes_cb a3, Pointer a4);
   void urnet_sidecar_evs_read_version(long a0, String a1, String a2, long a3, urnet_sidecar_bytes_cb a4, Pointer a5);
+  Pointer urnet_sidecar_evs_repo_name(long a0, String a1);
+  void urnet_sidecar_evs_set_repo_name(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
   long urnet_sidecar_evs_verified_since(long a0, String a1, String a2);
   void urnet_sidecar_evs_write(long a0, String a1, String a2, Pointer a3, int a4, String a5, urnet_sidecar_result_cb a6, Pointer a7);
   long urnet_sidecar_files_add_listener(long a0, urnet_sidecar_files_cb a1, Pointer a2);
@@ -2394,6 +2397,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_mail_inbox_status(long a0, PointerByReference a1);
   Pointer urnet_sidecar_mail_inbox_unsubscribe(long a0, String a1, PointerByReference a2);
   void urnet_sidecar_mail_inbox_wake(long a0, urnet_sidecar_result_cb a1, Pointer a2);
+  void urnet_sidecar_migrations_approve_settings(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
   void urnet_sidecar_migrations_list(long a0, urnet_sidecar_migration_list_cb a1, Pointer a2);
   void urnet_sidecar_migrations_pause(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_migrations_resolve(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
