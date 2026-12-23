@@ -52,6 +52,8 @@ type testSidecarEvsBackend struct {
 	hook func(ctx context.Context, call string) error
 	// format 2's half (sidecar_evs_drop_test.go): versioning asked, dry runs, drops and D-SDK-29's answer
 	drop testEvsDropFake
+	// a file's erasure (sidecar_evs_erase_test.go)
+	erase testEvsEraseFake
 	// VerifiedSince by ref
 	refIdGaps map[sidecar.Id]time.Time
 }
@@ -757,7 +759,13 @@ func TestSidecarEvsErasuresFields(t *testing.T) {
 	erasureId := sidecar.Id{0x61}
 	backend.erasures = []*sidecar.SidecarErasure{
 		{ErasureId: erasureId, State: "waiting", ObjectsLeft: 12, BytesLeft: 3456, NextTry: time.UnixMilli(1_800_000_060_000), Finish: time.UnixMilli(1_800_003_600_000)},
-		{ErasureId: sidecar.Id{0x62}, State: "done"},
+		{
+			ErasureId: sidecar.Id{0x62}, State: "done", Path: "notes/plan.md", ErasedAt: time.UnixMilli(1_800_000_000_000), EraserSidecarId: sidecar.Id{0x63},
+			HoldersKnown: true, Holders: []*sidecar.SidecarErasureHolder{
+				{SidecarId: sidecar.Id{0x64}, MemberId: &sidecar.Id{0x65}, LastSync: time.UnixMilli(1_799_999_000_000)},
+				{SidecarId: sidecar.Id{0x66}, Removed: true},
+			},
+		},
 	}
 	evs := newTestSidecarEvs(t, backend, nil)
 	callback := newTestEvsCallback[*SidecarErasures]()
@@ -771,8 +779,24 @@ func TestSidecarEvsErasuresFields(t *testing.T) {
 		first.BytesLeft != 3456 || first.NextTryMillis != 1_800_000_060_000 || first.FinishMillis != 1_800_003_600_000 {
 		t.Errorf("first %+v", first)
 	}
-	if second := result.Erasures.Get(1); second.State != "done" || second.NextTryMillis != 0 || second.FinishMillis != 0 {
-		t.Errorf("second %+v", second)
+	if first.Path != "" || first.EraserSidecarId != nil || first.ErasedAtMillis != 0 || first.HoldersKnown || first.Holders != nil {
+		t.Errorf("first's holders, which the core did not know: %+v", first)
+	}
+	second := result.Erasures.Get(1)
+	if second.State != "done" || second.NextTryMillis != 0 || second.FinishMillis != 0 || second.Path != "notes/plan.md" ||
+		second.ErasedAtMillis != 1_800_000_000_000 || second.EraserSidecarId.String() != newId([16]byte{0x63}).String() || !second.HoldersKnown || second.Holders.Len() != 2 {
+		t.Fatalf("second %+v", second)
+	}
+	synced, gone := second.Holders.Get(0), second.Holders.Get(1)
+	if synced.SidecarId.String() != newId([16]byte{0x64}).String() || synced.MemberId.String() != newId([16]byte{0x65}).String() ||
+		synced.LastSyncMillis != 1_799_999_000_000 || synced.Removed {
+		t.Errorf("the first holder %+v", synced)
+	}
+	if gone.SidecarId.String() != newId([16]byte{0x66}).String() || gone.MemberId != nil || gone.LastSyncMillis != 0 || !gone.Removed {
+		t.Errorf("the second holder %+v", gone)
+	}
+	if result.UnknownCopies != sidecar.SidecarErasureUnknownCopies {
+		t.Errorf("the copies no device reports: %q", result.UnknownCopies)
 	}
 }
 

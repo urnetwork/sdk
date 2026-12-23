@@ -468,7 +468,7 @@ func TestSidecarCloudSetupRefusalsKeepTheirCodes(t *testing.T) {
 	stackId := sidecar.NewId()
 	daemon := newTestCloudDaemon(func(method string, params json.RawMessage, confirmed bool) (any, error) {
 		switch method {
-		case sidecarControlMethodCloudStart, sidecarControlMethodCloudStop, sidecarControlMethodCloudResize:
+		case sidecarControlMethodCloudStart, sidecarControlMethodCloudStop, sidecarControlMethodCloudResize, sidecarControlMethodCloudUpdate:
 			return &map[string]bool{"done": true}, nil
 		case sidecarControlMethodCloudDelete:
 			return nil, &sidecar.CloudError{Code: sidecar.CloudCodeHoldsStore, Reason: "the VM's sidecar holds the network's store"}
@@ -490,6 +490,7 @@ func TestSidecarCloudSetupRefusalsKeepTheirCodes(t *testing.T) {
 		sidecarControlMethodCloudStart:  func(callback SidecarResultCallback) { setup.Start(resourceId, callback) },
 		sidecarControlMethodCloudStop:   func(callback SidecarResultCallback) { setup.Stop(resourceId, callback) },
 		sidecarControlMethodCloudResize: func(callback SidecarResultCallback) { setup.Resize(resourceId, "cpu-4", 30<<30, callback) },
+		sidecarControlMethodCloudUpdate: func(callback SidecarResultCallback) { setup.Update(resourceId, callback) },
 	} {
 		if result := testCloudResult(t, act); !result.Ok || result.Code != "" {
 			t.Errorf("%s: %+v", name, result)
@@ -521,7 +522,7 @@ func TestSidecarCloudSetupRefusalsKeepTheirCodes(t *testing.T) {
 	}
 	for method, want := range map[string]bool{
 		sidecarControlMethodCloudStart: true, sidecarControlMethodCloudStop: true, sidecarControlMethodCloudResize: true,
-		sidecarControlMethodCloudDelete: true, sidecarControlMethodCloudStatus: false, sidecarControlMethodCloudClouds: false,
+		sidecarControlMethodCloudUpdate: true, sidecarControlMethodCloudDelete: true, sidecarControlMethodCloudStatus: false, sidecarControlMethodCloudClouds: false,
 	} {
 		if got, ok := confirmed[method]; !ok || got != want {
 			t.Errorf("%s: called %v, confirmed %v", method, ok, got)
