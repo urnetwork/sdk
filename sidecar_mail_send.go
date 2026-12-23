@@ -532,7 +532,7 @@ func (self *sidecarMailCoreBackend) sendResult(ctx context.Context, sendId sidec
 // draft as the core's MailSendArgs: its body as the text, its lists the draft's own copies. A person's own act in the
 // app, so no run and no agent (§16.6's spend step 1).
 func sidecarMailSendArgsOf(draft *SidecarDraft) *sidecar.MailSendArgs {
-	args := &sidecar.MailSendArgs{From: draft.From, Subject: draft.Subject, Text: draft.Body}
+	args := &sidecar.MailSendArgs{From: draft.From, Subject: draft.Subject, Text: draft.Body, InReplyTo: draft.InReplyTo}
 	if draft.To != nil {
 		args.To = draft.To.getAll()
 	}
@@ -541,6 +541,9 @@ func sidecarMailSendArgsOf(draft *SidecarDraft) *sidecar.MailSendArgs {
 	}
 	if draft.Bcc != nil {
 		args.Bcc = draft.Bcc.getAll()
+	}
+	if draft.References != nil {
+		args.References = draft.References.getAll()
 	}
 	return args
 }
@@ -556,18 +559,20 @@ const (
 // mail.check_send's and mail.send's params, as the daemon reads them strictly (sidecar.DaemonMailDraftParams): the
 // draft's fields, its body as the text, and the pairing's network.
 type sidecarControlMailDraftParams struct {
-	Network string   `json:"network,omitempty"`
-	From    string   `json:"from"`
-	To      []string `json:"to,omitempty"`
-	Cc      []string `json:"cc,omitempty"`
-	Bcc     []string `json:"bcc,omitempty"`
-	Subject string   `json:"subject,omitempty"`
-	Text    string   `json:"text,omitempty"`
+	Network    string   `json:"network,omitempty"`
+	From       string   `json:"from"`
+	To         []string `json:"to,omitempty"`
+	Cc         []string `json:"cc,omitempty"`
+	Bcc        []string `json:"bcc,omitempty"`
+	Subject    string   `json:"subject,omitempty"`
+	Text       string   `json:"text,omitempty"`
+	InReplyTo  string   `json:"in_reply_to,omitempty"`
+	References []string `json:"references,omitempty"`
 }
 
 // The params of draft on network.
 func sidecarControlMailDraftOf(network string, draft *SidecarDraft) *sidecarControlMailDraftParams {
-	params := &sidecarControlMailDraftParams{Network: network, From: draft.From, Subject: draft.Subject, Text: draft.Body}
+	params := &sidecarControlMailDraftParams{Network: network, From: draft.From, Subject: draft.Subject, Text: draft.Body, InReplyTo: draft.InReplyTo}
 	if draft.To != nil {
 		params.To = draft.To.getAll()
 	}
@@ -576,6 +581,9 @@ func sidecarControlMailDraftOf(network string, draft *SidecarDraft) *sidecarCont
 	}
 	if draft.Bcc != nil {
 		params.Bcc = draft.Bcc.getAll()
+	}
+	if draft.References != nil {
+		params.References = draft.References.getAll()
 	}
 	return params
 }

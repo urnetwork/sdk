@@ -207,6 +207,10 @@ type SidecarDraft struct {
 	// The subject and the plain-text body, UTF-8.
 	Subject string `json:"subject,omitempty"`
 	Body    string `json:"body,omitempty"`
+	// For an answer: the Message-ID it answers and the ids of the thread before that one, oldest first and at most 20,
+	// each without its brackets, so mail programs keep the thread together. "" and none for a new message.
+	InReplyTo  string      `json:"in_reply_to,omitempty"`
+	References *StringList `json:"references,omitempty"`
 }
 
 // The recipients of draft, To then Cc then Bcc.
