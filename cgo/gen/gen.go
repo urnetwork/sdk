@@ -231,6 +231,22 @@ var behavioralTypes = map[string]bool{
 	// (sdk-mail-read), each over its SidecarMail's backend with its listeners and its refresh.
 	"SidecarMailBook":  true,
 	"SidecarMailInbox": true,
+	// Burner's screens' controllers: each holds its state, its reads and its listeners.
+	"SidecarBurnerHomeViewController":   true,
+	"SidecarMailBlockedViewController":  true,
+	"SidecarMailCategoryViewController": true,
+	"SidecarMailCleanupViewController":  true,
+	"SidecarMailComposeViewController":  true,
+	"SidecarMailGroupViewController":    true,
+	"SidecarMailIndexerViewController":  true,
+	"SidecarMailListViewController":     true,
+	"SidecarMailMessageViewController":  true,
+	"SidecarMailOutboxViewController":   true,
+	"SidecarMailRecordsViewController":  true,
+	"SidecarMailSearchViewController":   true,
+	"SidecarMailToolsViewController":    true,
+	"SidecarNewCategoryViewController":  true,
+	"SidecarNewGroupViewController":     true,
 	// The Account and Team screens' view controller (UI-HANDOFF.md section 5.4's sdk-team-surface): the person's Api,
 	// the team's state, its listeners and its reader.
 	"SidecarTeam": true,
@@ -1444,6 +1460,9 @@ type callbackInfo struct {
 
 var callbackCache = map[string]*callbackInfo{}
 
+// The interface each callback typedef is made for. A second of one name would be a header that doesn't compile.
+var callbackTypedefs = map[string]string{}
+
 func (g *gen) callback(named *types.Named) (*callbackInfo, error) {
 	name := named.Obj().Name()
 	if info, ok := callbackCache[name]; ok {
@@ -1479,6 +1498,10 @@ func (g *gen) callback(named *types.Named) (*callbackInfo, error) {
 		if iface.NumMethods() > 1 {
 			typedefName = "urnet_" + snake(base) + "_" + snake(m.Name()) + "_cb"
 		}
+		if other, ok := callbackTypedefs[typedefName]; ok {
+			panic(fmt.Sprintf("%s and %s are both %s in C: rename one", other, name, typedefName))
+		}
+		callbackTypedefs[typedefName] = name
 
 		cm := &callbackMethod{
 			name:        m.Name(),
