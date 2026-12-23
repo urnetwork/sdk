@@ -11149,7 +11149,12 @@ func newDeviceRemoteHttpResponseWithLimit(requestId connect.Id, bodyBytes []byte
 		// rate limit refused before sending carries the server's refusal that
 		// holds it, and crosses as that refusal (connect.HttpRateLimitedError).
 		status, ok := err.(*connect.HttpStatusError)
-		if limited, limitedOk := err.(*connect.HttpRateLimitedError); limitedOk && limited.Refusal != nil {
+		// The marker of a request that was not sent may hold the limit's error.
+		limitedErr := err
+		if notSent, notSentOk := err.(*connect.RequestNotSentError); notSentOk && notSent != nil {
+			limitedErr = notSent.Err
+		}
+		if limited, limitedOk := limitedErr.(*connect.HttpRateLimitedError); limitedOk && limited != nil && limited.Refusal != nil {
 			status, ok = limited.Refusal, true
 		}
 		if ok && status != nil && len(status.Body) <= maxBodyBytes {
