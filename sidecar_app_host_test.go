@@ -604,6 +604,141 @@ func TestSidecarAppHostAnOpenThatFailsIsTriedAsThePersonComesBack(t *testing.T) 
 	})
 }
 
+// "Try again" asks once more for what was refused, whichever of the three it was, and so does each return.
+func TestSidecarAppHostTriesWhatWasRefusedAgain(t *testing.T) {
+	refused := &SidecarResult{Code: "too_many"}
+	retries := map[string]func(host *testAppHost){
+		"asked": func(host *testAppHost) { host.Retry() },
+		"back": func(host *testAppHost) {
+			host.SetForeground(false)
+			host.SetForeground(true)
+		},
+	}
+	for name, retry := range retries {
+		t.Run(name, func(t *testing.T) {
+			// what goes out again: a return says that the app is in front too
+			called := map[string]string{"asked": "", "back": "back front clock "}[name]
+			testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+				host.SetForeground(true)
+				host.lastOpen().answer <- testAppOpened{err: errors.New("the disk is full")}
+				connect.AssertEqual(t, host.state(), "unavailable open_failed")
+				connect.AssertEqual(t, host.GetSnapshot().CanRetry, true)
+				retry(host)
+				connect.AssertEqual(t, host.openCount(), 2)
+				connect.AssertEqual(t, host.state(), "starting")
+				connect.AssertEqual(t, host.GetSnapshot().CanRetry, false)
+			})
+			testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+				role := host.front("unenrolled", "expired")
+				role.called()
+				role.enrolls[0](refused, nil)
+				connect.AssertEqual(t, host.state(), "unavailable enroll_refused")
+				connect.AssertEqual(t, host.GetSnapshot().CanRetry, true)
+				retry(host)
+				connect.AssertEqual(t, role.called(), called+"enroll")
+				connect.AssertEqual(t, host.state(), "unenrolled expired")
+				connect.AssertEqual(t, host.GetSnapshot().CanRetry, false)
+				// refused again, and still to be tried
+				role.enrolls[1](refused, nil)
+				connect.AssertEqual(t, host.GetSnapshot().CanRetry, true)
+				connect.AssertEqual(t, host.openCount(), 1)
+			})
+			testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+				role := host.front("locked", "")
+				role.called()
+				role.unlocks[0](&SidecarResult{Message: "no key"}, nil)
+				connect.AssertEqual(t, host.state(), "unavailable keystore_failed")
+				connect.AssertEqual(t, host.GetSnapshot().CanRetry, true)
+				retry(host)
+				connect.AssertEqual(t, role.called(), called+"unlock")
+				connect.AssertEqual(t, host.state(), "locked")
+				connect.AssertEqual(t, host.GetSnapshot().CanRetry, false)
+			})
+		})
+	}
+}
+
+func TestSidecarAppHostRepeatsNothingElse(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		// nothing is open, and then it opens
+		host.Retry()
+		host.SetForeground(true)
+		host.Retry()
+		connect.AssertEqual(t, host.openCount(), 1)
+		role := host.opened("unenrolled", "")
+		connect.AssertEqual(t, role.called(), "forwarding front clock enroll")
+		// under way
+		host.Retry()
+		connect.AssertEqual(t, role.called(), "")
+		role.enrolls[0](&SidecarResult{Code: "not_preview"}, nil)
+		connect.AssertEqual(t, host.state(), "unavailable not_preview")
+		connect.AssertEqual(t, host.GetSnapshot().CanRetry, false)
+	})
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		role := host.front("locked", "")
+		connect.AssertEqual(t, role.called(), "forwarding front clock unlock")
+		host.Retry()
+		connect.AssertEqual(t, role.called(), "")
+		role.platform.set(func() { role.said.stateId = "online" })
+		role.unlocks[0](&SidecarResult{Ok: true}, nil)
+		connect.AssertEqual(t, host.state(), "online")
+		// done
+		host.Retry()
+		connect.AssertEqual(t, role.called(), "")
+		connect.AssertEqual(t, host.openCount(), 1)
+	})
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		role := host.front("unenrolled", "")
+		role.enrolls[0](&SidecarResult{Code: "too_many"}, nil)
+		connect.AssertEqual(t, host.state(), "unavailable enroll_refused")
+		role.called()
+		// a paused one is asked nothing
+		host.SetForeground(false)
+		host.Retry()
+		connect.AssertEqual(t, role.called(), "back")
+	})
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.front("dormant", "")
+		connect.AssertEqual(t, host.state(), "unavailable unknown_state")
+		connect.AssertEqual(t, host.GetSnapshot().CanRetry, false)
+	})
+}
+
+// Another sign-in's Sidecar is enrolled again. What was refused with no network is asked once more when the network is
+// back; what was refused with one waits for the person.
+func TestSidecarAppHostEnrollsAgainOnceOnline(t *testing.T) {
+	for _, stateId := range []string{"offline", "online"} {
+		t.Run(stateId, func(t *testing.T) {
+			testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+				host.platform.set(func() { host.platform.records[testAppOtherInstance] = testAppOtherClientId })
+				host.SetDevice(&testAppDevice{networkId: testAppOtherNetworkId, clientId: testAppClientId})
+				role := host.front(stateId, "")
+				connect.AssertEqual(t, role.called(), "forwarding front clock enroll")
+				role.enrolls[0](nil, errors.New("no answer"))
+				role.says(stateId, "")
+				connect.AssertEqual(t, role.called(), "")
+				role.says("online", "")
+				if stateId == "online" {
+					connect.AssertEqual(t, role.called(), "")
+					return
+				}
+				connect.AssertEqual(t, role.called(), "enroll")
+				role.enrolls[1](nil, errors.New("no answer"))
+				role.says("online", "")
+				connect.AssertEqual(t, role.called(), "")
+				// each return asks once more
+				host.SetForeground(false)
+				host.SetForeground(true)
+				connect.AssertEqual(t, role.called(), "back front clock enroll")
+				role.enrolls[2](&SidecarResult{Ok: true}, nil)
+				host.SetForeground(false)
+				host.SetForeground(true)
+				connect.AssertEqual(t, role.called(), "back front clock")
+			})
+		})
+	}
+}
+
 func TestSidecarAppHostAStateUnknownHereIsNeverTakenForOneThatRuns(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
 		host.front("dormant", "")

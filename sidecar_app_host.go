@@ -116,6 +116,8 @@ type SidecarAppHostSnapshot struct {
 	StateId  string `json:"state_id"`
 	ReasonId string `json:"reason_id"`
 	Message  string `json:"message"`
+	// Retry can mend it: show "Try again"
+	CanRetry bool `json:"can_retry"`
 	// a screen may call the Sidecar; may show what it holds; forgets what it holds, since its person has left
 	Runs    bool `json:"runs"`
 	Shows   bool `json:"shows"`
@@ -252,8 +254,10 @@ type sidecarAppSession struct {
 	forwarding Device
 	grants     map[string]*sidecarAppGrant
 
-	enrollTried   bool
-	enrollRefusal *sidecarAppRefusal
+	enrollTried bool
+	// the last enrollment's refusal, and whether the core was offline as it came
+	enrollRefusal        *sidecarAppRefusal
+	enrollRefusedOffline bool
 
 	unlockTried    bool
 	unlockAnswered bool
@@ -471,11 +475,38 @@ func (self *SidecarAppHost) SetForeground(on bool) {
 		if self.pauseEnded || self.pauseKeep <= sidecarAppElapsed(self.pausedAt, self.platform.now()) {
 			self.closeSessionWithLock()
 		}
-		if self.session != nil && self.session.openRefusal != nil {
-			// a Sidecar that didn't open is tried again each time the person comes back
-			self.closeSessionWithLock()
+		// what was refused is tried again each time the person comes back
+		self.retryWithLock()
+	})
+}
+
+// "Try again": asks once more for what was refused, an open, an enrollment or an unlock. It repeats nothing that is
+// under way or that succeeded.
+func (self *SidecarAppHost) Retry() {
+	self.update(func() {
+		if self.foreground {
+			self.retryWithLock()
 		}
 	})
+}
+
+func (self *SidecarAppHost) retryWithLock() {
+	session := self.session
+	if session == nil {
+		return
+	}
+	if session.openRefusal != nil {
+		// another session opens in its place
+		self.closeSessionWithLock()
+		return
+	}
+	if session.enrollRefusal != nil {
+		session.enrollTried, session.enrollRefusal = false, nil
+	}
+	if session.unlockAnswered {
+		// still locked, whatever the answer was: read clears it once the core is unlocked
+		session.unlockTried, session.unlockAnswered, session.unlockRefusal = false, false, nil
+	}
 }
 
 // The time from then to now by whichever clock moved more: one of them stands still while the phone sleeps.
@@ -489,14 +520,7 @@ func sidecarAppElapsed(then time.Time, now time.Time) time.Duration {
 // Whether the phone was unlocked since it started, so that its files and keys can be read. This isn't the lock screen.
 func (self *SidecarAppHost) SetUserUnlocked(unlocked bool) {
 	self.update(func() {
-		if self.unlocked == unlocked {
-			return
-		}
 		self.unlocked = unlocked
-		if session := self.session; unlocked && session != nil {
-			// a keychain that stayed locked is tried again
-			session.unlockTried, session.unlockAnswered, session.unlockRefusal = false, false, nil
-		}
 	})
 }
 
@@ -779,14 +803,14 @@ func (self *SidecarAppHost) read(session *sidecarAppSession, set func()) {
 			set()
 		}
 		session.core = &core
-		if core.stateId != SidecarAppHostUnenrolled {
+		if core.parentClientId != "" {
+			self.setEnrolledWithLock(session.instance, core.parentClientId)
+		}
+		if core.stateId != SidecarAppHostUnenrolled && self.enrolledHereWithLock() {
 			session.enrollRefusal = nil
 		}
 		if core.stateId != SidecarAppHostLocked {
 			session.unlockAnswered, session.unlockRefusal = false, nil
-		}
-		if core.parentClientId != "" {
-			self.setEnrolledWithLock(session.instance, core.parentClientId)
 		}
 	})
 }
@@ -841,6 +865,10 @@ func (self *SidecarAppHost) followWithLock() {
 	if !self.foreground || session.core == nil {
 		return
 	}
+	if session.enrollRefusal != nil && session.enrollRefusedOffline && session.core.stateId == SidecarAppHostOnline {
+		// the refusal was the network's, which is back
+		session.enrollTried, session.enrollRefusal = false, nil
+	}
 	switch {
 	case session.core.stateId == SidecarAppHostLocked:
 		if !session.unlockTried {
@@ -858,7 +886,9 @@ func (self *SidecarAppHost) followWithLock() {
 		self.step(func() {
 			role.enroll(device, func(result *SidecarResult, err error) {
 				self.read(session, func() {
-					if session.enrollRefusal = sidecarAppRefusalOf(result, err); session.enrollRefusal == nil {
+					session.enrollRefusal = sidecarAppRefusalOf(result, err)
+					session.enrollRefusedOffline = session.core.stateId == SidecarAppHostOffline
+					if session.enrollRefusal == nil {
 						self.setEnrolledWithLock(session.instance, session.account.clientId)
 					}
 				})
@@ -976,6 +1006,10 @@ func (self *SidecarAppHost) snapshotWithLock() *SidecarAppHostSnapshot {
 		}
 	}
 	snapshot.StateId, snapshot.ReasonId, snapshot.Message = self.stateWithLock(session)
+	switch snapshot.ReasonId {
+	case SidecarAppHostOpenFailed, SidecarAppHostEnrollRefused, SidecarAppHostKeyStoreFailed:
+		snapshot.CanRetry = true
+	}
 	switch snapshot.StateId {
 	case SidecarAppHostOnline, SidecarAppHostOffline:
 		snapshot.Runs, snapshot.Shows = true, true
