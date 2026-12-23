@@ -17,9 +17,12 @@
 // An app adds the listener first and reads Areas after: a change before the read is in it, and one after it is told.
 // Each listener runs on a goroutine of its own, under none of the Sidecar's locks, so it may call back into the
 // Sidecar; none starts after Close returns, though one already running finishes. A closed Sidecar answers no areas and
-// calls nothing. The remote backend answers ErrSidecarComputeNotBuilt and never calls its listener: ur daemon has no
-// areas method yet. Nothing here runs in the VPN extension, and nothing opens a surface: no wrapper is made, and the
+// calls nothing. Nothing here runs in the VPN extension, and nothing opens a surface: no wrapper is made, and the
 // core alone is read. The tab bar's badges (sidecar_badges.go) follow their counts with the same loop.
+//
+// A Sidecar attached to ur daemon asks the daemon's core (areas), so Areas waits for it, no longer than ReadTimeout.
+// Its listener asks at each state event and every BadgesRefreshInterval, and hears its first answer too, since adding
+// it waits for none. A daemon that has no such method answers unsupported, which a listener never hears.
 
 package sdk
 
@@ -34,6 +37,14 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
+// ur daemon's areas, as sidecar.DaemonMethodAreas names it (sidecar/daemon_areas.go);
+// TestSidecarAreasMethodMatchesUr holds it to that source.
+const sidecarControlMethodAreas = "areas"
+
+type sidecarControlAreasParams struct {
+	Network string `json:"network,omitempty"`
+}
+
 // GetComponentState's reason for a component this SDK has no factory for.
 const sidecarComponentReasonNotBuilt = "not_built"
 
@@ -44,10 +55,10 @@ type SidecarAreasListener interface {
 
 // The tunables of the areas' and the badges' answers and of their listeners.
 type sidecarAreasSettings struct {
-	// How long Badges waits for a count the core reads from its store.
+	// How long Badges waits for a count the core reads from its store, and Areas and Badges for a daemon's answer.
 	ReadTimeout time.Duration
 	// How often a badges listener reads the counts again with no hint of a change, for a change no hint tells, as mail
-	// marked read on another device; zero or less reads only at the hints.
+	// marked read on another device, and an areas listener asks a daemon again; zero or less reads only at the hints.
 	BadgesRefreshInterval time.Duration
 }
 
@@ -71,14 +82,21 @@ func (self *Sidecar) Areas() (string, error) {
 }
 
 // The view: none once closed, the core's on the local backend with burner's gate from this SDK's mail attachment, and
-// ErrSidecarComputeNotBuilt on the remote one.
+// the daemon's on the remote one.
 func (self *Sidecar) areas() (*sidecar.SidecarAreasView, error) {
 	local, remote, closed := self.areasBackends()
 	switch {
 	case closed || remote == nil && local == nil:
 		return &sidecar.SidecarAreasView{Version: sidecar.SidecarAreasViewVersion, Areas: []*sidecar.SidecarAreaView{}}, nil
 	case remote != nil:
-		return nil, ErrSidecarComputeNotBuilt
+		ctx, cancel := context.WithTimeout(self.badgesCtx(), defaultSidecarAreasSettings().ReadTimeout)
+		defer cancel()
+		view := &sidecar.SidecarAreasView{}
+		params := &sidecarControlAreasParams{Network: sidecarSupportNetwork(remote)}
+		if err := sidecarRemoteCall(ctx, remote, sidecarControlMethodAreas, params, false, view); err != nil {
+			return nil, err
+		}
+		return view, nil
 	}
 	view := local.Areas()
 	state, reason := self.componentState("mail")
@@ -114,12 +132,12 @@ func sidecarAreasWithMail(view *sidecar.SidecarAreasView, mailState string, mail
 	return view
 }
 
-// Adds listener for the areas until Close on the answer (the file's comment). On a closed Sidecar or the remote
-// backend the listener is never called.
+// Adds listener for the areas until Close on the answer (the file's comment). On a closed Sidecar the listener is
+// never called.
 func (self *Sidecar) AddAreasListener(listener SidecarAreasListener) Sub {
 	sub, err := traceWithReturn(func() Sub {
 		local, remote, closed := self.areasBackends()
-		if listener == nil || closed || remote != nil || local == nil || self.events == nil {
+		if listener == nil || closed || remote == nil && local == nil || self.events == nil {
 			return newSub(func() {})
 		}
 		wake := newSidecarAreasWake()
@@ -137,6 +155,16 @@ func (self *Sidecar) AddAreasListener(listener SidecarAreasListener) Sub {
 				return ""
 			}
 			return string(encoded)
+		}
+		if remote != nil {
+			return self.follow(&sidecarAreasFollow{
+				read:     read,
+				wake:     wake,
+				interval: defaultSidecarAreasSettings().BadgesRefreshInterval,
+				after:    time.After,
+				tell:     listener.OnAreasChanged,
+				waits:    true,
+			}, removes)
 		}
 		changed := func() <-chan struct{} {
 			client, err := local.Support()
@@ -161,10 +189,13 @@ func (self *Sidecar) AddAreasListener(listener SidecarAreasListener) Sub {
 }
 
 // Starts follow on a goroutine of its own until the Sidecar's Close or the answer's Close, which also calls each of
-// removes once. Its baseline is read here, so a change after this returns is told.
+// removes once. Its baseline is read here, so a change after this returns is told; one that waits has none, and tells
+// its first answer.
 func (self *Sidecar) follow(follow *sidecarAreasFollow, removes []func()) Sub {
 	ctx, cancel := context.WithCancel(self.events.ctx)
-	follow.told = follow.read(ctx)
+	if !follow.waits {
+		follow.told = follow.read(ctx)
+	}
 	go connect.HandleError(func() { follow.run(ctx) })
 	var once sync.Once
 	return newSub(func() {
@@ -190,6 +221,8 @@ type sidecarAreasFollow struct {
 	interval time.Duration
 	after    func(wait time.Duration) <-chan time.Time
 	tell     func(answer string)
+	// read asks a daemon, so the caller who adds the listener must not wait for it.
+	waits bool
 	// The last answer told, or the baseline.
 	told string
 }

@@ -13,6 +13,11 @@
 //	                                               origin's loader takes its closed table from it (mmm's
 //	                                               sidecar.ur.io/views.mjs)
 //
+// The controllers whose only source is the Api run in sdk.wasm, under the ur.io sign-in, with no Worker and no browser
+// that was set up. account_views.json names those the same way, and this writes account_controllers_table_js.go, which
+// the account host opens them from, and account_views.gen.json. Their openers are *sdk.Api's, by the name
+// OpenSidecar<Name>ViewController.
+//
 // A controller the page may open has, for each exported method, an entry here or in the generated table:
 //
 //   - An action takes string, bool, int, int32, int64 and float64, and answers nothing, one of them or an error.
@@ -45,11 +50,43 @@ import (
 	"unicode"
 )
 
-const (
-	pageViewsPath     = "page_views.json"
-	pageViewsDataPath = "page_views.gen.json"
-	pageViewsGoPath   = "cmd/sidecarwasm/page_controllers_table_js.go"
-)
+// Where the page opens a controller, and what is written for it.
+type viewsLeg struct {
+	viewsPath string
+	dataPath  string
+	goPath    string
+	// the build that has them, and the first line of its table
+	tags  []string
+	build string
+	// the type whose method opens one, and what that method's name begins with
+	owner  string
+	opener string
+	// what the table's names begin with
+	prefix string
+}
+
+// Beside the core, in the page's Worker.
+var pageLeg = &viewsLeg{
+	viewsPath: "page_views.json",
+	dataPath:  "page_views.gen.json",
+	goPath:    "cmd/sidecarwasm/page_controllers_table_js.go",
+	tags:      []string{"sidecar_page"},
+	build:     "js && wasm && sidecar_page && !ios_extension && !sidecar_http",
+	owner:     "Sidecar",
+	opener:    "Open",
+	prefix:    "pageController",
+}
+
+// Over the Api alone, in sdk.wasm.
+var accountLeg = &viewsLeg{
+	viewsPath: "account_views.json",
+	dataPath:  "account_views.gen.json",
+	goPath:    "account_controllers_table_js.go",
+	build:     "js",
+	owner:     "Api",
+	opener:    "OpenSidecar",
+	prefix:    "accountController",
+}
 
 // What a controller has besides its actions.
 var lifecycleMethods = []string{"Start", "Stop", "Close", "AddListener", "GetSnapshot", "GetSnapshotSince"}
@@ -65,6 +102,8 @@ func namesWhatWasSeen(name string) bool {
 type pageView struct {
 	Unversioned []string          `json:"unversioned"`
 	LeftOut     map[string]string `json:"left_out,omitempty"`
+	// the rows of a window whose name does not say them: "inbox_list" to "inboxes"
+	Lists map[string]string `json:"lists,omitempty"`
 }
 
 // One plain value, as text, bool, integer or number.
@@ -90,6 +129,8 @@ type viewController struct {
 	Actions map[string]*viewAction `json:"actions"`
 	// every field the page receives
 	Fields []string `json:"fields"`
+	// each window's rows, but for `x_list` with `x_rows`
+	Lists map[string]string `json:"lists,omitempty"`
 
 	opener       string
 	openerParams []*viewParam
@@ -109,16 +150,18 @@ type sdkSource struct {
 
 func main() {
 	check := flag.Bool("check", false, "compare against committed output without writing it")
-	viewsPath := flag.String("views", pageViewsPath, "the controllers the page may open")
+	flag.StringVar(&pageLeg.viewsPath, "views", pageLeg.viewsPath, "the controllers the page may open in its Worker")
 	flag.Parse()
-	if err := run(*viewsPath, *check); err != nil {
-		fmt.Fprintf(os.Stderr, "Error generating the page's view controllers: %v\n", err)
-		os.Exit(1)
+	for _, leg := range []*viewsLeg{pageLeg, accountLeg} {
+		if err := leg.run(*check); err != nil {
+			fmt.Fprintf(os.Stderr, "Error generating the page's view controllers: %v\n", err)
+			os.Exit(1)
+		}
 	}
 }
 
-func run(viewsPath string, check bool) error {
-	encoded, err := os.ReadFile(viewsPath)
+func (self *viewsLeg) run(check bool) error {
+	encoded, err := os.ReadFile(self.viewsPath)
 	if err != nil {
 		return err
 	}
@@ -126,16 +169,16 @@ func run(viewsPath string, check bool) error {
 	decoder := json.NewDecoder(bytes.NewReader(encoded))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&views); err != nil {
-		return fmt.Errorf("%s: %w", viewsPath, err)
+		return fmt.Errorf("%s: %w", self.viewsPath, err)
 	}
-	source, err := readSdk("..")
+	source, err := readSdk("..", self.tags)
 	if err != nil {
 		return err
 	}
 	controllers := map[string]*viewController{}
 	failures := []error{}
 	for _, name := range slices.Sorted(maps.Keys(views)) {
-		controller, err := source.controller(name, views[name])
+		controller, err := source.controller(self, name, views[name])
 		if err != nil {
 			failures = append(failures, err)
 			continue
@@ -149,11 +192,11 @@ func run(viewsPath string, check bool) error {
 	if err != nil {
 		return err
 	}
-	table, err := goTable(controllers)
+	table, err := self.goTable(controllers)
 	if err != nil {
 		return err
 	}
-	for path, output := range map[string][]byte{pageViewsDataPath: append(data, '\n'), pageViewsGoPath: table} {
+	for path, output := range map[string][]byte{self.dataPath: append(data, '\n'), self.goPath: table} {
 		if !check {
 			if err := os.WriteFile(path, output, 0644); err != nil {
 				return err
@@ -167,9 +210,9 @@ func run(viewsPath string, check bool) error {
 	return nil
 }
 
-func readSdk(directory string) (*sdkSource, error) {
+func readSdk(directory string, tags []string) (*sdkSource, error) {
 	leg := build.Default
-	leg.GOOS, leg.GOARCH, leg.BuildTags, leg.CgoEnabled = "js", "wasm", []string{"sidecar_page"}, false
+	leg.GOOS, leg.GOARCH, leg.BuildTags, leg.CgoEnabled = "js", "wasm", tags, false
 	paths, err := filepath.Glob(filepath.Join(directory, "*.go"))
 	if err != nil {
 		return nil, err
@@ -237,15 +280,15 @@ func (self *sdkSource) method(receiver string, name string) *ast.FuncDecl {
 	return nil
 }
 
-func (self *sdkSource) controller(name string, view *pageView) (*viewController, error) {
+func (self *sdkSource) controller(leg *viewsLeg, name string, view *pageView) (*viewController, error) {
 	failures := []error{}
 	fail := func(format string, args ...any) {
 		failures = append(failures, fmt.Errorf("%s: "+format, append([]any{name}, args...)...))
 	}
-	opener := "Open" + upperFirst(name) + "ViewController"
-	open := self.method("Sidecar", opener)
+	opener := leg.opener + upperFirst(name) + "ViewController"
+	open := self.method(leg.owner, opener)
 	if open == nil {
-		return nil, fmt.Errorf("%s: *sdk.Sidecar has no %s on the page Worker's leg", name, opener)
+		return nil, fmt.Errorf("%s: *sdk.%s has no %s on the leg of %s", name, leg.owner, opener, leg.goPath)
 	}
 	controller := &viewController{opener: opener, Params: []*viewParam{}, Actions: map[string]*viewAction{}}
 	params, err := paramsOf(open.Type.Params)
@@ -288,6 +331,10 @@ func (self *sdkSource) controller(name string, view *pageView) (*viewController,
 		windowed := func(field string) bool { return strings.HasSuffix(field, "list.edits") }
 		if !controller.since && slices.ContainsFunc(fields, windowed) {
 			fail("%s has a windowed list, and the controller no GetSnapshotSince(version)", snapshot)
+		}
+		controller.Lists = view.Lists
+		if err := checkNames(fields, view.Lists); err != nil {
+			fail("%s: %v", snapshot, err)
 		}
 	}
 	listed := map[string]bool{}
@@ -381,6 +428,34 @@ func resultOf(fields *ast.FieldList) (answers bool, fails bool, err error) {
 	return false, false, errors.New("a result does not cross")
 }
 
+// The page lays an answer over what it holds by its fields' names alone (ur.io's connection/snapshot.js): the rows of
+// `x_list` are `x_rows` or what lists says, and it keeps its `x` where `keep_x` is true.
+func checkNames(fields []string, lists map[string]string) error {
+	failures := []error{}
+	windows := map[string]bool{}
+	for _, field := range fields {
+		if window, ok := strings.CutSuffix(field, ".edits"); ok && strings.HasSuffix(window, "list") {
+			windows[window] = true
+			rows, named := lists[window]
+			if !named {
+				rows = strings.TrimSuffix(window, "list") + "rows"
+			}
+			if !slices.Contains(fields, rows) || !named && strings.Contains(window, ".") {
+				failures = append(failures, fmt.Errorf("name the rows of %s under lists", window))
+			}
+		}
+		if kept, ok := strings.CutPrefix(field, "keep_"); ok && !slices.Contains(fields, kept) {
+			failures = append(failures, fmt.Errorf("%s names no field that is kept", field))
+		}
+	}
+	for _, window := range slices.Sorted(maps.Keys(lists)) {
+		if !windows[window] {
+			failures = append(failures, fmt.Errorf("%s is under lists, and is no window", window))
+		}
+	}
+	return errors.Join(failures...)
+}
+
 // Every field of the type's JSON, as a path. A list is its element's.
 func (self *sdkSource) fields(name string, path string, within []string) ([]string, error) {
 	if slices.Contains(within, name) {
@@ -431,59 +506,59 @@ func (self *sdkSource) fields(name string, path string, within []string) ([]stri
 	return paths, nil
 }
 
-func goTable(controllers map[string]*viewController) ([]byte, error) {
+func (self *viewsLeg) goTable(controllers map[string]*viewController) ([]byte, error) {
 	var output bytes.Buffer
-	output.WriteString(`//go:build js && wasm && sidecar_page && !ios_extension && !sidecar_http
+	fmt.Fprintf(&output, `//go:build %s
 
-// Code generated by gen_views.go from the sdk's source and page_views.json. DO NOT EDIT.
+// Code generated by gen_views.go from the sdk's source and %s. DO NOT EDIT.
 
 package main
-`)
+`, self.build, self.viewsPath)
 	if 0 < len(controllers) {
 		output.WriteString(`
 import "github.com/urnetwork/sdk"
 `)
 	}
-	output.WriteString(`
+	fmt.Fprintf(&output, `
 // The listeners of the controllers below, each one function.
-type pageControllerListener func()
-`)
+type %sListener func()
+`, self.prefix)
 	changed := map[string]bool{}
 	for _, controller := range controllers {
 		changed[controller.changed] = true
 	}
 	for _, method := range slices.Sorted(maps.Keys(changed)) {
-		fmt.Fprintf(&output, "\nfunc (self pageControllerListener) %s() { self() }\n", method)
+		fmt.Fprintf(&output, "\nfunc (self %sListener) %s() { self() }\n", self.prefix, method)
 	}
-	output.WriteString("\n// Every controller the page may open.\nvar pageControllerOpeners = map[string]*pageControllerOpener{\n")
+	fmt.Fprintf(&output, "\n// Every controller the page may open.\nvar %[1]sOpeners = map[string]*%[1]sOpener{\n", self.prefix)
 	for _, name := range slices.Sorted(maps.Keys(controllers)) {
 		controller := controllers[name]
-		params := goParams(controller.Params)
+		params := self.goParams(controller.Params)
 		if 0 < len(controller.Params) {
-			params = "pageControllerParams" + params
+			params = self.prefix + "Params" + params
 		}
-		fmt.Fprintf(&output, "%q: {\nparams: %s,\nactions: map[string]pageControllerParams{\n", name, params)
+		fmt.Fprintf(&output, "%q: {\nparams: %s,\nactions: map[string]%sParams{\n", name, params, self.prefix)
 		actions := slices.Sorted(maps.Keys(controller.Actions))
 		for _, action := range actions {
-			fmt.Fprintf(&output, "%q: %s,\n", action, goParams(controller.Actions[action].Params))
+			fmt.Fprintf(&output, "%q: %s,\n", action, self.goParams(controller.Actions[action].Params))
 		}
 		snapshotCall := "GetSnapshot()"
 		if controller.since {
 			snapshotCall = "GetSnapshotSince(version)"
 		}
 		fmt.Fprintf(&output, `},
-open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
-	controller := owner.%s(%s)
-	return &pageControllerCalls{
+open: func(owner *sdk.%[2]s, args %[1]sArgs) *%[1]sCalls {
+	controller := owner.%[3]s(%[4]s)
+	return &%[1]sCalls{
 		lifecycle: controller,
-		listen: func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+		listen: func(changed func()) sdk.Sub { return controller.AddListener(%[1]sListener(changed)) },
 		since: func(version int64) (any, int64) {
-			snapshot := controller.%s
+			snapshot := controller.%[5]s
 			return snapshot, snapshot.Version
 		},
-		act: func(action string, args pageControllerArgs) (any, error) {
+		act: func(action string, args %[1]sArgs) (any, error) {
 			switch action {
-`, controller.opener, goArgs(controller.openerParams), snapshotCall)
+`, self.prefix, self.owner, controller.opener, goArgs(controller.openerParams), snapshotCall)
 		for _, name := range actions {
 			action := controller.Actions[name]
 			call := fmt.Sprintf("controller.%s(%s)", action.method, goArgs(action.Params))
@@ -501,13 +576,13 @@ open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 	return format.Source(output.Bytes())
 }
 
-func goParams(params []*viewParam) string {
+func (self *viewsLeg) goParams(params []*viewParam) string {
 	if len(params) == 0 {
 		return "nil"
 	}
 	parts := []string{}
 	for _, param := range params {
-		parts = append(parts, fmt.Sprintf("{%q, pageControllerArg%s}", param.Name, upperFirst(param.Kind)))
+		parts = append(parts, fmt.Sprintf("{%q, %sArg%s}", param.Name, self.prefix, upperFirst(param.Kind)))
 	}
 	return "{" + strings.Join(parts, ", ") + "}"
 }

@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // The person's programs for the apps (DESIGN-COMPUTE §29.6, §29.12 and §15.3's Programs(); PROG-M13-06): the view
 // controller DESIGN-UI.md's T13 (the program list) and T14 (a program's page) bind, and the shell T15 to T18's sheets
@@ -40,9 +40,10 @@
 //	                         (Sidecar.WatchProgramStatus) and read again every ChangeCheckInterval for other devices'
 //	                         statuses; remote: program.status read every StatusCheckInterval. A time-only change, a
 //	                         working run's last active, is no change; a failed read tells nothing
-//	Items(programId, query)  {"step", "run"?, "state"?, "search"?, "cursor"?}: a page of one step's whole item list,
-//	                         read on the device that runs the run (sidecar.ProgramItemsPage), items_elsewhere for a
-//	                         run another device runs; remote: program.items
+//	Items(programId, query)  {"step", "run"?, "state"?, "search"?, "cursor"?, "cells"?}: a page of one step's whole item
+//	                         list, and the whole list as at most that many cells when asked, read on the device that
+//	                         runs the run (sidecar.ProgramItemsPage), items_elsewhere for a run another device runs;
+//	                         remote: program.items
 //
 // The person's acts here (Run, Stop, Favorite) are the app's to confirm in its UI, as D-CORE-13 has every wrapper's: the
 // local list takes them as confirmed, and the remote backend sends them confirmed, so the daemon's /dev/tty rule for a
@@ -212,6 +213,7 @@ type sidecarControlProgramItemsParams struct {
 	State   string `json:"state,omitempty"`
 	Search  string `json:"search,omitempty"`
 	Cursor  string `json:"cursor,omitempty"`
+	Cells   int    `json:"cells,omitempty"`
 }
 
 // Items's query.
@@ -221,6 +223,7 @@ type sidecarProgramsItemsQuery struct {
 	State  string `json:"state,omitempty"`
 	Search string `json:"search,omitempty"`
 	Cursor string `json:"cursor,omitempty"`
+	Cells  int    `json:"cells,omitempty"`
 }
 
 // List's filter.
@@ -273,6 +276,11 @@ func sidecarProgramsJson(value any, err error) (string, error) {
 
 // The list's parts, JSON in and out (see the file header).
 func (self *SidecarPrograms) List(filterJson string) (string, error) {
+	return self.listWithCtx(self.ctx(), filterJson)
+}
+
+// List, ended by ctx as well, for a view that closes before the answer.
+func (self *SidecarPrograms) listWithCtx(ctx context.Context, filterJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		filter := &sidecarProgramsFilter{}
 		if err := sidecarComputeDecode(filterJson, filter); err != nil {
@@ -290,12 +298,12 @@ func (self *SidecarPrograms) List(filterJson string) (string, error) {
 			var result json.RawMessage
 			params := &sidecarControlProgramListParams{Network: sidecarSupportNetwork(remote), Part: string(part), Search: filter.Search,
 				Status: filter.Status}
-			if err := remote.call(self.ctx(), sidecarControlMethodProgramList, params, false, &result); err != nil {
+			if err := remote.call(ctx, sidecarControlMethodProgramList, params, false, &result); err != nil {
 				return "", err
 			}
 			return string(result), nil
 		}
-		return sidecarProgramsJson(list.List(self.ctx(), &sidecar.ProgramListArgs{Part: part, Search: filter.Search,
+		return sidecarProgramsJson(list.List(ctx, &sidecar.ProgramListArgs{Part: part, Search: filter.Search,
 			Status: filter.Status}))
 	})
 }
@@ -303,6 +311,11 @@ func (self *SidecarPrograms) List(filterJson string) (string, error) {
 // A program's page, JSON (sidecar.ProgramPage). Each run can include oldest with only a wait's
 // kind and time. Its original approval or question is still required before acting.
 func (self *SidecarPrograms) Show(programId string) (string, error) {
+	return self.showWithCtx(self.ctx(), programId)
+}
+
+// Show, ended by ctx as well, for a view that closes before the answer.
+func (self *SidecarPrograms) showWithCtx(ctx context.Context, programId string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		id, err := sidecarProgramsId(programId)
 		if err != nil {
@@ -315,12 +328,12 @@ func (self *SidecarPrograms) Show(programId string) (string, error) {
 		if remote != nil {
 			var result json.RawMessage
 			params := &sidecarControlProgramParams{Network: sidecarSupportNetwork(remote), Program: id.String()}
-			if err := remote.call(self.ctx(), sidecarControlMethodProgramShow, params, false, &result); err != nil {
+			if err := remote.call(ctx, sidecarControlMethodProgramShow, params, false, &result); err != nil {
 				return "", err
 			}
 			return sidecarProgramsPairedResult(result)
 		}
-		return list.ShowForDeviceJSON(self.ctx(), id)
+		return sidecarProgramPageJson(ctx, list, id)
 	})
 }
 
@@ -594,6 +607,11 @@ func (self *SidecarPrograms) Status(programId string) (string, error) {
 
 // A page of one step's items of the program's run, JSON in and out (see the file header).
 func (self *SidecarPrograms) Items(programId string, queryJson string) (string, error) {
+	return self.itemsWithCtx(self.ctx(), programId, queryJson)
+}
+
+// Items, ended by ctx as well, for a view that closes before the answer.
+func (self *SidecarPrograms) itemsWithCtx(ctx context.Context, programId string, queryJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		id, err := sidecarProgramsId(programId)
 		if err != nil {
@@ -604,7 +622,7 @@ func (self *SidecarPrograms) Items(programId string, queryJson string) (string, 
 			return "", errSidecarProgramsRequest
 		}
 		args := &sidecar.ProgramItemsArgs{Step: query.Step, State: sidecar.AgentWorkState(query.State), Search: query.Search,
-			Cursor: query.Cursor}
+			Cursor: query.Cursor, Cells: query.Cells}
 		if query.Run != "" {
 			run, err := sidecarProgramsId(query.Run)
 			if err != nil {
@@ -619,13 +637,14 @@ func (self *SidecarPrograms) Items(programId string, queryJson string) (string, 
 		if remote != nil {
 			var result json.RawMessage
 			params := &sidecarControlProgramItemsParams{Network: sidecarSupportNetwork(remote), Program: id.String(),
-				Step: query.Step, Run: query.Run, State: query.State, Search: query.Search, Cursor: query.Cursor}
-			if err := remote.call(self.ctx(), sidecarControlMethodProgramItems, params, false, &result); err != nil {
+				Step: query.Step, Run: query.Run, State: query.State, Search: query.Search, Cursor: query.Cursor,
+				Cells: query.Cells}
+			if err := remote.call(ctx, sidecarControlMethodProgramItems, params, false, &result); err != nil {
 				return "", err
 			}
 			return string(result), nil
 		}
-		return sidecarProgramsJson(list.Items(self.ctx(), id, args))
+		return sidecarProgramsJson(list.Items(ctx, id, args))
 	})
 }
 

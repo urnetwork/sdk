@@ -82,3 +82,31 @@ func NewStringList() *StringList {
 func (self *StringList) Contains(v string) bool {
 	return slices.Contains(self.values, v)
 }
+
+type Int64List struct {
+	exportedList[int64]
+}
+
+func NewInt64List() *Int64List {
+	return &Int64List{
+		exportedList: *newExportedList[int64](),
+	}
+}
+
+func (self *Int64List) Contains(v int64) bool {
+	return slices.Contains(self.values, v)
+}
+
+type IntList struct {
+	exportedList[int]
+}
+
+func NewIntList() *IntList {
+	return &IntList{
+		exportedList: *newExportedList[int](),
+	}
+}
+
+func (self *IntList) Contains(v int) bool {
+	return slices.Contains(self.values, v)
+}

@@ -94,7 +94,9 @@ type Sidecar struct {
 	cancel         context.CancelFunc
 	settings       *SidecarSettings
 	presenceSigner SidecarPresenceSigner
-	events         *sidecarEventDispatch
+	// the app's, which says who is signed in; nil on the remote backend
+	networkSpace *NetworkSpace
+	events       *sidecarEventDispatch
 	// tells the app's components listeners of each deferred attachment (sidecar_component_state.go); nil on the remote
 	// backend, whose components never change
 	componentsNotify *sidecarComponentsNotify
@@ -119,8 +121,13 @@ type Sidecar struct {
 	foreground         bool
 	foregroundHarness  *SidecarHarness
 
+	// held while the bot's harness opens, before every other lock
+	openHarnessLock sync.Mutex
+
 	stateLock sync.Mutex
-	local     *sidecar.Sidecar
+	// the harness the bot opened last (NewHarness), on either backend, nil before one
+	openedHarness *SidecarHarness
+	local         *sidecar.Sidecar
 	// the local backend's instance, closed once the core's run loop has ended
 	instance *sidecar.SidecarInstance
 	// the remote backend (sidecar_backend.go, sidecar_remote.go); nil on the local one
@@ -343,6 +350,7 @@ func newSidecarLocal(
 	self := &Sidecar{
 		ctx:                cancelCtx,
 		cancel:             cancel,
+		networkSpace:       networkSpace,
 		settings:           settings,
 		presenceSigner:     presenceSigner,
 		events:             newSidecarEventDispatch(cancelCtx, eventSettings),
@@ -563,6 +571,14 @@ func checkedSidecarSettingsWith(settings *SidecarSettings, needsStateDir bool, f
 func (self *Sidecar) backends() (*sidecar.Sidecar, sidecarBackend) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	return self.local, self.remote
+}
+
+// The backends of a Sidecar that is open, none of one that closed. Called with stateLock held.
+func (self *Sidecar) openBackendsWithLock() (*sidecar.Sidecar, sidecarBackend) {
+	if self.closed {
+		return nil, nil
+	}
 	return self.local, self.remote
 }
 
@@ -839,8 +855,31 @@ func (self *Sidecar) NewHarness(settingsJson string) (*SidecarHarness, error) {
 		if err == nil && args.local != nil {
 			self.foregroundHarness = harness
 		}
+		if err == nil {
+			self.stateLock.Lock()
+			self.openedHarness = harness
+			self.stateLock.Unlock()
+		}
 		return harness, err
 	})
+}
+
+// The bot's harness, opened where none is: two windows that open at once share one.
+func (self *Sidecar) openBotHarness(settingsJson string) (*SidecarHarness, error) {
+	self.openHarnessLock.Lock()
+	defer self.openHarnessLock.Unlock()
+	if harness := self.botHarness(); harness != nil {
+		return harness, nil
+	}
+	return self.NewHarness(settingsJson)
+}
+
+// The harness the bot opened on this Sidecar, nil before it has: the views of its runs share it, since a second one
+// would take its place as the app's.
+func (self *Sidecar) botHarness() *SidecarHarness {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.openedHarness
 }
 
 // The member's remote harnesses (§7.10 and §15.3, sidecar_remote_harnesses.go).

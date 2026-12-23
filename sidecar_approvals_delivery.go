@@ -5,8 +5,10 @@
 package sdk
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"slices"
 	"strings"
 
@@ -24,7 +26,9 @@ type sidecarDeliveryCard struct {
 	decisions              []string
 	approval, device, run  sidecar.Id
 	channel, text, binding string
-	approve, deny          bool
+	// the review's fields as the person read them, "" for none
+	review        string
+	approve, deny bool
 }
 
 // Accept only an eligible delivery item with positive current evidence.
@@ -50,6 +54,15 @@ func (self *SidecarApprovalItem) deliveryCard(run *Id, binding string, remote bo
 	self.Decisions = newSidecarDecisionList(nil)
 }
 
+// The fields the card shows, only for an item this device may decide.
+func (self *SidecarApprovalItem) deliveryReview(card []byte) {
+	self.DeliveryReview = nil
+	if self.delivery != nil {
+		self.DeliveryReview = newSidecarDeliveryCard(newSidecarJsonObject(card))
+		self.delivery.review = self.DeliveryReview.encoding()
+	}
+}
+
 // A duplicate approval id is never a choice between two rows.
 func (self *SidecarApprovals) bindDeliveries(items []*SidecarApprovalItem) {
 	counts := map[sidecar.Id]int{}
@@ -64,6 +77,7 @@ func (self *SidecarApprovals) bindDeliveries(items []*SidecarApprovalItem) {
 		}
 		if item.delivery == nil || counts[item.delivery.approval] != 1 {
 			item.delivery = nil
+			item.DeliveryReview = nil
 			item.ReviewRunId = nil
 			item.Decisions = newSidecarDecisionList(nil)
 			continue
@@ -92,20 +106,50 @@ func (self *sidecarDeliveryCard) matches(item *SidecarApprovalItem, decision str
 		item.Kind != SidecarApprovalKindRequest || item.Action != sidecarDeliveryReview || item.Template || item.Uses != 1 ||
 		item.Calendar != nil || item.Refused != "" || self.approval != sidecar.Id(item.ApprovalId.id) || self.device != sidecar.Id(item.SidecarId.id) ||
 		self.run != sidecar.Id(item.ReviewRunId.id) || self.channel != item.Channel || self.text != item.Text || self.binding != item.delivery.binding ||
+		self.review != item.DeliveryReview.encoding() ||
 		!slices.Equal(self.decisions, item.Decisions.getAll()) || self.approve != item.Decisions.Contains(SidecarDecisionApprove) || self.deny != item.Decisions.Contains(SidecarDecisionDeny) {
 		return false
 	}
 	return decision == SidecarDecisionApprove && self.approve || decision == SidecarDecisionDeny && self.deny
 }
 
-// Send anyway or Don't send, from the original item the person reviewed.
-// Identifier-only and older peers cannot substitute for this call.
-func (self *SidecarApprovals) DecideDelivery(shown *SidecarApprovalItem, decision string, callback SidecarResultCallback) {
+// The evidence of the original item the person reviewed, nil for one that was
+// copied, edited or read for another view.
+func (self *SidecarApprovals) shownDelivery(shown *SidecarApprovalItem, decision string) *sidecarDeliveryCard {
 	if shown == nil || shown.delivery == nil || shown.delivery.issued != shown || !shown.delivery.matches(shown, decision, self) {
-		self.decide(nil, decision, nil, nil, callback)
-		return
+		return nil
 	}
 	snapshot := *shown.delivery
 	snapshot.issued = nil
-	self.decide(newId([16]byte(snapshot.approval)), decision, nil, &snapshot, callback)
+	return &snapshot
+}
+
+// Send anyway or Don't send, from the original item the person reviewed.
+// Identifier-only and older peers cannot substitute for this call.
+func (self *SidecarApprovals) DecideDelivery(shown *SidecarApprovalItem, decision string, callback SidecarResultCallback) {
+	snapshot := self.shownDelivery(shown, decision)
+	if snapshot == nil {
+		self.decide(nil, decision, nil, nil, callback)
+		return
+	}
+	self.decide(newId([16]byte(snapshot.approval)), decision, nil, snapshot, callback)
+}
+
+// DecideDelivery for a view in Go, which waits for its answer.
+func (self *SidecarApprovals) decideDeliveryWithCtx(ctx context.Context, shown *SidecarApprovalItem, decision string) error {
+	snapshot := self.shownDelivery(shown, decision)
+	if snapshot == nil {
+		return errSidecarDeliveryGone
+	}
+	ctx, cancel := context.WithTimeout(ctx, self.settings.CallTimeout)
+	defer cancel()
+	_, err := self.decideItem(ctx, snapshot.approval, decision, nil, snapshot, func(item *SidecarApprovalItem) error { return nil })
+	switch {
+	case errors.Is(err, sidecar.ErrSidecarActPending):
+		// signed and kept: its post goes again until it lands
+		return nil
+	case errors.Is(err, errSidecarApprovalUnknown), errors.Is(err, errSidecarApprovalDecision):
+		return errSidecarDeliveryGone
+	}
+	return err
 }

@@ -41,13 +41,13 @@ func (self *SidecarApprovals) decideShown(ctx context.Context, shown *SidecarApp
 		card.issued = nil
 		delivery = &card
 	}
-	return self.decideItem(ctx, sidecar.Id(shown.ApprovalId.id), decision, selected, delivery, func(item *SidecarApprovalItem) error {
+	return sidecarApprovalsResultOf(self.decideItem(ctx, sidecar.Id(shown.ApprovalId.id), decision, selected, delivery, func(item *SidecarApprovalItem) error {
 		if !sidecarApprovalSameShown(shown, item) {
 			// what was shown waits no more
 			return errSidecarApprovalUnknown
 		}
 		return nil
-	})
+	}))
 }
 
 // Decides the one pending item of id that check takes; delivery is the card a
@@ -59,12 +59,12 @@ func (self *SidecarApprovals) decideItem(
 	selected []uint32,
 	delivery *sidecarDeliveryCard,
 	check func(item *SidecarApprovalItem) error,
-) *SidecarResult {
+) (value string, err error) {
 	if err := self.callErr(); err != nil {
-		return sidecarApprovalsResultOf("", err)
+		return "", err
 	}
 	if !self.claim(id) {
-		return sidecarApprovalsResultOf("", errSidecarApprovalDecided)
+		return "", errSidecarApprovalDecided
 	}
 	decided := false
 	defer func() {
@@ -76,29 +76,29 @@ func (self *SidecarApprovals) decideItem(
 		err = check(item)
 	}
 	if err != nil {
-		return sidecarApprovalsResultOf("", err)
+		return "", err
 	}
 	if delivery != nil || item.Action == sidecarDeliveryReview {
 		if selected != nil || delivery == nil || !delivery.matches(item, decision, self) {
-			return sidecarApprovalsResultOf("", errSidecarApprovalDecision)
+			return "", errSidecarApprovalDecision
 		}
 	}
 	if item.Decisions == nil || !item.Decisions.Contains(decision) {
-		return sidecarApprovalsResultOf("", errSidecarApprovalDecision)
+		return "", errSidecarApprovalDecision
 	}
 	if selected != nil {
 		// a selection is a calendar write's, each index one of its cards
 		if item.Calendar == nil || item.Calendar.Events == nil {
-			return sidecarApprovalsResultOf("", errSidecarApprovalEvents)
+			return "", errSidecarApprovalEvents
 		}
 		if slices.ContainsFunc(selected, func(index uint32) bool { return int64(item.Calendar.Events.Len()) <= int64(index) }) {
-			return sidecarApprovalsResultOf("", errSidecarApprovalEvents)
+			return "", errSidecarApprovalEvents
 		}
 	}
-	value, err := self.backend.decide(ctx, item, decision, selected, self.signer)
+	value, err = self.backend.decide(ctx, item, decision, selected, self.signer)
 	// a statement signed and kept is a decision made, whatever its post's answer
 	decided = err == nil || errors.Is(err, sidecar.ErrSidecarActPending)
-	return sidecarApprovalsResultOf(value, err)
+	return value, err
 }
 
 // The one item of id that waits now. Two of an id are never a choice.

@@ -24,6 +24,7 @@ func TestSidecarHarnessControlWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodHarnessRespondUi:   sidecar.HarnessDaemonMethodRespondUi,
 		sidecarControlMethodHarnessClose:       sidecar.HarnessDaemonMethodClose,
 		sidecarControlMethodHarnessModelSwitch: sidecar.HarnessDaemonMethodModelSwitch,
+		sidecarControlMethodHarnessWorkEarlier: sidecar.HarnessDaemonMethodWorkEarlier,
 		sidecarHarnessModePrompt:               sidecar.HarnessPromptModePrompt,
 		sidecarHarnessModeSteer:                sidecar.HarnessPromptModeSteer,
 		sidecarHarnessModeFollowUp:             sidecar.HarnessPromptModeFollowUp,
@@ -49,7 +50,7 @@ func TestSidecarHarnessControlWireMatchesTheDaemon(t *testing.T) {
 	prompt := &sidecar.HarnessPromptParams{}
 	strict("harness.prompt", &sidecarControlHarnessPromptParams{Network: "n", Agent: "a", Text: "hi", Mode: sidecarHarnessModeSteer}, prompt)
 	events := &sidecar.HarnessEventsParams{}
-	strict("harness.events", &sidecarControlHarnessEventsParams{Network: "n", Agent: "a", After: 7, WaitMs: 25}, events)
+	strict("harness.events", &sidecarControlHarnessEventsParams{Network: "n", Agent: "a", After: 7, WaitMs: 25, Thread: true}, events)
 	confirmed := true
 	respond := &sidecar.HarnessRespondUiParams{}
 	strict("harness.respond_ui", &sidecarControlHarnessRespondUiParams{Network: "n", Agent: "a",
@@ -59,6 +60,12 @@ func TestSidecarHarnessControlWireMatchesTheDaemon(t *testing.T) {
 	if agent.Name != "helper" || prompt.Mode != sidecarHarnessModeSteer || events.After != 7 || respond.Response == nil ||
 		respond.Response.Confirmed == nil || !*respond.Response.Confirmed || closing.Agent != "a" {
 		t.Errorf("the daemon reads %+v %+v %+v %+v %+v", agent, prompt, events, respond, closing)
+	}
+	earlier := &sidecar.HarnessWorkEarlierParams{}
+	runId := sidecar.NewId()
+	strict("harness.work.earlier", &sidecarControlHarnessWorkEarlierParams{Network: "n", Agent: sidecar.NewId(), Run: runId, Before: 3}, earlier)
+	if earlier.Run != runId || earlier.Before != 3 {
+		t.Errorf("the daemon reads %+v", earlier)
 	}
 	modelSwitch := &sidecar.HarnessModelSwitchParams{}
 	strict("harness.model_switch", &sidecarControlHarnessModelSwitchParams{Network: "n", Agent: "a", Model: "m", Confirm: true}, modelSwitch)

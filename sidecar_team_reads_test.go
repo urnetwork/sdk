@@ -642,18 +642,30 @@ func TestSidecarTeamReadsLocalStaleStateKeepsOrdinaryParts(t *testing.T) {
 	stale("a new Api")
 }
 
-// The daemon method the sdk calls is the one sidecar names and ur daemon registers.
-func TestSidecarTeamReadScopeMethodMatchesUr(t *testing.T) {
-	if sidecar.DaemonMethodTeamReadScope != sidecarControlMethodTeamReadScope ||
-		sidecar.DaemonTeamReadScopeMethod().Name != sidecarControlMethodTeamReadScope {
-		t.Fatalf("the sdk calls %q, sidecar names %q", sidecarControlMethodTeamReadScope, sidecar.DaemonMethodTeamReadScope)
-	}
+// The daemon methods the sdk calls are the ones sidecar names and ur daemon registers.
+func TestSidecarTeamReadMethodsMatchUr(t *testing.T) {
 	source, err := os.ReadFile(filepath.Join("..", "sidecar", "cli", "cmd_team_read.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(source), "urDaemonMethodExtensions = append(urDaemonMethodExtensions") ||
-		!strings.Contains(string(source), "sidecar.DaemonTeamReadScopeMethod()") {
-		t.Fatal("ur daemon does not register the team read scope method")
+	for _, method := range []struct {
+		called, named string
+		method        *sidecar.DaemonMethod
+		constructor   string
+	}{
+		{sidecarControlMethodTeamReadScope, sidecar.DaemonMethodTeamReadScope, sidecar.DaemonTeamReadScopeMethod(), "sidecar.DaemonTeamReadScopeMethod()"},
+		{sidecarControlMethodTeamReadRoles, sidecar.DaemonMethodTeamReadRoles, sidecar.DaemonTeamReadRolesMethod(), "sidecar.DaemonTeamReadRolesMethod()"},
+		{sidecarControlMethodTeamReadWait, sidecar.DaemonMethodTeamReadWait, sidecar.DaemonTeamReadWaitMethod(), "sidecar.DaemonTeamReadWaitMethod()"},
+	} {
+		if method.called != method.named || method.method.Name != method.named {
+			t.Fatalf("the sdk calls %q, sidecar names %q and serves %q", method.called, method.named, method.method.Name)
+		}
+		if !strings.Contains(string(source), "urDaemonMethodExtensions = append(urDaemonMethodExtensions") ||
+			!strings.Contains(string(source), method.constructor) {
+			t.Fatalf("ur daemon does not register %s", method.named)
+		}
+	}
+	if sidecarTeamReadRoleCount != sidecar.DaemonTeamReadRoleCount {
+		t.Fatalf("the sdk asks for %d roles in one call, the daemon answers %d", sidecarTeamReadRoleCount, sidecar.DaemonTeamReadRoleCount)
 	}
 }

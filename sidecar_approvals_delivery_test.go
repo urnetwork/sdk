@@ -24,6 +24,7 @@ func TestDecideDelivery(t *testing.T) {
 	run := NewId()
 	binding := strings.Repeat("ab", 32)
 	item.deliveryCard(run, binding, false)
+	item.deliveryReview([]byte(testReviewCard))
 	backend.set(item)
 	shown := testApprovalItem(approvals.GetPending(), item.ApprovalId)
 	if shown == nil || shown.ReviewRunId == nil || shown.ReviewRunId.Cmp(run) != 0 {
@@ -50,6 +51,7 @@ func TestDecideDelivery(t *testing.T) {
 	if roundtrip.ReviewRunId == nil || roundtrip.ReviewRunId.Cmp(run) != 0 || decide(roundtrip, SidecarDecisionApprove) {
 		t.Fatal("the public navigation target became a decision")
 	}
+	testCheckReviewActions(t, shown.DeliveryReview)
 	copyOfShown := *shown
 	if decide(&copyOfShown, SidecarDecisionApprove) {
 		t.Fatal("a copied SDK struct retained decision authority")
@@ -73,6 +75,10 @@ func TestDecideDelivery(t *testing.T) {
 		func(next *SidecarApprovalItem) { next.Uses = 2 },
 		func(next *SidecarApprovalItem) { next.deliveryCard(run, strings.Repeat("cd", 32), false) },
 		func(next *SidecarApprovalItem) { next.deliveryCard(run, "", false) },
+		func(next *SidecarApprovalItem) {
+			next.deliveryCard(run, binding, false)
+			next.deliveryReview([]byte(strings.Replace(testReviewCard, "b@example.test", "c@example.test", 1)))
+		},
 	} {
 		next := *item
 		change(&next)
@@ -188,5 +194,50 @@ func TestDecideDeliveryListener(t *testing.T) {
 	a.Decisions.Add(SidecarDecisionDeny)
 	if decide(a) || b.Decisions.Len() != 2 || item.Decisions.Len() != 2 || !decide(b) || decide(b) {
 		t.Fatal("mutated or repeated decision, or intact listener refused")
+	}
+}
+
+// A review holds the delivery as it was shown and decides that alone: one that changed since is refused, and so is an
+// id with no delivery that this device can answer.
+func TestReviewDeliveryDecidesWhatItShowed(t *testing.T) {
+	local := newTestSidecarWorld(t).open(t)
+	backend := &testApprovalsBackend{}
+	local.stateLock.Lock()
+	local.approvalsBackend = backend
+	local.stateLock.Unlock()
+	approvals := local.GetApprovals()
+	newItem := func(text string, proof string) *SidecarApprovalItem {
+		item := &SidecarApprovalItem{ApprovalId: NewId(), SidecarId: NewId(), Kind: SidecarApprovalKindRequest, Action: sidecarDeliveryReview,
+			Channel: "device", Uses: 1, Text: text, source: sidecarApprovalSourceRequest,
+			Decisions: newSidecarDecisionList([]string{SidecarDecisionApprove, SidecarDecisionDeny})}
+		item.deliveryCard(NewId(), proof, true)
+		return item
+	}
+	item := newItem("A held delivery", strings.Repeat("5c", 32))
+	unproved := newItem("A delivery of an older daemon", "")
+	backend.set(item, unproved)
+	for name, id := range map[string]*Id{"no id": nil, "an unknown id": NewId(), "a delivery without evidence": unproved.ApprovalId} {
+		if approvals.ReviewDelivery(id) != nil {
+			t.Errorf("%s opened a review", name)
+		}
+	}
+	review := approvals.ReviewDelivery(item.ApprovalId)
+	if review == nil || review.GetItem().Text != item.Text {
+		t.Fatal("the delivery did not open as it was shown")
+	}
+	decide := func(review *SidecarDeliveryDecision) bool {
+		return awaitTestApprovalsResult(t, func(callback SidecarResultCallback) {
+			review.Decide(SidecarDecisionDeny, callback)
+		}).Ok
+	}
+	changed := *item
+	changed.Text = "Another delivery"
+	backend.set(&changed)
+	if decide(review) {
+		t.Fatal("a delivery that changed was decided")
+	}
+	backend.set(item)
+	if !decide(review) || decide(review) {
+		t.Fatal("the review did not decide its delivery once")
 	}
 }

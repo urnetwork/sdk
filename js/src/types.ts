@@ -1668,6 +1668,32 @@ export interface AccountHostOptions {
   byJwt: string;
 }
 
+/** What an action or an opener of a sidecar view takes, by the names of its Go parameters in snake_case. */
+export type SidecarViewArgs = Record<string, string | number | boolean>;
+
+/** What came of an action: "invalid" for one the view does not have, "failed" for a refusal. Its effect shows in the snapshot. */
+export interface SidecarViewAnswer {
+  ok: boolean;
+  code: "" | "invalid" | "failed";
+  value?: string | number | boolean;
+}
+
+/**
+ * SidecarAccountView — one sidecar screen's shared controller. A snapshot is
+ * plain data with a `version`; getSnapshotSince copies out only the rows and
+ * texts that changed since the version held, 0 for none.
+ */
+export interface SidecarAccountView {
+  start(): void;
+  stop(): void;
+  close(): void;
+  getSnapshot(): { version: number } & Record<string, any>;
+  getSnapshotSince(heldVersion: number): { version: number } & Record<string, any>;
+  /** Called at most once a frame; answers how to stop. */
+  addListener(changed: () => void): () => void;
+  act(action: string, args?: SidecarViewArgs): SidecarViewAnswer;
+}
+
 /**
  * AccountHost — the sdk for a signed-in page with no device: the network space
  * api plus the api-only view controllers the account screens are built on.
@@ -1707,6 +1733,12 @@ export interface AccountHost {
   openSidecarShellViewController(storage: SidecarShellStorage): SidecarShellViewController;
   /** Account's list with the five tabs: its rows, groups and order for ur.io/app */
   openAccountRowsViewController(): AccountRowsViewController;
+  /**
+   * A sidecar screen's controller that reads through the api alone, by its name
+   * in account_views.json, such as "computePlans". Null for a name that this
+   * build lacks. Start it when its screen shows, and close it with the screen.
+   */
+  openSidecarViewController(name: string, args?: SidecarViewArgs): SidecarAccountView | null;
 
   getNetworkClients(): Promise<any>;
   removeNetworkClient(clientId: string): Promise<any>;

@@ -446,16 +446,16 @@ type sidecarTeamMembersAnswer struct {
 // A page of the team's people (sidecar_team_actions.go's comment), each with the role the verified config signs where
 // this device reads one.
 func (self *SidecarTeam) Members(requestJson string) (string, error) {
-	return self.members(requestJson, nil)
+	return self.members(context.Background(), requestJson, nil)
 }
 
 // A page of the team's people using the sign-in for the expected member.
 func (self *SidecarTeam) MembersForMember(expectedMemberId string, requestJson string) (string, error) {
-	return self.members(requestJson, &expectedMemberId)
+	return self.members(context.Background(), requestJson, &expectedMemberId)
 }
 
-// Reads and decorates one page, using the captured claims for a bound call.
-func (self *SidecarTeam) members(requestJson string, expectedMemberId *string) (string, error) {
+// Reads and decorates one page, using the captured claims for a bound call. Ends with callerCtx.
+func (self *SidecarTeam) members(callerCtx context.Context, requestJson string, expectedMemberId *string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request := &struct {
 			After *Id `json:"after,omitempty"`
@@ -471,6 +471,7 @@ func (self *SidecarTeam) members(requestJson string, expectedMemberId *string) (
 		page := &sidecarTeamMembersPage{}
 		ctx, cancel := self.callCtx()
 		defer cancel()
+		defer context.AfterFunc(callerCtx, cancel)()
 		credential, refusal := self.callMemberRoute(ctx, expectedMemberId, func(ctx context.Context, api *Api, session *apiTeamMemberSession) ([]byte, error) {
 			return api.teamMembersFor(ctx, after, session)
 		}, page)
@@ -755,6 +756,13 @@ func (self *SidecarTeam) RemoveMember(requestJson string) (string, error) {
 			answer.DeactivatedClientCount, answer.RevokedAuthKeyCount = result.DeactivatedClientCount, result.RevokedAuthKeyCount
 			answer.DeletedApiKeyCount = result.DeletedApiKeyCount
 			answer.BundleStillAdmits, answer.Note = result.BundleStillAdmits, self.boundedMessage(result.Note)
+		}
+		if signed, ok := self.core.signedMembers(); ok {
+			if _, held := signed.role(sidecar.Id(memberId.id)); !held {
+				// never admitted: the denial is all there is. Were the member added at a newer state than this one, State
+				// lists the removal as owed once it is read
+				return self.answer(answer, nil)
+			}
 		}
 		revocation, err := self.core.signMemberRevoke(ctx, sidecar.Id(memberId.id))
 		if err != nil {

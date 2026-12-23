@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // A program's export for the apps (DESIGN-COMPUTE §29.7, §15.3; PROG-M13-08): T15's export sheet and its write, a pair as
 // every program act's is (sidecar_programs.go). ReviewExport answers the sheet (sidecar.ProgramExportReview's JSON) with
@@ -11,6 +11,7 @@
 package sdk
 
 import (
+	"context"
 	"encoding/json"
 
 	"github.com/urnetwork/sidecar"
@@ -64,6 +65,11 @@ func (self *SidecarPrograms) exportBackend() (*sidecar.ProgramExport, sidecarBac
 // Reviews the program's export, options JSON (history, proposal, citations and binary, "" for none): the sheet with its review id, JSON
 // (sidecar.ProgramExportReview). Nothing is written.
 func (self *SidecarPrograms) ReviewExport(programId string, optionsJson string) (string, error) {
+	return self.reviewExportWithCtx(self.ctx(), programId, optionsJson)
+}
+
+// ReviewExport, ended by ctx as well, for a view that closes before the answer.
+func (self *SidecarPrograms) reviewExportWithCtx(ctx context.Context, programId string, optionsJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		id, err := sidecarProgramsId(programId)
 		if err != nil {
@@ -82,12 +88,12 @@ func (self *SidecarPrograms) ReviewExport(programId string, optionsJson string) 
 			var result json.RawMessage
 			params := &sidecarControlProgramExportReviewParams{Network: sidecarSupportNetwork(remote), Program: id.String(),
 				History: options.History, Proposal: options.Proposal, Citations: options.Citations, Binary: options.Binary}
-			if err := remote.call(self.ctx(), sidecarControlMethodProgramExportReview, params, true, &result); err != nil {
+			if err := remote.call(ctx, sidecarControlMethodProgramExportReview, params, true, &result); err != nil {
 				return "", err
 			}
 			return string(result), nil
 		}
-		return sidecarProgramsJson(exporter.Review(self.ctx(), &sidecar.ProgramExportArgs{ProgramId: id, History: options.History, Proposal: options.Proposal, Citations: options.Citations, Binary: options.Binary}, true))
+		return sidecarProgramsJson(exporter.Review(ctx, &sidecar.ProgramExportArgs{ProgramId: id, History: options.History, Proposal: options.Proposal, Citations: options.Citations, Binary: options.Binary}, true))
 	})
 }
 

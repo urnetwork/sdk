@@ -122,6 +122,16 @@ func NewAccountHost(this js.Value, args []js.Value) any {
 		return jsAccountDeletionViewController(vc, vc.Close)
 	})
 
+	// openSidecarViewController(name, args?): a sidecar screen's controller over the api
+	// alone (account_controllers.go); null for a name account_views.json lacks
+	m["openSidecarViewController"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		opened := js.Undefined()
+		if 1 < len(args) {
+			opened = args[1]
+		}
+		return openAccountController(api, accountControllerOpeners, stringArg(args, 0), opened)
+	})
+
 	// ── api methods (Promise<result json>) ───────────────────────────────────
 	m["getNetworkClients"] = promiseMethod(func(args []js.Value) js.Value {
 		return apiPromise(func(cb connect.ApiCallback[*sdk.NetworkClientsResult]) {

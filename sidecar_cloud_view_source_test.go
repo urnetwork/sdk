@@ -1,0 +1,207 @@
+//go:build !ios_extension && !sidecar_http && !js
+
+package sdk
+
+// The person's own cloud as the pages ask it, over a daemon that a test answers for.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar"
+)
+
+func newTestCloudCoreSource(t *testing.T, handle func(method string, params json.RawMessage) (any, error)) (*sidecarCloudCoreSource, *testCloudDaemon) {
+	t.Helper()
+	daemon := newTestCloudDaemon(func(method string, params json.RawMessage, confirmed bool) (any, error) {
+		return handle(method, params)
+	})
+	owner := newTestEnrolledSidecar(t)
+	func() {
+		owner.stateLock.Lock()
+		defer owner.stateLock.Unlock()
+		owner.cloudSetup = newSidecarCloudSetup(&sidecarComputeArgs{remote: daemon}, owner)
+	}()
+	return &sidecarCloudCoreSource{owner: owner}, daemon
+}
+
+func testCloudStack(kindId string) *sidecar.CloudStackStatus {
+	stackId, sidecarId := sidecar.NewId(), sidecar.NewId()
+	return &sidecar.CloudStackStatus{
+		StackId: stackId,
+		Record: &sidecar.CloudStackRecord{
+			StackId: stackId, Cloud: sidecar.CloudGcp, Kind: kindId, Shape: "cpu-2", Region: "us-central1", MachineType: "n2d-standard-2",
+			DataDiskGiB: 20, Store: true, Step: sidecar.CloudStepDesignate, SidecarId: &sidecarId,
+			Resources: &sidecar.CloudStackResources{Account: "synthetic-project"},
+		},
+	}
+}
+
+// What the clouds offer is read as the wizard answers it, and a store on this
+// device is one a machine can take.
+func TestSidecarCloudSourceReads(t *testing.T) {
+	source, daemon := newTestCloudCoreSource(t, func(method string, params json.RawMessage) (any, error) {
+		return []*sidecar.CloudOffer{{
+			Cloud: sidecar.CloudGcp, Kinds: []string{sidecar.CloudKindIndexer}, Shapes: []string{"cpu-2"},
+			MachineTypes: map[string]string{"cpu-2": "n2d-standard-2"}, SignIn: true,
+		}}, nil
+	})
+	reading, err := source.reading(context.Background())
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, len(reading.listed), 1)
+	connect.AssertEqual(t, reading.listed[0].cloudId, SidecarCloudGoogle)
+	connect.AssertEqual(t, reading.listed[0].signsIn, true)
+	connect.AssertEqual(t, reading.unhosted, true)
+	connect.AssertEqual(t, daemon.methods(), []string{sidecarControlMethodCloudClouds})
+	connect.AssertEqual(t, source.signsIn(), false)
+}
+
+// A cloud this build offers none of is not there, and a refusal keeps its id
+// and its own words.
+func TestSidecarCloudSourceRefusals(t *testing.T) {
+	refusal := ""
+	source, _ := newTestCloudCoreSource(t, func(method string, params json.RawMessage) (any, error) {
+		return nil, errors.New(refusal)
+	})
+	refusal = "CLOUD_NOT_OFFERED: no cloud here"
+	_, err := source.reading(context.Background())
+	var unread *sidecarReadError
+	if !errors.As(err, &unread) || unread.state != SidecarReadUnavailable || unread.id != SidecarCloudErrorNotOffered {
+		t.Fatalf("a cloud not offered: %v", err)
+	}
+
+	refusal = "CLOUD_HOLDS_STORE: this machine holds the network's store"
+	err = source.delete(context.Background(), sidecar.NewId().String(), false)
+	var refused *sidecarCloudRefusal
+	if !errors.As(err, &refused) || refused.id != "CLOUD_HOLDS_STORE" || refused.text != "this machine holds the network's store" {
+		t.Fatalf("a refused delete: %#v", err)
+	}
+
+	// a key that is no machine's asks nothing
+	if _, err := source.machine(context.Background(), "not a key"); !errors.As(err, &unread) {
+		t.Fatalf("a machine of no key: %v", err)
+	}
+}
+
+// Each machine is shown as the cloud and its record have it, and each act on one
+// goes to the daemon once, confirmed, with what the person chose.
+func TestSidecarCloudSourceMachines(t *testing.T) {
+	indexer, enclave := testCloudStack(sidecar.CloudKindIndexer), testCloudStack(sidecar.CloudKindAgentsEnclave)
+	indexer.Vm = &sidecar.CloudVmStatus{State: "stopped"}
+	source, daemon := newTestCloudCoreSource(t, func(method string, params json.RawMessage) (any, error) {
+		switch method {
+		case sidecarControlMethodCloudStacks:
+			return []*sidecar.CloudStackStatus{indexer, enclave}, nil
+		case sidecarControlMethodCloudStatus:
+			return enclave, nil
+		case sidecarControlMethodCloudStart, sidecarControlMethodCloudResize, sidecarControlMethodCloudDelete:
+			return map[string]any{}, nil
+		}
+		return nil, errors.New("unexpected " + method)
+	})
+	ctx := context.Background()
+	machines, err := source.machines(ctx)
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, len(machines), 2)
+	first := machines[0]
+	connect.AssertEqual(t, first.Key, indexer.StackId.String())
+	connect.AssertEqual(t, first.StateId, SidecarCloudMachineStopped)
+	connect.AssertEqual(t, first.AccountName, "synthetic-project")
+	connect.AssertEqual(t, first.DiskByteCount, int64(20<<30))
+	connect.AssertEqual(t, first.HoldsStore, true)
+	connect.AssertEqual(t, first.ConfidentialId, "")
+	connect.AssertEqual(t, machines[1].ConfidentialId, "sev-snp")
+	machine, err := source.machine(ctx, enclave.StackId.String())
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, machine.Key, enclave.StackId.String())
+
+	connect.AssertEqual(t, source.start(ctx, first.Key), nil)
+	connect.AssertEqual(t, source.resize(ctx, first.Key, "cpu-4", 40), nil)
+	connect.AssertEqual(t, source.delete(ctx, first.Key, true), nil)
+	calls := daemon.taken()[2:]
+	connect.AssertEqual(t, len(calls), 3)
+	if slices.ContainsFunc(calls, func(call testComputeDaemonCall) bool { return !call.confirmed }) {
+		t.Fatal("an act went without the person's confirmation")
+	}
+	resize := &sidecarControlCloudResizeParams{}
+	connect.AssertEqual(t, json.Unmarshal(calls[1].params, resize), nil)
+	connect.AssertEqual(t, resize.StackId, indexer.StackId)
+	connect.AssertEqual(t, resize.Shape, "cpu-4")
+	connect.AssertEqual(t, resize.DataDiskGiB, int64(40))
+	remove := &sidecarControlCloudDeleteParams{}
+	connect.AssertEqual(t, json.Unmarshal(calls[2].params, remove), nil)
+	connect.AssertEqual(t, remove.DeleteStore, true)
+}
+
+// A price is of the machine and the disk asked for, and its plan is made once.
+func TestSidecarCloudSourceMakes(t *testing.T) {
+	stack := testCloudStack(sidecar.CloudKindIndexer)
+	diskGib := int64(0)
+	source, _ := newTestCloudCoreSource(t, func(method string, params json.RawMessage) (any, error) {
+		switch method {
+		case sidecarControlMethodCloudPlan:
+			args := &sidecar.CloudPlanArgs{}
+			if err := json.Unmarshal(params, args); err != nil {
+				return nil, err
+			}
+			if diskGib != 0 {
+				args.DataDiskGiB = diskGib
+			}
+			return testCloudPlanReply(args), nil
+		case sidecarControlMethodCloudCreate:
+			request := &sidecar.CloudCreateParams{}
+			if err := json.Unmarshal(params, request); err != nil {
+				return nil, err
+			}
+			// the daemon makes the machine it was given the id of
+			stack.Record.StackId = *request.NewStackId
+			return &sidecar.CloudCreateResult{Record: stack.Record}, nil
+		}
+		return nil, errors.New("unexpected " + method)
+	})
+	ctx := context.Background()
+	choice := SidecarCloudChoice{
+		CloudId: SidecarCloudGoogle, KindId: SidecarCloudKindIndexer, RegionId: "us-central1", SizeId: "cpu-2", DiskGib: 20,
+	}
+	priced, err := source.price(ctx, choice, []string{"search"})
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, priced.price.MonthlyMicros, int64(37_230_000))
+	connect.AssertEqual(t, priced.price.DiskMicros, int64(730_000))
+
+	states := []string{}
+	tell := func(machine *SidecarCloudMachine) { states = append(states, machine.StateId) }
+	connect.AssertEqual(t, source.create(ctx, priced.planId, tell), nil)
+	connect.AssertEqual(t, states[len(states)-1], SidecarCloudMachineRunning)
+	states = nil
+	connect.AssertEqual(t, source.create(ctx, priced.planId, tell), nil)
+	connect.AssertEqual(t, states, []string{SidecarCloudMachineFailed})
+
+	diskGib = 50
+	if _, err := source.price(ctx, choice, nil); err == nil {
+		t.Fatal("a price of another disk was given")
+	}
+}
+
+// A page that goes away waits for no answer.
+func TestSidecarCloudSourceStops(t *testing.T) {
+	asked, answered := make(chan struct{}), make(chan struct{})
+	source, _ := newTestCloudCoreSource(t, func(method string, params json.RawMessage) (any, error) {
+		close(asked)
+		<-answered
+		return []*sidecar.CloudOffer{}, nil
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	ends := make(chan error, 1)
+	go func() {
+		_, err := source.reading(ctx)
+		ends <- err
+	}()
+	<-asked
+	cancel()
+	connect.AssertEqual(t, <-ends, context.Canceled)
+	close(answered)
+}

@@ -68,6 +68,7 @@ import (
 // The daemon's calendar link methods, as calendar_daemon.go names them.
 const (
 	sidecarControlMethodCalendarLinkLs      = sidecar.DaemonMethodCalendarLinkLs
+	sidecarControlMethodCalendarLinkMember  = sidecar.DaemonMethodCalendarLinkMember
 	sidecarControlMethodCalendarLinkCheck   = sidecar.DaemonMethodCalendarLinkCheck
 	sidecarControlMethodCalendarLinkSet     = sidecar.DaemonMethodCalendarLinkSet
 	sidecarControlMethodCalendarLinkRm      = sidecar.DaemonMethodCalendarLinkRm
@@ -230,8 +231,8 @@ func (self *SidecarCalendar) Links() (string, error) {
 	})
 }
 
-// Lists an expected member's redacted links on the native backend. An identity mismatch answers the calendar
-// refusal JSON. A malformed member ID or a daemon-backed Sidecar answers an error.
+// Lists an expected member's redacted links. An identity mismatch answers the calendar refusal JSON. A malformed
+// member ID, or a daemon that does not serve the member's list, answers an error.
 func (self *SidecarCalendar) LinksForMember(expectedMemberId string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		memberId, err := sidecar.ParseId(expectedMemberId)
@@ -243,7 +244,10 @@ func (self *SidecarCalendar) LinksForMember(expectedMemberId string) (string, er
 			return "", err
 		}
 		if remote != nil {
-			return "", ErrSidecarComputeNotBuilt
+			// never the list with no member, which an older daemon has
+			answer, err := self.remoteJson(remote, sidecarControlMethodCalendarLinkMember,
+				&sidecar.DaemonCalendarMemberParams{Network: sidecarCalendarNetwork(remote), MemberId: memberId}, false)
+			return answer, sidecarRemoteError(err)
 		}
 		return sidecarCalendarJson(local.CalendarLinksForMember(self.ctx(), memberId))
 	})

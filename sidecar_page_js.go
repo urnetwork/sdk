@@ -9,6 +9,7 @@ package sdk
 import (
 	"context"
 	"errors"
+	"sync"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -16,6 +17,15 @@ import (
 // What a js Sidecar has of the page's Worker.
 type sidecarPageCore struct {
 	core *sidecar.Sidecar
+	// a test's, in place of the core's (sidecar_harness_work_page.go)
+	harness     *sidecar.Harness
+	disclosures *sidecarDisclosureMemory
+	// none: a page only writes its log, and no screen reads it (DESIGN-COMPUTE.md
+	// 28.7)
+	supportLog *sidecarSupportLog
+	localWork  sync.WaitGroup
+	// made at the first call, under the Sidecar's stateLock
+	programs *SidecarPrograms
 }
 
 var errSidecarPageRemote = errors.New("the page's sidecar has no daemon")
@@ -24,20 +34,110 @@ var errSidecarPageRemote = errors.New("the page's sidecar has no daemon")
 // They end with ctx or its Close, neither of which closes the core.
 func NewSidecarOfPage(ctx context.Context, core *sidecar.Sidecar) *Sidecar {
 	cancelCtx, cancel := context.WithCancel(ctx)
-	return &Sidecar{
+	remoteSettings := defaultSidecarRemoteSettings()
+	self := &Sidecar{
 		ctx:             cancelCtx,
 		cancel:          cancel,
 		settings:        DefaultSidecarSettings(),
 		sidecarPageCore: sidecarPageCore{core: core},
+		events:          make(chan *SidecarEvent, remoteSettings.EventQueueSize),
 		listeners:       map[int]SidecarEventListener{},
 		// it answers as one whose daemon is gone, and nothing dials
 		remote: newSidecarRemoteBackend(cancelCtx, func(ctx context.Context) (sidecarControlChannel, error) {
 			return nil, errSidecarPageRemote
-		}, defaultSidecarRemoteSettings(), nil, nil),
+		}, remoteSettings, nil, nil),
 	}
+	if core != nil {
+		// the callback does not block: a full queue drops the event, and a screen
+		// reads where things stand
+		remove := core.AddEventCallback(func(event sidecar.SidecarEvent) {
+			select {
+			case self.events <- newSidecarEventOf(&event):
+			default:
+			}
+		})
+		context.AfterFunc(cancelCtx, remove)
+		go self.deliver()
+	}
+	return self
+}
+
+// The core's state: locked, unenrolled, offline, online or revoked.
+func (self *Sidecar) GetState() string {
+	if self.core == nil || self.ctx.Err() != nil {
+		return sidecarRemoteStateUnenrolled
+	}
+	return string(self.core.Status().State)
+}
+
+// The state's reason, empty where the state has none.
+func (self *Sidecar) GetStateReason() string {
+	if self.core == nil || self.ctx.Err() != nil {
+		return ""
+	}
+	return string(self.core.Status().Reason)
+}
+
+// This browser's sidecar_id, nil before it has one.
+func (self *Sidecar) GetSidecarId() *Id {
+	if self.core == nil {
+		return nil
+	}
+	identity := self.core.Identity()
+	if identity == nil {
+		return nil
+	}
+	return newId([16]byte(identity.SidecarId))
+}
+
+// What follows the core's events ends with the Sidecar.
+func (self *Sidecar) eventsCtx() context.Context {
+	return self.ctx
 }
 
 // The core, and no daemon.
 func (self *Sidecar) backends() (core *sidecar.Sidecar, remote sidecarBackend) {
 	return self.core, nil
+}
+
+// The core of a Sidecar that is open, none of one that closed. Called with
+// stateLock held.
+func (self *Sidecar) openBackendsWithLock() (*sidecar.Sidecar, sidecarBackend) {
+	if self.closed {
+		return nil, nil
+	}
+	return self.core, nil
+}
+
+// What a compute wrapper calls: the page's core, and no daemon.
+type sidecarComputeArgs struct {
+	ctx    context.Context
+	local  *sidecar.Sidecar
+	remote sidecarBackend
+}
+
+// See sidecar.go's.
+func (self *Sidecar) computeArgs() *sidecarComputeArgs {
+	return &sidecarComputeArgs{ctx: self.ctx, local: self.core}
+}
+
+// See sidecar_close.go's. Its Close leaves the core open, and so waits for none.
+func (self *Sidecar) beginLocalWork() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.closed {
+		return false
+	}
+	self.localWork.Add(1)
+	return true
+}
+
+// The person's programs in the page's core. They end with the Sidecar's ctx.
+func (self *Sidecar) Programs() *SidecarPrograms {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.programs == nil {
+		self.programs = newSidecarPrograms(&sidecarComputeArgs{ctx: self.ctx, local: self.core})
+	}
+	return self.programs
 }

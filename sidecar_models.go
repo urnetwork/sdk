@@ -68,6 +68,10 @@ type SidecarModels struct {
 	cancel context.CancelFunc
 
 	listeners *connect.CallbackList[SidecarModelsListener]
+	// the screens' controllers, which hear a pull's news apart from a change of
+	// the settings or the files
+	changeCallbacks *connect.CallbackList[func()]
+	pullCallbacks   *connect.CallbackList[func(status *sidecar.InferPullStatus)]
 
 	stateLock sync.Mutex
 	// the local core's pulls, made at the first local Pull
@@ -117,38 +121,22 @@ func defaultSidecarModelsSettings() *sidecarModelsSettings {
 	}
 }
 
-// The daemon's model methods, as infer_daemon.go names them; TestModelsControlWireMatchesTheDaemon holds them to that
-// source on the legs that build it.
+// The daemon's model methods that this file alone calls, as infer_daemon.go names them, and the others in
+// sidecar_models_change.go; TestModelsControlWireMatchesTheDaemon holds them to that source on the legs that build it.
 const (
-	sidecarControlMethodModelsList     = "models.list"
-	sidecarControlMethodModelsPull     = "models.pull"
-	sidecarControlMethodModelsRemove   = "models.remove"
-	sidecarControlMethodModelsSettings = "models.settings"
-	sidecarControlMethodModelsSet      = "models.set"
+	sidecarControlMethodModelsPull   = "models.pull"
+	sidecarControlMethodModelsRemove = "models.remove"
 )
 
-// The params the daemon's model methods take, as infer_daemon.go names them; the daemon reads params strictly.
-type sidecarControlModelsParams struct {
-	Network string `json:"network,omitempty"`
-}
-
-// models.pull's, without follow, and models.remove's.
+// models.pull's params, without follow, and models.remove's; the daemon reads params strictly.
 type sidecarControlModelsNameParams struct {
 	Network string `json:"network,omitempty"`
 	Name    string `json:"name"`
 }
 
-// models.set's: the change beside the network.
-type sidecarControlModelsSetParams struct {
-	Network string `json:"network,omitempty"`
-	*sidecar.InferModelsChange
-}
-
 var (
 	// What Models answers with neither a local core nor a remote backend: a closed Sidecar.
 	errSidecarModelsNoCore = errors.New("models: this Sidecar has no core, local or remote")
-	// A request the method cannot take; the text names no value it held.
-	errSidecarModelsRequest = errors.New("models: the request is malformed")
 	// Remove while this Models() pulls the model.
 	errSidecarModelsPullRunning = errors.New("models: the model is being pulled; remove it once the pull ends")
 )
@@ -197,6 +185,9 @@ func newSidecarModels(args *sidecarComputeArgs) *SidecarModels {
 		cancel:    cancel,
 		listeners: connect.NewCallbackList[SidecarModelsListener](),
 		namePulls: map[string]*sidecarModelsPull{},
+
+		changeCallbacks: connect.NewCallbackList[func()](),
+		pullCallbacks:   connect.NewCallbackList[func(status *sidecar.InferPullStatus)](),
 	}
 }
 
@@ -419,11 +410,25 @@ func (self *SidecarModels) tell(pull *sidecarModelsPull, status *sidecar.InferPu
 		}()
 		sidecarModelsTell(listeners, status)
 	}()
-	self.changed()
+	for _, pulled := range self.pullCallbacks.Get() {
+		connect.HandleError(func() {
+			pulled(status)
+		})
+	}
+	self.tellListeners()
+}
+
+// Tells this Models' listeners and controllers that the settings or the files
+// changed.
+func (self *SidecarModels) changed() {
+	for _, changed := range self.changeCallbacks.Get() {
+		connect.HandleError(changed)
+	}
+	self.tellListeners()
 }
 
 // Tells this Models' listeners its state changed.
-func (self *SidecarModels) changed() {
+func (self *SidecarModels) tellListeners() {
 	for _, listener := range self.listeners.Get() {
 		connect.HandleError(func() {
 			listener.ModelsChanged()
@@ -496,6 +501,15 @@ func (self *SidecarModels) poll(pull *sidecarModelsPull, remote sidecarBackend, 
 // The pulls this Models() follows now and those that ended since, each's newest status, JSON: {"pulls": [...]}, by
 // name. A pull's end stays until the model is pulled again or removed.
 func (self *SidecarModels) Pulls() string {
+	encoded, err := json.Marshal(&sidecarModelsPulls{Pulls: self.pullStatuses()})
+	if err != nil {
+		return `{"pulls":[]}`
+	}
+	return string(encoded)
+}
+
+// The pulls of Pulls, by name.
+func (self *SidecarModels) pullStatuses() []*sidecar.InferPullStatus {
 	statuses := func() []*sidecar.InferPullStatus {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
@@ -512,11 +526,7 @@ func (self *SidecarModels) Pulls() string {
 	slices.SortFunc(statuses, func(a *sidecar.InferPullStatus, b *sidecar.InferPullStatus) int {
 		return strings.Compare(a.Name, b.Name)
 	})
-	encoded, err := json.Marshal(&sidecarModelsPulls{Pulls: statuses})
-	if err != nil {
-		return `{"pulls":[]}`
-	}
-	return string(encoded)
+	return statuses
 }
 
 // Deletes every state of name's local model on this device (on a remote backend, on the daemon's): whole, part, the
@@ -603,47 +613,14 @@ func (self *SidecarModels) SetSettings(changeJson string) error {
 		if err := decoder.Decode(change); err != nil {
 			return fmt.Errorf("%w: %w", errSidecarModelsRequest, err)
 		}
-		if change.Residency != nil {
-			if err := change.Apply(&sidecar.HarnessModelsKey{}); err != nil {
-				return fmt.Errorf("%w: %w", errSidecarModelsRequest, err)
-			}
-		}
-
-		if mode := change.CacheLonger; mode != nil {
-			rest := *change
-			rest.CacheLonger = nil
-			if !rest.Empty() || *mode != sidecar.HarnessCacheLongerAuto && *mode != sidecar.HarnessCacheLongerOff {
-				return errSidecarModelsRequest
-			}
-		}
-		if change.Empty() {
-			return fmt.Errorf("%w: no change", errSidecarModelsRequest)
+		if err := sidecarCheckModelsChange(change); err != nil {
+			return err
 		}
 		local, remote, err := self.backend()
 		if err != nil {
 			return err
 		}
-		if remote != nil {
-			// the Confirm method, sent confirmed: the person changed it in the app's UI
-			params := &sidecarControlModelsSetParams{Network: sidecarSupportNetwork(remote), InferModelsChange: change}
-			reply, err := self.remoteJson(remote, sidecarControlMethodModelsSet, params, true)
-			if err != nil {
-				return err
-			}
-			if change.AnySeller != nil || change.AddSeller != "" || change.RemoveSeller != "" || change.Residency != nil {
-				var after sidecar.InferModelsSettings
-				if json.Unmarshal([]byte(reply), &after) != nil || change.CheckPlacementReply(&after) != nil {
-					return fmt.Errorf("%w: the daemon did not confirm the placement setting", errSidecarModelsRequest)
-				}
-			}
-
-			if mode := change.CacheLonger; mode != nil {
-				var after sidecar.InferModelsSettings
-				if json.Unmarshal([]byte(reply), &after) != nil || after.CacheLonger != *mode {
-					return fmt.Errorf("%w: the daemon did not confirm the cache setting", errSidecarModelsRequest)
-				}
-			}
-		} else if _, err := local.InferSetModels(self.ctx, change); err != nil {
+		if err := sidecarSetModels(self.ctx, local, remote, change); err != nil {
 			return err
 		}
 		self.changed()
@@ -672,7 +649,7 @@ func (self *Sidecar) ModelEgresses() string {
 			Choices []sidecar.ModelEgressChoice `json:"choices"`
 		}{Choices: []sidecar.ModelEgressChoice{}}
 		if remote != nil {
-			err = remote.call(models.ctx, "models.egresses", &sidecarControlModelsParams{Network: sidecarSupportNetwork(remote)}, false, &result)
+			err = remote.call(models.ctx, sidecarControlMethodModelsEgresses, &sidecarControlModelsParams{Network: sidecarSupportNetwork(remote)}, false, &result)
 		} else {
 			result.Choices, err = local.ModelEgresses()
 		}

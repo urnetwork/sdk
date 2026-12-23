@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // The support push topic's side of the apps' support conversation (DESIGN-COMPUTE §28.9, FB section 7; owner decision
 // 783): what an app binds so support's reply reaches its person, on the Support tab or, with the app closed, as a
@@ -210,6 +210,11 @@ func (self *SidecarSupport) unread(
 	if remote == nil {
 		return client.UnreadReplies()
 	}
+	return sidecarSupportUnreadOfDaemon(ctx, remote)
+}
+
+// The sum of the unread replies of the daemon's stubs for the person.
+func sidecarSupportUnreadOfDaemon(ctx context.Context, remote sidecarBackend) (int, error) {
 	reply := &sidecarControlSupportListReply{}
 	params := &sidecarControlSupportParams{Network: sidecarSupportNetwork(remote)}
 	if err := remote.call(ctx, sidecarControlMethodSupportList, params, false, reply); err != nil {

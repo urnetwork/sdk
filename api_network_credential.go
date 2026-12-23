@@ -359,6 +359,28 @@ func credentialNetworkId(byJwt string) (connect.Id, bool) {
 	return networkId, true
 }
 
+// credentialMemberId reads the person a credential acts as in its network,
+// without verifying it: its member_id, or its user_id in a personal network,
+// whose credentials have no member_id. An owner keeps that id as the member's
+// when the network becomes a team in place. A member_id that is no id, null
+// too, names nobody, as the core reads it: it is never read as the user's.
+func credentialMemberId(byJwt string) (connect.Id, bool) {
+	claims, ok := unverifiedCredentialClaims(byJwt)
+	if !ok {
+		return connect.Id{}, false
+	}
+	value, ok := claims["member_id"]
+	if !ok {
+		value = claims["user_id"]
+	}
+	text, _ := value.(string)
+	memberId, err := connect.ParseId(text)
+	if err != nil || memberId == (connect.Id{}) {
+		return connect.Id{}, false
+	}
+	return memberId, true
+}
+
 // sameNetworkOrUnknown is false only when both credentials name a network and
 // the networks differ
 func sameNetworkOrUnknown(a string, b string) bool {

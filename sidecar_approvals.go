@@ -48,6 +48,8 @@
 //	          presence, the signer countersigning the act of that one decision beside the identity key's signature, so
 //	          a passkey never approves alone (§16.6, D-MCP-43), and the remote one signs none on presence (the decide
 //	          row)
+//	open      OpenDeviceAdmission lists a colleague's waiting device, which no event raises on an admin's own: the core
+//	          reads that device's binding and answers an item with the safety number to compare (TM3)
 //	listen    AddPendingListener hears GetPending's list again after each event of a kind that may change it, after
 //	          each Decide, and every PendingRefreshInterval while a listener is added, for what no event announces
 //
@@ -63,6 +65,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -94,6 +97,8 @@ type sidecarApprovalsSettings struct {
 	// How often an open other-device reader samples its sign-in and enrolled actor for a permanent change, so its
 	// invalidation reaches an idle review: 250 ms.
 	OtherDeviceWatchInterval time.Duration
+	// How often an open review of other devices asks the daemon that holds it whether it still stands.
+	OtherDeviceRemoteWatchInterval time.Duration
 }
 
 // The defaults, a fresh value each call.
@@ -104,6 +109,8 @@ func defaultSidecarApprovalsSettings() *sidecarApprovalsSettings {
 		PendingRefreshInterval:   60 * time.Second,
 		DecidedMaxCount:          1024,
 		OtherDeviceWatchInterval: 250 * time.Millisecond,
+		// each is a call on the app's one session with the daemon
+		OtherDeviceRemoteWatchInterval: 2 * time.Second,
 	}
 }
 
@@ -144,7 +151,10 @@ var (
 type SidecarApprovalItem struct {
 	// An app delivery review's navigation target. The proof stays in this process.
 	ReviewRunId *Id `json:"review_run_id,omitempty"`
-	delivery    *sidecarDeliveryCard
+	// What that review says and what waits on it, as fields, beside Text, which stays the whole of the request. Nil for
+	// any other request, and where an older core sends the text alone.
+	DeliveryReview *SidecarDeliveryReview `json:"delivery_review,omitempty"`
+	delivery       *sidecarDeliveryCard
 	// What Decide takes; nil for a request this device shows refused, which takes no decision.
 	ApprovalId *Id `json:"approval_id,omitempty"`
 	// One of the SidecarApprovalKind values, or a kind a later core adds, which an app shows as it shows a kind it
@@ -155,6 +165,11 @@ type SidecarApprovalItem struct {
 	SidecarId *Id `json:"sidecar_id,omitempty"`
 	// The member it is about.
 	MemberId *Id `json:"member_id,omitempty"`
+	// request: the run and the agent that ask, nil for one no agent asked, or from an older daemon.
+	RunId   *Id `json:"run_id,omitempty"`
+	AgentId *Id `json:"agent_id,omitempty"`
+	// request: filed in a run that read content from outside, whose words may be another's (TS1).
+	Tainted bool `json:"tainted,omitempty"`
 	// recovery_window and revocation_proposal: §7.9's 32-byte proposal_id.
 	ProposalId []byte `json:"proposal_id,omitempty"`
 	// The entry that opened it: where an alarm's revoke answer revokes from, which PreviewRevokeDevice previews as a
@@ -165,6 +180,10 @@ type SidecarApprovalItem struct {
 	// admission and admission_alarm: the 60-digit safety number the person compares with the other device's, shown
 	// as 12 groups of 5 in three lines of 4 groups (QD-039); empty where none is known.
 	SafetyNumber string `json:"safety_number,omitempty"`
+	// admission: how many admins have signed it, and how many it takes (§5.6); 0 for both where it takes one signature
+	// or where this device's does not count, which Decisions say.
+	SignatureCount   int32 `json:"signature_count,omitempty"`
+	SignaturesNeeded int32 `json:"signatures_needed,omitempty"`
 	// request: the action's kind as record.proto names it, such as dns_set or mail_send.
 	Action string `json:"action,omitempty"`
 	// request: a multi-use template, each use's action matching its fields.
@@ -441,6 +460,8 @@ type sidecarApprovalsBackend interface {
 	// The plan, or a refusal in it.
 	previewRevoke(ctx context.Context, sidecarId sidecar.Id, reason string, lostAt time.Time, sinceN uint64) (*SidecarRevokePlan, error)
 	revoke(ctx context.Context, planId sidecar.Id, revokeKeyIds [][]byte, signer SidecarPresenceSigner) (*sidecarRevokeOutcome, error)
+	// The id of the admission item of a device that waits, which pending lists from then on.
+	openAdmission(ctx context.Context, sidecarId sidecar.Id, memberId sidecar.Id) (sidecar.Id, error)
 }
 
 // The approvals of one Sidecar. Safe for concurrent use.
@@ -764,19 +785,54 @@ func (self *SidecarApprovals) DecideEvents(approvalId *Id, events *Int64List, ca
 // Decide and DecideEvents: selected nil for none.
 func (self *SidecarApprovals) decide(approvalId *Id, decision string, selected []uint32, shown *sidecarDeliveryCard, callback SidecarResultCallback) {
 	trace(func() {
-		var id sidecar.Id
-		named := approvalId != nil
-		if named {
-			id = sidecar.Id(approvalId.id)
-		}
 		sidecarApprovalsAnswer(self, func(ctx context.Context) *SidecarResult {
-			if !named {
-				return sidecarApprovalsResultOf("", cmp.Or(self.callErr(), errSidecarApprovalsArgument))
-			}
-			return self.decideItem(ctx, id, decision, selected, shown, func(item *SidecarApprovalItem) error {
-				return nil
-			})
+			return sidecarApprovalsResultOf(self.decideWithCtx(ctx, approvalId, decision, selected, shown))
 		}, connect.ApiCallback[*SidecarResult](callback))
+	})
+}
+
+// Opens the admission of a device the network lists and no admission names, as sidecarId, whose it is said to be, so an
+// admin sees a colleague's waiting device (DESIGN-UI.md TM3; owner decision 110). The core reads the device's own
+// binding and refuses one that names another member, or whose admission this device's signature would not count for.
+// Signs nothing. The result's Value is the item's approval id, which GetPending lists from then on with its safety
+// number.
+func (self *SidecarApprovals) OpenDeviceAdmission(sidecarId *Id, memberId *Id, callback SidecarResultCallback) {
+	trace(func() {
+		if sidecarId == nil || memberId == nil {
+			sidecarApprovalsAnswer(self, func(ctx context.Context) *SidecarResult {
+				return sidecarApprovalsResultOf("", errSidecarApprovalsArgument)
+			}, connect.ApiCallback[*SidecarResult](callback))
+			return
+		}
+		device, member := sidecar.Id(sidecarId.id), sidecar.Id(memberId.id)
+		sidecarApprovalsAnswer(self, func(ctx context.Context) *SidecarResult {
+			approvalId, err := self.openAdmission(ctx, device, member)
+			if err != nil {
+				return sidecarApprovalsResultOf("", err)
+			}
+			return sidecarApprovalsResultOf(approvalId.String(), nil)
+		}, connect.ApiCallback[*SidecarResult](callback))
+	})
+}
+
+// OpenDeviceAdmission's call, which wakes the listeners once the item is there.
+func (self *SidecarApprovals) openAdmission(ctx context.Context, sidecarId sidecar.Id, memberId sidecar.Id) (sidecar.Id, error) {
+	if err := self.callErr(); err != nil {
+		return sidecar.Id{}, err
+	}
+	approvalId, err := self.backend.openAdmission(ctx, sidecarId, memberId)
+	if err == nil {
+		self.wakeListeners()
+	}
+	return approvalId, err
+}
+
+func (self *SidecarApprovals) decideWithCtx(ctx context.Context, approvalId *Id, decision string, selected []uint32, shown *sidecarDeliveryCard) (string, error) {
+	if approvalId == nil {
+		return "", cmp.Or(self.callErr(), errSidecarApprovalsArgument)
+	}
+	return self.decideItem(ctx, sidecar.Id(approvalId.id), decision, selected, shown, func(item *SidecarApprovalItem) error {
+		return nil
 	})
 }
 
@@ -1073,6 +1129,9 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 			SafetyNumber: coreItem.SafetyNumber,
 			Decisions:    newSidecarDecisionList(coreItem.Decisions),
 			source:       sidecarApprovalSourceAuthority,
+
+			SignatureCount:   int32(coreItem.SignatureCount),
+			SignaturesNeeded: int32(coreItem.SignaturesNeeded),
 		}
 		if preview && coreItem.Kind == sidecar.SidecarApprovalCleanup {
 			// the list a revoke signs, kept by the core as the one shown; a list that cannot be read now leaves the
@@ -1140,9 +1199,14 @@ func sidecarRequestItemOf(request *sidecar.SidecarRequestItem) *SidecarApprovalI
 		item.Uses = int64(request.Render.Uses)
 		item.Text = request.Render.Text()
 		item.SidecarId = sidecarIdOfValue(request.Render.RequesterSidecarId)
+		item.RunId = sidecarIdOfValue(request.Render.RunId)
+		item.AgentId = sidecarIdOfValue(request.Render.AgentId)
+		item.Tainted = request.Render.Tainted
 		item.Calendar = sidecarCalendarCardsOf(request.Calendar)
 		if item.Action == sidecarDeliveryReview {
+			card, _ := json.Marshal(request.Delivery)
 			item.deliveryCard(sidecarIdOfValue(request.Render.RunId), request.ReviewBinding, false)
+			item.deliveryReview(card)
 		}
 	}
 	return item
@@ -1222,6 +1286,7 @@ func (self *sidecarApprovalsCoreBackend) devices(ctx context.Context) ([]*Sideca
 			This:             memberDevice.This,
 			ReadOnly:         memberDevice.ReadOnly,
 			Ephemeral:        memberDevice.Ephemeral,
+			CanApprove:       memberDevice.CanApprove,
 			State:            memberDevice.State,
 			AdmittedMillis:   sidecarMillisOf(memberDevice.AdmittedAt),
 			LastChangeMillis: sidecarMillisOf(memberDevice.LastChange),
@@ -1272,12 +1337,18 @@ func (self *sidecarApprovalsCoreBackend) revoke(ctx context.Context, planId side
 	return outcome, err
 }
 
+// See sidecarApprovalsBackend.
+func (self *sidecarApprovalsCoreBackend) openAdmission(ctx context.Context, sidecarId sidecar.Id, memberId sidecar.Id) (sidecar.Id, error) {
+	return self.local.OpenDeviceAdmission(ctx, sidecarId, memberId)
+}
+
 // The control methods the remote backend calls, as their owners named them: cli's ur approve, the root's app request
 // methods (daemon_approvals_app.go) and its devices methods with CORE-M8-03's two calls of a revocation
 // (sidecar_presence.go). ur approve's methods take no network: the daemon decides on its only network's sidecar; the
 // app request methods take the pairing's.
 const (
 	sidecarControlMethodApprovalsList         = "approvals.list"
+	sidecarControlMethodApprovalsOpen         = "approvals.open"
 	sidecarControlMethodApprovalsDecide       = "approvals.decide"
 	sidecarControlMethodApprovalsDecideBegin  = "approvals.decide.begin"
 	sidecarControlMethodApprovalsDecideFinish = "approvals.decide.finish"
@@ -1291,9 +1362,6 @@ const (
 	sidecarControlMethodDevicesRevokeFinish   = "devices.revoke.finish"
 )
 
-// JSON-RPC's method not found: a daemon from before a method.
-const sidecarControlCodeMethodNotFound = -32601
-
 // approvals.list's item, as cli's ur approve answers it.
 type sidecarControlApprovalItem struct {
 	ApprovalId   *Id      `json:"approval_id"`
@@ -1301,8 +1369,23 @@ type sidecarControlApprovalItem struct {
 	SidecarId    *Id      `json:"sidecar_id,omitempty"`
 	MemberId     *Id      `json:"member_id,omitempty"`
 	Position     uint64   `json:"position,omitempty"`
+	RaisedMillis int64    `json:"raised_ms,omitempty"`
 	SafetyNumber string   `json:"safety_number,omitempty"`
 	Decisions    []string `json:"decisions"`
+
+	SignatureCount   int `json:"signature_count,omitempty"`
+	SignaturesNeeded int `json:"signatures_needed,omitempty"`
+}
+
+// approvals.open's params.
+type sidecarControlOpenAdmissionParams struct {
+	SidecarId *Id `json:"sidecar_id"`
+	MemberId  *Id `json:"member_id"`
+}
+
+// approvals.open's reply.
+type sidecarControlOpenAdmissionReply struct {
+	ApprovalId *Id `json:"approval_id"`
 }
 
 // approvals.list's reply.
@@ -1362,12 +1445,16 @@ type sidecarControlRequestsParams struct {
 
 // approvals.app.requests' item.
 type sidecarControlRequestItem struct {
-	ReviewRunId   *Id    `json:"review_run_id,omitempty"`
-	ReviewBinding string `json:"review_binding,omitempty"`
-	ApprovalId    *Id    `json:"approval_id,omitempty"`
-	EntryId       *Id    `json:"entry_id"`
+	ReviewRunId   *Id             `json:"review_run_id,omitempty"`
+	ReviewBinding string          `json:"review_binding,omitempty"`
+	Delivery      json.RawMessage `json:"delivery,omitempty"`
+	ApprovalId    *Id             `json:"approval_id,omitempty"`
+	EntryId       *Id             `json:"entry_id"`
 	// The requesting sidecar.
 	SidecarId *Id    `json:"sidecar_id,omitempty"`
+	RunId     *Id    `json:"run_id,omitempty"`
+	AgentId   *Id    `json:"agent_id,omitempty"`
+	Tainted   bool   `json:"tainted,omitempty"`
 	Kind      string `json:"kind,omitempty"`
 	Template  bool   `json:"template,omitempty"`
 	// The uses the request names (QD-1010); 0, left out, for none.
@@ -1413,6 +1500,7 @@ type sidecarControlDevice struct {
 	This         bool   `json:"this,omitempty"`
 	ReadOnly     bool   `json:"read_only,omitempty"`
 	Ephemeral    bool   `json:"ephemeral,omitempty"`
+	CanApprove   bool   `json:"can_approve,omitempty"`
 	State        string `json:"state"`
 	AdmittedAtMs int64  `json:"admitted_at_ms,omitempty"`
 	LastChangeMs int64  `json:"last_change_ms,omitempty"`
@@ -1509,9 +1597,13 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 			SidecarId:    sidecarControlIdOf(replyItem.SidecarId),
 			MemberId:     sidecarControlIdOf(replyItem.MemberId),
 			Position:     int64(replyItem.Position),
+			RaisedMillis: replyItem.RaisedMillis,
 			SafetyNumber: replyItem.SafetyNumber,
 			Decisions:    newSidecarDecisionList(replyItem.Decisions),
 			source:       sidecarApprovalSourceAuthority,
+
+			SignatureCount:   int32(replyItem.SignatureCount),
+			SignaturesNeeded: int32(replyItem.SignaturesNeeded),
 		}
 		if preview && replyItem.Kind == sidecar.SidecarApprovalCleanup {
 			list := &sidecarControlCleanupListReply{}
@@ -1540,6 +1632,9 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 			ApprovalId: sidecarControlIdOf(request.ApprovalId),
 			Kind:       SidecarApprovalKindRequest,
 			SidecarId:  sidecarControlIdOf(request.SidecarId),
+			RunId:      sidecarControlIdOf(request.RunId),
+			AgentId:    sidecarControlIdOf(request.AgentId),
+			Tainted:    request.Tainted,
 			Action:     request.Kind,
 			Template:   request.Template,
 			Uses:       int64(request.Uses),
@@ -1552,6 +1647,7 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 		}
 		if item.Action == sidecarDeliveryReview {
 			item.deliveryCard(sidecarControlIdOf(request.ReviewRunId), request.ReviewBinding, true)
+			item.deliveryReview(request.Delivery)
 		}
 		items = append(items, item)
 	}
@@ -1636,8 +1732,13 @@ func (self *sidecarApprovalsRemoteBackend) devices(ctx context.Context) ([]*Side
 	if err := self.remote.call(ctx, sidecarControlMethodDevicesList, &sidecarControlDevicesParams{Network: self.network()}, false, reply); err != nil {
 		return nil, err
 	}
+	return sidecarDevicesOfControl(reply.Devices), nil
+}
+
+// A daemon's devices, those it named.
+func sidecarDevicesOfControl(replied []*sidecarControlDevice) []*SidecarDevice {
 	devices := []*SidecarDevice{}
-	for _, device := range reply.Devices {
+	for _, device := range replied {
 		if device == nil || device.SidecarId == nil {
 			continue
 		}
@@ -1647,12 +1748,13 @@ func (self *sidecarApprovalsRemoteBackend) devices(ctx context.Context) ([]*Side
 			This:             device.This,
 			ReadOnly:         device.ReadOnly,
 			Ephemeral:        device.Ephemeral,
+			CanApprove:       device.CanApprove,
 			State:            device.State,
 			AdmittedMillis:   device.AdmittedAtMs,
 			LastChangeMillis: device.LastChangeMs,
 		})
 	}
-	return devices, nil
+	return devices
 }
 
 // See sidecarApprovalsBackend.
@@ -1668,6 +1770,11 @@ func (self *sidecarApprovalsRemoteBackend) previewRevoke(ctx context.Context, si
 	if err := self.remote.call(ctx, sidecarControlMethodDevicesPreview, params, false, reply); err != nil {
 		return nil, err
 	}
+	return sidecarRevokePlanOfControl(reply)
+}
+
+// A daemon's plan, or its typed refusal as an error.
+func sidecarRevokePlanOfControl(reply *sidecarControlDevicesPreviewReply) (*SidecarRevokePlan, error) {
 	if err := sidecarDeviceRefusalErrOf(reply.Refusal); err != nil {
 		return nil, err
 	}
@@ -1731,6 +1838,20 @@ func (self *sidecarApprovalsRemoteBackend) revoke(ctx context.Context, planId si
 		outcome.proposalId = proposalId
 	}
 	return outcome, sidecarDeviceRefusalErrOf(refusal)
+}
+
+// See sidecarApprovalsBackend: confirmed, as the person's act in the app's UI, since the daemon keeps the item. A daemon
+// from before the method refuses, and the device waits as it did.
+func (self *sidecarApprovalsRemoteBackend) openAdmission(ctx context.Context, sidecarId sidecar.Id, memberId sidecar.Id) (sidecar.Id, error) {
+	params := &sidecarControlOpenAdmissionParams{SidecarId: newId([16]byte(sidecarId)), MemberId: newId([16]byte(memberId))}
+	reply := &sidecarControlOpenAdmissionReply{}
+	if err := self.remote.call(ctx, sidecarControlMethodApprovalsOpen, params, true, reply); err != nil {
+		return sidecar.Id{}, err
+	}
+	if reply.ApprovalId == nil {
+		return sidecar.Id{}, errors.New("the daemon opened the admission and named no item")
+	}
+	return sidecar.Id(reply.ApprovalId.id), nil
 }
 
 // The channel's name as ur approve prints it, empty where this device signs none.

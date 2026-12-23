@@ -1,0 +1,94 @@
+//go:build !ios_extension
+
+package sdk
+
+// sidecar_team_rights_test.go -- which Team actions an app offers.
+
+import (
+	"slices"
+	"testing"
+)
+
+var testSidecarTeamRoles = []string{
+	SidecarTeamRoleOwner, SidecarTeamRoleAdmin, SidecarTeamRoleNetworkAdmin, SidecarTeamRoleItAdmin,
+	SidecarTeamRoleBillingAdmin, SidecarTeamRoleAuditor, SidecarTeamRoleMember,
+}
+
+// §7.5's table, role by role.
+func TestSidecarTeamRightsByRole(t *testing.T) {
+	admin := []sidecarTeamAct{
+		sidecarTeamActReadPeople, sidecarTeamActInvite, sidecarTeamActRemovePeople, sidecarTeamActApproveDevices,
+		sidecarTeamActOwnKeys, sidecarTeamActManageKeys, sidecarTeamActTagKeys, sidecarTeamActReadSettings, sidecarTeamActReadAudit,
+	}
+	offered := map[string][]sidecarTeamAct{
+		SidecarTeamRoleOwner: append(slices.Clone(admin), sidecarTeamActManageSignIn, sidecarTeamActManageDomains,
+			sidecarTeamActManageWebhooks, sidecarTeamActBuySeats, sidecarTeamActDelete),
+		SidecarTeamRoleAdmin:        admin,
+		SidecarTeamRoleNetworkAdmin: {sidecarTeamActOwnKeys, sidecarTeamActTagKeys, sidecarTeamActReadAudit},
+		SidecarTeamRoleItAdmin:      {sidecarTeamActApproveDevices, sidecarTeamActOwnKeys, sidecarTeamActReadAudit},
+		SidecarTeamRoleBillingAdmin: {sidecarTeamActOwnKeys, sidecarTeamActReadAudit, sidecarTeamActBuySeats},
+		SidecarTeamRoleAuditor:      {sidecarTeamActOwnKeys, sidecarTeamActReadAudit},
+		SidecarTeamRoleMember:       {sidecarTeamActOwnKeys},
+	}
+	for _, role := range testSidecarTeamRoles {
+		standing := &sidecarTeamStanding{member: true, role: role, roleSigned: true, readsConfig: true}
+		for act := range sidecarTeamAct(sidecarTeamActCount) {
+			want := SidecarTeamNotRole
+			if slices.Contains(offered[role], act) {
+				want = ""
+			}
+			if not := standing.not(act); not != want {
+				t.Errorf("%s, act %d: %q, want %q", role, act, not, want)
+			}
+		}
+	}
+}
+
+// What is not known, not signed or not reachable is never offered, and says why.
+func TestSidecarTeamRightsSayWhyNot(t *testing.T) {
+	owner := sidecarTeamStanding{member: true, role: SidecarTeamRoleOwner, roleSigned: true, readsConfig: true}
+	with := func(change func(standing *sidecarTeamStanding)) *sidecarTeamStanding {
+		standing := owner
+		change(&standing)
+		return &standing
+	}
+	for _, test := range []struct {
+		name     string
+		standing *sidecarTeamStanding
+		act      sidecarTeamAct
+		not      string
+		sees     bool
+	}{
+		{"no membership", with(func(s *sidecarTeamStanding) { s.member = false }), sidecarTeamActInvite, SidecarTeamNotTeam, false},
+		{"no role yet", with(func(s *sidecarTeamStanding) { s.role = "" }), sidecarTeamActInvite, SidecarTeamNotUnread, false},
+		{"a role of a later server", with(func(s *sidecarTeamStanding) { s.role = "future" }), sidecarTeamActOwnKeys, SidecarTeamNotRole, false},
+		{"the server's word alone", with(func(s *sidecarTeamStanding) { s.roleSigned = false }), sidecarTeamActInvite, SidecarTeamNotUnsigned, false},
+		{"own keys on the server's word", with(func(s *sidecarTeamStanding) { s.roleSigned = false }), sidecarTeamActOwnKeys, "", true},
+		{"offline", with(func(s *sidecarTeamStanding) { s.offline = true }), sidecarTeamActInvite, SidecarTeamNotOffline, true},
+		{"a daemon's app", with(func(s *sidecarTeamStanding) { s.roleSigned, s.readsConfig = false, false }), sidecarTeamActInvite, "", true},
+		{"a daemon's app deletes no team", with(func(s *sidecarTeamStanding) { s.roleSigned, s.readsConfig = false, false }),
+			sidecarTeamActDelete, SidecarTeamNotUnsigned, false},
+	} {
+		if not, sees := test.standing.not(test.act), test.standing.sees(test.act); not != test.not || sees != test.sees {
+			t.Errorf("%s: %q, sees %t; want %q, %t", test.name, not, sees, test.not, test.sees)
+		}
+	}
+}
+
+// A role is told only where it may be trusted.
+func TestSidecarTeamRoleShown(t *testing.T) {
+	for _, test := range []struct {
+		standing sidecarTeamStanding
+		role     string
+	}{
+		{sidecarTeamStanding{member: true, role: "admin", roleSigned: true, readsConfig: true}, "admin"},
+		{sidecarTeamStanding{member: true, role: "admin", readsConfig: true}, ""},
+		{sidecarTeamStanding{member: true, role: "admin"}, "admin"},
+		{sidecarTeamStanding{member: true, role: "future", roleSigned: true, readsConfig: true}, ""},
+		{sidecarTeamStanding{role: "admin", roleSigned: true, readsConfig: true}, ""},
+	} {
+		if role := test.standing.shownRole(); role != test.role {
+			t.Errorf("%+v is shown as %q", test.standing, role)
+		}
+	}
+}
