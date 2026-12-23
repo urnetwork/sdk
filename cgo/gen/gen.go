@@ -267,6 +267,7 @@ var behavioralTypes = map[string]bool{
 	"SidecarStorageMoveViewController":    true,
 	"SidecarStoragePairingViewController": true,
 	"SidecarStorageViewController":        true,
+	"SidecarSupportViewController":        true,
 	// the crash report prompt and its store (crash_reports.go)
 	"CrashReportViewController": true,
 	"CrashReportStore":          true,

@@ -1800,6 +1800,127 @@ export interface SidecarShellLanding {
   once: boolean;
 }
 
+export interface SidecarSupportSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  list: SidecarListWindow | null;
+  rows: SidecarSupportRow[] | null;
+  shows_days: boolean;
+  shows_filters: boolean;
+  counts: SidecarSupportCounts | null;
+  filter_status_id: string;
+  query: string;
+  banner_id: string;
+  composer_id: string;
+  closed_reason_id: string;
+  can_send: boolean;
+  sending: boolean;
+  draft: string;
+  draft_version: number;
+  reply_entry: string;
+  refusal_id: string;
+  refusal_detail: string;
+  retry_at_millis: number;
+  notice: SidecarDisclosureText | null;
+  notice_busy: boolean;
+  notice_error_id: string;
+  notice_waits: boolean;
+  asks_secret: boolean;
+  secret_class_id: string;
+  secret_file_name: string;
+  attached: SidecarSupportAttachments | null;
+  attach_open: boolean;
+  selection: SidecarSupportAttachments | null;
+  selection_busy: boolean;
+  selection_error_id: string;
+  selection_error_name: string;
+  file_max_count: number;
+  bundle: SidecarSupportBundle | null;
+  agents: SidecarSupportAgents | null;
+  busy_ids: string[] | null;
+  failed_act_id: string;
+  failed_id: string;
+  erasure: SidecarSupportErasure | null;
+}
+
+export interface SidecarSupportRow {
+  key: string;
+  version: number;
+  kind_id: string;
+  entry: string;
+  sender_id: string;
+  agent_name: string;
+  shows_sender: boolean;
+  text: string;
+  at_millis: number;
+  unread: boolean;
+  files: SidecarSupportFile[] | null;
+  has_bundle: boolean;
+  bundle_event_count: number;
+  bundle_byte_count: number;
+  ends_item: boolean;
+  status_id: string;
+  fixed_version: string;
+  outbox_id: string;
+  client_ref: string;
+  can_reply: boolean;
+  can_delete: boolean;
+  can_resend: boolean;
+  can_discard: boolean;
+}
+
+export interface SidecarSupportFile {
+  name: string;
+  type_id: string;
+  byte_count: number;
+  key: string;
+  path: string;
+}
+
+export interface SidecarSupportCounts {
+  message_count: number;
+  unread_count: number;
+  received_count: number;
+  in_progress_count: number;
+  fixed_count: number;
+  not_planned_count: number;
+  closed_count: number;
+}
+
+export interface SidecarSupportAttachments {
+  version: number;
+  files: SidecarSupportFile[] | null;
+  files_checked: boolean;
+  bundle_checked: boolean;
+  checked_count: number;
+}
+
+export interface SidecarSupportBundle {
+  read: SidecarReadState | null;
+  event_count: number;
+  omitted_count: number;
+  first_at_millis: number;
+  last_at_millis: number;
+  text: string;
+}
+
+export interface SidecarSupportAgents {
+  known: boolean;
+  may_write: boolean;
+  may_attach: boolean;
+  network_write_off: boolean;
+  network_attach_off: boolean;
+  busy: boolean;
+}
+
+export interface SidecarSupportErasure {
+  state_id: string;
+  entry: string;
+  entry_count: number;
+  erased_count: number;
+  team_keeps_row: boolean;
+}
+
 export interface SidecarApprovalsSnapshot {
   version: number;
   read: SidecarReadState | null;

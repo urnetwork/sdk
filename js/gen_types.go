@@ -257,6 +257,15 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarShellBar{},
 		sdk.SidecarShellSync{},
 		sdk.SidecarShellLanding{},
+		// Support (S1 to S3)
+		sdk.SidecarSupportSnapshot{},
+		sdk.SidecarSupportRow{},
+		sdk.SidecarSupportFile{},
+		sdk.SidecarSupportCounts{},
+		sdk.SidecarSupportAttachments{},
+		sdk.SidecarSupportBundle{},
+		sdk.SidecarSupportAgents{},
+		sdk.SidecarSupportErasure{},
 		// pending and automatic approvals
 		sdk.SidecarApprovalsSnapshot{},
 		sdk.SidecarApprovalRow{},

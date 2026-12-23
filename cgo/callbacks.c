@@ -2220,6 +2220,13 @@ void urnet_invoke_sidecar_support_state(urnet_sidecar_support_state_cb cb, void*
 	cb(user_data, state_json);
 }
 
+void urnet_invoke_sidecar_support_view(urnet_sidecar_support_view_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_sidecar_team(urnet_sidecar_team_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;
