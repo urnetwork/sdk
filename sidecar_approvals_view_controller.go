@@ -1,0 +1,691 @@
+//go:build !ios_extension && (!js || sidecar_page)
+
+package sdk
+
+// sidecar_approvals_view_controller.go -- Settings > Pending approvals: what
+// waits for this device's decision, newest first within what matters most, and
+// one of them whole with its decisions.
+//
+// A decision is made on the very item the person was shown. The controller
+// keeps that item for itself; its rows are copies. Decide names the detail's
+// Version, and the core compares the item again as it decides, so one that
+// changed or was decided elsewhere is not decided: the detail closes and the
+// list is read again. One decision is out at a time, and one whose answer was
+// lost is not made again: the list says what waits.
+
+import (
+	"cmp"
+	"context"
+	"reflect"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Hears the snapshot change. On a Go thread, so hop to the UI's.
+type SidecarApprovalsViewListener interface {
+	ApprovalsViewChanged()
+}
+
+// Why the detail closed by itself (SidecarApprovalsSnapshot.ClosedId).
+const (
+	SidecarApprovalsClosedNone = ""
+	// it changed, or it was decided on another device: review the list
+	SidecarApprovalsClosedChanged = "changed"
+)
+
+// What came of the last decision (SidecarApprovalsSnapshot.OutcomeId).
+const (
+	SidecarApprovalsOutcomeNone = ""
+	SidecarApprovalsOutcomeDone = "done"
+	// signed here, and another admin must sign too
+	SidecarApprovalsOutcomeCosign = "cosign"
+	// it changed or was decided before this answer: nothing was decided here
+	SidecarApprovalsOutcomeChanged = "changed"
+	// this device has no key to approve with, or the person did not confirm
+	SidecarApprovalsOutcomePresence = "presence"
+	// another device or person decides it
+	SidecarApprovalsOutcomeNotHere = "not_here"
+	// OutcomeText says why
+	SidecarApprovalsOutcomeRefused = "refused"
+	// no answer came: it may have been decided, and the list says
+	SidecarApprovalsOutcomeUnknown = "unknown"
+)
+
+// What a line of an item is (SidecarApprovalField.LabelId).
+const (
+	// a calendar write: the calendar, its link's label, its provider's host, the
+	// account and who sees the events
+	SidecarApprovalFieldName     = "name"
+	SidecarApprovalFieldLink     = "link"
+	SidecarApprovalFieldHost     = "host"
+	SidecarApprovalFieldAccount  = "account"
+	SidecarApprovalFieldAudience = "audience"
+	// one of its events
+	SidecarApprovalFieldEventId     = "event_id"
+	SidecarApprovalFieldOccurrence  = "occurrence"
+	SidecarApprovalFieldRevision    = "revision"
+	SidecarApprovalFieldTitle       = "title"
+	SidecarApprovalFieldStart       = "start"
+	SidecarApprovalFieldEnd         = "end"
+	SidecarApprovalFieldZone        = "zone"
+	SidecarApprovalFieldAllDay      = "all_day"
+	SidecarApprovalFieldRecurrence  = "recurrence"
+	SidecarApprovalFieldLocation    = "location"
+	SidecarApprovalFieldReminders   = "reminders"
+	SidecarApprovalFieldAttendees   = "attendees"
+	SidecarApprovalFieldDescription = "description"
+	// what the provider will mail, and to whom
+	SidecarApprovalFieldMails = "mails"
+	// the message the agent says an event came from, and what this device read
+	// of it
+	SidecarApprovalFieldSource  = "source"
+	SidecarApprovalFieldSender  = "sender"
+	SidecarApprovalFieldSubject = "subject"
+	SidecarApprovalFieldSnippet = "snippet"
+	// an access request: what is asked for, how much of it, until when, why and
+	// for whom
+	SidecarApprovalFieldTarget  = "target"
+	SidecarApprovalFieldAccess  = "access"
+	SidecarApprovalFieldPorts   = "ports"
+	SidecarApprovalFieldReason  = "reason"
+	SidecarApprovalFieldFor     = "for"
+	SidecarApprovalFieldFiledBy = "filed_by"
+	// a grant's end, in unix milliseconds
+	SidecarApprovalFieldUntil = "until"
+	// a recovery's or a revocation's proposal, in hex
+	SidecarApprovalFieldProposal = "proposal"
+	// true for a request a run filed after it read outside content
+	SidecarApprovalFieldTainted = "tainted"
+)
+
+// One line of an item. A value is as its core or its writer gave it: shown,
+// never followed.
+type SidecarApprovalField struct {
+	// a SidecarApprovalField* value
+	LabelId string `json:"label_id"`
+	Text    string `json:"text"`
+	// what a change replaces: Changes says whether it does, since either can be
+	// empty
+	Before  string `json:"before"`
+	Changes bool   `json:"changes"`
+}
+
+type SidecarApprovalFieldList struct {
+	exportedList[*SidecarApprovalField]
+}
+
+func NewSidecarApprovalFieldList() *SidecarApprovalFieldList {
+	return &SidecarApprovalFieldList{
+		exportedList: *newExportedList[*SidecarApprovalField](),
+	}
+}
+
+// One event of a calendar write, with the switch that says whether it goes.
+type SidecarApprovalEvent struct {
+	// the detail's version: Fields is a list
+	Version int64 `json:"version"`
+	// what SetEventOn names
+	Index int64 `json:"index"`
+	On    bool  `json:"on"`
+	// add, change or remove
+	OperationId string                    `json:"operation_id"`
+	Title       string                    `json:"title"`
+	Fields      *SidecarApprovalFieldList `json:"fields"`
+	// what this device warns of
+	Flags *StringList `json:"flags"`
+}
+
+type SidecarApprovalEventList struct {
+	exportedList[*SidecarApprovalEvent]
+}
+
+func NewSidecarApprovalEventList() *SidecarApprovalEventList {
+	return &SidecarApprovalEventList{
+		exportedList: *newExportedList[*SidecarApprovalEvent](),
+	}
+}
+
+// One of the old browser devices a cleanup removes.
+type SidecarApprovalWorker struct {
+	DeviceId         string `json:"device_id"`
+	MemberId         string `json:"member_id"`
+	AdmittedAtMillis int64  `json:"admitted_at_millis"`
+	// 0 for none seen
+	ChangedAtMillis int64 `json:"changed_at_millis"`
+	// how many admins must sign its removal
+	SignatureCount int64 `json:"signature_count"`
+}
+
+type SidecarApprovalWorkerList struct {
+	exportedList[*SidecarApprovalWorker]
+}
+
+func NewSidecarApprovalWorkerList() *SidecarApprovalWorkerList {
+	return &SidecarApprovalWorkerList{
+		exportedList: *newExportedList[*SidecarApprovalWorker](),
+	}
+}
+
+// One item of the list. Immutable.
+type SidecarApprovalRow struct {
+	Key     string `json:"key"`
+	Version int64  `json:"version"`
+	// a SidecarApprovalKind* value, or one a later core adds, shown as any item
+	KindId string `json:"kind_id"`
+	// a request: the act, as record.proto names it, such as mail_send
+	ActionId string `json:"action_id"`
+	// the device it is about, "" where this device has no name for it
+	DeviceName string `json:"device_name"`
+	// 0 for no time
+	AtMillis int64 `json:"at_millis"`
+	// a calendar write's events
+	EventCount int64 `json:"event_count"`
+	// this device shows it refused, and takes no approval of it
+	Refused bool `json:"refused"`
+	// this device decides it
+	CanDecide bool `json:"can_decide"`
+
+	// its place: a device's admission or alarm before a request, and a request
+	// before someone's asking for access
+	rank int
+}
+
+type SidecarApprovalRowList struct {
+	exportedList[*SidecarApprovalRow]
+}
+
+func NewSidecarApprovalRowList() *SidecarApprovalRowList {
+	return &SidecarApprovalRowList{
+		exportedList: *newExportedList[*SidecarApprovalRow](),
+	}
+}
+
+// See sidecarListRow.
+func (self *SidecarApprovalRow) rowKey() string {
+	return self.Key
+}
+
+// See sidecarListRow.
+func (self *SidecarApprovalRow) rowVersion() *int64 {
+	return &self.Version
+}
+
+// What matters less, or came earlier, first.
+func compareSidecarApprovalRows(a *SidecarApprovalRow, b *SidecarApprovalRow) int {
+	return cmp.Or(-cmp.Compare(a.rank, b.rank), cmp.Compare(a.AtMillis, b.AtMillis))
+}
+
+// One item whole, as a decision signs it.
+type SidecarApprovalDetail struct {
+	// rises when what is shown changes; Decide names it
+	Version  int64  `json:"version"`
+	Key      string `json:"key"`
+	KindId   string `json:"kind_id"`
+	ActionId string `json:"action_id"`
+	// the item's own id, for support
+	ApprovalId string `json:"approval_id"`
+	DeviceName string `json:"device_name"`
+	DeviceId   string `json:"device_id"`
+	MemberId   string `json:"member_id"`
+	AtMillis   int64  `json:"at_millis"`
+	// the number to compare with the other device's, in lines of four groups; ""
+	// for none
+	SafetyNumber string `json:"safety_number"`
+	// the act as the core built it, whole, with the agent's words under their own
+	// heading: untrusted
+	Text string `json:"text"`
+	// a template covers this many acts; 1 for one act, 0 for no count
+	UseCount int64 `json:"use_count"`
+	Template bool  `json:"template"`
+	// why this device takes no approval of it, "" for none
+	RefusedText string                     `json:"refused_text"`
+	Fields      *SidecarApprovalFieldList  `json:"fields"`
+	Flags       *StringList                `json:"flags"`
+	Events      *SidecarApprovalEventList  `json:"events"`
+	OnCount     int64                      `json:"on_count"`
+	Workers     *SidecarApprovalWorkerList `json:"workers"`
+	// a revocation asks for the person's fingerprint or key
+	AsksPresence bool `json:"asks_presence"`
+	// a device is let in only once the person says they compared the number
+	AsksCompare bool `json:"asks_compare"`
+	Compared    bool `json:"compared"`
+	// this device takes an approval of it, and CanApprove, that it does as it
+	// stands: compared, and with an event on
+	OffersApprove bool `json:"offers_approve"`
+	CanApprove    bool `json:"can_approve"`
+	CanDeny       bool `json:"can_deny"`
+	CanRevoke     bool `json:"can_revoke"`
+}
+
+// The page as it is now.
+type SidecarApprovalsSnapshot struct {
+	Version int64                   `json:"version"`
+	Read    *SidecarReadState       `json:"read"`
+	List    *SidecarListWindow      `json:"list"`
+	Rows    *SidecarApprovalRowList `json:"rows"`
+	// the item that is open, nil for none
+	Detail *SidecarApprovalDetail `json:"detail"`
+	// a SidecarApprovalsClosed* value: why it closed by itself
+	ClosedId string `json:"closed_id"`
+	// a decision is out: a SidecarDecision* value
+	DecidingId string `json:"deciding_id"`
+	// a SidecarApprovalsOutcome* value, of the last decision, until the next item
+	// opens
+	OutcomeId string `json:"outcome_id"`
+	// the core's own line, for one that was refused
+	OutcomeText string `json:"outcome_text"`
+}
+
+// One item as the source gives it. Immutable.
+type sidecarApprovalCard struct {
+	row    SidecarApprovalRow
+	detail SidecarApprovalDetail
+	// the events that are on until the person says otherwise, by index
+	eventIndexes []int64
+	// what the source decides it by
+	proof any
+}
+
+// What the source answers a decision with.
+type sidecarApprovalAnswer struct {
+	// a SidecarApprovalsOutcome* value
+	outcomeId string
+	text      string
+}
+
+// Where the controller reads and decides. Safe for concurrent use.
+type sidecarApprovalsViewSource interface {
+	// tells of each change until ctx ends
+	follow(ctx context.Context, changed func())
+	pending(ctx context.Context) ([]*sidecarApprovalCard, error)
+	// decides the item card shows, and no other; eventIndexes are the events that
+	// go, nil for a decision on the whole. An error is an answer that did not come
+	decide(ctx context.Context, card *sidecarApprovalCard, decision string, eventIndexes []int64) (sidecarApprovalAnswer, error)
+}
+
+// The pending items as the list's source: read whole, and paged from here. Safe
+// for concurrent use.
+type sidecarApprovalCardSource struct {
+	source sidecarApprovalsViewSource
+
+	stateLock sync.Mutex
+	cards     []*sidecarApprovalCard
+}
+
+func (self *sidecarApprovalCardSource) keep(cards []*sidecarApprovalCard) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.cards = cards
+}
+
+func (self *sidecarApprovalCardSource) kept() []*sidecarApprovalCard {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.cards
+}
+
+// See sidecarListSource. The page's facts are the items, by key.
+func (self *sidecarApprovalCardSource) readPage(ctx context.Context, request *sidecarPageRequest[SidecarApprovalRow]) (*sidecarPage[SidecarApprovalRow], error) {
+	cards := self.kept()
+	if request.from == nil || request.inclusive || cards == nil {
+		// the first page, or what is shown again
+		var err error
+		if cards, err = self.source.pending(ctx); err != nil {
+			return nil, err
+		}
+		self.keep(cards)
+	}
+	rows := make([]*SidecarApprovalRow, 0, len(cards))
+	byKey := make(map[string]*sidecarApprovalCard, len(cards))
+	for _, card := range cards {
+		rows = append(rows, &card.row)
+		byKey[card.row.Key] = card
+	}
+	page := sidecarPageOf(rows, request, compareSidecarApprovalRows)
+	page.facts = byKey
+	return page, nil
+}
+
+type sidecarApprovalsViewState struct {
+	read   sidecarRead
+	window sidecarWindow[SidecarApprovalRow]
+	cards  map[string]*sidecarApprovalCard
+
+	open *sidecarApprovalCard
+	// the version of what is shown of it, and its events that go
+	openVersion int64
+	compared    bool
+	onIndexes   []int64
+	closedId    string
+	decidingId  string
+	outcomeId   string
+	outcomeText string
+}
+
+// The items as they were read. One that is open and is not the same any more
+// closes: what the person reads is what they decide.
+func (self *sidecarApprovalsViewState) setCards(cards map[string]*sidecarApprovalCard) {
+	self.cards = cards
+	if self.open == nil {
+		return
+	}
+	now := cards[self.open.row.Key]
+	if now != nil && reflect.DeepEqual(&now.detail, &self.open.detail) && slices.Equal(now.eventIndexes, self.open.eventIndexes) {
+		self.open = now
+		return
+	}
+	if self.decidingId == "" {
+		self.close(SidecarApprovalsClosedChanged)
+	}
+}
+
+func (self *sidecarApprovalsViewState) close(closedId string) {
+	self.open = nil
+	self.onIndexes = nil
+	self.closedId = closedId
+}
+
+type SidecarApprovalsViewController struct {
+	*sidecarView[sidecarApprovalsViewState]
+	source sidecarApprovalsViewSource
+
+	// the goroutine's own
+	list    *sidecarList[sidecarApprovalsViewState, SidecarApprovalRow]
+	cards   *sidecarApprovalCardSource
+	decides sidecarViewSends
+}
+
+func newSidecarApprovalsViewController(
+	ownerCtx context.Context,
+	member sidecarViewMember,
+	source sidecarApprovalsViewSource,
+	settings *sidecarViewSettings,
+	listSettings *sidecarListSettings,
+) *SidecarApprovalsViewController {
+	self := &SidecarApprovalsViewController{
+		source: source,
+		cards:  &sidecarApprovalCardSource{source: source},
+	}
+	self.sidecarView = newSidecarView(ownerCtx, settings, sidecarApprovalsViewState{}, sidecarViewHooks[sidecarApprovalsViewState]{
+		member: member,
+		left: func(state *sidecarApprovalsViewState) {
+			state.read.fail(&sidecarReadError{state: SidecarReadNotAllowed}, time.Time{})
+		},
+		start: self.start,
+		stop:  func() { self.cards.keep(nil) },
+		forget: func(state *sidecarApprovalsViewState) {
+			if state.read.hidden != "" {
+				state.cards = nil
+				state.close(SidecarApprovalsClosedNone)
+			}
+		},
+	})
+	self.list = newSidecarList(self.sidecarView, sidecarListConfig[sidecarApprovalsViewState, SidecarApprovalRow]{
+		source:      self.cards,
+		settings:    listSettings,
+		windowOf:    func(state *sidecarApprovalsViewState) *sidecarWindow[SidecarApprovalRow] { return &state.window },
+		readOf:      func(state *sidecarApprovalsViewState) *sidecarRead { return &state.read },
+		compare:     compareSidecarApprovalRows,
+		newestFirst: true,
+		setFacts: func(state *sidecarApprovalsViewState, facts any) {
+			state.setCards(facts.(map[string]*sidecarApprovalCard))
+		},
+	})
+	return self
+}
+
+// Calls listener once for the changes of the snapshot that come together, until
+// the answer closes.
+func (self *SidecarApprovalsViewController) AddListener(listener SidecarApprovalsViewListener) Sub {
+	return self.listen(listener.ApprovalsViewChanged)
+}
+
+func (self *SidecarApprovalsViewController) start() {
+	ctx, cancel := context.WithCancel(self.ctx)
+	self.keep(newSub(cancel))
+	go self.source.follow(ctx, func() {
+		self.do(func() { self.list.refresh(false) })
+	})
+	self.list.open()
+}
+
+// Reads the list again: the person's Retry or pull.
+func (self *SidecarApprovalsViewController) Refresh() {
+	self.do(func() { self.list.refresh(true) })
+}
+
+// Whether the person is at the top of the list, as the app's scrolling says.
+func (self *SidecarApprovalsViewController) SetAtNewest(atNewest bool) {
+	self.do(func() { self.list.setAtNewest(atNewest) })
+}
+
+func (self *SidecarApprovalsViewController) LoadOlder() {
+	self.do(self.list.loadOlder)
+}
+
+func (self *SidecarApprovalsViewController) LoadNewer() {
+	self.do(self.list.loadNewer)
+}
+
+// Shows one item whole.
+func (self *SidecarApprovalsViewController) Open(key string) {
+	self.do(func() {
+		if self.current().decidingId != "" {
+			return
+		}
+		self.change(func(state *sidecarApprovalsViewState) {
+			state.outcomeId = SidecarApprovalsOutcomeNone
+			state.outcomeText = ""
+			card := state.cards[key]
+			if card == nil {
+				// it left as the person touched it
+				state.close(SidecarApprovalsClosedChanged)
+				return
+			}
+			state.closedId = SidecarApprovalsClosedNone
+			state.open = card
+			state.openVersion += 1
+			state.compared = false
+			state.onIndexes = card.eventIndexes
+		})
+	})
+}
+
+// Back to the list. A decision that is out goes on.
+func (self *SidecarApprovalsViewController) CloseDetail() {
+	self.do(func() {
+		self.change(func(state *sidecarApprovalsViewState) {
+			state.close(SidecarApprovalsClosedNone)
+		})
+	})
+}
+
+// Whether the person compared the open device's number with the one it shows.
+func (self *SidecarApprovalsViewController) SetCompared(detailVersion int64, compared bool) {
+	self.do(func() {
+		self.change(func(state *sidecarApprovalsViewState) {
+			detail := state.detail()
+			if detail == nil || detail.Version != detailVersion || !detail.AsksCompare || detail.Compared == compared || state.decidingId != "" {
+				return
+			}
+			state.compared = compared
+			state.openVersion += 1
+		})
+	})
+}
+
+// Whether one event of the calendar write that is open goes.
+func (self *SidecarApprovalsViewController) SetEventOn(index int64, on bool) {
+	self.do(func() {
+		self.change(func(state *sidecarApprovalsViewState) {
+			if state.open == nil || state.decidingId != "" || !slices.Contains(state.open.eventIndexes, index) ||
+				on == slices.Contains(state.onIndexes, index) {
+				return
+			}
+			onIndexes := []int64{}
+			for _, eventIndex := range state.open.eventIndexes {
+				if eventIndex == index && on || eventIndex != index && slices.Contains(state.onIndexes, eventIndex) {
+					onIndexes = append(onIndexes, eventIndex)
+				}
+			}
+			state.onIndexes = onIndexes
+			state.openVersion += 1
+		})
+	})
+}
+
+// The person's decision on the item that is open, as the detail of that version
+// shows it: a SidecarDecision* value the detail offers. The app confirms a
+// revocation first.
+func (self *SidecarApprovalsViewController) Decide(detailVersion int64, decision string) {
+	self.do(func() {
+		state := self.current()
+		if state.open == nil || state.decidingId != "" {
+			return
+		}
+		card := state.open
+		detail := state.detail()
+		if detailVersion != detail.Version || !detail.takes(decision) {
+			return
+		}
+		var eventIndexes []int64
+		if decision == sidecarApprovalApprove && len(state.onIndexes) < len(card.eventIndexes) {
+			eventIndexes = state.onIndexes
+		}
+		self.change(func(state *sidecarApprovalsViewState) {
+			state.decidingId = decision
+			state.outcomeId = SidecarApprovalsOutcomeNone
+			state.outcomeText = ""
+		})
+		sidecarViewSend(self.sidecarView, &self.decides, func(ctx context.Context) (sidecarApprovalAnswer, error) {
+			return self.source.decide(ctx, card, decision, eventIndexes)
+		}, func(answer sidecarApprovalAnswer, err error) {
+			if err != nil {
+				answer = sidecarApprovalAnswer{outcomeId: SidecarApprovalsOutcomeUnknown}
+			}
+			self.change(func(state *sidecarApprovalsViewState) {
+				state.decidingId = ""
+				state.outcomeId = answer.outcomeId
+				state.outcomeText = answer.text
+				switch answer.outcomeId {
+				case SidecarApprovalsOutcomeDone, SidecarApprovalsOutcomeCosign, SidecarApprovalsOutcomeChanged, SidecarApprovalsOutcomeUnknown:
+					// there is nothing left to decide here, or it must be read again first
+					state.close(SidecarApprovalsClosedNone)
+				}
+			})
+			if answer.outcomeId == SidecarApprovalsOutcomeDone {
+				self.list.remove(card.row.Key)
+			}
+			self.list.refresh(false)
+		})
+	})
+}
+
+// The outcome's line was seen.
+func (self *SidecarApprovalsViewController) DismissOutcome() {
+	self.do(func() {
+		self.change(func(state *sidecarApprovalsViewState) {
+			state.outcomeId = SidecarApprovalsOutcomeNone
+			state.outcomeText = ""
+			state.closedId = SidecarApprovalsClosedNone
+		})
+	})
+}
+
+// The core's decisions, as its values spell them. The exported ones are of the
+// core's file, which the js builds do not have.
+const (
+	sidecarApprovalApprove = "approve"
+	sidecarApprovalDeny    = "deny"
+	sidecarApprovalRevoke  = "revoke"
+)
+
+func (self *SidecarApprovalDetail) takes(decision string) bool {
+	switch decision {
+	case sidecarApprovalApprove:
+		return self.CanApprove
+	case sidecarApprovalDeny:
+		return self.CanDeny
+	case sidecarApprovalRevoke:
+		return self.CanRevoke
+	}
+	return false
+}
+
+// The open item as it is shown, nil for none. Every list is a new one: the app
+// could write to it.
+func (self *sidecarApprovalsViewState) detail() *SidecarApprovalDetail {
+	if self.open == nil {
+		return nil
+	}
+	detail := self.open.detail
+	detail.Version = self.openVersion
+	detail.Fields = NewSidecarApprovalFieldList()
+	detail.Fields.addAll(self.open.detail.Fields.getAll()...)
+	detail.Events = NewSidecarApprovalEventList()
+	for _, event := range self.open.detail.Events.getAll() {
+		shown := *event
+		shown.Version = self.openVersion
+		shown.On = slices.Contains(self.onIndexes, event.Index)
+		detail.Events.Add(&shown)
+	}
+	detail.OnCount = int64(len(self.onIndexes))
+	detail.OffersApprove = detail.CanApprove
+	detail.AsksCompare = detail.CanApprove && detail.SafetyNumber != ""
+	detail.Compared = self.compared && detail.AsksCompare
+	if detail.AsksCompare && !detail.Compared {
+		detail.CanApprove = false
+	}
+	// an approval of no event is a denial, which the person says as one
+	detail.CanApprove = detail.CanApprove && (len(self.open.eventIndexes) == 0 || 0 < len(self.onIndexes))
+	return &detail
+}
+
+// The page now, whole.
+func (self *SidecarApprovalsViewController) GetSnapshot() *SidecarApprovalsSnapshot {
+	return self.GetSnapshotSince(0)
+}
+
+// The page now, its rows as what changed since the version the app holds.
+func (self *SidecarApprovalsViewController) GetSnapshotSince(version int64) *SidecarApprovalsSnapshot {
+	state, nowVersion, held := self.since(version)
+	var heldWindow *sidecarWindow[SidecarApprovalRow]
+	if held != nil {
+		heldWindow = &held.window
+	}
+	snapshot := &SidecarApprovalsSnapshot{
+		Version:     nowVersion,
+		Read:        state.read.snapshot(),
+		Rows:        NewSidecarApprovalRowList(),
+		Detail:      state.detail(),
+		ClosedId:    state.closedId,
+		DecidingId:  state.decidingId,
+		OutcomeId:   state.outcomeId,
+		OutcomeText: state.outcomeText,
+	}
+	snapshot.List = sidecarListWindowOf(&state.window, heldWindow, snapshot.Rows.Add)
+	return snapshot
+}
+
+// The number a person compares, twelve groups of five digits in three lines; ""
+// for anything else, which is not a number to compare.
+func sidecarSafetyNumberLines(digits string) string {
+	const groupSize, lineGroupCount, digitCount = 5, 4, 60
+	if len(digits) != digitCount || strings.Trim(digits, "0123456789") != "" {
+		return ""
+	}
+	lines := &strings.Builder{}
+	for i := 0; i < digitCount; i += groupSize {
+		switch {
+		case i == 0:
+		case i%(groupSize*lineGroupCount) == 0:
+			lines.WriteString("\n")
+		default:
+			lines.WriteString(" ")
+		}
+		lines.WriteString(digits[i : i+groupSize])
+	}
+	return lines.String()
+}

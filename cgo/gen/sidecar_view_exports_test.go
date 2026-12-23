@@ -18,6 +18,8 @@ func TestSidecarScreenControllersBind(t *testing.T) {
 		open     string
 	}{
 		{name: "SidecarShellViewController", openedBy: "Api", open: "OpenSidecarShellViewController"},
+		{name: "SidecarApprovalsViewController", openedBy: "Sidecar", open: "OpenApprovalsViewController"},
+		{name: "SidecarAutoApprovalsViewController", openedBy: "Sidecar", open: "OpenAutoApprovalsViewController"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			controller := testingPreferenceType(t, g, c.name)

@@ -6,7 +6,10 @@ import "sync/atomic"
 
 // Each screen's controller starts, stops and closes as every other: an action
 // named as one of these would hide it from the bindings.
-var _ = []ViewController{}
+var _ = []ViewController{
+	(*SidecarApprovalsViewController)(nil),
+	(*SidecarAutoApprovalsViewController)(nil),
+}
 
 // Does again until the window, which grows by a page each time it is read again,
 // holds as many rows as it may. What crosses after that is the change alone.

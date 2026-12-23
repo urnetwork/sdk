@@ -1632,11 +1632,25 @@ void urnet_invoke_sidecar_approval(urnet_sidecar_approval_cb cb, void* user_data
 	cb(user_data, pending_json);
 }
 
+void urnet_invoke_sidecar_approvals_view(urnet_sidecar_approvals_view_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_sidecar_areas(urnet_sidecar_areas_cb cb, void* user_data, const char* areas_json) {
 	if (cb == 0) {
 		return;
 	}
 	cb(user_data, areas_json);
+}
+
+void urnet_invoke_sidecar_auto_approvals_view(urnet_sidecar_auto_approvals_view_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
 }
 
 void urnet_invoke_sidecar_badges(urnet_sidecar_badges_cb cb, void* user_data, const char* badges_json) {

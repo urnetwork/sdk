@@ -258,7 +258,9 @@ var behavioralTypes = map[string]bool{
 	"SidecarCloudSetup": true,
 	// The shell's own controller, and those of the storage, cloud, support and settings screens: each holds its state,
 	// its reads and its listeners.
-	"SidecarShellViewController": true,
+	"SidecarApprovalsViewController":     true,
+	"SidecarAutoApprovalsViewController": true,
+	"SidecarShellViewController":         true,
 	// the crash report prompt and its store (crash_reports.go)
 	"CrashReportViewController": true,
 	"CrashReportStore":          true,
