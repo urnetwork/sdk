@@ -4711,6 +4711,16 @@ func (self *cAdapterSidecarProgramImportListener) ProgramImportChanged() {
 	C.urnet_invoke_sidecar_program_import(self.cbProgramImportChanged, self.userData)
 }
 
+type cAdapterSidecarProgramNoticesListener struct {
+	cbProgramNoticesChanged C.urnet_sidecar_program_notices_cb
+	userData                unsafe.Pointer
+}
+
+func (self *cAdapterSidecarProgramNoticesListener) ProgramNoticesChanged() {
+	defer cgoGuard("urnet_sidecar_program_notices_cb")
+	C.urnet_invoke_sidecar_program_notices(self.cbProgramNoticesChanged, self.userData)
+}
+
 type cAdapterSidecarProgramScheduleListener struct {
 	cbProgramScheduleChanged C.urnet_sidecar_program_schedule_cb
 	userData                 unsafe.Pointer
@@ -33454,6 +33464,28 @@ func urnet_sidecar_open_program_import_view_controller(self C.uint64_t, api C.ui
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_sidecar_open_program_notices_view_controller
+func urnet_sidecar_open_program_notices_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_program_notices_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_program_notices_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_program_notices_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenProgramNoticesViewController(api_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_sidecar_open_program_plan_view_controller
 func urnet_sidecar_open_program_plan_view_controller(self C.uint64_t, api C.uint64_t, programId *C.char, runId *C.char) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_open_program_plan_view_controller")
@@ -44354,6 +44386,75 @@ func urnet_sidecar_program_import_view_controller_stop(self C.uint64_t) {
 	self_.Stop()
 }
 
+//export urnet_sidecar_program_notices_view_controller_add_listener
+func urnet_sidecar_program_notices_view_controller_add_listener(self C.uint64_t, listener_program_notices_changed C.urnet_sidecar_program_notices_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_program_notices_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarProgramNoticesViewController](uint64(self), "urnet_sidecar_program_notices_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarProgramNoticesListener
+	if listener_program_notices_changed != nil {
+		listener_ = &cAdapterSidecarProgramNoticesListener{cbProgramNoticesChanged: listener_program_notices_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_program_notices_view_controller_close
+func urnet_sidecar_program_notices_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_program_notices_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarProgramNoticesViewController](uint64(self), "urnet_sidecar_program_notices_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_program_notices_view_controller_get_snapshot
+func urnet_sidecar_program_notices_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_program_notices_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarProgramNoticesViewController](uint64(self), "urnet_sidecar_program_notices_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_program_notices_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_program_notices_view_controller_start
+func urnet_sidecar_program_notices_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_program_notices_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarProgramNoticesViewController](uint64(self), "urnet_sidecar_program_notices_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_program_notices_view_controller_stop
+func urnet_sidecar_program_notices_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_program_notices_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarProgramNoticesViewController](uint64(self), "urnet_sidecar_program_notices_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_sidecar_program_notices_view_controller_told
+func urnet_sidecar_program_notices_view_controller_told(self C.uint64_t, key *C.char) {
+	defer cgoGuard("urnet_sidecar_program_notices_view_controller_told")
+	self_, ok := resolveHandle[*sdk.SidecarProgramNoticesViewController](uint64(self), "urnet_sidecar_program_notices_view_controller_told")
+	if !ok {
+		return
+	}
+	self_.Told(goString(key))
+}
+
 //export urnet_sidecar_program_schedule_view_controller_accept
 func urnet_sidecar_program_schedule_view_controller_accept(self C.uint64_t, reviewVersion C.int64_t, key *C.char, accepted C.bool) {
 	defer cgoGuard("urnet_sidecar_program_schedule_view_controller_accept")
@@ -44854,6 +44955,16 @@ func urnet_sidecar_program_view_controller_set_input(self C.uint64_t, name *C.ch
 		return
 	}
 	self_.SetInput(goString(name), goString(value))
+}
+
+//export urnet_sidecar_program_view_controller_set_notifies
+func urnet_sidecar_program_view_controller_set_notifies(self C.uint64_t, notifies C.bool) {
+	defer cgoGuard("urnet_sidecar_program_view_controller_set_notifies")
+	self_, ok := resolveHandle[*sdk.SidecarProgramViewController](uint64(self), "urnet_sidecar_program_view_controller_set_notifies")
+	if !ok {
+		return
+	}
+	self_.SetNotifies(bool(notifies))
 }
 
 //export urnet_sidecar_program_view_controller_set_parallel_attempts

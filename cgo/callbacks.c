@@ -2220,6 +2220,13 @@ void urnet_invoke_sidecar_program_import(urnet_sidecar_program_import_cb cb, voi
 	cb(user_data);
 }
 
+void urnet_invoke_sidecar_program_notices(urnet_sidecar_program_notices_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_sidecar_program_schedule(urnet_sidecar_program_schedule_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;

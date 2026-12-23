@@ -3065,6 +3065,20 @@ export interface SidecarProgramEdge {
   launches: boolean;
 }
 
+export interface SidecarProgramNotice {
+  key: string;
+  program_id: string;
+  run_id: string;
+  agent_id: string;
+  name: string;
+  reason: string;
+}
+
+export interface SidecarProgramNoticesSnapshot {
+  version: number;
+  notices: SidecarProgramNotice[] | null;
+}
+
 export interface SidecarProgramProblem {
   key: string;
   title: string;
@@ -3340,6 +3354,8 @@ export interface SidecarProgramSnapshot {
   page: SidecarProgramPage | null;
   checks: SidecarTemplateChecks | null;
   status_failed: boolean;
+  notifies: boolean;
+  can_notify: boolean;
   run_count: number;
   runs_size: string;
   runs_list: SidecarListWindow | null;

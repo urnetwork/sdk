@@ -321,6 +321,7 @@ public interface Raw extends Library {
   interface urnet_sidecar_program_archive_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_program_change_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_program_import_cb extends Callback { void invoke(Pointer a0); }
+  interface urnet_sidecar_program_notices_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_program_schedule_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_program_status_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_programs_change_cb extends Callback { void invoke(Pointer a0); }
@@ -2126,6 +2127,7 @@ public interface Raw extends Library {
   long urnet_sidecar_open_privacy_view_controller(long a0);
   long urnet_sidecar_open_program_export_view_controller(long a0, long a1, String a2);
   long urnet_sidecar_open_program_import_view_controller(long a0, long a1, String a2);
+  long urnet_sidecar_open_program_notices_view_controller(long a0, long a1);
   long urnet_sidecar_open_program_plan_view_controller(long a0, long a1, String a2, String a3);
   long urnet_sidecar_open_program_reviewer_view_controller(long a0, long a1, String a2);
   long urnet_sidecar_open_program_schedule_view_controller(long a0, long a1, String a2);
@@ -2969,6 +2971,12 @@ public interface Raw extends Library {
   void urnet_sidecar_program_import_view_controller_set_model(long a0, long a1, String a2, String a3);
   void urnet_sidecar_program_import_view_controller_start(long a0);
   void urnet_sidecar_program_import_view_controller_stop(long a0);
+  long urnet_sidecar_program_notices_view_controller_add_listener(long a0, urnet_sidecar_program_notices_cb a1, Pointer a2);
+  void urnet_sidecar_program_notices_view_controller_close(long a0);
+  Pointer urnet_sidecar_program_notices_view_controller_get_snapshot(long a0);
+  void urnet_sidecar_program_notices_view_controller_start(long a0);
+  void urnet_sidecar_program_notices_view_controller_stop(long a0);
+  void urnet_sidecar_program_notices_view_controller_told(long a0, String a1);
   void urnet_sidecar_program_schedule_view_controller_accept(long a0, long a1, String a2, byte a3);
   void urnet_sidecar_program_schedule_view_controller_act(long a0, long a1);
   void urnet_sidecar_program_schedule_view_controller_add_finish(long a0, String a1, String a2, String a3, String a4, String a5, String a6);
@@ -3017,6 +3025,7 @@ public interface Raw extends Library {
   void urnet_sidecar_program_view_controller_set_due_at_millis(long a0, long a1);
   void urnet_sidecar_program_view_controller_set_favorite(long a0, byte a1);
   void urnet_sidecar_program_view_controller_set_input(long a0, String a1, String a2);
+  void urnet_sidecar_program_view_controller_set_notifies(long a0, byte a1);
   void urnet_sidecar_program_view_controller_set_parallel_attempts(long a0, String a1, byte a2);
   void urnet_sidecar_program_view_controller_start(long a0);
   void urnet_sidecar_program_view_controller_start_run(long a0);

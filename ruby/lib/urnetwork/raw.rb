@@ -320,6 +320,7 @@ module URnetwork
       callback :urnet_sidecar_program_archive_cb, [:pointer], :void
       callback :urnet_sidecar_program_change_cb, [:pointer], :void
       callback :urnet_sidecar_program_import_cb, [:pointer], :void
+      callback :urnet_sidecar_program_notices_cb, [:pointer], :void
       callback :urnet_sidecar_program_schedule_cb, [:pointer], :void
       callback :urnet_sidecar_program_status_cb, [:pointer, :string], :void
       callback :urnet_sidecar_programs_change_cb, [:pointer], :void
@@ -2125,6 +2126,7 @@ module URnetwork
       attach_function :urnet_sidecar_open_privacy_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_program_export_view_controller, [:uint64, :uint64, :string], :uint64, blocking: true
       attach_function :urnet_sidecar_open_program_import_view_controller, [:uint64, :uint64, :string], :uint64, blocking: true
+      attach_function :urnet_sidecar_open_program_notices_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_program_plan_view_controller, [:uint64, :uint64, :string, :string], :uint64, blocking: true
       attach_function :urnet_sidecar_open_program_reviewer_view_controller, [:uint64, :uint64, :string], :uint64, blocking: true
       attach_function :urnet_sidecar_open_program_schedule_view_controller, [:uint64, :uint64, :string], :uint64, blocking: true
@@ -2968,6 +2970,12 @@ module URnetwork
       attach_function :urnet_sidecar_program_import_view_controller_set_model, [:uint64, :int64, :string, :string], :void, blocking: true
       attach_function :urnet_sidecar_program_import_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_program_import_view_controller_stop, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_program_notices_view_controller_add_listener, [:uint64, :urnet_sidecar_program_notices_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_program_notices_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_program_notices_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
+      attach_function :urnet_sidecar_program_notices_view_controller_start, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_program_notices_view_controller_stop, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_program_notices_view_controller_told, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_program_schedule_view_controller_accept, [:uint64, :int64, :string, :bool], :void, blocking: true
       attach_function :urnet_sidecar_program_schedule_view_controller_act, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_sidecar_program_schedule_view_controller_add_finish, [:uint64, :string, :string, :string, :string, :string, :string], :void, blocking: true
@@ -3016,6 +3024,7 @@ module URnetwork
       attach_function :urnet_sidecar_program_view_controller_set_due_at_millis, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_sidecar_program_view_controller_set_favorite, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_sidecar_program_view_controller_set_input, [:uint64, :string, :string], :void, blocking: true
+      attach_function :urnet_sidecar_program_view_controller_set_notifies, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_sidecar_program_view_controller_set_parallel_attempts, [:uint64, :string, :bool], :void, blocking: true
       attach_function :urnet_sidecar_program_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_program_view_controller_start_run, [:uint64], :void, blocking: true

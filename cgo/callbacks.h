@@ -641,6 +641,8 @@ typedef void (*urnet_sidecar_program_change_cb)(void* user_data);
 void urnet_invoke_sidecar_program_change(urnet_sidecar_program_change_cb cb, void* user_data);
 typedef void (*urnet_sidecar_program_import_cb)(void* user_data);
 void urnet_invoke_sidecar_program_import(urnet_sidecar_program_import_cb cb, void* user_data);
+typedef void (*urnet_sidecar_program_notices_cb)(void* user_data);
+void urnet_invoke_sidecar_program_notices(urnet_sidecar_program_notices_cb cb, void* user_data);
 typedef void (*urnet_sidecar_program_schedule_cb)(void* user_data);
 void urnet_invoke_sidecar_program_schedule(urnet_sidecar_program_schedule_cb cb, void* user_data);
 typedef void (*urnet_sidecar_program_status_cb)(void* user_data, const char* status_json);

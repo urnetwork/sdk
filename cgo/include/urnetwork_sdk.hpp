@@ -1631,6 +1631,7 @@ inline constexpr const char* SidecarPrivacySectionSaved = "saved";
 inline constexpr const char* SidecarProgramActAttempts = "attempts";
 inline constexpr const char* SidecarProgramActFavorite = "favorite";
 inline constexpr const char* SidecarProgramActNone = "";
+inline constexpr const char* SidecarProgramActNotify = "notify";
 inline constexpr const char* SidecarProgramActRevoke = "revoke";
 inline constexpr const char* SidecarProgramActRun = "run";
 inline constexpr const char* SidecarProgramActStop = "stop";
@@ -1650,6 +1651,9 @@ inline constexpr const char* SidecarProgramKindTemplate = "template";
 inline constexpr const char* SidecarProgramKindUnknown = "";
 inline constexpr const char* SidecarProgramNeedsYou = "needs_you";
 inline constexpr const char* SidecarProgramNotRunning = "not_running";
+inline constexpr const char* SidecarProgramNoticeDone = "goal_done";
+inline constexpr const char* SidecarProgramNoticeFailed = "failed";
+inline constexpr const char* SidecarProgramNoticeStopped = "stopped";
 inline constexpr const char* SidecarProgramOffline = "offline";
 inline constexpr const char* SidecarProgramPlaceDevice = "device";
 inline constexpr const char* SidecarProgramPlaceEnclave = "enclave";
@@ -2505,6 +2509,7 @@ class SidecarPrivacyViewController;
 class SidecarPrivateInputs;
 class SidecarProgramArchiveViewController;
 class SidecarProgramImportViewController;
+class SidecarProgramNoticesViewController;
 class SidecarProgramScheduleViewController;
 class SidecarProgramViewController;
 class SidecarPrograms;
@@ -3180,6 +3185,8 @@ struct SidecarProgramInput;
 struct SidecarProgramLink;
 struct SidecarProgramModels;
 struct SidecarProgramNode;
+struct SidecarProgramNotice;
+struct SidecarProgramNoticesSnapshot;
 struct SidecarProgramRefine;
 struct SidecarProgramReviewAgent;
 struct SidecarProgramRow;
@@ -3637,6 +3644,7 @@ using SidecarProgramImportAgentList = std::vector<SidecarProgramImportAgent>;
 using SidecarProgramInputList = std::vector<SidecarProgramInput>;
 using SidecarProgramLinkList = std::vector<SidecarProgramLink>;
 using SidecarProgramNodeList = std::vector<SidecarProgramNode>;
+using SidecarProgramNoticeList = std::vector<SidecarProgramNotice>;
 using SidecarProgramPlaceList = std::vector<SidecarProgramPlace>;
 using SidecarProgramProblemList = std::vector<SidecarProgramProblem>;
 using SidecarProgramReviewAgentList = std::vector<SidecarProgramReviewAgent>;
@@ -10092,6 +10100,20 @@ struct SidecarProgramNode {
 	std::optional<SidecarProgramPlace> place;
 };
 
+struct SidecarProgramNotice {
+	std::string key{};
+	std::string program_id{};
+	std::string run_id{};
+	std::string agent_id{};
+	std::string name{};
+	std::string reason{};
+};
+
+struct SidecarProgramNoticesSnapshot {
+	int64_t version{};
+	std::optional<SidecarProgramNoticeList> notices;
+};
+
 struct SidecarProgramRefine {
 	bool on{};
 	std::string model{};
@@ -10332,6 +10354,8 @@ struct SidecarProgramSnapshot {
 	std::optional<SidecarProgramPage> page;
 	std::optional<SidecarTemplateChecks> checks;
 	bool status_failed{};
+	bool notifies{};
+	bool can_notify{};
 	int64_t run_count{};
 	std::string runs_size{};
 	std::optional<SidecarListWindow> runs_list;
@@ -13948,6 +13972,10 @@ void to_json(nlohmann::json& j, const SidecarProgramModels& v);
 void from_json(const nlohmann::json& j, SidecarProgramModels& v);
 void to_json(nlohmann::json& j, const SidecarProgramNode& v);
 void from_json(const nlohmann::json& j, SidecarProgramNode& v);
+void to_json(nlohmann::json& j, const SidecarProgramNotice& v);
+void from_json(const nlohmann::json& j, SidecarProgramNotice& v);
+void to_json(nlohmann::json& j, const SidecarProgramNoticesSnapshot& v);
+void from_json(const nlohmann::json& j, SidecarProgramNoticesSnapshot& v);
 void to_json(nlohmann::json& j, const SidecarProgramRefine& v);
 void from_json(const nlohmann::json& j, SidecarProgramRefine& v);
 void to_json(nlohmann::json& j, const SidecarProgramReviewAgent& v);
@@ -44386,6 +44414,60 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarProgramNode&
 	}
 }
 
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarProgramNotice& v) {
+	j = nlohmann::json::object();
+	j["key"] = v.key;
+	j["program_id"] = v.program_id;
+	j["run_id"] = v.run_id;
+	j["agent_id"] = v.agent_id;
+	j["name"] = v.name;
+	j["reason"] = v.reason;
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarProgramNotice& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("key"); it != j.end() && !it->is_null()) {
+		it->get_to(v.key);
+	}
+	if (auto it = j.find("program_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.program_id);
+	}
+	if (auto it = j.find("run_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.run_id);
+	}
+	if (auto it = j.find("agent_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.agent_id);
+	}
+	if (auto it = j.find("name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.name);
+	}
+	if (auto it = j.find("reason"); it != j.end() && !it->is_null()) {
+		it->get_to(v.reason);
+	}
+}
+
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarProgramNoticesSnapshot& v) {
+	j = nlohmann::json::object();
+	j["version"] = v.version;
+	if (v.notices) {
+		j["notices"] = *v.notices;
+	}
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarProgramNoticesSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.version);
+	}
+	if (auto it = j.find("notices"); it != j.end() && !it->is_null()) {
+		SidecarProgramNoticeList tmp{};
+		it->get_to(tmp);
+		v.notices = std::move(tmp);
+	}
+}
+
 URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarProgramRefine& v) {
 	j = nlohmann::json::object();
 	j["on"] = v.on;
@@ -45470,6 +45552,8 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarProgramSnapsho
 		j["checks"] = *v.checks;
 	}
 	j["status_failed"] = v.status_failed;
+	j["notifies"] = v.notifies;
+	j["can_notify"] = v.can_notify;
 	j["run_count"] = v.run_count;
 	j["runs_size"] = v.runs_size;
 	if (v.runs_list) {
@@ -45524,6 +45608,12 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarProgramSnaps
 	}
 	if (auto it = j.find("status_failed"); it != j.end() && !it->is_null()) {
 		it->get_to(v.status_failed);
+	}
+	if (auto it = j.find("notifies"); it != j.end() && !it->is_null()) {
+		it->get_to(v.notifies);
+	}
+	if (auto it = j.find("can_notify"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_notify);
 	}
 	if (auto it = j.find("run_count"); it != j.end() && !it->is_null()) {
 		it->get_to(v.run_count);
@@ -56721,6 +56811,7 @@ using SidecarPrivacyListener = std::function<void()>;
 using SidecarProgramArchiveListener = std::function<void()>;
 using SidecarProgramChangeListener = std::function<void()>;
 using SidecarProgramImportListener = std::function<void()>;
+using SidecarProgramNoticesListener = std::function<void()>;
 using SidecarProgramScheduleListener = std::function<void()>;
 using SidecarProgramStatusListener = std::function<void(std::string status_json)>;
 using SidecarProgramsChangeListener = std::function<void()>;
@@ -59053,6 +59144,7 @@ public:
 	SidecarPrivacyViewController openPrivacyViewController() const;
 	SidecarProgramArchiveViewController openProgramExportViewController(const Api& api, const std::string& program_id) const;
 	SidecarProgramImportViewController openProgramImportViewController(const Api& api, const std::string& path) const;
+	SidecarProgramNoticesViewController openProgramNoticesViewController(const Api& api) const;
 	SidecarPlanViewController openProgramPlanViewController(const Api& api, const std::string& program_id, const std::string& run_id) const;
 	SidecarReviewerViewController openProgramReviewerViewController(const Api& api, const std::string& program_id) const;
 	SidecarProgramScheduleViewController openProgramScheduleViewController(const Api& api, const std::string& program_id) const;
@@ -60249,6 +60341,18 @@ public:
 	void stop() const;
 };
 
+class SidecarProgramNoticesViewController final : public detail::Handle {
+public:
+	SidecarProgramNoticesViewController() = default;
+	explicit SidecarProgramNoticesViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(SidecarProgramNoticesListener listener) const;
+	void close() const;
+	std::optional<SidecarProgramNoticesSnapshot> getSnapshot() const;
+	void start() const;
+	void stop() const;
+	void told(const std::string& key) const;
+};
+
 class SidecarProgramScheduleViewController final : public detail::Handle {
 public:
 	SidecarProgramScheduleViewController() = default;
@@ -60307,6 +60411,7 @@ public:
 	void setDueAtMillis(int64_t due_at_millis) const;
 	void setFavorite(bool favorite) const;
 	void setInput(const std::string& name, const std::string& value) const;
+	void setNotifies(bool notifies) const;
 	void setParallelAttempts(const std::string& version, bool parallel) const;
 	void start() const;
 	void startRun() const;
@@ -61656,6 +61761,8 @@ void retained_sidecar_program_change(void* user_data);
 void oneshot_sidecar_program_change(void* user_data);
 void retained_sidecar_program_import(void* user_data);
 void oneshot_sidecar_program_import(void* user_data);
+void retained_sidecar_program_notices(void* user_data);
+void oneshot_sidecar_program_notices(void* user_data);
 void retained_sidecar_program_schedule(void* user_data);
 void oneshot_sidecar_program_schedule(void* user_data);
 void retained_sidecar_program_status(void* user_data, const char* status_json);
@@ -70164,6 +70271,26 @@ URNETWORK_SDK_INLINE void retained_sidecar_program_import(void* user_data) {
 }
 URNETWORK_SDK_INLINE void oneshot_sidecar_program_import(void* user_data) {
 	auto* f = static_cast<SidecarProgramImportListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+URNETWORK_SDK_INLINE void retained_sidecar_program_notices(void* user_data) {
+	auto* f = static_cast<SidecarProgramNoticesListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+URNETWORK_SDK_INLINE void oneshot_sidecar_program_notices(void* user_data) {
+	auto* f = static_cast<SidecarProgramNoticesListener*>(user_data);
 	try {
 		(*f)();
 	} catch (const std::exception& e) {
@@ -83490,6 +83617,10 @@ URNETWORK_SDK_INLINE SidecarProgramImportViewController Sidecar::openProgramImpo
 	SidecarProgramImportViewController r(urnet_sidecar_open_program_import_view_controller(handle(), api.handle(), path.c_str()));
 	return r;
 }
+URNETWORK_SDK_INLINE SidecarProgramNoticesViewController Sidecar::openProgramNoticesViewController(const Api& api) const {
+	SidecarProgramNoticesViewController r(urnet_sidecar_open_program_notices_view_controller(handle(), api.handle()));
+	return r;
+}
 URNETWORK_SDK_INLINE SidecarPlanViewController Sidecar::openProgramPlanViewController(const Api& api, const std::string& program_id, const std::string& run_id) const {
 	SidecarPlanViewController r(urnet_sidecar_open_program_plan_view_controller(handle(), api.handle(), program_id.c_str(), run_id.c_str()));
 	return r;
@@ -88268,6 +88399,37 @@ URNETWORK_SDK_INLINE void SidecarProgramImportViewController::start() const {
 URNETWORK_SDK_INLINE void SidecarProgramImportViewController::stop() const {
 	urnet_sidecar_program_import_view_controller_stop(handle());
 }
+URNETWORK_SDK_INLINE Sub SidecarProgramNoticesViewController::addListener(SidecarProgramNoticesListener listener) const {
+	std::shared_ptr<SidecarProgramNoticesListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarProgramNoticesListener>(std::move(listener));
+	}
+	Sub r(urnet_sidecar_program_notices_view_controller_add_listener(handle(), listener_fn ? &detail::retained_sidecar_program_notices : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+URNETWORK_SDK_INLINE void SidecarProgramNoticesViewController::close() const {
+	urnet_sidecar_program_notices_view_controller_close(handle());
+}
+URNETWORK_SDK_INLINE std::optional<SidecarProgramNoticesSnapshot> SidecarProgramNoticesViewController::getSnapshot() const {
+	char* r_c = urnet_sidecar_program_notices_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SidecarProgramNoticesSnapshot>(r_s->c_str());
+}
+URNETWORK_SDK_INLINE void SidecarProgramNoticesViewController::start() const {
+	urnet_sidecar_program_notices_view_controller_start(handle());
+}
+URNETWORK_SDK_INLINE void SidecarProgramNoticesViewController::stop() const {
+	urnet_sidecar_program_notices_view_controller_stop(handle());
+}
+URNETWORK_SDK_INLINE void SidecarProgramNoticesViewController::told(const std::string& key) const {
+	urnet_sidecar_program_notices_view_controller_told(handle(), key.c_str());
+}
 URNETWORK_SDK_INLINE void SidecarProgramScheduleViewController::accept(int64_t review_version, const std::string& key, bool accepted) const {
 	urnet_sidecar_program_schedule_view_controller_accept(handle(), review_version, key.c_str(), accepted);
 }
@@ -88442,6 +88604,9 @@ URNETWORK_SDK_INLINE void SidecarProgramViewController::setFavorite(bool favorit
 }
 URNETWORK_SDK_INLINE void SidecarProgramViewController::setInput(const std::string& name, const std::string& value) const {
 	urnet_sidecar_program_view_controller_set_input(handle(), name.c_str(), value.c_str());
+}
+URNETWORK_SDK_INLINE void SidecarProgramViewController::setNotifies(bool notifies) const {
+	urnet_sidecar_program_view_controller_set_notifies(handle(), notifies);
 }
 URNETWORK_SDK_INLINE void SidecarProgramViewController::setParallelAttempts(const std::string& version, bool parallel) const {
 	urnet_sidecar_program_view_controller_set_parallel_attempts(handle(), version.c_str(), parallel);

@@ -319,6 +319,7 @@ pub type urnet_sidecar_privacy_cb = Option<unsafe extern "C" fn(*mut c_void) -> 
 pub type urnet_sidecar_program_archive_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_program_change_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_program_import_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
+pub type urnet_sidecar_program_notices_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_program_schedule_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_program_status_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_sidecar_programs_change_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
@@ -2126,6 +2127,7 @@ pub struct Raw {
     pub urnet_sidecar_open_privacy_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_sidecar_open_program_export_view_controller: unsafe extern "C" fn(u64, u64, *const c_char) -> u64,
     pub urnet_sidecar_open_program_import_view_controller: unsafe extern "C" fn(u64, u64, *const c_char) -> u64,
+    pub urnet_sidecar_open_program_notices_view_controller: unsafe extern "C" fn(u64, u64) -> u64,
     pub urnet_sidecar_open_program_plan_view_controller: unsafe extern "C" fn(u64, u64, *const c_char, *const c_char) -> u64,
     pub urnet_sidecar_open_program_reviewer_view_controller: unsafe extern "C" fn(u64, u64, *const c_char) -> u64,
     pub urnet_sidecar_open_program_schedule_view_controller: unsafe extern "C" fn(u64, u64, *const c_char) -> u64,
@@ -2969,6 +2971,12 @@ pub struct Raw {
     pub urnet_sidecar_program_import_view_controller_set_model: unsafe extern "C" fn(u64, i64, *const c_char, *const c_char) -> (),
     pub urnet_sidecar_program_import_view_controller_start: unsafe extern "C" fn(u64) -> (),
     pub urnet_sidecar_program_import_view_controller_stop: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_program_notices_view_controller_add_listener: unsafe extern "C" fn(u64, urnet_sidecar_program_notices_cb, *mut c_void) -> u64,
+    pub urnet_sidecar_program_notices_view_controller_close: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_program_notices_view_controller_get_snapshot: unsafe extern "C" fn(u64) -> *mut c_char,
+    pub urnet_sidecar_program_notices_view_controller_start: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_program_notices_view_controller_stop: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_program_notices_view_controller_told: unsafe extern "C" fn(u64, *const c_char) -> (),
     pub urnet_sidecar_program_schedule_view_controller_accept: unsafe extern "C" fn(u64, i64, *const c_char, bool) -> (),
     pub urnet_sidecar_program_schedule_view_controller_act: unsafe extern "C" fn(u64, i64) -> (),
     pub urnet_sidecar_program_schedule_view_controller_add_finish: unsafe extern "C" fn(u64, *const c_char, *const c_char, *const c_char, *const c_char, *const c_char, *const c_char) -> (),
@@ -3017,6 +3025,7 @@ pub struct Raw {
     pub urnet_sidecar_program_view_controller_set_due_at_millis: unsafe extern "C" fn(u64, i64) -> (),
     pub urnet_sidecar_program_view_controller_set_favorite: unsafe extern "C" fn(u64, bool) -> (),
     pub urnet_sidecar_program_view_controller_set_input: unsafe extern "C" fn(u64, *const c_char, *const c_char) -> (),
+    pub urnet_sidecar_program_view_controller_set_notifies: unsafe extern "C" fn(u64, bool) -> (),
     pub urnet_sidecar_program_view_controller_set_parallel_attempts: unsafe extern "C" fn(u64, *const c_char, bool) -> (),
     pub urnet_sidecar_program_view_controller_start: unsafe extern "C" fn(u64) -> (),
     pub urnet_sidecar_program_view_controller_start_run: unsafe extern "C" fn(u64) -> (),
@@ -5633,6 +5642,7 @@ impl Raw {
             urnet_sidecar_open_privacy_view_controller: unsafe { *library.get(b"urnet_sidecar_open_privacy_view_controller\0")? },
             urnet_sidecar_open_program_export_view_controller: unsafe { *library.get(b"urnet_sidecar_open_program_export_view_controller\0")? },
             urnet_sidecar_open_program_import_view_controller: unsafe { *library.get(b"urnet_sidecar_open_program_import_view_controller\0")? },
+            urnet_sidecar_open_program_notices_view_controller: unsafe { *library.get(b"urnet_sidecar_open_program_notices_view_controller\0")? },
             urnet_sidecar_open_program_plan_view_controller: unsafe { *library.get(b"urnet_sidecar_open_program_plan_view_controller\0")? },
             urnet_sidecar_open_program_reviewer_view_controller: unsafe { *library.get(b"urnet_sidecar_open_program_reviewer_view_controller\0")? },
             urnet_sidecar_open_program_schedule_view_controller: unsafe { *library.get(b"urnet_sidecar_open_program_schedule_view_controller\0")? },
@@ -6476,6 +6486,12 @@ impl Raw {
             urnet_sidecar_program_import_view_controller_set_model: unsafe { *library.get(b"urnet_sidecar_program_import_view_controller_set_model\0")? },
             urnet_sidecar_program_import_view_controller_start: unsafe { *library.get(b"urnet_sidecar_program_import_view_controller_start\0")? },
             urnet_sidecar_program_import_view_controller_stop: unsafe { *library.get(b"urnet_sidecar_program_import_view_controller_stop\0")? },
+            urnet_sidecar_program_notices_view_controller_add_listener: unsafe { *library.get(b"urnet_sidecar_program_notices_view_controller_add_listener\0")? },
+            urnet_sidecar_program_notices_view_controller_close: unsafe { *library.get(b"urnet_sidecar_program_notices_view_controller_close\0")? },
+            urnet_sidecar_program_notices_view_controller_get_snapshot: unsafe { *library.get(b"urnet_sidecar_program_notices_view_controller_get_snapshot\0")? },
+            urnet_sidecar_program_notices_view_controller_start: unsafe { *library.get(b"urnet_sidecar_program_notices_view_controller_start\0")? },
+            urnet_sidecar_program_notices_view_controller_stop: unsafe { *library.get(b"urnet_sidecar_program_notices_view_controller_stop\0")? },
+            urnet_sidecar_program_notices_view_controller_told: unsafe { *library.get(b"urnet_sidecar_program_notices_view_controller_told\0")? },
             urnet_sidecar_program_schedule_view_controller_accept: unsafe { *library.get(b"urnet_sidecar_program_schedule_view_controller_accept\0")? },
             urnet_sidecar_program_schedule_view_controller_act: unsafe { *library.get(b"urnet_sidecar_program_schedule_view_controller_act\0")? },
             urnet_sidecar_program_schedule_view_controller_add_finish: unsafe { *library.get(b"urnet_sidecar_program_schedule_view_controller_add_finish\0")? },
@@ -6524,6 +6540,7 @@ impl Raw {
             urnet_sidecar_program_view_controller_set_due_at_millis: unsafe { *library.get(b"urnet_sidecar_program_view_controller_set_due_at_millis\0")? },
             urnet_sidecar_program_view_controller_set_favorite: unsafe { *library.get(b"urnet_sidecar_program_view_controller_set_favorite\0")? },
             urnet_sidecar_program_view_controller_set_input: unsafe { *library.get(b"urnet_sidecar_program_view_controller_set_input\0")? },
+            urnet_sidecar_program_view_controller_set_notifies: unsafe { *library.get(b"urnet_sidecar_program_view_controller_set_notifies\0")? },
             urnet_sidecar_program_view_controller_set_parallel_attempts: unsafe { *library.get(b"urnet_sidecar_program_view_controller_set_parallel_attempts\0")? },
             urnet_sidecar_program_view_controller_start: unsafe { *library.get(b"urnet_sidecar_program_view_controller_start\0")? },
             urnet_sidecar_program_view_controller_start_run: unsafe { *library.get(b"urnet_sidecar_program_view_controller_start_run\0")? },

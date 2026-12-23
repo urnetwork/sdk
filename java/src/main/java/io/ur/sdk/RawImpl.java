@@ -1707,6 +1707,7 @@ public final class RawImpl implements Raw {
     long urnet_sidecar_open_privacy_view_controller(long a0);
     long urnet_sidecar_open_program_export_view_controller(long a0, long a1, String a2);
     long urnet_sidecar_open_program_import_view_controller(long a0, long a1, String a2);
+    long urnet_sidecar_open_program_notices_view_controller(long a0, long a1);
     long urnet_sidecar_open_program_plan_view_controller(long a0, long a1, String a2, String a3);
     long urnet_sidecar_open_program_reviewer_view_controller(long a0, long a1, String a2);
     long urnet_sidecar_open_program_schedule_view_controller(long a0, long a1, String a2);
@@ -1819,9 +1820,9 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_burner_home_view_controller_load_more_categories(long a0);
     void urnet_sidecar_burner_home_view_controller_open_new_inbox(long a0);
     void urnet_sidecar_burner_home_view_controller_refresh(long a0);
-    void urnet_sidecar_burner_home_view_controller_save_new_inbox_settings(long a0);
   }
   public interface Part6 extends Library {
+    void urnet_sidecar_burner_home_view_controller_save_new_inbox_settings(long a0);
     void urnet_sidecar_burner_home_view_controller_search(long a0, String a1);
     void urnet_sidecar_burner_home_view_controller_set_burned_open(long a0, byte a1);
     void urnet_sidecar_burner_home_view_controller_set_new_inbox_settings(long a0, String a1, byte a2);
@@ -2121,9 +2122,9 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_mail_set_receiver_enabled(long a0, byte a1, Raw.urnet_sidecar_result_cb a2, Pointer a3);
     void urnet_sidecar_mail_unblock(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3);
     byte urnet_sidecar_mail_withdraw_approval(long a0, String a1);
-    long urnet_sidecar_mail_blocked_view_controller_add_listener(long a0, Raw.urnet_sidecar_mail_blocked_cb a1, Pointer a2);
   }
   public interface Part7 extends Library {
+    long urnet_sidecar_mail_blocked_view_controller_add_listener(long a0, Raw.urnet_sidecar_mail_blocked_cb a1, Pointer a2);
     void urnet_sidecar_mail_blocked_view_controller_close(long a0);
     Pointer urnet_sidecar_mail_blocked_view_controller_get_snapshot(long a0);
     Pointer urnet_sidecar_mail_blocked_view_controller_get_snapshot_since(long a0, long a1);
@@ -2423,9 +2424,9 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_new_category_view_controller_close(long a0);
     void urnet_sidecar_new_category_view_controller_create(long a0);
     void urnet_sidecar_new_category_view_controller_edit_site(long a0, String a1);
-    Pointer urnet_sidecar_new_category_view_controller_get_snapshot(long a0);
   }
   public interface Part8 extends Library {
+    Pointer urnet_sidecar_new_category_view_controller_get_snapshot(long a0);
     Pointer urnet_sidecar_new_category_view_controller_get_snapshot_since(long a0, long a1);
     void urnet_sidecar_new_category_view_controller_load_more(long a0);
     Pointer urnet_sidecar_new_category_view_controller_new_password(long a0);
@@ -2556,6 +2557,12 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_program_import_view_controller_set_model(long a0, long a1, String a2, String a3);
     void urnet_sidecar_program_import_view_controller_start(long a0);
     void urnet_sidecar_program_import_view_controller_stop(long a0);
+    long urnet_sidecar_program_notices_view_controller_add_listener(long a0, Raw.urnet_sidecar_program_notices_cb a1, Pointer a2);
+    void urnet_sidecar_program_notices_view_controller_close(long a0);
+    Pointer urnet_sidecar_program_notices_view_controller_get_snapshot(long a0);
+    void urnet_sidecar_program_notices_view_controller_start(long a0);
+    void urnet_sidecar_program_notices_view_controller_stop(long a0);
+    void urnet_sidecar_program_notices_view_controller_told(long a0, String a1);
     void urnet_sidecar_program_schedule_view_controller_accept(long a0, long a1, String a2, byte a3);
     void urnet_sidecar_program_schedule_view_controller_act(long a0, long a1);
     void urnet_sidecar_program_schedule_view_controller_add_finish(long a0, String a1, String a2, String a3, String a4, String a5, String a6);
@@ -2604,6 +2611,7 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_program_view_controller_set_due_at_millis(long a0, long a1);
     void urnet_sidecar_program_view_controller_set_favorite(long a0, byte a1);
     void urnet_sidecar_program_view_controller_set_input(long a0, String a1, String a2);
+    void urnet_sidecar_program_view_controller_set_notifies(long a0, byte a1);
     void urnet_sidecar_program_view_controller_set_parallel_attempts(long a0, String a1, byte a2);
     void urnet_sidecar_program_view_controller_start(long a0);
     void urnet_sidecar_program_view_controller_start_run(long a0);
@@ -2718,6 +2726,8 @@ public final class RawImpl implements Raw {
     Pointer urnet_sidecar_shell_view_controller_land(long a0, String a1);
     Pointer urnet_sidecar_shell_view_controller_land_survey(long a0);
     byte urnet_sidecar_shell_view_controller_reads_api(long a0, long a1);
+  }
+  public interface Part9 extends Library {
     void urnet_sidecar_shell_view_controller_refresh_availability(long a0);
     void urnet_sidecar_shell_view_controller_set_beta(long a0, String a1, long a2);
     void urnet_sidecar_shell_view_controller_set_build(long a0, byte a1, byte a2);
@@ -2726,8 +2736,6 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_shell_view_controller_stop(long a0);
     Pointer urnet_sidecar_shell_view_controller_tab_after_gate_change(long a0, String a1);
     Pointer urnet_sidecar_shell_view_controller_tab_for_screen(long a0, String a1);
-  }
-  public interface Part9 extends Library {
     Pointer urnet_sidecar_shell_view_controller_tab_tap(long a0, String a1, String a2, byte a3);
     void urnet_sidecar_skill_get_view_controller_accept(long a0, long a1, String a2, byte a3);
     long urnet_sidecar_skill_get_view_controller_add_listener(long a0, Raw.urnet_sidecar_skill_get_cb a1, Pointer a2);
@@ -3020,6 +3028,8 @@ public final class RawImpl implements Raw {
     long urnet_subscription_balance_view_controller_add_subscription_jwt_out_of_sync_listener(long a0, Raw.urnet_subscription_jwt_out_of_sync_cb a1, Pointer a2);
     void urnet_subscription_balance_view_controller_cancel_purchase_confirmation(long a0);
     void urnet_subscription_balance_view_controller_clear_purchase_confirmation(long a0);
+  }
+  public interface Part10 extends Library {
     void urnet_subscription_balance_view_controller_close(long a0);
     long urnet_subscription_balance_view_controller_get_available_byte_count(long a0);
     long urnet_subscription_balance_view_controller_get_background_poll_interval_millis(long a0);
@@ -3028,8 +3038,6 @@ public final class RawImpl implements Raw {
     long urnet_subscription_balance_view_controller_get_confirmation_poll_interval_millis(long a0);
     Pointer urnet_subscription_balance_view_controller_get_current_store(long a0);
     Pointer urnet_subscription_balance_view_controller_get_current_subscription(long a0);
-  }
-  public interface Part10 extends Library {
     Pointer urnet_subscription_balance_view_controller_get_early_access(long a0, String a1);
     byte urnet_subscription_balance_view_controller_get_is_guest(long a0);
     byte urnet_subscription_balance_view_controller_get_is_loaded(long a0);
@@ -3322,6 +3330,8 @@ public final class RawImpl implements Raw {
     long urnet_new_device_local(long a0, String a1, String a2, String a3, String a4, String a5, String a6, PointerByReference a7);
     long urnet_new_device_local_key_material(Pointer a0, int a1, Pointer a2, int a3, Pointer a4, int a5);
     long urnet_new_device_local_with_defaults(long a0, String a1, String a2, String a3, String a4, String a5, byte a6, PointerByReference a7);
+  }
+  public interface Part11 extends Library {
     long urnet_new_device_local_with_forward_key_store(long a0, String a1, String a2, String a3, String a4, String a5, String a6, Raw.urnet_sidecar_forward_key_store_delete_secret_cb a7, Raw.urnet_sidecar_forward_key_store_get_secret_cb a8, Raw.urnet_sidecar_forward_key_store_put_secret_cb a9, Pointer a10, PointerByReference a11);
     long urnet_new_device_local_with_key_material(long a0, String a1, String a2, String a3, String a4, String a5, byte a6, long a7, PointerByReference a8);
     long urnet_new_device_local_with_memory_target(long a0, String a1, String a2, String a3, String a4, String a5, byte a6, long a7, long a8, PointerByReference a9);
@@ -3330,8 +3340,6 @@ public final class RawImpl implements Raw {
     Pointer urnet_new_early_access_card_shown_event(String a0, String a1);
     Pointer urnet_new_early_access_left_event(String a0, String a1);
     Pointer urnet_new_early_access_link_tapped_event(String a0, String a1);
-  }
-  public interface Part11 extends Library {
     Pointer urnet_new_early_access_requested_event(String a0, String a1);
     Pointer urnet_new_early_access_snapshot(String a0, String a1, byte a2);
     Pointer urnet_new_earnings_email_view(String a0, byte a1);
@@ -5248,6 +5256,7 @@ public final class RawImpl implements Raw {
   public long urnet_sidecar_open_privacy_view_controller(long a0) { return part5.urnet_sidecar_open_privacy_view_controller(a0); }
   public long urnet_sidecar_open_program_export_view_controller(long a0, long a1, String a2) { return part5.urnet_sidecar_open_program_export_view_controller(a0, a1, a2); }
   public long urnet_sidecar_open_program_import_view_controller(long a0, long a1, String a2) { return part5.urnet_sidecar_open_program_import_view_controller(a0, a1, a2); }
+  public long urnet_sidecar_open_program_notices_view_controller(long a0, long a1) { return part5.urnet_sidecar_open_program_notices_view_controller(a0, a1); }
   public long urnet_sidecar_open_program_plan_view_controller(long a0, long a1, String a2, String a3) { return part5.urnet_sidecar_open_program_plan_view_controller(a0, a1, a2, a3); }
   public long urnet_sidecar_open_program_reviewer_view_controller(long a0, long a1, String a2) { return part5.urnet_sidecar_open_program_reviewer_view_controller(a0, a1, a2); }
   public long urnet_sidecar_open_program_schedule_view_controller(long a0, long a1, String a2) { return part5.urnet_sidecar_open_program_schedule_view_controller(a0, a1, a2); }
@@ -5360,7 +5369,7 @@ public final class RawImpl implements Raw {
   public void urnet_sidecar_burner_home_view_controller_load_more_categories(long a0) { part5.urnet_sidecar_burner_home_view_controller_load_more_categories(a0); }
   public void urnet_sidecar_burner_home_view_controller_open_new_inbox(long a0) { part5.urnet_sidecar_burner_home_view_controller_open_new_inbox(a0); }
   public void urnet_sidecar_burner_home_view_controller_refresh(long a0) { part5.urnet_sidecar_burner_home_view_controller_refresh(a0); }
-  public void urnet_sidecar_burner_home_view_controller_save_new_inbox_settings(long a0) { part5.urnet_sidecar_burner_home_view_controller_save_new_inbox_settings(a0); }
+  public void urnet_sidecar_burner_home_view_controller_save_new_inbox_settings(long a0) { part6.urnet_sidecar_burner_home_view_controller_save_new_inbox_settings(a0); }
   public void urnet_sidecar_burner_home_view_controller_search(long a0, String a1) { part6.urnet_sidecar_burner_home_view_controller_search(a0, a1); }
   public void urnet_sidecar_burner_home_view_controller_set_burned_open(long a0, byte a1) { part6.urnet_sidecar_burner_home_view_controller_set_burned_open(a0, a1); }
   public void urnet_sidecar_burner_home_view_controller_set_new_inbox_settings(long a0, String a1, byte a2) { part6.urnet_sidecar_burner_home_view_controller_set_new_inbox_settings(a0, a1, a2); }
@@ -5660,7 +5669,7 @@ public final class RawImpl implements Raw {
   public void urnet_sidecar_mail_set_receiver_enabled(long a0, byte a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part6.urnet_sidecar_mail_set_receiver_enabled(a0, a1, a2, a3); }
   public void urnet_sidecar_mail_unblock(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part6.urnet_sidecar_mail_unblock(a0, a1, a2, a3); }
   public byte urnet_sidecar_mail_withdraw_approval(long a0, String a1) { return part6.urnet_sidecar_mail_withdraw_approval(a0, a1); }
-  public long urnet_sidecar_mail_blocked_view_controller_add_listener(long a0, Raw.urnet_sidecar_mail_blocked_cb a1, Pointer a2) { return part6.urnet_sidecar_mail_blocked_view_controller_add_listener(a0, a1, a2); }
+  public long urnet_sidecar_mail_blocked_view_controller_add_listener(long a0, Raw.urnet_sidecar_mail_blocked_cb a1, Pointer a2) { return part7.urnet_sidecar_mail_blocked_view_controller_add_listener(a0, a1, a2); }
   public void urnet_sidecar_mail_blocked_view_controller_close(long a0) { part7.urnet_sidecar_mail_blocked_view_controller_close(a0); }
   public Pointer urnet_sidecar_mail_blocked_view_controller_get_snapshot(long a0) { return part7.urnet_sidecar_mail_blocked_view_controller_get_snapshot(a0); }
   public Pointer urnet_sidecar_mail_blocked_view_controller_get_snapshot_since(long a0, long a1) { return part7.urnet_sidecar_mail_blocked_view_controller_get_snapshot_since(a0, a1); }
@@ -5960,7 +5969,7 @@ public final class RawImpl implements Raw {
   public void urnet_sidecar_new_category_view_controller_close(long a0) { part7.urnet_sidecar_new_category_view_controller_close(a0); }
   public void urnet_sidecar_new_category_view_controller_create(long a0) { part7.urnet_sidecar_new_category_view_controller_create(a0); }
   public void urnet_sidecar_new_category_view_controller_edit_site(long a0, String a1) { part7.urnet_sidecar_new_category_view_controller_edit_site(a0, a1); }
-  public Pointer urnet_sidecar_new_category_view_controller_get_snapshot(long a0) { return part7.urnet_sidecar_new_category_view_controller_get_snapshot(a0); }
+  public Pointer urnet_sidecar_new_category_view_controller_get_snapshot(long a0) { return part8.urnet_sidecar_new_category_view_controller_get_snapshot(a0); }
   public Pointer urnet_sidecar_new_category_view_controller_get_snapshot_since(long a0, long a1) { return part8.urnet_sidecar_new_category_view_controller_get_snapshot_since(a0, a1); }
   public void urnet_sidecar_new_category_view_controller_load_more(long a0) { part8.urnet_sidecar_new_category_view_controller_load_more(a0); }
   public Pointer urnet_sidecar_new_category_view_controller_new_password(long a0) { return part8.urnet_sidecar_new_category_view_controller_new_password(a0); }
@@ -6091,6 +6100,12 @@ public final class RawImpl implements Raw {
   public void urnet_sidecar_program_import_view_controller_set_model(long a0, long a1, String a2, String a3) { part8.urnet_sidecar_program_import_view_controller_set_model(a0, a1, a2, a3); }
   public void urnet_sidecar_program_import_view_controller_start(long a0) { part8.urnet_sidecar_program_import_view_controller_start(a0); }
   public void urnet_sidecar_program_import_view_controller_stop(long a0) { part8.urnet_sidecar_program_import_view_controller_stop(a0); }
+  public long urnet_sidecar_program_notices_view_controller_add_listener(long a0, Raw.urnet_sidecar_program_notices_cb a1, Pointer a2) { return part8.urnet_sidecar_program_notices_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_program_notices_view_controller_close(long a0) { part8.urnet_sidecar_program_notices_view_controller_close(a0); }
+  public Pointer urnet_sidecar_program_notices_view_controller_get_snapshot(long a0) { return part8.urnet_sidecar_program_notices_view_controller_get_snapshot(a0); }
+  public void urnet_sidecar_program_notices_view_controller_start(long a0) { part8.urnet_sidecar_program_notices_view_controller_start(a0); }
+  public void urnet_sidecar_program_notices_view_controller_stop(long a0) { part8.urnet_sidecar_program_notices_view_controller_stop(a0); }
+  public void urnet_sidecar_program_notices_view_controller_told(long a0, String a1) { part8.urnet_sidecar_program_notices_view_controller_told(a0, a1); }
   public void urnet_sidecar_program_schedule_view_controller_accept(long a0, long a1, String a2, byte a3) { part8.urnet_sidecar_program_schedule_view_controller_accept(a0, a1, a2, a3); }
   public void urnet_sidecar_program_schedule_view_controller_act(long a0, long a1) { part8.urnet_sidecar_program_schedule_view_controller_act(a0, a1); }
   public void urnet_sidecar_program_schedule_view_controller_add_finish(long a0, String a1, String a2, String a3, String a4, String a5, String a6) { part8.urnet_sidecar_program_schedule_view_controller_add_finish(a0, a1, a2, a3, a4, a5, a6); }
@@ -6139,6 +6154,7 @@ public final class RawImpl implements Raw {
   public void urnet_sidecar_program_view_controller_set_due_at_millis(long a0, long a1) { part8.urnet_sidecar_program_view_controller_set_due_at_millis(a0, a1); }
   public void urnet_sidecar_program_view_controller_set_favorite(long a0, byte a1) { part8.urnet_sidecar_program_view_controller_set_favorite(a0, a1); }
   public void urnet_sidecar_program_view_controller_set_input(long a0, String a1, String a2) { part8.urnet_sidecar_program_view_controller_set_input(a0, a1, a2); }
+  public void urnet_sidecar_program_view_controller_set_notifies(long a0, byte a1) { part8.urnet_sidecar_program_view_controller_set_notifies(a0, a1); }
   public void urnet_sidecar_program_view_controller_set_parallel_attempts(long a0, String a1, byte a2) { part8.urnet_sidecar_program_view_controller_set_parallel_attempts(a0, a1, a2); }
   public void urnet_sidecar_program_view_controller_start(long a0) { part8.urnet_sidecar_program_view_controller_start(a0); }
   public void urnet_sidecar_program_view_controller_start_run(long a0) { part8.urnet_sidecar_program_view_controller_start_run(a0); }
@@ -6253,14 +6269,14 @@ public final class RawImpl implements Raw {
   public Pointer urnet_sidecar_shell_view_controller_land(long a0, String a1) { return part8.urnet_sidecar_shell_view_controller_land(a0, a1); }
   public Pointer urnet_sidecar_shell_view_controller_land_survey(long a0) { return part8.urnet_sidecar_shell_view_controller_land_survey(a0); }
   public byte urnet_sidecar_shell_view_controller_reads_api(long a0, long a1) { return part8.urnet_sidecar_shell_view_controller_reads_api(a0, a1); }
-  public void urnet_sidecar_shell_view_controller_refresh_availability(long a0) { part8.urnet_sidecar_shell_view_controller_refresh_availability(a0); }
-  public void urnet_sidecar_shell_view_controller_set_beta(long a0, String a1, long a2) { part8.urnet_sidecar_shell_view_controller_set_beta(a0, a1, a2); }
-  public void urnet_sidecar_shell_view_controller_set_build(long a0, byte a1, byte a2) { part8.urnet_sidecar_shell_view_controller_set_build(a0, a1, a2); }
-  public void urnet_sidecar_shell_view_controller_set_developer_shell(long a0, byte a1) { part8.urnet_sidecar_shell_view_controller_set_developer_shell(a0, a1); }
-  public void urnet_sidecar_shell_view_controller_start(long a0) { part8.urnet_sidecar_shell_view_controller_start(a0); }
-  public void urnet_sidecar_shell_view_controller_stop(long a0) { part8.urnet_sidecar_shell_view_controller_stop(a0); }
-  public Pointer urnet_sidecar_shell_view_controller_tab_after_gate_change(long a0, String a1) { return part8.urnet_sidecar_shell_view_controller_tab_after_gate_change(a0, a1); }
-  public Pointer urnet_sidecar_shell_view_controller_tab_for_screen(long a0, String a1) { return part8.urnet_sidecar_shell_view_controller_tab_for_screen(a0, a1); }
+  public void urnet_sidecar_shell_view_controller_refresh_availability(long a0) { part9.urnet_sidecar_shell_view_controller_refresh_availability(a0); }
+  public void urnet_sidecar_shell_view_controller_set_beta(long a0, String a1, long a2) { part9.urnet_sidecar_shell_view_controller_set_beta(a0, a1, a2); }
+  public void urnet_sidecar_shell_view_controller_set_build(long a0, byte a1, byte a2) { part9.urnet_sidecar_shell_view_controller_set_build(a0, a1, a2); }
+  public void urnet_sidecar_shell_view_controller_set_developer_shell(long a0, byte a1) { part9.urnet_sidecar_shell_view_controller_set_developer_shell(a0, a1); }
+  public void urnet_sidecar_shell_view_controller_start(long a0) { part9.urnet_sidecar_shell_view_controller_start(a0); }
+  public void urnet_sidecar_shell_view_controller_stop(long a0) { part9.urnet_sidecar_shell_view_controller_stop(a0); }
+  public Pointer urnet_sidecar_shell_view_controller_tab_after_gate_change(long a0, String a1) { return part9.urnet_sidecar_shell_view_controller_tab_after_gate_change(a0, a1); }
+  public Pointer urnet_sidecar_shell_view_controller_tab_for_screen(long a0, String a1) { return part9.urnet_sidecar_shell_view_controller_tab_for_screen(a0, a1); }
   public Pointer urnet_sidecar_shell_view_controller_tab_tap(long a0, String a1, String a2, byte a3) { return part9.urnet_sidecar_shell_view_controller_tab_tap(a0, a1, a2, a3); }
   public void urnet_sidecar_skill_get_view_controller_accept(long a0, long a1, String a2, byte a3) { part9.urnet_sidecar_skill_get_view_controller_accept(a0, a1, a2, a3); }
   public long urnet_sidecar_skill_get_view_controller_add_listener(long a0, Raw.urnet_sidecar_skill_get_cb a1, Pointer a2) { return part9.urnet_sidecar_skill_get_view_controller_add_listener(a0, a1, a2); }
@@ -6553,14 +6569,14 @@ public final class RawImpl implements Raw {
   public long urnet_subscription_balance_view_controller_add_subscription_jwt_out_of_sync_listener(long a0, Raw.urnet_subscription_jwt_out_of_sync_cb a1, Pointer a2) { return part9.urnet_subscription_balance_view_controller_add_subscription_jwt_out_of_sync_listener(a0, a1, a2); }
   public void urnet_subscription_balance_view_controller_cancel_purchase_confirmation(long a0) { part9.urnet_subscription_balance_view_controller_cancel_purchase_confirmation(a0); }
   public void urnet_subscription_balance_view_controller_clear_purchase_confirmation(long a0) { part9.urnet_subscription_balance_view_controller_clear_purchase_confirmation(a0); }
-  public void urnet_subscription_balance_view_controller_close(long a0) { part9.urnet_subscription_balance_view_controller_close(a0); }
-  public long urnet_subscription_balance_view_controller_get_available_byte_count(long a0) { return part9.urnet_subscription_balance_view_controller_get_available_byte_count(a0); }
-  public long urnet_subscription_balance_view_controller_get_background_poll_interval_millis(long a0) { return part9.urnet_subscription_balance_view_controller_get_background_poll_interval_millis(a0); }
-  public long urnet_subscription_balance_view_controller_get_confirmation_budget_millis(long a0) { return part9.urnet_subscription_balance_view_controller_get_confirmation_budget_millis(a0); }
-  public long urnet_subscription_balance_view_controller_get_confirmation_budget_remaining_millis(long a0) { return part9.urnet_subscription_balance_view_controller_get_confirmation_budget_remaining_millis(a0); }
-  public long urnet_subscription_balance_view_controller_get_confirmation_poll_interval_millis(long a0) { return part9.urnet_subscription_balance_view_controller_get_confirmation_poll_interval_millis(a0); }
-  public Pointer urnet_subscription_balance_view_controller_get_current_store(long a0) { return part9.urnet_subscription_balance_view_controller_get_current_store(a0); }
-  public Pointer urnet_subscription_balance_view_controller_get_current_subscription(long a0) { return part9.urnet_subscription_balance_view_controller_get_current_subscription(a0); }
+  public void urnet_subscription_balance_view_controller_close(long a0) { part10.urnet_subscription_balance_view_controller_close(a0); }
+  public long urnet_subscription_balance_view_controller_get_available_byte_count(long a0) { return part10.urnet_subscription_balance_view_controller_get_available_byte_count(a0); }
+  public long urnet_subscription_balance_view_controller_get_background_poll_interval_millis(long a0) { return part10.urnet_subscription_balance_view_controller_get_background_poll_interval_millis(a0); }
+  public long urnet_subscription_balance_view_controller_get_confirmation_budget_millis(long a0) { return part10.urnet_subscription_balance_view_controller_get_confirmation_budget_millis(a0); }
+  public long urnet_subscription_balance_view_controller_get_confirmation_budget_remaining_millis(long a0) { return part10.urnet_subscription_balance_view_controller_get_confirmation_budget_remaining_millis(a0); }
+  public long urnet_subscription_balance_view_controller_get_confirmation_poll_interval_millis(long a0) { return part10.urnet_subscription_balance_view_controller_get_confirmation_poll_interval_millis(a0); }
+  public Pointer urnet_subscription_balance_view_controller_get_current_store(long a0) { return part10.urnet_subscription_balance_view_controller_get_current_store(a0); }
+  public Pointer urnet_subscription_balance_view_controller_get_current_subscription(long a0) { return part10.urnet_subscription_balance_view_controller_get_current_subscription(a0); }
   public Pointer urnet_subscription_balance_view_controller_get_early_access(long a0, String a1) { return part10.urnet_subscription_balance_view_controller_get_early_access(a0, a1); }
   public byte urnet_subscription_balance_view_controller_get_is_guest(long a0) { return part10.urnet_subscription_balance_view_controller_get_is_guest(a0); }
   public byte urnet_subscription_balance_view_controller_get_is_loaded(long a0) { return part10.urnet_subscription_balance_view_controller_get_is_loaded(a0); }
@@ -6853,14 +6869,14 @@ public final class RawImpl implements Raw {
   public long urnet_new_device_local(long a0, String a1, String a2, String a3, String a4, String a5, String a6, PointerByReference a7) { return part10.urnet_new_device_local(a0, a1, a2, a3, a4, a5, a6, a7); }
   public long urnet_new_device_local_key_material(Pointer a0, int a1, Pointer a2, int a3, Pointer a4, int a5) { return part10.urnet_new_device_local_key_material(a0, a1, a2, a3, a4, a5); }
   public long urnet_new_device_local_with_defaults(long a0, String a1, String a2, String a3, String a4, String a5, byte a6, PointerByReference a7) { return part10.urnet_new_device_local_with_defaults(a0, a1, a2, a3, a4, a5, a6, a7); }
-  public long urnet_new_device_local_with_forward_key_store(long a0, String a1, String a2, String a3, String a4, String a5, String a6, Raw.urnet_sidecar_forward_key_store_delete_secret_cb a7, Raw.urnet_sidecar_forward_key_store_get_secret_cb a8, Raw.urnet_sidecar_forward_key_store_put_secret_cb a9, Pointer a10, PointerByReference a11) { return part10.urnet_new_device_local_with_forward_key_store(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11); }
-  public long urnet_new_device_local_with_key_material(long a0, String a1, String a2, String a3, String a4, String a5, byte a6, long a7, PointerByReference a8) { return part10.urnet_new_device_local_with_key_material(a0, a1, a2, a3, a4, a5, a6, a7, a8); }
-  public long urnet_new_device_local_with_memory_target(long a0, String a1, String a2, String a3, String a4, String a5, byte a6, long a7, long a8, PointerByReference a9) { return part10.urnet_new_device_local_with_memory_target(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9); }
-  public long urnet_new_device_local_with_provide_extender(long a0, String a1, String a2, String a3, String a4, String a5, byte a6, long a7, byte a8, byte a9, PointerByReference a10) { return part10.urnet_new_device_local_with_provide_extender(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10); }
-  public long urnet_new_device_remote_with_defaults(long a0, String a1, String a2, PointerByReference a3) { return part10.urnet_new_device_remote_with_defaults(a0, a1, a2, a3); }
-  public Pointer urnet_new_early_access_card_shown_event(String a0, String a1) { return part10.urnet_new_early_access_card_shown_event(a0, a1); }
-  public Pointer urnet_new_early_access_left_event(String a0, String a1) { return part10.urnet_new_early_access_left_event(a0, a1); }
-  public Pointer urnet_new_early_access_link_tapped_event(String a0, String a1) { return part10.urnet_new_early_access_link_tapped_event(a0, a1); }
+  public long urnet_new_device_local_with_forward_key_store(long a0, String a1, String a2, String a3, String a4, String a5, String a6, Raw.urnet_sidecar_forward_key_store_delete_secret_cb a7, Raw.urnet_sidecar_forward_key_store_get_secret_cb a8, Raw.urnet_sidecar_forward_key_store_put_secret_cb a9, Pointer a10, PointerByReference a11) { return part11.urnet_new_device_local_with_forward_key_store(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11); }
+  public long urnet_new_device_local_with_key_material(long a0, String a1, String a2, String a3, String a4, String a5, byte a6, long a7, PointerByReference a8) { return part11.urnet_new_device_local_with_key_material(a0, a1, a2, a3, a4, a5, a6, a7, a8); }
+  public long urnet_new_device_local_with_memory_target(long a0, String a1, String a2, String a3, String a4, String a5, byte a6, long a7, long a8, PointerByReference a9) { return part11.urnet_new_device_local_with_memory_target(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9); }
+  public long urnet_new_device_local_with_provide_extender(long a0, String a1, String a2, String a3, String a4, String a5, byte a6, long a7, byte a8, byte a9, PointerByReference a10) { return part11.urnet_new_device_local_with_provide_extender(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10); }
+  public long urnet_new_device_remote_with_defaults(long a0, String a1, String a2, PointerByReference a3) { return part11.urnet_new_device_remote_with_defaults(a0, a1, a2, a3); }
+  public Pointer urnet_new_early_access_card_shown_event(String a0, String a1) { return part11.urnet_new_early_access_card_shown_event(a0, a1); }
+  public Pointer urnet_new_early_access_left_event(String a0, String a1) { return part11.urnet_new_early_access_left_event(a0, a1); }
+  public Pointer urnet_new_early_access_link_tapped_event(String a0, String a1) { return part11.urnet_new_early_access_link_tapped_event(a0, a1); }
   public Pointer urnet_new_early_access_requested_event(String a0, String a1) { return part11.urnet_new_early_access_requested_event(a0, a1); }
   public Pointer urnet_new_early_access_snapshot(String a0, String a1, byte a2) { return part11.urnet_new_early_access_snapshot(a0, a1, a2); }
   public Pointer urnet_new_earnings_email_view(String a0, byte a1) { return part11.urnet_new_earnings_email_view(a0, a1); }

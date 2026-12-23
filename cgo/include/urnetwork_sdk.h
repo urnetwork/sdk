@@ -1583,6 +1583,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_PROGRAM_ACT_ATTEMPTS "attempts"
 #define URNET_SIDECAR_PROGRAM_ACT_FAVORITE "favorite"
 #define URNET_SIDECAR_PROGRAM_ACT_NONE ""
+#define URNET_SIDECAR_PROGRAM_ACT_NOTIFY "notify"
 #define URNET_SIDECAR_PROGRAM_ACT_REVOKE "revoke"
 #define URNET_SIDECAR_PROGRAM_ACT_RUN "run"
 #define URNET_SIDECAR_PROGRAM_ACT_STOP "stop"
@@ -1600,6 +1601,9 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_PROGRAM_KIND_TEMPLATE "template"
 #define URNET_SIDECAR_PROGRAM_KIND_UNKNOWN ""
 #define URNET_SIDECAR_PROGRAM_NEEDS_YOU "needs_you"
+#define URNET_SIDECAR_PROGRAM_NOTICE_DONE "goal_done"
+#define URNET_SIDECAR_PROGRAM_NOTICE_FAILED "failed"
+#define URNET_SIDECAR_PROGRAM_NOTICE_STOPPED "stopped"
 #define URNET_SIDECAR_PROGRAM_NOT_RUNNING "not_running"
 #define URNET_SIDECAR_PROGRAM_OFFLINE "offline"
 #define URNET_SIDECAR_PROGRAM_PLACE_DEVICE "device"
@@ -2932,6 +2936,8 @@ typedef void (*urnet_sidecar_program_archive_cb)(void* user_data);
 typedef void (*urnet_sidecar_program_change_cb)(void* user_data);
 /* SidecarProgramImportListener */
 typedef void (*urnet_sidecar_program_import_cb)(void* user_data);
+/* SidecarProgramNoticesListener */
+typedef void (*urnet_sidecar_program_notices_cb)(void* user_data);
 /* SidecarProgramScheduleListener */
 typedef void (*urnet_sidecar_program_schedule_cb)(void* user_data);
 /* SidecarProgramStatusListener */
@@ -5054,6 +5060,7 @@ uint64_t urnet_sidecar_open_other_devices_view_controller(uint64_t self, uint64_
 uint64_t urnet_sidecar_open_privacy_view_controller(uint64_t self);
 uint64_t urnet_sidecar_open_program_export_view_controller(uint64_t self, uint64_t api, const char* program_id);
 uint64_t urnet_sidecar_open_program_import_view_controller(uint64_t self, uint64_t api, const char* path);
+uint64_t urnet_sidecar_open_program_notices_view_controller(uint64_t self, uint64_t api);
 uint64_t urnet_sidecar_open_program_plan_view_controller(uint64_t self, uint64_t api, const char* program_id, const char* run_id);
 uint64_t urnet_sidecar_open_program_reviewer_view_controller(uint64_t self, uint64_t api, const char* program_id);
 uint64_t urnet_sidecar_open_program_schedule_view_controller(uint64_t self, uint64_t api, const char* program_id);
@@ -6078,6 +6085,15 @@ void urnet_sidecar_program_import_view_controller_set_model(uint64_t self, int64
 void urnet_sidecar_program_import_view_controller_start(uint64_t self);
 void urnet_sidecar_program_import_view_controller_stop(uint64_t self);
 
+/* ----- SidecarProgramNoticesViewController ----- */
+
+uint64_t urnet_sidecar_program_notices_view_controller_add_listener(uint64_t self, urnet_sidecar_program_notices_cb listener_program_notices_changed, void* listener_user_data);
+void urnet_sidecar_program_notices_view_controller_close(uint64_t self);
+char* urnet_sidecar_program_notices_view_controller_get_snapshot(uint64_t self);
+void urnet_sidecar_program_notices_view_controller_start(uint64_t self);
+void urnet_sidecar_program_notices_view_controller_stop(uint64_t self);
+void urnet_sidecar_program_notices_view_controller_told(uint64_t self, const char* key);
+
 /* ----- SidecarProgramScheduleViewController ----- */
 
 void urnet_sidecar_program_schedule_view_controller_accept(uint64_t self, int64_t review_version, const char* key, bool accepted);
@@ -6131,6 +6147,7 @@ void urnet_sidecar_program_view_controller_set_at_newest_run(uint64_t self, bool
 void urnet_sidecar_program_view_controller_set_due_at_millis(uint64_t self, int64_t due_at_millis);
 void urnet_sidecar_program_view_controller_set_favorite(uint64_t self, bool favorite);
 void urnet_sidecar_program_view_controller_set_input(uint64_t self, const char* name, const char* value);
+void urnet_sidecar_program_view_controller_set_notifies(uint64_t self, bool notifies);
 void urnet_sidecar_program_view_controller_set_parallel_attempts(uint64_t self, const char* version, bool parallel);
 void urnet_sidecar_program_view_controller_start(uint64_t self);
 void urnet_sidecar_program_view_controller_start_run(uint64_t self);
@@ -14124,6 +14141,24 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   = SidecarProgramNode | null[]
  */
 
+/* SidecarProgramNotice (json):
+ *   key: string
+ *   program_id: string
+ *   run_id: string
+ *   agent_id: string
+ *   name: string
+ *   reason: string
+ */
+
+/* SidecarProgramNoticeList (json):
+ *   = SidecarProgramNotice | null[]
+ */
+
+/* SidecarProgramNoticesSnapshot (json):
+ *   version: number
+ *   notices: SidecarProgramNoticeList | null
+ */
+
 /* SidecarProgramPage (json):
  *   row: SidecarProgramRow | null
  *   description: string
@@ -14390,6 +14425,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   page: SidecarProgramPage | null
  *   checks: SidecarTemplateChecks | null
  *   status_failed: boolean
+ *   notifies: boolean
+ *   can_notify: boolean
  *   run_count: number
  *   runs_size: string
  *   runs_list: SidecarListWindow | null
