@@ -57,6 +57,31 @@ func (self *testHarnessBothWorld) views() map[string]*SidecarHarness {
 	return map[string]*SidecarHarness{"local": self.local, "daemon": self.remote}
 }
 
+// The agents without the shares of a run's time so far, which moves on between two reads.
+func testAgentsAtOneTime(t *testing.T, agentsJson string) string {
+	t.Helper()
+	agents := []map[string]any{}
+	if err := json.Unmarshal([]byte(agentsJson), &agents); err != nil {
+		t.Fatal(err)
+	}
+	for _, agent := range agents {
+		activity, _ := agent["run_activity"].(map[string]any)
+		if parallel, ok := activity["parallel"].(map[string]any); ok {
+			for _, name := range []string{"wallMs", "parallel", "toolShare"} {
+				if _, ok := parallel[name].(float64); !ok {
+					t.Errorf("a run's time has no %s: %v", name, parallel)
+				}
+				delete(parallel, name)
+			}
+		}
+	}
+	encoded, err := json.Marshal(agents)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(encoded)
+}
+
 // Every view a person opens on a run answers the same from both backends: the agents, the state, a step's items and
 // the earlier goals. An agent or a run the Harness does not have is refused alike.
 func TestSidecarHarnessWorkAnswersAlikeOnBothBackends(t *testing.T) {
@@ -84,6 +109,9 @@ func TestSidecarHarnessWorkAnswersAlikeOnBothBackends(t *testing.T) {
 	} {
 		local, localErr := read[0]()
 		remote, remoteErr := read[1]()
+		if name == "Agents" {
+			local, remote = testAgentsAtOneTime(t, local), testAgentsAtOneTime(t, remote)
+		}
 		if localErr != nil || remoteErr != nil || local != remote {
 			t.Errorf("%s: this process answers %s (%v), the daemon %s (%v)", name, local, localErr, remote, remoteErr)
 		}
