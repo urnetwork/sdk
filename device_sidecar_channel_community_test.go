@@ -352,6 +352,8 @@ type testingCommunityCore struct {
 	page      *sidecar.ForwarderCommunityPage
 	runs      int
 	standings []*sidecar.ForwarderCommunityStanding
+	// signaled after each run whose pages went whole, when set
+	handed chan struct{}
 }
 
 func (self *testingCommunityCore) HandForwardingCommunity(ctx context.Context, networkId sidecar.Id, settings *sidecar.ForwardingCommunityHandSettings, hand sidecar.ForwardingCommunityHand) (*sidecar.ForwardingCommunityHandResult, error) {
@@ -366,7 +368,14 @@ func (self *testingCommunityCore) HandForwardingCommunity(ctx context.Context, n
 	self.stateLock.Lock()
 	self.standings = append(self.standings, standing)
 	self.stateLock.Unlock()
-	return &sidecar.ForwardingCommunityHandResult{Standing: standing}, nil
+	result := &sidecar.ForwardingCommunityHandResult{Standing: standing}
+	if !standing.Community {
+		return result, sidecar.ErrForwardingCommunityIncomplete
+	}
+	if self.handed != nil {
+		self.handed <- struct{}{}
+	}
+	return result, nil
 }
 
 // The component's side of both channels, recording the order of the calls that reached it.
@@ -404,6 +413,49 @@ func testingCommunitySidecar(t *testing.T, core sidecarForwardingSetupCore, devi
 	forwarding.device = device
 	forwarding.stateLock.Unlock()
 	return local
+}
+
+// A component takes no page before api told it that the network is a Community one, a moment after it has its keys. The
+// role then goes again after a short wait, and at once when the network's log moves, neither waiting for the next witness.
+func TestCommunityPagesFollowTheComponentAndTheLog(t *testing.T) {
+	core := &testingCommunityCore{
+		testingSetupCore: &testingSetupCore{networkId: sidecar.Id(connect.NewId()), witnessPin: &bridge.AuthPin{Version: 5}},
+		page:             &sidecar.ForwarderCommunityPage{}, handed: make(chan struct{}, 1),
+	}
+	channel := &testingCommunityChannel{
+		testingForwardingChannel: &testingForwardingChannel{witnessed: make(chan struct{}, 1)},
+		standing:                 &DeviceRemoteForwardingCommunityStanding{PageByteCount: 1 << 20},
+	}
+	local := testingCommunitySidecar(t, core, channel)
+	settings := local.forwardingState().settings
+	settings.WitnessInterval, settings.RetryInterval = time.Hour, time.Millisecond
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		local.runForwardingWitness(ctx)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+	await := func(signal chan struct{}, what string) {
+		t.Helper()
+		select {
+		case <-signal:
+		case <-time.After(testSidecarTimeout):
+			t.Fatalf("%s never came", what)
+		}
+	}
+	await(channel.witnessed, "the witness of a run whose pages did not go")
+	channel.stateLock.Lock()
+	channel.standing = &DeviceRemoteForwardingCommunityStanding{Community: true, PageByteCount: 1 << 20}
+	channel.stateLock.Unlock()
+	await(core.handed, "the pages after api told the component")
+	for _, callback := range core.changeCallbacks.Get() {
+		callback()
+	}
+	await(core.handed, "the pages after the log moved")
 }
 
 // The role hands its core's pages before each witness, so the component holds what the pin names, and reads the

@@ -26,6 +26,7 @@ var pageViewFields = map[string][]string{
 	"app_runs_answer": {"view_id", "run", "prompt", "decision", "confirmed"},
 	"app_storage":     nil,
 	"app_sessions":    {"query"},
+	"app_threads":     nil,
 	"app_inboxes":     nil,
 	"app_messages":    {"folder", "address", "category", "cursor"},
 	"app_search":      {"query"},
@@ -65,6 +66,7 @@ type pageViews struct {
 	storage  func() *sidecar.SidecarStorageState
 	mail     func() (pageViewMail, error)
 	sessions func(context.Context, sidecar.Id, string) (*pageSessionList, error)
+	threads  func(context.Context) (*sidecar.ThreadReview, error)
 }
 
 // Open only on a member device and check the admitted member again on use.
@@ -129,6 +131,14 @@ func startPageViews(network *pageNetwork) (pageComponent, error) {
 				rows.Runs = append(rows.Runs, pageSessionRow{Run: entry.RunId, Label: entry.AgentLabel, Model: entry.Model, Last: entry.LastMillis, Open: entry.Open})
 			}
 			return rows, nil
+		},
+		// the records this device already holds: no other device and no repository is asked
+		threads: func(ctx context.Context) (*sidecar.ThreadReview, error) {
+			harness, err := network.local.Harness()
+			if err != nil {
+				return nil, err
+			}
+			return harness.ThreadReview(ctx)
 		},
 	}, nil
 }
@@ -292,6 +302,12 @@ func (self *pageViews) view(ctx context.Context, member sidecar.Id, args map[str
 			return nil, errPageView
 		}
 		return result, nil
+	case "app_threads":
+		review, err := self.threads(ctx)
+		if err != nil {
+			return nil, errPageView
+		}
+		return pageThreadsOf(review)
 	}
 	mail, err := self.mail()
 	if err != nil || mail == nil {

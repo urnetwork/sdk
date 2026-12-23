@@ -11,10 +11,13 @@ package sdk
 // still signed and a failed signature owed; the listener told once a read moved; the daemon's member methods.
 
 import (
+	"bytes"
 	"context"
 	"encoding/base32"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -42,6 +45,7 @@ const (
 	teamTestAuthKeyId     = "00000000-0000-0000-0000-0000000a0001"
 	teamTestOtherKeyId    = "00000000-0000-0000-0000-0000000a0002"
 	teamTestOauthId       = "00000000-0000-0000-0000-0000000a0003"
+	teamTestSeatOrderId   = "00000000-0000-0000-0000-0000000a0008"
 	teamTestIdpId         = "00000000-0000-0000-0000-0000000a0004"
 	teamTestWebhookId     = "00000000-0000-0000-0000-0000000a0005"
 	teamTestChangeId      = "00000000-0000-0000-0000-0000000a0006"
@@ -157,6 +161,19 @@ type testTeamCore struct {
 	// the config's auth key names, nil for a core that files none, and what filing one answers
 	keyNames   map[sidecar.Id]string
 	keyNameErr error
+	// makes an invite's link, as an Owner's or Admin's device does; and what it made one of
+	invites bool
+	issues  []*sidecar.MemberInviteIssue
+	// why no key can be pre-approved, the bundle's text a pre-approval joins, and its failure
+	preApprovalErr error
+	bundle         string
+	preApproveErr  error
+	preApproved    []*sidecar.PreApprovalArgs
+	// the Delegations that still admit, the ones ended, and what ending one answers
+	delegations   []*sidecar.DelegationState
+	ended         []string
+	endPending    bool
+	endApprovalOf error
 	// the server whose requests a signature counts, so a test sees the denial came first
 	server             *teamTestServer
 	requestsBeforeSign int
@@ -220,6 +237,53 @@ func (self *testTeamCore) nameAuthKey(ctx context.Context, authKeyId sidecar.Id,
 		delete(self.keyNames, authKeyId)
 	}
 	return nil
+}
+
+func (self *testTeamCore) inviteLink(ctx context.Context, issue *sidecar.MemberInviteIssue, role string) (string, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.issues = append(self.issues, issue)
+	if !self.invites {
+		return "", sidecar.ErrMemberInviteIssuer
+	}
+	return issue.Bearer + "#synthetic-" + role, nil
+}
+
+func (self *testTeamCore) preApprovalRefusal(tagIds []sidecar.Id) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.preApprovalErr
+}
+
+func (self *testTeamCore) preApproveAuthKey(ctx context.Context, args *sidecar.PreApprovalArgs) (string, []byte, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.preApproved = append(self.preApproved, args)
+	if self.preApproveErr != nil {
+		return "", nil, self.preApproveErr
+	}
+	return args.AuthKey + "#" + self.bundle, teamTestDelegationId(1), nil
+}
+
+func (self *testTeamCore) preApprovals() []*sidecar.DelegationState {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return slices.Clone(self.delegations)
+}
+
+func (self *testTeamCore) endPreApproval(ctx context.Context, delegationId []byte) (bool, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.endApprovalOf != nil {
+		return false, self.endApprovalOf
+	}
+	self.ended = append(self.ended, hex.EncodeToString(delegationId))
+	return self.endPending, nil
+}
+
+// A Delegation's 32-byte id of one byte.
+func teamTestDelegationId(value byte) []byte {
+	return bytes.Repeat([]byte{value}, 32)
 }
 
 func (self *testTeamCore) taken() []string {
@@ -528,6 +592,29 @@ func TestSidecarTeamStateNamesRefusedParts(t *testing.T) {
 	connect.AssertEqual(t, len(server.take()), 0)
 }
 
+// INST-9: an Owner's or Admin's device answers an invitation with the link it made of the bearer, at the role and the
+// end api gave the invite, and the bearer stays apart from it.
+func TestSidecarTeamInviteAnswersThisDevicesLink(t *testing.T) {
+	server := newTeamTestServer()
+	teamTestServeTeam(server)
+	server.set("POST /network/member-invite", 0, `{"invite_id":"`+teamTestInviteId+`","invite_bearer":"ur-invite-testbearer","expire_time":"2026-12-07T12:00:00Z"}`)
+	core := &testTeamCore{network: teamTestConnectId(t, credentialTestNetworkId), networkKnown: true, invites: true}
+	_, api := newTestApi(t, server)
+	api.SetByJwt(teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	team := newTestTeam(t, core)
+	team.SetApi(api)
+
+	answer := teamTestAnswerOf(t)(team.Invite(`{"email":"priya@team-test.example","role":"auditor"}`))
+	connect.AssertEqual(t, answer["ok"], true)
+	connect.AssertEqual(t, answer["fragment"], true)
+	connect.AssertEqual(t, answer["invite"], "ur-invite-testbearer")
+	connect.AssertEqual(t, answer["link"], "ur-invite-testbearer#synthetic-auditor")
+	if len(core.issues) != 1 || core.issues[0].Role != bridge.MemberRole_MEMBER_ROLE_AUDITOR ||
+		!core.issues[0].ExpireTime.Equal(time.Date(2026, time.December, 7, 12, 0, 0, 0, time.UTC)) {
+		t.Errorf("the device made the links of %+v", core.issues)
+	}
+}
+
 // Without an Api, or with an Api that holds only a device's client token, as an embed backend's device does, the
 // state names the credential and nothing is sent; an action answers credential.
 func TestSidecarTeamRefusesWithoutANetworkCredential(t *testing.T) {
@@ -590,7 +677,15 @@ func TestSidecarTeamActionsReachTheirRoutes(t *testing.T) {
 	server.set("POST /network/team-create", 0, `{"network_id":"`+credentialTestNetworkId+`","network_name":"team-test","member_id":"`+credentialTestUserId+`","role":"owner"}`)
 	server.set("POST /network/team-checkout", 0, `{"ui_mode":"hosted","checkout_url":"https://checkout.example/session"}`)
 	server.set("POST /auth/network-switch", 0, `{"by_jwt":"`+switchedJwt+`","network_id":"`+credentialTestOtherNetworkId+`","network_name":"acme-test","member_id":"`+teamTestMemberId+`","role":"owner"}`)
-	server.set("POST /network/member-invite", 0, `{"invite_id":"`+teamTestInviteId+`","invite_bearer":"ur-invite-testbearer","expire_time":"2026-12-07T12:00:00Z"}`)
+	server.set("POST /network/member-invite", 0, `{"invite_id":"`+teamTestInviteId+`","invite_bearer":"ur-invite-testbearer","expire_time":"2026-12-07T12:00:00Z","seats_full":true,"approver_roles":["owner","billing_admin"]}`)
+	seats := `{"paid":3,"renews":3,"used":3,"included":3,"further":0,"period_end_time":"2026-12-31T00:00:00Z","waiting_count":2,"waiting":[` +
+		`{"member_id":"` + teamTestOtherMemberId + `","email":"priya@team-test.example","inviter_user_id":"` + credentialTestUserId + `","create_time":"2026-11-30T11:00:00Z"},` +
+		`{"member_id":"` + teamTestOwedMemberId + `","email":"lena@team-test.example","needs_admission":true,"create_time":"2026-11-30T12:00:00Z"}]}`
+	server.set("GET /network/team-seats", 0, `{"seats":`+seats+`,"seat_usd":10,"sold":true,"checkout":true,"may_approve":true,"approver_roles":["owner","billing_admin"]}`)
+	server.set("POST /network/team-seat-quote", 0, `{"order_id":"`+teamTestSeatOrderId+`","expire_time":"2026-12-07T12:00:00Z","seats":1,"amount_cents":750,"renew_cents":1000,"period_end_time":"2026-12-31T00:00:00Z"}`)
+	server.set("POST /network/team-seat-approve", 0, `{"paid":true,"seats":{"paid":4,"renews":4,"used":4,"included":3,"further":1,"waiting_count":1},"let_in_count":1}`)
+	server.set("POST /network/team-seat-checkout", 0, `{"ui_mode":"hosted","checkout_url":"https://checkout.example/seats"}`)
+	server.set("POST /network/team-seat-remove", 0, `{"removed":true,"seats":{"paid":4,"renews":3,"used":3,"included":3,"further":1,"waiting_count":0}}`)
 	server.set("POST /network/auth-keys", 0, `{"auth_key_id":"`+teamTestAuthKeyId+`","auth_key":"ur-authkey-testbearer","expire_time":"2026-12-30T12:00:00Z"}`)
 	server.set("POST /network/auth-key-revoke", 0, `{"bundle_still_admits":false}`)
 	server.set("POST /network/oauth-clients", 0, `{"oauth_client_id":"`+teamTestOauthId+`","client_id":"ur-oauth-test","client_secret":"ur_sk_testsecret","scopes":["auth_keys"]}`)
@@ -626,6 +721,59 @@ func TestSidecarTeamActionsReachTheirRoutes(t *testing.T) {
 			check: func(answer map[string]any) {
 				connect.AssertEqual(t, answer["checkout_url"], "https://checkout.example/session")
 			}},
+		{route: "GET /network/team-seats",
+			run: func() (string, error) { return team.Seats() },
+			check: func(answer map[string]any) {
+				held, _ := answer["seats"].(map[string]any)
+				connect.AssertEqual(t, held["paid"], float64(3))
+				connect.AssertEqual(t, held["used"], float64(3))
+				connect.AssertEqual(t, held["period_end_millis"], float64(time.Date(2026, time.December, 31, 0, 0, 0, 0, time.UTC).UnixMilli()))
+				connect.AssertEqual(t, held["waiting_count"], float64(2))
+				waiting, _ := held["waiting"].([]any)
+				if len(waiting) != 2 {
+					t.Fatalf("the waits: %v", held["waiting"])
+				}
+				// the one this person invited, whose seat it asks for, and one an admin still admits
+				invited, _ := waiting[0].(map[string]any)
+				connect.AssertEqual(t, invited["email"], "priya@team-test.example")
+				connect.AssertEqual(t, invited["mine"], true)
+				found, _ := waiting[1].(map[string]any)
+				connect.AssertEqual(t, found["mine"], nil)
+				connect.AssertEqual(t, found["needs_admission"], true)
+				connect.AssertEqual(t, answer["seat_usd"], float64(10))
+				connect.AssertEqual(t, answer["sold"], true)
+				connect.AssertEqual(t, answer["checkout"], true)
+				connect.AssertEqual(t, answer["may_approve"], true)
+				connect.AssertEqual(t, answer["approver_roles"], []any{"owner", "billing_admin"})
+			}},
+		{route: "POST /network/team-seat-quote", body: `{"seats":1}`,
+			run: func() (string, error) { return team.QuoteSeats(`{"seats":1}`) },
+			check: func(answer map[string]any) {
+				connect.AssertEqual(t, answer["order_id"], teamTestSeatOrderId)
+				connect.AssertEqual(t, answer["amount_cents"], float64(750))
+				connect.AssertEqual(t, answer["renew_cents"], float64(1000))
+				connect.AssertEqual(t, answer["expire_millis"], float64(time.Date(2026, time.December, 7, 12, 0, 0, 0, time.UTC).UnixMilli()))
+			}},
+		{route: "POST /network/team-seat-approve", body: `{"order_id":"` + teamTestSeatOrderId + `"}`,
+			run: func() (string, error) { return team.ApproveSeats(`{"order_id":"` + teamTestSeatOrderId + `"}`) },
+			check: func(answer map[string]any) {
+				held, _ := answer["seats"].(map[string]any)
+				connect.AssertEqual(t, held["paid"], float64(4))
+				connect.AssertEqual(t, held["further"], float64(1))
+				connect.AssertEqual(t, answer["let_in_count"], float64(1))
+			}},
+		{route: "POST /network/team-seat-checkout", body: `{"seats":2,"ui_mode":"hosted"}`,
+			run: func() (string, error) { return team.CheckoutSeats(`{"seats":2,"ui_mode":"hosted"}`) },
+			check: func(answer map[string]any) {
+				connect.AssertEqual(t, answer["checkout_url"], "https://checkout.example/seats")
+			}},
+		{route: "POST /network/team-seat-remove", body: `{"seats":1,"renews":4}`,
+			run: func() (string, error) { return team.RemoveSeats(`{"seats":1,"renews":4}`) },
+			check: func(answer map[string]any) {
+				held, _ := answer["seats"].(map[string]any)
+				connect.AssertEqual(t, held["paid"], float64(4))
+				connect.AssertEqual(t, held["renews"], float64(3))
+			}},
 		{route: "POST /auth/network-switch", body: `{"network_id":"` + credentialTestOtherNetworkId + `"}`,
 			run: func() (string, error) {
 				return team.SwitchNetwork(`{"network_id":"` + credentialTestOtherNetworkId + `"}`)
@@ -646,6 +794,9 @@ func TestSidecarTeamActionsReachTheirRoutes(t *testing.T) {
 				connect.AssertEqual(t, answer["invite"], "ur-invite-testbearer")
 				connect.AssertEqual(t, answer["fragment"], false)
 				connect.AssertEqual(t, answer["expire_millis"], float64(time.Date(2026, time.December, 7, 12, 0, 0, 0, time.UTC).UnixMilli()))
+				// the team's seats are taken: the person will wait, and who adds one is said
+				connect.AssertEqual(t, answer["seats_full"], true)
+				connect.AssertEqual(t, answer["approver_roles"], []any{"owner", "billing_admin"})
 			}},
 		{route: "POST /network/member-invite", body: `{"email":"lena@team-test.example","role":"it_admin","expire_days":30}`,
 			run: func() (string, error) {
@@ -731,6 +882,43 @@ func TestSidecarTeamActionsReachTheirRoutes(t *testing.T) {
 			t.Errorf("%s did not carry the person's sign-in", a.route)
 		}
 	}
+}
+
+// Seat requests that name nothing to buy or remove are refused before they are sent, a refusal of the server's keeps its
+// code, and an answer that does not say what was done is no success (§20.9's Seats on GitHub's model).
+func TestSidecarTeamSeatsRefuseWhatNamesNothing(t *testing.T) {
+	server := newTeamTestServer()
+	server.set("POST /network/team-seat-approve", 0, `{"paid":false,"error":{"code":"seats_changed","message":"the team's seats changed since this quote"}}`)
+	server.set("POST /network/team-seat-remove", 0, `{"removed":false}`)
+	server.set("POST /network/team-seat-quote", 0, `{"amount_cents":0,"renew_cents":0}`)
+	team, _, _ := newTestTeamWithApi(t, server, &testTeamCore{}, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	server.take()
+
+	for _, run := range []func() (string, error){
+		func() (string, error) { return team.QuoteSeats(`{}`) },
+		func() (string, error) { return team.QuoteSeats(`{"seats":-1}`) },
+		func() (string, error) { return team.ApproveSeats(`{}`) },
+		func() (string, error) { return team.RemoveSeats(`{"seats":0,"renews":4}`) },
+		func() (string, error) { return team.CheckoutSeats(`{}`) },
+		// a removal says which seats it was read from
+		func() (string, error) { return team.RemoveSeats(`{"seats":1}`) },
+	} {
+		answer := teamTestAnswerOf(t)(run())
+		connect.AssertEqual(t, answer["ok"], false)
+		connect.AssertEqual(t, answer["code"], sidecarTeamCodeRequest)
+	}
+	if requests := server.take(); len(requests) != 0 {
+		t.Fatalf("sent with nothing to buy or remove: %+v", requests)
+	}
+	answer := teamTestAnswerOf(t)(team.ApproveSeats(`{"order_id":"` + teamTestSeatOrderId + `"}`))
+	connect.AssertEqual(t, answer["ok"], false)
+	connect.AssertEqual(t, answer["code"], "seats_changed")
+	answer = teamTestAnswerOf(t)(team.RemoveSeats(`{"seats":1,"renews":4}`))
+	connect.AssertEqual(t, answer["ok"], false)
+	connect.AssertEqual(t, answer["code"], sidecarTeamCodeError)
+	answer = teamTestAnswerOf(t)(team.QuoteSeats(`{"seats":1}`))
+	connect.AssertEqual(t, answer["ok"], false)
+	connect.AssertEqual(t, answer["code"], sidecarTeamCodeError)
 }
 
 // The credentials an action answers once never enter the state.
@@ -901,7 +1089,7 @@ func TestSidecarTeamActionRefusals(t *testing.T) {
 		{sidecarTeamCodeRequest, func() (string, error) {
 			return team.CreateAuthKey(`{"duration_seconds":3600,"max_uses":1,"tags":["0123456789ABCDEF0123456789ABCDEF"]}`)
 		}},
-		{sidecarTeamCodeNotBuilt, func() (string, error) {
+		{sidecarTeamCodeRequest, func() (string, error) {
 			return team.CreateAuthKey(`{"duration_seconds":3600,"max_uses":1,"pre_approved":true}`)
 		}},
 	} {
@@ -989,11 +1177,192 @@ func TestSidecarTeamAuthKeyNameStaysInTheConfig(t *testing.T) {
 	}
 }
 
+// §7.8, D-TEAM-22: a pre-approved key is the server's with the bundle this device signs, of exactly the key's tags, uses
+// and expiry; the server is sent the request alone and nothing of the bundle. A device that could not sign it makes no
+// key, one over ur daemon answers not_built, and a key whose Delegation then fails is revoked and not given.
+func TestSidecarTeamPreApprovedKeyCarriesItsBundle(t *testing.T) {
+	const bundle = "c3ludGhldGljLWJ1bmRsZQ"
+	const create = `{"duration_seconds":3600,"max_uses":2,"tags":["` + teamTestTagId + `"],"ephemeral":true,"pre_approved":true}`
+	server := newTeamTestServer()
+	teamTestServeTeam(server)
+	server.set("POST /network/auth-keys", 0, `{"auth_key_id":"`+teamTestAuthKeyId+`","auth_key":"ur-authkey-testbearer","expire_time":"2026-12-30T12:00:00Z"}`)
+	server.set("POST /network/auth-key-revoke", 0, `{"bundle_still_admits":true}`)
+	posts := func() []string {
+		sent := []string{}
+		for _, request := range server.take() {
+			if request.method == "POST" {
+				sent = append(sent, request.path+" "+request.body)
+			}
+		}
+		return sent
+	}
+	core := &testTeamCore{bundle: bundle}
+	team, _, _ := newTestTeamWithApi(t, server, core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	server.take()
+
+	answer := teamTestAnswerOf(t)(team.CreateAuthKey(create))
+	connect.AssertEqual(t, answer["ok"], true)
+	connect.AssertEqual(t, answer["auth_key"], "ur-authkey-testbearer#"+bundle)
+	connect.AssertEqual(t, answer["delegation_id"], hex.EncodeToString(teamTestDelegationId(1)))
+	connect.AssertEqual(t, posts(), []string{"/network/auth-keys " + create})
+	connect.AssertEqual(t, len(core.preApproved), 1)
+	args := core.preApproved[0]
+	if args.AuthKey != "ur-authkey-testbearer" || args.MaxUses != 2 || !args.NotAfter.Equal(time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)) ||
+		len(args.TagIds) != 1 || hex.EncodeToString(args.TagIds[0].Bytes()) != teamTestTagId {
+		t.Errorf("the Delegation was asked for %+v", args)
+	}
+
+	// signed by nobody: the key the server made is ended, and the answer holds none of it
+	core.preApproveErr = sidecar.ErrPreApprovalUnavailable
+	answer = teamTestAnswerOf(t)(team.CreateAuthKey(create))
+	if answer["ok"] != false || answer["code"] != sidecarTeamCodeError || answer["auth_key"] != nil || answer["auth_key_id"] != nil {
+		t.Errorf("a Delegation that failed answered %v", answer)
+	}
+	connect.AssertEqual(t, posts(), []string{"/network/auth-keys " + create, `/network/auth-key-revoke {"auth_key_id":"` + teamTestAuthKeyId + `"}`})
+
+	// nothing is made where this device could not sign
+	for _, refused := range []struct {
+		err  error
+		code string
+	}{
+		{err: fmt.Errorf("%w: no such tag of yours", sidecar.ErrPreApprovalRefused), code: sidecarTeamCodeRefused},
+		{err: sidecar.ErrPreApprovalUnavailable, code: sidecarTeamCodeError},
+		{err: (&sidecarTeamRemoteCore{}).preApprovalRefusal(nil), code: sidecarTeamCodeNotBuilt},
+		{err: (&sidecarTeamNoCore{}).preApprovalRefusal(nil), code: sidecarTeamCodeClosed},
+	} {
+		core.preApprovalErr = refused.err
+		answer := teamTestAnswerOf(t)(team.CreateAuthKey(create))
+		if answer["ok"] != false || answer["code"] != refused.code || answer["auth_key"] != nil {
+			t.Errorf("%v answered %v", refused.err, answer)
+		}
+	}
+	connect.AssertEqual(t, len(posts()), 0)
+	connect.AssertEqual(t, len(core.preApproved), 2)
+}
+
+// The state names the Delegations that still admit a device, each on the key of its tags and expiry where no other has
+// both, and RevokeAuthKey ends one before the key's bearer: alone, or with a key; a failed end revokes nothing.
+func TestSidecarTeamRevokesAPreApprovedKeysDelegation(t *testing.T) {
+	expire := teamTestNow.Add(24 * time.Hour)
+	key := func(authKeyId string, tag string, expire time.Time, preApproved bool) string {
+		return fmt.Sprintf(`{"auth_key_id":%q,"tags":[%q],"create_time":"2026-12-01T12:00:00Z","expire_time":%q,"uses":0,"max_uses":1,"pre_approved":%t}`,
+			authKeyId, tag, expire.Format(time.RFC3339Nano), preApproved)
+	}
+	otherTag := strings.Repeat("ab", 16)
+	tagId := func(tag string) sidecar.Id {
+		data, err := hex.DecodeString(tag)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, err := sidecar.IdFromBytes(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	delegation := func(value byte, tag string, notAfter time.Time) *sidecar.DelegationState {
+		return &sidecar.DelegationState{DelegationId: teamTestDelegationId(value), TagIds: []sidecar.Id{tagId(tag)}, NotAfter: notAfter, AdmissionsLeft: 1}
+	}
+	server := newTeamTestServer()
+	teamTestServeTeam(server)
+	server.set("GET /network/auth-keys", 0, `{"auth_keys":[`+key(teamTestAuthKeyId, teamTestTagId, expire, true)+`,`+
+		key(teamTestOtherKeyId, otherTag, expire, false)+`]}`)
+	server.set("POST /network/auth-key-revoke", 0, `{"bundle_still_admits":true,"note":"a copy still admits"}`)
+	core := &testTeamCore{delegations: []*sidecar.DelegationState{
+		delegation(1, teamTestTagId, expire),
+		delegation(2, otherTag, expire),
+		delegation(3, teamTestTagId, teamTestNow),
+	}}
+	team, _, _ := newTestTeamWithApi(t, server, core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	state := teamTestRead(t, team)
+	first, second := hex.EncodeToString(teamTestDelegationId(1)), hex.EncodeToString(teamTestDelegationId(2))
+	connect.AssertEqual(t, len(state.PreApprovals), 2)
+	connect.AssertEqual(t, *state.PreApprovals[0], sidecarTeamPreApproval{
+		DelegationId: first, Tags: []string{teamTestTagId}, AdmissionsLeft: 1, ExpireMillis: expire.UnixMilli(),
+	})
+	connect.AssertEqual(t, state.PreApprovals[1].DelegationId, second)
+	connect.AssertEqual(t, state.AuthKeys[0].DelegationId, first)
+	connect.AssertEqual(t, state.AuthKeys[1].DelegationId, "")
+
+	// two of the same tags and expiry are no key's for certain: the state lists both and names neither on the key
+	core.delegations = append(core.delegations, delegation(4, teamTestTagId, expire))
+	state = teamTestRead(t, team)
+	connect.AssertEqual(t, len(state.PreApprovals), 3)
+	connect.AssertEqual(t, state.AuthKeys[0].DelegationId, "")
+
+	posts := func() []string {
+		sent := []string{}
+		for _, request := range server.take() {
+			if request.method == "POST" {
+				sent = append(sent, request.path+" "+request.body)
+			}
+		}
+		return sent
+	}
+	posts()
+	revoked := []string{`/network/auth-key-revoke {"auth_key_id":"` + teamTestAuthKeyId + `"}`}
+	revoke := func(request string) map[string]any {
+		return teamTestAnswerOf(t)(team.RevokeAuthKey(request))
+	}
+
+	// the key alone: the server's own answer on its bundle, and no Delegation ended
+	answer := revoke(`{"auth_key_id":"` + teamTestAuthKeyId + `"}`)
+	connect.AssertEqual(t, answer["bundle_still_admits"], true)
+	connect.AssertEqual(t, len(core.ended), 0)
+	connect.AssertEqual(t, posts(), revoked)
+
+	// with its Delegation: no copy admits, and the server is told the key alone
+	answer = revoke(`{"auth_key_id":"` + teamTestAuthKeyId + `","delegation_id":"` + first + `"}`)
+	connect.AssertEqual(t, answer["ok"], true)
+	connect.AssertEqual(t, answer["bundle_still_admits"], nil)
+	connect.AssertEqual(t, answer["note"], nil)
+	connect.AssertEqual(t, core.ended, []string{first})
+	connect.AssertEqual(t, posts(), revoked)
+
+	// a Delegation alone asks the server nothing, and one still on its way to the log says that a copy admits
+	core.endPending = true
+	answer = revoke(`{"delegation_id":"` + second + `"}`)
+	connect.AssertEqual(t, answer["ok"], true)
+	connect.AssertEqual(t, answer["pending"], true)
+	connect.AssertEqual(t, answer["bundle_still_admits"], true)
+	connect.AssertEqual(t, core.ended, []string{first, second})
+
+	// one this device cannot end leaves the key standing, and a malformed one is refused
+	core.endApprovalOf = fmt.Errorf("%w: not yours to end", sidecar.ErrPreApprovalRefused)
+	answer = revoke(`{"auth_key_id":"` + teamTestAuthKeyId + `","delegation_id":"` + first + `"}`)
+	connect.AssertEqual(t, answer["ok"], false)
+	connect.AssertEqual(t, answer["code"], sidecarTeamCodeRefused)
+	for _, malformed := range []string{"ab", "not hex", first + "00"} {
+		connect.AssertEqual(t, revoke(`{"delegation_id":"` + malformed + `"}`)["code"], sidecarTeamCodeRequest)
+	}
+	connect.AssertEqual(t, len(posts()), 0)
+}
+
+// Over ur daemon a Delegation ends by the Confirm method ur admin delegations revoke calls, naming it alone.
+func TestSidecarTeamRemoteCoreEndsADelegation(t *testing.T) {
+	daemon := &testAuthFeaturesDaemon{replies: map[string]any{sidecarControlMethodAdminDelegationRevoke: map[string]any{}}}
+	core := &sidecarTeamRemoteCore{remote: daemon}
+	connect.AssertEqual(t, len(core.preApprovals()), 0)
+	pending, err := core.endPreApproval(context.Background(), teamTestDelegationId(1))
+	if err != nil || pending {
+		t.Fatal(pending, err)
+	}
+	calls := daemon.taken()
+	connect.AssertEqual(t, len(calls), 1)
+	connect.AssertEqual(t, calls[0].method, sidecarControlMethodAdminDelegationRevoke)
+	connect.AssertEqual(t, calls[0].confirmed, true)
+	cli := testSidecarDeclarations(t, filepath.Join("..", "sidecar", "cli", "cmd_admin_delegations.go"))
+	if !strings.Contains(cli["urMethodAdminDelegationRevoke"], strconv.Quote(sidecarControlMethodAdminDelegationRevoke)) ||
+		!strings.Contains(cli["urDelegationRevokeParams"], `json:"delegation_id"`) {
+		t.Error("ur admin delegations revoke's method or params moved")
+	}
+}
+
 // An invite with its link's client-only fragment: only the bearer is sent, and nothing of the fragment, whose join
 // secret is erased with it.
 func TestSidecarTeamAcceptInviteSendsTheBearerAlone(t *testing.T) {
 	server := newTeamTestServer()
-	server.set("POST /network/member-invite-accept", 0, `{"network_id":"`+credentialTestOtherNetworkId+`","member_id":"`+teamTestOtherMemberId+`","invited_role":"admin"}`)
+	server.set("POST /network/member-invite-accept", 0, `{"network_id":"`+credentialTestOtherNetworkId+`","member_id":"`+teamTestOtherMemberId+`","invited_role":"admin","waiting_for_seat":true,"approver_roles":["owner","billing_admin"]}`)
 	team, _, _ := newTestTeamWithApi(t, server, &testTeamCore{}, teamTestNetworkJwt(t, credentialTestNetworkId, ""))
 
 	encoding := base32.StdEncoding.WithPadding(base32.NoPadding)
@@ -1032,6 +1401,9 @@ func TestSidecarTeamAcceptInviteSendsTheBearerAlone(t *testing.T) {
 	connect.AssertEqual(t, answer["ok"], true)
 	connect.AssertEqual(t, answer["network_id"], credentialTestOtherNetworkId)
 	connect.AssertEqual(t, answer["invited_role"], "admin")
+	// the team's seats are taken: the person waits for one, and hears who adds it
+	connect.AssertEqual(t, answer["waiting_for_seat"], true)
+	connect.AssertEqual(t, answer["approver_roles"], []any{"owner", "billing_admin"})
 	requests := server.take()
 	connect.AssertEqual(t, len(requests), 1)
 	connect.AssertEqual(t, requests[0].body, `{"invite_bearer":"`+bearer+`"}`)
@@ -1381,17 +1753,20 @@ func TestSidecarTeamRemoteCoreCallsTheDaemonsMemberMethods(t *testing.T) {
 func TestSidecarTeamRemoteMemberMethodsMatchUr(t *testing.T) {
 	cli := testSidecarDeclarations(t, filepath.Join("..", "sidecar", "cli", "cmd_admin.go"))
 	for own, name := range map[string]string{
-		sidecarControlMethodAdminMemberPlan: "urMethodAdminMemberPlan",
-		sidecarControlMethodAdminMemberAct:  "urMethodAdminMemberAct",
+		sidecarControlMethodAdminMemberPlan:       "urMethodAdminMemberPlan",
+		sidecarControlMethodAdminMemberAct:        "urMethodAdminMemberAct",
+		sidecarControlMethodAdminMemberInviteLink: "urMethodAdminMemberInviteLink",
 	} {
 		if !strings.Contains(cli[name], strconv.Quote(own)) {
 			t.Errorf("%s is not %q: %s", name, own, cli[name])
 		}
 	}
 	for declaration, fields := range map[string][]string{
-		"urMemberRevokeParams":    {`json:"member_id"`},
-		"urMemberRevokePlanReply": {`json:"member_id"`, `json:"role"`, `json:"admin_set,omitempty"`, `json:"signatures"`, `json:"device_ids"`, `json:"agent_ids"`, `json:"repos_rotating"`},
-		"urMemberRevokeActReply":  {`json:"entry_version,omitempty"`, `json:"proposal_id,omitempty"`, `json:"pending,omitempty"`},
+		"urMemberRevokeParams":     {`json:"member_id"`},
+		"urMemberRevokePlanReply":  {`json:"member_id"`, `json:"role"`, `json:"admin_set,omitempty"`, `json:"signatures"`, `json:"device_ids"`, `json:"agent_ids"`, `json:"repos_rotating"`},
+		"urMemberRevokeActReply":   {`json:"entry_version,omitempty"`, `json:"proposal_id,omitempty"`, `json:"pending,omitempty"`},
+		"urMemberInviteLinkParams": {`json:"invite_bearer"`, `json:"role"`, `json:"expire_ms"`},
+		"urMemberInviteLinkReply":  {`json:"link"`},
 	} {
 		for _, field := range fields {
 			if !strings.Contains(cli[declaration], field) {
