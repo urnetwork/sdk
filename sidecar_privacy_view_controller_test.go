@@ -67,7 +67,7 @@ func newTestPrivacyView(t *testing.T) (*SidecarPrivacyViewController, *testPriva
 	destination := sidecar.HumanDestination{Origin: "https://demo.example:443", ConnectionId: sidecar.NewId()}
 	daemon := &testPrivacyDaemon{testComputeDaemon: newTestComputeDaemon(map[string]any{
 		sidecar.RedactionsDaemonMethodList:    fixture,
-		sidecar.RedactionsDaemonMethodPreview: &sidecar.RedactionPreview{Length: len("selection-only"), PlacesCounted: true, PlaceCount: 7, FileRepositories: []string{"ur://acme/ops"}},
+		sidecar.RedactionsDaemonMethodPreview: &sidecar.RedactionPreview{Length: len("selection-only"), PlacesCounted: true, PlaceCount: 7, RunCount: 4, MemoryCount: 1, ThreadCount: 2, OtherCount: 3, FileRepositories: []string{"ur://acme/ops"}},
 		sidecar.RedactionsDaemonMethodDecide:  &sidecar.RedactionDecided{HistoryRewritePending: true},
 		sidecar.RedactionsDaemonMethodRedact:  &sidecar.RedactionDecided{HistoryRewritePending: true},
 		sidecarControlMethodSecretsList:       []sidecar.HumanSecret{{Name: "sample", Kind: "text", Destination: destination, SavedAtMs: 11}},
@@ -188,6 +188,9 @@ func TestSidecarPrivacySelection(t *testing.T) {
 		if err != nil || bytes.Contains(text, []byte("selection-only")) || snapshot.Preview == nil ||
 			snapshot.Preview.FileRepositories == nil || !snapshot.Preview.FileRepositories.Contains("ur://acme/ops") || snapshot.Preview.PlaceCount != 7 || snapshot.Preview.Version != snapshot.Version || !snapshot.Preview.Complete {
 			t.Fatal("invalid or disclosing preview")
+		}
+		if counts := [4]int{snapshot.Preview.RunCount, snapshot.Preview.MemoryCount, snapshot.Preview.ThreadCount, snapshot.Preview.OtherCount}; counts != [4]int{4, 1, 2, 3} {
+			t.Fatalf("the preview counts the runs, notes, threads and other records %v", counts)
 		}
 		view.stateLock.Lock()
 		owned := view.state.selection
