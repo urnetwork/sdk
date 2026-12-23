@@ -12,7 +12,7 @@ import (
 
 func TestTrialQuestionWasmBindsTheStateAndActions(t *testing.T) {
 	host := NewAccountHost(js.Null(), []js.Value{js.ValueOf("http://127.0.0.1:9"), js.ValueOf("ws://127.0.0.1:9"), js.ValueOf("")}).(js.Value)
-	defer awaitApiPromise(t, host.Call("close"))
+	defer func() { awaitApiPromise(t, host.Call("close")) }()
 	vc := host.Call("openTrialQuestionViewController")
 	defer vc.Call("close")
 	for _, method := range []string{"start", "stop", "close", "getState", "addTrialQuestionListener", "open", "subscribe", "notNow"} {
