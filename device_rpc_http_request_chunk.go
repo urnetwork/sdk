@@ -89,6 +89,10 @@ func (self *DeviceLocalRpc) HttpPostRawChunked(httpRequest *DeviceRemoteHttpRequ
 			self.settings.httpMaxBodyBytes(),
 		)
 	}
+	requestCtx, err := self.httpRequestContext(httpRequest.RequestUrl)
+	if err != nil {
+		return err
+	}
 
 	release, ok := self.tryAcquireHttp()
 	if !ok {
@@ -108,7 +112,7 @@ func (self *DeviceLocalRpc) HttpPostRawChunked(httpRequest *DeviceRemoteHttpRequ
 			return
 		}
 		defer uncountBody()
-		self.postHttpRaw(httpRequest, requestBodyBytes, uncountBody, releaseFetch)
+		self.postHttpRaw(requestCtx, httpRequest, requestBodyBytes, uncountBody, releaseFetch)
 	})
 	return nil
 }
