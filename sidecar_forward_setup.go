@@ -23,12 +23,14 @@
 //	          (DESIGN-DETAILS 4.7: setup has no other app-facing API; question sdk-m8-04-setup-device-at-start)
 //	again     a setup that failed, and Community pages the component did not take whole, go again after RetryInterval,
 //	          doubling to WitnessInterval, and at once when the core tells that something moved (AddForwardingCallback:
-//	          its setup was installed, or a Community network's log applied an entry). A setup's end runs the loop at
-//	          once, since only a component that has its keys can take a page. A failure is logged, naming no key
+//	          its setup was installed, or a Community network's log applied an entry), or when the devices the island
+//	          is paired with change in number, since a peer that unpaired this device files nothing here. A component
+//	          that has just taken its keys lacks the pages, so they too go after RetryInterval. A failure is logged,
+//	          naming no key
 //	community on a Community network, at each witness and before it, the core's pages from its store to the component
 //	          (Sidecar.HandForwardingCommunity; device_sidecar_channel_community.go; STORAGE-814 T62, D-SDK-35), where
 //	          the core and the device both answer it: what the component lacks of the log, its bases' rows and heads,
-//	          gkm's statements and the supported paired snapshot, so a narrowing reaches the component at the role's next
+//	          gkm's statements and the paired devices' signed answers, so a narrowing reaches the component at the role's next
 //	          run. Pro and Team hand nothing; a run the component did not take whole leaves the rest to the next, the
 //	          component keeping its last state; a fork found hands nothing
 //
@@ -136,12 +138,14 @@ type sidecarForwarding struct {
 	// a setup the witness loop started is under way, and the last one it started failed
 	settingUp   bool
 	setupFailed bool
-	// the last Community pages did not go whole
+	// the last Community pages did not go whole, or the component took its keys since
 	communityUndone bool
-	// wakes the witness loop at once: a head_alarm the core raised, or a setup's end
+	// what was logged last of pages that did not go whole, so a cause is said once, "" after a whole run
+	communityCause string
+	// wakes the witness loop at once: a head_alarm the core raised, or a move the core tells of
 	wake chan struct{}
-	// tells the witness loop that a setup failed, which it starts again after a wait
-	failed chan struct{}
+	// tells the witness loop that a setup ended, so what is undone goes again after a wait
+	ended chan struct{}
 }
 
 // Wakes the witness loop at once. Never blocks.
@@ -160,19 +164,38 @@ func (self *sidecarForwarding) undone() bool {
 }
 
 // The witness loop's wake on the Sidecar's events: a head_alarm, which may be a fork the core found, sends the witness
-// at once rather than at the next interval, so the component holds pending on it promptly. Never blocks.
+// at once rather than at the next interval, so the component holds pending on it promptly; and a pairing made or ended
+// hands the component the paired set, which closes the way to a device that unpaired this one. Never blocks.
 type sidecarForwardingWitnessWake struct {
 	wake chan struct{}
+
+	stateLock sync.Mutex
+	// the devices the island was paired with at the last storage event
+	pairedCount int32
 }
 
 func (self *sidecarForwardingWitnessWake) SidecarEventReceived(event *SidecarEvent) {
-	if event == nil || event.Kind != string(sidecar.SidecarEventHeadAlarm) {
+	if event == nil || event.Kind != string(sidecar.SidecarEventHeadAlarm) && !self.pairedMoved(event) {
 		return
 	}
 	select {
 	case self.wake <- struct{}{}:
 	default:
 	}
+}
+
+// Whether event says that the number of devices the island is paired with is another than at the last one.
+func (self *sidecarForwardingWitnessWake) pairedMoved(event *SidecarEvent) bool {
+	if event.Kind != string(sidecar.SidecarEventStorage) || event.Storage == nil {
+		return false
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.pairedCount == event.Storage.PairedCount {
+		return false
+	}
+	self.pairedCount = event.Storage.PairedCount
+	return true
 }
 
 // Hands handOff to device and keeps it for the next witness while the component is unreachable or its directory
@@ -238,7 +261,7 @@ func (self *Sidecar) forwardingState() *sidecarForwarding {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	if self.forwarding == nil {
-		self.forwarding = &sidecarForwarding{settings: defaultSidecarForwardingSetupSettings(), wake: make(chan struct{}, 1), failed: make(chan struct{}, 1)}
+		self.forwarding = &sidecarForwarding{settings: defaultSidecarForwardingSetupSettings(), wake: make(chan struct{}, 1), ended: make(chan struct{}, 1)}
 	}
 	return self.forwarding
 }
@@ -460,18 +483,16 @@ func (self *Sidecar) startForwardingSetup() {
 		failed := err != nil && !errors.Is(err, sidecar.ErrForwardingSetupNeedsConfirm)
 		forwarding.stateLock.Lock()
 		forwarding.settingUp, forwarding.setupFailed = false, failed
+		if err == nil {
+			forwarding.communityUndone = true
+		}
 		forwarding.stateLock.Unlock()
-		switch {
-		case failed:
-			if self.ctx.Err() == nil {
-				connect.DefaultLogger().Warningf("[bridge]the VPN component is not set up yet: %v", err)
-			}
-			select {
-			case forwarding.failed <- struct{}{}:
-			default:
-			}
-		case err == nil:
-			forwarding.wakeLoop()
+		if failed && self.ctx.Err() == nil {
+			connect.DefaultLogger().Warningf("[bridge]the VPN component is not set up yet: %v", err)
+		}
+		select {
+		case forwarding.ended <- struct{}{}:
+		default:
 		}
 	}()
 }
@@ -504,8 +525,8 @@ func (self *Sidecar) runForwardingWitness(ctx context.Context) {
 			select {
 			case <-ctx.Done():
 				return
-			case <-forwarding.failed:
-				// waits again, now for the retry
+			case <-forwarding.ended:
+				// waits again, now for what the setup left undone
 				continue
 			case <-forwarding.wake:
 				retry = 0
@@ -567,8 +588,8 @@ func (self *Sidecar) sendForwardingWitness(ctx context.Context) bool {
 	if !fork && pin != nil {
 		forwarding.handNameZones(device, connect.Id(networkId), nameZones)
 	}
-	if core != nil && !fork && pin != nil {
-		// a Community network's pages first, so the component holds what the pin names
+	if !fork && pin != nil {
+		// a Community network's pages first, so the component holds what the pin names. None from a remote core
 		self.handForwardingCommunity(ctx, core, device, networkId)
 	}
 	moved := func() bool {
@@ -597,15 +618,29 @@ func (self *Sidecar) sendForwardingWitness(ctx context.Context) bool {
 // where the core and the device both answer it. Answers the run's result, nil where none ran or it failed before
 // the component answered.
 func (self *Sidecar) handForwardingCommunity(ctx context.Context, core sidecarForwardingSetupCore, device deviceForwardingChannel, networkId sidecar.Id) *sidecar.ForwardingCommunityHandResult {
-	communityCore, ok := core.(sidecarForwardingCommunityCore)
-	if !ok {
+	forwarding := self.forwardingState()
+	keep := func(err error) {
+		forwarding.stateLock.Lock()
+		defer forwarding.stateLock.Unlock()
+		if forwarding.device == device {
+			forwarding.communityUndone = err != nil
+		}
+		cause := ""
+		if err != nil {
+			cause = err.Error()
+		}
+		if cause != "" && cause != forwarding.communityCause && ctx.Err() == nil {
+			connect.DefaultLogger().Warningf("[bridge]the VPN component lacks a part of the network's pages: %v", err)
+		}
+		forwarding.communityCause = cause
+	}
+	communityCore, coreHands := core.(sidecarForwardingCommunityCore)
+	channel, deviceTakes := device.(deviceForwardingCommunityChannel)
+	if !coreHands || !deviceTakes {
+		keep(nil)
 		return nil
 	}
-	channel, ok := device.(deviceForwardingCommunityChannel)
-	if !ok {
-		return nil
-	}
-	result, err := communityCore.HandForwardingCommunity(ctx, networkId, self.forwardingState().settings.Community, func(ctx context.Context, page *sidecar.ForwarderCommunityPage) (*sidecar.ForwarderCommunityStanding, error) {
+	result, err := communityCore.HandForwardingCommunity(ctx, networkId, forwarding.settings.Community, func(ctx context.Context, page *sidecar.ForwarderCommunityPage) (*sidecar.ForwarderCommunityStanding, error) {
 		carried, err := channel.forwardingCommunity(deviceRemoteForwardingCommunityOf(connect.Id(networkId), page))
 		if err != nil {
 			return nil, err
@@ -613,12 +648,7 @@ func (self *Sidecar) handForwardingCommunity(ctx context.Context, core sidecarFo
 		return deviceForwardCommunityStandingOf(carried)
 	})
 	// a part not handed waits for the next run (result.Incomplete), the component keeping its last state meanwhile
-	forwarding := self.forwardingState()
-	forwarding.stateLock.Lock()
-	defer forwarding.stateLock.Unlock()
-	if forwarding.device == device {
-		forwarding.communityUndone = err != nil
-	}
+	keep(err)
 	return result
 }
 

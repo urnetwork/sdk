@@ -10,6 +10,11 @@
 // worker thread too, waiting at most its timeout. ListenContext is Go only: a net.Listener for an app's own Go server,
 // which gobind skips and mobileexports names (SDK-M8-06).
 //
+// DialPaired reaches a service of a device this Community island is paired with (§9.9's Pairing; CO-48), a thin mapping
+// onto the core's Sidecar.DialPinned: that device's last word on what it lets this one dial, asked at the call, gives
+// the name's token path, and only its verified listener is taken. Dial never reaches one, since a paired island blinds
+// its names under a key of its own.
+//
 // A tls/ name is the tls component's (sidecar_tls.go): its visitors' TLS ends on this device's key in §13.7's front,
 // which hands Accept only what an audience check passed, as plain HTTP/1.1, so the app never sees the edge's
 // ciphertext. Without the tls component named, a tls/ Listen answers that the sidecar runs none.
@@ -75,6 +80,8 @@ var (
 	errSidecarSocketTimeout = errors.New("a socket timeout is 0 or a positive count of milliseconds within the int32 range")
 	// A listen's grant lifetime that is negative or past what a duration holds.
 	errSidecarSocketListenExpires = errors.New("a listen's expiry is 0 or a positive count of milliseconds within a duration's range")
+	// A DialPaired that names no device.
+	errSidecarSocketPairedDevice = errors.New("a paired device is named")
 	// The Sidecar closed.
 	errSidecarSocketsClosed = errors.New("the sidecar's sockets closed")
 	// An Accept whose timeout passed with no stream.
@@ -85,6 +92,8 @@ var (
 type sidecarSocketsBackend interface {
 	// sidecar.Sidecar.Dial with no filter.
 	Dial(ctx context.Context, address string) (net.Conn, error)
+	// sidecar.Sidecar.DialPinned with no filter.
+	DialPaired(ctx context.Context, sidecarId sidecar.Id, address string) (net.Conn, error)
 	// sidecar.Sidecar.Listen at weight, 0 taking the core's 100, a tls/ or smtp/ name's grant asking to last expires,
 	// 0 taking the requests rule's expiresDefault.
 	Listen(ctx context.Context, address string, weight int, expires time.Duration) (sidecarSocketListenerBackend, error)
@@ -106,6 +115,15 @@ type sidecarSocketsCoreBackend struct {
 // See sidecarSocketsBackend.
 func (self *sidecarSocketsCoreBackend) Dial(ctx context.Context, address string) (net.Conn, error) {
 	conn, err := self.local.Dial(ctx, address, nil)
+	if err != nil {
+		return nil, err
+	}
+	return conn, nil
+}
+
+// See sidecarSocketsBackend.
+func (self *sidecarSocketsCoreBackend) DialPaired(ctx context.Context, sidecarId sidecar.Id, address string) (net.Conn, error) {
+	conn, err := self.local.DialPinned(ctx, address, sidecarId, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -214,6 +232,28 @@ func (self *SidecarSockets) Dial(address string, timeoutMillis int64) (*Socket, 
 		}
 		defer cancel()
 		conn, err := self.backend.Dial(ctx, address)
+		if err != nil {
+			return nil, err
+		}
+		return &Socket{conn: conn}, nil
+	})
+}
+
+// A stream to the listener of address on the device sidecarId, which this Community island is paired with (§9.9's
+// Pairing), waiting at most timeoutMillis, 0 for the dial's own bounds: a name that device listens on and its island's
+// policy lets this one dial. Errors are Dial's, denied for a device this island is not paired with and no listener for
+// a name that device did not give, whichever the reason.
+func (self *SidecarSockets) DialPaired(sidecarId *Id, address string, timeoutMillis int64) (*Socket, error) {
+	return traceWithReturnError(func() (*Socket, error) {
+		if sidecarId == nil {
+			return nil, errSidecarSocketPairedDevice
+		}
+		ctx, cancel, err := self.timeoutCtx(timeoutMillis)
+		if err != nil {
+			return nil, err
+		}
+		defer cancel()
+		conn, err := self.backend.DialPaired(ctx, sidecar.Id(sidecarId.toConnectId()), address)
 		if err != nil {
 			return nil, err
 		}
