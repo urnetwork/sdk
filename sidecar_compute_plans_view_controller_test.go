@@ -328,6 +328,11 @@ func TestSidecarComputePlansOpenAtOnce(t *testing.T) {
 		connect.AssertEqual(t, snapshot.ChosenPlan, "mini")
 		connect.AssertEqual(t, snapshot.Button.NanoUsd, int64(14_990_000_000))
 		connect.AssertEqual(t, snapshot.Plans.Len(), 6)
+		choices := []string{}
+		for _, plan := range snapshot.Choices.getAll() {
+			choices = append(choices, plan.Plan)
+		}
+		connect.AssertEqual(t, choices, []string{"mini", "pro", "ultra"})
 		connect.AssertEqual(t, source.counted("tiers"), 1)
 	})
 }
