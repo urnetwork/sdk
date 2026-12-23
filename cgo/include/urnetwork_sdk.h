@@ -1388,6 +1388,9 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_MAIL_FILE_IMAGE "image"
 #define URNET_SIDECAR_MAIL_FILE_OTHER "other"
 #define URNET_SIDECAR_MAIL_FILE_VIDEO "video"
+#define URNET_SIDECAR_MAIL_FIX_STEP_CHANGES "changes"
+#define URNET_SIDECAR_MAIL_FIX_STEP_KEY "key"
+#define URNET_SIDECAR_MAIL_FIX_STEP_NONE ""
 #define URNET_SIDECAR_MAIL_FOLDER_ARCHIVE "archive"
 #define URNET_SIDECAR_MAIL_FOLDER_INBOX "inbox"
 #define URNET_SIDECAR_MAIL_FOLDER_SENT "sent"
@@ -1403,6 +1406,9 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_MAIL_HOST_LOADING "loading"
 #define URNET_SIDECAR_MAIL_HOST_REVIEW "review"
 #define URNET_SIDECAR_MAIL_HOST_STRICT "strict"
+#define URNET_SIDECAR_MAIL_INBOX_ACT_DELETE "delete"
+#define URNET_SIDECAR_MAIL_INBOX_ACT_NONE ""
+#define URNET_SIDECAR_MAIL_INBOX_ACT_SAVE "save"
 #define URNET_SIDECAR_MAIL_INBOX_ADMIN "admin"
 #define URNET_SIDECAR_MAIL_INBOX_AGENT "agent"
 #define URNET_SIDECAR_MAIL_INBOX_ALL "all"
@@ -1509,6 +1515,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_MAIL_SEARCH_MONTH "month"
 #define URNET_SIDECAR_MAIL_SEARCH_WEEK "week"
 #define URNET_SIDECAR_MAIL_SEARCH_YEAR "year"
+#define URNET_SIDECAR_MAIL_SECRETS_IN_APP "in_app"
 #define URNET_SIDECAR_MAIL_SECRET_CODE "code"
 #define URNET_SIDECAR_MAIL_SECRET_NOTES "notes"
 #define URNET_SIDECAR_MAIL_SECRET_PASSWORD "password"
@@ -1853,6 +1860,24 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_SUPPORT_STATUS_IN_PROGRESS "in_progress"
 #define URNET_SIDECAR_SUPPORT_STATUS_NOT_PLANNED "not_planned"
 #define URNET_SIDECAR_SUPPORT_STATUS_RECEIVED "received"
+#define URNET_SIDECAR_UNLOCK_CHANGED "UNLOCK_CHANGED"
+#define URNET_SIDECAR_UNLOCK_DECLINED "UNLOCK_DECLINED"
+#define URNET_SIDECAR_UNLOCK_ENDED "UNLOCK_ENDED"
+#define URNET_SIDECAR_UNLOCK_FAILED "UNLOCK_FAILED"
+#define URNET_SIDECAR_UNLOCK_KIND_CANNOT_ASK "cannot_ask"
+#define URNET_SIDECAR_UNLOCK_KIND_NONE ""
+#define URNET_SIDECAR_UNLOCK_KIND_QUIET "quiet"
+#define URNET_SIDECAR_UNLOCK_KIND_SAY "say"
+#define URNET_SIDECAR_UNLOCK_NEVER_ASKS "UNLOCK_NEVER_ASKS"
+#define URNET_SIDECAR_UNLOCK_NOT_INSTALLED "UNLOCK_NOT_INSTALLED"
+#define URNET_SIDECAR_UNLOCK_NOT_SET_UP "UNLOCK_NOT_SET_UP"
+#define URNET_SIDECAR_UNLOCK_NO_AGENT "UNLOCK_NO_AGENT"
+#define URNET_SIDECAR_UNLOCK_NO_DISPLAY "UNLOCK_NO_DISPLAY"
+#define URNET_SIDECAR_UNLOCK_OTHER_ASKED "UNLOCK_OTHER_ASKED"
+#define URNET_SIDECAR_UNLOCK_STILL_OPEN "UNLOCK_STILL_OPEN"
+#define URNET_SIDECAR_UNLOCK_TIMED_OUT "UNLOCK_TIMED_OUT"
+#define URNET_SIDECAR_UNLOCK_TOO_MANY "UNLOCK_TOO_MANY"
+#define URNET_SIDECAR_UNLOCK_UNSUPPORTED "UNLOCK_UNSUPPORTED"
 #define URNET_SIDECAR_VIEW_NOT_BUILT "not_built"
 #define URNET_SIDECAR_VIEW_NOT_READY "not_ready"
 #define URNET_SIDECAR_WAKE_CLASS_EVS "evs"
@@ -2688,6 +2713,8 @@ typedef void (*urnet_sidecar_mail_cleanup_cb)(void* user_data);
 typedef void (*urnet_sidecar_mail_compose_cb)(void* user_data);
 /* SidecarMailGroupListener */
 typedef void (*urnet_sidecar_mail_group_cb)(void* user_data);
+/* SidecarMailInboxEditListener */
+typedef void (*urnet_sidecar_mail_inbox_edit_cb)(void* user_data);
 /* SidecarMailInboxListener */
 typedef void (*urnet_sidecar_mail_inbox_cb)(void* user_data);
 /* SidecarMailIndexerListener */
@@ -4828,6 +4855,7 @@ uint64_t urnet_sidecar_open_mail_category_view_controller(uint64_t self, uint64_
 uint64_t urnet_sidecar_open_mail_cleanup_view_controller(uint64_t self, uint64_t api);
 uint64_t urnet_sidecar_open_mail_compose_view_controller(uint64_t self, uint64_t api);
 uint64_t urnet_sidecar_open_mail_group_view_controller(uint64_t self, uint64_t api);
+uint64_t urnet_sidecar_open_mail_inbox_edit_view_controller(uint64_t self, uint64_t api);
 uint64_t urnet_sidecar_open_mail_indexer_view_controller(uint64_t self, uint64_t api);
 uint64_t urnet_sidecar_open_mail_list_view_controller(uint64_t self, uint64_t api);
 uint64_t urnet_sidecar_open_mail_message_view_controller(uint64_t self, uint64_t api);
@@ -5400,11 +5428,13 @@ void urnet_sidecar_mail_category_view_controller_search_logins(uint64_t self, co
 void urnet_sidecar_mail_category_view_controller_set_password_rules(uint64_t self, int64_t length, bool capital, bool digits, bool symbols);
 void urnet_sidecar_mail_category_view_controller_set_paused(uint64_t self, bool paused);
 void urnet_sidecar_mail_category_view_controller_set_stop_now(uint64_t self, bool stop_now);
+void urnet_sidecar_mail_category_view_controller_set_time_zone(uint64_t self, const char* name, int64_t offset_seconds);
 void urnet_sidecar_mail_category_view_controller_show_category(uint64_t self, const char* label);
 void urnet_sidecar_mail_category_view_controller_show_login_notes(uint64_t self);
 void urnet_sidecar_mail_category_view_controller_show_uses(uint64_t self, const char* entry_id);
 void urnet_sidecar_mail_category_view_controller_start(uint64_t self);
 void urnet_sidecar_mail_category_view_controller_stop(uint64_t self);
+void urnet_sidecar_mail_category_view_controller_unlocked(uint64_t self, int64_t number, bool ok_param);
 
 /* ----- SidecarMailCleanupViewController ----- */
 
@@ -5483,6 +5513,21 @@ char* urnet_sidecar_mail_inbox_state(uint64_t self, char** out_error);
 char* urnet_sidecar_mail_inbox_status(uint64_t self, char** out_error);
 char* urnet_sidecar_mail_inbox_unsubscribe(uint64_t self, const char* message_id, char** out_error);
 void urnet_sidecar_mail_inbox_wake(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+
+/* ----- SidecarMailInboxEditViewController ----- */
+
+uint64_t urnet_sidecar_mail_inbox_edit_view_controller_add_listener(uint64_t self, urnet_sidecar_mail_inbox_edit_cb listener_mail_inbox_edit_changed, void* listener_user_data);
+void urnet_sidecar_mail_inbox_edit_view_controller_close(uint64_t self);
+void urnet_sidecar_mail_inbox_edit_view_controller_delete(uint64_t self, const char* address);
+void urnet_sidecar_mail_inbox_edit_view_controller_dismiss_task(uint64_t self);
+void urnet_sidecar_mail_inbox_edit_view_controller_edit_name(uint64_t self, const char* text);
+char* urnet_sidecar_mail_inbox_edit_view_controller_get_snapshot(uint64_t self);
+void urnet_sidecar_mail_inbox_edit_view_controller_refresh(uint64_t self);
+void urnet_sidecar_mail_inbox_edit_view_controller_save(uint64_t self);
+void urnet_sidecar_mail_inbox_edit_view_controller_set_in_all_inboxes(uint64_t self, bool in_all_inboxes);
+void urnet_sidecar_mail_inbox_edit_view_controller_show_inbox(uint64_t self, const char* address);
+void urnet_sidecar_mail_inbox_edit_view_controller_start(uint64_t self);
+void urnet_sidecar_mail_inbox_edit_view_controller_stop(uint64_t self);
 
 /* ----- SidecarMailIndexerViewController ----- */
 
@@ -5583,6 +5628,7 @@ void urnet_sidecar_mail_records_view_controller_search_domains(uint64_t self, co
 void urnet_sidecar_mail_records_view_controller_search_records(uint64_t self, const char* query);
 void urnet_sidecar_mail_records_view_controller_set_up_domain(uint64_t self, const char* domain, bool with_delivery);
 void urnet_sidecar_mail_records_view_controller_show_domain(uint64_t self, const char* domain);
+void urnet_sidecar_mail_records_view_controller_skip_key(uint64_t self, const char* fix_id, const char* key);
 void urnet_sidecar_mail_records_view_controller_start(uint64_t self);
 void urnet_sidecar_mail_records_view_controller_stop(uint64_t self);
 void urnet_sidecar_mail_records_view_controller_stop_managing(uint64_t self, const char* domain);
@@ -6646,6 +6692,7 @@ char* urnet_short_client_id(const char* client_id);
 char* urnet_short_ss58(const char* address);
 char* urnet_sidecar_instance_for_network(const char* network_id);
 char* urnet_sidecar_mail_name_of(const char* text);
+char* urnet_sidecar_unlock_kind_of(const char* error_id);
 char* urnet_sign_in_error_text(const char* call_error, const char* refusal);
 char* urnet_sign_in_refusal_text(const char* message);
 char* urnet_sign_in_stack(const char* api_methods_json, const char* build_methods_json);
@@ -11129,11 +11176,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* SidecarBurnerCode (json):
  *   category_key: string
- *   site: string
  *   code: string
  *   code_text: string
- *   start_millis: number
- *   end_millis: number
  */
 
 /* SidecarBurnerCodeList (json):
@@ -11900,10 +11944,13 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   logins: SidecarMailLoginList | null
  *   login_count: number
  *   logins_by_group: boolean
+ *   login_days: SidecarMailDayList | null
  *   can_search_logins: boolean
  *   login_query: string
  *   can_add_login: boolean
  *   can_edit_logins: boolean
+ *   secrets_blocked: string
+ *   unlock: SidecarMailUnlock | null
  *   reveal: SidecarMailReveal | null
  *   form: SidecarMailLoginForm | null
  *   address_rotation: SidecarMailAddressRotation | null
@@ -12135,7 +12182,11 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* SidecarMailFix (json):
  *   read: SidecarReadState | null
  *   id: string
- *   replacements: SidecarMailDnsRecordList | null
+ *   step: string
+ *   key: SidecarMailDnsRecord | null
+ *   key_number: number
+ *   key_count: number
+ *   can_replace: boolean
  *   changes: SidecarMailDnsRecordList | null
  *   can_apply: boolean
  */
@@ -12183,6 +12234,24 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   host: string
  *   owner: string
  *   disclosure_id: string
+ */
+
+/* SidecarMailInboxEditSnapshot (json):
+ *   version: number
+ *   read: SidecarReadState | null
+ *   address: string
+ *   kind: string
+ *   name: string
+ *   fill_number: number
+ *   in_all_inboxes: boolean
+ *   can_edit: boolean
+ *   settings_error_id: string
+ *   can_save: boolean
+ *   can_delete: boolean
+ *   only: boolean
+ *   deleted: boolean
+ *   act: string
+ *   task: SidecarMailTask | null
  */
 
 /* SidecarMailIndexerMachine (json):
@@ -12291,6 +12360,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   chips: SidecarMailChipList | null
  *   chip: string
  *   can_manage: boolean
+ *   can_edit_inbox: boolean
  *   receiver: SidecarMailReceiver | null
  *   read: SidecarReadState | null
  *   list: SidecarListWindow | null
@@ -12452,6 +12522,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   entry_id: string
  *   name: string
  *   drawn: SidecarReadState | null
+ *   has_password: boolean
  *   draw_number: number
  *   length: number
  *   capital: boolean
@@ -12639,6 +12710,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   code_text: string
  *   spam_reason: string
  *   spam_percent: number
+ *   can_not_spam: boolean
  */
 
 /* SidecarMailRowList (json):
@@ -12803,6 +12875,14 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   cleanup_count: number
  *   calendar_read: SidecarReadState | null
  *   calendars: SidecarMailCalendarList | null
+ *   events_mode_id: string
+ */
+
+/* SidecarMailUnlock (json):
+ *   number: number
+ *   entry_id: string
+ *   name: string
+ *   secret: string
  */
 
 /* SidecarMailUnsubscribe (json):
@@ -12959,6 +13039,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   read: SidecarReadState | null
  *   receiver: SidecarMailReceiver | null
  *   vault_error_id: string
+ *   secrets_blocked: string
  *   coverage: string
  *   can_create: boolean
  *   task: SidecarMailTask | null

@@ -1437,6 +1437,9 @@ inline constexpr const char* SidecarMailFileDocument = "document";
 inline constexpr const char* SidecarMailFileImage = "image";
 inline constexpr const char* SidecarMailFileOther = "other";
 inline constexpr const char* SidecarMailFileVideo = "video";
+inline constexpr const char* SidecarMailFixStepChanges = "changes";
+inline constexpr const char* SidecarMailFixStepKey = "key";
+inline constexpr const char* SidecarMailFixStepNone = "";
 inline constexpr const char* SidecarMailFolderArchive = "archive";
 inline constexpr const char* SidecarMailFolderInbox = "inbox";
 inline constexpr const char* SidecarMailFolderSent = "sent";
@@ -1452,6 +1455,9 @@ inline constexpr const char* SidecarMailHostFailed = "failed";
 inline constexpr const char* SidecarMailHostLoading = "loading";
 inline constexpr const char* SidecarMailHostReview = "review";
 inline constexpr const char* SidecarMailHostStrict = "strict";
+inline constexpr const char* SidecarMailInboxActDelete = "delete";
+inline constexpr const char* SidecarMailInboxActNone = "";
+inline constexpr const char* SidecarMailInboxActSave = "save";
 inline constexpr const char* SidecarMailInboxAdmin = "admin";
 inline constexpr const char* SidecarMailInboxAgent = "agent";
 inline constexpr const char* SidecarMailInboxAll = "all";
@@ -1561,6 +1567,7 @@ inline constexpr const char* SidecarMailSearchYear = "year";
 inline constexpr const char* SidecarMailSecretCode = "code";
 inline constexpr const char* SidecarMailSecretNotes = "notes";
 inline constexpr const char* SidecarMailSecretPassword = "password";
+inline constexpr const char* SidecarMailSecretsInApp = "in_app";
 inline constexpr const char* SidecarMailSendLineMaybeLarge = "maybe_large";
 inline constexpr const char* SidecarMailSendLineSlow = "slow";
 inline constexpr const char* SidecarMailSendLineTooLarge = "too_large";
@@ -1902,6 +1909,24 @@ inline constexpr const char* SidecarSupportStatusFixedNext = "fixed_next";
 inline constexpr const char* SidecarSupportStatusInProgress = "in_progress";
 inline constexpr const char* SidecarSupportStatusNotPlanned = "not_planned";
 inline constexpr const char* SidecarSupportStatusReceived = "received";
+inline constexpr const char* SidecarUnlockChanged = "UNLOCK_CHANGED";
+inline constexpr const char* SidecarUnlockDeclined = "UNLOCK_DECLINED";
+inline constexpr const char* SidecarUnlockEnded = "UNLOCK_ENDED";
+inline constexpr const char* SidecarUnlockFailed = "UNLOCK_FAILED";
+inline constexpr const char* SidecarUnlockKindCannotAsk = "cannot_ask";
+inline constexpr const char* SidecarUnlockKindNone = "";
+inline constexpr const char* SidecarUnlockKindQuiet = "quiet";
+inline constexpr const char* SidecarUnlockKindSay = "say";
+inline constexpr const char* SidecarUnlockNeverAsks = "UNLOCK_NEVER_ASKS";
+inline constexpr const char* SidecarUnlockNoAgent = "UNLOCK_NO_AGENT";
+inline constexpr const char* SidecarUnlockNoDisplay = "UNLOCK_NO_DISPLAY";
+inline constexpr const char* SidecarUnlockNotInstalled = "UNLOCK_NOT_INSTALLED";
+inline constexpr const char* SidecarUnlockNotSetUp = "UNLOCK_NOT_SET_UP";
+inline constexpr const char* SidecarUnlockOtherAsked = "UNLOCK_OTHER_ASKED";
+inline constexpr const char* SidecarUnlockStillOpen = "UNLOCK_STILL_OPEN";
+inline constexpr const char* SidecarUnlockTimedOut = "UNLOCK_TIMED_OUT";
+inline constexpr const char* SidecarUnlockTooMany = "UNLOCK_TOO_MANY";
+inline constexpr const char* SidecarUnlockUnsupported = "UNLOCK_UNSUPPORTED";
 inline constexpr const char* SidecarViewNotBuilt = "not_built";
 inline constexpr const char* SidecarViewNotReady = "not_ready";
 inline constexpr const char* SidecarWakeClassEvs = "evs";
@@ -2303,6 +2328,7 @@ class SidecarMailCleanupViewController;
 class SidecarMailComposeViewController;
 class SidecarMailGroupViewController;
 class SidecarMailInbox;
+class SidecarMailInboxEditViewController;
 class SidecarMailIndexerViewController;
 class SidecarMailListViewController;
 class SidecarMailMessageViewController;
@@ -2864,11 +2890,13 @@ struct SidecarMailBlockedSnapshot;
 struct SidecarMailCalendar;
 struct SidecarMailCategoryAddress;
 struct SidecarMailCategoryChoice;
+struct SidecarMailDay;
 struct SidecarMailLogin;
 struct SidecarMailLoginForm;
 struct SidecarMailPasswordRotation;
 struct SidecarMailReveal;
 struct SidecarMailRow;
+struct SidecarMailUnlock;
 struct SidecarMailUse;
 struct SidecarMailCategorySnapshot;
 struct SidecarMailChip;
@@ -2888,7 +2916,6 @@ struct SidecarMailTextPart;
 struct SidecarMailContent;
 struct SidecarMailDnsRecord;
 struct SidecarMailCopy;
-struct SidecarMailDay;
 struct SidecarMailDnsEvent;
 struct SidecarMailRecord;
 struct SidecarMailRecordChange;
@@ -2903,6 +2930,7 @@ struct SidecarMailFix;
 struct SidecarMailPeople;
 struct SidecarMailPerson;
 struct SidecarMailGroupSnapshot;
+struct SidecarMailInboxEditSnapshot;
 struct SidecarMailIndexerMachine;
 struct SidecarMailIndexerOption;
 struct SidecarMailIndexerReview;
@@ -7556,11 +7584,8 @@ struct SidecarBurnerCategoryRow {
 
 struct SidecarBurnerCode {
 	std::string category_key{};
-	std::string site{};
 	std::string code{};
 	std::string code_text{};
-	int64_t start_millis{};
-	int64_t end_millis{};
 };
 
 struct SidecarBurnerInboxRow {
@@ -8168,6 +8193,11 @@ struct SidecarMailCategoryChoice {
 	std::string address{};
 };
 
+struct SidecarMailDay {
+	std::string day{};
+	int64_t count{};
+};
+
 struct SidecarMailLogin {
 	std::string key{};
 	int64_t version{};
@@ -8199,6 +8229,7 @@ struct SidecarMailPasswordRotation {
 	std::string entry_id{};
 	std::string name{};
 	std::optional<SidecarReadState> drawn;
+	bool has_password{};
 	int64_t draw_number{};
 	int64_t length{};
 	bool capital{};
@@ -8236,6 +8267,14 @@ struct SidecarMailRow {
 	std::string code_text{};
 	std::string spam_reason{};
 	int64_t spam_percent{};
+	bool can_not_spam{};
+};
+
+struct SidecarMailUnlock {
+	int64_t number{};
+	std::string entry_id{};
+	std::string name{};
+	std::string secret{};
 };
 
 struct SidecarMailUse {
@@ -8259,10 +8298,13 @@ struct SidecarMailCategorySnapshot {
 	std::optional<SidecarMailLoginList> logins;
 	int64_t login_count{};
 	bool logins_by_group{};
+	std::optional<SidecarMailDayList> login_days;
 	bool can_search_logins{};
 	std::string login_query{};
 	bool can_add_login{};
 	bool can_edit_logins{};
+	std::string secrets_blocked{};
+	std::optional<SidecarMailUnlock> unlock;
 	std::optional<SidecarMailReveal> reveal;
 	std::optional<SidecarMailLoginForm> form;
 	std::optional<SidecarMailAddressRotation> address_rotation;
@@ -8455,11 +8497,6 @@ struct SidecarMailCopy {
 	std::optional<SidecarMailDnsRecordList> rows;
 };
 
-struct SidecarMailDay {
-	std::string day{};
-	int64_t count{};
-};
-
 struct SidecarMailDnsEvent {
 	std::string purpose_id{};
 	std::string owner{};
@@ -8570,7 +8607,11 @@ struct SidecarMailFile {
 struct SidecarMailFix {
 	std::optional<SidecarReadState> read;
 	std::string id{};
-	std::optional<SidecarMailDnsRecordList> replacements;
+	std::string step{};
+	std::optional<SidecarMailDnsRecord> key;
+	int64_t key_number{};
+	int64_t key_count{};
+	bool can_replace{};
 	std::optional<SidecarMailDnsRecordList> changes;
 	bool can_apply{};
 };
@@ -8623,6 +8664,24 @@ struct SidecarMailGroupSnapshot {
 	std::optional<SidecarListWindow> mail_list;
 	std::optional<SidecarReadState> mail_read;
 	std::optional<SidecarMailCount> mail_unread;
+};
+
+struct SidecarMailInboxEditSnapshot {
+	int64_t version{};
+	std::optional<SidecarReadState> read;
+	std::string address{};
+	std::string kind{};
+	std::string name{};
+	int64_t fill_number{};
+	bool in_all_inboxes{};
+	bool can_edit{};
+	std::string settings_error_id{};
+	bool can_save{};
+	bool can_delete{};
+	bool only{};
+	bool deleted{};
+	std::string act{};
+	std::optional<SidecarMailTask> task;
 };
 
 struct SidecarMailIndexerMachine {
@@ -8737,6 +8796,7 @@ struct SidecarMailListSnapshot {
 	std::optional<SidecarMailChipList> chips;
 	std::string chip{};
 	bool can_manage{};
+	bool can_edit_inbox{};
 	std::optional<SidecarMailReceiver> receiver;
 	std::optional<SidecarReadState> read;
 	std::optional<SidecarListWindow> list;
@@ -8978,6 +9038,7 @@ struct SidecarMailToolsSnapshot {
 	int64_t cleanup_count{};
 	std::optional<SidecarReadState> calendar_read;
 	std::optional<SidecarMailCalendarList> calendars;
+	std::string events_mode_id{};
 };
 
 struct SidecarMemoryRow {
@@ -9097,6 +9158,7 @@ struct SidecarNewCategorySnapshot {
 	std::optional<SidecarReadState> read;
 	std::optional<SidecarMailReceiver> receiver;
 	std::string vault_error_id{};
+	std::string secrets_blocked{};
 	std::string coverage{};
 	bool can_create{};
 	std::optional<SidecarMailTask> task;
@@ -12031,6 +12093,8 @@ void to_json(nlohmann::json& j, const SidecarMailCategoryAddress& v);
 void from_json(const nlohmann::json& j, SidecarMailCategoryAddress& v);
 void to_json(nlohmann::json& j, const SidecarMailCategoryChoice& v);
 void from_json(const nlohmann::json& j, SidecarMailCategoryChoice& v);
+void to_json(nlohmann::json& j, const SidecarMailDay& v);
+void from_json(const nlohmann::json& j, SidecarMailDay& v);
 void to_json(nlohmann::json& j, const SidecarMailLogin& v);
 void from_json(const nlohmann::json& j, SidecarMailLogin& v);
 void to_json(nlohmann::json& j, const SidecarMailLoginForm& v);
@@ -12041,6 +12105,8 @@ void to_json(nlohmann::json& j, const SidecarMailReveal& v);
 void from_json(const nlohmann::json& j, SidecarMailReveal& v);
 void to_json(nlohmann::json& j, const SidecarMailRow& v);
 void from_json(const nlohmann::json& j, SidecarMailRow& v);
+void to_json(nlohmann::json& j, const SidecarMailUnlock& v);
+void from_json(const nlohmann::json& j, SidecarMailUnlock& v);
 void to_json(nlohmann::json& j, const SidecarMailUse& v);
 void from_json(const nlohmann::json& j, SidecarMailUse& v);
 void to_json(nlohmann::json& j, const SidecarMailCategorySnapshot& v);
@@ -12079,8 +12145,6 @@ void to_json(nlohmann::json& j, const SidecarMailDnsRecord& v);
 void from_json(const nlohmann::json& j, SidecarMailDnsRecord& v);
 void to_json(nlohmann::json& j, const SidecarMailCopy& v);
 void from_json(const nlohmann::json& j, SidecarMailCopy& v);
-void to_json(nlohmann::json& j, const SidecarMailDay& v);
-void from_json(const nlohmann::json& j, SidecarMailDay& v);
 void to_json(nlohmann::json& j, const SidecarMailDnsEvent& v);
 void from_json(const nlohmann::json& j, SidecarMailDnsEvent& v);
 void to_json(nlohmann::json& j, const SidecarMailRecord& v);
@@ -12109,6 +12173,8 @@ void to_json(nlohmann::json& j, const SidecarMailPerson& v);
 void from_json(const nlohmann::json& j, SidecarMailPerson& v);
 void to_json(nlohmann::json& j, const SidecarMailGroupSnapshot& v);
 void from_json(const nlohmann::json& j, SidecarMailGroupSnapshot& v);
+void to_json(nlohmann::json& j, const SidecarMailInboxEditSnapshot& v);
+void from_json(const nlohmann::json& j, SidecarMailInboxEditSnapshot& v);
 void to_json(nlohmann::json& j, const SidecarMailIndexerMachine& v);
 void from_json(const nlohmann::json& j, SidecarMailIndexerMachine& v);
 void to_json(nlohmann::json& j, const SidecarMailIndexerOption& v);
@@ -32210,11 +32276,8 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarBurnerCatego
 URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarBurnerCode& v) {
 	j = nlohmann::json::object();
 	j["category_key"] = v.category_key;
-	j["site"] = v.site;
 	j["code"] = v.code;
 	j["code_text"] = v.code_text;
-	j["start_millis"] = v.start_millis;
-	j["end_millis"] = v.end_millis;
 }
 URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarBurnerCode& v) {
 	if (!j.is_object()) {
@@ -32223,20 +32286,11 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarBurnerCode& 
 	if (auto it = j.find("category_key"); it != j.end() && !it->is_null()) {
 		it->get_to(v.category_key);
 	}
-	if (auto it = j.find("site"); it != j.end() && !it->is_null()) {
-		it->get_to(v.site);
-	}
 	if (auto it = j.find("code"); it != j.end() && !it->is_null()) {
 		it->get_to(v.code);
 	}
 	if (auto it = j.find("code_text"); it != j.end() && !it->is_null()) {
 		it->get_to(v.code_text);
-	}
-	if (auto it = j.find("start_millis"); it != j.end() && !it->is_null()) {
-		it->get_to(v.start_millis);
-	}
-	if (auto it = j.find("end_millis"); it != j.end() && !it->is_null()) {
-		it->get_to(v.end_millis);
 	}
 }
 
@@ -35380,6 +35434,23 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMailCategory
 	}
 }
 
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarMailDay& v) {
+	j = nlohmann::json::object();
+	j["day"] = v.day;
+	j["count"] = v.count;
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMailDay& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("day"); it != j.end() && !it->is_null()) {
+		it->get_to(v.day);
+	}
+	if (auto it = j.find("count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.count);
+	}
+}
+
 URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarMailLogin& v) {
 	j = nlohmann::json::object();
 	j["key"] = v.key;
@@ -35497,6 +35568,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarMailPasswordRo
 	if (v.drawn) {
 		j["drawn"] = *v.drawn;
 	}
+	j["has_password"] = v.has_password;
 	j["draw_number"] = v.draw_number;
 	j["length"] = v.length;
 	j["capital"] = v.capital;
@@ -35522,6 +35594,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMailPassword
 		SidecarReadState tmp{};
 		it->get_to(tmp);
 		v.drawn = std::move(tmp);
+	}
+	if (auto it = j.find("has_password"); it != j.end() && !it->is_null()) {
+		it->get_to(v.has_password);
 	}
 	if (auto it = j.find("draw_number"); it != j.end() && !it->is_null()) {
 		it->get_to(v.draw_number);
@@ -35604,6 +35679,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarMailRow& v) {
 	j["code_text"] = v.code_text;
 	j["spam_reason"] = v.spam_reason;
 	j["spam_percent"] = v.spam_percent;
+	j["can_not_spam"] = v.can_not_spam;
 }
 URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMailRow& v) {
 	if (!j.is_object()) {
@@ -35663,6 +35739,34 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMailRow& v) 
 	if (auto it = j.find("spam_percent"); it != j.end() && !it->is_null()) {
 		it->get_to(v.spam_percent);
 	}
+	if (auto it = j.find("can_not_spam"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_not_spam);
+	}
+}
+
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarMailUnlock& v) {
+	j = nlohmann::json::object();
+	j["number"] = v.number;
+	j["entry_id"] = v.entry_id;
+	j["name"] = v.name;
+	j["secret"] = v.secret;
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMailUnlock& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("number"); it != j.end() && !it->is_null()) {
+		it->get_to(v.number);
+	}
+	if (auto it = j.find("entry_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.entry_id);
+	}
+	if (auto it = j.find("name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.name);
+	}
+	if (auto it = j.find("secret"); it != j.end() && !it->is_null()) {
+		it->get_to(v.secret);
+	}
 }
 
 URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarMailUse& v) {
@@ -35712,10 +35816,17 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarMailCategorySn
 	}
 	j["login_count"] = v.login_count;
 	j["logins_by_group"] = v.logins_by_group;
+	if (v.login_days) {
+		j["login_days"] = *v.login_days;
+	}
 	j["can_search_logins"] = v.can_search_logins;
 	j["login_query"] = v.login_query;
 	j["can_add_login"] = v.can_add_login;
 	j["can_edit_logins"] = v.can_edit_logins;
+	j["secrets_blocked"] = v.secrets_blocked;
+	if (v.unlock) {
+		j["unlock"] = *v.unlock;
+	}
 	if (v.reveal) {
 		j["reveal"] = *v.reveal;
 	}
@@ -35804,6 +35915,11 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMailCategory
 	if (auto it = j.find("logins_by_group"); it != j.end() && !it->is_null()) {
 		it->get_to(v.logins_by_group);
 	}
+	if (auto it = j.find("login_days"); it != j.end() && !it->is_null()) {
+		SidecarMailDayList tmp{};
+		it->get_to(tmp);
+		v.login_days = std::move(tmp);
+	}
 	if (auto it = j.find("can_search_logins"); it != j.end() && !it->is_null()) {
 		it->get_to(v.can_search_logins);
 	}
@@ -35815,6 +35931,14 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMailCategory
 	}
 	if (auto it = j.find("can_edit_logins"); it != j.end() && !it->is_null()) {
 		it->get_to(v.can_edit_logins);
+	}
+	if (auto it = j.find("secrets_blocked"); it != j.end() && !it->is_null()) {
+		it->get_to(v.secrets_blocked);
+	}
+	if (auto it = j.find("unlock"); it != j.end() && !it->is_null()) {
+		SidecarMailUnlock tmp{};
+		it->get_to(tmp);
+		v.unlock = std::move(tmp);
 	}
 	if (auto it = j.find("reveal"); it != j.end() && !it->is_null()) {
 		SidecarMailReveal tmp{};
@@ -36652,23 +36776,6 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMailCopy& v)
 	}
 }
 
-URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarMailDay& v) {
-	j = nlohmann::json::object();
-	j["day"] = v.day;
-	j["count"] = v.count;
-}
-URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMailDay& v) {
-	if (!j.is_object()) {
-		return;
-	}
-	if (auto it = j.find("day"); it != j.end() && !it->is_null()) {
-		it->get_to(v.day);
-	}
-	if (auto it = j.find("count"); it != j.end() && !it->is_null()) {
-		it->get_to(v.count);
-	}
-}
-
 URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarMailDnsEvent& v) {
 	j = nlohmann::json::object();
 	j["purpose_id"] = v.purpose_id;
@@ -37141,9 +37248,13 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarMailFix& v) {
 		j["read"] = *v.read;
 	}
 	j["id"] = v.id;
-	if (v.replacements) {
-		j["replacements"] = *v.replacements;
+	j["step"] = v.step;
+	if (v.key) {
+		j["key"] = *v.key;
 	}
+	j["key_number"] = v.key_number;
+	j["key_count"] = v.key_count;
+	j["can_replace"] = v.can_replace;
 	if (v.changes) {
 		j["changes"] = *v.changes;
 	}
@@ -37161,10 +37272,22 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMailFix& v) 
 	if (auto it = j.find("id"); it != j.end() && !it->is_null()) {
 		it->get_to(v.id);
 	}
-	if (auto it = j.find("replacements"); it != j.end() && !it->is_null()) {
-		SidecarMailDnsRecordList tmp{};
+	if (auto it = j.find("step"); it != j.end() && !it->is_null()) {
+		it->get_to(v.step);
+	}
+	if (auto it = j.find("key"); it != j.end() && !it->is_null()) {
+		SidecarMailDnsRecord tmp{};
 		it->get_to(tmp);
-		v.replacements = std::move(tmp);
+		v.key = std::move(tmp);
+	}
+	if (auto it = j.find("key_number"); it != j.end() && !it->is_null()) {
+		it->get_to(v.key_number);
+	}
+	if (auto it = j.find("key_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.key_count);
+	}
+	if (auto it = j.find("can_replace"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_replace);
 	}
 	if (auto it = j.find("changes"); it != j.end() && !it->is_null()) {
 		SidecarMailDnsRecordList tmp{};
@@ -37416,6 +37539,83 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMailGroupSna
 		SidecarMailCount tmp{};
 		it->get_to(tmp);
 		v.mail_unread = std::move(tmp);
+	}
+}
+
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarMailInboxEditSnapshot& v) {
+	j = nlohmann::json::object();
+	j["version"] = v.version;
+	if (v.read) {
+		j["read"] = *v.read;
+	}
+	j["address"] = v.address;
+	j["kind"] = v.kind;
+	j["name"] = v.name;
+	j["fill_number"] = v.fill_number;
+	j["in_all_inboxes"] = v.in_all_inboxes;
+	j["can_edit"] = v.can_edit;
+	j["settings_error_id"] = v.settings_error_id;
+	j["can_save"] = v.can_save;
+	j["can_delete"] = v.can_delete;
+	j["only"] = v.only;
+	j["deleted"] = v.deleted;
+	j["act"] = v.act;
+	if (v.task) {
+		j["task"] = *v.task;
+	}
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMailInboxEditSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.version);
+	}
+	if (auto it = j.find("read"); it != j.end() && !it->is_null()) {
+		SidecarReadState tmp{};
+		it->get_to(tmp);
+		v.read = std::move(tmp);
+	}
+	if (auto it = j.find("address"); it != j.end() && !it->is_null()) {
+		it->get_to(v.address);
+	}
+	if (auto it = j.find("kind"); it != j.end() && !it->is_null()) {
+		it->get_to(v.kind);
+	}
+	if (auto it = j.find("name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.name);
+	}
+	if (auto it = j.find("fill_number"); it != j.end() && !it->is_null()) {
+		it->get_to(v.fill_number);
+	}
+	if (auto it = j.find("in_all_inboxes"); it != j.end() && !it->is_null()) {
+		it->get_to(v.in_all_inboxes);
+	}
+	if (auto it = j.find("can_edit"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_edit);
+	}
+	if (auto it = j.find("settings_error_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.settings_error_id);
+	}
+	if (auto it = j.find("can_save"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_save);
+	}
+	if (auto it = j.find("can_delete"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_delete);
+	}
+	if (auto it = j.find("only"); it != j.end() && !it->is_null()) {
+		it->get_to(v.only);
+	}
+	if (auto it = j.find("deleted"); it != j.end() && !it->is_null()) {
+		it->get_to(v.deleted);
+	}
+	if (auto it = j.find("act"); it != j.end() && !it->is_null()) {
+		it->get_to(v.act);
+	}
+	if (auto it = j.find("task"); it != j.end() && !it->is_null()) {
+		SidecarMailTask tmp{};
+		it->get_to(tmp);
+		v.task = std::move(tmp);
 	}
 }
 
@@ -37876,6 +38076,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarMailListSnapsh
 	}
 	j["chip"] = v.chip;
 	j["can_manage"] = v.can_manage;
+	j["can_edit_inbox"] = v.can_edit_inbox;
 	if (v.receiver) {
 		j["receiver"] = *v.receiver;
 	}
@@ -37940,6 +38141,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMailListSnap
 	}
 	if (auto it = j.find("can_manage"); it != j.end() && !it->is_null()) {
 		it->get_to(v.can_manage);
+	}
+	if (auto it = j.find("can_edit_inbox"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_edit_inbox);
 	}
 	if (auto it = j.find("receiver"); it != j.end() && !it->is_null()) {
 		SidecarMailReceiver tmp{};
@@ -38988,6 +39192,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarMailToolsSnaps
 	if (v.calendars) {
 		j["calendars"] = *v.calendars;
 	}
+	j["events_mode_id"] = v.events_mode_id;
 }
 URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMailToolsSnapshot& v) {
 	if (!j.is_object()) {
@@ -39049,6 +39254,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMailToolsSna
 		SidecarMailCalendarList tmp{};
 		it->get_to(tmp);
 		v.calendars = std::move(tmp);
+	}
+	if (auto it = j.find("events_mode_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.events_mode_id);
 	}
 }
 
@@ -39704,6 +39912,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarNewCategorySna
 		j["receiver"] = *v.receiver;
 	}
 	j["vault_error_id"] = v.vault_error_id;
+	j["secrets_blocked"] = v.secrets_blocked;
 	j["coverage"] = v.coverage;
 	j["can_create"] = v.can_create;
 	if (v.task) {
@@ -39740,6 +39949,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarNewCategoryS
 	}
 	if (auto it = j.find("vault_error_id"); it != j.end() && !it->is_null()) {
 		it->get_to(v.vault_error_id);
+	}
+	if (auto it = j.find("secrets_blocked"); it != j.end() && !it->is_null()) {
+		it->get_to(v.secrets_blocked);
 	}
 	if (auto it = j.find("coverage"); it != j.end() && !it->is_null()) {
 		it->get_to(v.coverage);
@@ -49030,6 +49242,7 @@ using SidecarMailCategoryListener = std::function<void()>;
 using SidecarMailCleanupListener = std::function<void()>;
 using SidecarMailComposeListener = std::function<void()>;
 using SidecarMailGroupListener = std::function<void()>;
+using SidecarMailInboxEditListener = std::function<void()>;
 using SidecarMailInboxListener = std::function<void()>;
 using SidecarMailIndexerListener = std::function<void()>;
 using SidecarMailListListener = std::function<void()>;
@@ -51368,6 +51581,7 @@ public:
 	SidecarMailCleanupViewController openMailCleanupViewController(const Api& api) const;
 	SidecarMailComposeViewController openMailComposeViewController(const Api& api) const;
 	SidecarMailGroupViewController openMailGroupViewController(const Api& api) const;
+	SidecarMailInboxEditViewController openMailInboxEditViewController(const Api& api) const;
 	SidecarMailIndexerViewController openMailIndexerViewController(const Api& api) const;
 	SidecarMailListViewController openMailListViewController(const Api& api) const;
 	SidecarMailMessageViewController openMailMessageViewController(const Api& api) const;
@@ -52027,11 +52241,13 @@ public:
 	void setPasswordRules(int64_t length, bool capital, bool digits, bool symbols) const;
 	void setPaused(bool paused) const;
 	void setStopNow(bool stop_now) const;
+	void setTimeZone(const std::string& name, int64_t offset_seconds) const;
 	void showCategory(const std::string& label) const;
 	void showLoginNotes() const;
 	void showUses(const std::string& entry_id) const;
 	void start() const;
 	void stop() const;
+	void unlocked(int64_t number, bool ok_param) const;
 };
 
 class SidecarMailCleanupViewController final : public detail::Handle {
@@ -52122,6 +52338,24 @@ public:
 	std::string status() const;
 	std::string unsubscribe(const std::string& message_id) const;
 	void wake(SidecarResultCallback callback) const;
+};
+
+class SidecarMailInboxEditViewController final : public detail::Handle {
+public:
+	SidecarMailInboxEditViewController() = default;
+	explicit SidecarMailInboxEditViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(SidecarMailInboxEditListener listener) const;
+	void close() const;
+	void delete_(const std::string& address) const;
+	void dismissTask() const;
+	void editName(const std::string& text) const;
+	std::optional<SidecarMailInboxEditSnapshot> getSnapshot() const;
+	void refresh() const;
+	void save() const;
+	void setInAllInboxes(bool in_all_inboxes) const;
+	void showInbox(const std::string& address) const;
+	void start() const;
+	void stop() const;
 };
 
 class SidecarMailIndexerViewController final : public detail::Handle {
@@ -52237,6 +52471,7 @@ public:
 	void searchRecords(const std::string& query) const;
 	void setUpDomain(const std::string& domain, bool with_delivery) const;
 	void showDomain(const std::string& domain) const;
+	void skipKey(const std::string& fix_id, const std::string& key) const;
 	void start() const;
 	void stop() const;
 	void stopManaging(const std::string& domain) const;
@@ -53626,6 +53861,8 @@ void retained_sidecar_mail_compose(void* user_data);
 void oneshot_sidecar_mail_compose(void* user_data);
 void retained_sidecar_mail_group(void* user_data);
 void oneshot_sidecar_mail_group(void* user_data);
+void retained_sidecar_mail_inbox_edit(void* user_data);
+void oneshot_sidecar_mail_inbox_edit(void* user_data);
 void retained_sidecar_mail_inbox(void* user_data);
 void oneshot_sidecar_mail_inbox(void* user_data);
 void retained_sidecar_mail_indexer(void* user_data);
@@ -61425,6 +61662,26 @@ URNETWORK_SDK_INLINE void retained_sidecar_mail_group(void* user_data) {
 }
 URNETWORK_SDK_INLINE void oneshot_sidecar_mail_group(void* user_data) {
 	auto* f = static_cast<SidecarMailGroupListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+URNETWORK_SDK_INLINE void retained_sidecar_mail_inbox_edit(void* user_data) {
+	auto* f = static_cast<SidecarMailInboxEditListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+URNETWORK_SDK_INLINE void oneshot_sidecar_mail_inbox_edit(void* user_data) {
+	auto* f = static_cast<SidecarMailInboxEditListener*>(user_data);
 	try {
 		(*f)();
 	} catch (const std::exception& e) {
@@ -75139,6 +75396,10 @@ URNETWORK_SDK_INLINE SidecarMailGroupViewController Sidecar::openMailGroupViewCo
 	SidecarMailGroupViewController r(urnet_sidecar_open_mail_group_view_controller(handle(), api.handle()));
 	return r;
 }
+URNETWORK_SDK_INLINE SidecarMailInboxEditViewController Sidecar::openMailInboxEditViewController(const Api& api) const {
+	SidecarMailInboxEditViewController r(urnet_sidecar_open_mail_inbox_edit_view_controller(handle(), api.handle()));
+	return r;
+}
 URNETWORK_SDK_INLINE SidecarMailIndexerViewController Sidecar::openMailIndexerViewController(const Api& api) const {
 	SidecarMailIndexerViewController r(urnet_sidecar_open_mail_indexer_view_controller(handle(), api.handle()));
 	return r;
@@ -78202,6 +78463,9 @@ URNETWORK_SDK_INLINE void SidecarMailCategoryViewController::setPaused(bool paus
 URNETWORK_SDK_INLINE void SidecarMailCategoryViewController::setStopNow(bool stop_now) const {
 	urnet_sidecar_mail_category_view_controller_set_stop_now(handle(), stop_now);
 }
+URNETWORK_SDK_INLINE void SidecarMailCategoryViewController::setTimeZone(const std::string& name, int64_t offset_seconds) const {
+	urnet_sidecar_mail_category_view_controller_set_time_zone(handle(), name.c_str(), offset_seconds);
+}
 URNETWORK_SDK_INLINE void SidecarMailCategoryViewController::showCategory(const std::string& label) const {
 	urnet_sidecar_mail_category_view_controller_show_category(handle(), label.c_str());
 }
@@ -78216,6 +78480,9 @@ URNETWORK_SDK_INLINE void SidecarMailCategoryViewController::start() const {
 }
 URNETWORK_SDK_INLINE void SidecarMailCategoryViewController::stop() const {
 	urnet_sidecar_mail_category_view_controller_stop(handle());
+}
+URNETWORK_SDK_INLINE void SidecarMailCategoryViewController::unlocked(int64_t number, bool ok_param) const {
+	urnet_sidecar_mail_category_view_controller_unlocked(handle(), number, ok_param);
 }
 URNETWORK_SDK_INLINE Sub SidecarMailCleanupViewController::addListener(SidecarMailCleanupListener listener) const {
 	std::shared_ptr<SidecarMailCleanupListener> listener_fn;
@@ -78502,6 +78769,55 @@ URNETWORK_SDK_INLINE std::string SidecarMailInbox::unsubscribe(const std::string
 URNETWORK_SDK_INLINE void SidecarMailInbox::wake(SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_mail_inbox_wake(handle(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+URNETWORK_SDK_INLINE Sub SidecarMailInboxEditViewController::addListener(SidecarMailInboxEditListener listener) const {
+	std::shared_ptr<SidecarMailInboxEditListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarMailInboxEditListener>(std::move(listener));
+	}
+	Sub r(urnet_sidecar_mail_inbox_edit_view_controller_add_listener(handle(), listener_fn ? &detail::retained_sidecar_mail_inbox_edit : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+URNETWORK_SDK_INLINE void SidecarMailInboxEditViewController::close() const {
+	urnet_sidecar_mail_inbox_edit_view_controller_close(handle());
+}
+URNETWORK_SDK_INLINE void SidecarMailInboxEditViewController::delete_(const std::string& address) const {
+	urnet_sidecar_mail_inbox_edit_view_controller_delete(handle(), address.c_str());
+}
+URNETWORK_SDK_INLINE void SidecarMailInboxEditViewController::dismissTask() const {
+	urnet_sidecar_mail_inbox_edit_view_controller_dismiss_task(handle());
+}
+URNETWORK_SDK_INLINE void SidecarMailInboxEditViewController::editName(const std::string& text) const {
+	urnet_sidecar_mail_inbox_edit_view_controller_edit_name(handle(), text.c_str());
+}
+URNETWORK_SDK_INLINE std::optional<SidecarMailInboxEditSnapshot> SidecarMailInboxEditViewController::getSnapshot() const {
+	char* r_c = urnet_sidecar_mail_inbox_edit_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SidecarMailInboxEditSnapshot>(r_s->c_str());
+}
+URNETWORK_SDK_INLINE void SidecarMailInboxEditViewController::refresh() const {
+	urnet_sidecar_mail_inbox_edit_view_controller_refresh(handle());
+}
+URNETWORK_SDK_INLINE void SidecarMailInboxEditViewController::save() const {
+	urnet_sidecar_mail_inbox_edit_view_controller_save(handle());
+}
+URNETWORK_SDK_INLINE void SidecarMailInboxEditViewController::setInAllInboxes(bool in_all_inboxes) const {
+	urnet_sidecar_mail_inbox_edit_view_controller_set_in_all_inboxes(handle(), in_all_inboxes);
+}
+URNETWORK_SDK_INLINE void SidecarMailInboxEditViewController::showInbox(const std::string& address) const {
+	urnet_sidecar_mail_inbox_edit_view_controller_show_inbox(handle(), address.c_str());
+}
+URNETWORK_SDK_INLINE void SidecarMailInboxEditViewController::start() const {
+	urnet_sidecar_mail_inbox_edit_view_controller_start(handle());
+}
+URNETWORK_SDK_INLINE void SidecarMailInboxEditViewController::stop() const {
+	urnet_sidecar_mail_inbox_edit_view_controller_stop(handle());
 }
 URNETWORK_SDK_INLINE Sub SidecarMailIndexerViewController::addListener(SidecarMailIndexerListener listener) const {
 	std::shared_ptr<SidecarMailIndexerListener> listener_fn;
@@ -78843,6 +79159,9 @@ URNETWORK_SDK_INLINE void SidecarMailRecordsViewController::setUpDomain(const st
 }
 URNETWORK_SDK_INLINE void SidecarMailRecordsViewController::showDomain(const std::string& domain) const {
 	urnet_sidecar_mail_records_view_controller_show_domain(handle(), domain.c_str());
+}
+URNETWORK_SDK_INLINE void SidecarMailRecordsViewController::skipKey(const std::string& fix_id, const std::string& key) const {
+	urnet_sidecar_mail_records_view_controller_skip_key(handle(), fix_id.c_str(), key.c_str());
 }
 URNETWORK_SDK_INLINE void SidecarMailRecordsViewController::start() const {
 	urnet_sidecar_mail_records_view_controller_start(handle());
@@ -82517,6 +82836,7 @@ std::string shortClientId(const std::string& client_id);
 std::string shortSs58(const std::string& address);
 std::string sidecarInstanceForNetwork(const std::string& network_id);
 std::string sidecarMailNameOf(const std::string& text);
+std::string sidecarUnlockKindOf(const std::string& error_id);
 std::string signInErrorText(const std::string& call_error, const std::string& refusal);
 std::string signInRefusalText(const std::string& message);
 std::optional<StringList> signInStack(const std::optional<StringList>& api_methods, const std::optional<StringList>& build_methods);
@@ -85318,6 +85638,10 @@ URNETWORK_SDK_INLINE std::string sidecarInstanceForNetwork(const std::string& ne
 }
 URNETWORK_SDK_INLINE std::string sidecarMailNameOf(const std::string& text) {
 	char* r_c = urnet_sidecar_mail_name_of(text.c_str());
+	return detail::takeString(r_c);
+}
+URNETWORK_SDK_INLINE std::string sidecarUnlockKindOf(const std::string& error_id) {
+	char* r_c = urnet_sidecar_unlock_kind_of(error_id.c_str());
 	return detail::takeString(r_c);
 }
 URNETWORK_SDK_INLINE std::string signInErrorText(const std::string& call_error, const std::string& refusal) {
