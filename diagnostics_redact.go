@@ -303,12 +303,16 @@ type logRedactorSettings struct {
 	// a masked line loses: a shorter one would mask ordinary text, and a
 	// space's EnvSecret is far longer. Non-positive masks every literal.
 	SecretLiteralMinLength int
+	// Whether the secrets that a line names, such as a sign-in code, are masked
+	// (maskSecrets).
+	MaskSecrets bool
 }
 
 func defaultLogRedactorSettings() *logRedactorSettings {
 	return &logRedactorSettings{
 		LogDomainSettings:      connect.DefaultLogDomainSettings(),
 		SecretLiteralMinLength: 8,
+		MaskSecrets:            true,
 	}
 }
 
@@ -396,10 +400,15 @@ func (self *logRedactor) idToken(value []byte) []byte {
 // uuid touching a letter or an underscore, as in network_<id>, is an id too,
 // which the word-bounded redactUUIDPattern missed. An id inside an email is
 // masked in place, and the email is otherwise kept (redactIdentifier). A
-// base64url JSON token is masked whole, as its encoding carries ids. Every
+// base64url JSON token is masked whole, as its encoding carries ids, and so is
+// every other secret, by the name it is written under (maskSecrets). Every
 // other identifier is left as written here; maskLogLine masks those.
 func (self *logRedactor) redactLine(line string) string {
-	text := connect.ScrubLogIdsFunc([]byte(line), self.redactIdentifier)
+	text := []byte(line)
+	if self.settings.MaskSecrets {
+		text = self.maskSecrets(text)
+	}
+	text = connect.ScrubLogIdsFunc(text, self.redactIdentifier)
 	return string(self.redactAddrsThenIds(text, self.redactIdentifier))
 }
 
