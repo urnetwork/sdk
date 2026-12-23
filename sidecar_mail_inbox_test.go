@@ -106,6 +106,15 @@ func (self *testMailReadBackend) unread(ctx context.Context) (*sidecar.MailInbox
 	return &copied, nil
 }
 
+// It has no HTML and no picture.
+func (self *testMailReadBackend) readSent(ctx context.Context, ref sidecar.MailMessageRef) (*sidecar.MailSentMessage, error) {
+	return &sidecar.MailSentMessage{}, nil
+}
+
+func (self *testMailReadBackend) readSentPicture(ctx context.Context, ref sidecar.MailMessageRef, number int) (*sidecar.MailSentImage, error) {
+	return nil, sidecar.ErrMailSentPicture
+}
+
 func (self *testMailReadBackend) setFlags(ctx context.Context, refs []sidecar.MailMessageRef, flags *sidecar.MailInboxFlags) (*sidecar.MailInboxFlagsResult, error) {
 	self.readLock.Lock()
 	defer self.readLock.Unlock()
