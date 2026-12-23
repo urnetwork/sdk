@@ -201,6 +201,27 @@ func TestNugetAndRubyUploadExactCheckedBytes(t *testing.T) {
 		t.Fatal(requests)
 	}
 }
+
+// A registry takes several files of a version one at a time. When an upload
+// stops between them, the next run uploads the rest and leaves the others.
+func TestPublishGoesOnAfterFilesThatAreAlreadyPublic(t *testing.T) {
+	isolateCredentials(t)
+	files := []string{"/a/one.gem", "/a/two.gem", "/a/three.gem"}
+	t.Setenv("SDK_PUBLISH_SKIP", "")
+	if got := withoutPublished(files); len(got) != 3 {
+		t.Fatal(got)
+	}
+	t.Setenv("SDK_PUBLISH_SKIP", "one.gem,three.gem")
+	if got := withoutPublished(files); len(got) != 1 || got[0] != "/a/two.gem" {
+		t.Fatal(got)
+	}
+	for _, skip := range []string{"other.gem", "one.gem,two.gem,three.gem"} {
+		t.Setenv("SDK_PUBLISH_SKIP", skip)
+		if panicMessage(func() { withoutPublished(files) }) == "" {
+			t.Fatalf("accepted %s", skip)
+		}
+	}
+}
 func TestRegistryWireMetadataIncludesBuildDependenciesAndRenames(t *testing.T) {
 	dir := t.TempDir()
 	textFile(filepath.Join(dir, "README.md"), "SDK")

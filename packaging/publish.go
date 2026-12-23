@@ -429,6 +429,28 @@ func publishSwift(artifacts []string, version string) {
 	command(work, environment, "git", "tag", version)
 	command(work, environment, "git", "push", "origin", "refs/tags/"+version)
 }
+
+// The artifacts an earlier run did not upload. SDK_PUBLISH_SKIP names the ones
+// the registry already serves, whose sums the caller compared.
+func withoutPublished(artifacts []string) []string {
+	skip := map[string]bool{}
+	for _, name := range strings.Split(os.Getenv("SDK_PUBLISH_SKIP"), ",") {
+		if name != "" {
+			skip[name] = true
+		}
+	}
+	left := []string{}
+	for _, p := range artifacts {
+		if skip[filepath.Base(p)] {
+			delete(skip, filepath.Base(p))
+			continue
+		}
+		left = append(left, p)
+	}
+	require(len(skip) == 0, "SDK_PUBLISH_SKIP names a file this package does not have")
+	require(len(left) > 0, "SDK_PUBLISH_SKIP leaves nothing to publish")
+	return left
+}
 func publishRegistry(registry, dir, version string) {
 	if !hasCredential(registry) {
 		fmt.Printf("SKIP %s: no publishing credentials (%s)\n", registry, strings.Join(registryCredentials[registry], ", "))
@@ -441,6 +463,7 @@ func publishRegistry(registry, dir, version string) {
 		}
 	}
 	_, artifacts := verifiedFiles(dir, version, true)
+	artifacts = withoutPublished(artifacts)
 	client := newRegistryClient()
 	switch registry {
 	case "npm":
