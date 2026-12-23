@@ -55,6 +55,10 @@ func (self *testApprovalsBackend) devices(ctx context.Context) ([]*SidecarDevice
 	return nil, sidecar.ErrSidecarDevicesPrecondition
 }
 
+func (self *testApprovalsBackend) openAdmission(ctx context.Context, sidecarId sidecar.Id, memberId sidecar.Id) (sidecar.Id, error) {
+	return sidecar.Id{}, errSidecarApprovalUnknown
+}
+
 func (self *testApprovalsBackend) previewRevoke(ctx context.Context, sidecarId sidecar.Id, reason string, lostAt time.Time, sinceN uint64) (*SidecarRevokePlan, error) {
 	return nil, sidecar.ErrSidecarDevicesPrecondition
 }

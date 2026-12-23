@@ -1,0 +1,132 @@
+//go:build !ios_extension && (sidecar_http || js)
+
+package sdk
+
+// sidecar_team_view_none.go -- the Team screens' sources where no sidecar and no
+// Team route is linked, as in a page: every read answers not_built, so the
+// screens draw what the design has for a surface that is not there.
+// TODO a page's own source, once it is decided what a browser may reach.
+
+import (
+	"context"
+	"time"
+)
+
+type sidecarTeamNoSource struct{}
+
+func errSidecarTeamNotBuilt() error {
+	return &sidecarTeamError{code: SidecarViewNotBuilt}
+}
+
+// The person's sign-in is not the reason that nothing is shown, so the view
+// asks after none.
+func newSidecarViewPersonMember(owner *Sidecar, api *Api) sidecarViewMember {
+	return nil
+}
+
+func newSidecarTeamViewSource(owner *Sidecar, api *Api) *sidecarTeamNoSource {
+	return &sidecarTeamNoSource{}
+}
+
+func (self *sidecarTeamNoSource) listen(changed func()) Sub {
+	return newSub(func() {})
+}
+
+func (self *sidecarTeamNoSource) facts() (*sidecarTeamFacts, time.Time) {
+	return &sidecarTeamFacts{refused: &sidecarTeamError{code: SidecarViewNotBuilt}}, time.Unix(0, 0)
+}
+
+func (self *sidecarTeamNoSource) refresh() {
+}
+
+func (self *sidecarTeamNoSource) listenWaiting(waiting func(count int64)) Sub {
+	return newSub(func() {})
+}
+
+func (self *sidecarTeamNoSource) networks(ctx context.Context) ([]sidecarTeamMembership, bool, error) {
+	return nil, false, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) switchNetwork(ctx context.Context, networkId string) (string, error) {
+	return "", errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) owns(ctx context.Context, target sidecarTeamTarget) error {
+	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) deleteTeam(ctx context.Context, target sidecarTeamTarget) error {
+	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) people(ctx context.Context, after string) (*sidecarTeamPeoplePage, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) planRemoval(ctx context.Context, memberId string) (*sidecarTeamRemovalPlan, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) removePerson(ctx context.Context, memberId string) (*sidecarTeamRemovalOutcome, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) listenAdmissions(changed func(admissions []sidecarTeamAdmission)) Sub {
+	return newSub(func() {})
+}
+
+func (self *sidecarTeamNoSource) admissions(ctx context.Context) ([]sidecarTeamAdmission, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) approve(ctx context.Context, id string) error {
+	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) add(ctx context.Context, asked *sidecarTeamAsked) (*sidecarTeamMade, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) end(ctx context.Context, way string, id string) (bool, error) {
+	return false, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) addDomain(ctx context.Context, domain string) error {
+	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) checkDomain(ctx context.Context, domain string) (bool, error) {
+	return false, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) removeDomain(ctx context.Context, domain string) error {
+	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) connectProvider(ctx context.Context, asked *sidecarTeamProviderAsked) error {
+	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) newSyncToken(ctx context.Context) (*sidecarTeamSecret, string, error) {
+	return nil, "", errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) turnSyncOff(ctx context.Context) error {
+	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) events(ctx context.Context, after int64, count int) ([]*SidecarTeamAuditRow, bool, error) {
+	return nil, false, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) webhooks(ctx context.Context) ([]SidecarTeamWebhookRow, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) addWebhook(ctx context.Context, webhookUrl string) (*sidecarTeamSecret, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) removeWebhook(ctx context.Context, id string) error {
+	return errSidecarTeamNotBuilt()
+}

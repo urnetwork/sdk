@@ -145,6 +145,22 @@ func (self *sidecarTeamLocalCore) signedMembers() (sidecarTeamSignedMembers, boo
 	return &sidecarTeamConfigMembers{state: state}, true
 }
 
+// Calls changed as the member replica's config takes entries, so a role that moved is heard, until the answer is called;
+// nil while there is no replica to follow yet.
+func (self *sidecarTeamLocalCore) listenConfig(changed func()) func() {
+	replica := self.local.MemberReplica()
+	if replica == nil {
+		return nil
+	}
+	config := replica.Config()
+	if config == nil {
+		return nil
+	}
+	return config.AddEntryCallback(func(entry *sidecar.SidecarAuthorityEntry) {
+		changed()
+	})
+}
+
 // See sidecarTeamCore.
 func (self *sidecarTeamLocalCore) planMemberRevoke(ctx context.Context, memberId sidecar.Id) (*sidecarTeamRevokePlan, error) {
 	plan, err := self.local.PlanMemberRevoke(memberId)

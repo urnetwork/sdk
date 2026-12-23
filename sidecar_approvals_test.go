@@ -863,6 +863,7 @@ func TestApprovalsControlWireMatchesUr(t *testing.T) {
 	cli := testSidecarDeclarations(t, filepath.Join(cliDirectory, "cmd_approve.go"), filepath.Join(cliDirectory, "cmd_approve_request.go"))
 	for own, name := range map[string]string{
 		sidecarControlMethodApprovalsList:        "urMethodApprovalsList",
+		sidecarControlMethodApprovalsOpen:        "urMethodApprovalsOpen",
 		sidecarControlMethodApprovalsDecide:      "urMethodApprovalsDecide",
 		sidecarControlMethodApprovalsCleanupList: "urMethodApprovalsCleanupList",
 	} {
@@ -871,7 +872,9 @@ func TestApprovalsControlWireMatchesUr(t *testing.T) {
 		}
 	}
 	for declaration, fields := range map[string][]string{
-		"urApprovalItem":             {`json:"approval_id"`, `json:"kind"`, `json:"sidecar_id,omitempty"`, `json:"member_id,omitempty"`, `json:"position,omitempty"`, `json:"safety_number,omitempty"`, `json:"decisions"`},
+		"urApprovalItem":             {`json:"approval_id"`, `json:"kind"`, `json:"sidecar_id,omitempty"`, `json:"member_id,omitempty"`, `json:"position,omitempty"`, `json:"raised_ms,omitempty"`, `json:"safety_number,omitempty"`, `json:"decisions"`, `json:"signature_count,omitempty"`, `json:"signatures_needed,omitempty"`},
+		"urOpenAdmissionParams":      {`json:"sidecar_id"`, `json:"member_id"`},
+		"urOpenAdmissionReply":       {`json:"approval_id"`},
 		"urApprovalsReply":           {`json:"items"`},
 		"urDecideParams":             {`json:"approval_id"`, `json:"decision"`},
 		"urApprovalRevokePlanParams": {`json:"approval_id"`},
