@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -230,14 +232,15 @@ func TestSidecarPrivacyLongLists(t *testing.T) {
 	sub.Close()
 	connect.AssertEqual(t, notifiedCount, 2)
 	narrowed := view.GetSnapshot()
-	if narrowed.Entries.Len() != 1 || narrowed.Saved.Len() != 0 || narrowed.Version != first.Version || narrowed.KeptCount != 5 || !narrowed.Split {
+	if narrowed.Entries.Len() != 1 || narrowed.Saved.Len() != 0 || narrowed.Version != first.Version+2 || narrowed.KeptCount != 5 || !narrowed.Split {
 		t.Fatalf("a search shows %d entries and %d saved", narrowed.Entries.Len(), narrowed.Saved.Len())
 	}
 	row := narrowed.Entries.Get(0)
 	if row.Place != "notes/14.md" || first.Entries.Get(row.Index).Key != row.Key {
 		t.Fatalf("a search shows %q at %d", row.Place, row.Index)
 	}
-	if err := view.Decide(narrowed.Version, row.Index, false, false); err != nil {
+	// a dialog that was open before the search still names its row
+	if err := view.Decide(first.Version, row.Index, false, false); err != nil {
 		t.Fatal(err)
 	}
 	decided := ""
@@ -248,6 +251,9 @@ func TestSidecarPrivacyLongLists(t *testing.T) {
 		}
 	}
 	connect.AssertEqual(t, decided, "entry-14")
+	if view.Decide(narrowed.Version, row.Index, false, false) == nil {
+		t.Fatal("a row was decided twice")
+	}
 	view.SetSection("")
 	view.SetSearch("Secret 12")
 	if saved := view.GetSnapshot().Saved; saved.Len() != 1 || saved.Get(0).Index != 12 {
@@ -257,10 +263,78 @@ func TestSidecarPrivacyLongLists(t *testing.T) {
 	if view.GetSnapshot().Entries.Len() != 15 {
 		t.Fatal("a search for a provider's format does not find its values")
 	}
+	// what is typed while the list is read again neither stops the reading nor goes with it
+	sub = view.AddListener(testPrivacyChanged(func() {
+		if view.GetSnapshot().Busy {
+			view.SetSearch("notes/7")
+		}
+	}))
+	if err := view.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	sub.Close()
+	read := view.GetSnapshot()
+	if read.Busy || read.ListUnavailable || read.Entries.Len() != 1 || read.Entries.Get(0).Version != read.Version {
+		t.Fatalf("a search during a reading shows %d entries, unavailable %v", read.Entries.Len(), read.ListUnavailable)
+	}
 	view.Stop()
 	if view.filter != (sidecarPrivacyFilter{}) {
 		t.Fatal("a search outlived the page")
 	}
+}
+
+// Before the first reading ends the page has nothing to say, and says so.
+func TestSidecarPrivacyLoads(t *testing.T) {
+	view, _ := newTestPrivacyView(t)
+	if snapshot := view.GetSnapshot(); snapshot.Loading {
+		t.Fatal("still loading after a reading")
+	}
+	view.Stop()
+	if snapshot := view.GetSnapshot(); snapshot.Loading || !snapshot.ListUnavailable {
+		t.Fatal("a closed page is loading")
+	}
+	loading := make(chan bool, 8)
+	sub := view.AddListener(testPrivacyChanged(func() { loading <- view.GetSnapshot().Loading }))
+	defer sub.Close()
+	view.Start()
+	connect.AssertEqual(t, []bool{<-loading, <-loading}, []bool{true, false})
+}
+
+// What ur.io's page gets is named field by field. A field that is new to the
+// apps' snapshot is added to the page's, or here with why the page has none.
+func TestSidecarPrivacyPageShape(t *testing.T) {
+	fields := func(value any) []string {
+		names := []string{}
+		for _, field := range reflect.VisibleFields(reflect.TypeOf(value)) {
+			names = append(names, field.Name)
+		}
+		slices.Sort(names)
+		return names
+	}
+	without := func(names []string, left ...string) []string {
+		return slices.DeleteFunc(names, func(name string) bool { return slices.Contains(left, name) })
+	}
+	// a selection is T39's, a run's card knows its run, and the page's names are of one kind
+	snapshot := append(without(fields(SidecarPrivacySnapshot{}), "Preview", "Run", "Questions"), "QuestionCount")
+	slices.Sort(snapshot)
+	connect.AssertEqual(t, fields(sidecarPrivacyPageSnapshot{}), snapshot)
+	// the snapshot's version is every row's, and an app's own rule has no name to show
+	connect.AssertEqual(t, fields(sidecarPrivacyPageRow{}), without(fields(SidecarPrivacyRow{}), "Version", "KindClass"))
+
+	caveats := &SidecarPrivacyCaveatList{}
+	caveats.Add(&SidecarPrivacyCaveat{Provider: "demo", AtMs: 5, Rotate: true})
+	entries := &SidecarPrivacyRowList{}
+	entries.Add(&SidecarPrivacyRow{Key: "1", Kind: "demo-token", KindClass: string(sidecar.ScrubClassVendor), Tail: "1234", CanKeep: true, Caveats: caveats})
+	entries.Add(&SidecarPrivacyRow{Key: "2", Index: 1, Kind: "own-rule", KindClass: "other"})
+	page := newSidecarPrivacyPageSnapshot(&SidecarPrivacySnapshot{Version: 3, Questions: 2, Entries: entries})
+	if page.Version != 3 || page.QuestionCount != 2 || len(page.Entries) != 2 || page.Saved == nil {
+		t.Fatalf("the page gets %+v", page)
+	}
+	first, second := page.Entries[0], page.Entries[1]
+	if first.Kind != "demo-token" || first.Tail != "1234" || !first.CanKeep || second.Kind != "" || second.Index != 1 || second.Caveats == nil {
+		t.Fatalf("the page gets the rows %+v and %+v", first, second)
+	}
+	connect.AssertEqual(t, []sidecarPrivacyPageCaveat{*first.Caveats[0]}, []sidecarPrivacyPageCaveat{{Provider: "demo", AtMs: 5, Rotate: true}})
 }
 
 // A redaction changes no commit. The page says so where the person decides, and
