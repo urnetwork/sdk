@@ -209,7 +209,10 @@ type SidecarComputePurchase struct {
 	PurchaseId int64 `json:"purchase_id"`
 	// SidecarComputePurchase*
 	State string `json:"state"`
-	// Whether it took money (SidecarComputeMoney*): what is said first.
+	// Whether it took money (SidecarComputeMoney*): what is said first. Once it is
+	// done it is SidecarComputeMoneyYes only where a store or the service answered
+	// for this very payment. Else the plan is on or credits came, and another
+	// member may have bought them: say that, and never that this one was paid.
 	MoneyMoved string `json:"money_moved"`
 	// Why it stands where it does (SidecarComputeError*).
 	ErrorId string `json:"error_id"`
@@ -232,12 +235,14 @@ type SidecarComputePurchase struct {
 	// The person may say to pay again (PayAgain): beside the button, never in its
 	// place, and saying that it is a second payment.
 	CanPayAgain bool `json:"can_pay_again"`
-	// The balance as it is now, for credits that no one can tell of once they can
-	// be paid again: the person sees for themselves whether they came.
+	// The balance as it is now, once credits came, and for credits that no one can
+	// tell of once they can be paid again: the person sees for themselves whether
+	// theirs did.
 	HasBalance     bool  `json:"has_balance"`
 	BalanceNanoUsd int64 `json:"balance_nano_usd"`
-	// For one that went through: the checkout page of another payment may still be
-	// open, and takes money again. Say to close it. No app can close it itself.
+	// For one that is done: the checkout page of another payment may still be open,
+	// and paying there is a charge of its own. Say to close it. No app can close it
+	// itself.
 	PageOpen bool `json:"page_open"`
 }
 
@@ -503,7 +508,8 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 		Invoice:        self.invoice.shown(self.expired),
 		Handoffs:       NewSidecarComputeHandoffList(),
 	}
-	if amounts := self.amounts; amounts != nil && purchase.canPayAgain() {
+	creditsCame := purchase.state == SidecarComputePurchaseDone && purchase.credits != 0
+	if amounts := self.amounts; amounts != nil && (creditsCame || purchase.canPayAgain()) {
 		snapshot.Purchase.HasBalance = true
 		snapshot.Purchase.BalanceNanoUsd = amounts.balanceNanoUsd
 	}

@@ -997,14 +997,19 @@ func (self *SidecarComputePlansViewController) settle(purchaseId int64, amounts 
 	switch {
 	case earlier != nil && purchase.givesWay() && (!shown || either):
 		if state.sheet != SidecarComputeSheetNone && sidecarComputeRoleOf(state.sheet) == "" {
-			self.showEarlier(earlier)
+			self.showEarlier(earlier, amounts)
 			if earlier.credits != 0 {
 				self.countFrom(amounts)
 			}
 		}
 	case shown:
 		pageOpen := either && purchase.state == SidecarComputePurchaseBrowser && !state.expired
-		self.finishPurchase(purchaseId, SidecarComputePurchaseDone, SidecarComputeMoneyYes, SidecarComputeErrorNone)
+		if purchase.credits != 0 {
+			self.change(func(state *sidecarComputePlansState) {
+				state.amounts = amounts
+			})
+		}
+		self.finishPurchase(purchaseId, SidecarComputePurchaseDone, purchase.moneyOnceShown(), SidecarComputeErrorNone)
 		if pageOpen {
 			self.movePurchase(purchaseId, func(_ *sidecarComputePlansState, purchase *sidecarComputePurchase) {
 				purchase.pageOpen = true
@@ -1018,8 +1023,9 @@ func (self *SidecarComputePlansViewController) settle(purchaseId int64, amounts 
 	}
 }
 
-// Says that an earlier payment went through, in the place of what the sheet has.
-func (self *SidecarComputePlansViewController) showEarlier(earlier *sidecarComputeEarlier) {
+// Says that what an earlier payment was for is there, in the place of what the
+// sheet has. For credits with the balance that shows them.
+func (self *SidecarComputePlansViewController) showEarlier(earlier *sidecarComputeEarlier, amounts *sidecarComputeAmounts) {
 	self.purchaseId += 1
 	purchase := sidecarComputePurchase{
 		purchaseId: self.purchaseId, plan: earlier.plan, credits: earlier.credits, method: earlier.method,
@@ -1031,8 +1037,9 @@ func (self *SidecarComputePlansViewController) showEarlier(earlier *sidecarCompu
 		})
 		state.leavePurchase()
 		state.purchase = purchase
+		state.amounts = amounts
 	})
-	self.finishPurchase(purchase.purchaseId, SidecarComputePurchaseDone, SidecarComputeMoneyYes, SidecarComputeErrorNone)
+	self.finishPurchase(purchase.purchaseId, SidecarComputePurchaseDone, purchase.moneyOnceShown(), SidecarComputeErrorNone)
 }
 
 // The credits that came are told of: the ones still looked for come on top.

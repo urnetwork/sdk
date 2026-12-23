@@ -456,7 +456,10 @@ func TestSidecarComputeCreditsArriveAfterTheBrowser(t *testing.T) {
 			source.amounts = &sidecarComputeAmounts{balanceNanoUsd: 1_500_000_000, creditExpireMillis: 9}
 		})
 		holder.vc.Refresh()
-		connect.AssertEqual(t, holder.purchase(SidecarComputePurchaseDone).Purchase.MoneyMoved, SidecarComputeMoneyYes)
+		// credits came, whoever bought them, and the balance is what it is now
+		purchase := holder.purchase(SidecarComputePurchaseDone).Purchase
+		connect.AssertEqual(t, []any{purchase.MoneyMoved, purchase.HasBalance, purchase.BalanceNanoUsd},
+			[]any{SidecarComputeMoneyUnknown, true, int64(1_500_000_000)})
 	})
 }
 
@@ -544,7 +547,7 @@ func TestSidecarComputeLostAnswerOfAChangeInPlace(t *testing.T) {
 			reads := source.counted("tiers")
 			holder.vc.Proceed(snapshot.Button.OfferId)
 			if on {
-				connect.AssertEqual(t, holder.purchase(SidecarComputePurchaseDone).Purchase.MoneyMoved, SidecarComputeMoneyYes)
+				connect.AssertEqual(t, holder.purchase(SidecarComputePurchaseDone).Purchase.MoneyMoved, SidecarComputeMoneyUnknown)
 				continue
 			}
 			snapshot = holder.await("read again", func(snapshot *SidecarComputePlansSnapshot) bool {
@@ -924,11 +927,10 @@ func TestSidecarComputeUnknownPaymentCountsFromTheFirstRestart(t *testing.T) {
 	})
 }
 
-// Buys a plan or credits on a checkout page that is open for a day, and answers
-// when it expires and what the sheet's button does while it sells.
-func (self *testComputePlansHolder) openCheckout(sheet string) (expireTime time.Time, act string) {
-	self.t.Helper()
-	expireTime = time.Now().Add(24 * time.Hour).Truncate(time.Millisecond)
+// Lets each checkout from now on open a page that the service calls good until
+// age from now, by this device's clock.
+func (self *testComputePlansHolder) setPage(age time.Duration) (expireTime time.Time) {
+	expireTime = time.Now().Add(age).Truncate(time.Millisecond)
 	page := &sidecarComputePage{url: "https://checkout.example/page", expiresMillis: expireTime.UnixMilli()}
 	self.source.set(func(source *testComputePlansSource) {
 		source.subscribeAnswer = func(plan string) (*sidecarComputePage, error) {
@@ -938,6 +940,14 @@ func (self *testComputePlansHolder) openCheckout(sheet string) (expireTime time.
 			return page, nil, nil
 		}
 	})
+	return expireTime
+}
+
+// Buys a plan or credits on a checkout page that is open for a day, and answers
+// when it expires and what the sheet's button does while it sells.
+func (self *testComputePlansHolder) openCheckout(sheet string) (expireTime time.Time, act string) {
+	self.t.Helper()
+	expireTime = self.setPage(24 * time.Hour)
 	act = SidecarComputeActPlan
 	if sheet == SidecarComputeSheetCredits {
 		act = SidecarComputeActCredits
@@ -1021,7 +1031,7 @@ func TestSidecarComputePageIsPaidAtItsLastMoment(t *testing.T) {
 			source.set(test.paid)
 			// it is read by itself at the end of the ten minutes
 			time.Sleep(6 * time.Minute)
-			connect.AssertEqual(t, holder.purchase(SidecarComputePurchaseDone).Purchase.MoneyMoved, SidecarComputeMoneyYes)
+			connect.AssertEqual(t, holder.purchase(SidecarComputePurchaseDone).Purchase.MoneyMoved, SidecarComputeMoneyUnknown)
 		}
 	})
 }
@@ -1130,7 +1140,7 @@ func TestSidecarComputeCheckThatFailsCanBePressedAgain(t *testing.T) {
 		holder.vc.Proceed("")
 		snapshot = holder.purchase(SidecarComputePurchaseDone)
 		connect.AssertEqual(t, []string{snapshot.Purchase.MoneyMoved, snapshot.Purchase.CheckErrorId, snapshot.CurrentPlan},
-			[]string{SidecarComputeMoneyYes, SidecarComputeErrorNone, "mini"})
+			[]string{SidecarComputeMoneyUnknown, SidecarComputeErrorNone, "mini"})
 	})
 }
 
