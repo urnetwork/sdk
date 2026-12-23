@@ -71,6 +71,9 @@ func (self *sidecarHarnessLocalHistory) Continue(ctx context.Context, spec *side
 	return continues.ContinueConfirmed(ctx, spec, sidecar.SidecarActConfirmed)
 }
 
+// What keeps a run from being continued, by its own error over a daemon too.
+var sidecarSessionContinueErrors = []error{sidecar.ErrSessionContinueLive, sidecar.ErrSessionContinueUnheld, sidecar.ErrSessionContinueRefused}
+
 // The daemon's methods, for a desktop app in remote mode.
 type sidecarHarnessRemoteHistory struct {
 	harness *SidecarHarness
@@ -80,7 +83,7 @@ func (self *sidecarHarnessRemoteHistory) ContinuePlan(ctx context.Context, spec 
 	plan := &sidecar.SessionContinuePlan{}
 	params := &sidecarControlHarnessContinueParams{Network: self.harness.network(), SessionContinueSpec: *spec}
 	if err := self.harness.remote().call(ctx, sidecarControlMethodHarnessContinuePlan, params, false, plan); err != nil {
-		return nil, err
+		return nil, sidecarRemoteKnown(err, sidecarSessionContinueErrors...)
 	}
 	return plan, nil
 }
@@ -92,7 +95,7 @@ func (self *sidecarHarnessRemoteHistory) Continue(ctx context.Context, spec *sid
 	params := &sidecarControlHarnessContinueParams{Network: self.harness.network(), SessionContinueSpec: *spec}
 	// the app calls it from the person's Switch: their confirmed act (D-CORE-13)
 	if err := self.harness.remote().call(ctx, sidecarControlMethodHarnessContinue, params, true, continued); err != nil {
-		return nil, err
+		return nil, sidecarRemoteKnown(err, sidecarSessionContinueErrors...)
 	}
 	if spec.Enclave != "" {
 		// Its agent belongs to that Harness. Do not give it a local daemon event feed.
