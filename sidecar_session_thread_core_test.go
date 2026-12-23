@@ -218,7 +218,7 @@ func TestSidecarThreadPerfDeltaDelay(t *testing.T) {
 	slices.Sort(delays)
 	at := func(share float64) time.Duration { return delays[int(share*float64(len(delays)-1))] }
 	bound := time.Second/time.Duration(sidecar.DefaultHarnessSettings().EventRate) + time.Second/60
-	t.Logf("delay p50 %s, p99 %s, most %s, bound %s; %d calls, %d allocations, %d bytes for %d deltas", at(0.5), at(0.99), at(1), bound,
+	t.Logf("delay p50 %s, p95 %s, p99 %s, most %s, bound %s; %d calls, %d allocations, %d bytes for %d deltas", at(0.5), at(0.95), at(0.99), at(1), bound,
 		calls, after.Mallocs-before.Mallocs, after.TotalAlloc-before.TotalAlloc, deltaCount+deltaCount*(agentCount-1)/10)
 	if os.Getenv("SIDECAR_PERF_IDLE") == "1" && bound < at(0.99) {
 		t.Errorf("the 99th percentile %s is over %s", at(0.99), bound)
