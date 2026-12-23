@@ -80,7 +80,7 @@ var hppExtraClassDecls = map[string]string{
 `,
 }
 
-const hppExtraDefinitions = `/* ----- hand-written wrappers (buffer-out c functions) ----- */
+const hppBufferOut = `/* ----- hand-written wrappers (buffer-out c functions) ----- */
 
 namespace detail {
 template <typename F>
@@ -99,7 +99,9 @@ inline std::vector<uint8_t> bufferOut(F f) {
 }
 } // namespace detail
 
-inline void SidecarCompute::autoRenew(const std::string& change_json) const {
+`
+
+const hppExtraDefinitions = `URNETWORK_SDK_INLINE void SidecarCompute::autoRenew(const std::string& change_json) const {
 	char* err_c = nullptr;
 	bool ok = urnet_sidecar_compute_auto_renew(handle(), change_json.c_str(), &err_c);
 	if (err_c) {
@@ -109,7 +111,7 @@ inline void SidecarCompute::autoRenew(const std::string& change_json) const {
 		throw Error("urnet: urnet_sidecar_compute_auto_renew failed");
 	}
 }
-inline std::string SidecarCompute::packs(const std::string& market) const {
+URNETWORK_SDK_INLINE std::string SidecarCompute::packs(const std::string& market) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_compute_packs(handle(), market.c_str(), &err_c);
 	if (err_c) {
@@ -117,50 +119,50 @@ inline std::string SidecarCompute::packs(const std::string& market) const {
 	}
 	return detail::takeString(r_c);
 }
-inline std::vector<uint8_t> DeviceLocal::getClientKeySeed() const {
+URNETWORK_SDK_INLINE std::vector<uint8_t> DeviceLocal::getClientKeySeed() const {
 	return detail::bufferOut([h = handle()](uint8_t* out, int32_t* len) { return urnet_device_local_get_client_key_seed(h, out, len); });
 }
-inline std::vector<uint8_t> DeviceLocal::getProvideTlsCertificatePem() const {
+URNETWORK_SDK_INLINE std::vector<uint8_t> DeviceLocal::getProvideTlsCertificatePem() const {
 	return detail::bufferOut([h = handle()](uint8_t* out, int32_t* len) { return urnet_device_local_get_provide_tls_certificate_pem(h, out, len); });
 }
-inline std::vector<uint8_t> DeviceLocal::getProvideTlsPrivateKeyPem() const {
+URNETWORK_SDK_INLINE std::vector<uint8_t> DeviceLocal::getProvideTlsPrivateKeyPem() const {
 	return detail::bufferOut([h = handle()](uint8_t* out, int32_t* len) { return urnet_device_local_get_provide_tls_private_key_pem(h, out, len); });
 }
-inline std::vector<uint8_t> DeviceLocal::getExtenderKeySeed() const {
+URNETWORK_SDK_INLINE std::vector<uint8_t> DeviceLocal::getExtenderKeySeed() const {
 	return detail::bufferOut([h = handle()](uint8_t* out, int32_t* len) { return urnet_device_local_get_extender_key_seed(h, out, len); });
 }
-inline std::vector<uint8_t> DeviceLocalKeyMaterial::getClientKeySeed() const {
+URNETWORK_SDK_INLINE std::vector<uint8_t> DeviceLocalKeyMaterial::getClientKeySeed() const {
 	return detail::bufferOut([h = handle()](uint8_t* out, int32_t* len) { return urnet_device_local_key_material_get_client_key_seed(h, out, len); });
 }
-inline std::vector<uint8_t> DeviceLocalKeyMaterial::getProvideTlsCertificatePem() const {
+URNETWORK_SDK_INLINE std::vector<uint8_t> DeviceLocalKeyMaterial::getProvideTlsCertificatePem() const {
 	return detail::bufferOut([h = handle()](uint8_t* out, int32_t* len) { return urnet_device_local_key_material_get_provide_tls_certificate_pem(h, out, len); });
 }
-inline std::vector<uint8_t> DeviceLocalKeyMaterial::getProvideTlsPrivateKeyPem() const {
+URNETWORK_SDK_INLINE std::vector<uint8_t> DeviceLocalKeyMaterial::getProvideTlsPrivateKeyPem() const {
 	return detail::bufferOut([h = handle()](uint8_t* out, int32_t* len) { return urnet_device_local_key_material_get_provide_tls_private_key_pem(h, out, len); });
 }
-inline std::vector<uint8_t> DeviceLocalKeyMaterial::getExtenderKeySeed() const {
+URNETWORK_SDK_INLINE std::vector<uint8_t> DeviceLocalKeyMaterial::getExtenderKeySeed() const {
 	return detail::bufferOut([h = handle()](uint8_t* out, int32_t* len) { return urnet_device_local_key_material_get_extender_key_seed(h, out, len); });
 }
-inline std::vector<uint8_t> DeviceLocal::getPublicIdentityKey() const {
+URNETWORK_SDK_INLINE std::vector<uint8_t> DeviceLocal::getPublicIdentityKey() const {
 	return detail::bufferOut([h = handle()](uint8_t* out, int32_t* len) { return urnet_device_get_public_identity_key(h, out, len); });
 }
-inline std::vector<uint8_t> DeviceRemote::getPublicIdentityKey() const {
+URNETWORK_SDK_INLINE std::vector<uint8_t> DeviceRemote::getPublicIdentityKey() const {
 	return detail::bufferOut([h = handle()](uint8_t* out, int32_t* len) { return urnet_device_get_public_identity_key(h, out, len); });
 }
-inline std::vector<uint8_t> PacketBatch::get(int64_t index) const {
+URNETWORK_SDK_INLINE std::vector<uint8_t> PacketBatch::get(int64_t index) const {
 	return detail::bufferOut([h = handle(), index](uint8_t* out, int32_t* len) { return urnet_packet_batch_get(h, index, out, len); });
 }
-inline std::vector<uint8_t> PostQuantumIdentityViewController::getIdenticonPng(const std::vector<uint8_t>& publicKey, int32_t size) const {
+URNETWORK_SDK_INLINE std::vector<uint8_t> PostQuantumIdentityViewController::getIdenticonPng(const std::vector<uint8_t>& publicKey, int32_t size) const {
 	return detail::bufferOut([h = handle(), &publicKey, size](uint8_t* out, int32_t* len) { return urnet_post_quantum_identity_view_controller_get_identicon_png(h, publicKey.data(), (int32_t)publicKey.size(), size, out, len); });
 }
 
-inline void DeviceLocal::startHotspotProxy() const {
+URNETWORK_SDK_INLINE void DeviceLocal::startHotspotProxy() const {
 	urnet_device_local_start_hotspot_proxy(handle());
 }
 
 /* the canonical identicon png for arbitrary input bytes (identity keys):
  * deterministic and byte-identical on every platform for the same input */
-inline std::vector<uint8_t> renderIdenticonPng(const std::vector<uint8_t>& input, int32_t size) {
+URNETWORK_SDK_INLINE std::vector<uint8_t> renderIdenticonPng(const std::vector<uint8_t>& input, int32_t size) {
 	char* err = nullptr;
 	int32_t len = 0;
 	urnet_render_identicon_png(input.data(), (int32_t)input.size(), size, nullptr, &len, &err);
@@ -178,7 +180,7 @@ inline std::vector<uint8_t> renderIdenticonPng(const std::vector<uint8_t>& input
 }
 
 /* decode a base58 string; std::nullopt when invalid */
-inline std::optional<std::vector<uint8_t>> decodeBase58(const std::string& s) {
+URNETWORK_SDK_INLINE std::optional<std::vector<uint8_t>> decodeBase58(const std::string& s) {
 	int32_t len = 0;
 	urnet_decode_base58(s.c_str(), nullptr, &len);
 	if (len <= 0) {
@@ -192,7 +194,7 @@ inline std::optional<std::vector<uint8_t>> decodeBase58(const std::string& s) {
 	return out;
 }
 
-inline std::vector<uint8_t> decryptData(const std::string& encryptedDataBase58, const std::string& nonceBase58, const std::string& sharedSecretBase58) {
+URNETWORK_SDK_INLINE std::vector<uint8_t> decryptData(const std::string& encryptedDataBase58, const std::string& nonceBase58, const std::string& sharedSecretBase58) {
 	char* err = nullptr;
 	int32_t len = 0;
 	urnet_decrypt_data(encryptedDataBase58.c_str(), nonceBase58.c_str(), sharedSecretBase58.c_str(), nullptr, &len, &err);
@@ -209,7 +211,7 @@ inline std::vector<uint8_t> decryptData(const std::string& encryptedDataBase58, 
 	return out;
 }
 
-inline std::vector<uint8_t> generateSharedSecret(const std::vector<uint8_t>& privateKey, const std::vector<uint8_t>& publicKey) {
+URNETWORK_SDK_INLINE std::vector<uint8_t> generateSharedSecret(const std::vector<uint8_t>& privateKey, const std::vector<uint8_t>& publicKey) {
 	char* err = nullptr;
 	int32_t len = 0;
 	urnet_generate_shared_secret(privateKey.data(), (int32_t)privateKey.size(), publicKey.data(), (int32_t)publicKey.size(), nullptr, &len, &err);
@@ -232,6 +234,11 @@ const hppPrelude = `/* Code generated by gen/gen.go. DO NOT EDIT.
  *
  * URnetwork SDK c++17 wrapper over the c abi (urnetwork_sdk.h).
  * Header-only. Requires nlohmann/json on the include path.
+ *
+ * Header-only, every including file compiles every function below. A program
+ * can compile them once instead: it defines URNETWORK_SDK_DECLARATIONS for all
+ * of its files, and has one file that defines URNETWORK_SDK_BODIES and includes
+ * this header.
  *
  * - behavioral objects are raii handle wrappers: the handle is released on
  *   destruction. destruction does not close/stop the underlying object except
@@ -270,6 +277,12 @@ const hppPrelude = `/* Code generated by gen/gen.go. DO NOT EDIT.
 #include <nlohmann/json.hpp>
 
 #include "urnetwork_sdk.h"
+
+#if defined(URNETWORK_SDK_DECLARATIONS)
+#define URNETWORK_SDK_INLINE
+#else
+#define URNETWORK_SDK_INLINE inline
+#endif
 
 namespace urnet {
 
@@ -382,7 +395,7 @@ protected:
 // public field unchanged; the alternate field exists solely in this JSON codec.
 const hppProvideSecretKeyJson = `namespace detail {
 
-inline bool provideSecretKeyIsUtf8(const std::string& value) {
+URNETWORK_SDK_INLINE bool provideSecretKeyIsUtf8(const std::string& value) {
 	std::size_t index = 0;
 	while (index < value.size()) {
 		const auto first = static_cast<unsigned char>(value[index++]);
@@ -414,7 +427,7 @@ inline bool provideSecretKeyIsUtf8(const std::string& value) {
 	return true;
 }
 
-inline std::string encodeProvideSecretKeyBase64(const std::string& value) {
+URNETWORK_SDK_INLINE std::string encodeProvideSecretKeyBase64(const std::string& value) {
 	static constexpr char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 	std::string encoded;
 	std::size_t index = 0;
@@ -432,7 +445,7 @@ inline std::string encodeProvideSecretKeyBase64(const std::string& value) {
 	return encoded;
 }
 
-inline int provideSecretKeyBase64Digit(char value) {
+URNETWORK_SDK_INLINE int provideSecretKeyBase64Digit(char value) {
 	if ('A' <= value && value <= 'Z') { return value - 'A'; }
 	if ('a' <= value && value <= 'z') { return value - 'a' + 26; }
 	if ('0' <= value && value <= '9') { return value - '0' + 52; }
@@ -441,7 +454,7 @@ inline int provideSecretKeyBase64Digit(char value) {
 	return -1;
 }
 
-inline std::string decodeProvideSecretKeyBase64(const std::string& value) {
+URNETWORK_SDK_INLINE std::string decodeProvideSecretKeyBase64(const std::string& value) {
 	if (value.size() % 4 != 0) { throw Error("decode provide secret key"); }
 	std::string decoded;
 	for (std::size_t index = 0; index < value.size(); index += 4) {
@@ -473,7 +486,7 @@ inline std::string decodeProvideSecretKeyBase64(const std::string& value) {
 
 } // namespace detail
 
-inline void to_json(nlohmann::json& j, const ProvideSecretKey& v) {
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const ProvideSecretKey& v) {
 	j = nlohmann::json::object();
 	j["provide_mode"] = v.provide_mode;
 	if (detail::provideSecretKeyIsUtf8(v.provide_secret_key)) {
@@ -483,7 +496,7 @@ inline void to_json(nlohmann::json& j, const ProvideSecretKey& v) {
 	}
 }
 
-inline void from_json(const nlohmann::json& j, ProvideSecretKey& v) {
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, ProvideSecretKey& v) {
 	if (j.is_null()) { return; }
 	if (!j.is_object()) { throw Error("decode provide secret key"); }
 	try {
@@ -518,6 +531,38 @@ inline void from_json(const nlohmann::json& j, ProvideSecretKey& v) {
 }
 
 `
+
+const hppUnixOnly = "#if !defined(_WIN32)\n"
+
+// hppInline begins the definition of a function that URNETWORK_SDK_DECLARATIONS leaves out
+const hppInline = "URNETWORK_SDK_INLINE "
+
+// hppDefinitions wraps function definitions, each marked hppInline: in every file of a header-only
+// program, else in the one that defines URNETWORK_SDK_BODIES
+func hppDefinitions(definitions string) string {
+	return "#if !defined(URNETWORK_SDK_DECLARATIONS) || defined(URNETWORK_SDK_BODIES)\n" + definitions + "#endif\n\n"
+}
+
+// hppPrototypes declares the functions defined in definitions, inside the same namespaces and
+// unix-only sections. A method is declared in its class.
+func hppPrototypes(definitions string) string {
+	var b strings.Builder
+	for _, line := range strings.SplitAfter(definitions, "\n") {
+		signature, isInline := strings.CutPrefix(line, hppInline)
+		signature, isDefinition := strings.CutSuffix(signature, " {\n")
+		switch {
+		case isInline && isDefinition:
+			head, _, _ := strings.Cut(signature, "(")
+			if !strings.Contains(head[strings.LastIndex(head, " ")+1:], "::") {
+				b.WriteString(signature + ";\n")
+			}
+		case line == hppUnixOnly, line == "#endif\n", line == errorIdHeaderDoc+"\n",
+			strings.HasPrefix(line, "namespace "), strings.HasPrefix(line, "} // namespace "):
+			b.WriteString(line)
+		}
+	}
+	return b.String() + "\n"
+}
 
 // writeHpp emits include/urnetwork_sdk.hpp from the captured export model
 func (g *gen) writeHpp() error {
@@ -604,58 +649,66 @@ func (g *gen) writeHpp() error {
 	}
 
 	// ----- trampolines (after classes: they construct wrappers)
-	b.WriteString("namespace detail {\n\n")
+	var trampolines strings.Builder
+	trampolines.WriteString("namespace detail {\n\n")
 	for _, name := range names {
 		info := callbackCache[name]
 		if info.unixOnly {
-			b.WriteString("#if !defined(_WIN32)\n")
+			trampolines.WriteString(hppUnixOnly)
 		}
-		g.hppTrampolines(&b, info)
+		g.hppTrampolines(&trampolines, info)
 		if info.unixOnly {
-			b.WriteString("#endif\n")
+			trampolines.WriteString("#endif\n")
 		}
 	}
-	b.WriteString("} // namespace detail\n\n")
+	trampolines.WriteString("} // namespace detail\n\n")
+	b.WriteString(hppPrototypes(trampolines.String()))
+	b.WriteString(hppDefinitions(trampolines.String()))
 
 	// ----- method definitions
 	b.WriteString("/* ----- method definitions ----- */\n\n")
+	var methods strings.Builder
 	for _, class := range classes {
 		exports := classExports[class]
 		if len(exports) == 0 {
 			continue
 		}
 		if unixOnlySymbols[class] {
-			b.WriteString("#if !defined(_WIN32)\n")
+			methods.WriteString(hppUnixOnly)
 		}
 		for _, e := range exports {
-			g.hppCallable(&b, e, class)
+			g.hppCallable(&methods, e, class)
 		}
 		if unixOnlySymbols[class] {
-			b.WriteString("#endif\n")
+			methods.WriteString("#endif\n")
 		}
 	}
+	b.WriteString(hppDefinitions(methods.String()))
 
 	// ----- free functions
 	b.WriteString("/* ----- functions ----- */\n\n")
-	b.WriteString("/* the sdk version this library was built from */\ninline std::string version() { return detail::takeString(urnet_version()); }\n")
-	b.WriteString("/* number of live handles, for leak checks */\ninline int64_t liveHandleCount() { return urnet_live_handle_count(); }\n\n")
+	var functions strings.Builder
+	functions.WriteString("/* the sdk version this library was built from */\n" + hppInline + "std::string version() {\n\treturn detail::takeString(urnet_version());\n}\n")
+	functions.WriteString("/* number of live handles, for leak checks */\n" + hppInline + "int64_t liveHandleCount() {\n\treturn urnet_live_handle_count();\n}\n\n")
 	for _, e := range funcExports {
 		if e.unixOnly {
-			b.WriteString("#if !defined(_WIN32)\n")
+			functions.WriteString(hppUnixOnly)
 		}
 		if e.sig.errorId {
-			b.WriteString(errorIdHeaderDoc)
-			b.WriteString("\n")
+			functions.WriteString(errorIdHeaderDoc + "\n")
 		}
-		g.hppCallable(&b, e, "")
+		g.hppCallable(&functions, e, "")
 		if e.unixOnly {
-			b.WriteString("#endif\n")
+			functions.WriteString("#endif\n")
 		}
 	}
-	b.WriteString("\n")
+	b.WriteString(hppPrototypes(functions.String()))
+	b.WriteString(hppDefinitions(functions.String()))
 
-	b.WriteString(hppExtraDefinitions)
-	b.WriteString("} // namespace urnet\n\n#endif /* URNETWORK_SDK_HPP */\n")
+	b.WriteString(hppBufferOut)
+	b.WriteString(hppPrototypes(hppExtraDefinitions))
+	b.WriteString(hppDefinitions(hppExtraDefinitions))
+	b.WriteString("} // namespace urnet\n\n#undef URNETWORK_SDK_INLINE\n\n#endif /* URNETWORK_SDK_HPP */\n")
 
 	return os.WriteFile("include/urnetwork_sdk.hpp", []byte(b.String()), 0644)
 }
@@ -965,13 +1018,7 @@ func (g *gen) hppDataTypes(b *strings.Builder) error {
 		b.WriteString("};\n\n")
 	}
 
-	// prototypes first so nested conversions resolve regardless of order
-	for _, name := range order {
-		fmt.Fprintf(b, "inline void to_json(nlohmann::json& j, const %s& v);\n", name)
-		fmt.Fprintf(b, "inline void from_json(const nlohmann::json& j, %s& v);\n", name)
-	}
-	b.WriteString("\n")
-
+	var conversions strings.Builder
 	for _, name := range order {
 		fields := models[name]
 		if name == "ProvideSecretKey" {
@@ -980,28 +1027,31 @@ func (g *gen) hppDataTypes(b *strings.Builder) error {
 				fields[1] != (hppField{cppName: "provide_secret_key", jsonName: "provide_secret_key", cppType: "std::string"}) {
 				return fmt.Errorf("ProvideSecretKey JSON model changed")
 			}
-			b.WriteString(hppProvideSecretKeyJson)
+			conversions.WriteString(hppProvideSecretKeyJson)
 			continue
 		}
-		fmt.Fprintf(b, "inline void to_json(nlohmann::json& j, const %s& v) {\n\tj = nlohmann::json::object();\n", name)
+		fmt.Fprintf(&conversions, hppInline+"void to_json(nlohmann::json& j, const %s& v) {\n\tj = nlohmann::json::object();\n", name)
 		for _, f := range fields {
 			if f.optional {
-				fmt.Fprintf(b, "\tif (v.%s) {\n\t\tj[\"%s\"] = *v.%s;\n\t}\n", f.cppName, f.jsonName, f.cppName)
+				fmt.Fprintf(&conversions, "\tif (v.%s) {\n\t\tj[\"%s\"] = *v.%s;\n\t}\n", f.cppName, f.jsonName, f.cppName)
 			} else {
-				fmt.Fprintf(b, "\tj[\"%s\"] = v.%s;\n", f.jsonName, f.cppName)
+				fmt.Fprintf(&conversions, "\tj[\"%s\"] = v.%s;\n", f.jsonName, f.cppName)
 			}
 		}
-		b.WriteString("}\n")
-		fmt.Fprintf(b, "inline void from_json(const nlohmann::json& j, %s& v) {\n\tif (!j.is_object()) {\n\t\treturn;\n\t}\n", name)
+		conversions.WriteString("}\n")
+		fmt.Fprintf(&conversions, hppInline+"void from_json(const nlohmann::json& j, %s& v) {\n\tif (!j.is_object()) {\n\t\treturn;\n\t}\n", name)
 		for _, f := range fields {
 			if f.optional {
-				fmt.Fprintf(b, "\tif (auto it = j.find(\"%s\"); it != j.end() && !it->is_null()) {\n\t\t%s tmp{};\n\t\tit->get_to(tmp);\n\t\tv.%s = std::move(tmp);\n\t}\n", f.jsonName, f.cppType, f.cppName)
+				fmt.Fprintf(&conversions, "\tif (auto it = j.find(\"%s\"); it != j.end() && !it->is_null()) {\n\t\t%s tmp{};\n\t\tit->get_to(tmp);\n\t\tv.%s = std::move(tmp);\n\t}\n", f.jsonName, f.cppType, f.cppName)
 			} else {
-				fmt.Fprintf(b, "\tif (auto it = j.find(\"%s\"); it != j.end() && !it->is_null()) {\n\t\tit->get_to(v.%s);\n\t}\n", f.jsonName, f.cppName)
+				fmt.Fprintf(&conversions, "\tif (auto it = j.find(\"%s\"); it != j.end() && !it->is_null()) {\n\t\tit->get_to(v.%s);\n\t}\n", f.jsonName, f.cppName)
 			}
 		}
-		b.WriteString("}\n\n")
+		conversions.WriteString("}\n\n")
 	}
+	// prototypes first so nested conversions resolve regardless of order
+	b.WriteString(hppPrototypes(conversions.String()))
+	b.WriteString(hppDefinitions(conversions.String()))
 	return nil
 }
 
@@ -1091,7 +1141,7 @@ func trampolineName(cm *callbackMethod) string {
 // hppTrampolines emits the c-compatible trampoline functions for a callback
 func (g *gen) hppTrampolines(b *strings.Builder, info *callbackInfo) {
 	if info.ifaceName == sidecarHarnessWorkListenerName {
-		b.WriteString(`inline void owned_sidecar_harness_work(void* user_data, const char* state_json) noexcept {
+		b.WriteString(hppInline + `void owned_sidecar_harness_work(void* user_data, const char* state_json) noexcept {
 	try {
 		auto* listener = static_cast<SidecarHarnessWorkListener*>(user_data);
 		(*listener)(std::string(state_json ? state_json : ""));
@@ -1099,7 +1149,7 @@ func (g *gen) hppTrampolines(b *strings.Builder, info *callbackInfo) {
 		// A callback exception can contain private Work text.
 	}
 }
-inline void release_sidecar_harness_work(void* user_data) noexcept {
+` + hppInline + `void release_sidecar_harness_work(void* user_data) noexcept {
 	delete static_cast<SidecarHarnessWorkListener*>(user_data);
 }
 
@@ -1169,7 +1219,7 @@ inline void release_sidecar_harness_work(void* user_data) noexcept {
 		}
 
 		emitTramp := func(variant string, oneshot, privateResult bool) {
-			fmt.Fprintf(b, "inline %s %s_%s(%s) {\n", cRet, variant, invokeName, cSig)
+			fmt.Fprintf(b, hppInline+"%s %s_%s(%s) {\n", cRet, variant, invokeName, cSig)
 			fmt.Fprintf(b, "\tauto* f = static_cast<%s*>(user_data);\n", info.ifaceName)
 			if ret != "void" {
 				fmt.Fprintf(b, "\t%s %s{};\n", ret, answer)
@@ -1321,7 +1371,7 @@ func (g *gen) hppSignature(e *export, class string, definition bool) string {
 	}
 	prefix := ""
 	if definition {
-		prefix = "inline "
+		prefix = hppInline
 	}
 	return fmt.Sprintf("%s%s %s(%s)%s", prefix, ret, name, strings.Join(params, ", "), qual)
 }

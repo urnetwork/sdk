@@ -623,6 +623,7 @@ module URnetwork
       attach_function :urnet_api_open_manage_devices_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_network_menu_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_network_menu_view_controller_with_daemon, [:uint64, :uint64], :uint64, blocking: true
+      attach_function :urnet_api_open_network_menu_view_controller_with_daemon_settings, [:uint64, :uint64, :string], :uint64, blocking: true
       attach_function :urnet_api_open_network_menu_view_controller_with_sidecar, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_api_open_points_leaderboard_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_pro_features_view_controller, [:uint64], :uint64, blocking: true
@@ -2034,6 +2035,7 @@ module URnetwork
       attach_function :urnet_sidecar_get_directory, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_get_discovery, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_get_enrollment, [:uint64], :pointer, blocking: true
+      attach_function :urnet_sidecar_get_enrollment_relation, [:uint64, :uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_get_evs, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_get_mail, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_get_paused, [:uint64], :bool, blocking: true

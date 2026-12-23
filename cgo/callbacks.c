@@ -1751,6 +1751,13 @@ void urnet_invoke_sidecar_connected_apps(urnet_sidecar_connected_apps_cb cb, voi
 	cb(user_data);
 }
 
+void urnet_invoke_sidecar_daemon(urnet_sidecar_daemon_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_sidecar_device_list(urnet_sidecar_device_list_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	if (cb == 0) {
 		return;

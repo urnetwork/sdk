@@ -1,0 +1,630 @@
+//go:build !ios_extension && !js && !ios && !android && !sdk_mobile_bind && !sidecar_http && !windows
+
+// SidecarDaemon over the fake daemon's real socket (sidecar_remote_test.go) and a stand-in for the installed ur: every
+// reason and its action, the hold through a daemon's end and return, starts, and the actions. The real daemon is
+// sidecar's cli/app_daemon_e2e_test.go.
+
+package sdk
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar"
+)
+
+// The desktop's host with this test's release and ur.
+type testingSidecarDaemonHost struct {
+	sidecarDaemonDesktop
+	sandboxed bool
+
+	stateLock sync.Mutex
+	urPath    string
+	stamp     string
+	commands  []string
+	run       func(command string) (*sidecarDaemonUrAnswer, error)
+}
+
+func (self *testingSidecarDaemonHost) version() string { return testRemoteDaemonVersion }
+
+func (self *testingSidecarDaemonHost) canStart() bool { return !self.sandboxed }
+
+func (self *testingSidecarDaemonHost) findUr(urPath string) (string, string) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.urPath, self.stamp
+}
+
+func (self *testingSidecarDaemonHost) runUr(ctx context.Context, path string, args []string) (*sidecarDaemonUrAnswer, error) {
+	command := args[2]
+	run := func() func(command string) (*sidecarDaemonUrAnswer, error) {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.commands = append(self.commands, strings.Join(args, " "))
+		return self.run
+	}()
+	if run == nil {
+		return nil, errors.New("no ur")
+	}
+	return run(command)
+}
+
+func (self *testingSidecarDaemonHost) ran() []string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return slices.Clone(self.commands)
+}
+
+func (self *testingSidecarDaemonHost) install(run func(command string) (*sidecarDaemonUrAnswer, error)) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.urPath, self.stamp, self.run = "/test/ur", self.stamp+"+", run
+}
+
+type testingSidecarDaemonListener chan struct{}
+
+func (self testingSidecarDaemonListener) OnSidecarDaemonChanged() {
+	select {
+	case self <- struct{}{}:
+	default:
+	}
+}
+
+// One hold over a daemon of the api's network that is not listening yet.
+type testingSidecarDaemon struct {
+	t       *testing.T
+	api     *Api
+	daemon  *testRemoteDaemon
+	host    *testingSidecarDaemonHost
+	hold    *SidecarDaemon
+	changes testingSidecarDaemonListener
+}
+
+func newTestingSidecarDaemon(t *testing.T, api *Api, settings *SidecarDaemonSettings) *testingSidecarDaemon {
+	t.Helper()
+	daemon := newTestRemoteDaemon(t, testRemoteSocketPath(t))
+	if networkId, ok := credentialNetworkId(api.GetByJwt()); ok {
+		daemon.networkId = sidecar.Id(networkId)
+	}
+	tuning := defaultSidecarDaemonTuning()
+	tuning.LookMinInterval, tuning.LookMaxInterval = 5*time.Millisecond, 20*time.Millisecond
+	host := &testingSidecarDaemonHost{}
+	hold := newSidecarDaemon(api, nil, nil, settings, tuning, host, sidecarDaemonSocketDial(daemon.socketPath, testRemoteDaemonVersion))
+	self := &testingSidecarDaemon{t: t, api: api, daemon: daemon, host: host, hold: hold, changes: make(testingSidecarDaemonListener, 1)}
+	hold.AddListener(self.changes)
+	return self
+}
+
+// Ends the hold and its loop, before the daemon's own cleanup, which would have the hold start it again.
+func (self *testingSidecarDaemon) close() {
+	self.hold.Close()
+	select {
+	case <-self.hold.done:
+	case <-time.After(testSidecarTimeout):
+		self.t.Error("the hold's loop did not end")
+	}
+}
+
+// Waits for what no listener tells.
+func (self *testingSidecarDaemon) eventually(what string, is func() bool) {
+	self.t.Helper()
+	for end := time.Now().Add(testSidecarTimeout); !is(); time.Sleep(time.Millisecond) {
+		if end.Before(time.Now()) {
+			self.t.Fatalf("%s: %+v", what, self.hold.GetSnapshot())
+		}
+	}
+}
+
+// The first snapshot that is as asked, off the listener.
+func (self *testingSidecarDaemon) until(what string, is func(snapshot *SidecarDaemonSnapshot) bool) *SidecarDaemonSnapshot {
+	self.t.Helper()
+	deadline := time.After(testSidecarTimeout)
+	version := int64(0)
+	for {
+		snapshot := self.hold.GetSnapshot()
+		if snapshot.Version < version {
+			self.t.Fatalf("version went back from %d: %+v", version, snapshot)
+		}
+		version = snapshot.Version
+		if is(snapshot) {
+			return snapshot
+		}
+		select {
+		case <-self.changes:
+		case <-deadline:
+			self.t.Fatalf("%s: %+v", what, snapshot)
+		}
+	}
+}
+
+func (self *testingSidecarDaemon) untilReason(reason string, action string) *SidecarDaemonSnapshot {
+	self.t.Helper()
+	snapshot := self.until(reason, func(snapshot *SidecarDaemonSnapshot) bool {
+		return snapshot.State == SidecarDaemonStateUnavailable && snapshot.Reason == reason
+	})
+	if snapshot.Action != action || self.hold.GetSidecar() != nil {
+		self.t.Fatalf("%s's action is %q, want %q; sidecar %v", reason, snapshot.Action, action, self.hold.GetSidecar())
+	}
+	return snapshot
+}
+
+func (self *testingSidecarDaemon) untilState(state string) *SidecarDaemonSnapshot {
+	self.t.Helper()
+	return self.until(state, func(snapshot *SidecarDaemonSnapshot) bool { return snapshot.State == state })
+}
+
+func (self *testRemoteDaemon) setExtra(name string, value any) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.statusExtra = map[string]any{name: value}
+}
+
+func testingSidecarDaemonApi(t *testing.T) *Api {
+	return newTestingNetworkMenuApi(t, NewId(), testingNetworkMenuNetworkJwt)
+}
+
+// Every reason a daemon that answers can give, by what its status and enrollment say.
+func TestSidecarDaemonAnsweredReasons(t *testing.T) {
+	otherNetwork := sidecar.NewId()
+	for _, c := range []struct {
+		name   string
+		set    func(daemon *testRemoteDaemon)
+		reason string
+		action string
+	}{
+		{"not hosted", func(daemon *testRemoteDaemon) { daemon.networkId = otherNetwork; daemon.set("online", "", 1) }, SidecarDaemonReasonNotPaired, SidecarDaemonActionPair},
+		{"signed in again", func(daemon *testRemoteDaemon) { daemon.set("unenrolled", "expired", 1) }, SidecarDaemonReasonNotPaired, SidecarDaemonActionPair},
+		{"keys lost", func(daemon *testRemoteDaemon) { daemon.set("unenrolled", "keystore_lost", 1) }, SidecarDaemonReasonKeystoreLost, ""},
+		{"locked", func(daemon *testRemoteDaemon) { daemon.set("locked", "", 1) }, SidecarDaemonReasonLocked, SidecarDaemonActionUnlock},
+		{"locked, not hosted", func(daemon *testRemoteDaemon) { daemon.networkId = otherNetwork; daemon.set("locked", "", 0) }, SidecarDaemonReasonLocked, SidecarDaemonActionUnlock},
+		{"revoked", func(daemon *testRemoteDaemon) { daemon.set("revoked", "signed", 1) }, SidecarDaemonReasonRevoked, ""},
+		{"revoked without proof", func(daemon *testRemoteDaemon) { daemon.set("revoked", "", 1) }, SidecarDaemonReasonNotPaired, SidecarDaemonActionPair},
+		{"no sidecar", func(daemon *testRemoteDaemon) { daemon.setExtra("no_sidecar", "the key store failed") }, SidecarDaemonReasonNoSidecar, SidecarDaemonActionRetry},
+		{"other sign-in", func(daemon *testRemoteDaemon) {
+			daemon.set("online", "", 1)
+			daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+				return &sidecar.SidecarEnrollment{Version: sidecar.SidecarEnrollmentVersion, Enrolled: true, Generation: 1,
+					ParentClientId: NewId().String()}, nil, request.Method == sidecar.DaemonMethodSidecarEnrollment
+			}
+		}, SidecarDaemonReasonOtherSignIn, SidecarDaemonActionPair},
+		{"status refused", func(daemon *testRemoteDaemon) {
+			daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+				return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcTimeout, Message: "too slow"}, true
+			}
+		}, SidecarDaemonReasonFailed, SidecarDaemonActionRetry},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			test := newTestingSidecarDaemon(t, testingSidecarDaemonApi(t), nil)
+			defer test.close()
+			c.set(test.daemon)
+			test.daemon.start()
+			test.hold.start()
+			test.untilReason(c.reason, c.action)
+			if ran := test.host.ran(); len(ran) != 0 {
+				t.Fatalf("ur ran beside a daemon that answers: %v", ran)
+			}
+		})
+	}
+}
+
+// Who is signed in is asked before anything is dialed.
+func TestSidecarDaemonSignedOut(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		jwt    string
+		reason string
+		action string
+	}{
+		{"signed out", "", SidecarDaemonReasonSignedOut, SidecarDaemonActionSignIn},
+		{"no client yet", credentialTestNetworkJwt(t, credentialTestNetworkId), SidecarDaemonReasonNoDevice, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			api := testingSidecarDaemonApi(t)
+			api.SetByJwt(c.jwt)
+			test := newTestingSidecarDaemon(t, api, nil)
+			defer test.close()
+			test.daemon.start()
+			test.hold.start()
+			test.untilReason(c.reason, c.action)
+			if len(test.daemon.seen()) != 0 {
+				t.Fatal("the daemon was asked with nobody signed in")
+			}
+		})
+	}
+}
+
+// The hold attaches the network's sidecar, keeps the same one while the daemon ends and returns, and starts the daemon.
+func TestSidecarDaemonHoldsThroughARestart(t *testing.T) {
+	test := newTestingSidecarDaemon(t, testingSidecarDaemonApi(t), nil)
+	defer test.close()
+	daemon := test.daemon
+	daemon.set("online", "", 1)
+	daemon.answer = testingEmptyEvents
+	starts := make(chan struct{}, 16)
+	test.host.install(func(command string) (*sidecarDaemonUrAnswer, error) {
+		starts <- struct{}{}
+		daemon.start()
+		return &sidecarDaemonUrAnswer{Result: sidecarDaemonUrResultRunning, UrVersion: testRemoteDaemonVersion}, nil
+	})
+	test.hold.start()
+	snapshot := test.untilState(SidecarDaemonStateReady)
+	<-starts
+	owner := test.hold.GetSidecar()
+	if owner == nil || snapshot.Generation != 1 || snapshot.Reason != "" || snapshot.Action != "" || snapshot.AppVersion != testRemoteDaemonVersion {
+		t.Fatalf("attached: %+v %v", snapshot, owner)
+	}
+	backend := owner.remote.(*sidecarRemoteBackend)
+	test.eventually("the events session", backend.eventsCarry)
+
+	daemon.stop()
+	<-starts
+	test.eventually("the daemon back", func() bool {
+		return test.hold.GetSnapshot().State == SidecarDaemonStateReady && backend.eventsCarry()
+	})
+	if test.hold.GetSidecar() != owner || test.hold.GetSnapshot().Generation != 1 {
+		t.Fatal("a daemon's restart gave another Sidecar")
+	}
+	for _, ran := range test.host.ran() {
+		if ran != "--instance=default app-daemon start --app-version="+testRemoteDaemonVersion {
+			t.Fatalf("ur ran %q", ran)
+		}
+	}
+
+	// logged out from a terminal: the hold ends, and the Sidecar closes with it
+	daemon.set("unenrolled", "", 0)
+	test.hold.Retry()
+	test.untilReason(SidecarDaemonReasonNotPaired, SidecarDaemonActionPair)
+	select {
+	case <-owner.ctx.Done():
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("the ended Sidecar stayed open")
+	}
+
+	// and paired again, another Sidecar
+	daemon.set("online", "", 1)
+	test.hold.Retry()
+	snapshot = test.untilState(SidecarDaemonStateReady)
+	if test.hold.GetSidecar() == owner || snapshot.Generation != 2 {
+		t.Fatalf("paired again: %+v", snapshot)
+	}
+	test.hold.Close()
+	if test.hold.GetSidecar() != nil {
+		t.Fatal("a closed hold answers its Sidecar")
+	}
+}
+
+// events answers a cursor and then nothing, as a quiet daemon does, without holding the fake's lock.
+func testingEmptyEvents(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+	return map[string]any{"cursor": "1", "events": []any{}}, nil, request.Method == sidecarControlMethodEvents
+}
+
+// No ur: not_installed. A sandboxed app, or one that may not start: no_daemon. Nothing runs in any of them.
+func TestSidecarDaemonNoneAnswers(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		installed bool
+		sandboxed bool
+		noStart   bool
+		reason    string
+		action    string
+	}{
+		{"not installed", false, false, false, SidecarDaemonReasonNotInstalled, SidecarDaemonActionInstall},
+		{"sandboxed", false, true, false, SidecarDaemonReasonNoDaemon, SidecarDaemonActionRetry},
+		{"look only", true, false, true, SidecarDaemonReasonNoDaemon, SidecarDaemonActionRetry},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			test := newTestingSidecarDaemon(t, testingSidecarDaemonApi(t), &SidecarDaemonSettings{NoStart: c.noStart})
+			defer test.close()
+			test.host.sandboxed = c.sandboxed
+			if c.installed {
+				test.host.install(nil)
+			}
+			test.hold.start()
+			test.untilReason(c.reason, c.action)
+			if ran := test.host.ran(); len(ran) != 0 {
+				t.Fatalf("ur ran: %v", ran)
+			}
+		})
+	}
+}
+
+// A sandboxed app has the system open its ur: a failure where that could not be asked, and a hold once a daemon answers.
+// Nothing runs in the app's own sandbox.
+func TestSidecarDaemonStartsThroughTheApp(t *testing.T) {
+	test := newTestingSidecarDaemon(t, testingSidecarDaemonApi(t), nil)
+	defer test.close()
+	test.host.sandboxed = true
+	test.host.install(nil)
+	daemon := test.daemon
+	daemon.set("online", "", 1)
+	daemon.answer = testingEmptyEvents
+	test.hold.SetStarter(testingSidecarDaemonStarter(func() bool { return false }))
+	test.hold.start()
+	test.untilReason(SidecarDaemonReasonStartFailed, SidecarDaemonActionRetry)
+
+	test.hold.SetStarter(testingSidecarDaemonStarter(func() bool {
+		daemon.start()
+		return true
+	}))
+	test.hold.Retry()
+	test.untilState(SidecarDaemonStateReady)
+	if ran := test.host.ran(); len(ran) != 0 {
+		t.Fatalf("a sandboxed app ran ur itself: %v", ran)
+	}
+}
+
+type testingSidecarDaemonStarter func() bool
+
+func (self testingSidecarDaemonStarter) StartUr() bool {
+	return self()
+}
+
+// A daemon that does not stay up is started StartMaxCount times and then only at Retry.
+func TestSidecarDaemonStartsAreBounded(t *testing.T) {
+	test := newTestingSidecarDaemon(t, testingSidecarDaemonApi(t), nil)
+	defer test.close()
+	test.host.install(func(command string) (*sidecarDaemonUrAnswer, error) {
+		return &sidecarDaemonUrAnswer{Result: sidecarDaemonUrResultRunning, UrVersion: testRemoteDaemonVersion}, nil
+	})
+	test.hold.start()
+	test.untilReason(SidecarDaemonReasonStartFailed, SidecarDaemonActionRetry)
+	count := test.hold.tuning.StartMaxCount
+	time.Sleep(10 * test.hold.tuning.LookMaxInterval)
+	if ran := test.host.ran(); len(ran) != count {
+		t.Fatalf("%d starts, want %d", len(ran), count)
+	}
+	test.daemon.set("online", "", 1)
+	test.host.install(func(command string) (*sidecarDaemonUrAnswer, error) {
+		test.daemon.start()
+		return &sidecarDaemonUrAnswer{Result: sidecarDaemonUrResultRunning, UrVersion: testRemoteDaemonVersion}, nil
+	})
+	test.hold.Retry()
+	test.untilState(SidecarDaemonStateReady)
+	if ran := test.host.ran(); len(ran) != count+1 {
+		t.Fatalf("%d starts after Retry, want %d", len(ran), count+1)
+	}
+}
+
+// Another release is named and never attached, started over or stopped; a restart is offered only where this app's ur
+// says it brings up the app's release.
+func TestSidecarDaemonOtherVersion(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		daemon  string
+		answer  *sidecarDaemonUrAnswer
+		action  string
+		release string
+	}{
+		{"older daemon", "2026.12.1+5", nil, SidecarDaemonActionUpdateUr, "2026.12.1+5"},
+		{"newer daemon", "2027.1.2+5", nil, SidecarDaemonActionUpdateApp, "2027.1.2+5"},
+		{"the package is updated", "2026.12.1+5", &sidecarDaemonUrAnswer{Result: "other_version", UrVersion: "2026.12.20+7", Restart: true}, SidecarDaemonActionRestart, "2026.12.1+5"},
+		{"the package is not", "2026.12.1+5", &sidecarDaemonUrAnswer{Result: "other_version", UrVersion: "2026.12.1+5", Restart: true}, SidecarDaemonActionUpdateUr, "2026.12.1+5"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			test := newTestingSidecarDaemon(t, testingSidecarDaemonApi(t), nil)
+			defer test.close()
+			host := &testingReleaseHost{testingSidecarDaemonHost: test.host, release: "2026.12.20+7"}
+			test.hold.host = host
+			test.hold.dial = func(ctx context.Context) (sidecarControlChannel, error) {
+				return nil, &sidecar.DaemonHelloRefusal{Code: sidecar.DaemonHelloErrorVersionSkew, Version: c.daemon}
+			}
+			restarts := make(chan struct{}, 1)
+			if c.answer != nil {
+				test.host.install(func(command string) (*sidecarDaemonUrAnswer, error) {
+					if command == "restart" {
+						restarts <- struct{}{}
+						return &sidecarDaemonUrAnswer{Result: sidecarDaemonUrResultRunning}, nil
+					}
+					return c.answer, nil
+				})
+			}
+			test.hold.start()
+			snapshot := test.untilReason(SidecarDaemonReasonOtherVersion, c.action)
+			if snapshot.DaemonVersion != c.release {
+				t.Fatalf("the daemon's release: %+v", snapshot)
+			}
+			test.hold.Restart()
+			if c.action == SidecarDaemonActionRestart {
+				<-restarts
+			}
+			test.until("the restart's end", func(snapshot *SidecarDaemonSnapshot) bool { return snapshot.Busy == "" })
+			for _, ran := range test.host.ran() {
+				if strings.Contains(ran, " start ") {
+					t.Fatalf("a daemon was started beside another release's: %q", ran)
+				}
+			}
+		})
+	}
+}
+
+type testingReleaseHost struct {
+	*testingSidecarDaemonHost
+	release string
+}
+
+func (self *testingReleaseHost) version() string { return self.release }
+
+// This app's ur starts nothing where it is another release, or where a newer one last ran the instance.
+func TestSidecarDaemonStartRefused(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		answer *sidecarDaemonUrAnswer
+		action string
+	}{
+		{"ur is older", &sidecarDaemonUrAnswer{Result: sidecarDaemonUrResultOtherVersion, UrVersion: "2026.12.1+5"}, SidecarDaemonActionUpdateUr},
+		{"a newer ur ran it", &sidecarDaemonUrAnswer{Result: sidecarDaemonUrResultNewerState, UrVersion: "2026.12.20+7", DaemonVersion: "2027.1.1+9"}, SidecarDaemonActionUpdateApp},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			test := newTestingSidecarDaemon(t, testingSidecarDaemonApi(t), nil)
+			defer test.close()
+			test.hold.host = &testingReleaseHost{testingSidecarDaemonHost: test.host, release: "2026.12.20+7"}
+			test.host.install(func(command string) (*sidecarDaemonUrAnswer, error) { return c.answer, nil })
+			test.hold.start()
+			test.untilReason(SidecarDaemonReasonOtherVersion, c.action)
+		})
+	}
+}
+
+// Pairing from a sign-in's tokens alone, with no device: the daemon takes the child, the hold attaches, and no token is
+// in a snapshot. Pressed while it is not offered, it does nothing.
+func TestSidecarDaemonPairs(t *testing.T) {
+	daemon := newTestRemoteDaemon(t, testRemoteSocketPath(t))
+	device := newTestBoundRemoteDeviceApi(t, daemon)
+	test := newTestingSidecarDaemon(t, device.api, nil)
+	defer test.close()
+	daemon.networkId = test.daemon.networkId
+	daemon.answer = testingEmptyEvents
+	test.hold.dial = sidecarDaemonSocketDial(daemon.socketPath, testRemoteDaemonVersion)
+	daemon.start()
+	test.hold.Pair()
+	test.hold.start()
+	test.untilReason(SidecarDaemonReasonNotPaired, SidecarDaemonActionPair)
+	if len(device.minted()) != 0 {
+		t.Fatal("a pairing nobody was offered minted a client")
+	}
+	test.hold.Pair()
+	snapshot := test.untilState(SidecarDaemonStateReady)
+	if snapshot.ActionError != "" || snapshot.Generation != 1 {
+		t.Fatalf("paired: %+v", snapshot)
+	}
+	minted := device.minted()
+	if len(minted) != 1 || !slices.Equal(daemon.paired(), minted) {
+		t.Fatalf("minted %d, paired %d", len(minted), len(daemon.paired()))
+	}
+	encoded, err := json.Marshal(snapshot)
+	if err != nil || strings.Contains(string(encoded), minted[0]) {
+		t.Fatal("the child's token is in the snapshot")
+	}
+}
+
+// A pairing the daemon refuses says so by id and is offered again.
+func TestSidecarDaemonPairRefused(t *testing.T) {
+	daemon := newTestRemoteDaemon(t, testRemoteSocketPath(t))
+	device := newTestBoundRemoteDeviceApi(t, daemon)
+	test := newTestingSidecarDaemon(t, device.api, nil)
+	defer test.close()
+	daemon.networkId = test.daemon.networkId
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "no"}, request.Method == sidecar.DaemonMethodPair
+	}
+	test.hold.dial = sidecarDaemonSocketDial(daemon.socketPath, testRemoteDaemonVersion)
+	daemon.start()
+	test.hold.start()
+	test.untilReason(SidecarDaemonReasonNotPaired, SidecarDaemonActionPair)
+	test.hold.Pair()
+	snapshot := test.until("the refusal", func(snapshot *SidecarDaemonSnapshot) bool { return snapshot.ActionError != "" })
+	if snapshot.ActionError != SidecarDaemonErrorPairRefused || snapshot.Busy != "" {
+		t.Fatalf("refused: %+v", snapshot)
+	}
+}
+
+// The desktop's reading of a dial's failure, on real sockets.
+func TestSidecarDaemonDialReasons(t *testing.T) {
+	host := newSidecarDaemonHost()
+	directory := filepath.Dir(testRemoteSocketPath(t))
+	dialReason := func(path string) string {
+		ctx, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+		defer cancel()
+		_, err := sidecarDaemonSocketDial(path, testRemoteDaemonVersion)(ctx)
+		if err == nil {
+			t.Fatal("a session opened")
+		}
+		reason, _ := host.reasonOf(errors.Join(errSidecarRemoteOffline, err))
+		return reason
+	}
+	if reason := dialReason(filepath.Join(directory, "none", "default.sock")); reason != SidecarDaemonReasonNoDaemon {
+		t.Fatalf("no socket: %s", reason)
+	}
+	// a killed daemon's socket
+	left := filepath.Join(directory, "left.sock")
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: left})
+	connect.AssertEqual(t, err, nil)
+	listener.SetUnlinkOnClose(false)
+	listener.Close()
+	if reason := dialReason(left); reason != SidecarDaemonReasonNoDaemon {
+		t.Fatalf("a left socket: %s", reason)
+	}
+	if os.Getuid() != 0 {
+		closed := filepath.Join(directory, "closed")
+		connect.AssertEqual(t, os.Mkdir(closed, 0), nil)
+		if reason := dialReason(filepath.Join(closed, "default.sock")); reason != SidecarDaemonReasonRefused {
+			t.Fatalf("a folder this person may not open: %s", reason)
+		}
+	}
+	for err, want := range map[error][2]string{
+		&sidecar.DaemonHelloRefusal{Code: sidecar.DaemonHelloErrorVersionSkew, Version: "2"}: {SidecarDaemonReasonOtherVersion, "2"},
+		&sidecar.DaemonHelloRefusal{Code: sidecar.DaemonHelloErrorMode, Version: "2"}:        {SidecarDaemonReasonRefused, "2"},
+		sidecar.ErrDaemonSocketOwner: {SidecarDaemonReasonRefused, ""},
+		context.DeadlineExceeded:     {SidecarDaemonReasonFailed, ""},
+	} {
+		reason, version := host.reasonOf(err)
+		if [2]string{reason, version} != want {
+			t.Errorf("%v: %s %s", err, reason, version)
+		}
+	}
+}
+
+// ur's command runs with its answer read, none of the app's own environment, and an answer that is none refused.
+func TestSidecarDaemonRunsUr(t *testing.T) {
+	directory := t.TempDir()
+	write := func(name string, text string) string {
+		path := filepath.Join(directory, name)
+		if err := os.WriteFile(path, []byte("#!/bin/sh\n"+text+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	t.Setenv("LD_LIBRARY_PATH", "/app/mount")
+	t.Setenv("SYNTHETIC_API_KEY", "synthetic")
+	t.Setenv("XDG_RUNTIME_DIR", "/run/test")
+	host := &sidecarDaemonDesktop{}
+	good := write("ur", `[ -z "$LD_LIBRARY_PATH$SYNTHETIC_API_KEY" ] && [ "$XDG_RUNTIME_DIR" = /run/test ] && [ "$2" = app-daemon ] || exit 1
+echo '{"result":"running","ur_version":"3"}'`)
+	answer, err := host.runUr(t.Context(), good, []string{"--instance=default", "app-daemon", "start"})
+	if err != nil || answer.Result != sidecarDaemonUrResultRunning || answer.UrVersion != "3" {
+		t.Fatalf("%+v %v", answer, err)
+	}
+	for name, text := range map[string]string{"fails": "exit 3", "says": "echo hello", "empty": "echo '{}'", "floods": "head -c 100000 /dev/zero"} {
+		if answer, err := host.runUr(t.Context(), write(name, text), nil); err == nil {
+			t.Errorf("%s answered %+v", name, answer)
+		}
+	}
+	// a path the app gives is taken; one this system would find must be root's
+	if path, stamp := host.findUr(good); path != good || stamp == "" {
+		t.Fatalf("the app's own ur: %q %q", path, stamp)
+	}
+	if path, _ := host.findUr("ur"); path != "" {
+		t.Fatalf("a relative path was taken: %q", path)
+	}
+	if os.Getuid() != 0 && sidecarDaemonRootOwned(good) {
+		t.Fatal("a file of this person's passes for root's")
+	}
+	if runtime.GOOS == "linux" && !sidecarDaemonRootOwned("/bin/sh") {
+		t.Fatal("the system's shell does not pass for root's")
+	}
+}
+
+func TestSidecarDaemonVersionCompare(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want int
+	}{
+		{"2026.12.9+1", "2026.12.10+1", -1}, {"2026.12.10+2", "2026.12.10+1", 1}, {"2026.12.10+1", "2026.12.10+1", 0},
+		{"2026.12.10-1", "2026.12.10+1", 0}, {"", "2026.12.10+1", -1}, {"1.2.3+4 extra 9", "1.2.3+4", 0},
+	} {
+		if got := sidecarDaemonVersionCompare(c.a, c.b); got != c.want {
+			t.Errorf("%q against %q: %d, want %d", c.a, c.b, got, c.want)
+		}
+	}
+}
