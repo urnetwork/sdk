@@ -1,4 +1,4 @@
-//go:build !ios_extension && js
+//go:build !ios_extension && js && !sidecar_page
 
 // sdk.wasm links no core, and its Sidecar answers no badges, areas or storage: the shell draws no count and no bar.
 

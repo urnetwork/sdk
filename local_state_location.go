@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Checked destination reads distinguish absence from observation failure.
 // Atomic replacement keeps the last committed destination after interruption;
 // authStateLock serializes this object's writes with conditional cleanup.

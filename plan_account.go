@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // Which account holds the plan (support inbox 6546; also 7765, 6711, 706 and

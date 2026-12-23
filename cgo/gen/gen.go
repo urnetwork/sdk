@@ -235,6 +235,22 @@ var behavioralTypes = map[string]bool{
 	// (sdk-mail-read), each over its SidecarMail's backend with its listeners and its refresh.
 	"SidecarMailBook":  true,
 	"SidecarMailInbox": true,
+	// Burner's screens' controllers: each holds its state, its reads and its listeners.
+	"SidecarBurnerHomeViewController":   true,
+	"SidecarMailBlockedViewController":  true,
+	"SidecarMailCategoryViewController": true,
+	"SidecarMailCleanupViewController":  true,
+	"SidecarMailComposeViewController":  true,
+	"SidecarMailGroupViewController":    true,
+	"SidecarMailIndexerViewController":  true,
+	"SidecarMailListViewController":     true,
+	"SidecarMailMessageViewController":  true,
+	"SidecarMailOutboxViewController":   true,
+	"SidecarMailRecordsViewController":  true,
+	"SidecarMailSearchViewController":   true,
+	"SidecarMailToolsViewController":    true,
+	"SidecarNewCategoryViewController":  true,
+	"SidecarNewGroupViewController":     true,
 	// The Account and Team screens' view controller (UI-HANDOFF.md section 5.4's sdk-team-surface): the person's Api,
 	// the team's state, its listeners and its reader.
 	"SidecarTeam": true,
@@ -262,7 +278,16 @@ var behavioralTypes = map[string]bool{
 	"SidecarCloudSetup": true,
 	// The shell's own controller, and those of the storage, cloud, support and settings screens: each holds its state,
 	// its reads and its listeners.
-	"SidecarShellViewController": true,
+	"SidecarApprovalsViewController":      true,
+	"SidecarAutoApprovalsViewController":  true,
+	"SidecarConnectionsViewController":    true,
+	"SidecarDisclosuresViewController":    true,
+	"SidecarOtherDevicesViewController":   true,
+	"SidecarShellViewController":          true,
+	"SidecarStorageMoveViewController":    true,
+	"SidecarStoragePairingViewController": true,
+	"SidecarStorageViewController":        true,
+	"SidecarSupportViewController":        true,
 	// the crash report prompt and its store (crash_reports.go)
 	"CrashReportViewController": true,
 	"CrashReportStore":          true,
@@ -308,6 +333,13 @@ var skipTypes = map[string]string{
 	// notifications (tunnel_connect_once.go): windows and linux read the
 	// tunnel state from their own service
 	"TunnelConnectOnce": "apple VPN status notifications (gomobile only)",
+	// the phone apps' host of their own Sidecar (sidecar_app_host.go): a
+	// desktop app's runs in ur daemon
+	"SidecarAppHost":              "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarAppHostListener":      "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarAppHostSettings":      "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarAppHostSnapshot":      "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarPresenceSignerSource": "a phone app's host of its Sidecar (gomobile only)",
 }
 
 var skipTypePatterns = []*regexp.Regexp{
@@ -358,6 +390,9 @@ var skipFuncs = map[string]string{
 	"ExportClientIdentityJson":           "macOS app provider handoff (gomobile only)",
 	// the apple apps' once per connect decision, see skipTypes
 	"NewTunnelConnectOnce": "apple VPN status notifications (gomobile only)",
+	// the phone apps' host of their own Sidecar, see skipTypes
+	"NewSidecarAppHost":             "a phone app's host of its Sidecar (gomobile only)",
+	"DefaultSidecarAppHostSettings": "a phone app's host of its Sidecar (gomobile only)",
 	// the api's own credential rejection rule, kept from the apps
 	// (gomobile:noexport): an error parameter maps since ApiErrorKindFor
 	"ConfirmedClientRefreshRejection": "the api's credential rejection rule (gomobile:noexport)",
@@ -1455,6 +1490,9 @@ type callbackInfo struct {
 
 var callbackCache = map[string]*callbackInfo{}
 
+// The interface each callback typedef is made for. A second of one name would be a header that doesn't compile.
+var callbackTypedefs = map[string]string{}
+
 func (g *gen) callback(named *types.Named) (*callbackInfo, error) {
 	name := named.Obj().Name()
 	if info, ok := callbackCache[name]; ok {
@@ -1490,6 +1528,10 @@ func (g *gen) callback(named *types.Named) (*callbackInfo, error) {
 		if iface.NumMethods() > 1 {
 			typedefName = "urnet_" + snake(base) + "_" + snake(m.Name()) + "_cb"
 		}
+		if other, ok := callbackTypedefs[typedefName]; ok {
+			panic(fmt.Sprintf("%s and %s are both %s in C: rename one", other, name, typedefName))
+		}
+		callbackTypedefs[typedefName] = name
 
 		cm := &callbackMethod{
 			name:        m.Name(),

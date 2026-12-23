@@ -6,8 +6,8 @@ package sdk
 // (DESIGN-UI.md's A1 and A3): its rows in their groups and their order, whether
 // each opens, and what it says at its end: the network's place on the Protocol
 // board, what waits in the team, the devices of Bridge. No app has a list of its
-// own. A value that is not known is not there. It is never 0 and
-// never a guess, and a row opens its page whatever its value.
+// own. A value that is not known is not there. It is never 0 and never a guess,
+// and a row opens its page whatever its value.
 //
 // The list is there without a Sidecar, which adds the values of its own. The
 // titles and the icons are the app's.
@@ -191,6 +191,7 @@ var sidecarAccountRowParents = map[string]string{
 	"blocked_locations": SidecarAccountRowSettings,
 	"balance_codes":     SidecarAccountRowSettings,
 	"embed":             SidecarAccountRowSettings,
+	"review":            SidecarAccountRowSettings,
 	"survey":            SidecarAccountRowSettings,
 }
 

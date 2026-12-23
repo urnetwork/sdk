@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The kind of an api call's failure: the sdk's one classifier of the error an

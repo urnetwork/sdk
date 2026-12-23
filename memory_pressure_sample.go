@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The packet tunnel samples its memory before and after the release a

@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 // What the dns screens show of a resolver's key exchange (owner 2026-12-09,
 // "Keep it + mark presets"). With post quantum on, a DoH lookup to a resolver

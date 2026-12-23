@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The account Settings earnings email row, beside the product updates row

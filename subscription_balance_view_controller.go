@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 // Refresh the balance, plan and early access state visible to the current account.
 package sdk
