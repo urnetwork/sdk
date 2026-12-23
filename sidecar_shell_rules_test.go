@@ -1,0 +1,278 @@
+//go:build !ios_extension
+
+package sdk
+
+// The shell's rules as tables, ported from Android's TopLevelTabsTest and SidecarAppGateTest with the code.
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/urnetwork/connect"
+)
+
+// The three bars an app can show.
+var (
+	testShellClosed  = sidecarShellGate{}
+	testShellOpen    = sidecarShellGate{available: true}
+	testShellPreview = sidecarShellGate{testChannel: true, beta: SidecarShellBetaOffered}
+)
+
+func testShellTabIds(gate sidecarShellGate) []string {
+	places, _ := gate.places()
+	tabIds := []string{}
+	for _, place := range places {
+		tabIds = append(tabIds, place.tabId)
+	}
+	return tabIds
+}
+
+func testShellScreenIds(gate sidecarShellGate) []string {
+	places, _ := gate.places()
+	screenIds := []string{}
+	for _, place := range places {
+		screenIds = append(screenIds, place.screenId)
+	}
+	return screenIds
+}
+
+func TestSidecarShellGateOpens(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		gate    sidecarShellGate
+		open    bool
+		preview bool
+	}{
+		{"closed at first", sidecarShellGate{}, false, false},
+		{"the switch, where the build has one", sidecarShellGate{developerAllowed: true, developer: true}, true, false},
+		{"a release build ignores a kept switch", sidecarShellGate{developer: true}, false, false},
+		{"the network's availability, in any build", sidecarShellGate{available: true}, true, false},
+		{"the switch and the availability are independent", sidecarShellGate{available: true, developerAllowed: true}, true, false},
+		{"a test channel's member, where the server is open", sidecarShellGate{testChannel: true, beta: SidecarShellBetaMember, available: true}, true, false},
+		{"a test channel's member, where it is not", sidecarShellGate{testChannel: true, beta: SidecarShellBetaMember}, false, true},
+		{"a test channel's account that may ask", sidecarShellGate{testChannel: true, beta: SidecarShellBetaOffered}, false, true},
+		{"a test channel ignores the switch", sidecarShellGate{testChannel: true, developerAllowed: true, developer: true}, false, false},
+		{"a test channel ignores the availability", sidecarShellGate{testChannel: true, available: true}, false, false},
+		{"an ordinary build ignores early access", sidecarShellGate{beta: SidecarShellBetaMember}, false, false},
+		{"an ordinary build shows no preview", sidecarShellGate{beta: SidecarShellBetaOffered}, false, false},
+		{"a beta state no one knows", sidecarShellGate{testChannel: true, beta: "vip"}, false, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			connect.AssertEqual(t, test.gate.open(), test.open)
+			connect.AssertEqual(t, test.gate.preview(), test.preview)
+		})
+	}
+}
+
+func TestSidecarShellTabs(t *testing.T) {
+	// closed: the shipped app's four, icons alone
+	connect.AssertEqual(t, testShellTabIds(testShellClosed), []string{"connect", "account", "leaderboard", "support"})
+	connect.AssertEqual(t, testShellScreenIds(testShellClosed), []string{"connect", "account", "leaderboard", "survey"})
+	_, titled := testShellClosed.places()
+	connect.AssertEqual(t, titled, false)
+	// open: the design's five, with titles (Q-UI-18)
+	connect.AssertEqual(t, testShellTabIds(testShellOpen), []string{"connect", "burner", "bot", "support", "account"})
+	connect.AssertEqual(t, testShellScreenIds(testShellOpen), []string{"connect", "burner", "bot", "support_conversation", "account"})
+	_, titled = testShellOpen.places()
+	connect.AssertEqual(t, titled, true)
+	// the preview looks like the shell, explains Burner and Bot, and keeps the survey
+	connect.AssertEqual(t, testShellTabIds(testShellPreview), testShellTabIds(testShellOpen))
+	connect.AssertEqual(t, testShellScreenIds(testShellPreview), []string{"connect", "burner_explainer", "bot_explainer", "survey", "account"})
+	_, titled = testShellPreview.places()
+	connect.AssertEqual(t, titled, true)
+}
+
+func TestSidecarShellTabAfterChange(t *testing.T) {
+	for _, gate := range []sidecarShellGate{testShellClosed, testShellOpen, testShellPreview} {
+		tabIds := testShellTabIds(gate)
+		for _, tabId := range []string{"connect", "burner", "bot", "support", "account", "leaderboard", "", "no_such_tab"} {
+			want := "connect"
+			if slices.Contains(tabIds, tabId) {
+				want = tabId
+			}
+			connect.AssertEqual(t, gate.tabAfterChange(tabId), want)
+		}
+	}
+	// admitted or left, Burner and Bot stay selected and change what they draw
+	connect.AssertEqual(t, testShellOpen.tabAfterChange("burner"), "burner")
+	connect.AssertEqual(t, testShellPreview.tabAfterChange("bot"), "bot")
+	connect.AssertEqual(t, testShellClosed.tabAfterChange("bot"), "connect")
+	connect.AssertEqual(t, testShellOpen.tabAfterChange("leaderboard"), "connect")
+}
+
+func TestSidecarShellTap(t *testing.T) {
+	tabIds := []string{"connect", "burner", "bot", "support", "account", "leaderboard"}
+	for _, selected := range tabIds {
+		for _, tapped := range tabIds {
+			for _, atRoot := range []bool{true, false} {
+				want := SidecarShellTapOpen
+				if selected == tapped {
+					switch {
+					case !atRoot:
+						want = SidecarShellTapPopToRoot
+					case tapped == "connect":
+						want = SidecarShellTapFoldDrawer
+					default:
+						want = SidecarShellTapNone
+					}
+				}
+				connect.AssertEqual(t, sidecarShellTap(selected, tapped, atRoot), want)
+			}
+		}
+	}
+}
+
+func TestSidecarShellTabForScreen(t *testing.T) {
+	for screenId, tabId := range map[string]string{
+		"connect": "connect", "burner": "burner", "burner_explainer": "burner", "bot": "bot", "bot_explainer": "bot",
+		"support_conversation": "support", "survey": "support", "account": "account",
+		// the rest keep the selected tab
+		"leaderboard": "", "settings": "", "storage": "", "": "", "no_such_screen": "",
+	} {
+		connect.AssertEqual(t, sidecarShellTabForScreen(screenId), tabId)
+	}
+	// every tab's first screen selects it, but Leaderboard's, which only its own tab opens
+	for _, gate := range []sidecarShellGate{testShellClosed, testShellOpen, testShellPreview} {
+		places, _ := gate.places()
+		for _, place := range places {
+			if place.tabId != SidecarShellTabLeaderboard {
+				connect.AssertEqual(t, sidecarShellTabForScreen(place.screenId), place.tabId)
+			}
+		}
+	}
+}
+
+func TestSidecarShellLanding(t *testing.T) {
+	for _, test := range []struct {
+		link   string
+		closed sidecarShellLanding
+		open   sidecarShellLanding
+	}{
+		{"connect", sidecarShellLanding{tabId: "connect", tap: true}, sidecarShellLanding{tabId: "connect", tap: true}},
+		{"onboarding_connect", sidecarShellLanding{tabId: "connect", tap: true}, sidecarShellLanding{tabId: "connect", tap: true}},
+		{
+			"upgrade",
+			sidecarShellLanding{tabId: "connect", tap: true, screenIds: []string{"upgrade_for_balance"}},
+			sidecarShellLanding{tabId: "connect", tap: true, screenIds: []string{"upgrade_for_balance"}},
+		},
+		{"earnings_key", sidecarShellLanding{screenIds: []string{"earnings_key"}}, sidecarShellLanding{screenIds: []string{"earnings_key"}}},
+		{
+			"subscription",
+			sidecarShellLanding{tabId: "account", screenIds: []string{"settings"}},
+			sidecarShellLanding{tabId: "account", screenIds: []string{"settings"}},
+		},
+		{
+			"onboarding_widgets",
+			sidecarShellLanding{tabId: "account", screenIds: []string{"widgets"}},
+			sidecarShellLanding{tabId: "account", screenIds: []string{"widgets"}},
+		},
+		{
+			"onboarding_offer",
+			sidecarShellLanding{tabId: "account", screenIds: []string{"upgrade_for_email"}},
+			sidecarShellLanding{tabId: "account", screenIds: []string{"upgrade_for_email"}},
+		},
+		{
+			"provider_locations",
+			sidecarShellLanding{tabId: "connect", screenIds: []string{"provider_locations"}},
+			sidecarShellLanding{tabId: "connect", screenIds: []string{"provider_locations"}},
+		},
+		{
+			"contract_stats",
+			sidecarShellLanding{tabId: "connect", screenIds: []string{"contract_stats"}},
+			sidecarShellLanding{tabId: "connect", screenIds: []string{"contract_stats"}},
+		},
+		// the survey: the Support tab's screen today, Account's Settings in the shell (Q-UI-16)
+		{
+			"onboarding_feedback",
+			sidecarShellLanding{tabId: "account", screenIds: []string{"survey"}},
+			sidecarShellLanding{tabId: "account", screenIds: []string{"settings", "survey"}},
+		},
+		// what only the shell posts, still shown after it closed
+		{"support", sidecarShellLanding{tabId: "connect", tap: true}, sidecarShellLanding{tabId: "support"}},
+		{
+			"needs_you",
+			sidecarShellLanding{tabId: "connect", tap: true},
+			sidecarShellLanding{tabId: "bot", screenIds: []string{"needs_you"}, once: true},
+		},
+		// a name no one knows shows Connect as it was left
+		{"no_such_link", sidecarShellLanding{tabId: "connect"}, sidecarShellLanding{tabId: "connect"}},
+		{"onboarding_no_such_step", sidecarShellLanding{tabId: "connect"}, sidecarShellLanding{tabId: "connect"}},
+		{"", sidecarShellLanding{tabId: "connect"}, sidecarShellLanding{tabId: "connect"}},
+	} {
+		t.Run(test.link, func(t *testing.T) {
+			connect.AssertEqual(t, testShellClosed.landing(test.link), test.closed)
+			connect.AssertEqual(t, testShellPreview.landing(test.link), test.closed)
+			connect.AssertEqual(t, testShellOpen.landing(test.link), test.open)
+			// a link never selects a tab the bar does not show
+			for _, gate := range []sidecarShellGate{testShellClosed, testShellOpen, testShellPreview} {
+				if tabId := gate.landing(test.link).tabId; tabId != "" {
+					connect.AssertEqual(t, gate.tabAfterChange(tabId), tabId)
+				}
+			}
+		})
+	}
+}
+
+func TestSidecarShellRows(t *testing.T) {
+	ids := func(rows []sidecarShellRow) []string {
+		rowIds := []string{}
+		for _, row := range rows {
+			rowIds = append(rowIds, row.id)
+		}
+		return rowIds
+	}
+	connect.AssertEqual(t, ids(testShellClosed.accountRows()), []string{})
+	connect.AssertEqual(t, ids(testShellClosed.settingsRows()), []string{})
+	connect.AssertEqual(t, ids(testShellPreview.accountRows()), []string{"leaderboard"})
+	connect.AssertEqual(t, ids(testShellPreview.settingsRows()), []string{})
+	connect.AssertEqual(t, ids(testShellOpen.accountRows()), []string{
+		"leaderboard", "compute_balance", "team", "bridge", "connected_apps", "plans", "storage",
+	})
+	connect.AssertEqual(t, ids(testShellOpen.settingsRows()), []string{
+		"pending_approvals", "automatic_approvals", "model_providers",
+		"privacy", "disclosures",
+		"other_devices", "connected_services", "calendars",
+		"agents", "models", "memory", "default_mentor",
+		"survey",
+	})
+	// a group's rows are together, so an app titles each group once
+	groupIds := []string{}
+	for _, row := range testShellOpen.settingsRows() {
+		if len(groupIds) == 0 || groupIds[len(groupIds)-1] != row.groupId {
+			groupIds = append(groupIds, row.groupId)
+		}
+	}
+	connect.AssertEqual(t, groupIds, []string{"approvals", "privacy", "devices", "agents", ""})
+}
+
+func TestSidecarShellBadge(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		count sidecarShellCount
+		draws int64
+		over  bool
+	}{
+		{"unknown is not a zero, and draws nothing", sidecarShellCount{count: 4}, 0, false},
+		{"none", sidecarShellCount{known: true}, 0, false},
+		{"none so far", sidecarShellCount{known: true, partial: true}, 0, false},
+		{"some", sidecarShellCount{known: true, count: 3}, 3, false},
+		{"at least some", sidecarShellCount{known: true, count: 3, partial: true}, 3, true},
+		{"the most", sidecarShellCount{known: true, count: 99}, 99, false},
+		{"past the most", sidecarShellCount{known: true, count: 100}, 99, true},
+		{"a bad count", sidecarShellCount{known: true, count: -1}, 0, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			draws, over := test.count.badge()
+			connect.AssertEqual(t, draws, test.draws)
+			connect.AssertEqual(t, over, test.over)
+		})
+	}
+}
+
+func TestSidecarShellBarAction(t *testing.T) {
+	for kindId, actionId := range map[string]string{
+		"none": "", "waiting": "move", "moving": "open", "skipped": "review", "countdown": "move", "": "", "no_such_kind": "",
+	} {
+		connect.AssertEqual(t, sidecarShellBarAction(kindId), actionId)
+	}
+}
