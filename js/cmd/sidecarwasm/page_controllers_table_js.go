@@ -11,6 +11,8 @@ type pageControllerListener func()
 
 func (self pageControllerListener) MemoryChanged() { self() }
 
+func (self pageControllerListener) StorageViewChanged() { self() }
+
 // Every controller the page may open.
 var pageControllerOpeners = map[string]*pageControllerOpener{
 	"memory": {
@@ -55,6 +57,33 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetAtNewest(args.bool("at_newest"))
 					case "setEnabled":
 						controller.SetEnabled(args.bool("enabled"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"storage": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"dismissNotice": nil,
+			"refresh":       nil,
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenStorageViewController(nil)
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "dismissNotice":
+						controller.DismissNotice()
+					case "refresh":
+						controller.Refresh()
 					}
 					return nil, nil
 				},

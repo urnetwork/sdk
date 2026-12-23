@@ -127,5 +127,70 @@
       "rows.can_change",
       "rows.text_byte_limit"
     ]
+  },
+  "storage": {
+    "params": [],
+    "actions": {
+      "dismissNotice": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "where",
+      "where.id",
+      "where.holder_name",
+      "where.provider_name",
+      "where.cloud_id",
+      "where.account_name",
+      "where.holder_this",
+      "where.holder_reachable",
+      "where.ends_at_millis",
+      "where.grace_id",
+      "where.grace_ends_at_millis",
+      "part",
+      "part.id",
+      "part.used_byte_count",
+      "part.cap_byte_count",
+      "part.disk_byte_count",
+      "part.disk_free_byte_count",
+      "sync",
+      "sync.state_id",
+      "sync.holder_name",
+      "sync.queued_count",
+      "full_holder_name",
+      "backup",
+      "backup.on",
+      "backup.applied",
+      "keys_missing",
+      "can_pair",
+      "paired_count",
+      "can_choose_indexer",
+      "can_export",
+      "export_waits_for_name",
+      "export",
+      "export.state_id",
+      "export.object_count",
+      "export.byte_count",
+      "export.written_byte_count",
+      "export.kept_byte_count",
+      "export.error_id",
+      "export.error_text",
+      "unread_part_ids",
+      "act_id",
+      "notice_id",
+      "notice_act_id",
+      "notice_text"
+    ]
   }
 }

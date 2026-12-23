@@ -120,6 +120,8 @@ type sidecarStorageReading struct {
 	export        *SidecarStorageExport
 	// the export's folder, "" for none
 	exportDir string
+	// a browser, which has no folder to export into
+	noExport bool
 }
 
 // Where the controller reads and acts. Safe for concurrent use.
@@ -363,7 +365,7 @@ func (self *SidecarStorageViewController) ResumeExport() {
 
 // A store in the network's own hands can be exported, the hosted one cannot.
 func (self *sidecarStorageReading) canExport() bool {
-	return self.status != nil && (self.status.Mode == SidecarStorageStoreIsland || self.status.Mode == SidecarStorageStoreNetwork)
+	return self.status != nil && !self.noExport && (self.status.Mode == SidecarStorageStoreIsland || self.status.Mode == SidecarStorageStoreNetwork)
 }
 
 // The holder an export waits for while it is away, "" for none.
