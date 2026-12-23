@@ -285,6 +285,39 @@ func newTestSidecarSearch(t *testing.T, backend sidecarSearchBackend, host *side
 	return search
 }
 
+// A search whose index changed before it showed a hit begins anew, a bounded number of times, and its person sees no
+// refusal. One that showed a hit says that it expired.
+func TestASearchThatShowedNothingBeginsAnew(t *testing.T) {
+	backend := newTestSearchBackend()
+	search := newTestSidecarSearch(t, backend, nil)
+	expired := &testSearchStep{err: fmt.Errorf("a page: %w", sidecar.ErrSearchCursorExpired)}
+	refused := func(page *testSearchPage) bool { return page.done && page.progress.Code == SidecarSearchCodeExpired }
+
+	listener := newTestSearchListener()
+	defer search.Search(&SidecarSearchQuery{Text: "quarterly numbers"}, listener).Cancel()
+	ended := backend.nextSource(t)
+	ended.step(t, expired)
+	source := backend.nextSource(t)
+	<-ended.closed
+	source.step(t, &testSearchStep{hits: []*SidecarSearchHit{testSearchHit(1)}, progress: &SidecarSearchProgress{Searched: 1, Total: 2}})
+	if page := listener.next(t); !slices.Equal(testSearchPaths(page.hits), []string{"notes/1.md"}) || page.progress.Code != "" {
+		t.Fatalf("the search that began anew gave %q with %+v", testSearchPaths(page.hits), page.progress)
+	}
+	source.step(t, expired)
+	if page := listener.next(t); !refused(page) || !slices.Equal(testSearchPaths(page.hits), []string{"notes/1.md"}) {
+		t.Fatalf("a search that expired after a hit gave %q with %+v", testSearchPaths(page.hits), page.progress)
+	}
+
+	listener = newTestSearchListener()
+	defer search.Search(&SidecarSearchQuery{Text: "quarterly numbers"}, listener).Cancel()
+	for range search.settings.RestartCount + 1 {
+		backend.nextSource(t).step(t, expired)
+	}
+	if page := listener.next(t); !refused(page) || len(page.hits) != 0 {
+		t.Fatalf("a search that keeps expiring gave %q with %+v", testSearchPaths(page.hits), page.progress)
+	}
+}
+
 // Each page replaces the last: as hits land the listener gets the page so far, each holding every hit before, until
 // the stream is done.
 func TestPagesReplace(t *testing.T) {
