@@ -26,7 +26,9 @@ type sidecarPairedRoster struct {
 }
 
 // A malformed account cannot disappear into the member-less read. An
-// offline, unsigned or unpaired network has no such view.
+// offline or unsigned network has no such view. Nor has the member-less
+// read of an unpaired one: ur itself refuses an account that is not its
+// own, so with an account named the network is the one ur says it is on.
 func (self *SidecarRemoteHarnesses) pairedRoster(expected string) (*sidecarPairedRoster, error) {
 	backend, ok := self.args.remote.(*sidecarRemoteBackend)
 	if !ok || backend == nil {
@@ -45,11 +47,20 @@ func (self *SidecarRemoteHarnesses) pairedRoster(expected string) (*sidecarPaire
 	defer backend.callLock.Unlock()
 	backend.stateLock.Lock()
 	defer backend.stateLock.Unlock()
-	if backend.networkId == nil || backend.status.sidecarId == nil || backend.closed || backend.ctx.Err() != nil || backend.channel == nil ||
+	network := sidecarRosterNetworkWithLock(backend, expected)
+	if network == nil || backend.status.sidecarId == nil || backend.closed || backend.ctx.Err() != nil || backend.channel == nil ||
 		backend.status.state != sidecarRemoteStateOnline || backend.status.generation <= 0 || backend.status.generation < backend.generationFloor {
 		return nil, sidecar.ErrMemberTeamScopeRefused
 	}
-	return &sidecarPairedRoster{backend: backend, owner: self, network: backend.networkId.String(), generation: backend.status.generation, revision: backend.identityRevision, epoch: backend.channelEpoch, expected: expected}, nil
+	return &sidecarPairedRoster{backend: backend, owner: self, network: network.String(), generation: backend.status.generation, revision: backend.identityRevision, epoch: backend.channelEpoch, expected: expected}, nil
+}
+
+// The network that a roster of expected is read on, with the backend's state lock held.
+func sidecarRosterNetworkWithLock(backend *sidecarRemoteBackend, expected string) *Id {
+	if expected == "" {
+		return backend.networkId
+	}
+	return backend.followedWithLock()
 }
 
 // Checked under the backend's call lock both before dispatch and after
@@ -62,7 +73,8 @@ func (self *sidecarPairedRoster) current() error {
 	}
 	b.stateLock.Lock()
 	defer b.stateLock.Unlock()
-	if b.channel == nil || b.channelEpoch != self.epoch || b.closed || b.ctx.Err() != nil || b.identityRevision != self.revision || b.networkId == nil || b.networkId.String() != self.network ||
+	network := sidecarRosterNetworkWithLock(b, self.expected)
+	if b.channel == nil || b.channelEpoch != self.epoch || b.closed || b.ctx.Err() != nil || b.identityRevision != self.revision || network == nil || network.String() != self.network ||
 		b.status.generation != self.generation || b.generationFloor > self.generation || b.status.state != sidecarRemoteStateOnline || b.status.sidecarId == nil {
 		return sidecar.ErrMemberTeamScopeRefused
 	}
@@ -84,7 +96,7 @@ func (self *sidecarPairedRoster) read(parent context.Context) (string, error) {
 	}
 	reply := &sidecar.HarnessRemoteReply{}
 	if err := self.backend.callBoundedWhile(ctx, self.backend.settings.CallTimeout, sidecar.HarnessDaemonMethodRemote, request, true, reply, self.current, self.current); err != nil {
-		return "", err
+		return "", sidecarRemoteKnown(err, sidecar.ErrMemberTeamScopeRefused)
 	}
 	if reply.List == nil || ctx.Err() != nil || self.owner.isClosed() {
 		return "", sidecar.ErrMemberTeamScopeRefused
