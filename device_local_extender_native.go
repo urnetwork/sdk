@@ -2046,6 +2046,10 @@ func newExtenderForwardDialErrorLog(
 // The ErrorHandler of the role's extender server (extender.ExtenderSettings).
 // It runs synchronously in the server, so it only logs, outside the lock.
 func (self *extenderForwardDialErrorLog) report(stage string, err error) {
+	if errors.Is(err, context.Canceled) {
+		// the client left, or the role is stopping, which is no failed dial
+		return
+	}
 	switch stage {
 	case extender.ExtenderErrorStageForwardDial, extender.ExtenderErrorStageDatagramForwardDial:
 	default:

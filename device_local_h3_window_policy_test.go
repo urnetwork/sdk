@@ -283,15 +283,18 @@ func testingDeviceH3WindowPolicyPreservesExplicitProfileAndOtherOwner(t *testing
 // leaves, cap every empty window at one exit (connect degradedWindowTarget,
 // by design during an outage, connect issue 181), and nothing in these tests
 // succeeds to clear it, so the targets read quality one and speed one until
-// the watchdog. Each test now reads only its own bubble's round trips.
+// the watchdog. Each test now reads only its own bubble's round trips, or
+// clears the gate first.
 func TestDeviceH3WindowPolicyIgnoresAnEarlierBackendOutage(t *testing.T) {
 	testingSeedBackendOutage(t)
 	TestDeviceH3WindowPolicyPreservesExplicitProfileAndOtherOwner(t)
 	TestDeviceH3WindowPolicyTracksLiveModeAndColdReconnect(t)
 	// the siblings that read the windows' targets the same way
 	TestDeviceAppliesAutosMostToTheLiveWindows(t)
-	// last: it clears the gate itself, on the real clock
+	// last: these clear the gate themselves, on the real clock
 	TestSyntheticFastPublicClient32FactoryParity(t)
+	testingSeedBackendOutage(t)
+	TestDeviceH3WindowCompositionSerializesPolicyPublication(t)
 }
 
 // The persistent control reserve is derived from configured family topology,
@@ -518,8 +521,15 @@ func TestDeviceH3WindowCompositionReleasesDeviceStateLock(t *testing.T) {
 // preference lock through the real multi-client cap and carrier publication.
 // A foreign state owner makes TryLock fail at the first held composition;
 // getter completion still proves that composition released its own state lock.
+//
+// It stays on the real clock: the second setter waits on a mutex, which would
+// stop a bubble's clock and with it the watchdogs. So it starts each kind with
+// the backend gate cleared, as an earlier test can leave it degraded
+// (testingH3PolicyBubble). Its device has no provider and held discovery, so
+// nothing of its own fails a round trip.
 func TestDeviceH3WindowCompositionSerializesPolicyPublication(t *testing.T) {
 	for _, kind := range []string{"client", "provider", "destination"} {
+		testingClearBackendOutage(t)
 		device := newH3PolicyDevice(t, 32*1024*1024)
 		location := &ConnectLocation{ConnectLocationId: &ConnectLocationId{BestAvailable: true}}
 		if kind != "client" {
