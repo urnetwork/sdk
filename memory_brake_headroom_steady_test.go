@@ -411,10 +411,13 @@ func TestDeviceLocalHeadroomCapStaysOnAfterTheStartupWindow(t *testing.T) {
 // limit, so the cap cuts the root below what it holds. The burst the device
 // admitted is all delivered and acknowledged under the cap: nothing admitted
 // is dropped, and the burst's resends go out under the cap. The device takes
-// its next sends in, but they wait for room in the root before they are
-// written, and none of them reaches the provider while the cap holds; when
-// the Go total falls, the root grows back whole and they all go on, delivered
-// and acknowledged, with no send ended by an error.
+// its next sends in, and with nothing in flight one of them passes the cap: a
+// small message is counted, never refused, and a sequence that stopped here
+// would keep its envelope and start again only with the memory. It is one at a
+// time. While it is not acknowledged the others wait for room in the root, and
+// its acknowledgement lets one more go. When the Go total falls, the root
+// grows back whole and they all go on, delivered and acknowledged, with no
+// send ended by an error.
 func TestMemoryBrakeHeadroomCapKeepsAWindowClientsDataAndWakesItsSends(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		const mib = memoryBrakeTestMib
@@ -467,7 +470,7 @@ func TestMemoryBrakeHeadroomCapKeepsAWindowClientsDataAndWakesItsSends(t *testin
 			t.Fatalf("at the soft limit the root's total is %d holding %d, want its floor %d below what it holds", got, used, floor)
 		}
 
-		// the next sends wait for room in the root
+		// the next sends find no room in the root
 		var sentCount, refusedCount atomic.Int64
 		sendsDone := make(chan struct{})
 		go func() {
@@ -485,11 +488,29 @@ func TestMemoryBrakeHeadroomCapKeepsAWindowClientsDataAndWakesItsSends(t *testin
 
 		// the burst reaches the provider and is acknowledged, under the cap
 		pair.put(pair.peerIn, held)
-		for range 100 {
-			pair.settle(100*time.Millisecond, 1)
+		// carries what each side wrote once, or keeps the provider's answers
+		carry := func(answers bool) (kept [][]byte) {
+			time.Sleep(10 * time.Millisecond)
+			synctest.Wait()
+			pair.put(pair.peerIn, scratchTransferTakeWires(pair.deviceOut))
+			scratchTransferReturnWires(scratchTransferTakeWires(pair.deviceControl))
+			scratchTransferReturnWires(scratchTransferTakeWires(pair.peerControl))
+			if answers {
+				pair.put(pair.deviceIn, scratchTransferTakeWires(pair.peerOut))
+			} else {
+				kept = scratchTransferTakeWires(pair.peerOut)
+			}
+			synctest.Wait()
+			return kept
+		}
+		for range 1000 {
+			if burstCount <= pair.deviceAckCount.Load()-deviceAcked {
+				break
+			}
+			carry(true)
 		}
 		if got := pair.peerReceiveCount.Load() - peerReceived; got != burstCount {
-			t.Fatalf("under the cap the provider received %d sends, want the burst's %d and none of the %d waiting", got, burstCount, waitingCount)
+			t.Fatalf("under the cap the provider received %d sends, want the burst's %d before any of the %d waiting", got, burstCount, waitingCount)
 		}
 		if got := pair.deviceAckCount.Load() - deviceAcked; got != burstCount || pair.deviceAckErrorCount.Load() != 0 {
 			t.Fatalf("under the cap %d of the burst's %d sends were acknowledged, %d ended with an error",
@@ -499,14 +520,42 @@ func TestMemoryBrakeHeadroomCapKeepsAWindowClientsDataAndWakesItsSends(t *testin
 			t.Fatalf("the root's total moved to %d under the cap, want its floor %d", got, floor)
 		}
 
-		// the Go total falls: the root grows back whole, and the sends go on
-		process.goTotalByteCount.Store(softLimit / 2)
-		for range 100 {
-			pair.settle(100*time.Millisecond, 1)
-			if burstCount+waitingCount <= pair.deviceAckCount.Load()-deviceAcked {
-				break
+		// one of the waiting sends passes the cap, and no other while the
+		// provider's acknowledgement of it is on the path, though its resends
+		// arrive; then the acknowledgement lets one more go
+		for passed := int64(1); passed <= 2; passed++ {
+			var answers [][]byte
+			for range 200 {
+				answers = append(answers, carry(false)...)
+				if got := pair.peerReceiveCount.Load() - peerReceived; burstCount+passed < got {
+					t.Fatalf("under the cap the provider received %d sends, want the burst's %d and %d of the %d waiting", got, burstCount, passed, waitingCount)
+				}
+			}
+			if got := pair.peerReceiveCount.Load() - peerReceived; got != burstCount+passed {
+				t.Fatalf("under the cap the provider received %d sends, want the burst's %d and %d of the %d waiting", got, burstCount, passed, waitingCount)
+			}
+			if got := root.TotalByteCount(); got != floor {
+				t.Fatalf("the root's total moved to %d with a send past the cap, want its floor %d", got, floor)
+			}
+			pair.put(pair.deviceIn, answers)
+			synctest.Wait()
+			if got := pair.deviceAckCount.Load() - deviceAcked; got != burstCount+passed {
+				t.Fatalf("under the cap %d sends were acknowledged, want %d", got, burstCount+passed)
 			}
 		}
+
+		// the Go total falls: the root grows back whole, and the sends that
+		// wait all go on, without the acknowledgement of the one on its way
+		process.goTotalByteCount.Store(softLimit / 2)
+		var answers [][]byte
+		for range 1000 {
+			answers = append(answers, carry(false)...)
+		}
+		if got := pair.peerReceiveCount.Load() - peerReceived; got != burstCount+waitingCount {
+			t.Fatalf("with the root whole the provider received %d sends, want %d", got, burstCount+waitingCount)
+		}
+		pair.put(pair.deviceIn, answers)
+		pair.settle(100*time.Millisecond, 10)
 		if got := root.TotalByteCount(); got != nominal {
 			t.Fatalf("well under the soft limit the root's total is %d, want it whole at %d", got, nominal)
 		}
