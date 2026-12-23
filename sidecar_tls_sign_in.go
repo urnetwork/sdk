@@ -1063,13 +1063,24 @@ func (self *SidecarTlsSignIn) SetSignIn(name string, audience string, visitorsPa
 		// the grant opens routes where the name's table makes one optional or public under an audience that signs
 		// visitors in (section 5: SetRoutes answers grant_needed, and SetSignIn files it)
 		openRoutes := false
-		if audience != sidecar.TlsPublishAudienceLink && audience != sidecar.TlsPublishAudiencePublic {
-			openRoutes = slices.ContainsFunc(endpoint.Routes, func(route sidecar.TlsSignInRoute) bool {
-				return route.Mode != sidecar.AclTlsRouteModeRequired.String()
-			})
-		}
 		ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout)
 		defer cancel()
+		if audience != sidecar.TlsPublishAudienceLink && audience != sidecar.TlsPublishAudiencePublic {
+			// read now: SetRoutes answers before the names are read again, so the screen's may still hold the table it
+			// replaced, and the grant filed by that one would keep every page behind the sign-in
+			read, err := self.core.state(ctx, call.scope.networkId)
+			if err != nil {
+				return sidecarTlsSignInJson(sidecarTlsSignInRefusal(sidecarTlsSignInRefusalOf(err)))
+			}
+			if _, valid := sidecarTlsSignInStateOf(read); !valid {
+				return sidecarTlsSignInJson(sidecarTlsSignInRefusal(sidecarTlsSignInRefusalOf(errSidecarTlsSignInAnswer)))
+			}
+			openRoutes = slices.ContainsFunc(read.Endpoints, func(current *sidecar.TlsSignInEndpoint) bool {
+				return current.Name == endpoint.Name && slices.ContainsFunc(current.Routes, func(route sidecar.TlsSignInRoute) bool {
+					return route.Mode != sidecar.AclTlsRouteModeRequired.String()
+				})
+			})
+		}
 		refile, err := self.core.setSignIn(ctx, call.scope.networkId, endpoint, audience, visitorsPay, openRoutes)
 		if answer := self.afterWrite(call, err); answer != nil {
 			return sidecarTlsSignInJson(answer)
